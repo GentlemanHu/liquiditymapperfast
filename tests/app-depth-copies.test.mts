@@ -204,3 +204,24 @@ test('review r2: Undo puts copies back one by one whatever happened to the other
   // The picture an Undo compares with is taken once the page has made or closed the copies the change asked for.
   assert.match(fs.readFileSync('src/app/layouts/actions.ts', 'utf8'), /change\(\);\n(?:\s+\/\/.*\n)+\s+queueMicrotask\(\(\) => \{\n\s+const after = this\.snapshot\(\);/);
 });
+
+test('review r3: an Undo brings a copy back only into a free place; a new action ends the last one\'s Undo at once; Range\'s Show menu follows the panes', () => {
+  const [two, three, four, five, six, seven] = [2, 3, 4, 5, 6, 7].map(n => copy(n));
+  // A layout's copies 2, 3 and 7; 7 closed and a copy added as 4: no place is left for 7.
+  assert.deepEqual(undoCopies([two!, three!, seven!], [two!, three!], [two!, three!, four!]).map(c => c.n), [2, 3, 4]);
+  assert.ok(undoCopies([two!, three!, seven!], [two!, three!], [two!, three!, four!]).length <= DEPTH_PANES_MAX - 1);
+  // The copies the action made go first: a layout that put 4 in 7's place, undone, brings 7 back.
+  assert.deepEqual(undoCopies([two!, three!, seven!], [two!, three!, four!], [two!, three!, four!]).map(c => c.n), [2, 3, 7]);
+  // Several taken away (a layout without copies), two made since: as many come back as there is room for, the first first.
+  assert.deepEqual(undoCopies([five!, six!, seven!], [], [two!, three!]).map(c => c.n), [2, 3, 5]);
+  // With room, all of them.
+  assert.deepEqual(undoCopies([five!, six!, seven!], [], []).map(c => c.n), [5, 6, 7]);
+  // The newest action's Undo is the only one that works, from the moment it starts.
+  const actions = fs.readFileSync('src/app/layouts/actions.ts', 'utf8');
+  assert.match(actions, /const action = \+\+this\.#actions;\n\s+const before = this\.snapshot\(\);/);
+  assert.match(actions, /run: \(\) => \{ if \(action === this\.#actions\) this\.#undo\(before, after\); \}/);
+  // Range's Show menu: a pane taken away or switched off leaves it at once, a summary drawn or not.
+  const tool = fs.readFileSync('src/app/range/tool.ts', 'utf8');
+  assert.match(tool, /refreshHeld\(\): void \{\n(?:\s+\/\/.*\n)+\s+if \(this\.#panel\) this\.#syncShow\(\);/);
+  assert.match(tool, /if \(this\.#armedPane === pane\) \{ this\.#armedPane = null; this\.#lamps\(\); \}\n(?:\s+\/\/.*\n)+\s+if \(this\.#panel\) this\.#syncShow\(\);/);
+});

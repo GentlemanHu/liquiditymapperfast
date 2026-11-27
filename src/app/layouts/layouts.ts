@@ -1,5 +1,5 @@
 import { LAYOUT_KEYS, readSettings, type AppState, type Settings } from '../store.ts';
-import type { DepthCopy } from '../depth-copies.ts';
+import { DEPTH_PANES_MAX, type DepthCopy } from '../depth-copies.ts';
 import { PANE_SHOW_KEY, legacyPlan, readPlan, samePlan, type DockPlan } from './dock-model.ts';
 import { readTpo } from '../tpo/settings.ts';
 
@@ -255,16 +255,21 @@ export function readLayouts(raw: unknown): SavedLayout[] {
 const PANE_FIELDS: ReadonlySet<string> = new Set(['show', 'depthCopies', 'depthFirst']);
 export const keepsSettings = (layout: Pick<SavedLayout, 'settings'>): boolean => Object.keys(layout.settings).some(key => !PANE_FIELDS.has(key));
 
-/** The Depth copies an undo leaves (`undoPatch`): now's, with each copy the action took away, made or changed put back as it was before, where it is as the action left it. */
+/**
+ * The Depth copies an undo leaves (`undoPatch`): now's, with each copy the action took away, made or changed put back as it was before, where it
+ * is as the action left it. A copy taken away comes back only into a free place, after the copies the action made have gone: copies added
+ * since may have taken them (Sol r3: a layout's copies 2, 3 and 7, 7 closed and a copy added as 4, made four copies, more than a page keeps).
+ */
 export function undoCopies(before: readonly DepthCopy[], after: readonly DepthCopy[], now: readonly DepthCopy[]): DepthCopy[] {
   const byN = (list: readonly DepthCopy[]): Map<number, DepthCopy> => new Map(list.map(c => [c.n, c]));
-  const b = byN(before), a = byN(after), out = byN(now);
+  const b = byN(before), a = byN(after), out = byN(now), back: DepthCopy[] = [];
   for (const n of new Set([...b.keys(), ...a.keys()])) {
     const was = b.get(n), left = a.get(n), is = out.get(n);
     if (same(was, left)) continue;
-    if (left === undefined) { if (is === undefined && was) out.set(n, was); }
+    if (left === undefined) { if (is === undefined && was) back.push(was); }
     else if (same(is, left)) { if (was) out.set(n, was); else out.delete(n); }
   }
+  for (const copy of back) if (out.size < DEPTH_PANES_MAX - 1) out.set(copy.n, copy);
   return [...out.values()];
 }
 

@@ -41,8 +41,13 @@ export class LayoutActions {
   }
   /** Do `change`, say so, and offer to put back what it changed (the page's own changes of the layout too: a second Depth pane closed). */
   undoable(text: string, change: () => void): void { this.#undoable(text, change); }
+  /** Each action's number: the newest action's Undo is the only one that still works (`#undoable`). */
+  #actions = 0;
   /** Do `change`, say so, and offer to put back what it changed. */
   #undoable(text: string, change: () => void): void {
+    // The last action's Undo ends as this one starts, not when this one's toast replaces it a moment later (Sol r3: pressed in between, it was
+    // put back, and this one's Undo then undid that).
+    const action = ++this.#actions;
     const before = this.snapshot();
     change();
     // The page answers a change of the settings a moment later (the store tells its listeners in a microtask, and a Depth pane beyond the first
@@ -50,7 +55,7 @@ export class LayoutActions {
     // (Sol r2: taken at once, a copy made or closed read as a later change of the person's, and the arrangement was not put back).
     queueMicrotask(() => {
       const after = this.snapshot();
-      toast(text, { action: { label: t('Undo'), run: () => this.#undo(before, after) } });
+      toast(text, { action: { label: t('Undo'), run: () => { if (action === this.#actions) this.#undo(before, after); } } });
     });
   }
 
