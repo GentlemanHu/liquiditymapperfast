@@ -678,7 +678,7 @@ export class DepthPane extends TimePane {
     if (levelsOpen(this.#levelsButton)) closeLevels(false);
     this.#panel?.close();
     this.#offPlus(); depthHistoryListeners.delete(this.#onHistory);
-    this.#tune?.dispose(); this.#card.remove();
+    this.#tune?.dispose(); this.#card.remove(); this.#venues.close();
     this.dispose();
   }
   /** The lock at the near end of the closed stretch, under the header and inside the plot; out of sight when nothing in view is closed. */

@@ -45,8 +45,13 @@ export class LayoutActions {
   #undoable(text: string, change: () => void): void {
     const before = this.snapshot();
     change();
-    const after = this.snapshot();
-    toast(text, { action: { label: t('Undo'), run: () => this.#undo(before, after) } });
+    // The page answers a change of the settings a moment later (the store tells its listeners in a microtask, and a Depth pane beyond the first
+    // is made or taken away then: depth-copies.ts): the picture after is taken once it has, so an Undo finds the panes as the action left them
+    // (Sol r2: taken at once, a copy made or closed read as a later change of the person's, and the arrangement was not put back).
+    queueMicrotask(() => {
+      const after = this.snapshot();
+      toast(text, { action: { label: t('Undo'), run: () => this.#undo(before, after) } });
+    });
   }
 
   // ---- which layout the screen is showing --------------------------------------------------------------------------------

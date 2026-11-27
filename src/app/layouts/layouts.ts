@@ -1,4 +1,5 @@
 import { LAYOUT_KEYS, readSettings, type AppState, type Settings } from '../store.ts';
+import type { DepthCopy } from '../depth-copies.ts';
 import { PANE_SHOW_KEY, legacyPlan, readPlan, samePlan, type DockPlan } from './dock-model.ts';
 import { readTpo } from '../tpo/settings.ts';
 
@@ -118,6 +119,11 @@ export function undoPatch(before: Partial<Settings>, after: Partial<Settings>, n
       let changed = false;
       for (const k of Object.keys(b) as (keyof typeof b)[]) if (b[k] !== a[k] && a[k] === n[k]) { show[k] = b[k]; changed = true; }
       if (changed) out.show = show;
+    } else if (key === 'depthCopies') {
+      // By copy (depth-copies.ts; Sol r2): a copy the action took away comes back, one it made goes, one it changed is put back, each only as
+      // long as it is as the action left it, whatever happened to the other copies since.
+      const merged = undoCopies(before.depthCopies ?? [], after.depthCopies ?? [], now.depthCopies ?? []);
+      if (!same(merged, now.depthCopies ?? [])) out.depthCopies = merged;
     } else if (!same(before[key], after[key]) && same(after[key], now[key])) out[key] = before[key];
   }
   return out as Partial<Settings>;
@@ -242,7 +248,25 @@ export function readLayouts(raw: unknown): SavedLayout[] {
 }
 
 /** Whether a saved layout carries the chart's settings, or only which panels are open. */
-export const keepsSettings = (layout: Pick<SavedLayout, 'settings'>): boolean => Object.keys(layout.settings).some(key => key !== 'show');
+/**
+ * The settings a layout that keeps the panes alone carries (`paneSettings`): which panes are open and the Depth panes beyond the first. Anything
+ * more is a layout kept with the chart's settings (Sol r2: the copies' fields counted as settings, so updating such a layout saved them all).
+ */
+const PANE_FIELDS: ReadonlySet<string> = new Set(['show', 'depthCopies', 'depthFirst']);
+export const keepsSettings = (layout: Pick<SavedLayout, 'settings'>): boolean => Object.keys(layout.settings).some(key => !PANE_FIELDS.has(key));
+
+/** The Depth copies an undo leaves (`undoPatch`): now's, with each copy the action took away, made or changed put back as it was before, where it is as the action left it. */
+export function undoCopies(before: readonly DepthCopy[], after: readonly DepthCopy[], now: readonly DepthCopy[]): DepthCopy[] {
+  const byN = (list: readonly DepthCopy[]): Map<number, DepthCopy> => new Map(list.map(c => [c.n, c]));
+  const b = byN(before), a = byN(after), out = byN(now);
+  for (const n of new Set([...b.keys(), ...a.keys()])) {
+    const was = b.get(n), left = a.get(n), is = out.get(n);
+    if (same(was, left)) continue;
+    if (left === undefined) { if (is === undefined && was) out.set(n, was); }
+    else if (same(is, left)) { if (was) out.set(n, was); else out.delete(n); }
+  }
+  return [...out.values()];
+}
 
 /** Add `layout`, replacing one of the same name in its place; null when the list is full and the name is new. */
 export function upsert(list: readonly SavedLayout[], layout: SavedLayout): SavedLayout[] | null {

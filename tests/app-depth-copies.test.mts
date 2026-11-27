@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import { DEPTH_PANES_MAX, canAddDepth, closeDepth, copyNumber, depthCopyId, depthName, depthPanes, firstDepthShown, isDepthPane, levelsHistoryShown, nextCopyNumber, readDepthCopies, type DepthCopy } from '../src/app/depth-copies.ts';
 import { copyDepthSetup, depthSetupOf, firstDepthSetup } from '../src/app/depth-setup.ts';
 import { DEPTH_DEFAULT, LIQ_DEFAULT } from '../src/app/depth-settings.ts';
-import { LAYOUT_KEYS, Store, initialState, readSettings } from '../src/app/store.ts';
-import { carriedSettings, paneSettings } from '../src/app/layouts/layouts.ts';
+import { DEFAULT_SHOW, LAYOUT_KEYS, Store, initialState, readSettings } from '../src/app/store.ts';
+import { carriedSettings, keepsSettings, paneSettings, undoCopies, undoPatch } from '../src/app/layouts/layouts.ts';
 import { FREE_VIEW } from '../src/app/liq-view.ts';
 
 /**
@@ -155,7 +155,9 @@ test('the page makes, places and closes the copies as their records say, with an
   // A phone shows the first pane alone.
   assert.match(main, /pane\.root\.hidden = !s\.show\.depth \|\| isPhone\(\) \|\| !depthIds\.includes\(depthCopyId\(n\)\);/);
   // The panes are laid out again only when a copy came or went; a copy's other bands only redraw it, another source or levels ask again.
-  assert.match(main, /const copiesCame = changed\.has\('depthCopies'\) && syncDepthCopies\(\);\n\s+if \(changed\.has\('show'\) \|\| changed\.has\('liqLevels'\) \|\| copiesCame \|\| changed\.has\('depthFirst'\)\) layout\(\);/);
+  assert.match(main, /const copiesCame = changed\.has\('depthCopies'\) && syncDepthCopies\(\);\n(?:.*\n){0,3}?\s+if \(changed\.has\('show'\) \|\| changed\.has\('liqLevels'\) \|\| copiesCame \|\| changed\.has\('depthFirst'\)\) layout\(\);/);
+  // A Depth pane come or gone: an open Range summary is read again.
+  assert.match(main, /if \(copiesCame \|\| changed\.has\('depthFirst'\)\) range\.refreshHeld\(\);/);
   assert.match(main, /was\.source !== record\.source \|\| viewKey\(was\.levels\) !== viewKey\(record\.levels\)\) held\.refresh\(\); else held\.settingsChanged\(\);/);
   // The top bar's Depth switched on brings the first pane back too, so closing it beside a copy is never a one-way door.
   assert.match(fs.readFileSync('src/app/toolbar.ts', 'utf8'), /\.\.\.\(key === 'depth' && on \? \{ depthFirst: true \} : \{\}\)/);
@@ -181,4 +183,24 @@ test('review r1: the first pane and the History button follow what is on the scr
   const panes = paneSettings(store.state);
   assert.equal(panes.depthCopies?.length, 1); assert.equal(panes.depthFirst, false);
   assert.equal(carriedSettings(panes).depthCopies?.length, 1, 'and is read back');
+});
+
+test('review r2: Undo puts copies back one by one whatever happened to the others; a layout of the panes alone stays one', () => {
+  const two = copy(2), three = copy(3), threeEdited = copy(3, { source: 'book' }), four = copy(4);
+  // Depth 2 closed, then Depth 3 edited: the Undo brings Depth 2 back and keeps the edit.
+  assert.deepEqual(undoCopies([two, three], [three], [threeEdited]).map(c => [c.n, c.source]), [[3, 'book'], [2, 'liq']]);
+  // A copy the action made goes, unless it was changed since.
+  assert.deepEqual(undoCopies([two], [two, four], [two, four]).map(c => c.n), [2]);
+  assert.deepEqual(undoCopies([two], [two, four], [two, copy(4, { source: 'book' })]).map(c => c.n), [2, 4]);
+  // A copy the action changed is put back where it still is as the action left it.
+  assert.deepEqual(undoCopies([two], [copy(2, { source: 'book' })], [copy(2, { source: 'book' })])[0]!.source, 'liq');
+  // A copy taken away and made again since is left as it is now.
+  assert.deepEqual(undoCopies([two], [], [copy(2, { source: 'book' })]).map(c => [c.n, c.source]), [[2, 'book']]);
+  // undoPatch uses it for depthCopies.
+  assert.deepEqual(undoPatch({ depthCopies: [two, three] }, { depthCopies: [three] }, { depthCopies: [threeEdited] }).depthCopies?.map(c => c.n), [3, 2]);
+  // Pane fields alone are a layout of the panes alone: updating it does not keep the chart's settings.
+  assert.equal(keepsSettings({ settings: { show: DEFAULT_SHOW, depthCopies: [two], depthFirst: true } }), false);
+  assert.equal(keepsSettings({ settings: { show: DEFAULT_SHOW, timeframe: '15m' } }), true);
+  // The picture an Undo compares with is taken once the page has made or closed the copies the change asked for.
+  assert.match(fs.readFileSync('src/app/layouts/actions.ts', 'utf8'), /change\(\);\n(?:\s+\/\/.*\n)+\s+queueMicrotask\(\(\) => \{\n\s+const after = this\.snapshot\(\);/);
 });

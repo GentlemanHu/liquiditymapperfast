@@ -761,6 +761,8 @@ async function main(): Promise<void> {
     if (changed.has('status') || changed.has('connected') || changed.has('mark')) showStatus();
     // The Depth panes beyond the first come and go with their records, before the panes are laid out again (depth-copies.ts).
     const copiesCame = changed.has('depthCopies') && syncDepthCopies();
+    // A Depth pane come or gone (the first closed beside a copy too): an open Range summary of it is read again, or gives way to the map's.
+    if (copiesCame || changed.has('depthFirst')) range.refreshHeld();
     if (changed.has('show') || changed.has('liqLevels') || copiesCame || changed.has('depthFirst')) layout(); else if (changed.has('traded')) { gutters(); arrange.refit(); }
     // The map's own columns change with the market too (the liquidation column is BTC's, the price axis as wide as its prices).
     if (changed.has('marketId')) arrange.refit();
