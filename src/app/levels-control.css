@@ -57,6 +57,15 @@
 .lv-sum { margin: 0; min-height: 16px; }
 .lv-kept, .lv-flash { margin: 4px 0 0; color: var(--muted); }
 .lv-flash { color: var(--text); }
+/* The Depth panes' action (levels-control.ts `levelsOffers`): a plus and its words in the page's accent, the width of the control; a press
+   that cannot be done now is muted and says why. Its label is the page's text colour, so a glass face behind it still reads. */
+.lv-act { display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 32px; margin: 8px 0 2px; padding: 4px 10px; border: 1px solid var(--ui); border-radius: 6px; background: color-mix(in srgb, var(--ui) 12%, var(--panel)); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.lv-act::before { content: ""; flex: none; width: 12px; height: 12px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M4 12h16'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 4v16M4 12h16'/%3E%3C/svg%3E") center / contain no-repeat; }
+.lv-act:hover { background: color-mix(in srgb, var(--ui) 22%, var(--panel)); }
+.lv-act:focus-visible { outline: 2px solid var(--ui); outline-offset: 2px; }
+.lv-act[aria-disabled="true"] { border-color: var(--line); background: transparent; color: var(--muted); font-weight: 400; cursor: not-allowed; }
+.lv-sheet .lv-act { min-height: 44px; font-size: 14px; }
+@media (pointer: coarse) { .lv-act { min-height: 44px; } }
 .lv-how { display: inline-flex; align-items: center; min-height: 28px; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .lv-how:hover { color: var(--text); }
 .lv-how-text { margin: 2px 0 0; color: var(--muted); }

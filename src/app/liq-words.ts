@@ -13,6 +13,7 @@ import type { LiqGroup, LiqSplit } from './liq-url.ts';
 import { LIVE_ATTRIBUTION, traderSplit } from './liq-url.ts';
 import type { HeadLine } from './map-top.ts';
 import { BALANCED_RATIO, ratioText } from './mirror.ts';
+import { nameList } from './venue-notice.ts';
 
 /**
  * The phone Liq tab's verdict on its range (`longs` below the price, `shorts` above, `alone` for take profits alone, named as orders: bids against
@@ -339,5 +340,15 @@ export const narrowFor = (p: Pick<LiqPair, 'split'>): string => narrowNote(p.spl
 export const mapOnlyFor = (): string => t('Three columns on the map only: {what}', { what: groupName('all') });
 /** The Depth pane's word on a split of traders: it draws everyone's levels (liq-view.ts `depthView`), as one series. */
 export const depthUnderSplit = (split: LiqSplit): string => t('Under {split} the Depth pane draws everyone\'s levels.', { split: splitChoiceName(split) });
+/**
+ * The levels control's action giving each column of a split a Depth pane of its own (depth-copies.ts `columnPanes`): the columns named as the
+ * split names them, traders by their group, Liquidations | Stops by their kind ("Add Depth panels for +PnL and −PnL").
+ */
+export function columnPanesLabel(views: readonly LiqView[], split: LiqSplit): string {
+  const names = views.map(v => traderSplit(split) ? groupName(v.group) : kindName(curveOf(v)));
+  return names.length === 1 ? t('Add a Depth panel for {name}', { name: names[0]! }) : t('Add Depth panels for {names}', { names: nameList(names) });
+}
+/** Said where more Depth panes would go past the most there may be (depth-copies.ts `DEPTH_PANES_MAX`). */
+export const depthPanesFull = (n: number): string => t('At most {n} Depth panels: close one first.', { n });
 /** The take profits' caption on the stripe under a split: whose they are. */
 export const takesOf = (group: LiqView['group']): string => `${t('Take profits')} · ${groupName(group)}`;

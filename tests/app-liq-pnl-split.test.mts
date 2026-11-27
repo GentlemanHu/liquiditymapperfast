@@ -195,7 +195,7 @@ test('the painters take the left column from its own set and each column\'s take
   // Each opener tells the control what it draws (Sol, review 2026-11-27): the column where too narrow, the Liq tab without room, the Depth pane.
   assert.match(heat, /oneSeries: \(\) => \{ const pair = liveSplit\(this\.store\.state\.liqLevels\); return pair && !liqSplitDrawn\(this\.store\.state\) \? narrowFor\(pair\) : null; \}/);
   assert.match(tab, /oneSeries: \(\) => \{ const pair = liveSplit\(this\.store\.state\.liqLevels\); return !pair \? null : columnOnly\(pair\) \? mapOnlyFor\(\) : !ladderSplitFits\(this\.#w - AXIS\) \? narrowFor\(pair\) : null; \}/);
-  assert.match(fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8'), /\{ oneSeries: \(\) => \{ const under = this\.setup\.allUnder\(\); return under \? depthUnderSplit\(under\) : ''; \} \}/);
+  assert.match(fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8'), /\{ oneSeries: \(\) => \{ const under = this\.setup\.allUnder\(\); return under \? depthUnderSplit\(under\) : ''; \}, depthFrom: this\.setup\.id \}/);
 });
 
 test('a Depth pane\'s plus beside its menu adds a Depth panel, shown while one can be added (Karl, 2026-11-27: "I can\'t find that option in the UI")', () => {

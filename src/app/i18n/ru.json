@@ -3844,6 +3844,9 @@
  "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "Трейдеры −PnL: все, кто не входит в трейдеры +PnL, то есть четыре когорты HyperTracker с отрицательной прибылью по бессрочным фьючерсам за всё время. В живых уровнях сюда же относится кошелёк, чья позиция открыта после последнего снимка HyperTracker.",
  "Depth {n}": "Глубина {n}",
  "Add a Depth panel": "Добавить панель «Глубина»",
+ "Add a Depth panel for {name}": "Добавить панель «Глубина»: {name}",
+ "Add Depth panels for {names}": "Добавить панели «Глубина»: {names}",
+ "At most {n} Depth panels: close one first.": "Не больше {n} панелей «Глубина»: сначала закройте одну.",
  "Close this panel": "Закрыть эту панель",
  "Closed {name}.": "Закрыто: {name}."
 }

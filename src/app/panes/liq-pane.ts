@@ -96,7 +96,7 @@ export class LiqPane {
     this.#title.setAttribute('aria-haspopup', 'dialog'); this.#title.setAttribute('aria-expanded', 'false');
     // Where the tab has no room for a split's halves, the control says it draws one series, and what (Sol, review 2026-11-27).
     this.#title.onclick = () => {
-      toggleLevels(this.#title, this.store, { oneSeries: () => { const pair = liveSplit(this.store.state.liqLevels); return !pair ? null : columnOnly(pair) ? mapOnlyFor() : !ladderSplitFits(this.#w - AXIS) ? narrowFor(pair) : null; } });
+      toggleLevels(this.#title, this.store, { oneSeries: () => { const pair = liveSplit(this.store.state.liqLevels); return !pair ? null : columnOnly(pair) ? mapOnlyFor() : !ladderSplitFits(this.#w - AXIS) ? narrowFor(pair) : null; }, depthFrom: null });
     };
     const head = el('div', { class: 'pane-head liq-head' }, this.#title, this.#sub, helpButton('liqLevels'));
     this.#syncHead();

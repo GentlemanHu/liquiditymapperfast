@@ -3546,6 +3546,9 @@
  "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "−PnL トレーダー：+PnL トレーダーに含まれないすべてのトレーダーで、HyperTracker の、全期間のパーペチュアル損益が負である 4 つのコホートにあたります。ライブのレベルでは、HyperTracker の最新スナップショット以降にポジションが開かれたウォレットもここに数えます。",
  "Depth {n}": "デプス {n}",
  "Add a Depth panel": "デプスのペインを追加",
+ "Add a Depth panel for {name}": "デプスのペインを追加：{name}",
+ "Add Depth panels for {names}": "デプスのペインを追加：{names}",
+ "At most {n} Depth panels: close one first.": "デプスのペインは最大 {n} 個です。先に1つ閉じてください。",
  "Close this panel": "このペインを閉じる",
  "Closed {name}.": "{name}を閉じました。"
 }

@@ -6,7 +6,9 @@
  * one Venues choice, as for the first pane and the Liquidity Tracker.
  *
  * How they come and go (the owner's rule, with the advisor, 2026-11-26): "Add a Depth panel" in a Depth pane's menu (its ⋯ button, or a right
- * click on its header) puts a copy of that pane right under it, at most `DEPTH_PANES_MAX` Depth panes in all. A pane's × closes that pane and no
+ * click on its header) puts a copy of that pane right under it, at most `DEPTH_PANES_MAX` Depth panes in all; so do the plus beside the menu
+ * and the same words at the foot of the pane's levels control (2026-11-27: the menu alone, then the plus too, were not found), and under a
+ * split the levels control offers a Depth pane on Levels for each column none draws yet (`columnPanes`). A pane's × closes that pane and no
  * other: a copy is removed with its setup; the first pane is closed while copies are left (`AppState.depthFirst` false), its setup kept for
  * when it comes back. The last Depth pane left is not removed but switched off with the top bar's Depth button (`show.depth`), which switches
  * all of them off and on together and is lit while they show; switched on, it brings every Depth pane back, the first too (toolbar.ts), so a
@@ -17,7 +19,7 @@
 import { DEPTH_DEFAULT, LIQ_DEFAULT, readDepthSettings, type DepthSettings, type DepthSource } from './depth-settings.ts';
 import { readLiqLevels } from './liq-url.ts';
 import { t } from './i18n.ts';
-import type { LiqView } from './liq-view.ts';
+import { pairColumns, viewKey, type LiqPair, type LiqView } from './liq-view.ts';
 
 /** A Depth pane's id: the first pane's, or a copy's (`depth:2`, `depth:3`, …): its place in the layout, its hover source and its Range pane. */
 export type DepthPaneId = 'depth' | `depth:${number}`;
@@ -96,6 +98,53 @@ export function levelsHistoryShown(s: DepthState, phone: boolean): boolean {
 
 /** Whether another Depth pane may be added: at most DEPTH_PANES_MAX in all, and as many copies as a save keeps (`readDepthCopies`). */
 export const canAddDepth = (first: boolean, copies: readonly Pick<DepthCopy, 'n'>[]): boolean => copies.length < DEPTH_PANES_MAX - 1 && depthPanes(first, copies).length < DEPTH_PANES_MAX;
+
+/**
+ * One Depth pane on Levels for each column of a split, in their order (Karl, 2026-11-27: "visualize side by side the depth history of the
+ * non-profitable group and the profitable group", and neither "Add a Depth panel" in a Depth pane's menu nor the plus beside it was found).
+ * The first pane draws the choice as with no split (liq-view.ts `depthView`), so under a split of traders each column's traders get the kinds
+ * the first pane draws (the take profits too, which Everyone | +PnL's right column leaves to the left one), and under Liquidations | Stops
+ * each kind of the chosen traders has a pane (the take profits with the liquidations, as in the column).
+ */
+export function columnDepthViews(pair: LiqPair): LiqView[] {
+  if (pair.split === 'kinds') return [{ ...pair.left }, { ...pair.right }];
+  const { liq, stops, takes } = pair.left;
+  return pairColumns(pair).map(col => ({ liq, stops, takes, group: col.group }));
+}
+
+/** The page's Depth keys a split's Depth panes are worked out from (store.ts `AppState`). */
+export interface ColumnPanesState { show: { depth: boolean }; depthSource: DepthSource; depthFirst: boolean; depthCopies: readonly DepthCopy[]; depthBands: DepthSettings; liqBands: DepthSettings }
+/** The Depth panes a split's columns still need, and what adding them sets (`columnPanes`). */
+export interface ColumnPanes<S extends ColumnPanesState> {
+  /** The columns' views no Depth pane on Levels draws yet, in the split's order: none, nothing to offer. */
+  views: LiqView[];
+  /** The numbers the new copies get, one for each view. */
+  added: number[];
+  /** The Depth pane the first new one goes right under (then each under the one before): the last Depth pane once Depth is on. */
+  after: DepthPaneId;
+  /** Depth on, the first pane back as the top bar's switch brings it, and the copies; null where they would go past `DEPTH_PANES_MAX`. */
+  patch: { show: S['show']; depthFirst: boolean; depthCopies: DepthCopy[] } | null;
+}
+
+/**
+ * The Depth panes a split's columns still need (`columnDepthViews`, less what a Depth pane on Levels draws: the first pane's `firstView`, each
+ * copy's own levels; one on the order book draws none), each a copy on Levels with the first pane's bands, numbered as `nextCopyNumber`
+ * gives. With Depth off they are worked out as the top bar's switch would show the panes (every Depth pane back, the first too: toolbar.ts),
+ * and adding them switches it on. Nothing is added, `patch` null, where they would go past `DEPTH_PANES_MAX` in all.
+ */
+export function columnPanes<S extends ColumnPanesState>(pair: LiqPair, s: S, firstView: LiqView): ColumnPanes<S> {
+  const first = s.show.depth ? s.depthFirst : true, panes = depthPanes(first, s.depthCopies);
+  const drawn = new Set([...(panes.includes('depth') && s.depthSource === 'liq' ? [viewKey(firstView)] : []), ...s.depthCopies.filter(c => c.source === 'liq').map(c => viewKey(c.levels))]);
+  const views = columnDepthViews(pair).filter(v => !drawn.has(viewKey(v)));
+  const copies = [...s.depthCopies], added: number[] = [];
+  for (const levels of views) {
+    const n = nextCopyNumber(copies);
+    copies.push({ n, source: 'liq', depthBands: s.depthBands, liqBands: s.liqBands, levels });
+    added.push(n);
+  }
+  const fits = views.length > 0 && copies.length <= DEPTH_PANES_MAX - 1 && depthPanes(first, copies).length <= DEPTH_PANES_MAX;
+  return { views, added, after: panes[panes.length - 1]!, patch: fits ? { show: { ...s.show, depth: true }, depthFirst: first, depthCopies: copies } : null };
+}
 
 /**
  * What closing the Depth pane `id` sets, or null when it is the last one (it is not removed: the top bar's Depth switch goes off, the page's own

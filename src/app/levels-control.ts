@@ -4,7 +4,8 @@
  * on a phone (under 768 px), and the Liq levels panel. Inside it: three switches (liquidations, stops, take profits; one always stays on),
  * Split (none, liquidations beside stops, everyone beside the profitable traders, or the profitable traders beside everyone else, radios),
  * Traders (everyone, the profitable traders or everyone else: +PnL and −PnL, radios; always there, with no group chosen under a split of
- * traders, and a group pressed then ends that split), a live line saying what the curve adds up or what each column of a split holds, and "How levels work". A change applies at
+ * traders, and a group pressed then ends that split), a live line saying what the curve adds up or what each column of a split holds, the Depth
+ * panes' action in words (a Depth pane for each column of a split, or another Depth pane: `levelsOffers`), and "How levels work". A change applies at
  * once. Without Plus the paid choices carry a lock and open the Plus panel, changing nothing; the free choices (liquidations, everyone) work.
  * A labelled dialog, not a menu: switches are switches, Traders are radios with arrow keys, Escape closes and gives the focus back.
  */
@@ -18,6 +19,17 @@ import { PLUS_NAME } from './plus/name.ts';
 import { LIQ_GROUPS, LIQ_PARTS, LIQ_SPLITS, splitFor, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqSplit } from './liq-url.ts';
 import { FREE_VIEW, groupName, heldBack, kindName, levelsSummary, narrowView, plusOn, splitPair, type LiqChoice } from './liq-view.ts';
 import { curveSentence, pairSummary, splitChoiceName } from './liq-words.ts';
+import type { DepthPaneId } from './depth-copies.ts';
+
+/** A worded action at the control's foot (`levelsOffers`): its words, what a press does, and why it cannot be done now (null when it can). */
+export interface LevelsAction { label: string; refused: string | null; run(): void }
+/**
+ * What the page offers at the foot of the levels control for the Depth panes, worked out afresh at each redraw (main.ts sets it; Karl,
+ * 2026-11-27: neither "Add a Depth panel" in a Depth pane's menu nor the plus beside it was found, so the control where whose levels are
+ * chosen says it in words): `from` the Depth pane it was opened by, or null for the page's own choice (the column's button, the Liq levels
+ * panel, the Liq tab). Null for nothing.
+ */
+export const levelsOffers: { depth: (from: DepthPaneId | null) => LevelsAction | null } = { depth: () => null };
 
 /** Under this width the control is a bottom sheet; at it and above, a popover. */
 export const SHEET_BELOW = 768;
@@ -152,6 +164,10 @@ export interface LevelsOptions {
    * drawn (`narrowView`) and this line why, not a left and a right column (Sol, review 2026-11-27).
    */
   oneSeries?: () => string | null;
+  /** Where it was opened, for the Depth panes' action at its foot (`levelsOffers`): a Depth pane, or null for the page's own choice; left out, none (the Plus demo). */
+  depthFrom?: DepthPaneId | null;
+  /** That action was done: the popover or sheet closes (set by them; the Liq levels panel stays and draws it again). */
+  done?: () => void;
 }
 
 /**
@@ -253,6 +269,14 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   const kept = el('p', { class: 'lv-kept', textContent: t('Without Plus the page shows liquidations of all traders. Your choice is kept and comes back with Plus.'), hidden: true });
   // A split kept while a kind it needs is off: what brings it back.
   const splitKept = el('p', { class: 'lv-kept lv-split-kept', hidden: true });
+  // The Depth panes' action in words (`levelsOffers`), under what is drawn: a press that cannot be done says why, as the last kind on does.
+  const act = el('button', { type: 'button', class: 'lv-act', hidden: true });
+  let action: LevelsAction | null = null;
+  act.addEventListener('click', () => {
+    if (!action) return;
+    if (action.refused) { say(action.refused); return; }
+    action.run(); sync(); o.done?.();
+  });
   // What the curve adds up, and who the profitable traders are.
   const howText = el('div', { class: 'lv-how-text', id: howId, hidden: true }, el('p', { textContent: curveSentence() }),
     el('p', { textContent: t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.') }),
@@ -267,7 +291,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     rowsEl,
     ...(splitSec ? [splitSec] : []),
     tradersSec,
-    el('div', { class: 'lv-foot' }, sum, splitKept, kept, flash, how, howText));
+    el('div', { class: 'lv-foot' }, sum, splitKept, act, kept, flash, how, howText));
 
   const sync = (): void => {
     const member = model.member(), saved = model.get(), s = shownChoice(saved, member), on = LIQ_PARTS.filter(part => s[part]).length;
@@ -312,6 +336,13 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     const note = o.hideSplit ? '' : one || keptSplitNote(saved, member);
     if (splitKept.textContent !== note) splitKept.textContent = note;
     splitKept.hidden = !note;
+    action = o.depthFrom !== undefined ? levelsOffers.depth(o.depthFrom) : null;
+    act.hidden = !action;
+    if (action) {
+      if (act.textContent !== action.label) act.textContent = action.label;
+      if (action.refused) act.setAttribute('aria-disabled', 'true'); else act.removeAttribute('aria-disabled');
+      setTip(act, action.refused);
+    }
   };
   // Told of every change until it is dropped: whoever drops it calls `destroy` (Sol, review 2026-11-19: a guess from being on the page left
   // a panel's controls listening for good).
@@ -343,7 +374,7 @@ export const closeLevels = (restore = false): void => opened?.close(restore);
  * Open the levels control by `anchor` (a popover; a bottom sheet on a phone), or close it when it is already open from there: the page's own
  * choice (a store), or another choice of the same shape (a second Depth pane's own, depth-copies.ts, with `hideSplit`: it has no columns to split).
  */
-export function toggleLevels(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries'> = {}): void {
+export function toggleLevels(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom'> = {}): void {
   if (opened?.anchor === anchor) { opened.close(true); return; }
   opened?.close(false);
   if (window.innerWidth < SHEET_BELOW) openSheet(anchor, store, options); else openPopover(anchor, store, options);
@@ -358,8 +389,9 @@ export function popoverPlace(a: { left: number; top: number; bottom: number }, s
 
 const lockedFrom = (anchor: HTMLElement) => (): void => { opened?.close(false); togglePlus(anchor); };
 
-function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries'>): void {
-  const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), ...options });
+function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom'>): void {
+  // Its Depth panes' action done, it closes: the panes it added are under the map, and the anchor has moved with them.
+  const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), done: () => close(true), ...options });
   const pop = el('div', { class: 'lv-pop', role: 'dialog' }, control.root);
   pop.setAttribute('aria-labelledby', control.headId);
   document.body.append(pop);
@@ -390,8 +422,8 @@ function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: P
   pop.querySelector<HTMLElement>('.lv-row:not([aria-disabled="true"]), .lv-radio')?.focus({ preventScroll: true });
 }
 
-function openSheet(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries'>): void {
-  const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), close: () => close(true), ...options });
+function openSheet(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom'>): void {
+  const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), close: () => close(true), done: () => close(true), ...options });
   const sheet = el('div', { class: 'lv-sheet', role: 'dialog', tabIndex: -1 }, control.root);
   sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-labelledby', control.headId);
   const scrim = el('div', { class: 'lv-scrim' }), layer = el('div', { class: 'lv-sheet-layer' }, scrim, sheet);

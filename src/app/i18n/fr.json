@@ -3792,6 +3792,9 @@
  "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "Traders −PnL : tous ceux qui ne font pas partie des traders +PnL, soit les quatre cohortes de HyperTracker dont le profit total sur les perpétuels est négatif. Dans les niveaux en direct, un portefeuille dont la position a été ouverte après le dernier instantané de HyperTracker compte aussi ici.",
  "Depth {n}": "Profondeur {n}",
  "Add a Depth panel": "Ajouter un volet Profondeur",
+ "Add a Depth panel for {name}": "Ajouter un volet Profondeur pour {name}",
+ "Add Depth panels for {names}": "Ajouter des volets Profondeur pour {names}",
+ "At most {n} Depth panels: close one first.": "{n} volets Profondeur au plus : fermez-en d'abord un.",
  "Close this panel": "Fermer ce volet",
  "Closed {name}.": "{name} fermé."
 }

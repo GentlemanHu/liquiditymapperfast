@@ -3724,6 +3724,9 @@
  "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "−PnL trader'lar: +PnL trader'lar arasında olmayan herkes, yani HyperTracker'ın tüm zamanlarda perp kârı negatif olan dört kohortu. Canlı seviyelerde, pozisyonu HyperTracker'ın en yeni anlık görüntüsünden sonra açılan bir cüzdan da buraya sayılır.",
  "Depth {n}": "Derinlik {n}",
  "Add a Depth panel": "Bir Derinlik bölmesi ekle",
+ "Add a Depth panel for {name}": "Derinlik bölmesi ekle: {name}",
+ "Add Depth panels for {names}": "Derinlik bölmeleri ekle: {names}",
+ "At most {n} Depth panels: close one first.": "En fazla {n} Derinlik bölmesi olabilir: önce birini kapatın.",
  "Close this panel": "Bu bölmeyi kapat",
  "Closed {name}.": "{name} kapatıldı."
 }

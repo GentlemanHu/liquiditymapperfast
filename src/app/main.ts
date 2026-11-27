@@ -49,9 +49,11 @@ import { LsRangeSummary, lsHeldKey } from './range/ls-lines.ts';
 import { FundingRangeSummary } from './range/funding-lines.ts';
 import { LtRangeSummary } from './range/lt-lines.ts';
 import { DepthRangeSummary } from './range/depth-lines.ts';
-import { canAddDepth, closeDepth, copyNumber, depthCopyId, depthName, depthPanes, firstDepthShown, isDepthPane, nextCopyNumber, type DepthCopy } from './depth-copies.ts';
+import { DEPTH_PANES_MAX, canAddDepth, closeDepth, columnPanes, copyNumber, depthCopyId, depthName, depthPanes, firstDepthShown, isDepthPane, nextCopyNumber, type DepthCopy } from './depth-copies.ts';
 import { copyDepthSetup, depthSetupOf } from './depth-setup.ts';
-import { viewKey } from './liq-view.ts';
+import { liveDepthView, liveSplit, viewKey } from './liq-view.ts';
+import { levelsOffers } from './levels-control.ts';
+import { columnPanesLabel, depthPanesFull } from './liq-words.ts';
 import { bookEmptyMessage, booksAskedAgain } from './book-markets.ts';
 import { ScriptRangeSummary } from './range/script-lines.ts';
 import { FundingPane } from './panes/funding-pane.ts';
@@ -298,6 +300,28 @@ async function main(): Promise<void> {
   };
   /** Where a copy being made goes: right under the pane it was made from (its menu's "Add a Depth panel"). */
   const depthPlaceAfter = new Map<number, string>();
+  /** A split's columns each a Depth pane of its own (depth-copies.ts `columnPanes`, worked out again at the press), after the last Depth pane in their order. */
+  const addColumnPanes = (): void => {
+    const s = store.state, pair = liveSplit(s.liqLevels), plan = pair ? columnPanes(pair, s, liveDepthView(s.liqLevels)) : null;
+    if (!plan?.patch || isPhone()) return;
+    let after: string = plan.after;
+    for (const n of plan.added) { depthPlaceAfter.set(n, after); after = depthCopyId(n); }
+    store.set(plan.patch);
+  };
+  // The levels control's words for the Depth panes (levels-control.ts `levelsOffers`; Karl, 2026-11-27, after the plus beside the menu was not
+  // found either): under a split, from the column's button, the Liq levels panel or the first Depth pane, a Depth pane on Levels for each column
+  // none draws yet; from a Depth pane otherwise another like it, right under it, as its plus adds. Desktop only, as the copies are; one that
+  // would go past DEPTH_PANES_MAX says so when pressed.
+  levelsOffers.depth = from => {
+    if (isPhone()) return null;
+    const s = store.state, pair = liveSplit(s.liqLevels);
+    if (pair && (from === null || from === 'depth')) {
+      const plan = columnPanes(pair, s, liveDepthView(s.liqLevels));
+      if (plan.views.length) return { label: columnPanesLabel(plan.views, pair.split), refused: plan.patch ? null : depthPanesFull(DEPTH_PANES_MAX), run: addColumnPanes };
+    }
+    if (from === null) return null;
+    return { label: t('Add a Depth panel'), refused: canAddDepth(s.depthFirst, s.depthCopies) ? null : depthPanesFull(DEPTH_PANES_MAX), run: () => arrange.onPaneItem(from, 'add-depth') };
+  };
   arrange.onView = (id, view) => { if (id === 'cvd' && (view === 'flow' || view === 'trades') && store.state.flowView !== view) store.set({ flowView: view }); };
   // Trades reads the tape ring (blocks and each order), the per-second flow the Flow lines hold (any size before the tape) and the recording's
   // large orders (the browser's memory or the local server: free, never an exchange); a click takes the map to an order or a block's time.

@@ -612,9 +612,10 @@ export class DepthPane extends TimePane {
     source.append(this.#source);
     this.#levelsButton.setAttribute('aria-haspopup', 'dialog'); this.#levelsButton.setAttribute('aria-expanded', 'false');
     // The first pane opens the page's one choice (the liquidation column's too); a copy its own, which has no columns to split.
-    // The first pane draws one series whatever the split (`depthView`): its control says what, and under a split of traders why.
+    // The first pane draws one series whatever the split (`depthView`): its control says what, and under a split of traders why. Either's
+    // foot offers more Depth panes in words (`levelsOffers`: a pane for each column of a split, or another like this one).
     this.#levelsButton.onclick = () => {
-      toggleLevels(this.#levelsButton, this.setup.levels(), this.setup.first ? { oneSeries: () => { const under = this.setup.allUnder(); return under ? depthUnderSplit(under) : ''; } } : { hideSplit: true });
+      toggleLevels(this.#levelsButton, this.setup.levels(), this.setup.first ? { oneSeries: () => { const under = this.setup.allUnder(); return under ? depthUnderSplit(under) : ''; }, depthFrom: this.setup.id } : { hideSplit: true, depthFrom: this.setup.id });
     };
     // Whose books: the venues switched on, the chart market's, or the markets chosen (shared with the Liquidity Tracker).
     this.#venues = new BookVenues(store);

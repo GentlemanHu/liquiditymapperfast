@@ -3546,6 +3546,9 @@
  "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "−PnL 交易者：不属于 +PnL 交易者的所有人，即 HyperTracker 永续合约历史总盈利为负的四个群组。在实时价位中，在 HyperTracker 最新快照之后才开仓的钱包也算在这里。",
  "Depth {n}": "深度 {n}",
  "Add a Depth panel": "添加深度窗格",
+ "Add a Depth panel for {name}": "添加深度窗格：{name}",
+ "Add Depth panels for {names}": "添加深度窗格：{names}",
+ "At most {n} Depth panels: close one first.": "深度窗格最多 {n} 个：请先关闭一个。",
  "Close this panel": "关闭此窗格",
  "Closed {name}.": "已关闭{name}。"
 }
