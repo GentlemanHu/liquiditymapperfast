@@ -111,7 +111,7 @@ export function splitText(parts: { liq: number; stops: number }, shown = parts.l
  * for this snapshot): nothing is drawn for them, never everyone's orders under their name. The −PnL traders' are made from that file, so
  * theirs are missing with it, said by their own name (`group`).
  */
-export const ordersAbsent = (group: LiqGroup = 'profitable'): string =>
+export const ordersAbsent = (group: LiqGroup): string =>
   group === 'losing' ? t('−PnL traders\' stops and take profits are not available yet.') : t('+PnL traders\' stops and take profits are not available yet.');
 
 /**

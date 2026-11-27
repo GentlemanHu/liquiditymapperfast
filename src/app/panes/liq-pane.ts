@@ -246,7 +246,7 @@ export class LiqPane {
     const note = { src: both ? { ...src.setOf(both), takesState: src.takesState } : src, view: both ?? view, first: fallback ? narrowNote(pair!.split === 'kinds' ? kindName('both') : groupName('all')) : '' };
     if (pair && halves && right) {
       // The summary weighs the one series (the left half) where it stands; else it goes, and the foot says why beside the right half's note.
-      if (s && levels) this.#paintSummary(s, levels, price, lo, hi, view, { ...note, last: right.ordersAbsent() && !note.src.ordersAbsent() ? ordersAbsent() : '' });
+      if (s && levels) this.#paintSummary(s, levels, price, lo, hi, view, { ...note, last: right.ordersAbsent() && !note.src.ordersAbsent() ? ordersAbsent(right.view.group) : '' });
       else {
         this.#summary.hidden = true;
         const late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
