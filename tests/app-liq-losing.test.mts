@@ -467,3 +467,76 @@ test('review r3: a failing +PnL orders day lets the next probe ask another famil
   for (let i = 0; i < 4; i++) { g.ensure(day, now, now + i * 61_000, () => {}, v); await settle(); }
   assert.deepEqual(all.filter(u => u !== H.index), [P.triggersGroupsDay(dayText(day)), P.groupsDay(dayText(day)), P.triggersGroupsDay(dayText(day)), P.groupsDay(dayText(day))]);
 });
+
+/** A history service whose Plus files answer only when the test says (`answer`), every Plus file asked noted. */
+function heldService(day: number, now: number) {
+  const H = historyUrls(LIQ_LEVELS_URL)!, asked: string[] = [], held = new Map<string, { resolve: (v: unknown) => void; reject: (e: unknown) => void }[]>();
+  const index = { edges: EDGES, first: day - 3 * DAY_MS, last: now - 600_000 };
+  const get = (url: string): Promise<unknown> => {
+    if (url === H.index) return Promise.resolve(index);
+    asked.push(url);
+    return new Promise((resolve, reject) => { const list = held.get(url) ?? []; list.push({ resolve, reject }); held.set(url, list); });
+  };
+  const answer = async (url: string, body: unknown): Promise<void> => { const p = held.get(url)?.shift(); assert.ok(p, `no request on its way for ${url}`); if (body instanceof Error) p.reject(body); else p.resolve(body); await settle(); };
+  const h = new LiqHistory(get, { freeFrom: () => day - 7 * DAY_MS, pass: () => 'v1.member.sig', refused: () => {} });
+  return { h, asked, answer };
+}
+
+test('review r4: a probe retired by a reset (the pass changed, the clock stepped back) changes nothing when it answers late', async () => {
+  const day = Date.UTC(2026, 10, 15), now = day + 12 * 3_600_000, t1 = day + 3_600_000, P = plusUrls(LIQ_LEVELS_URL)!;
+  const v = view({ liq: true, takes: true, group: 'profitable' }), ordersDay = P.triggersGroupsDay(dayText(day)), groupsDay = P.groupsDay(dayText(day));
+  const groupsFile = { rows: [groupRow(t1, part({ 10: [10, 20] }))] }, ordersFile = { groups: ['profitable'], kinds: ['stops', 'takes'], rows: [] };
+  const start = async (s: ReturnType<typeof heldService>): Promise<void> => {
+    s.h.ensure(day, now, now, () => {}, v); await settle();
+    s.h.ensure(day, now, now, () => {}, v); await settle();
+    assert.deepEqual(s.asked, [ordersDay], 'probe 1: their orders\' newest day');
+    s.h.accessChanged();
+    s.h.ensure(day, now, now + 1_000, () => {}, v); await settle();
+    assert.deepEqual(s.asked, [ordersDay, groupsDay], 'probe 2 at once (their orders\' day is still on its way)');
+  };
+  // Probe 1 answers late, a success, while probe 2 is on its way: nothing is opened.
+  const a = heldService(day, now);
+  await start(a);
+  await a.answer(ordersDay, ordersFile);
+  a.h.ensure(day - 2 * DAY_MS, now, now + 2_000, () => {}, v); await settle();
+  assert.equal(a.asked.length, 2, 'a retired probe\'s success opens nothing');
+  // Probe 2 answered, then probe 1 fails late: the files stay open (a wider view asks every day due at once).
+  const b = heldService(day, now);
+  await start(b);
+  await b.answer(groupsDay, groupsFile);
+  b.h.ensure(day, now, now + 2_000, () => {}, v); await settle();
+  const opened = b.asked.length;
+  assert.ok(opened > 2, 'open once probe 2 was answered');
+  await b.answer(ordersDay, new Error('500'));
+  b.h.ensure(day - 2 * DAY_MS, now, now + 61_000, () => {}, v); await settle();
+  assert.ok(b.asked.length - opened >= 3, `a retired probe's failure closes nothing (${b.asked.length - opened} asked at once)`);
+  assert.ok(b.asked.slice(opened).includes(ordersDay), 'and leaves its day no retry time');
+  // The clock steps back two hours with probe 1 on its way: probe 2 goes at once; probe 1 failing late, on the old clock, delays nothing.
+  const c = heldService(day, now), back = now - 2 * 3_600_000;
+  c.h.ensure(day, now, now, () => {}, v); await settle();
+  c.h.ensure(day, now, now, () => {}, v); await settle();
+  c.h.ensure(day, now, back, () => {}, v); await settle();
+  assert.deepEqual(c.asked, [ordersDay, groupsDay], 'a new probe at once after the step back');
+  await c.answer(groupsDay, new Error('500'));
+  await c.answer(ordersDay, new Error('500'));
+  c.h.ensure(day, now, back + 61_000, () => {}, v); await settle();
+  assert.deepEqual(c.asked.slice(2), [ordersDay], 'the next probe a minute after probe 2 failed, on this clock');
+});
+
+test('review r4: two Depth panes: one whose only file keeps failing does not keep the other\'s healthy history from being asked', async () => {
+  const day = Date.UTC(2026, 10, 15), now = day + 12 * 3_600_000, t1 = day + 3_600_000, P = plusUrls(LIQ_LEVELS_URL)!, asked: string[] = [];
+  const freeRollup = { v: 1, coin: 'BTC', hours: 4, edges: ROLLUP_EDGES, rows: [freeRow(t1, { 9: [1_000, 900] }, 13)] };
+  const h = new LiqHistory(url => { asked.push(url); return url === P.rollup.free ? Promise.resolve(freeRollup) : Promise.reject(new Error('500')); },
+    { freeFrom: () => day - 7 * DAY_MS, pass: () => 'v1.member.sig', refused: () => {} });
+  const from = now - (MAX_DAYS + 10) * DAY_MS, stops = view({ liq: false, stops: true, group: 'profitable' });
+  assert.deepEqual(familiesFor(stops), ['orderGroups']); assert.deepEqual(familiesFor(FREE_VIEW), ['free']);
+  // Each minute the first pane (+PnL stops, their orders' rollup failing) asks before the second (everyone's liquidations).
+  for (let i = 0; i < 3; i++) { h.ensure(from, now, now + i * 61_000, () => {}, stops); await settle(); h.ensure(from, now, now + i * 61_000, () => {}, FREE_VIEW); await settle(); }
+  assert.deepEqual(asked.slice(0, 2), [P.rollup.triggersGroups, P.rollup.free], 'the second pane\'s file is the next probe');
+  assert.deepEqual(h.series(from, now, FREE_VIEW).rows.map(r => [r.long[9], r.short[9]]), [[1_000, 900]], 'its history drawn');
+  // One pane alone with a failing file: tried again each minute, as before.
+  const alone: string[] = [];
+  const g = new LiqHistory(url => { alone.push(url); return Promise.reject(new Error('500')); }, { freeFrom: () => day - 7 * DAY_MS, pass: () => 'v1.member.sig', refused: () => {} });
+  for (let i = 0; i < 3; i++) { g.ensure(from, now, now + i * 61_000, () => {}, stops); await settle(); }
+  assert.deepEqual(alone, [P.rollup.triggersGroups, P.rollup.triggersGroups, P.rollup.triggersGroups]);
+});

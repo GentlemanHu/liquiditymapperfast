@@ -423,8 +423,14 @@ const skippedWhenAbsent = (view: LiqView, family: LiqFamily): boolean => family 
  * again, and theirs never asked).
  */
 const probeFirst = (families: readonly LiqFamily[]): LiqFamily[] => [...families.filter(f => f === 'orderGroups'), ...families.filter(f => f !== 'orderGroups')];
-/** A file with a pass to be asked for (`LiqHistory.#askPaid`): its day (each rollup's counts as the newest), its family, and how to ask it. */
-interface PaidAsk { day: number; family: LiqFamily; go: (probe: boolean) => void }
+/**
+ * A file with a pass to be asked for (`LiqHistory.#askPaid`): its day (each rollup's counts as the newest), which file it is to the probe
+ * (`key`: a family's days, or its rollup, apart: a failed day leaves the rollup to be tried), and how to ask it (`probe`: the probe's number, 0
+ * when it is not one).
+ */
+interface PaidAsk { day: number; key: string; go: (probe: number) => void }
+/** How long a file a view asked for in probe mode counts as wanted (`LiqHistory.#wanted`): two of the probe's minutes. */
+const WANTED_MS = 2 * RETRY_MS;
 
 /** The rows in force over [t0, t1] of rows ordered by fetch time: every row fetched in it, and the last one before it. */
 function inForce<T extends { fetchedAt: number }>(all: readonly T[], t0: number, t1: number): T[] {
@@ -468,9 +474,21 @@ export class LiqHistory {
    */
   #paid: 'probe' | 'probing' | 'open' = 'probe';
   #probeWait = -Infinity;
-  /** The families whose file a probe asked for (`#probeOf`) failed since the last answered one: the next probe asks another (`#askPaid`). */
-  #probeMissed = new Set<LiqFamily>();
-  #probeOf: LiqFamily | null = null;
+  /**
+   * The probe on its way: its number and the file it asked for. A reset (the pass changed, the clock stepped back) retires it, and its answer
+   * then changes nothing (Sol r4: a late failure of the old probe closed what the new one had opened, a late success opened it early).
+   */
+  #probeOf: { token: number; key: string } | null = null;
+  #probes = 0;
+  /** The files (`PaidAsk.key`) whose probe failed since the last answered one: the next probe asks another (`#askPaid`). */
+  #probeMissed = new Set<string>();
+  /**
+   * When each file was last due for a view in probe mode: a view whose files have all failed waits while another view wants one that has not
+   * (Sol r4: a second Depth pane's healthy history was never asked, the first pane's broken file probed every minute).
+   */
+  #wanted = new Map<string, number>();
+  /** Goes up at each reset: a failed read asked before one leaves no retry time of the old pass or clock behind. */
+  #resets = 0;
   /** The page's clock minus HyperTracker's, once a snapshot was seen appear (`placeSnapshot`). */
   #offset: number | null = null;
   /** Goes up whenever something new has come. */
@@ -501,13 +519,19 @@ export class LiqHistory {
   accessChanged(): void {
     for (const entry of this.#days.values()) { entry.failed = -Infinity; entry.wait = -Infinity; }
     for (const entry of this.#rollups.values()) { entry.failed = -Infinity; entry.wait = -Infinity; }
-    this.#paid = 'probe'; this.#probeWait = -Infinity; this.#probeMissed.clear();
+    this.#paid = 'probe'; this.#probeWait = -Infinity; this.#probeMissed.clear(); this.#wanted.clear(); this.#probeOf = null; this.#resets++;
     this.version++;
   }
-  /** The first file with a pass after the pass changed was answered (all of them may follow), or not (the next waits a minute, another family's). */
-  #probed(ok: boolean, now: number): void {
+  /**
+   * The probe numbered `token` was answered (all files may follow), or not (the next waits a minute, and asks another file); a probe retired
+   * since, or a file that was not one (0), changes nothing.
+   */
+  #probed(token: number, ok: boolean, now: number): void {
+    const probe = this.#probeOf;
+    if (!token || probe?.token !== token) return;
+    this.#probeOf = null;
     if (ok) { this.#probeMissed.clear(); if (this.#paid !== 'open') { this.#paid = 'open'; this.version++; } return; }
-    if (this.#probeOf) this.#probeMissed.add(this.#probeOf);
+    this.#probeMissed.add(probe.key);
     this.#paid = 'probe'; this.#probeWait = now + RETRY_MS;
   }
 
@@ -525,6 +549,8 @@ export class LiqHistory {
       // Every day is read once more: a day the old clock (ahead) counted as read after it ended may not have been, and no read times of the old
       // clock may bracket a snapshot.
       this.#offset = null; this.#indexAt = -Infinity; this.#indexFailed = -Infinity; this.#steps++; this.#probeWait = -Infinity;
+      // The probe on its way is retired: a new one may go at once, and the old one's answer, timed on the old clock, changes nothing (Sol r4).
+      this.#resets++; this.#probeOf = null; this.#wanted.clear(); if (this.#paid === 'probing') this.#paid = 'probe';
       for (const entry of this.#days.values()) { entry.created = now; entry.lead = MAX_LEAD_MS; entry.due = now; entry.failed = -Infinity; entry.wait = -Infinity; entry.at = -Infinity; }
       for (const entry of this.#rollups.values()) { entry.at = -Infinity; entry.failed = -Infinity; entry.wait = -Infinity; }
     }
@@ -536,7 +562,7 @@ export class LiqHistory {
     // Files with a pass: every one once the first after a change was answered, else the newest alone (`#paid`).
     const asks: PaidAsk[] = [];
     if (wide) {
-      for (const family of probeFirst(families)) if (this.#rollupDue(family, now)) asks.push({ day: Infinity, family, go: probe => this.#ensureRollup(family, plusAt!.rollup[family === 'orders' ? 'triggers' : family === 'orderGroups' ? 'triggersGroups' : family], pass!, now, changed, probe) });
+      for (const family of probeFirst(families)) if (this.#rollupDue(family, now)) asks.push({ day: Infinity, key: `rollup:${family}`, go: probe => this.#ensureRollup(family, plusAt!.rollup[family === 'orders' ? 'triggers' : family === 'orderGroups' ? 'triggersGroups' : family], pass!, now, changed, probe) });
       this.#askPaid(asks, now);
       return;
     }
@@ -572,11 +598,11 @@ export class LiqHistory {
         // boundary is not asked for at all (the pane says it is closed, `closedBefore`); not on sale it is asked, and only the gate's
         // refusal closes it.
         const paid = family !== 'free' || day < real || day < refused;
-        if (paid && pass !== null) { asks.push({ day, family, go: probe => this.#ensureDay(family, day, dayUrl, pass, index.edges, now, changed, probe) }); continue; }
+        if (paid && pass !== null) { asks.push({ day, key: `day:${family}`, go: probe => this.#ensureDay(family, day, dayUrl, pass, index.edges, now, changed, probe) }); continue; }
         if (day < refused && day !== recheck) continue;
         if (day < real && onSale && day >= refused) continue;
         if (waitLead && family === 'free' && day < lead) continue;
-        this.#ensureDay(family, day, dayUrl, null, index.edges, now, changed, false);
+        this.#ensureDay(family, day, dayUrl, null, index.edges, now, changed, 0);
       }
     }
     this.#askPaid(asks, now);
@@ -600,13 +626,20 @@ export class LiqHistory {
    */
   #askPaid(asks: PaidAsk[], now: number): void {
     if (!asks.length) return;
-    if (this.#paid === 'open') { for (const a of asks) a.go(false); return; }
+    if (this.#paid === 'open') { for (const a of asks) a.go(0); return; }
+    for (const a of asks) this.#wanted.set(a.key, now);
     if (this.#paid === 'probing' || now < this.#probeWait) return;
-    let left = asks.filter(a => !this.#probeMissed.has(a.family));
-    if (!left.length) { this.#probeMissed.clear(); left = asks; }
-    const pick = left.reduce((best, a) => a.day > best.day ? a : best);
-    this.#paid = 'probing'; this.#probeOf = pick.family;
-    pick.go(true);
+    let left = asks.filter(a => !this.#probeMissed.has(a.key));
+    if (!left.length) {
+      // Every file this view asks for failed its probe: a file another view asked for lately that has not goes first, when that view asks
+      // (Sol r4: two Depth panes); with none, these are tried again in turn.
+      for (const [key, at] of this.#wanted) if (now - at > WANTED_MS) this.#wanted.delete(key);
+      if ([...this.#wanted.keys()].some(key => !this.#probeMissed.has(key))) return;
+      this.#probeMissed.clear(); left = asks;
+    }
+    const pick = left.reduce((best, a) => a.day > best.day ? a : best), token = ++this.#probes;
+    this.#paid = 'probing'; this.#probeOf = { token, key: pick.key };
+    pick.go(token);
   }
 
   /**
@@ -631,13 +664,13 @@ export class LiqHistory {
     return !(held && (held.busy || now - held.failed < RETRY_MS || now < held.wait || settled || now < held.due));
   }
 
-  #ensureDay(family: LiqFamily, day: number, dayUrl: (day: string) => string, pass: string | null, edges: readonly number[], now: number, changed: () => void, probe: boolean): void {
+  #ensureDay(family: LiqFamily, day: number, dayUrl: (day: string) => string, pass: string | null, edges: readonly number[], now: number, changed: () => void, probe: number): void {
     const key = `${family}|${day}`, held = this.#days.get(key);
     const entry: DayEntry = held ?? { rows: [], at: -Infinity, busy: false, failed: 0, wait: -Infinity, newest: -Infinity, created: 0, lead: 0, due: 0 };
     entry.busy = true; this.#days.set(key, entry);
-    const steps = this.#steps, before = entry.at, onTime = entry.due > 0 && now - entry.due <= ON_TIME_MS && !(entry.failed > entry.at);
+    const steps = this.#steps, resets = this.#resets, before = entry.at, onTime = entry.due > 0 && now - entry.due <= ON_TIME_MS && !(entry.failed > entry.at);
     this.get(dayUrl(dayText(day)), pass).then(raw => {
-      if (probe) this.#probed(true, now);
+      this.#probed(probe, true, now);
       if (this.#index?.edges !== edges || steps !== this.#steps) return;
       // Their orders' file refused (not theirs, or malformed): a failed read, asked again in a minute; what was read of the day before stays.
       const rows = readHistRows(raw, edges.length, family);
@@ -659,14 +692,16 @@ export class LiqHistory {
       // The profitable traders' orders not on the server: none of that day is drawn (what was read of it before included), and that is said
       // until a file comes; asked again when the server says, else in five minutes.
       if (absentAnswer(family, error)) {
-        if (probe) this.#probed(true, now);
+        this.#probed(probe, true, now);
         if (steps !== this.#steps) return;
         entry.absent = true; entry.rows = NONE; entry.wait = absentUntil(error, now); entry.due = 0; this.version++; changed();
         return;
       }
-      entry.failed = now;
       const missing = answeredMissing(error);
-      if (probe) this.#probed(missing, now);
+      this.#probed(probe, missing, now);
+      // Asked before the pass changed or the clock stepped back: no retry time of the old pass or clock is left behind (Sol r4).
+      if (resets !== this.#resets) return;
+      entry.failed = now;
       const wait = (error as { retryAfter?: unknown } | null)?.retryAfter;
       if (typeof wait === 'number' && wait >= 0) entry.wait = now + Math.min(WAIT_MAX_MS, Math.max(WAIT_MIN_MS, wait * 1_000));
       if (missing) { entry.missing = true; entry.wait = Math.max(entry.wait, now + REFUSAL_HOLDS_MS); this.version++; changed(); return; }
@@ -691,12 +726,12 @@ export class LiqHistory {
     return !(held && (held.busy || now - held.failed < RETRY_MS || now < held.wait || now - held.at < ROLLUP_EVERY_MS));
   }
 
-  #ensureRollup(family: LiqFamily, url: string, pass: string, now: number, changed: () => void, probe: boolean): void {
+  #ensureRollup(family: LiqFamily, url: string, pass: string, now: number, changed: () => void, probe: number): void {
     const entry: RollupEntry = this.#rollups.get(family) ?? { edges: [], hours: 4, rows: [], at: -Infinity, busy: false, failed: 0, wait: -Infinity };
     entry.busy = true; this.#rollups.set(family, entry);
-    const steps = this.#steps;
+    const steps = this.#steps, resets = this.#resets;
     this.get(url, pass).then(raw => {
-      if (probe) this.#probed(true, now);
+      this.#probed(probe, true, now);
       if (steps !== this.#steps) return;
       const read = readRollup(raw, family);
       // Refused whole (malformed, or not the family asked for): a failed read, asked again in a minute, and said where nothing else can be drawn
@@ -707,14 +742,16 @@ export class LiqHistory {
     }, (error: unknown) => {
       // Their orders' rollup not on the server: held as none (`series` draws the rest of the view and says it), asked again as a day is.
       if (absentAnswer(family, error)) {
-        if (probe) this.#probed(true, now);
+        this.#probed(probe, true, now);
         if (steps !== this.#steps) return;
         entry.absent = true; entry.rows = NONE; entry.at = -Infinity; entry.wait = absentUntil(error, now); this.version++; changed();
         return;
       }
-      entry.failed = now;
       const missing = answeredMissing(error);
-      if (probe) this.#probed(missing, now);
+      this.#probed(probe, missing, now);
+      // Asked before the pass changed or the clock stepped back: no retry time of the old pass or clock is left behind (Sol r4).
+      if (resets !== this.#resets) return;
+      entry.failed = now;
       const wait = (error as { retryAfter?: unknown } | null)?.retryAfter;
       if (typeof wait === 'number' && wait >= 0) entry.wait = now + Math.min(WAIT_MAX_MS, Math.max(WAIT_MIN_MS, wait * 1_000));
       if (missing) entry.wait = Math.max(entry.wait, now + REFUSAL_HOLDS_MS);
