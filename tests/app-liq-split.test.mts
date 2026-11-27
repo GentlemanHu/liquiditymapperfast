@@ -237,9 +237,14 @@ test('the split\'s pieces are where the page draws them: the map\'s split painte
   assert.match(heat, /const shared = pair\.split === 'kinds', own = ownScales\(profs\[0\], tprof, profs\[1\]\), none: SubScale = \{ maxLevel: 0, maxCum: 0 \};\n\s+const scales = splitScales\(own\[0\] \?\? none, own\[1\] \?\? none, shared\);/);
   assert.match(tab, /halves = !!pair && ladderSplitFits\(W - AXIS\)/); assert.match(tab, /#paintHalves\(/);
   // The Depth pane is not split (owner, 2026-11-20): every place that asks what it draws (its series, its button, its Range summary's key) reads
-  // `liveDepthView`, never the left column's set; only Everyone | +PnL is told in its tip.
-  assert.equal((depth.match(/liveDepthView\(/g) ?? []).length, 3); assert.doesNotMatch(depth, /liveView\(/);
-  assert.match(depth, /liveSplit\(this\.store\.state\.liqLevels\)\?\.split === 'groups' \? `\$\{t\("Under Everyone \| \+PnL the Depth pane draws everyone's levels\."\)\} `/);
+  // its setup's view (depth-setup.ts, 2026-11-26: a second Depth pane has its own), never the left column's set; the first pane's setup is
+  // `liveDepthView` of the page's choice, a copy's its own levels; only Everyone | +PnL is told in the first pane's tip.
+  const setup = fs.readFileSync('src/app/depth-setup.ts', 'utf8');
+  assert.equal((depth.match(/this\.setup\.view\(\)/g) ?? []).length, 3); assert.doesNotMatch(depth, /liveView\(|liveDepthView\(/);
+  assert.match(setup, /view: \(\) => liveDepthView\(s\(\)\.liqLevels\),/); assert.doesNotMatch(setup, /liveView\(|effectiveView\(/);
+  assert.match(setup, /splitDrawsAll: \(\) => liveSplit\(s\(\)\.liqLevels\)\?\.split === 'groups',/);
+  assert.match(setup, /view: \(\) => plusOn\(\) \? rec\(\)\.levels : FREE_VIEW,\n\s+splitDrawsAll: \(\) => false,/);
+  assert.match(depth, /this\.setup\.splitDrawsAll\(\) \? `\$\{t\("Under Everyone \| \+PnL the Depth pane draws everyone's levels\."\)\} `/);
 });
 
 test('the Depth pane draws every choice as with Split None; under Everyone | +PnL as Everyone, the saved Traders never drawn (owner, 2026-11-20)', () => {
