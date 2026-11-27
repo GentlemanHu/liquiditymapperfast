@@ -298,3 +298,57 @@ test('the Depth pane\'s history draws the −PnL traders from the days and the r
   assert.equal(wide.wide, true); assert.equal(wide.edges!.length, 13);
   assert.deepEqual(wide.rows.map(r => [r.fetchedAt, r.long[9], r.short[9]]), [[t1, 600, 800]]);
 });
+
+test('review r1: a groups file a snapshot behind still pairs with everyone\'s file of its own snapshot; a 503 for this one says so', async () => {
+  const t0 = AS_OF, t1 = AS_OF + 5 * MIN, t2 = AS_OF + 10 * MIN;
+  let freeAt = t1, groupsAt = t0;
+  const s = service({ [U.groups]: () => ({ status: 200, body: groups(PROF, groupsAt, true) }) }, () => free(ALL, freeAt, true), t1 + 10_000);
+  const losing = view({ group: 'losing' });
+  s.src.ensure(BTC, () => {}, losing); await settle();
+  assert.equal(s.src.levels, null, 'nothing across two snapshots'); assert.equal(s.src.state, 'loading');
+  // Everyone's file moves on to t2 as theirs reaches t1: theirs pairs with everyone's t1 file, kept from before.
+  freeAt = t2; groupsAt = t1;
+  s.at(t1 + 10_000 + 3 * MIN); s.src.ensure(BTC, () => {}, losing); await settle();
+  assert.equal(s.src.state, 'ready', 'not loading for good'); assert.equal(s.src.levels!.asOf, t1);
+  // A groups file held from a snapshot before, then 503s for this one: no groups for this snapshot yet.
+  let answer: LiqAnswer = { status: 200, body: groups(PROF, t0, true) };
+  const w = service({ [U.groups]: () => answer }, () => free(ALL, t1, true), t1 + 10_000);
+  w.src.ensure(BTC, () => {}, losing); await settle();
+  answer = { status: 503, body: null, retryAfter: 30 };
+  w.at(t1 + 10_000 + 3 * MIN); w.src.ensure(BTC, () => {}, losing); await settle();
+  assert.equal(w.src.state, 'missing'); assert.equal(w.src.missing(), 'groups');
+});
+
+test('review r1: with the +PnL traders\' orders not on the server, that is the reason said, whatever everyone\'s order file does', async () => {
+  // Both order files answer 404: everyone's is a failed read, theirs is absent; the −PnL stops say theirs are not available yet.
+  const s = service({ [U.groups]: { status: 200, body: groups(PROF) } }, () => free(ALL));
+  s.src.ensure(BTC, () => {}, view({ liq: false, stops: true, group: 'losing' })); await settle();
+  assert.equal(s.src.levels, null);
+  assert.equal(s.src.state, 'missing'); assert.equal(s.src.missing(), 'profitable-orders');
+  assert.equal(liqWhy(s.src, null), '\u2212PnL traders\' stops and take profits are not available yet.');
+});
+
+test('review r1: wide views: theirs absent and everyone\'s orders rollup failing leave the −PnL liquidations drawn; rollups on two grids are not combined', async () => {
+  const day = Date.UTC(2026, 10, 15), now = day + 12 * 3_600_000, t1 = day + 3_600_000;
+  const P = plusUrls(LIQ_LEVELS_URL)!;
+  const files: Record<string, unknown> = {
+    [P.rollup.free]: { v: 1, coin: 'BTC', hours: 4, edges: ROLLUP_EDGES, rows: [freeRow(t1, { 9: [1_000, 900] }, 13)] },
+    [P.rollup.groups]: { v: 1, coin: 'BTC', hours: 4, edges: ROLLUP_EDGES, groups: ['profitable'], rows: [groupRow(t1, part({ 9: [400, 100] }, 13))] },
+  };
+  const status: Record<string, string> = { [P.rollup.triggers]: '503', [P.rollup.triggersGroups]: '404' };
+  const make = (): LiqHistory => new LiqHistory(url => url in files ? Promise.resolve(files[url]) : Promise.reject(new Error(status[url] ?? '404')), { freeFrom: () => day - 7 * DAY_MS, pass: () => 'v1.member.sig', refused: () => {} });
+  const from = now - (MAX_DAYS + 10) * DAY_MS, both = view({ liq: true, stops: true, group: 'losing' });
+  const ask = async (h: LiqHistory, v: LiqView): Promise<void> => { for (let i = 0; i < 4; i++) { h.ensure(from, now, now, () => {}, v); await settle(); } };
+  const h = make();
+  await ask(h, both);
+  const s = h.series(from, now, both);
+  assert.ok(s.ordersAbsent, 'theirs said absent');
+  assert.deepEqual(s.rows.map(r => [r.long[9], r.short[9]]), [[600, 800]], 'their liquidations alone, as the +PnL traders\' are drawn');
+  assert.equal(h.shape(both).failed, null);
+  // Their liquidations' rollup on another grid: nothing is subtracted across two grids, and it is said as not read.
+  files[P.rollup.groups] = { v: 1, coin: 'BTC', hours: 4, edges: ROLLUP_EDGES.map((e, i) => i === 3 ? 0.4 : e), groups: ['profitable'], rows: [groupRow(t1, part({ 9: [400, 100] }, 13))] };
+  const g = make(), liq = view({ group: 'losing' });
+  await ask(g, liq);
+  assert.deepEqual(g.series(from, now, liq).rows, []);
+  assert.equal(g.shape(liq).failed, 'groups');
+});

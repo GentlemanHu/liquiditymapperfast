@@ -406,6 +406,18 @@ interface DayEntry { rows: HistRow[]; at: number; busy: boolean; failed: number;
 /** A rollup held. `unreadable`: no read has given a file of it that could be used yet (refused whole, or failed); it is asked again meanwhile. */
 interface RollupEntry { edges: readonly number[]; hours: number; rows: HistRow[]; at: number; busy: boolean; failed: number; wait: number; absent?: boolean; unreadable?: boolean }
 
+/**
+ * Whether two rollups can be read together: the same blocks and the same buckets (the −PnL traders' are one less the other, bucket by bucket;
+ * Liq + stops adds two). One writer makes them all on one grid; a file on another is not put beside them.
+ */
+const sameGrid = (a: Pick<RollupEntry, 'edges' | 'hours'>, b: Pick<RollupEntry, 'edges' | 'hours'>): boolean =>
+  a.hours === b.hours && a.edges.length === b.edges.length && a.edges.every((v, i) => v === b.edges[i]);
+/**
+ * The order families a view goes without while the profitable traders' orders' rollup is not on the server: theirs, and for the −PnL traders
+ * everyone's too, which nothing can be made of without theirs (review: a failed read of everyone's blanked their liquidations in Liq + stops).
+ */
+const skippedWhenAbsent = (view: LiqView, family: LiqFamily): boolean => family === 'orderGroups' || (view.group === 'losing' && family === 'orders');
+
 /** The rows in force over [t0, t1] of rows ordered by fetch time: every row fetched in it, and the last one before it. */
 function inForce<T extends { fetchedAt: number }>(all: readonly T[], t0: number, t1: number): T[] {
   let from = 0;
@@ -734,11 +746,13 @@ export class LiqHistory {
   shape(view: LiqView = FREE_VIEW): HistShape {
     if (!this.#wide) return { edges: this.#index?.edges ?? null, holdMs: LIQ_HOLD_MS, wide: false, failed: null };
     // The profitable traders' orders' rollup not on the server is left out (`series`): the rest of the view is drawn, or it says they are missing.
-    const absent = this.#rollups.get('orderGroups')?.absent === true, families = familiesFor(view).filter(f => !(absent && f === 'orderGroups'));
+    const absent = this.#rollups.get('orderGroups')?.absent === true, families = familiesFor(view).filter(f => !(absent && skippedWhenAbsent(view, f)));
     const held = families.map(f => this.#rollups.get(f)), first = held[0];
-    const ready = !!first && held.every(e => e && e.at > -Infinity && e.edges.length === first.edges.length);
-    // A rollup the view needs that no read has given a usable file of yet: which one, so it is said as not read rather than as loading.
-    const failed = ready ? null : families.find((_f, i) => held[i]?.at === -Infinity && held[i]?.unreadable === true) ?? null;
+    const ready = !!first && held.every(e => e && e.at > -Infinity && sameGrid(e, first));
+    // A rollup the view needs that no read has given a usable file of yet: which one, so it is said as not read rather than as loading; and one
+    // read on another grid than the first (never seen: one writer makes them all), which cannot be put beside it.
+    const failed = ready ? null : families.find((_f, i) => held[i]?.at === -Infinity && held[i]?.unreadable === true)
+      ?? families.find((_f, i) => !!first && first.at > -Infinity && !!held[i] && held[i]!.at > -Infinity && !sameGrid(held[i]!, first)) ?? null;
     return { edges: ready ? first.edges : null, holdMs: first ? first.hours * 3_600_000 + LIQ_HOLD_MS : LIQ_HOLD_MS, wide: true, failed };
   }
 
@@ -752,9 +766,9 @@ export class LiqHistory {
     if (this.#wide) {
       // The profitable traders' orders' rollup not on the server: held as none, so the rest of the view is drawn rather than waited for (Sol,
       // review 2026-11-19, round 2: wide views stayed "loading").
-      const absent = this.ordersAbsent(view, t0, t1), used = families.filter(f => !(absent && f === 'orderGroups'));
+      const absent = this.ordersAbsent(view, t0, t1), used = families.filter(f => !(absent && skippedWhenAbsent(view, f)));
       const held = used.map(f => this.#rollups.get(f)), first = held[0];
-      if (!first || held.some(e => !e || e.at === -Infinity) || held.some(e => e!.edges.length !== first.edges.length)) return { rows: [], takes: beside ? [] : null, edges: first && first.at > -Infinity ? first.edges : null, holdMs: first ? first.hours * 3_600_000 + LIQ_HOLD_MS : LIQ_HOLD_MS, wide: true, ordersAbsent: absent };
+      if (!first || held.some(e => !e || e.at === -Infinity) || held.some(e => !sameGrid(e!, first))) return { rows: [], takes: beside ? [] : null, edges: first && first.at > -Infinity ? first.edges : null, holdMs: first ? first.hours * 3_600_000 + LIQ_HOLD_MS : LIQ_HOLD_MS, wide: true, ordersAbsent: absent };
       const by: Partial<Record<LiqFamily, HistRow[]>> = {};
       used.forEach((f, i) => { by[f] = held[i]!.rows; });
       if (absent) by.orderGroups = NONE;

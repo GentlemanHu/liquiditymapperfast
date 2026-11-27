@@ -856,8 +856,28 @@ interface PlusPart<T> {
    * the server (`absent`: a 404 or a 503, nothing held, said through every later ask and failure until a valid file comes).
    */
   status: 'idle' | 'loading' | 'ready' | 'failed' | 'waiting' | 'absent';
+  /**
+   * What the last answer was, whatever is held (`status` stays `ready` while a file is held): a file, not there yet (a 503), absent (the
+   * profitable traders' orders: a 404 or a 503), or a failure. The −PnL traders' state reads it: a groups file held from a snapshot before and
+   * a 503 for this one is "no groups for this snapshot yet", not loading for good.
+   */
+  answer: 'none' | 'file' | 'waiting' | 'absent' | 'failed';
 }
-const plusPart = <T>(): PlusPart<T> => ({ held: null, pending: false, nextAt: 0, doneFor: -1, tries: 0, status: 'idle' });
+const plusPart = <T>(): PlusPart<T> => ({ held: null, pending: false, nextAt: 0, doneFor: -1, tries: 0, status: 'idle', answer: 'none' });
+/** How many recent files of each family the −PnL traders are paired from (`LiqLevelsSource.#pairLosing`). */
+const RECENT_KEPT = 4;
+/** Keeps `item` among the newest `RECENT_KEPT` of `list`, once. */
+function keepRecent<T>(list: T[], item: T): void {
+  if (list.includes(item)) return;
+  list.push(item);
+  if (list.length > RECENT_KEPT) list.shift();
+}
+/** The newest pair of one snapshot (the same `createdAt`) from two lists, or null. */
+function newestPair<A extends { createdAt: number }, B extends { createdAt: number }>(as: readonly A[], bs: readonly B[]): [A, B] | null {
+  let out: [A, B] | null = null;
+  for (const a of as) for (const b of bs) if (a.createdAt === b.createdAt && (!out || a.createdAt > out[0].createdAt)) out = [a, b];
+  return out;
+}
 /** A Plus file holding an older snapshot than the free file's is asked again this soon, at most this many times a snapshot. */
 const PLUS_AGAIN_MS = 2 * MINUTE, PLUS_TRIES = 3;
 /** A 503's `Retry-After` is kept within these bounds (seconds as the server says them, turned into ms). */
@@ -940,9 +960,15 @@ export class LiqLevelsSource implements LiqSet {
   #losing: { all: LiqLevels; part: LiqLevels; layer: Layer } | null = null;
   /** Their stops and take profits: everyone's orders less the profitable traders' own of one order file (`subtractTriggers`), kept the same way. */
   #losingOrders: { all: LiqTriggers; part: LiqTriggers; data: LiqTriggers; stops: Layer; takes: Layer } | null = null;
-  /** The last pairs tried that did not pair (a snapshot apart), so the same two files are not subtracted again. */
+  /** The last pairs subtracted, so the same two files are not subtracted again. */
   #losingTried: readonly [unknown, unknown] = [null, null];
   #losingOrdersTried: readonly [unknown, unknown] = [null, null];
+  /**
+   * The newest few files of each family the −PnL traders are made from, by snapshot: a groups file that comes after the free file has moved on
+   * still pairs with the free file of its own snapshot (review: with the profitable traders' files always a snapshot behind, no held pair ever
+   * matched and the view stayed loading).
+   */
+  #recent: { free: LiqLevels[]; groups: LiqLevels[]; orders: LiqTriggers[]; own: LiqTriggers[] } = { free: [], groups: [], orders: [], own: [] };
   /** Liquidations and stops added together, one per group (a split of everyone beside the profitable traders draws both). */
   #both = new Map<LiqView['group'], SumLayer>();
   #target: HistoryTarget | null = null;
@@ -983,17 +1009,23 @@ export class LiqLevelsSource implements LiqSet {
    */
   #pairLosing(): void {
     const newer = (a: { asOf: number; fetchedAt: number }, b: { asOf: number; fetchedAt: number } | undefined): boolean => !b || a.asOf > b.asOf || (a.asOf === b.asOf && a.fetchedAt > b.fetchedAt);
-    const all = this.#free?.levels, part = this.#groups.held?.data.profitable;
-    if (all && part && (this.#losingTried[0] !== all || this.#losingTried[1] !== part)) {
-      this.#losingTried = [all, part];
-      const levels = subtractLevels(all, part);
-      if (levels && newer(levels, this.#losing?.layer.levels)) { this.#losing = { all, part, layer: new Layer(levels) }; this.version++; }
+    const r = this.#recent, free = this.#free?.levels, groups = this.#groups.held?.data.profitable, orders = this.#triggers.held?.data, own = this.#orderGroups.held?.data;
+    if (free) keepRecent(r.free, free);
+    if (groups) keepRecent(r.groups, groups);
+    if (orders) keepRecent(r.orders, orders);
+    if (own) keepRecent(r.own, own);
+    const liq = newestPair(r.free, r.groups);
+    if (liq && (this.#losingTried[0] !== liq[0] || this.#losingTried[1] !== liq[1])) {
+      this.#losingTried = liq;
+      const levels = subtractLevels(liq[0], liq[1]);
+      if (levels && newer(levels, this.#losing?.layer.levels)) { this.#losing = { all: liq[0], part: liq[1], layer: new Layer(levels) }; this.version++; }
     }
-    const orders = this.#triggers.held?.data, own = this.#orderGroups.held?.data;
-    if (orders && own && (this.#losingOrdersTried[0] !== orders || this.#losingOrdersTried[1] !== own)) {
-      this.#losingOrdersTried = [orders, own];
-      const data = subtractTriggers(orders, own);
-      if (data && newer(data, this.#losingOrders?.data)) { this.#losingOrders = { all: orders, part: own, data, stops: new Layer(data.stops), takes: new Layer(data.takes) }; this.version++; }
+    // Their orders only from the profitable traders' file held now: one gone absent takes theirs away (`#askPart`), never from an older one.
+    const ord = own ? newestPair(r.orders, [own]) : null;
+    if (ord && (this.#losingOrdersTried[0] !== ord[0] || this.#losingOrdersTried[1] !== ord[1])) {
+      this.#losingOrdersTried = ord;
+      const data = subtractTriggers(ord[0], ord[1]);
+      if (data && newer(data, this.#losingOrders?.data)) { this.#losingOrders = { all: ord[0], part: ord[1], data, stops: new Layer(data.stops), takes: new Layer(data.takes) }; this.version++; }
     }
   }
   /**
@@ -1006,9 +1038,12 @@ export class LiqLevelsSource implements LiqSet {
       case 'profitable': return this.#partState(this.#orderGroups);
       case 'losing': {
         const a = this.#triggers, b = this.#orderGroups;
+        // The profitable traders' orders known not to be on the server: theirs cannot be made, and that is the reason said (`ordersAbsent`),
+        // whatever everyone's file is doing (review: both files 404 said "could not be read" instead).
+        if (!b.held && b.status === 'absent') return 'missing';
         if (!a.held) return this.#partState(a);
         if (!b.held) return this.#partState(b);
-        return this.#settledFor(a) && this.#settledFor(b) ? 'missing' : 'loading';
+        return (this.#settledFor(a) && this.#settledFor(b)) || a.answer === 'waiting' || b.answer === 'waiting' ? 'missing' : 'loading';
       }
     }
   }
@@ -1150,6 +1185,7 @@ export class LiqLevelsSource implements LiqSet {
       this.#url = url; this.#free = null; this.#both.clear(); this.#nextAt = 0; this.#created = 0; this.#lead = 0; this.#offset = null; this.#askedAt = -Infinity; this.#failed = false; this.version++;
       this.#groups = plusPart(); this.#triggers = plusPart(); this.#orderGroups = plusPart();
       this.#losing = null; this.#losingOrders = null; this.#losingTried = [null, null]; this.#losingOrdersTried = [null, null];
+      this.#recent = { free: [], groups: [], orders: [], own: [] };
     }
     const now = this.now();
     // The page's clock went back since it was last read: what the old clock placed and planned is no good (`clockSetBack`).
@@ -1223,7 +1259,7 @@ export class LiqLevelsSource implements LiqSet {
     if (pass === null) return;
     part.pending = true;
     // Not there (`absent`) stays said while it is asked again, and after any answer but a valid file (`failed` below too).
-    const fail = (): void => { if (!part.held && part.status !== 'absent') part.status = 'failed'; };
+    const fail = (): void => { if (!part.held && part.status !== 'absent') part.status = 'failed'; if (part.answer !== 'absent') part.answer = 'failed'; };
     if (!part.held && part.status !== 'absent') part.status = 'loading';
     const asked = this.#url, steps = this.#steps, target = free.createdAt;
     const done = (): void => { this.#settle(); onChange(); };
@@ -1233,8 +1269,8 @@ export class LiqLevelsSource implements LiqSet {
       if (answer.status === 200) {
         const took = which === 'groups' ? this.#takeGroups(parseLiqGroups(answer.body, BTC.coin))
           : which === 'triggers' ? this.#takeTriggers(this.#triggers, parseTriggers(answer.body, BTC.coin)) : this.#takeTriggers(this.#orderGroups, parseTriggerGroups(answer.body, BTC.coin));
-        if (took === null) { if (part.status !== 'absent') part.status = 'failed'; part.nextAt = at + RETRY_MS; done(); return; }
-        part.status = 'ready';
+        if (took === null) { if (part.status !== 'absent') part.status = 'failed'; if (part.answer !== 'absent') part.answer = 'failed'; part.nextAt = at + RETRY_MS; done(); return; }
+        part.status = 'ready'; part.answer = 'file';
         // The snapshot asked for, or a newer one: settled until the free file brings another. An older one (the order file not read yet, an
         // edge's copy): asked again a little later, a few times.
         if (took >= target || ++part.tries >= PLUS_TRIES) { part.doneFor = target; part.tries = 0; } else part.nextAt = at + PLUS_AGAIN_MS;
@@ -1250,11 +1286,12 @@ export class LiqLevelsSource implements LiqSet {
         if (part.held) { part.held = null; this.version++; }
         // The −PnL traders' orders are made from theirs: not drawn either, never everyone's in their place.
         if (this.#losingOrders) { this.#losingOrders = null; this.#losingOrdersTried = [null, null]; this.version++; }
-        part.status = 'absent';
+        part.status = 'absent'; part.answer = 'absent';
         part.nextAt = at + (answer.retryAfter !== undefined ? Math.min(WAIT_MAX_MS, Math.max(WAIT_MIN_MS, answer.retryAfter * 1_000)) : 5 * MINUTE);
       } else if (answer.status === 503) {
         // Not there yet (no groups for this snapshot, no order file read yet): asked again when the server says.
         if (!part.held) part.status = 'waiting';
+        part.answer = 'waiting';
         // The gate may not let the page read the header (CORS): then a minute.
         part.nextAt = at + (answer.retryAfter !== undefined ? Math.min(WAIT_MAX_MS, Math.max(WAIT_MIN_MS, answer.retryAfter * 1_000)) : WAIT_UNSAID_MS);
       } else {
@@ -1321,7 +1358,7 @@ export class LiqLevelsSource implements LiqSet {
       if (freeState !== 'ready') return freeState;
       // The −PnL traders' with the groups file held but a snapshot apart from everyone's: missing once it was settled for this snapshot (the
       // next one pairs), loading until then.
-      if (v.group === 'losing' && this.#groups.held) return this.#settledFor(this.#groups) ? 'missing' : 'loading';
+      if (v.group === 'losing' && this.#groups.held) return this.#settledFor(this.#groups) || this.#groups.answer === 'waiting' ? 'missing' : 'loading';
       return this.#partState(this.#groups);
     };
     const fresh = (s: LiqState): LiqState => {
