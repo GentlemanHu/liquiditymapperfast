@@ -9,7 +9,7 @@ import { MAP_PLOT_FLOOR } from '../src/app/layouts/dock-model.ts';
 import { LIQ_SPLITS, readLiqLevels } from '../src/app/liq-url.ts';
 import { FREE_VIEW, curveOf, depthView, effectiveSplit, effectiveView, narrowView, splitPair } from '../src/app/liq-view.ts';
 import { narrowNote, pairDescription, pairSummary, splitChoiceName, splitName, subNames, takesOf } from '../src/app/liq-words.ts';
-import { createLevelsControl, keptSplitNote, pressSplit, shownSplit, type LevelsModel } from '../src/app/levels-control.ts';
+import { createLevelsControl, keptSplitNote, pressGroup, pressSplit, shownSplit, type LevelsModel } from '../src/app/levels-control.ts';
 import { Store, initialState, type AppState } from '../src/app/store.ts';
 import { setPlusFreeForTests } from '../src/app/plus/config.ts';
 
@@ -156,7 +156,7 @@ function model(choice: LiqLevelSettings, member: boolean): LevelsModel & { write
   return { writes, get: () => c, set: change => { writes.push(change); c = readLiqLevels({ ...c, ...change }); for (const l of listeners) l(); }, subscribe: l => { listeners.add(l); return () => { listeners.delete(l); }; }, member: () => member };
 }
 
-test('the levels control shows Split as one of three, locked without Plus, left out where asked (the demo), and hides Traders beside the profitable traders\' column', () => {
+test('the levels control shows Split as one of three, locked without Plus, left out where asked (the demo), and keeps Traders beside the profitable traders\' column with no group chosen', () => {
   const done = new FakePage().install();
   try {
     const m = model(readLiqLevels({ liq: true, stops: false, group: 'profitable' }), true);
@@ -168,7 +168,8 @@ test('the levels control shows Split as one of three, locked without Plus, left 
     assert.equal(traders.hidden, false);
     opts[2]!.click();
     assert.deepEqual(m.writes.at(-1), { split: 'groups' });
-    assert.equal(traders.hidden, true, 'Traders has no say beside the profitable traders\' column');
+    assert.equal(traders.hidden, false, 'Traders stays, so −PnL is found from here too (Karl, 2026-11-27)');
+    assert.deepEqual(root.querySelectorAll('.lv-radio').map(r => r.getAttribute('aria-checked')), ['false', 'false', 'false'], 'no group chosen: each column has its own');
     assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['false', 'false', 'true']);
     assert.match(root.querySelector('.lv-sum')!.textContent, /Left: Everyone · Right: \+PnL · Curve: Liquidations/);
     opts[1]!.click();
@@ -287,8 +288,47 @@ test('the levels control keeps a split chosen while a kind it needs is off, says
     assert.equal(traders.hidden, false, 'nothing is split: Traders has its say');
     assert.equal(note.textContent, 'Everyone | +PnL comes back when liquidations or stops are on.');
     row('liq').click();
-    assert.equal(traders.hidden, true); assert.equal(note.hidden, true, 'liquidations on: split again');
+    assert.equal(traders.hidden, false); assert.equal(note.hidden, true, 'liquidations on: split again');
+    assert.deepEqual(root.querySelectorAll('.lv-radio').map(r => r.getAttribute('aria-checked')), ['false', 'false', 'false'], '... and no group chosen');
     c.destroy();
+  } finally { done(); }
+});
+
+// Karl, 2026-11-27: with Everyone | +PnL on (his saved choice) the control hid Traders, so −PnL was nowhere on the page: the column's control
+// and the first Depth pane's (the same choice) both lacked it. The browser checks had all started from a choice written with no split.
+test('Karl 2026-11-27: under Everyone | +PnL the control still offers −PnL with no group chosen; pressing a group ends the split, a kept split too', () => {
+  // A member's group ends Everyone | +PnL as saved (drawn, or kept while liquidations and stops are off); Liquidations | Stops stays (Traders is
+  // both its columns'); without Plus a held split is not touched.
+  assert.deepEqual(pressGroup(readLiqLevels({ liq: true, stops: true, split: 'groups' }), 'losing', true), { change: { group: 'losing', split: 'none' } });
+  assert.deepEqual(pressGroup(readLiqLevels({ liq: false, stops: false, takes: true, group: 'profitable', split: 'groups' }), 'all', true), { change: { group: 'all', split: 'none' } }, 'a kept split ends too');
+  assert.deepEqual(pressGroup(readLiqLevels({ liq: true, stops: true, split: 'kinds' }), 'losing', true), { change: { group: 'losing' } });
+  assert.deepEqual(pressGroup(readLiqLevels({ liq: true, stops: true, split: 'groups' }), 'all', false), { change: { group: 'all' } }, 'without Plus the held split stays');
+  const done = new FakePage().install();
+  try {
+    const m = model(readLiqLevels({ liq: true, stops: true, takes: false, group: 'all', split: 'groups' }), true);
+    const c = createLevelsControl(m, { locked: () => { throw new Error('no lock for a member'); } });
+    const root = c.root as unknown as FakeElement, opts = root.querySelectorAll('.lv-opt'), radios = root.querySelectorAll('.lv-radio');
+    const traders = root.querySelectorAll('.lv-sec').find(sec => sec.querySelector('.lv-seg'))!;
+    assert.equal(traders.hidden, false, 'Traders shown under the split');
+    assert.deepEqual(radios.map(r => r.dataset.group), ['all', 'profitable', 'losing']);
+    assert.deepEqual(radios.map(r => r.getAttribute('aria-checked')), ['false', 'false', 'false'], 'no group chosen: each column has its own');
+    assert.deepEqual(radios.map(r => r.tabIndex), [0, -1, -1], 'one tab stop, on the first');
+    radios[2]!.click();
+    assert.deepEqual(m.writes.at(-1), { group: 'losing', split: 'none' });
+    assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['true', 'false', 'false'], 'Split: None');
+    assert.deepEqual(radios.map(r => r.getAttribute('aria-checked')), ['false', 'false', 'true']);
+    assert.deepEqual(radios.map(r => r.tabIndex), [-1, -1, 0]);
+    assert.match(root.querySelector('.lv-sum')!.textContent, /−PnL$/);
+    assert.equal(effectiveSplit(m.get(), true), 'none'); assert.equal(depthView(m.get(), true).group, 'losing', 'the Depth pane draws −PnL');
+    c.destroy();
+    // A kept split (take profits alone under Everyone | +PnL): a group pressed ends it, so liquidations switched on again draw that group, not everyone.
+    const k = model(readLiqLevels({ liq: false, stops: false, takes: true, group: 'profitable', split: 'groups' }), true);
+    const kc = createLevelsControl(k, { locked: () => {} });
+    (kc.root as unknown as FakeElement).querySelectorAll('.lv-radio').find(r => r.dataset.group === 'losing')!.click();
+    assert.deepEqual(k.writes.at(-1), { group: 'losing', split: 'none' });
+    k.set({ liq: true });
+    assert.equal(effectiveSplit(k.get(), true), 'none'); assert.equal(depthView(k.get(), true).group, 'losing');
+    kc.destroy();
   } finally { done(); }
 });
 
