@@ -1,0 +1,300 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LiqLevelsSource, binsIn, liqRows, parseLiqGroups, parseLiqLevels, parseTriggerGroups, parseTriggers, subtractLevels, subtractTriggers, type LiqLevels } from '../src/app/liq-levels.ts';
+import { DAY_MS, LiqHistory, MAX_DAYS, dayText, familiesFor, historyUrls, subtractRows, type HistRow, type LiqAnswer } from '../src/app/liq-history.ts';
+import { LIQ_GROUPS, LIQ_LEVELS_URL, plusUrls, readLiqLevels } from '../src/app/liq-url.ts';
+import { FREE_VIEW, groupName, groupTitle, ordersFamilyOf, viewKey, type LiqView } from '../src/app/liq-view.ts';
+import { groupStep, losingDefinition, pressGroup } from '../src/app/levels-control.ts';
+import { liqNote, liqWhy, ordersAbsent } from '../src/app/liq-words.ts';
+import { BTC } from '../src/shared/coins.ts';
+
+/**
+ * The −PnL traders (`LiqGroup` 'losing', Discord request of 2026-11-26): everyone's levels less the +PnL traders', worked out on the page
+ * from one snapshot's two files. Three groups give three series, +PnL and −PnL add up to everyone bin by bin, nothing is subtracted across
+ * two snapshots, and where the +PnL part is missing nothing is drawn under the −PnL name.
+ */
+const MIN = 60_000;
+const AS_OF = Date.UTC(2026, 10, 15, 11, 25);
+const LEVELS_URL = 'http://127.0.0.1:8791/v1/btc/liquidations.json';
+const U = plusUrls(LEVELS_URL)!;
+const tick = (): Promise<void> => new Promise(r => setTimeout(r, 0));
+const settle = async (): Promise<void> => { for (let i = 0; i < 4; i++) await tick(); };
+const view = (v: Partial<LiqView>): LiqView => ({ ...FREE_VIEW, ...v });
+
+/** A snapshot's times: HyperTracker's (created 35 minutes after the positions), or a live one (`asOf` = `createdAt`). */
+const snap = (asOf: number, live: boolean): Record<string, number> => live ? { asOf, createdAt: asOf, fetchedAt: asOf + 1_000 } : { asOf, createdAt: asOf + 35 * MIN, fetchedAt: asOf + 41 * MIN };
+type Bins = number[][];
+const free = (bins: Bins, asOf = AS_OF, live = false, positions = 10): Record<string, unknown> => ({ v: 2, coin: 'BTC', venue: 'hyperliquid', attribution: 'Powered by HyperTracker',
+  snapshot: { id: 'x', ...snap(asOf, live), completedAt: asOf }, mark: 100, positions, withLiquidation: 8, longSize: 1, shortSize: 1, step: 10, bins, beyond: { longUsd: 0, shortUsd: 0 } });
+const groups = (profitable: Bins, asOf = AS_OF, live = false, positions = 4): Record<string, unknown> => ({ v: 1, coin: 'BTC', venue: 'hyperliquid', attribution: 'Powered by HyperTracker',
+  snapshot: { id: 'x', ...snap(asOf, live), completedAt: asOf }, mark: 100, step: 10,
+  groups: { profitable: { positions, withLiquidation: positions, longSize: 1, shortSize: 1, bins: profitable, beyond: { longUsd: 0, shortUsd: 0 } } } });
+const kind = (bins: Bins, orders: number): Record<string, unknown> => ({ orders, wallets: orders, bins, beyond: { longUsd: 0, shortUsd: 0 }, cut: { longUsd: 0, shortUsd: 0 } });
+const triggers = (stops: Bins, takes: Bins, asOf = AS_OF, live = false): Record<string, unknown> => ({ v: 1, coin: 'BTC', venue: 'hyperliquid', attribution: 'Powered by HyperTracker',
+  snapshot: { ...snap(asOf, live), ordersAt: asOf }, mark: 100, markFrom: 'positions', step: 10, orders: 9, triggers: 8, entries: 0, unsized: { orders: 0, wallets: 0 },
+  stops: kind(stops, 6), takes: kind(takes, 4) });
+const triggerGroups = (stops: Bins, takes: Bins, asOf = AS_OF, live = false): Record<string, unknown> => ({ v: 1, coin: 'BTC', venue: 'hyperliquid', attribution: 'Powered by HyperTracker',
+  snapshot: { ...snap(asOf, live), ordersAt: asOf }, mark: 100, markFrom: 'positions', step: 10,
+  groups: { profitable: { stops: kind(stops, 2), takes: kind(takes, 1), unsized: { orders: 0, wallets: 0 } } } });
+
+// Everyone's bins [k, longIso, longCross, shortIso, shortCross, longCount, shortCount, longTop, shortTop] and the +PnL traders' of the same
+// snapshot. Bin 7: the largest long is not theirs (100 > 50), so the rest's is known; bin 8: theirs is everyone's largest, so the rest's is
+// not; bin 12: all theirs, nothing left; bin 13: none of theirs.
+const ALL: Bins = [[7, 0, 150, 0, 0, 3, 0, 100, 0], [8, 50, 100, 0, 0, 2, 0, 100, 0], [12, 0, 0, 0, 300, 0, 4, 0, 200], [13, 0, 0, 80, 0, 0, 1, 0, 80]];
+const PROF: Bins = [[7, 0, 50, 0, 0, 1, 0, 50, 0], [8, 0, 100, 0, 0, 1, 0, 100, 0], [12, 0, 0, 0, 300, 0, 4, 0, 200]];
+// Stops (closing longs below, shorts above) and take profits, everyone's and theirs.
+const STOPS: Bins = [[8, 300, 100, 0, 0, 2, 0, 300, 0], [12, 0, 0, 50, 150, 0, 3, 0, 100]];
+const STOPS_P: Bins = [[8, 100, 0, 0, 0, 1, 0, 100, 0], [12, 0, 0, 0, 150, 0, 1, 0, 100]];
+const TAKES: Bins = [[6, 0, 0, 0, 70, 0, 1, 0, 70], [14, 40, 20, 0, 0, 2, 0, 40, 0]];
+const TAKES_P: Bins = [[14, 0, 20, 0, 0, 1, 0, 20, 0]];
+
+const levelsOf = (bins: Bins, asOf = AS_OF): LiqLevels => parseLiqLevels(free(bins, asOf), 'BTC')!;
+const groupOf = (bins: Bins, asOf = AS_OF): LiqLevels => parseLiqGroups(groups(bins, asOf), 'BTC')!.profitable;
+/** Each bin's six summed fields (four dollar parts and two counts), by bin number. */
+const fields = (l: LiqLevels): Map<number, number[]> => new Map([...l.k].map((k, i) => [k, [l.longIso[i]!, l.longCross[i]!, l.shortIso[i]!, l.shortCross[i]!, l.longWallets[i]!, l.shortWallets[i]!]]));
+/** +PnL and −PnL add up to everyone in every bin and field. */
+function addsUp(all: LiqLevels, profitable: LiqLevels, losing: LiqLevels): void {
+  const a = fields(all), p = fields(profitable), l = fields(losing);
+  for (const [k, want] of a) {
+    const got = want.map((_, f) => (p.get(k)?.[f] ?? 0) + (l.get(k)?.[f] ?? 0));
+    assert.deepEqual(got, want, `bin ${k}`);
+  }
+  for (const k of [...p.keys(), ...l.keys()]) assert.ok(a.has(k), `bin ${k} is everyone's`);
+}
+
+test('the −PnL group is a group of the choice: read back from a save, named apart, and the arrow keys reach it', () => {
+  assert.deepEqual(LIQ_GROUPS, ['all', 'profitable', 'losing']);
+  assert.equal(readLiqLevels({ liq: true, stops: false, takes: false, group: 'losing', split: 'none' }).group, 'losing');
+  assert.equal(readLiqLevels({ liq: true, group: 'others' }).group, 'all', 'any other value is everyone');
+  assert.deepEqual(LIQ_GROUPS.map(groupName), ['Everyone', '+PnL', '−PnL']);
+  assert.deepEqual(LIQ_GROUPS.map(groupTitle), ['All traders', '+PnL traders', '−PnL traders']);
+  assert.equal(new Set(LIQ_GROUPS.map(g => viewKey(view({ group: g })))).size, 3, 'three views, three keys');
+  assert.deepEqual(LIQ_GROUPS.map(ordersFamilyOf), ['orders', 'orderGroups', 'orderLosing'], 'three families of orders in every key');
+  // Arrow keys round at either end, among the groups offered (the Plus demo offers two).
+  assert.equal(groupStep(LIQ_GROUPS, 'all', 'ArrowRight'), 'profitable');
+  assert.equal(groupStep(LIQ_GROUPS, 'profitable', 'ArrowDown'), 'losing');
+  assert.equal(groupStep(LIQ_GROUPS, 'losing', 'ArrowRight'), 'all');
+  assert.equal(groupStep(LIQ_GROUPS, 'all', 'ArrowLeft'), 'losing');
+  assert.equal(groupStep(LIQ_GROUPS, 'profitable', 'End'), 'losing');
+  assert.equal(groupStep(LIQ_GROUPS, 'losing', 'Home'), 'all');
+  assert.equal(groupStep(['all', 'profitable'], 'profitable', 'ArrowRight'), 'all');
+  assert.equal(groupStep(LIQ_GROUPS, 'all', 'Enter'), null);
+  // Without Plus it opens Plus, as the +PnL traders do; with it, it is chosen.
+  assert.equal(pressGroup(FREE_VIEW, 'losing', false), 'plus');
+  assert.deepEqual(pressGroup(FREE_VIEW, 'losing', true), { change: { group: 'losing' } });
+  assert.ok(losingDefinition().startsWith('−PnL traders: everyone not among the +PnL traders'));
+});
+
+test('everyone\'s levels less the +PnL traders\' of one snapshot, bin by bin: the largest one known only where it is not theirs', () => {
+  const all = levelsOf(ALL), profitable = groupOf(PROF), losing = subtractLevels(all, profitable)!;
+  assert.ok(losing);
+  assert.deepEqual([...losing.k], [7, 8, 13], 'a bin left empty (12, all theirs) is dropped');
+  assert.equal(losing.longCross[0], 100); assert.equal(losing.longWallets[0], 2); assert.equal(losing.longTop[0], 100, 'everyone\'s largest is not theirs: it is the rest\'s');
+  assert.equal(losing.longIso[1], 50); assert.equal(losing.longCross[1], 0); assert.equal(losing.longWallets[1], 1);
+  assert.ok(Number.isNaN(losing.longTop[1]!), 'theirs is everyone\'s largest: the rest\'s is not known');
+  assert.equal(losing.shortIso[2], 80); assert.equal(losing.shortTop[2], 80, 'a bin with none of theirs is everyone\'s');
+  assert.equal(losing.positions, 6); assert.equal(losing.kind, 'liq'); assert.equal(losing.asOf, all.asOf); assert.equal(losing.createdAt, all.createdAt);
+  addsUp(all, profitable, losing);
+  // The largest of a range holding a bin whose largest is not known is not known either; nothing says a largest then.
+  assert.ok(Number.isNaN(binsIn(losing, 'long', 70, 90).top));
+  assert.equal(binsIn(losing, 'long', 70, 80).top, 100);
+  assert.equal(binsIn(losing, 'long', 70, 90).positions, 3);
+  const rows = liqRows(losing, null, 3, 60, 140);
+  const row = rows.find(r => r.p0 === 60)!;
+  assert.ok(Number.isNaN(row.longTop) && !row.longOne, 'a row of bins 6 to 8: no largest, no diamond');
+  // Never across two snapshots, never on another grid or mark, and never where theirs holds a bin everyone's lacks.
+  assert.equal(subtractLevels(all, groupOf(PROF, AS_OF + 30 * MIN)), null, 'another snapshot');
+  assert.equal(subtractLevels(all, { ...profitable, step: 5 }), null, 'another grid');
+  assert.equal(subtractLevels(all, { ...profitable, mark: 101 }), null, 'another mark');
+  assert.equal(subtractLevels(all, groupOf([...PROF, [20, 0, 0, 0, 5, 0, 1, 0, 5]])), null, 'a bin of theirs beyond everyone\'s');
+  assert.equal(subtractLevels(all, groupOf([[5, 1, 0, 0, 0, 1, 0, 1, 0], ...PROF])), null, 'a bin of theirs below everyone\'s first');
+  // Rounding never leaves less than nothing: a bin theirs over-fills is empty, and dropped.
+  const over = subtractLevels(all, groupOf([[7, 0, 151, 0, 0, 4, 0, 100, 0]]))!;
+  assert.deepEqual([...over.k], [8, 12, 13]);
+  for (const a of [over.longIso, over.longCross, over.shortIso, over.shortCross]) assert.ok([...a].every(v => v >= 0));
+});
+
+test('everyone\'s stops and take profits less the +PnL traders\' of one order file, each kind apart, take profits with their sides swapped', () => {
+  const all = parseTriggers(triggers(STOPS, TAKES), 'BTC')!, mine = parseTriggerGroups(triggerGroups(STOPS_P, TAKES_P), 'BTC')!;
+  const rest = subtractTriggers(all, mine)!;
+  assert.ok(rest);
+  assert.equal(rest.stops.kind, 'stops'); assert.equal(rest.takes.kind, 'takes');
+  assert.deepEqual([...rest.stops.k], [8, 12]);
+  assert.equal(rest.stops.longIso[0], 200); assert.equal(rest.stops.longCross[0], 100); assert.equal(rest.stops.longWallets[0], 1);
+  assert.equal(rest.stops.shortIso[1], 50); assert.equal(rest.stops.shortCross[1], 0); assert.equal(rest.stops.shortWallets[1], 2);
+  // The take profit that closes a long at [140, 150) is a sell above the mark: on the short side once swapped, theirs taken off it.
+  const at14 = [...rest.takes.k].indexOf(14);
+  assert.equal(rest.takes.shortIso[at14], 40); assert.equal(rest.takes.shortCross[at14], 0); assert.equal(rest.takes.shortWallets[at14], 1);
+  assert.equal(rest.takes.shortTop[at14], 40, 'their largest (20) is not everyone\'s (40)');
+  addsUp(all.stops, mine.stops, rest.stops); addsUp(all.takes, mine.takes, rest.takes);
+  assert.equal(subtractTriggers(all, parseTriggerGroups(triggerGroups(STOPS_P, TAKES_P, AS_OF - 60 * MIN), 'BTC')!), null, 'another order file');
+});
+
+/** A levels service as the page reads it: the free file by `get`, the Plus files by `read`, every request noted. */
+function service(files: Record<string, LiqAnswer | (() => LiqAnswer)>, freeDoc: () => unknown, start = AS_OF + 45 * MIN) {
+  let now = start;
+  const asked: string[] = [];
+  const src = new LiqLevelsSource(
+    async url => { if (url.includes('hyperliquid')) return []; asked.push(url); return freeDoc(); },
+    () => now, () => LEVELS_URL,
+    async url => { asked.push(url); const f = files[url]; if (!f) return { status: 404, body: null }; return typeof f === 'function' ? f() : f; },
+    { pass: () => 'v1.pass.sig', refused: () => {} });
+  return { src, asked, at: (t: number) => { now = t; }, now: () => now };
+}
+
+test('the live column: the −PnL traders ask for the groups file and no file of their own, and three groups draw three series that add up', async () => {
+  const s = service({ [U.groups]: { status: 200, body: groups(PROF) }, [U.triggers]: { status: 200, body: triggers(STOPS, TAKES) }, [U.triggersGroups]: { status: 200, body: triggerGroups(STOPS_P, TAKES_P) } }, () => free(ALL));
+  s.src.ensure(BTC, () => {}, view({ group: 'losing' })); await settle();
+  assert.deepEqual(s.asked, [LEVELS_URL, U.groups], 'everyone\'s file and the groups file, nothing else');
+  assert.equal(s.src.state, 'ready');
+  const losing = s.src.levels!;
+  assert.deepEqual([...losing.k], [7, 8, 13]);
+  s.src.ensure(BTC, () => {}, view({ group: 'profitable' })); await settle();
+  const profitable = s.src.levels!;
+  s.src.ensure(BTC, () => {}, FREE_VIEW); await settle();
+  const all = s.src.levels!;
+  assert.notDeepEqual([...losing.k], [...profitable.k]); assert.notDeepEqual([...losing.k], [...all.k]);
+  addsUp(all, profitable, losing);
+  // Stops: everyone's orders and theirs, both asked for; the −PnL traders' are the difference.
+  s.src.ensure(BTC, () => {}, view({ liq: false, stops: true, group: 'losing' })); await settle();
+  assert.ok(s.asked.includes(U.triggers) && s.asked.includes(U.triggersGroups), 'both order files');
+  assert.equal(s.src.state, 'ready'); assert.equal(s.src.levels!.kind, 'stops');
+  assert.equal(s.src.levels!.longIso[0], 200);
+  // Liq + stops with take profits beside: the sum of their liquidations and their stops, and their take profits.
+  s.src.ensure(BTC, () => {}, view({ liq: true, stops: true, takes: true, group: 'losing' })); await settle();
+  assert.equal(s.src.levels!.kind, 'both'); assert.equal(s.src.takesState, 'ready');
+  assert.equal(s.src.takes!.shortIso[[...s.src.takes!.k].indexOf(14)], 40);
+  // Each group's drawing is keyed apart, so no two share a cache.
+  const keys = new Set<string>();
+  for (const group of LIQ_GROUPS) { s.src.ensure(BTC, () => {}, view({ liq: true, stops: true, takes: true, group })); await settle(); keys.add(s.src.key()); keys.add(s.src.takesKey()); }
+  assert.equal(keys.size, 6);
+});
+
+test('the live column keeps the last pair while everyone\'s file is a snapshot ahead, never subtracting across two snapshots', async () => {
+  const t1 = AS_OF, t2 = AS_OF + 5 * MIN;
+  const ALL2: Bins = [[7, 0, 400, 0, 0, 5, 0, 300, 0]], PROF2: Bins = [[7, 0, 100, 0, 0, 1, 0, 100, 0]];
+  let freeAt = t1, groupsAt = t1;
+  const s = service({ [U.groups]: () => ({ status: 200, body: groupsAt === t1 ? groups(PROF, t1, true) : groups(PROF2, t2, true) }) },
+    () => freeAt === t1 ? free(ALL, t1, true) : free(ALL2, t2, true), t1 + 10_000);
+  const losing = view({ group: 'losing' });
+  s.src.ensure(BTC, () => {}, losing); await settle();
+  assert.equal(s.src.state, 'ready'); assert.equal(s.src.levels!.asOf, t1);
+  // Everyone's file moves on; the groups file still holds the snapshot before: the −PnL traders stay as they were, drawn and fresh.
+  freeAt = t2;
+  s.at(t1 + 75_000); s.src.ensure(BTC, () => {}, losing); await settle();
+  assert.equal(s.src.state, 'ready', 'never nothing while the last pair stands');
+  assert.equal(s.src.levels!.asOf, t1, 'the last pair, not everyone\'s new file less their old one');
+  assert.equal(s.src.levels!.longCross[0], 100);
+  // Their file for the new snapshot: the new pair.
+  groupsAt = t2;
+  s.at(t1 + 75_000 + 3 * MIN); s.src.ensure(BTC, () => {}, losing); await settle();
+  assert.equal(s.src.levels!.asOf, t2);
+  assert.equal(s.src.levels!.longCross[0], 300);
+  assert.equal(s.src.levels!.longTop[0], 300, 'everyone\'s largest (300) is not theirs (100)');
+});
+
+test('a groups file that never pairs says no groups for this snapshot; the +PnL traders\' orders missing leave the −PnL traders\' missing too', async () => {
+  // The groups file holds a snapshot before everyone's from the start: nothing pairs, and after the tries for this snapshot it is said.
+  const s = service({ [U.groups]: { status: 200, body: groups(PROF, AS_OF - 30 * MIN) } }, () => free(ALL));
+  const losing = view({ group: 'losing' });
+  s.src.ensure(BTC, () => {}, losing); await settle();
+  assert.equal(s.src.levels, null, 'nothing subtracted across two snapshots');
+  assert.equal(s.src.state, 'loading');
+  for (let i = 1; i <= 4; i++) { s.at(AS_OF + 45 * MIN + i * 3 * MIN); s.src.ensure(BTC, () => {}, losing); await settle(); }
+  assert.equal(s.src.state, 'missing'); assert.equal(s.src.missing(), 'groups');
+  assert.equal(liqWhy(s.src, null), 'No trader groups for this snapshot yet.');
+  // Their orders not on the server (404) for a newer snapshot: the −PnL traders' held before go, and that is said by their own name; never
+  // everyone's in their place.
+  const t1 = AS_OF, t2 = AS_OF + 5 * MIN;
+  let at = t1, own: LiqAnswer = { status: 200, body: triggerGroups(STOPS_P, TAKES_P, t1, true) };
+  const o = service({ [U.groups]: () => ({ status: 200, body: groups(PROF, at, true) }), [U.triggers]: () => ({ status: 200, body: triggers(STOPS, TAKES, at, true) }), [U.triggersGroups]: () => own },
+    () => free(ALL, at, true), t1 + 10_000);
+  const stops = view({ liq: false, stops: true, group: 'losing' });
+  o.src.ensure(BTC, () => {}, stops); await settle();
+  assert.equal(o.src.state, 'ready', 'held while theirs are');
+  assert.equal(o.src.levels!.longIso[0], 200);
+  at = t2; own = { status: 404, body: null };
+  o.at(t1 + 75_000); o.src.ensure(BTC, () => {}, stops); await settle();
+  assert.equal(o.src.levels, null, 'the pair held before is dropped with theirs');
+  assert.equal(o.src.state, 'missing'); assert.equal(o.src.missing(), 'profitable-orders'); assert.ok(o.src.ordersAbsent());
+  assert.equal(liqWhy(o.src, null), '−PnL traders\' stops and take profits are not available yet.');
+  assert.equal(ordersAbsent('profitable'), '+PnL traders\' stops and take profits are not available yet.');
+  // Liq + stops then draws their liquidations alone, as the +PnL traders' do, and the note names them.
+  o.src.ensure(BTC, () => {}, view({ liq: true, stops: true, group: 'losing' })); await settle();
+  assert.equal(o.src.state, 'ready'); assert.equal(o.src.levels!.kind, 'liq'); assert.equal(o.src.levels!.asOf, t2);
+  const note = liqNote(o.src, o.src.view, o.src.levels!.asOf);
+  assert.ok(note.startsWith('−PnL traders\' liquidations and stops at'), note);
+  assert.ok(note.includes('−PnL traders\' stops and take profits are not available yet.'), note);
+});
+
+// The history: the service's 224 buckets (history.rs) and its 13 wide ones of the rollups.
+const EDGES = [...Array.from({ length: 160 }, (_, i) => (i + 1) / 32), ...Array.from({ length: 64 }, (_, i) => 5 + (i + 1) * 5 / 16)];
+const ROLLUP_EDGES = [0.125, 0.25, 0.3125, 0.5, 0.625, 1, 1.25, 2, 2.5, 5, 10, 20, 25];
+const zeros = (n = EDGES.length): number[] => new Array(n).fill(0);
+const part = (at: Record<number, [number, number]>, n = EDGES.length): unknown[] => { const l = zeros(n), s = zeros(n); for (const [i, [a, b]] of Object.entries(at)) { l[Number(i)] = a; s[Number(i)] = b; } return [0, 0, l, s]; };
+/** A free row, a groups row and an orders row by the snapshot's fetch time; `createdAt` five minutes before it. */
+const freeRow = (fetchedAt: number, at: Record<number, [number, number]>, n = EDGES.length): unknown[] => { const p = part(at, n); return [fetchedAt - 2_400_000, fetchedAt - 300_000, fetchedAt, 100_000, 0, 0, p[2], p[3]]; };
+const plusRow = (fetchedAt: number, a: unknown[] | null, b: unknown[] | null = null): unknown[] => [fetchedAt - 2_400_000, fetchedAt - 300_000, fetchedAt, 100_000, a, b];
+const groupRow = (fetchedAt: number, a: unknown[] | null): unknown[] => [fetchedAt - 2_400_000, fetchedAt - 300_000, fetchedAt, 100_000, a, null];
+
+test('history rows: the −PnL traders\' are everyone\'s less the +PnL traders\' of each snapshot both hold, joined by createdAt', () => {
+  const row = (createdAt: number, mark: number, parts: ([number, number] | null)[]): HistRow => ({ asOf: createdAt - 1, createdAt, fetchedAt: createdAt + 1, mark,
+    parts: parts.map(p => p ? { long: Float64Array.from([p[0], 0]), short: Float64Array.from([p[1], 0]) } : null) });
+  const all = [row(1, 100, [[50, 40]]), row(2, 100, [[60, 30]]), row(3, 100, [[70, 20]]), row(4, 100, [[80, 10]])];
+  const theirs = [row(2, 100, [[10, 30]]), row(3, 100, [null]), row(4, 101, [[1, 1]]), row(5, 100, [[1, 1]])];
+  const rest = subtractRows(all, theirs);
+  assert.deepEqual(rest.map(r => r.createdAt), [2, 3], 'only snapshots both hold, on one mark');
+  assert.deepEqual([...rest[0]!.parts[0]!.long], [50, 0]); assert.deepEqual([...rest[0]!.parts[0]!.short], [0, 0]);
+  assert.equal(rest[1]!.parts[0], null, 'a part they lack draws nothing, never everyone\'s');
+  assert.equal(rest[0]!.fetchedAt, 3, 'placed where everyone\'s row is');
+  // Orders rows: two parts each, each subtracted apart.
+  const two = subtractRows([row(9, 100, [[5, 5], [7, 7]])], [row(9, 100, [[1, 2], null])]);
+  assert.deepEqual([...two[0]!.parts[0]!.long], [4, 0]); assert.equal(two[0]!.parts[1], null);
+  assert.deepEqual(familiesFor(view({ group: 'losing' })), ['free', 'groups'], 'everyone\'s first: its buckets');
+  assert.deepEqual(familiesFor(view({ liq: false, stops: true, group: 'losing' })), ['orders', 'orderGroups']);
+  assert.deepEqual(familiesFor(view({ liq: true, stops: true, takes: true, group: 'losing' })), ['free', 'groups', 'orders', 'orderGroups']);
+});
+
+test('the Depth pane\'s history draws the −PnL traders from the days and the rollups of both families, and the three groups add up', async () => {
+  const day = Date.UTC(2026, 10, 15), now = day + 12 * 3_600_000;
+  const t1 = day + 3_600_000, t2 = day + 3 * 3_600_000, t3 = day + 5 * 3_600_000;
+  const H = historyUrls(LIQ_LEVELS_URL)!, P = plusUrls(LIQ_LEVELS_URL)!;
+  const files: Record<string, unknown> = {
+    [H.index]: { edges: EDGES, first: day - 3 * DAY_MS, last: now - 600_000 },
+    [H.day(dayText(day))]: { rows: [freeRow(t1, { 10: [100, 200] }), freeRow(t2, { 10: [300, 400], 20: [5, 0] }), freeRow(t3, { 10: [500, 600] })] },
+    // Theirs: t1, t2 (t3 has no groups part: no −PnL row there either).
+    [P.groupsDay(dayText(day))]: { rows: [groupRow(t1, part({ 10: [10, 20] })), groupRow(t2, part({ 10: [30, 40] })), groupRow(t3, null)] },
+    [P.triggersDay(dayText(day))]: { rows: [plusRow(t1, part({ 20: [7, 8] }), part({ 20: [50, 0], 30: [0, 60] }))] },
+    [P.triggersGroupsDay(dayText(day))]: { groups: ['profitable'], kinds: ['stops', 'takes'], rows: [plusRow(t1, [0, 0, ...part({ 20: [2, 3] }).slice(2)], [0, 0, ...part({ 20: [10, 0] }).slice(2)])] },
+    // Rollups: one block where both families' last snapshot is the same, one where it is not.
+    [P.rollup.free]: { v: 1, coin: 'BTC', hours: 4, edges: ROLLUP_EDGES, rows: [freeRow(t1, { 9: [1_000, 900] }, 13), freeRow(t3 + 4 * 3_600_000, { 9: [2_000, 0] }, 13)] },
+    [P.rollup.groups]: { v: 1, coin: 'BTC', hours: 4, edges: ROLLUP_EDGES, groups: ['profitable'], rows: [groupRow(t1, part({ 9: [400, 100] }, 13)), groupRow(t3 + 3 * 3_600_000, part({ 9: [1, 0] }, 13))] },
+  };
+  const h = new LiqHistory((url) => url in files ? Promise.resolve(files[url]) : Promise.reject(new Error('404')), { freeFrom: () => day - 7 * DAY_MS, pass: () => 'v1.member.sig', refused: () => {} });
+  const ask = async (v: LiqView, from = day, to = now): Promise<void> => { for (let i = 0; i < 4; i++) { h.ensure(from, to, now, () => {}, v); await settle(); } };
+  const losing = view({ group: 'losing' }), profitable = view({ group: 'profitable' });
+  await ask(losing); await ask(profitable); await ask(FREE_VIEW);
+  const rest = h.rows(day, now, losing), mine = h.rows(day, now, profitable), all = h.rows(day, now, FREE_VIEW);
+  assert.deepEqual(rest.map(r => r.fetchedAt), [t1, t2], 'the snapshot without their part has no row');
+  assert.deepEqual(rest.map(r => [r.long[10], r.short[10]]), [[90, 180], [270, 360]]);
+  for (const r of rest) {
+    const a = all.find(x => x.createdAt === r.createdAt)!, p = mine.find(x => x.createdAt === r.createdAt)!;
+    for (let i = 0; i < EDGES.length; i++) {
+      assert.equal(r.long[i]! + p.long[i]!, a.long[i]!, `long bucket ${i}`);
+      assert.equal(r.short[i]! + p.short[i]!, a.short[i]!, `short bucket ${i}`);
+    }
+  }
+  // Their stops and take profits: everyone's orders less theirs (take profits drawn with their sides swapped).
+  const orders = view({ liq: false, stops: true, takes: false, group: 'losing' });
+  await ask(orders);
+  assert.deepEqual(h.rows(day, now, orders).map(r => [r.fetchedAt, r.long[20], r.short[20]]), [[t1, 5, 5]]);
+  const takes = view({ liq: false, stops: false, takes: true, group: 'losing' });
+  await ask(takes);
+  assert.deepEqual(h.series(day, now, takes).rows.map(r => [r.short[20], r.long[30]]), [[40, 60]], 'their sells above (50 - 10) and the buys below (60)');
+  // Wide: the rollups; a block whose two families' last snapshots differ has no row.
+  const wideFrom = now - (MAX_DAYS + 10) * DAY_MS;
+  await ask(losing, wideFrom, now);
+  const wide = h.series(wideFrom, now, losing);
+  assert.equal(wide.wide, true); assert.equal(wide.edges!.length, 13);
+  assert.deepEqual(wide.rows.map(r => [r.fetchedAt, r.long[9], r.short[9]]), [[t1, 600, 800]]);
+});

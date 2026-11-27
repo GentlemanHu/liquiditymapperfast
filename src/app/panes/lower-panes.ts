@@ -738,7 +738,7 @@ export class DepthPane extends TimePane {
     const edges = shape.edges;
     // A wide view with no buckets to read: a rollup it needs that could not be read is said so (round 3), their orders alone not on the server
     // too (round 2); only a read still to come is loading (Sol, review 2026-11-19).
-    if (!edges) return shape.failed ? readFailed(shape.failed, view) : this.#history.ordersAbsent(view, v.t0, v.t1) ? ordersAbsent() : t('The liquidation levels\' history is loading…');
+    if (!edges) return shape.failed ? readFailed(shape.failed, view) : this.#history.ordersAbsent(view, v.t0, v.t1) ? ordersAbsent(view.group) : t('The liquidation levels\' history is loading…');
     // The history's buckets end at its last edge (±25 %): a wider band would leave out what lies past it, so it is not drawn. The rollups'
     // thirteen buckets end on the presets' bands: a band between two of their edges would read a narrower one, so it is not drawn either.
     const reach = edges[edges.length - 1]! / 100, bucket = (r: number): number => shape.wide ? bandOnEdge(edges, r) : bandIndex(edges, r);
@@ -870,7 +870,7 @@ export class DepthPane extends TimePane {
       if (closed) { say(t('This stretch of the liquidation levels\' history is part of Plus.')); this.#lockAt = closedX; return; }
       const kind = liqHeld ? curveOf(liqHeld.view) : 'liq';
       // The profitable traders' orders the server does not have yet: said so, never everyone's drawn under their name.
-      if (liqHeld?.absent) { say(ordersAbsent()); return; }
+      if (liqHeld?.absent) { say(ordersAbsent(liqHeld.view.group)); return; }
       say(kind === 'takes' ? t('No take-profit levels recorded for this stretch of time.') : kind === 'stops' ? t('No stop levels recorded for this stretch of time.') : kind === 'both' ? t('No snapshot with both liquidations and stops in this stretch of time.')
         : t('No liquidation levels recorded for this stretch of time.'));
       return;
@@ -1041,7 +1041,7 @@ export class DepthPane extends TimePane {
     // alone, or nothing beside them), on a plate so it reads over the bands, on up to three lines as the column says it (Sol, review 2026-11-19,
     // round 2).
     if (liqHeld?.absent) {
-      const measure = (text: string): number => ctx.measureText(text).width, lines = wrapText(measure, ordersAbsent(), Math.max(40, pw - 24), 3);
+      const measure = (text: string): number => ctx.measureText(text).width, lines = wrapText(measure, ordersAbsent(liqHeld.view.group), Math.max(40, pw - 24), 3);
       ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       // Under the lens's controls at the plot's top left.
       const below = this.#lensRoot.offsetHeight > 0 ? this.#lensRoot.offsetHeight + 6 : 0;

@@ -8,8 +8,8 @@ import { clock, usd } from './format.ts';
 import { coinText, inCoins, unitName } from './units.ts';
 import type { LevelsKind, LiqLevelsSource, LiqSet } from './liq-levels.ts';
 import type { LiqFamily } from './liq-history.ts';
-import { curveOf, groupName, groupTitle, kindName, kindTitle, takesBeside, type LiqPair, type LiqView } from './liq-view.ts';
-import type { LiqSplit } from './liq-url.ts';
+import { curveOf, groupName, groupTitle, kindName, kindTitle, takesBeside, type LiqCurve, type LiqPair, type LiqView } from './liq-view.ts';
+import type { LiqGroup, LiqSplit } from './liq-url.ts';
 import { LIVE_ATTRIBUTION } from './liq-url.ts';
 import type { HeadLine } from './map-top.ts';
 import { BALANCED_RATIO, ratioText } from './mirror.ts';
@@ -108,9 +108,11 @@ export function splitText(parts: { liq: number; stops: number }, shown = parts.l
 
 /**
  * Said where the profitable traders' stops or take profits are part of the view but their file is not there (the server has none yet, or not
- * for this snapshot): nothing is drawn for them, never everyone's orders under their name.
+ * for this snapshot): nothing is drawn for them, never everyone's orders under their name. The −PnL traders' are made from that file, so
+ * theirs are missing with it, said by their own name (`group`).
  */
-export const ordersAbsent = (): string => t('+PnL traders\' stops and take profits are not available yet.');
+export const ordersAbsent = (group: LiqGroup = 'profitable'): string =>
+  group === 'losing' ? t('−PnL traders\' stops and take profits are not available yet.') : t('+PnL traders\' stops and take profits are not available yet.');
 
 /**
  * Why the levels' history draws nothing where a file it needs could not be read (a rollup refused whole, or not reached): the part named as the
@@ -131,7 +133,7 @@ export const takesLeftOut = (): string => t('Take profits not included');
  */
 export function columnNotes(view: LiqView, groupOnButton: boolean, takesShown: boolean, absent = false, narrow: string | null = null, stale: string | null = null): HeadLine[] {
   return [...(stale ? [{ text: stale, role: 'warn' as const }] : []), ...(narrow ? [{ text: narrow, role: 'note' as const }] : []), ...(view.group !== 'all' && !groupOnButton ? [{ text: groupTitle(view.group), role: 'name' as const }] : []),
-    ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...(absent ? [{ text: ordersAbsent(), role: 'warn' as const }] : [])];
+    ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...(absent ? [{ text: ordersAbsent(view.group), role: 'warn' as const }] : [])];
 }
 /**
  * The lines a split column's heading adds after its figures and the words across: whose levels both columns are (liquidations beside stops
@@ -141,7 +143,7 @@ export function columnNotes(view: LiqView, groupOnButton: boolean, takesShown: b
 export function splitNotes(pair: LiqPair, takesShown: boolean, absent: boolean, stale: string | null = null): HeadLine[] {
   return [...(stale ? [{ text: stale, role: 'warn' as const }] : []), ...(pair.split === 'kinds' && pair.left.group !== 'all' ? [{ text: groupTitle(pair.left.group), role: 'name' as const }] : []),
     ...(pair.split === 'groups' ? [{ text: kindTitle(curveOf(pair.left)), role: 'name' as const }] : []),
-    ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...(absent ? [{ text: ordersAbsent(), role: 'warn' as const }] : [])];
+    ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...(absent ? [{ text: ordersAbsent(pair.split === 'kinds' ? pair.left.group : pair.right.group), role: 'warn' as const }] : [])];
 }
 /** What the curve adds up and leaves out, for a newcomer: in the levels control, the help and the column's tip while take profits show. */
 export const curveSentence = (): string => t('The curve totals the liquidations and stops that are on. Take profits are dashed bars beside it, or, on alone, a dashed curve of their own.');
@@ -176,9 +178,27 @@ export function liqWhy(src: Pick<LiqLevelsSource, 'state' | 'view' | 'levels' | 
     case 'stale': return newest !== null ? t('Liquidation levels are out of date: the newest are from {time}.', { time: clock(newest) }) : t('Liquidation levels are loading.');
     case 'missing': {
       const why = src.missing();
-      return why === 'groups' ? t('No trader groups for this snapshot yet.') : why === 'profitable-orders' ? ordersAbsent() : takes ? t('Take-profit levels are not ready yet.') : t('Stop levels are not ready yet.');
+      return why === 'groups' ? t('No trader groups for this snapshot yet.') : why === 'profitable-orders' ? ordersAbsent(src.view.group) : takes ? t('Take-profit levels are not ready yet.') : t('Stop levels are not ready yet.');
     }
     default: return takes ? t('Take-profit levels are loading.') : orders ? t('Stop levels are loading.') : t('Liquidation levels are loading.');
+  }
+}
+
+/** The note's first part: what is drawn, whose, and when it stood, as whole sentences (the words go in another order in other languages). */
+function noteHead(group: LiqGroup, curve: LiqCurve, time: string): string {
+  switch (group) {
+    case 'all': return curve === 'takes' ? t('Hyperliquid take-profit orders at {time} · Powered by HyperTracker', { time })
+      : curve === 'stops' ? t('Hyperliquid stop orders at {time} · Powered by HyperTracker', { time })
+      : curve === 'both' ? t('Hyperliquid liquidations and stops at {time} · Powered by HyperTracker', { time })
+      : t('Hyperliquid liquidation levels at {time} · Powered by HyperTracker', { time });
+    case 'profitable': return curve === 'takes' ? t('+PnL traders\' take-profit orders at {time} · Powered by HyperTracker', { time })
+      : curve === 'stops' ? t('+PnL traders\' stop orders at {time} · Powered by HyperTracker', { time })
+      : curve === 'both' ? t('+PnL traders\' liquidations and stops at {time} · Powered by HyperTracker', { time })
+      : t('+PnL traders\' liquidation levels at {time} · Powered by HyperTracker', { time });
+    case 'losing': return curve === 'takes' ? t('−PnL traders\' take-profit orders at {time} · Powered by HyperTracker', { time })
+      : curve === 'stops' ? t('−PnL traders\' stop orders at {time} · Powered by HyperTracker', { time })
+      : curve === 'both' ? t('−PnL traders\' liquidations and stops at {time} · Powered by HyperTracker', { time })
+      : t('−PnL traders\' liquidation levels at {time} · Powered by HyperTracker', { time });
   }
 }
 
@@ -193,14 +213,7 @@ export const ofGroup = (who: string, what: string): string => t('{who}: {what}',
 export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOfs' | 'ordersOld' | 'ordersAbsent'> & { liqOld?: () => boolean; ordersOutOfDate?: () => boolean; attribution?: () => string }, view: LiqView, at: number, who?: string): string {
   const named = (part: string): string => who ? ofGroup(who, part) : part;
   const time = clock(at), group = view.group, curve = curveOf(view), beside = takesBeside(view);
-  const mine = group === 'profitable';
-  const said = curve === 'takes' ? mine ? t('+PnL traders\' take-profit orders at {time} · Powered by HyperTracker', { time }) : t('Hyperliquid take-profit orders at {time} · Powered by HyperTracker', { time })
-    : curve === 'stops' ? mine ? t('+PnL traders\' stop orders at {time} · Powered by HyperTracker', { time }) : t('Hyperliquid stop orders at {time} · Powered by HyperTracker', { time })
-    : curve === 'both'
-      ? mine ? t('+PnL traders\' liquidations and stops at {time} · Powered by HyperTracker', { time })
-        : t('Hyperliquid liquidations and stops at {time} · Powered by HyperTracker', { time })
-      : group === 'profitable' ? t('+PnL traders\' liquidation levels at {time} · Powered by HyperTracker', { time })
-        : t('Hyperliquid liquidation levels at {time} · Powered by HyperTracker', { time });
+  const said = noteHead(group, curve, time);
   // The live levels name both sources; "Powered by HyperTracker" stands untranslated in every language, so it is replaced as it is.
   const head = src.attribution?.() === LIVE_ATTRIBUTION ? said.replace('Powered by HyperTracker', LIVE_ATTRIBUTION) : said;
   const parts = [head], orders = src.asOfs().orders, absent = src.ordersAbsent();
@@ -208,7 +221,7 @@ export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOf
   const stale = staleWords({ view, liqOld: () => !!src.liqOld?.(), ordersOutOfDate: () => !!src.ordersOutOfDate?.() });
   if (stale) parts.push(named(stale));
   // The profitable traders' orders the view asks for are not there: said, and nothing drawn for them.
-  if (absent) parts.push(ordersAbsent());
+  if (absent) parts.push(ordersAbsent(view.group));
   // The orders come from the newest snapshot an order file was read with: said when that is well behind the liquidations (or old).
   const old = orders !== null && view.liq && src.ordersOld();
   if (old && curve === 'both') parts.push(named(beside ? t('stops and take profits as of {time}', { time: clock(orders) }) : t('stops as of {time}', { time: clock(orders) })));
@@ -229,7 +242,7 @@ export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOf
  * no word of it). Nothing where both groups' times agree: the left part says them.
  */
 export function groupNoteParts(right: Pick<LiqSet, 'state' | 'view' | 'levels' | 'missing' | 'blame' | 'asOfs' | 'ordersOld' | 'ordersAbsent' | 'liqOld' | 'ordersOutOfDate'>, left: { liq: number | null; orders: number | null }): string[] {
-  const named = (what: string): string => ofGroup(groupTitle(right.view.group), what), absent = right.ordersAbsent(), parts = absent ? [ordersAbsent()] : [];
+  const named = (what: string): string => ofGroup(groupTitle(right.view.group), what), absent = right.ordersAbsent(), parts = absent ? [ordersAbsent(right.view.group)] : [];
   if (!right.levels || right.state !== 'ready') return absent ? parts : [...parts, named(liqWhy(right, right.asOfs().liq) || t('Liquidation levels are loading.'))];
   const at = right.asOfs();
   if (at.liq !== null && at.liq !== left.liq) parts.push(named(t('positions as of {time}', { time: clock(at.liq) })));

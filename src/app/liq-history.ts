@@ -15,8 +15,8 @@
  * where price will go.
  */
 import { DUE_EVERY_MS, MAX_LEAD_MS, ON_TIME_MS, clockSetBack, nextAskAt, placeSnapshot } from './liq-schedule.ts';
-import { liqLevelsUrl, plusUrls } from './liq-url.ts';
-import { FREE_VIEW, curveOf, ordersShown, takesBeside, viewKey, type LiqView } from './liq-view.ts';
+import { liqLevelsUrl, plusUrls, type LiqGroup } from './liq-url.ts';
+import { FREE_VIEW, curveOf, ordersFamilyOf, ordersShown, takesBeside, viewKey, type LiqView } from './liq-view.ts';
 import { dataLink, withLink } from './plus/link.ts';
 
 /**
@@ -295,6 +295,56 @@ export function addParts(a: HistPart, b: HistPart): HistPart {
   return { long, short };
 }
 
+/** Everyone's part less a group's, bucket by bucket, never under nothing (the files round to whole dollars). */
+export function subtractParts(a: HistPart, b: HistPart): HistPart {
+  const long = new Float64Array(a.long.length), short = new Float64Array(a.short.length);
+  for (let i = 0; i < long.length; i++) { long[i] = Math.max(0, a.long[i]! - (b.long[i] ?? 0)); short[i] = Math.max(0, a.short[i]! - (b.short[i] ?? 0)); }
+  return { long, short };
+}
+
+/**
+ * The −PnL traders' rows (`LiqGroup` 'losing'): for each snapshot both lists hold (by `createdAt`, with the same mark and as many parts),
+ * everyone's row less the profitable traders', part by part; a part either lacks is null, so it draws nothing (never everyone's under their
+ * name). A snapshot only one list holds has no row. A rollup's row is each family's last snapshot of its block, which may not be the same
+ * one: such a block has no row here either. Placed where everyone's row is.
+ */
+export function subtractRows(all: readonly HistRow[], group: readonly HistRow[]): HistRow[] {
+  const theirs = new Map<number, HistRow>();
+  for (const row of group) theirs.set(row.createdAt, row);
+  const out: HistRow[] = [];
+  for (const row of all) {
+    const g = theirs.get(row.createdAt);
+    if (!g || g.mark !== row.mark || g.parts.length !== row.parts.length) continue;
+    out.push({ asOf: row.asOf, createdAt: row.createdAt, fetchedAt: row.fetchedAt, mark: row.mark, parts: row.parts.map((p, i) => { const q = g.parts[i]; return p && q ? subtractParts(p, q) : null; }) });
+  }
+  return out;
+}
+
+/** The families a group's liquidations come from: everyone's, the profitable traders', or both for the −PnL traders (`subtractRows`), everyone's first. */
+export function liqFamiliesOf(group: LiqGroup): LiqFamily[] {
+  switch (group) {
+    case 'all': return ['free'];
+    case 'profitable': return ['groups'];
+    case 'losing': return ['free', 'groups'];
+  }
+}
+/** The same for a group's stops and take profits. */
+export function orderFamiliesOf(group: LiqGroup): LiqFamily[] {
+  switch (group) {
+    case 'all': return ['orders'];
+    case 'profitable': return ['orderGroups'];
+    case 'losing': return ['orders', 'orderGroups'];
+  }
+}
+/** A group's rows of one kind from everyone's and the profitable traders' lists: one of them, or the −PnL traders' made from both. */
+function groupRows(group: LiqGroup, all: readonly HistRow[] | undefined, profitable: readonly HistRow[] | undefined): readonly HistRow[] {
+  switch (group) {
+    case 'all': return all ?? [];
+    case 'profitable': return profitable ?? [];
+    case 'losing': return subtractRows(all ?? [], profitable ?? []);
+  }
+}
+
 /** A day's rows of all positions, checked against the index's buckets: a row of the wrong shape is left out, never drawn. Ordered by fetch time. */
 export function readDay(raw: unknown, edges: readonly number[]): LiqRow[] {
   return readHistRows(raw, edges.length, 'free').map(r => cumulate(r, r.parts[0]!, edges));
@@ -322,12 +372,15 @@ export function bandOnEdge(edges: readonly number[], radius: number): number {
   return i >= 0 && Math.abs(edges[i]! - radius * 100) <= 1e-6 * Math.max(1, radius * 100) ? i : -1;
 }
 
-/** The families a view reads, the first being the one its levels come from: its liquidations' (all positions or groups), and the orders' for stops and take profits. */
+/**
+ * The families a view reads, the first being the one its levels come from: its liquidations' (all positions or groups; both for the −PnL
+ * traders), and the orders' for stops and take profits.
+ */
 export function familiesFor(view: LiqView): LiqFamily[] {
   const out: LiqFamily[] = [];
-  if (view.liq) out.push(view.group !== 'all' ? 'groups' : 'free');
-  // The profitable traders' orders come from their own family, never everyone's under their name.
-  if (ordersShown(view)) out.push(view.group !== 'all' ? 'orderGroups' : 'orders');
+  if (view.liq) out.push(...liqFamiliesOf(view.group));
+  // The profitable traders' orders come from their own family, never everyone's under their name; the −PnL traders' from both.
+  if (ordersShown(view)) out.push(...orderFamiliesOf(view.group));
   return out;
 }
 
@@ -527,7 +580,8 @@ export class LiqHistory {
   /**
    * Whether the view asks for the profitable traders' orders and the server has none for some of [t0, t1]: a 404 or a 503 for one of their days,
    * or for their rollup in a wide view. The Depth pane and its Range summary say so and draw the rest of the view (Liq + stops: their
-   * liquidations alone), never everyone's orders in their place. `series` also says it where a snapshot it draws comes from such a day.
+   * liquidations alone), never everyone's orders in their place. `series` also says it where a snapshot it draws comes from such a day. The
+   * −PnL traders' orders are made from theirs, so they are missing there too.
    */
   ordersAbsent(view: LiqView, t0: number, t1: number): boolean {
     if (view.group === 'all' || !ordersShown(view)) return false;
@@ -655,11 +709,8 @@ export class LiqHistory {
    */
   #viewRows(view: LiqView, by: Partial<Record<LiqFamily, HistRow[]>>, edges: readonly number[], block: number | null, absent = false): { rows: LiqRow[]; takes: LiqRow[] } {
     const liq: { row: HistRow; part: HistPart }[] = [];
-    if (view.liq) {
-      const fam = view.group !== 'all' ? 'groups' : 'free';
-      for (const row of by[fam] ?? []) { const part = row.parts[0]; if (part) liq.push({ row, part }); }
-    }
-    const orders = by[view.group !== 'all' ? 'orderGroups' : 'orders'] ?? [], curve = curveOf(view);
+    if (view.liq) for (const row of groupRows(view.group, by.free, by.groups)) { const part = row.parts[0]; if (part) liq.push({ row, part }); }
+    const orders = groupRows(view.group, by.orders, by.orderGroups), curve = curveOf(view);
     const takes = (): LiqRow[] => orders.flatMap(row => row.parts[1] ? [cumulate(row, row.parts[1], edges, true)] : []);
     if (curve === 'takes') return { rows: takes(), takes: [] };
     let main: { row: HistRow; part: HistPart }[];
@@ -695,7 +746,9 @@ export class LiqHistory {
   series(t0: number, t1: number, view: LiqView = FREE_VIEW): HistSeries {
     // Take profits beside the curve are an overlay of their own; on alone they are the rows (Sol, review 2026-11-19: the overlay was cached
     // under one key for both, so a change between them kept an empty or a doubled overlay). Keyed by the order family it reads.
-    const families = familiesFor(view), vk = viewKey(view), beside = takesBeside(view), of: LiqFamily = view.group !== 'all' ? 'orderGroups' : 'orders';
+    // The take profits are keyed by the family their orders come from (the −PnL traders' by both of theirs: `ordersFamilyOf`), and kept while
+    // the lists they are made from are the same.
+    const families = familiesFor(view), vk = viewKey(view), beside = takesBeside(view), of = ordersFamilyOf(view.group), ofs = orderFamiliesOf(view.group);
     if (this.#wide) {
       // The profitable traders' orders' rollup not on the server: held as none, so the rest of the view is drawn rather than waited for (Sol,
       // review 2026-11-19, round 2: wide views stayed "loading").
@@ -708,7 +761,7 @@ export class LiqHistory {
       const block = first.hours * 3_600_000, mark = absent ? '|absent' : '';
       const deps = families.map(f => by[f]);
       const rows = this.#memo(`4h|${vk}${mark}`, deps, () => this.#viewRows(view, by, first.edges, block, absent).rows);
-      const takes = beside ? this.#memo(`4h|takes|${of}${mark}`, [by[of]], () => this.#viewRows(view, by, first.edges, block, absent).takes) : null;
+      const takes = beside ? this.#memo(`4h|takes|${of}${mark}`, ofs.map(f => by[f]), () => this.#viewRows(view, by, first.edges, block, absent).takes) : null;
       return { rows: inForce(rows, t0, t1), takes: takes ? inForce(takes, t0, t1) : null, edges: first.edges, holdMs: block + LIQ_HOLD_MS, wide: true, ordersAbsent: absent };
     }
     const index = this.#index;
@@ -725,7 +778,7 @@ export class LiqHistory {
       const by: Partial<Record<LiqFamily, HistRow[]>> = {}, deps: unknown[] = [];
       for (const f of families) { const e = this.#days.get(`${f}|${day}`); by[f] = e?.rows ?? []; deps.push(e?.rows); }
       const dayRows = this.#memo(`${day}|${vk}${mark}`, deps, () => this.#viewRows(view, by, index.edges, null, absent).rows);
-      const dayTakes = beside ? this.#memo(`${day}|takes|${of}${mark}`, [by[of]], () => this.#viewRows(view, by, index.edges, null, absent).takes) : [];
+      const dayTakes = beside ? this.#memo(`${day}|takes|${of}${mark}`, ofs.map(f => by[f]), () => this.#viewRows(view, by, index.edges, null, absent).takes) : [];
       rows.push(...dayRows); takes.push(...dayTakes);
       if (absent) for (const row of [...dayRows, ...dayTakes]) missing.add(row);
     }

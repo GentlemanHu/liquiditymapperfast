@@ -2,8 +2,8 @@
  * The levels control (Karl, 2026-11-19, built as the Plus prototype's): what the levels show, as one component in three places: a popover
  * under the liquidation column's button (and the Depth pane's levels button, and the phone's Liq tab title on a wide screen), a bottom sheet
  * on a phone (under 768 px), and the Liq levels panel. Inside it: three switches (liquidations, stops, take profits; one always stays on),
- * Split (none, liquidations beside stops, or everyone beside the profitable traders, radios), Traders (everyone or the profitable traders,
- * radios, hidden while everyone stands beside the profitable traders), a live line saying what the curve adds up or what each column of a
+ * Split (none, liquidations beside stops, or everyone beside the profitable traders, radios), Traders (everyone, the profitable traders or
+ * everyone else: +PnL and −PnL, radios, hidden while everyone stands beside the profitable traders), a live line saying what the curve adds up or what each column of a
  * split holds, and "How levels work". A change applies at
  * once. Without Plus the paid choices carry a lock and open the Plus panel, changing nothing; the free choices (liquidations, everyone) work.
  * A labelled dialog, not a menu: switches are switches, Traders are radios with arrow keys, Escape closes and gives the focus back.
@@ -23,6 +23,13 @@ import { curveSentence, pairSummary, splitChoiceName } from './liq-words.ts';
 export const SHEET_BELOW = 768;
 /** The popover's width (px). */
 const POP_W = 312, EDGE = 8;
+
+/**
+ * Who the −PnL traders are, for the control's "How levels work" and the Guide: everyone not among the +PnL traders, which in HyperTracker's
+ * snapshots is its four cohorts with a negative all-time perp profit (every position there has a cohort); the live levels count a wallet that
+ * opened since its newest snapshot here too (liq-url.ts `LiqGroup`).
+ */
+export const losingDefinition = (): string => t('−PnL traders: everyone not among the +PnL traders, that is, HyperTracker\'s four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker\'s newest snapshot counts here too.');
 
 /** Said by the one kind still on, whose switch is disabled. */
 export const lastOnTip = (): string => t('One kind stays on. To hide the levels, use Liq levels in the top bar.');
@@ -65,9 +72,22 @@ export function pressSplit(s: LiqChoice, split: LiqSplit, member: boolean): { ch
   if (split === 'groups') return { change: { split, ...(!s.liq && !s.stops ? { liq: true } : {}) } };
   return { change: { split: 'none' } };
 }
-/** What pressing a group does: a change (the group is every kind's), or the Plus panel (the profitable traders without Plus). */
+/** What pressing a group does: a change (the group is every kind's), or the Plus panel (a group other than everyone without Plus). */
 export function pressGroup(_s: LiqChoice, group: LiqGroup, member: boolean): { change: Partial<LiqLevelSettings> } | 'plus' {
   return !member && group !== 'all' ? 'plus' : { change: { group } };
+}
+/**
+ * Where an arrow key moves the Traders choice from `at` among `groups`: the next one (right, down) or the one before (left, up), round at
+ * either end; the first (Home) or the last (End); null for any other key.
+ */
+export function groupStep(groups: readonly LiqGroup[], at: LiqGroup, key: string): LiqGroup | null {
+  const n = groups.length, i = groups.indexOf(at);
+  if (!n || i < 0) return null;
+  if (key === 'Home') return groups[0]!;
+  if (key === 'End') return groups[n - 1]!;
+  if (key === 'ArrowRight' || key === 'ArrowDown') return groups[(i + 1) % n]!;
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return groups[(i + n - 1) % n]!;
+  return null;
 }
 
 /**
@@ -118,6 +138,8 @@ export interface LevelsOptions {
   close?: () => void;
   /** The Split choice left out (the Plus demo's control, which has no columns to split). */
   hideSplit?: boolean;
+  /** The groups Traders offers, in this order (all of `LIQ_GROUPS` when absent; the Plus demo's two, which it has data for). */
+  groups?: readonly LiqGroup[];
 }
 
 /**
@@ -169,8 +191,8 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   }
   const seg = el('div', { class: 'lv-seg' });
   seg.setAttribute('aria-labelledby', tradersId);
-  const radios = new Map<LiqGroup, HTMLButtonElement>();
-  for (const group of LIQ_GROUPS) {
+  const radios = new Map<LiqGroup, HTMLButtonElement>(), groups = o.groups ?? LIQ_GROUPS;
+  for (const group of groups) {
     const r = el('button', { type: 'button', class: 'lv-radio' }, ...(group !== 'all' ? [el('span', { class: 'plus-tag locked lv-lock', textContent: PLUS_NAME, hidden: true })] : []), el('span', { textContent: groupName(group) }));
     r.dataset.group = group; r.dataset.focus = `lv-${group}`;
     r.addEventListener('click', () => {
@@ -178,12 +200,11 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       if (p === 'plus') o.locked(r);
       else set(p.change);
     });
-    // Arrow keys move the choice between the two (a radio group: one tab stop), where both can be chosen.
+    // Arrow keys move the choice along the groups, round at either end (a radio group: one tab stop), where they can be chosen.
     r.addEventListener('keydown', event => {
-      const key = event.key, moves = key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown' || key === 'Home' || key === 'End';
-      if (!moves || seg.getAttribute('role') !== 'radiogroup') return;
+      const next = groupStep(groups, group, event.key);
+      if (next === null || seg.getAttribute('role') !== 'radiogroup') return;
       event.preventDefault();
-      const next: LiqGroup = key === 'Home' ? 'all' : key === 'End' ? 'profitable' : group === 'all' ? 'profitable' : 'all';
       const p = pressGroup(model.get(), next, model.member());
       if (typeof p === 'object') { set(p.change); radios.get(next)?.focus(); }
     });
@@ -222,7 +243,8 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   const splitKept = el('p', { class: 'lv-kept lv-split-kept', hidden: true });
   // What the curve adds up, and who the profitable traders are.
   const howText = el('div', { class: 'lv-how-text', id: howId, hidden: true }, el('p', { textContent: curveSentence() }),
-    el('p', { textContent: t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.') }));
+    el('p', { textContent: t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.') }),
+    ...(groups.includes('losing') ? [el('p', { textContent: losingDefinition() })] : []));
   const how = el('button', { type: 'button', class: 'lv-how', textContent: t('How levels work') });
   how.setAttribute('aria-expanded', 'false'); how.setAttribute('aria-controls', howId);
   how.addEventListener('click', () => { howText.hidden = !howText.hidden; how.setAttribute('aria-expanded', String(!howText.hidden)); });

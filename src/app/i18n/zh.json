@@ -3236,7 +3236,7 @@
  "Liquidations, stops and take profits as three separate layers": "强平、止损和止盈：三个独立的图层",
  "Everyone and +PnL traders: liquidation and stop levels at each price, on one dollar scale": "全部与 +PnL 交易者：每个价格上的强平与止损价位，同一美元刻度",
  "Play again": "重新播放",
- "With Plus, the button at the top of the liquidation column opens the Levels control (the Liq levels panel, the Depth pane's levels button and the phone's Liq tab title open the same one): three switches, liquidations, stops and take profits, any of them together and one always on, and whose levels they are, everyone's or the +PnL traders': the wallets in HyperTracker's four cohorts with a positive all-time perp profit. Take profits are always dashed: beside the others a lane of their own next to the newest candle and bars from the column's right edge, on alone a curve of their own. Where the +PnL traders' stops and take profits are not on the server yet, the page says they are not available yet and draws nothing in their place. The Depth pane's history follows the same choice.": "有了 Plus，强平栏顶部的按钮会打开价位窗口（强平价位面板、深度面板的价位按钮和手机上“强平”标签页的标题也会打开同一个窗口）：三个开关，即强平、止损和止盈，可以任意组合，并且总有一个开启；还可以选择显示谁的价位：所有人的，或 +PnL 交易者的，即 HyperTracker 永续合约历史总盈利为正的四个群组中的钱包。止盈始终为虚线：与其他一起显示时，是最新K线旁单独的一条和从这一栏右边缘画出的柱；只开启止盈时，是一条单独的曲线。+PnL 交易者的止损和止盈还不在服务器上时，页面会说明它们尚不可用，并且不会在原处画出任何内容。深度面板的历史也跟随同一选择。",
+ "With Plus, the button at the top of the liquidation column opens the Levels control (the Liq levels panel, the Depth pane's levels button and the phone's Liq tab title open the same one): three switches, liquidations, stops and take profits, any of them together and one always on, and whose levels they are: everyone's; the +PnL traders', the wallets in HyperTracker's four cohorts with a positive all-time perp profit; or the −PnL traders', everyone else's (everyone's levels less the +PnL traders'). Take profits are always dashed: beside the others a lane of their own next to the newest candle and bars from the column's right edge, on alone a curve of their own. Where the +PnL traders' stops and take profits are not on the server yet, the page says they are not available yet and draws nothing in their place. The Depth pane's history follows the same choice.": "有了 Plus，强平栏顶部的按钮会打开价位窗口（强平价位面板、深度面板的价位按钮和手机上“强平”标签页的标题也会打开同一个窗口）：三个开关，即强平、止损和止盈，可以任意组合，并且总有一个开启；还可以选择显示谁的价位：所有人的；+PnL 交易者的，即 HyperTracker 永续合约历史总盈利为正的四个群组中的钱包；或 −PnL 交易者的，即其余所有人（所有人的价位减去 +PnL 交易者的）。止盈始终为虚线：与其他一起显示时，是最新K线旁单独的一条和从这一栏右边缘画出的柱；只开启止盈时，是一条单独的曲线。+PnL 交易者的止损和止盈还不在服务器上时，页面会说明它们尚不可用，并且不会在原处画出任何内容。深度面板的历史也跟随同一选择。",
  "Split": "拆分",
  "Liq | Stops": "强平 | 止损",
  "Everyone | +PnL": "全部 | +PnL",
@@ -3532,5 +3532,13 @@
  "Notify: on, sending from this tab": "推送：开，由此标签页发送",
  "Notify is on with nowhere to send: set up a pop-up or a phone channel in its panel": "推送已开启但没有发送目标：请在其面板中设置弹窗或手机渠道",
  "Notify is on; another tab of this coin sends, and this one takes over when it closes": "推送已开启；此币种的另一个标签页在发送，它关闭后由此标签页接替",
- "Notify, once you set it up, sends your alerts from your browser to the Telegram bot, ntfy topic or Discord webhook you chose, never through this site.": "推送设置好后，会从你的浏览器把提醒直接发送到你选择的 Telegram 机器人、ntfy 主题或 Discord Webhook，从不经过本站。"
+ "Notify, once you set it up, sends your alerts from your browser to the Telegram bot, ntfy topic or Discord webhook you chose, never through this site.": "推送设置好后，会从你的浏览器把提醒直接发送到你选择的 Telegram 机器人、ntfy 主题或 Discord Webhook，从不经过本站。",
+ "−PnL": "−PnL",
+ "−PnL traders": "−PnL 交易者",
+ "−PnL traders' take-profit orders at {time} · Powered by HyperTracker": "−PnL 交易者的止盈单，{time} · Powered by HyperTracker",
+ "−PnL traders' stop orders at {time} · Powered by HyperTracker": "−PnL 交易者的止损单，{time} · Powered by HyperTracker",
+ "−PnL traders' liquidations and stops at {time} · Powered by HyperTracker": "−PnL 交易者的强平与止损，{time} · Powered by HyperTracker",
+ "−PnL traders' liquidation levels at {time} · Powered by HyperTracker": "−PnL 交易者的强平价位，{time} · Powered by HyperTracker",
+ "−PnL traders' stops and take profits are not available yet.": "−PnL 交易者的止损和止盈尚不可用。",
+ "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "−PnL 交易者：不属于 +PnL 交易者的所有人，即 HyperTracker 永续合约历史总盈利为负的四个群组。在实时价位中，在 HyperTracker 最新快照之后才开仓的钱包也算在这里。"
 }

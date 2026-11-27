@@ -13,7 +13,7 @@ import { KeyLevelHistory, type HistoryTarget } from './keylevels/history.ts';
 import { MAX_LEAD_MS, ON_TIME_MS, clockSetBack, nextAskAt, pageHidden, placeSnapshot } from './liq-schedule.ts';
 import { LIVE_ASK_MS, isLive, liqLevelsUrl, plusUrls } from './liq-url.ts';
 import { isRefusal, linkedWebFetch, type LiqFetch } from './liq-history.ts';
-import { FREE_VIEW, curveOf, ordersShown, takesBeside, viewKey, type LiqView } from './liq-view.ts';
+import { FREE_VIEW, curveOf, ordersFamilyOf, ordersShown, takesBeside, viewKey, type LiqView } from './liq-view.ts';
 import { plus } from './plus/pass.ts';
 import { FREE_PASS, plusFree } from './plus/config.ts';
 import type { AppState, CandleRow } from './store.ts';
@@ -238,6 +238,57 @@ export function sumLevels(a: LiqLevels, b: LiqLevels): { levels: LiqLevels; ia: 
   return { levels: out, ia, ib };
 }
 
+/**
+ * Everyone's levels less a group's, bin by bin (the −PnL traders', `LiqGroup` 'losing': everyone's less the profitable traders'), or null
+ * where the two are not one snapshot's on one grid (its times, mark and step), or the group holds a bin everyone's lacks: two files read
+ * apart are often a snapshot apart, and a difference across snapshots would be nobody's levels. Each side's two parts and its count are
+ * everyone's less the group's, never under nothing (the files round to whole dollars). A side's largest one is everyone's where that is
+ * larger than the group's (then it is not the group's, so it is the rest's); where the group holds everyone's largest, the rest's is not
+ * known and is NaN, which the readers say nothing of (`liqRows`, `binsIn`: a row holding such a bin has no largest either). Bins left
+ * empty on both sides are dropped.
+ */
+export function subtractLevels(all: LiqLevels, part: LiqLevels): LiqLevels | null {
+  if (all.coin !== part.coin || all.kind !== part.kind || all.asOf !== part.asOf || all.createdAt !== part.createdAt || all.mark !== part.mark || all.step !== part.step) return null;
+  const n = all.k.length, keep: number[] = [];
+  const longIso = new Float64Array(n), longCross = new Float64Array(n), shortIso = new Float64Array(n), shortCross = new Float64Array(n);
+  const longWallets = new Uint32Array(n), shortWallets = new Uint32Array(n), longTop = new Float64Array(n), shortTop = new Float64Array(n);
+  const rest = (a: number, b: number): number => Math.max(0, a - b);
+  const top = (left: number, a: number, b: number): number => left <= 0 ? 0 : a > b ? a : NaN;
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const k = all.k[i]!;
+    // A group's bin everyone's lacks: not one snapshot's files after all.
+    if (j < part.k.length && part.k[j]! < k) return null;
+    const has = j < part.k.length && part.k[j] === k;
+    longIso[i] = has ? rest(all.longIso[i]!, part.longIso[j]!) : all.longIso[i]!;
+    longCross[i] = has ? rest(all.longCross[i]!, part.longCross[j]!) : all.longCross[i]!;
+    shortIso[i] = has ? rest(all.shortIso[i]!, part.shortIso[j]!) : all.shortIso[i]!;
+    shortCross[i] = has ? rest(all.shortCross[i]!, part.shortCross[j]!) : all.shortCross[i]!;
+    longWallets[i] = has ? rest(all.longWallets[i]!, part.longWallets[j]!) : all.longWallets[i]!;
+    shortWallets[i] = has ? rest(all.shortWallets[i]!, part.shortWallets[j]!) : all.shortWallets[i]!;
+    const long = longIso[i]! + longCross[i]!, short = shortIso[i]! + shortCross[i]!;
+    longTop[i] = has ? top(long, all.longTop[i]!, part.longTop[j]!) : long > 0 ? all.longTop[i]! : 0;
+    shortTop[i] = has ? top(short, all.shortTop[i]!, part.shortTop[j]!) : short > 0 ? all.shortTop[i]! : 0;
+    if (has) j++;
+    if (long > 0 || short > 0) keep.push(i);
+  }
+  if (j < part.k.length) return null;
+  const pick = <T extends Float64Array | Uint32Array | Int32Array>(a: T): T => { const out = new (a.constructor as new (n: number) => T)(keep.length); keep.forEach((i, x) => { out[x] = a[i]!; }); return out; };
+  return {
+    coin: all.coin, kind: all.kind, asOf: all.asOf, createdAt: all.createdAt, fetchedAt: all.fetchedAt, mark: all.mark, step: all.step,
+    positions: Math.max(0, all.positions - part.positions), attribution: all.attribution,
+    k: pick(all.k), longIso: pick(longIso), longCross: pick(longCross), shortIso: pick(shortIso), shortCross: pick(shortCross),
+    longWallets: pick(longWallets), shortWallets: pick(shortWallets), longTop: pick(longTop), shortTop: pick(shortTop),
+  };
+}
+
+/** Everyone's stops and take profits less a group's (`subtractLevels`, each kind apart), or null where they are not one order file's. */
+export function subtractTriggers(all: LiqTriggers, part: LiqTriggers): LiqTriggers | null {
+  if (all.asOf !== part.asOf || all.createdAt !== part.createdAt || all.mark !== part.mark || all.step !== part.step) return null;
+  const stops = subtractLevels(all.stops, part.stops), takes = subtractLevels(all.takes, part.takes);
+  return stops && takes ? { asOf: all.asOf, createdAt: all.createdAt, fetchedAt: all.fetchedAt, mark: all.mark, step: all.step, stops, takes } : null;
+}
+
 /** How far price has traded through each bin since the snapshot, for one side. NaN where it has not (yet). */
 export interface Taken {
   /** When price first traded into the bin. */
@@ -407,13 +458,15 @@ export function dollarPriceOf(state: Pick<AppState, 'markets' | 'marketId' | 'ma
  * read them, said in those units.
  */
 export function binsIn(levels: LiqLevels, side: 'long' | 'short', lo: number, hi: number, said: LiqLevels = levels): { positions: number; top: number } {
-  let positions = 0, top = 0, at = -1;
+  let positions = 0, top = 0, at = -1, unknown = false;
   for (let i = lowerBound(levels.k, Math.floor(lo / levels.step)); i < levels.k.length && levels.k[i]! * levels.step < hi; i++) {
     positions += side === 'long' ? levels.longWallets[i]! : levels.shortWallets[i]!;
     const v = side === 'long' ? levels.longTop[i]! : levels.shortTop[i]!;
-    if (v > top) { top = v; at = i; }
+    // A bin whose largest one is not known (`subtractLevels`): the largest of the range is not either.
+    if (Number.isNaN(v)) unknown = true;
+    else if (v > top) { top = v; at = i; }
   }
-  return { positions, top: topSaid(said, side, at, top, levels) };
+  return { positions, top: unknown ? NaN : topSaid(said, side, at, top, levels) };
 }
 /** The largest one as it is said: from `said` at the bin the dollars found it in (`at`), or the dollars themselves. */
 const topSaid = (said: LiqLevels, side: 'long' | 'short', at: number, top: number, levels: LiqLevels): number =>
@@ -424,13 +477,14 @@ const topSaid = (said: LiqLevels, side: 'long' | 'short', at: number, top: numbe
  * divides back to 42.99999 never counts the bin before (Sol, review 2026-11-20).
  */
 export function binsBetween(levels: LiqLevels, side: 'long' | 'short', kLo: number, kHi: number, said: LiqLevels = levels): { positions: number; top: number } {
-  let positions = 0, top = 0, at = -1;
+  let positions = 0, top = 0, at = -1, unknown = false;
   for (let i = lowerBound(levels.k, kLo); i < levels.k.length && levels.k[i]! < kHi; i++) {
     positions += side === 'long' ? levels.longWallets[i]! : levels.shortWallets[i]!;
     const v = side === 'long' ? levels.longTop[i]! : levels.shortTop[i]!;
-    if (v > top) { top = v; at = i; }
+    if (Number.isNaN(v)) unknown = true;
+    else if (v > top) { top = v; at = i; }
   }
-  return { positions, top: topSaid(said, side, at, top, levels) };
+  return { positions, top: unknown ? NaN : topSaid(said, side, at, top, levels) };
 }
 
 /**
@@ -878,6 +932,17 @@ export class LiqLevelsSource implements LiqSet {
   #triggers: PlusPart<{ data: LiqTriggers; stops: Layer; takes: Layer }> = plusPart();
   /** The profitable traders' own stops and take profits (`triggers-groups.json`): the only orders drawn under their name. */
   #orderGroups: PlusPart<{ data: LiqTriggers; stops: Layer; takes: Layer }> = plusPart();
+  /**
+   * The −PnL traders' liquidation levels: everyone's less the profitable traders' of one snapshot (`subtractLevels`), made once a pair, from
+   * the two files as they are held (`all`, `part`). Kept until a newer snapshot pairs: the free file is often a snapshot ahead of the groups'
+   * for a moment, and then the last pair stands, never a difference across two snapshots and never nothing.
+   */
+  #losing: { all: LiqLevels; part: LiqLevels; layer: Layer } | null = null;
+  /** Their stops and take profits: everyone's orders less the profitable traders' own of one order file (`subtractTriggers`), kept the same way. */
+  #losingOrders: { all: LiqTriggers; part: LiqTriggers; data: LiqTriggers; stops: Layer; takes: Layer } | null = null;
+  /** The last pairs tried that did not pair (a snapshot apart), so the same two files are not subtracted again. */
+  #losingTried: readonly [unknown, unknown] = [null, null];
+  #losingOrdersTried: readonly [unknown, unknown] = [null, null];
   /** Liquidations and stops added together, one per group (a split of everyone beside the profitable traders draws both). */
   #both = new Map<LiqView['group'], SumLayer>();
   #target: HistoryTarget | null = null;
@@ -894,12 +959,61 @@ export class LiqLevelsSource implements LiqSet {
 
   /** The liquidation levels of a view's traders (every position's, or a group's), or null while they are not held. */
   #liqLayer(v: LiqView = this.#view): Layer | null {
-    if (v.group === 'all') return this.#free;
-    const g = this.#groups.held;
-    return g ? g.profitable : null;
+    switch (v.group) {
+      case 'all': return this.#free;
+      case 'profitable': return this.#groups.held?.profitable ?? null;
+      case 'losing': return this.#losing?.layer ?? null;
+    }
   }
-  /** The stop and take-profit orders of a view's traders: everyone's, or the profitable traders' own (never everyone's under their name). */
-  #orders(v: LiqView = this.#view): { data: LiqTriggers; stops: Layer; takes: Layer } | null { return v.group === 'all' ? this.#triggers.held : this.#orderGroups.held; }
+  /**
+   * The stop and take-profit orders of a view's traders: everyone's, the profitable traders' own, or the −PnL traders' (everyone's less the
+   * profitable traders'); never everyone's under a group's name.
+   */
+  #orders(v: LiqView = this.#view): { data: LiqTriggers; stops: Layer; takes: Layer } | null {
+    switch (v.group) {
+      case 'all': return this.#triggers.held;
+      case 'profitable': return this.#orderGroups.held;
+      case 'losing': return this.#losingOrders;
+    }
+  }
+  /**
+   * Pairs what is held into the −PnL traders' levels and orders where everyone's and the profitable traders' are of one snapshot (one order
+   * file), once per pair; a pair a snapshot apart leaves the last one standing (`#losing`). Never back to an older snapshot. Called as files
+   * come, not on every frame.
+   */
+  #pairLosing(): void {
+    const newer = (a: { asOf: number; fetchedAt: number }, b: { asOf: number; fetchedAt: number } | undefined): boolean => !b || a.asOf > b.asOf || (a.asOf === b.asOf && a.fetchedAt > b.fetchedAt);
+    const all = this.#free?.levels, part = this.#groups.held?.data.profitable;
+    if (all && part && (this.#losingTried[0] !== all || this.#losingTried[1] !== part)) {
+      this.#losingTried = [all, part];
+      const levels = subtractLevels(all, part);
+      if (levels && newer(levels, this.#losing?.layer.levels)) { this.#losing = { all, part, layer: new Layer(levels) }; this.version++; }
+    }
+    const orders = this.#triggers.held?.data, own = this.#orderGroups.held?.data;
+    if (orders && own && (this.#losingOrdersTried[0] !== orders || this.#losingOrdersTried[1] !== own)) {
+      this.#losingOrdersTried = [orders, own];
+      const data = subtractTriggers(orders, own);
+      if (data && newer(data, this.#losingOrders?.data)) { this.#losingOrders = { all: orders, part: own, data, stops: new Layer(data.stops), takes: new Layer(data.takes) }; this.version++; }
+    }
+  }
+  /**
+   * Why a view's orders are not held yet, past the free file: the file they come from not read yet (its state), or for the −PnL traders, both
+   * files held but a file apart: missing once both were settled for the free file's snapshot (the next one pairs), loading until then.
+   */
+  #ordersWait(group: LiqView['group']): LiqState {
+    switch (group) {
+      case 'all': return this.#partState(this.#triggers);
+      case 'profitable': return this.#partState(this.#orderGroups);
+      case 'losing': {
+        const a = this.#triggers, b = this.#orderGroups;
+        if (!a.held) return this.#partState(a);
+        if (!b.held) return this.#partState(b);
+        return this.#settledFor(a) && this.#settledFor(b) ? 'missing' : 'loading';
+      }
+    }
+  }
+  /** Whether a Plus part was settled for the free file's snapshot held (it is asked again only with the next one). */
+  #settledFor(part: PlusPart<unknown>): boolean { const free = this.#free?.levels; return !!free && part.doneFor === free.createdAt; }
   /** Whether a view asks for the profitable traders' orders and the server has none (404, or 503 for this snapshot): nothing is drawn for them. */
   #ordersAbsent(v: LiqView): boolean {
     const og = this.#orderGroups;
@@ -939,7 +1053,7 @@ export class LiqLevelsSource implements LiqSet {
    */
   setOf(v: LiqView): LiqSet { const { state, blame } = this.#settleOf(v); return this.#setFor(v, state, blame); }
   #setFor(v: LiqView, state: LiqState, blame: 'liq' | 'orders'): LiqSet {
-    const layer = (): Layer | SumLayer | null => this.#mainOf(v), family = v.group === 'all' ? 'orders' : 'orderGroups';
+    const layer = (): Layer | SumLayer | null => this.#mainOf(v), family = ordersFamilyOf(v.group);
     return {
       view: v, state, levels: layer()?.levels ?? null,
       taken: () => layer()?.derive(this.candles).taken ?? null,
@@ -965,8 +1079,7 @@ export class LiqLevelsSource implements LiqSet {
   /** Where the take profits beside the curve stand: drawn, loading, not read, not there yet (`missing`), or off (none beside it). */
   get takesState(): LiqState {
     if (!takesBeside(this.#view)) return 'off';
-    const part = this.#view.group === 'all' ? this.#triggers : this.#orderGroups;
-    return part.held ? 'ready' : this.#partState(part);
+    return this.#orders() ? 'ready' : this.#ordersWait(this.#view.group);
   }
   /** When the positions of the liquidations drawn stood, and the stop and take-profit orders (null: not part of the view or not held). */
   asOfs(): { liq: number | null; orders: number | null } { return this.#asOfsOf(this.#view); }
@@ -1014,7 +1127,8 @@ export class LiqLevelsSource implements LiqSet {
   missing(): 'groups' | 'orders' | 'profitable-orders' | null { return this.#missingOf(this.#view, this.state); }
   #missingOf(v: LiqView, state: LiqState): 'groups' | 'orders' | 'profitable-orders' | null {
     if (state !== 'missing') return null;
-    if (v.liq && v.group !== 'all' && !this.#groups.held) return 'groups';
+    // A group's liquidations not held: no groups file for this snapshot yet (the −PnL traders' are made from it).
+    if (v.liq && v.group !== 'all' && !this.#liqLayer(v)) return 'groups';
     return this.#ordersAbsent(v) ? 'profitable-orders' : 'orders';
   }
 
@@ -1035,6 +1149,7 @@ export class LiqLevelsSource implements LiqSet {
     if (url !== this.#url) {
       this.#url = url; this.#free = null; this.#both.clear(); this.#nextAt = 0; this.#created = 0; this.#lead = 0; this.#offset = null; this.#askedAt = -Infinity; this.#failed = false; this.version++;
       this.#groups = plusPart(); this.#triggers = plusPart(); this.#orderGroups = plusPart();
+      this.#losing = null; this.#losingOrders = null; this.#losingTried = [null, null]; this.#losingOrdersTried = [null, null];
     }
     const now = this.now();
     // The page's clock went back since it was last read: what the old clock placed and planned is no good (`clockSetBack`).
@@ -1058,6 +1173,7 @@ export class LiqLevelsSource implements LiqSet {
         const held = this.#free?.levels;
         if (!held || levels.asOf > held.asOf || (levels.asOf === held.asOf && levels.fetchedAt > held.fetchedAt)) {
           this.#free = new Layer(levels); this.version++;
+          this.#pairLosing();
           // Seen appear between this ask and the one before: placed by when it was published, not by the page's clock against HyperTracker's.
           // A live file has no HyperTracker schedule to learn from.
           if (!isLive(levels)) ({ created: this.#created, lead: this.#lead, offset: this.#offset } = placeSnapshot(levels.createdAt, levels.fetchedAt, this.#askedAt, askedAt, this.#lead, this.#offset, onTime));
@@ -1094,8 +1210,9 @@ export class LiqLevelsSource implements LiqSet {
   #askPlus(onChange: () => void): void {
     // What the view needs and what a split's right column needs, each file once.
     const views = this.#right ? [this.#view, this.#right] : [this.#view];
+    // The −PnL traders' are made from everyone's and the profitable traders' files: they ask for both (and for no file of their own).
     this.#askPart(this.#groups, views.some(v => v.liq && v.group !== 'all'), 'groups', onChange);
-    this.#askPart(this.#triggers, views.some(v => ordersShown(v) && v.group === 'all'), 'triggers', onChange);
+    this.#askPart(this.#triggers, views.some(v => ordersShown(v) && v.group !== 'profitable'), 'triggers', onChange);
     this.#askPart(this.#orderGroups, views.some(v => ordersShown(v) && v.group !== 'all'), 'triggersGroups', onChange);
   }
 
@@ -1131,6 +1248,8 @@ export class LiqLevelsSource implements LiqSet {
         // yet, nothing drawn for them, those held before included (Sol, review 2026-11-19, round 2: a later 503 kept the earlier ones drawn),
         // until a valid file comes; asked again later (what the server says, else five minutes).
         if (part.held) { part.held = null; this.version++; }
+        // The −PnL traders' orders are made from theirs: not drawn either, never everyone's in their place.
+        if (this.#losingOrders) { this.#losingOrders = null; this.#losingOrdersTried = [null, null]; this.version++; }
         part.status = 'absent';
         part.nextAt = at + (answer.retryAfter !== undefined ? Math.min(WAIT_MAX_MS, Math.max(WAIT_MIN_MS, answer.retryAfter * 1_000)) : 5 * MINUTE);
       } else if (answer.status === 503) {
@@ -1156,6 +1275,7 @@ export class LiqLevelsSource implements LiqSet {
     const held = this.#groups.held?.data;
     if (!held || g.asOf > held.asOf || (g.asOf === held.asOf && g.fetchedAt > held.fetchedAt)) {
       this.#groups.held = { data: g, profitable: new Layer(g.profitable) }; this.version++;
+      this.#pairLosing();
     }
     return g.createdAt;
   }
@@ -1165,6 +1285,7 @@ export class LiqLevelsSource implements LiqSet {
     const held = part.held?.data;
     if (!held || o.asOf > held.asOf || (o.asOf === held.asOf && o.fetchedAt > held.fetchedAt)) {
       part.held = { data: o, stops: new Layer(o.stops), takes: new Layer(o.takes) }; this.version++;
+      this.#pairLosing();
     }
     return o.createdAt;
   }
@@ -1196,19 +1317,23 @@ export class LiqLevelsSource implements LiqSet {
     const freeState: LiqState = !free ? (this.#failed ? 'unavailable' : 'loading') : 'ready';
     const liqState = (): LiqState => {
       if (v.group === 'all') return freeState;
-      const g = this.#groups.held;
-      if (!g) return freeState !== 'ready' ? freeState : this.#partState(this.#groups);
-      return 'ready';
+      if (this.#liqLayer(v)) return 'ready';
+      if (freeState !== 'ready') return freeState;
+      // The −PnL traders' with the groups file held but a snapshot apart from everyone's: missing once it was settled for this snapshot (the
+      // next one pairs), loading until then.
+      if (v.group === 'losing' && this.#groups.held) return this.#settledFor(this.#groups) ? 'missing' : 'loading';
+      return this.#partState(this.#groups);
     };
     const fresh = (s: LiqState): LiqState => {
       const liq = this.#liqLayer(v);
       return s === 'ready' && liq && this.now() - liq.levels.asOf > STALE_MS ? 'stale' : s;
     };
-    // The orders of the view's traders: everyone's file, or the profitable traders' own (none on the server: missing, `ordersAbsent`).
-    const ordersPart = v.group === 'all' ? this.#triggers : this.#orderGroups;
-    const stops = (): LiqState => ordersPart.held ? 'ready' : freeState !== 'ready' ? freeState : this.#partState(ordersPart);
+    // The orders of the view's traders: everyone's file, the profitable traders' own (none on the server: missing, `ordersAbsent`), or the
+    // −PnL traders' made from both.
+    const ordersHeld = this.#orders(v);
+    const stops = (): LiqState => ordersHeld ? 'ready' : freeState !== 'ready' ? freeState : this.#ordersWait(v.group);
     // Both on two grids cannot be added up (`#mainOf`): said as orders that could not be read.
-    const grids = (): boolean => { const liq = this.#liqLayer(v), o = ordersPart.held; return !liq || !o || liq.levels.step === o.stops.levels.step; };
+    const grids = (): boolean => { const liq = this.#liqLayer(v); return !liq || !ordersHeld || liq.levels.step === ordersHeld.stops.levels.step; };
     const curve = curveOf(v);
     if (curve === 'liq') return { state: fresh(liqState()), blame: 'liq' };
     // Stops or take profits alone: the order file's state.
@@ -1225,8 +1350,8 @@ export class LiqLevelsSource implements LiqSet {
    */
   observe(price: number): void {
     if (!(price > 0) || !Number.isFinite(price)) return;
-    const now = this.now(), g = this.#groups.held, o = this.#triggers.held, og = this.#orderGroups.held;
-    for (const layer of [this.#free, g?.profitable, o?.stops, o?.takes, og?.stops, og?.takes]) layer?.observe(price, now);
+    const now = this.now(), g = this.#groups.held, o = this.#triggers.held, og = this.#orderGroups.held, lo = this.#losingOrders;
+    for (const layer of [this.#free, g?.profitable, o?.stops, o?.takes, og?.stops, og?.takes, this.#losing?.layer, lo?.stops, lo?.takes]) layer?.observe(price, now);
   }
 
   /** Hyperliquid's price as last read (the newest candle's close), or the snapshot's mark before any candle came. */
@@ -1244,8 +1369,8 @@ export class LiqLevelsSource implements LiqSet {
     return c.state === 'unavailable' || (c.state === 'ready' && this.now() - c.heldTo > CANDLES_LATE_MS);
   }
 
-  /** The family the view's stops and take profits come from: everyone's file, or the profitable traders' own. */
-  #ordersFamily(): 'orders' | 'orderGroups' { return this.#view.group === 'all' ? 'orders' : 'orderGroups'; }
+  /** The family the view's stops and take profits come from: everyone's file, the profitable traders' own, or the −PnL traders' (`ordersFamilyOf`). */
+  #ordersFamily(): 'orders' | 'orderGroups' | 'orderLosing' { return ordersFamilyOf(this.#view.group); }
   /**
    * Changes whenever what is drawn from the levels can change, for the pane's caches (`laneRows`): it names the view, the family of its orders
    * and the set of levels drawn (`Layer.id`), so no two families share a drawing.

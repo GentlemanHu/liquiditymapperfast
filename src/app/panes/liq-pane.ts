@@ -305,7 +305,7 @@ export class LiqPane {
       if (set.ordersAbsent() && (i === 0 ? leftHas.s : rightHas.s)) {
         ctx.font = `10.5px ${SANS}`;
         const room = h.x1 - h.x0 - 12; let line = '';
-        for (const word of ordersAbsent().split(' ')) { const next = line ? `${line} ${word}` : word; if (line && ctx.measureText(next).width > room) { lines.push(line); line = word; } else line = next; }
+        for (const word of ordersAbsent(set.view.group).split(' ')) { const next = line ? `${line} ${word}` : word; if (line && ctx.measureText(next).width > room) { lines.push(line); line = word; } else line = next; }
         if (line) lines.push(line);
         lines.splice(3);
         keep.push({ y0: 22, y1: 32 + (lines.length - 1) * 13 + 7, x1: h.x0 + 6 + Math.max(...lines.map(l => ctx.measureText(l).width)) });

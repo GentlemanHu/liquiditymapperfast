@@ -6,8 +6,9 @@
 /**
  * What the levels show (one choice for the whole page: the map's stripe and column, the phone's Liq tab, the Depth pane's history): three
  * kinds, each a switch of its own (the liquidation levels, the stop orders, the take-profit orders), at least one of them on, and whose
- * liquidations (every position, or HyperTracker's profitable traders'). The curve adds up the liquidations and the stops that are on; take
- * profits are drawn beside it, or, on alone, as a curve of their own. Everything but liquidations of all traders is Plus.
+ * liquidations (every position, HyperTracker's profitable traders', or everyone else's: `LiqGroup`). The curve adds up the liquidations and
+ * the stops that are on; take profits are drawn beside it, or, on alone, as a curve of their own. Everything but liquidations of all traders
+ * is Plus.
  */
 export type LiqPart = 'liq' | 'stops' | 'takes';
 
@@ -19,14 +20,23 @@ export type LiqPart = 'liq' | 'stops' | 'takes';
 export const LIVE_ATTRIBUTION = 'Powered by MarketLens and HyperTracker';
 export const LIVE_ASK_MS = 60_000;
 export const isLive = (l: { asOf: number; createdAt: number }): boolean => l.asOf === l.createdAt;
-export type LiqGroup = 'all' | 'profitable';
+/**
+ * Whose levels: every position (`all`); HyperTracker's profitable traders (`profitable`, +PnL: its four cohorts with a positive all-time perp
+ * profit, the service's own files); or everyone else (`losing`, −PnL, Discord request of 2026-11-26): everyone's levels less the profitable
+ * traders', worked out on the page bin by bin from the same snapshot's two files (`subtractLevels` in liq-levels.ts, `subtractParts` in
+ * liq-history.ts), never from two snapshots and never drawn as everyone's where the profitable part is missing. In HyperTracker's snapshots
+ * every position carries a PnL cohort (8 to 11 profitable, 12 to 15 not: none without one, checked 2026-11-26), so there it is exactly its
+ * four cohorts with a negative all-time perp profit; in the live levels a wallet that opened since HyperTracker's newest snapshot counts here
+ * too, as it counts outside the profitable traders. No file of its own is asked for.
+ */
+export type LiqGroup = 'all' | 'profitable' | 'losing';
 /**
  * The liquidation column split in two (Plus, 2026-11-19): not at all; liquidations beside stops (`kinds`, on one dollar scale); or everyone's
  * levels beside the profitable traders' (`groups`, each on its own scale, since everyone's are many times larger).
  */
 export type LiqSplit = 'none' | 'kinds' | 'groups';
 export const LIQ_PARTS: readonly LiqPart[] = ['liq', 'stops', 'takes'];
-export const LIQ_GROUPS: readonly LiqGroup[] = ['all', 'profitable'];
+export const LIQ_GROUPS: readonly LiqGroup[] = ['all', 'profitable', 'losing'];
 export const LIQ_SPLITS: readonly LiqSplit[] = ['none', 'kinds', 'groups'];
 
 /**

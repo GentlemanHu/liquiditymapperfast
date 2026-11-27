@@ -56,6 +56,18 @@ export const curveOf = (v: Pick<LiqView, 'liq' | 'stops'>): LiqCurve => v.liq &&
 export const takesBeside = (v: Pick<LiqView, 'liq' | 'stops' | 'takes'>): boolean => v.takes && (v.liq || v.stops);
 /** Whether the view needs the stop and take-profit file: stops or take profits are on. */
 export const ordersShown = (v: Pick<LiqView, 'stops' | 'takes'>): boolean => v.stops || v.takes;
+/**
+ * The family a group's stops and take profits come from, named in every key made from them so no two families share a drawing: everyone's
+ * file, the profitable traders' own, or the −PnL traders' (everyone's less the profitable traders': liq-levels.ts `subtractTriggers`,
+ * liq-history.ts `subtractRows`).
+ */
+export function ordersFamilyOf(group: LiqGroup): 'orders' | 'orderGroups' | 'orderLosing' {
+  switch (group) {
+    case 'all': return 'orders';
+    case 'profitable': return 'orderGroups';
+    case 'losing': return 'orderLosing';
+  }
+}
 
 /** Whether a choice is the free view (anything else is Plus, a split included). */
 export const isFreeChoice = (v: LiqChoice): boolean => v.liq && !v.stops && !v.takes && v.group === 'all' && splitFor(v.split ?? 'none', v) === 'none';
@@ -97,12 +109,21 @@ export function kindTitle(curve: LiqCurve): string {
 }
 /** A group's short name, for a button and a menu. */
 export function groupName(group: LiqGroup): string {
-  // Everyone, not All: the word for all traders agrees with the traders in every language (French Tous, not the feminine Toutes of All).
-  return group === 'profitable' ? t('+PnL') : t('Everyone');
+  switch (group) {
+    // Everyone, not All: the word for all traders agrees with the traders in every language (French Tous, not the feminine Toutes of All).
+    case 'all': return t('Everyone');
+    case 'profitable': return t('+PnL');
+    // A minus sign (U+2212), as wide as the plus of +PnL, not a hyphen.
+    case 'losing': return t('−PnL');
+  }
 }
 /** A group's name in a readout or a note. */
 export function groupTitle(group: LiqGroup): string {
-  return group === 'profitable' ? t('+PnL traders') : t('All traders');
+  switch (group) {
+    case 'all': return t('All traders');
+    case 'profitable': return t('+PnL traders');
+    case 'losing': return t('−PnL traders');
+  }
 }
 
 /**
