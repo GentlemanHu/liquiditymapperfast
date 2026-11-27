@@ -883,6 +883,17 @@ function newestPair<A extends { createdAt: number }, B extends { createdAt: numb
   for (const a of as) for (const b of bs) if (a.createdAt === b.createdAt && (!out || a.createdAt > out[0].createdAt)) out = [a, b];
   return out;
 }
+/**
+ * Whether the files `all` and `part` are to replace the pair the −PnL traders' levels or orders were last made from (`held`): a later snapshot
+ * (positions as of, then made), or the same one with either file published again since, the other no older. Sol r3: the profitable traders'
+ * file corrected alone left the difference of the first version standing, everyone's file being the same. Never back to an older one.
+ */
+export function laterPair(all: Snap, part: Snap, held: { all: Snap; part: Snap } | null | undefined): boolean {
+  if (!held) return true;
+  if (all.asOf !== held.all.asOf) return all.asOf > held.all.asOf;
+  if (all.createdAt !== held.all.createdAt) return all.createdAt > held.all.createdAt;
+  return all.fetchedAt >= held.all.fetchedAt && part.fetchedAt >= held.part.fetchedAt && (all.fetchedAt > held.all.fetchedAt || part.fetchedAt > held.part.fetchedAt);
+}
 /** A Plus file holding an older snapshot than the free file's is asked again this soon, at most this many times a snapshot. */
 const PLUS_AGAIN_MS = 2 * MINUTE, PLUS_TRIES = 3;
 /** A 503's `Retry-After` is kept within these bounds (seconds as the server says them, turned into ms). */
@@ -1013,7 +1024,6 @@ export class LiqLevelsSource implements LiqSet {
    * come, not on every frame.
    */
   #pairLosing(): void {
-    const newer = (a: { asOf: number; fetchedAt: number }, b: { asOf: number; fetchedAt: number } | undefined): boolean => !b || a.asOf > b.asOf || (a.asOf === b.asOf && a.fetchedAt > b.fetchedAt);
     const r = this.#recent, free = this.#free?.levels, groups = this.#groups.held?.data.profitable, orders = this.#triggers.held?.data, own = this.#orderGroups.held?.data;
     if (free) keepRecent(r.free, free);
     if (groups) keepRecent(r.groups, groups);
@@ -1023,7 +1033,7 @@ export class LiqLevelsSource implements LiqSet {
     if (liq && (this.#losingTried[0] !== liq[0] || this.#losingTried[1] !== liq[1])) {
       this.#losingTried = liq;
       const levels = subtractLevels(liq[0], liq[1]);
-      if (levels && newer(levels, this.#losing?.layer.levels)) { this.#losing = { all: liq[0], part: liq[1], layer: new Layer(levels) }; this.version++; }
+      if (levels && laterPair(liq[0], liq[1], this.#losing)) { this.#losing = { all: liq[0], part: liq[1], layer: new Layer(levels) }; this.version++; }
     }
     // Their orders from the newest pair of the two order files kept (everyone's for a snapshot can come after the profitable traders' moved
     // on: Sol r2); theirs gone absent empties what is kept of theirs (`#askPart`), so nothing is made from an older one then.
@@ -1031,7 +1041,7 @@ export class LiqLevelsSource implements LiqSet {
     if (ord && (this.#losingOrdersTried[0] !== ord[0] || this.#losingOrdersTried[1] !== ord[1])) {
       this.#losingOrdersTried = ord;
       const data = subtractTriggers(ord[0], ord[1]);
-      if (data && newer(data, this.#losingOrders?.data)) { this.#losingOrders = { all: ord[0], part: ord[1], data, stops: new Layer(data.stops), takes: new Layer(data.takes) }; this.version++; }
+      if (data && laterPair(ord[0], ord[1], this.#losingOrders)) { this.#losingOrders = { all: ord[0], part: ord[1], data, stops: new Layer(data.stops), takes: new Layer(data.takes) }; this.version++; }
     }
   }
   /**

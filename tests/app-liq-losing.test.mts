@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LiqLevelsSource, binsIn, liqRows, parseLiqGroups, parseLiqLevels, parseTriggerGroups, parseTriggers, subtractLevels, subtractTriggers, type LiqLevels } from '../src/app/liq-levels.ts';
+import { LiqLevelsSource, binsIn, laterPair, liqRows, parseLiqGroups, parseLiqLevels, parseTriggerGroups, parseTriggers, subtractLevels, subtractTriggers, type LiqLevels } from '../src/app/liq-levels.ts';
 import { DAY_MS, LiqHistory, MAX_DAYS, dayText, familiesFor, historyUrls, subtractRows, type HistRow, type LiqAnswer } from '../src/app/liq-history.ts';
 import { LIQ_GROUPS, LIQ_LEVELS_URL, plusUrls, readLiqLevels } from '../src/app/liq-url.ts';
 import { FREE_VIEW, groupName, groupTitle, ordersFamilyOf, viewKey, type LiqView } from '../src/app/liq-view.ts';
@@ -398,4 +398,72 @@ test('review r2: wide −PnL stops ask the +PnL traders\' orders rollup first, s
   const s = h.series(from, now, stops);
   assert.ok(s.ordersAbsent, 'said not available yet, not a failed read');
   assert.equal(h.shape(stops).failed, null);
+});
+
+test('review r3: their file published again alone for the same snapshot replaces the −PnL traders\' levels and orders, never with an older version', async () => {
+  // The rule: a later snapshot, or the same one with either file later and the other no older.
+  const at = (asOf: number, createdAt: number, fetchedAt: number) => ({ asOf, createdAt, fetchedAt });
+  const held = { all: at(10, 20, 30), part: at(10, 20, 30) };
+  assert.equal(laterPair(at(10, 20, 30), at(10, 20, 30), null), true, 'nothing held');
+  assert.equal(laterPair(at(11, 21, 31), at(11, 21, 31), held), true); assert.equal(laterPair(at(9, 19, 29), at(9, 19, 29), held), false);
+  assert.equal(laterPair(at(10, 21, 31), at(10, 21, 31), held), true, 'made again later');
+  assert.equal(laterPair(at(10, 20, 30), at(10, 20, 31), held), true, 'theirs alone published again');
+  assert.equal(laterPair(at(10, 20, 31), at(10, 20, 30), held), true, 'everyone\'s alone published again');
+  assert.equal(laterPair(at(10, 20, 30), at(10, 20, 30), held), false, 'the same versions');
+  assert.equal(laterPair(at(10, 20, 31), at(10, 20, 29), held), false, 'never an older version of theirs');
+  // The live column: their groups and orders files for t1 come again with a later fetch (asked again after the clock was set back), everyone's
+  // files the same: the −PnL traders' liquidations and stops follow theirs.
+  const t1 = AS_OF;
+  const again = (doc: Record<string, unknown>, fetchedAt: number): Record<string, unknown> => ({ ...doc, snapshot: { ...(doc.snapshot as Record<string, number>), fetchedAt } });
+  let groupsDoc = groups(PROF, t1, true), ownDoc = triggerGroups(STOPS_P, TAKES_P, t1, true);
+  const s = service({ [U.groups]: () => ({ status: 200, body: groupsDoc }), [U.triggers]: { status: 200, body: triggers(STOPS, TAKES, t1, true) },
+    [U.triggersGroups]: () => ({ status: 200, body: ownDoc }) }, () => free(ALL, t1, true), t1 + 10 * MIN);
+  const both = view({ liq: true, stops: true, group: 'losing' }), liq = view({ group: 'losing' }), stops = view({ liq: false, stops: true, group: 'losing' });
+  const values = async (): Promise<[number, number]> => {
+    s.src.ensure(BTC, () => {}, liq); await settle(); const l = s.src.levels!.longCross[[...s.src.levels!.k].indexOf(7)]!;
+    s.src.ensure(BTC, () => {}, stops); await settle(); const o = s.src.levels!.longIso[[...s.src.levels!.k].indexOf(8)]!;
+    return [l, o];
+  };
+  s.src.ensure(BTC, () => {}, both); await settle();
+  assert.deepEqual(await values(), [100, 200], 'everyone\'s less theirs: 150 - 50 and 300 - 100');
+  groupsDoc = again(groups([[7, 0, 30, 0, 0, 1, 0, 30, 0], ...PROF.slice(1)], t1, true), t1 + 61_000);
+  ownDoc = again(triggerGroups([[8, 90, 0, 0, 0, 1, 0, 90, 0], ...STOPS_P.slice(1)], TAKES_P, t1, true), t1 + 61_000);
+  s.at(t1 + 7 * MIN); s.src.ensure(BTC, () => {}, both); await settle();
+  assert.deepEqual(await values(), [120, 210], 'their later versions: 150 - 30 and 300 - 90');
+  // An edge's older copy of theirs afterwards changes nothing.
+  groupsDoc = groups(PROF, t1, true); ownDoc = triggerGroups(STOPS_P, TAKES_P, t1, true);
+  s.at(t1 + 4 * MIN); s.src.ensure(BTC, () => {}, both); await settle();
+  assert.deepEqual(await values(), [120, 210]);
+});
+
+test('review r3: a failing +PnL orders day lets the next probe ask another family\'s, so their liquidations are drawn; one file a minute', async () => {
+  const day = Date.UTC(2026, 10, 15), now = day + 12 * 3_600_000, t1 = day + 3_600_000;
+  const H = historyUrls(LIQ_LEVELS_URL)!, P = plusUrls(LIQ_LEVELS_URL)!, asked: string[] = [];
+  const files: Record<string, unknown> = {
+    [H.index]: { edges: EDGES, first: day - 3 * DAY_MS, last: now - 600_000 },
+    [P.groupsDay(dayText(day))]: { rows: [groupRow(t1, part({ 10: [10, 20] }))] },
+    [P.groupsDay(dayText(day - DAY_MS))]: { rows: [] },
+  };
+  const h = new LiqHistory(url => { asked.push(url); return url in files ? Promise.resolve(files[url]) : Promise.reject(new Error(url.includes('trigger') ? '500' : '404')); },
+    { freeFrom: () => day - 7 * DAY_MS, pass: () => 'v1.member.sig', refused: () => {} });
+  const v = view({ liq: true, takes: true, group: 'profitable' });
+  assert.deepEqual(familiesFor(v), ['groups', 'orderGroups']);
+  const paid = (): string[] => asked.filter(u => u !== H.index);
+  h.ensure(day, now, now, () => {}, v); await settle();
+  assert.deepEqual(paid(), [], 'the index first');
+  h.ensure(day, now, now, () => {}, v); await settle();
+  assert.deepEqual(paid(), [P.triggersGroupsDay(dayText(day))], 'theirs first (its absence decides what a −PnL view draws)');
+  h.ensure(day, now, now + 30_000, () => {}, v); await settle();
+  assert.equal(paid().length, 1, 'a failed probe waits a minute');
+  h.ensure(day, now, now + 61_000, () => {}, v); await settle();
+  assert.equal(paid()[1], P.groupsDay(dayText(day)), 'then another family\'s newest day, not their orders\' again');
+  for (let i = 2; i < 4; i++) { h.ensure(day, now, now + i * 61_000, () => {}, v); await settle(); }
+  assert.deepEqual(h.rows(day, now, v).map(r => [r.fetchedAt, r.long[10], r.short[10]]), [[t1, 10, 20]], 'their liquidations drawn');
+  // Every family failing: tried in turn, one file a minute.
+  const all: string[] = [];
+  const g = new LiqHistory(url => { all.push(url); return url === H.index ? Promise.resolve(files[url]) : Promise.reject(new Error('500')); },
+    { freeFrom: () => day - 7 * DAY_MS, pass: () => 'v1.member.sig', refused: () => {} });
+  g.ensure(day, now, now, () => {}, v); await settle();
+  for (let i = 0; i < 4; i++) { g.ensure(day, now, now + i * 61_000, () => {}, v); await settle(); }
+  assert.deepEqual(all.filter(u => u !== H.index), [P.triggersGroupsDay(dayText(day)), P.groupsDay(dayText(day)), P.triggersGroupsDay(dayText(day)), P.groupsDay(dayText(day))]);
 });

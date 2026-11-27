@@ -423,6 +423,8 @@ const skippedWhenAbsent = (view: LiqView, family: LiqFamily): boolean => family 
  * again, and theirs never asked).
  */
 const probeFirst = (families: readonly LiqFamily[]): LiqFamily[] => [...families.filter(f => f === 'orderGroups'), ...families.filter(f => f !== 'orderGroups')];
+/** A file with a pass to be asked for (`LiqHistory.#askPaid`): its day (each rollup's counts as the newest), its family, and how to ask it. */
+interface PaidAsk { day: number; family: LiqFamily; go: (probe: boolean) => void }
 
 /** The rows in force over [t0, t1] of rows ordered by fetch time: every row fetched in it, and the last one before it. */
 function inForce<T extends { fetchedAt: number }>(all: readonly T[], t0: number, t1: number): T[] {
@@ -466,6 +468,9 @@ export class LiqHistory {
    */
   #paid: 'probe' | 'probing' | 'open' = 'probe';
   #probeWait = -Infinity;
+  /** The families whose file a probe asked for (`#probeOf`) failed since the last answered one: the next probe asks another (`#askPaid`). */
+  #probeMissed = new Set<LiqFamily>();
+  #probeOf: LiqFamily | null = null;
   /** The page's clock minus HyperTracker's, once a snapshot was seen appear (`placeSnapshot`). */
   #offset: number | null = null;
   /** Goes up whenever something new has come. */
@@ -496,12 +501,13 @@ export class LiqHistory {
   accessChanged(): void {
     for (const entry of this.#days.values()) { entry.failed = -Infinity; entry.wait = -Infinity; }
     for (const entry of this.#rollups.values()) { entry.failed = -Infinity; entry.wait = -Infinity; }
-    this.#paid = 'probe'; this.#probeWait = -Infinity;
+    this.#paid = 'probe'; this.#probeWait = -Infinity; this.#probeMissed.clear();
     this.version++;
   }
-  /** The first file with a pass after the pass changed was answered (all of them may follow), or not (the next waits a minute). */
+  /** The first file with a pass after the pass changed was answered (all of them may follow), or not (the next waits a minute, another family's). */
   #probed(ok: boolean, now: number): void {
-    if (ok) { if (this.#paid !== 'open') { this.#paid = 'open'; this.version++; } return; }
+    if (ok) { this.#probeMissed.clear(); if (this.#paid !== 'open') { this.#paid = 'open'; this.version++; } return; }
+    if (this.#probeOf) this.#probeMissed.add(this.#probeOf);
     this.#paid = 'probe'; this.#probeWait = now + RETRY_MS;
   }
 
@@ -528,9 +534,9 @@ export class LiqHistory {
     const wide = pass !== null && !!plusAt && t1 - t0 > MAX_DAYS * DAY_MS;
     if (wide !== this.#wide) { this.#wide = wide; this.version++; }
     // Files with a pass: every one once the first after a change was answered, else the newest alone (`#paid`).
-    const asks: { day: number; go: (probe: boolean) => void }[] = [];
+    const asks: PaidAsk[] = [];
     if (wide) {
-      for (const family of probeFirst(families)) if (this.#rollupDue(family, now)) asks.push({ day: Infinity, go: probe => this.#ensureRollup(family, plusAt!.rollup[family === 'orders' ? 'triggers' : family === 'orderGroups' ? 'triggersGroups' : family], pass!, now, changed, probe) });
+      for (const family of probeFirst(families)) if (this.#rollupDue(family, now)) asks.push({ day: Infinity, family, go: probe => this.#ensureRollup(family, plusAt!.rollup[family === 'orders' ? 'triggers' : family === 'orderGroups' ? 'triggersGroups' : family], pass!, now, changed, probe) });
       this.#askPaid(asks, now);
       return;
     }
@@ -566,7 +572,7 @@ export class LiqHistory {
         // boundary is not asked for at all (the pane says it is closed, `closedBefore`); not on sale it is asked, and only the gate's
         // refusal closes it.
         const paid = family !== 'free' || day < real || day < refused;
-        if (paid && pass !== null) { asks.push({ day, go: probe => this.#ensureDay(family, day, dayUrl, pass, index.edges, now, changed, probe) }); continue; }
+        if (paid && pass !== null) { asks.push({ day, family, go: probe => this.#ensureDay(family, day, dayUrl, pass, index.edges, now, changed, probe) }); continue; }
         if (day < refused && day !== recheck) continue;
         if (day < real && onSale && day >= refused) continue;
         if (waitLead && family === 'free' && day < lead) continue;
@@ -586,13 +592,21 @@ export class LiqHistory {
     if (this.#cum.size > 4 * (MAX_DAYS + 4)) this.#cum.clear();
   }
 
-  /** The files with a pass that are due: all of them once the first after a change was answered, else only the newest (and not while it waits). */
-  #askPaid(asks: { day: number; go: (probe: boolean) => void }[], now: number): void {
+  /**
+   * The files with a pass that are due: all of them once the first after a change was answered, else only the newest (and not while it waits).
+   * A probe that failed (a 5xx, no answer) is followed by the newest due file of a family not tried since, so one family's broken file does
+   * not keep the others waiting (Sol r3: the +PnL traders' orders failing, probed again and again, left their liquidations empty). Still one
+   * file at a time and a minute apart; once every family due has failed, they are tried again in turn.
+   */
+  #askPaid(asks: PaidAsk[], now: number): void {
     if (!asks.length) return;
     if (this.#paid === 'open') { for (const a of asks) a.go(false); return; }
     if (this.#paid === 'probing' || now < this.#probeWait) return;
-    this.#paid = 'probing';
-    asks.reduce((best, a) => a.day > best.day ? a : best).go(true);
+    let left = asks.filter(a => !this.#probeMissed.has(a.family));
+    if (!left.length) { this.#probeMissed.clear(); left = asks; }
+    const pick = left.reduce((best, a) => a.day > best.day ? a : best);
+    this.#paid = 'probing'; this.#probeOf = pick.family;
+    pick.go(true);
   }
 
   /**
