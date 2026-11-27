@@ -140,10 +140,35 @@ export function columnNotes(view: LiqView, groupOnButton: boolean, takesShown: b
  * of the +PnL traders) or what both add up (everyone beside the +PnL traders), each a name; that the take profits are not in the curve (a
  * note); that a group's orders are not on the server (a warning).
  */
-export function splitNotes(pair: LiqPair, takesShown: boolean, absent: boolean, stale: string | null = null): HeadLine[] {
-  return [...(stale ? [{ text: stale, role: 'warn' as const }] : []), ...(pair.split === 'kinds' && pair.left.group !== 'all' ? [{ text: groupTitle(pair.left.group), role: 'name' as const }] : []),
+export function splitNotes(pair: LiqPair, takesShown: boolean, absent: boolean | readonly LiqGroup[], stale: string | null = null, gap = ''): HeadLine[] {
+  // The groups whose orders are missing: each named (a list), or the one the split's orders come from (true).
+  const missing = absent === true ? [pair.split === 'kinds' ? pair.left.group : pair.right.group] : absent === false ? [] : absent;
+  return [...(stale ? [{ text: stale, role: 'warn' as const }] : []), ...(gap ? [{ text: gap, role: 'warn' as const }] : []),
+    ...(pair.split === 'kinds' && pair.left.group !== 'all' ? [{ text: groupTitle(pair.left.group), role: 'name' as const }] : []),
     ...(traderSplit(pair.split) ? [{ text: kindTitle(curveOf(pair.left)), role: 'name' as const }] : []),
-    ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...(absent ? [{ text: ordersAbsent(pair.split === 'kinds' ? pair.left.group : pair.right.group), role: 'warn' as const }] : [])];
+    ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...missing.map(group => ({ text: ordersAbsent(group), role: 'warn' as const }))];
+}
+/**
+ * Where the columns of a split of traders stand on different snapshots: everyone's file a snapshot ahead of the +PnL and −PnL traders' pair
+ * (whose next file is not read yet), or the +PnL traders' a snapshot ahead of the −PnL traders'. Each column behind the newest, by its positions
+ * and, apart, by its stops (or take profits on alone), named with when it stood ("+PnL, −PnL: positions as of 09:55"); '' where all agree or
+ * fewer than two stand (Sol, review 2026-11-27: the columns then did not add up, and nothing said so).
+ */
+export function snapshotGap(sets: readonly Pick<LiqSet, 'view' | 'state' | 'levels' | 'asOfs'>[]): string {
+  const ready = sets.filter(set => !!set.levels && set.state === 'ready'), parts: string[] = [];
+  if (ready.length < 2) return '';
+  for (const kind of ['liq', 'orders'] as const) {
+    const at = ready.flatMap(set => { const time = set.asOfs()[kind]; return time === null ? [] : [{ set, time }]; });
+    if (at.length < 2) continue;
+    const newest = Math.max(...at.map(x => x.time)), behind = new Map<number, string[]>();
+    for (const { set, time } of at) if (time < newest) behind.set(time, [...(behind.get(time) ?? []), groupName(set.view.group)]);
+    const stops = at[0]!.set.view.stops;
+    for (const [time, names] of [...behind].sort((a, b) => a[0] - b[0])) {
+      const when = { time: clock(time) };
+      parts.push(ofGroup([...new Set(names)].join(', '), kind === 'liq' ? t('positions as of {time}', when) : stops ? t('stops as of {time}', when) : t('take profits as of {time}', when)));
+    }
+  }
+  return parts.join(' · ');
 }
 /** What the curve adds up and leaves out, for a newcomer: in the levels control, the help and the column's tip while take profits show. */
 export const curveSentence = (): string => t('The curve totals the liquidations and stops that are on. Take profits are dashed bars beside it, or, on alone, a dashed curve of their own.');
@@ -307,6 +332,11 @@ export function pairDescription(p: LiqPair): string {
 export const narrowNote = (what: string): string => t('Too narrow to split: {what}', { what });
 /** The same of a split: what it falls back to (liq-view.ts `narrowView`), the two kinds added up or everyone's. */
 export const narrowFor = (p: Pick<LiqPair, 'split'>): string => narrowNote(p.split === 'kinds' ? kindName('both') : groupName('all'));
+/**
+ * Said where three columns are drawn as one series because they belong to the map's liquidation column (the Liq tab, the stripe), not for
+ * want of room there (Sol, review 2026-11-27: the tab said "Too narrow to split" on a wide screen).
+ */
+export const mapOnlyFor = (): string => t('Three columns on the map only: {what}', { what: groupName('all') });
 /** The Depth pane's word on a split of traders: it draws everyone's levels (liq-view.ts `depthView`), as one series. */
 export const depthUnderSplit = (split: LiqSplit): string => t('Under {split} the Depth pane draws everyone\'s levels.', { split: splitChoiceName(split) });
 /** The take profits' caption on the stripe under a split: whose they are. */

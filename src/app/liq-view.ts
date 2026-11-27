@@ -183,7 +183,14 @@ export const liveDepthView = (s: LiqChoice): LiqView => depthView(s, plusOn());
 /** The split the page draws for these settings now, where the room allows it, or null. */
 export const liveSplit = (s: LiqChoice): LiqPair | null => splitPair(s, plusOn());
 /**
- * What the levels' source is asked to keep fresh for these settings now: the one series (`liveView`) and a split's right column, or null.
- * Every pane that asks (the map, the phone's Liq tab) asks through here, so they always ask for the same and never take turns changing it.
+ * What the levels' source is asked to keep fresh for these settings now: the one series (`liveView`), a split's right column (or null), and
+ * the columns drawn from sets of their own (`also`: the +PnL traders' under +PnL | −PnL and under all three), so that their snapshots count
+ * where the candles that take levels away start (Sol, review 2026-11-27: a +PnL column a snapshot behind everyone's, before midnight UTC,
+ * kept levels price had crossed). Every pane that asks (the map, the phone's Liq tab) asks through here, so they always ask for the same and
+ * never take turns changing it.
  */
-export const liveAsk = (s: LiqChoice): { view: LiqView; right: LiqView | null } => ({ view: liveView(s), right: liveSplit(s)?.right ?? null });
+export function liveAsk(s: LiqChoice): { view: LiqView; right: LiqView | null; also: LiqView[] } {
+  const view = liveView(s), pair = liveSplit(s), right = pair?.right ?? null;
+  const also = pair ? pairColumns(pair).filter(col => viewKey(col) !== viewKey(view) && (!right || viewKey(col) !== viewKey(right))) : [];
+  return { view, right, also };
+}

@@ -1425,10 +1425,10 @@ test('every pane asks for a split the same way: the map and the Liq tab asking i
   for (const f of ['src/app/panes/heat-pane.ts', 'src/app/panes/liq-pane.ts']) {
     const src = read(f);
     assert.match(src, /liveAsk\((?:state|this\.store\.state)\.liqLevels\)/, f);
-    // Every ask passes the one series and the right column of the same ask, never a view of its own.
+    // Every ask passes the one series, the right column and the columns drawn from sets of their own of the same ask, never a view of its own.
     const asks = src.match(/\.ensure\(currentCoin\(\)[^;]*;/g) ?? [];
     assert.equal(asks.length, 1, `${f}: one place that asks`);
-    assert.match(asks[0]!, /, (?:ask|a)\.view, (?:ask|a)\.right\)/, f);
+    assert.match(asks[0]!, /, (?:ask|a)\.view, (?:ask|a)\.right, (?:ask|a)\.also\)/, f);
   }
 });
 

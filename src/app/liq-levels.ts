@@ -954,6 +954,8 @@ export class LiqLevelsSource implements LiqSet {
   #view: LiqView = FREE_VIEW;
   /** A split's right column (`ensure`), or null: its files are asked for with the view's, whatever the room to draw it. */
   #right: LiqView | null = null;
+  /** The columns drawn from sets of their own (`setOf`), asked for with the view (liq-view.ts `liveAsk`): their files and their snapshots count. */
+  #also: readonly LiqView[] = [];
   #rightState: LiqState = 'idle';
   #rightBlame: 'liq' | 'orders' = 'liq';
   #url = '';
@@ -1199,7 +1201,8 @@ export class LiqLevelsSource implements LiqSet {
    * column (`right`, null for none); `onChange` runs when anything drawn changes. What is asked depends on the choice and the membership
    * alone, never on the room to draw it, so two panes that draw it differently never take turns changing it.
    */
-  ensure(coin: Coin, onChange: () => void, view: LiqView = FREE_VIEW, right: LiqView | null = null): void {
+  ensure(coin: Coin, onChange: () => void, view: LiqView = FREE_VIEW, right: LiqView | null = null, also: readonly LiqView[] = []): void {
+    this.#also = also;
     if (viewKey(view) !== viewKey(this.#view)) { this.#view = view; this.version++; }
     if ((right ? viewKey(right) : '') !== (this.#right ? viewKey(this.#right) : '')) { this.#right = right; this.version++; }
     const url = this.url();
@@ -1252,9 +1255,10 @@ export class LiqLevelsSource implements LiqSet {
     this.#settle();
     // The candles from the earliest snapshot drawn (the stops' is often older than the liquidations'), a split's right column's included.
     const other = this.#right;
-    // A right column's own take profits (the profitable traders beside everyone else) count too: their order file can be a snapshot behind.
+    // Every other column's levels and own take profits count too (the right one, and those drawn from sets of their own: `also`): their files can
+    // be a snapshot behind everyone's (Sol, review 2026-11-27).
     const from = [this.#main(), takesBeside(this.#view) ? this.#orders()?.takes ?? null : null, curveOf(this.#view) === 'both' ? this.#orders()?.stops ?? null : null,
-      ...(other ? [this.#mainOf(other), takesBeside(other) ? this.#orders(other)?.takes ?? null : null] : [])]
+      ...[...(other ? [other] : []), ...this.#also].flatMap(v => [this.#mainOf(v), takesBeside(v) ? this.#orders(v)?.takes ?? null : null])]
       .reduce((m, layer) => layer ? Math.min(m, layer instanceof SumLayer ? Math.min(layer.a.levels.asOf, layer.b.levels.asOf) : layer.levels.asOf) : m, Infinity);
     if (Number.isFinite(from)) {
       const id = instrumentIdFor('hyperliquid', BTC), listing = BTC.markets.hyperliquid;
@@ -1271,7 +1275,7 @@ export class LiqLevelsSource implements LiqSet {
    */
   #askPlus(onChange: () => void): void {
     // What the view needs and what a split's right column needs, each file once.
-    const views = this.#right ? [this.#view, this.#right] : [this.#view];
+    const views = [this.#view, ...(this.#right ? [this.#right] : []), ...this.#also];
     // The −PnL traders' are made from everyone's and the profitable traders' files: they ask for both (and for no file of their own).
     this.#askPart(this.#groups, views.some(v => v.liq && v.group !== 'all'), 'groups', onChange);
     this.#askPart(this.#triggers, views.some(v => ordersShown(v) && v.group !== 'profitable'), 'triggers', onChange);

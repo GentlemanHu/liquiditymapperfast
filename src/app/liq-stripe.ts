@@ -114,8 +114,10 @@ export function stripeNote(src: LiqLevelsSource, view: LiqView, pair: LiqPair | 
   const levels = src.levels, both = pair?.split === 'kinds' ? narrowView(pair) : null, ready = !!levels && src.state === 'ready', right = plan.two ? src.right : null;
   const why = (): string => liqWhy(src, src.asOfs().liq) || t('Liquidation levels are loading.');
   if (plan.standalone && right) {
-    const all = groupTitle(view.group), head = levels && ready ? liqNote(src, view, levels.asOf, all) : ofGroup(all, why());
-    return [head, ...groupNoteParts(right, ready ? src.asOfs() : { liq: null, orders: null })].join(' · ');
+    // The left lane from a set of its own (the +PnL traders beside everyone else): its own times and status too, named, as the right lane's.
+    const all = groupTitle(view.group), head = levels && ready ? liqNote(src, view, levels.asOf, all) : ofGroup(all, why()), left = pair ? leftSet(src, pair) : src;
+    const times = ready ? src.asOfs() : { liq: null, orders: null };
+    return [head, ...(left !== src ? groupNoteParts(left, times) : []), ...groupNoteParts(right, times)].join(' · ');
   }
   const said = both ? { ...src.setOf(both), takesState: src.takesState, attribution: () => src.attribution() } : src;
   return levels && ready ? liqNote(said, both ?? view, levels.asOf) : why();

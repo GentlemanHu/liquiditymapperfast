@@ -371,7 +371,12 @@ function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: P
   place();
   const onPointer = (event: PointerEvent): void => { const target = event.target as Node; if (!pop.contains(target) && !anchor.contains(target)) close(false); };
   const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); } };
-  const onResize = (): void => { if (window.innerWidth < SHEET_BELOW) close(false); else place(); };
+  // Its live line again a frame on, once the panes are laid out for the new width: a split that fits now, or no longer (Sol, review 2026-11-27).
+  const onResize = (): void => {
+    if (window.innerWidth < SHEET_BELOW) { close(false); return; }
+    place();
+    requestAnimationFrame(() => { if (opened?.close === close) { control.sync(); place(); } });
+  };
   const close = (restore: boolean): void => {
     if (opened?.close !== close) return;
     opened = null; control.destroy(); pop.remove(); anchor.setAttribute('aria-expanded', 'false');

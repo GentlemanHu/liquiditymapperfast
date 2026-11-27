@@ -60,9 +60,9 @@ import { openMenu, type MenuItem } from '../menu.ts';
 import { toast } from '../toast.ts';
 import { blockMsOf, editScope, withEdits } from '../tpo/settings.ts';
 import { currentCoin, scaledUsd } from '../coin.ts';
-import { liqLevelsUrl } from '../liq-url.ts';
+import { liqLevelsUrl, traderSplit } from '../liq-url.ts';
 import { curveOf, groupName, heldBack, kindName, levelsDescription, liveAsk, liveSplit, liveView, narrowView, ownTakes, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
-import { columnNames, columnNotes, liqWhy, narrowFor, ordersAbsent, pairDescription, splitName, splitNotes, staleOfAll, staleWords } from '../liq-words.ts';
+import { columnNames, columnNotes, liqWhy, narrowFor, ordersAbsent, pairDescription, snapshotGap, splitName, splitNotes, staleOfAll, staleWords } from '../liq-words.ts';
 import { levelsOrderSide } from '../order-side.ts';
 import { mirrorSplits, readingTexts, setBoxLines, stripeBoxLines } from '../liq-box.ts';
 import { layNote, paintStripe, stripeNote, stripeStands, type LaneCaption, type StripeHeld, type StripePainted } from '../liq-stripe.ts';
@@ -2517,7 +2517,7 @@ export class HeatPane {
     // Nothing drawn answers the pointer until this frame draws it again (another coin, a replay: neither lane stands).
     this.#liqLanes = null; this.#liqRightLane = null; this.#liqNoteBox = null;
     const ask = liveAsk(state.liqLevels);
-    src.ensure(currentCoin(), () => this.invalidate(), ask.view, ask.right);
+    src.ensure(currentCoin(), () => this.invalidate(), ask.view, ask.right, ask.also);
     // They are on unless switched off, so where they cannot be (no address, another coin, a replay) the map says nothing: the button's panel
     // says why.
     if (src.state === 'off' || src.state === 'other-coin' || replaying()) return;
@@ -4687,9 +4687,14 @@ export class HeatPane {
     // After the figures and the words across, each in its role: whose levels both columns are (liquidations beside stops of the +PnL traders)
     // or what both add up (everyone beside the +PnL traders), that the take profits are not in the curve, and that the +PnL traders' orders are
     // not on the server.
-    const absent = sets.some(set => !!set && set.ordersAbsent());
-    const stale = staleOfAll(sets.filter((set): set is LiqSet => !!set && !!set.levels && set.state === 'ready'));
-    const notes: HeadLine[] = splitNotes(pair, takesShown, absent, stale).flatMap(note => { ctx.font = roleFont(note.role, size); return wrapText(wide, note.text, liqRoom(W), 3).map(text => ({ text, role: note.role })); });
+    // Each group whose orders are not on the server, once (the +PnL traders' order file missing takes both cohorts' stops and take profits); and,
+    // under a split of traders, the columns standing on another snapshot than the newest (everyone's file a snapshot ahead of the +PnL and −PnL
+    // traders' pair: the columns do not add up then, and say so; Sol, review 2026-11-27).
+    const held = sets.filter((set): set is LiqSet => !!set);
+    const absent = [...new Set(held.filter(set => set.ordersAbsent()).map(set => set.view.group))];
+    const stale = staleOfAll(held.filter(set => !!set.levels && set.state === 'ready'));
+    const gap = traderSplit(pair.split) ? snapshotGap(held) : '';
+    const notes: HeadLine[] = splitNotes(pair, takesShown, absent, stale, gap).flatMap(note => { ctx.font = roleFont(note.role, size); return wrapText(wide, note.text, liqRoom(W), 3).map(text => ({ text, role: note.role })); });
     ctx.font = bodyFont(size);
     // The profiles, and the scales they are drawn on: one shared (liquidations beside stops), or one each.
     const step = niceStep(v.p1 - v.p0, ph / 3), price = this.#liqPrice(state);
@@ -4811,8 +4816,9 @@ export class HeatPane {
    * 2026-11-20): per side what rests in the book against what would be liquidated (the bids against the longs below, the asks against the
    * shorts above), how far the book's feeds reach, and how old the levels are next to a book that is now. No cover verdicts, rank
    * correlations, neighbour ratios or whole-screen lines. The book counts from the price even when the price is off screen (`groupSpan`). It
-   * weighs what the column beside it draws (`#liqDrawnSet`: under a split too narrow to draw, liquidations and stops added up); beside a
-   * drawn split, the left set, as the Depth pane does (2026-11-19).
+   * weighs what the column beside it draws (`#liqDrawnSet`: under a split too narrow to draw, what it falls back to); beside a drawn split,
+   * the source's one series: the left set under liquidations beside stops and everyone beside the +PnL traders, everyone's (the columns
+   * added up, as the Depth pane draws it) under the +PnL traders beside everyone else and all three.
    */
   #paintSeam(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     const hv = this.#profileHover, src: LiqSet = this.#liqDrawnSet ?? this.hub.liqLevels, frame = state.levels, s = src.levels && src.state === 'ready' ? src.standing() : null;

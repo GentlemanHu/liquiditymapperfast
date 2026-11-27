@@ -12,7 +12,7 @@ import { niceStep } from '../view.ts';
 import { measureInfoBox, paintInfoBox, type InfoLine } from '../infobox.ts';
 import { binsIn, dollarPriceOf, leftSet, levelsInCoins, liqProfile, partsSaid, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { columnOnly, curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, liveSplit, liveView, narrowView, ownTakes, plusOn, sharedScale, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
-import { liqNote, liqRatioWords, liqWhy, narrowFor, ordersAbsent, sideTitle, splitName, subNames } from '../liq-words.ts';
+import { liqNote, liqRatioWords, liqWhy, mapOnlyFor, narrowFor, ordersAbsent, sideTitle, snapshotGap, splitName, subNames } from '../liq-words.ts';
 import { ladderSplitFits, placeProbeBoxes, probeDetail, splitScales, type BoxSize } from '../liq-split.ts';
 import { PROBE_LEAST, probeBoxLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
 import { toggleLevels } from '../levels-control.ts';
@@ -96,7 +96,7 @@ export class LiqPane {
     this.#title.setAttribute('aria-haspopup', 'dialog'); this.#title.setAttribute('aria-expanded', 'false');
     // Where the tab has no room for a split's halves, the control says it draws one series, and what (Sol, review 2026-11-27).
     this.#title.onclick = () => {
-      toggleLevels(this.#title, this.store, { oneSeries: () => { const pair = liveSplit(this.store.state.liqLevels); return pair && (columnOnly(pair) || !ladderSplitFits(this.#w - AXIS)) ? narrowFor(pair) : null; } });
+      toggleLevels(this.#title, this.store, { oneSeries: () => { const pair = liveSplit(this.store.state.liqLevels); return !pair ? null : columnOnly(pair) ? mapOnlyFor() : !ladderSplitFits(this.#w - AXIS) ? narrowFor(pair) : null; } });
     };
     const head = el('div', { class: 'pane-head liq-head' }, this.#title, this.#sub, helpButton('liqLevels'));
     this.#syncHead();
@@ -154,9 +154,9 @@ export class LiqPane {
    * traders' caption stood over everyone's levels until the next tick).
    */
   #ensure(): { view: LiqView; right: LiqView | null } {
-    type Ask = { view: LiqView; right: LiqView | null };
-    const key = (a: Ask): string => `${viewKey(a.view)}|${a.right ? viewKey(a.right) : ''}`;
-    const ask = (a: Ask): Ask => { this.hub.liqLevels.ensure(currentCoin(), () => this.invalidate(), a.view, a.right); return a; };
+    type Ask = { view: LiqView; right: LiqView | null; also: LiqView[] };
+    const key = (a: Ask): string => `${viewKey(a.view)}|${a.right ? viewKey(a.right) : ''}|${a.also.map(viewKey).join(',')}`;
+    const ask = (a: Ask): Ask => { this.hub.liqLevels.ensure(currentCoin(), () => this.invalidate(), a.view, a.right, a.also); return a; };
     // Asking for a Plus file reads the membership again and can find it let go in another tab: the source is then turned to the views in force
     // now (the one series and a split's right column, the map's same ask: `liveAsk`), and the frame draws those throughout (Sol, review
     // 2026-11-19, round 4).
@@ -232,9 +232,14 @@ export class LiqPane {
     // A split in halves stands half by half: one half loading or missing never hides the other (Sol, review 2026-11-19).
     const right = pair && halves ? src.right : null, rWhy = right ? (replaying() ? t('Liquidation levels show the live market only.') : !right.levels || right.state !== 'ready' ? liqWhy(right, right.asOfs().liq) || t('Liquidation levels are loading.') : '') : '';
     const rs = right && !rWhy ? right.standing() : null;
-    if ((!s || !levels) && !rs) { this.#empty(why || t('Liquidation levels are loading.')); return; }
-    // The price from the chart, else from the levels: the left set's, or the right half's where only it stands.
-    const live = dollarPriceOf(state), price = live > 0 ? live : s && levels ? src.lastPriceOf(levels) : rs && right?.levels ? src.lastPriceOf(right.levels) : NaN;
+    // The left half's set (the source's own, or under +PnL | −PnL a set of its own), resolved before anything says the tab is empty: a ready
+    // left half draws though everyone's file is not there yet (Sol, review 2026-11-27).
+    const lset = pair && halves ? leftSet(src, pair) : src, lown = lset === src;
+    const lWhy = lown ? why : replaying() ? t('Liquidation levels show the live market only.') : !lset.levels || lset.state !== 'ready' ? liqWhy(lset, lset.asOfs().liq) || t('Liquidation levels are loading.') : '';
+    const ls = lown ? s : lWhy ? null : lset.standing();
+    if ((!s || !levels) && !rs && !ls) { this.#empty(why || t('Liquidation levels are loading.')); return; }
+    // The price from the chart, else from the levels: the one series', the left half's, or the right half's where only it stands.
+    const live = dollarPriceOf(state), price = live > 0 ? live : s && levels ? src.lastPriceOf(levels) : ls && lset.levels ? src.lastPriceOf(lset.levels) : rs && right?.levels ? src.lastPriceOf(right.levels) : NaN;
     if (!(price > 0)) { this.#empty(t('Liquidation levels are loading.')); return; }
     this.#summary.hidden = false; this.#ranges.hidden = false; this.#pulse.hidden = false;
 
@@ -248,21 +253,24 @@ export class LiqPane {
 
     // The foot's note: under a split of liquidations beside stops both are drawn (in halves, or added up), so it says both; a fallback says so.
     const both = pair?.split === 'kinds' ? narrowView(pair) : null;
-    const note = { src: both ? { ...src.setOf(both), takesState: src.takesState } : src, view: both ?? view, first: fallback ? narrowFor(pair!) : '' };
+    // Three columns are the map's alone, whatever the room here (`mapOnlyFor`); a split too narrow for halves says so (`narrowFor`).
+    const note = { src: both ? { ...src.setOf(both), takesState: src.takesState } : src, view: both ?? view, first: fallback ? (columnOnly(pair!) ? mapOnlyFor() : narrowFor(pair!)) : '' };
     if (pair && halves && right) {
-      // The summary weighs the one series (the left half) where it stands; else it goes, and the foot says why beside the right half's note.
-      if (s && levels) this.#paintSummary(s, levels, price, lo, hi, view, { ...note, last: right.ordersAbsent() && !note.src.ordersAbsent() ? ordersAbsent(right.view.group) : '' });
+      // The summary weighs the one series where it stands (the left half, or under a split of traders everyone's, which it then names: under
+      // +PnL | −PnL the two halves added up); else it goes, and the foot says why beside the right half's note. The foot names the groups whose
+      // orders are missing and the halves standing on another snapshot than the newest (Sol, review 2026-11-27).
+      const trader = traderSplit(pair.split), drawn = [...new Map([src, lset, right].map(set => [set, set] as const)).values()];
+      const said = note.src.ordersAbsent() ? note.src.view.group : null, missing = [...new Set(drawn.filter(set => set.ordersAbsent()).map(set => set.view.group))].filter(group => group !== said);
+      const last = [...missing.map(group => ordersAbsent(group)), ...(trader ? [snapshotGap(drawn)] : [])].filter(Boolean).join(' · ');
+      if (s && levels) this.#paintSummary(s, levels, price, lo, hi, view, { ...note, last, who: trader ? groupName('all') : '' });
       else {
         this.#summary.hidden = true;
         const late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
         this.#foot.textContent = `${why} · ${liqNote({ ...right, takesState: 'off' }, right.view, right.levels!.asOf)}${late}`;
       }
       this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
-      // The left half from the left column's set: the source's own, or (the profitable traders beside everyone else) a set of its own with its
-      // own take profits, as the right half has its own there.
-      const lset = leftSet(src, pair), lown = lset === src;
-      const lWhy = lown ? why : replaying() ? t('Liquidation levels show the live market only.') : !lset.levels || lset.state !== 'ready' ? liqWhy(lset, lset.asOfs().liq) || t('Liquidation levels are loading.') : '';
-      const ls = lown ? s : lWhy ? null : lset.standing(), lprof = lown ? prof : ls ? liqProfile(ls, step, lo, hi, price) : null;
+      // The left half from the left column's set (resolved above), with its own take profits where it is a set of its own, as the right half has.
+      const lprof = lown ? prof : ls ? liqProfile(ls, step, lo, hi, price) : null;
       const takesOf = (of: LiqView, st: LiqStanding | null): LiqProfile | null => { const tk = st && src.takesStateOf(of) === 'ready' ? src.takesStandingOf(of) : null; return tk ? liqProfile(tk, step, lo, hi, price) : null; };
       const ltprof = lown ? tprof : takesOf(pair.left, ls), rtprof = ownTakes(pair) ? takesOf(pair.right, rs) : null;
       this.#paintHalves(ctx, p, pair, ls && lset.levels && lprof ? { s: ls, levels: lset.levels, prof: lprof, tprof: ltprof, why: '' } : { why: lWhy || why }, right,
@@ -381,13 +389,15 @@ export class LiqPane {
    * The summary: the longs that would go below and the shorts above within the range, weighed against each other. The figures and the verdict
    * in the page's units (app/units.ts: in coins each bin over its own price); the balance bar by the dollars, as the ladder's bars are.
    */
-  #paintSummary(s: LiqStanding, levels: LiqLevels, price: number, lo: number, hi: number, view: LiqView, note?: { src: Parameters<typeof liqNote>[0]; view: LiqView; first: string; last?: string }): void {
+  #paintSummary(s: LiqStanding, levels: LiqLevels, price: number, lo: number, hi: number, view: LiqView, note?: { src: Parameters<typeof liqNote>[0]; view: LiqView; first: string; last?: string; who?: string }): void {
     const within = (st: LiqStanding): [number, number] => [Math.max(0, standingBelow(st, 'long', price) - standingBelow(st, 'long', lo)), Math.max(0, standingBelow(st, 'short', hi) - standingBelow(st, 'short', price))];
     const [usdLongs, usdShorts] = within(s), [longs, shorts] = inCoins() ? within(standingSaid(s, true)) : [usdLongs, usdShorts];
     this.#longUsd.textContent = amount(longs); this.#shortUsd.textContent = amount(shorts);
     const total = usdLongs + usdShorts, share = total > 0 ? usdLongs / total : 0.5;
     this.#balanceLong.style.flexGrow = String(share); this.#balanceShort.style.flexGrow = String(1 - share);
-    this.#within.textContent = t('Within ±{pct} of {price}', { pct: pctText(this.#range), price: fmtPrice(price) });
+    // Whose it weighs where that is not what the halves under it say (everyone's above +PnL | −PnL halves: the two added up).
+    const span = t('Within ±{pct} of {price}', { pct: pctText(this.#range), price: fmtPrice(price) });
+    this.#within.textContent = note?.who ? `${note.who} · ${span}` : span;
     // Take profits alone: their own names, the order sides' colours (the buys below in the rising colour), bids against asks.
     const alone = levels.kind === 'takes', below = alone ? sideTitle('takes', 'long') : t('Longs'), above = alone ? sideTitle('takes', 'short') : t('Shorts');
     if (this.#longLabel.textContent !== below) this.#longLabel.textContent = below;

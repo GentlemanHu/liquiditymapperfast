@@ -41,7 +41,7 @@ test('its three columns: everyone, the +PnL traders, everyone else; the map\'s c
 test('one series under it is everyone\'s: the source\'s view (its left column), what a narrow column draws, the Depth pane; the source\'s right column is everyone else\'s', () => {
   const s = cohorts({ takes: true, group: 'profitable' }), pair = splitPair(s, true)!, everyone = { liq: true, stops: true, takes: true, group: 'all' };
   assert.deepEqual(effectiveView(s, true), everyone); assert.deepEqual(narrowView(pair), everyone); assert.deepEqual(depthView(s, true), everyone);
-  assert.deepEqual(liveAsk(s), { view: everyone, right: { ...everyone, group: 'losing' } }, 'the right column is the source\'s: its files are every column\'s');
+  assert.deepEqual(liveAsk(s), { view: everyone, right: { ...everyone, group: 'losing' }, also: [{ ...everyone, group: 'profitable' }] }, 'the right column is the source\'s: its files are every column\'s; the middle one counts too');
 });
 
 test('its words: named from the group names, a name over each column, what all three share, what it falls back to', () => {
@@ -143,7 +143,7 @@ test('the source under it: everyone\'s as its view and left column, everyone els
   const src = new LiqLevelsSource(async url => { if (url.includes('hyperliquid')) return []; asked.push(url); return free(ALL); }, () => AS_OF + 45 * MIN, () => LEVELS_URL,
     async url => { asked.push(url); return files[url] ?? { status: 404, body: null }; }, { pass: () => 'v1.pass.sig', refused: () => {} });
   const choice = cohorts({ takes: true }), pair = splitPair(choice, true)!, ask = liveAsk(choice);
-  src.ensure(BTC, () => {}, ask.view, ask.right); await settle();
+  src.ensure(BTC, () => {}, ask.view, ask.right, ask.also); await settle();
   assert.equal(new Set(asked).size, asked.length, 'no file twice');
   assert.ok([LEVELS_URL, U.groups, U.triggers, U.triggersGroups].every(u => asked.includes(u)));
   // The painter's sets, as heat-pane.ts makes them: the left the source, the middle its own set, the right the source's right column.
