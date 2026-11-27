@@ -8,7 +8,7 @@ import { clock, usd } from './format.ts';
 import { coinText, inCoins, unitName } from './units.ts';
 import type { LevelsKind, LiqLevelsSource, LiqSet } from './liq-levels.ts';
 import type { LiqFamily } from './liq-history.ts';
-import { curveOf, groupName, groupTitle, kindName, kindTitle, ownTakes, takesBeside, type LiqCurve, type LiqPair, type LiqView } from './liq-view.ts';
+import { curveOf, groupName, groupTitle, kindName, kindTitle, ownTakes, pairColumns, takesBeside, type LiqCurve, type LiqPair, type LiqView } from './liq-view.ts';
 import type { LiqGroup, LiqSplit } from './liq-url.ts';
 import { LIVE_ATTRIBUTION, traderSplit } from './liq-url.ts';
 import type { HeadLine } from './map-top.ts';
@@ -258,23 +258,31 @@ export function groupNoteParts(right: Pick<LiqSet, 'state' | 'view' | 'levels' |
  * joined by " | "), so it needs no words of its own.
  */
 const pnlName = (): string => `${groupName('profitable')} | ${groupName('losing')}`;
+/** All three, named the same way. */
+const cohortsName = (): string => `${groupName('all')} | ${groupName('profitable')} | ${groupName('losing')}`;
 /** A split's name on the column's button and the Liq tab's title: its left column | its right one. */
 export function splitName(split: Exclude<LiqSplit, 'none'>): string {
-  return split === 'kinds' ? t('Liq | Stops') : split === 'pnl' ? pnlName() : t('Everyone | +PnL');
+  return split === 'kinds' ? t('Liq | Stops') : split === 'pnl' ? pnlName() : split === 'cohorts' ? cohortsName() : t('Everyone | +PnL');
 }
 /** A split's name in the levels control's Split choice. */
 export function splitChoiceName(split: LiqSplit): string {
-  return split === 'kinds' ? t('Liquidations | Stops') : split === 'groups' ? t('Everyone | +PnL') : split === 'pnl' ? pnlName() : t('None');
+  return split === 'kinds' ? t('Liquidations | Stops') : split === 'groups' ? t('Everyone | +PnL') : split === 'pnl' ? pnlName() : split === 'cohorts' ? cohortsName() : t('None');
 }
 /** What heads each sub-column of a split: the kind (liquidations, stops), or whose levels they are (everyone, the profitable traders, the rest). */
 export function subNames(p: LiqPair): [string, string] {
   return p.split === 'kinds' ? [kindName('liq'), kindName('stops')] : [groupName(p.left.group), groupName(p.right.group)];
+}
+/** Each column's name, left to right (three under Everyone | +PnL | −PnL). */
+export function columnNames(p: LiqPair): string[] {
+  return p.split === 'kinds' ? [kindName('liq'), kindName('stops')] : pairColumns(p).map(v => groupName(v.group));
 }
 /**
  * The levels control's live line under a split: what each column holds, then what both share ("Left: Liquidations · Right: Stops ·
  * Profitable", "Left: Everyone · Right: Profitable · Curve: Liq + stops · TP bars on the left").
  */
 export function pairSummary(p: LiqPair): string {
+  // Three columns: their names in order, then what they share (no words for a middle column).
+  if (p.mid) return [splitChoiceName(p.split), t('Curve: {what}', { what: kindName(curveOf(p.left)) }), ...(takesBeside(p.left) ? [t('TP bars')] : [])].join(' · ');
   const [left, right] = subNames(p);
   return [t('Left: {what}', { what: left }), t('Right: {what}', { what: right }),
     ...(traderSplit(p.split) ? [t('Curve: {what}', { what: kindName(curveOf(p.left)) })] : []),
@@ -284,6 +292,7 @@ export function pairSummary(p: LiqPair): string {
 }
 /** Everything a split draws, in words, for the button's tip and a screen reader. */
 export function pairDescription(p: LiqPair): string {
+  if (p.mid) return [t('Traders: {who}.', { who: splitChoiceName(p.split) }), t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) }), ...(takesBeside(p.left) ? [t('Take-profit bars shown.')] : [])].join(' ');
   const left = p.split === 'kinds' ? kindTitle('liq') : groupTitle(p.left.group), right = p.split === 'kinds' ? kindTitle('stops') : groupTitle(p.right.group);
   return [t('Left column: {what}.', { what: left }), t('Right column: {what}.', { what: right }),
     ...(traderSplit(p.split) ? [t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) })] : []),

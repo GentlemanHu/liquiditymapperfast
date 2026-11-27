@@ -7,7 +7,7 @@ import type { Store } from './store.ts';
 import type { DepthSettings, DepthSource } from './depth-settings.ts';
 import { copyNumber, depthCopyId, type DepthCopy, type DepthPaneId } from './depth-copies.ts';
 import { appLevels, type LevelsModel } from './levels-control.ts';
-import { readLiqLevels, traderSplit, type LiqLevelSettings } from './liq-url.ts';
+import { readLiqLevels, traderSplit, type LiqLevelSettings, type TraderSplit } from './liq-url.ts';
 import { FREE_VIEW, liveDepthView, liveSplit, plusOn, type LiqView } from './liq-view.ts';
 import { plus } from './plus/pass.ts';
 
@@ -25,7 +25,7 @@ export interface DepthSetup {
   /** What its levels draw now: the choice as with no split (`depthView`), the free view without Plus. */
   view(): LiqView;
   /** The page's split of traders under which it draws everyone's levels (the first pane's alone: a copy has no split), or null. */
-  allUnder(): 'groups' | 'pnl' | null;
+  allUnder(): TraderSplit | null;
   /** The choice its levels button opens: the page's, or the copy's own. */
   levels(): LevelsModel;
   /** Its setup as a copy's record (what a new copy of it starts with). */

@@ -34,14 +34,18 @@ export type LiqGroup = 'all' | 'profitable' | 'losing';
  * The liquidation column split in two (Plus, 2026-11-19): not at all; liquidations beside stops (`kinds`, on one dollar scale); everyone's
  * levels beside the profitable traders' (`groups`, each on its own scale); or the profitable traders' beside everyone else's (`pnl`,
  * 2026-11-27, Karl: "the profitable cohort side by side with the non-profitable cohort"), the two parts of everyone, on one dollar scale:
- * over 511 recorded snapshots the smaller part's largest bucket within ±20 % was never under a quarter of the larger's (median 0.72).
+ * over 511 recorded snapshots the smaller part's largest bucket within ±20 % was never under a quarter of the larger's (median 0.72); or all
+ * three (`cohorts`, 2026-11-27, Karl: "everyone and the profitable cohort and the not profitable cohort"), in the map's column only, on one
+ * dollar scale (the two parts add up to everyone's bars).
  */
-export type LiqSplit = 'none' | 'kinds' | 'groups' | 'pnl';
+export type LiqSplit = 'none' | 'kinds' | 'groups' | 'pnl' | 'cohorts';
 export const LIQ_PARTS: readonly LiqPart[] = ['liq', 'stops', 'takes'];
 export const LIQ_GROUPS: readonly LiqGroup[] = ['all', 'profitable', 'losing'];
-export const LIQ_SPLITS: readonly LiqSplit[] = ['none', 'kinds', 'groups', 'pnl'];
+export const LIQ_SPLITS: readonly LiqSplit[] = ['none', 'kinds', 'groups', 'pnl', 'cohorts'];
+/** A split of traders: everyone beside the +PnL traders, the +PnL traders beside everyone else, or all three (`cohorts`, 2026-11-27). */
+export type TraderSplit = 'groups' | 'pnl' | 'cohorts';
 /** Whether a split sets traders beside traders (each column a group of its own: Traders has no single choice under it), not kinds. */
-export const traderSplit = (split: LiqSplit): split is 'groups' | 'pnl' => split === 'groups' || split === 'pnl';
+export const traderSplit = (split: LiqSplit): split is TraderSplit => split === 'groups' || split === 'pnl' || split === 'cohorts';
 
 /**
  * The Chart deck's Liquidation levels: whether they are drawn on the map, whether their own column stands beside the profile column, and what

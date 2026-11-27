@@ -11,7 +11,7 @@ import { currentCoin } from '../coin.ts';
 import { niceStep } from '../view.ts';
 import { measureInfoBox, paintInfoBox, type InfoLine } from '../infobox.ts';
 import { binsIn, dollarPriceOf, leftSet, levelsInCoins, liqProfile, partsSaid, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
-import { curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, liveSplit, liveView, narrowView, ownTakes, plusOn, sharedScale, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
+import { columnOnly, curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, liveSplit, liveView, narrowView, ownTakes, plusOn, sharedScale, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
 import { liqNote, liqRatioWords, liqWhy, narrowFor, ordersAbsent, sideTitle, splitName, subNames } from '../liq-words.ts';
 import { ladderSplitFits, placeProbeBoxes, probeDetail, splitScales, type BoxSize } from '../liq-split.ts';
 import { PROBE_LEAST, probeBoxLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
@@ -96,7 +96,7 @@ export class LiqPane {
     this.#title.setAttribute('aria-haspopup', 'dialog'); this.#title.setAttribute('aria-expanded', 'false');
     // Where the tab has no room for a split's halves, the control says it draws one series, and what (Sol, review 2026-11-27).
     this.#title.onclick = () => {
-      toggleLevels(this.#title, this.store, { oneSeries: () => { const pair = liveSplit(this.store.state.liqLevels); return pair && !ladderSplitFits(this.#w - AXIS) ? narrowFor(pair) : null; } });
+      toggleLevels(this.#title, this.store, { oneSeries: () => { const pair = liveSplit(this.store.state.liqLevels); return pair && (columnOnly(pair) || !ladderSplitFits(this.#w - AXIS)) ? narrowFor(pair) : null; } });
     };
     const head = el('div', { class: 'pane-head liq-head' }, this.#title, this.#sub, helpButton('liqLevels'));
     this.#syncHead();
@@ -221,7 +221,8 @@ export class LiqPane {
     const src = this.hub.liqLevels, state = this.store.state;
     // A split (the right column asked for this frame): two halves where the tab has room for them, else what the split falls back to
     // (`narrowView`: liquidations and stops added up, or everyone's levels), said under the summary.
-    const pair = asked.right ? liveSplit(state.liqLevels) : null, halves = !!pair && ladderSplitFits(W - AXIS);
+    // Three columns (Everyone | +PnL | −PnL) are the map's column's alone: the tab draws their one series, everyone's, and says so.
+    const pair = asked.right ? liveSplit(state.liqLevels) : null, halves = !!pair && !columnOnly(pair) && ladderSplitFits(W - AXIS);
     const fallback = pair && !halves ? narrowView(pair) : null;
     const one: LiqSet = fallback && pair?.split === 'kinds' ? src.setOf(fallback) : src, levels = one.levels;
     this.#syncHead(view, pair);

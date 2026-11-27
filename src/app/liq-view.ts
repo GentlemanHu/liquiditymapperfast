@@ -30,16 +30,26 @@ export const effectiveSplit = (s: LiqChoice, plusOn: boolean): LiqSplit => plusO
  * else's (`pnl`), both of the chosen kinds, each column with its own take profits (two groups apart: the left's alone would hide the right's).
  * Null where nothing is split.
  */
-export interface LiqPair { split: Exclude<LiqSplit, 'none'>; left: LiqView; right: LiqView }
+export interface LiqPair { split: Exclude<LiqSplit, 'none'>; left: LiqView; right: LiqView; /** The middle column of the three (everyone, +PnL, −PnL). */ mid?: LiqView }
 export function splitPair(s: LiqChoice, plusOn: boolean): LiqPair | null {
   const split = effectiveSplit(s, plusOn);
   if (split === 'kinds') return { split, left: { liq: true, stops: false, takes: s.takes, group: s.group }, right: { liq: false, stops: true, takes: false, group: s.group } };
   if (split === 'groups') return { split, left: { liq: s.liq, stops: s.stops, takes: s.takes, group: 'all' }, right: { liq: s.liq, stops: s.stops, takes: false, group: 'profitable' } };
   if (split === 'pnl') return { split, left: { liq: s.liq, stops: s.stops, takes: s.takes, group: 'profitable' }, right: { liq: s.liq, stops: s.stops, takes: s.takes, group: 'losing' } };
+  // All three: everyone's on the left (the source's own view), the +PnL traders' in the middle (a set of its own), everyone else's on the right
+  // (the source's right column: its files are every column's, and its snapshot the oldest of the three, so the candles reach back to it).
+  if (split === 'cohorts') {
+    const of = (group: LiqGroup): LiqView => ({ liq: s.liq, stops: s.stops, takes: s.takes, group });
+    return { split, left: of('all'), mid: of('profitable'), right: of('losing') };
+  }
   return null;
 }
+/** A split's columns left to right: two, or three with a middle one (Everyone | +PnL | −PnL). */
+export const pairColumns = (p: LiqPair): LiqView[] => p.mid ? [p.left, p.mid, p.right] : [p.left, p.right];
+/** Whether a split is drawn in the map's liquidation column only (three columns): the stripe and the Liq tab draw its one series, everyone's. */
+export const columnOnly = (p: Pick<LiqPair, 'mid'>): boolean => !!p.mid;
 /** Whether each column of a split draws its own take profits (the profitable traders beside everyone else), not the left one alone. */
-export const ownTakes = (p: LiqPair): boolean => p.split === 'pnl';
+export const ownTakes = (p: LiqPair): boolean => p.split === 'pnl' || p.split === 'cohorts';
 /** Whether a split's columns share one dollar scale (a bar compares across the divider): every split but everyone beside the profitable traders. */
 export const sharedScale = (p: Pick<LiqPair, 'split'>): boolean => p.split !== 'groups';
 /**
@@ -53,7 +63,7 @@ export function narrowView(p: LiqPair): LiqView {
   return { liq: p.left.liq, stops: p.left.stops, takes: p.left.takes, group: 'all' };
 }
 /** The same pair, the same key. */
-export const pairKey = (p: LiqPair | null): string => p ? `${p.split}|${viewKey(p.left)}|${viewKey(p.right)}` : '';
+export const pairKey = (p: LiqPair | null): string => p ? `${p.split}|${viewKey(p.left)}|${p.mid ? `${viewKey(p.mid)}|` : ''}${viewKey(p.right)}` : '';
 
 /**
  * What the curve adds up (the same names as `LevelsKind` in liq-levels.ts): the liquidations, the stops, both (Liq + stops), or the take

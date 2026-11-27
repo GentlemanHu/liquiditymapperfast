@@ -24,9 +24,9 @@ const settle = async (): Promise<void> => { for (let i = 0; i < 4; i++) await ti
 const pnl = (s: Partial<LiqLevelSettings> = {}): LiqLevelSettings => readLiqLevels({ liq: true, stops: true, takes: false, split: 'pnl', ...s });
 
 test('+PnL | −PnL is a fourth split, a split of traders: saved and read back, drawn where liquidations or stops are on', () => {
-  assert.deepEqual(LIQ_SPLITS, ['none', 'kinds', 'groups', 'pnl']);
+  assert.deepEqual(LIQ_SPLITS, ['none', 'kinds', 'groups', 'pnl', 'cohorts']);
   assert.equal(readLiqLevels({ liq: true, split: 'pnl' }).split, 'pnl');
-  assert.deepEqual(['none', 'kinds', 'groups', 'pnl'].map(s => traderSplit(s as 'none')), [false, false, true, true]);
+  assert.deepEqual(['none', 'kinds', 'groups', 'pnl', 'cohorts'].map(s => traderSplit(s as 'none')), [false, false, true, true, true]);
   assert.equal(splitFor('pnl', { liq: true, stops: false }), 'pnl'); assert.equal(splitFor('pnl', { liq: false, stops: true }), 'pnl');
   assert.equal(splitFor('pnl', { liq: false, stops: false }), 'none', 'take profits alone are never split');
 });
@@ -102,10 +102,10 @@ test('the levels control: +PnL | −PnL is offered under Split; under it no grou
     const m = model(readLiqLevels({ liq: true, stops: true, takes: false, group: 'all' }));
     const c = createLevelsControl(m, { locked: () => { throw new Error('no lock for a member'); } });
     const root = c.root as unknown as FakeElement, opts = root.querySelectorAll('.lv-opt'), radios = root.querySelectorAll('.lv-radio');
-    assert.deepEqual(opts.map(o => o.querySelector('.lv-opt-label')!.textContent), ['None', 'Liquidations | Stops', 'Everyone | +PnL', '+PnL | −PnL']);
+    assert.deepEqual(opts.map(o => o.querySelector('.lv-opt-label')!.textContent), ['None', 'Liquidations | Stops', 'Everyone | +PnL', '+PnL | −PnL', 'Everyone | +PnL | −PnL']);
     opts[3]!.click();
     assert.deepEqual(m.writes.at(-1), { split: 'pnl' });
-    assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['false', 'false', 'false', 'true']);
+    assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['false', 'false', 'false', 'true', 'false']);
     assert.deepEqual(radios.map(r => r.getAttribute('aria-checked')), ['false', 'false', 'false'], 'no group chosen: each column has its own');
     assert.equal(root.querySelector('.lv-sum')!.textContent, 'Left: +PnL · Right: −PnL · Curve: Liq + stops');
     radios[2]!.click();
@@ -184,7 +184,7 @@ test('the source under +PnL | −PnL: everyone\'s as its one series, the −PnL 
 
 test('the painters take the left column from its own set and each column\'s take profits under +PnL | −PnL (map, stripe, phone tab)', () => {
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8'), stripe = fs.readFileSync('src/app/liq-stripe.ts', 'utf8'), tab = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8');
-  assert.match(heat, /const sets: \[LiqSet, LiqSet \| null\] = \[leftSet\(src, pair\), src\.right\];/);
+  assert.match(heat, /const sets: \(LiqSet \| null\)\[\] = cols\.map\(\(col, i\) => i === n - 1 \? src\.right : i === 0 \? leftSet\(src, pair\) : src\.setOf\(col\)\);/);
   assert.match(heat, /const shared = sharedScale\(pair\)/);
   assert.match(stripe, /const leftLaneSet = \(src: LiqLevelsSource, plan: StripePlan, pair: LiqPair \| null\): LiqSet => plan\.two && pair \? leftSet\(src, pair\) : src;/);
   assert.match(stripe, /painted\.lanes = \{ levels: lanes\.levels, takes: lanes\.takes, whose: plan\.whose\[0\], takesWhose: plan\.takesWhose, set: own \? null : left \};/);
@@ -194,7 +194,7 @@ test('the painters take the left column from its own set and each column\'s take
   assert.match(tab, /\{ maxLevel: Math\.max\(rprof\?\.maxLevel \?\? 0, rtprof\?\.maxLevel \?\? 0\), maxCum: rprof\?\.maxCum \?\? 0 \}, sharedScale\(pair\)\);/);
   // Each opener tells the control what it draws (Sol, review 2026-11-27): the column where too narrow, the Liq tab without room, the Depth pane.
   assert.match(heat, /oneSeries: \(\) => \{ const pair = liveSplit\(this\.store\.state\.liqLevels\); return pair && !liqSplitDrawn\(this\.store\.state\) \? narrowFor\(pair\) : null; \}/);
-  assert.match(tab, /oneSeries: \(\) => \{ const pair = liveSplit\(this\.store\.state\.liqLevels\); return pair && !ladderSplitFits\(this\.#w - AXIS\) \? narrowFor\(pair\) : null; \}/);
+  assert.match(tab, /oneSeries: \(\) => \{ const pair = liveSplit\(this\.store\.state\.liqLevels\); return pair && \(columnOnly\(pair\) \|\| !ladderSplitFits\(this\.#w - AXIS\)\) \? narrowFor\(pair\) : null; \}/);
   assert.match(fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8'), /\{ oneSeries: \(\) => \{ const under = this\.setup\.allUnder\(\); return under \? depthUnderSplit\(under\) : ''; \} \}/);
 });
 
