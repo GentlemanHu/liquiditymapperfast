@@ -264,9 +264,14 @@ export class LiqPane {
       const last = [...missing.map(group => ordersAbsent(group)), ...(trader ? [snapshotGap(drawn)] : [])].filter(Boolean).join(' · ');
       if (s && levels) this.#paintSummary(s, levels, price, lo, hi, view, { ...note, last, who: trader ? groupName('all') : '' });
       else {
+        // The one series not there: the summary goes, and the foot says why beside the note of each half that stands, the left one too where it
+        // is a set of its own (+PnL | −PnL), never of a half that does not (with everyone's order file missing only the +PnL half can stand:
+        // reading the right half's levels there threw).
         this.#summary.hidden = true;
         const late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
-        this.#foot.textContent = `${why} · ${liqNote({ ...right, takesState: 'off' }, right.view, right.levels!.asOf)}${late}`;
+        const standing = [...(!lown && ls && lset.levels ? [lset] : []), ...(rs && right.levels ? [right] : [])];
+        const notes = standing.map(set => liqNote({ ...set, takesState: 'off' }, set.view, set.levels!.asOf));
+        this.#foot.textContent = `${[why, ...notes, last].filter(Boolean).join(' · ')}${late}`;
       }
       this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
       // The left half from the left column's set (resolved above), with its own take profits where it is a set of its own, as the right half has.

@@ -87,6 +87,10 @@ test('the map, the stripe and the Liq tab use these; the Liq tab draws a ready l
   assert.match(stripe, /return \[head, \.\.\.\(left !== src \? groupNoteParts\(left, times\) : \[\]\), \.\.\.groupNoteParts\(right, times\)\]\.join\(' · '\);/);
   assert.match(tab, /const lset = pair && halves \? leftSet\(src, pair\) : src, lown = lset === src;/);
   assert.match(tab, /if \(\(!s \|\| !levels\) && !rs && !ls\) \{ this\.#empty\(/);
+  // Everyone's file missing with only the +PnL half standing: the foot notes each half that stands, never the right half's levels unread
+  // (reading them threw: reproduced on the page with everyone's order file blocked, 2026-11-27).
+  assert.doesNotMatch(tab, /liqNote\(\{ \.\.\.right, takesState: 'off' \}, right\.view, right\.levels!\.asOf\)/);
+  assert.match(tab, /const standing = \[\.\.\.\(!lown && ls && lset\.levels \? \[lset\] : \[\]\), \.\.\.\(rs && right\.levels \? \[right\] : \[\]\)\];/);
   assert.match(tab, /who: trader \? groupName\('all'\) : ''/);
   assert.match(tab, /this\.#within\.textContent = note\?\.who \? `\$\{note\.who\} · \$\{span\}` : span;/);
   assert.match(tab, /first: fallback \? \(columnOnly\(pair!\) \? mapOnlyFor\(\) : narrowFor\(pair!\)\) : ''/);
