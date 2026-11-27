@@ -2,9 +2,9 @@
  * The levels control (Karl, 2026-11-19, built as the Plus prototype's): what the levels show, as one component in three places: a popover
  * under the liquidation column's button (and the Depth pane's levels button, and the phone's Liq tab title on a wide screen), a bottom sheet
  * on a phone (under 768 px), and the Liq levels panel. Inside it: three switches (liquidations, stops, take profits; one always stays on),
- * Split (none, liquidations beside stops, or everyone beside the profitable traders, radios), Traders (everyone, the profitable traders or
- * everyone else: +PnL and −PnL, radios; always there, with no group chosen while everyone stands beside the profitable traders, and a group
- * pressed then ends that split), a live line saying what the curve adds up or what each column of a split holds, and "How levels work". A change applies at
+ * Split (none, liquidations beside stops, everyone beside the profitable traders, or the profitable traders beside everyone else, radios),
+ * Traders (everyone, the profitable traders or everyone else: +PnL and −PnL, radios; always there, with no group chosen under a split of
+ * traders, and a group pressed then ends that split), a live line saying what the curve adds up or what each column of a split holds, and "How levels work". A change applies at
  * once. Without Plus the paid choices carry a lock and open the Plus panel, changing nothing; the free choices (liquidations, everyone) work.
  * A labelled dialog, not a menu: switches are switches, Traders are radios with arrow keys, Escape closes and gives the focus back.
  */
@@ -15,8 +15,8 @@ import { setTip } from './tip.ts';
 import { togglePlus } from './plus/panel.ts';
 import { plus } from './plus/pass.ts';
 import { PLUS_NAME } from './plus/name.ts';
-import { LIQ_GROUPS, LIQ_PARTS, LIQ_SPLITS, splitFor, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqSplit } from './liq-url.ts';
-import { FREE_VIEW, groupName, heldBack, kindName, levelsSummary, plusOn, splitPair, type LiqChoice } from './liq-view.ts';
+import { LIQ_GROUPS, LIQ_PARTS, LIQ_SPLITS, splitFor, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqSplit } from './liq-url.ts';
+import { FREE_VIEW, groupName, heldBack, kindName, levelsSummary, narrowView, plusOn, splitPair, type LiqChoice } from './liq-view.ts';
 import { curveSentence, pairSummary, splitChoiceName } from './liq-words.ts';
 
 /** Under this width the control is a bottom sheet; at it and above, a popover. */
@@ -63,24 +63,24 @@ export function keptSplitNote(s: LiqChoice, member: boolean): string {
 /**
  * What pressing a Split choice does: a change, or the presentation of Plus (a split without Plus: nothing changes). Liquidations beside stops
  * turns both kinds on (switching either off later draws the column as one and keeps the split, which comes back with the kind: pressing it
- * again turns both on); everyone beside the profitable traders needs one of the two, so with neither on (take profits alone) liquidations
- * come on. The Traders choice is not written: under that split no group is shown chosen, and the saved one is drawn again when the split goes.
+ * again turns both on); a split of traders needs one of the two, so with neither on (take profits alone) liquidations come on. The Traders
+ * choice is not written: under a split of traders no group is shown chosen, and the saved one is drawn again when the split goes.
  */
 export function pressSplit(s: LiqChoice, split: LiqSplit, member: boolean): { change: Partial<LiqLevelSettings> } | 'plus' {
   if (!member && split !== 'none') return 'plus';
   if (split === 'kinds') return { change: { split, liq: true, stops: true } };
-  if (split === 'groups') return { change: { split, ...(!s.liq && !s.stops ? { liq: true } : {}) } };
+  if (traderSplit(split)) return { change: { split, ...(!s.liq && !s.stops ? { liq: true } : {}) } };
   return { change: { split: 'none' } };
 }
 /**
  * What pressing a group does: a change (the group is every kind's), or the Plus panel (a group other than everyone without Plus). A member's
- * group ends Everyone | +PnL as saved, drawn or kept while liquidations and stops are off: one group's levels were asked for, and a kept split
- * coming back with a kind would draw everyone over them (Karl, 2026-11-27: under that split Traders was hidden, and −PnL was nowhere on the
+ * group ends a split of traders (Everyone | +PnL, +PnL | −PnL) as saved, drawn or kept while liquidations and stops are off: one group's
+ * levels were asked for, and a kept split coming back with a kind would draw other groups over them (Karl, 2026-11-27: under that split Traders was hidden, and −PnL was nowhere on the
  * page). Liquidations | Stops stays, Traders being both its columns'; without Plus a split held for its return is not touched.
  */
 export function pressGroup(s: LiqChoice, group: LiqGroup, member: boolean): { change: Partial<LiqLevelSettings> } | 'plus' {
   if (!member && group !== 'all') return 'plus';
-  return { change: { group, ...(member && s.split === 'groups' ? { split: 'none' as const } : {}) } };
+  return { change: { group, ...(member && traderSplit(s.split ?? 'none') ? { split: 'none' as const } : {}) } };
 }
 /**
  * Where an arrow key moves the Traders choice from `at` among `groups`: the next one (right, down) or the one before (left, up), round at
@@ -146,6 +146,12 @@ export interface LevelsOptions {
   hideSplit?: boolean;
   /** The groups Traders offers, in this order (all of `LIQ_GROUPS` when absent; the Plus demo's two, which it has data for). */
   groups?: readonly LiqGroup[];
+  /**
+   * Where the control is opened from draws one series though a split is chosen (the first Depth pane always; the liquidation column where it
+   * is too narrow to split): the line saying so, '' to say nothing more, or null while it draws the split. The live line then says what is
+   * drawn (`narrowView`) and this line why, not a left and a right column (Sol, review 2026-11-27).
+   */
+  oneSeries?: () => string | null;
 }
 
 /**
@@ -276,7 +282,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     }
     // The split first. What is drawn: a split kept while a kind it needs is off draws as none, so the saved group is drawn again
     // (`keptSplitNote` says why); while everyone stands beside the profitable traders each column has its own group, so none is chosen.
-    const split = o.hideSplit ? 'none' : shownSplit(saved, member), drawnSplit = splitFor(split, saved), byTraders = drawnSplit === 'groups';
+    const split = o.hideSplit ? 'none' : shownSplit(saved, member), drawnSplit = splitFor(split, saved), byTraders = traderSplit(drawnSplit);
     // Locked, the two segments are plain buttons (the free one pressed, the paid one an upgrade); else a radio group with one tab stop (the
     // first radio's when none is chosen).
     const radio = member;
@@ -299,11 +305,11 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       else { b.removeAttribute('role'); b.removeAttribute('aria-checked'); b.setAttribute('aria-pressed', String(chosen)); b.tabIndex = 0; }
       if (locked) b.setAttribute('aria-label', t('{name}, Plus required', { name: splitChoiceName(k) })); else b.removeAttribute('aria-label');
     }
-    const pair = drawnSplit !== 'none' ? splitPair(saved, true) : null;
-    const text = pair ? pairSummary(pair) : levelsSummary(member ? s : FREE_VIEW);
+    const pair = drawnSplit !== 'none' ? splitPair(saved, true) : null, one = pair && o.oneSeries ? o.oneSeries() : null;
+    const text = pair ? (one !== null ? levelsSummary(narrowView(pair)) : pairSummary(pair)) : levelsSummary(member ? s : FREE_VIEW);
     if (sum.textContent !== text) sum.textContent = text;
     kept.hidden = !heldBack(saved, member);
-    const note = o.hideSplit ? '' : keptSplitNote(saved, member);
+    const note = o.hideSplit ? '' : one || keptSplitNote(saved, member);
     if (splitKept.textContent !== note) splitKept.textContent = note;
     splitKept.hidden = !note;
   };
@@ -337,7 +343,7 @@ export const closeLevels = (restore = false): void => opened?.close(restore);
  * Open the levels control by `anchor` (a popover; a bottom sheet on a phone), or close it when it is already open from there: the page's own
  * choice (a store), or another choice of the same shape (a second Depth pane's own, depth-copies.ts, with `hideSplit`: it has no columns to split).
  */
-export function toggleLevels(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit'> = {}): void {
+export function toggleLevels(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries'> = {}): void {
   if (opened?.anchor === anchor) { opened.close(true); return; }
   opened?.close(false);
   if (window.innerWidth < SHEET_BELOW) openSheet(anchor, store, options); else openPopover(anchor, store, options);
@@ -352,7 +358,7 @@ export function popoverPlace(a: { left: number; top: number; bottom: number }, s
 
 const lockedFrom = (anchor: HTMLElement) => (): void => { opened?.close(false); togglePlus(anchor); };
 
-function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit'>): void {
+function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries'>): void {
   const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), ...options });
   const pop = el('div', { class: 'lv-pop', role: 'dialog' }, control.root);
   pop.setAttribute('aria-labelledby', control.headId);
@@ -379,7 +385,7 @@ function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: P
   pop.querySelector<HTMLElement>('.lv-row:not([aria-disabled="true"]), .lv-radio')?.focus({ preventScroll: true });
 }
 
-function openSheet(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit'>): void {
+function openSheet(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries'>): void {
   const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), close: () => close(true), ...options });
   const sheet = el('div', { class: 'lv-sheet', role: 'dialog', tabIndex: -1 }, control.root);
   sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-labelledby', control.headId);

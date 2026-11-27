@@ -4,7 +4,7 @@
  * (panes/heat-pane.ts, panes/liq-pane.ts) only call what the tests hold.
  */
 import { LANE_MIN_W, type Lane } from './liq-levels.ts';
-import { curveOf, groupName, kindName, type LiqPair, type LiqView } from './liq-view.ts';
+import { curveOf, groupName, kindName, narrowView, type LiqPair, type LiqView } from './liq-view.ts';
 import { takesOf } from './liq-words.ts';
 import { wrapText } from './text-fit.ts';
 
@@ -94,15 +94,16 @@ export interface StripePlan {
 }
 export function stripePlan(pair: LiqPair | null, drawn: boolean): StripePlan {
   if (!pair) return { two: false, captions: [], takes: null, whose: [null, null], takesWhose: null, standalone: false };
-  const takes = takesOf(pair.left.group);
   if (pair.split === 'kinds') {
     const whose = (words: string): string => pair.left.group !== 'all' ? `${words} · ${groupName(pair.left.group)}` : words;
-    return { two: true, captions: [whose(kindName('liq')), whose(kindName('stops'))], takes, whose: [null, null], takesWhose: null, standalone: false };
+    return { two: true, captions: [whose(kindName('liq')), whose(kindName('stops'))], takes: takesOf(pair.left.group), whose: [null, null], takesWhose: null, standalone: false };
   }
-  const caption = (v: LiqView): string => `${kindName(curveOf(v))} · ${groupName(v.group)}`;
-  if (!drawn) return { two: false, captions: [caption(pair.left)], takes, whose: [null, null], takesWhose: null, standalone: false };
+  // A split of traders: the take profits' lane is the source's own, everyone's (its one series, `narrowView`), under both of them; the one
+  // lane without room draws everyone's levels too (for the profitable traders beside everyone else, the two lanes added up).
+  const caption = (v: LiqView): string => `${kindName(curveOf(v))} · ${groupName(v.group)}`, takes = takesOf('all'), one = narrowView(pair);
+  if (!drawn) return { two: false, captions: [caption(one)], takes, whose: [null, null], takesWhose: null, standalone: false };
   return { two: true, captions: [caption(pair.left), caption(pair.right)], takes, whose: [groupName(pair.left.group), groupName(pair.right.group)],
-    takesWhose: groupName(pair.left.group), standalone: true };
+    takesWhose: groupName('all'), standalone: true };
 }
 
 /** A rectangle on the plot (px): from `x0` to `x1` across and from `y0` to `y1` down, the far edges outside it. */
@@ -235,13 +236,14 @@ export function liqColumnWidth(o: { shown: boolean; compact: boolean; strip: num
 
 /**
  * Each sub-column's own largest row and the most its curve reaches (`left`, `right`: its profile's; null for a sub-column with nothing to
- * draw), what its heading prints: the left one's largest row counts the take profits' bars beside it (`takes`), as the unsplit column's does.
+ * draw), what its heading prints: a column's largest row counts the take profits' bars beside it (`takes` the left one's, `rightTakes` the right
+ * one's where each column draws its own: liq-view.ts `ownTakes`), as the unsplit column's does.
  * On a shared scale (`splitScales`) the bars are measured against the larger of the two, but each heading still says its own, so a thin
  * column reads as small beside the other, not as a column measured against itself (owner, 2026-11-21: under one LEVEL MAX and CUM MAX
  * printed below "Liquidations", the stops' thin bars looked scaled to the liquidations' figures).
  */
-export function ownScales(left: SubScale | null, takes: SubScale | null, right: SubScale | null): [SubScale | null, SubScale | null] {
-  return [left ? { maxLevel: Math.max(left.maxLevel, takes?.maxLevel ?? 0), maxCum: left.maxCum } : null, right ? { maxLevel: right.maxLevel, maxCum: right.maxCum } : null];
+export function ownScales(left: SubScale | null, takes: SubScale | null, right: SubScale | null, rightTakes: SubScale | null = null): [SubScale | null, SubScale | null] {
+  return [left ? { maxLevel: Math.max(left.maxLevel, takes?.maxLevel ?? 0), maxCum: left.maxCum } : null, right ? { maxLevel: Math.max(right.maxLevel, rightTakes?.maxLevel ?? 0), maxCum: right.maxCum } : null];
 }
 
 /** One sub-column's heading as `splitHeads` lays it out: its own maxima, each a line or two (its name is on the column's button, over it). */

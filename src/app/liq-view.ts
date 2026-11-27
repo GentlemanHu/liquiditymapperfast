@@ -13,7 +13,7 @@
 import { t } from './i18n.ts';
 import { plus } from './plus/pass.ts';
 import { plusFree } from './plus/config.ts';
-import { splitFor, type LiqGroup, type LiqLevelSettings, type LiqSplit } from './liq-url.ts';
+import { splitFor, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqSplit } from './liq-url.ts';
 
 export interface LiqView { liq: boolean; stops: boolean; takes: boolean; group: LiqGroup }
 /** The parts of the setting a view is made of (a choice from before the split reads as none). */
@@ -25,23 +25,32 @@ export const FREE_VIEW: LiqView = Object.freeze({ liq: true, stops: false, takes
 export const effectiveSplit = (s: LiqChoice, plusOn: boolean): LiqSplit => plusOn ? splitFor(s.split ?? 'none', s) : 'none';
 
 /**
- * The two sub-columns of a split: liquidations then stops, both of the chosen traders (take profits go with the left one); or everyone's
- * then the profitable traders', both of the chosen kinds (take profits with the left one, everyone's). Null where nothing is split.
+ * The two sub-columns of a split: liquidations then stops, both of the chosen traders (take profits go with the left one); everyone's then
+ * the profitable traders', both of the chosen kinds (take profits with the left one, everyone's); or the profitable traders' then everyone
+ * else's (`pnl`), both of the chosen kinds, each column with its own take profits (two groups apart: the left's alone would hide the right's).
+ * Null where nothing is split.
  */
 export interface LiqPair { split: Exclude<LiqSplit, 'none'>; left: LiqView; right: LiqView }
 export function splitPair(s: LiqChoice, plusOn: boolean): LiqPair | null {
   const split = effectiveSplit(s, plusOn);
   if (split === 'kinds') return { split, left: { liq: true, stops: false, takes: s.takes, group: s.group }, right: { liq: false, stops: true, takes: false, group: s.group } };
   if (split === 'groups') return { split, left: { liq: s.liq, stops: s.stops, takes: s.takes, group: 'all' }, right: { liq: s.liq, stops: s.stops, takes: false, group: 'profitable' } };
+  if (split === 'pnl') return { split, left: { liq: s.liq, stops: s.stops, takes: s.takes, group: 'profitable' }, right: { liq: s.liq, stops: s.stops, takes: s.takes, group: 'losing' } };
   return null;
 }
+/** Whether each column of a split draws its own take profits (the profitable traders beside everyone else), not the left one alone. */
+export const ownTakes = (p: LiqPair): boolean => p.split === 'pnl';
+/** Whether a split's columns share one dollar scale (a bar compares across the divider): every split but everyone beside the profitable traders. */
+export const sharedScale = (p: Pick<LiqPair, 'split'>): boolean => p.split !== 'groups';
 /**
- * What a split draws where it has no room for its two columns (a narrow map, a narrow Liq tab): as with no split, liquidations and stops added
- * up, for liquidations beside stops; everyone's chosen kinds for everyone beside the profitable traders (the saved Traders value is not
- * drawn, nor written: it waits for the split to go back to none). Never anything that is switched on left out.
+ * What a split draws as one series: where it has no room for its two columns (a narrow map, a narrow Liq tab), on the stripe without room for
+ * two lanes, by the seam and in the Depth pane. Liquidations beside stops: the two added up, as with no split; a split of traders: everyone's
+ * chosen kinds (the saved Traders value is not drawn, nor written: it waits for the split to go back to none), which for the profitable
+ * traders beside everyone else is the two columns added up. Never anything that is switched on left out.
  */
 export function narrowView(p: LiqPair): LiqView {
-  return p.split === 'kinds' ? { liq: true, stops: true, takes: p.left.takes, group: p.left.group } : p.left;
+  if (p.split === 'kinds') return { liq: true, stops: true, takes: p.left.takes, group: p.left.group };
+  return { liq: p.left.liq, stops: p.left.stops, takes: p.left.takes, group: 'all' };
 }
 /** The same pair, the same key. */
 export const pairKey = (p: LiqPair | null): string => p ? `${p.split}|${viewKey(p.left)}|${viewKey(p.right)}` : '';
@@ -73,15 +82,16 @@ export function ordersFamilyOf(group: LiqGroup): 'orders' | 'orderGroups' | 'ord
 export const isFreeChoice = (v: LiqChoice): boolean => v.liq && !v.stops && !v.takes && v.group === 'all' && splitFor(v.split ?? 'none', v) === 'none';
 
 /**
- * What is drawn as one series: the choice with Plus, the free view without it; under a split, the left column's set (`splitPair`), which a
- * column too narrow to split and the stripe's left lane draw (its only lane beside such a column under everyone beside the profitable
- * traders). Not the Depth pane's: `depthView`.
+ * What is drawn as one series, the source's own view (liq-levels.ts `ensure`): the choice with Plus, the free view without it; under
+ * liquidations beside stops and under everyone beside the profitable traders, the left column's set (`splitPair`), which a column too narrow
+ * to split and the stripe's left lane draw; under the profitable traders beside everyone else, everyone's (`narrowView`, the two columns
+ * added up: its left column is a set of its own, the source's `setOf`). Not the Depth pane's: `depthView`.
  */
 export function effectiveView(s: LiqChoice, plusOn: boolean): LiqView {
   if (!plusOn) return FREE_VIEW;
-  return splitPair(s, plusOn)?.left ?? { liq: s.liq, stops: s.stops, takes: s.takes, group: s.group };
+  const pair = splitPair(s, plusOn);
+  return pair ? (pair.split === 'pnl' ? narrowView(pair) : pair.left) : { liq: s.liq, stops: s.stops, takes: s.takes, group: s.group };
 }
-
 /**
  * What the Depth pane draws (owner's rule, 2026-11-20): Split is the liquidation column's and the stripe's choice, never the Depth pane's, which
  * draws the choice as with no split: Liquidations | Stops as Liq + stops (the kinds that are on, of the chosen traders), and Everyone |
@@ -90,7 +100,7 @@ export function effectiveView(s: LiqChoice, plusOn: boolean): LiqView {
  */
 export function depthView(s: LiqChoice, plusOn: boolean): LiqView {
   if (!plusOn) return FREE_VIEW;
-  return { liq: s.liq, stops: s.stops, takes: s.takes, group: effectiveSplit(s, plusOn) === 'groups' ? 'all' : s.group };
+  return { liq: s.liq, stops: s.stops, takes: s.takes, group: traderSplit(effectiveSplit(s, plusOn)) ? 'all' : s.group };
 }
 
 /** A saved Plus choice that is not drawn (no Plus here): the controls say it is kept and comes back with Plus. */

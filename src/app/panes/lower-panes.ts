@@ -29,7 +29,7 @@ import { curveOf, groupTitle, kindName, levelsDescription, viewKey, type LiqView
 import { closeLevels, levelsOpen, toggleLevels } from '../levels-control.ts';
 import { firstDepthSetup, type DepthSetup } from '../depth-setup.ts';
 import { depthName } from '../depth-copies.ts';
-import { ordersAbsent, readFailed } from '../liq-words.ts';
+import { depthUnderSplit, ordersAbsent, readFailed } from '../liq-words.ts';
 import { wrapText } from '../text-fit.ts';
 import { FREE_DAYS, FREE_PASS, freeFrom, plusFree, plusOnSale } from '../plus/config.ts';
 import { plus } from '../plus/pass.ts';
@@ -612,7 +612,10 @@ export class DepthPane extends TimePane {
     source.append(this.#source);
     this.#levelsButton.setAttribute('aria-haspopup', 'dialog'); this.#levelsButton.setAttribute('aria-expanded', 'false');
     // The first pane opens the page's one choice (the liquidation column's too); a copy its own, which has no columns to split.
-    this.#levelsButton.onclick = () => { toggleLevels(this.#levelsButton, this.setup.levels(), this.setup.first ? {} : { hideSplit: true }); };
+    // The first pane draws one series whatever the split (`depthView`): its control says what, and under a split of traders why.
+    this.#levelsButton.onclick = () => {
+      toggleLevels(this.#levelsButton, this.setup.levels(), this.setup.first ? { oneSeries: () => { const under = this.setup.allUnder(); return under ? depthUnderSplit(under) : ''; } } : { hideSplit: true });
+    };
     // Whose books: the venues switched on, the chart market's, or the markets chosen (shared with the Liquidity Tracker).
     this.#venues = new BookVenues(store);
     // The bands: a preset, or the person's own (Edit… opens them in a panel).
@@ -714,7 +717,7 @@ export class DepthPane extends TimePane {
     if (this.#levelsButton.textContent !== caption) this.#levelsButton.textContent = caption;
     // Split is the column's and the stripe's (owner's rule, 2026-11-20): Liquidations | Stops draws here as Liq + stops, and Everyone |
     // Profitable as everyone's levels, which the tip says.
-    const split = this.setup.splitDrawsAll() ? `${t("Under Everyone | +PnL the Depth pane draws everyone's levels.")} ` : '';
+    const under = this.setup.allUnder(), split = under ? `${depthUnderSplit(under)} ` : '';
     setTip(this.#levelsButton, `${split}${levelsDescription(view)} ${t('Press to choose what the levels show.')}`);
     // The depth sound and the venues are the order book's: they have nothing to say about liquidation levels.
     // The depth sound is judged on the first pane's bands: a copy has no switch for it (it is in the Sounds panel too).

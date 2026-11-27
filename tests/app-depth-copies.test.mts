@@ -133,7 +133,13 @@ test('the first pane\'s setup is the page\'s own keys, and a new copy starts as 
   // Under Everyone | +PnL the first pane draws everyone's (the page's rule); the copy made from it starts as what it drew.
   store.set({ liqLevels: { ...store.state.liqLevels, group: 'profitable', split: 'groups' } });
   await settle();
-  assert.ok(first.splitDrawsAll()); assert.equal(first.record(2).levels.group, 'all');
+  assert.equal(first.allUnder(), 'groups'); assert.equal(first.record(2).levels.group, 'all');
+  // Under +PnL | −PnL too (2026-11-27): the first pane draws everyone's, and names that split.
+  store.set({ liqLevels: { ...store.state.liqLevels, split: 'pnl' } });
+  await settle();
+  assert.equal(first.allUnder(), 'pnl'); assert.equal(first.view().group, 'all'); assert.equal(first.record(2).levels.group, 'all');
+  store.set({ liqLevels: { ...store.state.liqLevels, split: 'groups' } });
+  await settle();
   // A copy made from a copy is that copy's setup under its own number.
   store.set({ depthCopies: [copy(2)] });
   await settle();

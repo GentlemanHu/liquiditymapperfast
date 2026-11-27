@@ -31,13 +31,17 @@ export const isLive = (l: { asOf: number; createdAt: number }): boolean => l.asO
  */
 export type LiqGroup = 'all' | 'profitable' | 'losing';
 /**
- * The liquidation column split in two (Plus, 2026-11-19): not at all; liquidations beside stops (`kinds`, on one dollar scale); or everyone's
- * levels beside the profitable traders' (`groups`, each on its own scale, since everyone's are many times larger).
+ * The liquidation column split in two (Plus, 2026-11-19): not at all; liquidations beside stops (`kinds`, on one dollar scale); everyone's
+ * levels beside the profitable traders' (`groups`, each on its own scale); or the profitable traders' beside everyone else's (`pnl`,
+ * 2026-11-27, Karl: "the profitable cohort side by side with the non-profitable cohort"), the two parts of everyone, on one dollar scale:
+ * over 511 recorded snapshots the smaller part's largest bucket within ±20 % was never under a quarter of the larger's (median 0.72).
  */
-export type LiqSplit = 'none' | 'kinds' | 'groups';
+export type LiqSplit = 'none' | 'kinds' | 'groups' | 'pnl';
 export const LIQ_PARTS: readonly LiqPart[] = ['liq', 'stops', 'takes'];
 export const LIQ_GROUPS: readonly LiqGroup[] = ['all', 'profitable', 'losing'];
-export const LIQ_SPLITS: readonly LiqSplit[] = ['none', 'kinds', 'groups'];
+export const LIQ_SPLITS: readonly LiqSplit[] = ['none', 'kinds', 'groups', 'pnl'];
+/** Whether a split sets traders beside traders (each column a group of its own: Traders has no single choice under it), not kinds. */
+export const traderSplit = (split: LiqSplit): split is 'groups' | 'pnl' => split === 'groups' || split === 'pnl';
 
 /**
  * The Chart deck's Liquidation levels: whether they are drawn on the map, whether their own column stands beside the profile column, and what
@@ -46,12 +50,12 @@ export const LIQ_SPLITS: readonly LiqSplit[] = ['none', 'kinds', 'groups'];
 export interface LiqLevelSettings { on: boolean; column: boolean; liq: boolean; stops: boolean; takes: boolean; group: LiqGroup; split: LiqSplit }
 
 /**
- * Whether a split can stand with these kinds: liquidations beside stops needs both on, everyone beside the profitable traders needs
- * liquidations or stops (take profits are never split: they keep their one lane). Any other split is none.
+ * Whether a split can stand with these kinds: liquidations beside stops needs both on, a split of traders needs liquidations or stops (take
+ * profits alone are never split). Any other split is none.
  */
 export function splitFor(split: LiqSplit, kinds: { liq: boolean; stops: boolean }): LiqSplit {
   if (split === 'kinds') return kinds.liq && kinds.stops ? 'kinds' : 'none';
-  if (split === 'groups') return kinds.liq || kinds.stops ? 'groups' : 'none';
+  if (traderSplit(split)) return kinds.liq || kinds.stops ? split : 'none';
   return 'none';
 }
 

@@ -8,9 +8,9 @@ import { clock, usd } from './format.ts';
 import { coinText, inCoins, unitName } from './units.ts';
 import type { LevelsKind, LiqLevelsSource, LiqSet } from './liq-levels.ts';
 import type { LiqFamily } from './liq-history.ts';
-import { curveOf, groupName, groupTitle, kindName, kindTitle, takesBeside, type LiqCurve, type LiqPair, type LiqView } from './liq-view.ts';
+import { curveOf, groupName, groupTitle, kindName, kindTitle, ownTakes, takesBeside, type LiqCurve, type LiqPair, type LiqView } from './liq-view.ts';
 import type { LiqGroup, LiqSplit } from './liq-url.ts';
-import { LIVE_ATTRIBUTION } from './liq-url.ts';
+import { LIVE_ATTRIBUTION, traderSplit } from './liq-url.ts';
 import type { HeadLine } from './map-top.ts';
 import { BALANCED_RATIO, ratioText } from './mirror.ts';
 
@@ -142,7 +142,7 @@ export function columnNotes(view: LiqView, groupOnButton: boolean, takesShown: b
  */
 export function splitNotes(pair: LiqPair, takesShown: boolean, absent: boolean, stale: string | null = null): HeadLine[] {
   return [...(stale ? [{ text: stale, role: 'warn' as const }] : []), ...(pair.split === 'kinds' && pair.left.group !== 'all' ? [{ text: groupTitle(pair.left.group), role: 'name' as const }] : []),
-    ...(pair.split === 'groups' ? [{ text: kindTitle(curveOf(pair.left)), role: 'name' as const }] : []),
+    ...(traderSplit(pair.split) ? [{ text: kindTitle(curveOf(pair.left)), role: 'name' as const }] : []),
     ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...(absent ? [{ text: ordersAbsent(pair.split === 'kinds' ? pair.left.group : pair.right.group), role: 'warn' as const }] : [])];
 }
 /** What the curve adds up and leaves out, for a newcomer: in the levels control, the help and the column's tip while take profits show. */
@@ -253,17 +253,22 @@ export function groupNoteParts(right: Pick<LiqSet, 'state' | 'view' | 'levels' |
   return parts;
 }
 
+/**
+ * The profitable traders beside everyone else, named from the groups' own names as every language's "Everyone | +PnL" is (the group names
+ * joined by " | "), so it needs no words of its own.
+ */
+const pnlName = (): string => `${groupName('profitable')} | ${groupName('losing')}`;
 /** A split's name on the column's button and the Liq tab's title: its left column | its right one. */
 export function splitName(split: Exclude<LiqSplit, 'none'>): string {
-  return split === 'kinds' ? t('Liq | Stops') : t('Everyone | +PnL');
+  return split === 'kinds' ? t('Liq | Stops') : split === 'pnl' ? pnlName() : t('Everyone | +PnL');
 }
 /** A split's name in the levels control's Split choice. */
 export function splitChoiceName(split: LiqSplit): string {
-  return split === 'kinds' ? t('Liquidations | Stops') : split === 'groups' ? t('Everyone | +PnL') : t('None');
+  return split === 'kinds' ? t('Liquidations | Stops') : split === 'groups' ? t('Everyone | +PnL') : split === 'pnl' ? pnlName() : t('None');
 }
-/** What heads each sub-column of a split: the kind (liquidations, stops), or whose levels they are (everyone, the profitable traders). */
+/** What heads each sub-column of a split: the kind (liquidations, stops), or whose levels they are (everyone, the profitable traders, the rest). */
 export function subNames(p: LiqPair): [string, string] {
-  return p.split === 'kinds' ? [kindName('liq'), kindName('stops')] : [groupName('all'), groupName('profitable')];
+  return p.split === 'kinds' ? [kindName('liq'), kindName('stops')] : [groupName(p.left.group), groupName(p.right.group)];
 }
 /**
  * The levels control's live line under a split: what each column holds, then what both share ("Left: Liquidations · Right: Stops ·
@@ -272,16 +277,17 @@ export function subNames(p: LiqPair): [string, string] {
 export function pairSummary(p: LiqPair): string {
   const [left, right] = subNames(p);
   return [t('Left: {what}', { what: left }), t('Right: {what}', { what: right }),
-    ...(p.split === 'groups' ? [t('Curve: {what}', { what: kindName(curveOf(p.left)) })] : []),
-    ...(takesBeside(p.left) ? [t('TP bars on the left')] : []),
+    ...(traderSplit(p.split) ? [t('Curve: {what}', { what: kindName(curveOf(p.left)) })] : []),
+    // Each column's own take profits (the profitable traders beside everyone else), or the left one's.
+    ...(takesBeside(p.left) ? [ownTakes(p) ? t('TP bars') : t('TP bars on the left')] : []),
     ...(p.split === 'kinds' && p.left.group !== 'all' ? [groupName(p.left.group)] : [])].join(' · ');
 }
 /** Everything a split draws, in words, for the button's tip and a screen reader. */
 export function pairDescription(p: LiqPair): string {
-  const left = p.split === 'kinds' ? kindTitle('liq') : groupTitle('all'), right = p.split === 'kinds' ? kindTitle('stops') : groupTitle('profitable');
+  const left = p.split === 'kinds' ? kindTitle('liq') : groupTitle(p.left.group), right = p.split === 'kinds' ? kindTitle('stops') : groupTitle(p.right.group);
   return [t('Left column: {what}.', { what: left }), t('Right column: {what}.', { what: right }),
-    ...(p.split === 'groups' ? [t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) })] : []),
-    ...(takesBeside(p.left) ? [t('Take-profit bars shown on the left.')] : []),
+    ...(traderSplit(p.split) ? [t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) })] : []),
+    ...(takesBeside(p.left) ? [ownTakes(p) ? t('Take-profit bars shown.') : t('Take-profit bars shown on the left.')] : []),
     ...(p.split === 'kinds' ? [t('Traders: {who}.', { who: groupName(p.left.group) })] : [])].join(' ');
 }
 /**
@@ -290,5 +296,9 @@ export function pairDescription(p: LiqPair): string {
  * profitable traders to everyone's.
  */
 export const narrowNote = (what: string): string => t('Too narrow to split: {what}', { what });
+/** The same of a split: what it falls back to (liq-view.ts `narrowView`), the two kinds added up or everyone's. */
+export const narrowFor = (p: Pick<LiqPair, 'split'>): string => narrowNote(p.split === 'kinds' ? kindName('both') : groupName('all'));
+/** The Depth pane's word on a split of traders: it draws everyone's levels (liq-view.ts `depthView`), as one series. */
+export const depthUnderSplit = (split: LiqSplit): string => t('Under {split} the Depth pane draws everyone\'s levels.', { split: splitChoiceName(split) });
 /** The take profits' caption on the stripe under a split: whose they are. */
 export const takesOf = (group: LiqView['group']): string => `${t('Take profits')} · ${groupName(group)}`;

@@ -96,6 +96,8 @@ export class Layout {
   #pointer: { x: number; y: number } | null = null;
   /** Each pane-under-the-map's maximize button, shown lit while it is maximized. */
   readonly #maxButtons = new Map<string, HTMLButtonElement>();
+  /** Each pane's button for the page's own item beside its menu (`paneItems` with `button`: a Depth pane's "Add a Depth panel"), shown while it is offered. */
+  readonly #addButtons = new Map<string, HTMLButtonElement>();
   /** Whether a double click may maximize a pane now: not while a tool that clicks on the panes is armed (set by the page). */
   canMaximize: () => boolean = () => true;
   /** A pane was maximized, or the column given back (null): the map's own button follows it (set by the page). */
@@ -239,6 +241,15 @@ export class Layout {
   }
   /** Weigh the fold again after something that changes the map's own columns (the volume profile's places, the market): laid out again only when it changed. */
   refit(): void { if (this.#refold()) this.#renderSides(); }
+  /** The page's items changed (a Depth pane added or gone, the phone's layout): each pane's button for its own item shows or goes with them. */
+  refreshPaneItems(): void { for (const [id, button] of this.#addButtons) this.#syncAdd(id, button); }
+  /** The page's item for a pane that is also a button in its header (`MenuItem.button`), or null. */
+  #buttonItem(id: string): MenuItem | null { return this.paneItems(id).find(item => item.button) ?? null; }
+  #syncAdd(id: string, button: HTMLButtonElement): void {
+    const item = this.#buttonItem(id);
+    button.hidden = !item;
+    if (item && button.getAttribute('aria-label') !== item.label) { setTip(button, item.label); button.setAttribute('aria-label', item.label); }
+  }
   /** The columns laid out again after their widths changed (a resize, a column given back its own width): the sides too when the fold changed. */
   #relayout(): void { if (this.#refold()) this.#renderSides(); else this.#applyColumns(); }
   /**
@@ -529,7 +540,7 @@ export class Layout {
     this.#gone.set(id, { prev: this.#panes[i - 1]?.id ?? null, next: this.#panes[i + 1]?.id ?? null,
       height: self.height === undefined ? undefined : this.#saved.heights?.[id] ?? (drawn > 0 ? drawn : undefined) });
     const [pane] = this.#panes.splice(i, 1);
-    this.#movers.delete(id); this.#maxButtons.delete(id); this.#fitted.delete(id);
+    this.#movers.delete(id); this.#maxButtons.delete(id); this.#addButtons.delete(id); this.#fitted.delete(id);
     const heights = { ...this.#saved.heights };
     delete heights[id];
     this.#saved = { ...this.#saved, heights };
@@ -555,7 +566,11 @@ export class Layout {
     // A pane under the map can be maximized over the map's column (TradingView's button; a double click on the pane does the same).
     const max = m.kind === 'strip' ? el('button', { type: 'button', class: 'pane-max', onclick: () => this.toggleMax(m.id) }) : null;
     if (max) { max.dataset.pane = m.id; this.#maxButtons.set(m.id, max); this.#paintMax(max, false); }
-    const tools = el('div', { class: 'pane-tools' }, ...(max ? [max] : []), more, ...(m.closable ? [close] : []));
+    // The page's own item for the pane as a plus beside its menu, while the page offers it (a Depth pane's "Add a Depth panel": in the menu
+    // alone nobody found it, Karl 2026-11-27 "I can't find that option in the UI").
+    const add = m.kind === 'strip' ? el('button', { type: 'button', class: 'pane-add', hidden: true, onclick: () => { const item = this.#buttonItem(m.id); if (item) this.onPaneItem(m.id, item.id); } }) : null;
+    if (add) { add.dataset.pane = m.id; this.#addButtons.set(m.id, add); this.#syncAdd(m.id, add); }
+    const tools = el('div', { class: 'pane-tools' }, ...(max ? [max] : []), ...(add ? [add] : []), more, ...(m.closable ? [close] : []));
     const handle = m.head;
     handle.prepend(el('span', { class: 'grip', tip: t('Drag to move this pane') }));
     if (m.kind === 'side') {

@@ -82,7 +82,7 @@ test('the split column\'s heading: each column\'s own maxima under the button th
   for (const line of [...kinds.subs, ...groups.subs].flatMap(s => s.scale).concat(kinds.across)) assert.ok(!line.includes('…'), `never cut: ${line}`);
   // The map feeds each heading its column's own figures (not the shared scale's), and says the one scale in words only where it is shared.
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
-  assert.match(heat, /own = ownScales\(profs\[0\], tprof, profs\[1\]\)/);
+  assert.match(heat, /own = ownScales\(profs\[0\], tprofs\[0\], profs\[1\], tprofs\[1\]\)/);
   assert.match(heat, /maxima: \[maxima\(said\(0, own\[0\]\)\), maxima\(said\(1, own\[1\]\)\)\], across: shared \? \(coins \? t\('Both columns on one scale'\) : t\('Both columns on one dollar scale'\)\) : null/);
 });
 
@@ -162,15 +162,15 @@ test('the levels control shows Split as one of three, locked without Plus, left 
     const m = model(readLiqLevels({ liq: true, stops: false, group: 'profitable' }), true);
     const c = createLevelsControl(m, { locked: () => { throw new Error('no lock for a member'); } });
     const root = c.root as unknown as FakeElement, opts = root.querySelectorAll('.lv-opt');
-    assert.deepEqual(opts.map(o => o.dataset.split), ['none', 'kinds', 'groups']);
-    assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['true', 'false', 'false']);
+    assert.deepEqual(opts.map(o => o.dataset.split), ['none', 'kinds', 'groups', 'pnl']);
+    assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['true', 'false', 'false', 'false']);
     const traders = root.querySelectorAll('.lv-sec').find(sec => sec.querySelector('.lv-seg'))!;
     assert.equal(traders.hidden, false);
     opts[2]!.click();
     assert.deepEqual(m.writes.at(-1), { split: 'groups' });
     assert.equal(traders.hidden, false, 'Traders stays, so −PnL is found from here too (Karl, 2026-11-27)');
     assert.deepEqual(root.querySelectorAll('.lv-radio').map(r => r.getAttribute('aria-checked')), ['false', 'false', 'false'], 'no group chosen: each column has its own');
-    assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['false', 'false', 'true']);
+    assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['false', 'false', 'true', 'false']);
     assert.match(root.querySelector('.lv-sum')!.textContent, /Left: Everyone · Right: \+PnL · Curve: Liquidations/);
     opts[1]!.click();
     assert.deepEqual(m.writes.at(-1), { split: 'kinds', liq: true, stops: true });
@@ -181,8 +181,8 @@ test('the levels control shows Split as one of three, locked without Plus, left 
     const v = model(readLiqLevels({ liq: true }), false), locked: unknown[] = [];
     const lc = createLevelsControl(v, { locked: from => { locked.push(from); } });
     const vopts = (lc.root as unknown as FakeElement).querySelectorAll('.lv-opt');
-    vopts[1]!.click(); vopts[2]!.click();
-    assert.equal(locked.length, 2); assert.equal(v.writes.length, 0);
+    vopts[1]!.click(); vopts[2]!.click(); vopts[3]!.click();
+    assert.equal(locked.length, 3); assert.equal(v.writes.length, 0);
     assert.ok(vopts[1]!.classList.contains('locked') && !vopts[0]!.classList.contains('locked'));
     lc.destroy();
     // The demo's control has no Split.
@@ -235,17 +235,21 @@ test('the split\'s pieces are where the page draws them: the map\'s split painte
   assert.match(heat, /if \(pair && !strip && W === SPLIT_COLUMN_W\) \{ this\.#paintLiqSplit\(ctx, state, pw, ph, pair\); return; \}/);
   assert.match(heat, /const set: LiqSet = pair\?\.split === 'kinds' \? src\.setOf\(narrowView\(pair\)\) : src;/, 'too narrow: the sum, or everyone\'s');
   assert.match(fs.readFileSync('src/app/liq-stripe.ts', 'utf8'), /splitLanes\(x0, pw, !!takes\)/); assert.match(heat, /this\.#placeLiqCaptions\(ctx, painted\.captions, pw\)/);
-  assert.match(heat, /const shared = pair\.split === 'kinds', own = ownScales\(profs\[0\], tprof, profs\[1\]\), none: SubScale = \{ maxLevel: 0, maxCum: 0 \};\n\s+const scales = splitScales\(own\[0\] \?\? none, own\[1\] \?\? none, shared\);/);
+  assert.match(heat, /const shared = sharedScale\(pair\), own = ownScales\(profs\[0\], tprofs\[0\], profs\[1\], tprofs\[1\]\), none: SubScale = \{ maxLevel: 0, maxCum: 0 \};\n\s+const scales = splitScales\(own\[0\] \?\? none, own\[1\] \?\? none, shared\);/);
+  // The left column's set: the source's own, or (+PnL | −PnL, 2026-11-27) a set of its own; each column's own take profits there.
+  assert.match(heat, /const sets: \[LiqSet, LiqSet \| null\] = \[leftSet\(src, pair\), src\.right\];/);
+  assert.match(heat, /if \(ownTakes\(pair\)\) \{ const of = i === 0 \? pair\.left : pair\.right; return src\.takesStateOf\(of\) === 'ready' \? src\.takesStandingOf\(of\) : null; \}/);
+  assert.match(heat, /this\.#paintLiqSub\(ctx, prof, tprofs\[i as 0 \| 1\], sub, scale, step, price, ph\)/);
   assert.match(tab, /halves = !!pair && ladderSplitFits\(W - AXIS\)/); assert.match(tab, /#paintHalves\(/);
   // The Depth pane is not split (owner, 2026-11-20): every place that asks what it draws (its series, its button, its Range summary's key) reads
   // its setup's view (depth-setup.ts, 2026-11-26: a second Depth pane has its own), never the left column's set; the first pane's setup is
-  // `liveDepthView` of the page's choice, a copy's its own levels; only Everyone | +PnL is told in the first pane's tip.
+  // `liveDepthView` of the page's choice, a copy's its own levels; only a split of traders is told in the first pane's tip, by its name.
   const setup = fs.readFileSync('src/app/depth-setup.ts', 'utf8');
   assert.equal((depth.match(/setup\.view\(\)/g) ?? []).length, 3); assert.doesNotMatch(depth, /liveView\(|liveDepthView\(/);
   assert.match(setup, /view: \(\) => liveDepthView\(s\(\)\.liqLevels\),/); assert.doesNotMatch(setup, /liveView\(|effectiveView\(/);
-  assert.match(setup, /splitDrawsAll: \(\) => liveSplit\(s\(\)\.liqLevels\)\?\.split === 'groups',/);
-  assert.match(setup, /view: \(\) => plusOn\(\) \? rec\(\)\.levels : FREE_VIEW,\n\s+splitDrawsAll: \(\) => false,/);
-  assert.match(depth, /this\.setup\.splitDrawsAll\(\) \? `\$\{t\("Under Everyone \| \+PnL the Depth pane draws everyone's levels\."\)\} `/);
+  assert.match(setup, /allUnder: \(\) => \{ const split = liveSplit\(s\(\)\.liqLevels\)\?\.split \?\? 'none'; return traderSplit\(split\) \? split : null; \},/);
+  assert.match(setup, /view: \(\) => plusOn\(\) \? rec\(\)\.levels : FREE_VIEW,\n\s+allUnder: \(\) => null,/);
+  assert.match(depth, /const under = this\.setup\.allUnder\(\), split = under \? `\$\{depthUnderSplit\(under\)\} ` : '';/);
 });
 
 test('the Depth pane draws every choice as with Split None; under Everyone | +PnL as Everyone, the saved Traders never drawn (owner, 2026-11-20)', () => {
@@ -253,9 +257,10 @@ test('the Depth pane draws every choice as with Split None; under Everyone | +Pn
   for (const [l, st, tk] of KINDS) for (const group of ['all', 'profitable'] as const) for (const split of LIQ_SPLITS) {
     const s = readLiqLevels({ liq: !!l, stops: !!st, takes: !!tk, group, split }), name = `${l}${st}${tk} ${group} ${split}`;
     const inForce = effectiveSplit(s, true), none = { ...s, split: 'none' as const };
-    // The one-line rule: Depth(state) = Depth(the same state with Split None), Everyone | +PnL (in force) with Traders as Everyone.
-    assert.deepEqual(depthView(s, true), depthView(inForce === 'groups' ? { ...none, group: 'all' } : none, true), name);
-    assert.deepEqual(depthView(s, true), { liq: !!l, stops: !!st, takes: !!tk, group: inForce === 'groups' ? 'all' : group }, name);
+    // The one-line rule: Depth(state) = Depth(the same state with Split None), a split of traders (in force) with Traders as Everyone.
+    const trader = inForce === 'groups' || inForce === 'pnl';
+    assert.deepEqual(depthView(s, true), depthView(trader ? { ...none, group: 'all' } : none, true), name);
+    assert.deepEqual(depthView(s, true), { liq: !!l, stops: !!st, takes: !!tk, group: trader ? 'all' : group }, name);
     assert.deepEqual(depthView(s, false), FREE_VIEW, `${name}: without Plus the free view`);
   }
   // Liquidations | Stops: Liq + stops of the chosen traders (until 2026-11-20 it drew the left column, liquidations alone).
@@ -277,7 +282,7 @@ test('the levels control keeps a split chosen while a kind it needs is off, says
     assert.equal(note.hidden, true);
     row('stops').click();
     assert.deepEqual(m.writes.at(-1), { stops: false }); assert.equal(m.get().split, 'kinds', 'kept');
-    assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['false', 'true', 'false'], 'shown chosen, as where the map is too narrow');
+    assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['false', 'true', 'false', 'false'], 'shown chosen, as where the map is too narrow');
     assert.equal(note.hidden, false); assert.equal(note.textContent, 'Liquidations | Stops comes back when liquidations and stops are both on.');
     assert.match(root.querySelector('.lv-sum')!.textContent, /^Curve: Liquidations · \+PnL$/, 'the live line says what is drawn: one column');
     row('stops').click();
@@ -315,7 +320,7 @@ test('Karl 2026-11-27: under Everyone | +PnL the control still offers −PnL wit
     assert.deepEqual(radios.map(r => r.tabIndex), [0, -1, -1], 'one tab stop, on the first');
     radios[2]!.click();
     assert.deepEqual(m.writes.at(-1), { group: 'losing', split: 'none' });
-    assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['true', 'false', 'false'], 'Split: None');
+    assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['true', 'false', 'false', 'false'], 'Split: None');
     assert.deepEqual(radios.map(r => r.getAttribute('aria-checked')), ['false', 'false', 'true']);
     assert.deepEqual(radios.map(r => r.tabIndex), [-1, -1, 0]);
     assert.match(root.querySelector('.lv-sum')!.textContent, /−PnL$/);

@@ -261,7 +261,9 @@ test('the map draws the stripe through its painter and takes only what it painte
   // The take profits' caption and a lane that is only out of date come from the painter (liq-stripe.ts), and the corner tools end left of the lanes.
   assert.match(stripe, /\.\.\.\(left\?\.takes \? \[\{ lane: left\.takes, words: t\('Take profits'\), dashed: true, old: src\.takesOutOfDate\(\) \}\] : \[\]\),/);
   assert.match(heat, /if \(lanes\.length\) this\.#laneEdge = Math\.min\(\.\.\.lanes\.map\(l => l\.x0\), \.\.\.\(this\.#liqPlates \?\? \[\]\)\.map\(pl => pl\.x\)\);/);
-  assert.match(heat, /if \(replaying\(\)\) return \[\];\n    const held = this\.#liqHeld\.right;\n    if \(right && held && x >= right\.lane\.x0 && x < right\.lane\.x1\) return this\.#laneLines\(state, right\.set, held, y, ph, touch, right\.whose\);\n    if \(!lanes \|\| src\.state !== 'ready'\) return \[\];/);
+  assert.match(heat, /if \(replaying\(\)\) return \[\];\n    const held = this\.#liqHeld\.right;\n    if \(right && held && x >= right\.lane\.x0 && x < right\.lane\.x1\) return this\.#laneLines\(state, right\.set, held, y, ph, touch, right\.whose\);\n[^\n]*\n    const leftHeld = this\.#liqHeld\.levels;\n    if \(lanes\?\.set && leftHeld && x >= lanes\.levels\.x0 && x < lanes\.levels\.x1\) return this\.#laneLines\(state, lanes\.set, leftHeld, y, ph, touch, lanes\.whose\);\n    if \(!lanes \|\| src\.state !== 'ready'\) return \[\];/);
+  // +PnL | −PnL (2026-11-27): the levels' lane from the left column's own set where it is not the source, its rows kept by that set's key.
+  assert.match(stripe, /const rowsOf = own \? src : \{ key: \(\) => left\.key\(\), takesKey: \(\) => '', taken: \(\) => left\.taken\(\), takesTaken: \(\) => null \};/);
   assert.match(heat, /inTakes \? lanes\.takesWhose : lanes\.whose, said\);/);
   assert.match(heat, /return setBoxLines\(found, set, at > 0 \? at : this\.hub\.liqLevels\.lastPriceOf\(levels\), side => shown\(found, side\), whose\);/);
   // The painter's right lane: from the right set, its rows kept by that set's key.

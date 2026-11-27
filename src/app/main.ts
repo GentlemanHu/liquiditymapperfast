@@ -286,8 +286,9 @@ async function main(): Promise<void> {
     if (!next) { layouts.hide('depth', name); return; }
     layouts.undoable(t('Closed {name}.', { name }), () => store.set(next));
   };
-  // A Depth pane's menu offers another Depth pane like it, put right under it (desktop only; at most DEPTH_PANES_MAX in all).
-  arrange.paneItems = id => isDepthPane(id) && !isPhone() && canAddDepth(store.state.depthFirst, store.state.depthCopies) ? [{ id: 'add-depth', label: t('Add a Depth panel') }] : [];
+  // A Depth pane's menu offers another Depth pane like it, put right under it (desktop only; at most DEPTH_PANES_MAX in all), and so does a plus
+  // beside the menu (`button`: layout.ts), which the page shows and hides with the offer (`refreshPaneItems`, in `layout`).
+  arrange.paneItems = id => isDepthPane(id) && !isPhone() && canAddDepth(store.state.depthFirst, store.state.depthCopies) ? [{ id: 'add-depth', label: t('Add a Depth panel'), button: true }] : [];
   arrange.onPaneItem = (id, item) => {
     const s = store.state;
     if (item !== 'add-depth' || !isDepthPane(id) || !canAddDepth(s.depthFirst, s.depthCopies)) return;
@@ -727,6 +728,7 @@ async function main(): Promise<void> {
     // A phone's Tape tab shows the column's list with the column switched off too (its Flow tab goes with the switch): there it stays in the page.
     arrange.sides({ cvd: s.show.cvd || isPhone(), book: s.show.book });
     arrange.rebuild();
+    arrange.refreshPaneItems();
     syncMapMax();
     if (s.show.cvd) cvd.invalidate(); if (s.show.book) ladder.invalidate();
     // The Scripts tab, like its pane, is there only for scripts drawn in rows: those on the map need neither.

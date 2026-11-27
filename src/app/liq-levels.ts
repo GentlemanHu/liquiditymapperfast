@@ -13,7 +13,7 @@ import { KeyLevelHistory, type HistoryTarget } from './keylevels/history.ts';
 import { MAX_LEAD_MS, ON_TIME_MS, clockSetBack, nextAskAt, pageHidden, placeSnapshot } from './liq-schedule.ts';
 import { LIVE_ASK_MS, isLive, liqLevelsUrl, plusUrls } from './liq-url.ts';
 import { isRefusal, linkedWebFetch, type LiqFetch } from './liq-history.ts';
-import { FREE_VIEW, curveOf, ordersFamilyOf, ordersShown, takesBeside, viewKey, type LiqView } from './liq-view.ts';
+import { FREE_VIEW, curveOf, ordersFamilyOf, ordersShown, takesBeside, viewKey, type LiqPair, type LiqView } from './liq-view.ts';
 import { plus } from './plus/pass.ts';
 import { FREE_PASS, plusFree } from './plus/config.ts';
 import type { AppState, CandleRow } from './store.ts';
@@ -933,6 +933,13 @@ export interface LiqSet {
 }
 
 /**
+ * The left column's set of a split drawn in two: the source itself where its view is that column's (liquidations beside stops, everyone
+ * beside the profitable traders), else that view's own set (the profitable traders beside everyone else, whose source draws everyone's as its
+ * one series: liq-view.ts `effectiveView`). The files it needs are the right column's too, so they are asked for (`#askPlus`).
+ */
+export function leftSet(src: LiqLevelsSource, p: LiqPair): LiqSet { return p.split === 'pnl' ? src.setOf(p.left) : src; }
+
+/**
  * Loads the files and the candles that take levels away, and keeps them fresh while the levels are on. The free file (liquidation levels of
  * every position) is asked for when the next snapshot can be there (`liq-schedule.ts`); a Plus file the view needs (the groups', the stops'
  * and take profits') is asked for, with the pass, when the free file brings a snapshot it does not have yet. `levels` is what the view draws:
@@ -1245,7 +1252,9 @@ export class LiqLevelsSource implements LiqSet {
     this.#settle();
     // The candles from the earliest snapshot drawn (the stops' is often older than the liquidations'), a split's right column's included.
     const other = this.#right;
-    const from = [this.#main(), takesBeside(this.#view) ? this.#orders()?.takes ?? null : null, curveOf(this.#view) === 'both' ? this.#orders()?.stops ?? null : null, ...(other ? [this.#mainOf(other)] : [])]
+    // A right column's own take profits (the profitable traders beside everyone else) count too: their order file can be a snapshot behind.
+    const from = [this.#main(), takesBeside(this.#view) ? this.#orders()?.takes ?? null : null, curveOf(this.#view) === 'both' ? this.#orders()?.stops ?? null : null,
+      ...(other ? [this.#mainOf(other), takesBeside(other) ? this.#orders(other)?.takes ?? null : null] : [])]
       .reduce((m, layer) => layer ? Math.min(m, layer instanceof SumLayer ? Math.min(layer.a.levels.asOf, layer.b.levels.asOf) : layer.levels.asOf) : m, Infinity);
     if (Number.isFinite(from)) {
       const id = instrumentIdFor('hyperliquid', BTC), listing = BTC.markets.hyperliquid;
@@ -1447,6 +1456,10 @@ export class LiqLevelsSource implements LiqSet {
   /** The same two for the take profits. */
   takesTaken(): { long: Taken; short: Taken } | null { const t = takesBeside(this.#view) ? this.#orders()?.takes : null; return t ? t.derive(this.candles).taken : null; }
   takesStanding(): LiqStanding | null { const t = takesBeside(this.#view) ? this.#orders()?.takes : null; return t ? t.derive(this.candles).standing : null; }
+  /** A split column's own take profits beside its curve (`v`, a column that draws its own: liq-view.ts `ownTakes`) where they are held, else null. */
+  takesStandingOf(v: LiqView): LiqStanding | null { const t = takesBeside(v) ? this.#orders(v)?.takes : null; return t ? t.derive(this.candles).standing : null; }
+  /** Where a view's take profits beside its curve stand (`takesState` for any view): drawn, loading, not read, not there yet, or off. */
+  takesStateOf(v: LiqView): LiqState { return !takesBeside(v) ? 'off' : this.#orders(v) ? 'ready' : this.#ordersWait(v.group); }
 }
 
 /** One side of what the seam between the liquidation column and the profile column weighs: the book against the liquidations. */
