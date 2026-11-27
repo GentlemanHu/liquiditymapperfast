@@ -866,9 +866,14 @@ interface PlusPart<T> {
 const plusPart = <T>(): PlusPart<T> => ({ held: null, pending: false, nextAt: 0, doneFor: -1, tries: 0, status: 'idle', answer: 'none' });
 /** How many recent files of each family the −PnL traders are paired from (`LiqLevelsSource.#pairLosing`). */
 const RECENT_KEPT = 4;
-/** Keeps `item` among the newest `RECENT_KEPT` of `list`, once. */
-function keepRecent<T>(list: T[], item: T): void {
+/**
+ * Keeps `item` among the newest `RECENT_KEPT` of `list`: once, and in place of an earlier version of the same snapshot (a file published again
+ * with a later fetch: Sol r2, the −PnL traders kept the first version's difference), never an earlier version in place of a later one.
+ */
+function keepRecent<T extends { createdAt: number; fetchedAt: number }>(list: T[], item: T): void {
   if (list.includes(item)) return;
+  const same = list.findIndex(x => x.createdAt === item.createdAt);
+  if (same >= 0) { if (list[same]!.fetchedAt >= item.fetchedAt) return; list.splice(same, 1); }
   list.push(item);
   if (list.length > RECENT_KEPT) list.shift();
 }
@@ -1020,8 +1025,9 @@ export class LiqLevelsSource implements LiqSet {
       const levels = subtractLevels(liq[0], liq[1]);
       if (levels && newer(levels, this.#losing?.layer.levels)) { this.#losing = { all: liq[0], part: liq[1], layer: new Layer(levels) }; this.version++; }
     }
-    // Their orders only from the profitable traders' file held now: one gone absent takes theirs away (`#askPart`), never from an older one.
-    const ord = own ? newestPair(r.orders, [own]) : null;
+    // Their orders from the newest pair of the two order files kept (everyone's for a snapshot can come after the profitable traders' moved
+    // on: Sol r2); theirs gone absent empties what is kept of theirs (`#askPart`), so nothing is made from an older one then.
+    const ord = newestPair(r.orders, r.own);
     if (ord && (this.#losingOrdersTried[0] !== ord[0] || this.#losingOrdersTried[1] !== ord[1])) {
       this.#losingOrdersTried = ord;
       const data = subtractTriggers(ord[0], ord[1]);
@@ -1043,7 +1049,8 @@ export class LiqLevelsSource implements LiqSet {
         if (!b.held && b.status === 'absent') return 'missing';
         if (!a.held) return this.#partState(a);
         if (!b.held) return this.#partState(b);
-        return (this.#settledFor(a) && this.#settledFor(b)) || a.answer === 'waiting' || b.answer === 'waiting' ? 'missing' : 'loading';
+        if ((this.#settledFor(a) && this.#settledFor(b)) || a.answer === 'waiting' || b.answer === 'waiting') return 'missing';
+        return a.answer === 'failed' || b.answer === 'failed' ? 'unavailable' : 'loading';
       }
     }
   }
@@ -1285,6 +1292,7 @@ export class LiqLevelsSource implements LiqSet {
         // until a valid file comes; asked again later (what the server says, else five minutes).
         if (part.held) { part.held = null; this.version++; }
         // The −PnL traders' orders are made from theirs: not drawn either, never everyone's in their place.
+        this.#recent.own = [];
         if (this.#losingOrders) { this.#losingOrders = null; this.#losingOrdersTried = [null, null]; this.version++; }
         part.status = 'absent'; part.answer = 'absent';
         part.nextAt = at + (answer.retryAfter !== undefined ? Math.min(WAIT_MAX_MS, Math.max(WAIT_MIN_MS, answer.retryAfter * 1_000)) : 5 * MINUTE);
@@ -1358,7 +1366,8 @@ export class LiqLevelsSource implements LiqSet {
       if (freeState !== 'ready') return freeState;
       // The −PnL traders' with the groups file held but a snapshot apart from everyone's: missing once it was settled for this snapshot (the
       // next one pairs), loading until then.
-      if (v.group === 'losing' && this.#groups.held) return this.#settledFor(this.#groups) || this.#groups.answer === 'waiting' ? 'missing' : 'loading';
+      // A failed read of it (and nothing paired): not read, as any failed part is said (Sol r2: it stayed loading).
+      if (v.group === 'losing' && this.#groups.held) return this.#settledFor(this.#groups) || this.#groups.answer === 'waiting' ? 'missing' : this.#groups.answer === 'failed' ? 'unavailable' : 'loading';
       return this.#partState(this.#groups);
     };
     const fresh = (s: LiqState): LiqState => {

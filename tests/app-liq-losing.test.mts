@@ -352,3 +352,50 @@ test('review r1: wide views: theirs absent and everyone\'s orders rollup failing
   assert.deepEqual(g.series(from, now, liq).rows, []);
   assert.equal(g.shape(liq).failed, 'groups');
 });
+
+test('review r2: a file published again for the same snapshot replaces the earlier one; orders pair from both kept lists; a failed groups read is said', async () => {
+  const t1 = AS_OF, t2 = AS_OF + 5 * MIN;
+  // Everyone's file for t1 published again with a later fetch and other bins: the −PnL traders follow it.
+  let freeDoc = free(ALL, t1, true);
+  const s = service({ [U.groups]: { status: 200, body: groups(PROF, t1, true) } }, () => freeDoc, t1 + 10_000);
+  const losing = view({ group: 'losing' });
+  s.src.ensure(BTC, () => {}, losing); await settle();
+  assert.equal(s.src.levels!.longCross[0], 100);
+  const again = free([[7, 0, 220, 0, 0, 3, 0, 120, 0], ...ALL.slice(1)], t1, true) as { snapshot: Record<string, number> };
+  again.snapshot = { ...again.snapshot, fetchedAt: t1 + 61_000 };
+  freeDoc = again;
+  s.at(t1 + 75_000); s.src.ensure(BTC, () => {}, losing); await settle();
+  assert.equal(s.src.levels!.longCross[0], 170, 'the later version of the snapshot, less theirs');
+  // Their order file for t1 comes, then theirs for t2, and only then everyone's t1 (late): the t1 pair is made from what is kept of theirs.
+  let freeAt = t1, ownAt = t1, everyone: LiqAnswer = { status: 503, body: null };
+  const o = service({ [U.groups]: { status: 200, body: groups(PROF, t1, true) },
+    [U.triggers]: () => everyone, [U.triggersGroups]: () => ({ status: 200, body: triggerGroups(STOPS_P, TAKES_P, ownAt, true) }) },
+  () => free(ALL, freeAt, true), t1 + 10_000);
+  const stops = view({ liq: false, stops: true, group: 'losing' });
+  o.src.ensure(BTC, () => {}, stops); await settle();
+  assert.equal(o.src.levels, null, 'everyone\'s not there yet: nothing');
+  freeAt = t2; ownAt = t2; everyone = { status: 200, body: triggers(STOPS, TAKES, t1, true) };
+  o.at(t1 + 10_000 + 3 * MIN); o.src.ensure(BTC, () => {}, stops); await settle();
+  assert.equal(o.src.state, 'ready', 'everyone\'s late t1 pairs with their t1, kept'); assert.equal(o.src.levels!.longIso[0], 200);
+  assert.equal(o.src.levels!.asOf, t1);
+  // A groups file held from a snapshot before, then failed reads (500): not read, not loading for good.
+  let answer: LiqAnswer = { status: 200, body: groups(PROF, t1 - 5 * MIN, true) };
+  const f = service({ [U.groups]: () => answer }, () => free(ALL, t1, true), t1 + 10_000);
+  f.src.ensure(BTC, () => {}, losing); await settle();
+  answer = { status: 500, body: null };
+  f.at(t1 + 10_000 + 3 * MIN); f.src.ensure(BTC, () => {}, losing); await settle();
+  assert.equal(f.src.state, 'unavailable');
+});
+
+test('review r2: wide −PnL stops ask the +PnL traders\' orders rollup first, so their absence is known though everyone\'s keeps failing', async () => {
+  const day = Date.UTC(2026, 10, 15), now = day + 12 * 3_600_000;
+  const P = plusUrls(LIQ_LEVELS_URL)!, asked: string[] = [];
+  const status: Record<string, string> = { [P.rollup.triggers]: '503', [P.rollup.triggersGroups]: '404' };
+  const h = new LiqHistory(url => { asked.push(url); return Promise.reject(new Error(status[url] ?? '404')); }, { freeFrom: () => day - 7 * DAY_MS, pass: () => 'v1.member.sig', refused: () => {} });
+  const from = now - (MAX_DAYS + 10) * DAY_MS, stops = view({ liq: false, stops: true, group: 'losing' });
+  for (let i = 0; i < 3; i++) { h.ensure(from, now, now + i * 61_000, () => {}, stops); await settle(); }
+  assert.equal(asked[0], P.rollup.triggersGroups, 'theirs is the first file asked');
+  const s = h.series(from, now, stops);
+  assert.ok(s.ordersAbsent, 'said not available yet, not a failed read');
+  assert.equal(h.shape(stops).failed, null);
+});

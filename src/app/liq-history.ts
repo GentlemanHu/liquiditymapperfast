@@ -417,6 +417,12 @@ const sameGrid = (a: Pick<RollupEntry, 'edges' | 'hours'>, b: Pick<RollupEntry, 
  * everyone's too, which nothing can be made of without theirs (review: a failed read of everyone's blanked their liquidations in Liq + stops).
  */
 const skippedWhenAbsent = (view: LiqView, family: LiqFamily): boolean => family === 'orderGroups' || (view.group === 'losing' && family === 'orders');
+/**
+ * The families in the order their files are asked for: the profitable traders' orders first, so that the one file a pass's first probe reads
+ * can tell they are not on the server (their absence decides what a −PnL view draws; Sol r2: everyone's file failing was probed again and
+ * again, and theirs never asked).
+ */
+const probeFirst = (families: readonly LiqFamily[]): LiqFamily[] => [...families.filter(f => f === 'orderGroups'), ...families.filter(f => f !== 'orderGroups')];
 
 /** The rows in force over [t0, t1] of rows ordered by fetch time: every row fetched in it, and the last one before it. */
 function inForce<T extends { fetchedAt: number }>(all: readonly T[], t0: number, t1: number): T[] {
@@ -524,7 +530,7 @@ export class LiqHistory {
     // Files with a pass: every one once the first after a change was answered, else the newest alone (`#paid`).
     const asks: { day: number; go: (probe: boolean) => void }[] = [];
     if (wide) {
-      for (const family of families) if (this.#rollupDue(family, now)) asks.push({ day: Infinity, go: probe => this.#ensureRollup(family, plusAt!.rollup[family === 'orders' ? 'triggers' : family === 'orderGroups' ? 'triggersGroups' : family], pass!, now, changed, probe) });
+      for (const family of probeFirst(families)) if (this.#rollupDue(family, now)) asks.push({ day: Infinity, go: probe => this.#ensureRollup(family, plusAt!.rollup[family === 'orders' ? 'triggers' : family === 'orderGroups' ? 'triggersGroups' : family], pass!, now, changed, probe) });
       this.#askPaid(asks, now);
       return;
     }
@@ -550,7 +556,7 @@ export class LiqHistory {
     const lead = Math.min(lastDay, Math.floor((real - 1) / DAY_MS) * DAY_MS);
     const leadEntry = this.#days.get(`free|${lead}`);
     const waitLead = !onSale && pass === null && lead >= firstDay && lead >= refused && !((leadEntry?.at ?? -Infinity) > -Infinity || leadEntry?.missing === true);
-    for (const family of families) {
+    for (const family of probeFirst(families)) {
       if (family !== 'free' && (pass === null || !plusAt)) continue;
       const dayUrl = family === 'free' ? urls.day : family === 'groups' ? plusAt!.groupsDay : family === 'orderGroups' ? plusAt!.triggersGroupsDay : plusAt!.triggersDay;
       for (let day = firstDay; day <= lastDay; day += DAY_MS) {
