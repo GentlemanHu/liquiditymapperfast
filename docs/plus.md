@@ -62,7 +62,13 @@ which comes back with Plus (`effectiveView` in `src/app/liq-view.ts`).
   `setOf`) is asked for with the view (`liveAsk` `also`), so its files are asked and its snapshot counts where the candles start; columns of a
   split of traders standing on different snapshots (everyone's file a snapshot ahead of the +PnL and −PnL pair) say so in the heading, the
   stripe's note and the Liq tab's foot (`snapshotGap`: "+PnL, −PnL: positions as of 09:55"). Each opener of the levels control says what it
-  draws (`oneSeries`): the first Depth pane always one series, the column where too narrow, the Liq tab without room. A kind a split
+  draws (`oneSeries`): the first Depth pane always one series, the column where too narrow, the Liq tab without room. Its foot offers the
+  Depth panes in words (`levelsOffers`, set in main.ts; owner, 2026-11-27, after neither the Depth pane's menu item nor the plus beside it
+  was found): under a split, from the column's button, the Liq levels panel, the Liq tab or the first Depth pane, "Add Depth panels for
+  +PnL and −PnL", a Depth pane on Levels after the others for each column no Depth pane on Levels draws yet (`columnPanes` in
+  `depth-copies.ts`: each column's traders with the kinds the first pane draws, or each kind under Liquidations | Stops; the first pane's
+  bands; Depth switched on as the top bar does; past `DEPTH_PANES_MAX` it says why instead); from a Depth pane otherwise "Add a Depth
+  panel", as its plus. The popover or sheet closes once it is done; desktop only, as the copies are. A kind a split
   needs switched off keeps the saved split (owner's rule, 2026-11-20; until then every write returned it to `none`): it is drawn as none
   (`splitFor`, the precedent of a map too narrow to split), the levels control keeps it chosen and says what brings it back
   (`keptSplitNote`), with Traders back where the column is drawn as one, and the split is drawn again once the kind is on. The source keeps the right column's view beside the one series and asks both columns'
