@@ -458,6 +458,11 @@ export class LiqHistory {
   #rollups = new Map<LiqFamily, RollupEntry>();
   /** The rows of a view worked out from the parts held, kept while the parts they came from are the same (`#memo`). */
   #cum = new Map<string, { deps: readonly unknown[]; rows: LiqRow[] }>();
+  /**
+   * The views asked for in the last minute (by key, when), so the rows kept are sized for every pane that reads this history: a second Depth
+   * pane shows another view (depth-copies.ts), and a cap sized for one would be passed, and the rows cleared, on every frame.
+   */
+  #views = new Map<string, number>();
   /** Whether the last `ensure` read the rollups (a view wider than `MAX_DAYS` days, with Plus). */
   #wide = false;
   /**
@@ -556,6 +561,9 @@ export class LiqHistory {
     }
     this.#lastNow = now;
     const families = familiesFor(view), pass = this.access.pass(now);
+    this.#views.set(viewKey(view), now);
+    for (const [key, at] of this.#views) if (now - at > 60_000 || at > now) this.#views.delete(key);
+    this.#views.set(viewKey(view), now);
     // Nothing paid is asked for without a pass: a Plus view without one is not drawn (the page shows the free view then).
     const wide = pass !== null && !!plusAt && t1 - t0 > MAX_DAYS * DAY_MS;
     if (wide !== this.#wide) { this.#wide = wide; this.version++; }
@@ -615,7 +623,7 @@ export class LiqHistory {
         this.#days.delete(key);
       }
     }
-    if (this.#cum.size > 4 * (MAX_DAYS + 4)) this.#cum.clear();
+    if (this.#cum.size > 4 * (MAX_DAYS + 4) * Math.max(1, this.#views.size)) this.#cum.clear();
   }
 
   /**

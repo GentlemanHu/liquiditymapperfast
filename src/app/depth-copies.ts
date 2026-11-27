@@ -9,7 +9,8 @@
  * click on its header) puts a copy of that pane right under it, at most `DEPTH_PANES_MAX` Depth panes in all. A pane's × closes that pane and no
  * other: a copy is removed with its setup; the first pane is closed while copies are left (`AppState.depthFirst` false), its setup kept for
  * when it comes back. The last Depth pane left is not removed but switched off with the top bar's Depth button (`show.depth`), which switches
- * all of them off and on together and is lit while they show. Desktop only: a phone shows the first pane on its Depth tab.
+ * all of them off and on together and is lit while they show; switched on, it brings every Depth pane back, the first too (toolbar.ts), so a
+ * first pane closed beside a copy is never out of reach. Desktop only: a phone shows the first pane on its Depth tab.
  *
  * Every save, layout, layouts file and backup reads them through `readDepthCopies` (store.ts `readSettings`).
  */

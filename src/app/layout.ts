@@ -107,6 +107,11 @@ export class Layout {
    * later (a second Depth pane, made from the settings after the layout was arranged: depth-copies.ts) takes its place from here (`addStrip`).
    */
   #askedOrder: string[] = [];
+  /**
+   * Where a pane taken away with `removeStrip` stood (the panes beside it) and how tall it was, so that one brought back by an Undo stands there
+   * again (`addStrip`). A layout applied since says where panes go instead (`apply` forgets these).
+   */
+  readonly #gone = new Map<string, { prev: string | null; next: string | null; height: number | undefined }>();
   /** What a pane's menu offers beyond the moves (a Depth pane's "Add a Depth panel"), and what choosing one does (set by the page). */
   paneItems: (id: string) => MenuItem[] = () => [];
   onPaneItem: (id: string, item: string) => void = () => {};
@@ -422,7 +427,7 @@ export class Layout {
     // height for when it comes (`#askedOrder`, `addStrip`).
     const known = this.#panes.map(p => ({ id: p.id, fixed: p.height !== undefined }));
     const ids = arrangeOrder(a.order, known);
-    this.#askedOrder = [...a.order];
+    this.#askedOrder = [...a.order]; this.#gone.clear();
     this.#panes = ids.map(id => this.#panes.find(p => p.id === id)!);
     const heights: Record<string, number> = { ...this.#saved.heights };
     for (const [id, h] of Object.entries(a.heights)) if (!ids.includes(id) && typeof h === 'number' && Number.isFinite(h)) heights[id] = Math.round(h);
@@ -489,6 +494,10 @@ export class Layout {
     if (this.#panes.some(p => p.id === pane.id)) return;
     const ids = this.#panes.map(p => p.id);
     let at = after !== null && ids.includes(after) ? ids.indexOf(after) + 1 : -1;
+    // A pane taken away a moment ago and brought back (an Undo): where it stood, beside the same panes, at the height it had.
+    const gone = after === null ? this.#gone.get(pane.id) : undefined;
+    this.#gone.delete(pane.id);
+    if (gone && at < 0) at = gone.prev !== null && ids.includes(gone.prev) ? ids.indexOf(gone.prev) + 1 : gone.next !== null && ids.includes(gone.next) ? ids.indexOf(gone.next) : -1;
     const w = this.#askedOrder.indexOf(pane.id);
     if (at < 0 && w >= 0) {
       // After the nearest pane before it in that order that is on the page, else before the nearest after it.
@@ -499,7 +508,12 @@ export class Layout {
     const mapAt = this.#panes.findIndex(p => p.height === undefined);
     if (at < 0) at = ids.length; else if (at <= mapAt) at = mapAt + 1;
     this.#panes.splice(at, 0, pane);
-    if (pane.height !== undefined) this.#setHeight(pane, this.#saved.heights?.[pane.id] ?? pane.height);
+    if (pane.height !== undefined) {
+      const h = gone?.height ?? this.#saved.heights?.[pane.id] ?? pane.height;
+      // Kept as its own height, as a drag would have kept it (`#persist` writes it).
+      if (gone?.height !== undefined) this.#saved = { ...this.#saved, heights: { ...this.#saved.heights, [pane.id]: gone.height } };
+      this.#setHeight(pane, h);
+    }
     this.chart.append(pane.root);
     this.#wire(pane);
     this.#reattach(); this.#persist();
@@ -510,6 +524,10 @@ export class Layout {
     const i = this.#panes.findIndex(p => p.id === id);
     if (i < 0) return;
     if (this.#max === id) this.#setMax(null);
+    // Where it stands and how tall it is (its own height, else as drawn), for an Undo that brings it back.
+    const self = this.#panes[i]!, drawn = self.height !== undefined && !self.root.hidden ? Math.round(this.#height(self)) : 0;
+    this.#gone.set(id, { prev: this.#panes[i - 1]?.id ?? null, next: this.#panes[i + 1]?.id ?? null,
+      height: self.height === undefined ? undefined : this.#saved.heights?.[id] ?? (drawn > 0 ? drawn : undefined) });
     const [pane] = this.#panes.splice(i, 1);
     this.#movers.delete(id); this.#maxButtons.delete(id); this.#fitted.delete(id);
     const heights = { ...this.#saved.heights };

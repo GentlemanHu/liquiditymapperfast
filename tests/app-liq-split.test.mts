@@ -240,7 +240,7 @@ test('the split\'s pieces are where the page draws them: the map\'s split painte
   // its setup's view (depth-setup.ts, 2026-11-26: a second Depth pane has its own), never the left column's set; the first pane's setup is
   // `liveDepthView` of the page's choice, a copy's its own levels; only Everyone | +PnL is told in the first pane's tip.
   const setup = fs.readFileSync('src/app/depth-setup.ts', 'utf8');
-  assert.equal((depth.match(/this\.setup\.view\(\)/g) ?? []).length, 3); assert.doesNotMatch(depth, /liveView\(|liveDepthView\(/);
+  assert.equal((depth.match(/setup\.view\(\)/g) ?? []).length, 3); assert.doesNotMatch(depth, /liveView\(|liveDepthView\(/);
   assert.match(setup, /view: \(\) => liveDepthView\(s\(\)\.liqLevels\),/); assert.doesNotMatch(setup, /liveView\(|effectiveView\(/);
   assert.match(setup, /splitDrawsAll: \(\) => liveSplit\(s\(\)\.liqLevels\)\?\.split === 'groups',/);
   assert.match(setup, /view: \(\) => plusOn\(\) \? rec\(\)\.levels : FREE_VIEW,\n\s+splitDrawsAll: \(\) => false,/);

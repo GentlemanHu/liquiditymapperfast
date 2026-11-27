@@ -51,6 +51,7 @@ import { LtRangeSummary } from './range/lt-lines.ts';
 import { DepthRangeSummary } from './range/depth-lines.ts';
 import { canAddDepth, closeDepth, copyNumber, depthCopyId, depthName, depthPanes, isDepthPane, nextCopyNumber, type DepthCopy } from './depth-copies.ts';
 import { copyDepthSetup, depthSetupOf } from './depth-setup.ts';
+import { viewKey } from './liq-view.ts';
 import { bookEmptyMessage, booksAskedAgain } from './book-markets.ts';
 import { ScriptRangeSummary } from './range/script-lines.ts';
 import { FundingPane } from './panes/funding-pane.ts';
@@ -401,18 +402,27 @@ async function main(): Promise<void> {
   });
   /**
    * The Depth panes beyond the first made and taken away as the settings say (depth-copies.ts): each a pane of its own under the map with its
-   * own setup, gestures, Range summary and palette; one whose record changed draws again. Desktop only (a phone shows the first).
+   * own setup, gestures, Range summary and palette; one whose record changed draws again: asked again for another source or other levels, only
+   * redrawn for other bands (as the first pane is: `refresh`, `settingsChanged`). Desktop only (a phone shows the first). Whether a copy came or
+   * went, which the panes are laid out again for.
    */
-  const syncDepthCopies = (): void => {
+  const syncDepthCopies = (): boolean => {
     const want = new Map(store.state.depthCopies.map(c => [c.n, c] as const));
+    let changed = false;
     for (const [n, pane] of [...depthCopies]) {
       if (want.has(n)) continue;
+      changed = true;
       const id = depthCopyId(n);
       range.dropProvider(id); arrange.removeStrip(id); pane.destroy(); depthCopies.delete(n); copyRecords.delete(n);
     }
     for (const [n, record] of want) {
       const held = depthCopies.get(n);
-      if (held) { if (copyRecords.get(n) !== record) held.refresh(); copyRecords.set(n, record); continue; }
+      if (held) {
+        const was = copyRecords.get(n);
+        if (was !== record) { if (!was || was.source !== record.source || viewKey(was.levels) !== viewKey(record.levels)) held.refresh(); else held.settingsChanged(); }
+        copyRecords.set(n, record); continue;
+      }
+      changed = true;
       const id = depthCopyId(n), pane = new DepthPane(chart, store, heat.view, hub, copyDepthSetup(store, n));
       depthCopies.set(n, pane); copyRecords.set(n, record);
       pane.setPalette(store.state.theme);
@@ -429,6 +439,7 @@ async function main(): Promise<void> {
       depthPlaceAfter.delete(n);
       pane.cover(arrange.maximized !== null && arrange.maximized !== id);
     }
+    return changed;
   };
   // A drag in the Liquidity Tracker pane sums up its drawn bids and asks over the windows holding every venue asked for (range/lt-lines.ts).
   const ltSummary = new LtRangeSummary();
@@ -749,8 +760,8 @@ async function main(): Promise<void> {
     else if (changed.has('sounds') || changed.has('replay') || changed.has('timeZone')) cvd.trades.redraw();
     if (changed.has('status') || changed.has('connected') || changed.has('mark')) showStatus();
     // The Depth panes beyond the first come and go with their records, before the panes are laid out again (depth-copies.ts).
-    if (changed.has('depthCopies')) syncDepthCopies();
-    if (changed.has('show') || changed.has('liqLevels') || changed.has('depthCopies') || changed.has('depthFirst')) layout(); else if (changed.has('traded')) { gutters(); arrange.refit(); }
+    const copiesCame = changed.has('depthCopies') && syncDepthCopies();
+    if (changed.has('show') || changed.has('liqLevels') || copiesCame || changed.has('depthFirst')) layout(); else if (changed.has('traded')) { gutters(); arrange.refit(); }
     // The map's own columns change with the market too (the liquidation column is BTC's, the price axis as wide as its prices).
     if (changed.has('marketId')) arrange.refit();
     if (changed.has('mark') || changed.has('liqLevels')) liq.invalidate();

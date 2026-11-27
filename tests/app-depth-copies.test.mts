@@ -144,7 +144,6 @@ test('the first pane\'s setup is the page\'s own keys, and a new copy starts as 
 test('the page makes, places and closes the copies as their records say, with an Undo, and none on a phone', () => {
   const main = fs.readFileSync('src/app/main.ts', 'utf8');
   // Made and taken away as the settings say, before the panes are laid out again, and once as the page starts.
-  assert.match(main, /if \(changed\.has\('depthCopies'\)\) syncDepthCopies\(\);/);
   assert.match(main, /syncDepthCopies\(\);\n  layout\(\);/);
   // A Depth pane's × closes that pane alone, with an Undo; the last is switched off.
   assert.match(main, /else if \(isDepthPane\(id\)\) closeDepthPane\(id\);/);
@@ -155,4 +154,9 @@ test('the page makes, places and closes the copies as their records say, with an
   assert.match(main, /range\.dropProvider\(id\); arrange\.removeStrip\(id\); pane\.destroy\(\);/);
   // A phone shows the first pane alone.
   assert.match(main, /pane\.root\.hidden = !s\.show\.depth \|\| isPhone\(\) \|\| !depthIds\.includes\(depthCopyId\(n\)\);/);
+  // The panes are laid out again only when a copy came or went; a copy's other bands only redraw it, another source or levels ask again.
+  assert.match(main, /const copiesCame = changed\.has\('depthCopies'\) && syncDepthCopies\(\);\n\s+if \(changed\.has\('show'\) \|\| changed\.has\('liqLevels'\) \|\| copiesCame \|\| changed\.has\('depthFirst'\)\) layout\(\);/);
+  assert.match(main, /was\.source !== record\.source \|\| viewKey\(was\.levels\) !== viewKey\(record\.levels\)\) held\.refresh\(\); else held\.settingsChanged\(\);/);
+  // The top bar's Depth switched on brings the first pane back too, so closing it beside a copy is never a one-way door.
+  assert.match(fs.readFileSync('src/app/toolbar.ts', 'utf8'), /\.\.\.\(key === 'depth' && on \? \{ depthFirst: true \} : \{\}\)/);
 });
