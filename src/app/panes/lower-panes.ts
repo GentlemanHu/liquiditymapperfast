@@ -25,8 +25,10 @@ import { barAt, columnAt, depthCardLines, depthColumns, depthKey, depthRankBrief
 import { LiqHistory, bandIndex, bandOnEdge, type LiqRow } from '../liq-history.ts';
 import { TAKE_DASH, type LevelsKind } from '../liq-levels.ts';
 import { bidAskKey, depthBuyLessSell, depthOrderSides, levelsOrderSide, type DepthSides } from '../order-side.ts';
-import { curveOf, groupTitle, kindName, levelsDescription, liveDepthView, liveSplit, viewKey, type LiqView } from '../liq-view.ts';
-import { toggleLevels } from '../levels-control.ts';
+import { curveOf, groupTitle, kindName, levelsDescription, viewKey, type LiqView } from '../liq-view.ts';
+import { closeLevels, levelsOpen, toggleLevels } from '../levels-control.ts';
+import { firstDepthSetup, type DepthSetup } from '../depth-setup.ts';
+import { depthName } from '../depth-copies.ts';
 import { ordersAbsent, readFailed } from '../liq-words.ts';
 import { wrapText } from '../text-fit.ts';
 import { FREE_DAYS, FREE_PASS, freeFrom, plusFree, plusOnSale } from '../plus/config.ts';
@@ -57,14 +59,14 @@ import { OiLongHistory, oiLongChain, oiLongPeriod, oiLongSeamOf, type OiLongAnch
 import { binanceOiArchive } from '../../shared/oi-archive.ts';
 import { drawnStart, groupChanges, groupCandles, groupParts, groupUsd, groupVenues, groupWho, takerSidedShare, type OiGrouped } from './oi-group.ts';
 import { stripTimeframe } from '../measures/volume-strip.ts';
-import { DRAG_MIN_PX, selects } from '../range/selection.ts';
+import { DRAG_MIN_PX, selects, type RangePane } from '../range/selection.ts';
 import type { RangeTool } from '../range/tool.ts';
 import type { FlowBook } from '../flow-book.ts';
 import { buildOiMarketsPanel, marketPicker } from '../market-picker.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
 import { coinSize, coinText, nlnsWhoLines, whoParts, type NlnsCandle } from '../delta/nlns.ts';
 import type { NlnsSource } from '../delta/nlns-source.ts';
-import { pixelRatio, sharpens } from '../pixel-ratio.ts';
+import { pixelRatio, sharpens, unsharpen } from '../pixel-ratio.ts';
 import { candleSplitStyles, emphasisFloor, medianRow } from '../traded/emphasis.ts';
 import type { OiPaneHeld } from '../range/oi-lines.ts';
 import type { BarsPaneHeld } from '../range/bars-lines.ts';
@@ -111,6 +113,20 @@ export abstract class TimePane {
   }
   /** Let go of a finger's pin and of the pointer: the pane's card goes at its next drawing (a pane left drawn under a maximized map, review r3). */
   dismiss(): void { if (this.#pinned) this.#unpin(); this.pointer = null; this.invalidate(); }
+  /** Its name for the hover and the Range tool (`id`). */
+  protected get paneSource(): RangePane { return this.#source; }
+  /**
+   * Take the pane off the page for good (a second Depth pane closed, depth-copies.ts): nothing of it is sized, drawn or watched any more, and its
+   * cards go with it.
+   */
+  protected dispose(): void {
+    this.#covered = true; this.#endPan();
+    if (this.#frame) { cancelAnimationFrame(this.#frame); this.#frame = 0; }
+    if (this.#pinned) this.#unpin();
+    this.undrawn();
+    this.#resizer.disconnect(); unsharpen(this.#sharp);
+    this.root.remove();
+  }
   get #left(): number { return leftGutter(this.store.state); }
   protected palette = PALETTES.light!;
   #frame = 0;
@@ -124,7 +140,10 @@ export abstract class TimePane {
    */
   #pan: { id: number; x0: number; x: number; moved: boolean } | null = null;
   #pinned: Pt | null = null;
-  #source: 'depth' | 'oi' | 'lt' | 'bars' | 'delta' | 'ls' | 'funding' | 'script' | 'sizes';
+  #source: RangePane;
+  /** What sizes and draws it for a sharp picture, and what watches its canvas's size: let go of when the pane is taken off the page (`dispose`). */
+  readonly #sharp: { resize(): void; paint(): void };
+  readonly #resizer: ResizeObserver;
   /** Where the pointer (or the pinned finger) is, in the page, for a popup that is a page element rather than canvas drawing. */
   protected pointer: { x: number; y: number } | null = null;
   /** The Range tool (set by the page), and a stretch of time being selected here: where the drag began, and where a finger last was. */
@@ -132,14 +151,20 @@ export abstract class TimePane {
   #selecting: { x: number; id: number } | null = null;
   #touchSelect: { start: Pt; at: Pt } | null = null;
 
-  constructor(host: HTMLElement, protected store: Store, protected view: View, cls: string) {
+  /**
+   * `cls` names its kind (its class and, unless `id` is given, its name for the hover and the Range tool); a second pane of a kind has a name of
+   * its own (`id`: a Depth pane's copy, `depth:2`, depth-copies.ts), so the pointer over one is not taken for the pointer over the other.
+   */
+  constructor(host: HTMLElement, protected store: Store, protected view: View, cls: string, id: RangePane = cls as RangePane) {
     this.root.className = `pane ${cls}`; this.head.className = 'pane-head';
     this.root.append(this.head, this.canvas); host.append(this.root);
     this.ctx = this.canvas.getContext('2d')!;
-    new ResizeObserver(() => this.#resize()).observe(this.canvas);
+    this.#resizer = new ResizeObserver(() => this.#resize());
+    this.#resizer.observe(this.canvas);
     // A pane that is not shown keeps its canvas of no size: drawing it would draw nothing.
-    sharpens({ resize: () => this.#resize(), paint: () => { if (!this.#covered && this.canvas.getBoundingClientRect().width > 0) this.#prepare(); } });
-    const source = this.#source = cls as 'depth' | 'oi' | 'lt' | 'bars' | 'delta' | 'ls' | 'funding' | 'script' | 'sizes';
+    this.#sharp = { resize: () => this.#resize(), paint: () => { if (!this.#covered && this.canvas.getBoundingClientRect().width > 0) this.#prepare(); } };
+    sharpens(this.#sharp);
+    const source = this.#source = id;
     // A drag across a pane selects a stretch of time for the Range tool while it is armed, or with Ctrl (Cmd on a Mac) held. Otherwise a drag with
     // the main button moves the time axis the panes share with the map, as a finger's does: not from a table's rows it chooses (`ownsPress`), and
     // only once it has gone DRAG_MIN_PX, so a click (a table's row, a Bar stats candle) and a double click (maximize) stay what they were.
@@ -465,6 +490,12 @@ function lensIcon(): SVGSVGElement {
  * lightest outside, with the widest band's edge outlined. The table at the right reads every band at the pointer's time (else the newest), a
  * click on a row brings that band forward (drawn with the ones inside it, at its own scale, and judged by Highlights), and the header reads it.
  */
+/** The liquidation levels' history every Depth pane reads (made at the first one's start), and the panes told when an answer lands. */
+let sharedDepthHistory: LiqHistory | null = null;
+const depthHistoryListeners = new Set<() => void>();
+const depthHistory = (): LiqHistory => sharedDepthHistory ??= new LiqHistory(undefined, { freeFrom, onSale: plusOnSale, pass: now => plusFree() ? FREE_PASS : plus().pass(now), refused: pass => { if (!plusFree()) plus().refused(pass); } });
+const depthHistoryChanged = (): void => { for (const listener of depthHistoryListeners) listener(); };
+
 export class DepthPane extends TimePane {
   #series: { t0: number; t1: number; w: number; radii: readonly number[]; answer: DepthAnswer; ids?: readonly string[]; answeredAt?: number } | null = null;
   /** How far the liquidation history's buckets reach (a fraction of the price), once its index is read: bands past it are not drawn. */
@@ -476,21 +507,22 @@ export class DepthPane extends TimePane {
   /** What the pane drew last, for its Range summary (range/depth-lines.ts): the same object while that does not change. */
   #held: DepthPaneHeld | null = null;
   get rangeHeld(): DepthPaneHeld | null { return this.#held; }
-  /** What a snapshot of the pane is for, now: the source, the books counted (the order book's: Venues) and the bands. */
+  /** What a snapshot of the pane is for, now: the source, the books counted (the order book's: Venues, the page's one choice) and the bands. */
   rangeKey(state: AppState): string {
-    if (state.depthSource !== 'liq') return depthHeldKey('book', bookIds(state), bandsOf(state.depthBands));
+    const setup = this.setup;
+    if (setup.source() !== 'liq') return depthHeldKey('book', bookIds(state), bandsOf(setup.bands('book')));
     // Liquidation levels: what they show, and the bands the pane draws: those within the history's reach once it is known, or as last drawn
     // for this view and these bands (the rollups have bands of their own: `#liqSeries`).
-    const reach = this.#liqReach, bands = bandsOf(state.liqBands), view = viewKey(liveDepthView(state.liqLevels)), drawn = this.#liqDrawn;
+    const reach = this.#liqReach, bands = bandsOf(setup.bands('liq')), view = viewKey(setup.view()), drawn = this.#liqDrawn;
     const radii = drawn?.key === `${view}|${bands.join(',')}` ? drawn.radii : reach === null ? bands : bands.filter(r => r <= reach * (1 + 1e-9));
     return depthHeldKey('liq', [], radii, view);
   }
   /** Why the liquidation levels have nothing to sum up, or '': another coin, or every band beyond the history's reach. */
-  rangeEmpty(state: AppState, coin: string): string {
-    if (state.depthSource !== 'liq') return '';
+  rangeEmpty(coin: string): string {
+    if (this.setup.source() !== 'liq') return '';
     if (coin !== 'BTC') return t('Liquidation levels are for BTC only for now.');
     const reach = this.#liqReach;
-    if (reach !== null && !bandsOf(state.liqBands).some(r => r <= reach * (1 + 1e-9))) return t('Liquidation levels reach ±{pct} % at most.', { pct: reach * 100 });
+    if (reach !== null && !bandsOf(this.setup.bands('liq')).some(r => r <= reach * (1 + 1e-9))) return t('Liquidation levels reach ±{pct} % at most.', { pct: reach * 100 });
     return this.#liqSay;
   }
   #publish(held: DepthPaneHeld | null): void { if (held !== this.#held) { this.#held = held; this.rangeChanged(); } }
@@ -543,7 +575,9 @@ export class DepthPane extends TimePane {
   /** The liquidation levels' history (liq-history.ts), read a UTC day at a time while the pane shows Liquidation levels. */
   // The server's boundary decides what goes with a pass, sale or no sale. While Plus is not on sale the page closes nothing by itself: every
   // day is asked for, and only the gate's own refusal closes one (and the days before it).
-  readonly #history = new LiqHistory(undefined, { freeFrom, onSale: plusOnSale, pass: now => plusFree() ? FREE_PASS : plus().pass(now), refused: pass => { if (!plusFree()) plus().refused(pass); } });
+  // One history for every Depth pane (depth-copies.ts): they share the map's time axis and read the same files, so a second pane asks for
+  // nothing the first holds; an answer that lands redraws them all (`depthHistoryChanged`).
+  readonly #history = depthHistory();
   /** The Liquidation levels series last built, with the row in force in each pixel column, kept until the history, the view or the bands change. */
   #liq: LiqSeries | null = null;
   /**
@@ -552,18 +586,32 @@ export class DepthPane extends TimePane {
    */
   readonly #lock = el('button', { type: 'button', class: 'plus-lock', hidden: true });
   #lockAt: number | null = null;
-  constructor(host: HTMLElement, store: Store, view: View, private hub: Hub) {
-    super(host, store, view, 'depth');
+  /**
+   * Its setup (depth-setup.ts): the page's own keys for the first Depth pane, its own record for a copy (depth-copies.ts). Nothing of the pane's
+   * setup is read but through here.
+   */
+  readonly setup: DepthSetup;
+  /** What a copy lets go of when it is taken off the page (`destroy`). */
+  #offPlus: () => void = () => {};
+  readonly #onHistory = (): void => this.invalidate();
+  constructor(host: HTMLElement, store: Store, view: View, private hub: Hub, setup: DepthSetup = firstDepthSetup(store)) {
+    super(host, store, view, 'depth', setup.id);
+    this.setup = setup;
+    depthHistoryListeners.add(this.#onHistory);
     this.#bars = new DepthBars((ids, from, to, stepMs) => hub.source.columns(ids, from, to, stepMs));
-    this.head.innerHTML = `<strong>${t('Depth')}</strong><span class="readout"></span>`;
+    // A copy is named by its number ("Depth 2"), so the panes, the Range tool's list and a closed pane's undo tell them apart.
+    const name = depthName(setup.n);
+    this.head.innerHTML = `<strong></strong><span class="readout"></span>`;
+    this.head.querySelector('strong')!.textContent = name;
     this.head.querySelector('strong')!.after(helpButton('depthPane'));
     // What the bands add up: the order book's resting orders, or the liquidation levels of Hyperliquid's BTC positions.
     const source = el('label', { class: 'ctl', tip: t('What the bands add up: the order book\'s resting bids and asks, or the liquidation levels of Hyperliquid\'s BTC positions (longs below the price, shorts above), from HyperTracker about every 30 minutes.') }, t('Source'));
     this.#source.append(new Option(t('Order book'), 'book'), new Option(t('Levels'), 'liq'));
-    this.#source.onchange = () => this.store.set({ depthSource: this.#source.value === 'liq' ? 'liq' : 'book' });
+    this.#source.onchange = () => this.setup.setSource(this.#source.value === 'liq' ? 'liq' : 'book');
     source.append(this.#source);
     this.#levelsButton.setAttribute('aria-haspopup', 'dialog'); this.#levelsButton.setAttribute('aria-expanded', 'false');
-    this.#levelsButton.onclick = () => { toggleLevels(this.#levelsButton, this.store); };
+    // The first pane opens the page's one choice (the liquidation column's too); a copy its own, which has no columns to split.
+    this.#levelsButton.onclick = () => { toggleLevels(this.#levelsButton, this.setup.levels(), this.setup.first ? {} : { hideSplit: true }); };
     // Whose books: the venues switched on, the chart market's, or the markets chosen (shared with the Liquidity Tracker).
     this.#venues = new BookVenues(store);
     // The bands: a preset, or the person's own (Edit… opens them in a panel).
@@ -613,11 +661,23 @@ export class DepthPane extends TimePane {
     this.root.append(this.#lensRoot);
     this.syncSound(); this.#sync(); this.#placeLens();
     // On a phone the source stays in the row and the rest waits behind the key (pane-tune.ts); on a desktop the venues fold last.
-    addTune(this.head, [this.#venues.root, group, scale, bell, table], t('Depth'), { fold: true });
+    addTune(this.head, [this.#venues.root, group, scale, bell, table], name, { fold: true });
     this.#lock.onclick = () => { togglePlus(this.#lock); };
     this.root.append(this.#lock);
     // A pass that comes or goes opens or closes the older days: the series is built again from what may now be read.
-    plus().subscribe(() => { this.#history.accessChanged(); this.#liq = null; this.invalidate(); this.rangeStale(); });
+    this.#offPlus = plus().subscribe(() => { this.#history.accessChanged(); this.#liq = null; this.invalidate(); this.rangeStale(); });
+  }
+  /** Its name: "Depth", or a copy's "Depth 2". */
+  get title(): string { return depthName(this.setup.n); }
+  /**
+   * Take a copy off the page for good (closed: depth-copies.ts): its levels control and its bands' panel close, it stops listening for the
+   * membership and the shared history, and nothing of it is drawn or watched any more.
+   */
+  destroy(): void {
+    if (levelsOpen(this.#levelsButton)) closeLevels(false);
+    this.#panel?.close();
+    this.#offPlus(); depthHistoryListeners.delete(this.#onHistory);
+    this.dispose();
   }
   /** The lock at the near end of the closed stretch, under the header and inside the plot; out of sight when nothing in view is closed. */
   #placeLock(): void {
@@ -641,21 +701,22 @@ export class DepthPane extends TimePane {
   /** Show the depth sound's switch as the settings have it (it is also in the Sounds panel). */
   syncSound(): void { this.#bell.checked = panelSwitchOn(this.store, 'depthPane'); }
   /** The bands of the source shown. */
-  #settings(): DepthSettings { const state = this.store.state; return state.depthSource === 'liq' ? state.liqBands : state.depthBands; }
+  #settings(): DepthSettings { return this.setup.bands(this.setup.source()); }
   #sync(): void {
-    const liq = this.store.state.depthSource === 'liq', s = this.#settings();
+    const liq = this.setup.source() === 'liq', s = this.#settings();
     this.#source.value = liq ? 'liq' : 'book';
     // The levels show what the page's one choice says (`liq-view.ts`) as with no split (`depthView`): the button beside the Source names the
     // curve and opens the choice.
-    const view = liveDepthView(this.store.state.liqLevels), caption = kindName(curveOf(view));
+    const view = this.setup.view(), caption = kindName(curveOf(view));
     this.#levelsButton.hidden = !liq;
     if (this.#levelsButton.textContent !== caption) this.#levelsButton.textContent = caption;
     // Split is the column's and the stripe's (owner's rule, 2026-11-20): Liquidations | Stops draws here as Liq + stops, and Everyone |
     // Profitable as everyone's levels, which the tip says.
-    const split = liveSplit(this.store.state.liqLevels)?.split === 'groups' ? `${t("Under Everyone | +PnL the Depth pane draws everyone's levels.")} ` : '';
+    const split = this.setup.splitDrawsAll() ? `${t("Under Everyone | +PnL the Depth pane draws everyone's levels.")} ` : '';
     setTip(this.#levelsButton, `${split}${levelsDescription(view)} ${t('Press to choose what the levels show.')}`);
     // The depth sound and the venues are the order book's: they have nothing to say about liquidation levels.
-    if (this.#bellLabel) this.#bellLabel.hidden = liq;
+    // The depth sound is judged on the first pane's bands: a copy has no switch for it (it is in the Sounds panel too).
+    if (this.#bellLabel) this.#bellLabel.hidden = liq || !this.setup.first;
     this.#venues.root.hidden = liq; this.#venues.sync();
     this.#preset.value = s.preset; this.#edit.hidden = s.preset !== 'custom';
     this.#scale.value = s.scale; this.#tableBox.checked = s.table;
@@ -676,8 +737,8 @@ export class DepthPane extends TimePane {
     if (box.top !== top) box.top = top;
   }
   #set(patch: Partial<DepthSettings>): void {
-    if (this.store.state.depthSource === 'liq') this.store.set({ liqBands: { ...this.store.state.liqBands, ...patch } });
-    else this.store.set({ depthBands: { ...this.store.state.depthBands, ...patch } });
+    const source = this.setup.source();
+    this.setup.setBands(source, { ...this.setup.bands(source), ...patch });
   }
   /** The person's own bands, typed as percentages in a panel by the bands' select. */
   #openEdit(): void {
@@ -691,7 +752,7 @@ export class DepthPane extends TimePane {
         const parsed = parseBands(input.value);
         if ('error' in parsed) { error.textContent = bandError(parsed.error); error.hidden = false; return; }
         const reach = this.#history.index?.edges.at(-1) ?? 25;
-        if (this.store.state.depthSource === 'liq' && parsed.bands.some(r => r * 100 > reach * (1 + 1e-9))) {
+        if (this.setup.source() === 'liq' && parsed.bands.some(r => r * 100 > reach * (1 + 1e-9))) {
           error.textContent = t('Liquidation levels reach ±{pct} % at most.', { pct: reach }); error.hidden = false; return;
         }
         error.hidden = true;
@@ -728,8 +789,8 @@ export class DepthPane extends TimePane {
    */
   #liqSeries(pw: number, asked: readonly number[]): string | LiqSeries {
     let radii = asked;
-    const v = this.view, now = Date.now(), view = liveDepthView(this.store.state.liqLevels), vk = viewKey(view);
-    this.#history.ensure(v.t0, v.t1, now, () => this.invalidate(), view);
+    const v = this.view, now = Date.now(), view = this.setup.view(), vk = viewKey(view);
+    this.#history.ensure(v.t0, v.t1, now, depthHistoryChanged, view);
     const index = this.#history.index, shape = this.#history.shape(view);
     if (!shape.wide) {
       if (!index) return t('The liquidation levels\' history is loading…');
@@ -790,7 +851,7 @@ export class DepthPane extends TimePane {
 
   #paint(): void {
     const { ctx, palette: p, view: v } = this, pw = this.plotW, ph = this.h;
-    const state = this.store.state, liq = state.depthSource === 'liq', settings = this.#settings(), radii = bandsOf(settings);
+    const state = this.store.state, liq = this.setup.source() === 'liq', settings = this.#settings(), radii = bandsOf(settings);
     const readout = this.head.querySelector('.readout');
     const say = (text: string): void => { ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.fillText(text, 12, ph / 2); setHtml(readout, ''); };
     const coin = currentCoin().coin;
@@ -982,7 +1043,7 @@ export class DepthPane extends TimePane {
     }
     // The band under the pointer, in this pane, lit with its neighbours and the same band across the price; the table lights its row and its
     // lines speak of it (Karl, 2026-11-22). Over bare ground, past the newest column or in another pane, nothing is lit.
-    const overPlot = pointed && hv!.source === 'depth' && under >= 0 && hv!.y >= 0 && hv!.y <= ph;
+    const overPlot = pointed && hv!.source === this.paneSource && under >= 0 && hv!.y >= 0 && hv!.y <= ph;
     const lit = this.#lit = overPlot ? bandUnder({ k, top, bid: dBid, ask: dAsk, mid, yOf }, under, hv!.y, this.#lit, ph > 320 ? 3 : 1.5) : null;
     if (lit) this.#litPainter.paint(ctx, { look: 'terraces', palette: p, up: upInk, down: downInk, w: s.w, k, top, bid: dBid, ask: dAsk, xs, mid, yOf, pw, ph }, lit, this.dpr);
     // The take profits of the watched band: a dashed line in the text's ink each side (`TAKE_DASH`, their look everywhere), so they read apart

@@ -3540,5 +3540,9 @@
  "−PnL traders' liquidations and stops at {time} · Powered by HyperTracker": "−PnL 트레이더의 청산과 손절 {time} 기준 · Powered by HyperTracker",
  "−PnL traders' liquidation levels at {time} · Powered by HyperTracker": "−PnL 트레이더의 청산 레벨 {time} 기준 · Powered by HyperTracker",
  "−PnL traders' stops and take profits are not available yet.": "−PnL 트레이더의 손절과 익절은 아직 사용할 수 없습니다.",
- "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "−PnL 트레이더: +PnL 트레이더에 속하지 않는 모든 트레이더로, 전체 기간 무기한 선물 수익이 음수인 HyperTracker의 4개 코호트입니다. 실시간 레벨에서는 HyperTracker의 최신 스냅샷 이후 포지션이 열린 지갑도 여기에 포함됩니다."
+ "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "−PnL 트레이더: +PnL 트레이더에 속하지 않는 모든 트레이더로, 전체 기간 무기한 선물 수익이 음수인 HyperTracker의 4개 코호트입니다. 실시간 레벨에서는 HyperTracker의 최신 스냅샷 이후 포지션이 열린 지갑도 여기에 포함됩니다.",
+ "Depth {n}": "뎁스 {n}",
+ "Add a Depth panel": "뎁스 창 추가",
+ "Close this panel": "이 창 닫기",
+ "Closed {name}.": "{name}을(를) 닫았습니다."
 }

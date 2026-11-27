@@ -3838,5 +3838,9 @@
  "−PnL traders' liquidations and stops at {time} · Powered by HyperTracker": "Ликвидации и стопы трейдеров −PnL на {time} · Powered by HyperTracker",
  "−PnL traders' liquidation levels at {time} · Powered by HyperTracker": "Уровни ликвидаций трейдеров −PnL на {time} · Powered by HyperTracker",
  "−PnL traders' stops and take profits are not available yet.": "Стопы и тейк-профиты трейдеров −PnL пока недоступны.",
- "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "Трейдеры −PnL: все, кто не входит в трейдеры +PnL, то есть четыре когорты HyperTracker с отрицательной прибылью по бессрочным фьючерсам за всё время. В живых уровнях сюда же относится кошелёк, чья позиция открыта после последнего снимка HyperTracker."
+ "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "Трейдеры −PnL: все, кто не входит в трейдеры +PnL, то есть четыре когорты HyperTracker с отрицательной прибылью по бессрочным фьючерсам за всё время. В живых уровнях сюда же относится кошелёк, чья позиция открыта после последнего снимка HyperTracker.",
+ "Depth {n}": "Глубина {n}",
+ "Add a Depth panel": "Добавить панель «Глубина»",
+ "Close this panel": "Закрыть эту панель",
+ "Closed {name}.": "Закрыто: {name}."
 }

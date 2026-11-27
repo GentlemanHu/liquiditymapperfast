@@ -3786,5 +3786,9 @@
  "−PnL traders' liquidations and stops at {time} · Powered by HyperTracker": "Liquidations et stops des traders −PnL à {time} · Powered by HyperTracker",
  "−PnL traders' liquidation levels at {time} · Powered by HyperTracker": "Niveaux de liquidation des traders −PnL à {time} · Powered by HyperTracker",
  "−PnL traders' stops and take profits are not available yet.": "Stops et take profits des traders −PnL : pas encore disponibles.",
- "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "Traders −PnL : tous ceux qui ne font pas partie des traders +PnL, soit les quatre cohortes de HyperTracker dont le profit total sur les perpétuels est négatif. Dans les niveaux en direct, un portefeuille dont la position a été ouverte après le dernier instantané de HyperTracker compte aussi ici."
+ "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "Traders −PnL : tous ceux qui ne font pas partie des traders +PnL, soit les quatre cohortes de HyperTracker dont le profit total sur les perpétuels est négatif. Dans les niveaux en direct, un portefeuille dont la position a été ouverte après le dernier instantané de HyperTracker compte aussi ici.",
+ "Depth {n}": "Profondeur {n}",
+ "Add a Depth panel": "Ajouter un volet Profondeur",
+ "Close this panel": "Fermer ce volet",
+ "Closed {name}.": "{name} fermé."
 }

@@ -216,6 +216,13 @@ export class RangeTool {
 
   /** A pane that sums up a stretch in its own terms: a drag in it opens its summary, and the Show menu offers it. */
   useProvider(provider: RangeProvider): void { this.#providers.set(provider.pane, provider); }
+  /** A pane taken off the page (a second Depth pane closed, depth-copies.ts): its summary goes; one shown gives way to the map's. */
+  dropProvider(pane: RangePane): void {
+    if (!this.#providers.delete(pane)) return;
+    if (this.#context === pane) this.#choose('map');
+    if (this.#pane === pane) this.#pane = undefined;
+    if (this.#armedPane === pane) { this.#armedPane = null; this.#lamps(); }
+  }
 
   /** The pane's data changed (it drew new bars): its summary is drawn again soon, if it is the one shown. */
   paneChanged(pane: RangePane): void { if (this.#context === pane && this.#panel) this.#paneSoon(); }

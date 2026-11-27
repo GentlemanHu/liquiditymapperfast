@@ -327,11 +327,14 @@ let opened: { anchor: HTMLElement; close(restore: boolean): void } | null = null
 export const levelsOpen = (anchor?: HTMLElement): boolean => !!opened && (!anchor || opened.anchor === anchor);
 export const closeLevels = (restore = false): void => opened?.close(restore);
 
-/** Open the levels control by `anchor` (a popover; a bottom sheet on a phone), or close it when it is already open from there. */
-export function toggleLevels(anchor: HTMLElement, store: Store): void {
+/**
+ * Open the levels control by `anchor` (a popover; a bottom sheet on a phone), or close it when it is already open from there: the page's own
+ * choice (a store), or another choice of the same shape (a second Depth pane's own, depth-copies.ts, with `hideSplit`: it has no columns to split).
+ */
+export function toggleLevels(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit'> = {}): void {
   if (opened?.anchor === anchor) { opened.close(true); return; }
   opened?.close(false);
-  if (window.innerWidth < SHEET_BELOW) openSheet(anchor, store); else openPopover(anchor, store);
+  if (window.innerWidth < SHEET_BELOW) openSheet(anchor, store, options); else openPopover(anchor, store, options);
 }
 
 /** Where a popover of `size` goes under `a` (window pixels): below it, its left edge on the anchor's, shifted inside the window; above when there is no room below. */
@@ -343,8 +346,8 @@ export function popoverPlace(a: { left: number; top: number; bottom: number }, s
 
 const lockedFrom = (anchor: HTMLElement) => (): void => { opened?.close(false); togglePlus(anchor); };
 
-function openPopover(anchor: HTMLElement, store: Store): void {
-  const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)() });
+function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit'>): void {
+  const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), ...options });
   const pop = el('div', { class: 'lv-pop', role: 'dialog' }, control.root);
   pop.setAttribute('aria-labelledby', control.headId);
   document.body.append(pop);
@@ -370,8 +373,8 @@ function openPopover(anchor: HTMLElement, store: Store): void {
   pop.querySelector<HTMLElement>('.lv-row:not([aria-disabled="true"]), .lv-radio')?.focus({ preventScroll: true });
 }
 
-function openSheet(anchor: HTMLElement, store: Store): void {
-  const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), close: () => close(true) });
+function openSheet(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit'>): void {
+  const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), close: () => close(true), ...options });
   const sheet = el('div', { class: 'lv-sheet', role: 'dialog', tabIndex: -1 }, control.root);
   sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-labelledby', control.headId);
   const scrim = el('div', { class: 'lv-scrim' }), layer = el('div', { class: 'lv-sheet-layer' }, scrim, sheet);

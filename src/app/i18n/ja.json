@@ -3540,5 +3540,9 @@
  "−PnL traders' liquidations and stops at {time} · Powered by HyperTracker": "−PnL トレーダーの清算とストップ {time} 時点 · Powered by HyperTracker",
  "−PnL traders' liquidation levels at {time} · Powered by HyperTracker": "−PnL トレーダーの清算レベル {time} 時点 · Powered by HyperTracker",
  "−PnL traders' stops and take profits are not available yet.": "−PnL トレーダーのストップと利益確定はまだ利用できません。",
- "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "−PnL トレーダー：+PnL トレーダーに含まれないすべてのトレーダーで、HyperTracker の、全期間のパーペチュアル損益が負である 4 つのコホートにあたります。ライブのレベルでは、HyperTracker の最新スナップショット以降にポジションが開かれたウォレットもここに数えます。"
+ "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "−PnL トレーダー：+PnL トレーダーに含まれないすべてのトレーダーで、HyperTracker の、全期間のパーペチュアル損益が負である 4 つのコホートにあたります。ライブのレベルでは、HyperTracker の最新スナップショット以降にポジションが開かれたウォレットもここに数えます。",
+ "Depth {n}": "デプス {n}",
+ "Add a Depth panel": "デプスのペインを追加",
+ "Close this panel": "このペインを閉じる",
+ "Closed {name}.": "{name}を閉じました。"
 }

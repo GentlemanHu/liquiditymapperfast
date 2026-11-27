@@ -102,6 +102,14 @@ export class Layout {
   onMaximized: (id: string | null) => void = () => {};
   /** The height of the time axis along the map's bottom (heat-pane.ts `TIME_H`): it stays in sight under a maximized pane, which has none. */
   mapAxisH = 22;
+  /**
+   * The order last asked for (the page's saved one, or a layout applied), with the panes it names that are not on the page yet: a pane added
+   * later (a second Depth pane, made from the settings after the layout was arranged: depth-copies.ts) takes its place from here (`addStrip`).
+   */
+  #askedOrder: string[] = [];
+  /** What a pane's menu offers beyond the moves (a Depth pane's "Add a Depth panel"), and what choosing one does (set by the page). */
+  paneItems: (id: string) => MenuItem[] = () => [];
+  onPaneItem: (id: string, item: string) => void = () => {};
   /** What the close button of a pane, and the edge tab of a closed one, do (the page's switches are the page's). */
   onClose: (id: string) => void = () => {};
   onOpen: (id: string) => void = () => {};
@@ -116,21 +124,12 @@ export class Layout {
     for (const pane of sidePanes) { this.#sidePanes.set(pane.id, pane); this.#mover({ id: pane.id, kind: 'side', root: pane.root, head: pane.head, title: () => pane.title, closable: true }); }
     // Restore pane order and heights: the saved order, and a pane it does not know (one added since) after the others, so a new pane does
     // not undo a person's order.
+    this.#askedOrder = [...this.#saved.order ?? []];
     this.#panes = arrangeOrder(this.#saved.order ?? [], panes.map(p => ({ id: p.id, fixed: p.height !== undefined }))).map(id => panes.find(p => p.id === id)!);
     for (const pane of this.#panes) {
       if (pane.height !== undefined) this.#setHeight(pane, this.#saved.heights?.[pane.id] ?? pane.height);
       this.chart.append(pane.root);
-      if (pane.head) this.#mover({ id: pane.id, kind: 'strip', root: pane.root, head: pane.head, title: () => pane.head!.querySelector('strong')?.textContent ?? pane.id, closable: pane.closable !== false, ...(pane.closeLabel ? { closeLabel: pane.closeLabel } : {}) });
-      // A double click on a pane under the map maximizes it, or gives the column back: on its plot or its header, never on one of its controls,
-      // and not from a finger (a double tap is the pane's own gesture). The map has its own (heat-pane.ts): its axes recentre it.
-      if (pane.height !== undefined) {
-        let finger = false;
-        pane.root.addEventListener('pointerdown', e => { finger = e.pointerType === 'touch'; }, { capture: true });
-        pane.root.addEventListener('dblclick', e => {
-          if (finger || !(e.target instanceof Element) || e.target.closest('button, select, input, textarea, a, label') || !this.canMaximize()) return;
-          if (this.toggleMax(pane.id)) window.getSelection()?.removeAllRanges();
-        });
-      }
+      this.#wire(pane);
     }
     window.addEventListener('pointermove', e => { this.#pointer = e.pointerType === 'touch' ? null : { x: e.clientX, y: e.clientY }; }, { passive: true });
     // The splitters between the map and each column; a drag sets that column's width, a double click gives it back to the window.
@@ -419,10 +418,14 @@ export class Layout {
   apply(a: PaneArrangement): void {
     if (isPhone()) return;
     this.#setMax(null);
-    const known = this.#defaults.order.map(id => ({ id, fixed: this.#defaults.heights[id] !== undefined }));
+    // The panes on the page now (a second Depth pane among them, depth-copies.ts); one the layout names that is not here yet keeps its place and
+    // height for when it comes (`#askedOrder`, `addStrip`).
+    const known = this.#panes.map(p => ({ id: p.id, fixed: p.height !== undefined }));
     const ids = arrangeOrder(a.order, known);
+    this.#askedOrder = [...a.order];
     this.#panes = ids.map(id => this.#panes.find(p => p.id === id)!);
     const heights: Record<string, number> = { ...this.#saved.heights };
+    for (const [id, h] of Object.entries(a.heights)) if (!ids.includes(id) && typeof h === 'number' && Number.isFinite(h)) heights[id] = Math.round(h);
     for (const p of this.#panes) if (p.height !== undefined) { const h = a.heights[p.id] ?? heights[p.id] ?? p.height; this.#setHeight(p, h); heights[p.id] = Math.round(Math.max(p.min ?? 70, h)); }
     // A width that is the default for this window is not a hand's: the column goes back to following the window.
     const wide = defaultColumns(window.innerWidth);
@@ -460,6 +463,60 @@ export class Layout {
     // A maximized pane is saved at its own height (`savedHeight`), not measured: the new one is written as its own.
     if (id === this.#max) this.#saved = { ...this.#saved, heights: { ...this.#saved.heights, [id]: Math.round(Math.max(pane.min ?? 70, h)) } };
     this.#setHeight(pane, h); this.#persist();
+  }
+
+  /** What a pane under the map carries: its handle, menu and close button (`#mover`), and the double click that maximizes it. */
+  #wire(pane: LayoutPane): void {
+    if (pane.head) this.#mover({ id: pane.id, kind: 'strip', root: pane.root, head: pane.head, title: () => pane.head!.querySelector('strong')?.textContent ?? pane.id, closable: pane.closable !== false, ...(pane.closeLabel ? { closeLabel: pane.closeLabel } : {}) });
+    // A double click on a pane under the map maximizes it, or gives the column back: on its plot or its header, never on one of its controls,
+    // and not from a finger (a double tap is the pane's own gesture). The map has its own (heat-pane.ts): its axes recentre it.
+    if (pane.height !== undefined) {
+      let finger = false;
+      pane.root.addEventListener('pointerdown', e => { finger = e.pointerType === 'touch'; }, { capture: true });
+      pane.root.addEventListener('dblclick', e => {
+        if (finger || !(e.target instanceof Element) || e.target.closest('button, select, input, textarea, a, label') || !this.canMaximize()) return;
+        if (this.toggleMax(pane.id)) window.getSelection()?.removeAllRanges();
+      });
+    }
+  }
+
+  /**
+   * A pane under the map that comes after the page is built (a second Depth pane, depth-copies.ts): put right under `after` where it is given (the
+   * pane it was made from), else where the order last asked for puts it (the saved page, a layout applied, an undo: `#askedOrder`), else last; at the
+   * height kept for it, else its own.
+   */
+  addStrip(pane: LayoutPane, after: string | null = null): void {
+    if (this.#panes.some(p => p.id === pane.id)) return;
+    const ids = this.#panes.map(p => p.id);
+    let at = after !== null && ids.includes(after) ? ids.indexOf(after) + 1 : -1;
+    const w = this.#askedOrder.indexOf(pane.id);
+    if (at < 0 && w >= 0) {
+      // After the nearest pane before it in that order that is on the page, else before the nearest after it.
+      for (let i = w - 1; i >= 0 && at < 0; i--) { const j = ids.indexOf(this.#askedOrder[i]!); if (j >= 0) at = j + 1; }
+      for (let i = w + 1; i < this.#askedOrder.length && at < 0; i++) { const j = ids.indexOf(this.#askedOrder[i]!); if (j >= 0) at = j; }
+    }
+    // Never before the map, the one pane without a height of its own.
+    const mapAt = this.#panes.findIndex(p => p.height === undefined);
+    if (at < 0) at = ids.length; else if (at <= mapAt) at = mapAt + 1;
+    this.#panes.splice(at, 0, pane);
+    if (pane.height !== undefined) this.#setHeight(pane, this.#saved.heights?.[pane.id] ?? pane.height);
+    this.chart.append(pane.root);
+    this.#wire(pane);
+    this.#reattach(); this.#persist();
+  }
+
+  /** A pane added with `addStrip` taken away (a second Depth pane closed): what was kept of it goes too. */
+  removeStrip(id: string): void {
+    const i = this.#panes.findIndex(p => p.id === id);
+    if (i < 0) return;
+    if (this.#max === id) this.#setMax(null);
+    const [pane] = this.#panes.splice(i, 1);
+    this.#movers.delete(id); this.#maxButtons.delete(id); this.#fitted.delete(id);
+    const heights = { ...this.#saved.heights };
+    delete heights[id];
+    this.#saved = { ...this.#saved, heights };
+    pane!.root.remove();
+    this.#reattach(); this.#persist();
   }
 
   /**
@@ -514,6 +571,8 @@ export class Layout {
       const fixed = this.#panes.filter(p => !p.root.hidden && p.height !== undefined), i = this.#max !== null ? -1 : fixed.findIndex(p => p.id === m.id);
       if (i > 0) items.push({ id: 'up', label: t('Move up') });
       if (i >= 0 && i < fixed.length - 1) items.push({ id: 'down', label: t('Move down') });
+      // What the page offers for this pane beyond the moves (a Depth pane: another one like it, depth-copies.ts).
+      items.push(...this.paneItems(m.id));
     }
     items.push({ id: 'reset', label: t('Reset the size') });
     if (m.closable) items.push({ id: 'hide', label: m.closeLabel ?? t('Hide this panel') });
@@ -522,6 +581,8 @@ export class Layout {
 
   #act(m: Mover, action: string): void {
     if (action === 'hide') { this.onClose(m.id); return; }
+    // One of the page's own items, if it still offers it (another pane may have been added since the menu opened).
+    if (m.kind === 'strip' && this.paneItems(m.id).some(item => item.id === action)) { this.onPaneItem(m.id, action); return; }
     if (m.kind === 'side') {
       const id = m.id as SidePaneId, key = sideOf(this.#plan, id) === 'left' ? 'leftW' : 'rightW';
       if (action === 'left' || action === 'right') this.moveSidePane(id, action);

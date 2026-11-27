@@ -3718,5 +3718,9 @@
  "−PnL traders' liquidations and stops at {time} · Powered by HyperTracker": "−PnL trader'ların tasfiyeleri ve stopları, {time} itibarıyla · Powered by HyperTracker",
  "−PnL traders' liquidation levels at {time} · Powered by HyperTracker": "−PnL trader'ların tasfiye seviyeleri, {time} itibarıyla · Powered by HyperTracker",
  "−PnL traders' stops and take profits are not available yet.": "−PnL trader'ların stopları ve kâr al emirleri henüz mevcut değil.",
- "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "−PnL trader'lar: +PnL trader'lar arasında olmayan herkes, yani HyperTracker'ın tüm zamanlarda perp kârı negatif olan dört kohortu. Canlı seviyelerde, pozisyonu HyperTracker'ın en yeni anlık görüntüsünden sonra açılan bir cüzdan da buraya sayılır."
+ "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "−PnL trader'lar: +PnL trader'lar arasında olmayan herkes, yani HyperTracker'ın tüm zamanlarda perp kârı negatif olan dört kohortu. Canlı seviyelerde, pozisyonu HyperTracker'ın en yeni anlık görüntüsünden sonra açılan bir cüzdan da buraya sayılır.",
+ "Depth {n}": "Derinlik {n}",
+ "Add a Depth panel": "Bir Derinlik bölmesi ekle",
+ "Close this panel": "Bu bölmeyi kapat",
+ "Closed {name}.": "{name} kapatıldı."
 }

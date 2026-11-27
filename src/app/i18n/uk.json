@@ -3843,5 +3843,9 @@
  "−PnL traders' liquidations and stops at {time} · Powered by HyperTracker": "Ліквідації та стопи трейдерів −PnL на {time} · Powered by HyperTracker",
  "−PnL traders' liquidation levels at {time} · Powered by HyperTracker": "Рівні ліквідацій трейдерів −PnL на {time} · Powered by HyperTracker",
  "−PnL traders' stops and take profits are not available yet.": "Стопи й тейк-профіти трейдерів −PnL поки недоступні.",
- "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "Трейдери −PnL: усі, хто не входить до трейдерів +PnL, тобто чотири когорти HyperTracker з від'ємним прибутком на безстрокових ф'ючерсах за весь час. У живих рівнях сюди ж належить гаманець, чию позицію відкрито після найновішого знімка HyperTracker."
+ "−PnL traders: everyone not among the +PnL traders, that is, HyperTracker's four cohorts with a negative all-time perp profit. In the live levels, a wallet whose position opened after HyperTracker's newest snapshot counts here too.": "Трейдери −PnL: усі, хто не входить до трейдерів +PnL, тобто чотири когорти HyperTracker з від'ємним прибутком на безстрокових ф'ючерсах за весь час. У живих рівнях сюди ж належить гаманець, чию позицію відкрито після найновішого знімка HyperTracker.",
+ "Depth {n}": "Глибина {n}",
+ "Add a Depth panel": "Додати панель «Глибина»",
+ "Close this panel": "Закрити цю панель",
+ "Closed {name}.": "Закрито: {name}."
 }

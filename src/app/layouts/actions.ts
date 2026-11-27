@@ -39,6 +39,8 @@ export class LayoutActions {
     if (Object.keys(patch).length) this.store.set(patch);
     if (untouched) this.#setActive(before.active);
   }
+  /** Do `change`, say so, and offer to put back what it changed (the page's own changes of the layout too: a second Depth pane closed). */
+  undoable(text: string, change: () => void): void { this.#undoable(text, change); }
   /** Do `change`, say so, and offer to put back what it changed. */
   #undoable(text: string, change: () => void): void {
     const before = this.snapshot();
