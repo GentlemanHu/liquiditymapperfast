@@ -49,7 +49,7 @@ import { LsRangeSummary, lsHeldKey } from './range/ls-lines.ts';
 import { FundingRangeSummary } from './range/funding-lines.ts';
 import { LtRangeSummary } from './range/lt-lines.ts';
 import { DepthRangeSummary } from './range/depth-lines.ts';
-import { canAddDepth, closeDepth, copyNumber, depthCopyId, depthName, depthPanes, isDepthPane, nextCopyNumber, type DepthCopy } from './depth-copies.ts';
+import { canAddDepth, closeDepth, copyNumber, depthCopyId, depthName, depthPanes, firstDepthShown, isDepthPane, nextCopyNumber, type DepthCopy } from './depth-copies.ts';
 import { copyDepthSetup, depthSetupOf } from './depth-setup.ts';
 import { viewKey } from './liq-view.ts';
 import { bookEmptyMessage, booksAskedAgain } from './book-markets.ts';
@@ -396,7 +396,7 @@ async function main(): Promise<void> {
   // the liquidation levels' snapshots in force.
   const depthSummary = new DepthRangeSummary();
   range.useProvider({
-    pane: 'depth', title: () => t('Depth'), shown: () => store.state.show.depth && depthPanes(store.state.depthFirst, store.state.depthCopies).includes('depth'), barMs: () => 60_000,
+    pane: 'depth', title: () => t('Depth'), shown: () => firstDepthShown(store.state, isPhone()), barMs: () => 60_000,
     lines: (sel, shown) => depthSummary.lines(sel, depth.rangeHeld, shown, depth.rangeKey(store.state), pageNow(), store.state.timeZone,
       depth.setup.source() === 'liq' ? depth.rangeEmpty(currentCoin().coin) : noVenue(store.state), replaying()),
   });

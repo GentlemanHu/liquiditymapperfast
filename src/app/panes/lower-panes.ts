@@ -36,7 +36,7 @@ import { plus } from '../plus/pass.ts';
 import { togglePlus } from '../plus/panel.ts';
 import type { StatOptions } from '../stat-options.ts';
 import { el } from '../dom.ts';
-import { addTune, settingsIcon } from '../pane-tune.ts';
+import { addTune, settingsIcon, type Tune } from '../pane-tune.ts';
 import { PaneTable, headed, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, tableRowCap, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { isPhone } from '../device.ts';
 import { BandLayer, LitPainter, bandUnder, depthLook, type LitBand } from './depth-look.ts';
@@ -591,8 +591,9 @@ export class DepthPane extends TimePane {
    * setup is read but through here.
    */
   readonly setup: DepthSetup;
-  /** What a copy lets go of when it is taken off the page (`destroy`). */
+  /** What a copy lets go of when it is taken off the page (`destroy`): the membership's listener and the header's fold. */
   #offPlus: () => void = () => {};
+  #tune: Tune | null = null;
   readonly #onHistory = (): void => this.invalidate();
   constructor(host: HTMLElement, store: Store, view: View, private hub: Hub, setup: DepthSetup = firstDepthSetup(store)) {
     super(host, store, view, 'depth', setup.id);
@@ -661,7 +662,7 @@ export class DepthPane extends TimePane {
     this.root.append(this.#lensRoot);
     this.syncSound(); this.#sync(); this.#placeLens();
     // On a phone the source stays in the row and the rest waits behind the key (pane-tune.ts); on a desktop the venues fold last.
-    addTune(this.head, [this.#venues.root, group, scale, bell, table], name, { fold: true });
+    this.#tune = addTune(this.head, [this.#venues.root, group, scale, bell, table], name, { fold: true });
     this.#lock.onclick = () => { togglePlus(this.#lock); };
     this.root.append(this.#lock);
     // A pass that comes or goes opens or closes the older days: the series is built again from what may now be read.
@@ -677,6 +678,7 @@ export class DepthPane extends TimePane {
     if (levelsOpen(this.#levelsButton)) closeLevels(false);
     this.#panel?.close();
     this.#offPlus(); depthHistoryListeners.delete(this.#onHistory);
+    this.#tune?.dispose(); this.#card.remove();
     this.dispose();
   }
   /** The lock at the near end of the closed stretch, under the header and inside the plot; out of sight when nothing in view is closed. */

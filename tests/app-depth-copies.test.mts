@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { DEPTH_PANES_MAX, canAddDepth, closeDepth, copyNumber, depthCopyId, depthName, depthPanes, isDepthPane, nextCopyNumber, readDepthCopies, type DepthCopy } from '../src/app/depth-copies.ts';
+import { DEPTH_PANES_MAX, canAddDepth, closeDepth, copyNumber, depthCopyId, depthName, depthPanes, firstDepthShown, isDepthPane, levelsHistoryShown, nextCopyNumber, readDepthCopies, type DepthCopy } from '../src/app/depth-copies.ts';
 import { copyDepthSetup, depthSetupOf, firstDepthSetup } from '../src/app/depth-setup.ts';
 import { DEPTH_DEFAULT, LIQ_DEFAULT } from '../src/app/depth-settings.ts';
 import { LAYOUT_KEYS, Store, initialState, readSettings } from '../src/app/store.ts';
-import { carriedSettings } from '../src/app/layouts/layouts.ts';
+import { carriedSettings, paneSettings } from '../src/app/layouts/layouts.ts';
 import { FREE_VIEW } from '../src/app/liq-view.ts';
 
 /**
@@ -159,4 +159,26 @@ test('the page makes, places and closes the copies as their records say, with an
   assert.match(main, /was\.source !== record\.source \|\| viewKey\(was\.levels\) !== viewKey\(record\.levels\)\) held\.refresh\(\); else held\.settingsChanged\(\);/);
   // The top bar's Depth switched on brings the first pane back too, so closing it beside a copy is never a one-way door.
   assert.match(fs.readFileSync('src/app/toolbar.ts', 'utf8'), /\.\.\.\(key === 'depth' && on \? \{ depthFirst: true \} : \{\}\)/);
+});
+
+test('review r1: the first pane and the History button follow what is on the screen; a layout of the panes alone brings a copy back', () => {
+  const s = (patch: Partial<{ depth: boolean; depthSource: 'book' | 'liq'; depthFirst: boolean; depthCopies: DepthCopy[] }>) => ({ show: { depth: patch.depth ?? true }, depthSource: patch.depthSource ?? 'book', depthFirst: patch.depthFirst ?? true, depthCopies: patch.depthCopies ?? [] });
+  assert.ok(firstDepthShown(s({}), false));
+  assert.ok(!firstDepthShown(s({ depthFirst: false, depthCopies: [copy(2)] }), false), 'closed beside a copy');
+  assert.ok(firstDepthShown(s({ depthFirst: false, depthCopies: [copy(2)] }), true), 'a phone\'s Depth tab shows the first');
+  assert.ok(!firstDepthShown(s({ depth: false }), false));
+  // The History button stands while no Depth pane on the screen shows the levels' history.
+  assert.ok(levelsHistoryShown(s({ depthSource: 'liq' }), false));
+  assert.ok(!levelsHistoryShown(s({ depthSource: 'liq', depthFirst: false, depthCopies: [copy(2, { source: 'book' })] }), false), 'the first on Levels but closed');
+  assert.ok(levelsHistoryShown(s({ depthCopies: [copy(2, { source: 'liq' })] }), false), 'a copy on Levels');
+  assert.ok(!levelsHistoryShown(s({ depthCopies: [copy(2, { source: 'liq' })] }), true), 'not on a phone, which shows no copy');
+  assert.ok(!levelsHistoryShown(s({ depth: false, depthSource: 'liq' }), false));
+  const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
+  assert.match(heat, /depthSource: 'liq', depthFirst: true \}\)\);/, 'History brings the first pane back on Levels');
+  assert.equal(heat.match(/!levelsHistoryShown\(state, isPhone\(\)\)/g)?.length, 2);
+  // A layout that keeps the panes alone carries the copies and whether the first is among them.
+  const store = new Store({ ...initialState(), depthCopies: [copy(2)], depthFirst: false });
+  const panes = paneSettings(store.state);
+  assert.equal(panes.depthCopies?.length, 1); assert.equal(panes.depthFirst, false);
+  assert.equal(carriedSettings(panes).depthCopies?.length, 1, 'and is read back');
 });

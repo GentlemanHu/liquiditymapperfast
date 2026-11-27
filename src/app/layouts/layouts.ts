@@ -71,9 +71,12 @@ export function copyName(name: string, wording: (shown: string) => string, taken
 
 /** The switches that open a pane (the Scripts pane is the person's own: a layout does not decide it): what a layout that keeps the panes alone carries of `show`. */
 export const PANE_SWITCHES: readonly (keyof AppState['show'])[] = Object.entries(PANE_SHOW_KEY).filter(([id]) => id !== 'script').map(([, key]) => key);
-/** The settings of a layout that keeps the panes alone: which are open, and nothing else. */
+/**
+ * The settings of a layout that keeps the panes alone: which are open, and nothing else; the Depth panes beyond the first are panes too, so
+ * they come with it, each with the setup it cannot be made without (depth-copies.ts; review: closed, a copy could not come back from such a layout).
+ */
 export function paneSettings(state: AppState): Partial<Settings> {
-  return { show: Object.fromEntries(PANE_SWITCHES.map(key => [key, state.show[key]])) as Settings['show'] };
+  return { show: Object.fromEntries(PANE_SWITCHES.map(key => [key, state.show[key]])) as Settings['show'], depthCopies: state.depthCopies, depthFirst: state.depthFirst };
 }
 
 /** The settings a layout keeps from a state: `LAYOUT_KEYS`, without the VWAP anchors, the Volume profile's zone and its anchors, and the TPO's rows, splits and merges (each of one coin). */

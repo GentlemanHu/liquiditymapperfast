@@ -78,6 +78,22 @@ export function depthPanes(first: boolean, copies: readonly Pick<DepthCopy, 'n'>
   return [...(first || !copies.length ? ['depth' as const] : []), ...copies.map(c => depthCopyId(c.n))];
 }
 
+/** The page's Depth keys these rules read (store.ts `AppState`). */
+interface DepthState { show: { depth: boolean }; depthSource: DepthSource; depthFirst: boolean; depthCopies: readonly Pick<DepthCopy, 'n' | 'source'>[] }
+
+/** Whether the first Depth pane is on the screen: Depth on, and the first among the Depth panes, or a phone (its Depth tab shows the first). */
+export const firstDepthShown = (s: DepthState, phone: boolean): boolean => s.show.depth && (phone || depthPanes(s.depthFirst, s.depthCopies).includes('depth'));
+
+/**
+ * Whether a Depth pane on the screen shows the liquidation levels' history: the first on Levels, or on a desktop a copy on Levels. The map's
+ * History button is out of sight while one does (it opens the first pane on Levels, bringing it back where it was closed beside a copy).
+ */
+export function levelsHistoryShown(s: DepthState, phone: boolean): boolean {
+  if (!s.show.depth) return false;
+  if (firstDepthShown(s, phone) && s.depthSource === 'liq') return true;
+  return !phone && s.depthCopies.some(c => c.source === 'liq');
+}
+
 /** Whether another Depth pane may be added: at most DEPTH_PANES_MAX in all, and as many copies as a save keeps (`readDepthCopies`). */
 export const canAddDepth = (first: boolean, copies: readonly Pick<DepthCopy, 'n'>[]): boolean => copies.length < DEPTH_PANES_MAX - 1 && depthPanes(first, copies).length < DEPTH_PANES_MAX;
 

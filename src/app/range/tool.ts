@@ -218,6 +218,7 @@ export class RangeTool {
   useProvider(provider: RangeProvider): void { this.#providers.set(provider.pane, provider); }
   /** A pane taken off the page (a second Depth pane closed, depth-copies.ts): its summary goes; one shown gives way to the map's. */
   dropProvider(pane: RangePane): void {
+    this.#buttons.get(pane)?.remove(); this.#buttons.delete(pane);
     if (!this.#providers.delete(pane)) return;
     if (this.#context === pane) this.#choose('map');
     if (this.#pane === pane) this.#pane = undefined;
