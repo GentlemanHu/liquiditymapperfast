@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HL_MAX_DAYS, HL_PERIOD_MS, HL_RAMP, HL_ROLLUP_MS, HlSides, hlAt, hlColor, hlLines, hlName, hlTag, readSidesRows, shareOf, sidesUrls, type HlCell, type HlRow } from '../src/app/hl-sides.ts';
+import { HL_MAX_DAYS, HL_PERIOD_MS, HL_RAMP, HL_ROLLUP_MS, HlSides, fixedAnchor, fixedUrls, hlAt, hlColor, hlFixedLines, hlLines, hlName, hlTag, mondayOf, readFixedFile, readFixedIndex, readSidesRows, shareOf, sidesUrls, type HlCell, type HlRow } from '../src/app/hl-sides.ts';
 import type { LiqAnswer } from '../src/app/liq-history.ts';
 import { placeEnds } from '../src/app/panes/ls-window.ts';
 import { hlCardLines, hlTableRows } from '../src/app/panes/ls-pane.ts';
@@ -200,4 +200,96 @@ test('the popup names each Hyperliquid line with its share and the wallets or do
   const table = hlTableRows(hlLines(rows, 'groups', 'wallets', HL_PERIOD_MS), at, PALETTE);
   assert.deepEqual(table[0]!.map(c => c.text), ['Hyperliquid +PnL', '71.4%', '28.6%', '2.50']);
   assert.deepEqual(hlTableRows(hlLines(rows, 'groups', 'wallets', HL_PERIOD_MS), D, PALETTE)[0]!.map(c => c.text), ['Hyperliquid +PnL', '–', '–', '–']);
+});
+
+// The fixed groups (the levels service's fixed.rs, 2026-11-28): the +PnL and -PnL wallets of an anchor, counted later wherever their PnL went.
+const CELL4 = ['walletsLong', 'walletsShort', 'usdLong', 'usdShort'];
+/** A fixed group's row fetched at `at`: its +PnL members 3 long and 1 short ($100 each), its -PnL members 5 and 5. */
+const fixedRow = (at: number): unknown[] => [at - 41 * MIN, at - 6 * MIN, at, [3, 1, 300, 100], [5, 5, 500, 500]];
+const fixedFile = (kind: 'day' | 'week', anchor: string, rows: unknown[][]): unknown =>
+  ({ v: 1, coin: 'BTC', kind, anchor, asOf: D - 30 * MIN, createdAt: D + 5 * MIN, fetchedAt: D + 10 * MIN, members: [10, 20], followDays: kind === 'day' ? 35 : 365, cell: CELL4, rows });
+const INDEX = { v: 1, coin: 'BTC', day: ['2026-11-15', '2026-11-14', '2026-11-16'], week: ['2026-11-09'], followDays: [35, 365] };
+/** 2026-11-09T00:00:00Z, the Monday before D (a Sunday). */
+const MONDAY = D - 6 * DAY;
+
+test('the fixed groups\' index and files are read, a broken row left out and another shape refused', () => {
+  const index = readFixedIndex(INDEX)!;
+  assert.deepEqual(index.day, [D - DAY, D, D + DAY], 'in day order');
+  assert.deepEqual(index.week, [MONDAY]);
+  assert.deepEqual(index.follow, [35, 365]);
+  assert.equal(readFixedIndex({ ...INDEX, followDays: [35] }), null);
+  assert.equal(readFixedIndex({ ...INDEX, v: 2 }), null);
+  const file = readFixedFile(fixedFile('day', '2026-11-15', [fixedRow(D + 2 * HOUR), [1, 2], fixedRow(D + HOUR)]))!;
+  assert.equal(file.kind, 'day');
+  assert.equal(file.anchor, D);
+  assert.deepEqual(file.members, [10, 20]);
+  assert.deepEqual(file.rows.map(r => r.fetchedAt), [D + HOUR, D + 2 * HOUR], 'in fetch order, the broken row left out');
+  assert.equal(readFixedFile({ ...(fixedFile('day', '2026-11-15', []) as object), kind: 'month' }), null);
+  assert.equal(readFixedFile({ ...(fixedFile('day', '2026-11-15', []) as object), anchor: '15 Nov' }), null);
+  assert.equal(fixedUrls(LEVELS)!.index, 'https://levels.example/v1/plus/btc/long-short-fixed.json');
+  assert.equal(fixedUrls(LEVELS)!.day('2026-11-15'), 'https://levels.example/v1/plus/btc/long-short-fixed/2026-11-15.json');
+  assert.equal(fixedUrls(LEVELS)!.week('2026-11-09'), 'https://levels.example/v1/plus/btc/long-short-fixed-week/2026-11-09.json');
+});
+
+test('a view reads the group of its first day, a wide view the Monday\'s before it, and a gap the latest group that still reaches its end', () => {
+  assert.equal(mondayOf(D + 5 * HOUR), MONDAY, 'a Sunday: the Monday before');
+  assert.equal(mondayOf(MONDAY + 3 * HOUR), MONDAY);
+  const index = readFixedIndex(INDEX)!;
+  assert.deepEqual(fixedAnchor(D + 2 * HOUR, D + 5 * HOUR, index), { kind: 'day', day: D });
+  // A day without a group (the service kept none): the latest one before the view whose 35 days reach its end.
+  assert.deepEqual(fixedAnchor(D + 2 * DAY + HOUR, D + 2 * DAY + 5 * HOUR, index), { kind: 'day', day: D + DAY });
+  // Before every group: the earliest inside the view, else none.
+  assert.deepEqual(fixedAnchor(D - 2 * DAY, D - DAY / 2, index), { kind: 'day', day: D - DAY });
+  assert.equal(fixedAnchor(D - 5 * DAY, D - 4 * DAY, index), null);
+  // Wider than a month: the Monday's group at or before the start.
+  assert.deepEqual(fixedAnchor(D - 3 * DAY, D + 37 * DAY, index), { kind: 'week', day: MONDAY });
+});
+
+test('the fixed lines are +PnL and -PnL of the members holding a position, at fetchedAt, by wallets or dollars, and say since when', () => {
+  const day = readFixedFile(fixedFile('day', '2026-11-15', [fixedRow(D + HOUR), fixedRow(D + 2 * HOUR)]))!;
+  const lines = hlFixedLines(day, 'wallets');
+  assert.deepEqual(lines.map(l => l.key), ['posFixed', 'negFixed']);
+  assert.deepEqual(lines.map(l => l.rank), [7, 0]);
+  assert.deepEqual(lines[0]!.points.map(p => p.t), [D + HOUR, D + 2 * HOUR]);
+  assert.equal(lines[0]!.points[0]!.long, 3 / 4);
+  assert.equal(lines[1]!.points[0]!.long, 0.5);
+  assert.equal(lines[0]!.periodMs, HL_PERIOD_MS);
+  assert.deepEqual(lines[0]!.fixed, { since: D + 10 * MIN, members: 10 });
+  assert.deepEqual(lines[1]!.fixed, { since: D + 10 * MIN, members: 20 });
+  assert.equal(hlFixedLines(day, 'usd')[0]!.points[0]!.long, 300 / 400);
+  const week = readFixedFile(fixedFile('week', '2026-11-09', [fixedRow(D + HOUR)]))!;
+  assert.equal(hlFixedLines(week, 'wallets')[0]!.periodMs, HL_ROLLUP_MS);
+  // The sides' own lines then give everyone alone (none in dollars); the names say fixed, the tags stay short.
+  const rows = readSidesRows(file('2026-11-15', [row(D + HOUR)]))!;
+  assert.deepEqual(hlLines(rows, 'fixed', 'wallets', HL_PERIOD_MS).map(l => l.key), ['all']);
+  assert.deepEqual(hlLines(rows, 'fixed', 'usd', HL_PERIOD_MS), []);
+  assert.equal(hlName('posFixed'), '+PnL, fixed');
+  assert.equal(hlTag('negFixed'), '−PnL');
+  // The popup says how many members still hold, and when the groups were fixed.
+  const card = hlCardLines(lines, D + HOUR + MIN, 'wallets');
+  assert.ok(card.some(l => (l.text ?? '').includes('4 of 10 still hold BTC')), JSON.stringify(card));
+  assert.ok(card.some(l => (l.text ?? '').startsWith('+PnL and −PnL fixed at')), JSON.stringify(card));
+});
+
+test('with the groups fixed the reader asks the index, then the chosen group, again every five minutes while it is followed', async () => {
+  const now = D + 6 * HOUR;
+  const { reader, asked } = rig(url => url.endsWith('/long-short-fixed.json') ? { status: 200, body: INDEX }
+    : url.endsWith('/long-short-fixed/2026-11-15.json') ? { status: 200, body: fixedFile('day', '2026-11-15', [fixedRow(D + HOUR)]) }
+      : { status: 404, body: null });
+  let changes = 0;
+  reader.ensureFixed(D + 2 * HOUR, D + 5 * HOUR, now, () => { changes++; });
+  await settle();
+  assert.deepEqual(asked.map(u => u.split('/plus/btc/')[1]), ['long-short-fixed.json'], 'the index first');
+  assert.equal(reader.fixed(D + 2 * HOUR, D + 5 * HOUR), null);
+  reader.ensureFixed(D + 2 * HOUR, D + 5 * HOUR, now, () => { changes++; });
+  await settle();
+  assert.deepEqual(asked.map(u => u.split('/plus/btc/')[1]), ['long-short-fixed.json', 'long-short-fixed/2026-11-15.json']);
+  assert.equal(reader.fixed(D + 2 * HOUR, D + 5 * HOUR)!.rows.length, 1);
+  assert.equal(changes, 2);
+  // A minute later nothing; five minutes later both again (the group is followed for 35 days).
+  reader.ensureFixed(D + 2 * HOUR, D + 5 * HOUR, now + MIN, () => {});
+  assert.equal(asked.length, 2);
+  reader.ensureFixed(D + 2 * HOUR, D + 5 * HOUR, now + 5 * MIN, () => {});
+  await settle();
+  assert.equal(asked.length, 4);
 });

@@ -20,7 +20,7 @@ import { pageNow, replaying } from '../replay/clock.ts';
 import { IdbLsShown } from '../browser/ls-store.ts';
 import { LS_CHOSEN_VENUES, LS_METRICS, LS_VENUES, lsPopulationOf, type LsMetric, type LsPoint, type LsPopulation, type LsSeries } from '../../shared/long-short.ts';
 import { lsHeldKey, type LsPaneHeld } from '../range/ls-lines.ts';
-import { HlSides, hlAt, hlColor, hlLines, hlName, hlTag, type HlLine } from '../hl-sides.ts';
+import { HlSides, hlAt, hlColor, hlFixedLines, hlLines, hlName, hlTag, type HlLine } from '../hl-sides.ts';
 import { HL_SPLITS, HL_UNITS, type HlSplit, type HlUnit } from '../hl-split.ts';
 import { FREE_PASS, plusFree } from '../plus/config.ts';
 import { plus } from '../plus/pass.ts';
@@ -56,7 +56,7 @@ export function hlApplies(state: AppState, hub: Hub): boolean {
 
 const HL = 'hyperliquid:BTC';
 /** A Hyperliquid line's row name: the venue and the group, or a band alone (the Split names the family). */
-const hlRowName = (key: string): string => key === 'all' || key === 'pos' || key === 'neg' ? `${venueLabel(HL)} ${hlName(key)}` : hlName(key);
+const hlRowName = (key: string): string => ['all', 'pos', 'neg', 'posFixed', 'negFixed'].includes(key) ? `${venueLabel(HL)} ${hlName(key)}` : hlName(key);
 
 /** The popup's lines of Hyperliquid's lines at `time`: each one's share and counts behind it, and what they count. */
 export function hlCardLines(lines: readonly HlLine[], time: number, unit: HlUnit): InfoLine[] {
@@ -67,9 +67,13 @@ export function hlCardLines(lines: readonly HlLine[], time: number, unit: HlUnit
     if (!at) return { label, text: t('no reading'), color: 'muted', mark: HL, table: false };
     const [wl, ws, ul, us] = at.cell, long = at.point.long;
     const counts = unit === 'usd' ? t('{long} long, {short} short', { long: count(ul), short: count(us) }) : t('{long} long, {short} short', { long: count(wl), short: count(ws) });
-    return { label, text: `${shareText(long)} · ${counts}`, color: long > 0.5 ? 'buy' : long < 0.5 ? 'sell' : 'text', mark: HL, table: false };
+    // A fixed group also says how many of its members still hold a position.
+    const holding = line.fixed ? ` · ${t('{n} of {m} still hold BTC', { n: fixedFormat(0).format(wl + ws), m: fixedFormat(0).format(line.fixed.members) })}` : '';
+    return { label, text: `${shareText(long)} · ${counts}${holding}`, color: long > 0.5 ? 'buy' : long < 0.5 ? 'sell' : 'text', mark: HL, table: false };
   });
   out.push({ text: t('Hyperliquid: every wallet\'s BTC position in HyperTracker\'s snapshots, about every 29 minutes, the positions some 35 minutes old; the groups by all-time PnL or size are HyperTracker\'s, as each snapshot gives them.'), color: 'muted', wrap: true, rule: true, table: false });
+  const since = lines.find(line => line.fixed)?.fixed?.since;
+  if (since !== undefined) out.push({ text: t('+PnL and −PnL fixed at {time}: the wallets in each group then, counted wherever their all-time PnL has gone since. HyperTracker sorts every wallet again each snapshot by a PnL that counts its open positions, so a rally alone moves longs into +PnL.', { time: clock(since, true) }), color: 'muted', wrap: true, table: false });
   if (unit === 'usd') out.push({ text: t('In dollars every long has a short: all wallets together are always half long, so the profitable and the losing traders sit on opposite sides of 50 %.'), color: 'muted', wrap: true, table: false });
   return out;
 }
@@ -202,8 +206,9 @@ export class LsPane extends TimePane {
     table.append(this.#tableBox, t('Table'));
     // Hyperliquid's lines: how they are split, and what each side counts (hl-sides.ts).
     const split = document.createElement('label'); split.className = 'ctl'; split.append(venueLabel(HL));
-    setTip(split, t('How Hyperliquid\'s line is split, by HyperTracker\'s groups of wallets: everyone with the profitable and the losing traders, its eight bands of all-time PnL, or its eight size bands.'));
-    for (const [value, text] of [['groups', [t('Everyone'), t('+PnL'), t('−PnL')].join(' · ')], ['pnl', t('By PnL')], ['size', t('By size')], ['off', t('Off')]] as const) this.#hlSplit.append(new Option(text, value));
+    setTip(split, t('How Hyperliquid\'s line is split, by HyperTracker\'s groups of wallets: everyone with the profitable and the losing traders, the same two groups fixed at the start of the view (the wallets they held then, wherever their PnL goes), its eight bands of all-time PnL, or its eight size bands.'));
+    const groups = [t('Everyone'), t('+PnL'), t('−PnL')].join(' · ');
+    for (const [value, text] of [['groups', groups], ['fixed', `${groups}, ${t('fixed')}`], ['pnl', t('By PnL')], ['size', t('By size')], ['off', t('Off')]] as const) this.#hlSplit.append(new Option(text, value));
     this.#hlSplit.value = store.state.lsHl;
     this.#hlSplit.onchange = () => this.store.set({ lsHl: this.#hlSplit.value as HlSplit });
     split.append(this.#hlSplit);
@@ -234,7 +239,17 @@ export class LsPane extends TimePane {
     const v = this.view;
     this.#hl.ensure(v.t0, v.t1, Date.now(), () => this.invalidate());
     const { rows, periodMs } = this.#hl.rows(v.t0, v.t1), cut = replaying() ? now : Infinity;
-    return hlLines(rows.filter(r => r.fetchedAt <= cut), state.lsHl, state.lsHlUnit, periodMs).filter(line => line.points.length > 0);
+    const lines = hlLines(rows.filter(r => r.fetchedAt <= cut), state.lsHl, state.lsHlUnit, periodMs);
+    // With the groups fixed: +PnL and −PnL from the group fixed at the view's start (hl-sides.ts `fixedAnchor`), around everyone.
+    if (state.lsHl === 'fixed') {
+      this.#hl.ensureFixed(v.t0, v.t1, Date.now(), () => this.invalidate());
+      const file = this.#hl.fixed(v.t0, v.t1);
+      if (file) {
+        const [pos, neg] = hlFixedLines({ ...file, rows: file.rows.filter(r => r.fetchedAt <= cut) }, state.lsHlUnit);
+        lines.unshift(pos!); lines.push(neg!);
+      }
+    }
+    return lines.filter(line => line.points.length > 0);
   }
 
   /** Reflect the settings in the header and read again (a round under way is for what was shown: dropped). */
