@@ -1497,8 +1497,8 @@ test('an RFC 850 date, whose two-digit year names no century, is no Retry-After:
   } finally { stub.restore(); }
 });
 
-test('the phone\'s Liq tab under a split: halves at a phone\'s width, named by the split; narrower, what the split falls back to, said in the foot', async () => {
-  for (const [width, split, title, sub, foot, long] of [
+test('the phone\'s Liq tab under a split: halves at a phone\'s width, named by the split; narrower, what the split falls back to, said under the buttons and not again in the foot', async () => {
+  for (const [width, split, title, sub, note, long] of [
     [390, 'kinds', 'Liq | Stops', '+PnL traders · BTC · Hyperliquid', null, '$10'],
     [250, 'kinds', 'Liq | Stops', '+PnL traders · BTC · Hyperliquid', 'Too narrow to split: Liq + stops', '$20'],
     [250, 'groups', 'Everyone | +PnL', 'Liquidation and stop levels · BTC · Hyperliquid', 'Too narrow to split: Everyone', '$200'],
@@ -1516,8 +1516,10 @@ test('the phone\'s Liq tab under a split: halves at a phone\'s width, named by t
       page.frames();
       const name = `${split} at ${width} px`;
       assert.equal(page.text('liq-title'), title, name); assert.equal(page.text('liq-sub'), sub, name);
-      const said = page.text('liq-foot') ?? '';
-      if (foot) assert.ok(said.startsWith(`${foot} · `), `${name}: ${said}`); else assert.ok(!said.includes('Too narrow'), `${name}: ${said}`);
+      const said = page.text('liq-note') ?? '', foot = page.text('liq-foot') ?? '';
+      if (note) assert.equal(said, note, name); else assert.ok(!said.includes('Too narrow'), `${name}: ${said}`);
+      // The foot's one line (held sideways) is the levels' time: the fallback said again there pushed it out of sight.
+      assert.ok(foot.length > 0 && !foot.includes('Too narrow'), `${name}, the foot: ${foot}`);
       // The summary weighs what is drawn as one series: the left half (their liquidations), or the fallback (theirs added up; everyone's).
       assert.equal(page.text('liq-usd long'), long, name);
       pane.setShown(false);

@@ -460,7 +460,9 @@ html[data-layout="phone"] .liq-flash { position: absolute; left: var(--ph-edge, 
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) { grid-template-rows: auto auto auto auto minmax(0, 1fr) auto; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) > .pane.liq, html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-ctl { display: contents; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.heat, html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) > .dock-grip { grid-row: 4 / -1; }
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who { grid-column: 1 / -1; grid-row: 1; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 4px var(--ph-edge) 0; }
+/* The six in one row: equal while every name fits, else each at least its name (in the text-mode frame's wider letters, 667 px sideways cut
+   "Everyone | +PnL" to "Everyone | …", which says nothing of what it splits). */
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who { grid-column: 1 / -1; grid-row: 1; grid-template-columns: repeat(6, minmax(min-content, 1fr)); padding: 4px var(--ph-edge) 0; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell { min-height: var(--ph-ctl-h, 32px); margin: 0 0 0 -1px; border-radius: 0; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell:first-child { margin-left: 0; border-radius: var(--radius) 0 0 var(--radius); }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
@@ -470,6 +472,9 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 /* Under 800 px sideways the kinds keep their words and drop their marks, so kinds and range share the row whatever the grip. */
 @media (max-width: 799px) { html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-what .liq-chip:not([data-chip="kinds"]) .liq-mark { display: none; } }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta .liq-range button { min-height: 30px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta { gap: 10px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta > :is(.liq-range, .liq-verdict) { flex: none; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta .liq-range button { flex: none; width: 46px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) :is(.liq-note, .liq-flash) { grid-column: 1 / -1; grid-row: 3; padding: 0 var(--ph-edge) 4px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:has(.liq-flash:not([hidden])) .liq-note { visibility: hidden; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sum { grid-column: 3; grid-row: 4; border-top: 1px solid var(--line); padding-top: 4px; }

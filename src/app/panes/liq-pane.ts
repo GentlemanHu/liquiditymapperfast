@@ -334,7 +334,7 @@ export class LiqPane {
   /**
    * The columns this frame draws (`phoneColumns`), as many as the ladder holds (`ladderColumnsFit`): three that do not fit give way to the
    * two groups everyone is made of (+PnL | −PnL: everyone's figures are their sum), two that do not to what the split falls back to as one
-   * series (`narrowView`: liquidations and stops added up, or everyone's levels), said in the foot.
+   * series (`narrowView`: liquidations and stops added up, or everyone's levels), said under the buttons.
    */
   #fit(cols: LiqView[], split: LiqSplit, plotW: number): { cols: LiqView[]; note: string } {
     if (ladderColumnsFit(plotW, cols.length)) return { cols, note: '' };
@@ -378,7 +378,7 @@ export class LiqPane {
     // What the view draws besides what the buttons say: a fallback where the columns do not fit, and take profits beside the levels, whose
     // dashed profile stands on a scale of their own (wider than the levels' though smaller: −PnL's $26M of them beside its $24M of shorts).
     const notes = [fit.note, ...(fit.cols.some(v => takesBeside(v)) ? [t('Take profits are dashed, on a scale of their own.')] : [])];
-    if (fit.cols.length > 1) { this.#paintColumns(ctx, p, fit.cols, split, asked.right, W, H, fit.note, notes); return; }
+    if (fit.cols.length > 1) { this.#paintColumns(ctx, p, fit.cols, split, asked.right, W, H, notes); return; }
     this.#setNote(notes);
     const view = fit.cols[0]!, one = this.#setOf(view, asked.right), levels = one.levels;
     const why = replaying() ? t('Liquidation levels show the live market only.') : src.state === 'other-coin' ? t('Liquidation levels are for BTC only for now.')
@@ -397,7 +397,7 @@ export class LiqPane {
     // The take profits, where shown beside the curve: a dashed line of their own, on their own scale (never added to the levels).
     const ts = src.takesStateOf(view) === 'ready' ? src.takesStandingOf(view) : null, tprof = ts ? liqProfile(ts, step, lo, hi, price) : null;
     this.#frame = { price, span };
-    const note = { src: this.#noteSrc(one, view), view, first: fit.note };
+    const note = { src: this.#noteSrc(one, view), view };
     this.#paintSummary(s, levels, price, lo, hi, view, note);
     this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
     const alone = levels.kind === 'takes';
@@ -423,7 +423,7 @@ export class LiqPane {
    * beside the others are a dashed profile of their own, on their own one scale across the columns. Each column is named at its top with its
    * totals within the range (shorts at its top, longs at its foot, its take profits beside them: where its profile ends), and says why where
    * it has nothing to draw. The summary weighs everyone's (a split of traders) or the left column's (liquidations beside stops); the foot says
-   * what is missing and which columns, or the summary, stand on older snapshots.
+   * what is missing, the line under the buttons which columns, or the summary, stand on older snapshots.
    */
   /** The line under the buttons: what the view draws besides what they say (a fallback, the take profits' own scale, a column on an older snapshot). */
   #setNote(parts: readonly string[]): void {
@@ -432,7 +432,7 @@ export class LiqPane {
     this.#note.hidden = !text;
   }
 
-  #paintColumns(ctx: CanvasRenderingContext2D, p: Palette, views: readonly LiqView[], split: LiqSplit, right: LiqView | null, W: number, H: number, note: string, notes: readonly string[] = []): void {
+  #paintColumns(ctx: CanvasRenderingContext2D, p: Palette, views: readonly LiqView[], split: LiqSplit, right: LiqView | null, W: number, H: number, notes: readonly string[] = []): void {
     const src = this.hub.liqLevels, state = this.store.state, xR = W - AXIS, mid = H / 2, half = H / 2 - PAD, n = views.length;
     const trader = traderSplit(split), names = views.map(v => split === 'kinds' ? kindName(v.liq ? 'liq' : 'stops') : groupName(v.group));
     const whyOf = (set: LiqSet): string => replaying() ? t('Liquidation levels show the live market only.') : src.state === 'other-coin' ? t('Liquidation levels are for BTC only for now.')
@@ -457,25 +457,27 @@ export class LiqPane {
     this.#frame = { price, span };
     for (const c of cols) { c.prof = c.s ? liqProfile(c.s, step, lo, hi, price) : null; c.tprof = c.ts ? liqProfile(c.ts, step, lo, hi, price) : null; }
 
-    // The foot: what is drawn as one series, what is missing (each group whose orders are not on the server), and the columns on older
+    // The foot: what is missing (each group whose orders are not on the server). Under the buttons: the columns on older
     // snapshots than the newest, the summary's set among them (Sol, review 2026-11-29: everyone's a snapshot ahead of both groups drawn, said
     // nowhere, read as the groups adding up to it). Liquidations beside stops: the note is both kinds', as the two columns are.
     const drawn = [...new Map([...cols.map(c => c.set), ...(sumS ? [sum] : [])].map(set => [set, set] as const)).values()];
     const said = sum.ordersAbsent() ? sum.view.group : null, missing = [...new Set(drawn.filter(set => set.ordersAbsent()).map(set => set.view.group))].filter(group => group !== said);
     const gap = trader ? snapshotGap(drawn) : '';
-    const last = [...missing.map(group => ordersAbsent(group)), gap].filter(Boolean).join(' · ');
+    // Said under the buttons (the fallback, the take profits' scale, the columns on older snapshots), never again in the foot, whose one line
+    // held sideways is the levels' time: the repeat pushed it out of sight.
+    const last = missing.map(group => ordersAbsent(group)).join(' · ');
     this.#setNote([...notes, gap]);
     // Liquidations beside stops: the note of both kinds only while both columns stand (a stops column loading is said as its own reason).
     const both: LiqView | null = split === 'kinds' && cols.every(c => c.s) ? { ...views[0]!, stops: true } : null;
     if (sumS && sum.levels) {
       const noteSet = both ? src.setOf(both) : sum, noteView = both ?? sumView;
-      this.#paintSummary(sumS, sum.levels, price, lo, hi, sumView, { src: this.#noteSrc(noteSet, noteView), view: noteView, first: note, last, who: trader ? groupName('all') : '' }, true);
+      this.#paintSummary(sumS, sum.levels, price, lo, hi, sumView, { src: this.#noteSrc(noteSet, noteView), view: noteView, last, who: trader ? groupName('all') : '' }, true);
     } else {
       // The summary's set not there: the summary goes, and the foot says why beside the note of each column that stands.
       this.#summaryOff();
       const late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
       const notes = cols.filter(c => c.s && c.set.levels).map(c => liqNote(this.#noteSrc(c.set, c.view, false), c.view, c.set.levels!.asOf));
-      this.#foot.textContent = `${[note, whyOf(sum), ...notes, last].filter(Boolean).join(' · ')}${late}`;
+      this.#foot.textContent = `${[whyOf(sum), ...notes, last].filter(Boolean).join(' · ')}${late}`;
     }
 
     // One dollar scale across the columns for the strip, the profile and, apart, the take profits.
@@ -654,7 +656,7 @@ export class LiqPane {
    * The summary: the longs that would go below and the shorts above within the range, weighed against each other. The figures and the verdict
    * in the page's units (app/units.ts: in coins each bin over its own price); the balance bar by the dollars, as the ladder's bars are.
    */
-  #paintSummary(s: LiqStanding, levels: LiqLevels, price: number, lo: number, hi: number, view: LiqView, note?: { src: Parameters<typeof liqNote>[0]; view: LiqView; first: string; last?: string; who?: string }, compact = false): void {
+  #paintSummary(s: LiqStanding, levels: LiqLevels, price: number, lo: number, hi: number, view: LiqView, note?: { src: Parameters<typeof liqNote>[0]; view: LiqView; last?: string; who?: string }, compact = false): void {
     this.#summary.hidden = false; this.#summary.classList.toggle('compact', compact);
     const within = (st: LiqStanding): [number, number] => [Math.max(0, standingBelow(st, 'long', price) - standingBelow(st, 'long', lo)), Math.max(0, standingBelow(st, 'short', hi) - standingBelow(st, 'short', price))];
     const [usdLongs, usdShorts] = within(s), [longs, shorts] = inCoins() ? within(standingSaid(s, true)) : [usdLongs, usdShorts];
@@ -677,7 +679,7 @@ export class LiqPane {
     this.#ratio.className = verdict.side ? `liq-ratio ${verdict.side}` : 'liq-ratio';
     const src = this.hub.liqLevels, late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
     const said = note ? liqNote(note.src, note.view, levels.asOf) : liqNote(src, view, levels.asOf);
-    this.#foot.textContent = `${note?.first ? `${note.first} · ` : ''}${said}${note?.last ? ` · ${note.last}` : ''}${late}`;
+    this.#foot.textContent = `${said}${note?.last ? ` · ${note.last}` : ''}${late}`;
   }
 
   /** The summary gone (its set not there): its figures and verdict, never the range chips. */
