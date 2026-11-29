@@ -177,7 +177,7 @@ test('a switch Everyone <-> +PnL both ways, through the split and out of it: eac
     assert.equal(r.long, rightAmount, `${name}: the right lane at ${at}`);
     assert.equal(after(rb, 'At this level'), dollars(rightAmount), `${name}: the right lane's reading`);
     assert.equal(titles(rb)[0], rightWhose ? `Long liquidations and stops · ${rightWhose}` : 'Stops of longs', `${name}: the right lane's title`);
-    assert.ok(!rb.some(l => l.text === ordersAbsent()), `${name}: their orders are there`);
+    assert.ok(!rb.some(l => l.text === ordersAbsent('profitable')), `${name}: their orders are there`);
   }
 });
 
@@ -194,7 +194,7 @@ test('the profitable traders\' orders absent (404 or 503): their lane draws thei
     assert.equal(held.right!.rows.reduce((a, r) => a + r.long + r.short, 0), 2 * P);
     const box = setBoxLines(rowAt(held.right!.rows, 95), right, 100, side => side === 'long', f.plan.whose[1]);
     assert.deepEqual(titles(box), ['Long liquidations · +PnL']); assert.equal(after(box, 'At this level'), dollars(P));
-    assert.equal(box.at(-1)!.text, ordersAbsent(), 'the reading says it');
+    assert.equal(box.at(-1)!.text, ordersAbsent('profitable'), 'the reading says it');
     assert.equal(f.plan.captions[1], 'Liq + stops · +PnL', 'captioned as the sub-column is');
     // Everyone's lane is untouched: their liquidations and stops, their take profits, nothing said missing.
     assert.equal(rowAt(held.levels!.rows, 85).long, E); assert.ok(!src.ordersAbsent()); assert.equal(rowAt(held.takes!.rows, 145).short, E);
@@ -261,7 +261,9 @@ test('the map draws the stripe through its painter and takes only what it painte
   // The take profits' caption and a lane that is only out of date come from the painter (liq-stripe.ts), and the corner tools end left of the lanes.
   assert.match(stripe, /\.\.\.\(left\?\.takes \? \[\{ lane: left\.takes, words: t\('Take profits'\), dashed: true, old: src\.takesOutOfDate\(\) \}\] : \[\]\),/);
   assert.match(heat, /if \(lanes\.length\) this\.#laneEdge = Math\.min\(\.\.\.lanes\.map\(l => l\.x0\), \.\.\.\(this\.#liqPlates \?\? \[\]\)\.map\(pl => pl\.x\)\);/);
-  assert.match(heat, /if \(replaying\(\)\) return \[\];\n    const held = this\.#liqHeld\.right;\n    if \(right && held && x >= right\.lane\.x0 && x < right\.lane\.x1\) return this\.#laneLines\(state, right\.set, held, y, ph, touch, right\.whose\);\n    if \(!lanes \|\| src\.state !== 'ready'\) return \[\];/);
+  assert.match(heat, /if \(replaying\(\)\) return \[\];\n    const held = this\.#liqHeld\.right;\n    if \(right && held && x >= right\.lane\.x0 && x < right\.lane\.x1\) return this\.#laneLines\(state, right\.set, held, y, ph, touch, right\.whose\);\n[^\n]*\n    const leftHeld = this\.#liqHeld\.levels;\n    if \(lanes\?\.set && leftHeld && x >= lanes\.levels\.x0 && x < lanes\.levels\.x1\) return this\.#laneLines\(state, lanes\.set, leftHeld, y, ph, touch, lanes\.whose\);\n    if \(!lanes \|\| src\.state !== 'ready'\) return \[\];/);
+  // +PnL | −PnL (2026-11-27): the levels' lane from the left column's own set where it is not the source, its rows kept by that set's key.
+  assert.match(stripe, /const rowsOf = own \? src : \{ key: \(\) => left\.key\(\), takesKey: \(\) => '', taken: \(\) => left\.taken\(\), takesTaken: \(\) => null \};/);
   assert.match(heat, /inTakes \? lanes\.takesWhose : lanes\.whose, said\);/);
   assert.match(heat, /return setBoxLines\(found, set, at > 0 \? at : this\.hub\.liqLevels\.lastPriceOf\(levels\), side => shown\(found, side\), whose\);/);
   // The painter's right lane: from the right set, its rows kept by that set's key.
@@ -333,7 +335,7 @@ const ordersOf = (ms: number): LiqAnswer => ({ status: 200, body: aged(triggerGr
 function noteBefore(src: LiqLevelsSource, view: LiqView, pair: LiqPair | null, two: boolean): string {
   const both = pair?.split === 'kinds' ? narrowView(pair) : null, said = both ? { ...src.setOf(both), takesState: src.takesState } : src;
   const note = src.levels && src.state === 'ready' ? liqNote(said, both ?? view, src.levels.asOf) : liqWhy(src, src.asOfs().liq) || 'Liquidation levels are loading.';
-  return two && pair?.split === 'groups' && src.right?.ordersAbsent() ? `${note} · ${ordersAbsent()}` : note;
+  return two && pair?.split === 'groups' && src.right?.ordersAbsent() ? `${note} · ${ordersAbsent('profitable')}` : note;
 }
 const noteOf = (src: LiqLevelsSource, s: LiqLevelSettings, drawn = true): string => stripeNote(src, effectiveView(s, true), splitPair(s, true), stripePlan(splitPair(s, true), drawn));
 
@@ -371,7 +373,7 @@ test('beside the two group lanes a lane with nothing names its group\'s reason; 
   // Their orders absent: said once (it names them), their liquidations drawn alone.
   const absent = familyService({ [U.triggersGroups]: { status: 404, body: null } }), s = setting({ split: 'groups' });
   await show(absent, s);
-  assert.equal(noteOf(absent, s), `${liqNote(absent, effectiveView(s, true), AS_OF)} · ${ordersAbsent()}`);
+  assert.equal(noteOf(absent, s), `${liqNote(absent, effectiveView(s, true), AS_OF)} · ${ordersAbsent('profitable')}`);
 });
 
 test('the note is what it was wherever both groups\' times agree and in every other mode, aged files included', async () => {

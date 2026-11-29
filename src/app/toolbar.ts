@@ -499,7 +499,9 @@ export class Toolbar {
     for (const [key, label] of PANE_TOGGLES) {
       const button = el('button', { textContent: label, tip: HELP[key as HelpId].tip, onclick: () => {
         const on = !this.store.state.show[key];
-        this.store.set({ show: { ...this.store.state.show, [key]: on } });
+        // Depth switched on brings every Depth pane back, the first too where it was closed beside a copy (depth-copies.ts): the switch is
+        // the way back to it, as it is to a pane closed alone.
+        this.store.set({ show: { ...this.store.state.show, [key]: on }, ...(key === 'depth' && on ? { depthFirst: true } : {}) });
         // Flow history sits under the map on a phone's Map tab, which the page opens as it is switched on (main.ts): Settings closes so that
         // it is seen at once.
         if (key === 'sizes' && on && isPhone()) this.#sheet?.close();

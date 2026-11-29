@@ -4,7 +4,7 @@
  * and what was painted, which is all the pane registers for its hover box and captions (`StripePainted`); and the words of the note under
  * the legend (`stripeNote`). The tests paint it on a recording context, so what they check is what the map draws.
  */
-import { laneRows, paintLiqStripe, stripeLanes, type Lane, type LaneRows, type LiqLevelsSource, type LiqSet } from './liq-levels.ts';
+import { laneRows, leftSet, paintLiqStripe, stripeLanes, type Lane, type LaneRows, type LiqLevelsSource, type LiqSet } from './liq-levels.ts';
 import { splitLanes, type StripePlan } from './liq-split.ts';
 import { groupTitle, narrowView, type LiqPair, type LiqView } from './liq-view.ts';
 import { groupNoteParts, liqNote, liqWhy, ofGroup } from './liq-words.ts';
@@ -23,20 +23,23 @@ export interface StripeColors { candleUp: string; candleDown: string; text: stri
  */
 export interface LaneCaption { lane: Lane; words: string; dashed: boolean; old: boolean }
 /**
- * What the stripe painted this frame: the left set's lanes (the levels' and the take profits'), with the group each reading names; a split's
- * right lane with the set it was painted from; the captions under a split; and, without one, the take profits' lane for their own caption.
+ * What the stripe painted this frame: the left set's lanes (the levels' and the take profits'), with the group each reading names and the set
+ * the levels' lane was painted from where it is not the source (the profitable traders beside everyone else: `leftSet`); a split's right
+ * lane with the set it was painted from; the captions under a split; and, without one, the take profits' lane for their own caption.
  */
 export interface StripePainted {
-  lanes: { levels: Lane; takes: Lane | null; whose: string | null; takesWhose: string | null } | null;
+  lanes: { levels: Lane; takes: Lane | null; whose: string | null; takesWhose: string | null; set: LiqSet | null } | null;
   right: { lane: Lane; set: LiqSet; whose: string | null } | null;
   captions: LaneCaption[] | null;
   takesLane: Lane | null;
 }
 
-/** Whether the stripe stands this frame: the left set ready, or (everyone beside the profitable traders) the right set drawn on its own. */
-export function stripeStands(src: LiqLevelsSource, plan: StripePlan): boolean {
-  const right = plan.two ? src.right : null;
-  return (!!src.levels && src.state === 'ready') || (plan.standalone && !!right?.levels && right.state === 'ready');
+/** The left lane's set: the source's own, or under a split drawn as two lanes the left column's (`leftSet`). */
+const leftLaneSet = (src: LiqLevelsSource, plan: StripePlan, pair: LiqPair | null): LiqSet => plan.two && pair ? leftSet(src, pair) : src;
+/** Whether the stripe stands this frame: the left set ready, or (a split of traders) the right set drawn on its own. */
+export function stripeStands(src: LiqLevelsSource, plan: StripePlan, pair: LiqPair | null = null): boolean {
+  const right = plan.two ? src.right : null, left = leftLaneSet(src, plan, pair);
+  return (!!left.levels && left.state === 'ready') || (plan.standalone && !!right?.levels && right.state === 'ready');
 }
 
 /**
@@ -47,13 +50,17 @@ export function stripeStands(src: LiqLevelsSource, plan: StripePlan): boolean {
  */
 export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSource; plan: StripePlan; pair: LiqPair | null; x0: number; pw: number; ph: number; view: View; colors: StripeColors; held: StripeHeld }): StripePainted | null {
   const { src, plan, pair, x0, pw, ph, view: v, colors: p, held } = o;
-  if (!stripeStands(src, plan) || x0 >= pw - 8) return null;
-  const levels = src.levels, leftReady = !!levels && src.state === 'ready', right = plan.two ? src.right : null, rightReady = !!right?.levels && right.state === 'ready';
-  const takes = leftReady && src.takesState === 'ready' ? src.takes : null;
+  if (!stripeStands(src, plan, pair) || x0 >= pw - 8) return null;
+  // The levels' lane from the left set, which is the source but under the profitable traders beside everyone else drawn as two lanes; the take
+  // profits' lane is always the source's own (everyone's under a split of traders: `stripePlan` captions it so).
+  const left = leftLaneSet(src, plan, pair), own = left === src;
+  const levels = left.levels, leftReady = !!levels && left.state === 'ready', right = plan.two ? src.right : null, rightReady = !!right?.levels && right.state === 'ready';
+  const takes = leftReady && !!src.levels && src.state === 'ready' && src.takesState === 'ready' ? src.takes : null;
   const lanes: { levels: Lane; takes: Lane | null; right: Lane | null } = plan.two ? (({ left, takes: tl, right: rl }) => ({ levels: left, takes: tl, right: rl }))(splitLanes(x0, pw, !!takes)) : { ...stripeLanes(x0, pw, !!takes), right: null };
   const painted: StripePainted = { lanes: null, right: null, captions: null, takesLane: null };
   if (levels && leftReady) {
-    const { rows, heat } = held.levels = laneRows(src, 'levels', levels, v, ph, held.levels);
+    const rowsOf = own ? src : { key: () => left.key(), takesKey: () => '', taken: () => left.taken(), takesTaken: () => null };
+    const { rows, heat } = held.levels = laneRows(rowsOf, 'levels', levels, v, ph, held.levels);
     // Take profits on alone are the levels: drawn as they are beside the others (dashed, buys below in the rising colour), the full width.
     const alone = levels.kind === 'takes';
     paintLiqStripe(ctx, v, lanes.levels.x0, lanes.levels.x1, ph, rows, heat, alone ? { long: p.candleUp, short: p.candleDown, text: p.text, muted: p.muted, bg: p.bg }
@@ -63,7 +70,7 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
       // By what the orders do: the take profits of shorts are buys (below the price, the rising colour), those of longs sells.
       paintLiqStripe(ctx, v, lanes.takes.x0, lanes.takes.x1, ph, tk.rows, tk.heat, { long: p.candleUp, short: p.candleDown, text: p.text, muted: p.muted, bg: p.bg }, true);
     }
-    painted.lanes = { levels: lanes.levels, takes: lanes.takes, whose: plan.whose[0], takesWhose: plan.takesWhose };
+    painted.lanes = { levels: lanes.levels, takes: lanes.takes, whose: plan.whose[0], takesWhose: plan.takesWhose, set: own ? null : left };
   }
   // The right lane, from its own set, on its own colour scale; its rows kept by the set's key, which names its view (its group) and the
   // family of its orders, so a lane of one group never shows another's rows.
@@ -76,10 +83,10 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
     // Under a split every lane painted says what it holds (`stripePlan`): whose take profits, the liquidations' and the stops' lanes (whose,
     // where not everyone's), everyone's and the profitable traders' lanes, or everyone's levels alone beside a column too narrow to split. A
     // lane with nothing painted has no caption (the note under the legend says why).
-    const [leftWords, rightWords] = plan.captions, left = painted.lanes;
+    const [leftWords, rightWords] = plan.captions, lanesOf = painted.lanes;
     painted.captions = [
-      ...(left?.takes && plan.takes ? [{ lane: left.takes, words: plan.takes, dashed: true, old: src.takesOutOfDate() }] : []),
-      ...(left && leftWords ? [{ lane: left.levels, words: leftWords, dashed: false, old: src.outOfDate() }] : []),
+      ...(lanesOf?.takes && plan.takes ? [{ lane: lanesOf.takes, words: plan.takes, dashed: true, old: src.takesOutOfDate() }] : []),
+      ...(lanesOf && leftWords ? [{ lane: lanesOf.levels, words: leftWords, dashed: false, old: (lanesOf.set ?? src).outOfDate() }] : []),
       ...(painted.right && rightWords ? [{ lane: painted.right.lane, words: rightWords, dashed: false, old: painted.right.set.outOfDate() }] : []),
     ];
   } else {
@@ -107,8 +114,10 @@ export function stripeNote(src: LiqLevelsSource, view: LiqView, pair: LiqPair | 
   const levels = src.levels, both = pair?.split === 'kinds' ? narrowView(pair) : null, ready = !!levels && src.state === 'ready', right = plan.two ? src.right : null;
   const why = (): string => liqWhy(src, src.asOfs().liq) || t('Liquidation levels are loading.');
   if (plan.standalone && right) {
-    const all = groupTitle(view.group), head = levels && ready ? liqNote(src, view, levels.asOf, all) : ofGroup(all, why());
-    return [head, ...groupNoteParts(right, ready ? src.asOfs() : { liq: null, orders: null })].join(' · ');
+    // The left lane from a set of its own (the +PnL traders beside everyone else): its own times and status too, named, as the right lane's.
+    const all = groupTitle(view.group), head = levels && ready ? liqNote(src, view, levels.asOf, all) : ofGroup(all, why()), left = pair ? leftSet(src, pair) : src;
+    const times = ready ? src.asOfs() : { liq: null, orders: null };
+    return [head, ...(left !== src ? groupNoteParts(left, times) : []), ...groupNoteParts(right, times)].join(' · ');
   }
   const said = both ? { ...src.setOf(both), takesState: src.takesState, attribution: () => src.attribution() } : src;
   return levels && ready ? liqNote(said, both ?? view, levels.asOf) : why();

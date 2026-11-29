@@ -10,12 +10,13 @@ import { amount, inCoins } from '../units.ts';
 import { currentCoin } from '../coin.ts';
 import { niceStep } from '../view.ts';
 import { measureInfoBox, paintInfoBox, type InfoLine } from '../infobox.ts';
-import { binsIn, dollarPriceOf, levelsInCoins, liqProfile, partsSaid, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
-import { curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, liveSplit, liveView, narrowView, plusOn, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
-import { liqNote, liqRatioWords, liqWhy, narrowNote, ordersAbsent, sideTitle, splitName, subNames } from '../liq-words.ts';
+import { binsIn, dollarPriceOf, leftSet, levelsInCoins, liqProfile, partsSaid, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
+import { columnOnly, curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, liveSplit, liveView, narrowView, ownTakes, plusOn, sharedScale, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
+import { liqNote, liqRatioWords, liqWhy, mapOnlyFor, narrowFor, ordersAbsent, sideTitle, snapshotGap, splitName, subNames } from '../liq-words.ts';
 import { ladderSplitFits, placeProbeBoxes, probeDetail, splitScales, type BoxSize } from '../liq-split.ts';
 import { PROBE_LEAST, probeBoxLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
 import { toggleLevels } from '../levels-control.ts';
+import { traderSplit } from '../liq-url.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 
 /** How far either side of the price the ladder reaches: the chips under the summary. */
@@ -93,7 +94,10 @@ export class LiqPane {
     this.#markRange();
     // The title opens the levels control: a bottom sheet on a phone, a popover on a wider screen.
     this.#title.setAttribute('aria-haspopup', 'dialog'); this.#title.setAttribute('aria-expanded', 'false');
-    this.#title.onclick = () => { toggleLevels(this.#title, this.store); };
+    // Where the tab has no room for a split's halves, the control says it draws one series, and what (Sol, review 2026-11-27).
+    this.#title.onclick = () => {
+      toggleLevels(this.#title, this.store, { oneSeries: () => { const pair = liveSplit(this.store.state.liqLevels); return !pair ? null : columnOnly(pair) ? mapOnlyFor() : !ladderSplitFits(this.#w - AXIS) ? narrowFor(pair) : null; }, depthFrom: null });
+    };
     const head = el('div', { class: 'pane-head liq-head' }, this.#title, this.#sub, helpButton('liqLevels'));
     this.#syncHead();
     this.#summary = el('div', { class: 'liq-sum' },
@@ -150,9 +154,9 @@ export class LiqPane {
    * traders' caption stood over everyone's levels until the next tick).
    */
   #ensure(): { view: LiqView; right: LiqView | null } {
-    type Ask = { view: LiqView; right: LiqView | null };
-    const key = (a: Ask): string => `${viewKey(a.view)}|${a.right ? viewKey(a.right) : ''}`;
-    const ask = (a: Ask): Ask => { this.hub.liqLevels.ensure(currentCoin(), () => this.invalidate(), a.view, a.right); return a; };
+    type Ask = { view: LiqView; right: LiqView | null; also: LiqView[] };
+    const key = (a: Ask): string => `${viewKey(a.view)}|${a.right ? viewKey(a.right) : ''}|${a.also.map(viewKey).join(',')}`;
+    const ask = (a: Ask): Ask => { this.hub.liqLevels.ensure(currentCoin(), () => this.invalidate(), a.view, a.right, a.also); return a; };
     // Asking for a Plus file reads the membership again and can find it let go in another tab: the source is then turned to the views in force
     // now (the one series and a split's right column, the map's same ask: `liveAsk`), and the frame draws those throughout (Sol, review
     // 2026-11-19, round 4).
@@ -217,7 +221,8 @@ export class LiqPane {
     const src = this.hub.liqLevels, state = this.store.state;
     // A split (the right column asked for this frame): two halves where the tab has room for them, else what the split falls back to
     // (`narrowView`: liquidations and stops added up, or everyone's levels), said under the summary.
-    const pair = asked.right ? liveSplit(state.liqLevels) : null, halves = !!pair && ladderSplitFits(W - AXIS);
+    // Three columns (Everyone | +PnL | −PnL) are the map's column's alone: the tab draws their one series, everyone's, and says so.
+    const pair = asked.right ? liveSplit(state.liqLevels) : null, halves = !!pair && !columnOnly(pair) && ladderSplitFits(W - AXIS);
     const fallback = pair && !halves ? narrowView(pair) : null;
     const one: LiqSet = fallback && pair?.split === 'kinds' ? src.setOf(fallback) : src, levels = one.levels;
     this.#syncHead(view, pair);
@@ -227,9 +232,14 @@ export class LiqPane {
     // A split in halves stands half by half: one half loading or missing never hides the other (Sol, review 2026-11-19).
     const right = pair && halves ? src.right : null, rWhy = right ? (replaying() ? t('Liquidation levels show the live market only.') : !right.levels || right.state !== 'ready' ? liqWhy(right, right.asOfs().liq) || t('Liquidation levels are loading.') : '') : '';
     const rs = right && !rWhy ? right.standing() : null;
-    if ((!s || !levels) && !rs) { this.#empty(why || t('Liquidation levels are loading.')); return; }
-    // The price from the chart, else from the levels: the left set's, or the right half's where only it stands.
-    const live = dollarPriceOf(state), price = live > 0 ? live : s && levels ? src.lastPriceOf(levels) : rs && right?.levels ? src.lastPriceOf(right.levels) : NaN;
+    // The left half's set (the source's own, or under +PnL | −PnL a set of its own), resolved before anything says the tab is empty: a ready
+    // left half draws though everyone's file is not there yet (Sol, review 2026-11-27).
+    const lset = pair && halves ? leftSet(src, pair) : src, lown = lset === src;
+    const lWhy = lown ? why : replaying() ? t('Liquidation levels show the live market only.') : !lset.levels || lset.state !== 'ready' ? liqWhy(lset, lset.asOfs().liq) || t('Liquidation levels are loading.') : '';
+    const ls = lown ? s : lWhy ? null : lset.standing();
+    if ((!s || !levels) && !rs && !ls) { this.#empty(why || t('Liquidation levels are loading.')); return; }
+    // The price from the chart, else from the levels: the one series', the left half's, or the right half's where only it stands.
+    const live = dollarPriceOf(state), price = live > 0 ? live : s && levels ? src.lastPriceOf(levels) : ls && lset.levels ? src.lastPriceOf(lset.levels) : rs && right?.levels ? src.lastPriceOf(right.levels) : NaN;
     if (!(price > 0)) { this.#empty(t('Liquidation levels are loading.')); return; }
     this.#summary.hidden = false; this.#ranges.hidden = false; this.#pulse.hidden = false;
 
@@ -243,17 +253,33 @@ export class LiqPane {
 
     // The foot's note: under a split of liquidations beside stops both are drawn (in halves, or added up), so it says both; a fallback says so.
     const both = pair?.split === 'kinds' ? narrowView(pair) : null;
-    const note = { src: both ? { ...src.setOf(both), takesState: src.takesState } : src, view: both ?? view, first: fallback ? narrowNote(pair!.split === 'kinds' ? kindName('both') : groupName('all')) : '' };
+    // Three columns are the map's alone, whatever the room here (`mapOnlyFor`); a split too narrow for halves says so (`narrowFor`).
+    const note = { src: both ? { ...src.setOf(both), takesState: src.takesState } : src, view: both ?? view, first: fallback ? (columnOnly(pair!) ? mapOnlyFor() : narrowFor(pair!)) : '' };
     if (pair && halves && right) {
-      // The summary weighs the one series (the left half) where it stands; else it goes, and the foot says why beside the right half's note.
-      if (s && levels) this.#paintSummary(s, levels, price, lo, hi, view, { ...note, last: right.ordersAbsent() && !note.src.ordersAbsent() ? ordersAbsent() : '' });
+      // The summary weighs the one series where it stands (the left half, or under a split of traders everyone's, which it then names: under
+      // +PnL | −PnL the two halves added up); else it goes, and the foot says why beside the right half's note. The foot names the groups whose
+      // orders are missing and the halves standing on another snapshot than the newest (Sol, review 2026-11-27).
+      const trader = traderSplit(pair.split), drawn = [...new Map([src, lset, right].map(set => [set, set] as const)).values()];
+      const said = note.src.ordersAbsent() ? note.src.view.group : null, missing = [...new Set(drawn.filter(set => set.ordersAbsent()).map(set => set.view.group))].filter(group => group !== said);
+      const last = [...missing.map(group => ordersAbsent(group)), ...(trader ? [snapshotGap(drawn)] : [])].filter(Boolean).join(' · ');
+      if (s && levels) this.#paintSummary(s, levels, price, lo, hi, view, { ...note, last, who: trader ? groupName('all') : '' });
       else {
+        // The one series not there: the summary goes, and the foot says why beside the note of each half that stands, the left one too where it
+        // is a set of its own (+PnL | −PnL), never of a half that does not (with everyone's order file missing only the +PnL half can stand:
+        // reading the right half's levels there threw).
         this.#summary.hidden = true;
         const late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
-        this.#foot.textContent = `${why} · ${liqNote({ ...right, takesState: 'off' }, right.view, right.levels!.asOf)}${late}`;
+        const standing = [...(!lown && ls && lset.levels ? [lset] : []), ...(rs && right.levels ? [right] : [])];
+        const notes = standing.map(set => liqNote({ ...set, takesState: 'off' }, set.view, set.levels!.asOf));
+        this.#foot.textContent = `${[why, ...notes, last].filter(Boolean).join(' · ')}${late}`;
       }
       this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
-      this.#paintHalves(ctx, p, pair, s && levels && prof ? { s, levels, prof, tprof, why: '' } : { why }, right, rs ? { s: rs, levels: right.levels!, why: '' } : { why: rWhy }, step, price, lo, hi, yOf, xR, mid, W, H);
+      // The left half from the left column's set (resolved above), with its own take profits where it is a set of its own, as the right half has.
+      const lprof = lown ? prof : ls ? liqProfile(ls, step, lo, hi, price) : null;
+      const takesOf = (of: LiqView, st: LiqStanding | null): LiqProfile | null => { const tk = st && src.takesStateOf(of) === 'ready' ? src.takesStandingOf(of) : null; return tk ? liqProfile(tk, step, lo, hi, price) : null; };
+      const ltprof = lown ? tprof : takesOf(pair.left, ls), rtprof = ownTakes(pair) ? takesOf(pair.right, rs) : null;
+      this.#paintHalves(ctx, p, pair, ls && lset.levels && lprof ? { s: ls, levels: lset.levels, prof: lprof, tprof: ltprof, why: '' } : { why: lWhy || why }, right,
+        rs ? { s: rs, levels: right.levels!, tprof: rtprof, why: '' } : { why: rWhy }, step, price, lo, hi, yOf, xR, mid, W, H);
       return;
     }
     if (!s || !levels || !prof) { this.#empty(why || t('Liquidation levels are loading.')); return; }
@@ -280,11 +306,12 @@ export class LiqPane {
    * is (2026-11-19).
    */
   #paintHalves(ctx: CanvasRenderingContext2D, p: Palette, pair: LiqPair, leftHas: { s?: LiqStanding; levels?: LiqLevels; prof?: LiqProfile; tprof?: LiqProfile | null; why: string },
-    right: LiqSet, rightHas: { s?: LiqStanding; levels?: LiqLevels; why: string }, step: number, price: number,
+    right: LiqSet, rightHas: { s?: LiqStanding; levels?: LiqLevels; tprof?: LiqProfile | null; why: string }, step: number, price: number,
     lo: number, hi: number, yOf: (pr: number) => number, xR: number, mid: number, W: number, H: number): void {
-    const prof = leftHas.prof ?? null, tprof = leftHas.tprof ?? null, rprof = rightHas.s ? liqProfile(rightHas.s, step, lo, hi, price) : null, gap = 6, cut = Math.floor((xR - gap) / 2);
+    const prof = leftHas.prof ?? null, tprof = leftHas.tprof ?? null, rprof = rightHas.s ? liqProfile(rightHas.s, step, lo, hi, price) : null, rtprof = rightHas.tprof ?? null, gap = 6, cut = Math.floor((xR - gap) / 2);
+    const lset = leftSet(this.hub.liqLevels, pair);
     const halves = [{ x0: 0, x1: cut }, { x0: cut + gap, x1: xR }] as const;
-    const [left, other] = splitScales({ maxLevel: Math.max(prof?.maxLevel ?? 0, tprof?.maxLevel ?? 0), maxCum: prof?.maxCum ?? 0 }, { maxLevel: rprof?.maxLevel ?? 0, maxCum: rprof?.maxCum ?? 0 }, pair.split === 'kinds');
+    const [left, other] = splitScales({ maxLevel: Math.max(prof?.maxLevel ?? 0, tprof?.maxLevel ?? 0), maxCum: prof?.maxCum ?? 0 }, { maxLevel: Math.max(rprof?.maxLevel ?? 0, rtprof?.maxLevel ?? 0), maxCum: rprof?.maxCum ?? 0 }, sharedScale(pair));
     /** Why a half has nothing, centred in it. */
     const reason = (h: { x0: number; x1: number }, why: string): void => {
       const hw = h.x1 - h.x0;
@@ -299,13 +326,13 @@ export class LiqPane {
     // largest levels keep clear of.
     ctx.save();
     const heads = subNames(pair).map((name, i) => {
-      const h = halves[i as 0 | 1], set = i === 0 ? this.hub.liqLevels : right, lines: string[] = [];
+      const h = halves[i as 0 | 1], set = i === 0 ? lset : right, lines: string[] = [];
       ctx.font = `600 11px ${SANS}`;
       const w = Math.min(h.x1 - h.x0 - 8, ctx.measureText(name).width + 12), keep: Placed[] = [{ y0: 4, y1: 22, x1: h.x0 + 4 + w }];
       if (set.ordersAbsent() && (i === 0 ? leftHas.s : rightHas.s)) {
         ctx.font = `10.5px ${SANS}`;
         const room = h.x1 - h.x0 - 12; let line = '';
-        for (const word of ordersAbsent().split(' ')) { const next = line ? `${line} ${word}` : word; if (line && ctx.measureText(next).width > room) { lines.push(line); line = word; } else line = next; }
+        for (const word of ordersAbsent(set.view.group).split(' ')) { const next = line ? `${line} ${word}` : word; if (line && ctx.measureText(next).width > room) { lines.push(line); line = word; } else line = next; }
         if (line) lines.push(line);
         lines.splice(3);
         keep.push({ y0: 22, y1: 32 + (lines.length - 1) * 13 + 7, x1: h.x0 + 6 + Math.max(...lines.map(l => ctx.measureText(l).width)) });
@@ -325,7 +352,7 @@ export class LiqPane {
     if (rightHas.s && rightHas.levels && rprof) {
       this.#paintMountains(ctx, p, rprof, step, price, yOf, b.x1, bw, mid, other.maxCum);
       const placedB = this.#paintMilestones(ctx, p, rightHas.s, price, yOf, b.x1, b.x0, heads[1]!.keep);
-      this.#paintBars(ctx, p, rprof, step, rightHas.levels, yOf, b.x1, bw, H, placedB, null, other.maxLevel, b.x0, rightHas.s);
+      this.#paintBars(ctx, p, rprof, step, rightHas.levels, yOf, b.x1, bw, H, placedB, rtprof, other.maxLevel, b.x0, rightHas.s);
     } else reason(b, rightHas.why || t('Liquidation levels are loading.'));
     // The divider, and each half's caption at its top, with the lines under it.
     ctx.save();
@@ -348,12 +375,12 @@ export class LiqPane {
       // two groups (both say "Liq + stops" there), and both say less where the ladder is too short for the two whole (`probeDetail`: a
       // 320 x 568 phone's 253 px ladder held two 150 to 170 px boxes one over the other).
       const leftReads = !!(leftHas.s && leftHas.levels && prof);
-      const reads = [leftHas.s && leftHas.levels && prof ? this.#probeReading(ctx, p, leftHas.s, leftHas.levels, prof, step, price, yOf, xR, W, H, this.hub.liqLevels, true) : null,
+      const reads = [leftHas.s && leftHas.levels && prof ? this.#probeReading(ctx, p, leftHas.s, leftHas.levels, prof, step, price, yOf, xR, W, H, lset, true) : null,
         rightHas.s && rightHas.levels && rprof ? this.#probeReading(ctx, p, rightHas.s, rightHas.levels, rprof, step, price, yOf, xR, W, H, right, !leftReads) : null] as const;
       const y = reads[0]?.y ?? reads[1]?.y;
       if (y !== undefined) {
-        const names = pair.split === 'groups' ? [groupName(pair.left.group), groupName(pair.right.group)] as const : [null, null] as const, wrapAt = probeWrap(xR);
-        const linesOf = (i: 0 | 1, detail: number): InfoLine[] | null => { const read = reads[i]; return read ? probeBoxLines(read.facts, { detail, whose: pair.split === 'groups' ? names[i] : null }) : null; };
+        const trader = traderSplit(pair.split), names = trader ? [groupName(pair.left.group), groupName(pair.right.group)] as const : [null, null] as const, wrapAt = probeWrap(xR);
+        const linesOf = (i: 0 | 1, detail: number): InfoLine[] | null => { const read = reads[i]; return read ? probeBoxLines(read.facts, { detail, whose: trader ? names[i] : null }) : null; };
         const sizeOf = (lines: InfoLine[] | null): BoxSize | null => lines ? measureInfoBox(ctx, lines, wrapAt) : null, measured: [BoxSize | null, BoxSize | null][] = [];
         const sizesAt = (d: number): [BoxSize | null, BoxSize | null] => measured[d] ??= [sizeOf(linesOf(0, d)), sizeOf(linesOf(1, d))];
         const detail = probeDetail(sizesAt, xR, H, PROBE_LEAST);
@@ -367,13 +394,15 @@ export class LiqPane {
    * The summary: the longs that would go below and the shorts above within the range, weighed against each other. The figures and the verdict
    * in the page's units (app/units.ts: in coins each bin over its own price); the balance bar by the dollars, as the ladder's bars are.
    */
-  #paintSummary(s: LiqStanding, levels: LiqLevels, price: number, lo: number, hi: number, view: LiqView, note?: { src: Parameters<typeof liqNote>[0]; view: LiqView; first: string; last?: string }): void {
+  #paintSummary(s: LiqStanding, levels: LiqLevels, price: number, lo: number, hi: number, view: LiqView, note?: { src: Parameters<typeof liqNote>[0]; view: LiqView; first: string; last?: string; who?: string }): void {
     const within = (st: LiqStanding): [number, number] => [Math.max(0, standingBelow(st, 'long', price) - standingBelow(st, 'long', lo)), Math.max(0, standingBelow(st, 'short', hi) - standingBelow(st, 'short', price))];
     const [usdLongs, usdShorts] = within(s), [longs, shorts] = inCoins() ? within(standingSaid(s, true)) : [usdLongs, usdShorts];
     this.#longUsd.textContent = amount(longs); this.#shortUsd.textContent = amount(shorts);
     const total = usdLongs + usdShorts, share = total > 0 ? usdLongs / total : 0.5;
     this.#balanceLong.style.flexGrow = String(share); this.#balanceShort.style.flexGrow = String(1 - share);
-    this.#within.textContent = t('Within ±{pct} of {price}', { pct: pctText(this.#range), price: fmtPrice(price) });
+    // Whose it weighs where that is not what the halves under it say (everyone's above +PnL | −PnL halves: the two added up).
+    const span = t('Within ±{pct} of {price}', { pct: pctText(this.#range), price: fmtPrice(price) });
+    this.#within.textContent = note?.who ? `${note.who} · ${span}` : span;
     // Take profits alone: their own names, the order sides' colours (the buys below in the rising colour), bids against asks.
     const alone = levels.kind === 'takes', below = alone ? sideTitle('takes', 'long') : t('Longs'), above = alone ? sideTitle('takes', 'short') : t('Shorts');
     if (this.#longLabel.textContent !== below) this.#longLabel.textContent = below;

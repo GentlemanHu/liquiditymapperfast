@@ -446,15 +446,15 @@ test('where the server has no profitable orders (404 or 503) they are not availa
     s.src.ensure(BTC, () => {}, stopsOnly); await tick(); s.src.ensure(BTC, () => {}, stopsOnly); await tick();
     assert.equal(s.src.state, 'missing', String(answer.status)); assert.equal(s.src.missing(), 'profitable-orders');
     assert.equal(s.src.levels, null, 'nothing drawn for them');
-    assert.equal(liqWhy(s.src, null), ordersAbsent());
+    assert.equal(liqWhy(s.src, null), ordersAbsent('profitable'));
     assert.ok(!s.asked.some(a => a.url === U.triggers), 'and never everyone\'s in their place');
     // Liq + stops + take profits: their liquidations alone are drawn, the rest is said, nothing borrowed.
     const all = view({ liq: true, stops: true, takes: true, group: 'profitable' });
     s.src.ensure(BTC, () => {}, all); await tick();
     assert.equal(s.src.state, 'ready'); assert.equal(s.src.levels!.kind, 'liq'); assert.deepEqual([...s.src.levels!.k], [7]);
     assert.ok(s.src.ordersAbsent()); assert.equal(s.src.takes, null); assert.equal(s.src.takesState, 'missing');
-    assert.ok(liqNote(s.src, all, AS_OF).includes(ordersAbsent()), 'the note under the legend says it');
-    assert.deepEqual(columnNotes(all, true, false, s.src.ordersAbsent()), [{ text: ordersAbsent(), role: 'warn' }], 'and the column\'s heading, as a warning');
+    assert.ok(liqNote(s.src, all, AS_OF).includes(ordersAbsent('profitable')), 'the note under the legend says it');
+    assert.deepEqual(columnNotes(all, true, false, s.src.ordersAbsent()), [{ text: ordersAbsent('profitable'), role: 'warn' }], 'and the column\'s heading, as a warning');
     // Everyone's view is untouched by it.
     s.src.ensure(BTC, () => {}, view({ liq: true, stops: true })); await tick();
     assert.equal(s.src.levels!.kind, 'both'); assert.ok(!s.src.ordersAbsent());
@@ -637,10 +637,10 @@ test('the column\'s heading after its figures: the group where the button had no
   assert.deepEqual(texts(columnNotes({ liq: false, stops: true, takes: false, group: 'profitable' }, false, true)), ['+PnL traders', 'Take profits not included'], "the profitable traders' stops are theirs too");
   // A split chosen with no room for it says so first, a note; a group's orders missing is a warning, last.
   assert.deepEqual(columnNotes(profitable, false, true, true, 'Too narrow to split: Liq + stops'), [{ text: 'Too narrow to split: Liq + stops', role: 'note' }, { text: '+PnL traders', role: 'name' },
-    { text: 'Take profits not included', role: 'note' }, { text: ordersAbsent(), role: 'warn' }]);
+    { text: 'Take profits not included', role: 'note' }, { text: ordersAbsent('profitable'), role: 'warn' }]);
   // A drawn split: whose both columns are (a name), what both add up under Everyone | +PnL (a name), then the notes.
   const kinds = splitPair({ liq: true, stops: true, takes: true, group: 'profitable', split: 'kinds' }, true)!, groups = splitPair({ liq: true, stops: true, takes: false, group: 'all', split: 'groups' }, true)!;
-  assert.deepEqual(splitNotes(kinds, true, true), [{ text: '+PnL traders', role: 'name' }, { text: 'Take profits not included', role: 'note' }, { text: ordersAbsent(), role: 'warn' }]);
+  assert.deepEqual(splitNotes(kinds, true, true), [{ text: '+PnL traders', role: 'name' }, { text: 'Take profits not included', role: 'note' }, { text: ordersAbsent('profitable'), role: 'warn' }]);
   assert.deepEqual(splitNotes(groups, false, false), [{ text: 'Liquidation and stop levels', role: 'name' }], 'Everyone | +PnL: what both curves add up');
 });
 
@@ -961,7 +961,7 @@ test('a 404 or 503 for the profitable traders\' orders after a good answer drops
     lane = laneRows(s.src, 'levels', s.src.levels!, SCREEN, PH, lane);
     assert.equal(lane.rows.find(r => r.p0 === 80), undefined, `${status}: their stops gone from the levels' lane`);
     s.src.ensure(BTC, () => {}, view({ liq: false, stops: true, group: 'profitable' }));
-    assert.equal(s.src.state, 'missing'); assert.equal(liqWhy(s.src, null), ordersAbsent(), `${status}: stops alone say why`);
+    assert.equal(s.src.state, 'missing'); assert.equal(liqWhy(s.src, null), ordersAbsent('profitable'), `${status}: stops alone say why`);
     // Asked again after the wait: still not available while the answer is out, and after a failed read.
     mine = null; s.at(s.now() + 6 * MIN); s.src.ensure(BTC, () => {}, all);
     assert.ok(s.src.ordersAbsent(), `${status}: while asked again`);
@@ -1047,7 +1047,7 @@ test('the Depth pane\'s Range summary says the profitable traders\' orders are m
   const both = view({ liq: true, stops: true, group: 'profitable' });
   await r.ask(both, r.now);
   const s = r.h.series(r.day, r.now, both), mine = held(both, s.rows, s.ordersAbsent), lines = summary.lines(sel, mine, true, mine.key, r.now);
-  assert.ok(lines.some(l => l.key === 'dp-absent' && l.cells[0] === ordersAbsent()), 'said beside what is summed');
+  assert.ok(lines.some(l => l.key === 'dp-absent' && l.cells[0] === ordersAbsent('profitable')), 'said beside what is summed');
   assert.ok(lines.some(l => l.key === 'dp-grid'), 'their liquidations summed');
   const alone = held(MINE_STOPS, [], true), none = summary.lines(sel, alone, true, alone.key, r.now);
   assert.ok(none.some(l => l.key === 'dp-absent'), 'stops alone: said');
@@ -1400,7 +1400,7 @@ test('a split asks for both columns\' files together, each once, and the right c
   absent.src.ensure(BTC, () => {}, kinds.left, kinds.right); await tick(); absent.src.ensure(BTC, () => {}, kinds.left, kinds.right); await tick();
   assert.equal(absent.src.state, 'ready'); assert.deepEqual([...absent.src.levels!.k], [7], 'left: their liquidations');
   assert.equal(absent.src.right!.state, 'missing'); assert.equal(absent.src.right!.missing(), 'profitable-orders'); assert.equal(absent.src.right!.levels, null);
-  assert.equal(liqWhy(absent.src.right!, null), ordersAbsent(), 'right: not available yet');
+  assert.equal(liqWhy(absent.src.right!, null), ordersAbsent('profitable'), 'right: not available yet');
   assert.ok(!absent.asked.some(a => a.url === U.triggers), 'everyone\'s orders never asked for in their place');
   // No split again: no right column, nothing more asked.
   const before = absent.asked.length;
@@ -1425,10 +1425,10 @@ test('every pane asks for a split the same way: the map and the Liq tab asking i
   for (const f of ['src/app/panes/heat-pane.ts', 'src/app/panes/liq-pane.ts']) {
     const src = read(f);
     assert.match(src, /liveAsk\((?:state|this\.store\.state)\.liqLevels\)/, f);
-    // Every ask passes the one series and the right column of the same ask, never a view of its own.
+    // Every ask passes the one series, the right column and the columns drawn from sets of their own of the same ask, never a view of its own.
     const asks = src.match(/\.ensure\(currentCoin\(\)[^;]*;/g) ?? [];
     assert.equal(asks.length, 1, `${f}: one place that asks`);
-    assert.match(asks[0]!, /, (?:ask|a)\.view, (?:ask|a)\.right\)/, f);
+    assert.match(asks[0]!, /, (?:ask|a)\.view, (?:ask|a)\.right, (?:ask|a)\.also\)/, f);
   }
 });
 
@@ -1547,7 +1547,7 @@ test('Sol 2 (P2): the phone\'s right half says the profitable traders\' stops ar
     const right = t.src.right!;
     assert.equal(right.state, 'ready', 'their liquidations stand'); assert.equal(right.ordersAbsent(), true);
     assert.equal(t.page.text('liq-title'), 'Everyone | +PnL');
-    assert.ok((t.page.text('liq-foot') ?? '').includes(ordersAbsent()), `the foot says so: ${t.page.text('liq-foot')}`);
+    assert.ok((t.page.text('liq-foot') ?? '').includes(ordersAbsent('profitable')), `the foot says so: ${t.page.text('liq-foot')}`);
     assert.equal(t.page.text('liq-usd long'), '$200', 'the summary is everyone\'s, the left half');
   } finally { t.done(); }
 });

@@ -59,14 +59,14 @@ export function stripeBoxLines(row: LiqRow, kind: LevelsKind, price: number, sta
  * traders' levels), as `stripeBoxLines` writes it from that set alone, its group named where `whose` gives one; where the set's stop and
  * take-profit orders are not on the server (the profitable traders'), it says so under them, never anything of everyone's in their place.
  */
-export function setBoxLines(row: LiqRow, set: Pick<LiqSet, 'levels' | 'standing' | 'partStandings' | 'ordersAbsent'> & Partial<Pick<LiqSet, 'taken'>>, price: number, shown: (side: 'long' | 'short') => boolean, whose: string | null = null): InfoLine[] {
+export function setBoxLines(row: LiqRow, set: Pick<LiqSet, 'view' | 'levels' | 'standing' | 'partStandings' | 'ordersAbsent'> & Partial<Pick<LiqSet, 'taken'>>, price: number, shown: (side: 'long' | 'short') => boolean, whose: string | null = null): InfoLine[] {
   const kind = set.levels?.kind;
   if (!kind) return [];
   // In the page's units (app/units.ts): in coins the row, the standing and the parts each bin over its own price.
   const coins = inCoins(), standing = set.standing(), parts = kind === 'both' ? set.partStandings() : null;
   const said = coins && set.levels ? rowInCoins(set.levels, set.taken?.() ?? null, row) : row;
   const lines = stripeBoxLines(row, kind, price, standing ? standingSaid(standing, coins) : null, parts ? partsSaid(parts, coins) : null, shown, whose, said);
-  return set.ordersAbsent() ? [...lines, { text: ordersAbsent(), color: 'muted', wrap: true, rule: true }] : lines;
+  return set.ordersAbsent() ? [...lines, { text: ordersAbsent(set.view.group), color: 'muted', wrap: true, rule: true }] : lines;
 }
 
 /**

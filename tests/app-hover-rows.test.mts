@@ -214,7 +214,9 @@ test('the map draws these boxes: the profile from its row and band, the band fro
   assert.match(body('#paintLiqColumnMirror'), /binsBetween\(set\.levels, side, row\.kLo, row\.kHi, levels\)/);
   // In coins the same bins over their own prices (app/units.ts): the levels the card counts are the set's, or their coin twin.
   assert.match(body('#paintLiqColumnMirror'), /levels = set\.levels && coins \? levelsInCoins\(set\.levels\) : set\.levels/);
-  assert.match(body('#paintLiqSplit'), /mirrorFrame\(ctx, box\.lines, h => liqSubBoxFrame\(at, subs\[at\]\.x0, pw, ph, this\.#liqHeadH, h\)\)/, 'measured as drawn, wrapped to its frame');
+  assert.match(body('#paintLiqSplit'), /mirrorFrame\(ctx, box\.lines, h => liqSubBoxFrame\(at, atSub\.x0, pw, ph, this\.#liqHeadH, h\)\)/, 'measured as drawn, wrapped to its frame');
+  // The sub-column under the pointer, of two or three (Everyone | +PnL | −PnL): its box keeps left of it, as the right half's does.
+  assert.match(body('#paintLiqSplit'), /at = hv\?\.x !== undefined \? subIndexAt\(hv\.x, x0, W, n\) : 0, ms = stands\[at\] \?\? null, mset = sets\[at\] \?\? null, atSub = subs\[at\]!;/);
   // The book's band reaches the verdict the right way round: the bids below the price, the asks above it (`depthBand`'s below and above).
   assert.match(profile, /const G = b\.grid, \{ above, below, loBin, hiBin \} = b;/);
   assert.match(profile, /depthBandLines\(\{ bid: below, ask: above, /);

@@ -248,7 +248,7 @@ test('the map and the Liq tab use these: the keep-out of the corner buttons show
   const overlay = heat.slice(heat.indexOf('  #paintOverlay(state: AppState): void {'), heat.indexOf('  #paintHoverLayer('));
   const price = overlay.indexOf('// The price line'), plates = overlay.indexOf('this.#paintLiqPlates(ctx'), column = overlay.indexOf('if (liqColumnShown(state)) this.#paintLiqColumn');
   assert.ok(price > 0 && plates > price && column > plates, `plates after the price line, before the columns: ${price} ${plates} ${column}`);
-  assert.match(tab, /probeDetail\(/); assert.match(tab, /whose: pair\.split === 'groups'/);
+  assert.match(tab, /probeDetail\(/); assert.match(tab, /const trader = traderSplit\(pair\.split\)/); assert.match(tab, /whose: trader \? names\[i\] : null/);
 });
 
 // Sol's review of the phone polish (2026-11-20): three P2s, each failing on the code before its fix.

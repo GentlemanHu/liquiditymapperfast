@@ -4,7 +4,7 @@
  * (panes/heat-pane.ts, panes/liq-pane.ts) only call what the tests hold.
  */
 import { LANE_MIN_W, type Lane } from './liq-levels.ts';
-import { curveOf, groupName, kindName, type LiqPair, type LiqView } from './liq-view.ts';
+import { columnOnly, curveOf, groupName, kindName, narrowView, type LiqPair, type LiqView } from './liq-view.ts';
 import { takesOf } from './liq-words.ts';
 import { wrapText } from './text-fit.ts';
 
@@ -14,14 +14,16 @@ import { wrapText } from './text-fit.ts';
  */
 export const SPLIT_SUB_W = 100;
 export const SPLIT_COLUMN_W = 2 * SPLIT_SUB_W;
+/** A split column's width: a sub-column a column (three for Everyone | +PnL | −PnL, 300 px). */
+export const splitWidth = (p: Pick<LiqPair, 'mid'>): number => (p.mid ? 3 : 2) * SPLIT_SUB_W;
 
 /**
  * Whether a map pane has room for the split column: the plot it leaves with the unsplit column (`plot`, `columnW` that column's width) keeps
  * at least `floor` once the column widens to `SPLIT_COLUMN_W`. The floor is the plot a desktop keeps before its side columns fold
  * (`MAP_PLOT_FLOOR`): a split that fits never folds one, and one that does not fit draws the column unsplit, with a note.
  */
-export function splitFits(plot: number, columnW: number, floor: number): boolean {
-  return Number.isFinite(plot) && plot - (SPLIT_COLUMN_W - columnW) >= floor;
+export function splitFits(plot: number, columnW: number, floor: number, W = SPLIT_COLUMN_W): boolean {
+  return Number.isFinite(plot) && plot - (W - columnW) >= floor;
 }
 
 /** A sub-column: its left edge and width. */
@@ -32,6 +34,18 @@ export const subAt = (x: number, x0: number, W: number): 0 | 1 => x >= subColumn
 export function subColumns(x0: number, W: number): [Sub, Sub] {
   const half = Math.floor(W / 2);
   return [{ x0, w: half }, { x0: x0 + half, w: W - half }];
+}
+/** `n` sub-columns of a column [x0, x0 + W), equal but the last, which takes what is left (each one's first pixel after the first is a divider). */
+export function subColumnsOf(x0: number, W: number, n: number): Sub[] {
+  if (n === 2) return subColumns(x0, W);
+  const w = Math.floor(W / n);
+  return Array.from({ length: n }, (_, i) => ({ x0: x0 + i * w, w: i === n - 1 ? W - i * w : w }));
+}
+/** Which of `n` sub-columns of a column [x0, x0 + W) the pointer's `x` is on (from each divider on, the column right of it). */
+export function subIndexAt(x: number, x0: number, W: number, n: number): number {
+  const subs = subColumnsOf(x0, W, n);
+  for (let i = n - 1; i > 0; i--) if (x >= subs[i]!.x0) return i;
+  return 0;
 }
 
 /** What a sub-column's bars and curve are measured against: its largest row, and the most its curve reaches. */
@@ -46,6 +60,14 @@ export function splitScales(left: SubScale, right: SubScale, shared: boolean): [
   if (!shared) return [floor(left), floor(right)];
   const one = floor({ maxLevel: Math.max(left.maxLevel, right.maxLevel), maxCum: Math.max(left.maxCum, right.maxCum) });
   return [one, one];
+}
+/** The same for any number of sub-columns (three under Everyone | +PnL | −PnL, on one shared scale). */
+export function splitScalesOf(scales: readonly SubScale[], shared: boolean): SubScale[] {
+  if (scales.length === 2) return splitScales(scales[0]!, scales[1]!, shared);
+  const floor = (s: SubScale): SubScale => ({ maxLevel: Math.max(1, s.maxLevel), maxCum: Math.max(1, s.maxCum) });
+  if (!shared) return scales.map(floor);
+  const one = floor({ maxLevel: Math.max(0, ...scales.map(s => s.maxLevel)), maxCum: Math.max(0, ...scales.map(s => s.maxCum)) });
+  return scales.map(() => one);
 }
 
 /**
@@ -94,15 +116,17 @@ export interface StripePlan {
 }
 export function stripePlan(pair: LiqPair | null, drawn: boolean): StripePlan {
   if (!pair) return { two: false, captions: [], takes: null, whose: [null, null], takesWhose: null, standalone: false };
-  const takes = takesOf(pair.left.group);
   if (pair.split === 'kinds') {
     const whose = (words: string): string => pair.left.group !== 'all' ? `${words} · ${groupName(pair.left.group)}` : words;
-    return { two: true, captions: [whose(kindName('liq')), whose(kindName('stops'))], takes, whose: [null, null], takesWhose: null, standalone: false };
+    return { two: true, captions: [whose(kindName('liq')), whose(kindName('stops'))], takes: takesOf(pair.left.group), whose: [null, null], takesWhose: null, standalone: false };
   }
-  const caption = (v: LiqView): string => `${kindName(curveOf(v))} · ${groupName(v.group)}`;
-  if (!drawn) return { two: false, captions: [caption(pair.left)], takes, whose: [null, null], takesWhose: null, standalone: false };
+  // A split of traders: the take profits' lane is the source's own, everyone's (its one series, `narrowView`), under both of them; the one
+  // lane without room draws everyone's levels too (for the profitable traders beside everyone else, the two lanes added up).
+  const caption = (v: LiqView): string => `${kindName(curveOf(v))} · ${groupName(v.group)}`, takes = takesOf('all'), one = narrowView(pair);
+  // Everyone | +PnL | −PnL is drawn in the map's column only (`columnOnly`): the stripe draws everyone's in one lane, as without room.
+  if (!drawn || columnOnly(pair)) return { two: false, captions: [caption(one)], takes, whose: [null, null], takesWhose: null, standalone: false };
   return { two: true, captions: [caption(pair.left), caption(pair.right)], takes, whose: [groupName(pair.left.group), groupName(pair.right.group)],
-    takesWhose: groupName(pair.left.group), standalone: true };
+    takesWhose: groupName('all'), standalone: true };
 }
 
 /** A rectangle on the plot (px): from `x0` to `x1` across and from `y0` to `y1` down, the far edges outside it. */
@@ -227,21 +251,28 @@ export const ladderSplitFits = (plotW: number): boolean => plotW >= 2 * LADDER_S
  * never folds a side column), else the column. One rule for the frame's own width (heat-pane's `liqColumnW`) and for the layout's question
  * about a width it could give the map (`gutterAt`), so the two never disagree.
  */
-export function liqColumnWidth(o: { shown: boolean; compact: boolean; strip: number; column: number; split: boolean; plotUnsplit: number; floor: number }): number {
+export function liqColumnWidth(o: { shown: boolean; compact: boolean; strip: number; column: number; split: boolean | number; plotUnsplit: number; floor: number }): number {
   if (!o.shown) return 0;
   if (o.compact) return o.strip;
-  return o.split && splitFits(o.plotUnsplit, o.column, o.floor) ? SPLIT_COLUMN_W : o.column;
+  // `split`: the split column's width (`splitWidth`: 300 px for three columns), true for two, or none.
+  const W = o.split === true ? SPLIT_COLUMN_W : o.split || 0;
+  return W > 0 && splitFits(o.plotUnsplit, o.column, o.floor, W) ? W : o.column;
 }
 
 /**
  * Each sub-column's own largest row and the most its curve reaches (`left`, `right`: its profile's; null for a sub-column with nothing to
- * draw), what its heading prints: the left one's largest row counts the take profits' bars beside it (`takes`), as the unsplit column's does.
+ * draw), what its heading prints: a column's largest row counts the take profits' bars beside it (`takes` the left one's, `rightTakes` the right
+ * one's where each column draws its own: liq-view.ts `ownTakes`), as the unsplit column's does.
  * On a shared scale (`splitScales`) the bars are measured against the larger of the two, but each heading still says its own, so a thin
  * column reads as small beside the other, not as a column measured against itself (owner, 2026-11-21: under one LEVEL MAX and CUM MAX
  * printed below "Liquidations", the stops' thin bars looked scaled to the liquidations' figures).
  */
-export function ownScales(left: SubScale | null, takes: SubScale | null, right: SubScale | null): [SubScale | null, SubScale | null] {
-  return [left ? { maxLevel: Math.max(left.maxLevel, takes?.maxLevel ?? 0), maxCum: left.maxCum } : null, right ? { maxLevel: right.maxLevel, maxCum: right.maxCum } : null];
+export function ownScales(left: SubScale | null, takes: SubScale | null, right: SubScale | null, rightTakes: SubScale | null = null): [SubScale | null, SubScale | null] {
+  return [left ? { maxLevel: Math.max(left.maxLevel, takes?.maxLevel ?? 0), maxCum: left.maxCum } : null, right ? { maxLevel: Math.max(right.maxLevel, rightTakes?.maxLevel ?? 0), maxCum: right.maxCum } : null];
+}
+/** The same for any number of sub-columns, each with the take profits beside its own curve (`takes[i]`, null where it has none). */
+export function ownScalesOf(profs: readonly (SubScale | null)[], takes: readonly (SubScale | null)[]): (SubScale | null)[] {
+  return profs.map((p, i) => p ? { maxLevel: Math.max(p.maxLevel, takes[i]?.maxLevel ?? 0), maxCum: p.maxCum } : null);
 }
 
 /** One sub-column's heading as `splitHeads` lays it out: its own maxima, each a line or two (its name is on the column's button, over it). */
@@ -262,6 +293,14 @@ export function splitHeads(measure: (text: string) => number, o: { maxima: reado
   const across = o.across ? wrap(o.across, o.wholeRoom) : [];
   const tall = (sub: SubHead): number => sub.scale.length;
   return { subs, across, rows: Math.max(tall(subs[0]), tall(subs[1])) + across.length };
+}
+/** The same for any number of sub-columns (`maxima[i]` each one's, null for one with nothing to draw). */
+export function splitHeadsOf(measure: (text: string) => number, o: { maxima: readonly (readonly [string, string] | null)[]; across: string | null; subRoom: number; wholeRoom: number }):
+  { subs: SubHead[]; across: string[]; rows: number } {
+  const wrap = (text: string, room: number): string[] => wrapText(measure, text, room, 2);
+  const subs = o.maxima.map(m => ({ scale: (m ?? []).flatMap(line => wrap(line, o.subRoom)) }));
+  const across = o.across ? wrap(o.across, o.wholeRoom) : [];
+  return { subs, across, rows: Math.max(0, ...subs.map(sub => sub.scale.length)) + across.length };
 }
 
 /**

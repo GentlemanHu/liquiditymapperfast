@@ -278,7 +278,7 @@ export class DepthRangeSummary {
     if (held.view && takesBeside(held.view) && !held.ordersAbsent) lines.push(note('dp-takes', t('Take profits are drawn as a dashed line and not counted here.')));
     // The profitable traders' orders the view shows are not on the server for some of what the pane drew: said, beside what is summed (their
     // liquidations alone for Liq + stops), and not as a selection without snapshots (Sol, review 2026-11-19, round 2).
-    if (held.ordersAbsent) lines.push(note('dp-absent', ordersAbsent()));
+    if (held.ordersAbsent) lines.push(note('dp-absent', ordersAbsent(group)));
     if (!s.rows.length) {
       if (!held.ordersAbsent || (s.closed > 0 && s.none <= 0)) {
         lines.push(note('dp-empty', s.closed > 0 && s.none <= 0 ? t('This stretch of the liquidation levels\' history is part of Plus.')
