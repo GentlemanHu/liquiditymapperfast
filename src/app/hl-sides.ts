@@ -38,6 +38,8 @@ const FRESH_EVERY_MS = 5 * 60_000, ROLLUP_EVERY_MS = 30 * 60_000;
 const FAILED_WAIT_MS = 60_000;
 /** Days held at most: the ones farthest from the view go first. */
 const DAYS_KEPT = 64;
+/** Fixed groups' files held at most: the ones read longest ago go first. */
+const FIXED_KEPT = 8;
 
 /** A band: its HyperTracker id and its edges in dollars (null: open). */
 export interface HlBand { id: number; lo: number | null; hi: number | null }
@@ -57,6 +59,74 @@ export function sidesUrls(levelsUrl: string): { day: (day: string) => string; ro
   if (!m) return null;
   const base = `${m[1]}/v1/plus/${m[2]}`;
   return { day: day => `${base}/long-short-history/${day}.json`, rollup: `${base}/long-short-history-4h.json` };
+}
+
+/** The service's files of the fixed groups (`fixed.rs`, 2026-11-28) beside the sides': the anchors it holds, a day's group, a Monday's. */
+export function fixedUrls(levelsUrl: string): { index: string; day: (day: string) => string; week: (day: string) => string } | null {
+  const m = /^(.*)\/v1\/([a-z0-9]+)\/liquidations\.json$/.exec(levelsUrl);
+  if (!m) return null;
+  const base = `${m[1]}/v1/plus/${m[2]}`;
+  return { index: `${base}/long-short-fixed.json`, day: day => `${base}/long-short-fixed/${day}.json`, week: day => `${base}/long-short-fixed-week/${day}.json` };
+}
+
+/**
+ * A fixed group's later snapshot: when a page could first show it, and the sides of the wallets that were +PnL and −PnL at the anchor, wherever
+ * their all-time PnL has gone since (HyperTracker sorts every wallet again each snapshot by a PnL that counts its open positions, so a rally
+ * alone moves long holders into +PnL; these groups keep their members). A member that closed is in neither side.
+ */
+export interface HlFixedRow { createdAt: number; fetchedAt: number; pos: HlCell; neg: HlCell }
+/** A fixed group's file: a day's (anchored after a UTC midnight, followed 35 days at every snapshot) or a Monday's (a year, a row per 4 hours). */
+export interface HlFixed { kind: 'day' | 'week'; anchor: number; fetchedAt: number; members: readonly [number, number]; rows: HlFixedRow[] }
+/** The anchors the service holds (each a UTC day's first millisecond) and how many days each kind is followed. */
+export interface HlFixedIndex { day: number[]; week: number[]; follow: readonly [number, number] }
+
+const dayOf = (text: unknown): number | null => typeof text === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(text) && Number.isFinite(Date.parse(`${text}T00:00:00Z`)) ? Date.parse(`${text}T00:00:00Z`) : null;
+
+/** The fixed groups' index, checked; null for any other shape. */
+export function readFixedIndex(raw: unknown): HlFixedIndex | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const file = raw as Record<string, unknown>;
+  const follow = file.followDays;
+  if (file.v !== 1 || !Array.isArray(file.day) || !Array.isArray(file.week) || !Array.isArray(follow) || follow.length !== 2 || !follow.every(n => typeof n === 'number' && n > 0)) return null;
+  const days = (list: unknown[]): number[] => list.map(dayOf).filter((d): d is number => d !== null).sort((a, b) => a - b);
+  return { day: days(file.day), week: days(file.week), follow: [follow[0] as number, follow[1] as number] };
+}
+
+/** A fixed group's file, checked (rows that are not whole left out); null for any other shape. */
+export function readFixedFile(raw: unknown): HlFixed | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const file = raw as Record<string, unknown>;
+  const anchor = dayOf(file.anchor), members = file.members;
+  if (file.v !== 1 || (file.kind !== 'day' && file.kind !== 'week') || anchor === null || !sameList(file.cell, CELL) || !Array.isArray(file.rows)
+    || typeof file.fetchedAt !== 'number' || !Array.isArray(members) || members.length !== 2 || !members.every(n => typeof n === 'number' && n >= 0)) return null;
+  const rows: HlFixedRow[] = [];
+  for (const row of file.rows) {
+    if (!Array.isArray(row) || row.length !== 5) continue;
+    const [, createdAt, fetchedAt] = row, pos = cellOf(row[3]), neg = cellOf(row[4]);
+    if (typeof createdAt !== 'number' || typeof fetchedAt !== 'number' || !Number.isFinite(fetchedAt) || !pos || !neg) continue;
+    rows.push({ createdAt, fetchedAt, pos, neg });
+  }
+  rows.sort((a, b) => a.fetchedAt - b.fetchedAt);
+  return { kind: file.kind, anchor, fetchedAt: file.fetchedAt, members: [members[0] as number, members[1] as number], rows };
+}
+
+/** The Monday (00:00 UTC) at or before `t` (1970-01-01 was a Thursday). */
+export const mondayOf = (t: number): number => { const d = Math.floor(t / DAY); return (d - (((d + 3) % 7) + 7) % 7) * DAY; };
+
+/**
+ * The fixed group a view of [t0, t1] reads: for a view of up to `HL_MAX_DAYS` days the day's group of its first UTC day, for a wider one the
+ * Monday's at or before its start. Where the service holds none there (a gap, before its history), the latest one before the view whose
+ * following still reaches the view's end, else the earliest inside the view; null when none fits.
+ */
+export function fixedAnchor(t0: number, t1: number, index: HlFixedIndex): { kind: 'day' | 'week'; day: number } | null {
+  const kind = t1 - t0 > HL_MAX_DAYS * DAY ? 'week' : 'day';
+  const list = kind === 'day' ? index.day : index.week, follow = (kind === 'day' ? index.follow[0] : index.follow[1]) * DAY;
+  const want = kind === 'day' ? Math.floor(t0 / DAY) * DAY : mondayOf(t0);
+  if (list.includes(want)) return { kind, day: want };
+  const before = list.filter(d => d <= t0 && d + follow >= t1);
+  if (before.length) return { kind, day: before[before.length - 1]! };
+  const inside = list.find(d => d > t0 && d < t1);
+  return inside === undefined ? null : { kind, day: inside };
 }
 
 const cellOf = (raw: unknown): HlCell | null =>
@@ -102,7 +172,7 @@ const sum = (cells: readonly HlCell[]): HlCell => {
 
 /** One of Hyperliquid's lines: which group it is, its place on the ramp, and its readings with the counts behind each. */
 export interface HlLine {
-  /** `all`, `pos` (+PnL), `neg` (−PnL), or a band: `pnl<id>`, `size<id>`. */
+  /** `all`, `pos` (+PnL), `neg` (−PnL), the fixed groups `posFixed` and `negFixed`, or a band: `pnl<id>`, `size<id>`. */
   key: string;
   /** Its step on the ramp: 0 the least (the most loss, the smallest) to 7 the most. */
   rank: number;
@@ -111,6 +181,8 @@ export interface HlLine {
   /** The cell each point was read from. */
   cells: HlCell[];
   periodMs: number;
+  /** A fixed group's: when its members were written down (the anchor snapshot's `fetchedAt`) and how many there were. */
+  fixed?: { since: number; members: number };
 }
 
 /**
@@ -120,11 +192,13 @@ export interface HlLine {
  */
 export function hlLines(rows: readonly HlRow[], split: HlSplit, unit: HlUnit, periodMs: number): HlLine[] {
   if (split === 'off') return [];
-  const groups: { key: string; rank: number; of: (r: HlRow) => HlCell | null }[] = split === 'groups'
+  // With the groups fixed, +PnL and −PnL come from their own files (hlFixedLines): everyone alone from here.
+  const live = split === 'groups';
+  const groups: { key: string; rank: number; of: (r: HlRow) => HlCell | null }[] = split === 'groups' || split === 'fixed'
     ? [
-      { key: 'pos', rank: 7, of: r => sum(r.pnl.slice(0, 4)) },
+      ...(live ? [{ key: 'pos', rank: 7, of: (r: HlRow) => sum(r.pnl.slice(0, 4)) }] : []),
       ...(unit === 'wallets' ? [{ key: 'all', rank: 4, of: (r: HlRow) => r.all }] : []),
-      { key: 'neg', rank: 0, of: r => sum(r.pnl.slice(4)) },
+      ...(live ? [{ key: 'neg', rank: 0, of: (r: HlRow) => sum(r.pnl.slice(4)) }] : []),
     ]
     : split === 'pnl'
       ? PNL_BANDS.map((b, i) => ({ key: `pnl${b.id}`, rank: 7 - i, of: (r: HlRow) => r.pnl[i] ?? null }))
@@ -136,6 +210,22 @@ export function hlLines(rows: readonly HlRow[], split: HlSplit, unit: HlUnit, pe
       if (cell && long !== null) { points.push({ t: r.fetchedAt, long }); cells.push(cell); }
     }
     return { key, rank, points, cells, periodMs };
+  });
+}
+
+/**
+ * The fixed groups' two lines (`posFixed` +PnL, `negFixed` −PnL) from their file: each later snapshot's long share of the members that hold a
+ * position, by wallets or by dollars, a day's at every snapshot, a Monday's every 4 hours.
+ */
+export function hlFixedLines(file: HlFixed, unit: HlUnit): HlLine[] {
+  const periodMs = file.kind === 'day' ? HL_PERIOD_MS : HL_ROLLUP_MS;
+  return ([['posFixed', 7, 0], ['negFixed', 0, 1]] as const).map(([key, rank, which]) => {
+    const points: LsPoint[] = [], cells: HlCell[] = [];
+    for (const r of file.rows) {
+      const cell = which === 0 ? r.pos : r.neg, long = shareOf(cell, unit);
+      if (long !== null) { points.push({ t: r.fetchedAt, long }); cells.push(cell); }
+    }
+    return { key, rank, points, cells, periodMs, fixed: { since: file.fetchedAt, members: file.members[which] } };
   });
 }
 
@@ -157,6 +247,8 @@ export function hlName(key: string): string {
   if (key === 'all') return t('Everyone');
   if (key === 'pos') return t('+PnL');
   if (key === 'neg') return t('−PnL');
+  if (key === 'posFixed') return t('+PnL, fixed');
+  if (key === 'negFixed') return t('−PnL, fixed');
   const band = bandOf(key);
   if (!band) return key;
   if (band.hi === null) return t('{v} and more', { v: money(band.lo ?? 0) });
@@ -168,6 +260,8 @@ export function hlName(key: string): string {
 export function hlTag(key: string): string {
   if (key === 'all') return t('All');
   if (key === 'pos' || key === 'neg') return hlName(key);
+  if (key === 'posFixed') return t('+PnL');
+  if (key === 'negFixed') return t('−PnL');
   const band = bandOf(key);
   if (!band) return key;
   if (key.startsWith('size')) return money(band.lo ?? 0);
@@ -200,6 +294,9 @@ const dayText = (day: number): string => new Date(day).toISOString().slice(0, 10
 export class HlSides {
   #days = new Map<number, Held>();
   #rollup: Held | null = null;
+  /** The fixed groups' index and the group files read (the newest few). */
+  #fixedIndex: { index: HlFixedIndex | null; at: number; ok: boolean } | null = null;
+  #fixedFiles = new Map<string, { file: HlFixed | null; at: number; ok: boolean }>();
   #asking = new Set<string>();
   #refused = false;
   constructor(private fetch: LiqFetch = linkedWebFetch, private pass: (now: number) => string | null = () => '', private levelsUrl: () => string = liqLevelsUrl) {}
@@ -234,6 +331,47 @@ export class HlSides {
       const rows = answer.status >= 200 && answer.status < 300 ? readSidesRows(answer.body) : null;
       keep({ rows: rows ?? kept, at: now, ok: rows !== null });
     }, () => keep({ rows: kept, at: now, ok: false })).finally(() => { this.#asking.delete(key); changed(); });
+  }
+
+  /**
+   * Ask for the fixed group a view of [t0, t1] reads (`fixedAnchor`): the index every five minutes, then that group's file, again every five
+   * minutes while the service still follows the group and once after; `changed` is called when an answer lands.
+   */
+  ensureFixed(t0: number, t1: number, now: number, changed: () => void): void {
+    const urls = fixedUrls(this.levelsUrl()), pass = this.pass(now);
+    if (!urls || pass === null || this.#refused) return;
+    const kept = this.#fixedIndex;
+    this.#askRaw('fixed-index', urls.index, pass, now, FRESH_EVERY_MS, kept, raw => {
+      const index = raw === undefined ? null : readFixedIndex(raw);
+      this.#fixedIndex = { index: index ?? kept?.index ?? null, at: now, ok: index !== null };
+    }, changed);
+    const index = this.#fixedIndex?.index, pick = index && fixedAnchor(t0, t1, index);
+    if (!index || !pick) return;
+    const key = `${pick.kind}:${pick.day}`, held = this.#fixedFiles.get(key) ?? null;
+    const following = now < pick.day + (pick.kind === 'day' ? index.follow[0] : index.follow[1]) * DAY + 3_600_000;
+    const url = pick.kind === 'day' ? urls.day(dayText(pick.day)) : urls.week(dayText(pick.day));
+    this.#askRaw(`fixed:${key}`, url, pass, now, following ? FRESH_EVERY_MS : Infinity, held, raw => {
+      const file = raw === undefined ? null : readFixedFile(raw);
+      this.#fixedFiles.delete(key);
+      this.#fixedFiles.set(key, { file: file ?? held?.file ?? null, at: now, ok: file !== null });
+      for (const old of [...this.#fixedFiles.keys()].slice(0, Math.max(0, this.#fixedFiles.size - FIXED_KEPT))) this.#fixedFiles.delete(old);
+    }, changed);
+  }
+
+  /** The fixed group a view of [t0, t1] reads, once its file is held; null before (or where there is none). */
+  fixed(t0: number, t1: number): HlFixed | null {
+    const index = this.#fixedIndex?.index, pick = index && fixedAnchor(t0, t1, index);
+    return pick ? this.#fixedFiles.get(`${pick.kind}:${pick.day}`)?.file ?? null : null;
+  }
+
+  /** A file other than the sides': its JSON (undefined when it could not be had) handed to `keep`. */
+  #askRaw(key: string, url: string, pass: string, now: number, every: number, held: { at: number; ok: boolean } | null, keep: (raw: unknown) => void, changed: () => void): void {
+    if (this.#asking.has(key) || (held && now - held.at < (held.ok ? every : FAILED_WAIT_MS))) return;
+    this.#asking.add(key);
+    void this.fetch(url, pass).then(answer => {
+      if (isRefusal(answer)) { this.#refused = true; return; }
+      keep(answer.status >= 200 && answer.status < 300 ? answer.body : undefined);
+    }, () => keep(undefined)).finally(() => { this.#asking.delete(key); changed(); });
   }
 
   /** The rows a view of [t0, t1] draws (with those in force at its start), oldest first, once each, and the period they hold for. */
