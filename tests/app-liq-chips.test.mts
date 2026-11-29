@@ -156,18 +156,23 @@ test('the kinds drop their marks only where their words would not fit beside the
   assert.ok(!/:lang\(/.test(css), 'no rule by language: the next translation would break it');
 });
 
-test('held sideways, the kinds and the range keep apart: measured, the verdict\'s words go first, then the range takes a row of its own', async () => {
+test('held sideways, the kinds and the range keep apart: measured, the kinds close up, then the verdict\'s words go, then the range takes a row of its own', async () => {
   const fs = await import('node:fs');
   const tab = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8'), css = fs.readFileSync('src/app/mobile.css', 'utf8');
   assert.ok(tab.includes('new ResizeObserver(() => this.#fitRow()).observe(who);'), 'a new width of the whole row measures again');
-  assert.ok(tab.includes("root.classList.toggle('crowded', true);\n    if (room() < ROW_ROOM) root.classList.toggle('stacked', true);"));
+  // The verdict is the leading side's line: the second to go (the kinds closing up kept it in the text-mode frame at 667 px).
+  assert.ok(tab.includes("const FIT_STEPS = ['compact', 'crowded', 'stacked'] as const;"));
+  assert.ok(tab.includes('for (const step of FIT_STEPS) { if (!(room() < ROW_ROOM)) return; root.classList.toggle(step, true); }'));
   const L = 'html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"])';
   assert.ok(css.includes(`${L} .liq-verdict { min-width: 12ch; }`), 'measured with room for the verdict before its numbers come');
+  assert.ok(css.includes(`${L} .pane.liq.compact:not(.stacked) .liq-mark { display: none; }`));
   assert.ok(css.includes(`${L} .pane.liq.crowded:not(.stacked) .liq-verdict > :is(.liq-whose, .liq-ratio) { display: none; }`), 'the screen reader\'s line stays');
   assert.ok(css.includes(`${L} .pane.liq.stacked .liq-meta { grid-row: 3;`));
   assert.ok(css.includes(`${L}:has(> .pane.liq.stacked) { grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto; }`));
   // The summary's side names, where the amounts would not fit beside them: measured on a new size and as the figures change, read aloud still.
   assert.ok(tab.includes('    this.#lastPaint = 0; this.invalidate();\n    this.#fitSummary(true);\n'));
-  assert.ok(tab.includes('const cut = [this.#longUsd.parentElement, this.#shortUsd.parentElement].some(side => !!side && side.scrollWidth > side.clientWidth + 1);'), 'each side measured, not the row');
+  // Each side by its words' boxes: the shorts' side is set to its end and spills to the left, which a scroll width never counts.
+  assert.ok(tab.includes('return [...side.children].some(word => { const b = word.getBoundingClientRect(); return b.left < r.left - 1 || b.right > r.right + 1; });'));
+  assert.ok(!tab.includes('side.scrollWidth > side.clientWidth'));
   assert.ok(css.includes('.liq-sum.tight .liq-side small { position: absolute; width: 1px; height: 1px;'));
 });

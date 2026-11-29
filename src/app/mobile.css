@@ -500,14 +500,14 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta .liq-range button { flex: none; width: 46px; }
 /* The verdict holds room for its words before the numbers come, so the row's fit (`#fitRow`) is measured with it. */
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-verdict { min-width: 12ch; }
-/* Too little room for the kinds and the range on one row (the pane measures it: `#fitRow`): the verdict's words go first (the summary under
-   the range gives both totals; the screen reader's line stays) and the kinds close up; still too little, the range takes a row of its own
-   under the kinds, the verdict back. */
+/* Too little room for the kinds and the range on one row (the pane measures it: `#fitRow`): first the kinds close up (compact); then the
+   verdict's words go (crowded: the summary under the range gives both totals; the screen reader's line stays); still too little, the range
+   takes a row of its own under the kinds (stacked), the kinds and the verdict whole again. */
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-what { gap: 4px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-what .liq-chip { padding: 0 3px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-mark { display: none; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-verdict { min-width: 0; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-verdict > :is(.liq-whose, .liq-ratio) { display: none; }
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-what { gap: 4px; }
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-what .liq-chip { padding: 0 3px; }
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-mark { display: none; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]):has(> .pane.liq.stacked) { grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]):has(> .pane.liq.stacked) .pane.heat, html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]):has(> .pane.liq.stacked) > .dock-grip { grid-row: 5 / -1; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-meta { grid-row: 3; justify-self: stretch; padding: 0 var(--ph-edge) 5px; }

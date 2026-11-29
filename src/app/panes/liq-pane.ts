@@ -29,6 +29,8 @@ const RANGE_KEY = 'hlm-liq-range';
 const AXIS = 60, PAD = 12, ROW_PX = 4;
 /** The room held sideways between the kinds and the range for them to share a row: the verdict's numbers change its width a little. */
 const ROW_ROOM = 20;
+/** What gives way, in turn, where the kinds and the range would not share that row (`#fitRow`). */
+const FIT_STEPS = ['compact', 'crowded', 'stacked'] as const;
 /** The fewest ms between two drawings: the price ticks many times a second, the levels change every half hour. */
 const PAINT_MS = 200;
 /** How far from the price the milestones are marked, as fractions: those that fit the range and stand apart. */
@@ -288,18 +290,18 @@ export class LiqPane {
   /**
    * Held sideways the kinds and the range share one row across the map and the tab (main's grid: the pane is display: contents there).
    * Where they would run into each other (at 568 px in every language; at 667 px in the longer ones, Turkish in the text-mode frame by
-   * 67 px), the verdict goes first (the summary under the range gives both totals) and the kinds close up; still too little room, the
-   * range takes a row of its own, the verdict back. Measured on a new size or once the fonts load, never by width or language: the
-   * verdict holds room for its words before the numbers come (its `min-width`), and the room asked for leaves them some to change.
+   * 67 px), first the kinds close up (`compact`: their marks go); then the verdict's words go (`crowded`: the summary under the range
+   * gives both totals); still too little room, the range takes a row of its own (`stacked`), the kinds and the verdict whole again. The
+   * verdict is the leading side's line, so it is the second to go (the kinds closing up kept it in the text-mode frame at 667 px).
+   * Measured on a new size or once the fonts load, never by width or language: the verdict holds room for its words before the numbers
+   * come (its `min-width`), and the room asked for leaves them some to change.
    */
   #fitRow(): void {
     const root = this.root;
-    root.classList.toggle('crowded', false); root.classList.toggle('stacked', false);
+    for (const step of FIT_STEPS) root.classList.toggle(step, false);
     if (document.documentElement?.dataset.layout !== 'phone-landscape' || !this.#what.getBoundingClientRect().width) return;
     const room = (): number => this.#meta.getBoundingClientRect().left - this.#what.getBoundingClientRect().right;
-    if (!(room() < ROW_ROOM)) return;
-    root.classList.toggle('crowded', true);
-    if (room() < ROW_ROOM) root.classList.toggle('stacked', true);
+    for (const step of FIT_STEPS) { if (!(room() < ROW_ROOM)) return; root.classList.toggle(step, true); }
   }
 
   /** The words for a screen reader: what is shown (a split's name, or what the curve adds up), and whose and where. */
@@ -742,9 +744,15 @@ export class LiqPane {
     const key = `${this.#longUsd.textContent?.length}|${this.#shortUsd.textContent?.length}|${this.#longLabel.textContent}`;
     if (key === this.#sumKey || sum.hidden || !sum.clientWidth) return;
     this.#sumKey = key;
-    // Each side, not the row: a side's box shrinks with the row and its words spill into the balance and the other side, inside the row.
-    const cut = [this.#longUsd.parentElement, this.#shortUsd.parentElement].some(side => !!side && side.scrollWidth > side.clientWidth + 1);
-    if (cut) sum.classList.toggle('tight', true);
+    // Each side, not the row (a side's box shrinks with the row and its words spill into the balance and the other side, inside the row),
+    // and by its words' boxes, not its scroll width: the shorts' side is set to its end, so its words spill to the left, which a scroll
+    // width never counts (squeezed to 30 px, it said 30 while its words ran 76 px out).
+    const spills = (side: HTMLElement | null): boolean => {
+      if (!side) return false;
+      const r = side.getBoundingClientRect();
+      return [...side.children].some(word => { const b = word.getBoundingClientRect(); return b.left < r.left - 1 || b.right > r.right + 1; });
+    };
+    if ([this.#longUsd.parentElement, this.#shortUsd.parentElement].some(spills)) sum.classList.toggle('tight', true);
   }
 
   /** The summary gone (its set not there): its figures and verdict, never the range chips. */
