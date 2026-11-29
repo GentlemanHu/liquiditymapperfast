@@ -116,6 +116,10 @@ export class LiqPane {
   #cells = new Map<WhoCell, HTMLButtonElement>();
   #chips = new Map<WhatChip, HTMLButtonElement>();
   #flash = el('p', { class: 'liq-flash', hidden: true });
+  /** The kinds: Liq, Stops and TP switches, the Liq | Stops chip and the help. */
+  #what = el('div', { class: 'liq-what', role: 'group', ariaLabel: t('Levels') });
+  /** The kinds' words, each measured against its button (`#fitWhat`). */
+  #labels: HTMLElement[] = [];
   #flashTimer = 0;
   /** What the buttons were last drawn from, so they are touched only when it changes. */
   #chipKey = '';
@@ -165,10 +169,12 @@ export class LiqPane {
       });
       who.append(button); this.#cells.set(cell, button);
     }
-    const what = el('div', { class: 'liq-what', role: 'group', ariaLabel: t('Levels') });
+    const what = this.#what;
     for (const chip of WHAT_CHIPS) {
+      const label = el('span', { class: 'liq-btn-label', textContent: chipName(chip) });
       const button = el('button', { type: 'button', class: 'liq-chip', tip: chipTip(chip) },
-        el('i', { class: 'liq-mark', ariaHidden: 'true' }), el('span', { class: 'liq-btn-label', textContent: chipName(chip) }), el('span', { class: 'plus-tag locked liq-lock', textContent: PLUS_NAME, hidden: true }));
+        el('i', { class: 'liq-mark', ariaHidden: 'true' }), label, el('span', { class: 'plus-tag locked liq-lock', textContent: PLUS_NAME, hidden: true }));
+      this.#labels.push(label);
       button.dataset.chip = chip;
       button.addEventListener('click', () => this.#press(pressWhat(this.store.state.liqLevels, chip, plusOn()), button));
       what.append(button); this.#chips.set(chip, button);
@@ -187,6 +193,8 @@ export class LiqPane {
     this.#ctx = this.#canvas.getContext('2d')!;
     this.#syncChips();
     new ResizeObserver(() => this.#resize()).observe(this.#body);
+    new ResizeObserver(() => this.#fitWhat(true)).observe(this.#what);
+    void document.fonts?.ready?.then(() => this.#fitWhat(true));
     sharpens({ resize: () => this.#resize(), paint: () => { if (this.#shown) this.#paint(); } });
     this.#bindTouch();
     document.addEventListener('visibilitychange', () => { if (!document.hidden && this.#shown) this.#tick(); });
@@ -254,6 +262,21 @@ export class LiqPane {
       const lock = button.querySelector?.('.liq-lock') as HTMLElement | null | undefined;
       if (lock) lock.hidden = !locked;
     }
+    this.#fitWhat(false);
+  }
+
+  /**
+   * The kinds' marks go where their words would not fit beside them: a narrow phone in a longer language ("Tasfiye | Stop", "清算 | ストップ"
+   * were cut at 360 px with them, English fits). Measured, never by language or width: a new size (or the fonts loading) measures afresh; a
+   * press only ever drops them (a lit word is bold, so wider), so they never blink on and off as the switches change.
+   */
+  #fitWhat(fresh: boolean): void {
+    const row = this.#what;
+    if (!row.clientWidth) return;
+    if (fresh) row.classList.toggle('tight', false);
+    else if (row.classList.contains('tight')) return;
+    const cut = this.#labels.some(l => l.scrollWidth > l.clientWidth + 0.5);
+    if (cut) row.classList.toggle('tight', true);
   }
 
   /** The words for a screen reader: what is shown (a split's name, or what the curve adds up), and whose and where. */

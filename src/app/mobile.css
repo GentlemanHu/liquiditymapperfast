@@ -414,10 +414,29 @@ html[data-layout^="phone"] .liq-what button.help { width: 34px; height: auto; }
 /* The text-mode frame writes in a monospace face, a third wider: its kinds keep their words up to 430 px and drop their marks. */
 @media (max-width: 429px) { :root[data-frame="textmode"] .liq-what .liq-chip:not([data-chip="kinds"]) .liq-mark { display: none; } }
 :root[data-frame="textmode"][data-layout="phone-landscape"] .liq-who .liq-cell.side::before { display: none; }
+/* Its side-by-side cells too (a phone set to dark opens on it): held upright the mark cut "Everyone | +PnL" to "Everyone | +P…" at every
+   phone's width; the bar in the name already says side by side. Measured inside each cell, lit and not: 360 px also needs the cells' padding
+   and 320 px a smaller letter. English is the longest of the twelve languages. */
+@media (max-width: 479px) { :root[data-frame="textmode"][data-layout="phone"] .liq-who .liq-cell.side::before { display: none; } }
+@media (max-width: 379px) { :root[data-frame="textmode"][data-layout="phone"] .liq-who .liq-cell.side { padding: 0 2px; } }
+@media (max-width: 339px) { :root[data-frame="textmode"][data-layout="phone"] .liq-who .liq-cell.side { font-size: 10.5px; } }
 /* Under 380 px the side-by-side cells keep their words ("Everyone | +PnL" in a third of 360 px) and drop the columns' mark. */
 @media (max-width: 379px) { html[data-layout="phone"] .liq-who .liq-cell.side::before { display: none; } html[data-layout="phone"] .liq-who .liq-cell.side { font-size: 12px; } }
 /* From 380 to 400 px (most phones) the mark stays and the words close up: the lit cell is bold, "Everyone | +PnL" its widest. */
 @media (min-width: 380px) and (max-width: 399px) { html[data-layout="phone"] .liq-who .liq-cell.side { gap: 4px; padding: 0 2px; font-size: 12px; } }
+/* The kinds' marks go where their words would not fit beside them: the pane measures each label (`#fitWhat`), so a longer language on a
+   narrow phone ("Tasfiye | Stop", "清算 | ストップ" at 360 px) keeps its words and English keeps its marks. */
+.liq-what.tight { gap: 4px; }
+.liq-what.tight .liq-chip { padding: 0 3px; }
+.liq-what.tight .liq-mark { display: none; }
+/* Under 340 px (the narrowest phones), measured inside each button in all twelve languages: the lit "Everyone | +PnL" in bold and every
+   look's kinds keep their whole names. */
+@media (max-width: 339px) {
+  html[data-layout="phone"] .liq-who .liq-cell.side { padding: 0 2px; font-size: 11.5px; }
+  html[data-layout="phone"] .liq-what { gap: 4px; }
+  html[data-layout="phone"] .liq-what .liq-chip { padding: 0 3px; font-size: 12.5px; }
+  :root[data-frame="textmode"][data-layout="phone"] .liq-what .liq-chip { font-size: 11px; }
+}
 .liq-ctl .liq-lock { flex: none; }
 .liq-ctl .liq-lock[hidden] { display: none; }
 .liq-flash, .liq-note { margin: 0; font-size: 11.5px; line-height: 1.3; color: var(--muted); }

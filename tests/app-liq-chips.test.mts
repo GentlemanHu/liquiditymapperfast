@@ -142,3 +142,16 @@ test('a visitor\'s saved Plus choice is kept, drawn as the free view, and lit as
   assert.deepEqual(phoneColumns(saved, false), [FREE_VIEW]);
   assert.equal(chipState(saved, true).who, 'pnl', 'with Plus back, the split comes back');
 });
+
+test('the kinds drop their marks only where their words would not fit beside them: measured in the page, never by language', async () => {
+  const fs = await import('node:fs');
+  const tab = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8'), css = fs.readFileSync('src/app/mobile.css', 'utf8');
+  // A new size or the fonts loading measures afresh; a press (a lit word is bold) only ever drops them, so they never blink.
+  assert.ok(tab.includes('new ResizeObserver(() => this.#fitWhat(true)).observe(this.#what);'));
+  assert.ok(tab.includes('void document.fonts?.ready?.then(() => this.#fitWhat(true));'));
+  assert.ok(tab.includes("    this.#fitWhat(false);\n  }\n"), 'the switches redrawn, measured again');
+  assert.ok(tab.includes("else if (row.classList.contains('tight')) return;"));
+  assert.ok(tab.includes(".some(l => l.scrollWidth > l.clientWidth + 0.5);"));
+  assert.ok(css.includes('.liq-what.tight .liq-mark { display: none; }'));
+  assert.ok(!/:lang\(/.test(css), 'no rule by language: the next translation would break it');
+});
