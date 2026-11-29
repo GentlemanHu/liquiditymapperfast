@@ -450,7 +450,9 @@ html[data-layout="phone"] .liq-flash { position: absolute; left: var(--ph-edge, 
 .liq-side { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .liq-side.short { justify-content: flex-end; text-align: right; }
 .liq-side.short small { order: 1; }
-.liq-side small { font-size: 10.5px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+/* Never wrapped: Japanese "ロング" broke one letter a line in the tab's narrow column held sideways, the row four lines tall and the ladder
+   too short to draw; on one line it spills instead, and the pane measures that (`#fitSummary`). */
+.liq-side small { font-size: 10.5px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
 .liq-usd { font-size: 21px; font-weight: 760; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .liq-usd.long { color: var(--candle-down); }
 .liq-usd.short { color: var(--candle-up); }
@@ -461,6 +463,8 @@ html[data-layout="phone"] .liq-flash { position: absolute; left: var(--ph-edge, 
 .liq-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 var(--ph-edge, 10px) 6px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* Over columns the summary is everyone's, a line beside the groups the columns compare: smaller, so the columns' own names and totals lead. */
 .liq-sum.compact .liq-usd { font-size: 16px; }
+/* The side names go where the amounts would not fit beside them (the pane measures: `#fitSummary`); a screen reader still reads them. */
+.liq-sum.tight .liq-side small { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .liq-sum.compact .liq-balance { height: 5px; }
 .liq-sum.compact .liq-balance i { box-shadow: none; }
 .liq-verdict { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; line-height: 1.25; text-align: right; }
@@ -494,6 +498,25 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta { gap: 10px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta > :is(.liq-range, .liq-verdict) { flex: none; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta .liq-range button { flex: none; width: 46px; }
+/* The verdict holds room for its words before the numbers come, so the row's fit (`#fitRow`) is measured with it. */
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-verdict { min-width: 12ch; }
+/* Too little room for the kinds and the range on one row (the pane measures it: `#fitRow`): the verdict's words go first (the summary under
+   the range gives both totals; the screen reader's line stays) and the kinds close up; still too little, the range takes a row of its own
+   under the kinds, the verdict back. */
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-verdict { min-width: 0; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-verdict > :is(.liq-whose, .liq-ratio) { display: none; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-what { gap: 4px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-what .liq-chip { padding: 0 3px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-mark { display: none; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]):has(> .pane.liq.stacked) { grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]):has(> .pane.liq.stacked) .pane.heat, html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]):has(> .pane.liq.stacked) > .dock-grip { grid-row: 5 / -1; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-meta { grid-row: 3; justify-self: stretch; padding: 0 var(--ph-edge) 5px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked :is(.liq-note, .liq-flash) { grid-row: 4; }
+/* The range on a row of its own gives up height already: the note keeps to one line (568 px held sideways left the ladder 62 px). */
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-note:not([hidden]) { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-sum { grid-row: 5; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-body { grid-row: 6; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-foot { grid-row: 7; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) :is(.liq-note, .liq-flash) { grid-column: 1 / -1; grid-row: 3; padding: 0 var(--ph-edge) 4px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:has(.liq-flash:not([hidden])) .liq-note { visibility: hidden; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sum { grid-column: 3; grid-row: 4; border-top: 1px solid var(--line); padding-top: 4px; }

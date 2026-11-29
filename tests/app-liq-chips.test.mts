@@ -148,10 +148,26 @@ test('the kinds drop their marks only where their words would not fit beside the
   const tab = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8'), css = fs.readFileSync('src/app/mobile.css', 'utf8');
   // A new size or the fonts loading measures afresh; a press (a lit word is bold) only ever drops them, so they never blink.
   assert.ok(tab.includes('new ResizeObserver(() => this.#fitWhat(true)).observe(this.#what);'));
-  assert.ok(tab.includes('void document.fonts?.ready?.then(() => this.#fitWhat(true));'));
+  assert.ok(tab.includes('void document.fonts?.ready?.then(() => { this.#fitWhat(true); this.#fitRow(); });'));
   assert.ok(tab.includes("    this.#fitWhat(false);\n  }\n"), 'the switches redrawn, measured again');
   assert.ok(tab.includes("else if (row.classList.contains('tight')) return;"));
   assert.ok(tab.includes(".some(l => l.scrollWidth > l.clientWidth + 0.5);"));
   assert.ok(css.includes('.liq-what.tight .liq-mark { display: none; }'));
   assert.ok(!/:lang\(/.test(css), 'no rule by language: the next translation would break it');
+});
+
+test('held sideways, the kinds and the range keep apart: measured, the verdict\'s words go first, then the range takes a row of its own', async () => {
+  const fs = await import('node:fs');
+  const tab = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8'), css = fs.readFileSync('src/app/mobile.css', 'utf8');
+  assert.ok(tab.includes('new ResizeObserver(() => this.#fitRow()).observe(who);'), 'a new width of the whole row measures again');
+  assert.ok(tab.includes("root.classList.toggle('crowded', true);\n    if (room() < ROW_ROOM) root.classList.toggle('stacked', true);"));
+  const L = 'html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"])';
+  assert.ok(css.includes(`${L} .liq-verdict { min-width: 12ch; }`), 'measured with room for the verdict before its numbers come');
+  assert.ok(css.includes(`${L} .pane.liq.crowded:not(.stacked) .liq-verdict > :is(.liq-whose, .liq-ratio) { display: none; }`), 'the screen reader\'s line stays');
+  assert.ok(css.includes(`${L} .pane.liq.stacked .liq-meta { grid-row: 3;`));
+  assert.ok(css.includes(`${L}:has(> .pane.liq.stacked) { grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto; }`));
+  // The summary's side names, where the amounts would not fit beside them: measured on a new size and as the figures change, read aloud still.
+  assert.ok(tab.includes('    this.#lastPaint = 0; this.invalidate();\n    this.#fitSummary(true);\n'));
+  assert.ok(tab.includes('const cut = [this.#longUsd.parentElement, this.#shortUsd.parentElement].some(side => !!side && side.scrollWidth > side.clientWidth + 1);'), 'each side measured, not the row');
+  assert.ok(css.includes('.liq-sum.tight .liq-side small { position: absolute; width: 1px; height: 1px;'));
 });

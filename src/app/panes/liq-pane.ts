@@ -27,6 +27,8 @@ const RANGES = [0.01, 0.025, 0.05, 0.1] as const;
 const RANGE_KEY = 'hlm-liq-range';
 /** The price axis on the right, the room above and below the outermost row, and the height a row aims for (px). */
 const AXIS = 60, PAD = 12, ROW_PX = 4;
+/** The room held sideways between the kinds and the range for them to share a row: the verdict's numbers change its width a little. */
+const ROW_ROOM = 20;
 /** The fewest ms between two drawings: the price ticks many times a second, the levels change every half hour. */
 const PAINT_MS = 200;
 /** How far from the price the milestones are marked, as fractions: those that fit the range and stand apart. */
@@ -123,6 +125,8 @@ export class LiqPane {
   #flashTimer = 0;
   /** What the buttons were last drawn from, so they are touched only when it changes. */
   #chipKey = '';
+  /** The figures' lengths the summary was last measured with (`#fitSummary`). */
+  #sumKey = '';
   #ctx: CanvasRenderingContext2D;
   #palette: Palette = PALETTES.dark!;
   #range: number = RANGES[1];
@@ -194,7 +198,9 @@ export class LiqPane {
     this.#syncChips();
     new ResizeObserver(() => this.#resize()).observe(this.#body);
     new ResizeObserver(() => this.#fitWhat(true)).observe(this.#what);
-    void document.fonts?.ready?.then(() => this.#fitWhat(true));
+    // The groups' row spans the whole width held sideways (and the tab's upright): a new size of it is a new size of the shared row.
+    new ResizeObserver(() => this.#fitRow()).observe(who);
+    void document.fonts?.ready?.then(() => { this.#fitWhat(true); this.#fitRow(); });
     sharpens({ resize: () => this.#resize(), paint: () => { if (this.#shown) this.#paint(); } });
     this.#bindTouch();
     document.addEventListener('visibilitychange', () => { if (!document.hidden && this.#shown) this.#tick(); });
@@ -279,6 +285,23 @@ export class LiqPane {
     if (cut) row.classList.toggle('tight', true);
   }
 
+  /**
+   * Held sideways the kinds and the range share one row across the map and the tab (main's grid: the pane is display: contents there).
+   * Where they would run into each other (at 568 px in every language; at 667 px in the longer ones, Turkish in the text-mode frame by
+   * 67 px), the verdict goes first (the summary under the range gives both totals) and the kinds close up; still too little room, the
+   * range takes a row of its own, the verdict back. Measured on a new size or once the fonts load, never by width or language: the
+   * verdict holds room for its words before the numbers come (its `min-width`), and the room asked for leaves them some to change.
+   */
+  #fitRow(): void {
+    const root = this.root;
+    root.classList.toggle('crowded', false); root.classList.toggle('stacked', false);
+    if (document.documentElement?.dataset.layout !== 'phone-landscape' || !this.#what.getBoundingClientRect().width) return;
+    const room = (): number => this.#meta.getBoundingClientRect().left - this.#what.getBoundingClientRect().right;
+    if (!(room() < ROW_ROOM)) return;
+    root.classList.toggle('crowded', true);
+    if (room() < ROW_ROOM) root.classList.toggle('stacked', true);
+  }
+
   /** The words for a screen reader: what is shown (a split's name, or what the curve adds up), and whose and where. */
   #syncHead(view: LiqView, split: LiqSplit): void {
     const s = this.store.state.liqLevels, title = split !== 'none' ? splitName(split) : kindTitle(curveOf(view));
@@ -329,6 +352,7 @@ export class LiqPane {
     this.#canvas.width = Math.round(w * this.#dpr); this.#canvas.height = Math.round(h * this.#dpr);
     this.#canvas.style.width = `${w}px`; this.#canvas.style.height = `${h}px`;
     this.#lastPaint = 0; this.invalidate();
+    this.#fitSummary(true);
   }
 
   /** A finger on the ladder reads that price; a tap where it already reads lets go. */
@@ -703,6 +727,24 @@ export class LiqPane {
     const src = this.hub.liqLevels, late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
     const said = note ? liqNote(note.src, note.view, levels.asOf) : liqNote(src, view, levels.asOf);
     this.#foot.textContent = `${said}${note?.last ? ` · ${note.last}` : ''}${late}`;
+    this.#fitSummary(false);
+  }
+
+  /**
+   * The summary's side names ("Longs", "Shorts") go where the amounts would not fit beside them with the balance between (the tab's
+   * column held sideways: 234 px at 568, where "$125.5M" ran into "$20M"); a screen reader still reads them, and the sides keep their
+   * colours and places. A new size measures afresh; new figures only ever drop them, so they never blink as the amounts change.
+   */
+  #fitSummary(fresh: boolean): void {
+    const sum = this.#summary;
+    if (fresh) { sum.classList.toggle('tight', false); this.#sumKey = ''; }
+    else if (sum.classList.contains('tight')) return;
+    const key = `${this.#longUsd.textContent?.length}|${this.#shortUsd.textContent?.length}|${this.#longLabel.textContent}`;
+    if (key === this.#sumKey || sum.hidden || !sum.clientWidth) return;
+    this.#sumKey = key;
+    // Each side, not the row: a side's box shrinks with the row and its words spill into the balance and the other side, inside the row.
+    const cut = [this.#longUsd.parentElement, this.#shortUsd.parentElement].some(side => !!side && side.scrollWidth > side.clientWidth + 1);
+    if (cut) sum.classList.toggle('tight', true);
   }
 
   /** The summary gone (its set not there): its figures and verdict, never the range chips. */
