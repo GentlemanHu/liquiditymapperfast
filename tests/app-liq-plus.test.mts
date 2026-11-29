@@ -1425,10 +1425,11 @@ test('every pane asks for a split the same way: the map and the Liq tab asking i
   for (const f of ['src/app/panes/heat-pane.ts', 'src/app/panes/liq-pane.ts']) {
     const src = read(f);
     assert.match(src, /liveAsk\((?:state|this\.store\.state)\.liqLevels\)/, f);
-    // Every ask passes the one series, the right column and the columns drawn from sets of their own of the same ask, never a view of its own.
+    // Every ask passes the one series, the right column and the columns drawn from sets of their own of the same ask, never a view of its own,
+    // and the same list kept loaded (`warm`: a phone's Liq tab keeps every group's, so the map beside it asks for the same).
     const asks = src.match(/\.ensure\(currentCoin\(\)[^;]*;/g) ?? [];
     assert.equal(asks.length, 1, `${f}: one place that asks`);
-    assert.match(asks[0]!, /, (?:ask|a)\.view, (?:ask|a)\.right, (?:ask|a)\.also\)/, f);
+    assert.match(asks[0]!, /, (?:ask|a)\.view, (?:ask|a)\.right, (?:ask|a)\.also, (?:ask|a)\.warm\)/, f);
   }
 });
 
@@ -1499,8 +1500,8 @@ test('an RFC 850 date, whose two-digit year names no century, is no Retry-After:
 test('the phone\'s Liq tab under a split: halves at a phone\'s width, named by the split; narrower, what the split falls back to, said in the foot', async () => {
   for (const [width, split, title, sub, foot, long] of [
     [390, 'kinds', 'Liq | Stops', '+PnL traders · BTC · Hyperliquid', null, '$10'],
-    [300, 'kinds', 'Liq | Stops', '+PnL traders · BTC · Hyperliquid', 'Too narrow to split: Liq + stops', '$20'],
-    [300, 'groups', 'Everyone | +PnL', 'Liquidation and stop levels · BTC · Hyperliquid', 'Too narrow to split: Everyone', '$200'],
+    [250, 'kinds', 'Liq | Stops', '+PnL traders · BTC · Hyperliquid', 'Too narrow to split: Liq + stops', '$20'],
+    [250, 'groups', 'Everyone | +PnL', 'Liquidation and stop levels · BTC · Hyperliquid', 'Too narrow to split: Everyone', '$200'],
   ] as const) {
     const page = standInPage(width), now = Date.now();
     plus().accept({ key: 'standin-key-0123456789', pass: standInPass(now + 23 * 3_600_000), until: now + 20 * DAY_MS });
@@ -1615,22 +1616,24 @@ test('Sol r2-3 (P2): a finger on a right-only ladder draws its line and its pric
 // saying its orders are missing, was hidden by them.
 const drawnOf = (): { texts: { t: string; x: number; y: number }[]; lines: { x: number; y: number }[] } => ({ texts: [], lines: [] });
 /** The halves at 390 px: the axis takes 60, the two share the rest either side of a 6 px gap. */
-const HALF = { left: { x0: 0, x1: 162 }, right: { x0: 168, x1: 330 } };
+/** The phone's two columns on a 390 px stand-in (a 330 px ladder): `ladderColumns(330, 2)`, 8 px apart. */
+const HALF = { left: { x0: 0, x1: 161 }, right: { x0: 169, x1: 330 } };
 /** One more frame of the tab, its texts only. */
 const redrawn = (t: { pane: LiqPane; page: { frames(): void } }, drawn: { texts: unknown[] }): void => { drawn.texts.length = 0; t.pane.invalidate(); t.page.frames(); };
 
-test('the phone\'s halves leave out a range\'s own milestone at the top edge, where the captions are, and keep the one at the bottom', async () => {
-  // ±10% (a milestone of its own): liquidations beside stops, both standing.
+test('the phone\'s columns draw no milestones: each says its totals within the range at its top (the shorts) and its foot (the longs) instead', async () => {
+  // ±10%: liquidations beside stops, both standing.
   const drawn = drawnOf();
   const t = await tabWith({ [U.triggers]: { status: 200, body: triggers(NEAR.all.stops, NEAR.all.takes) } }, { liq: true, stops: true, takes: false, group: 'all', split: 'kinds' },
     () => free(NEAR.all.liq), drawn);
   try {
     assert.equal(t.src.state, 'ready'); assert.equal(t.src.right!.state, 'ready');
     redrawn(t, drawn);
-    const halvesWith = (tag: string): number => new Set(drawn.texts.filter(e => e.t === tag).map(e => e.x < HALF.left.x1 ? 'left' : 'right')).size;
-    assert.equal(halvesWith('+10%'), 0, `the top edge's, under the captions: ${JSON.stringify(drawn.texts.filter(e => e.t === '+10%'))}`);
-    assert.equal(halvesWith('−10%'), 2, 'the bottom edge\'s, in each half');
-    assert.equal(halvesWith('+7.5%'), 2, 'and the next one in, clear of the captions, in each');
+    assert.deepEqual(drawn.texts.filter(e => /^[+−]\d/.test(e.t)), [], 'no milestone in a column');
+    for (const half of [HALF.left, HALF.right]) {
+      const totals = drawn.texts.filter(e => e.x === half.x0 + 7 && /^\$/.test(e.t));
+      assert.ok(totals.some(e => e.y < 40) && totals.some(e => e.y > 600), `a total at the top and at the foot of the column at ${half.x0}: ${JSON.stringify(totals)}`);
+    }
   } finally { t.done(); }
 });
 
@@ -1644,7 +1647,8 @@ test('a largest level\'s label that would lie under a half\'s caption is left ou
   try {
     assert.equal(t.src.state, 'ready'); assert.equal(t.pane.framePrice, 100);
     redrawn(t, drawn);
-    const labels = drawn.texts.filter(e => /^(◆ )?\$/.test(e.t) && e.x < HALF.left.x1);
+    // The column's own totals stand at its top and foot, 7 px in (`#paintColumnHead`): the labels are the rest.
+    const labels = drawn.texts.filter(e => /^(◆ )?\$/.test(e.t) && e.x < HALF.left.x1 && e.x !== HALF.left.x0 + 7);
     assert.deepEqual(labels.filter(e => e.y < 40), [], `nothing under the caption: ${JSON.stringify(labels)}`);
     assert.ok(labels.some(e => e.y > 500 && e.y < 530), `the longs' label, in the clear: ${JSON.stringify(labels)}`);
   } finally { t.done(); }
@@ -1661,16 +1665,16 @@ test('a largest level\'s label that would lie under the lines saying a half\'s o
     const right = t.src.right!;
     assert.equal(right.state, 'ready'); assert.equal(right.ordersAbsent(), true);
     redrawn(t, drawn);
-    const note = drawn.texts.filter(e => e.x === HALF.right.x0 + 6 && e.y >= 32);
+    const note = drawn.texts.filter(e => e.x === HALF.right.x0 + 4 && e.y >= 32);
     assert.ok(note.length >= 2, `the lines are there: ${JSON.stringify(note)}`);
     const bottom = Math.max(...note.map(e => e.y)) + 7;
-    const under = drawn.texts.filter(e => /^(◆ )?\$/.test(e.t) && e.x >= HALF.right.x0 && e.x < HALF.right.x1 && e.y < bottom + 10);
+    const under = drawn.texts.filter(e => /^(◆ )?\$/.test(e.t) && e.x >= HALF.right.x0 && e.x < HALF.right.x1 && e.x !== HALF.right.x0 + 7 && e.y < bottom + 10);
     assert.deepEqual(under, [], `nothing under the caption or the lines: ${JSON.stringify(under)}`);
   } finally { t.done(); }
 });
 
-test('a finger on the phone\'s halves: each box kept on the ladder, the left half\'s from its left and the right half\'s to its right, one beside the other', async () => {
-  // Liquidations beside stops, both standing; a finger 120 px above the middle, where both halves read (each box wider than its half).
+test('a finger on the phone\'s columns: one table kept on the ladder, a row for each column under the side and the distance (Sol, review 2026-11-29)', async () => {
+  // Liquidations beside stops, both standing; a finger 120 px above the middle, where both columns read.
   const drawn = drawnOf();
   const t = await tabWith({ [U.triggers]: { status: 200, body: triggers(NEAR.all.stops, NEAR.all.takes) } }, { liq: true, stops: true, takes: false, group: 'all', split: 'kinds' },
     () => free(NEAR.all.liq), drawn);
@@ -1680,39 +1684,30 @@ test('a finger on the phone\'s halves: each box kept on the ladder, the left hal
     canvas.listeners.get('pointerdown')![0]!({ clientY: 200, pointerId: 1 });
     t.page.frames();
     const xR = 390 - 60;
-    // Each box: its title, then its rows to the last one's value (labels from the box's left, values to its inner right edge).
-    const starts = drawn.texts.flatMap((e, i) => e.t === 'Distance' ? [i] : []);
-    assert.equal(starts.length, 2, 'a box for each half');
-    const boxes = starts.map(i => {
-      const end = drawn.texts.findIndex((e, j) => j > i && e.t === 'Same distance, other side'), rows = drawn.texts.slice(i - 1, end + 2);
-      return { title: rows[0]!, rows, top: Math.min(...rows.map(e => e.y)), bottom: Math.max(...rows.map(e => e.y)) };
-    });
-    for (const [n, b] of boxes.entries()) for (const e of b.rows) assert.ok(e.x >= 0 && e.x <= xR, `box ${n}: "${e.t}" at ${e.x}, off the ladder`);
-    assert.ok(boxes[1]!.top > boxes[0]!.bottom || boxes[1]!.bottom < boxes[0]!.top, `one beside the other, not over it: ${JSON.stringify(boxes.map(b => [b.top, b.bottom]))}`);
-    assert.ok(boxes[1]!.title.x > boxes[0]!.title.x, 'the right half\'s further right');
+    assert.equal(drawn.texts.filter(e => e.t === 'Distance').length, 1, 'one box for both columns');
+    const at = drawn.texts.findIndex(e => e.t === 'Distance'), rows = drawn.texts.slice(at);
+    for (const name of ['Liquidations', 'Stops']) assert.ok(rows.some(e => e.t === name), `a row for ${name}: ${JSON.stringify(rows.map(e => e.t))}`);
+    assert.ok(rows.some(e => e.t === 'To price · Here'), 'its header says what the figures are');
+    for (const e of rows) assert.ok(e.x >= 0 && e.x <= xR, `"${e.t}" at ${e.x}, off the ladder`);
   } finally { t.done(); }
 });
 
-test('a finger dragged down the phone\'s halves, at three heights, in both splits: both boxes on the ladder at every step, never one over the other (Sol, review 2026-11-19)', async () => {
+test('a finger dragged down the phone\'s columns, at three heights, in both splits: the one table on the ladder at every step (Sol, review 2026-11-19 and 2026-11-29)', async () => {
   const xR = 390 - 60;
   for (const height of [480, 640, 844]) for (const split of ['kinds', 'groups'] as const) {
-    // Liquidations and stops on: beside each other (kinds), or added up, everyone's beside the profitable traders' (groups: the longer boxes).
     const drawn = { ...drawnOf(), rects: [] as { x: number; y: number; w: number; h: number }[] };
     const t = await tabWith({ [U.groups]: { status: 200, body: groups(NEAR.profitable.liq, null) }, [U.triggers]: { status: 200, body: triggers(NEAR.all.stops, NEAR.all.takes) },
       [U.triggersGroups]: { status: 200, body: triggerGroups(NEAR.profitable.stops, NEAR.profitable.takes) } }, { liq: true, stops: true, takes: false, group: 'all', split }, () => free(NEAR.all.liq), drawn, undefined, height);
     try {
       const canvas = (t.page.parent as unknown as { findTag(tag: string): { listeners: Map<string, ((e: unknown) => void)[]> } | null }).findTag('canvas')!;
       const fire = (type: string, y: number): void => { for (const fn of canvas.listeners.get(type) ?? []) fn({ clientY: y, pointerId: 1 }); };
-      // Put down in the middle and dragged from the top to the bottom, a frame at each step; the outlined boxes are the finger's.
       fire('pointerdown', height / 2); fire('pointermove', height / 2 + 10);
       let steps = 0;
       for (let y = 1; y < height; y += 7) {
         fire('pointermove', y); drawn.rects.length = 0; t.page.frames();
         const where = `${split} at ${height} px, the finger at ${y}`, boxes = drawn.rects;
-        assert.equal(boxes.length, 2, `${where}: a box for each half`);
-        for (const b of boxes) assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= xR && b.y + b.h <= height, `${where}: off the ladder ${JSON.stringify(b)}`);
-        const [p, q] = boxes as [typeof boxes[0], typeof boxes[0]];
-        assert.ok(p.y + p.h <= q.y || q.y + q.h <= p.y || p.x + p.w <= q.x || q.x + q.w <= p.x, `${where}: one over the other ${JSON.stringify(boxes)}`);
+        assert.equal(boxes.length, 1, `${where}: one box`);
+        for (const box of boxes) assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.w <= xR && box.y + box.h <= height, `${where}: off the ladder ${JSON.stringify(box)}`);
         steps++;
       }
       assert.ok(steps > height / 8, `${split} at ${height} px: ${steps} steps`);

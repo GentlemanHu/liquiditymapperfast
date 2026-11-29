@@ -248,7 +248,10 @@ test('the map and the Liq tab use these: the keep-out of the corner buttons show
   const overlay = heat.slice(heat.indexOf('  #paintOverlay(state: AppState): void {'), heat.indexOf('  #paintHoverLayer('));
   const price = overlay.indexOf('// The price line'), plates = overlay.indexOf('this.#paintLiqPlates(ctx'), column = overlay.indexOf('if (liqColumnShown(state)) this.#paintLiqColumn');
   assert.ok(price > 0 && plates > price && column > plates, `plates after the price line, before the columns: ${price} ${plates} ${column}`);
-  assert.match(tab, /probeDetail\(/); assert.match(tab, /const trader = traderSplit\(pair\.split\)/); assert.match(tab, /whose: trader \? names\[i\] : null/);
+  // The phone's columns (2026-11-29): one compact table for the finger over two or three, a row per column named by its group or kind (Sol,
+  // review 2026-11-29: a box per column did not fit a phone's ladder).
+  assert.match(tab, /const trader = traderSplit\(split\), names = views\.map\(v => split === 'kinds' \? kindName\(v\.liq \? 'liq' : 'stops'\) : groupName\(v\.group\)\);/);
+  assert.match(tab, /const lines = probeColumnsLines\(cols\.map\(\(c, i\) => \(\{ name: c\.name, facts: reads\[i\]\?\.facts \?\? null \}\)\), /);
 });
 
 // Sol's review of the phone polish (2026-11-20): three P2s, each failing on the code before its fix.

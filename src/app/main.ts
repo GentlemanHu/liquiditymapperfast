@@ -2,7 +2,7 @@ import { Hub, TIMEFRAMES } from './hub.ts';
 import { ServerSource } from './server-source.ts';
 import { BrowserSource } from './browser-source.ts';
 import { chooseCoin, currentCoin, forCoin, keepCoinRecordings, scaledUsd, type CoinChoice } from './coin.ts';
-import { instrumentIdFor } from '../shared/coins.ts';
+import { BTC, instrumentIdFor } from '../shared/coins.ts';
 import { MAX_ANCHORS, changeAnchor, putBackAnchor, withAnchor } from './vwap/settings.ts';
 import { ruleName } from './anchors/anchors.ts';
 import { closeAnchorEditor } from './vwap/panel.ts';
@@ -51,7 +51,8 @@ import { LtRangeSummary } from './range/lt-lines.ts';
 import { DepthRangeSummary } from './range/depth-lines.ts';
 import { DEPTH_PANES_MAX, canAddDepth, closeDepth, columnPanes, copyNumber, depthCopyId, depthName, depthPanes, firstDepthShown, isDepthPane, nextCopyNumber, type DepthCopy } from './depth-copies.ts';
 import { copyDepthSetup, depthSetupOf } from './depth-setup.ts';
-import { liveDepthView, liveSplit, viewKey } from './liq-view.ts';
+import { liveDepthView, liveSplit, plusOn, setPhoneDrawn, setWarmViews, viewKey } from './liq-view.ts';
+import { phoneDrawnViews, WARM_VIEWS } from './liq-chips.ts';
 import { levelsOffers } from './levels-control.ts';
 import { columnPanesLabel, depthPanesFull } from './liq-words.ts';
 import { bookEmptyMessage, booksAskedAgain } from './book-markets.ts';
@@ -534,6 +535,9 @@ async function main(): Promise<void> {
   const tapeList = (): boolean => dock.tab === 'candle' && store.state.phoneTape === 'list';
   const candleShown = (): boolean => dock.tab === 'candle' && isPhone() && store.state.phoneTape === 'chart';
   const liqShown = (): boolean => dock.tab === 'liq' && isPhone();
+  // The Liq tab shown keeps every group's levels loaded, so its buttons draw at once (liq-chips.ts `WARM_VIEWS`), and what it draws counts as drawn
+  // (`phoneDrawnViews`: the candles start at its columns' snapshots too); the map beside it asks the same.
+  const showLiq = (): void => { const on = liqShown(); setWarmViews(on ? WARM_VIEWS : []); setPhoneDrawn(on ? s => phoneDrawnViews(s, plusOn()) : null); liq.setShown(on); };
   // The Flow tab fills the area as the Tape does, and the Book held upright: the map is covered under them (what the Flow draws ends now, whatever the map's window is).
   const mapCovered = (): boolean => isPhone() && fillsArea(dock.tab, axisOf(layoutMode()));
   // The glass around the chart (glass/ui-glass.ts): lit by the large orders where the map shows them.
@@ -559,7 +563,7 @@ async function main(): Promise<void> {
   cvd.phoneView = () => isPhone() ? (dock.tab === 'candle' ? 'trades' : 'flow') : null;
   // The stylesheet shows the Tape tab's list or chart by `main[data-tape]`; the top bar's switch shows on that tab alone.
   const syncTapeTab = (): void => { main.dataset.tape = store.state.phoneTape; toolbar.setTapeView(isPhone() && dock.tab === 'candle' ? store.state.phoneTape : null); };
-  dock.onChange = () => { candle.setShown(candleShown()); liq.setShown(liqShown()); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); };
+  dock.onChange = () => { candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); };
   syncTapeTab();
   hub.setTape(tapeWanted());
   hub.onTape = () => { heat.tapeArrived(); candle.tapeArrived(); glass.tapeArrived(); ladder.tapeArrived(); cvd.trades.tapeArrived(); };
@@ -730,7 +734,7 @@ async function main(): Promise<void> {
   });
 
   // The profile column and axis are narrower on a phone; everything that aligns to them has to redraw when that changes.
-  onLayoutMode(() => { layout(); heat.invalidate(); lower(); drawBar.sync(); toolbar.sync(store.state, heat.window); candle.setShown(candleShown()); liq.setShown(liqShown()); coverPanes(); hub.setTape(tapeWanted()); syncTapeTab(); });
+  onLayoutMode(() => { layout(); heat.invalidate(); lower(); drawBar.sync(); toolbar.sync(store.state, heat.window); candle.setShown(candleShown()); showLiq(); coverPanes(); hub.setTape(tapeWanted()); syncTapeTab(); });
   // The columns beside the map: what the corner buttons and the replay bar keep clear of (the map's own pane sets them each frame too).
   const gutters = () => {
     const s = store.state;
@@ -756,8 +760,10 @@ async function main(): Promise<void> {
     syncMapMax();
     if (s.show.cvd) cvd.invalidate(); if (s.show.book) ladder.invalidate();
     // The Scripts tab, like its pane, is there only for scripts drawn in rows: those on the map need neither.
-    // The Liq tab is there while Liquidation levels are on and have an address to be read from.
-    dock.sync({ ...s.show, script: scriptRows(s), liq: s.liqLevels.on && !!liqLevelsUrl() });
+    // The Liq tab is there while Liquidation levels are on and have an address to be read from; a phone opens on it where they are there for
+    // the coin on screen (BTC only for now), else on the Tape.
+    const liqOn = s.liqLevels.on && !!liqLevelsUrl();
+    dock.sync({ ...s.show, script: scriptRows(s), liq: liqOn, liqHere: liqOn && currentCoin().coin === BTC.coin });
   };
   script.onRowsChanged = () => layout();
 
@@ -915,7 +921,7 @@ async function main(): Promise<void> {
   heat.fit(); lower();
   // A tab saved from the last visit is already showing: what it covers draws nothing from the start, not from the first tap (the dock only tells of a change).
   // The flow column's lists too: a phone that opens on another tab must not keep one shown behind it until the first tab change.
-  candle.setShown(candleShown()); liq.setShown(liqShown()); coverPanes(); cvd.viewChanged();
+  candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged();
   // A reload that fails is said (the series on screen stays); the next minute asks again.
   window.setInterval(() => { hub.loadSeries(true).catch((error: unknown) => console.warn('The candles could not be read again:', error)); }, 60_000);
   // Each new open-interest reading is pushed as it lands (Hub.#oiPush); this load is the reconciliation: history, the markets added

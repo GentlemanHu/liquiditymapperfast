@@ -41,7 +41,7 @@ test('its three columns: everyone, the +PnL traders, everyone else; the map\'s c
 test('one series under it is everyone\'s: the source\'s view (its left column), what a narrow column draws, the Depth pane; the source\'s right column is everyone else\'s', () => {
   const s = cohorts({ takes: true, group: 'profitable' }), pair = splitPair(s, true)!, everyone = { liq: true, stops: true, takes: true, group: 'all' };
   assert.deepEqual(effectiveView(s, true), everyone); assert.deepEqual(narrowView(pair), everyone); assert.deepEqual(depthView(s, true), everyone);
-  assert.deepEqual(liveAsk(s), { view: everyone, right: { ...everyone, group: 'losing' }, also: [{ ...everyone, group: 'profitable' }] }, 'the right column is the source\'s: its files are every column\'s; the middle one counts too');
+  assert.deepEqual(liveAsk(s), { view: everyone, right: { ...everyone, group: 'losing' }, also: [{ ...everyone, group: 'profitable' }], warm: [] }, 'the right column is the source\'s: its files are every column\'s; the middle one counts too');
 });
 
 test('its words: named from the group names, a name over each column, what all three share, what it falls back to', () => {

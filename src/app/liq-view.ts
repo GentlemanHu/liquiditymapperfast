@@ -189,8 +189,30 @@ export const liveSplit = (s: LiqChoice): LiqPair | null => splitPair(s, plusOn()
  * kept levels price had crossed). Every pane that asks (the map, the phone's Liq tab) asks through here, so they always ask for the same and
  * never take turns changing it.
  */
-export function liveAsk(s: LiqChoice): { view: LiqView; right: LiqView | null; also: LiqView[] } {
+export function liveAsk(s: LiqChoice): { view: LiqView; right: LiqView | null; also: LiqView[]; warm: readonly LiqView[] } {
   const view = liveView(s), pair = liveSplit(s), right = pair?.right ?? null;
   const also = pair ? pairColumns(pair).filter(col => viewKey(col) !== viewKey(view) && (!right || viewKey(col) !== viewKey(right))) : [];
-  return { view, right, also };
+  // What a phone's Liq tab draws besides (its own columns: take profits alone side by side, each group's own take profits; its summary's set)
+  // is drawn too: its files and its snapshots count where the candles that take levels away start (Sol, review 2026-11-29: a column drawn from
+  // a file only kept loaded could keep an order price had crossed before midnight UTC).
+  if (phoneDrawn) {
+    const known = new Set([view, ...(right ? [right] : []), ...also].map(viewKey));
+    for (const v of phoneDrawn(s)) { const key = viewKey(v); if (!known.has(key)) { known.add(key); also.push(v); } }
+  }
+  return { view, right, also, warm: plusOn() ? warmViews : [] };
 }
+
+let phoneDrawn: ((s: LiqChoice) => readonly LiqView[]) | null = null;
+/**
+ * What a phone's Liq tab draws for a choice, set while it shows (main.ts: liq-chips.ts `phoneDrawnViews`) and null otherwise, read by every
+ * pane's ask (`liveAsk`), so the map beside the tab (a phone held sideways) asks for the same and the two never take turns.
+ */
+export function setPhoneDrawn(views: ((s: LiqChoice) => readonly LiqView[]) | null): void { phoneDrawn = views; }
+
+let warmViews: readonly LiqView[] = [];
+/**
+ * The views whose files are kept loaded besides what is drawn (`liveAsk`'s `warm`, only ever asked for, never drawn or counted: liq-levels.ts
+ * `ensure`): a phone's Liq tab sets every group's while it shows (liq-chips.ts `WARM_VIEWS`), so its buttons draw at once, and none otherwise.
+ * One list for every pane that asks, so the map beside the tab (a phone held sideways) asks for the same.
+ */
+export function setWarmViews(views: readonly LiqView[]): void { warmViews = views; }

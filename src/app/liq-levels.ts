@@ -956,6 +956,8 @@ export class LiqLevelsSource implements LiqSet {
   #right: LiqView | null = null;
   /** The columns drawn from sets of their own (`setOf`), asked for with the view (liq-view.ts `liveAsk`): their files and their snapshots count. */
   #also: readonly LiqView[] = [];
+  /** Views whose files are kept loaded too, never drawn or counted (liq-view.ts `liveAsk`'s `warm`: a phone's Liq tab, so its buttons draw at once). */
+  #warm: readonly LiqView[] = [];
   #rightState: LiqState = 'idle';
   #rightBlame: 'liq' | 'orders' = 'liq';
   #url = '';
@@ -1199,10 +1201,11 @@ export class LiqLevelsSource implements LiqSet {
   /**
    * Keep the levels of `coin` fresh for `view` (the effective one: the free view without Plus; a split's left column) and a split's right
    * column (`right`, null for none); `onChange` runs when anything drawn changes. What is asked depends on the choice and the membership
-   * alone, never on the room to draw it, so two panes that draw it differently never take turns changing it.
+   * alone, never on the room to draw it, so two panes that draw it differently never take turns changing it. `warm`: views whose Plus files
+   * are asked for too and kept, never drawn, never in the state and never where the candles start (a phone's Liq tab keeps every group's).
    */
-  ensure(coin: Coin, onChange: () => void, view: LiqView = FREE_VIEW, right: LiqView | null = null, also: readonly LiqView[] = []): void {
-    this.#also = also;
+  ensure(coin: Coin, onChange: () => void, view: LiqView = FREE_VIEW, right: LiqView | null = null, also: readonly LiqView[] = [], warm: readonly LiqView[] = []): void {
+    this.#also = also; this.#warm = warm;
     if (viewKey(view) !== viewKey(this.#view)) { this.#view = view; this.version++; }
     if ((right ? viewKey(right) : '') !== (this.#right ? viewKey(this.#right) : '')) { this.#right = right; this.version++; }
     const url = this.url();
@@ -1275,7 +1278,7 @@ export class LiqLevelsSource implements LiqSet {
    */
   #askPlus(onChange: () => void): void {
     // What the view needs and what a split's right column needs, each file once.
-    const views = [this.#view, ...(this.#right ? [this.#right] : []), ...this.#also];
+    const views = [this.#view, ...(this.#right ? [this.#right] : []), ...this.#also, ...this.#warm];
     // The −PnL traders' are made from everyone's and the profitable traders' files: they ask for both (and for no file of their own).
     this.#askPart(this.#groups, views.some(v => v.liq && v.group !== 'all'), 'groups', onChange);
     this.#askPart(this.#triggers, views.some(v => ordersShown(v) && v.group !== 'profitable'), 'triggers', onChange);

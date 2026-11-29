@@ -241,7 +241,8 @@ test('the split\'s pieces are where the page draws them: the map\'s split painte
   assert.match(heat, /const sets: \(LiqSet \| null\)\[\] = cols\.map\(\(col, i\) => i === n - 1 \? src\.right : i === 0 \? leftSet\(src, pair\) : src\.setOf\(col\)\);/);
   assert.match(heat, /if \(ownTakes\(pair\)\) \{ const of = cols\[i\]!; return src\.takesStateOf\(of\) === 'ready' \? src\.takesStandingOf\(of\) : null; \}/);
   assert.match(heat, /this\.#paintLiqSub\(ctx, prof, tprofs\[i\] \?\? null, sub, scale, step, price, ph\)/);
-  assert.match(tab, /halves = !!pair && !columnOnly\(pair\) && ladderSplitFits\(W - AXIS\)/); assert.match(tab, /#paintHalves\(/);
+  // The phone draws its own columns (liq-chips.ts `phoneColumns`), as many as its ladder holds (`#fit`), in one painter for two or three.
+  assert.match(tab, /const split = phoneSplit\(state\.liqLevels, member\), fit = this\.#fit\(phoneColumns\(state\.liqLevels, member\), split, W - AXIS\);/); assert.match(tab, /#paintColumns\(/);
   // The Depth pane is not split (owner, 2026-11-20): every place that asks what it draws (its series, its button, its Range summary's key) reads
   // its setup's view (depth-setup.ts, 2026-11-26: a second Depth pane has its own), never the left column's set; the first pane's setup is
   // `liveDepthView` of the page's choice, a copy's its own levels; only a split of traders is told in the first pane's tip, by its name.

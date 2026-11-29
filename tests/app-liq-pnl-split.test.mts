@@ -189,12 +189,17 @@ test('the painters take the left column from its own set and each column\'s take
   assert.match(stripe, /const leftLaneSet = \(src: LiqLevelsSource, plan: StripePlan, pair: LiqPair \| null\): LiqSet => plan\.two && pair \? leftSet\(src, pair\) : src;/);
   assert.match(stripe, /painted\.lanes = \{ levels: lanes\.levels, takes: lanes\.takes, whose: plan\.whose\[0\], takesWhose: plan\.takesWhose, set: own \? null : left \};/);
   assert.match(heat, /const stands = stripeStands\(src, plan, pair\);/);
-  assert.match(tab, /const lset = pair && halves \? leftSet\(src, pair\) : src, lown = lset === src;/);
-  assert.match(tab, /const ltprof = lown \? tprof : takesOf\(pair\.left, ls\), rtprof = ownTakes\(pair\) \? takesOf\(pair\.right, rs\) : null;/);
-  assert.match(tab, /\{ maxLevel: Math\.max\(rprof\?\.maxLevel \?\? 0, rtprof\?\.maxLevel \?\? 0\), maxCum: rprof\?\.maxCum \?\? 0 \}, sharedScale\(pair\)\);/);
-  // Each opener tells the control what it draws (Sol, review 2026-11-27): the column where too narrow, the Liq tab without room, the Depth pane.
+  // The phone's columns (2026-11-29): each column's set its own (`#setOf`), its own take profits beside it, one dollar scale across the columns
+  // with a small column drawn larger by a round factor its badge says (`magnifier`).
+  assert.match(tab, /const set = this\.#setOf\(view, right\), why = whyOf\(set\), s = why \? null : set\.standing\(\), takes = takesBeside\(view\);/);
+  assert.match(tab, /const ts = s && takes && src\.takesStateOf\(view\) === 'ready' \? src\.takesStandingOf\(view\) : null;/);
+  // One dollar scale across the columns, never a column drawn larger (Sol and the owner's rule of 2026-11-21: a small column reads small).
+  assert.match(tab, /const maxLevel = Math\.max\(1, \.\.\.cols\.map\(c => c\.prof\?\.maxLevel \?\? 0\)\), maxCum = Math\.max\(1, \.\.\.cols\.map\(c => c\.prof\?\.maxCum \?\? 0\)\), maxTake = Math\.max\(1, \.\.\.cols\.map\(c => c\.tprof\?\.maxCum \?\? 0\)\);/);
+  assert.doesNotMatch(tab, /magnifier/);
+  // Each opener tells the control what it draws (Sol, review 2026-11-27): the column where too narrow, the Depth pane. The phone's Liq tab
+  // opens none: its buttons are the control (2026-11-29).
   assert.match(heat, /oneSeries: \(\) => \{ const pair = liveSplit\(this\.store\.state\.liqLevels\); return pair && !liqSplitDrawn\(this\.store\.state\) \? narrowFor\(pair\) : null; \}/);
-  assert.match(tab, /oneSeries: \(\) => \{ const pair = liveSplit\(this\.store\.state\.liqLevels\); return !pair \? null : columnOnly\(pair\) \? mapOnlyFor\(\) : !ladderSplitFits\(this\.#w - AXIS\) \? narrowFor\(pair\) : null; \}/);
+  assert.doesNotMatch(tab, /toggleLevels\(/);
   assert.match(fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8'), /\{ oneSeries: \(\) => \{ const under = this\.setup\.allUnder\(\); return under \? depthUnderSplit\(under\) : ''; \}, depthFrom: this\.setup\.id \}/);
 });
 

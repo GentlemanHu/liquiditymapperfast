@@ -2559,7 +2559,7 @@ export class HeatPane {
     // Nothing drawn answers the pointer until this frame draws it again (another coin, a replay: neither lane stands).
     this.#liqLanes = null; this.#liqRightLane = null; this.#liqNoteBox = null;
     const ask = liveAsk(state.liqLevels);
-    src.ensure(currentCoin(), () => this.invalidate(), ask.view, ask.right, ask.also);
+    src.ensure(currentCoin(), () => this.invalidate(), ask.view, ask.right, ask.also, ask.warm);
     // They are on unless switched off, so where they cannot be (no address, another coin, a replay) the map says nothing: the button's panel
     // says why.
     if (src.state === 'off' || src.state === 'other-coin' || replaying()) return;

@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import { LiqLevelsSource, type LiqLevels, type LiqSet } from '../src/app/liq-levels.ts';
 import type { LiqAnswer } from '../src/app/liq-history.ts';
 import { plusUrls, readLiqLevels, type LiqLevelSettings } from '../src/app/liq-url.ts';
-import { liveAsk, splitPair, type LiqView } from '../src/app/liq-view.ts';
+import { liveAsk, setPhoneDrawn, splitPair, type LiqView } from '../src/app/liq-view.ts';
+import { phoneDrawnViews } from '../src/app/liq-chips.ts';
 import { mapOnlyFor, snapshotGap, splitNotes } from '../src/app/liq-words.ts';
 import { clock } from '../src/app/format.ts';
 import { BTC } from '../src/shared/coins.ts';
@@ -50,6 +51,33 @@ test('the candles start at the earliest snapshot of every column drawn, the +PnL
   assert.equal(froms.at(-1), AS_OF - MIN);
 });
 
+/** The orders files (format 1) at a snapshot: everyone's, and the +PnL traders' own inside groups.profitable. */
+const ordersDoc = (asOf: number): Record<string, unknown> => ({ ...head, snapshot: { id: 'x', ...snap(asOf), ordersAt: asOf }, mark: 100, markFrom: 'positions', step: 10, orders: 4, triggers: 4, entries: 0,
+  unsized: { orders: 0, wallets: 0 }, stops: { orders: 2, wallets: 2, bins: [], beyond: { longUsd: 0, shortUsd: 0 }, cut: { longUsd: 0, shortUsd: 0 } },
+  takes: { orders: 2, wallets: 2, bins: [[6, 0, 0, 0, 70, 0, 1, 0, 70], [14, 40, 20, 0, 0, 2, 0, 40, 0]], beyond: { longUsd: 0, shortUsd: 0 }, cut: { longUsd: 0, shortUsd: 0 } } });
+const ownOrdersDoc = (asOf: number): Record<string, unknown> => { const b = ordersDoc(asOf); return { ...b, stops: undefined, takes: undefined, markFrom: 'orders', groups: { profitable: { unsized: 0, stops: b.stops, takes: b.takes } } }; };
+
+test('the phone\'s own columns count where the candles start: take profits alone under +PnL | −PnL, from the +PnL traders\' older order file (Sol, review 2026-11-29)', async () => {
+  const older = AS_OF - 30 * MIN;
+  const files: Record<string, LiqAnswer> = { [U.groups]: { status: 200, body: groupsDoc(PROF, AS_OF) }, [U.triggers]: { status: 200, body: ordersDoc(AS_OF) }, [U.triggersGroups]: { status: 200, body: ownOrdersDoc(older) } };
+  const src = new LiqLevelsSource(async url => (url.includes('hyperliquid') ? [] : free(ALL, AS_OF)), () => AS_OF + 45 * MIN, () => LEVELS_URL,
+    async url => files[url] ?? { status: 404, body: null }, { pass: () => 'v1.pass.sig', refused: () => {} });
+  const froms: number[] = [];
+  const ensure = src.candles.ensure.bind(src.candles);
+  src.candles.ensure = (target, from, barMs, onLoad) => { froms.push(from); ensure(target, from, barMs, onLoad); };
+  const takesAlone = choice({ liq: false, stops: false, takes: true, split: 'pnl' });
+  const asked = async (): Promise<void> => { const a = liveAsk(takesAlone); for (let i = 0; i < 3; i++) { src.ensure(BTC, () => {}, a.view, a.right, a.also, a.warm); await new Promise(r => setTimeout(r, 0)); } };
+  // Without the tab: the map draws everyone's take profits alone (a split of traders needs liquidations or stops there), from everyone's file.
+  await asked();
+  assert.equal(froms.at(-1), AS_OF - MIN, 'the map alone: from everyone\'s orders');
+  try {
+    setPhoneDrawn(c => phoneDrawnViews(c, true));
+    await asked();
+    assert.equal(src.setOf({ liq: false, stops: false, takes: true, group: 'profitable' }).state, 'ready', 'the +PnL column draws its older file');
+    assert.ok(froms.at(-1)! <= older - MIN, `asked from ${new Date(froms.at(-1)!).toISOString()}, the +PnL orders stood at ${new Date(older).toISOString()}`);
+  } finally { setPhoneDrawn(null); }
+});
+
 /** A set as the words read it: its group, whether it stands, and when its positions and orders stood. */
 const set = (group: LiqView['group'], liq: number | null, orders: number | null = null, ready = true, stops = true): Pick<LiqSet, 'view' | 'state' | 'levels' | 'asOfs'> =>
   ({ view: { liq: true, stops, takes: false, group }, state: ready ? 'ready' : 'loading', levels: ready ? ({} as LiqLevels) : null, asOfs: () => ({ liq, orders }) });
@@ -85,16 +113,21 @@ test('the map, the stripe and the Liq tab use these; the Liq tab draws a ready l
   assert.match(heat, /const absent = \[\.\.\.new Set\(held\.filter\(set => set\.ordersAbsent\(\)\)\.map\(set => set\.view\.group\)\)\];/);
   assert.match(heat, /const gap = traderSplit\(pair\.split\) \? snapshotGap\(held\) : '';\n\s+const notes: HeadLine\[\] = splitNotes\(pair, takesShown, absent, stale, gap\)/);
   assert.match(stripe, /return \[head, \.\.\.\(left !== src \? groupNoteParts\(left, times\) : \[\]\), \.\.\.groupNoteParts\(right, times\)\]\.join\(' · '\);/);
-  assert.match(tab, /const lset = pair && halves \? leftSet\(src, pair\) : src, lown = lset === src;/);
-  assert.match(tab, /if \(\(!s \|\| !levels\) && !rs && !ls\) \{ this\.#empty\(/);
-  // Everyone's file missing with only the +PnL half standing: the foot notes each half that stands, never the right half's levels unread
-  // (reading them threw: reproduced on the page with everyone's order file blocked, 2026-11-27).
+  // The phone's columns (2026-11-29): each from its own set (the source's for its view, the right column's, or a set of its own), and the tab
+  // empty only when no column stands and the summary's set does not either: a ready column draws though another is not there yet.
+  assert.match(tab, /if \(viewKey\(v\) === viewKey\(src\.view\)\) return src;\n\s+if \(right && viewKey\(v\) === viewKey\(right\) && src\.right\) return src\.right;\n\s+return src\.setOf\(v\);/);
+  assert.match(tab, /if \(cols\.every\(c => !c\.s\) && !sumS\) \{ this\.#empty\(/);
+  // Everyone's file missing with only the +PnL half standing: the foot notes each column that stands, never a column's levels unread
+  // (reading them threw: reproduced on the page with everyone's order file blocked, 2026-11-27), and never a spread of the source itself,
+  // whose getters a spread drops (`#noteSrc`).
   assert.doesNotMatch(tab, /liqNote\(\{ \.\.\.right, takesState: 'off' \}, right\.view, right\.levels!\.asOf\)/);
-  assert.match(tab, /const standing = \[\.\.\.\(!lown && ls && lset\.levels \? \[lset\] : \[\]\), \.\.\.\(rs && right\.levels \? \[right\] : \[\]\)\];/);
+  assert.match(tab, /const notes = cols\.filter\(c => c\.s && c\.set\.levels\)\.map\(c => liqNote\(this\.#noteSrc\(c\.set, c\.view, false\), c\.view, c\.set\.levels!\.asOf\)\);/);
+  assert.match(tab, /return set === src && takes \? src : \{ \.\.\.set, takesState: takes \? src\.takesStateOf\(view\) : 'off' \};/);
   assert.match(tab, /who: trader \? groupName\('all'\) : ''/);
   assert.match(tab, /this\.#within\.textContent = note\?\.who \? `\$\{note\.who\} · \$\{span\}` : span;/);
-  assert.match(tab, /first: fallback \? \(columnOnly\(pair!\) \? mapOnlyFor\(\) : narrowFor\(pair!\)\) : ''/);
-  assert.match(tab, /return !pair \? null : columnOnly\(pair\) \? mapOnlyFor\(\) : !ladderSplitFits\(this\.#w - AXIS\) \? narrowFor\(pair\) : null;/);
+  // Columns that do not fit say what is drawn instead: three give way to +PnL | −PnL, two to one series (`narrowFor`).
+  assert.match(tab, /return \{ cols: cols\.slice\(1\), note: narrowNote\(splitName\('pnl'\)\) \};/);
+  assert.match(tab, /return \{ cols: \[one\], note: narrowFor\(pair\) \};/);
   assert.equal(mapOnlyFor(), 'Three columns on the map only: Everyone');
   assert.match(fs.readFileSync('src/app/levels-control.ts', 'utf8'), /requestAnimationFrame\(\(\) => \{ if \(opened\?\.close === close\) \{ control\.sync\(\); place\(\); \} \}\);/);
 });

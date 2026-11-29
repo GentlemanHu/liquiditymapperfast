@@ -363,3 +363,27 @@ export function probeDetail(sizes: (detail: number) => readonly [BoxSize | null,
   for (let detail = 0; detail < least; detail++) if (probeBoxesFit(sizes(detail), W, H)) return detail;
   return least;
 }
+
+/**
+ * The phone Liq tab's columns (2026-11-29): one view, or two or three side by side on one price axis (liq-chips.ts `phoneColumns`). Each
+ * column is a strip of its levels at its right edge and their profile from there (no bars, no milestones), so two need `LADDER_PAIR_MIN` px
+ * each and three `LADDER_COL3_MIN` each, with `LADDER_GAP` between neighbours: two always fit where three do not (three that do not fit give
+ * way to two: liq-pane.ts `#fit`). A 320 px phone (a 260 px ladder) holds three; the tab beside the map held sideways two.
+ */
+export const LADDER_PAIR_MIN = 96, LADDER_COL3_MIN = 76;
+export const LADDER_GAP = 8;
+/** Whether `n` columns fit a ladder `plotW` px wide. */
+export const ladderColumnsFit = (plotW: number, n: number): boolean => n <= 1 || plotW >= n * (n >= 3 ? LADDER_COL3_MIN : LADDER_PAIR_MIN) + (n - 1) * LADDER_GAP;
+/** Each column's left and right edge (px) on a ladder `plotW` wide: equal widths, `LADDER_GAP` between neighbours, the last ending at the axis. */
+export function ladderColumns(plotW: number, n: number): { x0: number; x1: number }[] {
+  const w = (plotW - (n - 1) * LADDER_GAP) / n;
+  return Array.from({ length: n }, (_, i) => { const x0 = Math.round(i * (w + LADDER_GAP)); return { x0, x1: i === n - 1 ? plotW : Math.round(i * (w + LADDER_GAP) + w) }; });
+}
+/** The width of a column's strip of levels (px), at its right edge: its profile starts at the strip's inner edge, never under it. */
+export const LADDER_STRIP_W = 10;
+/**
+ * How strong a row of a column's strip is: its level against the largest row of every column drawn (one scale: a thin column reads as
+ * small), by the logarithm as the map's own strip (`heat-pane.ts`): the levels are a few spikes, and by the square root every row beside a
+ * $97M wall would sit at the floor. Nothing for an empty row.
+ */
+export const stripAlpha = (level: number, max: number): number => level > 0 && max > 0 ? 0.22 + 0.78 * Math.log1p(level / (max / 1000)) / Math.log1p(1000) : 0;
