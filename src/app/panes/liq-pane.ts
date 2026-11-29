@@ -9,7 +9,7 @@ import { price as fmtPrice } from '../format.ts';
 import { amount, inCoins } from '../units.ts';
 import { currentCoin } from '../coin.ts';
 import { niceStep } from '../view.ts';
-import { paintInfoBox } from '../infobox.ts';
+import { measureInfoBox, paintInfoBox } from '../infobox.ts';
 import { binsIn, dollarPriceOf, levelsInCoins, liqProfile, partsSaid, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, narrowView, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
 import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName } from '../liq-words.ts';
@@ -160,7 +160,8 @@ export class LiqPane {
         if (next === null) return;
         event.preventDefault();
         const r = pressWho(this.store.state.liqLevels, next, plusOn());
-        if (typeof r === 'object') { this.#press(r, button); this.#cells.get(next)?.focus(); }
+        if (typeof r === 'object') this.#press(r, button);
+        this.#cells.get(next)?.focus();
       });
       who.append(button); this.#cells.set(cell, button);
     }
@@ -217,6 +218,7 @@ export class LiqPane {
     if (r === 'plus') { togglePlus(from); return; }
     if (r === 'last') { this.#say(lastOnTip()); return; }
     const member = plusOn(), before = chipState(this.store.state.liqLevels, member).kindsSplit;
+    window.clearTimeout(this.#flashTimer); this.#flash.hidden = true;
     this.store.set({ liqLevels: { ...this.store.state.liqLevels, ...r.change } });
     // A kind switched off under Liquidations | Stops: the split waits for it, and says so where the press was made.
     if (before === 'on' && chipState(this.store.state.liqLevels, member).kindsSplit === 'kept') this.#say(keptSplitNote(this.store.state.liqLevels, member));
@@ -342,10 +344,18 @@ export class LiqPane {
     return { cols: [one], note: narrowFor(pair) };
   }
 
-  /** What a note is written from: the source itself (its class's getters do not survive a spread), or a set with its take profits' state. */
+  /**
+   * What a note is written from: a set's members forwarded to it, never a spread (the source is a class whose methods a spread drops: Sol,
+   * review 2026-11-29, a TP-alone split with only +PnL ready threw there), with its take profits' state and the free file's attribution (the
+   * live levels name both MarketLens and HyperTracker, whatever set the note is written from).
+   */
   #noteSrc(set: LiqSet, view: LiqView, takes = true): Parameters<typeof liqNote>[0] {
     const src = this.hub.liqLevels;
-    return set === src && takes ? src : { ...set, takesState: takes ? src.takesStateOf(view) : 'off' };
+    return {
+      view: set.view, takesState: takes ? src.takesStateOf(view) : 'off',
+      asOfs: () => set.asOfs(), ordersOld: () => set.ordersOld(), ordersAbsent: () => set.ordersAbsent(),
+      liqOld: () => set.liqOld(), ordersOutOfDate: () => set.ordersOutOfDate(), attribution: () => src.attribution(),
+    };
   }
 
   /** The set a column draws from: the source's own for its view, its split's right column, or a set of its own. */
@@ -365,9 +375,11 @@ export class LiqPane {
     this.#syncChips();
     const split = phoneSplit(state.liqLevels, member), fit = this.#fit(phoneColumns(state.liqLevels, member), split, W - AXIS);
     this.#syncHead(fit.cols[0]!, split);
-    if (this.#note.textContent !== fit.note) this.#note.textContent = fit.note;
-    this.#note.hidden = !fit.note;
-    if (fit.cols.length > 1) { this.#paintColumns(ctx, p, fit.cols, split, asked.right, W, H, fit.note); return; }
+    // What the view draws besides what the buttons say: a fallback where the columns do not fit, and take profits beside the levels, whose
+    // dashed profile stands on a scale of their own (wider than the levels' though smaller: −PnL's $26M of them beside its $24M of shorts).
+    const notes = [fit.note, ...(fit.cols.some(v => takesBeside(v)) ? [t('Take profits are dashed, on a scale of their own.')] : [])];
+    if (fit.cols.length > 1) { this.#paintColumns(ctx, p, fit.cols, split, asked.right, W, H, fit.note, notes); return; }
+    this.#setNote(notes);
     const view = fit.cols[0]!, one = this.#setOf(view, asked.right), levels = one.levels;
     const why = replaying() ? t('Liquidation levels show the live market only.') : src.state === 'other-coin' ? t('Liquidation levels are for BTC only for now.')
       : !levels || one.state !== 'ready' ? liqWhy(one, one.asOfs().liq) || t('Liquidation levels are loading.') : '';
@@ -413,7 +425,14 @@ export class LiqPane {
    * it has nothing to draw. The summary weighs everyone's (a split of traders) or the left column's (liquidations beside stops); the foot says
    * what is missing and which columns, or the summary, stand on older snapshots.
    */
-  #paintColumns(ctx: CanvasRenderingContext2D, p: Palette, views: readonly LiqView[], split: LiqSplit, right: LiqView | null, W: number, H: number, note: string): void {
+  /** The line under the buttons: what the view draws besides what they say (a fallback, the take profits' own scale, a column on an older snapshot). */
+  #setNote(parts: readonly string[]): void {
+    const text = parts.filter(Boolean).join(' · ');
+    if (this.#note.textContent !== text) this.#note.textContent = text;
+    this.#note.hidden = !text;
+  }
+
+  #paintColumns(ctx: CanvasRenderingContext2D, p: Palette, views: readonly LiqView[], split: LiqSplit, right: LiqView | null, W: number, H: number, note: string, notes: readonly string[] = []): void {
     const src = this.hub.liqLevels, state = this.store.state, xR = W - AXIS, mid = H / 2, half = H / 2 - PAD, n = views.length;
     const trader = traderSplit(split), names = views.map(v => split === 'kinds' ? kindName(v.liq ? 'liq' : 'stops') : groupName(v.group));
     const whyOf = (set: LiqSet): string => replaying() ? t('Liquidation levels show the live market only.') : src.state === 'other-coin' ? t('Liquidation levels are for BTC only for now.')
@@ -428,7 +447,7 @@ export class LiqPane {
     const sumView: LiqView = trader ? { liq: views[0]!.liq, stops: views[0]!.stops, takes: views[0]!.takes, group: 'all' } : views[0]!;
     const sum = cols.find(c => viewKey(c.view) === viewKey(sumView))?.set ?? this.#setOf(sumView, right);
     const sumS = sum.levels && sum.state === 'ready' && !replaying() ? sum.standing() : null;
-    if (cols.every(c => !c.s) && !sumS) { this.#empty(cols[0]!.why || t('Liquidation levels are loading.')); return; }
+    if (cols.every(c => !c.s) && !sumS) { this.#setNote(notes); this.#empty(cols[0]!.why || t('Liquidation levels are loading.')); return; }
     const standing = cols.find(c => c.s)?.set.levels ?? sum.levels;
     const live = dollarPriceOf(state), price = live > 0 ? live : src.lastPriceOf(standing);
     if (!(price > 0)) { this.#empty(t('Liquidation levels are loading.')); return; }
@@ -443,8 +462,11 @@ export class LiqPane {
     // nowhere, read as the groups adding up to it). Liquidations beside stops: the note is both kinds', as the two columns are.
     const drawn = [...new Map([...cols.map(c => c.set), ...(sumS ? [sum] : [])].map(set => [set, set] as const)).values()];
     const said = sum.ordersAbsent() ? sum.view.group : null, missing = [...new Set(drawn.filter(set => set.ordersAbsent()).map(set => set.view.group))].filter(group => group !== said);
-    const last = [...missing.map(group => ordersAbsent(group)), ...(trader ? [snapshotGap(drawn)] : [])].filter(Boolean).join(' · ');
-    const both: LiqView | null = split === 'kinds' ? { ...views[0]!, stops: true } : null;
+    const gap = trader ? snapshotGap(drawn) : '';
+    const last = [...missing.map(group => ordersAbsent(group)), gap].filter(Boolean).join(' · ');
+    this.#setNote([...notes, gap]);
+    // Liquidations beside stops: the note of both kinds only while both columns stand (a stops column loading is said as its own reason).
+    const both: LiqView | null = split === 'kinds' && cols.every(c => c.s) ? { ...views[0]!, stops: true } : null;
     if (sumS && sum.levels) {
       const noteSet = both ? src.setOf(both) : sum, noteView = both ?? sumView;
       this.#paintSummary(sumS, sum.levels, price, lo, hi, sumView, { src: this.#noteSrc(noteSet, noteView), view: noteView, first: note, last, who: trader ? groupName('all') : '' }, true);
@@ -527,6 +549,7 @@ export class LiqPane {
       ctx.fillStyle = p.panel; ctx.globalAlpha = 0.95; this.#pill(ctx, x, top, w, 20, 10); ctx.fill();
       ctx.globalAlpha = 1; ctx.strokeStyle = color; ctx.lineWidth = 1.2; this.#pill(ctx, x + 0.5, top + 0.5, w - 1, 19, 9.5); ctx.stroke();
       ctx.fillStyle = color; ctx.fillText(text, x + 7, y + 0.5);
+      keep.push({ y0: top, y1: top + 20, x1: x + w });
     }
     ctx.restore();
   }
@@ -617,8 +640,14 @@ export class LiqPane {
     });
     const first = reads.find(r => r);
     if (!first) return;
-    const lines = probeColumnsLines(cols.map((c, i) => ({ name: c.name, facts: reads[i]?.facts ?? null })), byKind);
-    paintInfoBox(ctx, lines, 8, first.y, { x0: 0, y0: 0, x1: xR, y1: H }, p, { gap: 0, placement: first.y < H / 2 ? 'down' : 'up', edge: first.color, wrapAt: probeWrap(xR) });
+    const facts = cols.map((c, i) => ({ name: c.name, facts: reads[i]?.facts ?? null })), wrapAt = probeWrap(xR);
+    let lines = probeColumnsLines(facts, byKind);
+    for (let detail = 1; detail <= 2; detail++) {
+      const size = measureInfoBox(ctx, lines, wrapAt);
+      if (size.w <= xR - 4 && size.h <= H - 4) break;
+      lines = probeColumnsLines(facts, byKind, detail);
+    }
+    paintInfoBox(ctx, lines, 8, first.y, { x0: 0, y0: 0, x1: xR, y1: H }, p, { gap: 0, placement: first.y < H / 2 ? 'down' : 'up', edge: first.color, wrapAt });
   }
 
   /**

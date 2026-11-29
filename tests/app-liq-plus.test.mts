@@ -1565,6 +1565,19 @@ test('Sol 3 (P2): the phone\'s halves stand on their own: everyone\'s stops load
   } finally { t.done(); }
 });
 
+test('Sol r2 2026-11-29 (P1): take profits alone under +PnL | −PnL with only the +PnL traders\' orders read draws their column and says the rest, never throws', async () => {
+  // The source's own view is then the +PnL traders' take profits (the saved group), the column drawn from it; everyone's order file answers
+  // 503, so the summary (everyone's) and the −PnL column wait. The foot's note was written from a spread of the source, which threw.
+  const t = await tabWith({ [U.triggers]: { status: 503, body: null }, [U.triggersGroups]: { status: 200, body: triggerGroups(NEAR.profitable.stops, NEAR.profitable.takes) } },
+    { liq: false, stops: false, takes: true, group: 'profitable', split: 'pnl' });
+  try {
+    assert.equal(t.src.setOf({ liq: false, stops: false, takes: true, group: 'profitable' }).state, 'ready', 'the +PnL column stands');
+    t.page.frames();
+    const foot = t.page.text('liq-foot') ?? '';
+    assert.match(foot, /\+PnL traders' take-profit orders at \d\d:\d\d/, `the standing column's note: ${foot}`);
+  } finally { t.done(); }
+});
+
 // Sol's review of Split, round 2: the phone's right-only path (everyone's stops not read, the profitable traders' ready).
 const RIGHT_ONLY = { files: { [U.triggers]: { status: 503, body: null }, [U.triggersGroups]: { status: 200, body: triggerGroups(NEAR.profitable.stops, NEAR.profitable.takes) } } as Record<string, LiqAnswer>,
   lv: { liq: false, stops: true, takes: false, group: 'all' as const, split: 'groups' as const } };

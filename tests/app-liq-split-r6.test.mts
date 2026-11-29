@@ -116,13 +116,16 @@ test('the map, the stripe and the Liq tab use these; the Liq tab draws a ready l
   // The phone's columns (2026-11-29): each from its own set (the source's for its view, the right column's, or a set of its own), and the tab
   // empty only when no column stands and the summary's set does not either: a ready column draws though another is not there yet.
   assert.match(tab, /if \(viewKey\(v\) === viewKey\(src\.view\)\) return src;\n\s+if \(right && viewKey\(v\) === viewKey\(right\) && src\.right\) return src\.right;\n\s+return src\.setOf\(v\);/);
-  assert.match(tab, /if \(cols\.every\(c => !c\.s\) && !sumS\) \{ this\.#empty\(/);
+  assert.match(tab, /if \(cols\.every\(c => !c\.s\) && !sumS\) \{ this\.#setNote\(notes\); this\.#empty\(/);
   // Everyone's file missing with only the +PnL half standing: the foot notes each column that stands, never a column's levels unread
   // (reading them threw: reproduced on the page with everyone's order file blocked, 2026-11-27), and never a spread of the source itself,
   // whose getters a spread drops (`#noteSrc`).
   assert.doesNotMatch(tab, /liqNote\(\{ \.\.\.right, takesState: 'off' \}, right\.view, right\.levels!\.asOf\)/);
   assert.match(tab, /const notes = cols\.filter\(c => c\.s && c\.set\.levels\)\.map\(c => liqNote\(this\.#noteSrc\(c\.set, c\.view, false\), c\.view, c\.set\.levels!\.asOf\)\);/);
-  assert.match(tab, /return set === src && takes \? src : \{ \.\.\.set, takesState: takes \? src\.takesStateOf\(view\) : 'off' \};/);
+  // Every member forwarded, never a spread of the source (Sol, review 2026-11-29: a TP-alone split with only +PnL ready threw on the spread
+  // source's missing asOfs), and the free file's attribution with it.
+  assert.doesNotMatch(tab, /\{ \.\.\.set, takesState/);
+  assert.match(tab, /asOfs: \(\) => set\.asOfs\(\), ordersOld: \(\) => set\.ordersOld\(\), ordersAbsent: \(\) => set\.ordersAbsent\(\),\n\s+liqOld: \(\) => set\.liqOld\(\), ordersOutOfDate: \(\) => set\.ordersOutOfDate\(\), attribution: \(\) => src\.attribution\(\),/);
   assert.match(tab, /who: trader \? groupName\('all'\) : ''/);
   assert.match(tab, /this\.#within\.textContent = note\?\.who \? `\$\{note\.who\} · \$\{span\}` : span;/);
   // Columns that do not fit say what is drawn instead: three give way to +PnL | −PnL, two to one series (`narrowFor`).

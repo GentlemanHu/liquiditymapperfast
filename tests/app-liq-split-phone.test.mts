@@ -251,7 +251,9 @@ test('the map and the Liq tab use these: the keep-out of the corner buttons show
   // The phone's columns (2026-11-29): one compact table for the finger over two or three, a row per column named by its group or kind (Sol,
   // review 2026-11-29: a box per column did not fit a phone's ladder).
   assert.match(tab, /const trader = traderSplit\(split\), names = views\.map\(v => split === 'kinds' \? kindName\(v\.liq \? 'liq' : 'stops'\) : groupName\(v\.group\)\);/);
-  assert.match(tab, /const lines = probeColumnsLines\(cols\.map\(\(c, i\) => \(\{ name: c\.name, facts: reads\[i\]\?\.facts \?\? null \}\)\), /);
+  assert.match(tab, /const facts = cols\.map\(\(c, i\) => \(\{ name: c\.name, facts: reads\[i\]\?\.facts \?\? null \}\)\), wrapAt = probeWrap\(xR\);/);
+  // Fewer figures a row where the ladder is too narrow or too short for the whole table (Sol, review 2026-11-29).
+  assert.match(tab, /lines = probeColumnsLines\(facts, byKind, detail\);/);
 });
 
 // Sol's review of the phone polish (2026-11-20): three P2s, each failing on the code before its fix.

@@ -139,22 +139,27 @@ export function probeBoxLines(f: ProbeFacts, o: { detail?: number; whose?: strin
  * and what sits at that level, and the take profits on the way where a column shows them; a column that reads nothing says a dash. The
  * title names what the columns hold where they all hold the same (liquidations and stops added up, say); where they differ (a group whose
  * stops are not on the server draws its liquidations alone), the side alone, and each such row says its own kind (`byKind`: the columns are
- * the kinds, Liquidations | Stops, and their names say it already).
+ * the kinds, Liquidations | Stops, and their names say it already). `detail`: 0 every figure; 1 without what sits at the level; 2 what goes on
+ * the way there alone (a ladder too narrow or too short for the whole table: Sol, review 2026-11-29).
  */
-export function probeColumnsLines(cols: readonly { name: string; facts: ProbeFacts | null }[], byKind = false): InfoLine[] {
+export function probeColumnsLines(cols: readonly { name: string; facts: ProbeFacts | null }[], byKind = false, detail = 0): InfoLine[] {
   const f = cols.find(c => c.facts)?.facts;
   if (!f) return [];
   const same = cols.every(c => !c.facts || c.facts.kind === f.kind), sells = f.kind === 'takes' ? f.side === 'short' : f.side === 'long', dash = '–';
-  const takes = cols.some(c => typeof c.facts?.takes === 'number');
+  const takes = detail < 2 && cols.some(c => typeof c.facts?.takes === 'number'), here = detail < 1;
   const money = (v: number | null | undefined): string => typeof v === 'number' ? dollars(Math.max(0, v)) : dash;
+  // Each column's figures, padded on the left to its widest with figure spaces, so the figures stand in right-aligned columns.
+  const figures = cols.map(c => c.facts ? [money(c.facts.way), ...(here ? [money(c.facts.level)] : []), ...(takes ? [money(c.facts.takes)] : [])] : null);
+  const widths = [0, 1, 2].map(i => Math.max(0, ...figures.map(f => f?.[i]?.length ?? 0)));
+  const padded = (f: string[] | null): string => f ? f.map((x, i) => '\u2007'.repeat(Math.max(0, widths[i]! - x.length)) + x).join(' · ') : dash;
   const title = same ? sideTitle(f.kind, f.side) : f.side === 'long' ? t('Longs') : t('Shorts');
   return [
     { text: title, color: sells ? 'sell' : 'buy', bold: true },
     { label: t('Distance'), text: distanceText(f.at, f.price) },
-    { label: '', text: [t('To price'), t('Here'), ...(takes ? [t('TP')] : [])].join(' · '), color: 'muted', rule: true },
+    { label: '', text: [t('To price'), ...(here ? [t('Here')] : []), ...(takes ? [t('TP')] : [])].join(' · '), color: 'muted', rule: true },
     ...cols.map(c => {
       const x = c.facts, label = x && !same && !byKind ? `${c.name} · ${countKind(x.kind)}` : c.name;
-      return { label, text: x ? [money(x.way), money(x.level), ...(takes ? [money(x.takes)] : [])].join(' · ') : dash, bold: true } satisfies InfoLine;
+      return { label, text: padded(figures[cols.indexOf(c)]!), bold: true } satisfies InfoLine;
     }),
   ];
 }
