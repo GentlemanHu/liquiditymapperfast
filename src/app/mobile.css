@@ -412,6 +412,7 @@ html[data-layout^="phone"] .liq-what button.help { width: 34px; height: auto; }
 @media (max-width: 359px) { .liq-what .liq-mark { display: none; } }
 /* The text-mode frame writes in a monospace face, a third wider: its kinds keep their words up to 430 px and drop their marks. */
 @media (max-width: 429px) { :root[data-frame="textmode"] .liq-what .liq-chip:not([data-chip="kinds"]) .liq-mark { display: none; } }
+:root[data-frame="textmode"][data-layout="phone-landscape"] .liq-who .liq-cell.side::before { display: none; }
 /* Under 380 px the side-by-side cells keep their words ("Everyone | +PnL" in a third of 360 px) and drop the columns' mark. */
 @media (max-width: 379px) { html[data-layout="phone"] .liq-who .liq-cell.side::before { display: none; } html[data-layout="phone"] .liq-who .liq-cell.side { font-size: 12px; } }
 /* From 380 to 400 px (most phones) the mark stays and the words close up: the lit cell is bold, "Everyone | +PnL" its widest. */
