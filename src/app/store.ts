@@ -435,9 +435,10 @@ export { DEFAULT_THEME, PHONE_DARK_THEME };
  */
 const DEFAULTS_BEFORE_THE_FLAG: ReadonlySet<string> = new Set(['light', 'terminal']);
 /**
- * The theme a page shows until one is picked: Colour-blind safe, light on a desktop; on a phone, the phone's own light or dark setting, dark
- * being Terminal (Karl, 2026-11-01: "make the terminal theme the default for mobile ... according to whether the user has his mobile device set
- * on dark theme or light theme"). Followed live while nothing is picked (main.ts).
+ * The theme a page shows until one is picked: Colour-blind safe, light on a desktop; on a phone, the phone's own light or dark setting (Karl,
+ * 2026-11-01: "according to whether the user has his mobile device set on dark theme or light theme"), light being Colour-blind safe, light and
+ * dark being Dark (Karl, 2026-11-30: "the dark mode by default instead of the terminal theme"; Terminal from 2026-11-01). Followed live while
+ * nothing is picked (main.ts).
  */
 export function autoTheme(phone: boolean, dark: boolean): string { return phone && dark ? PHONE_DARK_THEME : DEFAULT_THEME; }
 /** Whether the device asks pages to be dark. */
@@ -505,8 +506,15 @@ function slotTheme(v: unknown, dark: boolean): string | null {
  * screen, as revision 4's) opens with Waves on (`material` glass). Every save wrote the material down whether chosen or not, so a phone's save
  * of revision 7 or older reads as Waves on once; one whose owner had switched Waves off cannot be told apart and has them on once too. A
  * desktop, a desktop window that happens to be narrow and a save of revision 8 keep what they hold.
+ * Revision 9 (2026-11-30, Karl: "the mobile view should use the dark mode by default instead of the terminal theme. And when switching to the
+ * light mode, it should use the same colorblind light theme that the desktop version is already using by default"): a phone set to dark opens
+ * in Dark (`PHONE_DARK_THEME`), and the light-or-dark key brings Dark and Colour-blind safe, light. Every save wrote the key's two slots down,
+ * Terminal and (before revision 7) Light, and a press of the key counts as a pick, so a phone's save of revision 8 or older reads Terminal as
+ * Dark and Light as Colour-blind safe, light once, in its slots and as its theme, picked or not; one whose owner had chosen Terminal or Light
+ * cannot be told apart and has the new ones once too. A desktop, a desktop window that happens to be narrow and a save of revision 9 keep what
+ * they hold.
  */
-export const DEFAULTS_REV = 8;
+export const DEFAULTS_REV = 9;
 
 export function initialState(phone: boolean = isPhone(), touch: boolean = isCoarse()): AppState {
   const saved = readSaved();
@@ -563,7 +571,10 @@ export function initialState(phone: boolean = isPhone(), touch: boolean = isCoar
   if ((typeof saved.themePicked !== 'boolean' || rev < 7) && typeof saved.theme === 'string' && !DEFAULTS_BEFORE_THE_FLAG.has(savedTheme)) state.themePicked = true;
   // Revision 7: the light-or-dark key's light slot of a save that never picked a theme is the light default of its time, Light until 2026-11-21.
   if (rev < 7 && !state.themePicked && state.themeSlots.light === 'light') state.themeSlots = { ...state.themeSlots, light: DEFAULT_THEME };
-  state.theme = state.themePicked ? savedTheme : autoTheme(phone && touch, prefersDark());
+  // Revision 9: on a phone, Terminal reads as Dark and Light as Colour-blind safe, light, once, in the key's slots and as the theme, picked or not.
+  const phoneOnce = (id: string): string => !(phone && touch && rev < 9) ? id : id === 'terminal' ? PHONE_DARK_THEME : id === 'light' ? DEFAULT_THEME : id;
+  state.themeSlots = { light: phoneOnce(state.themeSlots.light), dark: phoneOnce(state.themeSlots.dark) };
+  state.theme = state.themePicked ? phoneOnce(savedTheme) : autoTheme(phone && touch, prefersDark());
   state.themeSlots = { ...state.themeSlots, [paletteOf(state.theme).dark ? 'dark' : 'light']: state.theme };
   // Revision 8: a phone opens with Waves on, and a phone's save from before it reads them on once (DEFAULTS_REV).
   state.material = saved.material === 'glass' || (phone && touch && rev < 8) ? 'glass' : 'solid';
