@@ -59,14 +59,14 @@ export function stripeBoxLines(row: LiqRow, kind: LevelsKind, price: number, sta
  * traders' levels), as `stripeBoxLines` writes it from that set alone, its group named where `whose` gives one; where the set's stop and
  * take-profit orders are not on the server (the profitable traders'), it says so under them, never anything of everyone's in their place.
  */
-export function setBoxLines(row: LiqRow, set: Pick<LiqSet, 'levels' | 'standing' | 'partStandings' | 'ordersAbsent'> & Partial<Pick<LiqSet, 'taken'>>, price: number, shown: (side: 'long' | 'short') => boolean, whose: string | null = null): InfoLine[] {
+export function setBoxLines(row: LiqRow, set: Pick<LiqSet, 'view' | 'levels' | 'standing' | 'partStandings' | 'ordersAbsent'> & Partial<Pick<LiqSet, 'taken'>>, price: number, shown: (side: 'long' | 'short') => boolean, whose: string | null = null): InfoLine[] {
   const kind = set.levels?.kind;
   if (!kind) return [];
   // In the page's units (app/units.ts): in coins the row, the standing and the parts each bin over its own price.
   const coins = inCoins(), standing = set.standing(), parts = kind === 'both' ? set.partStandings() : null;
   const said = coins && set.levels ? rowInCoins(set.levels, set.taken?.() ?? null, row) : row;
   const lines = stripeBoxLines(row, kind, price, standing ? standingSaid(standing, coins) : null, parts ? partsSaid(parts, coins) : null, shown, whose, said);
-  return set.ordersAbsent() ? [...lines, { text: ordersAbsent(), color: 'muted', wrap: true, rule: true }] : lines;
+  return set.ordersAbsent() ? [...lines, { text: ordersAbsent(set.view.group), color: 'muted', wrap: true, rule: true }] : lines;
 }
 
 /**
@@ -95,8 +95,11 @@ export const PROBE_LEAST = 3;
  * title that fits a wider one.
  */
 export const probeWrap = (W: number): number => Math.max(120, Math.min(300, W - 2 * INFO.pad - 4));
-/** What a finger reads at its price in one set: `probeBoxLines`' figures. */
-export interface ProbeFacts { kind: LevelsKind; side: 'long' | 'short'; at: number; price: number; way: number; other: number; level: number; lo: number; hi: number; positions: number; top: number; parts: LiqParts | null }
+/**
+ * What a finger reads at its price in one set: `probeBoxLines`' figures. `takes`: the take profits on the way there where they are shown beside
+ * the levels (above the price the sells that close longs, below the buys that close shorts), else null or absent.
+ */
+export interface ProbeFacts { kind: LevelsKind; side: 'long' | 'short'; at: number; price: number; way: number; other: number; level: number; lo: number; hi: number; positions: number; top: number; parts: LiqParts | null; takes?: number | null }
 
 /**
  * The phone Liq tab's box at a finger's price `at`: the side, the distance, what goes on the way there (`way`), what is at that level (`level`,
@@ -116,6 +119,8 @@ export function probeBoxLines(f: ProbeFacts, o: { detail?: number; whose?: strin
     ...(detail < 2 ? [{ label: t('Distance'), text: distanceText(f.at, f.price) } satisfies InfoLine] : []),
     { label: t('If price gets here'), text: dollars(way), bold: true },
     ...(waySplit ? [{ text: splitText(waySplit, way), color: 'muted', wrap: true } satisfies InfoLine] : []),
+    // The take profits on the way, in the colour of what they do: sells above the price, buys below (the other way round from the levels).
+    ...(typeof f.takes === 'number' ? [{ label: t('Take profits'), text: dollars(f.takes), color: f.side === 'short' ? 'sell' : 'buy' } satisfies InfoLine] : []),
   ];
   if (detail < 3) {
     lines.push({ label: t('At this level'), text: dollars(f.level) });
@@ -127,3 +132,36 @@ export function probeBoxLines(f: ProbeFacts, o: { detail?: number; whose?: strin
   lines.push({ label: t('Same distance, other side'), text: dollars(Math.max(0, f.other)), color: sells ? 'buy' : 'sell' });
   return lines;
 }
+
+/**
+ * The phone Liq tab's box over two or three columns (Sol, review 2026-11-29: a box per column, or every figure under one another, did not fit
+ * a phone's ladder): the side and the distance once, then one row per column under a header, what goes on the way to the finger's price
+ * and what sits at that level, and the take profits on the way where a column shows them; a column that reads nothing says a dash. The
+ * title names what the columns hold where they all hold the same (liquidations and stops added up, say); where they differ (a group whose
+ * stops are not on the server draws its liquidations alone), the side alone, and each such row says its own kind (`byKind`: the columns are
+ * the kinds, Liquidations | Stops, and their names say it already). `detail`: 0 every figure; 1 without what sits at the level; 2 what goes on
+ * the way there alone (a ladder too narrow or too short for the whole table: Sol, review 2026-11-29).
+ */
+export function probeColumnsLines(cols: readonly { name: string; facts: ProbeFacts | null }[], byKind = false, detail = 0): InfoLine[] {
+  const f = cols.find(c => c.facts)?.facts;
+  if (!f) return [];
+  const same = cols.every(c => !c.facts || c.facts.kind === f.kind), sells = f.kind === 'takes' ? f.side === 'short' : f.side === 'long', dash = '–';
+  const takes = detail < 2 && cols.some(c => typeof c.facts?.takes === 'number'), here = detail < 1;
+  const money = (v: number | null | undefined): string => typeof v === 'number' ? dollars(Math.max(0, v)) : dash;
+  // Each column's figures, padded on the left to its widest with figure spaces, so the figures stand in right-aligned columns.
+  const figures = cols.map(c => c.facts ? [money(c.facts.way), ...(here ? [money(c.facts.level)] : []), ...(takes ? [money(c.facts.takes)] : [])] : null);
+  const widths = [0, 1, 2].map(i => Math.max(0, ...figures.map(f => f?.[i]?.length ?? 0)));
+  const padded = (f: string[] | null): string => f ? f.map((x, i) => '\u2007'.repeat(Math.max(0, widths[i]! - x.length)) + x).join(' · ') : dash;
+  const title = same ? sideTitle(f.kind, f.side) : f.side === 'long' ? t('Longs') : t('Shorts');
+  return [
+    { text: title, color: sells ? 'sell' : 'buy', bold: true },
+    { label: t('Distance'), text: distanceText(f.at, f.price) },
+    { label: '', text: [t('To price'), ...(here ? [t('Here')] : []), ...(takes ? [t('TP')] : [])].join(' · '), color: 'muted', rule: true },
+    ...cols.map(c => {
+      const x = c.facts, label = x && !same && !byKind ? `${c.name} · ${countKind(x.kind)}` : c.name;
+      return { label, text: padded(figures[cols.indexOf(c)]!), bold: true } satisfies InfoLine;
+    }),
+  ];
+}
+/** A kind in a word, for a row of the columns' box that holds another than the rest. */
+const countKind = (kind: LevelsKind): string => kind === 'liq' ? t('Liq') : kind === 'stops' ? t('Stops') : kind === 'takes' ? t('TP') : t('Liq + stops');

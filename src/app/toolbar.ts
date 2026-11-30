@@ -499,7 +499,9 @@ export class Toolbar {
     for (const [key, label] of PANE_TOGGLES) {
       const button = el('button', { textContent: label, tip: HELP[key as HelpId].tip, onclick: () => {
         const on = !this.store.state.show[key];
-        this.store.set({ show: { ...this.store.state.show, [key]: on } });
+        // Depth switched on brings every Depth pane back, the first too where it was closed beside a copy (depth-copies.ts): the switch is
+        // the way back to it, as it is to a pane closed alone.
+        this.store.set({ show: { ...this.store.state.show, [key]: on }, ...(key === 'depth' && on ? { depthFirst: true } : {}) });
         // Flow history sits under the map on a phone's Map tab, which the page opens as it is switched on (main.ts): Settings closes so that
         // it is seen at once.
         if (key === 'sizes' && on && isPhone()) this.#sheet?.close();
@@ -833,8 +835,9 @@ export class Toolbar {
   #stackNotices(): void {
     let top = 4;
     for (const notice of this.#notices()) {
-      // One that lies elsewhere (the update notice in the status bar) is not stacked.
-      if (notice.hidden || notice.parentElement !== this.root) { notice.style.top = ''; continue; }
+      // One that lies elsewhere (the update notice in the status bar) is not stacked; nor is the tour's invitation on a phone, which waits above
+      // the tab bar (mobile.css): a phone opens on Liq, whose buttons are right under the bar (2026-11-29).
+      if (notice.hidden || notice.parentElement !== this.root || (notice === this.#invite.root && isPhone())) { notice.style.top = ''; continue; }
       notice.style.top = `calc(100% + ${top}px)`;
       top += notice.offsetHeight + 4;
     }

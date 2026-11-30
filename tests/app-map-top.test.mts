@@ -73,19 +73,19 @@ test('every column\'s heading draws on the grid: its name on the tools\' row, it
   assert.match(heat, /t\('LEVEL MAX \{value\}', \{ value: figure\(levelSaid\) \}\), liqRoom\(W\)\), x0 \+ HEAD_INSET, heading\.first\)/);
   assert.match(heat, /h\.scale\.forEach\(\(line, n\) => ctx\.fillText\(line, sub\.x0 \+ HEAD_INSET, top \+ HEAD_PITCH \* n\)\)/);
   // The split's button names both sub-columns, each over its own (no caption rows on the canvas).
-  assert.match(heat, /splitHeads\(wide, \{ maxima:/);
+  assert.match(heat, /splitHeadsOf\(wide, \{ maxima:/);
   // History stands where the heading puts it, and the band covers it (the boxes and the readout keep below the band).
   assert.match(heat, /this\.#liqHeadH = heading\.band;/);
   assert.match(heat, /top = `\$\{heading\.historyTop\}px`/);
   // The split's look is taken off the button wherever it is not drawn split (too narrow, unsplit, locked).
   assert.equal(heat.match(/button\.classList\.remove\('split-names'\); button\.style\.width = '';/g)?.length, 2);
   // The names placed by the pure plan, from the button's own border and paddings.
-  assert.match(heat, /plan = splitNames\(\{ subX: subColumns\(0, W\)\[1\]\.x0, room, border: button\.clientLeft,/);
-  assert.match(heat, /first\.style\.maxWidth = `\$\{plan\.firstMax\}px`; line\.style\.left = `\$\{plan\.divider\}px`;/);
-  assert.match(heat, /second\.style\.left = `\$\{plan\.secondLeft\}px`; second\.style\.maxWidth = `\$\{plan\.secondMax\}px`;/);
-  // The short halves take over only where a whole name overflows, each over its own sub-column (the left half over the left one).
-  assert.match(heat, /if \(first\.scrollWidth > first\.clientWidth \|\| second\.scrollWidth > second\.clientWidth\) \{/);
-  assert.match(heat, /if \(shortA && shortB\) \{ first\.textContent = shortA; second\.textContent = shortB; \}/);
+  assert.match(heat, /plan = splitNamesOf\(\{ subXs: subColumnsOf\(0, W, names\.length\)\.slice\(1\)\.map\(sub => sub\.x0\), room, border: button\.clientLeft,/);
+  assert.match(heat, /spans\[0\]!\.style\.maxWidth = `\$\{plan\.firstMax\}px`;\n\s+lines\.forEach\(\(line, i\) => \{ line\.style\.left = `\$\{plan\.dividers\[i\]\}px`; \}\);/);
+  assert.match(heat, /spans\.slice\(1\)\.forEach\(\(span, i\) => \{ span\.style\.left = `\$\{plan\.lefts\[i\]\}px`; span\.style\.maxWidth = `\$\{plan\.maxes\[i\]\}px`; \}\);/);
+  // The short parts take over only where a whole name overflows, each over its own sub-column (two or three: Everyone | +PnL | −PnL).
+  assert.match(heat, /if \(spans\.some\(span => span\.scrollWidth > span\.clientWidth\)\) \{/);
+  assert.match(heat, /if \(shorts\.length === spans\.length && shorts\.every\(Boolean\)\) spans\.forEach\(\(span, i\) => \{ span\.textContent = shorts\[i\]!; \}\);/);
   // No crosshair over a measure column's heading, where a press now pans.
   assert.match(heat, /overColumn = hit !== null && y >= \(this\.#columnHeads\.get\(/);
   // A press on a measure column's heading selects nothing: only a press under its band starts a selection.
@@ -93,7 +93,7 @@ test('every column\'s heading draws on the grid: its name on the tools\' row, it
   assert.match(heat, /column && y >= head && y <= this\.plotH/);
   assert.match(heat, /button\.classList\.add\('split-names'\)/);
   // A name with no room on the split's button gives way to its half of the split's short name, as the button said before.
-  assert.match(heat, /const \[shortA, shortB\] = splitName\(pair\.split\)\.split\('\|'\)\.map\(half => half\.trim\(\)\);/);
+  assert.match(heat, /const shorts = splitName\(pair\.split\)\.split\('\|'\)\.map\(part => part\.trim\(\)\);/);
   // A compact map's profile column (84 px, no corner tools' row above it) keeps its two figure lines at the top.
   assert.match(heat, /if \(!strip && COMPACT\) \{[\s\S]{0,800}?x0 \+ 4, 4\); ctx\.fillText\(t\('CUM MAX \{value\}', \{ value: figure\(cumSaid\) \}\), x0 \+ 4, 16\);/);
   // The heading lines' warning ink is the theme's caution words colour, worked out once a palette.

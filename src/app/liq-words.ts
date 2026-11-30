@@ -8,11 +8,12 @@ import { clock, usd } from './format.ts';
 import { coinText, inCoins, unitName } from './units.ts';
 import type { LevelsKind, LiqLevelsSource, LiqSet } from './liq-levels.ts';
 import type { LiqFamily } from './liq-history.ts';
-import { curveOf, groupName, groupTitle, kindName, kindTitle, takesBeside, type LiqPair, type LiqView } from './liq-view.ts';
-import type { LiqSplit } from './liq-url.ts';
-import { LIVE_ATTRIBUTION } from './liq-url.ts';
+import { curveOf, groupName, groupTitle, kindName, kindTitle, ownTakes, pairColumns, takesBeside, type LiqCurve, type LiqPair, type LiqView } from './liq-view.ts';
+import type { LiqGroup, LiqSplit } from './liq-url.ts';
+import { LIVE_ATTRIBUTION, traderSplit } from './liq-url.ts';
 import type { HeadLine } from './map-top.ts';
 import { BALANCED_RATIO, ratioText } from './mirror.ts';
+import { nameList } from './venue-notice.ts';
 
 /**
  * The phone Liq tab's verdict on its range (`longs` below the price, `shorts` above, `alone` for take profits alone, named as orders: bids against
@@ -108,9 +109,11 @@ export function splitText(parts: { liq: number; stops: number }, shown = parts.l
 
 /**
  * Said where the profitable traders' stops or take profits are part of the view but their file is not there (the server has none yet, or not
- * for this snapshot): nothing is drawn for them, never everyone's orders under their name.
+ * for this snapshot): nothing is drawn for them, never everyone's orders under their name. The −PnL traders' are made from that file, so
+ * theirs are missing with it, said by their own name (`group`).
  */
-export const ordersAbsent = (): string => t('+PnL traders\' stops and take profits are not available yet.');
+export const ordersAbsent = (group: LiqGroup): string =>
+  group === 'losing' ? t('−PnL traders\' stops and take profits are not available yet.') : t('+PnL traders\' stops and take profits are not available yet.');
 
 /**
  * Why the levels' history draws nothing where a file it needs could not be read (a rollup refused whole, or not reached): the part named as the
@@ -131,17 +134,42 @@ export const takesLeftOut = (): string => t('Take profits not included');
  */
 export function columnNotes(view: LiqView, groupOnButton: boolean, takesShown: boolean, absent = false, narrow: string | null = null, stale: string | null = null): HeadLine[] {
   return [...(stale ? [{ text: stale, role: 'warn' as const }] : []), ...(narrow ? [{ text: narrow, role: 'note' as const }] : []), ...(view.group !== 'all' && !groupOnButton ? [{ text: groupTitle(view.group), role: 'name' as const }] : []),
-    ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...(absent ? [{ text: ordersAbsent(), role: 'warn' as const }] : [])];
+    ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...(absent ? [{ text: ordersAbsent(view.group), role: 'warn' as const }] : [])];
 }
 /**
  * The lines a split column's heading adds after its figures and the words across: whose levels both columns are (liquidations beside stops
  * of the +PnL traders) or what both add up (everyone beside the +PnL traders), each a name; that the take profits are not in the curve (a
  * note); that a group's orders are not on the server (a warning).
  */
-export function splitNotes(pair: LiqPair, takesShown: boolean, absent: boolean, stale: string | null = null): HeadLine[] {
-  return [...(stale ? [{ text: stale, role: 'warn' as const }] : []), ...(pair.split === 'kinds' && pair.left.group !== 'all' ? [{ text: groupTitle(pair.left.group), role: 'name' as const }] : []),
-    ...(pair.split === 'groups' ? [{ text: kindTitle(curveOf(pair.left)), role: 'name' as const }] : []),
-    ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...(absent ? [{ text: ordersAbsent(), role: 'warn' as const }] : [])];
+export function splitNotes(pair: LiqPair, takesShown: boolean, absent: boolean | readonly LiqGroup[], stale: string | null = null, gap = ''): HeadLine[] {
+  // The groups whose orders are missing: each named (a list), or the one the split's orders come from (true).
+  const missing = absent === true ? [pair.split === 'kinds' ? pair.left.group : pair.right.group] : absent === false ? [] : absent;
+  return [...(stale ? [{ text: stale, role: 'warn' as const }] : []), ...(gap ? [{ text: gap, role: 'warn' as const }] : []),
+    ...(pair.split === 'kinds' && pair.left.group !== 'all' ? [{ text: groupTitle(pair.left.group), role: 'name' as const }] : []),
+    ...(traderSplit(pair.split) ? [{ text: kindTitle(curveOf(pair.left)), role: 'name' as const }] : []),
+    ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...missing.map(group => ({ text: ordersAbsent(group), role: 'warn' as const }))];
+}
+/**
+ * Where the columns of a split of traders stand on different snapshots: everyone's file a snapshot ahead of the +PnL and −PnL traders' pair
+ * (whose next file is not read yet), or the +PnL traders' a snapshot ahead of the −PnL traders'. Each column behind the newest, by its positions
+ * and, apart, by its stops (or take profits on alone), named with when it stood ("+PnL, −PnL: positions as of 09:55"); '' where all agree or
+ * fewer than two stand (Sol, review 2026-11-27: the columns then did not add up, and nothing said so).
+ */
+export function snapshotGap(sets: readonly Pick<LiqSet, 'view' | 'state' | 'levels' | 'asOfs'>[]): string {
+  const ready = sets.filter(set => !!set.levels && set.state === 'ready'), parts: string[] = [];
+  if (ready.length < 2) return '';
+  for (const kind of ['liq', 'orders'] as const) {
+    const at = ready.flatMap(set => { const time = set.asOfs()[kind]; return time === null ? [] : [{ set, time }]; });
+    if (at.length < 2) continue;
+    const newest = Math.max(...at.map(x => x.time)), behind = new Map<number, string[]>();
+    for (const { set, time } of at) if (time < newest) behind.set(time, [...(behind.get(time) ?? []), groupName(set.view.group)]);
+    const stops = at[0]!.set.view.stops;
+    for (const [time, names] of [...behind].sort((a, b) => a[0] - b[0])) {
+      const when = { time: clock(time) };
+      parts.push(ofGroup([...new Set(names)].join(', '), kind === 'liq' ? t('positions as of {time}', when) : stops ? t('stops as of {time}', when) : t('take profits as of {time}', when)));
+    }
+  }
+  return parts.join(' · ');
 }
 /** What the curve adds up and leaves out, for a newcomer: in the levels control, the help and the column's tip while take profits show. */
 export const curveSentence = (): string => t('The curve totals the liquidations and stops that are on. Take profits are dashed bars beside it, or, on alone, a dashed curve of their own.');
@@ -176,9 +204,27 @@ export function liqWhy(src: Pick<LiqLevelsSource, 'state' | 'view' | 'levels' | 
     case 'stale': return newest !== null ? t('Liquidation levels are out of date: the newest are from {time}.', { time: clock(newest) }) : t('Liquidation levels are loading.');
     case 'missing': {
       const why = src.missing();
-      return why === 'groups' ? t('No trader groups for this snapshot yet.') : why === 'profitable-orders' ? ordersAbsent() : takes ? t('Take-profit levels are not ready yet.') : t('Stop levels are not ready yet.');
+      return why === 'groups' ? t('No trader groups for this snapshot yet.') : why === 'profitable-orders' ? ordersAbsent(src.view.group) : takes ? t('Take-profit levels are not ready yet.') : t('Stop levels are not ready yet.');
     }
     default: return takes ? t('Take-profit levels are loading.') : orders ? t('Stop levels are loading.') : t('Liquidation levels are loading.');
+  }
+}
+
+/** The note's first part: what is drawn, whose, and when it stood, as whole sentences (the words go in another order in other languages). */
+function noteHead(group: LiqGroup, curve: LiqCurve, time: string): string {
+  switch (group) {
+    case 'all': return curve === 'takes' ? t('Hyperliquid take-profit orders at {time} · Powered by HyperTracker', { time })
+      : curve === 'stops' ? t('Hyperliquid stop orders at {time} · Powered by HyperTracker', { time })
+      : curve === 'both' ? t('Hyperliquid liquidations and stops at {time} · Powered by HyperTracker', { time })
+      : t('Hyperliquid liquidation levels at {time} · Powered by HyperTracker', { time });
+    case 'profitable': return curve === 'takes' ? t('+PnL traders\' take-profit orders at {time} · Powered by HyperTracker', { time })
+      : curve === 'stops' ? t('+PnL traders\' stop orders at {time} · Powered by HyperTracker', { time })
+      : curve === 'both' ? t('+PnL traders\' liquidations and stops at {time} · Powered by HyperTracker', { time })
+      : t('+PnL traders\' liquidation levels at {time} · Powered by HyperTracker', { time });
+    case 'losing': return curve === 'takes' ? t('−PnL traders\' take-profit orders at {time} · Powered by HyperTracker', { time })
+      : curve === 'stops' ? t('−PnL traders\' stop orders at {time} · Powered by HyperTracker', { time })
+      : curve === 'both' ? t('−PnL traders\' liquidations and stops at {time} · Powered by HyperTracker', { time })
+      : t('−PnL traders\' liquidation levels at {time} · Powered by HyperTracker', { time });
   }
 }
 
@@ -193,14 +239,7 @@ export const ofGroup = (who: string, what: string): string => t('{who}: {what}',
 export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOfs' | 'ordersOld' | 'ordersAbsent'> & { liqOld?: () => boolean; ordersOutOfDate?: () => boolean; attribution?: () => string }, view: LiqView, at: number, who?: string): string {
   const named = (part: string): string => who ? ofGroup(who, part) : part;
   const time = clock(at), group = view.group, curve = curveOf(view), beside = takesBeside(view);
-  const mine = group === 'profitable';
-  const said = curve === 'takes' ? mine ? t('+PnL traders\' take-profit orders at {time} · Powered by HyperTracker', { time }) : t('Hyperliquid take-profit orders at {time} · Powered by HyperTracker', { time })
-    : curve === 'stops' ? mine ? t('+PnL traders\' stop orders at {time} · Powered by HyperTracker', { time }) : t('Hyperliquid stop orders at {time} · Powered by HyperTracker', { time })
-    : curve === 'both'
-      ? mine ? t('+PnL traders\' liquidations and stops at {time} · Powered by HyperTracker', { time })
-        : t('Hyperliquid liquidations and stops at {time} · Powered by HyperTracker', { time })
-      : group === 'profitable' ? t('+PnL traders\' liquidation levels at {time} · Powered by HyperTracker', { time })
-        : t('Hyperliquid liquidation levels at {time} · Powered by HyperTracker', { time });
+  const said = noteHead(group, curve, time);
   // The live levels name both sources; "Powered by HyperTracker" stands untranslated in every language, so it is replaced as it is.
   const head = src.attribution?.() === LIVE_ATTRIBUTION ? said.replace('Powered by HyperTracker', LIVE_ATTRIBUTION) : said;
   const parts = [head], orders = src.asOfs().orders, absent = src.ordersAbsent();
@@ -208,7 +247,7 @@ export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOf
   const stale = staleWords({ view, liqOld: () => !!src.liqOld?.(), ordersOutOfDate: () => !!src.ordersOutOfDate?.() });
   if (stale) parts.push(named(stale));
   // The profitable traders' orders the view asks for are not there: said, and nothing drawn for them.
-  if (absent) parts.push(ordersAbsent());
+  if (absent) parts.push(ordersAbsent(view.group));
   // The orders come from the newest snapshot an order file was read with: said when that is well behind the liquidations (or old).
   const old = orders !== null && view.liq && src.ordersOld();
   if (old && curve === 'both') parts.push(named(beside ? t('stops and take profits as of {time}', { time: clock(orders) }) : t('stops as of {time}', { time: clock(orders) })));
@@ -229,7 +268,7 @@ export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOf
  * no word of it). Nothing where both groups' times agree: the left part says them.
  */
 export function groupNoteParts(right: Pick<LiqSet, 'state' | 'view' | 'levels' | 'missing' | 'blame' | 'asOfs' | 'ordersOld' | 'ordersAbsent' | 'liqOld' | 'ordersOutOfDate'>, left: { liq: number | null; orders: number | null }): string[] {
-  const named = (what: string): string => ofGroup(groupTitle(right.view.group), what), absent = right.ordersAbsent(), parts = absent ? [ordersAbsent()] : [];
+  const named = (what: string): string => ofGroup(groupTitle(right.view.group), what), absent = right.ordersAbsent(), parts = absent ? [ordersAbsent(right.view.group)] : [];
   if (!right.levels || right.state !== 'ready') return absent ? parts : [...parts, named(liqWhy(right, right.asOfs().liq) || t('Liquidation levels are loading.'))];
   const at = right.asOfs();
   if (at.liq !== null && at.liq !== left.liq) parts.push(named(t('positions as of {time}', { time: clock(at.liq) })));
@@ -240,35 +279,50 @@ export function groupNoteParts(right: Pick<LiqSet, 'state' | 'view' | 'levels' |
   return parts;
 }
 
+/**
+ * The profitable traders beside everyone else, named from the groups' own names as every language's "Everyone | +PnL" is (the group names
+ * joined by " | "), so it needs no words of its own.
+ */
+const pnlName = (): string => `${groupName('profitable')} | ${groupName('losing')}`;
+/** All three, named the same way. */
+const cohortsName = (): string => `${groupName('all')} | ${groupName('profitable')} | ${groupName('losing')}`;
 /** A split's name on the column's button and the Liq tab's title: its left column | its right one. */
 export function splitName(split: Exclude<LiqSplit, 'none'>): string {
-  return split === 'kinds' ? t('Liq | Stops') : t('Everyone | +PnL');
+  return split === 'kinds' ? t('Liq | Stops') : split === 'pnl' ? pnlName() : split === 'cohorts' ? cohortsName() : t('Everyone | +PnL');
 }
 /** A split's name in the levels control's Split choice. */
 export function splitChoiceName(split: LiqSplit): string {
-  return split === 'kinds' ? t('Liquidations | Stops') : split === 'groups' ? t('Everyone | +PnL') : t('None');
+  return split === 'kinds' ? t('Liquidations | Stops') : split === 'groups' ? t('Everyone | +PnL') : split === 'pnl' ? pnlName() : split === 'cohorts' ? cohortsName() : t('None');
 }
-/** What heads each sub-column of a split: the kind (liquidations, stops), or whose levels they are (everyone, the profitable traders). */
+/** What heads each sub-column of a split: the kind (liquidations, stops), or whose levels they are (everyone, the profitable traders, the rest). */
 export function subNames(p: LiqPair): [string, string] {
-  return p.split === 'kinds' ? [kindName('liq'), kindName('stops')] : [groupName('all'), groupName('profitable')];
+  return p.split === 'kinds' ? [kindName('liq'), kindName('stops')] : [groupName(p.left.group), groupName(p.right.group)];
+}
+/** Each column's name, left to right (three under Everyone | +PnL | −PnL). */
+export function columnNames(p: LiqPair): string[] {
+  return p.split === 'kinds' ? [kindName('liq'), kindName('stops')] : pairColumns(p).map(v => groupName(v.group));
 }
 /**
  * The levels control's live line under a split: what each column holds, then what both share ("Left: Liquidations · Right: Stops ·
  * Profitable", "Left: Everyone · Right: Profitable · Curve: Liq + stops · TP bars on the left").
  */
 export function pairSummary(p: LiqPair): string {
+  // Three columns: their names in order, then what they share (no words for a middle column).
+  if (p.mid) return [splitChoiceName(p.split), t('Curve: {what}', { what: kindName(curveOf(p.left)) }), ...(takesBeside(p.left) ? [t('TP bars')] : [])].join(' · ');
   const [left, right] = subNames(p);
   return [t('Left: {what}', { what: left }), t('Right: {what}', { what: right }),
-    ...(p.split === 'groups' ? [t('Curve: {what}', { what: kindName(curveOf(p.left)) })] : []),
-    ...(takesBeside(p.left) ? [t('TP bars on the left')] : []),
+    ...(traderSplit(p.split) ? [t('Curve: {what}', { what: kindName(curveOf(p.left)) })] : []),
+    // Each column's own take profits (the profitable traders beside everyone else), or the left one's.
+    ...(takesBeside(p.left) ? [ownTakes(p) ? t('TP bars') : t('TP bars on the left')] : []),
     ...(p.split === 'kinds' && p.left.group !== 'all' ? [groupName(p.left.group)] : [])].join(' · ');
 }
 /** Everything a split draws, in words, for the button's tip and a screen reader. */
 export function pairDescription(p: LiqPair): string {
-  const left = p.split === 'kinds' ? kindTitle('liq') : groupTitle('all'), right = p.split === 'kinds' ? kindTitle('stops') : groupTitle('profitable');
+  if (p.mid) return [t('Traders: {who}.', { who: splitChoiceName(p.split) }), t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) }), ...(takesBeside(p.left) ? [t('Take-profit bars shown.')] : [])].join(' ');
+  const left = p.split === 'kinds' ? kindTitle('liq') : groupTitle(p.left.group), right = p.split === 'kinds' ? kindTitle('stops') : groupTitle(p.right.group);
   return [t('Left column: {what}.', { what: left }), t('Right column: {what}.', { what: right }),
-    ...(p.split === 'groups' ? [t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) })] : []),
-    ...(takesBeside(p.left) ? [t('Take-profit bars shown on the left.')] : []),
+    ...(traderSplit(p.split) ? [t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) })] : []),
+    ...(takesBeside(p.left) ? [ownTakes(p) ? t('Take-profit bars shown.') : t('Take-profit bars shown on the left.')] : []),
     ...(p.split === 'kinds' ? [t('Traders: {who}.', { who: groupName(p.left.group) })] : [])].join(' ');
 }
 /**
@@ -277,5 +331,24 @@ export function pairDescription(p: LiqPair): string {
  * profitable traders to everyone's.
  */
 export const narrowNote = (what: string): string => t('Too narrow to split: {what}', { what });
+/** The same of a split: what it falls back to (liq-view.ts `narrowView`), the two kinds added up or everyone's. */
+export const narrowFor = (p: Pick<LiqPair, 'split'>): string => narrowNote(p.split === 'kinds' ? kindName('both') : groupName('all'));
+/**
+ * Said where three columns are drawn as one series because they belong to the map's liquidation column (the Liq tab, the stripe), not for
+ * want of room there (Sol, review 2026-11-27: the tab said "Too narrow to split" on a wide screen).
+ */
+export const mapOnlyFor = (): string => t('Three columns on the map only: {what}', { what: groupName('all') });
+/** The Depth pane's word on a split of traders: it draws everyone's levels (liq-view.ts `depthView`), as one series. */
+export const depthUnderSplit = (split: LiqSplit): string => t('Under {split} the Depth pane draws everyone\'s levels.', { split: splitChoiceName(split) });
+/**
+ * The levels control's action giving each column of a split a Depth pane of its own (depth-copies.ts `columnPanes`): the columns named as the
+ * split names them, traders by their group, Liquidations | Stops by their kind ("Add Depth panels for +PnL and −PnL").
+ */
+export function columnPanesLabel(views: readonly LiqView[], split: LiqSplit): string {
+  const names = views.map(v => traderSplit(split) ? groupName(v.group) : kindName(curveOf(v)));
+  return names.length === 1 ? t('Add a Depth panel for {name}', { name: names[0]! }) : t('Add Depth panels for {names}', { names: nameList(names) });
+}
+/** Said where more Depth panes would go past the most there may be (depth-copies.ts `DEPTH_PANES_MAX`). */
+export const depthPanesFull = (n: number): string => t('At most {n} Depth panels: close one first.', { n });
 /** The take profits' caption on the stripe under a split: whose they are. */
 export const takesOf = (group: LiqView['group']): string => `${t('Take profits')} · ${groupName(group)}`;
