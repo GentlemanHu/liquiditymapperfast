@@ -3120,7 +3120,6 @@
  "What you type here is sent to this site's server to find your subscription; it asks Paddle, which sold it, about the invoice number.": "Was du hier eingibst, wird an den Server dieser Website gesendet, um dein Abo zu finden; er fragt Paddle, den Verkäufer, nach der Rechnungsnummer.",
  "With Plus it shows what the liquidation column shows: stops, or liquidations and stops added together (only snapshots that have both, about one an hour, since not every snapshot has its orders read), a trader group's liquidations, and take profits as a dashed line each side of the band you watch. A view wider than 120 days reads a row per four hours, in the preset bands only.": "Mit Plus zeigt der Bereich, was die Liquidationsspalte zeigt: Stops oder Liquidationen und Stops zusammengezählt (nur Snapshots, die beides haben, etwa einer pro Stunde, da nicht bei jedem Snapshot die Orders gelesen werden), die Liquidationen einer Trader-Gruppe und Take-Profits als gestrichelte Linie auf jeder Seite des Bands, das du beobachtest. Eine Ansicht über mehr als 120 Tage liest eine Zeile je vier Stunden, nur in den voreingestellten Bändern.",
  "Take profits": "Take-Profits",
- "Take profits not included": "Take-Profits nicht enthalten",
  "Total {total} = liquidations {liq} + stops {stops}": "Gesamt {total} = Liquidationen {liq} + Stops {stops}",
  "Traders": "Trader",
  "Without Plus the page shows liquidations of all traders. Your choice is kept and comes back with Plus.": "Ohne Plus zeigt die Seite die Liquidationen aller Trader. Deine Wahl bleibt gespeichert und kommt mit Plus zurück.",
@@ -3327,7 +3326,6 @@
  "{name}, Plus required": "{name}, Plus erforderlich",
  "Take-profit levels": "Take-Profit-Niveaus",
  "Curve: {what}": "Kurve: {what}",
- "TP bars": "Take-Profit-Balken",
  "Curve: {what}.": "Kurve: {what}.",
  "Take-profit bars shown.": "Take-Profit-Balken angezeigt.",
  "Traders: {who}.": "Trader: {who}.",
@@ -3416,7 +3414,6 @@
  "Liquidations | Stops": "Liquidationen | Stops",
  "Left: {what}": "Links: {what}",
  "Right: {what}": "Rechts: {what}",
- "TP bars on the left": "Take-Profit-Balken links",
  "Left column: {what}.": "Linke Spalte: {what}.",
  "Right column: {what}.": "Rechte Spalte: {what}.",
  "Take-profit bars shown on the left.": "Take-Profit-Balken links angezeigt.",
@@ -3781,5 +3778,10 @@
  "All three": "Alle drei",
  "To price": "Bis dahin",
  "Here": "Hier",
- "Take profits are dashed, on a scale of their own.": "Take-Profits sind gestrichelt, auf ihrer eigenen Skala."
+ "Take profits are dashed, on a scale of their own.": "Take-Profits sind gestrichelt, auf ihrer eigenen Skala.",
+ "TP MAX {value}": "TP MAX {value}",
+ "TP curve": "Take-Profit-Kurve",
+ "TP curve on the left": "Take-Profit-Kurve links",
+ "Take-profit lane on the map": "Take-Profit-Spur auf der Karte",
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "Die Take-Profits Stufe für Stufe in einer eigenen Spur neben der neuesten Kerze, zusätzlich zu ihrer gestrichelten Kurve in der Liquidationsspalte."
 }

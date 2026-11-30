@@ -45,17 +45,19 @@ export function stripeStands(src: LiqLevelsSource, plan: StripePlan, pair: LiqPa
 /**
  * Paints the stripe from the live edge `x0` to the plot's right edge `pw` and says what it painted, or null where nothing stands or the live
  * edge leaves no room. The take profits are a lane of their own by the live edge, dashed, never added to the levels (they sit on the other side
- * of the price); the levels' lane is the one beside the liquidation column, whose curve sums them. A split drawn as two lanes: the left set's
+ * of the price), except where the liquidation column draws their curve (`takesInColumn`: the lane is asked for then by its own switch,
+ * `takesLane`); the levels' lane is the one beside the liquidation column, whose curve sums them. A split drawn as two lanes: the left set's
  * lane, then the right set's beside the column, in the column's order. `held` keeps each lane's rows from frame to frame (updated in place).
  */
-export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSource; plan: StripePlan; pair: LiqPair | null; x0: number; pw: number; ph: number; view: View; colors: StripeColors; held: StripeHeld }): StripePainted | null {
+export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSource; plan: StripePlan; pair: LiqPair | null; x0: number; pw: number; ph: number; view: View; colors: StripeColors; held: StripeHeld; takesInColumn?: boolean }): StripePainted | null {
   const { src, plan, pair, x0, pw, ph, view: v, colors: p, held } = o;
   if (!stripeStands(src, plan, pair) || x0 >= pw - 8) return null;
   // The levels' lane from the left set, which is the source but under the profitable traders beside everyone else drawn as two lanes; the take
   // profits' lane is always the source's own (everyone's under a split of traders: `stripePlan` captions it so).
   const left = leftLaneSet(src, plan, pair), own = left === src;
   const levels = left.levels, leftReady = !!levels && left.state === 'ready', right = plan.two ? src.right : null, rightReady = !!right?.levels && right.state === 'ready';
-  const takes = leftReady && !!src.levels && src.state === 'ready' && src.takesState === 'ready' ? src.takes : null;
+  // No lane of take profits where the liquidation column draws their curve (`takesInColumn`, the pane's `#takesInColumn`; Karl, 2026-11-30).
+  const takes = !o.takesInColumn && leftReady && !!src.levels && src.state === 'ready' && src.takesState === 'ready' ? src.takes : null;
   const lanes: { levels: Lane; takes: Lane | null; right: Lane | null } = plan.two ? (({ left, takes: tl, right: rl }) => ({ levels: left, takes: tl, right: rl }))(splitLanes(x0, pw, !!takes)) : { ...stripeLanes(x0, pw, !!takes), right: null };
   const painted: StripePainted = { lanes: null, right: null, captions: null, takesLane: null };
   if (levels && leftReady) {

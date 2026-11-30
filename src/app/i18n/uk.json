@@ -3221,7 +3221,6 @@
  "What you type here is sent to this site's server to find your subscription; it asks Paddle, which sold it, about the invoice number.": "Те, що ви тут вводите, надсилається на сервер цього сайту, щоб знайти вашу підписку; сервер запитує про номер рахунку в Paddle, продавця підписки.",
  "With Plus it shows what the liquidation column shows: stops, or liquidations and stops added together (only snapshots that have both, about one an hour, since not every snapshot has its orders read), a trader group's liquidations, and take profits as a dashed line each side of the band you watch. A view wider than 120 days reads a row per four hours, in the preset bands only.": "З Plus тут видно те саме, що в колонці ліквідацій: стопи або ліквідації й стопи разом (лише знімки, де є і те, й інше, приблизно один на годину, бо ордери читаються не з кожним знімком), ліквідації групи трейдерів і тейк-профіти пунктиром з обох боків спостережуваної смуги. Якщо на екрані більше ніж 120 днів, читається один рядок на кожні чотири години й лише в стандартних смугах.",
  "Take profits": "Тейк-профіти",
- "Take profits not included": "Тейк-профіти не входять",
  "Total {total} = liquidations {liq} + stops {stops}": "Усього {total} = ліквідації {liq} + стопи {stops}",
  "Traders": "Трейдери",
  "Without Plus the page shows liquidations of all traders. Your choice is kept and comes back with Plus.": "Без Plus сторінка показує ліквідації всіх трейдерів. Ваш вибір зберігається й повернеться разом із Plus.",
@@ -3438,7 +3437,6 @@
  "{name}, Plus required": "{name}, потрібен Plus",
  "Take-profit levels": "Рівні тейк-профітів",
  "Curve: {what}": "Крива: {what}",
- "TP bars": "Смужки тейк-профітів",
  "Curve: {what}.": "Крива: {what}.",
  "Take-profit bars shown.": "Смужки тейк-профітів показано.",
  "Traders: {who}.": "Трейдери: {who}.",
@@ -3527,7 +3525,6 @@
  "Liquidations | Stops": "Ліквідації | Стопи",
  "Left: {what}": "Ліворуч: {what}",
  "Right: {what}": "Праворуч: {what}",
- "TP bars on the left": "Смужки тейк-профітів ліворуч",
  "Left column: {what}.": "Ліва колонка: {what}.",
  "Right column: {what}.": "Права колонка: {what}.",
  "Take-profit bars shown on the left.": "Смужки тейк-профітів показано ліворуч.",
@@ -3904,5 +3901,10 @@
  "All three": "Усі три",
  "To price": "До ціни",
  "Here": "Тут",
- "Take profits are dashed, on a scale of their own.": "Тейк-профіти пунктиром, на власній шкалі."
+ "Take profits are dashed, on a scale of their own.": "Тейк-профіти пунктиром, на власній шкалі.",
+ "TP MAX {value}": "ТП МАКС {value}",
+ "TP curve": "Крива тейк-профітів",
+ "TP curve on the left": "Крива тейк-профітів ліворуч",
+ "Take-profit lane on the map": "Доріжка тейк-профітів на карті",
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "Тейк-профіти за рівнями на власній доріжці поруч із найновішою свічкою, на додачу до їхньої пунктирної кривої в колонці ліквідацій."
 }

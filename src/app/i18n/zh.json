@@ -2963,7 +2963,6 @@
  "What you type here is sent to this site's server to find your subscription; it asks Paddle, which sold it, about the invoice number.": "你在这里输入的内容会发送到本站的服务器，用来查找你的订阅；服务器会就发票编号向负责销售的 Paddle 查询。",
  "With Plus it shows what the liquidation column shows: stops, or liquidations and stops added together (only snapshots that have both, about one an hour, since not every snapshot has its orders read), a trader group's liquidations, and take profits as a dashed line each side of the band you watch. A view wider than 120 days reads a row per four hours, in the preset bands only.": "有了 Plus，它显示强平栏所显示的内容：止损，或强平与止损相加（只用同时包含两者的快照，大约每小时一份，因为并非每份快照都会读取订单）、某个交易者分组的强平，以及在你所关注通道两侧画成虚线的止盈。宽于 120 天的视图每四小时读取一行，且只有预设通道。",
  "Take profits": "止盈",
- "Take profits not included": "不含止盈",
  "Total {total} = liquidations {liq} + stops {stops}": "合计 {total} = 强平 {liq} + 止损 {stops}",
  "Traders": "交易者",
  "Without Plus the page shows liquidations of all traders. Your choice is kept and comes back with Plus.": "没有 Plus 时，页面显示所有交易者的强平。你的选择会保留，有了 Plus 就会恢复。",
@@ -3155,7 +3154,6 @@
  "{name}, Plus required": "{name}，需要 Plus",
  "Take-profit levels": "止盈价位",
  "Curve: {what}": "曲线：{what}",
- "TP bars": "止盈柱",
  "Curve: {what}.": "曲线：{what}。",
  "Take-profit bars shown.": "已显示止盈柱。",
  "Traders: {who}.": "交易者：{who}。",
@@ -3244,7 +3242,6 @@
  "Liquidations | Stops": "强平 | 止损",
  "Left: {what}": "左：{what}",
  "Right: {what}": "右：{what}",
- "TP bars on the left": "止盈柱在左侧",
  "Left column: {what}.": "左栏：{what}。",
  "Right column: {what}.": "右栏：{what}。",
  "Take-profit bars shown on the left.": "止盈柱显示在左侧。",
@@ -3595,5 +3592,10 @@
  "All three": "三组全部",
  "To price": "到该价",
  "Here": "此价",
- "Take profits are dashed, on a scale of their own.": "止盈为虚线，使用各自的刻度。"
+ "Take profits are dashed, on a scale of their own.": "止盈为虚线，使用各自的刻度。",
+ "TP MAX {value}": "止盈最大值 {value}",
+ "TP curve": "止盈曲线",
+ "TP curve on the left": "止盈曲线在左侧",
+ "Take-profit lane on the map": "地图上的止盈条",
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "在最新一根 K 线旁单独的一条中逐个价位显示止盈，强平栏中的止盈虚线曲线仍然保留。"
 }

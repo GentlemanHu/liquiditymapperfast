@@ -2963,7 +2963,6 @@
  "What you type here is sent to this site's server to find your subscription; it asks Paddle, which sold it, about the invoice number.": "ここに入力した内容は、サブスクリプションを探すためにこのサイトのサーバーへ送信されます。サーバーは、請求書番号について販売元の Paddle に問い合わせます。",
  "With Plus it shows what the liquidation column shows: stops, or liquidations and stops added together (only snapshots that have both, about one an hour, since not every snapshot has its orders read), a trader group's liquidations, and take profits as a dashed line each side of the band you watch. A view wider than 120 days reads a row per four hours, in the preset bands only.": "Plus があれば、清算レベル列と同じものを表示します。ストップ、または清算とストップの合計（両方があるスナップショットのみで、約 1 時間に 1 件です。すべてのスナップショットで注文が読み込まれるわけではないためです）、トレーダーグループの清算、そして注目しているバンドの両側に破線で描く利益確定です。120 日より広い表示では 4 時間ごとに 1 行を読み込み、プリセットのバンドだけになります。",
  "Take profits": "利益確定",
- "Take profits not included": "利益確定は含みません",
  "Total {total} = liquidations {liq} + stops {stops}": "合計 {total} = 清算 {liq} + ストップ {stops}",
  "Traders": "トレーダー",
  "Without Plus the page shows liquidations of all traders. Your choice is kept and comes back with Plus.": "Plus がない場合、ページにはすべてのトレーダーの清算が表示されます。選んだ設定は保存され、Plus を使うと元に戻ります。",
@@ -3155,7 +3154,6 @@
  "{name}, Plus required": "{name}、Plus が必要",
  "Take-profit levels": "利益確定レベル",
  "Curve: {what}": "曲線：{what}",
- "TP bars": "利益確定バー",
  "Curve: {what}.": "曲線：{what}。",
  "Take-profit bars shown.": "利益確定のバーを表示中。",
  "Traders: {who}.": "トレーダー：{who}。",
@@ -3244,7 +3242,6 @@
  "Liquidations | Stops": "清算 | ストップ",
  "Left: {what}": "左：{what}",
  "Right: {what}": "右：{what}",
- "TP bars on the left": "利益確定バーは左",
  "Left column: {what}.": "左の列：{what}。",
  "Right column: {what}.": "右の列：{what}。",
  "Take-profit bars shown on the left.": "利益確定のバーを左に表示中。",
@@ -3595,5 +3592,10 @@
  "All three": "3つすべて",
  "To price": "そこまで",
  "Here": "この価格",
- "Take profits are dashed, on a scale of their own.": "利益確定は破線で、専用の目盛りで描きます。"
+ "Take profits are dashed, on a scale of their own.": "利益確定は破線で、専用の目盛りで描きます。",
+ "TP MAX {value}": "利確最大 {value}",
+ "TP curve": "利益確定の曲線",
+ "TP curve on the left": "利益確定の曲線は左",
+ "Take-profit lane on the map": "マップ上の利益確定レーン",
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "利益確定を価格帯ごとに、最新のローソク足の横の専用レーンにも表示します。清算レベル列の破線の曲線はそのまま残ります。"
 }

@@ -154,9 +154,9 @@ export function viewParts(v: LiqView): string[] {
   return [kindTitle(curveOf(v)), ...(v.group !== 'all' ? [groupTitle(v.group)] : []), ...(takesBeside(v) ? [t('Take profits')] : [])];
 }
 
-/** The levels control's live line: what the curve adds up, the take-profit bars beside it, whose ("Curve: Liq + stops · TP bars · Profitable"). */
+/** The levels control's live line: what the curve adds up, the take profits' dashed curve over it (bars before 2026-11-30), whose ("Curve: Liq + stops · TP curve · Profitable"). */
 export function levelsSummary(v: LiqView): string {
-  return [t('Curve: {what}', { what: kindName(curveOf(v)) }), ...(takesBeside(v) ? [t('TP bars')] : []), ...(v.group !== 'all' ? [groupName(v.group)] : [])].join(' · ');
+  return [t('Curve: {what}', { what: kindName(curveOf(v)) }), ...(takesBeside(v) ? [t('TP curve')] : []), ...(v.group !== 'all' ? [groupName(v.group)] : [])].join(' · ');
 }
 /** Everything a view draws, in words, for a tip and an accessible description ("Curve: Liquidation and stop levels. Take-profit bars shown. Traders: Everyone."). */
 export function levelsDescription(v: LiqView): string {

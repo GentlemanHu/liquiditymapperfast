@@ -123,8 +123,12 @@ export function readFailed(family: LiqFamily, view: Pick<LiqView, 'stops'>): str
   return family === 'orders' || family === 'orderGroups' ? (view.stops ? t('Stop levels could not be read.') : t('Take-profit levels could not be read.')) : t('Liquidation levels could not be read.');
 }
 
-/** Said in the liquidation column's heading (its button names what the curve adds up) while take profits are shown. */
-export const takesLeftOut = (): string => t('Take profits not included');
+/**
+ * Said in the liquidation column's heading (its button names what the curve adds up) while the take profits' curve is drawn over it: dashed, on
+ * a scale of their own (TP MAX), never in the levels' curve; the phone's Liq tab says the same (2026-11-30; "Take profits not included" before,
+ * when they were bars from the column's edge).
+ */
+export const takesLeftOut = (): string => t('Take profits are dashed, on a scale of their own.');
 
 /**
  * The lines the liquidation column's heading adds after its figures (map-top.ts), each in its role: that a split chosen has no room and what the
@@ -312,16 +316,17 @@ export function columnNames(p: LiqPair): string[] {
 }
 /**
  * The levels control's live line under a split: what each column holds, then what both share ("Left: Liquidations · Right: Stops ·
- * Profitable", "Left: Everyone · Right: Profitable · Curve: Liq + stops · TP bars on the left").
+ * Profitable", "Left: Everyone · Right: Profitable · Curve: Liq + stops · TP curve on the left"; take profits are a dashed curve of their
+ * own over each column's since 2026-11-30, bars from its edge before).
  */
 export function pairSummary(p: LiqPair): string {
   // Three columns: their names in order, then what they share (no words for a middle column).
-  if (p.mid) return [splitChoiceName(p.split), t('Curve: {what}', { what: kindName(curveOf(p.left)) }), ...(takesBeside(p.left) ? [t('TP bars')] : [])].join(' · ');
+  if (p.mid) return [splitChoiceName(p.split), t('Curve: {what}', { what: kindName(curveOf(p.left)) }), ...(takesBeside(p.left) ? [t('TP curve')] : [])].join(' · ');
   const [left, right] = subNames(p);
   return [t('Left: {what}', { what: left }), t('Right: {what}', { what: right }),
     ...(traderSplit(p.split) ? [t('Curve: {what}', { what: kindName(curveOf(p.left)) })] : []),
     // Each column's own take profits (the profitable traders beside everyone else), or the left one's.
-    ...(takesBeside(p.left) ? [ownTakes(p) ? t('TP bars') : t('TP bars on the left')] : []),
+    ...(takesBeside(p.left) ? [ownTakes(p) ? t('TP curve') : t('TP curve on the left')] : []),
     ...(p.split === 'kinds' && p.left.group !== 'all' ? [groupName(p.left.group)] : [])].join(' · ');
 }
 /** Everything a split draws, in words, for the button's tip and a screen reader. */

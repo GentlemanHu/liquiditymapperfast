@@ -49,7 +49,7 @@ test('its words: named from the group names, a name over each column, what all t
   assert.equal(splitName('cohorts'), 'Everyone | +PnL | −PnL'); assert.equal(splitChoiceName('cohorts'), 'Everyone | +PnL | −PnL');
   assert.deepEqual(columnNames(pair), ['Everyone', '+PnL', '−PnL']);
   assert.deepEqual(columnNames(splitPair(readLiqLevels({ liq: true, stops: true, split: 'kinds' }), true)!), ['Liquidations', 'Stops']);
-  assert.equal(pairSummary(pair), 'Everyone | +PnL | −PnL · Curve: Liq + stops · TP bars');
+  assert.equal(pairSummary(pair), 'Everyone | +PnL | −PnL · Curve: Liq + stops · TP curve');
   assert.equal(pairDescription(pair), 'Traders: Everyone | +PnL | −PnL. Curve: Liquidation and stop levels. Take-profit bars shown.');
   assert.equal(narrowFor(pair), 'Too narrow to split: Everyone');
   assert.equal(depthUnderSplit('cohorts'), 'Under Everyone | +PnL | −PnL the Depth pane draws everyone\'s levels.');
@@ -74,7 +74,8 @@ test('its scales and heading: one shared scale over the three (each heading its 
   const sc = (maxLevel: number, maxCum: number): { maxLevel: number; maxCum: number } => ({ maxLevel, maxCum });
   assert.deepEqual(splitScalesOf([sc(100, 300), sc(30, 90), sc(70, 210)], true), [sc(100, 300), sc(100, 300), sc(100, 300)]);
   assert.deepEqual(splitScalesOf([sc(100, 300), sc(0, 0), sc(70, 210)], false), [sc(100, 300), sc(1, 1), sc(70, 210)], 'own scales never below 1');
-  assert.deepEqual(ownScalesOf([sc(10, 50), null, sc(5, 20)], [sc(12, 0), null, sc(9, 0)]), [sc(12, 50), null, sc(9, 20)]);
+  // Each its own: the take profits never count for LEVEL MAX (a dashed curve on a scale of their own since 2026-11-30, TP MAX).
+  assert.deepEqual(ownScalesOf([sc(10, 50), null, sc(5, 20)]), [sc(10, 50), null, sc(5, 20)]);
   const measure = (text: string): number => text.length * 5;
   const heads = splitHeadsOf(measure, { maxima: [['LEVEL MAX $1M', 'CUM MAX $2M'], null, ['LEVEL MAX $3M', 'CUM MAX $4M']], across: 'All three columns on one dollar scale', subRoom: 89, wholeRoom: 289 });
   assert.deepEqual(heads.subs.map(h => h.scale.length), [2, 0, 2]); assert.equal(heads.across.length, 1); assert.equal(heads.rows, 3);

@@ -298,18 +298,18 @@ export function liqColumnWidth(o: { shown: boolean; compact: boolean; strip: num
 
 /**
  * Each sub-column's own largest row and the most its curve reaches (`left`, `right`: its profile's; null for a sub-column with nothing to
- * draw), what its heading prints: a column's largest row counts the take profits' bars beside it (`takes` the left one's, `rightTakes` the right
- * one's where each column draws its own: liq-view.ts `ownTakes`), as the unsplit column's does.
+ * draw), what its heading prints. The take profits never count for it: they are a dashed curve on a scale of their own since 2026-11-30 (TP
+ * MAX), where as bars beside the levels their largest row could set LEVEL MAX.
  * On a shared scale (`splitScales`) the bars are measured against the larger of the two, but each heading still says its own, so a thin
  * column reads as small beside the other, not as a column measured against itself (owner, 2026-11-21: under one LEVEL MAX and CUM MAX
  * printed below "Liquidations", the stops' thin bars looked scaled to the liquidations' figures).
  */
-export function ownScales(left: SubScale | null, takes: SubScale | null, right: SubScale | null, rightTakes: SubScale | null = null): [SubScale | null, SubScale | null] {
-  return [left ? { maxLevel: Math.max(left.maxLevel, takes?.maxLevel ?? 0), maxCum: left.maxCum } : null, right ? { maxLevel: Math.max(right.maxLevel, rightTakes?.maxLevel ?? 0), maxCum: right.maxCum } : null];
+export function ownScales(left: SubScale | null, right: SubScale | null): [SubScale | null, SubScale | null] {
+  return [left ? { maxLevel: left.maxLevel, maxCum: left.maxCum } : null, right ? { maxLevel: right.maxLevel, maxCum: right.maxCum } : null];
 }
-/** The same for any number of sub-columns, each with the take profits beside its own curve (`takes[i]`, null where it has none). */
-export function ownScalesOf(profs: readonly (SubScale | null)[], takes: readonly (SubScale | null)[]): (SubScale | null)[] {
-  return profs.map((p, i) => p ? { maxLevel: Math.max(p.maxLevel, takes[i]?.maxLevel ?? 0), maxCum: p.maxCum } : null);
+/** The same for any number of sub-columns. */
+export function ownScalesOf(profs: readonly (SubScale | null)[]): (SubScale | null)[] {
+  return profs.map(p => p ? { maxLevel: p.maxLevel, maxCum: p.maxCum } : null);
 }
 
 /** One sub-column's heading as `splitHeads` lays it out: its own maxima, each a line or two (its name is on the column's button, over it). */
@@ -332,7 +332,7 @@ export function splitHeads(measure: (text: string) => number, o: { maxima: reado
   return { subs, across, rows: Math.max(tall(subs[0]), tall(subs[1])) + across.length };
 }
 /** The same for any number of sub-columns (`maxima[i]` each one's, null for one with nothing to draw). */
-export function splitHeadsOf(measure: (text: string) => number, o: { maxima: readonly (readonly [string, string] | null)[]; across: string | null; subRoom: number; wholeRoom: number }):
+export function splitHeadsOf(measure: (text: string) => number, o: { maxima: readonly (readonly string[] | null)[]; across: string | null; subRoom: number; wholeRoom: number }):
   { subs: SubHead[]; across: string[]; rows: number } {
   const wrap = (text: string, room: number): string[] => wrapText(measure, text, room, 2);
   const subs = o.maxima.map(m => ({ scale: (m ?? []).flatMap(line => wrap(line, o.subRoom)) }));

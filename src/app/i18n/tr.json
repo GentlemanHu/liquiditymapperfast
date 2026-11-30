@@ -3114,7 +3114,6 @@
  "What you type here is sent to this site's server to find your subscription; it asks Paddle, which sold it, about the invoice number.": "Buraya yazdıklarınız, aboneliğinizi bulmak için bu sitenin sunucusuna gönderilir; sunucu fatura numarasını satışı yapan Paddle'a sorar.",
  "With Plus it shows what the liquidation column shows: stops, or liquidations and stops added together (only snapshots that have both, about one an hour, since not every snapshot has its orders read), a trader group's liquidations, and take profits as a dashed line each side of the band you watch. A view wider than 120 days reads a row per four hours, in the preset bands only.": "Plus ile tasfiye sütununun gösterdiğini gösterir: stopları ya da tasfiyeler ile stopların toplamını (yalnızca ikisini de içeren anlık görüntüler, saatte yaklaşık bir tane, çünkü her anlık görüntünün emirleri okunmaz), bir trader grubunun tasfiyelerini ve izlediğiniz bandın iki yanında kesikli çizgi olarak kâr al emirlerini. 120 günden geniş bir görünüm dört saatte bir satır okur, yalnızca hazır bantlarda.",
  "Take profits": "Kâr al",
- "Take profits not included": "Kâr al emirleri dahil değil",
  "Total {total} = liquidations {liq} + stops {stops}": "Toplam {total} = tasfiyeler {liq} + stoplar {stops}",
  "Traders": "Trader'lar",
  "Without Plus the page shows liquidations of all traders. Your choice is kept and comes back with Plus.": "Plus olmadan sayfa tüm trader'ların tasfiyelerini gösterir. Seçiminiz saklanır ve Plus ile geri gelir.",
@@ -3321,7 +3320,6 @@
  "{name}, Plus required": "{name}, Plus gerekli",
  "Take-profit levels": "Kâr al seviyeleri",
  "Curve: {what}": "Eğri: {what}",
- "TP bars": "Kâr al çubukları",
  "Curve: {what}.": "Eğri: {what}.",
  "Take-profit bars shown.": "Kâr al çubukları gösteriliyor.",
  "Traders: {who}.": "Trader'lar: {who}.",
@@ -3410,7 +3408,6 @@
  "Liquidations | Stops": "Tasfiyeler | Stoplar",
  "Left: {what}": "Sol: {what}",
  "Right: {what}": "Sağ: {what}",
- "TP bars on the left": "Kâr al çubukları solda",
  "Left column: {what}.": "Sol sütun: {what}.",
  "Right column: {what}.": "Sağ sütun: {what}.",
  "Take-profit bars shown on the left.": "Kâr al çubukları solda gösteriliyor.",
@@ -3775,5 +3772,10 @@
  "All three": "Üçü de",
  "To price": "Oraya dek",
  "Here": "Burada",
- "Take profits are dashed, on a scale of their own.": "Kâr al emirleri kesik çizgili, kendi ölçeklerinde."
+ "Take profits are dashed, on a scale of their own.": "Kâr al emirleri kesik çizgili, kendi ölçeklerinde.",
+ "TP MAX {value}": "TP MAKS {value}",
+ "TP curve": "Kâr al eğrisi",
+ "TP curve on the left": "Kâr al eğrisi solda",
+ "Take-profit lane on the map": "Haritada kâr al kulvarı",
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "Kâr al emirleri seviye seviye, en yeni mumun yanında kendi kulvarlarında; tasfiye sütunundaki kesik çizgili eğrilerine ek olarak."
 }
