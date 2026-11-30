@@ -204,7 +204,7 @@ export const SECTIONS: readonly Section[] = [
         'Older blocks come from what the page already holds, and nothing is fetched: any size from its per-second record of every exchange, from $25,000 from its recording of large orders, smaller sizes only from when the page began listening.',
         'Point at the list to hold it still. Beside a wide list, the details of the newest second (or the block you click) show each market\'s dollars and price move, the largest orders, and notes such as large orders on several exchanges within 5 ms.',
       ] },
-      { t: 'note', text: 'With the column closed, the strip along the window\'s edge has a tab for each view: Flow, Tape and Sizes. On a phone the Flow tab shows the lines and the Tape tab the list, where a tap on a block opens its details.' },
+      { t: 'note', text: 'With the column closed, the strip along the window\'s edge has a tab for each view: Flow, Tape and Sizes. On a phone the Flow tab has two keys, Flow and Sizes, and the Tape tab shows the list, where a tap on a block opens its details.' },
     ],
   },
   {
