@@ -607,6 +607,9 @@ html[data-layout^="phone"] .pane-head strong { font-size: 13px; }
    running delta in the colours of the lines. The map's own span is not among the chips: the view fills the area, with no map to follow. */
 .pane.cvd .pane-head .readout { display: none; }
 html[data-layout^="phone"] .pane.cvd .pane-head { flex-wrap: wrap; gap: 6px 8px; padding: 6px var(--ph-edge) 0; }
+/* The Tape tab's head is one row (its title, Settings, ?): the room above its keys below them too, as the Flow tab's rows under its keys give
+   it (Karl, 2026-11-30: no space between the buttons and the bottom of the row). Sideways the head has its own 4 px above and below. */
+html[data-layout="phone"] .pane.cvd[data-view="trades"] .pane-head { padding-bottom: 6px; }
 html[data-layout^="phone"] .pane.cvd .pane-head strong, html[data-layout^="phone"] .pane.cvd .cvd-span-select, html[data-layout^="phone"] .pane.cvd .cvd-seg button[data-span="map"] { display: none; }
 html[data-layout^="phone"] .pane.cvd .cvd-seg { display: flex; order: 0; flex: 1 1 0; min-width: 0; }
 html[data-layout^="phone"] .pane.cvd .cvd-seg button { flex: 1 1 0; min-width: 0; min-height: var(--ph-ctl-h); padding: 0 2px; font-size: 14px; }

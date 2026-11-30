@@ -30,3 +30,9 @@ test('the Flow tab shows its two keys in sight and a press sets the phone\'s own
   assert.match(css, /strong\.cvd-views \.cvd-view\[data-view="trades"\] \{ display: none; \}/);
   assert.match(css, /html\[data-layout="phone"\] \.pane\.cvd:not\(\[data-view="trades"\]\) \.cvd-seg \{ order: 3; flex: 1 0 100%; \}/, 'the spans a row of their own under the keys');
 });
+
+test('the Tape tab\'s head keeps the room above its keys below them too, held upright (Karl, 2026-11-30: no space between the buttons and the bottom of the row)', () => {
+  const css = fs.readFileSync('src/app/mobile.css', 'utf8');
+  assert.match(css, /html\[data-layout\^="phone"\] \.pane\.cvd \.pane-head \{[^}]*padding: 6px var\(--ph-edge\) 0;/, '6 px above the keys of every view');
+  assert.match(css, /html\[data-layout="phone"\] \.pane\.cvd\[data-view="trades"\] \.pane-head \{ padding-bottom: 6px; \}/, 'and the Tape tab\'s 6 px below them');
+});
