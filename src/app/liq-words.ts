@@ -242,9 +242,11 @@ export const ofGroup = (who: string, what: string): string => t('{who}: {what}',
 export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOfs' | 'ordersOld' | 'ordersAbsent'> & { liqOld?: () => boolean; ordersOutOfDate?: () => boolean; attribution?: () => string }, view: LiqView, at: number, who?: string, short = false): string {
   const named = (part: string): string => who ? ofGroup(who, part) : part;
   const time = clock(at), group = view.group, curve = curveOf(view), beside = takesBeside(view), live = src.attribution?.() === LIVE_ATTRIBUTION;
-  const said = short ? `Hyperliquid · ${time} · ${live ? LIVE_ATTRIBUTION : 'Powered by HyperTracker'}` : noteHead(group, curve, time);
-  // The live levels name both sources; "Powered by HyperTracker" stands untranslated in every language, so it is replaced as it is.
-  const head = live && !short ? said.replace('Powered by HyperTracker', LIVE_ATTRIBUTION) : said;
+  const full = noteHead(group, curve, time);
+  // The live levels name both sources; "Powered by HyperTracker" stands untranslated in every language, so it is replaced as it is, and the
+  // short head takes it from the long one's own words (a pack without them keeps the long head).
+  const credit = live ? LIVE_ATTRIBUTION : /Powered by HyperTracker/.exec(full)?.[0];
+  const head = short && credit ? `Hyperliquid · ${time} · ${credit}` : live ? full.replace('Powered by HyperTracker', LIVE_ATTRIBUTION) : full;
   const parts = [head], orders = src.asOfs().orders, absent = src.ordersAbsent();
   // Liquidations older than OLD_MS are drawn still: said so, right after when they stood.
   const stale = staleWords({ view, liqOld: () => !!src.liqOld?.(), ordersOutOfDate: () => !!src.ordersOutOfDate?.() });

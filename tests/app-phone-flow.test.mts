@@ -14,14 +14,14 @@ test('a phone\'s Flow tab has a view of its own, Flow or Sizes, Flow at first; k
   saved(null, () => assert.equal(initialState(true, true).phoneFlow, 'flow', 'a first visit: Flow (Sizes still reads the order sizes at 6 s)'));
   saved({ phoneFlow: 'sizes' }, () => assert.equal(initialState(true, true).phoneFlow, 'sizes'));
   assert.ok(!(LAYOUT_KEYS as readonly string[]).includes('phoneFlow'));
-  const store = fs.readFileSync(new URL('../src/app/store.ts', import.meta.url), 'utf8');
+  const store = fs.readFileSync('src/app/store.ts', 'utf8');
   assert.match(store, /'phoneTape', 'phoneFlow', /, 'saved with the page');
 });
 
 test('the Flow tab shows its two keys in sight and a press sets the phone\'s own view; the Tape keeps its tab', () => {
-  const main = fs.readFileSync(new URL('../src/app/main.ts', import.meta.url), 'utf8');
-  const pane = fs.readFileSync(new URL('../src/app/panes/cvd-pane.ts', import.meta.url), 'utf8');
-  const css = fs.readFileSync(new URL('../src/app/mobile.css', import.meta.url), 'utf8');
+  const main = fs.readFileSync('src/app/main.ts', 'utf8');
+  const pane = fs.readFileSync('src/app/panes/cvd-pane.ts', 'utf8');
+  const css = fs.readFileSync('src/app/mobile.css', 'utf8');
   assert.match(main, /cvd\.phoneView = \(\) => isPhone\(\) \? \(dock\.tab === 'candle' \? 'trades' : store\.state\.phoneFlow\) : null;/);
   assert.match(main, /if \(changed\.has\('flowView'\) \|\| changed\.has\('phoneFlow'\)\) cvd\.viewChanged\(\);/);
   assert.match(pane, /if \(!isPhone\(\)\) \{ if \(this\.store\.state\.flowView !== id\) this\.store\.set\(\{ flowView: id \}\); return; \}/);

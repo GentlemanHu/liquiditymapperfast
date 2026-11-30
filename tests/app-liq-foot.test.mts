@@ -30,8 +30,8 @@ test('the short note keeps every warning: take profits not read, orders hours ol
 });
 
 test('the foot steps down a size at a time while its words take two lines, measured by its text\'s lines; never cut', () => {
-  const pane = fs.readFileSync(new URL('../src/app/panes/liq-pane.ts', import.meta.url), 'utf8');
-  const css = fs.readFileSync(new URL('../src/app/mobile.css', import.meta.url), 'utf8');
+  const pane = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8');
+  const css = fs.readFileSync('src/app/mobile.css', 'utf8');
   assert.match(pane, /const FOOT_STEPS = \['smaller', 'smallest'\] as const;/);
   assert.match(pane, /for \(const step of FOOT_STEPS\) \{ if \(lines\(\) <= 1\) return; foot\.classList\.toggle\(step, true\); \}/);
   assert.match(pane, /range\.selectNodeContents\(foot\);/);
