@@ -7,7 +7,8 @@ import { el } from '../dom.ts';
 import { replaying } from '../replay/clock.ts';
 import { price as fmtPrice } from '../format.ts';
 import { amount, inCoins } from '../units.ts';
-import { currentCoin } from '../coin.ts';
+import { currentCoin, switchCoin } from '../coin.ts';
+import { BTC } from '../../shared/coins.ts';
 import { niceStep } from '../view.ts';
 import { measureInfoBox, paintInfoBox } from '../infobox.ts';
 import { binsIn, dollarPriceOf, levelsInCoins, liqProfile, partsSaid, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
@@ -153,6 +154,8 @@ export class LiqPane {
   #meta: HTMLElement;
   /** What the columns fall back to where the ladder is too narrow for the choice, said by the buttons that chose it. */
   #note = el('p', { class: 'liq-note', hidden: true });
+  /** On another coin than BTC, in place of everything else: what the tab is for and the way to BTC's levels. */
+  #other = el('div', { class: 'liq-other-coin', hidden: true });
 
   constructor(parent: HTMLElement, private store: Store, private hub: Hub) {
     try { const saved = Number(window.localStorage.getItem(RANGE_KEY)); if ((RANGES as readonly number[]).includes(saved)) this.#range = saved; } catch { /* storage unavailable */ }
@@ -198,9 +201,17 @@ export class LiqPane {
       el('div', { class: 'liq-side short' }, this.#shortLabel, this.#shortUsd));
     this.#meta = el('div', { class: 'liq-meta' }, this.#ranges, el('span', { class: 'liq-verdict' }, this.#within, this.#whose, this.#ratio));
     this.#body.append(this.#canvas, this.#pulse);
-    this.root.append(head, el('div', { class: 'liq-ctl' }, who, what, this.#note, this.#flash), this.#summary, this.#meta, this.#body, this.#foot);
+    this.root.append(head, el('div', { class: 'liq-ctl' }, who, what, this.#note, this.#flash), this.#summary, this.#meta, this.#body, this.#foot, this.#other);
     // Until the first drawing has numbers to put in them (a reason shows meanwhile).
     this.#summary.hidden = true; this.#pulse.hidden = true;
+    // Another coin than BTC has no levels to choose among, so none of the buttons: the reason and the way to BTC's levels (Karl, 2026-11-30:
+    // the buttons stood live-looking over "BTC only for now"). The coin is the page's for its whole life: choosing another loads it again.
+    if (currentCoin().coin !== BTC.coin) {
+      this.#other.append(el('p', { textContent: t('Liquidation levels are for BTC only for now.') }),
+        el('button', { type: 'button', class: 'liq-to-btc', textContent: t('Switch to BTC'), onclick: () => switchCoin(BTC.coin) }));
+      this.#other.hidden = false;
+      this.root.classList.add('other-coin');
+    }
     parent.append(this.root);
     this.#ctx = this.#canvas.getContext('2d')!;
     this.#syncChips();

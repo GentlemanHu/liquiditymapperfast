@@ -367,6 +367,14 @@ html[data-layout="phone"] main[data-tab="liq"] > .pane.liq { display: flex; flex
 html[data-layout="phone-landscape"] main[data-tab="liq"] > .pane.liq { display: flex; flex-direction: column; grid-column: 3; grid-row: 1; flex: none !important; min-height: 0; }
 /* What is drawn, in words, for a screen reader: the buttons say it on screen (liq-pane.ts #syncHead). */
 .pane.liq .liq-head { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; min-height: 0; }
+/* Another coin than BTC (liq-pane.ts `other-coin`): none of the buttons, only the reason and the way to BTC's levels, in the ladder's place
+   (Karl, 2026-11-30: the buttons stood live-looking over "BTC only for now"). Sideways it stands beside the map where the ladder would. */
+.pane.liq.other-coin > :not(.liq-head, .liq-other-coin) { display: none !important; }
+.pane.liq .liq-other-coin { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px var(--ph-edge, 12px); text-align: center; }
+.pane.liq .liq-other-coin[hidden] { display: none; }
+.pane.liq .liq-other-coin p { margin: 0; max-width: 30ch; color: var(--muted); font-size: 15px; line-height: 1.4; text-wrap: balance; word-break: auto-phrase; }
+.pane.liq .liq-other-coin button { min-height: 44px; padding: 0 20px; font-size: 15px; font-weight: 650; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.other-coin .liq-other-coin { grid-column: 3; grid-row: 4 / -1; }
 /* The buttons (liq-chips.ts; Karl, 2026-11-29: every option in sight, one press each): whose levels as one segmented grid of six, a group
    on the first row and groups side by side on the second (a choice of one); what they are as four latched switches, each with the mark the
    ladder draws it with, lit while on. */

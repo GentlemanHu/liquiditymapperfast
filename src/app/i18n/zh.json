@@ -3597,5 +3597,6 @@
  "TP curve": "止盈曲线",
  "TP curve on the left": "止盈曲线在左侧",
  "Take-profit lane on the map": "地图上的止盈条",
- "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "在最新一根 K 线旁单独的一条中逐个价位显示止盈，强平栏中的止盈虚线曲线仍然保留。"
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "在最新一根 K 线旁单独的一条中逐个价位显示止盈，强平栏中的止盈虚线曲线仍然保留。",
+ "Switch to BTC": "切换到 BTC"
 }

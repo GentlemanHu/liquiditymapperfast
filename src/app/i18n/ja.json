@@ -3597,5 +3597,6 @@
  "TP curve": "利益確定の曲線",
  "TP curve on the left": "利益確定の曲線は左",
  "Take-profit lane on the map": "マップ上の利益確定レーン",
- "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "利益確定を価格帯ごとに、最新のローソク足の横の専用レーンにも表示します。清算レベル列の破線の曲線はそのまま残ります。"
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "利益確定を価格帯ごとに、最新のローソク足の横の専用レーンにも表示します。清算レベル列の破線の曲線はそのまま残ります。",
+ "Switch to BTC": "BTCに切り替える"
 }

@@ -3906,5 +3906,6 @@
  "TP curve": "Крива тейк-профітів",
  "TP curve on the left": "Крива тейк-профітів ліворуч",
  "Take-profit lane on the map": "Доріжка тейк-профітів на карті",
- "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "Тейк-профіти за рівнями на власній доріжці поруч із найновішою свічкою, на додачу до їхньої пунктирної кривої в колонці ліквідацій."
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "Тейк-профіти за рівнями на власній доріжці поруч із найновішою свічкою, на додачу до їхньої пунктирної кривої в колонці ліквідацій.",
+ "Switch to BTC": "Перейти на BTC"
 }

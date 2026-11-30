@@ -3597,5 +3597,6 @@
  "TP curve": "익절 곡선",
  "TP curve on the left": "익절 곡선은 왼쪽",
  "Take-profit lane on the map": "지도 위 익절 칸",
- "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "익절을 가격대별로 가장 최근 캔들 옆 전용 칸에도 표시합니다. 청산 열의 점선 곡선은 그대로 남습니다."
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "익절을 가격대별로 가장 최근 캔들 옆 전용 칸에도 표시합니다. 청산 열의 점선 곡선은 그대로 남습니다.",
+ "Switch to BTC": "BTC로 전환"
 }

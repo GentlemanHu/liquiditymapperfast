@@ -3847,5 +3847,6 @@
  "TP curve": "Curva de take profit",
  "TP curve on the left": "Curva de take profit a la izquierda",
  "Take-profit lane on the map": "Carril de take profit en el mapa",
- "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "Los take profits nivel por nivel en un carril propio junto a la vela más reciente, además de su curva discontinua en la columna de liquidaciones."
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "Los take profits nivel por nivel en un carril propio junto a la vela más reciente, además de su curva discontinua en la columna de liquidaciones.",
+ "Switch to BTC": "Cambiar a BTC"
 }
