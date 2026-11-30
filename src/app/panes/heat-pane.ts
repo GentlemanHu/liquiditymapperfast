@@ -1453,8 +1453,8 @@ export class HeatPane {
     const v = this.view, ph = this.plotH, fine = this.#footprint.fine;
     const fineRowPx = fine > 0 ? Math.abs(v.yOf(0, ph) - v.yOf(fine, ph)) : 0;
     const rowStep = fine > 0 ? fine * 2 ** this.#lod.level(fineRowPx) : 0;
-    // From the start of the day only for a running sum read from rows (cvd from an older source, or any in coins): the row statistics read the
-    // view alone.
+    // From the start of the day only for a running sum read from rows (cvd from an older source, or any in coins from a source whose bars
+    // without rows carry no coins): the row statistics read the view alone.
     const coinRun = coinRunOf(inCoins(), state.barStatOptions, this.#statSums.coins);
     const dayRows = state.show.stats && state.barStatOptions.cvdFrom === 'day' && enabledStats(state.barStats).some(def => def.running && readsRows(def, this.#statSums.totals, coinRun));
     const from = dayRows ? Math.min(v.t0, dayStartOf(v.t0, resolveZone('page', state.timeZone))) : v.t0;
