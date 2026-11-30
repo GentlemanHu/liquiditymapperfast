@@ -35,7 +35,8 @@ test('the foot steps down a size at a time while its words take two lines, measu
   assert.match(pane, /const FOOT_STEPS = \['smaller', 'smallest'\] as const;/);
   assert.match(pane, /for \(const step of FOOT_STEPS\) \{ if \(lines\(\) <= 1\) return; foot\.classList\.toggle\(step, true\); \}/);
   assert.match(pane, /range\.selectNodeContents\(foot\);/);
-  assert.match(pane, /if \(lines\(\) > 1\) foot\.classList\.toggle\('wrap', true\);/, 'even the smallest on two lines: it wraps');
+  assert.match(pane, /if \(lines\(\) > 1\) \{\s*foot\.classList\.toggle\('wrap', true\);\s*if \(this\.#body\.clientHeight < MIN_PAINT\) foot\.classList\.toggle\('wrap', false\);/, 'even the smallest on two lines: it wraps, unless the ladder would be too short to draw');
+  assert.match(pane, /if \(!this\.#shown \|\| W < MIN_PAINT \|\| H < MIN_PAINT\) return;/, 'the same least height the paint asks for');
   assert.match(css, /main\[data-tab="liq"\]:not\(\[data-tab="map"\]\) \.liq-foot\.wrap \{ -webkit-line-clamp: 2; \}/, 'held sideways too');
   assert.equal(pane.match(/this\.#fitFoot\(\);/g)?.length, 3, 'after both feet are written, and at a new size');
   assert.match(pane, /liqNote\(note\.src, note\.view, levels\.asOf, undefined, true\)/);

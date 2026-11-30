@@ -33,6 +33,8 @@ const ROW_ROOM = 20;
 const FIT_STEPS = ['compact', 'crowded', 'stacked'] as const;
 /** The foot's smaller sizes, in turn, while its line takes two (`#fitFoot`). */
 const FOOT_STEPS = ['smaller', 'smallest'] as const;
+/** The least the ladder needs to be drawn at all (px, either way). */
+const MIN_PAINT = 80;
 /** The fewest ms between two drawings: the price ticks many times a second, the levels change every half hour. */
 const PAINT_MS = 200;
 /** How far from the price the milestones are marked, as fractions: those that fit the range and stand apart. */
@@ -131,7 +133,7 @@ export class LiqPane {
   #chipKey = '';
   /** The figures' lengths the summary was last measured with (`#fitSummary`). */
   #sumKey = '';
-  /** The words and width the foot was last fitted at (`#fitFoot`). */
+  /** The words, width and ladder height the foot was last fitted at (`#fitFoot`). */
   #footKey = '';
   #ctx: CanvasRenderingContext2D;
   #palette: Palette = PALETTES.dark!;
@@ -422,7 +424,7 @@ export class LiqPane {
 
   #paint(): void {
     const ctx = this.#ctx, p = this.#palette, W = this.#w, H = this.#h;
-    if (!this.#shown || W < 80 || H < 80) return;
+    if (!this.#shown || W < MIN_PAINT || H < MIN_PAINT) return;
     ctx.setTransform(this.#dpr, 0, 0, this.#dpr, 0, 0);
     ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
     const asked = this.#ensure(), src = this.hub.liqLevels, state = this.store.state, member = plusOn();
@@ -766,10 +768,11 @@ export class LiqPane {
   /**
    * The foot on one line where it can be (Karl, 2026-11-29: "make this text smaller so that it occupies just about one row not two"): a step
    * smaller at a time (`FOOT_STEPS`) while its words lay out on two lines, counted from the lines of its text (the line clamp keeps the box
-   * the same height either way). Where even the smallest takes two, it wraps there, never cut. Measured again only for new words or a new width.
+   * the same height either way). Where even the smallest takes two, it wraps there. Measured again only for new words, width or ladder height.
    */
   #fitFoot(): void {
-    const foot = this.#foot, text = foot.textContent ?? '', key = `${text}|${foot.clientWidth}`;
+    // The ladder's height is part of the key: the landscape row stacks after the foot is fitted, and a second line then may starve the ladder.
+    const foot = this.#foot, text = foot.textContent ?? '', key = `${text}|${foot.clientWidth}|${this.#body.clientHeight}`;
     if (key === this.#footKey) return;
     this.#footKey = key;
     for (const step of FOOT_STEPS) foot.classList.toggle(step, false);
@@ -781,8 +784,12 @@ export class LiqPane {
       return new Set([...range.getClientRects()].map(box => Math.round(box.top))).size;
     };
     for (const step of FOOT_STEPS) { if (lines() <= 1) return; foot.classList.toggle(step, true); }
-    // Even the smallest takes two: two lines, held sideways too, where the foot is otherwise one (the credit is never cut).
-    if (lines() > 1) foot.classList.toggle('wrap', true);
+    // Even the smallest takes two: two lines, held sideways too, where the foot is otherwise one (the credit is not cut), unless that second
+    // line leaves the ladder too short to be drawn at all (Light in Japanese at 568 x 320: 75 px): one line then, cut at its end.
+    if (lines() > 1) {
+      foot.classList.toggle('wrap', true);
+      if (this.#body.clientHeight < MIN_PAINT) foot.classList.toggle('wrap', false);
+    }
   }
 
   /** The summary gone (its set not there): its figures and verdict, never the range chips. */
