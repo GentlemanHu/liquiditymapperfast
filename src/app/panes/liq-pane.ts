@@ -31,6 +31,8 @@ const AXIS = 60, PAD = 12, ROW_PX = 4;
 const ROW_ROOM = 20;
 /** What gives way, in turn, where the kinds and the range would not share that row (`#fitRow`). */
 const FIT_STEPS = ['compact', 'crowded', 'stacked'] as const;
+/** The foot's smaller sizes, in turn, while its line takes two (`#fitFoot`). */
+const FOOT_STEPS = ['smaller', 'smallest'] as const;
 /** The fewest ms between two drawings: the price ticks many times a second, the levels change every half hour. */
 const PAINT_MS = 200;
 /** How far from the price the milestones are marked, as fractions: those that fit the range and stand apart. */
@@ -129,6 +131,8 @@ export class LiqPane {
   #chipKey = '';
   /** The figures' lengths the summary was last measured with (`#fitSummary`). */
   #sumKey = '';
+  /** The words and width the foot was last fitted at (`#fitFoot`). */
+  #footKey = '';
   #ctx: CanvasRenderingContext2D;
   #palette: Palette = PALETTES.dark!;
   #range: number = RANGES[1];
@@ -355,6 +359,7 @@ export class LiqPane {
     this.#canvas.style.width = `${w}px`; this.#canvas.style.height = `${h}px`;
     this.#lastPaint = 0; this.invalidate();
     this.#fitSummary(true);
+    this.#fitFoot();
   }
 
   /** A finger on the ladder reads that price; a tap where it already reads lets go. */
@@ -527,6 +532,7 @@ export class LiqPane {
       const late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
       const notes = cols.filter(c => c.s && c.set.levels).map(c => liqNote(this.#noteSrc(c.set, c.view, false), c.view, c.set.levels!.asOf));
       this.#foot.textContent = `${[whyOf(sum), ...notes, last].filter(Boolean).join(' · ')}${late}`;
+      this.#fitFoot();
     }
 
     // One dollar scale across the columns for the strip, the profile and, apart, the take profits.
@@ -727,8 +733,10 @@ export class LiqPane {
     this.#ratio.textContent = verdict.text;
     this.#ratio.className = verdict.side ? `liq-ratio ${verdict.side}` : 'liq-ratio';
     const src = this.hub.liqLevels, late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
-    const said = note ? liqNote(note.src, note.view, levels.asOf) : liqNote(src, view, levels.asOf);
+    // The short note (`liqNote`'s `short`): the buttons above say whose levels and which kinds.
+    const said = note ? liqNote(note.src, note.view, levels.asOf, undefined, true) : liqNote(src, view, levels.asOf, undefined, true);
     this.#foot.textContent = `${said}${note?.last ? ` · ${note.last}` : ''}${late}`;
+    this.#fitFoot();
     this.#fitSummary(false);
   }
 
@@ -753,6 +761,28 @@ export class LiqPane {
       return [...side.children].some(word => { const b = word.getBoundingClientRect(); return b.left < r.left - 1 || b.right > r.right + 1; });
     };
     if ([this.#longUsd.parentElement, this.#shortUsd.parentElement].some(spills)) sum.classList.toggle('tight', true);
+  }
+
+  /**
+   * The foot on one line where it can be (Karl, 2026-11-29: "make this text smaller so that it occupies just about one row not two"): a step
+   * smaller at a time (`FOOT_STEPS`) while its words lay out on two lines, counted from the lines of its text (the line clamp keeps the box
+   * the same height either way). Where even the smallest takes two, it wraps there, never cut. Measured again only for new words or a new width.
+   */
+  #fitFoot(): void {
+    const foot = this.#foot, text = foot.textContent ?? '', key = `${text}|${foot.clientWidth}`;
+    if (key === this.#footKey) return;
+    this.#footKey = key;
+    for (const step of FOOT_STEPS) foot.classList.toggle(step, false);
+    foot.classList.toggle('wrap', false);
+    if (!text || !foot.clientWidth || typeof document.createRange !== 'function') return;
+    const lines = (): number => {
+      const range = document.createRange();
+      range.selectNodeContents(foot);
+      return new Set([...range.getClientRects()].map(box => Math.round(box.top))).size;
+    };
+    for (const step of FOOT_STEPS) { if (lines() <= 1) return; foot.classList.toggle(step, true); }
+    // Even the smallest takes two: two lines, held sideways too, where the foot is otherwise one (the credit is never cut).
+    if (lines() > 1) foot.classList.toggle('wrap', true);
   }
 
   /** The summary gone (its set not there): its figures and verdict, never the range chips. */

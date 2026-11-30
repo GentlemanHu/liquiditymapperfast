@@ -195,6 +195,43 @@ export function captionRows(items: readonly { x: number; w: number }[], keepOut:
 }
 
 /**
+ * Where the stripe's caption plates stand on a phone or a narrow plot (each `w` wide, `h` tall; Karl, 2026-11-29: the labels "swing around
+ * very awkwardly"). Fixed to the plot's right edge (`right`), never to the lanes: a lane starts at the live edge, which moves with every pan,
+ * and plates that followed it slid across the map and jumped between rows as they came to overlap and stopped. In the order given (the lanes'
+ * order, left to right), right-aligned, a row more where a row is full, an item marked `row` starting a row of its own (the out-of-date
+ * line under the titles); each row at the highest place clear of every keep-out it lies over and of the row above it. An item with no room
+ * above the plot's `bottom` is left out (null), and so is every one after it.
+ */
+export function pinnedCaptions(items: readonly { w: number; row?: boolean }[], keepOut: readonly Rect[], top: number, h: number, right: number, bottom = Infinity, gap = 4): ({ x: number; y: number } | null)[] {
+  const rows: number[][] = [];
+  let open: number[] = [], width = 0;
+  items.forEach(({ w, row }, i) => {
+    const need = open.length ? width + gap + w : w;
+    if (open.length && (row || need > right - 2)) { rows.push(open); open = [i]; width = w; } else { open.push(i); width = need; }
+  });
+  if (open.length) rows.push(open);
+  const out: ({ x: number; y: number } | null)[] = items.map(() => null);
+  let y = top;
+  for (const members of rows) {
+    const xs: number[] = [];
+    let x = right;
+    for (let k = members.length - 1; k >= 0; k--) { x -= items[members[k]!]!.w; xs[k] = Math.max(2, x); x -= gap; }
+    const x0 = xs[0]!;
+    // Past the foot of whatever the row lies over, checked against all of them again after every move (at most one move per keep-out).
+    for (let moves = 0; moves <= keepOut.length; moves++) {
+      let next = y;
+      for (const r of keepOut) if (x0 < r.x1 && right > r.x0 && y < r.y1 && y + h > r.y0) next = Math.max(next, r.y1);
+      if (next === y) break;
+      y = next;
+    }
+    if (y + h > bottom) break;
+    members.forEach((i, k) => { out[i] = { x: xs[k]!, y }; });
+    y += h + 2;
+  }
+  return out;
+}
+
+/**
  * Where the stripe's caption plates stand (each `w` wide at `x`, `h` tall, the plot `bottom` px tall), in the order given. Where the rows
  * they always stood in (`captionRows`) are clean, those: no plate over a keep-out (`captionKeepOut`) or over another, none past the plot's
  * foot, so a desktop map's captions stay where they were. Else each at the highest place where it lies over no keep-out and no plate placed

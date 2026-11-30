@@ -235,13 +235,16 @@ export const ofGroup = (who: string, what: string): string => t('{who}: {what}',
  * The line under the map's legend (and the Liq tab's foot) while levels are drawn: what they are, whose, when the positions or orders
  * stood, the take profits' state (beside the curve), and whose data it is. `who` names whose orders an "as of" is (`ofGroup`), where
  * another group's lane stands beside these (everyone beside the profitable traders); without it the note is as it always was.
+ * `short`, the Liq tab's foot (Karl, 2026-11-29: "make this text smaller so that it occupies just about one row not two"): the tab's lit
+ * buttons say whose levels and which kinds, so its head is the venue, the time and whose data alone ("Hyperliquid · 14:05 · Powered by …",
+ * in no language's words), and the take profits drawn as asked go unsaid; every warning stays.
  */
-export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOfs' | 'ordersOld' | 'ordersAbsent'> & { liqOld?: () => boolean; ordersOutOfDate?: () => boolean; attribution?: () => string }, view: LiqView, at: number, who?: string): string {
+export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOfs' | 'ordersOld' | 'ordersAbsent'> & { liqOld?: () => boolean; ordersOutOfDate?: () => boolean; attribution?: () => string }, view: LiqView, at: number, who?: string, short = false): string {
   const named = (part: string): string => who ? ofGroup(who, part) : part;
-  const time = clock(at), group = view.group, curve = curveOf(view), beside = takesBeside(view);
-  const said = noteHead(group, curve, time);
+  const time = clock(at), group = view.group, curve = curveOf(view), beside = takesBeside(view), live = src.attribution?.() === LIVE_ATTRIBUTION;
+  const said = short ? `Hyperliquid · ${time} · ${live ? LIVE_ATTRIBUTION : 'Powered by HyperTracker'}` : noteHead(group, curve, time);
   // The live levels name both sources; "Powered by HyperTracker" stands untranslated in every language, so it is replaced as it is.
-  const head = src.attribution?.() === LIVE_ATTRIBUTION ? said.replace('Powered by HyperTracker', LIVE_ATTRIBUTION) : said;
+  const head = live && !short ? said.replace('Powered by HyperTracker', LIVE_ATTRIBUTION) : said;
   const parts = [head], orders = src.asOfs().orders, absent = src.ordersAbsent();
   // Liquidations older than OLD_MS are drawn still: said so, right after when they stood.
   const stale = staleWords({ view, liqOld: () => !!src.liqOld?.(), ordersOutOfDate: () => !!src.ordersOutOfDate?.() });
@@ -254,7 +257,10 @@ export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOf
   if (beside && !absent) {
     const state = src.takesState;
     // Both with old orders has said when the take profits are from already ("stops and take profits as of").
-    if (state === 'ready') { if (!(old && curve === 'both')) parts.push(old && curve === 'liq' ? named(t('take profits as of {time}', { time: clock(orders) })) : t('with take profits')); }
+    if (state === 'ready') {
+      const tp = old && curve === 'both' ? '' : old && curve === 'liq' ? named(t('take profits as of {time}', { time: clock(orders) })) : short ? '' : t('with take profits');
+      if (tp) parts.push(tp);
+    }
     else parts.push(state === 'unavailable' ? t('take profits could not be read') : state === 'missing' ? t('take profits are not ready yet') : t('take profits are loading'));
   }
   return parts.join(' · ');

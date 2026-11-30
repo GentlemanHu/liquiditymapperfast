@@ -32,7 +32,7 @@ import { venueOfInstrument } from '../cvd/families.ts';
 import { fitText, wrapText } from '../text-fit.ts';
 import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
 import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, laneRows, leftSet, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, seamStats, standingBelow, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type LaneRows, type LiqLevels, type LiqRow, type LiqSet, type LiqStanding } from '../liq-levels.ts';
-import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, liqColumnWidth, ownScalesOf, placeCaptions, splitHeadsOf, splitScalesOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type Rect, type Sub, type SubScale } from '../liq-split.ts';
+import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, splitHeadsOf, splitScalesOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type Rect, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
 import { bubbleHidden, bubbleRadius, printPriceLines, topPrints, type Print } from '../prints.ts';
 import { periodRowLines, saidNet, tradedFigures, tradedLines, tradedNetLine, tradedRowAt, tradedRowsHeld, type TradedRows } from '../traded.ts';
@@ -449,6 +449,8 @@ export class HeatPane {
   #toolsLive = false;
   /** The stripe's caption plates of this frame, their places across (`#placeLiqCaptions`), placed and painted once the map's lines and the volume strip are drawn (`#paintLiqPlates`). */
   #liqPlates: (LaneCaption & { x: number; w: number; rank: number })[] | null = null;
+  /** This frame's plates stand pinned to the plot's right edge (a phone, a narrow plot: `pinnedCaptions`), not over their lanes. */
+  #liqPinned = false;
   /** Where this frame's volume strip printed its names (`paintVolumeStrip`), which the stripe's captions keep clear of. */
   #stripNames: { x0: number; x1: number; y0: number; y1: number }[] = [];
   onStats: () => void = () => {};
@@ -2589,7 +2591,8 @@ export class HeatPane {
         if (painted.captions) this.#placeLiqCaptions(ctx, painted.captions, pw);
         // The corner tools end left of the stripe and of its lanes' titles (`#fitCorner`).
         const lanes = [painted.lanes?.takes, painted.lanes?.levels, painted.right?.lane].filter((l): l is { x0: number; x1: number } => !!l);
-        if (lanes.length) this.#laneEdge = Math.min(...lanes.map(l => l.x0), ...(this.#liqPlates ?? []).map(pl => pl.x));
+        // Pinned plates stand under the corner tools, not beside them: only the lanes move the tools.
+        if (lanes.length) this.#laneEdge = Math.min(...lanes.map(l => l.x0), ...(this.#liqPinned ? [] : this.#liqPlates ?? []).map(pl => pl.x));
       }
     }
     ctx.save();
@@ -2612,11 +2615,15 @@ export class HeatPane {
     ctx.save();
     const narrow = pw < NARROW_PLOT, title = nameFont(rowNameSize(narrow)), SAMPLE = 12;
     const wide = (font: string, words: string): number => { ctx.font = font; return ctx.measureText(words).width; };
+    // A phone or a narrow plot pins them to the plot's right edge, in the lanes' order (`pinnedCaptions`, placed in `#paintLiqPlates`): the
+    // lanes start at the live edge, and plates that followed them slid and jumped with every pan (Karl, 2026-11-29).
+    this.#liqPinned = narrow || isPhone();
     // The take profits' plate goes first where not every plate has room (rank 1): the split's own lanes keep theirs.
     this.#liqPlates = items.map(item => {
       // A title's plate is as wide as its title; the out-of-date line under the titles is a plate of its own (`#paintLiqPlates`).
       const need = item.words ? SAMPLE + wide(title, item.words) + 12 : wide(bodyFont(10), t('Out of date')) + 12;
-      return { ...item, ...captionPlace(item.lane, Math.min(Math.max(40, pw - 16), Math.ceil(need))), rank: item.dashed ? 1 : 0 };
+      const w = Math.min(Math.max(40, pw - 16), Math.ceil(need));
+      return { ...item, ...(this.#liqPinned ? { x: Math.max(2, pw - 2 - w), w } : captionPlace(item.lane, w)), rank: item.dashed ? 1 : 0 };
     });
     ctx.restore();
   }
@@ -2644,7 +2651,13 @@ export class HeatPane {
     const need = Math.ceil(ctx.measureText(warn).width) + 12, titled = plates.filter(pl => pl.words), fitX = (x: number, w: number): number => Math.max(2, Math.min(x, pw - 2 - w));
     const warns = titled.length && titled.every(pl => pl.old) ? [{ x: fitX(Math.min(...titled.map(pl => pl.x)), need), w: need, rank: 2 }]
       : titled.filter(pl => pl.old).map(pl => ({ x: fitX(pl.x, Math.max(pl.w, need)), w: Math.max(pl.w, need), rank: 2 }));
-    const ys = placeCaptions([...plates, ...warns], keep, plateTop(look), PLATE_H, this.plotH);
+    // Pinned (a phone, a narrow plot): right-aligned rows in the lanes' order, the out-of-date line a row of its own under them.
+    let ys: (number | null)[];
+    if (this.#liqPinned) {
+      const spots = pinnedCaptions([...plates.map(pl => ({ w: pl.w })), ...warns.map((wn, i) => ({ w: wn.w, row: i === 0 }))], keep, plateTop(look), PLATE_H, pw - 2, this.plotH);
+      spots.forEach((spot, i) => { if (spot) (i < plates.length ? plates[i]! : warns[i - plates.length]!).x = spot.x; });
+      ys = spots.map(spot => spot?.y ?? null);
+    } else ys = placeCaptions([...plates, ...warns], keep, plateTop(look), PLATE_H, this.plotH);
     const fit = (words: string, room: number): string => fitText(w2 => ctx.measureText(w2).width, words, room);
     // A label, not a button (map-top.ts): a plate like the legend's, rounded and without an edge.
     const plate = (x: number, y: number, w: number): void => {
