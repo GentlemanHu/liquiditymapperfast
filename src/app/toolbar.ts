@@ -901,8 +901,14 @@ export class Toolbar {
       // The name of the page is the last deck's title: what it holds is about the page itself (the guide, the author, installing it). The
       // arrow that folds the bar away sits on that deck's bottom edge, taking no width: room kept for it at the bar's end wrapped this deck
       // onto a second row at 1,600 px, doubling the bar, and the top edge holds the title.
-      // Install stands before the screenshot mark, so that the mark keeps its place whether the browser offers installing or not (Install comes in beside Author).
-      const tools = deck('tools', 'LiquidityMapperFast', [...(PLUS_FREE ? [] : [this.#plus]), this.#guide], [this.#author, this.#install.root, this.#shot, ...(host ? [] : [this.#tab, this.#zone, this.#units, this.#language, this.#theme, this.#status])]);
+      // The Guide and the Author share its first row and the marks its second, Install before the screenshot: offered, the two marks halve the
+      // row, otherwise the screenshot takes it whole (Karl, 2026-11-30: with the Plus button hidden the Guide stood alone, a gap beside it). While
+      // Plus is sold its button stands beside the Guide and Author leads the marks, as before (`.deck-tools-plus`, styles.css).
+      const unhosted = host ? [] : [this.#tab, this.#zone, this.#units, this.#language, this.#theme, this.#status];
+      const tools = PLUS_FREE
+        ? deck('tools', 'LiquidityMapperFast', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
+        : deck('tools', 'LiquidityMapperFast', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
+      tools.classList.toggle('deck-tools-plus', !PLUS_FREE);
       tools.append(this.#collapse);
       this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = '';
       this.#decks = [
