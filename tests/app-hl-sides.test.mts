@@ -115,6 +115,10 @@ test('a view of days asks each day and the one before, holds past days, and asks
   const { rows, periodMs } = reader.rows(D - DAY + HOUR, now);
   assert.equal(periodMs, HL_PERIOD_MS);
   assert.deepEqual(rows.map(r => r.fetchedAt), [D - DAY + HOUR, D + HOUR], 'in the view, with the one in force at its start');
+  // Every landing moves the version on; around a view, whole days: a view that moves within them reads the same rows (the pane keeps its lines).
+  assert.equal(reader.version, 3);
+  assert.deepEqual(reader.rowsAround(D + 2 * HOUR, D + 3 * HOUR).rows.map(r => r.fetchedAt), [D - DAY + HOUR, D + HOUR], 'the day before and the day itself, whole');
+  assert.deepEqual(reader.rowsAround(D + 5 * HOUR, D + 9 * HOUR).rows.map(r => r.fetchedAt), reader.rowsAround(D + 2 * HOUR, D + 3 * HOUR).rows.map(r => r.fetchedAt));
   // A minute later nothing is asked; five minutes later the newest two days again, never the day before them.
   reader.ensure(D - DAY + HOUR, now, now + MIN, () => {});
   assert.equal(asked.length, 3);

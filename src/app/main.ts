@@ -399,7 +399,7 @@ async function main(): Promise<void> {
   const lsSummary = new LsRangeSummary();
   range.useProvider({
     pane: 'ls', title: () => t('Long/Short'), shown: () => store.state.show.ls, barMs: () => TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
-    lines: (sel, shown) => { const off = !store.state.lsExchanges, ids = off ? [] : lsIds(store.state, hub); return lsSummary.lines(sel, ls.rangeHeld, shown, lsHeldKey(store.state, ids), pageNow(), store.state.timeZone, !ids.length, off, ls.hlDrawn); },
+    lines: (sel, shown) => { const off = !store.state.lsExchanges, ids = off ? [] : lsIds(store.state, hub); return lsSummary.lines(sel, ls.rangeHeld, shown, lsHeldKey(store.state, ids), pageNow(), store.state.timeZone, !ids.length, off); },
   });
   // A drag in the Funding pane sums up the venue it shows over the stretch (range/funding-lines.ts): settled funding by the time each
   // settlement paid for, the funding accruing now apart, the premium's closed readings and on Hyperliquid who opened.

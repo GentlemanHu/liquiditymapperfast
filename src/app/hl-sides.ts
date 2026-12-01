@@ -305,7 +305,11 @@ export class HlSides {
   #fixedFiles = new Map<string, { file: HlFixed | null; at: number; ok: boolean }>();
   #asking = new Set<string>();
   #refused = false;
+  #version = 0;
   constructor(private fetch: LiqFetch = linkedWebFetch, private pass: (now: number) => string | null = () => '', private levelsUrl: () => string = liqLevelsUrl) {}
+
+  /** Bumped whenever what is held changes (a file landed, read or not, or a day let go): lines made from the same version are the same. */
+  get version(): number { return this.#version; }
 
   /** Whether a read is under way. */
   get reading(): boolean { return this.#asking.size > 0; }
@@ -337,6 +341,7 @@ export class HlSides {
     if (this.#days.size > DAYS_KEPT) {
       const mid = (t0 + t1) / 2, far = [...this.#days.keys()].sort((a, b) => Math.abs(b - mid) - Math.abs(a - mid));
       for (const day of far.slice(0, this.#days.size - DAYS_KEPT)) this.#days.delete(day);
+      this.#version++;
     }
   }
 
@@ -348,7 +353,7 @@ export class HlSides {
       if (isRefusal(answer)) { this.#refused = true; return; }
       const rows = answer.status >= 200 && answer.status < 300 ? readSidesRows(answer.body) : null;
       keep({ rows: rows ?? kept, at: now, ok: rows !== null, ...(answer.status === 404 ? { none: true } : {}) });
-    }, () => keep({ rows: kept, at: now, ok: false })).finally(() => { this.#asking.delete(key); changed(); });
+    }, () => keep({ rows: kept, at: now, ok: false })).finally(() => { this.#asking.delete(key); this.#version++; changed(); });
   }
 
   /**
@@ -389,7 +394,7 @@ export class HlSides {
     void this.fetch(url, pass).then(answer => {
       if (isRefusal(answer)) { this.#refused = true; return; }
       keep(answer.status >= 200 && answer.status < 300 ? answer.body : undefined);
-    }, () => keep(undefined)).finally(() => { this.#asking.delete(key); changed(); });
+    }, () => keep(undefined)).finally(() => { this.#asking.delete(key); this.#version++; changed(); });
   }
 
   /** The rows a view of [t0, t1] draws (with those in force at its start), oldest first, once each, and the period they hold for. */
@@ -404,6 +409,21 @@ export class HlSides {
         if (r.fetchedAt < from || r.fetchedAt > t1 || seen.has(r.createdAt)) continue;
         seen.add(r.createdAt); rows.push(r);
       }
+    }
+    rows.sort((a, b) => a.fetchedAt - b.fetchedAt);
+    return { rows, periodMs: HL_PERIOD_MS };
+  }
+
+  /**
+   * The rows a view of [t0, t1] reads, over whole UTC days (the day before its first too) or the whole rollup, oldest first: a view that moves
+   * within them gets the same rows, so lines made from them (with `version`) stay the same while it does. The drawing leaves out what is not
+   * in view.
+   */
+  rowsAround(t0: number, t1: number): { rows: HlRow[]; periodMs: number } {
+    if (t1 - t0 > HL_MAX_DAYS * DAY) return { rows: this.#rollup?.rows ?? [], periodMs: HL_ROLLUP_MS };
+    const seen = new Set<number>(), rows: HlRow[] = [];
+    for (let day = Math.floor(t0 / DAY) * DAY - DAY; day <= t1; day += DAY) {
+      for (const r of this.#days.get(day)?.rows ?? []) if (!seen.has(r.createdAt)) { seen.add(r.createdAt); rows.push(r); }
     }
     rows.sort((a, b) => a.fetchedAt - b.fetchedAt);
     return { rows, periodMs: HL_PERIOD_MS };

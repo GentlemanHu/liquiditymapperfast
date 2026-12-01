@@ -3612,8 +3612,11 @@
  "8 size bands": "규모 8개 구간",
  "No fixed groups for this view.": "이 보기에는 고정 그룹이 없습니다.",
  "Hyperliquid's lines are not available here.": "Hyperliquid 선은 여기서 사용할 수 없습니다.",
- "Hyperliquid's lines are not summed up.": "Hyperliquid 선은 요약하지 않습니다.",
  "The exchanges' lines are off in the Long/Short pane.": "롱/숏 창에서 거래소 선이 꺼져 있습니다.",
  "High and low prices": "고가와 저가",
- "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "화면에 보이는 캔들의 최고가와 최저가에 각각 정확한 가격을 적은 작은 태그를 붙입니다."
+ "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "화면에 보이는 캔들의 최고가와 최저가에 각각 정확한 가격을 적은 작은 태그를 붙입니다.",
+ "Hyperliquid's snapshots are still being read.": "Hyperliquid 스냅샷을 아직 읽는 중입니다.",
+ "Hyperliquid, by dollars": "Hyperliquid, 달러 기준",
+ "Hyperliquid, by wallets": "Hyperliquid, 지갑 기준",
+ "First → last held long share over each group's own snapshots, and the change in percentage points.": "각 그룹 자체의 스냅샷에서 처음 → 마지막으로 보유한 롱 비중과 퍼센트포인트 단위의 변화."
 }

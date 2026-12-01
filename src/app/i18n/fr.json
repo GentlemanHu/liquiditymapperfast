@@ -3862,8 +3862,11 @@
  "8 size bands": "8 tranches de taille",
  "No fixed groups for this view.": "Aucun groupe figé pour cette vue.",
  "Hyperliquid's lines are not available here.": "Les lignes de Hyperliquid ne sont pas disponibles ici.",
- "Hyperliquid's lines are not summed up.": "Les lignes de Hyperliquid ne sont pas résumées.",
  "The exchanges' lines are off in the Long/Short pane.": "Les lignes des plateformes sont désactivées dans le panneau Long/Short.",
  "High and low prices": "Plus haut et plus bas",
- "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "Le prix le plus haut et le plus bas des bougies à l'écran, chacun avec une petite étiquette de son prix exact."
+ "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "Le prix le plus haut et le plus bas des bougies à l'écran, chacun avec une petite étiquette de son prix exact.",
+ "Hyperliquid's snapshots are still being read.": "Les instantanés de Hyperliquid sont encore en cours de lecture.",
+ "Hyperliquid, by dollars": "Hyperliquid, en dollars",
+ "Hyperliquid, by wallets": "Hyperliquid, en portefeuilles",
+ "First → last held long share over each group's own snapshots, and the change in percentage points.": "Première → dernière part longue conservée sur les instantanés propres à chaque groupe, et la variation en points de pourcentage."
 }

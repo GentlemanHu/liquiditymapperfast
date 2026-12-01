@@ -3612,8 +3612,11 @@
  "8 size bands": "8 个规模区间",
  "No fixed groups for this view.": "此视图没有固定分组。",
  "Hyperliquid's lines are not available here.": "Hyperliquid 的线在此不可用。",
- "Hyperliquid's lines are not summed up.": "Hyperliquid 的线不做汇总。",
  "The exchanges' lines are off in the Long/Short pane.": "多空比面板中交易所的线已关闭。",
  "High and low prices": "最高价与最低价",
- "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "屏幕上 K 线的最高价和最低价，各带一个显示其精确价格的小标签。"
+ "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "屏幕上 K 线的最高价和最低价，各带一个显示其精确价格的小标签。",
+ "Hyperliquid's snapshots are still being read.": "Hyperliquid 的快照仍在读取。",
+ "Hyperliquid, by dollars": "Hyperliquid，按美元",
+ "Hyperliquid, by wallets": "Hyperliquid，按钱包",
+ "First → last held long share over each group's own snapshots, and the change in percentage points.": "各组按自身快照得到的首个 → 最后保留的多头占比，以及以百分点计的变化。"
 }

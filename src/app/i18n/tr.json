@@ -3792,8 +3792,11 @@
  "8 size bands": "8 büyüklük aralığı",
  "No fixed groups for this view.": "Bu görünüm için sabit grup yok.",
  "Hyperliquid's lines are not available here.": "Hyperliquid çizgileri burada kullanılamıyor.",
- "Hyperliquid's lines are not summed up.": "Hyperliquid çizgileri özetlenmez.",
  "The exchanges' lines are off in the Long/Short pane.": "Long/Short panelinde borsaların çizgileri kapalı.",
  "High and low prices": "En yüksek ve en düşük",
- "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "Ekrandaki mumların en yüksek ve en düşük fiyatı, her biri tam fiyatını gösteren küçük bir etiketle."
+ "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "Ekrandaki mumların en yüksek ve en düşük fiyatı, her biri tam fiyatını gösteren küçük bir etiketle.",
+ "Hyperliquid's snapshots are still being read.": "Hyperliquid anlık görüntüleri hâlâ okunuyor.",
+ "Hyperliquid, by dollars": "Hyperliquid, dolara göre",
+ "Hyperliquid, by wallets": "Hyperliquid, cüzdanlara göre",
+ "First → last held long share over each group's own snapshots, and the change in percentage points.": "Her grubun kendi anlık görüntüleri üzerinden ilk → son eldeki long payı ve yüzde puanı cinsinden değişim."
 }

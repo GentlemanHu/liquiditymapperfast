@@ -1,11 +1,11 @@
-import { LS_WINDOW_READINGS, lsViewPeriod, type LsPopulation, type LsSeries } from '../../shared/long-short.ts';
+import { LS_WINDOW_READINGS, lsViewPeriod, type LsPoint, type LsPopulation, type LsSeries } from '../../shared/long-short.ts';
 import { t } from '../i18n.ts';
 
 /** A reading stands until the next one, or for this many of its periods after it when none follows (a gap past that breaks the line). */
 export const HOLD_PERIODS = 3;
 
 /** Where the step of a series' reading `i` ends: at the next reading where it comes within the hold, else a period after it. */
-export function stepEnd(s: Pick<LsSeries, 'points' | 'periodMs'>, i: number): number {
+export function stepEnd(s: { points: readonly LsPoint[]; periodMs: number }, i: number): number {
   const q = s.points[i]!, next = s.points[i + 1];
   return next && next.t - q.t <= HOLD_PERIODS * s.periodMs ? next.t : q.t + s.periodMs;
 }

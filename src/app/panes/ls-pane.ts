@@ -21,14 +21,14 @@ import { pageNow, replaying } from '../replay/clock.ts';
 import { IdbLsShown } from '../browser/ls-store.ts';
 import { LS_CHOSEN_VENUES, LS_METRICS, LS_VENUES, lsPopulationOf, type LsMetric, type LsPoint, type LsPopulation, type LsSeries } from '../../shared/long-short.ts';
 import { lsHeldKey, type LsPaneHeld } from '../range/ls-lines.ts';
-import { HlSides, hlAt, hlColor, hlFixedLines, hlLines, hlName, hlTag, type HlLine } from '../hl-sides.ts';
+import { HL_MAX_DAYS, HlSides, hlAt, hlColor, hlFixedLines, hlLines, hlName, hlTag, type HlFixed, type HlLine } from '../hl-sides.ts';
 import { HL_SPLITS, HL_UNITS, type HlSplit, type HlUnit } from '../hl-split.ts';
 import { FREE_PASS, plusFree } from '../plus/config.ts';
 import { currentCoin } from '../coin.ts';
 import { wrapText } from '../text-fit.ts';
 import { plus } from '../plus/pass.ts';
 
-const HOUR = 3_600_000;
+const HOUR = 3_600_000, DAY = 86_400_000;
 
 /** The markets the pane shows: the OI pane's markets (those it adds together, or its one market) on a venue that publishes a ratio. */
 export function lsIds(state: AppState, hub: Hub): string[] {
@@ -314,22 +314,31 @@ export class LsPane extends TimePane {
     this.invalidate(); this.rangeStale();
   }
 
-  /** Hyperliquid's lines of the view: its files asked for (the pane drawn again when one lands), the split and count chosen; in a replay only the snapshots fetched by the moment shown. */
+  /**
+   * Hyperliquid's lines of the view: its files asked for (the pane drawn again when one lands), the split and count chosen; in a replay only the
+   * snapshots fetched by the moment shown (to the minute). Made from whole UTC days around the view (`rowsAround`, the drawing leaves out what
+   * is not in view) and kept while none of what they are made of changes, so a view that moves, or a pointer, draws the same lines and the
+   * Range summary is not worked out again for them.
+   */
+  #hlMemo: { key: string; fixed: HlFixed | null; lines: HlLine[] } | null = null;
   #hlLines(state: AppState, now: number): HlLine[] {
-    const v = this.view;
+    const v = this.view, fixedOn = state.lsHl === 'fixed';
     this.#hl.ensure(v.t0, v.t1, Date.now(), () => this.invalidate());
-    const { rows, periodMs } = this.#hl.rows(v.t0, v.t1), cut = replaying() ? now : Infinity;
+    if (fixedOn) this.#hl.ensureFixed(v.t0, v.t1, Date.now(), () => this.invalidate());
+    const cut = replaying() ? Math.floor(now / 60_000) * 60_000 : Infinity, wide = v.t1 - v.t0 > HL_MAX_DAYS * DAY;
+    const days = wide ? 'rollup' : `${Math.floor(v.t0 / DAY)}-${Math.floor(v.t1 / DAY)}`, file = fixedOn ? this.#hl.fixed(v.t0, v.t1) : null;
+    const key = `${this.#hl.version}|${state.lsHl}|${state.lsHlUnit}|${cut}|${days}`;
+    if (this.#hlMemo && this.#hlMemo.key === key && this.#hlMemo.fixed === file) return this.#hlMemo.lines;
+    const { rows, periodMs } = this.#hl.rowsAround(v.t0, v.t1);
     const lines = hlLines(rows.filter(r => r.fetchedAt <= cut), state.lsHl, state.lsHlUnit, periodMs);
     // With the groups fixed: +PnL and −PnL from the group fixed at the view's start (hl-sides.ts `fixedAnchor`), around everyone.
-    if (state.lsHl === 'fixed') {
-      this.#hl.ensureFixed(v.t0, v.t1, Date.now(), () => this.invalidate());
-      const file = this.#hl.fixed(v.t0, v.t1);
-      if (file) {
-        const [pos, neg] = hlFixedLines({ ...file, rows: file.rows.filter(r => r.fetchedAt <= cut) }, state.lsHlUnit);
-        lines.unshift(pos!); lines.push(neg!);
-      }
+    if (file) {
+      const [pos, neg] = hlFixedLines({ ...file, rows: file.rows.filter(r => r.fetchedAt <= cut) }, state.lsHlUnit);
+      lines.unshift(pos!); lines.push(neg!);
     }
-    return lines.filter(line => line.points.length > 0);
+    const kept = lines.filter(line => line.points.length > 0);
+    this.#hlMemo = { key, fixed: file, lines: kept };
+    return kept;
   }
 
   /** Reflect the settings in the header and read again (a round under way is for what was shown: dropped). */
@@ -485,21 +494,26 @@ export class LsPane extends TimePane {
     warming.signal.addEventListener('abort', () => { if (this.#warming === warming) this.#warming = null; }, { once: true });
   }
 
-  /** What the pane drew last, for the Range summary of a selection made in it (range/ls-lines.ts); null with no market shown. */
+  /** What the pane drew last, for the Range summary of a selection made in it (range/ls-lines.ts); null with nothing drawn. */
   get rangeHeld(): LsPaneHeld | null { return this.#rangeHeld; }
-  /** Whether the pane's last drawing had Hyperliquid's lines, which the Range summary leaves out and says so. */
-  get hlDrawn(): boolean { return this.#hlDrawn; }
-  #hlDrawn = false;
   #rangeHeld: LsPaneHeld | null = null;
-  /** What `#rangeHeld` was made from: the series held, the markets, the replay's cut, the window asked and whether a round was under way. */
-  #rangeOf: { series: readonly LsSeries[]; sig: string } | null = null;
-  /** Keep what this drawing is made of: the same object while none of it changes (a pointer move draws the pane again with it). */
-  #keep(state: AppState, ids: readonly string[], series: readonly LsSeries[], tfMs: number, now: number): void {
+  /** What `#rangeHeld` was made from: the series held and Hyperliquid's lines, the markets, the replay's cut, the window asked and what was being read. */
+  #rangeOf: { series: readonly LsSeries[]; hl: readonly HlLine[]; sig: string } | null = null;
+  /**
+   * Keep what this drawing is made of: the same object while none of it changes (a pointer move draws the pane again with it): the exchanges'
+   * series, and Hyperliquid's lines with what they count (their own section of the summary; the same arrays while `#hlLines` keeps them).
+   */
+  #keep(state: AppState, ids: readonly string[], series: readonly LsSeries[], tfMs: number, now: number, hl: readonly HlLine[]): void {
     const ident = `${ids.join(',')}|${state.lsMetric}|${state.timeframe}`, held = this.#held?.ident === ident ? this.#held : null, replayAt = replaying() ? Math.floor(now / 60_000) * 60_000 : null;
-    const sig = `${lsHeldKey(state, ids)}|${series.map(s => `${s.id}:${s.points.length}:${s.status}:${s.pending ? 1 : 0}`).join(',')}|${held?.from}|${held?.to}|${this.#loading}|${replayAt}`;
-    if (this.#rangeOf?.series === this.#series && this.#rangeOf.sig === sig) return;
-    this.#rangeOf = { series: this.#series, sig };
-    this.#rangeHeld = { key: lsHeldKey(state, ids), tf: state.timeframe, tfMs, ids, series, asked: held ? { from: held.from, to: held.to } : null, loading: this.#loading, replayAt };
+    const reading = hl.length > 0 && this.#hl.reading;
+    const sig = `${lsHeldKey(state, ids)}|${series.map(s => `${s.id}:${s.points.length}:${s.status}:${s.pending ? 1 : 0}`).join(',')}|${held?.from}|${held?.to}|${this.#loading}|${replayAt}|${reading}`;
+    if (this.#rangeOf?.series === this.#series && this.#rangeOf.hl === hl && this.#rangeOf.sig === sig) return;
+    this.#rangeOf = { series: this.#series, hl, sig };
+    const fixedSince = hl.find(line => line.fixed)?.fixed?.since ?? null;
+    this.#rangeHeld = {
+      key: lsHeldKey(state, ids), tf: state.timeframe, tfMs, ids, series, asked: held ? { from: held.from, to: held.to } : null, loading: this.#loading, replayAt,
+      hl: hl.length ? { unit: state.lsHlUnit, fixedSince, reading, lines: hl.map(line => ({ key: line.key, name: hlName(line.key), points: line.points, periodMs: line.periodMs })) } : null,
+    };
   }
 
   protected draw(): void {
@@ -528,17 +542,16 @@ export class LsPane extends TimePane {
       // Wrapped to the plot (a phone's pane is narrower than one sentence), the lines standing around the pane's middle.
       const rows = why.flatMap(text => wrapText(s => ctx.measureText(s).width, text, Math.max(80, pw - 24)));
       rows.forEach((line, i) => ctx.fillText(line, 12, ph / 2 + (i - (rows.length - 1) / 2) * 15));
-      setHtml(readout, ''); this.#rangeHeld = null; this.#rangeOf = null; this.#hlDrawn = false; return;
+      setHtml(readout, ''); this.#rangeHeld = null; this.#rangeOf = null; return;
     }
     if (ids.length) this.#load(state, ids, tf);
     // Replay: only what had been published by the moment shown.
     const series = this.#series.filter(s => ids.includes(s.id)).map(s => replaying() ? { ...s, points: s.points.filter(q => q.t + s.periodMs <= now) } : s);
-    // The Range summary reads the exchanges' lines (range/ls-lines.ts); Hyperliquid's are not in it.
-    if (ids.length) this.#keep(state, ids, series, tf, now); else { this.#rangeHeld = null; this.#rangeOf = null; }
     const shown = series.filter(s => s.points.length);
     // Hyperliquid's lines, on the same scale as the exchanges' (one unit: the share long).
     const hl = hlOn ? this.#hlLines(state, now) : [];
-    this.#hlDrawn = hl.length > 0;
+    // The Range summary reads both, the exchanges by population and Hyperliquid's groups in a section of their own (range/ls-lines.ts).
+    if (ids.length || hl.length) this.#keep(state, ids, series, tf, now, hl); else { this.#rangeHeld = null; this.#rangeOf = null; }
     // Where Hyperliquid's lines could be expected and are not drawn, the card and the table say why: on BTC with its venue on, its perpetual not
     // among the OI pane's markets (its choice is then hidden); with the groups fixed, no group read for this view.
     const hlMissing: InfoLine[] = !hlCan && ids.length && state.lsHl !== 'off' && currentCoin().coin === 'BTC' && !state.disabledVenues.includes('hyperliquid')
