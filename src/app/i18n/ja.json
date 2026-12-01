@@ -3613,5 +3613,7 @@
  "No fixed groups for this view.": "この表示には固定グループがありません。",
  "Hyperliquid's lines are not available here.": "Hyperliquid のラインはここでは利用できません。",
  "Hyperliquid's lines are not summed up.": "Hyperliquid のラインは集計しません。",
- "The exchanges' lines are off in the Long/Short pane.": "ロング/ショートペインで取引所のラインはオフです。"
+ "The exchanges' lines are off in the Long/Short pane.": "ロング/ショートペインで取引所のラインはオフです。",
+ "High and low prices": "高値と安値",
+ "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "画面上のローソク足の最高値と最安値に、それぞれ正確な価格の小さなタグを付けます。"
 }

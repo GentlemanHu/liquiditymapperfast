@@ -101,6 +101,7 @@ import { BAND_GAP, flowRows, volumeBand, withFlowCoins, type TimeRows } from '..
 import { CANDLE_LINE_PX, LINE_POINT_PX, countdown, lineSide, thinLine, type LinePoint } from '../price-line.ts';
 import { candleInk, candleTone } from '../candle-colours.ts';
 import { candleHolding, newestCandle, sameButLast, zoomedCandles } from '../zoomed-candles.ts';
+import { EXTREME_TAG_H, extremeTagPlace, viewExtremes } from '../chart-extremes.ts';
 import { candlesAt, formingCandle, pageNow, replaying, replayView } from '../replay/clock.ts';
 import { TapeGL, type DustStyle } from '../tape/gl.ts';
 import { TraceIndex, gapMarks, secondsPath, traceGapColumns } from '../tape/trace.ts';
@@ -1659,6 +1660,8 @@ export class HeatPane {
       const y = v.yOf(mark, ph);
       if (y >= 0 && y <= ph) { ctx.strokeStyle = markColor; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(pw, y + 0.5); ctx.stroke(); ctx.setLineDash([]); }
     }
+    // The highest and the lowest price on screen, tagged with their prices, over the price line (chart-extremes.ts).
+    if (pricePainted && state.extremeTags) this.#paintExtremes(ctx, state, pw, ph);
     // The stripe's captions over everything drawn on the plot, so no line or bar runs across one (placed with the stripe).
     this.#paintLiqPlates(ctx);
     // profile column, traded-volume column and price axis
@@ -3045,6 +3048,38 @@ export class HeatPane {
       }
     }
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * The highest and the lowest price of the candles on screen, each with a tiny tag of its exact price on a short leader beside its candle (Karl,
+   * 2026-12-01; chart-extremes.ts): of the candles drawn (the longer ones zoomed out), or of the closes where the price is a line (the type, or
+   * candles too narrow for bodies). Placed where the candle is drawn, beside the footprint's rows too; none in a replay after its moment; a
+   * price above or below the plot has no tag. Neutral colours: a price, not a side.
+   */
+  #paintExtremes(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
+    const v = this.view, p = this.#palette, tf = TIMEFRAMES[state.timeframe] ?? 3_600_000, type = this.#drawnType(state);
+    if (!(pw > 0) || !(v.t1 > v.t0)) return;
+    const bar = Math.max(1, pw * tf / (v.t1 - v.t0)), zoomed = type !== 'line' && this.#zoomedShown(state), len = zoomed ? this.drawnTf(state) : tf;
+    const closes = !zoomed && (type === 'line' || bar < CANDLE_LINE_PX), rows = zoomed ? this.zoomedRows(state, len) : this.candlesDrawn(state);
+    const found = viewExtremes(rows, len, v.t0, v.t1, closes, replaying() ? pageNow() : Infinity);
+    if (!found) return;
+    // Where #paintCandles puts a candle: the middle of its slot, slid left beside the footprint's rows (`narrowing`); the zoomed ones in the middle.
+    const narrowing = zoomed ? 0 : this.#lodFrame.narrowing, layout = footprintLayout(bar);
+    const xOf = (t: number): number => { const middle = v.xOf(t + len / 2, pw); return middle + (v.xOf(t, pw) + layout.candleCenter - middle) * narrowing; };
+    const gap = closes ? 4 : Math.max(2, candleBody(Math.max(1, pw * len / (v.t1 - v.t0))) / 2) + 3;
+    const tags = found.high.price === found.low.price ? [found.high] : [found.high, found.low];
+    ctx.save();
+    ctx.font = '10px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineWidth = 1;
+    for (const e of tags) {
+      const text = fmtPrice(e.price), w = Math.ceil(ctx.measureText(text).width) + 8, at = extremeTagPlace(xOf(e.t), v.yOf(e.price, ph), w, pw, ph, gap);
+      if (!at) continue;
+      const ly = Math.round(at.y) + 0.5;
+      ctx.strokeStyle = p.muted; ctx.beginPath(); ctx.moveTo(at.from, ly); ctx.lineTo(at.to, ly); ctx.stroke();
+      ctx.globalAlpha = 0.92; ctx.fillStyle = p.bg; ctx.fillRect(at.left, at.top, w, EXTREME_TAG_H); ctx.globalAlpha = 1;
+      ctx.strokeStyle = p.line; ctx.strokeRect(at.left + 0.5, at.top + 0.5, w - 1, EXTREME_TAG_H - 1);
+      ctx.fillStyle = p.text; ctx.fillText(text, at.left + 4, at.top + EXTREME_TAG_H / 2 + 0.5);
+    }
+    ctx.restore();
   }
 
   /**

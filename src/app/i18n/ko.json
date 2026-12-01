@@ -3613,5 +3613,7 @@
  "No fixed groups for this view.": "이 보기에는 고정 그룹이 없습니다.",
  "Hyperliquid's lines are not available here.": "Hyperliquid 선은 여기서 사용할 수 없습니다.",
  "Hyperliquid's lines are not summed up.": "Hyperliquid 선은 요약하지 않습니다.",
- "The exchanges' lines are off in the Long/Short pane.": "롱/숏 창에서 거래소 선이 꺼져 있습니다."
+ "The exchanges' lines are off in the Long/Short pane.": "롱/숏 창에서 거래소 선이 꺼져 있습니다.",
+ "High and low prices": "고가와 저가",
+ "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "화면에 보이는 캔들의 최고가와 최저가에 각각 정확한 가격을 적은 작은 태그를 붙입니다."
 }

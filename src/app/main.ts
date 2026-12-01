@@ -851,7 +851,7 @@ async function main(): Promise<void> {
       const book = state.levels?.books.find(b => b.id === state.marketId);
       if (book && book.timestamp !== bookStamp) { bookStamp = book.timestamp; draw.alive(pageNow()); }
     }
-    if (changed.has('chartType')) heat.invalidate();
+    if (changed.has('chartType') || changed.has('extremeTags')) heat.invalidate();
     // The candles' own colours: the map, the book's price row and the Tape view's mark are drawn in them (Sol: nothing else asked for a frame).
     if (changed.has('candleColors')) { heat.invalidate(); ladder.invalidate(); candle.invalidate(); }
     // A pane's summary is read again when what it stands for changes (a hidden pane draws nothing to say so; its old snapshot is then stale).

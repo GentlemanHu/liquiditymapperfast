@@ -3613,5 +3613,7 @@
  "No fixed groups for this view.": "此视图没有固定分组。",
  "Hyperliquid's lines are not available here.": "Hyperliquid 的线在此不可用。",
  "Hyperliquid's lines are not summed up.": "Hyperliquid 的线不做汇总。",
- "The exchanges' lines are off in the Long/Short pane.": "多空比面板中交易所的线已关闭。"
+ "The exchanges' lines are off in the Long/Short pane.": "多空比面板中交易所的线已关闭。",
+ "High and low prices": "最高价与最低价",
+ "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "屏幕上 K 线的最高价和最低价，各带一个显示其精确价格的小标签。"
 }

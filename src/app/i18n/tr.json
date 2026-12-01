@@ -3793,5 +3793,7 @@
  "No fixed groups for this view.": "Bu görünüm için sabit grup yok.",
  "Hyperliquid's lines are not available here.": "Hyperliquid çizgileri burada kullanılamıyor.",
  "Hyperliquid's lines are not summed up.": "Hyperliquid çizgileri özetlenmez.",
- "The exchanges' lines are off in the Long/Short pane.": "Long/Short panelinde borsaların çizgileri kapalı."
+ "The exchanges' lines are off in the Long/Short pane.": "Long/Short panelinde borsaların çizgileri kapalı.",
+ "High and low prices": "En yüksek ve en düşük",
+ "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "Ekrandaki mumların en yüksek ve en düşük fiyatı, her biri tam fiyatını gösteren küçük bir etiketle."
 }

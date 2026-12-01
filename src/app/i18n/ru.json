@@ -3917,5 +3917,7 @@
  "No fixed groups for this view.": "Для этого вида нет зафиксированных групп.",
  "Hyperliquid's lines are not available here.": "Линии Hyperliquid здесь недоступны.",
  "Hyperliquid's lines are not summed up.": "Линии Hyperliquid не суммируются.",
- "The exchanges' lines are off in the Long/Short pane.": "Линии бирж выключены в панели Лонг/Шорт."
+ "The exchanges' lines are off in the Long/Short pane.": "Линии бирж выключены в панели Лонг/Шорт.",
+ "High and low prices": "Максимум и минимум",
+ "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "Самая высокая и самая низкая цена свечей на экране, каждая с маленькой меткой точной цены."
 }

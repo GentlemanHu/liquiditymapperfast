@@ -53,7 +53,8 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     const swatch = item.swatch ? [el('span', { class: 'swatch' }, ...item.swatch.map(color => { const dot = el('i'); dot.style.background = color; return dot; }))] : [];
     const tag = item.tag ? [el('span', { class: 'tag', textContent: item.tag })] : [];
     if (item.locked) tag[0]?.classList.add('locked');
-    const row = el('button', { type: 'button', class: (isCurrent ? 'menu-item current' : 'menu-item') + (swatch.length ? '' : ' plain') + (item.action ? ' action' : ''), role: 'option', disabled: item.disabled === true, ...(item.tip ? { tip: item.tip } : {}) }, ...swatch, el('span', { class: 'label' }, item.label, ...tag), el('span', { class: 'tick' }));
+    // A switch (`checked` set) after the menu's choices stands apart from them on a line (styles.css), so it does not read as one more choice.
+    const row = el('button', { type: 'button', class: (isCurrent ? 'menu-item current' : 'menu-item') + (swatch.length ? '' : ' plain') + (item.action ? ' action' : '') + (item.checked !== undefined ? ' switch' : ''), role: 'option', disabled: item.disabled === true, ...(item.tip ? { tip: item.tip } : {}) }, ...swatch, el('span', { class: 'label' }, item.label, ...tag), el('span', { class: 'tick' }));
     row.setAttribute('aria-selected', String(isCurrent)); row.dataset.id = item.id;
     // With a mouse the row under the pointer takes the focus too: the pointer and the keyboard move one place, so the keys go on from where
     // the pointer is, and a row the keys have left is not lit for the pointer still resting on it (the frames light the focused row).

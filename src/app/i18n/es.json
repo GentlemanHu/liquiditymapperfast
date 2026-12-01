@@ -3863,5 +3863,7 @@
  "No fixed groups for this view.": "No hay grupos fijados para esta vista.",
  "Hyperliquid's lines are not available here.": "Las líneas de Hyperliquid no están disponibles aquí.",
  "Hyperliquid's lines are not summed up.": "Las líneas de Hyperliquid no se resumen.",
- "The exchanges' lines are off in the Long/Short pane.": "Las líneas de los exchanges están desactivadas en el panel Largo/Corto."
+ "The exchanges' lines are off in the Long/Short pane.": "Las líneas de los exchanges están desactivadas en el panel Largo/Corto.",
+ "High and low prices": "Máximo y mínimo",
+ "The highest and the lowest price of the candles on screen, each with a small tag of its exact price.": "El precio más alto y el más bajo de las velas en pantalla, cada uno con una pequeña etiqueta de su precio exacto."
 }
