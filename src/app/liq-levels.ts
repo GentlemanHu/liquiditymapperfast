@@ -626,15 +626,12 @@ export function liqProfile(s: LiqStanding, step: number, p0: number, p1: number,
 /**
  * What a liquidation column's LEVEL MAX and CUM MAX say in the page's units (app/units.ts): what the row with the longest bar holds (both its
  * sides) and the longest running total, each read from the same rows in coins (`said`, `liqProfile` of `standingInCoins`) where the dollars
- * (`prof`, which lay the column out) put them. `takes`: the take profits beside it on the same scale, whose rows count for LEVEL MAX only.
+ * (`prof`, which lay the column out) put them. The take profits' TP MAX is the same reading of their own profile (`cum`); they never count for
+ * the levels' LEVEL MAX (a dashed curve of their own since 2026-11-30, no bars beside the levels').
  */
-export function profileMaxima(prof: LiqProfile, said: LiqProfile, takes: { prof: LiqProfile; said: LiqProfile } | null = null): { level: number; cum: number } {
+export function profileMaxima(prof: LiqProfile, said: LiqProfile): { level: number; cum: number } {
   let level = 0, levelSaid = 0, cum = 0, cumSaid = 0;
-  const rows = (p: LiqProfile, s: LiqProfile): void => {
-    for (let r = 0; r < p.long.length; r++) { const v = p.long[r]! + p.short[r]!; if (v > level) { level = v; levelSaid = (s.long[r] ?? 0) + (s.short[r] ?? 0); } }
-  };
-  rows(prof, said);
-  if (takes) rows(takes.prof, takes.said);
+  for (let r = 0; r < prof.long.length; r++) { const v = prof.long[r]! + prof.short[r]!; if (v > level) { level = v; levelSaid = (said.long[r] ?? 0) + (said.short[r] ?? 0); } }
   for (let r = 0; r < prof.long.length; r++) {
     if (prof.cumLong[r]! > cum) { cum = prof.cumLong[r]!; cumSaid = said.cumLong[r] ?? 0; }
     if (prof.cumShort[r]! > cum) { cum = prof.cumShort[r]!; cumSaid = said.cumShort[r] ?? 0; }

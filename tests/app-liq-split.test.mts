@@ -55,17 +55,17 @@ test('liquidations beside stops share one scale (a bar compares across the divid
 });
 
 test('the split column\'s heading: each column\'s own maxima under the button that names it; where both share one scale, words across and no figure; nothing cut', () => {
-  // Liquidations beside stops (owner, 2026-11-21): the liquidations' largest row $12.3M with the take profits' $14.0M beside them, their curve
-  // $120.0M; the stops' $1.2M and $9.0M. The bars share the larger of each, but each heading says its own.
-  const own = ownScales({ maxLevel: 12.3e6, maxCum: 120e6 }, { maxLevel: 14e6, maxCum: 30e6 }, { maxLevel: 1.2e6, maxCum: 9e6 });
-  assert.deepEqual(own, [{ maxLevel: 14e6, maxCum: 120e6 }, { maxLevel: 1.2e6, maxCum: 9e6 }], 'the left counts the take profits\' bars, never their curve');
+  // Liquidations beside stops (owner, 2026-11-21): the liquidations' largest row $12.3M, their curve $120.0M; the stops' $1.2M and $9.0M. The
+  // bars share the larger of each, but each heading says its own. The take profits never count (their own curve and TP MAX since 2026-11-30).
+  const own = ownScales({ maxLevel: 12.3e6, maxCum: 120e6 }, { maxLevel: 1.2e6, maxCum: 9e6 });
+  assert.deepEqual(own, [{ maxLevel: 12.3e6, maxCum: 120e6 }, { maxLevel: 1.2e6, maxCum: 9e6 }], 'each its own levels alone');
   assert.deepEqual(splitScales(own[0]!, own[1]!, true), [own[0], own[0]], 'the bars still share the larger of each');
-  assert.deepEqual(ownScales(null, null, { maxLevel: 1, maxCum: 2 }), [null, { maxLevel: 1, maxCum: 2 }], 'nothing drawn, no maxima');
+  assert.deepEqual(ownScales(null, { maxLevel: 1, maxCum: 2 }), [null, { maxLevel: 1, maxCum: 2 }], 'nothing drawn, no maxima');
   const money = (v: number): string => `$${(v / 1e6).toFixed(1)}M`;
   const maxima = (sc: { maxLevel: number; maxCum: number } | null): [string, string] | null => sc && [`LEVEL MAX ${money(sc.maxLevel)}`, `CUM MAX ${money(sc.maxCum)}`];
   const kinds = splitHeads(measure, { maxima: [maxima(own[0]), maxima(own[1])], across: 'Both columns on one dollar scale', subRoom: 89, wholeRoom: 189 });
-  // At 6 px a letter "LEVEL MAX $14.0M" (96 px) does not fit 89 px: it wraps under itself, the value whole on the next line.
-  assert.deepEqual(kinds.subs[0].scale, ['LEVEL MAX', '$14.0M', 'CUM MAX', '$120.0M'], 'the liquidations\' own');
+  // At 6 px a letter "LEVEL MAX $12.3M" (96 px) does not fit 89 px: it wraps under itself, the value whole on the next line.
+  assert.deepEqual(kinds.subs[0].scale, ['LEVEL MAX', '$12.3M', 'CUM MAX', '$120.0M'], 'the liquidations\' own');
   assert.deepEqual(kinds.subs[1].scale, ['LEVEL MAX', '$1.2M', 'CUM MAX $9.0M'], 'the stops\' own, not the shared scale\'s');
   assert.deepEqual(kinds.across, ['Both columns on one dollar', 'scale'], 'the words wrap across the column, never cut');
   assert.ok(kinds.across.every(line => !/\d/.test(line)), 'no figure across: at the column\'s left edge it reads as the liquidations\'');
@@ -82,9 +82,9 @@ test('the split column\'s heading: each column\'s own maxima under the button th
   for (const line of [...kinds.subs, ...groups.subs].flatMap(s => s.scale).concat(kinds.across)) assert.ok(!line.includes('…'), `never cut: ${line}`);
   // The map feeds each heading its column's own figures (not the shared scale's), and says the one scale in words only where it is shared.
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
-  assert.match(heat, /own = ownScalesOf\(profs, tprofs\)/);
+  assert.match(heat, /own = ownScalesOf\(profs\)/);
   assert.match(heat, /const across = n > 2 \? \(coins \? t\('All three columns on one scale'\) : t\('All three columns on one dollar scale'\)\) : coins \? t\('Both columns on one scale'\) : t\('Both columns on one dollar scale'\);/);
-  assert.match(heat, /maxima: own\.map\(\(sc, i\) => maxima\(said\(i, sc\)\)\), across: shared \? across : null/);
+  assert.match(heat, /maxima: own\.map\(\(sc, i\) => maxima\(said\(i, sc\), i\)\), across: shared \? across : null/);
 });
 
 test('a sub-column\'s why-text never runs past the plot\'s foot under a taller heading (Sol, review 2026-11-21)', () => {
@@ -200,7 +200,7 @@ test('the words of a split: its name on the button, its name in the control, eac
   assert.deepEqual(['none', 'kinds', 'groups'].map(s => splitChoiceName(s as 'none')), ['None', 'Liquidations | Stops', 'Everyone | +PnL']);
   assert.deepEqual(subNames(kinds), ['Liquidations', 'Stops']); assert.deepEqual(subNames(groups), ['Everyone', '+PnL']);
   assert.equal(takesOf('profitable'), 'Take profits · +PnL');
-  assert.equal(pairSummary(kinds), 'Left: Liquidations · Right: Stops · TP bars on the left · +PnL');
+  assert.equal(pairSummary(kinds), 'Left: Liquidations · Right: Stops · TP curve on the left · +PnL');
   assert.equal(pairSummary(groups), 'Left: Everyone · Right: +PnL · Curve: Liq + stops');
   assert.equal(pairDescription(groups), 'Left column: All traders. Right column: +PnL traders. Curve: Liquidation and stop levels.');
   assert.match(pairDescription(kinds), /^Left column: Liquidation levels\. Right column: Stop levels\. Take-profit bars shown on the left\. Traders: \+PnL\.$/);
@@ -236,11 +236,11 @@ test('the split\'s pieces are where the page draws them: the map\'s split painte
   assert.match(heat, /if \(pair && !strip && W >= SPLIT_COLUMN_W\) \{ this\.#paintLiqSplit\(ctx, state, pw, ph, pair\); return; \}/);
   assert.match(heat, /const set: LiqSet = pair\?\.split === 'kinds' \? src\.setOf\(narrowView\(pair\)\) : src;/, 'too narrow: the sum, or everyone\'s');
   assert.match(fs.readFileSync('src/app/liq-stripe.ts', 'utf8'), /splitLanes\(x0, pw, !!takes\)/); assert.match(heat, /this\.#placeLiqCaptions\(ctx, painted\.captions, pw\)/);
-  assert.match(heat, /const shared = sharedScale\(pair\), own = ownScalesOf\(profs, tprofs\), none: SubScale = \{ maxLevel: 0, maxCum: 0 \};\n\s+const scales = splitScalesOf\(own\.map\(sc => sc \?\? none\), shared\);/);
+  assert.match(heat, /const shared = sharedScale\(pair\), own = ownScalesOf\(profs\), none: SubScale = \{ maxLevel: 0, maxCum: 0 \};\n\s+const scales = splitScalesOf\(own\.map\(sc => sc \?\? none\), shared\);/);
   // The left column's set: the source's own, or (+PnL | −PnL, 2026-11-27) a set of its own; each column's own take profits there.
   assert.match(heat, /const sets: \(LiqSet \| null\)\[\] = cols\.map\(\(col, i\) => i === n - 1 \? src\.right : i === 0 \? leftSet\(src, pair\) : src\.setOf\(col\)\);/);
-  assert.match(heat, /if \(ownTakes\(pair\)\) \{ const of = cols\[i\]!; return src\.takesStateOf\(of\) === 'ready' \? src\.takesStandingOf\(of\) : null; \}/);
-  assert.match(heat, /this\.#paintLiqSub\(ctx, prof, tprofs\[i\] \?\? null, sub, scale, step, price, ph\)/);
+  assert.match(heat, /ownTakes\(pair\) \? \(src\.takesStateOf\(col\) === 'ready' \? src\.takesStandingOf\(col\) : null\)/);
+  assert.match(heat, /this\.#paintLiqSub\(ctx, prof, tprofs\[i\] \?\? null, sub, scale, step, price, ph, takeMax\(i\)\)/);
   // The phone draws its own columns (liq-chips.ts `phoneColumns`), as many as its ladder holds (`#fit`), in one painter for two or three.
   assert.match(tab, /const split = phoneSplit\(state\.liqLevels, member\), fit = this\.#fit\(phoneColumns\(state\.liqLevels, member\), split, W - AXIS\);/); assert.match(tab, /#paintColumns\(/);
   // The Depth pane is not split (owner, 2026-11-20): every place that asks what it draws (its series, its button, its Range summary's key) reads

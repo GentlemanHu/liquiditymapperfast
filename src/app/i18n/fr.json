@@ -3173,7 +3173,6 @@
  "What you type here is sent to this site's server to find your subscription; it asks Paddle, which sold it, about the invoice number.": "Ce que vous saisissez ici est envoyé au serveur de ce site pour retrouver votre abonnement ; ce serveur interroge Paddle, qui a réalisé la vente, sur le numéro de facture.",
  "With Plus it shows what the liquidation column shows: stops, or liquidations and stops added together (only snapshots that have both, about one an hour, since not every snapshot has its orders read), a trader group's liquidations, and take profits as a dashed line each side of the band you watch. A view wider than 120 days reads a row per four hours, in the preset bands only.": "Avec Plus, le panneau montre ce que montre la colonne des liquidations : les stops, ou les liquidations et les stops additionnés (seulement les instantanés qui ont les deux, environ un par heure, car les ordres ne sont pas lus à chaque instantané), les liquidations d’un groupe de traders, et les take profits en ligne pointillée de chaque côté de la bande que vous suivez. Une vue de plus de 120 jours lit une ligne toutes les quatre heures, dans les bandes préréglées seulement.",
  "Take profits": "Take profits",
- "Take profits not included": "Take profits non compris",
  "Total {total} = liquidations {liq} + stops {stops}": "Total {total} = liquidations {liq} + stops {stops}",
  "Traders": "Traders",
  "Without Plus the page shows liquidations of all traders. Your choice is kept and comes back with Plus.": "Sans Plus, la page montre les liquidations de tous les traders. Votre choix est conservé et revient avec Plus.",
@@ -3385,7 +3384,6 @@
  "{name}, Plus required": "{name}, Plus requis",
  "Take-profit levels": "Niveaux de take profit",
  "Curve: {what}": "Courbe : {what}",
- "TP bars": "Barres de take profit",
  "Curve: {what}.": "Courbe : {what}.",
  "Take-profit bars shown.": "Barres de take profit affichées.",
  "Traders: {who}.": "Traders : {who}.",
@@ -3474,7 +3472,6 @@
  "Liquidations | Stops": "Liquidations | Stops",
  "Left: {what}": "Gauche : {what}",
  "Right: {what}": "Droite : {what}",
- "TP bars on the left": "Barres de take profit à gauche",
  "Left column: {what}.": "Colonne de gauche : {what}.",
  "Right column: {what}.": "Colonne de droite : {what}.",
  "Take-profit bars shown on the left.": "Barres de take profit affichées à gauche.",
@@ -3845,5 +3842,11 @@
  "All three": "Les trois",
  "To price": "Jusque-là",
  "Here": "Ici",
- "Take profits are dashed, on a scale of their own.": "Les take profits sont en tirets, sur une échelle à eux."
+ "Take profits are dashed, on a scale of their own.": "Les take profits sont en tirets, sur une échelle à eux.",
+ "TP MAX {value}": "TP MAX {value}",
+ "TP curve": "Courbe de take profit",
+ "TP curve on the left": "Courbe de take profit à gauche",
+ "Take-profit lane on the map": "Couloir des take profits sur la carte",
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "Les take profits niveau par niveau dans un couloir à eux à côté de la bougie la plus récente, en plus de leur courbe en tirets dans la colonne des liquidations.",
+ "Switch to BTC": "Passer à BTC"
 }

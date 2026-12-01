@@ -7,7 +7,8 @@ import { el } from '../dom.ts';
 import { replaying } from '../replay/clock.ts';
 import { price as fmtPrice } from '../format.ts';
 import { amount, inCoins } from '../units.ts';
-import { currentCoin } from '../coin.ts';
+import { currentCoin, switchCoin } from '../coin.ts';
+import { BTC } from '../../shared/coins.ts';
 import { niceStep } from '../view.ts';
 import { measureInfoBox, paintInfoBox } from '../infobox.ts';
 import { binsIn, dollarPriceOf, levelsInCoins, liqProfile, partsSaid, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
@@ -31,6 +32,10 @@ const AXIS = 60, PAD = 12, ROW_PX = 4;
 const ROW_ROOM = 20;
 /** What gives way, in turn, where the kinds and the range would not share that row (`#fitRow`). */
 const FIT_STEPS = ['compact', 'crowded', 'stacked'] as const;
+/** The foot's smaller sizes, in turn, while its line takes two (`#fitFoot`). */
+const FOOT_STEPS = ['smaller', 'smallest'] as const;
+/** The least the ladder needs to be drawn at all (px, either way). */
+const MIN_PAINT = 80;
 /** The fewest ms between two drawings: the price ticks many times a second, the levels change every half hour. */
 const PAINT_MS = 200;
 /** How far from the price the milestones are marked, as fractions: those that fit the range and stand apart. */
@@ -129,6 +134,8 @@ export class LiqPane {
   #chipKey = '';
   /** The figures' lengths the summary was last measured with (`#fitSummary`). */
   #sumKey = '';
+  /** The words, width and ladder height the foot was last fitted at (`#fitFoot`). */
+  #footKey = '';
   #ctx: CanvasRenderingContext2D;
   #palette: Palette = PALETTES.dark!;
   #range: number = RANGES[1];
@@ -147,6 +154,8 @@ export class LiqPane {
   #meta: HTMLElement;
   /** What the columns fall back to where the ladder is too narrow for the choice, said by the buttons that chose it. */
   #note = el('p', { class: 'liq-note', hidden: true });
+  /** On another coin than BTC, in place of everything else: what the tab is for and the way to BTC's levels. */
+  #other = el('div', { class: 'liq-other-coin', hidden: true });
 
   constructor(parent: HTMLElement, private store: Store, private hub: Hub) {
     try { const saved = Number(window.localStorage.getItem(RANGE_KEY)); if ((RANGES as readonly number[]).includes(saved)) this.#range = saved; } catch { /* storage unavailable */ }
@@ -192,9 +201,17 @@ export class LiqPane {
       el('div', { class: 'liq-side short' }, this.#shortLabel, this.#shortUsd));
     this.#meta = el('div', { class: 'liq-meta' }, this.#ranges, el('span', { class: 'liq-verdict' }, this.#within, this.#whose, this.#ratio));
     this.#body.append(this.#canvas, this.#pulse);
-    this.root.append(head, el('div', { class: 'liq-ctl' }, who, what, this.#note, this.#flash), this.#summary, this.#meta, this.#body, this.#foot);
+    this.root.append(head, el('div', { class: 'liq-ctl' }, who, what, this.#note, this.#flash), this.#summary, this.#meta, this.#body, this.#foot, this.#other);
     // Until the first drawing has numbers to put in them (a reason shows meanwhile).
     this.#summary.hidden = true; this.#pulse.hidden = true;
+    // Another coin than BTC has no levels to choose among, so none of the buttons: the reason and the way to BTC's levels (Karl, 2026-11-30:
+    // the buttons stood live-looking over "BTC only for now"). The coin is the page's for its whole life: choosing another loads it again.
+    if (currentCoin().coin !== BTC.coin) {
+      this.#other.append(el('p', { textContent: t('Liquidation levels are for BTC only for now.') }),
+        el('button', { type: 'button', class: 'liq-to-btc', textContent: t('Switch to BTC'), onclick: () => switchCoin(BTC.coin) }));
+      this.#other.hidden = false;
+      this.root.classList.add('other-coin');
+    }
     parent.append(this.root);
     this.#ctx = this.#canvas.getContext('2d')!;
     this.#syncChips();
@@ -355,6 +372,7 @@ export class LiqPane {
     this.#canvas.style.width = `${w}px`; this.#canvas.style.height = `${h}px`;
     this.#lastPaint = 0; this.invalidate();
     this.#fitSummary(true);
+    this.#fitFoot();
   }
 
   /** A finger on the ladder reads that price; a tap where it already reads lets go. */
@@ -417,7 +435,7 @@ export class LiqPane {
 
   #paint(): void {
     const ctx = this.#ctx, p = this.#palette, W = this.#w, H = this.#h;
-    if (!this.#shown || W < 80 || H < 80) return;
+    if (!this.#shown || W < MIN_PAINT || H < MIN_PAINT) return;
     ctx.setTransform(this.#dpr, 0, 0, this.#dpr, 0, 0);
     ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
     const asked = this.#ensure(), src = this.hub.liqLevels, state = this.store.state, member = plusOn();
@@ -527,6 +545,7 @@ export class LiqPane {
       const late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
       const notes = cols.filter(c => c.s && c.set.levels).map(c => liqNote(this.#noteSrc(c.set, c.view, false), c.view, c.set.levels!.asOf));
       this.#foot.textContent = `${[whyOf(sum), ...notes, last].filter(Boolean).join(' · ')}${late}`;
+      this.#fitFoot();
     }
 
     // One dollar scale across the columns for the strip, the profile and, apart, the take profits.
@@ -727,8 +746,10 @@ export class LiqPane {
     this.#ratio.textContent = verdict.text;
     this.#ratio.className = verdict.side ? `liq-ratio ${verdict.side}` : 'liq-ratio';
     const src = this.hub.liqLevels, late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
-    const said = note ? liqNote(note.src, note.view, levels.asOf) : liqNote(src, view, levels.asOf);
+    // The short note (`liqNote`'s `short`): the buttons above say whose levels and which kinds.
+    const said = note ? liqNote(note.src, note.view, levels.asOf, undefined, true) : liqNote(src, view, levels.asOf, undefined, true);
     this.#foot.textContent = `${said}${note?.last ? ` · ${note.last}` : ''}${late}`;
+    this.#fitFoot();
     this.#fitSummary(false);
   }
 
@@ -753,6 +774,33 @@ export class LiqPane {
       return [...side.children].some(word => { const b = word.getBoundingClientRect(); return b.left < r.left - 1 || b.right > r.right + 1; });
     };
     if ([this.#longUsd.parentElement, this.#shortUsd.parentElement].some(spills)) sum.classList.toggle('tight', true);
+  }
+
+  /**
+   * The foot on one line where it can be (Karl, 2026-11-29: "make this text smaller so that it occupies just about one row not two"): a step
+   * smaller at a time (`FOOT_STEPS`) while its words lay out on two lines, counted from the lines of its text (the line clamp keeps the box
+   * the same height either way). Where even the smallest takes two, it wraps there. Measured again only for new words, width or ladder height.
+   */
+  #fitFoot(): void {
+    // The ladder's height is part of the key: the landscape row stacks after the foot is fitted, and a second line then may starve the ladder.
+    const foot = this.#foot, text = foot.textContent ?? '', key = `${text}|${foot.clientWidth}|${this.#body.clientHeight}`;
+    if (key === this.#footKey) return;
+    this.#footKey = key;
+    for (const step of FOOT_STEPS) foot.classList.toggle(step, false);
+    foot.classList.toggle('wrap', false);
+    if (!text || !foot.clientWidth || typeof document.createRange !== 'function') return;
+    const lines = (): number => {
+      const range = document.createRange();
+      range.selectNodeContents(foot);
+      return new Set([...range.getClientRects()].map(box => Math.round(box.top))).size;
+    };
+    for (const step of FOOT_STEPS) { if (lines() <= 1) return; foot.classList.toggle(step, true); }
+    // Even the smallest takes two: two lines, held sideways too, where the foot is otherwise one (the credit is not cut), unless that second
+    // line leaves the ladder too short to be drawn at all (Light in Japanese at 568 x 320: 75 px): one line then, cut at its end.
+    if (lines() > 1) {
+      foot.classList.toggle('wrap', true);
+      if (this.#body.clientHeight < MIN_PAINT) foot.classList.toggle('wrap', false);
+    }
   }
 
   /** The summary gone (its set not there): its figures and verdict, never the range chips. */

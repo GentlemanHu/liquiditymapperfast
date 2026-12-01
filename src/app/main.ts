@@ -560,7 +560,8 @@ async function main(): Promise<void> {
   // A phone shows one tab at a time: the flow column shows only on the Flow tab (its lines) and the Tape tab (its list), and draws nothing and
   // asks nothing behind another. Its view is the tab's, never the saved one.
   cvd.covered = () => isPhone() && !(dock.tab === 'flow' || tapeList());
-  cvd.phoneView = () => isPhone() ? (dock.tab === 'candle' ? 'trades' : 'flow') : null;
+  // A phone's Tape tab is the Tape; its Flow tab is Flow or Sizes, as its two keys choose (`phoneFlow`; Karl, 2026-11-29).
+  cvd.phoneView = () => isPhone() ? (dock.tab === 'candle' ? 'trades' : store.state.phoneFlow) : null;
   // The stylesheet shows the Tape tab's list or chart by `main[data-tape]`; the top bar's switch shows on that tab alone.
   const syncTapeTab = (): void => { main.dataset.tape = store.state.phoneTape; toolbar.setTapeView(isPhone() && dock.tab === 'candle' ? store.state.phoneTape : null); };
   dock.onChange = () => { candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); };
@@ -784,7 +785,7 @@ async function main(): Promise<void> {
     // The page's glass draws its next frame with the new strength; the Tape's reads it with each frame it draws.
     if (changed.has('waveStrength')) { glass.setStrength(state.waveStrength); candle.invalidate(); }
     if (changed.has('cvd')) cvd.settingsChanged();
-    if (changed.has('flowView')) cvd.viewChanged();
+    if (changed.has('flowView') || changed.has('phoneFlow')) cvd.viewChanged();
     if (changed.has('phoneTape')) { candle.setShown(candleShown()); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); }
     // A venue switched on or off filters the list as its own settings do: drawn again from the top.
     // Trades' own settings and the venues make its rows again; the whale size, a replay and the clock only redraw them.

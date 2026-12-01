@@ -10,6 +10,7 @@
  * A labelled dialog, not a menu: switches are switches, Traders are radios with arrow keys, Escape closes and gives the focus back.
  */
 import type { Store } from './store.ts';
+import { isPhone } from './device.ts';
 import { el } from './dom.ts';
 import { t } from './i18n.ts';
 import { setTip } from './tip.ts';
@@ -217,6 +218,18 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     });
     rowsEl.append(b); rows.set(part, { b, sw, lock, label });
   }
+  // The take profits' lane by the newest candle, also where the liquidation column draws their curve (`takesLane`; Karl, 2026-11-30: the curve
+  // over the profiles by default, the lane off): the page's own control only (the Plus demo's has no map), under the kinds, as an option of TP.
+  const page = 'get' in source ? null : source;
+  const laneSw = el('span', { class: 'lv-sw' });
+  laneSw.setAttribute('aria-hidden', 'true');
+  const lane = page ? el('button', { type: 'button', class: 'lv-row lv-lane', tip: t('The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.') },
+    el('span', { ariaHidden: 'true' }), el('span', { class: 'lv-label', textContent: t('Take-profit lane on the map') }), el('span', { class: 'lv-ctl' }, laneSw)) : null;
+  if (lane && page) {
+    lane.setAttribute('role', 'switch'); lane.dataset.focus = 'lv-lane';
+    lane.addEventListener('click', () => page.set({ takesLane: !page.state.takesLane }));
+    rowsEl.append(lane);
+  }
   const seg = el('div', { class: 'lv-seg' });
   seg.setAttribute('aria-labelledby', tradersId);
   const radios = new Map<LiqGroup, HTMLButtonElement>(), groups = o.groups ?? LIQ_GROUPS;
@@ -304,6 +317,11 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       if (last) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
       setTip(b, last ? lastOnTip() : null);
     }
+    // The lane's switch while the take profits stand beside liquidations or stops, on a desktop (a phone's map keeps the lane: its column is a strip).
+    if (lane && page) {
+      lane.hidden = !(member && s.takes && (s.liq || s.stops)) || isPhone();
+      lane.setAttribute('aria-checked', String(page.state.takesLane));
+    }
     // The split first. What is drawn: a split kept while a kind it needs is off draws as none, so the saved group is drawn again
     // (`keptSplitNote` says why); while everyone stands beside the profitable traders each column has its own group, so none is chosen.
     const split = o.hideSplit ? 'none' : shownSplit(saved, member), drawnSplit = splitFor(split, saved), byTraders = traderSplit(drawnSplit);
@@ -358,7 +376,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
  */
 export function controlListeners(store: { subscribe(fn: (state: unknown, changed: Set<string>) => void): () => void }, membership: { subscribe(fn: () => void): () => void },
   onLevels: () => void, onPlus: () => void): () => void {
-  const offStore = store.subscribe((_state, changed) => { if (changed.has('liqLevels')) onLevels(); });
+  const offStore = store.subscribe((_state, changed) => { if (changed.has('liqLevels') || changed.has('takesLane')) onLevels(); });
   const offPlus = membership.subscribe(onPlus);
   let done = false;
   return () => { if (done) return; done = true; offStore(); offPlus(); };

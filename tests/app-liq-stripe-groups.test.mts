@@ -140,6 +140,25 @@ test('the two group lanes\' keys name their group and order family, and each lan
   assert.ok(held.right!.heat(P) > 0 && held.levels!.heat(P) < held.right!.heat(P) / 2, 'on everyone\'s scale theirs would be faint');
 });
 
+test('where the liquidation column draws the take profits\' curve the lane of them stands down, and the levels\' lane takes its room (Karl, 2026-11-30)', async () => {
+  for (const split of ['groups', 'none'] as const) {
+    const src = familyService(), s = setting({ split });
+    await show(src, s);
+    const pair = splitPair(s, true), plan = stripePlan(pair, split === 'groups');
+    const paint = (takesInColumn: boolean) => {
+      const { ctx } = recorder(), held: Held = { levels: null, takes: null, right: null };
+      return { painted: paintStripe(ctx, { src, plan, pair, x0: 100, pw: 400, ph: PH, view: VIEW, colors: COLORS, held, takesInColumn }), held };
+    };
+    const lane = paint(false), curve = paint(true);
+    assert.ok(lane.painted?.lanes?.takes && lane.held.takes, `${split}: without the curve, the lane of take profits as before`);
+    assert.equal(curve.painted?.lanes?.takes, null, `${split}: with it, no lane of take profits to point at or caption`);
+    assert.equal(curve.painted?.takesLane ?? null, null);
+    assert.equal(curve.held.takes, null, `${split}: no rows of them painted`);
+    assert.ok(curve.painted?.lanes?.levels && curve.painted.lanes.levels.x0 < lane.painted!.lanes!.levels.x0, `${split}: the levels' lane takes the room`);
+    if (split === 'groups') assert.ok(curve.painted?.right, 'the right set\'s lane still stands');
+  }
+});
+
 test('a switch Everyone <-> +PnL both ways, through the split and out of it: each lane\'s rows and its reading follow the family, never the one before', async () => {
   const src = familyService(), held: Held = { levels: null, takes: null, right: null };
   // [setting, the left lane's group and amount at [90, 100), the right lane's (null: one lane), the right lane's price row, its reading's group]
@@ -256,11 +275,11 @@ test('the map draws the stripe through its painter and takes only what it painte
   assert.match(heat, /plan = stripePlan\(pair, stripeSplitRoom\(state\)\);\n    let note = stripeNote\(src, view, pair, plan\);/);
   assert.match(heat, /export const stripeSplitRoom = \(state: AppState\): boolean => liqSplitDrawn\(state\) \|\| \(!COMPACT && !state\.liqLevels\.column\);/);
   assert.match(heat, /this\.#liqLanes = null; this\.#liqRightLane = null; this\.#liqNoteBox = null;\n    const ask = liveAsk/, 'neither lane answers the pointer before this frame draws it (another coin, a replay)');
-  assert.match(heat, /const painted = paintStripe\(ctx, \{ src, plan, pair, x0: this\.#liqStripeLeft\(pw\), pw, ph, view: v, colors: p, held: this\.#liqHeld \}\);/);
+  assert.match(heat, /const painted = paintStripe\(ctx, \{ src, plan, pair, x0: this\.#liqStripeLeft\(pw\), pw, ph, view: v, colors: p, held: this\.#liqHeld, takesInColumn: !state\.takesLane && this\.#takesInColumn\(state\) \}\);/);
   assert.match(heat, /this\.#liqLanes = painted\.lanes; this\.#liqRightLane = painted\.right;\n        if \(painted\.captions\) this\.#placeLiqCaptions\(ctx, painted\.captions, pw\);/);
   // The take profits' caption and a lane that is only out of date come from the painter (liq-stripe.ts), and the corner tools end left of the lanes.
   assert.match(stripe, /\.\.\.\(left\?\.takes \? \[\{ lane: left\.takes, words: t\('Take profits'\), dashed: true, old: src\.takesOutOfDate\(\) \}\] : \[\]\),/);
-  assert.match(heat, /if \(lanes\.length\) this\.#laneEdge = Math\.min\(\.\.\.lanes\.map\(l => l\.x0\), \.\.\.\(this\.#liqPlates \?\? \[\]\)\.map\(pl => pl\.x\)\);/);
+  assert.match(heat, /if \(lanes\.length\) this\.#laneEdge = Math\.min\(\.\.\.lanes\.map\(l => l\.x0\), \.\.\.\(this\.#liqPinned \? \[\] : this\.#liqPlates \?\? \[\]\)\.map\(pl => pl\.x\)\);/, 'pinned plates (a phone) stand under the tools, so only the lanes move them');
   assert.match(heat, /if \(replaying\(\)\) return \[\];\n    const held = this\.#liqHeld\.right;\n    if \(right && held && x >= right\.lane\.x0 && x < right\.lane\.x1\) return this\.#laneLines\(state, right\.set, held, y, ph, touch, right\.whose\);\n[^\n]*\n    const leftHeld = this\.#liqHeld\.levels;\n    if \(lanes\?\.set && leftHeld && x >= lanes\.levels\.x0 && x < lanes\.levels\.x1\) return this\.#laneLines\(state, lanes\.set, leftHeld, y, ph, touch, lanes\.whose\);\n    if \(!lanes \|\| src\.state !== 'ready'\) return \[\];/);
   // +PnL | −PnL (2026-11-27): the levels' lane from the left column's own set where it is not the source, its rows kept by that set's key.
   assert.match(stripe, /const rowsOf = own \? src : \{ key: \(\) => left\.key\(\), takesKey: \(\) => '', taken: \(\) => left\.taken\(\), takesTaken: \(\) => null \};/);

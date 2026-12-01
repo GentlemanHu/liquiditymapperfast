@@ -62,8 +62,8 @@ test('its words: named from the groups\' own names, each column captioned by its
   assert.equal(splitName('pnl'), '+PnL | −PnL'); assert.equal(splitChoiceName('pnl'), '+PnL | −PnL');
   assert.equal(splitName('groups'), 'Everyone | +PnL', 'the others as they were');
   assert.deepEqual(subNames(pair), ['+PnL', '−PnL']);
-  assert.equal(pairSummary(pair), 'Left: +PnL · Right: −PnL · Curve: Liq + stops · TP bars');
-  assert.equal(pairSummary(splitPair(readLiqLevels({ liq: true, stops: true, takes: true, split: 'groups' }), true)!), 'Left: Everyone · Right: +PnL · Curve: Liq + stops · TP bars on the left');
+  assert.equal(pairSummary(pair), 'Left: +PnL · Right: −PnL · Curve: Liq + stops · TP curve');
+  assert.equal(pairSummary(splitPair(readLiqLevels({ liq: true, stops: true, takes: true, split: 'groups' }), true)!), 'Left: Everyone · Right: +PnL · Curve: Liq + stops · TP curve on the left');
   assert.equal(pairDescription(pair), 'Left column: +PnL traders. Right column: −PnL traders. Curve: Liquidation and stop levels. Take-profit bars shown.');
   assert.equal(narrowFor(pair), 'Too narrow to split: Everyone');
   assert.equal(narrowFor({ split: 'kinds' }), 'Too narrow to split: Liq + stops');
@@ -81,10 +81,10 @@ test('the stripe under +PnL | −PnL: a lane for each group with room, everyone\
   assert.equal(stripePlan(groups, true).takes, 'Take profits · Everyone');
 });
 
-test('a column\'s largest row counts its own take profits where each column draws its own', () => {
+test('a column\'s largest row is its own levels\' alone: its take profits are a dashed curve on a scale of their own (2026-11-30), never in LEVEL MAX', () => {
   const sc = (maxLevel: number, maxCum = 10): { maxLevel: number; maxCum: number } => ({ maxLevel, maxCum });
-  assert.deepEqual(ownScales(sc(5), sc(7), sc(3), sc(9)), [sc(7), sc(9)]);
-  assert.deepEqual(ownScales(sc(5), sc(7), sc(3)), [sc(7), sc(3)], 'without: the right column\'s own rows alone, as before');
+  assert.deepEqual(ownScales(sc(5), sc(3)), [sc(5), sc(3)]);
+  assert.deepEqual(ownScales(null, sc(3)), [null, sc(3)], 'a column with nothing to draw has no maxima');
 });
 
 /** A levels model over a plain choice, recording what the control writes. */

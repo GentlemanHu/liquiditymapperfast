@@ -123,8 +123,12 @@ export function readFailed(family: LiqFamily, view: Pick<LiqView, 'stops'>): str
   return family === 'orders' || family === 'orderGroups' ? (view.stops ? t('Stop levels could not be read.') : t('Take-profit levels could not be read.')) : t('Liquidation levels could not be read.');
 }
 
-/** Said in the liquidation column's heading (its button names what the curve adds up) while take profits are shown. */
-export const takesLeftOut = (): string => t('Take profits not included');
+/**
+ * Said in the liquidation column's heading (its button names what the curve adds up) while the take profits' curve is drawn over it: dashed, on
+ * a scale of their own (TP MAX), never in the levels' curve; the phone's Liq tab says the same (2026-11-30; "Take profits not included" before,
+ * when they were bars from the column's edge).
+ */
+export const takesLeftOut = (): string => t('Take profits are dashed, on a scale of their own.');
 
 /**
  * The lines the liquidation column's heading adds after its figures (map-top.ts), each in its role: that a split chosen has no room and what the
@@ -235,13 +239,18 @@ export const ofGroup = (who: string, what: string): string => t('{who}: {what}',
  * The line under the map's legend (and the Liq tab's foot) while levels are drawn: what they are, whose, when the positions or orders
  * stood, the take profits' state (beside the curve), and whose data it is. `who` names whose orders an "as of" is (`ofGroup`), where
  * another group's lane stands beside these (everyone beside the profitable traders); without it the note is as it always was.
+ * `short`, the Liq tab's foot (Karl, 2026-11-29: "make this text smaller so that it occupies just about one row not two"): the tab's lit
+ * buttons say whose levels and which kinds, so its head is the venue, the time and whose data alone ("Hyperliquid · 14:05 · Powered by …",
+ * in no language's words), and the take profits drawn as asked go unsaid; every warning stays.
  */
-export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOfs' | 'ordersOld' | 'ordersAbsent'> & { liqOld?: () => boolean; ordersOutOfDate?: () => boolean; attribution?: () => string }, view: LiqView, at: number, who?: string): string {
+export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOfs' | 'ordersOld' | 'ordersAbsent'> & { liqOld?: () => boolean; ordersOutOfDate?: () => boolean; attribution?: () => string }, view: LiqView, at: number, who?: string, short = false): string {
   const named = (part: string): string => who ? ofGroup(who, part) : part;
-  const time = clock(at), group = view.group, curve = curveOf(view), beside = takesBeside(view);
-  const said = noteHead(group, curve, time);
-  // The live levels name both sources; "Powered by HyperTracker" stands untranslated in every language, so it is replaced as it is.
-  const head = src.attribution?.() === LIVE_ATTRIBUTION ? said.replace('Powered by HyperTracker', LIVE_ATTRIBUTION) : said;
+  const time = clock(at), group = view.group, curve = curveOf(view), beside = takesBeside(view), live = src.attribution?.() === LIVE_ATTRIBUTION;
+  const full = noteHead(group, curve, time);
+  // The live levels name both sources; "Powered by HyperTracker" stands untranslated in every language, so it is replaced as it is, and the
+  // short head takes it from the long one's own words (a pack without them keeps the long head).
+  const credit = live ? LIVE_ATTRIBUTION : /Powered by HyperTracker/.exec(full)?.[0];
+  const head = short && credit ? `Hyperliquid · ${time} · ${credit}` : live ? full.replace('Powered by HyperTracker', LIVE_ATTRIBUTION) : full;
   const parts = [head], orders = src.asOfs().orders, absent = src.ordersAbsent();
   // Liquidations older than OLD_MS are drawn still: said so, right after when they stood.
   const stale = staleWords({ view, liqOld: () => !!src.liqOld?.(), ordersOutOfDate: () => !!src.ordersOutOfDate?.() });
@@ -254,7 +263,10 @@ export function liqNote(src: Pick<LiqLevelsSource, 'view' | 'takesState' | 'asOf
   if (beside && !absent) {
     const state = src.takesState;
     // Both with old orders has said when the take profits are from already ("stops and take profits as of").
-    if (state === 'ready') { if (!(old && curve === 'both')) parts.push(old && curve === 'liq' ? named(t('take profits as of {time}', { time: clock(orders) })) : t('with take profits')); }
+    if (state === 'ready') {
+      const tp = old && curve === 'both' ? '' : old && curve === 'liq' ? named(t('take profits as of {time}', { time: clock(orders) })) : short ? '' : t('with take profits');
+      if (tp) parts.push(tp);
+    }
     else parts.push(state === 'unavailable' ? t('take profits could not be read') : state === 'missing' ? t('take profits are not ready yet') : t('take profits are loading'));
   }
   return parts.join(' · ');
@@ -304,16 +316,17 @@ export function columnNames(p: LiqPair): string[] {
 }
 /**
  * The levels control's live line under a split: what each column holds, then what both share ("Left: Liquidations · Right: Stops ·
- * Profitable", "Left: Everyone · Right: Profitable · Curve: Liq + stops · TP bars on the left").
+ * Profitable", "Left: Everyone · Right: Profitable · Curve: Liq + stops · TP curve on the left"; take profits are a dashed curve of their
+ * own over each column's since 2026-11-30, bars from its edge before).
  */
 export function pairSummary(p: LiqPair): string {
   // Three columns: their names in order, then what they share (no words for a middle column).
-  if (p.mid) return [splitChoiceName(p.split), t('Curve: {what}', { what: kindName(curveOf(p.left)) }), ...(takesBeside(p.left) ? [t('TP bars')] : [])].join(' · ');
+  if (p.mid) return [splitChoiceName(p.split), t('Curve: {what}', { what: kindName(curveOf(p.left)) }), ...(takesBeside(p.left) ? [t('TP curve')] : [])].join(' · ');
   const [left, right] = subNames(p);
   return [t('Left: {what}', { what: left }), t('Right: {what}', { what: right }),
     ...(traderSplit(p.split) ? [t('Curve: {what}', { what: kindName(curveOf(p.left)) })] : []),
     // Each column's own take profits (the profitable traders beside everyone else), or the left one's.
-    ...(takesBeside(p.left) ? [ownTakes(p) ? t('TP bars') : t('TP bars on the left')] : []),
+    ...(takesBeside(p.left) ? [ownTakes(p) ? t('TP curve') : t('TP curve on the left')] : []),
     ...(p.split === 'kinds' && p.left.group !== 'all' ? [groupName(p.left.group)] : [])].join(' · ');
 }
 /** Everything a split draws, in words, for the button's tip and a screen reader. */

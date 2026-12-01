@@ -3216,7 +3216,6 @@
  "What you type here is sent to this site's server to find your subscription; it asks Paddle, which sold it, about the invoice number.": "То, что вы здесь вводите, отправляется на сервер этого сайта, чтобы найти вашу подписку; сервер спрашивает о номере счёта у Paddle, продавца подписки.",
  "With Plus it shows what the liquidation column shows: stops, or liquidations and stops added together (only snapshots that have both, about one an hour, since not every snapshot has its orders read), a trader group's liquidations, and take profits as a dashed line each side of the band you watch. A view wider than 120 days reads a row per four hours, in the preset bands only.": "С Plus здесь видно то же, что в колонке ликвидаций: стопы или ликвидации и стопы вместе (только снимки, где есть и то и другое, примерно один в час, потому что ордера читаются не с каждым снимком), ликвидации группы трейдеров и тейк-профиты пунктиром по обе стороны наблюдаемой полосы. Если на экране больше 120 дней, читается одна строка на каждые четыре часа и только в стандартных полосах.",
  "Take profits": "Тейк-профиты",
- "Take profits not included": "Тейк-профиты не входят",
  "Total {total} = liquidations {liq} + stops {stops}": "Всего {total} = ликвидации {liq} + стопы {stops}",
  "Traders": "Трейдеры",
  "Without Plus the page shows liquidations of all traders. Your choice is kept and comes back with Plus.": "Без Plus страница показывает ликвидации всех трейдеров. Ваш выбор сохраняется и вернётся вместе с Plus.",
@@ -3433,7 +3432,6 @@
  "{name}, Plus required": "{name}, нужен Plus",
  "Take-profit levels": "Уровни тейк-профитов",
  "Curve: {what}": "Кривая: {what}",
- "TP bars": "Полоски тейк-профитов",
  "Curve: {what}.": "Кривая: {what}.",
  "Take-profit bars shown.": "Полоски тейк-профитов показаны.",
  "Traders: {who}.": "Трейдеры: {who}.",
@@ -3522,7 +3520,6 @@
  "Liquidations | Stops": "Ликвидации | Стопы",
  "Left: {what}": "Слева: {what}",
  "Right: {what}": "Справа: {what}",
- "TP bars on the left": "Полоски тейк-профитов слева",
  "Left column: {what}.": "Левая колонка: {what}.",
  "Right column: {what}.": "Правая колонка: {what}.",
  "Take-profit bars shown on the left.": "Полоски тейк-профитов показаны слева.",
@@ -3899,5 +3896,11 @@
  "All three": "Все три",
  "To price": "До цены",
  "Here": "Здесь",
- "Take profits are dashed, on a scale of their own.": "Тейк-профиты пунктиром, на своей собственной шкале."
+ "Take profits are dashed, on a scale of their own.": "Тейк-профиты пунктиром, на своей собственной шкале.",
+ "TP MAX {value}": "ТП МАКС {value}",
+ "TP curve": "Кривая тейк-профитов",
+ "TP curve on the left": "Кривая тейк-профитов слева",
+ "Take-profit lane on the map": "Дорожка тейк-профитов на карте",
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "Тейк-профиты по уровням на своей дорожке рядом с самой новой свечой, в дополнение к их пунктирной кривой в колонке ликвидаций.",
+ "Switch to BTC": "Переключиться на BTC"
 }

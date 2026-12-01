@@ -206,6 +206,8 @@ export interface LiqCard {
   below: number; above: number; pct: string; totals: boolean;
   /** Liq + stops: each side's band total in its two parts (`mirrorSplits`), as the box said them before the card. */
   bandSplit: { long: string; short: string } | null;
+  /** The take profits on the way from the price to the pointer, on its side, where the column draws their curve (2026-11-30); else none. */
+  takes?: number | null;
 }
 
 export function liqCardLines(f: LiqCard): InfoLine[] {
@@ -233,6 +235,8 @@ export function liqCardLines(f: LiqCard): InfoLine[] {
       { text: `${t('Shorts')} `, color: shortColor }, { text: dollars(shorts), color: shortColor, value: true }];
     lines.push({ text: runs.map(r => r.text).join(''), runs });
   }
+  // The take profits on the way there, in the colour of what they do: the shorts' buys below the price, the longs' sells above it.
+  if (typeof f.takes === 'number') lines.push({ label: t('Take profits'), text: dollars(f.takes), color: f.side === 'long' ? 'buy' : 'sell' });
   return lines;
 }
 

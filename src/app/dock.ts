@@ -23,8 +23,8 @@ export type DockTab = 'map' | 'candle' | 'flow' | 'book' | 'liq' | 'depth' | 'oi
 
 /**
  * The pane switches a tab can need: the `show` ones, and `liq` (Liquidation levels on, with an address to read them from). `liqHere`: the
- * levels are on and are there for the coin on screen (BTC only for now): the phone opens on the Liq tab then, and on the Tape otherwise (a
- * page saved on another coin would open on "BTC only for now").
+ * levels are on and are there for the coin on screen (BTC only for now): the phone opens on the Liq tab then, and on the Tape otherwise, even
+ * where Liq is the tab saved by a tap (`openingTab`): on another coin it would open on "BTC only for now".
  */
 export type TabNeeds = AppState['show'] & { liq?: boolean; liqHere?: boolean };
 interface TabSpec { id: DockTab; label: string; tip: string; icon: string; /** The switch that must be on; absent when the pane is always available. */ needs?: keyof TabNeeds }
@@ -74,6 +74,15 @@ type Axis = 'portrait' | 'landscape';
 export const defaultTab = (mode: LayoutMode, liqHere = true): DockTab => mode === 'desktop' ? 'map' : liqHere ? 'liq' : 'candle';
 /** The tab that was last tapped, or null: then the default of the layout the page is in NOW applies, so a window that becomes a phone's (a browser's phone view, a rotated tablet) opens on Liq too, not only a page loaded as one. */
 const read = (): DockTab | null => { try { const id = window.localStorage.getItem(KEY); return DOCK_TABS.some(t => t.id === id) ? id as DockTab : null; } catch { return null; } };
+
+/**
+ * The tab a page opens on from the one saved by a tap (`saved`, or null for the default): a saved Liq tab does not open on a coin its
+ * levels are not there for (another coin than BTC), so that visit opens where the default puts it (the Tape), and the saved choice stays, so
+ * the page on BTC opens on Liq again (Karl, 2026-11-30: picking another coin from the Liq tab opened on "BTC only for now"). Judged once, as
+ * the page first lays its tabs out: a Liq tab tapped on another coin stays open.
+ */
+export const openingTab = (saved: DockTab | null, available: ReadonlySet<DockTab>, liqHere: boolean): DockTab | null =>
+  saved === 'liq' && available.has('liq') && !liqHere ? null : saved;
 
 /** The tabs available for these pane switches, in order. */
 export const tabsFor = (show: TabNeeds): DockTab[] => DOCK_TABS.filter(t => !t.needs || show[t.needs]).map(t => t.id);
@@ -136,7 +145,7 @@ export class Dock {
   sync(show: TabNeeds): void {
     const available = new Set(tabsFor(show));
     for (const [id, button] of this.#buttons) button.hidden = !available.has(id);
-    this.#liqHere ??= show.liqHere ?? !!show.liq;
+    if (this.#liqHere === null) { this.#liqHere = show.liqHere ?? !!show.liq; this.#wanted = openingTab(this.#wanted, available, this.#liqHere); }
     this.#apply(resolveTab(this.#wanted ?? defaultTab(layoutMode(), this.#liqHere && available.has('liq')), show));
   }
 

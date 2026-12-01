@@ -163,7 +163,7 @@ export class CvdPane {
   #spanButtons = new Map<CvdSpan, HTMLButtonElement>();
   #spanSelect = el('select', { class: 'cvd-span-select', ariaLabel: t('Time span') });
   #gear = el('button', { type: 'button', class: 'icon-btn cvd-gear', ariaLabel: t('Settings'), tip: t('How the column ranks and draws the exchanges.') });
-  /** The column's views, a tab each in the header's name (the flow lines, the Tape); a phone shows none (one view to a tab: `phoneView`). */
+  /** The column's views, a tab each in the header's name (the flow lines, the Tape, the sizes); a phone's Flow tab shows Flow and Sizes (`phoneView`). */
   #viewTabs = new Map<FlowView, HTMLButtonElement>();
   #helpFlow = helpButton('cvd'); #helpTrades = helpButton('trades'); #helpSizes = helpButton('cvdSizes');
   /**
@@ -415,16 +415,22 @@ export class CvdPane {
       ['sizes', t('Sizes'), t('Sizes'), t('Sizes: taker flow by market order size. A row for each of the Flow history\'s six sizes, from under $25K to $5M and over, each with its spot and perpetual cumulative volume delta; the top row adds them all.')],
     ];
     const name = el('strong', { class: 'seg cvd-views', role: 'group', ariaLabel: t('Flow column view') }, ...views.map(([id, long, short, tip]) => {
-      const tab = el('button', { type: 'button', class: 'cvd-view', tip, ariaLabel: long, onclick: () => { if (this.store.state.flowView !== id) this.store.set({ flowView: id }); } },
+      const tab = el('button', { type: 'button', class: 'cvd-view', tip, ariaLabel: long, onclick: () => this.#pick(id) },
         el('span', { class: 'long', textContent: long }), el('span', { class: 'short', textContent: short, ariaHidden: 'true' }));
       tab.dataset.view = id; this.#viewTabs.set(id, tab);
       return tab;
     }));
-    // A phone has one view to a tab and shows no view tabs: the Tape's row says its name instead (the stylesheet shows it there alone).
+    // A phone's Tape is a tab of its own, whose row says its name instead (the stylesheet shows it there alone); its Flow tab keeps two of these,
+    // Flow and Sizes, in sight (Karl, 2026-11-29: Sizes was in no menu he could find).
     const phoneTitle = el('span', { class: 'cvd-phone-title', textContent: t('Tape'), ariaHidden: 'true' });
     this.controls.append(name, phoneTitle, cells, this.#spanSelect, this.#gear, this.#helpFlow, this.#helpSizes, this.#helpTrades, this.#readout);
     this.#fit = new FitGrid(this.controls, cells, this.root);
     this.#syncControls();
+  }
+  /** A view's tab pressed: the column's view, or on a phone the Flow tab's (`phoneFlow`: the Tape is a tab of its own there). */
+  #pick(id: FlowView): void {
+    if (!isPhone()) { if (this.store.state.flowView !== id) this.store.set({ flowView: id }); return; }
+    if (id !== 'trades' && this.store.state.phoneFlow !== id) this.store.set({ phoneFlow: id });
   }
   #syncControls(): void {
     const span = this.#span();

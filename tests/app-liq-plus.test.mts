@@ -361,9 +361,9 @@ test('the levels control: three switches with one always on, Traders only with l
   assert.deepEqual(pressGroup(both, 'profitable', true), { change: { group: 'profitable' } });
   assert.ok(paidPart('stops') && paidPart('takes') && !paidPart('liq'));
   // The live line and the full description say what the curve sums, the take-profit bars beside it, whose.
-  assert.equal(levelsSummary({ liq: true, stops: true, takes: true, group: 'profitable' }), 'Curve: Liq + stops · TP bars · +PnL');
+  assert.equal(levelsSummary({ liq: true, stops: true, takes: true, group: 'profitable' }), 'Curve: Liq + stops · TP curve · +PnL');
   assert.equal(levelsSummary({ liq: false, stops: false, takes: true, group: 'all' }), 'Curve: Take profits');
-  assert.equal(levelsSummary({ liq: false, stops: true, takes: true, group: 'all' }), 'Curve: Stops · TP bars');
+  assert.equal(levelsSummary({ liq: false, stops: true, takes: true, group: 'all' }), 'Curve: Stops · TP curve');
   assert.equal(levelsSummary(FREE_VIEW), 'Curve: Liquidations');
   assert.equal(levelsDescription({ liq: true, stops: true, takes: true, group: 'profitable' }), 'Curve: Liquidation and stop levels. Take-profit bars shown. Traders: +PnL.');
   assert.equal(levelsDescription({ liq: false, stops: false, takes: true, group: 'all' }), 'Curve: Take-profit levels. Traders: Everyone.');
@@ -627,20 +627,20 @@ test('Liq + stops apart: each part what still stands of it, the two always addin
 });
 
 test('the column\'s heading after its figures: the group where the button had no room for it, first, then that the take profits are not in the curve, each in its role', () => {
-  assert.equal(takesLeftOut(), 'Take profits not included');
+  assert.equal(takesLeftOut(), 'Take profits are dashed, on a scale of their own.');
   const texts = (lines: readonly { text: string }[]): string[] => lines.map(line => line.text);
   const profitable = { liq: true, stops: false, takes: true, group: 'profitable' } as const;
-  assert.deepEqual(columnNotes(profitable, false, true), [{ text: '+PnL traders', role: 'name' }, { text: 'Take profits not included', role: 'note' }], 'both: the group line first, a name, then a note');
-  assert.deepEqual(texts(columnNotes(profitable, true, true)), ['Take profits not included'], 'the group already on the button: not said twice');
+  assert.deepEqual(columnNotes(profitable, false, true), [{ text: '+PnL traders', role: 'name' }, { text: 'Take profits are dashed, on a scale of their own.', role: 'note' }], 'both: the group line first, a name, then a note');
+  assert.deepEqual(texts(columnNotes(profitable, true, true)), ['Take profits are dashed, on a scale of their own.'], 'the group already on the button: not said twice');
   assert.deepEqual(texts(columnNotes({ liq: true, stops: true, takes: false, group: 'profitable' }, false, false)), ['+PnL traders']);
   assert.deepEqual(columnNotes({ liq: true, stops: false, takes: false, group: 'all' }, false, false), [], 'everyone: nothing to add');
-  assert.deepEqual(texts(columnNotes({ liq: false, stops: true, takes: false, group: 'profitable' }, false, true)), ['+PnL traders', 'Take profits not included'], "the profitable traders' stops are theirs too");
+  assert.deepEqual(texts(columnNotes({ liq: false, stops: true, takes: false, group: 'profitable' }, false, true)), ['+PnL traders', 'Take profits are dashed, on a scale of their own.'], "the profitable traders' stops are theirs too");
   // A split chosen with no room for it says so first, a note; a group's orders missing is a warning, last.
   assert.deepEqual(columnNotes(profitable, false, true, true, 'Too narrow to split: Liq + stops'), [{ text: 'Too narrow to split: Liq + stops', role: 'note' }, { text: '+PnL traders', role: 'name' },
-    { text: 'Take profits not included', role: 'note' }, { text: ordersAbsent('profitable'), role: 'warn' }]);
+    { text: 'Take profits are dashed, on a scale of their own.', role: 'note' }, { text: ordersAbsent('profitable'), role: 'warn' }]);
   // A drawn split: whose both columns are (a name), what both add up under Everyone | +PnL (a name), then the notes.
   const kinds = splitPair({ liq: true, stops: true, takes: true, group: 'profitable', split: 'kinds' }, true)!, groups = splitPair({ liq: true, stops: true, takes: false, group: 'all', split: 'groups' }, true)!;
-  assert.deepEqual(splitNotes(kinds, true, true), [{ text: '+PnL traders', role: 'name' }, { text: 'Take profits not included', role: 'note' }, { text: ordersAbsent('profitable'), role: 'warn' }]);
+  assert.deepEqual(splitNotes(kinds, true, true), [{ text: '+PnL traders', role: 'name' }, { text: 'Take profits are dashed, on a scale of their own.', role: 'note' }, { text: ordersAbsent('profitable'), role: 'warn' }]);
   assert.deepEqual(splitNotes(groups, false, false), [{ text: 'Liquidation and stop levels', role: 'name' }], 'Everyone | +PnL: what both curves add up');
 });
 
@@ -864,7 +864,7 @@ test('the liquidation column follows the order family both ways: its curve, its 
     assert.equal(prof.long[4], amount, `${group}: the liquidations' bar`); assert.equal(liqCurves(prof, 100).long.at(-1)!.usd, amount, `${group}: the curve`);
     assert.equal(tprof.short[9], amount, `${group}: take profits of longs`); assert.equal(tprof.long[1], amount, `${group}: take profits of shorts`);
     assert.equal(readingTexts(onTheWay(s.src.standing()!, 100, 85)!, 100, 85, null).short, `▼ ${dollars(amount)}`, `${group}: the reading`);
-    assert.deepEqual(columnNotes(view({ liq: true, takes: true, group }), true, true, s.src.ordersAbsent()), [{ text: 'Take profits not included', role: 'note' }]);
+    assert.deepEqual(columnNotes(view({ liq: true, takes: true, group }), true, true, s.src.ordersAbsent()), [{ text: 'Take profits are dashed, on a scale of their own.', role: 'note' }]);
   }
 });
 

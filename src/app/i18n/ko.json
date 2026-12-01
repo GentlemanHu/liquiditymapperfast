@@ -2963,7 +2963,6 @@
  "What you type here is sent to this site's server to find your subscription; it asks Paddle, which sold it, about the invoice number.": "여기에 입력한 내용은 구독을 찾기 위해 이 사이트의 서버로 전송됩니다. 서버는 인보이스 번호를 판매자인 Paddle에 문의합니다.",
  "With Plus it shows what the liquidation column shows: stops, or liquidations and stops added together (only snapshots that have both, about one an hour, since not every snapshot has its orders read), a trader group's liquidations, and take profits as a dashed line each side of the band you watch. A view wider than 120 days reads a row per four hours, in the preset bands only.": "Plus가 있으면 청산 열이 보여 주는 것을 그대로 보여 줍니다. 손절, 또는 청산과 손절의 합계(둘 다 있는 스냅샷만이며 약 1시간에 하나입니다. 모든 스냅샷에서 주문을 읽는 것은 아니기 때문입니다), 트레이더 그룹의 청산, 그리고 지켜보는 밴드 양쪽에 점선으로 그리는 익절입니다. 120일보다 넓게 보면 4시간마다 한 행을 읽으며, 프리셋 밴드만 표시합니다.",
  "Take profits": "익절",
- "Take profits not included": "익절은 포함되지 않음",
  "Total {total} = liquidations {liq} + stops {stops}": "합계 {total} = 청산 {liq} + 손절 {stops}",
  "Traders": "트레이더",
  "Without Plus the page shows liquidations of all traders. Your choice is kept and comes back with Plus.": "Plus가 없으면 페이지에는 모든 트레이더의 청산이 표시됩니다. 내 선택은 저장되며, Plus가 있으면 다시 적용됩니다.",
@@ -3155,7 +3154,6 @@
  "{name}, Plus required": "{name}, Plus 필요",
  "Take-profit levels": "익절 레벨",
  "Curve: {what}": "곡선: {what}",
- "TP bars": "익절 막대",
  "Curve: {what}.": "곡선: {what}.",
  "Take-profit bars shown.": "익절 막대 표시됨.",
  "Traders: {who}.": "트레이더: {who}.",
@@ -3244,7 +3242,6 @@
  "Liquidations | Stops": "청산 | 손절",
  "Left: {what}": "왼쪽: {what}",
  "Right: {what}": "오른쪽: {what}",
- "TP bars on the left": "익절 막대는 왼쪽",
  "Left column: {what}.": "왼쪽 열: {what}.",
  "Right column: {what}.": "오른쪽 열: {what}.",
  "Take-profit bars shown on the left.": "익절 막대는 왼쪽에 표시됨.",
@@ -3595,5 +3592,11 @@
  "All three": "셋 모두",
  "To price": "거기까지",
  "Here": "이 가격",
- "Take profits are dashed, on a scale of their own.": "익절은 점선으로, 별도의 눈금에 그립니다."
+ "Take profits are dashed, on a scale of their own.": "익절은 점선으로, 별도의 눈금에 그립니다.",
+ "TP MAX {value}": "익절 최대 {value}",
+ "TP curve": "익절 곡선",
+ "TP curve on the left": "익절 곡선은 왼쪽",
+ "Take-profit lane on the map": "지도 위 익절 칸",
+ "The take profits level by level in a lane of their own next to the newest candle, as well as their dashed curve in the liquidation column.": "익절을 가격대별로 가장 최근 캔들 옆 전용 칸에도 표시합니다. 청산 열의 점선 곡선은 그대로 남습니다.",
+ "Switch to BTC": "BTC로 전환"
 }
