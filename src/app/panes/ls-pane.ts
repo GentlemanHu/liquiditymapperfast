@@ -587,9 +587,11 @@ export class LsPane extends TimePane {
     for (const e of placeEnds(ends, top + 6, bottom - 6)) {
       const ey = e.y;
       if (!e.tag) { drawVenueMark(ctx, e.id, Math.min(pw - 8, e.x + 8), ey, 12); continue; }
-      const baseline = ctx.textBaseline, w = ctx.measureText(e.tag).width;
+      const baseline = ctx.textBaseline, w = ctx.measureText(e.tag).width, tx = Math.max(2, Math.min(pw - w - 2, e.x + 4));
       ctx.fillStyle = p.text; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(e.tag, Math.max(2, Math.min(pw - w - 2, e.x + 4)), ey);
+      // Over a halo of the pane's colour: a tag pushed in from the edge, or eight bands' in a short pane, sits over the lines' ends.
+      ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = p.panel; ctx.strokeText(e.tag, tx, ey); ctx.lineWidth = 1;
+      ctx.fillText(e.tag, tx, ey);
       ctx.textBaseline = baseline;
     }
     ctx.restore();

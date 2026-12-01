@@ -75,6 +75,10 @@ test('painting: a lit row, a row under the pointer, the colours, the foot, and o
     ['text', '3', 40, 57.5, 'green', 'right'],
     ['text', 'then', 15, 72.5, 'M', 'left'],
   ]);
+  // A title over the rows' names, where the table gives one (the Long/Short pane's Hyperliquid alone), at the names' left edge.
+  calls.length = 0;
+  paintTable(ctx as unknown as CanvasRenderingContext2D, { panel: 'P', line: 'L', text: 'T', muted: 'M' }, at, { ...s, heads: ['Rows', 'H1', 'H2'] }, 1);
+  assert.deepEqual(calls.slice(0, 2), [['text', 'Rows', 15, 27.5, 'M', 'left'], ['text', 'H1', 40, 27.5, 'M', 'right']]);
   calls.length = 0;
   paintTable(ctx as unknown as CanvasRenderingContext2D, { panel: 'P', line: 'L', text: 'T', muted: 'M' }, { ...at, plate: true, titles: false, foot: false, cols: 3, rights: [20, 40, 60], height: 30 }, { ...s, focus: -1 }, -1);
   assert.deepEqual(calls.slice(0, 3).map(c => c[0]), ['rect', 'stroke', 'text'], 'on a plate, drawn before its rows');
