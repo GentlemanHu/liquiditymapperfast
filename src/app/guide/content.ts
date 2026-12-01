@@ -619,14 +619,11 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: 'plus', title: 'Plus: what it opens',
+    // Plus is free for now (`PLUS_FREE`, 2026-11-24): this section says so. Its text for Plus as it was sold (locks, the checkout, the key) is
+    // in the history at 5c4952a1; bring it back, with its translations, when Plus is sold again.
+    id: 'plus', title: 'Plus: free for now',
     blocks: [
-      { t: 'p', text: '**Plus** is the paid part of this page. It pays for the servers behind it and opens what they store: the whole history of the liquidation levels in the Depth pane, the levels of HyperTracker\'s +PnL traders, and the stop and take-profit levels (see “Liquidations, stops and take profits”). Everything else on the page is free and stays free, the live liquidation levels of all traders and the last 7 days of their history included.' },
-      { t: 'p', text: 'Without Plus the choices that are part of it wear a small lock, and pressing one opens the presentation of what Plus adds, with a demo to try on made-up numbers. A choice made with Plus is kept, and comes back with it.' },
-      { t: 'p', text: 'Without Plus the Depth pane draws the last 7 days of that history; the days before are hatched, and a lock stands where they end. With Plus it draws them all, back to the first snapshot recorded, a new one about every half hour.' },
-      { t: 'p', text: 'There is no account. The checkout is on a page of its own, the **Plus page**, and is run by Paddle, the seller of record. After it this browser holds a **key**. Entering the key on another device brings Plus to that device too, on the Plus page or right here in the page: enter it once on each browser and address you use. If the key is lost, the email you paid with and the invoice number on the receipt bring it back.' },
-      { t: 'p', text: 'You can end Plus at any time, from the receipt or the Plus page; it then runs to the end of the period paid for.' },
-      { t: 'note', kind: 'tip', text: 'The **Plus** button at the top right of the toolbar (in Settings on a phone) is lit while Plus is on. Without a key it opens the presentation; with one, a small window says until when Plus runs and holds the key: **Reveal**, **Copy**, **Replace key**, and **Remove from this browser**, which does not cancel a subscription.' },
+      { t: 'p', text: '**Plus** opens what this site\'s servers store: the whole history of the liquidation levels in the Depth pane, back to the first snapshot recorded, the levels of HyperTracker\'s +PnL traders, and the stop and take-profit levels (see “Liquidations, stops and take profits”). It is free for now: all of it is open to everyone, with no key and no payment.' },
     ],
   },
   {

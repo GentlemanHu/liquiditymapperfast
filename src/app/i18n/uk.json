@@ -3928,5 +3928,10 @@
  "Hyperliquid, by dollars": "Hyperliquid, у доларах",
  "Hyperliquid, by wallets": "Hyperliquid, за гаманцями",
  "First → last held long share over each group's own snapshots, and the change in percentage points.": "Перша → остання наявна частка лонгу за власними знімками кожної групи та зміна у відсоткових пунктах.",
- "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "Клацніть або торкніться рядка таблиці, щоб вивести його лінію вперед, товщою, а решту приглушити; той самий рядок ще раз або Esc знову показує всі однаково."
+ "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "Клацніть або торкніться рядка таблиці, щоб вивести його лінію вперед, товщою, а решту приглушити; той самий рядок ще раз або Esc знову показує всі однаково.",
+ "Free for now": "Поки що безкоштовно",
+ "Everything Plus opens is in the map for everyone, with no key and no payment.": "Усе, що відкриває Plus, є на карті для всіх, без ключа й без оплати.",
+ "Every snapshot since {date}, about every half hour.": "Кожен знімок від {date}, приблизно щопівгодини.",
+ "Every snapshot since recording began, about every half hour.": "Кожен знімок від початку запису, приблизно щопівгодини.",
+ "Questions about the page: {email}.": "Запитання про сторінку: {email}."
 }

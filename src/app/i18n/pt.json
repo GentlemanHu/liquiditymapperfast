@@ -3869,5 +3869,10 @@
  "Hyperliquid, by dollars": "Hyperliquid, por dólares",
  "Hyperliquid, by wallets": "Hyperliquid, por carteiras",
  "First → last held long share over each group's own snapshots, and the change in percentage points.": "Primeira → última parte em long mantida, sobre os snapshots próprios de cada grupo, e a variação em pontos percentuais.",
- "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "Clique ou toque numa linha da tabela para destacar a sua linha, mais grossa, com as outras esmaecidas; a mesma linha de novo, ou Esc, mostra todas iguais."
+ "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "Clique ou toque numa linha da tabela para destacar a sua linha, mais grossa, com as outras esmaecidas; a mesma linha de novo, ou Esc, mostra todas iguais.",
+ "Free for now": "Grátis por enquanto",
+ "Everything Plus opens is in the map for everyone, with no key and no payment.": "Tudo o que o Plus libera está no mapa para todos, sem chave e sem pagamento.",
+ "Every snapshot since {date}, about every half hour.": "Cada snapshot desde {date}, mais ou menos a cada meia hora.",
+ "Every snapshot since recording began, about every half hour.": "Cada snapshot desde o início do registro, mais ou menos a cada meia hora.",
+ "Questions about the page: {email}.": "Dúvidas sobre a página: {email}."
 }

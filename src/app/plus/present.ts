@@ -4,7 +4,7 @@
  */
 import { el } from '../dom.ts';
 import { language, t } from '../i18n.ts';
-import { FREE_DAYS, PADDLE, plusOnSale } from './config.ts';
+import { FREE_DAYS, PADDLE, plusFree, plusOnSale } from './config.ts';
 
 /** The site's own address: buying, the terms and the other pages a seller owes are there, whoever serves the app (a copy served elsewhere too). */
 export const SITE = 'https://liquiditymapper.com/';
@@ -15,8 +15,11 @@ export const SITE_LEGAL = { terms: `${SITE}terms/`, privacy: `${SITE}privacy/`, 
 export const SOURCE = 'https://github.com/Karlheinzniebuhr/LiquidityMapperFast';
 
 const money = (usd: number): string => new Intl.NumberFormat(language(), { style: 'currency', currency: 'USD', maximumFractionDigits: Number.isInteger(usd) ? 0 : 2 }).format(usd);
-/** What the hero's pill says Plus is today: its monthly price while it is on sale, else that gift keys alone open it. */
-export const availability = (): string => plusOnSale() && PADDLE.monthly.usd > 0 ? t('{price} a month', { price: money(PADDLE.monthly.usd) }) : t('Gift keys only today');
+/**
+ * What the hero's pill says Plus is today: free for now while `PLUS_FREE` holds (owner's decision, 2026-11-24), else its monthly price while
+ * it is on sale, else that gift keys alone open it.
+ */
+export const availability = (): string => plusFree() ? t('Free for now') : plusOnSale() && PADDLE.monthly.usd > 0 ? t('{price} a month', { price: money(PADDLE.monthly.usd) }) : t('Gift keys only today');
 
 /** The hero: what Plus is, in a line and a half. `extra` goes in its row of pills and buttons. */
 export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
@@ -32,9 +35,12 @@ export function features(day: (time: number) => string): Features {
   const host = (): HTMLElement => el('div', { class: 'px-vis' });
   const hosts = { history: host(), layers: host(), groups: host() };
   const since = el('p', {});
+  // While Plus is free there is no "without Plus": the whole history is everyone's.
   const setFirst = (first: number | null): void => {
-    since.textContent = first !== null ? t('Every snapshot since {date}, about every half hour. Without Plus, the last {n} days.', { date: day(first), n: FREE_DAYS })
-      : t('Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.', { n: FREE_DAYS });
+    since.textContent = plusFree()
+      ? (first !== null ? t('Every snapshot since {date}, about every half hour.', { date: day(first) }) : t('Every snapshot since recording began, about every half hour.'))
+      : first !== null ? t('Every snapshot since {date}, about every half hour. Without Plus, the last {n} days.', { date: day(first), n: FREE_DAYS })
+        : t('Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.', { n: FREE_DAYS });
   };
   setFirst(null);
   const section = (id: string, title: string, words: HTMLElement[], vis: HTMLElement): HTMLElement => {

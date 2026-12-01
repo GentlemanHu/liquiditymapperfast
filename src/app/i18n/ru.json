@@ -3923,5 +3923,10 @@
  "Hyperliquid, by dollars": "Hyperliquid, в долларах",
  "Hyperliquid, by wallets": "Hyperliquid, по кошелькам",
  "First → last held long share over each group's own snapshots, and the change in percentage points.": "Первая → последняя имеющаяся доля лонга по собственным снимкам каждой группы и изменение в процентных пунктах.",
- "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "Щёлкните или коснитесь строки таблицы, чтобы вывести её линию вперёд, толще, а остальные приглушить; та же строка ещё раз или Esc снова показывает все одинаково."
+ "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "Щёлкните или коснитесь строки таблицы, чтобы вывести её линию вперёд, толще, а остальные приглушить; та же строка ещё раз или Esc снова показывает все одинаково.",
+ "Free for now": "Пока бесплатно",
+ "Everything Plus opens is in the map for everyone, with no key and no payment.": "Всё, что открывает Plus, есть на карте для всех, без ключа и без оплаты.",
+ "Every snapshot since {date}, about every half hour.": "Каждый снимок с {date}, примерно раз в полчаса.",
+ "Every snapshot since recording began, about every half hour.": "Каждый снимок с начала записи, примерно раз в полчаса.",
+ "Questions about the page: {email}.": "Вопросы о странице: {email}."
 }

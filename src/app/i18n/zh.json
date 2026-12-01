@@ -3619,5 +3619,10 @@
  "Hyperliquid, by dollars": "Hyperliquid，按美元",
  "Hyperliquid, by wallets": "Hyperliquid，按钱包",
  "First → last held long share over each group's own snapshots, and the change in percentage points.": "各组按自身快照得到的首个 → 最后保留的多头占比，以及以百分点计的变化。",
- "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "点击或轻触表格中的一行，可把它的线加粗置前，其余的线变淡；再次点同一行或按 Esc，所有线恢复一致。"
+ "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "点击或轻触表格中的一行，可把它的线加粗置前，其余的线变淡；再次点同一行或按 Esc，所有线恢复一致。",
+ "Free for now": "目前免费",
+ "Everything Plus opens is in the map for everyone, with no key and no payment.": "Plus 解锁的所有内容都在地图中向所有人开放，无需密钥，也无需付款。",
+ "Every snapshot since {date}, about every half hour.": "自 {date} 起约每半小时一次的全部快照。",
+ "Every snapshot since recording began, about every half hour.": "自开始记录起约每半小时一次的全部快照。",
+ "Questions about the page: {email}.": "关于页面的问题：{email}。"
 }

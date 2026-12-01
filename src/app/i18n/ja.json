@@ -3619,5 +3619,10 @@
  "Hyperliquid, by dollars": "Hyperliquid（ドル）",
  "Hyperliquid, by wallets": "Hyperliquid（ウォレット）",
  "First → last held long share over each group's own snapshots, and the change in percentage points.": "各グループ自身のスナップショットでの、最初 → 最後に保持しているロングの割合と、パーセントポイントでの変化。",
- "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "表の行をクリックまたはタップすると、その線が太く前面に出て、ほかの線は薄くなります。同じ行をもう一度押すか Esc で、すべて同じ表示に戻ります。"
+ "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "表の行をクリックまたはタップすると、その線が太く前面に出て、ほかの線は薄くなります。同じ行をもう一度押すか Esc で、すべて同じ表示に戻ります。",
+ "Free for now": "当面は無料",
+ "Everything Plus opens is in the map for everyone, with no key and no payment.": "Plus で見られるものはすべて、キーも支払いもなしに、誰でもマップで見られます。",
+ "Every snapshot since {date}, about every half hour.": "{date} 以降、約 30 分ごとのすべてのスナップショット。",
+ "Every snapshot since recording began, about every half hour.": "記録の開始以降、約 30 分ごとのすべてのスナップショット。",
+ "Questions about the page: {email}.": "ページについてのご質問：{email}。"
 }

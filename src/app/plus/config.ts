@@ -28,7 +28,9 @@ export const PADDLE: { readonly environment: 'sandbox' | 'production'; readonly 
 /**
  * Plus is free (owner's decision, 2026-11-24, after Paddle refused the account for good): every visitor reads what Plus opens (stops, take
  * profits, the whole history, the trader groups) from the levels service without a pass (its `plus_free` gate serves them publicly), and the
- * Plus button is not shown. Set it back to false, with the server's gate, when a seller is in place: everything Plus was is still here.
+ * Plus button is not shown. Set it back to false, with the server's gate, when a seller is in place: everything Plus was is still here. Since
+ * 2026-12-01 the Plus page says "Free for now" while this holds, and the terms, privacy and refund pages and the guide's Plus section say Plus
+ * is free with no seller named: bring their text for a sale back from the history (5c4952a1) with it.
  */
 export const PLUS_FREE: boolean = true;
 /** What the page sends as the pass while Plus is free: none (an empty pass sends no `Authorization` header and asks for no data link). */
