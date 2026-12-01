@@ -149,6 +149,15 @@ test('review: one-reading venues claim no change at the shared moments; no marke
   assert.equal(text(lines, 'ls-shared-accounts-binance:BTCUSDT'), 'Binance | one reading');
   assert.match(text(lines, 'ls-shared-accounts-bybit:BTCUSDT')!, /^Bybit \| \+/);
   assert.equal(text(new LsRangeSummary().lines(sel(0, 5), null, true, KEY, NOW, '', true), 'ls-none'), 'None of the open-interest markets is on an exchange that publishes a long/short ratio (Binance, Bybit, OKX, Bitget, Gate).');
+  // The exchanges switched off in the pane: said so, never "reading" or "no market" (nothing of theirs is read).
+  const off = new LsRangeSummary().lines(sel(0, 5), null, true, KEY, NOW, '', true, true);
+  assert.deepEqual(off.map(l => l.key), ['ls-title', 'ls-off']);
+  // Hyperliquid's lines drawn: the summary says it leaves them out, last, alone or beside the exchanges'.
+  const alone = new LsRangeSummary().lines(sel(0, 5), null, true, KEY, NOW, '', true, true, true);
+  assert.deepEqual(alone.map(l => l.key), ['ls-title', 'ls-off', 'ls-hl']);
+  assert.equal(text(alone, 'ls-hl'), 'Hyperliquid\'s lines are not summed up.');
+  const beside = new LsRangeSummary().lines(sel(0, 5), held(two), true, KEY, NOW, '', false, false, true);
+  assert.equal(beside[beside.length - 1]!.key, 'ls-hl');
   // OKX not readable here: its period is not listed among the readings.
   const mixed = [series('binance:BTCUSDT', pts([0, 0.6], [15, 0.61]), { periodMs: 15 * M }), series('okx:BTC-USDT-SWAP', [], { status: 'serverOnly' })];
   assert.equal(text(new LsRangeSummary().lines(sel(0, 30), held(mixed), true, KEY, NOW), 'ls-status'), 'Long share by venue · readings of 15m');

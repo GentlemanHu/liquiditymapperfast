@@ -256,7 +256,11 @@ export function hlName(key: string): string {
   return t('{lo} to {hi}', { lo: money(band.lo), hi: money(band.hi) });
 }
 
-/** A line's short tag where it ends on the chart: the group, or the band's edge nearest zero (`+$100K`, `−$10K`, `$250`). */
+/**
+ * A line's short tag where it ends on the chart: the group, or the band's range in short, its sizes as magnitudes after the sign of the PnL
+ * (`+$100K–1M`, `−$0–10K`, `+$1M+`; sizes `$250–10K`, `$5M+`). The edge nearest zero alone tagged the two bands around it `+$0` and `−$0`
+ * and the smallest size `$0`, which said nothing (Astra, 2026-12-01).
+ */
 export function hlTag(key: string): string {
   if (key === 'all') return t('All');
   if (key === 'pos' || key === 'neg') return hlName(key);
@@ -264,8 +268,10 @@ export function hlTag(key: string): string {
   if (key === 'negFixed') return t('−PnL');
   const band = bandOf(key);
   if (!band) return key;
-  if (key.startsWith('size')) return money(band.lo ?? 0);
-  return (band.lo ?? -1) >= 0 ? `+${money(band.lo ?? 0)}` : `−$${usd(Math.abs(band.hi ?? 0))}`;
+  const size = (v: number): string => usd(Math.abs(v));
+  if (key.startsWith('size')) return band.hi === null ? `$${size(band.lo ?? 0)}+` : `$${size(band.lo ?? 0)}–${size(band.hi)}`;
+  const sign = (band.lo ?? -1) >= 0 ? '+' : '−', near = Math.min(Math.abs(band.lo ?? Infinity), Math.abs(band.hi ?? Infinity));
+  return band.lo === null || band.hi === null ? `${sign}$${size(near)}+` : `${sign}$${size(near)}–${size(Math.max(Math.abs(band.lo), Math.abs(band.hi)))}`;
 }
 
 /**
@@ -280,8 +286,8 @@ export const HL_RAMP: { light: readonly string[]; dark: readonly string[] } = {
 };
 export const hlColor = (line: Pick<HlLine, 'rank'>, dark: boolean): string => (dark ? HL_RAMP.dark : HL_RAMP.light)[Math.max(0, Math.min(7, line.rank))]!;
 
-/** What the reader holds of one file: its rows, when it was asked, and whether that answer was read. */
-interface Held { rows: HlRow[]; at: number; ok: boolean }
+/** What the reader holds of one file: its rows, when it was asked, whether that answer was read, and whether the service said it has none (404). */
+interface Held { rows: HlRow[]; at: number; ok: boolean; none?: boolean }
 
 const dayText = (day: number): string => new Date(day).toISOString().slice(0, 10);
 
@@ -303,6 +309,18 @@ export class HlSides {
 
   /** Whether a read is under way. */
   get reading(): boolean { return this.#asking.size > 0; }
+  /** Whether the service refused the page's pass: nothing more is asked. */
+  get refused(): boolean { return this.#refused; }
+  /**
+   * Whether a file a view of [t0, t1] reads could not be read at its last asking (it is asked again a minute later) and nothing of it is held:
+   * not a day the service says it has none of (404: before its history, or a day not written).
+   */
+  failed(t0: number, t1: number): boolean {
+    const bad = (held: Held | null | undefined): boolean => !!held && !held.ok && !held.none && !held.rows.length;
+    if (t1 - t0 > HL_MAX_DAYS * DAY) return bad(this.#rollup);
+    for (let day = Math.floor(t0 / DAY) * DAY; day <= t1; day += DAY) if (bad(this.#days.get(day))) return true;
+    return false;
+  }
 
   /** Ask for what a view of [t0, t1] needs and is not held fresh as of `now`; `changed` is called when an answer lands. */
   ensure(t0: number, t1: number, now: number, changed: () => void): void {
@@ -329,7 +347,7 @@ export class HlSides {
     void this.fetch(url, pass).then(answer => {
       if (isRefusal(answer)) { this.#refused = true; return; }
       const rows = answer.status >= 200 && answer.status < 300 ? readSidesRows(answer.body) : null;
-      keep({ rows: rows ?? kept, at: now, ok: rows !== null });
+      keep({ rows: rows ?? kept, at: now, ok: rows !== null, ...(answer.status === 404 ? { none: true } : {}) });
     }, () => keep({ rows: kept, at: now, ok: false })).finally(() => { this.#asking.delete(key); changed(); });
   }
 

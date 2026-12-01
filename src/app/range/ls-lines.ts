@@ -204,20 +204,27 @@ function noFigure(v: LsVenueStretch): string {
  */
 export class LsRangeSummary {
   #kept: { current: string; t0: number; t1: number; replayAt: number | null; at: number; s: LsStretch; tf: string } | null = null;
-  #last: { held: LsPaneHeld | null; sel: RangeSelection; shown: boolean; current: string; minute: number; zone: string; noMarkets: boolean; lines: RangeLine[] } | null = null;
+  #last: { held: LsPaneHeld | null; sel: RangeSelection; shown: boolean; current: string; minute: number; zone: string; noMarkets: boolean; off: boolean; hl: boolean; lines: RangeLine[] } | null = null;
 
-  /** `noMarkets`: none of the open interest markets is on an exchange that publishes a ratio (the pane then holds nothing). */
-  lines(sel: RangeSelection, held: LsPaneHeld | null, shown: boolean, current: string, now: number, zone = '', noMarkets = false): RangeLine[] {
+  /**
+   * `noMarkets`: none of the open interest markets is on an exchange that publishes a ratio (the pane then holds nothing); `off`: the
+   * exchanges' lines are switched off in the pane (nothing of theirs is read, so there is nothing to sum up); `hl`: the pane draws Hyperliquid's
+   * lines, which this summary leaves out, and says so.
+   */
+  lines(sel: RangeSelection, held: LsPaneHeld | null, shown: boolean, current: string, now: number, zone = '', noMarkets = false, off = false, hl = false): RangeLine[] {
     const last = this.#last, minute = Math.floor(now / 60_000);
-    if (last && last.held === held && last.sel === sel && last.shown === shown && last.current === current && last.minute === minute && last.zone === zone && last.noMarkets === noMarkets) return last.lines;
-    const lines = this.#lines(sel, held, shown, current, now, noMarkets);
-    this.#last = { held, sel, shown, current, minute, zone, noMarkets, lines };
+    if (last && last.held === held && last.sel === sel && last.shown === shown && last.current === current && last.minute === minute && last.zone === zone && last.noMarkets === noMarkets && last.off === off && last.hl === hl) return last.lines;
+    const lines = this.#lines(sel, held, shown, current, now, noMarkets, off);
+    // Hyperliquid's lines are drawn and not summed up here: said last, whatever the exchanges' summary says.
+    if (hl) lines.push({ key: 'ls-hl', kind: 'note', tone: 'muted', cells: [t('Hyperliquid\'s lines are not summed up.')] });
+    this.#last = { held, sel, shown, current, minute, zone, noMarkets, off, hl, lines };
     return lines;
   }
 
-  #lines(sel: RangeSelection, held: LsPaneHeld | null, shown: boolean, current: string, now: number, noMarkets: boolean): RangeLine[] {
+  #lines(sel: RangeSelection, held: LsPaneHeld | null, shown: boolean, current: string, now: number, noMarkets: boolean, off: boolean): RangeLine[] {
     const title = (text: string): RangeLine => ({ key: 'ls-title', kind: 'title', cells: [text] });
     const note = (key: string, text: string): RangeLine => ({ key, kind: 'note', tone: 'muted', cells: [text] });
+    if (off) return [title(spanText(sel.t0, sel.t1)), note('ls-off', t('The exchanges\' lines are off in the Long/Short pane.'))];
     if (noMarkets) return [title(spanText(sel.t0, sel.t1)), note('ls-none', t('None of the open-interest markets is on an exchange that publishes a long/short ratio (Binance, Bybit, OKX, Bitget, Gate).'))];
     if (held && held.key !== current) return [title(spanText(sel.t0, sel.t1)), note('ls-stale', t('The Long/Short pane last drew another market, timeframe or series: show it to sum up this selection.'))];
     const now0 = held ? lsStretch(held, sel, now) : null;
@@ -313,8 +320,8 @@ export class LsRangeSummary {
       } else if (population && reading && group.length > 1) lines.push(note(`ls-shared-wait-${population}`, t('Shared-moment comparison unavailable while venues are being read.')));
     }
     // What the numbers count, as the pane's popup says it.
-    if (s.venues.some(v => v.population && v.population !== 'topPositions')) lines.push(note('ls-accounts', t('Accounts as each exchange counts them, not coins: L/S 1.25 is 1.25 long accounts for each short one, not 25 % more BTC long. In coins the two sides are always equal.')));
-    if (s.venues.some(v => v.population === 'topPositions')) lines.push(note('ls-positions', t('By positions: the share of the top traders\' position size that is long, not of accounts. L/S 1.25 is 1.25 times as much held long as short among them; across the whole market the two sides are always equal.')));
+    if (s.venues.some(v => v.population && v.population !== 'topPositions')) lines.push(note('ls-accounts', t('Accounts as each exchange counts them, not coins: longs 1.25× the shorts is 1.25 long accounts for each short one, not 25 % more BTC long. In coins the two sides are always equal.')));
+    if (s.venues.some(v => v.population === 'topPositions')) lines.push(note('ls-positions', t('By positions: the share of the top traders\' position size that is long, not of accounts. Longs 1.25× the shorts is 1.25 times as much held long as short among them; across the whole market the two sides are always equal.')));
     if (s.venues.some(v => v.id.startsWith('bitget:') && v.oldest !== null && v.oldest > s.t0)) lines.push(note('ls-bitget', t('Bitget\'s endpoint returns only its newest 30 readings; older ones appear only where already held.')));
     lines.push(note('ls-how', t('Each venue on its own: their populations differ, so no share of all venues is given. A share counts for the time its drawn step covers; time with no step is left out, never taken as 50 %.')));
     return lines;
