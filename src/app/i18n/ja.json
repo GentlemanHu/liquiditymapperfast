@@ -3618,5 +3618,6 @@
  "Hyperliquid's snapshots are still being read.": "Hyperliquid のスナップショットはまだ読み取り中です。",
  "Hyperliquid, by dollars": "Hyperliquid（ドル）",
  "Hyperliquid, by wallets": "Hyperliquid（ウォレット）",
- "First → last held long share over each group's own snapshots, and the change in percentage points.": "各グループ自身のスナップショットでの、最初 → 最後に保持しているロングの割合と、パーセントポイントでの変化。"
+ "First → last held long share over each group's own snapshots, and the change in percentage points.": "各グループ自身のスナップショットでの、最初 → 最後に保持しているロングの割合と、パーセントポイントでの変化。",
+ "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "表の行をクリックまたはタップすると、その線が太く前面に出て、ほかの線は薄くなります。同じ行をもう一度押すか Esc で、すべて同じ表示に戻ります。"
 }

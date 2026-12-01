@@ -169,13 +169,14 @@ export function lsLanded(ids: readonly string[], before: readonly LsSeries[], an
  * of each other, pushed down from where its line ends, then the stack lifted back where it ran past the bottom. Where the pane cannot hold
  * them all, Hyperliquid's tags give way, the most crowded first: the readout, the popup and the table name every line.
  */
-export function placeEnds<T extends { x: number; y: number; tag?: string }>(ends: readonly T[], top: number, bottom: number, gap = 14): T[] {
+export function placeEnds<T extends { x: number; y: number; tag?: string; keep?: boolean }>(ends: readonly T[], top: number, bottom: number, gap = 14): T[] {
   const room = Math.max(1, Math.floor((bottom - top) / gap) + 1);
   let kept = ends.map(e => ({ ...e, y: Math.max(top, Math.min(bottom, e.y)) }));
   if (kept.length > room) {
     // The space each tag has to itself: the distance to the nearest other end.
     const crowd = (e: T): number => Math.min(...kept.filter(o => o !== e).map(o => Math.abs(o.y - e.y)));
-    const drop = new Set(kept.filter(e => e.tag).sort((a, b) => crowd(a) - crowd(b)).slice(0, kept.length - room));
+    // A tag kept on purpose (the line brought forward from the table) never gives way.
+    const drop = new Set(kept.filter(e => e.tag && !e.keep).sort((a, b) => crowd(a) - crowd(b)).slice(0, kept.length - room));
     kept = kept.filter(e => !drop.has(e));
   }
   kept.sort((a, b) => a.y - b.y);

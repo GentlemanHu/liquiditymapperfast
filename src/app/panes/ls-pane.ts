@@ -15,6 +15,7 @@ import { TimePane, setHtml } from './lower-panes.ts';
 import { PaneTable, ratioFigure, sideRatio, tableInk, tableLines, type TableCell, type TableRoom } from './pane-table.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import type { Palette } from '../theme.ts';
+import type { Pt } from '../touch.ts';
 import { addTune } from '../pane-tune.ts';
 import { HOLD_PERIODS, LS_BUDGET_MS, LS_ROUND_MS, LS_SOON_MS, lsDrawnIn, placeEnds, lsFollowDelay, lsLanded, lsMessage, lsPeriods, lsReach, lsWindow, populationText, stepEnd, type LsHeld } from './ls-window.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
@@ -253,7 +254,17 @@ export class LsPane extends TimePane {
   readonly #hlCtl = document.createElement('label');
   readonly #unitCtl = document.createElement('label');
   /** Each venue's exact figures at one moment, on the pane (pane-table.ts). */
-  readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn) });
+  readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn) }, row => this.#focusRow(row));
+  /**
+   * The line a click or a tap on its table row brought forward (Karl, 2026-12-01, after the advisors: eight bands tangle in a short pane): drawn
+   * last and thicker, its end tag never the one that gives way, the others faded; the same row again, or Esc, lets it go, and so do the Table
+   * switch and another series, split or count. Not saved. The scale, the readout and the Range summary keep every line. Ids as the table's
+   * rows: an exchange's market, `hl:<key>` for Hyperliquid's.
+   */
+  #focus: string | null = null;
+  /** The lines of the table's rows, in its order (`#focusRow`). */
+  #tableIds: string[] = [];
+  #focusRow(row: number): void { const id = this.#tableIds[row]; if (!id) return; this.#focus = this.#focus === id ? null : id; this.invalidate(); }
 
   constructor(host: HTMLElement, store: Store, view: View, private hub: Hub) {
     super(host, store, view, 'ls');
@@ -292,6 +303,8 @@ export class LsPane extends TimePane {
     wrap.append(control); group.append(wrap, split, unit, table);
     addTune(this.head, [split, unit, table], t('Long/Short'), { fold: true });
     this.#sync.push(() => { const value = chosen(); if (control.value !== value) control.value = value; });
+    // Esc lets a line brought forward go, where no menu, panel or field took the key first.
+    window.addEventListener('keydown', e => { if (e.key === 'Escape' && this.#focus && !e.defaultPrevented) { this.#focus = null; this.invalidate(); } });
   }
 
   /**
@@ -304,14 +317,14 @@ export class LsPane extends TimePane {
   }
 
   /** Reflect the table's switch and draw again (nothing is read for it). */
-  tableChanged(): void { this.#tableBox.checked = this.store.state.lsTable; this.invalidate(); }
+  tableChanged(): void { this.#tableBox.checked = this.store.state.lsTable; if (!this.store.state.lsTable) this.#focus = null; this.invalidate(); }
 
   /** Reflect Hyperliquid's split and count and draw again (the same files hold every split). */
   hlChanged(): void {
     const { lsHl, lsHlUnit } = this.store.state;
     if ((HL_SPLITS as readonly string[]).includes(lsHl) && this.#hlSplit.value !== lsHl) this.#hlSplit.value = lsHl;
     if ((HL_UNITS as readonly string[]).includes(lsHlUnit) && this.#hlUnit.value !== lsHlUnit) this.#hlUnit.value = lsHlUnit;
-    this.invalidate(); this.rangeStale();
+    this.#focus = null; this.invalidate(); this.rangeStale();
   }
 
   /**
@@ -342,7 +355,7 @@ export class LsPane extends TimePane {
   }
 
   /** Reflect the settings in the header and read again (a round under way is for what was shown: dropped). */
-  settingsChanged(): void { for (const sync of this.#sync) sync(); this.#generation++; this.#round?.abort(); this.#round = null; this.#warming?.abort(); this.#stopFollowing(); this.#held = null; this.#loading = false; this.invalidate(); this.rangeStale(); }
+  settingsChanged(): void { for (const sync of this.#sync) sync(); this.#focus = null; this.#generation++; this.#round?.abort(); this.#round = null; this.#warming?.abort(); this.#stopFollowing(); this.#held = null; this.#loading = false; this.invalidate(); this.rangeStale(); }
 
   #stopFollowing(): void { for (const timer of this.#followups) window.clearTimeout(timer); this.#followups.clear(); window.clearTimeout(this.#soon); this.#soon = 0; window.clearTimeout(this.#deadline); this.#deadline = 0; }
 
@@ -528,6 +541,9 @@ export class LsPane extends TimePane {
   }
   protected override undrawn(): void { this.#lines = null; this.#table.clear(); this.#card.hide(); }
   protected override ownsPoint(x: number): boolean { return this.#table.owns(x, this.pointer); }
+  // A press or a tap on a row brings its line forward (), as the Funding and Depth panes' rows choose: the table takes it.
+  protected override ownsPress(x: number): boolean { return this.#table.takesPress(x, this.pointer); }
+  protected override claimTap(p: Pt): boolean { return this.#table.tap(p); }
 
   #paint(): void {
     const { ctx, palette: p, view: v } = this, pw = this.plotW, ph = this.h, state = this.store.state, now = pageNow();
@@ -567,10 +583,15 @@ export class LsPane extends TimePane {
     if (min < 0.5 && max > 0.5) {
       ctx.strokeStyle = p.muted; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, Math.round(y(0.5)) + 0.5); ctx.lineTo(pw, Math.round(y(0.5)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
     }
-    const ends: { id: string; x: number; y: number; tag?: string }[] = [];
-    for (const s of shown) {
-      // Steps: a reading holds until the next, and a gap longer than its hold breaks the line.
-      ctx.strokeStyle = VENUE_LINE[s.id.split(':')[0]!] ?? p.text; ctx.lineWidth = 1.5; ctx.beginPath();
+    const ends: { id: string; x: number; y: number; tag?: string; keep?: boolean; faded?: boolean }[] = [];
+    // Every line, an exchange's in its venue's colour and Hyperliquid's in its blue ramp (hl-sides.ts), as steps: a reading holds until the next,
+    // and a gap longer than its hold breaks the line. A line brought forward from the table (`#focus`) is drawn last and thicker, the others faded.
+    const drawn = [...shown.map(s => ({ id: s.id, line: s, color: VENUE_LINE[s.id.split(':')[0]!] ?? p.text, mark: s.id, tag: undefined as string | undefined })),
+      ...hl.map(line => ({ id: `hl:${line.key}`, line, color: hlColor(line, p.dark), mark: HL, tag: hlTag(line.key) as string | undefined }))];
+    const focus = this.#focus !== null && drawn.some(d => d.id === this.#focus) ? this.#focus : null;
+    for (const d of [...drawn.filter(d => d.id !== focus), ...drawn.filter(d => d.id === focus)]) {
+      const s = d.line, faded = focus !== null && d.id !== focus;
+      ctx.globalAlpha = faded ? 0.28 : 1; ctx.strokeStyle = d.color; ctx.lineWidth = d.id === focus ? 2.6 : 1.5; ctx.beginPath();
       let last: { x: number; y: number } | null = null, prevEnd = -Infinity;
       for (let i = 0; i < s.points.length; i++) {
         const q = s.points[i]!, end = stepEnd(s, i);
@@ -579,33 +600,20 @@ export class LsPane extends TimePane {
         if (last && prevEnd === q.t) ctx.lineTo(x0, yq); else ctx.moveTo(x0, yq);
         ctx.lineTo(x1, yq); last = { x: x1, y: yq }; prevEnd = end;
       }
-      ctx.stroke(); ctx.lineWidth = 1;
-      if (last) ends.push({ id: s.id, ...last });
+      ctx.stroke(); ctx.lineWidth = 1; ctx.globalAlpha = 1;
+      if (last) ends.push({ id: d.mark, ...(d.tag ? { tag: d.tag } : {}), keep: d.id === focus, faded, ...last });
     }
-    // Hyperliquid's lines in its blue ramp (hl-sides.ts), each tagged where it ends.
-    for (const line of hl) {
-      ctx.strokeStyle = hlColor(line, p.dark); ctx.lineWidth = 1.5; ctx.beginPath();
-      let last: { x: number; y: number } | null = null, prevEnd = -Infinity;
-      for (let i = 0; i < line.points.length; i++) {
-        const q = line.points[i]!, end = stepEnd(line, i);
-        if (end < v.t0 || q.t > v.t1) { prevEnd = end; continue; }
-        const x0 = v.xOf(q.t, pw), x1 = v.xOf(end, pw), yq = y(q.long);
-        if (last && prevEnd === q.t) ctx.lineTo(x0, yq); else ctx.moveTo(x0, yq);
-        ctx.lineTo(x1, yq); last = { x: x1, y: yq }; prevEnd = end;
-      }
-      ctx.stroke(); ctx.lineWidth = 1;
-      if (last) ends.push({ id: HL, tag: hlTag(line.key), ...last });
-    }
-    // Each line's venue mark (or Hyperliquid's tag) where it ends, kept apart from the others and inside the pane.
+    // Each line's venue mark (or Hyperliquid's tag) where it ends, kept apart from the others and inside the pane; a faded line's faded too.
     for (const e of placeEnds(ends, top + 6, bottom - 6)) {
       const ey = e.y;
-      if (!e.tag) { drawVenueMark(ctx, e.id, Math.min(pw - 8, e.x + 8), ey, 12); continue; }
+      ctx.globalAlpha = e.faded ? 0.35 : 1;
+      if (!e.tag) { drawVenueMark(ctx, e.id, Math.min(pw - 8, e.x + 8), ey, 12); ctx.globalAlpha = 1; continue; }
       const baseline = ctx.textBaseline, w = ctx.measureText(e.tag).width, tx = Math.max(2, Math.min(pw - w - 2, e.x + 4));
       ctx.fillStyle = p.text; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       // Over a halo of the pane's colour: a tag pushed in from the edge, or eight bands' in a short pane, sits over the lines' ends.
       ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = p.panel; ctx.strokeText(e.tag, tx, ey); ctx.lineWidth = 1;
       ctx.fillText(e.tag, tx, ey);
-      ctx.textBaseline = baseline;
+      ctx.textBaseline = baseline; ctx.globalAlpha = 1;
     }
     ctx.restore();
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
@@ -633,7 +641,8 @@ export class LsPane extends TimePane {
     const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover }, card = [...lsCardLines(series, time, state.timeframe), ...hlCardLines(hl, time, state.lsHlUnit, state.lsHl), ...hlMissing];
     // One series: a row that repeats the header; no table, and the popup stays. Hyperliquid's lines alone: the head names it, the rows the groups.
     const alone = !series.length && hl.length > 0;
-    const placed = state.lsTable && !blank && series.length + hl.length > 1 ? this.#table.draw(ctx, p, room, { heads: [alone ? venueLabel(HL) : '', t('Longs'), t('Shorts'), '×'], minCols: 3, plateMin: 3, focus: -1, foot: `${hover ? clock(time, true) : `${t('newest')} ${clock(time)}`} · ${state.timeframe}`, rows: [...lsTableRows(series, time, p), ...hlTableRows(hl, time, p, alone)], lines: tableLines(card), restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.lsExchanges ? state.lsMetric : 'off'}\u0001${state.lsHl}\u0001${state.lsHlUnit}` }) : null;
+    this.#tableIds = [...series.map(s => s.id), ...hl.map(line => `hl:${line.key}`)];
+    const placed = state.lsTable && !blank && series.length + hl.length > 1 ? this.#table.draw(ctx, p, room, { heads: [alone ? venueLabel(HL) : '', t('Longs'), t('Shorts'), '×'], minCols: 3, plateMin: 3, focus: focus === null ? -1 : this.#tableIds.indexOf(focus), foot: `${hover ? clock(time, true) : `${t('newest')} ${clock(time)}`} · ${state.timeframe}`, rows: [...lsTableRows(series, time, p), ...hlTableRows(hl, time, p, alone)], lines: tableLines(card), restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.lsExchanges ? state.lsMetric : 'off'}\u0001${state.lsHl}\u0001${state.lsHlUnit}` }) : null;
     if (hover && this.pointer && !placed?.complete) this.#lines = card;
     const parts = series.map(s => {
       const q = lsAt(s.points, time, s.periodMs), name = venueLabel(s.id);

@@ -3922,5 +3922,6 @@
  "Hyperliquid's snapshots are still being read.": "Снимки Hyperliquid ещё читаются.",
  "Hyperliquid, by dollars": "Hyperliquid, в долларах",
  "Hyperliquid, by wallets": "Hyperliquid, по кошелькам",
- "First → last held long share over each group's own snapshots, and the change in percentage points.": "Первая → последняя имеющаяся доля лонга по собственным снимкам каждой группы и изменение в процентных пунктах."
+ "First → last held long share over each group's own snapshots, and the change in percentage points.": "Первая → последняя имеющаяся доля лонга по собственным снимкам каждой группы и изменение в процентных пунктах.",
+ "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "Щёлкните или коснитесь строки таблицы, чтобы вывести её линию вперёд, толще, а остальные приглушить; та же строка ещё раз или Esc снова показывает все одинаково."
 }

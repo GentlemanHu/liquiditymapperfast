@@ -192,6 +192,10 @@ test('end marks and tags stay inside a short pane; where they cannot all fit, th
   assert.deepEqual(lifted.map(e => e.y), [59, 73, 87]);
   // Ends far apart in time are not pushed apart.
   assert.deepEqual(placeEnds([{ x: 0, y: 50 }, { x: 300, y: 52 }], 6, 87).map(e => e.y), [50, 52]);
+  // The line brought forward from the table keeps its tag in the crowd: the others give way in its place.
+  const kept = placeEnds(ends.map(e => e.tag === '-PnL' ? { ...e, keep: true } : e), 6, 87);
+  assert.equal(kept.length, 6);
+  assert.deepEqual(kept.filter(e => e.tag).map(e => e.tag), ['-PnL']);
 });
 
 test('the popup names each Hyperliquid line with its share and the wallets or dollars behind it, and says what they count', () => {

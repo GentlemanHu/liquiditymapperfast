@@ -3804,5 +3804,6 @@
  "Hyperliquid's snapshots are still being read.": "Die Snapshots von Hyperliquid werden noch gelesen.",
  "Hyperliquid, by dollars": "Hyperliquid, nach Dollar",
  "Hyperliquid, by wallets": "Hyperliquid, nach Wallets",
- "First → last held long share over each group's own snapshots, and the change in percentage points.": "Erster → letzter vorhandener Long-Anteil über die eigenen Snapshots jeder Gruppe und die Änderung in Prozentpunkten."
+ "First → last held long share over each group's own snapshots, and the change in percentage points.": "Erster → letzter vorhandener Long-Anteil über die eigenen Snapshots jeder Gruppe und die Änderung in Prozentpunkten.",
+ "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "Klicke oder tippe auf eine Zeile der Tabelle, um ihre Linie hervorzuheben, dicker, die anderen blasser; dieselbe Zeile noch einmal oder Esc zeigt alle wieder gleich."
 }

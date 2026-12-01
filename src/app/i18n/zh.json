@@ -3618,5 +3618,6 @@
  "Hyperliquid's snapshots are still being read.": "Hyperliquid 的快照仍在读取。",
  "Hyperliquid, by dollars": "Hyperliquid，按美元",
  "Hyperliquid, by wallets": "Hyperliquid，按钱包",
- "First → last held long share over each group's own snapshots, and the change in percentage points.": "各组按自身快照得到的首个 → 最后保留的多头占比，以及以百分点计的变化。"
+ "First → last held long share over each group's own snapshots, and the change in percentage points.": "各组按自身快照得到的首个 → 最后保留的多头占比，以及以百分点计的变化。",
+ "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "点击或轻触表格中的一行，可把它的线加粗置前，其余的线变淡；再次点同一行或按 Esc，所有线恢复一致。"
 }

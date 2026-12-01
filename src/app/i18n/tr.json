@@ -3798,5 +3798,6 @@
  "Hyperliquid's snapshots are still being read.": "Hyperliquid anlık görüntüleri hâlâ okunuyor.",
  "Hyperliquid, by dollars": "Hyperliquid, dolara göre",
  "Hyperliquid, by wallets": "Hyperliquid, cüzdanlara göre",
- "First → last held long share over each group's own snapshots, and the change in percentage points.": "Her grubun kendi anlık görüntüleri üzerinden ilk → son eldeki long payı ve yüzde puanı cinsinden değişim."
+ "First → last held long share over each group's own snapshots, and the change in percentage points.": "Her grubun kendi anlık görüntüleri üzerinden ilk → son eldeki long payı ve yüzde puanı cinsinden değişim.",
+ "Click or tap a row of the table to bring its line forward, thicker, the others faded; the same row again, or Esc, shows them all alike.": "Tablonun bir satırına tıklayın ya da dokunun: çizgisi kalınlaşıp öne çıkar, diğerleri soluklaşır; aynı satır yeniden ya da Esc hepsini eşit gösterir."
 }
