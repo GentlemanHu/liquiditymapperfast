@@ -316,6 +316,23 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   days go with the pass, or its data link, and the free days still go without it (never in the paid queue). The Range summary of a Depth
   snapshot drawn under another cutoff (before Plus went, or before UTC midnight moved the free days) is not summed: its key carries the
   cutoff, and the pane is read again at UTC midnight and when the membership changes.
+- **The +PnL positions** (`src/app/positions/`, `panes/positions-pane.ts`; the levels service's positions pane). Built only under the tiers:
+  without them no button, pane, hook or request exists. The Chart deck's "+PnL positions" (after Liq levels, with a New mark) is a split
+  button: below level 10 it wears the Plus mark and a press, the visitor's own, opens the Plus panel (`togglePlus`); its key opens a panel with
+  the switch and whose positions (+PnL, −PnL, Everyone; +PnL by default). The setting is `lmf.positions` (`{v, on, group}`), written only on a
+  change and never in a backup. On, the map draws a dot per position still open at its day's end (today: at the latest snapshot) at its
+  opening time and entry price, area by value (square root, the largest in view at full size, never under 3 px), longs in the buy colour and
+  shorts in the sell colour, first on the overlay under a veil of the page's ground over the heatmap, so the candles and everything else
+  stay in front; and a pane under the map (`positions`, added to the layout with `addStrip`, so a page without the tiers saves nothing of it)
+  draws per 6-hour UTC block the longs up and the shorts down, the outline first seen (Everyone's adds the unlabelled), the fill still open,
+  one count scale for the view, today's blocks dashed and lighter with the snapshot's time. Hovering a block lights its dots and opens the
+  inspector (UTC time, the leading side in words and colour, seen and still open per side, their USD value, a histogram of entry prices with
+  the price now); a click pins it, Esc lets go, the arrows step. The files are read with the pass alone (never the data link: those routes
+  answer 404 there), and only with a pass of level 10: the index, then the days in view two at a time, kept for the session, and today's
+  pair every five minutes while drawn, taken only as one snapshot's. A 403 `plus_required` hands the pass back (`Plus.refused`) and asks
+  nothing more with it; a 503 waits its `Retry-After`; a day's 404 is a gap. BTC only; a replay draws none (each day's counts are as of its
+  end); a phone leaves the layer out. Coins: the files carry no mark, so in coin units the inspector leaves the value out.
+  `scripts/positions-mock.mts` serves made-up files (`scripts/positions-fixture.mts`) on the five routes for local work.
 - **The launch:** set `PLUS_TIERS` to true, with the levels service's `plus_tiers` and the Worker's Patreon routes. `PLUS_API` already names
   the Worker.
 
