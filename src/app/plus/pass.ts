@@ -88,6 +88,15 @@ export function entOf(text: unknown): number {
   const json = b64((text as string).split('.')[1]!);
   try { const ent = (JSON.parse(json ?? 'null') as { ent?: unknown } | null)?.ent; return typeof ent === 'number' && Number.isSafeInteger(ent) && ent > 0 ? ent : 0; } catch { return 0; }
 }
+/**
+ * Whether a pass names its level (`ent`, 0 included): a Patreon login's does, even for an account without a Plus tier (its key renews to the
+ * member's level once the Worker's member list has them); a gift key's names none.
+ */
+export function entNamed(text: unknown): boolean {
+  if (!parsePass(text)) return false;
+  const json = b64((text as string).split('.')[1]!);
+  try { const ent = (JSON.parse(json ?? 'null') as { ent?: unknown } | null)?.ent; return typeof ent === 'number' && Number.isSafeInteger(ent) && ent >= 0; } catch { return false; }
+}
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const reason = (value: unknown): string => typeof value === 'string' && /^[a-z_]{1,32}$/.test(value) ? value : '';
@@ -131,6 +140,8 @@ type Kept = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** The error code of a JSON answer (`{"error":"…"}`), or ''. */
 export const errorOf = (body: unknown): string => { const e = body && typeof body === 'object' ? (body as { error?: unknown }).error : null; return typeof e === 'string' ? e : ''; };
+/** The Worker could not check Patreon (503 `upstream`, Retry-After 300): 'upstream', else ''. Said apart from a server not reached. */
+export const upstreamOf = (answer: { status: number; body: unknown }): string => answer.status === 503 && errorOf(answer.body) === 'upstream' ? 'upstream' : '';
 /**
  * The server's refusal of a renewal that ends the membership here, as its reason: `not_active` (the subscription is not in good standing, or
  * the key was replaced: its `status` says which, '' without one); and only under the tiers (2026-12-02) `membership_ended` (a Patreon login
@@ -268,6 +279,8 @@ export class Plus {
    * says nothing about the key. Cleared by any answer of the server's own and by `retry`.
    */
   #unverified = false;
+  /** Why the last renewal could not verify it: 'upstream' (the Worker could not check Patreon), else '' (not reached, busy, down). */
+  #unverifiedWhy = '';
   /** The generation this tab last read (or wrote, with a key); where the browser keeps nothing, this tab's own count. */
   #seenGen = 0;
   #memGen = 0;
@@ -296,6 +309,12 @@ export class Plus {
   #renewWanted = false;
   /** The membership commits of this tab, one at a time. */
   #queue: Promise<unknown> = Promise.resolve();
+  /**
+   * Plain mode: a Patreon login's membership this tab could not store (`accept` with `hold`), held while the stored generation is still `gen`,
+   * the one it was taken over. Reading what is kept (`reload`: a tab shown again, a renewal) leaves it alone until another tab takes or
+   * removes a key; it is stored, as a new key, the first time a write goes through (Sol r2, P2-3: a tab switch dropped it).
+   */
+  #unsaved: { gen: number } | null = null;
   constructor(private storage: Kept | null = kept(), private post: Post = webPost, private now: () => number = Date.now, private api: () => string = () => plusApi(), options: PlusOptions = {}) {
     this.#held = this.#read() ?? null;
     this.#seenGen = this.#readGen();
@@ -336,10 +355,16 @@ export class Plus {
     try {
       if (!this.storage) return false;
       if (!newKey && this.#readGen() !== this.#seenGen) { this.reload(); return false; }
+      // A membership held unsaved goes to the store as a new key does: under a new generation.
+      if (!newKey && this.#unsaved !== null) this.#bumpGen();
       if (this.#held) this.storage.setItem(PLUS_STORE, JSON.stringify({ v: 1, ...this.#held }));
       else this.storage.removeItem(PLUS_STORE);
+      this.#unsaved = null;
       return true;
-    } catch { return false; }
+    } catch {
+      if (this.#unsaved !== null) this.#unsaved = { gen: this.#readGen() };
+      return false;
+    }
   }
   #changed(): void { this.#wasOn = this.#valid(this.now()); for (const listener of [...this.#listeners]) listener(); }
   /** Whether the pass held has time to run at `now`, by the server's clock. */
@@ -378,6 +403,8 @@ export class Plus {
   get passEnds(): number | null { const held = this.#held; return held && parsePass(held.pass) ? expOf(held.pass) - held.skew - MARGIN_MS : null; }
   /** Whether the last renewal could not reach the server (or found it busy or down): Plus could not be verified, the key may be fine. */
   get unverified(): boolean { return this.#unverified; }
+  /** Why it could not be verified, while it could not: 'upstream' (the Worker answered that Patreon could not be checked just now), else ''. */
+  get unverifiedWhy(): string { return this.#unverified ? this.#unverifiedWhy : ''; }
   /**
    * "Try again": a renewal now, whatever wait the last one left (one at a time still: none while one is under way). What is kept is read first:
    * a key another tab removed or replaced meanwhile is not tried again, nor written back (Sol, review 2026-11-19).
@@ -394,16 +421,25 @@ export class Plus {
     this.renew();
   }
   /** Tell the listeners when the verification's state changes (it changes no pass). */
-  #verified(unverified: boolean): void { if (this.#unverified !== unverified) { this.#unverified = unverified; this.#changed(); } }
+  #verified(unverified: boolean, why = ''): void {
+    const said = unverified ? why : '';
+    if (this.#unverified !== unverified || this.#unverifiedWhy !== said) { this.#unverified = unverified; this.#unverifiedWhy = said; this.#changed(); }
+  }
 
-  /** A checkout, a restore or a key typed in gave this browser a membership. False when the browser would not keep it (it lasts as long as this tab). */
-  accept(grant: GrantIn): boolean {
+  /**
+   * A checkout, a restore or a key typed in gave this browser a membership. False when the browser would not keep it (it lasts as long as this
+   * tab). With `hold` (a Patreon login, plain mode) a membership not kept is held over what is read until another tab changes the key (`#unsaved`).
+   */
+  accept(grant: GrantIn, hold = false): boolean {
     if (this.#mode === 'plain' && this.#plainBlocked()) return false;
     const now = this.now();
     this.#held = { key: grant.key, pass: parsePass(grant.pass) ? grant.pass : '', until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew: skewOf(grant.now, now), next: 0 };
     this.#unverified = false;
+    this.#unsaved = null;
     this.#bumpGen();
-    const stored = this.#write(true); this.#changed();
+    const stored = this.#write(true);
+    if (!stored && hold && this.#mode === 'plain') this.#unsaved = { gen: this.#readGen() };
+    this.#changed();
     return stored;
   }
   /**
@@ -411,8 +447,9 @@ export class Plus {
    * stored meanwhile, or the key here removed, wins, and the grant is dropped (`stale`). In plain mode (a number from `generation`) it is
    * synchronous, as `accept`: `kept`, or `unkept` (this tab only). In IDB mode (a `Capture`) it is one commit, settling the payments `settle`
    * names in the same transaction: a promise of `kept`, `stale`, or `unkept` (held as the overlay). A tab that takes no key: `refused`.
+   * `hold`: a Patreon login's, held in plain mode until another tab changes the key, should the browser not keep it (`accept`).
    */
-  acceptIf(generation: number | Capture | null, grant: GrantIn, settle: readonly string[] = []): Taken | Promise<Taken> {
+  acceptIf(generation: number | Capture | null, grant: GrantIn, settle: readonly string[] = [], hold = false): Taken | Promise<Taken> {
     if (typeof generation === 'number') {
       if (this.#mode !== 'plain') return 'stale';
       // The marker appeared (another tab moved the browser to its database): nothing is taken here; if this tab's database opens now, the
@@ -420,7 +457,7 @@ export class Plus {
       if (this.#marker()) return this.#reselected(async () => { const cap = await this.capture(); return cap === null || typeof cap === 'number' ? 'refused' : this.#take(cap, grant, settle); });
       this.reload();
       if (this.#readGen() !== generation) return 'stale';
-      return this.accept(grant) ? 'kept' : 'unkept';
+      return this.accept(grant, hold) ? 'kept' : 'unkept';
     }
     if (generation === null || this.#mode !== 'idb') return 'refused';
     return this.#take(generation, grant, settle);
@@ -432,7 +469,7 @@ export class Plus {
   forget(): void | Promise<Taken> {
     if (this.#mode !== 'plain') return this.#mode === 'idb' ? this.#remove() : Promise.resolve<Taken>('refused');
     if (this.#marker()) return this.#reselected(() => this.#remove());
-    if (!this.#held) return; this.#held = null; this.#unverified = false; this.#bumpGen(); this.#write(true); this.#changed();
+    if (!this.#held) return; this.#held = null; this.#unverified = false; this.#unsaved = null; this.#bumpGen(); this.#write(true); this.#changed();
   }
   /**
    * The server refused a pass it was sent (`pass`: which one; a late answer about a pass since replaced says nothing about the new one).
@@ -457,6 +494,13 @@ export class Plus {
     if (this.#mode === 'idb') { void this.#enqueue(() => this.#refresh()); return; }
     const next = this.#read(), was = this.#held;
     if (next === undefined) return;
+    // A Patreon login's membership this tab could not store stands while the stored generation is the one it was taken over; only another
+    // tab taking or removing a key replaces it (Sol r2, P2-3).
+    if (this.#unsaved !== null) {
+      const gen = this.#readGen();
+      if (gen === this.#unsaved.gen) { this.#seenGen = gen; return; }
+      this.#unsaved = null;
+    }
     this.#seenGen = this.#readGen();
     if (next && was && next.key === was.key) next.next = Math.max(next.next, was.next);
     // A tab without its database keeps a renewal it could not store (memory only) over an older pass of the same key in the mirror.
@@ -519,7 +563,7 @@ export class Plus {
       const busy = answer.status === 429 || answer.status >= 500;
       const wait = busy ? Math.min(LONG_RETRY_MS, Math.max(RETRY_MS, (answer.retryAfter ?? 0) * 1_000)) : LONG_RETRY_MS;
       this.#held = { ...cur, next: Math.max(cur.next, at + wait) }; this.#write();
-      this.#verified(true);
+      this.#verified(true, upstreamOf(answer));
     }, () => { if (this.#held?.key === key) this.#verified(true); /* not reached (or given up): the minute already set stands */ }).finally(() => { if (this.#renewing === key) this.#renewing = null; });
   }
   /** Told whenever the membership here changes (a pass came, went, or was replaced), and when the mode or the overlay changes. */
@@ -533,13 +577,17 @@ export class Plus {
   get issues(): boolean { return this.#mode === 'idb'; }
   /** Whether this tab takes a key typed in and removes one: in IDB mode and in plain mode (not while opening, not ready or unusable here). */
   get takesKeys(): boolean { return this.#mode === 'idb' || this.#mode === 'plain'; }
-  /** Whether this tab holds a membership it could not store (the overlay): it lasts until the tab closes. */
-  get unstored(): boolean { return this.#overlay !== null; }
+  /**
+   * Whether this tab holds a membership it could not store (the overlay; in plain mode a Patreon login's held unsaved, `#unsaved`): it lasts
+   * until the tab closes. What every surface's "in this tab only" reads (Sol r2, P3-4).
+   */
+  get unstored(): boolean { return this.#overlay !== null || this.#unsaved !== null; }
   /** The payments the overlay settles when it is stored (`keepAgain`): what the page's list drops then. */
   get overlaySettle(): readonly string[] { return this.#overlay?.settle ?? []; }
   /** Whether storing it failed for another reason than a full storage: then Try again (`keepAgain`) is offered. */
   get saveFailed(): boolean { return this.#overlay !== null && !this.#overlay.quota; }
   #setMode(mode: PlusMode): void {
+    if (mode !== 'plain') this.#unsaved = null;
     if (this.#mode !== mode) { this.#mode = mode; this.#changed(); }
     if (mode !== 'opening') this.#runWanted();
   }
@@ -879,13 +927,13 @@ export class Plus {
       // Try again).
       let unverified = false;
       const out = await this.#commit({ kind: 'renewal', expect: null, rev: null, settle: [], local: true, change: cur => { const r = renewed(cur, key, sent, answer, at); if (!r) return NOCHANGE; unverified = r.unverified; return r.held; } });
-      if (out.kind === 'ok' || out.kind === 'local') { this.#verified(unverified); return; }
+      if (out.kind === 'ok' || out.kind === 'local') { this.#verified(unverified, upstreamOf(answer)); return; }
       if (out.kind === 'stale') return;
       const r = renewed(this.#held, key, sent, answer, at);
       if (r) {
         // A pass the server gave and this tab could not store: kept, and applied to the store when it opens (or the next commit runs).
         this.#memoryPass = r.held.pass !== '' && r.held.pass !== sent ? r.held.pass : r.held.pass === '' ? null : this.#memoryPass;
-        this.#memory(r.held); this.#verified(r.unverified);
+        this.#memory(r.held); this.#verified(r.unverified, upstreamOf(answer));
       }
     } finally { if (this.#renewing === key) this.#renewing = null; }
   }

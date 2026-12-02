@@ -3888,5 +3888,8 @@
  "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Plus, pelo Patreon: grupos de traders lado a lado na coluna de liquidações, e o histórico do painel Profundidade anterior aos últimos {n} dias. Todo o resto continua gratuito.",
  "The Patreon login expired. Log in again.": "O login com o Patreon expirou. Entre novamente.",
  "The login cannot start: this browser does not let the page keep data in this tab.": "Não é possível iniciar o login: este navegador não deixa a página guardar dados nesta aba.",
- "Plus is on in this tab only.": "O Plus está ativo só nesta aba."
+ "Plus is on in this tab only.": "O Plus está ativo só nesta aba.",
+ "A Patreon login works only on liquiditymapper.com.": "O login com o Patreon só funciona em liquiditymapper.com.",
+ "Patreon could not be checked just now. Try again in a few minutes.": "Não foi possível verificar o Patreon agora. Tente de novo em alguns minutos.",
+ "The Patreon login could not be finished because of a fault on this site. Write to {email}.": "O login com o Patreon não pôde ser concluído por uma falha deste site. Escreva para {email}."
 }

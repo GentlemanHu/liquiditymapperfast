@@ -75,14 +75,26 @@ export const PLUS_PAGE = 'plus/';
 /** The pages a seller owes its buyers, beside the app. */
 export const LEGAL = { terms: 'terms/', privacy: 'privacy/', refunds: 'refunds/' } as const;
 
-let read: { search: string; url: string } | null = null;
+/** Whether the page itself is served from this computer (a developer's own server): `hostname` as `location.hostname` gives it. */
+export const loopbackPage = (hostname: string): boolean => hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+/**
+ * Whether a stand-in named in the page's address (`?plus=`, `?levels=`) is used on a page served from `hostname`: off the tiers on any page, as
+ * before; under them only on a page served from this computer, so a link to liquiditymapper.com can never send a pass or a Patreon key to
+ * another service (Sol r2, P2-2).
+ */
+export const standInsAllowed = (hostname: string): boolean => !plusTiers() || loopbackPage(hostname);
+/** The page's own host, as `location.hostname` gives it ('' outside a page). */
+export const pageHost = (): string => typeof location === 'undefined' ? '' : location.hostname;
+
+let read: { search: string; allowed: boolean; url: string } | null = null;
 
 /**
  * The address in use: a local stand-in may answer while testing (`?plus=http://127.0.0.1:8799/v1`), as for the levels file
- * (`liq-url.ts`). Read again only when the page's address changes.
+ * (`liq-url.ts`), where the page allows one (`standInsAllowed`). Read again only when the page's address changes.
  */
-export function plusApi(search: string = typeof location === 'undefined' ? '' : location.search): string {
-  if (read?.search !== search) read = { search, url: urlFrom(search) };
+export function plusApi(search: string = typeof location === 'undefined' ? '' : location.search, hostname: string = pageHost()): string {
+  const allowed = standInsAllowed(hostname);
+  if (read?.search !== search || read.allowed !== allowed) read = { search, allowed, url: allowed ? urlFrom(search) : PLUS_API };
   return read.url;
 }
 

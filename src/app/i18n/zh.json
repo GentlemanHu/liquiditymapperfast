@@ -3638,5 +3638,8 @@
  "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Plus（通过 Patreon）：在强平栏中并排比较交易者分组，以及深度面板中最近 {n} 天之前的历史。其余一切仍然免费。",
  "The Patreon login expired. Log in again.": "Patreon 登录已过期。请重新登录。",
  "The login cannot start: this browser does not let the page keep data in this tab.": "无法开始登录：此浏览器不允许页面在此标签页中保存数据。",
- "Plus is on in this tab only.": "Plus 仅在此标签页中启用。"
+ "Plus is on in this tab only.": "Plus 仅在此标签页中启用。",
+ "A Patreon login works only on liquiditymapper.com.": "Patreon 登录只能在 liquiditymapper.com 上使用。",
+ "Patreon could not be checked just now. Try again in a few minutes.": "目前无法检查 Patreon。请几分钟后再试。",
+ "The Patreon login could not be finished because of a fault on this site. Write to {email}.": "由于本站的故障，Patreon 登录未能完成。请写信至 {email}。"
 }

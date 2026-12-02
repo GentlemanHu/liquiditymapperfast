@@ -293,29 +293,48 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   browser by its own HttpOnly, SameSite=Lax cookie, set by the start and required by the callback and the claim; a claim lives 120 s), once
   more after a 503 `storage`, and keeps the Worker's grant (or the contract's bare `{key, pass, ent, exp}`, the pass's expiry standing in for
   the paid end) as a gift key's is kept (`Plus.acceptIf`). The start and the claim always go to `PLUS_API` itself, never to a stand-in named
-  by `?plus=`. A 403 `invalid_claim` (used, unknown, too old, or from another browser) says the login expired; a claim whose pass is below
-  level 10 keeps nothing ("No Plus tier on this Patreon account"). What came of it is said where the visitor looks (the panel, the
+  by `?plus=`, with `Content-Type: application/json`. A 403 `invalid_claim` (used, unknown, too old, or from another browser) says the
+  login expired; 403 `forbidden_origin` says that a Patreon login works only on liquiditymapper.com; 415 `unsupported_media_type` and 400
+  `wrong_host` are faults of the site's own and say so with the support address (`wrong_host`'s `claim` address is never followed); 503
+  `upstream` (Retry-After 300) says Patreon could not be checked just now, to try again in a few minutes, and keeps any pass in force. A
+  claim whose pass is below level 10 is kept too and says "No Plus tier on this Patreon account": the Worker takes levels from the creator's
+  member list (b0fbb90), so that key renews to the member's level once the list has them, and a later renewal may light Plus without a new
+  login. A pass naming level 0 reads as no Plus tier; a gift key's, naming none, as a key that no longer opens Plus. What came of it is said
+  where the visitor looks (the panel, the
   presentation's access card, the Plus page); nothing opens by itself, and no date is said (the Worker's paid end is only the pass's, a day at
-  most). A membership this browser could not store says "Plus is on in this tab only". "Log in with Patreon" is offered whenever no pass of
-  level 10 is in force and no login is being finished, an old key being checked included.
+  most). A membership this browser could not store says "Plus is on in this tab only" on every surface, read from the membership in force
+  (`Plus.unstored`), never from what the login said; in plain mode it is held in the tab, over what is read, until another tab changes the
+  key, and stored as a new key the first time a write goes through. "Log in with Patreon" is offered whenever no pass of level 10 is in force
+  and no login is being finished, an old key being checked and a Remove this tab could not store included. On a page served from this
+  computer it says that a Patreon login works only on liquiditymapper.com (the Worker's cookie is that site's; a real login needs a test
+  deployment on the same site).
+  - The address is cleaned from the whole of it (a served path beginning with `//` included). Where the return address with the nonce would
+    pass the Worker's limit (1,024 characters), the login comes back to this page's path alone (else the site's root); the address it left
+    out is kept with the attempt and put back once the way back is taken (`boundedReturn`). The page as loaded does not read it again.
   - Left on purpose: a tab duplicated while its login is under way copies `sessionStorage`, and the Worker's cookie is the browser's, so the
     copy may finish that login instead of the tab that started it. It is the same person in the same browser; a login window handing the
     claim back to the tab that opened it was not wanted.
 - **The renewal.** A Patreon key renews as any key. Under the tiers 403 `membership_ended` or a bare `replaced` ends Plus here (the login is
-  offered again); off them those answers keep the pass as any other 403 does, as before. A 503 (`busy`, `patreon_not_configured`) keeps the
-  pass and asks again later. A data link refused to a pass near its end (403 `plus_required`, `pass_ends_first`) is like any refused link: the
+  offered again); off them those answers keep the pass as any other 403 does, as before. A 503 (`busy`, `patreon_not_configured`,
+  `upstream`) keeps the pass and asks again after the wait it names; once the pass has run out, `upstream` is said as Patreon not checked
+  just now (`Plus.unverifiedWhy`), not as a connection to check. A data link refused to a pass near its end (403 `plus_required`, `pass_ends_first`) is like any refused link: the
   files are read with the pass. The pass's other claims (`lim`) are not read.
+- **Stand-ins** (`config.ts` `standInsAllowed`). Under the tiers `?plus=` and `?levels=` count only on a page served from this computer
+  (127.0.0.1, localhost, [::1]); on the site they are ignored, so a link can never send a pass or a Patreon key to another service. Off the
+  tiers, as before.
 - **The comparison lock** (`liq-view.ts` `compareLocked`). Below level 10 the splits of traders (`groups`, `pnl`, `cohorts`) carry the Plus
   mark; a press changes nothing and shows a line with a link that opens the Plus panel on its own click. `kinds`, single groups and the
   Depth pane stay free. A saved split of traders keeps its setting and is drawn as its left group (`lockedChoice`: Everyone, or the +PnL
   traders under +PnL | −PnL), with a quiet note ("Side by side is part of Plus: +PnL"); None or Liquidations | Stops chosen then keeps that
   group. The first Depth pane's Levels control names what that pane draws (everyone's, under a locked split of traders), its choices still
-  locked. The level read from a pass is kept only until that pass stops counting (`Plus.passEnds`), so the lock comes back at once.
+  locked. The level read from a pass is kept only until that pass stops counting (`Plus.passEnds`), so the lock comes back at once, and a
+  clock set back behind the moment it was read reads it again.
 - **The older Depth history** (Addendum A, `tiers.ts` `DEPTH_HISTORY_ACCESS`). Below level 10 the page closes the days before the free ones
   itself (hatched, with the lock, opened only by a click) and asks every family's free days with no pass; with level 10 or more the older
   days go with the pass, or its data link, and the free days still go without it (never in the paid queue). The Range summary of a Depth
   snapshot drawn under another cutoff (before Plus went, or before UTC midnight moved the free days) is not summed: its key carries the
-  cutoff, and the pane is read again at UTC midnight and when the membership changes.
+  cutoff (a hidden wide view's paid rollups too, whatever the loader's wide flag still says), and the pane is read again at UTC midnight and
+  when the membership changes.
 - **The launch:** set `PLUS_TIERS` to true, with the levels service's `plus_tiers` and the Worker's Patreon routes. `PLUS_API` already names
   the Worker.
 

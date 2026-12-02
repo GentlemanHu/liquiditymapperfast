@@ -2,6 +2,7 @@
  * Where Liquidation levels reads its file, and its setting (kept apart so the store and the toolbar can read them without loading the
  * feature's code).
  */
+import { pageHost, standInsAllowed } from './plus/config.ts';
 
 /**
  * What the levels show (one choice for the whole page: the map's stripe and column, the phone's Liq tab, the Depth pane's history): three
@@ -101,14 +102,16 @@ export function readLiqLevels(saved: unknown): LiqLevelSettings {
  */
 export const LIQ_LEVELS_URL = 'https://levels.liquiditymapper.com/v1/btc/liquidations.json';
 
-let read: { search: string; url: string } | null = null;
+let read: { search: string; allowed: boolean; url: string } | null = null;
 
 /**
- * The address in use: a local service may stand in while testing (`?levels=http://127.0.0.1:8790/v1/btc/liquidations.json`). Read again only
- * when the page's address changes: the map's layout asks for it with every frame.
+ * The address in use: a local service may stand in while testing (`?levels=http://127.0.0.1:8790/v1/btc/liquidations.json`), where the page
+ * allows one (`standInsAllowed`: under the tiers only on a page served from this computer, so a link can never send a pass elsewhere). Read
+ * again only when the page's address changes: the map's layout asks for it with every frame.
  */
-export function liqLevelsUrl(search: string = typeof location === 'undefined' ? '' : location.search): string {
-  if (read?.search !== search) read = { search, url: urlFrom(search) };
+export function liqLevelsUrl(search: string = typeof location === 'undefined' ? '' : location.search, hostname: string = pageHost()): string {
+  const allowed = standInsAllowed(hostname);
+  if (read?.search !== search || read.allowed !== allowed) read = { search, allowed, url: allowed ? urlFrom(search) : LIQ_LEVELS_URL };
   return read.url;
 }
 
