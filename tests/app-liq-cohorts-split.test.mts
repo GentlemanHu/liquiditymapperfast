@@ -14,6 +14,10 @@ import { MAP_PLOT_FLOOR } from '../src/app/layouts/dock-model.ts';
 import { PRESETS, createLevelsControl, gridSummary, groupsOn, presetOn, pressCell, pressGroup, pressPreset, pressSplit, pressSurface, type LevelsModel } from '../src/app/levels-control.ts';
 import { BTC } from '../src/shared/coins.ts';
 import { FakeElement, FakePage } from './fake-dom.mts';
+import { setPlusTiersForTests } from '../src/app/plus/config.ts';
+
+// The page as before the tiers (Plus free, no comparison lock): the lock under the tiers, on since the launch, is plus-tiers.test.mts.
+setPlusTiersForTests(false);
 
 const cohorts = (s: Record<string, unknown> = {}): LiqLevelSettings => readLiqLevels({ liq: true, stops: true, takes: false, split: 'cohorts', ...s });
 

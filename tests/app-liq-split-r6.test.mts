@@ -13,6 +13,10 @@ import { phoneDrawnViews } from '../src/app/liq-chips.ts';
 import { mapOnlyFor, snapshotGap, splitNotes } from '../src/app/liq-words.ts';
 import { clock } from '../src/app/format.ts';
 import { BTC } from '../src/shared/coins.ts';
+import { setPlusTiersForTests } from '../src/app/plus/config.ts';
+
+// The page as before the tiers (Plus free, no comparison lock): the lock under the tiers, on since the launch, is plus-tiers.test.mts.
+setPlusTiersForTests(false);
 
 const MIN = 60_000, AS_OF = Date.UTC(2026, 10, 15, 11, 25), LEVELS_URL = 'http://127.0.0.1:8791/v1/btc/liquidations.json', U = plusUrls(LEVELS_URL)!;
 const choice = (s: Partial<LiqLevelSettings>): LiqLevelSettings => readLiqLevels({ liq: true, stops: true, takes: false, ...s });

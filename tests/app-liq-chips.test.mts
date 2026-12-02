@@ -4,6 +4,10 @@ import { chipState, isGroupCell, paidCell, paidChip, phoneColumns, phoneDrawnVie
 import { LIQ_GROUPS, LIQ_SPLITS, readLiqLevels, traderSplit, type LiqLevelSettings, type LiqSplit } from '../src/app/liq-url.ts';
 import { FREE_VIEW, liveAsk, ordersShown, setPhoneDrawn, viewKey, type LiqChoice } from '../src/app/liq-view.ts';
 import { LADDER_COL3_MIN, LADDER_GAP, LADDER_PAIR_MIN, bandQuantiles, columnBandStyle, columnRatioBadge, gatedBandStyle, ladderColumns, ladderColumnsFit, stripAlpha } from '../src/app/liq-split.ts';
+import { setPlusTiersForTests } from '../src/app/plus/config.ts';
+
+// The page as before the tiers (Plus free, no comparison lock): the lock under the tiers, on since the launch, is plus-tiers.test.mts.
+setPlusTiersForTests(false);
 
 /** Every saved choice: six splits, three groups, the seven sets of kinds with at least one on. */
 function* everyChoice(): Generator<LiqChoice & { split: LiqSplit }> {

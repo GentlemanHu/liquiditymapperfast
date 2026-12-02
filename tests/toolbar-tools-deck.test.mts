@@ -5,14 +5,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { PLUS_FREE, plusPlaced } from '../src/app/plus/config.ts';
+import { PLUS_FREE, PLUS_TIERS, plusPlaced, setPlusTiersForTests } from '../src/app/plus/config.ts';
 
 const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8'), css = fs.readFileSync('src/app/styles.css', 'utf8');
 const rule = (selector: string): string => css.split('\n').find(line => line.startsWith(`${selector} {`)) ?? '';
 
-test('with Plus free the Guide and the Author share the first row and the marks the second, Install before the screenshot', () => {
-  assert.equal(PLUS_FREE, true, 'Plus is free: the layout without its button is the one shown');
-  assert.equal(plusPlaced(), false, 'and not placed again (the tiers are off)');
+test('the Plus button placed (the tiers, on since the launch, or Plus sold): Plus and the Guide share the first row; without it the Guide and the Author do, the marks the second, Install before the screenshot', () => {
+  assert.equal(PLUS_FREE, true); assert.equal(PLUS_TIERS, true, 'the tiers are on since the launch');
+  assert.equal(plusPlaced(), true, 'so the Plus button is placed again');
+  setPlusTiersForTests(false); assert.equal(plusPlaced(), false, 'Plus free without the tiers: no button'); setPlusTiersForTests(null);
   assert.match(toolbar, /!plusPlaced\(\)\s*\?\s*deck\('tools', 'LiquidityMapperFast', \[this\.#guide, this\.#author\], \[this\.#install\.root, this\.#shot, \.\.\.unhosted\]\)/);
   assert.match(toolbar, /:\s*deck\('tools', 'LiquidityMapperFast', \[this\.#plus, this\.#guide\], \[this\.#author, this\.#install\.root, this\.#shot, \.\.\.unhosted\]\)/, 'sold or tiered: as before');
   assert.match(toolbar, /tools\.classList\.toggle\('deck-tools-plus', plusPlaced\(\)\);/);

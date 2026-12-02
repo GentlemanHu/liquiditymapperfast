@@ -66,9 +66,16 @@ function host(hash: string, pathname = '/', search = '?coin=ETH'): ReturnHost & 
 const back = (hash: string, nonce: string | null = NONCE): ReturnType<typeof host> => host(hash, '/', `?coin=ETH${nonce === null ? '' : `&${ATTEMPT_PARAM}=${nonce}`}`);
 const reset = (): void => { setPlusTiersForTests(null); setPlusFreeForTests(null); none(); resetPatreonForTests(); };
 
-test('the switch table, PLUS_FREE true and PLUS_TIERS false (today): the live page unchanged', async () => {
+test('the shipped switches since the launch: PLUS_FREE and PLUS_TIERS both true (the tiers in force, never on sale)', () => {
   reset();
-  assert.equal(PLUS_FREE, true); assert.equal(PLUS_TIERS, false, 'the tiers are off until the launch');
+  assert.equal(PLUS_FREE, true); assert.equal(PLUS_TIERS, true, 'the tiers are on since the launch');
+  assert.equal(plusTiers(), true); assert.equal(plusPlaced(), true, 'the Plus button'); assert.equal(plusOnSale(), false);
+  reset();
+});
+
+test('the switch table, PLUS_FREE true and PLUS_TIERS false (the page before the launch): unchanged from 8bb51c43', async () => {
+  reset(); setPlusTiersForTests(false);
+  assert.equal(PLUS_FREE, true);
   assert.equal(plusTiers(), false); assert.equal(plusPlaced(), false, 'no Plus button'); assert.equal(plusOnSale(), false);
   for (const ent of [undefined, 0, 10]) {
     if (ent === undefined) none(); else holding(ent);
@@ -84,6 +91,7 @@ test('the switch table, PLUS_FREE true and PLUS_TIERS false (today): the live pa
   const h = host('#plus-claim=abcdefghijklmnopqrstuvwxyz');
   await takePatreonReturn({ host: h, post: async () => { throw new Error('not asked'); } });
   assert.deepEqual(h.replaced, []); assert.equal(h.location.hash, '#plus-claim=abcdefghijklmnopqrstuvwxyz'); assert.equal(patreonOutcome(), null);
+  reset();
 });
 
 test('the switch table, PLUS_TIERS true with no pass (ent 0): the Plus button is placed, the comparison is locked, the old Depth days closed', () => {
@@ -401,7 +409,7 @@ test('a renewal answering 403 membership_ended ends Plus here and says so, in pl
 });
 
 test('off the tiers a renewal behaves as at 8bb51c43: membership_ended and a bare replaced keep the pass, unverified; not_active ends it (Sol, P2-2)', async () => {
-  reset();
+  reset(); setPlusTiersForTests(false);
   assert.equal(plusTiers(), false);
   for (const error of ['membership_ended', 'replaced']) {
     const kept = plain(() => ({ status: 403, body: { error } })), pass = passWith('gift_aaaa', Date.now() + 2 * HOUR);
@@ -680,7 +688,7 @@ test('Addendum A: under the tiers below Plus\'s level the Depth history before t
     assert.deepEqual(asked.filter(a => !old(a.url) && a.url.includes('-history/') && a.pass), [], 'no free day goes with the pass');
     assert.ok(asked.some(a => a.url.includes(`/v1/plus/btc/trigger-history/${dayText(FREE)}.json`) && !a.pass), 'the stops\' free day, asked without it');
   }
-  reset();
+  reset(); setPlusTiersForTests(false);
   {
     const { asked, h } = await run('free');
     assert.equal(h.closedBefore(now), null, 'off the tiers (Plus free): nothing closed');
@@ -768,12 +776,11 @@ test('the toolbar holds the Plus button where Plus is placed (sold, or the tiers
   assert.match(toolbar, /\.\.\.\(plusPlaced\(\) \? \[this\.#plus\] : \[\]\), this\.#tour,/);
   assert.match(toolbar, /this\.#plus\.classList\.toggle\('on', plusLit\(\)\);/);
   assert.match(toolbar, /onclick: \(\) => \{ pressPlus\(this\.#plus\); \}/, 'it opens its panel on a click only');
-  reset(); assert.equal(plusPlaced(), false);
-  setPlusTiersForTests(true); assert.equal(plusPlaced(), true);
+  reset(); assert.equal(plusPlaced(), true, 'the tiers are on since the launch');
+  setPlusTiersForTests(false); assert.equal(plusPlaced(), false, 'Plus free without them: no button');
   reset();
 });
 
-/** A membership as the pop-up and the sheet read it, with the pass it holds (of level `ent`, or none), and its listeners. */
 /** A membership's stand-in: its state, the level its pass names (null: no pass; `gift`: a gift key's pass, which names none). */
 function member(state: 'none' | 'on' | 'checking' | 'ended', ent: number | null, why = '', gift = false) {
   const listeners = new Set<() => void>(), pass = ent === null ? null : gift ? passWith('gift_aaaa', Date.now() + 23 * HOUR) : passWith('patreon:4821193:0', Date.now() + 23 * HOUR, ent);

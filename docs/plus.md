@@ -6,17 +6,20 @@ store or buy can be (a copy of the code cannot remove a lock the server keeps).
 
 ## What is Plus today
 
-| Data | Who |
-| --- | --- |
-| The live liquidation levels of all traders (the stripe, the column, the phone's Liq tab) | free |
-| The levels' history in the Depth pane, today and the 7 UTC days before it | free |
-| The levels' history before that | Plus |
-| The levels of HyperTracker's +PnL traders, live and in the history: their liquidations (`/v1/plus/btc/liquidations-groups.json`, `liquidation-history-groups/<day>.json`), their stops and take profits (`triggers-groups.json`, `trigger-history-groups/<day>.json`, `trigger-history-groups-4h.json`) | Plus |
-| Stop and take-profit levels, live and in the history (`/v1/plus/btc/triggers.json`, `trigger-history/<day>.json`) | Plus |
-| The four-hour rollups a Depth view wider than 120 days reads (`/v1/plus/btc/*-4h.json`) | Plus |
-| Hyperliquid's lines in the Long/Short pane (2026-11-27): each HyperTracker snapshot's wallets and dollars long and short, for everyone and by HyperTracker's PnL and size bands (`/v1/plus/btc/long-short-history/<day>.json`, `long-short-history-4h.json`) | Plus (free while Plus is; without a pass the pane draws the exchanges' lines alone and offers nothing) |
+Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through Patreon, and included in the $100 "Inner Circle" tier
+(`config.ts` `PATREON`). The levels service's `Gate::Tiers` decides what a pass of level 10 opens; the page knows the rule to say it.
 
-Every path under `/v1/plus/` is paid, whatever the day.
+| What | Who |
+| --- | --- |
+| The live liquidation levels, every group on its own (Everyone, +PnL, −PnL), stops and take profits, Liquidations \| Stops (the stripe, the column, the phone's Liq tab) | free |
+| The levels' history in the Depth pane, today and the 7 UTC days before it, every family (liquidations, groups, stops and take profits) | free |
+| Hyperliquid's lines in the Long/Short pane | free |
+| Trader groups side by side: Everyone \| +PnL, +PnL \| −PnL, all three (the comparison lock, `liq-view.ts` `compareLocked`) | Plus |
+| The BTC liquidation-level history before the free days (today and the 7 UTC days before), and the four-hour rollups a view wider than 120 days reads (`/v1/plus/btc/*-4h.json`) | Plus |
+| The +PnL positions, on a computer (the Chart deck's "+PnL positions"): a dot per BTC position still open at its day's closing snapshot, at entry price and recorded opening minute, and a pane of the new positions per 6 hours; the +PnL traders' by default, the −PnL traders' and everyone's too (the levels service's `/v1/plus/btc/positions*` routes) | Plus |
+
+Before the launch (Plus free, 2026-11-24 to the launch) everything above was open to everyone, except the +PnL positions, which came with
+the tiers.
 
 ## What the levels show (one choice for the page)
 
@@ -282,15 +285,15 @@ short:
   page: `same-origin`), since a payment method's window has to answer the checkout that opened it. Not yet proved on the live site:
   make a sandbox purchase with PayPal there before selling.
 
-## The tiers (`PLUS_TIERS`, 2026-12-02, off until the launch)
+## The tiers (`PLUS_TIERS`, 2026-12-02, on since the launch)
 
 Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed in (`src/app/plus/patreon.ts`). `PLUS_TIERS` in
-`config.ts` (false) counts only while `PLUS_FREE` holds (`plusTiers`); `plusOnSale()` stays false in every state.
+`config.ts` (true since the launch) counts only while `PLUS_FREE` holds (`plusTiers`); `plusOnSale()` stays false in every state.
 
 | `PLUS_FREE` | `PLUS_TIERS` | The page |
 | --- | --- | --- |
-| true | false | As above: everything free, no Plus button |
-| true | true | The Plus button again; Patreon's login in the Plus panel, the presentation and the Plus page (no key box, no Paddle); the comparison lock and the older Depth history below level 10 |
+| true | false | The page before the launch: everything free, no Plus button, the Plus page "Free for now" |
+| true | true | Since the launch: the Plus button again; Patreon's login in the Plus panel, the presentation and the Plus page (no key box, no Paddle); the comparison lock and the older Depth history below level 10 |
 | false | any | The old Paddle states |
 
 - **The level.** A pass carries `ent` (0 none, 10 Plus, 100 the $100 tier and the owner); `plusEnt()` is the level of the good pass in force,
@@ -428,8 +431,16 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   Coins: the files carry no mark, so in coin units the inspector leaves the value out. `scripts/positions-mock.mts` serves made-up files
   (`scripts/positions-fixture.mts`) on the five routes, with the pass and through a link (`--link ok`, `refuse`, `404` as the service
   answers until its link build, `off`), for local work.
-- **The launch:** set `PLUS_TIERS` to true, with the levels service's `plus_tiers` and the Worker's Patreon routes. `PLUS_API` already names
-  the Worker.
+- **The launch words** (wave 2). Under the tiers the Plus page and the presentation say "$10 a month through Patreon", name the three
+  things Plus adds (the whole BTC liquidation-level history, trader groups side by side, and the +PnL positions, named as the Chart deck's
+  button; no section for stops and take profits, which are free), give the offer with the Inner Circle tier and a "Join on Patreon" link to
+  the membership page (a new tab, on the visitor's click) beside "Already a member?" and the login, and list what stays free; the foot says
+  payments and refunds are Patreon's. Off the tiers the app's words are those of Plus free ("Free for now"). The About panel, the toolbar's
+  Plus tip and the help say the split in either state. The terms, privacy and refund pages, the guide's Plus section and the README
+  describe Patreon whatever the switch: rolling back means reverting the launch, not `PLUS_TIERS` alone. The three pages' dates read
+  `{LAUNCH DATE}` until it is written in.
+- **The launch:** `PLUS_TIERS` is true, with the levels service's `plus_tiers` and positions routes and the Worker's Patreon routes
+  (member-list levels, b0fbb90). `PLUS_API` already names the Worker. Purge the history paths at Cloudflare, or wait the old copies' lifetime.
 
 ## Putting Plus on sale
 

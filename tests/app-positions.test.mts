@@ -114,9 +114,9 @@ test('a dots file: fields by the names its row gives, rows that cannot be placed
 
 // ---- the switch states -----------------------------------------------------------------------------------------------------------------
 
-test('the switch: hidden without the tiers (today\'s page), the Plus mark below level 10, a member\'s on and off', () => {
-  assert.equal(PLUS_TIERS, false, 'the tiers are off until the launch');
-  assert.equal(plusTiers(), false);
+test('the switch: hidden without the tiers (the page before the launch), the Plus mark below level 10, a member\'s on and off', () => {
+  assert.equal(PLUS_TIERS, true, 'the tiers are on since the launch');
+  assert.equal(plusTiers(), true);
   for (const ent of [0, 10, 100]) for (const on of [false, true]) assert.equal(positionsSwitch({ tiers: false, service: true, phone: false, ent, on }), 'hidden');
   assert.equal(positionsSwitch({ tiers: true, service: false, phone: false, ent: 10, on: true }), 'hidden', 'no levels service to read from');
   assert.equal(positionsSwitch({ tiers: true, service: true, phone: true, ent: 10, on: true }), 'hidden', 'a phone leaves the layer out');
@@ -1095,9 +1095,9 @@ test('the positions\' strings are in every pack, natural and with their placehol
   }
 });
 
-test('the tiers on, for the tests that set them: the switch follows plusTiers', () => {
-  setPlusTiersForTests(true);
-  try { assert.equal(plusTiers(), true); } finally { setPlusTiersForTests(null); }
-  assert.equal(plusTiers(), false);
+test('the tiers off, for the tests that set them: the switch follows plusTiers (on since the launch)', () => {
+  setPlusTiersForTests(false);
+  try { assert.equal(plusTiers(), false); } finally { setPlusTiersForTests(null); }
+  assert.equal(plusTiers(), true);
 });
 

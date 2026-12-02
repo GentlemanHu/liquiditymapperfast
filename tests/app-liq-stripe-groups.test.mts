@@ -20,6 +20,10 @@ import { initialState, type AppState } from '../src/app/store.ts';
 import { plus } from '../src/app/plus/pass.ts';
 import type { InfoLine } from '../src/app/infobox.ts';
 import { BTC } from '../src/shared/coins.ts';
+import { setPlusTiersForTests } from '../src/app/plus/config.ts';
+
+// The page as before the tiers (Plus free, no comparison lock): the lock under the tiers, on since the launch, is plus-tiers.test.mts.
+setPlusTiersForTests(false);
 
 const MIN = 60_000, DAY = 86_400_000;
 const AS_OF = Date.UTC(2026, 10, 15, 11, 25);

@@ -295,7 +295,7 @@ Two optional hosted services supply what an unassisted browser tab cannot fetch 
 1. **History service**: records BTC order books (so the heatmap opens with hours already filled before you arrive) plus flow, liquidations, and open interest for BTC and 20 additional high-volume coins.
 2. **Levels service**: serves Hyperliquid BTC liquidation levels, stop-loss and take-profit clusters, and trader cohort snapshots.
 
-**Plus status — currently free for now:** everything stored by the site's servers (full liquidation-level history in the Depth pane beyond 7 days, 4-hour rollups, Hyperliquid Long/Short cohort lines, **+PnL** / **−PnL** splits, and stop / take-profit levels) is open to everyone with no key, account, or payment required while Plus is free. If paid Plus is enabled later to fund server costs, **every feature computed in your browser from public exchange feeds stays permanently free and open source**. See [docs/plus.md](docs/plus.md).
+**Plus**, an optional paid part ($10 a month through Patreon), pays for them. It opens the BTC liquidation-level history from before today and the previous seven UTC days, trader groups side by side, and the +PnL positions on the chart. **Every feature computed in your browser from public exchange feeds stays permanently free and open source.** See [docs/plus.md](docs/plus.md).
 
 ---
 
