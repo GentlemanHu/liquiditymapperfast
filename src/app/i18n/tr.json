@@ -3809,7 +3809,7 @@
  "Side by side is part of Plus: {what}": "Yan yana görünüm Plus'a dahil: {what}",
  "Log in with Patreon": "Patreon ile giriş yap",
  "Logging in with Patreon…": "Patreon ile giriş yapılıyor…",
- "No Plus tier on this Patreon account.": "Bu Patreon hesabında Plus kademesi yok.",
+ "No Plus tier on this Patreon account. Joined just now? Log in again in a minute.": "Bu Patreon hesabında Plus kademesi yok. Yeni mi katıldınız? Bir dakika sonra yeniden giriş yapın.",
  "Patreon login cancelled.": "Patreon ile giriş iptal edildi.",
  "The Patreon login could not be finished. Log in again.": "Patreon ile giriş tamamlanamadı. Yeniden giriş yapın.",
  "Your Patreon membership no longer includes Plus.": "Patreon üyeliğiniz artık Plus'ı kapsamıyor.",
@@ -3834,5 +3834,6 @@
  "Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and the last {n} days of Depth history.": "Geri kalan her şey ücretsiz kalır: harita ve araçları, stoplar ve kâr al emirleriyle canlı seviyeler, her trader grubu tek başına ve Derinlik geçmişinin son {n} günü.",
  "The map needs no account": "Harita için hesap gerekmez",
  "Cancel anytime on Patreon": "Patreon'da istediğiniz zaman iptal",
- "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "Sayfayla ilgili sorular: {email}. Ödemeleri ve iadeleri Patreon kendi koşullarına göre yürütür."
+ "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "Sayfayla ilgili sorular: {email}. Ödemeleri ve iadeleri Patreon kendi koşullarına göre yürütür.",
+ "Remove this key from this browser? Nothing changes on Patreon.": "Bu anahtar bu tarayıcıdan kaldırılsın mı? Patreon'da hiçbir şey değişmez."
 }

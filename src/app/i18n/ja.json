@@ -3629,7 +3629,7 @@
  "Side by side is part of Plus: {what}": "並べて比べるには Plus が必要：{what}",
  "Log in with Patreon": "Patreon でログイン",
  "Logging in with Patreon…": "Patreon でログインしています…",
- "No Plus tier on this Patreon account.": "この Patreon アカウントには Plus のティアがありません。",
+ "No Plus tier on this Patreon account. Joined just now? Log in again in a minute.": "この Patreon アカウントには Plus のティアがありません。参加したばかりですか？1 分ほどしてからもう一度ログインしてください。",
  "Patreon login cancelled.": "Patreon でのログインはキャンセルされました。",
  "The Patreon login could not be finished. Log in again.": "Patreon でのログインを完了できませんでした。もう一度ログインしてください。",
  "Your Patreon membership no longer includes Plus.": "あなたの Patreon メンバーシップには Plus が含まれなくなりました。",
@@ -3654,5 +3654,6 @@
  "Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and the last {n} days of Depth history.": "それ以外はすべて無料のままです。マップとツール、ストップと利益確定を含むライブのレベル、各トレーダーグループの単独表示、そしてデプス履歴の直近 {n} 日分です。",
  "The map needs no account": "マップにアカウントは不要",
  "Cancel anytime on Patreon": "Patreon でいつでも解約可能",
- "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "ページについてのご質問：{email}。支払いと返金は、Patreon が自社の規約に沿って扱います。"
+ "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "ページについてのご質問：{email}。支払いと返金は、Patreon が自社の規約に沿って扱います。",
+ "Remove this key from this browser? Nothing changes on Patreon.": "このブラウザーからこのキーを削除しますか？Patreon では何も変わりません。"
 }

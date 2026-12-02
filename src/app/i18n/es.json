@@ -3879,7 +3879,7 @@
  "Side by side is part of Plus: {what}": "La vista lado a lado es de Plus: {what}",
  "Log in with Patreon": "Iniciar sesión con Patreon",
  "Logging in with Patreon…": "Iniciando sesión con Patreon…",
- "No Plus tier on this Patreon account.": "Esta cuenta de Patreon no tiene un nivel con Plus.",
+ "No Plus tier on this Patreon account. Joined just now? Log in again in a minute.": "Esta cuenta de Patreon no tiene un nivel con Plus. ¿Te acabas de unir? Vuelve a iniciar sesión dentro de un minuto.",
  "Patreon login cancelled.": "Inicio de sesión con Patreon cancelado.",
  "The Patreon login could not be finished. Log in again.": "No se pudo completar el inicio de sesión con Patreon. Vuelve a iniciar sesión.",
  "Your Patreon membership no longer includes Plus.": "Tu membresía de Patreon ya no incluye Plus.",
@@ -3904,5 +3904,6 @@
  "Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and the last {n} days of Depth history.": "Todo lo demás sigue siendo gratis: el mapa y sus herramientas, los niveles en vivo con stops y take profits, cada grupo de traders por separado y los últimos {n} días del historial de Profundidad.",
  "The map needs no account": "El mapa no necesita cuenta",
  "Cancel anytime on Patreon": "Cancela cuando quieras en Patreon",
- "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "Preguntas sobre la página: {email}. Los pagos y los reembolsos los gestiona Patreon, según sus propias condiciones."
+ "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "Preguntas sobre la página: {email}. Los pagos y los reembolsos los gestiona Patreon, según sus propias condiciones.",
+ "Remove this key from this browser? Nothing changes on Patreon.": "¿Quitar esta clave de este navegador? En Patreon no cambia nada."
 }

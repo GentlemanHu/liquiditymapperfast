@@ -297,9 +297,11 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   login expired; 403 `forbidden_origin` says that a Patreon login works only on liquiditymapper.com; 415 `unsupported_media_type` and 400
   `wrong_host` are faults of the site's own and say so with the support address (`wrong_host`'s `claim` address is never followed); 503
   `upstream` (Retry-After 300) says Patreon could not be checked just now, to try again in a few minutes, and keeps any pass in force. A
-  claim whose pass is below level 10 is kept too and says "No Plus tier on this Patreon account": the Worker takes levels from the creator's
-  member list (b0fbb90), so that key renews to the member's level once the list has them, and a later renewal may light Plus without a new
-  login. A pass naming level 0 reads as no Plus tier; a gift key's, naming none, as a key that no longer opens Plus. What came of it is said
+  claim whose pass is below level 10 is kept too and says "No Plus tier on this Patreon account. Joined just now? Log in again in a minute.":
+  the Worker takes levels from the creator's member list (b0fbb90), so that key renews to the member's level once the list has them, and a
+  login again makes the Worker look once more for a member who just joined (level-0 passes keep their normal life). A pass naming level 0
+  reads as no Plus tier; a gift key's, naming none, as a key that no longer opens Plus; either can be removed from the panel like any key,
+  asked first ("Nothing changes on Patreon"). What came of it is said
   where the visitor looks (the panel, the
   presentation's access card, the Plus page); nothing opens by itself, and no date is said (the Worker's paid end is only the pass's, a day at
   most). A membership this browser could not store says "Plus is on in this tab only" on every surface, read from the membership in force

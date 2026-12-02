@@ -3815,7 +3815,7 @@
  "Side by side is part of Plus: {what}": "Nebeneinander gehört zu Plus: {what}",
  "Log in with Patreon": "Mit Patreon anmelden",
  "Logging in with Patreon…": "Anmeldung mit Patreon läuft …",
- "No Plus tier on this Patreon account.": "Dieses Patreon-Konto hat keine Plus-Stufe.",
+ "No Plus tier on this Patreon account. Joined just now? Log in again in a minute.": "Dieses Patreon-Konto hat keine Plus-Stufe. Gerade erst beigetreten? Melde dich in einer Minute erneut an.",
  "Patreon login cancelled.": "Anmeldung mit Patreon abgebrochen.",
  "The Patreon login could not be finished. Log in again.": "Die Anmeldung mit Patreon konnte nicht abgeschlossen werden. Melde dich erneut an.",
  "Your Patreon membership no longer includes Plus.": "Deine Patreon-Mitgliedschaft enthält Plus nicht mehr.",
@@ -3840,5 +3840,6 @@
  "Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and the last {n} days of Depth history.": "Alles andere bleibt kostenlos: die Karte und ihre Werkzeuge, die Live-Niveaus mit Stops und Take-Profits, jede Trader-Gruppe für sich und die letzten {n} Tage des Tiefe-Verlaufs.",
  "The map needs no account": "Die Karte braucht kein Konto",
  "Cancel anytime on Patreon": "Jederzeit bei Patreon kündbar",
- "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "Fragen zur Seite: {email}. Zahlungen und Erstattungen wickelt Patreon nach seinen eigenen Bedingungen ab."
+ "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "Fragen zur Seite: {email}. Zahlungen und Erstattungen wickelt Patreon nach seinen eigenen Bedingungen ab.",
+ "Remove this key from this browser? Nothing changes on Patreon.": "Diesen Schlüssel aus diesem Browser entfernen? Bei Patreon ändert sich nichts."
 }

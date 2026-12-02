@@ -26,13 +26,17 @@ test('the pages a visitor reads say Plus is a membership on Patreon, which takes
   assert.match(terms, /Plus, the paid part, is a membership on Patreon/);
   assert.match(terms, /<a href="https:\/\/www\.patreon\.com\/c\/KarlNiebuhr\/membership">/);
   assert.match(terms, /Logging in with Patreon tells this site which Patreon account you use and whether its tier includes Plus\./);
-  assert.match(terms, /Patreon takes the payments for Plus, adds any tax that applies, and handles refunds under its own terms/);
+  assert.match(terms, /Patreon takes the payments for Plus and handles tax and refunds under its own terms/);
+  assert.match(terms, /it takes effect at their next payment at the earliest\./);
   // The rule the data credit's section points to ("as above") stays, as that section does.
   assert.match(terms, /<li>Plus is for your own reading of the charts\. Copying its files in bulk, republishing them or building a service from them is not allowed\.<\/li>/);
   assert.match(terms, /<h2 id="data-credit">Using the page's data in your own site or app<\/h2>/);
   assert.match(refunds, /Patreon takes the payments and handles refunds under its own terms/);
-  assert.match(privacy, /a short-lived one on plus\.liquiditymapper\.com while you log in to Plus with Patreon/);
-  assert.match(privacy, /keeps a key derived from your Patreon user id, and the list of paying members as keyed hashes of their Patreon ids/);
+  assert.match(privacy, /except short-lived ones on plus\.liquiditymapper\.com while you log in to Plus with Patreon/);
+  assert.match(privacy, /keeps the list of paying members as keyed hashes of their Patreon user ids, each with its tier, and, only if a key is ever revoked, a record that ends that key\./);
+  assert.match(privacy, /While a login completes, it holds a sealed note of it for two minutes\./);
+  assert.match(privacy, /Your browser keeps your key and its pass; both carry your Patreon user id \(a number\), and neither holds your name or email\./);
+  assert.match(privacy, /sets short-lived cookies on plus\.liquiditymapper\.com that tie the login to your browser; they serve that login only\./);
   assert.match(privacy, /It keeps no names, emails or payment details\./);
   assert.match(privacy, /On patreon\.com, Patreon's own privacy policy applies\./);
   assert.match(privacy, /<h2>What is counted<\/h2>/, 'what is counted stays');

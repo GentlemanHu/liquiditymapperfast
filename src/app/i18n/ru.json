@@ -3933,7 +3933,7 @@
  "Side by side is part of Plus: {what}": "Сравнение бок о бок — в Plus: {what}",
  "Log in with Patreon": "Войти через Patreon",
  "Logging in with Patreon…": "Входим через Patreon…",
- "No Plus tier on this Patreon account.": "У этого аккаунта Patreon нет уровня Plus.",
+ "No Plus tier on this Patreon account. Joined just now? Log in again in a minute.": "У этого аккаунта Patreon нет уровня Plus. Только что вступили? Войдите снова через минуту.",
  "Patreon login cancelled.": "Вход через Patreon отменён.",
  "The Patreon login could not be finished. Log in again.": "Не удалось завершить вход через Patreon. Войдите снова.",
  "Your Patreon membership no longer includes Plus.": "Ваше членство в Patreon больше не включает Plus.",
@@ -3958,5 +3958,6 @@
  "Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and the last {n} days of Depth history.": "Всё остальное остаётся бесплатным: карта и её инструменты, живые уровни со стопами и тейк-профитами, каждая группа трейдеров по отдельности и последние {n} дней истории «Глубины».",
  "The map needs no account": "Для карты не нужен аккаунт",
  "Cancel anytime on Patreon": "Отменить можно в любой момент на Patreon",
- "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "Вопросы о странице: {email}. Платежами и возвратами занимается Patreon по своим условиям."
+ "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "Вопросы о странице: {email}. Платежами и возвратами занимается Patreon по своим условиям.",
+ "Remove this key from this browser? Nothing changes on Patreon.": "Убрать этот ключ из этого браузера? На Patreon ничего не изменится."
 }

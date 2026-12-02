@@ -3879,7 +3879,7 @@
  "Side by side is part of Plus: {what}": "L'affiancamento fa parte di Plus: {what}",
  "Log in with Patreon": "Accedi con Patreon",
  "Logging in with Patreon…": "Accesso con Patreon in corso…",
- "No Plus tier on this Patreon account.": "Questo account Patreon non ha un livello Plus.",
+ "No Plus tier on this Patreon account. Joined just now? Log in again in a minute.": "Questo account Patreon non ha un livello Plus. Ti sei appena iscritto? Accedi di nuovo tra un minuto.",
  "Patreon login cancelled.": "Accesso con Patreon annullato.",
  "The Patreon login could not be finished. Log in again.": "Non è stato possibile completare l'accesso con Patreon. Accedi di nuovo.",
  "Your Patreon membership no longer includes Plus.": "La tua iscrizione a Patreon non include più Plus.",
@@ -3904,5 +3904,6 @@
  "Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and the last {n} days of Depth history.": "Tutto il resto rimane gratuito: la mappa e i suoi strumenti, i livelli in tempo reale con stop e take profit, ogni gruppo di trader da solo e gli ultimi {n} giorni dello storico della Profondità.",
  "The map needs no account": "La mappa non richiede un account",
  "Cancel anytime on Patreon": "Disdici quando vuoi su Patreon",
- "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "Domande sulla pagina: {email}. Pagamenti e rimborsi sono gestiti da Patreon, secondo i suoi termini."
+ "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "Domande sulla pagina: {email}. Pagamenti e rimborsi sono gestiti da Patreon, secondo i suoi termini.",
+ "Remove this key from this browser? Nothing changes on Patreon.": "Rimuovere questa chiave da questo browser? Su Patreon non cambia nulla."
 }

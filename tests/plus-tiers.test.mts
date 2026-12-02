@@ -235,7 +235,7 @@ test('a claim is POSTed once and kept exactly as a key typed in; no Plus tier, a
   zero.m.accept(grantOf(KEY_A, exp));
   assert.deepEqual(await claimPatreon(code, { member: zero.m, post: zero.post }), { kind: 'none' });
   assert.equal(zero.m.key, PATREON_KEY, 'the Patreon key is kept'); assert.equal(plusEnt(undefined, zero.m), 0);
-  assert.deepEqual(patreonNow(zero.m).status, { tone: 'plain', text: 'No Plus tier on this Patreon account.' }, 'its pass names a level: not "no longer"');
+  assert.deepEqual(patreonNow(zero.m).status, { tone: 'plain', text: 'No Plus tier on this Patreon account. Joined just now? Log in again in a minute.' }, 'its pass names a level: not "no longer"; a member who just joined logs in again');
   assert.equal(patreonNow(zero.m).said, null, 'said once, not twice');
   assert.equal(patreonNow(zero.m).login, true, 'the login stays offered (another account, or a payment the list has now)');
   zero.m.pass();
@@ -411,7 +411,7 @@ test('the way back from Patreon under the tiers: the fragment and the nonce take
     await takePatreonReturn({ host: back(fragment), member: m, post: async () => { throw new Error('not asked'); }, session: tab(Date.now()) });
     assert.deepEqual(patreonOutcome(), { kind: 'error', text: 'The Patreon login could not be finished. Log in again.' }, fragment);
   }
-  assert.deepEqual(patreonView({ standing: 'none', why: '', unverified: false }, { kind: 'none' }).said, { tone: 'plain', text: 'No Plus tier on this Patreon account.' });
+  assert.deepEqual(patreonView({ standing: 'none', why: '', unverified: false }, { kind: 'none' }).said, { tone: 'plain', text: 'No Plus tier on this Patreon account. Joined just now? Log in again in a minute.' });
   assert.equal(patreonView({ standing: 'none', why: '', unverified: false }, { kind: 'claiming' }).login, false, 'no second login while one is finished');
   assert.equal(patreonView({ standing: 'on', why: '', unverified: false }, null).login, false, 'no login while Plus is on');
   // An old key being checked or failing to renew: the login is offered beside it (Sol, P2-5).
@@ -759,7 +759,7 @@ test('the Plus panel under the tiers: Patreon\'s login where the key was, no key
     };
     // No key, a gift key (no level), a Patreon key whose account has no Plus tier yet (level 0), an ended Patreon membership: the login, never a
     // key field.
-    for (const [m, ent, said] of [[member('none', null), 0, null], [member('on', 0, '', true), 0, 'Your key no longer opens Plus.'], [member('on', 0), 0, 'No Plus tier on this Patreon account.'],
+    for (const [m, ent, said] of [[member('none', null), 0, null], [member('on', 0, '', true), 0, 'Your key no longer opens Plus.'], [member('on', 0), 0, 'No Plus tier on this Patreon account. Joined just now? Log in again in a minute.'],
       [member('ended', null, 'membership_ended'), 0, 'Your Patreon membership no longer includes Plus.']] as const) {
       const { body, destroy } = mount(m, ent);
       assert.ok(body.querySelector('.pt-login'), `${m.state}: the login`);
@@ -767,6 +767,19 @@ test('the Plus panel under the tiers: Patreon\'s login where the key was, no key
       assert.equal(body.querySelector('.pt-status')?.textContent ?? null, said);
       destroy();
     }
+    // A key below Plus's level (a Patreon account without a Plus tier, a gift key) is removed like any other: asked first, nothing changes on
+    // Patreon (coordinator, 2026-12-02).
+    for (const below of [member('on', 0), member('on', 0, '', true)]) {
+      const { body, destroy } = mount(below, 0);
+      body.querySelector('[data-focus="remove"]')!.click();
+      assert.equal(body.querySelector('.pp-confirm p')!.textContent, 'Remove this key from this browser? Nothing changes on Patreon.');
+      assert.ok(body.querySelector('.pt-login'), 'the login stays beside it');
+      body.querySelector('[data-focus="remove-yes"]')!.click();
+      assert.equal(below.forgot, 1);
+      destroy();
+    }
+    assert.deepEqual(popView({ state: 'none', until: null, key: null, unverified: false }, { mode: 'idle', revealed: null, removed: false }, true).actions, [], 'no key: nothing to remove');
+    assert.deepEqual(popView({ state: 'ended', until: null, key: null, unverified: false }, { mode: 'idle', revealed: null, removed: false }, true).actions, [], 'ended: the login, no Remove');
     // Plus on (level 10): no login, no key; Remove asks, and while it asks where Plus stands is still said.
     const m = member('on', 10), { body, destroy } = mount(m, 10);
     assert.equal(body.querySelector('.pt-login'), null); assert.equal(body.querySelector('.pp-key'), null);
@@ -1139,4 +1152,27 @@ test('off the tiers the presentation reads the membership\'s state once a drawin
     openSheet(opener as unknown as HTMLElement, m as never);
     assert.equal(reads, 1);
   } finally { closeSheet(); globalThis.fetch = saved; done(); reset(); }
+});
+
+test('an IDB-mode renewal the Worker answers 503 upstream (Patreon not checked) keeps the pass through the database and says why (Worker b0fbb90)', async () => {
+  reset(); setPlusTiersForTests(true);
+  try {
+    const b = browser(), a = b.open();
+    await until(() => a.mode === 'idb');
+    await readSeed(new PlusDb(b.idb.factory));
+    const cap = await a.capture();
+    assert.ok(cap !== null && typeof cap !== 'number');
+    assert.equal(await a.acceptIf(cap, { key: PATREON_KEY, pass: passWith('patreon:1:0', NOW + 2 * HOUR, 10), until: 0 }), 'kept');
+    const server = slowPost(), x = b.open({ post: server.post });
+    await until(() => x.mode === 'idb' && x.key === PATREON_KEY);
+    x.pass();
+    await until(() => server.asked.length === 1);
+    server.asked[0]!.answer({ status: 503, body: { error: 'upstream' }, retryAfter: 300 });
+    await until(() => x.unverified);
+    assert.equal(x.unverifiedWhy, 'upstream');
+    assert.equal(x.state, 'on', 'the pass is kept'); assert.equal(plusEnt(undefined, x), 10);
+    assert.equal(x.key, PATREON_KEY);
+    x.pass();
+    assert.equal(server.asked.length, 1, 'not asked again before the wait it named');
+  } finally { reset(); }
 });

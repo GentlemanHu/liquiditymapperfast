@@ -3629,7 +3629,7 @@
  "Side by side is part of Plus: {what}": "나란히 보기는 Plus 기능: {what}",
  "Log in with Patreon": "Patreon으로 로그인",
  "Logging in with Patreon…": "Patreon으로 로그인하는 중…",
- "No Plus tier on this Patreon account.": "이 Patreon 계정에는 Plus 등급이 없습니다.",
+ "No Plus tier on this Patreon account. Joined just now? Log in again in a minute.": "이 Patreon 계정에는 Plus 등급이 없습니다. 방금 가입했나요? 1분 뒤에 다시 로그인하세요.",
  "Patreon login cancelled.": "Patreon 로그인이 취소되었습니다.",
  "The Patreon login could not be finished. Log in again.": "Patreon 로그인을 완료하지 못했습니다. 다시 로그인하세요.",
  "Your Patreon membership no longer includes Plus.": "Patreon 멤버십에 더 이상 Plus가 포함되지 않습니다.",
@@ -3654,5 +3654,6 @@
  "Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and the last {n} days of Depth history.": "그 밖의 모든 것은 계속 무료입니다. 지도와 도구, 손절과 익절을 포함한 실시간 레벨, 각 트레이더 그룹 단독 보기, 그리고 뎁스 기록의 최근 {n}일분입니다.",
  "The map needs no account": "지도는 계정이 필요 없음",
  "Cancel anytime on Patreon": "Patreon에서 언제든 해지 가능",
- "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "페이지에 관한 문의: {email}. 결제와 환불은 Patreon이 자체 약관에 따라 처리합니다."
+ "Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.": "페이지에 관한 문의: {email}. 결제와 환불은 Patreon이 자체 약관에 따라 처리합니다.",
+ "Remove this key from this browser? Nothing changes on Patreon.": "이 브라우저에서 이 키를 삭제할까요? Patreon에서는 아무것도 바뀌지 않습니다."
 }

@@ -78,15 +78,16 @@ export function popView(m: { state: PlusState; until: number | null; key: string
  * The pop-up under the tiers: Patreon's login says where the membership stands (a key whose pass is below Plus's level reads as no Plus) and
  * offers the login; under it Remove from this browser while Plus is on (asked first: the Patreon membership is not touched), Try again while
  * Plus could not be verified, and Try again for a membership this tab could not store. No key is shown, replaced or typed. A Remove this tab
- * could not store says so, with the login beside it (Sol r2, P3-5: the tab holds no Plus then).
+ * could not store says so, with the login beside it (Sol r2, P3-5: the tab holds no Plus then). A key whose pass is below Plus's level (a
+ * Patreon account without a Plus tier, a gift key) can be removed like any other, nothing changing on Patreon.
  */
 function tierPopView(m: { state: PlusState; until: number | null; unverified: boolean; unstored?: boolean; saveFailed?: boolean; ent?: number }, ui: PopUi): PopView {
   const standing = tierStanding(m.state, m.ent ?? 0), notes = m.unstored && m.saveFailed ? [t('Plus could not be saved in this browser just now.')] : [];
   const save: PopAction[] = m.unstored && m.saveFailed && ui.mode === 'idle' ? ['save'] : [];
   if (m.state === 'none' && m.unstored === true) return { status: { tone: 'error', text: t('Removed in this tab only: this browser still keeps the key.') }, key: null, actions: save, confirm: null, entry: false, notes, patreon: true };
-  if (standing === 'on') {
-    return { status: null, key: null, actions: ui.mode === 'confirm' ? ['remove-yes', 'remove-no'] : [...save, 'remove'],
-      confirm: ui.mode === 'confirm' ? t('Remove Plus from this browser? Your Patreon membership stays as it is.') : null, entry: false, notes, patreon: true };
+  if (standing === 'on' || standing === 'below') {
+    const ask = standing === 'on' ? t('Remove Plus from this browser? Your Patreon membership stays as it is.') : t('Remove this key from this browser? Nothing changes on Patreon.');
+    return { status: null, key: null, actions: ui.mode === 'confirm' ? ['remove-yes', 'remove-no'] : [...save, 'remove'], confirm: ui.mode === 'confirm' ? ask : null, entry: false, notes, patreon: true };
   }
   return { status: null, key: null, actions: standing === 'checking' && m.unverified ? [...save, 'retry'] : save, confirm: null, entry: false, notes, patreon: true };
 }

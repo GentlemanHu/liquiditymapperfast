@@ -344,7 +344,8 @@ export interface PatreonView {
  * a page served from this computer (`loopback`) says where the login works.
  */
 export function patreonView(m: { standing: TierStanding; why: string; unverified: boolean; unstored?: boolean; loopback?: boolean; levelled?: boolean; upstream?: boolean }, last: PatreonOutcome | null): PatreonView {
-  const noTier = t('No Plus tier on this Patreon account.');
+  // A member who joined a moment ago is not in the Worker's member list yet: a login again makes it look once more (coordinator, 2026-12-02).
+  const noTier = t('No Plus tier on this Patreon account. Joined just now? Log in again in a minute.');
   // Below Plus's level: a Patreon login's key (its pass names a level: the member list does not hold a Plus tier for it yet), or a gift key's.
   const status: PatreonView['status'] = m.standing === 'on' ? { tone: 'ok', text: m.unstored ? t('Plus is on in this tab only.') : onText(null) }
     : m.standing === 'below' ? { tone: 'plain', text: m.levelled ? noTier : t('Your key no longer opens Plus.') }
