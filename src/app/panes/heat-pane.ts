@@ -465,6 +465,8 @@ export class HeatPane {
   candleColor: (t: number) => string = () => '';
   /** The scripts placed on the map draw here, over the candles and the lines, in the map's price and time (set by the Scripts pane). */
   scriptLayer: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
+  /** The +PnL positions' dots (positions/, set by the page under the tiers only): drawn first on the overlay, over the heatmap and under everything else, so the candles stay crisp in front. */
+  positionsLayer: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
   /**
    * The drawing tools (draw/controller.ts, set by the page): their drawings are painted over the scripts, what belongs to editing on a canvas
    * of their own above the map (left out of a screenshot), and the pointer goes to them first.
@@ -1590,6 +1592,8 @@ export class HeatPane {
     ctx.setTransform(this.#dpr, 0, 0, this.#dpr, this.#dpr * left, 0);
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
+    // The +PnL positions (under the tiers, while on): over the heatmap, under everything else drawn on it, the candles crisp in front.
+    this.positionsLayer?.(ctx, pw, ph);
     // grid
     ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.fillStyle = p.muted;
     const pStep = niceStep(v.p1 - v.p0, ph / 46);

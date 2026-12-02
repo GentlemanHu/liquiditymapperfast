@@ -646,7 +646,8 @@ test('nothing opens Plus by itself: every call of togglePlus, pressPlus, seePlus
   };
   for (const name of ['togglePlus', 'pressPlus', 'seePlus', 'startPatreon']) reached(name, 0);
   // The callers known today, so that the test cannot pass by finding none.
-  for (const want of ['pressPlus ← toolbar.ts', 'togglePlus ← panes/lower-panes.ts', 'togglePlus ← panes/liq-pane.ts', 'locked ← levels-control.ts', '#press ← panes/liq-pane.ts', 'startPatreon ← plus/patreon.ts', 'see ← plus/panel.ts']) {
+  for (const want of ['pressPlus ← toolbar.ts', 'togglePlus ← panes/lower-panes.ts', 'togglePlus ← panes/liq-pane.ts', 'locked ← levels-control.ts', '#press ← panes/liq-pane.ts', 'startPatreon ← plus/patreon.ts', 'see ← plus/panel.ts',
+    'togglePlus ← positions/toggle.ts', 'togglePlus ← panes/positions-pane.ts']) {
     assert.ok(traced.includes(want), `${want} not traced: ${traced.join(', ')}`);
   }
   // The return from Patreon calls none of them: what it came to waits for the visitor to look.

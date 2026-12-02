@@ -1,0 +1,147 @@
+/**
+ * The inspector of a 6-hour block of the +PnL positions (hovered or pinned in the pane): its UTC time, the leading side in words and in that
+ * side's colour, the positions seen open in the block and still open per side with their value, and a small histogram of the entry prices
+ * of those still open (shorts left, longs right) with the price now. A page element in the top layer (as the hover card), placed over the map
+ * beside the block's time and kept clear of the map's right edge, where the liquidation column stands. A pinned one takes the pointer (its
+ * Close button); a hovered one lets it through.
+ */
+import { el } from '../dom.ts';
+import { language, t } from '../i18n.ts';
+import { fixedFormat } from '../format.ts';
+import { amount, inCoins } from '../units.ts';
+import type { Palette } from '../theme.ts';
+import { pixelRatio } from '../pixel-ratio.ts';
+import type { BlockBar, Histogram, Lead } from './model.ts';
+
+const two = (n: number): string => String(n).padStart(2, '0');
+const hhmm = (t: number): string => { const d = new Date(t); return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+/** A block's day as the language writes it, on UTC (the blocks are UTC's): "Mon, Nov 30", "Mo., 30. Nov.". */
+export function utcDay(t: number): string {
+  const code = language();
+  let f = dayFormats.get(code);
+  if (!f) { try { f = new Intl.DateTimeFormat(code, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } catch { f = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); } dayFormats.set(code, f); }
+  return f.format(new Date(t));
+}
+/** "Mon, Nov 30 · 18:00–00:00 UTC". */
+export const blockTime = (b: Pick<BlockBar, 'start' | 'end'>): string => `${utcDay(b.start)} · ${hhmm(b.start)}–${hhmm(b.end)} UTC`;
+export const countText = (n: number): string => fixedFormat(0).format(Math.round(n));
+
+/** Where "still open" is counted for a block: at its day's end, or today at the latest snapshot (its time, UTC). */
+export function cutoffNote(b: Pick<BlockBar, 'provisional' | 'anchor'>): string {
+  return b.provisional ? t('Still open: at the latest snapshot, {time} UTC.', { time: hhmm(b.anchor.asOf) }) : t('Still open: at the day\'s end, 00:00 UTC.');
+}
+/** Where the price now stands against a histogram's entries, in words, or null when it is among them (the line says it then). */
+export function nowWhere(h: Pick<Histogram, 'lo' | 'hi'>, price: number): string | null {
+  if (!(price > 0) || (price > h.lo && price < h.hi)) return null;
+  const at = fixedFormat(0).format(Math.round(price));
+  return price >= h.hi ? t('Price now, {price}: above these entries', { price: at }) : t('Price now, {price}: below these entries', { price: at });
+}
+
+export interface InspectorView { bar: BlockBar; lead: Lead; hist: Histogram | null; price: number; pinned: boolean; unlabelled: number }
+
+export class PositionsInspector {
+  readonly root: HTMLElement;
+  readonly #canvas = document.createElement('canvas');
+  #popover: boolean;
+  #shown = false;
+  #key = '';
+  /** Its size, read when what it says changes or it is shown again (a read is a layout, and it is placed at every drawing of the pane). */
+  #size: { w: number; h: number } | null = null;
+  /** The Close button of a pinned inspector: lets the block go. */
+  onClose: () => void = () => {};
+
+  constructor(doc: Document = document) {
+    this.root = el('div', { class: 'pos-inspector', role: 'dialog' });
+    this.root.setAttribute('aria-live', 'polite');
+    this.#popover = typeof this.root.showPopover === 'function';
+    if (this.#popover) this.root.popover = 'manual';
+    doc.body.append(this.root);
+  }
+
+  get shown(): boolean { return this.#shown; }
+  remove(): void { this.hide(); this.root.remove(); }
+  hide(): void {
+    if (!this.#shown) return;
+    this.#shown = false; this.#size = null; this.root.classList.remove('on');
+    if (this.#popover && this.root.matches(':popover-open')) this.root.hidePopover();
+  }
+
+  /**
+   * Show `v` beside the block spanning page x `x0` to `x1`, inside the map's plot `plot` (page coordinates), clear of its right edge: right of
+   * the block where it fits, else left of it, its foot just above the plot's foot.
+   */
+  show(v: InspectorView, x0: number, x1: number, plot: { x: number; y: number; w: number; h: number }, p: Palette): void {
+    const coins = inCoins();
+    const key = [v.bar.start, v.bar.provisional, v.bar.anchor.asOf, v.bar.long.seen, v.bar.long.open, v.bar.long.usd, v.bar.short.seen, v.bar.short.open, v.bar.short.usd, v.lead.text, v.hist?.n ?? 0, v.hist?.lo ?? 0, Math.round(v.price), v.pinned, v.unlabelled, coins, p.bid, p.ask, p.text, language()].join('|');
+    if (key !== this.#key) { this.#key = key; this.#build(v, p, coins); this.#size = null; }
+    if (!this.#shown) { this.#shown = true; if (this.#popover && !this.root.matches(':popover-open')) this.root.showPopover(); this.root.classList.add('on'); }
+    this.root.classList.toggle('pinned', v.pinned);
+    const size = this.#size ??= { w: this.root.offsetWidth, h: this.root.offsetHeight }, w = size.w, h = size.h, gap = 16, keep = 16, right = plot.x + plot.w - keep;
+    let left = x1 + gap;
+    if (left + w > right) left = x0 - gap - w;
+    left = Math.max(plot.x + 8, Math.min(left, right - w));
+    const top = Math.max(plot.y + 8, plot.y + plot.h - h - 10);
+    this.root.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  }
+
+  #build(v: InspectorView, p: Palette, coins: boolean): void {
+    const b = v.bar, tone = (side: 1 | -1 | 0): string => side > 0 ? 'c-buy' : side < 0 ? 'c-sell' : '';
+    const lead = el('div', { class: 'pi-lead' }, el('b', { class: tone(v.lead.side), textContent: v.lead.text }));
+    if (b.long.open + b.short.open > 0) lead.append(el('span', { class: 'pi-muted', textContent: ` · ${t('still open, by count')}` }));
+    const head = el('tr', {}, el('th'), el('th', { textContent: t('Seen open') }), el('th', { textContent: t('Still open') }), ...(coins ? [] : [el('th', { textContent: t('USD value') })]));
+    const row = (long: boolean): HTMLElement => {
+      const s = long ? b.long : b.short;
+      return el('tr', {}, el('th', { class: long ? 'c-buy' : 'c-sell', textContent: `${long ? '▲' : '▼'} ${long ? t('Longs') : t('Shorts')}` }),
+        el('td', { class: 'pi-muted', textContent: countText(s.seen) }), el('td', { textContent: countText(s.open) }), ...(coins ? [] : [el('td', { textContent: amount(s.usd) })]));
+    };
+    const table = el('table', { class: 'pi-table' }, el('thead', {}, head), el('tbody', {}, row(true), row(false)));
+    const parts: HTMLElement[] = [
+      el('div', { class: 'pi-time' }, blockTime(b), ...(b.provisional ? [el('span', { class: 'pi-muted', textContent: ` · ${t('today')}` })] : [])),
+      lead, table, el('div', { class: 'pi-note', textContent: coins ? cutoffNote(b) : `${cutoffNote(b)} ${t('USD value: what those were worth then.')}` }),
+    ];
+    if (v.unlabelled > 0) parts.push(el('div', { class: 'pi-note', textContent: t('{n} still open have no group: first seen too late to tell which group they started in.', { n: countText(v.unlabelled) }) }));
+    if (v.hist) {
+      parts.push(el('div', { class: 'pi-sub' }, el('span', { textContent: t('Entry prices of those still open') }), el('span', {}, el('span', { class: 'c-sell', textContent: t('shorts') }), ' | ', el('span', { class: 'c-buy', textContent: t('longs') }))));
+      parts.push(this.#canvas);
+      const where = nowWhere(v.hist, v.price);
+      if (where) parts.push(el('div', { class: 'pi-now', textContent: where }));
+    }
+    const foot = el('div', { class: 'pi-foot' }, el('span', { textContent: v.pinned ? t('Pinned. The arrow keys step through the blocks; Esc lets go.') : t('Click to pin.') }));
+    if (v.pinned) foot.append(el('button', { type: 'button', textContent: t('Close'), onclick: () => { this.onClose(); } }));
+    parts.push(foot);
+    this.root.replaceChildren(...parts);
+    if (v.hist) this.#drawHist(v.hist, v.price, p);
+  }
+
+  #drawHist(h: Histogram, price: number, p: Palette): void {
+    const w = 238, hh = 84, labelW = 46, dpr = pixelRatio(), cv = this.#canvas;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(hh * dpr); cv.style.width = `${w}px`; cv.style.height = `${hh}px`; cv.className = 'pi-hist';
+    const c = cv.getContext('2d');
+    if (!c) return;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, hh);
+    const bins = h.longs.length, x0 = labelW + 4, x1 = w - 4, cx = Math.round((x0 + x1) / 2), half = (x1 - x0) / 2 - 1, rowH = (hh - 4) / bins;
+    const y = (price: number): number => 2 + (h.hi - price) / (h.hi - h.lo) * (hh - 4);
+    c.fillStyle = p.text; c.globalAlpha = p.dark ? 0.035 : 0.04; c.fillRect(x0, 2, x1 - x0, hh - 4); c.globalAlpha = 1;
+    for (let i = 0; i < bins; i++) {
+      const top = y(h.lo + (i + 1) * (h.hi - h.lo) / bins) + 0.75, barH = Math.max(1, rowH - 1.5);
+      c.globalAlpha = 0.85;
+      c.fillStyle = p.ask; c.fillRect(cx - h.shorts[i]! / h.max * half, top, h.shorts[i]! / h.max * half, barH);
+      c.fillStyle = p.bid; c.fillRect(cx + 1, top, h.longs[i]! / h.max * half, barH);
+      c.globalAlpha = 1;
+    }
+    c.fillStyle = p.text; c.globalAlpha = 0.35; c.fillRect(cx, 2, 1, hh - 4); c.globalAlpha = 1;
+    c.font = '10px ui-sans-serif, system-ui, sans-serif'; c.fillStyle = p.muted; c.textAlign = 'right';
+    c.textBaseline = 'top'; c.fillText(fixedFormat(0).format(Math.round(h.hi)), labelW, 1);
+    c.textBaseline = 'bottom'; c.fillText(fixedFormat(0).format(Math.round(h.lo)), labelW, hh - 1);
+    if (price > h.lo && price < h.hi) {
+      const yy = Math.round(y(price)) + 0.5, words = `${t('now')} ${fixedFormat(0).format(Math.round(price))}`;
+      c.strokeStyle = p.text; c.globalAlpha = 0.8; c.setLineDash([2, 2]); c.lineWidth = 1;
+      c.beginPath(); c.moveTo(x0, yy); c.lineTo(x1, yy); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+      c.font = '600 10px ui-sans-serif, system-ui, sans-serif';
+      const tw = c.measureText(words).width, above = yy > 16, ty = above ? yy - 3 : yy + 3;
+      c.fillStyle = p.panel; c.globalAlpha = 0.88; c.fillRect(x1 - tw - 6, above ? ty - 12 : ty, tw + 6, 12); c.globalAlpha = 1;
+      c.textAlign = 'right'; c.textBaseline = above ? 'bottom' : 'top'; c.fillStyle = p.text; c.fillText(words, x1 - 3, ty);
+    }
+  }
+}

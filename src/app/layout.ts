@@ -496,6 +496,8 @@ export class Layout {
     }
   }
 
+  /** Whether the order last asked for (the saved page, a layout applied) names `id`: a pane added later stands where that order put it. */
+  asked(id: string): boolean { return this.#askedOrder.includes(id); }
   /**
    * A pane under the map that comes after the page is built (a second Depth pane, depth-copies.ts): put right under `after` where it is given (the
    * pane it was made from), else where the order last asked for puts it (the saved page, a layout applied, an undo: `#askedOrder`), else last; at the
