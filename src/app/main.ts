@@ -399,7 +399,7 @@ async function main(): Promise<void> {
   const lsSummary = new LsRangeSummary();
   range.useProvider({
     pane: 'ls', title: () => t('Long/Short'), shown: () => store.state.show.ls, barMs: () => TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
-    lines: (sel, shown) => { const ids = lsIds(store.state, hub); return lsSummary.lines(sel, ls.rangeHeld, shown, lsHeldKey(store.state, ids), pageNow(), store.state.timeZone, !ids.length); },
+    lines: (sel, shown) => { const off = !store.state.lsExchanges, ids = off ? [] : lsIds(store.state, hub); return lsSummary.lines(sel, ls.rangeHeld, shown, lsHeldKey(store.state, ids), pageNow(), store.state.timeZone, !ids.length, off); },
   });
   // A drag in the Funding pane sums up the venue it shows over the stretch (range/funding-lines.ts): settled funding by the time each
   // settlement paid for, the funding accruing now apart, the premium's closed readings and on Hyperliquid who opened.
@@ -851,7 +851,7 @@ async function main(): Promise<void> {
       const book = state.levels?.books.find(b => b.id === state.marketId);
       if (book && book.timestamp !== bookStamp) { bookStamp = book.timestamp; draw.alive(pageNow()); }
     }
-    if (changed.has('chartType')) heat.invalidate();
+    if (changed.has('chartType') || changed.has('extremeTags')) heat.invalidate();
     // The candles' own colours: the map, the book's price row and the Tape view's mark are drawn in them (Sol: nothing else asked for a frame).
     if (changed.has('candleColors')) { heat.invalidate(); ladder.invalidate(); candle.invalidate(); }
     // A pane's summary is read again when what it stands for changes (a hidden pane draws nothing to say so; its old snapshot is then stale).
@@ -897,7 +897,8 @@ async function main(): Promise<void> {
     if ((changed.has('oi') || changed.has('oiParts')) && topShown(state)) heat.invalidate();
     if (changed.has('marketId')) candle.marketChanged();
     if (['levels', 'mark', 'disabledVenues', 'scope', 'markets', 'footprint', 'customMarkets', 'replay', 'bookGone', 'show'].some(k => changed.has(k as never))) candle.invalidate();
-    if (changed.has('lsMetric')) ls.settingsChanged();
+    // The exchanges' lines switched off or on: a round under way, its follow-ups and the warming are dropped, and nothing is read while off.
+    if (changed.has('lsMetric') || changed.has('lsExchanges')) ls.settingsChanged();
     if (changed.has('lsHl') || changed.has('lsHlUnit')) ls.hlChanged();
     // The panes follow the room the bar leaves or takes by themselves (each watches its own size).
     if (changed.has('barCollapsed')) toolbar.setCollapsed(state.barCollapsed);

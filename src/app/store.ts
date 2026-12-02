@@ -178,6 +178,8 @@ export interface AppState {
   draw: DrawSettings;
   /** How the map draws its price (chart-type.ts). */
   chartType: ChartType;
+  /** Whether the highest and the lowest price on screen carry a tag of their price (chart-extremes.ts, 2026-12-01; on by default). */
+  extremeTags: boolean;
   /** The candles' own colours, rising and falling, body, border and wick; the theme's where none is chosen (candle-colours.ts). */
   candleColors: CandleColors;
   /** The footprint's own settings (whether it shows is `show.footprint`; its imbalance options are `barStatOptions`). */
@@ -186,6 +188,8 @@ export interface AppState {
   delta: DeltaSettings;
   /** The Binance series the Long/Short pane shows: every account, its top traders' accounts or their positions (the other venues publish one each). */
   lsMetric: LsMetric;
+  /** Whether the Long/Short pane draws the exchanges' lines (2026-12-01: off, Hyperliquid's lines alone, on a scale of their own; nothing is read from the exchanges). */
+  lsExchanges: boolean;
   /** How the Long/Short pane splits Hyperliquid's line (hl-sides.ts, 2026-11-27): everyone with the profitable and the losing traders, the PnL bands or the size bands. */
   lsHl: HlSplit;
   /** Whether Hyperliquid's lines count the wallets on each side or the dollars they hold. */
@@ -319,7 +323,7 @@ export function savedUnits(saved: Partial<AppState>): Units {
   return chose(saved.depthBands) || chose(saved.liqBands) ? 'coin' : 'usd';
 }
 
-const PERSISTED: (keyof AppState)[] = ['keepAwake', 'tabPrice', 'tabIcon', 'phoneHistory', 'phoneTape', 'phoneFlow', 'takesLane', 'scriptBars', 'barCollapsed', 'material', 'waveStrength', 'timeZone', 'units', 'timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'heatmapSource', 'disabledVenues', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'vwap', 'tpo', 'footprint', 'delta', 'sounds', 'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'ladderVenue', 'ladderVenues', 'theme', 'themePicked', 'themeSlots', 'defaultsRev', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsHl', 'lsHlUnit', 'customMarkets', 'bookMarkets', 'bookPicks', 'draw', 'chartType', 'candleColors'];
+const PERSISTED: (keyof AppState)[] = ['keepAwake', 'tabPrice', 'tabIcon', 'phoneHistory', 'phoneTape', 'phoneFlow', 'takesLane', 'scriptBars', 'barCollapsed', 'material', 'waveStrength', 'timeZone', 'units', 'timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'heatmapSource', 'disabledVenues', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'vwap', 'tpo', 'footprint', 'delta', 'sounds', 'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'ladderVenue', 'ladderVenues', 'theme', 'themePicked', 'themeSlots', 'defaultsRev', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'customMarkets', 'bookMarkets', 'bookPicks', 'draw', 'chartType', 'extremeTags', 'candleColors'];
 /**
  * The saved settings: the saved keys only, from an object (a backup can bring any text here, backup.ts). The keys spread into the state as
  * they are, without a reader of their own below, are checked for their type here; every other one is read field by field further on.
@@ -348,7 +352,7 @@ export type LadderCurves = (typeof LADDER_CURVES)[number];
 
 /** The settings a saved layout holds: what the chart shows and how, never the coin, the venues, the theme, the time zone or the sounds. */
 export const LAYOUT_KEYS = ['timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'vwap', 'tpo', 'footprint', 'delta',
-  'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsHl', 'lsHlUnit', 'customMarkets', 'bookMarkets', 'bookPicks', 'chartType', 'candleColors'] as const satisfies readonly (keyof AppState)[];
+  'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'customMarkets', 'bookMarkets', 'bookPicks', 'chartType', 'extremeTags', 'candleColors'] as const satisfies readonly (keyof AppState)[];
 export type Settings = Pick<AppState, (typeof LAYOUT_KEYS)[number]>;
 
 /** The timeframes (hub.ts TIMEFRAMES; a test keeps the two the same). */
@@ -389,6 +393,8 @@ export function readSettings(saved: Partial<Record<keyof AppState, unknown>>): S
     cvd: readCvd(saved.cvd), flowView: readFlowView(saved.flowView), trades: readTrades(saved.trades), highlight: readHighlight(saved.highlight), absorption: readAbsorption(saved.absorption), tradeBubbles: readBubbles(saved.tradeBubbles),
     liquidations: readLiquidations(saved.liquidations), keyLevels: readKeyLevels(saved.keyLevels), liqLevels: readLiqLevels(saved.liqLevels), vwap: readVwap(saved.vwap), tpo: readTpo(saved.tpo), footprint: readFootprint(saved.footprint),
     delta: readDelta(saved.delta), lsMetric: (LS_METRICS as readonly unknown[]).includes(saved.lsMetric) ? saved.lsMetric as LsMetric : 'accounts',
+    // New on 2026-12-01: no save holds a choice, so the exchanges' lines show for every save, as before (no revision of the defaults).
+    lsExchanges: saved.lsExchanges !== false,
     lsHl: (HL_SPLITS as readonly unknown[]).includes(saved.lsHl) ? saved.lsHl as HlSplit : 'groups', lsHlUnit: (HL_UNITS as readonly unknown[]).includes(saved.lsHlUnit) ? saved.lsHlUnit as HlUnit : 'wallets', pullStack: readPullWindow(saved.pullStack),
     ladderCues: readLadderCues(saved.ladderCues),
     depthBands: readDepthSettings(saved.depthBands),
@@ -427,6 +433,8 @@ export function readSettings(saved: Partial<Record<keyof AppState, unknown>>): S
     bookMarkets: readBookMarkets(saved.bookMarkets),
     bookPicks: readPicks(saved.bookPicks, false),
     chartType: readChartType(saved.chartType),
+    // New on 2026-12-01: no save holds a choice, so the tags show for every save (no revision of the defaults).
+    extremeTags: saved.extremeTags !== false,
     candleColors: readCandleColors(saved.candleColors),
   };
 }

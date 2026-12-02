@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PLATE_REST_PLOT, PLATE_REST_SHARE, PaneTable, REST_HOLD_MS, REST_STAND_MS, restLift, headed, paintTable, placeTable, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, type TableCell, type TableRoom, type TableSpec } from '../src/app/panes/pane-table.ts';
 import { fundingAt, type FundingNow, type FundingRow } from '../src/app/funding.ts';
 import { fundingAllCardLines, fundingAllNow, fundingCardLines, fundingTableRows } from '../src/app/panes/funding-pane.ts';
-import { lsCardLines, lsTableRows } from '../src/app/panes/ls-pane.ts';
+import { lsCardLines, lsRatioCell, lsTableRows } from '../src/app/panes/ls-pane.ts';
 import { bookNames, depthTableRows, ltHeads, ltRank, ltRowsAt, ltTableRows, oiTableRows } from '../src/app/panes/lower-panes.ts';
 import type { LtParts } from '../src/app/lt.ts';
 import { deltaCardLines, deltaRow, deltaTableRows } from '../src/app/panes/delta-pane.ts';
@@ -75,6 +75,10 @@ test('painting: a lit row, a row under the pointer, the colours, the foot, and o
     ['text', '3', 40, 57.5, 'green', 'right'],
     ['text', 'then', 15, 72.5, 'M', 'left'],
   ]);
+  // A title over the rows' names, where the table gives one (the Long/Short pane's Hyperliquid alone), at the names' left edge.
+  calls.length = 0;
+  paintTable(ctx as unknown as CanvasRenderingContext2D, { panel: 'P', line: 'L', text: 'T', muted: 'M' }, at, { ...s, heads: ['Rows', 'H1', 'H2'] }, 1);
+  assert.deepEqual(calls.slice(0, 2), [['text', 'Rows', 15, 27.5, 'M', 'left'], ['text', 'H1', 40, 27.5, 'M', 'right']]);
   calls.length = 0;
   paintTable(ctx as unknown as CanvasRenderingContext2D, { panel: 'P', line: 'L', text: 'T', muted: 'M' }, { ...at, plate: true, titles: false, foot: false, cols: 3, rights: [20, 40, 60], height: 30 }, { ...s, focus: -1 }, -1);
   assert.deepEqual(calls.slice(0, 3).map(c => c[0]), ['rect', 'stroke', 'text'], 'on a plate, drawn before its rows');
@@ -172,7 +176,12 @@ test('the Long/Short table: long, short and their ratio at the moment read, dash
     { id: 'bitget:BTCUSDT', population: 'accounts', periodMs: H, status: 'stale', points: [{ t: T, long: 0.5 }] },
   ] as unknown as LsSeries[];
   const rows = lsTableRows(series, T + 30 * MIN, PALETTE);
-  assert.deepEqual(rows.map(r => r.map(c => c.text)), [['Binance', '55.6%', '44.4%', '1.25'], ['Bybit', '–', '–', '–'], ['OKX', '–', '–', '–'], ['Bitget', '50.0%', '50.0%', '1.00']]);
+  assert.deepEqual(rows.map(r => r.map(c => c.text)), [['Binance', '55.6%', '44.4%', '1.25×'], ['Bybit', '–', '–', '–'], ['OKX', '–', '–', '–'], ['Bitget', '50.0%', '50.0%', '1.00×']]);
+  assert.equal(rows[0]![3]!.color, rows[0]![1]!.color, 'the longs lead: × in the longs\' colour, as the other tables have it');
+  // Within the page's 2 % balance × leans to no side (the popup says about even there; the shared ratioCell leans from 1.01×).
+  assert.deepEqual([lsRatioCell(0.503, PALETTE).text, lsRatioCell(0.503, PALETTE).color], ['1.01×', PALETTE.muted]);
+  assert.deepEqual([lsRatioCell(0.252, PALETTE).text, lsRatioCell(1, PALETTE).text], ['2.97×', '∞']);
+  assert.equal(lsRatioCell(0.252, PALETTE).color, rows[0]![2]!.color, 'the shorts lead: in their colour');
   assert.deepEqual(rows[3]!.slice(1).map(c => c.color), [PALETTE.muted, PALETTE.muted, PALETTE.muted], 'an earlier reading after a failed update is muted');
   assert.notEqual(rows[0]![1]!.color, PALETTE.muted);
 });

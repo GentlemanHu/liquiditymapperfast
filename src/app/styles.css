@@ -1282,6 +1282,9 @@ button.open { border-color: var(--ui); }
 /* A row that does something (opens a panel) rather than choosing: after a line. */
 .menu-item.action { margin-top: 5px; position: relative; }
 .menu-item.action::after { content: ""; position: absolute; left: 6px; right: 6px; top: -3px; border-top: 1px solid var(--line); }
+/* A switch row after the choices (the Chart type menu's High and low prices) stands apart from them on a line, as an action row does. */
+.menu-item:not(.switch) + .menu-item.switch { margin-top: 5px; position: relative; }
+.menu-item:not(.switch) + .menu-item.switch::after { content: ""; position: absolute; left: 6px; right: 6px; top: -3px; border-top: 1px solid var(--line); }
 .menu-title { display: none; }
 .menu-item .tick { color: var(--ui); }
 /* The chosen row's tick is a drawn check, 1em of the row's text (the Bevel frame draws its own on a tick that has no size of its text). */

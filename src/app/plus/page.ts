@@ -19,7 +19,7 @@ import { language, t } from '../i18n.ts';
 import { historyUrls, readIndex } from '../liq-history.ts';
 import { LIQ_LEVELS_URL } from '../liq-url.ts';
 import { DEFAULT_THEME, PHONE_DARK_THEME, applyTheme } from '../theme.ts';
-import { LEGAL, PADDLE, PLUS_CONTACT, offersReceipt, plusApi, plusOnSale, type PlusPrice } from './config.ts';
+import { LEGAL, PADDLE, PLUS_CONTACT, offersReceipt, plusApi, plusFree, plusOnSale, type PlusPrice } from './config.ts';
 import { PLUS_NAME } from './name.ts';
 import { plus, plusChannel, webPost } from './pass.ts';
 import { plusDbIfAny, readSeed } from './plus-db.ts';
@@ -289,8 +289,25 @@ function notOnSaleSection(): HTMLElement {
   return box;
 }
 
+/**
+ * While Plus is free (`PLUS_FREE`, owner's decision, 2026-11-24): what the page holds under the hero instead of the membership, the price and
+ * the key box. What Plus opens is in the map for everyone, so there is nothing to buy, activate or bring back here.
+ */
+function freeSection(): HTMLElement {
+  return el('section', { class: 'buy free' },
+    el('h2', { textContent: t('Free for now') }),
+    el('p', { textContent: t('Everything Plus opens is in the map for everyone, with no key and no payment.') }),
+    el('p', { class: 'actions' }, el('a', { class: 'go', href: '../', textContent: t('Open the map') })));
+}
+
 /** The buy rows while the page is drawn (`page-top.ts` `drawBuyRows`: the hero's and the end's), from this page's state. */
 function drawTop(buying: boolean): void {
+  // Plus is free: the hero's pill says so (`availability`), and nothing else is offered there, no price, no "Activate a key", no "Plus is on".
+  if (plusFree()) {
+    if (pricePill) pricePill.hidden = false;
+    for (const part of [onPill, cta, top, topFine, endBox]) part.hidden = true;
+    return;
+  }
   const sale = plusOnSale();
   drawBuyRows({ pricePill, onPill, cta, top, topFine }, { top: endTop, topFine: endFine, box: endBox },
     { onSale: sale, stands: member.state, buying, mode: member.mode, paidReady: paid.ready, pending: paid.list()[0], busy: state.busy !== '', tried: id => state.tried.has(id), said: buying && sale ? said('buy') : [] },
@@ -407,6 +424,8 @@ function removedHereSection(): HTMLElement {
 
 /** The page under the hero: the membership, an unstored Remove, the not-on-sale section, the key and the receipt. */
 function drawRest(buying: boolean): void {
+  // Plus is free: one section says so, in place of the membership, the not-on-sale section and the key box (a key changes nothing now).
+  if (plusFree()) { rest.replaceChildren(freeSection()); return; }
   const stands = member.state;
   rest.replaceChildren(
     ...(stands !== 'none' ? [memberSection(buying)] : []),
@@ -437,10 +456,12 @@ function drawPage(): void {
   drawPageParts(member, { top: drawTop, rest: drawRest });
   // The key box left the page (Plus is on): the next time it comes back, it comes back as a fresh form.
   if (!keyBox.root.isConnected) keyBoxOut = true;
-  // What stays free and the page's foot never change: drawn once, under the rest.
-  if (!foot.childElementCount) foot.append(trust(), el('footer', {},
+  // What stays free and the page's foot never change: drawn once, under the rest. While Plus is free everything is, nothing is paid, and
+  // nobody sells it: no strip of what stays free (with its "Cancel anytime"), and no seller to write to about a payment.
+  if (!foot.childElementCount) foot.append(...(plusFree() ? [] : [trust()]), el('footer', {},
       el('p', {}, link('../', t('Open the map')), ' · ', link(`../${LEGAL.terms}`, t('Terms')), ' · ', link(`../${LEGAL.privacy}`, t('Privacy')), ' · ', link(`../${LEGAL.refunds}`, t('Refunds'))),
-      el('p', { class: 'fine' }, t('Questions about the page: {email}. Questions about a payment go to Paddle, which sold it: paddle.net.', { email: PLUS_CONTACT }))));
+      el('p', { class: 'fine' }, plusFree() ? t('Questions about the page: {email}.', { email: PLUS_CONTACT })
+        : t('Questions about the page: {email}. Questions about a payment go to Paddle, which sold it: paddle.net.', { email: PLUS_CONTACT }))));
   // A control kept through the drawing (the key box's) is the same element, with or without an id; one drawn anew is found by its id.
   const again = active && drawn(active) ? active : focus ? document.getElementById(focus.id) : null;
   if (again && drawn(again) && document.activeElement !== again) {

@@ -79,8 +79,9 @@ test('names and tags: the groups, and the bands by their edges in dollars', () =
   assert.equal(hlName('pnl15'), '−$1M and less');
   assert.equal(hlName('size16'), '$0 to $250');
   assert.equal(hlName('size7'), '$5M and more');
-  assert.deepEqual(['pnl8', 'pnl11', 'pnl12', 'pnl13', 'pnl15'].map(hlTag), ['+$1M', '+$0', '−$0', '−$10K', '−$1M']);
-  assert.deepEqual(['size16', 'size1', 'size7'].map(hlTag), ['$0', '$250', '$5M']);
+  // Tags are the band's range in short: the edge nearest zero alone said "+$0" and "−$0" of the two bands around it.
+  assert.deepEqual(['pnl8', 'pnl9', 'pnl11', 'pnl12', 'pnl13', 'pnl15'].map(hlTag), ['+$1M+', '+$100K–1M', '+$0–10K', '−$0–10K', '−$10K–100K', '−$1M+']);
+  assert.deepEqual(['size16', 'size1', 'size6', 'size7'].map(hlTag), ['$0–250', '$250–10K', '$1M–5M', '$5M+']);
 });
 
 test('the ramp runs from the least to the most on either theme', () => {
@@ -114,6 +115,10 @@ test('a view of days asks each day and the one before, holds past days, and asks
   const { rows, periodMs } = reader.rows(D - DAY + HOUR, now);
   assert.equal(periodMs, HL_PERIOD_MS);
   assert.deepEqual(rows.map(r => r.fetchedAt), [D - DAY + HOUR, D + HOUR], 'in the view, with the one in force at its start');
+  // Every landing moves the version on; around a view, whole days: a view that moves within them reads the same rows (the pane keeps its lines).
+  assert.equal(reader.version, 3);
+  assert.deepEqual(reader.rowsAround(D + 2 * HOUR, D + 3 * HOUR).rows.map(r => r.fetchedAt), [D - DAY + HOUR, D + HOUR], 'the day before and the day itself, whole');
+  assert.deepEqual(reader.rowsAround(D + 5 * HOUR, D + 9 * HOUR).rows.map(r => r.fetchedAt), reader.rowsAround(D + 2 * HOUR, D + 3 * HOUR).rows.map(r => r.fetchedAt));
   // A minute later nothing is asked; five minutes later the newest two days again, never the day before them.
   reader.ensure(D - DAY + HOUR, now, now + MIN, () => {});
   assert.equal(asked.length, 3);
@@ -156,6 +161,18 @@ test('a wide view reads the rollup, a refusal stops the asking, and without a pa
   assert.ok(flaky.asked.length > before);
   const rows: HlRow[] = flaky.reader.rows(D, D + 2 * HOUR).rows;
   assert.equal(rows[0]!.createdAt, D + HOUR - 6 * MIN);
+  // What an empty pane says: a file that could not be read with nothing of it held is a failure; one kept through a failed read, or a day the
+  // service has none of (404, before its history), is not; a refusal is said apart.
+  assert.equal(flaky.reader.failed(D, D + 2 * HOUR), false, 'rows kept: not a failure');
+  const down = rig(() => ({ status: 503, body: null }));
+  down.reader.ensure(D, D + 2 * HOUR, D + 2 * HOUR, () => {});
+  await settle();
+  assert.equal(down.reader.failed(D, D + 2 * HOUR), true);
+  const none = rig(() => ({ status: 404, body: null }));
+  none.reader.ensure(D, D + 2 * HOUR, D + 2 * HOUR, () => {});
+  await settle();
+  assert.equal(none.reader.failed(D, D + 2 * HOUR), false, 'a day the service has none of');
+  assert.deepEqual([refused.reader.refused, none.reader.refused], [true, false]);
 });
 
 test('end marks and tags stay inside a short pane; where they cannot all fit, the most crowded tags give way', () => {
@@ -175,6 +192,10 @@ test('end marks and tags stay inside a short pane; where they cannot all fit, th
   assert.deepEqual(lifted.map(e => e.y), [59, 73, 87]);
   // Ends far apart in time are not pushed apart.
   assert.deepEqual(placeEnds([{ x: 0, y: 50 }, { x: 300, y: 52 }], 6, 87).map(e => e.y), [50, 52]);
+  // The line brought forward from the table keeps its tag in the crowd: the others give way in its place.
+  const kept = placeEnds(ends.map(e => e.tag === '-PnL' ? { ...e, keep: true } : e), 6, 87);
+  assert.equal(kept.length, 6);
+  assert.deepEqual(kept.filter(e => e.tag).map(e => e.tag), ['-PnL']);
 });
 
 test('the popup names each Hyperliquid line with its share and the wallets or dollars behind it, and says what they count', () => {
@@ -182,14 +203,14 @@ test('the popup names each Hyperliquid line with its share and the wallets or do
   const at = D + HOUR + 10 * MIN;
   const wallets = hlCardLines(hlLines(rows, 'groups', 'wallets', HL_PERIOD_MS), at, 'wallets');
   assert.deepEqual(wallets.slice(0, 3).map(l => l.label), ['Hyperliquid +PnL', 'Hyperliquid Everyone', 'Hyperliquid −PnL']);
-  assert.equal(wallets[0]!.text, '71.4% long · 28.6% short · L/S 2.50 · 10 long, 4 short');
+  assert.equal(wallets[0]!.text, '71.4% long · 28.6% short · longs 2.50× the shorts · 10 long, 4 short');
   assert.equal(wallets[0]!.color, 'buy');
   assert.ok(wallets.every(l => l.table === false), 'the table carries the rows; the notes stay with the help');
   assert.match(wallets[3]!.text, /^Hyperliquid: every wallet's BTC position in HyperTracker's snapshots/);
   assert.equal(wallets.length, 4);
   const dollars = hlCardLines(hlLines(rows, 'groups', 'usd', HL_PERIOD_MS), at, 'usd');
   assert.deepEqual(dollars.slice(0, 2).map(l => l.label), ['Hyperliquid +PnL', 'Hyperliquid −PnL']);
-  assert.equal(dollars[0]!.text, '71.4% long · 28.6% short · L/S 2.50 · $1K long, $400 short');
+  assert.equal(dollars[0]!.text, '71.4% long · 28.6% short · longs 2.50× the shorts · $1K long, $400 short');
   assert.match(dollars[dollars.length - 1]!.text, /^In dollars every long has a short/);
   // A band by its range; a moment past the hold has no reading.
   const bands = hlCardLines(hlLines(rows, 'pnl', 'wallets', HL_PERIOD_MS), D + 5 * HOUR, 'wallets');
@@ -198,7 +219,10 @@ test('the popup names each Hyperliquid line with its share and the wallets or do
   assert.deepEqual(hlCardLines([], at, 'wallets'), []);
   const PALETTE = { bid: '#00ff00', ask: '#ff0000', text: '#000000', muted: '#888888' };
   const table = hlTableRows(hlLines(rows, 'groups', 'wallets', HL_PERIOD_MS), at, PALETTE);
-  assert.deepEqual(table[0]!.map(c => c.text), ['Hyperliquid +PnL', '71.4%', '28.6%', '2.50']);
+  assert.deepEqual(table[0]!.map(c => c.text), ['Hyperliquid +PnL', '71.4%', '28.6%', '2.50×']);
+  assert.equal(table[0]![3]!.color, table[0]![1]!.color, 'the longs lead: × in their colour');
+  // Alone in the pane (the exchanges off): the head names Hyperliquid, so the rows name the groups alone.
+  assert.deepEqual(hlTableRows(hlLines(rows, 'groups', 'wallets', HL_PERIOD_MS), at, PALETTE, true).map(r => r[0]!.text), ['+PnL', 'Everyone', '−PnL']);
   assert.deepEqual(hlTableRows(hlLines(rows, 'groups', 'wallets', HL_PERIOD_MS), D, PALETTE)[0]!.map(c => c.text), ['Hyperliquid +PnL', '–', '–', '–']);
 });
 
@@ -268,7 +292,15 @@ test('the fixed lines are +PnL and -PnL of the members holding a position, at fe
   // The popup says how many members still hold, and when the groups were fixed.
   const card = hlCardLines(lines, D + HOUR + MIN, 'wallets');
   assert.ok(card.some(l => (l.text ?? '').includes('4 of 10 still hold BTC')), JSON.stringify(card));
-  assert.ok(card.some(l => (l.text ?? '').startsWith('+PnL and −PnL fixed at')), JSON.stringify(card));
+  // When they were fixed is a line of its own, which the table says under its rows too; why they are fixed is the popup's alone.
+  const fixedAt = card.find(l => (l.text ?? '').startsWith('Wallets fixed at'));
+  assert.ok(fixedAt && fixedAt.table !== false, JSON.stringify(card));
+  assert.equal(card.find(l => (l.text ?? '').startsWith('+PnL and −PnL fixed:'))?.table, false);
+  // In dollars the fixed groups are not said to sit on opposite sides of 50 % (a wallet that opened since is in neither); the live ones are.
+  const dollars = (split: 'groups' | 'fixed') => hlCardLines(lines, D + HOUR + MIN, 'usd', split).find(l => (l.text ?? '').startsWith('In dollars'))!;
+  assert.equal(dollars('fixed').text, 'In dollars every long has a short: all wallets together are always half long.');
+  assert.match(dollars('groups').text, /opposite sides of 50 %/);
+  assert.notEqual(dollars('fixed').table, false, 'the table says it too');
 });
 
 test('with the groups fixed the reader asks the index, then the chosen group, again every five minutes while it is followed', async () => {

@@ -323,7 +323,12 @@ export function paintTable(ctx: CanvasRenderingContext2D, p: TablePalette, at: T
   const boxLeft = at.plate ? at.left + at.width - wide : at.left;
   if (at.plate) { ctx.fillStyle = p.panel; ctx.globalAlpha = 0.9; ctx.fillRect(boxLeft, at.y0 - 2, wide, tall + 4); ctx.globalAlpha = 1; ctx.strokeStyle = p.line; ctx.strokeRect(boxLeft + 0.5, at.y0 - 1.5, wide - 1, tall + 3); }
   ctx.textAlign = 'right'; ctx.fillStyle = p.muted;
-  if (at.titles) for (let c = 1; c < at.cols; c++) ctx.fillText(spec.heads[c]!, at.rights[c]!, at.y0 + at.rowH / 2);
+  if (at.titles) {
+    // The rows' own title, where a table gives one (its width is in the first column's already): the Long/Short pane names Hyperliquid over
+    // its groups when they are the pane's only lines. Every other table leaves it empty.
+    if (spec.heads[0]) { ctx.textAlign = 'left'; ctx.fillText(spec.heads[0], at.left + PAD, at.y0 + at.rowH / 2); ctx.textAlign = 'right'; }
+    for (let c = 1; c < at.cols; c++) ctx.fillText(spec.heads[c]!, at.rights[c]!, at.y0 + at.rowH / 2);
+  }
   for (let j = 0; j < k; j++) {
     const y = at.first + j * at.rowH, row = spec.rows[j]!, mid = y + at.rowH / 2;
     if (j === spec.focus || j === hover) { ctx.fillStyle = p.text; ctx.globalAlpha = j === spec.focus ? 0.1 : 0.05; ctx.fillRect(at.left + 2, y, at.width - 4, at.rowH); ctx.globalAlpha = 1; }

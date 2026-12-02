@@ -104,6 +104,8 @@ const SMOOTHING_TIP = t('Vertical smoothing when price rows get thin (zoomed out
 
 /** The Chart type menu's row that opens the Candle colours panel (not a chart type). */
 const CANDLE_COLOURS_ITEM = 'candle-colours';
+/** The Chart type menu's switch for the high and low price tags (chart-extremes.ts). */
+const EXTREME_TAGS_ITEM = 'extreme-tags';
 
 /**
  * The pane switches in the top bar, in order: the two side columns first (they vanish and return at once), then what the map shows. The
@@ -480,12 +482,15 @@ export class Toolbar {
     this.#chartType.onclick = () => {
       // The four types and Hidden (no price), each previewed on the map while the pointer or the keys are on it, and after a line the candles'
       // colours (a panel). A type draws the price that way, Hidden takes it away and keeps the type (chartChoicePatch).
-      const items: MenuItem[] = [...CHART_TYPES.map(id => ({ id, label: chartTypeName(id) })), { id: CHART_HIDDEN, label: chartChoiceName(CHART_HIDDEN) }, { id: CANDLE_COLOURS_ITEM, label: t('Candle colours…'), action: true }];
+      // A switch after them: the highest and the lowest price on screen tagged with their prices (chart-extremes.ts, on by default).
       const state = this.store.state;
+      const items: MenuItem[] = [...CHART_TYPES.map(id => ({ id, label: chartTypeName(id) })), { id: CHART_HIDDEN, label: chartChoiceName(CHART_HIDDEN) },
+        { id: EXTREME_TAGS_ITEM, label: t('High and low prices'), checked: state.extremeTags, tip: t('The highest and the lowest price of the candles on screen, each with a small tag of its exact price.') },
+        { id: CANDLE_COLOURS_ITEM, label: t('Candle colours…'), action: true }];
       openMenu(this.#chartType, items, chartChoiceOf(state.chartType, state.show.candles), { onPreview: id => this.onPreviewChartType(readChartChoice(id)), onSelect: id => {
         this.onPreviewChartType(null);
         const chosen = readChartChoice(id);
-        if (chosen) this.store.set(chartChoicePatch(chosen, this.store.state.show)); else if (id === CANDLE_COLOURS_ITEM) this.#openCandleColours();
+        if (chosen) this.store.set(chartChoicePatch(chosen, this.store.state.show)); else if (id === EXTREME_TAGS_ITEM) this.store.set({ extremeTags: !this.store.state.extremeTags }); else if (id === CANDLE_COLOURS_ITEM) this.#openCandleColours();
       } }, 'left', { title: t('Chart type') });
     };
     for (const tf of Object.keys(TIMEFRAMES)) this.#timeframes.append(el('button', { textContent: tf, tip: t('{timeframe} candles. The footprint, the bar stats and the open-interest bars follow this too.', { timeframe: TIMEFRAME_NAMES[tf] ?? tf }), onclick: () => this.store.set({ timeframe: tf }) }));
