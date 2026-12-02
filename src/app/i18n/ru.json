@@ -3928,5 +3928,16 @@
  "Everything Plus opens is in the map for everyone, with no key and no payment.": "Всё, что открывает Plus, есть на карте для всех, без ключа и без оплаты.",
  "Every snapshot since {date}, about every half hour.": "Каждый снимок с {date}, примерно раз в полчаса.",
  "Every snapshot since recording began, about every half hour.": "Каждый снимок с начала записи, примерно раз в полчаса.",
- "Questions about the page: {email}.": "Вопросы о странице: {email}."
+ "Questions about the page: {email}.": "Вопросы о странице: {email}.",
+ "Comparing trader groups side by side is part of Plus.": "Сравнение групп трейдеров бок о бок входит в Plus.",
+ "Side by side is part of Plus: {what}": "Сравнение бок о бок — в Plus: {what}",
+ "Log in with Patreon": "Войти через Patreon",
+ "Logging in with Patreon…": "Входим через Patreon…",
+ "No Plus tier on this Patreon account.": "У этого аккаунта Patreon нет уровня Plus.",
+ "Patreon login cancelled.": "Вход через Patreon отменён.",
+ "The Patreon login could not be finished. Log in again.": "Не удалось завершить вход через Patreon. Войдите снова.",
+ "Your Patreon membership no longer includes Plus.": "Ваше членство в Patreon больше не включает Plus.",
+ "Your key no longer opens Plus.": "Ваш ключ больше не открывает Plus.",
+ "Remove Plus from this browser? Your Patreon membership stays as it is.": "Убрать Plus из этого браузера? Ваше членство в Patreon не изменится.",
+ "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Plus через Patreon: группы трейдеров бок о бок в колонке ликвидаций и история панели «Глубина» раньше последних {n} дн. Всё остальное остаётся бесплатным."
 }

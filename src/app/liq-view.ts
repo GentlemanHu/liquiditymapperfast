@@ -11,9 +11,9 @@
  * no split (`depthView`, owner's rule of 2026-11-20).
  */
 import { t } from './i18n.ts';
-import { plus } from './plus/pass.ts';
-import { plusFree } from './plus/config.ts';
-import { splitFor, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqSplit } from './liq-url.ts';
+import { plus, plusEnt } from './plus/pass.ts';
+import { PLUS_ENT, plusFree, plusTiers } from './plus/config.ts';
+import { splitFor, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqSplit, type TraderSplit } from './liq-url.ts';
 
 export interface LiqView { liq: boolean; stops: boolean; takes: boolean; group: LiqGroup }
 /** The parts of the setting a view is made of (a choice from before the split reads as none). */
@@ -163,9 +163,9 @@ export function levelsDescription(v: LiqView): string {
   return [t('Curve: {what}.', { what: kindTitle(curveOf(v)) }), ...(takesBeside(v) ? [t('Take-profit bars shown.')] : []), t('Traders: {who}.', { who: groupName(v.group) })].join(' ');
 }
 
-let plusOnHeld: boolean | null = null;
+let plusOnHeld: boolean | null = null, entHeld: number | null = null;
 // Told before any pane is (they import this module): a pane told of a change reads the new value, never the one before it.
-plus().subscribe(() => { plusOnHeld = null; });
+plus().subscribe(() => { plusOnHeld = null; entHeld = null; });
 /**
  * Whether Plus is in force in this browser, kept from the membership's own announcements (`plus().on` reads the pass each time it is asked,
  * too much for every frame). A pass that runs out unannounced is told within a minute (`Plus.tick`).
@@ -176,12 +176,40 @@ export function plusOn(): boolean {
   return plusOnHeld;
 }
 
-/** What the page draws for these settings now, as one series (the left column's set under a split). */
-export const liveView = (s: LiqChoice): LiqView => effectiveView(s, plusOn());
-/** What the Depth pane draws for these settings now (`depthView`). */
+/**
+ * The comparison under the tiers (`PLUS_TIERS`, 2026-12-02): trader groups side by side (Everyone | +PnL, +PnL | −PnL, all three) are Plus, a
+ * pass of level 10 or more (`plusEnt`); liquidations beside stops and every single group stay free, and so does the Depth pane. Whether it is
+ * locked here, kept from the membership's announcements as `plusOn` is.
+ */
+export function compareLocked(): boolean {
+  if (!plusTiers()) return false;
+  entHeld ??= plusEnt();
+  return entHeld < PLUS_ENT;
+}
+/** The left column's group of a split of traders: everyone's, but the +PnL traders' under +PnL | −PnL. */
+export const leftGroup = (split: TraderSplit): LiqGroup => split === 'pnl' ? 'profitable' : 'all';
+/**
+ * The choice as drawn under the comparison lock (`locked`): a saved split of traders, whatever kinds are on, is its left column's group alone
+ * with no split (the setting keeps the split, which comes back with Plus); anything else as it is. Only ever what is drawn, never what is saved.
+ */
+export function lockedChoice(s: LiqChoice, locked: boolean): LiqChoice {
+  const split = s.split ?? 'none';
+  return locked && traderSplit(split) ? { liq: s.liq, stops: s.stops, takes: s.takes, group: leftGroup(split), split: 'none' } : s;
+}
+/** Said where a saved split of traders is drawn as its left group (the comparison lock): "Side by side is part of Plus: +PnL"; null otherwise. */
+export function lockedNote(s: LiqChoice, locked: boolean = compareLocked()): string | null {
+  const split = s.split ?? 'none';
+  return locked && traderSplit(split) ? t('Side by side is part of Plus: {what}', { what: groupName(leftGroup(split)) }) : null;
+}
+
+/** What the page draws for these settings now, as one series (the left column's set under a split; its left group under the comparison lock). */
+export const liveView = (s: LiqChoice): LiqView => effectiveView(lockedChoice(s, compareLocked()), plusOn());
+/** What the Depth pane draws for these settings now (`depthView`: the comparison lock leaves it as it is). */
 export const liveDepthView = (s: LiqChoice): LiqView => depthView(s, plusOn());
-/** The split the page draws for these settings now, where the room allows it, or null. */
-export const liveSplit = (s: LiqChoice): LiqPair | null => splitPair(s, plusOn());
+/** The split the page draws for these settings now, where the room allows it, or null (none under the comparison lock for traders). */
+export const liveSplit = (s: LiqChoice): LiqPair | null => splitPair(lockedChoice(s, compareLocked()), plusOn());
+/** The split as chosen, whatever the comparison lock: the Depth pane's word under a split of traders (the Depth pane is not locked). */
+export const chosenSplit = (s: LiqChoice): LiqPair | null => splitPair(s, plusOn());
 /**
  * What the levels' source is asked to keep fresh for these settings now: the one series (`liveView`), a split's right column (or null), and
  * the columns drawn from sets of their own (`also`: the +PnL traders' under +PnL | −PnL and under all three), so that their snapshots count

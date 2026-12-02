@@ -40,6 +40,22 @@ let freeOverride: boolean | null = null;
 export const plusFree = (): boolean => freeOverride ?? PLUS_FREE;
 /** For tests of the membership: false runs the page as when Plus was sold, null goes back to `PLUS_FREE`. */
 export function setPlusFreeForTests(free: boolean | null): void { freeOverride = free; }
+/**
+ * The tiers (owner's go-ahead, 2026-12-02): Plus is $10 a month through Patreon, opened by logging in with Patreon (`patreon.ts`) instead of a
+ * key typed in. The set made free on 11-24 stays free; what Plus opens is decided by the level its pass carries (`ent`, `plusEnt`): trader
+ * groups side by side in the liquidation column (`liq-view.ts` `compareLocked`) and the Depth pane's history older than the free days
+ * (`tiers.ts`). Off until the launch, which flips it with the levels service's `plus_tiers`; it counts only while Plus is free (`plusTiers`).
+ */
+export const PLUS_TIERS: boolean = false;
+let tiersOverride: boolean | null = null;
+/** Whether the tiers are in force: `PLUS_TIERS` while Plus is free (the old Paddle states have none), unless a test says otherwise. */
+export const plusTiers = (): boolean => plusFree() && (tiersOverride ?? PLUS_TIERS);
+/** For tests of the tiers: true or false runs the page so, null goes back to `PLUS_TIERS`. */
+export function setPlusTiersForTests(tiers: boolean | null): void { tiersOverride = tiers; }
+/** Whether the toolbar holds the Plus button: while Plus is sold, and again under the tiers (it opens its panel on a click only). */
+export const plusPlaced = (): boolean => !plusFree() || plusTiers();
+/** The level (`ent`) a pass needs for Plus: 0 none, 10 the $10 tier, 100 the $100 tier and the owner. Every wave-1 route needs this. */
+export const PLUS_ENT = 10;
 export const plusOnSale = (): boolean => PADDLE.token !== '' && PADDLE.monthly.id !== '';
 /**
  * Whether the receipt form (the email and the invoice number bring Plus back) is offered while the checkout is closed. Set it to true when the

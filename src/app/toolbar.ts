@@ -18,7 +18,8 @@ import { InstallButton } from './install.ts';
 import { toggleAuthor } from './author.ts';
 import { PLUS_NAME, pressPlus } from './plus/panel.ts';
 import { plus } from './plus/pass.ts';
-import { PLUS_FREE } from './plus/config.ts';
+import { FREE_DAYS, plusPlaced, plusTiers } from './plus/config.ts';
+import { plusLit } from './plus/tiers.ts';
 import { HELP, helpButton, setTourStarter, showGuide, showTour, type HelpId } from './help.ts';
 import { openVenueDialog } from './venue-dialog.ts';
 import type { VenueControl } from './source.ts';
@@ -180,9 +181,9 @@ export class Toolbar {
   /**
    * Plus, the paid tier (`plus/`): in the bar where the Tour stood (Karl, 2026-11-17: the bar has no room for one more button without
    * breaking into two rows on a 1,366 px screen; the Tour is the Guide's first button and the first visit's invitation). Lit while this
-   * browser has Plus; it opens what Plus is, and the way to it.
+   * browser has Plus (under the tiers, a pass of Plus's level: `plusLit`); it opens what Plus is, and the way to it, on a click only.
    */
-  #plus = el('button', { type: 'button', class: 'plus-btn', textContent: PLUS_NAME, tip: t('Plus: the liquidation levels\' whole history, the liquidations of HyperTracker\'s +PnL traders, and stop and take-profit levels, for a monthly price that pays for the servers behind this page. Everything else stays free.'), onclick: () => { pressPlus(this.#plus); } });
+  #plus = el('button', { type: 'button', class: 'plus-btn', textContent: PLUS_NAME, tip: plusTiers() ? t('Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane\'s history before the last {n} days. Everything else stays free.', { n: FREE_DAYS }) : t('Plus: the liquidation levels\' whole history, the liquidations of HyperTracker\'s +PnL traders, and stop and take-profit levels, for a monthly price that pays for the servers behind this page. Everything else stays free.'), onclick: () => { pressPlus(this.#plus); } });
   /** Says when the site serves a newer build than this tab runs (update-notice.ts): in the status bar on a computer, under the bar otherwise. */
   readonly #update = new UpdateNotice();
   #shot = el('button', { type: 'button', class: 'icon-btn', ariaLabel: t('Screenshot'), tip: t('Take a picture of the chart (keyboard: S): select an area or click a pane, draw on it, hide anything private with pixelate or blur, then copy or save it.'), onclick: () => { void lazy(() => import('./screenshot/editor.ts')).then(m => m?.startScreenshot()); } });
@@ -460,9 +461,9 @@ export class Toolbar {
     // The Guide's link to the tour starts it as the Tour button does (the bar unfolded for it).
     setTourStarter(() => this.startTour());
     // Plus coming or going while the Liquidation levels panel is open redraws it: its Plus tags lock or unlock, and its note says what is drawn.
-    let wasOn = plus().on;
+    let wasOn = plusLit();
     const lit = (): void => {
-      this.#plus.classList.toggle('on', plus().on);
+      this.#plus.classList.toggle('on', plusLit());
       const on = this.#plus.classList.contains('on');
       if (on !== wasOn) { wasOn = on; if (this.#liqLevelPanel && this.#open?.panel === this.#liqLevelPanel) this.refreshOpenPanel(); }
     };
@@ -908,12 +909,13 @@ export class Toolbar {
       // onto a second row at 1,600 px, doubling the bar, and the top edge holds the title.
       // The Guide and the Author share its first row and the marks its second, Install before the screenshot: offered, the two marks halve the
       // row, otherwise the screenshot takes it whole (Karl, 2026-11-30: with the Plus button hidden the Guide stood alone, a gap beside it). While
-      // Plus is sold its button stands beside the Guide and Author leads the marks, as before (`.deck-tools-plus`, styles.css).
+      // Plus is sold, and again under the tiers (`plusPlaced`), its button stands beside the Guide and Author leads the marks, as before
+      // (`.deck-tools-plus`, styles.css).
       const unhosted = host ? [] : [this.#tab, this.#zone, this.#units, this.#language, this.#theme, this.#status];
-      const tools = PLUS_FREE
+      const tools = !plusPlaced()
         ? deck('tools', 'LiquidityMapperFast', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
         : deck('tools', 'LiquidityMapperFast', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
-      tools.classList.toggle('deck-tools-plus', !PLUS_FREE);
+      tools.classList.toggle('deck-tools-plus', plusPlaced());
       tools.append(this.#collapse);
       this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = '';
       this.#decks = [
@@ -1063,7 +1065,7 @@ export class Toolbar {
     this.#sheet = openSheet(t('Settings'), body => {
       this.#heatctl.replaceChildren();
       body.append(
-        section(t('Tools'), [el('div', { class: 'sheet-tiles' }, ...(PLUS_FREE ? [] : [this.#plus]), this.#tour, this.#range, this.#guide, this.#shot, this.#author, this.#install.root, ...(isPhone() ? [backup] : []))]),
+        section(t('Tools'), [el('div', { class: 'sheet-tiles' }, ...(plusPlaced() ? [this.#plus] : []), this.#tour, this.#range, this.#guide, this.#shot, this.#author, this.#install.root, ...(isPhone() ? [backup] : []))]),
         section(t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats each add a tab to the bar under the map.') })]),
         // A phone arranges its panes by tab; a touch tablet that keeps the desktop's arrangement has the layouts here, its map's corner being clear of buttons.
         ...(isPhone() ? [] : [section(t('Layouts'), [el('div', { class: 'sheet-tiles' }, button(t('Layouts'), () => { this.#sheet?.close(); this.#openLayouts(this.#more); }, t('Layouts: choose a ready-made arrangement of the panels, or save your own')), backup)])]),

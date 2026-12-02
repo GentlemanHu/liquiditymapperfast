@@ -7,6 +7,9 @@
  * traders, and a group pressed then ends that split), a live line saying what the curve adds up or what each column of a split holds, the Depth
  * panes' action in words (a Depth pane for each column of a split, or another Depth pane: `levelsOffers`), and "How levels work". A change applies at
  * once. Without Plus the paid choices carry a lock and open the Plus panel, changing nothing; the free choices (liquidations, everyone) work.
+ * Under the tiers' comparison lock (liq-view.ts `compareLocked`, 2026-12-02) only the three splits of traders carry the Plus mark: choosing one
+ * changes nothing and a line under the Split choice says why, with a link that opens the Plus panel on its own click; a saved one is shown as
+ * what is drawn (its left group alone) and its note says it is kept.
  * A labelled dialog, not a menu: switches are switches, Traders are radios with arrow keys, Escape closes and gives the focus back.
  */
 import type { Store } from './store.ts';
@@ -18,7 +21,7 @@ import { togglePlus } from './plus/panel.ts';
 import { plus } from './plus/pass.ts';
 import { PLUS_NAME } from './plus/name.ts';
 import { LIQ_GROUPS, LIQ_PARTS, LIQ_SPLITS, splitFor, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqSplit } from './liq-url.ts';
-import { FREE_VIEW, groupName, heldBack, kindName, levelsSummary, narrowView, plusOn, splitPair, type LiqChoice } from './liq-view.ts';
+import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, leftGroup, levelsSummary, lockedChoice, lockedNote, narrowView, plusOn, splitPair, type LiqChoice } from './liq-view.ts';
 import { curveSentence, pairSummary, splitChoiceName } from './liq-words.ts';
 import type { DepthPaneId } from './depth-copies.ts';
 
@@ -74,16 +77,21 @@ export function keptSplitNote(s: LiqChoice, member: boolean): string {
   return shown === 'kinds' ? t('{split} comes back when liquidations and stops are both on.', { split }) : t('{split} comes back when liquidations or stops are on.', { split });
 }
 /**
- * What pressing a Split choice does: a change, or the presentation of Plus (a split without Plus: nothing changes). Liquidations beside stops
- * turns both kinds on (switching either off later draws the column as one and keeps the split, which comes back with the kind: pressing it
- * again turns both on); a split of traders needs one of the two, so with neither on (take profits alone) liquidations come on. The Traders
- * choice is not written: under a split of traders no group is shown chosen, and the saved one is drawn again when the split goes.
+ * What pressing a Split choice does: a change, or the presentation of Plus (a split without Plus: nothing changes), or under the tiers'
+ * comparison lock (`locked`) for a split of traders the line that says it is part of Plus (`compare`: nothing changes, nothing opens by
+ * itself). Liquidations beside stops turns both kinds on (switching either off later draws the column as one and keeps the split, which comes
+ * back with the kind: pressing it again turns both on); a split of traders needs one of the two, so with neither on (take profits alone)
+ * liquidations come on. The Traders choice is not written: under a split of traders no group is shown chosen, and the saved one is drawn again
+ * when the split goes; but under the comparison lock a kept split of traders is drawn as its left group, and None or Liquidations | Stops chosen
+ * then keeps that group (`adopt`), so nothing drawn changes but what was chosen.
  */
-export function pressSplit(s: LiqChoice, split: LiqSplit, member: boolean): { change: Partial<LiqLevelSettings> } | 'plus' {
+export function pressSplit(s: LiqChoice, split: LiqSplit, member: boolean, locked = false): { change: Partial<LiqLevelSettings> } | 'plus' | 'compare' {
   if (!member && split !== 'none') return 'plus';
-  if (split === 'kinds') return { change: { split, liq: true, stops: true } };
+  if (locked && traderSplit(split)) return 'compare';
+  const kept = s.split ?? 'none', adopt = locked && traderSplit(kept) ? { group: leftGroup(kept) } : {};
+  if (split === 'kinds') return { change: { split, liq: true, stops: true, ...adopt } };
   if (traderSplit(split)) return { change: { split, ...(!s.liq && !s.stops ? { liq: true } : {}) } };
-  return { change: { split: 'none' } };
+  return { change: { split: 'none', ...adopt } };
 }
 /**
  * What pressing a group does: a change (the group is every kind's), or the Plus panel (a group other than everyone without Plus). A member's
@@ -181,6 +189,8 @@ export interface LevelsModel {
   subscribe(listener: () => void): () => void;
   /** Whether the paid choices are open here. */
   member(): boolean;
+  /** Whether trader groups side by side are locked here (the tiers' comparison lock; absent: never, as in the Plus demo and a Depth pane's copy). */
+  compareLocked?(): boolean;
 }
 /** The page's own choice (its settings) and membership. */
 export function appLevels(store: Store): LevelsModel {
@@ -189,13 +199,22 @@ export function appLevels(store: Store): LevelsModel {
     set: change => { store.set({ liqLevels: { ...store.state.liqLevels, ...change } }); },
     subscribe: listener => controlListeners(store as unknown as Parameters<typeof controlListeners>[0], plus(), listener, listener),
     member: () => plusOn(),
+    compareLocked: () => compareLocked(),
   };
 }
 
 export function createLevelsControl(source: Store | LevelsModel, o: LevelsOptions): LevelsControl {
   const model: LevelsModel = 'get' in source ? source : appLevels(source);
   const id = `lv${++uid}`, headId = `${id}h`, tradersId = `${id}t`, howId = `${id}w`, splitId = `${id}s`;
-  const set = (change: Partial<LiqLevelSettings>): void => { model.set(change); };
+  const shut = (): boolean => model.compareLocked?.() ?? false;
+  // The comparison lock's line (the tiers): shown by a press on a locked split of traders, under the Split choice, until the next change or the
+  // control closes; its link opens the Plus panel on its own click (the owner's rule: Plus never opens by itself).
+  const plusLink = el('button', { type: 'button', class: 'lv-plus-link', textContent: t('See what Plus adds') });
+  plusLink.dataset.focus = 'lv-plus-link';
+  plusLink.addEventListener('click', () => { o.locked(plusLink); });
+  const plusLine = el('p', { class: 'lv-plus-line', hidden: true }, el('span', { textContent: t('Comparing trader groups side by side is part of Plus.') }), ' ', plusLink);
+  plusLine.setAttribute('role', 'status');
+  const set = (change: Partial<LiqLevelSettings>): void => { plusLine.hidden = true; model.set(change); };
   const rows = new Map<LiqPart, { b: HTMLButtonElement; sw: HTMLElement; lock: HTMLElement | null; label: string }>();
   const rowsEl = el('div', { class: 'lv-rows', role: 'group' });
   rowsEl.setAttribute('aria-labelledby', headId);
@@ -260,22 +279,24 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     const b = el('button', { type: 'button', class: 'lv-opt' }, el('span', { class: 'lv-dot', ariaHidden: 'true' }), el('span', { class: 'lv-opt-label', textContent: splitChoiceName(split) }), ...(lock ? [lock] : []));
     b.dataset.split = split; b.dataset.focus = `lv-split-${split}`;
     b.addEventListener('click', () => {
-      const p = pressSplit(model.get(), split, model.member());
+      const p = pressSplit(model.get(), split, model.member(), shut());
       if (p === 'plus') o.locked(b);
+      else if (p === 'compare') plusLine.hidden = false;
       else set(p.change);
     });
-    // Arrow keys move the choice (a radio group: one tab stop), where the splits can be chosen.
+    // Arrow keys move the choice (a radio group: one tab stop), where the splits can be chosen; onto a locked split of traders they say why.
     b.addEventListener('keydown', event => {
       const key = event.key, at = LIQ_SPLITS.indexOf(split), n = LIQ_SPLITS.length;
       const to = key === 'ArrowDown' || key === 'ArrowRight' ? (at + 1) % n : key === 'ArrowUp' || key === 'ArrowLeft' ? (at + n - 1) % n : key === 'Home' ? 0 : key === 'End' ? n - 1 : -1;
       if (to < 0 || splitList.getAttribute('role') !== 'radiogroup') return;
       event.preventDefault();
-      const next = LIQ_SPLITS[to]!, p = pressSplit(model.get(), next, model.member());
+      const next = LIQ_SPLITS[to]!, p = pressSplit(model.get(), next, model.member(), shut());
       if (typeof p === 'object') { set(p.change); splits.get(next)?.focus(); }
+      else if (p === 'compare') plusLine.hidden = false;
     });
     splitList.append(b); splits.set(split, b);
   }
-  const splitSec = o.hideSplit ? null : el('div', { class: 'lv-sec' }, el('p', { class: 'lv-sub', id: splitId, textContent: t('Split') }), splitList);
+  const splitSec = o.hideSplit ? null : el('div', { class: 'lv-sec' }, el('p', { class: 'lv-sub', id: splitId, textContent: t('Split') }), splitList, plusLine);
   const tradersSec = el('div', { class: 'lv-sec' }, el('p', { class: 'lv-sub', id: tradersId, textContent: t('Traders') }), seg);
   const sum = el('p', { class: 'lv-sum' });
   sum.setAttribute('aria-live', 'polite');
@@ -307,7 +328,10 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     el('div', { class: 'lv-foot' }, sum, splitKept, act, kept, flash, how, howText));
 
   const sync = (): void => {
-    const member = model.member(), saved = model.get(), s = shownChoice(saved, member), on = LIQ_PARTS.filter(part => s[part]).length;
+    // Under the comparison lock the control shows what is drawn (a saved split of traders as its left group, `lockedChoice`), as it shows the free
+    // view without Plus; the split chosen stays in the setting and its note says so (`lockedNote`).
+    const member = model.member(), shutNow = shut(), chosenNow = model.get(), saved = lockedChoice(chosenNow, shutNow), s = shownChoice(saved, member), on = LIQ_PARTS.filter(part => s[part]).length;
+    if (!shutNow) plusLine.hidden = true;
     for (const [part, { b, sw, lock, label }] of rows) {
       const locked = !member && !!lock, last = !locked && s[part] && on === 1;
       sw.hidden = locked; if (lock) lock.hidden = !locked;
@@ -340,7 +364,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     // The split: one of three, the two splits locked without Plus.
     splitList.setAttribute('role', member ? 'radiogroup' : 'group');
     for (const [k, b] of splits) {
-      const chosen = split === k, locked = !member && k !== 'none', lock = b.querySelector<HTMLElement>('.lv-lock');
+      const chosen = split === k, locked = (!member && k !== 'none') || (shutNow && traderSplit(k)), lock = b.querySelector<HTMLElement>('.lv-lock');
       if (lock) lock.hidden = !locked;
       b.classList.toggle('locked', locked); b.classList.toggle('sel', chosen);
       if (member) { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(chosen)); b.removeAttribute('aria-pressed'); b.tabIndex = chosen ? 0 : -1; }
@@ -351,7 +375,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     const text = pair ? (one !== null ? levelsSummary(narrowView(pair)) : pairSummary(pair)) : levelsSummary(member ? s : FREE_VIEW);
     if (sum.textContent !== text) sum.textContent = text;
     kept.hidden = !heldBack(saved, member);
-    const note = o.hideSplit ? '' : one || keptSplitNote(saved, member);
+    const note = o.hideSplit ? '' : one || keptSplitNote(saved, member) || (lockedNote(chosenNow, shutNow) ?? '');
     if (splitKept.textContent !== note) splitKept.textContent = note;
     splitKept.hidden = !note;
     action = o.depthFrom !== undefined ? levelsOffers.depth(o.depthFrom) : null;

@@ -249,7 +249,8 @@ test('the split\'s pieces are where the page draws them: the map\'s split painte
   const setup = fs.readFileSync('src/app/depth-setup.ts', 'utf8');
   assert.equal((depth.match(/setup\.view\(\)/g) ?? []).length, 3); assert.doesNotMatch(depth, /liveView\(|liveDepthView\(/);
   assert.match(setup, /view: \(\) => liveDepthView\(s\(\)\.liqLevels\),/); assert.doesNotMatch(setup, /liveView\(|effectiveView\(/);
-  assert.match(setup, /allUnder: \(\) => \{ const split = liveSplit\(s\(\)\.liqLevels\)\?\.split \?\? 'none'; return traderSplit\(split\) \? split : null; \},/);
+  // The split as chosen (`chosenSplit`), which the tiers' comparison lock never changes for the Depth pane (2026-12-02).
+  assert.match(setup, /allUnder: \(\) => \{ const split = chosenSplit\(s\(\)\.liqLevels\)\?\.split \?\? 'none'; return traderSplit\(split\) \? split : null; \},/);
   assert.match(setup, /view: \(\) => plusOn\(\) \? rec\(\)\.levels : FREE_VIEW,\n\s+allUnder: \(\) => null,/);
   assert.match(depth, /const under = this\.setup\.allUnder\(\), split = under \? `\$\{depthUnderSplit\(under\)\} ` : '';/);
 });

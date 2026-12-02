@@ -90,6 +90,7 @@ import './mobile.css';
 import './chrome.css';
 import { t } from './i18n.ts';
 import { plus } from './plus/pass.ts';
+import { takePatreonReturn } from './plus/patreon.ts';
 import { useMarkets } from './venue-marks.ts';
 import { historyHours, isHandheldPhone, savesData, type PhoneHistory } from './history-window.ts';
 
@@ -132,6 +133,9 @@ async function chooseSource(params: URLSearchParams, choice: CoinChoice, phoneHi
 }
 
 async function main(): Promise<void> {
+  // Under the tiers, the way back from Patreon's login first: its fragment taken out of the address before anything reads or rewrites it (the
+  // coin's own address below), its claim traded for a key; what came of it is said in the Plus panel when the visitor opens it (patreon.ts).
+  void takePatreonReturn();
   const app = document.getElementById('app')!;
   startDevice();
   const params = new URLSearchParams(location.search);

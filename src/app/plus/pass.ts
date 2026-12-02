@@ -79,6 +79,15 @@ export function parsePass(text: unknown): { sub: string; exp: number } | null {
   } catch { return null; }
 }
 const expOf = (pass: string): number => parsePass(pass)?.exp ?? 0;
+/**
+ * The level a pass carries (`ent`, the tiers of 2026-12-02: 10 Plus, 100 the $100 tier and the owner), or 0: a pass without one (a gift's, one
+ * from before the tiers), or anything that is not a pass. A whole number from 1 up counts; anything else reads as 0.
+ */
+export function entOf(text: unknown): number {
+  if (!parsePass(text)) return 0;
+  const json = b64((text as string).split('.')[1]!);
+  try { const ent = (JSON.parse(json ?? 'null') as { ent?: unknown } | null)?.ent; return typeof ent === 'number' && Number.isSafeInteger(ent) && ent > 0 ? ent : 0; } catch { return 0; }
+}
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const reason = (value: unknown): string => typeof value === 'string' && /^[a-z_]{1,32}$/.test(value) ? value : '';
@@ -122,6 +131,17 @@ type Kept = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** The error code of a JSON answer (`{"error":"…"}`), or ''. */
 export const errorOf = (body: unknown): string => { const e = body && typeof body === 'object' ? (body as { error?: unknown }).error : null; return typeof e === 'string' ? e : ''; };
+/**
+ * The server's refusal of a renewal that ends the membership here, as its reason: `not_active` (the subscription is not in good standing, or
+ * the key was replaced: its `status` says which, '' without one); under the tiers (2026-12-02) `membership_ended` (a Patreon login whose
+ * membership no longer holds a paying tier) and `replaced` (a Patreon key revoked or replaced: logging in again gives the new one). Null for any
+ * other answer: a firewall's 403 says nothing of the membership, and a busy or unconfigured Worker's 503 keeps the pass.
+ */
+const endedWhy = (answer: { status: number; body: unknown }): string | null => {
+  if (answer.status !== 403) return null;
+  const error = errorOf(answer.body);
+  return error === 'not_active' ? reason((answer.body as { status?: unknown }).status) : error === 'membership_ended' || error === 'replaced' ? error : null;
+};
 
 /** A request to the Plus server, given up by the caller (a key form closed) or after 20 s in every browser (`request-timeout.ts`). */
 export const webPost: Post = (url, body, given) => withTimeout(async signal => {
@@ -216,9 +236,10 @@ function renewed(cur: Held | null, key: string, sent: string, answer: { status: 
     const wait = left >= RENEW_BEFORE_MS + CLOCK_SLACK_MS ? RETRY_MS : left > 0 ? Math.min(LONG_RETRY_MS, Math.max(SHORT_PASS_RETRY_MS, left / 2)) : LONG_RETRY_MS;
     return { held: { key, pass: grant.pass, until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew, next: at + wait }, unverified: false };
   }
-  if (answer.status === 403 && errorOf(answer.body) === 'not_active') {
+  const ended = endedWhy(answer);
+  if (ended !== null) {
     if (newer) return null;
-    return { held: { ...cur, pass: '', ended: true, why: reason((answer.body as { status?: unknown }).status), next: at + LONG_RETRY_MS }, unverified: false };
+    return { held: { ...cur, pass: '', ended: true, why: ended, next: at + LONG_RETRY_MS }, unverified: false };
   }
   const busy = answer.status === 429 || answer.status >= 500;
   const wait = busy ? Math.min(LONG_RETRY_MS, Math.max(RETRY_MS, (answer.retryAfter ?? 0) * 1_000)) : LONG_RETRY_MS;
@@ -474,11 +495,13 @@ export class Plus {
         this.#unverified = false;
         this.#write(); this.#changed(); return;
       }
-      // The server's refusal: the subscription is not in good standing, or the key was replaced. The key stays (a subscription paid again
-      // may renew with it); the pass goes. Any other 403 (a firewall's page, a challenge) says nothing about the membership.
-      if (answer.status === 403 && errorOf(answer.body) === 'not_active') {
+      // The server's refusal: the subscription is not in good standing, or the key was replaced (or, under the tiers, the Patreon membership
+      // no longer holds a Plus tier: `membership_ended`). The key stays (a subscription paid again may renew with it); the pass goes. Any other
+      // 403 (a firewall's page, a challenge) says nothing about the membership.
+      const ended = endedWhy(answer);
+      if (ended !== null) {
         if (newer) return;
-        const why = reason((answer.body as { status?: unknown }).status), news = cur.pass !== '' || !cur.ended || cur.why !== why || this.#unverified;
+        const why = ended, news = cur.pass !== '' || !cur.ended || cur.why !== why || this.#unverified;
         this.#held = { ...cur, pass: '', ended: true, why, next: at + LONG_RETRY_MS };
         this.#unverified = false;
         this.#write(); if (news) this.#changed();
@@ -910,3 +933,9 @@ export function plus(): Plus {
   }
   return shared;
 }
+
+/**
+ * The level of the pass in force in this browser now (`entOf`), 0 without a good pass. Under the tiers a key whose pass carries no level (a
+ * gift key) opens nothing: Plus is a level of 10 or more (`PLUS_ENT`).
+ */
+export function plusEnt(now?: number, member: Pick<Plus, 'pass'> = plus()): number { return entOf(member.pass(now)); }

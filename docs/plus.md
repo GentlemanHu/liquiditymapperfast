@@ -268,6 +268,40 @@ short:
   page: `same-origin`), since a payment method's window has to answer the checkout that opened it. Not yet proved on the live site:
   make a sandbox purchase with PayPal there before selling.
 
+## The tiers (`PLUS_TIERS`, 2026-12-02, off until the launch)
+
+Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed in (`src/app/plus/patreon.ts`). `PLUS_TIERS` in
+`config.ts` (false) counts only while `PLUS_FREE` holds (`plusTiers`); `plusOnSale()` stays false in every state.
+
+| `PLUS_FREE` | `PLUS_TIERS` | The page |
+| --- | --- | --- |
+| true | false | As above: everything free, no Plus button |
+| true | true | The Plus button again; Patreon's login in the Plus panel, the presentation and the Plus page (no key box, no Paddle); the comparison lock and the older Depth history below level 10 |
+| false | any | The old Paddle states |
+
+- **The level.** A pass carries `ent` (0 none, 10 Plus, 100 the $100 tier and the owner); `plusEnt()` is the level of the good pass in force,
+  0 without one. A gift key's pass has none, so under the tiers it opens nothing (`tiers.ts` `tierStanding`: `below`). The page never reads
+  Plus from `/v1/status`.
+- **The login.** "Log in with Patreon" marks this tab in `sessionStorage` (`lmf.plus.patreon`, for 15 minutes) and goes to
+  `<PLUS_API>/patreon/start?return=<this address without its fragment>`. On the way back the page reads `#plus-claim=<code>`,
+  `#plus-patreon=denied` or `#plus-patreon=error` once and takes it out of the address (`history.replaceState`) before anything else. Only a tab
+  holding the mark goes on (it is used up); any other drops the fragment without a word, so a link carrying someone else's claim logs nobody
+  in. It then waits for this tab's Plus database, POSTs `{code}` to `/patreon/claim` (once more after a 503 `storage`), and keeps the Worker's
+  grant as a gift key's is kept (`Plus.acceptIf`). A claim whose pass is below level 10 keeps nothing ("No Plus tier on this Patreon account").
+  What came of it is said where the visitor looks (the panel, the presentation's access card, the Plus page); nothing opens by itself.
+- **The renewal.** A Patreon key renews as any key; 403 `membership_ended` or `replaced` ends Plus here (the login is offered again); a 503
+  (`busy`, `patreon_not_configured`) keeps the pass and asks again later.
+- **The comparison lock** (`liq-view.ts` `compareLocked`). Below level 10 the splits of traders (`groups`, `pnl`, `cohorts`) carry the Plus
+  mark; a press changes nothing and shows a line with a link that opens the Plus panel on its own click. `kinds`, single groups and the
+  Depth pane stay free. A saved split of traders keeps its setting and is drawn as its left group (`lockedChoice`: Everyone, or the +PnL
+  traders under +PnL | −PnL), with a quiet note ("Side by side is part of Plus: +PnL"); None or Liquidations | Stops chosen then keeps that
+  group.
+- **The older Depth history** (Addendum A, `tiers.ts` `DEPTH_HISTORY_ACCESS`). Below level 10 the page closes the days before the free ones
+  itself (hatched, with the lock, opened only by a click) and asks every family's free days with no pass; with level 10 or more the older
+  days go with the pass, or its data link.
+- **The launch:** set `PLUS_TIERS` to true, with the levels service's `plus_tiers` and the Worker's Patreon routes. `PLUS_API` already names
+  the Worker.
+
 ## Putting Plus on sale
 
 1. In Paddle: a product with a monthly (and a yearly) price, a client-side token, the default payment link set to the Plus page, and

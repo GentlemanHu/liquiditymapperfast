@@ -31,7 +31,8 @@ import { firstDepthSetup, type DepthSetup } from '../depth-setup.ts';
 import { depthName } from '../depth-copies.ts';
 import { depthUnderSplit, ordersAbsent, readFailed } from '../liq-words.ts';
 import { wrapText } from '../text-fit.ts';
-import { FREE_DAYS, FREE_PASS, freeFrom, plusFree, plusOnSale } from '../plus/config.ts';
+import { FREE_DAYS } from '../plus/config.ts';
+import { DEPTH_HISTORY_ACCESS } from '../plus/tiers.ts';
 import { plus } from '../plus/pass.ts';
 import { togglePlus } from '../plus/panel.ts';
 import type { StatOptions } from '../stat-options.ts';
@@ -497,7 +498,9 @@ function lensIcon(): SVGSVGElement {
 /** The liquidation levels' history every Depth pane reads (made at the first one's start), and the panes told when an answer lands. */
 let sharedDepthHistory: LiqHistory | null = null;
 const depthHistoryListeners = new Set<() => void>();
-const depthHistory = (): LiqHistory => sharedDepthHistory ??= new LiqHistory(undefined, { freeFrom, onSale: plusOnSale, pass: now => plusFree() ? FREE_PASS : plus().pass(now), refused: pass => { if (!plusFree()) plus().refused(pass); } });
+// Who reads which days (plus/tiers.ts): while Plus is free without tiers every day with no pass; under the tiers the days before the free ones
+// with a pass of Plus's level only, closed otherwise as before 11-24 (Addendum A, 2026-12-02).
+const depthHistory = (): LiqHistory => sharedDepthHistory ??= new LiqHistory(undefined, DEPTH_HISTORY_ACCESS);
 const depthHistoryChanged = (): void => { for (const listener of depthHistoryListeners) listener(); };
 
 export class DepthPane extends TimePane {

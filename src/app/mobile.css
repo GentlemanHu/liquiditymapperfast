@@ -449,6 +449,12 @@ html[data-layout^="phone"] .liq-what button.help { width: 34px; height: auto; }
 .liq-ctl .liq-lock[hidden] { display: none; }
 .liq-flash, .liq-note { margin: 0; font-size: 11.5px; line-height: 1.3; color: var(--muted); }
 .liq-flash[hidden], .liq-note[hidden] { display: none; }
+/* The tiers' comparison lock: a press on a locked split of traders says why under the buttons, with a link to the Plus panel, until the next
+   change (in the flow of the buttons, never over the summary as the flash is). The link's taller hit area takes no room of the line. */
+.liq-plus-line { margin: 0; font-size: 11.5px; line-height: 1.3; color: var(--text); }
+.liq-plus-line[hidden] { display: none; }
+.liq-plus-link { display: inline; min-height: 0; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.liq-plus-link:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
 /* A press that changed nothing, or paused Liq | Stops, says why for a few seconds over the summary: the ladder never moves for it. */
 html[data-layout="phone"] .liq-flash { position: absolute; left: var(--ph-edge, 10px); right: var(--ph-edge, 10px); top: calc(100% - 2px); z-index: 4; padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
 /* The summary on one line, the longs below left and the shorts above right with their balance between, the range chips and the verdict
@@ -527,6 +533,10 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-foot { grid-row: 7; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) :is(.liq-note, .liq-flash) { grid-column: 1 / -1; grid-row: 3; padding: 0 var(--ph-edge) 4px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:has(.liq-flash:not([hidden])) .liq-note { visibility: hidden; }
+/* Held sideways the comparison lock's line takes the note's row (the note waits under it, as under the flash). */
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-plus-line { grid-column: 1 / -1; grid-row: 3; padding: 0 var(--ph-edge) 4px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-plus-line { grid-row: 4; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:has(.liq-plus-line:not([hidden])) .liq-note { visibility: hidden; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sum { grid-column: 3; grid-row: 4; border-top: 1px solid var(--line); padding-top: 4px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sum .liq-usd { font-size: 16px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-body { grid-column: 3; grid-row: 5; }

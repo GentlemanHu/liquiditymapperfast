@@ -3804,5 +3804,16 @@
  "Everything Plus opens is in the map for everyone, with no key and no payment.": "Plus'ın erişime açtığı her şey haritada herkese açık; anahtar da ödeme de gerekmez.",
  "Every snapshot since {date}, about every half hour.": "{date} tarihinden bu yana, yaklaşık yarım saatte bir alınan her anlık görüntü.",
  "Every snapshot since recording began, about every half hour.": "Kayıt başladığından bu yana, yaklaşık yarım saatte bir alınan her anlık görüntü.",
- "Questions about the page: {email}.": "Sayfayla ilgili sorular: {email}."
+ "Questions about the page: {email}.": "Sayfayla ilgili sorular: {email}.",
+ "Comparing trader groups side by side is part of Plus.": "Trader gruplarını yan yana karşılaştırmak Plus'a dahildir.",
+ "Side by side is part of Plus: {what}": "Yan yana görünüm Plus'a dahil: {what}",
+ "Log in with Patreon": "Patreon ile giriş yap",
+ "Logging in with Patreon…": "Patreon ile giriş yapılıyor…",
+ "No Plus tier on this Patreon account.": "Bu Patreon hesabında Plus kademesi yok.",
+ "Patreon login cancelled.": "Patreon ile giriş iptal edildi.",
+ "The Patreon login could not be finished. Log in again.": "Patreon ile giriş tamamlanamadı. Yeniden giriş yapın.",
+ "Your Patreon membership no longer includes Plus.": "Patreon üyeliğiniz artık Plus'ı kapsamıyor.",
+ "Your key no longer opens Plus.": "Anahtarınız artık Plus'ı açmıyor.",
+ "Remove Plus from this browser? Your Patreon membership stays as it is.": "Plus bu tarayıcıdan kaldırılsın mı? Patreon üyeliğiniz olduğu gibi kalır.",
+ "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Patreon üzerinden Plus: tasfiye sütununda yan yana trader grupları ve Derinlik panelinin son {n} günden önceki geçmişi. Geri kalan her şey ücretsiz kalır."
 }

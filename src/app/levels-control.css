@@ -57,6 +57,13 @@
 .lv-opt .plus-tag { flex: none; margin-left: 0; font-size: 10px; line-height: 16px; padding: 0 6px; }
 .lv-sheet .lv-opt { min-height: 44px; }
 @media (pointer: coarse) { .lv-opt { min-height: 44px; } }
+/* The tiers' comparison lock: under the Split choice after a press on a locked split of traders, its words and a link that opens the Plus panel. */
+.lv-plus-line { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--text); }
+.lv-plus-line[hidden] { display: none; }
+.lv-plus-link { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.lv-plus-link:hover { text-decoration-thickness: 2px; }
+.lv-plus-link:focus-visible { outline: 2px solid var(--ui); outline-offset: 2px; }
+@media (pointer: coarse) { .lv-plus-link { display: inline-flex; align-items: center; min-height: 44px; } }
 .lv-foot { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
 .lv-sum { margin: 0; min-height: 16px; }
 .lv-kept, .lv-flash { margin: 4px 0 0; color: var(--muted); }

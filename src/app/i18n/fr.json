@@ -3874,5 +3874,16 @@
  "Everything Plus opens is in the map for everyone, with no key and no payment.": "Tout ce à quoi Plus donne accès est dans la carte pour tout le monde, sans clé et sans paiement.",
  "Every snapshot since {date}, about every half hour.": "Chaque instantané depuis le {date}, environ toutes les demi-heures.",
  "Every snapshot since recording began, about every half hour.": "Chaque instantané depuis le début de l’enregistrement, environ toutes les demi-heures.",
- "Questions about the page: {email}.": "Questions sur la page : {email}."
+ "Questions about the page: {email}.": "Questions sur la page : {email}.",
+ "Comparing trader groups side by side is part of Plus.": "Comparer des groupes de traders côte à côte fait partie de Plus.",
+ "Side by side is part of Plus: {what}": "Le côte à côte fait partie de Plus : {what}",
+ "Log in with Patreon": "Se connecter avec Patreon",
+ "Logging in with Patreon…": "Connexion avec Patreon…",
+ "No Plus tier on this Patreon account.": "Ce compte Patreon n’a pas de palier Plus.",
+ "Patreon login cancelled.": "Connexion avec Patreon annulée.",
+ "The Patreon login could not be finished. Log in again.": "La connexion avec Patreon n’a pas pu aboutir. Reconnectez-vous.",
+ "Your Patreon membership no longer includes Plus.": "Votre adhésion Patreon ne donne plus accès à Plus.",
+ "Your key no longer opens Plus.": "Votre clé ne donne plus accès à Plus.",
+ "Remove Plus from this browser? Your Patreon membership stays as it is.": "Retirer Plus de ce navigateur ? Votre adhésion Patreon reste inchangée.",
+ "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Plus, via Patreon : des groupes de traders côte à côte dans la colonne des liquidations, et l’historique du panneau Profondeur avant les {n} derniers jours. Tout le reste demeure gratuit."
 }

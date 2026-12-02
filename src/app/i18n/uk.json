@@ -3933,5 +3933,16 @@
  "Everything Plus opens is in the map for everyone, with no key and no payment.": "Усе, що відкриває Plus, є на карті для всіх, без ключа й без оплати.",
  "Every snapshot since {date}, about every half hour.": "Кожен знімок від {date}, приблизно щопівгодини.",
  "Every snapshot since recording began, about every half hour.": "Кожен знімок від початку запису, приблизно щопівгодини.",
- "Questions about the page: {email}.": "Запитання про сторінку: {email}."
+ "Questions about the page: {email}.": "Запитання про сторінку: {email}.",
+ "Comparing trader groups side by side is part of Plus.": "Порівняння груп трейдерів пліч-о-пліч входить до Plus.",
+ "Side by side is part of Plus: {what}": "Порівняння пліч-о-пліч — у Plus: {what}",
+ "Log in with Patreon": "Увійти через Patreon",
+ "Logging in with Patreon…": "Входимо через Patreon…",
+ "No Plus tier on this Patreon account.": "У цього облікового запису Patreon немає рівня Plus.",
+ "Patreon login cancelled.": "Вхід через Patreon скасовано.",
+ "The Patreon login could not be finished. Log in again.": "Не вдалося завершити вхід через Patreon. Увійдіть знову.",
+ "Your Patreon membership no longer includes Plus.": "Ваше членство в Patreon більше не включає Plus.",
+ "Your key no longer opens Plus.": "Ваш ключ більше не відкриває Plus.",
+ "Remove Plus from this browser? Your Patreon membership stays as it is.": "Прибрати Plus із цього браузера? Ваше членство в Patreon не зміниться.",
+ "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Plus через Patreon: групи трейдерів пліч-о-пліч у колонці ліквідацій та історія панелі глибини, раніша за останні {n} дн. Усе інше залишається безкоштовним."
 }

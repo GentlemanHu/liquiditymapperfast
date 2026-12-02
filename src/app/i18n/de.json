@@ -3810,5 +3810,16 @@
  "Everything Plus opens is in the map for everyone, with no key and no payment.": "Alles, was Plus freischaltet, ist in der Karte für alle offen, ohne Schlüssel und ohne Zahlung.",
  "Every snapshot since {date}, about every half hour.": "Jeder Snapshot seit dem {date}, etwa jede halbe Stunde.",
  "Every snapshot since recording began, about every half hour.": "Jeder Snapshot seit Beginn der Aufzeichnung, etwa jede halbe Stunde.",
- "Questions about the page: {email}.": "Fragen zur Seite: {email}."
+ "Questions about the page: {email}.": "Fragen zur Seite: {email}.",
+ "Comparing trader groups side by side is part of Plus.": "Trader-Gruppen nebeneinander zu vergleichen gehört zu Plus.",
+ "Side by side is part of Plus: {what}": "Nebeneinander gehört zu Plus: {what}",
+ "Log in with Patreon": "Mit Patreon anmelden",
+ "Logging in with Patreon…": "Anmeldung mit Patreon läuft …",
+ "No Plus tier on this Patreon account.": "Dieses Patreon-Konto hat keine Plus-Stufe.",
+ "Patreon login cancelled.": "Anmeldung mit Patreon abgebrochen.",
+ "The Patreon login could not be finished. Log in again.": "Die Anmeldung mit Patreon konnte nicht abgeschlossen werden. Melde dich erneut an.",
+ "Your Patreon membership no longer includes Plus.": "Deine Patreon-Mitgliedschaft enthält Plus nicht mehr.",
+ "Your key no longer opens Plus.": "Dein Schlüssel schaltet Plus nicht mehr frei.",
+ "Remove Plus from this browser? Your Patreon membership stays as it is.": "Plus aus diesem Browser entfernen? Deine Patreon-Mitgliedschaft bleibt, wie sie ist.",
+ "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Plus über Patreon: Trader-Gruppen nebeneinander in der Liquidationsspalte und der Verlauf im Tiefe-Bereich vor den letzten {n} Tagen. Alles andere bleibt kostenlos."
 }
