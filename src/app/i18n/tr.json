@@ -3818,5 +3818,8 @@
  "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Patreon üzerinden Plus: tasfiye sütununda yan yana trader grupları ve Derinlik panelinin son {n} günden önceki geçmişi. Geri kalan her şey ücretsiz kalır.",
  "The Patreon login expired. Log in again.": "Patreon ile girişin süresi doldu. Yeniden giriş yapın.",
  "The login cannot start: this browser does not let the page keep data in this tab.": "Giriş başlatılamıyor: bu tarayıcı sayfanın bu sekmede veri saklamasına izin vermiyor.",
- "Plus is on in this tab only.": "Plus yalnızca bu sekmede etkin."
+ "Plus is on in this tab only.": "Plus yalnızca bu sekmede etkin.",
+ "A Patreon login works only on liquiditymapper.com.": "Patreon ile giriş yalnızca liquiditymapper.com'da çalışır.",
+ "Patreon could not be checked just now. Try again in a few minutes.": "Patreon şu anda kontrol edilemedi. Birkaç dakika sonra yeniden deneyin.",
+ "The Patreon login could not be finished because of a fault on this site. Write to {email}.": "Patreon ile giriş bu sitedeki bir arıza yüzünden tamamlanamadı. {email} adresine yazın."
 }

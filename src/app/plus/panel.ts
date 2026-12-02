@@ -77,12 +77,13 @@ export function popView(m: { state: PlusState; until: number | null; key: string
 /**
  * The pop-up under the tiers: Patreon's login says where the membership stands (a key whose pass is below Plus's level reads as no Plus) and
  * offers the login; under it Remove from this browser while Plus is on (asked first: the Patreon membership is not touched), Try again while
- * Plus could not be verified, and Try again for a membership this tab could not store. No key is shown, replaced or typed.
+ * Plus could not be verified, and Try again for a membership this tab could not store. No key is shown, replaced or typed. A Remove this tab
+ * could not store says so, with the login beside it (Sol r2, P3-5: the tab holds no Plus then).
  */
 function tierPopView(m: { state: PlusState; until: number | null; unverified: boolean; unstored?: boolean; saveFailed?: boolean; ent?: number }, ui: PopUi): PopView {
   const standing = tierStanding(m.state, m.ent ?? 0), notes = m.unstored && m.saveFailed ? [t('Plus could not be saved in this browser just now.')] : [];
   const save: PopAction[] = m.unstored && m.saveFailed && ui.mode === 'idle' ? ['save'] : [];
-  if (m.state === 'none' && m.unstored === true) return { status: { tone: 'error', text: t('Removed in this tab only: this browser still keeps the key.') }, key: null, actions: save, confirm: null, entry: false, notes, patreon: false };
+  if (m.state === 'none' && m.unstored === true) return { status: { tone: 'error', text: t('Removed in this tab only: this browser still keeps the key.') }, key: null, actions: save, confirm: null, entry: false, notes, patreon: true };
   if (standing === 'on') {
     return { status: null, key: null, actions: ui.mode === 'confirm' ? ['remove-yes', 'remove-no'] : [...save, 'remove'],
       confirm: ui.mode === 'confirm' ? t('Remove Plus from this browser? Your Patreon membership stays as it is.') : null, entry: false, notes, patreon: true };
@@ -131,7 +132,7 @@ const LABELS: Record<PopAction, () => string> = {
 /** What the status pop-up works with: the membership, how it is drawn again and closed, what See what Plus adds opens, the clipboard, the key form. */
 export interface PopDeps {
   /** The membership; with a database also whether this tab takes keys, holds one it could not store, and Try again for it. */
-  member: Pick<Plus, 'state' | 'until' | 'key' | 'unverified' | 'forget' | 'retry' | 'subscribe'> & Partial<Pick<Plus, 'takesKeys' | 'unstored' | 'saveFailed' | 'keepAgain' | 'mode' | 'why' | 'pass'>>;
+  member: Pick<Plus, 'state' | 'until' | 'key' | 'unverified' | 'forget' | 'retry' | 'subscribe'> & Partial<Pick<Plus, 'takesKeys' | 'unstored' | 'saveFailed' | 'keepAgain' | 'mode' | 'why' | 'pass' | 'unverifiedWhy'>>;
   /** Under the tiers: Patreon's login in place of the key (`popView`'s `patreon`), and the level of the pass in force (`plusEnt`). */
   tiers?: boolean;
   ent?: () => number;
@@ -241,7 +242,7 @@ export function createStatusPop(deps: PopDeps): StatusPop {
     entry?.form.refresh?.();
     // Under the tiers Patreon's login stands where the key form stood, Remove's question included (where Plus stands stays said while it asks;
     // its button keeps the keyboard through a redraw: `data-focus`).
-    if (view.patreon) parts.push(patreonBox(patreonNow({ state: member.state, unverified: member.unverified, why: member.why ?? '', pass: () => member.pass?.() ?? null })));
+    if (view.patreon) parts.push(patreonBox(patreonNow({ state: member.state, unverified: member.unverified, why: member.why ?? '', unstored: member.unstored, unverifiedWhy: member.unverifiedWhy, pass: () => member.pass?.() ?? null })));
     if (view.confirm) {
       const id = 'pp-confirm-text';
       const box = el('div', { class: 'pp-confirm', role: 'group' }, el('p', { id, textContent: view.confirm }), el('div', { class: 'pp-actions' }, ...buttons(view.actions)));

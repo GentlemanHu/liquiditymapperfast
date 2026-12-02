@@ -163,7 +163,7 @@ export function levelsDescription(v: LiqView): string {
   return [t('Curve: {what}.', { what: kindTitle(curveOf(v)) }), ...(takesBeside(v) ? [t('Take-profit bars shown.')] : []), t('Traders: {who}.', { who: groupName(v.group) })].join(' ');
 }
 
-let plusOnHeld: boolean | null = null, entHeld: { ent: number; until: number } | null = null;
+let plusOnHeld: boolean | null = null, entHeld: { ent: number; until: number; at: number } | null = null;
 // Told before any pane is (they import this module): a pane told of a change reads the new value, never the one before it.
 plus().subscribe(() => { plusOnHeld = null; entHeld = null; });
 /**
@@ -181,13 +181,13 @@ export function plusOn(): boolean {
  * pass of level 10 or more (`plusEnt`); liquidations beside stops and every single group stay free, and so does the Depth pane. Whether it is
  * locked here: the level read from the pass is kept until the membership changes or that pass stops counting (`Plus.passEnds`), whichever
  * comes first, so a pass that runs out unannounced (no renewal reached) locks the next frame and the next press, not the next minute's tick
- * (Sol, P2-8).
+ * (Sol, P2-8). A clock set back behind the moment it was read reads it again (Sol r2, P3-6: a pass counting again stayed locked).
  */
 export function compareLocked(now: number = Date.now()): boolean {
   if (!plusTiers()) return false;
-  if (!entHeld || now >= entHeld.until) {
+  if (!entHeld || now >= entHeld.until || now < entHeld.at) {
     const ent = plusEnt(now);
-    entHeld = { ent, until: ent >= PLUS_ENT ? plus().passEnds ?? now : Infinity };
+    entHeld = { ent, until: ent >= PLUS_ENT ? plus().passEnds ?? now : Infinity, at: now };
   }
   return entHeld.ent < PLUS_ENT;
 }

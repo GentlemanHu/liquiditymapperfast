@@ -41,4 +41,6 @@
 .pt-box .pt-login { min-height: 34px; padding: 0 16px; border: 1px solid var(--ui); border-radius: var(--radius); background: var(--ui); color: var(--on-ui, #fff); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .pt-box .pt-login:hover { border-color: color-mix(in srgb, var(--ui) 86%, var(--text)); background: color-mix(in srgb, var(--ui) 86%, var(--text)); }
 .pt-box .pt-login:focus-visible { outline: 2px solid var(--ui); outline-offset: 2px; }
+/* Beside the login on a page served from this computer: where a Patreon login works. */
+.pt-box .pt-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
 @media (pointer: coarse) { .pt-box .pt-login { min-height: 44px; } }

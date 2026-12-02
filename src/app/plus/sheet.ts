@@ -49,7 +49,7 @@ export function focusBack(opener: HTMLElement): HTMLElement | null {
 }
 
 /** Open the presentation sheet from `opener` (the Plus button, a lock, the pop-up's See what Plus adds): its focus comes back there. */
-export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'until' | 'subscribe'> & Partial<Pick<Plus, 'pass' | 'why' | 'unverified'>> = plus()): void {
+export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'until' | 'subscribe'> & Partial<Pick<Plus, 'pass' | 'why' | 'unverified' | 'unstored' | 'unverifiedWhy'>> = plus()): void {
   open?.close(false);
   const titleId = 'px-title';
   const close = el('button', { type: 'button', class: 'px-x', ariaLabel: t('Close') }, el('span', { class: 'px-x-mark', ariaHidden: 'true' }), el('span', { class: 'px-x-text', textContent: t('Close') }));
@@ -75,8 +75,9 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   const onLine = el('span', {}), standing = el('div', { class: 'px-standing' }), patreonHost = el('div', { class: 'px-key px-patreon' });
   // Under the tiers Plus is on only with a pass of Plus's level (a gift key's reads as none) and the card holds Patreon's login, no key field.
   const drawAccess = (): void => {
-    const tiers = plusTiers(), now = { state: member.state, pass: () => member.pass?.() ?? null, why: member.why ?? '', unverified: member.unverified ?? false };
-    const stands = tiers ? (patreonStanding(now) === 'on' ? 'on' : 'off') : member.state, sale = plusOnSale(), want = stands === 'on' ? 'on' : tiers ? 'tiers' : sale ? 'sale' : 'gift';
+    // The membership's state read once a drawing, as before the tiers (Sol r2, P3-10: a second read could reload the storage again).
+    const tiers = plusTiers(), state = member.state, now = { state, pass: () => member.pass?.() ?? null, why: member.why ?? '', unverified: member.unverified ?? false, unstored: member.unstored === true, unverifiedWhy: member.unverifiedWhy ?? '' };
+    const stands = tiers ? (patreonStanding(now) === 'on' ? 'on' : 'off') : state, sale = plusOnSale(), want = stands === 'on' ? 'on' : tiers ? 'tiers' : sale ? 'sale' : 'gift';
     onPill.hidden = stands !== 'on'; cta.hidden = stands === 'on';
     cta.textContent = sale || tiers ? t('Get Plus') : t('Activate a key');
     accessTitle.textContent = stands === 'on' ? t('Your Plus') : t('Get Plus');
@@ -102,8 +103,9 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
         }
       }
     }
-    // Under the tiers no date: the Worker's paid end is only the pass's (patreon.ts `patreonView`).
-    onLine.textContent = onText(tiers ? null : member.until);
+    // Under the tiers no date: the Worker's paid end is only the pass's (patreon.ts `patreonView`); and a membership this tab could not store
+    // is said to hold in this tab only, as the panel and the Plus page say it (Sol r2, P3-4).
+    onLine.textContent = tiers && now.unstored ? t('Plus is on in this tab only.') : onText(tiers ? null : member.until);
     // Patreon's login, drawn again as the membership or a login changes: the keyboard stays on its button if it was there.
     if (want === 'tiers') {
       const had = patreonHost.contains(document.activeElement);

@@ -3638,5 +3638,8 @@
  "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Plus（Patreon 経由）：清算レベル列でトレーダーグループを並べて表示、そして直近 {n} 日間より前のデプスパネルの履歴。それ以外はすべて無料のままです。",
  "The Patreon login expired. Log in again.": "Patreon でのログインの有効期限が切れました。もう一度ログインしてください。",
  "The login cannot start: this browser does not let the page keep data in this tab.": "ログインを開始できません。このブラウザーでは、このタブにページがデータを保存できません。",
- "Plus is on in this tab only.": "Plus はこのタブでのみ有効です。"
+ "Plus is on in this tab only.": "Plus はこのタブでのみ有効です。",
+ "A Patreon login works only on liquiditymapper.com.": "Patreon でのログインは liquiditymapper.com でのみ使えます。",
+ "Patreon could not be checked just now. Try again in a few minutes.": "今は Patreon を確認できませんでした。数分後にもう一度お試しください。",
+ "The Patreon login could not be finished because of a fault on this site. Write to {email}.": "このサイトの不具合のため、Patreon でのログインを完了できませんでした。{email} までご連絡ください。"
 }
