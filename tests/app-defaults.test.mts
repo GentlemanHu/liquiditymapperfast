@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEFAULTS_REV, DEFAULT_SHOW, LAYOUT_KEYS, defaultShow, initialState, type AppState } from '../src/app/store.ts';
+import { DEFAULTS_REV, DEFAULT_SHOW, LAYOUT_KEYS, defaultLiqLevels, defaultShow, initialState, type AppState } from '../src/app/store.ts';
 import { COLUMN_SHARE, FLOW_FLOOR_W, FULL_WIDTH, MIN_FLOW_W, MIN_SIDE_W, SIDE_FLOOR_W, defaultColumns } from '../src/app/layouts/layouts.ts';
 
 const saved = (blob: Record<string, unknown> | null, run: () => void): void => {
@@ -17,10 +17,19 @@ const topOf = (traded: AppState['traded']): { on: boolean; metric: string } => {
   return { on: p?.enabled === true, metric: p?.metric ?? '' };
 };
 
-test('a first visit starts with no pane under the map, and the flow column and the book beside it', () => {
+test('a first visit starts with no pane under the map, the flow column beside it and the book collapsed (2026-12-02)', () => {
   for (const key of ['depth', 'oi', 'delta', 'ls', 'lt', 'footprint'] as const) assert.equal(DEFAULT_SHOW[key], false, key);
   assert.equal(defaultShow(1920).cvd, true);
-  assert.equal(defaultShow(1920).book, true);
+  assert.equal(defaultShow(1920).book, false);
+  assert.equal(defaultShow(390).book, true, 'a phone keeps its book tab');
+});
+
+test('a first visit on a desktop shows the take profits in the liquidation column; a phone, and a save that holds a choice, keep theirs (2026-12-02)', () => {
+  assert.deepEqual(defaultLiqLevels(1920), { on: true, column: true, liq: true, stops: false, takes: true, group: 'all', split: 'none' });
+  assert.equal(defaultLiqLevels(390).takes, false);
+  saved(null, () => assert.equal(initialState(false, false).liqLevels.takes, true, 'a first visit at 1600 px'));
+  const held = { on: true, column: true, liq: true, stops: false, takes: false, group: 'all', split: 'none' };
+  saved({ liqLevels: held }, () => assert.equal(initialState(false, false).liqLevels.takes, false, 'a saved choice is kept'));
 });
 
 test('a save written under the old defaults (Depth and Open interest both on, no revision) has them off once; a choice is kept', () => {
