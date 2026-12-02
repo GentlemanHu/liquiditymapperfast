@@ -215,8 +215,8 @@ async function main(): Promise<void> {
     toolbar.placePositions(positionsToggle.root);
     heat.positionsLayer = (ctx, pw, ph) => { positions.paintOnMap(ctx, heat.view, pw, ph, pixelRatio()); };
   }
-  /** The positions' pane under the map (made once the layout is, below). */
-  let positionsPane: PositionsPane | null = null;
+  /** The positions' pane under the map (made once the layout is, below), and whether it has joined the layout (after the first `layout()`). */
+  let positionsPane: PositionsPane | null = null, positionsJoined = false;
   // The tour's moving picture of the right-button drag moves this chart (tour/demo.ts), and puts its view back when its step is left.
   setTourDemo({ plotRect: () => heat.plotRect(), zoom: (press, at) => heat.demoZoom(press, at), end: () => heat.endDemo() });
   // Liquidations by UTC day of the perpetuals the Bar stats and the Flow history count (`liquidationMarkets`): one loader for both (liq-days.ts).
@@ -309,10 +309,11 @@ async function main(): Promise<void> {
     env: () => ({ width: window.innerWidth, height: chart.clientHeight || Math.max(400, window.innerHeight - 200), held: scriptRows(store.state) ? ['script' as const] : [] }),
   });
   arrange.onClose = id => { if (id === 'script') script.switchOffPane(); else if (isDepthPane(id)) closeDepthPane(id); else layouts.hide(id, arrange.title(id)); }; arrange.onOpen = id => layouts.setPane(id, true);
-  // The positions' pane, right under the map (or where a saved order put it); its close switches the layer off, as the Chart deck's button does.
+  // The positions' pane; its close switches the layer off, as the Chart deck's button does. It joins the layout after the first `layout()`
+  // (below), out of sight until then.
   if (positions) {
     const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions);
-    arrange.addStrip({ id: 'positions', root: pane.root, height: 90, min: 76, head: pane.header, closeLabel: t('Switch off +PnL positions') }, arrange.asked('positions') ? null : 'heat');
+    pane.root.hidden = true;
     const closeOthers = arrange.onClose;
     arrange.onClose = id => { if (id === 'positions') positions.prefs.set({ on: false }); else closeOthers(id); };
     positions.source.listen(() => { heat.invalidate(); pane.invalidate(); });
@@ -795,8 +796,8 @@ async function main(): Promise<void> {
     if (!isPhone() && !depthIds.includes('depth')) depth.root.hidden = true;
     for (const [n, pane] of depthCopies) pane.root.hidden = !s.show.depth || isPhone() || !depthIds.includes(depthCopyId(n));
     script.root.hidden = !scriptRows(s);
-    // The positions' pane stands while its layer is on, on a desktop (positions/switch.ts).
-    if (positions && positionsPane) positionsPane.root.hidden = !positions.shown;
+    // The positions' pane stands while its layer is on, on a desktop (positions/switch.ts), once it has joined the layout.
+    if (positions && positionsPane && positionsJoined) positionsPane.root.hidden = !positions.shown;
     // The two side panels vanish and return at once: nothing is rebuilt, a hidden column is simply not laid out (a closed one leaves an edge tab).
     // A phone's Tape tab shows the column's list with the column switched off too (its Flow tab goes with the switch): there it stays in the page.
     arrange.sides({ cvd: s.show.cvd || isPhone(), book: s.show.book });
@@ -958,6 +959,14 @@ async function main(): Promise<void> {
   // The Depth panes beyond the first that the page was saved with (depth-copies.ts), in their places.
   syncDepthCopies();
   layout(); ladder.syncControls(); lt.refresh();
+  // The positions' pane joins the layout now that every pane stands as its switch says, right under the map (or where a saved order put it).
+  // Joining saves the layout: joined while every pane was still open, it fitted them all into the column and saved each at its least height.
+  if (positions && positionsPane) {
+    positionsPane.root.hidden = !positions.shown;
+    arrange.addStrip({ id: 'positions', root: positionsPane.root, height: 90, min: 76, head: positionsPane.header, closeLabel: t('Switch off +PnL positions') }, arrange.asked('positions') ? null : 'heat');
+    positionsJoined = true;
+    layout();
+  }
   layouts.seedDefault();
   arrange.setPaneHeight('bars', tableHeight(store.state.barStats, store.state.barStatOptions));
   toolbar.sync(store.state, heat.window);
