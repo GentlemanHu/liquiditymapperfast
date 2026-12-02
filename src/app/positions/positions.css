@@ -12,6 +12,12 @@
 .pane.positions .pos-legend { flex: 1 1 0; }
 .pane.positions .pos-legend .c-buy, .pos-inspector .c-buy { color: color-mix(in srgb, var(--bid) 80%, var(--text)); }
 .pane.positions .pos-legend .c-sell, .pos-inspector .c-sell { color: color-mix(in srgb, var(--ask) 80%, var(--text)); }
+/* The outline's and the fill's swatches (the mock's): a bar's shape in the muted colour, before what each counts. */
+.pane.positions .pos-sw { display: inline-block; width: 12px; height: 8px; margin: 0 4px 0 12px; vertical-align: -1px; border-radius: 1px; box-sizing: border-box; }
+.pane.positions .pos-sw.outline { border: 1px solid var(--muted); }
+.pane.positions .pos-sw.fill { background: var(--muted); }
+/* Today's blocks' swatch, dashed as they are drawn, before today's note where the plot had no room for it. */
+.pane.positions .pos-sw.today { border: 1px dashed var(--muted); margin-left: 16px; }
 
 /* The inspector: a box over the map beside its block, in the top layer like the hover card. Hovered, it lets the pointer through; pinned, it
    takes it (its Close button). */

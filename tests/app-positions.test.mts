@@ -1,7 +1,7 @@
 // The +PnL positions (the tiers' Plus, owner's go-ahead 2026-12-02): the levels service's files as served, read and checked; the switch
 // states (hidden without the tiers, the Plus mark below level 10, a member's switch); nothing opening Plus by itself; the pane's blocks and the
-// leading side in words; the dots culled to the view and merged where they overlap; the reader's answers (refusal, not ready, a gap, today's
-// pair). The made-up files come from scripts/positions-fixture.mts, in the service's exact shapes.
+// leading side in words; the dots culled to the view, sized on one scale and drawn so they build up; the reader's answers (refusal, not
+// ready, a gap, today's pair). The made-up files come from scripts/positions-fixture.mts, in the service's exact shapes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,15 +9,21 @@ import path from 'node:path';
 import ts from 'typescript';
 import { makeFixtures, type Fixtures } from '../scripts/positions-fixture.mts';
 import { BLOCK_MS, DAY_MS, DOT_GROUP, MAX_DOTS, dayStartOf, parseDay, parseDots, parseIndex, sameAnchor, type PositionsDots } from '../src/app/positions/format.ts';
-import { blockAt, blockBars, cellFor, countScale, dotShown, entryHistogram, largestInPlot, leadOf, lowerBound, mergeDots, niceCeil, radiusOf, unlabelledShare } from '../src/app/positions/model.ts';
+import { R_MAX, SIZE_KEY, blockAt, blockBars, countScale, dotRadius, dotShown, entryHistogram, leadOf, lowerBound, niceCeil, placeDots, unlabelledShare } from '../src/app/positions/model.ts';
+import { Splat, depthOf } from '../src/app/positions/splat.ts';
+import { legendSentence, legendTitle, positionsLegend } from '../src/app/positions/legend.ts';
+import { HELP } from '../src/app/help.ts';
+import { SECTIONS, readingMinutes, sectionsShown } from '../src/app/guide/content.ts';
+import { buildIndex, entriesOf, search } from '../src/app/guide/search.ts';
 import { pressPositions, positionsAbsent, positionsSwitch } from '../src/app/positions/switch.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
-import { FAILED_WAIT_MS, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, positionsUrls } from '../src/app/positions/source.ts';
+import { FAILED_WAIT_MS, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkedPositionsFetch, positionsUrls } from '../src/app/positions/source.ts';
+import { DataLink, linkable } from '../src/app/plus/link.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { createPositionsToggle } from '../src/app/positions/toggle.ts';
 import { nowWhere } from '../src/app/positions/inspector.ts';
 import { PLUS_TIERS, plusTiers, setPlusTiersForTests } from '../src/app/plus/config.ts';
-import type { LiqAnswer } from '../src/app/liq-history.ts';
+import type { LiqAnswer, LiqFetch } from '../src/app/liq-history.ts';
 import { FakeElement, FakePage } from './fake-dom.mts';
 
 const END = Date.parse('2026-12-02T14:05:00Z');
@@ -242,7 +248,7 @@ test('the leading side in words: named with how many times the other it is, abou
   assert.equal(nowWhere({ lo: 90_000, hi: 91_000 }, 89_000), 'Price now, 89,000: below these entries');
 });
 
-// ---- the dots: culled and merged -------------------------------------------------------------------------------------------------------
+// ---- the dots: culled, sized, drawn -----------------------------------------------------------------------------------------------------
 
 /** Dots as the reader holds them, from [minutes after D0, price, usd, side, group code]. */
 function dotsOf(rows: [number, number, number, 1 | -1, number][]): PositionsDots {
@@ -257,49 +263,101 @@ const PLOT = { t0: D0, t1: D0 + 3_600_000, p0: 90_000, p1: 91_000, pw: 100, ph: 
 test('dots: only those in view (and its margin) and of the group are drawn, found by binary search in time order', () => {
   const d = dotsOf([[-30, 90_500, 1_000, 1, P], [-1, 90_500, 1_000, 1, P], [10, 90_500, 1_000, 1, P], [20, 89_000, 1_000, 1, P], [30, 90_200, 1_000, -1, L], [61, 90_500, 1_000, 1, P], [200, 90_500, 1_000, 1, P]]);
   assert.equal(lowerBound(d.t, d.n, D0), 2); assert.equal(lowerBound(d.t, d.n, D0 - 60_001), 1); assert.equal(lowerBound(d.t, d.n, D0 + 1e9), d.n);
-  const inView = mergeDots([d], PLOT, { cell: 1, margin: 0, group: 'all' });
+  const inView = placeDots([d], PLOT, { margin: 0, group: 'all' });
   assert.equal(inView.n, 2, 'the dot at 10 min and the short at 30; the one below the plot\'s prices and those outside its time are culled');
-  const withMargin = mergeDots([d], PLOT, { cell: 1, margin: 2, group: 'all' });
+  const withMargin = placeDots([d], PLOT, { margin: 2, group: 'all' });
   assert.equal(withMargin.n, 4, 'a 2 px margin takes the dots a minute either side too');
-  assert.equal(mergeDots([d], PLOT, { cell: 1, margin: 0, group: 'profitable' }).n, 1, '+PnL alone');
-  assert.equal(mergeDots([d], PLOT, { cell: 1, margin: 0, group: 'losing' }).n, 1, '−PnL alone');
-  assert.equal(mergeDots([d], PLOT, { cell: 1, margin: 0, group: 'all', from: D0 + 25 * 60_000, to: D0 + 35 * 60_000 }).n, 1, 'a block\'s own');
+  assert.equal(placeDots([d], PLOT, { margin: 0, group: 'profitable' }).n, 1, '+PnL alone');
+  assert.equal(placeDots([d], PLOT, { margin: 0, group: 'losing' }).n, 1, '−PnL alone');
+  assert.equal(placeDots([d], PLOT, { margin: 0, group: 'all', from: D0 + 25 * 60_000, to: D0 + 35 * 60_000 }).n, 1, 'a block\'s own');
   assert.ok(dotShown(U, 'all') && !dotShown(U, 'profitable') && !dotShown(U, 'losing'), 'the unlabelled are Everyone\'s alone');
-  assert.equal(mergeDots([d], { ...PLOT, t1: PLOT.t0 }, { cell: 1, margin: 0, group: 'all' }).n, 0, 'no span, nothing');
+  assert.equal(placeDots([d], { ...PLOT, t1: PLOT.t0 }, { margin: 0, group: 'all' }).n, 0, 'no span, nothing');
 });
 
-test('dots: overlapping ones of a side merge in their cell at the value-weighted place with the value summed; the sides never do', () => {
-  // Same moment (one column), prices 3 dollars apart (0.3 px), inside one 2 px cell (heights 49.5 and 49.2).
-  const d = dotsOf([[30, 90_505, 3_000, 1, P], [30, 90_508, 1_000, 1, P], [30, 90_506, 2_000, -1, P], [36, 90_505, 500, 1, P]]);
-  const m = mergeDots([d], PLOT, { cell: 2, margin: 0, group: 'all' });
-  assert.equal(m.n, 3, 'the two longs at 30 min joined, the short apart, the long 10 px later apart');
+test('dots: one fixed size scale, the mock\'s legend ($2K, $200K, $1M), never rescaled to what is in view', () => {
+  // The mock's radiusOf: 3 + 17 √(min(usd, 5M) / 5M), in CSS px.
+  assert.deepEqual(SIZE_KEY, [2_000, 200_000, 1_000_000]);
+  assert.deepEqual(SIZE_KEY.map(u => +dotRadius(u).toFixed(2)), [3.34, 6.4, 10.6]);
+  assert.equal(dotRadius(5e6), R_MAX); assert.equal(dotRadius(4e7), R_MAX, 'clamped: $5M and up the largest'); assert.equal(R_MAX, 20);
+  assert.equal(dotRadius(0), 3); assert.equal(dotRadius(-5), 3); assert.equal(dotRadius(Number.NaN), 3, 'the floor: no value still has a place');
+  // A whale in view changes nobody else's size.
+  const small = dotsOf([[10, 90_500, 2_000, 1, P], [20, 90_400, 200_000, -1, P]]);
+  const whale = dotsOf([[10, 90_500, 2_000, 1, P], [20, 90_400, 200_000, -1, P], [30, 90_300, 3e7, 1, P]]);
+  const a = placeDots([small], PLOT, { margin: 0, group: 'all' }), b = placeDots([whale], PLOT, { margin: 0, group: 'all' });
+  const radii = (m: typeof a): number[] => Array.from(m.r.subarray(0, m.n), r => +r.toFixed(2)).sort((x, y) => x - y);
+  assert.deepEqual(radii(a), [3.34, 6.4]);
+  assert.deepEqual(radii(b), [3.34, 6.4, 20]);
+  assert.deepEqual(Array.from(b.r, r => +r.toFixed(2)), [20, 6.4, 3.34], 'the largest first, so the small are laid over it');
+  assert.deepEqual(Array.from(b.count), [1, 1, 1]);
+});
+
+test('dots: merged only past the limit, where one side and one size step share a pixel; a count, never a sum of values', () => {
+  // Same moment (one column), prices 3 dollars apart (0.3 px, one pixel), both $2K and $3K (the floor's step); a short there; a large long there.
+  const d = dotsOf([[30, 90_505, 3_000, 1, P], [30, 90_508, 2_000, 1, P], [30, 90_506, 2_000, -1, P], [30, 90_507, 4e6, 1, P], [36, 90_505, 500, 1, P]]);
+  const all = placeDots([d], PLOT, { margin: 0, group: 'all' });
+  assert.equal(all.n, 5, 'under the limit every dot is drawn');
+  const m = placeDots([d], PLOT, { margin: 0, group: 'all', mergeAbove: 2 });
+  assert.equal(m.n, 4, 'the two small longs on one pixel joined; the short, the large long and the long 10 px later apart');
   const k = Array.from({ length: m.n }, (_, i) => i).find(i => m.count[i] === 2)!;
-  assert.equal(m.usd[k], 4_000); assert.equal(m.side[k], 1);
-  assert.ok(Math.abs(m.y[k]! - (3_000 * 49.5 + 1_000 * 49.2) / 4_000) < 1e-4, 'at the value-weighted height');
-  assert.ok(Math.abs(m.x[k]! - 50) < 1e-4);
-  assert.equal(mergeDots([d], PLOT, { cell: 0.5, margin: 0, group: 'all' }).n, 4, 'small cells keep them apart');
-  // The cell follows how far apart the columns of moments stand.
-  assert.equal(cellFor({ ...PLOT, t1: D0 + 7 * DAY_MS, pw: 1_400 }), 2, 'a week on a laptop: columns some 3.3 px apart, merged within each');
-  assert.equal(cellFor({ ...PLOT, t1: D0 + 14 * DAY_MS, pw: 1_400 }), 3, 'two weeks: columns closer than 3 px, merged across them');
-  assert.equal(cellFor({ ...PLOT, t1: D0 + DAY_MS, pw: 1_400 }), 1, 'a day: some 23 px apart');
-  assert.equal(cellFor({ ...PLOT, t1: D0 + 3 * DAY_MS, pw: 1_400 }), 2);
-  // The size: a square root of the value, the largest in the plot at full size, never under the least.
-  assert.equal(largestInPlot(m, 100, 100), 4_000);
-  assert.equal(radiusOf(4_000, 4_000, 1.5, 16), 16); assert.equal(radiusOf(1_000, 4_000, 1.5, 16), 8); assert.equal(radiusOf(1, 4_000, 1.5, 16), 1.5); assert.equal(radiusOf(5, 0, 1.5, 16), 1.5);
+  assert.equal(m.side[k], 1);
+  assert.ok(Math.abs(m.r[k]! - dotRadius(3_000)) < 1e-6, 'the larger of the two sizes, not the size of their sum');
+  assert.ok(Math.abs(m.x[k]! - 50) < 1e-4 && Math.abs(m.y[k]! - (49.5 + 49.2) / 2) < 1e-4, 'at their mean place');
+  assert.ok(Math.abs(m.r[0]! - dotRadius(4e6)) < 1e-6, 'the large long kept its own size, and comes first');
+  assert.equal(Array.from(m.count).reduce((s, c) => s + c, 0), 5, 'every position in some dot');
 });
 
-test('dots at scale: a week of made-up files (some 40,000) culls to the view and merges to far fewer to draw', () => {
+test('the splat: overlapping dots build up (depth adds), the rim is a little brighter than the disc, the sides mix, and each picture starts clean', () => {
+  const look = { fill: depthOf(0.17), rim: depthOf(0.1), halo: 0 }, s = new Splat();
+  const alphaAt = (x: number, y: number): number => s.bytes[(y * s.w + x) * 4 + 3]!;
+  const rgbAt = (x: number, y: number): number[] => Array.from(s.bytes.subarray((y * s.w + x) * 4, (y * s.w + x) * 4 + 3));
+  const BUY: [number, number, number] = [0, 255, 200], SELL: [number, number, number] = [255, 60, 60];
+  s.begin(40, 20);
+  s.dot(10.5, 10.5, 4, true, look, 1, 0, 0);
+  let rect = s.finish(BUY, SELL);
+  assert.ok(rect && rect.x <= 5 && rect.x + rect.w >= 16 && rect.y <= 5, `the rectangle written: ${JSON.stringify(rect)}`);
+  const one = alphaAt(10, 10);
+  assert.ok(Math.abs(one - 0.17 * 255) <= 1.5, `one dot's centre at its own strength: ${one}`);
+  assert.ok(alphaAt(14, 10) > one, `the rim brighter than the disc: ${alphaAt(14, 10)} over ${one}`);
+  assert.deepEqual(rgbAt(10, 10), BUY);
+  assert.equal(alphaAt(30, 10), 0, 'nothing where no dot is');
+  // A second picture: the first is gone; three dots on one spot hide as much as 1 - 0.83³ of what is behind.
+  s.begin(40, 20);
+  for (let i = 0; i < 3; i++) s.dot(10.5, 10.5, 4, true, look, 1, 0, 0);
+  s.dot(30.5, 10.5, 4, false, look, 1, 0, 0, 3);
+  rect = s.finish(BUY, SELL);
+  assert.ok(Math.abs(alphaAt(10, 10) - (1 - 0.83 ** 3) * 255) <= 1.5, `built up: ${alphaAt(10, 10)}`);
+  assert.equal(alphaAt(30, 10), alphaAt(10, 10), 'a merged dot of three hides as much as three');
+  assert.deepEqual(rgbAt(30, 10), SELL);
+  // The sides meet: the colour is the mix of their depths.
+  s.begin(40, 20);
+  s.dot(10.5, 10.5, 4, true, look, 1, 0, 0);
+  s.dot(10.5, 10.5, 4, false, look, 1, 0, 0);
+  s.finish(BUY, SELL);
+  assert.ok(rgbAt(10, 10).every((v, i) => Math.abs(v - [128, 158, 130][i]!) <= 1), `half of each: ${rgbAt(10, 10).join(', ')}`);
+  assert.ok(Math.abs(alphaAt(10, 10) - (1 - 0.83 ** 2) * 255) <= 1.5);
+  // A dot off the picture draws nothing and breaks nothing; an empty picture writes nothing.
+  s.begin(40, 20);
+  s.dot(-50, -50, 4, true, look, 1, 0, 0); s.dot(Number.NaN, 5, 4, true, look, 1, 0, 0);
+  assert.equal(s.finish(BUY, SELL), null);
+  assert.ok(s.bytes.every(v => v === 0), 'the last picture cleared');
+});
+
+test('dots at scale: a week of made-up files (some 40,000) culls to the view, and its +PnL dots come near the mock\'s 13,000', () => {
   const f = made(), sets = [...f.days.values()].map(d => parseDots(roundTrip(d.dots))!).concat(parseDots(roundTrip(f.today!.dots))!);
   const total = sets.reduce((n, s) => n + s.n, 0);
   assert.ok(total > 30_000, `${total} dots`);
   const lo = Math.min(...sets.map(s => Math.min(...s.price.subarray(0, s.n)))), hi = Math.max(...sets.map(s => Math.max(...s.price.subarray(0, s.n))));
   const week = { t0: Math.floor(END / DAY_MS) * DAY_MS - 7 * DAY_MS, t1: END, p0: lo, p1: hi, pw: 1_400, ph: 700 };
-  const started = performance.now(), merged = mergeDots(sets, week, { cell: cellFor(week), margin: 96, group: 'all' }), ms = performance.now() - started;
-  assert.ok(merged.n < total * 0.6, `${merged.n} drawn of ${total}`);
-  assert.equal(merged.count.reduce((a, b) => a + b, 0), total, 'every dot in some merged one');
+  const started = performance.now(), all = placeDots(sets, week, { margin: 96, group: 'all', mergeAbove: Infinity }), ms = performance.now() - started;
+  assert.equal(all.n, total, 'all of them in view, none merged without a limit');
   assert.ok(ms < 2_000, `${ms.toFixed(0)} ms`);
-  const day = { ...week, t0: END - DAY_MS }, oneDay = mergeDots(sets, day, { cell: cellFor(day), margin: 0, group: 'profitable' });
-  assert.ok(oneDay.count.reduce((a, b) => a + b, 0) < total / 4, 'a day\'s view reads its own dots, of its group');
+  const plus = placeDots(sets, week, { margin: 96, group: 'profitable', mergeAbove: Infinity });
+  assert.ok(plus.n > 8_000 && plus.n < 16_000, `${plus.n} +PnL dots in the week`);
+  const merged = placeDots(sets, week, { margin: 96, group: 'all' });
+  assert.ok(merged.n < total * 0.8, `${merged.n} drawn of ${total}: past the limit, the coinciding ones merged`);
+  assert.equal(merged.count.reduce((a, b) => a + b, 0), total, 'every dot in some merged one');
+  const day = { ...week, t0: END - DAY_MS }, oneDay = placeDots(sets, day, { margin: 0, group: 'profitable' });
+  assert.ok(oneDay.n < total / 4, 'a day\'s view reads its own dots, of its group');
   const h = entryHistogram(sets, 'all', END - DAY_MS + BLOCK_MS, END - DAY_MS + 2 * BLOCK_MS);
   assert.ok(h && h.longs.length === 13 && h.n > 100);
   assert.equal(h.longs.reduce((a, b) => a + b, 0) + h.shorts.reduce((a, b) => a + b, 0) <= h.n, true, 'the far few left out of the rows');
@@ -449,6 +507,98 @@ test('the reader: today\'s totals and dots are taken only as a pair of one snaps
   assert.ok(source.today && sameAnchor(source.today.totals.anchor, source.today.dots.anchor));
 });
 
+// ---- the reads through the data link (Addendum B, 2026-12-02) ----------------------------------------------------------------------------
+
+const ORIGIN = 'https://levels.liquiditymapper.com', API = 'https://plus.example.test/v1', LINK_A = `${ORIGIN}/v1/k/${'a'.repeat(43)}/`;
+const FILE: LiqAnswer = { status: 200, body: { v: 1 } }, REFUSED: LiqAnswer = { status: 403, body: { error: 'plus_required' } };
+
+test('the reader asks a sealed day\'s two files as sealed (the browser\'s cache may answer them) and the index and today\'s pair as live', async () => {
+  const f = made(), s = service(f), kinds = new Map<string, boolean>();
+  const source = new PositionsSource({ fetch: async (url, pass, sealed) => { kinds.set(url.replace(ORIGIN, ''), sealed); return s.fetch(url, pass); }, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
+  for (let i = 0; i < 4; i++) { source.want(END - 2 * DAY_MS, END); await settle(); }
+  assert.equal(kinds.get('/v1/plus/btc/positions-index.json'), false);
+  assert.equal(kinds.get('/v1/plus/btc/positions-today.json'), false);
+  assert.equal(kinds.get('/v1/plus/btc/positions-dots-today.json'), false);
+  const days = [...kinds].filter(([p]) => /\/\d{4}-\d{2}-\d{2}\.json$/.test(p));
+  assert.ok(days.length >= 4 && days.every(([, sealed]) => sealed), JSON.stringify(days));
+});
+
+test('through the data link: every positions file read from the link first, with no pass; a sealed day with the browser\'s default cache, the live files revalidated', async () => {
+  for (const name of ['positions-index.json', 'positions-today.json', 'positions-dots-today.json', 'positions/2026-11-30.json', 'positions-dots/2026-11-30.json']) {
+    assert.deepEqual(linkable(`${ORIGIN}/v1/plus/btc/${name}`, END), { origin: ORIGIN, rest: `plus/btc/${name}` }, name);
+  }
+  const now = END, reads: { url: string; pass: string | null | undefined; cache: string }[] = [], asks: string[] = [];
+  const readWith = (cache: RequestCache): LiqFetch => async (url, pass) => { reads.push({ url, pass, cache }); return FILE; };
+  const link = new DataLink(() => API, async (_url, pass) => { asks.push(pass); return { status: 200, body: { base: LINK_A, until: now + 6 * 3_600_000, now } }; }, () => now);
+  const read = linkedPositionsFetch(link, readWith), u = positionsUrls(LEVELS)!;
+  assert.deepEqual(await read(u.index, PASS, false), FILE);
+  await read(u.todayDots, PASS, false);
+  await read(u.dots('2026-11-30'), PASS, true);
+  await read(u.day('2026-11-30'), PASS, true);
+  assert.deepEqual(reads, [
+    { url: `${LINK_A}plus/btc/positions-index.json`, pass: null, cache: 'no-cache' },
+    { url: `${LINK_A}plus/btc/positions-dots-today.json`, pass: null, cache: 'no-cache' },
+    { url: `${LINK_A}plus/btc/positions-dots/2026-11-30.json`, pass: null, cache: 'default' },
+    { url: `${LINK_A}plus/btc/positions/2026-11-30.json`, pass: null, cache: 'default' },
+  ]);
+  assert.deepEqual(asks, [PASS], 'the link asked for once, with the pass, and kept');
+});
+
+test('through the data link: a refused link (the service before it answers these routes on the link) is dropped and asked again once, then the file is read with the pass', async () => {
+  let now = END;
+  const reads: { url: string; pass: string | null | undefined; cache: string }[] = [], asks: string[] = [];
+  const readWith = (cache: RequestCache): LiqFetch => async (url, pass) => { reads.push({ url, pass, cache }); return url.includes('/v1/k/') ? REFUSED : pass === PASS ? FILE : REFUSED; };
+  const link = new DataLink(() => API, async (_url, pass) => { asks.push(pass); return { status: 200, body: { base: LINK_A, until: now + 6 * 3_600_000, now } }; }, () => now);
+  const read = linkedPositionsFetch(link, readWith), u = positionsUrls(LEVELS)!;
+  assert.deepEqual(await read(u.today, PASS, false), FILE, 'the file, read the old way');
+  assert.deepEqual(reads.map(r => [r.url, r.pass, r.cache]), [[`${LINK_A}plus/btc/positions-today.json`, null, 'no-cache'], [u.today, PASS, 'no-cache']]);
+  assert.equal(asks.length, 2, 'a new link asked for once; the same one came back, so the link rests');
+  // While it rests, the files go straight the old way, a sealed day still with the default cache, and no link is asked for.
+  reads.length = 0; now += 60_000;
+  assert.deepEqual(await read(u.dots('2026-11-30'), PASS, true), FILE);
+  assert.deepEqual(reads.map(r => [r.url, r.pass, r.cache]), [[u.dots('2026-11-30'), PASS, 'default']]);
+  assert.equal(asks.length, 2);
+  // The pass refused too: the source hands it back, as before.
+  const handed: string[] = [];
+  const source = new PositionsSource({ fetch: linkedPositionsFetch(link, () => async () => REFUSED), now: () => now, pass: () => PASS2, urls: () => positionsUrls(LEVELS), refused: p => { handed.push(p); } });
+  source.want(END - DAY_MS, END); await settle();
+  assert.deepEqual(handed, [PASS2]);
+});
+
+test('below Plus\'s level nothing is asked: no file and no link', async () => {
+  const reads: string[] = [], asks: string[] = [];
+  const link = new DataLink(() => API, async (_url, pass) => { asks.push(pass); return { status: 200, body: { base: LINK_A, until: END + 3_600_000, now: END } }; }, () => END);
+  const source = new PositionsSource({ fetch: linkedPositionsFetch(link, () => async url => { reads.push(url); return FILE; }), now: () => END, pass: () => null, urls: () => positionsUrls(LEVELS) });
+  for (let i = 0; i < 3; i++) { source.want(END - 7 * DAY_MS, END); await settle(); }
+  assert.deepEqual([reads, asks], [[], []]);
+});
+
+test('through the page\'s own fetch: the link read asks the cache as the file needs and sends no pass; the old way sends it', async () => {
+  const real = globalThis.fetch, seen: { url: string; auth: string | null; cache: RequestCache | undefined }[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    seen.push({ url, auth: new Headers(init?.headers).get('authorization'), cache: init?.cache });
+    if (url === `${API}/link`) return new Response(JSON.stringify({ base: LINK_A, until: Date.now() + 6 * 3_600_000, now: Date.now() }), { status: 200 });
+    return url.includes('/v1/k/') && url.endsWith('-today.json') ? new Response(JSON.stringify({ error: 'plus_required' }), { status: 403 }) : new Response('{"v":1}', { status: 200 });
+  }) as typeof fetch;
+  try {
+    const read = linkedPositionsFetch(new DataLink(() => API)), u = positionsUrls(LEVELS)!;
+    await read(u.dots('2026-11-30'), PASS, true);
+    await read(u.index, PASS, false);
+    assert.deepEqual(seen, [
+      { url: `${API}/link`, auth: `Bearer ${PASS}`, cache: 'no-store' },
+      { url: `${LINK_A}plus/btc/positions-dots/2026-11-30.json`, auth: null, cache: 'default' },
+      { url: `${LINK_A}plus/btc/positions-index.json`, auth: null, cache: 'no-cache' },
+    ]);
+    // A 403 on the link: a new link asked for once, then the pass.
+    seen.length = 0;
+    await read(u.today, PASS, false);
+    assert.deepEqual(seen.map(r => [r.url, r.auth, r.cache]), [
+      [`${LINK_A}plus/btc/positions-today.json`, null, 'no-cache'], [`${API}/link`, `Bearer ${PASS}`, 'no-store'], [u.today, `Bearer ${PASS}`, 'no-cache'],
+    ]);
+  } finally { globalThis.fetch = real; }
+});
+
 test('the pane\'s days: each held day\'s bars for the chosen traders, today\'s provisional, a largely unlabelled day said', async () => {
   const f = makeFixtures({ end: END, days: 3, seed: 11, unlabelledDay: 3 }), s = service(f);
   const positions = new Positions(env(), new PositionsPrefs(memory()), new PositionsSource({ fetch: s.fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS) }));
@@ -465,8 +615,42 @@ test('the pane\'s days: each held day\'s bars for the chosen traders, today\'s p
   assert.ok(losing[1]!.bars[0]!.long.open > days[1]!.bars[0]!.long.open, '−PnL holds most of the positions');
 });
 
+test('the map legend: one whole phrase and sentence a group, today\'s words only where the view reaches today, the size key the dots\' own sizes', () => {
+  assert.equal(legendTitle('profitable'), '+PnL traders\' BTC positions, at entry price and opening time');
+  assert.equal(legendTitle('losing'), '−PnL traders\' BTC positions, at entry price and opening time');
+  assert.equal(legendTitle('all'), 'Everyone\'s BTC positions, at entry price and opening time');
+  assert.equal(legendSentence('profitable', false), '+PnL: traders in profit on Hyperliquid. Each dot is a position still open when its day ended.');
+  assert.ok(legendSentence('profitable', true).endsWith('today\'s are still open at the latest snapshot.'));
+  assert.ok(legendSentence('losing', false).startsWith('−PnL: traders at a loss') && legendSentence('all', false).startsWith('Everyone: all the traders'));
+  // Laid out on a canvas that measures 6 px a character: wide, it keeps the mock's two rows of words; narrow, it wraps and grows taller.
+  const ctx = { font: '', measureText: (s: string) => ({ width: s.length * 6 }) } as unknown as CanvasRenderingContext2D;
+  const palette = { bid: '#00e5c0', ask: '#ff4d5a', text: '#e6e6e6', muted: '#8a8a8a' } as unknown as Parameters<typeof positionsLegend>[1]['palette'];
+  const wide = positionsLegend(ctx, { room: 1_400, palette, group: 'profitable', today: false }), narrow = positionsLegend(ctx, { room: 300, palette, group: 'profitable', today: false });
+  assert.ok(wide.width <= 1_400 - 14 && narrow.width <= 300 - 14, `${wide.width} / ${narrow.width}`);
+  assert.ok(narrow.height > wide.height, 'wrapped to the room the legend has');
+  assert.ok(wide.height >= 2 * dotRadius(1e6) + 14, 'room for the $1M ring and the sentence');
+  assert.equal(positionsLegend(ctx, { room: 300, palette, group: 'profitable', today: false }), narrow, 'laid out once, then only drawn');
+});
+
+test('the help topic and the guide section: the pane and the panel have a "?", and the guide shows the section only under the tiers', () => {
+  assert.equal(HELP.positions.guide, 'positions');
+  assert.ok(HELP.positions.body.length >= 5 && HELP.positions.body.some(p => p.includes('$2K, $200K and $1M')));
+  for (const f of ['src/app/panes/positions-pane.ts', 'src/app/positions/toggle.ts']) assert.match(fs.readFileSync(f, 'utf8'), /helpButton\('positions'\)/, f);
+  const on = sectionsShown(true), off = sectionsShown(false);
+  assert.ok(on.some(s => s.id === 'positions') && !off.some(s => s.id === 'positions'));
+  assert.deepEqual(off.map(s => s.id), SECTIONS.filter(s => !s.tiers).map(s => s.id), 'without the tiers, the guide it showed before them');
+  assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['positions']);
+  assert.ok(readingMinutes(on) >= readingMinutes(off));
+  const found = (sections: readonly typeof SECTIONS[number][], query: string): string[] => search(buildIndex(entriesOf(sections)), query).map(f => sections[f.section]!.id);
+  assert.ok(found(on, 'outline').includes('positions') && !found(off, 'outline').includes('positions'), 'searched only where shown');
+  // The guide reads the sections through the one accessor, as the tiers stand.
+  const guide = fs.readFileSync('src/app/guide/guide.ts', 'utf8');
+  assert.match(guide, /sectionsShown\(plusTiers\(\)\)/);
+  assert.doesNotMatch(guide, /import \{[^}]*\bSECTIONS\b/);
+});
+
 test('the positions\' strings are in every pack, natural and with their placeholders', () => {
-  const sources = ['src/app/positions/model.ts', 'src/app/positions/toggle.ts', 'src/app/positions/inspector.ts', 'src/app/positions/words.ts', 'src/app/panes/positions-pane.ts', 'src/app/main.ts']
+  const sources = ['src/app/positions/model.ts', 'src/app/positions/legend.ts', 'src/app/positions/toggle.ts', 'src/app/positions/inspector.ts', 'src/app/positions/words.ts', 'src/app/panes/positions-pane.ts', 'src/app/main.ts']
     .map(f => fs.readFileSync(f, 'utf8')).join('\n');
   const keys = new Set<string>();
   for (const m of sources.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) keys.add(m[1]!.replace(/\\'/g, '\''));

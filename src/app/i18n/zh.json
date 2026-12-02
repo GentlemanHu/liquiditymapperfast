@@ -3684,5 +3684,21 @@
  "today: still open at the latest snapshot, {time} UTC": "今天：截至最新快照（{time} UTC）仍持有",
  "Switch off +PnL positions": "关闭 +PnL 仓位",
  "Click to pin.": "点击固定。",
- "Pinned. The arrow keys step through the blocks; Esc lets go.": "已固定。方向键在时段间切换；按 Esc 取消。"
+ "Pinned. The arrow keys step through the blocks; Esc lets go.": "已固定。方向键在时段间切换；按 Esc 取消。",
+ "+PnL traders' BTC positions, at entry price and opening time": "+PnL 交易者的 BTC 仓位，按开仓价格和开仓时间标出",
+ "−PnL traders' BTC positions, at entry price and opening time": "−PnL 交易者的 BTC 仓位，按开仓价格和开仓时间标出",
+ "Everyone's BTC positions, at entry price and opening time": "所有人的 BTC 仓位，按开仓价格和开仓时间标出",
+ "+PnL: traders in profit on Hyperliquid. Each dot is a position still open when its day ended.": "+PnL：在 Hyperliquid 上盈利的交易者。每个点是一笔在当日结束时仍持有的仓位。",
+ "+PnL: traders in profit on Hyperliquid. Each dot is a position still open when its day ended; today's are still open at the latest snapshot.": "+PnL：在 Hyperliquid 上盈利的交易者。每个点是一笔在当日结束时仍持有的仓位；今天的点截至最新快照仍持有。",
+ "−PnL: traders at a loss on Hyperliquid. Each dot is a position still open when its day ended.": "−PnL：在 Hyperliquid 上亏损的交易者。每个点是一笔在当日结束时仍持有的仓位。",
+ "−PnL: traders at a loss on Hyperliquid. Each dot is a position still open when its day ended; today's are still open at the latest snapshot.": "−PnL：在 Hyperliquid 上亏损的交易者。每个点是一笔在当日结束时仍持有的仓位；今天的点截至最新快照仍持有。",
+ "Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not. Each dot is a position still open when its day ended.": "全部：HyperTracker 在 Hyperliquid 上记录的所有交易者，无论有没有分组。每个点是一笔在当日结束时仍持有的仓位。",
+ "Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not. Each dot is a position still open when its day ended; today's are still open at the latest snapshot.": "全部：HyperTracker 在 Hyperliquid 上记录的所有交易者，无论有没有分组。每个点是一笔在当日结束时仍持有的仓位；今天的点截至最新快照仍持有。",
+ "Where traders in profit opened the BTC positions they still hold: a dot for each position, at its entry price and opening time.": "盈利的交易者在哪里开了他们仍持有的 BTC 仓位：每笔仓位一个点，标在其开仓价格和开仓时间。",
+ "Each dot is one position. It sits at the price the trader entered at and the time the position was opened. Longs are in the buy colour, shorts in the sell colour.": "每个点是一笔仓位。它位于交易者的入场价格和开仓时间。多头用买入色，空头用卖出色。",
+ "A dot's size is its value, on one scale that never changes, so a large dot always means a large position. Where many dots overlap they build up into a brighter cloud: many traders got in there. The legend under the chart's title shows the sizes of $2K, $200K and $1M.": "点的大小代表价值，所用比例尺始终不变，所以大点总是大仓位。许多点重叠的地方会叠成更亮的云：很多交易者在那里入场。图表标题下的图例给出了 $2K、$200K 和 $1M 的大小。",
+ "The pane under the chart counts the positions in each 6-hour block, longs up and shorts down. The outline counts the positions first seen open in the block. The fill counts those still open when the day ended. Today's blocks are dashed: their positions are still open at the latest snapshot, and that changes during the day.": "图表下方的面板按每 6 小时一个时段统计仓位，多头向上，空头向下。轮廓统计在该时段内首次被发现持有的仓位。填充统计当日结束时仍持有的仓位。今天的时段用虚线：它们的仓位截至最新快照仍持有，并会在当天变化。",
+ "Traders chooses whose positions you see. +PnL are traders in profit on Hyperliquid, −PnL traders at a loss, and Everyone all of them. A trader's group is the band their wallet was in when the position was first seen, so a later rally or slide does not move it. A position has no group when it was first seen too late to tell which group it started in; it shows under Everyone only.": "交易者用来选择看谁的仓位。+PnL 是在 Hyperliquid 上盈利的交易者，−PnL 是亏损的交易者，全部是所有人。交易者的分组是仓位首次被发现时其钱包所在的区间，所以之后的上涨或下跌不会改变它。如果一笔仓位首次被发现得太晚，无法判断它从哪个分组开始，它就没有分组，只在全部中显示。",
+ "Hover a block in the pane to light its dots on the chart. A box beside it gives the block's time, which side leads, how many positions were seen and are still open on each side, and their entry prices. Click to pin it; the arrow keys step through the blocks, and Esc lets go.": "把指针移到面板中的某个时段上，它的点会在图表上亮起。旁边的框给出该时段的时间、哪一方领先、每一方被发现和仍持有的仓位数，以及它们的入场价格。点击可固定；方向键在时段间切换，按 Esc 取消。",
+ "The positions come from HyperTracker's snapshots of Hyperliquid, about one every half hour. They show where positions were opened, not where price will go.": "这些仓位来自 HyperTracker 对 Hyperliquid 的快照，大约每半小时一次。它们显示仓位在哪里开立，而不是价格会去哪里。"
 }

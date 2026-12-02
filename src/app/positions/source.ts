@@ -1,6 +1,9 @@
 /**
- * The +PnL positions' files, read from the levels service with the pass (never through the data link: these routes answer 404 there) and
- * only with a pass of Plus's level; without one nothing is asked for.
+ * The +PnL positions' files, read from the levels service only with a pass of Plus's level (without one nothing is asked for, not even a
+ * link), and through the tab's data link as the Depth history's are (`plus/link.ts`, Addendum B, 2026-12-02): the Worker only hands out the
+ * link, and the files come from the edge's cache with no pass sent. A sealed day's two files never change and are read with the browser's
+ * `default` cache; the index and today's two files are revalidated (`no-cache`). A link refused is dropped and a new one asked for once,
+ * then the file is read the old way, with the pass (as it is where no link can be had, or before the service answers on the link).
  *
  * - The index first, then the days the view shows (newest first, two days at a time, each day's totals and dots together), kept for the
  *   session once read (a sealed day does not change); today's totals and dots every five minutes while the pane is drawn, taken only as a
@@ -11,7 +14,8 @@
  *   without files (retired, or the pane switched off on the server): a gap, asked again ten minutes later. Anything else, or no answer, is a
  *   failed read, asked again a minute later.
  */
-import { isRefusal, webFetch, type LiqAnswer, type LiqFetch } from '../liq-history.ts';
+import { isRefusal, webFetchWith, type LiqAnswer, type LiqFetch } from '../liq-history.ts';
+import { dataLink, withLink, type LinkSource } from '../plus/link.ts';
 import { DAY_MS, dayStartOf, parseDay, parseDots, parseIndex, sameAnchor, type PositionsDay, type PositionsDots, type PositionsIndex } from './format.ts';
 
 /** The five routes beside the levels file (`…/v1/btc/liquidations.json` → `…/v1/plus/btc/positions…`), so a local stand-in (`?levels=`) answers them too. */
@@ -44,13 +48,25 @@ export const DAYS_KEPT = 40;
 /** The most days a view asks for: a wider view draws its newest month. */
 export const DAYS_ASKED = 31;
 
+/** A read of a positions file with the pass: `sealed` for a past day's two files (they never change), else a live one (the index, today's). */
+export type PositionsFetch = (url: string, pass: string, sealed: boolean) => Promise<LiqAnswer>;
+/**
+ * The page's reads of the positions files: through `link` (the tab's, shared with the Depth history) where it can be had, the old way with the
+ * pass where not (`withLink`); a sealed day asking the browser's cache with `default`, a live file with `no-cache`.
+ */
+export function linkedPositionsFetch(link: LinkSource = dataLink(), readWith: (cache: RequestCache) => LiqFetch = webFetchWith): PositionsFetch {
+  const live = withLink(readWith('no-cache'), link, { refusal: isRefusal }), sealed = withLink(readWith('default'), link, { refusal: isRefusal });
+  return (url, pass, isSealed) => (isSealed ? sealed : live)(url, pass);
+}
+
 /** Where the reading stands, for the pane's note: nothing asked yet, being read, read, not ready on the server, failed, or refused. */
 export type PositionsLoad = 'idle' | 'loading' | 'ready' | 'not-ready' | 'failed' | 'refused';
 /** A day as held: its totals and dots once both came, or why not yet, and when it may be asked again. */
 interface DayHeld { totals: PositionsDay | null; dots: PositionsDots | null; state: 'loading' | 'ready' | 'missing' | 'failed' | 'not-ready'; retryAt: number; used: number }
 
 export interface PositionsDeps {
-  fetch?: LiqFetch;
+  /** The reads (`linkedPositionsFetch()` when not given). */
+  fetch?: PositionsFetch;
   now?: () => number;
   /** The pass to read with: one of Plus's level, else null (and nothing is asked). */
   pass: (now: number) => string | null;
@@ -69,7 +85,7 @@ function failure(answer: LiqAnswer | null, now: number): { kind: 'refused' | 'no
 }
 
 export class PositionsSource {
-  readonly #fetch: LiqFetch;
+  readonly #fetch: PositionsFetch;
   readonly #now: () => number;
   readonly #deps: PositionsDeps;
   #index: PositionsIndex | null = null;
@@ -90,7 +106,7 @@ export class PositionsSource {
   readonly #listeners = new Set<() => void>();
 
   constructor(deps: PositionsDeps) {
-    this.#deps = deps; this.#fetch = deps.fetch ?? webFetch; this.#now = deps.now ?? Date.now;
+    this.#deps = deps; this.#fetch = deps.fetch ?? linkedPositionsFetch(); this.#now = deps.now ?? Date.now;
   }
 
   /** Changes with every answer that changes what is held: what the map and the pane keep of their drawing is keyed by it. */
@@ -155,8 +171,8 @@ export class PositionsSource {
     this.#days.clear(); this.#problem = null; this.#refusedPass = null; this.#changed();
   }
 
-  async #get(url: string, pass: string): Promise<LiqAnswer | null> {
-    try { return await this.#fetch(url, pass); } catch { return null; }
+  async #get(url: string, pass: string, sealed = false): Promise<LiqAnswer | null> {
+    try { return await this.#fetch(url, pass, sealed); } catch { return null; }
   }
   /** A refusal: the pass handed back once, and nothing more asked with it. */
   #refuse(pass: string): void {
@@ -209,7 +225,7 @@ export class PositionsSource {
     held.state = 'loading'; held.used = now;
     this.#days.set(day, held);
     this.#busy++;
-    const [a, b] = await Promise.all([this.#get(urls.day(day), pass), this.#get(urls.dots(day), pass)]), at = this.#now();
+    const [a, b] = await Promise.all([this.#get(urls.day(day), pass, true), this.#get(urls.dots(day), pass, true)]), at = this.#now();
     this.#busy--;
     // A day let go meanwhile (another coin, a reset, the index no longer holding it) takes nothing.
     if (this.#days.get(day) !== held) return;

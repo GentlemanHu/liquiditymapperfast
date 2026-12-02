@@ -7,6 +7,7 @@
  */
 import { el } from '../dom.ts';
 import { t } from '../i18n.ts';
+import { helpButton } from '../help.ts';
 import { groupName } from '../liq-view.ts';
 import { PLUS_NAME } from '../plus/name.ts';
 import { togglePlus } from '../plus/panel.ts';
@@ -42,7 +43,8 @@ export function createPositionsToggle(positions: Positions, status: () => string
     if (press === 'plus') { togglePlus(main); return; }
     if (press === 'switch') prefs.set({ on: !prefs.value.on });
   };
-  const build = (_tools: HTMLElement, body: HTMLElement): void => {
+  const build = (tools: HTMLElement, body: HTMLElement): void => {
+    tools.append(helpButton('positions'));
     if (positions.switchState === 'locked') {
       const see = el('button', { type: 'button', class: 'pos-see', textContent: t('See what Plus adds') });
       see.onclick = () => { togglePlus(see); };

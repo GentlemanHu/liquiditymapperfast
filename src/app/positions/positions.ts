@@ -9,7 +9,8 @@ import { PositionsLayer } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
 import { positionsAbsent, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
-import type { PositionsDots } from './format.ts';
+import { DAY_MS, type PositionsDots } from './format.ts';
+import { positionsLegend, type LegendBlock } from './legend.ts';
 
 export interface PositionsEnv {
   /** Whether the tiers are in force (`plusTiers`), whether a levels service is there to read from, whether the page is laid out as a phone's. */
@@ -72,6 +73,16 @@ export class Positions {
     if (today && !held.some(d => d.day === today.totals.day)) held.push({ day: today.totals.day, dayStart: today.totals.dayStart, bars: blockBars(today.totals, group, true), provisional: true, unlabelled: unlabelledShare(today.totals) });
     this.#barsKey = key; this.#barsHeld = held;
     return held;
+  }
+
+  /**
+   * The map legend's hook (HeatPane `positionsLegend`): the rows while dots are drawn, in the legend's `room`, with today's words where the
+   * `view` reaches today's dots.
+   */
+  legend(ctx: CanvasRenderingContext2D, room: number, view: Bounds): LegendBlock | null {
+    if (!this.drawn || !this.sets().length) return null;
+    const today = this.source.today, todayIn = !!today && view.t1 > today.dots.dayStart && view.t0 < today.dots.dayStart + DAY_MS;
+    return positionsLegend(ctx, { room, palette: this.#palette, group: this.prefs.value.group, today: todayIn });
   }
 
   /** The map's hook (HeatPane `positionsLayer`): the dots of the chosen traders, before the candles, and what the view needs asked for. */

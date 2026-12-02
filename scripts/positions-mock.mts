@@ -4,8 +4,14 @@
  * `private, no-store`, the dots gzip-encoded), and checks a pass the way the gate's rule reads (`v1.<payload>.<signature>` with `ent` 10 or
  * more and an `exp` ahead; the signature is not checked: no key is held here): 403 `{"error":"plus_required"}` otherwise.
  *
+ * The data link too (Addendum B, 2026-12-02): the Plus Worker's `GET /v1/link` hands a pass of Plus's level the link
+ * `http://127.0.0.1:<port>/v1/k/<token>/`, under which the five routes answer with no pass, `public` (60 s for the index and today's two files,
+ * an hour for a sealed day's), as the levels service's next build will; a wrong token, or every link read with `--link refuse` (as the
+ * service answers until that build), 403 `plus_required`, `no-store`. `--link off`: no link (the Worker's 404), so the page reads with the pass.
+ * Every positions read is logged, by the link or with the pass.
+ *
  *   npm run build:tools && node build/tools/scripts/positions-mock.mjs --port 8797 [--dist dist] [--prices binance] [--mode ok|503|refuse]
- *     [--gap 3] [--days 7] [--upstream https://levels.liquiditymapper.com]
+ *     [--link ok|refuse|off] [--gap 3] [--days 7] [--upstream https://levels.liquiditymapper.com]
  *
  * Then open the page with `?levels=http://127.0.0.1:8797/v1/btc/liquidations.json&plus=http://127.0.0.1:8797/v1&source=browser`.
  *
@@ -25,7 +31,9 @@ import { makeFixtures, type Candle, type Fixtures } from './positions-fixture.mt
 const args = process.argv.slice(2);
 const arg = (name: string, fallback: string): string => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] !== undefined ? args[i + 1]! : fallback; };
 const PORT = Number(arg('port', '8797')), DIST = arg('dist', ''), MODE = arg('mode', 'ok'), UPSTREAM = arg('upstream', ''), PRICES = arg('prices', '');
-const DAYS = Number(arg('days', '7')), GAP = Number(arg('gap', '0'));
+const DAYS = Number(arg('days', '7')), GAP = Number(arg('gap', '0')), LINK = arg('link', 'ok');
+/** The link's token for this run (one slot: the service's rotates every 12 hours). */
+const TOKEN = Buffer.from(Array.from({ length: 32 }, (_, i) => (i * 37 + Date.now()) & 255)).toString('base64url').slice(0, 43);
 const MINUTE = 60_000;
 
 /** The real path of BTC, 15-minute candles from Binance's public API, or none. */
@@ -81,18 +89,26 @@ function entitled(header: string | undefined): boolean {
 function send(res: http.ServerResponse, status: number, headers: Record<string, string>, body: string | Buffer): void { res.writeHead(status, headers); res.end(body); }
 const json = (res: http.ServerResponse, status: number, value: unknown, headers: Record<string, string> = PAID): void => send(res, status, { ...headers, 'Content-Type': 'application/json; charset=utf-8' }, JSON.stringify(value));
 
-function positions(req: http.IncomingMessage, res: http.ServerResponse, name: string): void {
-  if (!entitled(req.headers.authorization) || MODE === 'refuse') { json(res, 403, { error: 'plus_required' }); return; }
-  if (MODE === '503') { send(res, 503, { ...PAID, 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '30' }, 'positions loading'); return; }
-  const { fixtures: f, gz } = fixtures();
-  const dots = (key: string): void => { const body = gz.get(key); if (!body) { send(res, 404, { ...PAID, 'Content-Type': 'text/plain; charset=utf-8' }, 'no positions file for that day'); return; } send(res, 200, { ...PAID, 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip' }, body); };
-  if (name === 'positions-index.json') { json(res, 200, f.index); return; }
-  if (name === 'positions-today.json') { if (f.today) json(res, 200, f.today.day); else send(res, 503, { ...PAID, 'Retry-After': '300' }, 'no positions yet'); return; }
-  if (name === 'positions-dots-today.json') { if (f.today) dots('today'); else send(res, 503, { ...PAID, 'Retry-After': '300' }, 'no positions yet'); return; }
+/** The headers of a file read through the link: public, cached at the edge (a minute for the live files, an hour for a sealed day's). */
+const linked = (name: string): Record<string, string> => ({ ...CORS, 'Cache-Control': `public, max-age=${/\/\d{4}-\d{2}-\d{2}\.json$/.test(name) ? 3600 : 60}`, Vary: 'Accept-Encoding', 'X-Content-Type-Options': 'nosniff' });
+
+function positions(req: http.IncomingMessage, res: http.ServerResponse, name: string, via: 'link' | 'pass'): void {
+  // A read through the link is public and asks no pass; one with the pass is private (the gate's rule).
+  const H = via === 'link' ? linked(name) : PAID, said = (code: number): void => { console.log(`${via} ${name} ${code}`); };
+  if (via === 'pass' && (!entitled(req.headers.authorization) || MODE === 'refuse')) { said(403); json(res, 403, { error: 'plus_required' }); return; }
+  if (MODE === '503') { said(503); send(res, 503, { ...PAID, 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '30' }, 'positions loading'); return; }
+  const { fixtures: f, gz } = fixtures(), text = { ...H, 'Content-Type': 'text/plain; charset=utf-8' };
+  const missing = (): void => { said(404); send(res, 404, text, 'no positions file for that day'); };
+  const notYet = (): void => { said(503); send(res, 503, { ...PAID, 'Retry-After': '300' }, 'no positions yet'); };
+  const file = (value: unknown): void => { said(200); json(res, 200, value, H); };
+  const dots = (key: string): void => { const zipped = gz.get(key); if (!zipped) { missing(); return; } said(200); send(res, 200, { ...H, 'Content-Type': 'application/json; charset=utf-8', 'Content-Encoding': 'gzip' }, zipped); };
+  if (name === 'positions-index.json') { file(f.index); return; }
+  if (name === 'positions-today.json') { if (f.today) file(f.today.day); else notYet(); return; }
+  if (name === 'positions-dots-today.json') { if (f.today) dots('today'); else notYet(); return; }
   const day = /^positions\/(\d{4}-\d{2}-\d{2})\.json$/.exec(name), dotsDay = /^positions-dots\/(\d{4}-\d{2}-\d{2})\.json$/.exec(name);
-  if (day) { const files = f.days.get(day[1]!); if (files) json(res, 200, files.day); else send(res, 404, { ...PAID, 'Content-Type': 'text/plain; charset=utf-8' }, 'no positions file for that day'); return; }
+  if (day) { const files = f.days.get(day[1]!); if (files) file(files.day); else missing(); return; }
   if (dotsDay) { dots(dotsDay[1]!); return; }
-  send(res, 404, { ...PAID, 'Content-Type': 'text/plain; charset=utf-8' }, 'not found');
+  said(404); send(res, 404, text, 'not found');
 }
 
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.woff2': 'font/woff2', '.map': 'application/json' };
@@ -116,12 +132,23 @@ http.createServer((req, res) => {
   const url = new URL(req.url ?? '/', `http://127.0.0.1:${PORT}`), p = url.pathname;
   if (req.method === 'OPTIONS') { send(res, 204, CORS, ''); return; }
   const pos = /^\/v1\/plus\/btc\/(positions[a-z-]*(?:\/\d{4}-\d{2}-\d{2})?\.json)$/.exec(p);
-  if (pos) { positions(req, res, pos[1]!); return; }
+  if (pos) { positions(req, res, pos[1]!, 'pass'); return; }
+  // The link: the five routes with no pass, under this run's token alone; anything else under a link, or every link read with `--link refuse`, refused.
+  const viaLink = /^\/v1\/k\/([A-Za-z0-9_-]{43})\/plus\/btc\/(positions[a-z-]*(?:\/\d{4}-\d{2}-\d{2})?\.json)$/.exec(p);
+  if (viaLink && viaLink[1] === TOKEN && LINK === 'ok') { positions(req, res, viaLink[2]!, 'link'); return; }
+  if (p.startsWith('/v1/k/')) { if (viaLink) console.log(`link ${viaLink[2]} 403`); json(res, 403, { error: 'plus_required' }, { ...CORS, 'Cache-Control': 'no-store' }); return; }
   if (p.startsWith('/v1/plus/')) { json(res, 503, { error: 'plus_unavailable' }, { ...PAID, 'Retry-After': '300' }); return; }
   if (p.startsWith('/v1/btc/')) { void upstream(res, p); return; }
-  // The Plus Worker's stand-in: no data link; a renewal hands the pass it was sent back (it runs out when it runs out).
-  if (p === '/v1/link') { send(res, 404, CORS, 'not found'); return; }
+  // The Plus Worker's stand-in: the link for a pass of Plus's level (none with `--link off`); a renewal is busy (the pass runs out when it runs out).
+  if (p === '/v1/link') {
+    if (LINK === 'off') { send(res, 404, CORS, 'not found'); return; }
+    if (!entitled(req.headers.authorization)) { json(res, 403, { error: 'plus_required' }, { ...CORS, 'Cache-Control': 'no-store' }); return; }
+    const now = Date.now();
+    console.log('link handed out');
+    json(res, 200, { base: `http://127.0.0.1:${PORT}/v1/k/${TOKEN}/`, until: now + 12 * 3_600_000, now }, { ...CORS, 'Cache-Control': 'no-store' });
+    return;
+  }
   if (p === '/v1/pass/renew' && req.method === 'POST') { json(res, 503, { error: 'busy' }, { ...CORS, 'Retry-After': '3600' }); return; }
   if (p.startsWith('/v1/')) { send(res, 404, CORS, 'not found'); return; }
   staticFile(res, p);
-}).listen(PORT, '127.0.0.1', () => { fixtures(); console.log(`positions mock on http://127.0.0.1:${PORT} (mode ${MODE})`); });
+}).listen(PORT, '127.0.0.1', () => { fixtures(); console.log(`positions mock on http://127.0.0.1:${PORT} (mode ${MODE}, link ${LINK})`); });

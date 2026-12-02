@@ -1,7 +1,7 @@
 /**
  * The +PnL positions' arithmetic, with no page: the bars of a 6-hour block for the chosen traders, the count scale of a view, the leading side
- * in words, which dots a view draws (culled to it and merged where they overlap) and how large, and a block's entry prices as a histogram.
- * `positions-pane.ts` and `layer.ts` draw what this works out; `tests/app-positions.test.mts` holds it.
+ * in words, which dots a view draws (culled to it, merged where they coincide) and how large (one fixed scale), and a block's entry prices as
+ * a histogram. `positions-pane.ts` and `layer.ts` draw what this works out; `tests/app-positions.test.mts` holds it.
  */
 import { t } from '../i18n.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
@@ -95,66 +95,84 @@ export function lowerBound(arr: Float64Array, n: number, value: number): number 
 
 /** The plot a set of dots is placed on: its time and price span and its size in CSS pixels. */
 export interface PlotMap { t0: number; t1: number; p0: number; p1: number; pw: number; ph: number }
-/** Dots as drawn: each a position, or the positions of one side merged in one cell, at their value-weighted place. */
-export interface Merged { n: number; x: Float32Array; y: Float32Array; usd: Float64Array; side: Int8Array; count: Uint32Array }
-/** HyperTracker's positions come in moments some 24 minutes apart: the columns a day's dots stand in. */
-export const MOMENT_MS = 24 * 60_000;
 
 /**
- * The cell dots are merged in, in CSS pixels, from how far apart the columns of moments stand: 1 while they are well apart (only dots on
- * one pixel join), 2 and then 3 as the view widens and the columns close up (a week on a laptop's map puts them some 3 px apart).
+ * The size scale, the approved mock's and its legend's: a dot's radius in CSS px on a square-root scale of its value (its area in proportion
+ * to dollars) from a floor of 3 px, so the many small positions stay visible as a soft cloud round the candles, to 20 px at $5M and up. Fixed:
+ * never rescaled to what is in view, where one whale would shrink everything else to the floor.
  */
-export function cellFor(m: PlotMap): number {
-  const column = m.pw / Math.max(1, m.t1 - m.t0) * MOMENT_MS;
-  return column >= 8 ? 1 : column >= 3 ? 2 : 3;
-}
+export const R_FLOOR = 3;
+export const R_SPAN = 17;
+export const R_FULL_USD = 5_000_000;
+export const R_MAX = R_FLOOR + R_SPAN;
+export const dotRadius = (usd: number): number => R_FLOOR + R_SPAN * Math.sqrt((usd > 0 ? Math.min(usd, R_FULL_USD) : 0) / R_FULL_USD);
+/** The values the map's legend shows its sizes by (the mock's). */
+export const SIZE_KEY: readonly number[] = [2_000, 200_000, 1_000_000];
+
+/**
+ * Dots as drawn, the largest first (the graphics card lays each dot over those before it, as the mock's canvas does, so the small stay on top):
+ * each one position or, merged for speed alone, the positions of one side and one size step that fall on one pixel (`count` of them, which
+ * deepens the dot as that many would). A size is one position's value, so merging never adds values up into a larger dot.
+ */
+export interface Placed { n: number; x: Float32Array; y: Float32Array; r: Float32Array; side: Int8Array; count: Uint32Array }
+/** Above this many dots in view (a week of +PnL ones and more), those that coincide are merged: one pixel, one side, one step of size. */
+export const MERGE_ABOVE = 10_000;
+/** The size steps: a pixel of radius each, from the floor (0) to the full size (`R_SPAN`). */
+const stepOf = (r: number): number => Math.min(R_SPAN, Math.max(0, Math.floor(r - R_FLOOR)));
 
 /**
  * The dots of `sets` a plot draws: those of `group` whose time lies inside the plot widened by `margin` pixels each side (found by binary
  * search in each set's time order, so a long history costs only what is in view) and, within `from` to `to` when given (a block), whose price
- * lies inside the plot widened the same way; then merged by side in square cells of `cell` pixels, each merged dot at its positions'
- * value-weighted place with their value summed. The two sides never merge.
+ * lies inside the plot widened the same way; each at its place and size (`dotRadius`). Past `mergeAbove` of them, those of one side and size
+ * step on one pixel are merged (at their mean place, the step's largest size, and their count), found with a table of the dots' keys.
  */
-export function mergeDots(sets: readonly PositionsDots[], m: PlotMap, o: { cell: number; margin: number; group: PositionsGroup; from?: number; to?: number }): Merged {
+export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: PositionsGroup; from?: number; to?: number; mergeAbove?: number }): Placed {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
-  if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return emptyMerged();
-  const cell = Math.max(0.5, o.cell), margin = Math.max(0, o.margin);
+  if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return placed(0);
+  const margin = Math.max(0, o.margin);
   const tFrom = Math.max(m.t0 - margin / m.pw * spanT, o.from ?? -Infinity), tTo = Math.min(m.t1 + margin / m.pw * spanT, o.to ?? Infinity);
-  const cols = Math.ceil((m.pw + 2 * margin) / cell) + 2;
-  const index = new Map<number, number>();
-  const sx: number[] = [], sy: number[] = [], su: number[] = [], sw: number[] = [], ss: number[] = [], sc: number[] = [];
-  for (const d of sets) {
-    for (let i = lowerBound(d.t, d.n, tFrom); i < d.n && d.t[i]! < tTo; i++) {
+  let room = 0;
+  const spans = sets.map(d => { const lo = lowerBound(d.t, d.n, tFrom), hi = Math.max(lo, lowerBound(d.t, d.n, tTo)); room += hi - lo; return [lo, hi] as const; });
+  const out = placed(room), { x, y, r, side, count } = out;
+  let n = 0;
+  sets.forEach((d, s) => {
+    for (let i = spans[s]![0], end = spans[s]![1]; i < end; i++) {
       if (!dotShown(d.group[i]!, o.group)) continue;
-      const x = (d.t[i]! - m.t0) / spanT * m.pw, y = (1 - (d.price[i]! - m.p0) / spanP) * m.ph;
-      if (y < -margin || y > m.ph + margin) continue;
-      const cx = Math.floor((x + margin) / cell), cy = Math.floor((y + margin) / cell), long = d.side[i]! > 0;
-      const key = (cy * cols + cx) * 2 + (long ? 0 : 1);
-      // A position of no value still has a place: it weighs as a dollar.
-      const usd = d.usd[i]!, w = Math.max(usd, 1);
-      let k = index.get(key);
-      if (k === undefined) { k = su.length; index.set(key, k); sx.push(0); sy.push(0); su.push(0); sw.push(0); ss.push(long ? 1 : -1); sc.push(0); }
-      sx[k]! += w * x; sy[k]! += w * y; sw[k]! += w; su[k]! += usd; sc[k]!++;
+      const py = (1 - (d.price[i]! - m.p0) / spanP) * m.ph;
+      if (!(py >= -margin && py <= m.ph + margin)) continue;
+      x[n] = (d.t[i]! - m.t0) / spanT * m.pw; y[n] = py; r[n] = dotRadius(d.usd[i]!); side[n] = d.side[i]! > 0 ? 1 : -1; count[n] = 1;
+      n++;
     }
+  });
+  if (n > (o.mergeAbove ?? MERGE_ABOVE)) {
+    // Each dot's key (its pixel, side and size step) in a table twice its size, open addressing; a dot whose key is held joins that dot, the
+    // others move down into place. Its sums of places are divided at the end.
+    const cols = Math.ceil(m.pw + 2 * margin) + 2, bits = Math.ceil(Math.log2(2 * n + 2)), keys = new Int32Array(1 << bits).fill(-1), at = new Int32Array(1 << bits);
+    let kept = 0;
+    for (let i = 0; i < n; i++) {
+      const key = ((Math.floor(y[i]! + margin) * cols + Math.floor(x[i]! + margin)) * 2 + (side[i]! > 0 ? 0 : 1)) * (R_SPAN + 1) + stepOf(r[i]!);
+      let h = Math.imul(key, 0x9e3779b1) >>> (32 - bits);
+      while (keys[h] !== -1 && keys[h] !== key) h = (h + 1) & ((1 << bits) - 1);
+      if (keys[h] === -1) { keys[h] = key; at[h] = kept; x[kept] = x[i]!; y[kept] = y[i]!; r[kept] = r[i]!; side[kept] = side[i]!; count[kept] = 1; kept++; continue; }
+      const j = at[h]!;
+      x[j] += x[i]!; y[j] += y[i]!; count[j]++;
+      if (r[i]! > r[j]!) r[j] = r[i]!;
+    }
+    for (let j = 0; j < kept; j++) if (count[j]! > 1) { x[j] /= count[j]!; y[j] /= count[j]!; }
+    n = kept;
   }
-  const n = su.length, out: Merged = { n, x: new Float32Array(n), y: new Float32Array(n), usd: new Float64Array(n), side: new Int8Array(n), count: new Uint32Array(n) };
-  for (let k = 0; k < n; k++) { out.x[k] = sx[k]! / sw[k]!; out.y[k] = sy[k]! / sw[k]!; out.usd[k] = su[k]!; out.side[k] = ss[k]!; out.count[k] = sc[k]!; }
-  return out;
+  // The largest first: the size steps counted, then each dot put in its step's place (a counting sort; within a step, time order is kept).
+  const inStep = new Uint32Array(R_SPAN + 2);
+  for (let i = 0; i < n; i++) inStep[stepOf(r[i]!) + 1]!++;
+  for (let k = R_SPAN, next = 0; k >= 0; k--) { const c = inStep[k + 1]!; inStep[k + 1] = next; next += c; }
+  const sorted = placed(n);
+  for (let i = 0; i < n; i++) {
+    const j = inStep[stepOf(r[i]!) + 1]!++;
+    sorted.x[j] = x[i]!; sorted.y[j] = y[i]!; sorted.r[j] = r[i]!; sorted.side[j] = side[i]!; sorted.count[j] = count[i]!;
+  }
+  return sorted;
 }
-const emptyMerged = (): Merged => ({ n: 0, x: new Float32Array(0), y: new Float32Array(0), usd: new Float64Array(0), side: new Int8Array(0), count: new Uint32Array(0) });
-
-/** The largest value among the merged dots inside the plot itself (the margin's left out): the size scale's full size, rescaled to each view. */
-export function largestInPlot(d: Merged, pw: number, ph: number): number {
-  let max = 0;
-  for (let k = 0; k < d.n; k++) { const x = d.x[k]!, y = d.y[k]!; if (x >= 0 && x <= pw && y >= 0 && y <= ph && d.usd[k]! > max) max = d.usd[k]!; }
-  return max;
-}
-
-/** A dot's radius on a square-root scale of its value (area in proportion to dollars), `max` drawn at `rMax`, never under `rMin`. */
-export function radiusOf(usd: number, max: number, rMin: number, rMax: number): number {
-  if (!(max > 0) || !(usd > 0)) return rMin;
-  return Math.max(rMin, Math.min(rMax, rMax * Math.sqrt(usd / max)));
-}
+const placed = (n: number): Placed => ({ n, x: new Float32Array(n), y: new Float32Array(n), r: new Float32Array(n), side: new Int8Array(n), count: new Uint32Array(n) });
 
 /** The dots of one block as a histogram of entry prices: `bins` rows from `lo` to `hi`, the longs' and the shorts' counts in each. */
 export interface Histogram { lo: number; hi: number; longs: number[]; shorts: number[]; max: number; n: number }

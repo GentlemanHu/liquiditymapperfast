@@ -1,6 +1,7 @@
 import type { Store } from '../store.ts';
 import type { View } from '../view.ts';
 import { el } from '../dom.ts';
+import { helpButton } from '../help.ts';
 import { t } from '../i18n.ts';
 import { setTip } from '../tip.ts';
 import { segmented } from '../ui.ts';
@@ -49,7 +50,8 @@ export class PositionsPane extends TimePane {
     super(host, store, view, 'positions');
     setTip(this.#title, t('Per 6-hour UTC block: the outline counts the positions first seen open in the block, the fill those still open when the day ended (today: at the latest snapshot), longs up and shorts down. Hover a block to light its positions on the chart.'));
     this.#plusLink.addEventListener('click', () => { togglePlus(this.#plusLink); });
-    this.head.append(this.#title, this.#seg, this.#legend, this.#plusLink);
+    // The "?" after the title, as every pane has it; the legend gives way first (its own style), the choice and the "?" stay.
+    this.head.append(this.#title, helpButton('positions'), this.#seg, this.#legend, this.#plusLink);
     this.#inspector.onClose = () => { this.#pin(null); };
     positions.prefs.subscribe(() => { this.#pinned = null; this.invalidate(); });
     // A click on a block pins it (another click, or one beside the blocks, lets it go); not the end of a drag that moved the axis.
@@ -83,13 +85,18 @@ export class PositionsPane extends TimePane {
     setText(this.#title, titleOf(group));
     this.#seg.replaceChildren(segmented(groupChoices(), group, g => { this.positions.prefs.set({ group: g as PositionsGroup }); }));
   }
-  /** The header's line: the legend (null), a note in its place, or nothing (false: the pane says why it draws nothing). Written only when it changes. */
-  #legendOf(note: string | null | false): void {
-    const key = `${note === false ? '\u0000' : note ?? ''}|${t('longs')}`;
+  /**
+   * The header's line: the legend (`trouble` null), a reading's trouble in its place, or nothing (false: the pane says why it draws nothing);
+   * then today's note where the plot had no room for it. Written only when it changes.
+   */
+  #legendOf(trouble: string | null | false, today: string | null = null): void {
+    const key = `${trouble === false ? '\u0000' : trouble ?? ''}|${today ?? ''}|${t('longs')}`;
     if (this.#legend.dataset.key === key) return;
     this.#legend.dataset.key = key;
-    this.#legend.replaceChildren(...(note === false ? [] : note ? [note] : [el('span', { class: 'c-buy', textContent: `▲ ${t('longs')}` }), ' ', el('span', { class: 'c-sell', textContent: `▼ ${t('shorts')}` }),
-      ` · ${t('outline: seen open in the block')} · ${t('fill: still open when the day ended')}`]));
+    // The mock's key: the sides by their marks and colours, then an outline's swatch and a fill's, each with what it counts.
+    const legend = trouble === false ? [] : trouble ? [trouble] : [el('span', { class: 'c-buy', textContent: `▲ ${t('longs')}` }), ' ', el('span', { class: 'c-sell', textContent: `▼ ${t('shorts')}` }),
+      el('i', { class: 'pos-sw outline' }), t('outline: seen open in the block'), el('i', { class: 'pos-sw fill' }), t('fill: still open when the day ended')];
+    this.#legend.replaceChildren(...legend, ...(today && trouble !== false ? [el('i', { class: 'pos-sw today' }), today] : []));
   }
 
   #message(text: string): void {
@@ -124,9 +131,9 @@ export class PositionsPane extends TimePane {
       this.#settle(null);
       return;
     }
-    // One line a frame: a reading's trouble first, else today's note where the plot had no room for it, else the legend.
+    // One line a frame: a reading's trouble in the legend's place, then today's note where the plot had no room for it.
     const todayNote = this.#paint(inView, pw);
-    this.#legendOf(load === 'not-ready' ? t('Some days are not ready yet on the server.') : load === 'failed' ? t('Some days could not be read. They are asked for again in a minute.') : todayNote);
+    this.#legendOf(load === 'not-ready' ? t('Some days are not ready yet on the server.') : load === 'failed' ? t('Some days could not be read. They are asked for again in a minute.') : null, todayNote);
   }
 
   /** The blocks in view, the scale and the notes on the plot; today's note when the plot had no room for it (for the header's line), else null. */

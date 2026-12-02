@@ -321,19 +321,31 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   button: below level 10 it wears the Plus mark and a press, the visitor's own, opens the Plus panel (`togglePlus`); its key opens a panel
   with the switch and whose positions (+PnL, −PnL, Everyone; +PnL by default). The setting is `lmf.positions` (`{v, on, group}`), written only
   on a change and never in a backup. On, the map draws a dot per position still open at its day's end (today: at the latest snapshot) at its
-  opening time and entry price, area by value (square root, the largest in view at full size, never under 3 px), longs in the buy colour and
-  shorts in the sell colour, first on the overlay under a veil of the page's ground over the heatmap, so the candles and everything else stay
-  in front; and a pane under the map (`positions`, added to the layout with `addStrip` after the first `layout()`, so a page without the tiers
-  saves nothing of it; joined while every pane was still open, it saved each at its least height) draws per 6-hour UTC block the longs up and
-  the shorts down, the outline first seen (Everyone's adds the unlabelled), the fill still open, one count scale for the view, today's blocks
-  dashed and lighter with the snapshot's time. Hovering a block lights its dots and opens the inspector (UTC time, the leading side in words
-  and colour, seen and still open per side, their USD value, a histogram of entry prices with the price now); a click pins it, Esc lets go,
-  the arrows step. The files are read with the pass alone (never the data link: those routes answer 404 there), and only with a pass of level
-  10: the index, then the days in view two at a time, kept for the session, and today's pair every five minutes while drawn (never twice
-  within 30 s; a pair of another day than the index names reads the index again), taken only as one snapshot's. A 403 `plus_required` hands
-  the pass back (`Plus.refused`) and asks nothing more with it; a 503 waits its `Retry-After`; a day's 404 is a gap. BTC only; a replay draws
-  none (each day's counts are as of its end); a phone leaves the layer out. Coins: the files carry no mark, so in coin units the inspector
-  leaves the value out. `scripts/positions-mock.mts` serves made-up files (`scripts/positions-fixture.mts`) on the five routes for local work.
+  opening time and entry price, longs in the buy colour and shorts in the sell colour, as the approved mock draws them: its size by its value
+  on one fixed square-root scale (a radius of 3.3 px for $2K, 6.4 for $200K, 10.6 for $1M, 20 from $5M; never rescaled to the view), a
+  translucent disc with a slightly brighter rim, each laid over the last (the largest first), so overlaps build up into clouds. The graphics
+  card draws them (`gl-dots.ts`, WebGL 2: some 3 ms a redraw of a week, 6 for everyone's), or the script where it cannot (`splat.ts`, the
+  same arithmetic as optical depth; there, past 10,000 dots in view, those of one side and size on one pixel merge). First on the overlay,
+  under a veil of the page's ground over the heatmap (0.7 on a dark page, 0.6 on a light one; the trades' dust is under it), so the candles
+  and everything else stay in front. The map's legend gains rows under the candle's figures (`legend.ts`): the sides, whose positions, the
+  size key at the dots' own sizes, and what the group and a dot are (today's words where the view reaches today), wrapped to the legend's room;
+  the liquidation caption moves down with the plate. A pane under the map (`positions`, added to the layout with `addStrip` after the first
+  `layout()`, so a page without the tiers saves nothing of it; joined while every pane was still open, it saved each at its least height)
+  draws per 6-hour UTC block the longs up and the shorts down, the outline first seen (Everyone's adds the unlabelled), the fill still open,
+  one count scale for the view, today's blocks dashed and lighter with the snapshot's time; its header carries the key (the sides, the outline
+  and the fill) and today's note where the plot has no room for it. Hovering a block lights its dots and opens the inspector (UTC time, the
+  leading side in words and colour, seen and still open per side, their USD value, a histogram of entry prices with the price now); a click
+  pins it, Esc lets go, the arrows step. A "?" (`HELP.positions`) in the pane's header and the panel; the guide's section is shown, listed,
+  searched and counted only under the tiers (`sectionsShown`). The files are read only with a pass of level 10 (below it nothing is asked, not
+  even a link), through the tab's data link as the Depth history's are (`linkedPositionsFetch`, Addendum B: a sealed day with the browser's
+  `default` cache, the index and today's two files with `no-cache`; a refused link is dropped and asked again once, then the file is read the
+  old way with the pass, as before the levels service answers these routes on the link): the index, then the days in view two at a time,
+  kept for the session, and today's pair every five minutes while drawn (never twice within 30 s; a pair of another day than the index names
+  reads the index again), taken only as one snapshot's. A 403 `plus_required` on the pass path hands the pass back (`Plus.refused`) and asks
+  nothing more with it; a 503 waits its `Retry-After`; a day's 404 is a gap. BTC only; a replay draws none (each day's counts are as of its
+  end); a phone leaves the layer out. Coins: the files carry no mark, so in coin units the inspector leaves the value out.
+  `scripts/positions-mock.mts` serves made-up files (`scripts/positions-fixture.mts`) on the five routes, with the pass and through a link
+  (`--link ok`, `refuse` as the service answers until its link build, `off`), for local work.
 - **The launch:** set `PLUS_TIERS` to true, with the levels service's `plus_tiers` and the Worker's Patreon routes. `PLUS_API` already names
   the Worker.
 
