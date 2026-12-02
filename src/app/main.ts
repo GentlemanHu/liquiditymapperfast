@@ -89,7 +89,7 @@ import './plus/key.css';
 import './mobile.css';
 import './chrome.css';
 import { t } from './i18n.ts';
-import { entOf, plus, plusEnt } from './plus/pass.ts';
+import { entOf, plus } from './plus/pass.ts';
 import { PLUS_ENT, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
 import { PositionsPrefs } from './positions/settings.ts';
@@ -202,10 +202,13 @@ async function main(): Promise<void> {
   toolbar.placeRecenter(heat.root);
   // The +PnL positions (positions/), under the tiers only (`PLUS_TIERS`): without them nothing of it is built, asked for or drawn, and the
   // Chart deck is as it was. Read with a pass of Plus's level alone; the gate's refusal hands the pass back as the Depth history does.
+  // The level is read once per pass (the switch and the reader ask several times a frame), as tiers.ts reads it for the Depth history.
+  let levelHeld = { pass: '', ent: 0 };
+  const levelOf = (pass: string | null): number => { const p = pass ?? ''; if (p !== levelHeld.pass) levelHeld = { pass: p, ent: p ? entOf(p) : 0 }; return levelHeld.ent; };
   const positions = plusTiers() ? new Positions(
-    { tiers: plusTiers, service: () => !!liqLevelsUrl(), phone: isPhone, ent: () => plusEnt(), coin: () => currentCoin().coin, replay: replaying },
+    { tiers: plusTiers, service: () => !!liqLevelsUrl(), phone: isPhone, ent: () => levelOf(plus().pass()), coin: () => currentCoin().coin, replay: replaying },
     new PositionsPrefs(),
-    new PositionsSource({ pass: now => { const pass = plus().pass(now); return pass !== null && entOf(pass) >= PLUS_ENT ? pass : null; }, urls: () => positionsUrls(liqLevelsUrl()), refused: pass => { plus().refused(pass); } }),
+    new PositionsSource({ pass: now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, urls: () => positionsUrls(liqLevelsUrl()), refused: pass => { plus().refused(pass); } }),
   ) : null;
   const positionsToggle = positions ? createPositionsToggle(positions, () => positionsStatus(positions)) : null;
   if (positions && positionsToggle) {
@@ -309,7 +312,7 @@ async function main(): Promise<void> {
   // The positions' pane, right under the map (or where a saved order put it); its close switches the layer off, as the Chart deck's button does.
   if (positions) {
     const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions);
-    arrange.addStrip({ id: 'positions', root: pane.root, height: 96, min: 80, head: pane.header, closeLabel: t('Switch off +PnL positions') }, arrange.asked('positions') ? null : 'heat');
+    arrange.addStrip({ id: 'positions', root: pane.root, height: 90, min: 76, head: pane.header, closeLabel: t('Switch off +PnL positions') }, arrange.asked('positions') ? null : 'heat');
     const closeOthers = arrange.onClose;
     arrange.onClose = id => { if (id === 'positions') positions.prefs.set({ on: false }); else closeOthers(id); };
     positions.source.listen(() => { heat.invalidate(); pane.invalidate(); });

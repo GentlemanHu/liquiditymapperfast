@@ -71,6 +71,8 @@ export class PositionsLayer {
   /** How many dots the last picture drew (after merging), and in how many batches, for a probe. */
   lastDrawn = 0;
   lastBatches = 0;
+  /** How many times the picture was drawn anew (a probe: following the market should place it again, not draw it). */
+  renders = 0;
 
   /** Forget the picture (a theme, a pixel ratio or the data changed: the next frame draws it again). */
   clear(): void { this.#picture = null; }
@@ -163,6 +165,7 @@ export class PositionsLayer {
     const merged = mergeDots(o.sets, m, { cell: cellFor(m), margin: MARGIN, group: o.group });
     const max = largestInPlot(merged, pw, ph) || Math.max(0, ...merged.usd);
     this.lastBatches = this.#drawDots(c, merged, max, rMax, p, dpr, MARGIN, false);
+    this.renders++;
     this.lastDrawn = merged.n;
     this.lastDrawMs = (typeof performance === 'undefined' ? Date.now() : performance.now()) - started;
     const pic: Picture = { canvas, key, t0: v.t0, p1: v.p1, msPerPx, pricePerPx, max };

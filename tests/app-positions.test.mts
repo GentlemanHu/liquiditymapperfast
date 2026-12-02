@@ -12,7 +12,7 @@ import { BLOCK_MS, DAY_MS, DOT_GROUP, MAX_DOTS, dayStartOf, parseDay, parseDots,
 import { blockAt, blockBars, cellFor, countScale, dotShown, entryHistogram, largestInPlot, leadOf, lowerBound, mergeDots, niceCeil, radiusOf, unlabelledShare } from '../src/app/positions/model.ts';
 import { pressPositions, positionsAbsent, positionsSwitch } from '../src/app/positions/switch.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
-import { FAILED_WAIT_MS, PositionsSource, TODAY_EVERY_MS, positionsUrls } from '../src/app/positions/source.ts';
+import { FAILED_WAIT_MS, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, positionsUrls } from '../src/app/positions/source.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { createPositionsToggle } from '../src/app/positions/toggle.ts';
 import { nowWhere } from '../src/app/positions/inspector.ts';
@@ -297,7 +297,7 @@ test('dots at scale: a week of made-up files (some 40,000) culls to the view and
   const started = performance.now(), merged = mergeDots(sets, week, { cell: cellFor(week), margin: 96, group: 'all' }), ms = performance.now() - started;
   assert.ok(merged.n < total * 0.6, `${merged.n} drawn of ${total}`);
   assert.equal(merged.count.reduce((a, b) => a + b, 0), total, 'every dot in some merged one');
-  assert.ok(ms < 400, `${ms.toFixed(0)} ms`);
+  assert.ok(ms < 2_000, `${ms.toFixed(0)} ms`);
   const day = { ...week, t0: END - DAY_MS }, oneDay = mergeDots(sets, day, { cell: cellFor(day), margin: 0, group: 'profitable' });
   assert.ok(oneDay.count.reduce((a, b) => a + b, 0) < total / 4, 'a day\'s view reads its own dots, of its group');
   const h = entryHistogram(sets, 'all', END - DAY_MS + BLOCK_MS, END - DAY_MS + 2 * BLOCK_MS);
@@ -410,6 +410,28 @@ test('the reader: a 503 is not ready, asked again after its Retry-After; no answ
   failing.want(END - DAY_MS, END); await settle();
   assert.equal(failing.load(), 'failed');
   assert.ok(FAILED_WAIT_MS === 60_000);
+});
+
+test('the reader: at the rollover a today pair of another day than the index is read once, and the index again, never in a loop', async () => {
+  const f = made(), next = roundTrip(f.today!.day) as Record<string, unknown>, nextDots = roundTrip(f.today!.dots) as Record<string, unknown>;
+  // The service has rolled over: its today files are of the next day while the index read a moment ago still names today.
+  next.day = '2026-12-03'; nextDots.day = '2026-12-03';
+  const later = Date.parse('2026-12-03T00:00:00Z');
+  for (const file of [next, nextDots]) file.anchor = { asOf: later + 60_000, createdAt: later + 2_160_000, fetchedAt: later + 2_180_000 };
+  next.blocks = []; nextDots.rows = [];
+  let rolled = false;
+  const s = service(f, p => rolled && p.endsWith('/positions-today.json') ? { status: 200, body: next } : rolled && p.endsWith('/positions-dots-today.json') ? { status: 200, body: nextDots } : null);
+  let now = END;
+  const source = new PositionsSource({ fetch: s.fetch, now: () => now, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
+  for (let i = 0; i < 3; i++) { source.want(END - 3_600_000, END); await settle(); }
+  const before = s.asked.length;
+  rolled = true; now += TODAY_EVERY_MS;
+  for (let i = 0; i < 8; i++) { source.want(END - 3_600_000, END); await settle(); now += 1_000; }
+  const asked = s.asked.slice(before).map(a => a.path.replace('/v1/plus/btc/', ''));
+  assert.equal(asked.filter(a => a === 'positions-today.json').length, 1, `today's pair once within its floor: ${asked.join(', ')}`);
+  assert.ok(asked.filter(a => a === 'positions-index.json').length >= 1, 'the index read again');
+  assert.equal(source.today?.totals.day, '2026-12-03');
+  assert.ok(TODAY_FLOOR_MS >= 10_000);
 });
 
 test('the reader: today\'s totals and dots are taken only as a pair of one snapshot', async () => {

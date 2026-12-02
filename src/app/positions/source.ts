@@ -28,6 +28,11 @@ export function positionsUrls(levelsUrl: string): PositionsUrls | null {
 
 /** How often today's files and the index are read again while the pane is drawn. */
 export const TODAY_EVERY_MS = 5 * 60_000;
+/**
+ * Today's pair is not read again sooner than this after a read, whatever else asks (a pair of another day than the index names, at the rollover,
+ * would otherwise be asked again at every drawing until the index is read again).
+ */
+export const TODAY_FLOOR_MS = 30_000;
 /** A failed read is tried again after this. */
 export const FAILED_WAIT_MS = 60_000;
 /** A day without files (404) is asked for again after this. */
@@ -185,7 +190,9 @@ export class PositionsSource {
     this.#todayBusy = false;
     const totals = a?.status === 200 ? parseDay(a.body) : null, dots = b?.status === 200 ? parseDots(b.body) : null;
     if (totals && dots && totals.day === dots.day && sameAnchor(totals.anchor, dots.anchor)) {
-      this.#today = { totals, dots }; this.#todayAt = now; this.#problem = null;
+      this.#today = { totals, dots }; this.#todayAt = now; this.#todayWait = now + TODAY_FLOOR_MS; this.#problem = null;
+      // Another day than the index names (the service rolled over between the two reads): the index is read again, not today's pair.
+      if (totals.day !== this.#index?.today) this.#indexAt = -Infinity;
       this.#changed();
       return;
     }
