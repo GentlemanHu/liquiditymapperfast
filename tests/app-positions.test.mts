@@ -17,7 +17,7 @@ import { SECTIONS, readingMinutes, sectionsShown } from '../src/app/guide/conten
 import { buildIndex, entriesOf, search } from '../src/app/guide/search.ts';
 import { pressPositions, positionsAbsent, positionsSwitch } from '../src/app/positions/switch.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
-import { FAILED_WAIT_MS, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkedPositionsFetch, positionsUrls } from '../src/app/positions/source.ts';
+import { FAILED_WAIT_MS, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkRefused, linkedPositionsFetch, positionsUrls } from '../src/app/positions/source.ts';
 import { DataLink, linkable } from '../src/app/plus/link.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { createPositionsToggle } from '../src/app/positions/toggle.ts';
@@ -563,6 +563,25 @@ test('through the data link: a refused link (the service before it answers these
   const source = new PositionsSource({ fetch: linkedPositionsFetch(link, () => async () => REFUSED), now: () => now, pass: () => PASS2, urls: () => positionsUrls(LEVELS), refused: p => { handed.push(p); } });
   source.want(END - DAY_MS, END); await settle();
   assert.deepEqual(handed, [PASS2]);
+});
+
+test('through the data link: a 404 there (the service before its link build answers every positions path so) counts as refused, then the pass; a day missing with the pass is still a gap', async () => {
+  const now = END, reads: [string, string | null | undefined, string][] = [], asks: string[] = [];
+  const missingDay = '2026-11-28';
+  const readWith = (cache: RequestCache): LiqFetch => async (url, pass) => {
+    reads.push([url, pass, cache]);
+    if (url.includes('/v1/k/')) return { status: 404, body: null };
+    return url.includes(missingDay) ? { status: 404, body: null } : pass === PASS ? FILE : REFUSED;
+  };
+  const link = new DataLink(() => API, async (_url, pass) => { asks.push(pass); return { status: 200, body: { base: LINK_A, until: now + 6 * 3_600_000, now } }; }, () => now);
+  const read = linkedPositionsFetch(link, readWith), u = positionsUrls(LEVELS)!;
+  assert.deepEqual(await read(u.index, PASS, false), FILE, 'the index, read with the pass: never a 404 that darkens the layer');
+  assert.deepEqual(reads, [[`${LINK_A}plus/btc/positions-index.json`, null, 'no-cache'], [u.index, PASS, 'no-cache']]);
+  assert.equal(asks.length, 2, 'a new link asked for once; the same came back, so the link rests');
+  reads.length = 0;
+  assert.deepEqual(await read(u.dots(missingDay), PASS, true), { status: 404, body: null }, 'a day missing on the pass path too: its 404 is its answer');
+  assert.deepEqual(reads, [[u.dots(missingDay), PASS, 'default']], 'while the link rests, straight with the pass');
+  assert.ok(linkRefused({ status: 404, body: null }) && linkRefused(REFUSED) && !linkRefused({ status: 503, body: null }) && !linkRefused(FILE));
 });
 
 test('below Plus\'s level nothing is asked: no file and no link', async () => {

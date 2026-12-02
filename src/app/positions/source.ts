@@ -3,7 +3,9 @@
  * link), and through the tab's data link as the Depth history's are (`plus/link.ts`, Addendum B, 2026-12-02): the Worker only hands out the
  * link, and the files come from the edge's cache with no pass sent. A sealed day's two files never change and are read with the browser's
  * `default` cache; the index and today's two files are revalidated (`no-cache`). A link refused is dropped and a new one asked for once,
- * then the file is read the old way, with the pass (as it is where no link can be had, or before the service answers on the link).
+ * then the file is read the old way, with the pass (as it is where no link can be had). A 404 through a link counts as refused here: the
+ * service in use before its link build (aa89c8b) answers every positions path under a good token 404, and taking that as the file's answer
+ * would leave the layer dark; a day truly missing then answers 404 on the pass path too, and is a gap as before.
  *
  * - The index first, then the days the view shows (newest first, two days at a time, each day's totals and dots together), kept for the
  *   session once read (a sealed day does not change); today's totals and dots every five minutes while the pane is drawn, taken only as a
@@ -50,12 +52,14 @@ export const DAYS_ASKED = 31;
 
 /** A read of a positions file with the pass: `sealed` for a past day's two files (they never change), else a live one (the index, today's). */
 export type PositionsFetch = (url: string, pass: string, sealed: boolean) => Promise<LiqAnswer>;
+/** What a read through the link counts as refused (`withLink`): the gate's refusal, and for the positions a 404 (see above). */
+export const linkRefused = (answer: LiqAnswer): boolean => isRefusal(answer) || answer.status === 404;
 /**
  * The page's reads of the positions files: through `link` (the tab's, shared with the Depth history) where it can be had, the old way with the
  * pass where not (`withLink`); a sealed day asking the browser's cache with `default`, a live file with `no-cache`.
  */
 export function linkedPositionsFetch(link: LinkSource = dataLink(), readWith: (cache: RequestCache) => LiqFetch = webFetchWith): PositionsFetch {
-  const live = withLink(readWith('no-cache'), link, { refusal: isRefusal }), sealed = withLink(readWith('default'), link, { refusal: isRefusal });
+  const live = withLink(readWith('no-cache'), link, { refusal: linkRefused }), sealed = withLink(readWith('default'), link, { refusal: linkRefused });
   return (url, pass, isSealed) => (isSealed ? sealed : live)(url, pass);
 }
 

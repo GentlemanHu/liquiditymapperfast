@@ -2,14 +2,15 @@
  * The positions' dots drawn by the graphics card (WebGL 2), as the approved mock draws them on a canvas: each dot a translucent disc with a
  * slightly brighter rim (and a halo round a lit one), laid over what is drawn before it ("source over"), the largest first so the small stay
  * on top. Every dot is a quad whose pixels work out how much of them the disc, the rim and the halo cover; a redraw costs placing the dots and
- * handing them over, whatever their number and the screen's ratio (in script it took some 25 ms for a week of +PnL dots at a ratio of 1, and
- * 70 at a ratio of 2, on this PC, 2026-12-02; here 3 to 7 ms).
+ * handing them over, whatever their number and the screen's ratio. Measured in Chrome on this PC (2026-12-02, medians of 21, the card's own
+ * drawing waited for): a week of +PnL dots (13,000) 3.6 ms at a ratio of 1 and 4.3 at 2, everyone's (49,000) 7.7 and 9.6, most of it placing
+ * the dots; in script the same week took some 25 ms at a ratio of 1 and 70 at 2.
  *
  * Where WebGL 2 is missing, the context is lost or the picture is larger than the card draws, `draw` returns false and the layer draws in
- * script instead (`splat.ts`).
+ * script instead (`splat.ts`: close, but the two sides' colours mix where they overlap, and coinciding dots merge past 10,000 in view).
  */
 import type { Placed } from './model.ts';
-import { DEPTH_ONE, type DotLook, type Rect, type Rgb } from './splat.ts';
+import { DEPTH_ONE, type DotLook, type Rgb } from './splat.ts';
 
 const VERTEX = `#version 300 es
 layout(location = 0) in vec2 corner;
@@ -109,28 +110,30 @@ export class GlDots {
   }
 
   /**
-   * Draw `d` into the canvas, which becomes the part `at` (device px) of a picture at `ratio` device px per CSS px whose plot's (0, 0) is
-   * `origin` CSS px in: in the dots' order, each in `looks` (by side, then size class: `classOf`), its rim `rimWidth` px wide, a halo
-   * `haloWidth` px wide 2 CSS px out where its look has one; the sides in `buy` and `sell`. The canvas must be copied before the task ends (its
-   * drawing is not kept). False where it cannot draw (the layer draws in script then).
+   * Draw `d` into the canvas as a picture of `w` by `h` device px at `ratio` device px per CSS px whose plot's (0, 0) is `origin` CSS px in:
+   * in the dots' order, each in `looks` (by side, then size class: `classOf`), its rim `rimWidth` px wide, a halo `haloWidth` px wide 2 CSS
+   * px out where its look has one; the sides in `buy` and `sell`. The canvas keeps the picture's size, so a lit block's dots drawn after the
+   * picture do not resize it (the caller copies the part it needs); it must be copied before the task ends (its drawing is not kept).
+   * `finish`: wait for the card to have drawn (a probe of the cost, never the page's own drawing). False where it cannot draw (the layer
+   * draws in script then).
    */
-  draw(d: Placed, looks: DotLook[][], classOf: (r: number) => number, buy: Rgb, sell: Rgb, ratio: number, origin: number, at: Rect, rimWidth: number, haloWidth: number): boolean {
+  draw(d: Placed, looks: DotLook[][], classOf: (r: number) => number, buy: Rgb, sell: Rgb, ratio: number, origin: number, w: number, h: number, rimWidth: number, haloWidth: number, finish = false): boolean {
     const p = this.#ready(), gl = this.#gl;
-    if (!p || !gl || gl.isContextLost() || at.w < 1 || at.h < 1 || at.w > p.maxSize || at.h > p.maxSize) return false;
-    if (this.canvas.width !== at.w || this.canvas.height !== at.h) { this.canvas.width = at.w; this.canvas.height = at.h; }
+    if (!p || !gl || gl.isContextLost() || w < 1 || h < 1 || w > p.maxSize || h > p.maxSize) return false;
+    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     // The dots: each its place, radius and count (signed by its side), and its look's depths (as optical depth), in device px of the canvas.
     if (this.#data.length < d.n * 8) this.#data = new Float32Array(Math.ceil(Math.max(d.n, 1_024) * 1.5) * 8);
     const data = this.#data;
     for (let k = 0, o = 0; k < d.n; k++, o += 8) {
       const r = d.r[k]!, long = d.side[k]! > 0, look = looks[long ? 0 : 1]![classOf(r)]!, count = d.count[k]!;
-      data[o] = (d.x[k]! + origin) * ratio - at.x; data[o + 1] = (d.y[k]! + origin) * ratio - at.y; data[o + 2] = r * ratio; data[o + 3] = long ? count : -count;
+      data[o] = (d.x[k]! + origin) * ratio; data[o + 1] = (d.y[k]! + origin) * ratio; data[o + 2] = r * ratio; data[o + 3] = long ? count : -count;
       data[o + 4] = look.fill / DEPTH_ONE; data[o + 5] = look.rim / DEPTH_ONE; data[o + 6] = look.halo / DEPTH_ONE; data[o + 7] = (r + 2) * ratio;
     }
-    gl.viewport(0, 0, at.w, at.h);
+    gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     if (d.n > 0) {
       gl.useProgram(p.program);
-      gl.uniform2f(p.u.size, at.w, at.h); gl.uniform1f(p.u.rimHalf, rimWidth / 2 + 0.5); gl.uniform1f(p.u.haloHalf, haloWidth / 2 + 0.5);
+      gl.uniform2f(p.u.size, w, h); gl.uniform1f(p.u.rimHalf, rimWidth / 2 + 0.5); gl.uniform1f(p.u.haloHalf, haloWidth / 2 + 0.5);
       gl.uniform3f(p.u.buy, buy[0] / 255, buy[1] / 255, buy[2] / 255); gl.uniform3f(p.u.sell, sell[0] / 255, sell[1] / 255, sell[2] / 255);
       gl.bindVertexArray(p.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, p.instances);
@@ -140,6 +143,7 @@ export class GlDots {
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
     }
+    if (finish) gl.finish();
     return !gl.isContextLost();
   }
 }

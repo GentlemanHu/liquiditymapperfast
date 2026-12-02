@@ -7,8 +7,9 @@
  * The look is the mock's: each dot a translucent disc with a slightly brighter rim, the small ones soft, the larger ones with a firmer rim so
  * their size reads; where they overlap they build up into a cloud round the candles. A week holds some 13,000 +PnL dots (40,000 for
  * everyone), and the map is drawn several times a second, following the market every frame while live. So:
- * - the dots are culled to the view (`placeDots`) and drawn into a picture by the graphics card (`GlDots`: each dot's depth added, then
- *   resolved), or in script where it cannot (`Splat`, the same picture; there, past `MERGE_ABOVE` dots in view, those that coincide merged);
+ * - the dots are culled to the view (`placeDots`) and drawn into a picture by the graphics card (`GlDots`: each dot laid over the last, the
+ *   largest first, as the mock's canvas does), or in script where it cannot (`Splat`: close, but there the two sides' colours mix where
+ *   they overlap, and past `MERGE_ABOVE` dots in view those that coincide are merged);
  * - the picture holds the plot with a margin round it and is placed again, moved, while the scales stay the same and the view has not moved
  *   past half its margin: following the market costs one image a frame, a zoom draws it again.
  *
@@ -105,6 +106,8 @@ export class PositionsLayer {
   /** Where the last picture was drawn (a probe), and a switch to draw in script alone (for a probe of the fallback). */
   lastPath: 'gl' | 'script' = 'script';
   scriptOnly = false;
+  /** A probe of the card's cost: wait for it to have drawn each picture, so the times above count its drawing too (never on for the page). */
+  finishProbe = false;
   /** The veil's strength by shade (a probe can try others: the strength was chosen by comparing pictures). */
   veil: { dark: number; light: number } = { ...VEIL };
   #image: ImageData | null = null;
@@ -178,8 +181,8 @@ export class PositionsLayer {
     const canvas = c.canvas as HTMLCanvasElement;
     if (canvas.width !== at.w || canvas.height !== at.h) { canvas.width = at.w; canvas.height = at.h; }
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, at.w, at.h);
-    if (!this.scriptOnly && (this.#gl ??= new GlDots()).draw(d, looks, classOf, buy, sell, ratio, origin, at, rim, halo)) {
-      c.drawImage(this.#gl.canvas, 0, 0);
+    if (!this.scriptOnly && (this.#gl ??= new GlDots()).draw(d, looks, classOf, buy, sell, ratio, origin, w, h, rim, halo, this.finishProbe)) {
+      c.drawImage(this.#gl.canvas, at.x, at.y, at.w, at.h, 0, 0, at.w, at.h);
       this.lastPath = 'gl'; this.#dotsMs = now() - started;
       return at;
     }

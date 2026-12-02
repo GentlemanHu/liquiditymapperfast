@@ -1,9 +1,10 @@
 /**
- * The positions' dots drawn in script rather than by the canvas (2026-12-02). Every dot is a translucent disc with a slightly brighter rim, and
- * its strength goes into its side's buffer as optical depth (-ln(1 - alpha): two dots of 20 % hide as much as one of 36 %), so overlapping
- * dots build up into the cloud the approved mock draws. A canvas path filled once does not add up its overlaps, and a canvas draw per dot costs
- * far too much (9,000 arcs took 50 to 80 ms in Chrome). Depth adds, so the order of the dots matters only where the two sides meet, whose
- * colour is then the mix of their depths.
+ * The positions' dots drawn in script, where the graphics card cannot draw them (`gl-dots.ts`; 2026-12-02). Every dot is a translucent disc
+ * with a slightly brighter rim, and its strength goes into its side's buffer as optical depth (-ln(1 - alpha): two dots of 20 % hide as much
+ * as one of 36 %), so overlapping dots build up into a cloud. A canvas path filled once does not add up its overlaps, and a canvas draw per dot
+ * costs far too much (9,000 arcs took 50 to 80 ms in Chrome). Close to the card's picture, not the same: depth adds, so where the two sides
+ * meet their colours mix (the card lays each dot over the last, as the mock's canvas does), and the layer merges coinciding dots past
+ * `MERGE_ABOVE` in view for this one's sake (some 25 ms for a week of +PnL dots at a ratio of 1 on this PC).
  *
  * In device pixels, with no page (the tests draw with it): `begin`, a `dot` per dot, then `finish` into `bytes` (RGBA, not premultiplied, as an
  * ImageData holds them), which returns the rectangle it wrote. For speed:

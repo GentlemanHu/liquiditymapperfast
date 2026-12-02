@@ -6,12 +6,13 @@
  *
  * The data link too (Addendum B, 2026-12-02): the Plus Worker's `GET /v1/link` hands a pass of Plus's level the link
  * `http://127.0.0.1:<port>/v1/k/<token>/`, under which the five routes answer with no pass, `public` (60 s for the index and today's two files,
- * an hour for a sealed day's), as the levels service's next build will; a wrong token, or every link read with `--link refuse` (as the
- * service answers until that build), 403 `plus_required`, `no-store`. `--link off`: no link (the Worker's 404), so the page reads with the pass.
+ * an hour for a sealed day's), as the levels service's link build does; a wrong token, or every link read with `--link refuse`, 403
+ * `plus_required`, `no-store`; `--link 404`, every positions path under the token 404, as the build before it (aa89c8b) answers. `--link off`:
+ * no link (the Worker's 404), so the page reads with the pass.
  * Every positions read is logged, by the link or with the pass.
  *
  *   npm run build:tools && node build/tools/scripts/positions-mock.mjs --port 8797 [--dist dist] [--prices binance] [--mode ok|503|refuse]
- *     [--link ok|refuse|off] [--gap 3] [--days 7] [--upstream https://levels.liquiditymapper.com]
+ *     [--link ok|refuse|404|off] [--gap 3] [--days 7] [--upstream https://levels.liquiditymapper.com]
  *
  * Then open the page with `?levels=http://127.0.0.1:8797/v1/btc/liquidations.json&plus=http://127.0.0.1:8797/v1&source=browser`.
  *
@@ -136,6 +137,8 @@ http.createServer((req, res) => {
   // The link: the five routes with no pass, under this run's token alone; anything else under a link, or every link read with `--link refuse`, refused.
   const viaLink = /^\/v1\/k\/([A-Za-z0-9_-]{43})\/plus\/btc\/(positions[a-z-]*(?:\/\d{4}-\d{2}-\d{2})?\.json)$/.exec(p);
   if (viaLink && viaLink[1] === TOKEN && LINK === 'ok') { positions(req, res, viaLink[2]!, 'link'); return; }
+  // `--link 404`: the service before its link build (aa89c8b) knows no positions path under a good token.
+  if (viaLink && viaLink[1] === TOKEN && LINK === '404') { console.log(`link ${viaLink[2]} 404`); send(res, 404, { ...PAID, 'Content-Type': 'text/plain; charset=utf-8' }, 'not found'); return; }
   if (p.startsWith('/v1/k/')) { if (viaLink) console.log(`link ${viaLink[2]} 403`); json(res, 403, { error: 'plus_required' }, { ...CORS, 'Cache-Control': 'no-store' }); return; }
   if (p.startsWith('/v1/plus/')) { json(res, 503, { error: 'plus_unavailable' }, { ...PAID, 'Retry-After': '300' }); return; }
   if (p.startsWith('/v1/btc/')) { void upstream(res, p); return; }
