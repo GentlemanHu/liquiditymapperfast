@@ -32,7 +32,7 @@ import { keyEntry, type KeyEntry } from './key.ts';
 import { PaidStore, type Paid } from './paid.ts';
 import { besideMembership, cannotBuy, cannotHere, keepAgainSettling, keySettling, keyShownFor, lateText, restoreBy, setUpPayment, type Answer, type Fresh } from './page-flow.ts';
 import { drawBuyRows, drawPageParts, money, waitingButton, waitingNote } from './page-top.ts';
-import { features, hero, trust } from './present.ts';
+import { features, hero, joinLink, patreonOffer, trust } from './present.ts';
 import { onPatreon, patreonBox, patreonNow, patreonStanding, takePatreonReturn } from './patreon.ts';
 
 /** The part of Paddle's script this page uses (Paddle.js v2). */
@@ -319,13 +319,16 @@ function drawTop(buying: boolean): void {
 }
 
 /**
- * Under the tiers (`PLUS_TIERS`): the section under the hero is Plus through Patreon (patreon.ts): where this browser stands (a key whose pass
- * is below Plus's level reads as no Plus), what its last login came to, and "Log in with Patreon"; no key box, no price, no receipt. Once
- * Plus is on, the way back to the map.
+ * Under the tiers (`PLUS_TIERS`): the section under the hero is Plus through Patreon (patreon.ts): the offer and the link to join on Patreon's
+ * own page (a new tab, on the visitor's click), then for a member where this browser stands (a key whose pass is below Plus's level reads as
+ * no Plus), what its last login came to, and "Log in with Patreon"; no key box, no receipt. Once Plus is on, the way back to the map instead
+ * of the offer.
  */
 function tiersSection(): HTMLElement {
   const on = patreonStanding(member) === 'on';
-  return el('section', { class: 'buy tiers' }, el('h2', { textContent: on ? t('Your Plus') : t('Get Plus') }), patreonBox(patreonNow(member), { id: 'plus-patreon-login' }),
+  return el('section', { class: 'buy tiers' }, el('h2', { textContent: on ? t('Your Plus') : t('Get Plus') }),
+    ...(on ? [] : [el('p', { textContent: patreonOffer() }), el('p', { class: 'actions' }, joinLink('go')), el('h3', { textContent: t('Already a member?') })]),
+    patreonBox(patreonNow(member), { id: 'plus-patreon-login' }),
     ...(on ? [el('p', { class: 'actions' }, el('a', { class: 'go', href: '../', textContent: t('Open the map') }))] : []));
 }
 
@@ -471,12 +474,14 @@ function drawPage(): void {
   drawPageParts(member, { top: drawTop, rest: drawRest });
   // The key box left the page (Plus is on): the next time it comes back, it comes back as a fresh form.
   if (!keyBox.root.isConnected) keyBoxOut = true;
-  // What stays free and the page's foot never change: drawn once, under the rest. While Plus is free everything is, nothing is paid, and
-  // nobody sells it: no strip of what stays free (with its "Cancel anytime"), and no seller to write to about a payment.
-  if (!foot.childElementCount) foot.append(...(plusFree() ? [] : [trust()]), el('footer', {},
+  // What stays free and the page's foot never change: drawn once, under the rest. While Plus is free without the tiers everything is, nothing
+  // is paid, and nobody sells it: no strip of what stays free (with its "Cancel anytime"), and no seller to write to about a payment. Under the
+  // tiers the strip says what Plus does not add, and payments and refunds are Patreon's.
+  if (!foot.childElementCount) foot.append(...(plusFree() && !plusTiers() ? [] : [trust()]), el('footer', {},
       el('p', {}, link('../', t('Open the map')), ' · ', link(`../${LEGAL.terms}`, t('Terms')), ' · ', link(`../${LEGAL.privacy}`, t('Privacy')), ' · ', link(`../${LEGAL.refunds}`, t('Refunds'))),
-      el('p', { class: 'fine' }, plusFree() ? t('Questions about the page: {email}.', { email: PLUS_CONTACT })
-        : t('Questions about the page: {email}. Questions about a payment go to Paddle, which sold it: paddle.net.', { email: PLUS_CONTACT }))));
+      el('p', { class: 'fine' }, plusTiers() ? t('Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.', { email: PLUS_CONTACT })
+        : plusFree() ? t('Questions about the page: {email}.', { email: PLUS_CONTACT })
+          : t('Questions about the page: {email}. Questions about a payment go to Paddle, which sold it: paddle.net.', { email: PLUS_CONTACT }))));
   // A control kept through the drawing (the key box's) is the same element, with or without an id; one drawn anew is found by its id.
   const again = active && drawn(active) ? active : focus ? document.getElementById(focus.id) : null;
   if (again && drawn(again) && document.activeElement !== again) {

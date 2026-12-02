@@ -2,7 +2,7 @@
  * The presentation of Plus in the app (the prototype Karl approved, 2026-11-19): a sheet over the page, 880 px wide at most and 90 % of the
  * window's height, the whole screen on a phone. It holds the hero, the demo (the levels control on the demo's own store, never the page's
  * settings), the three feature sections, the access card (a key, or once Plus is on sale the subscription on the site's Plus page; under the
- * tiers Patreon's login, `patreon.ts`) and what stays free. Fetched only when it first opens, with its styles and the demo
+ * tiers the offer, the link to join on Patreon and Patreon's login, `patreon.ts`) and what stays free. Fetched only when it first opens, with its styles and the demo
  * (plus/sheet-entry.ts). A modal dialog: the page behind it can
  * be neither reached nor read, the keyboard stays inside, Escape and Close give the focus back to what opened it (or, where that is gone,
  * to the toolbar's Plus button). It is a native `<dialog>` shown open, the page's own sign of a dialog on top (`dialog[open]`): the sheets,
@@ -18,7 +18,7 @@ import { PLUS_NAME } from './name.ts';
 import { plus, type Plus } from './pass.ts';
 import { keyEntry, onText, plusDate, type KeyEntry } from './key.ts';
 import { onPatreon, patreonBox, patreonNow, patreonStanding } from './patreon.ts';
-import { SITE_PLUS, availability, features, hero, legal, trust } from './present.ts';
+import { SITE_PLUS, availability, features, hero, joinLink, legal, patreonOffer, trust } from './present.ts';
 
 /** The sheet open now, and how to close it. */
 let open: { close(restore: boolean): void } | null = null;
@@ -34,7 +34,7 @@ let first: number | null | undefined;
  * Where a demo goes: the sheet calls `mount` once its opening has started (the demo builds its numbers when it mounts), with the card that
  * hosts it and the three feature pictures' hosts; it returns what stops it. Set by plus/sheet-entry.ts (tests give their own).
  */
-export interface DemoMount { (stage: HTMLElement, visuals: { history: HTMLElement; layers: HTMLElement; groups: HTMLElement }): { destroy(): void } }
+export interface DemoMount { (stage: HTMLElement, visuals: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement }): { destroy(): void } }
 let mountDemo: DemoMount | null = null;
 /** The demo's module gives the sheet its mount (tests give their own). */
 export function demoWith(mount: DemoMount | null): void { mountDemo = mount; }
@@ -87,8 +87,9 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
         dropForm(); access.classList.remove('stack');
         access.replaceChildren(accessTitle, el('p', { class: 'px-status ok', role: 'status' }, el('span', { class: 'px-check', ariaHidden: 'true' }), onLine));
       } else if (want === 'tiers') {
+        // The offer and the way to join on Patreon's own page (a new tab, on the visitor's click), and beside it the login for a member.
         dropForm(); access.classList.remove('stack');
-        access.replaceChildren(el('div', { class: 'px-offer' }, accessTitle), patreonHost);
+        access.replaceChildren(el('div', { class: 'px-offer' }, accessTitle, el('p', { class: 'px-price', textContent: patreonOffer() }), joinLink('px-subscribe')), patreonHost);
       } else {
         form ??= keyEntry();
         if (want === 'sale') {
@@ -109,7 +110,7 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
     // Patreon's login, drawn again as the membership or a login changes: the keyboard stays on its button if it was there.
     if (want === 'tiers') {
       const had = patreonHost.contains(document.activeElement);
-      patreonHost.replaceChildren(patreonBox(patreonNow(now)));
+      patreonHost.replaceChildren(el('h3', { textContent: t('Already a member?') }), patreonBox(patreonNow(now)));
       if (had) patreonHost.querySelector<HTMLElement>('.pt-login')?.focus({ preventScroll: true });
       return;
     }
@@ -121,7 +122,8 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   const off = member.subscribe(drawAccess), offPatreon = onPatreon(drawAccess);
   cta.addEventListener('click', () => {
     access.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-    const target = access.querySelector<HTMLElement>(plusOnSale() ? '.px-subscribe' : plusTiers() ? '.pt-login' : '.key-in');
+    // Under the tiers the way to join (a member's login is right beside it).
+    const target = access.querySelector<HTMLElement>(plusOnSale() || plusTiers() ? '.px-subscribe' : '.key-in');
     if (target) window.setTimeout(() => target.focus({ preventScroll: true }), 400);
   });
 

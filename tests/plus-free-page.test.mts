@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PLUS_FREE, plusFree } from '../src/app/plus/config.ts';
+import { PLUS_FREE, plusFree, plusTiers } from '../src/app/plus/config.ts';
 import { availability } from '../src/app/plus/present.ts';
 import { SECTIONS } from '../src/app/guide/content.ts';
 
@@ -27,8 +27,8 @@ test('while Plus is free, the pages a visitor reads name no seller and say Plus 
   assert.match(words, /free for now/);
 });
 
-test('while Plus is free, the Plus page says "Free for now" and offers no price, key or receipt', () => {
-  if (plusFree()) assert.equal(availability(), 'Free for now');
+test('while Plus is free without the tiers, the Plus page says "Free for now" and offers no price, key or receipt', () => {
+  if (plusFree() && !plusTiers()) assert.equal(availability(), 'Free for now');
   const source = read('src/app/plus/page.ts');
   // The hero: the pill alone; no price, no "Activate a key", no "Plus is on", no row at the end of the page.
   assert.match(source, /function drawTop\(buying: boolean\): void \{\s*\/\/[^\n]*\n\s*if \(plusFree\(\)\) \{\s*if \(pricePill\) pricePill\.hidden = false;\s*for \(const part of \[onPill, cta, top, topFine, endBox\]\) part\.hidden = true;\s*return;\s*\}/);
@@ -39,11 +39,11 @@ test('while Plus is free, the Plus page says "Free for now" and offers no price,
   assert.match(section, /t\('Everything Plus opens is in the map for everyone, with no key and no payment\.'\)/);
   assert.match(section, /el\('a', \{ class: 'go', href: '\.\.\/', textContent: t\('Open the map'\) \}\)/);
   assert.ok(!/el\('button'|el\('input'|el\('form'/.test(section), 'nothing to press or type');
-  // The foot: no strip with "Cancel anytime", and no seller to write to about a payment.
-  assert.match(source, /foot\.append\(\.\.\.\(plusFree\(\) \? \[\] : \[trust\(\)\]\),/);
+  // The foot: no strip with "Cancel anytime", and no seller to write to about a payment (under the tiers the strip and Patreon's line).
+  assert.match(source, /foot\.append\(\.\.\.\(plusFree\(\) && !plusTiers\(\) \? \[\] : \[trust\(\)\]\),/);
   assert.match(source, /plusFree\(\) \? t\('Questions about the page: \{email\}\.', \{ email: PLUS_CONTACT \}\)/);
-  // What Plus adds: no "Without Plus, the last 7 days" while there is no without.
-  assert.match(read('src/app/plus/present.ts'), /since\.textContent = plusFree\(\)\s*\? \(first !== null \? t\('Every snapshot since \{date\}, about every half hour\.', \{ date: day\(first\) \}\) : t\('Every snapshot since recording began, about every half hour\.'\)\)/);
+  // What Plus adds: no "Without Plus, the last 7 days" while there is no without (under the tiers there is again).
+  assert.match(read('src/app/plus/present.ts'), /since\.textContent = plusFree\(\) && !plusTiers\(\)\s*\? \(first !== null \? t\('Every snapshot since \{date\}, about every half hour\.', \{ date: day\(first\) \}\) : t\('Every snapshot since recording began, about every half hour\.'\)\)/);
 });
 
 test('the free texts are said in every language, with their placeholders, and none names a seller', () => {

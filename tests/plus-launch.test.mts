@@ -1,0 +1,109 @@
+// The launch of the tiers (wave 2, 2026-12-02): what the page says once Plus is $10 a month through Patreon. Free: the live liquidation levels,
+// the last 7 UTC days of Depth history, each trader group on its own, stops and take profits, liquidations beside stops, everything else. Plus:
+// Depth history older than that, trader groups side by side, and where the +PnL traders opened their BTC positions, and how many are still
+// open. Every surface that says so is the visitor's own to open: nothing here opens by itself.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { PATREON, setPlusTiersForTests } from '../src/app/plus/config.ts';
+import { availability, joinLink, patreonOffer } from '../src/app/plus/present.ts';
+import { closeSheet, openSheet } from '../src/app/plus/sheet.ts';
+import { HELP } from '../src/app/help.ts';
+import { FakeElement, FakePage } from './fake-dom.mts';
+
+const read = (file: string): string => fs.readFileSync(file, 'utf8');
+/** The words of the positions pane, as the owner named it. */
+const POSITIONS = 'where the +PnL traders opened their BTC positions, and how many are still open';
+
+/** A membership with no Plus (no key), as the presentation reads it. */
+const nobody = { state: 'none' as const, until: null, why: '', unverified: false, pass: () => null, subscribe: () => () => {} };
+
+function sheet(tiers: boolean): { page: FakePage; done: () => void } {
+  setPlusTiersForTests(tiers);
+  const page = new FakePage(), done = page.install(), saved = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('null', { status: 404 })) as typeof fetch;
+  const opener = new FakeElement('BUTTON'); page.body.append(opener);
+  openSheet(opener as unknown as HTMLElement, nobody as never);
+  return { page, done: () => { closeSheet(); globalThis.fetch = saved; done(); setPlusTiersForTests(null); } };
+}
+
+test('under the tiers the price is Plus\'s through Patreon, with the higher tier that includes it, and the way to join is Patreon\'s own page', () => {
+  setPlusTiersForTests(true);
+  try {
+    assert.equal(availability(), '$10 a month through Patreon');
+    assert.equal(patreonOffer(), 'Plus is $10 a month through Patreon. The Inner Circle tier, $100 a month, includes it.');
+    assert.equal(PATREON.join, 'https://www.patreon.com/c/KarlNiebuhr/membership');
+    const done = new FakePage().install();
+    try {
+      const a = joinLink('px-subscribe') as unknown as FakeElement;
+      assert.equal(a.getAttribute('href'), PATREON.join);
+      assert.equal(a.textContent, 'Join on Patreon');
+      assert.equal(a.getAttribute('target'), '_blank'); assert.equal(a.getAttribute('rel'), 'noopener');
+    } finally { done(); }
+  } finally { setPlusTiersForTests(null); }
+});
+
+test('the presentation under the tiers: what Plus adds by name, the offer and the join link beside a member\'s login, and what stays free', () => {
+  const { page, done } = sheet(true);
+  try {
+    const body = page.body;
+    assert.equal(body.querySelector('.px-sub')!.textContent, `The whole Depth history, trader groups side by side, and ${POSITIONS}.`);
+    // What Plus adds: the history (without Plus, the last 7 days), groups side by side, the positions; stops and take profits are free now.
+    const ids = body.querySelectorAll('.px-feat h2').map(h => h.id);
+    assert.deepEqual(ids, ['px-f-history', 'px-f-groups', 'px-f-positions']);
+    assert.match(body.querySelector('#px-f-history')!.parentElement!.textContent, /Without Plus, the last 7 days\./);
+    assert.equal(body.querySelector('#px-f-groups')!.textContent, 'Trader groups side by side');
+    assert.equal(body.querySelector('#px-f-positions')!.textContent, 'Where the +PnL traders opened their BTC positions, and how many are still open');
+    assert.ok(!body.textContent.includes('Stops and take profits'), 'no section sells what is free');
+    // The access card: the offer and Patreon's page, and beside them a member's login.
+    const access = body.querySelector('.px-access')!;
+    assert.equal(access.querySelector('.px-price')!.textContent, 'Plus is $10 a month through Patreon. The Inner Circle tier, $100 a month, includes it.');
+    const join = access.querySelector('.px-subscribe')!;
+    assert.equal(join.textContent, 'Join on Patreon'); assert.equal(join.getAttribute('href'), PATREON.join); assert.equal(join.getAttribute('target'), '_blank');
+    assert.equal(access.querySelector('.px-patreon h3')!.textContent, 'Already a member?');
+    assert.ok(access.querySelector('.pt-login'), 'the login');
+    assert.equal(access.querySelector('.key-in'), null, 'no key field');
+    // What stays free: by name, the map needs no account, cancelled on Patreon.
+    const trust = body.querySelector('.px-trust')!;
+    assert.equal(trust.querySelector('.px-trust-lead')!.textContent, 'Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and the last 7 days of Depth history.');
+    assert.deepEqual(trust.querySelectorAll('.px-trust-list li').map(li => li.textContent), ['Open source', 'The map needs no account', 'Cancel anytime on Patreon']);
+    assert.ok(!/Paddle|free for now/i.test(body.textContent), 'no seller but Patreon, nothing free for now');
+  } finally { done(); }
+});
+
+test('off the tiers the presentation is as before: its three sections, no Patreon, no offer', () => {
+  const { page, done } = sheet(false);
+  try {
+    const body = page.body;
+    assert.deepEqual(body.querySelectorAll('.px-feat h2').map(h => h.id), ['px-f-history', 'px-f-layers', 'px-f-groups']);
+    assert.equal(body.querySelector('.px-sub')!.textContent, 'Full liquidation history, stops, take profits and trader groups.');
+    assert.ok(!body.textContent.includes('Patreon'));
+    assert.deepEqual(body.querySelector('.px-trust')!.querySelectorAll('.px-trust-list li').map(li => li.textContent), ['Open source', 'No account', 'Cancel anytime']);
+  } finally { done(); }
+});
+
+test('the Plus page under the tiers: the offer, the join link and "Already a member?" over the login; the strip of what stays free and Patreon\'s line in the foot', () => {
+  const source = read('src/app/plus/page.ts');
+  const section = source.slice(source.indexOf('function tiersSection()'), source.indexOf('function memberSection('));
+  assert.match(section, /\.\.\.\(on \? \[\] : \[el\('p', \{ textContent: patreonOffer\(\) \}\), el\('p', \{ class: 'actions' \}, joinLink\('go'\)\), el\('h3', \{ textContent: t\('Already a member\?'\) \}\)\]\)/);
+  assert.match(section, /patreonBox\(patreonNow\(member\), \{ id: 'plus-patreon-login' \}\)/);
+  assert.match(source, /foot\.append\(\.\.\.\(plusFree\(\) && !plusTiers\(\) \? \[\] : \[trust\(\)\]\),/);
+  assert.match(source, /plusTiers\(\) \? t\('Questions about the page: \{email\}\. Payments and refunds are handled by Patreon, under its own terms\.', \{ email: PLUS_CONTACT \}\)/);
+  // The hero's button under the tiers takes the keyboard to the join link (the login stands beside it).
+  assert.match(read('src/app/plus/sheet.ts'), /access\.querySelector<HTMLElement>\(plusOnSale\(\) \|\| plusTiers\(\) \? '\.px-subscribe' : '\.key-in'\)/);
+});
+
+test('the About panel: the map needs no account, and Plus is a Patreon membership; no checkout', () => {
+  const author = read('src/app/author.ts');
+  assert.match(author, /t\('LiquidityMapperFast is free to use, and the code is open source: the map needs no account and nothing to sign up for\.'\)/);
+  assert.match(author, /Plus, an optional paid part, is a Patreon membership: it pays for the servers behind the page and opens more of what they store\./);
+  assert.ok(!/checkout/.test(author));
+});
+
+test('the toolbar\'s Plus tip and the help say the split: trader groups side by side, older Depth history and the positions are Plus, the rest free', () => {
+  assert.match(read('src/app/toolbar.ts'), new RegExp(`the Depth pane\\\\'s history before the last \\{n\\} days, and ${POSITIONS.replace(/[+]/g, '\\+')}\\. Everything else stays free\\.`));
+  const words = [...HELP.liqLevels.body, ...HELP.depthPane.body].join('\n');
+  assert.ok(!/With Plus|\(Plus\)/.test(words), 'no "With Plus" over what is free');
+  assert.match(words, /Split draws the column as two or three: liquidations beside stops on one scale; and, with Plus, everyone beside the \+PnL traders/);
+  assert.match(words, /The last 7 days are free; older history is part of Plus\./);
+});
