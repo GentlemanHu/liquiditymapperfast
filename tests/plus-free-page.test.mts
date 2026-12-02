@@ -25,16 +25,21 @@ test('the pages a visitor reads say Plus is a membership on Patreon, which takes
   const [terms, privacy, refunds] = LEGAL.map(file => visible(read(file))) as [string, string, string];
   assert.match(terms, /Plus, the paid part, is a membership on Patreon/);
   assert.match(terms, /<a href="https:\/\/www\.patreon\.com\/c\/KarlNiebuhr\/membership">/);
-  assert.match(terms, /Logging in with Patreon tells this site which Patreon account you use and whether its tier includes Plus\./);
-  assert.match(terms, /Patreon takes the payments for Plus and handles tax and refunds under its own terms/);
+  assert.match(terms, /Logging in with Patreon tells this site's Plus server your Patreon account id, and the server checks it against its list of paying members\./);
+  assert.match(terms, /it opens the BTC liquidation-level history from before today and the previous seven UTC days/);
+  assert.match(terms, /Patreon takes the payments for Plus and handles tax under its own terms\. A refund is asked for in Patreon's Billing History, and the creator reviews it/);
   assert.match(terms, /it takes effect at their next payment at the earliest\./);
   // The rule the data credit's section points to ("as above") stays, as that section does.
   assert.match(terms, /<li>Plus is for your own reading of the charts\. Copying its files in bulk, republishing them or building a service from them is not allowed\.<\/li>/);
   assert.match(terms, /<h2 id="data-credit">Using the page's data in your own site or app<\/h2>/);
-  assert.match(refunds, /Patreon takes the payments and handles refunds under its own terms/);
+  assert.match(refunds, /open Settings &gt; Billing History on Patreon, find the payment, click the three dots beside it and choose Request refund\./);
+  assert.match(refunds, /The creator approves or declines the request, and Patreon can step in after a decline\. A membership bought in Patreon's iOS app is refunded through Apple\./);
+  assert.match(refunds, /<a href="https:\/\/support\.patreon\.com\/hc\/en-us\/articles\/360021113811" target="_blank" rel="noopener">/);
+  assert.match(refunds, /This site takes no payment itself/);
+  assert.ok(!/60 days|60-day/i.test(refunds), 'Patreon\'s own limit is not repeated here');
   assert.match(privacy, /except short-lived ones on plus\.liquiditymapper\.com while you log in to Plus with Patreon/);
-  assert.match(privacy, /keeps the list of paying members as keyed hashes of their Patreon user ids, each with its tier, and, only if a key is ever revoked, a record that ends that key\./);
-  assert.match(privacy, /While a login completes, it holds a sealed note of it for two minutes\./);
+  assert.match(privacy, /keeps the list of paying members as keyed hashes of their Patreon user ids, each with its Plus level, and, only if a key is ever revoked, a record that ends that key\./);
+  assert.match(privacy, /While a login completes, it holds a sealed note of it for up to two minutes\./);
   assert.match(privacy, /Your browser keeps your key and its pass; both carry your Patreon user id \(a number\), and neither holds your name or email\./);
   assert.match(privacy, /sets short-lived cookies on plus\.liquiditymapper\.com that tie the login to your browser; they serve that login only\./);
   assert.match(privacy, /It keeps no names, emails or payment details\./);

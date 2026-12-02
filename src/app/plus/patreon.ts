@@ -34,9 +34,10 @@ import { entNamed, entOf, errorOf, parsePass, plus, readGrant, type Plus, type P
 import { withTimeout } from './request-timeout.ts';
 import { cannotHere, offlineText, onText } from './key.ts';
 import { tierStanding, type TierStanding } from './tiers.ts';
+import { SITE_PLUS } from './present.ts';
+import { ATTEMPT_PARAM, CLOCK_BACK_MS, PATREON_STARTED, STARTED_FOR_MS, readReturn, session, type PatreonReturn, type ReturnHost, type Session } from './patreon-return.ts';
 
-/** The query parameter the return address carries the attempt's nonce in. */
-export const ATTEMPT_PARAM = 'plus-login';
+export { ATTEMPT_PARAM, PATREON_STARTED, readReturn, restoreLongReturn, type PatreonReturn, type ReturnHost, type Session } from './patreon-return.ts';
 /**
  * The page's address as Patreon's login comes back to it: without its fragment (the Worker drops one anyway), and with the attempt's nonce
  * where one is given.
@@ -65,26 +66,6 @@ export function boundedReturn(href: string, nonce: string): { address: string; b
   return { address: path.length <= RETURN_MAX ? path : returnAddress(`${url.origin}/`, nonce), back: returnAddress(href) };
 }
 
-/**
- * What the fragment says on the way back from Patreon: a claim, the visitor's no, the Worker's failure (`failed`), a fragment of ours that is
- * none of these (`bad`), or nothing of ours.
- */
-export type PatreonReturn = { kind: 'claim'; code: string } | { kind: 'denied' } | { kind: 'failed' } | { kind: 'bad' } | null;
-const CLAIM = '#plus-claim=', SAID = '#plus-patreon=';
-/** A claim's code as the Worker makes them (random bytes in base64url). */
-const CODE = /^[A-Za-z0-9_-]{16,200}$/;
-export function readReturn(hash: string): PatreonReturn {
-  if (hash.startsWith(CLAIM)) { const code = hash.slice(CLAIM.length); return CODE.test(code) ? { kind: 'claim', code } : { kind: 'bad' }; }
-  if (hash.startsWith(SAID)) return hash === `${SAID}denied` ? { kind: 'denied' } : hash === `${SAID}error` ? { kind: 'failed' } : { kind: 'bad' };
-  return null;
-}
-
-/** Where a tab keeps the login it started: `sessionStorage`, this tab's alone, kept across the trip to Patreon and back (`{at, nonce}`). */
-export const PATREON_STARTED = 'lmf.plus.patreon';
-/** A way back is taken only this long after the login was started in this tab (a clock a minute behind still counts). */
-const STARTED_FOR_MS = 15 * 60_000, CLOCK_BACK_MS = 60_000;
-export type Session = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-const session = (): Session | null => { try { return typeof sessionStorage === 'undefined' ? null : sessionStorage; } catch { return null; } };
 /** A new attempt's nonce: 16 random bytes in base64url. */
 function newNonce(): string {
   const bytes = new Uint8Array(16);
@@ -117,8 +98,6 @@ function attemptFor(store: Session | null, nonce: string | null, now: number): {
   return { back: typeof o.back === 'string' ? o.back : null };
 }
 
-/** The address and the history the return is read from and taken out of (the browser's, or a test's). */
-export interface ReturnHost { location: Pick<Location, 'hash' | 'search' | 'href'>; history: Pick<History, 'replaceState' | 'state'> }
 /**
  * A fragment of ours taken out of the address, whatever it says, with the attempt's nonce beside it (the rest of the address kept as it was,
  * the history entry replaced, not added); any other fragment (`#guide/…`) is left alone. What it said, and the nonce it came with. The new
@@ -201,6 +180,10 @@ const onlySite = (): string => t('A Patreon login works only on liquiditymapper.
  * own address): a login again would fail the same way. The Worker's `claim` field naming the right address is never followed.
  */
 const siteFault = (): string => t('The Patreon login could not be finished because of a fault on this site. Write to {email}.', { email: PLUS_CONTACT });
+/** The Worker has no Patreon login to offer just now (503 `patreon_not_configured`), for a claim or a renewal: no login again helps yet (Sol r3, P3-2). */
+const unavailable = (): string => t('Logging in with Patreon is not available just now. Try again later. If it lasts, write to {email}.', { email: PLUS_CONTACT });
+/** A claim lives this long after the Worker made it (on the way back), and a retry is sent only with this much of it left. */
+const CLAIM_LIFE_MS = 120_000, CLAIM_MARGIN_MS = 10_000;
 
 /** What `claimPatreon` may be given instead of the page's own: the server, its address (`PLUS_API` otherwise), the membership, who is told of payments settled, the wait. */
 export interface ClaimDeps {
@@ -212,6 +195,8 @@ export interface ClaimDeps {
   wait?: number;
   /** The wait before the one retry the Worker's busy storage asks for (tests give their own). */
   pause?: (ms: number) => Promise<void>;
+  /** The clock the claim's life is judged by (tests give their own). */
+  now?: () => number;
 }
 /** Whether this tab's Plus database is still on its way: opening, or not ready (marked, its open slower than the first wait: Sol, P2-4). */
 const pending = (member: Pick<Plus, 'mode'>): boolean => member.mode === 'opening' || member.mode === 'notready';
@@ -230,7 +215,7 @@ function settledMode(member: Pick<Plus, 'mode' | 'subscribe'>, wait: number): Pr
  * that membership (`Plus.acceptIf`). Null where there is nothing to say (the membership changed meanwhile: another tab's key stands).
  */
 export async function claimPatreon(code: string, deps: ClaimDeps = {}): Promise<PatreonOutcome | null> {
-  const member = deps.member ?? plus();
+  const member = deps.member ?? plus(), clock = deps.now ?? Date.now, wentBack = clock();
   await settledMode(member, deps.wait ?? 10_000);
   const began = member.capture ? member.capture() : member.generation();
   const generation = typeof began === 'number' ? began : await began;
@@ -238,15 +223,21 @@ export async function claimPatreon(code: string, deps: ClaimDeps = {}): Promise<
   const ask = async (): Promise<Awaited<ReturnType<Post>> | null> => { try { return await (deps.post ?? claimPost)(`${deps.api?.() ?? PLUS_API}/patreon/claim`, { code }); } catch { return null; } };
   let answer = await ask();
   // The Worker's storage was busy (503 `storage`, Retry-After 5): asked once more after the wait it named, at most 10 s.
+  // The Worker's storage was busy (503 `storage`): asked once more after the wait it named (Retry-After, 60 s from the Worker), if the claim
+  // still lives then; a wait the claim would not outlive ends here (Sol r3, P3-1).
   if (answer?.status === 503 && errorOf(answer.body) === 'storage') {
-    await (deps.pause ?? (ms => new Promise<void>(resolve => { setTimeout(resolve, ms); })))(Math.min(10, Math.max(1, answer.retryAfter ?? 5)) * 1_000);
-    answer = await ask();
+    const wait = Math.max(1, answer.retryAfter ?? 5) * 1_000;
+    if (clock() - wentBack + wait <= CLAIM_LIFE_MS - CLAIM_MARGIN_MS) {
+      await (deps.pause ?? (ms => new Promise<void>(resolve => { setTimeout(resolve, ms); })))(wait);
+      answer = await ask();
+    }
   }
   if (!answer || answer.status !== 200) {
     const error = errorOf(answer?.body);
     if (answer?.status === 429) return { kind: 'error', text: answer.retryAfter ? t('Too many tries. Try again in {n} min.', { n: Math.max(1, Math.ceil(answer.retryAfter / 60)) }) : t('Too many tries. Try again later.') };
     if (answer?.status === 403 && error === 'invalid_claim') return { kind: 'error', text: loginExpired() };
     if (answer?.status === 503 && error === 'upstream') return { kind: 'error', text: patreonDown() };
+    if (answer?.status === 503 && error === 'patreon_not_configured') return { kind: 'error', text: unavailable() };
     if (answer?.status === 403 && error === 'forbidden_origin') return { kind: 'error', text: onlySite() };
     if ((answer?.status === 415 && error === 'unsupported_media_type') || (answer?.status === 400 && error === 'wrong_host')) return { kind: 'error', text: siteFault() };
     return { kind: 'error', text: loginFailed() };
@@ -320,6 +311,21 @@ export function startPatreon(go: (url: string) => void = url => { location.assig
   return true;
 }
 
+/** Whether this page runs in another page's frame, where the trip to Patreon could not come back (the Worker refuses a framed start). */
+function framed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try { return window.top !== window.self; } catch { return true; }
+}
+/**
+ * "Log in with Patreon" pressed: in a frame the Plus page opens at top level, in a new tab, where the login can come back (Sol r3, P3-2);
+ * elsewhere the login starts here (`startPatreon`). Only ever on the visitor's own press.
+ */
+export function pressLogin(o: { framed?: boolean; open?: (url: string) => void; start?: () => void } = {}): 'opened' | 'started' {
+  if (o.framed ?? framed()) { (o.open ?? (url => { window.open(url, '_blank', 'noopener'); }))(SITE_PLUS); return 'opened'; }
+  (o.start ?? (() => { startPatreon(); }))();
+  return 'started';
+}
+
 /** What the login says and offers. */
 export interface PatreonView {
   /** Where the membership stands under the tiers: its tone and words, or null (no key: nothing to say). */
@@ -343,14 +349,14 @@ export interface PatreonView {
  * "until tomorrow" would read as Plus ending tomorrow. A membership this browser could not keep (`unstored`) says it holds in this tab only;
  * a page served from this computer (`loopback`) says where the login works.
  */
-export function patreonView(m: { standing: TierStanding; why: string; unverified: boolean; unstored?: boolean; loopback?: boolean; levelled?: boolean; upstream?: boolean }, last: PatreonOutcome | null): PatreonView {
+export function patreonView(m: { standing: TierStanding; why: string; unverified: boolean; unstored?: boolean; loopback?: boolean; levelled?: boolean; upstream?: boolean; unavailable?: boolean }, last: PatreonOutcome | null): PatreonView {
   // A member who joined a moment ago is not in the Worker's member list yet: a login again makes it look once more (coordinator, 2026-12-02).
   const noTier = t('No Plus tier on this Patreon account. Joined just now? Log in again in a minute.');
   // Below Plus's level: a Patreon login's key (its pass names a level: the member list does not hold a Plus tier for it yet), or a gift key's.
   const status: PatreonView['status'] = m.standing === 'on' ? { tone: 'ok', text: m.unstored ? t('Plus is on in this tab only.') : onText(null) }
     : m.standing === 'below' ? { tone: 'plain', text: m.levelled ? noTier : t('Your key no longer opens Plus.') }
       : m.standing === 'ended' ? { tone: 'plain', text: m.why === 'membership_ended' ? t('Your Patreon membership no longer includes Plus.') : t('Plus has ended in this browser. Everything free stays.') }
-        : m.standing === 'checking' ? (m.unverified ? { tone: 'error', text: m.upstream ? patreonDown() : offlineText() } : { tone: 'checking', text: t('Checking Plus with the server…') })
+        : m.standing === 'checking' ? (m.unverified ? { tone: 'error', text: m.upstream ? patreonDown() : m.unavailable ? unavailable() : offlineText() } : { tone: 'checking', text: t('Checking Plus with the server…') })
           : null;
   const told: PatreonView['said'] = last?.kind === 'claiming' ? { tone: 'checking', text: t('Logging in with Patreon…') }
     : last?.kind === 'none' ? { tone: 'plain', text: noTier }
@@ -370,9 +376,12 @@ export const patreonStanding = (member: Pick<Plus, 'state' | 'pass'> = plus()): 
  * where it works (`loopbackPage`).
  */
 export function patreonNow(member: Pick<Plus, 'state' | 'pass'> & Partial<Pick<Plus, 'why' | 'unverified' | 'unstored' | 'unverifiedWhy'>> = plus(), hostname: string = pageHost()): PatreonView {
-  const pass = member.pass(), unverified = member.unverified ?? false;
-  return patreonView({ standing: tierStanding(member.state, entOf(pass)), why: member.why ?? '', unverified, unstored: member.unstored === true, loopback: loopbackPage(hostname),
-    levelled: entNamed(pass), upstream: unverified && member.unverifiedWhy === 'upstream' }, outcome);
+  const pass = member.pass(), unverified = member.unverified ?? false, standing = tierStanding(member.state, entOf(pass));
+  // A grant of Plus's level in force (from this tab or another) supersedes what an earlier login said ("No Plus tier", cancelled, failed):
+  // that is let go, without a word to the listeners, as the surfaces are drawn now (Sol r3, P3-3).
+  if (standing === 'on' && outcome !== null && outcome.kind !== 'claiming') outcome = null;
+  return patreonView({ standing, why: member.why ?? '', unverified, unstored: member.unstored === true, loopback: loopbackPage(hostname),
+    levelled: entNamed(pass), upstream: unverified && member.unverifiedWhy === 'upstream', unavailable: unverified && member.unverifiedWhy === 'not_configured' }, outcome);
 }
 
 /**
@@ -387,7 +396,7 @@ export function patreonBox(view: PatreonView, o: { start?: () => void; id?: stri
   if (view.status) parts.push(line(view.status, 'pt-status'));
   if (view.said) parts.push(line(view.said, 'pt-said'));
   if (view.login) {
-    const go = el('button', { type: 'button', class: 'pt-login', textContent: t('Log in with Patreon'), onclick: () => { (o.start ?? (() => { startPatreon(); }))(); } });
+    const go = el('button', { type: 'button', class: 'pt-login', textContent: t('Log in with Patreon'), onclick: () => { (o.start ?? (() => { pressLogin(); }))(); } });
     go.dataset.focus = 'pt-login';
     if (o.id) go.id = o.id;
     parts.push(go);

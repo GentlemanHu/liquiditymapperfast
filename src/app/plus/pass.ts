@@ -140,8 +140,12 @@ type Kept = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** The error code of a JSON answer (`{"error":"…"}`), or ''. */
 export const errorOf = (body: unknown): string => { const e = body && typeof body === 'object' ? (body as { error?: unknown }).error : null; return typeof e === 'string' ? e : ''; };
-/** The Worker could not check Patreon (503 `upstream`, Retry-After 300): 'upstream', else ''. Said apart from a server not reached. */
-export const upstreamOf = (answer: { status: number; body: unknown }): string => answer.status === 503 && errorOf(answer.body) === 'upstream' ? 'upstream' : '';
+/**
+ * Why a renewal's 503 could not verify the membership, said apart from a server not reached: the Worker could not check Patreon
+ * (`upstream`, Retry-After 300), or has no Patreon login set up (`not_configured`); else ''.
+ */
+export const upstreamOf = (answer: { status: number; body: unknown }): string => answer.status !== 503 ? ''
+  : errorOf(answer.body) === 'upstream' ? 'upstream' : errorOf(answer.body) === 'patreon_not_configured' ? 'not_configured' : '';
 /**
  * The server's refusal of a renewal that ends the membership here, as its reason: `not_active` (the subscription is not in good standing, or
  * the key was replaced: its `status` says which, '' without one); and only under the tiers (2026-12-02) `membership_ended` (a Patreon login
@@ -406,10 +410,20 @@ export class Plus {
   /** Why it could not be verified, while it could not: 'upstream' (the Worker answered that Patreon could not be checked just now), else ''. */
   get unverifiedWhy(): string { return this.#unverified ? this.#unverifiedWhy : ''; }
   /**
+   * Until when Try again does nothing: while Patreon could not be checked (503 `upstream`), the wait the Worker named (its Retry-After, kept as
+   * the membership's next ask), in both modes; null otherwise (Sol r3, P3-1).
+   */
+  get waitUntil(): number | null {
+    const held = this.#held;
+    return this.#unverified && this.#unverifiedWhy === 'upstream' && held !== null && held.next > this.now() ? held.next : null;
+  }
+  /**
    * "Try again": a renewal now, whatever wait the last one left (one at a time still: none while one is under way). What is kept is read first:
    * a key another tab removed or replaced meanwhile is not tried again, nor written back (Sol, review 2026-11-19).
    */
   retry(): void {
+    // Patreon could not be checked: not before the wait the Worker named.
+    if (this.waitUntil !== null) return;
     if (this.#mode !== 'plain') { void this.#retryHere(); return; }
     if (this.#plainBlocked()) return;
     const was = this.#held?.key ?? null;
@@ -585,7 +599,7 @@ export class Plus {
   /** The payments the overlay settles when it is stored (`keepAgain`): what the page's list drops then. */
   get overlaySettle(): readonly string[] { return this.#overlay?.settle ?? []; }
   /** Whether storing it failed for another reason than a full storage: then Try again (`keepAgain`) is offered. */
-  get saveFailed(): boolean { return this.#overlay !== null && !this.#overlay.quota; }
+  get saveFailed(): boolean { return (this.#overlay !== null && !this.#overlay.quota) || (this.#unsaved !== null && this.storage !== null); }
   #setMode(mode: PlusMode): void {
     if (mode !== 'plain') this.#unsaved = null;
     if (this.#mode !== mode) { this.#mode = mode; this.#changed(); }
@@ -875,6 +889,16 @@ export class Plus {
    * in force. Failed again: it stays.
    */
   async keepAgain(): Promise<Taken> {
+    // Plain mode: a Patreon login's membership held unsaved is written again, as a new key, while nothing else was stored since (Sol r3,
+    // P2-2); another tab's key meanwhile stands instead.
+    if (this.#mode === 'plain' && this.#unsaved !== null) {
+      if (this.#plainBlocked()) return 'refused';
+      this.reload();
+      if (this.#unsaved === null) return 'stale';
+      const stored = this.#write();
+      this.#changed();
+      return stored ? 'kept' : 'unkept';
+    }
     const overlay = this.#overlay;
     if (!overlay) return 'stale';
     if (this.#mode !== 'idb') return 'refused';

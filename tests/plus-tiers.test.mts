@@ -9,8 +9,8 @@ import ts from 'typescript';
 import { DAY_MS, PLUS_API, PLUS_ENT, PLUS_FREE, PLUS_TIERS, freeFrom, loopbackPage, plusApi, plusOnSale, plusPlaced, plusTiers, setPlusFreeForTests, setPlusTiersForTests, standInsAllowed } from '../src/app/plus/config.ts';
 import { PLUS_GEN_STORE, PLUS_STORE, Plus, entOf, plus, plusEnt, type Post } from '../src/app/plus/pass.ts';
 import { DEPTH_HISTORY_ACCESS, depthHistoryPass, plusLit, tierStanding } from '../src/app/plus/tiers.ts';
-import { ATTEMPT_PARAM, PATREON_STARTED, RETURN_MAX, boundedReturn, claimPatreon, claimPost, patreonBox, patreonNow, patreonOutcome, patreonStartUrl, patreonView, readClaim, readReturn, resetPatreonForTests, returnAddress, startPatreon, takePatreonReturn, takeReturn, takeWayBack, type ReturnHost, type Session } from '../src/app/plus/patreon.ts';
-import { createStatusPop, plusButtonAction, popView } from '../src/app/plus/panel.ts';
+import { ATTEMPT_PARAM, PATREON_STARTED, RETURN_MAX, boundedReturn, claimPatreon, claimPost, patreonBox, patreonNow, patreonOutcome, patreonStartUrl, patreonView, pressLogin, readClaim, readReturn, resetPatreonForTests, restoreLongReturn, returnAddress, startPatreon, takePatreonReturn, takeReturn, takeWayBack, type ReturnHost, type Session } from '../src/app/plus/patreon.ts';
+import { createStatusPop, plusButtonAction, popView, type PopUi } from '../src/app/plus/panel.ts';
 import { closeSheet, openSheet } from '../src/app/plus/sheet.ts';
 import { LiqPane } from '../src/app/panes/liq-pane.ts';
 import { Store, initialState } from '../src/app/store.ts';
@@ -91,7 +91,7 @@ test('the switch table, PLUS_TIERS true with no pass (ent 0): the Plus button is
   for (const s of [GROUPS, PNL, COHORTS]) assert.equal(liveSplit(s), null, `${s.split}: not split`);
   assert.equal(liveSplit(KINDS)?.split, 'kinds', 'liquidations beside stops stay free');
   assert.equal(liveView(choice({ group: 'losing' })).group, 'losing', 'a single group stays free');
-  assert.equal(plusButtonAction(plus().state, true), 'sheet');
+  assert.equal(plusButtonAction(plus().state), 'sheet', 'no key: the presentation');
   assert.equal(depthHistoryPass(Date.now()), null, 'no pass: the days before the free ones are closed');
   assert.equal(DEPTH_HISTORY_ACCESS.onSale?.(), true); assert.equal(DEPTH_HISTORY_ACCESS.windowed?.(), true);
   reset();
@@ -106,7 +106,7 @@ test('the switch table, PLUS_TIERS true with a pass of level 10 and of level 100
     assert.equal(lockedNote(PNL), null);
     assert.equal(depthHistoryPass(Date.now()), plus().pass(), 'the pass goes with the older days (or the link it opens)');
     assert.equal(tierStanding(plus().state, plusEnt()), 'on');
-    assert.equal(plusButtonAction(plus().state, plusEnt() < PLUS_ENT), 'status');
+    assert.equal(plusButtonAction(plus().state), 'status');
   }
   reset();
 });
@@ -116,7 +116,7 @@ test('the switch table, PLUS_TIERS true with a gift key whose pass has no ent: i
   assert.equal(plus().state, 'on', 'the pass itself is good'); assert.equal(plusEnt(), 0, 'but it carries no level');
   assert.equal(compareLocked(), true); assert.equal(plusLit(), false); assert.equal(depthHistoryPass(Date.now()), null);
   assert.equal(tierStanding(plus().state, plusEnt()), 'below');
-  assert.equal(plusButtonAction(plus().state, plusEnt() < PLUS_ENT), 'sheet', 'the presentation with Patreon\'s login, not the key\'s status');
+  assert.equal(plusButtonAction(plus().state), 'status', 'a key is stored: its status, where Remove and the login are (Sol r3, P2-1)');
   const view = popView({ state: 'on', until: null, key: KEY_A, unverified: false, ent: 0 }, { mode: 'idle', revealed: null, removed: false }, true);
   assert.equal(view.key, null, 'no key shown'); assert.equal(view.entry, false, 'no key field'); assert.equal(view.patreon, true);
   assert.deepEqual(patreonView({ standing: 'below', why: '', unverified: false }, null), { status: { tone: 'plain', text: 'Your key no longer opens Plus.' }, said: null, login: true, note: null });
@@ -252,7 +252,7 @@ test('a claim is POSTed once and kept exactly as a key typed in; no Plus tier, a
   assert.equal(keyless.m.key, KEY_A, 'the key held before stays');
   const failed = 'The Patreon login could not be finished. Log in again.', down = 'Patreon could not be checked just now. Try again in a few minutes.';
   const fault = 'The Patreon login could not be finished because of a fault on this site. Write to support@liquiditymapper.com.';
-  for (const [answer, said] of [[{ status: 403, body: { error: 'invalid_claim' } }, 'The Patreon login expired. Log in again.'], [{ status: 400, body: { error: 'bad_request' } }, failed], [{ status: 503, body: { error: 'patreon_not_configured' } }, failed], [null, failed],
+  for (const [answer, said] of [[{ status: 403, body: { error: 'invalid_claim' } }, 'The Patreon login expired. Log in again.'], [{ status: 400, body: { error: 'bad_request' } }, failed], [{ status: 503, body: { error: 'patreon_not_configured' } }, 'Logging in with Patreon is not available just now. Try again later. If it lasts, write to support@liquiditymapper.com.'], [null, failed],
     [{ status: 200, body: { key: 'short', pass: 'x' } }, failed], [{ status: 429, body: null, retryAfter: 120 }, 'Too many tries. Try again in 2 min.'], [{ status: 429, body: null }, 'Too many tries. Try again later.'],
     // The Worker of b0fbb90: Patreon not checked (asked again only by the visitor, in a few minutes), an origin it refuses, and the faults of a
     // claim not sent as it takes them; `wrong_host`'s `claim` address is never followed.
@@ -703,12 +703,12 @@ test('nothing opens Plus by itself: every call of togglePlus, pressPlus, seePlus
   };
   for (const name of ['togglePlus', 'pressPlus', 'seePlus', 'startPatreon']) reached(name, 0);
   // The callers known today, so that the test cannot pass by finding none.
-  for (const want of ['pressPlus ← toolbar.ts', 'togglePlus ← panes/lower-panes.ts', 'togglePlus ← panes/liq-pane.ts', 'locked ← levels-control.ts', '#press ← panes/liq-pane.ts', 'startPatreon ← plus/patreon.ts', 'see ← plus/panel.ts']) {
+  for (const want of ['pressPlus ← toolbar.ts', 'togglePlus ← panes/lower-panes.ts', 'togglePlus ← panes/liq-pane.ts', 'locked ← levels-control.ts', '#press ← panes/liq-pane.ts', 'pressLogin ← plus/patreon.ts', 'see ← plus/panel.ts']) {
     assert.ok(traced.includes(want), `${want} not traced: ${traced.join(', ')}`);
   }
   // The return from Patreon calls none of them: what it came to waits for the visitor to look.
   const patreon = fs.readFileSync(path.join(root, 'plus/patreon.ts'), 'utf8'), takeBody = patreon.slice(patreon.indexOf('export function takePatreonReturn'), patreon.indexOf('export function startPatreon'));
-  assert.ok(!/togglePlus|pressPlus|seePlus|openSheet|startPatreon|togglePanel/.test(takeBody));
+  assert.ok(!/togglePlus|pressPlus|seePlus|openSheet|startPatreon|pressLogin|togglePanel/.test(takeBody));
 });
 
 test('the toolbar holds the Plus button where Plus is placed (sold, or the tiers), and lights it by the pass\'s level under the tiers', () => {
@@ -779,7 +779,7 @@ test('the Plus panel under the tiers: Patreon\'s login where the key was, no key
       destroy();
     }
     assert.deepEqual(popView({ state: 'none', until: null, key: null, unverified: false }, { mode: 'idle', revealed: null, removed: false }, true).actions, [], 'no key: nothing to remove');
-    assert.deepEqual(popView({ state: 'ended', until: null, key: null, unverified: false }, { mode: 'idle', revealed: null, removed: false }, true).actions, [], 'ended: the login, no Remove');
+    assert.deepEqual(popView({ state: 'ended', until: null, key: null, unverified: false }, { mode: 'idle', revealed: null, removed: false }, true).actions, ['remove'], 'ended: the login, and Remove (Sol r3, P2-1)');
     // Plus on (level 10): no login, no key; Remove asks, and while it asks where Plus stands is still said.
     const m = member('on', 10), { body, destroy } = mount(m, 10);
     assert.equal(body.querySelector('.pt-login'), null); assert.equal(body.querySelector('.pp-key'), null);
@@ -1175,4 +1175,176 @@ test('an IDB-mode renewal the Worker answers 503 upstream (Patreon not checked) 
     x.pass();
     assert.equal(server.asked.length, 1, 'not asked again before the wait it named');
   } finally { reset(); }
+});
+
+test('a stored key always reaches Remove: the toolbar gives its status, and Remove is offered whatever its pass says (Sol r3, P2-1)', () => {
+  const idle: PopUi = { mode: 'idle', revealed: null, removed: false };
+  for (const [state, ent, unverified, actions] of [['on', 10, false, ['remove']], ['on', 0, false, ['remove']], ['checking', 0, true, ['retry', 'remove']], ['checking', 0, false, ['remove']], ['ended', 0, false, ['remove']], ['none', 0, false, []]] as const) {
+    assert.deepEqual(popView({ state, until: null, key: state === 'none' ? null : PATREON_KEY, unverified, ent }, idle, true).actions, [...actions], `${state} ${ent} ${unverified}`);
+    assert.equal(plusButtonAction(state), state === 'none' ? 'sheet' : 'status', state);
+  }
+  assert.equal(popView({ state: 'checking', until: null, key: PATREON_KEY, unverified: true, ent: 0 }, { ...idle, mode: 'confirm' }, true).confirm, 'Remove this key from this browser? Nothing changes on Patreon.');
+  assert.match(fs.readFileSync('src/app/plus/panel.ts', 'utf8'), /export function pressPlus\(anchor: HTMLElement\): void \{\n\s+if \(plusButtonAction\(plus\(\)\.state\) === 'sheet'\) \{ seePlus\(anchor\); return; \}/);
+});
+
+test('a login held in this tab only can be stored again, and the Plus page says how to have Plus on the map (Sol r3, P2-2)', async () => {
+  reset(); setPlusTiersForTests(true);
+  const exp = Date.now() + 23 * HOUR, data = new Map<string, string>();
+  let full = true;
+  const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { if (full) throw new DOMException('full', 'QuotaExceededError'); data.set(k, v); }, removeItem: (k: string) => { data.delete(k); } };
+  const m = new Plus(store, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.test/v1');
+  await takePatreonReturn({ host: back('#plus-claim=abcdefghijklmnopqrstuvwxyz'), member: m, post: async () => ({ status: 200, body: claimed(10, exp) }), session: tab(Date.now()) });
+  assert.equal(m.unstored, true); assert.equal(m.saveFailed, true, 'the storage may take it yet: Try again');
+  assert.equal(await m.keepAgain(), 'unkept', 'still full');
+  full = false;
+  assert.equal(await m.keepAgain(), 'kept'); assert.equal(m.unstored, false); assert.equal(m.saveFailed, false);
+  assert.ok(data.has(PLUS_STORE), 'stored');
+  // A browser that keeps nothing at all cannot recover: no Try again.
+  const bare = new Plus(null, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.test/v1');
+  resetPatreonForTests();
+  await takePatreonReturn({ host: back('#plus-claim=abcdefghijklmnopqrstuvwxyz'), member: bare, post: async () => ({ status: 200, body: claimed(10, exp) }), session: tab(Date.now()) });
+  assert.equal(bare.unstored, true); assert.equal(bare.saveFailed, false);
+  // The Plus page: the map is another page, and Try again where the storage may take it.
+  const page = fs.readFileSync('src/app/plus/page.ts', 'utf8'), section = page.slice(page.indexOf('function tiersSection()'), page.indexOf('function memberSection('));
+  assert.match(section, /\.\.\.\(tabOnly \? \[el\('p', \{ textContent: t\('To have Plus on the map, log in with Patreon from the map itself\.'\) \}\)\] : \[\]\)/);
+  assert.match(section, /\.\.\.\(member\.unstored && member\.saveFailed \? \[el\('p', \{ class: 'said-bad', textContent: t\('Plus could not be saved in this browser just now\.'\) \}\),/);
+  assert.match(section, /id: 'plus-keep-again', textContent: t\('Try again'\), onclick: \(\) => \{ void keepAgainSettling\(member, paid\)/);
+  // The presentation: its pill in the card's words, and Try again under the card.
+  const fake = new FakePage(), done = fake.install(), saved = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('null', { status: 404 })) as typeof fetch;
+  try {
+    let kept = 0;
+    const opener = new FakeElement('BUTTON'); fake.body.append(opener);
+    openSheet(opener as unknown as HTMLElement, { ...member('on', 10), unstored: true, saveFailed: true, keepAgain: async () => { kept++; return 'kept' as const; } } as never);
+    const pill = fake.body.querySelector('.px-pill.on')!;
+    assert.equal(pill.hidden, false); assert.ok(pill.textContent.includes('Plus is on in this tab only.'));
+    const keep = fake.body.querySelector('.px-keep')!;
+    assert.equal(keep.hidden, false);
+    keep.querySelector('.px-keep-again')!.click();
+    assert.equal(kept, 1);
+    closeSheet();
+    openSheet(opener as unknown as HTMLElement, { ...member('on', 10), unstored: false } as never);
+    assert.ok(fake.body.querySelector('.px-pill.on')!.textContent.includes('Plus is on in this browser'));
+    assert.equal(fake.body.querySelector('.px-keep')!.hidden, true);
+  } finally { closeSheet(); globalThis.fetch = saved; done(); reset(); }
+});
+
+test('Retry-After is honoured: a claim waits the named minute while it lives, and Try again waits out a 503 upstream in both modes (Sol r3, P3-1)', async () => {
+  reset(); setPlusTiersForTests(true);
+  const exp = Date.now() + 23 * HOUR, code = 'abcdefghijklmnopqrstuvwxyz', T0 = 1_000_000;
+  let clock = T0;
+  const waits: number[] = [];
+  let busy = 1;
+  const minute = plain(() => busy-- > 0 ? { status: 503, body: { error: 'storage' }, retryAfter: 60 } : { status: 200, body: claimed(10, exp) });
+  assert.equal((await claimPatreon(code, { member: minute.m, post: minute.post, now: () => clock, pause: async ms => { waits.push(ms); clock += ms; } }))?.kind, 'ok');
+  assert.deepEqual(waits, [60_000], 'the Worker\'s minute, not ten seconds'); assert.equal(minute.asked.length, 2);
+  // A wait the claim would not outlive (120 s, less a margin) is not waited.
+  waits.length = 0;
+  const long = plain(() => ({ status: 503, body: { error: 'storage' }, retryAfter: 115 }));
+  assert.deepEqual(await claimPatreon(code, { member: long.m, post: long.post, now: () => clock, pause: async ms => { waits.push(ms); } }), { kind: 'error', text: 'The Patreon login could not be finished. Log in again.' });
+  assert.deepEqual(waits, []); assert.equal(long.asked.length, 1);
+  // Plain mode: a renewal answered 503 upstream keeps Try again off until the Worker's deadline.
+  const up = plain(() => ({ status: 503, body: { error: 'upstream' }, retryAfter: 300 }));
+  up.m.accept({ key: PATREON_KEY, pass: passWith('patreon:1:0', Date.now() + 2 * HOUR, 10), until: 0 });
+  up.m.pass();
+  await until(() => up.m.unverified);
+  const deadline = up.m.waitUntil;
+  assert.ok(deadline !== null && deadline > Date.now() + 290_000, 'the Worker\'s five minutes');
+  up.m.retry();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(up.asked.length, 1, 'Try again sends nothing before the deadline');
+  // The pop-up draws it off, and draws itself again at the deadline.
+  const fake = new FakePage(), done = fake.install();
+  try {
+    const body = new FakeElement('DIV'); fake.body.append(body);
+    const stub = { ...member('checking', null), unverified: true, unverifiedWhy: 'upstream', waitUntil: Date.now() + 300_000 };
+    const pop = createStatusPop({ member: stub as never, redraw: () => {}, close: () => {}, see: () => {}, tiers: true, ent: () => 0 });
+    pop.build(body as unknown as HTMLElement);
+    const tryAgain = body.querySelector('[data-focus="retry"]')!;
+    assert.equal((tryAgain as unknown as { disabled: boolean }).disabled, true);
+    assert.equal(body.querySelector('.pt-status')!.textContent, 'Patreon could not be checked just now. Try again in a few minutes.');
+    pop.destroy();
+  } finally { done(); }
+  // IDB mode the same.
+  const b = browser(), a = b.open();
+  await until(() => a.mode === 'idb');
+  await readSeed(new PlusDb(b.idb.factory));
+  const cap = await a.capture();
+  assert.ok(cap !== null && typeof cap !== 'number');
+  assert.equal(await a.acceptIf(cap, { key: PATREON_KEY, pass: passWith('patreon:1:0', NOW + 2 * HOUR, 10), until: 0 }), 'kept');
+  const server = slowPost(), x = b.open({ post: server.post });
+  await until(() => x.mode === 'idb' && x.key === PATREON_KEY);
+  x.pass();
+  await until(() => server.asked.length === 1);
+  server.asked[0]!.answer({ status: 503, body: { error: 'upstream' }, retryAfter: 300 });
+  await until(() => x.unverified);
+  assert.ok(x.waitUntil !== null);
+  x.retry();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(server.asked.length, 1);
+  reset();
+});
+
+test('a refused start: in a frame the login opens the Plus page at top level, and Patreon\'s login not set up is said plainly (Sol r3, P3-2)', async () => {
+  reset(); setPlusTiersForTests(true);
+  const opened: string[] = [];
+  let started = 0;
+  assert.equal(pressLogin({ framed: true, open: url => { opened.push(url); }, start: () => { started++; } }), 'opened');
+  assert.deepEqual(opened, ['https://liquiditymapper.com/plus/']); assert.equal(started, 0, 'no attempt kept, no trip from the frame');
+  assert.equal(pressLogin({ framed: false, open: url => { opened.push(url); }, start: () => { started++; } }), 'started');
+  assert.equal(started, 1); assert.equal(opened.length, 1);
+  assert.match(fs.readFileSync('src/app/plus/patreon.ts', 'utf8'), /onclick: \(\) => \{ \(o\.start \?\? \(\(\) => \{ pressLogin\(\); \}\)\)\(\); \}/);
+  const words = 'Logging in with Patreon is not available just now. Try again later. If it lasts, write to support@liquiditymapper.com.';
+  // A renewal: said the same way once the pass has run out, never as a connection to check.
+  const off = plain(() => ({ status: 503, body: { error: 'patreon_not_configured' }, retryAfter: 30 }));
+  off.m.accept({ key: PATREON_KEY, pass: passWith('patreon:1:0', Date.now() + 2 * HOUR, 10), until: 0 });
+  off.m.pass();
+  await until(() => off.m.unverified);
+  assert.equal(off.m.unverifiedWhy, 'not_configured'); assert.equal(off.m.waitUntil, null, 'only Patreon not checked holds Try again');
+  assert.deepEqual(patreonView({ standing: 'checking', why: '', unverified: true, unavailable: true }, null).status, { tone: 'error', text: words });
+  assert.deepEqual(patreonNow({ ...member('checking', null), unverified: true, unverifiedWhy: 'not_configured' }).status, { tone: 'error', text: words });
+  reset();
+});
+
+test('a grant of Plus\'s level lets an earlier login\'s "No Plus tier" go, as from another tab (Sol r3, P3-3)', async () => {
+  reset(); setPlusTiersForTests(true);
+  const exp = Date.now() + 23 * HOUR, data = new Map<string, string>();
+  const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); }, removeItem: (k: string) => { data.delete(k); } };
+  const mine = new Plus(store, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.test/v1');
+  await takePatreonReturn({ host: back('#plus-claim=abcdefghijklmnopqrstuvwxyz'), member: mine, post: async () => ({ status: 200, body: claimed(0, exp) }), session: tab(Date.now()) });
+  assert.deepEqual(patreonOutcome(), { kind: 'none' });
+  // Joined and logged in from another tab: this tab takes the paid key.
+  const other = new Plus(store, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.test/v1');
+  other.accept({ key: PATREON_KEY, pass: passWith('patreon:4821193:0', exp, 10), until: 0 });
+  mine.reload();
+  const view = patreonNow(mine);
+  assert.deepEqual(view.status, { tone: 'ok', text: 'Plus is on in this browser.' }); assert.equal(view.said, null, 'no "No Plus tier" beside it');
+  assert.equal(patreonOutcome(), null, 'let go');
+  reset();
+});
+
+test('the over-long return\'s address is put back before the language is picked, its fragment and nonce kept for the way back (Sol r3, P3-4)', async () => {
+  reset(); setPlusTiersForTests(true);
+  const now = Date.now(), long = `${SITE}/?lang=de&layout=${'x'.repeat(1_100)}`;
+  const marked = (backTo: string, nonce = NONCE): ReturnType<typeof tab> => { const s = tab(null); s.data.set(PATREON_STARTED, JSON.stringify({ at: now - 60_000, nonce, back: backTo })); return s; };
+  const h = host('#plus-claim=abcdefghijklmnopqrstuvwxyz', '/', `?${ATTEMPT_PARAM}=${NONCE}`), store = marked(long);
+  assert.equal(restoreLongReturn(h, store, now), true);
+  assert.deepEqual(h.replaced, [`${long}&${ATTEMPT_PARAM}=${NONCE}#plus-claim=abcdefghijklmnopqrstuvwxyz`]);
+  assert.equal(new URLSearchParams(h.location.search).get('lang'), 'de', 'the language the address chose counts from the start');
+  assert.equal(store.data.has(PATREON_STARTED), true, 'the attempt is left for the way back');
+  // The way back then takes it as before, and the address is the long one.
+  const { m, post, asked } = plain(() => ({ status: 200, body: claimed(10, Date.now() + 23 * HOUR) }));
+  await takeWayBack(h, { member: m, post, session: store });
+  assert.equal(asked.length, 1); assert.equal(m.key, PATREON_KEY);
+  assert.equal(h.replaced.at(-1), long);
+  // Nothing else is touched: another nonce, an attempt of another origin, no attempt's address, or the tiers off.
+  for (const [why, s] of [['another nonce', marked(long, 'someone-elses-nonce_000')], ['another origin', marked('https://evil.example/?lang=de')], ['no address kept', tab(now - 60_000)]] as const) {
+    const g = host('#plus-claim=abcdefghijklmnopqrstuvwxyz', '/', `?${ATTEMPT_PARAM}=${NONCE}`);
+    assert.equal(restoreLongReturn(g, s, now), false, why); assert.deepEqual(g.replaced, [], why);
+  }
+  setPlusTiersForTests(false);
+  assert.equal(restoreLongReturn(host('#plus-claim=abcdefghijklmnopqrstuvwxyz', '/', `?${ATTEMPT_PARAM}=${NONCE}`), marked(long), now), false, 'off the tiers');
+  // Both entry points put it back before they pick the language.
+  for (const file of ['src/app/boot.ts', 'src/app/plus/boot.ts']) assert.match(fs.readFileSync(file, 'utf8'), /restoreLongReturn\(\);\nawait loadLanguage\(\);/, file);
+  reset();
 });

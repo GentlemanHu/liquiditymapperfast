@@ -49,11 +49,12 @@ export function focusBack(opener: HTMLElement): HTMLElement | null {
 }
 
 /** Open the presentation sheet from `opener` (the Plus button, a lock, the pop-up's See what Plus adds): its focus comes back there. */
-export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'until' | 'subscribe'> & Partial<Pick<Plus, 'pass' | 'why' | 'unverified' | 'unstored' | 'unverifiedWhy'>> = plus()): void {
+export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'until' | 'subscribe'> & Partial<Pick<Plus, 'pass' | 'why' | 'unverified' | 'unstored' | 'unverifiedWhy' | 'saveFailed' | 'keepAgain'>> = plus()): void {
   open?.close(false);
   const titleId = 'px-title';
   const close = el('button', { type: 'button', class: 'px-x', ariaLabel: t('Close') }, el('span', { class: 'px-x-mark', ariaHidden: 'true' }), el('span', { class: 'px-x-text', textContent: t('Close') }));
-  const onPill = el('span', { class: 'px-pill on', hidden: true }, el('span', { class: 'px-check', ariaHidden: 'true' }), el('span', { textContent: t('Plus is on in this browser') }));
+  const onPillText = el('span', { textContent: t('Plus is on in this browser') });
+  const onPill = el('span', { class: 'px-pill on', hidden: true }, el('span', { class: 'px-check', ariaHidden: 'true' }), onPillText);
   const cta = el('button', { type: 'button', class: 'px-cta' });
   const feats = features(plusDate);
   if (first !== undefined) feats.setFirst(first);
@@ -73,6 +74,9 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   let form: KeyEntry | null = null, shape: 'on' | 'sale' | 'gift' | 'tiers' | null = null;
   const dropForm = (): void => { form?.destroy(); form = null; };
   const onLine = el('span', {}), standing = el('div', { class: 'px-standing' }), patreonHost = el('div', { class: 'px-key px-patreon' });
+  // Under the tiers, a membership this tab could not store where the storage may take it again: said, with Try again (Sol r3, P2-2).
+  const keepRow = el('div', { class: 'px-keep', hidden: true }, el('p', { class: 'px-muted', textContent: t('Plus could not be saved in this browser just now.') }),
+    el('button', { type: 'button', class: 'px-subscribe px-keep-again', textContent: t('Try again'), onclick: () => { void member.keepAgain?.(); } }));
   // Under the tiers Plus is on only with a pass of Plus's level (a gift key's reads as none) and the card holds Patreon's login, no key field.
   const drawAccess = (): void => {
     // The membership's state read once a drawing, as before the tiers (Sol r2, P3-10: a second read could reload the storage again).
@@ -85,7 +89,7 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
       shape = want;
       if (want === 'on') {
         dropForm(); access.classList.remove('stack');
-        access.replaceChildren(accessTitle, el('p', { class: 'px-status ok', role: 'status' }, el('span', { class: 'px-check', ariaHidden: 'true' }), onLine));
+        access.replaceChildren(accessTitle, el('p', { class: 'px-status ok', role: 'status' }, el('span', { class: 'px-check', ariaHidden: 'true' }), onLine), keepRow);
       } else if (want === 'tiers') {
         // The offer and the way to join on Patreon's own page (a new tab, on the visitor's click), and beside it the login for a member.
         dropForm(); access.classList.remove('stack');
@@ -107,6 +111,9 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
     // Under the tiers no date: the Worker's paid end is only the pass's (patreon.ts `patreonView`); and a membership this tab could not store
     // is said to hold in this tab only, as the panel and the Plus page say it (Sol r2, P3-4).
     onLine.textContent = tiers && now.unstored ? t('Plus is on in this tab only.') : onText(tiers ? null : member.until);
+    // The hero's pill in the card's words (Sol r3, P2-2).
+    onPillText.textContent = tiers && now.unstored ? t('Plus is on in this tab only.') : t('Plus is on in this browser');
+    keepRow.hidden = !(tiers && now.unstored && member.saveFailed === true);
     // Patreon's login, drawn again as the membership or a login changes: the keyboard stays on its button if it was there.
     if (want === 'tiers') {
       const had = patreonHost.contains(document.activeElement);

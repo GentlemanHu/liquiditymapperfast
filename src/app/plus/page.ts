@@ -326,9 +326,15 @@ function drawTop(buying: boolean): void {
  */
 function tiersSection(): HTMLElement {
   const on = patreonStanding(member) === 'on';
+  // A login this tab could not store lives in this page alone: the map is another page, so it says how to have Plus there, and offers Try
+  // again where the storage may take it yet (Sol r3, P2-2).
+  const tabOnly = on && member.unstored;
   return el('section', { class: 'buy tiers' }, el('h2', { textContent: on ? t('Your Plus') : t('Get Plus') }),
     ...(on ? [] : [el('p', { textContent: patreonOffer() }), el('p', { class: 'actions' }, joinLink('go')), el('h3', { textContent: t('Already a member?') })]),
     patreonBox(patreonNow(member), { id: 'plus-patreon-login' }),
+    ...(tabOnly ? [el('p', { textContent: t('To have Plus on the map, log in with Patreon from the map itself.') })] : []),
+    ...(member.unstored && member.saveFailed ? [el('p', { class: 'said-bad', textContent: t('Plus could not be saved in this browser just now.') }),
+      el('p', { class: 'actions' }, el('button', { type: 'button', id: 'plus-keep-again', textContent: t('Try again'), onclick: () => { void keepAgainSettling(member, paid).then(() => { render(); }); } }))] : []),
     ...(on ? [el('p', { class: 'actions' }, el('a', { class: 'go', href: '../', textContent: t('Open the map') }))] : []));
 }
 
@@ -479,7 +485,7 @@ function drawPage(): void {
   // tiers the strip says what Plus does not add, and payments and refunds are Patreon's.
   if (!foot.childElementCount) foot.append(...(plusFree() && !plusTiers() ? [] : [trust()]), el('footer', {},
       el('p', {}, link('../', t('Open the map')), ' · ', link(`../${LEGAL.terms}`, t('Terms')), ' · ', link(`../${LEGAL.privacy}`, t('Privacy')), ' · ', link(`../${LEGAL.refunds}`, t('Refunds'))),
-      el('p', { class: 'fine' }, plusTiers() ? t('Questions about the page: {email}. Payments and refunds are handled by Patreon, under its own terms.', { email: PLUS_CONTACT })
+      el('p', { class: 'fine' }, plusTiers() ? t('Questions about the page: {email}. Patreon takes the payments; a refund is asked for in Patreon\'s Billing History, and the creator reviews it.', { email: PLUS_CONTACT })
         : plusFree() ? t('Questions about the page: {email}.', { email: PLUS_CONTACT })
           : t('Questions about the page: {email}. Questions about a payment go to Paddle, which sold it: paddle.net.', { email: PLUS_CONTACT }))));
   // A control kept through the drawing (the key box's) is the same element, with or without an id; one drawn anew is found by its id.

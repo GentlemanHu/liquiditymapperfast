@@ -324,6 +324,15 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
 - **Stand-ins** (`config.ts` `standInsAllowed`). Under the tiers `?plus=` and `?levels=` count only on a page served from this computer
   (127.0.0.1, localhost, [::1]); on the site they are ignored, so a link can never send a pass or a Patreon key to another service. Off the
   tiers, as before.
+- **Sol's round 3** (2026-12-02). The toolbar's Plus button gives a browser holding any key its status pop-up, and Remove is offered there
+  whatever the pass says (on, below level 10, being checked, ended). A Patreon login held in this tab only (plain or IDB) offers Try again
+  where the storage may take it (`Plus.saveFailed`, `keepAgain`, plain mode too), the Plus page says that logging in from the map itself gives
+  Plus there, and the presentation's pill says "in this tab only" as its card does. A claim's 503 `storage` is asked again after the Worker's
+  Retry-After while the claim lives (120 s, less 10); while Patreon could not be checked (503 `upstream`) Try again is off until the Worker's
+  deadline (`Plus.waitUntil`), in both modes. In a frame, "Log in with Patreon" opens the Plus page at top level in a new tab (`pressLogin`).
+  503 `patreon_not_configured`, on a claim or a renewal, says logging in with Patreon is not available just now, with the support address. A
+  grant of level 10 in force lets an earlier login's words go (`patreonNow`). The over-long return's address is put back before the language
+  is picked (`patreon-return.ts` `restoreLongReturn`, in both entry points).
 - **The comparison lock** (`liq-view.ts` `compareLocked`). Below level 10 the splits of traders (`groups`, `pnl`, `cohorts`) carry the Plus
   mark; a press changes nothing and shows a line with a link that opens the Plus panel on its own click. `kinds`, single groups and the
   Depth pane stay free. A saved split of traders keeps its setting and is drawn as its left group (`lockedChoice`: Everyone, or the +PnL

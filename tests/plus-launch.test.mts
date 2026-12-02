@@ -47,11 +47,13 @@ test('the presentation under the tiers: what Plus adds by name, the offer and th
   const { page, done } = sheet(true);
   try {
     const body = page.body;
-    assert.equal(body.querySelector('.px-sub')!.textContent, `The whole Depth history, trader groups side by side, and ${POSITIONS}.`);
+    assert.equal(body.querySelector('.px-sub')!.textContent, `The whole BTC liquidation-level history, trader groups side by side, and ${POSITIONS}.`);
     // What Plus adds: the history (without Plus, the last 7 days), groups side by side, the positions; stops and take profits are free now.
     const ids = body.querySelectorAll('.px-feat h2').map(h => h.id);
     assert.deepEqual(ids, ['px-f-history', 'px-f-groups', 'px-f-positions']);
-    assert.match(body.querySelector('#px-f-history')!.parentElement!.textContent, /Without Plus, the last 7 days\./);
+    assert.match(body.querySelector('#px-f-history')!.parentElement!.textContent, /Without Plus, today and the previous 7 UTC days\./);
+    assert.match(body.querySelector('#px-f-history')!.parentElement!.textContent, /Views wider than 120 days, read as four-hour rows, are part of Plus too\./);
+    assert.match(body.querySelector('#px-f-positions')!.parentElement!.textContent, /Dots at their opening times and prices, and the counts still open, as of the recorded snapshots\./);
     assert.equal(body.querySelector('#px-f-groups')!.textContent, 'Trader groups side by side');
     assert.equal(body.querySelector('#px-f-positions')!.textContent, 'Where the +PnL traders opened their BTC positions, and how many are still open');
     assert.ok(!body.textContent.includes('Stops and take profits'), 'no section sells what is free');
@@ -65,7 +67,7 @@ test('the presentation under the tiers: what Plus adds by name, the offer and th
     assert.equal(access.querySelector('.key-in'), null, 'no key field');
     // What stays free: by name, the map needs no account, cancelled on Patreon.
     const trust = body.querySelector('.px-trust')!;
-    assert.equal(trust.querySelector('.px-trust-lead')!.textContent, 'Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and the last 7 days of Depth history.');
+    assert.equal(trust.querySelector('.px-trust-lead')!.textContent, 'Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and today and the previous 7 UTC days of BTC liquidation-level history.');
     assert.deepEqual(trust.querySelectorAll('.px-trust-list li').map(li => li.textContent), ['Open source', 'The map needs no account', 'Cancel anytime on Patreon']);
     assert.ok(!/Paddle|free for now/i.test(body.textContent), 'no seller but Patreon, nothing free for now');
   } finally { done(); }
@@ -88,7 +90,7 @@ test('the Plus page under the tiers: the offer, the join link and "Already a mem
   assert.match(section, /\.\.\.\(on \? \[\] : \[el\('p', \{ textContent: patreonOffer\(\) \}\), el\('p', \{ class: 'actions' \}, joinLink\('go'\)\), el\('h3', \{ textContent: t\('Already a member\?'\) \}\)\]\)/);
   assert.match(section, /patreonBox\(patreonNow\(member\), \{ id: 'plus-patreon-login' \}\)/);
   assert.match(source, /foot\.append\(\.\.\.\(plusFree\(\) && !plusTiers\(\) \? \[\] : \[trust\(\)\]\),/);
-  assert.match(source, /plusTiers\(\) \? t\('Questions about the page: \{email\}\. Payments and refunds are handled by Patreon, under its own terms\.', \{ email: PLUS_CONTACT \}\)/);
+  assert.match(source, /plusTiers\(\) \? t\('Questions about the page: \{email\}\. Patreon takes the payments; a refund is asked for in Patreon\\'s Billing History, and the creator reviews it\.', \{ email: PLUS_CONTACT \}\)/);
   // The hero's button under the tiers takes the keyboard to the join link (the login stands beside it).
   assert.match(read('src/app/plus/sheet.ts'), /access\.querySelector<HTMLElement>\(plusOnSale\(\) \|\| plusTiers\(\) \? '\.px-subscribe' : '\.key-in'\)/);
 });
@@ -96,14 +98,15 @@ test('the Plus page under the tiers: the offer, the join link and "Already a mem
 test('the About panel: the map needs no account, and Plus is a Patreon membership; no checkout', () => {
   const author = read('src/app/author.ts');
   assert.match(author, /t\('LiquidityMapperFast is free to use, and the code is open source: the map needs no account and nothing to sign up for\.'\)/);
-  assert.match(author, /Plus, an optional paid part, is a Patreon membership: it pays for the servers behind the page and opens more of what they store\./);
+  assert.match(author, /nothing you do here is sent anywhere, apart from logging in to Plus and reading its files with your pass\. Plus, an optional paid part, is a Patreon membership: it pays for the servers behind the page and opens more of what they store\./);
   assert.ok(!/checkout/.test(author));
 });
 
 test('the toolbar\'s Plus tip and the help say the split: trader groups side by side, older Depth history and the positions are Plus, the rest free', () => {
-  assert.match(read('src/app/toolbar.ts'), new RegExp(`the Depth pane\\\\'s history before the last \\{n\\} days, and ${POSITIONS.replace(/[+]/g, '\\+')}\\. Everything else stays free\\.`));
+  assert.match(read('src/app/toolbar.ts'), new RegExp(`BTC liquidation-level history from before today and the previous \\{n\\} UTC days, and ${POSITIONS.replace(/[+]/g, '\\+')}\\. Everything else stays free\\.`));
   const words = [...HELP.liqLevels.body, ...HELP.depthPane.body].join('\n');
   assert.ok(!/With Plus|\(Plus\)/.test(words), 'no "With Plus" over what is free');
   assert.match(words, /Split draws the column as two or three: liquidations beside stops on one scale; and, with Plus, everyone beside the \+PnL traders/);
-  assert.match(words, /The last 7 days are free; older history is part of Plus\./);
+  assert.match(words, /Today and the previous 7 UTC days are free; older history is part of Plus, and so are views wider than 120 days, read as four-hour rows\./);
+  assert.match(words, /A view wider than 120 days reads a row per four hours, in the preset bands only: older history, so part of Plus\./);
 });

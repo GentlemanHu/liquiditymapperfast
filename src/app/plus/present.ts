@@ -30,7 +30,7 @@ export const joinLink = (cls: string): HTMLAnchorElement => el('a', { class: cls
 export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
   return el('header', { class: 'px-hero' },
     el('h1', { id: titleId, textContent: t('More context for Hyperliquid BTC') }),
-    el('p', { class: 'px-sub', textContent: plusTiers() ? t('The whole Depth history, trader groups side by side, and where the +PnL traders opened their BTC positions, and how many are still open.')
+    el('p', { class: 'px-sub', textContent: plusTiers() ? t('The whole BTC liquidation-level history, trader groups side by side, and where the +PnL traders opened their BTC positions, and how many are still open.')
       : t('Full liquidation history, stops, take profits and trader groups.') }),
     el('div', { class: 'px-avail' }, el('span', { class: 'px-pill', textContent: availability() }), ...extra));
 }
@@ -49,8 +49,11 @@ export function features(day: (time: number) => string): Features {
   const setFirst = (first: number | null): void => {
     since.textContent = plusFree() && !plusTiers()
       ? (first !== null ? t('Every snapshot since {date}, about every half hour.', { date: day(first) }) : t('Every snapshot since recording began, about every half hour.'))
-      : first !== null ? t('Every snapshot since {date}, about every half hour. Without Plus, the last {n} days.', { date: day(first), n: FREE_DAYS })
-        : t('Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.', { n: FREE_DAYS });
+      // Under the tiers the free part said as the server keeps it: today and the 7 UTC days before (Sol r3, P3-6).
+      : plusTiers() ? (first !== null ? t('Every snapshot since {date}, about every half hour. Without Plus, today and the previous {n} UTC days.', { date: day(first), n: FREE_DAYS })
+        : t('Every snapshot since recording began, about every half hour. Without Plus, today and the previous {n} UTC days.', { n: FREE_DAYS }))
+        : first !== null ? t('Every snapshot since {date}, about every half hour. Without Plus, the last {n} days.', { date: day(first), n: FREE_DAYS })
+          : t('Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.', { n: FREE_DAYS });
   };
   setFirst(null);
   const section = (id: string, title: string, words: HTMLElement[], vis: HTMLElement): HTMLElement => {
@@ -62,10 +65,10 @@ export function features(day: (time: number) => string): Features {
   return {
     hosts, setFirst,
     root: hosts.layers === null ? [
-      section('px-f-history', t('The whole history'), [since], hosts.history),
+      section('px-f-history', t('The whole history'), [since, el('p', { textContent: t('Views wider than 120 days, read as four-hour rows, are part of Plus too.') })], hosts.history),
       section('px-f-groups', t('Trader groups side by side'), [el('p', { textContent: t('Two trader groups beside each other in the liquidation column, or all three: Everyone beside the +PnL traders, or the +PnL traders beside the −PnL traders. Each group on its own stays free.') }),
         cohorts()], hosts.groups),
-      section('px-f-positions', t('Where the +PnL traders opened their BTC positions, and how many are still open'), [el('p', { textContent: t('Each one at its opening time and price, with the count of those still open.') })], host()),
+      section('px-f-positions', t('Where the +PnL traders opened their BTC positions, and how many are still open'), [el('p', { textContent: t('Dots at their opening times and prices, and the counts still open, as of the recorded snapshots.') })], host()),
     ] : [
       section('px-f-history', t('The whole history'), [since], hosts.history),
       section('px-f-layers', t('Stops and take profits'), [el('p', { textContent: t('Two more layers, each with its own switch. Take profits stay out of the curve.') })], hosts.layers),
@@ -84,7 +87,7 @@ export function trust(): HTMLElement {
   const s = el('section', { class: 'px-trust' },
     el('h2', { class: 'vh', id, textContent: t('What stays the same') }),
     el('p', { class: 'px-trust-lead' }, el('span', { class: 'px-check', ariaHidden: 'true' }), el('span', { textContent: tiers
-      ? t('Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and the last {n} days of Depth history.', { n: FREE_DAYS })
+      ? t('Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and today and the previous {n} UTC days of BTC liquidation-level history.', { n: FREE_DAYS })
       : t('The map, the tools, everyone\'s live liquidations and the last {n} days stay free.', { n: FREE_DAYS }) })),
     el('ul', { class: 'px-trust-list' },
       el('li', {}, el('a', { href: SOURCE, target: '_blank', rel: 'noopener', textContent: t('Open source') })),

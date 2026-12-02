@@ -3,7 +3,7 @@ import { togglePanel, type Panel } from '../ui.ts';
 import { lazy } from '../lazy.ts';
 import { t } from '../i18n.ts';
 import { PLUS_NAME } from './name.ts';
-import { PLUS_ENT, plusTiers } from './config.ts';
+import { plusTiers } from './config.ts';
 import { plus, plusEnt, type Plus, type PlusState } from './pass.ts';
 import { cannotHere, keyEntry, maskKey, offlineText, onText, plusDate, type KeyEntry } from './key.ts';
 import { onPatreon, patreonBox, patreonNow } from './patreon.ts';
@@ -12,10 +12,11 @@ import { tierStanding } from './tiers.ts';
 export { PLUS_NAME };
 
 /**
- * What the toolbar's Plus button opens: a browser without a key gets the presentation, one with a key (on, ended or being checked) its status.
- * Under the tiers a key whose pass is below Plus's level (`below`: a gift key) reads as none: the presentation, with Patreon's login.
+ * What the toolbar's Plus button opens: a browser without a key gets the presentation, one with a key (on, ended or being checked) its status,
+ * under the tiers a key below Plus's level too (a Patreon account without a Plus tier, a gift key): the status holds its Remove and Patreon's
+ * login, and See what Plus adds opens the presentation from there (Sol r3, P2-1).
  */
-export const plusButtonAction = (state: PlusState, below = false): 'sheet' | 'status' => state === 'none' || (below && state === 'on') ? 'sheet' : 'status';
+export const plusButtonAction = (state: PlusState): 'sheet' | 'status' => state === 'none' ? 'sheet' : 'status';
 
 /**
  * The status pop-up's own state: what is open in it (a key field to replace the key, the confirmation of Remove), and which key Reveal
@@ -85,11 +86,11 @@ function tierPopView(m: { state: PlusState; until: number | null; unverified: bo
   const standing = tierStanding(m.state, m.ent ?? 0), notes = m.unstored && m.saveFailed ? [t('Plus could not be saved in this browser just now.')] : [];
   const save: PopAction[] = m.unstored && m.saveFailed && ui.mode === 'idle' ? ['save'] : [];
   if (m.state === 'none' && m.unstored === true) return { status: { tone: 'error', text: t('Removed in this tab only: this browser still keeps the key.') }, key: null, actions: save, confirm: null, entry: false, notes, patreon: true };
-  if (standing === 'on' || standing === 'below') {
-    const ask = standing === 'on' ? t('Remove Plus from this browser? Your Patreon membership stays as it is.') : t('Remove this key from this browser? Nothing changes on Patreon.');
-    return { status: null, key: null, actions: ui.mode === 'confirm' ? ['remove-yes', 'remove-no'] : [...save, 'remove'], confirm: ui.mode === 'confirm' ? ask : null, entry: false, notes, patreon: true };
-  }
-  return { status: null, key: null, actions: standing === 'checking' && m.unverified ? [...save, 'retry'] : save, confirm: null, entry: false, notes, patreon: true };
+  if (m.state === 'none') return { status: null, key: null, actions: save, confirm: null, entry: false, notes, patreon: true };
+  // A key is stored: Remove whatever its pass says (on, below Plus's level, being checked, ended: Sol r3, P2-1), asked first.
+  const ask = standing === 'on' ? t('Remove Plus from this browser? Your Patreon membership stays as it is.') : t('Remove this key from this browser? Nothing changes on Patreon.');
+  const retry: PopAction[] = standing === 'checking' && m.unverified ? ['retry'] : [];
+  return { status: null, key: null, actions: ui.mode === 'confirm' ? ['remove-yes', 'remove-no'] : [...save, ...retry, 'remove'], confirm: ui.mode === 'confirm' ? ask : null, entry: false, notes, patreon: true };
 }
 
 /**
@@ -133,7 +134,7 @@ const LABELS: Record<PopAction, () => string> = {
 /** What the status pop-up works with: the membership, how it is drawn again and closed, what See what Plus adds opens, the clipboard, the key form. */
 export interface PopDeps {
   /** The membership; with a database also whether this tab takes keys, holds one it could not store, and Try again for it. */
-  member: Pick<Plus, 'state' | 'until' | 'key' | 'unverified' | 'forget' | 'retry' | 'subscribe'> & Partial<Pick<Plus, 'takesKeys' | 'unstored' | 'saveFailed' | 'keepAgain' | 'mode' | 'why' | 'pass' | 'unverifiedWhy'>>;
+  member: Pick<Plus, 'state' | 'until' | 'key' | 'unverified' | 'forget' | 'retry' | 'subscribe'> & Partial<Pick<Plus, 'takesKeys' | 'unstored' | 'saveFailed' | 'keepAgain' | 'mode' | 'why' | 'pass' | 'unverifiedWhy' | 'waitUntil'>>;
   /** Under the tiers: Patreon's login in place of the key (`popView`'s `patreon`), and the level of the pass in force (`plusEnt`). */
   tiers?: boolean;
   ent?: () => number;
@@ -161,7 +162,7 @@ export interface StatusPop {
 export function createStatusPop(deps: PopDeps): StatusPop {
   const member = deps.member, copy = deps.copy ?? (key => copyKey(key));
   let ui: PopUi = { mode: 'idle', revealed: null, removed: false };
-  let hint = '', hintFor: string | null = null, copiedUntil = 0, copies = 0, focusNext: string | null = null, gone = false;
+  let hint = '', hintFor: string | null = null, copiedUntil = 0, copies = 0, focusNext: string | null = null, gone = false, waitTimer = 0;
   let lastKey = member.key, entry: { kind: 'replace' | 'ended' | 'none'; form: KeyEntry } | null = null;
   const timers = new Set<number>();
   const later = (ms: number, run: () => void): void => { const id = window.setTimeout(() => { timers.delete(id); if (!gone) run(); }, ms); timers.add(id); };
@@ -226,8 +227,12 @@ export function createStatusPop(deps: PopDeps): StatusPop {
       parts.push(el('div', { class: 'pp-keybox' }, el('p', { class: 'pp-label', textContent: t('Your key') }), el('div', { class: 'pp-keyrow' }, box, reveal, copyButton),
         el('p', { class: 'pp-hint', role: 'status', textContent: hintFor === member.key ? hint : '' })));
     }
+    // Try again stays off until the wait the Worker named while Patreon could not be checked (Sol r3, P3-1); the pop-up is drawn again then.
+    const waiting = member.waitUntil ?? null;
+    window.clearTimeout(waitTimer); waitTimer = 0;
+    if (waiting !== null) waitTimer = window.setTimeout(() => { waitTimer = 0; if (!gone) redraw(); }, Math.max(0, waiting - Date.now()) + 50);
     const buttons = (list: PopAction[]): HTMLElement[] => list.map(action => {
-      const b = el('button', { type: 'button', class: `pp-small${action === 'remove-yes' ? ' danger' : ''}`, textContent: LABELS[action](), onclick: () => press(action) });
+      const b = el('button', { type: 'button', class: `pp-small${action === 'remove-yes' ? ' danger' : ''}`, textContent: LABELS[action](), disabled: action === 'retry' && waiting !== null, onclick: () => press(action) });
       b.dataset.focus = action;
       return b;
     });
@@ -271,7 +276,7 @@ export function createStatusPop(deps: PopDeps): StatusPop {
   return {
     build,
     focusFirst: body => { body.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true }); },
-    destroy: () => { gone = true; copies++; off(); offPatreon(); dropEntry(); for (const id of timers) window.clearTimeout(id); timers.clear(); },
+    destroy: () => { gone = true; copies++; off(); offPatreon(); dropEntry(); window.clearTimeout(waitTimer); for (const id of timers) window.clearTimeout(id); timers.clear(); },
   };
 }
 
@@ -296,11 +301,11 @@ function toggleStatus(anchor: HTMLElement): Panel | null {
 }
 
 /**
- * The toolbar's Plus button: a browser without a key gets the presentation of what Plus adds; one with a key, the status pop-up (`popView`).
- * Under the tiers a key below Plus's level counts as none. Only ever on the visitor's own press.
+ * The toolbar's Plus button: a browser without a key gets the presentation of what Plus adds; one with a key, the status pop-up (`popView`),
+ * under the tiers whatever the level of its pass (its Remove is there). Only ever on the visitor's own press.
  */
 export function pressPlus(anchor: HTMLElement): void {
-  if (plusButtonAction(plus().state, plusTiers() && plusEnt() < PLUS_ENT) === 'sheet') { seePlus(anchor); return; }
+  if (plusButtonAction(plus().state) === 'sheet') { seePlus(anchor); return; }
   toggleStatus(anchor);
 }
 
