@@ -31,8 +31,9 @@ settings, layouts, drawings and scripts stay in your browser. The site is a set 
 
 Two small services fill in what a browser cannot see on its own. One records history: BTC's order books, so the heatmap opens with the
 hours before you arrived, and the flow, liquidations and open interest of BTC and twenty more of the most traded coins. The other serves
-Hyperliquid's BTC liquidation levels. **Plus**, an optional paid part, pays for them. It opens the levels' history
-older than a week, the levels of profitable traders, and stop and take-profit levels; everything else is free.
+Hyperliquid's BTC liquidation levels. **Plus**, an optional paid part ($10 a month through Patreon), pays for them. It
+opens the levels' history older than a week, trader groups side by side, and where the +PnL traders opened their BTC
+positions, and how many are still open; everything else is free.
 
 On your own computer, the page can also use a local server that records up to a week of history to SQLite and serves the page.
 

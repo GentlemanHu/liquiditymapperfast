@@ -1,5 +1,7 @@
-// Plus is free for now (owner's decision, 2026-11-24; the pages say so since 2026-12-01): the Plus page says "Free for now" and offers nothing
-// to buy, activate or bring back, and the terms, privacy and refund pages and the guide's Plus section name no seller and say Plus is free.
+// Plus was free for now (owner's decision, 2026-11-24; the pages said so from 2026-12-01). At the launch of the tiers the pages a visitor reads
+// (the terms, privacy and refund pages, the Plus page's description, the guide's Plus section) say Plus is a membership on Patreon, which takes
+// its payments and refunds, and name no other seller. The app keeps its free-for-now words for the state without the tiers (PLUS_TIERS
+// false): the Plus page then says "Free for now" and offers nothing to buy, activate or bring back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,18 +15,36 @@ const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), 
 const visible = (html: string): string => html.replace(/<!--[\s\S]*?-->/g, '');
 const LEGAL = ['src/app/public/terms/index.html', 'src/app/public/privacy/index.html', 'src/app/public/refunds/index.html'];
 
-test('while Plus is free, the pages a visitor reads name no seller and say Plus is free for now', { skip: !PLUS_FREE }, () => {
+test('the pages a visitor reads say Plus is a membership on Patreon, which takes its payments and refunds, and name no other seller', { skip: !PLUS_FREE }, () => {
   for (const file of [...LEGAL, 'src/app/plus/index.html']) {
     const html = visible(read(file));
-    assert.ok(!/Paddle|Merchant of Record|seller of record/i.test(html), `${file} names a seller`);
-    assert.match(html, /free for now/i, `${file} says Plus is free for now`);
+    assert.ok(!/Paddle|Merchant of Record|seller of record/i.test(html), `${file} names another seller`);
+    assert.ok(!/free for now/i.test(html), `${file} still says Plus is free for now`);
+    assert.match(html, /Patreon/, `${file} names Patreon`);
   }
-  assert.ok(!/\$10|a month|renews|subscription/i.test(read('src/app/public/refunds/index.html')), 'the refund policy describes no payment');
+  const [terms, privacy, refunds] = LEGAL.map(file => visible(read(file))) as [string, string, string];
+  assert.match(terms, /Plus, the paid part, is a membership on Patreon/);
+  assert.match(terms, /<a href="https:\/\/www\.patreon\.com\/c\/KarlNiebuhr\/membership">/);
+  assert.match(terms, /Logging in with Patreon tells this site which Patreon account you use and whether its tier includes Plus\./);
+  assert.match(terms, /Patreon takes the payments for Plus, adds any tax that applies, and handles refunds under its own terms/);
+  // The rule the data credit's section points to ("as above") stays, as that section does.
+  assert.match(terms, /<li>Plus is for your own reading of the charts\. Copying its files in bulk, republishing them or building a service from them is not allowed\.<\/li>/);
+  assert.match(terms, /<h2 id="data-credit">Using the page's data in your own site or app<\/h2>/);
+  assert.match(refunds, /Patreon takes the payments and handles refunds under its own terms/);
+  assert.match(privacy, /a short-lived one on plus\.liquiditymapper\.com while you log in to Plus with Patreon/);
+  assert.match(privacy, /keeps a key derived from your Patreon user id, and the list of paying members as keyed hashes of their Patreon ids/);
+  assert.match(privacy, /It keeps no names, emails or payment details\./);
+  assert.match(privacy, /On patreon\.com, Patreon's own privacy policy applies\./);
+  assert.match(privacy, /<h2>What is counted<\/h2>/, 'what is counted stays');
+  // The date each page last changed: the launch's, written in on the day.
+  for (const file of LEGAL) assert.match(read(file), /last changed (\{LAUNCH DATE\}|\d{1,2} [A-Z][a-z]+ 20\d\d)</, file);
   const plus = SECTIONS.find(s => s.id === 'plus');
   assert.ok(plus, 'the guide keeps its Plus section (links point to its id)');
-  const words = `${plus.title} ${plus.blocks.map(b => (b as { text?: string }).text ?? '').join(' ')}`;
-  assert.ok(!/Paddle|checkout|seller|receipt|subscription|\block\b/i.test(words), 'the guide\'s Plus section describes no sale and no lock');
-  assert.match(words, /free for now/);
+  assert.equal(plus.title, 'Plus');
+  const words = plus.blocks.map(b => (b as { text?: string }).text ?? '').join(' ');
+  assert.match(words, /\$10 a month through Patreon/);
+  assert.match(words, /where the \+PnL traders opened their BTC positions, and how many are still open/);
+  assert.ok(!/free for now|Paddle|checkout|receipt/i.test(words), 'the guide\'s Plus section sells nothing but the membership');
 });
 
 test('while Plus is free without the tiers, the Plus page says "Free for now" and offers no price, key or receipt', () => {
