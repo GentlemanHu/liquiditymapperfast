@@ -15,7 +15,7 @@
  * The page cannot check a pass's signature (only the server can) and does not need to: it reads the expiry to know when to ask again, and the
  * server decides. A pass the server refuses is dropped and asked for again.
  */
-import { plusApi } from './config.ts';
+import { plusApi, plusTiers } from './config.ts';
 import { PAID_PREFIX, PlusDbUnavailable, SEED_KEY, SEED_SHAPE, plusDbIfAny, seedIn, type PlusDb } from './plus-db.ts';
 import { withTimeout } from './request-timeout.ts';
 
@@ -133,14 +133,16 @@ type Kept = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export const errorOf = (body: unknown): string => { const e = body && typeof body === 'object' ? (body as { error?: unknown }).error : null; return typeof e === 'string' ? e : ''; };
 /**
  * The server's refusal of a renewal that ends the membership here, as its reason: `not_active` (the subscription is not in good standing, or
- * the key was replaced: its `status` says which, '' without one); under the tiers (2026-12-02) `membership_ended` (a Patreon login whose
- * membership no longer holds a paying tier) and `replaced` (a Patreon key revoked or replaced: logging in again gives the new one). Null for any
- * other answer: a firewall's 403 says nothing of the membership, and a busy or unconfigured Worker's 503 keeps the pass.
+ * the key was replaced: its `status` says which, '' without one); and only under the tiers (2026-12-02) `membership_ended` (a Patreon login
+ * whose membership no longer holds a paying tier) and a bare `replaced` (a Patreon key revoked or replaced: logging in again gives the new
+ * one). Null for any other answer: a firewall's 403 says nothing of the membership, a busy or unconfigured Worker's 503 keeps the pass, and
+ * off the tiers the two new codes are answers like any other 403, as before them (Sol, review 2026-12-02).
  */
 const endedWhy = (answer: { status: number; body: unknown }): string | null => {
   if (answer.status !== 403) return null;
   const error = errorOf(answer.body);
-  return error === 'not_active' ? reason((answer.body as { status?: unknown }).status) : error === 'membership_ended' || error === 'replaced' ? error : null;
+  if (error === 'not_active') return reason((answer.body as { status?: unknown }).status);
+  return plusTiers() && (error === 'membership_ended' || error === 'replaced') ? error : null;
 };
 
 /** A request to the Plus server, given up by the caller (a key form closed) or after 20 s in every browser (`request-timeout.ts`). */
@@ -369,6 +371,11 @@ export class Plus {
   get key(): string | null { return this.#held?.key ?? null; }
   /** Whether a renewal is under way for the key held. */
   get renewing(): boolean { return this.#held !== null && this.#renewing === this.#held.key; }
+  /**
+   * When the pass held stops counting (`pass` gives it no longer): its end by the server's clock, less the margin a request needs; null without
+   * a pass. What is worked out from a pass (its level, liq-view.ts `compareLocked`) holds until then.
+   */
+  get passEnds(): number | null { const held = this.#held; return held && parsePass(held.pass) ? expOf(held.pass) - held.skew - MARGIN_MS : null; }
   /** Whether the last renewal could not reach the server (or found it busy or down): Plus could not be verified, the key may be fine. */
   get unverified(): boolean { return this.#unverified; }
   /**

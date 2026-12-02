@@ -3636,5 +3636,7 @@
  "Your key no longer opens Plus.": "이 키로는 더 이상 Plus를 쓸 수 없습니다.",
  "Remove Plus from this browser? Your Patreon membership stays as it is.": "이 브라우저에서 Plus를 삭제할까요? Patreon 멤버십은 그대로 유지됩니다.",
  "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Patreon을 통한 Plus: 청산 열에서 트레이더 그룹을 나란히 보기, 그리고 최근 {n}일 이전의 뎁스 패널 기록. 그 밖의 모든 것은 계속 무료입니다.",
- "The Patreon login expired. Log in again.": "Patreon 로그인이 만료되었습니다. 다시 로그인하세요."
+ "The Patreon login expired. Log in again.": "Patreon 로그인이 만료되었습니다. 다시 로그인하세요.",
+ "The login cannot start: this browser does not let the page keep data in this tab.": "로그인을 시작할 수 없습니다. 이 브라우저는 이 탭에서 페이지가 데이터를 저장하도록 허용하지 않습니다.",
+ "Plus is on in this tab only.": "Plus는 이 탭에서만 활성화되어 있습니다."
 }

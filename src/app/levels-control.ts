@@ -329,8 +329,13 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
 
   const sync = (): void => {
     // Under the comparison lock the control shows what is drawn (a saved split of traders as its left group, `lockedChoice`), as it shows the free
-    // view without Plus; the split chosen stays in the setting and its note says so (`lockedNote`).
-    const member = model.member(), shutNow = shut(), chosenNow = model.get(), saved = lockedChoice(chosenNow, shutNow), s = shownChoice(saved, member), on = LIQ_PARTS.filter(part => s[part]).length;
+    // view without Plus; the split chosen stays in the setting and its note says so (`lockedNote`). An opener that draws one series of its own
+    // whatever the split (the first Depth pane: everyone's, `depthView`; its `oneSeries` says so) is named as it draws: the split as chosen, its
+    // choices still locked (Sol, P2-9).
+    const member = model.member(), shutNow = shut(), chosenNow = model.get();
+    const chosenSplit = o.hideSplit ? 'none' : shownSplit(chosenNow, member), chosenPair = splitFor(chosenSplit, chosenNow) !== 'none' ? splitPair(chosenNow, true) : null;
+    const one = chosenPair && o.oneSeries ? o.oneSeries() : null;
+    const saved = one !== null ? chosenNow : lockedChoice(chosenNow, shutNow), s = shownChoice(saved, member), on = LIQ_PARTS.filter(part => s[part]).length;
     if (!shutNow) plusLine.hidden = true;
     for (const [part, { b, sw, lock, label }] of rows) {
       const locked = !member && !!lock, last = !locked && s[part] && on === 1;
@@ -371,7 +376,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       else { b.removeAttribute('role'); b.removeAttribute('aria-checked'); b.setAttribute('aria-pressed', String(chosen)); b.tabIndex = 0; }
       if (locked) b.setAttribute('aria-label', t('{name}, Plus required', { name: splitChoiceName(k) })); else b.removeAttribute('aria-label');
     }
-    const pair = drawnSplit !== 'none' ? splitPair(saved, true) : null, one = pair && o.oneSeries ? o.oneSeries() : null;
+    const pair = drawnSplit !== 'none' ? splitPair(saved, true) : null;
     const text = pair ? (one !== null ? levelsSummary(narrowView(pair)) : pairSummary(pair)) : levelsSummary(member ? s : FREE_VIEW);
     if (sum.textContent !== text) sum.textContent = text;
     kept.hidden = !heldBack(saved, member);

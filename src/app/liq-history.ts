@@ -615,8 +615,9 @@ export class LiqHistory {
         // Any day of a Plus family, and a free family's day before the boundary, goes with a pass when there is one. Without one: a day the
         // gate refused waits out its hold (then the newest of them is asked again, the rest staying closed); on sale a day before the
         // boundary is not asked for at all (the pane says it is closed, `closedBefore`); not on sale it is asked, and only the gate's
-        // refusal closes it.
-        const paid = family !== 'free' || day < real || day < refused;
+        // refusal closes it. Under the tiers (`windowed`) every family's days are told by the boundary and what the gate refused: a free day
+        // never waits in the paid queue nor goes with the pass or the link, a member's included (Sol, P2-6).
+        const paid = (family !== 'free' && !windowed) || day < real || day < refused;
         if (paid && pass !== null) { asks.push({ day, key: `day:${family}`, go: probe => this.#ensureDay(family, day, dayUrl, pass, index.edges, now, changed, probe) }); continue; }
         if (day < refused && day !== recheck) continue;
         if (day < real && onSale && day >= refused) continue;

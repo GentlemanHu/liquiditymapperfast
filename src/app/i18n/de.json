@@ -3822,5 +3822,7 @@
  "Your key no longer opens Plus.": "Dein Schlüssel schaltet Plus nicht mehr frei.",
  "Remove Plus from this browser? Your Patreon membership stays as it is.": "Plus aus diesem Browser entfernen? Deine Patreon-Mitgliedschaft bleibt, wie sie ist.",
  "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Plus über Patreon: Trader-Gruppen nebeneinander in der Liquidationsspalte und der Verlauf im Tiefe-Bereich vor den letzten {n} Tagen. Alles andere bleibt kostenlos.",
- "The Patreon login expired. Log in again.": "Die Anmeldung mit Patreon ist abgelaufen. Melde dich erneut an."
+ "The Patreon login expired. Log in again.": "Die Anmeldung mit Patreon ist abgelaufen. Melde dich erneut an.",
+ "The login cannot start: this browser does not let the page keep data in this tab.": "Die Anmeldung kann nicht starten: Dieser Browser lässt die Seite in diesem Tab keine Daten speichern.",
+ "Plus is on in this tab only.": "Plus ist nur in diesem Tab aktiv."
 }

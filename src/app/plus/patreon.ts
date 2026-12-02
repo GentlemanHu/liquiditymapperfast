@@ -6,13 +6,21 @@
  * named in the address): the Worker binds the login to this browser by a cookie of its own (HttpOnly, SameSite=Lax) that the start sets and the
  * callback and the claim require, so the claim is sent with this site's cookies (`claimPost`) to the same host, and lives 120 s.
  *
- * As the page loads it reads that fragment once and takes it out of the address at once (`history.replaceState`: a reload, a bookmark or a
- * copied address never carries it). It is taken only by the tab that started the login (the login-forcing defence: the press marks this tab in
- * `sessionStorage` for 15 minutes, `PATREON_STARTED`, and the way back uses the mark up); a fragment no login of this tab asked for is dropped
- * without a word. The claim is then traded for a key and a pass (`POST <PLUS_API>/patreon/claim {code}`, the Worker's grant, as a gift key's), kept
- * exactly as a key typed in is kept (`Plus.acceptIf`, once this tab's Plus database has settled). The Worker gives one stable key per Patreon
- * account, so every login, on every device, gives the same key; a claim whose pass carries no Plus level is said ("no Plus tier on this Patreon
- * account") and nothing is kept.
+ * The attempt (the login-forcing defence, Sol, review 2026-12-02): the press makes a random nonce, keeps it with the time in this tab's
+ * `sessionStorage` (`PATREON_STARTED`, for 15 minutes) and puts it in the return address as `?plus-login=<nonce>`. Where the marker cannot be
+ * kept, the login does not start and says why. On the way back the page takes the fragment and the nonce out of the address at once
+ * (`history.replaceState`: a reload, a bookmark or a copied address carries neither), as it loads and whenever a fragment of ours comes to a page
+ * already open (`hashchange`). Only a way back whose nonce is the pending attempt's goes on, and uses the attempt up; any other (a link carrying
+ * someone else's claim, a made-up "denied") is dropped without a word and leaves the pending attempt alone.
+ *
+ * What is left on purpose: a tab duplicated while its login is under way copies `sessionStorage`, and the Worker's cookie is the browser's, so
+ * the copy may finish that login instead of the tab that started it. It is the same person in the same browser, and the alternative, a login
+ * window opened by the press that hands the claim back to its opener, is not wanted (coordinator, 2026-12-02).
+ *
+ * The claim is then traded for a key and a pass (`POST <PLUS_API>/patreon/claim {code}`, the Worker's grant, or the contract's bare
+ * `{key, pass, ent, exp}`), kept exactly as a key typed in is kept (`Plus.acceptIf`, once this tab's Plus database has settled). The Worker gives
+ * one stable key per Patreon account, so every login, on every device, gives the same key; a claim whose pass carries no Plus level is said
+ * ("no Plus tier on this Patreon account") and nothing is kept.
  *
  * What came of it is held for the tab's life (`patreonOutcome`) and said in place, where the visitor looks: the Plus panel, the access card,
  * the Plus page's section. Nothing opens by itself (the owner's rule: Plus is shown only on the visitor's own click); the toolbar's Plus lamp
@@ -21,15 +29,26 @@
 import { el } from '../dom.ts';
 import { t } from '../i18n.ts';
 import { PLUS_API, PLUS_ENT, plusTiers } from './config.ts';
-import { entOf, errorOf, plus, readGrant, type Plus, type Post } from './pass.ts';
+import { entOf, errorOf, parsePass, plus, readGrant, type Plus, type Post } from './pass.ts';
 import { withTimeout } from './request-timeout.ts';
 import { cannotHere, offlineText, onText } from './key.ts';
 import { tierStanding, type TierStanding } from './tiers.ts';
 
-/** The page's address as Patreon's login comes back to it: without its fragment (the Worker drops one anyway). */
-export const returnAddress = (href: string): string => { const at = href.indexOf('#'); return at < 0 ? href : href.slice(0, at); };
-/** Where "Log in with Patreon" sends the browser: the Plus Worker's start, told where to come back. */
-export const patreonStartUrl = (api: string, href: string): string => `${api}/patreon/start?return=${encodeURIComponent(returnAddress(href))}`;
+/** The query parameter the return address carries the attempt's nonce in. */
+export const ATTEMPT_PARAM = 'plus-login';
+/**
+ * The page's address as Patreon's login comes back to it: without its fragment (the Worker drops one anyway), and with the attempt's nonce
+ * where one is given.
+ */
+export function returnAddress(href: string, nonce?: string): string {
+  const at = href.indexOf('#'), bare = at < 0 ? href : href.slice(0, at);
+  if (!nonce) return bare;
+  const url = new URL(bare);
+  url.searchParams.set(ATTEMPT_PARAM, nonce);
+  return url.href;
+}
+/** Where "Log in with Patreon" sends the browser: the Plus Worker's start, told where to come back (with the attempt's nonce). */
+export const patreonStartUrl = (api: string, href: string, nonce?: string): string => `${api}/patreon/start?return=${encodeURIComponent(returnAddress(href, nonce))}`;
 
 /**
  * What the fragment says on the way back from Patreon: a claim, the visitor's no, the Worker's failure (`failed`), a fragment of ours that is
@@ -45,35 +64,61 @@ export function readReturn(hash: string): PatreonReturn {
   return null;
 }
 
-/** Where a tab marks that it started a Patreon login: `sessionStorage`, this tab's alone, kept across the trip to Patreon and back. */
+/** Where a tab keeps the login it started: `sessionStorage`, this tab's alone, kept across the trip to Patreon and back (`{at, nonce}`). */
 export const PATREON_STARTED = 'lmf.plus.patreon';
 /** A way back is taken only this long after the login was started in this tab (a clock a minute behind still counts). */
 const STARTED_FOR_MS = 15 * 60_000, CLOCK_BACK_MS = 60_000;
 export type Session = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const session = (): Session | null => { try { return typeof sessionStorage === 'undefined' ? null : sessionStorage; } catch { return null; } };
-/** This tab started a login at `now` (the press of "Log in with Patreon"). A browser that keeps nothing here takes no way back. */
-function markStarted(store: Session | null, now: number): void { try { store?.setItem(PATREON_STARTED, String(now)); } catch { /* not kept: no claim is taken */ } }
-/** Whether this tab started a login within the last 15 minutes; the mark is used up either way. */
-function startedHere(store: Session | null, now: number): boolean {
+/** A new attempt's nonce: 16 random bytes in base64url. */
+function newNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+/** This tab started the login `attempt`: whether the marker was kept (read back as written); a browser that keeps nothing here starts none. */
+function markStarted(store: Session | null, attempt: { at: number; nonce: string }): boolean {
   if (!store) return false;
-  let at = Number.NaN;
-  try { at = Number(store.getItem(PATREON_STARTED)); store.removeItem(PATREON_STARTED); } catch { return false; }
-  return Number.isFinite(at) && at > 0 && now - at >= -CLOCK_BACK_MS && now - at <= STARTED_FOR_MS;
+  try { const text = JSON.stringify(attempt); store.setItem(PATREON_STARTED, text); return store.getItem(PATREON_STARTED) === text; } catch { return false; }
+}
+/**
+ * Whether a way back carrying `nonce` is this tab's pending attempt (started within the last 15 minutes): then the attempt is used up. Any other
+ * way back leaves a pending attempt alone; one past its time, or a marker that is not an attempt, is let go.
+ */
+function attemptFor(store: Session | null, nonce: string | null, now: number): boolean {
+  if (!store) return false;
+  let mark: unknown;
+  try { mark = JSON.parse(store.getItem(PATREON_STARTED) ?? 'null'); } catch { mark = undefined; }
+  if (mark === null) return false;
+  const o = mark && typeof mark === 'object' ? mark as { at?: unknown; nonce?: unknown } : null;
+  const live = !!o && typeof o.at === 'number' && typeof o.nonce === 'string' && now - o.at >= -CLOCK_BACK_MS && now - o.at <= STARTED_FOR_MS;
+  if (!live) { try { store.removeItem(PATREON_STARTED); } catch { /* it goes with the tab */ } return false; }
+  if (!nonce || o.nonce !== nonce) return false;
+  try { store.removeItem(PATREON_STARTED); } catch { return false; }
+  return true;
 }
 
 /** The address and the history the return is read from and taken out of (the browser's, or a test's). */
 export interface ReturnHost { location: Pick<Location, 'hash' | 'pathname' | 'search'>; history: Pick<History, 'replaceState' | 'state'> }
-let taken = false;
 /**
- * The return, read once per page: a fragment of ours is taken out of the address at once, whatever it says (the rest of the address kept, the
- * history entry replaced, not added); any other fragment (`#guide/…`) is left alone. Null after the first call, and when nothing of ours is there.
+ * A fragment of ours taken out of the address, whatever it says, with the attempt's nonce beside it (the rest of the address kept as it was,
+ * the history entry replaced, not added); any other fragment (`#guide/…`) is left alone. What it said, and the nonce it came with.
  */
+function readBack(host: ReturnHost): { said: PatreonReturn; nonce: string | null } {
+  const said = readReturn(host.location.hash);
+  if (!said) return { said: null, nonce: null };
+  const query = new URLSearchParams(host.location.search), nonce = query.get(ATTEMPT_PARAM);
+  let search = host.location.search;
+  if (nonce !== null) { query.delete(ATTEMPT_PARAM); const rest = query.toString(); search = rest ? `?${rest}` : ''; }
+  try { host.history.replaceState(host.history.state, '', `${host.location.pathname}${search}`); } catch { /* the address keeps it; it is taken once all the same */ }
+  return { said, nonce };
+}
+let taken = false, listening = false;
+/** The return as the page loads, read once per page: null after the first call, and when nothing of ours is there. */
 export function takeReturn(host: ReturnHost): PatreonReturn {
   if (taken) return null;
   taken = true;
-  const said = readReturn(host.location.hash);
-  if (said) { try { host.history.replaceState(host.history.state, '', `${host.location.pathname}${host.location.search}`); } catch { /* the address keeps it; it is read once all the same */ } }
-  return said;
+  return readBack(host).said;
 }
 /** For tests: the next `takeReturn` reads the address again. */
 export function resetReturnForTests(): void { taken = false; }
@@ -84,11 +129,13 @@ export type PatreonOutcome = { kind: 'claiming' } | { kind: 'ok'; kept: boolean 
 /**
  * The Worker's answer to a claim, checked as a gift key's grant is (`readGrant`: the pass, the paid end, whether it renews, the server's clock),
  * with the key it gives (shaped as a key typed in) and the level the pass itself carries: what every Plus check reads, never the answer's word
- * beside it.
+ * beside it. The contract's answer is `{key, pass, ent, exp}` alone: without a paid end the pass's own expiry stands in (Sol, P1).
  */
 export interface Claimed { key: string; pass: string; ent: number; until: number; renews?: boolean; now?: number }
 export function readClaim(raw: unknown): Claimed | null {
-  const grant = readGrant(raw);
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>, ends = parsePass(o.pass)?.exp;
+  const grant = readGrant(raw) ?? (ends === undefined ? null : readGrant({ ...o, until: ends }));
   if (!grant?.key || /\s/.test(grant.key)) return null;
   return { key: grant.key, pass: grant.pass, ent: entOf(grant.pass), until: grant.until, ...(grant.renews !== undefined ? { renews: grant.renews } : {}), ...(grant.now !== undefined ? { now: grant.now } : {}) };
 }
@@ -107,8 +154,13 @@ export const claimPost: Post = (url, body, given) => withTimeout(async signal =>
 /** The level the answer states (`ent`), for an answer without a key: 0 says the account has no Plus tier. */
 const levelSaid = (body: unknown): number | null => { const e = body && typeof body === 'object' ? (body as { ent?: unknown }).ent : undefined; return typeof e === 'number' && Number.isFinite(e) ? e : null; };
 const loginFailed = (): string => t('The Patreon login could not be finished. Log in again.');
-/** A claim the Worker no longer knows (403 `invalid_claim`: used, unknown or past its 120 s), right after the way back: the login expired. */
+/**
+ * A claim the Worker no longer takes (403 `invalid_claim`: used, unknown, past its 120 s, or from another browser than the one that started
+ * it), right after the way back: the login expired.
+ */
 const loginExpired = (): string => t('The Patreon login expired. Log in again.');
+/** Said where the attempt's marker cannot be kept in this tab: the login would come back to a page that could not take it, so it does not start. */
+const cannotStart = (): string => t('The login cannot start: this browser does not let the page keep data in this tab.');
 
 /** What `claimPatreon` may be given instead of the page's own: the server, its address (`PLUS_API` otherwise), the membership, who is told of payments settled, the wait. */
 export interface ClaimDeps {
@@ -116,18 +168,20 @@ export interface ClaimDeps {
   member?: Pick<Plus, 'acceptIf' | 'generation' | 'mode' | 'subscribe'> & Partial<Pick<Plus, 'capture'>>;
   /** The payments a key taken settled (the Plus page's records), as `activateKey` tells them. */
   settled?: (ids: readonly string[]) => void;
-  /** How long a tab whose Plus database is still opening is waited for (ms). */
+  /** How long a tab whose Plus database is still opening (or not ready) is waited for (ms). */
   wait?: number;
   /** The wait before the one retry the Worker's busy storage asks for (tests give their own). */
   pause?: (ms: number) => Promise<void>;
 }
-/** This tab's Plus database settled (its mode no longer `opening`), or `wait` ms passed: a claim is taken by a tab that can keep it. */
+/** Whether this tab's Plus database is still on its way: opening, or not ready (marked, its open slower than the first wait: Sol, P2-4). */
+const pending = (member: Pick<Plus, 'mode'>): boolean => member.mode === 'opening' || member.mode === 'notready';
+/** This tab's Plus database settled (`pending` no more), or `wait` ms passed: a claim is taken by a tab that can keep it. */
 function settledMode(member: Pick<Plus, 'mode' | 'subscribe'>, wait: number): Promise<void> {
-  if (member.mode !== 'opening') return Promise.resolve();
+  if (!pending(member)) return Promise.resolve();
   return new Promise(resolve => {
     let off = (): void => {}, timer: ReturnType<typeof setTimeout> | undefined;
     const done = (): void => { if (timer !== undefined) clearTimeout(timer); off(); resolve(); };
-    off = member.subscribe(() => { if (member.mode !== 'opening') done(); });
+    off = member.subscribe(() => { if (!pending(member)) done(); });
     timer = setTimeout(done, wait);
   });
 }
@@ -175,33 +229,47 @@ function setOutcome(next: PatreonOutcome | null): void { outcome = next; for (co
 /** For tests: no login in this tab. */
 export function resetPatreonForTests(): void { outcome = null; taken = false; }
 
+/** What the way back may be given instead of the page's own: the address, this tab's storage and the clock, beside the claim's. */
+export type WayBackDeps = ClaimDeps & { host?: ReturnHost; session?: Session | null; now?: () => number };
 /**
- * The page loaded (main.ts, the Plus page): under the tiers the way back from Patreon is read once, its fragment taken out of the address at
- * once, and, where this tab started the login (`startedHere`), the claim traded for a key; a way back this tab did not ask for is dropped
- * without a word. Nothing is shown by itself: what came of it waits for the visitor to look (`patreonOutcome`). Off the tiers nothing is read
- * and the address is left as it is. The promise ends when the claim is answered (tests wait for it).
+ * A way back from Patreon, as the page loads or when a fragment of ours comes to a page already open: the fragment and the nonce taken out of
+ * the address at once, then, only where its nonce is this tab's pending attempt (`attemptFor`), what it says done: the claim traded for a key,
+ * or the visitor's no or the Worker's failure said. Anything else is dropped without a word. The promise ends when the claim is answered.
  */
-export function takePatreonReturn(deps: ClaimDeps & { host?: ReturnHost; session?: Session | null; now?: () => number } = {}): Promise<void> {
-  if (!plusTiers()) return Promise.resolve();
-  const host = deps.host ?? (typeof location === 'undefined' || typeof history === 'undefined' ? null : { location, history });
-  const said = host ? takeReturn(host) : null;
+export function takeWayBack(host: ReturnHost, deps: WayBackDeps = {}): Promise<void> {
+  const { said, nonce } = readBack(host);
   if (!said) return Promise.resolve();
-  // The login-forcing defence: a link carrying someone else's claim (or a made-up "denied") changes nothing and says nothing here.
-  if (!startedHere(deps.session === undefined ? session() : deps.session, (deps.now ?? Date.now)())) return Promise.resolve();
+  if (!attemptFor(deps.session === undefined ? session() : deps.session, nonce, (deps.now ?? Date.now)())) return Promise.resolve();
   if (said.kind === 'denied') { setOutcome({ kind: 'denied' }); return Promise.resolve(); }
   if (said.kind === 'failed' || said.kind === 'bad') { setOutcome({ kind: 'error', text: loginFailed() }); return Promise.resolve(); }
   setOutcome({ kind: 'claiming' });
   return claimPatreon(said.code, deps).then(next => { setOutcome(next); }, () => { setOutcome({ kind: 'error', text: loginFailed() }); });
 }
+/**
+ * The page loaded (main.ts, the Plus page): under the tiers the way back from Patreon is read once (`takeWayBack`), and from then on a fragment
+ * of ours that comes to the open page (`hashchange`) is taken out of the address the same way. Nothing is shown by itself: what came of it waits
+ * for the visitor to look (`patreonOutcome`). Off the tiers nothing is read and the address is left as it is.
+ */
+export function takePatreonReturn(deps: WayBackDeps = {}): Promise<void> {
+  if (!plusTiers()) return Promise.resolve();
+  const host = deps.host ?? (typeof location === 'undefined' || typeof history === 'undefined' ? null : { location, history });
+  if (!host) return Promise.resolve();
+  if (!listening && !deps.host && typeof addEventListener === 'function') { listening = true; addEventListener('hashchange', () => { void takeWayBack(host, deps); }); }
+  if (taken) return Promise.resolve();
+  taken = true;
+  return takeWayBack(host, deps);
+}
 
 /**
- * "Log in with Patreon": this tab marked as the one that started it (`PATREON_STARTED`), then to the Worker's start, which sends the browser to
- * Patreon and back here. Only ever on the visitor's own press.
+ * "Log in with Patreon": a new attempt (its nonce) kept in this tab (`PATREON_STARTED`), then to the Worker's start with the nonce in the
+ * return address. Where the attempt cannot be kept the login does not start, and that is said where the press was made. Only ever on the
+ * visitor's own press. Whether it went.
  */
-export function startPatreon(go: (url: string) => void = url => { location.assign(url); }, href: string = location.href, api: string = PLUS_API, store: Session | null = session(), now: number = Date.now()): void {
+export function startPatreon(go: (url: string) => void = url => { location.assign(url); }, href: string = location.href, api: string = PLUS_API, store: Session | null = session(), now: number = Date.now(), nonce: string = newNonce()): boolean {
   setOutcome(null);
-  markStarted(store, now);
-  go(patreonStartUrl(api, href));
+  if (!markStarted(store, { at: now, nonce })) { setOutcome({ kind: 'error', text: cannotStart() }); return false; }
+  go(patreonStartUrl(api, href, nonce));
+  return true;
 }
 
 /** What the login says and offers. */
@@ -210,16 +278,19 @@ export interface PatreonView {
   status: { tone: 'ok' | 'checking' | 'error' | 'plain'; text: string } | null;
   /** What this tab's last login came to (being finished, cancelled, no Plus tier, why not), or null. */
   said: { tone: 'checking' | 'error' | 'plain'; text: string } | null;
-  /** Whether "Log in with Patreon" is offered: not while Plus is on or being checked, nor while a login is being finished. */
+  /**
+   * Whether "Log in with Patreon" is offered: whenever no pass of Plus's level is in force and no login is being finished, an old key being
+   * checked or failing to renew included (Sol, P2-5).
+   */
   login: boolean;
 }
 /**
  * The login's view from where the membership stands (`tierStanding`: a key whose pass has no Plus level reads as no Plus) and the last login.
  * No date is said: Patreon does not tell how long a member has paid for, and the Worker's paid end is only the pass's (a day at most), so
- * "until tomorrow" would read as Plus ending tomorrow.
+ * "until tomorrow" would read as Plus ending tomorrow. A membership this browser could not keep (`unstored`) says it holds in this tab only.
  */
-export function patreonView(m: { standing: TierStanding; why: string; unverified: boolean }, last: PatreonOutcome | null): PatreonView {
-  const status: PatreonView['status'] = m.standing === 'on' ? { tone: 'ok', text: onText(null) }
+export function patreonView(m: { standing: TierStanding; why: string; unverified: boolean; unstored?: boolean }, last: PatreonOutcome | null): PatreonView {
+  const status: PatreonView['status'] = m.standing === 'on' ? { tone: 'ok', text: m.unstored ? t('Plus is on in this tab only.') : onText(null) }
     : m.standing === 'below' ? { tone: 'plain', text: t('Your key no longer opens Plus.') }
       : m.standing === 'ended' ? { tone: 'plain', text: m.why === 'membership_ended' ? t('Your Patreon membership no longer includes Plus.') : t('Plus has ended in this browser. Everything free stays.') }
         : m.standing === 'checking' ? (m.unverified ? { tone: 'error', text: offlineText() } : { tone: 'checking', text: t('Checking Plus with the server…') })
@@ -228,13 +299,17 @@ export function patreonView(m: { standing: TierStanding; why: string; unverified
     : last?.kind === 'none' ? { tone: 'plain', text: t('No Plus tier on this Patreon account.') }
       : last?.kind === 'denied' ? { tone: 'plain', text: t('Patreon login cancelled.') }
         : last?.kind === 'error' ? { tone: 'error', text: last.text } : null;
-  return { status, said, login: m.standing !== 'on' && m.standing !== 'checking' && last?.kind !== 'claiming' };
+  return { status, said, login: m.standing !== 'on' && last?.kind !== 'claiming' };
 }
 /** Where this browser stands under the tiers now: its membership and the level of its pass. */
 export const patreonStanding = (member: Pick<Plus, 'state' | 'pass'> = plus()): TierStanding => tierStanding(member.state, entOf(member.pass()));
-/** The login's view for this browser now (the membership's fields a test's stand-in lacks read as none). */
-export function patreonNow(member: Pick<Plus, 'state' | 'pass'> & Partial<Pick<Plus, 'why' | 'unverified'>> = plus()): PatreonView {
-  return patreonView({ standing: patreonStanding(member), why: member.why ?? '', unverified: member.unverified ?? false }, outcome);
+/**
+ * The login's view for this browser now (the membership's fields a test's stand-in lacks read as none). Plus is on in this tab only where the
+ * membership could not be stored: the database's overlay, or a login whose key the browser would not keep.
+ */
+export function patreonNow(member: Pick<Plus, 'state' | 'pass'> & Partial<Pick<Plus, 'why' | 'unverified' | 'unstored'>> = plus()): PatreonView {
+  const unstored = member.unstored === true || (outcome?.kind === 'ok' && !outcome.kept);
+  return patreonView({ standing: patreonStanding(member), why: member.why ?? '', unverified: member.unverified ?? false, unstored }, outcome);
 }
 
 /**

@@ -3816,5 +3816,7 @@
  "Your key no longer opens Plus.": "Anahtarınız artık Plus'ı açmıyor.",
  "Remove Plus from this browser? Your Patreon membership stays as it is.": "Plus bu tarayıcıdan kaldırılsın mı? Patreon üyeliğiniz olduğu gibi kalır.",
  "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Patreon üzerinden Plus: tasfiye sütununda yan yana trader grupları ve Derinlik panelinin son {n} günden önceki geçmişi. Geri kalan her şey ücretsiz kalır.",
- "The Patreon login expired. Log in again.": "Patreon ile girişin süresi doldu. Yeniden giriş yapın."
+ "The Patreon login expired. Log in again.": "Patreon ile girişin süresi doldu. Yeniden giriş yapın.",
+ "The login cannot start: this browser does not let the page keep data in this tab.": "Giriş başlatılamıyor: bu tarayıcı sayfanın bu sekmede veri saklamasına izin vermiyor.",
+ "Plus is on in this tab only.": "Plus yalnızca bu sekmede etkin."
 }

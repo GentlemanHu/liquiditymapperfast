@@ -31,7 +31,7 @@ import { firstDepthSetup, type DepthSetup } from '../depth-setup.ts';
 import { depthName } from '../depth-copies.ts';
 import { depthUnderSplit, ordersAbsent, readFailed } from '../liq-words.ts';
 import { wrapText } from '../text-fit.ts';
-import { FREE_DAYS } from '../plus/config.ts';
+import { DAY_MS, FREE_DAYS, plusTiers } from '../plus/config.ts';
 import { DEPTH_HISTORY_ACCESS } from '../plus/tiers.ts';
 import { plus } from '../plus/pass.ts';
 import { togglePlus } from '../plus/panel.ts';
@@ -522,7 +522,9 @@ export class DepthPane extends TimePane {
     // for this view and these bands (the rollups have bands of their own: `#liqSeries`).
     const reach = this.#liqReach, bands = bandsOf(setup.bands('liq')), view = viewKey(setup.view()), drawn = this.#liqDrawn;
     const radii = drawn?.key === `${view}|${bands.join(',')}` ? drawn.radii : reach === null ? bands : bands.filter(r => r <= reach * (1 + 1e-9));
-    return depthHeldKey('liq', [], radii, view);
+    // Under the tiers, where the history is closed now (the rollups' wide views close nothing): a snapshot of another cutoff is not summed.
+    const cutoff = plusTiers() && !this.#history.shape(setup.view()).wide ? this.#history.closedBefore(Date.now()) : null;
+    return depthHeldKey('liq', [], radii, view, cutoff);
   }
   /** Why the liquidation levels have nothing to sum up, or '': another coin, or every band beyond the history's reach. */
   rangeEmpty(coin: string): string {
@@ -677,6 +679,7 @@ export class DepthPane extends TimePane {
     // On a phone the source stays in the row and the rest waits behind the key (pane-tune.ts); on a desktop the venues fold last.
     this.#tune = addTune(this.head, [this.#venues.root, group, scale, bell, table], name, { fold: true });
     this.#lock.onclick = () => { togglePlus(this.#lock); };
+    this.#armDay();
     this.root.append(this.#lock);
     // A pass that comes or goes opens or closes the older days: the series is built again from what may now be read.
     this.#offPlus = plus().subscribe(() => { this.#history.accessChanged(); this.#liq = null; this.invalidate(); this.rangeStale(); });
@@ -690,9 +693,21 @@ export class DepthPane extends TimePane {
   destroy(): void {
     if (levelsOpen(this.#levelsButton)) closeLevels(false);
     this.#panel?.close();
-    this.#offPlus(); depthHistoryListeners.delete(this.#onHistory);
+    this.#offPlus(); depthHistoryListeners.delete(this.#onHistory); window.clearTimeout(this.#dayTimer); this.#dayTimer = 0;
     this.#tune?.dispose(); this.#card.remove(); this.#venues.close();
     this.dispose();
+  }
+  /** Under the tiers, the timer that wakes the pane at the next UTC midnight, when the free days move. */
+  #dayTimer = 0;
+  /**
+   * Under the tiers the free days end at UTC midnight: the pane draws again then and its Range summary is read again, a hidden pane's included,
+   * which its key then says is of another cutoff (Sol, P2-7). Off the tiers nothing is armed.
+   */
+  #armDay(): void {
+    window.clearTimeout(this.#dayTimer); this.#dayTimer = 0;
+    if (!plusTiers()) return;
+    const now = Date.now(), next = Math.floor(now / DAY_MS) * DAY_MS + DAY_MS + 1_000;
+    this.#dayTimer = window.setTimeout(() => { this.#dayTimer = 0; this.#liq = null; this.invalidate(); this.rangeStale(); this.#armDay(); }, next - now);
   }
   /** The lock at the near end of the closed stretch, under the header and inside the plot; out of sight when nothing in view is closed. */
   #placeLock(): void {
@@ -922,12 +937,14 @@ export class DepthPane extends TimePane {
       const was = this.#held, rows = liqHeld ? liqHeld.rows : null;
       // Liquidation levels: a rebuild for a view that moved (following live, every frame) says the same until its snapshots, bands or whole minutes
       // of its span change.
-      const sameLiq = (): boolean => !!was && !!rows && !!was.rows && was.source === 'liq' && was.key === depthHeldKey('liq', [], s.radii, liqHeld ? viewKey(liqHeld.view) : '') && was.rows.length === rows.length && rows.every((r, i) => r === was.rows![i])
+      // Under the tiers the snapshot's key carries where its history was closed (`depthHeldKey`'s cutoff), as the pane's `rangeKey` does now.
+      const cutoff = plusTiers() && liqHeld && Number.isFinite(liqHeld.closedTo) ? liqHeld.closedTo : null;
+      const sameLiq = (): boolean => !!was && !!rows && !!was.rows && was.source === 'liq' && was.key === depthHeldKey('liq', [], s.radii, liqHeld ? viewKey(liqHeld.view) : '', cutoff) && was.rows.length === rows.length && rows.every((r, i) => r === was.rows![i])
         && was.radii.join(',') === s.radii.join(',') && Math.floor(was.t0 / MINUTE) === Math.floor(s.t0 / MINUTE) && Math.floor(was.t1 / MINUTE) === Math.floor(s.t1 / MINUTE)
         && was.t1 >= pageNow() && (was.ordersAbsent ?? false) === (liqHeld?.absent ?? false) && (was.closedBefore ?? -Infinity) === (liqHeld ? liqHeld.closedTo : -Infinity);
       if (!was || (was.bid !== s.answer.bid && !sameLiq()) || was.coins !== coins || was.focus !== top || was.coin !== coin) {
         const ids = liqHeld ? [] : (this.#series?.ids ?? []);
-        this.#publish({ key: depthHeldKey(liqHeld ? 'liq' : 'book', ids, s.radii, liqHeld ? viewKey(liqHeld.view) : ''), source: liqHeld ? 'liq' : 'book', ids, t0: s.t0, t1: s.t1, w: s.w, radii: s.radii,
+        this.#publish({ key: depthHeldKey(liqHeld ? 'liq' : 'book', ids, s.radii, liqHeld ? viewKey(liqHeld.view) : '', cutoff), source: liqHeld ? 'liq' : 'book', ids, t0: s.t0, t1: s.t1, w: s.w, radii: s.radii,
           bid: s.answer.bid, ask: s.answer.ask, bidCoin: s.answer.bidCoin, askCoin: s.answer.askCoin, present: liqHeld ? null : s.answer.present ?? null,
           centred: liqHeld ? null : s.answer.centred ?? null, stepMs: liqHeld ? 0 : s.answer.stepMs ?? MINUTE, answeredAt: liqHeld ? Infinity : this.#series?.answeredAt ?? 0,
           rows, buckets: liqHeld ? liqHeld.idx : null, omitted: liqHeld ? liqHeld.omitted : [], coins, coin, focus: top, ...(liqHeld?.closed ? { closedFrom: liqHeld.closed.from, closedTo: liqHeld.closed.to } : {}), ...(liqHeld && Number.isFinite(liqHeld.closedTo) ? { closedBefore: liqHeld.closedTo } : {}),

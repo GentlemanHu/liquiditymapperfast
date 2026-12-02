@@ -3636,5 +3636,7 @@
  "Your key no longer opens Plus.": "お使いのキーでは Plus を使えなくなりました。",
  "Remove Plus from this browser? Your Patreon membership stays as it is.": "このブラウザーから Plus を削除しますか？Patreon のメンバーシップはそのままです。",
  "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Plus（Patreon 経由）：清算レベル列でトレーダーグループを並べて表示、そして直近 {n} 日間より前のデプスパネルの履歴。それ以外はすべて無料のままです。",
- "The Patreon login expired. Log in again.": "Patreon でのログインの有効期限が切れました。もう一度ログインしてください。"
+ "The Patreon login expired. Log in again.": "Patreon でのログインの有効期限が切れました。もう一度ログインしてください。",
+ "The login cannot start: this browser does not let the page keep data in this tab.": "ログインを開始できません。このブラウザーでは、このタブにページがデータを保存できません。",
+ "Plus is on in this tab only.": "Plus はこのタブでのみ有効です。"
 }
