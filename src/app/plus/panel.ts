@@ -239,6 +239,9 @@ export function createStatusPop(deps: PopDeps): StatusPop {
       entry = { kind: want, form };
     }
     entry?.form.refresh?.();
+    // Under the tiers Patreon's login stands where the key form stood, Remove's question included (where Plus stands stays said while it asks;
+    // its button keeps the keyboard through a redraw: `data-focus`).
+    if (view.patreon) parts.push(patreonBox(patreonNow({ state: member.state, unverified: member.unverified, why: member.why ?? '', pass: () => member.pass?.() ?? null })));
     if (view.confirm) {
       const id = 'pp-confirm-text';
       const box = el('div', { class: 'pp-confirm', role: 'group' }, el('p', { id, textContent: view.confirm }), el('div', { class: 'pp-actions' }, ...buttons(view.actions)));
@@ -248,8 +251,6 @@ export function createStatusPop(deps: PopDeps): StatusPop {
       parts.push(el('div', { class: 'pp-replace' }, entry.form.root, el('div', { class: 'pp-actions' }, ...buttons(view.actions))));
     } else {
       if (entry) parts.push(entry.form.root);
-      // Under the tiers Patreon's login stands where the key form stood (its button keeps the keyboard through a redraw: `data-focus`).
-      if (view.patreon) parts.push(patreonBox(patreonNow({ state: member.state, unverified: member.unverified, why: member.why ?? '', pass: () => member.pass?.() ?? null })));
       if (view.actions.length) parts.push(el('div', { class: 'pp-actions' }, ...buttons(view.actions)));
     }
     const see = el('button', { type: 'button', class: 'pp-see', onclick: () => { deps.close(); deps.see(); } }, el('span', { textContent: t('See what Plus adds') }), el('span', { class: 'pp-arrow', ariaHidden: 'true', textContent: '→' }));

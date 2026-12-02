@@ -9,8 +9,11 @@ import ts from 'typescript';
 import { DAY_MS, PLUS_ENT, PLUS_FREE, PLUS_TIERS, freeFrom, plusOnSale, plusPlaced, plusTiers, setPlusFreeForTests, setPlusTiersForTests } from '../src/app/plus/config.ts';
 import { Plus, entOf, plus, plusEnt, type Post } from '../src/app/plus/pass.ts';
 import { DEPTH_HISTORY_ACCESS, depthHistoryPass, plusLit, tierStanding } from '../src/app/plus/tiers.ts';
-import { PATREON_STARTED, claimPatreon, patreonOutcome, patreonStartUrl, patreonView, readClaim, readReturn, resetPatreonForTests, returnAddress, startPatreon, takePatreonReturn, takeReturn, type ReturnHost, type Session } from '../src/app/plus/patreon.ts';
-import { plusButtonAction, popView } from '../src/app/plus/panel.ts';
+import { PATREON_STARTED, claimPatreon, patreonBox, patreonOutcome, patreonStartUrl, patreonView, readClaim, readReturn, resetPatreonForTests, returnAddress, startPatreon, takePatreonReturn, takeReturn, type ReturnHost, type Session } from '../src/app/plus/patreon.ts';
+import { createStatusPop, plusButtonAction, popView } from '../src/app/plus/panel.ts';
+import { closeSheet, openSheet } from '../src/app/plus/sheet.ts';
+import { LiqPane } from '../src/app/panes/liq-pane.ts';
+import { Store, initialState } from '../src/app/store.ts';
 import { readLiqLevels, type LiqLevelSettings } from '../src/app/liq-url.ts';
 import { chosenSplit, compareLocked, depthView, liveDepthView, liveSplit, liveView, lockedChoice, lockedNote } from '../src/app/liq-view.ts';
 import { chipState, lockedCell, phoneColumns, phoneSplit, pressWhat, pressWho } from '../src/app/liq-chips.ts';
@@ -532,4 +535,108 @@ test('the toolbar holds the Plus button where Plus is placed (sold, or the tiers
   reset(); assert.equal(plusPlaced(), false);
   setPlusTiersForTests(true); assert.equal(plusPlaced(), true);
   reset();
+});
+
+/** A membership as the pop-up and the sheet read it, with the pass it holds (of level `ent`, or none), and its listeners. */
+function member(state: 'none' | 'on' | 'checking' | 'ended', ent: number | null, why = '') {
+  const listeners = new Set<() => void>(), pass = ent === null ? null : passWith('patreon:4821193:0', Date.now() + 23 * HOUR, ent);
+  return { state, until: null as number | null, key: ent === null ? null : PATREON_KEY, unverified: false, why, forgot: 0,
+    pass: () => state === 'on' ? pass : null, forget() { this.forgot++; }, retry() {}, subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; } };
+}
+
+test('Patreon\'s login drawn: a button that starts the login on its press, no field to type a key in', () => {
+  const done = new FakePage().install();
+  try {
+    let started = 0;
+    const box = patreonBox(patreonView({ standing: 'none', why: '', unverified: false }, { kind: 'denied' }), { start: () => { started++; }, id: 'plus-patreon-login' }) as unknown as FakeElement;
+    const go = box.querySelector('.pt-login')!;
+    assert.equal(go.textContent, 'Log in with Patreon'); assert.equal(go.id, 'plus-patreon-login'); assert.equal(go.dataset.focus, 'pt-login');
+    assert.equal(box.querySelector('input'), null); assert.equal(box.querySelector('form'), null);
+    assert.equal(box.querySelector('.pt-said')!.textContent, 'Patreon login cancelled.');
+    assert.equal(started, 0, 'nothing starts by itself');
+    go.click();
+    assert.equal(started, 1);
+    const on = patreonBox(patreonView({ standing: 'on', why: '', unverified: false }, null)) as unknown as FakeElement;
+    assert.equal(on.querySelector('.pt-login'), null, 'no login while Plus is on'); assert.equal(on.querySelector('.pt-status')!.textContent, 'Plus is on in this browser.');
+  } finally { done(); }
+});
+
+test('the Plus panel under the tiers: Patreon\'s login where the key was, no key shown or typed; Remove asks while Plus stays said', () => {
+  const page = new FakePage(), done = page.install();
+  try {
+    const mount = (m: ReturnType<typeof member>, ent: number): { body: FakeElement; destroy(): void } => {
+      const body = new FakeElement('DIV'); page.body.append(body);
+      const pop = createStatusPop({ member: m as never, redraw: () => { body.replaceChildren(); pop.build(body as unknown as HTMLElement); }, close: () => {}, see: () => {}, tiers: true, ent: () => ent });
+      pop.build(body as unknown as HTMLElement);
+      return { body, destroy: () => { pop.destroy(); body.remove(); } };
+    };
+    // No key, a gift key (no level), an ended Patreon membership: the login, never a key field.
+    for (const [m, ent, said] of [[member('none', null), 0, null], [member('on', 0), 0, 'Your key no longer opens Plus.'], [member('ended', null, 'membership_ended'), 0, 'Your Patreon membership no longer includes Plus.']] as const) {
+      const { body, destroy } = mount(m, ent);
+      assert.ok(body.querySelector('.pt-login'), `${m.state}: the login`);
+      assert.equal(body.querySelector('.key-in'), null); assert.equal(body.querySelector('.pp-key'), null); assert.equal(body.querySelector('input'), null);
+      assert.equal(body.querySelector('.pt-status')?.textContent ?? null, said);
+      destroy();
+    }
+    // Plus on (level 10): no login, no key; Remove asks, and while it asks where Plus stands is still said.
+    const m = member('on', 10), { body, destroy } = mount(m, 10);
+    assert.equal(body.querySelector('.pt-login'), null); assert.equal(body.querySelector('.pp-key'), null);
+    assert.equal(body.querySelector('.pt-status')!.textContent, 'Plus is on in this browser.');
+    body.querySelector('[data-focus="remove"]')!.click();
+    assert.equal(body.querySelector('.pp-confirm p')!.textContent, 'Remove Plus from this browser? Your Patreon membership stays as it is.');
+    assert.equal(body.querySelector('.pt-status')!.textContent, 'Plus is on in this browser.', 'still said while Remove asks');
+    body.querySelector('[data-focus="remove-yes"]')!.click();
+    assert.equal(m.forgot, 1);
+    destroy();
+  } finally { done(); }
+});
+
+test('the presentation under the tiers: its access card holds Patreon\'s login (no key form), and its button says Get Plus', () => {
+  reset(); setPlusTiersForTests(true);
+  const page = new FakePage(), done = page.install(), saved = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('null', { status: 404 })) as typeof fetch;
+  try {
+    const opener = new FakeElement('BUTTON'); page.body.append(opener);
+    openSheet(opener as unknown as HTMLElement, member('none', null) as never);
+    const access = page.body.querySelector('.px-access')!;
+    assert.equal(access.querySelector('.key-form'), null, 'no key form'); assert.equal(access.querySelector('.key-in'), null);
+    assert.ok(access.querySelector('.pt-login'), 'the login');
+    assert.equal(page.body.querySelector('.px-cta')!.textContent, 'Get Plus');
+    assert.ok(!access.textContent.includes('Gift keys'), 'no word of gift keys');
+    closeSheet();
+    // Plus on (level 10): the card says so, with no date.
+    openSheet(opener as unknown as HTMLElement, member('on', 10) as never);
+    const on = page.body.querySelector('.px-access')!;
+    assert.equal(on.querySelector('.pt-login'), null); assert.ok(on.textContent.includes('Plus is on in this browser.')); assert.ok(!on.textContent.includes('until'));
+    closeSheet();
+    // A gift key's pass reads as no Plus: the login again.
+    openSheet(opener as unknown as HTMLElement, member('on', null) as never);
+    assert.ok(page.body.querySelector('.px-access')!.querySelector('.pt-login'));
+  } finally { closeSheet(); globalThis.fetch = saved; done(); reset(); }
+});
+
+test('the phone\'s Liq tab under the lock: a split cell changes nothing and says why, with its link; the split cells carry the mark, Liq | Stops does not', () => {
+  reset(); setPlusTiersForTests(true);
+  const page = new FakePage(), done = page.install();
+  const g = globalThis as unknown as Record<string, unknown>, savedObserver = g.ResizeObserver, proto = FakeElement.prototype as unknown as { getContext?: () => unknown };
+  const ctx: unknown = new Proxy(function () { /* draws nothing */ }, { get: (_t, k) => k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : ctx, apply: () => ctx, set: () => true });
+  g.ResizeObserver = class { observe(): void { /* sized once */ } disconnect(): void { /* nothing held */ } };
+  proto.getContext = () => ctx;
+  try {
+    const store = new Store(initialState());
+    store.set({ liqLevels: { ...store.state.liqLevels, liq: true, stops: false, takes: false, group: 'all', split: 'none' } });
+    const parent = new FakeElement('DIV'); page.body.append(parent);
+    new LiqPane(parent as never, store, { liqLevels: {} } as never);
+    const cell = (k: string): FakeElement => parent.querySelector(`[data-cell="${k}"]`)!, line = parent.querySelector('.liq-plus-line')!;
+    for (const k of ['groups', 'pnl', 'cohorts']) { assert.ok(cell(k).classList.contains('locked'), `${k}: locked`); assert.equal(cell(k).querySelector('.liq-lock')!.hidden, false); }
+    for (const k of ['all', 'profitable', 'losing']) assert.ok(!cell(k).classList.contains('locked'), `${k}: free`);
+    assert.ok(!parent.querySelector('[data-chip="kinds"]')!.classList.contains('locked'), 'Liq | Stops is free');
+    const before = JSON.stringify(store.state.liqLevels);
+    assert.equal(line.hidden, true);
+    cell('pnl').click();
+    assert.equal(JSON.stringify(store.state.liqLevels), before, 'nothing changed');
+    assert.equal(line.hidden, false); assert.equal(line.textContent, 'Comparing trader groups side by side is part of Plus. See what Plus adds');
+    parent.querySelector('[data-chip="kinds"]')!.click();
+    assert.equal(store.state.liqLevels.split, 'kinds', 'Liq | Stops is chosen'); assert.equal(line.hidden, true, 'and the line goes');
+  } finally { delete proto.getContext; g.ResizeObserver = savedObserver; done(); reset(); }
 });

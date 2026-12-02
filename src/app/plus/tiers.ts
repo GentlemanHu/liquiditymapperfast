@@ -28,9 +28,12 @@ export const plusLit = (): boolean => plusTiers() ? plusEnt() >= PLUS_ENT : plus
  * whole history publicly). Else the membership's (the old Paddle states).
  */
 export function depthHistoryPass(now: number): string | null {
-  if (plusTiers()) { const pass = plus().pass(now); return entOf(pass) >= PLUS_ENT ? pass : null; }
+  if (plusTiers()) { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }
   return plusFree() ? FREE_PASS : plus().pass(now);
 }
+/** The level of the last pass read (the Depth pane asks for its pass every frame: one pass, one reading). */
+let read: { pass: string; ent: number } | null = null;
+const levelOf = (pass: string): number => { if (read?.pass !== pass) read = { pass, ent: entOf(pass) }; return read.ent; };
 /**
  * Who reads which days of the Depth pane's history (liq-history.ts `LiqAccess`). Under the tiers, Plus is offered (through Patreon), so the page
  * closes the days before the free ones by itself, as it did while Plus was on sale, and the gate's refusal still closes a day a skewed clock

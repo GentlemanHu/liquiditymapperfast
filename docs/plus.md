@@ -288,7 +288,8 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   holding the mark goes on (it is used up); any other drops the fragment without a word, so a link carrying someone else's claim logs nobody
   in. It then waits for this tab's Plus database, POSTs `{code}` to `/patreon/claim` (once more after a 503 `storage`), and keeps the Worker's
   grant as a gift key's is kept (`Plus.acceptIf`). A claim whose pass is below level 10 keeps nothing ("No Plus tier on this Patreon account").
-  What came of it is said where the visitor looks (the panel, the presentation's access card, the Plus page); nothing opens by itself.
+  What came of it is said where the visitor looks (the panel, the presentation's access card, the Plus page); nothing opens by itself, and no
+  date is said (the Worker's paid end is only the pass's, a day at most).
 - **The renewal.** A Patreon key renews as any key; 403 `membership_ended` or `replaced` ends Plus here (the login is offered again); a 503
   (`busy`, `patreon_not_configured`) keeps the pass and asks again later.
 - **The comparison lock** (`liq-view.ts` `compareLocked`). Below level 10 the splits of traders (`groups`, `pnl`, `cohorts`) carry the Plus
