@@ -286,8 +286,11 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   `<PLUS_API>/patreon/start?return=<this address without its fragment>`. On the way back the page reads `#plus-claim=<code>`,
   `#plus-patreon=denied` or `#plus-patreon=error` once and takes it out of the address (`history.replaceState`) before anything else. Only a tab
   holding the mark goes on (it is used up); any other drops the fragment without a word, so a link carrying someone else's claim logs nobody
-  in. It then waits for this tab's Plus database, POSTs `{code}` to `/patreon/claim` (once more after a 503 `storage`), and keeps the Worker's
-  grant as a gift key's is kept (`Plus.acceptIf`). A claim whose pass is below level 10 keeps nothing ("No Plus tier on this Patreon account").
+  in. It then waits for this tab's Plus database, POSTs `{code}` to `/patreon/claim` with this site's cookies (`credentials: 'include'`: the
+  Worker binds the login to the browser by its own HttpOnly, SameSite=Lax cookie, set by the start and required by the callback and the claim;
+  a claim lives 120 s), once more after a 503 `storage`, and keeps the Worker's grant as a gift key's is kept (`Plus.acceptIf`). The start and
+  the claim always go to `PLUS_API` itself, never to a stand-in named by `?plus=`. A 403 `invalid_claim` says the login expired; a claim whose
+  pass is below level 10 keeps nothing ("No Plus tier on this Patreon account").
   What came of it is said where the visitor looks (the panel, the presentation's access card, the Plus page); nothing opens by itself, and no
   date is said (the Worker's paid end is only the pass's, a day at most).
 - **The renewal.** A Patreon key renews as any key; 403 `membership_ended` or `replaced` ends Plus here (the login is offered again); a 503

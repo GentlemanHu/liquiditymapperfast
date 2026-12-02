@@ -3635,5 +3635,6 @@
  "Your Patreon membership no longer includes Plus.": "Patreon 멤버십에 더 이상 Plus가 포함되지 않습니다.",
  "Your key no longer opens Plus.": "이 키로는 더 이상 Plus를 쓸 수 없습니다.",
  "Remove Plus from this browser? Your Patreon membership stays as it is.": "이 브라우저에서 Plus를 삭제할까요? Patreon 멤버십은 그대로 유지됩니다.",
- "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Patreon을 통한 Plus: 청산 열에서 트레이더 그룹을 나란히 보기, 그리고 최근 {n}일 이전의 뎁스 패널 기록. 그 밖의 모든 것은 계속 무료입니다."
+ "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Patreon을 통한 Plus: 청산 열에서 트레이더 그룹을 나란히 보기, 그리고 최근 {n}일 이전의 뎁스 패널 기록. 그 밖의 모든 것은 계속 무료입니다.",
+ "The Patreon login expired. Log in again.": "Patreon 로그인이 만료되었습니다. 다시 로그인하세요."
 }

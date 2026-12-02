@@ -1,13 +1,15 @@
 /**
  * Plus through Patreon (the tiers, `PLUS_TIERS`, contract of 2026-12-02). "Log in with Patreon" (the Plus panel, the presentation's access card,
- * the Plus page) sends the browser to the Plus Worker, `<plusApi>/patreon/start?return=<this address without its fragment>`, which sends it to
+ * the Plus page) sends the browser to the Plus Worker, `<PLUS_API>/patreon/start?return=<this address without its fragment>`, which sends it to
  * Patreon and back here with a one-time claim in the fragment (`#plus-claim=<code>`), or `#plus-patreon=denied` when the visitor said no
- * (`#plus-patreon=error` when the Worker could not finish).
+ * (`#plus-patreon=error` when the Worker could not finish). Always the Worker's own host (`PLUS_API`, plus.liquiditymapper.com, never a stand-in
+ * named in the address): the Worker binds the login to this browser by a cookie of its own (HttpOnly, SameSite=Lax) that the start sets and the
+ * callback and the claim require, so the claim is sent with this site's cookies (`claimPost`) to the same host, and lives 120 s.
  *
  * As the page loads it reads that fragment once and takes it out of the address at once (`history.replaceState`: a reload, a bookmark or a
  * copied address never carries it). It is taken only by the tab that started the login (the login-forcing defence: the press marks this tab in
  * `sessionStorage` for 15 minutes, `PATREON_STARTED`, and the way back uses the mark up); a fragment no login of this tab asked for is dropped
- * without a word. The claim is then traded for a key and a pass (`POST <plusApi>/patreon/claim {code}`, the Worker's grant, as a gift key's), kept
+ * without a word. The claim is then traded for a key and a pass (`POST <PLUS_API>/patreon/claim {code}`, the Worker's grant, as a gift key's), kept
  * exactly as a key typed in is kept (`Plus.acceptIf`, once this tab's Plus database has settled). The Worker gives one stable key per Patreon
  * account, so every login, on every device, gives the same key; a claim whose pass carries no Plus level is said ("no Plus tier on this Patreon
  * account") and nothing is kept.
@@ -18,8 +20,9 @@
  */
 import { el } from '../dom.ts';
 import { t } from '../i18n.ts';
-import { PLUS_ENT, plusApi, plusTiers } from './config.ts';
-import { entOf, errorOf, plus, readGrant, webPost, type Plus, type Post } from './pass.ts';
+import { PLUS_API, PLUS_ENT, plusTiers } from './config.ts';
+import { entOf, errorOf, plus, readGrant, type Plus, type Post } from './pass.ts';
+import { withTimeout } from './request-timeout.ts';
 import { cannotHere, offlineText, onText } from './key.ts';
 import { tierStanding, type TierStanding } from './tiers.ts';
 
@@ -89,11 +92,25 @@ export function readClaim(raw: unknown): Claimed | null {
   if (!grant?.key || /\s/.test(grant.key)) return null;
   return { key: grant.key, pass: grant.pass, ent: entOf(grant.pass), until: grant.until, ...(grant.renews !== undefined ? { renews: grant.renews } : {}), ...(grant.now !== undefined ? { now: grant.now } : {}) };
 }
+/**
+ * The claim's request: as `webPost` (JSON, never cached, given up after 20 s) but with this site's cookies for the Plus server (`credentials:
+ * 'include'`): the Worker's login cookie on plus.liquiditymapper.com binds the claim to the browser that started the login, and a request from
+ * liquiditymapper.com is of the same site, so its SameSite=Lax cookie goes. Every other request to the Plus server stays without them.
+ */
+export const claimPost: Post = (url, body, given) => withTimeout(async signal => {
+  const answer = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store', credentials: 'include', signal });
+  let parsed: unknown = null;
+  try { parsed = await answer.json(); } catch (error) { if (signal.aborted) throw signal.reason ?? error; /* an answer without a JSON body says enough with its status */ }
+  const wait = Number(answer.headers.get('retry-after'));
+  return { status: answer.status, body: parsed, ...(Number.isFinite(wait) && wait > 0 ? { retryAfter: wait } : {}) };
+}, given);
 /** The level the answer states (`ent`), for an answer without a key: 0 says the account has no Plus tier. */
 const levelSaid = (body: unknown): number | null => { const e = body && typeof body === 'object' ? (body as { ent?: unknown }).ent : undefined; return typeof e === 'number' && Number.isFinite(e) ? e : null; };
 const loginFailed = (): string => t('The Patreon login could not be finished. Log in again.');
+/** A claim the Worker no longer knows (403 `invalid_claim`: used, unknown or past its 120 s), right after the way back: the login expired. */
+const loginExpired = (): string => t('The Patreon login expired. Log in again.');
 
-/** What `claimPatreon` may be given instead of the page's own: the server, its address, the membership, who is told of payments settled, the wait. */
+/** What `claimPatreon` may be given instead of the page's own: the server, its address (`PLUS_API` otherwise), the membership, who is told of payments settled, the wait. */
 export interface ClaimDeps {
   post?: Post; api?: () => string;
   member?: Pick<Plus, 'acceptIf' | 'generation' | 'mode' | 'subscribe'> & Partial<Pick<Plus, 'capture'>>;
@@ -124,7 +141,7 @@ export async function claimPatreon(code: string, deps: ClaimDeps = {}): Promise<
   const began = member.capture ? member.capture() : member.generation();
   const generation = typeof began === 'number' ? began : await began;
   if (generation === null) return { kind: 'error', text: cannotHere() };
-  const ask = async (): Promise<Awaited<ReturnType<Post>> | null> => { try { return await (deps.post ?? webPost)(`${(deps.api ?? plusApi)()}/patreon/claim`, { code }); } catch { return null; } };
+  const ask = async (): Promise<Awaited<ReturnType<Post>> | null> => { try { return await (deps.post ?? claimPost)(`${deps.api?.() ?? PLUS_API}/patreon/claim`, { code }); } catch { return null; } };
   let answer = await ask();
   // The Worker's storage was busy (503 `storage`, Retry-After 5): asked once more after the wait it named, at most 10 s.
   if (answer?.status === 503 && errorOf(answer.body) === 'storage') {
@@ -133,6 +150,7 @@ export async function claimPatreon(code: string, deps: ClaimDeps = {}): Promise<
   }
   if (!answer || answer.status !== 200) {
     if (answer?.status === 429) return { kind: 'error', text: answer.retryAfter ? t('Too many tries. Try again in {n} min.', { n: Math.max(1, Math.ceil(answer.retryAfter / 60)) }) : t('Too many tries. Try again later.') };
+    if (answer?.status === 403 && errorOf(answer.body) === 'invalid_claim') return { kind: 'error', text: loginExpired() };
     return { kind: 'error', text: loginFailed() };
   }
   const claimed = readClaim(answer.body);
@@ -180,7 +198,7 @@ export function takePatreonReturn(deps: ClaimDeps & { host?: ReturnHost; session
  * "Log in with Patreon": this tab marked as the one that started it (`PATREON_STARTED`), then to the Worker's start, which sends the browser to
  * Patreon and back here. Only ever on the visitor's own press.
  */
-export function startPatreon(go: (url: string) => void = url => { location.assign(url); }, href: string = location.href, api: string = plusApi(), store: Session | null = session(), now: number = Date.now()): void {
+export function startPatreon(go: (url: string) => void = url => { location.assign(url); }, href: string = location.href, api: string = PLUS_API, store: Session | null = session(), now: number = Date.now()): void {
   setOutcome(null);
   markStarted(store, now);
   go(patreonStartUrl(api, href));

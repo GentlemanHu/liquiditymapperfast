@@ -3635,5 +3635,6 @@
  "Your Patreon membership no longer includes Plus.": "你的 Patreon 会员资格已不再包含 Plus。",
  "Your key no longer opens Plus.": "你的密钥已无法解锁 Plus。",
  "Remove Plus from this browser? Your Patreon membership stays as it is.": "要从此浏览器中移除 Plus 吗？你的 Patreon 会员资格保持不变。",
- "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Plus（通过 Patreon）：在强平栏中并排比较交易者分组，以及深度面板中最近 {n} 天之前的历史。其余一切仍然免费。"
+ "Plus, through Patreon: trader groups side by side in the liquidation column, and the Depth pane's history before the last {n} days. Everything else stays free.": "Plus（通过 Patreon）：在强平栏中并排比较交易者分组，以及深度面板中最近 {n} 天之前的历史。其余一切仍然免费。",
+ "The Patreon login expired. Log in again.": "Patreon 登录已过期。请重新登录。"
 }

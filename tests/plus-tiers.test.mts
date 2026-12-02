@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
-import { DAY_MS, PLUS_ENT, PLUS_FREE, PLUS_TIERS, freeFrom, plusOnSale, plusPlaced, plusTiers, setPlusFreeForTests, setPlusTiersForTests } from '../src/app/plus/config.ts';
+import { DAY_MS, PLUS_API, PLUS_ENT, PLUS_FREE, PLUS_TIERS, freeFrom, plusOnSale, plusPlaced, plusTiers, setPlusFreeForTests, setPlusTiersForTests } from '../src/app/plus/config.ts';
 import { Plus, entOf, plus, plusEnt, type Post } from '../src/app/plus/pass.ts';
 import { DEPTH_HISTORY_ACCESS, depthHistoryPass, plusLit, tierStanding } from '../src/app/plus/tiers.ts';
-import { PATREON_STARTED, claimPatreon, patreonBox, patreonOutcome, patreonStartUrl, patreonView, readClaim, readReturn, resetPatreonForTests, returnAddress, startPatreon, takePatreonReturn, takeReturn, type ReturnHost, type Session } from '../src/app/plus/patreon.ts';
+import { PATREON_STARTED, claimPatreon, claimPost, patreonBox, patreonOutcome, patreonStartUrl, patreonView, readClaim, readReturn, resetPatreonForTests, returnAddress, startPatreon, takePatreonReturn, takeReturn, type ReturnHost, type Session } from '../src/app/plus/patreon.ts';
 import { createStatusPop, plusButtonAction, popView } from '../src/app/plus/panel.ts';
 import { closeSheet, openSheet } from '../src/app/plus/sheet.ts';
 import { LiqPane } from '../src/app/panes/liq-pane.ts';
@@ -193,7 +193,7 @@ test('a claim is POSTed once and kept exactly as a key typed in; no Plus tier, a
     assert.equal(z.m.key, KEY_A, 'the key held before stays');
   }
   const failed = 'The Patreon login could not be finished. Log in again.';
-  for (const [answer, said] of [[{ status: 403, body: { error: 'invalid_claim' } }, failed], [{ status: 400, body: { error: 'bad_request' } }, failed], [{ status: 503, body: { error: 'patreon_not_configured' } }, failed], [null, failed],
+  for (const [answer, said] of [[{ status: 403, body: { error: 'invalid_claim' } }, 'The Patreon login expired. Log in again.'], [{ status: 400, body: { error: 'bad_request' } }, failed], [{ status: 503, body: { error: 'patreon_not_configured' } }, failed], [null, failed],
     [{ status: 200, body: { key: 'short', pass: 'x' } }, failed], [{ status: 429, body: null, retryAfter: 120 }, 'Too many tries. Try again in 2 min.'], [{ status: 429, body: null }, 'Too many tries. Try again later.']] as const) {
     const f = plain(() => answer);
     assert.deepEqual(await claimPatreon(code, { member: f.m, post: f.post }), { kind: 'error', text: said });
@@ -639,4 +639,33 @@ test('the phone\'s Liq tab under the lock: a split cell changes nothing and says
     parent.querySelector('[data-chip="kinds"]')!.click();
     assert.equal(store.state.liqLevels.split, 'kinds', 'Liq | Stops is chosen'); assert.equal(line.hidden, true, 'and the line goes');
   } finally { delete proto.getContext; g.ResizeObserver = savedObserver; done(); reset(); }
+});
+
+test('the claim goes to the Worker\'s own host with this site\'s cookies (the login\'s cookie binds it); the login starts there too, never on a stand-in', async () => {
+  const saved = globalThis.fetch, seen: { url: string; init: RequestInit | undefined }[] = [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    seen.push({ url: String(input), init });
+    return new Response(JSON.stringify({ error: 'invalid_claim' }), { status: 403, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    const answer = await claimPost(`${PLUS_API}/patreon/claim`, { code: 'abcdefghijklmnopqrstuvwxyz' });
+    assert.deepEqual(answer, { status: 403, body: { error: 'invalid_claim' } });
+    const init = seen[0]!.init!;
+    assert.equal(seen[0]!.url, 'https://plus.liquiditymapper.com/v1/patreon/claim');
+    assert.equal(init.method, 'POST'); assert.equal(init.credentials, 'include', 'the Worker\'s SameSite=Lax cookie goes (liquiditymapper.com is the same site)');
+    assert.equal(init.cache, 'no-store'); assert.equal(new Headers(init.headers).get('content-type'), 'application/json'); assert.equal(init.body, JSON.stringify({ code: 'abcdefghijklmnopqrstuvwxyz' }));
+    // claimPatreon's own request: that host, those cookies, and the expired claim said as such.
+    seen.length = 0;
+    const { m } = plain(() => null);
+    assert.deepEqual(await claimPatreon('abcdefghijklmnopqrstuvwxyz', { member: m }), { kind: 'error', text: 'The Patreon login expired. Log in again.' });
+    assert.equal(seen.length, 1); assert.equal(seen[0]!.url, `${PLUS_API}/patreon/claim`); assert.equal(seen[0]!.init?.credentials, 'include');
+  } finally { globalThis.fetch = saved; }
+  // The start, by default, is the Worker's own host, and nothing in this module asks for the stand-in an address may name (`?plus=`).
+  const went: string[] = [];
+  startPatreon(url => { went.push(url); }, 'https://liquiditymapper.com/?coin=ETH', undefined, null, Date.now());
+  assert.deepEqual(went, ['https://plus.liquiditymapper.com/v1/patreon/start?return=https%3A%2F%2Fliquiditymapper.com%2F%3Fcoin%3DETH']);
+  assert.equal(PLUS_API, 'https://plus.liquiditymapper.com/v1');
+  assert.ok(!/plusApi\(/.test(fs.readFileSync('src/app/plus/patreon.ts', 'utf8')), 'no stand-in host for the login');
+  // Every other request to the Plus server stays without cookies.
+  assert.ok(!/credentials/.test(fs.readFileSync('src/app/plus/pass.ts', 'utf8')), 'renewals and the key form send none');
 });
