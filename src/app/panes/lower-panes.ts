@@ -523,7 +523,7 @@ export class DepthPane extends TimePane {
     const reach = this.#liqReach, bands = bandsOf(setup.bands('liq')), view = viewKey(setup.view()), drawn = this.#liqDrawn;
     const radii = drawn?.key === `${view}|${bands.join(',')}` ? drawn.radii : reach === null ? bands : bands.filter(r => r <= reach * (1 + 1e-9));
     // Under the tiers, where the history is closed now (the rollups' wide views close nothing): a snapshot of another cutoff is not summed.
-    const cutoff = plusTiers() && !this.#history.shape(setup.view()).wide ? this.#history.closedBefore(Date.now()) : null;
+    const cutoff = plusTiers() && !this.#history.shape().wide ? this.#history.closedBefore(Date.now()) : null;
     return depthHeldKey('liq', [], radii, view, cutoff);
   }
   /** Why the liquidation levels have nothing to sum up, or '': another coin, or every band beyond the history's reach. */

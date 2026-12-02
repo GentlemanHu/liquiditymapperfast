@@ -846,7 +846,7 @@ test('a Depth snapshot under the tiers carries its cutoff: one drawn before Plus
   const lines = new DepthRangeSummary().lines({ t0, t1: now, p0: null, p1: null } as never, held, false, depthHeldKey('liq', [], R, view, t0), now);
   assert.ok(lines.some(l => l.key === 'dp-stale'), 'a hidden pane\'s snapshot of another cutoff is said to be stale, not summed');
   const pane = fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8');
-  assert.match(pane, /const cutoff = plusTiers\(\) && !this\.#history\.shape\(setup\.view\(\)\)\.wide \? this\.#history\.closedBefore\(Date\.now\(\)\) : null;\r?\n\s+return depthHeldKey\('liq', \[\], radii, view, cutoff\);/, 'the pane\'s key: the cutoff now');
+  assert.match(pane, /const cutoff = plusTiers\(\) && !this\.#history\.shape\(\)\.wide \? this\.#history\.closedBefore\(Date\.now\(\)\) : null;\r?\n\s+return depthHeldKey\('liq', \[\], radii, view, cutoff\);/, 'the pane\'s key: the cutoff now');
   assert.match(pane, /key: depthHeldKey\(liqHeld \? 'liq' : 'book', ids, s\.radii, liqHeld \? viewKey\(liqHeld\.view\) : '', cutoff\)/, 'the snapshot\'s: the cutoff it was drawn with');
   assert.match(pane, /this\.#dayTimer = window\.setTimeout\(\(\) => \{ this\.#dayTimer = 0; this\.#liq = null; this\.invalidate\(\); this\.rangeStale\(\); this\.#armDay\(\); \}, next - now\);/, 'read again at UTC midnight');
   assert.match(pane, /this\.#offPlus = plus\(\)\.subscribe\(\(\) => \{ this\.#history\.accessChanged\(\); this\.#liq = null; this\.invalidate\(\); this\.rangeStale\(\); \}\);/, 'and when the membership changes');
