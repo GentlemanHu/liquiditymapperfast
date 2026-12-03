@@ -768,7 +768,11 @@ test('one hit test for hover and click: half-open at the 6-hour boundaries, toda
   // One list for both: the click reads the bars the last paint gave the hover.
   assert.match(pane, /const bars = days\.flatMap\(d => d\.bars\), scale = countScale\(bars, v\.t0, v\.t1\);\s+this\.#bars = bars;/);
   assert.match(pane, /hovered = hv && hv\.source === 'positions' \? blockAt\(bars, hv\.t, now\)/);
-  assert.match(pane, /const hit = blockAt\(this\.#bars, this\.view\.tOf\(x, this\.plotW\), pageNow\(\)\)/);
+  // And the pointer read as the hover reads it (TimePane's pointermove): nothing left of the plot, the plot's right edge over the axis.
+  assert.match(pane, /const hit = x < 0 \? null : blockAt\(this\.#bars, this\.view\.tOf\(Math\.min\(x, this\.plotW\), this\.plotW\), pageNow\(\)\)/);
+  const lower = fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8');
+  assert.match(lower, /if \(x < 0\) \{ this\.store\.set\(\{ hover: null \}\); return; \}/);
+  assert.match(lower, /hover: \{ t: this\.view\.tOf\(Math\.min\(x, this\.plotW\), this\.plotW\), price: null, y, source \}/);
   assert.doesNotMatch(pane, /#drawn/, 'no second list of its own');
   assert.doesNotMatch(pane, /x >= d\.x0 - 1/, 'no widened box of its own');
 });

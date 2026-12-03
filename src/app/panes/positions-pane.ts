@@ -59,7 +59,8 @@ export class PositionsPane extends TimePane {
     this.canvas.addEventListener('click', e => {
       if (this.rangeGesture) return;
       const x = e.clientX - this.canvas.getBoundingClientRect().left - leftGutter(this.store.state);
-      const hit = blockAt(this.#bars, this.view.tOf(x, this.plotW), pageNow());
+      // The pointer read as the hover reads it (TimePane): nothing left of the plot, the plot's right edge over the count axis.
+      const hit = x < 0 ? null : blockAt(this.#bars, this.view.tOf(Math.min(x, this.plotW), this.plotW), pageNow());
       this.#pin(hit && hit.start !== this.#pinned ? hit.start : null);
     });
     document.addEventListener('keydown', e => {
