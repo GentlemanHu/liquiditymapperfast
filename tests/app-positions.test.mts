@@ -649,6 +649,11 @@ test('a linked 404 whose pass went meanwhile asks for no new link and falls back
   await assert.rejects(read(positionsUrls(LEVELS)!.index, PASS, false));
   assert.deepEqual(reads, [[`${LINK_A}plus/btc/positions-index.json`, null]], 'the one linked read, and no bearer fallback');
   assert.deepEqual(asks, [PASS], 'no new link asked for');
+  // The page's reader is the guarded one: the source's default fetch rechecks its own pass before each send, and the page gives it no other.
+  const src = fs.readFileSync('src/app/positions/source.ts', 'utf8'), main = fs.readFileSync('src/app/main.ts', 'utf8');
+  assert.match(src, /this\.#fetch = deps\.fetch \?\? linkedPositionsFetch\(dataLink\(\), positionsRead, \(\) => this\.#deps\.pass\(this\.#now\(\)\)\);/);
+  const pageSource = /new PositionsSource\(\{[^\n]*\}\)/.exec(main)?.[0] ?? '';
+  assert.ok(pageSource.includes('pass:') && !/\bfetch\s*:/.test(pageSource), pageSource);
 });
 
 test('a positions file is read for at most its size before it is parsed: past it the body is cut off and the read answers 413, asked again ten minutes later', async () => {
@@ -706,6 +711,13 @@ test('a sealed day is taken only as a pair of one snapshot, and a dot outside it
   const parsed = parseDots(body)!;
   assert.equal(parsed.n, before.n); assert.equal(parsed.skipped, before.skipped + 2, 'the next midnight and the minute before the day, both left out');
   assert.ok(parsed.t[0]! >= start && parsed.t[parsed.n - 1]! < start + DAY_MS);
+  // What the budget counts is what is held: the columns as long as the dots kept, in time order (as here) or put in order.
+  const lengths = (d: typeof parsed): number[] => [d.t.length, d.price.length, d.usd.length, d.side.length, d.group.length];
+  assert.ok(parsed.n < body.rows.length);
+  assert.deepEqual(lengths(parsed), new Array(5).fill(parsed.n), 'rows left out hold no room');
+  body.rows.unshift(body.rows.pop()!, body.rows.pop()!, body.rows[body.rows.length - 1]!);
+  const unordered = parseDots(body)!;
+  assert.equal(unordered.n, before.n + 1); assert.deepEqual(lengths(unordered), new Array(5).fill(unordered.n));
 });
 
 test('today\'s pair: two snapshots\' files wait the 30 s floor, and a refusal from either file hands the pass back', async () => {
@@ -753,8 +765,11 @@ test('one hit test for hover and click: half-open at the 6-hour boundaries, toda
   assert.equal(blockAt(bars, 6 * H + 30 * 60_000, 7 * H)?.start, 6 * H);
   assert.equal(blockAt(bars, 8 * H, 7 * H), null, 'past now in today\'s block: not shown, not hit');
   const pane = fs.readFileSync('src/app/panes/positions-pane.ts', 'utf8');
+  // One list for both: the click reads the bars the last paint gave the hover.
+  assert.match(pane, /const bars = days\.flatMap\(d => d\.bars\), scale = countScale\(bars, v\.t0, v\.t1\);\s+this\.#bars = bars;/);
   assert.match(pane, /hovered = hv && hv\.source === 'positions' \? blockAt\(bars, hv\.t, now\)/);
-  assert.match(pane, /const hit = blockAt\(this\.#drawn\.map\(d => d\.bar\), this\.view\.tOf\(x, this\.plotW\), pageNow\(\)\)/);
+  assert.match(pane, /const hit = blockAt\(this\.#bars, this\.view\.tOf\(x, this\.plotW\), pageNow\(\)\)/);
+  assert.doesNotMatch(pane, /#drawn/, 'no second list of its own');
   assert.doesNotMatch(pane, /x >= d\.x0 - 1/, 'no widened box of its own');
 });
 

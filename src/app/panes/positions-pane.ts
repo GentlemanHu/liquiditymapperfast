@@ -41,8 +41,8 @@ export class PositionsPane extends TimePane {
   readonly #seg = el('span', { class: 'pos-groups' });
   readonly #plusLink = el('button', { type: 'button', class: 'pos-plus-link', textContent: t('See what Plus adds'), hidden: true });
   #group: PositionsGroup | null = null;
-  /** The blocks as last drawn (in view), and where each was drawn. */
-  #drawn: { bar: BlockBar; x0: number; x1: number }[] = [];
+  /** The blocks of the days last painted: the one list the hover's hit test and the click's both read. */
+  #bars: BlockBar[] = [];
   /** The block pinned by a click (its start), or null. */
   #pinned: number | null = null;
 
@@ -59,7 +59,7 @@ export class PositionsPane extends TimePane {
     this.canvas.addEventListener('click', e => {
       if (this.rangeGesture) return;
       const x = e.clientX - this.canvas.getBoundingClientRect().left - leftGutter(this.store.state);
-      const hit = blockAt(this.#drawn.map(d => d.bar), this.view.tOf(x, this.plotW), pageNow());
+      const hit = blockAt(this.#bars, this.view.tOf(x, this.plotW), pageNow());
       this.#pin(hit && hit.start !== this.#pinned ? hit.start : null);
     });
     document.addEventListener('keydown', e => {
@@ -109,7 +109,7 @@ export class PositionsPane extends TimePane {
   protected draw(): void {
     const pos = this.positions, prefs = pos.prefs.value;
     this.#header(prefs.group);
-    this.#drawn = [];
+    this.#bars = [];
     const noLink = pos.absent !== 'locked' && pos.source.load() !== 'refused';
     if (this.#plusLink.hidden !== noLink) this.#plusLink.hidden = noLink;
     const absent = pos.absent;
@@ -141,6 +141,7 @@ export class PositionsPane extends TimePane {
   #paint(days: ReturnType<Positions['days']>, pw: number): string | null {
     const { ctx, palette: p, view: v, h } = this, now = pageNow();
     const bars = days.flatMap(d => d.bars), scale = countScale(bars, v.t0, v.t1);
+    this.#bars = bars;
     const top = 4, zeroY = Math.round(h / 2) + 0.5, half = Math.max(4, h / 2 - top), k = half / scale;
     // The block under this pane's pointer, else the pinned one.
     const hv = this.store.state.hover, hovered = hv && hv.source === 'positions' ? blockAt(bars, hv.t, now) : null;
@@ -156,7 +157,6 @@ export class PositionsPane extends TimePane {
       const end = shownEnd(bar, now);
       const x0 = v.xOf(bar.start, pw) + gap, x1 = v.xOf(end, pw) - (end === bar.end ? gap : 0);
       if (x1 < 0 || x0 > pw || x1 - x0 < 1) continue;
-      this.#drawn.push({ bar, x0, x1 });
       const lit = active?.start === bar.start, dim = active && !lit ? 0.45 : 1;
       if (lit) { ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(x0 - gap, 0, x1 - x0 + 2 * gap, h); ctx.globalAlpha = 1; }
       for (const long of [true, false]) {

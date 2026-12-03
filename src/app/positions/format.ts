@@ -147,7 +147,11 @@ export function parseDots(body: unknown): PositionsDots | null {
     n++;
   }
   const dots: PositionsDots = { ...h, n, t, price, usd, side, group, skipped: total - n };
-  return sorted ? dots : sortDots(dots);
+  if (!sorted) return sortDots(dots);
+  // The columns as long as the dots kept, not the rows read: what the memory budget counts (n) is what is held. A copy only when rows were
+  // left out (slice, not subarray, so the longer buffer goes).
+  const fit = <A extends Float64Array | Int8Array | Uint8Array>(a: A): A => (n < total ? a.slice(0, n) as A : a);
+  return { ...dots, t: fit(t), price: fit(price), usd: fit(usd), side: fit(side), group: fit(group) };
 }
 
 /** The same dots in time order (the service writes them so; a file that is not is put in order rather than drawn wrongly). */
