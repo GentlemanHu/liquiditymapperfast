@@ -750,7 +750,7 @@ test('the index is read for its newest days at most', () => {
  * Counts the dots files it was asked for.
  */
 function sizedService(days: Record<string, number>) {
-  const dotsAsked: string[] = [];
+  const dotsAsked: string[] = [], bodies = new Map<string, unknown>();
   const anchorOf = (start: number): Record<string, number> => ({ asOf: start + DAY_MS + 20 * 60_000, createdAt: start + DAY_MS + 55 * 60_000, fetchedAt: start + DAY_MS + 55 * 60_000 + 20_000 });
   const fetch = async (url: string): Promise<LiqAnswer> => {
     await new Promise(r => setTimeout(r, 1));
@@ -760,9 +760,14 @@ function sizedService(days: Record<string, number>) {
     const start = dayStartOf(day)!, anchor = anchorOf(start);
     if (!m[1]) return { status: 200, body: { v: 1, coin: 'BTC', day, anchor, blocks: [0, 1, 2, 3].map(i => ({ start: start + i * BLOCK_MS, long: side(cell(1, 1), cell(1, 1), cell(0, 0)), short: side(cell(0, 0), cell(0, 0), cell(0, 0)) })) } };
     dotsAsked.push(day);
-    const first = start / 60_000, rows: unknown[] = new Array(n);
-    for (let i = 0; i < n; i++) rows[i] = [first + Math.floor(i * 1_440 / n), 90_000 + (i % 2_000), 1_000, i % 2 ? 'long' : 'short', 'profitable'];
-    return { status: 200, body: { v: 1, coin: 'BTC', day, anchor, row: ['openTimeMin', 'entryPrice', 'usd', 'side', 'group'], rows } };
+    // Made once a day and answered again (the reader never changes a body it reads).
+    let body = bodies.get(day);
+    if (!body) {
+      const first = start / 60_000, rows: unknown[] = new Array(n);
+      for (let i = 0; i < n; i++) rows[i] = [first + Math.floor(i * 1_440 / n), 90_000 + (i % 2_000), 1_000, i % 2 ? 'long' : 'short', 'profitable'];
+      bodies.set(day, body = { v: 1, coin: 'BTC', day, anchor, row: ['openTimeMin', 'entryPrice', 'usd', 'side', 'group'], rows });
+    }
+    return { status: 200, body };
   };
   return { fetch, dotsAsked };
 }
@@ -772,7 +777,16 @@ function sizedSource(days: Record<string, number>) {
   let now = END;
   const source = new PositionsSource({ fetch: s.fetch, now: () => now, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
   source.listen(() => { changes.push(source.heldDots()); });
-  const view = async (from: string, to: string): Promise<void> => { now += 60_000; for (let i = 0; i < 6; i++) { source.want(Date.parse(`${from}T00:00:00Z`), Date.parse(`${to}T00:00:00Z`)); await settle(); } };
+  // Asked for round after round until two rounds change nothing (a round's reads come within its first timer turn here).
+  const view = async (from: string, to: string): Promise<void> => {
+    now += 60_000;
+    for (let round = 0, quiet = 0; round < 16 && quiet < 2; round++) {
+      const before = source.version;
+      source.want(Date.parse(`${from}T00:00:00Z`), Date.parse(`${to}T00:00:00Z`));
+      for (let i = 0; i < 4; i++) await new Promise(r => setTimeout(r, 2));
+      quiet = source.version === before ? quiet + 1 : 0;
+    }
+  };
   const held = (): string[] => source.days().map(d => d.totals.day);
   return { source, view, held, changes, dotsAsked: s.dotsAsked };
 }
@@ -806,6 +820,10 @@ test('the budget of dots: two days on their way while it is all but full are kep
   const asked = newer.dotsAsked.length;
   await newer.view('2026-11-20', '2026-11-26');
   assert.equal(newer.dotsAsked.length, asked);
+  // Once there is room for them (the newer days out of view), the days let go come back, read again at the size they had.
+  await newer.view('2026-11-20', '2026-11-23');
+  assert.deepEqual(newer.held().filter(d => d <= '2026-11-22'), ['2026-11-20', '2026-11-21', '2026-11-22']);
+  assert.ok(newer.dotsAsked.length > asked && Math.max(...newer.changes) <= DOTS_KEPT);
   // Older days: the two that come are the oldest in view, so they are the ones let go, and the four newer keep theirs.
   const older = sizedSource({ '2026-11-20': q, '2026-11-21': q, '2026-11-22': q, '2026-11-23': q, '2026-11-24': q, '2026-11-25': q - 1 });
   await older.view('2026-11-22', '2026-11-26');
