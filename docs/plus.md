@@ -350,10 +350,10 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   when the membership changes.
 - **The presentation under the tiers** (the Plus page and the sheet pass `plusTiers()` as `mountDemo`'s `tiers`). The demo walks through
   what Plus adds, not what is free, in four scenes (`TIERS_SCENES`): the liquidation levels once, the history scrolled back into its Plus
-  part, everyone beside the +PnL traders on one dollar scale (the column split in two, `DemoView` `pair`), and the +PnL positions (their
-  dots over the trace and their 6-hour blocks where the Depth pane stands, with the pane's title and key, `positions`). No scene teaches
-  stops or take profits, which are free; the control keeps their switches, and the person using it brings the plain column back. The
-  positions section has its picture (`visuals.ts`): the last three days' price, a dot for each position still open when its day ended at
+  part, the +PnL traders beside the −PnL traders on one dollar scale, as the real split draws those two (the column split in two, `DemoView`
+  `pair`), and the +PnL positions (their dots over the trace and their 6-hour blocks where the Depth pane stands, with the pane's title and
+  key, `positions`). No scene teaches stops or take profits, which are free; the control keeps their switches, and the person using it
+  brings the plain column back. The positions section has its picture (`visuals.ts`): the last three days' price, a dot for each position still open when its day ended at
   its entry price and opening time, and the 6-hour blocks under them (the outline first seen, the fill still open). Both draw made-up
   positions along the demo's trace (`demo/positions.ts`, seeded, with the layer's size scale and size classes repeated and held equal by a
   test). Without the tiers none of it is built: the demo and its pictures are as before, element for element.

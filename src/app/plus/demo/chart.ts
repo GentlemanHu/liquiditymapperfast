@@ -3,13 +3,13 @@
  * price trace up to the live edge, the levels as lines right of it, the liquidation column (each price's bars, the running total as a curve,
  * take profits in a lane of their own or alone with a dashed curve), the price axis, and under it the Depth pane through the window with its
  * table, the free part of the history apart from the Plus part. Under the tiers (`createChart(true)`) it also builds the views of their
- * scenes (`DemoView`): the column split into everyone beside the +PnL traders on one dollar scale, and the +PnL positions, their dots over the
+ * scenes (`DemoView`): the column split into the +PnL traders beside the −PnL traders on one dollar scale, and the +PnL positions, their dots over the
  * trace and their 6-hour blocks in place of the Depth pane; without the tiers none of those elements exists.
  */
 import { t } from '../../i18n.ts';
 import { PLUS_NAME } from '../name.ts';
 import { BANDS, FREE_HH, HH, PMAX, PMIN, SNAP_HH, priceAt, type DemoData } from './data.ts';
-import { DEMO_WIN, bucketsOf, depthColumns, depthTable, emptyLevels, levelsAt, strengthOf, type Bucket, type DemoView, type Levels, type Weights } from './model.ts';
+import { DEMO_WIN, bucketsOf, depthColumns, depthTable, emptyLevels, lessLevels, levelsAt, strengthOf, type Bucket, type DemoView, type Levels, type Weights } from './model.ts';
 import { demoPositions, drawPositions, positionsBars } from './positions.ts';
 import { add, bandLabel, dayLabel, money, priceText, sv, text, timeLabel } from './svg.ts';
 
@@ -56,8 +56,8 @@ const f1 = (v: number): string => v.toFixed(1);
 export function createChart(tiers = false): Chart {
   const svg = sv('svg', { class: 'pd-ch', role: 'img', 'aria-label': t('Illustrative chart of the levels') });
   let laid: Layout | null = null, V: Levels = emptyLevels(0);
-  /** The two groups' levels of the side-by-side view (under the tiers). */
-  let G0: Levels = emptyLevels(0), G1: Levels = emptyLevels(0);
+  /** The side-by-side view's levels (under the tiers): everyone's, the +PnL traders' and the −PnL traders' (everyone's less the +PnL traders'). */
+  let G0: Levels = emptyLevels(0), G1: Levels = emptyLevels(0), G2: Levels = emptyLevels(0);
   // What a frame rewrites, kept from the last build.
   let built: ReturnType<typeof build> | null = null;
   const words = new WeakMap<Element, string>();
@@ -139,7 +139,7 @@ export function createChart(tiers = false): Chart {
   }
 
   /**
-   * The tiers' views, last over everything else (built only with them). Everyone beside the +PnL traders: the column in two halves, each a
+   * The tiers' views, last over everything else (built only with them). The +PnL traders beside the −PnL traders: the column in two halves, each a
    * group's bars and running total, named over it. The +PnL positions: their dots, and a strip of their 6-hour blocks where the Depth pane
    * stands, with the pane's title and, where it fits, its key.
    */
@@ -149,7 +149,7 @@ export function createChart(tiers = false): Chart {
     const gap = L.phone ? 4 : 6, halfW = (L.colW - gap) / 2;
     const halves = [0, 1].map(g => {
       const x0 = L.xCol + g * (halfW + gap);
-      text(pair, g ? t('+PnL') : t('Everyone'), { class: 'pd-pair-t', x: x0 + 2, y: L.capY + 6 });
+      text(pair, g ? t('−PnL') : t('+PnL'), { class: 'pd-pair-t', x: x0 + 2, y: L.capY + 6 });
       return {
         x0, cumfU: add(pair, 'path', { class: 'pd-cumf pd-b' }), cumfD: add(pair, 'path', { class: 'pd-cumf pd-a' }),
         barLU: add(pair, 'path', { class: 'pd-bar pd-b' }), barLD: add(pair, 'path', { class: 'pd-bar pd-a' }),
@@ -315,11 +315,14 @@ export function createChart(tiers = false): Chart {
     op(dg, posOn ? 0 : 1); op(Vw.strip, posOn ? 1 : 0); op(Vw.dots, posOn ? 1 : 0);
     if (pairOn) {
       const n = L.bk.length;
+      // The +PnL traders beside the −PnL traders, the two parts of everyone, as the real split draws them: the −PnL traders' levels are
+      // everyone's less the +PnL traders', bucket by bucket, as the page works them out (liq-levels.ts `subtractLevels`).
       G0 = levelsAt(data, L.bk, end, { ...w, grp: 0 }, G0.lS.length === n ? G0 : emptyLevels(n));
       G1 = levelsAt(data, L.bk, end, { ...w, grp: 1 }, G1.lS.length === n ? G1 : emptyLevels(n));
+      G2 = lessLevels(G0, G1, w, G2.lS.length === n ? G2 : emptyLevels(n));
       // One dollar scale for both: the longer bar and the larger running total of the two groups set it.
-      const sc = Vw.halfW * 0.5 / Math.max(G0.levelMax, G1.levelMax), cs = (Vw.halfW - 2) / Math.max(G0.cumMax, G1.cumMax);
-      [G0, G1].forEach((G, g) => {
+      const sc = Vw.halfW * 0.5 / Math.max(G1.levelMax, G2.levelMax), cs = (Vw.halfW - 2) / Math.max(G1.cumMax, G2.cumMax);
+      [G1, G2].forEach((G, g) => {
         const h = Vw.halves[g]!, bx = h.x0 + 1;
         let dLU = '', dLD = '', dSU = '', dSD = '';
         for (let b = 0; b < n; b++) {

@@ -9,6 +9,7 @@ import { Player, SCENES, idleCaption, type SceneStep } from '../src/app/plus/dem
 import { mountDemo } from '../src/app/plus/demo/demo.ts';
 import { mountVisuals } from '../src/app/plus/demo/visuals.ts';
 import { TIERS_SCENES } from '../src/app/plus/demo/scenes.ts';
+import { emptyLevels, lessLevels } from '../src/app/plus/demo/model.ts';
 import { BLOCK_HH, BLOCKS, demoPositions, dotRadius, sizeClass } from '../src/app/plus/demo/positions.ts';
 import { dotRadius as layerRadius } from '../src/app/positions/model.ts';
 
@@ -1120,7 +1121,7 @@ test('the module asks nothing of the network and touches none of the app\'s sett
 test('under the tiers the scenes walk through what Plus adds: the levels once, the history into its Plus part, the groups side by side, the +PnL positions; none teaches stops or take profits', () => {
   assert.deepEqual(TIERS_SCENES.map(s => s.label()), ['Liquidations', 'History', 'Side by side', '+PnL positions']);
   assert.deepEqual(TIERS_SCENES.flatMap(s => s.steps.flatMap(st => st.caption ? [st.caption()] : [])), [
-    'Liquidation levels at each price.', 'Scroll back through the whole history.', 'Everyone beside the +PnL traders, on one dollar scale.',
+    'Liquidation levels at each price.', 'Scroll back through the whole history.', 'The +PnL traders beside the −PnL traders, on one dollar scale.',
     'Each dot is a position still open when its day ended.', 'Under the chart: the +PnL traders\' new positions, per 6 hours.',
   ]);
   assert.deepEqual(TIERS_SCENES.map(s => s.steps[0]!.view), ['one', 'one', 'pair', 'positions']);
@@ -1149,7 +1150,20 @@ function mountedTiers(width = 700) {
 /** The lengths of a path's bars (`M x,y h len v bt h -len z`). */
 const barLengths = (d: string | null): number[] => [...(d ?? '').matchAll(/h(\d+(?:\.\d+)?)v/g)].map(m => Number(m[1]));
 
-test('mounted under the tiers: four scene buttons; Side by side splits the column into everyone and the +PnL traders on one dollar scale; the person\'s use of the control brings the plain column back', () => {
+test('the −PnL traders\' levels are everyone\'s less the +PnL traders\', bucket by bucket, with running totals that add up to everyone\'s', () => {
+  const d = demoData(), bk = bucketsOf(1), w = weightsOf({ liq: true, stops: true, takes: false, traders: 'everyone' }), end = windowEnd(1);
+  const all = levelsAt(d, bk, end, { ...w, grp: 0 }), pnl = levelsAt(d, bk, end, { ...w, grp: 1 });
+  const less = lessLevels(all, pnl, w, emptyLevels(bk.length));
+  for (let b = 0; b < bk.length; b++) {
+    for (const k of ['lS', 'lL', 'sS', 'sL'] as const) assert.ok(Math.abs(less[k][b]! + pnl[k][b]! - all[k][b]!) < 1e-6 * Math.max(1, all[k][b]!), `${k}[${b}]`);
+  }
+  for (let b = all.pb; b < bk.length; b++) assert.ok(Math.abs(less.cU[b]! + pnl.cU[b]! - all.cU[b]!) < 1e-6 * Math.max(1, all.cU[b]!), `cU[${b}]`);
+  for (let b = all.pb; b >= 0; b--) assert.ok(Math.abs(less.cD[b]! + pnl.cD[b]! - all.cD[b]!) < 1e-6 * Math.max(1, all.cD[b]!), `cD[${b}]`);
+  assert.equal(less.pb, all.pb); assert.equal(less.price, all.price);
+  assert.ok(less.cumMax > pnl.cumMax, 'the −PnL traders hold the larger part of everyone here');
+});
+
+test('mounted under the tiers: four scene buttons; Side by side splits the column into the +PnL and the −PnL traders on one dollar scale; the person\'s use of the control brings the plain column back', () => {
   const m = mountedTiers();
   try {
     m.page.run(200);
@@ -1161,11 +1175,14 @@ test('mounted under the tiers: four scene buttons; Side by side splits the colum
     byLabel(m.host, 'Scene 3: Side by side').fire('click');
     m.page.run(100);
     assert.equal(pair.style.opacity, '1');
-    assert.deepEqual(pair.all().filter(e => e.classList.contains('pd-pair-t')).map(e => e.textContent), ['Everyone', '+PnL']);
+    assert.deepEqual(pair.all().filter(e => e.classList.contains('pd-pair-t')).map(e => e.textContent), ['+PnL', '−PnL']);
     const bars = pair.all().filter(e => e.classList.contains('pd-bar') && !e.classList.contains('pd-stop'));
     assert.equal(bars.length, 4);
-    const everyone = Math.max(...bars.slice(0, 2).flatMap(e => barLengths(e.getAttribute('d')))), pnl = Math.max(...bars.slice(2).flatMap(e => barLengths(e.getAttribute('d'))));
-    assert.ok(pnl > 0 && pnl < everyone * 0.95, `one dollar scale: the +PnL traders' longest bar (${pnl}) shorter than everyone's (${everyone})`);
+    // One dollar scale for the two parts of everyone: the larger part's longest bar takes the half column's full bar length (72 px halves at
+    // 700 px, bars to half of that), the other part's stops short of it, as it would not on a scale of its own.
+    const pnl = Math.max(...bars.slice(0, 2).flatMap(e => barLengths(e.getAttribute('d')))), losing = Math.max(...bars.slice(2).flatMap(e => barLengths(e.getAttribute('d'))));
+    assert.ok(Math.abs(Math.max(pnl, losing) - 36) < 0.11, `the larger part sets the scale: ${pnl}, ${losing}`);
+    assert.ok(Math.min(pnl, losing) > 0 && Math.min(pnl, losing) < Math.max(pnl, losing) * 0.95, `one dollar scale: the smaller part's longest bar (${Math.min(pnl, losing)}) short of the larger's (${Math.max(pnl, losing)})`);
     m.controlHost().fire('pointerdown');
     m.page.run(100);
     assert.equal(pair.style.opacity, '0', 'the person took over: the plain column');
