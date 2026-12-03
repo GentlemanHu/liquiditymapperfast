@@ -266,8 +266,11 @@ class MemoryFootprintStore implements FootprintStore {
 }
 const holdingRows = (store: MemoryFootprintStore): FootprintStore => ({ load: s => store.load(s), save: (r, e) => store.save(r, e), close: () => {} });
 
-/** Two days of trades on two instruments, recorded by a recorder that writes them to `store` (orders counted by price from the start). */
-function recordTrades(store: MemoryFootprintStore, end: number): void {
+/**
+ * Two days of trades on two instruments, recorded by a recorder that writes them to `store` (orders counted by price from the start); the
+ * recorder that took them is returned (its minutes taken live, never read back).
+ */
+function recordTrades(store: MemoryFootprintStore, end: number): FootprintRecorder {
   seed = 11;
   let now = T0;
   const writer = new FootprintRecorder(store, () => now, 7 * DAY);
@@ -283,6 +286,7 @@ function recordTrades(store: MemoryFootprintStore, end: number): void {
     if (t % (20 * MIN) === 0) writer.flush();
   }
   now = end; writer.flush(true);
+  return writer;
 }
 
 test('reading footprint rows back gives every answer that holding the week gave', () => {
@@ -582,6 +586,37 @@ test('bars without rows (sumsOnly): the same minutes, statistics and size-line s
   const sliced = back.queryMany(ids, T0, NOW, HOUR, 10, [], 60, false, true);
   assert.ok(sliced.from > T0 && sliced.from % HOUR === 0, `a small budget slices on whole bars: ${(sliced.from - T0) / HOUR} h`);
   assert.equal(sliced.bars[0]!.t, sliced.from);
+});
+
+test('bars without rows carry their coins (2026-11-30): each recorded row at its middle, the same taken live and read back after a restart, and equal to the rows at the finest step', () => {
+  const NOW = T0 + 2 * DAY + 7 * MIN, store = new MemoryFootprintStore();
+  const live = recordTrades(store, NOW), ids = ['a:BTC', 'b:BTC'];
+  const back = new FootprintRecorder(store, () => NOW, 7 * DAY, 1, 6 * HOUR), all = new FootprintRecorder(holdingRows(store), () => NOW, 7 * DAY);
+  const close = (a: number | undefined, b: number, what: string) => assert.ok(a !== undefined && Math.abs(a - b) <= 1e-9 * Math.max(1e-9, Math.abs(b)), `${what}: ${a} against ${b}`);
+  for (const tf of [5 * MIN, HOUR, 4 * HOUR]) {
+    const sums = back.queryMany(ids, T0, NOW + MIN, tf, 10, [], Infinity, false, true), taken = live.queryMany(ids, T0, NOW + MIN, tf, 10, [], Infinity, false, true);
+    // The oracle: the rows on the finest step recorded (row step 0), each row's dollars over the price in its middle.
+    const fine = all.queryMany(ids, T0, NOW + MIN, tf, 0);
+    assert.equal(sums.coins, true, 'the answer says its bars carry their coins');
+    assert.equal(fine.coins, undefined, 'one with rows needs not say it');
+    assert.equal(fine.step, fine.fine, 'the oracle is on the finest step');
+    assert.deepEqual(sums.bars.map(b => b.t), fine.bars.map(b => b.t));
+    assert.deepEqual(taken.bars.map(b => b.t), fine.bars.map(b => b.t));
+    for (const [i, bar] of sums.bars.entries()) {
+      const rows = fine.bars[i]!.rows;
+      const buy = rows.reduce((s, [low, b]) => s + b / (low + fine.step / 2), 0), sell = rows.reduce((s, [low, , v]) => s + v / (low + fine.step / 2), 0);
+      assert.ok(buy + sell > 0, 'bars that traded');
+      close(bar.buyCoin, buy, `${tf / MIN} min, bar ${i}, bought`); close(bar.sellCoin, sell, `${tf / MIN} min, bar ${i}, sold`);
+      // Taken live (every fill at its row's middle) and read back from the store (every row at its middle): one rule, so a restart answers alike.
+      close(taken.bars[i]!.buyCoin, bar.buyCoin!, `${tf / MIN} min, bar ${i}, bought live against read back`);
+      close(taken.bars[i]!.sellCoin, bar.sellCoin!, `${tf / MIN} min, bar ${i}, sold live against read back`);
+      // About the dollars over the price traded (84,000 to 84,200 here).
+      const average = (bar.buyUsd + bar.sellUsd) / (bar.buyCoin! + bar.sellCoin!);
+      assert.ok(average > 83_999 && average < 84_201, `an average price inside the prices traded: ${average}`);
+    }
+  }
+  // An answer for markets with nothing recorded says it too (it carries no bar to price).
+  assert.equal(back.queryMany(['none:BTC'], T0, NOW, HOUR, 10, [], Infinity, false, true).coins, true);
 });
 
 test('bars without rows count a minute stamped ahead of the recorder\'s clock as the rows do (a page\'s engine on a slow PC clock)', () => {
