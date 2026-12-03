@@ -51,7 +51,30 @@ export function returnAddress(href: string, nonce?: string): string {
 }
 /** Where "Log in with Patreon" sends the browser: the Plus Worker's start, told where to come back (with the attempt's nonce). */
 export const patreonStartUrl = (api: string, href: string, nonce?: string): string => startFor(api, returnAddress(href, nonce));
-const startFor = (api: string, address: string): string => `${api}/patreon/start?return=${encodeURIComponent(address)}`;
+/** The Worker's start for a return address, with a local page's challenge where there is one (`localLogin`). */
+const startFor = (api: string, address: string, challenge?: string): string =>
+  `${api}/patreon/start?return=${encodeURIComponent(address)}${challenge ? `&challenge=${encodeURIComponent(challenge)}` : ''}`;
+/**
+ * The origins of this computer a Patreon login comes back to (the Worker's `LOOPBACK_ORIGINS`, 2026-12-03): the page's local server on port
+ * 8787. Its claim cannot carry the Worker's cookie (a cross-site request, the cookie `SameSite=Lax`), so the login is bound by a secret this tab
+ * keeps instead: the start sends its SHA-256 (`challenge`), the claim the secret (`verifier`). Any other local origin is not on the Worker's list.
+ */
+export const LOCAL_LOGIN_ORIGINS: readonly string[] = ['http://127.0.0.1:8787', 'http://localhost:8787'];
+/** Whether a page at `href` is on one of `LOCAL_LOGIN_ORIGINS`. */
+export function localLogin(href: string): boolean {
+  try { return LOCAL_LOGIN_ORIGINS.includes(new URL(href).origin); } catch { return false; }
+}
+/** A local login's secret: 32 random bytes in base64url (43 characters, the Worker's shape). */
+function newSecret(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return base64url(bytes);
+}
+const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** A secret's challenge, as the Worker checks it: base64url(SHA-256(the secret's text)). */
+export async function challengeOf(secret: string): Promise<string> {
+  return base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret))));
+}
 /** The longest return address the Worker takes (its `return` decoded, in characters). */
 export const RETURN_MAX = 1_024;
 /**
@@ -73,29 +96,29 @@ function newNonce(): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 /**
- * This tab started the login `attempt` (with `back`, the address its return left out: `boundedReturn`): whether the marker was kept (read back
- * as written); a browser that keeps nothing here starts none.
+ * This tab started the login `attempt` (with `back`, the address its return left out: `boundedReturn`, and a local page's secret, `verifier`):
+ * whether the marker was kept (read back as written); a browser that keeps nothing here starts none.
  */
-function markStarted(store: Session | null, attempt: { at: number; nonce: string; back?: string }): boolean {
+function markStarted(store: Session | null, attempt: { at: number; nonce: string; back?: string; verifier?: string }): boolean {
   if (!store) return false;
   try { const text = JSON.stringify(attempt); store.setItem(PATREON_STARTED, text); return store.getItem(PATREON_STARTED) === text; } catch { return false; }
 }
 /**
  * Whether a way back carrying `nonce` is this tab's pending attempt (started within the last 15 minutes): then the attempt is used up, and what
- * it kept is given (the address to put back, or null). Any other way back (null) leaves a pending attempt alone; one past its time, or a
- * marker that is not an attempt, is let go.
+ * it kept is given (the address to put back, or null; a local page's secret, or null). Any other way back (null) leaves a pending attempt
+ * alone; one past its time, or a marker that is not an attempt, is let go.
  */
-function attemptFor(store: Session | null, nonce: string | null, now: number): { back: string | null } | null {
+function attemptFor(store: Session | null, nonce: string | null, now: number): { back: string | null; verifier: string | null } | null {
   if (!store) return null;
   let mark: unknown;
   try { mark = JSON.parse(store.getItem(PATREON_STARTED) ?? 'null'); } catch { mark = undefined; }
   if (mark === null) return null;
-  const o = mark && typeof mark === 'object' ? mark as { at?: unknown; nonce?: unknown; back?: unknown } : null;
+  const o = mark && typeof mark === 'object' ? mark as { at?: unknown; nonce?: unknown; back?: unknown; verifier?: unknown } : null;
   const live = !!o && typeof o.at === 'number' && typeof o.nonce === 'string' && now - o.at >= -CLOCK_BACK_MS && now - o.at <= STARTED_FOR_MS;
   if (!live) { try { store.removeItem(PATREON_STARTED); } catch { /* it goes with the tab */ } return null; }
   if (!nonce || o.nonce !== nonce) return null;
   try { store.removeItem(PATREON_STARTED); } catch { return null; }
-  return { back: typeof o.back === 'string' ? o.back : null };
+  return { back: typeof o.back === 'string' ? o.back : null, verifier: typeof o.verifier === 'string' ? o.verifier : null };
 }
 
 /**
@@ -197,6 +220,8 @@ export interface ClaimDeps {
   pause?: (ms: number) => Promise<void>;
   /** The clock the claim's life is judged by (tests give their own). */
   now?: () => number;
+  /** A local page's secret (`localLogin`), sent with the code: the Worker binds such a login by it instead of its cookie. */
+  verifier?: string;
 }
 /** Whether this tab's Plus database is still on its way: opening, or not ready (marked, its open slower than the first wait: Sol, P2-4). */
 const pending = (member: Pick<Plus, 'mode'>): boolean => member.mode === 'opening' || member.mode === 'notready';
@@ -220,7 +245,8 @@ export async function claimPatreon(code: string, deps: ClaimDeps = {}): Promise<
   const began = member.capture ? member.capture() : member.generation();
   const generation = typeof began === 'number' ? began : await began;
   if (generation === null) return { kind: 'error', text: cannotHere() };
-  const ask = async (): Promise<Awaited<ReturnType<Post>> | null> => { try { return await (deps.post ?? claimPost)(`${deps.api?.() ?? PLUS_API}/patreon/claim`, { code }); } catch { return null; } };
+  const body = deps.verifier ? { code, verifier: deps.verifier } : { code };
+  const ask = async (): Promise<Awaited<ReturnType<Post>> | null> => { try { return await (deps.post ?? claimPost)(`${deps.api?.() ?? PLUS_API}/patreon/claim`, body); } catch { return null; } };
   let answer = await ask();
   // The Worker's storage was busy (503 `storage`, Retry-After 5): asked once more after the wait it named, at most 10 s.
   // The Worker's storage was busy (503 `storage`): asked once more after the wait it named (Retry-After, 60 s from the Worker), if the claim
@@ -281,7 +307,7 @@ export function takeWayBack(host: ReturnHost, deps: WayBackDeps = {}): Promise<v
   if (said.kind === 'denied') { setOutcome({ kind: 'denied' }); return Promise.resolve(); }
   if (said.kind === 'failed' || said.kind === 'bad') { setOutcome({ kind: 'error', text: loginFailed() }); return Promise.resolve(); }
   setOutcome({ kind: 'claiming' });
-  return claimPatreon(said.code, deps).then(next => { setOutcome(next); }, () => { setOutcome({ kind: 'error', text: loginFailed() }); });
+  return claimPatreon(said.code, attempt.verifier ? { ...deps, verifier: attempt.verifier } : deps).then(next => { setOutcome(next); }, () => { setOutcome({ kind: 'error', text: loginFailed() }); });
 }
 /**
  * The page loaded (main.ts, the Plus page): under the tiers the way back from Patreon is read once (`takeWayBack`), and from then on a fragment
@@ -300,14 +326,18 @@ export function takePatreonReturn(deps: WayBackDeps = {}): Promise<void> {
 
 /**
  * "Log in with Patreon": a new attempt (its nonce) kept in this tab (`PATREON_STARTED`), then to the Worker's start with the nonce in the
- * return address. Where the attempt cannot be kept the login does not start, and that is said where the press was made. Only ever on the
- * visitor's own press. Whether it went.
+ * return address. On a page of `LOCAL_LOGIN_ORIGINS` the attempt keeps a new secret too, and the start carries its challenge (`challengeOf`,
+ * made before the browser goes: the claim will need the secret). Where the attempt cannot be kept the login does not start, and that is said
+ * where the press was made. Only ever on the visitor's own press. Whether it went.
  */
-export function startPatreon(go: (url: string) => void = url => { location.assign(url); }, href: string = location.href, api: string = PLUS_API, store: Session | null = session(), now: number = Date.now(), nonce: string = newNonce()): boolean {
+export function startPatreon(go: (url: string) => void = url => { location.assign(url); }, href: string = location.href, api: string = PLUS_API, store: Session | null = session(), now: number = Date.now(), nonce: string = newNonce(),
+  secret: string | null = localLogin(href) ? newSecret() : null): boolean {
   setOutcome(null);
   const { address, back } = boundedReturn(href, nonce);
-  if (!markStarted(store, back === null ? { at: now, nonce } : { at: now, nonce, back })) { setOutcome({ kind: 'error', text: cannotStart() }); return false; }
-  go(startFor(api, address));
+  if (!markStarted(store, { at: now, nonce, ...(back === null ? {} : { back }), ...(secret === null ? {} : { verifier: secret }) })) { setOutcome({ kind: 'error', text: cannotStart() }); return false; }
+  if (secret === null) { go(startFor(api, address)); return true; }
+  // A page on this computer: off once its challenge is made (the digest answers asynchronously; a page there always has it).
+  void challengeOf(secret).then(challenge => { go(startFor(api, address, challenge)); }, () => { setOutcome({ kind: 'error', text: loginFailed() }); });
   return true;
 }
 
@@ -320,13 +350,15 @@ function framed(): boolean {
 export const LOGIN_ORIGINS: readonly string[] = ['https://liquiditymapper.com', 'https://www.liquiditymapper.com'];
 const pageOrigin = (): string => typeof location === 'undefined' ? '' : location.origin;
 /**
- * Whether a login can start from this page: at top level, on the site's own origin, or on a page served from this computer, which keeps its
- * note that the login works only on liquiditymapper.com (`patreonView`). A copy served from anywhere else (self-hosted) would send a return
- * address the Worker refuses (Sol r4 and r5, P3), and a framed page could not come back.
+ * Whether a login can start from this page: at top level, on the site's own origin or on the page's local server (`LOCAL_LOGIN_ORIGINS`,
+ * whose login a secret of this tab binds: 2026-12-03; before, a page served from this computer started a login whose claim always failed, and
+ * said so). A copy served from anywhere else (self-hosted, another local port) would send a return address the Worker refuses (Sol r4 and r5,
+ * P3), and a framed page could not come back.
  */
 export function loginHere(o: { framed?: boolean; origin?: string; hostname?: string } = {}): boolean {
   if (o.framed ?? framed()) return false;
-  return LOGIN_ORIGINS.includes(o.origin ?? pageOrigin()) || loopbackPage(o.hostname ?? pageHost());
+  const origin = o.origin ?? pageOrigin();
+  return LOGIN_ORIGINS.includes(origin) || LOCAL_LOGIN_ORIGINS.includes(origin);
 }
 /**
  * "Log in with Patreon" pressed: where the login cannot start or come back (a framed page, a copy served from another origin), the Plus page
@@ -351,8 +383,8 @@ export interface PatreonView {
    */
   login: boolean;
   /**
-   * Said beside the login, or null: on a page served from this computer, that a Patreon login works only on liquiditymapper.com (the Worker's
-   * cookie is of that site, so a claim from elsewhere cannot carry it: Sol r2, P3-9).
+   * Said beside the login, or null: on a page served from this computer off the page's local server (another port: not on the Worker's list,
+   * `LOCAL_LOGIN_ORIGINS`), that a Patreon login works only on liquiditymapper.com, where a press opens it (Sol r2, P3-9).
    */
   note: string | null;
 }
@@ -385,15 +417,15 @@ export const patreonStanding = (member: Pick<Plus, 'state' | 'pass'> = plus()): 
 /**
  * The login's view for this browser now (the membership's fields a test's stand-in lacks read as none). Plus is on in this tab only where the
  * membership in force now could not be stored (`Plus.unstored`: the database's overlay, or a login's held unsaved in plain mode), never from
- * what a past login said: a Try again that stored it says so at once (Sol r2, P3-4). On a page served from this computer the login says
- * where it works (`loopbackPage`).
+ * what a past login said: a Try again that stored it says so at once (Sol r2, P3-4). On a page served from this computer off the page's local
+ * server the login says where it works (`loopbackPage`, not on `LOCAL_LOGIN_ORIGINS`).
  */
-export function patreonNow(member: Pick<Plus, 'state' | 'pass'> & Partial<Pick<Plus, 'why' | 'unverified' | 'unstored' | 'unverifiedWhy'>> = plus(), hostname: string = pageHost()): PatreonView {
+export function patreonNow(member: Pick<Plus, 'state' | 'pass'> & Partial<Pick<Plus, 'why' | 'unverified' | 'unstored' | 'unverifiedWhy'>> = plus(), hostname: string = pageHost(), origin: string = pageOrigin()): PatreonView {
   const pass = member.pass(), unverified = member.unverified ?? false, standing = tierStanding(member.state, entOf(pass));
   // A grant of Plus's level in force (from this tab or another) supersedes what an earlier login said ("No Plus tier", cancelled, failed):
   // that is let go, without a word to the listeners, as the surfaces are drawn now (Sol r3, P3-3).
   if (standing === 'on' && outcome !== null && outcome.kind !== 'claiming') outcome = null;
-  return patreonView({ standing, why: member.why ?? '', unverified, unstored: member.unstored === true, loopback: loopbackPage(hostname),
+  return patreonView({ standing, why: member.why ?? '', unverified, unstored: member.unstored === true, loopback: loopbackPage(hostname) && !LOCAL_LOGIN_ORIGINS.includes(origin),
     levelled: entNamed(pass), upstream: unverified && member.unverifiedWhy === 'upstream', unavailable: unverified && member.unverifiedWhy === 'not_configured' }, outcome);
 }
 
