@@ -290,7 +290,10 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   back carrying the pending attempt's nonce goes on, and uses the attempt up; any other drops the fragment without a word and leaves a pending
   attempt alone, so a link carrying someone else's claim logs nobody in. It then waits for this tab's Plus database (while it opens or is not
   ready, within 10 s), POSTs `{code}` to `/patreon/claim` with this site's cookies (`credentials: 'include'`: the Worker binds the login to the
-  browser by its own HttpOnly, SameSite=Lax cookie, set by the start and required by the callback and the claim; a claim lives 120 s), once
+  browser by its own HttpOnly, SameSite=Lax cookie, set by the start and required by the callback and the claim; a claim lives 120 s; on the
+  page's local server, `http://127.0.0.1:8787` or `http://localhost:8787` (`LOCAL_LOGIN_ORIGINS`, since 2026-12-03), the claim is a cross-site
+  request that cookie never goes with, so the attempt also keeps a secret of 32 random bytes, the start carries `&challenge=` (its SHA-256,
+  base64url) and the claim posts `{code, verifier}`, which the Worker checks instead of the cookie; the two hosts keep separate logins), once
   more after a 503 `storage`, and keeps the Worker's grant (or the contract's bare `{key, pass, ent, exp}`, the pass's expiry standing in for
   the paid end) as a gift key's is kept (`Plus.acceptIf`). The start and the claim always go to `PLUS_API` itself, never to a stand-in named
   by `?plus=`, with `Content-Type: application/json`. A 403 `invalid_claim` (used, unknown, too old, or from another browser) says the
@@ -308,8 +311,8 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   (`Plus.unstored`), never from what the login said; in plain mode it is held in the tab, over what is read, until another tab changes the
   key, and stored as a new key the first time a write goes through. "Log in with Patreon" is offered whenever no pass of level 10 is in force
   and no login is being finished, an old key being checked and a Remove this tab could not store included. On a page served from this
-  computer it says that a Patreon login works only on liquiditymapper.com (the Worker's cookie is that site's; a real login needs a test
-  deployment on the same site).
+  computer off the page's local server (another port, which the Worker does not take back to) it says that a Patreon login works only on
+  liquiditymapper.com; on port 8787 the login works there itself (above).
   - The address is cleaned from the whole of it (a served path beginning with `//` included). Where the return address with the nonce would
     pass the Worker's limit (1,024 characters), the login comes back to this page's path alone (else the site's root); the address it left
     out is kept with the attempt and put back once the way back is taken (`boundedReturn`). The page as loaded does not read it again.
@@ -329,8 +332,9 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   where the storage may take it (`Plus.saveFailed`, `keepAgain`, plain mode too), the Plus page says that logging in from the map itself gives
   Plus there, and the presentation's pill says "in this tab only" as its card does. A claim's 503 `storage` is asked again after the Worker's
   Retry-After while the claim lives (120 s, less 10); while Patreon could not be checked (503 `upstream`) Try again is off until the Worker's
-  deadline (`Plus.waitUntil`), in both modes. In a frame, or on a copy served from another origin than the site's two (`LOGIN_ORIGINS`,
-  the Worker's allowlist; a page served from this computer keeps its note and starts the login), "Log in with Patreon" opens the Plus page
+  deadline (`Plus.waitUntil`), in both modes. In a frame, or on a copy served from another origin than the site's two (`LOGIN_ORIGINS`)
+  and the page's local server on 8787 (`LOCAL_LOGIN_ORIGINS`), the Worker's allowlist (until 2026-12-03 any page served from this computer
+  started a login whose claim then failed), "Log in with Patreon" opens the Plus page
   on the site, at top level in a new tab (`pressLogin`, `loginHere`), never a trip whose return address the Worker would refuse.
   503 `patreon_not_configured`, on a claim or a renewal, says logging in with Patreon is not available just now, with the support address. A
   grant of level 10 in force lets an earlier login's words go (`patreonNow`). The over-long return's address is put back before the language
@@ -431,7 +435,8 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
 - `?levels=http://127.0.0.1:<port>/v1/btc/liquidations.json` and `?plus=http://127.0.0.1:<port>/v1` point the page at local
   stand-ins (localhost only).
 - The Plus page works on the dev server (`npm run dev:client`, `http://localhost:5173/plus/`) and in the built site
-  (`npm run build:site`, then `npm run preview:site`).
+  (`npm run build:site`, then `npm run preview:site`). A real Patreon login works only on the page's local server at port 8787
+  (`http://127.0.0.1:8787` or `http://localhost:8787`, each with its own login) and on the site; another port opens the site's Plus page.
 - `tests/app-plus.test.mts` covers the pass and its renewal (plain mode); `tests/app-plus-db.test.mts` the Plus database and the
   membership on it; `tests/app-plus-checkout-recovery.test.mts` the payment's setting-up, the receipt and the source rules, against a
   stand-in for the Worker (`tests/plus-server-double.mts`), an in-memory IndexedDB (`tests/plus-db-fake.mts`) and tabs over it

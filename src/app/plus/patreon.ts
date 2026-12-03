@@ -64,16 +64,19 @@ export const LOCAL_LOGIN_ORIGINS: readonly string[] = ['http://127.0.0.1:8787', 
 export function localLogin(href: string): boolean {
   try { return LOCAL_LOGIN_ORIGINS.includes(new URL(href).origin); } catch { return false; }
 }
-/** A local login's secret: 32 random bytes in base64url (43 characters, the Worker's shape). */
-function newSecret(): string {
+/**
+ * A local login's verifier (the secret its claim proves the login by): 32 random bytes in base64url (43 characters, the Worker's shape).
+ * Named apart from the Paddle seed, which only the gate sends (`plus-db.ts`; the source rule in app-plus-checkout-recovery.test.mts).
+ */
+function newVerifier(): string {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
   return base64url(bytes);
 }
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-/** A secret's challenge, as the Worker checks it: base64url(SHA-256(the secret's text)). */
-export async function challengeOf(secret: string): Promise<string> {
-  return base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret))));
+/** A verifier's challenge, as the Worker checks it: base64url(SHA-256(the verifier's text)). */
+export async function challengeOf(verifier: string): Promise<string> {
+  return base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
 }
 /** The longest return address the Worker takes (its `return` decoded, in characters). */
 export const RETURN_MAX = 1_024;
@@ -326,18 +329,18 @@ export function takePatreonReturn(deps: WayBackDeps = {}): Promise<void> {
 
 /**
  * "Log in with Patreon": a new attempt (its nonce) kept in this tab (`PATREON_STARTED`), then to the Worker's start with the nonce in the
- * return address. On a page of `LOCAL_LOGIN_ORIGINS` the attempt keeps a new secret too, and the start carries its challenge (`challengeOf`,
- * made before the browser goes: the claim will need the secret). Where the attempt cannot be kept the login does not start, and that is said
- * where the press was made. Only ever on the visitor's own press. Whether it went.
+ * return address. On a page of `LOCAL_LOGIN_ORIGINS` the attempt keeps a new verifier too, and the start carries its challenge
+ * (`challengeOf`, made before the browser goes: the claim will need the verifier). Where the attempt cannot be kept the login does not start,
+ * and that is said where the press was made. Only ever on the visitor's own press. Whether it went.
  */
 export function startPatreon(go: (url: string) => void = url => { location.assign(url); }, href: string = location.href, api: string = PLUS_API, store: Session | null = session(), now: number = Date.now(), nonce: string = newNonce(),
-  secret: string | null = localLogin(href) ? newSecret() : null): boolean {
+  verifier: string | null = localLogin(href) ? newVerifier() : null): boolean {
   setOutcome(null);
   const { address, back } = boundedReturn(href, nonce);
-  if (!markStarted(store, { at: now, nonce, ...(back === null ? {} : { back }), ...(secret === null ? {} : { verifier: secret }) })) { setOutcome({ kind: 'error', text: cannotStart() }); return false; }
-  if (secret === null) { go(startFor(api, address)); return true; }
+  if (!markStarted(store, { at: now, nonce, ...(back === null ? {} : { back }), ...(verifier === null ? {} : { verifier }) })) { setOutcome({ kind: 'error', text: cannotStart() }); return false; }
+  if (verifier === null) { go(startFor(api, address)); return true; }
   // A page on this computer: off once its challenge is made (the digest answers asynchronously; a page there always has it).
-  void challengeOf(secret).then(challenge => { go(startFor(api, address, challenge)); }, () => { setOutcome({ kind: 'error', text: loginFailed() }); });
+  void challengeOf(verifier).then(challenge => { go(startFor(api, address, challenge)); }, () => { setOutcome({ kind: 'error', text: loginFailed() }); });
   return true;
 }
 
