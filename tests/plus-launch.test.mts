@@ -150,3 +150,10 @@ test('the toolbar\'s Plus tip and the help say the split: trader groups side by 
   assert.match(words, /Today and the previous 7 UTC days are free; older history is part of Plus, and so are views wider than 120 days, read as four-hour rows\./);
   assert.match(words, /A view wider than 120 days reads a row per four hours, in the preset bands only: older history, so part of Plus\./);
 });
+
+test('the Guide\'s Good to know says recordings stay in the browser and what Plus sends, never that nothing leaves the machine', () => {
+  const limits = SECTIONS.find(s => s.id === 'limits')!.blocks.flatMap(b => (b as { items?: string[] }).items ?? []).join('\n');
+  assert.ok(!/Nothing you do leaves your machine/.test(limits), 'no blanket promise');
+  assert.match(limits, /\*\*Recordings stay in your browser\*\*, and clearing the site's data erases them\./);
+  assert.match(limits, /With Plus, your browser also sends this site's Plus server a one-time claim when you log in, its key to renew its pass, and its pass to read Plus files\./);
+});
