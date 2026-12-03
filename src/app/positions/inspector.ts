@@ -27,9 +27,12 @@ export function utcDay(t: number): string {
 export const blockTime = (b: Pick<BlockBar, 'start' | 'end'>): string => `${utcDay(b.start)} · ${hhmm(b.start)}–${hhmm(b.end)} UTC`;
 export const countText = (n: number): string => fixedFormat(0).format(Math.round(n));
 
-/** Where "still open" is counted for a block: at its day's end, or today at the latest snapshot (its time, UTC). */
+/**
+ * Where "still open" is counted for a block: at the snapshot its day's files are of, with its own date and time (a sealed day's is taken
+ * some minutes after its midnight, so a position closed before then is not among them), or today at the latest snapshot (its time, UTC).
+ */
 export function cutoffNote(b: Pick<BlockBar, 'provisional' | 'anchor'>): string {
-  return b.provisional ? t('Still open: at the latest snapshot, {time} UTC.', { time: hhmm(b.anchor.asOf) }) : t('Still open: at the day\'s end, 00:00 UTC.');
+  return b.provisional ? t('Still open: at the latest snapshot, {time} UTC.', { time: hhmm(b.anchor.asOf) }) : t('Still open: at the snapshot of {day}, {time} UTC.', { day: utcDay(b.anchor.asOf), time: hhmm(b.anchor.asOf) });
 }
 /** Where the price now stands against a histogram's entries, in words, or null when it is among them (the line says it then). */
 export function nowWhere(h: Pick<Histogram, 'lo' | 'hi'>, price: number): string | null {

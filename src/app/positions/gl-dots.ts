@@ -7,8 +7,10 @@
  * the dots; in script the same week took some 25 ms at a ratio of 1 and 70 at 2.
  *
  * Where WebGL 2 is missing, the context is lost or the picture is larger than the card draws, `draw` returns false and the layer draws in
- * script instead (`splat.ts`: close, but the two sides' colours mix where they overlap, and coinciding dots merge past 10,000 in view).
+ * script instead (`splat.ts`: close, but the two sides' colours mix where they overlap, and coinciding dots merge past 10,000 in view). The
+ * program is built beside the page (`gl-build.ts`, as the glass's and the dust's): until it is, `usable` says no without waiting.
  */
+import { built, startProgram, type Building } from '../gl-build.ts';
 import type { Placed } from './model.ts';
 import { DEPTH_ONE, type DotLook, type Rgb } from './splat.ts';
 
@@ -54,24 +56,12 @@ interface Program {
   u: { size: WebGLUniformLocation | null; rimHalf: WebGLUniformLocation | null; haloHalf: WebGLUniformLocation | null; buy: WebGLUniformLocation | null; sell: WebGLUniformLocation | null };
 }
 
-function compile(gl: WebGL2RenderingContext): WebGLProgram | null {
-  const program = gl.createProgram();
-  if (!program) return null;
-  for (const [kind, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
-    const shader = gl.createShader(kind);
-    if (!shader) return null;
-    gl.shaderSource(shader, source); gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return null;
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null;
-}
-
 export class GlDots {
   readonly canvas: HTMLCanvasElement;
   #gl: WebGL2RenderingContext | null = null;
   #p: Program | null = null;
+  /** The program being built (started at the first asking, again after a lost context comes back). */
+  #building: Building | null = null;
   /** Given up for good (no WebGL 2, a shader that would not build); a lost context waits to be restored instead. */
   #failed = false;
   #lost = false;
@@ -79,21 +69,39 @@ export class GlDots {
 
   constructor() {
     this.canvas = document.createElement('canvas');
-    this.canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); this.#lost = true; this.#p = null; });
+    this.canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); this.#lost = true; this.#p = null; this.#building = null; });
     this.canvas.addEventListener('webglcontextrestored', () => { this.#lost = false; });
   }
 
-  /** Whether it can draw now (the context and its program made, at the first asking). */
+  /** Whether it can draw now (the context and its program made; the program is started at the first asking and built beside the page). */
   usable(): boolean { return this.#ready() !== null && !this.#gl?.isContextLost(); }
+  /** Whether its program is still being built (it will be able to draw soon): the layer draws in script meanwhile, and again by the card after. */
+  get building(): boolean { return this.#p === null && this.#building !== null && !this.#failed; }
 
-  /** The context and its program, made at the first draw (and again after a lost context comes back); null where they cannot be had. */
+  /**
+   * The context and its program: the program started at the first asking (and again after a lost context comes back) and built beside the
+   * page, the rest made once it is; null while it is being built, where it cannot be had, or with the context lost (every limit asked for is
+   * checked: a lost context answers null).
+   */
   #ready(): Program | null {
     if (this.#p) return this.#p;
     if (this.#failed || this.#lost) return null;
     const gl = this.#gl ??= this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false });
     if (!gl) { this.#failed = true; return null; }
-    const program = compile(gl), vao = gl.createVertexArray(), corners = gl.createBuffer(), instances = gl.createBuffer();
-    if (!program || !vao || !corners || !instances) { this.#failed = !gl.isContextLost(); return null; }
+    if (gl.isContextLost()) return null;
+    try {
+      this.#building ??= startProgram(gl, VERTEX, FRAGMENT);
+      if (!built(gl, [this.#building])) return null;
+    } catch {
+      // A shader that would not build: given up for good. A context lost meanwhile: the program is started again once it comes back.
+      this.#failed = !gl.isContextLost(); this.#building = null;
+      return null;
+    }
+    const program = this.#building.program;
+    const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | null, renderbuffer = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number | null;
+    if (!dims || dims.length < 2 || !renderbuffer) return null;
+    const vao = gl.createVertexArray(), corners = gl.createBuffer(), instances = gl.createBuffer();
+    if (!vao || !corners || !instances) { this.#failed = !gl.isContextLost(); return null; }
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -103,8 +111,7 @@ export class GlDots {
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(2, 1);
     gl.bindVertexArray(null);
     const at = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(program, name);
-    const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
-    this.#p = { program, vao, instances, maxSize: Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number, dims[0]!, dims[1]!),
+    this.#p = { program, vao, instances, maxSize: Math.min(renderbuffer, dims[0]!, dims[1]!),
       u: { size: at('size'), rimHalf: at('rimHalf'), haloHalf: at('haloHalf'), buy: at('buy'), sell: at('sell') } };
     return this.#p;
   }

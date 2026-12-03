@@ -9,7 +9,7 @@ import { togglePlus } from '../plus/panel.ts';
 import { pageNow } from '../replay/clock.ts';
 import { wrapText } from '../text-fit.ts';
 import { DAY_MS, dayText } from '../positions/format.ts';
-import { UNLABELLED_SAID, blockAt, countScale, entryHistogram, leadOf, type BlockBar, type PositionsGroup } from '../positions/model.ts';
+import { UNLABELLED_SAID, blockAt, countScale, entryHistogram, leadOf, shownEnd, type BlockBar, type PositionsGroup } from '../positions/model.ts';
 import { PositionsInspector, countText } from '../positions/inspector.ts';
 import { groupChoices } from '../positions/toggle.ts';
 import type { Positions } from '../positions/positions.ts';
@@ -54,12 +54,13 @@ export class PositionsPane extends TimePane {
     this.head.append(this.#title, helpButton('positions'), this.#seg, this.#legend, this.#plusLink);
     this.#inspector.onClose = () => { this.#pin(null); };
     positions.prefs.subscribe(() => { this.#pinned = null; this.invalidate(); });
-    // A click on a block pins it (another click, or one beside the blocks, lets it go); not the end of a drag that moved the axis.
+    // A click on a block pins it (another click, or one beside the blocks, lets it go); not the end of a drag that moved the axis. The same
+    // hit test as the hover's (`blockAt`: half-open at the 6-hour boundaries, today's clipped to its shown part), so both pick one block.
     this.canvas.addEventListener('click', e => {
       if (this.rangeGesture) return;
       const x = e.clientX - this.canvas.getBoundingClientRect().left - leftGutter(this.store.state);
-      const hit = this.#drawn.find(d => x >= d.x0 - 1 && x <= d.x1 + 1);
-      this.#pin(hit && hit.bar.start !== this.#pinned ? hit.bar.start : null);
+      const hit = blockAt(this.#drawn.map(d => d.bar), this.view.tOf(x, this.plotW), pageNow());
+      this.#pin(hit && hit.start !== this.#pinned ? hit.start : null);
     });
     document.addEventListener('keydown', e => {
       const field = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement || document.activeElement instanceof HTMLTextAreaElement;
@@ -142,7 +143,7 @@ export class PositionsPane extends TimePane {
     const bars = days.flatMap(d => d.bars), scale = countScale(bars, v.t0, v.t1);
     const top = 4, zeroY = Math.round(h / 2) + 0.5, half = Math.max(4, h / 2 - top), k = half / scale;
     // The block under this pane's pointer, else the pinned one.
-    const hv = this.store.state.hover, hovered = hv && hv.source === 'positions' ? blockAt(bars, hv.t) : null;
+    const hv = this.store.state.hover, hovered = hv && hv.source === 'positions' ? blockAt(bars, hv.t, now) : null;
     const active = (this.#pinned !== null ? bars.find(b => b.start === this.#pinned) : null) ?? hovered;
     const blockPx = pw / Math.max(1, v.t1 - v.t0) * (6 * 3_600_000), gap = Math.max(1, Math.min(5, blockPx * 0.06));
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, h); ctx.clip();
@@ -152,7 +153,7 @@ export class PositionsPane extends TimePane {
     ctx.globalAlpha = 1;
     this.#gaps(days, pw, zeroY);
     for (const d of days) for (const bar of d.bars) {
-      const end = bar.provisional ? Math.min(bar.end, Math.max(now, bar.start + 60_000)) : bar.end;
+      const end = shownEnd(bar, now);
       const x0 = v.xOf(bar.start, pw) + gap, x1 = v.xOf(end, pw) - (end === bar.end ? gap : 0);
       if (x1 < 0 || x0 > pw || x1 - x0 < 1) continue;
       this.#drawn.push({ bar, x0, x1 });

@@ -22,6 +22,8 @@ export const BLOCK_MS = 6 * 3_600_000;
 export const BLOCKS_A_DAY = 4;
 /** The rows a dots file is read for at most (a day measured 6,100 to 6,800; the service keeps 250,000 positions of a snapshot). */
 export const MAX_DOTS = 250_000;
+/** The days an index is read for at most, the newest (some three years; a view asks for a month at most, the service retires older days). */
+export const INDEX_DAYS_MAX = 1_100;
 /** An open time before 2024 is no position's (the service leaves such rows out too). */
 const OPEN_FLOOR_MIN = 1_704_067_200_000 / 60_000;
 
@@ -84,10 +86,10 @@ function head(v: unknown): { day: string; dayStart: number; anchor: Anchor } | n
   return dayStart !== null && anchor ? { day: v.day as string, dayStart, anchor } : null;
 }
 
-/** The index, or null for anything that is not one. A day named twice, or not a day, is left out. */
+/** The index, or null for anything that is not one. A day named twice, or not a day, is left out; past `INDEX_DAYS_MAX` days, the oldest. */
 export function parseIndex(body: unknown): PositionsIndex | null {
   if (!isObject(body) || body.v !== POSITIONS_FORMAT || typeof body.coin !== 'string' || !Array.isArray(body.days)) return null;
-  const days = [...new Set(body.days.filter((d): d is string => dayStartOf(d) !== null))].sort();
+  const days = [...new Set(body.days.filter((d): d is string => dayStartOf(d) !== null))].sort().slice(-INDEX_DAYS_MAX);
   const today = body.today === null || body.today === undefined ? null : dayStartOf(body.today) !== null ? body.today as string : undefined;
   return today === undefined ? null : { days, today };
 }
@@ -117,8 +119,8 @@ const DOT_FIELDS = ['openTimeMin', 'entryPrice', 'usd', 'side', 'group'] as cons
 
 /**
  * A dots file as columns in time order, or null for anything that is not one (no `row` naming the five fields, more rows than `MAX_DOTS`).
- * A row that cannot be placed (no entry price, a side or group the format has not, an open time before 2024) is counted in `skipped`, never
- * drawn. The fields are read by the names `row` gives, in whatever order it gives them.
+ * A row that cannot be placed (no entry price, a side or group the format has not, a recorded opening minute outside the file's UTC day) is
+ * counted in `skipped`, never drawn. The fields are read by the names `row` gives, in whatever order it gives them.
  */
 export function parseDots(body: unknown): PositionsDots | null {
   const h = head(body);
@@ -129,11 +131,14 @@ export function parseDots(body: unknown): PositionsDots | null {
   const [ti, pi, ui, si, gi] = at as [number, number, number, number, number];
   const rows = body.rows as unknown[], total = rows.length;
   const t = new Float64Array(total), price = new Float64Array(total), usd = new Float64Array(total), side = new Int8Array(total), group = new Uint8Array(total);
+  // A dot belongs to its file's UTC day: its recorded opening minute within [dayStart, dayStart + 1 day) (one stamped at the next midnight
+  // would stand in the next day's blocks and histogram).
+  const firstMinute = Math.max(OPEN_FLOOR_MIN, h.dayStart / 60_000), endMinute = (h.dayStart + DAY_MS) / 60_000;
   let n = 0, sorted = true;
   for (const row of rows) {
     if (!Array.isArray(row)) continue;
     const minute = row[ti], p = row[pi], value = row[ui], s = row[si], g = row[gi];
-    if (!finite(minute) || Math.floor(minute) !== minute || minute < OPEN_FLOOR_MIN || !finite(p) || p <= 0 || !finite(value) || value < 0) continue;
+    if (!finite(minute) || Math.floor(minute) !== minute || minute < firstMinute || minute >= endMinute || !finite(p) || p <= 0 || !finite(value) || value < 0) continue;
     if (s !== 'long' && s !== 'short') continue;
     const code = typeof g === 'string' && Object.hasOwn(DOT_GROUP, g) ? DOT_GROUP[g as DotGroup] : 0;
     if (!code) continue;

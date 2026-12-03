@@ -52,6 +52,9 @@ interface Picture {
   /** Its device pixels per CSS px: the screen's, unless the cap lowered it. */
   ratio: number;
   t0: number; p1: number; msPerPx: number; pricePerPx: number;
+  /** Drawn by the card, or in script; `early`: in script only because the card's program was still being built (drawn again by the card once built). */
+  path: 'gl' | 'script';
+  early: boolean;
 }
 /** A lit block's dots: a canvas of the part of the picture they cover, `at` device px into the picture. */
 interface Lit { canvas: HTMLCanvasElement; key: string; at: Rect | null }
@@ -143,7 +146,9 @@ export class PositionsLayer {
     const same = (a: number, b: number): boolean => Math.abs(a - b) <= Math.abs(b) * 1e-9;
     let dx = 0, dy = 0;
     if (pic && pic.key === key && same(pic.msPerPx, msPerPx) && same(pic.pricePerPx, pricePerPx)) { dx = xOf(pic.t0); dy = yOf(pic.p1); }
-    if (!pic || pic.key !== key || !same(pic.msPerPx, msPerPx) || !same(pic.pricePerPx, pricePerPx) || Math.abs(dx) > MARGIN / 2 || Math.abs(dy) > MARGIN / 2) {
+    // A picture drawn in script while the card's program was being built is drawn again by the card once it can (once: `usable` asks without waiting).
+    const cardNow = pic?.early === true && !this.scriptOnly && this.#gl !== null && this.#gl.usable();
+    if (!pic || cardNow || pic.key !== key || !same(pic.msPerPx, msPerPx) || !same(pic.pricePerPx, pricePerPx) || Math.abs(dx) > MARGIN / 2 || Math.abs(dy) > MARGIN / 2) {
       pic = this.#render(o, key, msPerPx, pricePerPx);
       dx = 0; dy = 0;
     }
@@ -169,34 +174,61 @@ export class PositionsLayer {
     ctx.restore();
   }
 
-  /**
-   * `d` drawn onto `c` (cleared, sized to `area`: the part of a picture of `w` by `h` device px it holds, null for the dots' own extent)
-   * at `ratio` device px per CSS px, the plot's (0, 0) at `origin` CSS px, in `looks` and `p`'s colours: by the graphics card, else in
-   * script. Returns the part of the picture drawn (device px), or null for no dot.
-   */
-  #drawDots(c: CanvasRenderingContext2D, d: Placed, looks: DotLook[][], p: Palette, ratio: number, origin: number, w: number, h: number, area: Rect | null): Rect | null {
-    const started = now(), rim = Math.max(1, Math.round(ratio)), halo = 1.2 * ratio, buy = rgbOf(p.bid), sell = rgbOf(p.ask);
-    const at = area ?? extentOf(d, ratio, origin, w, h);
-    if (!at) { this.#dotsMs = 0; return null; }
+  /** Start building the card's program, if not begun (it is built beside the page; `usable` asks without waiting). */
+  prepare(): void { if (!this.scriptOnly) (this.#gl ??= new GlDots()).usable(); }
+
+  /** `c` (a picture's canvas, or a lit block's) sized to `at` and cleared. */
+  #canvasFor(c: CanvasRenderingContext2D, at: Rect): void {
     const canvas = c.canvas as HTMLCanvasElement;
     if (canvas.width !== at.w || canvas.height !== at.h) { canvas.width = at.w; canvas.height = at.h; }
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, at.w, at.h);
-    if (!this.scriptOnly && (this.#gl ??= new GlDots()).draw(d, looks, classOf, buy, sell, ratio, origin, w, h, rim, halo, this.finishProbe)) {
-      c.drawImage(this.#gl.canvas, at.x, at.y, at.w, at.h, 0, 0, at.w, at.h);
-      this.lastPath = 'gl'; this.#dotsMs = now() - started;
-      return at;
-    }
-    const s = this.#splat;
+  }
+
+  /**
+   * `d` drawn by the card onto `c` as the part `at` of a picture of `w` by `h` device px at `ratio` device px per CSS px (the plot's (0, 0)
+   * at `origin` CSS px), in `looks` and `p`'s colours. False where the card did not draw (the caller draws in script, merging as it does).
+   */
+  #drawCard(c: CanvasRenderingContext2D, d: Placed, looks: DotLook[][], p: Palette, ratio: number, origin: number, w: number, h: number, at: Rect): boolean {
+    const started = now(), gl = this.#gl;
+    if (this.scriptOnly || !gl || !gl.draw(d, looks, classOf, rgbOf(p.bid), rgbOf(p.ask), ratio, origin, w, h, Math.max(1, Math.round(ratio)), 1.2 * ratio, this.finishProbe)) return false;
+    this.#canvasFor(c, at);
+    c.drawImage(gl.canvas, at.x, at.y, at.w, at.h, 0, 0, at.w, at.h);
+    this.lastPath = 'gl'; this.#dotsMs = now() - started;
+    return true;
+  }
+
+  /** `d` drawn in script onto `c` as the part `at` of a picture of `w` by `h` device px (as `#drawCard`). */
+  #drawScript(c: CanvasRenderingContext2D, d: Placed, looks: DotLook[][], p: Palette, ratio: number, origin: number, w: number, h: number, at: Rect): void {
+    const started = now(), s = this.#splat, rim = Math.max(1, Math.round(ratio)), halo = 1.2 * ratio;
+    this.#canvasFor(c, at);
     s.begin(w, h);
     for (let k = 0; k < d.n; k++) {
       const r = d.r[k]!, long = d.side[k]! > 0, look = looks[long ? 0 : 1]![classOf(r)]!;
       s.dot((d.x[k]! + origin) * ratio, (d.y[k]! + origin) * ratio, r * ratio, long, look, rim, (r + 2) * ratio, halo, d.count[k]!);
     }
     this.#dotsMs = now() - started;
-    const rect = s.finish(buy, sell);
+    const rect = s.finish(rgbOf(p.bid), rgbOf(p.ask));
     if (rect) c.putImageData(this.#imageData(), -at.x, -at.y, rect.x, rect.y, rect.w, rect.h);
     this.lastPath = 'script';
-    return at;
+  }
+
+  /**
+   * The dots of `sets` in `plot` (`group`'s, within `from` to `to` for a lit block) drawn onto `c`: by the card where it can, every dot;
+   * else in script, the dots placed again with its merging (so a card that cannot draw this picture never hands the script every dot).
+   * `area`: the part of the picture drawn (null: the dots' own extent). Returns where it drew, and the part.
+   */
+  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
+    const looks = looksOf(o.palette, o.lit), span = { ...(o.from !== undefined ? { from: o.from } : {}), ...(o.to !== undefined ? { to: o.to } : {}) };
+    const card = !this.scriptOnly && (this.#gl ??= new GlDots()).usable(), early = !this.scriptOnly && !card && this.#gl?.building === true;
+    if (card) {
+      const placed = placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...span, mergeAbove: Infinity }), at = area ?? extentOf(placed, ratio, MARGIN, w, h);
+      if (!at) { this.#dotsMs = 0; return { path: 'gl', early: false, at: null, placed }; }
+      if (this.#drawCard(c, placed, looks, o.palette, ratio, MARGIN, w, h, at)) return { path: 'gl', early: false, at, placed };
+    }
+    const placed = placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...span }), at = area ?? extentOf(placed, ratio, MARGIN, w, h);
+    if (!at) { this.#dotsMs = 0; return { path: 'script', early, at: null, placed }; }
+    this.#drawScript(c, placed, looks, o.palette, ratio, MARGIN, w, h, at);
+    return { path: 'script', early, at, placed };
   }
 
   /** The splat's pixels as an ImageData (one, kept while the splat's size holds). */
@@ -213,17 +245,14 @@ export class PositionsLayer {
     const ratio = Math.min(dpr, Math.sqrt(PICTURE_CAP / ((pw + 2 * MARGIN) * (ph + 2 * MARGIN))));
     const w = Math.ceil((pw + 2 * MARGIN) * ratio), h = Math.ceil((ph + 2 * MARGIN) * ratio);
     const plot: PlotMap = { t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1, pw, ph };
-    // Merged where they coincide only in script: the graphics card draws every dot for the same cost.
-    const card = !this.scriptOnly && (this.#gl ??= new GlDots()).usable();
-    const t0 = now(), placed = placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...(card ? { mergeAbove: Infinity } : {}) }), t1 = now();
-    this.#drawDots(canvas.getContext('2d')!, placed, looksOf(p, false), p, ratio, MARGIN, w, h, { x: 0, y: 0, w, h });
-    this.lastSteps = { place: t1 - t0, dots: this.#dotsMs, finish: now() - t1 - this.#dotsMs };
+    const t0 = now(), drawn = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: o.group, palette: p, lit: false }, plot, ratio, w, h, { x: 0, y: 0, w, h }), placed = drawn.placed;
+    this.lastSteps = { place: now() - t0 - this.#dotsMs, dots: this.#dotsMs, finish: 0 };
     this.renders++;
     this.lastDrawn = placed.n;
     let positions = 0;
     for (let k = 0; k < placed.n; k++) positions += placed.count[k]!;
     this.lastPositions = positions;
-    const pic: Picture = { canvas, key, serial: ++this.#serial, plot, w, h, ratio, t0: v.t0, p1: v.p1, msPerPx, pricePerPx };
+    const pic: Picture = { canvas, key, serial: ++this.#serial, plot, w, h, ratio, t0: v.t0, p1: v.p1, msPerPx, pricePerPx, path: drawn.path, early: drawn.early };
     this.#picture = pic;
     this.lastDrawMs = now() - started;
     return pic;
@@ -235,8 +264,7 @@ export class PositionsLayer {
     if (this.#lit?.key === key) return this.#lit;
     const started = now();
     const canvas = this.#lit?.canvas ?? document.createElement('canvas');
-    const placed = placeDots(o.sets, pic.plot, { margin: MARGIN, group: o.group, from: active.from, to: active.to });
-    const at = this.#drawDots(canvas.getContext('2d')!, placed, looksOf(o.palette, true), o.palette, pic.ratio, MARGIN, pic.w, pic.h, null);
+    const { at } = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: o.group, palette: o.palette, lit: true, from: active.from, to: active.to }, pic.plot, pic.ratio, pic.w, pic.h, null);
     this.#lit = { canvas, key, at };
     this.litRenders++;
     this.lastLitMs = now() - started;

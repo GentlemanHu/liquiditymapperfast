@@ -57,10 +57,16 @@ export class Positions {
   listen(listener: () => void): () => void { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
   #told(): void { for (const listener of this.#listeners) listener(); }
 
+  /** Today's pair as drawn: held, and not replaced by its day's sealed pair (at the rollover the two can both be held for a while). */
+  #todayDrawn(): PositionsDots | null {
+    const today = this.source.today;
+    return today && !this.source.days().some(d => d.totals.day === today.totals.day) ? today.dots : null;
+  }
+
   /** The dots held: the sealed days', then today's. */
   sets(): PositionsDots[] {
-    const out = this.source.days().map(d => d.dots), today = this.source.today;
-    if (today && !out.some(d => d.day === today.dots.day)) out.push(today.dots);
+    const out = this.source.days().map(d => d.dots), today = this.#todayDrawn();
+    if (today) out.push(today);
     return out;
   }
 
@@ -81,13 +87,16 @@ export class Positions {
    */
   legend(ctx: CanvasRenderingContext2D, room: number, view: Bounds): LegendBlock | null {
     if (!this.drawn || !this.sets().length) return null;
-    const today = this.source.today, todayIn = !!today && view.t1 > today.dots.dayStart && view.t0 < today.dots.dayStart + DAY_MS;
+    // Today's words follow the pair drawn: none once its day's sealed pair has replaced it, though it may still be held.
+    const today = this.#todayDrawn(), todayIn = !!today && view.t1 > today.dayStart && view.t0 < today.dayStart + DAY_MS;
     return positionsLegend(ctx, { room, palette: this.#palette, group: this.prefs.value.group, today: todayIn });
   }
 
   /** The map's hook (HeatPane `positionsLayer`): the dots of the chosen traders, before the candles, and what the view needs asked for. */
   paintOnMap(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number): void {
     if (!this.drawn) return;
+    // The graphics card's program is built beside the page while the files come (gl-build.ts): asked now, it is ready by the first picture.
+    this.layer.prepare();
     this.source.want(view.t0, view.t1);
     const sets = this.sets();
     if (!sets.length) return;

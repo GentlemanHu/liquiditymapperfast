@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { makeFixtures, type Fixtures } from '../scripts/positions-fixture.mts';
-import { BLOCK_MS, DAY_MS, DOT_GROUP, MAX_DOTS, dayStartOf, parseDay, parseDots, parseIndex, sameAnchor, type PositionsDots } from '../src/app/positions/format.ts';
-import { R_MAX, SIZE_KEY, blockAt, blockBars, countScale, dotRadius, dotShown, entryHistogram, leadOf, lowerBound, niceCeil, placeDots, unlabelledShare } from '../src/app/positions/model.ts';
+import { BLOCK_MS, DAY_MS, DOT_GROUP, MAX_DOTS, dayStartOf, parseDay, parseDots, parseIndex, sameAnchor, type PositionsDots, INDEX_DAYS_MAX, dayText } from '../src/app/positions/format.ts';
+import { R_MAX, SIZE_KEY, blockAt, blockBars, countScale, dotRadius, dotShown, entryHistogram, leadOf, lowerBound, niceCeil, placeDots, unlabelledShare, type BlockBar } from '../src/app/positions/model.ts';
 import { Splat, depthOf } from '../src/app/positions/splat.ts';
 import { legendSentence, legendTitle, positionsLegend } from '../src/app/positions/legend.ts';
 import { HELP } from '../src/app/help.ts';
@@ -17,11 +17,11 @@ import { SECTIONS, readingMinutes, sectionsShown } from '../src/app/guide/conten
 import { buildIndex, entriesOf, search } from '../src/app/guide/search.ts';
 import { pressPositions, positionsAbsent, positionsSwitch } from '../src/app/positions/switch.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
-import { FAILED_WAIT_MS, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkRefused, linkedPositionsFetch, positionsUrls } from '../src/app/positions/source.ts';
+import { DOTS_BYTES_MAX, DOTS_KEPT, FAILED_WAIT_MS, FILE_BYTES_MAX, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkRefused, linkedPositionsFetch, positionsRead, positionsUrls } from '../src/app/positions/source.ts';
 import { DataLink, linkable } from '../src/app/plus/link.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { createPositionsToggle } from '../src/app/positions/toggle.ts';
-import { nowWhere } from '../src/app/positions/inspector.ts';
+import { cutoffNote, nowWhere } from '../src/app/positions/inspector.ts';
 import { PLUS_TIERS, plusTiers, setPlusTiersForTests } from '../src/app/plus/config.ts';
 import type { LiqAnswer, LiqFetch } from '../src/app/liq-history.ts';
 import { FakeElement, FakePage } from './fake-dom.mts';
@@ -502,7 +502,7 @@ test('the reader: today\'s totals and dots are taken only as a pair of one snaps
   for (let i = 0; i < 3; i++) { source.want(END - 3_600_000, END); await settle(); }
   const held = source.today;
   assert.equal(held, null, 'two snapshots\' files: neither taken');
-  mixed = false; now += 10_000;
+  mixed = false; now += TODAY_FLOOR_MS;
   source.want(END - 3_600_000, END); await settle();
   assert.ok(source.today && sameAnchor(source.today.totals.anchor, source.today.dots.anchor));
 });
@@ -616,6 +616,157 @@ test('through the page\'s own fetch: the link read asks the cache as the file ne
       [`${LINK_A}plus/btc/positions-today.json`, null, 'no-cache'], [`${API}/link`, `Bearer ${PASS}`, 'no-store'], [u.today, `Bearer ${PASS}`, 'no-cache'],
     ]);
   } finally { globalThis.fetch = real; }
+});
+
+// ---- Sol's review, round 4 (2026-12-02) --------------------------------------------------------------------------------------------
+
+test('the pass can go while a read is on its way: Remove during a pending link sends no positions request, and the late answer changes nothing', async () => {
+  let current: string | null = PASS, release: () => void = () => {};
+  const gate = new Promise<void>(r => { release = r; }), reads: string[] = [], asks: string[] = [], handed: string[] = [];
+  const link = new DataLink(() => API, async (_url, pass) => { asks.push(pass); await gate; return { status: 200, body: { base: LINK_A, until: END + 6 * 3_600_000, now: END } }; }, () => END);
+  const read = linkedPositionsFetch(link, () => async url => { reads.push(url); return FILE; }, () => current);
+  const source = new PositionsSource({ fetch: read, now: () => END, pass: () => current, urls: () => positionsUrls(LEVELS), refused: p => { handed.push(p); } });
+  source.want(END - DAY_MS, END);
+  await settle();
+  assert.deepEqual(asks, [PASS], 'the link asked for, its answer on its way');
+  current = null; // Remove
+  release(); await settle();
+  assert.deepEqual(reads, [], 'no positions request once the pass went: neither through the link nor with the pass');
+  assert.deepEqual(handed, []);
+  assert.equal(source.index, null, 'the late answer changed nothing');
+  assert.equal(source.load(), 'idle');
+  // A pass of Plus's level again: the reads start over, through the link the tab holds.
+  current = PASS2; source.want(END - DAY_MS, END); await settle();
+  const after = reads as string[]; // (deepEqual above narrowed it to an empty array)
+  assert.ok(after.length > 0 && after.every(u => u.startsWith(LINK_A)));
+});
+
+test('a linked 404 whose pass went meanwhile asks for no new link and falls back to nothing', async () => {
+  let current: string | null = PASS;
+  const reads: [string, string | null | undefined][] = [], asks: string[] = [];
+  const link = new DataLink(() => API, async (_url, pass) => { asks.push(pass); return { status: 200, body: { base: LINK_A, until: END + 6 * 3_600_000, now: END } }; }, () => END);
+  const read = linkedPositionsFetch(link, () => async (url, pass) => { reads.push([url, pass]); current = null; return { status: 404, body: null }; }, () => current);
+  await assert.rejects(read(positionsUrls(LEVELS)!.index, PASS, false));
+  assert.deepEqual(reads, [[`${LINK_A}plus/btc/positions-index.json`, null]], 'the one linked read, and no bearer fallback');
+  assert.deepEqual(asks, [PASS], 'no new link asked for');
+});
+
+test('a positions file is read for at most its size before it is parsed: past it the body is cut off and the read answers 413, asked again ten minutes later', async () => {
+  const real = globalThis.fetch;
+  const padded = (bytes: number): string => `{"v":1,"pad":"${'x'.repeat(bytes)}"}`;
+  globalThis.fetch = (async (input: RequestInfo | URL) => new Response(String(input).includes('index') ? padded(FILE_BYTES_MAX + 10) : padded(2 * 1024 * 1024), { status: 200 })) as typeof fetch;
+  try {
+    const read = positionsRead('no-cache');
+    assert.deepEqual(await read(`${ORIGIN}/v1/plus/btc/positions-index.json`, PASS), { status: 413, body: null }, 'an index past 1 MiB');
+    assert.equal((await read(`${ORIGIN}/v1/plus/btc/positions-dots/2026-11-30.json`, PASS)).status, 200, 'a dots file of 2 MiB is within its own size');
+  } finally { globalThis.fetch = real; }
+  assert.equal(DOTS_BYTES_MAX, 24 * 1024 * 1024);
+  // The source: a day whose dots file answers 413 fails, and is asked again after ten minutes, not one.
+  const f = made(), s = service(f, p => p.includes('/positions-dots/') ? { status: 413, body: null } : null);
+  let now = END;
+  const source = new PositionsSource({ fetch: s.fetch, now: () => now, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
+  for (let i = 0; i < 3; i++) { source.want(END - 3 * DAY_MS, END - 2 * DAY_MS); await settle(); }
+  const asked = (): number => s.asked.filter(a => a.path.endsWith('/positions-dots/2026-11-29.json') || a.path.endsWith('/positions-dots/2026-11-30.json')).length;
+  const first = asked();
+  now += 2 * 60_000; source.want(END - 3 * DAY_MS, END - 2 * DAY_MS); await settle();
+  assert.equal(asked(), first, 'not again after two minutes');
+  now += 9 * 60_000; source.want(END - 3 * DAY_MS, END - 2 * DAY_MS); await settle();
+  assert.ok(asked() > first, 'again after ten');
+});
+
+test('the index is read for its newest days at most, and the days held keep within a budget of dots: the newest in view first, those out of view let go', async () => {
+  const many = Array.from({ length: 2_000 }, (_, i) => dayText(Date.UTC(2020, 0, 1) + i * DAY_MS));
+  const index = parseIndex({ v: 1, coin: 'BTC', days: many, today: null })!;
+  assert.equal(index.days.length, INDEX_DAYS_MAX); assert.equal(index.days.at(-1), many.at(-1));
+  assert.equal(DOTS_KEPT, 1_000_000);
+  // A budget of one dot: the first view reads its two newest days at once (nothing held yet) and no more.
+  const f = made(), s = service(f);
+  let now = END;
+  const source = new PositionsSource({ fetch: s.fetch, now: () => now, pass: () => PASS, urls: () => positionsUrls(LEVELS), dotsKept: 1 });
+  const view = (from: string, to: string): Promise<void> => (async () => { for (let i = 0; i < 4; i++) { source.want(Date.parse(`${from}T00:00:00Z`), Date.parse(`${to}T00:00:00Z`)); await settle(); } })();
+  await view('2026-11-30', '2026-12-02');
+  assert.deepEqual(source.days().map(d => d.totals.day), ['2026-11-30', '2026-12-01']);
+  // Another view: the days out of it go to keep within the budget, and its own newest two come.
+  now += 60_000;
+  await view('2026-11-26', '2026-11-28');
+  assert.deepEqual(source.days().map(d => d.totals.day), ['2026-11-26', '2026-11-27']);
+  assert.ok(source.heldDots() > 0);
+});
+
+test('a sealed day is taken only as a pair of one snapshot, and a dot outside its file\'s UTC day is left out', async () => {
+  const f = made(), day = '2026-11-30', files = f.days.get(day)!;
+  const other = roundTrip(files.dots) as { anchor: Record<string, number>; rows: unknown[][] };
+  other.anchor = { ...other.anchor, asOf: other.anchor.asOf! + 60_000 };
+  const s = service(f, p => p.endsWith(`/positions-dots/${day}.json`) ? { status: 200, body: other } : null);
+  const source = new PositionsSource({ fetch: s.fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
+  for (let i = 0; i < 3; i++) { source.want(Date.parse(`${day}T00:00:00Z`), Date.parse(`${day}T23:00:00Z`)); await settle(); }
+  assert.ok(!source.days().some(d => d.totals.day === day), 'totals and dots of two snapshots: not drawn');
+  const body = roundTrip(files.dots) as { rows: unknown[][] }, start = dayStartOf(day)!, before = parseDots(roundTrip(files.dots))!;
+  body.rows.push([(start + DAY_MS) / 60_000, 90_000, 1_000, 'long', 'profitable'], [start / 60_000 - 1, 90_000, 1_000, 'short', 'profitable']);
+  const parsed = parseDots(body)!;
+  assert.equal(parsed.n, before.n); assert.equal(parsed.skipped, before.skipped + 2, 'the next midnight and the minute before the day, both left out');
+  assert.ok(parsed.t[0]! >= start && parsed.t[parsed.n - 1]! < start + DAY_MS);
+});
+
+test('today\'s pair: two snapshots\' files wait the 30 s floor, and a refusal from either file hands the pass back', async () => {
+  const f = made(), other = roundTrip(f.today!.dots) as Record<string, unknown>;
+  other.anchor = { ...(other.anchor as Record<string, number>), asOf: (other.anchor as Record<string, number>).asOf + 1_800_000 };
+  const s = service(f, p => p.endsWith('/positions-dots-today.json') ? { status: 200, body: other } : null);
+  let now = END;
+  const source = new PositionsSource({ fetch: s.fetch, now: () => now, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
+  for (let i = 0; i < 3; i++) { source.want(END - 3_600_000, END); await settle(); }
+  const reads = (): number => s.asked.filter(a => a.path.endsWith('/positions-today.json')).length, first = reads();
+  now += 15_000; source.want(END - 3_600_000, END); await settle();
+  assert.equal(reads(), first, 'not after 15 s');
+  now += 16_000; source.want(END - 3_600_000, END); await settle();
+  assert.equal(reads(), first + 1, 'again after the 30 s floor');
+  // Totals not ready (503), dots refused (403 plus_required): the refusal decides.
+  const handed: string[] = [];
+  const t = service(f, p => p.endsWith('/positions-today.json') ? { status: 503, body: null, retryAfter: 30 } : p.endsWith('/positions-dots-today.json') ? REFUSED : null);
+  const refusing = new PositionsSource({ fetch: t.fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS), refused: p => { handed.push(p); } });
+  for (let i = 0; i < 3; i++) { refusing.want(END - 3_600_000, END); await settle(); }
+  assert.deepEqual(handed, [PASS]);
+});
+
+test('the inspector says a sealed day\'s own snapshot time, and the legend\'s today words follow the pair drawn at the rollover', async () => {
+  assert.equal(cutoffNote({ provisional: false, anchor: { asOf: Date.parse('2026-12-01T00:20:00Z'), createdAt: 1, fetchedAt: 1 } }), 'Still open: at the snapshot of Tue, Dec 1, 00:20 UTC.');
+  assert.equal(cutoffNote({ provisional: true, anchor: { asOf: Date.parse('2026-12-02T13:25:00Z'), createdAt: 1, fetchedAt: 1 } }), 'Still open: at the latest snapshot, 13:25 UTC.');
+  // At the rollover the sealed pair of the day today's held pair is of arrives: the legend no longer calls those dots today's.
+  const f = made(), todayName = f.index.today!;
+  const s = service(f, p => p.endsWith('/positions-index.json') ? { status: 200, body: { ...(roundTrip(f.index) as object), days: [...f.index.days, todayName] } }
+    : p.endsWith(`/positions/${todayName}.json`) ? { status: 200, body: roundTrip(f.today!.day) } : p.endsWith(`/positions-dots/${todayName}.json`) ? { status: 200, body: roundTrip(f.today!.dots) } : null);
+  const positions = new Positions(env(), new PositionsPrefs(memory()), new PositionsSource({ fetch: s.fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS) }));
+  positions.prefs.set({ on: true });
+  const texts: string[] = [];
+  const ctx = new Proxy({ font: '', measureText: (t: string) => ({ width: t.length * 6 }), fillText: (t: string) => { texts.push(t); } } as Record<string, unknown>, { get: (o, k) => k in o ? o[k as string] : () => {}, set: (o, k, v) => { o[k as string] = v; return true; } }) as unknown as CanvasRenderingContext2D;
+  for (let i = 0; i < 4; i++) { positions.source.want(END - 3 * DAY_MS, END + 3_600_000); await settle(); }
+  assert.ok(positions.source.today && positions.source.days().some(d => d.totals.day === todayName), 'both held');
+  assert.equal(positions.sets().filter(d => d.day === todayName).length, 1, 'the day drawn once, from its sealed pair');
+  positions.legend(ctx, 1_400, { t0: END - 3 * DAY_MS, t1: END + 3_600_000, p0: 0, p1: 1 })!.paint(ctx, 0, 0);
+  assert.ok(texts.length > 0 && !texts.join(' ').includes('latest snapshot'), texts.join(' | '));
+});
+
+test('one hit test for hover and click: half-open at the 6-hour boundaries, today\'s block clipped to its shown part', () => {
+  const H = 3_600_000, bar = (start: number, provisional: boolean): BlockBar => ({ start, end: start + 6 * H, provisional } as BlockBar), bars = [bar(0, false), bar(6 * H, true)];
+  assert.equal(blockAt(bars, 6 * H)?.start, 6 * H, 'a boundary is the later block\'s');
+  assert.equal(blockAt(bars, 6 * H - 1)?.start, 0);
+  assert.equal(blockAt(bars, 6 * H + 30 * 60_000, 7 * H)?.start, 6 * H);
+  assert.equal(blockAt(bars, 8 * H, 7 * H), null, 'past now in today\'s block: not shown, not hit');
+  const pane = fs.readFileSync('src/app/panes/positions-pane.ts', 'utf8');
+  assert.match(pane, /hovered = hv && hv\.source === 'positions' \? blockAt\(bars, hv\.t, now\)/);
+  assert.match(pane, /const hit = blockAt\(this\.#drawn\.map\(d => d\.bar\), this\.view\.tOf\(x, this\.plotW\), pageNow\(\)\)/);
+  assert.doesNotMatch(pane, /x >= d\.x0 - 1/, 'no widened box of its own');
+});
+
+test('the card\'s program is built beside the page and its limits are checked; a touch-first wide screen has the switch in Settings', () => {
+  const gl = fs.readFileSync('src/app/positions/gl-dots.ts', 'utf8');
+  assert.match(gl, /import \{ built, startProgram, type Building \} from '\.\.\/gl-build\.ts'/);
+  assert.match(gl, /const dims = gl\.getParameter\(gl\.MAX_VIEWPORT_DIMS\) as Int32Array \| null, renderbuffer = gl\.getParameter\(gl\.MAX_RENDERBUFFER_SIZE\) as number \| null;\s+if \(!dims \|\| dims\.length < 2 \|\| !renderbuffer\) return null;/);
+  // A card that cannot draw a picture hands the script the dots placed again with its merging.
+  const layer = fs.readFileSync('src/app/positions/layer.ts', 'utf8');
+  assert.match(layer, /if \(this\.#drawCard\(c, placed, looks, o\.palette, ratio, MARGIN, w, h, at\)\) return \{ path: 'gl'[^}]*\};\s+\}\s+const placed = placeDots\(o\.sets, plot, \{ margin: MARGIN, group: o\.group, \.\.\.span \}\)/);
+  const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
+  assert.match(toolbar, /\.\.\.\(this\.#positions && !isPhone\(\) \? \[this\.#positions\] : \[\]\)/, 'in the Settings sheet\'s Chart tiles where the panes keep the desktop\'s arrangement');
 });
 
 test('the pane\'s days: each held day\'s bars for the chosen traders, today\'s provisional, a largely unlabelled day said', async () => {

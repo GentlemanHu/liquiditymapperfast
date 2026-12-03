@@ -41,8 +41,16 @@ export function blockBars(day: PositionsDay, group: PositionsGroup, provisional:
   }));
 }
 
-/** The block of `bars` that `t` falls in, or null. */
-export const blockAt = (bars: readonly BlockBar[], t: number): BlockBar | null => bars.find(b => t >= b.start && t < b.end) ?? null;
+/**
+ * Where a block's bar ends on screen: its end, or for today's (provisional) block the moment now (at least a minute after its start), as the
+ * pane draws it.
+ */
+export const shownEnd = (b: Pick<BlockBar, 'start' | 'end' | 'provisional'>, now: number): number => b.provisional ? Math.min(b.end, Math.max(now, b.start + 60_000)) : b.end;
+/**
+ * The block of `bars` that `t` falls in, half-open ([start, end): a boundary belongs to the later block), today's clipped to its shown part
+ * (`shownEnd`), or null: the one hit test of the pane's hover and click alike.
+ */
+export const blockAt = (bars: readonly BlockBar[], t: number, now = Infinity): BlockBar | null => bars.find(b => t >= b.start && t < shownEnd(b, now)) ?? null;
 
 /** A count rounded up to a figure an axis can print (734 to 800, 1,210 to 1,500), at least 1. */
 export function niceCeil(v: number): number {
