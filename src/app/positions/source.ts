@@ -7,11 +7,13 @@
  * service in use before its link build (aa89c8b) answers every positions path under a good token 404, and taking that as the file's answer
  * would leave the layer dark; a day truly missing then answers 404 on the pass path too, and is a gap as before.
  *
- * - The index first, then the days the view shows (newest first, two days at a time, each day's totals and dots together, taken only as a
- *   pair of one snapshot), kept for the session once read (a sealed day does not change); today's totals and dots every five minutes while
- *   the pane is drawn, likewise only as a pair of one snapshot (`sameAnchor`), with the index read again beside them.
- * - Answers: 403 `plus_required` from either file of a pair is the gate's refusal: the pass is handed back (`refused`, which drops it and
- *   renews it, as the Depth history does) and nothing more is asked until the pass changes. A 503 (`positions loading`, `positions busy`, `no
+ * - The index first, then the days the view shows (newest first, each day's totals and dots together, taken only as a pair of one snapshot),
+ *   kept for the session once read (a sealed day does not change); today's totals and dots every five minutes while the view reaches today,
+ *   likewise only as a pair of one snapshot (`sameAnchor`), with the index read again beside them. Two pairs at most are read at once,
+ *   today's among them (`AT_ONCE`).
+ * - Answers: 403 `plus_required` from either file of a pair is the gate's refusal, taken as soon as that file answers (the other file, still
+ *   on its way, and every other read then ask nothing more with the pass): the pass is handed back (`refused`, which drops it and renews
+ *   it, as the Depth history does) and nothing more is asked until the pass changes. A 503 (`positions loading`, `positions busy`, `no
  *   positions yet`, `positions file unavailable`, `plus_unavailable`) is "not ready": asked again after its `Retry-After` (5 s to 10 min, a
  *   minute when none). A 404 is a day without files (retired, or the pane switched off on the server): a gap, asked again ten minutes later.
  *   Anything else, or no answer, is a failed read, asked again a minute later; a file past its size (413 here) ten minutes later.
@@ -20,7 +22,8 @@
  *   tab's shared link is dropped only by a read whose pass still is, and a read whose pass is not (or begun before a `reset`) changes nothing.
  * - Memory: a file is read for at most `DOTS_BYTES_MAX` or `FILE_BYTES_MAX` decoded bytes before it is parsed (the body is cancelled past
  *   it), the index for at most `INDEX_DAYS_MAX` days, and the days held hold at most `DOTS_KEPT` dots between them once each pair has come:
- *   the newest first (today's pair, then the days in view, newest first), the days out of view letting a day in view in before it is asked.
+ *   the newest first (today's pair while the view reaches today, then the days in view, newest first), the days out of view (today's pair
+ *   among them) letting a day in view in before it is asked.
  */
 import { isRefusal, retryAfterSeconds, type LiqAnswer, type LiqFetch } from '../liq-history.ts';
 import { dataLink, withLink, type LinkSource } from '../plus/link.ts';
@@ -49,8 +52,8 @@ export const TODAY_FLOOR_MS = 30_000;
 export const FAILED_WAIT_MS = 60_000;
 /** A day without files (404), or a file past its size, is asked for again after this. */
 export const MISSING_WAIT_MS = 10 * 60_000;
-/** Days read at once (each its totals and its dots), within the service's eight answers in flight. */
-const AT_ONCE = 2;
+/** Pairs read at once (a day's totals and its dots; today's pair counts as one), within the service's eight answers in flight. */
+export const AT_ONCE = 2;
 /** Days kept in memory at most (about 40 kB of dots each as served, some 200 kB as columns). */
 export const DAYS_KEPT = 40;
 /** The most days a view asks for: a wider view draws its newest month. */
@@ -65,10 +68,11 @@ export const FILE_BYTES_MAX = 1024 * 1024;
 /**
  * The dots the days held (today's included) may hold between them once each pair has come: some 26 MB of columns (26 bytes a dot), under
  * 40 MB with two days on their way. A day measured 6,100 to 6,800 dots, so a month of everyone's is some 200,000; this bounds only a server
- * that sends far more (40 days of 250,000 would be some 254 MiB). The newest take it first: today's pair (at most `MAX_DOTS`, a quarter of
- * it), then the days in view, newest first. A day in view is asked for while the newer ones leave room for it, the days out of view let go
- * first to make that room; a pair that comes past it lets go the days out of view, then the oldest in view (their size kept, so such a day is
- * asked for again only once there is room for it).
+ * that sends far more (40 days of 250,000 would be some 254 MiB). The newest take it first: today's pair while the view reaches today (at
+ * most `MAX_DOTS`, a quarter of it), then the days in view, newest first. A day in view is asked for while the newer ones leave room for it,
+ * the days out of view let go first to make that room (the sealed ones used longest ago, then today's pair, read again when the view comes
+ * back to today); a pair that comes past it lets go the same, then the oldest days in view (their size kept, so such a day is asked for again
+ * only once there is room for it).
  */
 export const DOTS_KEPT = 1_000_000;
 
@@ -184,6 +188,8 @@ export class PositionsSource {
   #todayAt = -Infinity;
   #todayWait = -Infinity;
   #todayBusy = false;
+  /** Whether the last view reached today's day: only then is today's pair kept whatever the budget. */
+  #todayInView = false;
   readonly #days = new Map<string, DayHeld>();
   #busy = 0;
   /** The days the last view asked for: never let go to keep within the budget. */
@@ -251,9 +257,10 @@ export class PositionsSource {
     if (!this.#indexBusy && now >= this.#indexWait && (this.#index === null || now - this.#indexAt >= TODAY_EVERY_MS)) void this.#readIndex(urls, pass);
     const index = this.#index;
     if (!index) return;
-    // Today's pair, while the view reaches today's day.
-    const todayStart = index.today ? dayStartOf(index.today) : null;
-    if (todayStart !== null && t1 > todayStart && t0 < todayStart + DAY_MS && !this.#todayBusy && now >= this.#todayWait && (this.#today === null || this.#today.totals.day !== index.today || now - this.#todayAt >= TODAY_EVERY_MS)) void this.#readToday(urls, pass);
+    // Today's pair, while the view reaches today's day, as one of the pairs read at once.
+    const todayStart = index.today ? dayStartOf(index.today) : null, todayIn = todayStart !== null && t1 > todayStart && t0 < todayStart + DAY_MS;
+    this.#todayInView = todayIn;
+    if (todayIn && !this.#todayBusy && this.#inFlight() < AT_ONCE && now >= this.#todayWait && (this.#today === null || this.#today.totals.day !== index.today || now - this.#todayAt >= TODAY_EVERY_MS)) void this.#readToday(urls, pass);
     // The sealed days in view, newest first.
     const first = Math.floor(t0 / DAY_MS) * DAY_MS, held = new Set(index.days);
     const wanted: string[] = [];
@@ -264,32 +271,47 @@ export class PositionsSource {
     this.#inView = new Set(wanted);
     for (const day of wanted) { const h = this.#days.get(day); if (h) h.used = now; }
     this.#enforce();
-    // The budget goes to the newest first: today's pair, then the days in view, newest first. A day is asked for only while the newer ones
-    // leave room for it (for its size once known, else for any), and that room is made, the days out of view let go, before it is asked for.
-    let room = DOTS_KEPT - (this.#today?.dots.n ?? 0);
+    // The budget goes to the newest first: today's pair while the view reaches it, then the days in view, newest first. A day is asked for
+    // only while the newer ones leave room for it (for its size once known, else for any), and that room is made, the days out of view (today's
+    // pair among them) let go, before it is asked for.
+    let room = DOTS_KEPT - (todayIn ? this.#today?.dots.n ?? 0 : 0);
     for (const day of wanted) {
       const h = this.#days.get(day);
       if (h?.state === 'ready') { room -= h.dots?.n ?? 0; continue; }
       if (h?.state === 'loading') continue;
       const need = h?.state === 'over' ? h.size ?? 1 : 1;
-      if (room < need || this.#busy >= AT_ONCE) break;
+      if (room < need || this.#inFlight() >= AT_ONCE) break;
       if (h && h.state !== 'over' && now < h.retryAt) continue;
       this.#makeRoom(need);
       void this.#readDay(urls, pass, day, now);
     }
   }
 
-  /** Read again from the start (the coin or the service changed): what is held goes, and the reads on their way take nothing. */
+  /**
+   * Read again from the start (the coin or the service changed): what is held goes, and the reads on their way take nothing. They keep their
+   * slots until they come back, so no more than `AT_ONCE` pairs are ever on their way or parsed, and a pass the gate refused stays refused
+   * (a new pass starts over).
+   */
   reset(): void {
-    // The reads on their way are of the old generation: they take nothing and leave these alone, so the new reads can start at once.
-    this.#generation++; this.#indexBusy = false; this.#todayBusy = false; this.#busy = 0;
+    this.#generation++;
     this.#index = null; this.#indexAt = -Infinity; this.#indexWait = -Infinity; this.#today = null; this.#todayAt = -Infinity; this.#todayWait = -Infinity;
-    this.#days.clear(); this.#problem = null; this.#refusedPass = null; this.#changed();
+    this.#days.clear(); this.#problem = null; this.#changed();
   }
 
   async #get(url: string, pass: string, sealed = false): Promise<LiqAnswer | null> {
     try { return await this.#fetch(url, pass, sealed); } catch { return null; }
   }
+  /**
+   * A file of a read begun with `pass` in generation `generation`: the gate's refusal is taken the moment it answers, before the other file of
+   * its pair has come, so that file (and every other read) sends nothing more with that pass.
+   */
+  async #read(url: string, pass: string, generation: number, sealed = false): Promise<LiqAnswer | null> {
+    const answer = await this.#get(url, pass, sealed);
+    if (answer && isRefusal(answer) && this.#current(pass, generation)) this.#refuse(pass);
+    return answer;
+  }
+  /** The pairs on their way: the sealed days' and today's. */
+  #inFlight(): number { return this.#busy + (this.#todayBusy ? 1 : 0); }
   /** Whether a read begun with `pass` in generation `generation` still counts: the same pass in force (not refused meanwhile), no reset since. */
   #current(pass: string, generation: number): boolean { return generation === this.#generation && this.#inForce() === pass; }
   /** A refusal: the pass handed back once, and nothing more asked with it. */
@@ -303,9 +325,9 @@ export class PositionsSource {
   async #readIndex(urls: PositionsUrls, pass: string): Promise<void> {
     const generation = this.#generation;
     this.#indexBusy = true;
-    const answer = await this.#get(urls.index, pass), now = this.#now();
-    if (generation !== this.#generation) return;
+    const answer = await this.#read(urls.index, pass, generation), now = this.#now();
     this.#indexBusy = false;
+    if (generation !== this.#generation) return;
     if (!this.#current(pass, generation)) return;
     const index = answer?.status === 200 ? parseIndex(answer.body) : null;
     if (index) {
@@ -324,13 +346,11 @@ export class PositionsSource {
   async #readToday(urls: PositionsUrls, pass: string): Promise<void> {
     const generation = this.#generation;
     this.#todayBusy = true;
-    const [a, b] = await Promise.all([this.#get(urls.today, pass), this.#get(urls.todayDots, pass)]), now = this.#now();
-    if (generation !== this.#generation) return;
+    const [a, b] = await Promise.all([this.#read(urls.today, pass, generation), this.#read(urls.todayDots, pass, generation)]), now = this.#now();
     this.#todayBusy = false;
+    if (generation !== this.#generation) return;
+    // A pass no longer in force takes nothing: gone, renewed, or refused (by either file the moment it answered, `#read`, or by another read).
     if (!this.#current(pass, generation)) return;
-    // The gate's refusal from either file first: the pass is no good, whatever the other answered.
-    const refusal = decisive(a, b);
-    if (refusal && isRefusal(refusal)) { this.#refuse(pass); return; }
     const totals = a?.status === 200 ? parseDay(a.body) : null, dots = b?.status === 200 ? parseDots(b.body) : null;
     if (totals && dots && totals.day === dots.day && sameAnchor(totals.anchor, dots.anchor)) {
       this.#today = { totals, dots }; this.#todayAt = now; this.#todayWait = now + TODAY_FLOOR_MS; this.#problem = null;
@@ -353,15 +373,14 @@ export class PositionsSource {
     held.state = 'loading'; held.used = now;
     this.#days.set(day, held);
     this.#busy++;
-    const [a, b] = await Promise.all([this.#get(urls.day(day), pass, true), this.#get(urls.dots(day), pass, true)]), at = this.#now();
-    if (generation !== this.#generation) return;
+    const [a, b] = await Promise.all([this.#read(urls.day(day), pass, generation, true), this.#read(urls.dots(day), pass, generation, true)]), at = this.#now();
     this.#busy--;
+    if (generation !== this.#generation) return;
     // A day let go meanwhile (another coin, a reset, the index no longer holding it) takes nothing.
     if (this.#days.get(day) !== held) return;
-    // Read with a pass no longer in force: nothing of it is kept, and the day is asked for again with the next pass.
+    // Read with a pass no longer in force (gone, renewed, or refused: by either file the moment it answered, `#read`, or by another read):
+    // nothing of it is kept, and the day is asked for again with the next pass.
     if (!this.#current(pass, generation)) { this.#days.delete(day); return; }
-    const refusal = decisive(a, b);
-    if (refusal && isRefusal(refusal)) { this.#days.delete(day); this.#refuse(pass); return; }
     const totals = a?.status === 200 ? parseDay(a.body) : null, dots = b?.status === 200 ? parseDots(b.body) : null;
     // A sealed day's pair of one snapshot: both its day, both the same anchor.
     if (totals && dots && totals.day === day && dots.day === day && sameAnchor(totals.anchor, dots.anchor)) {
@@ -380,24 +399,37 @@ export class PositionsSource {
     return [...this.#days.entries()].filter(([day, h]) => !this.#inView.has(day) && h.state !== 'loading').sort((a, b) => a[1].used - b[1].used);
   }
 
-  /** Room for `need` more dots before a day in view is asked for: the days out of view holding dots go, those used longest ago first. */
+  /** Today's pair let go while the view does not reach today (it is read again when the view comes back): true when it went. */
+  #dropTodayOutOfView(): boolean {
+    if (!this.#today || this.#todayInView) return false;
+    this.#today = null; this.#todayAt = -Infinity;
+    return true;
+  }
+
+  /**
+   * Room for `need` more dots before a day in view is asked for: the sealed days out of view holding dots go, those used longest ago first,
+   * then today's pair if the view does not reach today.
+   */
   #makeRoom(need: number): void {
     for (const [day, h] of this.#outOfView()) {
       if (this.heldDots() + need <= DOTS_KEPT) return;
       if (h.dots) this.#days.delete(day);
     }
+    if (this.heldDots() + need > DOTS_KEPT && this.#dropTodayOutOfView()) this.#changed();
   }
 
   /**
-   * Within `DAYS_KEPT` days and `DOTS_KEPT` dots, after every pair that comes and before every round of asking: past either, the days out of
-   * view go, those used longest ago first; past the budget still, the oldest days in view are let go (`over`, their size kept), so the newest
-   * keep theirs. Never a day being read, nor today's pair (at most `MAX_DOTS`, a quarter of the budget).
+   * Within `DAYS_KEPT` days and `DOTS_KEPT` dots, after every pair that comes and before every round of asking: past either, the sealed days
+   * out of view go, those used longest ago first; past the budget still, today's pair if the view does not reach today, then the oldest days
+   * in view (`over`, their size kept), so the newest keep theirs. Never a day being read, nor today's pair while the view reaches today (at
+   * most `MAX_DOTS`, a quarter of the budget).
    */
   #enforce(): void {
     const old = this.#outOfView();
     for (const [day] of old) { if (this.#days.size <= DAYS_KEPT) break; this.#days.delete(day); }
     for (const [day, h] of old) { if (this.heldDots() <= DOTS_KEPT) return; if (h.dots) this.#days.delete(day); }
     if (this.heldDots() <= DOTS_KEPT) return;
+    if (this.#dropTodayOutOfView() && this.heldDots() <= DOTS_KEPT) return;
     const ready = [...this.#days.values()].filter(h => h.state === 'ready' && h.totals !== null && h.dots !== null).sort((a, b) => a.totals!.dayStart - b.totals!.dayStart);
     for (const h of ready) {
       if (this.heldDots() <= DOTS_KEPT) return;

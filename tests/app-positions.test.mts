@@ -17,7 +17,7 @@ import { SECTIONS, readingMinutes, sectionsShown } from '../src/app/guide/conten
 import { buildIndex, entriesOf, search } from '../src/app/guide/search.ts';
 import { pressPositions, positionsAbsent, positionsSwitch } from '../src/app/positions/switch.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
-import { DOTS_BYTES_MAX, DOTS_KEPT, FAILED_WAIT_MS, FILE_BYTES_MAX, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkRefused, linkedPositionsFetch, positionsRead, positionsUrls } from '../src/app/positions/source.ts';
+import { AT_ONCE, DOTS_BYTES_MAX, DOTS_KEPT, FAILED_WAIT_MS, FILE_BYTES_MAX, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkRefused, linkedPositionsFetch, positionsRead, positionsUrls } from '../src/app/positions/source.ts';
 import { DataLink, linkable, type LinkSource } from '../src/app/plus/link.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { createPositionsToggle } from '../src/app/positions/toggle.ts';
@@ -413,7 +413,7 @@ test('the reader: the index, then the days in view (newest first, two at a time)
   assert.ok(s.asked.every(a => a.pass === PASS), 'every route with the pass');
   const days = s.asked.filter(a => /\/positions\/\d/.test(a.path)).map(a => a.path.slice(-15, -5));
   assert.deepEqual(days, [...f.index.days].reverse(), 'each sealed day once, newest first; the gap never asked');
-  assert.ok(s.most() <= 2 * 2 + 2, `at most two days (and today's pair, and the index) at once: ${s.most()}`);
+  assert.ok(s.most() <= 2 * 2 + 1, `at most two pairs (today's among them) and the index at once: ${s.most()}`);
   assert.equal(source.days().length, 6); assert.equal(source.today?.totals.day, '2026-12-02'); assert.equal(source.load(), 'ready');
   const before = s.asked.length;
   source.want(END - 7 * DAY_MS, END); await settle();
@@ -746,34 +746,47 @@ test('the index is read for its newest days at most', () => {
 });
 
 /**
- * A levels service of sealed days of chosen sizes (no today): each day's totals, and its dots of that many rows in time order, of one snapshot.
- * Counts the dots files it was asked for.
+ * A levels service of sealed days of chosen sizes, and of today's pair if `today` is given: each day's totals, and its dots of that many rows
+ * in time order, of one snapshot (today's latest some 40 minutes before `END`, its dots spread over the day so far). Counts the dots files it
+ * was asked for (today's as `today`).
  */
-function sizedService(days: Record<string, number>) {
+function sizedService(days: Record<string, number>, today?: { day: string; n: number }) {
   const dotsAsked: string[] = [], bodies = new Map<string, unknown>();
-  const anchorOf = (start: number): Record<string, number> => ({ asOf: start + DAY_MS + 20 * 60_000, createdAt: start + DAY_MS + 55 * 60_000, fetchedAt: start + DAY_MS + 55 * 60_000 + 20_000 });
-  const fetch = async (url: string): Promise<LiqAnswer> => {
-    await new Promise(r => setTimeout(r, 1));
-    if (url.endsWith('/positions-index.json')) return { status: 200, body: { v: 1, coin: 'BTC', days: Object.keys(days).sort(), today: null } };
-    const m = /\/positions(-dots)?\/(\d{4}-\d{2}-\d{2})\.json$/.exec(url), day = m?.[2], n = day ? days[day] : undefined;
-    if (!m || !day || n === undefined) return { status: 404, body: null };
-    const start = dayStartOf(day)!, anchor = anchorOf(start);
-    if (!m[1]) return { status: 200, body: { v: 1, coin: 'BTC', day, anchor, blocks: [0, 1, 2, 3].map(i => ({ start: start + i * BLOCK_MS, long: side(cell(1, 1), cell(1, 1), cell(0, 0)), short: side(cell(0, 0), cell(0, 0), cell(0, 0)) })) } };
-    dotsAsked.push(day);
-    // Made once a day and answered again (the reader never changes a body it reads).
-    let body = bodies.get(day);
+  const sealedAnchor = (start: number): Record<string, number> => ({ asOf: start + DAY_MS + 20 * 60_000, createdAt: start + DAY_MS + 55 * 60_000, fetchedAt: start + DAY_MS + 55 * 60_000 + 20_000 });
+  const todayAnchor = { asOf: END - 40 * 60_000, createdAt: END - 5 * 60_000, fetchedAt: END - 5 * 60_000 + 20_000 };
+  const totals = (day: string, start: number, anchor: Record<string, number>, blocks: number): unknown => ({ v: 1, coin: 'BTC', day, anchor,
+    blocks: Array.from({ length: blocks }, (_, i) => ({ start: start + i * BLOCK_MS, long: side(cell(1, 1), cell(1, 1), cell(0, 0)), short: side(cell(0, 0), cell(0, 0), cell(0, 0)) })) });
+  // Made once a file and answered again (the reader never changes a body it reads).
+  const dots = (key: string, day: string, start: number, anchor: Record<string, number>, n: number, minutes: number): unknown => {
+    let body = bodies.get(key);
     if (!body) {
       const first = start / 60_000, rows: unknown[] = new Array(n);
-      for (let i = 0; i < n; i++) rows[i] = [first + Math.floor(i * 1_440 / n), 90_000 + (i % 2_000), 1_000, i % 2 ? 'long' : 'short', 'profitable'];
-      bodies.set(day, body = { v: 1, coin: 'BTC', day, anchor, row: ['openTimeMin', 'entryPrice', 'usd', 'side', 'group'], rows });
+      for (let i = 0; i < n; i++) rows[i] = [first + Math.floor(i * minutes / n), 90_000 + (i % 2_000), 1_000, i % 2 ? 'long' : 'short', 'profitable'];
+      bodies.set(key, body = { v: 1, coin: 'BTC', day, anchor, row: ['openTimeMin', 'entryPrice', 'usd', 'side', 'group'], rows });
     }
-    return { status: 200, body };
+    return body;
+  };
+  const fetch = async (url: string): Promise<LiqAnswer> => {
+    await new Promise(r => setTimeout(r, 1));
+    if (url.endsWith('/positions-index.json')) return { status: 200, body: { v: 1, coin: 'BTC', days: Object.keys(days).sort(), today: today?.day ?? null } };
+    if (today && (url.endsWith('/positions-today.json') || url.endsWith('/positions-dots-today.json'))) {
+      const start = dayStartOf(today.day)!;
+      if (url.endsWith('/positions-today.json')) return { status: 200, body: totals(today.day, start, todayAnchor, Math.floor((END - start) / BLOCK_MS) + 1) };
+      dotsAsked.push('today');
+      return { status: 200, body: dots('today', today.day, start, todayAnchor, today.n, Math.floor((todayAnchor.asOf - start) / 60_000)) };
+    }
+    const m = /\/positions(-dots)?\/(\d{4}-\d{2}-\d{2})\.json$/.exec(url), day = m?.[2], n = day ? days[day] : undefined;
+    if (!m || !day || n === undefined) return { status: 404, body: null };
+    const start = dayStartOf(day)!, anchor = sealedAnchor(start);
+    if (!m[1]) return { status: 200, body: totals(day, start, anchor, 4) };
+    dotsAsked.push(day);
+    return { status: 200, body: dots(day, day, start, anchor, n, 1_440) };
   };
   return { fetch, dotsAsked };
 }
-/** A source over `sizedService(days)`, the dots it held each time what it holds changed, and a view to look at (asked for a few times). */
-function sizedSource(days: Record<string, number>) {
-  const s = sizedService(days), changes: number[] = [];
+/** A source over `sizedService(days, today)`, the dots it held each time what it holds changed, and a view to look at (asked for a few times). */
+function sizedSource(days: Record<string, number>, today?: { day: string; n: number }) {
+  const s = sizedService(days, today), changes: number[] = [];
   let now = END;
   const source = new PositionsSource({ fetch: s.fetch, now: () => now, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
   source.listen(() => { changes.push(source.heldDots()); });
@@ -832,6 +845,97 @@ test('the budget of dots: two days on their way while it is all but full are kep
   assert.ok(older.dotsAsked.includes('2026-11-20') && older.dotsAsked.includes('2026-11-21'), 'both asked for, with one dot of room');
   assert.ok(Math.max(...older.changes) <= DOTS_KEPT);
   assert.deepEqual(older.held(), ['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25']);
+});
+
+test('the budget of dots: today\'s pair out of view gives way, so four days of 250,000 in view all come; back at today it is read again', async () => {
+  const q = 250_000, r = sizedSource({ '2026-11-20': q, '2026-11-21': q, '2026-11-22': q, '2026-11-23': q }, { day: '2026-12-02', n: q });
+  const todayDots = (): number | null => r.source.today?.dots.n ?? null;
+  await r.view('2026-12-02', '2026-12-03');
+  assert.equal(todayDots(), q, 'today\'s 250,000 held');
+  // Panned to four sealed days of 250,000: they fit the budget exactly once today's pair, out of view, has given way.
+  await r.view('2026-11-20', '2026-11-24');
+  assert.deepEqual(r.held(), ['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23']);
+  assert.equal(todayDots(), null); assert.equal(r.source.heldDots(), DOTS_KEPT);
+  assert.ok(Math.max(...r.changes) <= DOTS_KEPT, 'never past the budget once a pair has come');
+  // Back at today: its pair is read again, a sealed day out of view making the room.
+  await r.view('2026-12-02', '2026-12-03');
+  assert.equal(todayDots(), q); assert.equal(r.dotsAsked.filter(d => d === 'today').length, 2);
+  assert.equal(r.held().length, 3); assert.ok(Math.max(...r.changes) <= DOTS_KEPT);
+});
+
+test('at most two pairs are read at once, today\'s among them', async () => {
+  const f = made(), s = service(f);
+  let inFlight = 0, most = 0;
+  const fetch = async (url: string, pass: string): Promise<LiqAnswer> => {
+    const dots = url.includes('/positions-dots');
+    if (dots) { inFlight++; most = Math.max(most, inFlight); }
+    try { return await s.fetch(url, pass); } finally { if (dots) inFlight--; }
+  };
+  const source = new PositionsSource({ fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
+  for (let i = 0; i < 8; i++) { source.want(END - 7 * DAY_MS, END); await settle(); }
+  assert.equal(AT_ONCE, 2);
+  assert.equal(most, AT_ONCE, 'two dots files on their way at most: today\'s pair counts as one of the two');
+  assert.equal(source.days().length, 6); assert.equal(source.today?.totals.day, '2026-12-02');
+});
+
+test('a reset keeps the bounds: the pairs on their way keep their slots until they come back, and a refused pass stays refused', async () => {
+  const f = made(), s = service(f);
+  let inFlight = 0, most = 0, hold = true;
+  const waiting: (() => void)[] = [];
+  const fetch = async (url: string, pass: string): Promise<LiqAnswer> => {
+    const dots = url.includes('/positions-dots');
+    if (dots) { inFlight++; most = Math.max(most, inFlight); if (hold) await new Promise<void>(r => { waiting.push(r); }); }
+    try { return await s.fetch(url, pass); } finally { if (dots) inFlight--; }
+  };
+  const source = new PositionsSource({ fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
+  for (let i = 0; i < 3; i++) { source.want(END - 7 * DAY_MS, END); await settle(); }
+  assert.equal(inFlight, AT_ONCE, 'two pairs on their way, their dots held back');
+  source.reset();
+  for (let i = 0; i < 3; i++) { source.want(END - 7 * DAY_MS, END); await settle(); }
+  assert.equal(most, AT_ONCE, 'no third dots file while the two from before the reset are on their way');
+  hold = false;
+  for (const go of waiting.splice(0)) go();
+  for (let i = 0; i < 8; i++) { source.want(END - 7 * DAY_MS, END); await settle(); }
+  assert.equal(most, AT_ONCE); assert.equal(source.days().length, 6); assert.equal(source.today?.totals.day, '2026-12-02');
+  // A pass the gate refused stays refused through a reset: nothing is asked with it.
+  const t = service(f, () => REFUSED), handed: string[] = [];
+  const refusing = new PositionsSource({ fetch: t.fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS), refused: p => { handed.push(p); } });
+  for (let i = 0; i < 2; i++) { refusing.want(END - DAY_MS, END); await settle(); }
+  assert.deepEqual(handed, [PASS]);
+  const asked = t.asked.length;
+  refusing.reset();
+  for (let i = 0; i < 3; i++) { refusing.want(END - DAY_MS, END); await settle(); }
+  assert.equal(t.asked.length, asked, 'nothing asked with the refused pass after the reset');
+  assert.equal(refusing.load(), 'refused'); assert.deepEqual(handed, [PASS]);
+});
+
+test('the gate\'s refusal is taken as soon as one file of a pair answers it: the other, still on its way, then sends nothing more with the pass', async () => {
+  for (const which of ['sealed', 'today'] as const) {
+    const day = '2026-12-01', today = '2026-12-02';
+    const totalsPath = which === 'sealed' ? `/positions/${day}.json` : '/positions-today.json', dotsPath = which === 'sealed' ? `/positions-dots/${day}.json` : '/positions-dots-today.json';
+    let release: () => void = () => {};
+    const gate = new Promise<void>(r => { release = r; }), gets: string[] = [], drops: string[] = [], withPass: string[] = [], handed: string[] = [];
+    const link: LinkSource = { get: async p => { gets.push(p); return LINK_A; }, drop: base => { drops.push(base); } };
+    // The totals are refused (through the link, then with the pass); the dots are still on their way, then answer 404 through the link,
+    // which would drop the link, ask a new one and fall back to the pass.
+    const readWith = (): LiqFetch => async (url, pass) => {
+      await new Promise(r => setTimeout(r, 1));
+      if (pass) withPass.push(url);
+      if (url.endsWith('/positions-index.json')) return { status: 200, body: { v: 1, coin: 'BTC', days: which === 'sealed' ? [day] : [], today: which === 'today' ? today : null } };
+      if (url.endsWith(totalsPath)) return REFUSED;
+      if (url.endsWith(dotsPath)) { await gate; return { status: 404, body: null }; }
+      return { status: 404, body: null };
+    };
+    const source = new PositionsSource({ link, readWith, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS), refused: p => { handed.push(p); } });
+    const [t0, t1] = which === 'sealed' ? [dayStartOf(day)!, dayStartOf(day)! + DAY_MS] : [END - 3_600_000, END];
+    for (let i = 0; i < 3; i++) { source.want(t0, t1); await settle(); }
+    assert.deepEqual(handed, [PASS], `${which}: the pass handed back while the dots are still on their way`);
+    assert.equal(source.load(), 'refused');
+    const before = { gets: gets.length, drops: drops.length, withPass: withPass.length };
+    release(); await settle();
+    assert.deepEqual({ gets: gets.length, drops: drops.length, withPass: withPass.length }, before, `${which}: the dots, answering after it, ask no link, drop none and send nothing with the pass`);
+    assert.deepEqual(handed, [PASS]);
+  }
 });
 
 test('a sealed day is taken only as a pair of one snapshot, and a dot outside its file\'s UTC day is left out', async () => {
