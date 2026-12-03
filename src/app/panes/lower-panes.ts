@@ -2422,9 +2422,10 @@ export class BarStatsPane extends TimePane {
     const readout = this.head.querySelector('.readout'), daily = options.cvdFrom === 'day';
     // The bars without rows (dollars, order statistics, minutes, size lines: quick over any window), and the footprint's bars with rows, loaded
     // and read only for a statistic that reads rows or their markets, or the dollars from a source whose bars without rows carry none.
-    // In coins with CVD from each day's start the running sums read rows too (`readsRows`): their bars reach back past the chart's candles.
-    const coinRun = coinRunOf(inCoins(), options);
-    const sums = this.heat.statSums, rowData = this.heat.footprintData, fromRows = defs.map(def => readsRows(def, sums.totals, coinRun)), anyRows = fromRows.some(Boolean);
+    // In coins with CVD from each day's start, from a source whose bars without rows carry no coins (`FootprintData.coins`), the running sums
+    // read rows too (`readsRows`): their bars reach back past the chart's candles, which price such a bar.
+    const sums = this.heat.statSums, coinRun = coinRunOf(inCoins(), options, sums.coins);
+    const rowData = this.heat.footprintData, fromRows = defs.map(def => readsRows(def, sums.totals, coinRun)), anyRows = fromRows.some(Boolean);
     // Aggregated, the rows count every market the footprint adds together; open interest stays the OI pane's one market (as its row's tip says),
     // and the liquidations count the perpetuals whatever the Spot / Perp filter (`liquidationMarkets`, below).
     const markets = this.heat.footprintMarkets(state), stats = daily
@@ -2472,7 +2473,7 @@ export class BarStatsPane extends TimePane {
     // In coins (units.ts) the figures are worked out in the coin too, each part at its own price (bar-stats.ts): the units are part of what the
     // table is.
     const coins = inCoins();
-    const key = [sums.version, sums.totals, sums.cuts, anyRows ? rowData.version : -1, anyRows ? rowData.step : 0, state.candles, state.oi, parts, state.oiPrice, state.barStats, options, taker, liquidations, zone, times[0], times[times.length - 1], times.length, tfMs, Math.floor(now / 60_000), perps, coins];
+    const key = [sums.version, sums.totals, sums.coins, sums.cuts, anyRows ? rowData.version : -1, anyRows ? rowData.step : 0, state.candles, state.oi, parts, state.oiPrice, state.barStats, options, taker, liquidations, zone, times[0], times[times.length - 1], times.length, tfMs, Math.floor(now / 60_000), perps, coins];
     let table = this.#table;
     if (!table || table.key.length !== key.length || table.key.some((k, i) => k !== key[i])) {
       const candles = new Map(state.candles.map(c => [c[0], c] as const));

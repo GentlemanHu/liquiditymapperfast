@@ -72,12 +72,23 @@ export interface LayerLevel { id: string; side: string; price: number; notionalU
  */
 export const DEFAULT_SHOW: AppState['show'] = { profile: true, traded: false, depth: false, oi: false, delta: false, ls: false, funding: false, candles: true, footprint: false, stats: false, lt: false, mirror: true, volume: true, bubbles: true, cvd: true, book: true, script: true, sizes: false };
 /**
- * The panes a first visit starts with. The flow column and the book each take a few hundred pixels beside the map, so on a window that is wide enough
- * for the map to stay readable with both (a phone has its tabs instead) they start on; a medium window (a tablet held sideways, a small laptop)
- * starts with the book only, and Flow is one click in the top bar.
+ * The panes a first visit starts with. The flow column takes a few hundred pixels beside the map, so on a window that is wide enough for the
+ * map to stay readable with it (a phone has its tabs instead) it starts on; a medium window (a tablet held sideways, a small laptop) starts
+ * with the map alone, and Flow is one click in the top bar. The book starts collapsed on every desktop and tablet since 2026-12-02 (below).
  */
 export function defaultShow(width: number = typeof window === 'undefined' ? 1920 : window.innerWidth): AppState['show'] {
-  return { ...DEFAULT_SHOW, cvd: width <= 640 || width >= 1500 };
+  // Karl, 2026-12-02: a desktop opens with the order book collapsed, so the map has the room (one click in the top bar opens it). A phone
+  // keeps it: its tab bar hides a tab whose pane is off.
+  return { ...DEFAULT_SHOW, cvd: width <= 640 || width >= 1500, book: width <= 640 };
+}
+
+/**
+ * The liquidation levels a first visit starts with: liquidations of everyone and, on a desktop, the take profits' dashed curve in the column
+ * (Karl, 2026-12-02: "adding the take profit, the take profits overlay" to the default desktop view). A phone keeps liquidations alone. A save or
+ * a layout that holds no levels setting reads this too (new features start on); one that holds a setting keeps it (`readLiqLevels`).
+ */
+export function defaultLiqLevels(width: number = typeof window === 'undefined' ? 1920 : window.innerWidth): LiqLevelSettings {
+  return { ...readLiqLevels(undefined), takes: width > 640 };
 }
 
 /** Statistics shown by default in the bar-stats strip (ids from panes/bar-stats.ts). */
@@ -391,7 +402,7 @@ export function readSettings(saved: Partial<Record<keyof AppState, unknown>>): S
     layer: AVAILABLE_LAYERS.includes(saved.layer as Layer) ? saved.layer as Layer : 'liquidity',
     show: strip?.on ? { ...show, traded: true } : show,
     cvd: readCvd(saved.cvd), flowView: readFlowView(saved.flowView), trades: readTrades(saved.trades), highlight: readHighlight(saved.highlight), absorption: readAbsorption(saved.absorption), tradeBubbles: readBubbles(saved.tradeBubbles),
-    liquidations: readLiquidations(saved.liquidations), keyLevels: readKeyLevels(saved.keyLevels), liqLevels: readLiqLevels(saved.liqLevels), vwap: readVwap(saved.vwap), tpo: readTpo(saved.tpo), footprint: readFootprint(saved.footprint),
+    liquidations: readLiquidations(saved.liquidations), keyLevels: readKeyLevels(saved.keyLevels), liqLevels: saved.liqLevels === undefined ? defaultLiqLevels() : readLiqLevels(saved.liqLevels), vwap: readVwap(saved.vwap), tpo: readTpo(saved.tpo), footprint: readFootprint(saved.footprint),
     delta: readDelta(saved.delta), lsMetric: (LS_METRICS as readonly unknown[]).includes(saved.lsMetric) ? saved.lsMetric as LsMetric : 'accounts',
     // New on 2026-12-01: no save holds a choice, so the exchanges' lines show for every save, as before (no revision of the defaults).
     lsExchanges: saved.lsExchanges !== false,
@@ -526,6 +537,10 @@ function slotTheme(v: unknown, dark: boolean): string | null {
  * Dark and Light as Colour-blind safe, light once, in its slots and as its theme, picked or not; one whose owner had chosen Terminal or Light
  * cannot be told apart and has the new ones once too. A desktop, a desktop window that happens to be narrow and a save of revision 9 keep what
  * they hold.
+ * No revision for 2026-12-02 (Karl: "collapse [the order book] by default" and "adding ... the take profits overlay" to the default desktop
+ * view): a first visit on a desktop or tablet opens with the book collapsed (`defaultShow`) and the take profits' dashed curve on in the
+ * liquidation column (`defaultLiqLevels`); a phone keeps its book tab and liquidations alone. Every save holds both as it saved them, chosen or
+ * not, so a returning visitor keeps their book and their levels.
  */
 export const DEFAULTS_REV = 9;
 

@@ -48,7 +48,7 @@ import { venueLabel } from '../venues.ts';
 import { describeSources } from '../cell-sources.ts';
 import { anomalies, type Anomalies } from '../anomaly.ts';
 import { paintWatermark } from '../watermark.ts';
-import { FOOTPRINT_SETTLE_MS, FootprintData, FootprintLod, VENUE_LINES, candleBody, footprintLayout, footprintWant, paintFootprint, readBar, type FootprintLoad, rowCellAt, rowCellLines, visibilityFactor, type Bar as FootprintBar, type LodFrame, type RowCell } from './footprint.ts';
+import { FOOTPRINT_SETTLE_MS, FootprintData, FootprintLod, VENUE_LINES, candleBody, footprintLayout, footprintWant, paintFootprint, readBar, type FootprintLoad, rowCellAt, rowCellLines, statsMargin, visibilityFactor, type Bar as FootprintBar, type LodFrame, type RowCell } from './footprint.ts';
 import { layoutInfo, paintInfoBox, type InfoColor, type InfoLine, type InfoRect } from '../infobox.ts';
 import { TrapData, trapStatusText, trapText, type Trap } from '../traps.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type PinchInfo, type Pt } from '../touch.ts';
@@ -920,7 +920,7 @@ export class HeatPane {
    */
   statsReadRows(state: AppState): boolean {
     if (!state.show.stats) return false;
-    const totals = this.#statSums.totals, coinRun = coinRunOf(inCoins(), state.barStatOptions);
+    const totals = this.#statSums.totals, coinRun = coinRunOf(inCoins(), state.barStatOptions, this.#statSums.coins);
     return enabledStats(state.barStats).some(def => readsRows(def, totals, coinRun));
   }
 
@@ -1444,7 +1444,7 @@ export class HeatPane {
   }
 
   /** The source's question for the footprint's bars. */
-  readonly #footprintLoad: FootprintLoad = (inst, tf, from, to, rows, lines, budget, venues, sums) => this.hub.footprint(inst, tf, from, to, rows, lines, budget, venues, sums);
+  readonly #footprintLoad: FootprintLoad = (inst, tf, from, to, rows, lines, budget, venues, sums, priority) => this.hub.footprint(inst, tf, from, to, rows, lines, budget, venues, sums, priority);
 
   /**
    * What the footprint's bars are asked for while the footprint shows or a Bar stats statistic reads rows (`statsReadRows`): the markets, the
@@ -1457,9 +1457,9 @@ export class HeatPane {
     const v = this.view, ph = this.plotH, fine = this.#footprint.fine;
     const fineRowPx = fine > 0 ? Math.abs(v.yOf(0, ph) - v.yOf(fine, ph)) : 0;
     const rowStep = fine > 0 ? fine * 2 ** this.#lod.level(fineRowPx) : 0;
-    // From the start of the day only for a running sum read from rows (cvd from an older source, or any in coins): the row statistics read the
-    // view alone.
-    const coinRun = coinRunOf(inCoins(), state.barStatOptions);
+    // From the start of the day only for a running sum read from rows (cvd from an older source, or any in coins from a source whose bars
+    // without rows carry no coins): the row statistics read the view alone.
+    const coinRun = coinRunOf(inCoins(), state.barStatOptions, this.#statSums.coins);
     const dayRows = state.show.stats && state.barStatOptions.cvdFrom === 'day' && enabledStats(state.barStats).some(def => def.running && readsRows(def, this.#statSums.totals, coinRun));
     const from = dayRows ? Math.min(v.t0, dayStartOf(v.t0, resolveZone('page', state.timeZone))) : v.t0;
     const cuts = dayRows && coinRun ? linesToAsk([state.barStatOptions.retailUsd, state.barStatOptions.whaleUsd], scaledUsd) : [];
@@ -1537,7 +1537,15 @@ export class HeatPane {
       if (state.show.stats) {
         const { markets, window, cuts } = this.#statSumsAsk(state);
         if (!markets.length) this.#statSums.clear();
-        else this.#statSums.ensure(markets.join(','), state.timeframe, window, 0, this.#footprintLoad, () => this.invalidate(), cuts, this.hub.sourceNow());
+        else {
+          // The table's own window at high priority; once it is held, its margin (half of it again on each side, `statsMargin`) at low priority
+          // and with nothing on the clock, so zooming out a little or panning finds the bars held rather than waiting on the source (2026-11-30).
+          const key = markets.join(','), tfMs = TIMEFRAMES[state.timeframe] ?? 3_600_000, now = this.hub.sourceNow(), want = footprintWant(window, tfMs);
+          const asked = this.#statSums.ensure(key, state.timeframe, window, 0, this.#footprintLoad, () => this.invalidate(), cuts, now, false, 'high');
+          if (!asked && this.#statSums.holds(markets, state.timeframe) && this.#statSums.covers(want.from, want.to)) {
+            this.#statSums.ensure(key, state.timeframe, statsMargin(window, tfMs, now), 0, this.#footprintLoad, () => this.invalidate(), cuts, now, true, 'low');
+          }
+        }
       }
     }
     if (!(drawn || this.statsReadRows(state)) || !(v.t1 > v.t0)) {

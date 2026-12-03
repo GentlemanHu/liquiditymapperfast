@@ -29,6 +29,11 @@ export interface Bar {
   venueRows?: number[][];
   /** Each row's markets with volume there (aligned to `rows`), the most volume of the answer first. */
   parts?: VenuePart[][];
+  /**
+   * A bar without rows from a source that knows them (`FootprintData.coins`): the coins bought and sold, each of its rows' dollars over the
+   * price in its middle on the finest step recorded, so the Bar stats in coins need neither its rows nor a candle's price (`barPrice`).
+   */
+  buyCoin?: number; sellCoin?: number;
 }
 
 /** One market's part of a footprint row: its instrument, the USD it bought and sold at market there. */
@@ -44,15 +49,17 @@ export function validStats(value: unknown): TradeStats | undefined {
 }
 
 /**
- * A bar from the server with its optional trade stats and size-line sums checked (two finite, non-negative sums for each of `cuts` lines), and
- * its rows' markets (`venueRows`, named by place in the answer's `venues`) turned into ids: slices of one view come in several answers, each
- * with its own order. Rows' markets that do not read as such (a place out of range, a number that is not one) are left out whole.
+ * A bar from the server with its optional trade stats and size-line sums checked (two finite, non-negative sums for each of `cuts` lines), its
+ * coins (`buyCoin` and `sellCoin`, both finite and non-negative, else neither), and its rows' markets (`venueRows`, named by place in the
+ * answer's `venues`) turned into ids: slices of one view come in several answers, each with its own order. Rows' markets that do not read as
+ * such (a place out of range, a number that is not one) are left out whole.
  */
 export function readBar(bar: Bar, cuts = 0, venues?: readonly string[]): Bar {
-  const { stats, over, venueRows, parts: _parts, ...rest } = bar, valid = validStats(stats);
+  const { stats, over, venueRows, parts: _parts, buyCoin, sellCoin, ...rest } = bar, valid = validStats(stats);
   const lines = cuts > 0 && Array.isArray(over) && over.length === 2 * cuts && over.every(x => typeof x === 'number' && Number.isFinite(x) && x >= 0) ? { over } : {};
   const parts = venues && Array.isArray(venueRows) ? readParts(venueRows, bar.rows.length, venues) : null;
-  return { ...rest, ...(valid ? { stats: valid } : {}), ...lines, ...(parts ? { parts } : {}) };
+  const coin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  return { ...rest, ...(valid ? { stats: valid } : {}), ...lines, ...(parts ? { parts } : {}), ...(coin(buyCoin) && coin(sellCoin) ? { buyCoin, sellCoin } : {}) };
 }
 
 function readParts(rows: unknown[], count: number, venues: readonly string[]): VenuePart[][] | null {
@@ -199,7 +206,26 @@ const RECHECK_MS = 5 * 60_000, RECHECK_SPAN_MS = 3_600_000;
 /** More bars than this held (scrolled back over days of small candles) and the next look starts again from the view. */
 const FOOTPRINT_MAX_BARS = 3_000;
 
-export type FootprintLoad = (inst: string, tf: string, from: number, to: number, rowStep: number, cuts: readonly number[], budget: number, venues: boolean, sums: boolean) => Promise<FootprintResponse>;
+/** `priority`: where the source puts the question among those waiting (`Source.footprint`). */
+export type FootprintLoad = (inst: string, tf: string, from: number, to: number, rowStep: number, cuts: readonly number[], budget: number, venues: boolean, sums: boolean, priority?: 'high' | 'low') => Promise<FootprintResponse>;
+
+/**
+ * The most bars the Bar stats' bars without rows hold with their margin (`statsMargin`), well under FOOTPRINT_MAX_BARS: a margin that pushed
+ * them past it would be let go by the view's next look and asked again by the margin's.
+ */
+export const STATS_MARGIN_BARS = 2_500;
+
+/**
+ * The window the Bar stats' bars without rows are warmed over once the table's own is held (2026-11-30): half of it again on each side, so
+ * zooming out a little or panning finds the bars held rather than waiting on the source, whole candles, with the window and both margins
+ * together under STATS_MARGIN_BARS candles (none for a window that is longer already), and never past the candle after `now` (nothing later
+ * is recorded). Measured on the local server that day: after a zoom out the view's question (0.9 KB) waited 8.7 s behind the map's own
+ * reload (two column answers of 20 and 26 MB), and the bars without rows covered the view 19 s after it.
+ */
+export function statsMargin(window: Bounds, tfMs: number, now: number): Bounds {
+  const bars = (window.t1 - window.t0) / tfMs, side = Math.floor(Math.max(0, Math.min(bars / 2, (STATS_MARGIN_BARS - bars) / 2)));
+  return { ...window, t0: window.t0 - side * tfMs, t1: Math.max(window.t1, Math.min(window.t1 + side * tfMs, Math.ceil(now / tfMs) * tfMs + tfMs)) };
+}
 
 /**
  * The row size bars without rows are asked on (FootprintData `sumsOnly`). A source that knows `sums` sends no rows whatever it is; one from
@@ -246,6 +272,12 @@ export class FootprintData {
    */
   get totals(): boolean | null { return this.sumsOnly ? this.#totals : true; }
   #totals: boolean | null = null;
+  /**
+   * Whether the bars held without rows carry their coins (`buyCoin`, `sellCoin`): where every answer behind them said `coins` (a source from
+   * 2026-11-30 on). Null before the first answer, and false with rows (the page puts rows in coins itself).
+   */
+  get coins(): boolean | null { return this.sumsOnly ? this.#coins : false; }
+  #coins: boolean | null = null;
 
   /**
    * Trades of the bars from `from` on changed in the recording (recovered from a venue's history): those bars are asked for again with the
@@ -275,7 +307,7 @@ export class FootprintData {
   /** No markets to count (Aggregated with every venue off, or none inside the filter): no bars, and nothing asked for. */
   clear(): void {
     if (this.#context === '' && !this.bars.size) return;
-    this.#context = ''; this.#request++; this.#held = null; this.#busy = false; this.#stepAsked = ''; this.bars = new Map(); this.venueOrder = []; this.step = 0; this.fine = 0; this.#totals = null; this.version++;
+    this.#context = ''; this.#request++; this.#held = null; this.#busy = false; this.#stepAsked = ''; this.bars = new Map(); this.venueOrder = []; this.step = 0; this.fine = 0; this.#totals = null; this.#coins = null; this.version++;
   }
   /** The market and timeframe the bars belong to, and the number of the request whose answer counts. */
   #context = ''; #request = 0;
@@ -288,14 +320,15 @@ export class FootprintData {
    * source's clock (a bar is settled by its time). `warm`: the Flow history does not show yet (its warm-up, HeatPane `#warmStep`):
    * the view is asked for until it is covered, in its slices (a view that moved past the bars held asks from their end), and nothing on the
    * clock (no refresh of the bars still changing, no late-trade recheck, no size-sum retry; a question that failed is asked again after the
-   * pause below, as for a pane); the first pane to show them asks for what changed since. True when a question went out.
+   * pause below, as for a pane); the first pane to show them asks for what changed since. `priority`: the question's (`FootprintLoad`). True
+   * when a question went out.
    */
-  ensure(inst: string, tf: string, view: Bounds, rowStep: number, load: FootprintLoad, onLoad: () => void, cuts: readonly number[] = [], now = Date.now(), warm = false): boolean {
+  ensure(inst: string, tf: string, view: Bounds, rowStep: number, load: FootprintLoad, onLoad: () => void, cuts: readonly number[] = [], now = Date.now(), warm = false, priority?: 'high' | 'low'): boolean {
     const tfMs = TIMEFRAMES[tf] ?? 3_600_000;
     // Rows of another market or timeframe are not rows of this one, whatever the window: they go now, rather than being drawn until the new
     // ones come (or for good, if they never do). A request still out for the old context is left to finish, and its answer is ignored.
     const context = `${inst}|${tf}`;
-    if (context !== this.#context) { this.#context = context; this.bars = new Map(); this.venueOrder = []; this.step = 0; this.fine = 0; this.#held = null; this.#busy = false; this.#retryAt = 0; this.#stepAsked = ''; this.#totals = null; this.version++; }
+    if (context !== this.#context) { this.#context = context; this.bars = new Map(); this.venueOrder = []; this.step = 0; this.fine = 0; this.#held = null; this.#busy = false; this.#retryAt = 0; this.#stepAsked = ''; this.#totals = null; this.#coins = null; this.version++; }
     const clock = performance.now();
     if (this.#busy || clock < this.#retryAt) return false;
     // No row size yet (`rowStep` 0: the markets' recorded step comes with their first answer). Asked as it is, the answer would hold every bar
@@ -312,7 +345,10 @@ export class FootprintData {
       h.from = Math.max(h.from, want.from); h.to = Math.min(h.to, want.to); this.version++;
     }
     let ask: { from: number; to: number; kind: 'whole' | 'tail' | 'older' | 'redo' };
-    if (!h || h.grid !== grid || want.to <= h.from || want.from >= h.to) ask = { ...want, kind: 'whole' };
+    // Bars without rows past both ends of what is held (zoomed out): one question for the whole view, rather than the newest bars and then the
+    // older slice, two round trips each waiting behind whatever the source is busy with (2026-11-30, the local server after a zoom out: 8.7 s,
+    // then 6.1 s). Such an answer is cheap (a week of thirteen markets is one), and the bars held stay drawn until it comes.
+    if (!h || h.grid !== grid || want.to <= h.from || want.from >= h.to || (this.sumsOnly && want.from < h.from && want.to > h.to)) ask = { ...want, kind: 'whole' };
     // From the first bar that can still change, but never past what is held (panning right through the past, the bars after it are not held yet).
     // Every few minutes the tail reaches back an hour into the settled bars: a trade a venue sends late (after a reconnect) lands in a
     // minute already settled here, and is otherwise only seen when the view is loaded again. A view that ends in that hour is rechecked
@@ -336,7 +372,7 @@ export class FootprintData {
     this.#busy = true;
     const request = ++this.#request, asked = [...cuts];
     // Several markets (a comma list): each row's markets too, for the bar's pieces.
-    load(inst, tf, ask.from, ask.to, this.sumsOnly ? SUMS_ROW_STEP : rowStep, asked, FOOTPRINT_BUDGET, !this.sumsOnly && inst.includes(','), this.sumsOnly).then(body => {
+    load(inst, tf, ask.from, ask.to, this.sumsOnly ? SUMS_ROW_STEP : rowStep, asked, FOOTPRINT_BUDGET, !this.sumsOnly && inst.includes(','), this.sumsOnly, priority).then(body => {
       if (request !== this.#request) return;
       this.tally.answers++;
       // A source that answered only the newest part says where it starts; an older one answers the whole window.
@@ -351,7 +387,10 @@ export class FootprintData {
       // there (review 2026-11-27); its dollars are the bar's own.
       for (const bar of body.bars) if (bar.t >= reached && bar.t < ask.to) { const read = readBar(bar, asked.length, body.venues); bars.set(bar.t, this.sumsOnly ? { ...read, rows: [] } : read); }
       // Without rows: whether this answer's bars carry their dollars (it says so, or every bar is one merged row), and with them all those held.
-      if (this.sumsOnly) { const told = body.totals === true || body.bars.every(bar => Array.isArray(bar.rows) && bar.rows.length > 0); this.#totals = fresh ? told : (this.#totals ?? true) && told; }
+      if (this.sumsOnly) {
+        const told = body.totals === true || body.bars.every(bar => Array.isArray(bar.rows) && bar.rows.length > 0), coins = body.coins === true;
+        this.#totals = fresh ? told : (this.#totals ?? true) && told; this.#coins = fresh ? coins : (this.#coins ?? true) && coins;
+      }
       if (fresh) this.#held = { grid, from: reached, to: ask.to, settled, at: performance.now(), rechecked: performance.now(), redo: { from: Infinity, to: Infinity, at: performance.now(), tries: 0 } };
       else if (ask.kind === 'older') held.from = reached;
       // The bars it reached are replaced and what is held stays; an answer that stopped short leaves the older part for the next slice.

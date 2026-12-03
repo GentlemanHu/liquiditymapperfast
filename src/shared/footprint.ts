@@ -261,6 +261,11 @@ export interface FootprintBar {
   over?: number[];
   /** Asked for by venue (several markets): each row's markets with volume there, as [place in the answer's `venues`, buy, sell, ...]. */
   venueRows?: number[][];
+  /**
+   * A bar without rows (`queryMany`'s `sumsOnly`, an answer that says `coins`): the coins its dollars bought and sold, its minutes' sums
+   * (each row's dollars over the price in its middle on the step recorded), so a reader in coins needs neither its rows nor a candle's price.
+   */
+  buyCoin?: number; sellCoin?: number;
 }
 
 /**
@@ -271,10 +276,15 @@ type Cell = [buy: number, sell: number, buyN: number, sellN: number];
 type Bins = Map<number, Cell>;
 /**
  * What a minute adds up to, kept beside its rows so a question about a stretch of time does not walk every row of every minute: its USD at
- * every price, the lowest and highest row, and whether its orders are counted by price (a minute begun before they were is not: counting
- * only the orders that arrive later would give it counts that cover part of its volume).
+ * every price, the coins those dollars bought and sold (`buyCoin`, `sellCoin`: each row's dollars over the price in its middle, on the step
+ * it was recorded at, `coinsPerUsd`; one rule for a minute taken live and one read back, so a restart answers what the process before it
+ * did), the lowest and highest row, and whether its orders are counted by price (a minute begun before they were is not: counting only the
+ * orders that arrive later would give it counts that cover part of its volume).
  */
-interface MinuteSum { buy: number; sell: number; lo: number; hi: number; counted: boolean }
+interface MinuteSum { buy: number; sell: number; buyCoin: number; sellCoin: number; lo: number; hi: number; counted: boolean }
+
+/** Coins a dollar buys in row `bin` of `step`: one over the price in its middle (none at a price of zero or below). */
+const coinsPerUsd = (bin: number, step: number): number => { const mid = (bin + 0.5) * step; return mid > 0 ? 1 / mid : 0; };
 
 /** A copy of a minute's statistics, whole: a row waits in a queue (the browser's) while a late trade may still change the minute, and the row must stay what it was when it was queued. */
 const copyStats = (stats: TradeStats | undefined): TradeStats | null => stats ? { buyN: stats.buyN, sellN: stats.sellN, buy: [...stats.buy], sell: [...stats.sell], v: STATS_VERSION, ...(stats.big ? { big: [...stats.big] } : {}) } : null;
@@ -292,10 +302,14 @@ export const binOf = (price: number, step: number, slack = 0): number => Math.fl
  * rows are all of one form.
  */
 export type StoredBin = [number, number, number] | [number, number, number, number, number];
-/** A minute's sums from its rows (a minute read back from storage). */
-function sumOf(bins: Bins, counted: boolean): MinuteSum {
-  const sum: MinuteSum = { buy: 0, sell: 0, lo: Infinity, hi: -Infinity, counted };
-  for (const [bin, cell] of bins) { sum.buy += cell[0]; sum.sell += cell[1]; if (bin < sum.lo) sum.lo = bin; if (bin > sum.hi) sum.hi = bin; }
+/** A minute's sums from its rows (a minute read back from storage), recorded on `step`. */
+function sumOf(bins: Bins, counted: boolean, step: number): MinuteSum {
+  const sum: MinuteSum = { buy: 0, sell: 0, buyCoin: 0, sellCoin: 0, lo: Infinity, hi: -Infinity, counted };
+  for (const [bin, cell] of bins) {
+    const k = coinsPerUsd(bin, step);
+    sum.buy += cell[0]; sum.sell += cell[1]; sum.buyCoin += cell[0] * k; sum.sellCoin += cell[1] * k;
+    if (bin < sum.lo) sum.lo = bin; if (bin > sum.hi) sum.hi = bin;
+  }
   return sum;
 }
 
@@ -386,7 +400,7 @@ export class FootprintRecorder {
         if (stats) this.#minuteStats(row.inst).set(row.t, stats);
         const { bins, counted } = binsOfRow(row);
         if (row.t >= this.#hotFrom) this.#minute(row.inst).set(row.t, bins);
-        this.#minuteSums(row.inst).set(row.t, sumOf(bins, counted));
+        this.#minuteSums(row.inst).set(row.t, sumOf(bins, counted, row.step));
       }
     }
   }
@@ -540,9 +554,9 @@ export class FootprintRecorder {
       const bin = binOf(price, step);
       let sum = this.#minuteSums(id).get(minute);
       if (!bins) { bins = new Map(); minutes.set(minute, bins); }
-      if (!sum) { sum = { buy: 0, sell: 0, lo: bin, hi: bin, counted: !restored }; this.#minuteSums(id).set(minute, sum); }
-      const cell = bins.get(bin) ?? [0, 0, 0, 0];
-      if (side === 'buy') { cell[0] += usd; sum.buy += usd; } else { cell[1] += usd; sum.sell += usd; }
+      if (!sum) { sum = { buy: 0, sell: 0, buyCoin: 0, sellCoin: 0, lo: bin, hi: bin, counted: !restored }; this.#minuteSums(id).set(minute, sum); }
+      const cell = bins.get(bin) ?? [0, 0, 0, 0], perCoin = coinsPerUsd(bin, step);
+      if (side === 'buy') { cell[0] += usd; sum.buy += usd; sum.buyCoin += usd * perCoin; } else { cell[1] += usd; sum.sell += usd; sum.sellCoin += usd * perCoin; }
       bins.set(bin, cell);
       if (bin < sum.lo) sum.lo = bin;
       if (bin > sum.hi) sum.hi = bin;
@@ -983,19 +997,21 @@ export class FootprintRecorder {
    * `sumsOnly`: bars without rows (`rows` empty), for a reader of the statistics, minutes, size-line sums and the bars' bought and sold
    * dollars alone (the Flow history, the Bar stats' rows that read no price row): those are held in memory for the whole retention (each
    * minute's `MinuteSum`), so no row is read back from the store or added up by the hour. Such an answer says `totals` (its `buyUsd` and
-   * `sellUsd` are the bars' own; a source from before 2026-11-25 sent 0 there, and the page then reads them from rows).
+   * `sellUsd` are the bars' own; a source from before 2026-11-25 sent 0 there, and the page then reads them from rows) and `coins` (each bar's
+   * `buyCoin` and `sellCoin`, 2026-11-30: a page in coins priced a bar without rows by the chart's candles, which reach back 500 candles, so
+   * its figures older than them were blank).
    */
-  queryMany(ids: readonly string[], from: number, to: number, tfMs: number, rowStep: number, cuts: readonly number[] = [], budget = Infinity, byVenue = false, sumsOnly = false): { step: number; fine: number; bars: FootprintBar[]; from: number; venues?: string[]; totals?: true } {
+  queryMany(ids: readonly string[], from: number, to: number, tfMs: number, rowStep: number, cuts: readonly number[] = [], budget = Infinity, byVenue = false, sumsOnly = false): { step: number; fine: number; bars: FootprintBar[]; from: number; venues?: string[]; totals?: true; coins?: true } {
     // A market named twice counts once.
     const known = [...new Set(ids)].filter(id => this.#steps.has(id));
     const fine = known.reduce((most, id) => Math.max(most, this.#steps.get(id)!), 0);
-    if (!fine) return { step: 0, fine: 0, bars: [], from, ...(sumsOnly ? { totals: true as const } : {}) };
+    if (!fine) return { step: 0, fine: 0, bars: [], from, ...(sumsOnly ? { totals: true as const, coins: true as const } : {}) };
     from = this.#reach(known, from, to, tfMs, budget, sumsOnly);
     const step = sumsOnly ? fine : fine * Math.max(1, Math.round(rowStep / fine));
     // With `byVenue` (several markets), each row also keeps every market's part: [buy, sell] per market of `known`, in one array.
     const split = byVenue && !sumsOnly && known.length > 1, width = 2 * known.length;
     const bars = new Map<number, Map<number, [number, number, Float64Array | null]>>();
-    const barStats = new Map<number, { stats: TradeStats; withStats: number; counted: number; minutes: Set<number>; over: number[]; known: boolean; buy: number; sell: number }>();
+    const barStats = new Map<number, { stats: TradeStats; withStats: number; counted: number; minutes: Set<number>; over: number[]; known: boolean; buy: number; sell: number; buyCoin: number; sellCoin: number }>();
     for (const [k, id] of known.entries()) {
       const own = this.#steps.get(id)!, stats = this.#stats.get(id);
       // A row's key on the common grid: whole when the instrument's step divides it (the usual case, one recorded step per coin).
@@ -1005,7 +1021,7 @@ export class FootprintRecorder {
       const take = (t: number): Map<number, [number, number, Float64Array | null]> => {
         const key = Math.floor(t / tfMs) * tfMs;
         let rows = bars.get(key); if (!rows) { rows = new Map(); bars.set(key, rows); }
-        let acc = barStats.get(key); if (!acc) { acc = { stats: emptyStats(), withStats: 0, counted: 0, minutes: new Set(), over: new Array<number>(2 * cuts.length).fill(0), known: true, buy: 0, sell: 0 }; barStats.set(key, acc); }
+        let acc = barStats.get(key); if (!acc) { acc = { stats: emptyStats(), withStats: 0, counted: 0, minutes: new Set(), over: new Array<number>(2 * cuts.length).fill(0), known: true, buy: 0, sell: 0, buyCoin: 0, sellCoin: 0 }; barStats.set(key, acc); }
         acc.counted++; acc.minutes.add(t);
         const minuteStats = stats?.get(t);
         if (minuteStats) {
@@ -1025,14 +1041,14 @@ export class FootprintRecorder {
       if (sumsOnly) {
         // Up to the newest minute held, as the rows are read: a trade a venue stamped ahead of this clock (a page's engine on a PC clock that
         // runs slow) counts here as it does in the footprint (review 2026-11-22: clamped at now + 2 min, the newest candle lost its last minutes).
-        // Each minute's bought and sold dollars (its `MinuteSum`, the sum of its rows) make the bar's, as its rows would.
+        // Each minute's bought and sold dollars (its `MinuteSum`, the sum of its rows) make the bar's, as its rows would, and its coins the bar's.
         const sums = this.#sums.get(id), lo = Math.max(from, this.#cutoff), hi = sums ? Math.min(to, heldEnd([sums])) : lo;
         if (sums) for (let t = Math.ceil(lo / MINUTE) * MINUTE; t < hi; t += MINUTE) {
           const sum = sums.get(t);
           if (!sum) continue;
           take(t);
           const acc = barStats.get(Math.floor(t / tfMs) * tfMs)!;
-          acc.buy += sum.buy; acc.sell += sum.sell;
+          acc.buy += sum.buy; acc.sell += sum.sell; acc.buyCoin += sum.buyCoin; acc.sellCoin += sum.sellCoin;
         }
         continue;
       }
@@ -1062,7 +1078,7 @@ export class FootprintRecorder {
       order = known.map((_, k) => k).filter(k => totals[k]! > 0).sort((a, b) => totals[b]! - totals[a]! || a - b);
       place = new Array<number>(known.length).fill(-1); order.forEach((k, i) => { place[k] = i; });
     }
-    return { step, fine, from, ...(split ? { venues: order.map(k => known[k]!) } : {}), ...(sumsOnly ? { totals: true as const } : {}), bars: [...bars].sort((a, b) => a[0] - b[0]).map(([t, rows]) => {
+    return { step, fine, from, ...(split ? { venues: order.map(k => known[k]!) } : {}), ...(sumsOnly ? { totals: true as const, coins: true as const } : {}), bars: [...bars].sort((a, b) => a[0] - b[0]).map(([t, rows]) => {
       const sorted = [...rows].sort((a, b) => a[0] - b[0]);
       const list = sorted.map(([row, [buy, sell]]): FootprintRow => [row * step, buy, sell]);
       const acc = barStats.get(t), complete = acc !== undefined && acc.withStats === acc.counted;
@@ -1070,7 +1086,8 @@ export class FootprintRecorder {
       const venueRows = split ? sorted.map(([, [, , parts]]) => { const flat: number[] = []; for (const k of order) { const b = parts![2 * k]!, s = parts![2 * k + 1]!; if (b > 0 || s > 0) flat.push(place[k]!, b, s); } return flat; }) : null;
       // Without rows the bar's dollars are its minutes' sums (the same additions as its rows', in another order).
       const buyUsd = sumsOnly ? acc?.buy ?? 0 : list.reduce((s, r) => s + r[1], 0), sellUsd = sumsOnly ? acc?.sell ?? 0 : list.reduce((s, r) => s + r[2], 0);
-      return { t, rows: list, buyUsd, sellUsd, minutes: acc?.minutes.size ?? 0, ...(acc && complete ? { stats: acc.stats } : {}), ...(acc && complete && cuts.length && acc.known ? { over: acc.over } : {}), ...(venueRows ? { venueRows } : {}) };
+      return { t, rows: list, buyUsd, sellUsd, minutes: acc?.minutes.size ?? 0, ...(acc && complete ? { stats: acc.stats } : {}), ...(acc && complete && cuts.length && acc.known ? { over: acc.over } : {}), ...(venueRows ? { venueRows } : {}),
+        ...(sumsOnly ? { buyCoin: acc?.buyCoin ?? 0, sellCoin: acc?.sellCoin ?? 0 } : {}) };
     }) };
   }
 }
