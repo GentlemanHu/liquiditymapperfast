@@ -15,10 +15,12 @@
  *   positions yet`, `positions file unavailable`, `plus_unavailable`) is "not ready": asked again after its `Retry-After` (5 s to 10 min, a
  *   minute when none). A 404 is a day without files (retired, or the pane switched off on the server): a gap, asked again ten minutes later.
  *   Anything else, or no answer, is a failed read, asked again a minute later; a file past its size (413 here) ten minutes later.
- * - The pass can go while a read is on its way (Remove, a renewal, the level falling): before every request of a read, the link's included,
- *   the pass in force is asked again, and a read whose pass is no longer the one in force (or begun before a `reset`) changes nothing.
+ * - The pass can go while a read is on its way (Remove, a renewal, the level falling, or the gate refusing it before the store has let it
+ *   go): before every request of a read, the link's included, the pass in force is asked again (a refused one is in force no more), the
+ *   tab's shared link is dropped only by a read whose pass still is, and a read whose pass is not (or begun before a `reset`) changes nothing.
  * - Memory: a file is read for at most `DOTS_BYTES_MAX` or `FILE_BYTES_MAX` decoded bytes before it is parsed (the body is cancelled past
- *   it), the index for at most `INDEX_DAYS_MAX` days, and the days held hold at most `DOTS_KEPT` dots between them.
+ *   it), the index for at most `INDEX_DAYS_MAX` days, and the days held hold at most `DOTS_KEPT` dots between them once each pair has come:
+ *   the newest first (today's pair, then the days in view, newest first), the days out of view letting a day in view in before it is asked.
  */
 import { isRefusal, retryAfterSeconds, type LiqAnswer, type LiqFetch } from '../liq-history.ts';
 import { dataLink, withLink, type LinkSource } from '../plus/link.ts';
@@ -61,9 +63,12 @@ export const DAYS_ASKED = 31;
 export const DOTS_BYTES_MAX = 24 * 1024 * 1024;
 export const FILE_BYTES_MAX = 1024 * 1024;
 /**
- * The dots the days held (today's included) may hold between them: some 26 MB of columns (26 bytes a dot), under 40 MB with two days on their
- * way. A day measured 6,100 to 6,800 dots, so a month of everyone's is some 200,000; this bounds only a server that sends far more (40 days
- * of 250,000 would be some 254 MiB). Past it, the days out of view go first, and no further day is asked for.
+ * The dots the days held (today's included) may hold between them once each pair has come: some 26 MB of columns (26 bytes a dot), under
+ * 40 MB with two days on their way. A day measured 6,100 to 6,800 dots, so a month of everyone's is some 200,000; this bounds only a server
+ * that sends far more (40 days of 250,000 would be some 254 MiB). The newest take it first: today's pair (at most `MAX_DOTS`, a quarter of
+ * it), then the days in view, newest first. A day in view is asked for while the newer ones leave room for it, the days out of view let go
+ * first to make that room; a pair that comes past it lets go the days out of view, then the oldest in view (their size kept, so such a day is
+ * asked for again only once there is room for it).
  */
 export const DOTS_KEPT = 1_000_000;
 
@@ -114,7 +119,8 @@ class Superseded extends Error { constructor() { super('superseded'); } }
  * The page's reads of the positions files: through `link` (the tab's, shared with the Depth history) where it can be had, the old way with the
  * pass where not (`withLink`); a sealed day asking the browser's cache with `default`, a live file with `no-cache`. With `current` (the pass in
  * force now, or null), every request of a read (the link asked for, the file through it, a new link, the file with the pass) is sent only while
- * the read's pass is still the one in force: positions alone are guarded so, the Depth history's reads are as they were.
+ * the read's pass is still the one in force, and the tab's shared link is dropped only then: positions alone are guarded so, the Depth history's
+ * reads are as they were.
  */
 export function linkedPositionsFetch(link: LinkSource = dataLink(), readWith: (cache: RequestCache) => LiqFetch = positionsRead, current?: () => string | null): PositionsFetch {
   const reads = { live: readWith('no-cache'), sealed: readWith('default') };
@@ -123,27 +129,31 @@ export function linkedPositionsFetch(link: LinkSource = dataLink(), readWith: (c
     if (!current) return withLink(read, link, { refusal: linkRefused })(url, pass);
     const still = (): boolean => current() === pass;
     const guarded: LiqFetch = (u, p) => still() ? read(u, p) : Promise.reject(new Superseded());
-    const guardedLink: LinkSource = { get: p => still() ? link.get(p) : Promise.resolve(null), drop: (base, quiet) => { link.drop(base, quiet); } };
+    const guardedLink: LinkSource = { get: p => still() ? link.get(p) : Promise.resolve(null), drop: (base, quiet) => { if (still()) link.drop(base, quiet); } };
     return withLink(guarded, guardedLink, { refusal: linkRefused })(url, pass);
   };
 }
 
 /** Where the reading stands, for the pane's note: nothing asked yet, being read, read, not ready on the server, failed, or refused. */
 export type PositionsLoad = 'idle' | 'loading' | 'ready' | 'not-ready' | 'failed' | 'refused';
-/** A day as held: its totals and dots once both came, or why not yet, and when it may be asked again. */
-interface DayHeld { totals: PositionsDay | null; dots: PositionsDots | null; state: 'loading' | 'ready' | 'missing' | 'failed' | 'not-ready'; retryAt: number; used: number }
+/**
+ * A day as held: its totals and dots once both came, or why not yet, and when it may be asked again. `over`: read, then let go for newer days
+ * in view to keep within `DOTS_KEPT`, with its dots' count (`size`): asked for again only once there is room for that many.
+ */
+interface DayHeld { totals: PositionsDay | null; dots: PositionsDots | null; state: 'loading' | 'ready' | 'missing' | 'failed' | 'not-ready' | 'over'; retryAt: number; used: number; size?: number }
 
 export interface PositionsDeps {
-  /** The reads (`linkedPositionsFetch()` over the tab's link, guarded by `pass`, when not given). */
+  /** The reads (`linkedPositionsFetch()` over `link` with `readWith`, guarded by the pass in force, when not given). */
   fetch?: PositionsFetch;
+  /** The link and the page's read the guarded reads go by (the tab's `dataLink()` and `positionsRead`; a test gives its own). */
+  link?: LinkSource;
+  readWith?: (cache: RequestCache) => LiqFetch;
   now?: () => number;
   /** The pass to read with: one of Plus's level, else null (and nothing is asked). */
   pass: (now: number) => string | null;
   urls: () => PositionsUrls | null;
   /** The gate refused this pass: drop it and renew it (`Plus.refused`). */
   refused?: (pass: string) => void;
-  /** The dots the days held may hold between them (`DOTS_KEPT`; a test gives a smaller one). */
-  dotsKept?: number;
 }
 
 /** The kind of a failed answer, and the wait it asks for. */
@@ -155,9 +165,12 @@ function failure(answer: LiqAnswer | null, now: number): { kind: 'refused' | 'no
   if (answer.status === 413) return { kind: 'failed', until: now + MISSING_WAIT_MS };
   return { kind: 'failed', until: now + FAILED_WAIT_MS };
 }
-/** Of a pair's two answers, the one a failed read goes by: the gate's refusal from either first (the pass is no good, whatever the other said), else the first that failed. */
+/**
+ * Of a pair's two answers, the one a failed read goes by: the gate's refusal from either first (the pass is no good, whatever the other said),
+ * then a file past its size from either (it waits its ten minutes, whatever shorter wait the other asked for), else the first that failed.
+ */
 const decisive = (a: LiqAnswer | null, b: LiqAnswer | null): LiqAnswer | null =>
-  (a && isRefusal(a) ? a : null) ?? (b && isRefusal(b) ? b : null) ?? [a, b].find(x => x?.status !== 200) ?? null;
+  (a && isRefusal(a) ? a : null) ?? (b && isRefusal(b) ? b : null) ?? [a, b].find(x => x?.status === 413) ?? [a, b].find(x => x?.status !== 200) ?? null;
 
 export class PositionsSource {
   readonly #fetch: PositionsFetch;
@@ -186,7 +199,13 @@ export class PositionsSource {
 
   constructor(deps: PositionsDeps) {
     this.#deps = deps; this.#now = deps.now ?? Date.now;
-    this.#fetch = deps.fetch ?? linkedPositionsFetch(dataLink(), positionsRead, () => this.#deps.pass(this.#now()));
+    this.#fetch = deps.fetch ?? linkedPositionsFetch(deps.link ?? dataLink(), deps.readWith ?? positionsRead, () => this.#inForce());
+  }
+
+  /** The pass the reads go by: the pass of Plus's level now, unless the gate refused it (the store may not have let it go yet). */
+  #inForce(): string | null {
+    const pass = this.#deps.pass(this.#now());
+    return pass !== null && pass === this.#refusedPass ? null : pass;
   }
 
   /** Changes with every answer that changes what is held: what the map and the pane keep of their drawing is keyed by it. */
@@ -204,7 +223,7 @@ export class PositionsSource {
   }
   /** Whether a sealed day in the index has no files on the server (a 404): a gap the pane leaves. */
   missing(day: string): boolean { return this.#days.get(day)?.state === 'missing'; }
-  /** The dots held, the sealed days' and today's (`DOTS_KEPT` bounds it). */
+  /** The dots held, the sealed days' and today's (`DOTS_KEPT` bounds it once each pair has come). */
   heldDots(): number {
     let n = this.#today?.dots.n ?? 0;
     for (const held of this.#days.values()) n += held.dots?.n ?? 0;
@@ -243,14 +262,20 @@ export class PositionsSource {
       if (held.has(name)) wanted.push(name);
     }
     this.#inView = new Set(wanted);
-    this.#evict();
+    for (const day of wanted) { const h = this.#days.get(day); if (h) h.used = now; }
+    this.#enforce();
+    // The budget goes to the newest first: today's pair, then the days in view, newest first. A day is asked for only while the newer ones
+    // leave room for it (for its size once known, else for any), and that room is made, the days out of view let go, before it is asked for.
+    let room = DOTS_KEPT - (this.#today?.dots.n ?? 0);
     for (const day of wanted) {
       const h = this.#days.get(day);
-      if (h) h.used = now;
-      if (this.#busy >= AT_ONCE) continue;
-      // Within the budget only: the newest days in view come first, and a view holding more than the budget draws those.
-      if (this.heldDots() >= (this.#deps.dotsKept ?? DOTS_KEPT)) break;
-      if (!h || (h.state !== 'ready' && h.state !== 'loading' && now >= h.retryAt)) void this.#readDay(urls, pass, day, now);
+      if (h?.state === 'ready') { room -= h.dots?.n ?? 0; continue; }
+      if (h?.state === 'loading') continue;
+      const need = h?.state === 'over' ? h.size ?? 1 : 1;
+      if (room < need || this.#busy >= AT_ONCE) break;
+      if (h && h.state !== 'over' && now < h.retryAt) continue;
+      this.#makeRoom(need);
+      void this.#readDay(urls, pass, day, now);
     }
   }
 
@@ -265,8 +290,8 @@ export class PositionsSource {
   async #get(url: string, pass: string, sealed = false): Promise<LiqAnswer | null> {
     try { return await this.#fetch(url, pass, sealed); } catch { return null; }
   }
-  /** Whether a read begun with `pass` in generation `generation` still counts: the same pass in force, no reset since. */
-  #current(pass: string, generation: number): boolean { return generation === this.#generation && this.#deps.pass(this.#now()) === pass; }
+  /** Whether a read begun with `pass` in generation `generation` still counts: the same pass in force (not refused meanwhile), no reset since. */
+  #current(pass: string, generation: number): boolean { return generation === this.#generation && this.#inForce() === pass; }
   /** A refusal: the pass handed back once, and nothing more asked with it. */
   #refuse(pass: string): void {
     if (this.#refusedPass === pass) return;
@@ -311,8 +336,8 @@ export class PositionsSource {
       this.#today = { totals, dots }; this.#todayAt = now; this.#todayWait = now + TODAY_FLOOR_MS; this.#problem = null;
       // Another day than the index names (the service rolled over between the two reads): the index is read again, not today's pair.
       if (totals.day !== this.#index?.today) this.#indexAt = -Infinity;
+      this.#enforce();
       this.#changed();
-      this.#evict();
       return;
     }
     // Two snapshots' files (a snapshot landed between the two reads): asked again after the floor, the pair held meanwhile stays.
@@ -345,20 +370,38 @@ export class PositionsSource {
       const bad = decisive(a, b), f = bad ? failure(bad, at) : { kind: 'failed' as const, until: at + FAILED_WAIT_MS };
       held.state = f.kind === 'missing' ? 'missing' : f.kind === 'not-ready' ? 'not-ready' : 'failed'; held.retryAt = f.until;
     }
+    // Within the budget before anyone sees it: a pair past it lets go the days out of view, then the oldest in view.
+    this.#enforce();
     this.#changed();
-    this.#evict();
+  }
+
+  /** The days held out of the last view and not being read, those used longest ago first. */
+  #outOfView(): [string, DayHeld][] {
+    return [...this.#days.entries()].filter(([day, h]) => !this.#inView.has(day) && h.state !== 'loading').sort((a, b) => a[1].used - b[1].used);
+  }
+
+  /** Room for `need` more dots before a day in view is asked for: the days out of view holding dots go, those used longest ago first. */
+  #makeRoom(need: number): void {
+    for (const [day, h] of this.#outOfView()) {
+      if (this.heldDots() + need <= DOTS_KEPT) return;
+      if (h.dots) this.#days.delete(day);
+    }
   }
 
   /**
-   * Beyond `DAYS_KEPT` days or `DOTS_KEPT` dots, the days used longest ago and not in the last view go (never one being read, nor today's).
+   * Within `DAYS_KEPT` days and `DOTS_KEPT` dots, after every pair that comes and before every round of asking: past either, the days out of
+   * view go, those used longest ago first; past the budget still, the oldest days in view are let go (`over`, their size kept), so the newest
+   * keep theirs. Never a day being read, nor today's pair (at most `MAX_DOTS`, a quarter of the budget).
    */
-  #evict(): void {
-    const budget = this.#deps.dotsKept ?? DOTS_KEPT, over = (): boolean => this.#days.size > DAYS_KEPT || this.heldDots() > budget;
-    if (!over()) return;
-    const old = [...this.#days.entries()].filter(([day, h]) => !this.#inView.has(day) && h.state !== 'loading').sort((a, b) => a[1].used - b[1].used);
-    for (const [day] of old) {
-      if (!over()) break;
-      this.#days.delete(day);
+  #enforce(): void {
+    const old = this.#outOfView();
+    for (const [day] of old) { if (this.#days.size <= DAYS_KEPT) break; this.#days.delete(day); }
+    for (const [day, h] of old) { if (this.heldDots() <= DOTS_KEPT) return; if (h.dots) this.#days.delete(day); }
+    if (this.heldDots() <= DOTS_KEPT) return;
+    const ready = [...this.#days.values()].filter(h => h.state === 'ready' && h.totals !== null && h.dots !== null).sort((a, b) => a.totals!.dayStart - b.totals!.dayStart);
+    for (const h of ready) {
+      if (this.heldDots() <= DOTS_KEPT) return;
+      h.size = h.dots!.n; h.totals = null; h.dots = null; h.state = 'over'; h.retryAt = 0;
     }
   }
 }
