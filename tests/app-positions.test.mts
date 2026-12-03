@@ -18,10 +18,10 @@ import { buildIndex, entriesOf, search } from '../src/app/guide/search.ts';
 import { pressPositions, positionsAbsent, positionsSwitch } from '../src/app/positions/switch.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
 import { DOTS_BYTES_MAX, DOTS_KEPT, FAILED_WAIT_MS, FILE_BYTES_MAX, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkRefused, linkedPositionsFetch, positionsRead, positionsUrls } from '../src/app/positions/source.ts';
-import { DataLink, linkable } from '../src/app/plus/link.ts';
+import { DataLink, linkable, type LinkSource } from '../src/app/plus/link.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { createPositionsToggle } from '../src/app/positions/toggle.ts';
-import { cutoffNote, nowWhere } from '../src/app/positions/inspector.ts';
+import { cutoffNote, nowWhere, utcDay } from '../src/app/positions/inspector.ts';
 import { PLUS_TIERS, plusTiers, setPlusTiersForTests } from '../src/app/plus/config.ts';
 import type { LiqAnswer, LiqFetch } from '../src/app/liq-history.ts';
 import { FakeElement, FakePage } from './fake-dom.mts';
@@ -649,11 +649,43 @@ test('a linked 404 whose pass went meanwhile asks for no new link and falls back
   await assert.rejects(read(positionsUrls(LEVELS)!.index, PASS, false));
   assert.deepEqual(reads, [[`${LINK_A}plus/btc/positions-index.json`, null]], 'the one linked read, and no bearer fallback');
   assert.deepEqual(asks, [PASS], 'no new link asked for');
-  // The page's reader is the guarded one: the source's default fetch rechecks its own pass before each send, and the page gives it no other.
+  // The page's reader is the guarded one: the source's default fetch rechecks its own pass in force (a refused one is not) before each send,
+  // over the tab's link and the page's read, and the page gives it no other.
   const src = fs.readFileSync('src/app/positions/source.ts', 'utf8'), main = fs.readFileSync('src/app/main.ts', 'utf8');
-  assert.match(src, /this\.#fetch = deps\.fetch \?\? linkedPositionsFetch\(dataLink\(\), positionsRead, \(\) => this\.#deps\.pass\(this\.#now\(\)\)\);/);
+  assert.match(src, /this\.#fetch = deps\.fetch \?\? linkedPositionsFetch\(deps\.link \?\? dataLink\(\), deps\.readWith \?\? positionsRead, \(\) => this\.#inForce\(\)\);/);
+  assert.match(src, /#inForce\(\): string \| null \{\s+const pass = this\.#deps\.pass\(this\.#now\(\)\);\s+return pass !== null && pass === this\.#refusedPass \? null : pass;/);
+  assert.match(src, /#current\(pass: string, generation: number\): boolean \{ return generation === this\.#generation && this\.#inForce\(\) === pass; \}/);
   const pageSource = /new PositionsSource\(\{[^\n]*\}\)/.exec(main)?.[0] ?? '';
-  assert.ok(pageSource.includes('pass:') && !/\bfetch\s*:/.test(pageSource), pageSource);
+  assert.ok(pageSource.includes('pass:') && !/\b(fetch|link|readWith)\s*:/.test(pageSource), pageSource);
+});
+
+test('a pass the gate refused is used no more by the reads on their way: no new link, nothing sent with it, the shared link left alone', async () => {
+  // Two days read at once; the newer one's files are refused (through the link and with the pass), and the pass stays in force meanwhile, as
+  // it does until the store has written the refusal down. Then the older day's linked reads answer 404, which would drop the link, ask a new
+  // one and fall back to the pass.
+  const newer = '2026-12-01', older = '2026-11-30';
+  let release: () => void = () => {};
+  const gate = new Promise<void>(r => { release = r; }), gets: string[] = [], drops: string[] = [], withPass: string[] = [], handed: string[] = [];
+  const link: LinkSource = { get: async p => { gets.push(p); return LINK_A; }, drop: base => { drops.push(base); } };
+  const readWith = (): LiqFetch => async (url, pass) => {
+    await new Promise(r => setTimeout(r, 1));
+    if (pass) withPass.push(url);
+    if (url.endsWith('/positions-index.json')) return { status: 200, body: { v: 1, coin: 'BTC', days: [older, newer], today: null } };
+    if (url.includes(newer)) return REFUSED;
+    await gate;
+    return { status: 404, body: null };
+  };
+  const source = new PositionsSource({ link, readWith, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS), refused: p => { handed.push(p); } });
+  for (let i = 0; i < 3; i++) { source.want(dayStartOf(older)!, dayStartOf(newer)! + DAY_MS); await settle(); }
+  assert.deepEqual(handed, [PASS], 'the refusal handed back once');
+  assert.ok(withPass.some(u => u.includes(newer)), 'the refused day went to the pass, as before');
+  const before = { gets: gets.length, drops: drops.length, withPass: withPass.length };
+  release(); await settle();
+  assert.deepEqual({ gets: gets.length, drops: drops.length, withPass: withPass.length }, before, 'after the refusal: no new link, the link not dropped, nothing with the pass');
+  assert.equal(source.load(), 'refused');
+  assert.deepEqual(source.days(), []);
+  // The guard's own drop, pinned: only while the read's pass is in force.
+  assert.match(fs.readFileSync('src/app/positions/source.ts', 'utf8'), /drop: \(base, quiet\) => \{ if \(still\(\)\) link\.drop\(base, quiet\); \}/);
 });
 
 test('a positions file is read for at most its size before it is parsed: past it the body is cut off and the read answers 413, asked again ten minutes later', async () => {
@@ -679,23 +711,127 @@ test('a positions file is read for at most its size before it is parsed: past it
   assert.ok(asked() > first, 'again after ten');
 });
 
-test('the index is read for its newest days at most, and the days held keep within a budget of dots: the newest in view first, those out of view let go', async () => {
+test('a file past its size waits its ten minutes whatever shorter wait the other file of its pair asked for (a 503 of five seconds)', async () => {
+  const f = made(), day = f.index.days.at(-1)!;
+  const s = service(f, p => p.endsWith('/positions-today.json') || p.endsWith(`/positions/${day}.json`) ? { status: 503, body: null, retryAfter: 5 }
+    : p.endsWith('/positions-dots-today.json') || p.endsWith(`/positions-dots/${day}.json`) ? { status: 413, body: null } : null);
+  let now = END;
+  const source = new PositionsSource({ fetch: s.fetch, now: () => now, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
+  const look = async (): Promise<void> => { for (let i = 0; i < 3; i++) { source.want(dayStartOf(day)!, END); await settle(); } };
+  const asked = (): number[] => [s.asked.filter(a => a.path.endsWith('/positions-dots-today.json')).length, s.asked.filter(a => a.path.endsWith(`/positions-dots/${day}.json`)).length];
+  await look();
+  const first = asked();
+  assert.ok(first[0]! > 0 && first[1]! > 0, 'today\'s pair and the day\'s both read');
+  now += 6_000; await look();
+  now += 5 * 60_000; await look();
+  assert.deepEqual(asked(), first, 'not after five seconds, nor five minutes');
+  now += 5 * 60_000; await look();
+  assert.ok(asked()[0]! > first[0]! && asked()[1]! > first[1]!, 'again after ten');
+});
+
+test('a snapshot time the page cannot write (finite, but before 2024 or past the dates a browser has) is no snapshot', () => {
+  const day = (asOf: number): unknown => parseDay({ ...dayBody([block(0)]), anchor: { ...anchor, asOf } });
+  assert.ok(day(anchor.asOf));
+  for (const bad of [1e17, 8.64e15 + 1, 253_402_300_800_000, Date.parse('2023-12-31T23:59:59Z'), 1_000, -1]) assert.equal(day(bad), null, String(bad));
+  const dots = (createdAt: number): unknown => parseDots({ v: 1, coin: 'BTC', day: '2026-11-30', anchor: { ...anchor, createdAt }, row: ['openTimeMin', 'entryPrice', 'usd', 'side', 'group'], rows: [] });
+  assert.ok(dots(anchor.createdAt)); assert.equal(dots(1e17), null);
+  // What the inspector would have thrown on, had such a pair been taken.
+  assert.throws(() => utcDay(1e17));
+});
+
+test('the index is read for its newest days at most', () => {
   const many = Array.from({ length: 2_000 }, (_, i) => dayText(Date.UTC(2020, 0, 1) + i * DAY_MS));
   const index = parseIndex({ v: 1, coin: 'BTC', days: many, today: null })!;
   assert.equal(index.days.length, INDEX_DAYS_MAX); assert.equal(index.days.at(-1), many.at(-1));
-  assert.equal(DOTS_KEPT, 1_000_000);
-  // A budget of one dot: the first view reads its two newest days at once (nothing held yet) and no more.
-  const f = made(), s = service(f);
+});
+
+/**
+ * A levels service of sealed days of chosen sizes (no today): each day's totals, and its dots of that many rows in time order, of one snapshot.
+ * Counts the dots files it was asked for.
+ */
+function sizedService(days: Record<string, number>) {
+  const dotsAsked: string[] = [], bodies = new Map<string, unknown>();
+  const anchorOf = (start: number): Record<string, number> => ({ asOf: start + DAY_MS + 20 * 60_000, createdAt: start + DAY_MS + 55 * 60_000, fetchedAt: start + DAY_MS + 55 * 60_000 + 20_000 });
+  const fetch = async (url: string): Promise<LiqAnswer> => {
+    await new Promise(r => setTimeout(r, 1));
+    if (url.endsWith('/positions-index.json')) return { status: 200, body: { v: 1, coin: 'BTC', days: Object.keys(days).sort(), today: null } };
+    const m = /\/positions(-dots)?\/(\d{4}-\d{2}-\d{2})\.json$/.exec(url), day = m?.[2], n = day ? days[day] : undefined;
+    if (!m || !day || n === undefined) return { status: 404, body: null };
+    const start = dayStartOf(day)!, anchor = anchorOf(start);
+    if (!m[1]) return { status: 200, body: { v: 1, coin: 'BTC', day, anchor, blocks: [0, 1, 2, 3].map(i => ({ start: start + i * BLOCK_MS, long: side(cell(1, 1), cell(1, 1), cell(0, 0)), short: side(cell(0, 0), cell(0, 0), cell(0, 0)) })) } };
+    dotsAsked.push(day);
+    // Made once a day and answered again (the reader never changes a body it reads).
+    let body = bodies.get(day);
+    if (!body) {
+      const first = start / 60_000, rows: unknown[] = new Array(n);
+      for (let i = 0; i < n; i++) rows[i] = [first + Math.floor(i * 1_440 / n), 90_000 + (i % 2_000), 1_000, i % 2 ? 'long' : 'short', 'profitable'];
+      bodies.set(day, body = { v: 1, coin: 'BTC', day, anchor, row: ['openTimeMin', 'entryPrice', 'usd', 'side', 'group'], rows });
+    }
+    return { status: 200, body };
+  };
+  return { fetch, dotsAsked };
+}
+/** A source over `sizedService(days)`, the dots it held each time what it holds changed, and a view to look at (asked for a few times). */
+function sizedSource(days: Record<string, number>) {
+  const s = sizedService(days), changes: number[] = [];
   let now = END;
-  const source = new PositionsSource({ fetch: s.fetch, now: () => now, pass: () => PASS, urls: () => positionsUrls(LEVELS), dotsKept: 1 });
-  const view = (from: string, to: string): Promise<void> => (async () => { for (let i = 0; i < 4; i++) { source.want(Date.parse(`${from}T00:00:00Z`), Date.parse(`${to}T00:00:00Z`)); await settle(); } })();
-  await view('2026-11-30', '2026-12-02');
-  assert.deepEqual(source.days().map(d => d.totals.day), ['2026-11-30', '2026-12-01']);
-  // Another view: the days out of it go to keep within the budget, and its own newest two come.
-  now += 60_000;
-  await view('2026-11-26', '2026-11-28');
-  assert.deepEqual(source.days().map(d => d.totals.day), ['2026-11-26', '2026-11-27']);
-  assert.ok(source.heldDots() > 0);
+  const source = new PositionsSource({ fetch: s.fetch, now: () => now, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
+  source.listen(() => { changes.push(source.heldDots()); });
+  // Asked for round after round until two rounds change nothing (a round's reads come within its first timer turn here).
+  const view = async (from: string, to: string): Promise<void> => {
+    now += 60_000;
+    for (let round = 0, quiet = 0; round < 16 && quiet < 2; round++) {
+      const before = source.version;
+      source.want(Date.parse(`${from}T00:00:00Z`), Date.parse(`${to}T00:00:00Z`));
+      for (let i = 0; i < 4; i++) await new Promise(r => setTimeout(r, 2));
+      quiet = source.version === before ? quiet + 1 : 0;
+    }
+  };
+  const held = (): string[] => source.days().map(d => d.totals.day);
+  return { source, view, held, changes, dotsAsked: s.dotsAsked };
+}
+
+test('the budget of dots: four days of 250,000 fill it exactly, and a fifth day coming into view still comes, the days out of view letting it in', async () => {
+  assert.equal(DOTS_KEPT, 1_000_000); assert.equal(MAX_DOTS, 250_000);
+  const q = 250_000, r = sizedSource({ '2026-11-20': q, '2026-11-21': q, '2026-11-22': q, '2026-11-23': q, '2026-11-26': q });
+  await r.view('2026-11-20', '2026-11-24');
+  assert.deepEqual(r.held(), ['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23']);
+  assert.equal(r.source.heldDots(), DOTS_KEPT, 'full, exactly');
+  // Panned to a day of its own: it comes (it did not, at the cap), one day out of view having made the room.
+  await r.view('2026-11-26', '2026-11-27');
+  assert.ok(r.held().includes('2026-11-26'), r.held().join(' '));
+  assert.equal(r.held().length, 4); assert.equal(r.source.heldDots(), DOTS_KEPT);
+  assert.ok(Math.max(...r.changes) <= DOTS_KEPT, 'never past the budget once a pair has come');
+  // And back: the day let go comes again, another out of view making room for it.
+  await r.view('2026-11-20', '2026-11-24');
+  assert.deepEqual(r.held().filter(d => d < '2026-11-24'), ['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23']);
+  assert.ok(Math.max(...r.changes) <= DOTS_KEPT);
+});
+
+test('the budget of dots: two days on their way while it is all but full are kept within it once they come, the newest days in view first', async () => {
+  // Newer days: four days in view hold 999,999 dots, then two newer days of 250,000 come into the same view and are asked for at once.
+  const q = 250_000, newer = sizedSource({ '2026-11-20': q, '2026-11-21': q, '2026-11-22': q, '2026-11-23': q - 1, '2026-11-24': q, '2026-11-25': q });
+  await newer.view('2026-11-20', '2026-11-24');
+  assert.equal(newer.source.heldDots(), DOTS_KEPT - 1);
+  await newer.view('2026-11-20', '2026-11-26');
+  assert.ok(Math.max(...newer.changes) <= DOTS_KEPT, 'never past the budget once a pair has come');
+  assert.deepEqual(newer.held(), ['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25'], 'the newest keep theirs, the oldest in view let go');
+  // The days let go are not asked for again while there is no room for them: no read and drop over and over.
+  const asked = newer.dotsAsked.length;
+  await newer.view('2026-11-20', '2026-11-26');
+  assert.equal(newer.dotsAsked.length, asked);
+  // Once there is room for them (the newer days out of view), the days let go come back, read again at the size they had.
+  await newer.view('2026-11-20', '2026-11-23');
+  assert.deepEqual(newer.held().filter(d => d <= '2026-11-22'), ['2026-11-20', '2026-11-21', '2026-11-22']);
+  assert.ok(newer.dotsAsked.length > asked && Math.max(...newer.changes) <= DOTS_KEPT);
+  // Older days: the two that come are the oldest in view, so they are the ones let go, and the four newer keep theirs.
+  const older = sizedSource({ '2026-11-20': q, '2026-11-21': q, '2026-11-22': q, '2026-11-23': q, '2026-11-24': q, '2026-11-25': q - 1 });
+  await older.view('2026-11-22', '2026-11-26');
+  assert.equal(older.source.heldDots(), DOTS_KEPT - 1);
+  await older.view('2026-11-20', '2026-11-26');
+  assert.ok(older.dotsAsked.includes('2026-11-20') && older.dotsAsked.includes('2026-11-21'), 'both asked for, with one dot of room');
+  assert.ok(Math.max(...older.changes) <= DOTS_KEPT);
+  assert.deepEqual(older.held(), ['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25']);
 });
 
 test('a sealed day is taken only as a pair of one snapshot, and a dot outside its file\'s UTC day is left out', async () => {

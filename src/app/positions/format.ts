@@ -24,8 +24,11 @@ export const BLOCKS_A_DAY = 4;
 export const MAX_DOTS = 250_000;
 /** The days an index is read for at most, the newest (some three years; a view asks for a month at most, the service retires older days). */
 export const INDEX_DAYS_MAX = 1_100;
-/** An open time before 2024 is no position's (the service leaves such rows out too). */
-const OPEN_FLOOR_MIN = 1_704_067_200_000 / 60_000;
+/** An open time or a snapshot before 2024 is no position's (the service leaves such rows out too). */
+const TIME_FLOOR_MS = 1_704_067_200_000;
+const OPEN_FLOOR_MIN = TIME_FLOOR_MS / 60_000;
+/** The last moment a snapshot can have, the end of 9999: past the dates a browser can write (finite or not), the inspector would throw on it. */
+const TIME_CEILING_MS = 253_402_300_799_999;
 
 export type PositionsSide = 'long' | 'short';
 /** A dot's group as the file names it: first seen in a +PnL band, a −PnL band, neither, or with no first sighting. */
@@ -62,10 +65,12 @@ export function dayStartOf(day: unknown): number | null {
 /** The `YYYY-MM-DD` of the UTC day `t` falls in. */
 export const dayText = (t: number): string => new Date(Math.floor(t / DAY_MS) * DAY_MS).toISOString().slice(0, 10);
 
+/** A snapshot's time: a number from 2024 to the end of 9999, so every date written of it can be written. */
+const snapshotTime = (v: unknown): v is number => finite(v) && v >= TIME_FLOOR_MS && v <= TIME_CEILING_MS;
 function anchorOf(v: unknown): Anchor | null {
   if (!isObject(v)) return null;
   const { asOf, createdAt, fetchedAt } = v;
-  return finite(asOf) && finite(createdAt) && finite(fetchedAt) && asOf > 0 && createdAt > 0 && fetchedAt > 0 ? { asOf, createdAt, fetchedAt } : null;
+  return snapshotTime(asOf) && snapshotTime(createdAt) && snapshotTime(fetchedAt) ? { asOf, createdAt, fetchedAt } : null;
 }
 /** Whether two anchors name one snapshot (today's totals and dots are taken only as a pair of one snapshot). */
 export const sameAnchor = (a: Anchor, b: Anchor): boolean => a.asOf === b.asOf && a.createdAt === b.createdAt && a.fetchedAt === b.fetchedAt;
