@@ -350,18 +350,19 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   the tab's shared link for five minutes, the Depth history's reads going by the pass too). Every request of a read (the link asked for, the
   file through it, a new link, the file with the pass) goes only while the read's pass is still the one in force (a pass the gate refused is
   not, even before the store has let it go), the tab's shared link is dropped only by such a read, and a read whose pass went (Remove, a
-  renewal, a refusal) or begun before a reset changes nothing; the Depth history's reads are as they were. The index, then the days in view
-  two at a time, kept for the session, and today's pair every five minutes while drawn (never twice within 30 s, two snapshots' files
-  waiting as long; a pair of another day than the index names reads the index again); a sealed day's pair and today's are each taken only as
-  one snapshot's, a dot outside its file's UTC day left out, and a snapshot time before 2024 or past 9999 is no snapshot. Memory: a file is
-  read for at most 24 MiB decoded (a dots file; the others 1 MiB) before it is parsed, the body cut off past it (a 413, asked again in ten
-  minutes, whatever shorter wait the other file of its pair asked for); the index for its newest 1,100 days; the days held hold at most
-  1,000,000 dots between them once each pair has come (some 26 MB of columns), the newest first: today's pair, then the days in view, newest
-  first. A day in view is asked for while the newer ones leave room for it, the days out of view let go first to make that room, and a pair
-  that comes past the budget lets go the days out of view, then the oldest in view (their size kept, so such a day is asked for again only
-  once there is room for it). A 403 `plus_required` from either file of a pair hands the pass back (`Plus.refused`) and asks nothing more
-  with it; a 503 waits its `Retry-After`; a day's 404 is a gap. BTC only; a replay draws none (each day's counts are as of its end); a phone
-  leaves the layer out.
+  renewal, a refusal) or begun before a reset changes nothing; the Depth history's reads are as they were. The index, then the days in view,
+  kept for the session, and today's pair every five minutes while the view reaches today, two pairs at most at once (today's among them)
+  (never twice within 30 s, two snapshots' files waiting as long; a pair of another day than the index names reads the index again); a
+  sealed day's pair and today's are each taken only as one snapshot's, a dot outside its file's UTC day left out, and a snapshot time before
+  2024 or past 9999 is no snapshot. Memory: a file is read for at most 24 MiB decoded (a dots file; the others 1 MiB) before it is parsed,
+  the body cut off past it (a 413, asked again in ten minutes, whatever shorter wait the other file of its pair asked for); the index for
+  its newest 1,100 days; the days held hold at most 1,000,000 dots between them once each pair has come (some 26 MB of columns), the newest
+  first: today's pair while the view reaches today, then the days in view, newest first. A day in view is asked for while the newer ones
+  leave room for it, the days out of view let go first to make that room (the sealed ones used longest ago, then today's pair, read again
+  when the view comes back to today), and a pair that comes past the budget lets go the same, then the oldest days in view (their size kept,
+  so such a day is asked for again only once there is room for it). A 403 `plus_required` from either file of a pair hands the pass back
+  (`Plus.refused`) the moment that file answers, before the other has come, and nothing more is asked with it; a 503 waits its
+  `Retry-After`; a day's 404 is a gap. BTC only; a replay draws none (each day's counts are as of its end); a phone leaves the layer out.
   Coins: the files carry no mark, so in coin units the inspector leaves the value out. `scripts/positions-mock.mts` serves made-up files
   (`scripts/positions-fixture.mts`) on the five routes, with the pass and through a link (`--link ok`, `refuse`, `404` as the service
   answers until its link build, `off`), for local work.
