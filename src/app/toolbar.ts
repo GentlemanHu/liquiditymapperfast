@@ -886,6 +886,9 @@ export class Toolbar {
 
   /** Put Recenter in a corner of the map `host` (on the full toolbar; the compact bar keeps it beside the timeframes). */
   placeRecenter(host: HTMLElement): void { this.#mapHost = host; this.#arrange(); }
+  /** The +PnL positions' split button (positions/toggle.ts), handed over by the page under the tiers only: the Chart deck holds it after Liq levels, on the full bar alone. */
+  #positions: HTMLElement | null = null;
+  placePositions(button: HTMLElement | null): void { this.#positions = button; this.#arrange(); }
 
   #arrange(): void {
     this.#recenter.classList.toggle('map-recenter', !compactBar() && this.#mapHost !== null);
@@ -924,7 +927,7 @@ export class Toolbar {
         deck('heat', t('Heatmap'), [this.#source, ...(LAYER_CHOICE ? [this.#layer] : []), this.#heat.style], [this.#heatSplit]),
         deck('panels', t('Panels'), [this.#toggles]),
         // The Range tool is the map corner's Select when the map holds its tools (Karl, 2026-10-27: the deck's Range was the same button twice).
-        deck('chart', t('Chart'), [sp.footprint, sp.trades, sp.liquidations, ...(liqLevelsUrl() ? [sp.liqLevels] : []), sp.absorption], [sp.traded, sp.tpo, sp.keyLevels, sp.vwap, this.#scriptsSplit, ...(inCorner ? [] : [this.#range])]),
+        deck('chart', t('Chart'), [sp.footprint, sp.trades, sp.liquidations, ...(liqLevelsUrl() ? [sp.liqLevels] : []), ...(this.#positions ? [this.#positions] : []), sp.absorption], [sp.traded, sp.tpo, sp.keyLevels, sp.vwap, this.#scriptsSplit, ...(inCorner ? [] : [this.#range])]),
         // Waves beside Sounds (Karl, 2026-10-30, from the status bar's corner): with Highlights, the three ways the page says that something large
         // happened, marked, heard and seen across the screen.
         deck('alerts', t('Alerts'), [this.#alertSplits!.highlights, this.#notifyBell], [this.#alertSplits!.sound, this.#alertSplits!.waves]),

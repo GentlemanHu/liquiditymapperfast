@@ -465,6 +465,10 @@ export class HeatPane {
   candleColor: (t: number) => string = () => '';
   /** The scripts placed on the map draw here, over the candles and the lines, in the map's price and time (set by the Scripts pane). */
   scriptLayer: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
+  /** The +PnL positions' dots (positions/, set by the page under the tiers only): drawn first on the overlay, over the heatmap and under everything else, so the candles stay crisp in front. */
+  positionsLayer: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
+  /** Their rows in the map's legend, in the legend's room (positions/legend.ts, set with the dots): drawn under the candle's figures. */
+  positionsLegend: ((ctx: CanvasRenderingContext2D, room: number) => { width: number; height: number; paint(ctx: CanvasRenderingContext2D, x: number, y: number): void } | null) | null = null;
   /**
    * The drawing tools (draw/controller.ts, set by the page): their drawings are painted over the scripts, what belongs to editing on a canvas
    * of their own above the map (left out of a screenshot), and the pointer goes to them first.
@@ -1590,6 +1594,8 @@ export class HeatPane {
     ctx.setTransform(this.#dpr, 0, 0, this.#dpr, this.#dpr * left, 0);
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
+    // The +PnL positions (under the tiers, while on): over the heatmap, under everything else drawn on it, the candles crisp in front.
+    this.positionsLayer?.(ctx, pw, ph);
     // grid
     ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.fillStyle = p.muted;
     const pStep = niceStep(v.p1 - v.p0, ph / 46);
@@ -2088,17 +2094,20 @@ export class HeatPane {
     const moreScripts = unlisted > 0 ? tn(unlisted, '+{n} more script', '+{n} more scripts') : '';
     const scriptsW = Math.max(0, ...listed.map((_, k) => 18 + wide(scriptNames[k]!) + 6 + toolsW[k]! + (scriptValues[k] ? 6 + wide(scriptValues[k]!) : 0)), moreScripts ? wide(moreScripts) : 0);
     const textH = (detail ? 36 : 22) + (detail2 ? 14 : 0) + (note ? 14 : 0), scriptRows = listed.length + (moreScripts ? 1 : 0);
+    // The +PnL positions' rows (positions/legend.ts), under the candle's figures and the note, before the scripts; left out of `#legendNeed`
+    // like the depth row, so switching the layer never changes the corner tools' look.
+    const positions = this.positionsLegend?.(ctx, room) ?? null, positionsH = positions ? positions.height : 0;
     // Where the map's recorded depth begins, while the view starts before it (`depthStartShown`, `#depthRow`): the plate's last row, so nothing
     // above it moves when it comes or goes, with a sample of the dashed line that marks the moment on the map where the scripts have their
     // swatches. Left out of `#legendNeed`, so the corner tools never change their look as a drag brings the line in or out.
-    const scriptsH = scriptRows ? scriptRows * lineH + 2 : 0, depthTop = 6 + textH + scriptsH, since = this.hub.depthSince();
+    const scriptsH = scriptRows ? scriptRows * lineH + 2 : 0, depthTop = 6 + textH + positionsH + scriptsH, since = this.hub.depthSince();
     const depth = depthStartShown(since, this.view.t0, this.view.t1) ? this.#depthRow(wide, since, room, dy) : null;
     const depthLines = depth?.lines ?? [], depthW = depth?.width ?? 0;
     ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
     const shownTitle = fitText(wide, phone ? `${name}  ${state.timeframe}` : title, room - tailW), titleW = wide(shownTitle);
     // The room the legend wants beside the corner tools, in steps (a candle's figures a pixel wider must not judge the tools again).
     this.#legendNeed = Math.min(LEGEND_NEED_PX, Math.ceil(Math.max(detailNatural, wide(phone ? `${name}  ${state.timeframe}` : title) + tailW) / 16) * 16);
-    const plateW = Math.max(titleW + tailW, detailW, noteW, scriptsW, depthW) + 14, plateH = textH + scriptsH + 14 * depthLines.length;
+    const plateW = Math.max(titleW + tailW, detailW, noteW, scriptsW, depthW, positions ? positions.width : 0) + 14, plateH = textH + positionsH + scriptsH + 14 * depthLines.length;
     this.#legendBox = { right: 6 + plateW, bottom: 6 + dy + plateH };
     // Shifted by a translation alone, undone after: a save and restore here would also take back the font, alignment and colours this leaves set,
     // which what is drawn after the legend inherits (Sol: the crosshair's labels took the title's 600 12px).
@@ -2111,8 +2120,9 @@ export class HeatPane {
     if (detail) { ctx.fillStyle = candleTone(state.candleColors, up ? 'up' : 'down', p); ctx.fillText(detail, 12, 32); if (detail2) ctx.fillText(detail2, 12, 46); }
     // The note stands under the prices, or under the title where there are none (it stood below the plate then, over what follows).
     if (note) { ctx.fillStyle = p.muted; ctx.fillText(note, 12, detail ? (detail2 ? 60 : 46) : 32); }
+    positions?.paint(ctx, 12, 6 + textH);
     const places: { id: string; x: number; y: number }[] = [];
-    let y = 6 + textH + lineH / 2;
+    let y = 6 + textH + positionsH + lineH / 2;
     listed.forEach((s, k) => {
       ctx.fillStyle = s.color || p.vwap; ctx.fillRect(12, y - 4, 8, 8);
       // Where no values are shown (names alone) the name carries the script's state: muted while it waits, red when it stopped.

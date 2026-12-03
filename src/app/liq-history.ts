@@ -55,8 +55,12 @@ export interface LiqAnswer { status: number; body: unknown; retryAfter?: number 
 export type LiqFetch = (url: string, pass?: string | null) => Promise<LiqAnswer>;
 /** A read of the levels service or its gate is given up after this long (a rollup is the largest file, a few MB). */
 const READ_TIMEOUT_MS = 30_000;
-export const webFetch: LiqFetch = async (url, pass) => {
-  const answer = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(READ_TIMEOUT_MS), ...(pass ? { headers: { authorization: `Bearer ${pass}` } } : {}) });
+/**
+ * The page's read, asking the browser's cache as `cache` says: `no-cache` (revalidated: a file that changes) for every file but the +PnL
+ * positions' sealed days, which never change and are read with `default` (positions/source.ts).
+ */
+export const webFetchWith = (cache: RequestCache): LiqFetch => async (url, pass) => {
+  const answer = await fetch(url, { cache, signal: AbortSignal.timeout(READ_TIMEOUT_MS), ...(pass ? { headers: { authorization: `Bearer ${pass}` } } : {}) });
   const wait = retryAfterSeconds(answer.headers.get('retry-after'), Date.now());
   // The body is taken whole before it is read as JSON: a connection lost or given up while a file comes rejects, as no answer at all, never a
   // file with nothing in it (the data link then reads the file the old way, and a day is not held as empty). An answer that is not a file (an
@@ -67,6 +71,7 @@ export const webFetch: LiqFetch = async (url, pass) => {
   if (text !== null) try { body = JSON.parse(text); } catch { /* a body that is not JSON (a 503's plain text) says nothing more than its status */ }
   return { status: answer.status, body, ...(wait !== undefined ? { retryAfter: wait } : {}) };
 };
+export const webFetch: LiqFetch = webFetchWith('no-cache');
 /**
  * A `Retry-After` header as seconds from `now` (RFC 9110): delta-seconds, digits alone, or an HTTP date (IMF-fixdate, or the obsolete asctime
  * form, GMT), a date already past being 0. Anything else (`0x10`, `1e3`, `10.5`, words, none) is undefined, so the caller's own wait applies;

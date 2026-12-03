@@ -89,7 +89,16 @@ import './plus/key.css';
 import './mobile.css';
 import './chrome.css';
 import { t } from './i18n.ts';
-import { plus } from './plus/pass.ts';
+import { entOf, plus } from './plus/pass.ts';
+import { PLUS_ENT, plusTiers } from './plus/config.ts';
+import { Positions } from './positions/positions.ts';
+import { PositionsPrefs } from './positions/settings.ts';
+import { PositionsSource, positionsUrls } from './positions/source.ts';
+import { createPositionsToggle } from './positions/toggle.ts';
+import { positionsStatus } from './positions/words.ts';
+import { PositionsPane } from './panes/positions-pane.ts';
+import { pixelRatio } from './pixel-ratio.ts';
+import './positions/positions.css';
 import { takePatreonReturn } from './plus/patreon.ts';
 import { useMarkets } from './venue-marks.ts';
 import { historyHours, isHandheldPhone, savesData, type PhoneHistory } from './history-window.ts';
@@ -191,6 +200,24 @@ async function main(): Promise<void> {
   statusbar.placeMeter(meter.root);
   meter.setGraphics(heat.gl instanceof HeatCanvas ? heat.gl.cause : 'webgl2');
   toolbar.placeRecenter(heat.root);
+  // The +PnL positions (positions/), under the tiers only (`PLUS_TIERS`): without them nothing of it is built, asked for or drawn, and the
+  // Chart deck is as it was. Read with a pass of Plus's level alone; the gate's refusal hands the pass back as the Depth history does.
+  // The level is read once per pass (the switch and the reader ask several times a frame), as tiers.ts reads it for the Depth history.
+  let levelHeld = { pass: '', ent: 0 };
+  const levelOf = (pass: string | null): number => { const p = pass ?? ''; if (p !== levelHeld.pass) levelHeld = { pass: p, ent: p ? entOf(p) : 0 }; return levelHeld.ent; };
+  const positions = plusTiers() ? new Positions(
+    { tiers: plusTiers, service: () => !!liqLevelsUrl(), phone: isPhone, ent: () => levelOf(plus().pass()), coin: () => currentCoin().coin, replay: replaying },
+    new PositionsPrefs(),
+    new PositionsSource({ pass: now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, urls: () => positionsUrls(liqLevelsUrl()), refused: pass => { plus().refused(pass); } }),
+  ) : null;
+  const positionsToggle = positions ? createPositionsToggle(positions, () => positionsStatus(positions)) : null;
+  if (positions && positionsToggle) {
+    toolbar.placePositions(positionsToggle.root);
+    heat.positionsLayer = (ctx, pw, ph) => { positions.paintOnMap(ctx, heat.view, pw, ph, pixelRatio()); };
+    heat.positionsLegend = (ctx, room) => positions.legend(ctx, room, heat.view);
+  }
+  /** The positions' pane under the map (made once the layout is, below), and whether it has joined the layout (after the first `layout()`). */
+  let positionsPane: PositionsPane | null = null, positionsJoined = false;
   // The tour's moving picture of the right-button drag moves this chart (tour/demo.ts), and puts its view back when its step is left.
   setTourDemo({ plotRect: () => heat.plotRect(), zoom: (press, at) => heat.demoZoom(press, at), end: () => heat.endDemo() });
   // Liquidations by UTC day of the perpetuals the Bar stats and the Flow history count (`liquidationMarkets`): one loader for both (liq-days.ts).
@@ -246,7 +273,7 @@ async function main(): Promise<void> {
   // Every pane drawn in the page's palette: a theme picked, or previewed by hover, repaints them all (one list, so none is left in the old one).
   const themed = [heat, ladder, depth, oi, delta, ls, funding, lt, bars, sizes, script, cvd, candle, liq];
   /** The same with the Depth panes made since (a copy is drawn in the palette of the moment it is made, then follows it). */
-  const themedAll = (): { setPalette(name: string): void }[] => [...themed, ...depthCopies.values()];
+  const themedAll = (): { setPalette(name: string): void }[] => [...themed, ...depthCopies.values(), ...(positions ? [positions] : []), ...(positionsPane ? [positionsPane] : [])];
   // A phone's Settings has the Tape tab's own rows: what it shows first (the list, or the chart), then the chart's rows, there only while the
   // chart shows (review r15: on the list they changed nothing on screen). The sheet places the rows once this returns.
   toolbar.tapeFields = () => {
@@ -283,6 +310,19 @@ async function main(): Promise<void> {
     env: () => ({ width: window.innerWidth, height: chart.clientHeight || Math.max(400, window.innerHeight - 200), held: scriptRows(store.state) ? ['script' as const] : [] }),
   });
   arrange.onClose = id => { if (id === 'script') script.switchOffPane(); else if (isDepthPane(id)) closeDepthPane(id); else layouts.hide(id, arrange.title(id)); }; arrange.onOpen = id => layouts.setPane(id, true);
+  // The positions' pane; its close switches the layer off, as the Chart deck's button does. It joins the layout after the first `layout()`
+  // (below), out of sight until then.
+  if (positions) {
+    const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions);
+    pane.root.hidden = true;
+    const closeOthers = arrange.onClose;
+    arrange.onClose = id => { if (id === 'positions') positions.prefs.set({ on: false }); else closeOthers(id); };
+    positions.source.listen(() => { heat.invalidate(); pane.invalidate(); });
+    positions.listen(() => { heat.invalidate(); });
+    positions.prefs.subscribe(() => { layout(); heat.invalidate(); pane.invalidate(); });
+    plus().subscribe(() => { positionsToggle?.sync(); heat.invalidate(); pane.invalidate(); });
+    onLayoutMode(() => { positionsToggle?.sync(); });
+  }
   /**
    * A Depth pane's ×: that pane closes and no other (depth-copies.ts `closeDepth`), with an Undo; the last Depth pane is switched off as any pane is
    * (the top bar's Depth button brings it back with its setup).
@@ -353,11 +393,11 @@ async function main(): Promise<void> {
   // The panes under the map that a maximized pane covers draw nothing meanwhile and put their cards away (TimePane.cover). Delta stays
   // drawn under a maximized map: its drawing works out the CVD divergences the map draws (review r2), and a finger's pin on it is let go
   // so that its card goes (review r3; a mouse's pointer has left it for the map).
-  const covers = { bars, sizes, depth, oi, delta, ls, funding, lt, script } as const;
+  const covers = { bars, sizes, depth, oi, delta, ls, funding, lt, script, ...(positionsPane ? { positions: positionsPane } : {}) } as const;
   const covered = (id: string | null, pid: string): boolean => id !== null && id !== pid && !(pid === 'delta' && id === 'heat');
   arrange.onMaximized = id => { for (const [pid, pane] of Object.entries(covers)) pane.cover(covered(id, pid)); for (const [n, pane] of depthCopies) pane.cover(covered(id, depthCopyId(n))); if (id === 'heat') delta.dismiss(); syncMapMax(); heat.invalidate(); lower(); };
   toolbar.layouts = layouts;
-  const lower = () => { for (const d of depthAll()) d.invalidate(); oi.invalidate(); delta.invalidate(); ls.invalidate(); funding.invalidate(); lt.invalidate(); bars.invalidate(); sizes.invalidate(); script.invalidate(); cvd.followMap(); };
+  const lower = () => { for (const d of depthAll()) d.invalidate(); oi.invalidate(); delta.invalidate(); ls.invalidate(); funding.invalidate(); lt.invalidate(); bars.invalidate(); sizes.invalidate(); script.invalidate(); positionsPane?.invalidate(); cvd.followMap(); };
   // Replay: the map's candle under way is rebuilt from the flow, so flow arriving while paused redraws it too (live, the map has its own pace).
   // The volume profile along the top of the map draws traded volume from the flow too: history that has landed redraws it (a live second
   // does not, `loads`; the map is drawn several times a second while frames come anyway), with the Delta pane hidden as well.
@@ -365,7 +405,7 @@ async function main(): Promise<void> {
   // The open-interest markets are worked out from the flow and the books on the map, which come after the candles: asked again as they do.
   hub.onFlowChanged = () => { cvd.invalidate(); delta.invalidate(); script.refresh(); const landed = stripLoads !== hub.flow.loads; stripLoads = hub.flow.loads; if (replaying() || (landed && topShown(store.state))) heat.invalidate(); hub.refreshOiMarkets(); };
   // A finger, a mouse drag or the wheel on a pane under the map moves the time axis it shares with the map.
-  for (const pane of [depth, oi, delta, ls, funding, lt, bars, sizes, script]) pane.useTimeGestures(heat.timeGestures(), (x, width, e) => heat.timeWheel(x, width, e));
+  for (const pane of [depth, oi, delta, ls, funding, lt, bars, sizes, script, ...(positionsPane ? [positionsPane] : [])]) pane.useTimeGestures(heat.timeGestures(), (x, width, e) => heat.timeWheel(x, width, e));
   heat.onFrame = lower; heat.onView = lower;
   heat.onTopProfile = () => toolbar.openTradedPanel();
   heat.onArrangedChange = () => toolbar.refreshTradedPanel();
@@ -757,6 +797,8 @@ async function main(): Promise<void> {
     if (!isPhone() && !depthIds.includes('depth')) depth.root.hidden = true;
     for (const [n, pane] of depthCopies) pane.root.hidden = !s.show.depth || isPhone() || !depthIds.includes(depthCopyId(n));
     script.root.hidden = !scriptRows(s);
+    // The positions' pane stands while its layer is on, on a desktop (positions/switch.ts), once it has joined the layout.
+    if (positions && positionsPane && positionsJoined) positionsPane.root.hidden = !positions.shown;
     // The two side panels vanish and return at once: nothing is rebuilt, a hidden column is simply not laid out (a closed one leaves an edge tab).
     // A phone's Tape tab shows the column's list with the column switched off too (its Flow tab goes with the switch): there it stays in the page.
     arrange.sides({ cvd: s.show.cvd || isPhone(), book: s.show.book });
@@ -890,7 +932,7 @@ async function main(): Promise<void> {
     if (changed.has('sizeBars') || changed.has('sizesTable') || changed.has('footprint')) sizes.settingsChanged();
     if (changed.has('grouping') || changed.has('ladderMode') || changed.has('ladderShow') || changed.has('ladderCurves') || changed.has('cvd') || changed.has('pullStack') || changed.has('ladderVenue') || changed.has('ladderVenues') || changed.has('disabledVenues') || changed.has('scope')) { ladder.invalidate(); ladder.syncControls(); }
     if (changed.has('range')) { heat.invalidate(); oi.invalidate(); for (const d of depthAll()) d.invalidate(); lt.invalidate(); bars.invalidate(); script.invalidate(); cvd.invalidate(); }
-    if (changed.has('hover')) { heat.invalidateHover(); oi.invalidate(); delta.invalidate(); ls.invalidate(); funding.invalidate(); for (const d of depthAll()) d.invalidate(); lt.invalidate(); bars.invalidate(); sizes.invalidate(); script.invalidate(); cvd.syncHover(); }
+    if (changed.has('hover')) { heat.invalidateHover(); oi.invalidate(); delta.invalidate(); ls.invalidate(); funding.invalidate(); for (const d of depthAll()) d.invalidate(); lt.invalidate(); bars.invalidate(); sizes.invalidate(); script.invalidate(); positionsPane?.invalidate(); cvd.syncHover(); }
     if (changed.has('fundingVenue') || changed.has('fundingTable')) funding.settingsChanged();
     if (['show', 'timeframe', 'oiFine', 'range', 'replay'].some(k => changed.has(k as never))) funding.invalidate();
     // The order book's row under the pointer: the map and the flow column's price strip draw its price.
@@ -914,9 +956,18 @@ async function main(): Promise<void> {
   // Plus coming or going changes what the liquidation column can be (a split is Plus's, and widens it): the columns are laid out again.
   plus().subscribe(() => layout());
   for (const p of themed) p.setPalette(store.state.theme);
+  positions?.setPalette(store.state.theme); positionsPane?.setPalette(store.state.theme);
   // The Depth panes beyond the first that the page was saved with (depth-copies.ts), in their places.
   syncDepthCopies();
   layout(); ladder.syncControls(); lt.refresh();
+  // The positions' pane joins the layout now that every pane stands as its switch says, right under the map (or where a saved order put it).
+  // Joining saves the layout: joined while every pane was still open, it fitted them all into the column and saved each at its least height.
+  if (positions && positionsPane) {
+    positionsPane.root.hidden = !positions.shown;
+    arrange.addStrip({ id: 'positions', root: positionsPane.root, height: 90, min: 76, head: positionsPane.header, closeLabel: t('Switch off +PnL positions') }, arrange.asked('positions') ? null : 'heat');
+    positionsJoined = true;
+    layout();
+  }
   layouts.seedDefault();
   arrange.setPaneHeight('bars', tableHeight(store.state.barStats, store.state.barStatOptions));
   toolbar.sync(store.state, heat.window);
@@ -940,7 +991,7 @@ async function main(): Promise<void> {
     const offer = (): void => { if (!toolbar.inviteToTour() && ++asked < 12) window.setTimeout(offer, 5_000); };
     window.setTimeout(offer, 2500);
   }
-  (window as unknown as { __hlm: unknown }).__hlm = { store, hub, heat, ladder, cvd, candle, sounds, alerts, glass, script, update, notify, draw };
+  (window as unknown as { __hlm: unknown }).__hlm = { store, hub, heat, ladder, cvd, candle, sounds, alerts, glass, script, update, notify, draw, ...(positions ? { positions } : {}) };
 }
 
 main().catch(error => {

@@ -1,0 +1,40 @@
+/* The +PnL positions (positions/, under the tiers only): the Chart deck's button, the pane's header and the block inspector. */
+
+/* The button's marks: New beside the name, or the Plus mark below Plus's level. */
+.pos-btn .plus-tag { margin-left: 5px; }
+.pos-btn .plus-tag[hidden], .pane.positions .pos-plus-link[hidden] { display: none; }
+.pos-btn .pos-new { text-transform: uppercase; letter-spacing: .04em; }
+.pos-see { margin-top: 6px; }
+
+/* The pane's header: the title, whose positions, then the legend, which gives way first. */
+.pane.positions .pos-title { font-size: 11.5px; }
+.pane.positions .pos-groups .seg button { padding: 0 6px; line-height: 16px; }
+.pane.positions .pos-legend { flex: 1 1 0; }
+.pane.positions .pos-legend .c-buy, .pos-inspector .c-buy { color: color-mix(in srgb, var(--bid) 80%, var(--text)); }
+.pane.positions .pos-legend .c-sell, .pos-inspector .c-sell { color: color-mix(in srgb, var(--ask) 80%, var(--text)); }
+/* The outline's and the fill's swatches (the mock's): a bar's shape in the muted colour, before what each counts. */
+.pane.positions .pos-sw { display: inline-block; width: 12px; height: 8px; margin: 0 4px 0 12px; vertical-align: -1px; border-radius: 1px; box-sizing: border-box; }
+.pane.positions .pos-sw.outline { border: 1px solid var(--muted); }
+.pane.positions .pos-sw.fill { background: var(--muted); }
+/* Today's blocks' swatch, dashed as they are drawn, before today's note where the plot had no room for it. */
+.pane.positions .pos-sw.today { border: 1px dashed var(--muted); margin-left: 16px; }
+
+/* The inspector: a box over the map beside its block, in the top layer like the hover card. Hovered, it lets the pointer through; pinned, it
+   takes it (its Close button). */
+.pos-inspector { position: fixed; inset: 0 auto auto 0; margin: 0; width: 262px; padding: 8px 10px 7px; overflow: visible; border: 1px solid var(--muted);
+  background: var(--panel); color: var(--text); font: 11px/15px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 2px 2px 0 rgba(0, 0, 0, .2); pointer-events: none; }
+.pos-inspector:not(.on) { display: none; }
+.pos-inspector.pinned { pointer-events: auto; }
+.pos-inspector .pi-time { font-weight: 600; font-size: 12px; }
+.pos-inspector .pi-lead { margin-top: 2px; }
+.pos-inspector .pi-muted { color: var(--muted); font-weight: 400; }
+.pos-inspector .pi-table { width: 100%; margin-top: 6px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.pos-inspector .pi-table th, .pos-inspector .pi-table td { padding: 1px 0; text-align: right; white-space: nowrap; }
+.pos-inspector .pi-table thead th { color: var(--muted); font-weight: 400; font-size: 10px; }
+.pos-inspector .pi-table tbody th { text-align: left; font-weight: 600; }
+.pos-inspector .pi-note { margin-top: 5px; color: var(--muted); font-size: 10.5px; line-height: 14px; }
+.pos-inspector .pi-sub { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 10.5px; }
+.pos-inspector .pi-hist { display: block; margin-top: 3px; }
+.pos-inspector .pi-now { margin-top: 2px; font-size: 10.5px; }
+.pos-inspector .pi-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--muted); font-size: 10px; }
+.pos-inspector .pi-foot button { padding: 1px 8px; font-size: 11px; }

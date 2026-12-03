@@ -16,7 +16,8 @@ export type Block =
   | { t: 'fig'; id: FigureId; caption: string }
   | { t: 'keys'; rows: [keys: string, does: string][] };
 
-export interface Section { id: string; title: string; part?: string; blocks: Block[] }
+/** A section; `tiers`: shown only under the tiers (`plusTiers`), the page's one accessor being `sectionsShown`. */
+export interface Section { id: string; title: string; part?: string; tiers?: true; blocks: Block[] }
 
 export const SECTIONS: readonly Section[] = [
   {
@@ -628,6 +629,21 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    // The +PnL positions (positions/), under the tiers only (`tiers`): a page without them shows, searches and counts none of this section.
+    id: 'positions', title: '+PnL positions', tiers: true,
+    blocks: [
+      { t: 'p', text: '**+PnL positions** show where traders in profit opened the BTC positions they still hold. The Chart deck\'s **+PnL positions** button switches them on.' },
+      { t: 'p', text: 'Each dot is one position. It sits at the price the trader entered at and the time the position was opened. Longs are in the buy colour and shorts in the sell colour.' },
+      { t: 'p', text: 'A dot\'s size is its value. The scale never changes, so a large dot always means a large position. A dot is faint on its own. Where many traders got in at the same price and time, the dots build up into a bright cloud.' },
+      { t: 'p', text: 'Each day\'s dots are the positions still open when that day ended. Today\'s are the positions still open at the latest snapshot, so they change during the day.' },
+      { t: 'p', text: '**The pane under the chart** counts the positions in each 6-hour block: longs up, shorts down. The outline counts the positions first seen open in the block. The fill counts those still open when the day ended. A fill well short of its outline means many of those positions were closed again.' },
+      { t: 'p', text: '**Traders** chooses whose positions you see. **+PnL** are traders in profit on Hyperliquid, **−PnL** traders at a loss, and **Everyone** all of them. A trader\'s group is the band their wallet was in when the position was first seen, so a later rally or slide does not move it.' },
+      { t: 'p', text: 'Some positions have no group. They were first seen too late to tell which group they started in, so they show under Everyone only. A day the record saw only in part says how many of its positions have no group.' },
+      { t: 'p', text: 'Hover a block in the pane to light its dots on the chart. A box beside it gives the block\'s time, which side leads, how many positions were seen and are still open on each side, and a histogram of their entry prices. Click a block to pin it. The arrow keys then step through the blocks, and [[Esc]] lets go.' },
+      { t: 'note', text: 'The positions come from HyperTracker\'s snapshots of Hyperliquid, about one every half hour, and only for BTC. They show where positions were opened, not where price will go. The layer is part of Plus.' },
+    ],
+  },
+  {
     id: 'limits', title: 'Good to know',
     blocks: [
       { t: 'list', items: [
@@ -643,6 +659,12 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
 ];
+
+/**
+ * The sections the guide shows, lists, searches and counts: all of them under the tiers, else those not marked `tiers` (so a page without the
+ * tiers shows the guide it showed before them). Every reader of the page goes through here; the translation tools read `SECTIONS` whole.
+ */
+export const sectionsShown = (tiers: boolean): readonly Section[] => tiers ? SECTIONS : SECTIONS.filter(s => !s.tiers);
 
 /** Words of readable text in a section (a figure counts as its caption). */
 export function wordsIn(section: Section): number {
