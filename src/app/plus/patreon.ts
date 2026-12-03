@@ -316,12 +316,25 @@ function framed(): boolean {
   if (typeof window === 'undefined') return false;
   try { return window.top !== window.self; } catch { return true; }
 }
+/** The site's own origins, the only top-level ones whose return address the Worker takes for a login (CONTRACT.md, compared exactly). */
+export const LOGIN_ORIGINS: readonly string[] = ['https://liquiditymapper.com', 'https://www.liquiditymapper.com'];
+const pageOrigin = (): string => typeof location === 'undefined' ? '' : location.origin;
 /**
- * "Log in with Patreon" pressed: in a frame the Plus page opens at top level, in a new tab, where the login can come back (Sol r3, P3-2);
- * elsewhere the login starts here (`startPatreon`). Only ever on the visitor's own press.
+ * Whether a login can start from this page: at top level, on the site's own origin, or on a page served from this computer, which keeps its
+ * note that the login works only on liquiditymapper.com (`patreonView`). A copy served from anywhere else (self-hosted) would send a return
+ * address the Worker refuses (Sol r4 and r5, P3), and a framed page could not come back.
  */
-export function pressLogin(o: { framed?: boolean; open?: (url: string) => void; start?: () => void } = {}): 'opened' | 'started' {
-  if (o.framed ?? framed()) { (o.open ?? (url => { window.open(url, '_blank', 'noopener'); }))(SITE_PLUS); return 'opened'; }
+export function loginHere(o: { framed?: boolean; origin?: string; hostname?: string } = {}): boolean {
+  if (o.framed ?? framed()) return false;
+  return LOGIN_ORIGINS.includes(o.origin ?? pageOrigin()) || loopbackPage(o.hostname ?? pageHost());
+}
+/**
+ * "Log in with Patreon" pressed: where the login cannot start or come back (a framed page, a copy served from another origin), the Plus page
+ * opens at top level on the site, in a new tab, where it can (Sol r3, P3-2; r5, P3); else the login starts here (`startPatreon`). Only ever on
+ * the visitor's own press.
+ */
+export function pressLogin(o: { framed?: boolean; origin?: string; hostname?: string; open?: (url: string) => void; start?: () => void } = {}): 'opened' | 'started' {
+  if (!loginHere(o)) { (o.open ?? (url => { window.open(url, '_blank', 'noopener'); }))(SITE_PLUS); return 'opened'; }
   (o.start ?? (() => { startPatreon(); }))();
   return 'started';
 }

@@ -329,7 +329,9 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   where the storage may take it (`Plus.saveFailed`, `keepAgain`, plain mode too), the Plus page says that logging in from the map itself gives
   Plus there, and the presentation's pill says "in this tab only" as its card does. A claim's 503 `storage` is asked again after the Worker's
   Retry-After while the claim lives (120 s, less 10); while Patreon could not be checked (503 `upstream`) Try again is off until the Worker's
-  deadline (`Plus.waitUntil`), in both modes. In a frame, "Log in with Patreon" opens the Plus page at top level in a new tab (`pressLogin`).
+  deadline (`Plus.waitUntil`), in both modes. In a frame, or on a copy served from another origin than the site's two (`LOGIN_ORIGINS`,
+  the Worker's allowlist; a page served from this computer keeps its note and starts the login), "Log in with Patreon" opens the Plus page
+  on the site, at top level in a new tab (`pressLogin`, `loginHere`), never a trip whose return address the Worker would refuse.
   503 `patreon_not_configured`, on a claim or a renewal, says logging in with Patreon is not available just now, with the support address. A
   grant of level 10 in force lets an earlier login's words go (`patreonNow`). The over-long return's address is put back before the language
   is picked (`patreon-return.ts` `restoreLongReturn`, in both entry points).

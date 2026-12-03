@@ -10,6 +10,7 @@ import { DAY_MS, PLUS_API, PLUS_ENT, PLUS_FREE, PLUS_TIERS, freeFrom, loopbackPa
 import { PLUS_GEN_STORE, PLUS_STORE, Plus, entOf, plus, plusEnt, type Post } from '../src/app/plus/pass.ts';
 import { DEPTH_HISTORY_ACCESS, depthHistoryPass, plusLit, tierStanding } from '../src/app/plus/tiers.ts';
 import { ATTEMPT_PARAM, PATREON_STARTED, RETURN_MAX, boundedReturn, claimPatreon, claimPost, patreonBox, patreonNow, patreonOutcome, patreonStartUrl, patreonView, pressLogin, readClaim, readReturn, resetPatreonForTests, restoreLongReturn, returnAddress, startPatreon, takePatreonReturn, takeReturn, takeWayBack, type ReturnHost, type Session } from '../src/app/plus/patreon.ts';
+import { LOGIN_ORIGINS, loginHere } from '../src/app/plus/patreon.ts';
 import { createStatusPop, plusButtonAction, popView, type PopUi } from '../src/app/plus/panel.ts';
 import { closeSheet, openSheet } from '../src/app/plus/sheet.ts';
 import { LiqPane } from '../src/app/panes/liq-pane.ts';
@@ -1292,7 +1293,7 @@ test('a refused start: in a frame the login opens the Plus page at top level, an
   let started = 0;
   assert.equal(pressLogin({ framed: true, open: url => { opened.push(url); }, start: () => { started++; } }), 'opened');
   assert.deepEqual(opened, ['https://liquiditymapper.com/plus/']); assert.equal(started, 0, 'no attempt kept, no trip from the frame');
-  assert.equal(pressLogin({ framed: false, open: url => { opened.push(url); }, start: () => { started++; } }), 'started');
+  assert.equal(pressLogin({ framed: false, origin: 'https://liquiditymapper.com', hostname: 'liquiditymapper.com', open: url => { opened.push(url); }, start: () => { started++; } }), 'started');
   assert.equal(started, 1); assert.equal(opened.length, 1);
   assert.match(fs.readFileSync('src/app/plus/patreon.ts', 'utf8'), /onclick: \(\) => \{ \(o\.start \?\? \(\(\) => \{ pressLogin\(\); \}\)\)\(\); \}/);
   const words = 'Logging in with Patreon is not available just now. Try again later. If it lasts, write to support@liquiditymapper.com.';
@@ -1305,6 +1306,35 @@ test('a refused start: in a frame the login opens the Plus page at top level, an
   assert.deepEqual(patreonView({ standing: 'checking', why: '', unverified: true, unavailable: true }, null).status, { tone: 'error', text: words });
   assert.deepEqual(patreonNow({ ...member('checking', null), unverified: true, unverifiedWhy: 'not_configured' }).status, { tone: 'error', text: words });
   reset();
+});
+
+test('a copy served from another origin opens the Plus page on the site for the login, as a framed page does; the site, its www and this computer start it here (Sol r5, P3)', () => {
+  reset(); setPlusTiersForTests(true);
+  try {
+    const press = (origin: string, hostname: string, framed = false): { went: string; opened: string[]; started: number } => {
+      const opened: string[] = [];
+      let started = 0;
+      const went = pressLogin({ framed, origin, hostname, open: url => { opened.push(url); }, start: () => { started++; } });
+      return { went, opened, started };
+    };
+    // A self-hosted copy, a preview host, the site without https, a page with an opaque origin: a return address the Worker refuses.
+    for (const [origin, hostname] of [['https://lmf.example.org', 'lmf.example.org'], ['https://liquiditymapper.pages.dev', 'liquiditymapper.pages.dev'], ['http://liquiditymapper.com', 'liquiditymapper.com'], ['null', '']] as const) {
+      const r = press(origin, hostname);
+      assert.equal(r.went, 'opened', origin);
+      assert.deepEqual(r.opened, ['https://liquiditymapper.com/plus/'], `${origin}: the Plus page on the site, in a new tab`);
+      assert.equal(r.started, 0, `${origin}: no attempt kept, no trip the Worker would refuse`);
+    }
+    for (const [origin, hostname] of [['https://liquiditymapper.com', 'liquiditymapper.com'], ['https://www.liquiditymapper.com', 'www.liquiditymapper.com'], ['http://127.0.0.1:8787', '127.0.0.1'], ['http://localhost:5173', 'localhost']] as const) {
+      const r = press(origin, hostname);
+      assert.equal(r.went, 'started', origin); assert.equal(r.started, 1, origin); assert.deepEqual(r.opened, [], origin);
+    }
+    assert.equal(press('https://liquiditymapper.com', 'liquiditymapper.com', true).went, 'opened', 'framed on the site itself: still the Plus page at top level');
+    assert.deepEqual(LOGIN_ORIGINS, ['https://liquiditymapper.com', 'https://www.liquiditymapper.com'], 'the Worker\'s allowlist, this computer aside');
+    assert.equal(loginHere({ framed: false, origin: 'https://liquiditymapper.com.evil.example', hostname: 'liquiditymapper.com.evil.example' }), false, 'compared exactly');
+    // This computer keeps its note beside the login.
+    const view = patreonView({ standing: 'none', why: '', unverified: false, loopback: true }, null);
+    assert.equal(view.login, true); assert.equal(view.note, 'A Patreon login works only on liquiditymapper.com.');
+  } finally { reset(); }
 });
 
 test('a grant of Plus\'s level lets an earlier login\'s "No Plus tier" go, as from another tab (Sol r3, P3-3)', async () => {
