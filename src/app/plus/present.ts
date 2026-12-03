@@ -30,14 +30,14 @@ export const joinLink = (cls: string): HTMLAnchorElement => el('a', { class: cls
 export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
   return el('header', { class: 'px-hero' },
     el('h1', { id: titleId, textContent: t('More context for Hyperliquid BTC') }),
-    el('p', { class: 'px-sub', textContent: plusTiers() ? t('The whole BTC liquidation-level history, trader groups side by side, and where the +PnL traders opened their BTC positions, and how many are still open.')
+    el('p', { class: 'px-sub', textContent: plusTiers() ? t('The whole BTC liquidation-level history, trader groups side by side, and the +PnL positions on the chart.')
       : t('Full liquidation history, stops, take profits and trader groups.') }),
     el('div', { class: 'px-avail' }, el('span', { class: 'px-pill', textContent: availability() }), ...extra));
 }
 
 /**
  * The three feature sections: words, and a host for each one's picture (the demo module's visuals). Under the tiers what Plus adds: the whole
- * Depth history, trader groups side by side, and where the +PnL traders opened their BTC positions (no picture yet: its host stays empty and
+ * Depth history, trader groups side by side, and the +PnL positions, named as the Chart deck's button (no picture yet: its host stays empty and
  * the section takes one column); stops and take profits are free then, so their section and picture go (`layers` null).
  */
 export interface Features { root: HTMLElement[]; hosts: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement }; setFirst(first: number | null): void }
@@ -68,7 +68,7 @@ export function features(day: (time: number) => string): Features {
       section('px-f-history', t('The whole history'), [since, el('p', { textContent: t('Views wider than 120 days, read as four-hour rows, are part of Plus too.') })], hosts.history),
       section('px-f-groups', t('Trader groups side by side'), [el('p', { textContent: t('Two trader groups beside each other in the liquidation column, or all three: Everyone beside the +PnL traders, or the +PnL traders beside the −PnL traders. Each group on its own stays free.') }),
         cohorts()], hosts.groups),
-      section('px-f-positions', t('Where the +PnL traders opened their BTC positions, and how many are still open'), [el('p', { textContent: t('Dots at their opening times and prices, and the counts still open, as of the recorded snapshots.') })], host()),
+      section('px-f-positions', t('+PnL positions'), [el('p', { textContent: t('On a computer, the chart shows the +PnL traders\' BTC positions at entry price and opening time: each dot is a position still open when its day ended. Under the chart, the +PnL traders\' new positions, per 6 hours. All as of the recorded snapshots.') })], host()),
     ] : [
       section('px-f-history', t('The whole history'), [since], hosts.history),
       section('px-f-layers', t('Stops and take profits'), [el('p', { textContent: t('Two more layers, each with its own switch. Take profits stay out of the curve.') })], hosts.layers),

@@ -1,7 +1,7 @@
 // The launch of the tiers (wave 2, 2026-12-02): what the page says once Plus is $10 a month through Patreon. Free: the live liquidation levels,
 // the last 7 UTC days of Depth history, each trader group on its own, stops and take profits, liquidations beside stops, everything else. Plus:
-// Depth history older than that, trader groups side by side, and where the +PnL traders opened their BTC positions, and how many are still
-// open. Every surface that says so is the visitor's own to open: nothing here opens by itself.
+// Depth history older than that, trader groups side by side, and the +PnL positions on the chart (named as the Chart deck's button).
+// Every surface that says so is the visitor's own to open: nothing here opens by itself.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,8 +12,8 @@ import { HELP } from '../src/app/help.ts';
 import { FakeElement, FakePage } from './fake-dom.mts';
 
 const read = (file: string): string => fs.readFileSync(file, 'utf8');
-/** The words of the positions pane, as the owner named it. */
-const POSITIONS = 'where the +PnL traders opened their BTC positions, and how many are still open';
+/** What Plus adds besides, named as the Chart deck's button names it (positions/toggle.ts): one clause on every launch surface. */
+const POSITIONS = 'the +PnL positions on the chart';
 
 /** A membership with no Plus (no key), as the presentation reads it. */
 const nobody = { state: 'none' as const, until: null, why: '', unverified: false, pass: () => null, subscribe: () => () => {} };
@@ -53,9 +53,9 @@ test('the presentation under the tiers: what Plus adds by name, the offer and th
     assert.deepEqual(ids, ['px-f-history', 'px-f-groups', 'px-f-positions']);
     assert.match(body.querySelector('#px-f-history')!.parentElement!.textContent, /Without Plus, today and the previous 7 UTC days\./);
     assert.match(body.querySelector('#px-f-history')!.parentElement!.textContent, /Views wider than 120 days, read as four-hour rows, are part of Plus too\./);
-    assert.match(body.querySelector('#px-f-positions')!.parentElement!.textContent, /Dots at their opening times and prices, and the counts still open, as of the recorded snapshots\./);
+    assert.match(body.querySelector('#px-f-positions')!.parentElement!.textContent, /On a computer, the chart shows the \+PnL traders' BTC positions at entry price and opening time: each dot is a position still open when its day ended\. Under the chart, the \+PnL traders' new positions, per 6 hours\. All as of the recorded snapshots\./);
     assert.equal(body.querySelector('#px-f-groups')!.textContent, 'Trader groups side by side');
-    assert.equal(body.querySelector('#px-f-positions')!.textContent, 'Where the +PnL traders opened their BTC positions, and how many are still open');
+    assert.equal(body.querySelector('#px-f-positions')!.textContent, '+PnL positions', 'the section is named as the button');
     assert.ok(!body.textContent.includes('Stops and take profits'), 'no section sells what is free');
     // The access card: the offer and Patreon's page, and beside them a member's login.
     const access = body.querySelector('.px-access')!;
@@ -100,6 +100,15 @@ test('the About panel: the map needs no account, and Plus is a Patreon membershi
   assert.match(author, /t\('LiquidityMapperFast is free to use, and the code is open source: the map needs no account and nothing to sign up for\.'\)/);
   assert.match(author, /nothing you do here is sent anywhere, apart from logging in to Plus and reading its files with your pass\. Plus, an optional paid part, is a Patreon membership: it pays for the servers behind the page and opens more of what they store\./);
   assert.ok(!/checkout/.test(author));
+});
+
+test('every launch surface names the +PnL positions as the Chart deck\'s button does, and none counts what is open now', () => {
+  // The layer draws positions still open when their day ended and counts new ones per 6 hours: nothing on it is "still open" now.
+  for (const file of ['src/app/plus/present.ts', 'src/app/toolbar.ts', 'src/app/plus/index.html', 'src/app/public/terms/index.html', 'README.md', 'src/app/guide/content.ts']) {
+    const text = read(file).replace(/\s+/g, ' ');
+    assert.ok(text.includes(POSITIONS), `${file} names ${POSITIONS}`);
+    assert.ok(!/how many are still open|opened their BTC positions/.test(text), `${file} keeps the old words`);
+  }
 });
 
 test('the toolbar\'s Plus tip and the help say the split: trader groups side by side, older Depth history and the positions are Plus, the rest free', () => {
