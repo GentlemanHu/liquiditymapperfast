@@ -310,9 +310,27 @@ export function splitChoiceName(split: LiqSplit): string {
 export function subNames(p: LiqPair): [string, string] {
   return p.split === 'kinds' ? [kindName('liq'), kindName('stops')] : [groupName(p.left.group), groupName(p.right.group)];
 }
-/** Each column's name, left to right (three under Everyone | +PnL | −PnL). */
-export function columnNames(p: LiqPair): string[] {
-  return p.split === 'kinds' ? [kindName('liq'), kindName('stops')] : pairColumns(p).map(v => groupName(v.group));
+/**
+ * Each column's title over it on the map's tools' row, read from what its view holds against the others' (2026-12-03): whose levels where the
+ * columns differ by traders, what they are where they differ by kind, both where they differ in both, joined by a middle dot. With `short`, a
+ * kind by its short name (`shortKindName`), for a column whose full title has no room.
+ */
+export function columnTitles(views: readonly Pick<LiqView, 'liq' | 'stops' | 'group'>[], short = false): string[] {
+  const byGroup = new Set(views.map(v => v.group)).size > 1, byKind = new Set(views.map(v => curveOf(v))).size > 1;
+  const kind = (v: Pick<LiqView, 'liq' | 'stops'>): string => short ? shortKindName(curveOf(v)) : kindName(curveOf(v));
+  return views.map(v => [...(byGroup || !byKind ? [groupName(v.group)] : []), ...(byKind ? [kind(v)] : [])].join(' · '));
+}
+/** A kind's short name where its full one has no room: the parts of "Liq | Stops", so it is short in every language; the others as they are. */
+export function shortKindName(curve: LiqCurve): string {
+  const [liq, stops] = t('Liq | Stops').split('|').map(part => part.trim());
+  return curve === 'liq' && liq ? liq : curve === 'stops' && stops ? stops : kindName(curve);
+}
+/**
+ * Said where a split's columns share one scale (`sharedScale`), so a bar compares across them: in the column's tip and the levels control's
+ * live line. Under the figures in the column's heading until 2026-12-03 (Karl: the heading read as a block of text).
+ */
+export function oneScaleWords(columns: number, coins: boolean): string {
+  return columns > 2 ? (coins ? t('All three columns on one scale') : t('All three columns on one dollar scale')) : coins ? t('Both columns on one scale') : t('Both columns on one dollar scale');
 }
 /**
  * The levels control's live line under a split: what each column holds, then what both share ("Left: Liquidations · Right: Stops ·
@@ -329,14 +347,27 @@ export function pairSummary(p: LiqPair): string {
     ...(takesBeside(p.left) ? [ownTakes(p) ? t('TP curve') : t('TP curve on the left')] : []),
     ...(p.split === 'kinds' && p.left.group !== 'all' ? [groupName(p.left.group)] : [])].join(' · ');
 }
-/** Everything a split draws, in words, for the button's tip and a screen reader. */
-export function pairDescription(p: LiqPair): string {
-  if (p.mid) return [t('Traders: {who}.', { who: splitChoiceName(p.split) }), t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) }), ...(takesBeside(p.left) ? [t('Take-profit bars shown.')] : [])].join(' ');
+/**
+ * Everything a split draws, in words, for the button's tip and a screen reader. Without `takes` the take profits are left to a line of their
+ * own (the column's tip says how they are drawn: `takesLeftOut`).
+ */
+export function pairDescription(p: LiqPair, takes = true): string {
+  const tps = takes && takesBeside(p.left);
+  if (p.mid) return [t('Traders: {who}.', { who: splitChoiceName(p.split) }), t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) }), ...(tps ? [t('Take-profit bars shown.')] : [])].join(' ');
   const left = p.split === 'kinds' ? kindTitle('liq') : groupTitle(p.left.group), right = p.split === 'kinds' ? kindTitle('stops') : groupTitle(p.right.group);
   return [t('Left column: {what}.', { what: left }), t('Right column: {what}.', { what: right }),
     ...(traderSplit(p.split) ? [t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) })] : []),
-    ...(takesBeside(p.left) ? [ownTakes(p) ? t('Take-profit bars shown.') : t('Take-profit bars shown on the left.')] : []),
+    ...(tps ? [ownTakes(p) ? t('Take-profit bars shown.') : t('Take-profit bars shown on the left.')] : []),
     ...(p.split === 'kinds' ? [t('Traders: {who}.', { who: groupName(p.left.group) })] : [])].join(' ');
+}
+/**
+ * The tip of the column's control under a drawn split, a line each: what the split draws, that its columns share one scale where they do
+ * (`oneScaleWords`), how the take profits are drawn where they show (`takesLeftOut`), and what a press does. The heading said the two middle
+ * lines under its figures until 2026-12-03.
+ */
+export function splitTip(p: LiqPair, coins: boolean, shared: boolean): string {
+  return [pairDescription(p, false), ...(shared ? [oneScaleWords(pairColumns(p).length, coins)] : []), ...(takesBeside(p.left) ? [takesLeftOut()] : []),
+    t('Press to choose what the levels show.')].join('\n');
 }
 /**
  * Said in the column's heading (or on the Liq tab) when a split has no room for its two columns: that, and what is drawn instead

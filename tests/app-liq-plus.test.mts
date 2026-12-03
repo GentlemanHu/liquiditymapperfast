@@ -572,6 +572,10 @@ test('the popover goes under its button, inside the window, and above it where t
   assert.deepEqual(popoverPlace({ left: 100, top: 40, bottom: 66 }, { w: 312, h: 300 }, win), { left: 100, top: 72 });
   assert.deepEqual(popoverPlace({ left: 900, top: 40, bottom: 66 }, { w: 312, h: 300 }, win), { left: 680, top: 72 }, 'shifted in from the right edge');
   assert.deepEqual(popoverPlace({ left: 100, top: 700, bottom: 726 }, { w: 312, h: 300 }, win), { left: 100, top: 394 }, 'above');
+  // From the settings button at a split column's right end (2026-12-03): its right edge on the button's, over the columns it chooses.
+  assert.deepEqual(popoverPlace({ left: 600, right: 626, top: 40, bottom: 66 }, { w: 312, h: 300 }, win, true), { left: 314, top: 72 });
+  assert.deepEqual(popoverPlace({ left: 100, right: 126, top: 40, bottom: 66 }, { w: 312, h: 300 }, win, true), { left: 8, top: 72 }, 'kept inside the window\'s left edge');
+  assert.deepEqual(popoverPlace({ left: 600, top: 40, bottom: 66 }, { w: 312, h: 300 }, win, true), { left: 600, top: 72 }, 'no right edge given: its left edge, as before');
 });
 
 test('the note says when the orders are well behind the liquidations, and why a view draws nothing; both on two grids is not added up', async () => {

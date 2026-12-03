@@ -21,8 +21,9 @@ import { togglePlus } from './plus/panel.ts';
 import { plus } from './plus/pass.ts';
 import { PLUS_NAME } from './plus/name.ts';
 import { LIQ_GROUPS, LIQ_PARTS, LIQ_SPLITS, splitFor, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqSplit } from './liq-url.ts';
-import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, leftGroup, levelsSummary, lockedChoice, lockedNote, narrowView, plusOn, splitPair, type LiqChoice } from './liq-view.ts';
-import { curveSentence, pairSummary, splitChoiceName } from './liq-words.ts';
+import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, leftGroup, levelsSummary, lockedChoice, lockedNote, narrowView, pairColumns, plusOn, sharedScale, splitPair, type LiqChoice } from './liq-view.ts';
+import { curveSentence, oneScaleWords, pairSummary, splitChoiceName } from './liq-words.ts';
+import { inCoins } from './units.ts';
 import type { DepthPaneId } from './depth-copies.ts';
 
 /** A worded action at the control's foot (`levelsOffers`): its words, what a press does, and why it cannot be done now (null when it can). */
@@ -377,7 +378,10 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       if (locked) b.setAttribute('aria-label', t('{name}, Plus required', { name: splitChoiceName(k) })); else b.removeAttribute('aria-label');
     }
     const pair = drawnSplit !== 'none' ? splitPair(saved, true) : null;
-    const text = pair ? (one !== null ? levelsSummary(narrowView(pair)) : pairSummary(pair)) : levelsSummary(member ? s : FREE_VIEW);
+    // Under a drawn split whose columns share one scale, that too (`oneScaleWords`): the map's heading said it under the figures until
+    // 2026-12-03, and the settings button's tip that says it now cannot be reached by touch.
+    const drawn = pair && one === null ? [pairSummary(pair), ...(sharedScale(pair) ? [oneScaleWords(pairColumns(pair).length, inCoins())] : [])].join(' · ') : null;
+    const text = pair ? (drawn ?? levelsSummary(narrowView(pair))) : levelsSummary(member ? s : FREE_VIEW);
     if (sum.textContent !== text) sum.textContent = text;
     kept.hidden = !heldBack(saved, member);
     const note = o.hideSplit ? '' : one || keptSplitNote(saved, member) || (lockedNote(chosenNow, shutNow) ?? '');
@@ -427,9 +431,14 @@ export function toggleLevels(anchor: HTMLElement, store: Store | LevelsModel, op
   if (window.innerWidth < SHEET_BELOW) openSheet(anchor, store, options); else openPopover(anchor, store, options);
 }
 
-/** Where a popover of `size` goes under `a` (window pixels): below it, its left edge on the anchor's, shifted inside the window; above when there is no room below. */
-export function popoverPlace(a: { left: number; top: number; bottom: number }, size: { w: number; h: number }, view: { w: number; h: number }): { left: number; top: number } {
-  const left = Math.max(EDGE, Math.min(a.left, view.w - EDGE - size.w));
+/**
+ * Where a popover of `size` goes under `a` (window pixels): below it, its left edge on the anchor's (with `end`, its right edge on the anchor's:
+ * the settings button at a split column's right end opens it over the columns it chooses, not over the next column), shifted inside the
+ * window; above when there is no room below.
+ */
+export function popoverPlace(a: { left: number; right?: number; top: number; bottom: number }, size: { w: number; h: number }, view: { w: number; h: number }, end = false): { left: number; top: number } {
+  const want = end && a.right !== undefined ? a.right - size.w : a.left;
+  const left = Math.max(EDGE, Math.min(want, view.w - EDGE - size.w));
   const below = a.bottom + 6, above = a.top - 6 - size.h;
   return { left, top: below + size.h <= view.h - EDGE || above < EDGE ? Math.max(EDGE, Math.min(below, view.h - EDGE - size.h)) : above };
 }
@@ -444,7 +453,7 @@ function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: P
   document.body.append(pop);
   const place = (): void => {
     pop.style.width = `${Math.min(POP_W, window.innerWidth - 2 * EDGE)}px`;
-    const a = anchor.getBoundingClientRect(), at = popoverPlace(a, { w: pop.offsetWidth, h: pop.offsetHeight }, { w: window.innerWidth, h: window.innerHeight });
+    const a = anchor.getBoundingClientRect(), at = popoverPlace(a, { w: pop.offsetWidth, h: pop.offsetHeight }, { w: window.innerWidth, h: window.innerHeight }, anchor.dataset.popAlign === 'end');
     pop.style.left = `${at.left}px`; pop.style.top = `${at.top}px`;
   };
   place();

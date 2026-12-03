@@ -107,7 +107,7 @@ test('the levels control: +PnL | −PnL is offered under Split; under it no grou
     assert.deepEqual(m.writes.at(-1), { split: 'pnl' });
     assert.deepEqual(opts.map(o => o.getAttribute('aria-checked')), ['false', 'false', 'false', 'true', 'false']);
     assert.deepEqual(radios.map(r => r.getAttribute('aria-checked')), ['false', 'false', 'false'], 'no group chosen: each column has its own');
-    assert.equal(root.querySelector('.lv-sum')!.textContent, 'Left: +PnL · Right: −PnL · Curve: Liq + stops');
+    assert.equal(root.querySelector('.lv-sum')!.textContent, 'Left: +PnL · Right: −PnL · Curve: Liq + stops · Both columns on one dollar scale', 'and their one scale, which the map\'s heading no longer says (2026-12-03)');
     radios[2]!.click();
     assert.deepEqual(m.writes.at(-1), { group: 'losing', split: 'none' }, 'a group pressed ends the split');
     c.destroy();
@@ -127,7 +127,7 @@ test('the levels control: +PnL | −PnL is offered under Split; under it no grou
     kc.destroy();
     const n = model(pnl());
     const nc = createLevelsControl(n, { locked: () => {}, oneSeries: () => null });
-    assert.equal((nc.root as unknown as FakeElement).querySelector('.lv-sum')!.textContent, 'Left: +PnL · Right: −PnL · Curve: Liq + stops');
+    assert.equal((nc.root as unknown as FakeElement).querySelector('.lv-sum')!.textContent, 'Left: +PnL · Right: −PnL · Curve: Liq + stops · Both columns on one dollar scale');
     nc.destroy();
   } finally { done(); }
 });

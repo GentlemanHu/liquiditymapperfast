@@ -900,13 +900,12 @@ table.keys td:first-child { width: 34%; white-space: nowrap; }
 /* In the Bevel frame the corner tools are 23 px and cast no shadow (their bevel is the edge): the button too. */
 :root[data-frame="bevel"] .pane.heat .liq-kind { height: 23px; line-height: 21px; box-shadow: none; }
 :root[data-frame="bevel"] .pane.heat .liq-history { height: 23px; box-shadow: none; }
-/* Under a drawn split the button is as wide as the column and names each sub-column over its own (heat-pane.ts `#placeLiqKind`), the divider
-   through it; a name too long for its half gives way to the half of the split's short name ("Liq | Stops"), and only a name too long even then ends in
-   an ellipsis (the tip says both whole). */
-.pane.heat .liq-kind.split-names { text-overflow: clip; }
-.pane.heat .liq-kind.split-names > span:not(.lk-div) { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
-.pane.heat .liq-kind.split-names .lk-b { position: absolute; top: 0; }
-.pane.heat .liq-kind.split-names .lk-div { position: absolute; top: 6px; bottom: 6px; width: 1px; background: currentColor; opacity: .3; }
+/* Under a drawn split the columns' titles stand on the tools' row over their own columns (heat-pane.ts `#paintLiqSplit`), and the button is a
+   square settings button at the column's right end that chooses (`split-tune`): the settings mark, as on the top bar's settings buttons
+   (Karl, 2026-12-03: holding every column's name, the button read as a selector with nothing chosen). */
+.pane.heat .liq-kind.split-tune { width: 26px; padding: 0; }
+.pane.heat .liq-kind.split-tune::after { left: 50%; right: auto; width: 12px; height: 12px; margin: -6px 0 0 -6px; -webkit-mask: var(--mark-settings) center / contain no-repeat; mask: var(--mark-settings) center / contain no-repeat; }
+:root[data-frame="bevel"] .pane.heat .liq-kind.split-tune { width: 23px; }
 /* The paid part's name on a choice that is part of it, small, after the choice's words; with a lock while this browser has no Plus. */
 .plus-tag, .menu-item .tag { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 4px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 3px; font-size: 9px; font-weight: 600; line-height: 12px; letter-spacing: .02em; vertical-align: 1px; opacity: .85; }
 .plus-tag.locked::before, .menu-item .tag.locked::before { flex: none; width: 8px; height: 8px; }

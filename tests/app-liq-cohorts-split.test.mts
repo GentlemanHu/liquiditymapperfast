@@ -8,9 +8,8 @@ import { LiqLevelsSource, leftSet, type LiqStanding } from '../src/app/liq-level
 import type { LiqAnswer } from '../src/app/liq-history.ts';
 import { plusUrls, readLiqLevels, splitFor, traderSplit, type LiqLevelSettings } from '../src/app/liq-url.ts';
 import { columnOnly, depthView, effectiveView, liveAsk, narrowView, ownTakes, pairColumns, pairKey, sharedScale, splitPair } from '../src/app/liq-view.ts';
-import { columnNames, depthUnderSplit, narrowFor, pairDescription, pairSummary, splitChoiceName, splitName } from '../src/app/liq-words.ts';
+import { columnTitles, depthUnderSplit, narrowFor, oneScaleWords, pairDescription, pairSummary, shortKindName, splitChoiceName, splitName, splitTip } from '../src/app/liq-words.ts';
 import { SPLIT_COLUMN_W, liqColumnWidth, ownScalesOf, splitFits, splitHeadsOf, splitScalesOf, splitWidth, stripePlan, subColumns, subColumnsOf, subIndexAt } from '../src/app/liq-split.ts';
-import { splitNames, splitNamesOf } from '../src/app/map-top.ts';
 import { MAP_PLOT_FLOOR } from '../src/app/layouts/dock-model.ts';
 import { createLevelsControl, pressSplit, type LevelsModel } from '../src/app/levels-control.ts';
 import { BTC } from '../src/shared/coins.ts';
@@ -47,10 +46,24 @@ test('one series under it is everyone\'s: the source\'s view (its left column), 
 test('its words: named from the group names, a name over each column, what all three share, what it falls back to', () => {
   const pair = splitPair(cohorts({ takes: true }), true)!;
   assert.equal(splitName('cohorts'), 'Everyone | +PnL | −PnL'); assert.equal(splitChoiceName('cohorts'), 'Everyone | +PnL | −PnL');
-  assert.deepEqual(columnNames(pair), ['Everyone', '+PnL', '−PnL']);
-  assert.deepEqual(columnNames(splitPair(readLiqLevels({ liq: true, stops: true, split: 'kinds' }), true)!), ['Liquidations', 'Stops']);
   assert.equal(pairSummary(pair), 'Everyone | +PnL | −PnL · Curve: Liq + stops · TP curve');
   assert.equal(pairDescription(pair), 'Traders: Everyone | +PnL | −PnL. Curve: Liquidation and stop levels. Take-profit bars shown.');
+  // The titles over the columns on the map's tools' row (2026-12-03), read from each column's view: whose where they differ by traders, what
+  // where they differ by kind, both where both differ; a kind's short name where the full one has no room.
+  assert.deepEqual(columnTitles(pairColumns(pair)), ['Everyone', '+PnL', '−PnL']);
+  const kinds = splitPair(readLiqLevels({ liq: true, stops: true, split: 'kinds' }), true)!;
+  assert.deepEqual(columnTitles(pairColumns(kinds)), ['Liquidations', 'Stops']); assert.deepEqual(columnTitles(pairColumns(kinds), true), ['Liq', 'Stops']);
+  assert.equal(shortKindName('both'), 'Liq + stops');
+  const grid = [{ liq: true, stops: false, group: 'profitable' }, { liq: false, stops: true, group: 'profitable' }, { liq: true, stops: false, group: 'losing' }] as const;
+  assert.deepEqual(columnTitles(grid), ['+PnL · Liquidations', '+PnL · Stops', '−PnL · Liquidations']);
+  assert.deepEqual(columnTitles(grid, true), ['+PnL · Liq', '+PnL · Stops', '−PnL · Liq']);
+  // The settings button's tip, a line each: what the split draws, its one scale, how the take profits are drawn, what a press does.
+  assert.equal(splitTip(pair, false, sharedScale(pair)), 'Traders: Everyone | +PnL | −PnL. Curve: Liquidation and stop levels.\nAll three columns on one dollar scale\nTake profits are dashed, on a scale of their own.\nPress to choose what the levels show.');
+  assert.equal(splitTip(splitPair(cohorts(), true)!, true, true), 'Traders: Everyone | +PnL | −PnL. Curve: Liquidation and stop levels.\nAll three columns on one scale\nPress to choose what the levels show.');
+  const groups = splitPair(readLiqLevels({ liq: true, stops: true, split: 'groups' }), true)!;
+  assert.equal(sharedScale(groups), false);
+  assert.equal(splitTip(groups, false, sharedScale(groups)), `${pairDescription(groups)}\nPress to choose what the levels show.`, 'each on its own scale: nothing said of one');
+  assert.equal(oneScaleWords(2, false), 'Both columns on one dollar scale'); assert.equal(oneScaleWords(2, true), 'Both columns on one scale');
   assert.equal(narrowFor(pair), 'Too narrow to split: Everyone');
   assert.equal(depthUnderSplit('cohorts'), 'Under Everyone | +PnL | −PnL the Depth pane draws everyone\'s levels.');
 });
@@ -79,13 +92,9 @@ test('its scales and heading: one shared scale over the three (each heading its 
   const measure = (text: string): number => text.length * 5;
   const heads = splitHeadsOf(measure, { maxima: [['LEVEL MAX $1M', 'CUM MAX $2M'], null, ['LEVEL MAX $3M', 'CUM MAX $4M']], across: 'All three columns on one dollar scale', subRoom: 89, wholeRoom: 289 });
   assert.deepEqual(heads.subs.map(h => h.scale.length), [2, 0, 2]); assert.equal(heads.across.length, 1); assert.equal(heads.rows, 3);
-  // The button's names: for two the plan is the two-name one's, for three each name between its dividers.
-  const o = { room: 192, border: 1, pad: 6, arrow: 18 };
-  const two = splitNames({ ...o, subX: 100 }), many = splitNamesOf({ ...o, subXs: [100] });
-  assert.deepEqual([many.firstMax, many.dividers[0], many.lefts[0], many.maxes[0]], [two.firstMax, two.divider, two.secondLeft, two.secondMax]);
-  const three = splitNamesOf({ ...o, room: 292, subXs: [100, 200] });
-  assert.equal(three.dividers.length, 2); assert.ok(three.lefts[0]! < three.dividers[1]! && three.lefts[1]! > three.dividers[1]!);
-  assert.ok(three.lefts[0]! + three.maxes[0]! <= three.dividers[1]!, 'the middle name stops before the next divider');
+  // The map's column says nothing across since 2026-12-03 (the settings button's tip says it): the figures alone.
+  const bare = splitHeadsOf(measure, { maxima: [['LEVEL MAX $1M', 'CUM MAX $2M'], null, ['LEVEL MAX $3M', 'CUM MAX $4M']], across: null, subRoom: 89, wholeRoom: 289 });
+  assert.equal(bare.across.length, 0); assert.equal(bare.rows, 2);
 });
 
 test('the stripe under it: everyone\'s levels in one lane and everyone\'s take profits, whatever the room', () => {
@@ -110,7 +119,7 @@ test('the levels control offers it last under Split; under it no group is chosen
     opts[4]!.click();
     assert.deepEqual(m.writes.at(-1), { split: 'cohorts' });
     assert.deepEqual(root.querySelectorAll('.lv-radio').map(r => r.getAttribute('aria-checked')), ['false', 'false', 'false']);
-    assert.equal(root.querySelector('.lv-sum')!.textContent, 'Everyone | +PnL | −PnL · Curve: Liq + stops');
+    assert.equal(root.querySelector('.lv-sum')!.textContent, 'Everyone | +PnL | −PnL · Curve: Liq + stops · All three columns on one dollar scale');
     c.destroy();
     // From the Liq tab or a narrow map (one series): what is drawn, and why.
     const n = model(cohorts());

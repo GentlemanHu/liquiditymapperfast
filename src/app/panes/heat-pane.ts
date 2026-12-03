@@ -62,7 +62,7 @@ import { blockMsOf, editScope, withEdits } from '../tpo/settings.ts';
 import { currentCoin, scaledUsd } from '../coin.ts';
 import { liqLevelsUrl, traderSplit } from '../liq-url.ts';
 import { curveOf, groupName, heldBack, kindName, levelsDescription, liveAsk, liveSplit, liveView, lockedNote, narrowView, ownTakes, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
-import { columnNames, columnNotes, liqWhy, narrowFor, ordersAbsent, pairDescription, snapshotGap, splitName, splitNotes, staleOfAll, staleWords } from '../liq-words.ts';
+import { columnNotes, columnTitles, liqWhy, narrowFor, ordersAbsent, pairDescription, snapshotGap, splitName, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
 import { levelsOrderSide } from '../order-side.ts';
 import { edgeLabel, momentSlab, ribbonRuns, ringPrices, type RibbonColumn, type ZoneSide } from '../depth-zone.ts';
 import { mirrorSplits, readingTexts, setBoxLines, stripeBoxLines } from '../liq-box.ts';
@@ -117,7 +117,7 @@ import { liveCanvas } from '../live-canvas.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { TpoLayer, type TpoFrame } from '../tpo/layer.ts';
 import type { TpoInfo } from '../tpo/panel.ts';
-import { HEAD_ALPHA, HEAD_INSET, HEAD_PITCH, PLATE_H, TOOLS_TOP, bodyFont, firstLine, headBand, liqHeading, nameFont, plateTop, roleFont, roleInk, rowNameSize, rowNameTop, splitNamesOf, toolsRight, type HeadLine } from '../map-top.ts';
+import { HEAD_ALPHA, HEAD_INSET, HEAD_PITCH, PLATE_H, TOOLS_TOP, bodyFont, firstLine, headBand, liqHeading, nameFont, plateTop, roleFont, roleInk, rowNameSize, rowNameTop, toolsH, toolsRight, type HeadLine } from '../map-top.ts';
 
 /** The colour of a flag on a candle's wick: amber reads on every theme and is neither side's colour. */
 const TRAP_COLOR = '#f5a524';
@@ -4551,42 +4551,37 @@ export class HeatPane {
   /**
    * The button that says what the column shows and chooses it, at the top of the wide column (`x`, a plot x, `W` its width), or out of sight
    * (null). It names what is drawn: the kind, then the group where one is shown and it fits (else the group goes on a line of the heading, and
-   * its tip says everything drawn); under a drawn split it is as wide as the column and names each sub-column over its own, the divider
-   * through it (map-top.ts: the heading's names on the tools' row); without Plus, a saved Plus choice is held back and a lock says so.
+   * its tip says everything drawn); without Plus, a saved Plus choice is held back and a lock says so. Under a drawn split the columns' names
+   * stand on the tools' row over their own columns (`#paintLiqSplit`), and this is the chooser alone: a settings button at the column's right
+   * end, whose tip says what the split draws (Karl, 2026-12-03: as one bordered button holding every column's name, it read as a selector
+   * with nothing chosen, and its hover lit all the names at once).
    */
   #placeLiqKind(x: number | null, W: number, state: AppState): void {
     const button = this.#liqKind;
     if (x === null) { if (!button.hidden) button.hidden = true; return; }
     const s = state.liqLevels, view = liveView(s), held = heldBack(s, plusOn()), room = liqRoom(W), html = document.documentElement.dataset, pair = liveSplit(s);
+    const tune = !!pair && W >= SPLIT_COLUMN_W, coins = inCoins();
     // Fitted again for another frame or material too: their fonts differ (the Bevel frame's is Tahoma at 11 px), and what fits with one may
-    // not with another, so the group is always on the button or a line of the heading, never cut.
-    const fit = `${viewKey(view)}|${pairKey(pair)}|${held}|${room}|${html.frame ?? ''}|${html.material ?? ''}`;
+    // not with another, so the group is always on the button or a line of the heading, never cut. The units change the split's tip.
+    const fit = `${viewKey(view)}|${pairKey(pair)}|${held}|${room}|${tune}|${coins}|${html.frame ?? ''}|${html.material ?? ''}`;
     if (fit !== this.#liqKindFit && pair) {
-      // A split: its name ("Liq | Stops", "Everyone | +PnL"); the tip says what each column holds and what they share.
       this.#liqKindFit = fit;
       button.classList.remove('locked');
-      button.style.maxWidth = `${room}px`;
-      const tip = `${pairDescription(pair)} ${t('Press to choose what the levels show.')}`;
-      button.dataset.tip = tip; button.setAttribute('aria-label', tip);
       if (button.hidden) button.hidden = false;
-      if (W >= SPLIT_COLUMN_W) {
-        // Each name over its own sub-column (two, or three: Everyone | +PnL | −PnL), as far into it as the first is into the left one, each
-        // divider on the columns' own, no name past the next divider or the arrow (map-top.ts `splitNamesOf`, from the button's own border and
-        // paddings in this frame).
-        const names = columnNames(pair), spans = names.map((name, i) => el('span', { class: i === 0 ? 'lk-a' : 'lk-b' }, name)), lines = names.slice(1).map(() => el('span', { class: 'lk-div' }));
-        button.classList.add('split-names'); button.style.maxWidth = ''; button.style.width = `${room}px`;
-        button.replaceChildren(...spans.flatMap((span, i) => i === 0 ? [span] : [lines[i - 1]!, span]));
-        const look = getComputedStyle(button), plan = splitNamesOf({ subXs: subColumnsOf(0, W, names.length).slice(1).map(sub => sub.x0), room, border: button.clientLeft, pad: parseFloat(look.paddingLeft) || 0, arrow: parseFloat(look.paddingRight) || 0 });
-        spans[0]!.style.maxWidth = `${plan.firstMax}px`;
-        lines.forEach((line, i) => { line.style.left = `${plan.dividers[i]}px`; });
-        spans.slice(1).forEach((span, i) => { span.style.left = `${plan.lefts[i]}px`; span.style.maxWidth = `${plan.maxes[i]}px`; });
-        // Measured once for these words and this width, as the unsplit button's group is: a name that would end in "…" gives way to its part of
-        // the split's short name ("Liq | Stops"), what the button said before it named the sub-columns.
-        if (spans.some(span => span.scrollWidth > span.clientWidth)) {
-          const shorts = splitName(pair.split).split('|').map(part => part.trim());
-          if (shorts.length === spans.length && shorts.every(Boolean)) spans.forEach((span, i) => { span.textContent = shorts[i]!; });
-        }
-      } else { button.classList.remove('split-names'); button.style.width = ''; button.textContent = splitName(pair.split); }
+      if (tune) {
+        // Drawn: a settings button (`split-tune`), its tip a line each for what the split draws, its one scale and its take profits.
+        const tip = splitTip(pair, coins, sharedScale(pair));
+        button.dataset.tip = tip; button.setAttribute('aria-label', tip.replace(/\n/g, ' '));
+        button.classList.add('split-tune'); button.style.maxWidth = ''; button.style.width = ''; button.replaceChildren();
+        // Its levels control opens over the split's columns, its right edge on the button's (levels-control.ts `popoverPlace`).
+        button.dataset.popAlign = 'end';
+      } else {
+        // Too narrow to draw it: the split's name ("Liq | Stops", "Everyone | +PnL") on the column's own button, and the heading says what is drawn instead.
+        const tip = `${pairDescription(pair)} ${t('Press to choose what the levels show.')}`;
+        button.dataset.tip = tip; button.setAttribute('aria-label', tip);
+        button.classList.remove('split-tune'); button.style.maxWidth = `${room}px`; button.style.width = ''; button.textContent = splitName(pair.split);
+        delete button.dataset.popAlign;
+      }
       this.#liqKindGroupOff = false;
     } else if (fit !== this.#liqKindFit) {
       this.#liqKindFit = fit;
@@ -4599,12 +4594,15 @@ export class HeatPane {
       button.dataset.tip = tip; button.setAttribute('aria-label', tip);
       // The longest words that fit, measured once for these words and this width (a change of language rebuilds the page).
       if (button.hidden) button.hidden = false;
-      button.classList.remove('split-names'); button.style.width = '';
+      button.classList.remove('split-tune'); button.style.width = '';
+      delete button.dataset.popAlign;
       button.textContent = group ? `${kind} · ${group}` : kind;
       if (group && button.scrollWidth > button.clientWidth) button.textContent = kind;
       this.#liqKindGroupOff = !!group && button.textContent === kind;
     }
-    const left = `${Math.round(this.#left + x + HEAD_INSET)}px`, top = `${TOOLS_TOP}px`;
+    // The settings button at the column's right end, the column's inset in from it; any other at the column's inset from its left.
+    const at = tune ? x + W - HEAD_INSET - toolsH(html.frame) : x + HEAD_INSET;
+    const left = `${Math.round(this.#left + at)}px`, top = `${TOOLS_TOP}px`;
     if (button.style.left !== left) button.style.left = left;
     if (button.style.top !== top) button.style.top = top;
     if (button.hidden) button.hidden = false;
@@ -4757,10 +4755,11 @@ export class HeatPane {
    * scale (a bar compares across the divider); everyone's levels beside the profitable traders', each on its own (everyone's are larger); or
    * the profitable traders' beside everyone else's (2026-11-27), on one dollar scale, the left column a set of its own (`leftSet`: the
    * source draws everyone's as its one series) and each column with its own take profits (`ownTakes`). Each sub-column draws as the column does (`#paintLiqSub`): what still stands of each row and the curve from the price out, under
-   * its own LEVEL MAX and CUM MAX (`ownScales`, `splitHeads`) under the button, which names each sub-column over its own; on one shared scale
-   * a line across says so, in words only. The take profits go with the left column, dashed bars from its right edge, as they go with the left
-   * set everywhere. A sub-column with nothing to draw says why under the heading. Lines after the figures say whose levels both columns are,
-   * or what both add up, and what the curves leave out.
+   * its own LEVEL MAX and CUM MAX (`ownScales`, `splitHeads`), under its title on the tools' row (`columnTitles`; the settings button that
+   * chooses stands at the column's right end: `#placeLiqKind`). Whether the columns share one scale, and how the take profits are drawn, the
+   * button's tip says (`splitTip`; lines under the figures until 2026-12-03). The take profits go with the left column, dashed bars from its
+   * right edge, as they go with the left set everywhere. A sub-column with nothing to draw says why under the heading. A line after the figures
+   * says whose levels the columns are, or what they add up, then any warning.
    */
   #paintLiqSplit(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number, pair: LiqPair): void {
     const p = this.#palette, v = this.view, src = this.hub.liqLevels, x0 = pw, W = splitWidth(pair), live = !replaying();
@@ -4785,7 +4784,8 @@ export class HeatPane {
     const absent = [...new Set(held.filter(set => set.ordersAbsent()).map(set => set.view.group))];
     const stale = staleOfAll(held.filter(set => !!set.levels && set.state === 'ready'));
     const gap = traderSplit(pair.split) ? snapshotGap(held) : '';
-    const notes: HeadLine[] = splitNotes(pair, takesShown, absent, stale, gap).flatMap(note => { ctx.font = roleFont(note.role, size); return wrapText(wide, note.text, liqRoom(W), 3).map(text => ({ text, role: note.role })); });
+    // How the take profits are drawn is said in the control's tip (`splitTip`), not here (2026-12-03): their TP MAX under each column's figures.
+    const notes: HeadLine[] = splitNotes(pair, false, absent, stale, gap).flatMap(note => { ctx.font = roleFont(note.role, size); return wrapText(wide, note.text, liqRoom(W), 3).map(text => ({ text, role: note.role })); });
     ctx.font = bodyFont(size);
     // The profiles, and the scales they are drawn on: one shared (liquidations beside stops), or one each.
     const step = niceStep(v.p1 - v.p0, ph / 3), price = this.#liqPrice(state);
@@ -4816,8 +4816,8 @@ export class HeatPane {
       const tp = takeSaid(i);
       return [t('LEVEL MAX {value}', { value: figure(m.level) }), t('CUM MAX {value}', { value: figure(m.cum) }), ...(tp !== null ? [t('TP MAX {value}', { value: figure(tp) })] : [])];
     };
-    const across = n > 2 ? (coins ? t('All three columns on one scale') : t('All three columns on one dollar scale')) : coins ? t('Both columns on one scale') : t('Both columns on one dollar scale');
-    const heads = splitHeadsOf(wide, { maxima: own.map((sc, i) => maxima(said(i, sc), i)), across: shared ? across : null, subRoom: subRoom(subs[0]!), wholeRoom: liqRoom(W) });
+    // One scale or each its own is said in the control's tip and the levels control's live line (`oneScaleWords`), no longer across here.
+    const heads = splitHeadsOf(wide, { maxima: own.map((sc, i) => maxima(said(i, sc), i)), across: null, subRoom: subRoom(subs[0]!), wholeRoom: liqRoom(W) });
     const history = !!stands[0] && !levelsHistoryShown(state, isPhone()), heading = liqHeading(look, heads.rows + notes.length, history);
     this.#placeLiqHistory(history ? x0 : null, heading);
     // Each sub-column's bars and curve, or why it has none.
@@ -4849,6 +4849,15 @@ export class HeatPane {
     this.#profileBox = null;
     const hv = this.#profileHover, at = hv?.x !== undefined ? subIndexAt(hv.x, x0, W, n) : 0, ms = stands[at] ?? null, mset = sets[at] ?? null, atSub = subs[at]!;
     if (ms && mset) this.#paintLiqColumnMirror(ctx, state, ms, price, atSub.x0, ph, atSub.w, mset, tss[at] ?? null);
+    // Each column's title on the tools' row over its own column, as Profile's stands over its column (map-top.ts), the last one clear of the
+    // settings button at the column's right end (`#placeLiqKind`); after the Mirror, so its dimming never takes one title and not the next.
+    // A title with no room gives way to its short form (a kind's short name), then to "…".
+    const nameSize = rowNameSize(pw < NARROW_PLOT), titles = columnTitles(cols), shorts = columnTitles(cols, true), tuneRoom = toolsH(look) + 6;
+    ctx.globalAlpha = 1; ctx.font = nameFont(nameSize); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = p.text;
+    subs.forEach((sub, i) => {
+      const room = sub.w - HEAD_INSET - 4 - (i === n - 1 ? tuneRoom : 0), title = titles[i]!;
+      ctx.fillText(wide(title) <= room ? title : fitText(wide, shorts[i]!, room), sub.x0 + HEAD_INSET, rowNameTop(look, nameSize));
+    });
     // The words across both columns, after the Mirror: its dimming outside the band covers the hovered column's heading, and over half of
     // this line it split the sentence in brightness at the divider.
     const below = top + HEAD_PITCH * (heads.rows - heads.across.length);

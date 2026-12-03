@@ -80,11 +80,15 @@ test('the split column\'s heading: each column\'s own maxima under the button th
   assert.deepEqual(groups.subs[1].scale, ['LEVEL MAX', '$1.2M', 'CUM MAX $9.0M']);
   assert.equal(groups.rows, 4);
   for (const line of [...kinds.subs, ...groups.subs].flatMap(s => s.scale).concat(kinds.across)) assert.ok(!line.includes('…'), `never cut: ${line}`);
-  // The map feeds each heading its column's own figures (not the shared scale's), and says the one scale in words only where it is shared.
+  // The map feeds each heading its column's own figures (not the shared scale's). The one scale is said in words only where it is shared, in
+  // the settings button's tip and the levels control's live line since 2026-12-03 (Karl: the heading read as a block of text), never across.
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   assert.match(heat, /own = ownScalesOf\(profs\)/);
-  assert.match(heat, /const across = n > 2 \? \(coins \? t\('All three columns on one scale'\) : t\('All three columns on one dollar scale'\)\) : coins \? t\('Both columns on one scale'\) : t\('Both columns on one dollar scale'\);/);
-  assert.match(heat, /maxima: own\.map\(\(sc, i\) => maxima\(said\(i, sc\), i\)\), across: shared \? across : null/);
+  assert.match(heat, /maxima: own\.map\(\(sc, i\) => maxima\(said\(i, sc\), i\)\), across: null/);
+  const words = fs.readFileSync('src/app/liq-words.ts', 'utf8');
+  assert.match(words, /return columns > 2 \? \(coins \? t\('All three columns on one scale'\) : t\('All three columns on one dollar scale'\)\) : coins \? t\('Both columns on one scale'\) : t\('Both columns on one dollar scale'\);/);
+  assert.match(words, /\.\.\.\(shared \? \[oneScaleWords\(pairColumns\(p\)\.length, coins\)\] : \[\]\)/);
+  assert.match(fs.readFileSync('src/app/levels-control.ts', 'utf8'), /sharedScale\(pair\) \? \[oneScaleWords\(pairColumns\(pair\)\.length, inCoins\(\)\)\] : \[\]/);
 });
 
 test('a sub-column\'s why-text never runs past the plot\'s foot under a taller heading (Sol, review 2026-11-21)', () => {
