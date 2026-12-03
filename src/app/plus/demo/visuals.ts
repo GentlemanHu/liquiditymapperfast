@@ -1,8 +1,10 @@
 /**
  * The pictures of Plus's features, for the Plus page and the presentation's feature sections, drawn from the demo's made-up numbers and
- * labelled so: the history (the whole of it with Plus, the last 7 days free), the three layers side by side, everyone beside the profitable
- * traders on one dollar scale, and under the tiers the +PnL positions (dots along the price, the 6-hour blocks under them). Still pictures:
- * nothing moves, nothing is timed.
+ * labelled so: the history (the whole of it with Plus, the last 7 days free), the three layers side by side, two trader groups on one dollar
+ * scale, and under the tiers the +PnL positions (dots along the price, the 6-hour blocks under them). The groups are everyone beside the
+ * profitable traders on the page before the tiers (as it always was), and under the tiers the +PnL traders beside the −PnL traders, the two
+ * parts of everyone, as the real split draws those two on one dollar scale (everyone beside the +PnL traders takes a scale each there).
+ * Still pictures: nothing moves, nothing is timed.
  */
 import { t } from '../../i18n.ts';
 import { PLUS_NAME } from '../name.ts';
@@ -90,14 +92,16 @@ function layersPicture(s: SVGSVGElement, d: DemoData): void {
   });
 }
 
-function groupsPicture(s: SVGSVGElement, d: DemoData): void {
-  // Two precise views of the same moment on one dollar scale: everyone's liquidations and stops, and the profitable traders' own.
+function groupsPicture(s: SVGSVGElement, d: DemoData, tiers = false): void {
+  // Two precise views of the same moment on one dollar scale. Before the tiers: everyone's liquidations and stops, and the profitable traders'
+  // own. Under them: the +PnL traders' and the −PnL traders' (everyone's less the +PnL traders', row by row), as the real split draws them.
   const pw = 186, gap = 28, top = 34, bottom = 172, c = SNAPS - 1;
   const { yP, rows } = bucketsNow(d, top, bottom);
-  const groups = [{ title: t('Everyone'), g: 0 }, { title: t('+PnL'), g: 1 }].map(({ title, g }) => {
+  const share = (g: number, pf: number): number => tiers ? (g ? 1 - pf : pf) : (g ? pf : 1);
+  const groups = (tiers ? [{ title: t('+PnL'), g: 0 }, { title: t('−PnL'), g: 1 }] : [{ title: t('Everyone'), g: 0 }, { title: t('+PnL'), g: 1 }]).map(({ title, g }) => {
     const parts = rows.map(b => {
       let lu = 0, su = 0, ld = 0, sd = 0;
-      for (let j = b.r; j <= b.r1; j++) { const i = c * ROWS + j, kl = g ? d.pfLiq[i]! : 1, ks = g ? d.pfStop[i]! : 1; lu += d.liqS[i]! * kl; su += d.stopS[i]! * ks; ld += d.liqL[i]! * kl; sd += d.stopL[i]! * ks; }
+      for (let j = b.r; j <= b.r1; j++) { const i = c * ROWS + j, kl = share(g, d.pfLiq[i]!), ks = share(g, d.pfStop[i]!); lu += d.liqS[i]! * kl; su += d.stopS[i]! * ks; ld += d.liqL[i]! * kl; sd += d.stopL[i]! * ks; }
       return { ...b, lu, su, ld, sd };
     });
     let up = 0, dn = 0;
@@ -160,17 +164,21 @@ const PICTURES = {
   positions: { h: 192, cls: 'pd-vis', name: () => t('+PnL positions: a dot for each position still open when its day ended, at entry price and opening time along the price, and per 6 hours the positions seen and those still open'), draw: positionsPicture },
 } as const;
 
+/** The groups' picture under the tiers: the +PnL traders beside the −PnL traders on one dollar scale, as the real split draws them. */
+const TIERS_GROUPS = { name: () => t('+PnL and −PnL traders: liquidation and stop levels at each price, on one dollar scale'), draw: (s: SVGSVGElement, d: DemoData): void => { groupsPicture(s, d, true); } };
+
 /**
  * Draw the pictures into the hosts given (each optional; the +PnL positions' only under the tiers, which alone give it a host), each with its
  * "Illustrative data" label under it: their frames at once, what they show as soon as the made-up numbers are here (`whenData`). `destroy()`
- * stops waiting and takes them out again.
+ * stops waiting and takes them out again. `tiers` (the page passes `plusTiers()`): the groups' picture of the tiers (`TIERS_GROUPS`); without
+ * it every picture is the one it always was.
  */
-export function mountVisuals(hosts: VisualHosts): { destroy(): void } {
+export function mountVisuals(hosts: VisualHosts, opts: { tiers?: boolean } = {}): { destroy(): void } {
   const placed: Element[] = [], pending: { svg: SVGSVGElement; draw: (s: SVGSVGElement, d: DemoData) => void }[] = [];
   for (const key of ['history', 'layers', 'groups', 'positions'] as const) {
     const host = hosts[key];
     if (!host) continue;
-    const p = PICTURES[key];
+    const p = key === 'groups' && opts.tiers === true ? { ...PICTURES.groups, ...TIERS_GROUPS } : PICTURES[key];
     const svg = sv('svg', { viewBox: `0 0 400 ${p.h}`, class: p.cls, role: 'img', 'aria-label': p.name(), 'aria-busy': 'true' });
     const box = document.createElement('div');
     box.className = 'pd-visual';

@@ -1269,3 +1269,30 @@ test('the demo\'s positions keep the layer\'s size scale and size classes, are t
   assert.equal(seen, a.n);
   for (let k = 0; k < a.n; k++) assert.ok(a.hh[k]! >= 0 && a.hh[k]! <= HH - 1 && Math.floor(a.hh[k]! / BLOCK_HH) < BLOCKS);
 });
+
+test('the groups\' picture: before the tiers everyone beside the +PnL traders, as it always was; under them the +PnL traders beside the −PnL traders on one dollar scale', () => {
+  demoData();
+  const page = new FakePage();
+  page.install();
+  try {
+    const picture = (opts?: { tiers?: boolean }): { titles: string[]; name: string | null; bars: FakeElement[] } => {
+      const host = new FakeElement('div', page), hosts = { groups: host } as unknown as { groups: HTMLElement };
+      if (opts) mountVisuals(hosts, opts); else mountVisuals(hosts);
+      const svg = host.all().find(e => e.tagName === 'svg')!;
+      return { titles: svg.all().filter(e => e.classList.contains('pd-v-title')).map(e => e.textContent), name: svg.getAttribute('aria-label'), bars: svg.all().filter(e => e.classList.contains('pd-bar') && !e.classList.contains('pd-stop')) };
+    };
+    const before = picture(), off = picture({ tiers: false }), on = picture({ tiers: true });
+    assert.deepEqual(before.titles, ['Everyone', '+PnL']);
+    assert.equal(before.name, 'Everyone and +PnL traders: liquidation and stop levels at each price, on one dollar scale');
+    assert.deepEqual(off.titles, before.titles); assert.equal(off.name, before.name);
+    assert.deepEqual(off.bars.map(e => e.getAttribute('d')), before.bars.map(e => e.getAttribute('d')), 'without the tiers the same picture');
+    assert.deepEqual(on.titles, ['+PnL', '−PnL']);
+    assert.equal(on.name, '+PnL and −PnL traders: liquidation and stop levels at each price, on one dollar scale');
+    // One dollar scale for the two parts of everyone: the −PnL traders hold most of it here, so the +PnL traders' bars stay well short.
+    const longest = (bars: FakeElement[]): number => Math.max(...bars.flatMap(e => barLengths(e.getAttribute('d'))));
+    const pnl = longest(on.bars.slice(0, 2)), losing = longest(on.bars.slice(2));
+    assert.ok(losing <= 186 * 0.42 + 0.1, `within the bar room: ${losing}`);
+    assert.ok(pnl > 0 && pnl < losing * 0.95, `one dollar scale: the +PnL traders' longest bar (${pnl}) short of the −PnL traders' (${losing})`);
+    assert.deepEqual(page.network, []);
+  } finally { page.uninstall(); }
+});

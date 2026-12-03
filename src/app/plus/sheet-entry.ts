@@ -13,7 +13,7 @@ import { demoWith, openSheet } from './sheet.ts';
 
 demoWith((stage, visuals) => {
   const demo = mountDemo(stage, { control: demoControl, tiers: plusTiers() });
-  const pictures = mountVisuals(visuals);
+  const pictures = mountVisuals(visuals, { tiers: plusTiers() });
   return { destroy: () => { demo.destroy(); pictures.destroy(); } };
 });
 

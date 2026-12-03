@@ -94,7 +94,7 @@ root.replaceChildren(el('main', { class: 'plus-page' },
   el('header', { class: 'plus-head' }, el('b', { textContent: PLUS_NAME }), el('a', { class: 'home', href: '../', textContent: 'LiquidityMapperFast' })),
   heroBox, stage, ...feats.root, rest, foot));
 mountDemo(stage, { control: demoControl, tiers: plusTiers() });
-mountVisuals(feats.hosts);
+mountVisuals(feats.hosts, { tiers: plusTiers() });
 // "Activate a key" (shown while Plus is not on sale) goes to the key box; the keyboard follows once the page has scrolled there.
 cta.addEventListener('click', () => {
   const target = keyBox.input.isConnected ? keyBox.input : null;
