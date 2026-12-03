@@ -287,12 +287,15 @@ export class PositionsSource {
     }
   }
 
-  /** Read again from the start (the coin or the service changed): what is held goes, and the reads on their way take nothing. */
+  /**
+   * Read again from the start (the coin or the service changed): what is held goes, and the reads on their way take nothing. They keep their
+   * slots until they come back, so no more than `AT_ONCE` pairs are ever on their way or parsed, and a pass the gate refused stays refused
+   * (a new pass starts over).
+   */
   reset(): void {
-    // The reads on their way are of the old generation: they take nothing and leave these alone, so the new reads can start at once.
-    this.#generation++; this.#indexBusy = false; this.#todayBusy = false; this.#busy = 0;
+    this.#generation++;
     this.#index = null; this.#indexAt = -Infinity; this.#indexWait = -Infinity; this.#today = null; this.#todayAt = -Infinity; this.#todayWait = -Infinity;
-    this.#days.clear(); this.#problem = null; this.#refusedPass = null; this.#changed();
+    this.#days.clear(); this.#problem = null; this.#changed();
   }
 
   async #get(url: string, pass: string, sealed = false): Promise<LiqAnswer | null> {
@@ -323,8 +326,8 @@ export class PositionsSource {
     const generation = this.#generation;
     this.#indexBusy = true;
     const answer = await this.#read(urls.index, pass, generation), now = this.#now();
-    if (generation !== this.#generation) return;
     this.#indexBusy = false;
+    if (generation !== this.#generation) return;
     if (!this.#current(pass, generation)) return;
     const index = answer?.status === 200 ? parseIndex(answer.body) : null;
     if (index) {
@@ -344,8 +347,8 @@ export class PositionsSource {
     const generation = this.#generation;
     this.#todayBusy = true;
     const [a, b] = await Promise.all([this.#read(urls.today, pass, generation), this.#read(urls.todayDots, pass, generation)]), now = this.#now();
-    if (generation !== this.#generation) return;
     this.#todayBusy = false;
+    if (generation !== this.#generation) return;
     // A pass no longer in force takes nothing: gone, renewed, or refused (by either file the moment it answered, `#read`, or by another read).
     if (!this.#current(pass, generation)) return;
     const totals = a?.status === 200 ? parseDay(a.body) : null, dots = b?.status === 200 ? parseDots(b.body) : null;
@@ -371,8 +374,8 @@ export class PositionsSource {
     this.#days.set(day, held);
     this.#busy++;
     const [a, b] = await Promise.all([this.#read(urls.day(day), pass, generation, true), this.#read(urls.dots(day), pass, generation, true)]), at = this.#now();
-    if (generation !== this.#generation) return;
     this.#busy--;
+    if (generation !== this.#generation) return;
     // A day let go meanwhile (another coin, a reset, the index no longer holding it) takes nothing.
     if (this.#days.get(day) !== held) return;
     // Read with a pass no longer in force (gone, renewed, or refused: by either file the moment it answered, `#read`, or by another read):

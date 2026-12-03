@@ -878,6 +878,37 @@ test('at most two pairs are read at once, today\'s among them', async () => {
   assert.equal(source.days().length, 6); assert.equal(source.today?.totals.day, '2026-12-02');
 });
 
+test('a reset keeps the bounds: the pairs on their way keep their slots until they come back, and a refused pass stays refused', async () => {
+  const f = made(), s = service(f);
+  let inFlight = 0, most = 0, hold = true;
+  const waiting: (() => void)[] = [];
+  const fetch = async (url: string, pass: string): Promise<LiqAnswer> => {
+    const dots = url.includes('/positions-dots');
+    if (dots) { inFlight++; most = Math.max(most, inFlight); if (hold) await new Promise<void>(r => { waiting.push(r); }); }
+    try { return await s.fetch(url, pass); } finally { if (dots) inFlight--; }
+  };
+  const source = new PositionsSource({ fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
+  for (let i = 0; i < 3; i++) { source.want(END - 7 * DAY_MS, END); await settle(); }
+  assert.equal(inFlight, AT_ONCE, 'two pairs on their way, their dots held back');
+  source.reset();
+  for (let i = 0; i < 3; i++) { source.want(END - 7 * DAY_MS, END); await settle(); }
+  assert.equal(most, AT_ONCE, 'no third dots file while the two from before the reset are on their way');
+  hold = false;
+  for (const go of waiting.splice(0)) go();
+  for (let i = 0; i < 8; i++) { source.want(END - 7 * DAY_MS, END); await settle(); }
+  assert.equal(most, AT_ONCE); assert.equal(source.days().length, 6); assert.equal(source.today?.totals.day, '2026-12-02');
+  // A pass the gate refused stays refused through a reset: nothing is asked with it.
+  const t = service(f, () => REFUSED), handed: string[] = [];
+  const refusing = new PositionsSource({ fetch: t.fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS), refused: p => { handed.push(p); } });
+  for (let i = 0; i < 2; i++) { refusing.want(END - DAY_MS, END); await settle(); }
+  assert.deepEqual(handed, [PASS]);
+  const asked = t.asked.length;
+  refusing.reset();
+  for (let i = 0; i < 3; i++) { refusing.want(END - DAY_MS, END); await settle(); }
+  assert.equal(t.asked.length, asked, 'nothing asked with the refused pass after the reset');
+  assert.equal(refusing.load(), 'refused'); assert.deepEqual(handed, [PASS]);
+});
+
 test('the gate\'s refusal is taken as soon as one file of a pair answers it: the other, still on its way, then sends nothing more with the pass', async () => {
   for (const which of ['sealed', 'today'] as const) {
     const day = '2026-12-01', today = '2026-12-02';
