@@ -202,13 +202,13 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
   // The +PnL positions (positions/, under the tiers only: nothing outside them links here).
   positions: {
     title: t('+PnL positions'), guide: 'positions',
-    tip: t('Where traders in profit opened the BTC positions they still hold: a dot for each position, at its entry price and opening time.'),
-    body: [t('Each dot is one position. It sits at the price the trader entered at and the time the position was opened. Longs are in the buy colour, shorts in the sell colour.'),
+    tip: t('Where traders in profit opened their BTC positions, at entry price and opening time. Each dot is a position still open when its day ended. Shown on a computer, not on a phone.'),
+    body: [t('Each dot is a position still open when its day ended; today\'s are still open at the latest snapshot. It sits at the price the trader entered at and the time the position was opened. Longs are in the buy colour, shorts in the sell colour.'),
       t('A dot\'s size is its value, on one scale that never changes, so a large dot always means a large position. Where many dots overlap they build up into a brighter cloud: many traders got in there. The legend under the chart\'s title shows the sizes of $2K, $200K and $1M.'),
       t('The pane under the chart counts the positions in each 6-hour block, longs up and shorts down. The outline counts the positions first seen open in the block. The fill counts those still open when the day ended. Today\'s blocks are dashed: their positions are still open at the latest snapshot, and that changes during the day.'),
       t('Traders chooses whose positions you see. +PnL are traders in profit on Hyperliquid, −PnL traders at a loss, and Everyone all of them. A trader\'s group is the band their wallet was in when the position was first seen, so a later rally or slide does not move it. A position has no group when it was first seen too late to tell which group it started in; it shows under Everyone only.'),
       t('Hover a block in the pane to light its dots on the chart. A box beside it gives the block\'s time, which side leads, how many positions were seen and are still open on each side, and their entry prices. Click to pin it; the arrow keys step through the blocks, and Esc lets go.'),
-      t('The positions come from HyperTracker\'s snapshots of Hyperliquid, about one every half hour. They show where positions were opened, not where price will go.')],
+      t('The positions come from HyperTracker\'s snapshots of Hyperliquid, about one every half hour, so every dot and count is as of the recorded snapshots. They show where positions were opened, not where price will go. The layer shows on a computer, not on a phone.')],
   },
   highlights: {
     title: t('Highlights'), guide: 'highlights',

@@ -8,6 +8,13 @@
 import { BANDS, HH, LIQ, PMAX, PMIN, ROW0, ROW_STEP, ROWS, SNAP_HH, SNAPS, STOP, TP, bandIndex, priceAt, type DemoData } from './data.ts';
 import type { DemoLevels } from './store.ts';
 
+/**
+ * What the chart shows beside the levels, under the tiers alone (scenes.ts `TIERS_SCENES`): the column as always (`one`), the column split
+ * into everyone beside the +PnL traders on one dollar scale (`pair`), or the +PnL positions over the trace and their 6-hour blocks in the
+ * strip under it (`positions`).
+ */
+export type DemoView = 'one' | 'pair' | 'positions';
+
 /** How much of each layer is drawn, 0 to 1 (between two choices while the chart moves from one to the other). */
 export interface Weights {
   liq: number; stop: number; tp: number;

@@ -9,6 +9,7 @@ import { PATREON, setPlusTiersForTests } from '../src/app/plus/config.ts';
 import { availability, joinLink, patreonOffer } from '../src/app/plus/present.ts';
 import { closeSheet, openSheet } from '../src/app/plus/sheet.ts';
 import { HELP } from '../src/app/help.ts';
+import { SECTIONS } from '../src/app/guide/content.ts';
 import { FakeElement, FakePage } from './fake-dom.mts';
 
 const read = (file: string): string => fs.readFileSync(file, 'utf8');
@@ -107,8 +108,35 @@ test('every launch surface names the +PnL positions as the Chart deck\'s button 
   for (const file of ['src/app/plus/present.ts', 'src/app/toolbar.ts', 'src/app/plus/index.html', 'src/app/public/terms/index.html', 'README.md', 'src/app/guide/content.ts']) {
     const text = read(file).replace(/\s+/g, ' ');
     assert.ok(text.includes(POSITIONS), `${file} names ${POSITIONS}`);
-    assert.ok(!/how many are still open|opened their BTC positions/.test(text), `${file} keeps the old words`);
+    assert.ok(!/how many are still open|traders opened their BTC positions, and/.test(text), `${file} keeps the old words`);
   }
+});
+
+test('under the tiers the +PnL positions section keeps a host for its picture beside its words, as the others do; without them there is no such section', () => {
+  for (const tiers of [true, false]) {
+    const { page, done } = sheet(tiers);
+    try {
+      const title = page.body.querySelector('#px-f-positions');
+      if (!tiers) { assert.equal(title, null); continue; }
+      const section = title!.parentElement!.parentElement!;
+      assert.ok(section.querySelector('.px-vis'), 'the picture\'s host');
+    } finally { done(); }
+  }
+  const page = read('src/app/plus/page.ts'), entry = read('src/app/plus/sheet-entry.ts');
+  for (const file of [page, entry]) assert.match(file, /mountDemo\(stage, \{ control: demoControl, tiers: plusTiers\(\) \}\)/, 'the demo\'s scenes are the tiers\' while they are on');
+});
+
+test('the +PnL positions\' help and guide say what a dot is as the legend does, as of the recorded snapshots, and that the layer is a computer\'s', () => {
+  const help = [HELP.positions.tip, ...HELP.positions.body].join('\n');
+  const guide = SECTIONS.find(s => s.id === 'positions')!.blocks.map(b => (b as { text?: string }).text ?? '').join('\n');
+  for (const [name, words] of [['help', help], ['guide', guide]] as const) {
+    assert.ok(!/still hold/.test(words), `${name}: no trader is said to still hold a position`);
+    assert.match(words, /still open when (its|that) day ended/, `${name}: the legend's words`);
+    assert.match(words, /as of the recorded snapshots/, `${name}: as of the snapshots`);
+    assert.match(words, /a phone|not on a phone/, `${name}: a computer's layer, not a phone's`);
+  }
+  assert.match(help, /Each dot is a position still open when its day ended/);
+  assert.match(help, /today's are still open at the latest snapshot/);
 });
 
 test('the toolbar\'s Plus tip and the help say the split: trader groups side by side, older Depth history and the positions are Plus, the rest free', () => {

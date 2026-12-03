@@ -8,6 +8,9 @@ import { bucketsOf, depthColumns, depthTable, levelsAt, weightsOf, windowEnd } f
 import { Player, SCENES, idleCaption, type SceneStep } from '../src/app/plus/demo/scenes.ts';
 import { mountDemo } from '../src/app/plus/demo/demo.ts';
 import { mountVisuals } from '../src/app/plus/demo/visuals.ts';
+import { TIERS_SCENES } from '../src/app/plus/demo/scenes.ts';
+import { BLOCK_HH, BLOCKS, demoPositions, dotRadius, sizeClass } from '../src/app/plus/demo/positions.ts';
+import { dotRadius as layerRadius } from '../src/app/positions/model.ts';
 
 /* ==== the made-up numbers ============================================================================================================= */
 
@@ -1110,4 +1113,142 @@ test('the module asks nothing of the network and touches none of the app\'s sett
     const imports = [...fs.readFileSync(borrowed, 'utf8').matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1]);
     assert.ok(imports.every(s => s === './i18n.ts'), `${borrowed}: ${imports.join(', ')}`);
   }
+});
+
+/* ==== under the tiers: the scenes of what Plus adds, the chart's views, the +PnL positions' picture ====================================== */
+
+test('under the tiers the scenes walk through what Plus adds: the levels once, the history into its Plus part, the groups side by side, the +PnL positions; none teaches stops or take profits', () => {
+  assert.deepEqual(TIERS_SCENES.map(s => s.label()), ['Liquidations', 'History', 'Side by side', '+PnL positions']);
+  assert.deepEqual(TIERS_SCENES.flatMap(s => s.steps.flatMap(st => st.caption ? [st.caption()] : [])), [
+    'Liquidation levels at each price.', 'Scroll back through the whole history.', 'Everyone beside the +PnL traders, on one dollar scale.',
+    'Each dot is a position still open when its day ended.', 'Under the chart: the +PnL traders\' new positions, per 6 hours.',
+  ]);
+  assert.deepEqual(TIERS_SCENES.map(s => s.steps[0]!.view), ['one', 'one', 'pair', 'positions']);
+  for (const st of TIERS_SCENES.flatMap(s => s.steps)) if (st.set) assert.ok(!st.set.stops && !st.set.takes, 'no scene turns stops or take profits on');
+  assert.ok(TIERS_SCENES[1]!.steps.some(st => st.scrubTo !== undefined && st.scrubTo < 0.5), 'the history scrolls back into its Plus part');
+  assert.ok(SCENES.every(s => s.steps.every(st => st.view === undefined)), 'the scenes without the tiers set no view');
+  // A scene chosen by hand shows its view and its last caption.
+  const applied: SceneStep[] = [];
+  const p = new Player({ apply: st => { applied.push(st); }, idle() {} }, TIERS_SCENES);
+  p.jump(2); assert.equal(applied.at(-1)!.view, 'pair');
+  p.jump(3); assert.equal(applied.at(-1)!.view, 'positions'); assert.equal(applied.at(-1)!.caption!(), 'Under the chart: the +PnL traders\' new positions, per 6 hours.');
+  p.jump(0); assert.equal(applied.at(-1)!.view, 'one');
+});
+
+/** Mount the demo under the tiers on a fake page (the Plus page and the sheet pass `plusTiers()`), with a control that hands its host out. */
+function mountedTiers(width = 700) {
+  demoData();
+  const page = new FakePage();
+  page.width = width;
+  page.install();
+  const host = new FakeElement('div', page);
+  let controlHost: FakeElement | null = null;
+  const handle = mountDemo(host as unknown as HTMLElement, { tiers: true, control: h => { controlHost = h as unknown as FakeElement; return { destroy() {} }; } });
+  return { page, host, handle, controlHost: () => controlHost! };
+}
+/** The lengths of a path's bars (`M x,y h len v bt h -len z`). */
+const barLengths = (d: string | null): number[] => [...(d ?? '').matchAll(/h(\d+(?:\.\d+)?)v/g)].map(m => Number(m[1]));
+
+test('mounted under the tiers: four scene buttons; Side by side splits the column into everyone and the +PnL traders on one dollar scale; the person\'s use of the control brings the plain column back', () => {
+  const m = mountedTiers();
+  try {
+    m.page.run(200);
+    const scenes = m.host.all().filter(e => e.classList.contains('pd-scene'));
+    assert.deepEqual(scenes.map(b => b.getAttribute('aria-label')), ['Scene 1: Liquidations', 'Scene 2: History', 'Scene 3: Side by side', 'Scene 4: +PnL positions']);
+    assert.ok(byClass(m.host, 'pd-scenes').classList.contains('pd-scenes-4'), 'a row of four');
+    const pair = byClass(m.host, 'pd-pair');
+    assert.equal(pair.style.opacity, '0', 'the plain column first');
+    byLabel(m.host, 'Scene 3: Side by side').fire('click');
+    m.page.run(100);
+    assert.equal(pair.style.opacity, '1');
+    assert.deepEqual(pair.all().filter(e => e.classList.contains('pd-pair-t')).map(e => e.textContent), ['Everyone', '+PnL']);
+    const bars = pair.all().filter(e => e.classList.contains('pd-bar') && !e.classList.contains('pd-stop'));
+    assert.equal(bars.length, 4);
+    const everyone = Math.max(...bars.slice(0, 2).flatMap(e => barLengths(e.getAttribute('d')))), pnl = Math.max(...bars.slice(2).flatMap(e => barLengths(e.getAttribute('d'))));
+    assert.ok(pnl > 0 && pnl < everyone * 0.95, `one dollar scale: the +PnL traders' longest bar (${pnl}) shorter than everyone's (${everyone})`);
+    m.controlHost().fire('pointerdown');
+    m.page.run(100);
+    assert.equal(pair.style.opacity, '0', 'the person took over: the plain column');
+  } finally { m.handle.destroy(); m.page.uninstall(); }
+});
+
+test('mounted under the tiers: +PnL positions draws a dot for each position still open when its day ended over the trace, the largest first, and the 6-hour blocks where the Depth pane stands', () => {
+  const m = mountedTiers();
+  try {
+    m.page.run(200);
+    byLabel(m.host, 'Scene 4: +PnL positions').fire('click');
+    m.page.run(100);
+    const dots = byClass(m.host, 'pd-pdots'), strip = byClass(m.host, 'pd-pstrip');
+    assert.equal(dots.style.opacity, '1'); assert.equal(strip.style.opacity, '1');
+    const circles = dots.children.filter((c): c is FakeElement => c instanceof FakeElement);
+    const p = demoPositions(demoData()), end = windowEnd(1), from = end - 7 * 48;
+    let want = 0;
+    for (let k = 0; k < p.n; k++) if (p.open[k] && p.hh[k]! >= from && p.hh[k]! <= end) want++;
+    assert.ok(want > 30);
+    assert.equal(circles.length, want, 'the window\'s positions still open at their day\'s end');
+    const radii = circles.map(c => Number(c.getAttribute('r')));
+    assert.ok(radii.every((r, i) => i === 0 || r <= radii[i - 1]!), 'the largest first, so the small stay on top');
+    // The Depth pane gives way to the strip, under the pane's own title.
+    const depth = m.host.all().find(e => e.classList.contains('pd-d-title') && e.textContent === 'Depth')!.parent!;
+    assert.equal(depth.style.opacity, '0');
+    assert.ok(strip.all().some(e => e.textContent === '+PnL traders\' new positions, per 6 hours'));
+    assert.notEqual(strip.all().find(e => e.classList.contains('pd-popen'))!.getAttribute('d'), 'M0,0');
+    byLabel(m.host, 'Scene 1: Liquidations').fire('click');
+    m.page.run(100);
+    assert.equal(dots.style.opacity, '0'); assert.equal(depth.style.opacity, '1');
+  } finally { m.handle.destroy(); m.page.uninstall(); }
+});
+
+test('without the tiers the demo builds none of their views: six scenes in their row, no side-by-side column, no positions', () => {
+  const m = mounted();
+  try {
+    m.page.run(200);
+    assert.equal(m.host.all().filter(e => e.classList.contains('pd-scene')).length, 6);
+    assert.equal(byClass(m.host, 'pd-scenes').className, 'pd-scenes');
+    for (const cls of ['pd-pair', 'pd-pair-t', 'pd-pdots', 'pd-pdot', 'pd-pstrip', 'pd-pkey']) assert.ok(!m.host.all().some(e => e.classList.contains(cls)), cls);
+  } finally { m.handle.destroy(); m.page.uninstall(); }
+});
+
+test('the +PnL positions\' picture: the price, a dot for each position still open when its day ended (as many as the blocks\' fills), the layer\'s sizes, and the 6-hour blocks; labelled illustrative, nothing fetched or timed', () => {
+  demoData();
+  const page = new FakePage();
+  page.install();
+  try {
+    const host = new FakeElement('div', page);
+    const v = mountVisuals({ positions: host } as unknown as { positions: HTMLElement });
+    const svg = host.all().find(e => e.tagName === 'svg')!;
+    assert.ok(svg.all().length < 120, `${svg.all().length} elements`);
+    const circles = svg.all().filter(e => e.tagName === 'circle');
+    const p = demoPositions(demoData());
+    let fills = 0;
+    for (let b = BLOCKS - 12; b < BLOCKS; b++) fills += p.openL[b]! + p.openS[b]!;
+    assert.ok(fills > 20);
+    assert.equal(circles.length, fills, 'a dot for each position the fills count: the picture agrees with its own blocks');
+    for (const c of circles) assert.match(c.getAttribute('class')!, /^pd-pdot pd-[ab] pd-z[012]$/);
+    const sizes = circles.map(c => Number(c.getAttribute('r')));
+    assert.ok(Math.min(...sizes) >= 3 && Math.max(...sizes) <= 20, 'the layer\'s sizes, 3 to 20 px');
+    assert.equal(svg.all().filter(e => /\bpd-p(seen|open)\b/.test(e.getAttribute('class') ?? '')).length, 4, 'the outline and the fill of longs and shorts');
+    assert.equal(byClass(host, 'pd-vis-tag').textContent, 'Illustrative data');
+    assert.equal(page.frames.size + page.timers.size + page.resizes.size + page.views.size, 0, 'nothing timed or watched');
+    assert.deepEqual(page.network, []);
+    v.destroy();
+    assert.equal(host.children.length, 0);
+  } finally { page.uninstall(); }
+});
+
+test('the demo\'s positions keep the layer\'s size scale and size classes, are the same every time, and each block\'s still-open are among its seen', () => {
+  for (const usd of [0, 1, 2_000, 200_000, 1_000_000, 5_000_000, 9_000_000]) assert.equal(dotRadius(usd), layerRadius(usd), String(usd));
+  const layer = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'positions', 'layer.ts'), 'utf8');
+  const small = Number(/const SMALL_BELOW = ([\d.]+);/.exec(layer)![1]), large = Number(/const LARGE_FROM = ([\d.]+);/.exec(layer)![1]);
+  assert.deepEqual([small - 0.01, small, large - 0.01, large].map(sizeClass), [0, 1, 1, 2]);
+  const a = demoPositions(demoData()), b = demoPositions(createData());
+  assert.deepEqual(Array.from(b.usd), Array.from(a.usd));
+  assert.deepEqual(Array.from(b.open), Array.from(a.open));
+  let seen = 0;
+  for (let k = 0; k < BLOCKS; k++) {
+    assert.ok(a.openL[k]! <= a.seenL[k]! && a.openS[k]! <= a.seenS[k]!, `block ${k}`);
+    seen += a.seenL[k]! + a.seenS[k]!;
+  }
+  assert.equal(seen, a.n);
+  for (let k = 0; k < a.n; k++) assert.ok(a.hh[k]! >= 0 && a.hh[k]! <= HH - 1 && Math.floor(a.hh[k]! / BLOCK_HH) < BLOCKS);
 });
