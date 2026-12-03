@@ -131,11 +131,14 @@ test('the +PnL positions\' help and guide say what a dot is as the legend does, 
   const guide = SECTIONS.find(s => s.id === 'positions')!.blocks.map(b => (b as { text?: string }).text ?? '').join('\n');
   for (const [name, words] of [['help', help], ['guide', guide]] as const) {
     assert.ok(!/still hold/.test(words), `${name}: no trader is said to still hold a position`);
-    assert.match(words, /still open when (its|that) day ended/, `${name}: the legend's words`);
+    // Sol r4: the day's dots are those still open at the snapshot that closes it, a few minutes after midnight UTC, and a dot stands at its
+    // recorded opening minute.
+    assert.match(words, /still open at the snapshot that closes (its|the) day, some minutes after midnight UTC/, `${name}: the closing snapshot`);
+    assert.match(words, /recorded opening minute/, `${name}: the recorded opening minute`);
     assert.match(words, /as of the recorded snapshots/, `${name}: as of the snapshots`);
     assert.match(words, /a phone|not on a phone/, `${name}: a computer's layer, not a phone's`);
   }
-  assert.match(help, /Each dot is a position still open when its day ended/);
+  assert.match(help, /Each dot is a position still open when its day ended/, 'the tip in the legend\'s words');
   assert.match(help, /today's are still open at the latest snapshot/);
 });
 

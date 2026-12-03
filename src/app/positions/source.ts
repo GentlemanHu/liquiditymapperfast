@@ -7,16 +7,20 @@
  * service in use before its link build (aa89c8b) answers every positions path under a good token 404, and taking that as the file's answer
  * would leave the layer dark; a day truly missing then answers 404 on the pass path too, and is a gap as before.
  *
- * - The index first, then the days the view shows (newest first, two days at a time, each day's totals and dots together), kept for the
- *   session once read (a sealed day does not change); today's totals and dots every five minutes while the pane is drawn, taken only as a
- *   pair of one snapshot (`sameAnchor`), with the index read again beside them.
- * - Answers: 403 `plus_required` is the gate's refusal: the pass is handed back (`refused`, which drops it and renews it, as the Depth history
- *   does) and nothing more is asked until the pass changes. A 503 (`positions loading`, `positions busy`, `no positions yet`, `positions file
- *   unavailable`, `plus_unavailable`) is "not ready": asked again after its `Retry-After` (5 s to 10 min, a minute when none). A 404 is a day
- *   without files (retired, or the pane switched off on the server): a gap, asked again ten minutes later. Anything else, or no answer, is a
- *   failed read, asked again a minute later.
+ * - The index first, then the days the view shows (newest first, two days at a time, each day's totals and dots together, taken only as a
+ *   pair of one snapshot), kept for the session once read (a sealed day does not change); today's totals and dots every five minutes while
+ *   the pane is drawn, likewise only as a pair of one snapshot (`sameAnchor`), with the index read again beside them.
+ * - Answers: 403 `plus_required` from either file of a pair is the gate's refusal: the pass is handed back (`refused`, which drops it and
+ *   renews it, as the Depth history does) and nothing more is asked until the pass changes. A 503 (`positions loading`, `positions busy`, `no
+ *   positions yet`, `positions file unavailable`, `plus_unavailable`) is "not ready": asked again after its `Retry-After` (5 s to 10 min, a
+ *   minute when none). A 404 is a day without files (retired, or the pane switched off on the server): a gap, asked again ten minutes later.
+ *   Anything else, or no answer, is a failed read, asked again a minute later; a file past its size (413 here) ten minutes later.
+ * - The pass can go while a read is on its way (Remove, a renewal, the level falling): before every request of a read, the link's included,
+ *   the pass in force is asked again, and a read whose pass is no longer the one in force (or begun before a `reset`) changes nothing.
+ * - Memory: a file is read for at most `DOTS_BYTES_MAX` or `FILE_BYTES_MAX` decoded bytes before it is parsed (the body is cancelled past
+ *   it), the index for at most `INDEX_DAYS_MAX` days, and the days held hold at most `DOTS_KEPT` dots between them.
  */
-import { isRefusal, webFetchWith, type LiqAnswer, type LiqFetch } from '../liq-history.ts';
+import { isRefusal, retryAfterSeconds, type LiqAnswer, type LiqFetch } from '../liq-history.ts';
 import { dataLink, withLink, type LinkSource } from '../plus/link.ts';
 import { DAY_MS, dayStartOf, parseDay, parseDots, parseIndex, sameAnchor, type PositionsDay, type PositionsDots, type PositionsIndex } from './format.ts';
 
@@ -36,12 +40,12 @@ export function positionsUrls(levelsUrl: string): PositionsUrls | null {
 export const TODAY_EVERY_MS = 5 * 60_000;
 /**
  * Today's pair is not read again sooner than this after a read, whatever else asks (a pair of another day than the index names, at the rollover,
- * would otherwise be asked again at every drawing until the index is read again).
+ * would otherwise be asked again at every drawing until the index is read again; a pair of two snapshots waits as long).
  */
 export const TODAY_FLOOR_MS = 30_000;
 /** A failed read is tried again after this. */
 export const FAILED_WAIT_MS = 60_000;
-/** A day without files (404) is asked for again after this. */
+/** A day without files (404), or a file past its size, is asked for again after this. */
 export const MISSING_WAIT_MS = 10 * 60_000;
 /** Days read at once (each its totals and its dots), within the service's eight answers in flight. */
 const AT_ONCE = 2;
@@ -49,18 +53,79 @@ const AT_ONCE = 2;
 export const DAYS_KEPT = 40;
 /** The most days a view asks for: a wider view draws its newest month. */
 export const DAYS_ASKED = 31;
+/**
+ * The most decoded bytes a dots file is read for, and any other positions file (the index, a day's totals): a dots file of the service's
+ * 250,000 rows (`MAX_DOTS`) is some 15 MB of JSON, a day measured some 0.3 MB; the index and the totals are a few kB. A body past it is cut
+ * off unread and counts as a failed read (413), so a broken or hostile answer cannot fill the tab before it is checked.
+ */
+export const DOTS_BYTES_MAX = 24 * 1024 * 1024;
+export const FILE_BYTES_MAX = 1024 * 1024;
+/**
+ * The dots the days held (today's included) may hold between them: some 26 MB of columns (26 bytes a dot), under 40 MB with two days on their
+ * way. A day measured 6,100 to 6,800 dots, so a month of everyone's is some 200,000; this bounds only a server that sends far more (40 days
+ * of 250,000 would be some 254 MiB). Past it, the days out of view go first, and no further day is asked for.
+ */
+export const DOTS_KEPT = 1_000_000;
 
 /** A read of a positions file with the pass: `sealed` for a past day's two files (they never change), else a live one (the index, today's). */
 export type PositionsFetch = (url: string, pass: string, sealed: boolean) => Promise<LiqAnswer>;
 /** What a read through the link counts as refused (`withLink`): the gate's refusal, and for the positions a 404 (see above). */
 export const linkRefused = (answer: LiqAnswer): boolean => isRefusal(answer) || answer.status === 404;
+
+/** A body read whole, or `TOO_LARGE` past `cap` decoded bytes (the rest cancelled unread). */
+const TOO_LARGE = Symbol('too large');
+async function bodyWithin(answer: Response, cap: number): Promise<string | typeof TOO_LARGE> {
+  const reader = answer.body?.getReader();
+  if (!reader) { const text = await answer.text(); return new TextEncoder().encode(text).byteLength > cap ? TOO_LARGE : text; }
+  const decoder = new TextDecoder(), parts: string[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > cap) { reader.cancel().catch(() => {}); return TOO_LARGE; }
+    parts.push(decoder.decode(value, { stream: true }));
+  }
+  parts.push(decoder.decode());
+  return parts.join('');
+}
+/** A read of the levels service is given up after this long, as the Depth history's are. */
+const READ_TIMEOUT_MS = 30_000;
+/**
+ * The page's read of a positions file, asking the browser's cache as `cache` says: as the Depth history's `webFetch` (the body taken whole
+ * before it is parsed, a body lost on a file being no answer at all), except that a body past its size (`DOTS_BYTES_MAX` for a dots file,
+ * else `FILE_BYTES_MAX`) is cut off unread and answered as a 413.
+ */
+export const positionsRead = (cache: RequestCache): LiqFetch => async (url, pass) => {
+  const answer = await fetch(url, { cache, signal: AbortSignal.timeout(READ_TIMEOUT_MS), ...(pass ? { headers: { authorization: `Bearer ${pass}` } } : {}) });
+  const wait = retryAfterSeconds(answer.headers.get('retry-after'), Date.now());
+  let text: string | typeof TOO_LARGE | null;
+  try { text = await bodyWithin(answer, /\/positions-dots/.test(url) ? DOTS_BYTES_MAX : FILE_BYTES_MAX); } catch (error) { if (answer.ok) throw error; text = null; }
+  if (text === TOO_LARGE) return { status: 413, body: null };
+  let body: unknown = null;
+  if (text !== null) try { body = JSON.parse(text); } catch { /* a body that is not JSON (a 503's plain text) says nothing more than its status */ }
+  return { status: answer.status, body, ...(wait !== undefined ? { retryAfter: wait } : {}) };
+};
+
+/** A request of a read whose pass is no longer the one in force: it is not sent. */
+class Superseded extends Error { constructor() { super('superseded'); } }
+
 /**
  * The page's reads of the positions files: through `link` (the tab's, shared with the Depth history) where it can be had, the old way with the
- * pass where not (`withLink`); a sealed day asking the browser's cache with `default`, a live file with `no-cache`.
+ * pass where not (`withLink`); a sealed day asking the browser's cache with `default`, a live file with `no-cache`. With `current` (the pass in
+ * force now, or null), every request of a read (the link asked for, the file through it, a new link, the file with the pass) is sent only while
+ * the read's pass is still the one in force: positions alone are guarded so, the Depth history's reads are as they were.
  */
-export function linkedPositionsFetch(link: LinkSource = dataLink(), readWith: (cache: RequestCache) => LiqFetch = webFetchWith): PositionsFetch {
-  const live = withLink(readWith('no-cache'), link, { refusal: linkRefused }), sealed = withLink(readWith('default'), link, { refusal: linkRefused });
-  return (url, pass, isSealed) => (isSealed ? sealed : live)(url, pass);
+export function linkedPositionsFetch(link: LinkSource = dataLink(), readWith: (cache: RequestCache) => LiqFetch = positionsRead, current?: () => string | null): PositionsFetch {
+  const reads = { live: readWith('no-cache'), sealed: readWith('default') };
+  return (url, pass, isSealed) => {
+    const read = isSealed ? reads.sealed : reads.live;
+    if (!current) return withLink(read, link, { refusal: linkRefused })(url, pass);
+    const still = (): boolean => current() === pass;
+    const guarded: LiqFetch = (u, p) => still() ? read(u, p) : Promise.reject(new Superseded());
+    const guardedLink: LinkSource = { get: p => still() ? link.get(p) : Promise.resolve(null), drop: (base, quiet) => { link.drop(base, quiet); } };
+    return withLink(guarded, guardedLink, { refusal: linkRefused })(url, pass);
+  };
 }
 
 /** Where the reading stands, for the pane's note: nothing asked yet, being read, read, not ready on the server, failed, or refused. */
@@ -69,7 +134,7 @@ export type PositionsLoad = 'idle' | 'loading' | 'ready' | 'not-ready' | 'failed
 interface DayHeld { totals: PositionsDay | null; dots: PositionsDots | null; state: 'loading' | 'ready' | 'missing' | 'failed' | 'not-ready'; retryAt: number; used: number }
 
 export interface PositionsDeps {
-  /** The reads (`linkedPositionsFetch()` when not given). */
+  /** The reads (`linkedPositionsFetch()` over the tab's link, guarded by `pass`, when not given). */
   fetch?: PositionsFetch;
   now?: () => number;
   /** The pass to read with: one of Plus's level, else null (and nothing is asked). */
@@ -77,6 +142,8 @@ export interface PositionsDeps {
   urls: () => PositionsUrls | null;
   /** The gate refused this pass: drop it and renew it (`Plus.refused`). */
   refused?: (pass: string) => void;
+  /** The dots the days held may hold between them (`DOTS_KEPT`; a test gives a smaller one). */
+  dotsKept?: number;
 }
 
 /** The kind of a failed answer, and the wait it asks for. */
@@ -85,8 +152,12 @@ function failure(answer: LiqAnswer | null, now: number): { kind: 'refused' | 'no
   if (isRefusal(answer)) return { kind: 'refused', until: Infinity };
   if (answer.status === 503) return { kind: 'not-ready', until: now + Math.min(600, Math.max(5, answer.retryAfter ?? 60)) * 1_000 };
   if (answer.status === 404) return { kind: 'missing', until: now + MISSING_WAIT_MS };
+  if (answer.status === 413) return { kind: 'failed', until: now + MISSING_WAIT_MS };
   return { kind: 'failed', until: now + FAILED_WAIT_MS };
 }
+/** Of a pair's two answers, the one a failed read goes by: the gate's refusal from either first (the pass is no good, whatever the other said), else the first that failed. */
+const decisive = (a: LiqAnswer | null, b: LiqAnswer | null): LiqAnswer | null =>
+  (a && isRefusal(a) ? a : null) ?? (b && isRefusal(b) ? b : null) ?? [a, b].find(x => x?.status !== 200) ?? null;
 
 export class PositionsSource {
   readonly #fetch: PositionsFetch;
@@ -102,6 +173,10 @@ export class PositionsSource {
   #todayBusy = false;
   readonly #days = new Map<string, DayHeld>();
   #busy = 0;
+  /** The days the last view asked for: never let go to keep within the budget. */
+  #inView = new Set<string>();
+  /** Counted up by `reset`: a read begun before it takes nothing. */
+  #generation = 0;
   /** The pass the gate refused: nothing is asked with it again (a new pass, renewed or logged in, starts over). */
   #refusedPass: string | null = null;
   /** The last failure of the index or today's files, for the note while nothing is held. */
@@ -110,7 +185,8 @@ export class PositionsSource {
   readonly #listeners = new Set<() => void>();
 
   constructor(deps: PositionsDeps) {
-    this.#deps = deps; this.#fetch = deps.fetch ?? linkedPositionsFetch(); this.#now = deps.now ?? Date.now;
+    this.#deps = deps; this.#now = deps.now ?? Date.now;
+    this.#fetch = deps.fetch ?? linkedPositionsFetch(dataLink(), positionsRead, () => this.#deps.pass(this.#now()));
   }
 
   /** Changes with every answer that changes what is held: what the map and the pane keep of their drawing is keyed by it. */
@@ -128,6 +204,12 @@ export class PositionsSource {
   }
   /** Whether a sealed day in the index has no files on the server (a 404): a gap the pane leaves. */
   missing(day: string): boolean { return this.#days.get(day)?.state === 'missing'; }
+  /** The dots held, the sealed days' and today's (`DOTS_KEPT` bounds it). */
+  heldDots(): number {
+    let n = this.#today?.dots.n ?? 0;
+    for (const held of this.#days.values()) n += held.dots?.n ?? 0;
+    return n;
+  }
 
   /** Where the reading stands. */
   load(now: number = this.#now()): PositionsLoad {
@@ -160,17 +242,22 @@ export class PositionsSource {
       const name = new Date(d).toISOString().slice(0, 10);
       if (held.has(name)) wanted.push(name);
     }
+    this.#inView = new Set(wanted);
+    this.#evict();
     for (const day of wanted) {
       const h = this.#days.get(day);
       if (h) h.used = now;
       if (this.#busy >= AT_ONCE) continue;
+      // Within the budget only: the newest days in view come first, and a view holding more than the budget draws those.
+      if (this.heldDots() >= (this.#deps.dotsKept ?? DOTS_KEPT)) break;
       if (!h || (h.state !== 'ready' && h.state !== 'loading' && now >= h.retryAt)) void this.#readDay(urls, pass, day, now);
     }
-    this.#evict(new Set(wanted));
   }
 
-  /** Read again from the start (the coin or the service changed): what is held goes. */
+  /** Read again from the start (the coin or the service changed): what is held goes, and the reads on their way take nothing. */
   reset(): void {
+    // The reads on their way are of the old generation: they take nothing and leave these alone, so the new reads can start at once.
+    this.#generation++; this.#indexBusy = false; this.#todayBusy = false; this.#busy = 0;
     this.#index = null; this.#indexAt = -Infinity; this.#indexWait = -Infinity; this.#today = null; this.#todayAt = -Infinity; this.#todayWait = -Infinity;
     this.#days.clear(); this.#problem = null; this.#refusedPass = null; this.#changed();
   }
@@ -178,6 +265,8 @@ export class PositionsSource {
   async #get(url: string, pass: string, sealed = false): Promise<LiqAnswer | null> {
     try { return await this.#fetch(url, pass, sealed); } catch { return null; }
   }
+  /** Whether a read begun with `pass` in generation `generation` still counts: the same pass in force, no reset since. */
+  #current(pass: string, generation: number): boolean { return generation === this.#generation && this.#deps.pass(this.#now()) === pass; }
   /** A refusal: the pass handed back once, and nothing more asked with it. */
   #refuse(pass: string): void {
     if (this.#refusedPass === pass) return;
@@ -187,9 +276,12 @@ export class PositionsSource {
   }
 
   async #readIndex(urls: PositionsUrls, pass: string): Promise<void> {
+    const generation = this.#generation;
     this.#indexBusy = true;
     const answer = await this.#get(urls.index, pass), now = this.#now();
+    if (generation !== this.#generation) return;
     this.#indexBusy = false;
+    if (!this.#current(pass, generation)) return;
     const index = answer?.status === 200 ? parseIndex(answer.body) : null;
     if (index) {
       this.#index = index; this.#indexAt = now; this.#problem = null;
@@ -205,49 +297,68 @@ export class PositionsSource {
   }
 
   async #readToday(urls: PositionsUrls, pass: string): Promise<void> {
+    const generation = this.#generation;
     this.#todayBusy = true;
     const [a, b] = await Promise.all([this.#get(urls.today, pass), this.#get(urls.todayDots, pass)]), now = this.#now();
+    if (generation !== this.#generation) return;
     this.#todayBusy = false;
+    if (!this.#current(pass, generation)) return;
+    // The gate's refusal from either file first: the pass is no good, whatever the other answered.
+    const refusal = decisive(a, b);
+    if (refusal && isRefusal(refusal)) { this.#refuse(pass); return; }
     const totals = a?.status === 200 ? parseDay(a.body) : null, dots = b?.status === 200 ? parseDots(b.body) : null;
     if (totals && dots && totals.day === dots.day && sameAnchor(totals.anchor, dots.anchor)) {
       this.#today = { totals, dots }; this.#todayAt = now; this.#todayWait = now + TODAY_FLOOR_MS; this.#problem = null;
       // Another day than the index names (the service rolled over between the two reads): the index is read again, not today's pair.
       if (totals.day !== this.#index?.today) this.#indexAt = -Infinity;
       this.#changed();
+      this.#evict();
       return;
     }
-    // Two snapshots' files (a snapshot landed between the two reads): asked again shortly, the pair held meanwhile stays.
-    if (totals && dots) { this.#todayWait = now + 10_000; return; }
-    const bad = [a, b].find(x => x?.status !== 200) ?? null, f = bad ? failure(bad, now) : { kind: 'failed' as const, until: now + FAILED_WAIT_MS };
-    if (f.kind === 'refused') { this.#refuse(pass); return; }
+    // Two snapshots' files (a snapshot landed between the two reads): asked again after the floor, the pair held meanwhile stays.
+    if (totals && dots) { this.#todayWait = now + TODAY_FLOOR_MS; return; }
+    const bad = decisive(a, b), f = bad ? failure(bad, now) : { kind: 'failed' as const, until: now + FAILED_WAIT_MS };
     this.#todayWait = f.kind === 'missing' ? now + FAILED_WAIT_MS : f.until;
     if (!this.#today) { this.#problem = f.kind === 'not-ready' || f.kind === 'missing' ? 'not-ready' : 'failed'; this.#changed(); }
   }
 
   async #readDay(urls: PositionsUrls, pass: string, day: string, now: number): Promise<void> {
+    const generation = this.#generation;
     const held: DayHeld = this.#days.get(day) ?? { totals: null, dots: null, state: 'loading', retryAt: 0, used: now };
     held.state = 'loading'; held.used = now;
     this.#days.set(day, held);
     this.#busy++;
     const [a, b] = await Promise.all([this.#get(urls.day(day), pass, true), this.#get(urls.dots(day), pass, true)]), at = this.#now();
+    if (generation !== this.#generation) return;
     this.#busy--;
     // A day let go meanwhile (another coin, a reset, the index no longer holding it) takes nothing.
     if (this.#days.get(day) !== held) return;
+    // Read with a pass no longer in force: nothing of it is kept, and the day is asked for again with the next pass.
+    if (!this.#current(pass, generation)) { this.#days.delete(day); return; }
+    const refusal = decisive(a, b);
+    if (refusal && isRefusal(refusal)) { this.#days.delete(day); this.#refuse(pass); return; }
     const totals = a?.status === 200 ? parseDay(a.body) : null, dots = b?.status === 200 ? parseDots(b.body) : null;
-    if (totals && dots && totals.day === day && dots.day === day) {
+    // A sealed day's pair of one snapshot: both its day, both the same anchor.
+    if (totals && dots && totals.day === day && dots.day === day && sameAnchor(totals.anchor, dots.anchor)) {
       held.totals = totals; held.dots = dots; held.state = 'ready';
     } else {
-      const bad = [a, b].find(x => x?.status !== 200) ?? null, f = bad ? failure(bad, at) : { kind: 'failed' as const, until: at + FAILED_WAIT_MS };
-      if (f.kind === 'refused') { this.#days.delete(day); this.#refuse(pass); return; }
+      const bad = decisive(a, b), f = bad ? failure(bad, at) : { kind: 'failed' as const, until: at + FAILED_WAIT_MS };
       held.state = f.kind === 'missing' ? 'missing' : f.kind === 'not-ready' ? 'not-ready' : 'failed'; held.retryAt = f.until;
     }
     this.#changed();
+    this.#evict();
   }
 
-  /** Beyond `DAYS_KEPT` days, the ones used longest ago and not in view go. */
-  #evict(inView: Set<string>): void {
-    if (this.#days.size <= DAYS_KEPT) return;
-    const old = [...this.#days.entries()].filter(([day, h]) => !inView.has(day) && h.state !== 'loading').sort((a, b) => a[1].used - b[1].used);
-    for (const [day] of old.slice(0, this.#days.size - DAYS_KEPT)) this.#days.delete(day);
+  /**
+   * Beyond `DAYS_KEPT` days or `DOTS_KEPT` dots, the days used longest ago and not in the last view go (never one being read, nor today's).
+   */
+  #evict(): void {
+    const budget = this.#deps.dotsKept ?? DOTS_KEPT, over = (): boolean => this.#days.size > DAYS_KEPT || this.heldDots() > budget;
+    if (!over()) return;
+    const old = [...this.#days.entries()].filter(([day, h]) => !this.#inView.has(day) && h.state !== 'loading').sort((a, b) => a[1].used - b[1].used);
+    for (const [day] of old) {
+      if (!over()) break;
+      this.#days.delete(day);
+    }
   }
 }

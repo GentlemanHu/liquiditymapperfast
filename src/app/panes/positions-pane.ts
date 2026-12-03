@@ -9,7 +9,7 @@ import { togglePlus } from '../plus/panel.ts';
 import { pageNow } from '../replay/clock.ts';
 import { wrapText } from '../text-fit.ts';
 import { DAY_MS, dayText } from '../positions/format.ts';
-import { UNLABELLED_SAID, blockAt, countScale, entryHistogram, leadOf, type BlockBar, type PositionsGroup } from '../positions/model.ts';
+import { UNLABELLED_SAID, blockAt, countScale, entryHistogram, leadOf, shownEnd, type BlockBar, type PositionsGroup } from '../positions/model.ts';
 import { PositionsInspector, countText } from '../positions/inspector.ts';
 import { groupChoices } from '../positions/toggle.ts';
 import type { Positions } from '../positions/positions.ts';
@@ -41,8 +41,8 @@ export class PositionsPane extends TimePane {
   readonly #seg = el('span', { class: 'pos-groups' });
   readonly #plusLink = el('button', { type: 'button', class: 'pos-plus-link', textContent: t('See what Plus adds'), hidden: true });
   #group: PositionsGroup | null = null;
-  /** The blocks as last drawn (in view), and where each was drawn. */
-  #drawn: { bar: BlockBar; x0: number; x1: number }[] = [];
+  /** The blocks of the days last painted: the one list the hover's hit test and the click's both read. */
+  #bars: BlockBar[] = [];
   /** The block pinned by a click (its start), or null. */
   #pinned: number | null = null;
 
@@ -54,12 +54,14 @@ export class PositionsPane extends TimePane {
     this.head.append(this.#title, helpButton('positions'), this.#seg, this.#legend, this.#plusLink);
     this.#inspector.onClose = () => { this.#pin(null); };
     positions.prefs.subscribe(() => { this.#pinned = null; this.invalidate(); });
-    // A click on a block pins it (another click, or one beside the blocks, lets it go); not the end of a drag that moved the axis.
+    // A click on a block pins it (another click, or one beside the blocks, lets it go); not the end of a drag that moved the axis. The same
+    // hit test as the hover's (`blockAt`: half-open at the 6-hour boundaries, today's clipped to its shown part), so both pick one block.
     this.canvas.addEventListener('click', e => {
       if (this.rangeGesture) return;
       const x = e.clientX - this.canvas.getBoundingClientRect().left - leftGutter(this.store.state);
-      const hit = this.#drawn.find(d => x >= d.x0 - 1 && x <= d.x1 + 1);
-      this.#pin(hit && hit.bar.start !== this.#pinned ? hit.bar.start : null);
+      // The pointer read as the hover reads it (TimePane): nothing left of the plot, the plot's right edge over the count axis.
+      const hit = x < 0 ? null : blockAt(this.#bars, this.view.tOf(Math.min(x, this.plotW), this.plotW), pageNow());
+      this.#pin(hit && hit.start !== this.#pinned ? hit.start : null);
     });
     document.addEventListener('keydown', e => {
       const field = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement || document.activeElement instanceof HTMLTextAreaElement;
@@ -108,7 +110,7 @@ export class PositionsPane extends TimePane {
   protected draw(): void {
     const pos = this.positions, prefs = pos.prefs.value;
     this.#header(prefs.group);
-    this.#drawn = [];
+    this.#bars = [];
     const noLink = pos.absent !== 'locked' && pos.source.load() !== 'refused';
     if (this.#plusLink.hidden !== noLink) this.#plusLink.hidden = noLink;
     const absent = pos.absent;
@@ -140,9 +142,10 @@ export class PositionsPane extends TimePane {
   #paint(days: ReturnType<Positions['days']>, pw: number): string | null {
     const { ctx, palette: p, view: v, h } = this, now = pageNow();
     const bars = days.flatMap(d => d.bars), scale = countScale(bars, v.t0, v.t1);
+    this.#bars = bars;
     const top = 4, zeroY = Math.round(h / 2) + 0.5, half = Math.max(4, h / 2 - top), k = half / scale;
     // The block under this pane's pointer, else the pinned one.
-    const hv = this.store.state.hover, hovered = hv && hv.source === 'positions' ? blockAt(bars, hv.t) : null;
+    const hv = this.store.state.hover, hovered = hv && hv.source === 'positions' ? blockAt(bars, hv.t, now) : null;
     const active = (this.#pinned !== null ? bars.find(b => b.start === this.#pinned) : null) ?? hovered;
     const blockPx = pw / Math.max(1, v.t1 - v.t0) * (6 * 3_600_000), gap = Math.max(1, Math.min(5, blockPx * 0.06));
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, h); ctx.clip();
@@ -152,10 +155,9 @@ export class PositionsPane extends TimePane {
     ctx.globalAlpha = 1;
     this.#gaps(days, pw, zeroY);
     for (const d of days) for (const bar of d.bars) {
-      const end = bar.provisional ? Math.min(bar.end, Math.max(now, bar.start + 60_000)) : bar.end;
+      const end = shownEnd(bar, now);
       const x0 = v.xOf(bar.start, pw) + gap, x1 = v.xOf(end, pw) - (end === bar.end ? gap : 0);
       if (x1 < 0 || x0 > pw || x1 - x0 < 1) continue;
-      this.#drawn.push({ bar, x0, x1 });
       const lit = active?.start === bar.start, dim = active && !lit ? 0.45 : 1;
       if (lit) { ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(x0 - gap, 0, x1 - x0 + 2 * gap, h); ctx.globalAlpha = 1; }
       for (const long of [true, false]) {
