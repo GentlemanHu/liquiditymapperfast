@@ -27,8 +27,8 @@ liquidations of all traders without take profits; anything else is Plus. Without
 which comes back with Plus (`effectiveView` in `src/app/liq-view.ts`).
 
 - **Where it is chosen**: the Levels control (`src/app/levels-control.ts`), one component in three places: a popover under the button at
-  the top of the map's liquidation column (the button names what the curve adds up), a bottom sheet on a phone (under 768 px; the title of
-  the Liq tab opens it too), and the Liq levels panel; the Depth pane's Source offers Order book or Levels, with a button that opens the
+  the top of the map's liquidation column (the button names what the curve adds up), a bottom sheet on a phone (under 768 px; the
+  phone's Liq tab has the same choices as buttons of its own), and the Liq levels panel; the Depth pane's Source offers Order book or Levels, with a button that opens the
   same control. Three switches (one always stays on), then the column choices (the column builder, 2026-12-03): Liquidations and stops
   (added up, or side by side), Traders (a member turns several groups on, each a column, with a box ticked on each and the last one on
   disabled; elsewhere one choice) and, while columns are drawn, Scale (one for all, or per column: per group under side by side). Without
