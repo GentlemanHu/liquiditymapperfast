@@ -131,27 +131,39 @@ export interface RecordingsHead { since: number; take: (columns: StoredColumn[])
 export interface StoredColumn { instrumentId: string; step: number; column: Column }
 /**
  * How much of its recordings a phone or a tablet reads back (app/history-window.ts `HISTORY_WORK`): nothing from before `from` (the start of
- * the hours it reads of the recorded history), and its footprint minutes and large trades newest first, an hour at a time, stopping before
- * the hour whose rows and trades would pass `work` (the newest hour is always read); everything else from the hour they stopped at.
+ * the hours it reads of the recorded history), and of its footprint minutes and large trades, which are nearly all of what they cost to hold,
+ * only the newest hours that fit `work` once the time since its newest one is set aside (`readNewest`); its books and the rest from `from`.
  */
 export interface ReadLimit { from: number; work: number }
 
 /** An hour of footprint minutes and large trades, and the work they are (footprint rows and trades, as `HISTORY_WORK` counts it). */
 interface HourRead { footprint: FootprintMinuteRow[]; prints: PrintRow[]; work: number }
+/** A page back within this of its newest minute stored (a phone's browser that reloaded it) has its own minutes as the newest there are. */
+export const RECENT_MS = 10 * MINUTE;
 /**
- * The footprint minutes and large trades of the hours from the newest back to `since`, newest first, until the next hour would pass `work`:
- * oldest first, with where they begin (the oldest hour read, `since` when every hour fit) and the work they are.
+ * The footprint minutes and large trades of the hours from the newest back to `since`, newest first, until the next hour would pass what is
+ * left of `work`: oldest first, with where they begin (`since` when every hour fit, the end of the newest hour stored when none did) and the
+ * work they are. The minutes since the newest one stored are the recorded history's to bring (`importHistory`, newest first), so their work,
+ * at the rate of the hour that holds it, is set aside first: what a page stored before never takes the place of the newest minutes. The
+ * newest hour stored is read whatever it costs when the page was here a moment ago (`RECENT_MS`): its minutes are the newest there are.
  */
-async function readNewest(db: IDBDatabase, since: number, work: number, now: number): Promise<{ from: number; work: number; footprint: FootprintMinuteRow[]; prints: PrintRow[] }> {
+export async function readNewest(db: IDBDatabase, since: number, work: number, now: number): Promise<{ from: number; work: number; footprint: FootprintMinuteRow[]; prints: PrintRow[] }> {
   const hours: HourRead[] = [];
-  let spent = 0, from = since;
+  let spent = 0, from = since, budget = work, found = false;
   for (let hour = Math.floor(now / HOUR) * HOUR, newest = true; hour + HOUR > since; hour -= HOUR, newest = false) {
     // The newest hour reaches on past now: a minute stamped a little ahead by a clock that runs fast is in it.
     const lo = Math.max(hour, since), hi = newest ? Infinity : hour + HOUR;
     const [footprint, prints] = await Promise.all([readSince<FootprintMinuteRow>(db, 'footprint', lo, hi), readSince<PrintRow>(db, 'prints', lo, hi)]);
-    let cost = prints.length;
-    for (const row of footprint) cost += row.bins.length;
-    if (hours.length && spent + cost > work) { from = hour + HOUR; break; }
+    let cost = prints.length, last = -Infinity;
+    for (const row of footprint) { cost += row.bins.length; if (row.t > last) last = row.t; }
+    for (const row of prints) if (row.t > last) last = row.t;
+    if (!cost) continue;
+    if (!found) {
+      found = true;
+      const end = Math.floor(last / MINUTE) * MINUTE + MINUTE, gap = Math.max(0, now - end), held = Math.max(MINUTE, Math.min(HOUR, end - lo));
+      budget = work - (gap / held) * cost;
+      if (gap > RECENT_MS && cost > budget) { from = hour + HOUR; break; }
+    } else if (spent + cost > budget) { from = hour + HOUR; break; }
     spent += cost;
     hours.push({ footprint, prints, work: cost });
   }
@@ -172,6 +184,12 @@ export interface Recordings {
    * holds (footprint rows and large trades, counted only when bounded): the recorded history is read from there, within what is left.
    */
   readFrom: number; work: number;
+  /**
+   * The stretches of trade coverage stored from the start of the hours read, whole: where the recorded history need not be read again for its
+   * trades (`heldOf`). A phone's share may have left their trades unread before `readFrom`; they are stored all the same, and that is a choice
+   * of what to hold, not a hole for the history to fill.
+   */
+  heldCoverage(): CoverageRow[];
   /**
    * Adds minutes recorded elsewhere (the recorded history, app/browser/history-import.ts) before the recorders start: each joins what `load`
    * hands them, in place of a thinner copy of the same minute, and is stored as this tab's own recordings are. Returns how many it took.
@@ -199,6 +217,17 @@ export interface Recordings {
 }
 
 /**
+ * The stretches of coverage stored, as the recorders take them: from `from` (where what was read back begins: before it the page holds none
+ * of the trades a stretch says were recorded), a stretch that began earlier cut there and without its first seam trade, which it no longer holds.
+ */
+export const coverageFrom = (rows: readonly CoverRow[], from: number): CoverageRow[] => rows.flatMap(({ t: _t, ...row }) => {
+  if (row.metric === IMPORTED) return [];
+  if (row.from >= from) return [row as CoverageRow];
+  const { first: _first, ...cut } = row as CoverageRow;
+  return row.to > from ? [{ ...cut, from }] : [];
+});
+
+/**
  * Open the database, read what is still inside the retention window, and return stores for the recorders. `canWrite` says whether this
  * tab is the one allowed to write (only one tab records, so two open pages do not write the same minutes twice). `head`: the map's newest
  * minutes are read first, on their own, and handed over before the rest is read (see `RecordingsHead`).
@@ -219,13 +248,15 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     console.info(`recordings: the map's newest ${headRows.length} minutes read back in ${Math.round(performance.now() - started)} ms`);
     try { head.take(headRows.map(storedColumn)); } catch (error) { console.warn('the newest recordings could not be handed over:', error); }
   }
-  // A phone or a tablet: its footprint and large trades newest first, as far as its share goes, and the rest from where they stopped.
-  const newest = limit ? await readNewest(db, Math.max(since, limit.from), limit.work, Date.now()) : null, from = newest?.from ?? since;
-  const [olderRows, footprintRows, printRows, flowRows, absorptionRows, absorptionMinuteRows, coverRows, liquidationRows, oiRows] = await Promise.all([readSince<ColumnRow>(db, 'columns', from, cut),
-    newest ? newest.footprint : readSince<FootprintMinuteRow>(db, 'footprint', since), newest ? newest.prints : readSince<PrintRow>(db, 'prints', since), readSince<FlowMinuteRow>(db, 'flow', from),
-    readSince<AbsorptionRow>(db, 'absorption', Math.max(from, absorptionSince)), readSince<AbsorptionMinuteRow>(db, 'absorptionMinutes', Math.max(from, absorptionSince)), readSince<CoverRow>(db, 'coverage', from), readSince<LiquidationRow>(db, 'liquidations', from), readSince<OiRow>(db, 'oi', from)]);
-  // Oldest first, as one request would have read them; the newest minutes from where the rest begins (a share that stopped inside them).
-  const columnRows = headRows.length ? olderRows.concat(from > cut ? headRows.filter(row => row.t >= from) : headRows) : olderRows;
+  // A phone or a tablet: its recordings from the start of the hours it reads (`opensFrom`), its footprint and large trades only from where its
+  // share stopped them (`from`, newest first).
+  const opensFrom = limit ? Math.max(since, limit.from) : since;
+  const newest = limit ? await readNewest(db, opensFrom, limit.work, Date.now()) : null, from = newest?.from ?? since;
+  const [olderRows, footprintRows, printRows, flowRows, absorptionRows, absorptionMinuteRows, coverRows, liquidationRows, oiRows] = await Promise.all([readSince<ColumnRow>(db, 'columns', opensFrom, cut),
+    newest ? newest.footprint : readSince<FootprintMinuteRow>(db, 'footprint', since), newest ? newest.prints : readSince<PrintRow>(db, 'prints', since), readSince<FlowMinuteRow>(db, 'flow', opensFrom),
+    readSince<AbsorptionRow>(db, 'absorption', Math.max(opensFrom, absorptionSince)), readSince<AbsorptionMinuteRow>(db, 'absorptionMinutes', Math.max(opensFrom, absorptionSince)), readSince<CoverRow>(db, 'coverage', opensFrom), readSince<LiquidationRow>(db, 'liquidations', opensFrom), readSince<OiRow>(db, 'oi', opensFrom)]);
+  // Oldest first, as one request would have read them; the newest minutes from where the rest begins (hours read that start inside them).
+  const columnRows = headRows.length ? olderRows.concat(opensFrom > cut ? headRows.filter(row => row.t >= opensFrom) : headRows) : olderRows;
   console.info(`recordings read back in ${Math.round(performance.now() - started)} ms: ${columnRows.length} map minutes, ${footprintRows.length} footprint minutes, ${printRows.length} trades, ${liquidationRows.length} liquidations, ${oiRows.length} open-interest readings`);
   let queue: ((tx: IDBTransaction) => void)[] = [], timer: ReturnType<typeof setTimeout> | null = null, failed = false, closed = false, failures = 0;
   // Counts every write let go (not this tab's to make, or a batch that failed): a mark that an hour was imported is kept only when nothing
@@ -431,12 +462,7 @@ export async function openRecordings(name: string, since: number, canWrite: () =
   // The coverage record: a stretch is written again as it grows (its start is its key), cut at the minute still open (shared/coverage.ts).
   const coverage: CoverageStore = {
     // A stretch read back is cut where what was read back begins (`readFrom`): before it the page holds none of the trades it says were recorded.
-    load: () => coverRows.flatMap(({ t: _t, ...row }) => {
-      if (row.metric === IMPORTED) return [];
-      if (row.from >= from) return [row as CoverageRow];
-      const { first: _first, ...cut } = row as CoverageRow;
-      return row.to > from ? [{ ...cut, from }] : [];
-    }),
+    load: () => coverageFrom(coverRows, from),
     save: (rows, expireBefore) => enqueue(tx => { const store = tx.objectStore('coverage'); for (const row of rows) store.put({ ...row, t: row.to } satisfies CoverRow); prune(tx, 'coverage', expireBefore); }),
     close: () => {},
   };
@@ -468,8 +494,9 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     save: (rows, expireBefore) => enqueue(tx => { const store = tx.objectStore('oi'); for (const row of rows) store.put({ ...row } satisfies OiRow); prune(tx, 'oi', expireBefore); }),
     close: () => {},
   };
-  // What the import of the trade side judges by (history-import.ts `TradeImport`): taken now, before anything is imported.
-  const trade = tradeImport(coverRows, footprintRows);
+  // What the import of the trade side judges by (history-import.ts `TradeImport`): taken now, before anything is imported, from the stretches
+  // as they are handed over (`readFrom` cuts them: before it this page holds none of its own trades, so the service's are the ones to take).
+  const trade = tradeImport(coverageFrom(coverRows, from), footprintRows);
   /**
    * The hours read in this import, those of them whose file held footprint minutes, each market's first footprint minute in them (on its
    * step), and the service's stretches waiting to join the page's coverage.
@@ -614,7 +641,7 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     if (epoch === since) coverRows.push(...rows);
   };
   return {
-    columns, footprint, prints, flow, absorption, coverage, liquidations, oi, readFrom: from, work: newest?.work ?? 0, importColumns, importRows, importedHours, staleHours, markImported, writeEpoch: () => epoch,
+    columns, footprint, prints, flow, absorption, coverage, liquidations, oi, readFrom: from, work: newest?.work ?? 0, heldCoverage: () => coverageFrom(coverRows, -Infinity), importColumns, importRows, importedHours, staleHours, markImported, writeEpoch: () => epoch,
     flush() { if (timer) clearTimeout(timer); return write(); },
     close() { if (timer) clearTimeout(timer); void write().finally(() => { closed = true; db.close(); }); },
   };

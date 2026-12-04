@@ -57,12 +57,17 @@ export interface HistoryLatest {
   pieces?: { v: 1; ms: number; n: number };
 }
 
+/** The records an hour taken `light` leaves out: its large trades (5), its stretches of trade coverage (6) and its footprint minutes (7, 11). */
+const HEAVY_KINDS: ReadonlySet<number> = new Set([5, 6, 7, 11]);
+
 /**
  * An hour file's columns (layout in hlm-history's store.rs: a 16-byte header `HLMC`, version 1, the hour; then length-prefixed records), or
  * null for a file that is not one. A record cut short at the end (the open hour, read while it is written) ends the list; a record that is
- * whole but does not hold a sane minute (of this hour, bins ascending, amounts finite and not negative) is left out, the rest kept.
+ * whole but does not hold a sane minute (of this hour, bins ascending, amounts finite and not negative) is left out, the rest kept. `light`:
+ * without the records that are nearly all of what an hour costs to hold (`HEAVY_KINDS`, `hourWork`), and so without the trade coverage that
+ * would say those trades are held.
  */
-export function decodeHour(buffer: ArrayBuffer): { hour: number; columns: HistoryColumn[]; rows: HistoryRows } | null {
+export function decodeHour(buffer: ArrayBuffer, light = false): { hour: number; columns: HistoryColumn[]; rows: HistoryRows } | null {
   const view = new DataView(buffer), size = buffer.byteLength;
   if (size < 16 || view.getUint32(0, false) !== 0x484c4d43 || view.getUint16(4, true) !== 1) return null;
   const hour = Number(view.getBigInt64(8, true)), text = names(new TextDecoder()), columns: HistoryColumn[] = [], rows = noRows();
@@ -73,8 +78,9 @@ export function decodeHour(buffer: ArrayBuffer): { hour: number; columns: Histor
     // The smallest record is 31 bytes (kind, id length, a one-letter id, time, samples, step, count, tracker samples): a shorter length is
     // not a record boundary (a zero-filled tail after a crash), and nothing after it can be trusted.
     if (end > size || length < 31) break;
-    if (view.getUint8(at + 4) === 1) { const column = record(view, buffer, text, at + 4, end, hour); if (column) columns.push(column); }
-    else {
+    const kind = view.getUint8(at + 4);
+    if (kind === 1) { const column = record(view, buffer, text, at + 4, end, hour); if (column) columns.push(column); }
+    else if (!(light && HEAVY_KINDS.has(kind))) {
       const prints = rows.prints.length, footprints = rows.footprint.length;
       other(view, buffer, text, at + 4, end, rows);
       if (rows.prints.length > prints) printAt.push(at);
@@ -565,8 +571,10 @@ export interface ImportOptions {
   budgetMs?: number; latestMs?: number;
   /**
    * The device's share of the history (`HISTORY_WORK`, app/history-window.ts: footprint rows and large trades, `hourWork`), what it holds of
-   * its own recordings already spent (`Recordings.work`). Bounded, the hours are read one at a time, newest first, and the import stops
-   * before the hour that would pass it (the newest hour read is always taken), so a busy market costs a phone hours, never its page.
+   * its own recordings already spent (`Recordings.work`). Bounded, the hours are read one at a time, newest first, and from the hour that
+   * would pass it on they are taken light (`decodeHour`): their books, flow, open interest, liquidations and absorption, which cost little,
+   * without their footprint minutes and large trades (the newest hour read is always taken whole). So a busy market costs a phone the older
+   * hours' trades, never its page, and its map keeps the hours it reads.
    */
   work?: number;
   /** The newest hour is weighed too (a page that holds its own recordings already: what it adds must fit what is left). */
@@ -606,10 +614,10 @@ export async function readLatest(url: string, { latestMs = 2_000, fetcher = (u, 
  */
 export async function importHistory({ url, held, add, addRows, since, now, budgetMs = 5_000, latestMs = 2_000, work = Infinity, strict = false, fetcher = (u, init) => fetch(u, init), latest: asked }: ImportOptions): Promise<{ hours: number; columns: number; rows: number; failed: number; read: number[]; over: number; steps?: Record<string, number>; tiles?: TilesInfo | null; error?: string }> {
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), budgetMs);
-  // `over`: the hours left unread because they would have passed the device's share (`work`).
+  // `over`: the hours taken light because their trades would have passed the device's share (`work`).
   const done = { hours: 0, columns: 0, rows: 0, failed: 0, read: [] as number[], over: 0 };
   const bounded = Number.isFinite(work);
-  let spent = 0;
+  let spent = 0, light = false;
   try {
     const answer = await (asked ?? readLatest(url, { latestMs, fetcher, signal: abort.signal }));
     if (answer.error !== undefined) return { ...done, error: answer.error };
@@ -644,14 +652,14 @@ export async function importHistory({ url, held, add, addRows, since, now, budge
             buffer = r.ok ? await r.arrayBuffer() : null;
             cache = r.headers?.get('cache-control') ?? '';
           }
-          // Weighed before it is read: an hour that would pass the device's share is not read, and no older one after it (a hole in the
-          // middle of the history would be read again at every visit).
-          const cost = bounded && buffer ? hourWork(buffer) : 0;
-          if (bounded && (done.hours > 0 || strict) && spent + cost > work) { done.over = queue.length + 1; queue.length = 0; break; }
-          const file = buffer ? decodeHour(buffer) : null;
+          // Weighed before it is read: an hour whose trades would pass the device's share is taken light, and so is every older one after
+          // it (trades with a hole in the middle would be half a history; the newest minutes are the ones kept whole).
+          const cost = bounded && !light && buffer ? hourWork(buffer) : 0;
+          if (bounded && !light && (done.hours > 0 || strict) && spent + cost > work) light = true;
+          const file = buffer ? decodeHour(buffer, light) : null;
           buffer = null;
           if (!file || file.hour !== hour) { done.failed++; continue; }
-          spent += cost;
+          if (light) done.over++; else spent += cost;
           // Decoding, taking the columns and taking the rest are each a task of their own: the page's engine runs its live feeds on this
           // thread meanwhile, and an hour in one go held the book still for a few hundred milliseconds.
           await nextTask();

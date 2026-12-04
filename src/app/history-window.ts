@@ -63,12 +63,17 @@ export const isHandheldPhone = (): boolean => typeof screen !== 'undefined' && h
  */
 export type MemoryClass = 'phone' | 'tablet' | 'desktop';
 export const HISTORY_WORK: Readonly<Record<MemoryClass, number>> = { phone: 300_000, tablet: 1_000_000, desktop: Infinity };
-/** A phone in the hand (`isHandheldPhone`), else any touch screen (`isTouchScreen`), else a desktop. */
-export const memoryClass = (phone: boolean, touch: boolean): MemoryClass => phone ? 'phone' : touch ? 'tablet' : 'desktop';
+/** A phone in the hand (`isHandheldPhone`), else a tablet (`isTablet`), else a desktop. */
+export const memoryClass = (phone: boolean, tablet: boolean): MemoryClass => phone ? 'phone' : tablet ? 'tablet' : 'desktop';
 /** The share of a class sent by a page (an unknown one reads as a desktop's, as before the classes). */
 export const historyWork = (memory: unknown): number => HISTORY_WORK[memory as MemoryClass] ?? Infinity;
-/** A touch screen whatever its pointer says: a tablet with a keyboard's trackpad or a mouse may report a fine pointer, and keeps a tablet's memory. */
-export const isTouchScreen = (): boolean => isCoarse() || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 1);
+/**
+ * A tablet: a touch screen whose pointer is a finger, or an iPad that says it is a Mac (Safari on an iPad asks for desktop pages and names
+ * itself so, and a keyboard's trackpad makes its pointer fine; a Mac has no touch points). A computer with a touch screen and a mouse or a
+ * trackpad is not one: it keeps a computer's memory and reads its day.
+ */
+export const tabletLike = (coarse: boolean, touchPoints: number, userAgent: string): boolean => coarse || (touchPoints > 1 && /\bMacintosh\b/.test(userAgent));
+export const isTablet = (): boolean => tabletLike(isCoarse(), typeof navigator === 'undefined' ? 0 : navigator.maxTouchPoints ?? 0, typeof navigator === 'undefined' ? '' : navigator.userAgent);
 
 /** Whether the browser says it is set to save data (Chrome and Edge on Android do; Safari has no way to say so). */
 export function savesData(): boolean {

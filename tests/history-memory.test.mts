@@ -3,23 +3,29 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { HOUR_MS, decodeHour, heldOf, hourWork, importHistory, type HistoryLatest } from '../src/app/browser/history-import.ts';
-import { HISTORY_WORK, historyWork, memoryClass } from '../src/app/history-window.ts';
-import { openRecordings } from '../src/app/browser/idb.ts';
+import { HISTORY_WORK, historyWork, memoryClass, tabletLike } from '../src/app/history-window.ts';
+import { RECENT_MS, openRecordings } from '../src/app/browser/idb.ts';
 
 /**
  * What a phone or a tablet holds of the recorded history and of its own recordings (app/history-window.ts `HISTORY_WORK`): an iPhone's
  * Safari ended the page as it read three hours of 2026-12-03, a fall of 12 % that put six times the usual footprint rows and large trades in
  * every hour. Its hours are weighed before they are read, read one at a time, newest first, and what it reads back of its own recordings
- * counts against the same share.
+ * counts against the same share; an hour past the share is taken without its footprint minutes and large trades, so its map stays whole.
  */
 
 const MIN = 60_000, HOUR = HOUR_MS;
 const fixture = (name: string): ArrayBuffer => { const b = fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', name)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
 
-test('the classes: a phone in the hand, any other touch screen, a desktop; each a share, a desktop none', () => {
+test('the classes: a phone in the hand, a tablet, a desktop; each a share, a desktop none', () => {
   assert.equal(memoryClass(true, true), 'phone');
   assert.equal(memoryClass(false, true), 'tablet');
   assert.equal(memoryClass(false, false), 'desktop');
+  const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15';
+  const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
+  assert.equal(tabletLike(true, 5, windows), true, 'a finger for a pointer');
+  assert.equal(tabletLike(false, 5, mac), true, 'an iPad that says it is a Mac, its keyboard\'s trackpad making its pointer fine');
+  assert.equal(tabletLike(false, 0, mac), false, 'a Mac has no touch points');
+  assert.equal(tabletLike(false, 10, windows), false, 'a computer with a touch screen and a trackpad keeps a computer\'s memory');
   assert.ok(HISTORY_WORK.phone < HISTORY_WORK.tablet && HISTORY_WORK.tablet < Infinity);
   assert.equal(historyWork('phone'), HISTORY_WORK.phone);
   assert.equal(historyWork('desktop'), Infinity);
@@ -38,11 +44,31 @@ test('an hour file\'s work is its footprint rows and large trades, counted from 
   assert.ok(hourWork(cut.slice(0, 200)) <= hourWork(cut), 'a record cut short ends the count');
 });
 
-/** An hour file of `prints` large trades of one venue (kind 5, as hlm-history's rows.rs writes them), each one unit of work. */
+test('an hour taken light keeps its books and its cheap records, without its footprint minutes, large trades and trade coverage', () => {
+  for (const name of ['history-hour.bin', 'history-hour-trades.bin', 'history-hour-footprint-f32.bin']) {
+    const whole = decodeHour(fixture(name)), light = decodeHour(fixture(name), true);
+    assert.ok(whole && light, name);
+    assert.equal(light.columns.length, whole.columns.length, `${name}: every book minute`);
+    for (const kind of ['flow', 'liquidations', 'oi', 'absorption', 'absorptionMinutes'] as const) assert.equal(light.rows[kind].length, whole.rows[kind].length, `${name}: ${kind}`);
+    assert.deepEqual([light.rows.prints.length, light.rows.footprint.length, light.rows.coverage.length], [0, 0, 0], `${name}: no trades, no footprint, no stretch saying they are held`);
+  }
+  const trades = decodeHour(fixture('history-hour-trades.bin'))!;
+  assert.ok(trades.rows.prints.length > 0 && trades.rows.coverage.length > 0, 'the fixture holds what light leaves out');
+});
+
+/**
+ * An hour file of `prints` large trades of one venue (kind 5, as hlm-history's rows.rs writes them), each one unit of work, with a
+ * liquidation (kind 3) and a stretch of trade coverage over the hour (kind 6).
+ */
 function printsFile(hour: number, prints: number): ArrayBuffer {
   const id = 'binance:BTCUSDT', out: number[] = [0x48, 0x4c, 0x4d, 0x43, 1, 0, 0, 0];
   const bytes = (size: number, set: (view: DataView) => void): number[] => { const b = new Uint8Array(size); set(new DataView(b.buffer)); return [...b]; };
+  const name = [id.length, ...[...id].map(c => c.charCodeAt(0))];
+  const push = (body: number[]): void => { out.push(...bytes(4, d => d.setUint32(0, body.length, true)), ...body); };
   out.push(...bytes(8, d => d.setBigInt64(0, BigInt(hour), true)));
+  push([3, ...name, ...bytes(8, d => d.setBigInt64(0, BigInt(hour + 500), true)), 1, ...bytes(8, d => d.setFloat64(0, 60_000, true)), ...bytes(8, d => d.setFloat64(0, 5_000, true)), ...bytes(8, d => d.setFloat64(0, 60_000, true)), 0]);
+  const seam = [0, 0, ...bytes(8, () => {})];
+  push([6, ...name, ...bytes(8, d => d.setBigInt64(0, BigInt(hour), true)), ...bytes(8, d => d.setBigInt64(0, BigInt(hour + HOUR), true)), 0, ...seam, ...seam]);
   for (let i = 0; i < prints; i++) {
     const body = [5, id.length, ...[...id].map(c => c.charCodeAt(0)),
       ...bytes(8, d => d.setBigInt64(0, BigInt(hour + i * 1_000), true)), 1, ...bytes(8, d => d.setFloat64(0, 60_000 + i, true)), ...bytes(8, d => d.setFloat64(0, 30_000, true)),
@@ -68,26 +94,26 @@ function service(hours: number[], per: number) {
   return { fetcher, asked, most: () => most };
 }
 
-test('a bounded import reads one hour at a time, newest first, and stops before the hour that would pass its share', async () => {
+test('a bounded import reads one hour at a time, newest first, and takes light every hour from the one that would pass its share', async () => {
   const open = 1_793_584_800_000, hours = [open - 2 * HOUR, open - HOUR, open], now = open + 30 * MIN;
   const run = async (work: number, strict = false) => {
-    const s = service(hours, 10), taken: number[] = [];
-    const done = await importHistory({ url: 'https://h.test/v1/btc', held: heldOf([]), add: c => c.length, addRows: rows => { taken.push(rows.prints.length); return rows.prints.length; }, since: open - 2 * HOUR, now, work, strict, fetcher: s.fetcher });
+    const s = service(hours, 10), taken: [number, number, number][] = [];
+    const done = await importHistory({ url: 'https://h.test/v1/btc', held: heldOf([]), add: c => c.length, addRows: rows => { taken.push([rows.prints.length, rows.liquidations.length, rows.coverage.length]); return rows.prints.length; }, since: open - 2 * HOUR, now, work, strict, fetcher: s.fetcher });
     return { done, taken, asked: s.asked, most: s.most() };
   };
   const bounded = await run(15);
-  assert.deepEqual(bounded.asked, [open, open - HOUR], 'newest first; the hour that would pass the share is fetched and weighed, never read');
+  assert.deepEqual(bounded.asked, [open, open - HOUR, open - 2 * HOUR], 'newest first, every hour of the window');
   assert.equal(bounded.most, 1, 'one file at a time');
-  assert.deepEqual(bounded.taken, [10]);
-  assert.equal(bounded.done.hours, 1);
-  assert.equal(bounded.done.over, 2, 'that hour and the one before it are left unread');
+  assert.deepEqual(bounded.taken, [[10, 1, 1], [0, 1, 0], [0, 1, 0]], 'the hour that would pass the share and every older one: their liquidations, not their trades nor a stretch saying they are held');
+  assert.equal(bounded.done.hours, 3);
+  assert.equal(bounded.done.over, 2, 'two hours taken light');
   const small = await run(5);
-  assert.deepEqual(small.taken, [10], 'the newest hour is read whatever it costs');
+  assert.deepEqual(small.taken.map(t => t[0]), [10, 0, 0], 'the newest hour is taken whole whatever it costs');
   const strict = await run(5, true);
-  assert.deepEqual(strict.taken, [], 'unless the page brought its own recordings: then it is weighed too');
+  assert.deepEqual(strict.taken, [[0, 1, 0], [0, 1, 0], [0, 1, 0]], 'unless the page brought its own recordings: then it is weighed too');
   assert.equal(strict.done.over, 3);
   const whole = await run(Infinity);
-  assert.deepEqual(whole.taken.sort(), [10, 10, 10], 'unbounded: every hour');
+  assert.deepEqual(whole.taken.map(t => t[0]).sort(), [10, 10, 10], 'unbounded: every hour whole');
   assert.ok(whole.most > 1, 'read side by side, as before');
   assert.equal(whole.done.over, 0);
 });
@@ -132,38 +158,62 @@ async function withStandIn<T>(rows: Record<string, Row[]>, run: (asked: { store:
   try { return await run(asked); } finally { Object.assign(globalThis, { indexedDB: realDb, IDBKeyRange: realRange }); console.info = info; }
 }
 
+/** `Date.now()` held at `t` while `run` runs: the recordings judge their newest minutes by the clock. */
+async function atTime<T>(t: number, run: () => Promise<T>): Promise<T> { const real = Date.now; Date.now = () => t; try { return await run(); } finally { Date.now = real; } }
+
 /** One stored footprint minute of `rows` rows. */
 const minute = (inst: string, t: number, rows: number): Row => ({ inst, t, step: 0.5, bins: Array.from({ length: rows }, (_, i) => [156_000 + i, 100, 50, 1, 1]), stats: null });
 const print = (id: string, t: number, usd = 30_000): Row => ({ t, id, side: 'buy', price: 60_000, usd, k: `${id}|${t}|60000|${usd}` });
 const column = (inst: string, t: number): Row => ({ inst, t, step: 10, n: 12, bins: Int32Array.of(1), bid: Float32Array.of(1), ask: Float32Array.of(0) });
 
-test('a phone reads its own recordings back newest first, an hour at a time, as far as its share goes; the rest from where that stopped', async () => {
-  const now = Date.now(), hour = Math.floor(now / HOUR) * HOUR, since = now - 24 * HOUR;
-  // Three hours of 150 work each (a minute of 100 rows and 50 trades), the newest the one under way.
-  const hours = [hour - 2 * HOUR, hour - HOUR, hour];
-  const rows: Record<string, Row[]> = {
+test('a phone reads its own recordings back newest first, after setting aside the time since its newest minute; its books from where its hours start', async () => {
+  const hour = Date.UTC(2026, 11, 4, 10), now = hour + 40 * MIN, since = now - 24 * HOUR;
+  // Hours of 150 work each (a minute of 100 rows and 50 trades, the trades to 38 minutes 45 seconds past the hour).
+  const stored = (hours: number[]): Record<string, Row[]> => ({
     footprint: hours.map(h => minute('bybit:BTCUSDT', h + MIN, 100)),
-    prints: hours.flatMap(h => Array.from({ length: 50 }, (_, i) => print('bybit:BTCUSDT', h + 2 * MIN + i))),
-    columns: hours.flatMap(h => [column('bybit:BTCUSDT', h + MIN), column('bybit:BTCUSDT', h + 30 * MIN)]).filter(row => row.t < now),
-    coverage: [{ inst: 'bybit:BTCUSDT', metric: 'trades', from: hour - 2 * HOUR, to: Math.floor(now / MIN) * MIN, kind: 'live', first: { id: 'a', t: hour - 2 * HOUR }, t: Math.floor(now / MIN) * MIN }],
-  };
-  await withStandIn(rows, async asked => {
-    const recordings = await openRecordings('test', since, () => false, {}, { since: now - 3 * HOUR, take: () => {} }, { from: hour - 2 * HOUR, work: 200 });
+    prints: hours.flatMap(h => Array.from({ length: 50 }, (_, i) => print('bybit:BTCUSDT', h + 2 * MIN + i * 45_000))),
+    columns: hours.flatMap(h => [column('bybit:BTCUSDT', h + MIN), column('bybit:BTCUSDT', h + 30 * MIN)]),
+    coverage: [{ inst: 'bybit:BTCUSDT', metric: 'trades', from: hours[0]!, to: hours.at(-1)! + 39 * MIN, kind: 'live', first: { id: 'a', t: hours[0]! }, t: hours.at(-1)! + 39 * MIN }],
+  });
+  const limit = { from: hour - 2 * HOUR, work: 200 };
+  // Here a minute ago: its newest hour is the newest there is, read whatever it costs; the hour before would pass the share.
+  await atTime(now, () => withStandIn(stored([hour - 2 * HOUR, hour - HOUR, hour]), async asked => {
+    const recordings = await openRecordings('test', since, () => false, {}, { since: now - 3 * HOUR, take: () => {} }, limit);
+    assert.ok(now - (hour + 39 * MIN) <= RECENT_MS);
     assert.equal(recordings.readFrom, hour, 'the hour that would pass the share is left out, and everything older');
     assert.equal(recordings.work, 150);
     const fp = asked.filter(a => a.store === 'footprint');
     assert.deepEqual(fp.map(a => a.lower), [hour, hour - HOUR], 'newest first, an hour at a time, nothing older than the hour that did not fit');
     assert.equal(fp[0]!.upper, Infinity, 'the newest hour reaches on past now');
-    const minutes = [...recordings.footprint.load(since)].map(r => r.t);
-    assert.deepEqual(minutes, [hour + MIN], 'the footprint of the hours read');
+    assert.deepEqual([...recordings.footprint.load(since)].map(r => r.t), [hour + MIN], 'the footprint of the hours read');
     assert.equal(recordings.prints.load(since, 20_000).length, 50, 'and their trades');
-    assert.ok([...recordings.columns.load(since)].every(c => c.column.t >= hour), 'the map\'s minutes from where they stopped, the newest minutes read first among them');
+    const books = [...recordings.columns.load(since)].map(c => c.column.t);
+    assert.equal(Math.min(...books), hour - 2 * HOUR + MIN, 'the map\'s minutes from the start of the hours read, whatever the share left of the trades');
+    assert.equal(books.length, 6);
     const stretch = [...recordings.coverage.load(since)];
     assert.equal(stretch.length, 1);
     assert.equal(stretch[0]!.from, hour, 'a stretch read back is cut where what was read back begins');
     assert.equal(stretch[0]!.first, undefined, 'its first trade is before it');
-  });
-  await withStandIn(rows, async () => {
+    const held = recordings.heldCoverage();
+    assert.equal(held[0]!.from, hour - 2 * HOUR, 'what is held, for the history: the stretch whole');
+  }));
+  // Last here 80 minutes ago: the history's newest minutes come first, and its own trades give way to them.
+  await atTime(now, () => withStandIn(stored([hour - 2 * HOUR, hour - HOUR]), async asked => {
+    const recordings = await openRecordings('test', since, () => false, {}, undefined, limit);
+    assert.equal(recordings.work, 0, 'nothing of its own trades: the time since its newest minute takes the share');
+    assert.equal(recordings.readFrom, hour, 'from the end of its newest hour');
+    assert.deepEqual(asked.filter(a => a.store === 'footprint').map(a => a.lower), [hour, hour - HOUR], 'an hour with nothing stored costs nothing and is passed');
+    assert.equal([...recordings.footprint.load(since)].length, 0);
+    assert.equal([...recordings.columns.load(since)].length, 4, 'its books still');
+  }));
+  // A short absence: the time since is set aside, and what is left of the share still holds the newest hour of its own.
+  await atTime(hour + 50 * MIN, () => withStandIn(stored([hour - 2 * HOUR, hour - HOUR, hour]), async () => {
+    const recordings = await openRecordings('test', since, () => false, {}, undefined, { from: hour - 2 * HOUR, work: 400 });
+    // 11 minutes since its newest, at 150 for 39 minutes: about 42 set aside, 358 left, the newest hour (150) and the one before (300) fit.
+    assert.equal(recordings.work, 300);
+    assert.equal(recordings.readFrom, hour - HOUR);
+  }));
+  await atTime(now, () => withStandIn(stored([hour - 2 * HOUR, hour - HOUR, hour]), async () => {
     const all = await openRecordings('test', since, () => false, {}, undefined, { from: hour - 2 * HOUR, work: Infinity });
     assert.equal(all.readFrom, hour - 2 * HOUR, 'every hour fit');
     assert.equal(all.work, 450);
@@ -171,7 +221,7 @@ test('a phone reads its own recordings back newest first, an hour at a time, as 
     assert.equal(desktop.readFrom, since, 'a desktop reads its day');
     assert.equal(desktop.work, 0, 'and counts nothing');
     assert.equal([...desktop.footprint.load(since)].length, 3);
-  });
+  }));
 });
 
 test('the footprint is handed to the recorder once and let go; the newest trades once, the store keeping every one', async () => {
