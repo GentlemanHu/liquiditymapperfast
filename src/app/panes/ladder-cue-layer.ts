@@ -42,7 +42,8 @@ export interface CueHost {
 }
 
 /** The layout of the last draw that the layer needs: the absolute row index of the first row, the rows, where they start (CSS px) and how tall they are, the step, and whether each book has its own gutter. */
-export interface CueLayout { top: number; rows: number; head: number; rowH: number; step: number; perVenue: boolean }
+/** Where the rows are: row `r` shows bin `top - r` from `head + r * rowH`; the rows show only between `clip.y0` and `clip.y1` (a zoom cuts the first and the last). */
+export interface CueLayout { top: number; rows: number; head: number; rowH: number; step: number; perVenue: boolean; clip?: { y0: number; y1: number } }
 
 export class CueLayer {
   readonly tracker = new BookCueTracker();
@@ -235,6 +236,8 @@ export class CueLayer {
       const r = L.top - mark.row; if (r < 0 || r >= L.rows) continue;
       const g = L.perVenue ? this.#gutters.find(x => x.id === mark.id) : this.#gutters[0]; if (!g || !inView(g.x, g.w)) continue;
       const box = markBox(g.x, L.head + r * L.rowH, g.w, L.rowH);
+      // A row cut by the header or the foot keeps its mark until it is whole again (a mark there would be drawn over the header).
+      if (L.clip && (box.y < L.clip.y0 - 0.5 || box.y + box.h > L.clip.y1 + 0.5)) continue;
       this.#dirty.push(box); paintMark(m, mark, box, now - mark.t0, p, still);
     }
   }
