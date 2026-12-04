@@ -28,7 +28,7 @@ import { bidAskKey, depthBuyLessSell, depthOrderSides, levelsOrderSide, type Dep
 import { curveOf, groupTitle, kindName, levelsDescription, viewKey, type LiqView } from '../liq-view.ts';
 import { closeLevels, levelsOpen, toggleLevels } from '../levels-control.ts';
 import { firstDepthSetup, type DepthSetup } from '../depth-setup.ts';
-import { depthName } from '../depth-copies.ts';
+import { depthName, isDepthPane } from '../depth-copies.ts';
 import { depthUnderSplit, ordersAbsent, readFailed } from '../liq-words.ts';
 import { wrapText } from '../text-fit.ts';
 import { FREE_DAYS, FREE_PASS, freeFrom, plusFree, plusOnSale } from '../plus/config.ts';
@@ -84,7 +84,7 @@ const written = new WeakMap<Element, string>();
 export const setHtml = (node: Element | null, html: string): void => { if (!node || written.get(node) === html) return; written.set(node, html); node.innerHTML = html; };
 export const setText = (node: Element | null, text: string): void => { if (!node || written.get(node) === text) return; written.set(node, text); node.textContent = text; };
 
-/** Every time pane on the page (a Depth copy until it is closed), so that one taking the page's reading lets go of another's pin (`takeReading`). */
+/** Every time pane on the page (a Depth copy until it is closed), so that one taking another Depth pane's reading lets go of its pin (`takeReading`). */
 const timePanes = new Set<TimePane>();
 
 /** A canvas pane whose x axis is the main chart's time axis. */
@@ -309,12 +309,13 @@ export abstract class TimePane {
   #dropPin(): void { this.#pinned = null; this.pointer = null; this.pinChanged(); }
   /**
    * Take the page's reading for what a finger chose of this pane's own (the Depth pane's row it holds lit, pane-table.ts `holdTap`), as a pin here
-   * takes it: the reading another pane or the map holds goes, and a finger's pin there with it. A pin here stays. One reading on the page, so one
-   * Depth band lit (review of 74680393: a row tapped in one Depth pane lit beside another pane's pinned band).
+   * takes it, where the reading is one `from` names (another Depth pane's): it goes, and a finger's pin there with it. A pin here stays, and so does
+   * a reading on the map or another kind of pane, whose time the table reads. One reading among the Depth panes, so one Depth band lit (review of
+   * 74680393: a row tapped in one Depth pane lit beside another pane's pinned band).
    */
-  protected takeReading(): void {
+  protected takeReading(from: (source: string) => boolean): void {
     const hv = this.store.state.hover;
-    if (!hv || hv.source === this.#source) return;
+    if (!hv || hv.source === this.#source || !from(hv.source)) return;
     for (const pane of timePanes) if (pane !== this && pane.#source === hv.source && pane.#pinned) pane.#dropPin();
     this.store.set({ hover: null });
   }
@@ -830,10 +831,10 @@ export class DepthPane extends TimePane {
   }
   protected override ownsPoint(x: number): boolean { return this.#table.owns(x, this.pointer); }
   protected override ownsPress(x: number): boolean { return this.#table.takesPress(x, this.pointer); }
-  /** A finger's tap on a row: its band brought forward or put back, and the row held lit, which takes the page's reading (`takeReading`). */
+  /** A finger's tap on a row: its band brought forward or put back, and the row held lit, which takes another Depth pane's reading (`takeReading`). */
   protected override claimTap(p: Pt): boolean {
     if (!this.#table.tap(p)) return false;
-    if (this.#table.pointed) this.takeReading();
+    if (this.#table.pointed) this.takeReading(isDepthPane);
     return true;
   }
   /** A finger's row lit by its tap goes when the finger pins, scrubs or lets go of a reading on the chart. */
@@ -1119,8 +1120,8 @@ export class DepthPane extends TimePane {
     // happens if you hover over the depth map directly, but from the summary table"), ahead of a reading a finger pinned on the chart, at the
     // moment the table reads, which the map shades from the column holding it (`litCol`: the pinned one; with no pin, or one past the newest
     // such as a tap in the empty strip the table stands in, the levels' newest snapshot's, the books now, or the newest column, as the table
-    // reads them there). The mouse is never over both: over the plot no row is lit. One pane on the page lights a band (`paneLit`): a row lit
-    // here goes once the reading is another pane's or the map's.
+    // reads them there). The mouse is never over both: over the plot no row is lit. One Depth pane on the page lights a band (`paneLit`): a row
+    // lit here goes once the reading is another Depth pane's.
     const overPlot = pointed && hv!.source === this.paneSource && under >= 0 && hv!.y >= 0 && hv!.y <= ph;
     const { lit, fromRow } = paneLit({ table: this.#table, on: settings.table, own: this.paneSource, hover: hv, rows, top,
       plot: () => overPlot ? bandUnder({ k, top, bid: dBid, ask: dAsk, mid, yOf }, under, hv!.y, this.#lit, ph > 320 ? 3 : 1.5) : null });

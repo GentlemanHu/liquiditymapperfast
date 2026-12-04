@@ -9,6 +9,7 @@
  * layer per answer, view, size and palette, so a pointer move only copies it.
  */
 import { contrastRatio, mixHex, rgb, type Palette } from '../theme.ts';
+import { isDepthPane } from '../depth-copies.ts';
 
 export type DepthLook = 'today' | 'edges' | 'terraces';
 let urlLook: DepthLook | null = null;
@@ -260,16 +261,16 @@ export function rowBand(cell: { row: number; col: number } | null, figures: { bi
   return { side, j: cell.row };
 }
 /**
- * The band a Depth pane lights at a drawing, one pane on the page at a time (review of 74680393: a row held in one Depth pane stayed lit beside another
- * pane's band, and the map showed whichever drew last). Where the page's reading is another's (`hover`: a pin or the pointer over another pane or the
- * map) the row lit in the table goes (`release`), as a pin here would go; then the row under the pointer or held by a tap (`table.pointed`, where
- * the table is `on`; `rowBand` with that row's figures) before the band under the pointer over the plot (`plot`, only where the reading is the
- * pane's own). The other half: a row lit in one Depth pane's table darkens another's (pane-table.ts `litTable`), and a row a finger holds takes
- * the reading (lower-panes.ts `takeReading`).
+ * The band a Depth pane lights at a drawing, one Depth pane on the page at a time (review of 74680393: a row held in one Depth pane stayed lit beside
+ * another's band, and the map showed whichever drew last). Where the page's reading is another Depth pane's (`hover`: a pin or the pointer over it)
+ * the row lit in the table goes (`release`), as a pin here would go; a reading on the map or another kind of pane leaves it, the table reading the
+ * band at that time. Then the row under the pointer or held by a tap (`table.pointed`, where the table is `on`; `rowBand` with that row's figures)
+ * before the band under the pointer over the plot (`plot`, only where the reading is the pane's own). The other half: a row lit in one Depth pane's
+ * table darkens another's (pane-table.ts `litTable`), and a row a finger holds takes another Depth pane's reading (lower-panes.ts `takeReading`).
  */
 export function paneLit(o: { table: { readonly pointed: { row: number; col: number } | null; release(): void }; on: boolean; own: string; hover: { source: string } | null;
   rows: readonly { bid: number; ask: number }[]; top: number; plot: () => LitBand | null }): { lit: LitBand | null; fromRow: boolean } {
-  if (o.hover && o.hover.source !== o.own) o.table.release();
+  if (o.hover && o.hover.source !== o.own && isDepthPane(o.hover.source)) o.table.release();
   const cell = o.on ? o.table.pointed : null, row = cell ? rowBand(cell, o.rows[cell.row], o.top) : null;
   return { lit: row ?? o.plot(), fromRow: row !== null };
 }

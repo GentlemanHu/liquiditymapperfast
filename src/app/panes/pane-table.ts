@@ -393,7 +393,7 @@ export function paintTable(ctx: CanvasRenderingContext2D, p: TablePalette, at: T
  * What a table needs of its pane. `defer`, when given, paints the table after the pane's replay mask and range band so a plate over the plot is never masked out.
  * `holdTap`: a finger's tap on a row keeps that row lit, as the pointer over it lights it, until a tap beside the rows or on that row again, or the pane
  * lets go of it (`release`). The Depth pane's: its row lights its band on the chart and the map as a tap on the chart lights the band under the finger,
- * and goes when a finger pins, scrubs or lets go of a reading there, or another pane takes the reading. Such tables light one row on the page at a time
+ * and goes when a finger pins, scrubs or lets go of a reading there, or another Depth pane takes the reading. Such tables light one row on the page at a time
  * (`litTable`).
  */
 export interface TableHost { canvas: HTMLCanvasElement; left: () => number; rangeGesture: () => boolean; invalidate: () => void; defer?: (paint: () => void) => void; holdTap?: boolean }

@@ -5,6 +5,7 @@ import { bandUnder, litWeights, paneLit, rowBand, type BandsAt, type LitBand } f
 import { depthHeads, depthTableRows, tableText } from '../src/app/panes/lower-panes.ts';
 import { PaneTable, type TableRoom, type TableSpec } from '../src/app/panes/pane-table.ts';
 import { zoneAfter, type DepthZone } from '../src/app/depth-zone.ts';
+import { isDepthPane } from '../src/app/depth-copies.ts';
 
 // One column, three bands, a pixel a unit: the asks' bands reach 10, 20 and 30 px above the price line at 100, the bids' 10, 25 and 40 below.
 const at: BandsAt = { k: 3, top: 2, ask: [10, 20, 30], bid: [10, 25, 40], mid: 100, yOf: v => v };
@@ -78,12 +79,13 @@ test('a row lights its band by the chart\'s own path: the one lit band, painted 
   assert.ok(!/colT\(under\)|rowAt\[under\]|mids\?\.\[under\]/.test(src), 'nothing of the zone reads the pointer\'s column alone');
   // The table's figures are read before the band is chosen (the row's two sides pick the side for its name, Δ and ×).
   assert.ok(src.indexOf('let rows: { r: number; bid: number; ask: number }[]') < src.indexOf('const { lit, fromRow } = paneLit('));
-  // A finger's tap holds the row lit and leaves a pinned reading here (and the pointer it set) as it was, and takes the page's reading from
-  // another pane or the map, a finger's pin there with it; the row goes when a pin here is set, scrubbed or let go of, and when the pane is no
-  // longer drawn. One band lit on the page: the band chosen by `paneLit`, the zone shared by `zoneAfter` (both driven in the next test).
+  // A finger's tap holds the row lit and leaves a pinned reading here (and the pointer it set) as it was, and takes another Depth pane's reading,
+  // a finger's pin there with it (a reading on the map or another kind of pane stays); the row goes when a pin here is set, scrubbed or let go of,
+  // and when the pane is no longer drawn. One band lit on the page: the band chosen by `paneLit`, the zone shared by `zoneAfter` (both driven in the
+  // next test).
   assert.match(src, /defer: fn => this\.deferOverlay\(fn\), holdTap: true \}, row => this\.#clickRow\(row\)\);/);
-  assert.match(src, /protected override claimTap\(p: Pt\): boolean \{\n\s+if \(!this\.#table\.tap\(p\)\) return false;\n\s+if \(this\.#table\.pointed\) this\.takeReading\(\);\n\s+return true;\n\s+\}\n[^\n]*\n\s+protected override pinChanged\(\): void \{ this\.#table\.release\(\); \}/);
-  assert.match(src, /protected takeReading\(\): void \{\n\s+const hv = this\.store\.state\.hover;\n\s+if \(!hv \|\| hv\.source === this\.#source\) return;\n\s+for \(const pane of timePanes\) if \(pane !== this && pane\.#source === hv\.source && pane\.#pinned\) pane\.#dropPin\(\);\n\s+this\.store\.set\(\{ hover: null \}\);\n\s+\}/);
+  assert.match(src, /protected override claimTap\(p: Pt\): boolean \{\n\s+if \(!this\.#table\.tap\(p\)\) return false;\n\s+if \(this\.#table\.pointed\) this\.takeReading\(isDepthPane\);\n\s+return true;\n\s+\}\n[^\n]*\n\s+protected override pinChanged\(\): void \{ this\.#table\.release\(\); \}/);
+  assert.match(src, /protected takeReading\(from: \(source: string\) => boolean\): void \{\n\s+const hv = this\.store\.state\.hover;\n\s+if \(!hv \|\| hv\.source === this\.#source \|\| !from\(hv\.source\)\) return;\n\s+for \(const pane of timePanes\) if \(pane !== this && pane\.#source === hv\.source && pane\.#pinned\) pane\.#dropPin\(\);\n\s+this\.store\.set\(\{ hover: null \}\);\n\s+\}/);
   assert.match(src, /const source = this\.#source = id;\n\s+timePanes\.add\(this\);/);
   assert.match(src, /unsharpen\(this\.#sharp\); timePanes\.delete\(this\);/);
   assert.match(src, /const next = zoneAfter\(this\.store\.state\.depthHover, this\.paneSource, zone\);\n\s+if \(next !== undefined\) this\.store\.set\(\{ depthHover: next \}\);/);
@@ -124,8 +126,8 @@ test('one band lit on the page: a row held in one Depth pane lets go when anothe
     return { own, table, draw, redraws: () => redraws, tap: (row: number) => table.tap({ x: at.left + 1, y: rowY(row) }), mouse: (row: number) => table.owns(at.left + 1, { y: rowY(row) }) };
   };
   const A = pane('depth:2'), B = pane('depth'), band: LitBand = { side: 'up', j: 0 };
-  /** What a finger's row tap does to the page's reading (lower-panes.ts `takeReading`, pinned above): another source's goes, its pin with it. */
-  const takeReading = (own: string): void => { if (page.hover && page.hover.source !== own) page.hover = null; };
+  /** What a finger's row tap does to the page's reading (lower-panes.ts `takeReading`, pinned above): another Depth pane's goes, its pin with it. */
+  const takeReading = (own: string): void => { if (page.hover && page.hover.source !== own && isDepthPane(page.hover.source)) page.hover = null; };
   const takes: [string, () => void][] = [
     ['a pin in B', () => { page.hover = { source: 'depth', touch: true }; }],
     ['a row tapped in B', () => { B.tap(2); takeReading('depth'); }],
@@ -168,6 +170,26 @@ test('one band lit on the page: a row held in one Depth pane lets go when anothe
     B.draw(); A.draw();
     assert.deepEqual(B.table.pointed, { row: 2, col: 0 }, `${at}: B's row stays held after its drawings`);
     assert.equal(shown(), 'depth');
+  }
+  // A reading on the map or another kind of pane (a pin there, which sets the time the table reads) lights no Depth band, so a held row stays lit
+  // through it, and a row tapped leaves that pin where it is, as before the review of 74680393.
+  for (const elsewhere of ['heat', 'oi']) for (const aFirst of [true, false]) {
+    const at = `a pin on ${elsewhere}, ${aFirst ? 'A' : 'B'} drawn first`;
+    A.table.release(); B.table.release(); page.hover = null; page.zone = null;
+    assert.equal(A.tap(1), true);
+    A.draw(); B.draw();
+    page.hover = { source: elsewhere, touch: true };
+    const lit = new Map((aFirst ? [A, B] : [B, A]).map(p => [p.own, p.draw(band)] as const));
+    assert.deepEqual(A.table.pointed, { row: 1, col: 0 }, `${at}: A keeps its row`);
+    assert.deepEqual(lit.get('depth:2'), { side: 'up', j: 1 }, `${at}: A still lights its band`);
+    assert.equal(lit.get('depth'), null, `${at}: B lights nothing`);
+    assert.equal(shown(), 'depth:2', `${at}: the map shows A's`);
+    A.table.release(); A.draw(); page.zone = null;
+    assert.equal(B.tap(2), true);
+    takeReading('depth');
+    assert.deepEqual(page.hover, { source: elsewhere, touch: true }, `${at}: a row tapped in B leaves the pin`);
+    assert.deepEqual(B.draw(), { side: 'up', j: 2 }, `${at}: and lights its band`);
+    assert.equal(shown(), 'depth', `${at}: the map shows B's`);
   }
   A.table.release(); B.table.release();
 });
