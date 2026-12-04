@@ -393,9 +393,17 @@ export function paintTable(ctx: CanvasRenderingContext2D, p: TablePalette, at: T
  * What a table needs of its pane. `defer`, when given, paints the table after the pane's replay mask and range band so a plate over the plot is never masked out.
  * `holdTap`: a finger's tap on a row keeps that row lit, as the pointer over it lights it, until a tap beside the rows or on that row again, or the pane
  * lets go of it (`release`). The Depth pane's: its row lights its band on the chart and the map as a tap on the chart lights the band under the finger,
- * and goes when a finger pins, scrubs or lets go of a reading there.
+ * and goes when a finger pins, scrubs or lets go of a reading there, or another pane takes the reading. Such tables light one row on the page at a time
+ * (`litTable`).
  */
 export interface TableHost { canvas: HTMLCanvasElement; left: () => number; rangeGesture: () => boolean; invalidate: () => void; defer?: (paint: () => void) => void; holdTap?: boolean }
+
+/**
+ * The table (`TableHost.holdTap`) whose row is lit, under the pointer or held by a finger's tap: one on the page, so one Depth band is lit at a time. A
+ * row lit in another such table darkens it and lets go of its hold (review of 74680393: a row held in one Depth pane stayed lit beside another pane's
+ * band, and the map showed whichever pane drew last).
+ */
+let litTable: PaneTable | null = null;
 
 /**
  * A pane's table and the pointer over it. It owns the pointer over it (the time is not read there, so that it can be read); with `onRow`, a row under
@@ -447,8 +455,8 @@ export class PaneTable {
    */
   get pointed(): { row: number; col: number } | null { return this.#hover >= 0 ? { row: this.#hover, col: this.#hoverCol } : null; }
 
-  /** Let go of a row a finger's tap holds lit (the pane no longer drawn). */
-  release(): void { if (this.#held) { this.#held = false; this.#light(-1); } }
+  /** Let go of the row lit here, held by a finger's tap or under the pointer (the pane no longer drawn, or the reading taken elsewhere). */
+  release(): void { this.#held = false; this.#light(-1); }
 
   /**
    * Draw it where it fits; where it went, or null where it does not. The card's bold lines are measured in the font's heavier face. At rest its lines
@@ -540,7 +548,14 @@ export class PaneTable {
     stood.push({ lift, at });
   }
 
-  #light(row: number, col = -1): void { if (row !== this.#hover || col !== this.#hoverCol) { this.#hover = row; this.#hoverCol = col; this.host.invalidate(); } }
+  #light(row: number, col = -1): void {
+    // One `holdTap` table lit on the page: lighting a row here darkens the one lit before (`litTable`), taken first so its going dark leaves this one.
+    if (this.host.holdTap) {
+      if (row >= 0 && litTable !== this) { const before = litTable; litTable = this; before?.release(); }
+      else if (row < 0 && litTable === this) litTable = null;
+    }
+    if (row !== this.#hover || col !== this.#hoverCol) { this.#hover = row; this.#hoverCol = col; this.host.invalidate(); }
+  }
   #rowAt(x: number, y: number): number {
     const at = this.#at;
     if (!at || x < at.left || x > at.left + at.width) return -1;

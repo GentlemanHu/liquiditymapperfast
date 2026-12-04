@@ -39,8 +39,8 @@ import { el, setHidden } from '../dom.ts';
 import { addTune, settingsIcon, type Tune } from '../pane-tune.ts';
 import { PaneTable, headed, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, tableRowCap, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { isPhone } from '../device.ts';
-import { BandLayer, LitPainter, bandUnder, depthLook, rowBand, type LitBand } from './depth-look.ts';
-import { depthZoneOn, ringOf, sameZone, stripeRing, type DepthZone } from '../depth-zone.ts';
+import { BandLayer, LitPainter, bandUnder, depthLook, paneLit, type LitBand } from './depth-look.ts';
+import { depthZoneOn, ringOf, stripeRing, zoneAfter, type DepthZone } from '../depth-zone.ts';
 import { lensWeights, logBend, logShare, logValue, moneyAt, warpColumns, type LensSpec } from './depth-lens.ts';
 import { DepthHistory, RANK_FINE_MS, cannotRank, rankAt, rankKind, rankValue, type BandRank, type RankSide } from '../depth-history.ts';
 import { niceTicks } from '../cvd/hero.ts';
@@ -83,6 +83,9 @@ import { HAND_MS, paneFrames, type PaneJob } from './pane-frames.ts';
 const written = new WeakMap<Element, string>();
 export const setHtml = (node: Element | null, html: string): void => { if (!node || written.get(node) === html) return; written.set(node, html); node.innerHTML = html; };
 export const setText = (node: Element | null, text: string): void => { if (!node || written.get(node) === text) return; written.set(node, text); node.textContent = text; };
+
+/** Every time pane on the page (a Depth copy until it is closed), so that one taking the page's reading lets go of another's pin (`takeReading`). */
+const timePanes = new Set<TimePane>();
 
 /** A canvas pane whose x axis is the main chart's time axis. */
 export abstract class TimePane {
@@ -127,7 +130,7 @@ export abstract class TimePane {
     paneFrames.cancel(this.#job);
     if (this.#pinned) this.#unpin();
     this.undrawn();
-    this.#resizer.disconnect(); unsharpen(this.#sharp);
+    this.#resizer.disconnect(); unsharpen(this.#sharp); timePanes.delete(this);
     this.root.remove();
   }
   get #left(): number { return leftGutter(this.store.state); }
@@ -173,6 +176,7 @@ export abstract class TimePane {
     this.#sharp = { resize: () => this.#resize(), paint: () => { if (!this.#covered && this.canvas.getBoundingClientRect().width > 0) this.#prepare(); } };
     sharpens(this.#sharp);
     const source = this.#source = id;
+    timePanes.add(this);
     // A drag across a pane selects a stretch of time for the Range tool while it is armed, or with Ctrl (Cmd on a Mac) held. Otherwise a drag with
     // the main button moves the time axis the panes share with the map, as a finger's does: not from a table's rows it chooses (`ownsPress`), and
     // only once it has gone DRAG_MIN_PX, so a click (a table's row, a Bar stats candle) and a double click (maximize) stay what they were.
@@ -298,9 +302,21 @@ export abstract class TimePane {
     };
   }
   #unpin(): void {
-    // The pointer the pin set goes with it: left set, a table on a plate stayed over the chart after the finger had let go.
-    this.#pinned = null; this.pointer = null; this.pinChanged();
+    this.#dropPin();
     if (this.store.state.hover?.touch) this.store.set({ hover: null }); else this.invalidate();
+  }
+  /** Let go of a finger's pin here; the pointer the pin set goes with it (left set, a table on a plate stayed over the chart after the finger had let go). */
+  #dropPin(): void { this.#pinned = null; this.pointer = null; this.pinChanged(); }
+  /**
+   * Take the page's reading for what a finger chose of this pane's own (the Depth pane's row it holds lit, pane-table.ts `holdTap`), as a pin here
+   * takes it: the reading another pane or the map holds goes, and a finger's pin there with it. A pin here stays. One reading on the page, so one
+   * Depth band lit (review of 74680393: a row tapped in one Depth pane lit beside another pane's pinned band).
+   */
+  protected takeReading(): void {
+    const hv = this.store.state.hover;
+    if (!hv || hv.source === this.#source) return;
+    for (const pane of timePanes) if (pane !== this && pane.#source === hv.source && pane.#pinned) pane.#dropPin();
+    this.store.set({ hover: null });
   }
   /**
    * Pin the pointer at `p` (plot coordinates) for what the pane itself answers there (a script's tag, past the plot): no time is pinned, and
@@ -806,16 +822,20 @@ export class DepthPane extends TimePane {
   protected override undrawn(): void { this.#lines = null; this.#table.clear(); this.#table.release(); this.#card.hide(); this.#lockAt = null; this.#zone = null; this.#shareZone(null); this.#placeLens(); this.#placeLock(); }
   /**
    * Share the band lit here with the map (`depthHover`), which shades where its money lies, or let go of it where this pane shared it: another
-   * Depth pane's is never let go of from here (each pane draws at its own times). The page is told only when the zone changed.
+   * Depth pane's is never let go of from here (each pane draws at its own times). The page is told only when the zone changed (depth-zone.ts `zoneAfter`).
    */
   #shareZone(zone: DepthZone | null): void {
-    const cur = this.store.state.depthHover;
-    if (zone === null ? cur === null || cur.pane !== this.paneSource : cur !== null && sameZone(cur, zone)) return;
-    this.store.set({ depthHover: zone });
+    const next = zoneAfter(this.store.state.depthHover, this.paneSource, zone);
+    if (next !== undefined) this.store.set({ depthHover: next });
   }
   protected override ownsPoint(x: number): boolean { return this.#table.owns(x, this.pointer); }
   protected override ownsPress(x: number): boolean { return this.#table.takesPress(x, this.pointer); }
-  protected override claimTap(p: Pt): boolean { return this.#table.tap(p); }
+  /** A finger's tap on a row: its band brought forward or put back, and the row held lit, which takes the page's reading (`takeReading`). */
+  protected override claimTap(p: Pt): boolean {
+    if (!this.#table.tap(p)) return false;
+    if (this.#table.pointed) this.takeReading();
+    return true;
+  }
   /** A finger's row lit by its tap goes when the finger pins, scrubs or lets go of a reading on the chart. */
   protected override pinChanged(): void { this.#table.release(); }
   #clickRow(row: number): void { const s = this.#settings(); this.#set({ focus: s.focus === row ? null : row }); }
@@ -1099,10 +1119,12 @@ export class DepthPane extends TimePane {
     // happens if you hover over the depth map directly, but from the summary table"), ahead of a reading a finger pinned on the chart, at the
     // moment the table reads, which the map shades from the column holding it (`litCol`: the pinned one; with no pin, or one past the newest
     // such as a tap in the empty strip the table stands in, the levels' newest snapshot's, the books now, or the newest column, as the table
-    // reads them there). The mouse is never over both: over the plot no row is lit.
+    // reads them there). The mouse is never over both: over the plot no row is lit. One pane on the page lights a band (`paneLit`): a row lit
+    // here goes once the reading is another pane's or the map's.
     const overPlot = pointed && hv!.source === this.paneSource && under >= 0 && hv!.y >= 0 && hv!.y <= ph;
-    const cell = settings.table ? this.#table.pointed : null, fromRow = cell ? rowBand(cell, rows[cell.row], top) : null;
-    const lit = this.#lit = fromRow ?? (overPlot ? bandUnder({ k, top, bid: dBid, ask: dAsk, mid, yOf }, under, hv!.y, this.#lit, ph > 320 ? 3 : 1.5) : null);
+    const { lit, fromRow } = paneLit({ table: this.#table, on: settings.table, own: this.paneSource, hover: hv, rows, top,
+      plot: () => overPlot ? bandUnder({ k, top, bid: dBid, ask: dAsk, mid, yOf }, under, hv!.y, this.#lit, ph > 320 ? 3 : 1.5) : null });
+    this.#lit = lit;
     const litCol = !fromRow ? under : liq ? (pointed && hv!.t < until ? under : lastX) : live ? nowX : readX;
     if (lit) this.#litPainter.paint(ctx, { look: 'terraces', palette: p, up: upInk, down: downInk, w: s.w, k, top, bid: dBid, ask: dAsk, xs, mid, yOf, pw, ph }, lit, this.dpr);
     // The take profits of the watched band: a dashed line in the text's ink each side (`TAKE_DASH`, their look everywhere), so they read apart

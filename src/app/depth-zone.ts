@@ -81,6 +81,16 @@ export function sameZone(a: DepthZone, b: DepthZone): boolean {
     && (na === nb || (!!na && !!nb && na.centre === nb.centre && na.strong === nb.strong));
 }
 
+/**
+ * The page's zone after a Depth pane drew (`zone`: the band it lit, or null), or undefined where it stays as it is: a pane lets go only of the zone
+ * it shared (each pane draws at its own times), and the page is told only when the zone changed (`sameZone`). With one band lit on the page
+ * (depth-look.ts `paneLit`), the pane that lights none never takes the map from the one that does, whichever draws first.
+ */
+export function zoneAfter(cur: DepthZone | null, pane: string, zone: DepthZone | null): DepthZone | null | undefined {
+  if (zone === null) return cur !== null && cur.pane === pane ? null : undefined;
+  return cur !== null && sameZone(cur, zone) ? undefined : zone;
+}
+
 /** Whether the page draws the zone at all (`?depthZone=off` does not). */
 export function depthZoneOn(search: string = typeof location === 'undefined' ? '' : location.search): boolean {
   return new URLSearchParams(search).get('depthZone') !== 'off';
