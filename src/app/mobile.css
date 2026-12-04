@@ -507,6 +507,13 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell { grid-column: auto; min-height: var(--ph-ctl-h, 32px); margin: 0 0 0 -1px; border-radius: 0; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell:first-child { margin-left: 0; border-radius: var(--radius) 0 0 var(--radius); }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+/* In one row each cell is as wide as its name, so the corner lock of a locked one (under the tiers) sat on the name's last letter: there a
+   locked cell gives the columns' mark up for the lock's own room at its right, and the row only narrows (launch rehearsal, 2026-12-04). */
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell.side.locked { padding-right: 12px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell.side.locked::before { display: none; }
+/* The text-mode frame has no mark to give up there (its wider letters drop it held sideways): its left padding gives the room instead
+   (measured in all twelve languages at 667 px: English, the longest, kept 6 px). */
+:root[data-frame="textmode"][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell.side.locked { padding-left: 2px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-what { grid-column: 1 / -1; grid-row: 2; justify-self: start; padding: 5px 0 5px var(--ph-edge); }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-what .liq-chip { min-height: var(--ph-ctl-h, 32px); }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta { grid-column: 1 / -1; grid-row: 2; justify-self: end; padding: 5px var(--ph-edge) 5px 0; }
