@@ -23,6 +23,11 @@ export interface MenuOptions {
   keepPanel?: boolean;
   /** A dropdown's list rather than a menu: at least as wide as what opened it, in the frame's list look (`.menu.list`). */
   list?: boolean;
+  /**
+   * A checklist: a click on a row with a switch (`checked` set) chooses it and leaves the menu open, for the next (the Lines menu, line-menu.ts);
+   * the caller ticks it with `check` once its choice is made. A row without one still closes it.
+   */
+  stays?: boolean;
 }
 export interface MenuHandlers {
   /** The pointer or keyboard is on an item (`id`), or has left the menu without choosing (`null`). */
@@ -38,7 +43,7 @@ export const closeMenus = (): void => { for (const close of [...opened]) close()
  * A list of choices that previews each one while the pointer or the arrow keys are on it and keeps the choice on click or Enter.
  * Leaving the menu, Escape, or a click elsewhere puts things back as they were.
  */
-export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], current: string, handlers: MenuHandlers, align: 'left' | 'right' = 'right', options: MenuOptions = {}): { close(): void } {
+export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], current: string, handlers: MenuHandlers, align: 'left' | 'right' = 'right', options: MenuOptions = {}): { close(): void; check(id: string, on: boolean): void } {
   if (!options.keepPanel) closePanel();
   let done = false, closed = false;
   const root = el('div', { class: 'menu', role: 'listbox' });
@@ -60,7 +65,7 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     // the pointer is, and a row the keys have left is not lit for the pointer still resting on it (the frames light the focused row).
     row.onpointerenter = () => { handlers.onPreview(item.id); if (!compactBar() && !row.disabled) row.focus({ preventScroll: true }); };
     row.onfocus = () => handlers.onPreview(item.id);
-    row.onclick = () => { done = true; handlers.onSelect(item.id); close(); };
+    row.onclick = () => { if (options.stays && item.checked !== undefined) { handlers.onSelect(item.id); return; } done = true; handlers.onSelect(item.id); close(); };
     root.append(row);
     rows.push(row);
   }
@@ -136,5 +141,9 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
   chosen?.focus({ preventScroll: true });
   // A list cut to the window (the theme list is taller than a short one) scrolls to the chosen row, so a person can see where they are.
   chosen?.scrollIntoView({ block: 'nearest' });
-  return { close };
+  const check = (id: string, on: boolean): void => {
+    const row = rows.find(r => r.dataset.id === id);
+    if (row) { row.classList.toggle('current', on); row.setAttribute('aria-selected', String(on)); }
+  };
+  return { close, check };
 }

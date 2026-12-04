@@ -881,6 +881,8 @@ async function main(): Promise<void> {
     else if (changed.has('oiReading') || changed.has('oiFine')) oi.invalidate();
     if (changed.has('oiChange') || changed.has('oiTable')) oi.settingsChanged();
     if (changed.has('lsTable')) ls.tableChanged();
+    // Lines hidden or shown again: drawing only (panes/line-isolate.ts), nothing is read again.
+    if (changed.has('hiddenLines')) { ls.invalidate(); funding.invalidate(); }
     // The minute readings NL/NS works candles out on are read while something shown uses them (`fineWant`), whatever the timeframe.
     if (['show', 'oiChange', 'delta', 'timeframe', 'oiParts', 'oiInstrument', 'fundingVenue'].some(k => changed.has(k as never))) void hub.loadOiFine();
     // A script that reads the change in open interest runs again once it lands, not at its next refresh.

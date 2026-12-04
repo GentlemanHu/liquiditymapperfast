@@ -27,7 +27,15 @@ export interface TableCell {
   bar?: number | undefined;
   /** The figure in the heavier face (a reading past the history's 95th percentile, or under its 5th). */
   bold?: boolean | undefined;
+  /**
+   * A row's name only: a box before it in its line's colour, filled while the line is drawn and hollow while it is hidden (line-isolate.ts), on
+   * the rows that show or hide a line with a click. Counted in the column's width.
+   */
+  box?: { color: string; on: boolean } | undefined;
 }
+
+/** The room a row name's box takes (`TableCell.box`): the box and the gap after it. */
+export const BOX_W = 13;
 
 export interface TableSpec {
   /** The column titles, the first over the rows' names (usually empty). */
@@ -248,7 +256,7 @@ const leaves = (room: TableRoom, height: number, lift: number): boolean => Math.
  */
 function rowsIn(measure: Measure, room: TableRoom, spec: PlaceSpec) {
   const k = spec.rows.length, n = spec.heads.length;
-  const widths = spec.heads.map((head, c) => Math.max(measure(head), ...spec.rows.map(row => measure(row[c]?.text ?? '', row[c]?.bold === true))));
+  const widths = spec.heads.map((head, c) => Math.max(measure(head), ...spec.rows.map(row => measure(row[c]?.text ?? '', row[c]?.bold === true) + (row[c]?.box ? BOX_W : 0))));
   const width = (cols: number): number => widths.slice(0, cols).reduce((a, b) => a + b, 0) + GAP * (cols - 1) + PAD * 2;
   const free = room.w - room.axisW - room.plotW;
   const rightEdge = room.w - room.axisW - 4;
@@ -352,7 +360,14 @@ export function paintTable(ctx: CanvasRenderingContext2D, p: TablePalette, at: T
   for (let j = 0; j < k; j++) {
     const y = at.first + j * at.rowH, row = spec.rows[j]!, mid = y + at.rowH / 2;
     if (j === spec.focus || j === hover) { ctx.fillStyle = p.text; ctx.globalAlpha = j === spec.focus ? 0.1 : 0.05; ctx.fillRect(at.left + 2, y, at.width - 4, at.rowH); ctx.globalAlpha = 1; }
-    ctx.textAlign = 'left'; ctx.fillStyle = row[0]!.color ?? (j === spec.focus ? p.text : p.muted); ctx.fillText(row[0]!.text, at.left + PAD, mid);
+    const box = row[0]!.box;
+    if (box) {
+      // Filled in the line's colour while it is drawn, an outline of it while it is hidden: the row's mark and its switch in one.
+      const s = 9, bx = Math.round(at.left + PAD) + 0.5, by = Math.round(mid - s / 2) + 0.5;
+      ctx.strokeStyle = box.color; ctx.lineWidth = 1;
+      if (box.on) { ctx.fillStyle = box.color; ctx.fillRect(bx - 0.5, by - 0.5, s, s); } else ctx.strokeRect(bx, by, s - 1, s - 1);
+    }
+    ctx.textAlign = 'left'; ctx.fillStyle = row[0]!.color ?? (j === spec.focus ? p.text : p.muted); ctx.fillText(row[0]!.text, at.left + PAD + (box ? BOX_W : 0), mid);
     ctx.textAlign = 'right';
     for (let c = 1; c < at.cols; c++) {
       const cell = row[c]!, base = ctx.font;
@@ -429,7 +444,12 @@ export class PaneTable {
   }
 
   /** No table this frame (a pane calls it before it draws, so that one it does not draw takes no pointer). */
-  clear(): void { this.#at = null; }
+  clear(): void { this.#drew = this.#at !== null; this.#at = null; }
+  /** Whether the frame before drew the table: a pane reads `hovered` for its lines before it draws the table again. */
+  #drew = false;
+
+  /** The row under a mouse pointer (lit as such), or -1: a pane whose rows are its lines brings that row's line forward (line-isolate.ts). */
+  get hovered(): number { return this.#at || this.#drew ? this.#hover : -1; }
 
   /**
    * Draw it where it fits; where it went, or null where it does not. The card's bold lines are measured in the font's heavier face. At rest its lines
