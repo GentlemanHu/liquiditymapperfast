@@ -464,7 +464,7 @@ export class LadderPane {
 
   #selects: { select: HTMLSelectElement; get: () => string }[] = [];
   #select(label: string, options: [string, string][], get: () => string, set: (v: string) => void): HTMLLabelElement {
-    const wrap = document.createElement('label'); wrap.className = 'ctl'; wrap.append(label);
+    const wrap = document.createElement('label'); wrap.className = 'ctl'; wrap.append(el('span', { class: 'cap', textContent: label }));
     const select = document.createElement('select'); this.#selects.push({ select, get });
     for (const [value, text] of options) select.append(new Option(text, value));
     select.value = get(); select.onchange = () => set(select.value);
