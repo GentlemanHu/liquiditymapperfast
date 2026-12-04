@@ -44,10 +44,17 @@ function asEnglish<T extends HTMLElement>(node: T): T {
   return node;
 }
 
+/** A command that may break after each slash, so the 440 px panel breaks the clone's address between its parts, not inside the name. */
+function commandCode(command: string): HTMLElement {
+  const code = asEnglish(el('code'));
+  command.split(/(?<=\/)/).forEach((part, i) => { if (i > 0) code.append(el('wbr')); code.append(part); });
+  return code;
+}
+
 /** Commands one to a line, each copied on its own: a block pasted whole runs on after a failed `cd` or build. */
 function commandList(commands: readonly string[], say: (text: string) => void): HTMLElement {
   return el('ol', { class: 'rl-commands' }, ...commands.map(command => {
-    const code = asEnglish(el('code', { textContent: command }));
+    const code = commandCode(command);
     const copy = el('button', { type: 'button', class: 'rl-copy', ariaLabel: t('Copy'), tip: t('Copy') });
     copy.onclick = () => {
       void copyText(command).then(ok => {
