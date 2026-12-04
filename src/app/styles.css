@@ -1,3 +1,8 @@
+/* A `:has()` before a selector's last part ends in a class, never in `*`, `:not(...)` or `:first-child` alone (2026-12-04, measured in Chrome 157 on
+   the 8787 page). Chrome keeps one list of what such rules point at, and restyles it under every element a `:has()` was tested on whenever anything
+   under that element changes: a pane's readout, a button's `hidden`. A class there restyles the few elements that have it; `> *` or `> :not(button)`
+   made it every element under `<main>` (900 of them, 10 to 39 ms each time, several times a second), the frames dropping every few seconds.
+   tests/app-css-has.test.mts holds the rule for every stylesheet. */
 :root {
   --bg: #fff; --panel: #fff; --text: #1b1d21; --muted: #7b8088; --line: #e7e9ec; --accent: #1b1d21;
   /* A drawn check mark (mask it in the colour of the text): a typed one looks as its font draws it. */
@@ -115,7 +120,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .toolbar.cockpit .deck-tools .deck-row > button { width: 100%; min-width: 0; justify-content: center; text-align: center; }
 .toolbar.cockpit .deck-tools .deck-row > button.install { position: relative; font-size: 0; padding: 0; }
 .toolbar.cockpit .deck-tools .deck-row > button.install::before { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%, -50%); background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5v11M7.5 10L12 14.5 16.5 10M4.5 15.5v4h15v-4'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5v11M7.5 10L12 14.5 16.5 10M4.5 15.5v4h15v-4'/%3E%3C/svg%3E") center / contain no-repeat; }
-.toolbar.cockpit .deck-tools-plus .deck-row:has(> button.install[hidden]) > :first-child:not(.plus-btn) { grid-column: 1 / 3; }
+.toolbar.cockpit .deck-tools-plus .deck-row:has(> button.install[hidden]) > .author-btn { grid-column: 1 / 3; }
 /* A monospaced face is wider: the text-mode bar a size smaller, so its decks fit as the others do. */
 html[data-frame="textmode"] .toolbar.cockpit { font-size: 10.5px; }
 html[data-frame="textmode"] .toolbar.cockpit :is(button, select) { padding: 2px 4px; }
@@ -200,6 +205,21 @@ html[data-layout="desktop"] .statusbar { display: flex; }
 .statusbar .status-controls button { padding: 0 6px; min-height: 20px; font-size: 11px; }
 .statusbar .status-controls .led-btn { padding-left: 18px; }
 .statusbar .status-controls .led-btn::before { left: 6px; }
+/* The Run locally button (run-local/button.ts): a drawn terminal and its word, or the terminal alone where the bar is too short for the word
+   beside every status word at its longest (decided when the layout changes, never when the data does). Its name stays its label and tip. */
+.run-local-btn { display: inline-flex; align-items: center; gap: 6px; }
+.run-local-btn::before {
+  content: ""; flex: none; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4.5' width='18' height='15' rx='2'/%3E%3Cpath d='M7.5 9.5l3 2.5-3 2.5M13 15h3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4.5' width='18' height='15' rx='2'/%3E%3Cpath d='M7.5 9.5l3 2.5-3 2.5M13 15h3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.run-local-btn.glyph { gap: 0; }
+.run-local-btn.glyph .run-local-word { display: none; }
+/* The bar's hidden copy that the button measures (StatusBar.widest): in the page for the moment of measuring, never painted or read aloud. Each
+   word is the widest of its forms, laid over each other in one cell. */
+.statusbar.status-measure { position: fixed; left: 0; top: 0; width: max-content; visibility: hidden; pointer-events: none; }
+.statusbar .status-forms { display: inline-grid; flex: none; }
+.statusbar .status-forms > * { grid-area: 1 / 1; }
 .chip.more-chip { color: var(--muted); border-style: dashed; }
 .toolbar .status { font-size: 11px; color: var(--muted); }
 .toolbar .status::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ask); margin-right: 6px; }
@@ -246,9 +266,12 @@ button.on { background: var(--text); color: var(--bg); border-color: var(--text)
    words are cut before any of the bar's own (they are its tip too), down to its mark, Reload and ✕, which a grid keeps whole (its words' column
    alone can shrink, to nothing). Kept whole itself it cut the venues and saving words to nothing at 800 px and pushed the theme button out of the
    window below about 790 px; shrinking as a flex box with no floor, it cut its own Reload at 1,100 px in French. Its floor is not nothing: below
-   about 800 px a long language's Reload still pushes the bar's end out while it shows (Russian at 768 px by about 20 px), its ✕ in reach. */
+   about 800 px a long language's Reload still pushes the bar's end out while it shows (Russian at 768 px by about 20 px), its ✕ in reach.
+   Its shrink is a million to the words' 1: flex shares a shortage by shrink times width, and any share at all puts an ellipsis on a word,
+   so at 20, and still at 1,000, the venues, recording, saving and source words lost a pixel or more while the notice still showed most of
+   its own (measured in four languages and three frames, 2026-12-04); now they shrink only once it is down to its mark, Reload and ✕. */
 .statusbar .status-notices { display: contents; }
-.statusbar .update-notice { flex: 0 20 auto; display: inline-grid; grid-template-columns: auto minmax(0, max-content) auto auto; align-items: center; column-gap: 6px; min-height: 20px; padding: 0 2px 0 6px; border: 1px solid color-mix(in srgb, var(--ui) 45%, var(--line)); border-radius: var(--radius); background: color-mix(in srgb, var(--ui) 12%, var(--panel)); color: var(--text); white-space: nowrap; }
+.statusbar .update-notice { flex: 0 1000000 auto; display: inline-grid; grid-template-columns: auto minmax(0, max-content) auto auto; align-items: center; column-gap: 6px; min-height: 20px; padding: 0 2px 0 6px; border: 1px solid color-mix(in srgb, var(--ui) 45%, var(--line)); border-radius: var(--radius); background: color-mix(in srgb, var(--ui) 12%, var(--panel)); color: var(--text); white-space: nowrap; }
 .statusbar .update-notice[hidden] { display: none; }
 .statusbar .update-notice .update-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .statusbar .update-notice .notice-mark { width: 12px; height: 12px; }
@@ -452,15 +475,16 @@ html[data-layout="desktop"] .pane.heat .map-tools.compact :is(.map-select, .map-
 .cvd-wrap canvas { position: absolute; left: 0; top: 0; display: block; }
 .cvd-wrap canvas.cvd-flash, .cvd-wrap canvas.cvd-line { pointer-events: none; }
 .pane.cvd .cvd-span-select, .pane.cvd .cvd-seg[hidden] { display: none; }
-/* The flow column's views (panes/cvd-pane.ts): the name is a tab for each (Flow, Tape, Sizes), lit like the chosen timeframe. Where the
-   header's tools no longer fit beside them (#fitName: `narrow`, then `narrower`) the tabs draw tighter before the tools take a line of
-   their own: the third tab (2026-11-25) cost Italian's header a third row at the column's 200 px least. */
+/* The flow column's views (panes/cvd-pane.ts): the name is a tab for each (By venue, By size, Tape), lit like the chosen timeframe. Where
+   the header's tools no longer fit beside them (#fitName: `narrow`, then `narrower`) the tabs take their short names (Venue, Size, Tape) and
+   then draw tighter before the tools take a line of their own: the third tab (2026-11-25) cost Italian's header a third row at the column's
+   200 px least. */
 .pane-head strong.cvd-views { display: inline-flex; font-size: 11.5px; }
 .cvd-views .cvd-view { padding: 1px 7px; font-weight: 650; white-space: nowrap; }
 .pane.cvd.narrow .cvd-views .cvd-view { padding-left: 4px; padding-right: 4px; }
 .pane.cvd.narrower .cvd-views .cvd-view { padding-left: 2px; padding-right: 2px; }
-.cvd-views .cvd-view .short, .pane.cvd.narrow .cvd-views .cvd-view[data-view="trades"] .long { display: none; }
-.pane.cvd.narrow .cvd-views .cvd-view[data-view="trades"] .short { display: inline; }
+.cvd-views .cvd-view .short, .pane.cvd.narrow .cvd-views .cvd-view .long { display: none; }
+.pane.cvd.narrow .cvd-views .cvd-view .short { display: inline; }
 html[data-layout="desktop"] .side-head > strong.cvd-views { max-width: none; overflow: visible; flex: 0 0 auto; }
 /* Trades (panes/trades-view.ts): the two menus and the status, then the list (blocks of time or each order) and, when the column is wide,
    the inspector beside it (the list keeps 367 px). The inspector is page elements: it wraps in every language. */
@@ -662,7 +686,9 @@ pre.fatal { position: fixed; inset: 20px; color: var(--ask); white-space: pre-wr
 /* A panel sized by its lower corners (ui.ts): its body takes the height, and a field marked to fill (a script's text) the room left in it. */
 .panel.sized .panel-body { flex: 1 1 auto; }
 .panel.sized .panel-body:has(> [data-fill]) { display: flex; flex-direction: column; }
-.panel.sized .panel-body:has(> [data-fill]) > * { flex: 0 0 auto; }
+/* Every child of such a body keeps its size, the filling field aside; written without `:has()` because `flex` counts only inside a flex container,
+   which the body is only with a field to fill (see the note on `:has()` at the top). */
+.panel.sized .panel-body > * { flex: 0 0 auto; }
 .panel.sized .panel-body > [data-fill] { flex: 1 0 220px; resize: none; }
 .panel-grip { position: absolute; bottom: 0; z-index: 1; width: 18px; height: 18px; touch-action: none; opacity: .75; }
 .panel-grip.right { right: 0; cursor: nwse-resize; background: linear-gradient(135deg, transparent 0 58%, var(--muted) 58% 63%, transparent 63% 74%, var(--muted) 74% 79%, transparent 79%); }
@@ -1016,6 +1042,50 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .panel-body { overflow-y: auto; padding: 2px 14px 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; min-height: 0; }
 .panel h4 { margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 10px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
 .panel-note { margin: 8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+/* The Run locally panel (run-local/panel.ts): what a copy at home adds, the prompt for an AI assistant shown in a box that scrolls, its Copy,
+   then By hand and the layouts folded under their titles, and the guide and the code at the foot. */
+.panel .rl-lead { margin: 10px 0 10px; font-size: 12.5px; line-height: 1.45; }
+.panel .rl-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11.5px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.panel .rl-table :is(th, td) { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
+.panel .rl-table thead th { padding-top: 0; font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.panel .rl-table thead th:first-child { width: 34%; }
+.panel .rl-table tbody th { color: var(--muted); }
+.panel .rl-table :is(thead th, td):last-child { color: var(--text); font-weight: 650; }
+.panel .rl-say { margin: 0 0 6px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.panel .rl-prompt, .panel .rl-commands code { font: 11px/1.5 ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace; color: var(--text); background: color-mix(in srgb, var(--text) 4%, var(--panel)); border: 1px solid var(--line); border-radius: var(--radius); }
+.panel .rl-prompt { display: block; box-sizing: border-box; width: 100%; min-height: 64px; margin: 0 0 8px; padding: 7px 9px; resize: vertical; white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.panel .rl-prompt:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
+.panel .rl-copy-row { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+.panel .rl-why { flex: 1 1 180px; min-width: 0; color: var(--muted); font-size: 11px; line-height: 1.35; }
+/* Copy for AI is the panel's one main action: filled with the accent, as the Tour's button is. A drawn mark before its word turns from two
+   sheets into a tick for a moment after it copied, in the same room (nothing moves). */
+.panel button.rl-copy-prompt { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); font-weight: 600; }
+.panel button.rl-copy-prompt:hover { background: color-mix(in srgb, var(--ui) 86%, var(--text)); border-color: color-mix(in srgb, var(--ui) 86%, var(--text)); }
+:is(.panel .rl-copy-prompt, .panel .rl-copy)::before {
+  content: ""; flex: none; width: 12px; height: 12px; background: currentColor;
+  -webkit-mask: var(--rl-mark) center / contain no-repeat; mask: var(--rl-mark) center / contain no-repeat;
+  --rl-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8.5' y='8.5' width='11.5' height='11.5' rx='2'/%3E%3Cpath d='M15.5 8.5V5.5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3'/%3E%3C/svg%3E");
+}
+:is(.panel .rl-copy-prompt, .panel .rl-copy).done::before { --rl-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+.panel .rl-status[hidden] { display: none; }
+/* By hand and the layouts: a title that opens what is under it (the panel is placed again, it grows up from the bar). */
+.panel .rl-more { margin-top: 12px; border-top: 1px solid var(--line); }
+.panel .rl-more > summary { display: flex; align-items: center; gap: 7px; padding: 8px 0 2px; cursor: pointer; list-style: none; font-size: 12px; font-weight: 600; color: var(--text); }
+.panel .rl-more > summary::-webkit-details-marker { display: none; }
+.panel .rl-more > summary::before { content: ""; flex: none; width: 0; height: 0; border: 4px solid transparent; border-left: 5px solid currentColor; border-right-width: 0; transition: transform .12s ease; }
+.panel .rl-more[open] > summary::before { transform: rotate(90deg); }
+.panel .rl-more > summary:hover { color: var(--ui); }
+.panel .rl-more-body { padding: 0 0 2px 12px; }
+.panel .rl-more-body > .panel-note:first-child { margin-top: 4px; }
+.panel .rl-commands { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; counter-reset: rl-step; }
+.panel .rl-commands li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 6px; counter-increment: rl-step; }
+.panel .rl-commands li::before { content: counter(rl-step); color: var(--muted); font-size: 10px; text-align: right; font-variant-numeric: tabular-nums; }
+.panel .rl-commands code { display: block; padding: 3px 7px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.panel button.rl-copy { display: grid; place-items: center; width: 26px; height: 22px; padding: 0; color: var(--muted); }
+.panel button.rl-copy:hover { color: var(--text); }
+.panel .rl-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11px; }
+.panel .rl-foot a { color: var(--muted); }
+.panel .rl-foot a:hover { color: var(--text); }
 /* The Depth pane's own bands (lower-panes.ts `#openEdit`): the typed list, why it cannot be used, and Apply under it. */
 .panel-body input.depth-bands-input { width: 100%; margin: 8px 0 0; box-sizing: border-box; font-variant-numeric: tabular-nums; }
 .panel-note.depth-band-error { color: var(--ask); }

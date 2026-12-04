@@ -13,6 +13,7 @@ import type { ColumnsFrame } from '../../shared/columns.ts';
 import type { LevelsFrame } from '../wire.ts';
 import type { Coin } from '../../shared/coins.ts';
 import type { CoverageAnswer, CoverageMetric } from '../../shared/coverage.ts';
+import type { MemoryClass } from '../history-window.ts';
 
 /** What the page asks the feeds worker for; each has an answer of the type in `RpcResult`. */
 export type RpcCall =
@@ -45,9 +46,9 @@ export type FeedsIn =
   /**
    * Start the engine on this coin with these venues (null: the recommended set); `persist` keeps recordings in this browser (IndexedDB),
    * in `database`, with `lock` held by the one tab that writes them; `history` is where the recorded history is read, `historyHours` how
-   * many of its latest hours (app/history-window.ts).
+   * many of its latest hours, `memory` the device's class, which bounds what it reads of them and of its own recordings (app/history-window.ts).
    */
-  | { type: 'init'; selected: string[] | null; known: string[] | null; persist: boolean; coin: Coin; tier: number; database: string; lock: string; history: string; historyHours: number }
+  | { type: 'init'; selected: string[] | null; known: string[] | null; persist: boolean; coin: Coin; tier: number; database: string; lock: string; history: string; historyHours: number; memory: MemoryClass }
   | { type: 'select'; selected: string[] }
   /** The page is going away: write what has not been saved. */
   | { type: 'flush' }

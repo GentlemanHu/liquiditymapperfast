@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLATE_REST_PLOT, PLATE_REST_SHARE, PaneTable, REST_HOLD_MS, REST_STAND_MS, restLift, headed, paintTable, placeTable, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, type TableCell, type TableRoom, type TableSpec } from '../src/app/panes/pane-table.ts';
+import { PLATE_REST_PLOT, PLATE_REST_SHARE, PaneTable, REST_HOLD_MS, measureOn, REST_STAND_MS, restLift, headed, paintTable, placeTable, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, type TableCell, type TableRoom, type TableSpec } from '../src/app/panes/pane-table.ts';
 import { fundingAt, type FundingNow, type FundingRow } from '../src/app/funding.ts';
 import { fundingAllCardLines, fundingAllNow, fundingCardLines, fundingTableRows } from '../src/app/panes/funding-pane.ts';
 import { lsCardLines, lsRatioCell, lsTableRows } from '../src/app/panes/ls-pane.ts';
@@ -966,4 +966,19 @@ test('plateTopX pushes a plate down only when it reaches a top-left control, and
   assert.equal(table.owns(at.left + 3, { y: at.first + 2 }), true, 'hit testing ready synchronously');
   deferred!();
   assert.ok(painted > 0, 'painted when deferred callback runs');
+});
+
+test('a table measures each text once a font: a bold one without changing the font again, the font left as it was (2026-12-04)', () => {
+  const asked: string[] = [];
+  const ctx = { font: '11px ui-sans-serif, system-ui, sans-serif', measureText(text: string) { asked.push(`${this.font}|${text}`); return { width: text.length * (this.font.startsWith('600') ? 7 : 6) }; } };
+  const measure = measureOn(ctx as unknown as CanvasRenderingContext2D);
+  assert.equal(measure('Bids'), 24); assert.equal(measure('Bids', true), 28);
+  assert.equal(measure('Bids'), 24); assert.equal(measure('Bids', true), 28);
+  assert.equal(ctx.font, '11px ui-sans-serif, system-ui, sans-serif', 'the font as it was');
+  assert.deepEqual(asked, ['11px ui-sans-serif, system-ui, sans-serif|Bids', '600 11px ui-sans-serif, system-ui, sans-serif|Bids'], 'each measured once');
+  // Another canvas in the same font reads what was measured; another font measures afresh.
+  const other = measureOn(ctx as unknown as CanvasRenderingContext2D);
+  assert.equal(other('Bids'), 24); assert.equal(asked.length, 2);
+  ctx.font = '10px ui-monospace, monospace';
+  assert.equal(measureOn(ctx as unknown as CanvasRenderingContext2D)('Bids'), 24); assert.equal(asked.length, 3);
 });

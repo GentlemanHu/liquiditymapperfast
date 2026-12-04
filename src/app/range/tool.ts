@@ -11,11 +11,15 @@ import { gridStepFor } from '../../shared/grid.ts';
 import { t } from '../i18n.ts';
 import { MINUTE, draftOf, follow, inReplay, refreshMs, rowStep, snap, type RangePane, type RangeSelection } from './selection.ts';
 import type { RangeProvider } from './provider.ts';
+import { paneFrames } from '../panes/pane-frames.ts';
 import { priceOf, pricePieces, rangeLines, type RangeInput, type RangeLine } from './stats.ts';
 import { venueMark } from '../venue-marks.ts';
 import { scaledUsd } from '../coin.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
 import type { Box } from '../placement.ts';
+
+/** The most frames past two that a pane's summary waits for the panes' turns to draw it (`paneLater`). */
+const PANE_LATE_FRAMES = 10;
 
 /**
  * The panel's lines, kept as elements: a line is built again only when what it says changes, and the list is put in order only when the
@@ -232,11 +236,20 @@ export class RangeTool {
   #paneLater = 0;
   /**
    * What a pane stands for may have changed before it drew again (its scripts edited, the timeframe changed): its summary is drawn again
-   * after its next drawing, two frames on (once however often it is asked meanwhile).
+   * after its next drawing, two frames on, or later while the panes' turns still hold drawings (pane-frames.ts: a pane can draw a few frames
+   * late), at most `PANE_LATE_FRAMES` more (once however often it is asked meanwhile).
    */
   paneLater(): void {
     if (this.#paneLater || this.#context === 'map') return;
-    this.#paneLater = requestAnimationFrame(() => { this.#paneLater = requestAnimationFrame(() => { this.#paneLater = 0; this.#paneSoon(); }); });
+    let frames = 0;
+    const next = (): void => {
+      this.#paneLater = requestAnimationFrame(() => {
+        frames++;
+        if (frames < 2 || (frames < 2 + PANE_LATE_FRAMES && paneFrames.busy())) { next(); return; }
+        this.#paneLater = 0; this.#paneSoon();
+      });
+    };
+    next();
   }
 
   /** Show the map's summary or a pane's, for the selection as it is: the map's is gathered when it is first shown for this selection. */

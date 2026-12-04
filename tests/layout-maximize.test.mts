@@ -82,7 +82,8 @@ test('panes covered by a maximized one draw nothing and put their cards away, bu
   // Read from the source: the cards are top-layer popovers, drawn they floated over the maximized chart (review r1); Delta's drawing works
   // out the CVD divergences the map draws (review r2).
   const lower = fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8');
-  assert.match(lower, /invalidate\(\): void \{ if \(!this\.#frame && !this\.#hidden && !this\.#covered\)/);
+  assert.match(lower, /invalidate\(urgent = false\): void \{ if \(!this\.#hidden && !this\.#covered\) paneFrames\.request\(this\.#job, urgent\); \}/);
+  assert.match(lower, /this\.#covered = on;\r?\n\s+if \(!on\) \{ this\.invalidate\(\); return; \}\r?\n\s+this\.#endPan\(\);\r?\n\s+paneFrames\.cancel\(this\.#job\);/, 'a drawing asked for before it was covered is let go');
   assert.match(lower, /if \(this\.#pinned\) this\.#unpin\(\);\r?\n\s+this\.undrawn\(\);/);
   const main = fs.readFileSync('src/app/main.ts', 'utf8');
   assert.match(main, /const covers = \{ bars, sizes, depth, oi, delta, ls, funding, lt, script \} as const;/);

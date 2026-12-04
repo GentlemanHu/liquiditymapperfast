@@ -91,8 +91,10 @@ import './chrome.css';
 import { t } from './i18n.ts';
 import { plus } from './plus/pass.ts';
 import { useMarkets } from './venue-marks.ts';
-import { historyHours, isHandheldPhone, savesData, type PhoneHistory } from './history-window.ts';
+import { historyHours, isHandheldPhone, isTablet, memoryClass, savesData, type PhoneHistory } from './history-window.ts';
 import { useBinanceRoutes } from '../shared/binance-routes.ts';
+import { fileHost, fromLocalServer } from './served.ts';
+import { RunLocalButton } from './run-local/button.ts';
 
 /** True when the page is being served by the local server (its state endpoint answers with JSON on this very origin). */
 async function serverAnswers(): Promise<boolean> {
@@ -115,9 +117,6 @@ function priceLook(state: Pick<AppState, 'marketId' | 'seriesInstrument' | 'cand
   };
 }
 
-/** A host that only serves files (GitHub Pages, Cloudflare Pages): no server answers there, so it is not asked (a round trip of every start, ~0.2 s). */
-const fileHost = (): boolean => /(?:\.github\.io|\.pages\.dev|(?:^|\.)liquiditymapper\.com)$/.test(location.hostname);
-
 /**
  * Where the data comes from. A static host (GitHub Pages, any file server) has no server behind it, so the page reads the exchanges
  * itself in a worker. Served by the local server, the page uses that server and its recorded history instead. `?source=browser` or
@@ -127,9 +126,11 @@ const fileHost = (): boolean => /(?:\.github\.io|\.pages\.dev|(?:^|\.)liquiditym
 async function chooseSource(params: URLSearchParams, choice: CoinChoice, phoneHistory: PhoneHistory): Promise<DataSource> {
   const wanted = params.get('source');
   if (choice.coin.coin === 'BTC' && (wanted === 'server' || (wanted !== 'browser' && !fileHost() && await serverAnswers()))) return new ServerSource();
-  // A phone in the hand reads a few hours of the recorded history, not the day (app/history-window.ts).
+  // A phone in the hand reads a few hours of the recorded history, not the day, and a phone or a tablet no more of it, or of its own
+  // recordings, than its memory holds (app/history-window.ts).
   const historyHoursToRead = historyHours(isHandheldPhone(), phoneHistory, savesData(), compactBar());
-  return new BrowserSource(new Worker(new URL('./browser/feeds.worker.ts', import.meta.url), { type: 'module' }), { persist: params.get('persist') !== '0', coin: choice.coin, tier: choice.tier, historyHours: historyHoursToRead });
+  const memory = memoryClass(isHandheldPhone(), isTablet());
+  return new BrowserSource(new Worker(new URL('./browser/feeds.worker.ts', import.meta.url), { type: 'module' }), { persist: params.get('persist') !== '0', coin: choice.coin, tier: choice.tier, historyHours: historyHoursToRead, memory });
 }
 
 async function main(): Promise<void> {
@@ -178,7 +179,9 @@ async function main(): Promise<void> {
   // The bar along the bottom (desktop only): connection, venues live, price age, recording, data source, language and theme.
   const statusbar = new StatusBar(source.kind);
   app.append(toolbar.root, main, dock.root, statusbar.root);
-  toolbar.hostStatusControls(statusbar.controls, statusbar.notices);
+  // Run locally, the status bar's first button: set up the recorder on one's own computer, or update the copy this page comes from.
+  const runLocal = new RunLocalButton(statusbar, fromLocalServer(), anchor => toolbar.openBackup(anchor));
+  toolbar.hostStatusControls(statusbar.controls, statusbar.notices, runLocal.root);
   toolbar.setCollapsed(store.state.barCollapsed);
   source.venues.watch?.(entries => statusbar.setVenues(entries));
   const showStatus = (): void => statusbar.update(store.state, hub.recordedSince, source.kind === 'server' ? 'server' : source.saving?.(Date.now()) ?? 'starting');
@@ -273,7 +276,8 @@ async function main(): Promise<void> {
     { id: 'script', root: script.root, height: 220, min: 60, head: script.header, closeLabel: t('Switch off the scripts in this panel (they stay in Scripts…)') },
   ];
   const arrange = new Layout(main, chart, { left: flowCol, right: side }, strip, [
-    { id: 'cvd', root: cvd.root, head: cvd.controls, title: t('Flow'), views: [{ id: 'flow', title: t('Flow') }, { id: 'trades', title: t('Tape') }, { id: 'sizes', title: t('Sizes') }] },
+    // The folded column's strip stands alone, so its tabs name the column (Flow by venue, Flow by size: 2026-12-04); the header's keys sit under it.
+    { id: 'cvd', root: cvd.root, head: cvd.controls, title: t('Flow'), views: [{ id: 'flow', title: t('Flow by venue') }, { id: 'sizes', title: t('Flow by size') }, { id: 'trades', title: t('Tape') }] },
     { id: 'book', root: ladder.root, head: ladder.controls, title: t('Order Book') },
   ]);
   // What the person does to the layout (layouts/actions.ts): the layouts panel, a pane's close button and the edge tab of a closed side pane (the Panels row in the top bar flips the same switches).
@@ -356,7 +360,9 @@ async function main(): Promise<void> {
   const covered = (id: string | null, pid: string): boolean => id !== null && id !== pid && !(pid === 'delta' && id === 'heat');
   arrange.onMaximized = id => { for (const [pid, pane] of Object.entries(covers)) pane.cover(covered(id, pid)); for (const [n, pane] of depthCopies) pane.cover(covered(id, depthCopyId(n))); if (id === 'heat') delta.dismiss(); syncMapMax(); heat.invalidate(); lower(); };
   toolbar.layouts = layouts;
-  const lower = () => { for (const d of depthAll()) d.invalidate(); oi.invalidate(); delta.invalidate(); ls.invalidate(); funding.invalidate(); lt.invalidate(); bars.invalidate(); sizes.invalidate(); script.invalidate(); cvd.followMap(); };
+  // `urgent`: every pane at the next frame (the map's window moved by a hand); otherwise in the panes' turns (pane-frames.ts), so the map's own
+  // drawing, six or more times a second, no longer makes one frame draw every pane under it.
+  const lower = (urgent = false) => { for (const d of depthAll()) d.invalidate(urgent); oi.invalidate(urgent); delta.invalidate(urgent); ls.invalidate(urgent); funding.invalidate(urgent); lt.invalidate(urgent); bars.invalidate(urgent); sizes.invalidate(urgent); script.invalidate(urgent); cvd.followMap(); };
   // Replay: the map's candle under way is rebuilt from the flow, so flow arriving while paused redraws it too (live, the map has its own pace).
   // The volume profile along the top of the map draws traded volume from the flow too: history that has landed redraws it (a live second
   // does not, `loads`; the map is drawn several times a second while frames come anyway), with the Delta pane hidden as well.
@@ -365,7 +371,7 @@ async function main(): Promise<void> {
   hub.onFlowChanged = () => { cvd.invalidate(); delta.invalidate(); script.refresh(); const landed = stripLoads !== hub.flow.loads; stripLoads = hub.flow.loads; if (replaying() || (landed && topShown(store.state))) heat.invalidate(); hub.refreshOiMarkets(); };
   // A finger, a mouse drag or the wheel on a pane under the map moves the time axis it shares with the map.
   for (const pane of [depth, oi, delta, ls, funding, lt, bars, sizes, script]) pane.useTimeGestures(heat.timeGestures(), (x, width, e) => heat.timeWheel(x, width, e));
-  heat.onFrame = lower; heat.onView = lower;
+  heat.onFrame = () => lower(); heat.onView = () => lower(true);
   heat.onTopProfile = () => toolbar.openTradedPanel();
   heat.onArrangedChange = () => toolbar.refreshTradedPanel();
   // The panel says what of the profiles has no room, in the room the map had when it was last drawn.
@@ -563,7 +569,7 @@ async function main(): Promise<void> {
   // A phone shows one tab at a time: the flow column shows only on the Flow tab (its lines) and the Tape tab (its list), and draws nothing and
   // asks nothing behind another. Its view is the tab's, never the saved one.
   cvd.covered = () => isPhone() && !(dock.tab === 'flow' || tapeList());
-  // A phone's Tape tab is the Tape; its Flow tab is Flow or Sizes, as its two keys choose (`phoneFlow`; Karl, 2026-11-29).
+  // A phone's Tape tab is the Tape; its Flow tab is By venue or By size, as its two keys choose (`phoneFlow`; Karl, 2026-11-29).
   cvd.phoneView = () => isPhone() ? (dock.tab === 'candle' ? 'trades' : store.state.phoneFlow) : null;
   // The stylesheet shows the Tape tab's list or chart by `main[data-tape]`; the top bar's switch shows on that tab alone.
   const syncTapeTab = (): void => { main.dataset.tape = store.state.phoneTape; toolbar.setTapeView(isPhone() && dock.tab === 'candle' ? store.state.phoneTape : null); };

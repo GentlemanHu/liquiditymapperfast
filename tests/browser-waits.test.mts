@@ -34,7 +34,7 @@ test('the worker waits as waitOf says, notes a load answered from the newest rec
   assert.match(worker, /since: run\.heldSince\(call\.ids, CONTIGUOUS_GAP_MS\), \.\.\.\(preview \? \{ preview \} : \{\}\) \}/, 'and its frame says so');
   assert.match(worker, /post\(\{ type: 'history', [^}]*\.\.\.\(columnsEarly \? \{ columnsEarly: true \} : \{\}\) \}\)/, 'the page is told, to ask again');
   assert.match(worker, /if \(next\.preview\(\{ load: \(\) => columns \}\)\) previewIn\(\);/, 'only newest minutes that hold something answer the map');
-  assert.match(worker, /openRecordings\(database, Date\.now\(\) - BROWSER_RETENTION_MS, \(\) => recording, events, \{ since: Date\.now\(\) - PREVIEW_MS, take: newest \}\)/);
+  assert.match(worker, /openRecordings\(database, opened - BROWSER_RETENTION_MS, \(\) => recording, events, \{ since: opened - PREVIEW_MS, take: newest \}, limit\)/);
 });
 
 test('the newest hours read first hold the window the map opens on before the history, with the reach its load asks for', () => {

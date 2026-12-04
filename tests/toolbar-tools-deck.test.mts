@@ -27,7 +27,7 @@ test('the first row gives each name its own width, the second is halves, and the
 test('the Plus layout keeps its own columns, and no rule of the free layout reaches it', () => {
   assert.match(rule('.toolbar.cockpit .deck-tools-plus .deck-row'), /grid-template-columns: minmax\(0, 1fr\) 24px 24px;/);
   assert.match(rule('.toolbar.cockpit .deck-tools-plus .deck-row:first-of-type'), /grid-template-columns: auto minmax\(0, 1fr\);/);
-  assert.match(rule('.toolbar.cockpit .deck-tools-plus .deck-row:has(> button.install[hidden]) > :first-child:not(.plus-btn)'), /grid-column: 1 \/ 3;/);
+  assert.match(rule('.toolbar.cockpit .deck-tools-plus .deck-row:has(> button.install[hidden]) > .author-btn'), /grid-column: 1 \/ 3;/, 'the Author, by its class: a `:has()` rule ends in a class (app-css-has.test.mts)');
   const placing = css.split('\n').filter(line => /^(:root\S* )?\.toolbar\.cockpit \.deck-tools\b[^{]*\.deck-row[^{]*\{[^}]*(grid-template-columns|grid-column|padding)/.test(line));
   // The marks' own boxes (no sides: icons) are the same in both layouts; every other rule that places the rows names its layout.
   const scoped = placing.filter(line => !line.startsWith('.toolbar.cockpit .deck-tools .deck-row > button'));

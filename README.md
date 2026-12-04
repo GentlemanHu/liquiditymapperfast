@@ -34,11 +34,13 @@ hours before you arrived, and the flow, liquidations and open interest of BTC an
 Hyperliquid's BTC liquidation levels. **Plus**, an optional paid part, pays for them. It opens the levels' history
 older than a week, the levels of profitable traders, and stop and take-profit levels; everything else is free.
 
-On your own computer, the page can also use a local server that records up to a week of history to SQLite and serves the page.
+On your own computer, the page can also use a local server that records up to a week of history to SQLite and serves the page:
+**Run locally** in the page's bottom bar gives you a prompt that has your AI assistant set it up, and
+[docs/run-locally.md](docs/run-locally.md) has the steps by hand.
 
 ## Run it yourself
 
-You need Node.js 22.5 or later.
+You need Node.js 22.13 or later on the 22 line, or 23.4 or later (the current LTS is best).
 
 ```bash
 git clone https://github.com/Karlheinzniebuhr/LiquidityMapperFast.git
@@ -46,6 +48,7 @@ cd LiquidityMapperFast
 npm install
 npm run dev:client   # the page alone, reading the exchanges from your browser: http://localhost:5173
 npm run dev          # builds, then starts the local server (it keeps a week of history once it runs): http://127.0.0.1:8787
+npm run live         # starts the built server again, without building
 ```
 
 `npm test` runs the tests and `npm run build:site` builds the static site into `dist/`.

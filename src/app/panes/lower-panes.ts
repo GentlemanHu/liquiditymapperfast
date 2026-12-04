@@ -35,7 +35,7 @@ import { FREE_DAYS, FREE_PASS, freeFrom, plusFree, plusOnSale } from '../plus/co
 import { plus } from '../plus/pass.ts';
 import { togglePlus } from '../plus/panel.ts';
 import type { StatOptions } from '../stat-options.ts';
-import { el } from '../dom.ts';
+import { el, setHidden } from '../dom.ts';
 import { addTune, settingsIcon, type Tune } from '../pane-tune.ts';
 import { PaneTable, headed, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, tableRowCap, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { isPhone } from '../device.ts';
@@ -74,6 +74,7 @@ import type { BarsPaneHeld } from '../range/bars-lines.ts';
 import type { Bar } from './footprint.ts';
 import { ltHeldKey, type LtPaneHeld } from '../range/lt-lines.ts';
 import { depthHeldKey, type DepthPaneHeld } from '../range/depth-lines.ts';
+import { HAND_MS, paneFrames, type PaneJob } from './pane-frames.ts';
 
 /**
  * Header readouts are rewritten on every pointer move by every pane. Assigning the text a node already has still re-parses it and
@@ -109,7 +110,7 @@ export abstract class TimePane {
     this.#covered = on;
     if (!on) { this.invalidate(); return; }
     this.#endPan();
-    if (this.#frame) { cancelAnimationFrame(this.#frame); this.#frame = 0; }
+    paneFrames.cancel(this.#job);
     if (this.#pinned) this.#unpin();
     this.undrawn();
   }
@@ -123,7 +124,7 @@ export abstract class TimePane {
    */
   protected dispose(): void {
     this.#covered = true; this.#endPan();
-    if (this.#frame) { cancelAnimationFrame(this.#frame); this.#frame = 0; }
+    paneFrames.cancel(this.#job);
     if (this.#pinned) this.#unpin();
     this.undrawn();
     this.#resizer.disconnect(); unsharpen(this.#sharp);
@@ -131,7 +132,8 @@ export abstract class TimePane {
   }
   get #left(): number { return leftGutter(this.store.state); }
   protected palette = PALETTES.light!;
-  #frame = 0;
+  /** Its drawing in the panes' turns (pane-frames.ts): ahead of the others while the hand moves on it. */
+  readonly #job: PaneJob = { run: () => this.#prepare(), first: () => this.#pointer !== null && performance.now() - this.#handAt < HAND_MS };
   /** What the map does with a gesture on the time axis these panes share with it (set by `useTimeGestures`). */
   #time: ReturnType<HeatPane['timeGestures']> | null = null;
   /** What the map does with a wheel turn over a pane: it zooms the time axis they share (set by `useTimeGestures`). */
@@ -147,7 +149,11 @@ export abstract class TimePane {
   readonly #sharp: { resize(): void; paint(): void };
   readonly #resizer: ResizeObserver;
   /** Where the pointer (or the pinned finger) is, in the page, for a popup that is a page element rather than canvas drawing. */
-  protected pointer: { x: number; y: number } | null = null;
+  #pointer: { x: number; y: number } | null = null;
+  /** When the hand last moved here (pointed, pinned or left): its drawings go first in the panes' turns for `HAND_MS` after (pane-frames.ts). */
+  #handAt = -Infinity;
+  protected get pointer(): { x: number; y: number } | null { return this.#pointer; }
+  protected set pointer(p: { x: number; y: number } | null) { this.#pointer = p; this.#handAt = performance.now(); }
   /** The Range tool (set by the page), and a stretch of time being selected here: where the drag began, and where a finger last was. */
   #range: RangeTool | null = null;
   #selecting: { x: number; id: number } | null = null;
@@ -319,11 +325,12 @@ export abstract class TimePane {
   get plotW(): number { return Math.max(1, this.w - gutter(this.store.state)); }
   setPalette(name: string): void { this.palette = paletteOf(name); this.invalidate(); }
   /**
-   * Draw again at the next frame, unless the canvas has no width: a pane not on screen asks for nothing (on a phone the panes under the map
-   * sit in tabs, and the shown tab's data changes asked the hidden ones for frames several times a second, each only to find it had no
-   * room). Its canvas getting a width again (the resize) draws it.
+   * Draw again in the panes' turns (pane-frames.ts: at the next frame, or one or two later while other panes draw), unless the canvas has no
+   * width: a pane not on screen asks for nothing (on a phone the panes under the map sit in tabs, and the shown tab's data changes asked the
+   * hidden ones for frames several times a second, each only to find it had no room). Its canvas getting a width again (the resize) draws it.
+   * `urgent`: at the next frame whatever the turns, for the map's window moved by a hand, which every pane must follow in the same frame.
    */
-  invalidate(): void { if (!this.#frame && !this.#hidden && !this.#covered) this.#frame = requestAnimationFrame(() => { this.#frame = 0; this.#prepare(); }); }
+  invalidate(urgent = false): void { if (!this.#hidden && !this.#covered) paneFrames.request(this.#job, urgent); }
   #resize(): void {
     // Hidden is no width (closed, or a phone tab not shown); a pane squeezed to no height still draws its header's readout and its marks.
     const r = this.canvas.getBoundingClientRect(), hidden = r.width < 1, was = this.#hidden;
@@ -332,7 +339,8 @@ export abstract class TimePane {
     this.#hidden = hidden;
     // Hidden now: the pane draws nothing once, as it did each frame before (its table, card and marks are put away), then waits.
     if (hidden) { this.#endPan(); if (!was) this.#prepare(); return; }
-    this.invalidate();
+    // Urgent: the canvas was just cleared by its new size, and is blank until it draws (a splitter dragged, a pane maximized or given back).
+    this.invalidate(true);
   }
   #afterMask: (() => void) | null = null;
   /** Schedule a pane table draw after the replay mask and range band so a right-aligned plate over the plot is never erased by the mask. */
@@ -1581,7 +1589,7 @@ export class OiPane extends TimePane {
     const { ctx, palette: p, view: v } = this, pw = this.plotW, ph = this.h, state: AppState = this.store.state;
     // Replay: the bar under way at its moment would carry what came after; only bars that ended by then.
     if (this.#venues.value !== state.oiMarkets) this.#venues.value = state.oiMarkets;
-    this.#choose.hidden = state.oiMarkets !== 'custom';
+    setHidden(this.#choose, state.oiMarkets !== 'custom');
     // Venues added together: the sum is made of the bars that ended by the replay's moment (oiPartsUntil), as NL/NS makes its own.
     const chartTf = TIMEFRAMES[state.timeframe] ?? 3_600_000, chartParts = oiPartsUntil(state.oiParts, chartTf, replaying() ? Math.floor(pageNow() / chartTf) * chartTf : Infinity);
     // Venues added together: the level chained from the bars' changes (it ends at the total now), so a venue whose readings start or stop
