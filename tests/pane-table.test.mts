@@ -118,6 +118,61 @@ test('the pointer over a table: a row lit and chosen by a click or a tap, the cl
   assert.equal(plain.tap({ x: inside, y }), false);
 });
 
+test('the cell under the pointer: its row and column (0 the name), none beside the rows or once it leaves; a finger\'s tap holds a row so only where the pane asks, until a tap beside the rows or on that row again', () => {
+  const listeners = new Map<string, (e: unknown) => void>();
+  const canvas = { addEventListener: (type: string, fn: (e: unknown) => void) => listeners.set(type, fn), getBoundingClientRect: () => ({ left: 10, top: 100 }), style: { cursor: '' } };
+  let redraws = 0; const chosen: number[] = [];
+  const host = { canvas: canvas as unknown as HTMLCanvasElement, left: () => 20, rangeGesture: () => false, invalidate: () => { redraws++; } };
+  const ctx = { measureText: (s: string) => ({ width: measure(s) }), fillText: () => undefined, fillRect: () => undefined, strokeRect: () => undefined } as unknown as CanvasRenderingContext2D;
+  const palette = { panel: 'P', line: 'L', text: 'T', muted: 'M' }, full: TableSpec = { ...spec(), foot: 'then', focus: -1 };
+  const table = new PaneTable(host, row => chosen.push(row));
+  const at = table.draw(ctx, palette, room({ w: 590 }), full)!;
+  assert.equal(at.cols, 4);
+  const y = at.first + 2 * at.rowH + 1, over = (x: number, yy = y) => table.owns(x, { y: 100 + yy });
+  // The names from the table's left edge, each figure's column to half the gap (7 px) past its right edge, the last to the table's right edge.
+  for (const [x, col] of [[at.left + 1, 0], [at.rights[0]! + 3, 0], [at.rights[0]! + 4, 1], [at.rights[1]! + 3, 1], [at.rights[1]! + 4, 2], [at.rights[2]! + 4, 3], [at.left + at.width, 3]] as const) {
+    assert.equal(over(x), true);
+    assert.deepEqual(table.pointed, { row: 2, col }, `x ${x}`);
+  }
+  const before = redraws;
+  over(at.rights[0]! + 4);
+  assert.equal(redraws, before + 1, 'another cell of the same row draws the pane again');
+  assert.equal(over(at.rights[0]! + 4, at.first - 2), true, 'the titles are the table\'s');
+  assert.equal(table.pointed, null, 'but no row');
+  assert.equal(over(at.left - 5), false);
+  assert.equal(table.pointed, null, 'beside the table, none');
+  over(at.left + 1);
+  listeners.get('pointerleave')!({ pointerType: 'mouse' });
+  assert.equal(table.pointed, null, 'the pointer gone, none');
+  // A table whose pane does not ask: a tap chooses its row and holds nothing.
+  table.tap({ x: at.rights[1]! - 2, y });
+  assert.deepEqual([chosen, table.pointed], [[2], null]);
+  // The Depth pane's (`holdTap`): the row tapped stays lit, its cell known, through the finger leaving the canvas as it lifts.
+  listeners.clear();
+  const held = new PaneTable({ ...host, holdTap: true }, row => chosen.push(row));
+  held.draw(ctx, palette, room({ w: 590 }), full);
+  const rowY = (row: number) => at.first + row * at.rowH + 1;
+  assert.equal(held.tap({ x: at.rights[1]! - 2, y: rowY(1) }), true);
+  assert.deepEqual(held.pointed, { row: 1, col: 1 });
+  listeners.get('pointerleave')!({ pointerType: 'touch' });
+  assert.deepEqual(held.pointed, { row: 1, col: 1 }, 'held through the lift');
+  held.tap({ x: at.rights[2]! - 2, y: rowY(1) });
+  assert.equal(held.pointed, null, 'the same row again lets go of it, as that tap puts the band back');
+  held.tap({ x: at.rights[2]! - 2, y: rowY(3) });
+  assert.deepEqual(held.pointed, { row: 3, col: 2 });
+  assert.equal(held.tap({ x: at.left - 5, y: rowY(3) }), false, 'a tap beside the rows is not the table\'s');
+  assert.equal(held.pointed, null, 'and lets go of the row');
+  held.tap({ x: at.left + 1, y: rowY(0) });
+  held.release();
+  assert.equal(held.pointed, null, 'the pane no longer drawn');
+  held.tap({ x: at.left + 1, y: rowY(0) });
+  held.owns(at.rights[1]! - 2, { y: 100 + rowY(4) });
+  assert.deepEqual(held.pointed, { row: 4, col: 1 }, 'a mouse takes over from the finger');
+  listeners.get('pointerleave')!({ pointerType: 'mouse' });
+  assert.equal(held.pointed, null);
+  assert.deepEqual(chosen, [2, 1, 1, 3, 0, 0], 'every tap on a row still chooses it');
+});
+
 test('the tables are on by default, for a save or a layout from before them, and stay off once switched off', () => {
   const on = readSettings({});
   assert.deepEqual([on.fundingTable, on.oiTable, on.lsTable, on.ltTable, on.deltaTable, on.sizesTable], [true, true, true, true, true, true]);

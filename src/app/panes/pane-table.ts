@@ -389,17 +389,25 @@ export function paintTable(ctx: CanvasRenderingContext2D, p: TablePalette, at: T
   }
 }
 
-/** What a table needs of its pane. `defer`, when given, paints the table after the pane's replay mask and range band so a plate over the plot is never masked out. */
-export interface TableHost { canvas: HTMLCanvasElement; left: () => number; rangeGesture: () => boolean; invalidate: () => void; defer?: (paint: () => void) => void }
+/**
+ * What a table needs of its pane. `defer`, when given, paints the table after the pane's replay mask and range band so a plate over the plot is never masked out.
+ * `holdTap`: a finger's tap on a row keeps that row lit, as the pointer over it lights it, until a tap beside the rows or on that row again, or the pane
+ * lets go of it (`release`). The Depth pane's: its row lights its band on the chart and the map as a tap on the chart lights the band under the finger,
+ * and goes when a finger pins, scrubs or lets go of a reading there.
+ */
+export interface TableHost { canvas: HTMLCanvasElement; left: () => number; rangeGesture: () => boolean; invalidate: () => void; defer?: (paint: () => void) => void; holdTap?: boolean }
 
 /**
  * A pane's table and the pointer over it. It owns the pointer over it (the time is not read there, so that it can be read); with `onRow`, a row under
- * the pointer is lit and takes a click or a tap.
+ * the pointer is lit and takes a click or a tap, and the cell under the pointer is known (`pointed`).
  */
 export class PaneTable {
   #at: TablePlace | null = null;
   #rows = 0;
   #hover = -1;
+  /** The column of the row lit under the pointer (0 its name), and whether a finger's tap holds that row lit (`TableHost.holdTap`). */
+  #hoverCol = -1;
+  #held = false;
   /** When a finger last chose a row: the click the browser sends after that tap is the same choice, not a second one. */
   #tappedAt = -Infinity;
   /**
@@ -426,11 +434,21 @@ export class PaneTable {
       const r = host.canvas.getBoundingClientRect(), row = this.#rowAt(e.clientX - r.left - host.left(), e.clientY - r.top);
       if (row >= 0) onRow(row);
     });
-    host.canvas.addEventListener('pointerleave', () => this.#light(-1));
+    // A finger leaves the canvas as it lifts: a row its tap holds lit stays so.
+    host.canvas.addEventListener('pointerleave', e => { if (this.#held && (e as PointerEvent).pointerType === 'touch') return; this.#held = false; this.#light(-1); });
   }
 
   /** No table this frame (a pane calls it before it draws, so that one it does not draw takes no pointer). */
   clear(): void { this.#at = null; }
+
+  /**
+   * The cell lit under the pointer, or held by a finger's tap: its row and its column (0 the row's name, then the columns in the heads' order), or
+   * null. As the last move or tap left it, so a pane reads it while it draws, before the table is placed again.
+   */
+  get pointed(): { row: number; col: number } | null { return this.#hover >= 0 ? { row: this.#hover, col: this.#hoverCol } : null; }
+
+  /** Let go of a row a finger's tap holds lit (the pane no longer drawn). */
+  release(): void { if (this.#held) { this.#held = false; this.#light(-1); } }
 
   /**
    * Draw it where it fits; where it went, or null where it does not. The card's bold lines are measured in the font's heavier face. At rest its lines
@@ -455,9 +473,10 @@ export class PaneTable {
    */
   owns(x: number, pointer: { y: number } | null): boolean {
     const at = this.#at;
+    this.#held = false;
     if (!at || !pointer) { this.#light(-1); return false; }
     const y = pointer.y - this.host.canvas.getBoundingClientRect().top;
-    if (this.onRow) { const row = this.#rowAt(x, y); this.#light(row); if (row >= 0) this.host.canvas.style.cursor = 'pointer'; }
+    if (this.onRow) { const row = this.#rowAt(x, y); this.#light(row, row >= 0 ? this.#colAt(x) : -1); if (row >= 0) this.host.canvas.style.cursor = 'pointer'; }
     return x >= at.left && x <= at.left + at.width && y >= at.first - at.rowH && y <= at.first + (this.#rows + 1) * at.rowH;
   }
 
@@ -472,11 +491,15 @@ export class PaneTable {
   /** Whether a press at `x` is the table's: over a table whose rows take a click; one only read lets a drag move the time axis as over the plot. */
   takesPress(x: number, pointer: { y: number } | null): boolean { return !!this.onRow && this.owns(x, pointer); }
 
-  /** Whether a finger's tap at `p` (plot coordinates) chose a row. */
+  /**
+   * Whether a finger's tap at `p` (plot coordinates) chose a row. With `TableHost.holdTap` the row tapped stays lit as under a pointer (its cell
+   * known, `pointed`) until a tap beside the rows, or on that row again, lets go of it.
+   */
   tap(p: Pt): boolean {
     if (!this.onRow) return false;
     const row = this.#rowAt(p.x, p.y);
-    if (row < 0) return false;
+    if (row < 0) { this.release(); return false; }
+    if (this.host.holdTap) { const again = this.#held && this.#hover === row; this.#held = !again; this.#light(again ? -1 : row, again ? -1 : this.#colAt(p.x)); }
     this.#tappedAt = performance.now(); this.onRow(row);
     return true;
   }
@@ -517,11 +540,18 @@ export class PaneTable {
     stood.push({ lift, at });
   }
 
-  #light(row: number): void { if (row !== this.#hover) { this.#hover = row; this.host.invalidate(); } }
+  #light(row: number, col = -1): void { if (row !== this.#hover || col !== this.#hoverCol) { this.#hover = row; this.#hoverCol = col; this.host.invalidate(); } }
   #rowAt(x: number, y: number): number {
     const at = this.#at;
     if (!at || x < at.left || x > at.left + at.width) return -1;
     const row = Math.floor((y - at.first) / at.rowH);
     return row >= 0 && row < this.#rows ? row : -1;
+  }
+  /** The column at `x` (plot coordinates) across a row: 0 the names, then each figure's column to half the gap past its right edge, the last to the table's. */
+  #colAt(x: number): number {
+    const at = this.#at; if (!at) return -1;
+    let c = 0;
+    while (c < at.cols - 1 && x > at.rights[c]! + GAP / 2) c++;
+    return c;
   }
 }

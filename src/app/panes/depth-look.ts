@@ -247,6 +247,18 @@ export function bandUnder(b: BandsAt, col: number, y: number, keep: LitBand | nu
   for (let j = 0; j <= b.top; j++) { const v = height(side, j); if (v > 0 && h <= v) return { side, j }; }
   return null;
 }
+/**
+ * The band a row of the pane's table lights, as the pointer over that band on the plot lights it (Karl, 2026-12-03: hovering the table, "the
+ * same effect basically that happens if you hover over the depth map directly"): `cell` the row and column under the pointer or tapped
+ * (`PaneTable.pointed`: 0 the band's name, 1 the side below the price, 2 the side above, then Δ and ×), `figures` the row's two sides as the
+ * table reads them (`bid` below, `ask` above). A side's cell lights its own side; the name, Δ and × the side with more in it, the one × names
+ * (below where the two are even or not read). None for no cell or a row past `top`, a band not drawn (one past the band brought forward).
+ */
+export function rowBand(cell: { row: number; col: number } | null, figures: { bid: number; ask: number } | undefined, top: number): LitBand | null {
+  if (!cell || cell.row < 0 || cell.row > top) return null;
+  const side = cell.col === 1 ? 'down' : cell.col === 2 ? 'up' : figures && figures.ask > figures.bid ? 'up' : 'down';
+  return { side, j: cell.row };
+}
 /** How much each band lights up: the band under the pointer fully, its neighbours 0.45 and 0.18, the same bands across the price at half. */
 export function litWeights(top: number, lit: LitBand | null): { up: Float32Array; down: Float32Array } {
   const up = new Float32Array(top + 1), down = new Float32Array(top + 1), fall = [1, 0.45, 0.18];
