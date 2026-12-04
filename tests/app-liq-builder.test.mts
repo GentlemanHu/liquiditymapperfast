@@ -9,6 +9,7 @@ import { effectiveView, liveAsk, lockedChoice, narrowView, pairApart, pairKey, s
 import { pressGroup, pressScale, pressSide, pressSplit, shownGroups, sideBySide, toggleGroup } from '../src/app/levels-control.ts';
 import { SPLIT_COLUMN_W, SPLIT_SUB_W, liqColumnWidth, scaleRuns, scalesOfRuns, splitScales, splitScalesOf, splitWidth, stripePlan } from '../src/app/liq-split.ts';
 import { narrowFor, pairDescription, pairName, pairSummary, splitChoiceName, splitName } from '../src/app/liq-words.ts';
+import { setPlusTiersForTests } from '../src/app/plus/config.ts';
 
 const read = (s: Record<string, unknown> = {}): LiqLevelSettings => readLiqLevels({ liq: true, stops: true, takes: false, ...s });
 type Press = { change: Partial<LiqLevelSettings> } | string;
@@ -184,16 +185,31 @@ test('the stripe draws the groups added up under side by side: two lanes for two
   assert.deepEqual((['groups', 'groupsLosing', 'pnl', 'cohorts'] as TraderSplit[]).map(lanes), [true, true, true, false]);
 });
 
-test('what is asked for under side by side: the right column is the stripe\'s (the groups added up), and every column drawn or fallen back to is asked once', () => {
-  const s = read({ split: 'pnl', apart: true, takes: true }), ask = liveAsk(s), p = splitPair(s, true)!;
-  assert.deepEqual(ask.view, { liq: true, stops: true, takes: true, group: 'all' });
-  assert.deepEqual(ask.right, p.whole!.right);
-  const keys = [ask.view, ask.right!, ...ask.also].map(viewKey);
-  assert.equal(new Set(keys).size, keys.length, 'none twice');
-  for (const col of [...p.cols, ...p.whole!.cols]) assert.ok(keys.includes(viewKey(col)), colName(col));
-  // A form from before asks as it did.
-  const groups = read({ split: 'groups' }), g = splitPair(groups, true)!;
-  assert.deepEqual(liveAsk(groups), { view: g.left, right: g.right, also: [], warm: [] });
+test('what is asked for under side by side: the right column is the stripe\'s (the groups added up), and every column drawn or fallen back to is asked once; a visitor under the tiers asks for what the lock draws', () => {
+  const s = read({ split: 'pnl', apart: true, takes: true }), p = splitPair(s, true)!;
+  try {
+    // Nothing locked (the tiers off, the page before the launch; under the tiers a pass of level 10 locks nothing either): the split as chosen.
+    setPlusTiersForTests(false);
+    const ask = liveAsk(s);
+    assert.deepEqual(ask.view, { liq: true, stops: true, takes: true, group: 'all' });
+    assert.deepEqual(ask.right, p.whole!.right);
+    const keys = [ask.view, ask.right!, ...ask.also].map(viewKey);
+    assert.equal(new Set(keys).size, keys.length, 'none twice');
+    for (const col of [...p.cols, ...p.whole!.cols]) assert.ok(keys.includes(viewKey(col)), colName(col));
+    // A form from before asks as it did.
+    const groups = read({ split: 'groups' }), g = splitPair(groups, true)!;
+    assert.deepEqual(liveAsk(groups), { view: g.left, right: g.right, also: [], warm: [] });
+    // A visitor under the tiers (no pass): the comparison is locked, so the +PnL traders' liquidations beside their stops (free) are drawn
+    // and asked for, and no other group's (the launch rehearsal of 2026-12-04 found this test written for the tiers off only).
+    setPlusTiersForTests(true);
+    const shut = liveAsk(s), q = splitPair(lockedChoice(s, true), true)!;
+    assert.deepEqual(q.cols.map(colName), ['profitable:liq+tp', 'profitable:stops']);
+    assert.deepEqual(shut.view, q.left);
+    assert.deepEqual(shut.right, q.right);
+    assert.deepEqual(shut.also, []);
+  } finally {
+    setPlusTiersForTests(null);
+  }
 });
 
 test('the words: Everyone | −PnL named from the groups\' names, side by side said, and what a column without room for it draws', () => {
