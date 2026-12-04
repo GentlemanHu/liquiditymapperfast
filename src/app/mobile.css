@@ -375,8 +375,8 @@ html[data-layout="phone-landscape"] main[data-tab="liq"] > .pane.liq { display: 
 .pane.liq .liq-other-coin p { margin: 0; max-width: 30ch; color: var(--muted); font-size: 15px; line-height: 1.4; text-wrap: balance; word-break: auto-phrase; }
 .pane.liq .liq-other-coin button { min-height: 44px; padding: 0 20px; font-size: 15px; font-weight: 650; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.other-coin .liq-other-coin { grid-column: 3; grid-row: 4 / -1; }
-/* The buttons (liq-chips.ts; Karl, 2026-11-29: every option in sight, one press each): whose levels as one segmented grid of six, a group
-   on the first row and groups side by side on the second (a choice of one); what they are as four latched switches, each with the mark the
+/* The buttons (liq-chips.ts; Karl, 2026-11-29: every option in sight, one press each): whose levels as one segmented grid of seven, a
+   group on the first row, two side by side on the second and all three on the third (a choice of one; 2026-12-03, Everyone | −PnL added); what they are as four latched switches, each with the mark the
    ladder draws it with, lit while on. */
 .liq-ctl { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 6px var(--ph-edge, 10px) 4px; }
 .liq-who { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -385,8 +385,8 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 .liq-who .liq-cell:nth-child(-n + 3) { margin-top: 0; }
 .liq-who .liq-cell:nth-child(1) { border-top-left-radius: var(--radius); }
 .liq-who .liq-cell:nth-child(3) { border-top-right-radius: var(--radius); }
-.liq-who .liq-cell:nth-child(4) { border-bottom-left-radius: var(--radius); }
-.liq-who .liq-cell:nth-child(6) { border-bottom-right-radius: var(--radius); }
+/* All three alone on the third row, as wide as the grid: the second row's cells keep the third of the width they were measured in. */
+.liq-who .liq-cell[data-cell="cohorts"] { grid-column: 1 / -1; border-radius: 0 0 var(--radius) var(--radius); }
 .liq-who .liq-cell.side { font-size: 12.5px; }
 .liq-who .liq-cell.on { z-index: 1; background: var(--text); border-color: var(--text); color: var(--panel); font-weight: 700; }
 .liq-who .liq-cell:focus-visible { z-index: 2; }
@@ -497,10 +497,10 @@ html[data-layout="phone"] .liq-flash { position: absolute; left: var(--ph-edge, 
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) { grid-template-rows: auto auto auto auto minmax(0, 1fr) auto; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) > .pane.liq, html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-ctl { display: contents; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.heat, html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) > .dock-grip { grid-row: 4 / -1; }
-/* The six in one row: equal while every name fits, else each at least its name (in the text-mode frame's wider letters, 667 px sideways cut
+/* The seven in one row: equal while every name fits, else each at least its name (in the text-mode frame's wider letters, 667 px sideways cut
    "Everyone | +PnL" to "Everyone | …", which says nothing of what it splits). */
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who { grid-column: 1 / -1; grid-row: 1; grid-template-columns: repeat(6, minmax(min-content, 1fr)); padding: 4px var(--ph-edge) 0; }
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell { min-height: var(--ph-ctl-h, 32px); margin: 0 0 0 -1px; border-radius: 0; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who { grid-column: 1 / -1; grid-row: 1; grid-template-columns: repeat(7, minmax(min-content, 1fr)); padding: 4px var(--ph-edge) 0; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell { grid-column: auto; min-height: var(--ph-ctl-h, 32px); margin: 0 0 0 -1px; border-radius: 0; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell:first-child { margin-left: 0; border-radius: var(--radius) 0 0 var(--radius); }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-what { grid-column: 1 / -1; grid-row: 2; justify-self: start; padding: 5px 0 5px var(--ph-edge); }

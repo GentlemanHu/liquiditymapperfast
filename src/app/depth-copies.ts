@@ -104,12 +104,14 @@ export const canAddDepth = (first: boolean, copies: readonly Pick<DepthCopy, 'n'
  * non-profitable group and the profitable group", and neither "Add a Depth panel" in a Depth pane's menu nor the plus beside it was found).
  * The first pane draws the choice as with no split (liq-view.ts `depthView`), so under a split of traders each column's traders get the kinds
  * the first pane draws (the take profits too, which Everyone | +PnL's right column leaves to the left one), and under Liquidations | Stops
- * each kind of the chosen traders has a pane (the take profits with the liquidations, as in the column).
+ * each kind of the chosen traders has a pane (the take profits with the liquidations, as in the column). Under side by side of several
+ * groups (2026-12-03, the column builder) a pane for each group, its liquidations and stops added up as the first pane draws them: the
+ * groups as their columns stand with no side by side (`whole`), never one pane per kind of each group.
  */
 export function columnDepthViews(pair: LiqPair): LiqView[] {
   if (pair.split === 'kinds') return [{ ...pair.left }, { ...pair.right }];
-  const { liq, stops, takes } = pair.left;
-  return pairColumns(pair).map(col => ({ liq, stops, takes, group: col.group }));
+  const groups = pair.whole ?? pair, { liq, stops, takes } = groups.left;
+  return pairColumns(groups).map(col => ({ liq, stops, takes, group: col.group }));
 }
 
 /** The page's Depth keys a split's Depth panes are worked out from (store.ts `AppState`). */

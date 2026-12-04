@@ -5,7 +5,7 @@ import { LIQ_GROUPS, LIQ_SPLITS, readLiqLevels, traderSplit, type LiqLevelSettin
 import { FREE_VIEW, liveAsk, ordersShown, setPhoneDrawn, viewKey, type LiqChoice } from '../src/app/liq-view.ts';
 import { LADDER_COL3_MIN, LADDER_GAP, LADDER_PAIR_MIN, ladderColumns, ladderColumnsFit, stripAlpha } from '../src/app/liq-split.ts';
 
-/** Every saved choice: five splits, three groups, the seven sets of kinds with at least one on. */
+/** Every saved choice: six splits, three groups, the seven sets of kinds with at least one on. */
 function* everyChoice(): Generator<LiqChoice & { split: LiqSplit }> {
   for (const split of LIQ_SPLITS) for (const group of LIQ_GROUPS) for (let bits = 1; bits < 8; bits++) {
     yield { liq: !!(bits & 1), stops: !!(bits & 2), takes: !!(bits & 4), group, split };
@@ -29,7 +29,7 @@ test('every saved choice lights exactly one cell, and the cell says what the pho
       // A split of traders stays drawn whatever kinds are on (take profits alone included): its cell is lit, its groups are the columns.
       assert.equal(st.who, s.split); assert.equal(split, s.split);
       const groups = cols.map(c => c.group);
-      assert.deepEqual(groups, s.split === 'groups' ? ['all', 'profitable'] : s.split === 'pnl' ? ['profitable', 'losing'] : ['all', 'profitable', 'losing']);
+      assert.deepEqual(groups, s.split === 'groups' ? ['all', 'profitable'] : s.split === 'groupsLosing' ? ['all', 'losing'] : s.split === 'pnl' ? ['profitable', 'losing'] : ['all', 'profitable', 'losing']);
       for (const c of cols) assert.deepEqual([c.liq, c.stops, c.takes], [s.liq, s.stops, s.takes], 'each column the kinds that are on, its own take profits');
     } else {
       assert.equal(st.who, s.group, 'a group\'s cell');
@@ -40,7 +40,7 @@ test('every saved choice lights exactly one cell, and the cell says what the pho
     }
     assert.deepEqual(st.kinds, { liq: s.liq, stops: s.stops, takes: s.takes });
   }
-  assert.equal(n, 5 * 3 * 7 * 2);
+  assert.equal(n, 6 * 3 * 7 * 2);
 });
 
 test('Karl\'s way through the tab (2026-11-29): land, +PnL | −PnL, take profits, liquidations off: two columns all the way', () => {

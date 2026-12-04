@@ -549,73 +549,76 @@ test('a login this browser would not keep says Plus is on in this tab only (Sol,
   reset();
 });
 
-/** A choice the levels control reads and writes, locked or not. *//** A choice the levels control reads and writes, locked or not. */
+/** A choice the levels control reads and writes, locked or not. */
 function model(c0: LiqLevelSettings, shut: boolean): LevelsModel & { writes: Partial<LiqLevelSettings>[] } {
   let c = c0; const listeners = new Set<() => void>(), writes: Partial<LiqLevelSettings>[] = [];
   return { writes, get: () => c, set: change => { writes.push(change); c = readLiqLevels({ ...c, ...change }); for (const l of listeners) l(); },
     subscribe: l => { listeners.add(l); return () => { listeners.delete(l); }; }, member: () => true, compareLocked: () => shut };
 }
 
-test('the comparison lock: each split of traders carries the Plus mark and changes nothing; a line with a link says why; liquidations beside stops stays free', () => {
+test('the comparison lock: comparing groups carries the Plus mark and changes nothing; a line with a link says why; one group, and liquidations beside stops, stay free', () => {
   // The presses, pure.
-  for (const split of ['groups', 'pnl', 'cohorts'] as const) {
+  for (const split of ['groups', 'groupsLosing', 'pnl', 'cohorts'] as const) {
     assert.equal(pressSplit(KINDS, split, true, true), 'compare', split);
     assert.deepEqual(pressSplit(KINDS, split, true, false), { change: { split } }, `${split} unlocked`);
     assert.equal(pressWho(KINDS, split, true, true), 'compare', `phone ${split}`);
     assert.equal(lockedCell(split, true, true), true);
   }
-  assert.deepEqual(pressSplit(choice({}), 'kinds', true, true), { change: { split: 'kinds', liq: true, stops: true } }, 'kinds is free');
-  assert.deepEqual(pressSplit(KINDS, 'none', true, true), { change: { split: 'none' } });
+  assert.deepEqual(pressSplit(choice({}), 'kinds', true, true), { change: { split: 'kinds', liq: true, stops: true, apart: false } }, 'kinds is free');
+  assert.deepEqual(pressSplit(KINDS, 'none', true, true), { change: { split: 'none', apart: false } });
   // A kept split of traders is drawn as its left group: None or Liquidations | Stops chosen then keeps drawing that group.
-  assert.deepEqual(pressSplit(PNL, 'none', true, true), { change: { split: 'none', group: 'profitable' } });
-  assert.deepEqual(pressSplit(PNL, 'kinds', true, true), { change: { split: 'kinds', liq: true, stops: true, group: 'profitable' } });
-  assert.deepEqual(pressWhat(PNL, 'kinds', true, true), { change: { split: 'kinds', liq: true, stops: true, group: 'profitable' } }, 'the phone\'s Liq | Stops too');
-  assert.deepEqual(pressSplit(PNL, 'none', true, false), { change: { split: 'none' } }, 'unlocked: the saved group comes back, as ever');
-  assert.deepEqual(pressWhat(choice({}), 'kinds', true), { change: { split: 'kinds', liq: true, stops: true } });
+  assert.deepEqual(pressSplit(PNL, 'none', true, true), { change: { split: 'none', apart: false, group: 'profitable' } });
+  assert.deepEqual(pressSplit(PNL, 'kinds', true, true), { change: { split: 'kinds', liq: true, stops: true, apart: false, group: 'profitable' } });
+  assert.deepEqual(pressWhat(PNL, 'kinds', true, true), { change: { split: 'kinds', liq: true, stops: true, apart: false, group: 'profitable' } }, 'the phone\'s Liq | Stops too');
+  assert.deepEqual(pressSplit(PNL, 'none', true, false), { change: { split: 'none', apart: false } }, 'unlocked: the saved group comes back, as ever');
+  assert.deepEqual(pressWhat(choice({}), 'kinds', true), { change: { split: 'kinds', liq: true, stops: true, apart: false } });
   for (const group of ['all', 'profitable', 'losing'] as const) {
     assert.equal(lockedCell(group, true, true), false, `the ${group} cell stays free`);
     assert.deepEqual(pressWho(PNL, group, true, true), pressGroup(PNL, group, true), 'a group pressed ends the kept split, as for a member');
   }
-  // The control, drawn.
+  // The control, drawn: under the lock Traders is one choice, and comparing groups a button of its own with the Plus mark.
   const done = new FakePage().install();
   try {
     const m = model(choice({}), true), opened: unknown[] = [];
     const c = createLevelsControl(m, { locked: from => { opened.push(from); } });
-    const root = c.root as unknown as FakeElement, opt = (k: string): FakeElement => root.querySelector(`.lv-opt[data-split="${k}"]`)!;
+    const root = c.root as unknown as FakeElement, compare = root.querySelector('.lv-compare')!, who = root.querySelector('.lv-who')!;
     const line = root.querySelector('.lv-plus-line')!, link = root.querySelector('.lv-plus-link')!;
-    for (const k of ['groups', 'pnl', 'cohorts']) {
-      assert.equal(opt(k).querySelector('.lv-lock')!.hidden, false, `${k}: the Plus mark`);
-      assert.match(opt(k).getAttribute('aria-label') ?? '', /, Plus required$/);
-    }
-    for (const k of ['none', 'kinds']) assert.equal(opt(k).querySelector('.lv-lock')?.hidden ?? true, true, `${k}: no mark`);
+    assert.equal(compare.hidden, false); assert.equal(compare.querySelector('.lv-lock')!.hidden, false, 'the Plus mark');
+    assert.match(compare.getAttribute('aria-label') ?? '', /, Plus required$/);
+    assert.ok(!who.classList.contains('lv-pick')); assert.equal(who.getAttribute('role'), 'radiogroup', 'one group at a time');
+    for (const k of ['added', 'apart']) assert.equal(root.querySelector(`[data-side="${k}"] .lv-lock`)?.hidden ?? true, true, `${k}: no mark`);
     assert.equal(line.hidden, true, 'nothing said before a press');
-    opt('pnl').click();
-    assert.deepEqual(m.writes, [], 'a locked split changes nothing');
+    compare.click();
+    assert.deepEqual(m.writes, [], 'a locked comparison changes nothing');
     assert.equal(line.hidden, false); assert.equal(line.textContent, 'Comparing trader groups side by side is part of Plus. See what Plus adds');
     assert.deepEqual(opened, [], 'nothing opens by itself: the line only');
     link.click();
     assert.equal(opened.length, 1, 'the link opens the Plus panel on its own click');
-    opt('kinds').click();
-    assert.deepEqual(m.writes.at(-1), { split: 'kinds', liq: true, stops: true }, 'liquidations beside stops is chosen');
+    root.querySelector('[data-side="apart"]')!.click();
+    assert.deepEqual(m.writes.at(-1), { split: 'kinds', liq: true, stops: true, apart: false }, 'liquidations beside stops is chosen');
     assert.equal(line.hidden, true, 'a change takes the line away');
+    root.querySelector('.lv-radio[data-group="losing"]')!.click();
+    assert.deepEqual(m.writes.at(-1), { group: 'losing' }, 'one group is free: its liquidations beside its stops');
     c.destroy();
-    // Unlocked (ent >= 10, or off the tiers): no mark, the split chosen.
+    // Unlocked (ent >= 10, or off the tiers): no comparing button; Traders takes several groups.
     const u = model(choice({}), false), uc = createLevelsControl(u, { locked: () => { throw new Error('no lock'); } });
     const uroot = uc.root as unknown as FakeElement;
-    assert.equal(uroot.querySelector('.lv-opt[data-split="pnl"]')!.querySelector('.lv-lock')!.hidden, true);
-    uroot.querySelector('.lv-opt[data-split="pnl"]')!.click();
-    assert.deepEqual(u.writes.at(-1), { split: 'pnl' });
+    assert.equal(uroot.querySelector('.lv-compare')!.hidden, true); assert.ok(uroot.querySelector('.lv-who')!.classList.contains('lv-pick'));
+    uroot.querySelector('.lv-radio[data-group="losing"]')!.click();
+    assert.deepEqual(u.writes.at(-1), { split: 'groupsLosing', apart: false });
     uc.destroy();
   } finally { done(); }
 });
 
 test('a saved split of traders keeps its setting and draws its left group, with a quiet note; the Depth pane is unchanged', () => {
-  assert.deepEqual(lockedChoice(GROUPS, true), { liq: true, stops: false, takes: false, group: 'all', split: 'none' });
-  assert.deepEqual(lockedChoice(PNL, true), { liq: true, stops: false, takes: false, group: 'profitable', split: 'none' }, '+PnL | −PnL: its left column, the +PnL traders');
-  assert.deepEqual(lockedChoice(COHORTS, true), { liq: true, stops: false, takes: false, group: 'all', split: 'none' });
+  assert.deepEqual(lockedChoice(GROUPS, true), { liq: true, stops: false, takes: false, group: 'all', split: 'none', scale: 'auto' });
+  assert.deepEqual(lockedChoice(PNL, true), { liq: true, stops: false, takes: false, group: 'profitable', split: 'none', scale: 'auto' }, '+PnL | −PnL: its left column, the +PnL traders');
+  assert.deepEqual(lockedChoice(COHORTS, true), { liq: true, stops: false, takes: false, group: 'all', split: 'none', scale: 'auto' });
   assert.equal(lockedChoice(KINDS, true), KINDS, 'liquidations beside stops untouched'); assert.equal(lockedChoice(PNL, false), PNL, 'unlocked: untouched');
+  // Side by side under a split of traders draws its left group's liquidations beside its stops, free under the lock (2026-12-03).
+  assert.deepEqual(lockedChoice(choice({ stops: true, split: 'pnl', apart: true }), true), { liq: true, stops: true, takes: false, group: 'profitable', split: 'kinds', scale: 'auto' });
   assert.equal(PNL.split, 'pnl', 'the setting itself is never changed');
-  assert.equal(lockedNote(PNL, true), 'Side by side is part of Plus: +PnL'); assert.equal(lockedNote(GROUPS, true), 'Side by side is part of Plus: Everyone');
+  assert.equal(lockedNote(PNL, true), 'Comparing groups is part of Plus: +PnL'); assert.equal(lockedNote(GROUPS, true), 'Comparing groups is part of Plus: Everyone');
   assert.equal(lockedNote(KINDS, true), null); assert.equal(lockedNote(PNL, false), null);
   // The phone's Liq tab draws the same.
   assert.deepEqual(phoneColumns(PNL, true, true).map(v => v.group), ['profitable']); assert.equal(phoneSplit(PNL, true, true), 'none');
@@ -624,7 +627,7 @@ test('a saved split of traders keeps its setting and draws its left group, with 
   assert.deepEqual(phoneColumns(KINDS, true, true).length, 2, 'liquidations beside stops still splits the tab');
   // The page as it draws: locked by the tiers without a pass of Plus's level.
   reset(); setPlusTiersForTests(true);
-  assert.equal(liveView(PNL).group, 'profitable'); assert.equal(liveSplit(PNL), null); assert.equal(lockedNote(PNL), 'Side by side is part of Plus: +PnL');
+  assert.equal(liveView(PNL).group, 'profitable'); assert.equal(liveSplit(PNL), null); assert.equal(lockedNote(PNL), 'Comparing groups is part of Plus: +PnL');
   assert.equal(liveView(GROUPS).group, 'all'); assert.equal(liveView(COHORTS).group, 'all');
   assert.deepEqual(liveDepthView(PNL), depthView(PNL, true), 'the Depth pane draws as it did'); assert.equal(chosenSplit(PNL)?.split, 'pnl', 'and keeps its word on the split');
   reset();
@@ -632,10 +635,11 @@ test('a saved split of traders keeps its setting and draws its left group, with 
   const done = new FakePage().install();
   try {
     const c = createLevelsControl(model(PNL, true), { locked: () => {} }), root = c.root as unknown as FakeElement;
-    assert.equal(root.querySelector('.lv-opt[data-split="none"]')!.classList.contains('sel'), true);
+    assert.equal(root.querySelector('[data-side="added"]')!.classList.contains('sel'), true, 'added up, as drawn');
+    assert.equal(root.querySelector('.lv-compare')!.hidden, false, 'comparing groups offered, locked');
     assert.equal(root.querySelector('.lv-radio[data-group="profitable"]')!.classList.contains('sel'), true);
     assert.equal(root.querySelector('.lv-sum')!.textContent, 'Curve: Liquidations · +PnL');
-    assert.equal(root.querySelector('.lv-split-kept')!.textContent, 'Side by side is part of Plus: +PnL'); assert.equal(root.querySelector('.lv-split-kept')!.hidden, false);
+    assert.equal(root.querySelector('.lv-split-kept')!.textContent, 'Comparing groups is part of Plus: +PnL'); assert.equal(root.querySelector('.lv-split-kept')!.hidden, false);
     c.destroy();
   } finally { done(); }
 });
@@ -930,7 +934,7 @@ test('a pass that stops counting locks the comparison at once, not at the next m
     assert.equal(liveSplit(PNL)?.split, 'pnl', 'drawn split');
     assert.equal(compareLocked(ends - 1), false, 'until the pass stops counting');
     assert.equal(compareLocked(ends + 1), true, 'then locked, with no announcement of the membership');
-    assert.equal(lockedNote(PNL, compareLocked(ends + 1)), 'Side by side is part of Plus: +PnL');
+    assert.equal(lockedNote(PNL, compareLocked(ends + 1)), 'Comparing groups is part of Plus: +PnL');
   } finally { globalThis.fetch = saved; reset(); }
 });
 
@@ -941,10 +945,12 @@ test('the first Depth pane\'s Levels control names what the pane draws, everyone
     const root = c.root as unknown as FakeElement;
     assert.equal(root.querySelector('.lv-sum')!.textContent, 'Curve: Liquidations', 'everyone\'s, as the pane draws them');
     assert.equal(root.querySelector('.lv-split-kept')!.textContent, 'Under +PnL | −PnL the Depth pane draws everyone\'s levels.');
-    const pnl = root.querySelector('.lv-opt[data-split="pnl"]')!;
-    assert.ok(pnl.classList.contains('sel'), 'the split as chosen'); assert.equal(pnl.querySelector('.lv-lock')!.hidden, false, 'and still locked');
-    assert.deepEqual(root.querySelectorAll('.lv-radio').filter(r => r.classList.contains('sel')), [], 'no single group named');
-    pnl.click();
+    // The groups as chosen are a comparison, still locked: no single group named, comparing marked Plus, no Scale for columns the lock keeps undrawn.
+    assert.deepEqual(root.querySelectorAll('.lv-who .lv-radio').filter(r => r.classList.contains('sel')), [], 'no single group named');
+    const compare = root.querySelector('.lv-compare')!;
+    assert.equal(compare.hidden, false); assert.equal(compare.querySelector('.lv-lock')!.hidden, false, 'and still locked');
+    assert.equal(root.querySelectorAll('.lv-sec').find(sec => sec.querySelector('[data-scale]'))!.hidden, true);
+    compare.click();
     assert.equal(root.querySelector('.lv-plus-line')!.hidden, false); assert.deepEqual(opened, []);
     c.destroy();
     // The column's own control (its opener draws the split, or nothing more: null) shows what the column draws, the left group.

@@ -1,6 +1,6 @@
 /**
  * The phone Liq tab's buttons (Karl, 2026-11-29: "all the options visible, immediately evident, and if you click, they immediately show
- * up"): whose levels, as a grid of six (one group of traders, or two or three side by side), and what they are (liquidations, stops, take
+ * up"): whose levels, as a grid of seven (one group of traders, or two or three side by side), and what they are (liquidations, stops, take
  * profits, and liquidations beside stops). They read and write the page's one choice (`LiqLevelSettings`) through the Levels control's own
  * presses (`pressGroup`, `pressSplit`, `pressPart`), so a button and the Levels control never disagree; every saved choice lights exactly
  * one cell (`chipState`), and what a phone draws for it is `phoneColumns`. Pure, tested in tests/app-liq-chips.test.mts.
@@ -9,13 +9,16 @@
  * press on one changes nothing (`compare`: the tab says why, with the way to Plus), and a saved one is drawn as its left group (`lockedChoice`).
  * Each function takes the lock in force on the page unless it is told otherwise (`locked`).
  */
-import { splitFor, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqSplit, type TraderSplit } from './liq-url.ts';
+import { splitFor, splitGroups, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqSplit, type TraderSplit } from './liq-url.ts';
 import { compareLocked, effectiveView, lockedChoice, splitPair, type LiqChoice, type LiqView } from './liq-view.ts';
 import { pressGroup, pressPart, pressSplit, shownChoice } from './levels-control.ts';
 
-/** A cell of the grid: one group of traders (the first row), or a split of traders (the second): Everyone | +PnL, +PnL | −PnL, all three. */
+/**
+ * A cell of the grid: one group of traders (the first row), two side by side (the second: Everyone | +PnL, Everyone | −PnL, +PnL | −PnL), or all
+ * three (the third, as wide as the grid; one row sideways).
+ */
 export type WhoCell = LiqGroup | TraderSplit;
-export const WHO_CELLS: readonly WhoCell[] = ['all', 'profitable', 'losing', 'groups', 'pnl', 'cohorts'];
+export const WHO_CELLS: readonly WhoCell[] = ['all', 'profitable', 'losing', 'groups', 'groupsLosing', 'pnl', 'cohorts'];
 export const isGroupCell = (cell: WhoCell): cell is LiqGroup => cell === 'all' || cell === 'profitable' || cell === 'losing';
 /** A button of the kinds' row: a kind (a switch), or Liquidations | Stops (`kinds`, a split of the two). */
 export type WhatChip = LiqPart | 'kinds';
@@ -42,8 +45,8 @@ export function phoneColumns(s: LiqChoice, member: boolean, locked: boolean = co
   const drawn = lockedChoice(s, locked), split = phoneSplit(drawn, member, false);
   if (split === 'none') return [effectiveView({ ...drawn, split: 'none' }, member)];
   if (split === 'kinds') { const pair = splitPair(drawn, true)!; return [pair.left, pair.right]; }
-  const of = (group: LiqGroup): LiqView => ({ liq: drawn.liq, stops: drawn.stops, takes: drawn.takes, group });
-  return split === 'groups' ? [of('all'), of('profitable')] : split === 'pnl' ? [of('profitable'), of('losing')] : [of('all'), of('profitable'), of('losing')];
+  // Each group added up, side by side included (a phone has no room for each group's two columns: 2026-12-03).
+  return splitGroups(split).map((group): LiqView => ({ liq: drawn.liq, stops: drawn.stops, takes: drawn.takes, group }));
 }
 
 /**

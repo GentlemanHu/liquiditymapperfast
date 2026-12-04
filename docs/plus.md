@@ -29,8 +29,11 @@ which comes back with Plus (`effectiveView` in `src/app/liq-view.ts`).
 - **Where it is chosen**: the Levels control (`src/app/levels-control.ts`), one component in three places: a popover under the button at
   the top of the map's liquidation column (the button names what the curve adds up), a bottom sheet on a phone (under 768 px; the title of
   the Liq tab opens it too), and the Liq levels panel; the Depth pane's Source offers Order book or Levels, with a button that opens the
-  same control. Three switches (one always stays on) and Traders (radios). Without Plus the paid choices carry a lock: pressing one opens
-  the presentation (below) and changes nothing. The control reads and writes through a small model (`LevelsModel`: the page's settings and
+  same control. Three switches (one always stays on), then the column choices (the column builder, 2026-12-03): Liquidations and stops
+  (added up, or side by side), Traders (a member turns several groups on, each a column, with a box ticked on each and the last one on
+  disabled; elsewhere one choice) and, while columns are drawn, Scale (one for all, or per column: per group under side by side). Without
+  Plus the paid choices carry a lock: pressing one opens the presentation (below) and changes nothing; Traders is then one choice, with
+  "Compare groups side by side" under it, marked Plus. The control reads and writes through a small model (`LevelsModel`: the page's settings and
   membership, or the demo's own store). The stripe, the column, the Liq tab and the Depth pane's levels follow the choice, and the Range
   summary says which kinds and group it sums.
 - **The curve** adds up the liquidations and the stops that are on. *Liq + stops* adds them bin by bin (`sumLevels`); each part is taken
@@ -49,16 +52,25 @@ which comes back with Plus (`effectiveView` in `src/app/liq-view.ts`).
   under the legend, the column, the boxes, the Liq tab, the Depth pane and the Range summary), asked again after the server's
   `Retry-After` or five minutes; the +PnL traders' liquidations stay drawn alone meanwhile. Every drawing's cache is keyed by its
   layer and order family. The page reads that group alone from the files and leaves whatever else they hold unread.
-- **Split** (`LiqLevelSettings.split`: `none`, `kinds`, `groups`, `pnl`, `cohorts`; Plus) draws the liquidation column as two or three
-  sub-columns (`liq-split.ts`, `splitPair` in `liq-view.ts`): `kinds` liquidations beside stops of the chosen traders on one shared scale (it
-  turns both kinds on); `groups` everyone's chosen kinds beside the +PnL traders', each on its own scale; `pnl` (2026-11-27) the +PnL traders'
+- **Split** (`LiqLevelSettings.split`: `none`, `kinds`, `groups`, `groupsLosing`, `pnl`, `cohorts`; Plus) draws the liquidation column as
+  two or more sub-columns (`liq-split.ts`, `splitPair` in `liq-view.ts`): `kinds` liquidations beside stops of the chosen traders on one shared
+  scale (it turns both kinds on); `groups` everyone's chosen kinds beside the +PnL traders', each on its own scale (`groupsLosing`,
+  2026-12-03: beside the −PnL traders', likewise); `pnl` (2026-11-27) the +PnL traders'
   beside the −PnL traders', the two parts of everyone, on one dollar scale (over 511 recorded snapshots on 10 days the smaller part's largest
   bucket within ±20 % was never under a quarter of the larger's, median 0.72; within ±5 % it was in about a quarter of them), each column with
   its own take profits (`ownTakes`); `cohorts` (2026-11-27) everyone, the +PnL and the −PnL traders, three columns in the map's column only
   (`LiqPair.mid`, `pairColumns`, `columnOnly`; 3 x 100 px where the plot keeps `MAP_PLOT_FLOOR`, else everyone's and "Too narrow to
   split"), on one dollar scale, each column with its own take profits; the stripe and the Liq tab draw its one series, everyone's, and the
-  tab says "Three columns on the map only". Under a split of traders (`traderSplit`) Traders shows no group chosen and a group pressed ends the
-  split (owner, 2026-11-27: hidden, −PnL could not be found under Everyone | +PnL); its one series (`effectiveView`: the stripe without room,
+  tab says "Three columns on the map only". The column builder (2026-12-03, Karl: "full flexibility" for Plus) sets the split from the
+  control's choices. A member's Traders turns groups on and off (`toggleGroup`): the groups on make the split of traders (`traderSplitOf`),
+  one group alone is that group (`kinds` under side by side). Liquidations and stops side by side under a split of traders (`apart`, which
+  turns both kinds on) sets each group's liquidations, with its take profits, beside its stops: the columns group by group, 100 px each,
+  titled "Everyone · Liquidations" then "Stops", a faint divider inside a group's pair (`apartTitles`); where every column has no room the
+  groups are drawn added up (`LiqPair.whole`), then the one series, and the stripe's lanes and the phone's Liq tab always draw them added
+  up. Scale writes `scale`: `one`, or `own` (each group its own under side by side); `auto` keeps each split's own rule above
+  (`sharedScale`, `scaleRuns`). Where Traders is one choice (without Plus, under the comparison lock, the demo, a Depth pane's copy) a group
+  pressed ends a split of traders (owner, 2026-11-27: hidden, −PnL could not be found under Everyone | +PnL), side by side staying as that
+  group's `kinds`. Under a split of traders its one series (`effectiveView`: the stripe without room,
   the seam, the Depth pane) is everyone's. A column drawn from a set of its own (`leftSet` under `pnl`, the middle column under `cohorts`:
   `setOf`) is asked for with the view (`liveAsk` `also`), so its files are asked and its snapshot counts where the candles start; columns of a
   split of traders standing on different snapshots (everyone's file a snapshot ahead of the +PnL and −PnL pair) say so in the heading, the
@@ -67,12 +79,14 @@ which comes back with Plus (`effectiveView` in `src/app/liq-view.ts`).
   Depth panes in words (`levelsOffers`, set in main.ts; owner, 2026-11-27, after neither the Depth pane's menu item nor the plus beside it
   was found): under a split, from the column's button, the Liq levels panel, the Liq tab or the first Depth pane, "Add Depth panels for
   +PnL and −PnL", a Depth pane on Levels after the others for each column no Depth pane on Levels draws yet (`columnPanes` in
-  `depth-copies.ts`: each column's traders with the kinds the first pane draws, or each kind under Liquidations | Stops; the first pane's
+  `depth-copies.ts`: each column's traders with the kinds the first pane draws (each group's under side by side, `columnDepthViews`), or
+  each kind under Liquidations | Stops; the first pane's
   bands; Depth switched on as the top bar does; past `DEPTH_PANES_MAX` it says why instead); from a Depth pane otherwise "Add a Depth
   panel", as its plus. The popover or sheet closes once it is done; desktop only, as the copies are. A kind a split
   needs switched off keeps the saved split (owner's rule, 2026-11-20; until then every write returned it to `none`): it is drawn as none
   (`splitFor`, the precedent of a map too narrow to split), the levels control keeps it chosen and says what brings it back
-  (`keptSplitNote`), with Traders back where the column is drawn as one, and the split is drawn again once the kind is on. The source keeps the right column's view beside the one series and asks both columns'
+  (`keptSplitNote`), Traders' groups staying on, and the split is drawn again once the kind is on; side by side with one of the two kinds
+  off draws the groups with the other and says Liquidations | Stops come back with both. The source keeps the right column's view beside the one series and asks both columns'
   files together, whatever the room (`ensure(coin, onChange, view, right, also)`; the map and the Liq tab ask through `liveAsk`). The map widens the
   column to 2 (or 3) x 100 px only where the plot keeps `MAP_PLOT_FLOOR` (`liqColumnWidth`, the same rule for `gutterAt`), never on a compact map;
   with less room it draws the fallback (`narrowView`: the two added up, or everyone's) and says "Too narrow to split". The stripe gives each
@@ -339,12 +353,14 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   503 `patreon_not_configured`, on a claim or a renewal, says logging in with Patreon is not available just now, with the support address. A
   grant of level 10 in force lets an earlier login's words go (`patreonNow`). The over-long return's address is put back before the language
   is picked (`patreon-return.ts` `restoreLongReturn`, in both entry points).
-- **The comparison lock** (`liq-view.ts` `compareLocked`). Below level 10 the splits of traders (`groups`, `pnl`, `cohorts`) carry the Plus
-  mark; a press changes nothing and shows a line with a link that opens the Plus panel on its own click. `kinds`, single groups and the
-  Depth pane stay free. A saved split of traders keeps its setting and is drawn as its left group (`lockedChoice`: Everyone, or the +PnL
-  traders under +PnL | −PnL), with a quiet note ("Side by side is part of Plus: +PnL"); None or Liquidations | Stops chosen then keeps that
-  group. The first Depth pane's Levels control names what that pane draws (everyone's, under a locked split of traders), its choices still
-  locked. The level read from a pass is kept only until that pass stops counting (`Plus.passEnds`), so the lock comes back at once, and a
+- **The comparison lock** (`liq-view.ts` `compareLocked`). Below level 10 comparing trader groups (`groups`, `groupsLosing`, `pnl`,
+  `cohorts`) carries the Plus mark: the levels control's Traders is one choice with "Compare groups side by side" under it, and the phone's
+  split cells are marked; a press changes nothing and shows a line with a link that opens the Plus panel on its own click. Liquidations
+  beside stops (`kinds`), single groups and the Depth pane stay free. A saved split of traders keeps its setting and is drawn as its left
+  group (`lockedChoice`: Everyone, or the +PnL traders under +PnL | −PnL; that group's liquidations beside its stops where side by side was
+  saved), with a quiet note ("Comparing groups is part of Plus: +PnL"); added up or Liquidations | Stops chosen then keeps that group. The
+  first Depth pane's Levels control names what that pane draws (everyone's, under a locked split of traders), its choices still locked: no
+  group named, comparing marked Plus, no Scale. The level read from a pass is kept only until that pass stops counting (`Plus.passEnds`), so the lock comes back at once, and a
   clock set back behind the moment it was read reads it again.
 - **The older Depth history** (Addendum A, `tiers.ts` `DEPTH_HISTORY_ACCESS`). Below level 10 the page closes the days before the free ones
   itself (hatched, with the lock, opened only by a click) and asks every family's free days with no pass; with level 10 or more the older

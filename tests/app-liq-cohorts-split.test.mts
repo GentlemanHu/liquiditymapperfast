@@ -108,17 +108,19 @@ function model(choice: LiqLevelSettings): LevelsModel & { writes: Partial<LiqLev
   return { writes, get: () => c, set: change => { writes.push(change); c = readLiqLevels({ ...c, ...change }); for (const l of listeners) l(); }, subscribe: l => { listeners.add(l); return () => { listeners.delete(l); }; }, member: () => true };
 }
 
-test('the levels control offers it last under Split; under it no group is chosen and the live line names the three', () => {
+test('the levels control reaches all three by turning on +PnL and −PnL under Traders (the column builder); each shows on and the live line names the three', () => {
   assert.deepEqual(pressSplit(readLiqLevels({ liq: false, stops: false, takes: true }), 'cohorts', true), { change: { split: 'cohorts', liq: true } });
   const done = new FakePage().install();
   try {
     const m = model(readLiqLevels({ liq: true, stops: true }));
     const c = createLevelsControl(m, { locked: () => {} });
-    const root = c.root as unknown as FakeElement, opts = root.querySelectorAll('.lv-opt');
-    assert.equal(opts.length, 5); assert.equal(opts[4]!.dataset.split, 'cohorts');
-    opts[4]!.click();
-    assert.deepEqual(m.writes.at(-1), { split: 'cohorts' });
-    assert.deepEqual(root.querySelectorAll('.lv-radio').map(r => r.getAttribute('aria-checked')), ['false', 'false', 'false']);
+    const root = c.root as unknown as FakeElement, groups = (): FakeElement[] => root.querySelectorAll('.lv-who .lv-radio');
+    assert.equal(root.querySelector('.lv-split'), null, 'no Split list since 2026-12-03');
+    groups()[1]!.click();
+    assert.deepEqual(m.writes.at(-1), { split: 'groups', apart: false });
+    groups()[2]!.click();
+    assert.deepEqual(m.writes.at(-1), { split: 'cohorts', apart: false });
+    assert.deepEqual(groups().map(r => r.getAttribute('aria-pressed')), ['true', 'true', 'true']);
     assert.equal(root.querySelector('.lv-sum')!.textContent, 'Everyone | +PnL | −PnL · Curve: Liq + stops · All three columns on one dollar scale');
     c.destroy();
     // From the Liq tab or a narrow map (one series): what is drawn, and why.

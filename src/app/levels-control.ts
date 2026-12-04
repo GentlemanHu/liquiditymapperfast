@@ -2,15 +2,17 @@
  * The levels control (Karl, 2026-11-19, built as the Plus prototype's): what the levels show, as one component in three places: a popover
  * under the liquidation column's button (and the Depth pane's levels button, and the phone's Liq tab title on a wide screen), a bottom sheet
  * on a phone (under 768 px), and the Liq levels panel. Inside it: three switches (liquidations, stops, take profits; one always stays on),
- * Split (none, liquidations beside stops, everyone beside the profitable traders, or the profitable traders beside everyone else, radios),
- * Traders (everyone, the profitable traders or everyone else: +PnL and −PnL, radios; always there, with no group chosen under a split of
- * traders, and a group pressed then ends that split), a live line saying what the curve adds up or what each column of a split holds, the Depth
- * panes' action in words (a Depth pane for each column of a split, or another Depth pane: `levelsOffers`), and "How levels work". A change applies at
- * once. Without Plus the paid choices carry a lock and open the Plus panel, changing nothing; the free choices (liquidations, everyone) work.
- * Under the tiers' comparison lock (liq-view.ts `compareLocked`, 2026-12-02) only the three splits of traders carry the Plus mark: choosing one
- * changes nothing and a line under the Split choice says why, with a link that opens the Plus panel on its own click; a saved one is shown as
- * what is drawn (its left group alone) and its note says it is kept.
- * A labelled dialog, not a menu: switches are switches, Traders are radios with arrow keys, Escape closes and gives the focus back.
+ * Liquidations and stops (added up in one curve, or side by side), Traders (everyone, the +PnL traders, the −PnL traders: a Plus member turns on
+ * as many as they like, each a column of its own: the column builder, 2026-12-03, Karl: "full flexibility for plus"), Scale (where several
+ * columns are drawn: one for all, or each column its own, each group its own under side by side), a live line saying what the curve adds up or
+ * what the columns hold, the Depth panes' action in words (a Depth pane for each column of a split, or another Depth pane: `levelsOffers`), and
+ * "How levels work". A change applies at once. Without Plus the paid choices carry a lock and open the Plus panel, changing nothing; the free
+ * choices (liquidations, everyone) work, and Traders is one choice, with a locked "Compare groups side by side" under it.
+ * Under the tiers' comparison lock (liq-view.ts `compareLocked`, 2026-12-02) Traders is one choice too and only "Compare groups side by side"
+ * carries the Plus mark: pressing it changes nothing and a line under it says why, with a link that opens the Plus panel on its own click; a
+ * saved split of traders is shown as what is drawn (its left group alone) and its note says it is kept.
+ * A labelled dialog, not a menu: switches are switches, groups picked several at a time are toggle buttons, one choice is a radio group with
+ * arrow keys, Escape closes and gives the focus back.
  */
 import type { Store } from './store.ts';
 import { isPhone } from './device.ts';
@@ -20,8 +22,8 @@ import { setTip } from './tip.ts';
 import { togglePlus } from './plus/panel.ts';
 import { plus } from './plus/pass.ts';
 import { PLUS_NAME } from './plus/name.ts';
-import { LIQ_GROUPS, LIQ_PARTS, LIQ_SPLITS, splitFor, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqSplit } from './liq-url.ts';
-import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, leftGroup, levelsSummary, lockedChoice, lockedNote, narrowView, pairColumns, plusOn, sharedScale, splitPair, type LiqChoice } from './liq-view.ts';
+import { LIQ_GROUPS, LIQ_PARTS, splitFor, splitGroups, traderSplit, traderSplitOf, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqScale, type LiqSplit } from './liq-url.ts';
+import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, leftGroup, levelsSummary, lockedChoice, lockedNote, narrowView, pairApart, pairColumns, plusOn, sharedScale, splitPair, type LiqChoice } from './liq-view.ts';
 import { curveSentence, oneScaleWords, pairSummary, splitChoiceName } from './liq-words.ts';
 import { inCoins } from './units.ts';
 import type { DepthPaneId } from './depth-copies.ts';
@@ -70,12 +72,17 @@ export function pressPart(s: LiqChoice, part: LiqPart, member: boolean): { chang
  * comes back with the kind, as it does where the map is too narrow: `keptSplitNote` says so); none without (nothing is split for a visitor).
  */
 export const shownSplit = (s: LiqChoice, member: boolean): LiqSplit => member ? s.split ?? 'none' : 'none';
-/** A split chosen but not drawn because a kind it needs is off: what brings it back, said under the choice; '' while it is drawn or none. */
+/**
+ * A split chosen but not drawn because a kind it needs is off: what brings it back, said under the choice; '' while it is drawn or none.
+ * Side by side under a split of traders (`apart`) with one of the two kinds off draws the groups with that kind alone: it says Liquidations |
+ * Stops come back, as one group's do.
+ */
 export function keptSplitNote(s: LiqChoice, member: boolean): string {
   const shown = shownSplit(s, member);
-  if (shown === 'none' || splitFor(shown, s) === shown) return '';
-  const split = splitChoiceName(shown);
-  return shown === 'kinds' ? t('{split} comes back when liquidations and stops are both on.', { split }) : t('{split} comes back when liquidations or stops are on.', { split });
+  if (shown === 'none') return '';
+  const drawn = splitFor(shown, s), side = shown === 'kinds' ? drawn !== shown : traderSplit(shown) && !!s.apart && drawn === shown && !(s.liq && s.stops);
+  if (side) return t('{split} comes back when liquidations and stops are both on.', { split: splitChoiceName('kinds') });
+  return drawn === shown ? '' : t('{split} comes back when liquidations or stops are on.', { split: splitChoiceName(shown) });
 }
 /**
  * What pressing a Split choice does: a change, or the presentation of Plus (a split without Plus: nothing changes), or under the tiers'
@@ -90,25 +97,72 @@ export function pressSplit(s: LiqChoice, split: LiqSplit, member: boolean, locke
   if (!member && split !== 'none') return 'plus';
   if (locked && traderSplit(split)) return 'compare';
   const kept = s.split ?? 'none', adopt = locked && traderSplit(kept) ? { group: leftGroup(kept) } : {};
-  if (split === 'kinds') return { change: { split, liq: true, stops: true, ...adopt } };
+  // Side by side counts under a split of traders only: one group's liquidations beside its stops, or none, write it off (2026-12-03).
+  if (split === 'kinds') return { change: { split, liq: true, stops: true, apart: false, ...adopt } };
   if (traderSplit(split)) return { change: { split, ...(!s.liq && !s.stops ? { liq: true } : {}) } };
-  return { change: { split: 'none', ...adopt } };
+  return { change: { split: 'none', apart: false, ...adopt } };
 }
 /**
- * What pressing a group does: a change (the group is every kind's), or the Plus panel (a group other than everyone without Plus). A member's
- * group ends a split of traders (Everyone | +PnL, +PnL | −PnL) as saved, drawn or kept while liquidations and stops are off: one group's
- * levels were asked for, and a kept split coming back with a kind would draw other groups over them (Karl, 2026-11-27: under that split Traders was hidden, and −PnL was nowhere on the
- * page). Liquidations | Stops stays, Traders being both its columns'; without Plus a split held for its return is not touched.
+ * What pressing a group does where Traders is one choice (a visitor, the comparison lock, a Depth pane's copy, a phone's group cell): a change
+ * (the group is every kind's), or the Plus panel (a group other than everyone without Plus). A member's group ends a split of traders as saved,
+ * drawn or kept while liquidations and stops are off: one group's levels were asked for, and a kept split coming back with a kind would draw
+ * other groups over them (Karl, 2026-11-27: under that split Traders was hidden, and −PnL was nowhere on the page); side by side stays as that
+ * group's liquidations beside its stops (2026-12-03). Liquidations | Stops stays, Traders being both its columns'; without Plus a split held
+ * for its return is not touched.
  */
 export function pressGroup(s: LiqChoice, group: LiqGroup, member: boolean): { change: Partial<LiqLevelSettings> } | 'plus' {
   if (!member && group !== 'all') return 'plus';
-  return { change: { group, ...(member && traderSplit(s.split ?? 'none') ? { split: 'none' as const } : {}) } };
+  return { change: { group, ...(member && traderSplit(s.split ?? 'none') ? { split: s.apart ? 'kinds' as const : 'none' as const, apart: false } : {}) } };
 }
 /**
- * Where an arrow key moves the Traders choice from `at` among `groups`: the next one (right, down) or the one before (left, up), round at
- * either end; the first (Home) or the last (End); null for any other key.
+ * The groups a choice shows, in `LIQ_GROUPS`' order (2026-12-03, the Plus column builder): a split of traders' groups (liq-url.ts
+ * `splitGroups`), else its one group. Traders lights them all where a member chooses several.
  */
-export function groupStep(groups: readonly LiqGroup[], at: LiqGroup, key: string): LiqGroup | null {
+export function shownGroups(s: LiqChoice): LiqGroup[] {
+  const split = s.split ?? 'none';
+  return traderSplit(split) ? splitGroups(split) : [s.group];
+}
+/** Whether a choice sets liquidations beside stops: one group's (`kinds`), or each group's under a split of traders (`apart`). */
+export const sideBySide = (s: LiqChoice): boolean => { const split = s.split ?? 'none'; return split === 'kinds' || (traderSplit(split) && !!s.apart); };
+/**
+ * What pressing a group does where a member chooses several (2026-12-03, the Plus column builder: "full flexibility"): the groups shown
+ * (`shownGroups`) with that one turned on or off. The last one stays on (`last`: nothing changes). One group left is that group alone,
+ * liquidations beside its stops where they were side by side (`kinds`); several are their split of traders (liq-url.ts `traderSplitOf`), each
+ * group's liquidations beside its stops where they were (`apart`), its columns on the scale chosen. The saved Traders value is written only
+ * for one group, as a split of traders never draws it. A split of traders needs liquidations or stops: with take profits alone, liquidations
+ * come on (as `pressSplit` does).
+ */
+export function toggleGroup(s: LiqChoice, group: LiqGroup): { change: Partial<LiqLevelSettings> } | 'last' {
+  const now = shownGroups(s), on = !now.includes(group), side = sideBySide(s);
+  const next = on ? LIQ_GROUPS.filter(g => g === group || now.includes(g)) : now.filter(g => g !== group);
+  const split = traderSplitOf(next);
+  if (!next.length) return 'last';
+  if (!split) return { change: { group: next[0]!, split: side ? 'kinds' : 'none', apart: false } };
+  return { change: { split, apart: side, ...(!s.liq && !s.stops ? { liq: true } : {}) } };
+}
+/**
+ * What the Liquidations and stops choice does (2026-12-03): side by side (`on`) turns both on and sets them beside each other, one group's
+ * (`kinds`) or each group's under a split of traders (`apart`, which under the comparison lock draws its left group's: liq-view.ts
+ * `lockedChoice`); added up ends that. The Plus panel without a membership.
+ */
+export function pressSide(s: LiqChoice, on: boolean, member: boolean): { change: Partial<LiqLevelSettings> } | 'plus' {
+  if (!member) return 'plus';
+  if (traderSplit(s.split ?? 'none')) return { change: on ? { apart: true, liq: true, stops: true } : { apart: false } };
+  return { change: on ? { split: 'kinds', liq: true, stops: true, apart: false } : { split: 'none', apart: false } };
+}
+/** What the Scale choice does (2026-12-03): every column on one scale, or each its own (under side by side each group its own); Plus without a membership. */
+export function pressScale(scale: Exclude<LiqScale, 'auto'>, member: boolean): { change: Partial<LiqLevelSettings> } | 'plus' {
+  return member ? { change: { scale } } : 'plus';
+}
+/** Said by the last group on where a member picks several (`toggleGroup`), whose button is disabled. */
+export const lastGroupTip = (): string => t('One group stays on.');
+/** The Liquidations and stops choice's two options: added up in one curve, or side by side (`pressSide`). */
+export const sideName = (side: boolean): string => side ? t('Side by side') : t('Added up');
+/**
+ * Where an arrow key moves a choice of one (Traders, Liquidations and stops, Scale) from `at` among `groups`: the next one (right, down) or
+ * the one before (left, up), round at either end; the first (Home) or the last (End); null for any other key.
+ */
+export function groupStep<T>(groups: readonly T[], at: T, key: string): T | null {
   const n = groups.length, i = groups.indexOf(at);
   if (!n || i < 0) return null;
   if (key === 'Home') return groups[0]!;
@@ -164,7 +218,10 @@ export interface LevelsOptions {
   locked(from: HTMLElement): void;
   /** A Close button in its heading (the sheet's). */
   close?: () => void;
-  /** The Split choice left out (the Plus demo's control, which has no columns to split). */
+  /**
+   * The choices of columns left out (the Plus demo's control and a Depth pane's copy, which have no columns to split): Liquidations and stops,
+   * Scale, and several groups at once (Traders is then one choice).
+   */
   hideSplit?: boolean;
   /** The groups Traders offers, in this order (all of `LIQ_GROUPS` when absent; the Plus demo's two, which it has data for). */
   groups?: readonly LiqGroup[];
@@ -206,10 +263,14 @@ export function appLevels(store: Store): LevelsModel {
 
 export function createLevelsControl(source: Store | LevelsModel, o: LevelsOptions): LevelsControl {
   const model: LevelsModel = 'get' in source ? source : appLevels(source);
-  const id = `lv${++uid}`, headId = `${id}h`, tradersId = `${id}t`, howId = `${id}w`, splitId = `${id}s`;
+  const id = `lv${++uid}`, headId = `${id}h`, tradersId = `${id}t`, howId = `${id}w`, sideId = `${id}s`, scaleId = `${id}c`;
   const shut = (): boolean => model.compareLocked?.() ?? false;
-  // The comparison lock's line (the tiers): shown by a press on a locked split of traders, under the Split choice, until the next change or the
-  // control closes; its link opens the Plus panel on its own click (the owner's rule: Plus never opens by itself).
+  // Whether Traders takes several groups at a time (the column builder): a member's, outside the comparison lock, where there are columns to
+  // split (not with `hideSplit`). Elsewhere it is one choice.
+  const picking = (): boolean => !o.hideSplit && model.member() && !shut();
+  const lockTag = (): HTMLElement => el('span', { class: 'plus-tag locked lv-lock', textContent: PLUS_NAME, hidden: true });
+  // The comparison lock's line (the tiers): shown by a press on "Compare groups side by side" under the lock, under Traders, until the next
+  // change or the control closes; its link opens the Plus panel on its own click (the owner's rule: Plus never opens by itself).
   const plusLink = el('button', { type: 'button', class: 'lv-plus-link', textContent: t('See what Plus adds') });
   plusLink.dataset.focus = 'lv-plus-link';
   plusLink.addEventListener('click', () => { o.locked(plusLink); });
@@ -250,55 +311,97 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     lane.addEventListener('click', () => page.set({ takesLane: !page.state.takesLane }));
     rowsEl.append(lane);
   }
-  const seg = el('div', { class: 'lv-seg' });
+  // Arrow keys move a choice of one along its options, round at either end (a radio group: one tab stop), where it is one: `choose` presses
+  // the option and gives the button to focus, or null where the press changed nothing.
+  const onArrows = <T>(seg: HTMLElement, items: readonly T[], at: T, choose: (item: T) => HTMLElement | null) => (event: KeyboardEvent): void => {
+    const next = groupStep(items, at, event.key);
+    if (next === null || seg.getAttribute('role') !== 'radiogroup') return;
+    event.preventDefault();
+    choose(next)?.focus();
+  };
+  // Liquidations and stops: added up in one curve, or side by side (one group's, or each group's under several groups).
+  const sideSeg = el('div', { class: 'lv-seg' });
+  sideSeg.setAttribute('aria-labelledby', sideId);
+  const sides = new Map<boolean, HTMLButtonElement>(), SIDES = [false, true] as const;
+  const chooseSide = (side: boolean): HTMLElement | null => {
+    const p = pressSide(model.get(), side, model.member());
+    if (typeof p !== 'object') return null;
+    set(p.change); return sides.get(side) ?? null;
+  };
+  for (const side of SIDES) {
+    const b = el('button', { type: 'button', class: 'lv-radio' }, ...(side ? [lockTag()] : []), el('span', { textContent: sideName(side) }));
+    b.dataset.side = side ? 'apart' : 'added'; b.dataset.focus = `lv-side-${b.dataset.side}`;
+    b.addEventListener('click', () => {
+      const p = pressSide(model.get(), side, model.member());
+      if (p === 'plus') o.locked(b);
+      else set(p.change);
+    });
+    b.addEventListener('keydown', onArrows(sideSeg, SIDES, side, chooseSide));
+    sideSeg.append(b); sides.set(side, b);
+  }
+  // Traders: a group each, several at a time where a member picks them (`picking`), else one choice.
+  const seg = el('div', { class: 'lv-seg lv-who' });
   seg.setAttribute('aria-labelledby', tradersId);
   const radios = new Map<LiqGroup, HTMLButtonElement>(), groups = o.groups ?? LIQ_GROUPS;
+  const chooseGroup = (group: LiqGroup): HTMLElement | null => {
+    const p = pressGroup(model.get(), group, model.member());
+    if (typeof p !== 'object') return null;
+    set(p.change); return radios.get(group) ?? null;
+  };
   for (const group of groups) {
-    const r = el('button', { type: 'button', class: 'lv-radio' }, ...(group !== 'all' ? [el('span', { class: 'plus-tag locked lv-lock', textContent: PLUS_NAME, hidden: true })] : []), el('span', { textContent: groupName(group) }));
+    const r = el('button', { type: 'button', class: 'lv-radio' }, el('span', { class: 'lv-box', ariaHidden: 'true' }), ...(group !== 'all' ? [lockTag()] : []), el('span', { textContent: groupName(group) }));
     r.dataset.group = group; r.dataset.focus = `lv-${group}`;
     r.addEventListener('click', () => {
+      if (picking()) {
+        const p = toggleGroup(model.get(), group);
+        if (p === 'last') say(lastGroupTip());
+        else set(p.change);
+        return;
+      }
       const p = pressGroup(model.get(), group, model.member());
       if (p === 'plus') o.locked(r);
       else set(p.change);
     });
-    // Arrow keys move the choice along the groups, round at either end (a radio group: one tab stop), where they can be chosen.
-    r.addEventListener('keydown', event => {
-      const next = groupStep(groups, group, event.key);
-      if (next === null || seg.getAttribute('role') !== 'radiogroup') return;
-      event.preventDefault();
-      const p = pressGroup(model.get(), next, model.member());
-      if (typeof p === 'object') { set(p.change); radios.get(next)?.focus(); }
-    });
+    r.addEventListener('keydown', onArrows(seg, groups, group, chooseGroup));
     seg.append(r); radios.set(group, r);
   }
-  // Split: three choices in a column (their names are long in some languages), the two splits Plus's.
-  const splitList = el('div', { class: 'lv-split' });
-  splitList.setAttribute('aria-labelledby', splitId);
-  const splits = new Map<LiqSplit, HTMLButtonElement>();
-  for (const split of LIQ_SPLITS) {
-    const lock = split !== 'none' ? el('span', { class: 'plus-tag locked lv-lock', textContent: PLUS_NAME, hidden: true }) : null;
-    const b = el('button', { type: 'button', class: 'lv-opt' }, el('span', { class: 'lv-dot', ariaHidden: 'true' }), el('span', { class: 'lv-opt-label', textContent: splitChoiceName(split) }), ...(lock ? [lock] : []));
-    b.dataset.split = split; b.dataset.focus = `lv-split-${split}`;
+  // Under Traders where it is one choice (without Plus, under the comparison lock): several groups at once, marked Plus. Without Plus a press
+  // opens the Plus panel, as every paid choice does; under the lock it shows the line that says why, whose link opens it.
+  const compareName = t('Compare groups side by side');
+  const compare = el('button', { type: 'button', class: 'lv-opt lv-compare locked', hidden: true }, el('span', { class: 'lv-opt-label', textContent: compareName }), el('span', { class: 'plus-tag locked lv-lock', textContent: PLUS_NAME }));
+  compare.dataset.focus = 'lv-compare';
+  compare.setAttribute('aria-label', t('{name}, Plus required', { name: compareName }));
+  compare.addEventListener('click', () => {
+    if (!model.member()) o.locked(compare);
+    else plusLine.hidden = false;
+  });
+  // Where a member picks several groups and one is on: that more can be.
+  const pickHint = el('p', { class: 'lv-hint', textContent: t('Turn on more groups to compare them.'), hidden: true });
+  // Scale, where columns are drawn: one for all, or each column its own (each group its own under side by side of several groups).
+  const scaleSeg = el('div', { class: 'lv-seg' });
+  scaleSeg.setAttribute('aria-labelledby', scaleId);
+  const scales = new Map<Exclude<LiqScale, 'auto'>, HTMLButtonElement>(), SCALES = ['one', 'own'] as const;
+  const ownLabel = el('span', { textContent: t('Per column') });
+  const chooseScale = (scale: Exclude<LiqScale, 'auto'>): HTMLElement | null => {
+    const p = pressScale(scale, model.member());
+    if (typeof p !== 'object') return null;
+    set(p.change); return scales.get(scale) ?? null;
+  };
+  for (const scale of SCALES) {
+    const b = el('button', { type: 'button', class: 'lv-radio' }, scale === 'one' ? el('span', { textContent: t('One for all') }) : ownLabel);
+    b.dataset.scale = scale; b.dataset.focus = `lv-scale-${scale}`;
     b.addEventListener('click', () => {
-      const p = pressSplit(model.get(), split, model.member(), shut());
+      const p = pressScale(scale, model.member());
       if (p === 'plus') o.locked(b);
-      else if (p === 'compare') plusLine.hidden = false;
       else set(p.change);
     });
-    // Arrow keys move the choice (a radio group: one tab stop), where the splits can be chosen; onto a locked split of traders they say why.
-    b.addEventListener('keydown', event => {
-      const key = event.key, at = LIQ_SPLITS.indexOf(split), n = LIQ_SPLITS.length;
-      const to = key === 'ArrowDown' || key === 'ArrowRight' ? (at + 1) % n : key === 'ArrowUp' || key === 'ArrowLeft' ? (at + n - 1) % n : key === 'Home' ? 0 : key === 'End' ? n - 1 : -1;
-      if (to < 0 || splitList.getAttribute('role') !== 'radiogroup') return;
-      event.preventDefault();
-      const next = LIQ_SPLITS[to]!, p = pressSplit(model.get(), next, model.member(), shut());
-      if (typeof p === 'object') { set(p.change); splits.get(next)?.focus(); }
-      else if (p === 'compare') plusLine.hidden = false;
-    });
-    splitList.append(b); splits.set(split, b);
+    b.addEventListener('keydown', onArrows(scaleSeg, SCALES, scale, chooseScale));
+    scaleSeg.append(b); scales.set(scale, b);
   }
-  const splitSec = o.hideSplit ? null : el('div', { class: 'lv-sec' }, el('p', { class: 'lv-sub', id: splitId, textContent: t('Split') }), splitList, plusLine);
-  const tradersSec = el('div', { class: 'lv-sec' }, el('p', { class: 'lv-sub', id: tradersId, textContent: t('Traders') }), seg);
+  const sub = (at: string, text: string): HTMLElement => el('p', { class: 'lv-sub', id: at, textContent: text });
+  const sideSec = o.hideSplit ? null : el('div', { class: 'lv-sec' }, sub(sideId, t('Liquidations and stops')), sideSeg);
+  const tradersSec = el('div', { class: 'lv-sec' }, sub(tradersId, t('Traders')), seg, ...(o.hideSplit ? [] : [pickHint, compare, plusLine]));
+  const scaleSec = o.hideSplit ? null : el('div', { class: 'lv-sec', hidden: true }, sub(scaleId, t('Scale')), scaleSeg);
   const sum = el('p', { class: 'lv-sum' });
   sum.setAttribute('aria-live', 'polite');
   const kept = el('p', { class: 'lv-kept', textContent: t('Without Plus the page shows liquidations of all traders. Your choice is kept and comes back with Plus.'), hidden: true });
@@ -324,8 +427,9 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   const root = el('div', { class: 'lv' },
     el('div', { class: 'lv-head' }, el('h3', { id: headId, textContent: t('Levels') }), ...(closeButton ? [closeButton] : [])),
     rowsEl,
-    ...(splitSec ? [splitSec] : []),
+    ...(sideSec ? [sideSec] : []),
     tradersSec,
+    ...(scaleSec ? [scaleSec] : []),
     el('div', { class: 'lv-foot' }, sum, splitKept, act, kept, flash, how, howText));
 
   const sync = (): void => {
@@ -352,32 +456,58 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       lane.hidden = !(member && s.takes && (s.liq || s.stops)) || isPhone();
       lane.setAttribute('aria-checked', String(page.state.takesLane));
     }
-    // The split first. What is drawn: a split kept while a kind it needs is off draws as none, so the saved group is drawn again
-    // (`keptSplitNote` says why); while everyone stands beside the profitable traders each column has its own group, so none is chosen.
+    // What is drawn: a split kept while a kind it needs is off draws as none, so the saved group is drawn again (`keptSplitNote` says why).
     const split = o.hideSplit ? 'none' : shownSplit(saved, member), drawnSplit = splitFor(split, saved), byTraders = traderSplit(drawnSplit);
-    // Locked, the two segments are plain buttons (the free one pressed, the paid one an upgrade); else a radio group with one tab stop (the
-    // first radio's when none is chosen).
-    const radio = member;
-    seg.setAttribute('role', radio ? 'radiogroup' : 'group');
-    for (const [group, r] of radios) {
-      const chosen = !byTraders && s.group === group, locked = !member && group !== 'all', lock = r.querySelector<HTMLElement>('.lv-lock');
-      if (lock) lock.hidden = !locked;
-      r.classList.toggle('locked', locked); r.classList.toggle('sel', chosen);
-      if (radio) { r.setAttribute('role', 'radio'); r.setAttribute('aria-checked', String(chosen)); r.removeAttribute('aria-pressed'); r.tabIndex = chosen || (byTraders && group === groups[0]) ? 0 : -1; }
-      else { r.removeAttribute('role'); r.removeAttribute('aria-checked'); r.setAttribute('aria-pressed', String(chosen)); r.tabIndex = 0; }
-      if (locked) r.setAttribute('aria-label', t('{name}, Plus required', { name: groupName(group) })); else r.removeAttribute('aria-label');
-    }
-    // The split: one of three, the two splits locked without Plus.
-    splitList.setAttribute('role', member ? 'radiogroup' : 'group');
-    for (const [k, b] of splits) {
-      const chosen = split === k, locked = (!member && k !== 'none') || (shutNow && traderSplit(k)), lock = b.querySelector<HTMLElement>('.lv-lock');
+    // Liquidations and stops: one group's or each group's side by side (`sideBySide`), else added up; side by side is locked without Plus.
+    const apart = member && sideBySide(saved);
+    sideSeg.setAttribute('role', member ? 'radiogroup' : 'group');
+    for (const [side, b] of sides) {
+      const chosen = side === apart, locked = !member && side, lock = b.querySelector<HTMLElement>('.lv-lock');
       if (lock) lock.hidden = !locked;
       b.classList.toggle('locked', locked); b.classList.toggle('sel', chosen);
       if (member) { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(chosen)); b.removeAttribute('aria-pressed'); b.tabIndex = chosen ? 0 : -1; }
       else { b.removeAttribute('role'); b.removeAttribute('aria-checked'); b.setAttribute('aria-pressed', String(chosen)); b.tabIndex = 0; }
-      if (locked) b.setAttribute('aria-label', t('{name}, Plus required', { name: splitChoiceName(k) })); else b.removeAttribute('aria-label');
+      if (locked) b.setAttribute('aria-label', t('{name}, Plus required', { name: sideName(side) })); else b.removeAttribute('aria-label');
     }
+    // Traders: a member's several groups (`picking`), each a toggle with a box ticked while it is on, the last one on disabled and saying it
+    // stays (as the last kind does). Else one choice: without Plus plain buttons (the free one pressed, the paid ones an upgrade), with it a
+    // radio group with one tab stop (the first radio's when none is chosen: an opener drawing one series under a split of traders).
+    const pick = !o.hideSplit && member && !shutNow, lit = pick ? shownGroups(saved) : [];
+    seg.classList.toggle('lv-pick', pick);
+    seg.setAttribute('role', member && !pick ? 'radiogroup' : 'group');
+    for (const [group, r] of radios) {
+      const locked = !member && group !== 'all', lock = r.querySelector<HTMLElement>('.lv-lock');
+      if (lock) lock.hidden = !locked;
+      r.classList.toggle('locked', locked);
+      if (pick) {
+        const chosen = lit.includes(group), last = chosen && lit.length === 1;
+        r.classList.toggle('sel', chosen);
+        r.removeAttribute('role'); r.removeAttribute('aria-checked'); r.setAttribute('aria-pressed', String(chosen)); r.tabIndex = 0;
+        if (last) r.setAttribute('aria-disabled', 'true'); else r.removeAttribute('aria-disabled');
+        setTip(r, last ? lastGroupTip() : null);
+      } else {
+        const chosen = !byTraders && s.group === group;
+        r.classList.toggle('sel', chosen); r.removeAttribute('aria-disabled'); setTip(r, null);
+        if (member) { r.setAttribute('role', 'radio'); r.setAttribute('aria-checked', String(chosen)); r.removeAttribute('aria-pressed'); r.tabIndex = chosen || (byTraders && group === groups[0]) ? 0 : -1; }
+        else { r.removeAttribute('role'); r.removeAttribute('aria-checked'); r.setAttribute('aria-pressed', String(chosen)); r.tabIndex = 0; }
+      }
+      if (locked) r.setAttribute('aria-label', t('{name}, Plus required', { name: groupName(group) })); else r.removeAttribute('aria-label');
+    }
+    compare.hidden = member && !shutNow;
+    pickHint.hidden = !(pick && lit.length === 1);
     const pair = drawnSplit !== 'none' ? splitPair(saved, true) : null;
+    // Scale, while columns are drawn: the one saved, or as it falls by default (`sharedScale`); each group's own under side by side of several.
+    // Not for groups the comparison lock keeps from being drawn (the first Depth pane's control names the split as chosen: Sol, P2-9).
+    if (scaleSec) scaleSec.hidden = !pair || (shutNow && traderSplit(pair.split));
+    if (pair) {
+      const shared = sharedScale(pair), own = pairApart(pair) ? t('Per group') : t('Per column');
+      if (ownLabel.textContent !== own) ownLabel.textContent = own;
+      scaleSeg.setAttribute('role', 'radiogroup');
+      for (const [scale, b] of scales) {
+        const chosen = (scale === 'one') === shared;
+        b.classList.toggle('sel', chosen); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(chosen)); b.tabIndex = chosen ? 0 : -1;
+      }
+    }
     // Under a drawn split whose columns share one scale, that too (`oneScaleWords`): the map's heading said it under the figures until
     // 2026-12-03, and the settings button's tip that says it now cannot be reached by touch.
     const drawn = pair && one === null ? [pairSummary(pair), ...(sharedScale(pair) ? [oneScaleWords(pairColumns(pair).length, inCoins())] : [])].join(' · ') : null;

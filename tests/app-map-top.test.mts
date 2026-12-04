@@ -52,7 +52,7 @@ test('every column\'s heading draws on the grid: its name on the tools\' row, it
   assert.equal(heat.match(/const nameSize = rowNameSize\(pw < NARROW_PLOT\);/g)?.length, 2);
   // A drawn split's columns name themselves on the tools' row the same way, each over its own column, the last clear of the settings
   // button at the column's right end; a title with no room gives way to its short form (Karl, 2026-12-03).
-  assert.match(heat, /const nameSize = rowNameSize\(pw < NARROW_PLOT\), titles = columnTitles\(cols\), shorts = columnTitles\(cols, true\), tuneRoom = toolsH\(look\) \+ 6;/);
+  assert.match(heat, /const nameSize = rowNameSize\(pw < NARROW_PLOT\), titles = apart \? apartTitles\(cols\) : columnTitles\(cols\), shorts = apart \? apartTitles\(cols, true\) : columnTitles\(cols, true\), tuneRoom = toolsH\(look\) \+ 6;/);
   assert.match(heat, /const room = sub\.w - HEAD_INSET - 4 - \(i === n - 1 \? tuneRoom : 0\), title = titles\[i\]!;/);
   assert.match(heat, /ctx\.fillText\(wide\(title\) <= room \? title : fitText\(wide, shorts\[i\]!, room\), sub\.x0 \+ HEAD_INSET, rowNameTop\(look, nameSize\)\);/);
   // Their figures, and the liquidation column's, start on the first line; the split's sub-columns too, then the notes (no words across since 2026-12-03).
@@ -62,13 +62,14 @@ test('every column\'s heading draws on the grid: its name on the tools\' row, it
   assert.match(heat, /h\.scale\.forEach\(\(line, n\) => ctx\.fillText\(line, sub\.x0 \+ HEAD_INSET, top \+ HEAD_PITCH \* n\)\)/);
   // The split's figures under the titles; whether the columns share one scale is the settings button's tip's (`splitTip`), not a line here.
   assert.match(heat, /splitHeadsOf\(wide, \{ maxima: own\.map\(\(sc, i\) => maxima\(said\(i, sc\), i\)\), across: null,/);
-  assert.match(heat, /const tip = splitTip\(pair, coins, sharedScale\(pair\)\);/);
+  // The split drawn (2026-12-03: under side by side without room for every column, the groups added up, said first).
+  assert.match(heat, /const tip = \[\.\.\.narrow, splitTip\(drawn, coins, sharedScale\(drawn\)\)\]\.join\('\\n'\);/);
   // History stands where the heading puts it, and the band covers it (the boxes and the readout keep below the band).
   assert.match(heat, /this\.#liqHeadH = heading\.band;/);
   assert.match(heat, /top = `\$\{heading\.historyTop\}px`/);
   // The settings look is taken off the button wherever the split is not drawn (too narrow, unsplit, locked), and the button stands at the
   // column's inset there; under a drawn split it is the settings button at the column's right end, holding no words.
-  assert.match(heat, /button\.classList\.remove\('split-tune'\); button\.style\.maxWidth = `\$\{room\}px`; button\.style\.width = ''; button\.textContent = splitName\(pair\.split\);/);
+  assert.match(heat, /button\.classList\.remove\('split-tune'\); button\.style\.maxWidth = `\$\{room\}px`; button\.style\.width = ''; button\.textContent = pairName\(pair\);/);
   assert.match(heat, /button\.classList\.remove\('split-tune'\); button\.style\.width = '';\n/);
   assert.match(heat, /button\.classList\.add\('split-tune'\); button\.style\.maxWidth = ''; button\.style\.width = ''; button\.replaceChildren\(\);/);
   assert.match(heat, /const at = tune \? x \+ W - HEAD_INSET - toolsH\(html\.frame\) : x \+ HEAD_INSET;/);

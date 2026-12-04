@@ -112,7 +112,7 @@ test('the map, the stripe and the Liq tab use these; the Liq tab draws a ready l
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8'), tab = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8'), stripe = fs.readFileSync('src/app/liq-stripe.ts', 'utf8');
   assert.match(heat, /const absent = \[\.\.\.new Set\(held\.filter\(set => set\.ordersAbsent\(\)\)\.map\(set => set\.view\.group\)\)\];/);
   // The take profits' line went to the settings button's tip (`splitTip`, 2026-12-03): the heading's notes are told none are shown.
-  assert.match(heat, /const gap = traderSplit\(pair\.split\) \? snapshotGap\(held\) : '';\n\s+\/\/ How the take profits are drawn is said in the control's tip \(`splitTip`\)[^\n]*\n\s+const notes: HeadLine\[\] = splitNotes\(pair, false, absent, stale, gap\)/);
+  assert.match(heat, /const gap = traderSplit\(pair\.split\) \? snapshotGap\(held\) : '';\n\s+\/\/ How the take profits are drawn is said in the control's tip \(`splitTip`\)[^\n]*\n(?:\s+\/\/[^\n]*\n)*\s+const chosen = liveSplit\(state\.liqLevels\), narrow: HeadLine\[\] = [^\n]*\n\s+const notes: HeadLine\[\] = \[\.\.\.narrow, \.\.\.splitNotes\(pair, false, absent, stale, gap\)\]/);
   assert.match(stripe, /return \[head, \.\.\.\(left !== src \? groupNoteParts\(left, times\) : \[\]\), \.\.\.groupNoteParts\(right, times\)\]\.join\(' · '\);/);
   // The phone's columns (2026-11-29): each from its own set (the source's for its view, the right column's, or a set of its own), and the tab
   // empty only when no column stands and the summary's set does not either: a ready column draws though another is not there yet.

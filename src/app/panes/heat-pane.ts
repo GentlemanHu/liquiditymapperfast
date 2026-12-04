@@ -31,8 +31,8 @@ import { activeIds, emptyScopeMessage, heatmapSourceOf, kindOf, type Kind } from
 import { venueOfInstrument } from '../cvd/families.ts';
 import { fitText, wrapText } from '../text-fit.ts';
 import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
-import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, laneRows, leftSet, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, seamStats, standingBelow, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type LaneRows, type LiqLevels, type LiqRow, type LiqSet, type LiqStanding } from '../liq-levels.ts';
-import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, splitHeadsOf, splitScalesOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type Rect, type Sub, type SubScale } from '../liq-split.ts';
+import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, laneRows, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, seamStats, standingBelow, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type LaneRows, type LiqLevels, type LiqRow, type LiqSet, type LiqStanding } from '../liq-levels.ts';
+import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type Rect, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
 import { bubbleHidden, bubbleRadius, printPriceLines, topPrints, type Print } from '../prints.ts';
 import { periodRowLines, saidNet, tradedFigures, tradedLines, tradedNetLine, tradedRowAt, tradedRowsHeld, type TradedRows } from '../traded.ts';
@@ -61,8 +61,8 @@ import { toast } from '../toast.ts';
 import { blockMsOf, editScope, withEdits } from '../tpo/settings.ts';
 import { currentCoin, scaledUsd } from '../coin.ts';
 import { liqLevelsUrl, traderSplit } from '../liq-url.ts';
-import { curveOf, groupName, heldBack, kindName, levelsDescription, liveAsk, liveSplit, liveView, lockedNote, narrowView, ownTakes, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
-import { columnNotes, columnTitles, liqWhy, narrowFor, ordersAbsent, pairDescription, snapshotGap, splitName, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
+import { curveOf, groupName, heldBack, kindName, levelsDescription, liveAsk, liveSplit, liveView, lockedNote, narrowView, ownTakes, pairApart, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
+import { apartTitles, columnNotes, columnTitles, liqWhy, narrowFor, ordersAbsent, pairDescription, pairName, snapshotGap, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
 import { levelsOrderSide } from '../order-side.ts';
 import { edgeLabel, momentSlab, ribbonRuns, ringPrices, type RibbonColumn, type ZoneSide } from '../depth-zone.ts';
 import { mirrorSplits, readingTexts, setBoxLines, stripeBoxLines } from '../liq-box.ts';
@@ -316,12 +316,23 @@ export const liqColumnShown = (state: AppState): boolean => { const l = state.li
  * 2026-11-19) widens it to two sub-columns where the plot the unsplit column leaves keeps the desktop's floor (`liqColumnWidth`), so it never
  * folds a side column; with less room the column stays one, and says so (`narrowNote`).
  */
-/** The width a split chosen asks of the liquidation column (`splitWidth`: two or three sub-columns), or 0. */
-const splitAsked = (state: AppState): number => { const pair = liveSplit(state.liqLevels); return pair ? splitWidth(pair) : 0; };
+/**
+ * The splits the one chosen can draw, widest first (2026-12-03, the Plus column builder): under side by side each group's liquidations beside
+ * its stops, then the groups each added up (`whole`); else the split alone. None without one.
+ */
+const splitLadder = (state: AppState): LiqPair[] => { const pair = liveSplit(state.liqLevels); return !pair ? [] : pair.whole ? [pair, pair.whole] : [pair]; };
+/** The widths a split chosen asks of the liquidation column (`splitWidth`: a sub-column a column), widest first, or none. */
+const splitAsked = (state: AppState): number[] => splitLadder(state).map(splitWidth);
 const liqColumnW = (state: AppState): number => liqColumnWidth({ shown: liqColumnShown(state), compact: COMPACT, strip: PROFILE_STRIP_W, column: PROFILE_W, split: liqColumnShown(state) ? splitAsked(state) : 0,
   plotUnsplit: PANE_W - (AXIS_W + PROFILE_W + profileColumnW(state) + (sideColumns(state).right.length + sideColumns(state).left.length) * TRADED_W), floor: MAP_PLOT_FLOOR });
-/** Whether the liquidation column is drawn split this frame (two sub-columns): a split chosen and drawn, and room for it. */
-export const liqSplitDrawn = (state: AppState): boolean => !COMPACT && liqColumnW(state) >= SPLIT_COLUMN_W;
+/** The split the liquidation column draws this frame: the widest of the ones the chosen split can draw that the room holds, or null. */
+export const drawnSplit = (state: AppState): LiqPair | null => {
+  if (COMPACT) return null;
+  const W = liqColumnW(state);
+  return W >= SPLIT_COLUMN_W ? splitLadder(state).find(p => splitWidth(p) === W) ?? null : null;
+};
+/** Whether the liquidation column is drawn split this frame (two sub-columns or more): a split chosen and drawn, and room for it. */
+export const liqSplitDrawn = (state: AppState): boolean => drawnSplit(state) !== null;
 /**
  * Whether the stripe has room for a split's two lanes of Everyone | Profitable (`stripePlan`): where the column is drawn split, and on a
  * desktop map whose liquidation column is switched off (no column falls back there, and Liquidations | Stops draws its two lanes too). Too
@@ -872,7 +883,12 @@ export class HeatPane {
     this.#liqKind.setAttribute('aria-haspopup', 'dialog'); this.#liqKind.setAttribute('aria-expanded', 'false');
     // Where the column is too narrow to split, the control says it draws one series, and what (Sol, review 2026-11-27).
     this.#liqKind.addEventListener('click', () => {
-      toggleLevels(this.#liqKind, this.store, { oneSeries: () => { const pair = liveSplit(this.store.state.liqLevels); return pair && !liqSplitDrawn(this.store.state) ? narrowFor(pair) : null; }, depthFrom: null });
+      toggleLevels(this.#liqKind, this.store, { oneSeries: () => {
+        // What the column draws instead of the split chosen, said: one series without room for any split, the groups added up without room
+        // for side by side (2026-12-03); null while it draws the split chosen.
+        const pair = liveSplit(this.store.state.liqLevels), drawn = drawnSplit(this.store.state);
+        return !pair ? null : !drawn ? narrowFor(pair) : pairKey(drawn) !== pairKey(pair) ? narrowFor(pair, drawn) : null;
+      }, depthFrom: null });
     });
     // The pointer's layer right after the overlay: over it and under what is stacked over it, as when it was drawn into the overlay.
     this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#liqKind, this.#liqHistory);
@@ -992,7 +1008,8 @@ export class HeatPane {
     const bands = this.#bands.hoverKey(state, { view: this.view, ph });
     // On a split liquidation column Mirror reads the sub-column under the pointer (`#paintLiqSplit`): a move across the divider at one height
     // changes what the overlay draws (Sol, review 2026-11-19).
-    const side = profile?.column === 'liq' && profile.x !== undefined && liqSplitDrawn(state) ? `,${subIndexAt(profile.x, pw, liqColumnW(state), liveSplit(state.liqLevels)?.cols.length ?? 2)}` : '';
+    const drawnCols = profile?.column === 'liq' && profile.x !== undefined ? drawnSplit(state)?.cols.length ?? 0 : 0;
+    const side = drawnCols > 0 ? `,${subIndexAt(profile!.x!, pw, liqColumnW(state), drawnCols)}` : '';
     return `${strip}|${focus}|${pin}|${bands}|${profile ? `${profile.column},${profile.y}${side}` : ''}|${traded ? `${traded.side},${traded.i},${traded.y}` : ''}`;
   }
   /**
@@ -2589,7 +2606,8 @@ export class HeatPane {
     src.observe(this.#dollarPrice(state));
     // Under a split of liquidations beside stops the stripe draws both (a lane each), so the note says both, and when their orders stood.
     // Everyone beside the profitable traders draws a lane each where the stripe has room for them (`stripeSplitRoom`), else everyone's alone.
-    const pair = liveSplit(state.liqLevels), plan = stripePlan(pair, stripeSplitRoom(state));
+    // Under side by side the stripe draws the groups added up (`whole`, 2026-12-03): it has no room for each group's two lanes.
+    const chosen = liveSplit(state.liqLevels), pair = chosen?.whole ?? chosen, plan = stripePlan(pair, stripeSplitRoom(state));
     let note = stripeNote(src, view, pair, plan);
     const stands = stripeStands(src, plan, pair);
     if (stands && src.candlesLate()) note = `${note} · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}`;
@@ -4568,17 +4586,20 @@ export class HeatPane {
     const button = this.#liqKind;
     if (x === null) { if (!button.hidden) button.hidden = true; return; }
     const s = state.liqLevels, view = liveView(s), held = heldBack(s, plusOn()), room = liqRoom(W), html = document.documentElement.dataset, pair = liveSplit(s);
-    const tune = !!pair && W >= SPLIT_COLUMN_W, coins = inCoins();
+    // The split drawn (`drawnSplit`: under side by side without room for every column, the groups added up).
+    const drawn = W >= SPLIT_COLUMN_W ? drawnSplit(state) : null, tune = !!drawn, coins = inCoins();
     // Fitted again for another frame or material too: their fonts differ (the Bevel frame's is Tahoma at 11 px), and what fits with one may
     // not with another, so the group is always on the button or a line of the heading, never cut. The units change the split's tip.
-    const fit = `${viewKey(view)}|${pairKey(pair)}|${held}|${room}|${tune}|${coins}|${html.frame ?? ''}|${html.material ?? ''}`;
+    const fit = `${viewKey(view)}|${pairKey(pair)}|${pairKey(drawn)}|${held}|${room}|${tune}|${coins}|${html.frame ?? ''}|${html.material ?? ''}`;
     if (fit !== this.#liqKindFit && pair) {
       this.#liqKindFit = fit;
       button.classList.remove('locked');
       if (button.hidden) button.hidden = false;
-      if (tune) {
-        // Drawn: a settings button (`split-tune`), its tip a line each for what the split draws, its one scale and its take profits.
-        const tip = splitTip(pair, coins, sharedScale(pair));
+      if (drawn) {
+        // Drawn: a settings button (`split-tune`), its tip a line each for what the split draws, its one scale and its take profits; first,
+        // where side by side has no room, what is drawn instead.
+        const narrow = pairKey(drawn) !== pairKey(pair) ? [narrowFor(pair, drawn)] : [];
+        const tip = [...narrow, splitTip(drawn, coins, sharedScale(drawn))].join('\n');
         button.dataset.tip = tip; button.setAttribute('aria-label', tip.replace(/\n/g, ' '));
         button.classList.add('split-tune'); button.style.maxWidth = ''; button.style.width = ''; button.replaceChildren();
         // Its levels control opens over the split's columns, its right edge on the button's (levels-control.ts `popoverPlace`).
@@ -4587,7 +4608,7 @@ export class HeatPane {
         // Too narrow to draw it: the split's name ("Liq | Stops", "Everyone | +PnL") on the column's own button, and the heading says what is drawn instead.
         const tip = `${pairDescription(pair)} ${t('Press to choose what the levels show.')}`;
         button.dataset.tip = tip; button.setAttribute('aria-label', tip);
-        button.classList.remove('split-tune'); button.style.maxWidth = `${room}px`; button.style.width = ''; button.textContent = splitName(pair.split);
+        button.classList.remove('split-tune'); button.style.maxWidth = `${room}px`; button.style.width = ''; button.textContent = pairName(pair);
         delete button.dataset.popAlign;
       }
       this.#liqKindGroupOff = false;
@@ -4630,8 +4651,8 @@ export class HeatPane {
     const p = this.#palette, v = this.view, src = this.hub.liqLevels, x0 = pw, W = liqColumnW(state), strip = W < PROFILE_W;
     // A split chosen and drawn: two sub-columns where there is room (`#paintLiqSplit`). Where there is none the column draws what the split
     // falls back to (`narrowView`: liquidations and stops added up, or everyone's levels) and says so in its heading (`narrowNote`).
-    const pair = liveSplit(state.liqLevels);
-    if (pair && !strip && W >= SPLIT_COLUMN_W) { this.#paintLiqSplit(ctx, state, pw, ph, pair); return; }
+    const pair = liveSplit(state.liqLevels), drawn = strip ? null : drawnSplit(state);
+    if (drawn) { this.#paintLiqSplit(ctx, state, pw, ph, drawn); return; }
     const set: LiqSet = pair?.split === 'kinds' ? src.setOf(narrowView(pair)) : src;
     this.#liqDrawnSet = set;
     const s = set.levels && set.state === 'ready' && !replaying() ? set.standing() : null;
@@ -4793,18 +4814,21 @@ export class HeatPane {
     const stale = staleOfAll(held.filter(set => !!set.levels && set.state === 'ready'));
     const gap = traderSplit(pair.split) ? snapshotGap(held) : '';
     // How the take profits are drawn is said in the control's tip (`splitTip`), not here (2026-12-03): their TP MAX under each column's figures.
-    const notes: HeadLine[] = splitNotes(pair, false, absent, stale, gap).flatMap(note => { ctx.font = roleFont(note.role, size); return wrapText(wide, note.text, liqRoom(W), 3).map(text => ({ text, role: note.role })); });
+    // Drawn in place of side by side, which has no room here (the groups added up: `drawnSplit`), said first (2026-12-03).
+    const chosen = liveSplit(state.liqLevels), narrow: HeadLine[] = chosen && pairKey(chosen) !== pairKey(pair) ? [{ text: narrowFor(chosen, pair), role: 'note' }] : [];
+    const notes: HeadLine[] = [...narrow, ...splitNotes(pair, false, absent, stale, gap)].flatMap(note => { ctx.font = roleFont(note.role, size); return wrapText(wide, note.text, liqRoom(W), 3).map(text => ({ text, role: note.role })); });
     ctx.font = bodyFont(size);
     // The profiles, and the scales they are drawn on: one shared (liquidations beside stops), or one each.
     const step = niceStep(v.p1 - v.p0, ph / 3), price = this.#liqPrice(state);
     const profs = stands.map(st => st ? liqProfile(st, step, v.p0, v.p1, price) : null);
     const tprofs = tss.map(ts => ts ? liqProfile(ts, step, v.p0, v.p1, price) : null);
-    const shared = sharedScale(pair), own = ownScalesOf(profs), none: SubScale = { maxLevel: 0, maxCum: 0 };
-    const scales = splitScalesOf(own.map(sc => sc ?? none), shared);
+    // The columns that share a scale (`scaleRuns`: all of them, each its own, or under side by side each group's two).
+    const runs = scaleRuns(pair), own = ownScalesOf(profs), none: SubScale = { maxLevel: 0, maxCum: 0 };
+    const scales = scalesOfRuns(own.map(sc => sc ?? none), runs);
     // The take profits' own scale (Karl, 2026-11-30): one across the columns where they share a dollar scale, as the phone's Liq tab draws them
     // (`maxTake`: a group with fewer take profits reads smaller), else each column's own.
-    const takeShared = Math.max(1, ...tprofs.map(tp => tp?.maxCum ?? 0));
-    const takeMax = (i: number): number => shared ? takeShared : Math.max(1, tprofs[i]?.maxCum ?? 0);
+    const runOf = (i: number): readonly number[] => runs.find(run => run.includes(i)) ?? [i];
+    const takeMax = (i: number): number => Math.max(1, ...runOf(i).map(j => tprofs[j]?.maxCum ?? 0));
     // Each sub-column's own maxima as they print (app/units.ts): in coins what its row with the longest bar and its longest curve hold, read
     // from its rows in coins; the bars and curves are laid out by the dollars, so in coins the words across say one scale, not one dollar scale.
     const coins = inCoins();
@@ -4841,11 +4865,17 @@ export class HeatPane {
       wrapText(wide, why, subRoom(sub), whyLines(ph, from)).forEach((line, n) => ctx.fillText(line, sub.x0 + HEAD_INSET, from + 4 + 12 * n));
     });
     this.#liqSubs = drawn;
-    // The divider, then the heading band over the rows: the button (a page element, each sub-column's name over its own), each column's own
+    // The dividers, then the heading band over the rows: the button (a page element, each sub-column's name over its own), each column's own
     // maxima on the line every column's figures stand on, then, where both share one scale, the words that say so, across, then the notes.
-    ctx.globalAlpha = 1; ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.beginPath();
-    for (const sub of subs.slice(1)) { ctx.moveTo(sub.x0 + 0.5, 0); ctx.lineTo(sub.x0 + 0.5, ph); }
-    ctx.stroke();
+    // Under side by side of several groups the divider inside a group's pair is lighter than the one between groups (2026-12-03).
+    const apart = pairApart(pair), inPair = (i: number): boolean => apart && cols[i - 1]?.group === cols[i]!.group;
+    ctx.strokeStyle = p.line; ctx.lineWidth = 1;
+    for (const faint of [false, true]) {
+      ctx.globalAlpha = faint ? 0.4 : 1; ctx.beginPath();
+      subs.forEach((sub, i) => { if (i > 0 && inPair(i) === faint) { ctx.moveTo(sub.x0 + 0.5, 0); ctx.lineTo(sub.x0 + 0.5, ph); } });
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
     ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.panel; ctx.fillRect(x0 + 1, 0, W - 1, this.#liqHeadH); ctx.globalAlpha = 1;
     const top = heading.first;
     subs.forEach((sub, i) => {
@@ -4859,8 +4889,9 @@ export class HeatPane {
     if (ms && mset) this.#paintLiqColumnMirror(ctx, state, ms, price, atSub.x0, ph, atSub.w, mset, tss[at] ?? null);
     // Each column's title on the tools' row over its own column, as Profile's stands over its column (map-top.ts), the last one clear of the
     // settings button at the column's right end (`#placeLiqKind`); after the Mirror, so its dimming never takes one title and not the next.
-    // A title with no room gives way to its short form (a kind's short name), then to "…".
-    const nameSize = rowNameSize(pw < NARROW_PLOT), titles = columnTitles(cols), shorts = columnTitles(cols, true), tuneRoom = toolsH(look) + 6;
+    // A title with no room gives way to its short form (a kind's short name), then to "…". Under side by side each group is named once, over
+    // its pair (`apartTitles`).
+    const nameSize = rowNameSize(pw < NARROW_PLOT), titles = apart ? apartTitles(cols) : columnTitles(cols), shorts = apart ? apartTitles(cols, true) : columnTitles(cols, true), tuneRoom = toolsH(look) + 6;
     ctx.globalAlpha = 1; ctx.font = nameFont(nameSize); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = p.text;
     subs.forEach((sub, i) => {
       const room = sub.w - HEAD_INSET - 4 - (i === n - 1 ? tuneRoom : 0), title = titles[i]!;
@@ -4891,8 +4922,11 @@ export class HeatPane {
    * `ownTakes`). One reading for the column's drawing (`#paintLiqSplit`) and the map's lane of take profits (`#takesInColumn`).
    */
   #splitColumns(pair: LiqPair): { cols: LiqView[]; sets: (LiqSet | null)[]; stands: (LiqStanding | null)[]; tss: (LiqStanding | null)[] } {
-    const src = this.hub.liqLevels, live = !replaying(), cols = pairColumns(pair), n = cols.length;
-    const sets: (LiqSet | null)[] = cols.map((col, i) => i === n - 1 ? src.right : i === 0 ? leftSet(src, pair) : src.setOf(col));
+    const src = this.hub.liqLevels, live = !replaying(), cols = pairColumns(pair);
+    // Each column's set by its view (2026-12-03, under side by side every column a set of its own): the source's own where it is the source's
+    // one series (the left column's: `leftSet`), its right column's, else a set of its own (`setOf`).
+    const own = viewKey(src.view), right = src.right, rightKey = right ? viewKey(right.view) : null;
+    const sets: (LiqSet | null)[] = cols.map(col => { const key = viewKey(col); return key === own ? src : key === rightKey ? right : src.setOf(col); });
     const stands = sets.map(set => set && set.levels && set.state === 'ready' && live ? set.standing() : null);
     const tss = cols.map((col, i) => !stands[i] ? null : ownTakes(pair) ? (src.takesStateOf(col) === 'ready' ? src.takesStandingOf(col) : null)
       : i === 0 && src.takesState === 'ready' ? src.takesStanding() : null);
@@ -4910,8 +4944,8 @@ export class HeatPane {
     if (!liqColumnShown(state) || replaying()) return false;
     const W = liqColumnW(state);
     if (W < PROFILE_W) return false;
-    const src = this.hub.liqLevels, pair = liveSplit(state.liqLevels);
-    if (pair && W >= SPLIT_COLUMN_W) return this.#splitColumns(pair).tss.some(ts => !!ts);
+    const src = this.hub.liqLevels, pair = liveSplit(state.liqLevels), drawn = drawnSplit(state);
+    if (drawn) return this.#splitColumns(drawn).tss.some(ts => !!ts);
     const set: LiqSet = pair?.split === 'kinds' ? src.setOf(narrowView(pair)) : src;
     return !!set.levels && set.state === 'ready' && set.levels.kind !== 'takes' && src.takesState === 'ready' && !!src.takesStanding();
   }

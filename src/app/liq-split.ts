@@ -4,7 +4,7 @@
  * (panes/heat-pane.ts, panes/liq-pane.ts) only call what the tests hold.
  */
 import { LANE_MIN_W, type Lane } from './liq-levels.ts';
-import { columnOnly, curveOf, groupName, kindName, narrowView, type LiqPair, type LiqView } from './liq-view.ts';
+import { columnOnly, curveOf, groupName, kindName, narrowView, pairApart, sharedScale, type LiqPair, type LiqView } from './liq-view.ts';
 import { takesOf } from './liq-words.ts';
 import { wrapText } from './text-fit.ts';
 
@@ -63,11 +63,27 @@ export function splitScales(left: SubScale, right: SubScale, shared: boolean): [
 }
 /** The same for any number of sub-columns (three under Everyone | +PnL | −PnL, on one shared scale). */
 export function splitScalesOf(scales: readonly SubScale[], shared: boolean): SubScale[] {
-  if (scales.length === 2) return splitScales(scales[0]!, scales[1]!, shared);
+  return scalesOfRuns(scales, shared ? [scales.map((_, i) => i)] : scales.map((_, i) => [i]));
+}
+/**
+ * Which columns of a split share a scale, as runs of column indices (2026-12-03, the Plus column builder): every column one run where they
+ * share one (`sharedScale`: the scale chosen, else the split's own rule); else each its own, but under side by side each group's liquidations
+ * and stops one run (dollars of the same traders, as Liquidations | Stops are), so the groups are each on their own.
+ */
+export function scaleRuns(p: Pick<LiqPair, 'split' | 'cols' | 'scale' | 'whole'>): number[][] {
+  const all = p.cols.map((_, i) => i);
+  if (sharedScale(p)) return [all];
+  return pairApart(p) ? all.filter(i => i % 2 === 0).map(i => i + 1 < all.length ? [i, i + 1] : [i]) : all.map(i => [i]);
+}
+/** The scale each column draws on: the largest of its run's own (`scaleRuns`; a column in no run its own), never below 1. */
+export function scalesOfRuns(scales: readonly SubScale[], runs: readonly (readonly number[])[]): SubScale[] {
   const floor = (s: SubScale): SubScale => ({ maxLevel: Math.max(1, s.maxLevel), maxCum: Math.max(1, s.maxCum) });
-  if (!shared) return scales.map(floor);
-  const one = floor({ maxLevel: Math.max(0, ...scales.map(s => s.maxLevel)), maxCum: Math.max(0, ...scales.map(s => s.maxCum)) });
-  return scales.map(() => one);
+  const out = scales.map(floor);
+  for (const run of runs) {
+    const one = floor({ maxLevel: Math.max(0, ...run.map(i => scales[i]?.maxLevel ?? 0)), maxCum: Math.max(0, ...run.map(i => scales[i]?.maxCum ?? 0)) });
+    for (const i of run) if (i < out.length) out[i] = one;
+  }
+  return out;
 }
 
 /**
@@ -288,12 +304,13 @@ export const ladderSplitFits = (plotW: number): boolean => plotW >= 2 * LADDER_S
  * never folds a side column), else the column. One rule for the frame's own width (heat-pane's `liqColumnW`) and for the layout's question
  * about a width it could give the map (`gutterAt`), so the two never disagree.
  */
-export function liqColumnWidth(o: { shown: boolean; compact: boolean; strip: number; column: number; split: boolean | number; plotUnsplit: number; floor: number }): number {
+export function liqColumnWidth(o: { shown: boolean; compact: boolean; strip: number; column: number; split: boolean | number | readonly number[]; plotUnsplit: number; floor: number }): number {
   if (!o.shown) return 0;
   if (o.compact) return o.strip;
-  // `split`: the split column's width (`splitWidth`: 300 px for three columns), true for two, or none.
-  const W = o.split === true ? SPLIT_COLUMN_W : o.split || 0;
-  return W > 0 && splitFits(o.plotUnsplit, o.column, o.floor, W) ? W : o.column;
+  // `split`: the split column's width (`splitWidth`: 300 px for three columns), true for two, none, or the widths it can draw at, widest
+  // first (under side by side every column, then the groups added up: 2026-12-03), the first that fits.
+  const widths: readonly number[] = typeof o.split === 'object' ? o.split : [o.split === true ? SPLIT_COLUMN_W : o.split || 0];
+  return widths.find(W => W > 0 && splitFits(o.plotUnsplit, o.column, o.floor, W)) ?? o.column;
 }
 
 /**

@@ -59,6 +59,7 @@ function cellName(cell: WhoCell): string {
     case 'all': case 'profitable': case 'losing': return groupName(cell);
     case 'groups': return splitName('groups');
     case 'pnl': return splitName('pnl');
+    case 'groupsLosing': return splitName('groupsLosing');
     case 'cohorts': return t('All three');
   }
 }
@@ -68,7 +69,7 @@ function cellTip(cell: WhoCell): string {
     case 'all': return t('All traders');
     case 'profitable': return t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.');
     case 'losing': return groupTitle('losing');
-    case 'groups': case 'pnl': case 'cohorts': return splitName(cell);
+    case 'groups': case 'pnl': case 'cohorts': case 'groupsLosing': return splitName(cell);
   }
 }
 /** What a button of the kinds' row says: short words (its tip has the long ones). */
@@ -179,9 +180,9 @@ export class LiqPane {
         el('span', { class: 'liq-btn-label', textContent: cellName(cell) }), el('span', { class: 'plus-tag locked liq-lock', textContent: PLUS_NAME, hidden: true }));
       button.dataset.cell = cell;
       button.addEventListener('click', () => this.#press(pressWho(this.store.state.liqLevels, cell, plusOn()), button));
-      // Arrow keys move the choice along the six (a radio group: one tab stop), round at either end, where it can be chosen.
+      // Arrow keys move the choice along the seven (a radio group: one tab stop), round at either end, where it can be chosen.
       button.addEventListener('keydown', event => {
-        const at = chipState(this.store.state.liqLevels, plusOn()).who, next = groupStep(WHO_CELLS as never, at as never, event.key) as WhoCell | null;
+        const at = chipState(this.store.state.liqLevels, plusOn()).who, next = groupStep(WHO_CELLS, at, event.key);
         if (next === null) return;
         event.preventDefault();
         const r = pressWho(this.store.state.liqLevels, next, plusOn());
