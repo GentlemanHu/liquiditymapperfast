@@ -4,6 +4,7 @@ import { gridStepFor } from './grid.ts';
 import { mergeByDistance } from './merge.ts';
 import type { LiquidationEvent } from './liquidations.ts';
 import { FarPoller, beyond, freshFar, pageShown, type FarBook, type FarSource } from './far-book.ts';
+import { answeredBy } from './binance-routes.ts';
 
 export type ConnectorState = 'stopped' | 'connecting' | 'live' | 'error';
 /**
@@ -433,11 +434,14 @@ export abstract class BinanceDiffDepthConnector extends BookConnector {
   protected open() { void this.#snapshot(); }
   /** The snapshot's answer from the venue's REST (Binance spot asks its route instead, shared/venues.ts). */
   protected snapshotBody(): Promise<unknown> { return this.restSnapshot(this.restBase, 10_000); }
-  /** The REST snapshot from `base`, given `timeoutMs`; a refused answer is an error that carries its `status`. */
+  /**
+   * The REST snapshot from `base`, given `timeoutMs`; a refused answer is an error that carries its `status`, and a body that breaks off
+   * one marked as answered (shared/binance-routes.ts).
+   */
   protected async restSnapshot(base: string, timeoutMs: number): Promise<unknown> {
     const response = await fetch(`${base}/api/v3/depth?symbol=${this.symbol}&limit=${this.snapshotLimit}`, { signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) throw Object.assign(new Error(`snapshot HTTP ${response.status}`), { status: response.status });
-    return response.json();
+    try { return await response.json(); } catch (error) { throw answeredBy(error, response.status); }
   }
   async #snapshot(): Promise<void> {
     const generation = this.generation;

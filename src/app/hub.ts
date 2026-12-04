@@ -162,9 +162,9 @@ const PREFETCH_FIRST_MS = 4_000, PREFETCH_AFTER_MS = 1_500, PREFETCH_GAP_MS = 40
 /** A kept series is shown at once while its newest candle is at most this far behind now (or three of its candles, when longer). */
 const KEPT_GAP_MS = 10 * MINUTE;
 /**
- * At most this many other markets are asked, one at a time, for the candles of a market that has none where the reference market cannot
- * stand in (`Hub.#standInSeries`): enough to pass the exchanges a visitor's country refuses (from the United States, Binance's futures REST,
- * Bybit's and OKX's) and reach one that answers.
+ * At most this many other markets are asked, one at a time, for the candles of a market that has none (`Hub.#standInSeries`), the one that
+ * stood in last and the reference market among them: enough to pass the exchanges a visitor's country refuses (from the United States,
+ * Binance's futures REST, Bybit's and OKX's) and reach one that answers.
  */
 const STAND_INS = 4;
 /**
@@ -801,10 +801,10 @@ export class Hub {
     }
   }
 
-  /** The last 500 candles of a market's timeframe, or another market's where it has none (`#standInSeries`). */
-  async #readSeries(marketId: string, timeframe: string): Promise<SeriesRead> {
+  /** The last 500 candles of a market's timeframe, or another market's where it has none (`#standInSeries`, while `active`). */
+  async #readSeries(marketId: string, timeframe: string, active: () => boolean): Promise<SeriesRead> {
     const candles = await this.#candlesOf(marketId, timeframe);
-    return candles.length ? { candles, instrument: marketId } : this.#standInSeries(marketId, timeframe);
+    return candles.length ? { candles, instrument: marketId } : this.#standInSeries(marketId, timeframe, active);
   }
 
   /** A market's last 500 candles of a timeframe as the source reads them (nothing where it could not); one that has some is readable here. */
@@ -819,31 +819,40 @@ export class Hub {
    * The candles of another market, for a market whose own read had none: the reference market's, where that is another market. In a
    * browser, for a market whose candles have not come once in this page, others stand in too (its exchange may refuse this visitor's
    * country and still stream its book, as Binance's futures do in the United States, where the reference market can be that very market):
-   * the market that stood in for it last, asked before the reference, then the others listed (`#standIns`), at most `STAND_INS`, one at a
-   * time; the first with candles is remembered. Nothing beyond the reference while no reference market is known (`#emptyRead` asks again
-   * once one is), so a chart that the reference fills is filled by it as before; and nothing beyond it for a market whose candles came once,
-   * whose passing failure leaves what is on screen. The server reads every exchange from where it runs: its reads stop at the reference.
+   * the market that stood in for it last (while it is listed), asked before the reference; then, once the market's own candles have failed
+   * twice in a row (a visitor its exchange serves may have met a passing failure, and is asked again before anything stands in), the others
+   * listed (`#standIns`), one at a time, at most `STAND_INS` other markets in all. The first with candles is remembered, and kept through a
+   * read that brings nothing until another market answers. Nothing beyond the reference while no reference market is known (`#emptyRead`
+   * asks again once one is), so a chart that the reference fills is filled by it as before; nothing beyond it for a market whose candles
+   * came once, whose passing failure leaves what is on screen; and nothing more once `active` says the read is no longer wanted (another
+   * market, timeframe or load). The server reads every exchange from where it runs: its reads stop at the reference, as before.
    */
-  async #standInSeries(marketId: string, timeframe: string): Promise<SeriesRead> {
+  async #standInSeries(marketId: string, timeframe: string, active: () => boolean): Promise<SeriesRead> {
     const sought = this.#reference !== '', reference = this.#reference !== marketId ? this.#reference : '';
     const walk = sought && this.source.kind === 'browser' && !this.#readable.has(marketId);
-    const remembered = walk && this.#standIn?.market === marketId ? this.#standIn.id : '';
+    const last = this.#standIn, listed = (id: string): boolean => this.store.state.markets.some(m => m.instrumentId === id);
+    const remembered = walk && last?.market === marketId && listed(last.id) ? last.id : '';
+    let left = STAND_INS;
     if (remembered) {
+      left--;
       const candles = await this.#candlesOf(remembered, timeframe);
       if (candles.length) return { candles, instrument: remembered, sought };
-      this.#standIn = null;
     }
     if (reference) {
+      left--;
       const candles = await this.#candlesOf(reference, timeframe);
       if (candles.length || !walk) return { candles, instrument: reference, sought };
     }
-    if (walk) {
-      for (const id of this.#standIns(marketId, [remembered, reference]).slice(0, STAND_INS)) {
+    if (walk && active()) {
+      const own = remembered ? [] : await this.#candlesOf(marketId, timeframe);
+      if (own.length) return { candles: own, instrument: marketId, sought };
+      for (const id of this.#standIns(marketId, [remembered, reference])) {
+        if (left-- <= 0 || !active()) break;
         const candles = await this.#candlesOf(id, timeframe);
         if (candles.length) { this.#standIn = { market: marketId, id }; return { candles, instrument: id, sought }; }
       }
     }
-    return { candles: [], instrument: reference || marketId, sought };
+    return { candles: [], instrument: remembered || reference || marketId, sought };
   }
 
   /**
@@ -924,7 +933,7 @@ export class Hub {
     }
     let seriesInstrument = marketId;
     let candles: CandleRow[];
-    const reading = { key, generation };
+    const reading = { key, generation }, current = (): boolean => key === this.#series && generation === this.#seriesGen;
     this.#reading = reading;
     try {
       // A read already out for this series is taken (the one the page started with, or one read ahead); where it failed, it is asked again.
@@ -933,12 +942,12 @@ export class Hub {
       if (this.#warm && this.#warm.key !== key) this.#warm = null;
       const warm = this.#warm?.read ?? null, shared = warm ?? this.#prefetchReads.get(key);
       let sought: boolean | undefined;
-      try { ({ candles, instrument: seriesInstrument, sought } = await (shared ?? this.#readSeries(marketId, timeframe))); }
-      catch (error) { if (this.#warm?.read === warm) this.#warm = null; if (!shared) throw error; ({ candles, instrument: seriesInstrument, sought } = await this.#readSeries(marketId, timeframe)); }
+      try { ({ candles, instrument: seriesInstrument, sought } = await (shared ?? this.#readSeries(marketId, timeframe, current))); }
+      catch (error) { if (this.#warm?.read === warm) this.#warm = null; if (!shared) throw error; ({ candles, instrument: seriesInstrument, sought } = await this.#readSeries(marketId, timeframe, current)); }
       if (warm && this.#warm?.read === warm) this.#warm = null;
       // Nothing stood in for a market with no candles while no reference market was known (the page's first read was asked before the
       // source had said anything): something does now that one is.
-      if (!candles.length && seriesInstrument === marketId && this.#reference && !sought) ({ candles, instrument: seriesInstrument } = await this.#standInSeries(marketId, timeframe));
+      if (!candles.length && seriesInstrument === marketId && this.#reference && !sought) ({ candles, instrument: seriesInstrument } = await this.#standInSeries(marketId, timeframe, current));
     } catch (error) {
       if (this.#reading === reading) this.#reading = null;
       if (key === this.#series && generation === this.#seriesGen) {
@@ -997,7 +1006,7 @@ export class Hub {
         if (key === this.#series || (held && Date.now() - held.at < PREFETCH_FRESH_MS)) continue;
         // The read itself is what is waited for (the sources end a read that has no answer: 15 s an exchange page, 30 s the server), so
         // never more than one is out, and a switch to this timeframe takes it rather than asking again.
-        const read = this.#readSeries(marketId, tf);
+        const read = this.#readSeries(marketId, tf, () => this.store.state.marketId === marketId);
         this.#prefetchReads.set(key, read);
         try { const { candles, instrument } = await read; this.#keep(key, candles, instrument); }
         catch { /* asked again in the next round; the farther timeframes are read meanwhile */ }

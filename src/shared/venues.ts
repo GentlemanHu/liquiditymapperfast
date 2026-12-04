@@ -4,7 +4,7 @@ import { farSource } from './far-book.ts';
 import { FullBook, fullSnapshotUrl, fullTopic, parseFullDelta, parseFullSnapshot, type FullAction, type SnapshotResult } from './bybit-full-book.ts';
 import { BookSide } from './book-side.ts';
 import { hyperliquidBookStep, hyperliquidLevelBounds } from '../analytics/hyperliquid-bounds.mts';
-import { BINANCE_ROUTES, PERP_SOCKET_API, SPOT_REST, SPOT_STREAM, onRoute, spotHostOf } from './binance-routes.ts';
+import { BINANCE_ROUTES, PERP_SOCKET_API, SPOT_REST, SPOT_STREAM, answeredBy, onRoute, spotHostOf } from './binance-routes.ts';
 import { socketRequest } from './history.ts';
 
 /**
@@ -53,8 +53,8 @@ const spotStreamEnded = (url: string, opened: boolean): void => { if (!opened) B
 export class BinanceSpotTrades extends BinanceTrades {
   readonly id = 'binancespot'; readonly name = 'Binance spot'; readonly quote = 'USDT'; readonly marketType = 'spot' as const;
   constructor(market: Market = btc('binancespot')) { super(market); }
-  /** On the host of the spot streams' route, read as each connection starts. */
-  protected url() { return `${SPOT_STREAM[BINANCE_ROUTES.spotStream.on]}/ws/${this.symbol.toLowerCase()}@aggTrade`; }
+  /** On the host the spot streams' route picks as each connection starts. */
+  protected url() { return `${SPOT_STREAM[BINANCE_ROUTES.spotStream.pick()]}/ws/${this.symbol.toLowerCase()}@aggTrade`; }
   protected open() { /* the stream is chosen by the address */ }
   protected override socketOpened(url: string) { spotStreamOpened(url); }
   protected override socketEnded(url: string, opened: boolean) { spotStreamEnded(url, opened); }
@@ -89,6 +89,27 @@ export class BinanceLiquidations extends TradeFeed {
 }
 
 /**
+ * The futures WebSocket API in this realm (`BinancePerpConnector`, where fapi.binance.com refuses the visitor): the earliest a request may
+ * open a socket to it, and the spacing kept between two. Binance allows an address 300 connection attempts in 5 minutes and 2,400 request
+ * weight a minute (a snapshot costs 25 with its connection), so a connection that keeps failing at once stays far from both; after a rate
+ * limit (429) or a ban (418) the API is left alone for as long as its answer says. Exported for tests.
+ */
+export const PERP_SOCKET_TURN = { at: 0, spacingMs: 5_000 };
+/** How long the futures WebSocket API is left alone after a 429, or a 418 (a ban of 2 minutes at least), that does not say; and at most. */
+const REST_AFTER_429_MS = 60_000, REST_AFTER_418_MS = 120_000, REST_AFTER_MOST_MS = 3 * 86_400_000;
+
+/** A pause of `ms` that ends at once, with the signal's reason, when `signal` aborts. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) { reject(signal.reason); return; }
+    const stop = (): void => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms);
+    (timer as { unref?: () => void }).unref?.();
+    signal.addEventListener('abort', stop, { once: true });
+  });
+}
+
+/**
  * Binance USD-M perpetual: the diff-depth stream chained on the previous update id (\`pu\`), synchronised with a REST snapshot, or with the same
  * snapshot from the futures WebSocket API where fapi.binance.com refuses the visitor (its streams serve them: shared/binance-routes.ts).
  */
@@ -98,35 +119,60 @@ export class BinancePerpConnector extends MarketBook {
   #lastUpdateId = 0; #prevU = 0; #synced = false; #buffer: Record<string, unknown>[] = [];
   /** The connection a snapshot request is in flight for (-1: none), so one connection asks once and a retired one's answer is not taken for the next one's (as in the spot connector). */
   #loadingFor = -1;
+  /** Ends the futures WebSocket API request of the connection that asked for it when that connection ends (`reset`): its socket and its timer with it. */
+  #asking: AbortController | null = null;
   protected url() { return `wss://fstream.binance.com/public/ws/${this.symbol.toLowerCase()}@depth@100ms`; }
   protected open() { void this.#snapshot(); }
   async #snapshot(): Promise<void> {
     const generation = this.generation;
     if (this.#loadingFor === generation) return; this.#loadingFor = generation;
+    const asking = new AbortController(); this.#asking = asking;
     try {
-      const body = await onRoute(BINANCE_ROUTES.perpSnapshot, host => host === 'usual' ? this.#restSnapshot() : this.#socketSnapshot(generation));
+      const body = await onRoute(BINANCE_ROUTES.perpSnapshot, host => host === 'usual' ? this.#restSnapshot() : this.#socketSnapshot(generation, asking.signal));
       // An answer for a connection that has since ended or been replaced would put the new one on a book from another moment and call it live.
       if (generation !== this.generation) return;
       this.seed(num(body.lastUpdateId), this.rows(body.bids), this.rows(body.asks));
     } catch (error) { if (generation === this.generation) this.fail(`snapshot failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 160)); }
-    finally { if (this.#loadingFor === generation) this.#loadingFor = -1; }
+    finally { if (this.#loadingFor === generation) this.#loadingFor = -1; if (this.#asking === asking) this.#asking = null; }
   }
-  /** The snapshot from fapi.binance.com's REST; a refused answer is an error that carries its `status`. */
+  /** The snapshot from fapi.binance.com's REST; a refused answer is an error that carries its `status`, any answer read one marked as answered. */
   async #restSnapshot(): Promise<Record<string, unknown>> {
     const response = await fetch(`https://fapi.binance.com/fapi/v1/depth?symbol=${this.symbol}&limit=1000`, { signal: AbortSignal.timeout(10_000) });
     if (!response.ok) throw Object.assign(new Error(`snapshot HTTP ${response.status}`), { status: response.status });
-    const body = this.record(await response.json()); if (!body) throw new Error('snapshot not an object');
+    let answer: unknown;
+    try { answer = await response.json(); } catch (error) { throw answeredBy(error, response.status); }
+    const body = this.record(answer); if (!body) throw answeredBy(new Error('snapshot not an object'), response.status);
     return body;
   }
-  /** The same snapshot from the futures WebSocket API: one request on a socket of its own, its reply checked before the book takes it. */
-  async #socketSnapshot(generation: number): Promise<Record<string, unknown>> {
+  /**
+   * The same snapshot from the futures WebSocket API: one request on a socket of its own, its reply checked before the book takes it. At
+   * most one socket every `PERP_SOCKET_TURN.spacingMs` in this realm, none while a rate limit rests, and none for a connection that has
+   * ended (its request ends with it: `reset`). Any reply marks the API as serving this visitor (shared/binance-routes.ts `hostAnswered`).
+   */
+  async #socketSnapshot(generation: number, signal: AbortSignal): Promise<Record<string, unknown>> {
+    const wait = PERP_SOCKET_TURN.at - Date.now();
+    if (wait > PERP_SOCKET_TURN.spacingMs) throw new Error(`the futures WebSocket API is rate-limited: resting ${Math.ceil(wait / 1000)} s`);
+    if (wait > 0) await pause(wait, signal);
+    if (generation !== this.generation || signal.aborted) throw new DOMException('the connection ended', 'AbortError');
+    PERP_SOCKET_TURN.at = Date.now() + PERP_SOCKET_TURN.spacingMs;
     const id = `depth${generation}`;
-    const reply = this.record(await socketRequest(PERP_SOCKET_API, JSON.stringify({ id, method: 'depth', params: { symbol: this.symbol, limit: 1000 } }), 10_000));
-    if (!reply || reply.id !== id) throw new Error('socket snapshot: not its reply');
-    if (reply.status !== 200) throw new Error(`socket snapshot status ${String(reply.status)} ${JSON.stringify(reply.error ?? null)}`);
-    const body = this.record(reply.result);
-    if (!body || !(num(body.lastUpdateId) > 0) || !Array.isArray(body.bids) || !Array.isArray(body.asks)) throw new Error('socket snapshot: not a book');
+    const reply = this.record(await socketRequest(PERP_SOCKET_API, JSON.stringify({ id, method: 'depth', params: { symbol: this.symbol, limit: 1000 } }), 10_000, signal));
+    const fault = (message: string, status?: unknown): Error => Object.assign(new Error(message), typeof status === 'number' ? { status } : { answered: 200 });
+    if (!reply || reply.id !== id) throw fault('socket snapshot: not its reply');
+    if (reply.status === 429 || reply.status === 418) PERP_SOCKET_TURN.at = Math.max(PERP_SOCKET_TURN.at, Date.now() + this.#restAfter(reply));
+    if (reply.status !== 200) throw fault(`socket snapshot status ${String(reply.status)} ${JSON.stringify(reply.error ?? null)}`, reply.status);
+    const body = this.record(reply.result), last = num(body?.lastUpdateId);
+    if (!body || !Number.isSafeInteger(last) || last <= 0 || !Array.isArray(body.bids) || !Array.isArray(body.asks)) throw fault('socket snapshot: not a book');
     return body;
+  }
+  /**
+   * How long a rate-limited reply of the WebSocket API asks to be left alone: its ban's end less its own clock (`error.data.retryAfter` and
+   * `serverTime`, both in ms, as Binance's WebSocket APIs send them), never less than the least such a status means.
+   */
+  #restAfter(reply: Record<string, unknown>): number {
+    const data = this.record(this.record(reply.error)?.data), until = num(data?.retryAfter), at = num(data?.serverTime);
+    const least = reply.status === 418 ? REST_AFTER_418_MS : REST_AFTER_429_MS;
+    return Number.isFinite(until) && Number.isFinite(at) && until > at ? Math.min(REST_AFTER_MOST_MS, Math.max(least, until - at)) : least;
   }
   /** Install the REST snapshot and replay the diff events buffered while it loaded. */
   seed(lastUpdateId: number, bids: [number, number][], asks: [number, number][]): void {
@@ -152,7 +198,7 @@ export class BinancePerpConnector extends MarketBook {
     } else if (pu !== this.#prevU) { this.fail(`sequence gap ${this.#prevU} -> ${pu}`); return; }
     this.#prevU = u; this.apply(this.bids, this.rows(e.b)); this.apply(this.asks, this.rows(e.a)); this.touch();
   }
-  protected override reset() { super.reset(); this.#lastUpdateId = 0; this.#prevU = 0; this.#synced = false; this.#buffer = []; }
+  protected override reset() { super.reset(); this.#lastUpdateId = 0; this.#prevU = 0; this.#synced = false; this.#buffer = []; this.#asking?.abort(); this.#asking = null; }
 }
 
 // ---- Bybit --------------------------------------------------------------------------------------------------------------------------
@@ -701,12 +747,15 @@ export class BinanceSpotBook extends BinanceDiffDepthConnector {
   declare protected readonly market: Market;
   constructor(market: Market = btc('binancespot')) { super(market); }
   get symbol(): string { return this.market.symbol; }
-  protected get wsBase(): string { return SPOT_STREAM[BINANCE_ROUTES.spotStream.on]; }
+  /** Read once as each connection starts (`url`): the host the spot streams' route picks then. */
+  protected get wsBase(): string { return SPOT_STREAM[BINANCE_ROUTES.spotStream.pick()]; }
   protected readonly restBase = SPOT_REST.usual;
   protected override readonly snapshotLimit = 5000;
   protected override snapshotBody(): Promise<unknown> {
     return onRoute(BINANCE_ROUTES.spotRest, host => this.restSnapshot(SPOT_REST[host], host === 'usual' ? 10_000 : 20_000));
   }
+  /** On the market-data host the snapshot may take its 20 s after a slow refusal of the usual one: there a connection has longer to go live. */
+  protected override startupMs(): number { return super.startupMs() + (BINANCE_ROUTES.spotRest.on === 'other' ? 15_000 : 0); }
   protected override socketOpened(url: string) { spotStreamOpened(url); }
   protected override socketEnded(url: string, opened: boolean) { spotStreamEnded(url, opened); }
 }

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BINANCE_ROUTES, PERP_SOCKET_API, Route, onRoute, refusal, spotRouted, useBinanceRoutes } from '../src/shared/binance-routes.ts';
-import { BinancePerpConnector, BinanceSpotBook, BinanceSpotTrades, BROWSER_VENUES } from '../src/shared/venues.ts';
-import type { Fetcher } from '../src/shared/history.ts';
+import { BINANCE_ROUTES, PERP_SOCKET_API, Route, answeredBy, onRoute, refusal, spotRouted, useBinanceRoutes } from '../src/shared/binance-routes.ts';
+import { BinancePerpConnector, BinanceSpotBook, BinanceSpotTrades, BROWSER_VENUES, PERP_SOCKET_TURN } from '../src/shared/venues.ts';
+import { webGetWithin, type Fetcher } from '../src/shared/history.ts';
+import { webHistoryFetch, type PageRequest } from '../src/shared/recovery.ts';
 import type { BookConnector } from '../src/shared/connector.ts';
 
 /** The connectors' sockets, faked: what each sent, and frames and events the test delivers. */
@@ -17,10 +18,13 @@ class FakeSocket {
 }
 interface Asked { url: string; answer(body: unknown, status?: number): void; refuse(): void }
 
-/** Fake sockets and fetch while `run` runs, with the routes on and nothing learnt: each request waits until the test answers it. */
+/**
+ * Fake sockets and fetch while `run` runs, with the routes on and nothing learnt: each request waits until the test answers it. The futures
+ * WebSocket API keeps no spacing here unless a test sets one (`PERP_SOCKET_TURN`).
+ */
 async function withFakes(run: (net: { asked: Asked[]; sockets: FakeSocket[] }) => Promise<void>): Promise<void> {
-  const realSocket = globalThis.WebSocket, realFetch = globalThis.fetch;
-  FakeSocket.all = [];
+  const realSocket = globalThis.WebSocket, realFetch = globalThis.fetch, spacingMs = PERP_SOCKET_TURN.spacingMs;
+  FakeSocket.all = []; PERP_SOCKET_TURN.at = 0; PERP_SOCKET_TURN.spacingMs = 0;
   const asked: Asked[] = [];
   globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
   globalThis.fetch = ((url: string) => new Promise((resolve, reject) => {
@@ -29,8 +33,13 @@ async function withFakes(run: (net: { asked: Asked[]; sockets: FakeSocket[] }) =
   for (const route of Object.values(BINANCE_ROUTES)) route.reset();
   useBinanceRoutes(true);
   try { await run({ asked, sockets: FakeSocket.all }); }
-  finally { useBinanceRoutes(false); globalThis.WebSocket = realSocket; globalThis.fetch = realFetch; FakeSocket.all = []; for (const route of Object.values(BINANCE_ROUTES)) route.reset(); }
+  finally {
+    useBinanceRoutes(false); globalThis.WebSocket = realSocket; globalThis.fetch = realFetch; FakeSocket.all = [];
+    for (const route of Object.values(BINANCE_ROUTES)) route.reset();
+    PERP_SOCKET_TURN.at = 0; PERP_SOCKET_TURN.spacingMs = spacingMs;
+  }
 }
+const MIN = 60_000;
 const settle = async (): Promise<void> => { for (let i = 0; i < 8; i++) await new Promise<void>(resolve => setImmediate(resolve)); };
 type Inside = { url(): string };
 const urlOf = (c: BookConnector): string => (c as unknown as Inside).url();
@@ -42,6 +51,7 @@ test('off, every route stays on the usual host whatever happens (the server neve
   useBinanceRoutes(false);
   route.refused('usual'); route.refused('usual'); route.answered('other');
   assert.equal(route.on, 'usual');
+  assert.equal(route.pick(), 'usual');
 });
 
 test('a host refused before it ever answered hands the route over, and the route settles where an answer came', () => {
@@ -77,6 +87,71 @@ test('a refusal is a 451 or a request rejected without any answer; a timeout, a 
   assert.equal(refusal(new DOMException('aborted', 'AbortError')), false);
   assert.equal(refusal(new Error('the socket request failed')), false);
   assert.equal(refusal(new SyntaxError('Unexpected token')), false);
+  assert.equal(refusal(answeredBy(new TypeError('network error'), 200)), false, 'a body that broke off after its answer came');
+});
+
+test('a route that left a usual host which never answered asks it again 5 minutes on, then twice as long each time, up to an hour', () => {
+  useBinanceRoutes(true);
+  try {
+    let t = 0;
+    const route = new Route(() => t);
+    assert.equal(route.pick(), 'usual');
+    route.refused('usual'); route.answered('other');
+    t = 5 * MIN - 1; assert.equal(route.pick(), 'other');
+    t = 5 * MIN;
+    assert.equal(route.on, 'other', 'reading the route asks nothing');
+    assert.equal(route.pick(), 'usual', 'the recheck'); assert.equal(route.pick(), 'other', 'once');
+    route.refused('usual');
+    assert.equal(route.on, 'other', 'a recheck refused changes nothing');
+    const pauses: number[] = [];
+    for (let last = t; pauses.length < 6; ) { t += MIN; if (route.pick() === 'usual') { pauses.push((t - last) / MIN); last = t; } }
+    assert.deepEqual(pauses, [10, 20, 40, 60, 60, 60]);
+    route.answered('usual');
+    t += 600 * MIN;
+    assert.deepEqual([route.on, route.pick()], ['usual', 'usual'], 'the usual host answered: the route is back for good');
+    const served = new Route(() => t);
+    served.answered('usual'); served.refused('usual'); t += 600 * MIN;
+    assert.equal(served.pick(), 'usual', 'a route that never moved has nothing to recheck');
+  } finally { useBinanceRoutes(false); }
+});
+
+test('a recheck that fails in any way goes on to the host the route is on at once; one the usual host answers takes the route back', async () => {
+  useBinanceRoutes(true);
+  try {
+    let t = 0;
+    const route = new Route(() => t), asked: string[] = [];
+    const ask = (fail: (host: string) => Error | null) => onRoute(route, async host => { asked.push(host); const error = fail(host); if (error) throw error; return host; });
+    assert.equal(await ask(host => host === 'usual' ? new TypeError('Failed to fetch') : null), 'other');
+    t = 5 * MIN; asked.length = 0;
+    assert.equal(await ask(host => host === 'usual' ? new DOMException('slow', 'TimeoutError') : null), 'other');
+    assert.deepEqual(asked, ['usual', 'other'], 'a timed-out recheck too');
+    assert.equal(route.on, 'other');
+    asked.length = 0;
+    await ask(() => null);
+    assert.deepEqual(asked, ['other'], 'the next recheck is ten minutes away');
+    t += 10 * MIN; asked.length = 0;
+    assert.equal(await ask(() => null), 'usual');
+    assert.equal(route.on, 'usual');
+  } finally { useBinanceRoutes(false); }
+});
+
+test('an answer the page can read shows its host serves the visitor, and a second host that never answered gives the route back', async () => {
+  useBinanceRoutes(true);
+  try {
+    const limited = new Route(), later: string[] = [];
+    await assert.rejects(onRoute(limited, async () => { throw Object.assign(new Error('HTTP 429'), { status: 429 }); }), { status: 429 });
+    await assert.rejects(onRoute(limited, async host => { later.push(host); throw new TypeError('Failed to fetch'); }), TypeError);
+    assert.deepEqual([later, limited.on], [['usual'], 'usual'], 'it answered a 429 before: a later refusal asks no other host and moves nothing');
+    const broken = new Route(), asked: string[] = [];
+    await assert.rejects(onRoute(broken, async host => { asked.push(host); throw answeredBy(new TypeError('network error'), 200); }), TypeError);
+    assert.deepEqual([asked, broken.on], [['usual'], 'usual'], 'a body that broke off after a 200 asks no other host');
+    const back = new Route(), tried: string[] = [];
+    await assert.rejects(onRoute(back, async host => { tried.push(host); throw host === 'usual' ? new TypeError('Failed to fetch') : new Error('the socket request failed'); }), { message: 'the socket request failed' });
+    assert.deepEqual([tried, back.on], [['usual', 'other'], 'usual'], 'the next request starts on the usual host again');
+    const kept = new Route();
+    await assert.rejects(onRoute(kept, async host => { throw host === 'usual' ? new TypeError('Failed to fetch') : new DOMException('the connection ended', 'AbortError'); }), { name: 'AbortError' });
+    assert.equal(kept.on, 'other', 'a request given up says nothing of the host it was for');
+  } finally { useBinanceRoutes(false); }
 });
 
 test('a refused request is asked once more of the other host, which then keeps the route; any other failure is the caller\'s', async () => {
@@ -239,4 +314,130 @@ test('with the routes off the browser venues read Binance exactly as before', ()
     'wss://fstream.binance.com/public/ws/btcusdt@depth@100ms', 'wss://fstream.binance.com/market/ws/btcusdt@aggTrade',
     'wss://fstream.binance.com/market/stream?streams=btcusdt@forceOrder/btcusdt@markPrice@1s',
     'wss://stream.binance.com:9443/ws/btcusdt@depth@100ms', 'wss://stream.binance.com:9443/ws/btcusdt@aggTrade']);
+});
+
+test('webGet keeps one deadline for a request it asks again of the market-data host', async () => {
+  await withFakes(async ({ asked }) => {
+    const started = Date.now();
+    const reading = webGetWithin(300)('https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=2');
+    await new Promise(resolve => setTimeout(resolve, 200));
+    asked[0]!.refuse();
+    await assert.rejects(reading, { name: 'TimeoutError' });
+    const took = Date.now() - started;
+    assert.equal(asked[1]!.url, 'https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=2');
+    assert.ok(took < 450, `${took} ms: the second ask had only what was left of the 300`);
+  });
+});
+
+test("the trade recovery reads Binance spot's pages by the spot REST route; with the routes off a 451 is an answer, as before", async () => {
+  await withFakes(async ({ asked }) => {
+    const page = webHistoryFetch({ url: 'https://api.binance.com/api/v3/aggTrades?symbol=BTCUSDT&limit=1000&fromId=7' } as PageRequest, new AbortController().signal);
+    await settle(); asked[0]!.refuse(); await settle();
+    assert.equal(asked[1]!.url, 'https://data-api.binance.vision/api/v3/aggTrades?symbol=BTCUSDT&limit=1000&fromId=7');
+    asked[1]!.answer([{ a: 7 }]);
+    assert.deepEqual(await page, { ok: true, status: 200, body: [{ a: 7 }] });
+    const okx = webHistoryFetch({ url: 'https://www.okx.com/api/v5/market/history-trades?instId=BTC-USDT' } as PageRequest, new AbortController().signal);
+    await settle(); asked[2]!.answer({ data: [] });
+    assert.equal(asked[2]!.url, 'https://www.okx.com/api/v5/market/history-trades?instId=BTC-USDT'); await okx;
+  });
+  const realFetch = globalThis.fetch, urls: string[] = [];
+  globalThis.fetch = (async (url: string) => { urls.push(url); return { ok: false, status: 451, json: async () => ({ code: 0 }) } as Response; }) as typeof fetch;
+  try {
+    assert.deepEqual(await webHistoryFetch({ url: 'https://api.binance.com/api/v3/aggTrades?symbol=BTCUSDT' } as PageRequest, new AbortController().signal), { ok: false, status: 451, body: { code: 0 } });
+    assert.deepEqual(urls, ['https://api.binance.com/api/v3/aggTrades?symbol=BTCUSDT']);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('Binance perpetual: a connection that ends takes its futures WebSocket API request with it, and a retired one opens none', async () => {
+  await withFakes(async ({ asked, sockets }) => {
+    PERP_SOCKET_TURN.spacingMs = 150;                                    // a retired connection must not take the live one's turn
+    const perp = new BinancePerpConnector();
+    perp.start(); sockets[0]!.onopen?.(); await settle();
+    perp.stop(); perp.start();                                          // replaced before fapi.binance.com answered
+    asked[0]!.refuse(); await settle();
+    assert.deepEqual(sockets.map(s => s.url), Array(2).fill('wss://fstream.binance.com/public/ws/btcusdt@depth@100ms'), 'the retired connection opened no socket');
+    assert.equal(BINANCE_ROUTES.perpSnapshot.on, 'other', 'yet the refusal it met moved the route');
+    sockets[1]!.onopen?.(); await settle();
+    const api = sockets[2]!;
+    assert.equal(api.url, PERP_SOCKET_API, 'the live connection asks the WebSocket API at once');
+    api.onopen?.();
+    perp.stop();
+    assert.equal(api.closed, true, 'stopped before it answered: its socket is closed at once, not at its timeout');
+    assert.equal(BINANCE_ROUTES.perpSnapshot.on, 'other');
+  });
+});
+
+test('Binance perpetual: the futures WebSocket API opens at most once in its spacing, and not while a rate limit rests', async () => {
+  await withFakes(async ({ asked, sockets }) => {
+    PERP_SOCKET_TURN.spacingMs = 150;
+    const perp = new BinancePerpConnector();
+    const reconnect = async (): Promise<void> => { perp.stop(); perp.start(); sockets.at(-1)!.onopen?.(); await settle(); };
+    const requests = (): FakeSocket[] => sockets.filter(s => s.url === PERP_SOCKET_API);
+    perp.start(); sockets[0]!.onopen?.(); await settle(); asked[0]!.refuse(); await settle();
+    assert.equal(requests().length, 1, 'the first opens at once');
+    await reconnect();
+    assert.equal(requests().length, 1, 'the next waits for its turn');
+    await new Promise(resolve => setTimeout(resolve, 200)); await settle();
+    assert.equal(requests().length, 2, 'then opens');
+    const api = requests()[1]!; api.onopen?.();
+    api.frame({ id: (api.sent[0] as { id: string }).id, status: 429, error: { code: -1003, msg: 'Too many requests', data: { serverTime: 1_000_000, retryAfter: 1_090_000 } } });
+    await settle();
+    assert.equal(BINANCE_ROUTES.perpSnapshot.on, 'other', 'a 429 is an answer: the API serves this visitor');
+    await reconnect();
+    assert.equal(requests().length, 2, 'no request while the rate limit rests');
+    assert.match(perp.lastFailure ?? '', /rate-limited: resting 90 s/);
+    perp.stop();
+  });
+});
+
+test('Binance perpetual: a socket snapshot whose update id is not a whole number is not a book', async () => {
+  await withFakes(async ({ asked, sockets }) => {
+    const perp = new BinancePerpConnector();
+    perp.start(); sockets[0]!.onopen?.(); await settle(); asked[0]!.refuse(); await settle();
+    const api = sockets[1]!; api.onopen?.();
+    api.frame({ id: (api.sent[0] as { id: string }).id, status: 200, result: { ...book(1), lastUpdateId: 'Infinity' } }); await settle();
+    assert.match(perp.lastFailure ?? '', /not a book/);
+    perp.stop();
+  });
+});
+
+test('Binance spot: on the market-data host a connection has 45 s to go live, its snapshot having 20 s after the refusal', async () => {
+  await withFakes(async ({ asked, sockets }) => {
+    const spot = new BinanceSpotBook();
+    spot.start(); sockets[0]!.onopen?.(); await settle();
+    spot.check(Date.now() + 31_000);
+    assert.equal(spot.state, 'error', 'on the usual host, 30 s as before');
+    spot.stop(); spot.start(); sockets[1]!.onopen?.(); await settle();
+    asked[1]!.refuse(); await settle();
+    assert.equal(BINANCE_ROUTES.spotRest.on, 'other');
+    spot.check(Date.now() + 31_000);
+    assert.equal(spot.state, 'connecting', 'still waiting for its snapshot');
+    spot.check(Date.now() + 46_000);
+    assert.equal(spot.state, 'error');
+    spot.stop();
+  });
+});
+
+test('Binance spot: a stream that moved asks stream.binance.com again only as it connects anyway, from 5 minutes on', async () => {
+  await withFakes(async ({ sockets }) => {
+    const realNow = Date.now;
+    let t = realNow();
+    Date.now = () => t;
+    try {
+      const spot = new BinanceSpotBook(), usual = 'wss://stream.binance.com:9443/ws/btcusdt@depth@100ms', other = 'wss://data-stream.binance.vision/ws/btcusdt@depth@100ms';
+      const again = (): FakeSocket => { spot.stop(); spot.start(); return sockets.at(-1)!; };
+      spot.start(); sockets[0]!.onerror?.();
+      again().onopen?.();
+      t += 5 * MIN;
+      assert.equal(BINANCE_ROUTES.spotStream.on, 'other', 'the open stream is not dropped for a recheck');
+      const recheck = again();
+      assert.equal(recheck.url, usual, 'the next connection asks the usual host');
+      recheck.onerror?.();
+      assert.equal(again().url, other, 'refused again: the market-data host, at once');
+      t += 10 * MIN;
+      const served = again(); served.onopen?.();
+      assert.deepEqual([served.url, BINANCE_ROUTES.spotStream.on], [usual, 'usual'], 'it opened: the visitor is served there after all');
+      spot.stop();
+    } finally { Date.now = realNow; }
+  });
 });
