@@ -992,7 +992,7 @@ export class HeatPane {
     const bands = this.#bands.hoverKey(state, { view: this.view, ph });
     // On a split liquidation column Mirror reads the sub-column under the pointer (`#paintLiqSplit`): a move across the divider at one height
     // changes what the overlay draws (Sol, review 2026-11-19).
-    const side = profile?.column === 'liq' && profile.x !== undefined && liqSplitDrawn(state) ? `,${subIndexAt(profile.x, pw, liqColumnW(state), liveSplit(state.liqLevels)?.mid ? 3 : 2)}` : '';
+    const side = profile?.column === 'liq' && profile.x !== undefined && liqSplitDrawn(state) ? `,${subIndexAt(profile.x, pw, liqColumnW(state), liveSplit(state.liqLevels)?.cols.length ?? 2)}` : '';
     return `${strip}|${focus}|${pin}|${bands}|${profile ? `${profile.column},${profile.y}${side}` : ''}|${traded ? `${traded.side},${traded.i},${traded.y}` : ''}`;
   }
   /**

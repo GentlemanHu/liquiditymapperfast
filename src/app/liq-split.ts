@@ -15,7 +15,7 @@ import { wrapText } from './text-fit.ts';
 export const SPLIT_SUB_W = 100;
 export const SPLIT_COLUMN_W = 2 * SPLIT_SUB_W;
 /** A split column's width: a sub-column a column (three for Everyone | +PnL | −PnL, 300 px). */
-export const splitWidth = (p: Pick<LiqPair, 'mid'>): number => (p.mid ? 3 : 2) * SPLIT_SUB_W;
+export const splitWidth = (p: Pick<LiqPair, 'cols'>): number => p.cols.length * SPLIT_SUB_W;
 
 /**
  * Whether a map pane has room for the split column: the plot it leaves with the unsplit column (`plot`, `columnW` that column's width) keeps

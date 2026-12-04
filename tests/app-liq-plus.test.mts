@@ -1368,11 +1368,11 @@ test('a split is saved with the levels: absent reads as none, and kept while a k
 
 test('the pair a split draws, the one series everywhere else, and a split without Plus held back', () => {
   const kinds = readLiqLevels({ liq: true, stops: true, takes: true, group: 'profitable', split: 'kinds' });
-  assert.deepEqual(splitPair(kinds, true), { split: 'kinds', left: { liq: true, stops: false, takes: true, group: 'profitable' }, right: { liq: false, stops: true, takes: false, group: 'profitable' } },
+  assert.deepEqual(splitPair(kinds, true), { split: 'kinds', cols: [{ liq: true, stops: false, takes: true, group: 'profitable' }, { liq: false, stops: true, takes: false, group: 'profitable' }], left: { liq: true, stops: false, takes: true, group: 'profitable' }, right: { liq: false, stops: true, takes: false, group: 'profitable' } },
     'liquidations then stops, of the chosen traders; take profits with the left one');
   assert.deepEqual(effectiveView(kinds, true), { liq: true, stops: false, takes: true, group: 'profitable' }, 'one series: the left column\'s set');
   const groups = readLiqLevels({ liq: true, stops: true, takes: true, group: 'profitable', split: 'groups' });
-  assert.deepEqual(splitPair(groups, true), { split: 'groups', left: { liq: true, stops: true, takes: true, group: 'all' }, right: { liq: true, stops: true, takes: false, group: 'profitable' } },
+  assert.deepEqual(splitPair(groups, true), { split: 'groups', cols: [{ liq: true, stops: true, takes: true, group: 'all' }, { liq: true, stops: true, takes: false, group: 'profitable' }], left: { liq: true, stops: true, takes: true, group: 'all' }, right: { liq: true, stops: true, takes: false, group: 'profitable' } },
     'everyone then the profitable traders, of the chosen kinds; the saved group is not drawn');
   assert.deepEqual(effectiveView(groups, true), { liq: true, stops: true, takes: true, group: 'all' }, 'one series: everyone\'s, never a hidden group');
   assert.equal(splitPair(groups, false), null, 'no Plus: nothing split');

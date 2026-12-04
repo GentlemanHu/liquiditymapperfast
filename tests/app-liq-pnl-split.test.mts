@@ -33,7 +33,7 @@ test('+PnL | −PnL is a fourth split, a split of traders: saved and read back, 
 
 test('its two columns: the +PnL traders then everyone else, both of the chosen kinds, each with its own take profits, on one dollar scale', () => {
   const pair = splitPair(pnl({ takes: true }), true)!;
-  assert.deepEqual(pair, { split: 'pnl', left: { liq: true, stops: true, takes: true, group: 'profitable' }, right: { liq: true, stops: true, takes: true, group: 'losing' } });
+  assert.deepEqual(pair, { split: 'pnl', cols: [{ liq: true, stops: true, takes: true, group: 'profitable' }, { liq: true, stops: true, takes: true, group: 'losing' }], left: { liq: true, stops: true, takes: true, group: 'profitable' }, right: { liq: true, stops: true, takes: true, group: 'losing' } });
   assert.equal(ownTakes(pair), true); assert.equal(sharedScale(pair), true);
   // The other splits keep their rules: the take profits with the left column; Everyone | +PnL on a scale each.
   const groups = splitPair(readLiqLevels({ liq: true, stops: true, takes: true, split: 'groups' }), true)!, kinds = splitPair(readLiqLevels({ liq: true, stops: true, takes: true, split: 'kinds' }), true)!;

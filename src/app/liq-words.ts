@@ -339,7 +339,7 @@ export function oneScaleWords(columns: number, coins: boolean): string {
  */
 export function pairSummary(p: LiqPair): string {
   // Three columns: their names in order, then what they share (no words for a middle column).
-  if (p.mid) return [splitChoiceName(p.split), t('Curve: {what}', { what: kindName(curveOf(p.left)) }), ...(takesBeside(p.left) ? [t('TP curve')] : [])].join(' · ');
+  if (p.cols.length > 2) return [splitChoiceName(p.split), t('Curve: {what}', { what: kindName(curveOf(p.left)) }), ...(takesBeside(p.left) ? [t('TP curve')] : [])].join(' · ');
   const [left, right] = subNames(p);
   return [t('Left: {what}', { what: left }), t('Right: {what}', { what: right }),
     ...(traderSplit(p.split) ? [t('Curve: {what}', { what: kindName(curveOf(p.left)) })] : []),
@@ -353,7 +353,7 @@ export function pairSummary(p: LiqPair): string {
  */
 export function pairDescription(p: LiqPair, takes = true): string {
   const tps = takes && takesBeside(p.left);
-  if (p.mid) return [t('Traders: {who}.', { who: splitChoiceName(p.split) }), t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) }), ...(tps ? [t('Take-profit bars shown.')] : [])].join(' ');
+  if (p.cols.length > 2) return [t('Traders: {who}.', { who: splitChoiceName(p.split) }), t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) }), ...(tps ? [t('Take-profit bars shown.')] : [])].join(' ');
   const left = p.split === 'kinds' ? kindTitle('liq') : groupTitle(p.left.group), right = p.split === 'kinds' ? kindTitle('stops') : groupTitle(p.right.group);
   return [t('Left column: {what}.', { what: left }), t('Right column: {what}.', { what: right }),
     ...(traderSplit(p.split) ? [t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) })] : []),

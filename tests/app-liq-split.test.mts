@@ -348,7 +348,7 @@ test('Karl 2026-11-27: under Everyone | +PnL the control still offers −PnL wit
 test('Sol 1 (P2): a move across the split column\'s divider at one height redraws the overlay: Mirror follows the sub-column, and so does the hover key', () => {
   assert.equal(subAt(400, 400, SPLIT_COLUMN_W), 0); assert.equal(subAt(499, 400, SPLIT_COLUMN_W), 0); assert.equal(subAt(500, 400, SPLIT_COLUMN_W), 1, 'from the divider on: the right');
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
-  assert.match(heat, /const side = profile\?\.column === 'liq' && profile\.x !== undefined && liqSplitDrawn\(state\) \? `,\$\{subIndexAt\(profile\.x, pw, liqColumnW\(state\), liveSplit\(state\.liqLevels\)\?\.mid \? 3 : 2\)\}` : '';/);
+  assert.match(heat, /const side = profile\?\.column === 'liq' && profile\.x !== undefined && liqSplitDrawn\(state\) \? `,\$\{subIndexAt\(profile\.x, pw, liqColumnW\(state\), liveSplit\(state\.liqLevels\)\?\.cols\.length \?\? 2\)\}` : '';/);
   assert.match(heat, /\$\{profile \? `\$\{profile\.column\},\$\{profile\.y\}\$\{side\}` : ''\}/, 'the side is part of the key');
   assert.match(heat, /at = hv\?\.x !== undefined \? subIndexAt\(hv\.x, x0, W, n\) : 0/, 'and Mirror reads the same side');
 });

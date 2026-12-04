@@ -26,14 +26,14 @@ test('Everyone | +PnL | −PnL is a fifth split, a split of traders, drawn where
 test('its three columns: everyone, the +PnL traders, everyone else; the map\'s column alone; one dollar scale; each with its own take profits', () => {
   const pair = splitPair(cohorts({ takes: true }), true)!;
   const of = (group: string): unknown => ({ liq: true, stops: true, takes: true, group });
-  assert.deepEqual(pair, { split: 'cohorts', left: of('all'), mid: of('profitable'), right: of('losing') });
+  assert.deepEqual(pair, { split: 'cohorts', cols: [of('all'), of('profitable'), of('losing')], left: of('all'), right: of('losing') });
   assert.deepEqual(pairColumns(pair).map(v => v.group), ['all', 'profitable', 'losing']);
   assert.equal(columnOnly(pair), true); assert.equal(ownTakes(pair), true); assert.equal(sharedScale(pair), true);
   assert.notEqual(pairKey(pair), pairKey(splitPair(cohorts({ takes: true, liq: false }), true)), 'a key of its own for other kinds');
-  // The two-column splits have no middle column and are drawn on the stripe and the Liq tab too.
+  // The two-column splits are drawn on the stripe and the Liq tab too.
   for (const split of ['kinds', 'groups', 'pnl'] as const) {
     const two = splitPair(readLiqLevels({ liq: true, stops: true, split }), true)!;
-    assert.equal(two.mid, undefined); assert.equal(columnOnly(two), false); assert.equal(pairColumns(two).length, 2);
+    assert.equal(two.cols.length, 2); assert.equal(columnOnly(two), false); assert.equal(pairColumns(two).length, 2);
   }
 });
 

@@ -12,7 +12,7 @@ import { BTC } from '../../shared/coins.ts';
 import { niceStep } from '../view.ts';
 import { measureInfoBox, paintInfoBox } from '../infobox.ts';
 import { binsIn, dollarPriceOf, levelsInCoins, liqProfile, partsSaid, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
-import { compareLocked, curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, lockedNote, narrowView, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
+import { compareLocked, curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, lockedNote, narrowView, pairOf, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
 import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName } from '../liq-words.ts';
 import { LADDER_GAP, LADDER_STRIP_W, ladderColumns, ladderColumnsFit, stripAlpha } from '../liq-split.ts';
 import { probeBoxLines, probeColumnsLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
@@ -418,7 +418,7 @@ export class LiqPane {
     if (ladderColumnsFit(plotW, cols.length)) return { cols, note: '' };
     const pair: Pick<LiqPair, 'split'> = { split: split === 'none' ? 'groups' : split };
     if (cols.length === 3 && ladderColumnsFit(plotW, 2)) return { cols: cols.slice(1), note: narrowNote(splitName('pnl')) };
-    const first = cols[0]!, one: LiqView = split === 'kinds' ? narrowView({ split: 'kinds', left: first, right: cols[1]! }) : { liq: first.liq, stops: first.stops, takes: first.takes, group: 'all' };
+    const first = cols[0]!, one: LiqView = split === 'kinds' ? narrowView(pairOf('kinds', [first, cols[1]!])) : { liq: first.liq, stops: first.stops, takes: first.takes, group: 'all' };
     return { cols: [one], note: narrowFor(pair) };
   }
 
