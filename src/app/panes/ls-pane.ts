@@ -316,8 +316,10 @@ export class LsPane extends TimePane {
     this.#hlUnit.value = store.state.lsHlUnit;
     this.#hlUnit.onchange = () => this.store.set({ lsHlUnit: this.#hlUnit.value as HlUnit });
     unit.append(this.#hlUnit);
-    wrap.append(control); group.append(wrap, split, unit, this.#lineMenu.button, table);
-    addTune(this.head, [split, unit, this.#lineMenu.button, table], t('Long/Short'), { fold: true });
+    // Lines right after the venues' series and the last to fold (pane-tune.ts folds from the end of `rest`): its count ("Lines 4/6") is what says a
+    // line is hidden where no table is drawn (too many bands for the pane, the Table switch off), so it stays in the header longest.
+    wrap.append(control); group.append(wrap, this.#lineMenu.button, split, unit, table);
+    addTune(this.head, [this.#lineMenu.button, split, unit, table], t('Long/Short'), { fold: true });
     this.#sync.push(() => { const value = chosen(); if (control.value !== value) control.value = value; });
   }
 
