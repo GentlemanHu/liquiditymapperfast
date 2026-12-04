@@ -65,7 +65,7 @@ export interface HistoryLatest {
 export function decodeHour(buffer: ArrayBuffer): { hour: number; columns: HistoryColumn[]; rows: HistoryRows } | null {
   const view = new DataView(buffer), size = buffer.byteLength;
   if (size < 16 || view.getUint32(0, false) !== 0x484c4d43 || view.getUint16(4, true) !== 1) return null;
-  const hour = Number(view.getBigInt64(8, true)), text = new TextDecoder(), columns: HistoryColumn[] = [], rows = noRows();
+  const hour = Number(view.getBigInt64(8, true)), text = names(new TextDecoder()), columns: HistoryColumn[] = [], rows = noRows();
   // Where each large trade and footprint minute taken stood in the file (record offsets), for `fillListsFromPrints`.
   const printAt: number[] = [], footprintAt: number[] = [];
   for (let at = 16; at + 4 <= size;) {
@@ -85,6 +85,44 @@ export function decodeHour(buffer: ArrayBuffer): { hour: number; columns: Histor
   fillListsFromPrints(rows, printAt, footprintAt);
   rows.hour = hour;
   return { hour, columns, rows };
+}
+
+/** How a file's names are read: `decode` the bytes of a name, the same string for the same bytes (`names`). */
+interface Names { decode(bytes: Uint8Array): string }
+/**
+ * Instrument ids read once each: a file names the same few dozen instruments over and over (every large trade carries its venue's, 88,000 of
+ * them in an hour of 2026-12-03), and a string decoded for each record was kept with every row taken.
+ */
+function names(text: TextDecoder): Names {
+  const seen = new Map<string, string>();
+  return {
+    decode(bytes: Uint8Array): string {
+      const key = String.fromCharCode.apply(null, bytes as unknown as number[]);
+      let name = seen.get(key);
+      if (name === undefined) { name = text.decode(bytes); seen.set(key, name); }
+      return name;
+    },
+  };
+}
+
+/**
+ * The work an hour file brings, counted as `HISTORY_WORK` counts it (app/history-window.ts): its footprint rows and its large trades, from the
+ * records' own headers, without reading them. A record cut short ends the count, as it ends `decodeHour`.
+ */
+export function hourWork(buffer: ArrayBuffer): number {
+  const view = new DataView(buffer), size = buffer.byteLength;
+  if (size < 16 || view.getUint32(0, false) !== 0x484c4d43 || view.getUint16(4, true) !== 1) return 0;
+  let work = 0;
+  for (let at = 16; at + 4 <= size;) {
+    const length = view.getUint32(at, true), end = at + 4 + length;
+    if (end > size || length < 31) break;
+    const kind = view.getUint8(at + 4), idLength = view.getUint8(at + 5);
+    if (kind === 5) work++;
+    // A footprint minute: its time and step, then its count of rows.
+    else if ((kind === 7 || kind === 11) && at + 6 + idLength + 20 <= end) work += view.getUint32(at + 6 + idLength + 16, true);
+    at = end;
+  }
+  return work;
 }
 
 /** The open hour's pieces as this page reads them: version 1, cut every ten minutes, at most five closed (`openHourParts`). */
@@ -139,7 +177,7 @@ export function joinParts(parts: readonly ArrayBuffer[], hour: number): ArrayBuf
  * written so, kind 4 (until 2026-11-04) holds each venue's figure as this page read it then, Hyperliquid's on both sides (halved here once:
  * `shared/oi-sides.ts`).
  */
-function other(view: DataView, buffer: ArrayBuffer, text: TextDecoder, from: number, end: number, rows: HistoryRows): void {
+function other(view: DataView, buffer: ArrayBuffer, text: Names, from: number, end: number, rows: HistoryRows): void {
   const kind = view.getUint8(from), idLength = view.getUint8(from + 1);
   let p = from + 2;
   if (!idLength || p + idLength > end) return;
@@ -283,7 +321,7 @@ function fillListsFromPrints(rows: HistoryRows, printAt: readonly number[], foot
 }
 
 /** One record of an hour file, or null when it is not a column of this hour that can be shown. */
-function record(view: DataView, buffer: ArrayBuffer, text: TextDecoder, from: number, end: number, hour: number): HistoryColumn | null {
+function record(view: DataView, buffer: ArrayBuffer, text: Names, from: number, end: number, hour: number): HistoryColumn | null {
   let p = from;
   if (view.getUint8(p) !== 1) return null;
   const idLength = view.getUint8(p + 1); p += 2;
@@ -525,6 +563,14 @@ export interface ImportOptions {
    * is slow or gone costs a visit a few seconds at most (the engine starts with what has arrived).
    */
   budgetMs?: number; latestMs?: number;
+  /**
+   * The device's share of the history (`HISTORY_WORK`, app/history-window.ts: footprint rows and large trades, `hourWork`), what it holds of
+   * its own recordings already spent (`Recordings.work`). Bounded, the hours are read one at a time, newest first, and the import stops
+   * before the hour that would pass it (the newest hour read is always taken), so a busy market costs a phone hours, never its page.
+   */
+  work?: number;
+  /** The newest hour is weighed too (a page that holds its own recordings already: what it adds must fit what is left). */
+  strict?: boolean;
   fetcher?: Fetch;
   /** The service's `latest.json` asked for already (`readLatest`, while the page's recordings were read back): it is not asked again. */
   latest?: Promise<LatestAnswer>;
@@ -558,9 +604,12 @@ export async function readLatest(url: string, { latestMs = 2_000, fetcher = (u, 
  * Reads the hours the page lacks, newest first (what runs out of time is the oldest), and adds their minutes; resolves with what it did and
  * the service's grid steps, never rejects.
  */
-export async function importHistory({ url, held, add, addRows, since, now, budgetMs = 5_000, latestMs = 2_000, fetcher = (u, init) => fetch(u, init), latest: asked }: ImportOptions): Promise<{ hours: number; columns: number; rows: number; failed: number; read: number[]; steps?: Record<string, number>; tiles?: TilesInfo | null; error?: string }> {
+export async function importHistory({ url, held, add, addRows, since, now, budgetMs = 5_000, latestMs = 2_000, work = Infinity, strict = false, fetcher = (u, init) => fetch(u, init), latest: asked }: ImportOptions): Promise<{ hours: number; columns: number; rows: number; failed: number; read: number[]; over: number; steps?: Record<string, number>; tiles?: TilesInfo | null; error?: string }> {
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), budgetMs);
-  const done = { hours: 0, columns: 0, rows: 0, failed: 0, read: [] as number[] };
+  // `over`: the hours left unread because they would have passed the device's share (`work`).
+  const done = { hours: 0, columns: 0, rows: 0, failed: 0, read: [] as number[], over: 0 };
+  const bounded = Number.isFinite(work);
+  let spent = 0;
   try {
     const answer = await (asked ?? readLatest(url, { latestMs, fetcher, signal: abort.signal }));
     if (answer.error !== undefined) return { ...done, error: answer.error };
@@ -589,15 +638,20 @@ export async function importHistory({ url, held, add, addRows, since, now, budge
     const worker = async (): Promise<void> => {
       for (let hour = queue.shift(); hour !== undefined && !abort.signal.aborted; hour = queue.shift()) {
         try {
-          const joined = await openFromParts(hour);
-          let file: ReturnType<typeof decodeHour>, cache = '';
-          if (joined) file = decodeHour(joined);
-          else {
+          let buffer = await openFromParts(hour), cache = '';
+          if (!buffer) {
             const r = await fetcher(address(hour), { signal: abort.signal });
-            file = r.ok ? decodeHour(await r.arrayBuffer()) : null;
+            buffer = r.ok ? await r.arrayBuffer() : null;
             cache = r.headers?.get('cache-control') ?? '';
           }
+          // Weighed before it is read: an hour that would pass the device's share is not read, and no older one after it (a hole in the
+          // middle of the history would be read again at every visit).
+          const cost = bounded && buffer ? hourWork(buffer) : 0;
+          if (bounded && (done.hours > 0 || strict) && spent + cost > work) { done.over = queue.length + 1; queue.length = 0; break; }
+          const file = buffer ? decodeHour(buffer) : null;
+          buffer = null;
           if (!file || file.hour !== hour) { done.failed++; continue; }
+          spent += cost;
           // Decoding, taking the columns and taking the rest are each a task of their own: the page's engine runs its live feeds on this
           // thread meanwhile, and an hour in one go held the book still for a few hundred milliseconds.
           await nextTask();
@@ -613,7 +667,8 @@ export async function importHistory({ url, held, add, addRows, since, now, budge
         } catch { done.failed++; }
       }
     };
-    await Promise.all(Array.from({ length: parallelFiles() }, worker));
+    // A bounded import reads one file at a time: what it holds is what it has weighed, and a phone holds one file being read, not eight.
+    await Promise.all(Array.from({ length: bounded ? 1 : parallelFiles() }, worker));
     // The long history's tiles (app/archive/): read by the page from the same answer, never asked for again.
     return { ...done, steps, tiles: parseTilesInfo(latest.tiles) };
   } catch (error) {

@@ -129,6 +129,35 @@ function readSince<T>(db: IDBDatabase, name: Name, since: number, before = Infin
 export interface RecordingsHead { since: number; take: (columns: StoredColumn[]) => void }
 /** A minute of a book as the recorders take it (`ColumnStore.load`). */
 export interface StoredColumn { instrumentId: string; step: number; column: Column }
+/**
+ * How much of its recordings a phone or a tablet reads back (app/history-window.ts `HISTORY_WORK`): nothing from before `from` (the start of
+ * the hours it reads of the recorded history), and its footprint minutes and large trades newest first, an hour at a time, stopping before
+ * the hour whose rows and trades would pass `work` (the newest hour is always read); everything else from the hour they stopped at.
+ */
+export interface ReadLimit { from: number; work: number }
+
+/** An hour of footprint minutes and large trades, and the work they are (footprint rows and trades, as `HISTORY_WORK` counts it). */
+interface HourRead { footprint: FootprintMinuteRow[]; prints: PrintRow[]; work: number }
+/**
+ * The footprint minutes and large trades of the hours from the newest back to `since`, newest first, until the next hour would pass `work`:
+ * oldest first, with where they begin (the oldest hour read, `since` when every hour fit) and the work they are.
+ */
+async function readNewest(db: IDBDatabase, since: number, work: number, now: number): Promise<{ from: number; work: number; footprint: FootprintMinuteRow[]; prints: PrintRow[] }> {
+  const hours: HourRead[] = [];
+  let spent = 0, from = since;
+  for (let hour = Math.floor(now / HOUR) * HOUR, newest = true; hour + HOUR > since; hour -= HOUR, newest = false) {
+    // The newest hour reaches on past now: a minute stamped a little ahead by a clock that runs fast is in it.
+    const lo = Math.max(hour, since), hi = newest ? Infinity : hour + HOUR;
+    const [footprint, prints] = await Promise.all([readSince<FootprintMinuteRow>(db, 'footprint', lo, hi), readSince<PrintRow>(db, 'prints', lo, hi)]);
+    let cost = prints.length;
+    for (const row of footprint) cost += row.bins.length;
+    if (hours.length && spent + cost > work) { from = hour + HOUR; break; }
+    spent += cost;
+    hours.push({ footprint, prints, work: cost });
+  }
+  hours.reverse();
+  return { from, work: spent, footprint: hours.flatMap(h => h.footprint), prints: hours.flatMap(h => h.prints) };
+}
 
 /** Structured clone keeps a typed array's whole buffer, so a view onto a larger one is copied out first. */
 const own = <A extends Int32Array | Float32Array>(array: A): A => array.byteLength === array.buffer.byteLength ? array : array.slice() as A;
@@ -138,6 +167,11 @@ const storedColumn = (row: ColumnRow): StoredColumn => ({ instrumentId: row.inst
 
 export interface Recordings {
   columns: ColumnStore; footprint: FootprintStore; prints: PrintStore; flow: FlowStore; absorption: AbsorptionStore; coverage: CoverageStore; liquidations: LiquidationStore; oi: OiStore;
+  /**
+   * Where what was read back begins (the retention's start, or where a phone's or tablet's share stopped it: `ReadLimit`), and the work it
+   * holds (footprint rows and large trades, counted only when bounded): the recorded history is read from there, within what is left.
+   */
+  readFrom: number; work: number;
   /**
    * Adds minutes recorded elsewhere (the recorded history, app/browser/history-import.ts) before the recorders start: each joins what `load`
    * hands them, in place of a thinner copy of the same minute, and is stored as this tab's own recordings are. Returns how many it took.
@@ -169,7 +203,7 @@ export interface Recordings {
  * tab is the one allowed to write (only one tab records, so two open pages do not write the same minutes twice). `head`: the map's newest
  * minutes are read first, on their own, and handed over before the rest is read (see `RecordingsHead`).
  */
-export async function openRecordings(name: string, since: number, canWrite: () => boolean, events: RecordingEvents = {}, head?: RecordingsHead): Promise<Recordings> {
+export async function openRecordings(name: string, since: number, canWrite: () => boolean, events: RecordingEvents = {}, head?: RecordingsHead, limit?: ReadLimit): Promise<Recordings> {
   // Only the opening is timed: reading a day back takes as long as it takes (it is what the page is for), and a page that gave up on it
   // started with nothing and saved nothing.
   let db = await withTimeout(openDatabase(name), OPEN_TIMEOUT_MS, new Error(`opening the recordings took longer than ${OPEN_TIMEOUT_MS} ms`));
@@ -185,10 +219,13 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     console.info(`recordings: the map's newest ${headRows.length} minutes read back in ${Math.round(performance.now() - started)} ms`);
     try { head.take(headRows.map(storedColumn)); } catch (error) { console.warn('the newest recordings could not be handed over:', error); }
   }
-  const [olderRows, footprintRows, printRows, flowRows, absorptionRows, absorptionMinuteRows, coverRows, liquidationRows, oiRows] = await Promise.all([readSince<ColumnRow>(db, 'columns', since, cut), readSince<FootprintMinuteRow>(db, 'footprint', since), readSince<PrintRow>(db, 'prints', since), readSince<FlowMinuteRow>(db, 'flow', since),
-    readSince<AbsorptionRow>(db, 'absorption', absorptionSince), readSince<AbsorptionMinuteRow>(db, 'absorptionMinutes', absorptionSince), readSince<CoverRow>(db, 'coverage', since), readSince<LiquidationRow>(db, 'liquidations', since), readSince<OiRow>(db, 'oi', since)]);
-  // Oldest first, as one request would have read them.
-  const columnRows = headRows.length ? olderRows.concat(headRows) : olderRows;
+  // A phone or a tablet: its footprint and large trades newest first, as far as its share goes, and the rest from where they stopped.
+  const newest = limit ? await readNewest(db, Math.max(since, limit.from), limit.work, Date.now()) : null, from = newest?.from ?? since;
+  const [olderRows, footprintRows, printRows, flowRows, absorptionRows, absorptionMinuteRows, coverRows, liquidationRows, oiRows] = await Promise.all([readSince<ColumnRow>(db, 'columns', from, cut),
+    newest ? newest.footprint : readSince<FootprintMinuteRow>(db, 'footprint', since), newest ? newest.prints : readSince<PrintRow>(db, 'prints', since), readSince<FlowMinuteRow>(db, 'flow', from),
+    readSince<AbsorptionRow>(db, 'absorption', Math.max(from, absorptionSince)), readSince<AbsorptionMinuteRow>(db, 'absorptionMinutes', Math.max(from, absorptionSince)), readSince<CoverRow>(db, 'coverage', from), readSince<LiquidationRow>(db, 'liquidations', from), readSince<OiRow>(db, 'oi', from)]);
+  // Oldest first, as one request would have read them; the newest minutes from where the rest begins (a share that stopped inside them).
+  const columnRows = headRows.length ? olderRows.concat(from > cut ? headRows.filter(row => row.t >= from) : headRows) : olderRows;
   console.info(`recordings read back in ${Math.round(performance.now() - started)} ms: ${columnRows.length} map minutes, ${footprintRows.length} footprint minutes, ${printRows.length} trades, ${liquidationRows.length} liquidations, ${oiRows.length} open-interest readings`);
   let queue: ((tx: IDBTransaction) => void)[] = [], timer: ReturnType<typeof setTimeout> | null = null, failed = false, closed = false, failures = 0;
   // Counts every write let go (not this tab's to make, or a batch that failed): a mark that an hour was imported is kept only when nothing
@@ -259,8 +296,17 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     }),
     prune: before => enqueue(tx => prune(tx, 'columns', before)),
   };
+  /**
+   * The footprint minutes handed to the recorder, once, each let go as it is handed over: the recorder holds them as its own from there, and a
+   * copy kept here as well held every row twice (2026-12-04: a third of the history's memory on a phone).
+   */
+  function* handOver(): Generator<FootprintMinuteRow> {
+    const rows = footprintRows as (FootprintMinuteRow | undefined)[];
+    for (let i = 0; i < rows.length; i++) { const row = rows[i]; rows[i] = undefined; if (row) yield row; }
+    rows.length = 0; footprintAt.clear(); footprintAtOpen.clear();
+  }
   const footprint: FootprintStore = {
-    load: () => footprintRows,
+    load: () => handOver(),
     save: (rows, expireBefore) => enqueue(tx => { for (const row of rows) putFuller<FootprintMinuteRow>(tx, 'footprint', [row.inst, row.t], row, fullerFootprintMinute); prune(tx, 'footprint', expireBefore); }),
     close: () => {},
   };
@@ -268,8 +314,20 @@ export async function openRecordings(name: string, since: number, canWrite: () =
   // hands it), so a window further back than that is answered from here: the rows are in this worker already, read when the database opened.
   const printKey = (row: Print): string => `${row.id}|${row.t}|${row.price}|${row.usd}`;
   const everyPrint = new Map<string, PrintRow>(printRows.map(row => [row.k, row]));
+  /** Trades kept: each one object and one key, held here and written as they are. */
+  const keepPrints = (rows: readonly PrintRow[], expireBefore: number): void => {
+    for (const row of rows) everyPrint.set(row.k, row);
+    for (const [key, row] of everyPrint) if (row.t < expireBefore) everyPrint.delete(key);
+    // A few hundred to a write: an hour of the recorded history brings thousands, and a write is cut into slices only between them.
+    for (let i = 0; i < rows.length; i += PUTS_PER_WRITE) {
+      const part = rows.slice(i, i + PUTS_PER_WRITE);
+      enqueue(tx => { const store = tx.objectStore('prints'); for (const row of part) store.put(row); });
+    }
+    enqueue(tx => prune(tx, 'prints', expireBefore));
+  };
   const prints: PrintStore = {
-    load: (_since, limit) => printRows.slice(-limit),
+    // The newest, once: the stream holds them from there, and the list (the same rows as `everyPrint`) is let go.
+    load: (_since, limit) => { const newest = printRows.sort((a, b) => a.t - b.t).slice(-limit); printRows.length = 0; return newest; },
     each: (since, minUsd, take) => { for (const row of everyPrint.values()) if (row.t >= since && row.usd >= minUsd) take({ t: row.t, id: row.id, side: row.side, price: row.price, usd: row.usd }); },
     eachIn: (from, to, take) => { for (const row of everyPrint.values()) if (row.t >= from && row.t < to) take({ t: row.t, id: row.id, side: row.side, price: row.price, usd: row.usd }); },
     query: (from, to, minUsd, limit) => {
@@ -279,16 +337,7 @@ export async function openRecordings(name: string, since: number, canWrite: () =
       // The largest `limit` are kept when more match, as the stream's contract says.
       return largestPrints(out, limit);
     },
-    save: (rows, expireBefore) => {
-      for (const row of rows) everyPrint.set(printKey(row), { ...row, k: printKey(row) });
-      for (const [key, row] of everyPrint) if (row.t < expireBefore) everyPrint.delete(key);
-      // A few hundred to a write: an hour of the recorded history brings thousands, and a write is cut into slices only between them.
-      for (let i = 0; i < rows.length; i += PUTS_PER_WRITE) {
-        const part = rows.slice(i, i + PUTS_PER_WRITE);
-        enqueue(tx => { const store = tx.objectStore('prints'); for (const row of part) store.put({ ...row, k: printKey(row) } satisfies PrintRow); });
-      }
-      enqueue(tx => prune(tx, 'prints', expireBefore));
-    },
+    save: (rows, expireBefore) => keepPrints(rows.map(row => ({ ...row, k: printKey(row) })), expireBefore),
     close: () => {},
   };
   const flow: FlowStore = {
@@ -381,7 +430,13 @@ export async function openRecordings(name: string, since: number, canWrite: () =
   };
   // The coverage record: a stretch is written again as it grows (its start is its key), cut at the minute still open (shared/coverage.ts).
   const coverage: CoverageStore = {
-    load: () => coverRows.flatMap(({ t: _t, ...row }) => row.metric === IMPORTED ? [] : [row as CoverageRow]),
+    // A stretch read back is cut where what was read back begins (`readFrom`): before it the page holds none of the trades it says were recorded.
+    load: () => coverRows.flatMap(({ t: _t, ...row }) => {
+      if (row.metric === IMPORTED) return [];
+      if (row.from >= from) return [row as CoverageRow];
+      const { first: _first, ...cut } = row as CoverageRow;
+      return row.to > from ? [{ ...cut, from }] : [];
+    }),
     save: (rows, expireBefore) => enqueue(tx => { const store = tx.objectStore('coverage'); for (const row of rows) store.put({ ...row, t: row.to } satisfies CoverRow); prune(tx, 'coverage', expireBefore); }),
     close: () => {},
   };
@@ -389,19 +444,22 @@ export async function openRecordings(name: string, since: number, canWrite: () =
   // few (BTC on the server: 900 to 3,500 a day across the venues, 2026-10-12 to 19), so a day of them is a small part of what is kept.
   const toLiquidation = ({ k: _k, ...row }: LiquidationRow): Liquidation => row;
   const everyLiquidation = new Map<string, LiquidationRow>(liquidationRows.map(row => [row.k, row]));
+  /** Liquidations kept: each one object and one key, held here and written as they are. */
+  const keepLiquidations = (rows: readonly LiquidationRow[], expireBefore: number): void => {
+    for (const row of rows) everyLiquidation.set(row.k, row);
+    for (const [key, row] of everyLiquidation) if (row.t < expireBefore) everyLiquidation.delete(key);
+    enqueue(tx => { const store = tx.objectStore('liquidations'); for (const row of rows) store.put(row); prune(tx, 'liquidations', expireBefore); });
+  };
   const liquidations: LiquidationStore = {
-    load: (_since, limit) => liquidationRows.slice(-limit).map(toLiquidation),
+    // The newest, once, as the trades' (`prints.load`).
+    load: (_since, limit) => { const newest = liquidationRows.sort((a, b) => a.t - b.t).slice(-limit).map(toLiquidation); liquidationRows.length = 0; return newest; },
     query: (from, to, minUsd, limit) => {
       const out: Liquidation[] = [];
       for (const row of everyLiquidation.values()) if (row.t >= from && row.t < to && row.usd >= minUsd) out.push(toLiquidation(row));
       out.sort((a, b) => a.t - b.t);
       return largestLiquidations(out, limit);
     },
-    save: (rows, expireBefore) => {
-      for (const row of rows) everyLiquidation.set(liquidationKey(row), { ...row, k: liquidationKey(row) });
-      for (const [key, row] of everyLiquidation) if (row.t < expireBefore) everyLiquidation.delete(key);
-      enqueue(tx => { const store = tx.objectStore('liquidations'); for (const row of rows) store.put({ ...row, k: liquidationKey(row) } satisfies LiquidationRow); prune(tx, 'liquidations', expireBefore); });
-    },
+    save: (rows, expireBefore) => keepLiquidations(rows.map(row => ({ ...row, k: liquidationKey(row) })), expireBefore),
     close: () => {},
   };
   // Open-interest readings, one a venue a minute: read at start, each new one written as it comes.
@@ -450,9 +508,14 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     }
     if (incoming.flow.length) flow.save(incoming.flow, since);
     // Liquidations and open-interest readings the page does not hold (a liquidation is known by the venue's own facts).
-    const newLiquidations = incoming.liquidations.filter(row => !everyLiquidation.has(liquidationKey(row)));
-    for (const row of newLiquidations) { const k = liquidationKey(row); everyLiquidation.set(k, { ...row, k }); liquidationRows.push({ ...row, k }); }
-    if (newLiquidations.length) { liquidationRows.sort((a, b) => a.t - b.t); liquidations.save(newLiquidations, since); taken += newLiquidations.length; }
+    const newLiquidations: LiquidationRow[] = [];
+    for (const row of incoming.liquidations) {
+      const k = liquidationKey(row);
+      if (everyLiquidation.has(k)) continue;
+      const kept = { ...row, k };
+      everyLiquidation.set(k, kept); liquidationRows.push(kept); newLiquidations.push(kept);
+    }
+    if (newLiquidations.length) { keepLiquidations(newLiquidations, since); taken += newLiquidations.length; }
     // An open-interest minute keeps its newest reading (the minute's last, as the recorders keep it): the service's when it was read later.
     const oiAt = new Map(oiRows.map((row, i) => [`${row.venue}|${row.t}`, i]));
     const newOi: OiRow[] = [];
@@ -463,12 +526,15 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     }
     if (newOi.length) { oi.save(newOi, since); taken += newOi.length; }
     // Large trades only where this page did not record the trades itself.
-    const newPrints = incoming.prints.filter(row => !ownsTime(trade, row.id, row.t) && !everyPrint.has(printKey(row)));
-    if (newPrints.length) {
-      for (const row of newPrints) printRows.push({ ...row, k: printKey(row) });
-      printRows.sort((a, b) => a.t - b.t);
-      prints.save(newPrints, since); taken += newPrints.length;
+    const newPrints: PrintRow[] = [];
+    for (const row of incoming.prints) {
+      if (ownsTime(trade, row.id, row.t)) continue;
+      const k = printKey(row);
+      if (everyPrint.has(k)) continue;
+      const kept = { ...row, k };
+      everyPrint.set(k, kept); printRows.push(kept); newPrints.push(kept);
     }
+    if (newPrints.length) { keepPrints(newPrints, since); taken += newPrints.length; }
     // Footprint minutes on its step, the fuller copy, except a minute this page recorded whole and already held when it opened
     // (`planFootprint`).
     const newFootprint = planFootprint(trade, incoming.footprint, key => { const i = footprintAt.get(key); return i === undefined ? undefined : footprintRows[i]; }, key => footprintAtOpen.has(key));
@@ -548,7 +614,7 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     if (epoch === since) coverRows.push(...rows);
   };
   return {
-    columns, footprint, prints, flow, absorption, coverage, liquidations, oi, importColumns, importRows, importedHours, staleHours, markImported, writeEpoch: () => epoch,
+    columns, footprint, prints, flow, absorption, coverage, liquidations, oi, readFrom: from, work: newest?.work ?? 0, importColumns, importRows, importedHours, staleHours, markImported, writeEpoch: () => epoch,
     flush() { if (timer) clearTimeout(timer); return write(); },
     close() { if (timer) clearTimeout(timer); void write().finally(() => { closed = true; db.close(); }); },
   };

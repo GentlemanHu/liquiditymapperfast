@@ -53,6 +53,23 @@ export const PHONE_SHORT_SIDE_MAX = 600;
 export const handheldPhone = (coarse: boolean, screenWidth: number, screenHeight: number): boolean => coarse && Math.min(screenWidth, screenHeight) < PHONE_SHORT_SIDE_MAX;
 export const isHandheldPhone = (): boolean => typeof screen !== 'undefined' && handheldPhone(isCoarse(), screen.width, screen.height);
 
+/**
+ * How much recorded history a device may hold as it opens, counted in the footprint's rows and the large trades: they are nearly all of the
+ * memory the history takes (book minutes are typed arrays). A phone in the hand and a tablet read their hours newest first, the recorded
+ * history and their own recordings alike, and stop before the hour that would pass their share (the newest hour is always read); a desktop
+ * reads its day. Until 2026-12-03 a phone's last three hours held about 200,000 of them. On 2026-12-03 BTC fell from 59,000 to 52,000 and the
+ * same hours held 1.2 million: an iPhone's Safari ended the page as it read them, opened it again and ended it again ("A problem repeatedly
+ * occurred", 2026-12-04; Research_Findings.md).
+ */
+export type MemoryClass = 'phone' | 'tablet' | 'desktop';
+export const HISTORY_WORK: Readonly<Record<MemoryClass, number>> = { phone: 300_000, tablet: 1_000_000, desktop: Infinity };
+/** A phone in the hand (`isHandheldPhone`), else any touch screen (`isTouchScreen`), else a desktop. */
+export const memoryClass = (phone: boolean, touch: boolean): MemoryClass => phone ? 'phone' : touch ? 'tablet' : 'desktop';
+/** The share of a class sent by a page (an unknown one reads as a desktop's, as before the classes). */
+export const historyWork = (memory: unknown): number => HISTORY_WORK[memory as MemoryClass] ?? Infinity;
+/** A touch screen whatever its pointer says: a tablet with a keyboard's trackpad or a mouse may report a fine pointer, and keeps a tablet's memory. */
+export const isTouchScreen = (): boolean => isCoarse() || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 1);
+
 /** Whether the browser says it is set to save data (Chrome and Edge on Android do; Safari has no way to say so). */
 export function savesData(): boolean {
   const nav = typeof navigator === 'undefined' ? undefined : navigator as Navigator & { connection?: { saveData?: boolean } };

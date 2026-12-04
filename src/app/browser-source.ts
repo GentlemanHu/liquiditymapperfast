@@ -23,7 +23,7 @@ import { t } from './i18n.ts';
 import { BTC, EARLIER_BROWSER_VENUES, type Coin } from '../shared/coins.ts';
 import { recorderLockName, recordingsName } from './coin.ts';
 import { historyUrl } from './history-url.ts';
-import { DAY_HOURS } from './history-window.ts';
+import { DAY_HOURS, type MemoryClass } from './history-window.ts';
 import { ArchiveColumns, depthSinceOf, type ArchiveChange } from './archive/archive-source.ts';
 import { track } from './quiet.ts';
 
@@ -131,8 +131,11 @@ export class BrowserSource implements DataSource, VenueControl {
    */
   #previewed = false;
 
-  /** `historyHours`: how many of the recorded history's latest hours the worker reads on opening (app/history-window.ts), a day by default. */
-  constructor(worker: Worker, { persist = true, coin = BTC, tier = 0, historyHours = DAY_HOURS }: { persist?: boolean; coin?: Coin; tier?: number; historyHours?: number } = {}) {
+  /**
+   * `historyHours`: how many of the recorded history's latest hours the worker reads on opening, a day by default; `memory`: the device's
+   * class, which bounds what it reads of them and of its own recordings (app/history-window.ts), a desktop's by default.
+   */
+  constructor(worker: Worker, { persist = true, coin = BTC, tier = 0, historyHours = DAY_HOURS, memory = 'desktop' }: { persist?: boolean; coin?: Coin; tier?: number; historyHours?: number; memory?: MemoryClass } = {}) {
     this.#coin = coin;
     const history = historyUrl(coin.coin);
     if (history) this.#archive = new ArchiveColumns(history);
@@ -187,7 +190,7 @@ export class BrowserSource implements DataSource, VenueControl {
       // outstanding is failed either way (it may never be answered), and only the first case closes the door.
       if (this.#started) this.#rejectCalls(error); else this.#fail(error);
     };
-    this.#post({ type: 'init', selected: savedSelection(), known: savedKnown(), persist, coin, tier, database: recordingsName(coin.coin), lock: recorderLockName(coin.coin), history: historyUrl(coin.coin), historyHours });
+    this.#post({ type: 'init', selected: savedSelection(), known: savedKnown(), persist, coin, tier, database: recordingsName(coin.coin), lock: recorderLockName(coin.coin), history: historyUrl(coin.coin), historyHours, memory });
     // Recordings still queued are written as the page goes away.
     addEventListener('pagehide', () => this.#post({ type: 'flush' }));
     // The worker has no document: it is told whether the page is shown, so a hidden tab reads no far books (about 220 KB per OKX book every 15 s).

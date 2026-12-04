@@ -91,7 +91,7 @@ import './chrome.css';
 import { t } from './i18n.ts';
 import { plus } from './plus/pass.ts';
 import { useMarkets } from './venue-marks.ts';
-import { historyHours, isHandheldPhone, savesData, type PhoneHistory } from './history-window.ts';
+import { historyHours, isHandheldPhone, isTouchScreen, memoryClass, savesData, type PhoneHistory } from './history-window.ts';
 import { useBinanceRoutes } from '../shared/binance-routes.ts';
 
 /** True when the page is being served by the local server (its state endpoint answers with JSON on this very origin). */
@@ -127,9 +127,11 @@ const fileHost = (): boolean => /(?:\.github\.io|\.pages\.dev|(?:^|\.)liquiditym
 async function chooseSource(params: URLSearchParams, choice: CoinChoice, phoneHistory: PhoneHistory): Promise<DataSource> {
   const wanted = params.get('source');
   if (choice.coin.coin === 'BTC' && (wanted === 'server' || (wanted !== 'browser' && !fileHost() && await serverAnswers()))) return new ServerSource();
-  // A phone in the hand reads a few hours of the recorded history, not the day (app/history-window.ts).
+  // A phone in the hand reads a few hours of the recorded history, not the day, and a phone or a tablet no more of it, or of its own
+  // recordings, than its memory holds (app/history-window.ts).
   const historyHoursToRead = historyHours(isHandheldPhone(), phoneHistory, savesData(), compactBar());
-  return new BrowserSource(new Worker(new URL('./browser/feeds.worker.ts', import.meta.url), { type: 'module' }), { persist: params.get('persist') !== '0', coin: choice.coin, tier: choice.tier, historyHours: historyHoursToRead });
+  const memory = memoryClass(isHandheldPhone(), isTouchScreen());
+  return new BrowserSource(new Worker(new URL('./browser/feeds.worker.ts', import.meta.url), { type: 'module' }), { persist: params.get('persist') !== '0', coin: choice.coin, tier: choice.tier, historyHours: historyHoursToRead, memory });
 }
 
 async function main(): Promise<void> {
