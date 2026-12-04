@@ -132,20 +132,20 @@ export interface StoredColumn { instrumentId: string; step: number; column: Colu
 /**
  * How much of its recordings a phone or a tablet reads back (app/history-window.ts `HISTORY_WORK`): nothing from before `from` (the start of
  * the hours it reads of the recorded history), and of its footprint minutes and large trades, which are nearly all of what they cost to hold,
- * only the newest hours that fit `work` once the time since its newest one is set aside (`readNewest`); its books and the rest from `from`.
+ * only the newest minutes that fit `work` once the time since its newest one is set aside (`readNewest`); its books and the rest from `from`.
  */
 export interface ReadLimit { from: number; work: number }
 
 /** An hour of footprint minutes and large trades, and the work they are (footprint rows and trades, as `HISTORY_WORK` counts it). */
 interface HourRead { footprint: FootprintMinuteRow[]; prints: PrintRow[]; work: number }
-/** A page back within this of its newest minute stored (a phone's browser that reloaded it) has its own minutes as the newest there are. */
-export const RECENT_MS = 10 * MINUTE;
 /**
- * The footprint minutes and large trades of the hours from the newest back to `since`, newest first, until the next hour would pass what is
- * left of `work`: oldest first, with where they begin (`since` when every hour fit, the end of the newest hour stored when none did) and the
- * work they are. The minutes since the newest one stored are the recorded history's to bring (`importHistory`, newest first), so their work,
- * at the rate of the hour that holds it, is set aside first: what a page stored before never takes the place of the newest minutes. The
- * newest hour stored is read whatever it costs when the page was here a moment ago (`RECENT_MS`): its minutes are the newest there are.
+ * The footprint minutes and large trades from the newest back to `since`, newest first, while they fit what is left of `work`: oldest first,
+ * with where they begin (`since` when every minute fit, the start of the oldest minute that fit when one did not, the end of its hour when not
+ * even the newest minute of the hour that passed the share did) and the work they are. The minutes since the newest one stored are the
+ * recorded history's to bring (`importHistory`, newest first), so their work, at the rate of the hour that holds it, is set aside first: what a
+ * page stored before never takes the place of the newest minutes. Read an hour at a time; the hour that would pass the share keeps its newest
+ * minutes that fit, the newest hour too (2026-12-04: a page that came back within ten minutes read its newest hour whatever it cost, and on
+ * 2026-12-03 an hour held up to twice a phone's share; a phone that the browser ended reloads within seconds, so it read it at every reload).
  */
 export async function readNewest(db: IDBDatabase, since: number, work: number, now: number): Promise<{ from: number; work: number; footprint: FootprintMinuteRow[]; prints: PrintRow[] }> {
   const hours: HourRead[] = [];
@@ -162,13 +162,35 @@ export async function readNewest(db: IDBDatabase, since: number, work: number, n
       found = true;
       const end = Math.floor(last / MINUTE) * MINUTE + MINUTE, gap = Math.max(0, now - end), held = Math.max(MINUTE, Math.min(HOUR, end - lo));
       budget = work - (gap / held) * cost;
-      if (gap > RECENT_MS && cost > budget) { from = hour + HOUR; break; }
-    } else if (spent + cost > budget) { from = hour + HOUR; break; }
+    }
+    if (spent + cost > budget) {
+      const cut = newestMinutes(footprint, prints, budget - spent);
+      if (cut.work > 0) {
+        hours.push({ footprint: footprint.filter(row => row.t >= cut.from), prints: prints.filter(row => row.t >= cut.from), work: cut.work });
+        spent += cut.work; from = cut.from;
+      } else from = hour + HOUR;
+      break;
+    }
     spent += cost;
     hours.push({ footprint, prints, work: cost });
   }
   hours.reverse();
   return { from, work: spent, footprint: hours.flatMap(h => h.footprint), prints: hours.flatMap(h => h.prints) };
+}
+
+/** Where an hour's newest minutes that fit `left` begin, from the newest back (`readNewest`), and their work; `from` Infinity when none fits. */
+function newestMinutes(footprint: readonly FootprintMinuteRow[], prints: readonly PrintRow[], left: number): { from: number; work: number } {
+  const byMinute = new Map<number, number>();
+  const add = (t: number, work: number): void => { const minute = Math.floor(t / MINUTE) * MINUTE; byMinute.set(minute, (byMinute.get(minute) ?? 0) + work); };
+  for (const row of footprint) add(row.t, row.bins.length);
+  for (const row of prints) add(row.t, 1);
+  let taken = 0, from = Infinity;
+  for (const minute of [...byMinute.keys()].sort((a, b) => b - a)) {
+    const work = byMinute.get(minute)!;
+    if (taken + work > left) break;
+    taken += work; from = minute;
+  }
+  return { from, work: taken };
 }
 
 /** Structured clone keeps a typed array's whole buffer, so a view onto a larger one is copied out first. */

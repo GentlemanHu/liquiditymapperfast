@@ -57,17 +57,22 @@ export interface HistoryLatest {
   pieces?: { v: 1; ms: number; n: number };
 }
 
-/** The records an hour taken `light` leaves out: its large trades (5), its stretches of trade coverage (6) and its footprint minutes (7, 11). */
-const HEAVY_KINDS: ReadonlySet<number> = new Set([5, 6, 7, 11]);
+/**
+ * The records that are nearly all of what an hour costs to hold (`hourWork`), each stamped with its own time right after its instrument id:
+ * its large trades (5) and its footprint minutes (7, 11).
+ */
+const HEAVY_KINDS: ReadonlySet<number> = new Set([5, 7, 11]);
+/** Its stretches of trade coverage, which say those trades are held: cut where they are. */
+const TRADE_STRETCH = 6;
 
 /**
  * An hour file's columns (layout in hlm-history's store.rs: a 16-byte header `HLMC`, version 1, the hour; then length-prefixed records), or
  * null for a file that is not one. A record cut short at the end (the open hour, read while it is written) ends the list; a record that is
- * whole but does not hold a sane minute (of this hour, bins ascending, amounts finite and not negative) is left out, the rest kept. `light`:
- * without the records that are nearly all of what an hour costs to hold (`HEAVY_KINDS`, `hourWork`), and so without the trade coverage that
- * would say those trades are held.
+ * whole but does not hold a sane minute (of this hour, bins ascending, amounts finite and not negative) is left out, the rest kept.
+ * `tradesFrom`: its footprint minutes and large trades only from then on (`HEAVY_KINDS`, `tradesCut`), skipped before it unread, and its
+ * stretches of trade coverage cut there as `within` cuts them; `Infinity` takes the hour light, its books and cheap records alone.
  */
-export function decodeHour(buffer: ArrayBuffer, light = false): { hour: number; columns: HistoryColumn[]; rows: HistoryRows } | null {
+export function decodeHour(buffer: ArrayBuffer, tradesFrom = -Infinity): { hour: number; columns: HistoryColumn[]; rows: HistoryRows } | null {
   const view = new DataView(buffer), size = buffer.byteLength;
   if (size < 16 || view.getUint32(0, false) !== 0x484c4d43 || view.getUint16(4, true) !== 1) return null;
   const hour = Number(view.getBigInt64(8, true)), text = names(new TextDecoder()), columns: HistoryColumn[] = [], rows = noRows();
@@ -80,11 +85,15 @@ export function decodeHour(buffer: ArrayBuffer, light = false): { hour: number; 
     if (end > size || length < 31) break;
     const kind = view.getUint8(at + 4);
     if (kind === 1) { const column = record(view, buffer, text, at + 4, end, hour); if (column) columns.push(column); }
-    else if (!(light && HEAVY_KINDS.has(kind))) {
-      const prints = rows.prints.length, footprints = rows.footprint.length;
+    else if (!(tradesFrom > -Infinity && HEAVY_KINDS.has(kind) && !(stampOf(view, at, end) >= tradesFrom))) {
+      const prints = rows.prints.length, footprints = rows.footprint.length, stretches = rows.coverage.length;
       other(view, buffer, text, at + 4, end, rows);
       if (rows.prints.length > prints) printAt.push(at);
       if (rows.footprint.length > footprints) footprintAt.push(at);
+      if (kind === TRADE_STRETCH && tradesFrom > -Infinity && rows.coverage.length > stretches) {
+        const cut = clipStretch(rows.coverage.pop()!, tradesFrom, Infinity);
+        if (cut) rows.coverage.push(cut);
+      }
     }
     at = end;
   }
@@ -111,6 +120,19 @@ function names(text: TextDecoder): Names {
   };
 }
 
+/** The time a heavy record stands at (`HEAVY_KINDS`: right after its instrument id), or NaN where the record is too short to say. */
+function stampOf(view: DataView, at: number, end: number): number {
+  const idLength = view.getUint8(at + 5), p = at + 6 + idLength;
+  return p + 8 <= end ? Number(view.getBigInt64(p, true)) : NaN;
+}
+
+/** The work one record is (`hourWork`): a large trade one, a footprint minute its rows (after its time and step, its count of rows). */
+function workOf(view: DataView, at: number, end: number, kind: number): number {
+  if (kind === 5) return 1;
+  const p = at + 6 + view.getUint8(at + 5);
+  return (kind === 7 || kind === 11) && p + 20 <= end ? view.getUint32(p + 16, true) : 0;
+}
+
 /**
  * The work an hour file brings, counted as `HISTORY_WORK` counts it (app/history-window.ts): its footprint rows and its large trades, from the
  * records' own headers, without reading them. A record cut short ends the count, as it ends `decodeHour`.
@@ -122,13 +144,46 @@ export function hourWork(buffer: ArrayBuffer): number {
   for (let at = 16; at + 4 <= size;) {
     const length = view.getUint32(at, true), end = at + 4 + length;
     if (end > size || length < 31) break;
-    const kind = view.getUint8(at + 4), idLength = view.getUint8(at + 5);
-    if (kind === 5) work++;
-    // A footprint minute: its time and step, then its count of rows.
-    else if ((kind === 7 || kind === 11) && at + 6 + idLength + 20 <= end) work += view.getUint32(at + 6 + idLength + 16, true);
+    const kind = view.getUint8(at + 4);
+    if (HEAVY_KINDS.has(kind)) work += workOf(view, at, end, kind);
     at = end;
   }
   return work;
+}
+
+/**
+ * Where an hour's footprint minutes and large trades should start for a device with `left` of its share (`HISTORY_WORK`) to spend, weighed
+ * from the records' headers (`hourWork`) and only over what the import keeps of the hour (`[since, before)`, as `within` cuts it): the newest
+ * minutes that fit, from the newest back. `from` is `-Infinity` when the whole hour fits, the start of the oldest minute that fit when it does
+ * not, and `Infinity` when not even its newest minute does; `work` what is taken from `from` on.
+ */
+export function tradesCut(buffer: ArrayBuffer, since: number, before: number, left: number): { from: number; work: number } {
+  const view = new DataView(buffer), size = buffer.byteLength;
+  if (size < 16 || view.getUint32(0, false) !== 0x484c4d43 || view.getUint16(4, true) !== 1) return { from: -Infinity, work: 0 };
+  const byMinute = new Map<number, number>();
+  let whole = 0;
+  for (let at = 16; at + 4 <= size;) {
+    const length = view.getUint32(at, true), end = at + 4 + length;
+    if (end > size || length < 31) break;
+    const kind = view.getUint8(at + 4);
+    if (HEAVY_KINDS.has(kind)) {
+      const t = stampOf(view, at, end), work = workOf(view, at, end, kind);
+      if (t >= since && t < before && work > 0) {
+        const minute = Math.floor(t / COLUMN_MS) * COLUMN_MS;
+        byMinute.set(minute, (byMinute.get(minute) ?? 0) + work);
+        whole += work;
+      }
+    }
+    at = end;
+  }
+  if (whole <= left) return { from: -Infinity, work: whole };
+  let taken = 0, from = Infinity;
+  for (const minute of [...byMinute.keys()].sort((a, b) => b - a)) {
+    const work = byMinute.get(minute)!;
+    if (taken + work > left) break;
+    taken += work; from = minute;
+  }
+  return { from, work: taken };
 }
 
 /** The open hour's pieces as this page reads them: version 1, cut every ten minutes, at most five closed (`openHourParts`). */
@@ -545,11 +600,15 @@ export function within(rows: HistoryRows, since: number, before: number): Histor
     footprint: rows.footprint.filter(r => inside(r.t)), absorptionMinutes: rows.absorptionMinutes.filter(r => inside(r.t)),
     absorption: rows.absorption.filter(r => inside(Math.floor(r.t0 / COLUMN_MS) * COLUMN_MS)), hour: rows.hour,
     // Cut at both ends (a stretch from before `since` would say the page holds trades it did not import), keeping a seam inside it.
-    coverage: rows.coverage.filter(r => r.to > since && r.from < before).map(r => {
-      const from = Math.max(r.from, since), to = Math.min(r.to, before), { first, last, ...rest } = r;
-      return { ...rest, from, to, ...(first && first.t >= from && first.t < to ? { first } : {}), ...(last && last.t >= from && last.t < to ? { last } : {}) };
-    }),
+    coverage: rows.coverage.flatMap(r => clipStretch(r, since, before) ?? []),
   };
+}
+
+/** A stretch of coverage cut to `[since, before)`, keeping a seam inside it; null where nothing of it is left. */
+function clipStretch(r: CoverageRow, since: number, before: number): CoverageRow | null {
+  if (!(r.to > since && r.from < before)) return null;
+  const from = Math.max(r.from, since), to = Math.min(r.to, before), { first, last, ...rest } = r;
+  return { ...rest, from, to, ...(first && first.t >= from && first.t < to ? { first } : {}), ...(last && last.t >= from && last.t < to ? { last } : {}) };
 }
 
 type Fetch = (url: string, init: { signal: AbortSignal }) => Promise<{ ok: boolean; status: number; headers?: { get(name: string): string | null }; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }>;
@@ -571,14 +630,13 @@ export interface ImportOptions {
   budgetMs?: number; latestMs?: number;
   /**
    * The device's share of the history (`HISTORY_WORK`, app/history-window.ts: footprint rows and large trades, `hourWork`), what it holds of
-   * its own recordings already spent (`Recordings.work`). Bounded, the hours are read one at a time, newest first, and from the hour that
-   * would pass it on they are taken light (`decodeHour`): their books, flow, open interest, liquidations and absorption, which cost little,
-   * without their footprint minutes and large trades (the newest hour read is always taken whole). So a busy market costs a phone the older
-   * hours' trades, never its page, and its map keeps the hours it reads.
+   * its own recordings already spent (`Recordings.work`). Bounded, the hours are read one at a time, newest first: the hour that would pass it
+   * keeps the newest minutes of its footprint and large trades that fit (`tradesCut`), and every older hour is taken light (`decodeHour`):
+   * their books, flow, open interest, liquidations and absorption, which cost little, without their footprint minutes and large trades. No
+   * hour is taken whole past the share, the newest included (2026-12-04: on 2026-12-03 an hour alone held up to twice a phone's share). So a
+   * busy market costs a phone the older minutes' trades, never its page, and its map keeps the hours it reads.
    */
   work?: number;
-  /** The newest hour is weighed too (a page that holds its own recordings already: what it adds must fit what is left). */
-  strict?: boolean;
   fetcher?: Fetch;
   /** The service's `latest.json` asked for already (`readLatest`, while the page's recordings were read back): it is not asked again. */
   latest?: Promise<LatestAnswer>;
@@ -612,9 +670,9 @@ export async function readLatest(url: string, { latestMs = 2_000, fetcher = (u, 
  * Reads the hours the page lacks, newest first (what runs out of time is the oldest), and adds their minutes; resolves with what it did and
  * the service's grid steps, never rejects.
  */
-export async function importHistory({ url, held, add, addRows, since, now, budgetMs = 5_000, latestMs = 2_000, work = Infinity, strict = false, fetcher = (u, init) => fetch(u, init), latest: asked }: ImportOptions): Promise<{ hours: number; columns: number; rows: number; failed: number; read: number[]; over: number; steps?: Record<string, number>; tiles?: TilesInfo | null; error?: string }> {
+export async function importHistory({ url, held, add, addRows, since, now, budgetMs = 5_000, latestMs = 2_000, work = Infinity, fetcher = (u, init) => fetch(u, init), latest: asked }: ImportOptions): Promise<{ hours: number; columns: number; rows: number; failed: number; read: number[]; over: number; steps?: Record<string, number>; tiles?: TilesInfo | null; error?: string }> {
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), budgetMs);
-  // `over`: the hours taken light because their trades would have passed the device's share (`work`).
+  // `over`: the hours whose footprint minutes and large trades were cut or left out, past the device's share (`work`).
   const done = { hours: 0, columns: 0, rows: 0, failed: 0, read: [] as number[], over: 0 };
   const bounded = Number.isFinite(work);
   let spent = 0, light = false;
@@ -652,14 +710,15 @@ export async function importHistory({ url, held, add, addRows, since, now, budge
             buffer = r.ok ? await r.arrayBuffer() : null;
             cache = r.headers?.get('cache-control') ?? '';
           }
-          // Weighed before it is read: an hour whose trades would pass the device's share is taken light, and so is every older one after
-          // it (trades with a hole in the middle would be half a history; the newest minutes are the ones kept whole).
-          const cost = bounded && !light && buffer ? hourWork(buffer) : 0;
-          if (bounded && !light && (done.hours > 0 || strict) && spent + cost > work) light = true;
-          const file = buffer ? decodeHour(buffer, light) : null;
+          // Weighed before it is read, over what is kept of it: the hour whose trades would pass the device's share keeps its newest minutes
+          // that fit, and every older one is taken light (trades with a hole in the middle would be half a history; the newest minutes are
+          // the ones kept whole).
+          const cut = !bounded ? { from: -Infinity, work: 0 } : light || !buffer ? { from: Infinity, work: 0 } : tradesCut(buffer, Math.max(since, hour), before, work - spent);
+          const file = buffer ? decodeHour(buffer, cut.from) : null;
           buffer = null;
           if (!file || file.hour !== hour) { done.failed++; continue; }
-          if (light) done.over++; else spent += cost;
+          spent += cut.work;
+          if (cut.from > -Infinity) { done.over++; light = true; }
           // Decoding, taking the columns and taking the rest are each a task of their own: the page's engine runs its live feeds on this
           // thread meanwhile, and an hour in one go held the book still for a few hundred milliseconds.
           await nextTask();

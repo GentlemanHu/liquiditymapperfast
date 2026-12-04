@@ -144,11 +144,11 @@ async function readRecordings(database: string, lock: string, history: string, h
   if (history && historyHours > 0) {
     // What is held is judged by the trades stored, whole (`heldCoverage`): an hour whose trades a phone's share left unread is not read again.
     const kept = recordings, now = Date.now(), since = importSince(now, historyHours, BROWSER_RETENTION_MS), held = heldOf(kept.columns.load(since), kept.heldCoverage(), kept.importedHours(), kept.staleHours()), epoch = kept.writeEpoch();
-    // What its own recordings brought is spent: the newest hour of the history is taken whole whatever it costs only by a page that brought none.
-    const left = Number.isFinite(work) ? (kept.work > 0 ? Math.max(0, work - kept.work) : work) : Infinity;
-    const done = await importHistory({ url: history, held, add: columns => kept.importColumns(columns), addRows: rows => kept.importRows(rows), since, now, work: left, ...(kept.work > 0 ? { strict: true } : {}), ...(latest ? { latest } : {}) });
+    // What its own recordings brought is spent: the history brings its newest minutes within what is left.
+    const left = Number.isFinite(work) ? Math.max(0, work - kept.work) : Infinity;
+    const done = await importHistory({ url: history, held, add: columns => kept.importColumns(columns), addRows: rows => kept.importRows(rows), since, now, work: left, ...(latest ? { latest } : {}) });
     if (done.error || done.failed) console.warn('recorded history:', done.error ?? `${done.failed} hours could not be read`);
-    if (done.over) console.info(`recorded history: ${done.over} older hours read without their footprint and large trades, past what this device holds`);
+    if (done.over) console.info(`recorded history: ${done.over} hours read without their older footprint and large trades, past what this device holds`);
     if (done.read?.length) void kept.markImported(done.read, epoch);
     if (done.columns || done.rows) console.info(`recorded history: ${done.columns} map minutes and ${done.rows} other records from ${done.hours} hours`);
     // A book this page holds nothing of (and was given nothing of in time) records on the service's grid, so the next visit can show
