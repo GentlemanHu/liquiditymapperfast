@@ -65,9 +65,11 @@ test('a row lights its band by the chart\'s own path: the one lit band, painted 
   const src = fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8').replace(/\r\n/g, '\n');
   // The row under the pointer or tapped (the table's cell, where the table is on), else the pointer over the plot: the same `lit`, which the painter
   // and the zone read. A mouse over the plot lights no row (`PaneTable.owns`), so the row goes first only ahead of a finger's pinned reading.
-  assert.match(src, /const cell = settings\.table \? this\.#table\.pointed : null, fromRow = cell \? rowBand\(cell, rows\[cell\.row\], top\) : null;\n\s+const lit = this\.#lit = fromRow \?\? \(overPlot \? bandUnder\([^\n]*\) : null\);\n\s+const litCol = fromRow && !pointed \? \(liq \? lastX : live \? nowX : readX\) : under;\n\s+if \(lit\) this\.#litPainter\.paint\(/);
+  assert.match(src, /const cell = settings\.table \? this\.#table\.pointed : null, fromRow = cell \? rowBand\(cell, rows\[cell\.row\], top\) : null;\n\s+const lit = this\.#lit = fromRow \?\? \(overPlot \? bandUnder\([^\n]*\) : null\);\n\s+const litCol = !fromRow \? under : liq \? \(pointed && hv!\.t < until \? under : lastX\) : live \? nowX : readX;\n\s+if \(lit\) this\.#litPainter\.paint\(/);
   assert.equal(src.match(/bandUnder\(/g)?.length, 1, 'one place picks the band');
-  // The zone's moment is the column read: the pointer's or the pin's, or with neither the one holding the moment the table reads.
+  // The zone's moment is the column read: the pointer's, or for a row the column holding what the table reads, the pin's (the levels: short of
+  // now) or, with no pin or one past the newest (a tap in the empty strip the table stands in), the levels' newest snapshot's, the books now
+  // (`live`) or the newest column the book reads (`readX`, none in a gap).
   assert.match(src, /m0 = colT\(litCol\), m1 = colT\(litCol \+ 1\);/);
   assert.match(src, /liqHeld\.rowAt\[litCol\]/);
   assert.match(src, /mids\?\.\[litCol\] \?\? NaN/);

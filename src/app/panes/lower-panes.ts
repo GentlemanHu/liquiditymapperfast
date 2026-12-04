@@ -1097,12 +1097,13 @@ export class DepthPane extends TimePane {
     // lines speak of it (Karl, 2026-11-22). Over bare ground, past the newest column or in another pane, nothing is lit. A row of the table under
     // the pointer, or tapped, lights its band as the pointer over that band would (`rowBand`; Karl, 2026-12-03: "the same effect basically that
     // happens if you hover over the depth map directly, but from the summary table"), ahead of a reading a finger pinned on the chart, at the
-    // moment the table reads, which the map shades from the column holding it (`litCol`: the pinned one, else the levels' newest snapshot's,
-    // the books now, or the newest column). The mouse is never over both: over the plot no row is lit.
+    // moment the table reads, which the map shades from the column holding it (`litCol`: the pinned one; with no pin, or one past the newest
+    // such as a tap in the empty strip the table stands in, the levels' newest snapshot's, the books now, or the newest column, as the table
+    // reads them there). The mouse is never over both: over the plot no row is lit.
     const overPlot = pointed && hv!.source === this.paneSource && under >= 0 && hv!.y >= 0 && hv!.y <= ph;
     const cell = settings.table ? this.#table.pointed : null, fromRow = cell ? rowBand(cell, rows[cell.row], top) : null;
     const lit = this.#lit = fromRow ?? (overPlot ? bandUnder({ k, top, bid: dBid, ask: dAsk, mid, yOf }, under, hv!.y, this.#lit, ph > 320 ? 3 : 1.5) : null);
-    const litCol = fromRow && !pointed ? (liq ? lastX : live ? nowX : readX) : under;
+    const litCol = !fromRow ? under : liq ? (pointed && hv!.t < until ? under : lastX) : live ? nowX : readX;
     if (lit) this.#litPainter.paint(ctx, { look: 'terraces', palette: p, up: upInk, down: downInk, w: s.w, k, top, bid: dBid, ask: dAsk, xs, mid, yOf, pw, ph }, lit, this.dpr);
     // The take profits of the watched band: a dashed line in the text's ink each side (`TAKE_DASH`, their look everywhere), so they read apart
     // from the levels' rings; each dash cased in the page's ground, so it stands out on the bands' fills as well as on the empty plot.
