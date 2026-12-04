@@ -310,7 +310,7 @@ export abstract class TimePane {
   /**
    * Take the page's reading for what a finger chose of this pane's own (the Depth pane's row it holds lit, pane-table.ts `holdTap`), as a pin here
    * takes it, where the reading is one `from` names (another Depth pane's): it goes, and a finger's pin there with it. A pin here stays, and so does
-   * a reading on the map or another kind of pane, whose time the table reads. One reading among the Depth panes, so one Depth band lit (review of
+   * a reading on the map or another kind of pane, which lights no Depth band. One reading among the Depth panes, so one Depth band lit (review of
    * 74680393: a row tapped in one Depth pane lit beside another pane's pinned band).
    */
   protected takeReading(from: (source: string) => boolean): void {

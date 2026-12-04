@@ -171,8 +171,8 @@ test('one band lit on the page: a row held in one Depth pane lets go when anothe
     assert.deepEqual(B.table.pointed, { row: 2, col: 0 }, `${at}: B's row stays held after its drawings`);
     assert.equal(shown(), 'depth');
   }
-  // A reading on the map or another kind of pane (a pin there, which sets the time the table reads) lights no Depth band, so a held row stays lit
-  // through it, and a row tapped leaves that pin where it is, as before the review of 74680393.
+  // A reading on the map or another kind of pane (a pin there) lights no Depth band, so a held row stays lit through it (the table reads the newest,
+  // as at rest), and a row tapped leaves that pin where it is, as before the review of 74680393.
   for (const elsewhere of ['heat', 'oi']) for (const aFirst of [true, false]) {
     const at = `a pin on ${elsewhere}, ${aFirst ? 'A' : 'B'} drawn first`;
     A.table.release(); B.table.release(); page.hover = null; page.zone = null;

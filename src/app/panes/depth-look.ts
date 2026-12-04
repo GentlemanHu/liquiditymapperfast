@@ -263,8 +263,8 @@ export function rowBand(cell: { row: number; col: number } | null, figures: { bi
 /**
  * The band a Depth pane lights at a drawing, one Depth pane on the page at a time (review of 74680393: a row held in one Depth pane stayed lit beside
  * another's band, and the map showed whichever drew last). Where the page's reading is another Depth pane's (`hover`: a pin or the pointer over it)
- * the row lit in the table goes (`release`), as a pin here would go; a reading on the map or another kind of pane leaves it, the table reading the
- * band at that time. Then the row under the pointer or held by a tap (`table.pointed`, where the table is `on`; `rowBand` with that row's figures)
+ * the row lit in the table goes (`release`), as a pin here would go; a reading on the map or another kind of pane lights no Depth band and leaves
+ * it. Then the row under the pointer or held by a tap (`table.pointed`, where the table is `on`; `rowBand` with that row's figures)
  * before the band under the pointer over the plot (`plot`, only where the reading is the pane's own). The other half: a row lit in one Depth pane's
  * table darkens another's (pane-table.ts `litTable`), and a row a finger holds takes another Depth pane's reading (lower-panes.ts `takeReading`).
  */
