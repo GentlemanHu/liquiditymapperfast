@@ -2,7 +2,7 @@ import { PALETTES, mixHex, textOn, type Palette, paletteOf } from '../theme.ts';
 import { setTip } from '../tip.ts';
 import { helpButton } from '../help.ts';
 import { TIMEFRAMES, type DepthAnswer, type Hub } from '../hub.ts';
-import { DEPTH_PRESETS, LENS_KINDS, LENS_MAX, bandEditText, bandText, bandsOf, parseBands, type DepthPreset, type DepthSettings, type LensKind } from '../depth-settings.ts';
+import { DEPTH_DEFAULT, LENS_KINDS, LENS_MAX, LIQ_DEFAULT, bandEditText, bandText, bandsOf, parseBands, presetMenu, presetReadable, type DepthPreset, type DepthSettings, type LensKind } from '../depth-settings.ts';
 import { DEFAULT_BAR_STATS, type Store, type AppState, type OiBar, type CandleRow } from '../store.ts';
 import { chainedOi, heldOiAt, oiChangeByTime, oiDeltas, oiPartsUntil, oiSumOf, oiUsdChangeByTime, oiVenuesAt, type OiPart, type OiVenue } from '../oi-change.ts';
 import { anomalies, type Anomalies, type HighlightOptions } from '../anomaly.ts';
@@ -595,6 +595,9 @@ export class DepthPane extends TimePane {
   /** The Sound box in the header (the depth sound's switch). */
   #bell = document.createElement('input');
   readonly #preset = document.createElement('select');
+  /** The Bands control (its tip says the source's presets), and the menu it lists now (`presetMenu`, joined), filled again only when that changes. */
+  #bandsLabel: HTMLElement | null = null;
+  #presetList = '';
   readonly #edit = document.createElement('button');
   readonly #scale = document.createElement('select');
   readonly #tableBox = document.createElement('input');
@@ -664,10 +667,12 @@ export class DepthPane extends TimePane {
     // Whose books: the venues switched on, the chart market's, or the markets chosen (shared with the Liquidity Tracker).
     this.#venues = new BookVenues(store);
     // The bands: a preset, or the person's own (Edit… opens them in a panel).
-    const bands = el('label', { class: 'ctl', tip: t('The distances from the price the pane adds up, each band holding the ones inside it: Near ±0.13 % to ±2 %, Balanced ±0.31 % to ±5 %, Wide ±1.25 % to ±20 %, or your own.') }, t('Bands'));
-    for (const [value, label] of [['near', t('Near ±2 %')], ['balanced', t('Balanced ±5 %')], ['wide', t('Wide ±20 %')], ['custom', t('Custom')]] as const) this.#preset.append(new Option(label, value));
+    // Each source its own presets (`presetMenu`), listed by `#sync`.
+    const bands = el('label', { class: 'ctl' }, t('Bands'));
+    this.#bandsLabel = bands;
     this.#preset.onchange = () => {
-      const preset = (DEPTH_PRESETS as readonly string[]).includes(this.#preset.value) ? this.#preset.value as DepthPreset : 'balanced';
+      const source = this.setup.source(), value = this.#preset.value;
+      const preset = presetReadable(source, value) ? value : (source === 'liq' ? LIQ_DEFAULT : DEPTH_DEFAULT).preset;
       this.#set({ preset, focus: null });
       if (preset === 'custom' && !this.#panel) this.#openEdit();
     };
@@ -781,6 +786,7 @@ export class DepthPane extends TimePane {
     // The depth sound is judged on the first pane's bands: a copy has no switch for it (it is in the Sounds panel too).
     if (this.#bellLabel) this.#bellLabel.hidden = liq || !this.setup.first;
     this.#venues.root.hidden = liq; this.#venues.sync();
+    this.#listPresets(liq, s.preset);
     this.#preset.value = s.preset; this.#edit.hidden = s.preset !== 'custom';
     this.#scale.value = s.scale; this.#tableBox.checked = s.table;
     // The lens: lit while on; its kind and strength shown only then.
@@ -792,6 +798,23 @@ export class DepthPane extends TimePane {
     if (this.#lensKind.value !== s.lensKind) this.#lensKind.value = s.lensKind;
     if (this.#lensStrength.value !== String(s.lensStrength)) this.#lensStrength.value = String(s.lensStrength);
     this.#lensValue.textContent = s.lensStrength.toFixed(2);
+  }
+  /**
+   * The Bands menu of the source shown, with `current` chosen (`presetMenu`: a preset of the levels' from before 2026-12-03 is listed while it is
+   * the one chosen), and the control's tip naming the source's presets. The same select, so a menu open on it stays the one shown.
+   */
+  #listPresets(liq: boolean, current: DepthPreset): void {
+    const menu = presetMenu(liq ? 'liq' : 'book', current), list = `${liq ? 'liq' : 'book'}:${menu.join(',')}`;
+    if (list === this.#presetList) return;
+    const tip = liq ? t('The distances from the price the pane adds up, each band holding the ones inside it: Narrow ±1 % to ±5 %, Medium ±1 % to ±10 %, Standard ±1 %, then ±5 % to ±25 % in steps of 5 %, Log ±1.25 % doubling to ±20 %, then ±25 %, or your own.')
+      : t('The distances from the price the pane adds up, each band holding the ones inside it: Near ±0.13 % to ±2 %, Balanced ±0.31 % to ±5 %, Wide ±1.25 % to ±20 %, or your own.');
+    if (this.#presetList.split(':')[0] !== list.split(':')[0] && this.#bandsLabel) setTip(this.#bandsLabel, tip);
+    this.#presetList = list;
+    const names: Record<DepthPreset, string> = {
+      near: t('Near ±2 %'), balanced: t('Balanced ±5 %'), wide: t('Wide ±20 %'),
+      narrow: t('Narrow ±5 %'), medium: t('Medium ±10 %'), standard: t('Standard ±25 %'), log: t('Log ±25 %'), custom: t('Custom'),
+    };
+    this.#preset.replaceChildren(...menu.map(p => new Option(names[p], p)));
   }
   /** The lens's controls on the plot's top left, under the header (the Plus lock, when shown, goes under them). */
   #placeLens(): void {
@@ -881,12 +904,13 @@ export class DepthPane extends TimePane {
     // too (round 2); only a read still to come is loading (Sol, review 2026-11-19).
     if (!edges) return shape.failed ? readFailed(shape.failed, view) : this.#history.ordersAbsent(view, v.t0, v.t1) ? ordersAbsent(view.group) : t('The liquidation levels\' history is loading…');
     // The history's buckets end at its last edge (±25 %): a wider band would leave out what lies past it, so it is not drawn. The rollups'
-    // thirteen buckets end on the presets' bands: a band between two of their edges would read a narrower one, so it is not drawn either.
+    // thirteen buckets end on the order book's preset bands and the levels' Log: a band between two of their edges (Standard's ±15 %) would
+    // read a narrower one, so it is not drawn either.
     const reach = edges[edges.length - 1]! / 100, bucket = (r: number): number => shape.wide ? bandOnEdge(edges, r) : bandIndex(edges, r);
     const inReach = radii.filter(r => r <= reach * (1 + 1e-9) && (!shape.wide || bucket(r) >= 0)), omitted = radii.filter(r => !inReach.includes(r));
     this.#liqReach = reach;
     this.#liqDrawn = { key: `${vk}|${asked.join(',')}`, radii: inReach };
-    if (!inReach.length) return shape.wide ? t('Views this wide read the 4-hour history, which has the preset bands only.') : t('Liquidation levels reach ±{pct} % at most.', { pct: reach * 100 });
+    if (!inReach.length) return shape.wide ? t('Views this wide read the 4-hour history, which has none of these bands; every band of the Log preset is in it.') : t('Liquidation levels reach ±{pct} % at most.', { pct: reach * 100 });
     radii = inReach;
     const w = depthColumns(pw), k = radii.length, t0 = v.t0, t1 = v.t1, until = replaying() ? pageNow() : now;
     // Plus: the history before the free days is closed to a visitor without a pass, from where the recording begins.

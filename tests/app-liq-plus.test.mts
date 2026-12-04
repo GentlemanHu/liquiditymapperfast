@@ -268,8 +268,14 @@ test('history rows of every family are read field by field; of the groups only t
   const roll = readRollup({ hours: 4, edges: ROLLUP_EDGES, rows: [plusRow(5, part({ 9: [1, 2] }, 13), part({}, 13))] }, 'orders')!;
   assert.equal(roll.rows.length, 1); assert.equal(roll.hours, 4); assert.equal(roll.edges.length, 13);
   assert.equal(readRollup({ hours: 4, edges: [2, 1], rows: [] }, 'orders'), null);
-  // Every preset band is a whole bucket of the rollups; a band between two of their edges is not.
-  for (const bands of Object.values(PRESET_BANDS)) for (const r of bands) assert.ok(bandOnEdge(ROLLUP_EDGES, r) >= 0, `±${r * 100} %`);
+  // Every band of the order book's presets and of the levels' Log is a whole bucket of the rollups; a band between two of their edges is not:
+  // views that wide draw Standard without ±15 %, Medium without ±3 and ±7.5 %, Narrow without ±1.5, ±3 and ±4 % (each preset keeps its widest).
+  const off = (bands: readonly number[]): number[] => bands.filter(r => bandOnEdge(ROLLUP_EDGES, r) < 0).map(r => Number((r * 100).toFixed(4)));
+  for (const preset of ['near', 'balanced', 'wide', 'log'] as const) assert.deepEqual(off(PRESET_BANDS[preset]), [], preset);
+  assert.deepEqual(off(PRESET_BANDS.standard), [15]);
+  assert.deepEqual(off(PRESET_BANDS.medium), [3, 7.5]);
+  assert.deepEqual(off(PRESET_BANDS.narrow), [1.5, 3, 4]);
+  for (const bands of Object.values(PRESET_BANDS)) assert.ok(bandOnEdge(ROLLUP_EDGES, bands[bands.length - 1]!) >= 0, `±${bands[bands.length - 1]! * 100} %`);
   assert.equal(bandOnEdge(ROLLUP_EDGES, 0.004), -1, '±0.4 % reads no rollup bucket');
   assert.deepEqual(familiesFor(FREE_VIEW), ['free']);
   assert.deepEqual(familiesFor(view({ group: 'profitable' })), ['groups']);

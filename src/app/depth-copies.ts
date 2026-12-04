@@ -16,7 +16,7 @@
  *
  * Every save, layout, layouts file and backup reads them through `readDepthCopies` (store.ts `readSettings`).
  */
-import { DEPTH_DEFAULT, LIQ_DEFAULT, readDepthSettings, type DepthSettings, type DepthSource } from './depth-settings.ts';
+import { readDepthSettings, type DepthSettings, type DepthSource } from './depth-settings.ts';
 import { readLiqLevels } from './liq-url.ts';
 import { t } from './i18n.ts';
 import { pairColumns, viewKey, type LiqPair, type LiqView } from './liq-view.ts';
@@ -61,7 +61,7 @@ export function readDepthCopies(saved: unknown): DepthCopy[] {
     const l = r.levels && typeof r.levels === 'object' ? readLiqLevels({ ...(r.levels as Record<string, unknown>), split: 'none' }) : null;
     out.push({
       n, source: r.source === 'liq' ? 'liq' : 'book',
-      depthBands: readDepthSettings(r.depthBands, DEPTH_DEFAULT), liqBands: readDepthSettings(r.liqBands, LIQ_DEFAULT),
+      depthBands: readDepthSettings(r.depthBands, 'book'), liqBands: readDepthSettings(r.liqBands, 'liq'),
       levels: l ? { liq: l.liq, stops: l.stops, takes: l.takes, group: l.group } : { ...FREE_LEVELS },
     });
   }

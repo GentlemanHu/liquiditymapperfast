@@ -31,7 +31,7 @@ import { readCustomMarkets, readPicks, type CustomMarkets } from './market-choic
 import { readBookMarkets, type BookMarkets } from './book-markets.ts';
 import { readPullWindow, type PullWindow } from './panes/pull-stack.ts';
 import { readLadderCues, type LadderCues } from './panes/ladder-cue-settings.ts';
-import { LIQ_DEFAULT, readDepthSettings, type DepthSettings, type DepthSource } from './depth-settings.ts';
+import { readDepthSettings, type DepthSettings, type DepthSource } from './depth-settings.ts';
 import { readDepthCopies, type DepthCopy } from './depth-copies.ts';
 import type { EngineState } from './sound/engine.ts';
 import type { RangeSelection } from './range/selection.ts';
@@ -403,9 +403,9 @@ export function readSettings(saved: Partial<Record<keyof AppState, unknown>>): S
     lsExchanges: saved.lsExchanges !== false,
     lsHl: (HL_SPLITS as readonly unknown[]).includes(saved.lsHl) ? saved.lsHl as HlSplit : 'groups', lsHlUnit: (HL_UNITS as readonly unknown[]).includes(saved.lsHlUnit) ? saved.lsHlUnit as HlUnit : 'wallets', pullStack: readPullWindow(saved.pullStack),
     ladderCues: readLadderCues(saved.ladderCues),
-    depthBands: readDepthSettings(saved.depthBands),
+    depthBands: readDepthSettings(saved.depthBands, 'book'),
     depthSource: saved.depthSource === 'liq' ? 'liq' : 'book',
-    liqBands: readDepthSettings(saved.liqBands, LIQ_DEFAULT),
+    liqBands: readDepthSettings(saved.liqBands, 'liq'),
     // The Depth panes beyond the first; the first is among them unless closed while copies are left (none left: it is the one).
     depthCopies: copies, depthFirst: saved.depthFirst !== false || !copies.length,
     traded,
@@ -542,6 +542,10 @@ function slotTheme(v: unknown, dark: boolean): string | null {
  * screen (`units`, units.ts) on every screen. Every save wrote its units down whether chosen or not, so a save of revision 9 or older holding
  * dollars reads as coins once; one whose owner had chosen dollars cannot be told apart and has coins once too. A save holding coins, and a
  * save of revision 10, keep what they hold.
+ * No revision for 2026-12-03 (Karl: "I want these values to be the default for the liq depth map"): the Depth pane's levels open on Standard,
+ * ±1, 5, 10, 15, 20, 25 % (`LIQ_DEFAULT`). Every save since 2026-11-05 wrote `liqBands` down, Wide unless another was picked, so a returning
+ * visitor keeps Wide, which the Bands menu shows among the levels' presets until another is picked; a revision would have to move a save's
+ * Wide (and the old default's Custom list) to Standard once, the chosen and the never-chosen alike.
  */
 export const DEFAULTS_REV = 10;
 
