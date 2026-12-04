@@ -92,6 +92,7 @@ import { t } from './i18n.ts';
 import { plus } from './plus/pass.ts';
 import { useMarkets } from './venue-marks.ts';
 import { historyHours, isHandheldPhone, savesData, type PhoneHistory } from './history-window.ts';
+import { useBinanceRoutes } from '../shared/binance-routes.ts';
 
 /** True when the page is being served by the local server (its state endpoint answers with JSON on this very origin). */
 async function serverAnswers(): Promise<boolean> {
@@ -134,6 +135,8 @@ async function chooseSource(params: URLSearchParams, choice: CoinChoice, phoneHi
 async function main(): Promise<void> {
   const app = document.getElementById('app')!;
   startDevice();
+  // Binance's market-data hosts where its usual ones refuse this visitor's country (shared/binance-routes.ts; the server never moves).
+  useBinanceRoutes();
   const params = new URLSearchParams(location.search);
   // The coin first: everything after it is built for that coin (BTC needs no list, so a BTC page does not wait for one).
   const choice = await chooseCoin(params);

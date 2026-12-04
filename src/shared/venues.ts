@@ -4,6 +4,8 @@ import { farSource } from './far-book.ts';
 import { FullBook, fullSnapshotUrl, fullTopic, parseFullDelta, parseFullSnapshot, type FullAction, type SnapshotResult } from './bybit-full-book.ts';
 import { BookSide } from './book-side.ts';
 import { hyperliquidBookStep, hyperliquidLevelBounds } from '../analytics/hyperliquid-bounds.mts';
+import { BINANCE_ROUTES, PERP_SOCKET_API, SPOT_REST, SPOT_STREAM, onRoute, spotHostOf } from './binance-routes.ts';
+import { socketRequest } from './history.ts';
 
 /**
  * The venues the browser connects to itself: public order-book and trade feeds for one coin (BTC unless the page was opened on another).
@@ -44,11 +46,18 @@ abstract class BinanceTrades extends TradeFeed {
     this.touch();
   }
 }
+/** What a Binance spot socket says of its host: one that opened serves this visitor, one that ended before it opened refused it (shared/binance-routes.ts). */
+const spotStreamOpened = (url: string): void => { BINANCE_ROUTES.spotStream.answered(spotHostOf(url)); };
+const spotStreamEnded = (url: string, opened: boolean): void => { if (!opened) BINANCE_ROUTES.spotStream.refused(spotHostOf(url)); };
+
 export class BinanceSpotTrades extends BinanceTrades {
   readonly id = 'binancespot'; readonly name = 'Binance spot'; readonly quote = 'USDT'; readonly marketType = 'spot' as const;
   constructor(market: Market = btc('binancespot')) { super(market); }
-  protected url() { return `wss://stream.binance.com:9443/ws/${this.symbol.toLowerCase()}@aggTrade`; }
+  /** On the host of the spot streams' route, read as each connection starts. */
+  protected url() { return `${SPOT_STREAM[BINANCE_ROUTES.spotStream.on]}/ws/${this.symbol.toLowerCase()}@aggTrade`; }
   protected open() { /* the stream is chosen by the address */ }
+  protected override socketOpened(url: string) { spotStreamOpened(url); }
+  protected override socketEnded(url: string, opened: boolean) { spotStreamEnded(url, opened); }
 }
 export class BinancePerpTrades extends BinanceTrades {
   readonly id = 'binance'; readonly name = 'Binance'; readonly quote = 'USDT'; readonly marketType = 'perpetual' as const;
@@ -79,7 +88,10 @@ export class BinanceLiquidations extends TradeFeed {
   }
 }
 
-/** Binance USD-M perpetual: the diff-depth stream chained on the previous update id (\`pu\`), synchronised with a REST snapshot. */
+/**
+ * Binance USD-M perpetual: the diff-depth stream chained on the previous update id (\`pu\`), synchronised with a REST snapshot, or with the same
+ * snapshot from the futures WebSocket API where fapi.binance.com refuses the visitor (its streams serve them: shared/binance-routes.ts).
+ */
 export class BinancePerpConnector extends MarketBook {
   readonly id = 'binance'; readonly name = 'Binance'; readonly quote = 'USDT'; readonly marketType = 'perpetual' as const;
   constructor(market: Market = btc('binance')) { super(market); }
@@ -92,20 +104,37 @@ export class BinancePerpConnector extends MarketBook {
     const generation = this.generation;
     if (this.#loadingFor === generation) return; this.#loadingFor = generation;
     try {
-      const response = await fetch(`https://fapi.binance.com/fapi/v1/depth?symbol=${this.symbol}&limit=1000`, { signal: AbortSignal.timeout(10_000) });
-      if (!response.ok) throw new Error(`snapshot HTTP ${response.status}`);
-      const body = this.record(await response.json()); if (!body) throw new Error('snapshot not an object');
+      const body = await onRoute(BINANCE_ROUTES.perpSnapshot, host => host === 'usual' ? this.#restSnapshot() : this.#socketSnapshot(generation));
       // An answer for a connection that has since ended or been replaced would put the new one on a book from another moment and call it live.
       if (generation !== this.generation) return;
       this.seed(num(body.lastUpdateId), this.rows(body.bids), this.rows(body.asks));
     } catch (error) { if (generation === this.generation) this.fail(`snapshot failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 160)); }
     finally { if (this.#loadingFor === generation) this.#loadingFor = -1; }
   }
+  /** The snapshot from fapi.binance.com's REST; a refused answer is an error that carries its `status`. */
+  async #restSnapshot(): Promise<Record<string, unknown>> {
+    const response = await fetch(`https://fapi.binance.com/fapi/v1/depth?symbol=${this.symbol}&limit=1000`, { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw Object.assign(new Error(`snapshot HTTP ${response.status}`), { status: response.status });
+    const body = this.record(await response.json()); if (!body) throw new Error('snapshot not an object');
+    return body;
+  }
+  /** The same snapshot from the futures WebSocket API: one request on a socket of its own, its reply checked before the book takes it. */
+  async #socketSnapshot(generation: number): Promise<Record<string, unknown>> {
+    const id = `depth${generation}`;
+    const reply = this.record(await socketRequest(PERP_SOCKET_API, JSON.stringify({ id, method: 'depth', params: { symbol: this.symbol, limit: 1000 } }), 10_000));
+    if (!reply || reply.id !== id) throw new Error('socket snapshot: not its reply');
+    if (reply.status !== 200) throw new Error(`socket snapshot status ${String(reply.status)} ${JSON.stringify(reply.error ?? null)}`);
+    const body = this.record(reply.result);
+    if (!body || !(num(body.lastUpdateId) > 0) || !Array.isArray(body.bids) || !Array.isArray(body.asks)) throw new Error('socket snapshot: not a book');
+    return body;
+  }
   /** Install the REST snapshot and replay the diff events buffered while it loaded. */
   seed(lastUpdateId: number, bids: [number, number][], asks: [number, number][]): void {
     this.#lastUpdateId = lastUpdateId; this.replace(this.bids, bids); this.replace(this.asks, asks);
     this.#synced = false; this.#prevU = 0;
-    for (const event of this.#buffer.splice(0)) this.#event(event);
+    // An event that fails the connection ends the replay: the rest would each fail it again against the emptied book, counting a failure apiece.
+    const generation = this.generation;
+    for (const event of this.#buffer.splice(0)) { this.#event(event); if (generation !== this.generation) return; }
     this.touch();
   }
   onMessage(text: string) {
@@ -662,14 +691,24 @@ export class MexcConnector extends MarketBook {
 
 // ---- Binance spot ---------------------------------------------------------------------------------------------------------------------
 
-/** Binance spot's book: the server's diff-depth connector (shared/connector.ts), for any coin; the deepest spot book (5000 levels a snapshot). */
+/**
+ * Binance spot's book: the server's diff-depth connector (shared/connector.ts), for any coin; the deepest spot book (5000 levels a snapshot).
+ * Its stream and its snapshot each go by their route (shared/binance-routes.ts): Binance's market-data hosts where the usual ones refuse the
+ * visitor, the snapshot given longer there (it answered 4 to 7 times slower from here) while still inside the connection's 30 s to go live.
+ */
 export class BinanceSpotBook extends BinanceDiffDepthConnector {
   readonly id = 'binancespot'; readonly name = 'Binance spot'; readonly quote = 'USDT';
   declare protected readonly market: Market;
   constructor(market: Market = btc('binancespot')) { super(market); }
   get symbol(): string { return this.market.symbol; }
-  protected readonly wsBase = 'wss://stream.binance.com:9443'; protected readonly restBase = 'https://api.binance.com';
+  protected get wsBase(): string { return SPOT_STREAM[BINANCE_ROUTES.spotStream.on]; }
+  protected readonly restBase = SPOT_REST.usual;
   protected override readonly snapshotLimit = 5000;
+  protected override snapshotBody(): Promise<unknown> {
+    return onRoute(BINANCE_ROUTES.spotRest, host => this.restSnapshot(SPOT_REST[host], host === 'usual' ? 10_000 : 20_000));
+  }
+  protected override socketOpened(url: string) { spotStreamOpened(url); }
+  protected override socketEnded(url: string, opened: boolean) { spotStreamEnded(url, opened); }
 }
 
 // ---- The set ------------------------------------------------------------------------------------------------------------------------

@@ -158,6 +158,12 @@ export abstract class BookConnector {
   protected coalesceMs(): number { return 0; }
   /** Application-level keepalive for venues that close idle sockets (WebSocket ping frames are answered by the runtime). */
   keepalive(): { everyMs: number; frame: () => unknown } | null { return null; }
+  /**
+   * The socket to `url` opened, and the socket to `url` ended (`opened`: after it had opened): for a venue that picks its host by which one
+   * serves this visitor (Binance spot, shared/binance-routes.ts; an exchange that refuses a country refuses the upgrade). Nothing by default.
+   */
+  protected socketOpened(_url: string): void { /* one host */ }
+  protected socketEnded(_url: string, _opened: boolean): void { /* one host */ }
 
   /** USD value of `size` resting at `price`: base-coin sizes by default; venues that size in contracts or in USD override. */
   protected usdOf(price: number, size: number): number { return price * size; }
@@ -257,17 +263,19 @@ export abstract class BookConnector {
   #connect(): void {
     this.state = 'connecting'; this.#connectAt = Date.now(); this.#generation++;
     try {
-      const socket = new WebSocket(this.url()); socket.binaryType = 'arraybuffer'; this.#socket = socket;
+      const url = this.url(), socket = new WebSocket(url); socket.binaryType = 'arraybuffer'; this.#socket = socket;
+      let opened = false;
       socket.onopen = () => {
         if (this.#socket !== socket) return; // the connection was stopped or replaced while it was opening: it must not subscribe now
+        opened = true; this.socketOpened(url);
         const send = (payload: unknown) => socket.send(typeof payload === 'string' ? payload : JSON.stringify(payload)); // a string is sent as it is (Bitget's "ping")
         this.open(send);
         const ka = this.keepalive();
         if (ka) { this.#stopPing(); this.#ping = setInterval(() => { try { send(ka.frame()); } catch { /* socket closing; onclose handles it */ } }, ka.everyMs); this.#ping.unref?.(); }
       };
       socket.onmessage = event => { if (this.#socket === socket) this.receive(event.data); };
-      socket.onerror = () => { if (this.#socket === socket) this.fail('socket error'); };
-      socket.onclose = () => { if (this.#socket === socket) this.fail('socket closed'); };
+      socket.onerror = () => { if (this.#socket === socket) { this.socketEnded(url, opened); this.fail('socket error'); } };
+      socket.onclose = () => { if (this.#socket === socket) { this.socketEnded(url, opened); this.fail('socket closed'); } };
     } catch (error) { this.fail(error instanceof Error ? error.message : String(error)); }
   }
   /** Entry point for a raw frame: decode and apply it now, or keep only the newest one for the next flush. */
@@ -423,13 +431,19 @@ export abstract class BinanceDiffDepthConnector extends BookConnector {
   #loadingFor = -1;
   protected url() { return `${this.wsBase}/ws/${this.symbol.toLowerCase()}@depth@100ms`; }
   protected open() { void this.#snapshot(); }
+  /** The snapshot's answer from the venue's REST (Binance spot asks its route instead, shared/venues.ts). */
+  protected snapshotBody(): Promise<unknown> { return this.restSnapshot(this.restBase, 10_000); }
+  /** The REST snapshot from `base`, given `timeoutMs`; a refused answer is an error that carries its `status`. */
+  protected async restSnapshot(base: string, timeoutMs: number): Promise<unknown> {
+    const response = await fetch(`${base}/api/v3/depth?symbol=${this.symbol}&limit=${this.snapshotLimit}`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) throw Object.assign(new Error(`snapshot HTTP ${response.status}`), { status: response.status });
+    return response.json();
+  }
   async #snapshot(): Promise<void> {
     const generation = this.generation;
     if (this.#loadingFor === generation) return; this.#loadingFor = generation;
     try {
-      const response = await fetch(`${this.restBase}/api/v3/depth?symbol=${this.symbol}&limit=${this.snapshotLimit}`, { signal: AbortSignal.timeout(10_000) });
-      if (!response.ok) throw new Error(`snapshot HTTP ${response.status}`);
-      const body = this.record(await response.json()); if (!body) throw new Error('snapshot not an object');
+      const body = this.record(await this.snapshotBody()); if (!body) throw new Error('snapshot not an object');
       // An answer for a connection that has since ended or been replaced is not this one's snapshot: seeding it would put the new
       // connection on a book from another moment and call it live.
       if (generation !== this.generation) return;
@@ -441,7 +455,9 @@ export abstract class BinanceDiffDepthConnector extends BookConnector {
   seed(lastUpdateId: number, bids: [number, number][], asks: [number, number][]): void {
     this.#lastUpdateId = lastUpdateId; this.replace(this.bids, bids); this.replace(this.asks, asks);
     this.#synced = false; this.#prevU = 0;
-    const pending = this.#buffer.splice(0); for (const event of pending) this.#event(event);
+    // An event that fails the connection ends the replay: the rest would each fail it again against the emptied book, counting a failure apiece.
+    const generation = this.generation;
+    const pending = this.#buffer.splice(0); for (const event of pending) { this.#event(event); if (generation !== this.generation) return; }
     this.touch();
   }
   onMessage(text: string) {

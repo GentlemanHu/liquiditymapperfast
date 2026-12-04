@@ -1,6 +1,7 @@
 import { aggregateCandles, aggregateOi, withLiveOi, type Candle, type CandleRow, type OiBar, type OiRow } from './series.ts';
 import { BTC, type CoinVenue, type Listing } from './coins.ts';
 import { hyperliquidOneSide } from './oi-sides.ts';
+import { spotRouted } from './binance-routes.ts';
 
 /**
  * History straight from each exchange's public REST API, as a browser can read it (every endpoint here answers with CORS headers):
@@ -16,8 +17,8 @@ import { hyperliquidOneSide } from './oi-sides.ts';
  */
 export type Fetcher = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal; cache?: 'default' | 'no-cache' | 'no-store' }) => Promise<unknown>;
 
-/** One request and its first reply over a WebSocket (see `Fetcher`). */
-function socketRequest(url: string, body: string, timeoutMs: number): Promise<unknown> {
+/** One request and its first reply over a WebSocket (see `Fetcher`; Binance's futures book snapshot where its REST refuses, shared/venues.ts). */
+export function socketRequest(url: string, body: string, timeoutMs: number): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url);
     let settled = false;
@@ -42,12 +43,16 @@ const ERROR_BODY_MS = 2_000;
  * sampler's round, which waits for each read, stopped with it; a Long/Short request had never settled the same way on 2026-10-15, and
  * Binance's REST poll (rest-retry.mts) froze once before it had a deadline of its own. The timer also aborts the request, so whatever fetch
  * does with that, the caller has its answer or its error in time. A caller's own signal settles it at once with the signal's reason, through a
- * listener (not `AbortSignal.any`, which older Safari and Firefox lack).
+ * listener (not `AbortSignal.any`, which older Safari and Firefox lack). In a browser, Binance spot's REST is asked by its route
+ * (shared/binance-routes.ts): its market-data host where api.binance.com refuses the visitor.
  */
 export const webGet: Fetcher = (url, init) => webGetWithin(WEB_GET_TIMEOUT_MS)(url, init);
 
 /** `webGet` with another limit (tests). */
-export const webGetWithin = (ms: number): Fetcher => async (url, init) => {
+export const webGetWithin = (ms: number): Fetcher => spotRouted(webGetOnce(ms));
+
+/** One request within `ms`, at the address given. */
+const webGetOnce = (ms: number): Fetcher => async (url, init) => {
   if (url.startsWith('wss://')) return socketRequest(url, init?.body ?? '', ms);
   const controller = new AbortController(), given = init?.signal;
   let timer: ReturnType<typeof setTimeout> | undefined, onAbort: (() => void) | undefined;
