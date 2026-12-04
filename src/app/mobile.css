@@ -394,7 +394,11 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 /* The second row's mark: two or three columns, side by side as the ladder will draw them. */
 .liq-who .liq-cell.side::before { content: ""; flex: none; width: 13px; height: 11px; opacity: .8;
   background: linear-gradient(currentColor, currentColor) left / 5px 100% no-repeat, linear-gradient(currentColor, currentColor) right / 5px 100% no-repeat; }
-.liq-who .liq-cell.side.locked::before { display: none; }
+/* Under the tiers a visitor's side-by-side cells are Plus: a small lock in the cell's corner says so, out of the name's way, so a locked cell
+   keeps the mark and the room the cells are measured with below (launch rehearsal, 2026-12-04: the tag's word, in the row, cut
+   "Everyone | +PnL" to "Every…" held upright from 320 to 390 px, and pushed All three past the edge held sideways). The tag keeps its word
+   for a screen reader, and the cell's name says "Plus required" (liq-pane.ts). */
+.liq-who .liq-cell.side.locked .liq-lock { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; margin: 0; padding: 0; border: 0; border-radius: 0; overflow: hidden; font-size: 0; line-height: 0; }
 .liq-who .liq-cell[data-cell="cohorts"]::before { width: 14px; background: linear-gradient(currentColor, currentColor) left / 3.5px 100% no-repeat, linear-gradient(currentColor, currentColor) center / 3.5px 100% no-repeat, linear-gradient(currentColor, currentColor) right / 3.5px 100% no-repeat; }
 .liq-what { display: flex; align-items: stretch; gap: 5px; }
 .liq-what .liq-chip { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: var(--ph-ctl-h, 34px); padding: 0 5px; font-size: 13.5px; font-weight: 560; white-space: nowrap; }
