@@ -159,6 +159,23 @@ test('the windows are named: the drawn one by its length and end, the ranking on
   assert.equal(W({ chip: '4h', t0: NOW - 4 * 3_600_000 }).same, false);
 });
 
+test('a ranking window the page holds only part of is named by what it holds: a browser that opened 4 minutes ago has no "last hour" (2026-12-04)', () => {
+  const young = W({ chip: '1h', rankFrom: NOW - 4 * 60_000 });
+  assert.equal(young.rank, '4 min'); assert.equal(young.rankCaption, 'Last 4 min'); assert.equal(young.rankHead, 'Last 4 min');
+  assert.equal(young.same, false, 'the 1h chip draws the recorded hour; the ranking figures are of 4 minutes: two blocks, each named');
+  assert.equal(W({ rankFrom: NOW - 20_000 }).rank, '1 min', 'under a minute says a minute');
+  assert.equal(W({ t1: NOW - 600_000, live: false, rankEnd: NOW - 600_000, rankLive: false, rankFrom: NOW - 1_800_000 }).rankCaption, `20 min to ${clock(NOW - 600_000)}`);
+  for (const rankFrom of [NOW - 3_600_000, NOW - 7_200_000, NOW, NOW + 60_000, null, undefined]) assert.equal(W({ rankFrom }).rank, '1h', `held whole, or nothing held in it: ${rankFrom}`);
+  const { book, ids } = market();
+  const m = model(book, ids), lines = rowLabel(m.rows[0]!, W({ rankFrom: NOW - 4 * 60_000 }), 200, false);
+  assert.match(lines.at(-1)!.text, /^4 min share \d+%$/); assert.match(lines.at(-1)!.alt!, /^4 min \d+%$/);
+  assert.deepEqual(aggregateLabel(m, W({ rankFrom: NOW - 4 * 60_000 }), 200).map(l => l.text).slice(4, 5), ['Last 4 min']);
+  // The window drawn fitted to the same 32 recorded minutes as the ranking window: one block, never the same figures twice under one name.
+  const both = W({ t0: NOW - 32 * 60_000, rankFrom: NOW - 32 * 60_000 });
+  assert.equal(both.same, true); assert.equal(W({ t0: NOW - 32 * 60_000, rankFrom: NOW - 32 * 60_000, merge: false }).same, false);
+  assert.deepEqual(aggregateLabel(m, both, 200).map(l => l.text), ['ALL VENUES', 'Last 32 min', 'S −$18M', 'P +$36M']);
+});
+
 test('the top row: the window\'s caption and nets, then the ranking window\'s apart and fainter; that block is left out whole, never in part', () => {
   const { book, ids } = market();
   const m = model(book, ids);

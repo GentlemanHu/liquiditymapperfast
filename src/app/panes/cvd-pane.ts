@@ -124,6 +124,8 @@ export class CvdPane {
   #windowName = '1h';
   /** The windows the desktop column's labels and boxes name (cvd/text.ts `flowWindows`), as the last frame drew them. */
   #windows: FlowWindows | null = null;
+  /** The same windows for the By size view's rows, whose ranking figures are read from minute bars, not from the seconds the page holds. */
+  #sizeWindows: FlowWindows | null = null;
   /** Whether the gutter writes its figures without their unit, and the gutter, unit and coin that was decided for (`#bareFor`). */
   #bare = false; #bareKey = '';
   /** The newest price the phone's chart drew (its legend names it), NaN when it drew none; and the ranges its lines were drawn over, for the dots of a cursor. */
@@ -838,8 +840,14 @@ export class CvdPane {
     // ranking window's are named). A phone's default span is worked out from the flow it fitted to, so it is no chip. The baseline is the one
     // the lines were made with (the By size view starts them at zero whatever the setting).
     const rankEnd = model.nowSec * 1000;
-    this.#windows = flowWindows({ t0, t1, live: this.#atLive, chip: fit || span === 'map' ? null : span, rankSec: model.rankSec, rankEnd, rankLive: !replaying() && rankEnd >= Date.now() - 5_000,
-      rebase: lineCfg.rebase, bare: this.#bareFor(ctx), now: Date.now(), merge: this.#view() !== 'sizes' });
+    // The ranking figures count the seconds the page holds (a day from a server; from when the page opened in a browser), so for the first hour
+    // after a page opens they are of fewer minutes than the window: they are named by what they hold (`rankFrom`).
+    let rankFrom = Infinity;
+    for (const id of model.counted) { const first = this.hub.flow.get(id)?.span?.first; if (first !== undefined && first * 1000 < rankFrom) rankFrom = first * 1000; }
+    const windowsIn = { t0, t1, live: this.#atLive, chip: fit || span === 'map' ? null : span, rankSec: model.rankSec, rankEnd, rankLive: !replaying() && rankEnd >= Date.now() - 5_000,
+      rebase: lineCfg.rebase, bare: this.#bareFor(ctx), now: Date.now(), merge: this.#view() !== 'sizes' };
+    this.#windows = flowWindows({ ...windowsIn, rankFrom: Number.isFinite(rankFrom) ? rankFrom : null });
+    this.#sizeWindows = this.#view() === 'sizes' ? flowWindows(windowsIn) : null;
     const w = this.#windows;
     // The Sizes view (never on a phone, whose Flow tab is the exchanges'): the same top row and price strip, a row per size under them.
     const sizes = this.#view() === 'sizes' ? this.#sizeRows(s, model, now) : null;
@@ -867,7 +875,7 @@ export class CvdPane {
     // A size's lines start at zero at the left edge whatever the setting (its bars are read for the window only), so they are scaled as such.
     if (sizes) sizes.rows.forEach((row, i) => {
       const h = layout.rows[i]!;
-      if (y + h > top && y < this.#h) this.#paintRow(ctx, p, colors, plot, y, h, row.lanes, sizeRowLabel(row, w, h), false, true);
+      if (y + h > top && y < this.#h) this.#paintRow(ctx, p, colors, plot, y, h, row.lanes, sizeRowLabel(row, this.#sizeWindows ?? w, h), false, true);
       y += h;
     });
     else model.rows.forEach((row, i) => {
@@ -1313,7 +1321,7 @@ export class CvdPane {
     else if (this.#view() === 'sizes') {
       const row = this.#sizeModel?.rows[hit.index];
       if (!row) return;
-      lines = sizeRowHover(row, w, cursor, this.#sizeModel!.tfMs);
+      lines = sizeRowHover(row, this.#sizeWindows ?? w, cursor, this.#sizeModel!.tfMs);
     }
     else lines = rowHover(model.rows[hit.index]!, w, cursor);
     paintInfoBox(ctx, lines, hover.x, hover.y, { x0: 0, y0: 0, x1: this.#w, y1: this.#h }, p, { placement: hover.touch ? 'up' : 'down' });

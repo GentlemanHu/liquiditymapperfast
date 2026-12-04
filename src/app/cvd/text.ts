@@ -59,7 +59,7 @@ const sameDay = (a: number, b: number): boolean => clock(a, true).slice(0, -6) =
  * What the column's labels and boxes say of its two windows (Karl, 2026-12-04: the figures beside the rows were the last hour's, and nothing said
  * so; the window's own net could only be read by pointing at the last pixel of a line): the window the lines draw, as a caption ("Last 6.9 days",
  * "1h to Nov 30 18:00" for one that ends before now) and its length alone where that does not fit; the ranking window (the rows' order, their
- * share and the recent figures) the same way; and whether the two are one (a 1h span ranked over 1h, ending together: one block of figures).
+ * share and the recent figures) the same way; and whether the two are one (as long and ending together: a 1h span ranked over 1h, or 32 minutes recorded both: one block of figures).
  */
 export interface FlowWindows {
   /** The window drawn: "Last 6.9 days" in one line where it ends now, else its length and where it ends in two ("6.9 days", "to Nov 30 18:00"). */
@@ -77,19 +77,24 @@ export interface FlowWindows {
 /**
  * The column's windows as its labels say them. `t0`, `t1`: the window drawn; `live`: it ends now (not in a replay, not a map moved back);
  * `chip`: the span chosen when it is one of the fixed spans ("4h"; null for the map's, whose length is worked out); `rankSec`, `rankEnd`,
- * `rankLive`: the ranking window, where it ends and whether that is now; `now`: the page's clock, for the date of an end on another day.
+ * `rankLive`: the ranking window, where it ends and whether that is now; `rankFrom`: the first second its figures hold, where that is inside it
+ * (a page opened a few minutes ago holds its seconds from then: its "1h" figures are of those minutes, so they are named by what they hold);
+ * `now`: the page's clock, for the date of an end on another day.
  */
-export function flowWindows(o: { t0: number; t1: number; live: boolean; chip: string | null; rankSec: number; rankEnd: number; rankLive: boolean; rebase: boolean; bare: boolean; now: number;
+export function flowWindows(o: { t0: number; t1: number; live: boolean; chip: string | null; rankSec: number; rankEnd: number; rankLive: boolean; rankFrom?: number | null; rebase: boolean; bare: boolean; now: number;
   /** The two windows may be said as one where they are (not in the By size view, whose lines are read from bars and its ranking figures from minutes). */
   merge: boolean }): FlowWindows {
   const at = (end: number): string => clock(end, !sameDay(end, o.now));
-  const length = o.chip ?? lengthText(o.t1 - o.t0), rank = rankText(o.rankSec);
+  // The ranking window's figures held for less than its length are said over what they hold ("Last 4 min", "4 min share 27%"; at least a
+  // minute), until the page has held its seconds for the whole window: never two blocks of the same figures under two names.
+  const from = o.rankFrom ?? null, partial = from !== null && from > o.rankEnd - o.rankSec * 1000 + 1_000 && from < o.rankEnd;
+  const length = o.chip ?? lengthText(o.t1 - o.t0), rank = partial ? lengthText(Math.max(60_000, o.rankEnd - from)) : rankText(o.rankSec);
   const rankCaption = o.rankLive ? t('Last {span}', { span: rank }) : t('{span} to {time}', { span: rank, time: at(o.rankEnd) });
   return {
     caption: o.live ? [t('Last {span}', { span: length })] : [length, t('to {time}', { time: at(o.t1) })], length, rank, rankCaption,
     // In a box beside a window that ends before now, "Last 1h" would read as the window's last hour: its end is named.
     rankHead: o.rankLive && !o.live ? t('Last {span} to {time}', { span: rank, time: at(o.rankEnd) }) : rankCaption,
-    same: o.merge && o.chip === rank && Math.abs(o.t1 - o.rankEnd) < 2_000, range: spanClock(o.t0, o.t1), rebase: o.rebase, bare: o.bare,
+    same: o.merge && length === rank && Math.abs(o.t1 - o.rankEnd) < 2_000, range: spanClock(o.t0, o.t1), rebase: o.rebase, bare: o.bare,
   };
 }
 
