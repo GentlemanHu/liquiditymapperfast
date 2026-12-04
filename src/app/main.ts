@@ -93,6 +93,8 @@ import { plus } from './plus/pass.ts';
 import { useMarkets } from './venue-marks.ts';
 import { historyHours, isHandheldPhone, isTablet, memoryClass, savesData, type PhoneHistory } from './history-window.ts';
 import { useBinanceRoutes } from '../shared/binance-routes.ts';
+import { fileHost, fromLocalServer } from './served.ts';
+import { RunLocalButton } from './run-local/button.ts';
 
 /** True when the page is being served by the local server (its state endpoint answers with JSON on this very origin). */
 async function serverAnswers(): Promise<boolean> {
@@ -114,9 +116,6 @@ function priceLook(state: Pick<AppState, 'marketId' | 'seriesInstrument' | 'cand
     candle: last && before ? { key: `${market}|${state.candlesTimeframe ?? state.timeframe}|${last[0]}`, high: last[2], low: last[3], before: `${before[0]}|${before[1]}|${before[2]}|${before[3]}|${before[4]}` } : null,
   };
 }
-
-/** A host that only serves files (GitHub Pages, Cloudflare Pages): no server answers there, so it is not asked (a round trip of every start, ~0.2 s). */
-const fileHost = (): boolean => /(?:\.github\.io|\.pages\.dev|(?:^|\.)liquiditymapper\.com)$/.test(location.hostname);
 
 /**
  * Where the data comes from. A static host (GitHub Pages, any file server) has no server behind it, so the page reads the exchanges
@@ -180,7 +179,9 @@ async function main(): Promise<void> {
   // The bar along the bottom (desktop only): connection, venues live, price age, recording, data source, language and theme.
   const statusbar = new StatusBar(source.kind);
   app.append(toolbar.root, main, dock.root, statusbar.root);
-  toolbar.hostStatusControls(statusbar.controls, statusbar.notices);
+  // Run locally, the status bar's first button: set up the recorder on one's own computer, or update the copy this page comes from.
+  const runLocal = new RunLocalButton(statusbar, fromLocalServer(), anchor => toolbar.openBackup(anchor));
+  toolbar.hostStatusControls(statusbar.controls, statusbar.notices, runLocal.root);
   toolbar.setCollapsed(store.state.barCollapsed);
   source.venues.watch?.(entries => statusbar.setVenues(entries));
   const showStatus = (): void => statusbar.update(store.state, hub.recordedSince, source.kind === 'server' ? 'server' : source.saving?.(Date.now()) ?? 'starting');

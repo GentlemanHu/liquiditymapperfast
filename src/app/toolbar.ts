@@ -195,6 +195,8 @@ export class Toolbar {
   #statusHost: HTMLElement | null = null;
   /** Where the update notice lives on a desktop screen (its slot in the status bar), or null. */
   #statusNotices: HTMLElement | null = null;
+  /** The status bar's first button, before Keys (the Run locally button, run-local/button.ts). */
+  #statusLead: HTMLElement | null = null;
   #venueMenu: Panel | null = null;
   #alerts: Alerts | null = null;
   /**
@@ -770,14 +772,14 @@ export class Toolbar {
     const actions = this.layouts; if (!actions) return;
     const ui = newGalleryState();
     // A redraw after the panel was closed (a toast's Undo, a frame later) leaves it closed.
-    const build = (_tools: HTMLElement, body: HTMLElement): void => buildGallery(actions, body, () => { if (panel && openedPanel() === panel) panel.render(build); }, ui, () => this.#openBackup(anchor));
+    const build = (_tools: HTMLElement, body: HTMLElement): void => buildGallery(actions, body, () => { if (panel && openedPanel() === panel) panel.render(build); }, ui, () => this.openBackup(anchor));
     const panel = togglePanel(anchor, { title: t('Layouts'), width: 560, align: 'right' }, build);
     // The toast of a deleted layout can outlive the panel it was deleted from: its Undo redraws the Layouts panel that is open then.
     actions.onListChanged = () => { if (panel && openedPanel() === panel) panel.render(build); };
   }
 
-  /** The Back up and restore panel (backup-panel.ts), from the Layouts panel or a touch screen's Settings. */
-  #openBackup(anchor: HTMLElement): void {
+  /** The Back up and restore panel (backup-panel.ts), from the Layouts panel, a touch screen's Settings or the Run locally panel. */
+  openBackup(anchor: HTMLElement): void {
     const ui = newBackupState();
     const build = (_tools: HTMLElement, body: HTMLElement): void => buildBackup(body, () => { if (panel && openedPanel() === panel) panel.render(build); }, ui);
     // Opened from the Layouts panel, whose button is the same: a toggle would only close that one.
@@ -801,7 +803,8 @@ export class Toolbar {
     });
   }
 
-  hostStatusControls(host: HTMLElement, notices: HTMLElement | null = null): void { this.#statusHost = host; this.#statusNotices = notices; this.#arrange(); }
+  /** Put the status buttons in the status bar's `host`, `lead` first (the Run locally button), and the update notice in its `notices`. */
+  hostStatusControls(host: HTMLElement, notices: HTMLElement | null = null, lead: HTMLElement | null = null): void { this.#statusHost = host; this.#statusNotices = notices; this.#statusLead = lead; this.#arrange(); }
 
   /** What the site's answer about the build it serves means (update-check.ts `watchBuild`): offer the newer one, take the offer back, or nothing. */
   answerBuild(meaning: BuildAnswer): void { this.#update.answer(meaning); }
@@ -897,7 +900,7 @@ export class Toolbar {
       if (inCorner) { this.#mapTools.replaceChildren(this.#layoutCorner, this.#goto, this.#rangeCorner, ...(this.#drawCorner ? [this.#drawCorner] : []), this.#recenter, this.#mapMax); this.#mapHost!.prepend(this.#mapTools); }
       const host = this.#statusHost;
       // With a status bar the connection state and the language and theme buttons live there.
-      host?.replaceChildren(this.#keys, this.#tab, this.#zone, this.#units, this.#language, this.#theme);
+      host?.replaceChildren(...(this.#statusLead ? [this.#statusLead] : []), this.#keys, this.#tab, this.#zone, this.#units, this.#language, this.#theme);
       // A console of decks, each a framed group of what belongs together, at most two rows tall, wrapping as whole decks (Karl,
       // 2026-10-16: one wrapping row read as a jumble). The venues are switched from the Venues button, not listed as chips.
       setTip(this.#venuesButton!, t('Venues: switch each exchange on or off for the map, the book and the flow column, or choose which ones feed the page'));
@@ -1059,7 +1062,7 @@ export class Toolbar {
     // The sheet's own heading says "Venues", so the button beside it says what it does.
     this.#venuesLabel.textContent = t('Choose…'); this.#venuesCount.hidden = true;
     // Back up and restore: a tool of its own on a phone, which has no Layouts panel; beside Layouts on a tablet.
-    const backup = button(t('Back up and restore'), () => { this.#sheet?.close(); this.#openBackup(this.#more); }, t('Everything the page keeps in this browser, to one file and back'));
+    const backup = button(t('Back up and restore'), () => { this.#sheet?.close(); this.openBackup(this.#more); }, t('Everything the page keeps in this browser, to one file and back'));
     this.#sheet = openSheet(t('Settings'), body => {
       this.#heatctl.replaceChildren();
       body.append(

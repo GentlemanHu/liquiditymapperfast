@@ -34,7 +34,7 @@ export const SECTIONS: readonly Section[] = [
         '**The map\'s corner**, on a computer, holds Layouts, Go to, Select (a range), Draw and Recenter. On a phone or tablet Layouts and Range are in Settings, Recenter sits beside the timeframes, Draw is a button at the map\'s top right, and Go to is not offered.',
         '**The toolbar** at the top chooses what to show and how. It is a row of boxes, called decks here: Market, Time, Heatmap, Panels, Chart, Alerts, and the page\'s own (Plus, Guide, Author, Install, Screenshot).',
         'Most buttons of the Chart and Alerts decks are **split buttons**: the button switches the feature on or off, its lamp says which, and the small key joined to its right opens its settings.',
-        '**The status bar** along the bottom of a computer\'s window shows the connection, how many exchanges are live, the price, since when the page records, and the **Keys**, clock (Local or UTC), **Language** and **Theme** buttons. On a phone they are in Settings.',
+        '**The status bar** along the bottom of a computer\'s window shows the connection, how many exchanges are live, the price, since when the page records, and the **Run locally**, **Keys**, clock (Local or UTC), **Language** and **Theme** buttons. On a phone the clock, the language and the theme are in Settings.',
       ] },
       { t: 'note', kind: 'tip', text: 'Short on time? The **Tour** takes a minute: its button is at the top of this window (and under Settings on a phone). Or read “Reading the map”, “Where the map\'s history comes from” and “Moving around”. Looking for one thing? Type it in the search box at the top of this window.' },
     ],
@@ -615,6 +615,19 @@ export const SECTIONS: readonly Section[] = [
         ['[[?]]', 'All keys'],
         ['[[[]], [[]]]', 'Hide or show the left and the right column'],
         ['[[Esc]]', 'Close a panel, the guide or the screenshot tool'],
+      ] },
+    ],
+  },
+  {
+    id: 'run-locally', title: 'Run locally: a copy on your computer',
+    blocks: [
+      { t: 'p', text: '**Run locally**, the first button at the right end of the status bar on a computer, sets up your own copy of this page with a recorder that keeps a rolling week of Bitcoin\'s order books, trades and flow, from up to 29 venues (this website keeps the last day in full detail, from 12). It records while the computer is awake and online, whether the page is open or not. Other coins work as they do here: the page reads the exchanges itself, in your browser.' },
+      { t: 'p', text: 'Its panel shows a prompt for an AI assistant. Press **Copy for AI** and paste it into one that can run commands on your computer: it checks what you have, asks before it installs anything, sets the copy up from the code on GitHub, starts it in a window you can see and tells you where to open it. Pasted into an AI chat that cannot run commands, the same prompt has the assistant guide you one command at a time. The panel shows the whole prompt: read it before you paste it. **By hand** lists the same commands, each with its own copy button.' },
+      { t: 'list', items: [
+        '**It starts empty** and fills in as it records; this website also draws older Bitcoin books from its archive. A week of history takes about 2 GB.',
+        '**Keep its window open**: closing it stops the recording. To start it again, run `npm run live` in its folder; to stop it, press [[Ctrl]] + [[C]] in its window.',
+        '**Your layouts stay in this browser**, for this address. Under **Bring your layouts**, save a backup here, then restore it on your copy (Layouts › Back up and restore…).',
+        '**To update it**, give your assistant the prompt again, or open **Run locally** on your copy: its panel, **Your local copy**, has the commands.',
       ] },
     ],
   },

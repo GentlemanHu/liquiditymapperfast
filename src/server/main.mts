@@ -244,13 +244,16 @@ try {
 } catch (error) {
   console.error(JSON.stringify(startupFailureRecord(error, { mode: live ? 'live' : 'fixture', historyPath: app?.history?.filePath ?? effectiveHistoryPath, stage: startupStage })));
   if (failureFields(error).code === 'EADDRINUSE') {
-    const port = Number(process.env.PORT ?? 8787);
+    // Read by people and by the AI assistants that set a copy up (run-local/prompt.ts): what is not ours is left running, never stopped.
+    const port = Number(process.env.PORT ?? 8787), windows = process.platform === 'win32';
     console.error(`
-Port ${port} is already in use, most likely by an earlier LiquidityMapperFast server.
+Port ${port} is already in use: another program holds it, or a LiquidityMapperFast server started earlier.
 `
-      + `  Find it:  netstat -ano | findstr :${port}   (the last column is the PID; Get-CimInstance Win32_Process -Filter "ProcessId=<PID>" shows its command line)
+      + `  An earlier LiquidityMapperFast server: open http://127.0.0.1:${port}, or stop that one with Ctrl+C in its window before starting this one.
 `
-      + `  Then stop it, or run this one elsewhere:  $env:PORT=8788; npm run dev
+      + `  Anything else: leave it running and start this one on a free port:  ${windows ? `$env:PORT=${port + 1}; npm run live   (PowerShell)` : `PORT=${port + 1} npm run live`}
+`
+      + `  What holds the port:  ${windows ? `netstat -ano | findstr :${port}   (the last column is its process ID)` : `lsof -i :${port}`}
 `);
   }
   // A start that failed after listening has pages connected and the v2 recorders running: stop both, or the process stays alive answering
