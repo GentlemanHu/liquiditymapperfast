@@ -360,7 +360,9 @@ async function main(): Promise<void> {
   const covered = (id: string | null, pid: string): boolean => id !== null && id !== pid && !(pid === 'delta' && id === 'heat');
   arrange.onMaximized = id => { for (const [pid, pane] of Object.entries(covers)) pane.cover(covered(id, pid)); for (const [n, pane] of depthCopies) pane.cover(covered(id, depthCopyId(n))); if (id === 'heat') delta.dismiss(); syncMapMax(); heat.invalidate(); lower(); };
   toolbar.layouts = layouts;
-  const lower = () => { for (const d of depthAll()) d.invalidate(); oi.invalidate(); delta.invalidate(); ls.invalidate(); funding.invalidate(); lt.invalidate(); bars.invalidate(); sizes.invalidate(); script.invalidate(); cvd.followMap(); };
+  // `urgent`: every pane at the next frame (the map's window moved by a hand); otherwise in the panes' turns (pane-frames.ts), so the map's own
+  // drawing, six or more times a second, no longer makes one frame draw every pane under it.
+  const lower = (urgent = false) => { for (const d of depthAll()) d.invalidate(urgent); oi.invalidate(urgent); delta.invalidate(urgent); ls.invalidate(urgent); funding.invalidate(urgent); lt.invalidate(urgent); bars.invalidate(urgent); sizes.invalidate(urgent); script.invalidate(urgent); cvd.followMap(); };
   // Replay: the map's candle under way is rebuilt from the flow, so flow arriving while paused redraws it too (live, the map has its own pace).
   // The volume profile along the top of the map draws traded volume from the flow too: history that has landed redraws it (a live second
   // does not, `loads`; the map is drawn several times a second while frames come anyway), with the Delta pane hidden as well.
@@ -369,7 +371,7 @@ async function main(): Promise<void> {
   hub.onFlowChanged = () => { cvd.invalidate(); delta.invalidate(); script.refresh(); const landed = stripLoads !== hub.flow.loads; stripLoads = hub.flow.loads; if (replaying() || (landed && topShown(store.state))) heat.invalidate(); hub.refreshOiMarkets(); };
   // A finger, a mouse drag or the wheel on a pane under the map moves the time axis it shares with the map.
   for (const pane of [depth, oi, delta, ls, funding, lt, bars, sizes, script]) pane.useTimeGestures(heat.timeGestures(), (x, width, e) => heat.timeWheel(x, width, e));
-  heat.onFrame = lower; heat.onView = lower;
+  heat.onFrame = () => lower(); heat.onView = () => lower(true);
   heat.onTopProfile = () => toolbar.openTradedPanel();
   heat.onArrangedChange = () => toolbar.refreshTradedPanel();
   // The panel says what of the profiles has no room, in the room the map had when it was last drawn.

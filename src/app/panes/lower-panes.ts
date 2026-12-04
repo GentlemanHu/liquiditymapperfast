@@ -74,6 +74,7 @@ import type { BarsPaneHeld } from '../range/bars-lines.ts';
 import type { Bar } from './footprint.ts';
 import { ltHeldKey, type LtPaneHeld } from '../range/lt-lines.ts';
 import { depthHeldKey, type DepthPaneHeld } from '../range/depth-lines.ts';
+import { paneFrames, type PaneJob } from './pane-frames.ts';
 
 /**
  * Header readouts are rewritten on every pointer move by every pane. Assigning the text a node already has still re-parses it and
@@ -109,7 +110,7 @@ export abstract class TimePane {
     this.#covered = on;
     if (!on) { this.invalidate(); return; }
     this.#endPan();
-    if (this.#frame) { cancelAnimationFrame(this.#frame); this.#frame = 0; }
+    paneFrames.cancel(this.#job);
     if (this.#pinned) this.#unpin();
     this.undrawn();
   }
@@ -123,7 +124,7 @@ export abstract class TimePane {
    */
   protected dispose(): void {
     this.#covered = true; this.#endPan();
-    if (this.#frame) { cancelAnimationFrame(this.#frame); this.#frame = 0; }
+    paneFrames.cancel(this.#job);
     if (this.#pinned) this.#unpin();
     this.undrawn();
     this.#resizer.disconnect(); unsharpen(this.#sharp);
@@ -131,7 +132,8 @@ export abstract class TimePane {
   }
   get #left(): number { return leftGutter(this.store.state); }
   protected palette = PALETTES.light!;
-  #frame = 0;
+  /** Its drawing in the panes' turns (pane-frames.ts): ahead of the others while the pointer or a finger's pin is on it. */
+  readonly #job: PaneJob = { run: () => this.#prepare(), first: () => this.pointer !== null || this.#pinned !== null };
   /** What the map does with a gesture on the time axis these panes share with it (set by `useTimeGestures`). */
   #time: ReturnType<HeatPane['timeGestures']> | null = null;
   /** What the map does with a wheel turn over a pane: it zooms the time axis they share (set by `useTimeGestures`). */
@@ -319,11 +321,12 @@ export abstract class TimePane {
   get plotW(): number { return Math.max(1, this.w - gutter(this.store.state)); }
   setPalette(name: string): void { this.palette = paletteOf(name); this.invalidate(); }
   /**
-   * Draw again at the next frame, unless the canvas has no width: a pane not on screen asks for nothing (on a phone the panes under the map
-   * sit in tabs, and the shown tab's data changes asked the hidden ones for frames several times a second, each only to find it had no
-   * room). Its canvas getting a width again (the resize) draws it.
+   * Draw again in the panes' turns (pane-frames.ts: at the next frame, or one or two later while other panes draw), unless the canvas has no
+   * width: a pane not on screen asks for nothing (on a phone the panes under the map sit in tabs, and the shown tab's data changes asked the
+   * hidden ones for frames several times a second, each only to find it had no room). Its canvas getting a width again (the resize) draws it.
+   * `urgent`: at the next frame whatever the turns, for the map's window moved by a hand, which every pane must follow in the same frame.
    */
-  invalidate(): void { if (!this.#frame && !this.#hidden && !this.#covered) this.#frame = requestAnimationFrame(() => { this.#frame = 0; this.#prepare(); }); }
+  invalidate(urgent = false): void { if (!this.#hidden && !this.#covered) paneFrames.request(this.#job, urgent); }
   #resize(): void {
     // Hidden is no width (closed, or a phone tab not shown); a pane squeezed to no height still draws its header's readout and its marks.
     const r = this.canvas.getBoundingClientRect(), hidden = r.width < 1, was = this.#hidden;
