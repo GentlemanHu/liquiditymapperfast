@@ -297,12 +297,32 @@ function rowsIn(measure: Measure, room: TableRoom, spec: PlaceSpec) {
 
 /** The heavier face of a canvas font ("11px sans" -> "600 11px sans"), for the card's bold lines. */
 const boldFont = (font: string): string => /^(?:bold|[1-9]00)\s/.test(font) ? font : `600 ${font}`;
-/** A text's width in the canvas's font (`bold`: in its heavier face), the font left as it was. */
-const measureOn = (ctx: CanvasRenderingContext2D): Measure => {
-  const base = ctx.font, heavy = boldFont(String(base));
+/**
+ * Widths already measured, by font and then text. A table is laid out more than once a frame (at rest, under a pointer, with its lines), and the
+ * `measureText` of every cell, a bold one between two changes of the font, cost more than all the rest of its layout (2026-12-04, nine panes on the
+ * 8787 page: 0.43 s in 30 s, a tenth of the time inside the late frames). A font's widths stay what they are while the page lives, unless a font
+ * finishes loading: then all are measured again. A font holds at most `WIDTHS_HELD` texts (figures change all the time) and starts afresh past it.
+ */
+const widthsHeld = new Map<string, Map<string, number>>();
+const WIDTHS_HELD = 4096;
+let fontsWatched = false;
+const heldWidths = (font: string): Map<string, number> => {
+  if (!fontsWatched && typeof document !== 'undefined' && document.fonts) { fontsWatched = true; document.fonts.addEventListener('loadingdone', () => widthsHeld.clear()); }
+  let held = widthsHeld.get(font);
+  if (!held) { held = new Map(); widthsHeld.set(font, held); }
+  return held;
+};
+/** A text's width in the canvas's font (`bold`: in its heavier face), the font left as it was; measured once a font and text (`widthsHeld`). */
+export const measureOn = (ctx: CanvasRenderingContext2D): Measure => {
+  const base = String(ctx.font), heavy = boldFont(base), plain = heldWidths(base), strong = heldWidths(heavy);
   return (text, bold = false) => {
-    if (!bold) return ctx.measureText(text).width;
-    ctx.font = heavy; const width = ctx.measureText(text).width; ctx.font = base;
+    const held = bold ? strong : plain, known = held.get(text);
+    if (known !== undefined) return known;
+    if (bold) ctx.font = heavy;
+    const width = ctx.measureText(text).width;
+    if (bold) ctx.font = base;
+    if (held.size >= WIDTHS_HELD) held.clear();
+    held.set(text, width);
     return width;
   };
 };
