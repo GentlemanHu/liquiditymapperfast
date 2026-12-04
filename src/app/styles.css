@@ -1,3 +1,8 @@
+/* A `:has()` before a selector's last part ends in a class, never in `*`, `:not(...)` or `:first-child` alone (2026-12-04, measured in Chrome 157 on
+   the 8787 page). Chrome keeps one list of what such rules point at, and restyles it under every element a `:has()` was tested on whenever anything
+   under that element changes: a pane's readout, a button's `hidden`. A class there restyles the few elements that have it; `> *` or `> :not(button)`
+   made it every element under `<main>` (900 of them, 10 to 39 ms each time, several times a second), the frames dropping every few seconds.
+   tests/app-css-has.test.mts holds the rule for every stylesheet. */
 :root {
   --bg: #fff; --panel: #fff; --text: #1b1d21; --muted: #7b8088; --line: #e7e9ec; --accent: #1b1d21;
   /* A drawn check mark (mask it in the colour of the text): a typed one looks as its font draws it. */
@@ -115,7 +120,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .toolbar.cockpit .deck-tools .deck-row > button { width: 100%; min-width: 0; justify-content: center; text-align: center; }
 .toolbar.cockpit .deck-tools .deck-row > button.install { position: relative; font-size: 0; padding: 0; }
 .toolbar.cockpit .deck-tools .deck-row > button.install::before { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%, -50%); background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5v11M7.5 10L12 14.5 16.5 10M4.5 15.5v4h15v-4'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5v11M7.5 10L12 14.5 16.5 10M4.5 15.5v4h15v-4'/%3E%3C/svg%3E") center / contain no-repeat; }
-.toolbar.cockpit .deck-tools-plus .deck-row:has(> button.install[hidden]) > :first-child:not(.plus-btn) { grid-column: 1 / 3; }
+.toolbar.cockpit .deck-tools-plus .deck-row:has(> button.install[hidden]) > .author-btn { grid-column: 1 / 3; }
 /* A monospaced face is wider: the text-mode bar a size smaller, so its decks fit as the others do. */
 html[data-frame="textmode"] .toolbar.cockpit { font-size: 10.5px; }
 html[data-frame="textmode"] .toolbar.cockpit :is(button, select) { padding: 2px 4px; }
@@ -681,7 +686,9 @@ pre.fatal { position: fixed; inset: 20px; color: var(--ask); white-space: pre-wr
 /* A panel sized by its lower corners (ui.ts): its body takes the height, and a field marked to fill (a script's text) the room left in it. */
 .panel.sized .panel-body { flex: 1 1 auto; }
 .panel.sized .panel-body:has(> [data-fill]) { display: flex; flex-direction: column; }
-.panel.sized .panel-body:has(> [data-fill]) > * { flex: 0 0 auto; }
+/* Every child of such a body keeps its size, the filling field aside; written without `:has()` because `flex` counts only inside a flex container,
+   which the body is only with a field to fill (see the note on `:has()` at the top). */
+.panel.sized .panel-body > * { flex: 0 0 auto; }
 .panel.sized .panel-body > [data-fill] { flex: 1 0 220px; resize: none; }
 .panel-grip { position: absolute; bottom: 0; z-index: 1; width: 18px; height: 18px; touch-action: none; opacity: .75; }
 .panel-grip.right { right: 0; cursor: nwse-resize; background: linear-gradient(135deg, transparent 0 58%, var(--muted) 58% 63%, transparent 63% 74%, var(--muted) 74% 79%, transparent 79%); }

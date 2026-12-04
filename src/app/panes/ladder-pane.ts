@@ -1,6 +1,6 @@
 import { venueLabel } from '../venues.ts';
 import { activeIds, emptyScopeMessage, kindOf } from '../scope.ts';
-import { el } from '../dom.ts';
+import { el, setHidden } from '../dom.ts';
 import { setTip } from '../tip.ts';
 import { HELP, helpButton } from '../help.ts';
 import { addTune } from '../pane-tune.ts';
@@ -468,8 +468,9 @@ export class LadderPane {
   /** Show the Books button only in Single mode; keep an open popover's checkboxes current. */
   syncVenues(): void {
     const single = this.store.state.ladderMode === 'single';
-    this.#booksButton.hidden = !single;
-    if (this.#curvesControl) this.#curvesControl.hidden = this.store.state.ladderMode !== 'compact';
+    // Only on a change: this runs at every levels frame, and Chrome counts writing the same `hidden` as a change (setHidden, dom.ts).
+    setHidden(this.#booksButton, !single);
+    setHidden(this.#curvesControl, this.store.state.ladderMode !== 'compact');
     if (!single) this.#panel?.close();
     const key = (this.store.state.levels?.books ?? []).map(b => b.id).join(',');
     if (key !== this.#idsKey) { this.#idsKey = key; this.#panel?.render((tools, body) => this.#buildBooks(tools, body)); }

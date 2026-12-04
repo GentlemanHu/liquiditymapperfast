@@ -467,7 +467,8 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="bevel"]) :is(.coin-row:hover, .coin-row:focus-visible, .coin-row.on) .muted { color: var(--bar-text); }
 /* A panel's row while one of its buttons is pointed at (styles.css): the selection's colours, its buttons keeping their own face. */
 :where([data-frame="bevel"]) .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) { background: var(--bar); color: var(--bar-text); }
-:where([data-frame="bevel"]) .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) > :not(button) { color: var(--bar-text); }
+/* The row's words by their classes, not `> :not(button)`: see the note on `:has()` at the top of styles.css. */
+:where([data-frame="bevel"]) .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) > :is(.layout-date, .script-example-name, .script-on) { color: var(--bar-text); }
 :where([data-frame="bevel"]) .coin-list { background: var(--well); border: 1px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; }
 :where([data-frame="bevel"]) .venue-list { background: transparent; }
 
@@ -671,7 +672,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="textmode"]) .menu-item:hover, :where([data-frame="textmode"]) .menu-item:focus-visible { background: var(--text); color: var(--bg); }
 :where([data-frame="textmode"]) .menu-item:hover .tick, :where([data-frame="textmode"]) .menu-item:focus-visible .tick { color: var(--bg); }
 :where([data-frame="textmode"]) .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) { background: var(--text); color: var(--bg); }
-:where([data-frame="textmode"]) .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) > :not(button) { color: var(--bg); }
+:where([data-frame="textmode"]) .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) > :is(.layout-date, .script-example-name, .script-on) { color: var(--bg); }
 :where([data-frame="textmode"]) :is(button, select, summary):focus-visible { outline: 1px solid var(--text); outline-offset: 1px; }
 :where([data-frame="textmode"]) .menu-item:focus-visible { outline: 1px solid var(--bg); outline-offset: -3px; }
 :where([data-frame="textmode"]) .splitter:hover, :where([data-frame="textmode"]) .splitter.active { background: var(--text); }

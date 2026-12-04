@@ -35,7 +35,7 @@ import { FREE_DAYS, FREE_PASS, freeFrom, plusFree, plusOnSale } from '../plus/co
 import { plus } from '../plus/pass.ts';
 import { togglePlus } from '../plus/panel.ts';
 import type { StatOptions } from '../stat-options.ts';
-import { el } from '../dom.ts';
+import { el, setHidden } from '../dom.ts';
 import { addTune, settingsIcon, type Tune } from '../pane-tune.ts';
 import { PaneTable, headed, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, tableRowCap, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { isPhone } from '../device.ts';
@@ -1581,7 +1581,7 @@ export class OiPane extends TimePane {
     const { ctx, palette: p, view: v } = this, pw = this.plotW, ph = this.h, state: AppState = this.store.state;
     // Replay: the bar under way at its moment would carry what came after; only bars that ended by then.
     if (this.#venues.value !== state.oiMarkets) this.#venues.value = state.oiMarkets;
-    this.#choose.hidden = state.oiMarkets !== 'custom';
+    setHidden(this.#choose, state.oiMarkets !== 'custom');
     // Venues added together: the sum is made of the bars that ended by the replay's moment (oiPartsUntil), as NL/NS makes its own.
     const chartTf = TIMEFRAMES[state.timeframe] ?? 3_600_000, chartParts = oiPartsUntil(state.oiParts, chartTf, replaying() ? Math.floor(pageNow() / chartTf) * chartTf : Infinity);
     // Venues added together: the level chained from the bars' changes (it ends at the total now), so a venue whose readings start or stop
