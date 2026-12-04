@@ -1382,10 +1382,13 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .layout-row button.armed { color: var(--ask); }
 /* A row lights while one of its buttons is under the pointer or the keyboard's focus: its Add, Delete or ↑ sits at the far end, and the eye
    need not follow the line back to the name to see which row it acts on (Karl, 2026-10-28). Its own padding, taken back by the margin, keeps
-   the text where it was. Each frame lights it as it lights a menu's row (chrome.css). */
+   the text where it was. Each frame lights it as it lights a menu's row (chrome.css). A row whose script the map previews while it is pointed
+   at (the Scripts panel's, `data-preview`: script-pane.ts) lights wherever it is pointed at, not only on a button (an example's name is text,
+   a script's switch and status are not buttons), and while one of its controls has the keyboard: the lit row is the one drawn behind the
+   panel (Karl, 2026-11-27). */
 .layout-row { margin: 0 -6px; padding-left: 6px; padding-right: 6px; border-radius: var(--radius); }
-.layout-row:has(> button:not(:disabled):is(:hover, :focus-visible)) { background: color-mix(in srgb, var(--ui) 14%, transparent); }
-:where(:root[data-theme="dark"]) .layout-row:has(> button:not(:disabled):is(:hover, :focus-visible)) { background: color-mix(in srgb, var(--ui) 22%, transparent); }
+.layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) { background: color-mix(in srgb, var(--ui) 14%, transparent); }
+:where(:root[data-theme="dark"]) .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) { background: color-mix(in srgb, var(--ui) 22%, transparent); }
 .layout-tools { display: flex; flex-wrap: wrap; gap: 6px; }
 .layout-backup { margin-top: 2px; }
 /* The Theme panel (theme-editor.ts): the name, then each colour as a swatch and its name, two to a row. */

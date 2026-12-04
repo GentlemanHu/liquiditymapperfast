@@ -13,6 +13,7 @@ import type { TilesInfo } from '../archive/tiles.ts';
 import { CONTIGUOUS_GAP_MS } from '../../shared/columns.ts';
 import { useMergeKernel } from '../../shared/merge.ts';
 import { loadKernels } from '../kernels.ts';
+import { useBinanceRoutes } from '../../shared/binance-routes.ts';
 
 /**
  * The data engine on its own thread: exchange sockets, book valuation, recording and the history requests all run here, and the page
@@ -22,6 +23,9 @@ import { loadKernels } from '../kernels.ts';
 // The books' distance merge runs in WebAssembly once the kernels have loaded (until then, and if they never do, in JavaScript: the same
 // result either way, shared/merge.ts).
 void loadKernels().then(k => useMergeKernel(k.mergeByDistance), () => { /* the JavaScript merge stays */ });
+
+// Binance's market-data hosts where its usual ones refuse this visitor's country (shared/binance-routes.ts; the server never moves).
+useBinanceRoutes();
 
 const scope = self as unknown as { postMessage(message: FeedsOut, transfer?: Transferable[]): void; onmessage: ((event: MessageEvent<FeedsIn>) => void) | null };
 const post = (message: FeedsOut, transfer: Transferable[] = []): void => scope.postMessage(message, transfer);
