@@ -25,6 +25,11 @@ test('the prompt names the official repository, the commands the panel lists and
   assert.ok(SETUP_PROMPT.includes(`"service":"${LOCAL_SERVICE}"`));
   assert.ok(read('src', 'server', 'http.mts').includes(`service: '${LOCAL_SERVICE}'`), 'the server names itself as the page and the prompt expect');
   assert.ok(read('src', 'server', 'v2', 'api.mts').includes('statuses'), 'the state lists each venue under statuses');
+  // The states it calls normal are states the server reports (its feeds' states, and HyperTracker's mode without a key).
+  const states = read('src', 'domain', 'contracts.ts') + read('src', 'adapters', 'hypertracker-mock.mts');
+  for (const state of ['connecting', 'backoff', 'mock', 'unavailable']) {
+    assert.ok(SETUP_PROMPT.includes('"' + state + '"') && states.includes("'" + state + "'"), state);
+  }
   assert.ok(SETUP_PROMPT.includes('"LiquidityMapperFast local server listening at"'));
   assert.ok(read('src', 'server', 'main.mts').includes('LiquidityMapperFast local server listening at http://'), 'the line the prompt waits for');
   assert.ok(read('src', 'server', 'main.mts').includes('Number(process.env.PORT ?? 8787)'), 'the port the prompt and the panel name');
@@ -37,7 +42,8 @@ test('the prompt names the official repository, the commands the panel lists and
 
 test('the prompt keeps the assistant inside its bounds', () => {
   for (const rule of ['Ask before you install software', 'never use sudo or administrator rights', 'do not install it there', 'leave .env files alone',
-    'never stop a program you did not start', 'Never delete data/runtime/', 'leave it and set the PORT', 'do not work around that']) {
+    'never stop a program you did not start', 'Never delete data/runtime/', 'leave it and set the PORT', 'do not work around that',
+    "ask for my approval to run that command outside it, through your tool's own approval request", 'my operating system would have to grant a permission']) {
     assert.ok(SETUP_PROMPT.includes(rule), rule);
   }
   assert.ok(!/HyperLiquidMap/i.test(SETUP_PROMPT), 'the repository is named by its own name');

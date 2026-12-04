@@ -2,8 +2,9 @@
  * What the Run locally panel hands an AI assistant (Karl, 2026-12-04: a prompt to copy "for your AI that guides the AI to clone the repository
  * and set it up locally in the smoothest, most direct, easiest, best practices way"), and the same steps as commands for a person. English on
  * every page, as Copy for AI is: the assistant reads it, and a translation would turn commands, flags and the server's own words into others.
- * The person's language is asked for in one line at the end. Worked out over three rounds with two other assistants and an advisor; the
- * reasons for each step are in Research_Findings.md. Pure, so the words are tested (tests/app-run-local.test.mts).
+ * The person's language is asked for in one line at the end. Worked out over three rounds with two other assistants and an advisor, then tried
+ * by two assistants on a fresh copy; the reasons for each step are in Research_Findings.md. Pure, so the words are tested
+ * (tests/app-run-local.test.mts).
  *
  * What it rests on, each said once: the start script is `npm run live` (package.json; the build's own scripts start the same file after
  * building), Node.js loads `node:sqlite` without a flag from 22.13 and 23.4 (`src/server/node-support.mts`, which the start script checks),
@@ -38,7 +39,7 @@ No account, API key or .env file is needed. Other coins keep reading the exchang
 How to work
 - If you can run commands on my computer, do the setup and say in a sentence what each stage does. Ask before you install software or change system settings; never use sudo or administrator rights.
 - If you only have chat or a cloud sandbox, do not install it there. Ask which OS and terminal I use, give me one command at a time with what it should print, and wait for my output.
-- If a sandbox or firewall blocks git, npm or the exchanges, stop and give me the commands for my own terminal.
+- If your sandbox blocks git, npm or the exchanges, ask for my approval to run that command outside it, through your tool's own approval request. If your tool cannot ask, I decline, or a firewall blocks it, stop and give me the commands for my own terminal.
 - Setup only: use the code as shipped, skip the tests, leave .env files alone, and never stop a program you did not start.
 
 Steps
@@ -50,8 +51,8 @@ Steps
    Existing copy: check that origin is the official repository, run git fetch origin and git status --short --branch, and ask me about local edits, commits or another branch. Already up to date: go to step 5, or to step 6 if its recorder is running. To update: if its recorder is running, ask me to stop it with Ctrl+C in its window, then run git pull --ff-only origin master and go on with step 3. Never delete data/runtime/, which holds the recorded history.
 3. In the clone, run npm ci --include=dev, then npm run build (a few minutes). Keep every command in one environment (all Windows or all WSL). On Windows PowerShell, if npm is refused because running scripts is disabled, use npm.cmd. For any other error, show it to me and check docs/run-locally.md.
 4. It listens on 127.0.0.1:8787, this computer only. If another program holds that port, leave it and set the PORT environment variable to a free port. Keep that port from then on: the page's saved settings belong to its address.
-5. Start npm run live in a terminal window I can see that keeps running after you are gone, such as a new Windows Terminal tab or Terminal window, not hidden and not inside your own session. If you cannot open one, or it needs a permission, do not work around that: give me the exact commands for my terminal and wait until I report the line "LiquidityMapperFast local server listening at". A SQLite ExperimentalWarning is normal.
-6. On the address it printed, /api/health must answer "service":"liquidity-mapper-fast-local", and within about 30 seconds /api/v2/state must list at least one entry under "statuses" as "live"; others in "backoff", "stopped" or "unavailable" are normal.
+5. Start npm run live in a terminal window I can see that keeps running after you are gone, such as a new Windows Terminal tab or Terminal window, not hidden and not inside your own session. If you cannot open one, or my operating system would have to grant a permission for it, do not work around that: give me the exact commands for my terminal and wait until I report the line "LiquidityMapperFast local server listening at". A SQLite ExperimentalWarning is normal.
+6. On the address it printed, /api/health must answer "service":"liquidity-mapper-fast-local", and within about 30 seconds /api/v2/state must list at least one entry under "statuses" as "live"; other states there ("connecting", "backoff", "mock", "unavailable" and so on) are normal.
 7. Tell me plainly whether the recorder is running now. Then give me http://127.0.0.1:<port>/?coin=BTC (its status bar should say the data comes from the server), the folder, how to stop it (Ctrl+C in its window), how to start it again (npm run live in that folder, same port), how to update (ask you again), and how to remove it (stop it and delete the folder; copy data/runtime/ first to keep the history). Mention that it starts empty, records Bitcoin only, and a rolling week of history takes about 2 GB. To bring my layouts: on liquiditymapper.com use Layouts > Back up and restore… > Save a backup, then Restore a backup… on the local page.`;
 
 /** The line that asks for the person's language: none for English. `native` is the language's own name (LANGUAGES in i18n.ts). */
