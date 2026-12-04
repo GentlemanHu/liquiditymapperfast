@@ -623,7 +623,7 @@ html[data-layout="desktop"] .pane.ladder > .pane-head.side-head { padding: 3px 6
 html[data-layout="desktop"] .pane.ladder > .pane-head > [data-fit="key"]:not([hidden]) ~ [data-fit="key"]:not([hidden]) { margin-left: -6px; }
 html[data-layout="desktop"] .pane.ladder > .pane-head > .fit-cells { column-gap: 6px; }
 :root:not([data-frame="bevel"])[data-layout="desktop"] .pane.ladder > .pane-head label.ctl > .cap { font-size: 10px; line-height: 12px; letter-spacing: .05em; text-transform: uppercase; }
-:root:not([data-frame="bevel"])[data-layout="desktop"] .pane.ladder > .pane-head > .fit-cells > label.ctl:not([hidden]) { row-gap: 1px; }
+html[data-layout="desktop"]:not([data-frame="bevel"]) .pane.ladder > .pane-head > .fit-cells > label.ctl:not([hidden]) { row-gap: 1px; }
 .pane > canvas { flex: 1 1 auto; width: 100%; min-height: 0; display: block; }
 
 .pane-head { display: flex; align-items: center; gap: 10px; min-height: 26px; padding: 2px 10px; flex: 0 0 auto; flex-wrap: wrap; border-bottom: 1px solid var(--line); font-size: 11px; }

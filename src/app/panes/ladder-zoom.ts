@@ -83,6 +83,17 @@ export function bookFrame(o: { mark: number; step: number; rowH: number; offset:
   return { markBin, top, rows: Math.max(1, top - bottom + 1), y0: yc - (top + 1 - (markBin + 0.5 + o.offset)) * rowH, rowH, yc, yEnd };
 }
 
+/**
+ * The row whose drawn pixels hold height `y`: rows are drawn from whole pixels (`Math.round(y0 + r * rowH)`), so a point just above a rounded
+ * edge belongs to the row drawn there, not to the one the fractional edge would give (the pointer always names the row it is seen on).
+ */
+export function rowAtY(y: number, y0: number, rowH: number): number {
+  let r = Math.floor((y - y0) / rowH);
+  if (Math.round(y0 + (r + 1) * rowH) <= y) r++;
+  else if (Math.round(y0 + r * rowH) > y) r--;
+  return r;
+}
+
 /** The price at height `y` of a book laid out as `bookFrame` lays it out (continuous: the zoom holds this price at this height). */
 export function priceAtY(o: { mark: number; step: number; rowH: number; offset: number; yc: number; y: number }): number {
   return (Math.floor(o.mark / o.step) + 0.5 + o.offset + (o.yc - o.y) / o.rowH) * o.step;

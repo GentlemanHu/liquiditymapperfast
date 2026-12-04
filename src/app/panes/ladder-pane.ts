@@ -15,7 +15,7 @@ import type { Hub } from '../hub.ts';
 import { RANK_MS } from '../cvd/settings.ts';
 import { CurveRanking, curveColors, curveLines, cutAtBars, lineFraction, lineTicks, nearestCurve, rankCurveVenues, reachRows, reachText, venueCumulative, CURVE_HIT_PX, CURVE_MIN_ROWS, CURVE_OVER_BAR_SHARE, type CurveVenue, type LineStep } from './ladder-curves.ts';
 import { beyondCover, coverage, cumulative, pastReach, dominanceWeight, groupLevels, groupSpan, imbalanceByDistance, liquidityInView, type Cover, type Cumulative, type Grouped } from './levels-data.ts';
-import { GROUPS, ROW_PX, WheelZoom, bookFrame, groupsFor, holdsMark, offsetHolding, priceAtY as priceAtHeight, scaleRange, stepForScale } from './ladder-zoom.ts';
+import { GROUPS, ROW_PX, WheelZoom, bookFrame, groupsFor, holdsMark, offsetHolding, priceAtY as priceAtHeight, rowAtY, scaleRange, stepForScale } from './ladder-zoom.ts';
 import { currentCoin } from '../coin.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type Pt } from '../touch.ts';
 import { dimOutside, mirrorLines, mirrorStats, paintBand, paintMirrorBox, percentText, type MirrorStats } from '../mirror.ts';
@@ -59,6 +59,8 @@ const CHANGE_HOVER_MS = 120_000;
 const windowText = (s: number): string => s < 60 ? t('{n} s', { n: s }) : t('{n} min', { n: s / 60 });
 /** Dragging the price column zooms; this is the width of that column's hit area, and how far to drag to double the scale (a step is 2 to 2.5 times). */
 const AXIS_W = PRICE_W + 6, DRAG_PX_PER_DOUBLE = 90;
+/** The longest step one wheel frame takes: a frame after the page was hidden moves the book no further than a frame at 20 fps would. */
+const WHEEL_DT_MAX_MS = 50;
 const BOOK_MIN_W = 250;
 /** A pane narrower than this draws no book (it is hidden: it has no size), and lights nothing. */
 const MIN_BOOK_W = 80;
@@ -142,8 +144,10 @@ export class LadderPane {
   /**
    * How tall the rows of `step` are drawn: `ROW_H` once a step is chosen (the Group list, Auto, a reset, a layout), taller as a zoom swells them
    * towards the next step. Kept in memory only (a reload draws the saved step at `ROW_H`), and let go as soon as the book's step is another.
+   * `auto`: the zoom was made from Auto's step and has not regrouped, so the book stays at that step while the price moves (Auto judged again on a
+   * tick would let the zoom go, even with the rows back at `ROW_H`); a zoom made under a chosen step never stands in for Auto.
    */
-  #zoom = { step: 0, rowH: ROW_H };
+  #zoom = { step: 0, rowH: ROW_H, auto: false };
   /** Touch: where a finger pinned the mirror comparison, the pinch in progress, and the fling after a lift. */
   #pinned: Pt | null = null;
   #pinch: { scale: number; anchor: Anchor } | null = null;
@@ -202,10 +206,10 @@ export class LadderPane {
   get step(): number { return this.#layout.step; }
   /** The zoom as it is now: pixels per unit of price, the rows' height, the offset and the price at a height, continuous (read by probes). */
   get zoom(): { scale: number; rowH: number; offset: number; at: (y: number) => number } { return { scale: this.#scale(), rowH: this.#layout.rowH, offset: this.#offsetRows, at: y => this.#priceAtHeight(y) }; }
-  /** The price at the middle of the row at canvas height `y` in the last frame, or null before one (read by tests). */
+  /** The price at the middle of the row at canvas height `y` as the book is laid out (the last frame, or the next one while a zoom waits for it), or null before one (read by tests). */
   priceAtY(y: number): number | null { return this.#layout.step > 0 ? this.#priceAt(this.#rowAt(y)) : null; }
   setPalette(name: string): void { this.#palette = paletteOf(name); this.invalidate(); }
-  recenter(): void { this.#offsetRows = 0; this.invalidate(); }
+  recenter(): void { this.#stopWheel(); this.#offsetRows = 0; this.invalidate(); }
 
   /**
    * The wheel zooms smoothly (the scale follows the wheel over a few frames, about the current price, or about the pointer with Alt or once the book
@@ -254,11 +258,11 @@ export class LadderPane {
   }
 
   /** Put the book back on the mark at the automatic grouping, its rows at their height at rest. */
-  #reset(): void { this.#stopWheel(); this.#offsetRows = 0; this.#zoom = { step: 0, rowH: ROW_H }; this.store.set({ grouping: 'auto' }); this.invalidate(); }
+  #reset(): void { this.#stopWheel(); this.#offsetRows = 0; this.#zoom = { step: 0, rowH: ROW_H, auto: false }; this.store.set({ grouping: 'auto' }); this.invalidate(); }
 
   /**
    * A finger: tap pins the mirror comparison on a row (tap it again to let it go), holding and dragging scrubs it, dragging moves the
-   * book (or zooms it, from the price column) and keeps going after the lift, pinching zooms the scale about the fingers, and a
+   * book (or zooms it, from the price column) and keeps going after the lift, pinching zooms the scale as the wheel does (about the price, or the fingers once scrolled: `holdsMark`), and a
    * double tap puts the book back.
    */
   #touchHandlers(): GestureHandlers {
@@ -287,7 +291,7 @@ export class LadderPane {
       pinchStart: info => {
         unpin(); this.#stopFling(); this.#stopWheel(); this.#drag = null;
         if (!(this.#layout.step > 0)) return;
-        this.#pinch = { scale: this.#scale(), anchor: { onMark: false, price: this.#priceAtHeight(info.mid.y), y: info.mid.y } };
+        this.#pinch = { scale: this.#scale(), anchor: this.#anchor(info.mid.y, false) };
       },
       pinch: info => {
         const z = this.#pinch; if (!z) return;
@@ -321,7 +325,9 @@ export class LadderPane {
   /** The row under canvas height `y`, clamped to the rows drawn (the mark's row for a point over the header). */
   #rowAt(y: number): number {
     const { rows, head, y0, rowH, yc } = this.#layout;
-    return Math.max(0, Math.min(rows - 1, Math.floor(((y < head ? yc : y) - y0) / rowH)));
+    const { yEnd } = this.#layout;
+    // Inside the rows drawn: a last row starting a fraction above the foot rounds out of view (`yEnd - 1` is the last pixel of a row).
+    return Math.max(0, Math.min(rows - 1, rowAtY(Math.min(yEnd - 1, y < head ? yc : y), y0, rowH)));
   }
   /** The price in the middle of row `row` of the last frame. */
   #priceAt(row: number): number { const l = this.#layout; return (l.top - row + 0.5) * l.step; }
@@ -352,10 +358,14 @@ export class LadderPane {
     const range = scaleRange(this.#groups), s = Math.max(range.min, Math.min(range.max, scale));
     const step = stepForScale(s, l.step, this.#groups), rowH = step * s, mark = this.store.state.mark.price > 0 ? this.store.state.mark.price : l.mark;
     this.#offsetRows = anchor.onMark ? 0 : offsetHolding({ mark, step, rowH, price: anchor.price, y: anchor.y, yc: l.yc });
-    this.#zoom = { step, rowH };
+    this.#zoom = { step, rowH, auto: step === l.step && this.store.state.grouping === 'auto' && (this.#zoom.auto || this.#zoom.step === step) };
     const regrouped = step !== l.step;
-    // Later events in the same frame build on this one.
-    l.step = step; l.rowH = rowH; l.mark = mark;
+    // Later events in the same frame build on this one, and the pointer reads the rows as the next frame draws them (the row under it is shared
+    // with the map before that frame comes: a regroup left the last frame's top bin beside the new step, a row half the price away).
+    const f = bookFrame({ mark, step, rowH, offset: this.#offsetRows, head: l.head, h: this.#h });
+    l.step = step; l.rowH = rowH; l.mark = mark; l.top = f.top; l.rows = f.rows; l.y0 = f.y0; l.yc = f.yc; l.yEnd = f.yEnd;
+    // A regroup shares no row until the frame of the new step is drawn: the side of the price's own row is that frame's (`#markRowAsk`).
+    if (regrouped) { this.#rowsDrawn = false; this.#markRowAsk.clear(); }
     if (regrouped && this.#groups.includes(step) && this.store.state.grouping !== step) this.store.set({ grouping: step });
     this.invalidate();
   }
@@ -365,7 +375,8 @@ export class LadderPane {
     this.#wheelAt = performance.now();
     const tick = (now: number): void => {
       this.#wheelFrame = 0;
-      const dt = now - this.#wheelAt; this.#wheelAt = now;
+      // A frame that comes late (the page was hidden, the machine busy) moves the book as one frame would, never the whole rest of the zoom at once.
+      const dt = Math.min(WHEEL_DT_MAX_MS, now - this.#wheelAt); this.#wheelAt = now;
       const next = this.#wheel.advance(Math.log(this.#scale()), dt), anchor = this.#wheelAnchor;
       if (next === null || !anchor) return;
       this.#zoomScale(Math.exp(next), anchor);
@@ -397,7 +408,7 @@ export class LadderPane {
    */
   #shareRow(client: { x: number; y: number } | null): void {
     const box = client ? this.#canvas.getBoundingClientRect() : null, at = client && box ? { x: client.x - box.left, y: client.y - box.top } : null;
-    const l = this.#layout, row = at === null || !this.#rowsDrawn || this.#drag || !(l.step > 0) || at.y < l.head || at.y >= l.yEnd ? -1 : Math.floor((at.y - l.y0) / l.rowH);
+    const l = this.#layout, row = at === null || !this.#rowsDrawn || this.#drag || !(l.step > 0) || at.y < l.head || at.y >= l.yEnd ? -1 : rowAtY(at.y, l.y0, l.rowH);
     let next: AppState['bookHover'] = null;
     if (at && row >= 0 && row < l.rows) {
       const mid = this.#priceAt(row), bin = Math.floor(mid / l.step), markBin = Math.floor(l.mark / l.step);
@@ -478,7 +489,7 @@ export class LadderPane {
     this.#booksButton.onclick = () => { this.#panel = togglePanel(this.#booksButton, { title: t('Order books'), width: 340, align: 'right', onClose: () => { this.#panel = null; } }, (tools, body) => this.#buildBooks(tools, body)); };
     const recenter = document.createElement('button'); recenter.className = 'recenter-btn head-key'; recenter.dataset.fit = 'key'; recenter.textContent = t('Recenter'); recenter.onclick = () => this.recenter();
     setTip(recenter, t('Recenter'));
-    const group = this.#select(t('Group'), [['auto', t('Auto')], ...this.#groups.map(g => [String(g), stepText(g)] as [string, string])], () => String(this.#grouping(s().grouping)), v => { this.#stopWheel(); this.#zoom = { step: 0, rowH: ROW_H }; this.store.set({ grouping: v === 'auto' ? 'auto' : Number(v) }); this.invalidate(); });
+    const group = this.#select(t('Group'), [['auto', t('Auto')], ...this.#groups.map(g => [String(g), stepText(g)] as [string, string])], () => String(this.#grouping(s().grouping)), v => { this.#stopWheel(); this.#zoom = { step: 0, rowH: ROW_H, auto: false }; this.store.set({ grouping: v === 'auto' ? 'auto' : Number(v) }); this.invalidate(); });
     setTip(group, t('Price step per row. Scroll over the book, or drag its price column up and down, to zoom; drag the book to move it; double-click to reset.'));
     this.#autoOption = group.querySelector('option[value="auto"]');
     const pull = this.#select(t('Pull/stack'), [['0', t('off')], ...[15, 60, 300].map(s => [String(s), windowText(s)] as [string, string])], () => String(s().pullStack), v => this.store.set({ pullStack: readPullWindow(Number(v)) }));
@@ -600,9 +611,12 @@ export class LadderPane {
     const head = (cells && cellW < 20 ? HEAD_TALL : HEAD_H) + balanceH;
     // Auto's step is judged on the rows a book at rest holds, so a zoom that keeps it does not move it.
     const wholeRows = Math.max(6, Math.floor((h - head) / ROW_H));
-    const grouping = this.#grouping(state.grouping), step = grouping === 'auto' ? niceStep(mark * 0.012, wholeRows / 2) : grouping;
+    const grouping = this.#grouping(state.grouping), auto = grouping === 'auto' ? niceStep(mark * 0.012, wholeRows / 2) : 0;
+    // A zoom that kept Auto's step keeps it while the price moves: Auto judged again on a tick would let the zoom go (another coin's step, far off, does).
+    const zoomed = this.#zoom.auto && this.#zoom.step > 0 && auto / this.#zoom.step > 0.2 && auto / this.#zoom.step < 5;
+    const step = grouping === 'auto' ? (zoomed ? this.#zoom.step : auto) : grouping;
     // The rows are as tall as a zoom left them while the book is still at that zoom's step, at their height at rest otherwise.
-    if (this.#zoom.step !== step) this.#zoom = { step, rowH: ROW_H };
+    if (this.#zoom.step !== step || this.#zoom.auto !== (grouping === 'auto')) this.#zoom = { step, rowH: ROW_H, auto: false };
     const frameOf = bookFrame({ mark, step, rowH: this.#zoom.rowH, offset: this.#offsetRows, head, h }), rows = frameOf.rows;
     const { y0, rowH, yc, yEnd } = frameOf;
     this.#layout = { step, rowH, rows, head, colW: width / columns, mark, top: frameOf.top, y0, yc, yEnd }; this.#rowsDrawn = true;
@@ -733,7 +747,7 @@ export class LadderPane {
     const hv = this.#hover; if (!hv || this.#drag) return null;
     const { x: x0, w, rows, markBin, step, centerBin, head } = o;
     if (hv.x < x0 || hv.x >= x0 + w || hv.y < head || hv.y >= o.yEnd) return null;
-    const r = Math.floor((hv.y - o.y0) / o.rowH), bin = centerBin + Math.floor(rows / 2) - r - g.bin0;
+    const r = rowAtY(hv.y, o.y0, o.rowH), bin = centerBin + Math.floor(rows / 2) - r - g.bin0;
     const y = Math.round(o.y0 + r * o.rowH), rh = Math.round(o.y0 + (r + 1) * o.rowH) - y, inset = barInset(rh);
     if (bin < 0 || bin >= g.nBins) return null;
     const rowLo = (g.bin0 + bin) * step;
@@ -846,8 +860,10 @@ export class LadderPane {
     }
     const x = scale.x(c, bin); if (x === null) return;
     const markAsk = (g.totalAsk[o.markBin] ?? 0) > (g.totalBid[o.markBin] ?? 0), ask = bin >= (markAsk ? o.markBin : o.markBin + 1);
-    const y = o.y0 + (o.centerBin + Math.floor(rows / 2) - g.bin0 - bin + 0.5) * o.rowH;
-    ctx.save(); ctx.fillStyle = c.color; ctx.strokeStyle = p.bg; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+    // The dot sits in the middle of what shows of its row (a zoom cuts the first and the last), and never past the header or the foot.
+    const r = o.centerBin + Math.floor(rows / 2) - g.bin0 - bin, y = (Math.max(o.head, Math.round(o.y0 + r * o.rowH)) + Math.min(o.yEnd, Math.round(o.y0 + (r + 1) * o.rowH))) / 2;
+    ctx.save(); ctx.beginPath(); ctx.rect(o.x, o.head, o.w, o.yEnd - o.head); ctx.clip();
+    ctx.fillStyle = c.color; ctx.strokeStyle = p.bg; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
     const reach = scale.carried(c, bin) && c.cover ? (ask ? c.cover.hi : c.cover.lo) : null;
     const lines = curveLines({ id: c.venue.id, name, rank: c.venue.rank, low: (g.bin0 + bin) * o.step, step: o.step, ask, mark: o.mark,
       venueCum: ask ? c.cum.ask[bin]! : c.cum.bid[bin]!, totalCum: ask ? cum.ask[bin]! : cum.bid[bin]!, venueLevel: (ask ? shown.ask[c.index] : shown.bid[c.index])?.[bin] ?? 0, volume, window, full: scale.full, reach });
@@ -868,8 +884,9 @@ export class LadderPane {
   #paintCell(ctx: CanvasRenderingContext2D, cell: { lines: InfoLine[]; x: number; y: number; w: number; h: number }, o: { x: number; w: number; head: number; yEnd: number }): void {
     const hv = this.#hover, p = this.#palette; if (!hv) return;
     // A row cut by the header or the foot is boxed where it shows.
+    // A cell wholly past them (a bar's inset can put it under the foot while the row's top still shows) gets no box: it would be drawn outside.
     const y0 = Math.max(o.head, cell.y), y1 = Math.min(o.yEnd, cell.y + cell.h);
-    ctx.save(); ctx.strokeStyle = p.text; ctx.lineWidth = 1; ctx.globalAlpha = 0.95; ctx.strokeRect(Math.round(cell.x) + 0.5, Math.round(y0) + 0.5, Math.max(1, Math.round(cell.w) - 1), Math.max(1, Math.round(y1 - y0) - 1)); ctx.restore();
+    if (Math.round(y1 - y0) >= 2) { ctx.save(); ctx.strokeStyle = p.text; ctx.lineWidth = 1; ctx.globalAlpha = 0.95; ctx.strokeRect(Math.round(cell.x) + 0.5, Math.round(y0) + 0.5, Math.max(1, Math.round(cell.w) - 1), Math.round(y1 - y0) - 1); ctx.restore(); }
     // Beside a mouse pointer the box stands to one side; above a finger, so the hand does not cover it.
     const touch = this.#pinned !== null;
     paintInfoBox(ctx, cell.lines, hv.x, touch ? hv.y - 18 : hv.y, { x0: o.x, y0: o.head, x1: o.x + o.w, y1: o.yEnd }, p, { placement: touch ? 'up' : 'center' });
@@ -882,7 +899,7 @@ export class LadderPane {
     if (!hv || this.#drag || !state.show.mirror || hv.x < o.x || hv.x >= o.x + o.w || hv.y < head || hv.y >= o.yEnd) return;
     const { centerBin, markBin, step } = o, top = Math.floor(rows / 2);
     const rowOf = (bin: number) => centerBin + top - g.bin0 - bin;
-    const hb = centerBin + top - Math.floor((hv.y - o.y0) / o.rowH) - g.bin0, mb = 2 * markBin - hb;
+    const hb = centerBin + top - rowAtY(hv.y, o.y0, o.rowH) - g.bin0, mb = 2 * markBin - hb;
     if (hb === markBin) return;
     const clamp = (i: number) => Math.max(0, Math.min(g.nBins - 1, i));
     const askAt = (i: number) => cum.ask[clamp(i)]!, bidAt = (i: number) => cum.bid[clamp(i)]!;
@@ -892,8 +909,12 @@ export class LadderPane {
     if (!stats) return;
     this.mirror = stats;
     const bandTop = Math.round(o.y0 + rowOf(Math.max(hb, mb)) * o.rowH), bandBottom = Math.round(o.y0 + (rowOf(Math.min(hb, mb)) + 1) * o.rowH), pct = percentText(stats);
+    // While a zoom cuts the first and the last rows, the band is cut with them (at rest the rows fit exactly and it is drawn as it always was).
+    const cut = o.rowH !== ROW_H || Math.abs(o.y0 - head) > 1e-6;
+    if (cut) { ctx.save(); ctx.beginPath(); ctx.rect(o.x, head, o.w, o.yEnd - head); ctx.clip(); }
     dimOutside(ctx, o.x, o.w, head, o.yEnd, bandTop, bandBottom, p.bg, 0.55);
     paintBand(ctx, p, o.x, o.w, { y: bandTop, color: p.ask, label: `${figure(stats.aboveUsd)} · ${pct}` }, { y: bandBottom, color: p.bid, label: `${figure(stats.belowUsd)} · ${pct}` }, { y0: head, y1: o.yEnd });
+    if (cut) ctx.restore();
     // Directly over a cell or a block the popup says what that is, and the comparison's own box would only cover it.
     if (!cellUnder) paintMirrorBox(ctx, mirrorLines(stats, o.title || undefined), hv.x, hv.y, { x0: o.x, y0: head, x1: o.x + o.w, y1: o.yEnd }, p,
       c => c === 'above' ? p.ask : c === 'below' ? p.bid : c === 'muted' ? p.muted : p.text, stats.hoveredSide === 'above' ? 'down' : 'up');
@@ -1172,8 +1193,10 @@ export class LadderPane {
     const runsPast = (c: Curve): boolean => scale !== null && shownEnds.some(bin => scale.carried(c, bin));
     const dashesAlone = scale !== null && curves.some(c => shownEnds.some(bin => scale.carried(c, bin) && !scale.capped(c, bin)));
     const keySpans = curves.length && !o.title ? this.#paintCurveKey(ctx, curves, barX, keyLine, barW - (maxShown ? 96 : 0), null, dashesAlone) : [];
-    // The rows only between the header and the foot: a zoom's taller rows are cut there (at rest they fit exactly).
-    for (const c of [mat, ctx]) { c.save(); c.beginPath(); c.rect(x0, o.head, w, o.yEnd - o.head); c.clip(); }
+    // The rows only between the header and the foot: a zoom's taller rows (or a fraction of a row off) are cut there. At rest they fit exactly
+    // and nothing is cut, so the book is drawn as it always was (a stroke on the foot's edge included).
+    const cut = o.rowH !== ROW_H || Math.abs(o.y0 - o.head) > 1e-6;
+    for (const c of [mat, ctx]) { c.save(); if (cut) { c.beginPath(); c.rect(x0, o.head, w, o.yEnd - o.head); c.clip(); } }
     if (state.ladderShow !== 'levels' && !scale && o.totals) this.#paintCumulative(mat, g, cum, o, barX, barW, maxCum, weight);
     const ticks = scale ? lineTicks(scale.full).map(v => ({ v, x: Math.round(barX + lineFraction(v, scale.full) * barW) + 0.5 })) : [];
     if (ticks.length) {
@@ -1269,7 +1292,7 @@ export class LadderPane {
     if (xAt && hv && !this.#drag) {
       if (hv.y >= head - HEAD_H && hv.y < head) { const k = keySpans.findIndex(s => hv.x >= s.x0 && hv.x < s.x1); if (k >= 0) curveHit = { k, bin: null }; }
       else if (hv.y >= o.head && hv.y < o.yEnd && hv.x >= barX - CURVE_HIT_PX && hv.x <= barX + barW + CURVE_HIT_PX) {
-        const bin = centerBin + Math.floor(rows / 2) - Math.floor((hv.y - o.y0) / o.rowH) - g.bin0;
+        const bin = centerBin + Math.floor(rows / 2) - rowAtY(hv.y, o.y0, o.rowH) - g.bin0;
         // A dash that is not drawn is not there to point at: a carried row answers only for the line already under the pointer, or one drawn dashed alone.
         const k = nearestCurve(curves.map((c, j) => scale!.carried(c, bin) && scale!.capped(c, bin) && j !== this.#heldCurve ? null : xAt(c, bin)), hv.x);
         if (k !== null) curveHit = { k, bin };

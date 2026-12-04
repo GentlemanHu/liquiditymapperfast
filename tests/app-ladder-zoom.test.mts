@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GROUPS, ROW_PX, STEP_SLACK, WheelZoom, bookFrame, holdsMark, offsetHolding, priceAtY, scaleRange, stepBy, stepForScale } from '../src/app/panes/ladder-zoom.ts';
+import { GROUPS, ROW_PX, STEP_SLACK, WheelZoom, bookFrame, holdsMark, offsetHolding, priceAtY, rowAtY, scaleRange, stepBy, stepForScale } from '../src/app/panes/ladder-zoom.ts';
 import { View } from '../src/app/view.ts';
 
 test('the zoom steps are strictly increasing so that finer and coarser are unambiguous', () => {
@@ -87,6 +87,19 @@ test('a zoom about a height holds that price there across a regroup, and about t
     const g = bookFrame({ mark, step, rowH, offset: 0, head, h }), at = priceAtY({ mark, step, rowH, offset: 0, yc: g.yc, y: g.yc });
     assert.equal(Math.floor(at / step), Math.floor(mark / step));
   }
+});
+
+test('the row at a height is the row drawn there: rows start on whole pixels, so a point above a rounded edge belongs to the row above it', () => {
+  // Rows of 22.3 px from 3.7: every pixel's row agrees with the rows as drawn (`Math.round(y0 + r * rowH)` to the next row's start).
+  const y0 = 3.7, rowH = 22.3;
+  for (let y = 4; y < 400; y++) {
+    const r = rowAtY(y, y0, rowH);
+    assert.ok(Math.round(y0 + r * rowH) <= y && y < Math.round(y0 + (r + 1) * rowH), `y ${y} in row ${r}`);
+  }
+  // Sol's case: an edge at 81.319 drawn at 81, so the pixel 81 is the lower row, not the one the fraction gives.
+  assert.equal(rowAtY(81, 81.319 - 3 * 20, 20), 3);
+  // At rest (whole rows of ROW_PX) it is the plain division.
+  for (let y = 40; y < 300; y += 3) assert.equal(rowAtY(y, 40, ROW_PX), Math.floor((y - 40) / ROW_PX));
 });
 
 test("the wheel: a click is a small zoom spread over a few frames, never a step of the list", () => {
