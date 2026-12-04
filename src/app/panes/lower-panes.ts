@@ -40,7 +40,7 @@ import { addTune, settingsIcon, type Tune } from '../pane-tune.ts';
 import { PaneTable, headed, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, tableRowCap, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { isPhone } from '../device.ts';
 import { BandLayer, LitPainter, bandUnder, depthLook, type LitBand } from './depth-look.ts';
-import { depthZoneOn, ringOf, sameZone, type DepthZone } from '../depth-zone.ts';
+import { depthZoneOn, ringOf, sameZone, stripeRing, type DepthZone } from '../depth-zone.ts';
 import { lensWeights, logBend, logShare, logValue, moneyAt, warpColumns, type LensSpec } from './depth-lens.ts';
 import { DepthHistory, RANK_FINE_MS, cannotRank, rankAt, rankKind, rankValue, type BandRank, type RankSide } from '../depth-history.ts';
 import { niceTicks } from '../cvd/hero.ts';
@@ -1156,18 +1156,20 @@ export class DepthPane extends TimePane {
     }
     // The lit band, shaded on the map where its money lies (depth-zone.ts): its ring from the band inside it to its own edge, measured from the
     // price its figure was. The order book's on each column's own centre (the books now where the table reads them); the levels' from the read
-    // snapshot's mark out to the bucket edges their figures reach, with the newest snapshot's across the stripe (not in a replay, which has none).
+    // snapshot's mark out to the bucket edges their figures reach, at the time its positions describe, with the ring across the stripe from the
+    // snapshot the stripe draws (`stripeRing`: the live levels, else the history's newest; not in a replay, which has none).
     if (lit && depthZoneOn()) {
       const inkOf = (side: 'up' | 'down'): 'bid' | 'ask' => bidAskKey(side === 'up' ? sides.above : sides.below);
       const ink = inkOf(lit.side), across = inkOf(lit.side === 'up' ? 'down' : 'up'), m0 = colT(under), m1 = colT(under + 1);
       const ring = ringOf(s.radii, lit.j, liqHeld ? { edges: liqHeld.edges, idx: liqHeld.idx } : undefined);
       if (ring && liqHeld) {
-        const row = readRow ?? liqHeld.rows[liqHeld.rowAt[under] ?? -1] ?? null, newest = liqRead(null).row;
-        if (row) this.#zone = { pane: this.paneSource, source: 'liq', side: lit.side, ...ring, ink, across, moment: { t0: m0, t1: m1, centre: row.mark }, ribbon: null,
-          now: newest && !replaying() ? { centre: newest.mark, strong: newest === row } : null };
+        const row = readRow ?? liqHeld.rows[liqHeld.rowAt[under] ?? -1] ?? null, newest = liqRead(null).row, src = this.hub.liqLevels;
+        const drawn = src.state === 'off' || src.state === 'other-coin' ? null : src.levels;
+        if (row) this.#zone = { pane: this.paneSource, source: 'liq', side: lit.side, ...ring, ink, across, moment: { t0: m0, t1: m1, centre: row.mark, asOf: row.asOf }, ribbon: null,
+          now: replaying() ? null : stripeRing(drawn, newest, row) };
       } else if (ring) {
         const mids = s.answer.mid ?? null, centre = live && liveNow ? liveNow.mid : mids?.[under] ?? NaN;
-        if (centre > 0) this.#zone = { pane: this.paneSource, source: 'book', side: lit.side, ...ring, ink, across, moment: { t0: m0, t1: m1, centre },
+        if (centre > 0) this.#zone = { pane: this.paneSource, source: 'book', side: lit.side, ...ring, ink, across, moment: { t0: m0, t1: m1, centre, asOf: null },
           ribbon: mids ? { t0: s.t0, t1: s.t1, w: s.w, mid: mids, cut: cutW } : null, now: null };
       }
     }
