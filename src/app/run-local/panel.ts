@@ -82,6 +82,7 @@ export function buildRunLocal(body: HTMLElement, ctx: RunLocalContext): void {
   if (ctx.local) {
     body.append(el('p', { class: 'rl-lead', textContent: t('This page comes from the recorder on your computer. It records Bitcoin; other coins read the exchanges in this browser.') }));
   } else {
+    // The venues are ceilings: a new copy starts with the recommended venues, as the website does, and the bar counts those switched on.
     const row = (cells: readonly string[], head = false): HTMLTableRowElement => el('tr', {}, ...cells.map((text, i) => el(head || i === 0 ? 'th' : 'td', { textContent: text, ...(head ? { scope: 'col' } : i === 0 ? { scope: 'row' } : {}) })));
     body.append(
       el('p', { class: 'rl-lead', textContent: t('Your own copy of this page, free and open source. It keeps recording Bitcoin with the page closed, while your computer is awake and online. Other coins still read the exchanges in your browser.') }),
@@ -89,7 +90,7 @@ export function buildRunLocal(body: HTMLElement, ctx: RunLocalContext): void {
         el('thead', {}, row([t('Bitcoin'), t('This website'), t('Your computer')], true)),
         el('tbody', {},
           row([t('Kept in full detail'), t('The last 24 hours'), t('The last 7 days')]),
-          row([t('Venues'), String(WEBSITE_VENUES), String(LOCAL_VENUES)]))),
+          row([t('Venues'), t('Up to {n}', { n: String(WEBSITE_VENUES) }), t('Up to {n}', { n: String(LOCAL_VENUES) })]))),
       note(t('The website also draws older Bitcoin books in less detail from its archive. A new copy starts empty and fills in as it records. It needs Git, a current Node.js and a few GB of disk.')));
   }
 

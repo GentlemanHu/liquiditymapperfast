@@ -3902,5 +3902,6 @@
  "Code on GitHub": "Code sur GitHub",
  "Run locally": "Exécuter en local",
  "Set up or update the Bitcoin recorder on your computer.": "Installer ou mettre à jour l’enregistreur Bitcoin sur votre ordinateur.",
- "Your local copy": "Votre copie locale"
+ "Your local copy": "Votre copie locale",
+ "Up to {n}": "Jusqu'à {n}"
 }

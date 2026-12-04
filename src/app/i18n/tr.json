@@ -3832,5 +3832,6 @@
  "Code on GitHub": "GitHub'da kod",
  "Run locally": "Yerelde çalıştır",
  "Set up or update the Bitcoin recorder on your computer.": "Bilgisayarınızdaki Bitcoin kaydedicisini kurun veya güncelleyin.",
- "Your local copy": "Yerel kopyanız"
+ "Your local copy": "Yerel kopyanız",
+ "Up to {n}": "En fazla {n}"
 }

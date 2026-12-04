@@ -3652,5 +3652,6 @@
  "Code on GitHub": "GitHub 上的代码",
  "Run locally": "本地运行",
  "Set up or update the Bitcoin recorder on your computer.": "在你的电脑上安装或更新比特币记录器。",
- "Your local copy": "你的本地副本"
+ "Your local copy": "你的本地副本",
+ "Up to {n}": "最多 {n}"
 }

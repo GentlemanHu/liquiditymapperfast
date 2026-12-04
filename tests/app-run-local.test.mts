@@ -97,7 +97,10 @@ test('the venue counts the panel, the guide and the docs say are the ones the co
   assert.ok(first?.t === 'p' && first.text.startsWith('**Run locally**'), 'its first block says what the feature is');
   assert.ok(first.t === 'p' && first.text.includes(`from up to ${LOCAL_VENUES} venues`) && first.text.includes(`from ${WEBSITE_VENUES})`));
   assert.ok(read('docs', 'run-locally.md').includes(`up to ${LOCAL_VENUES} venues`));
-  assert.ok(read('src', 'app', 'run-local', 'panel.ts').includes("showGuide('run-locally')"));
+  const panel = read('src', 'app', 'run-local', 'panel.ts');
+  assert.ok(panel.includes("showGuide('run-locally')"));
+  // Ceilings, not counts: a new copy starts with the recommended venues, as the website does, and the bar counts those switched on.
+  for (const name of ['WEBSITE_VENUES', 'LOCAL_VENUES']) assert.ok(panel.includes(`t('Up to {n}', { n: String(${name}) })`), name);
 });
 
 test('the bar shows the word only where it fits beside every status word at its longest', () => {

@@ -3652,5 +3652,6 @@
  "Code on GitHub": "GitHub의 코드",
  "Run locally": "로컬에서 실행",
  "Set up or update the Bitcoin recorder on your computer.": "내 컴퓨터에 비트코인 기록기를 설치하거나 업데이트합니다.",
- "Your local copy": "내 로컬 사본"
+ "Your local copy": "내 로컬 사본",
+ "Up to {n}": "최대 {n}"
 }

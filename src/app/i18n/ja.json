@@ -3652,5 +3652,6 @@
  "Code on GitHub": "GitHub のコード",
  "Run locally": "ローカルで実行",
  "Set up or update the Bitcoin recorder on your computer.": "お使いのコンピューターにビットコインのレコーダーをセットアップまたは更新します。",
- "Your local copy": "ローカルのコピー"
+ "Your local copy": "ローカルのコピー",
+ "Up to {n}": "最大 {n}"
 }

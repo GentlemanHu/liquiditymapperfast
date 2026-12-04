@@ -4,8 +4,8 @@ Your own copy of the page, with a local server that records Bitcoin for you: the
 liquidations and open interest, kept for a rolling week. It records while it runs, with or without a browser tab open, as long as the
 computer is awake and online. Other coins work as on the website: the page reads the exchanges itself, in your browser.
 
-A new copy starts empty and fills in as it records. The website also draws older Bitcoin books from its archive; your copy has what it
-recorded.
+A new copy starts empty and fills in as it records. It records the recommended venues at first; the Venues button switches on the
+rest. The website also draws older Bitcoin books from its archive; your copy has what it recorded.
 
 ## The easy way: ask your AI assistant
 

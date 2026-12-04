@@ -3956,5 +3956,6 @@
  "Code on GitHub": "Код на GitHub",
  "Run locally": "Запустить локально",
  "Set up or update the Bitcoin recorder on your computer.": "Установить или обновить сервер записи биткоина на вашем компьютере.",
- "Your local copy": "Ваша локальная копия"
+ "Your local copy": "Ваша локальная копия",
+ "Up to {n}": "До {n}"
 }
