@@ -178,11 +178,11 @@ export const SECTIONS: readonly Section[] = [
   {
     id: 'flow', title: 'The flow column', part: 'What traders did',
     blocks: [
-      { t: 'p', text: 'The heatmap and the book show what traders **placed**. The column left of the map shows what they **did**, exchange by exchange.' },
+      { t: 'p', text: 'The heatmap and the book show what traders **placed**. The column left of the map shows what they **did**: in its first tab, **By venue**, exchange by exchange.' },
       { t: 'p', text: 'Each row has two lines of cumulative volume delta (market buys minus market sells): **spot and perpetual, each in a colour of its own** (the dots by S and P on the row show which; a line\'s colour names its market, never its direction). A rising line means buyers are lifting offers faster than sellers hit bids. The top row adds every exchange; the strip under it is the price, a point a second, from the same trades.' },
       { t: 'fig', id: 'flow', caption: 'The lines grow as trades arrive. Pointing at the column marks the same moment on the map, and the other way round.' },
       { t: 'list', items: [
-        'Rows are ranked by volume. Labels sit on the **left**: rank, exchange, net flow, share, and `!5m` when quiet. Every line has its own scale, so compare shapes, not heights.',
+        'Rows are ranked by volume over the last hour (the gear sets the window). Labels sit on the **left**: rank, exchange, each line\'s net over the span drawn, the share of volume over that window (`1h share 41%`), and `!5m` when quiet. The top row names the span (`Last 7 days`) and, set apart under it, gives the last hour\'s nets too. Every line has its own scale, so compare shapes, not heights.',
         '**Map, 5m ... 24h** sets the span. Map follows the chart, and starts where recording did when that was later (it says so). The gear sets the rows, their heights, **Keep listed** (pin any exchanges you follow) and the sound.',
         '**Spot / Perp** filters the column too, and the top row says how many exchanges the filter leaves out.',
         '**Dot rows** above the exchanges show, on rows of small lamps, whether buyers or sellers were ahead over the last 1, 5, 15 and 60 minutes, and by the size of the orders. The side that is ahead is lit. They are on at first, and not on a phone.',
@@ -195,7 +195,7 @@ export const SECTIONS: readonly Section[] = [
   {
     id: 'flow-trades', title: 'Tape in the flow column',
     blocks: [
-      { t: 'p', text: '**Tape**, the second tab in the flow column\'s title, shows what was bought and sold at market, newest on top. At first each row is one order, or a burst of them (one exchange\'s orders on one side within a tenth of a second, added up: ×5 says how many), coming down from the top as they arrive. When the market sends hundreds of orders a second, **Group by** a second makes each row one second of every exchange on the map, which a person can read as it happens.' },
+      { t: 'p', text: '**Tape**, the third tab in the flow column\'s title, shows what was bought and sold at market, newest on top. At first each row is one order, or a burst of them (one exchange\'s orders on one side within a tenth of a second, added up: ×5 says how many), coming down from the top as they arrive. When the market sends hundreds of orders a second, **Group by** a second makes each row one second of every exchange on the map, which a person can read as it happens.' },
       { t: 'list', items: [
         'Each block has its time and, under it, how far the price moved: the reference market\'s volume-weighted price in the block\'s last second against the second before (Binance\'s perpetual for BTC, else the most traded market the coin has).',
         'Then the dollars bought (▲) over the dollars sold (▼), each with a bar split by exchange, and the largest buy and the largest sell. A bar grows with the square root of its dollars: ten times more draws about three times longer.',
@@ -204,16 +204,16 @@ export const SECTIONS: readonly Section[] = [
         'Older blocks come from what the page already holds, and nothing is fetched: any size from its per-second record of every exchange, from $25,000 from its recording of large orders, smaller sizes only from when the page began listening.',
         'Point at the list to hold it still. Beside a wide list, the details of the newest second (or the block you click) show each market\'s dollars and price move, the largest orders, and notes such as large orders on several exchanges within 5 ms.',
       ] },
-      { t: 'note', text: 'With the column closed, the strip along the window\'s edge has a tab for each view: Flow, Tape and Sizes. On a phone the Flow tab has two keys, Flow and Sizes, and the Tape tab shows the list, where a tap on a block opens its details.' },
+      { t: 'note', text: 'With the column closed, the strip along the window\'s edge has a tab for each view: By venue, By size and Tape. On a phone the Flow tab has two keys, By venue and By size, and the Tape tab shows the list, where a tap on a block opens its details.' },
     ],
   },
   {
-    id: 'flow-sizes', title: 'Sizes in the flow column',
+    id: 'flow-sizes', title: 'Flow by size',
     blocks: [
-      { t: 'p', text: '**Sizes**, the third tab in the flow column\'s title, keeps the top row and the price strip and puts a row for each size of market order under them: under $25K, $25K–100K, $100K–500K, $500K–1M, $1M–5M and $5M and over (smaller sizes for smaller coins), the six of the Flow history. Each row has its spot and its perpetual line: the running delta of the orders of that size from the left edge. Added together, the six rows make the top row.' },
+      { t: 'p', text: '**By size**, the second tab in the flow column\'s title, keeps the top row and the price strip and puts a row for each size of market order under them: under $25K, $25K–100K, $100K–500K, $500K–1M, $1M–5M and $5M and over (smaller sizes for smaller coins), the six of the Flow history. Each row has its spot and its perpetual line: the running delta of the orders of that size from the left edge. Added together, the six rows make the top row.' },
       { t: 'list', items: [
         'Read the rows against each other: small orders buying while large ones sell, or the reverse, is what the top row alone hides. Every line has its own scale, so compare shapes, not heights.',
-        'Beside each row: each kind\'s net over the window set in the gear, and the size\'s share of the volume of all six.',
+        'Beside each row: each kind\'s net over the span drawn (≈ where bars without order sizes fall in it) and the size\'s share of the volume of all six over the window set in the gear.',
         'The sizes are kept only as each minute\'s order statistics, so the lines move a minute at a time (over a long span, five minutes or more). A stretch recorded before order sizes were kept breaks the lines.',
       ] },
     ],
