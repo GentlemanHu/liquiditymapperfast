@@ -34,6 +34,7 @@ import { replaying } from '../replay/clock.ts';
 import { FitGrid } from '../ui/fit-grid.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { candleTone } from '../candle-colours.ts';
+import { HAND_MS, paneFrames, type PaneJob } from './pane-frames.ts';
 
 const ROW_H = 17;
 const HEAD_H = 20;
@@ -117,7 +118,7 @@ export class LadderPane {
   #cues: CueLayer;
   #cuesButton = document.createElement('button');
   #cuesPanel: Panel | null = null;
-  #w = 0; #h = 0; #dpr = 1; #frame = 0;
+  #w = 0; #h = 0; #dpr = 1;
   #offsetRows = 0;
   #palette = PALETTES.light!;
   #booksButton = document.createElement('button');
@@ -227,6 +228,10 @@ export class LadderPane {
     c.addEventListener('dblclick', () => this.#reset());
     this.#scroller.addEventListener('scroll', () => this.#shareRow(this.#mouse), { passive: true });
     bindTouch(c, new GestureRecognizer(this.#touchHandlers()));
+    // The hand on the book, however it acts (a mouse, a pen or a finger): its drawings go first in the turns for a moment (`#job`).
+    const hand = (): void => { this.#handAt = performance.now(); };
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointerleave', 'wheel', 'dblclick'] as const) c.addEventListener(type, hand, { passive: true });
+    this.#scroller.addEventListener('scroll', hand, { passive: true });
   }
 
   /** Put the book back on the mark at the automatic grouping. */
@@ -318,7 +323,16 @@ export class LadderPane {
     l.step = step; // later events in the same frame build on this one
     this.store.set({ grouping: step });
   }
-  invalidate(): void { if (this.#suspended) { this.#owed = true; return; } if (!this.#frame) this.#frame = requestAnimationFrame(() => { this.#frame = 0; this.#rowsDrawn = false; this.#markRowAsk.clear(); this.#render(); this.#shareRow(this.#mouse); }); }
+  invalidate(): void { if (this.#suspended) { this.#owed = true; return; } paneFrames.request(this.#job); }
+  /**
+   * Its drawing in the turns it shares with the map and the panes (pane-frames.ts): after the map, where the frame still has room (a levels frame
+   * redraws both, 7 to 11 ms each), and first for `HAND_MS` after the hand moved on it (a hover, a drag, the wheel).
+   */
+  readonly #job: PaneJob = {
+    first: () => performance.now() - this.#handAt < HAND_MS,
+    run: () => { this.#rowsDrawn = false; this.#markRowAsk.clear(); this.#render(); this.#shareRow(this.#mouse); },
+  };
+  #handAt = -Infinity;
 
   /** Whether the last frame drew the book's rows (`#layout` is theirs): not while it waits for a book, in a replay, or with no venue on. */
   #rowsDrawn = false;

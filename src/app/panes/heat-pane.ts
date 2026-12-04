@@ -117,6 +117,7 @@ import { liveCanvas } from '../live-canvas.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { TpoLayer, type TpoFrame } from '../tpo/layer.ts';
 import type { TpoInfo } from '../tpo/panel.ts';
+import { paneFrames, type PaneJob } from './pane-frames.ts';
 import { HEAD_ALPHA, HEAD_INSET, HEAD_PITCH, PLATE_H, TOOLS_TOP, bodyFont, firstLine, headBand, liqHeading, nameFont, plateTop, roleFont, roleInk, rowNameSize, rowNameTop, splitNamesOf, toolsRight, type HeadLine } from '../map-top.ts';
 
 /** The colour of a flag on a candle's wick: amber reads on every theme and is neither side's colour. */
@@ -532,7 +533,7 @@ export class HeatPane {
   #hoverKeyDrawn = '';
   /** The pane's whole width; the plot and everything right of it start after the columns left of the map (`#left`). */
   #paneW = 0; #h = 0; #dpr = 1;
-  #dirty = true; #frame = 0;
+  #dirty = true;
   /** When the map was last drawn: the countdown redraws it once a second only when nothing else has (a quiet market). */
   #lastRender = 0;
   #overview = false;
@@ -965,13 +966,15 @@ export class HeatPane {
    * the overlay draws of the pointer changed (`#hoverKey`: the strip's bar, the bubbles' venue, the columns' mirrors under it).
    */
   invalidateHover(): void { this.#hoverDirty = true; this.#schedule(); }
-  #schedule(): void {
-    if (this.#frame || this.#suspended) return;
-    this.#frame = requestAnimationFrame(() => {
-      this.#frame = 0;
-      if (this.#dirty || this.#hoverKey(this.store.state) !== this.#hoverKeyDrawn) this.#render(); else if (this.#hoverDirty) this.#renderHover();
-    });
-  }
+  #schedule(): void { if (!this.#suspended) paneFrames.request(this.#job); }
+  /**
+   * Its drawing in the turns it shares with the book and the panes under it (pane-frames.ts): the lead, drawn first in the frame it asks for
+   * whatever the budget; the book and the panes draw after it where the frame still has room.
+   */
+  readonly #job: PaneJob = {
+    lead: true, first: () => false,
+    run: () => { if (this.#dirty || this.#hoverKey(this.store.state) !== this.#hoverKeyDrawn) this.#render(); else if (this.#hoverDirty) this.#renderHover(); },
+  };
   /**
    * What the overlay draws of the pointer, as a key: the volume strip's bar under it, the venue whose bubbles step forward, the top bands'
    * framed buckets, the profile's, liquidation column's and traded column's mirrors (which follow it to the pixel), and a finger's pin.

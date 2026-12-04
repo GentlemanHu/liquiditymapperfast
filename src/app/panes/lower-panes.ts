@@ -74,7 +74,7 @@ import type { BarsPaneHeld } from '../range/bars-lines.ts';
 import type { Bar } from './footprint.ts';
 import { ltHeldKey, type LtPaneHeld } from '../range/lt-lines.ts';
 import { depthHeldKey, type DepthPaneHeld } from '../range/depth-lines.ts';
-import { paneFrames, type PaneJob } from './pane-frames.ts';
+import { HAND_MS, paneFrames, type PaneJob } from './pane-frames.ts';
 
 /**
  * Header readouts are rewritten on every pointer move by every pane. Assigning the text a node already has still re-parses it and
@@ -132,8 +132,8 @@ export abstract class TimePane {
   }
   get #left(): number { return leftGutter(this.store.state); }
   protected palette = PALETTES.light!;
-  /** Its drawing in the panes' turns (pane-frames.ts): ahead of the others while the pointer or a finger's pin is on it. */
-  readonly #job: PaneJob = { run: () => this.#prepare(), first: () => this.pointer !== null || this.#pinned !== null };
+  /** Its drawing in the panes' turns (pane-frames.ts): ahead of the others while the hand moves on it. */
+  readonly #job: PaneJob = { run: () => this.#prepare(), first: () => this.#pointer !== null && performance.now() - this.#handAt < HAND_MS };
   /** What the map does with a gesture on the time axis these panes share with it (set by `useTimeGestures`). */
   #time: ReturnType<HeatPane['timeGestures']> | null = null;
   /** What the map does with a wheel turn over a pane: it zooms the time axis they share (set by `useTimeGestures`). */
@@ -149,7 +149,11 @@ export abstract class TimePane {
   readonly #sharp: { resize(): void; paint(): void };
   readonly #resizer: ResizeObserver;
   /** Where the pointer (or the pinned finger) is, in the page, for a popup that is a page element rather than canvas drawing. */
-  protected pointer: { x: number; y: number } | null = null;
+  #pointer: { x: number; y: number } | null = null;
+  /** When the hand last moved here (pointed, pinned or left): its drawings go first in the panes' turns for `HAND_MS` after (pane-frames.ts). */
+  #handAt = -Infinity;
+  protected get pointer(): { x: number; y: number } | null { return this.#pointer; }
+  protected set pointer(p: { x: number; y: number } | null) { this.#pointer = p; this.#handAt = performance.now(); }
   /** The Range tool (set by the page), and a stretch of time being selected here: where the drag began, and where a finger last was. */
   #range: RangeTool | null = null;
   #selecting: { x: number; id: number } | null = null;
@@ -335,7 +339,8 @@ export abstract class TimePane {
     this.#hidden = hidden;
     // Hidden now: the pane draws nothing once, as it did each frame before (its table, card and marks are put away), then waits.
     if (hidden) { this.#endPan(); if (!was) this.#prepare(); return; }
-    this.invalidate();
+    // Urgent: the canvas was just cleared by its new size, and is blank until it draws (a splitter dragged, a pane maximized or given back).
+    this.invalidate(true);
   }
   #afterMask: (() => void) | null = null;
   /** Schedule a pane table draw after the replay mask and range band so a right-aligned plate over the plot is never erased by the mask. */
