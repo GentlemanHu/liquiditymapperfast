@@ -306,16 +306,17 @@ export class AbsorptionBook {
   }
 
   /**
-   * Take a history answer for some instruments over the window the book already claims: their groups and minutes join what is held, the
-   * cover claims each of them from its `mins` entry (taken before the groups, as `load` does), and their floors and cuts are the answer's.
-   * The other instruments' claims, floors and cuts stay as they were. A book that claims nothing takes the answer as `load` without a cover.
+   * Take a history answer for some instruments over the window the book already claims, or its part from `from` on: their groups and minutes
+   * join what is held, the cover claims each of them from its `mins` entry (taken before the groups, as `load` does) and starts no earlier
+   * than `from` for all of them, and their floors and cuts are the answer's. The other instruments' claims, floors and cuts stay as they were.
+   * A book that claims nothing takes the answer as `load` without a cover.
    */
-  extend(answer: AbsorptionAnswer, mins: ReadonlyMap<string, number>): void {
+  extend(answer: AbsorptionAnswer, mins: ReadonlyMap<string, number>, from = -Infinity): void {
     const cover = this.#cover;
     if (cover) {
       const claimed = new Map(cover.mins);
       for (const [id, min] of mins) claimed.set(id, min);
-      this.#cover = { ...cover, mins: claimed };
+      this.#cover = { ...cover, from: Math.max(cover.from, from), mins: claimed };
       for (const id of mins.keys()) { this.floors.delete(id); this.cut.delete(id); }
       for (const [id, floor] of Object.entries(answer.floors)) if (mins.has(id) && Number.isFinite(floor)) this.floors.set(id, floor);
       for (const id of answer.capped) {

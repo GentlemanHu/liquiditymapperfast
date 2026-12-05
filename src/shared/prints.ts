@@ -159,19 +159,24 @@ export class PrintStream {
    * prints of the same size and time, the one kept at the limit may be another.
    */
   async queryPaced(from: number, to: number, minUsd = this.floorUsd, limit = PRINTS_PER_ANSWER, pause: () => Promise<void> = nextTurn): Promise<Print[]> {
-    const store = this.#store, memoryStart = this.#recent[0]?.t ?? Infinity, end = Math.min(to, memoryStart + 1);
-    if (!store?.query || from > memoryStart || !(end - from <= PACED_MAX_MS)) return this.query(from, to, minUsd, limit);
+    const entered = performance.now(), store = this.#store, memoryStart = this.#recent[0]?.t ?? Infinity, end = Math.min(to, memoryStart + 1);
+    if (!store?.query || from > memoryStart || !(end - from <= PACED_MAX_MS) || !(limit >= 1)) return this.query(from, to, minUsd, limit);
     const kept = new Set<string>(), recent: Print[] = [];
     for (const p of this.#recent) { if (p.t > memoryStart) break; kept.add(`${p.id}|${p.t}|${p.price}|${p.usd}`); }
     for (const p of this.#recent) if (p.t >= from && p.t < to && p.usd >= minUsd) recent.push(p);
     // Each stored print's place in the store's answers (an hour's in time order, then the hour before): prints of one time keep it.
     const order = new Map<Print, number>();
-    let stored: Print[] = [], floor = minUsd, turn = performance.now();
+    // No stored print smaller than the `limit` largest memory holds of the window can be kept: the floor starts there when memory has that many.
+    let stored: Print[] = [], floor = recent.length >= limit ? Math.max(minUsd, recent.map(p => p.usd).sort((a, b) => b - a)[limit - 1]!) : minUsd, turn = entered;
     for (let hourEnd = end; hourEnd > from;) {
       const hourFrom = Math.max(from, (Math.ceil(hourEnd / HOUR) - 1) * HOUR);
       for (const p of store.query(hourFrom, hourEnd, floor, limit)) if (!kept.has(`${p.id}|${p.t}|${p.price}|${p.usd}`)) { order.set(p, order.size); stored.push(p); }
-      // Cut once twice as many are held, so the hours do not each sort what is held.
-      if (stored.length >= 2 * limit) { stored = stored.sort(largerFirst).slice(0, limit); floor = Math.max(minUsd, stored[limit - 1]!.usd); }
+      // Cut once twice as many are held, so the hours do not each sort what is held; the prints let go leave `order` too.
+      if (stored.length >= 2 * limit) {
+        stored.sort(largerFirst);
+        for (let i = limit; i < stored.length; i++) order.delete(stored[i]!);
+        stored.length = limit; floor = Math.max(minUsd, stored[limit - 1]!.usd);
+      }
       hourEnd = hourFrom;
       if (hourEnd > from && performance.now() - turn > PACED_TURN_MS) { await pause(); turn = performance.now(); }
     }

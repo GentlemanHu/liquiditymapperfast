@@ -743,12 +743,19 @@ test('a question reads the store an instrument and a stretch at a time, and answ
 
 test('a question lets other work run between the reads of the store, and reads only stretches of what the retention keeps', async () => {
   const spin = (ms: number): void => { const end = performance.now() + ms; while (performance.now() < end) { /* a slow read */ } };
-  const reads: [number, number][] = [];
-  const store = { load: () => ({ groups: [], minutes: [] }), save: () => {}, query: (_ids: readonly string[], _mins: readonly number[], from: number, to: number) => { reads.push([from, to]); spin(10); return []; }, minutes: () => [], eachHour: async () => {}, close: () => {} };
+  const reads: [number, number][] = [], calls: string[] = [];
+  // A store that reads at once, as the server's does (`readHour`).
+  const store = {
+    load: () => ({ groups: [], minutes: [] }), save: () => {}, minutes: () => [], eachHour: async () => {}, readHour: () => ({ groups: [], minutes: [] }), close: () => {},
+    query: (ids: readonly string[], _mins: readonly number[], from: number, to: number) => { reads.push([from, to]); calls.push(`groups ${ids.join()}`); spin(10); return []; },
+    topFloors: (ids: readonly string[]) => { calls.push(`floor ${ids.join()}`); return {}; },
+  };
   const recorder = new AbsorptionRecorder(store, () => T0);
-  let ran = false; setImmediate(() => { ran = true; });
+  let ranAt = -1; setImmediate(() => { ranAt = reads.length; });
   await recorder.query(['a:BTC', 'b:BTC'], [25_000, 25_000], T0 - 86_400_000, T0, 10, T0);
-  assert.ok(ran, 'a timer queued before the question ran before it was answered');
+  assert.ok(ranAt > 0 && ranAt < reads.length, `work queued before the question ran between its reads (after ${ranAt} of ${reads.length})`);
+  // Each instrument's highest floor before its groups.
+  assert.deepEqual(calls, ['floor a:BTC', ...Array(4).fill('groups a:BTC'), 'floor b:BTC', ...Array(4).fill('groups b:BTC')]);
   // From where memory begins (two hours back) to the day's start, a quarter of a day at a time, newest first, for each instrument.
   const stretches = (end: number): [number, number][] => { const out: [number, number][] = []; for (let e = end; e > T0 - 86_400_000; e -= 6 * 3_600_000) out.push([Math.max(T0 - 86_400_000, e - 6 * 3_600_000), e]); return out; };
   assert.deepEqual(reads, [...stretches(T0 - 7_200_000), ...stretches(T0 - 7_200_000)]);
@@ -757,10 +764,15 @@ test('a question lets other work run between the reads of the store, and reads o
   await recorder.query(['a:BTC'], [25_000], T0 - 30 * 86_400_000, T0, 10, T0);
   assert.equal(reads.at(-1)![0], T0 - 30 * 86_400_000, 'the oldest part last');
   assert.ok(reads.at(-1)![1] >= T0 - 7 * 86_400_000 - 6 * 3_600_000 && reads.length <= 30, `${reads.length} reads`);
-  // No credit reaches an endless threshold: nothing is read for it.
+  // No credit reaches an endless threshold, nor the page's "no threshold yet": nothing is read for them.
   reads.length = 0;
-  await recorder.query(['a:BTC'], [Infinity], T0 - 86_400_000, T0, 10, T0);
+  await recorder.query(['a:BTC', 'b:BTC'], [Infinity, Number.MAX_SAFE_INTEGER], T0 - 86_400_000, T0, 10, T0);
   assert.equal(reads.length, 0);
+  // A store that answers later (the browser's, which reads every instrument's rows of an hour together) is asked once for all of them.
+  const asked: [readonly string[], number, number][] = [];
+  const later = { load: () => ({ groups: [], minutes: [] }), save: () => {}, query: async (ids: readonly string[], _mins: readonly number[], from: number, to: number) => { asked.push([ids, from, to]); return []; }, minutes: async () => [], eachHour: async () => {}, close: () => {} };
+  await new AbsorptionRecorder(later, () => T0).query(['a:BTC', 'b:BTC'], [25_000, 25_000], T0 - 86_400_000, T0, 10, T0);
+  assert.deepEqual(asked, [[['a:BTC', 'b:BTC'], T0 - 86_400_000, T0 - 7_200_000]]);
 });
 
 test('a page book takes some instruments into the window it claims, and keeps the others\' claims, floors and cuts', () => {
@@ -826,5 +838,15 @@ test('the hub asks a new instrument alone over the window the book holds, and no
     hub.ensureAbsorption(['a:BTC', 'b:BTC', 'c:BTC'], [null, null, null], live(), 30, true); assert.equal(asked.length, 4, 'their minutes are held');
     hub.ensureAbsorption(['a:BTC', 'd:BTC', 'b:BTC', 'c:BTC'], [null, null, null, null], live(), 30, true); assert.equal(asked.length, 5);
     assert.deepEqual(asked[4]!.ids, ['d:BTC']);
+    asked[4]!.settle(empty); await turn();
+    const claimedFrom = hub.absorption.cover!.from;
+    // A market new to the list while the book claims more than the view needs is asked over what the view needs, and the claim narrows to it
+    // (a tab left open for days claims more than the server answers in one question).
+    hub.ensureAbsorption(['a:BTC', 'b:BTC', 'c:BTC', 'e:BTC'], [400_000, 400_000, 600_000, 400_000], live(), 30); assert.equal(asked.length, 6);
+    assert.deepEqual(asked[5]!.ids, ['e:BTC']);
+    assert.ok(asked[5]!.from > claimedFrom && asked[5]!.from <= clock - 10 * MIN, `asked from ${asked[5]!.from - clock} ms`);
+    asked[5]!.settle(empty); await turn();
+    assert.equal(hub.absorption.cover!.from, asked[5]!.from);
+    hub.ensureAbsorption(['a:BTC', 'b:BTC', 'c:BTC', 'e:BTC'], [400_000, 400_000, 600_000, 400_000], live(), 30); assert.equal(asked.length, 6, 'answered');
   } finally { Date.now = realNow; }
 });

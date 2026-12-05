@@ -111,6 +111,8 @@ const DEEP_BOOK_LEVELS = 2_000, DEEP_BOOK_INTERVAL_MS = 1_000;
 /** A far book reader that has done nothing for this long while its book is live is replaced (a working one ticks every FAR_EVERY_MS). */
 const FAR_RESTART_MS = 3 * FAR_STALE_MS;
 
+/** Who asked, as the slow log tells pages apart: the connection's port and the end of the browser's name (a headless test browser says so). */
+const askedBy = (res: ServerResponse): { port: number | undefined; agent: string } => ({ port: res.req?.socket.remotePort, agent: (res.req?.headers['user-agent'] ?? '').slice(-48) });
 /** The route an answer is for, as the slow log names it (`send <path>`). */
 const routeOf = (res: ServerResponse): string => { const target = (res as ServerResponse & { req?: IncomingMessage }).req?.url ?? ''; const q = target.indexOf('?'); return q < 0 ? target : target.slice(0, q); };
 function sendJson(res: ServerResponse, value: unknown, status = 200) {
@@ -836,8 +838,9 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     const asked = performance.now();
     prints.queryPaced(from, to, min, limit).then(
       answer => {
-        if (slow.on) slow.note('prints answer', { spanMs: to - from, min, limit, prints: answer.length, ms: Math.round(performance.now() - asked) });
+        const answered = performance.now();
         sendJson(res, { floor: PRINT_FLOOR_USD, prints: answer.map(toWire) });
+        if (slow.on) slow.note('prints answer', { spanMs: to - from, min, limit, prints: answer.length, ms: Math.round(answered - asked), sendMs: Math.round(performance.now() - answered), ...askedBy(res) });
       },
       error => { console.error('v2 /api/v2/prints failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); });
   };
@@ -886,8 +889,12 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     const asked = performance.now();
     absorption.query(ids, perId, span.from, span.to, limit, since).then(
       answer => {
-        if (slow.on) slow.note('absorption answer', { instruments: ids.length, spanMs: span.to - span.from, sinceMinutes: Math.round((Date.now() - since) / 60_000), groups: answer.groups.length, ms: Math.round(performance.now() - asked) });
+        const answered = performance.now();
         sendJson(res, { windowMs: ABSORPTION_WINDOW_MS, floorUsd: GROUP_FLOOR_USD, perMinute: GROUPS_PER_MINUTE, ...answer });
+        if (slow.on) {
+          const unset = perId.filter(m => m >= Number.MAX_SAFE_INTEGER).length;
+          slow.note('absorption answer', { instruments: ids.length, unset, spanMs: span.to - span.from, sinceMinutes: Math.round((Date.now() - since) / 60_000), groups: answer.groups.length, ms: Math.round(answered - asked), sendMs: Math.round(performance.now() - answered), ...askedBy(res) });
+        }
       },
       error => { console.error('v2 /api/v2/absorption failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); });
   };

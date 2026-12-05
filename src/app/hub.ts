@@ -1567,11 +1567,13 @@ export class Hub {
     // asked) and its minutes are held.
     const answered = (id: string, v: number | null): boolean => { const asked = cover?.mins.get(id); return asked !== undefined && (v === null || v >= asked) && held !== null && held.ids.has(id); };
     const missing = ids.flatMap((id, i) => answered(id, thresholds[i] ?? null) ? [] : [i]);
-    const covered = held !== null && cover !== null && cover.from <= t0 && cover.to >= Math.min(view.t1, now);
+    const covered = held !== null && cover !== null && cover.from < cover.to && cover.from <= t0 && cover.to >= Math.min(view.t1, now);
     if (covered && !missing.length) return;
     const asking = covered ? missing : ids.map((_, i) => i);
     const askIds = asking.map(i => ids[i]!), mins = asking.map(i => askedFrom(thresholds[i] ?? null));
-    const askFrom = covered ? cover!.from : from;
+    // Over what the view needs of the window the book claims: a tab left open for days claims more than the server answers in one question
+    // (eight days), and the claim narrows to what was asked (`extend`).
+    const askFrom = covered ? Math.max(cover!.from, from) : from;
     const to = covered ? (cover!.to === Infinity ? Math.ceil((now + MIN) / MIN) * MIN : cover!.to) : Math.ceil(Math.min(view.t1 + span * 0.1, now + MIN) / MIN) * MIN;
     // The minutes: all of the span for an instrument whose minutes are not held, else the last few (the stream has brought the rest).
     const need = Math.floor(now / MIN) * MIN - (sdMinutes + 1) * MIN;
@@ -1584,7 +1586,7 @@ export class Hub {
         // the book takes what it claims with its groups: a whole window in place of the one it claimed, some instruments into the one it claims.
         const current = connection === this.#connection, claimed = new Map(askIds.map((id, i) => [id, mins[i]!]));
         if (!current) this.absorption.load(answer);
-        else if (covered) this.absorption.extend(answer, claimed);
+        else if (covered) this.absorption.extend(answer, claimed, askFrom);
         else this.absorption.load(answer, { from: askFrom, to: to >= now ? Infinity : to, mins: claimed });
         this.absorptionState = 'ready';
         if (current) this.#absorptionCover = { sd: sdMinutes, minutesFrom: Math.min(since, held?.minutesFrom ?? Infinity), ids: new Set([...(held?.ids ?? []), ...askIds]) };

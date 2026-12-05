@@ -59,13 +59,13 @@ test('prints survive a restart, older ones come from the database, and expired o
 });
 
 /** A store that answers as the server's SQLite store does (`ORDER BY usd DESC, t DESC, rowid DESC LIMIT`, then back in time order), and counts its reads. */
-function sqliteLike(rows: readonly Print[], memory: readonly Print[], onRead: (from: number, to: number) => void = () => {}): PrintStore {
+function sqliteLike(rows: readonly Print[], memory: readonly Print[], onRead: (from: number, to: number, minUsd: number) => void = () => {}): PrintStore {
   const held = rows.map((p, r) => ({ p, r }));
   return {
     load: () => memory.map(p => ({ ...p })),
     save: () => {},
     query(from, to, minUsd, limit) {
-      onRead(from, to);
+      onRead(from, to, minUsd);
       return held.filter(({ p }) => p.t >= from && p.t < to && p.usd >= minUsd).sort((a, b) => b.p.usd - a.p.usd || b.p.t - a.p.t || b.r - a.r).slice(0, limit)
         .sort((a, b) => a.p.t - b.p.t || a.r - b.r).map(({ p }) => ({ ...p }));
     },
@@ -117,4 +117,19 @@ test('a paced question lets other work run while the store reads, and prints arr
   reads.length = 0;
   assert.deepEqual(await stream.queryPaced(0, T0 + 1_200 * MIN, PRINT_FLOOR_USD, 100), stream.query(0, T0 + 1_200 * MIN, PRINT_FLOOR_USD, 100));
   assert.equal(reads.length, 2, 'one read each');
+});
+
+test('a paced question reads the store from the smallest print memory alone would keep, when memory holds as many as asked', async () => {
+  const rows: Print[] = Array.from({ length: 400 }, (_, i) => ({ t: T0 + i * 3 * MIN, id: 'x:BTC', side: 'buy', price: 85_000, usd: PRINT_FLOOR_USD + 17 * ((i * 7_919) % 2_000) }));
+  const memory = rows.slice(-40), floors: number[] = [], top = memory.map(p => p.usd).sort((a, b) => b - a);
+  const stream = new SharedPrintStream(sqliteLike(rows, memory, (_from, _to, minUsd) => { floors.push(minUsd); }), () => T0 + 1_200 * MIN);
+  // Memory holds 40 prints of the window, five of them from top[4] up: as many as asked or more, the first hour is read from the smallest of
+  // memory's that would be kept; fewer, from the question's own size.
+  const cases: [number, number, number][] = [[PRINT_FLOOR_USD, 10, top[9]!], [PRINT_FLOOR_USD, 100, PRINT_FLOOR_USD], [top[4]! - 1, 3, top[2]!], [top[4]! - 1, 6, top[4]! - 1]];
+  for (const [min, limit, first] of cases) {
+    const want = stream.query(T0, T0 + 1_200 * MIN, min, limit);
+    floors.length = 0;
+    assert.deepEqual(await stream.queryPaced(T0, T0 + 1_200 * MIN, min, limit), want, `from ${min} at ${limit}`);
+    assert.equal(floors[0], first, `the first hour from ${min} at ${limit}`);
+  }
 });

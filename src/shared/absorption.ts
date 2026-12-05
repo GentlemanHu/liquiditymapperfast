@@ -577,12 +577,14 @@ export class AbsorptionRecorder {
   /**
    * The page's question for a window [from, to): per instrument, the groups that started in it with a largest credit of at least its
    * `mins` entry (its threshold), the largest first and at most `limit` of them; each instrument's highest floor over the window; and the
-   * settled minutes of [since, now] for the automatic threshold. Memory answers from `#memoryFrom` on, the store before that, an instrument at a
-   * time and a stretch of it at a time with other work let run between (a week of a dozen busy markets read in one go held a server's loop
-   * 1-2 s, and every answer it owed waited, 2026-12-05). Between groups of the same credit, the ones kept at the limit may be others.
+   * settled minutes of [since, now] for the automatic threshold. Memory answers from `#memoryFrom` on, the store before that: a store that
+   * reads at once (the server's) an instrument at a time and a stretch of it at a time, with other work let run between (a week of a dozen
+   * busy markets read in one go held a server's loop 1-2 s, and every answer it owed waited, 2026-12-05); one that answers later (the
+   * browser's, which reads every instrument's rows of an hour together) once for all of them. Between groups of the same credit, the ones
+   * kept at the limit may be others.
    */
   async query(ids: readonly string[], mins: readonly number[], from: number, to: number, limit: number, since: number): Promise<AbsorptionAnswer> {
-    const min = new Map(ids.map((id, i) => [id, mins[i] ?? Infinity])), memoryFrom = this.#memoryFrom, split = Math.max(from, memoryFrom);
+    const min = new Map(ids.map((id, i) => [id, mins[i] ?? Infinity])), memoryFrom = this.#memoryFrom, split = Math.max(from, memoryFrom), turns = { at: performance.now() };
     // Memory's part is taken before anything is awaited: memory may let go of its oldest part while the store reads, and the store is asked
     // only up to where memory answered from.
     const recent = new Map<string, AbsorptionGroup[]>(), open: [string, number][] = [];
@@ -597,11 +599,16 @@ export class AbsorptionRecorder {
     }
     const recentFloors = this.#memoryMinutesOf(ids, from, to, memoryFrom), recentMinutes = this.#memoryMinutesOf(ids, since, Infinity, memoryFrom);
     const store = this.#store, storeTo = Math.min(to, memoryFrom), stored = store !== null && from < memoryFrom;
-    const groups: AbsorptionGroup[] = [], capped: string[] = [], floors: Record<string, number> = {}, turns = { at: performance.now() };
+    const stretched = stored && typeof store.readHour === 'function', asked = new Map<string, AbsorptionGroup[]>();
+    if (stored && !stretched) for (const g of await store.query(ids, mins, from, storeTo, limit + 1)) { let list = asked.get(g.id); if (!list) { list = []; asked.set(g.id, list); } list.push(g); }
+    const groups: AbsorptionGroup[] = [], capped: string[] = [], floors: Record<string, number> = {};
     const raise = (id: string, floor: number): void => { floors[id] = Math.max(floors[id] ?? 0, floor); };
     for (const [id, least] of min) {
+      // Its highest floor before its groups: should the hourly expiry delete an hour between the two, the floor errs high (groups under it may
+      // be missing), never low.
+      if (stored && store.topFloors) { const top = store.topFloors([id], from, storeTo)[id]; if (top !== undefined) raise(id, top); await this.#turn(turns); }
       // One more than the limit, so an instrument with exactly `limit` groups is not reported as cut.
-      const list = stored ? await this.#storedGroups(id, least, from, storeTo, limit + 1, turns) : [];
+      const list = stretched ? await this.#storedGroups(id, least, from, storeTo, limit + 1, turns) : asked.get(id) ?? [];
       for (const g of recent.get(id) ?? []) list.push(g);
       // A group found again (trades sent again after a restart) is one group: the store keeps one row, and memory may hold both.
       const keys = new Set<string>(), kept: AbsorptionGroup[] = [];
@@ -609,7 +616,6 @@ export class AbsorptionRecorder {
       kept.sort((a, b) => peakOf(b) - peakOf(a));
       if (kept.length > limit) capped.push(id);
       for (let i = 0; i < kept.length && i < limit; i++) groups.push(kept[i]!);
-      if (stored && store.topFloors) { const top = store.topFloors([id], from, storeTo)[id]; if (top !== undefined) raise(id, top); }
       await this.#turn(turns);
     }
     if (stored && !store.topFloors) for (const m of await this.#storedMinutesOf(ids, from, to, memoryFrom)) raise(m.id, m.floor);
@@ -724,7 +730,9 @@ export class AbsorptionRecorder {
    */
   async #storedGroups(id: string, least: number, from: number, to: number, keep: number, turns: { at: number }): Promise<AbsorptionGroup[]> {
     const store = this.#store!, larger = (a: AbsorptionGroup, b: AbsorptionGroup): number => peakOf(b) - peakOf(a);
-    if (!(least <= Number.MAX_VALUE)) return [];   // no credit reaches it
+    // No credit reaches such a threshold: the page's "no threshold yet" (Number.MAX_SAFE_INTEGER) asks for the minutes alone, and reading the
+    // store for it read every row of the window to find nothing (the credit is not indexed).
+    if (!(least < Number.MAX_SAFE_INTEGER)) return [];
     let held: AbsorptionGroup[] = [], floor = least;
     const take = async (start: number, end: number): Promise<void> => {
       for (const g of await store.query([id], [floor], start, end, keep)) held.push(g);
