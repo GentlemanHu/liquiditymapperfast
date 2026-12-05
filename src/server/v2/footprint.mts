@@ -5,8 +5,14 @@ import { PruneClock, pruneSql } from './prune.mts';
 
 export { SIZE_EDGES, sizeBucket, parseStats, type TradeLike, type FootprintRow, type FootprintBar, type TradeStats } from '../../shared/footprint.ts';
 
+/**
+ * Minutes one read of the start takes, in the table's own order (the order one read of them all gave, so the recorder is filled as it was: a
+ * minute written again gets a new row id, and an instrument's step is its last row's): some 20 ms on 8787's store (2026-12-05).
+ */
+const LOAD_PAGE = 200;
+
 /** Recorded minutes in the history database, next to the depth columns. */
-class SqliteFootprintStore implements FootprintStore {
+export class SqliteFootprintStore implements FootprintStore {
   readonly #db: DatabaseSync;
   readonly #range;
   readonly #prune;
@@ -26,8 +32,13 @@ class SqliteFootprintStore implements FootprintStore {
       .map(row => ({ inst, t: row.t, step: row.step, bins: JSON.parse(row.rows) as StoredBin[], stats: null }));
   }
   *load(since: number): Iterable<FootprintMinuteRow> {
-    for (const row of this.#db.prepare('SELECT inst, t, step, rows, stats FROM footprint_minutes WHERE t >= ?').all(since) as { inst: string; t: number; step: number; rows: string; stats: string | null }[])
-      yield { inst: row.inst, t: row.t, step: row.step, bins: JSON.parse(row.rows) as [number, number, number][], stats: parseStats(row.stats) };
+    const page = this.#db.prepare('SELECT rowid AS r, inst, t, step, rows, stats FROM footprint_minutes WHERE rowid > ? AND t >= ? ORDER BY rowid LIMIT ?');
+    for (let after = Number.MIN_SAFE_INTEGER; ;) {
+      const rows = page.all(after, since, LOAD_PAGE) as { r: number; inst: string; t: number; step: number; rows: string; stats: string | null }[];
+      for (const row of rows) yield { inst: row.inst, t: row.t, step: row.step, bins: JSON.parse(row.rows) as [number, number, number][], stats: parseStats(row.stats) };
+      if (rows.length < LOAD_PAGE) return;
+      after = rows[rows.length - 1]!.r;
+    }
   }
   save(rows: FootprintMinuteRow[], expireBefore: number): void {
     const db = this.#db, insert = db.prepare('INSERT OR REPLACE INTO footprint_minutes (inst, t, step, rows, stats) VALUES (?, ?, ?, ?, ?)');
@@ -49,5 +60,6 @@ class SqliteFootprintStore implements FootprintStore {
  * ones are read back when a question reaches them (`memoryMs`; HOT_MS by default).
  */
 export class FootprintRecorder extends FootprintCore {
-  constructor(dbPath: string | null = null, now: () => number = Date.now, memoryMs: number = HOT_MS) { super(dbPath ? new SqliteFootprintStore(dbPath) : null, now, RETENTION_MS, 1, memoryMs); }
+  /** `defer`: the stored minutes are read through `loading` (`server/v2/start.mts`), not in the constructor. */
+  constructor(dbPath: string | null = null, now: () => number = Date.now, memoryMs: number = HOT_MS, defer = false) { super(dbPath ? new SqliteFootprintStore(dbPath) : null, now, RETENTION_MS, 1, memoryMs, undefined, defer); }
 }

@@ -1,6 +1,7 @@
 import { gridStepFor } from './grid.ts';
 import { levelsOf } from './profile.ts';
 import { KeptCache } from './kept-cache.ts';
+import { Loading } from './loading.ts';
 
 const MINUTE = 60_000, HOUR = 3_600_000;
 const RETENTION_MS = 7 * 24 * 3_600_000;
@@ -385,24 +386,32 @@ export class FootprintRecorder {
   /** The size buckets' edges are SIZE_EDGES times this (1 for BTC; smaller for a coin that trades less). */
   readonly sizeScale: number;
 
-  constructor(store: FootprintStore | null = null, protected now: () => number = Date.now, retentionMs: number = RETENTION_MS, sizeScale = 1, memoryMs: number = retentionMs, coldCacheMinutes = COLD_CACHE_MINUTES) {
+  /**
+   * What is left of the store's minutes to read at the start: null without a store; done once the constructor has read them, unless it was
+   * told to `defer` (the server reads them in turns, `server/v2/start.mts`). The recorder takes nothing else until they are read.
+   */
+  readonly loading: Loading<FootprintMinuteRow> | null;
+
+  constructor(store: FootprintStore | null = null, protected now: () => number = Date.now, retentionMs: number = RETENTION_MS, sizeScale = 1, memoryMs: number = retentionMs, coldCacheMinutes = COLD_CACHE_MINUTES, defer = false) {
     this.#store = store; this.#retentionMs = retentionMs; this.sizeScale = sizeScale; this.#coldHours = new KeptCache(coldCacheMinutes, now);
     this.#cold = store !== null && typeof store.range === 'function' && memoryMs < retentionMs;
     this.#memoryMs = this.#cold ? memoryMs : retentionMs;
     const start = now();
     this.#cutoff = start - retentionMs;
     if (this.#cold) this.#hotFrom = Math.floor((start - memoryMs) / MINUTE) * MINUTE;
-    if (store) {
-      for (const row of store.load(this.#cutoff)) {
-        this.#steps.set(row.inst, row.step);
-        // Statistics of an older version counted fills, not orders: such a minute is kept as one recorded without statistics.
-        const stats = current(row.stats);
-        if (stats) this.#minuteStats(row.inst).set(row.t, stats);
-        const { bins, counted } = binsOfRow(row);
-        if (row.t >= this.#hotFrom) this.#minute(row.inst).set(row.t, bins);
-        this.#minuteSums(row.inst).set(row.t, sumOf(bins, counted, row.step));
-      }
-    }
+    this.loading = store ? new Loading(store.load(this.#cutoff), row => this.#takeRow(row)) : null;
+    if (!defer) this.loading?.finish();
+  }
+
+  /** One stored minute, as the start reads it. */
+  #takeRow(row: FootprintMinuteRow): void {
+    this.#steps.set(row.inst, row.step);
+    // Statistics of an older version counted fills, not orders: such a minute is kept as one recorded without statistics.
+    const stats = current(row.stats);
+    if (stats) this.#minuteStats(row.inst).set(row.t, stats);
+    const { bins, counted } = binsOfRow(row);
+    if (row.t >= this.#hotFrom) this.#minute(row.inst).set(row.t, bins);
+    this.#minuteSums(row.inst).set(row.t, sumOf(bins, counted, row.step));
   }
 
   /**

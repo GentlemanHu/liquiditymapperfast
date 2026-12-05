@@ -96,8 +96,22 @@ import { useBinanceRoutes } from '../shared/binance-routes.ts';
 import { fileHost, fromLocalServer } from './served.ts';
 import { RunLocalButton } from './run-local/button.ts';
 
-/** True when the page is being served by the local server (its state endpoint answers with JSON on this very origin). */
+/** The JSON a response holds, or null (a file host's page, an error, another kind of body). */
+async function jsonOf(response: Response): Promise<unknown> {
+  if (!response.ok || !(response.headers.get('content-type') ?? '').includes('json')) return null;
+  try { return await response.json(); } catch { return null; }
+}
+
+/**
+ * True when the page is being served by the local server. It answers `/api/v2/ready` at once, also while it is still reading its recordings
+ * (its other answers then wait until it has: a page opened in those seconds once found no server and read the exchanges itself for the whole
+ * session, 2026-12-05). A server from before has no such route, and is asked for its state, as it always was.
+ */
 async function serverAnswers(): Promise<boolean> {
+  try {
+    const ready = await jsonOf(await fetch('api/v2/ready', { signal: AbortSignal.timeout(1_500), cache: 'no-store' }));
+    if (typeof ready === 'object' && ready !== null && typeof (ready as { ready?: unknown }).ready === 'boolean') return true;
+  } catch { return false; } // no answer in time: nothing is serving the data plane here
   try {
     const response = await fetch('api/v2/state', { signal: AbortSignal.timeout(1_500), cache: 'no-store' });
     return response.ok && (response.headers.get('content-type') ?? '').includes('json');

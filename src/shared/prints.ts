@@ -1,5 +1,6 @@
 import type { TradeLike } from './footprint.ts';
-import { PrintSums, type PrintSumsAnswer } from './print-sums.ts';
+import { Loading } from './loading.ts';
+import { PrintSums, type PrintSumsAnswer, type SummedPrint } from './print-sums.ts';
 
 /**
  * One large market order (its fills added together, see `orders.ts`): the time of its first fill, the instrument, the taker's side, the
@@ -28,8 +29,11 @@ export interface PrintStore {
   save(rows: Print[], expireBefore: number): void;
   /** Prints older than what memory holds, when the store can answer: the `limit` largest in [from, to) from `minUsd`, oldest first. */
   query?(from: number, to: number, minUsd: number, limit: number): Print[];
-  /** Every print since `since` from `minUsd`, once, in no set order: what the whale sums are built from when the stream starts. */
-  each?(since: number, minUsd: number, take: (print: Print) => void): void;
+  /**
+   * Every print since `since` from `minUsd`, once, in the store's own order (the sums add up in it): what the whale sums are built from when
+   * the stream starts, a row at a time (`PrintStream.loading`).
+   */
+  summed?(since: number, minUsd: number): Iterable<SummedPrint>;
   /** Every print in [from, to), once, in no set order: what the footprint's lists of large orders are filled from (see `FootprintRecorder.fillLists`). */
   eachIn?(from: number, to: number, take: (print: Print) => void): void;
   close(): void;
@@ -73,14 +77,20 @@ export class PrintStream {
   readonly floorUsd: number;
   /** Whale VWAP sums of the prints held (see print-sums.ts), fed as they arrive and expired with them. */
   readonly sums: PrintSums;
+  /**
+   * What is left of the store's prints to add to the sums at the start: null when they come from memory; done once the constructor has added
+   * them, unless it was told to `defer` (the server adds them in turns, `server/v2/start.mts`). Nothing else is taken until they are added.
+   */
+  readonly loading: Loading<SummedPrint> | null;
 
-  constructor(store: PrintStore | null = null, protected now: () => number = Date.now, retentionMs: number = RETENTION_MS, floorUsd: number = PRINT_FLOOR_USD) {
+  constructor(store: PrintStore | null = null, protected now: () => number = Date.now, retentionMs: number = RETENTION_MS, floorUsd: number = PRINT_FLOOR_USD, defer = false) {
     this.#store = store; this.#retentionMs = retentionMs; this.floorUsd = floorUsd;
     this.sums = new PrintSums(floorUsd / PRINT_FLOOR_USD);
     if (store) for (const row of store.load(now() - retentionMs, MEMORY_MAX)) { this.#recent.push(row); this.#stored.add(`${row.id}|${row.t}|${row.price}|${row.usd}`); }
     // The sums are built once from everything the store keeps (memory holds only the newest), or from memory when the store cannot walk its rows.
-    if (store?.each) store.each(now() - retentionMs, this.sums.bands[0]!, print => this.sums.add(print));
-    else for (const print of this.#recent) this.sums.add(print);
+    this.loading = store?.summed ? new Loading(store.summed(now() - retentionMs, this.sums.bands[0]!), print => this.sums.add(print)) : null;
+    if (!this.loading) for (const print of this.#recent) this.sums.add(print);
+    else if (!defer) this.loading.finish();
   }
 
   /**

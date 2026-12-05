@@ -39,6 +39,7 @@ import { ExtraVenues, RECOMMENDED_EXTRA_VENUES } from './venues.mts';
 import { CoinList } from './coin-list.mts';
 import { guardRequest, guardUpgrade } from '../request-guard.mts';
 import { sendVerdict, type FrameKind } from './backpressure.mts';
+import { StartGate, loadInTurns } from './start.mts';
 import { TIMEFRAMES, aggregateCandles, aggregateOi, quoteRows, timeframeMs, withLiveOi, type CandleRow, type OiRow } from './series.mts';
 import { FullDepthBooks, ownedMarket, type FullDepthSpec } from './full-depth.mts';
 import type { BookConnector, Market } from '../../shared/connector.ts';
@@ -49,6 +50,8 @@ type App = ReturnType<typeof createLocalServer>;
 export interface V2Options { dataDir: string; liveMs?: number; persist?: boolean; heartbeatMs?: number; oiSampling?: boolean; priceHistoryGet?: Fetcher; fullDepthMake?: (market: Market) => BookConnector }
 export interface V2Handle {
   recorder: DepthRecorder; footprint: FootprintRecorder; prints: PrintStream; liquidations: LiquidationStream; flow: FlowRecorder; absorption: AbsorptionRecorder; extra: ExtraVenues; close(): void; handle(req: IncomingMessage, res: ServerResponse): boolean;
+  /** The live socket's handshake (`/api/v2/ws`; another path is left alone): registered on the server by `installV2`, handed over by the start's gate. */
+  upgrade(req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer): void;
   /** Venues (the part of an instrument id before the colon) whose book is being left off the map, with the reason. */
   degradedVenues(): Map<string, string>;
   /** Where the feed manager's Bybit depth spec is read (main.mts): what the full-depth owner takes (full-depth.mts). */
@@ -134,21 +137,50 @@ const BAD_CUTS = (floor: number): string => `cuts must be up to ${MAX_CUTS} size
 const BAD_SERIES = 'inst and a supported tf are required';
 const BAD_LS_PERIOD = 'period must be milliseconds, more than 0';
 
-/** Attach the v2 data plane (depth recorder, live WebSocket, series endpoints) to a running local server. */
-export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, heartbeatMs = HEARTBEAT_MS, oiSampling = false, priceHistoryGet = webGet, fullDepthMake }: V2Options): V2Handle {
+/** The data plane's recordings: its stores, and the recorders that hold what they keep. */
+interface V2Recordings {
+  store: SqliteColumnStore | null; recorder: DepthRecorder; footprint: FootprintRecorder; prints: PrintStream; liquidations: LiquidationStream;
+  flow: FlowRecorder; coverage: TradeCoverage; absorption: AbsorptionRecorder;
+}
+
+/**
+ * Open the recordings. With `defer` the recorders leave their stored rows to their `loading` (read in turns, `installV2Async`); they then
+ * take nothing until those are read.
+ */
+function openRecordings({ dataDir, persist = true }: V2Options, defer: boolean): V2Recordings {
   let store: SqliteColumnStore | null = null;
   if (persist) { fs.mkdirSync(dataDir, { recursive: true }); store = new SqliteColumnStore(path.join(dataDir, 'depth-v2.sqlite')); }
+  const db = persist ? path.join(dataDir, 'depth-v2.sqlite') : null;
   // A day of columns in memory; older ones are read back from the store when a question reaches them, and kept (COLD_COLUMN_BINS).
-  const recorder = new DepthRecorder({ store, memoryMs: HOT_MS, coldCacheBins: COLD_COLUMN_BINS, mergedCacheBins: MERGED_COLUMN_BINS });
+  const recorder = new DepthRecorder({ store, memoryMs: HOT_MS, coldCacheBins: COLD_COLUMN_BINS, mergedCacheBins: MERGED_COLUMN_BINS, defer });
+  const footprint = new FootprintRecorder(db, Date.now, HOT_MS, defer);
+  const prints = new PrintStream(db, Date.now, defer);
+  /** Liquidations from the venues that publish them (shared/liquidations.ts). */
+  const liquidations = new LiquidationStream(db);
+  const flow = new FlowRecorder(db, Date.now, defer);
+  /** When each instrument's trades were recorded (shared/coverage.ts): covered while every source of its trades is live and this loop runs. */
+  const coverage = new TradeCoverage(db, Date.now, defer);
+  /** Absorption candidates (see shared/absorption.ts): every fill the builder took, once each. */
+  const absorption = new AbsorptionRecorder(db);
+  return { store, recorder, footprint, prints, liquidations, flow, coverage, absorption };
+}
+
+/** What is left of each recording to read, in the order the start reads them, with the name the log gives each. */
+const loadingsOf = (r: V2Recordings) => [['depth', r.recorder.loading], ['coverage', r.coverage.loading], ['flow', r.flow.loading], ['footprint', r.footprint.loading], ['prints', r.prints.loading]] as const;
+
+/**
+ * Attach the v2 data plane (depth recorder, live WebSocket, series endpoints) to a running local server: its `recordings` read (opened and
+ * read here when none are given), its loop, socket and routes started. `ownUpgrade`: register the socket's handshake on the server (the
+ * start's gate hands it over instead).
+ */
+export function attachV2(app: App, options: V2Options, recordings: V2Recordings = openRecordings(options, false), ownUpgrade = true): V2Handle {
+  const { dataDir, liveMs = 250, persist = true, heartbeatMs = HEARTBEAT_MS, oiSampling = false, priceHistoryGet = webGet, fullDepthMake } = options;
+  const { store, recorder, footprint, prints, liquidations, flow, coverage, absorption } = recordings;
   const defaults = process.env.HLM_DEFAULT_VENUES;
   // The coin list for the page's coin picker, rebuilt here daily (the server itself records BTC only).
   const coins = persist ? new CoinList(path.join(dataDir, 'coins.json'), path.join(process.cwd(), 'dist', 'coins.json')) : null;
   coins?.start();
   const extra = new ExtraVenues(persist ? path.join(dataDir, 'v2-venues.json') : null, undefined, !persist || defaults === 'configured' ? false : defaults === 'all' ? true : RECOMMENDED_EXTRA_VENUES);
-  const footprint = new FootprintRecorder(persist ? path.join(dataDir, 'depth-v2.sqlite') : null);
-  const prints = new PrintStream(persist ? path.join(dataDir, 'depth-v2.sqlite') : null);
-  /** Liquidations from the venues that publish them (shared/liquidations.ts). */
-  const liquidations = new LiquidationStream(persist ? path.join(dataDir, 'depth-v2.sqlite') : null);
   /** Each instrument's last traded price and when it came: where a liquidation reported at its bankruptcy price is drawn. */
   const lastPrice = new Map<string, { price: number; at: number }>(); // `at` is the trade's own time, the clock a liquidation's time is on
   /**
@@ -161,9 +193,6 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
     const held = touchHints.get(id);
     if (price > 0 && Math.abs(at - t) <= TOUCH_HINT_MS && now - at <= TOUCH_HINT_MS && (!held || t >= held.t)) touchHints.set(id, { price, t, at });
   };
-  const flow = new FlowRecorder(persist ? path.join(dataDir, 'depth-v2.sqlite') : null);
-  /** When each instrument's trades were recorded (shared/coverage.ts): covered while every source of its trades is live and this loop runs. */
-  const coverage = new TradeCoverage(persist ? path.join(dataDir, 'depth-v2.sqlite') : null);
   /** The venue each instrument's trades come from on the feed manager (learnt from its trade rows), so its trade feed's state says whether it is covered. */
   const feedVenue = new Map<string, string>();
   /** The instruments covered on the last pass, so one whose source went away is closed. */
@@ -174,8 +203,6 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
   const unrecorded = (trades: readonly TradeLike[]): TradeLike[] => trades.filter(trade => !recorded.holds(String(trade.instrumentId ?? ''), Number(trade.sourceTimestamp ?? trade.receivedAt)));
   /** Market orders rebuilt from their fills (see shared/orders.ts): the prints and the size statistics count these, not fills. */
   const orders = new OrderBuilder();
-  /** Absorption candidates (see shared/absorption.ts): every fill the builder took, once each. */
-  const absorption = new AbsorptionRecorder(persist ? path.join(dataDir, 'depth-v2.sqlite') : null);
   const detect = (taken: readonly TakenFill[]): void => { for (const f of taken) absorption.add(f.instrumentId, f.t, f.price, f.usd, f.side); };
   // The stored hours are packed for the absorption column once the start's own work is done, so the page's first question does not read them.
   const absorptionWarm = setTimeout(() => { void absorption.warm(); }, ABSORPTION_WARM_AFTER_MS);
@@ -470,7 +497,7 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
       levelsDirty = true; lastTick = ''; lastLayers = '';
     });
   };
-  (app.server as Server).on('upgrade', onUpgrade);
+  if (ownUpgrade) (app.server as Server).on('upgrade', onUpgrade);
 
   const columns = (url: URL, res: ServerResponse) => {
     const ids = (url.searchParams.get('inst') ?? '').split(',').filter(Boolean).slice(0, COLUMNS_PER_REQUEST);
@@ -938,6 +965,7 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
 
   return {
     recorder, footprint, prints, liquidations, flow, absorption, extra,
+    upgrade: onUpgrade,
     degradedVenues() { return new Map([...degraded].map(([id, reason]) => [id.split(':')[0]!, reason])); },
     setFullDepthSource(read) { fullDepthSource = read; syncFullDepth(); },
     ownedBookStates() { return fullDepth.states(Date.now()); },
@@ -949,6 +977,8 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
         if (req.method !== 'GET') return false;
         switch (url.pathname) {
           case '/api/v2/state': bootstrap(res); return true;
+          // Whether the recordings are read (the start's gate answers false while they are not): how a page tells a server that is starting from none.
+          case '/api/v2/ready': sendJson(res, { ready: true }); return true;
           case '/api/v2/columns': columns(url, res); return true;
           case '/api/v2/candles': candles(url, res); return true;
           case '/api/v2/price-history': priceHistoryRoute(url, res); return true;
@@ -989,6 +1019,40 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
       }
     },
   };
+}
+
+/**
+ * `installV2` for a server that answers while it reads its recordings (main.mts): the stores are read in turns of the event loop, and what
+ * the data plane answers waits at the start's gate (start.mts) until they are, then is answered in the order it came; the page's own files
+ * and the legacy routes are answered at once, and `/api/v2/ready` says whether the reading is done. Rejects when `signal` is aborted while
+ * they are read (the server is stopping), with the gate answering 503, the stores closed and nothing else started.
+ */
+export async function installV2Async(app: App, options: V2Options, signal?: AbortSignal): Promise<V2Handle> {
+  const began = performance.now();
+  const gate = new StartGate(app.server as Server);
+  let recordings: V2Recordings | null = null;
+  try {
+    recordings = openRecordings(options, true);
+    const steps = loadingsOf(recordings);
+    const took = await loadInTurns(steps.map(([, loading]) => loading), signal);
+    signal?.throwIfAborted();
+    const handle = attachV2(app, options, recordings, false);
+    gate.ready(handle);
+    const parts = steps.map(([name], i) => took[i] === null ? null : `${name} ${(took[i]! / 1000).toFixed(1)} s`).filter(part => part !== null);
+    console.log(`v2: recordings read in ${((performance.now() - began) / 1000).toFixed(1)} s${parts.length ? ` (${parts.join(', ')})` : ''}`);
+    return { ...handle, close() { gate.close(); handle.close(); } };
+  } catch (error) {
+    gate.fail();
+    if (recordings) {
+      // Nothing was taken yet, so a recorder's flush has nothing to write. Each is closed on its own, so one that fails does not keep the others open.
+      for (const [, loading] of loadingsOf(recordings)) loading?.cancel();
+      const r = recordings;
+      for (const part of [() => r.recorder.flush(), () => r.store?.close(), () => r.footprint.close(), () => r.coverage.close(), () => r.prints.close(), () => r.liquidations.close(), () => r.flow.close(), () => r.absorption.close()]) {
+        try { part(); } catch (closeError) { console.error('v2: closing the recordings after a start that did not finish:', closeError); }
+      }
+    }
+    throw error;
+  }
 }
 
 /** Route v2 requests before the legacy dispatcher without modifying it. */
