@@ -3820,5 +3820,22 @@
  "Every venue, first under Venue, draws each venue's funding as a thin line in its colour, its mark where it ends, and their median as the thick line: at each time, the middle of the venues that have a rate then (a rate still accruing counted, dashed), drawn where at least half of the venues listing the coin, and two at least, have one. A median and not an average: Hyperliquid sits at the base rate most hours while the exchanges rarely do, and an average weighted by open interest mostly follows Binance. The table names the lines: point at a venue to bring its line forward, click it to hide or show its line (the median still counts every venue), or choose it under Venue to see its premium and, on Hyperliquid, who opened.": "全取引所は「取引所」の先頭にある選択肢で、各取引所の資金調達率をその色の細い線で、終点にマークを付けて描き、その中央値を太い線で描きます。中央値は、各時点でレートを持つ取引所の真ん中の値（積み上がり中のレートも数え、破線）で、そのコインを扱う取引所の少なくとも半数、かつ 2 つ以上がレートを持つ場所に描かれます。平均ではなく中央値なのは、Hyperliquid はたいていの時間で基準レートにあるのに対し、ほかの取引所はめったにそうならず、建玉で加重した平均はほとんど Binance に従うためです。表が各線の名前を示します。取引所を指すとその線が前面に出て、クリックするとその線を非表示・再表示できます（中央値はすべての取引所を数えたままです）。プレミアムと、Hyperliquid では誰が建てたかを見るには、「取引所」でその取引所を選びます。",
  "Point at a row of the table, or at a line in the header's Lines menu, to bring that line forward, the others faded. Click or tap a row to hide its line or show it again: the scale then fits the lines shown, and the row stays in the table, muted, its box empty. Lines lists every line with a switch, and Show all; it reads 3/5 while some are hidden. What you hide is kept in this browser.": "表の行、またはヘッダーの「線」メニューの線を指すと、その線が前面に出て、ほかの線は薄くなります。行をクリックまたはタップすると、その線を非表示にしたり再表示したりできます。目盛りは表示中の線に合わせ直され、行は薄い色で空のボックスとともに表に残ります。「線」は各線をスイッチ付きで一覧し、「すべて表示」もあります。非表示の線があるあいだは 3/5 のように表示されます。非表示にした線はこのブラウザーに保存されます。",
  "Show all": "すべて表示",
- "Show or hide each line; the scale fits the lines shown. Pointing at a line's row in the table or here brings it forward.": "各線を表示または非表示にします。目盛りは表示中の線に合わせます。表またはここで線の行を指すと、その線が前面に出ます。"
+ "Show or hide each line; the scale fits the lines shown. Pointing at a line's row in the table or here brings it forward.": "各線を表示または非表示にします。目盛りは表示中の線に合わせます。表またはここで線の行を指すと、その線が前面に出ます。",
+ "Connect AI": "AI を接続",
+ "Let an AI app on your computer read the recorded data.": "お使いのコンピューター上の AI アプリに、記録したデータを読み取らせます。",
+ "Connect your AI": "AI を接続する",
+ "Run locally…": "ローカルで実行…",
+ "Let an AI app on your computer, such as Claude Code, Codex or Gemini CLI, read what the page records and answer your questions about the market.": "Claude Code、Codex、Gemini CLI など、お使いのコンピューター上の AI アプリに、このページが記録したデータを読み取らせ、市場についての質問に答えさせます。",
+ "It cannot read this website: the page runs inside your browser tab, out of reach of the apps on your computer.": "AI アプリはこのウェブサイトを読み取れません。ページはブラウザーのタブの中で動作しており、コンピューター上のアプリからは届かないためです。",
+ "Your own copy of the page can be read. Its recorder keeps the last 7 days of Bitcoin and has a read-only door for AI apps on your computer; the setup prompt in Run locally ends by offering to connect your AI.": "自分専用のページのコピーなら読み取れます。そのレコーダーは直近 7 日間のビットコインを保存し、コンピューター上の AI アプリ向けに読み取り専用の入口を備えています。「ローカルで実行」のセットアップ用プロンプトは、最後に AI の接続を提案します。",
+ "The recorder that serves this page has no door for AI apps yet. It was most likely started before its last update.": "このページを配信しているレコーダーには、まだ AI アプリ向けの入口がありません。最後の更新より前に起動された可能性が高いです。",
+ "Stop it with Ctrl+C in its window, start it again with {command} in its folder, then reload this page.": "そのウィンドウで Ctrl+C を押して停止し、そのフォルダーで {command} を実行して再起動してから、このページを再読み込みしてください。",
+ "Still no door? Update your copy first: Run locally has the steps.": "それでも入口がありませんか？まずコピーを更新してください。手順は「ローカルで実行」にあります。",
+ "AI apps on this computer, such as Claude Code, Codex or Gemini CLI, can read this recorder: what it covers, the market now, series over the last 7 days and the largest liquidations and orders. Read-only, and only on this computer.": "Claude Code、Codex、Gemini CLI など、このコンピューター上の AI アプリはこのレコーダーを読み取れます：記録している範囲、現在の市場、直近 7 日間の系列、最大級の清算と注文。読み取り専用で、このコンピューター上でのみ使えます。",
+ "Address": "アドレス",
+ "With your AI app": "AI アプリで",
+ "Copy this into an AI app on this computer that can add MCP servers. It checks the recorder, adds it and tells you when to start a new session.": "MCP サーバーを追加できる、このコンピューター上の AI アプリに貼り付けてください。レコーダーを確認して追加し、新しいセッションを始めるタイミングを伝えます。",
+ "In a terminal, the line for your app:": "ターミナルで、お使いのアプリ用の 1 行を実行します：",
+ "VS Code, Cursor and other editors: in their MCP settings, add a server reached over HTTP, named {name}, with the address above.": "VS Code、Cursor などのエディター：MCP の設定で、HTTP で接続するサーバーを {name} という名前で、上のアドレスを指定して追加します。",
+ "Most apps load a new server only in a new session.": "ほとんどのアプリは、新しいサーバーを新しいセッションでのみ読み込みます。"
 }

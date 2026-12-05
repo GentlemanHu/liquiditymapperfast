@@ -105,8 +105,10 @@ import { takePatreonReturn } from './plus/patreon.ts';
 import { useMarkets } from './venue-marks.ts';
 import { historyHours, isHandheldPhone, isTablet, memoryClass, savesData, type PhoneHistory } from './history-window.ts';
 import { useBinanceRoutes } from '../shared/binance-routes.ts';
-import { fileHost, fromLocalServer } from './served.ts';
+import { ServedBy, fileHost } from './served.ts';
 import { RunLocalButton } from './run-local/button.ts';
+import { ConnectAiButton } from './ai-connect/button.ts';
+import { StatusLeads } from './status-leads.ts';
 
 /** The JSON a response holds, or null (a file host's page, an error, another kind of body). */
 async function jsonOf(response: Response): Promise<unknown> {
@@ -208,9 +210,13 @@ async function main(): Promise<void> {
   // The bar along the bottom (desktop only): connection, venues live, price age, recording, data source, language and theme.
   const statusbar = new StatusBar(source.kind);
   app.append(toolbar.root, main, dock.root, statusbar.root);
-  // Run locally, the status bar's first button: set up the recorder on one's own computer, or update the copy this page comes from.
-  const runLocal = new RunLocalButton(statusbar, fromLocalServer(), anchor => toolbar.openBackup(anchor));
-  toolbar.hostStatusControls(statusbar.controls, statusbar.notices, runLocal.root);
+  // Run locally, the status bar's first button: set up the recorder on one's own computer, or update the copy this page comes from. Connect AI
+  // beside it: let an AI app on the computer read that recorder (on the website its panel leads to Run locally). Both words fit, or the marks.
+  const served = new ServedBy();
+  const runLocal = new RunLocalButton(() => served.now(), anchor => toolbar.openBackup(anchor));
+  const connectAi = new ConnectAiButton(() => served.now(), () => { void runLocal.open(); });
+  new StatusLeads(statusbar, [runLocal.root, connectAi.root]);
+  toolbar.hostStatusControls(statusbar.controls, statusbar.notices, [runLocal.root, connectAi.root]);
   toolbar.setCollapsed(store.state.barCollapsed);
   source.venues.watch?.(entries => statusbar.setVenues(entries));
   const showStatus = (): void => statusbar.update(store.state, hub.recordedSince, source.kind === 'server' ? 'server' : source.saving?.(Date.now()) ?? 'starting');

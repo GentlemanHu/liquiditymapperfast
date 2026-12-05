@@ -6,6 +6,7 @@ import { toast } from '../toast.ts';
 import { showGuide } from '../help.ts';
 import { saveBackup } from '../backup-panel.ts';
 import { INSTALL_COMMANDS, LOCAL_ADDRESS, LOCAL_VENUES, REPO_URL, UPDATE_COMMANDS, WEBSITE_VENUES, setupPrompt } from './prompt.ts';
+import { asEnglish, commandList, confirm, foldedSection } from './parts.ts';
 
 /**
  * The Run locally panel (button.ts opens it): on the website, what a copy on one's own computer adds, the prompt for an AI assistant, the same
@@ -26,46 +27,6 @@ export interface RunLocalContext {
   reposition(): void;
 }
 
-/** A button's check mark for a moment after it copied (drawn by its class: no words to translate, nothing that moves). */
-function confirm(target: HTMLElement): void {
-  target.classList.add('done');
-  window.setTimeout(() => target.classList.remove('done'), 1_400);
-}
-
-/** Select what a command says, for a browser that would not copy: the person copies it themselves. */
-function selectText(node: Node): void {
-  const range = document.createRange(); range.selectNodeContents(node);
-  const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
-}
-
-/** English text (the prompt, a command): read as English and left alone by a page translator, which would turn commands into other words. */
-function asEnglish<T extends HTMLElement>(node: T): T {
-  node.lang = 'en'; node.setAttribute('translate', 'no');
-  return node;
-}
-
-/** A command that may break after each slash, so the 440 px panel breaks the clone's address between its parts, not inside the name. */
-function commandCode(command: string): HTMLElement {
-  const code = asEnglish(el('code'));
-  command.split(/(?<=\/)/).forEach((part, i) => { if (i > 0) code.append(el('wbr')); code.append(part); });
-  return code;
-}
-
-/** Commands one to a line, each copied on its own: a block pasted whole runs on after a failed `cd` or build. */
-function commandList(commands: readonly string[], say: (text: string) => void): HTMLElement {
-  return el('ol', { class: 'rl-commands' }, ...commands.map(command => {
-    const code = commandCode(command);
-    const copy = el('button', { type: 'button', class: 'rl-copy', ariaLabel: t('Copy'), tip: t('Copy') });
-    copy.onclick = () => {
-      void copyText(command).then(ok => {
-        if (ok) { confirm(copy); say(''); return; }
-        selectText(code); say(t('Text selected. Press Ctrl+C or ⌘C to copy.'));
-      });
-    };
-    return el('li', {}, code, copy);
-  }));
-}
-
 export function buildRunLocal(body: HTMLElement, ctx: RunLocalContext): void {
   const code = language(), native = LANGUAGES.find(l => l.code === code)?.name ?? code;
   const status = el('p', { class: 'panel-note rl-status', role: 'status' });
@@ -73,11 +34,7 @@ export function buildRunLocal(body: HTMLElement, ctx: RunLocalContext): void {
   say('');
 
   // A section folded under its title; opened or closed, the panel is placed again (it grows upward from the bar).
-  const section = (title: string, ...content: Node[]): HTMLDetailsElement => {
-    const details = el('details', { class: 'rl-more' }, el('summary', { textContent: title }), el('div', { class: 'rl-more-body' }, ...content));
-    details.addEventListener('toggle', () => ctx.reposition());
-    return details;
-  };
+  const section = (title: string, ...content: Node[]): HTMLDetailsElement => foldedSection(title, ctx.reposition, ...content);
 
   if (ctx.local) {
     body.append(el('p', { class: 'rl-lead', textContent: t('This page comes from the recorder on your computer. It records Bitcoin; other coins read the exchanges in this browser.') }));

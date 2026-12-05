@@ -634,6 +634,19 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    id: 'connect-ai', title: 'Connect AI: your AI app reads the recording',
+    blocks: [
+      { t: 'p', text: '**Connect AI**, beside Run locally in the status bar on a computer, lets an AI app on your computer, such as Claude Code, Codex or Gemini CLI, read what your copy of this page records and answer your questions about the market: what it recorded and since when, the market now, series over the last week, and the largest liquidations and market orders.' },
+      { t: 'p', text: 'It works with your own copy (see “Run locally”): its recorder has a read-only door for AI apps, an MCP server, on your computer. This website runs inside a browser tab, which the apps on your computer cannot reach, so here the panel leads to **Run locally**, whose setup prompt ends by offering to connect your AI.' },
+      { t: 'p', text: 'On your copy, the panel shows the door\'s address and a prompt. Press **Copy for AI** and paste it into an AI app on the same computer that can add MCP servers: it checks that the recorder runs, adds the door for your user and tells you when to start a new session, since most apps load a new server only then. **By hand** has the line for each app.' },
+      { t: 'list', items: [
+        '**It only reads.** Nothing an app asks changes the recorder, the page or your settings, and the door answers only programs on this computer.',
+        '**Keep the recorder running**: the app reads it while its window is open. An app in WSL, a container or a virtual machine does not reach a recorder that runs outside it.',
+        '**No door?** A recorder started before its last update has none: stop it with [[Ctrl]] + [[C]] in its window and start it again with `npm run live`.',
+      ] },
+    ],
+  },
+  {
     // Plus through Patreon (the tiers, `PLUS_TIERS`, launched 2026-12): what it costs, what it adds, what stays free, and how to log in.
     id: 'plus', title: 'Plus',
     blocks: [

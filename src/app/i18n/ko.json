@@ -3820,5 +3820,22 @@
  "Every venue, first under Venue, draws each venue's funding as a thin line in its colour, its mark where it ends, and their median as the thick line: at each time, the middle of the venues that have a rate then (a rate still accruing counted, dashed), drawn where at least half of the venues listing the coin, and two at least, have one. A median and not an average: Hyperliquid sits at the base rate most hours while the exchanges rarely do, and an average weighted by open interest mostly follows Binance. The table names the lines: point at a venue to bring its line forward, click it to hide or show its line (the median still counts every venue), or choose it under Venue to see its premium and, on Hyperliquid, who opened.": "거래소 메뉴의 첫 항목인 모든 거래소는 각 거래소의 펀딩비를 그 색의 가는 선으로, 끝나는 곳에 표시를 붙여 그리고, 그 중앙값을 굵은 선으로 그립니다. 중앙값은 각 시점에 비율이 있는 거래소들의 가운데 값이며(쌓이는 중인 비율도 포함, 파선), 해당 코인을 상장한 거래소의 절반 이상, 그리고 최소 두 곳이 비율을 가진 구간에만 그려집니다. 평균이 아닌 중앙값을 쓰는 이유는, Hyperliquid는 대부분의 시간에 기본 비율에 머무는 반면 다른 거래소는 좀처럼 그렇지 않고, 미결제약정으로 가중한 평균은 대부분 Binance를 따르기 때문입니다. 표가 각 선의 이름을 알려 줍니다. 거래소를 가리키면 그 선이 앞으로 나오고, 클릭하면 그 선을 숨기거나 다시 보입니다(중앙값은 계속 모든 거래소를 셉니다). 그 프리미엄과, Hyperliquid에서는 누가 열었는지를 보려면 '거래소'에서 그 거래소를 고르세요.",
  "Point at a row of the table, or at a line in the header's Lines menu, to bring that line forward, the others faded. Click or tap a row to hide its line or show it again: the scale then fits the lines shown, and the row stays in the table, muted, its box empty. Lines lists every line with a switch, and Show all; it reads 3/5 while some are hidden. What you hide is kept in this browser.": "표의 행이나 헤더의 '선' 메뉴에 있는 선을 가리키면 그 선이 앞으로 나오고 다른 선은 흐려집니다. 행을 클릭하거나 탭하면 그 선을 숨기거나 다시 보일 수 있습니다. 그러면 눈금이 표시된 선에 맞춰지고, 행은 흐린 색으로 빈 상자와 함께 표에 남습니다. '선'은 각 선을 스위치와 함께 나열하고 '모두 표시'도 있으며, 숨긴 선이 있는 동안 3/5처럼 표시됩니다. 숨긴 선은 이 브라우저에 저장됩니다.",
  "Show all": "모두 표시",
- "Show or hide each line; the scale fits the lines shown. Pointing at a line's row in the table or here brings it forward.": "각 선을 표시하거나 숨깁니다. 눈금은 표시된 선에 맞춰집니다. 표나 여기에서 선의 행을 가리키면 그 선이 앞으로 나옵니다."
+ "Show or hide each line; the scale fits the lines shown. Pointing at a line's row in the table or here brings it forward.": "각 선을 표시하거나 숨깁니다. 눈금은 표시된 선에 맞춰집니다. 표나 여기에서 선의 행을 가리키면 그 선이 앞으로 나옵니다.",
+ "Connect AI": "AI 연결",
+ "Let an AI app on your computer read the recorded data.": "내 컴퓨터의 AI 앱이 기록된 데이터를 읽게 합니다.",
+ "Connect your AI": "내 AI 연결하기",
+ "Run locally…": "로컬에서 실행…",
+ "Let an AI app on your computer, such as Claude Code, Codex or Gemini CLI, read what the page records and answer your questions about the market.": "Claude Code, Codex, Gemini CLI 같은 내 컴퓨터의 AI 앱이 페이지가 기록한 데이터를 읽고 시장에 관한 질문에 답하게 합니다.",
+ "It cannot read this website: the page runs inside your browser tab, out of reach of the apps on your computer.": "AI 앱은 이 웹사이트를 읽을 수 없습니다. 페이지가 브라우저 탭 안에서 실행되어 내 컴퓨터의 앱이 접근할 수 없기 때문입니다.",
+ "Your own copy of the page can be read. Its recorder keeps the last 7 days of Bitcoin and has a read-only door for AI apps on your computer; the setup prompt in Run locally ends by offering to connect your AI.": "내 페이지 사본은 읽을 수 있습니다. 그 기록기는 최근 7일간의 비트코인을 보관하며, 내 컴퓨터의 AI 앱을 위한 읽기 전용 통로를 갖추고 있습니다. 로컬에서 실행의 설정 프롬프트는 마지막에 AI 연결을 제안합니다.",
+ "The recorder that serves this page has no door for AI apps yet. It was most likely started before its last update.": "이 페이지를 제공하는 기록기에는 아직 AI 앱용 통로가 없습니다. 마지막 업데이트 전에 시작되었을 가능성이 큽니다.",
+ "Stop it with Ctrl+C in its window, start it again with {command} in its folder, then reload this page.": "기록기 창에서 Ctrl+C로 멈추고, 그 폴더에서 {command}로 다시 시작한 뒤 이 페이지를 새로 고치세요.",
+ "Still no door? Update your copy first: Run locally has the steps.": "그래도 통로가 없나요? 먼저 사본을 업데이트하세요. 방법은 로컬에서 실행에 있습니다.",
+ "AI apps on this computer, such as Claude Code, Codex or Gemini CLI, can read this recorder: what it covers, the market now, series over the last 7 days and the largest liquidations and orders. Read-only, and only on this computer.": "Claude Code, Codex, Gemini CLI 같은 이 컴퓨터의 AI 앱은 이 기록기를 읽을 수 있습니다: 기록 범위, 현재 시장, 최근 7일간의 시리즈, 가장 큰 청산과 주문. 읽기 전용이며, 이 컴퓨터에서만 가능합니다.",
+ "Address": "주소",
+ "With your AI app": "AI 앱으로",
+ "Copy this into an AI app on this computer that can add MCP servers. It checks the recorder, adds it and tells you when to start a new session.": "MCP 서버를 추가할 수 있는 이 컴퓨터의 AI 앱에 붙여 넣으세요. 기록기를 확인해 추가하고, 새 세션을 시작할 때를 알려 줍니다.",
+ "In a terminal, the line for your app:": "터미널에서, 사용하는 앱에 맞는 줄:",
+ "VS Code, Cursor and other editors: in their MCP settings, add a server reached over HTTP, named {name}, with the address above.": "VS Code, Cursor 등 편집기: MCP 설정에서 HTTP로 연결하는 서버를 추가하고, 이름은 {name}, 주소는 위의 주소로 지정하세요.",
+ "Most apps load a new server only in a new session.": "대부분의 앱은 새 서버를 새 세션에서만 불러옵니다."
 }
