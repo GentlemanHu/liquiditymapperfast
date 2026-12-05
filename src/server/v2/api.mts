@@ -526,29 +526,35 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
     const span = windowOf(url, Date.now() + tfMs, 400 * tfMs); if (!span) return sendJson(res, { error: BAD_WINDOW }, 400);
     // `usd=1`: an inverse market's own USD (the readings that kept one) in place of its coins.
     const usd = url.searchParams.get('usd') === '1';
-    oiBarsOf(id, tfMs, span.from, span.to, usd).then(
-      bars => { if (!res.destroyed) sendJson(res, { instrumentId: id, tf, ...(usd ? { usd } : {}), bars }); },
+    oiBarsOf(id, tfMs, span.from, span.to, usd, () => !closed && !res.destroyed).then(
+      bars => { if (bars && !res.destroyed) sendJson(res, { instrumentId: id, tf, ...(usd ? { usd } : {}), bars }); },
       error => { console.error('v2 /api/v2/oi failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
   };
   /**
    * One market's stored open interest bars over [from, to), read a day at a time with the event loop let go between: a month of one
    * market is 42,000 minutes, 0.5 to 0.75 s to read even with only the fields added up (`oiBarsFor`), and a page asks for each of six
    * markets as it opens; read whole with every field, they held the server's only thread for seconds (2026-12-05, `Research_Findings.md`).
-   * A day's edge is a bar's edge, so no bar is read twice, and one that were would be kept once.
+   * A day's edge is a bar's edge, so no bar is read twice, and one that were would be kept once. `open` says whether anyone still waits
+   * for the answer: once it says no, no further day is read and the answer is null (at a shutdown the store closes between two days, and
+   * a read of it would fail: "statement has been finalized", AGENTS.md).
    */
-  const readOiBars = async (id: string, from: number, to: number): Promise<StoredOiBar[]> => {
+  const readOiBars = async (id: string, from: number, to: number, open: () => boolean): Promise<StoredOiBar[] | null> => {
     const bars: StoredOiBar[] = [];
     for (let a = from; a < to;) {
       const b = Math.min(to, (Math.floor(a / DAY_MS) + 1) * DAY_MS);
       for (const bar of app.history.oiBarsFor(id, a, b)) if (!bars.length || bar.start > bars[bars.length - 1]!.start) bars.push(bar);
       a = b;
-      if (a < to) await nextTurn();
+      if (a < to) { await nextTurn(); if (!open()) return null; }
     }
     return bars.length > 300_000 ? bars.slice(0, 300_000) : bars;
   };
-  /** One market's open interest in bars of `tfMs` over [from, to): the stored history and the live samples (`usd`: an inverse market's own USD). */
-  const oiBarsOf = async (id: string, tfMs: number, from: number, to: number, usd: boolean) => {
-    const stored: OiRow[] = await readOiBars(id, from, to);
+  /**
+   * One market's open interest in bars of `tfMs` over [from, to): the stored history and the live samples (`usd`: an inverse market's own
+   * USD). Null once `open` says nobody waits for it (`readOiBars`).
+   */
+  const oiBarsOf = async (id: string, tfMs: number, from: number, to: number, usd: boolean, open: () => boolean) => {
+    const stored: OiRow[] | null = await readOiBars(id, from, to, open);
+    if (!stored) return null;
     // The live samples are held to the same window as the stored bars: one past `to` would put a bar outside what was asked for.
     const at = (s: { observationTimestamp?: unknown; sourceTimestamp?: unknown; receivedAt?: unknown }): number => Number(s.observationTimestamp ?? s.sourceTimestamp ?? s.receivedAt);
     const live = (app.state.oi ?? []).filter(s => s.instrumentId === id && at(s) >= from && at(s) < to) as OiRow[];
@@ -569,7 +575,9 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
       const series: OiSeries[] = [];
       for (const id of asked.filter(oiInstrument)) {
         const coins = !inverseOiId(id);
-        series.push({ id, coins, price: lastPrice.get(id)?.price ?? 0, bars: await oiBarsOf(id, 60_000, span.from - 120_000, span.to, !coins) });
+        const bars = await oiBarsOf(id, 60_000, span.from - 120_000, span.to, !coins, () => !closed && !res.destroyed);
+        if (!bars) return;
+        series.push({ id, coins, price: lastPrice.get(id)?.price ?? 0, bars });
       }
       if (!res.destroyed) sendJson(res, oiProfileOf(footprint, series, span.from, span.to, step));
     })().catch(error => { console.error('v2 /api/v2/oi-profile failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });

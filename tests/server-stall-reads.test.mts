@@ -165,3 +165,33 @@ test('candleBars keeps the rows listCandles keeps, and /api/v2/candles reads its
     }
   });
 });
+
+test('an open interest read in pieces stops when the server shuts down: nothing more is read from the closing store, nothing fails', async () => {
+  const { history, id, t0, end } = oiStore();
+  const app = createLocalServer({ history, quota: new QuotaLedger({ filePath: ':memory:' }), persistFixture: false });
+  const v2 = installV2(app, { dataDir: '', persist: false, liveMs: 20, heartbeatMs: 500 });
+  await new Promise<void>(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+  // Each piece holds the thread 30 ms, so the read lets the loop go after it (as a month of minutes does on the live store), and the first
+  // piece starts the shutdown in the next turn, the order main.mts closes in: the store is closed before the read's next piece.
+  const read = history.oiBarsFor.bind(history);
+  let pieces = 0, shut: Promise<void> | null = null;
+  history.oiBarsFor = (...args: Parameters<HistoryStore['oiBarsFor']>) => {
+    pieces++;
+    for (const until = performance.now() + 30; performance.now() < until;) { /* the thread held */ }
+    shut ??= new Promise<void>(resolve => setImmediate(() => { v2.close(); void app.close().then(() => resolve()); }));
+    return read(...args);
+  };
+  const errors: unknown[][] = [], error = console.error;
+  console.error = (...args: unknown[]) => { errors.push(args); };
+  try {
+    await fetch(`${base}/api/v2/oi?inst=${id}&tf=1m&from=${t0}&to=${end}`).then(response => response.text(), () => null);
+    await shut;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  } finally {
+    console.error = error;
+    if (!shut) { v2.close(); await app.close(); }
+  }
+  assert.equal(pieces, 1, 'no piece read once the shutdown began');
+  assert.deepEqual(errors.filter(args => String(args[0]).includes('/api/v2/oi')), [], 'no read of the closed store failed');
+});
