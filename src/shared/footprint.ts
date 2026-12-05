@@ -282,7 +282,7 @@ type Bins = Map<number, Cell>;
  * did), the lowest and highest row, and whether its orders are counted by price (a minute begun before they were is not: counting only the
  * orders that arrive later would give it counts that cover part of its volume).
  */
-interface MinuteSum { buy: number; sell: number; buyCoin: number; sellCoin: number; lo: number; hi: number; counted: boolean }
+export interface MinuteSum { buy: number; sell: number; buyCoin: number; sellCoin: number; lo: number; hi: number; counted: boolean }
 
 /** Coins a dollar buys in row `bin` of `step`: one over the price in its middle (none at a price of zero or below). */
 const coinsPerUsd = (bin: number, step: number): number => { const mid = (bin + 0.5) * step; return mid > 0 ? 1 / mid : 0; };
@@ -326,11 +326,18 @@ function nearestCell(bins: Bins, bin: number): Cell | undefined {
   return best;
 }
 
-/** One recorded minute of one instrument as it is stored. */
-export interface FootprintMinuteRow { inst: string; t: number; step: number; bins: StoredBin[]; stats: TradeStats | null }
+/**
+ * One recorded minute of one instrument as it is stored. `sum`: the minute's sums as the store kept them beside its rows (`storedSum`), given
+ * by `load` for a minute before its `hotFrom` instead of the rows, which are then left unread (`bins` empty).
+ */
+export interface FootprintMinuteRow { inst: string; t: number; step: number; bins: StoredBin[]; stats: TradeStats | null; sum?: MinuteSum }
 /** Where recorded minutes outlive the process (SQLite on the server, IndexedDB in the browser); loading is synchronous, saving may be queued. */
 export interface FootprintStore {
-  load(since: number): Iterable<FootprintMinuteRow>;
+  /**
+   * The minutes since `since`. One before `hotFrom` (a minute whose rows the recorder does not hold in memory) may come with the sums the
+   * store kept for it instead of its rows: the server's start then reads a week of older minutes without parsing their rows (2026-12-05).
+   */
+  load(since: number, hotFrom?: number): Iterable<FootprintMinuteRow>;
   save(rows: FootprintMinuteRow[], expireBefore: number): void;
   close(): void;
   /**
@@ -339,6 +346,9 @@ export interface FootprintStore {
    */
   range?(inst: string, from: number, to: number): FootprintMinuteRow[];
 }
+
+/** The sums the recorder works out from a stored minute's rows as `load` gives them: what a store keeps beside the rows (`FootprintMinuteRow.sum`). */
+export function storedSum(row: FootprintMinuteRow): MinuteSum { const { bins, counted } = binsOfRow(row); return sumOf(bins, counted, row.step); }
 
 /** A stored minute's rows as held: five numbers a row in a minute that counts orders by price, else three (the counts then zero). */
 function binsOfRow(row: FootprintMinuteRow): { bins: Bins; counted: boolean } {
@@ -399,7 +409,7 @@ export class FootprintRecorder {
     const start = now();
     this.#cutoff = start - retentionMs;
     if (this.#cold) this.#hotFrom = Math.floor((start - memoryMs) / MINUTE) * MINUTE;
-    this.loading = store ? new Loading(store.load(this.#cutoff), row => this.#takeRow(row)) : null;
+    this.loading = store ? new Loading(store.load(this.#cutoff, this.#hotFrom), row => this.#takeRow(row)) : null;
     if (!defer) this.loading?.finish();
   }
 
@@ -409,6 +419,8 @@ export class FootprintRecorder {
     // Statistics of an older version counted fills, not orders: such a minute is kept as one recorded without statistics.
     const stats = current(row.stats);
     if (stats) this.#minuteStats(row.inst).set(row.t, stats);
+    // An older minute's rows stay in the store (they are read back when a question reaches them): the sums it kept are all that is held.
+    if (row.sum && row.t < this.#hotFrom) { this.#minuteSums(row.inst).set(row.t, row.sum); return; }
     const { bins, counted } = binsOfRow(row);
     if (row.t >= this.#hotFrom) this.#minute(row.inst).set(row.t, bins);
     this.#minuteSums(row.inst).set(row.t, sumOf(bins, counted, row.step));

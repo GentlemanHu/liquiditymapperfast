@@ -80,6 +80,12 @@ const OI_PAGE = 1_440;
 const nextTurn = (): Promise<void> => new Promise<void>(resolve => setImmediate(resolve));
 /** The stretch of prints one turn of the event loop fills the footprint's lists from (see `fillLists` below). */
 const FILL_STEP_MS = 10 * 60_000;
+/**
+ * The footprint's sums of the minutes stored without them (`FootprintRecorder.fillSums`) are kept from this long after the start, this long
+ * a turn with as long a pause after it, so the server's own work keeps most of the thread: the first start of the build that keeps them
+ * has a week of minutes to do, once.
+ */
+const SUMS_FILL_AFTER_MS = 10_000, SUMS_FILL_TURN_MS = 25;
 /** The most flow history one request may ask for: what the recorder keeps in memory, and a few thousand seconds per instrument cost 8 bytes each. */
 const MAX_FLOW_SPAN_MS = 36 * 3_600_000, MAX_FLOW_INSTRUMENTS = 40;
 /** The most a minute-totals request may span: everything the store keeps (a week), at 20 bytes a minute per instrument. */
@@ -962,6 +968,22 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       setImmediate(turn);
     }
   }
+  // The footprint's sums of the minutes stored without them, a little at a time once the server is up: the next start reads those minutes
+  // from their sums instead of their rows.
+  let sumsFill: NodeJS.Timeout | null = null;
+  if (persist) {
+    let began = 0;
+    const fillSums = (): void => {
+      sumsFill = null;
+      if (closed) return;
+      began ||= performance.now();
+      let more: boolean;
+      try { more = footprint.fillSums(SUMS_FILL_TURN_MS); } catch (error) { console.error('footprint: the sums of stored minutes could not be kept:', error); return; }
+      if (more) { sumsFill = setTimeout(fillSums, SUMS_FILL_TURN_MS); sumsFill.unref(); }
+      else if (footprint.sumsFilled) console.log(`footprint: sums kept for ${footprint.sumsFilled} stored minutes in ${((performance.now() - began) / 1000).toFixed(1)} s`);
+    };
+    sumsFill = setTimeout(fillSums, SUMS_FILL_AFTER_MS); sumsFill.unref();
+  }
 
   return {
     recorder, footprint, prints, liquidations, flow, absorption, extra,
@@ -1011,7 +1033,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     close() {
       closed = true;
       lsLag?.disable();
-      clearInterval(loop); clearTimeout(absorptionWarm); clearTimeout(ltWarm); syncFar([]); fullDepth.close(); oiSampler?.close(); coins?.close(); (app.server as Server).off('upgrade', onUpgrade);
+      clearInterval(loop); clearTimeout(absorptionWarm); clearTimeout(ltWarm); if (sumsFill) clearTimeout(sumsFill); syncFar([]); fullDepth.close(); oiSampler?.close(); coins?.close(); (app.server as Server).off('upgrade', onUpgrade);
       for (const client of wss.clients) client.terminate();
       // Each part gets its turn even when one of them fails, so what can still be written is (the open minutes and the open orders are written here).
       for (const part of [() => takeOrders(true), () => recorder.flush(), () => store?.close(), () => lsStore?.close(), () => footprint.close(), () => coverage.close(), () => prints.close(), () => liquidations.close(), () => flow.close(), () => absorption.close(), () => flowSources.close(), () => extra.close()]) {
