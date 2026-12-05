@@ -1,6 +1,7 @@
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { guardRequest, guardUpgrade } from '../request-guard.mts';
+import { slow } from './slow-log.mts';
 
 /**
  * The server's start, answering while it reads its recordings (`installV2Async` in api.mts). Read in one go, a week of recordings held the
@@ -25,18 +26,21 @@ export interface LoadSteps { step(more: () => boolean): boolean }
 
 /**
  * Takes each loading's rows in turn, letting the event loop go about every `turnMs`, and answers how long each took (ms, null for none).
- * Rejects with the signal's reason once it is aborted, between two turns.
+ * Rejects with the signal's reason once it is aborted, between two turns. A turn that runs long is logged under its loading's name
+ * (`names`, `SLOW_LOG`).
  */
-export async function loadInTurns(loadings: readonly (LoadSteps | null)[], signal?: AbortSignal, turnMs = LOAD_TURN_MS): Promise<(number | null)[]> {
+export async function loadInTurns(loadings: readonly (LoadSteps | null)[], signal?: AbortSignal, turnMs = LOAD_TURN_MS, names: readonly string[] = []): Promise<(number | null)[]> {
   const took: (number | null)[] = [];
-  for (const loading of loadings) {
+  for (const [i, loading] of loadings.entries()) {
     if (!loading) { took.push(null); continue; }
     const began = performance.now();
     for (;;) {
       signal?.throwIfAborted();
-      const end = performance.now() + turnMs;
+      const t0 = performance.now(), end = t0 + turnMs;
       let n = 0;
-      if (loading.step(() => (++n & 31) !== 0 || performance.now() < end)) break;
+      const done = loading.step(() => (++n & 31) !== 0 || performance.now() < end);
+      slow.slice(`start ${names[i] ?? i}`, t0, { rows: n });
+      if (done) break;
       await nextTurn();
     }
     took.push(performance.now() - began);

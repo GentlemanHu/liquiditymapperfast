@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { commit } from './slow-log.mts';
 import { FootprintRecorder as FootprintCore, parseStats, statsText, storedSum, type FootprintMinuteRow, type FootprintStore, type MinuteSum, type StoredBin } from '../../shared/footprint.ts';
 import { HOT_MS, RETENTION_MS } from '../../shared/recorder.ts';
 import { PruneClock, pruneSql } from './prune.mts';
@@ -119,7 +120,7 @@ export class SqliteFootprintStore implements FootprintStore {
             this.#keepSum.run(row.inst, row.t, encodeSum(storedSum({ inst: row.inst, t: row.t, step: row.step, bins, stats: null })), row.stats);
             this.filled++;
           }
-          db.exec('COMMIT');
+          commit(db, 'footprint sums');
         } catch (error) { db.exec('ROLLBACK'); throw error; }
       }
       this.#filledTo = last;
@@ -139,7 +140,7 @@ export class SqliteFootprintStore implements FootprintStore {
         this.#keepSum.run(row.inst, row.t, encodeSum(storedSum({ ...row, bins: JSON.parse(text) as StoredBin[] })), stats);
       }
       if (prune) { this.#prune.run(expireBefore); this.#pruneSums.run(expireBefore); }
-      db.exec('COMMIT');
+      commit(db, 'footprint');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
     if (prune) this.#pruned.done(expireBefore);
   }

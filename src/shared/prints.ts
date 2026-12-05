@@ -21,6 +21,15 @@ const RETENTION_MS = 7 * 24 * 3_600_000;
 /** Newest prints held in memory (older ones stay in SQLite). */
 const MEMORY_MAX = 20_000;
 const SEEN_MAX = 30_000;
+const HOUR = 3_600_000;
+/** How long `queryPaced` reads the store before it lets other work run (ms). */
+const PACED_TURN_MS = 20;
+/** The longest window `queryPaced` reads an hour at a time (the routes ask at most eight days); a longer one is read as `query` reads it. */
+const PACED_MAX_MS = 9 * 24 * HOUR;
+const immediate = (globalThis as { setImmediate?: (run: () => void) => unknown }).setImmediate;
+const nextTurn = (): Promise<void> => new Promise<void>(resolve => { if (immediate) immediate(resolve); else setTimeout(resolve, 0); });
+/** The order the largest prints are kept in (`largestPrints`): the larger first, and between equal sizes the newer. */
+const largerFirst = (a: Print, b: Print): number => b.usd - a.usd || b.t - a.t;
 
 /** Where large trades outlive the process (SQLite on the server, IndexedDB in the browser); loading is synchronous, saving may be queued. */
 export interface PrintStore {
@@ -46,7 +55,7 @@ export interface PrintStore {
  */
 export function largestPrints(prints: readonly Print[], limit: number): Print[] {
   if (prints.length <= limit) return [...prints];
-  const kept = new Set([...prints].sort((a, b) => b.usd - a.usd || b.t - a.t).slice(0, limit));
+  const kept = new Set([...prints].sort(largerFirst).slice(0, limit));
   return prints.filter(p => kept.has(p));
 }
 
@@ -140,6 +149,38 @@ export class PrintStream {
     }
     for (const p of this.#recent) if (p.t >= from && p.t < to && p.usd >= minUsd) out.push(p);
     return largestPrints(out, limit);
+  }
+
+  /**
+   * `query`'s answer, with the store read an hour at a time and other work let run between turns (`pause`): eight days of a busy store read in
+   * one go held a server's loop 2 s, and every answer it owed waited (2026-12-05). Memory's part is taken first, as `query` takes it, so prints
+   * memory lets go of while the store reads are neither lost nor counted twice. The hours are read newest first, each from the smallest print
+   * of the `limit` largest found so far once there are that many (no smaller one can be kept), so most hours hand over few rows. Between
+   * prints of the same size and time, the one kept at the limit may be another.
+   */
+  async queryPaced(from: number, to: number, minUsd = this.floorUsd, limit = PRINTS_PER_ANSWER, pause: () => Promise<void> = nextTurn): Promise<Print[]> {
+    const entered = performance.now(), store = this.#store, memoryStart = this.#recent[0]?.t ?? Infinity, end = Math.min(to, memoryStart + 1);
+    if (!store?.query || from > memoryStart || !(end - from <= PACED_MAX_MS) || !(limit >= 1)) return this.query(from, to, minUsd, limit);
+    const kept = new Set<string>(), recent: Print[] = [];
+    for (const p of this.#recent) { if (p.t > memoryStart) break; kept.add(`${p.id}|${p.t}|${p.price}|${p.usd}`); }
+    for (const p of this.#recent) if (p.t >= from && p.t < to && p.usd >= minUsd) recent.push(p);
+    // Each stored print's place in the store's answers (an hour's in time order, then the hour before): prints of one time keep it.
+    const order = new Map<Print, number>();
+    // No stored print smaller than the `limit` largest memory holds of the window can be kept: the floor starts there when memory has that many.
+    let stored: Print[] = [], floor = recent.length >= limit ? Math.max(minUsd, recent.map(p => p.usd).sort((a, b) => b - a)[limit - 1]!) : minUsd, turn = entered;
+    for (let hourEnd = end; hourEnd > from;) {
+      const hourFrom = Math.max(from, (Math.ceil(hourEnd / HOUR) - 1) * HOUR);
+      for (const p of store.query(hourFrom, hourEnd, floor, limit)) if (!kept.has(`${p.id}|${p.t}|${p.price}|${p.usd}`)) { order.set(p, order.size); stored.push(p); }
+      // Cut once twice as many are held, so the hours do not each sort what is held; the prints let go leave `order` too.
+      if (stored.length >= 2 * limit) {
+        stored.sort(largerFirst);
+        for (let i = limit; i < stored.length; i++) order.delete(stored[i]!);
+        stored.length = limit; floor = Math.max(minUsd, stored[limit - 1]!.usd);
+      }
+      hourEnd = hourFrom;
+      if (hourEnd > from && performance.now() - turn > PACED_TURN_MS) { await pause(); turn = performance.now(); }
+    }
+    return largestPrints([...stored.sort((a, b) => a.t - b.t || order.get(a)! - order.get(b)!), ...recent], limit);
   }
 
   /**

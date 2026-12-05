@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { commit } from './slow-log.mts';
 import { TradeCoverage as CoverageCore, type CoverageRow, type CoverageStore, type SeamTrade, type SpanKind } from '../../shared/coverage.ts';
 import { RETENTION_MS } from '../../shared/recorder.ts';
 
@@ -37,7 +38,7 @@ export class SqliteCoverageStore implements CoverageStore {
     try {
       for (const r of rows) put.run(r.inst, r.metric, r.from, r.to, r.kind, r.first?.id ?? null, r.first?.t ?? null, r.last?.id ?? null, r.last?.t ?? null);
       db.prepare('DELETE FROM coverage WHERE t1 < ?').run(expireBefore);
-      db.exec('COMMIT');
+      commit(db, 'coverage');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }
   close(): void { this.#db.close(); }

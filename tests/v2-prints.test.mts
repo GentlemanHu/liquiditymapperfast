@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { PRINT_FLOOR_USD, PrintStream, toWire } from '../src/server/v2/prints.mts';
+import { PrintStream as SharedPrintStream, type Print, type PrintStore } from '../src/shared/prints.ts';
 
 const MIN = 60_000, T0 = 1_800_000_000_000;
 const trade = (tradeId: string, side: string, usd: number, t: number, instrumentId = 'x:BTC') => ({ instrumentId, tradeId, side, price: 85_000, notionalUsd: usd, sourceTimestamp: t });
@@ -55,4 +56,80 @@ test('prints survive a restart, older ones come from the database, and expired o
     assert.equal(again.ingest([trade('d', 'buy', 400_000, T0)]).length, 1, 'a genuinely new one is not');
     again.close();
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+/** A store that answers as the server's SQLite store does (`ORDER BY usd DESC, t DESC, rowid DESC LIMIT`, then back in time order), and counts its reads. */
+function sqliteLike(rows: readonly Print[], memory: readonly Print[], onRead: (from: number, to: number, minUsd: number) => void = () => {}): PrintStore {
+  const held = rows.map((p, r) => ({ p, r }));
+  return {
+    load: () => memory.map(p => ({ ...p })),
+    save: () => {},
+    query(from, to, minUsd, limit) {
+      onRead(from, to, minUsd);
+      return held.filter(({ p }) => p.t >= from && p.t < to && p.usd >= minUsd).sort((a, b) => b.p.usd - a.p.usd || b.p.t - a.p.t || b.r - a.r).slice(0, limit)
+        .sort((a, b) => a.p.t - b.p.t || a.r - b.r).map(({ p }) => ({ ...p }));
+    },
+    close: () => {},
+  };
+}
+
+test('a paced question gives what one read gives, the store read an hour at a time from the smallest print that can still be kept', async () => {
+  // Thirty hours of prints, each its own size (so which are kept at a limit is never a tie) and many sharing a millisecond; memory holds the
+  // newest, some of the millisecond it begins at among them and some not (the store answers those).
+  let seed = 11; const random = (): number => { seed = (seed * 16_807) % 2_147_483_647; return seed / 2_147_483_647; };
+  const sizes = Array.from({ length: 6_000 }, (_, i) => PRINT_FLOOR_USD + 13 * i).sort(() => random() - 0.5);
+  const rows: Print[] = sizes.map((usd, i) => ({ t: T0 + Math.floor(random() * 30 * 60) * MIN / 60 * (i % 7 === 0 ? 0 : 1) + Math.floor(random() * 30) * 60 * MIN, id: i % 3 ? 'x:BTC' : 'y:BTC', side: (i % 2 ? 'buy' : 'sell') as Print['side'], price: 85_000 + i, usd }))
+    .sort((a, b) => a.t - b.t);
+  const boundary = rows[rows.length - 400]!.t, sameMs = rows.filter(p => p.t === boundary);
+  const memory = [...sameMs.slice(Math.floor(sameMs.length / 2)), ...rows.filter(p => p.t > boundary)];
+  const stream = new SharedPrintStream(sqliteLike(rows, memory), () => T0 + 31 * 60 * MIN, 7 * 24 * 60 * MIN);
+  const cases: [number, number, number, number][] = [[T0, T0 + 31 * 60 * MIN, PRINT_FLOOR_USD, 5_000], [T0 - 60 * MIN, T0 + 40 * 60 * MIN, PRINT_FLOOR_USD, 100], [boundary - 60 * MIN, boundary + 1, PRINT_FLOOR_USD, 50], [boundary, boundary + 60 * MIN, 50_000, 7]];
+  for (let i = 0; i < 30; i++) {
+    const from = T0 + Math.floor(random() * 32 * 60) * MIN - 60 * MIN, to = from + Math.ceil(random() * 32 * 60) * MIN;
+    cases.push([from, to, PRINT_FLOOR_USD + Math.floor(random() * 40_000), [1, 9, 120, 1_500, 5_000][i % 5]!]);
+  }
+  for (const [from, to, min, limit] of cases) {
+    const pauses: number[] = [];
+    const paced = await stream.queryPaced(from, to, min, limit, async () => { pauses.push(1); });
+    assert.deepEqual(paced, stream.query(from, to, min, limit), `[${from - T0}, ${to - T0}) from ${min} at ${limit}`);
+  }
+});
+
+test('a paced question lets other work run while the store reads, and prints arriving meanwhile do not change its answer', async () => {
+  const spin = (ms: number): void => { const end = performance.now() + ms; while (performance.now() < end) { /* a slow read */ } };
+  const rows: Print[] = Array.from({ length: 400 }, (_, i) => ({ t: T0 + i * 3 * MIN, id: 'x:BTC', side: 'buy', price: 85_000, usd: PRINT_FLOOR_USD + 17 * ((i * 7_919) % 2_000) }));
+  const reads: [number, number][] = [];
+  const stream = new SharedPrintStream(sqliteLike(rows, rows.slice(-40), (from, to) => { reads.push([from, to]); spin(25); }), () => T0 + 1_200 * MIN);
+  const want = stream.query(T0, T0 + 1_200 * MIN, PRINT_FLOOR_USD, 100);
+  reads.length = 0;
+  let pauses = 0, n = 0;
+  const paced = await stream.queryPaced(T0, T0 + 1_200 * MIN, PRINT_FLOOR_USD, 100, async () => {
+    pauses++;
+    // Memory takes new prints meanwhile; none is in the window asked.
+    stream.ingest([{ instrumentId: 'x:BTC', tradeId: `late-${n++}`, side: 'sell', price: 85_000, notionalUsd: 9e9, sourceTimestamp: T0 + 2_000 * MIN }]);
+  });
+  assert.deepEqual(paced, want);
+  assert.ok(pauses >= reads.length - 1 && pauses > 0, `${pauses} turns for ${reads.length} hours`);
+  // The hours newest first, each a whole hour of the clock but the ends.
+  assert.ok(reads.every(([from, to], i) => to - from <= 60 * MIN && (i === 0 || to === reads[i - 1]![0])));
+  assert.equal(reads.at(-1)![0], T0);
+  // A window longer than any the routes pass is read as `query` reads it.
+  reads.length = 0;
+  assert.deepEqual(await stream.queryPaced(0, T0 + 1_200 * MIN, PRINT_FLOOR_USD, 100), stream.query(0, T0 + 1_200 * MIN, PRINT_FLOOR_USD, 100));
+  assert.equal(reads.length, 2, 'one read each');
+});
+
+test('a paced question reads the store from the smallest print memory alone would keep, when memory holds as many as asked', async () => {
+  const rows: Print[] = Array.from({ length: 400 }, (_, i) => ({ t: T0 + i * 3 * MIN, id: 'x:BTC', side: 'buy', price: 85_000, usd: PRINT_FLOOR_USD + 17 * ((i * 7_919) % 2_000) }));
+  const memory = rows.slice(-40), floors: number[] = [], top = memory.map(p => p.usd).sort((a, b) => b - a);
+  const stream = new SharedPrintStream(sqliteLike(rows, memory, (_from, _to, minUsd) => { floors.push(minUsd); }), () => T0 + 1_200 * MIN);
+  // Memory holds 40 prints of the window, five of them from top[4] up: as many as asked or more, the first hour is read from the smallest of
+  // memory's that would be kept; fewer, from the question's own size.
+  const cases: [number, number, number][] = [[PRINT_FLOOR_USD, 10, top[9]!], [PRINT_FLOOR_USD, 100, PRINT_FLOOR_USD], [top[4]! - 1, 3, top[2]!], [top[4]! - 1, 6, top[4]! - 1]];
+  for (const [min, limit, first] of cases) {
+    const want = stream.query(T0, T0 + 1_200 * MIN, min, limit);
+    floors.length = 0;
+    assert.deepEqual(await stream.queryPaced(T0, T0 + 1_200 * MIN, min, limit), want, `from ${min} at ${limit}`);
+    assert.equal(floors[0], first, `the first hour from ${min} at ${limit}`);
+  }
 });

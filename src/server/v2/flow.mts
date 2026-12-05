@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { commit } from './slow-log.mts';
 import { FlowRecorder as FlowCore, type FlowMinuteRow, type FlowStore } from '../../shared/flow.ts';
 import { PruneClock, pruneSql } from './prune.mts';
 
@@ -51,7 +52,7 @@ export class SqliteFlowStore implements FlowStore {
         insert.run(row.inst, row.t, data);
       }
       if (prune) this.#prune.run(expireBefore);
-      db.exec('COMMIT');
+      commit(db, 'flow');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
     if (prune) this.#pruned.done(expireBefore);
   }

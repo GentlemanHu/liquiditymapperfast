@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { commit } from './slow-log.mts';
 import { PrintStream as PrintCore, spanOf, type Print, type PrintStore } from '../../shared/prints.ts';
 import type { SummedPrint } from '../../shared/print-sums.ts';
 
@@ -57,7 +58,7 @@ export class SqlitePrintStore implements PrintStore {
     try {
       for (const p of rows) insert.run(p.t, p.id, p.side, p.price, p.usd, p.lo ?? null, p.hi ?? null, p.n ?? null);
       db.prepare('DELETE FROM prints WHERE t < ?').run(expireBefore);
-      db.exec('COMMIT');
+      commit(db, 'prints');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }
   close(): void { this.#db.close(); }
