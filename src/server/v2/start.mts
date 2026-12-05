@@ -51,7 +51,15 @@ export interface GateTarget { handle(req: IncomingMessage, res: ServerResponse):
 interface HeldRequest { req: IncomingMessage; res: ServerResponse; timer: NodeJS.Timeout; gone: boolean }
 interface HeldSocket { req: IncomingMessage; socket: Duplex; head: Buffer; timer: NodeJS.Timeout; gone: boolean }
 
-const pathOf = (req: IncomingMessage): string => new URL(req.url ?? '/', 'http://localhost').pathname;
+/**
+ * A request's address, or null where its target is no URL (`//`, which `new URL` refuses): thrown out of a request or upgrade listener, that
+ * ended the process, so a browser asked for `http://127.0.0.1:8787//` stopped the server (2026-12-05).
+ */
+export function requestUrl(req: IncomingMessage): URL | null {
+  try { return new URL(req.url ?? '/', 'http://localhost'); } catch { return null; }
+}
+/** A request's path: '' where it has none (`requestUrl`), which no route of the data plane's is, so the legacy routes answer it. */
+const pathOf = (req: IncomingMessage): string => requestUrl(req)?.pathname ?? '';
 
 function unavailable(res: ServerResponse, why: string): void {
   if (res.headersSent || res.writableEnded) return;

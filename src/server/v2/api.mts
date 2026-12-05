@@ -39,7 +39,7 @@ import { ExtraVenues, RECOMMENDED_EXTRA_VENUES } from './venues.mts';
 import { CoinList } from './coin-list.mts';
 import { guardRequest, guardUpgrade } from '../request-guard.mts';
 import { sendVerdict, type FrameKind } from './backpressure.mts';
-import { StartGate, loadInTurns } from './start.mts';
+import { StartGate, loadInTurns, requestUrl } from './start.mts';
 import { TIMEFRAMES, aggregateCandles, aggregateOi, quoteRows, timeframeMs, withLiveOi, type CandleRow, type OiRow } from './series.mts';
 import { FullDepthBooks, ownedMarket, type FullDepthSpec } from './full-depth.mts';
 import type { BookConnector, Market } from '../../shared/connector.ts';
@@ -484,7 +484,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
 
   const onUpgrade = (req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => {
     if (!guardUpgrade(req, socket)) return;
-    if (new URL(req.url ?? '/', 'http://localhost').pathname !== '/api/v2/ws') return;
+    if (requestUrl(req)?.pathname !== '/api/v2/ws') return;
     wss.handleUpgrade(req, socket, head, client => {
       client.on('error', () => client.terminate());
       // What a page says on the socket: whether it draws the trade dust (an older page says nothing and is never sent it), long/short
@@ -992,7 +992,9 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     setFullDepthSource(read) { fullDepthSource = read; syncFullDepth(); },
     ownedBookStates() { return fullDepth.states(Date.now()); },
     handle(req, res) {
-      const url = new URL(req.url ?? '/', 'http://localhost');
+      // A target that is no URL is left to the legacy routes, which answer it (`requestUrl`).
+      const url = requestUrl(req);
+      if (!url) return false;
       // A route that fails answers 500 and the server goes on: an exception out of a request listener ends the process.
       try {
         if (req.method === 'POST' && url.pathname === '/api/v2/venues') { venuesSet(req, res); return true; }

@@ -14,7 +14,7 @@ import { FootprintRecorder, SqliteFootprintStore } from '../src/server/v2/footpr
 import { PrintStream, SqlitePrintStore } from '../src/server/v2/prints.mts';
 import { DepthRecorder, HOT_MS } from '../src/server/v2/recorder.mts';
 import { StartGate, loadInTurns, type LoadSteps } from '../src/server/v2/start.mts';
-import { installV2Async } from '../src/server/v2/api.mts';
+import { installV2, installV2Async } from '../src/server/v2/api.mts';
 import { createLocalServer } from '../src/server/http.mts';
 import { HistoryStore } from '../src/server/history.mts';
 import { QuotaLedger } from '../src/core/quota.mts';
@@ -388,5 +388,60 @@ test('a start stopped while it reads its recordings rejects, refuses the data pl
   } finally {
     await app.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** A raw request on its own connection: its status line, as soon as it comes, or '' where none came within `waitMs` (an upgrade no listener takes). */
+function rawStatus(port: number, head: string, waitMs = 2_000): Promise<string> {
+  return new Promise(resolve => {
+    let out = '';
+    const socket = net.connect(port, '127.0.0.1', () => socket.write(`${head}\r\nHost: 127.0.0.1:${port}\r\n\r\n`));
+    const done = (): void => { clearTimeout(timer); socket.destroy(); resolve(out.split('\r\n')[0] ?? ''); };
+    const timer = setTimeout(done, waitMs);
+    socket.on('data', chunk => { out += String(chunk); if (out.includes('\r\n')) done(); });
+    socket.on('close', done);
+    socket.on('error', done);
+  });
+}
+const NO_URL = ['GET // HTTP/1.1', 'GET /// HTTP/1.1', 'GET //a:b@ HTTP/1.1'];
+const NO_URL_SOCKET = 'GET // HTTP/1.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==';
+
+test('a request whose target is no URL is answered and the server goes on, while the recordings are read and after', async () => {
+  // The gate alone, before the recordings are read: the legacy routes answer it.
+  const server = http.createServer((req, res) => { res.end(`legacy ${req.url}`); });
+  const gate = new StartGate(server, { holdMs: 10_000 });
+  // A handshake no listener takes stays open on the server's side (as it always did), so the test closes what it opened.
+  const opened = new Set<net.Socket>();
+  server.on('connection', socket => opened.add(socket));
+  await listen(server);
+  const gatePort = (server.address() as AddressInfo).port;
+  try {
+    for (const head of NO_URL) assert.equal(await rawStatus(gatePort, head), 'HTTP/1.1 200 OK', `${head} while the recordings are read`);
+    assert.equal(await rawStatus(gatePort, NO_URL_SOCKET, 300), '', 'a handshake that is no URL is no one else\'s, and harms nothing');
+    assert.equal((await reply(`http://127.0.0.1:${gatePort}/api/v2/ready`)).status, 200);
+  } finally {
+    gate.close();
+    for (const socket of opened) socket.destroy();
+    await stopServer(server);
+  }
+  // A server whose recordings are read, either way it reads them.
+  for (const start of ['in turns', 'in one go'] as const) {
+    const { dir } = fixture();
+    const app = localServer();
+    const appOpened = new Set<net.Socket>();
+    app.server.on('connection', socket => appOpened.add(socket));
+    await new Promise<void>(resolve => app.server.listen(0, '127.0.0.1', resolve));
+    const port = (app.server.address() as AddressInfo).port;
+    const v2 = start === 'in turns' ? await installV2Async(app, { dataDir: dir, persist: false }) : installV2(app, { dataDir: dir, persist: false });
+    try {
+      for (const head of NO_URL) assert.match(await rawStatus(port, head), /^HTTP\/1\.1 \d{3} /, `${head}, read ${start}`);
+      assert.equal(await rawStatus(port, NO_URL_SOCKET, 300), '', `a handshake that is no URL, read ${start}`);
+      assert.deepEqual(JSON.parse((await reply(`http://127.0.0.1:${port}/api/v2/ready`)).body), { ready: true }, `still answering, read ${start}`);
+    } finally {
+      v2.close();
+      for (const socket of appOpened) socket.destroy();
+      await app.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 });
