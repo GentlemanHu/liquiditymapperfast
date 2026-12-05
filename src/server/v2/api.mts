@@ -5,6 +5,7 @@ import os from 'node:os';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { createLocalServer } from '../http.mts';
+import type { StoredOiBar } from '../history.mts';
 import { MAX_CROSSED_BP, crossedByBp, valueBook, withFar, type ValuedBook } from './levels.mts';
 import { FAR_STALE_MS, FarPoller, farSource, freshFar, type FarBook } from '../../shared/far-book.ts';
 import { OiSampler, oiHistoryWriter } from './oi-sampler.mts';
@@ -67,6 +68,9 @@ const LT_SLICE_MS = 24 * 3_600_000;
  * restarted server, 2026-10-25), and one that answers from what memory and the kept hours hold needs only a few milliseconds a market.
  */
 const LT_TURN_MS = 60;
+const DAY_MS = 86_400_000;
+/** The rest of the event loop's work (sockets, timers) goes before the next piece of a long read. */
+const nextTurn = (): Promise<void> => new Promise<void>(resolve => setImmediate(resolve));
 /** The stretch of prints one turn of the event loop fills the footprint's lists from (see `fillLists` below). */
 const FILL_STEP_MS = 10 * 60_000;
 /** The most flow history one request may ask for: what the recorder keeps in memory, and a few thousand seconds per instrument cost 8 bytes each. */
@@ -501,15 +505,20 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
       const held = byStart.get(row.start);
       if (!held || !(Number(held.receivedAt) > Number(row.receivedAt))) byStart.set(row.start, row);
     };
-    let cursor = from;
-    for (let page = 0; page < 12; page++) {
-      const got = app.history.listCandles(id, { interval: '1m', from: cursor, to, limit: 5_000 }) as CandleRow[];
-      for (const row of got) take(row);
-      if (got.length < 5_000) break;
-      cursor = got[got.length - 1]!.start + 1;
-    }
-    for (const row of app.state.candles?.[id] ?? []) if (row.start >= from && row.start < to) take(row as unknown as CandleRow);
-    sendJson(res, { instrumentId: id, tf, candles: aggregateCandles(byStart.values(), tfMs) });
+    // A page of 5,000 minutes at a time, with the event loop let go between: a chart's question reads tens of thousands (`candleBars`).
+    void (async () => {
+      let cursor = from;
+      for (let page = 0; page < 12; page++) {
+        if (closed || res.destroyed) return;
+        const got = app.history.candleBars(id, '1m', cursor, to, 5_000);
+        for (const row of got) take(row);
+        if (got.length < 5_000) break;
+        cursor = got[got.length - 1]!.start + 1;
+        await nextTurn();
+      }
+      for (const row of app.state.candles?.[id] ?? []) if (row.start >= from && row.start < to) take(row as unknown as CandleRow);
+      if (!res.destroyed) sendJson(res, { instrumentId: id, tf, candles: aggregateCandles(byStart.values(), tfMs) });
+    })().catch(error => { console.error('v2 /api/v2/candles failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
   };
   const oi = (url: URL, res: ServerResponse) => {
     const id = url.searchParams.get('inst') ?? ''; const tf = url.searchParams.get('tf') ?? '1h'; const tfMs = timeframeMs(tf);
@@ -517,11 +526,29 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
     const span = windowOf(url, Date.now() + tfMs, 400 * tfMs); if (!span) return sendJson(res, { error: BAD_WINDOW }, 400);
     // `usd=1`: an inverse market's own USD (the readings that kept one) in place of its coins.
     const usd = url.searchParams.get('usd') === '1';
-    sendJson(res, { instrumentId: id, tf, ...(usd ? { usd } : {}), bars: oiBarsOf(id, tfMs, span.from, span.to, usd) });
+    oiBarsOf(id, tfMs, span.from, span.to, usd).then(
+      bars => { if (!res.destroyed) sendJson(res, { instrumentId: id, tf, ...(usd ? { usd } : {}), bars }); },
+      error => { console.error('v2 /api/v2/oi failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
+  };
+  /**
+   * One market's stored open interest bars over [from, to), read a day at a time with the event loop let go between: a month of one
+   * market is 42,000 minutes, 0.5 to 0.75 s to read even with only the fields added up (`oiBarsFor`), and a page asks for each of six
+   * markets as it opens; read whole with every field, they held the server's only thread for seconds (2026-12-05, `Research_Findings.md`).
+   * A day's edge is a bar's edge, so no bar is read twice, and one that were would be kept once.
+   */
+  const readOiBars = async (id: string, from: number, to: number): Promise<StoredOiBar[]> => {
+    const bars: StoredOiBar[] = [];
+    for (let a = from; a < to;) {
+      const b = Math.min(to, (Math.floor(a / DAY_MS) + 1) * DAY_MS);
+      for (const bar of app.history.oiBarsFor(id, a, b)) if (!bars.length || bar.start > bars[bars.length - 1]!.start) bars.push(bar);
+      a = b;
+      if (a < to) await nextTurn();
+    }
+    return bars.length > 300_000 ? bars.slice(0, 300_000) : bars;
   };
   /** One market's open interest in bars of `tfMs` over [from, to): the stored history and the live samples (`usd`: an inverse market's own USD). */
-  const oiBarsOf = (id: string, tfMs: number, from: number, to: number, usd: boolean) => {
-    const stored = app.history.listOi(id, { from, to, limit: 300_000 }) as OiRow[];
+  const oiBarsOf = async (id: string, tfMs: number, from: number, to: number, usd: boolean) => {
+    const stored: OiRow[] = await readOiBars(id, from, to);
     // The live samples are held to the same window as the stored bars: one past `to` would put a bar outside what was asked for.
     const at = (s: { observationTimestamp?: unknown; sourceTimestamp?: unknown; receivedAt?: unknown }): number => Number(s.observationTimestamp ?? s.sourceTimestamp ?? s.receivedAt);
     const live = (app.state.oi ?? []).filter(s => s.instrumentId === id && at(s) >= from && at(s) < to) as OiRow[];
@@ -538,11 +565,14 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
     if (span.to - span.from > MAX_COLUMN_SPAN_MS) return sendJson(res, { error: 'the window may be at most eight days' }, 400);
     const step = Number(url.searchParams.get('step'));
     if (!(step > 0) || !Number.isFinite(step)) return sendJson(res, { error: 'step must be a positive number' }, 400);
-    const series = asked.filter(oiInstrument).map((id): OiSeries => {
-      const coins = !inverseOiId(id);
-      return { id, coins, price: lastPrice.get(id)?.price ?? 0, bars: oiBarsOf(id, 60_000, span.from - 120_000, span.to, !coins) };
-    });
-    sendJson(res, oiProfileOf(footprint, series, span.from, span.to, step));
+    void (async () => {
+      const series: OiSeries[] = [];
+      for (const id of asked.filter(oiInstrument)) {
+        const coins = !inverseOiId(id);
+        series.push({ id, coins, price: lastPrice.get(id)?.price ?? 0, bars: await oiBarsOf(id, 60_000, span.from - 120_000, span.to, !coins) });
+      }
+      if (!res.destroyed) sendJson(res, oiProfileOf(footprint, series, span.from, span.to, step));
+    })().catch(error => { console.error('v2 /api/v2/oi-profile failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
   };
   // Long/short ratios as the venues publish them, read when asked for and kept in memory and in a file of their own (shared/long-short.ts,
   // ls-store.mts): nothing of the history store's budget, after a restart only the hours since are read, and nothing new is asked while no

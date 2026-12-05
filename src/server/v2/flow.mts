@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { FlowRecorder as FlowCore, type FlowMinuteRow, type FlowStore } from '../../shared/flow.ts';
+import { PruneClock, pruneSql } from './prune.mts';
 
 export { FLOW_SEC, encodeFlowFrame, encodeFlowMinutes, type FlowFrame, type FlowUpdate } from '../../shared/flow.ts';
 
@@ -15,9 +16,12 @@ const toRow = (row: { inst: string; t: number; data: Uint8Array }): FlowMinuteRo
 
 class SqliteFlowStore implements FlowStore {
   readonly #db: DatabaseSync;
+  readonly #prune;
+  readonly #pruned = new PruneClock();
   constructor(dbPath: string) {
     this.#db = new DatabaseSync(dbPath);
     this.#db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS flow_minutes (inst TEXT NOT NULL, t INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (inst, t));');
+    this.#prune = this.#db.prepare(pruneSql('flow_minutes'));
   }
   *load(since: number): Iterable<FlowMinuteRow> {
     for (const row of this.#db.prepare('SELECT inst, t, data FROM flow_minutes WHERE t >= ?').all(since) as { inst: string; t: number; data: Uint8Array }[]) {
@@ -26,6 +30,8 @@ class SqliteFlowStore implements FlowStore {
   }
   save(rows: FlowMinuteRow[], expireBefore: number): void {
     const db = this.#db, insert = db.prepare('INSERT OR REPLACE INTO flow_minutes (inst, t, data) VALUES (?, ?, ?)');
+    // Minutes past the retention through the key's index, and only once its edge has moved (prune.mts).
+    const prune = this.#pruned.due(expireBefore);
     db.exec('BEGIN');
     try {
       for (const row of rows) {
@@ -34,9 +40,10 @@ class SqliteFlowStore implements FlowStore {
         if (row.px) data.set(new Uint8Array(row.px.buffer, row.px.byteOffset, 240), 480);
         insert.run(row.inst, row.t, data);
       }
-      db.prepare('DELETE FROM flow_minutes WHERE t < ?').run(expireBefore);
+      if (prune) this.#prune.run(expireBefore);
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
+    if (prune) this.#pruned.done(expireBefore);
   }
   close(): void { this.#db.close(); }
 }
