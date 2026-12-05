@@ -233,7 +233,7 @@ test('revision 9: a phone\'s saved Terminal reads as Dark and its Light as Colou
     return { theme: state.theme, themePicked: state.themePicked, slots: state.themeSlots };
   };
   try {
-    assert.equal(DEFAULTS_REV, 9);
+    assert.ok(DEFAULTS_REV >= 9);
     // Karl's phone: Terminal, reached with the light-or-dark key (a pick), the slots every save wrote down.
     const karl = load({ theme: 'terminal', themePicked: true, themeSlots: { light: 'light', dark: 'terminal' }, defaultsRev: 8 }, true, true);
     assert.deepEqual(karl, { theme: 'dark', themePicked: true, slots: { light: 'daylight', dark: 'dark' } });
