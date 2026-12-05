@@ -23,8 +23,12 @@ import { togglePlus } from '../plus/panel.ts';
 import { PLUS_NAME } from '../plus/name.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 
-/** How far either side of the price the ladder reaches: the chips under the summary. */
-const RANGES = [0.01, 0.025, 0.05, 0.1] as const;
+/**
+ * How far either side of the price the ladder reaches: the chips under the summary. The widest is as far as the levels service keeps (its
+ * bins run 25 % either side of the snapshot's mark; Karl, 2026-12-04: the ladder stopped at 10 % of the 25 % saved).
+ */
+const LEVELS_REACH = 0.25;
+const RANGES = [0.01, 0.025, 0.05, 0.1, LEVELS_REACH] as const;
 const RANGE_KEY = 'hlm-liq-range';
 /** The price axis on the right, the room above and below the outermost row, and the height a row aims for (px). */
 const AXIS = 60, PAD = 12, ROW_PX = 4;
@@ -39,7 +43,7 @@ const MIN_PAINT = 80;
 /** The fewest ms between two drawings: the price ticks many times a second, the levels change every half hour. */
 const PAINT_MS = 200;
 /** How far from the price the milestones are marked, as fractions: those that fit the range and stand apart. */
-const MILESTONES = [0.0025, 0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1];
+const MILESTONES = [0.0025, 0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25];
 const NUM_FONT = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
 const SANS = 'ui-sans-serif, system-ui, sans-serif';
 
@@ -150,6 +154,8 @@ export class LiqPane {
   #probe: number | null = null;
   /** The price the ladder was last drawn around, and its scale, for the finger. */
   #frame: { price: number; span: number } | null = null;
+  /** Where the snapshot's levels end (its mark ± `LEVELS_REACH`), for the frame being drawn: past it nothing is known, not nothing there. */
+  #reach: { lo: number; hi: number } | null = null;
   /** The range chips and the summary's verdict, a row of their own: the range stays in reach while the summary waits for its set. */
   #meta: HTMLElement;
   /** What the columns fall back to where the ladder is too narrow for the choice, said by the buttons that chose it. */
@@ -467,6 +473,7 @@ export class LiqPane {
     const note = { src: this.#noteSrc(one, view), view };
     this.#paintSummary(s, levels, price, lo, hi, view, note);
     this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
+    this.#paintReach(ctx, p, levels.mark, lo, hi, yOf, 0, xR);
     const alone = levels.kind === 'takes';
     this.#paintMountains(ctx, p, prof, step, price, yOf, xR, plotW, mid, undefined, alone);
     if (tprof) this.#paintMountains(ctx, p, tprof, step, price, yOf, xR, plotW * 0.92, mid, undefined, true, true);
@@ -551,6 +558,7 @@ export class LiqPane {
     // One dollar scale across the columns for the strip, the profile and, apart, the take profits.
     const maxLevel = Math.max(1, ...cols.map(c => c.prof?.maxLevel ?? 0)), maxCum = Math.max(1, ...cols.map(c => c.prof?.maxCum ?? 0)), maxTake = Math.max(1, ...cols.map(c => c.tprof?.maxCum ?? 0));
     this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
+    if (standing) this.#paintReach(ctx, p, standing.mark, lo, hi, yOf, 0, xR);
     const heads = cols.map(c => this.#paintColumnHead(ctx, p, c, price, lo, hi, H));
     cols.forEach((c, i) => {
       if (!c.s || !c.prof || !c.set.levels) { this.#reason(ctx, p, c, H); return; }
@@ -834,6 +842,31 @@ export class LiqPane {
   }
 
   /**
+   * Past where the snapshot's levels end (its mark ± `LEVELS_REACH`: the levels service keeps no further), a hatch: the price has moved
+   * since the snapshot, so on the widest range one end of the ladder can reach past the levels, and there nothing is known (not nothing
+   * there). The milestones keep off it (`#reach`).
+   */
+  #paintReach(ctx: CanvasRenderingContext2D, p: Palette, mark: number, lo: number, hi: number, yOf: (pr: number) => number, x0: number, x1: number): void {
+    const reach = { lo: mark * (1 - LEVELS_REACH), hi: mark * (1 + LEVELS_REACH) };
+    this.#reach = reach;
+    const bands: [number, number][] = [];
+    if (hi > reach.hi) bands.push([0, yOf(reach.hi)]);
+    if (lo < reach.lo) bands.push([yOf(reach.lo), this.#h]);
+    if (!bands.length) return;
+    ctx.save();
+    for (const [y0, y1] of bands) {
+      if (!(y1 - y0 > 0.5)) continue;
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+      ctx.globalAlpha = p.dark ? 0.16 : 0.12; ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.beginPath();
+      for (let x = x0 - (y1 - y0); x < x1; x += 7) { ctx.moveTo(x, y1); ctx.lineTo(x + (y1 - y0), y0); }
+      ctx.stroke(); ctx.restore();
+      const edge = Math.round(y0 > 0 ? y0 : y1) + 0.5;
+      ctx.globalAlpha = 0.5; ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, edge); ctx.lineTo(x1, edge); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /**
    * The two mountains: from the price outward, everything that would be liquidated if price got that far (shorts above, longs below), as
    * a filled shape brightening away from the axis and a glowing edge. `alone`: take profits, their edge alone, dashed, never filled, in the
    * colours of what they do; `beside`: take profits beside the levels (a line of their own over the levels' mountains, a little thinner).
@@ -894,6 +927,9 @@ export class LiqPane {
       used.push(yUp);
       for (const side of ['short', 'long'] as const) {
         const y = side === 'short' ? yUp : yDown, color = this.#color(p, side, alone);
+        // Past the snapshot's reach the total there is not known.
+        const r = this.#reach;
+        if (r && (side === 'short' ? price * (1 + d) > r.hi : price * (1 - d) < r.lo)) continue;
         if (keepOut.some(b => y - 9 < b.y1 && y + 9 > b.y0 && x0 + 6 < b.x1 + 4)) continue;
         const gone = side === 'short' ? standingBelow(s, 'short', price * (1 + d)) - standingBelow(s, 'short', price) : standingBelow(s, 'long', price) - standingBelow(s, 'long', price * (1 - d));
         ctx.globalAlpha = 0.5; ctx.strokeStyle = color; ctx.setLineDash([2, 4]); ctx.lineWidth = 1;
