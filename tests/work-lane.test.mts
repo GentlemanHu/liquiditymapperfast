@@ -14,14 +14,15 @@ async function until(check: () => boolean, what: string, ms = 5_000): Promise<vo
   const end = performance.now() + ms;
   while (!check()) { if (performance.now() > end) assert.fail(`timed out waiting for ${what}`); await sleep(5); }
 }
-/** A log that keeps every slice it is told of, whatever its length. */
-function recordingLog(): SlowLog & { slices: { what: string; ms: number }[] } {
-  const slices: { what: string; ms: number }[] = [];
-  return { on: true, slices, slice(what, t0) { slices.push({ what, ms: performance.now() - t0 }); }, note() {}, close() {} };
+/** A log that keeps every slice it is told of, whatever its length, and every note. */
+function recordingLog(): SlowLog & { slices: { what: string; ms: number }[]; notes: { what: string; extra: Record<string, unknown> }[] } {
+  const slices: { what: string; ms: number }[] = [], notes: { what: string; extra: Record<string, unknown> }[] = [];
+  return { on: true, slices, notes, slice(what, t0) { slices.push({ what, ms: performance.now() - t0 }); }, note(what, extra = {}) { notes.push({ what, extra }); }, close() {} };
 }
 
 test('jobs run one after another, each to its end before the next begins, and a job that throws does not stop the ones after it', async () => {
-  const lane = new WorkLane({ quietMs: 0, parkMs: 0, log: recordingLog() });
+  const log = recordingLog();
+  const lane = new WorkLane({ quietMs: 0, parkMs: 0, log });
   const events: string[] = [];
   const errors: unknown[][] = [];
   const original = console.error;
@@ -37,6 +38,9 @@ test('jobs run one after another, each to its end before the next begins, and a 
   assert.deepEqual(events, ['a1', 'a2', 'a3', 'bad', 'b1', 'b2', 'c']);
   assert.equal(errors.length, 1);
   assert.match(String(errors[0]![0]), /server job bad/);
+  // Each job's end is noted with its turns, a failed one marked.
+  assert.deepEqual(log.notes.map(n => [n.what, n.extra.turns, n.extra.failed ?? false]), [['job a done', 3, false], ['job bad done', 1, true], ['job b done', 2, false], ['job c done', 1, false]]);
+  assert.ok(Number(log.notes[2]!.extra.ms) >= 5, 'a job\'s time counts its rests');
   lane.close();
 });
 

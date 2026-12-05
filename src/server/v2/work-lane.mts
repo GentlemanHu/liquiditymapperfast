@@ -39,13 +39,16 @@ export class WorkLane {
 
   /**
    * Run `jobs` one after another, each with its `Turn` to wait on between its turns (its first turn is given as any other). A job that throws
-   * is logged and the next one runs.
+   * is logged and the next one runs. Each job's end is noted in the log (`job <name> done`: how long from its first turn, and how many turns).
    */
   async run(jobs: readonly (readonly [string, (turn: Turn) => Promise<void> | void])[]): Promise<void> {
     for (const [name, job] of jobs) {
       await this.#next(name, 0);
-      try { await job((restMs = 0) => this.#next(name, restMs)); } catch (error) { console.error(`server job ${name}:`, error); }
+      const began = performance.now();
+      let turns = 1, failed = false;
+      try { await job((restMs = 0) => { turns++; return this.#next(name, restMs); }); } catch (error) { failed = true; console.error(`server job ${name}:`, error); }
       this.#end();
+      this.#log.note(`job ${name} done`, { ms: Math.round(performance.now() - began), turns, ...(failed ? { failed } : {}) });
     }
   }
 
