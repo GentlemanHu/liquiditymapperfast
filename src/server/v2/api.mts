@@ -5,6 +5,7 @@ import os from 'node:os';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { createLocalServer } from '../http.mts';
+import type { StoredOiBar } from '../history.mts';
 import { MAX_CROSSED_BP, crossedByBp, valueBook, withFar, type ValuedBook } from './levels.mts';
 import { FAR_STALE_MS, FarPoller, farSource, freshFar, type FarBook } from '../../shared/far-book.ts';
 import { OiSampler, oiHistoryWriter } from './oi-sampler.mts';
@@ -38,6 +39,7 @@ import { ExtraVenues, RECOMMENDED_EXTRA_VENUES } from './venues.mts';
 import { CoinList } from './coin-list.mts';
 import { guardRequest, guardUpgrade } from '../request-guard.mts';
 import { sendVerdict, type FrameKind } from './backpressure.mts';
+import { StartGate, loadInTurns, requestUrl } from './start.mts';
 import { TIMEFRAMES, aggregateCandles, aggregateOi, quoteRows, timeframeMs, withLiveOi, type CandleRow, type OiRow } from './series.mts';
 import { FullDepthBooks, ownedMarket, type FullDepthSpec } from './full-depth.mts';
 import type { BookConnector, Market } from '../../shared/connector.ts';
@@ -48,6 +50,8 @@ type App = ReturnType<typeof createLocalServer>;
 export interface V2Options { dataDir: string; liveMs?: number; persist?: boolean; heartbeatMs?: number; oiSampling?: boolean; priceHistoryGet?: Fetcher; fullDepthMake?: (market: Market) => BookConnector }
 export interface V2Handle {
   recorder: DepthRecorder; footprint: FootprintRecorder; prints: PrintStream; liquidations: LiquidationStream; flow: FlowRecorder; absorption: AbsorptionRecorder; extra: ExtraVenues; close(): void; handle(req: IncomingMessage, res: ServerResponse): boolean;
+  /** The live socket's handshake (`/api/v2/ws`; another path is left alone): registered on the server by `installV2`, handed over by the start's gate. */
+  upgrade(req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer): void;
   /** Venues (the part of an instrument id before the colon) whose book is being left off the map, with the reason. */
   degradedVenues(): Map<string, string>;
   /** Where the feed manager's Bybit depth spec is read (main.mts): what the full-depth owner takes (full-depth.mts). */
@@ -67,8 +71,21 @@ const LT_SLICE_MS = 24 * 3_600_000;
  * restarted server, 2026-10-25), and one that answers from what memory and the kept hours hold needs only a few milliseconds a market.
  */
 const LT_TURN_MS = 60;
+/**
+ * Open interest bars one piece of a long read takes from the store: a day of one market's minutes, some 20 to 25 ms on 8787's store (2026-12-05,
+ * `Research_Findings.md`).
+ */
+const OI_PAGE = 1_440;
+/** The rest of the event loop's work (sockets, timers) goes before the next piece of a long read. */
+const nextTurn = (): Promise<void> => new Promise<void>(resolve => setImmediate(resolve));
 /** The stretch of prints one turn of the event loop fills the footprint's lists from (see `fillLists` below). */
 const FILL_STEP_MS = 10 * 60_000;
+/**
+ * The footprint's sums of the minutes stored without them (`FootprintRecorder.fillSums`) are kept from this long after the start, this long
+ * a turn with as long a pause after it, so the server's own work keeps most of the thread: the first start of the build that keeps them
+ * has a week of minutes to do, once.
+ */
+const SUMS_FILL_AFTER_MS = 10_000, SUMS_FILL_TURN_MS = 25;
 /** The most flow history one request may ask for: what the recorder keeps in memory, and a few thousand seconds per instrument cost 8 bytes each. */
 const MAX_FLOW_SPAN_MS = 36 * 3_600_000, MAX_FLOW_INSTRUMENTS = 40;
 /** The most a minute-totals request may span: everything the store keeps (a week), at 20 bytes a minute per instrument. */
@@ -126,21 +143,50 @@ const BAD_CUTS = (floor: number): string => `cuts must be up to ${MAX_CUTS} size
 const BAD_SERIES = 'inst and a supported tf are required';
 const BAD_LS_PERIOD = 'period must be milliseconds, more than 0';
 
-/** Attach the v2 data plane (depth recorder, live WebSocket, series endpoints) to a running local server. */
-export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, heartbeatMs = HEARTBEAT_MS, oiSampling = false, priceHistoryGet = webGet, fullDepthMake }: V2Options): V2Handle {
+/** The data plane's recordings: its stores, and the recorders that hold what they keep. */
+interface V2Recordings {
+  store: SqliteColumnStore | null; recorder: DepthRecorder; footprint: FootprintRecorder; prints: PrintStream; liquidations: LiquidationStream;
+  flow: FlowRecorder; coverage: TradeCoverage; absorption: AbsorptionRecorder;
+}
+
+/**
+ * Open the recordings. With `defer` the recorders leave their stored rows to their `loading` (read in turns, `installV2Async`); they then
+ * take nothing until those are read.
+ */
+function openRecordings({ dataDir, persist = true }: V2Options, defer: boolean): V2Recordings {
   let store: SqliteColumnStore | null = null;
   if (persist) { fs.mkdirSync(dataDir, { recursive: true }); store = new SqliteColumnStore(path.join(dataDir, 'depth-v2.sqlite')); }
+  const db = persist ? path.join(dataDir, 'depth-v2.sqlite') : null;
   // A day of columns in memory; older ones are read back from the store when a question reaches them, and kept (COLD_COLUMN_BINS).
-  const recorder = new DepthRecorder({ store, memoryMs: HOT_MS, coldCacheBins: COLD_COLUMN_BINS, mergedCacheBins: MERGED_COLUMN_BINS });
+  const recorder = new DepthRecorder({ store, memoryMs: HOT_MS, coldCacheBins: COLD_COLUMN_BINS, mergedCacheBins: MERGED_COLUMN_BINS, defer });
+  const footprint = new FootprintRecorder(db, Date.now, HOT_MS, defer);
+  const prints = new PrintStream(db, Date.now, defer);
+  /** Liquidations from the venues that publish them (shared/liquidations.ts). */
+  const liquidations = new LiquidationStream(db);
+  const flow = new FlowRecorder(db, Date.now, defer);
+  /** When each instrument's trades were recorded (shared/coverage.ts): covered while every source of its trades is live and this loop runs. */
+  const coverage = new TradeCoverage(db, Date.now, defer);
+  /** Absorption candidates (see shared/absorption.ts): every fill the builder took, once each. */
+  const absorption = new AbsorptionRecorder(db);
+  return { store, recorder, footprint, prints, liquidations, flow, coverage, absorption };
+}
+
+/** What is left of each recording to read, in the order the start reads them, with the name the log gives each. */
+const loadingsOf = (r: V2Recordings) => [['depth', r.recorder.loading], ['coverage', r.coverage.loading], ['flow', r.flow.loading], ['footprint', r.footprint.loading], ['prints', r.prints.loading]] as const;
+
+/**
+ * Attach the v2 data plane (depth recorder, live WebSocket, series endpoints) to a running local server: its `recordings` read (opened and
+ * read here when none are given), its loop, socket and routes started. `ownUpgrade`: register the socket's handshake on the server (the
+ * start's gate hands it over instead).
+ */
+export function attachV2(app: App, options: V2Options, recordings: V2Recordings = openRecordings(options, false), ownUpgrade = true): V2Handle {
+  const { dataDir, liveMs = 250, persist = true, heartbeatMs = HEARTBEAT_MS, oiSampling = false, priceHistoryGet = webGet, fullDepthMake } = options;
+  const { store, recorder, footprint, prints, liquidations, flow, coverage, absorption } = recordings;
   const defaults = process.env.HLM_DEFAULT_VENUES;
   // The coin list for the page's coin picker, rebuilt here daily (the server itself records BTC only).
   const coins = persist ? new CoinList(path.join(dataDir, 'coins.json'), path.join(process.cwd(), 'dist', 'coins.json')) : null;
   coins?.start();
   const extra = new ExtraVenues(persist ? path.join(dataDir, 'v2-venues.json') : null, undefined, !persist || defaults === 'configured' ? false : defaults === 'all' ? true : RECOMMENDED_EXTRA_VENUES);
-  const footprint = new FootprintRecorder(persist ? path.join(dataDir, 'depth-v2.sqlite') : null);
-  const prints = new PrintStream(persist ? path.join(dataDir, 'depth-v2.sqlite') : null);
-  /** Liquidations from the venues that publish them (shared/liquidations.ts). */
-  const liquidations = new LiquidationStream(persist ? path.join(dataDir, 'depth-v2.sqlite') : null);
   /** Each instrument's last traded price and when it came: where a liquidation reported at its bankruptcy price is drawn. */
   const lastPrice = new Map<string, { price: number; at: number }>(); // `at` is the trade's own time, the clock a liquidation's time is on
   /**
@@ -153,9 +199,6 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
     const held = touchHints.get(id);
     if (price > 0 && Math.abs(at - t) <= TOUCH_HINT_MS && now - at <= TOUCH_HINT_MS && (!held || t >= held.t)) touchHints.set(id, { price, t, at });
   };
-  const flow = new FlowRecorder(persist ? path.join(dataDir, 'depth-v2.sqlite') : null);
-  /** When each instrument's trades were recorded (shared/coverage.ts): covered while every source of its trades is live and this loop runs. */
-  const coverage = new TradeCoverage(persist ? path.join(dataDir, 'depth-v2.sqlite') : null);
   /** The venue each instrument's trades come from on the feed manager (learnt from its trade rows), so its trade feed's state says whether it is covered. */
   const feedVenue = new Map<string, string>();
   /** The instruments covered on the last pass, so one whose source went away is closed. */
@@ -166,8 +209,6 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
   const unrecorded = (trades: readonly TradeLike[]): TradeLike[] => trades.filter(trade => !recorded.holds(String(trade.instrumentId ?? ''), Number(trade.sourceTimestamp ?? trade.receivedAt)));
   /** Market orders rebuilt from their fills (see shared/orders.ts): the prints and the size statistics count these, not fills. */
   const orders = new OrderBuilder();
-  /** Absorption candidates (see shared/absorption.ts): every fill the builder took, once each. */
-  const absorption = new AbsorptionRecorder(persist ? path.join(dataDir, 'depth-v2.sqlite') : null);
   const detect = (taken: readonly TakenFill[]): void => { for (const f of taken) absorption.add(f.instrumentId, f.t, f.price, f.usd, f.side); };
   // The stored hours are packed for the absorption column once the start's own work is done, so the page's first question does not read them.
   const absorptionWarm = setTimeout(() => { void absorption.warm(); }, ABSORPTION_WARM_AFTER_MS);
@@ -443,7 +484,7 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
 
   const onUpgrade = (req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => {
     if (!guardUpgrade(req, socket)) return;
-    if (new URL(req.url ?? '/', 'http://localhost').pathname !== '/api/v2/ws') return;
+    if (requestUrl(req)?.pathname !== '/api/v2/ws') return;
     wss.handleUpgrade(req, socket, head, client => {
       client.on('error', () => client.terminate());
       // What a page says on the socket: whether it draws the trade dust (an older page says nothing and is never sent it), long/short
@@ -462,7 +503,7 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
       levelsDirty = true; lastTick = ''; lastLayers = '';
     });
   };
-  (app.server as Server).on('upgrade', onUpgrade);
+  if (ownUpgrade) (app.server as Server).on('upgrade', onUpgrade);
 
   const columns = (url: URL, res: ServerResponse) => {
     const ids = (url.searchParams.get('inst') ?? '').split(',').filter(Boolean).slice(0, COLUMNS_PER_REQUEST);
@@ -501,15 +542,20 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
       const held = byStart.get(row.start);
       if (!held || !(Number(held.receivedAt) > Number(row.receivedAt))) byStart.set(row.start, row);
     };
-    let cursor = from;
-    for (let page = 0; page < 12; page++) {
-      const got = app.history.listCandles(id, { interval: '1m', from: cursor, to, limit: 5_000 }) as CandleRow[];
-      for (const row of got) take(row);
-      if (got.length < 5_000) break;
-      cursor = got[got.length - 1]!.start + 1;
-    }
-    for (const row of app.state.candles?.[id] ?? []) if (row.start >= from && row.start < to) take(row as unknown as CandleRow);
-    sendJson(res, { instrumentId: id, tf, candles: aggregateCandles(byStart.values(), tfMs) });
+    // A page of 5,000 minutes at a time, with the event loop let go between: a chart's question reads tens of thousands (`candleBars`).
+    void (async () => {
+      let cursor = from;
+      for (let page = 0; page < 12; page++) {
+        if (closed || res.destroyed) return;
+        const got = app.history.candleBars(id, '1m', cursor, to, 5_000);
+        for (const row of got) take(row);
+        if (got.length < 5_000) break;
+        cursor = got[got.length - 1]!.start + 1;
+        await nextTurn();
+      }
+      for (const row of app.state.candles?.[id] ?? []) if (row.start >= from && row.start < to) take(row as unknown as CandleRow);
+      if (!res.destroyed) sendJson(res, { instrumentId: id, tf, candles: aggregateCandles(byStart.values(), tfMs) });
+    })().catch(error => { console.error('v2 /api/v2/candles failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
   };
   const oi = (url: URL, res: ServerResponse) => {
     const id = url.searchParams.get('inst') ?? ''; const tf = url.searchParams.get('tf') ?? '1h'; const tfMs = timeframeMs(tf);
@@ -517,11 +563,40 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
     const span = windowOf(url, Date.now() + tfMs, 400 * tfMs); if (!span) return sendJson(res, { error: BAD_WINDOW }, 400);
     // `usd=1`: an inverse market's own USD (the readings that kept one) in place of its coins.
     const usd = url.searchParams.get('usd') === '1';
-    sendJson(res, { instrumentId: id, tf, ...(usd ? { usd } : {}), bars: oiBarsOf(id, tfMs, span.from, span.to, usd) });
+    oiBarsOf(id, tfMs, span.from, span.to, usd, () => !closed && !res.destroyed).then(
+      bars => { if (bars && !res.destroyed) sendJson(res, { instrumentId: id, tf, ...(usd ? { usd } : {}), bars }); },
+      error => { console.error('v2 /api/v2/oi failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
   };
-  /** One market's open interest in bars of `tfMs` over [from, to): the stored history and the live samples (`usd`: an inverse market's own USD). */
-  const oiBarsOf = (id: string, tfMs: number, from: number, to: number, usd: boolean) => {
-    const stored = app.history.listOi(id, { from, to, limit: 300_000 }) as OiRow[];
+  /**
+   * One market's stored open interest bars over [from, to), oldest first and at most 300,000, read `OI_PAGE` at a time with the event loop
+   * let go between: a month of one market is 42,000 minutes, 0.5 to 0.75 s to read even with only the fields added up (`oiBarsFor`), and a
+   * page asks for each of six markets as it opens; read whole with every field, they held the server's only thread for seconds (2026-12-05,
+   * `Research_Findings.md`). Each page starts at the bar after the last one read: a bar is one interval long, so `oiBarsFor` from that
+   * bar's start reads exactly the bars after it, and a window with nothing stored is one read however long it is. Read a day at a time
+   * instead, a daily chart's older bars (some 3,000 days, nearly all empty) took 3,000 turns, and nothing bounds a window's length (review,
+   * 2026-12-05). `open` says whether anyone still waits for the answer: once it says no, no further page is read and the answer is null (at
+   * a shutdown the store closes between two pages, and a read of it would fail: "statement has been finalized", AGENTS.md).
+   */
+  const readOiBars = async (id: string, from: number, to: number, open: () => boolean): Promise<StoredOiBar[] | null> => {
+    const bars: StoredOiBar[] = [], interval = app.history.oiBarIntervalMs;
+    for (let lower = from; lower < to;) {
+      const got = app.history.oiBarsFor(id, lower, to, OI_PAGE), held = bars.length;
+      for (const bar of got) if (!bars.length || bar.start > bars[bars.length - 1]!.start) bars.push(bar);
+      // A short page is the last; a full one that added nothing would read the same page again.
+      if (got.length < OI_PAGE || bars.length === held || bars.length >= 300_000) break;
+      lower = bars[bars.length - 1]!.start + interval;
+      await nextTurn();
+      if (!open()) return null;
+    }
+    return bars.length > 300_000 ? bars.slice(0, 300_000) : bars;
+  };
+  /**
+   * One market's open interest in bars of `tfMs` over [from, to): the stored history and the live samples (`usd`: an inverse market's own
+   * USD). Null once `open` says nobody waits for it (`readOiBars`).
+   */
+  const oiBarsOf = async (id: string, tfMs: number, from: number, to: number, usd: boolean, open: () => boolean) => {
+    const stored: OiRow[] | null = await readOiBars(id, from, to, open);
+    if (!stored) return null;
     // The live samples are held to the same window as the stored bars: one past `to` would put a bar outside what was asked for.
     const at = (s: { observationTimestamp?: unknown; sourceTimestamp?: unknown; receivedAt?: unknown }): number => Number(s.observationTimestamp ?? s.sourceTimestamp ?? s.receivedAt);
     const live = (app.state.oi ?? []).filter(s => s.instrumentId === id && at(s) >= from && at(s) < to) as OiRow[];
@@ -538,11 +613,16 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
     if (span.to - span.from > MAX_COLUMN_SPAN_MS) return sendJson(res, { error: 'the window may be at most eight days' }, 400);
     const step = Number(url.searchParams.get('step'));
     if (!(step > 0) || !Number.isFinite(step)) return sendJson(res, { error: 'step must be a positive number' }, 400);
-    const series = asked.filter(oiInstrument).map((id): OiSeries => {
-      const coins = !inverseOiId(id);
-      return { id, coins, price: lastPrice.get(id)?.price ?? 0, bars: oiBarsOf(id, 60_000, span.from - 120_000, span.to, !coins) };
-    });
-    sendJson(res, oiProfileOf(footprint, series, span.from, span.to, step));
+    void (async () => {
+      const series: OiSeries[] = [];
+      for (const id of asked.filter(oiInstrument)) {
+        const coins = !inverseOiId(id);
+        const bars = await oiBarsOf(id, 60_000, span.from - 120_000, span.to, !coins, () => !closed && !res.destroyed);
+        if (!bars) return;
+        series.push({ id, coins, price: lastPrice.get(id)?.price ?? 0, bars });
+      }
+      if (!res.destroyed) sendJson(res, oiProfileOf(footprint, series, span.from, span.to, step));
+    })().catch(error => { console.error('v2 /api/v2/oi-profile failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
   };
   // Long/short ratios as the venues publish them, read when asked for and kept in memory and in a file of their own (shared/long-short.ts,
   // ls-store.mts): nothing of the history store's budget, after a restart only the hours since are read, and nothing new is asked while no
@@ -888,20 +968,41 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
       setImmediate(turn);
     }
   }
+  // The footprint's sums of the minutes stored without them, a little at a time once the server is up: the next start reads those minutes
+  // from their sums instead of their rows.
+  let sumsFill: NodeJS.Timeout | null = null;
+  if (persist) {
+    let began = 0;
+    const fillSums = (): void => {
+      sumsFill = null;
+      if (closed) return;
+      began ||= performance.now();
+      let more: boolean;
+      try { more = footprint.fillSums(SUMS_FILL_TURN_MS); } catch (error) { console.error('footprint: the sums of stored minutes could not be kept:', error); return; }
+      if (more) { sumsFill = setTimeout(fillSums, SUMS_FILL_TURN_MS); sumsFill.unref(); }
+      else if (footprint.sumsFilled) console.log(`footprint: sums kept for ${footprint.sumsFilled} stored minutes in ${((performance.now() - began) / 1000).toFixed(1)} s`);
+    };
+    sumsFill = setTimeout(fillSums, SUMS_FILL_AFTER_MS); sumsFill.unref();
+  }
 
   return {
     recorder, footprint, prints, liquidations, flow, absorption, extra,
+    upgrade: onUpgrade,
     degradedVenues() { return new Map([...degraded].map(([id, reason]) => [id.split(':')[0]!, reason])); },
     setFullDepthSource(read) { fullDepthSource = read; syncFullDepth(); },
     ownedBookStates() { return fullDepth.states(Date.now()); },
     handle(req, res) {
-      const url = new URL(req.url ?? '/', 'http://localhost');
+      // A target that is no URL is left to the legacy routes, which answer it (`requestUrl`).
+      const url = requestUrl(req);
+      if (!url) return false;
       // A route that fails answers 500 and the server goes on: an exception out of a request listener ends the process.
       try {
         if (req.method === 'POST' && url.pathname === '/api/v2/venues') { venuesSet(req, res); return true; }
         if (req.method !== 'GET') return false;
         switch (url.pathname) {
           case '/api/v2/state': bootstrap(res); return true;
+          // Whether the recordings are read (the start's gate answers false while they are not): how a page tells a server that is starting from none.
+          case '/api/v2/ready': sendJson(res, { ready: true }); return true;
           case '/api/v2/columns': columns(url, res); return true;
           case '/api/v2/candles': candles(url, res); return true;
           case '/api/v2/price-history': priceHistoryRoute(url, res); return true;
@@ -934,7 +1035,7 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
     close() {
       closed = true;
       lsLag?.disable();
-      clearInterval(loop); clearTimeout(absorptionWarm); clearTimeout(ltWarm); syncFar([]); fullDepth.close(); oiSampler?.close(); coins?.close(); (app.server as Server).off('upgrade', onUpgrade);
+      clearInterval(loop); clearTimeout(absorptionWarm); clearTimeout(ltWarm); if (sumsFill) clearTimeout(sumsFill); syncFar([]); fullDepth.close(); oiSampler?.close(); coins?.close(); (app.server as Server).off('upgrade', onUpgrade);
       for (const client of wss.clients) client.terminate();
       // Each part gets its turn even when one of them fails, so what can still be written is (the open minutes and the open orders are written here).
       for (const part of [() => takeOrders(true), () => recorder.flush(), () => store?.close(), () => lsStore?.close(), () => footprint.close(), () => coverage.close(), () => prints.close(), () => liquidations.close(), () => flow.close(), () => absorption.close(), () => flowSources.close(), () => extra.close()]) {
@@ -942,6 +1043,40 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
       }
     },
   };
+}
+
+/**
+ * `installV2` for a server that answers while it reads its recordings (main.mts): the stores are read in turns of the event loop, and what
+ * the data plane answers waits at the start's gate (start.mts) until they are, then is answered in the order it came; the page's own files
+ * and the legacy routes are answered at once, and `/api/v2/ready` says whether the reading is done. Rejects when `signal` is aborted while
+ * they are read (the server is stopping), with the gate answering 503, the stores closed and nothing else started.
+ */
+export async function installV2Async(app: App, options: V2Options, signal?: AbortSignal): Promise<V2Handle> {
+  const began = performance.now();
+  const gate = new StartGate(app.server as Server);
+  let recordings: V2Recordings | null = null;
+  try {
+    recordings = openRecordings(options, true);
+    const steps = loadingsOf(recordings);
+    const took = await loadInTurns(steps.map(([, loading]) => loading), signal);
+    signal?.throwIfAborted();
+    const handle = attachV2(app, options, recordings, false);
+    gate.ready(handle);
+    const parts = steps.map(([name], i) => took[i] === null ? null : `${name} ${(took[i]! / 1000).toFixed(1)} s`).filter(part => part !== null);
+    console.log(`v2: recordings read in ${((performance.now() - began) / 1000).toFixed(1)} s${parts.length ? ` (${parts.join(', ')})` : ''}`);
+    return { ...handle, close() { gate.close(); handle.close(); } };
+  } catch (error) {
+    gate.fail();
+    if (recordings) {
+      // Nothing was taken yet, so a recorder's flush has nothing to write. Each is closed on its own, so one that fails does not keep the others open.
+      for (const [, loading] of loadingsOf(recordings)) loading?.cancel();
+      const r = recordings;
+      for (const part of [() => r.recorder.flush(), () => r.store?.close(), () => r.footprint.close(), () => r.coverage.close(), () => r.prints.close(), () => r.liquidations.close(), () => r.flow.close(), () => r.absorption.close()]) {
+        try { part(); } catch (closeError) { console.error('v2: closing the recordings after a start that did not finish:', closeError); }
+      }
+    }
+    throw error;
+  }
 }
 
 /** Route v2 requests before the legacy dispatcher without modifying it. */

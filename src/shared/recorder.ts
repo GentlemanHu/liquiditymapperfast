@@ -2,6 +2,7 @@ import type { ValuedBook, SideLevels } from './levels.ts';
 import { gridStepFor } from './grid.ts';
 import { LT_LENGTH, addLtSample } from './lt-sample.ts';
 import { KeptCache } from './kept-cache.ts';
+import { Loading } from './loading.ts';
 import { ltWindows, type LtMinute, type LtWindows } from './lt-windows.ts';
 
 export const COLUMN_MS = 60_000;
@@ -229,6 +230,8 @@ export interface RecorderOptions {
   coldCacheBins?: number;
   /** How many minutes of trackers read back from the store are kept for the next question (COLD_LT_MINUTES). */
   coldLtMinutes?: number;
+  /** Leave the store's columns to `loading` (the server reads them in turns, `server/v2/start.mts`) rather than read them in the constructor. */
+  defer?: boolean;
 }
 
 /**
@@ -271,7 +274,13 @@ export class DepthRecorder {
   /** Merged windows that have ended, by instrument, step and start, weighed in bins. */
   readonly #merged: KeptCache<Column>;
 
-  constructor({ store = null, now = Date.now, steps = new Map(), retentionMs = RETENTION_MS, memoryMs = retentionMs, minBinUsd = MIN_BIN_USD, mergedCacheBins = MERGED_CACHE_BINS, coldCacheBins = COLD_CACHE_BINS, coldLtMinutes = COLD_LT_MINUTES }: RecorderOptions = {}) {
+  /**
+   * What is left of the store's columns to read at the start: null without a store; done once the constructor has read them, unless it was
+   * told to `defer`. The recorder samples nothing until they are read.
+   */
+  readonly loading: Loading<{ instrumentId: string; column: Column; step: number }> | null = null;
+
+  constructor({ store = null, now = Date.now, steps = new Map(), retentionMs = RETENTION_MS, memoryMs = retentionMs, minBinUsd = MIN_BIN_USD, mergedCacheBins = MERGED_CACHE_BINS, coldCacheBins = COLD_CACHE_BINS, coldLtMinutes = COLD_LT_MINUTES, defer = false }: RecorderOptions = {}) {
     this.#merged = new KeptCache(mergedCacheBins, now); this.#coldHours = new KeptCache(coldCacheBins, now); this.#coldLt = new KeptCache(coldLtMinutes, now);
     this.#store = store; this.#now = now; this.steps = steps; this.#retentionMs = retentionMs; this.#minBinUsd = minBinUsd;
     this.#readsBack = store !== null && typeof store.range === 'function' && typeof store.extent === 'function' && memoryMs < retentionMs;
@@ -285,11 +294,11 @@ export class DepthRecorder {
         for (const [id, { step }] of this.#extent) if (!this.steps.has(id)) this.steps.set(id, step);
         this.#heldFrom = this.#heldAt(start);
       }
-      for (const { instrumentId, column, step } of store.load(Math.max(this.#cutoff, this.#heldAt(start)))) {
+      this.loading = new Loading(store.load(Math.max(this.#cutoff, this.#heldAt(start))), ({ instrumentId, column, step }) => {
         this.#list(instrumentId).push(column);
         if (!this.steps.has(instrumentId)) this.steps.set(instrumentId, step);
-      }
-      for (const list of this.columns.values()) list.sort((a, b) => a.t - b.t);
+      }, () => { for (const list of this.columns.values()) list.sort((a, b) => a.t - b.t); });
+      if (!defer) this.loading.finish();
     }
   }
 

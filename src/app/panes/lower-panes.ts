@@ -1367,6 +1367,13 @@ export function depthLiqReadout(h: { whose: string; band: string; long: number; 
   return `${h.whose}±${h.band}% ${letters[0]} <b class="${below}">${amountText(h.long, h.coins)}</b> ${letters[1]} <b class="${above}">${amountText(h.short, h.coins)}</b> Δ <b${d ? ` class="${d > 0 ? 'bid' : 'ask'}"` : ''}>${h.coins ? tableSigned(d) : signedText(d)}</b>${h.unit}${larger}${tp} · ${t('positions as of {time}', { time: h.asOf })}`;
 }
 
+/**
+ * What the OI table says under its rows where its card's lines do not fit (`TableSpec.brief`): the figures (the level, the change, the candle before,
+ * the rank, who opened and closed) without the sentences that say how they were read, which take two or three rows each. The pane shows no card
+ * beside its table (Karl, 2026-12-05), so these are what is left of a candle with a note more than the pane has room for.
+ */
+export const oiTableBrief = (lines: readonly InfoLine[]): InfoLine[] => lines.filter(line => !line.wrap);
+
 /** The OI pane's table: a venue a row, its open interest in coins, its change over the candle read and its share of those read then. */
 export function oiTableRows(venues: readonly OiVenue[], p: Pick<Palette, 'bid' | 'ask' | 'text' | 'muted'>): TableCell[][] {
   return venues.map(v => [{ text: venueLabel(v.id) }, { text: tableText(v.oi) }, { text: v.change === null ? '–' : tableSigned(v.change), color: v.change ? tableInk(v.change > 0 ? p.bid : p.ask, p) : undefined }, { text: `${Math.round(v.share * 100)}%`, color: p.muted }]);
@@ -1802,7 +1809,10 @@ export class OiPane extends TimePane {
     };
     if (over >= 0) this.#lines = cardAt(over);
     // Who holds it and who moved it, at the bar read, and under them what the card says of that bar (its level, change, rank, who opened and closed).
-    // A table that holds all of it takes the card's place, as on every pane with one; beside a table that cannot, the card stays.
+    // With Table on the pane shows no card, as the Depth pane does (Karl, 2026-12-05: "when the table is enabled, it should never appear"): wherever
+    // the table is drawn the card is not, also beside a table too short for every line. A candle whose card says a note more than the one at rest
+    // (some venues not read minute by minute, a side the price decided) did not fit and brought the card back on that candle alone, so it came and
+    // went as the pointer crossed the candles. Where the lines do not fit, their figures without the notes do (`oiTableBrief`).
     // Grouped: the venues as read at the drawn candle's last chart candle (its level's), each with its own change over the drawn candle as the
     // chart candles count it (`groupVenues`), as the Range rows say.
     const venuesThen = state.oiTable && parts.length > 1 ? grouped
@@ -1811,7 +1821,7 @@ export class OiPane extends TimePane {
     if (venuesThen.length) {
       const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover }, foot = `${hover ? clock(bar[0], true) : `${t('newest')} ${clock(bar[0])}`} ${coinOf(state)}`;
       const lines = tableLines(over === shown && this.#lines ? this.#lines : cardAt(shown));
-      if (this.#table.draw(ctx, p, room, { heads: ['', 'OI', 'Δ', t('Share')], minCols: 2, cardCols: 1, focus: -1, foot, rows: oiTableRows(venuesThen, p), lines, restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.oiChange}\u0001${highlight.on}` })?.complete) this.#lines = null;
+      if (this.#table.draw(ctx, p, room, { heads: ['', 'OI', 'Δ', t('Share')], minCols: 2, cardCols: 1, focus: -1, foot, rows: oiTableRows(venuesThen, p), lines, brief: oiTableBrief(lines), restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.oiChange}\u0001${highlight.on}` })) this.#lines = null;
     }
     say(`${t('base')} <b>${fmtPrice(bar[4], 1)}</b> Δ <b class="${d > 0 ? 'bid' : d < 0 ? 'ask' : ''}">${sign}${fmtPrice(Math.abs(d), 1)}</b>${whoText(who?.get(bar[0]), d)}${sigma}${source}${stale ? ` <span class="ask">${t('last sample {n} min ago', { n: Math.round(age / 60_000) })}</span>` : ''}`);
   }

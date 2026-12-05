@@ -206,3 +206,16 @@ test('revision 8: a phone opens with Waves on (Karl, 2026-11-29), and a phone\'s
   saved({ defaultsRev: DEFAULTS_REV, material: 'solid' }, () => assert.equal(initialState(true, true).material, 'solid', 'switched off under the new revision: kept'));
   saved({ defaultsRev: DEFAULTS_REV, material: 'glass' }, () => assert.equal(initialState(false, false).material, 'glass', 'chosen on a desktop: kept'));
 });
+test('revision 10: the page writes sizes in coins by default on every screen (Karl, 2026-12-05); dollars in an older save read as coins once', () => {
+  assert.ok(DEFAULTS_REV >= 10);
+  const screens = [[false, false], [true, true], [true, false], [false, true]] as const;
+  saved(null, () => { for (const [phone, touch] of screens) assert.equal(initialState(phone, touch).units, 'coin', `a first visit (${phone}, ${touch})`); });
+  saved({ defaultsRev: 9, units: 'usd' }, () => { for (const [phone, touch] of screens) assert.equal(initialState(phone, touch).units, 'coin', 'a save of revision 9 wrote dollars down unasked: coins once'); });
+  saved({ defaultsRev: 9, units: 'coin' }, () => assert.equal(initialState(false, false).units, 'coin'));
+  saved({ defaultsRev: 3 }, () => assert.equal(initialState(false, false).units, 'coin', 'a save from before the page had units'));
+  saved({ defaultsRev: 3, depthBands: { units: 'usd' } }, () => assert.equal(initialState(false, false).units, 'coin', 'the Depth pane\'s old dollars were its default too'));
+  saved({ defaultsRev: DEFAULTS_REV, units: 'usd' }, () => assert.equal(initialState(false, false).units, 'usd', 'dollars chosen under the new revision: kept'));
+  saved({ defaultsRev: DEFAULTS_REV, units: 'coin' }, () => assert.equal(initialState(true, true).units, 'coin'));
+  saved({ defaultsRev: DEFAULTS_REV, units: 'yen' }, () => assert.equal(initialState(false, false).units, 'coin', 'anything else reads as the default'));
+  assert.ok(!(LAYOUT_KEYS as readonly string[]).includes('units'), 'never in a layout');
+});

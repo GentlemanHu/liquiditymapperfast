@@ -381,7 +381,7 @@ export async function openRecordings(name: string, since: number, canWrite: () =
   const prints: PrintStore = {
     // The newest, once: the stream holds them from there, and the list (the same rows as `everyPrint`) is let go.
     load: (_since, limit) => { const newest = printRows.sort((a, b) => a.t - b.t).slice(-limit); printRows.length = 0; return newest; },
-    each: (since, minUsd, take) => { for (const row of everyPrint.values()) if (row.t >= since && row.usd >= minUsd) take({ t: row.t, id: row.id, side: row.side, price: row.price, usd: row.usd }); },
+    *summed(since: number, minUsd: number) { for (const row of everyPrint.values()) if (row.t >= since && row.usd >= minUsd) yield { t: row.t, id: row.id, side: row.side, price: row.price, usd: row.usd }; },
     eachIn: (from, to, take) => { for (const row of everyPrint.values()) if (row.t >= from && row.t < to) take({ t: row.t, id: row.id, side: row.side, price: row.price, usd: row.usd }); },
     query: (from, to, minUsd, limit) => {
       const out: Print[] = [];

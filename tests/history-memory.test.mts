@@ -311,8 +311,6 @@ test('the footprint is handed to the recorder once and let go; the newest trades
     assert.deepEqual([...recordings.footprint.load(since)], [], 'handed over once: nothing is kept here after');
     assert.deepEqual(recordings.prints.load(since, 2).map(p => p.t), [hour - HOUR + 5, hour + 5], 'the newest, oldest first');
     assert.equal(recordings.prints.query!(since, now + HOUR, 0, 10).length, 3, 'every trade is still answered');
-    const each: number[] = [];
-    recordings.prints.each!(since, 40_000, p => each.push(p.t));
-    assert.deepEqual(each, [hour - HOUR + 1]);
+    assert.deepEqual([...recordings.prints.summed!(since, 40_000)].map(p => p.t), [hour - HOUR + 1]);
   });
 });

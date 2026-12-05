@@ -324,14 +324,13 @@ export type PhoneFlow = 'flow' | 'sizes';
 export const readPhoneFlow = (saved: unknown): PhoneFlow => saved === 'sizes' ? 'sizes' : 'flow';
 
 /**
- * The page's units from a page save (units.ts). Before the page had them, the Depth pane had a Units choice of its own (for its bands and for
- * its Liquidation levels view): a save that chose the coin there and holds no page units yet reads as the coin, since that was the one place
- * the choice could be made. A page save only: a layout never carries the page's units.
+ * The page's units from a page save (units.ts): as saved, and coins where the save holds none (a first visit, or a save from before the page
+ * had units; coins have been the default since revision 10, and before it such a save read as the coin only where the Depth pane's own Units
+ * choice of then had chosen it). A save of revision 9 or older that holds dollars, which every save wrote down, reads as coins once
+ * (`initialState`). A page save only: a layout never carries the page's units.
  */
 export function savedUnits(saved: Partial<AppState>): Units {
-  if (Object.hasOwn(saved, 'units')) return readUnits(saved.units);
-  const chose = (bands: unknown): boolean => !!bands && typeof bands === 'object' && (bands as Record<string, unknown>).units === 'coin';
-  return chose(saved.depthBands) || chose(saved.liqBands) ? 'coin' : 'usd';
+  return Object.hasOwn(saved, 'units') ? readUnits(saved.units) : 'coin';
 }
 
 const PERSISTED: (keyof AppState)[] = ['keepAwake', 'tabPrice', 'tabIcon', 'phoneHistory', 'phoneTape', 'phoneFlow', 'takesLane', 'scriptBars', 'barCollapsed', 'material', 'waveStrength', 'timeZone', 'units', 'timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'heatmapSource', 'disabledVenues', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'vwap', 'tpo', 'footprint', 'delta', 'sounds', 'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'ladderVenue', 'ladderVenues', 'theme', 'themePicked', 'themeSlots', 'defaultsRev', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'customMarkets', 'bookMarkets', 'bookPicks', 'draw', 'chartType', 'extremeTags', 'candleColors'];
@@ -541,15 +540,19 @@ function slotTheme(v: unknown, dark: boolean): string | null {
  * view): a first visit on a desktop or tablet opens with the book collapsed (`defaultShow`) and the take profits' dashed curve on in the
  * liquidation column (`defaultLiqLevels`); a phone keeps its book tab and liquidations alone. Every save holds both as it saved them, chosen or
  * not, so a returning visitor keeps their book and their levels.
+ * Revision 10 (2026-12-05, Karl: "I want the page to load by coin by default. So currently it uses USD"): sizes are written in the coin on
+ * screen (`units`, units.ts) on every screen. Every save wrote its units down whether chosen or not, so a save of revision 9 or older holding
+ * dollars reads as coins once; one whose owner had chosen dollars cannot be told apart and has coins once too. A save holding coins, and a
+ * save of revision 10, keep what they hold.
  */
-export const DEFAULTS_REV = 9;
+export const DEFAULTS_REV = 10;
 
 export function initialState(phone: boolean = isPhone(), touch: boolean = isCoarse()): AppState {
   const saved = readSaved();
   const state: AppState = {
     connected: false, status: t('connecting'), markets: [], marketId: '', seriesInstrument: '', mark: { price: 0, asOf: 0 }, levels: null, bookGone: {},
     layers: {}, candles: [], oi: [], oiInstrument: '', oiParts: [], oiPrice: 0, oiReading: false, oiFine: [], sounds: { ...DEFAULT_SOUNDS }, soundState: 'locked', lastSound: 0, vwapAnchoring: false, anchorMove: null, anchorPreview: null, profileAnchoring: false, heatmapSource: 'aggregated', disabledVenues: [],
-    ladderVenue: '', ladderVenues: [], replay: null, draw: readDrawSettings(undefined), theme: DEFAULT_THEME, themePicked: false, themeSlots: { light: DEFAULT_THEME, dark: PHONE_DARK_THEME }, defaultsRev: DEFAULTS_REV, material: 'solid', waveStrength: WAVE_STRENGTH_DEFAULT, followLive: true, keepAwake: false, tabPrice: true, tabIcon: true, phoneHistory: 'auto', phoneTape: 'list', phoneFlow: 'flow', takesLane: false, scriptBars: readScriptBars(undefined, false), barCollapsed: false, timeZone: 'local', units: 'usd', hover: null, bookHover: null, depthHover: null, range: null, rangeTool: false,
+    ladderVenue: '', ladderVenues: [], replay: null, draw: readDrawSettings(undefined), theme: DEFAULT_THEME, themePicked: false, themeSlots: { light: DEFAULT_THEME, dark: PHONE_DARK_THEME }, defaultsRev: DEFAULTS_REV, material: 'solid', waveStrength: WAVE_STRENGTH_DEFAULT, followLive: true, keepAwake: false, tabPrice: true, tabIcon: true, phoneHistory: 'auto', phoneTape: 'list', phoneFlow: 'flow', takesLane: false, scriptBars: readScriptBars(undefined, false), barCollapsed: false, timeZone: 'local', units: 'coin', hover: null, bookHover: null, depthHover: null, range: null, rangeTool: false,
     ...saved, ...readSettings(saved),
   };
   // A save's measure strip was read into the profile along the top (`readSettings`): it is no setting of its own any more.
@@ -590,6 +593,8 @@ export function initialState(phone: boolean = isPhone(), touch: boolean = isCoar
   if (rev === 4 && state.lt.halfLifeBp === LT_REV4_HALF_LIFE_BP) state.lt = { ...state.lt, halfLifeBp: LT_DEFAULTS.halfLifeBp };
   // Trades: revision 5's settings, written down by every save of it, are revision 6's once (each order, any size, bursts one row).
   if (rev < 6 && tradesRev5Default(saved.trades)) state.trades = { ...TRADES_DEFAULTS };
+  // Revision 10: coins on every screen. Dollars in an older save are the default it wrote down, read as coins once.
+  if (rev < 10 && state.units === 'usd') state.units = 'coin';
   state.defaultsRev = DEFAULTS_REV;
   const savedTheme = resolveThemeId(state.theme);
   // A save of revision 7 or later says itself: one that never picked a theme follows today's default, whatever default it wrote down. An older
