@@ -16,8 +16,9 @@ import { layoutInfo, type InfoColor, type InfoLine, type InfoRow } from '../info
  * reads the newest) shifts nothing a row can be clicked on (review 2026-11-21); the columns and the place across are what they are without any lines. A
  * pane hides its hover card only beside a table that is complete (`TablePlace.complete`: its titles, its foot, the columns the card needs and every line),
  * since that table says all the card would (Karl, 2026-11-21: the card had gone wherever a table was drawn, and with it what only the card said); beside a
- * partial table, with Table off, or with no table, the card is there. The Depth pane alone hides its card wherever its table is drawn (Karl, 2026-11-22:
- * with Table on, no pop-up; the pop-up only with Table off), a short pane saying in one row the one thing only the lines said there (`TableSpec.brief`).
+ * partial table, with Table off, or with no table, the card is there. The Depth and Open Interest panes hide their card wherever their table is drawn
+ * (Karl, 2026-11-22: with Table on, no pop-up; the pop-up only with Table off; 2026-12-05, the OI pane's card came and went from candle to candle),
+ * where the lines do not fit saying them in brief (`TableSpec.brief`): Depth the one thing only its lines said there, Open Interest its figures.
  */
 
 /** One cell: its words and, where it has one, its colour (else the text colour). */

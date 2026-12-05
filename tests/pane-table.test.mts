@@ -4,7 +4,7 @@ import { PLATE_REST_PLOT, PLATE_REST_SHARE, PaneTable, REST_HOLD_MS, measureOn, 
 import { fundingAt, type FundingNow, type FundingRow } from '../src/app/funding.ts';
 import { fundingAllCardLines, fundingAllNow, fundingCardLines, fundingTableRows } from '../src/app/panes/funding-pane.ts';
 import { lsCardLines, lsRatioCell, lsTableRows } from '../src/app/panes/ls-pane.ts';
-import { bookNames, depthTableRows, ltHeads, ltRank, ltRowsAt, ltTableRows, oiTableRows } from '../src/app/panes/lower-panes.ts';
+import { bookNames, depthTableRows, ltHeads, ltRank, ltRowsAt, ltTableRows, oiTableBrief, oiTableRows } from '../src/app/panes/lower-panes.ts';
 import type { LtParts } from '../src/app/lt.ts';
 import { deltaCardLines, deltaRow, deltaTableRows } from '../src/app/panes/delta-pane.ts';
 import { depthCardLines, liqCardLines, ltCardLines, oiCardLines } from '../src/app/panes/pane-cards.ts';
@@ -18,6 +18,7 @@ import { oiVenuesAt, sumOi, type OiPart } from '../src/app/oi-change.ts';
 import type { OiBar } from '../src/app/store.ts';
 import type { LsSeries } from '../src/shared/long-short.ts';
 import { readSettings } from '../src/app/store.ts';
+import { readFileSync } from 'node:fs';
 
 /** Every character five pixels wide. */
 const measure = (text: string): number => text.length * 5;
@@ -981,4 +982,29 @@ test('a table measures each text once a font: a bold one without changing the fo
   assert.equal(other('Bids'), 24); assert.equal(asked.length, 2);
   ctx.font = '10px ui-monospace, monospace';
   assert.equal(measureOn(ctx as unknown as CanvasRenderingContext2D)('Bids'), 24); assert.equal(asked.length, 3);
+});
+
+test('the OI pane shows no card beside its table (Karl, 2026-12-05): a candle whose notes do not fit says its figures without them, and the rows stay', () => {
+  // The newest candle at rest: its figures. A candle the pointer reads: the same figures and two notes of how it was read, a few rows each.
+  const figures: InfoLine[] = [{ label: 'Open interest', text: '266,525', bold: true }, { label: 'Δ', text: '+644', color: 'buy', bold: true }, { label: 'New longs', text: '3.2K BTC', color: 'buy', rule: true }, { label: 'Longs closed', text: '2.7K BTC', color: 'sell' }];
+  const notes: InfoLine[] = [{ text: 'Minute by minute for 5 of 6 venues: each minute\'s change given to that minute\'s takers.', color: 'muted', wrap: true }, { text: 'Where a market\'s flow is not recorded, the way the price went decides.', color: 'muted', wrap: true }];
+  const read = [...figures, ...notes];
+  assert.deepEqual(oiTableBrief(read), figures, 'the brief is the figures, the notes left out');
+  assert.deepEqual(oiTableBrief(figures), figures);
+  const canvas = { addEventListener: () => undefined, getBoundingClientRect: () => ({ left: 0, top: 0 }), style: { cursor: '' } };
+  const host = { canvas: canvas as unknown as HTMLCanvasElement, left: () => 0, rangeGesture: () => false, invalidate: () => undefined };
+  const ctx = { font: '11px sans', measureText: (t: string) => ({ width: measure(t) }), fillText: () => undefined, fillRect: () => undefined, strokeRect: () => undefined, beginPath: () => undefined, moveTo: () => undefined, lineTo: () => undefined, stroke: () => undefined } as unknown as CanvasRenderingContext2D;
+  const r = room({ w: 400 + 60 + 230, h: 240 });
+  const table = new PaneTable(host, null, () => 0);
+  const draw = (over: Partial<TableRoom>, lines: InfoLine[]) => table.draw(ctx, { panel: 'P', line: 'L', text: 'T', muted: 'M' }, { ...r, ...over }, { ...spec(), foot: 'then', focus: -1, lines, brief: oiTableBrief(lines) });
+  const still = draw({ rest: true }, figures)!;
+  assert.deepEqual([still.complete, still.summary.map(x => x.label)], [true, ['Open interest', 'Δ', 'New longs', 'Longs closed']]);
+  // The candle read: every line does not fit (the table is not complete), its figures do, and the rows are where they stood at rest.
+  const moved = draw({ pointing: true }, read)!;
+  assert.deepEqual([moved.complete, moved.summary.map(x => x.label), moved.y0], [false, ['Open interest', 'Δ', 'New longs', 'Longs closed'], still.y0]);
+  // The pane hides its card wherever its table is drawn, complete or not (the Depth pane's rule): never only beside a complete one.
+  const pane = readFileSync('src/app/panes/lower-panes.ts', 'utf8').replace(/\r\n/g, '\n');
+  const call = pane.match(/rows: oiTableRows\(venuesThen, p\), lines, brief: oiTableBrief\(lines\), restKey: [^\n]*\n/)?.[0] ?? '';
+  assert.match(call, /\}\)\) this\.#lines = null;\n$/, 'the OI table call clears the card whenever it places a table');
+  assert.doesNotMatch(call, /\?\.complete/, 'not only beside a complete table');
 });
