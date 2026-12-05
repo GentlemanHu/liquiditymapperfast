@@ -453,7 +453,7 @@ function providerKindFor(kind: string) {
   const value = String(kind || 'manual');
   return ({ liquidity: 'liquidity', liquidation: 'liquidation', stops: 'stopLoss', 'take-profits': 'takeProfit' })[value] ?? value;
 }
-function candleKey(candle: RuntimeCandle | null | undefined) { return `${String(candle?.interval ?? '')}|${Number(candle?.start)}`; }
+export function candleKey(candle: RuntimeCandle | null | undefined) { return `${String(candle?.interval ?? '')}|${Number(candle?.start)}`; }
 function validCandle(value: unknown): value is RuntimeCandle {
   const candle = value as Partial<RuntimeCandle> | null | undefined;
   const start = Number(candle?.start); const end = Number(candle?.end);
@@ -478,7 +478,7 @@ function candleCanReplace(previous: RuntimeCandle | null | undefined, incoming: 
   if (previous.source === incoming.source && Number.isFinite(Number(previous.receivedAt)) && Number.isFinite(Number(incoming.receivedAt)) && Number(previous.receivedAt) > Number(incoming.receivedAt)) return false;
   return true;
 }
-function mergeCandleRows(existing: RuntimeCandle[] = [], incoming: RuntimeCandle[] = [], limit = 2_000) {
+export function mergeCandleRows(existing: RuntimeCandle[] = [], incoming: RuntimeCandle[] = [], limit = 2_000) {
   const byKey = new Map();
   for (const row of existing ?? []) if (validCandle(row)) byKey.set(candleKey(row), row);
   for (const row of incoming ?? []) {
@@ -488,6 +488,62 @@ function mergeCandleRows(existing: RuntimeCandle[] = [], incoming: RuntimeCandle
   }
   const rows = [...byKey.values()].sort((a, b) => Number(a.start) - Number(b.start));
   return rows.length > limit ? rows.slice(-limit) : rows;
+}
+/**
+ * Candle series known to be ordered: each row's start later than the one before, every row of one interval (the value here) and one
+ * `validCandle` keeps, so `mergeCandleRows` would leave the series as it is and a candle is found and placed in it by a binary search. A
+ * series is never changed in place (every change is a new array), so what was found of an array stays true of it. The history a feed
+ * manager reads at its start (`syncCandleHistory`: 1,500 minutes of Binance's and of Hyperliquid's) arrives one candle at a time behind the
+ * live bar, and each one built two key strings per row to find its place and merged and sorted the whole series to insert it: two runs of
+ * 2.7 and 3.0 s of the server's only thread some 10 s after each start (2026-12-05, `Research_Findings.md`).
+ */
+const orderedCandleSeries = new WeakMap<readonly RuntimeCandle[], string>();
+function orderedCandleInterval(rows: readonly RuntimeCandle[]): string | null {
+  const known = orderedCandleSeries.get(rows);
+  if (known !== undefined) return known;
+  if (!rows.length) return null;
+  const interval = String(rows[0]?.interval ?? '');
+  let previous = -Infinity;
+  for (const row of rows) {
+    if (!validCandle(row) || String(row.interval ?? '') !== interval || !(Number(row.start) > previous)) return null;
+    previous = Number(row.start);
+  }
+  orderedCandleSeries.set(rows, interval);
+  return interval;
+}
+/** The first index of an ordered series whose row starts at or after `start`. */
+function candleIndex(rows: readonly RuntimeCandle[], start: number): number {
+  let low = 0, high = rows.length;
+  while (low < high) { const middle = (low + high) >>> 1; if (Number(rows[middle]!.start) < start) low = middle + 1; else high = middle; }
+  return low;
+}
+/**
+ * `rows.find(row => candleKey(row) === candleKey(incoming))` for a candle `validCandle` keeps: its start and interval compared as numbers
+ * and texts, no key built (two keys are equal exactly when both are, the start being finite), and by a binary search in an ordered series.
+ */
+export function findCandle(rows: readonly RuntimeCandle[], incoming: RuntimeCandle): RuntimeCandle | undefined {
+  const start = Number(incoming.start), interval = String(incoming.interval ?? '');
+  if (orderedCandleInterval(rows) === interval) { const row = rows[candleIndex(rows, start)]; return row && Number(row.start) === start ? row : undefined; }
+  for (const row of rows) if (Number(row?.start) === start && String(row?.interval ?? '') === interval) return row;
+  return undefined;
+}
+/**
+ * `mergeCandleRows(rows, [incoming], limit)`, the same rows in the same order: in an ordered series of `incoming`'s interval the candle
+ * replaces the row of its start (where `candleCanReplace` lets it) or goes in at its place, and the result is known to be ordered too; any
+ * other series is merged as before.
+ */
+export function mergeCandle(rows: RuntimeCandle[], incoming: RuntimeCandle, limit = 2_000): RuntimeCandle[] {
+  const interval = String(incoming.interval ?? '');
+  if (!validCandle(incoming) || orderedCandleInterval(rows) !== interval) return mergeCandleRows(rows, [incoming], limit);
+  const start = Number(incoming.start), at = candleIndex(rows, start), held = rows[at];
+  let next: RuntimeCandle[];
+  if (held && Number(held.start) === start) {
+    next = rows.slice();
+    if (candleCanReplace(held, incoming)) next[at] = incoming;
+  } else next = [...rows.slice(0, at), incoming, ...rows.slice(at)];
+  if (next.length > limit) next = next.slice(-limit);
+  orderedCandleSeries.set(next, interval);
+  return next;
 }
 function capSortedBook<T extends RuntimeBook | SortedBook>(book: T, limit: number) {
   const bids = (book?.bids ?? []).slice(0, limit); const asks = (book?.asks ?? []).slice(0, limit);
@@ -1729,7 +1785,7 @@ export function createLocalServer({
       // Series are start-ordered: the live bar is the last row, history appends or falls back to a keyed merge.
       const last = current[current.length - 1];
       const prior = last && candleKey(last) === candleKey(incoming) ? last : last && Number(incoming.start) > Number(last.start) ? undefined
-        : current.find((item) => candleKey(item) === candleKey(incoming));
+        : findCandle(current, incoming);
       if (!candleCanReplace(prior, incoming)) {
         state.statuses[venue] = { ...(state.statuses[venue] || {}), state: 'live', lastSuccess: receivedAt, lastError: null, gaps: state.statuses[venue]?.gaps || 0 };
         publishActivityMetadata(venue, serverReceivedAt);
@@ -1743,7 +1799,7 @@ export function createLocalServer({
       const nextCandles = last && Number(incoming.start) > Number(last.start)
         ? [...previousCandles, incoming].slice(-2_000)
         : last && candleKey(last) === candleKey(incoming) ? [...previousCandles.slice(0, -1), incoming]
-        : mergeCandleRows(previousCandles, [incoming]);
+        : mergeCandle(previousCandles, incoming);
       history.recordCandle(incoming, { receivedAt, source: incoming.source });
       state.candles[instrumentId] = nextCandles;
       if (candleOutsideNativeTail(nextCandles, incoming)
