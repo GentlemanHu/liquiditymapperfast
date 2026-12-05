@@ -49,6 +49,8 @@ export class SqliteAbsorptionStore implements AbsorptionStore {
   readonly #hourText;
   readonly #hourMinutes;
   readonly #instruments;
+  readonly #query;
+  readonly #topFloor;
   constructor(dbPath: string) {
     this.#db = new DatabaseSync(dbPath);
     this.#db.exec(`PRAGMA journal_mode=WAL;
@@ -74,6 +76,9 @@ export class SqliteAbsorptionStore implements AbsorptionStore {
         FROM absorption_groups WHERE inst = ? AND t0 >= ? AND t0 < ?`);
     } else this.#hourText = null;
     this.#hourMinutes = this.#db.prepare('SELECT inst, t, n, mean, m2, floor FROM absorption_minutes WHERE inst = ? AND t >= ? AND t < ?');
+    // Prepared once: a question reads an instrument a stretch at a time (shared/absorption.ts `#storedGroups`), some hundreds of reads.
+    this.#query = this.#db.prepare('SELECT inst, t0, side, price, steps FROM absorption_groups WHERE inst = ? AND t0 >= ? AND t0 < ? AND peak >= ? ORDER BY peak DESC LIMIT ?');
+    this.#topFloor = this.#db.prepare('SELECT MAX(floor) AS floor FROM absorption_minutes WHERE inst = ? AND t >= ? AND t < ?');
     // Each instrument found by one step along the index from the one before, not by reading every row.
     this.#instruments = this.#db.prepare(`WITH RECURSIVE i(inst) AS (SELECT MIN(inst) FROM absorption_groups
       UNION ALL SELECT (SELECT MIN(inst) FROM absorption_groups WHERE inst > i.inst) FROM i WHERE i.inst IS NOT NULL) SELECT inst FROM i WHERE inst IS NOT NULL`);
@@ -90,8 +95,12 @@ export class SqliteAbsorptionStore implements AbsorptionStore {
     return { groups, minutes };
   }
   query(ids: readonly string[], mins: readonly number[], from: number, to: number, limit: number): AbsorptionGroup[] {
-    const statement = this.#db.prepare('SELECT inst, t0, side, price, steps FROM absorption_groups WHERE inst = ? AND t0 >= ? AND t0 < ? AND peak >= ? ORDER BY peak DESC LIMIT ?');
-    return ids.flatMap((id, i) => (statement.all(id, from, to, mins[i] ?? Number.MAX_VALUE, limit) as GroupRow[]).flatMap(row => asGroup(row) ?? []));
+    return ids.flatMap((id, i) => (this.#query.all(id, from, to, mins[i] ?? Number.MAX_VALUE, limit) as GroupRow[]).flatMap(row => asGroup(row) ?? []));
+  }
+  topFloors(ids: readonly string[], from: number, to: number): Record<string, number> {
+    const out: Record<string, number> = {}, end = Number.isFinite(to) ? to : Number.MAX_SAFE_INTEGER;
+    for (const id of new Set(ids)) { const floor = (this.#topFloor.get(id, from, end) as { floor: number | null } | undefined)?.floor; if (typeof floor === 'number') out[id] = floor; }
+    return out;
   }
   async eachHour(ids: readonly string[] | null, mins: readonly number[], from: number, to: number, take: (groups: readonly AbsorptionGroup[], minutes: readonly AbsorptionMinute[]) => void): Promise<void> {
     const groups = this.#db.prepare('SELECT inst, t0, side, price, steps FROM absorption_groups WHERE inst = ? AND t0 >= ? AND t0 < ? AND peak >= ?');

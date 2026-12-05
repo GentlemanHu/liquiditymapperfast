@@ -561,7 +561,8 @@ export class Hub {
    * are held (the live stream keeps them current after that). Its window and the amount each instrument was asked from are the book's
    * `cover`, which a full book narrows when it lets claimed groups the view no longer needs go.
    */
-  #absorptionCover: { key: string; minutesFrom: number } | null = null;
+  /** The minutes asked for the automatic threshold: of which instruments, from when, for which span (`sd`). */
+  #absorptionCover: { sd: number; minutesFrom: number; ids: ReadonlySet<string> } | null = null;
   /**
    * The traded-volume column's last answer, the row step it was asked on and the `tag` of the window it was asked for (the day, week or session
    * it adds up; empty for what is on the chart), so the column can tell it from another window's that began at the same time.
@@ -1537,8 +1538,11 @@ export class Hub {
    * automatic threshold. Each instrument is asked from a quarter under its threshold, so a threshold drifting down a little does not ask
    * again (one with no threshold yet is asked only for its minutes, and then again once they give it one). As with the bubbles, history is
    * asked once per window and the live stream keeps it current: again when the window leaves what the book still claims (a full book lets go
-   * of claimed groups the view no longer reaches, and its cover then starts after them), a threshold falls under what it was asked from, or
-   * the stream reconnected. A source that cannot answer (an older server) is asked again a minute later. With `statsOnly` (the marks are off
+   * of claimed groups the view no longer reaches, and its cover then starts after them), or the stream reconnected. While the window is held,
+   * an instrument the book does not answer yet (new to the list, or its threshold fell under what it was asked from) is asked alone, over the
+   * window the book claims, and the book takes it into its cover (`extend`): the list grows and reorders as a page's books and flows arrive,
+   * and asking the whole window of every instrument at each change sent one server fifteen questions of up to 8.6 MB in the minute after a
+   * restart (2026-12-05). A source that cannot answer (an older server) is asked again a minute later. With `statsOnly` (the marks are off
    * and only the absorption column judges groups) only the minutes are asked for (`#ensureAbsorptionMinutes`).
    */
   ensureAbsorption(allIds: readonly string[], allThresholds: readonly (number | null)[], view: Bounds, sdMinutes: number, statsOnly = false): void {
@@ -1557,23 +1561,33 @@ export class Hub {
     this.absorption.needFrom(from);
     if (this.#absorptionLoading) return;
     if (this.absorptionState !== 'ready' && now < this.#absorptionRetryAt) return;
-    const key = `${ids.join(',')}|${sdMinutes}`, have = this.#absorptionCover?.key === key ? this.#absorptionCover : null, cover = this.absorption.cover;
-    if (have && cover && cover.from <= t0 && cover.to >= Math.min(view.t1, now) && thresholds.every((v, i) => v === null || v >= (cover.mins.get(ids[i]!) ?? Infinity))) return;
-    const to = Math.ceil(Math.min(view.t1 + span * 0.1, now + MIN) / MIN) * MIN;
-    const mins = thresholds.map(v => v === null ? Number.MAX_SAFE_INTEGER : Math.floor(v * 0.75));
-    // The minutes: all of the span the first time, then the last few (the stream has brought the rest).
+    const held = this.#absorptionCover?.sd === sdMinutes ? this.#absorptionCover : null, cover = this.absorption.cover;
+    const askedFrom = (v: number | null): number => v === null ? Number.MAX_SAFE_INTEGER : Math.floor(v * 0.75);
+    // An instrument is answered once the cover claims it from a quarter under its threshold or less (one with no threshold yet, from anything
+    // asked) and its minutes are held.
+    const answered = (id: string, v: number | null): boolean => { const asked = cover?.mins.get(id); return asked !== undefined && (v === null || v >= asked) && held !== null && held.ids.has(id); };
+    const missing = ids.flatMap((id, i) => answered(id, thresholds[i] ?? null) ? [] : [i]);
+    const covered = held !== null && cover !== null && cover.from <= t0 && cover.to >= Math.min(view.t1, now);
+    if (covered && !missing.length) return;
+    const asking = covered ? missing : ids.map((_, i) => i);
+    const askIds = asking.map(i => ids[i]!), mins = asking.map(i => askedFrom(thresholds[i] ?? null));
+    const askFrom = covered ? cover!.from : from;
+    const to = covered ? (cover!.to === Infinity ? Math.ceil((now + MIN) / MIN) * MIN : cover!.to) : Math.ceil(Math.min(view.t1 + span * 0.1, now + MIN) / MIN) * MIN;
+    // The minutes: all of the span for an instrument whose minutes are not held, else the last few (the stream has brought the rest).
     const need = Math.floor(now / MIN) * MIN - (sdMinutes + 1) * MIN;
-    const since = have && have.minutesFrom <= need ? Math.max(need, now - 3 * MIN) : need;
+    const since = held && held.minutesFrom <= need && askIds.every(id => held.ids.has(id)) ? Math.max(need, now - 3 * MIN) : need;
     const connection = this.#connection;
     this.#absorptionLoading = true;
-    this.source.absorption([...ids], mins, from, to, ABSORPTION_PER_INSTRUMENT, since).then(
+    this.source.absorption(askIds, mins, askFrom, to, ABSORPTION_PER_INSTRUMENT, since).then(
       answer => {
         // The answer covers its window for the connection it was asked on (one that reached the live edge is kept current by the stream), and
-        // the book takes what it claims with its groups.
-        const current = connection === this.#connection;
-        this.absorption.load(answer, current ? { from, to: to >= now ? Infinity : to, mins: new Map(ids.map((id, i) => [id, mins[i]!])) } : null);
+        // the book takes what it claims with its groups: a whole window in place of the one it claimed, some instruments into the one it claims.
+        const current = connection === this.#connection, claimed = new Map(askIds.map((id, i) => [id, mins[i]!]));
+        if (!current) this.absorption.load(answer);
+        else if (covered) this.absorption.extend(answer, claimed);
+        else this.absorption.load(answer, { from: askFrom, to: to >= now ? Infinity : to, mins: claimed });
         this.absorptionState = 'ready';
-        if (current) this.#absorptionCover = { key, minutesFrom: Math.min(since, have?.minutesFrom ?? Infinity) };
+        if (current) this.#absorptionCover = { sd: sdMinutes, minutesFrom: Math.min(since, held?.minutesFrom ?? Infinity), ids: new Set([...(held?.ids ?? []), ...askIds]) };
         this.onAbsorptionChanged();
       },
       (error: unknown) => {
@@ -1585,25 +1599,26 @@ export class Hub {
 
   /**
    * The minutes of the last `sdMinutes` alone, for the automatic threshold the absorption column judges at while the marks are off: asked
-   * once, as the marks ask them (the live stream then brings each minute as it settles), and again when the instruments or the span change or
-   * the stream reconnected. The question names the last minute with every threshold out of reach, so it reads no group, and any server that
-   * answers the marks answers it.
+   * once, as the marks ask them (the live stream then brings each minute as it settles), for an instrument new to the list alone, and again
+   * for all when the span changes or the stream reconnected. The question names the last minute with every threshold out of reach, so it
+   * reads no group, and any server that answers the marks answers it.
    */
   #ensureAbsorptionMinutes(ids: readonly string[], sdMinutes: number): void {
     const now = Date.now();
     if (this.#absorptionLoading) return;
     if (this.absorptionState !== 'ready' && now < this.#absorptionRetryAt) return;
-    const key = `${ids.join(',')}|${sdMinutes}`, have = this.#absorptionCover?.key === key ? this.#absorptionCover : null;
+    const held = this.#absorptionCover?.sd === sdMinutes ? this.#absorptionCover : null;
     const since = Math.floor(now / MINUTE) * MINUTE - (sdMinutes + 1) * MINUTE;
-    if (have && have.minutesFrom <= since) return;
+    const ask = held && held.minutesFrom <= since ? ids.filter(id => !held.ids.has(id)) : [...ids];
+    if (!ask.length) return;
     const connection = this.#connection;
     this.#absorptionLoading = true;
-    this.source.absorption([...ids], ids.map(() => Number.MAX_SAFE_INTEGER), now - MINUTE, now, 1, since).then(
+    this.source.absorption(ask, ask.map(() => Number.MAX_SAFE_INTEGER), now - MINUTE, now, 1, since).then(
       answer => {
         // No cover: the answer claims no groups.
         this.absorption.load(answer);
         this.absorptionState = 'ready';
-        if (connection === this.#connection) this.#absorptionCover = { key, minutesFrom: Math.min(since, have?.minutesFrom ?? Infinity) };
+        if (connection === this.#connection) this.#absorptionCover = { sd: sdMinutes, minutesFrom: Math.min(since, held?.minutesFrom ?? Infinity), ids: new Set([...(held?.ids ?? []), ...ask]) };
         this.onAbsorptionChanged();
       },
       (error: unknown) => {

@@ -832,7 +832,14 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     // A limit is a whole number of prints: SQLite reads a negative one as "no limit", and a fraction is nobody's intent.
     const rawLimit = url.searchParams.get('limit'), limit = rawLimit === null ? PRINTS_PER_ANSWER : Number(rawLimit);
     if (!Number.isInteger(limit) || limit < 1 || limit > PRINTS_PER_ANSWER) return sendJson(res, { error: 'limit must be a whole number from 1 to 5000' }, 400);
-    sendJson(res, { floor: PRINT_FLOOR_USD, prints: prints.query(from, to, min, limit).map(toWire) });
+    // An hour of the store at a time, other work let run between (`PrintStream.queryPaced`); the slow log says who asked and how long it took.
+    const asked = performance.now();
+    prints.queryPaced(from, to, min, limit).then(
+      answer => {
+        if (slow.on) slow.note('prints answer', { spanMs: to - from, min, limit, prints: answer.length, ms: Math.round(performance.now() - asked) });
+        sendJson(res, { floor: PRINT_FLOOR_USD, prints: answer.map(toWire) });
+      },
+      error => { console.error('v2 /api/v2/prints failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); });
   };
   /**
    * Whale VWAP sums: per step, the USD and coins bought and sold by the large market orders of some instruments from a size band up (kept in
@@ -875,8 +882,13 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     const limit = bound(url.searchParams.get('limit'), 5_000), since = bound(url.searchParams.get('since'), Date.now() - 30 * 60_000);
     if (limit === null || !Number.isInteger(limit) || limit < 1 || limit > 20_000) return sendJson(res, { error: 'limit must be a whole number from 1 to 20000' }, 400);
     if (since === null || since < Date.now() - 25 * 3_600_000) return sendJson(res, { error: 'since may reach back at most 25 hours' }, 400);
+    // The slow log's `http` slice ends at the question's first turn: a note says who asked, for what, and how long the answer took.
+    const asked = performance.now();
     absorption.query(ids, perId, span.from, span.to, limit, since).then(
-      answer => sendJson(res, { windowMs: ABSORPTION_WINDOW_MS, floorUsd: GROUP_FLOOR_USD, perMinute: GROUPS_PER_MINUTE, ...answer }),
+      answer => {
+        if (slow.on) slow.note('absorption answer', { instruments: ids.length, spanMs: span.to - span.from, sinceMinutes: Math.round((Date.now() - since) / 60_000), groups: answer.groups.length, ms: Math.round(performance.now() - asked) });
+        sendJson(res, { windowMs: ABSORPTION_WINDOW_MS, floorUsd: GROUP_FLOOR_USD, perMinute: GROUPS_PER_MINUTE, ...answer });
+      },
       error => { console.error('v2 /api/v2/absorption failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); });
   };
   /**

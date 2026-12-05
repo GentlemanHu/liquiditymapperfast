@@ -63,6 +63,11 @@ export const ABSORPTION_RETENTION_MS = 7 * 24 * 3_600_000;
 export const ABSORPTION_HOUR_BYTES = 64 * 1_048_576;
 /** How long packing stored hours, or answering from them, holds the thread before it lets other work run (ms). */
 const TURN_MS = 8;
+/**
+ * How much of one instrument's stored groups a question reads at a time (`#storedGroups`): a week of the busiest market's (Binance's BTC
+ * perpetual, some 60,000 groups) took 0.35 s to read in one go (2026-12-05), so a quarter of a day is about 12 ms.
+ */
+const STORE_STRETCH_MS = 6 * HOUR;
 /** How often packing ahead looks again whether the questions it waits for are answered (ms). */
 const ASKING_WAIT_MS = 20;
 /**
@@ -92,6 +97,12 @@ export interface AbsorptionStore {
   query(ids: readonly string[], mins: readonly number[], from: number, to: number, limit: number): AbsorptionGroup[] | Promise<AbsorptionGroup[]>;
   /** Minutes of `ids` in [from, to). */
   minutes(ids: readonly string[], from: number, to: number): AbsorptionMinute[] | Promise<AbsorptionMinute[]>;
+  /**
+   * Each instrument of `ids` with a minute in [from, to), and the highest floor of its minutes there: what `minutes` gives the largest of, a
+   * row an instrument (a store without it is asked for the minutes). Reading every minute of a week of 13 markets for it took 1.25 s, the
+   * highest alone 0.3 s (2026-12-05).
+   */
+  topFloors?(ids: readonly string[], from: number, to: number): Record<string, number>;
   /**
    * [from, to) handed to `take` an hour of the store at a time (the per-minute cap bounds an hour), other work let run between hours: every
    * group of `ids` that began in the hour with a largest credit of at least its `mins` entry, none left out and in no order, and the minutes
@@ -566,37 +577,42 @@ export class AbsorptionRecorder {
   /**
    * The page's question for a window [from, to): per instrument, the groups that started in it with a largest credit of at least its
    * `mins` entry (its threshold), the largest first and at most `limit` of them; each instrument's highest floor over the window; and the
-   * settled minutes of [since, now] for the automatic threshold. Memory answers from `#memoryFrom` on, the store before that.
+   * settled minutes of [since, now] for the automatic threshold. Memory answers from `#memoryFrom` on, the store before that, an instrument at a
+   * time and a stretch of it at a time with other work let run between (a week of a dozen busy markets read in one go held a server's loop
+   * 1-2 s, and every answer it owed waited, 2026-12-05). Between groups of the same credit, the ones kept at the limit may be others.
    */
   async query(ids: readonly string[], mins: readonly number[], from: number, to: number, limit: number, since: number): Promise<AbsorptionAnswer> {
     const min = new Map(ids.map((id, i) => [id, mins[i] ?? Infinity])), memoryFrom = this.#memoryFrom, split = Math.max(from, memoryFrom);
     // Memory's part is taken before anything is awaited: memory may let go of its oldest part while the store reads, and the store is asked
     // only up to where memory answered from.
-    const recent: AbsorptionGroup[] = [], open: [string, number][] = [];
-    this.#archive.eachGroup(split, to, min, g => recent.push(g));
+    const recent = new Map<string, AbsorptionGroup[]>(), open: [string, number][] = [];
+    const held = (g: AbsorptionGroup): void => { let list = recent.get(g.id); if (!list) { list = []; recent.set(g.id, list); } list.push(g); };
+    this.#archive.eachGroup(split, to, min, held);
     for (const [id, s] of this.#instruments) {
       if (!min.has(id)) continue;
       for (const [t, m] of s.minutes) {
         if (t >= from && t < to) open.push([id, m.floor]);
-        for (const g of m.groups) if (g.t0 >= split && g.t0 < to && peakOf(g) >= min.get(id)!) recent.push(g);
+        for (const g of m.groups) if (g.t0 >= split && g.t0 < to && peakOf(g) >= min.get(id)!) held(g);
       }
     }
     const recentFloors = this.#memoryMinutesOf(ids, from, to, memoryFrom), recentMinutes = this.#memoryMinutesOf(ids, since, Infinity, memoryFrom);
-    const found: AbsorptionGroup[] = [];
-    // One more than the limit, so an instrument with exactly `limit` groups is not reported as cut.
-    if (this.#store && from < memoryFrom) for (const g of await this.#store.query(ids, mins, from, Math.min(to, memoryFrom), limit + 1)) found.push(g);
-    for (const g of recent) found.push(g);
-    // A group found again (trades sent again after a restart) is one group: the store keeps one row, and memory may hold both.
-    const byId = new Map<string, AbsorptionGroup[]>(), keys = new Set<string>();
-    for (const g of found) {
-      const key = `${g.id}|${g.side}|${g.price}|${g.t0}`; if (keys.has(key)) continue; keys.add(key);
-      let list = byId.get(g.id); if (!list) { list = []; byId.set(g.id, list); } list.push(g);
-    }
-    const groups: AbsorptionGroup[] = [], capped: string[] = [];
-    for (const [id, list] of byId) { list.sort((a, b) => peakOf(b) - peakOf(a)); if (list.length > limit) capped.push(id); groups.push(...list.slice(0, limit)); }
-    const floors: Record<string, number> = {};
+    const store = this.#store, storeTo = Math.min(to, memoryFrom), stored = store !== null && from < memoryFrom;
+    const groups: AbsorptionGroup[] = [], capped: string[] = [], floors: Record<string, number> = {}, turns = { at: performance.now() };
     const raise = (id: string, floor: number): void => { floors[id] = Math.max(floors[id] ?? 0, floor); };
-    for (const m of await this.#storedMinutesOf(ids, from, to, memoryFrom)) raise(m.id, m.floor);
+    for (const [id, least] of min) {
+      // One more than the limit, so an instrument with exactly `limit` groups is not reported as cut.
+      const list = stored ? await this.#storedGroups(id, least, from, storeTo, limit + 1, turns) : [];
+      for (const g of recent.get(id) ?? []) list.push(g);
+      // A group found again (trades sent again after a restart) is one group: the store keeps one row, and memory may hold both.
+      const keys = new Set<string>(), kept: AbsorptionGroup[] = [];
+      for (const g of list) { const key = `${g.side}|${g.price}|${g.t0}`; if (!keys.has(key)) { keys.add(key); kept.push(g); } }
+      kept.sort((a, b) => peakOf(b) - peakOf(a));
+      if (kept.length > limit) capped.push(id);
+      for (let i = 0; i < kept.length && i < limit; i++) groups.push(kept[i]!);
+      if (stored && store.topFloors) { const top = store.topFloors([id], from, storeTo)[id]; if (top !== undefined) raise(id, top); }
+      await this.#turn(turns);
+    }
+    if (stored && !store.topFloors) for (const m of await this.#storedMinutesOf(ids, from, to, memoryFrom)) raise(m.id, m.floor);
     for (const m of recentFloors) raise(m.id, m.floor);
     for (const [id, floor] of open) raise(id, floor);
     // Pushed one by one: a week of stored minutes over many instruments spread into one call overflowed the stack (the first questions
@@ -697,6 +713,38 @@ export class AbsorptionRecorder {
       this.#warming = false;
       if (count) console.info(`absorption: ${count} stored hours packed (${(hours.weight / 1_048_576).toFixed(1)} MB) in ${Math.round(performance.now() - started)} ms`);
     }
+  }
+
+  /**
+   * The `keep` largest groups the store holds of `id` that began in [from, to) with a largest credit of at least `least`, the store's answer
+   * to that question in one read (`AbsorptionStore.query`) but for which of equal credits are kept: read `STORE_STRETCH_MS` at a time, newest
+   * first, each stretch from the smallest credit of the `keep` largest found so far once there are that many (no smaller one can be kept),
+   * with other work let run between (`#turn`). Only what the retention keeps is read in stretches; anything older, which a save expires, in
+   * one read.
+   */
+  async #storedGroups(id: string, least: number, from: number, to: number, keep: number, turns: { at: number }): Promise<AbsorptionGroup[]> {
+    const store = this.#store!, larger = (a: AbsorptionGroup, b: AbsorptionGroup): number => peakOf(b) - peakOf(a);
+    if (!(least <= Number.MAX_VALUE)) return [];   // no credit reaches it
+    let held: AbsorptionGroup[] = [], floor = least;
+    const take = async (start: number, end: number): Promise<void> => {
+      for (const g of await store.query([id], [floor], start, end, keep)) held.push(g);
+      // Cut once twice as many are held, so the stretches do not each sort what is held.
+      if (held.length >= 2 * keep) { held = held.sort(larger).slice(0, keep); floor = Math.max(least, peakOf(held[keep - 1]!)); }
+    };
+    const oldest = Math.max(from, Math.min(to, this.now() - this.#retentionMs - STORE_STRETCH_MS));
+    for (let end = to; end > oldest;) {
+      const start = Math.max(oldest, end - STORE_STRETCH_MS);
+      await take(start, end);
+      end = start;
+      await this.#turn(turns);
+    }
+    if (from < oldest) await take(from, oldest);
+    return held.length > keep ? held.sort(larger).slice(0, keep) : held;
+  }
+
+  /** Let other work run once the turn begun at `turns.at` has had `TURN_MS`. */
+  async #turn(turns: { at: number }): Promise<void> {
+    if (performance.now() - turns.at > TURN_MS) { await nextTurn(); turns.at = performance.now(); }
   }
 
   /** The settled minutes memory holds of `ids` in [from, to), from `memoryFrom` on. */
