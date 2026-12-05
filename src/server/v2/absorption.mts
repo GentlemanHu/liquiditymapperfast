@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { commit } from './slow-log.mts';
 import { AbsorptionRecorder as AbsorptionCore, hoursOf, peakOf, type AbsorptionGroup, type AbsorptionMinute, type AbsorptionStep, type AbsorptionStore } from '../../shared/absorption.ts';
 
 export { ABSORPTION_WINDOW_MS, GROUP_FLOOR_USD, GROUPS_PER_MINUTE, MAX_ABSORPTION_INSTRUMENTS, type AbsorptionAnswer, type AbsorptionGroup, type AbsorptionMinute } from '../../shared/absorption.ts';
@@ -121,7 +122,7 @@ export class SqliteAbsorptionStore implements AbsorptionStore {
       for (const m of minutes) minute.run(m.id, m.t, m.n, m.mean, m.m2, m.floor);
       db.prepare('DELETE FROM absorption_groups WHERE t0 < ?').run(expireBefore);
       db.prepare('DELETE FROM absorption_minutes WHERE t < ?').run(expireBefore);
-      db.exec('COMMIT');
+      commit(db, 'absorption');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
   }
   close(): void { this.#db.close(); }

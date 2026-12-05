@@ -632,3 +632,73 @@ test('bars without rows count a minute stamped ahead of the recorder\'s clock as
     assert.equal(rec.queryMany(['a:BTC', 'b:BTC'], NOW - 3 * HOUR, NOW + 3 * HOUR, tf, 10, [], 5_000, false, true).bars.at(-1)!.t, rows.bars.at(-1)!.t);
   }
 });
+
+/** `prepare` driven as the columns route drives it, a part of `budgetMs` at a time until it answers true: how many parts it took. */
+const prepared = (recorder: DepthRecorder, id: string, from: number, to: number, step: number, close = false, budgetMs = 0): number => {
+  let parts = 1;
+  while (!recorder.prepare(id, from, to, step, close, budgetMs)) { parts++; assert.ok(parts < 100_000, 'prepare ends'); }
+  return parts;
+};
+
+test('columns read back and merged a part at a time first (prepare) answer as one pass does, across the edges of memory and of the recording, with a minute open and at each close', () => {
+  seed = 11;
+  const NOW = T0 + 3 * DAY + 17 * MIN, store = new MemoryColumnStore();
+  // Two instruments over three days, the second sparse (a minute in five), and a gap of an hour in the first.
+  for (let t = T0; t < NOW - MIN; t += MIN) {
+    if (!(t >= T0 + 30 * HOUR && t < T0 + 31 * HOUR)) store.save('a:BTC', columnAt(t, 4_000), 20);
+    if (Math.floor(t / MIN) % 5 === 0) store.save('b:BTC', columnAt(t, 4_100), 20);
+  }
+  const now = () => NOW, options = { store, now, retentionMs: 7 * DAY, memoryMs: 6 * HOUR };
+  const levels = (usd: number): SideLevels => ({ lo: Float64Array.of(85_000), hi: Float64Array.of(85_000), usd: Float64Array.of(usd) });
+  const windows: [number, number, number][] = [
+    [NOW - 2 * HOUR, NOW + MIN, MIN], [NOW - 9 * HOUR, NOW - 3 * HOUR, MIN], [T0 + HOUR, NOW, MIN], [T0 + 29 * HOUR + 13 * MIN, T0 + 33 * HOUR, 2 * MIN],
+    [T0, NOW + MIN, 16 * MIN], [T0 - DAY, NOW + 2 * DAY, 64 * MIN], [T0 + 5 * HOUR + 7 * MIN, NOW - 7 * MIN, 4 * MIN], [T0, NOW, 3 * HOUR], [NOW + HOUR, NOW + 2 * HOUR, 8 * MIN],
+  ];
+  for (const close of [false, true]) {
+    const all = new DepthRecorder({ store: holdingOnly(store), now, retentionMs: 7 * DAY }), back = new DepthRecorder(options), plain = new DepthRecorder(options);
+    for (const recorder of [all, back, plain]) recorder.sample([{ instrumentId: 'a:BTC', venue: 'a', timestamp: NOW, coarse: false, bids: levels(70_000), asks: levels(40_000) }], NOW);
+    let parts = 0;
+    for (const [from, to, step] of windows) for (const id of ['a:BTC', 'b:BTC']) {
+      parts += prepared(back, id, from, to, step, close);
+      const label = `${id}, ${(from - T0) / MIN}..${(to - T0) / MIN} min at ${step / MIN}${close ? ', at each close' : ''}`;
+      const answer = back.query(id, from, to, step, close);
+      assert.deepEqual(answer, plain.query(id, from, to, step, close), `${label}: as read in one pass`);
+      assert.deepEqual(answer, all.query(id, from, to, step, close), `${label}: as held in memory`);
+    }
+    assert.ok(parts > 6 * windows.length, `done in parts (${parts})`);
+    // What prepare kept is what query reads: asked again, nothing more comes from the store but the hour that reaches into memory.
+    const reads = store.reads;
+    for (const id of ['a:BTC', 'b:BTC']) { prepared(back, id, T0, NOW + MIN, 16 * MIN, close); back.query(id, T0, T0 + DAY, 16 * MIN, close); }
+    assert.equal(store.reads, reads, 'a day of kept windows asked again reads nothing back');
+  }
+});
+
+test('prepare where nothing can be kept, where what it kept is let go, or where memory moves on before the answer, changes no answer', () => {
+  seed = 13;
+  let now = T0 + 2 * DAY + 5 * MIN;
+  const store = new MemoryColumnStore();
+  for (let t = T0; t < now - MIN; t += MIN) store.save('a:BTC', columnAt(t, 4_000), 20);
+  const clock = () => now, all = (): DepthRecorder => new DepthRecorder({ store: holdingOnly(store), now: clock, retentionMs: 7 * DAY });
+  // Nothing kept at all: prepare stops after its first part and query reads it all, as before.
+  const none = new DepthRecorder({ store, now: clock, retentionMs: 7 * DAY, memoryMs: 6 * HOUR, mergedCacheBins: 0, coldCacheBins: 0 });
+  for (const step of [MIN, 16 * MIN]) {
+    assert.equal(prepared(none, 'a:BTC', T0, now, step), 1, `at ${step / MIN} min: one part, nothing kept`);
+    assert.deepEqual(none.query('a:BTC', T0, now, step), all().query('a:BTC', T0, now, step), `at ${step / MIN} min, nothing kept`);
+  }
+  // Kept, then let go: the hold has passed and another question takes the room; query merges again what it needs.
+  const small = new DepthRecorder({ store, now: clock, retentionMs: 7 * DAY, memoryMs: 6 * HOUR, mergedCacheBins: 6_000, coldCacheBins: 8_000 });
+  prepared(small, 'a:BTC', T0, T0 + 12 * HOUR, 16 * MIN);
+  now += 46_000;
+  small.query('a:BTC', T0 + 14 * HOUR, T0 + 40 * HOUR, 16 * MIN);
+  const reads = store.reads;
+  assert.deepEqual(small.query('a:BTC', T0, T0 + 12 * HOUR, 16 * MIN), all().query('a:BTC', T0, T0 + 12 * HOUR, 16 * MIN), 'after the kept windows were let go');
+  assert.ok(store.reads > reads, 'what was let go was read back again');
+  // Memory moves on between prepare and query (a prune an hour later): what memory let go is read back, what prepare kept still answers.
+  const moving = new DepthRecorder({ store, now: clock, retentionMs: 7 * DAY, memoryMs: 6 * HOUR });
+  prepared(moving, 'a:BTC', T0, now + MIN, 16 * MIN);
+  prepared(moving, 'a:BTC', now - 10 * HOUR, now, MIN);
+  now += HOUR; moving.prune(now);
+  for (const [from, to, step] of [[T0, now + MIN, 16 * MIN], [now - 11 * HOUR, now - HOUR, MIN], [now - 8 * HOUR, now, 4 * MIN]] as const) {
+    assert.deepEqual(moving.query('a:BTC', from, to, step), all().query('a:BTC', from, to, step), `after a prune, ${(from - T0) / MIN}..${(to - T0) / MIN} min at ${step / MIN}`);
+  }
+});

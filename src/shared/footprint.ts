@@ -352,8 +352,11 @@ export function storedSum(row: FootprintMinuteRow): MinuteSum { const { bins, co
 
 /** A stored minute's rows as held: five numbers a row in a minute that counts orders by price, else three (the counts then zero). */
 function binsOfRow(row: FootprintMinuteRow): { bins: Bins; counted: boolean } {
-  const counted = row.bins.length > 0 && row.bins.every(b => b.length === 5);
-  return { bins: new Map(row.bins.map(b => [b[0], [b[1], b[2], counted ? b[3]! : 0, counted ? b[4]! : 0] as Cell])), counted };
+  // A loop, not `new Map(row.bins.map(...))`: the start reads a day of minutes through here (some 4.3 million cells on 8787), and that many
+  // [key, cell] pairs were made only to be thrown away (2026-12-05). The cells go in in the same order either way.
+  const counted = row.bins.length > 0 && row.bins.every(b => b.length === 5), bins: Bins = new Map();
+  for (const b of row.bins) bins.set(b[0], [b[1], b[2], counted ? b[3]! : 0, counted ? b[4]! : 0]);
+  return { bins, counted };
 }
 
 /**

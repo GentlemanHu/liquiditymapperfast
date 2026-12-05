@@ -670,9 +670,10 @@ export class AbsorptionRecorder {
   /**
    * Pack the stored hours before the page asks (a server, a few seconds after it starts), so the first question is answered from them: newest
    * first, every instrument the store has groups of, the last day and on back through the retention while they take less than half their
-   * room (the rest is the questions'). A few at a time with other work let run between, stopping when the recorder closes.
+   * room (the rest is the questions'). A few at a time with other work let run between, stopping when the recorder closes. `pause`: how it
+   * lets other work run, and waits while a question reads (a server's lane of jobs, `WorkLane`); by default the next turn of the event loop.
    */
-  async warm(): Promise<void> {
+  async warm(pause?: () => Promise<void>): Promise<void> {
     const store = this.#store, hours = this.#hours;
     if (!store?.instruments || !hours || this.#warming || this.#closed) return;
     this.#warming = true;
@@ -683,11 +684,11 @@ export class AbsorptionRecorder {
       for (let hour = Math.floor(this.#memoryFrom / HOUR) * HOUR - HOUR; hour >= this.#packFrom; hour -= HOUR) {
         for (const id of ids) {
           // A question reading meanwhile goes first: it packs what it needs itself.
-          while (this.#asking && !this.#closed) { await new Promise<void>(resolve => setTimeout(resolve, ASKING_WAIT_MS)); turn = performance.now(); }
+          while (this.#asking && !this.#closed) { await (pause ? pause() : new Promise<void>(resolve => setTimeout(resolve, ASKING_WAIT_MS))); turn = performance.now(); }
           if (this.#closed || hours.weight >= this.#hourBytes / 2) return;
           if (hours.has(`${id}|${hour}`) || hour + HOUR > this.#memoryFrom) continue;
           this.#packed(id, hour); count++;
-          if (performance.now() - turn > TURN_MS) { await nextTurn(); turn = performance.now(); }
+          if (performance.now() - turn > TURN_MS) { await (pause ? pause() : nextTurn()); turn = performance.now(); }
         }
       }
     } catch (error) {
