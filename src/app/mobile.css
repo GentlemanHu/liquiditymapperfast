@@ -475,15 +475,17 @@ html[data-layout="phone"] .liq-flash { position: absolute; left: var(--ph-edge, 
 .liq-sum.tight .liq-side small { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .liq-sum.compact .liq-balance { height: 5px; }
 .liq-sum.compact .liq-balance i { box-shadow: none; }
-.liq-verdict { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; line-height: 1.25; text-align: right; }
+/* The verdict keeps its words whole; the range's five chips give way to it (at 320 px Turkish's "Long'lar 1.11x" was cut while they kept 48 px). */
+.liq-verdict { display: flex; flex: none; flex-direction: column; align-items: flex-end; min-width: 0; line-height: 1.25; text-align: right; }
 .liq-within { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .liq-whose { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .liq-whose:empty { display: none; }
 .liq-ratio { font-weight: 700; white-space: nowrap; color: var(--text); }
 .liq-ratio.long { color: var(--candle-down); }
 .liq-ratio.short { color: var(--candle-up); }
-.pane.liq .liq-range { display: flex; flex: 0 1 210px; margin: 0; }
-.pane.liq .liq-range button { flex: 1 1 0; min-width: 0; min-height: calc(var(--ph-ctl-h, 34px) - 4px); padding: 0 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pane.liq .liq-range { display: flex; flex: 0 1 262px; margin: 0; }
+/* A size smaller on the narrowest phones: at 320 px the text-mode face's "±2.5%" in bold needs 41 px beside a 94 px verdict that leaves 40. */
+.pane.liq .liq-range button { flex: 1 1 0; min-width: 0; min-height: calc(var(--ph-ctl-h, 34px) - 4px); padding: 0 2px; font-size: clamp(11.5px, 3.6vw, 13px); font-variant-numeric: tabular-nums; }
 .pane.liq .liq-range button.on { background: var(--text); border-color: var(--text); color: var(--panel); font-weight: 650; }
 /* Held sideways (Sol, review 2026-11-29: the tab beside the map had a ladder 119 px tall under its own buttons): the buttons become one strip
    across the top of both, the kinds with the range and the verdict beside them, and the tab's height goes to its ladder. The pane and its

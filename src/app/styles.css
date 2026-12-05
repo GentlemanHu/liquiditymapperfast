@@ -614,6 +614,16 @@ html[data-layout="desktop"] .pane.cvd .pane-head > .fit-cells > .cvd-seg:not([hi
 html[data-layout="desktop"] .pane.cvd .pane-head > .fit-cells > .cvd-seg button { flex: 1 1 0; }
 /* Its buttons padded alike in the grid and on the first line, so that it is as wide as it was measured wherever it goes. */
 html[data-layout="desktop"] .pane.cvd .pane-head > .fit-cells > .cvd-seg button, html[data-layout="desktop"] .pane.cvd .pane-head > .cvd-seg.fit-lead button { padding-left: 2px; padding-right: 2px; }
+/* The order book's header (Karl, 2026-12-04: "the spacing, the organization"). Its edges are the rows' edges: the handle, the tiles and the keys
+   6 px in, where the PRICE heading, the balance bar and MAX sit (10 px left them 4 px off every line of the book); its own keys stand together, 4 px
+   apart, and the menu and close keys a full gap after them (10, 10 and 2 px read as one row of five); the captions are the size and case of the
+   column headings under them, so a caption no longer reads as large as its value. Classic 95 keeps its sentence-case captions on 14 px lines, as a
+   1990s dialog has them. Measured in four frames, four languages and widths from 300 to 600 px (Research_Findings.md). */
+html[data-layout="desktop"] .pane.ladder > .pane-head.side-head { padding: 3px 6px 5px; }
+html[data-layout="desktop"] .pane.ladder > .pane-head > [data-fit="key"]:not([hidden]) ~ [data-fit="key"]:not([hidden]) { margin-left: -6px; }
+html[data-layout="desktop"] .pane.ladder > .pane-head > .fit-cells { column-gap: 6px; }
+:root:not([data-frame="bevel"])[data-layout="desktop"] .pane.ladder > .pane-head label.ctl > .cap { font-size: 10px; line-height: 12px; letter-spacing: .05em; text-transform: uppercase; }
+html[data-layout="desktop"]:not([data-frame="bevel"]) .pane.ladder > .pane-head > .fit-cells > label.ctl:not([hidden]) { row-gap: 1px; }
 .pane > canvas { flex: 1 1 auto; width: 100%; min-height: 0; display: block; }
 
 .pane-head { display: flex; align-items: center; gap: 10px; min-height: 26px; padding: 2px 10px; flex: 0 0 auto; flex-wrap: wrap; border-bottom: 1px solid var(--line); font-size: 11px; }

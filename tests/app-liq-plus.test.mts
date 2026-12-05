@@ -1752,3 +1752,22 @@ test('while Plus is free the Plus files and the old days are asked for with no p
     assert.ok(!seen.some(s => s.url.includes('/v1/k/') || s.url.endsWith('/link')), 'no data link is asked for or used');
   } finally { globalThis.fetch = real; }
 });
+
+test('the phone\'s widest range is ±25 %, as far as the levels service keeps: its milestones reach it, and past the snapshot\'s reach none is said', async () => {
+  // Karl, 2026-12-04: the ladder stopped at ±10 % of the ±25 % the service keeps. Everyone's liquidations alone, ±25 % saved.
+  const drawn = drawnOf();
+  const t = await tabWith({}, { liq: true, stops: false, takes: false, group: 'all', split: 'none' }, () => free(NEAR.all.liq), drawn, '0.25');
+  try {
+    assert.equal(t.src.state, 'ready');
+    redrawn(t, drawn);
+    const said = (): string[] => drawn.texts.map(e => e.t).filter(s => /^[+−]\d/.test(s));
+    assert.ok(['+25%', '−25%', '+20%', '−20%', '+15%', '−15%'].every(m => said().includes(m)), `milestones out to the range's ends at the snapshot's own mark: ${JSON.stringify(said())}`);
+    assert.ok((t.page.text('liq-within') ?? '').includes('±25%'), `the summary says the range: ${t.page.text('liq-within')}`);
+    // The price 2 % above the snapshot's mark (100): the ladder's top (127.5) reaches past where the levels end (125); its foot (76.5) does not.
+    t.store.set({ markets: [{ id: 'standin-btc-usd', quote: 'USD' }] as never, marketId: 'standin-btc-usd', mark: { ...t.store.state.mark, price: 102 } });
+    redrawn(t, drawn);
+    assert.equal(t.pane.framePrice, 102);
+    assert.ok(!said().includes('+25%'), `no total said past the levels' reach: ${JSON.stringify(said())}`);
+    assert.ok(said().includes('−25%') && said().includes('+20%'), `the rest still said: ${JSON.stringify(said())}`);
+  } finally { t.done(); }
+});
