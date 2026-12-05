@@ -224,10 +224,6 @@ export abstract class BookConnector {
     }
   }
   /**
-   * One look at the feed: a live one that has gone quiet, or a new one that has not delivered its first data in time (an open socket whose
-   * subscription was never answered stays "connecting" for ever otherwise), is dropped and reconnected. Public so a test can say what time it is.
-   */
-  /**
    * The watchdog's look: `check`, except when it comes late. After the event loop was held for longer than a feed's silence (a 30 s stall
    * on a busy PC, 2026-12-04), the timers run before the socket's waiting frames are read, so every feed looked silent and was dropped:
    * a full book read again from scratch, minutes of nothing recorded. A late look is passed over once; the next one, after the loop has
@@ -239,6 +235,10 @@ export abstract class BookConnector {
     this.#lookedAt = now; this.#lookPassed = late;
     if (!late) this.check(now);
   }
+  /**
+   * One look at the feed: a live one that has gone quiet, or a new one that has not delivered its first data in time (an open socket whose
+   * subscription was never answered stays "connecting" for ever otherwise), is dropped and reconnected. Public so a test can say what time it is.
+   */
   check(now: number = Date.now()): void {
     if (this.state === 'live' && now - this.lastUpdate > this.silenceMs()) this.fail(`no data for ${Math.round(this.silenceMs() / 1000)} s`);
     else if (this.state === 'connecting' && this.#socket !== null && now - this.#connectAt > this.startupMs()) this.fail(`no data ${Math.round(this.startupMs() / 1000)} s after connecting`);
