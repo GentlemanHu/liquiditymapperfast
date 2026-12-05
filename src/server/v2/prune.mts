@@ -15,8 +15,11 @@ export const PRUNE_EVERY_MS = 10 * 60_000;
  */
 export class PruneClock {
   #before = -Infinity;
-  /** Whether the retention's edge (`expireBefore`) has moved far enough since the last prune. */
-  due(expireBefore: number): boolean { return expireBefore - this.#before >= PRUNE_EVERY_MS; }
+  /**
+   * Whether the retention's edge (`expireBefore`) has moved far enough since the last prune, or is behind it: the machine's clock was put
+   * back, and the clock starts again from there rather than wait until the edge is past the last prune again.
+   */
+  due(expireBefore: number): boolean { return expireBefore - this.#before >= PRUNE_EVERY_MS || expireBefore < this.#before; }
   /** The prune at `expireBefore` was committed. */
   done(expireBefore: number): void { this.#before = expireBefore; }
 }

@@ -212,7 +212,8 @@ export abstract class BookConnector {
   start(): void {
     if (this.state !== 'stopped') return;
     this.#connect();
-    this.#lookedAt = 0; this.#lookPassed = false;
+    // From the start, so the first look is judged late too: a server's start holds its loop for seconds at a time (2026-12-05).
+    this.#lookedAt = Date.now(); this.#lookPassed = false;
     this.#watchdog = setInterval(() => this.watchdogTick(), WATCHDOG_MS);
     this.#watchdog.unref?.();
     // Read while the book is live and, in a browser, while the page is shown (a hidden tab's book is not drawn): about 220 KB a read for OKX.

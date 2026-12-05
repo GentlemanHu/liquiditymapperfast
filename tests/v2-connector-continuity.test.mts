@@ -177,3 +177,16 @@ test('the watchdog passes over a look that comes late (the loop was held up), ju
   assert.equal(quiet.failures, 1);
   quiet.stop();
 });
+
+test("the watchdog's first look after a start is passed over too when it comes late, and the next judges", async () => {
+  await withFakes(async ({ sockets }) => {
+    // Connecting, no data yet (the startup deadline is 30 s), and the loop held 31 s before the first look: the open event waits behind it.
+    const c = new BybitConnector(), t0 = Date.now();
+    c.start(); sockets[0]!.onopen?.();
+    c.watchdogTick(t0 + 31_000);
+    assert.equal(c.state, 'connecting', 'a late first look judges nothing');
+    c.watchdogTick(t0 + 36_000);
+    assert.equal(c.state, 'error'); assert.match(c.lastFailure ?? '', /no data 30 s after connecting/);
+    c.stop();
+  });
+});

@@ -40,6 +40,11 @@ test("a store prunes at its first save, then only once the retention's edge has 
   assert.equal(clock.due(edge + PRUNE_EVERY_MS - 1), false);
   assert.equal(clock.due(edge + PRUNE_EVERY_MS), true);
   assert.equal(PRUNE_EVERY_MS, 10 * MIN);
+  // The machine's clock put back an hour: the edge is behind the last prune, which would otherwise wait the hour and ten minutes.
+  clock.done(edge + PRUNE_EVERY_MS);
+  assert.equal(clock.due(edge - HOUR), true, 'an edge behind the last prune prunes (nothing new goes) and starts the clock again from there');
+  clock.done(edge - HOUR);
+  assert.equal(clock.due(edge - HOUR + PRUNE_EVERY_MS - 1), false);
 });
 
 test('the flow and footprint stores take a minute past the edge at the next prune due and keep every minute inside the week', () => {
@@ -110,19 +115,47 @@ async function served(history: HistoryStore, run: (base: string, app: ReturnType
 }
 const json = async (url: string): Promise<{ status: number; body: any }> => { const response = await fetch(url); return { status: response.status, body: await response.json() }; };
 
-test('/api/v2/oi reads a long window a day at a time and answers what the whole read answered, in coins and in USD', async () => {
+test('/api/v2/oi reads a long window a page at a time and answers what the whole read answered, in coins and in USD', async () => {
   const { history, id, t0, end } = oiStore();
   await served(history, async (base, app) => {
+    // Live readings the server holds: two in the newest minutes, one after the window (left out), one of the other market.
+    const from = t0 - 3 * HOUR + 17, to = end + 2 * HOUR;
+    app.state.oi = [end - 50_000, end + 20_000, to + MIN].map((t, k) => ({ instrumentId: id, observationTimestamp: t, sourceTimestamp: t, receivedAt: t, base: 1_100 + k, quote: 86_000_000 + k, quality: 'native' }))
+      .concat([{ instrumentId: 'y:BTC-PERP', observationTimestamp: end, sourceTimestamp: end, receivedAt: end, base: 9, quote: 9, quality: 'native' }]) as typeof app.state.oi;
+    const at = (s: OiRow): number => Number(s.observationTimestamp ?? s.sourceTimestamp ?? s.receivedAt);
     for (const [tf, tfMs] of [['1h', HOUR], ['15m', 15 * MIN], ['1m', MIN]] as const) for (const usd of [false, true]) {
-      const from = t0 - 3 * HOUR + 17, to = end + 2 * HOUR;
       const stored = history.listOi(id, { from, to, limit: 300_000 }) as OiRow[];
-      const live = (app.state.oi ?? []).filter(s => s.instrumentId === id) as OiRow[];
+      const live = ((app.state.oi ?? []) as OiRow[]).filter(s => (s as { instrumentId?: unknown }).instrumentId === id && at(s) >= from && at(s) < to);
+      assert.equal(live.length, 2);
       const before = aggregateOi(usd ? withLiveOi(quoteRows(stored), quoteRows(live)) : withLiveOi(stored, live), tfMs);
       const got = await json(`${base}/api/v2/oi?inst=${id}&tf=${tf}&from=${from}&to=${to}${usd ? '&usd=1' : ''}`);
       assert.equal(got.status, 200);
       assert.ok(before.length > 40, `${tf}: ${before.length} bars`);
       assert.deepEqual(got.body.bars, JSON.parse(JSON.stringify(before)), `${tf}${usd ? ' in USD' : ''}`);
     }
+  });
+});
+
+test('/api/v2/oi answers a window of any length in a few reads of the store: the bars it holds, a page at a time', async () => {
+  const { history, id, t0, end } = oiStore();
+  const read = history.oiBarsFor.bind(history);
+  let reads = 0;
+  history.oiBarsFor = (...args: Parameters<HistoryStore['oiBarsFor']>) => { reads++; return read(...args); };
+  await served(history, async base => {
+    // From 1970 to the last safe millisecond: a day at a time that was 10^8 reads. The 3,000 minutes held are three pages of 1,440.
+    const to = Number.MAX_SAFE_INTEGER;
+    const got = await json(`${base}/api/v2/oi?inst=${id}&tf=1h&from=0&to=${to}`);
+    assert.equal(got.status, 200);
+    assert.equal(reads, 3);
+    const stored = history.listOi(id, { from: 0, to, limit: 300_000 }) as OiRow[];
+    assert.equal(stored.length, (end - t0) / MIN);
+    assert.deepEqual(got.body.bars, JSON.parse(JSON.stringify(aggregateOi(withLiveOi(stored, []), HOUR))));
+    // Years with nothing stored: one read.
+    reads = 0;
+    const empty = await json(`${base}/api/v2/oi?inst=${id}&tf=1d&from=0&to=${t0 - DAY}`);
+    assert.equal(empty.status, 200);
+    assert.deepEqual(empty.body.bars, []);
+    assert.equal(reads, 1);
   });
 });
 

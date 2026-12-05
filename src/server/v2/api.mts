@@ -68,7 +68,11 @@ const LT_SLICE_MS = 24 * 3_600_000;
  * restarted server, 2026-10-25), and one that answers from what memory and the kept hours hold needs only a few milliseconds a market.
  */
 const LT_TURN_MS = 60;
-const DAY_MS = 86_400_000;
+/**
+ * Open interest bars one piece of a long read takes from the store: a day of one market's minutes, some 20 to 25 ms on 8787's store (2026-12-05,
+ * `Research_Findings.md`).
+ */
+const OI_PAGE = 1_440;
 /** The rest of the event loop's work (sockets, timers) goes before the next piece of a long read. */
 const nextTurn = (): Promise<void> => new Promise<void>(resolve => setImmediate(resolve));
 /** The stretch of prints one turn of the event loop fills the footprint's lists from (see `fillLists` below). */
@@ -531,20 +535,25 @@ export function attachV2(app: App, { dataDir, liveMs = 250, persist = true, hear
       error => { console.error('v2 /api/v2/oi failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
   };
   /**
-   * One market's stored open interest bars over [from, to), read a day at a time with the event loop let go between: a month of one
-   * market is 42,000 minutes, 0.5 to 0.75 s to read even with only the fields added up (`oiBarsFor`), and a page asks for each of six
-   * markets as it opens; read whole with every field, they held the server's only thread for seconds (2026-12-05, `Research_Findings.md`).
-   * A day's edge is a bar's edge, so no bar is read twice, and one that were would be kept once. `open` says whether anyone still waits
-   * for the answer: once it says no, no further day is read and the answer is null (at a shutdown the store closes between two days, and
-   * a read of it would fail: "statement has been finalized", AGENTS.md).
+   * One market's stored open interest bars over [from, to), oldest first and at most 300,000, read `OI_PAGE` at a time with the event loop
+   * let go between: a month of one market is 42,000 minutes, 0.5 to 0.75 s to read even with only the fields added up (`oiBarsFor`), and a
+   * page asks for each of six markets as it opens; read whole with every field, they held the server's only thread for seconds (2026-12-05,
+   * `Research_Findings.md`). Each page starts at the bar after the last one read: a bar is one interval long, so `oiBarsFor` from that
+   * bar's start reads exactly the bars after it, and a window with nothing stored is one read however long it is. Read a day at a time
+   * instead, a daily chart's older bars (some 3,000 days, nearly all empty) took 3,000 turns, and nothing bounds a window's length (review,
+   * 2026-12-05). `open` says whether anyone still waits for the answer: once it says no, no further page is read and the answer is null (at
+   * a shutdown the store closes between two pages, and a read of it would fail: "statement has been finalized", AGENTS.md).
    */
   const readOiBars = async (id: string, from: number, to: number, open: () => boolean): Promise<StoredOiBar[] | null> => {
-    const bars: StoredOiBar[] = [];
-    for (let a = from; a < to;) {
-      const b = Math.min(to, (Math.floor(a / DAY_MS) + 1) * DAY_MS);
-      for (const bar of app.history.oiBarsFor(id, a, b)) if (!bars.length || bar.start > bars[bars.length - 1]!.start) bars.push(bar);
-      a = b;
-      if (a < to) { await nextTurn(); if (!open()) return null; }
+    const bars: StoredOiBar[] = [], interval = app.history.oiBarIntervalMs;
+    for (let lower = from; lower < to;) {
+      const got = app.history.oiBarsFor(id, lower, to, OI_PAGE), held = bars.length;
+      for (const bar of got) if (!bars.length || bar.start > bars[bars.length - 1]!.start) bars.push(bar);
+      // A short page is the last; a full one that added nothing would read the same page again.
+      if (got.length < OI_PAGE || bars.length === held || bars.length >= 300_000) break;
+      lower = bars[bars.length - 1]!.start + interval;
+      await nextTurn();
+      if (!open()) return null;
     }
     return bars.length > 300_000 ? bars.slice(0, 300_000) : bars;
   };
