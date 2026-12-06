@@ -1813,7 +1813,7 @@ test('Plus phone Liq tab renders inline dominance ratio, stacked dashed TP summa
     assert.equal(t.page.text('liq-tp-usd long'), '$30', 'TP bids below');
     assert.equal(t.page.text('liq-tp-usd short'), '$120', 'TP asks above');
     const tpRatio = tpSum.find('liq-ratio');
-    assert.ok(tpRatio && tpRatio.textContent.includes('4.00x'), `inline TP dominance ratio: "${tpRatio?.textContent}"`);
+    assert.ok(tpRatio && tpRatio.textContent === 'Asks 4.00x', `inline TP dominance ratio uses consistent Title Case: "${tpRatio?.textContent}"`);
     // Standalone TP scale note is reclaimed when the Plus TP bar is visible.
     const note = t.page.parent.find('liq-note');
     assert.ok(!note || note.hidden || !note.textContent.includes('Take profits are dashed'), `TP scale note reclaimed: "${note?.textContent}"`);

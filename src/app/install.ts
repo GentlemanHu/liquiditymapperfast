@@ -21,26 +21,36 @@ const onIos = (): boolean => typeof navigator !== 'undefined' && (/iP(hone|ad|od
 const manualInstall = (): boolean => onIos() && !standalone();
 
 /**
- * Bespoke micro-app-tile icon for the mobile/iPad compact bar: a miniature rounded-square home-screen tile with a precision signal arrow
- * descending cleanly into the tile (`install-arrow`, animated on hover/press). Built with SVG DOM nodes so it inherits `currentColor`.
+ * Faceted-glass LED-meter download arrow (Fable + Karl, 2026-12-06): 6 crisp horizontal bars forming a download arrow & tray (also echoing a
+ * miniature liquidity histogram) inside the classic 38 px toolbar button. Each bar has a diagonal glass facet split (`#install-facet`), and a
+ * silky phosphor light pulse cascades top-to-bottom into the tray (4 cycles on load, re-triggering on hover, static for reduced motion).
  */
-function appTileIcon(): HTMLElement | SVGSVGElement {
-  if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') return el('span', { class: 'install-svg' });
+function ledArrowIcon(): HTMLElement | SVGSVGElement {
+  if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') return el('span', { class: 'install-led' });
   const NS = 'http://www.w3.org/2000/svg';
   const node = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string>): SVGElementTagNameMap[K] => {
     const n = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
     return n;
   };
-  const svg = node('svg', { viewBox: '0 0 20 20', width: '16', height: '16', fill: 'none', 'aria-hidden': 'true', class: 'install-svg' });
-  // Miniature app tile frame (open subtly at the top so the arrow enters cleanly into the tile).
-  svg.append(
-    node('path', { class: 'install-tile', d: 'M6.2 3.2H5.2A2.4 2.4 0 0 0 2.8 5.6v9.2a2.4 2.4 0 0 0 2.4 2.4h9.6a2.4 2.4 0 0 0 2.4-2.4V5.6a2.4 2.4 0 0 0-2.4-2.4h-1', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round' }),
-    // Soft dock floor inside the tile.
-    node('path', { class: 'install-dock', d: 'M6.5 14.1h7', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', opacity: '0.55' }),
-    // Precision descending arrow that glides down into the tile on tap/hover.
-    node('path', { class: 'install-arrow', d: 'M10 2.4v8.2M7.1 8l2.9 2.9L12.9 8', stroke: 'currentColor', 'stroke-width': '1.75', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
+  const svg = node('svg', { viewBox: '0 0 20 20', width: '18', height: '18', 'aria-hidden': 'true', class: 'install-led' });
+  const defs = node('defs', {});
+  const grad = node('linearGradient', { id: 'install-facet', x1: '0', y1: '0', x2: '1', y2: '1' });
+  grad.append(
+    node('stop', { offset: '0', 'stop-color': 'currentColor', 'stop-opacity': '1' }),
+    node('stop', { offset: '0.5', 'stop-color': 'currentColor', 'stop-opacity': '1' }),
+    node('stop', { offset: '0.5', 'stop-color': 'currentColor', 'stop-opacity': '0.58' }),
+    node('stop', { offset: '1', 'stop-color': 'currentColor', 'stop-opacity': '0.58' }),
   );
+  defs.append(grad);
+  const group = node('g', { fill: 'url(#install-facet)' });
+  const segs: readonly [number, number, number, number][] = [
+    [8, 1.5, 4, 2], [8, 4.5, 4, 2], [3, 7.5, 14, 2], [5.5, 10.5, 9, 2], [8, 13.5, 4, 2], [3, 17, 14, 2],
+  ];
+  segs.forEach(([x, y, width, height], i) => {
+    group.append(node('rect', { style: `--i:${i}`, x: String(x), y: String(y), width: String(width), height: String(height), rx: '0.4' }));
+  });
+  svg.append(defs, group);
   return svg;
 }
 
@@ -51,17 +61,15 @@ if (typeof window !== 'undefined') {
 
 export class InstallButton {
   readonly root: HTMLButtonElement;
-  readonly #compact: boolean;
 
   constructor(options: { compact?: boolean } = {}) {
-    this.#compact = options.compact === true;
     const tip = t('Install this page as an app: it opens in its own window, starts from your desktop or dock, and keeps the depth it has recorded. Free, nothing to sign up for.');
-    if (this.#compact) {
+    if (options.compact) {
       this.root = el('button', {
-        type: 'button', class: 'install install-pill', ariaLabel: t('Install'), hidden: true, tip,
+        type: 'button', class: 'install install-bar', ariaLabel: t('Install'), hidden: true, tip,
         onclick: () => { void this.#install(); },
       },
-        el('span', { class: 'install-glyph', ariaHidden: 'true' }, appTileIcon()),
+        ledArrowIcon(),
         el('span', { class: 'install-label', textContent: t('Install') }));
     } else {
       this.root = el('button', {
@@ -69,8 +77,10 @@ export class InstallButton {
         onclick: () => { void this.#install(); },
       });
     }
+    // Native automated install only: on Chrome/Edge/Android only show once `beforeinstallprompt` is ready so tapping launches the OS install
+    // prompt directly; on iOS/iPadOS (where WebKit has no install API) open the Add to Home Screen steps; always hidden once installed.
     const sync = (): void => {
-      this.root.hidden = this.#compact ? standalone() : (pending === null && !manualInstall()) || standalone();
+      this.root.hidden = (pending === null && !manualInstall()) || standalone();
     };
     listeners.add(sync); sync();
   }
@@ -78,24 +88,14 @@ export class InstallButton {
   async #install(): Promise<void> {
     const event = pending;
     if (!event?.prompt) {
-      if (manualInstall() || this.#compact) togglePanel(this.root, { title: t('Add to Home Screen'), width: 340, align: 'right' }, (_tools, body) => {
-        if (manualInstall()) {
-          body.append(
-            el('p', { class: 'lead', textContent: t('On an iPhone or iPad the page is installed from the Share menu:') }),
-            el('ol', { class: 'steps' },
-              el('li', { textContent: t('Tap the Share button (the square with an arrow pointing up) in the browser\'s bar.') }),
-              el('li', { textContent: t('Scroll the list and choose Add to Home Screen.') }),
-              el('li', { textContent: t('Tap Add. It then opens full screen from its own icon, like an app.') })),
-            el('p', { class: 'panel-note', textContent: t('Nothing is downloaded or signed up for: it is the same page.') }));
-        } else {
-          body.append(
-            el('p', { class: 'lead', textContent: t('Install this page as an app: it opens in its own window, starts from your desktop or dock, and keeps the depth it has recorded. Free, nothing to sign up for.') }),
-            el('ol', { class: 'steps' },
-              el('li', { textContent: t('Tap the Share button (the square with an arrow pointing up) in the browser\'s bar.') }),
-              el('li', { textContent: t('Scroll the list and choose Add to Home Screen.') }),
-              el('li', { textContent: t('Tap Add. It then opens full screen from its own icon, like an app.') })),
-            el('p', { class: 'panel-note', textContent: t('Nothing is downloaded or signed up for: it is the same page.') }));
-        }
+      if (manualInstall()) togglePanel(this.root, { title: t('Add to Home Screen'), width: 340, align: 'right' }, (_tools, body) => {
+        body.append(
+          el('p', { class: 'lead', textContent: t('On an iPhone or iPad the page is installed from the Share menu:') }),
+          el('ol', { class: 'steps' },
+            el('li', { textContent: t('Tap the Share button (the square with an arrow pointing up) in the browser\'s bar.') }),
+            el('li', { textContent: t('Scroll the list and choose Add to Home Screen.') }),
+            el('li', { textContent: t('Tap Add. It then opens full screen from its own icon, like an app.') })),
+          el('p', { class: 'panel-note', textContent: t('Nothing is downloaded or signed up for: it is the same page.') }));
       });
       return;
     }

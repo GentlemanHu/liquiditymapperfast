@@ -427,6 +427,41 @@ export const LADDER_STRIP_W = 10;
 export const stripAlpha = (level: number, max: number): number => level > 0 && max > 0 ? 0.22 + 0.78 * Math.log1p(level / (max / 1000)) / Math.log1p(1000) : 0;
 
 /**
+ * Pooled non-zero bin quantiles (`p45` noise floor and `p97` ceiling) across one or more profiles (both sides pooled so longs & shorts
+ * compare on one honest scale). Used by `gatedBandStyle` so weak bins stay clean instead of washing the canvas in haze.
+ */
+export function bandQuantiles(profiles: readonly { long: ArrayLike<number>; short: ArrayLike<number> }[]): { floor: number; ceil: number } {
+  const vals: number[] = [];
+  for (const p of profiles) {
+    for (let i = 0; i < p.long.length; i++) { const v = p.long[i]!; if (v > 0) vals.push(v); }
+    for (let i = 0; i < p.short.length; i++) { const v = p.short[i]!; if (v > 0) vals.push(v); }
+  }
+  const n = vals.length;
+  if (!n) return { floor: 0, ceil: 0 };
+  vals.sort((a, b) => a - b);
+  const max = vals[n - 1]!;
+  if (n < 4) return { floor: 0, ceil: max };
+  const floor = vals[Math.floor((n - 1) * 0.45)]!;
+  const p97 = vals[Math.floor((n - 1) * 0.97)]!;
+  return p97 > floor ? { floor, ceil: p97 } : { floor: 0, ceil: max };
+}
+
+/**
+ * First-principles gated full-width density band intensity (Fable + Astra, 2026-12-06): bins at or below the `floor` quantile (`p45`) get
+ * zero background wash so the canvas stays deep and crisp; clusters above `floor` scale via `sqrt` up to `24%` dark / `18%` light at `ceil`
+ * (`p97`); dominant walls (`norm >= 0.80`) earn a crisp 1-device-px full-width laser line (`peak: true`). `edge` drives the thin 3 px
+ * right-edge rail in multi-column views so sub-floor levels remain visible without muddying the plot.
+ */
+export function gatedBandStyle(level: number, floor: number, ceil: number, dark: boolean): { fill: number; edge: number; peak: boolean } {
+  if (!(level > 0) || !(ceil > 0)) return { fill: 0, edge: 0, peak: false };
+  const edge = 0.22 + 0.68 * Math.pow(Math.min(1, level / ceil), 0.45);
+  if (floor > 0 && level <= floor) return { fill: 0, edge, peak: false };
+  const span = Math.max(ceil - floor, 1e-9);
+  const norm = Math.min(1, Math.max(0, (level - floor) / span));
+  return { fill: (dark ? 0.24 : 0.18) * Math.sqrt(norm), edge, peak: norm >= 0.8 };
+}
+
+/**
  * Full-column horizontal band intensity for mobile/iPad multi-column ladders (Karl, 2026-12-06): fills the entire column width with a soft
  * translucent band so horizontal walls align across cohorts like the desktop stripe, sharpens the heaviest clusters (`peak`) with a crisp 1 px
  * accent line, and keeps a thin high-contrast right-edge anchor (`edge`) so faint levels stay visible without muddying the curves on top.

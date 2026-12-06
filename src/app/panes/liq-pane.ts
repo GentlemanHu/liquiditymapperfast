@@ -13,8 +13,8 @@ import { niceStep } from '../view.ts';
 import { measureInfoBox, paintInfoBox } from '../infobox.ts';
 import { binsIn, dollarPriceOf, levelsInCoins, liqProfile, partsSaid, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, narrowView, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
-import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName } from '../liq-words.ts';
-import { LADDER_GAP, columnBandStyle, columnRatioBadge, ladderColumns, ladderColumnsFit } from '../liq-split.ts';
+import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName, tpRatioWords } from '../liq-words.ts';
+import { LADDER_GAP, bandQuantiles, columnRatioBadge, gatedBandStyle, ladderColumns, ladderColumnsFit } from '../liq-split.ts';
 import { probeBoxLines, probeColumnsLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
 import { groupStep, keptSplitNote, lastOnTip } from '../levels-control.ts';
 import { traderSplit, type LiqSplit } from '../liq-url.ts';
@@ -215,9 +215,9 @@ export class LiqPane {
       el('div', { class: 'liq-side short' }, this.#shortLabel, this.#shortUsd),
       this.#ratio);
     this.#tpSummary = el('div', { class: 'liq-sum liq-sum-tp takes', hidden: true },
-      el('div', { class: 'liq-side long' }, el('small', { textContent: t('TP') }), this.#tpLongUsd),
+      el('div', { class: 'liq-side long' }, el('small', { textContent: `${t('TP')} ${t('Bids')}` }), this.#tpLongUsd),
       el('div', { class: 'liq-balance', ariaHidden: 'true' }, this.#tpBalanceLong, this.#tpBalanceShort),
-      el('div', { class: 'liq-side short' }, this.#tpShortUsd),
+      el('div', { class: 'liq-side short' }, el('small', { textContent: `${t('TP')} ${t('Asks')}` }), this.#tpShortUsd),
       this.#tpRatio);
     this.#sums = el('div', { class: 'liq-sums' }, this.#summary, this.#tpSummary);
     this.#meta = el('div', { class: 'liq-meta' }, this.#ranges, el('span', { class: 'liq-verdict' }, this.#within, this.#whose));
@@ -488,14 +488,17 @@ export class LiqPane {
     const alone = levels.kind === 'takes';
     this.#setNote([fit.note, ...(member && !alone && ts ? [] : [takeNote])]);
     const note = { src: this.#noteSrc(one, view), view };
+    const quant = bandQuantiles([prof]);
     this.#paintSummary(s, levels, price, lo, hi, view, note, false, ts);
     this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
     this.#paintReach(ctx, p, levels.mark, lo, hi, yOf, 0, xR);
+    this.#paintStrip(ctx, p, prof, step, yOf, 0, xR, H, quant, alone, false);
     this.#paintMountains(ctx, p, prof, step, price, yOf, xR, plotW, mid, undefined, alone);
     if (tprof) this.#paintMountains(ctx, p, tprof, step, price, yOf, xR, plotW * 0.92, mid, undefined, true, true);
     const keep = tprof && ts ? this.#paintTakesTotals(ctx, p, ts, price, lo, hi, 0, xR, H) : [];
     const placed = this.#paintMilestones(ctx, p, s, price, yOf, plotW, 0, keep, alone);
-    this.#paintBars(ctx, p, prof, step, levels, yOf, xR, plotW, H, placed, undefined, 0, s, 3, 0.6, alone);
+    this.#paintBars(ctx, p, prof, step, levels, yOf, xR, plotW, H, placed, undefined, 0, s, 3, Math.min(0.28, 160 / Math.max(plotW, 1)), alone);
+    this.#paintAxisPeaks(ctx, p, [{ prof, alone }], step, yOf, xR, mid, H);
     this.#paintPrice(ctx, p, price, mid, xR, W);
     if (this.#probe !== null) {
       // The box on the side away from the finger's line, so the line and its bars stay in sight.
@@ -573,13 +576,14 @@ export class LiqPane {
 
     // One dollar scale across the columns for the full-width bands, the profile and, apart, the take profits.
     const maxLevel = Math.max(1, ...cols.map(c => c.prof?.maxLevel ?? 0)), maxCum = Math.max(1, ...cols.map(c => c.prof?.maxCum ?? 0)), maxTake = Math.max(1, ...cols.map(c => c.tprof?.maxCum ?? 0));
+    const quant = bandQuantiles(cols.flatMap(c => c.prof ? [c.prof] : []));
     this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
     if (standing) this.#paintReach(ctx, p, standing.mark, lo, hi, yOf, 0, xR);
     const heads = cols.map(c => this.#paintColumnHead(ctx, p, c, price, lo, hi, H));
     cols.forEach((c, i) => {
       if (!c.s || !c.prof || !c.set.levels) { this.#reason(ctx, p, c, H); return; }
       const alone = c.set.levels.kind === 'takes', w = c.x1 - c.x0;
-      this.#paintStrip(ctx, p, c.prof, step, yOf, c.x0, c.x1, H, maxLevel, alone);
+      this.#paintStrip(ctx, p, c.prof, step, yOf, c.x0, c.x1, H, quant, alone, true);
       this.#paintMountains(ctx, p, c.prof, step, price, yOf, c.x1, w, mid, maxCum, alone, false, true);
       if (c.tprof) this.#paintMountains(ctx, p, c.tprof, step, price, yOf, c.x1, w * 0.94, mid, maxTake, true, true, true);
       if (n === 2) this.#paintWalls(ctx, p, c, step, yOf, c.x1 - 4, H, heads[i]!, maxLevel, alone);
@@ -589,7 +593,9 @@ export class LiqPane {
     for (const c of cols.slice(1)) { const x = Math.round(c.x0 - LADDER_GAP / 2) + 0.5; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
     ctx.restore();
     for (const c of cols) this.#paintColumnHead(ctx, p, c, price, lo, hi, H, true);
-    this.#paintAxisPeaks(ctx, p, cols, step, yOf, xR, mid, H);
+    const ready = cols.filter(c => c.prof && c.set.levels);
+    const peakScan = ready.length ? (ready[0]!.view.group === 'all' ? [ready[0]!] : ready).map(c => ({ prof: c.prof!, alone: c.set.levels!.kind === 'takes' })) : [];
+    this.#paintAxisPeaks(ctx, p, peakScan, step, yOf, xR, mid, H);
     this.#paintPrice(ctx, p, price, mid, xR, W);
     if (this.#probe !== null) this.#paintColumnsProbe(ctx, p, cols, step, price, yOf, xR, W, H, split === 'kinds');
   }
@@ -606,46 +612,54 @@ export class LiqPane {
   }
 
   /**
-   * Full-column horizontal bands (Karl, 2026-12-06): fills each column's entire width with translucent horizontal density stripes (like the
-   * desktop stripe), sharpens the heaviest walls with a crisp 1 px accent line, and keeps a 3 px right-edge anchor so faint levels stay visible.
+   * Full-width gated horizontal density bands (Fable + Astra, 2026-12-06): fills `[x0, x1]` for bins above the `p45` noise floor so real
+   * liquidity walls stand out cleanly without washing the canvas in haze, sharpens top walls (`peak`) with a crisp 1 px full-width laser
+   * line (dashed when TP alone), and optionally keeps a 3 px right-edge rail (`showAnchor`, multi-column views) so weak rows remain visible.
    */
-  #paintStrip(ctx: CanvasRenderingContext2D, p: Palette, prof: LiqProfile, step: number, yOf: (pr: number) => number, x0: number, x1: number, H: number, max: number, alone: boolean): void {
+  #paintStrip(ctx: CanvasRenderingContext2D, p: Palette, prof: LiqProfile, step: number, yOf: (pr: number) => number, x0: number, x1: number, H: number, quant: { floor: number; ceil: number }, alone: boolean, showAnchor: boolean): void {
     const below = this.#color(p, 'long', alone), above = this.#color(p, 'short', alone), w = Math.max(0, x1 - x0), anchor = Math.min(3, w);
     ctx.save();
     for (let r = 0; r < prof.long.length; r++) {
       const a = (prof.row0 + r) * step, y0 = yOf(a + step), y1 = yOf(a);
       if (y1 < 0 || y0 > H) continue;
-      const long = prof.long[r]!, short = prof.short[r]!, level = Math.max(long, short), band = columnBandStyle(level, max, p.dark);
-      if (!(band.fill > 0)) continue;
-      const h = Math.max(1, y1 - y0 - 0.5);
-      ctx.fillStyle = long >= short ? below : above;
-      ctx.globalAlpha = band.fill;
-      ctx.fillRect(x0, y0, w, h);
-      if (band.peak) {
-        ctx.globalAlpha = p.dark ? 0.72 : 0.65;
-        ctx.fillRect(x0, Math.round((y0 + y1) / 2), w, 1);
+      const long = prof.long[r]!, short = prof.short[r]!, level = Math.max(long, short), band = gatedBandStyle(level, quant.floor, quant.ceil, p.dark);
+      if (!(band.fill > 0 || (showAnchor && band.edge > 0))) continue;
+      const color = long >= short ? below : above;
+      const py0 = Math.round(y0), h = Math.max(2, Math.round(y1) - py0);
+      ctx.fillStyle = color;
+      if (band.fill > 0) {
+        ctx.globalAlpha = band.fill;
+        ctx.fillRect(x0, py0, w, h);
       }
-      ctx.globalAlpha = band.edge;
-      ctx.fillRect(x1 - anchor, y0, anchor, h);
+      if (band.peak) {
+        const ly = Math.round((y0 + y1) / 2);
+        if (alone) {
+          ctx.globalAlpha = p.dark ? 0.55 : 0.48; ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.setLineDash(TAKE_DASH as number[]);
+          ctx.beginPath(); ctx.moveTo(x0, ly + 0.5); ctx.lineTo(x1, ly + 0.5); ctx.stroke(); ctx.setLineDash([]);
+        } else {
+          ctx.globalAlpha = p.dark ? 0.55 : 0.48;
+          ctx.fillRect(x0, ly, w, 1);
+        }
+      }
+      if (showAnchor && band.edge > 0) {
+        ctx.globalAlpha = band.edge;
+        ctx.fillRect(x1 - anchor, py0, anchor, Math.max(1, h - 0.5));
+      }
     }
     ctx.restore();
   }
 
   /**
-   * Dominant wall peak ticks on the shared price axis in multi-column views (Karl, 2026-12-06): marks the single heaviest cluster above and
-   * below price with a crisp coloured triangle right on the axis seam so the main magnets jump out even in three-column mode.
+   * Dominant wall peak ticks on the shared price axis (single-screen and multi-column): marks the single heaviest cluster above and below
+   * price with a crisp coloured triangle right on the axis seam so the primary magnets jump out immediately.
    */
-  #paintAxisPeaks(ctx: CanvasRenderingContext2D, p: Palette, cols: readonly Col[], step: number, yOf: (pr: number) => number, xR: number, mid: number, H: number): void {
-    const ready = cols.filter(c => c.prof && c.set.levels);
-    if (!ready.length) return;
-    const alone = ready[0]!.set.levels!.kind === 'takes';
-    // Use the first column when it holds Everyone (All three / Everyone | +PnL), else scan across visible columns (+PnL | −PnL, Liq | Stops).
-    const scan = ready[0]!.view.group === 'all' ? [ready[0]!] : ready;
+  #paintAxisPeaks(ctx: CanvasRenderingContext2D, p: Palette, scan: readonly { prof: LiqProfile; alone: boolean }[], step: number, yOf: (pr: number) => number, xR: number, mid: number, H: number): void {
+    if (!scan.length) return;
+    const alone = scan[0]!.alone;
     ctx.save();
     for (const side of ['short', 'long'] as const) {
       let bestY = -1, bestV = 0;
-      for (const c of scan) {
-        const prof = c.prof!;
+      for (const { prof } of scan) {
         for (let r = 0; r < prof.long.length; r++) {
           const v = side === 'long' ? prof.long[r]! : prof.short[r]!;
           if (v <= bestV) continue;
@@ -840,13 +854,15 @@ export class LiqPane {
     this.#ratio.textContent = verdict.text;
     this.#ratio.className = verdict.side ? `liq-ratio ${verdict.side}` : 'liq-ratio';
     // Plus TP summary bar + inline multiplier right under the main bar whenever TP is shown beside Liq/Stops (Karl, 2026-12-06).
-    if (plusOn() && !alone && ts) {
+    const showTp = plusOn() && !alone && !!ts;
+    this.#sums.classList.toggle('has-tp', showTp);
+    if (showTp && ts) {
       const [usdTpLongs, usdTpShorts] = within(ts), [tpLongs, tpShorts] = inCoins() ? within(standingSaid(ts, true)) : [usdTpLongs, usdTpShorts];
       const tpTotal = usdTpLongs + usdTpShorts, tpShare = tpTotal > 0 ? usdTpLongs / tpTotal : 0.5;
       this.#tpSummary.hidden = false;
       this.#tpLongUsd.textContent = amount(tpLongs); this.#tpShortUsd.textContent = amount(tpShorts);
       this.#tpBalanceLong.style.flexGrow = String(tpShare); this.#tpBalanceShort.style.flexGrow = String(1 - tpShare);
-      const tpVerdict = liqRatioWords(tpLongs, tpShorts, true);
+      const tpVerdict = tpRatioWords(tpLongs, tpShorts);
       this.#tpRatio.textContent = tpVerdict.text;
       this.#tpRatio.className = tpVerdict.side ? `liq-ratio ${tpVerdict.side}` : 'liq-ratio';
     } else {
@@ -867,10 +883,10 @@ export class LiqPane {
    * colours and places. A new size measures afresh; new figures only ever drop them, so they never blink as the amounts change.
    */
   #fitSummary(fresh: boolean): void {
-    const sum = this.#summary;
-    if (fresh) { sum.classList.toggle('tight', false); this.#sumKey = ''; }
+    const sum = this.#summary, tp = this.#tpSummary;
+    if (fresh) { sum.classList.toggle('tight', false); tp.classList.toggle('tight', false); this.#sumKey = ''; }
     else if (sum.classList.contains('tight')) return;
-    const key = `${this.#longUsd.textContent?.length}|${this.#shortUsd.textContent?.length}|${this.#longLabel.textContent}|${this.#ratio.textContent?.length}`;
+    const key = `${this.#longUsd.textContent?.length}|${this.#shortUsd.textContent?.length}|${this.#longLabel.textContent}|${this.#ratio.textContent?.length}|${tp.hidden ? 0 : 1}`;
     if (key === this.#sumKey || sum.hidden || !sum.clientWidth) return;
     this.#sumKey = key;
     // Each side, not the row (a side's box shrinks with the row and its words spill into the balance and the other side, inside the row),
@@ -881,7 +897,10 @@ export class LiqPane {
       const r = side.getBoundingClientRect();
       return [...side.children].some(word => { const b = word.getBoundingClientRect(); return b.left < r.left - 1 || b.right > r.right + 1; });
     };
-    if (sum.scrollWidth > sum.clientWidth + 1 || [this.#longUsd.parentElement, this.#shortUsd.parentElement].some(spills)) sum.classList.toggle('tight', true);
+    const sides: (HTMLElement | null)[] = [this.#longUsd.parentElement, this.#shortUsd.parentElement, ...(tp.hidden ? [] : [this.#tpLongUsd.parentElement, this.#tpShortUsd.parentElement])];
+    if (this.#sums.scrollWidth > this.#sums.clientWidth + 1 || sum.scrollWidth > sum.clientWidth + 1 || sides.some(spills)) {
+      sum.classList.toggle('tight', true); tp.classList.toggle('tight', true);
+    }
   }
 
   /**
@@ -927,7 +946,7 @@ export class LiqPane {
     lines.forEach((text, i) => ctx.fillText(text, W / 2, H / 2 + (i - (lines.length - 1) / 2) * 18));
   }
 
-  /** The price axis: nice prices every so often, and faint lines across. */
+  /** The price axis: nice prices with short neutral seam ticks (no full-width gridlines competing with full-width density bands). */
   #paintGrid(ctx: CanvasRenderingContext2D, p: Palette, price: number, lo: number, hi: number, span: number, yOf: (pr: number) => number, xR: number, W: number): void {
     const labelStep = niceStep(2 * span, 8);
     ctx.font = NUM_FONT; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
@@ -936,7 +955,7 @@ export class LiqPane {
     for (let q = Math.ceil(lo / labelStep) * labelStep; q <= hi; q += labelStep) {
       const y = Math.round(yOf(q)) + 0.5;
       if (Math.abs(y - yOf(price)) < 14) continue;
-      ctx.globalAlpha = 0.35; ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(xR, y); ctx.stroke();
+      ctx.globalAlpha = 0.65; ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(xR - 4, y); ctx.lineTo(xR, y); ctx.stroke();
       ctx.globalAlpha = 1; ctx.fillStyle = p.muted; ctx.fillText(fmtPrice(q), W - 6, y);
     }
   }
@@ -983,27 +1002,20 @@ export class LiqPane {
         for (let r = n - 1; r >= 0; r--) { const bottom = (prof.row0 + r) * step; if (bottom < price && cum[r]! >= 0) points.push([xOf(cum[r]!), yOf(bottom)]); }
       }
       if (points.length < 2) continue;
-      const last = points[points.length - 1]!;
       ctx.save();
-      const fill = ctx.createLinearGradient(xR, 0, xR - plotW, 0);
-      if (narrow) {
-        // Multi-column views fill the column with horizontal density stripes, so keep the cumulative mountain fill airy behind its crisp edge.
-        fill.addColorStop(0, rgba(color, 0.02)); fill.addColorStop(0.55, rgba(color, p.dark ? 0.09 : 0.07)); fill.addColorStop(1, rgba(color, p.dark ? 0.16 : 0.13));
-      } else {
-        fill.addColorStop(0, rgba(color, 0.03)); fill.addColorStop(0.55, rgba(color, p.dark ? 0.16 : 0.12)); fill.addColorStop(1, rgba(color, p.dark ? 0.34 : 0.26));
-      }
-      ctx.beginPath(); ctx.moveTo(xR, mid);
-      for (const [x, y] of points) ctx.lineTo(x, y);
-      ctx.lineTo(xR, last[1]); ctx.closePath();
-      // Take profits: their edge alone, dashed, never filled (the map's column draws them so too).
-      if (!alone) { ctx.fillStyle = fill; ctx.fill(); }
+      // Zero mountain fill (Fable + Astra, 2026-12-06): keeps full-width background density bands 100% honest from left edge to price axis.
+      // Draw a subtle background-colour halo under the foreground stroke so both solid Liq/Stops and dashed TP curves stay sharp across walls.
+      const trace = (): void => {
+        ctx.beginPath(); ctx.moveTo(points[0]![0], points[0]![1]);
+        for (const [x, y] of points) ctx.lineTo(x, y);
+      };
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.strokeStyle = rgba(p.bg, p.dark ? 0.72 : 0.78); ctx.lineWidth = beside ? 3.4 : 3.6;
+      trace(); ctx.stroke();
       if (alone) ctx.setLineDash(TAKE_DASH as number[]);
-      ctx.beginPath(); ctx.moveTo(points[0]![0], points[0]![1]);
-      for (const [x, y] of points) ctx.lineTo(x, y);
-      ctx.strokeStyle = rgba(color, 0.95); ctx.lineWidth = beside ? 1.8 : 1.6; ctx.lineJoin = 'round';
-      // No glow in a narrow column (Sol, review 2026-11-29): its edge is all it needs.
-      ctx.shadowColor = rgba(color, p.dark ? 0.75 : 0.45); ctx.shadowBlur = narrow ? 0 : beside ? 4 : 8;
-      ctx.stroke();
+      ctx.strokeStyle = rgba(color, 0.96); ctx.lineWidth = beside ? 1.7 : narrow ? 1.6 : 1.85;
+      ctx.shadowBlur = 0;
+      trace(); ctx.stroke();
       ctx.restore();
     }
   }
@@ -1018,7 +1030,7 @@ export class LiqPane {
    * below, on the left where the mountains reach. Returns the boxes it took, for the level labels to keep clear of, after `keepOut`'s (the
    * take profits' totals): a milestone that would lie under one of those is left out.
    */
-  #paintMilestones(ctx: CanvasRenderingContext2D, p: Palette, usdStanding: LiqStanding, price: number, yOf: (pr: number) => number, plotW: number, x0 = 0, keepOut: Placed[] = [], alone = this.#takesAlone()): Placed[] {
+  #paintMilestones(ctx: CanvasRenderingContext2D, p: Palette, usdStanding: LiqStanding, price: number, yOf: (pr: number) => number, _plotW: number, x0 = 0, keepOut: Placed[] = [], alone = this.#takesAlone()): Placed[] {
     // What each milestone says, in the page's units (app/units.ts: in coins each bin over its own price).
     const s = standingSaid(usdStanding, inCoins());
     const placed: Placed[] = [...keepOut], used: number[] = [];
@@ -1037,14 +1049,15 @@ export class LiqPane {
         if (r && (side === 'short' ? price * (1 + d) > r.hi : price * (1 - d) < r.lo)) continue;
         if (keepOut.some(b => y - 9 < b.y1 && y + 9 > b.y0 && x0 + 6 < b.x1 + 4)) continue;
         const gone = side === 'short' ? standingBelow(s, 'short', price * (1 + d)) - standingBelow(s, 'short', price) : standingBelow(s, 'long', price) - standingBelow(s, 'long', price * (1 - d));
-        ctx.globalAlpha = 0.5; ctx.strokeStyle = color; ctx.setLineDash([2, 4]); ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(x0, Math.round(y) + 0.5); ctx.lineTo(plotW, Math.round(y) + 0.5); ctx.stroke(); ctx.setLineDash([]);
+        // Short left-edge leader tick only (no full-width dotted line clashing with full-width background liquidity bands).
+        ctx.globalAlpha = 0.75; ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x0, Math.round(y) + 0.5); ctx.lineTo(x0 + 6, Math.round(y) + 0.5); ctx.stroke();
         const tag = `${side === 'short' ? '+' : '−'}${pctText(d)}`, value = amount(Math.max(0, gone));
         ctx.font = `600 10.5px ${SANS}`; const wTag = ctx.measureText(tag).width;
         ctx.font = `700 11.5px ${SANS}`; const wVal = ctx.measureText(value).width;
-        const w = wTag + wVal + 18, x = x0 + 6, top = y - 9;
-        ctx.globalAlpha = p.dark ? 0.82 : 0.9; ctx.fillStyle = p.bg; this.#pill(ctx, x, top, w, 18, 9); ctx.fill();
-        ctx.globalAlpha = 0.9; ctx.strokeStyle = rgba(color, 0.55); ctx.lineWidth = 1; this.#pill(ctx, x + 0.5, top + 0.5, w - 1, 17, 8.5); ctx.stroke();
+        const w = wTag + wVal + 18, x = x0 + 8, top = y - 9;
+        ctx.globalAlpha = p.dark ? 0.86 : 0.92; ctx.fillStyle = p.bg; this.#pill(ctx, x, top, w, 18, 9); ctx.fill();
+        ctx.globalAlpha = 0.65; ctx.strokeStyle = rgba(color, 0.48); ctx.lineWidth = 1; this.#pill(ctx, x + 0.5, top + 0.5, w - 1, 17, 8.5); ctx.stroke();
         ctx.globalAlpha = 1; ctx.font = `600 10.5px ${SANS}`; ctx.fillStyle = p.muted; ctx.fillText(tag, x + 7, y);
         ctx.font = `700 11.5px ${SANS}`; ctx.fillStyle = color; ctx.fillText(value, x + 11 + wTag, y);
         placed.push({ y0: top, y1: top + 18, x1: x + w });

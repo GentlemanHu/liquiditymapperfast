@@ -30,6 +30,15 @@ export function liqRatioWords(longs: number, shorts: number, alone: boolean): { 
   return { text: `${side === 'long' ? alone ? t('bids') : t('Longs') : alone ? t('asks') : t('Shorts')} ${ratioText(small > 0 ? big / small : Infinity)}`, side };
 }
 
+/** Title-cased TP dominance wording for the Plus stacked summary row ("Bids 1.93x" / "Asks 1.93x" / "Balanced"), matching Row 1's casing. */
+export function tpRatioWords(longs: number, shorts: number): { text: string; side: 'long' | 'short' | null } {
+  const big = Math.max(longs, shorts), small = Math.min(longs, shorts);
+  if (!(big > 0)) return { text: '', side: null };
+  if (small > 0 && big / small < BALANCED_RATIO) return { text: t('Balanced'), side: null };
+  const side = longs >= shorts ? 'long' : 'short';
+  return { text: `${side === 'long' ? t('Bids') : t('Asks')} ${ratioText(small > 0 ? big / small : Infinity)}`, side };
+}
+
 /** What a side of a set of levels is called. Take profits are held with their sides swapped: the long side is the take profits of shorts. */
 export function sideTitle(kind: LevelsKind, side: 'long' | 'short'): string {
   if (kind === 'stops') return side === 'long' ? t('Stops of longs') : t('Stops of shorts');

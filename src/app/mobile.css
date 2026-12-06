@@ -34,40 +34,27 @@ html[data-bar="compact"] .tb-bar { display: flex; align-items: center; gap: 0 8p
 html[data-bar="compact"] .tb-row { display: contents; }
 html[data-bar="compact"] .toolbar :is(button, select) { min-height: 38px; border-radius: var(--radius); padding: 0 12px; }
 html[data-bar="compact"] .toolbar .brand { order: 0; flex: none; margin-right: 4px; }
-/* Mobile & iPad top-bar Install capsule beside the coin button (Karl, 2026-12-06): translucent directional luminance surface, fine top rim
-   light, miniature home-screen app-tile glyph whose signal arrow glides into the dock on tap, and a single subtle brushed-glass sheen sweep. */
-.install-pill { display: none; }
-html[data-bar="compact"] .toolbar button.install-pill:not([hidden]) {
-  order: 0; position: relative; overflow: hidden; flex: 0 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 32px; min-height: 32px; max-width: 124px; padding: 0 11px 0 6px;
-  border-radius: min(999px, calc(var(--radius, 6px) * 99));
-  border: 1px solid color-mix(in srgb, var(--ui) 46%, var(--line));
-  background: linear-gradient(135deg, color-mix(in srgb, var(--ui) 17%, var(--panel)), color-mix(in srgb, var(--ui) 6%, var(--panel)) 56%, color-mix(in srgb, var(--ui) 13%, var(--panel)));
-  color: var(--text); font-size: 12.5px; font-weight: 660; letter-spacing: .015em; line-height: 1; white-space: nowrap;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent), 0 1px 8px color-mix(in srgb, var(--ui) 16%, transparent);
-  transition: border-color .22s ease, box-shadow .22s ease, transform .18s cubic-bezier(.22, 1, .36, 1);
+/* Mobile & iPad top-bar Install button beside the coin button (Fable + Karl, 2026-12-06): keeps the exact classic 38 px toolbar button
+   format (matching BTC, theme, Settings, fold), putting all the craft inside the icon — a 6-bar faceted-glass LED-meter download arrow
+   whose light cascades smoothly down into the tray. Icon-only on narrow phones; icon + "Install" on wider screens / iPad. */
+.install-bar { display: none; }
+html[data-bar="compact"] .toolbar button.install-bar:not([hidden]) {
+  order: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; padding: 0 10px; color: var(--text); border-color: var(--line); font-size: 13px; font-weight: 600; white-space: nowrap;
 }
-html[data-bar="compact"] .toolbar button.install-pill::before {
-  content: ""; position: absolute; inset: -40% -25%; pointer-events: none;
-  background: linear-gradient(110deg, transparent 36%, color-mix(in srgb, #fff 36%, var(--ui)) 50%, transparent 64%);
-  transform: translateX(-115%); opacity: 0; animation: install-sheen 1.25s cubic-bezier(.25, .8, .25, 1) 1.1s 1;
+html[data-bar="compact"] .toolbar button.install-bar:hover {
+  color: var(--ui); border-color: color-mix(in srgb, var(--ui) 55%, var(--line)); background: color-mix(in srgb, var(--ui) 8%, var(--face, var(--panel)));
 }
-@keyframes install-sheen { 0% { transform: translateX(-115%); opacity: 0; } 20% { opacity: .45; } 80% { opacity: .45; } 100% { transform: translateX(115%); opacity: 0; } }
-html[data-bar="compact"] .toolbar button.install-pill:hover {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--ui) 24%, var(--panel)), color-mix(in srgb, var(--ui) 11%, var(--panel)) 56%, color-mix(in srgb, var(--ui) 20%, var(--panel)));
-  border-color: color-mix(in srgb, var(--ui) 72%, var(--line)); color: var(--text);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent), 0 2px 12px color-mix(in srgb, var(--ui) 26%, transparent);
+html[data-bar="compact"] .toolbar button.install-bar .install-led { display: block; flex: none; width: 18px; height: 18px; color: var(--ui); }
+html[data-bar="compact"] .toolbar button.install-bar .install-led rect {
+  opacity: .55; animation: install-led-drop 5.6s linear 4; animation-delay: calc(0.6s + var(--i) * 75ms);
 }
-html[data-bar="compact"] .toolbar button.install-pill:active { transform: scale(.965); }
-html[data-bar="compact"] .toolbar button.install-pill .install-glyph {
-  flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px;
-  border-radius: min(999px, calc(var(--radius, 6px) * 99));
-  background: color-mix(in srgb, var(--ui) 16%, transparent); color: var(--ui);
+html[data-bar="compact"] .toolbar button.install-bar:hover .install-led rect {
+  animation: install-led-hover 1.1s linear infinite; animation-delay: calc(var(--i) * 65ms);
 }
-html[data-bar="compact"] .toolbar button.install-pill .install-svg { display: block; width: 14px; height: 14px; }
-html[data-bar="compact"] .toolbar button.install-pill .install-arrow { transition: transform .28s cubic-bezier(.22, 1, .36, 1); }
-html[data-bar="compact"] .toolbar button.install-pill:is(:hover, :active) .install-arrow { transform: translateY(1.6px); }
-html[data-bar="compact"] .toolbar button.install-pill .install-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html[data-bar="compact"] .toolbar button.install-bar:active .install-led rect { animation: none; opacity: 1; }
+@keyframes install-led-drop { 0%, 14%, 100% { opacity: .55; } 3% { opacity: 1; } }
+@keyframes install-led-hover { 0%, 42%, 100% { opacity: .55; } 12% { opacity: 1; } }
 html[data-bar="compact"] .toolbar .market { order: 1; flex: 1 1 auto; min-width: 100px; max-width: 320px; font-size: 16px; font-weight: 600; text-overflow: ellipsis; padding-right: 4px; }
 html[data-bar="compact"] .tb-time .seg { order: 2; flex: 0 1 340px; min-width: 240px; }
 html[data-bar="compact"] .tb-time .seg button { flex: 1 1 0; min-width: 0; padding: 0; border-radius: 0; }
@@ -126,30 +113,16 @@ html[data-bar="compact"] .tb-time > button::before { content: ""; width: 20px; h
    toolbar.ts #stackNotices); the tour's first step is the tab bar itself. */
 html[data-layout="phone"] .toolbar .notice.tour-invite { position: fixed; top: auto; bottom: calc(60px + var(--safe-b, 0px)); }
 html[data-layout="phone-landscape"] .toolbar .notice.tour-invite { position: fixed; top: auto; bottom: 8px; right: calc(70px + env(safe-area-inset-right, 0px)); }
-/* The Tape tab's switch and Install pill share the top row cleanly: match the pane headers' 40 px utility keys and trim the live dot's
-   empty margins under 420 px so the full "Install" label breathes with room to spare at 390 px, collapsing cleanly to the icon-only jewel
-   badge under 360 px or alongside the Tape switch on narrow phones. */
+/* The Tape tab's switch makes eight things on the top row (2026-11-14): under 420 px the Install button is an icon-only classic key
+   matching the utility keys' footprint; under 390 px the gaps are 4 px, and under 360 px the keys are 36 px and the edges 8 px. */
 @media (max-width: 419px) {
-  html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 6px; }
-  html[data-layout="phone"][data-bar="compact"] .tb-main .spacer { margin-left: -6px; }
-  html[data-layout="phone"][data-bar="compact"] .toolbar .status { width: 18px; }
-  html[data-layout="phone"][data-bar="compact"] :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden])) { width: 40px; }
-  html[data-layout="phone"][data-bar="compact"] .toolbar .coin-btn { padding: 0 9px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar button.install-bar:not([hidden]) { width: 40px; padding: 0; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar button.install-bar .install-label { display: none; }
 }
-@media (max-width: 389px) {
-  html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 4px; }
-  html[data-layout="phone"][data-bar="compact"] .tb-main .spacer { margin-left: -4px; }
-  html[data-layout="phone"][data-bar="compact"] .toolbar button.install-pill:not([hidden]) { padding: 0 9px 0 5px; gap: 5px; font-size: 12px; }
-}
-@media (max-width: 429px) {
-  html[data-layout="phone"][data-bar="compact"] .tb-main:has(> .tape-view-btn:not([hidden])) button.install-pill:not([hidden]) { width: 32px; padding: 0; }
-  html[data-layout="phone"][data-bar="compact"] .tb-main:has(> .tape-view-btn:not([hidden])) button.install-pill .install-label { display: none; }
-}
+@media (max-width: 389px) { html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 4px; } }
 @media (max-width: 359px) {
   html[data-layout="phone"][data-bar="compact"] .tb-main { padding: 0 8px; }
-  html[data-layout="phone"][data-bar="compact"] :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden])) { width: 36px; }
-  html[data-layout="phone"][data-bar="compact"] .toolbar button.install-pill:not([hidden]) { width: 32px; padding: 0; }
-  html[data-layout="phone"][data-bar="compact"] .toolbar button.install-pill .install-label { display: none; }
+  html[data-layout="phone"][data-bar="compact"] :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden]), .install-bar:not([hidden])) { width: 36px; }
 }
 
 /* ---- the Settings sheet and every floating panel become bottom sheets ------------------------------------------------------------- */
@@ -503,38 +476,38 @@ html[data-layout^="phone"] .liq-what button.help { width: 34px; height: auto; }
 .liq-flash[hidden], .liq-note[hidden] { display: none; }
 /* A press that changed nothing, or paused Liq | Stops, says why for a few seconds over the summary: the ladder never moves for it. */
 html[data-layout="phone"] .liq-flash { position: absolute; left: var(--ph-edge, 10px); right: var(--ph-edge, 10px); top: calc(100% - 2px); z-index: 4; padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
-/* The summary stack: main liquidation/stop balance bar with its inline dominance multiplier on row 1, and (Plus, when TP is shown beside
-   Liq/Stops) a compact dashed TP balance bar + inline TP multiplier stacked right beneath it on row 2. */
-.liq-sums { display: flex; flex-direction: column; }
-.liq-sum { display: grid; grid-template-columns: auto minmax(20px, 1fr) auto auto; align-items: center; gap: 3px 7px; min-height: 28px; padding: 2px var(--ph-edge, 10px) 3px; box-sizing: border-box; }
+/* Shared 4-track CSS subgrid across Row 1 (Liq/Stops) and Row 2 (Plus TP): left labels, left amounts, balance bar start/end + 50% parity
+   tick, right amounts, right labels, and dominance ratios align vertically to the pixel (Fable + Astra, 2026-12-06). */
+.liq-sums { display: grid; grid-template-columns: auto minmax(44px, 1fr) auto auto; gap: 2px 6px; padding: 2px var(--ph-edge, 10px) 4px; box-sizing: border-box; }
+.liq-sum { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 24px; padding: 0; box-sizing: border-box; }
 .liq-sum[hidden] { display: none; }
-.liq-side { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
-.liq-side.short { justify-content: flex-end; text-align: right; }
+.liq-side { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; min-width: 0; }
+.liq-side.short { text-align: right; }
 .liq-side.short small { order: 1; }
 /* Never wrapped: Japanese "ロング" broke one letter a line in the tab's narrow column held sideways, the row four lines tall and the ladder
    too short to draw; on one line it spills instead, and the pane measures that (`#fitSummary`). */
-.liq-side small { font-size: 10px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
-.liq-usd { font-size: 18px; font-weight: 760; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.liq-side small { font-size: 9.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.liq-usd { font-size: 16px; font-weight: 740; line-height: 1.15; letter-spacing: -.015em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.liq-sums.has-tp .liq-usd { font-size: 14px; font-weight: 740; }
 .liq-usd.long { color: var(--candle-down); }
 .liq-usd.short { color: var(--candle-up); }
-.liq-balance { display: flex; gap: 3px; height: 7px; margin: 0; }
-.liq-balance i { display: block; flex: 1 1 0; min-width: 4px; border-radius: 4px; transition: flex-grow .7s cubic-bezier(.2, .8, .2, 1); }
-.liq-balance .long { background: linear-gradient(90deg, var(--candle-down), color-mix(in srgb, var(--candle-down) 45%, transparent)); box-shadow: 0 0 10px color-mix(in srgb, var(--candle-down) 45%, transparent); }
-.liq-balance .short { background: linear-gradient(90deg, color-mix(in srgb, var(--candle-up) 45%, transparent), var(--candle-up)); box-shadow: 0 0 10px color-mix(in srgb, var(--candle-up) 45%, transparent); }
-.liq-sum .liq-ratio { font-size: 11.5px; padding-left: 2px; text-align: right; font-variant-numeric: tabular-nums; }
-.liq-sum-tp { min-height: 21px; padding-top: 0; padding-bottom: 4px; gap: 3px 6px; }
-.liq-sum-tp .liq-side small { font-size: 9.5px; letter-spacing: .08em; }
-.liq-sum-tp .liq-tp-usd { font-size: 13px; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.liq-balance { position: relative; display: flex; gap: 2px; height: 6px; margin: 0; }
+.liq-balance::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: color-mix(in srgb, var(--text) 32%, transparent); pointer-events: none; }
+.liq-balance i { display: block; flex: 1 1 0; min-width: 3px; border-radius: 3px; transition: flex-grow .7s cubic-bezier(.2, .8, .2, 1); }
+.liq-balance .long { background: linear-gradient(90deg, var(--candle-down), color-mix(in srgb, var(--candle-down) 55%, transparent)); }
+.liq-balance .short { background: linear-gradient(90deg, color-mix(in srgb, var(--candle-up) 55%, transparent), var(--candle-up)); }
+.liq-sum .liq-ratio { font-size: 11px; padding-left: 2px; text-align: right; font-variant-numeric: tabular-nums; }
+.liq-sum-tp { min-height: 22px; }
+.liq-sum-tp .liq-tp-usd { font-size: 14px; font-weight: 640; line-height: 1.15; letter-spacing: -.015em; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .92; }
 .liq-sum-tp .liq-tp-usd.long { color: var(--candle-up); }
 .liq-sum-tp .liq-tp-usd.short { color: var(--candle-down); }
-.liq-sum-tp .liq-balance { height: 5px; }
 .liq-sum-tp .liq-balance i { border-radius: 2px; box-shadow: none; }
-.liq-sum-tp .liq-balance .long { background: repeating-linear-gradient(90deg, var(--candle-up) 0 5px, transparent 5px 8px); }
-.liq-sum-tp .liq-balance .short { background: repeating-linear-gradient(90deg, var(--candle-down) 0 5px, transparent 5px 8px); }
+.liq-sum-tp .liq-balance .long { background: repeating-linear-gradient(90deg, var(--candle-up) 0 4px, transparent 4px 7px); }
+.liq-sum-tp .liq-balance .short { background: repeating-linear-gradient(90deg, var(--candle-down) 0 4px, transparent 4px 7px); }
 .liq-sum-tp .liq-ratio { font-size: 11px; }
 .liq-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 1px var(--ph-edge, 10px) 6px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* Over columns the summary is everyone's, a line beside the groups the columns compare: smaller, so the columns' own names and totals lead. */
-.liq-sum.compact .liq-usd { font-size: 15px; }
+.liq-sum.compact .liq-usd { font-size: 14px; }
 /* The side names go where the amounts would not fit beside them (the pane measures: `#fitSummary`); a screen reader still reads them. */
 .liq-sum.tight .liq-side small { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .liq-sum.compact .liq-balance { height: 5px; }
@@ -838,8 +811,7 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
   .dock-ink.slide { transition: none !important; }
   html[data-layout^="phone"] main .pane { animation: none !important; }
   html[data-bar="compact"] .panel, html[data-bar="compact"] .menu { animation: none; }
-  html[data-bar="compact"] .toolbar button.install-pill::before { animation: none; }
-  html[data-bar="compact"] .toolbar button.install-pill, html[data-bar="compact"] .toolbar button.install-pill .install-arrow { transition: none; }
+  html[data-bar="compact"] .toolbar button.install-bar .install-led rect { animation: none; opacity: .88; }
 }
 /* Take profits alone (liq-pane.ts): the totals are the order sides', the buys below in the rising colour, the sells above in the falling one. */
 .liq-sum.takes .liq-usd.long, .liq-sum.takes .liq-ratio.long { color: var(--candle-up); }
@@ -847,5 +819,5 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
 .liq-sum.takes .liq-balance .long { background: linear-gradient(90deg, var(--candle-up), color-mix(in srgb, var(--candle-up) 45%, transparent)); }
 .liq-sum.takes .liq-balance .short { background: linear-gradient(90deg, color-mix(in srgb, var(--candle-down) 45%, transparent), var(--candle-down)); }
 /* Plus take-profit balance bar (stacked under the main summary): dashed to match the dashed TP profile on the ladder. */
-.liq-sum.liq-sum-tp.takes .liq-balance .long { background: repeating-linear-gradient(90deg, var(--candle-up) 0 5px, transparent 5px 8px); }
-.liq-sum.liq-sum-tp.takes .liq-balance .short { background: repeating-linear-gradient(90deg, var(--candle-down) 0 5px, transparent 5px 8px); }
+.liq-sum.liq-sum-tp.takes .liq-balance .long { background: repeating-linear-gradient(90deg, var(--candle-up) 0 4px, transparent 4px 7px); }
+.liq-sum.liq-sum-tp.takes .liq-balance .short { background: repeating-linear-gradient(90deg, var(--candle-down) 0 4px, transparent 4px 7px); }
