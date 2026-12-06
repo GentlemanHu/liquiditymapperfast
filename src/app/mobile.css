@@ -34,6 +34,40 @@ html[data-bar="compact"] .tb-bar { display: flex; align-items: center; gap: 0 8p
 html[data-bar="compact"] .tb-row { display: contents; }
 html[data-bar="compact"] .toolbar :is(button, select) { min-height: 38px; border-radius: var(--radius); padding: 0 12px; }
 html[data-bar="compact"] .toolbar .brand { order: 0; flex: none; margin-right: 4px; }
+/* Mobile & iPad top-bar Install capsule beside the coin button (Karl, 2026-12-06): translucent directional luminance surface, fine top rim
+   light, miniature home-screen app-tile glyph whose signal arrow glides into the dock on tap, and a single subtle brushed-glass sheen sweep. */
+.install-pill { display: none; }
+html[data-bar="compact"] .toolbar button.install-pill:not([hidden]) {
+  order: 0; position: relative; overflow: hidden; flex: 0 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; min-height: 32px; max-width: 124px; padding: 0 11px 0 6px;
+  border-radius: min(999px, calc(var(--radius, 6px) * 99));
+  border: 1px solid color-mix(in srgb, var(--ui) 46%, var(--line));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ui) 17%, var(--panel)), color-mix(in srgb, var(--ui) 6%, var(--panel)) 56%, color-mix(in srgb, var(--ui) 13%, var(--panel)));
+  color: var(--text); font-size: 12.5px; font-weight: 660; letter-spacing: .015em; line-height: 1; white-space: nowrap;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent), 0 1px 8px color-mix(in srgb, var(--ui) 16%, transparent);
+  transition: border-color .22s ease, box-shadow .22s ease, transform .18s cubic-bezier(.22, 1, .36, 1);
+}
+html[data-bar="compact"] .toolbar button.install-pill::before {
+  content: ""; position: absolute; inset: -40% -25%; pointer-events: none;
+  background: linear-gradient(110deg, transparent 36%, color-mix(in srgb, #fff 36%, var(--ui)) 50%, transparent 64%);
+  transform: translateX(-115%); opacity: 0; animation: install-sheen 1.25s cubic-bezier(.25, .8, .25, 1) 1.1s 1;
+}
+@keyframes install-sheen { 0% { transform: translateX(-115%); opacity: 0; } 20% { opacity: .45; } 80% { opacity: .45; } 100% { transform: translateX(115%); opacity: 0; } }
+html[data-bar="compact"] .toolbar button.install-pill:hover {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ui) 24%, var(--panel)), color-mix(in srgb, var(--ui) 11%, var(--panel)) 56%, color-mix(in srgb, var(--ui) 20%, var(--panel)));
+  border-color: color-mix(in srgb, var(--ui) 72%, var(--line)); color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent), 0 2px 12px color-mix(in srgb, var(--ui) 26%, transparent);
+}
+html[data-bar="compact"] .toolbar button.install-pill:active { transform: scale(.965); }
+html[data-bar="compact"] .toolbar button.install-pill .install-glyph {
+  flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px;
+  border-radius: min(999px, calc(var(--radius, 6px) * 99));
+  background: color-mix(in srgb, var(--ui) 16%, transparent); color: var(--ui);
+}
+html[data-bar="compact"] .toolbar button.install-pill .install-svg { display: block; width: 14px; height: 14px; }
+html[data-bar="compact"] .toolbar button.install-pill .install-arrow { transition: transform .28s cubic-bezier(.22, 1, .36, 1); }
+html[data-bar="compact"] .toolbar button.install-pill:is(:hover, :active) .install-arrow { transform: translateY(1.6px); }
+html[data-bar="compact"] .toolbar button.install-pill .install-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 html[data-bar="compact"] .toolbar .market { order: 1; flex: 1 1 auto; min-width: 100px; max-width: 320px; font-size: 16px; font-weight: 600; text-overflow: ellipsis; padding-right: 4px; }
 html[data-bar="compact"] .tb-time .seg { order: 2; flex: 0 1 340px; min-width: 240px; }
 html[data-bar="compact"] .tb-time .seg button { flex: 1 1 0; min-width: 0; padding: 0; border-radius: 0; }
@@ -92,12 +126,30 @@ html[data-bar="compact"] .tb-time > button::before { content: ""; width: 20px; h
    toolbar.ts #stackNotices); the tour's first step is the tab bar itself. */
 html[data-layout="phone"] .toolbar .notice.tour-invite { position: fixed; top: auto; bottom: calc(60px + var(--safe-b, 0px)); }
 html[data-layout="phone-landscape"] .toolbar .notice.tour-invite { position: fixed; top: auto; bottom: 8px; right: calc(70px + env(safe-area-inset-right, 0px)); }
-/* The Tape tab's switch makes eight things on the top row (2026-11-14): 375 px of them at 44 px a key and 8 px between. Under 390 px the gaps
-   are 4 px, and under 360 px the keys are 36 px and the edges 8 px, on every tab alike, so nothing moves when the switch comes. */
-@media (max-width: 389px) { html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 4px; } }
+/* The Tape tab's switch and Install pill share the top row cleanly: match the pane headers' 40 px utility keys and trim the live dot's
+   empty margins under 420 px so the full "Install" label breathes with room to spare at 390 px, collapsing cleanly to the icon-only jewel
+   badge under 360 px or alongside the Tape switch on narrow phones. */
+@media (max-width: 419px) {
+  html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 6px; }
+  html[data-layout="phone"][data-bar="compact"] .tb-main .spacer { margin-left: -6px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar .status { width: 18px; }
+  html[data-layout="phone"][data-bar="compact"] :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden])) { width: 40px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar .coin-btn { padding: 0 9px; }
+}
+@media (max-width: 389px) {
+  html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 4px; }
+  html[data-layout="phone"][data-bar="compact"] .tb-main .spacer { margin-left: -4px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar button.install-pill:not([hidden]) { padding: 0 9px 0 5px; gap: 5px; font-size: 12px; }
+}
+@media (max-width: 429px) {
+  html[data-layout="phone"][data-bar="compact"] .tb-main:has(> .tape-view-btn:not([hidden])) button.install-pill:not([hidden]) { width: 32px; padding: 0; }
+  html[data-layout="phone"][data-bar="compact"] .tb-main:has(> .tape-view-btn:not([hidden])) button.install-pill .install-label { display: none; }
+}
 @media (max-width: 359px) {
   html[data-layout="phone"][data-bar="compact"] .tb-main { padding: 0 8px; }
   html[data-layout="phone"][data-bar="compact"] :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden])) { width: 36px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar button.install-pill:not([hidden]) { width: 32px; padding: 0; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar button.install-pill .install-label { display: none; }
 }
 
 /* ---- the Settings sheet and every floating panel become bottom sheets ------------------------------------------------------------- */
@@ -786,6 +838,8 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
   .dock-ink.slide { transition: none !important; }
   html[data-layout^="phone"] main .pane { animation: none !important; }
   html[data-bar="compact"] .panel, html[data-bar="compact"] .menu { animation: none; }
+  html[data-bar="compact"] .toolbar button.install-pill::before { animation: none; }
+  html[data-bar="compact"] .toolbar button.install-pill, html[data-bar="compact"] .toolbar button.install-pill .install-arrow { transition: none; }
 }
 /* Take profits alone (liq-pane.ts): the totals are the order sides', the buys below in the rising colour, the sells above in the falling one. */
 .liq-sum.takes .liq-usd.long, .liq-sum.takes .liq-ratio.long { color: var(--candle-up); }
