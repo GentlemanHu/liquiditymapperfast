@@ -62,7 +62,8 @@ test('the Node.js versions the prompt asks for are the ones the start script acc
   assert.equal(NODE_TOO_OLD('v22.12.0'), 'LiquidityMapperFast needs Node.js 22.13 or later on the 22 line, or 23.4 or later; this is v22.12.0. Install the current LTS from https://nodejs.org/en/download, then start it again.');
   const pkg = JSON.parse(read('package.json')) as { engines: { node: string }; scripts: Record<string, string> };
   assert.equal(pkg.engines.node, '^22.13.0 || >=23.4.0');
-  assert.equal(pkg.scripts.live, 'node build/tools/scripts/start-live.mjs');
+  // The collector marks on threads sized to the computer, not on the server's one thread (Research_Findings.md 2026-12-05).
+  assert.equal(pkg.scripts.live, 'node --v8-pool-size=0 --concurrent-marking-max-worker-num=0 build/tools/scripts/start-live.mjs');
   assert.ok(read('scripts', 'start-live.mts').includes('loadsSqlite'), 'the start script checks the version before it loads node:sqlite');
 });
 
