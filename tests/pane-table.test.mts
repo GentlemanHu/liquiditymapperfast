@@ -4,7 +4,7 @@ import { PLATE_REST_PLOT, PLATE_REST_SHARE, PaneTable, REST_HOLD_MS, measureOn, 
 import { fundingAt, type FundingNow, type FundingRow } from '../src/app/funding.ts';
 import { fundingAllCardLines, fundingAllNow, fundingCardLines, fundingTableRows } from '../src/app/panes/funding-pane.ts';
 import { lsCardLines, lsRatioCell, lsTableRows } from '../src/app/panes/ls-pane.ts';
-import { bookNames, depthTableRows, ltHeads, ltRank, ltRowsAt, ltTableRows, oiTableBrief, oiTableBriefs, oiTableReserve, oiTableRows } from '../src/app/panes/lower-panes.ts';
+import { bookNames, depthTableRows, ltHeads, ltRank, ltRowsAt, ltTableRows, oiEstimateTableRows, oiTableBrief, oiTableBriefs, oiTableReserve, oiTableRows } from '../src/app/panes/lower-panes.ts';
 import type { LtParts } from '../src/app/lt.ts';
 import { deltaCardLines, deltaRow, deltaTableRows } from '../src/app/panes/delta-pane.ts';
 import { depthCardLines, liqCardLines, ltCardLines, oiCardLines } from '../src/app/panes/pane-cards.ts';
@@ -1172,4 +1172,32 @@ test('the OI table keeps NL/NS visible on big flagged candles (Unusual), Takers 
 
   assert.equal(oiTableReserve(quiet, false), undefined);
   assert.equal(oiTableReserve(flagged, true), undefined);
+});
+
+test('OI table stays drawn across the historical estimate seam and no table pane falls back to popping a duplicate hover card', () => {
+  const parts: OiPart[] = [
+    { id: 'hyperliquid:BTC-PERP', bars: [[1000, 25_000, 25_000, 25_000, 25_000]] },
+    { id: 'binance:BTCUSDT', bars: [[1000, 112_000, 112_000, 112_000, 112_000]] },
+    { id: 'bybit:BTCUSDT', bars: [[1000, 35_000, 35_000, 35_000, 35_000]] },
+  ];
+  const at = new Map<string, { oi: number; change: number | null }>([
+    ['binance:BTCUSDT', { oi: 110_000, change: 450 }],
+    ['bybit:BTCUSDT', { oi: 34_000, change: -120 }],
+  ]);
+  const rows = oiEstimateTableRows(parts, at, 250_000, PALETTE);
+  assert.deepEqual(rows.map(r => r[0]!.text), ['Binance', 'Bybit', 'Hyperliquid'], 'newest-OI order preserved across the seam');
+  assert.deepEqual(rows[0]!.map(c => c.text), ['Binance', '110K', '+450', '44%']);
+  assert.deepEqual(rows[1]!.map(c => c.text), ['Bybit', '34K', '−120', '14%']);
+  assert.deepEqual(rows[2]!.map(c => c.text), ['Hyperliquid', '–', '–', '–'], 'venues without long history show muted dashes');
+
+  const lower = readFileSync('src/app/panes/lower-panes.ts', 'utf8');
+  const seamBranch = lower.slice(lower.indexOf('if (hover && early.length && hover.t < oi[seamI]![0])'), lower.indexOf('let shown = oi.length - 1;'));
+  assert.ok(seamBranch.includes('this.#table.draw('), 'OI seam branch draws the table before returning');
+  assert.ok(seamBranch.includes('oiEstimateTableRows('), 'OI seam branch uses oiEstimateTableRows');
+  assert.ok(seamBranch.includes('this.#lines = null'), 'OI seam branch clears hover card when table is drawn');
+
+  for (const file of ['src/app/panes/lower-panes.ts', 'src/app/panes/delta-pane.ts', 'src/app/panes/funding-pane.ts', 'src/app/panes/ls-pane.ts', 'src/app/panes/size-history-pane.ts']) {
+    const src = readFileSync(file, 'utf8');
+    assert.ok(!src.includes('?.complete'), `${file}: hide floating card whenever the table is drawn, not only on ?.complete`);
+  }
 });

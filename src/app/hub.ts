@@ -134,7 +134,7 @@ export const OI_RECENT_BARS = 500;
  */
 export const OI_OLDER_MAX_BARS = 3_000;
 /** How long the view must stay before older bars are asked for: a zoom passing through asks nothing. */
-const OI_REACH_SETTLE_MS = 400;
+const OI_REACH_SETTLE_MS = 120;
 /** An older read that brought nothing back where history was expected is asked again this much later, this many times at most. */
 const OI_OLDER_RETRY_MS = 60_000, OI_OLDER_TRIES = 3;
 /** Two runs of bars by time, oldest first, `b`'s bar where both have one. */
@@ -722,7 +722,7 @@ export class Hub {
       // (read whole once, then only its newest bars), and the recording begins earlier than it said. Columns answered from the newest
       // recordings alone (`columnsEarly`) are asked for whole again, as when the long history's tiles come (drawn meanwhile).
       onHistory: columnsEarly => {
-        this.flow.invalidate(); this.onFlowChanged(); this.#oiGen++; this.#oiHeld = null; this.#oiPool.clear(); void this.loadOi().catch(() => undefined); void this.refreshMarkets();
+        this.flow.invalidate(); this.onFlowChanged(); this.#oiGen++; this.#oiHeld = null; this.#oiPool.clear(); this.#oiOlder = null; this.#olderEmpty = null; this.#olderWant = null; void this.loadOi().catch(() => undefined); void this.refreshMarkets();
         if (columnsEarly) { this.#columns.expireWhole(); this.#columnsStale = true; this.onColumns(); }
       },
       onPrints: items => {
@@ -1282,9 +1282,14 @@ export class Hub {
     const floor = (Math.floor(now / tf) - OI_RECENT_BARS - OI_OLDER_MAX_BARS) * tf;
     const want = Math.max(floor, (Math.floor(t0 / tf) - 1) * tf), older = this.#olderFor(key);
     const held = older ? older.from : (Math.floor(now / tf) - OI_RECENT_BARS) * tf;
-    if (want >= held || this.#olderReading === key) { if (this.#reachTimer && want >= held) { clearTimeout(this.#reachTimer); this.#reachTimer = null; } return; }
+    if (want >= held) { if (this.#reachTimer) { clearTimeout(this.#reachTimer); this.#reachTimer = null; } return; }
     // An older read that came back empty where history was expected waits a minute before it is asked again.
     if (this.#olderEmpty?.key === key && now < this.#olderEmpty.retryAt) return;
+    // While an older read is already in flight, remember the deepest requested timestamp so it chains immediately on completion.
+    if (this.#olderReading === key) {
+      this.#olderWant = this.#olderWant?.key === key ? { key, want: Math.min(this.#olderWant.want, want) } : { key, want };
+      return;
+    }
     if (this.#reachTimer) clearTimeout(this.#reachTimer);
     // Up to the recent candles' first bar included: a page's Binance read answers the newest 500 readings of the recent window's 501, so that bar
     // may be in neither read otherwise.
@@ -1295,6 +1300,8 @@ export class Hub {
   #reachTimer: ReturnType<typeof setTimeout> | null = null;
   /** The key an older read is under way for. */
   #olderReading: string | null = null;
+  /** The deepest older timestamp asked for while `#olderReading` is in flight, chained immediately when it completes. */
+  #olderWant: { key: string; want: number } | null = null;
   /** An older read for `key` that came back empty where history was expected: when it may be asked again, and how often it was. */
   #olderEmpty: { key: string; from: number; retryAt: number; tries: number } | null = null;
   /**
@@ -1334,7 +1341,17 @@ export class Hub {
       if (merged.every((part, i) => part === held[i])) return;
       if (merged.length > 1) this.store.set({ oiParts: merged, oi: oiSumOf(merged, this.#oiTf).bars });
       else this.store.set({ oi: [...merged[0]!.bars] });
-    } finally { if (this.#olderReading === key) this.#olderReading = null; }
+    } finally {
+      if (this.#olderReading === key) this.#olderReading = null;
+      const next = this.#olderWant?.key === key ? this.#olderWant.want : null;
+      if (next !== null) {
+        this.#olderWant = null;
+        const older = this.#olderFor(key), now = Date.now();
+        if (this.#oiKey === key && older && next < older.from && !(this.#olderEmpty?.key === key && now < this.#olderEmpty.retryAt)) {
+          void this.#loadOiOlder(key, next, older.from);
+        }
+      }
+    }
   }
 
   /**

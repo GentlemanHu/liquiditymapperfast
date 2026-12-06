@@ -1485,6 +1485,25 @@ export function oiTableRows(venues: readonly OiVenue[], p: Pick<Palette, 'bid' |
   return venues.map(v => [{ text: venueLabel(v.id) }, { text: tableText(v.oi) }, { text: v.change === null ? '–' : tableSigned(v.change), color: v.change ? tableInk(v.change > 0 ? p.bid : p.ask, p) : undefined }, { text: `${Math.round(v.share * 100)}%`, color: p.muted }]);
 }
 
+/**
+ * The OI pane's table rows over the historical estimate before the seam (or a gap candle with no per-venue readings): keeps the same venue
+ * order as `oiVenuesAt` (newest OI descending) so rows never jump across the seam, fills each venue read in the estimate with its OI, Δ, and
+ * share of the estimated total, and shows muted dashes for venues whose history does not reach back that far.
+ */
+export function oiEstimateTableRows(parts: readonly OiPart[], at: ReadonlyMap<string, { oi: number; change: number | null }> | undefined, estimateLevel: number, p: Pick<Palette, 'bid' | 'ask' | 'text' | 'muted'>): TableCell[][] {
+  const ordered = [...parts].sort((a, b) => (b.bars[b.bars.length - 1]?.[4] ?? 0) - (a.bars[a.bars.length - 1]?.[4] ?? 0));
+  return ordered.map(part => {
+    const v = at?.get(part.id);
+    if (!v) return [{ text: venueLabel(part.id) }, { text: '–', color: p.muted }, { text: '–', color: p.muted }, { text: '–', color: p.muted }];
+    return [
+      { text: venueLabel(part.id) },
+      { text: tableText(v.oi) },
+      { text: v.change === null ? '–' : tableSigned(v.change), color: v.change ? tableInk(v.change > 0 ? p.bid : p.ask, p) : undefined },
+      { text: estimateLevel > 0 ? `${Math.round(v.oi / estimateLevel * 100)}%` : '–', color: p.muted },
+    ];
+  });
+}
+
 /** The OI change bars' alpha with Highlights off (on: 1 for a bar that stands out, 0.38 for the rest), and the faintest an NL/NS bar's weaker side is drawn. */
 const OI_BAR_ALPHA = 0.75, OI_WEAK_ALPHA = 0.14;
 
@@ -1665,14 +1684,14 @@ export class OiPane extends TimePane {
     return binanceOiArchive(listing.symbol, from, to, webGet).then(rows => aggregateOi(rows.map(r => ({ ...r, base: Number(r.base) * listing.unit })), period));
   }, () => this.invalidate());
   #seam: { parts: readonly OiPart[]; oi: readonly OiBar[]; id: string; seam: OiLongAnchor | null } | null = null;
-  #chained: { seam: OiLongAnchor; period: number; rows: readonly (readonly OiBar[])[]; out: { bars: OiBar[]; venues: string[][]; sums: number[] } } | null = null;
+  #chained: { seam: OiLongAnchor; period: number; rows: readonly (readonly OiBar[])[]; out: { bars: OiBar[]; venues: string[][]; sums: number[]; at: ReadonlyMap<string, { oi: number; change: number | null }>[] } } | null = null;
   /**
    * The long view, for venues added together that count Binance's or Bybit's perpetual and a view that starts before the readings held: the
    * seam (`oiLongSeamOf`), the venues' readings before it chained back from the line's level there (`oiLongChain`: each step moves by the
    * venues read at both its ends), and their period (the chart's while none are held yet). Null otherwise, and in a replay, which shows what
    * was known at its moment. Not for a view inside the readings held (review, 2026-10-30: the estimate took the place of the readings).
    */
-  #extension(parts: readonly OiPart[], oi: readonly OiBar[], tf: number): { seam: OiLongAnchor; period: number; bars: readonly OiBar[]; venues: readonly (readonly string[])[]; sums: readonly number[] } | null {
+  #extension(parts: readonly OiPart[], oi: readonly OiBar[], tf: number): { seam: OiLongAnchor; period: number; bars: readonly OiBar[]; venues: readonly (readonly string[])[]; sums: readonly number[]; at: readonly ReadonlyMap<string, { oi: number; change: number | null }>[] } | null {
     if (replaying() || parts.length < 2) return null;
     const markets = currentCoin().markets;
     const bybit = markets.bybit && !markets.bybit.inverse ? `bybit:${markets.bybit.symbol}` : null, binance = markets.binance && !markets.binance.inverse ? `binance:${markets.binance.symbol}` : null;
@@ -1688,7 +1707,7 @@ export class OiPane extends TimePane {
       const rows = reader.rows(id, period, v, seam.t);
       if (rows) held.set(id, rows);
     }
-    if (!held.size) return { seam, period: tf, bars: [], venues: [], sums: [] };
+    if (!held.size) return { seam, period: tf, bars: [], venues: [], sums: [], at: [] };
     // One period for the chain: the one asked where a venue holds it, else the nearest held; a venue still being read at it waits.
     const use = [...held.values()].some(h => h.period === period) ? period : [...held.values()][0]!.period;
     const rows = new Map([...held].filter(([, h]) => h.period === use).map(([id, h]) => [id, h.bars] as const)), list = [...rows.values()];
@@ -1696,7 +1715,7 @@ export class OiPane extends TimePane {
     const sameSeam = (a: OiLongAnchor): boolean => a.t === seam.t && a.level === seam.level && a.at.size === seam.at.size && [...a.at].every(([id, x]) => seam.at.get(id) === x);
     if (!was || !sameSeam(was.seam) || was.period !== use || was.rows.length !== list.length || list.some((r, i) => r !== was.rows[i])) this.#chained = { seam, period: use, rows: list, out: oiLongChain(rows, use, seam) };
     const out = this.#chained!.out;
-    return { seam, period: use, bars: out.bars, venues: out.venues, sums: out.sums };
+    return { seam, period: use, bars: out.bars, venues: out.venues, sums: out.sums, at: out.at };
   }
   #paint(): void {
     const { ctx, palette: p, view: v } = this, pw = this.plotW, ph = this.h, state: AppState = this.store.state;
@@ -1874,17 +1893,25 @@ export class OiPane extends TimePane {
     if (split && visible.length) { ctx.fillText(`±${amount(scaleDelta)}`, this.w - AXIS_W + 6, mid); }
     // Readout: the hovered sample, else the newest, with where the data comes from and how old it is.
     const hover = state.hover;
-    // Over the venues' history: the estimate there, marked as one, with the venues it was chained over.
+    // Over the venues' history: the estimate there, marked as one, with the venues it was chained over. Keep the Table drawn across the seam too
+    // (Karl, 2026-12-06: hovering left of the seam on 1m zoomed out made the table vanish and popped the floating card back up).
     if (hover && early.length && hover.t < oi[seamI]![0]) {
       let j = 0;
       while (j + 1 < early.length && early[j + 1]![0] <= hover.t) j++;
       const there = early[j]!, change = j > 0 ? there[4] - early[j - 1]![4] : null, sign = change === null ? '' : change > 0 ? '+' : change < 0 ? '−' : '';
+      const before = j > 1 ? early[j - 1]![4] - early[j - 2]![4] : null;
       const name = Object.entries(TIMEFRAMES).find(([, ms]) => ms === ep)?.[0] ?? '';
       const venues = ext!.venues[j] ?? [], sum = ext!.sums[j] ?? 0, k = sum > 0 ? (there[4] / sum).toFixed(2) : '';
       const from = venues.length > 1 ? t('from Binance\'s and Bybit\'s {period} history, scaled to meet the line', { period: name })
         : venues[0]?.startsWith('binance:') ? t('from Binance\'s {period} history ×{k}, scaled to meet the line', { period: name, k })
         : t('from Bybit\'s {period} history ×{k}, scaled to meet the line', { period: name, k });
-      if (this.pointer) this.#lines = oiCardLines({ time: there[0], level: there[4], change, before: null, rank: null, of: 0, sigma: null, source: from, staleMin: null, estimate: true });
+      const card = oiCardLines({ time: there[0], level: there[4], change, before, rank: null, of: 0, sigma: null, source: from, staleMin: null, estimate: true });
+      if (this.pointer) this.#lines = card;
+      if (state.oiTable && parts.length > 1) {
+        const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: false }, foot = `${clock(there[0], true)} ${coinOf(state)}`;
+        const lines = tableLines(card), briefs = oiTableBriefs(lines, { coin: coinOf(state) });
+        if (this.#table.draw(ctx, p, room, { heads: ['', 'OI', 'Δ', t('Share')], minCols: 2, cardCols: 1, focus: -1, foot, rows: oiEstimateTableRows(parts, ext!.at[j], there[4], p), lines, briefs, briefRows: state.oiChange === 'who' ? 4 : 2, restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.oiChange}\u0001${highlight.on}` })) this.#lines = null;
+      }
       say(`${t('base')} <b>≈ ${fmtPrice(there[4], 1)}</b>${change === null ? '' : ` Δ <b class="${change > 0 ? 'bid' : change < 0 ? 'ask' : ''}">≈ ${sign}${fmtPrice(Math.abs(change), 1)}</b>`} <span class="muted">${from}</span>`);
       return;
     }
@@ -1931,6 +1958,14 @@ export class OiPane extends TimePane {
       const briefs = oiTableBriefs(lines, { coin: coinOf(state), sigma: shownSigma });
       const restLines = !hover && !this.pointer ? oiTableReserve(lines, highlight.on) : undefined;
       if (this.#table.draw(ctx, p, room, { heads: ['', 'OI', 'Δ', t('Share')], minCols: 2, cardCols: 1, focus: -1, foot, rows: oiTableRows(venuesThen, p), lines, briefs, briefRows: state.oiChange === 'who' ? 4 : 2, restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.oiChange}\u0001${highlight.on}`, ...(restLines ? { restLines } : {}) })) this.#lines = null;
+    } else if (state.oiTable && parts.length > 1) {
+      // Gap candle with no per-venue readings: keep the venue list with muted dashes so the table never vanishes mid-hover.
+      const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover }, foot = `${hover ? clock(bar[0], true) : `${t('newest')} ${clock(bar[0])}`} ${coinOf(state)}`;
+      const lines = tableLines(over === shown && this.#lines ? this.#lines : cardAt(shown));
+      const shownSigma = flagged && Number.isFinite(analysis.sigma[shown]) ? analysis.sigma[shown]! : null;
+      const briefs = oiTableBriefs(lines, { coin: coinOf(state), sigma: shownSigma });
+      const restLines = !hover && !this.pointer ? oiTableReserve(lines, highlight.on) : undefined;
+      if (this.#table.draw(ctx, p, room, { heads: ['', 'OI', 'Δ', t('Share')], minCols: 2, cardCols: 1, focus: -1, foot, rows: oiEstimateTableRows(parts, undefined, bar[4], p), lines, briefs, briefRows: state.oiChange === 'who' ? 4 : 2, restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.oiChange}\u0001${highlight.on}`, ...(restLines ? { restLines } : {}) })) this.#lines = null;
     }
     say(`${t('base')} <b>${fmtPrice(bar[4], 1)}</b> Δ <b class="${d > 0 ? 'bid' : d < 0 ? 'ask' : ''}">${sign}${fmtPrice(Math.abs(d), 1)}</b>${whoText(who?.get(bar[0]), d)}${sigma}${source}${stale ? ` <span class="ask">${t('last sample {n} min ago', { n: Math.round(age / 60_000) })}</span>` : ''}`);
   }
@@ -2211,11 +2246,13 @@ export class LtPane extends TimePane {
       // The order is the series' (worked out once for it): rows keep their places while the pointer moves and as the newest window changes. It
       // ranks the dollars in either units; the rows say the window's figures as shown (in coins each at the window's price).
       if (this.#rank?.series !== s || this.#rank.n !== n) this.#rank = { series: s, n, order: ltRank(parts, windows, s.ids.length, n) };
-      const rows = ltRowsAt(inCoin ? { times: s.times, bid: bidS, ask: askS, parts: inCoin.value.parts ?? parts } : s, bookNames(s.ids, state.markets), this.#rank.order, at, tableRowCap(ph));
+      const names = bookNames(s.ids, state.markets), cap = tableRowCap(ph);
+      const rows = ltRowsAt(inCoin ? { times: s.times, bid: bidS, ask: askS, parts: inCoin.value.parts ?? parts } : s, names, this.#rank.order, at, cap);
       const foot = `${s.estimated ? '≈ ' : ''}${state.hover ? clock(s.times[at]!, true) : `${t('newest')} ${clock(s.times[at]!)}`}`;
       // Per level is what the series was worked out with (its parts carry the weights), not the setting, which a new series may still be on its way for.
       const heads = ltHeads(parts), lines = headed(t('Total'), tableLines(over === at && this.#lines ? this.#lines : cardAt(at)));
-      if (rows.length && this.#table.draw(ctx, p, { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !state.hover }, { heads, minCols: 3, plateMin: heads.length - 1, cardCols: 1, focus: -1, foot, rows: ltTableRows(rows, p), lines, restKey: `${state.marketId}\u0001${state.timeframe}` })?.complete) this.#lines = null;
+      const cells = rows.length ? ltTableRows(rows, p) : this.#rank.order.slice(0, cap).map(m => [{ text: names[m] ?? '' }, ...Array.from({ length: heads.length - 1 }, () => ({ text: '–', color: p.muted }))]);
+      if (cells.length && this.#table.draw(ctx, p, { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !state.hover }, { heads, minCols: 3, plateMin: heads.length - 1, cardCols: 1, focus: -1, foot, rows: cells, lines, restKey: `${state.marketId}\u0001${state.timeframe}` })) this.#lines = null;
     }
   }
 }

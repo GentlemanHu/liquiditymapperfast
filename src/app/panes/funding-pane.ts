@@ -413,7 +413,7 @@ export class FundingPane extends TimePane {
     const card = fundingAllCardLines({ time: at, median: medianNow, need, venues: shown.map(s => { const r = fundingIn(s.rows, s.forming, at, now); return { id: s.id, name: venueLabel(s.id), per8h: r?.per8h ?? null, forming: r?.forming ?? false }; }) });
     const placed = state.fundingTable ? this.#drawTable(null, null, tf, at, now, !!hover, { views, venues, median: medianNow }, tableLines(card)) : null;
     this.leftTag = !(placed?.plate && placed.left < 64);
-    if (hover && this.pointer && !placed?.complete) this.#lines = card;
+    if (hover && this.pointer && !placed) this.#lines = card;
     const tone = (x: number): string => x > 0 ? 'bid' : x < 0 ? 'ask' : '';
     setHtml(readout, medianNow
       ? `${key(p.text)}${t('Median')} <b class="${tone(medianNow.per8h)}">${rateText(medianNow.per8h)}</b> / 8 h · APR ${rateText(medianNow.per8h * PER_YEAR, 2)} <span class="muted">${t('{n} of {m} venues', { n: medianNow.n, m: listed.length })}</span>`
@@ -579,7 +579,7 @@ export class FundingPane extends TimePane {
     const card = fundingCardLines({ time: at, venue: name, row: shownRow, forming: isForming, premium: premiumAt, opens: hourOpens, coin: coin.coin, continuous: continuousFunding(venue), band: hasPremium(venue) });
     const placed = state.fundingTable ? this.#drawTable(venue, data, tf, at, now, !!hover, undefined, headed(name, tableLines(card))) : null;
     this.leftTag = !(placed?.plate && placed.left < 64);
-    if (hover && this.pointer && !placed?.complete) this.#lines = card;
+    if (hover && this.pointer && !placed) this.#lines = card;
     const tone = (x: number): string => x > 0 ? 'bid' : x < 0 ? 'ask' : '';
     const parts: string[] = [];
     if (shownRow) parts.push(`${key(p.text)}${t('Funding')} <b class="${tone(shownRow.per8h)}">${rateText(shownRow.per8h)}</b> / 8 h · APR ${rateText(shownRow.per8h * PER_YEAR, 2)}`);

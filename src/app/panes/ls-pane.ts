@@ -643,7 +643,7 @@ export class LsPane extends TimePane {
     const alone = !series.length && hl.length > 0;
     this.#tableIds = [...series.map(s => s.id), ...hl.map(line => `hl:${line.key}`)];
     const placed = state.lsTable && !blank && series.length + hl.length > 1 ? this.#table.draw(ctx, p, room, { heads: [alone ? venueLabel(HL) : '', t('Longs'), t('Shorts'), '×'], minCols: 3, plateMin: 3, focus: focus === null ? -1 : this.#tableIds.indexOf(focus), foot: `${hover ? clock(time, true) : `${t('newest')} ${clock(time)}`} · ${state.timeframe}`, rows: [...lsTableRows(series, time, p), ...hlTableRows(hl, time, p, alone)], lines: tableLines(card), restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.lsExchanges ? state.lsMetric : 'off'}\u0001${state.lsHl}\u0001${state.lsHlUnit}` }) : null;
-    if (hover && this.pointer && !placed?.complete) this.#lines = card;
+    if (hover && this.pointer && !placed) this.#lines = card;
     const parts = series.map(s => {
       const q = lsAt(s.points, time, s.periodMs), name = venueLabel(s.id);
       if (s.status === 'serverOnly') return `<span class="muted">${name} ${t('not readable here')}</span>`;
