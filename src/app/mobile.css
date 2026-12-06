@@ -451,26 +451,38 @@ html[data-layout^="phone"] .liq-what button.help { width: 34px; height: auto; }
 .liq-flash[hidden], .liq-note[hidden] { display: none; }
 /* A press that changed nothing, or paused Liq | Stops, says why for a few seconds over the summary: the ladder never moves for it. */
 html[data-layout="phone"] .liq-flash { position: absolute; left: var(--ph-edge, 10px); right: var(--ph-edge, 10px); top: calc(100% - 2px); z-index: 4; padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
-/* The summary on one line, the longs below left and the shorts above right with their balance between, the range chips and the verdict
-   under them (the range was a row of its own). */
-.liq-sum { display: grid; grid-template-columns: auto minmax(24px, 1fr) auto; align-items: center; gap: 3px 10px; min-height: 30px; padding: 2px var(--ph-edge, 10px) 4px; box-sizing: border-box; }
+/* The summary stack: main liquidation/stop balance bar with its inline dominance multiplier on row 1, and (Plus, when TP is shown beside
+   Liq/Stops) a compact dashed TP balance bar + inline TP multiplier stacked right beneath it on row 2. */
+.liq-sums { display: flex; flex-direction: column; }
+.liq-sum { display: grid; grid-template-columns: auto minmax(20px, 1fr) auto auto; align-items: center; gap: 3px 7px; min-height: 28px; padding: 2px var(--ph-edge, 10px) 3px; box-sizing: border-box; }
 .liq-sum[hidden] { display: none; }
-.liq-side { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.liq-side { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
 .liq-side.short { justify-content: flex-end; text-align: right; }
 .liq-side.short small { order: 1; }
 /* Never wrapped: Japanese "ロング" broke one letter a line in the tab's narrow column held sideways, the row four lines tall and the ladder
    too short to draw; on one line it spills instead, and the pane measures that (`#fitSummary`). */
-.liq-side small { font-size: 10.5px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
-.liq-usd { font-size: 21px; font-weight: 760; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.liq-side small { font-size: 10px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.liq-usd { font-size: 18px; font-weight: 760; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .liq-usd.long { color: var(--candle-down); }
 .liq-usd.short { color: var(--candle-up); }
 .liq-balance { display: flex; gap: 3px; height: 7px; margin: 0; }
 .liq-balance i { display: block; flex: 1 1 0; min-width: 4px; border-radius: 4px; transition: flex-grow .7s cubic-bezier(.2, .8, .2, 1); }
 .liq-balance .long { background: linear-gradient(90deg, var(--candle-down), color-mix(in srgb, var(--candle-down) 45%, transparent)); box-shadow: 0 0 10px color-mix(in srgb, var(--candle-down) 45%, transparent); }
 .liq-balance .short { background: linear-gradient(90deg, color-mix(in srgb, var(--candle-up) 45%, transparent), var(--candle-up)); box-shadow: 0 0 10px color-mix(in srgb, var(--candle-up) 45%, transparent); }
-.liq-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 var(--ph-edge, 10px) 6px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.liq-sum .liq-ratio { font-size: 11.5px; padding-left: 2px; text-align: right; font-variant-numeric: tabular-nums; }
+.liq-sum-tp { min-height: 21px; padding-top: 0; padding-bottom: 4px; gap: 3px 6px; }
+.liq-sum-tp .liq-side small { font-size: 9.5px; letter-spacing: .08em; }
+.liq-sum-tp .liq-tp-usd { font-size: 13px; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.liq-sum-tp .liq-tp-usd.long { color: var(--candle-up); }
+.liq-sum-tp .liq-tp-usd.short { color: var(--candle-down); }
+.liq-sum-tp .liq-balance { height: 5px; }
+.liq-sum-tp .liq-balance i { border-radius: 2px; box-shadow: none; }
+.liq-sum-tp .liq-balance .long { background: repeating-linear-gradient(90deg, var(--candle-up) 0 5px, transparent 5px 8px); }
+.liq-sum-tp .liq-balance .short { background: repeating-linear-gradient(90deg, var(--candle-down) 0 5px, transparent 5px 8px); }
+.liq-sum-tp .liq-ratio { font-size: 11px; }
+.liq-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 1px var(--ph-edge, 10px) 6px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* Over columns the summary is everyone's, a line beside the groups the columns compare: smaller, so the columns' own names and totals lead. */
-.liq-sum.compact .liq-usd { font-size: 16px; }
+.liq-sum.compact .liq-usd { font-size: 15px; }
 /* The side names go where the amounts would not fit beside them (the pane measures: `#fitSummary`); a screen reader still reads them. */
 .liq-sum.tight .liq-side small { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .liq-sum.compact .liq-balance { height: 5px; }
@@ -524,13 +536,15 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked :is(.liq-note, .liq-flash) { grid-row: 4; }
 /* The range on a row of its own gives up height already: the note keeps to one line (568 px held sideways left the ladder 62 px). */
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-note:not([hidden]) { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-sum { grid-row: 5; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-sums { grid-row: 5; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-body { grid-row: 6; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-foot { grid-row: 7; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) :is(.liq-note, .liq-flash) { grid-column: 1 / -1; grid-row: 3; padding: 0 var(--ph-edge) 4px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:has(.liq-flash:not([hidden])) .liq-note { visibility: hidden; }
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sum { grid-column: 3; grid-row: 4; border-top: 1px solid var(--line); padding-top: 4px; }
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sum .liq-usd { font-size: 16px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sums { grid-column: 3; grid-row: 4; border-top: 1px solid var(--line); padding-top: 3px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sum .liq-usd { font-size: 14.5px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sum-tp .liq-tp-usd { font-size: 12px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sum-tp .liq-ratio { font-size: 10.5px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-body { grid-column: 3; grid-row: 5; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-foot { grid-column: 3; grid-row: 6; -webkit-line-clamp: 1; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-foot.wrap { -webkit-line-clamp: 2; }
@@ -778,3 +792,6 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
 .liq-sum.takes .liq-usd.short, .liq-sum.takes .liq-ratio.short { color: var(--candle-down); }
 .liq-sum.takes .liq-balance .long { background: linear-gradient(90deg, var(--candle-up), color-mix(in srgb, var(--candle-up) 45%, transparent)); }
 .liq-sum.takes .liq-balance .short { background: linear-gradient(90deg, color-mix(in srgb, var(--candle-down) 45%, transparent), var(--candle-down)); }
+/* Plus take-profit balance bar (stacked under the main summary): dashed to match the dashed TP profile on the ladder. */
+.liq-sum.liq-sum-tp.takes .liq-balance .long { background: repeating-linear-gradient(90deg, var(--candle-up) 0 5px, transparent 5px 8px); }
+.liq-sum.liq-sum-tp.takes .liq-balance .short { background: repeating-linear-gradient(90deg, var(--candle-down) 0 5px, transparent 5px 8px); }

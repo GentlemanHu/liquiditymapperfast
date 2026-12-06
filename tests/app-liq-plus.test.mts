@@ -12,7 +12,7 @@ import { holdPanelControl, releaseLiqLevelPanel } from '../src/app/liq-panel.ts'
 import { Store, initialState, readSettings } from '../src/app/store.ts';
 import { carriedSettings } from '../src/app/layouts/layouts.ts';
 import { columnNotes, liqNote, liqWhy, ordersAbsent, readFailed, splitAmounts, splitNotes, splitText, takesLeftOut } from '../src/app/liq-words.ts';
-import { dollars, mirrorSplits, probeBoxLines, readingTexts, stripeBoxLines } from '../src/app/liq-box.ts';
+import { dollars, mirrorSplits, probeBoxLines, probeColumnsLines, readingTexts, stripeBoxLines, takesWithShare } from '../src/app/liq-box.ts';
 import { usd } from '../src/app/format.ts';
 import { DepthRangeSummary, depthHeldKey, type DepthPaneHeld } from '../src/app/range/depth-lines.ts';
 import { LiqPane } from '../src/app/panes/liq-pane.ts';
@@ -1769,5 +1769,66 @@ test('the phone\'s widest range is ±25 %, as far as the levels service keeps: i
     assert.equal(t.pane.framePrice, 102);
     assert.ok(!said().includes('+25%'), `no total said past the levels' reach: ${JSON.stringify(said())}`);
     assert.ok(said().includes('−25%') && said().includes('+20%'), `the rest still said: ${JSON.stringify(said())}`);
+  } finally { t.done(); }
+});
+
+test('probe box shows TP-to-Liq share at full detail and drops it when compacting', () => {
+  assert.equal(takesWithShare(12e6, 100e6), '$12M (12%)');
+  assert.equal(takesWithShare(2e5, 100e6), '$200K (<1%)');
+  assert.equal(takesWithShare(0, 100e6), '$0');
+  assert.equal(takesWithShare(12e6, 0), '$12M');
+
+  const facts = { kind: 'both' as const, side: 'short' as const, at: 105, price: 100, way: 100e6, other: 80e6, level: 5e6, lo: 104.5, hi: 105.5, positions: 12, top: 2e6, parts: null, takes: 12e6 };
+  const full = probeBoxLines(facts);
+  assert.ok(full.some(l => l.text === '$12M (12%)'), `single probe includes TP % share: ${JSON.stringify(full)}`);
+  const compact = probeBoxLines(facts, { detail: 1 });
+  assert.ok(compact.some(l => l.text === '$12M'), `compact single probe omits TP % share: ${JSON.stringify(compact)}`);
+
+  const colFull = probeColumnsLines([{ name: 'Everyone', facts }], false, 0);
+  assert.ok(colFull.some(l => l.text.includes('$12M (12%)')), `multi-column probe includes TP % share at detail 0: ${JSON.stringify(colFull)}`);
+  const colCompact = probeColumnsLines([{ name: 'Everyone', facts }], false, 1);
+  assert.ok(colCompact.some(l => l.text === '$100M · $12M'), `multi-column probe drops TP % share at detail 1: ${JSON.stringify(colCompact)}`);
+});
+
+test('Plus phone Liq tab renders inline dominance ratio, stacked dashed TP summary bar, and per-column ratio badges', async () => {
+  const drawn = drawnOf();
+  // Everyone | +PnL with Liq + Stops + TP on: asymmetric totals so both main & TP multipliers are non-even.
+  // In wire triggers, takes keep long TPs (sells above) in long slots and short TPs (buys below) in short slots; parseTriggers swaps them.
+  const asymTriggers = triggers(
+    [[9, 180, 0, 0, 0, 5, 0, 180, 0], [10, 0, 0, 60, 0, 0, 5, 0, 60]],
+    [[9, 0, 0, 30, 0, 0, 1, 0, 30], [10, 120, 0, 0, 0, 2, 0, 120, 0]],
+  );
+  const t = await tabWith({
+    [U.groups]: { status: 200, body: groups(NEAR.profitable.liq, null) },
+    [U.triggers]: { status: 200, body: asymTriggers },
+    [U.triggersGroups]: { status: 200, body: triggerGroups(NEAR.profitable.stops, NEAR.profitable.takes) },
+  }, { liq: true, stops: true, takes: true, group: 'all', split: 'groups' }, () => free(NEAR.all.liq), drawn);
+  try {
+    redrawn(t, drawn);
+    const mainSum = t.page.parent.find('liq-sum');
+    assert.ok(mainSum && !mainSum.hidden, 'main summary is visible');
+    assert.ok(mainSum.find('liq-ratio')?.textContent.includes('x'), `main inline dominance ratio inside .liq-sum: "${mainSum.find('liq-ratio')?.textContent}"`);
+    const tpSum = t.page.parent.find('liq-sum-tp');
+    assert.ok(tpSum && !tpSum.hidden, 'Plus TP summary bar is visible when TP is shown beside Liq/Stops');
+    assert.equal(t.page.text('liq-tp-usd long'), '$30', 'TP bids below');
+    assert.equal(t.page.text('liq-tp-usd short'), '$120', 'TP asks above');
+    const tpRatio = tpSum.find('liq-ratio');
+    assert.ok(tpRatio && tpRatio.textContent.includes('4.00x'), `inline TP dominance ratio: "${tpRatio?.textContent}"`);
+    // Standalone TP scale note is reclaimed when the Plus TP bar is visible.
+    const note = t.page.parent.find('liq-note');
+    assert.ok(!note || note.hidden || !note.textContent.includes('Take profits are dashed'), `TP scale note reclaimed: "${note?.textContent}"`);
+    // Per-column header badges paint directional ratios (▼ / ▲ / ≈) in the header band.
+    const headerBadges = drawn.texts.filter(e => e.y <= 22 && /^(▼|▲|≈)/.test(e.t));
+    assert.ok(headerBadges.length >= 2, `each column header draws a ratio badge: ${JSON.stringify(headerBadges)}`);
+
+    // Turning TP off hides the Plus TP summary bar cleanly.
+    t.store.set({ liqLevels: { ...t.store.state.liqLevels, takes: false } });
+    redrawn(t, drawn);
+    assert.equal(tpSum.hidden, true, 'TP summary hides when TP is turned off');
+
+    // Turning TP on alone uses the main summary (in takes mode) and keeps the second TP row hidden.
+    t.store.set({ liqLevels: { ...t.store.state.liqLevels, liq: false, stops: false, takes: true, split: 'none' } });
+    redrawn(t, drawn);
+    assert.equal(tpSum.hidden, true, 'TP summary stays hidden when TP is on alone');
   } finally { t.done(); }
 });

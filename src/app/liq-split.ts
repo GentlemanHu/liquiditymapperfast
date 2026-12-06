@@ -6,6 +6,7 @@
 import { LANE_MIN_W, type Lane } from './liq-levels.ts';
 import { columnOnly, curveOf, groupName, kindName, narrowView, type LiqPair, type LiqView } from './liq-view.ts';
 import { takesOf } from './liq-words.ts';
+import { BALANCED_RATIO, ratioText } from './mirror.ts';
 import { wrapText } from './text-fit.ts';
 
 /**
@@ -424,3 +425,31 @@ export const LADDER_STRIP_W = 10;
  * $97M wall would sit at the floor. Nothing for an empty row.
  */
 export const stripAlpha = (level: number, max: number): number => level > 0 && max > 0 ? 0.22 + 0.78 * Math.log1p(level / (max / 1000)) / Math.log1p(1000) : 0;
+
+/**
+ * Full-column horizontal band intensity for mobile/iPad multi-column ladders (Karl, 2026-12-06): fills the entire column width with a soft
+ * translucent band so horizontal walls align across cohorts like the desktop stripe, sharpens the heaviest clusters (`peak`) with a crisp 1 px
+ * accent line, and keeps a thin high-contrast right-edge anchor (`edge`) so faint levels stay visible without muddying the curves on top.
+ */
+export function columnBandStyle(level: number, max: number, dark: boolean): { fill: number; edge: number; peak: boolean } {
+  const s = stripAlpha(level, max);
+  if (!(s > 0)) return { fill: 0, edge: 0, peak: false };
+  const curve = Math.pow(s, 1.55);
+  return { fill: dark ? 0.05 + 0.37 * curve : 0.04 + 0.30 * curve, edge: 0.25 + 0.65 * s, peak: s >= 0.76 };
+}
+
+/**
+ * Compact per-column dominance badge for split ladders ("▼1.13x", "▲1.42x", "≈"): compares longs below price vs shorts above within the range
+ * so smart-money (+PnL) vs crowd (−PnL) divergence stands out at a glance without mental division. `share` is the below-price fraction (0..1)
+ * for the header bar's 2 px colour split underline.
+ */
+export function columnRatioBadge(longs: number, shorts: number): { text: string; shortText: string; side: 'long' | 'short' | null; share: number } {
+  const l = Math.max(0, Number.isFinite(longs) ? longs : 0), s = Math.max(0, Number.isFinite(shorts) ? shorts : 0);
+  const total = l + s, share = total > 0 ? l / total : 0.5;
+  const big = Math.max(l, s), small = Math.min(l, s);
+  if (!(big > 0)) return { text: '', shortText: '', side: null, share: 0.5 };
+  if (small > 0 && big / small < BALANCED_RATIO) return { text: '≈', shortText: '≈', side: null, share };
+  const side: 'long' | 'short' = l >= s ? 'long' : 'short';
+  const body = small > 0 ? ratioText(big / small) : '∞';
+  return { text: `${side === 'long' ? '▼' : '▲'}${body}`, shortText: body, side, share };
+}

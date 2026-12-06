@@ -14,7 +14,7 @@ import { measureInfoBox, paintInfoBox } from '../infobox.ts';
 import { binsIn, dollarPriceOf, levelsInCoins, liqProfile, partsSaid, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, narrowView, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
 import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName } from '../liq-words.ts';
-import { LADDER_GAP, LADDER_STRIP_W, ladderColumns, ladderColumnsFit, stripAlpha } from '../liq-split.ts';
+import { LADDER_GAP, columnBandStyle, columnRatioBadge, ladderColumns, ladderColumnsFit } from '../liq-split.ts';
 import { probeBoxLines, probeColumnsLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
 import { groupStep, keptSplitNote, lastOnTip } from '../levels-control.ts';
 import { traderSplit, type LiqSplit } from '../liq-url.ts';
@@ -117,6 +117,14 @@ export class LiqPane {
   /** Whose levels the verdict weighs where the columns under it are others (everyone's, over groups that add up to it). */
   #whose = el('span', { class: 'liq-whose' });
   #summary: HTMLElement;
+  /** Plus TP summary row: below-price buy TPs vs above-price sell TPs on a dashed bar with their own inline dominance multiplier. */
+  #tpLongUsd = el('b', { class: 'liq-tp-usd long' });
+  #tpShortUsd = el('b', { class: 'liq-tp-usd short' });
+  #tpBalanceLong = el('i', { class: 'long' });
+  #tpBalanceShort = el('i', { class: 'short' });
+  #tpRatio = el('span', { class: 'liq-ratio' });
+  #tpSummary: HTMLElement;
+  #sums: HTMLElement;
   #ranges = el('div', { class: 'seg liq-range', role: 'group', ariaLabel: t('Range') });
   #body = el('div', { class: 'liq-body' });
   #canvas = el('canvas');
@@ -204,12 +212,19 @@ export class LiqPane {
     this.#summary = el('div', { class: 'liq-sum' },
       el('div', { class: 'liq-side long' }, this.#longLabel, this.#longUsd),
       el('div', { class: 'liq-balance', ariaHidden: 'true' }, this.#balanceLong, this.#balanceShort),
-      el('div', { class: 'liq-side short' }, this.#shortLabel, this.#shortUsd));
-    this.#meta = el('div', { class: 'liq-meta' }, this.#ranges, el('span', { class: 'liq-verdict' }, this.#within, this.#whose, this.#ratio));
+      el('div', { class: 'liq-side short' }, this.#shortLabel, this.#shortUsd),
+      this.#ratio);
+    this.#tpSummary = el('div', { class: 'liq-sum liq-sum-tp takes', hidden: true },
+      el('div', { class: 'liq-side long' }, el('small', { textContent: t('TP') }), this.#tpLongUsd),
+      el('div', { class: 'liq-balance', ariaHidden: 'true' }, this.#tpBalanceLong, this.#tpBalanceShort),
+      el('div', { class: 'liq-side short' }, this.#tpShortUsd),
+      this.#tpRatio);
+    this.#sums = el('div', { class: 'liq-sums' }, this.#summary, this.#tpSummary);
+    this.#meta = el('div', { class: 'liq-meta' }, this.#ranges, el('span', { class: 'liq-verdict' }, this.#within, this.#whose));
     this.#body.append(this.#canvas, this.#pulse);
-    this.root.append(head, el('div', { class: 'liq-ctl' }, who, what, this.#note, this.#flash), this.#summary, this.#meta, this.#body, this.#foot, this.#other);
+    this.root.append(head, el('div', { class: 'liq-ctl' }, who, what, this.#note, this.#flash), this.#sums, this.#meta, this.#body, this.#foot, this.#other);
     // Until the first drawing has numbers to put in them (a reason shows meanwhile).
-    this.#summary.hidden = true; this.#pulse.hidden = true;
+    this.#summary.hidden = true; this.#tpSummary.hidden = true; this.#pulse.hidden = true;
     // Another coin than BTC has no levels to choose among, so none of the buttons: the reason and the way to BTC's levels (Karl, 2026-11-30:
     // the buttons stood live-looking over "BTC only for now"). The coin is the page's for its whole life: choosing another loads it again.
     if (currentCoin().coin !== BTC.coin) {
@@ -448,19 +463,19 @@ export class LiqPane {
     this.#syncChips();
     const split = phoneSplit(state.liqLevels, member), fit = this.#fit(phoneColumns(state.liqLevels, member), split, W - AXIS);
     this.#syncHead(fit.cols[0]!, split);
-    // What the view draws besides what the buttons say: a fallback where the columns do not fit, and take profits beside the levels, whose
-    // dashed profile stands on a scale of their own (wider than the levels' though smaller: −PnL's $26M of them beside its $24M of shorts).
-    const notes = [fit.note, ...(fit.cols.some(v => takesBeside(v)) ? [t('Take profits are dashed, on a scale of their own.')] : [])];
-    if (fit.cols.length > 1) { this.#paintColumns(ctx, p, fit.cols, split, asked.right, W, H, notes); return; }
-    this.#setNote(notes);
+    // What the view draws besides what the buttons say: a fallback where the columns do not fit, and take profits' own-scale note while the
+    // dedicated Plus TP summary bar is not already showing (once the dashed TP bar sits under the main bar, reclaiming the note's row keeps net
+    // header height flat on phones).
+    const takeNote = fit.cols.some(v => takesBeside(v)) ? t('Take profits are dashed, on a scale of their own.') : '';
+    if (fit.cols.length > 1) { this.#paintColumns(ctx, p, fit.cols, split, asked.right, W, H, [fit.note], takeNote); return; }
     const view = fit.cols[0]!, one = this.#setOf(view, asked.right), levels = one.levels;
     const why = replaying() ? t('Liquidation levels show the live market only.') : src.state === 'other-coin' ? t('Liquidation levels are for BTC only for now.')
       : !levels || one.state !== 'ready' ? liqWhy(one, one.asOfs().liq) || t('Liquidation levels are loading.') : '';
     const s = why ? null : one.standing();
-    if (!s || !levels) { this.#empty(why || t('Liquidation levels are loading.')); return; }
+    if (!s || !levels) { this.#setNote([fit.note, takeNote]); this.#empty(why || t('Liquidation levels are loading.')); return; }
     // The price from the chart, else from the levels.
     const live = dollarPriceOf(state), price = live > 0 ? live : src.lastPriceOf(levels);
-    if (!(price > 0)) { this.#empty(t('Liquidation levels are loading.')); return; }
+    if (!(price > 0)) { this.#setNote([fit.note, takeNote]); this.#empty(t('Liquidation levels are loading.')); return; }
     this.#pulse.hidden = false;
 
     const span = price * this.#range, mid = H / 2, half = H / 2 - PAD, xR = W - AXIS, plotW = xR;
@@ -470,11 +485,12 @@ export class LiqPane {
     // The take profits, where shown beside the curve: a dashed line of their own, on their own scale (never added to the levels).
     const ts = src.takesStateOf(view) === 'ready' ? src.takesStandingOf(view) : null, tprof = ts ? liqProfile(ts, step, lo, hi, price) : null;
     this.#frame = { price, span };
+    const alone = levels.kind === 'takes';
+    this.#setNote([fit.note, ...(member && !alone && ts ? [] : [takeNote])]);
     const note = { src: this.#noteSrc(one, view), view };
-    this.#paintSummary(s, levels, price, lo, hi, view, note);
+    this.#paintSummary(s, levels, price, lo, hi, view, note, false, ts);
     this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
     this.#paintReach(ctx, p, levels.mark, lo, hi, yOf, 0, xR);
-    const alone = levels.kind === 'takes';
     this.#paintMountains(ctx, p, prof, step, price, yOf, xR, plotW, mid, undefined, alone);
     if (tprof) this.#paintMountains(ctx, p, tprof, step, price, yOf, xR, plotW * 0.92, mid, undefined, true, true);
     const keep = tprof && ts ? this.#paintTakesTotals(ctx, p, ts, price, lo, hi, 0, xR, H) : [];
@@ -506,7 +522,7 @@ export class LiqPane {
     this.#note.hidden = !text;
   }
 
-  #paintColumns(ctx: CanvasRenderingContext2D, p: Palette, views: readonly LiqView[], split: LiqSplit, right: LiqView | null, W: number, H: number, notes: readonly string[] = []): void {
+  #paintColumns(ctx: CanvasRenderingContext2D, p: Palette, views: readonly LiqView[], split: LiqSplit, right: LiqView | null, W: number, H: number, notes: readonly string[] = [], takeNote = ''): void {
     const src = this.hub.liqLevels, state = this.store.state, xR = W - AXIS, mid = H / 2, half = H / 2 - PAD, n = views.length;
     const trader = traderSplit(split), names = views.map(v => split === 'kinds' ? kindName(v.liq ? 'liq' : 'stops') : groupName(v.group));
     const whyOf = (set: LiqSet): string => replaying() ? t('Liquidation levels show the live market only.') : src.state === 'other-coin' ? t('Liquidation levels are for BTC only for now.')
@@ -524,7 +540,7 @@ export class LiqPane {
     if (cols.every(c => !c.s) && !sumS) { this.#setNote(notes); this.#empty(cols[0]!.why || t('Liquidation levels are loading.')); return; }
     const standing = cols.find(c => c.s)?.set.levels ?? sum.levels;
     const live = dollarPriceOf(state), price = live > 0 ? live : src.lastPriceOf(standing);
-    if (!(price > 0)) { this.#empty(t('Liquidation levels are loading.')); return; }
+    if (!(price > 0)) { this.#setNote([...notes, takeNote]); this.#empty(t('Liquidation levels are loading.')); return; }
     this.#pulse.hidden = false;
     const span = price * this.#range, lo = price - span, hi = price + span, step = niceStep(2 * span, Math.max(24, (H - 2 * PAD) / ROW_PX));
     const yOf = (pr: number): number => mid - (pr - price) / span * half;
@@ -537,15 +553,15 @@ export class LiqPane {
     const drawn = [...new Map([...cols.map(c => c.set), ...(sumS ? [sum] : [])].map(set => [set, set] as const)).values()];
     const said = sum.ordersAbsent() ? sum.view.group : null, missing = [...new Set(drawn.filter(set => set.ordersAbsent()).map(set => set.view.group))].filter(group => group !== said);
     const gap = trader ? snapshotGap(drawn) : '';
-    // Said under the buttons (the fallback, the take profits' scale, the columns on older snapshots), never again in the foot, whose one line
-    // held sideways is the levels' time: the repeat pushed it out of sight.
+    // Said under the buttons (the fallback, the take profits' scale when its bar is absent, the columns on older snapshots), never again in the foot.
     const last = missing.map(group => ordersAbsent(group)).join(' · ');
-    this.#setNote([...notes, gap]);
+    const sumTs = sumS && sum.levels && plusOn() && takesBeside(sumView) && src.takesStateOf(sumView) === 'ready' ? src.takesStandingOf(sumView) : null;
+    this.#setNote([...notes, ...(sumTs ? [] : [takeNote]), gap]);
     // Liquidations beside stops: the note of both kinds only while both columns stand (a stops column loading is said as its own reason).
     const both: LiqView | null = split === 'kinds' && cols.every(c => c.s) ? { ...views[0]!, stops: true } : null;
     if (sumS && sum.levels) {
       const noteSet = both ? src.setOf(both) : sum, noteView = both ?? sumView;
-      this.#paintSummary(sumS, sum.levels, price, lo, hi, sumView, { src: this.#noteSrc(noteSet, noteView), view: noteView, last, who: trader ? groupName('all') : '' }, true);
+      this.#paintSummary(sumS, sum.levels, price, lo, hi, sumView, { src: this.#noteSrc(noteSet, noteView), view: noteView, last, who: trader ? groupName('all') : '' }, true, sumTs);
     } else {
       // The summary's set not there: the summary goes, and the foot says why beside the note of each column that stands.
       this.#summaryOff();
@@ -555,24 +571,25 @@ export class LiqPane {
       this.#fitFoot();
     }
 
-    // One dollar scale across the columns for the strip, the profile and, apart, the take profits.
+    // One dollar scale across the columns for the full-width bands, the profile and, apart, the take profits.
     const maxLevel = Math.max(1, ...cols.map(c => c.prof?.maxLevel ?? 0)), maxCum = Math.max(1, ...cols.map(c => c.prof?.maxCum ?? 0)), maxTake = Math.max(1, ...cols.map(c => c.tprof?.maxCum ?? 0));
     this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
     if (standing) this.#paintReach(ctx, p, standing.mark, lo, hi, yOf, 0, xR);
     const heads = cols.map(c => this.#paintColumnHead(ctx, p, c, price, lo, hi, H));
     cols.forEach((c, i) => {
       if (!c.s || !c.prof || !c.set.levels) { this.#reason(ctx, p, c, H); return; }
-      const alone = c.set.levels.kind === 'takes', edge = c.x1 - LADDER_STRIP_W - 1, w = edge - c.x0;
-      this.#paintMountains(ctx, p, c.prof, step, price, yOf, edge, w, mid, maxCum, alone, false, true);
-      if (c.tprof) this.#paintMountains(ctx, p, c.tprof, step, price, yOf, edge, w * 0.94, mid, maxTake, true, true, true);
-      this.#paintStrip(ctx, p, c.prof, step, yOf, c.x1 - LADDER_STRIP_W, H, maxLevel, alone);
-      if (n === 2) this.#paintWalls(ctx, p, c, step, yOf, edge, H, heads[i]!, maxLevel, alone);
+      const alone = c.set.levels.kind === 'takes', w = c.x1 - c.x0;
+      this.#paintStrip(ctx, p, c.prof, step, yOf, c.x0, c.x1, H, maxLevel, alone);
+      this.#paintMountains(ctx, p, c.prof, step, price, yOf, c.x1, w, mid, maxCum, alone, false, true);
+      if (c.tprof) this.#paintMountains(ctx, p, c.tprof, step, price, yOf, c.x1, w * 0.94, mid, maxTake, true, true, true);
+      if (n === 2) this.#paintWalls(ctx, p, c, step, yOf, c.x1 - 4, H, heads[i]!, maxLevel, alone);
     });
-    // The dividers, then each column's name and totals over its drawing.
+    // The dividers, then each column's name and totals over its drawing, and dominant-wall ticks on the shared price axis.
     ctx.save(); ctx.strokeStyle = p.line; ctx.lineWidth = 1;
     for (const c of cols.slice(1)) { const x = Math.round(c.x0 - LADDER_GAP / 2) + 0.5; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
     ctx.restore();
     for (const c of cols) this.#paintColumnHead(ctx, p, c, price, lo, hi, H, true);
+    this.#paintAxisPeaks(ctx, p, cols, step, yOf, xR, mid, H);
     this.#paintPrice(ctx, p, price, mid, xR, W);
     if (this.#probe !== null) this.#paintColumnsProbe(ctx, p, cols, step, price, yOf, xR, W, H, split === 'kinds');
   }
@@ -589,20 +606,59 @@ export class LiqPane {
   }
 
   /**
-   * A column's strip of levels: each row's dollars as the strength of its side's colour (`stripAlpha`, against the largest row of every column
-   * drawn), the longs below the price in the falling colour and the shorts above in the rising one (take profits alone the other way round),
-   * an empty row left blank.
+   * Full-column horizontal bands (Karl, 2026-12-06): fills each column's entire width with translucent horizontal density stripes (like the
+   * desktop stripe), sharpens the heaviest walls with a crisp 1 px accent line, and keeps a 3 px right-edge anchor so faint levels stay visible.
    */
-  #paintStrip(ctx: CanvasRenderingContext2D, p: Palette, prof: LiqProfile, step: number, yOf: (pr: number) => number, x: number, H: number, max: number, alone: boolean): void {
-    const below = this.#color(p, 'long', alone), above = this.#color(p, 'short', alone);
+  #paintStrip(ctx: CanvasRenderingContext2D, p: Palette, prof: LiqProfile, step: number, yOf: (pr: number) => number, x0: number, x1: number, H: number, max: number, alone: boolean): void {
+    const below = this.#color(p, 'long', alone), above = this.#color(p, 'short', alone), w = Math.max(0, x1 - x0), anchor = Math.min(3, w);
     ctx.save();
     for (let r = 0; r < prof.long.length; r++) {
       const a = (prof.row0 + r) * step, y0 = yOf(a + step), y1 = yOf(a);
       if (y1 < 0 || y0 > H) continue;
-      const long = prof.long[r]!, short = prof.short[r]!, level = Math.max(long, short), alpha = stripAlpha(level, max);
-      if (!(alpha > 0)) continue;
-      ctx.globalAlpha = alpha; ctx.fillStyle = long >= short ? below : above;
-      ctx.fillRect(x, y0, LADDER_STRIP_W, Math.max(1, y1 - y0 - 0.5));
+      const long = prof.long[r]!, short = prof.short[r]!, level = Math.max(long, short), band = columnBandStyle(level, max, p.dark);
+      if (!(band.fill > 0)) continue;
+      const h = Math.max(1, y1 - y0 - 0.5);
+      ctx.fillStyle = long >= short ? below : above;
+      ctx.globalAlpha = band.fill;
+      ctx.fillRect(x0, y0, w, h);
+      if (band.peak) {
+        ctx.globalAlpha = p.dark ? 0.72 : 0.65;
+        ctx.fillRect(x0, Math.round((y0 + y1) / 2), w, 1);
+      }
+      ctx.globalAlpha = band.edge;
+      ctx.fillRect(x1 - anchor, y0, anchor, h);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Dominant wall peak ticks on the shared price axis in multi-column views (Karl, 2026-12-06): marks the single heaviest cluster above and
+   * below price with a crisp coloured triangle right on the axis seam so the main magnets jump out even in three-column mode.
+   */
+  #paintAxisPeaks(ctx: CanvasRenderingContext2D, p: Palette, cols: readonly Col[], step: number, yOf: (pr: number) => number, xR: number, mid: number, H: number): void {
+    const ready = cols.filter(c => c.prof && c.set.levels);
+    if (!ready.length) return;
+    const alone = ready[0]!.set.levels!.kind === 'takes';
+    // Use the first column when it holds Everyone (All three / Everyone | +PnL), else scan across visible columns (+PnL | −PnL, Liq | Stops).
+    const scan = ready[0]!.view.group === 'all' ? [ready[0]!] : ready;
+    ctx.save();
+    for (const side of ['short', 'long'] as const) {
+      let bestY = -1, bestV = 0;
+      for (const c of scan) {
+        const prof = c.prof!;
+        for (let r = 0; r < prof.long.length; r++) {
+          const v = side === 'long' ? prof.long[r]! : prof.short[r]!;
+          if (v <= bestV) continue;
+          const a = (prof.row0 + r) * step, y = (yOf(a) + yOf(a + step)) / 2;
+          if (y < 6 || y > H - 6) continue;
+          bestV = v; bestY = y;
+        }
+      }
+      if (!(bestV > 0) || Math.abs(bestY - mid) < 14) continue;
+      const color = this.#color(p, side, alone), y = Math.round(bestY) + 0.5;
+      ctx.fillStyle = color; ctx.globalAlpha = 0.92;
+      ctx.beginPath(); ctx.moveTo(xR + 1, y); ctx.lineTo(xR + 6, y - 3.5); ctx.lineTo(xR + 6, y + 3.5); ctx.closePath(); ctx.fill();
+      ctx.fillRect(xR - 4, Math.round(bestY), 4, 1);
     }
     ctx.restore();
   }
@@ -639,21 +695,51 @@ export class LiqPane {
    * painted after its drawing (`paint`), so nothing is drawn over a name.
    */
   #paintColumnHead(ctx: CanvasRenderingContext2D, p: Palette, c: Col, price: number, lo: number, hi: number, H: number, paint = false): Placed[] {
-    const x = c.x0 + 4, room = c.x1 - c.x0 - LADDER_STRIP_W - 8, keep: Placed[] = [];
+    const x = c.x0 + 4, colW = c.x1 - c.x0, room = colW - 8, keep: Placed[] = [];
     ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    ctx.font = `700 12.5px ${SANS}`;
-    const nameW = Math.min(room, ctx.measureText(c.name).width + 12);
+    const alone = c.set.levels?.kind === 'takes', upColor = this.#color(p, 'short', alone), downColor = this.#color(p, 'long', alone);
+    let shorts = 0, longs = 0;
+    const said = c.s ? standingSaid(c.s, inCoins()) : null;
+    if (said) {
+      shorts = Math.max(0, standingBelow(said, 'short', hi) - standingBelow(said, 'short', price));
+      longs = Math.max(0, standingBelow(said, 'long', price) - standingBelow(said, 'long', lo));
+    }
+    const badge = c.s ? columnRatioBadge(longs, shorts) : null;
+    const barX = c.x0 + 3, barW = Math.max(20, colW - 6);
     if (paint) {
-      ctx.globalAlpha = 0.94; ctx.fillStyle = p.panel; this.#pill(ctx, x, 4, nameW, 20, 4); ctx.fill();
-      ctx.globalAlpha = 1; ctx.strokeStyle = p.line; ctx.lineWidth = 1; this.#pill(ctx, x + 0.5, 4.5, nameW - 1, 19, 4); ctx.stroke();
-      ctx.fillStyle = p.text; ctx.fillText(c.name, x + 6, 14.5, nameW - 12);
+      ctx.globalAlpha = 0.94; ctx.fillStyle = p.panel; this.#pill(ctx, barX, 4, barW, 20, 4); ctx.fill();
+      ctx.globalAlpha = 1; ctx.strokeStyle = p.line; ctx.lineWidth = 1; this.#pill(ctx, barX + 0.5, 4.5, barW - 1, 19, 4); ctx.stroke();
+      // 2 px proportional colour split along the header pill's foot so cohort divergence (+PnL vs −PnL) reads instantly.
+      if (badge && longs + shorts > 0) {
+        const innerW = Math.max(0, barW - 2), leftW = Math.round(innerW * badge.share);
+        ctx.fillStyle = downColor; ctx.globalAlpha = 0.85;
+        if (leftW > 0) ctx.fillRect(barX + 1, 22, leftW, 2);
+        ctx.fillStyle = upColor;
+        if (innerW - leftW > 0) ctx.fillRect(barX + 1 + leftW, 22, innerW - leftW, 2);
+        ctx.globalAlpha = 1;
+      }
+      ctx.font = `700 11.5px ${SANS}`;
+      const nameW = ctx.measureText(c.name).width;
+      let ratioW = 0, ratioStr = '';
+      if (badge?.text) {
+        ctx.font = `700 10px ${SANS}`;
+        const fullW = ctx.measureText(badge.text).width, shortW = ctx.measureText(badge.shortText).width;
+        if (nameW + fullW + 12 <= barW) { ratioStr = badge.text; ratioW = fullW; }
+        else if (shortW + 24 <= barW) { ratioStr = badge.shortText; ratioW = shortW; }
+      }
+      ctx.font = `700 11.5px ${SANS}`; ctx.fillStyle = p.text; ctx.textAlign = 'left';
+      const maxName = Math.max(12, barW - 10 - (ratioW > 0 ? ratioW + 4 : 0));
+      ctx.fillText(c.name, barX + 5, 13.5, maxName);
+      if (ratioStr) {
+        ctx.font = `700 10px ${SANS}`; ctx.textAlign = 'right';
+        ctx.fillStyle = badge!.side ? this.#color(p, badge!.side, alone) : p.muted;
+        ctx.fillText(ratioStr, barX + barW - 5, 13.5);
+        ctx.textAlign = 'left';
+      }
     }
     keep.push({ y0: 2, y1: 26, x1: c.x1 });
     let y = 36;
     if (c.s) {
-      const said = standingSaid(c.s, inCoins());
-      const shorts = Math.max(0, standingBelow(said, 'short', hi) - standingBelow(said, 'short', price)), longs = Math.max(0, standingBelow(said, 'long', price) - standingBelow(said, 'long', lo));
-      const alone = c.set.levels?.kind === 'takes', upColor = this.#color(p, 'short', alone), downColor = this.#color(p, 'long', alone);
       const tSaid = c.ts ? standingSaid(c.ts, inCoins()) : null;
       const tUp = tSaid ? Math.max(0, standingBelow(tSaid, 'short', hi) - standingBelow(tSaid, 'short', price)) : 0, tDown = tSaid ? Math.max(0, standingBelow(tSaid, 'long', price) - standingBelow(tSaid, 'long', lo)) : 0;
       const rows: { text: string; color: string; y: number; small: boolean }[] = [{ text: amount(shorts), color: upColor, y, small: false }];
@@ -732,7 +818,7 @@ export class LiqPane {
    * The summary: the longs that would go below and the shorts above within the range, weighed against each other. The figures and the verdict
    * in the page's units (app/units.ts: in coins each bin over its own price); the balance bar by the dollars, as the ladder's bars are.
    */
-  #paintSummary(s: LiqStanding, levels: LiqLevels, price: number, lo: number, hi: number, view: LiqView, note?: { src: Parameters<typeof liqNote>[0]; view: LiqView; last?: string; who?: string }, compact = false): void {
+  #paintSummary(s: LiqStanding, levels: LiqLevels, price: number, lo: number, hi: number, view: LiqView, note?: { src: Parameters<typeof liqNote>[0]; view: LiqView; last?: string; who?: string }, compact = false, ts: LiqStanding | null = null): void {
     this.#summary.hidden = false; this.#summary.classList.toggle('compact', compact);
     const within = (st: LiqStanding): [number, number] => [Math.max(0, standingBelow(st, 'long', price) - standingBelow(st, 'long', lo)), Math.max(0, standingBelow(st, 'short', hi) - standingBelow(st, 'short', price))];
     const [usdLongs, usdShorts] = within(s), [longs, shorts] = inCoins() ? within(standingSaid(s, true)) : [usdLongs, usdShorts];
@@ -753,6 +839,20 @@ export class LiqPane {
     const verdict = liqRatioWords(longs, shorts, alone);
     this.#ratio.textContent = verdict.text;
     this.#ratio.className = verdict.side ? `liq-ratio ${verdict.side}` : 'liq-ratio';
+    // Plus TP summary bar + inline multiplier right under the main bar whenever TP is shown beside Liq/Stops (Karl, 2026-12-06).
+    if (plusOn() && !alone && ts) {
+      const [usdTpLongs, usdTpShorts] = within(ts), [tpLongs, tpShorts] = inCoins() ? within(standingSaid(ts, true)) : [usdTpLongs, usdTpShorts];
+      const tpTotal = usdTpLongs + usdTpShorts, tpShare = tpTotal > 0 ? usdTpLongs / tpTotal : 0.5;
+      this.#tpSummary.hidden = false;
+      this.#tpLongUsd.textContent = amount(tpLongs); this.#tpShortUsd.textContent = amount(tpShorts);
+      this.#tpBalanceLong.style.flexGrow = String(tpShare); this.#tpBalanceShort.style.flexGrow = String(1 - tpShare);
+      const tpVerdict = liqRatioWords(tpLongs, tpShorts, true);
+      this.#tpRatio.textContent = tpVerdict.text;
+      this.#tpRatio.className = tpVerdict.side ? `liq-ratio ${tpVerdict.side}` : 'liq-ratio';
+    } else {
+      this.#tpSummary.hidden = true;
+      this.#tpRatio.textContent = '';
+    }
     const src = this.hub.liqLevels, late = src.candlesLate() ? ` · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}` : '';
     // The short note (`liqNote`'s `short`): the buttons above say whose levels and which kinds.
     const said = note ? liqNote(note.src, note.view, levels.asOf, undefined, true) : liqNote(src, view, levels.asOf, undefined, true);
@@ -770,7 +870,7 @@ export class LiqPane {
     const sum = this.#summary;
     if (fresh) { sum.classList.toggle('tight', false); this.#sumKey = ''; }
     else if (sum.classList.contains('tight')) return;
-    const key = `${this.#longUsd.textContent?.length}|${this.#shortUsd.textContent?.length}|${this.#longLabel.textContent}`;
+    const key = `${this.#longUsd.textContent?.length}|${this.#shortUsd.textContent?.length}|${this.#longLabel.textContent}|${this.#ratio.textContent?.length}`;
     if (key === this.#sumKey || sum.hidden || !sum.clientWidth) return;
     this.#sumKey = key;
     // Each side, not the row (a side's box shrinks with the row and its words spill into the balance and the other side, inside the row),
@@ -781,7 +881,7 @@ export class LiqPane {
       const r = side.getBoundingClientRect();
       return [...side.children].some(word => { const b = word.getBoundingClientRect(); return b.left < r.left - 1 || b.right > r.right + 1; });
     };
-    if ([this.#longUsd.parentElement, this.#shortUsd.parentElement].some(spills)) sum.classList.toggle('tight', true);
+    if (sum.scrollWidth > sum.clientWidth + 1 || [this.#longUsd.parentElement, this.#shortUsd.parentElement].some(spills)) sum.classList.toggle('tight', true);
   }
 
   /**
@@ -812,7 +912,7 @@ export class LiqPane {
   }
 
   /** The summary gone (its set not there): its figures and verdict, never the range chips. */
-  #summaryOff(): void { this.#summary.hidden = true; this.#within.textContent = ''; this.#whose.textContent = ''; this.#ratio.textContent = ''; }
+  #summaryOff(): void { this.#summary.hidden = true; this.#tpSummary.hidden = true; this.#within.textContent = ''; this.#whose.textContent = ''; this.#ratio.textContent = ''; this.#tpRatio.textContent = ''; }
 
   /** Nothing to draw: the reason, in the middle, and no summary. */
   #empty(why: string): void {
@@ -886,7 +986,12 @@ export class LiqPane {
       const last = points[points.length - 1]!;
       ctx.save();
       const fill = ctx.createLinearGradient(xR, 0, xR - plotW, 0);
-      fill.addColorStop(0, rgba(color, 0.03)); fill.addColorStop(0.55, rgba(color, p.dark ? 0.16 : 0.12)); fill.addColorStop(1, rgba(color, p.dark ? 0.34 : 0.26));
+      if (narrow) {
+        // Multi-column views fill the column with horizontal density stripes, so keep the cumulative mountain fill airy behind its crisp edge.
+        fill.addColorStop(0, rgba(color, 0.02)); fill.addColorStop(0.55, rgba(color, p.dark ? 0.09 : 0.07)); fill.addColorStop(1, rgba(color, p.dark ? 0.16 : 0.13));
+      } else {
+        fill.addColorStop(0, rgba(color, 0.03)); fill.addColorStop(0.55, rgba(color, p.dark ? 0.16 : 0.12)); fill.addColorStop(1, rgba(color, p.dark ? 0.34 : 0.26));
+      }
       ctx.beginPath(); ctx.moveTo(xR, mid);
       for (const [x, y] of points) ctx.lineTo(x, y);
       ctx.lineTo(xR, last[1]); ctx.closePath();
