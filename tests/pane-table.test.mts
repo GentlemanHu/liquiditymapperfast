@@ -4,7 +4,7 @@ import { PLATE_REST_PLOT, PLATE_REST_SHARE, PaneTable, REST_HOLD_MS, measureOn, 
 import { fundingAt, type FundingNow, type FundingRow } from '../src/app/funding.ts';
 import { fundingAllCardLines, fundingAllNow, fundingCardLines, fundingTableRows } from '../src/app/panes/funding-pane.ts';
 import { lsCardLines, lsRatioCell, lsTableRows } from '../src/app/panes/ls-pane.ts';
-import { bookNames, depthTableRows, ltHeads, ltRank, ltRowsAt, ltTableRows, oiTableBrief, oiTableRows } from '../src/app/panes/lower-panes.ts';
+import { bookNames, depthTableRows, ltHeads, ltRank, ltRowsAt, ltTableRows, oiTableBrief, oiTableBriefs, oiTableReserve, oiTableRows } from '../src/app/panes/lower-panes.ts';
 import type { LtParts } from '../src/app/lt.ts';
 import { deltaCardLines, deltaRow, deltaTableRows } from '../src/app/panes/delta-pane.ts';
 import { depthCardLines, liqCardLines, ltCardLines, oiCardLines } from '../src/app/panes/pane-cards.ts';
@@ -1059,7 +1059,95 @@ test('the OI pane shows no card beside its table (Karl, 2026-12-05): a candle wh
   assert.deepEqual([moved.complete, moved.summary.map(x => x.label), moved.y0], [false, ['Open interest', 'Δ', 'New longs', 'Longs closed'], still.y0]);
   // The pane hides its card wherever its table is drawn, complete or not (the Depth pane's rule): never only beside a complete one.
   const pane = readFileSync('src/app/panes/lower-panes.ts', 'utf8').replace(/\r\n/g, '\n');
-  const call = pane.match(/rows: oiTableRows\(venuesThen, p\), lines, brief: oiTableBrief\(lines\), restKey: [^\n]*\n/)?.[0] ?? '';
+  const call = pane.match(/rows: oiTableRows\(venuesThen, p\), lines, briefs: oiTableBriefs\(lines\), restKey: [^\n]*\n/)?.[0] ?? '';
   assert.match(call, /\}\)\) this\.#lines = null;\n$/, 'the OI table call clears the card whenever it places a table');
   assert.doesNotMatch(call, /\?\.complete/, 'not only beside a complete table');
+});
+
+test('the OI table keeps NL/NS visible on big flagged candles (Unusual), narrow strips, extra lines and short panes without moving its rows (Karl, 2026-12-06)', () => {
+  const quiet: InfoLine[] = [
+    { label: 'Open interest', text: '269,273', bold: true },
+    { label: 'Δ', text: '+834', color: 'below', bold: true },
+    { label: 'Candle before', text: '+262' },
+    { label: 'Rank in view', text: '54 of 102' },
+    { text: '6 venues added together', color: 'muted' },
+    { label: 'New longs', text: '1.6K BTC', color: 'buy', rule: true },
+    { label: 'New shorts', text: '1.2K BTC', color: 'sell' },
+    { label: 'Longs closed', text: '1.1K BTC', color: 'sell' },
+    { label: 'Shorts closed', text: '893 BTC', color: 'buy' },
+  ];
+  const flagged: InfoLine[] = [
+    quiet[0]!, { label: 'Δ', text: '−9,012', color: 'above', bold: true }, quiet[2]!, { label: 'Rank in view', text: '1 of 102' },
+    { label: 'Unusual', text: '11.4σ above its baseline', bold: true },
+    ...quiet.slice(4),
+  ];
+  const who = ['New longs', 'New shorts', 'Longs closed', 'Shorts closed'];
+  const oiSpec = (lines: InfoLine[], rest = false): TableSpec => {
+    const restLines = rest ? oiTableReserve(lines, true) : undefined;
+    return { heads: ['', 'OI', 'Δ', 'Share'], minCols: 2, cardCols: 1, focus: -1, foot: 'Dec 6 12:00 BTC', rows: Array.from({ length: 6 }, () => cells('Hyperliquid', '117K', '−4.16K', '43%')), lines, briefs: oiTableBriefs(lines), ...(restLines ? { restLines } : {}) };
+  };
+  const makeTable = () => {
+    const canvas = { addEventListener: () => undefined, getBoundingClientRect: () => ({ left: 0, top: 0 }), style: { cursor: '' } };
+    const host = { canvas: canvas as unknown as HTMLCanvasElement, left: () => 0, rangeGesture: () => false, invalidate: () => undefined };
+    const ctx = { font: '11px sans', measureText: (t: string) => ({ width: measure(t) }), fillText: () => undefined, fillRect: () => undefined, strokeRect: () => undefined, beginPath: () => undefined, moveTo: () => undefined, lineTo: () => undefined, stroke: () => undefined } as unknown as CanvasRenderingContext2D;
+    const table = new PaneTable(host, null, () => 0);
+    const pal = { panel: 'P', line: 'L', text: 'T', muted: 'M' };
+    return (over: Partial<TableRoom>, lines: InfoLine[]) => table.draw(ctx, pal, room({ w: 400 + 60 + 250, h: 286, ...over }), oiSpec(lines, over.rest === true && !over.pointing))!;
+  };
+  // 1. Pane tall enough for 10 rows (120 + 159 = 279 <= 284): reserving room for Unusual at rest keeps ALL 10 rows on the flagged candle with identical y0.
+  const draw286 = makeTable();
+  const rest286 = draw286({ rest: true }, quiet);
+  const big286 = draw286({ pointing: true }, flagged);
+  assert.equal(big286.y0, rest286.y0, 'venue rows never move on hover');
+  assert.equal(big286.complete, true, 'all 10 rows fit once rest reserved room for Unusual');
+  assert.ok(who.every(k => big286.summary.some(r => r.label === k)));
+
+  // 2. Tighter pane (h=270: fits 9 rows = 144 px, never 10 = 159 px): previously dropped the entire summary on flagged candles; now drops "6 venues added together" and compacts Unusual to 11.4σ, keeping all 4 NL/NS rows and y0.
+  const draw270 = makeTable();
+  const rest270 = draw270({ h: 270, rest: true }, quiet);
+  const big270 = draw270({ h: 270, pointing: true }, flagged);
+  assert.equal(big270.y0, rest270.y0);
+  assert.equal(big270.complete, false);
+  assert.deepEqual(big270.summary.map(r => r.label), ['Open interest', 'Δ', 'Candle before', 'Rank in view', 'Unusual', ...who]);
+  assert.equal(big270.summary.find(r => r.label === 'Unusual')?.text, '11.4σ');
+
+  // 3. Narrow strip where "{z}σ above its baseline" (or a longer translation) is wider than the strip: compacts Unusual to "11.4σ" and keeps all 10 rows.
+  for (const sigmaText of ['11.4σ above its baseline', '11.4σ über seiner Basislinie', '11.4σ au-dessus de sa référence']) {
+    const drawNarrow = makeTable();
+    const loc = flagged.map(l => l.label === 'Unusual' ? { ...l, text: sigmaText } : l);
+    const wide = drawNarrow({ w: 400 + 60 + 155, h: 360, rest: true }, quiet);
+    const hit = drawNarrow({ w: 400 + 60 + 155, h: 360, pointing: true }, loc);
+    assert.equal(hit.y0, wide.y0);
+    assert.equal(hit.summary.length, 10, `keeps all 10 rows for "${sigmaText}"`);
+    assert.equal(hit.summary.find(r => r.label === 'Unusual')?.text, '11.4σ');
+    assert.ok(who.every(k => hit.summary.some(r => r.label === k)));
+  }
+  assert.equal(oiTableBriefs([{ label: 'Unusual', text: '基準線より 11.4σ 上', bold: true }])[1]?.[0]?.text, '11.4σ', 'compacts CJK sigma too');
+
+  // 4. Flagged candle with Takers even, Side unknown and wrapped notes in h=270: sheds notes & secondary rows, keeps Open interest, Δ and all 4 NL/NS rows.
+  const heavy: InfoLine[] = [
+    ...flagged,
+    { label: 'Takers even', text: '120 BTC', color: 'muted' },
+    { label: 'Side unknown', text: '45 BTC', color: 'muted' },
+    { text: 'Minute by minute for 5 of 6 venues: each minute\'s change given to that minute\'s takers.', color: 'muted', wrap: true },
+  ];
+  const bigHeavy = draw270({ h: 270, pointing: true }, heavy);
+  assert.equal(bigHeavy.y0, rest270.y0);
+  assert.ok(['Open interest', 'Δ', ...who].every(k => bigHeavy.summary.some(r => r.label === k)));
+
+  // 5. Short panes: 228 px keeps Open interest + Δ + all 4 NL/NS; 192 px keeps all 4 NL/NS together (never half); 162 px falls back to Open interest + Δ.
+  assert.deepEqual(makeTable()({ h: 228, rest: true }, flagged).summary.map(r => r.label), ['Open interest', 'Δ', ...who]);
+  assert.deepEqual(makeTable()({ h: 192, rest: true }, flagged).summary.map(r => r.label), who);
+  assert.deepEqual(makeTable()({ h: 162, rest: true }, flagged).summary.map(r => r.label), ['Open interest', 'Δ']);
+
+  // 6. Fresh candle at rest (no NL/NS rows yet) followed by hovering a big historical candle with 4 NL/NS rows: keeps all 4 NL/NS rows and steady y0.
+  const drawFresh = makeTable();
+  const freshAtRest = drawFresh({ h: 270, rest: true }, quiet.slice(0, 5));
+  const oldFlagged = drawFresh({ h: 270, pointing: true }, flagged);
+  assert.equal(oldFlagged.y0, freshAtRest.y0);
+  assert.ok(who.every(k => oldFlagged.summary.some(r => r.label === k)));
+
+  // oiTableReserve skips when Highlights is off or the rest candle already has Unusual.
+  assert.equal(oiTableReserve(quiet, false), undefined);
+  assert.equal(oiTableReserve(flagged, true), undefined);
 });

@@ -1415,6 +1415,60 @@ export function depthLiqReadout(h: { whose: string; band: string; long: number; 
  */
 export const oiTableBrief = (lines: readonly InfoLine[]): InfoLine[] => lines.filter(line => !line.wrap);
 
+const SHORT_SIGMA = /[-−]?\d+(?:\.\d+)?σ/;
+const sameInfoLines = (a: readonly InfoLine[], b: readonly InfoLine[]): boolean =>
+  a.length === b.length && a.every((x, i) => x === b[i] || (x.label === b[i]!.label && x.text === b[i]!.text && x.rule === b[i]!.rule));
+const compactUnusual = (lines: readonly InfoLine[]): InfoLine[] => {
+  const unusual = t('Unusual');
+  return lines.map(line => {
+    if (line.label !== unusual) return line;
+    const m = SHORT_SIGMA.exec(line.text);
+    return m && m[0] !== line.text ? { ...line, text: m[0] } : line;
+  });
+};
+
+/**
+ * Progressive fallbacks for the OI table's summary under its rows (`TableSpec.briefs`, Karl 2026-12-06). A flagged big candle adds `Unusual`
+ * (one row taller and often wider across translations), and some candles add `Takers even`, `Side unknown` or wrapped reading notes: stripping
+ * only wrapped notes (`oiTableBrief`) left the whole summary blank whenever one extra row or wide sigma line missed the pane's room. Each step
+ * sheds less essential context so `New longs` / `New shorts` / `Longs closed` / `Shorts closed` stay together and visible wherever they fit.
+ */
+export function oiTableBriefs(lines: readonly InfoLine[]): InfoLine[][] {
+  const base = oiTableBrief(lines), out: InfoLine[][] = [];
+  const push = (next: InfoLine[]): void => { if (next.length && (!out.length || !sameInfoLines(next, out[out.length - 1]!))) out.push(next); };
+  const unusual = t('Unusual'), rank = t('Rank in view'), before = t('Candle before'), oiLabel = t('Open interest');
+  const even = t('Takers even'), unknown = t('Side unknown');
+  const who = new Set([t('New longs'), t('New shorts'), t('Longs closed'), t('Shorts closed')]);
+  const hasWho = (xs: readonly InfoLine[]): boolean => xs.some(l => l.label !== undefined && who.has(l.label));
+  let cur = base;
+  push(cur);
+  cur = compactUnusual(cur); push(cur);
+  cur = cur.filter(l => !(l.label === undefined && l.color === 'muted')); push(cur);
+  cur = cur.filter(l => l.label !== unusual); push(cur);
+  cur = cur.filter(l => l.label !== rank); push(cur);
+  cur = cur.filter(l => l.label !== before); push(cur);
+  cur = cur.filter(l => !(l.label === undefined && l.color === 'above')); push(cur);
+  cur = cur.filter(l => l.label !== even && l.label !== unknown); push(cur);
+  if (hasWho(cur)) {
+    cur = cur.filter(l => l.label !== oiLabel); push(cur);
+    cur = cur.filter(l => l.label !== 'Δ'); push(cur);
+  }
+  push(base.filter(l => l.label === oiLabel || l.label === 'Δ'));
+  push(base.filter(l => l.label === 'Δ'));
+  return out;
+}
+
+/**
+ * Room the OI table reserves at rest when Highlights is on: one extra row for `Unusual` where the pane fits it, so hovering a flagged big candle
+ * keeps every line without shifting the venue rows.
+ */
+export function oiTableReserve(lines: readonly InfoLine[], highlightOn: boolean): InfoLine[][] | undefined {
+  if (!highlightOn) return undefined;
+  const base = compactUnusual(oiTableBrief(lines)), unusual = t('Unusual');
+  if (!base.length || base.some(l => l.label === unusual)) return undefined;
+  return [[...base, { label: unusual, text: '99.9σ', bold: true }]];
+}
+
 /** The OI pane's table: a venue a row, its open interest in coins, its change over the candle read and its share of those read then. */
 export function oiTableRows(venues: readonly OiVenue[], p: Pick<Palette, 'bid' | 'ask' | 'text' | 'muted'>): TableCell[][] {
   return venues.map(v => [{ text: venueLabel(v.id) }, { text: tableText(v.oi) }, { text: v.change === null ? '–' : tableSigned(v.change), color: v.change ? tableInk(v.change > 0 ? p.bid : p.ask, p) : undefined }, { text: `${Math.round(v.share * 100)}%`, color: p.muted }]);
@@ -1862,7 +1916,8 @@ export class OiPane extends TimePane {
     if (venuesThen.length) {
       const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover }, foot = `${hover ? clock(bar[0], true) : `${t('newest')} ${clock(bar[0])}`} ${coinOf(state)}`;
       const lines = tableLines(over === shown && this.#lines ? this.#lines : cardAt(shown));
-      if (this.#table.draw(ctx, p, room, { heads: ['', 'OI', 'Δ', t('Share')], minCols: 2, cardCols: 1, focus: -1, foot, rows: oiTableRows(venuesThen, p), lines, brief: oiTableBrief(lines), restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.oiChange}\u0001${highlight.on}` })) this.#lines = null;
+      const restLines = !hover && !this.pointer ? oiTableReserve(lines, highlight.on) : undefined;
+      if (this.#table.draw(ctx, p, room, { heads: ['', 'OI', 'Δ', t('Share')], minCols: 2, cardCols: 1, focus: -1, foot, rows: oiTableRows(venuesThen, p), lines, briefs: oiTableBriefs(lines), restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.oiChange}\u0001${highlight.on}`, ...(restLines ? { restLines } : {}) })) this.#lines = null;
     }
     say(`${t('base')} <b>${fmtPrice(bar[4], 1)}</b> Δ <b class="${d > 0 ? 'bid' : d < 0 ? 'ask' : ''}">${sign}${fmtPrice(Math.abs(d), 1)}</b>${whoText(who?.get(bar[0]), d)}${sigma}${source}${stale ? ` <span class="ask">${t('last sample {n} min ago', { n: Math.round(age / 60_000) })}</span>` : ''}`);
   }

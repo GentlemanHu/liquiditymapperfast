@@ -62,6 +62,12 @@ export interface TableSpec {
    */
   brief?: readonly InfoLine[];
   /**
+   * Shorter fallbacks tried in order after `lines` (and `brief`, if set) do not fit under the rows, each laid out whole or not at all; any fallback
+   * leaves the table incomplete. Used by the Open Interest pane (`oiTableBriefs`) so a flagged big candle (`Unusual`), extra rows (`Takers even`,
+   * `Side unknown`), a narrow strip or a short pane sheds notes and secondary rows instead of dropping the whole summary (including NL/NS).
+   */
+  briefs?: readonly (readonly InfoLine[])[];
+  /**
    * Whether the table keeps room under its rows for one row of `brief` (a hairline and a row): its rows close up for it first (down to 12 px, with
    * their titles and foot) where the pane holds them and it, and stand in the middle with that room under them in every frame. Set by the table, never
    * by the moment (a moment with no brief must not move the rows): the Depth pane's, so its rank row has a place in the pane's usual height.
@@ -177,7 +183,9 @@ export function ratioCell(first: number, second: number, p: Pick<Palette, 'bid' 
 }
 
 type Measure = (text: string, bold?: boolean) => number;
-type PlaceSpec = Pick<TableSpec, 'heads' | 'rows' | 'minCols' | 'plateMin' | 'lines' | 'brief' | 'briefRoom' | 'cardCols'>;
+type PlaceSpec = Pick<TableSpec, 'heads' | 'rows' | 'minCols' | 'plateMin' | 'lines' | 'brief' | 'briefs' | 'briefRoom' | 'cardCols'>;
+const fallbacks = (spec: Pick<PlaceSpec, 'brief' | 'briefs'>): readonly (readonly InfoLine[])[] =>
+  spec.briefs?.length ? (spec.brief?.length ? [spec.brief, ...spec.briefs] : spec.briefs) : spec.brief?.length ? [spec.brief] : [];
 
 /**
  * Where a table goes in `room`, or null where it does not fit. `measure` is the width of a text in the pane's font (`bold`: in its heavier face). The rows
@@ -209,24 +217,28 @@ export function placeTable(measure: Measure, room: TableRoom, spec: PlaceSpec, l
   };
   const laid = fits(lines);
   if (laid) return { ...rowsOnly, ...laid, complete: true };
-  const brief = fits(spec.brief);
-  return brief ? { ...rowsOnly, ...brief, complete: false } : { ...rowsOnly, complete: false };
+  for (const alt of fallbacks(spec)) {
+    const shown = fits(alt);
+    if (shown) return { ...rowsOnly, ...shown, complete: false };
+  }
+  return { ...rowsOnly, complete: false };
 }
 
 /**
  * How much room a table keeps under its rows so that they and `rest`, the lines it says at rest, stand in the middle of the pane together: the height
  * those lines take where they would be drawn with the rows so placed (the titles, the foot, the columns the card needs, room across and in the height),
- * else the height their brief takes (`restBrief`, `TableSpec.brief`) where that is drawn instead, else 0. `PaneTable` works it out at rest only and
- * holds it; `placeTable` takes it as it is.
+ * else the height the first fitting brief takes (`restBrief` / `restBriefs`, `TableSpec.brief` / `TableSpec.briefs`), else 0. `PaneTable` works it out
+ * at rest only and holds it; `placeTable` takes it as it is.
  */
-export function restLift(measure: Measure, room: TableRoom, spec: PlaceSpec, rest: readonly InfoLine[], restBrief: readonly InfoLine[] = []): number {
+export function restLift(measure: Measure, room: TableRoom, spec: PlaceSpec, rest: readonly InfoLine[], restBrief: readonly InfoLine[] = [], restBriefs: readonly (readonly InfoLine[])[] = []): number {
   const at = rowsIn(measure, room, spec);
-  return at ? liftUnder(at, room, rest, restBrief) : 0;
+  const alts = restBriefs.length ? (restBrief.length ? [restBrief, ...restBriefs] : restBriefs) : restBrief.length ? [restBrief] : [];
+  return at ? liftUnder(at, room, rest, alts) : 0;
 }
 
 /** `restLift` for rows already placed. */
-function liftUnder(at: NonNullable<ReturnType<typeof rowsIn>>, room: TableRoom, rest: readonly InfoLine[], brief: readonly InfoLine[] = []): number {
-  for (const shown of [rest, brief]) {
+function liftUnder(at: NonNullable<ReturnType<typeof rowsIn>>, room: TableRoom, rest: readonly InfoLine[], briefs: readonly (readonly InfoLine[])[] = []): number {
+  for (const shown of [rest, ...briefs]) {
     const laid = at.framed && shown.length ? at.under(shown) : null;
     if (laid && leaves(room, at.height, laid.summaryH)) return laid.summaryH;
   }
@@ -527,7 +539,7 @@ export class PaneTable {
     const lines = spec.lines ?? [], now = this.now(), rows = rowsIn(measure, { ...room, pointing: true }, spec);
     const key = `${room.h}\u0001${spec.heads.join('\u0001')}\u0001${spec.restKey ?? ''}`;
     if (key !== this.#restKey) { this.#restKey = key; this.#stood = []; this.#saying = null; this.#misfit = null; }
-    const lift = rows ? Math.max(liftUnder(rows, room, lines, spec.brief ?? []), longestUnder(rows, room, spec.restLines ?? [])) : 0, said = this.#saying;
+    const lift = rows ? Math.max(liftUnder(rows, room, lines, fallbacks(spec)), longestUnder(rows, room, spec.restLines ?? [])) : 0, said = this.#saying;
     if (said && (said.lift === lift ? now : said.last) - said.since >= REST_STAND_MS) this.#stand(said.lift, now);
     this.#saying = said?.lift === lift ? { lift, since: said.since, last: now } : { lift, since: now, last: now };
     const stood = this.#stood;
