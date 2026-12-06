@@ -186,6 +186,8 @@ type Change = (current: Held | null) => Held | null | typeof NOCHANGE;
  */
 interface CommitOp {
   kind: 'operation' | 'renewal'; expect: Baseline | null; rev: number | null; change: Change; settle: readonly string[]; grant?: Held;
+  /** Expected issuing origin for grant commits, verified inside the transaction before any write or settlement. */
+  expectedIssuer?: string;
   /** A renewal's result: where this tab does not store (an overlay's key, no database open) it is applied in memory at the queue's head. */
   local?: boolean;
   /** "Try again": the stored wait is the tab's too (not merged with a later wait this tab held). */
@@ -279,6 +281,8 @@ export class Plus {
   #renewWanted = false;
   /** The membership commits of this tab, one at a time. */
   #queue: Promise<unknown> = Promise.resolve();
+  /** Initial migration was skipped while the active issuer differed from `#boundOrigin`; retried once `#boundOrigin` is active again. */
+  #migrationDeferred = false;
   /** Initial issuer origin captured at construction; pins storage keys to the same namespace as `#db` and `#channel`. */
   readonly #boundOrigin: string;
   readonly #storeKey: string;
@@ -301,25 +305,31 @@ export class Plus {
     if (this.#db) void this.#reselect();
   }
   #onBoundIssuer(apiUrl?: string): boolean {
+    if (this.#boundOrigin === '') return false;
     let active = '';
     try { active = issuerOriginOf(apiUrl ?? this.api()); } catch { return false; }
-    if (!active) return false;
-    return this.#boundOrigin === '' || active === this.#boundOrigin;
+    return active === this.#boundOrigin;
+  }
+  #maybeResumeMigration(): void {
+    if (!this.#migrationDeferred || !this.#db || this.#mode !== 'plain' || !this.#onBoundIssuer()) return;
+    this.#migrationDeferred = false;
+    void this.#reselect();
   }
   #issuerField(origin: string = this.#boundOrigin): { issuer?: string } {
     return origin && isLoopbackOrigin(origin) ? { issuer: origin } : {};
   }
   #issuerMatches(held: Held, apiUrl: string = this.api()): boolean {
+    if (this.#boundOrigin === '') return false;
     const active = issuerOriginOf(apiUrl);
-    if (!active) return false;
-    if (this.#boundOrigin !== '' && active !== this.#boundOrigin) return false;
+    if (active !== this.#boundOrigin) return false;
     if (held.issuer !== undefined) return held.issuer === active;
     return !isLoopbackOrigin(active);
   }
   #grantAllowed(expectedIssuer?: string, apiUrl?: string): boolean {
+    if (this.#boundOrigin === '') return false;
     let active = '';
     try { active = issuerOriginOf(apiUrl ?? this.api()); } catch { return false; }
-    if (!active || (this.#boundOrigin !== '' && active !== this.#boundOrigin)) return false;
+    if (active !== this.#boundOrigin) return false;
     if (expectedIssuer !== undefined && issuerOriginOf(expectedIssuer) !== active) return false;
     return true;
   }
@@ -496,6 +506,7 @@ export class Plus {
    * be read leaves what this tab holds; another tab's wait is this tab's too, and this tab's own is not forgotten for it.
    */
   reload(): void {
+    this.#maybeResumeMigration();
     if (this.#mode === 'idb') { void this.#enqueue(() => this.#refresh()); return; }
     const next = this.#read(), was = this.#held;
     if (next === undefined) return;
@@ -508,7 +519,7 @@ export class Plus {
     this.#changed();
   }
   /** A pass that ran out says nothing when it does: called now and then, this tells the listeners when Plus went off (or on) unannounced. */
-  tick(): void { if (this.on !== this.#wasOn) this.#changed(); }
+  tick(): void { this.#maybeResumeMigration(); if (this.on !== this.#wasOn) this.#changed(); }
   /** Ask the server for a fresh pass with the key, unless one is being asked for or the last was asked too recently. */
   renew(): void {
     if (this.#mode !== 'plain') {
@@ -642,7 +653,9 @@ export class Plus {
       this.#setMarker();
     } else {
       // The marker first: a browser whose marker cannot be written stays in plain mode, and nothing is imported.
-      if (!this.#setMarker()) { this.#setMode('plain'); return; }
+      // If skipped only because another issuer is currently active, mark deferred so migration resumes once `#boundOrigin` returns.
+      if (!this.#setMarker()) { if (!this.#onBoundIssuer()) this.#migrationDeferred = true; this.#setMode('plain'); return; }
+      this.#migrationDeferred = false;
       try {
         await db.tx('readwrite', async kv => {
           if ((await kv.get('member')) === undefined) {
@@ -783,6 +796,8 @@ export class Plus {
       try {
         out = await db.tx('readwrite', async kv => {
           const seed = seedOf(await kv.get(SEED_KEY)), member = storedMember(await kv.get('member'));
+          const issuerOk = op.expectedIssuer !== undefined ? this.#grantAllowed(op.expectedIssuer) : this.#onBoundIssuer();
+          if (!issuerOk) return { ok: false, stored: member, seed };
           const settle = async (): Promise<void> => { for (const id of op.settle) await kv.delete(`paid:${id}`); };
           if (op.expect) {
             if (seed !== op.expect.seed) return { ok: false, stored: member, seed };
@@ -857,14 +872,14 @@ export class Plus {
     this.#changed();
   }
   async #take(cap: Capture, grant: GrantIn, settle: readonly string[], expectedIssuer?: string): Promise<Taken> {
-    const apiUrl = this.api();
-    if (!this.#grantAllowed(expectedIssuer ?? cap.issuer, apiUrl)) return 'stale';
-    const now = this.now(), origin = this.#boundOrigin || issuerOriginOf(apiUrl);
+    const apiUrl = this.api(), wantIssuer = expectedIssuer ?? cap.issuer;
+    if (!this.#grantAllowed(wantIssuer, apiUrl)) return 'stale';
+    const now = this.now(), origin = this.#boundOrigin;
     const held: Held = { key: grant.key, pass: parsePass(grant.pass) ? grant.pass : '', until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew: skewOf(grant.now, now), next: 0, ...this.#issuerField(origin) };
     this.#bind(held, origin);
-    const out = await this.#commit({ kind: 'operation', expect: cap.base, rev: cap.rev, change: () => this.#grantAllowed(expectedIssuer ?? cap.issuer) ? held : NOCHANGE, settle, grant: held });
+    const out = await this.#commit({ kind: 'operation', expect: cap.base, rev: cap.rev, expectedIssuer: wantIssuer ?? origin, change: () => held, settle, grant: held });
     if (out.kind === 'ok') { if (this.#unverified) { this.#unverified = false; this.#changed(); } return 'kept'; }
-    if (out.kind === 'stale' || !this.#grantAllowed(expectedIssuer ?? cap.issuer)) return 'stale';
+    if (out.kind === 'stale' || !this.#grantAllowed(wantIssuer)) return 'stale';
     this.#hold({ held, base: cap.base, settle, quota: isQuota(out.kind === 'failed' ? out.error : null) });
     return 'unkept';
   }
@@ -991,7 +1006,7 @@ const sharedByScope = new Map<string, Plus>();
 export function plus(): Plus {
   const apiUrl = plusApi(), storeKey = plusStorageName(PLUS_STORE, apiUrl);
   const existing = sharedByScope.get(storeKey);
-  if (existing) return existing;
+  if (existing) { existing.tick(); return existing; }
   const db = plusDbIfAny(apiUrl), told = db ? plusChannel(apiUrl) : null;
   const instance = new Plus(kept(), webPost, Date.now, () => plusApi(), { db, channel: told });
   sharedByScope.set(storeKey, instance);

@@ -313,6 +313,50 @@ test('stored Plus credentials stay isolated by issuer origin across loopback rel
   assert.equal(await quietLink.get('v1.fail.sig'), null);
   quietApi.url = 'https://issuer-ok.example.test/v1';
   assert.equal(await quietLink.get('v1.ok.sig'), B);
+
+  // A delayed error response (403) from issuer A after switching to issuer B returns stale rather than invalid.
+  let errApi = PLUS_API;
+  let releaseErr!: () => void;
+  const errActivation = activateKey(delayedKey, {
+    api: () => errApi,
+    member: new Plus(freshStorage, post, () => now, () => errApi),
+    post: async () => {
+      await new Promise<void>(r => { releaseErr = r; });
+      return { status: 403, body: { error: 'not_active', status: 'unknown' } };
+    },
+  });
+  await tick();
+  errApi = localApi;
+  releaseErr();
+  assert.deepEqual(await errActivation, { kind: 'stale' });
+
+  // An initially invalid API callback (#boundOrigin === '') never acts as a wildcard writing the first-party mirror.
+  let brokenApi = 'not-a-url';
+  const guardedData = new Map<string, string>([[PLUS_STORE, fpBefore!]]);
+  const guardedStorage = {
+    getItem: (k: string) => guardedData.get(k) ?? null,
+    setItem: (k: string, v: string) => { guardedData.set(k, v); },
+    removeItem: (k: string) => { guardedData.delete(k); },
+  };
+  const brokenMember = new Plus(guardedStorage, post, () => now, () => brokenApi);
+  brokenApi = localApi;
+  assert.equal(brokenMember.accept({ key: localKey, pass: localPass, until: now + 30 * DAY_MS }), false);
+  assert.equal(guardedData.get(PLUS_STORE), fpBefore, 'first-party mirror untouched');
+
+  // A late quiet drop() for issuer A's link while issuer B is active cools down A, leaving B's slot untouched.
+  let dropApi = 'https://drop-a.example.test/v1';
+  const dropAsks: string[] = [];
+  const dropLink = new DataLink(() => dropApi, async url => {
+    dropAsks.push(url);
+    return grant(url.includes('drop-a') ? A : B, c.t);
+  }, c.now);
+  assert.equal(await dropLink.get('v1.da.sig'), A);
+  dropApi = 'https://drop-b.example.test/v1';
+  dropLink.drop(A, true);
+  assert.equal(await dropLink.get('v1.db.sig'), B, 'issuer B was not put on cooldown');
+  dropApi = 'https://drop-a.example.test/v1';
+  assert.equal(await dropLink.get('v1.da.sig'), null, 'issuer A was put on cooldown');
+  assert.deepEqual(dropAsks, ['https://drop-a.example.test/v1/link', 'https://drop-b.example.test/v1/link']);
 });
 
 test('an unauthenticated 403 plus_required on an unpaired origin never invalidates a valid Plus pass', async () => {

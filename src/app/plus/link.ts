@@ -105,6 +105,8 @@ interface IssuerSlot {
 export class DataLink implements LinkSource {
   /** Cached links, in-flight requests, dropped links, quiet windows, and refused passes—isolated per issuer origin. */
   #slots = new Map<string, IssuerSlot>();
+  /** Maps each granted link base back to the exact issuer slot that issued it, so late `drop()` calls never cool down another issuer. */
+  #owners = new Map<string, IssuerSlot>();
 
   constructor(private api: () => string = () => plusApi(), private request: LinkRequest = webLinkRequest, private now: () => number = Date.now) {}
 
@@ -115,6 +117,15 @@ export class DataLink implements LinkSource {
       this.#slots.set(origin, slot);
     }
     return slot;
+  }
+
+  #rememberOwner(base: string, slot: IssuerSlot): void {
+    this.#owners.delete(base);
+    if (this.#owners.size >= 64) {
+      const oldest = this.#owners.keys().next().value;
+      if (oldest !== undefined) this.#owners.delete(oldest);
+    }
+    this.#owners.set(base, slot);
   }
 
   get(pass: string): Promise<string | null> {
@@ -137,22 +148,17 @@ export class DataLink implements LinkSource {
   }
 
   drop(base: string, quiet = false): void {
-    let apiOrigin = '';
-    try { apiOrigin = issuerOriginOf(this.api()); } catch { /* fall through */ }
-    const current = apiOrigin ? this.#slots.get(apiOrigin) : undefined;
-    if (current) {
-      // A newer link is held in the active issuer's slot: the refusal was of one already replaced (unless another issuer holds `base`).
-      if (!current.held || current.held.base === base) {
-        current.held = null;
-        if (quiet) current.dropped = { base, ...this.#quietFor(current, LINK_FAILED_MS) };
-        return;
-      }
+    let target = this.#owners.get(base);
+    if (!target) {
+      let apiOrigin = '';
+      try { apiOrigin = issuerOriginOf(this.api()); } catch { return; }
+      target = apiOrigin ? this.#slots.get(apiOrigin) : undefined;
+      if (!target) return;
     }
-    for (const slot of this.#slots.values()) {
-      if (slot === current || slot.held?.base !== base) continue;
-      slot.held = null;
-      if (quiet) slot.dropped = { base, ...this.#quietFor(slot, LINK_FAILED_MS) };
-    }
+    // A newer link is held in the owning issuer's slot: the refusal was of one already replaced.
+    if (target.held && target.held.base !== base) return;
+    target.held = null;
+    if (quiet) target.dropped = { base, ...this.#quietFor(target, LINK_FAILED_MS) };
   }
 
   /**
@@ -179,6 +185,7 @@ export class DataLink implements LinkSource {
     // for a moment, so the reads that follow do not each ask again.
     if (until <= at) { this.#quietFor(slot, LINK_WAIT_MIN_MS); return null; }
     slot.held = { base: grant.base, from: asked, until };
+    this.#rememberOwner(grant.base, slot);
     return grant.base;
   }
 }
@@ -271,23 +278,28 @@ export function withLink(read: LiqFetch, link: LinkSource, opts: LinkOptions): L
       return opts.refusal(answer) || (answer.status === 403 && answer.body === null) ? 'refused' : answer;
     } catch { return 'lost'; }
   };
+  const unauthRead = (url: string): Promise<LiqAnswer> =>
+    read(url, null).then(answer => opts.refusal(answer) ? markUnauthenticated({ ...answer }) : answer);
+  const fallback = (url: string, pass: string): Promise<LiqAnswer> =>
+    allowPass(url, pass) ? read(url, pass) : unauthRead(url);
   const viaLink = async (url: string, pass: string, at: { origin: string; rest: string }): Promise<LiqAnswer> => {
     const base = await get(pass);
-    if (base === null || originOf(base) !== at.origin) return read(url, pass);
+    if (base === null || originOf(base) !== at.origin) return fallback(url, pass);
     const first = await through(base, at.rest);
-    if (first === 'lost') return read(url, pass);
+    if (first === 'lost') return fallback(url, pass);
     if (first !== 'refused') return first;
     link.drop(base);
+    if (!allowPass(url, pass)) return unauthRead(url);
     const fresh = await get(pass);
     if (fresh === base) link.drop(base, true);
-    if (fresh === null || fresh === base || originOf(fresh) !== at.origin) return read(url, pass);
+    if (fresh === null || fresh === base || originOf(fresh) !== at.origin) return fallback(url, pass);
     const second = await through(fresh, at.rest);
     if (second === 'refused') link.drop(fresh, true);
-    return second === 'refused' || second === 'lost' ? read(url, pass) : second;
+    return second === 'refused' || second === 'lost' ? fallback(url, pass) : second;
   };
   return (url, pass) => {
     if (!pass) return read(url, pass);
-    if (!allowPass(url, pass)) return read(url, null).then(answer => opts.refusal(answer) ? markUnauthenticated({ ...answer }) : answer);
+    if (!allowPass(url, pass)) return unauthRead(url);
     const at = linkable(url, now());
     return at ? viaLink(url, pass, at) : read(url, pass);
   };

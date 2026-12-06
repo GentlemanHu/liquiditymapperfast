@@ -76,11 +76,12 @@ export async function activateKey(text: string, deps: ActivateDeps = {}): Promis
   let answer: Awaited<ReturnType<Post>> | null = null;
   try { answer = await (deps.post ?? webPost)(`${sentApi}/pass/renew`, { key }, signal); } catch { answer = null; }
   if (signal?.aborted) return { kind: 'abandoned' };
+  const granted = answer?.status === 200 ? readGrant(answer.body) : null;
+  if (granted && sentOrigin) bindPassIssuer(granted.pass, sentOrigin);
+  if (!sentOrigin || issuerOriginOf(api()) !== sentOrigin) return { kind: 'stale' };
   const said = keyAnswer(answer);
   if (said.kind !== 'grant') return said;
   const g = said.grant;
-  if (sentOrigin) bindPassIssuer(g.pass, sentOrigin);
-  if (!sentOrigin || issuerOriginOf(api()) !== sentOrigin) return { kind: 'stale' };
   // The payments waiting when the key was sent, stored and this tab's own: settled with the key, or kept with it in the overlay so that its Try
   // again settles them (Sol, code review C3-2).
   const settle = typeof generation === 'number' ? [] : [...generation.waiting, ...(deps.local ?? [])];
