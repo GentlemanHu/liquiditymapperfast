@@ -311,7 +311,7 @@ export class Plus {
     return active === this.#boundOrigin;
   }
   #maybeResumeMigration(): void {
-    if (!this.#migrationDeferred || !this.#db || this.#mode !== 'plain' || !this.#onBoundIssuer()) return;
+    if (!this.#migrationDeferred || !this.#db || this.#mode !== 'plain' || this.#selecting || !this.#onBoundIssuer()) return;
     this.#migrationDeferred = false;
     void this.#reselect();
   }
@@ -616,7 +616,7 @@ export class Plus {
     return true;
   }
   #reselect(): Promise<void> {
-    this.#selecting ??= this.#select().finally(() => { this.#selecting = null; });
+    this.#selecting ??= this.#select().finally(() => { this.#selecting = null; this.#maybeResumeMigration(); });
     return this.#selecting;
   }
   /** After selecting the mode again: `run` as a new operation in IDB mode, else nothing (`refused`). */

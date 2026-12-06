@@ -70,10 +70,19 @@ export const webLinkRequest: LinkRequest = (url, pass) => withTimeout(async sign
   return { status: answer.status, body, ...(/^\d{1,9}$/.test(wait) ? { retryAfter: Number(wait) } : {}) };
 }, undefined, LINK_TIMEOUT_MS);
 
+/** A link lease bound to the exact issuer slot that granted it, so late refusals never cool down another issuer. */
+export interface LinkLease {
+  readonly base: string;
+  readonly issuer?: string;
+  drop(quiet?: boolean): void;
+}
+
 /** Where links come from: the tab's `DataLink`, or a test's stand-in. */
 export interface LinkSource {
   /** The link to read through, or null when there is none to be had now (the old way, then). Never rejects. */
   get(pass: string): Promise<string | null>;
+  /** Acquire a link together with a slot-bound `drop` callback (used by `withLink` when available). */
+  acquire?(pass: string): Promise<LinkLease | null>;
   /**
    * The levels service refused `base`: it is forgotten if it is the link held. `quiet`: refused again, so no link is asked for a while, and
    * `base` is not taken back meanwhile from a request already on its way.
@@ -105,8 +114,6 @@ interface IssuerSlot {
 export class DataLink implements LinkSource {
   /** Cached links, in-flight requests, dropped links, quiet windows, and refused passes—isolated per issuer origin. */
   #slots = new Map<string, IssuerSlot>();
-  /** Maps each granted link base back to the exact issuer slot that issued it, so late `drop()` calls never cool down another issuer. */
-  #owners = new Map<string, IssuerSlot>();
 
   constructor(private api: () => string = () => plusApi(), private request: LinkRequest = webLinkRequest, private now: () => number = Date.now) {}
 
@@ -119,46 +126,54 @@ export class DataLink implements LinkSource {
     return slot;
   }
 
-  #rememberOwner(base: string, slot: IssuerSlot): void {
-    this.#owners.delete(base);
-    if (this.#owners.size >= 64) {
-      const oldest = this.#owners.keys().next().value;
-      if (oldest !== undefined) this.#owners.delete(oldest);
-    }
-    this.#owners.set(base, slot);
+  #dropSlot(slot: IssuerSlot, base: string, quiet: boolean): void {
+    // A newer link is held in this issuer's slot: the refusal was of one already replaced.
+    if (slot.held && slot.held.base !== base) return;
+    slot.held = null;
+    if (quiet) slot.dropped = { base, ...this.#quietFor(slot, LINK_FAILED_MS) };
   }
 
-  get(pass: string): Promise<string | null> {
+  #requestInSlot(pass: string): { origin: string; slot: IssuerSlot; pending: Promise<string | null> } | null {
     const now = this.now();
     let apiUrl: string;
-    try { apiUrl = this.api(); } catch { this.#quietFor(this.#slot(''), LINK_FAILED_MS); return Promise.resolve(null); }
+    try { apiUrl = this.api(); } catch { this.#quietFor(this.#slot(''), LINK_FAILED_MS); return null; }
     const apiOrigin = issuerOriginOf(apiUrl);
-    if (!apiOrigin) { this.#quietFor(this.#slot(''), LINK_FAILED_MS); return Promise.resolve(null); }
+    if (!apiOrigin) { this.#quietFor(this.#slot(''), LINK_FAILED_MS); return null; }
     const bound = boundPassIssuer(pass);
-    if (bound !== null && bound !== apiOrigin) return Promise.resolve(null);
+    if (bound !== null && bound !== apiOrigin) return null;
     const slot = this.#slot(apiOrigin), held = slot.held;
-    if (held && inside(held, now)) return Promise.resolve(held.base);
+    if (held && inside(held, now)) return { origin: apiOrigin, slot, pending: Promise.resolve(held.base) };
     slot.held = null;
-    if (slot.asking) return slot.asking;
-    if (inside(slot.quiet, now) || (slot.refused?.pass === pass && inside(slot.refused, now))) return Promise.resolve(null);
+    if (slot.asking) return { origin: apiOrigin, slot, pending: slot.asking };
+    if (inside(slot.quiet, now) || (slot.refused?.pass === pass && inside(slot.refused, now))) return null;
     // Cleared before its answer reaches the callers, so a caller that asks again at once (after a refusal) starts a new request.
     const asking: Promise<string | null> = this.#ask(slot, apiUrl, pass, now).finally(() => { if (slot.asking === asking) slot.asking = null; });
     slot.asking = asking;
-    return asking;
+    return { origin: apiOrigin, slot, pending: asking };
+  }
+
+  get(pass: string): Promise<string | null> {
+    return this.#requestInSlot(pass)?.pending ?? Promise.resolve(null);
+  }
+
+  acquire(pass: string): Promise<LinkLease | null> {
+    const req = this.#requestInSlot(pass);
+    if (!req) return Promise.resolve(null);
+    return req.pending.then(base => base === null ? null : {
+      base,
+      issuer: req.origin,
+      drop: (quiet = false) => this.#dropSlot(req.slot, base, quiet),
+    });
   }
 
   drop(base: string, quiet = false): void {
-    let target = this.#owners.get(base);
-    if (!target) {
-      let apiOrigin = '';
-      try { apiOrigin = issuerOriginOf(this.api()); } catch { return; }
-      target = apiOrigin ? this.#slots.get(apiOrigin) : undefined;
-      if (!target) return;
-    }
-    // A newer link is held in the owning issuer's slot: the refusal was of one already replaced.
-    if (target.held && target.held.base !== base) return;
-    target.held = null;
-    if (quiet) target.dropped = { base, ...this.#quietFor(target, LINK_FAILED_MS) };
+    let apiOrigin = '';
+    try { apiOrigin = issuerOriginOf(this.api()); } catch { return; }
+    const current = apiOrigin ? this.#slots.get(apiOrigin) : undefined;
+    if (current && current.held?.base === base) { this.#dropSlot(current, base, quiet); return; }
+    const holders = [...this.#slots.values()].filter(s => s.held?.base === base);
+    if (holders.length === 1) { this.#dropSlot(holders[0]!, base, quiet); return; }
+    if (current && !current.held && holders.length === 0) this.#dropSlot(current, base, quiet);
   }
 
   /**
@@ -185,7 +200,6 @@ export class DataLink implements LinkSource {
     // for a moment, so the reads that follow do not each ask again.
     if (until <= at) { this.#quietFor(slot, LINK_WAIT_MIN_MS); return null; }
     slot.held = { base: grant.base, from: asked, until };
-    this.#rememberOwner(grant.base, slot);
     return grant.base;
   }
 }
@@ -267,7 +281,13 @@ export interface LinkOptions { refusal(answer: LiqAnswer): boolean; now?: () => 
 export function withLink(read: LiqFetch, link: LinkSource, opts: LinkOptions): LiqFetch {
   const now = opts.now ?? Date.now;
   const allowPass = opts.allowPass ?? ((url: string, pass: string) => isTrustedPlusTarget(url, plusApi(), pass));
-  const get = async (pass: string): Promise<string | null> => { try { return await link.get(pass); } catch { return null; } };
+  const get = async (pass: string): Promise<LinkLease | null> => {
+    try {
+      if (link.acquire) return await link.acquire(pass);
+      const base = await link.get(pass);
+      return base === null ? null : { base, drop: (quiet = false) => link.drop(base, quiet) };
+    } catch { return null; }
+  };
   /**
    * A read of `rest` through `base`: its answer, `refused` (the gate's refusal, or a 403 whose body is not JSON: a refusal cut short, or a
    * firewall's page, is no file either, and the link may be a stale one; Sol, review round 3), or `lost` (no answer).
@@ -283,18 +303,19 @@ export function withLink(read: LiqFetch, link: LinkSource, opts: LinkOptions): L
   const fallback = (url: string, pass: string): Promise<LiqAnswer> =>
     allowPass(url, pass) ? read(url, pass) : unauthRead(url);
   const viaLink = async (url: string, pass: string, at: { origin: string; rest: string }): Promise<LiqAnswer> => {
-    const base = await get(pass);
-    if (base === null || originOf(base) !== at.origin) return fallback(url, pass);
-    const first = await through(base, at.rest);
+    const firstLease = await get(pass);
+    if (firstLease === null || originOf(firstLease.base) !== at.origin) return fallback(url, pass);
+    const first = await through(firstLease.base, at.rest);
     if (first === 'lost') return fallback(url, pass);
     if (first !== 'refused') return first;
-    link.drop(base);
+    firstLease.drop();
     if (!allowPass(url, pass)) return unauthRead(url);
-    const fresh = await get(pass);
-    if (fresh === base) link.drop(base, true);
-    if (fresh === null || fresh === base || originOf(fresh) !== at.origin) return fallback(url, pass);
-    const second = await through(fresh, at.rest);
-    if (second === 'refused') link.drop(fresh, true);
+    const secondLease = await get(pass);
+    const repeated = secondLease !== null && secondLease.base === firstLease.base && secondLease.issuer === firstLease.issuer;
+    if (repeated) secondLease.drop(true);
+    if (secondLease === null || repeated || originOf(secondLease.base) !== at.origin) return fallback(url, pass);
+    const second = await through(secondLease.base, at.rest);
+    if (second === 'refused') secondLease.drop(true);
     return second === 'refused' || second === 'lost' ? fallback(url, pass) : second;
   };
   return (url, pass) => {

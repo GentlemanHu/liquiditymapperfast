@@ -357,6 +357,19 @@ test('stored Plus credentials stay isolated by issuer origin across loopback rel
   dropApi = 'https://drop-a.example.test/v1';
   assert.equal(await dropLink.get('v1.da.sig'), null, 'issuer A was put on cooldown');
   assert.deepEqual(dropAsks, ['https://drop-a.example.test/v1/link', 'https://drop-b.example.test/v1/link']);
+
+  // Even when two issuers grant the exact same base URL, a slot-bound lease from A cools down only A.
+  let sharedBaseApi = 'https://same-a.example.test/v1';
+  const sameLink = new DataLink(() => sharedBaseApi, async () => grant(A, c.t), c.now);
+  const leaseA = await sameLink.acquire('v1.sa.sig');
+  assert.equal(leaseA?.base, A);
+  sharedBaseApi = 'https://same-b.example.test/v1';
+  const leaseB = await sameLink.acquire('v1.sb.sig');
+  assert.equal(leaseB?.base, A);
+  leaseA!.drop(true);
+  assert.equal(await sameLink.get('v1.sb.sig'), A, 'issuer B keeps its identical base without cooldown');
+  sharedBaseApi = 'https://same-a.example.test/v1';
+  assert.equal(await sameLink.get('v1.sa.sig'), null, 'issuer A alone entered cooldown');
 });
 
 test('an unauthenticated 403 plus_required on an unpaired origin never invalidates a valid Plus pass', async () => {
