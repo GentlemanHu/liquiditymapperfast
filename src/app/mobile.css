@@ -40,21 +40,23 @@ html[data-bar="compact"] .toolbar .brand { order: 0; flex: none; margin-right: 4
 .install-bar { display: none; }
 html[data-bar="compact"] .toolbar button.install-bar:not([hidden]) {
   order: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 38px; padding: 0 10px; color: var(--text); border-color: var(--line); font-size: 13px; font-weight: 600; white-space: nowrap;
+  min-height: 38px; padding: 0 10px; font-size: 13px; font-weight: 600; white-space: nowrap;
 }
-html[data-bar="compact"] .toolbar button.install-bar:hover {
-  color: var(--ui); border-color: color-mix(in srgb, var(--ui) 55%, var(--line)); background: color-mix(in srgb, var(--ui) 8%, var(--face, var(--panel)));
+html[data-bar="compact"] .toolbar button.install-bar[data-busy="1"] { cursor: progress; opacity: 1; }
+html[data-bar="compact"] .toolbar button.install-bar .install-led {
+  display: block; flex: none; width: 20px; height: 20px;
+  color: color-mix(in srgb, var(--ui) 62%, var(--text));
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--ui) 38%, transparent));
 }
-html[data-bar="compact"] .toolbar button.install-bar .install-led { display: block; flex: none; width: 18px; height: 18px; color: var(--ui); }
 html[data-bar="compact"] .toolbar button.install-bar .install-led rect {
-  opacity: .55; animation: install-led-drop 5.6s linear 4; animation-delay: calc(0.6s + var(--i) * 75ms);
+  opacity: .78; animation: install-led-drop 5.6s linear 4; animation-delay: calc(0.6s + var(--i) * 75ms);
 }
-html[data-bar="compact"] .toolbar button.install-bar:hover .install-led rect {
+html[data-bar="compact"] .toolbar button.install-bar:is(:hover, [data-busy="1"]) .install-led rect {
   animation: install-led-hover 1.1s linear infinite; animation-delay: calc(var(--i) * 65ms);
 }
 html[data-bar="compact"] .toolbar button.install-bar:active .install-led rect { animation: none; opacity: 1; }
-@keyframes install-led-drop { 0%, 14%, 100% { opacity: .55; } 3% { opacity: 1; } }
-@keyframes install-led-hover { 0%, 42%, 100% { opacity: .55; } 12% { opacity: 1; } }
+@keyframes install-led-drop { 0%, 14%, 100% { opacity: .78; } 3% { opacity: 1; } }
+@keyframes install-led-hover { 0%, 42%, 100% { opacity: .68; } 12% { opacity: 1; } }
 html[data-bar="compact"] .toolbar .market { order: 1; flex: 1 1 auto; min-width: 100px; max-width: 320px; font-size: 16px; font-weight: 600; text-overflow: ellipsis; padding-right: 4px; }
 html[data-bar="compact"] .tb-time .seg { order: 2; flex: 0 1 340px; min-width: 240px; }
 html[data-bar="compact"] .tb-time .seg button { flex: 1 1 0; min-width: 0; padding: 0; border-radius: 0; }

@@ -13,6 +13,7 @@ import { t } from './i18n.ts';
 interface InstallEvent extends Event { prompt?: () => Promise<void>; userChoice?: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 
 let pending: InstallEvent | null = null;
+let prompting = false;
 const listeners = new Set<() => void>();
 const standalone = (): boolean => (typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)) || !!(typeof navigator !== 'undefined' && (navigator as Navigator & { standalone?: boolean }).standalone);
 
@@ -33,14 +34,14 @@ function ledArrowIcon(): HTMLElement | SVGSVGElement {
     for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
     return n;
   };
-  const svg = node('svg', { viewBox: '0 0 20 20', width: '18', height: '18', 'aria-hidden': 'true', class: 'install-led' });
+  const svg = node('svg', { viewBox: '0 0 20 20', width: '20', height: '20', 'aria-hidden': 'true', class: 'install-led' });
   const defs = node('defs', {});
   const grad = node('linearGradient', { id: 'install-facet', x1: '0', y1: '0', x2: '1', y2: '1' });
   grad.append(
     node('stop', { offset: '0', 'stop-color': 'currentColor', 'stop-opacity': '1' }),
     node('stop', { offset: '0.5', 'stop-color': 'currentColor', 'stop-opacity': '1' }),
-    node('stop', { offset: '0.5', 'stop-color': 'currentColor', 'stop-opacity': '0.58' }),
-    node('stop', { offset: '1', 'stop-color': 'currentColor', 'stop-opacity': '0.58' }),
+    node('stop', { offset: '0.5', 'stop-color': 'currentColor', 'stop-opacity': '0.74' }),
+    node('stop', { offset: '1', 'stop-color': 'currentColor', 'stop-opacity': '0.74' }),
   );
   defs.append(grad);
   const group = node('g', { fill: 'url(#install-facet)' });
@@ -56,7 +57,7 @@ function ledArrowIcon(): HTMLElement | SVGSVGElement {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); pending = event as InstallEvent; for (const listener of listeners) listener(); });
-  window.addEventListener('appinstalled', () => { pending = null; for (const listener of listeners) listener(); });
+  window.addEventListener('appinstalled', () => { pending = null; prompting = false; for (const listener of listeners) listener(); });
 }
 
 export class InstallButton {
@@ -66,7 +67,7 @@ export class InstallButton {
     const tip = t('Install this page as an app: it opens in its own window, starts from your desktop or dock, and keeps the depth it has recorded. Free, nothing to sign up for.');
     if (options.compact) {
       this.root = el('button', {
-        type: 'button', class: 'install install-bar', ariaLabel: t('Install'), hidden: true, tip,
+        type: 'button', class: 'install-bar', ariaLabel: t('Install'), hidden: true, tip,
         onclick: () => { void this.#install(); },
       },
         ledArrowIcon(),
@@ -81,11 +82,14 @@ export class InstallButton {
     // prompt directly; on iOS/iPadOS (where WebKit has no install API) open the Add to Home Screen steps; always hidden once installed.
     const sync = (): void => {
       this.root.hidden = (pending === null && !manualInstall()) || standalone();
+      this.root.disabled = prompting;
+      if (prompting) this.root.dataset.busy = '1'; else delete this.root.dataset.busy;
     };
     listeners.add(sync); sync();
   }
 
   async #install(): Promise<void> {
+    if (prompting) return;
     const event = pending;
     if (!event?.prompt) {
       if (manualInstall()) togglePanel(this.root, { title: t('Add to Home Screen'), width: 340, align: 'right' }, (_tools, body) => {
@@ -99,8 +103,17 @@ export class InstallButton {
       });
       return;
     }
-    pending = null;
-    for (const listener of listeners) listener(); // the browser allows one prompt per event
-    try { await event.prompt(); await event.userChoice; } catch { /* dismissed or blocked: the browser offers the event again later */ }
+    // Keep the button visible (disabled + pulsing LED arrow) while Chrome prepares the native modal; hide once the prompt finishes.
+    prompting = true;
+    try {
+      const shown = event.prompt();
+      for (const listener of listeners) listener();
+      await shown;
+      await event.userChoice;
+    } catch { /* dismissed or blocked: the browser offers the event again later */ } finally {
+      if (pending === event) pending = null; // the browser allows one prompt per event
+      prompting = false;
+      for (const listener of listeners) listener();
+    }
   }
 }
