@@ -9,8 +9,10 @@
  * revalidation (`webFetch` asks with `no-cache`). Every other read, and every way the link can fail, goes the old way with the pass: no link
  * to be had, a link refused twice, a file on another origin than the link's (a local stand-in), a link that cannot be reached.
  */
+import { isLoopbackHost } from '../env-url.ts';
 import type { LiqAnswer, LiqFetch } from '../liq-history.ts';
-import { freeFrom, plusApi } from './config.ts';
+import { DEFAULT_LIQ_LEVELS_URL } from '../liq-url.ts';
+import { PLUS_API, freeFrom, plusApi } from './config.ts';
 import { withTimeout } from './request-timeout.ts';
 
 /**
@@ -47,7 +49,7 @@ export function readLink(raw: unknown): LinkGrant | null {
   if (o.base.length > 512 || /[?#]/.test(o.base)) return null;
   let url: URL;
   try { url = new URL(o.base); } catch { return null; }
-  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  const local = isLoopbackHost(url.hostname);
   if (!(url.protocol === 'https:' || (url.protocol === 'http:' && local)) || url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') return null;
   return LINK_PATH.test(url.pathname) ? { base: url.href, until: o.until, now: o.now } : null;
 }
@@ -184,19 +186,40 @@ export function linkable(url: string, now: number): { origin: string; rest: stri
 }
 
 const originOf = (base: string): string => { try { return new URL(base).origin; } catch { return ''; } };
+const DEFAULT_LEVELS_ORIGIN = new URL(DEFAULT_LIQ_LEVELS_URL).origin;
+const DEFAULT_PLUS_ORIGIN = new URL(PLUS_API).origin;
 
-/** How `withLink` tells the gate's refusal (`isRefusal` of `liq-history.ts`), and the page's clock for which days are free. */
-export interface LinkOptions { refusal(answer: LiqAnswer): boolean; now?: () => number }
+/**
+ * Whether `url` may receive a Plus bearer pass issued by `issuer`:
+ * - the first-party pair (`DEFAULT_LIQ_LEVELS_URL`'s origin with `PLUS_API`'s origin), both over `https:`, or
+ * - a loopback levels stand-in paired with a loopback Plus stand-in (`?levels=` alongside `?plus=`).
+ * Reads to unpaired origins (such as a custom `VITE_LIQ_LEVELS_URL` built against the default `PLUS_API`) must be sent
+ * unauthenticated so a first-party pass is never leaked to another host.
+ */
+export function isTrustedPlusTarget(url: string, issuer: string = plusApi()): boolean {
+  let target: URL, auth: URL;
+  try { target = new URL(url); auth = new URL(issuer); } catch { return false; }
+  if (target.username !== '' || target.password !== '' || auth.username !== '' || auth.password !== '') return false;
+  const http = (u: URL): boolean => u.protocol === 'https:' || u.protocol === 'http:';
+  if (!http(target) || !http(auth)) return false;
+  if (target.protocol === 'https:' && auth.protocol === 'https:' && target.origin === DEFAULT_LEVELS_ORIGIN && auth.origin === DEFAULT_PLUS_ORIGIN) return true;
+  return isLoopbackHost(target.hostname) && isLoopbackHost(auth.hostname);
+}
+
+/** How `withLink` tells the gate's refusal (`isRefusal` of `liq-history.ts`), the page's clock, and which target origins may carry the pass. */
+export interface LinkOptions { refusal(answer: LiqAnswer): boolean; now?: () => number; allowPass?: (url: string) => boolean }
 
 /**
  * `read` with a member's Plus files read through the link (`linkable`): fetched from the link with no pass, and the answer given as it is
  * (a file, a 404, a 503, …) unless it is the gate's refusal, or a 403 with no JSON. A refused link (it ran out, or the key behind it changed)
  * is dropped and a new one asked for once; a different one is tried once, and the same one again, or a second refusal, quiets the link for a
- * while. That, no link, a link on another origin than the file's, or one that cannot be reached, reads the file the old way with the pass,
- * whose refusal then says the pass is no good. A read without a pass is `read` itself, untouched.
+ * while. That, no link, a link on another origin than the file's, or one that cannot be reached, reads the file the old way with the pass
+ * only when `allowPass(url)` accepts the target origin for the active issuer (`isTrustedPlusTarget`); unpaired origins are read immediately
+ * with `pass: null` and ask for no link. A read without a pass is `read` itself, untouched.
  */
 export function withLink(read: LiqFetch, link: LinkSource, opts: LinkOptions): LiqFetch {
   const now = opts.now ?? Date.now;
+  const allowPass = opts.allowPass ?? ((url: string) => isTrustedPlusTarget(url));
   const get = async (pass: string): Promise<string | null> => { try { return await link.get(pass); } catch { return null; } };
   /**
    * A read of `rest` through `base`: its answer, `refused` (the gate's refusal, or a 403 whose body is not JSON: a refusal cut short, or a
@@ -224,6 +247,7 @@ export function withLink(read: LiqFetch, link: LinkSource, opts: LinkOptions): L
   };
   return (url, pass) => {
     if (!pass) return read(url, pass);
+    if (!allowPass(url)) return read(url, null);
     const at = linkable(url, now());
     return at ? viaLink(url, pass, at) : read(url, pass);
   };

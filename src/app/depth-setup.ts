@@ -7,7 +7,11 @@ import type { Store } from './store.ts';
 import type { DepthSettings, DepthSource } from './depth-settings.ts';
 import { copyNumber, depthCopyId, type DepthCopy, type DepthPaneId } from './depth-copies.ts';
 import { appLevels, type LevelsModel } from './levels-control.ts';
-import { readLiqLevels, traderSplit, type LiqLevelSettings, type TraderSplit } from './liq-url.ts';
+import { liqLevelsUrl, readLiqLevels, traderSplit, type LiqLevelSettings, type TraderSplit } from './liq-url.ts';
+
+/** Resolve a saved or requested Depth pane source: `'liq'` falls back to `'book'` when the levels service is disabled. */
+export const resolveDepthSource = (raw: DepthSource, levelsUrl: string = liqLevelsUrl()): DepthSource =>
+  raw === 'liq' && levelsUrl !== '' ? 'liq' : 'book';
 import { FREE_VIEW, liveDepthView, liveSplit, plusOn, type LiqView } from './liq-view.ts';
 import { plus } from './plus/pass.ts';
 
@@ -37,16 +41,16 @@ export function firstDepthSetup(store: Store): DepthSetup {
   const s = (): Store['state'] => store.state;
   return {
     id: 'depth', first: true, n: null,
-    source: () => s().depthSource,
+    source: () => resolveDepthSource(s().depthSource),
     bands: source => source === 'liq' ? s().liqBands : s().depthBands,
-    setSource: source => { store.set({ depthSource: source }); },
+    setSource: source => { store.set({ depthSource: resolveDepthSource(source) }); },
     setBands: (source, bands) => { store.set(source === 'liq' ? { liqBands: bands } : { depthBands: bands }); },
     view: () => liveDepthView(s().liqLevels),
     allUnder: () => { const split = liveSplit(s().liqLevels)?.split ?? 'none'; return traderSplit(split) ? split : null; },
     levels: () => appLevels(store),
     record: n => {
       const v = liveDepthView(s().liqLevels);
-      return { n, source: s().depthSource, depthBands: s().depthBands, liqBands: s().liqBands, levels: { liq: v.liq, stops: v.stops, takes: v.takes, group: v.group } };
+      return { n, source: resolveDepthSource(s().depthSource), depthBands: s().depthBands, liqBands: s().liqBands, levels: { liq: v.liq, stops: v.stops, takes: v.takes, group: v.group } };
     },
   };
 }
@@ -83,14 +87,14 @@ export function copyDepthSetup(store: Store, n: number): DepthSetup {
   };
   return {
     id: depthCopyId(n), first: false, n,
-    source: () => rec().source,
+    source: () => resolveDepthSource(rec().source),
     bands: source => source === 'liq' ? rec().liqBands : rec().depthBands,
-    setSource: source => { write({ source }); },
+    setSource: source => { write({ source: resolveDepthSource(source) }); },
     setBands: (source, bands) => { write(source === 'liq' ? { liqBands: bands } : { depthBands: bands }); },
     view: () => plusOn() ? rec().levels : FREE_VIEW,
     allUnder: () => null,
     levels: () => levels,
-    record: m => ({ ...rec(), n: m }),
+    record: m => ({ ...rec(), source: resolveDepthSource(rec().source), n: m }),
   };
 }
 

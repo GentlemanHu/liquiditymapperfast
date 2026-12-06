@@ -17,7 +17,7 @@
 import { DUE_EVERY_MS, MAX_LEAD_MS, ON_TIME_MS, clockSetBack, nextAskAt, placeSnapshot } from './liq-schedule.ts';
 import { liqLevelsUrl, plusUrls, type LiqGroup } from './liq-url.ts';
 import { FREE_VIEW, curveOf, ordersFamilyOf, ordersShown, takesBeside, viewKey, type LiqView } from './liq-view.ts';
-import { dataLink, withLink } from './plus/link.ts';
+import { dataLink, isTrustedPlusTarget, withLink } from './plus/link.ts';
 
 /**
  * Who may read which days (Plus, `plus/config.ts`): the days from `freeFrom` on are everyone's; an older one is asked for only with a
@@ -50,7 +50,8 @@ export type LiqFetch = (url: string, pass?: string | null) => Promise<LiqAnswer>
 /** A read of the levels service or its gate is given up after this long (a rollup is the largest file, a few MB). */
 const READ_TIMEOUT_MS = 30_000;
 export const webFetch: LiqFetch = async (url, pass) => {
-  const answer = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(READ_TIMEOUT_MS), ...(pass ? { headers: { authorization: `Bearer ${pass}` } } : {}) });
+  const auth = pass && isTrustedPlusTarget(url) ? pass : null;
+  const answer = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(READ_TIMEOUT_MS), ...(auth ? { headers: { authorization: `Bearer ${auth}` } } : {}) });
   const wait = retryAfterSeconds(answer.headers.get('retry-after'), Date.now());
   // The body is taken whole before it is read as JSON: a connection lost or given up while a file comes rejects, as no answer at all, never a
   // file with nothing in it (the data link then reads the file the old way, and a day is not held as empty). An answer that is not a file (an
@@ -163,8 +164,9 @@ export type LiqFamily = 'free' | 'groups' | 'orders' | 'orderGroups';
 
 /** The history's two addresses beside the levels file's (`…/liquidations.json`), or null when there is no levels service. */
 export function historyUrls(levelsUrl: string): { index: string; day: (day: string) => string } | null {
-  if (!/\/liquidations\.json$/.test(levelsUrl)) return null;
-  const base = levelsUrl.replace(/\/liquidations\.json$/, '/liquidation-history');
+  const normalized = levelsUrl.replace(/\/+$/, '');
+  if (!/\/liquidations\.json$/.test(normalized)) return null;
+  const base = normalized.replace(/\/liquidations\.json$/, '/liquidation-history');
   return { index: `${base}.json`, day: (day: string) => `${base}/${day}.json` };
 }
 

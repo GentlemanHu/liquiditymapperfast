@@ -21,4 +21,4 @@ export {
   PLOT_FIELDS, newestOf, valuesAt,
   type AlertOut, type AlertSound, type OptionDecl, type PlotKind, type PlotOut, type ScriptResult, type Warning,
 } from '../protocol.ts';
-export { SCRIPT_API, type OptionValue, type ScriptRecord } from '../records.ts';
+export { SCRIPT_API, type OptionValue, type ScriptRecord } from '../types.ts';

@@ -60,19 +60,36 @@ function runOffline(): void {
   }, null, 2));
 }
 
-async function runLive(port: number): Promise<void> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/api/v2/ws`);
+async function runLive(port: number, timeoutMs = 15_000): Promise<void> {
+  const url = `ws://127.0.0.1:${port}/api/v2/ws`;
+  const socket = new WebSocket(url);
   socket.binaryType = 'arraybuffer';
   let seen = 0;
   await new Promise<void>((resolve, reject) => {
-    socket.onerror = () => reject(new Error(`Could not connect to ws://127.0.0.1:${port}/api/v2/ws`));
+    let settled = false;
+    const finish = (err?: Error): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
+      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) socket.close();
+      if (err) reject(err);
+      else resolve();
+    };
+    const timer = setTimeout(() => finish(new Error(`Timed out waiting for 3 levels frames from ${url} (saw ${seen})`)), timeoutMs);
+    socket.onerror = () => finish(new Error(`Could not connect to ${url}`));
+    socket.onclose = event => finish(new Error(`Socket closed after ${seen} levels frame(s) (code ${event.code})`));
     socket.onmessage = event => {
       if (!(event.data instanceof ArrayBuffer)) return;
-      const kind = frameType(event.data);
-      if (kind === 'levels') {
-        const frame = decodeLevels(event.data);
-        console.log(JSON.stringify({ type: kind, asOf: new Date(frame.asOf).toISOString(), books: frame.books.length }));
-        if (++seen >= 3) { socket.close(); resolve(); }
+      try {
+        const kind = frameType(event.data);
+        if (kind === 'levels') {
+          const frame = decodeLevels(event.data);
+          console.log(JSON.stringify({ type: kind, asOf: new Date(frame.asOf).toISOString(), books: frame.books.length }));
+          if (++seen >= 3) finish();
+        }
+      } catch (error) {
+        finish(error instanceof Error ? error : new Error(String(error)));
       }
     };
   });

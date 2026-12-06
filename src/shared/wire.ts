@@ -5,6 +5,12 @@
  * payloads in header `parts` order. Part offsets are relative to the start of the payload section
  * and aligned to each element's byte width (8-byte padded by the encoder).
  *
+ * Zero-copy contract: when the caller passes an `ArrayBuffer` (same-realm or cross-realm) or a
+ * naturally aligned `ArrayBufferView` backed by an `ArrayBuffer`, decoded typed arrays view that
+ * backing buffer directly. Callers must not mutate the input bytes while decoded views remain in
+ * use. `SharedArrayBuffer` (raw or view-backed) is explicitly rejected with `TypeError` so payload
+ * bytes cannot mutate concurrently during or after validation.
+ *
  * Internal / unversioned wire protocol shared by `src/server/v2/` and `src/app/`.
  */
 import type { ColumnSet, ColumnsFrame } from './columns.ts';
@@ -50,6 +56,8 @@ const align8 = (n: number): number => Math.ceil(n / 8) * 8;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isNonNegInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+const isArrayBuffer = (v: unknown): v is ArrayBuffer =>
+  v instanceof ArrayBuffer || Object.prototype.toString.call(v) === '[object ArrayBuffer]';
 
 function encodeFrame(header: Record<string, unknown>, parts: Part[]): Uint8Array {
   let offset = 0;
@@ -132,13 +140,22 @@ export function encodeLevels(books: ValuedBook[], asOf: number): Uint8Array {
   return encodeFrame({ type: WIRE_LEVELS, asOf, instruments }, parts);
 }
 
-function asBytes(input: BinaryInput): { buffer: ArrayBufferLike; byteOffset: number; byteLength: number } {
-  return input instanceof ArrayBuffer
-    ? { buffer: input, byteOffset: 0, byteLength: input.byteLength }
-    : { buffer: input.buffer, byteOffset: input.byteOffset, byteLength: input.byteLength };
+function asBytes(input: BinaryInput): { buffer: ArrayBuffer; byteOffset: number; byteLength: number } {
+  if (ArrayBuffer.isView(input)) {
+    const buf = input.buffer;
+    if (!isArrayBuffer(buf)) throw new TypeError('SharedArrayBuffer views are not supported');
+    return { buffer: buf, byteOffset: input.byteOffset, byteLength: input.byteLength };
+  }
+  if (isArrayBuffer(input)) {
+    return { buffer: input, byteOffset: 0, byteLength: input.byteLength };
+  }
+  if (Object.prototype.toString.call(input) === '[object SharedArrayBuffer]') {
+    throw new TypeError('SharedArrayBuffer is not supported');
+  }
+  throw new TypeError('Expected an ArrayBuffer or ArrayBufferView');
 }
 
-function open(input: BinaryInput): { header: Record<string, unknown> & { type: string; parts: unknown[] }; part(index: number): TypedPart } {
+function open(input: BinaryInput): { header: Record<string, unknown> & { type: string; parts: unknown[] }; part(index: number): TypedPart; finish(): void } {
   const { buffer, byteOffset, byteLength } = asBytes(input);
   const view = new DataView(buffer, byteOffset, byteLength);
   // Intentional: throws RangeError when byteLength < 4 (matches DataView contract tested by app-client.test.mts).
@@ -151,10 +168,17 @@ function open(input: BinaryInput): { header: Record<string, unknown> & { type: s
   if (base > byteLength) throw new Error('Malformed frame header padding');
   const parts = parsed.parts;
   const payloadBytes = byteLength - base;
+  const claimed = new Set<number>();
+  const ranges: [number, number][] = [];
+  let maxEnd = 0;
+  let totalClaimedBytes = 0;
+  let unordered = false;
   return {
     header: parsed as Record<string, unknown> & { type: string; parts: unknown[] },
     part(index: number): TypedPart {
       if (!isNonNegInt(index) || index >= parts.length) throw new Error(`Frame part ${index} is missing`);
+      if (claimed.has(index)) throw new Error(`Frame part ${index} is aliased`);
+      claimed.add(index);
       const spec = parts[index];
       if (!isRecord(spec)) throw new Error(`Frame part ${index} is malformed`);
       const kind = spec.kind, offset = spec.offset, count = spec.length;
@@ -163,16 +187,33 @@ function open(input: BinaryInput): { header: Record<string, unknown> & { type: s
       if (!isNonNegInt(offset) || offset % bytes !== 0) throw new Error(`Frame part ${index} has invalid offset`);
       if (!isNonNegInt(count)) throw new Error(`Frame part ${index} has invalid length`);
       if (offset > payloadBytes || count > Math.floor((payloadBytes - offset) / bytes)) throw new Error('Frame part exceeds the buffer');
+      const byteLen = count * bytes;
+      if (byteLen > 0) {
+        // Pigeonhole cap prevents repeated overlapping ranges from amplifying allocations on unaligned views.
+        totalClaimedBytes += byteLen;
+        if (totalClaimedBytes > payloadBytes) throw new Error(`Frame part ${index} overlaps another part`);
+        const end = offset + byteLen;
+        if (offset < maxEnd) unordered = true;
+        else maxEnd = end;
+        ranges.push([offset, end]);
+      }
       const start = byteOffset + base + offset;
       // Zero-copy view whenever the caller's backing view is naturally aligned (always true for ArrayBuffer).
       if (start % bytes === 0) {
         return kind === 'f64' ? new Float64Array(buffer, start, count)
           : kind === 'f32' ? new Float32Array(buffer, start, count) : new Int32Array(buffer, start, count);
       }
-      const copy = new Uint8Array(count * bytes);
-      copy.set(new Uint8Array(buffer, start, count * bytes));
+      const copy = new Uint8Array(byteLen);
+      copy.set(new Uint8Array(buffer, start, byteLen));
       return kind === 'f64' ? new Float64Array(copy.buffer)
         : kind === 'f32' ? new Float32Array(copy.buffer) : new Int32Array(copy.buffer);
+    },
+    finish(): void {
+      if (!unordered) return;
+      ranges.sort((a, b) => a[0] - b[0]);
+      for (let i = 1; i < ranges.length; i++) {
+        if (ranges[i]![0] < ranges[i - 1]![1]) throw new Error('Frame parts overlap');
+      }
     },
   };
 }
@@ -181,86 +222,97 @@ export function frameType(buffer: BinaryInput): string { return open(buffer).hea
 
 /** A trade-dust batch (`encodeTape`), checked with `shared/tape.ts` `checkTape`; null when malformed. */
 export function decodeTape(buffer: BinaryInput): TapeBatch | null {
-  const { header, part } = open(buffer);
+  const { header, part, finish } = open(buffer);
   if (header.type !== WIRE_TAPE) throw new Error(`Expected a tape frame, got ${header.type}`);
-  return checkTape({ seq: header.seq, dropped: header.dropped, ids: header.ids, inst: part(0), t: part(1), price: part(2), usd: part(3), lo: part(4), hi: part(5) });
+  const inst = part(0), t = part(1), price = part(2), usd = part(3), lo = part(4), hi = part(5);
+  finish();
+  return checkTape({ seq: header.seq, dropped: header.dropped, ids: header.ids, inst, t, price, usd, lo, hi });
 }
 
-/** Decode a Liquidity Tracker slice frame (`encodeLt`), checking part kinds and lengths. */
+/** Decode a Liquidity Tracker slice frame (`encodeLt`), checking part kinds, lengths, range bounds, and ascending starts. */
 export function decodeLt(buffer: BinaryInput): LtFrame {
-  const { header, part } = open(buffer);
+  const { header, part, finish } = open(buffer);
   if (header.type !== WIRE_LT) throw new Error(`Expected a tracker frame, got ${header.type}`);
   const raw = header.instruments;
   const { id, from, to, stepMs, half } = header;
-  if (!isFiniteNum(id) || !isFiniteNum(from) || !isFiniteNum(to) || !isFiniteNum(stepMs) || !isFiniteNum(half) || !Array.isArray(raw)) {
+  if (!isFiniteNum(id) || !isFiniteNum(from) || !isFiniteNum(to) || from > to || !isFiniteNum(stepMs) || !(stepMs > 0) || !isFiniteNum(half) || !Array.isArray(raw)) {
     throw new Error('Malformed tracker frame');
   }
-  return {
-    id, from, to, stepMs, half, done: header.done === true,
-    instruments: raw.map((item, i) => {
-      if (!isRecord(item) || typeof item.id !== 'string' || !isNonNegInt(item.windows)) throw new Error('Malformed tracker frame');
-      const times = part(i * 2), values = part(i * 2 + 1);
-      if (!(times instanceof Float64Array) || !(values instanceof Float32Array)) throw new Error('Malformed tracker frame');
-      if (times.length !== item.windows || values.length !== times.length * LT_FIELDS) throw new Error('Malformed tracker frame');
-      return { id: item.id, times, values };
-    }),
-  };
+  const instruments = raw.map((item, i) => {
+    if (!isRecord(item) || typeof item.id !== 'string' || !isNonNegInt(item.windows)) throw new Error('Malformed tracker frame');
+    const times = part(i * 2), values = part(i * 2 + 1);
+    if (!(times instanceof Float64Array) || !(values instanceof Float32Array)) throw new Error('Malformed tracker frame');
+    if (times.length !== item.windows || values.length !== times.length * LT_FIELDS) throw new Error('Malformed tracker frame');
+    for (let k = 0; k < times.length; k++) {
+      const t = times[k]!;
+      if (!Number.isFinite(t) || (k > 0 && !(t > times[k - 1]!))) throw new Error('Malformed tracker frame');
+    }
+    return { id: item.id, times, values };
+  });
+  finish();
+  return { id, from, to, stepMs, half, done: header.done === true, instruments };
 }
 
-/** Decode a recorded columns frame (`encodeColumns`), checking part kinds, alignment, and summed counts. */
+/** Decode a recorded columns frame (`encodeColumns`), checking part kinds, disjointness, tracker section bounds, and ascending starts. */
 export function decodeColumns(buffer: BinaryInput): ColumnsFrame {
-  const { header, part } = open(buffer);
+  const { header, part, finish } = open(buffer);
   if (header.type !== WIRE_COLUMNS) throw new Error(`Expected a columns frame, got ${header.type}`);
   const { from, to, stepMs, instruments: raw } = header;
-  if (!isFiniteNum(from) || !isFiniteNum(to) || !isFiniteNum(stepMs) || !Array.isArray(raw)) {
+  if (!isFiniteNum(from) || !isFiniteNum(to) || from > to || !isFiniteNum(stepMs) || !(stepMs > 0) || !Array.isArray(raw)) {
     throw new Error('Malformed columns frame');
   }
-  return {
-    from, to, stepMs,
-    instruments: raw.map((item, i) => {
-      if (!isRecord(item) || typeof item.id !== 'string' || !isFiniteNum(item.step)) throw new Error('Malformed columns frame');
-      const { times, counts, samples, lt: ltPart, at } = item;
-      if (!Array.isArray(times) || !Array.isArray(counts) || !Array.isArray(samples)) throw new Error('Malformed columns frame');
-      if (counts.length !== times.length || samples.length !== times.length) throw new Error('Malformed columns frame');
-      let total = 0;
-      for (let k = 0; k < times.length; k++) {
-        const t = times[k], c = counts[k], s = samples[k];
-        if (!isFiniteNum(t) || !isNonNegInt(c) || !isNonNegInt(s)) throw new Error('Malformed columns frame');
-        total += c;
-      }
-      // The minute each window's book is of, in an answer for each window's close (`ColumnSet.at`): one that is not a time for every window
-      // fails the answer (it is never read as the averages a server from before sends without it).
-      if (at !== undefined && !(Array.isArray(at) && at.length === times.length && at.every(m => typeof m === 'number' && Number.isSafeInteger(m)))) {
-        throw new Error('Malformed columns frame: at');
-      }
-      const bins = part(i * 3), bid = part(i * 3 + 1), ask = part(i * 3 + 2);
-      if (!(bins instanceof Int32Array) || !(bid instanceof Float32Array) || !(ask instanceof Float32Array)) {
-        throw new Error('Malformed columns frame: part kind');
-      }
-      if (bins.length !== total || bid.length !== total || ask.length !== total) {
-        throw new Error('Malformed columns frame: counts mismatch');
-      }
-      // The tracker kept with the columns, when the server sends it: a part of LT_LENGTH floats per column (an older server sends none).
-      const lt = typeof ltPart === 'number' && Number.isInteger(ltPart) ? part(ltPart) : null;
-      return {
-        id: item.id,
-        step: item.step,
-        times: times as number[],
-        counts: counts as number[],
-        samples: samples as number[],
-        ...(at !== undefined ? { at: at as number[] } : {}),
-        bins,
-        bid,
-        ask,
-        ...(lt instanceof Float32Array && lt.length === times.length * LT_LENGTH ? { lt } : {}),
-      };
-    }),
-  };
+  const ltBase = raw.length * 3;
+  const instruments = raw.map((item, i) => {
+    if (!isRecord(item) || typeof item.id !== 'string' || !isFiniteNum(item.step) || !(item.step > 0)) throw new Error('Malformed columns frame');
+    const { times, counts, samples, lt: ltPart, at } = item;
+    if (!Array.isArray(times) || !Array.isArray(counts) || !Array.isArray(samples)) throw new Error('Malformed columns frame');
+    if (counts.length !== times.length || samples.length !== times.length) throw new Error('Malformed columns frame');
+    let total = 0;
+    let prevT = -Infinity;
+    for (let k = 0; k < times.length; k++) {
+      const t = times[k], c = counts[k], s = samples[k];
+      if (!isFiniteNum(t) || (k > 0 && !(t > prevT)) || !isNonNegInt(c) || !isNonNegInt(s)) throw new Error('Malformed columns frame');
+      prevT = t;
+      total += c;
+    }
+    // The minute each window's book is of, in an answer for each window's close (`ColumnSet.at`): one that is not a time for every window
+    // fails the answer (it is never read as the averages a server from before sends without it).
+    if (at !== undefined && !(Array.isArray(at) && at.length === times.length && at.every(m => typeof m === 'number' && Number.isSafeInteger(m)))) {
+      throw new Error('Malformed columns frame: at');
+    }
+    const bins = part(i * 3), bid = part(i * 3 + 1), ask = part(i * 3 + 2);
+    if (!(bins instanceof Int32Array) || !(bid instanceof Float32Array) || !(ask instanceof Float32Array)) {
+      throw new Error('Malformed columns frame: part kind');
+    }
+    if (bins.length !== total || bid.length !== total || ask.length !== total) {
+      throw new Error('Malformed columns frame: counts mismatch');
+    }
+    // The tracker kept with the columns lives strictly in the appended section (`index >= 3 * instruments.length`), never inside book arrays.
+    let lt: TypedPart | null = null;
+    if (ltPart !== undefined) {
+      if (!isNonNegInt(ltPart) || ltPart < ltBase) throw new Error('Malformed columns frame: lt');
+      lt = part(ltPart);
+    }
+    return {
+      id: item.id,
+      step: item.step,
+      times: times as number[],
+      counts: counts as number[],
+      samples: samples as number[],
+      ...(at !== undefined ? { at: at as number[] } : {}),
+      bins,
+      bid,
+      ask,
+      ...(lt instanceof Float32Array && lt.length === times.length * LT_LENGTH ? { lt } : {}),
+    };
+  });
+  finish();
+  return { from, to, stepMs, instruments };
 }
 
-/** Decode a live valued-books frame (`encodeLevels`), checking part kinds and side array lengths. */
+/** Decode a live valued-books frame (`encodeLevels`), checking part kinds, disjointness, and side array lengths. */
 export function decodeLevels(buffer: BinaryInput): LevelsFrame {
-  const { header, part } = open(buffer);
+  const { header, part, finish } = open(buffer);
   if (header.type !== WIRE_LEVELS) throw new Error(`Expected a levels frame, got ${header.type}`);
   const { asOf, instruments: raw } = header;
   if (!isFiniteNum(asOf) || !Array.isArray(raw)) throw new Error('Malformed levels frame');
@@ -278,26 +330,25 @@ export function decodeLevels(buffer: BinaryInput): LevelsFrame {
   // A touch span is taken only when it is two ordered finite prices (an older server sends none).
   const touchOf = (value: unknown): { lo: number; hi: number } | undefined =>
     Array.isArray(value) && value.length === 2 && isFiniteNum(value[0]) && isFiniteNum(value[1]) && value[1] > value[0] ? { lo: value[0], hi: value[1] } : undefined;
-  return {
-    asOf,
-    books: raw.map((item, i) => {
-      if (!isRecord(item) || typeof item.id !== 'string' || typeof item.venue !== 'string' || !isFiniteNum(item.timestamp) || typeof item.coarse !== 'boolean') {
-        throw new Error('Malformed levels frame');
-      }
-      const touch = touchOf(item.touch), step = item.step;
-      // A merge step is taken only when it is a finite number above zero (an older server sends none): a reader that compares books on this grid
-      // would divide by anything else, so a malformed one is left out, not thrown on, and the reader falls back to the grid it can infer.
-      return {
-        id: item.id,
-        venue: item.venue,
-        timestamp: item.timestamp,
-        coarse: item.coarse,
-        bids: readSide(i * 6, item.bids),
-        asks: readSide(i * 6 + 3, item.asks),
-        ...(touch ? { touch } : {}),
-        ...(usableStep(step) ? { step } : {}),
-        ...(usableEpoch(item.epoch) ? { epoch: item.epoch } : {}),
-      };
-    }),
-  };
+  const books = raw.map((item, i) => {
+    if (!isRecord(item) || typeof item.id !== 'string' || typeof item.venue !== 'string' || !isFiniteNum(item.timestamp) || typeof item.coarse !== 'boolean') {
+      throw new Error('Malformed levels frame');
+    }
+    const touch = touchOf(item.touch), step = item.step;
+    // A merge step is taken only when it is a finite number above zero (an older server sends none): a reader that compares books on this grid
+    // would divide by anything else, so a malformed one is left out, not thrown on, and the reader falls back to the grid it can infer.
+    return {
+      id: item.id,
+      venue: item.venue,
+      timestamp: item.timestamp,
+      coarse: item.coarse,
+      bids: readSide(i * 6, item.bids),
+      asks: readSide(i * 6 + 3, item.asks),
+      ...(touch ? { touch } : {}),
+      ...(usableStep(step) ? { step } : {}),
+      ...(usableEpoch(item.epoch) ? { epoch: item.epoch } : {}),
+    };
+  });
+  finish();
+  return { asOf, books };
 }

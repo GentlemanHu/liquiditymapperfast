@@ -27,7 +27,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.tools.json --noEmit && tsc -p tsconfig.lib.json --noEmit",
     "build:node": "tsc -p tsconfig.node.json",
     "build:lib": "tsc -p tsconfig.lib.json",
-    "build": "npm run typecheck && npm run build:node && npm run build:tools && vite build --config vite.config.mts && vite build --config vite.plus.config.mts",
+    "build": "npm run typecheck && npm run build:node && npm run build:tools && npm run build:lib && vite build --config vite.config.mts && vite build --config vite.plus.config.mts",
     "build:tools": "tsc -p tsconfig.tools.json",
     "build:wasm": "npm run build:tools && node build/tools/scripts/build-wasm.mjs",
     "test:wasm": "cargo test --manifest-path crates/hlm-kernels/Cargo.toml",

@@ -24,6 +24,7 @@ import type { InfoLine } from '../infobox.ts';
 import { barAt, columnAt, depthCardLines, depthColumns, depthKey, depthRankBrief, liqCardLines, liqColumnRows, liqReading, liqTakesLine, ltCardLines, oiCardLines, oiTail, readAt, readsBooksNow, slotAt } from './pane-cards.ts';
 import { LiqHistory, bandIndex, bandOnEdge, type LiqRow } from '../liq-history.ts';
 import { TAKE_DASH, type LevelsKind } from '../liq-levels.ts';
+import { liqLevelsUrl } from '../liq-url.ts';
 import { bidAskKey, depthBuyLessSell, depthOrderSides, levelsOrderSide, type DepthSides } from '../order-side.ts';
 import { curveOf, groupTitle, kindName, levelsDescription, viewKey, type LiqView } from '../liq-view.ts';
 import { closeLevels, levelsOpen, toggleLevels } from '../levels-control.ts';
@@ -643,8 +644,9 @@ export class DepthPane extends TimePane {
     this.head.querySelector('strong')!.after(helpButton('depthPane'));
     // What the bands add up: the order book's resting orders, or the liquidation levels of Hyperliquid's BTC positions.
     const source = el('label', { class: 'ctl', tip: t('What the bands add up: the order book\'s resting bids and asks, or the liquidation levels of Hyperliquid\'s BTC positions (longs below the price, shorts above), from HyperTracker about every 30 minutes.') }, t('Source'));
-    this.#source.append(new Option(t('Order book'), 'book'), new Option(t('Levels'), 'liq'));
-    this.#source.onchange = () => this.setup.setSource(this.#source.value === 'liq' ? 'liq' : 'book');
+    this.#source.append(new Option(t('Order book'), 'book'));
+    if (liqLevelsUrl()) this.#source.append(new Option(t('Levels'), 'liq'));
+    this.#source.onchange = () => this.setup.setSource(this.#source.value === 'liq' && liqLevelsUrl() ? 'liq' : 'book');
     source.append(this.#source);
     this.#levelsButton.setAttribute('aria-haspopup', 'dialog'); this.#levelsButton.setAttribute('aria-expanded', 'false');
     // The first pane opens the page's one choice (the liquidation column's too); a copy its own, which has no columns to split.

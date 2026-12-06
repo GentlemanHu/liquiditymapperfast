@@ -1,4 +1,4 @@
-import { resolveConfiguredUrl } from './env-url.ts';
+import { resolveConfiguredUrl, resolveLoopbackUrl } from './env-url.ts';
 
 /**
  * Where Liquidation levels reads its file, and its setting (kept apart so the store and the toolbar can read them without loading the
@@ -105,6 +105,7 @@ export const DEFAULT_LIQ_LEVELS_URL = 'https://levels.liquiditymapper.com/v1/btc
 export const LIQ_LEVELS_URL = resolveConfiguredUrl(
   typeof import.meta.env === 'object' ? import.meta.env.VITE_LIQ_LEVELS_URL : undefined,
   DEFAULT_LIQ_LEVELS_URL,
+  { stripTrailingSlash: true },
 );
 
 let read: { search: string; url: string } | null = null;
@@ -126,7 +127,7 @@ export function plusUrls(levelsUrl: string): {
   groups: string; triggers: string; triggersGroups: string; groupsDay: (day: string) => string; triggersDay: (day: string) => string; triggersGroupsDay: (day: string) => string;
   rollup: { free: string; groups: string; triggers: string; triggersGroups: string };
 } | null {
-  const m = /^(.*)\/v1\/([a-z0-9]+)\/liquidations\.json$/.exec(levelsUrl);
+  const m = /^(.*)\/v1\/([a-z0-9]+)\/liquidations\.json$/.exec(levelsUrl.replace(/\/+$/, ''));
   if (!m) return null;
   const base = `${m[1]}/v1/plus/${m[2]}`;
   return {
@@ -139,11 +140,5 @@ export function plusUrls(levelsUrl: string): {
 
 function urlFrom(search: string): string {
   const asked = new URLSearchParams(search).get('levels');
-  if (asked) {
-    try {
-      const url = new URL(asked);
-      if ((url.protocol === 'http:' || url.protocol === 'https:') && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) return url.href;
-    } catch { /* not a URL: the configured address stands */ }
-  }
-  return LIQ_LEVELS_URL;
+  return resolveLoopbackUrl(asked, { stripTrailingSlash: true }) ?? LIQ_LEVELS_URL;
 }

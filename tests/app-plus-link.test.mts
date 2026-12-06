@@ -3,7 +3,7 @@
 // servers and levels services on a virtual clock; two tests go through the page's own fetch, stubbed. Nothing reaches the network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DataLink, LINK_EARLY_MS, LINK_FAILED_MS, LINK_LONGEST_MS, LINK_REFUSED_MS, LINK_WAIT_MAX_MS, LINK_WAIT_MIN_MS, linkable, readLink, withLink, type LinkRequest } from '../src/app/plus/link.ts';
+import { DataLink, LINK_EARLY_MS, LINK_FAILED_MS, LINK_LONGEST_MS, LINK_REFUSED_MS, LINK_WAIT_MAX_MS, LINK_WAIT_MIN_MS, isTrustedPlusTarget, linkable, readLink, withLink, type LinkRequest } from '../src/app/plus/link.ts';
 import { DAY_MS, PLUS_API, freeFrom } from '../src/app/plus/config.ts';
 import { LiqHistory, MAX_DAYS, dayText, isRefusal, webFetch, type LiqAnswer, type LiqFetch } from '../src/app/liq-history.ts';
 import { LiqLevelsSource } from '../src/app/liq-levels.ts';
@@ -138,9 +138,43 @@ test('a member\'s Plus file is read from the link without the pass, and whatever
   assert.deepEqual(await read(`${LEVELS}/v1/plus/btc/trigger-history/2026-11-20.json`, PASS), { status: 403, body: { error: 'forbidden' } }, 'a 403 in JSON that is not the gate\'s is no refusal');
   assert.deepEqual(s.asks, [{ url: `${API}/link`, pass: PASS }], 'one link for all of them');
   assert.ok(svc.reads.every(r => r.pass === null && r.url.startsWith(A)), 'no pass sent, nothing read the old way');
-  // A file on another origin than the link's (a local stand-in, `?levels=`): the old way with the pass.
+  // An unpaired origin (custom VITE_LIQ_LEVELS_URL or local ?levels= without a paired local ?plus=): never receives the first-party pass.
   assert.deepEqual(await read('http://127.0.0.1:8790/v1/plus/btc/triggers.json', PASS), { status: 500, body: null });
+  assert.deepEqual(svc.reads.at(-1), { url: 'http://127.0.0.1:8790/v1/plus/btc/triggers.json', pass: null });
+  assert.deepEqual(await read('https://custom.example/v1/plus/btc/triggers.json', PASS), { status: 500, body: null });
+  assert.deepEqual(svc.reads.at(-1), { url: 'https://custom.example/v1/plus/btc/triggers.json', pass: null });
+  // When explicitly paired with a loopback Plus stand-in (`?plus=http://127.0.0.1:8799/v1`), an origin mismatch with a remote link falls back with the pass.
+  const paired = withLink(svc.read, new DataLink(() => API, s.request, c.now), {
+    refusal: isRefusal,
+    now: c.now,
+    allowPass: url => isTrustedPlusTarget(url, 'http://127.0.0.1:8799/v1'),
+  });
+  assert.deepEqual(await paired('http://127.0.0.1:8790/v1/plus/btc/triggers.json', PASS), { status: 500, body: null });
   assert.deepEqual(svc.reads.at(-1), { url: 'http://127.0.0.1:8790/v1/plus/btc/triggers.json', pass: PASS });
+});
+
+test('custom or unpaired levels origins never receive a first-party Plus bearer token or trigger link requests', async () => {
+  assert.equal(isTrustedPlusTarget(`${LEVELS}/v1/plus/btc/triggers.json`, PLUS_API), true);
+  assert.equal(isTrustedPlusTarget('https://custom.example/v1/plus/btc/triggers.json', PLUS_API), false);
+  assert.equal(isTrustedPlusTarget('http://127.0.0.1:8790/v1/plus/btc/triggers.json', PLUS_API), false);
+  assert.equal(isTrustedPlusTarget(`${LEVELS}/v1/plus/btc/triggers.json`, 'http://127.0.0.1:8799/v1'), false);
+  assert.equal(isTrustedPlusTarget('http://127.0.0.1:8790/v1/plus/btc/triggers.json', 'http://127.0.0.1:8799/v1'), true);
+  assert.equal(isTrustedPlusTarget('http://[::1]:8790/v1/plus/btc/triggers.json', 'http://localhost:8799/v1'), true);
+  assert.equal(isTrustedPlusTarget('https://127.0.0.1:8790/v1/plus/btc/triggers.json', 'https://localhost:8799/v1'), true);
+  assert.equal(isTrustedPlusTarget(`https://user:pw@${new URL(LEVELS).host}/v1/plus/btc/triggers.json`, PLUS_API), false);
+
+  const customUrl = 'https://custom.example/v1/plus/btc/triggers.json';
+  const stub = stubFetch(url => url === `${PLUS_API}/link`
+    ? { status: 200, body: { base: A, until: Date.now() + 6 * HOUR, now: Date.now() } }
+    : { status: 200, body: { v: 1 } });
+  try {
+    const read = withLink(webFetch, new DataLink(() => PLUS_API), { refusal: isRefusal });
+    assert.deepEqual(await read(customUrl, PASS), { status: 200, body: { v: 1 } });
+    assert.deepEqual(stub.seen, [{ url: customUrl, auth: null, cache: 'no-cache' }], 'no /link request and no Authorization header');
+    // Direct webFetch also strips bearer tokens on unpaired origins.
+    assert.deepEqual(await webFetch(customUrl, PASS), { status: 200, body: { v: 1 } });
+    assert.equal(stub.seen.at(-1)?.auth, null);
+  } finally { stub.restore(); }
 });
 
 test('one request for a link at a time: every read that needs one meanwhile waits for the same answer', async () => {

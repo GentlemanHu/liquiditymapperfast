@@ -74,15 +74,19 @@ function runOffline(): void {
   engine.onLevels = books => { levelFrames += books.length; };
   engine.select(['demo']);
 
-  // Advance across one minute in SAMPLE_MS increments with deterministic books and two fills of one order.
-  for (let i = 0; i < 6; i++) {
-    now = base + i * SAMPLE_MS;
-    connector!.pushBook(
-      [[90_000, 1.5 + i * 0.2], [89_980, 3.0]],
-      [[90_020, 1.2], [90_040, 2.5]],
-      now,
-    );
-    if (i === 2) {
+  // Step once per second across the full minute (TradeCoverage splits spans across gaps > 2.5 s)
+  // while updating the synthetic book every SAMPLE_MS (5 s) and injecting two fills of one order.
+  for (let sec = 0; sec < COLUMN_MS / 1_000; sec++) {
+    now = base + sec * 1_000;
+    if ((sec * 1_000) % SAMPLE_MS === 0) {
+      const sampleIndex = (sec * 1_000) / SAMPLE_MS;
+      connector!.pushBook(
+        [[90_000, 1.5 + sampleIndex * 0.2], [89_980, 3.0]],
+        [[90_020, 1.2], [90_040, 2.5]],
+        now,
+      );
+    }
+    if (sec === 10) {
       connector!.pushTrade({ tradeId: 't1', order: 'ord-1', side: 'buy', price: 90_020, amount: 0.4, notionalUsd: 36_008, t: now });
       connector!.pushTrade({ tradeId: 't2', order: 'ord-1', side: 'buy', price: 90_020, amount: 0.2, notionalUsd: 18_004, t: now });
     }

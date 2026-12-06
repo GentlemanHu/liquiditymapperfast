@@ -1,4 +1,4 @@
-import { resolveConfiguredUrl } from './env-url.ts';
+import { resolveConfiguredUrl, resolveLoopbackUrl } from './env-url.ts';
 
 /** Default public history base (overridable at build time via `VITE_HISTORY_BASE`, or `''`/`off` for exchange-only builds). */
 export const DEFAULT_HISTORY_BASE = 'https://history.liquiditymapper.com/v1';
@@ -36,12 +36,8 @@ export function historyUrl(coin: string, search: string = typeof location === 'u
   const folder = `/${coin.toLowerCase()}`;
   const asked = new URLSearchParams(search).get('history');
   if (asked === 'off') return '';
-  if (asked) {
-    try {
-      const url = new URL(asked);
-      if ((url.protocol === 'http:' || url.protocol === 'https:') && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) return url.href.replace(/\/+$/, '').replace(/(\/v1)\/[^/]+$/, '$1') + folder;
-    } catch { /* not a URL: the configured address stands */ }
-  }
+  const local = resolveLoopbackUrl(asked, { stripTrailingSlash: true });
+  if (local) return local.replace(/(\/v1)\/[^/]+$/, '$1') + folder;
   // No service configured (HISTORY_BASE ''), or one that does not serve this coin yet: off, unless a local one stands in above.
   return HISTORY_BASE && (coin === 'BTC' || OTHER_COINS_SERVED) ? HISTORY_BASE + folder : '';
 }

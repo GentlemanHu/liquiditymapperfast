@@ -49,7 +49,11 @@ if (!full.ok) throw new Error(`Run failed: ${full.error.code}`);
 // Incremental runner keeps state across closed candles and re-runs only the forming bar.
 const runner = createRunner('demo', source, { len: 3 });
 runner.run(inputs);
-const updated: BarInputs = { ...inputs, close: Float64Array.of(90_000, 90_050, 90_030, 90_120, 90_250) };
+const updated: BarInputs = {
+  ...inputs,
+  high: Float64Array.of(90_025, 90_075, 90_055, 90_145, 90_250),
+  close: Float64Array.of(90_000, 90_050, 90_030, 90_120, 90_250),
+};
 const live = runner.run(updated);
 if (!live.ok) throw new Error(`Live update failed: ${live.error.code}`);
 

@@ -215,7 +215,7 @@ export abstract class BookConnector {
     // From the start, so the first look is judged late too: a server's start holds its loop for seconds at a time (2026-12-05).
     this.#lookedAt = Date.now(); this.#lookPassed = false;
     this.#watchdog = setInterval(() => this.watchdogTick(), WATCHDOG_MS);
-    this.#watchdog.unref?.();
+    (this.#watchdog as { unref?: () => void }).unref?.();
     // Read while the book is live and, in a browser, while the page is shown (a hidden tab's book is not drawn): about 220 KB a read for OKX.
     const source = this.farBook();
     if (source) {
@@ -293,7 +293,7 @@ export abstract class BookConnector {
         const send = (payload: unknown) => socket.send(typeof payload === 'string' ? payload : JSON.stringify(payload)); // a string is sent as it is (Bitget's "ping")
         this.open(send);
         const ka = this.keepalive();
-        if (ka) { this.#stopPing(); this.#ping = setInterval(() => { try { send(ka.frame()); } catch { /* socket closing; onclose handles it */ } }, ka.everyMs); this.#ping.unref?.(); }
+        if (ka) { this.#stopPing(); this.#ping = setInterval(() => { try { send(ka.frame()); } catch { /* socket closing; onclose handles it */ } }, ka.everyMs); (this.#ping as { unref?: () => void }).unref?.(); }
       };
       socket.onmessage = event => { if (this.#socket === socket) this.receive(event.data); };
       socket.onerror = () => { if (this.#socket === socket) { this.socketEnded(url, opened); this.fail('socket error'); } };
@@ -318,7 +318,7 @@ export abstract class BookConnector {
     this.state = 'error'; this.reconnects++;
     const delay = Math.min(30_000, 1_000 * 2 ** Math.min(this.#attempt++, 5));
     this.#retry = setTimeout(() => { this.#retry = null; if (this.state !== 'stopped') this.#connect(); }, delay);
-    this.#retry.unref?.();
+    (this.#retry as { unref?: () => void }).unref?.();
   }
 
   /** The current book in USD (price x base size, all venues here quote in USD or a USD stable), or null when not fresh and uncrossed. Prices are one coin's. */

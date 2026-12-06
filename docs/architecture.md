@@ -1,7 +1,8 @@
 # Architecture
 
-LiquidityMapperFast ships as a static web app with an optional local Node.js recorder, built from four small, zero-dependency modules
-under the MIT licence so other tools can reuse the core pieces without pulling in the full page.
+LiquidityMapperFast ships as a static web app with an optional local Node.js recorder, built from four small modules under the MIT
+licence so other tools can reuse the core pieces without pulling in the full page. The three TypeScript runtime modules have zero npm
+or Node runtime dependencies; the optional Rust/WASM kernel crate uses `wasm-bindgen` to export flat typed-array functions.
 
 ## Layers
 
@@ -35,7 +36,9 @@ or canvas panes. `tests/layer-boundaries.test.mts` enforces these import boundar
     query `/api/v2/*` and `/api/v2/ws` directly while the local server is running.
   - **Binary wire status:** the `u32`-length-prefixed JSON header + 8-byte-aligned typed-array payload format in `src/shared/wire.ts`
     is an **internal, unversioned** protocol co-shipped by the server and page. Decoders validate frame structure, part kinds, offset
-    alignment, buffer bounds, side lengths and column-count sums at ingress while keeping zero-copy typed-array views when aligned.
+    alignment, buffer bounds, disjoint part ranges, tracker section indices, strictly increasing finite timestamps, side lengths and
+    column-count sums at ingress while keeping zero-copy typed-array views for aligned `ArrayBuffer` inputs (`SharedArrayBuffer` is
+    rejected with `TypeError`; callers must keep zero-copy buffers immutable while decoded views are read).
 - **Legacy v1 server stack (`src/adapters/`, `src/core/`, `src/domain/`, `src/server/`):** frozen for new features. It still supplies
   older server-only venue adapters and valuation helpers (`src/server/v2/levels.mts` reads `src/core/book-valuation.mts`; legacy
   retained-budget helpers remain wired into `src/server/http.mts` and `src/server/history.mts`). When a v1 venue needs real work, port
@@ -55,7 +58,9 @@ node build/tools/examples/script-eval.mjs              # run a sandboxed indicat
 ```
 
 To use the standalone heatmap renderer in a browser app, import `heatRenderer`, `buildLut` and `colourWindow` from
-`src/app/heatmap/index.ts`, upload a flat `Float32Array` of `w * h * 2` `[bid, ask]` values covering `bounds`, and call `draw(view, style)`.
+`src/app/heatmap/index.ts`, create `const renderer = heatRenderer(canvas)`, mount/read `renderer.canvas` (the 2D fallback can replace
+the supplied canvas if a WebGL2 context had already claimed it), install a colour ramp with `renderer.setLut(buildLut(dark))` before
+drawing in `'size'` mode, upload a flat `Float32Array` of `w * h * 2` `[bid, ask]` values covering `bounds`, and call `draw(view, style)`.
 
 ## Self-hosting service URLs
 
@@ -63,10 +68,13 @@ Forks and self-hosted static builds can override or disable the optional remote 
 
 - `VITE_HISTORY_BASE`: base `https://` URL of a compatible history service (e.g. `https://history.example/v1`), or `off` / empty string
   to disable remote history and run strictly from live exchange feeds.
-- `VITE_LIQ_LEVELS_URL`: `https://` URL of a compatible liquidation-levels JSON endpoint, or `off` / empty string to hide the layer.
+- `VITE_LIQ_LEVELS_URL`: `https://` URL of a compatible liquidation-levels JSON endpoint, or `off` / empty string to hide the layer
+  (including the Depth pane's `Levels` source, resolving saved `Levels` layouts to `Order book`). Custom non-default origins are always
+  read unauthenticated so a first-party Plus pass is never sent to another host.
 
-Malformed, non-HTTPS (outside `localhost` / `127.0.0.1`), or credential-bearing values resolve to empty (`''`) rather than silently
-falling back to the default hosted service. Runtime query-string overrides (`?history=`, `?levels=`, `?plus=`) stay **strictly
-loopback-only** on every build to prevent spoofed chart links and cross-origin credential leaks. See [deployment.md](deployment.md) for
-hosting details and the [terms](https://liquiditymapper.com/terms/#data-credit) for attribution when consuming data from
-`liquiditymapper.com`.
+Malformed, non-HTTPS (outside `localhost`, `127.0.0.1`, or `[::1]`), query/fragment-bearing (including bare `?` or `#`), or
+credential-bearing values resolve to empty (`''`) rather than silently falling back to the default hosted service. Runtime query-string
+overrides (`?history=`, `?levels=`, `?plus=`) stay **strictly loopback-only** on every build to prevent spoofed chart links and
+cross-origin credential leaks (a loopback `?levels=` target only receives a Plus pass when paired with a loopback `?plus=` issuer). See
+[deployment.md](deployment.md) for hosting details and the [terms](https://liquiditymapper.com/terms/#data-credit) for attribution when
+consuming data from `liquiditymapper.com`.

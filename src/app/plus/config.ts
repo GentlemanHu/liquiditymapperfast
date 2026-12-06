@@ -1,3 +1,5 @@
+import { resolveLoopbackUrl } from '../env-url.ts';
+
 /**
  * Plus, the paid tier (2026-11): what the page has to know about it. The page stays free and open source; Plus pays for the servers behind
  * it and opens what they store. What is free and what is Plus is decided by the server (the levels service, which checks each pass itself;
@@ -72,11 +74,5 @@ export function plusApi(search: string = typeof location === 'undefined' ? '' : 
 
 function urlFrom(search: string): string {
   const asked = new URLSearchParams(search).get('plus');
-  if (asked) {
-    try {
-      const url = new URL(asked);
-      if ((url.protocol === 'http:' || url.protocol === 'https:') && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) return url.href.replace(/\/$/, '');
-    } catch { /* not a URL: the configured address stands */ }
-  }
-  return PLUS_API;
+  return resolveLoopbackUrl(asked, { stripTrailingSlash: true }) ?? PLUS_API;
 }
