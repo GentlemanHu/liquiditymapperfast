@@ -108,7 +108,11 @@ export class ColumnHolds {
       if (seen.has(id)) continue;
       seen.add(id);
       const hold = held?.get(id);
-      if (!hold || hold.from > view.t0 || hold.to < view.t1 || clock - hold.whole >= COLUMNS_FULL_EVERY_MS) { add(wholes, id, reach.from, Math.min(now + MINUTE, reach.to), false); continue; }
+      if (!hold || hold.from > view.t0 || hold.to < view.t1 || clock - hold.whole >= COLUMNS_FULL_EVERY_MS) {
+        const end = Math.min(now + MINUTE, reach.to);
+        if (reach.from < end) add(wholes, id, reach.from, end, false);
+        continue;
+      }
       if (!stale && clock - hold.asked < COLUMNS_BEHIND_MS) continue;
       const end = Math.min(now + MINUTE, hold.to);
       if (hold.settled < end) add(tails, id, hold.settled, end, true);

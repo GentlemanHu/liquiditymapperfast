@@ -727,7 +727,7 @@ export class LiqHistory {
       // refusal not believed (a day far inside the free week: the server's fault) waits as long, so it is not asked each minute.
       if (pass !== null) {
         if (pass !== '' && !wasUnauthenticated(error)) this.access.refused(pass);
-        else entry.wait = Math.max(entry.wait, now + REFUSAL_HOLDS_MS);
+        else if (pass !== '') entry.wait = Math.max(entry.wait, now + REFUSAL_HOLDS_MS);
       }
       else if (family === 'free' && day < this.access.freeFrom(now) + REFUSAL_REACH_MS) {
         this.#refusedBefore = Math.max(this.#refusedBefore, day + DAY_MS); this.#refusedAt = now;
@@ -776,7 +776,7 @@ export class LiqHistory {
       if (entry.at === -Infinity && !entry.unreadable) { entry.unreadable = true; this.version++; changed(); }
       if (error instanceof Error && error.message === LIQ_REFUSED) {
         if (pass !== '' && !wasUnauthenticated(error)) this.access.refused(pass);
-        else entry.wait = Math.max(entry.wait, now + REFUSAL_HOLDS_MS);
+        else if (pass !== '') entry.wait = Math.max(entry.wait, now + REFUSAL_HOLDS_MS);
         this.version++; changed();
       }
     }).finally(() => { entry.busy = false; });

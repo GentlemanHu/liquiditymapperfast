@@ -240,7 +240,7 @@ export function decodeLt(buffer: BinaryInput): LtFrame {
   if (header.type !== WIRE_LT) throw new Error(`Expected a tracker frame, got ${header.type}`);
   const raw = header.instruments;
   const { id, from, to, stepMs, half } = header;
-  if (!isFiniteNum(id) || !isFiniteNum(from) || !isFiniteNum(to) || from > to || !isFiniteNum(stepMs) || !(stepMs > 0) || !isFiniteNum(half) || !Array.isArray(raw)) {
+  if (!isFiniteNum(id) || !isFiniteNum(from) || !isFiniteNum(to) || !isFiniteNum(stepMs) || !(stepMs > 0) || !isFiniteNum(half) || !Array.isArray(raw)) {
     throw new Error('Malformed tracker frame');
   }
   const instruments = raw.map((item, i) => {
@@ -248,6 +248,7 @@ export function decodeLt(buffer: BinaryInput): LtFrame {
     const times = part(i * 2), values = part(i * 2 + 1);
     if (!(times instanceof Float64Array) || !(values instanceof Float32Array)) throw new Error('Malformed tracker frame');
     if (times.length !== item.windows || values.length !== times.length * LT_FIELDS) throw new Error('Malformed tracker frame');
+    if (from > to && times.length > 0) throw new Error('Malformed tracker frame');
     for (let k = 0; k < times.length; k++) {
       const t = times[k]!;
       if (!Number.isFinite(t) || t < from || t >= to || (k > 0 && !(t > times[k - 1]!))) throw new Error('Malformed tracker frame');
@@ -263,19 +264,20 @@ export function decodeColumns(buffer: BinaryInput): ColumnsFrame {
   const { header, part, finish } = open(buffer);
   if (header.type !== WIRE_COLUMNS) throw new Error(`Expected a columns frame, got ${header.type}`);
   const { from, to, stepMs, instruments: raw } = header;
-  if (!isFiniteNum(from) || !isFiniteNum(to) || from > to || !isFiniteNum(stepMs) || !(stepMs > 0) || !Array.isArray(raw)) {
+  if (!isFiniteNum(from) || !isFiniteNum(to) || !isFiniteNum(stepMs) || !(stepMs > 0) || !Array.isArray(raw)) {
     throw new Error('Malformed columns frame');
   }
   const ltBase = raw.length * 3;
   // Merged queries round the first window start down to a multiple of `stepMs` (`DepthRecorder.query`), while every start stays `< to`.
+  // Empty inverted-range frames (`from > to`, e.g. a chart panned ahead of `now`) decode as 0 columns; populated inverted frames throw.
   const minTime = Math.floor(from / stepMs) * stepMs;
   const instruments = raw.map((item, i) => {
     if (!isRecord(item) || typeof item.id !== 'string' || !isFiniteNum(item.step) || item.step < 0) throw new Error('Malformed columns frame');
     const { times, counts, samples, lt: ltPart, at } = item;
     if (!Array.isArray(times) || !Array.isArray(counts) || !Array.isArray(samples)) throw new Error('Malformed columns frame');
     if (counts.length !== times.length || samples.length !== times.length) throw new Error('Malformed columns frame');
-    // An unrecorded market validly carries `step: 0` with empty columns; populated columns require a positive grid step.
-    if (times.length > 0 && !(item.step > 0)) throw new Error('Malformed columns frame');
+    // An unrecorded market validly carries `step: 0` with empty columns; populated columns require a positive grid step and `from <= to`.
+    if (times.length > 0 && (from > to || !(item.step > 0))) throw new Error('Malformed columns frame');
     let total = 0;
     let prevT = -Infinity;
     for (let k = 0; k < times.length; k++) {

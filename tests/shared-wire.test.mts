@@ -8,7 +8,8 @@ import {
 } from '../src/shared/wire.ts';
 import * as serverWire from '../src/server/v2/wire.mts';
 import type { ValuedBook } from '../src/shared/levels.ts';
-import type { Column } from '../src/shared/recorder.ts';
+import { DepthRecorder, type Column } from '../src/shared/recorder.ts';
+import { ColumnHolds } from '../src/app/column-holds.ts';
 import { LT_FIELDS, LT_LENGTH } from '../src/shared/lt-sample.ts';
 import { packTape } from '../src/shared/tape.ts';
 
@@ -135,6 +136,35 @@ test('shared encoders and server Buffer wrappers produce identical bytes and rou
     { instrumentId: 'binance:BTCUSDT', step: 20, columns: [{ ...col, t: T0 }] },
   ], T0 + 60_000, T0 + 300_000, 300_000));
   assert.deepEqual(merged.instruments[0]!.times, [T0]);
+
+  // Empty inverted-range frames (`from > to`, e.g. panning ahead of `now` on a live server) decode as 0 columns / windows.
+  const emptyInvertedCols = decodeColumns(encodeColumns([
+    { instrumentId: 'binance:BTCUSDT', step: 20, columns: [] },
+  ], T0 + 180_000, T0 + 60_000, 60_000));
+  assert.equal(emptyInvertedCols.instruments[0]!.times.length, 0);
+  const emptyInvertedLt = decodeLt(encodeLt(9, T0 + 180_000, T0 + 60_000, 60_000, 0, true, [
+    { instrumentId: 'binance:BTCUSDT', windows: { times: [], values: new Float32Array(0) } },
+  ]));
+  assert.equal(emptyInvertedLt.instruments[0]!.times.length, 0);
+
+  // ColumnHolds.plan skips future-only asks where reach.from >= min(now + 1 min, reach.to).
+  const holds = new ColumnHolds();
+  const futureView = { t0: T0 + 40 * 60_000, t1: T0 + 100 * 60_000, p0: 80_000, p1: 100_000 };
+  assert.deepEqual(holds.plan(['binance:BTCUSDT'], futureView, 60_000, T0, T0, true), []);
+
+  // Backward clock steps in DepthRecorder do not produce out-of-order columns or tracker windows.
+  let recNow = T0;
+  const rec = new DepthRecorder({ now: () => recNow });
+  for (const offsetMin of [0, 1, 2, 1]) {
+    recNow = T0 + offsetMin * 60_000;
+    rec.sample([{ ...sampleBook, timestamp: recNow }], recNow);
+  }
+  const cols = rec.query(sampleBook.instrumentId, T0, T0 + 4 * 60_000, 60_000);
+  assert.deepEqual(cols.map(c => c.t), [T0, T0 + 60_000, T0 + 120_000]);
+  assert.equal(decodeColumns(encodeColumns([{ instrumentId: sampleBook.instrumentId, step: rec.steps.get(sampleBook.instrumentId)!, columns: cols }], T0, T0 + 4 * 60_000, 60_000)).instruments[0]!.times.length, 3);
+  const ltWin = rec.queryLt(sampleBook.instrumentId, T0, T0 + 4 * 60_000, 60_000, 0);
+  assert.deepEqual(ltWin.times, [T0, T0 + 60_000, T0 + 120_000]);
+  assert.equal(decodeLt(encodeLt(10, T0, T0 + 4 * 60_000, 60_000, 0, true, [{ instrumentId: sampleBook.instrumentId, windows: ltWin }])).instruments[0]!.times.length, 3);
 
   const batch = packTape([{ instrumentId: 'binance:BTCUSDT', tradeId: '1', side: 'sell', price: 90_000, usd: 45_000, lo: 89_995, hi: 90_000, t: T0, fills: 1 }], 9);
   const tf = encodeTape(batch);

@@ -39,7 +39,7 @@ or canvas panes. `tests/layer-boundaries.test.mts` enforces these import boundar
     alignment, buffer bounds, disjoint part ranges, tracker section indices, strictly increasing finite timestamps, side lengths and
     column-count sums at ingress while keeping zero-copy typed-array views for aligned `ArrayBuffer` inputs (`SharedArrayBuffer` is
     rejected with `TypeError`; callers must keep zero-copy buffers immutable while decoded views are read).
-- **Legacy v1 server stack (`src/adapters/`, `src/core/`, `src/domain/`, `src/server/`):** frozen for new features. It still supplies
+- **Legacy v1 server stack (`src/adapters/`, `src/core/`, `src/domain/`, and the non-`v2` files in `src/server/`):** retained for
   older server-only venue adapters and valuation helpers (`src/server/v2/levels.mts` reads `src/core/book-valuation.mts`; legacy
   retained-budget helpers remain wired into `src/server/http.mts` and `src/server/history.mts`). When a v1 venue needs real work, port
   it to a `BookConnector` in `src/shared/`—following `src/server/v2/full-depth.mts`—so both the browser page and the local server share
@@ -59,8 +59,9 @@ node build/tools/examples/script-eval.mjs              # run a sandboxed indicat
 
 To use the standalone heatmap renderer in a browser app, import `heatRenderer`, `buildLut` and `colourWindow` from
 `src/app/heatmap/index.ts`, create `const renderer = heatRenderer(canvas)`, mount/read `renderer.canvas` (the 2D fallback can replace
-the supplied canvas if a WebGL2 context had already claimed it), install a colour ramp with `renderer.setLut(buildLut(dark))` before
-drawing in `'size'` mode, upload a flat `Float32Array` of `w * h * 2` `[bid, ask]` values covering `bounds`, and call `draw(view, style)`.
+the supplied canvas if a WebGL2 context had already claimed it), size it with `renderer.resize(w, h, dpr)`, install a colour ramp with
+`renderer.setLut(buildLut(dark))` before drawing in `'size'` mode, upload a flat `Float32Array` of `w * h * 2` `[bid, ask]` values
+covering `bounds`, and call `draw(view, style)`.
 
 ## Self-hosting service URLs
 

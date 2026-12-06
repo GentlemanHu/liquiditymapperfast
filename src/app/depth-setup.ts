@@ -8,12 +8,12 @@ import type { DepthSettings, DepthSource } from './depth-settings.ts';
 import { copyNumber, depthCopyId, type DepthCopy, type DepthPaneId } from './depth-copies.ts';
 import { appLevels, type LevelsModel } from './levels-control.ts';
 import { liqLevelsUrl, readLiqLevels, traderSplit, type LiqLevelSettings, type TraderSplit } from './liq-url.ts';
+import { FREE_VIEW, liveDepthView, liveSplit, plusOn, type LiqView } from './liq-view.ts';
+import { plus } from './plus/pass.ts';
 
 /** Resolve a saved or requested Depth pane source: `'liq'` falls back to `'book'` when the levels service is disabled. */
 export const resolveDepthSource = (raw: DepthSource, levelsUrl: string = liqLevelsUrl()): DepthSource =>
   raw === 'liq' && levelsUrl !== '' ? 'liq' : 'book';
-import { FREE_VIEW, liveDepthView, liveSplit, plusOn, type LiqView } from './liq-view.ts';
-import { plus } from './plus/pass.ts';
 
 export interface DepthSetup {
   readonly id: DepthPaneId;

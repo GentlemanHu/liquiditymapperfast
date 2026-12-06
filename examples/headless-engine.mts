@@ -71,7 +71,7 @@ function runOffline(): void {
   });
 
   let levelFrames = 0;
-  engine.onLevels = books => { levelFrames += books.length; };
+  engine.onLevels = books => { if (books.length > 0) levelFrames += 1; };
   engine.select(['demo']);
 
   // Step once per second across the full minute (TradeCoverage splits spans across gaps > 2.5 s)

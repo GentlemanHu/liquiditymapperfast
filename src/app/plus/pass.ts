@@ -518,6 +518,8 @@ export class Plus {
     if (next?.key === was?.key && next?.pass === was?.pass && next?.until === was?.until && next?.ended === was?.ended && next?.renews === was?.renews && next?.why === was?.why) return;
     this.#changed();
   }
+  /** Resume a deferred IDB migration once `#boundOrigin` is active again, without firing `tick()` listeners on lookup. */
+  resumeDeferredMigration(): void { this.#maybeResumeMigration(); }
   /** A pass that ran out says nothing when it does: called now and then, this tells the listeners when Plus went off (or on) unannounced. */
   tick(): void { this.#maybeResumeMigration(); if (this.on !== this.#wasOn) this.#changed(); }
   /** Ask the server for a fresh pass with the key, unless one is being asked for or the last was asked too recently. */
@@ -1006,7 +1008,7 @@ const sharedByScope = new Map<string, Plus>();
 export function plus(): Plus {
   const apiUrl = plusApi(), storeKey = plusStorageName(PLUS_STORE, apiUrl);
   const existing = sharedByScope.get(storeKey);
-  if (existing) { existing.tick(); return existing; }
+  if (existing) { existing.resumeDeferredMigration(); return existing; }
   const db = plusDbIfAny(apiUrl), told = db ? plusChannel(apiUrl) : null;
   const instance = new Plus(kept(), webPost, Date.now, () => plusApi(), { db, channel: told });
   sharedByScope.set(storeKey, instance);
