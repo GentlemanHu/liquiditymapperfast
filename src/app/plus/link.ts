@@ -94,72 +94,91 @@ const failedWait = (seconds: number | undefined): number =>
  * so a page clock that is off by hours or days keeps it just as long. A request that failed, or a link that ran out on its way, makes every
  * caller go the old way for a while without asking again; so does a refused pass, for that pass.
  */
+interface IssuerSlot {
+  held: (Span & { base: string }) | null;
+  asking: Promise<string | null> | null;
+  quiet: Span | null;
+  dropped: (Span & { base: string }) | null;
+  refused: (Span & { pass: string }) | null;
+}
+
 export class DataLink implements LinkSource {
-  /** The link held, the stretch of this tab's clock it is used in, and the issuer origin that granted it. */
-  #held: (Span & { base: string; issuer: string }) | null = null;
-  /** The request on its way. */
-  #asking: Promise<string | null> | null = null;
-  /** No link is asked for in this stretch (a request that failed, a link that ran out on its way, or a link refused again). */
-  #quiet: Span | null = null;
-  /** The link refused again, and the stretch in which it is not taken from an answer (one asked for before it was dropped can bring it back). */
-  #dropped: (Span & { base: string }) | null = null;
-  /** The pass the server last refused a link to, and the stretch in which no link is asked for with it. */
-  #refused: (Span & { pass: string }) | null = null;
+  /** Cached links, in-flight requests, dropped links, quiet windows, and refused passes—isolated per issuer origin. */
+  #slots = new Map<string, IssuerSlot>();
 
   constructor(private api: () => string = () => plusApi(), private request: LinkRequest = webLinkRequest, private now: () => number = Date.now) {}
 
+  #slot(origin: string): IssuerSlot {
+    let slot = this.#slots.get(origin);
+    if (!slot) {
+      slot = { held: null, asking: null, quiet: null, dropped: null, refused: null };
+      this.#slots.set(origin, slot);
+    }
+    return slot;
+  }
+
   get(pass: string): Promise<string | null> {
-    const now = this.now(), held = this.#held;
-    let apiOrigin = '';
-    try { apiOrigin = issuerOriginOf(this.api()); } catch { /* handled inside #ask */ }
+    const now = this.now();
+    let apiUrl: string;
+    try { apiUrl = this.api(); } catch { this.#quietFor(this.#slot(''), LINK_FAILED_MS); return Promise.resolve(null); }
+    const apiOrigin = issuerOriginOf(apiUrl);
+    if (!apiOrigin) { this.#quietFor(this.#slot(''), LINK_FAILED_MS); return Promise.resolve(null); }
     const bound = boundPassIssuer(pass);
-    if (bound !== null && apiOrigin !== '' && bound !== apiOrigin) return Promise.resolve(null);
-    if (held && held.issuer === apiOrigin && inside(held, now)) return Promise.resolve(held.base);
-    this.#held = null;
-    if (this.#asking) return this.#asking;
-    if (inside(this.#quiet, now) || (this.#refused?.pass === pass && inside(this.#refused, now))) return Promise.resolve(null);
+    if (bound !== null && bound !== apiOrigin) return Promise.resolve(null);
+    const slot = this.#slot(apiOrigin), held = slot.held;
+    if (held && inside(held, now)) return Promise.resolve(held.base);
+    slot.held = null;
+    if (slot.asking) return slot.asking;
+    if (inside(slot.quiet, now) || (slot.refused?.pass === pass && inside(slot.refused, now))) return Promise.resolve(null);
     // Cleared before its answer reaches the callers, so a caller that asks again at once (after a refusal) starts a new request.
-    const asking: Promise<string | null> = this.#ask(pass, now).finally(() => { if (this.#asking === asking) this.#asking = null; });
-    this.#asking = asking;
+    const asking: Promise<string | null> = this.#ask(slot, apiUrl, pass, now).finally(() => { if (slot.asking === asking) slot.asking = null; });
+    slot.asking = asking;
     return asking;
   }
 
   drop(base: string, quiet = false): void {
-    // A newer link is held: the refusal was of one already replaced.
-    if (this.#held && this.#held.base !== base) return;
-    this.#held = null;
-    if (quiet) this.#dropped = { base, ...this.#quietFor(LINK_FAILED_MS) };
+    let apiOrigin = '';
+    try { apiOrigin = issuerOriginOf(this.api()); } catch { /* fall through */ }
+    const current = apiOrigin ? this.#slots.get(apiOrigin) : undefined;
+    if (current) {
+      // A newer link is held in the active issuer's slot: the refusal was of one already replaced (unless another issuer holds `base`).
+      if (!current.held || current.held.base === base) {
+        current.held = null;
+        if (quiet) current.dropped = { base, ...this.#quietFor(current, LINK_FAILED_MS) };
+        return;
+      }
+    }
+    for (const slot of this.#slots.values()) {
+      if (slot === current || slot.held?.base !== base) continue;
+      slot.held = null;
+      if (quiet) slot.dropped = { base, ...this.#quietFor(slot, LINK_FAILED_MS) };
+    }
   }
 
   /**
-   * No link is asked for during the next `ms` at least: the stretch. One under way is only ever lengthened, so an answer to a request asked
-   * for before it began (a failure, a link that ran out on its way) does not cut short a link refused again.
+   * No link is asked for during the next `ms` at least for `slot`: the stretch. One under way is only ever lengthened, so an answer to a
+   * request asked for before it began (a failure, a link that ran out on its way) does not cut short a link refused again.
    */
-  #quietFor(ms: number): Span {
-    const at = this.now(), quiet = this.#quiet;
-    return this.#quiet = quiet && inside(quiet, at) ? { from: quiet.from, until: Math.max(quiet.until, at + ms) } : { from: at, until: at + ms };
+  #quietFor(slot: IssuerSlot, ms: number): Span {
+    const at = this.now(), quiet = slot.quiet;
+    return slot.quiet = quiet && inside(quiet, at) ? { from: quiet.from, until: Math.max(quiet.until, at + ms) } : { from: at, until: at + ms };
   }
 
-  async #ask(pass: string, asked: number): Promise<string | null> {
-    let apiUrl: string;
-    try { apiUrl = this.api(); } catch { this.#quietFor(LINK_FAILED_MS); return null; }
-    const apiOrigin = issuerOriginOf(apiUrl);
-    const bound = boundPassIssuer(pass);
-    if (bound !== null && bound !== apiOrigin) return null;
+  async #ask(slot: IssuerSlot, apiUrl: string, pass: string, asked: number): Promise<string | null> {
     let answer: Awaited<ReturnType<LinkRequest>>;
-    try { answer = await this.request(`${apiUrl}/link`, pass); } catch { this.#quietFor(LINK_FAILED_MS); return null; }
+    try { answer = await this.request(`${apiUrl}/link`, pass); } catch { this.#quietFor(slot, LINK_FAILED_MS); return null; }
     const at = this.now();
-    if (answer.status === 403) { this.#refused = { pass, from: at, until: at + LINK_REFUSED_MS }; return null; }
+    if (answer.status === 403) { slot.refused = { pass, from: at, until: at + LINK_REFUSED_MS }; return null; }
     const grant = answer.status === 200 ? readLink(answer.body) : null;
-    if (!grant) { this.#quietFor(failedWait(answer.retryAfter)); return null; }
+    if (!grant) { this.#quietFor(slot, failedWait(answer.retryAfter)); return null; }
     // The link refused again, brought back by a request asked for before it was dropped: not taken while its quiet stretch lasts.
-    if (this.#dropped?.base === grant.base && inside(this.#dropped, at)) return null;
+    if (slot.dropped?.base === grant.base && inside(slot.dropped, at)) return null;
     // Counted from when it was asked: the server's clock read `now` after that, so the link never outlives what the server said.
     const life = grant.until - grant.now, until = asked + Math.min(LINK_LONGEST_MS, life > LINK_EARLY_MS ? life - LINK_EARLY_MS : life);
     // One that ran out on its way (a slow answer, or a server whose times are off) is not held: this read goes the old way, and none is asked
     // for a moment, so the reads that follow do not each ask again.
-    if (until <= at) { this.#quietFor(LINK_WAIT_MIN_MS); return null; }
-    this.#held = { base: grant.base, issuer: apiOrigin, from: asked, until };
+    if (until <= at) { this.#quietFor(slot, LINK_WAIT_MIN_MS); return null; }
+    slot.held = { base: grant.base, from: asked, until };
     return grant.base;
   }
 }

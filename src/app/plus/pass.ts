@@ -159,7 +159,7 @@ export interface Baseline { readonly seed: string | null; readonly gen: number }
  * What an operation captured when it began (`capture`): the stored baseline, this tab's revision, and the payments waiting then (what a key
  * or a receipt's membership settles when it is taken). Opaque to its callers.
  */
-export interface Capture { readonly base: Baseline; readonly rev: number; readonly waiting: readonly string[] }
+export interface Capture { readonly base: Baseline; readonly rev: number; readonly waiting: readonly string[]; readonly issuer?: string }
 /**
  * How taking or removing a membership went: stored (`kept`), held by this tab only because the browser would not store it (`unkept`: the
  * overlay), dropped because the membership changed since the operation began (`stale`), or not done because this tab takes no key (`refused`:
@@ -279,12 +279,18 @@ export class Plus {
   #renewWanted = false;
   /** The membership commits of this tab, one at a time. */
   #queue: Promise<unknown> = Promise.resolve();
-  /** Initial issuer origin captured when this `Plus` instance started, preventing unstamped credentials from crossing HTTPS issuers. */
+  /** Initial issuer origin captured at construction; pins storage keys to the same namespace as `#db` and `#channel`. */
   readonly #boundOrigin: string;
+  readonly #storeKey: string;
+  readonly #genKey: string;
+  readonly #markerKey: string;
   constructor(private storage: Kept | null = kept(), private post: Post = webPost, private now: () => number = Date.now, private api: () => string = () => plusApi(), options: PlusOptions = {}) {
     let initial = '';
     try { initial = issuerOriginOf(this.api()); } catch { initial = ''; }
     this.#boundOrigin = initial;
+    this.#storeKey = plusStorageName(PLUS_STORE, initial);
+    this.#genKey = plusStorageName(PLUS_GEN_STORE, initial);
+    this.#markerKey = plusStorageName(PLUS_IDB_MARKER, initial);
     this.#held = this.#read() ?? null;
     this.#seenGen = this.#readGen();
     this.#wasOn = this.#valid(this.now());
@@ -294,21 +300,30 @@ export class Plus {
     this.#mode = this.#db ? 'opening' : this.#marker() ? 'unusable' : 'plain';
     if (this.#db) void this.#reselect();
   }
-  #storeKey(): string { return plusStorageName(PLUS_STORE, this.api()); }
-  #genKey(): string { return plusStorageName(PLUS_GEN_STORE, this.api()); }
-  #markerKey(): string { return plusStorageName(PLUS_IDB_MARKER, this.api()); }
-  #issuerField(apiUrl: string = this.api()): { issuer?: string } {
-    const origin = issuerOriginOf(apiUrl);
+  #onBoundIssuer(apiUrl?: string): boolean {
+    let active = '';
+    try { active = issuerOriginOf(apiUrl ?? this.api()); } catch { return false; }
+    if (!active) return false;
+    return this.#boundOrigin === '' || active === this.#boundOrigin;
+  }
+  #issuerField(origin: string = this.#boundOrigin): { issuer?: string } {
     return origin && isLoopbackOrigin(origin) ? { issuer: origin } : {};
   }
   #issuerMatches(held: Held, apiUrl: string = this.api()): boolean {
     const active = issuerOriginOf(apiUrl);
     if (!active) return false;
+    if (this.#boundOrigin !== '' && active !== this.#boundOrigin) return false;
     if (held.issuer !== undefined) return held.issuer === active;
-    if (isLoopbackOrigin(active)) return false;
-    return this.#boundOrigin === '' || active === this.#boundOrigin;
+    return !isLoopbackOrigin(active);
   }
-  #bind(held: Held | null, apiUrl: string = this.api()): void {
+  #grantAllowed(expectedIssuer?: string, apiUrl?: string): boolean {
+    let active = '';
+    try { active = issuerOriginOf(apiUrl ?? this.api()); } catch { return false; }
+    if (!active || (this.#boundOrigin !== '' && active !== this.#boundOrigin)) return false;
+    if (expectedIssuer !== undefined && issuerOriginOf(expectedIssuer) !== active) return false;
+    return true;
+  }
+  #bind(held: Held | null, apiUrl: string = this.#boundOrigin): void {
     if (!held || !held.pass) return;
     const active = issuerOriginOf(apiUrl);
     const origin = held.issuer ?? (isLoopbackOrigin(active) ? DEFAULT_PLUS_ORIGIN : (active || DEFAULT_PLUS_ORIGIN));
@@ -321,13 +336,14 @@ export class Plus {
   /** The generation as kept now (this tab's own count where the browser keeps nothing). */
   #readGen(): number {
     if (!this.storage) return this.#memGen;
-    try { const v = Number(this.storage.getItem(this.#genKey()) ?? 0); return Number.isSafeInteger(v) && v >= 0 ? v : 0; } catch { return this.#memGen; }
+    try { const v = Number(this.storage.getItem(this.#genKey) ?? 0); return Number.isSafeInteger(v) && v >= 0 ? v : 0; } catch { return this.#memGen; }
   }
   /** Another key held from now on (taken or removed): a new generation, read by this tab as it writes it. */
   #bumpGen(): void {
     const next = Math.max(this.#readGen(), this.#memGen) + 1;
     this.#memGen = next; this.#seenGen = next;
-    try { this.storage?.setItem(this.#genKey(), String(next)); } catch { /* this tab's own count stands */ }
+    if (!this.#onBoundIssuer()) return;
+    try { this.storage?.setItem(this.#genKey, String(next)); } catch { /* this tab's own count stands */ }
   }
   /**
    * The membership's generation now, read again from where it is kept: what a key sent now is checked against when its answer comes
@@ -340,8 +356,8 @@ export class Plus {
     if (!this.storage) return null;
     try {
       const apiUrl = this.api();
-      const parsed = readHeld(this.storage.getItem(this.#storeKey()));
-      this.#bind(parsed, apiUrl);
+      const parsed = readHeld(this.storage.getItem(this.#storeKey));
+      this.#bind(parsed, this.#boundOrigin || apiUrl);
       return parsed && this.#issuerMatches(parsed, apiUrl) ? parsed : null;
     } catch { return undefined; }
   }
@@ -351,11 +367,10 @@ export class Plus {
    */
   #write(newKey = false): boolean {
     try {
-      if (!this.storage) return false;
+      if (!this.storage || !this.#onBoundIssuer()) return false;
       if (!newKey && this.#readGen() !== this.#seenGen) { this.reload(); return false; }
-      const key = this.#storeKey();
-      if (this.#held) this.storage.setItem(key, JSON.stringify({ v: 1, ...this.#held }));
-      else this.storage.removeItem(key);
+      if (this.#held) this.storage.setItem(this.#storeKey, JSON.stringify({ v: 1, ...this.#held }));
+      else this.storage.removeItem(this.#storeKey);
       return true;
     } catch { return false; }
   }
@@ -411,12 +426,14 @@ export class Plus {
   /** Tell the listeners when the verification's state changes (it changes no pass). */
   #verified(unverified: boolean): void { if (this.#unverified !== unverified) { this.#unverified = unverified; this.#changed(); } }
 
-  /** A checkout, a restore or a key typed in gave this browser a membership. False when the browser would not keep it (it lasts as long as this tab). */
-  accept(grant: GrantIn): boolean {
+  /** A checkout, a restore or a key typed in gave this browser a membership. False when the browser would not keep it (or the issuer changed). */
+  accept(grant: GrantIn, expectedIssuer?: string): boolean {
     if (this.#mode === 'plain' && this.#plainBlocked()) return false;
-    const now = this.now(), apiUrl = this.api();
-    this.#held = { key: grant.key, pass: parsePass(grant.pass) ? grant.pass : '', until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew: skewOf(grant.now, now), next: 0, ...this.#issuerField(apiUrl) };
-    this.#bind(this.#held, apiUrl);
+    const apiUrl = this.api();
+    if (!this.#grantAllowed(expectedIssuer, apiUrl)) return false;
+    const now = this.now(), origin = this.#boundOrigin || issuerOriginOf(apiUrl);
+    this.#held = { key: grant.key, pass: parsePass(grant.pass) ? grant.pass : '', until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew: skewOf(grant.now, now), next: 0, ...this.#issuerField(origin) };
+    this.#bind(this.#held, origin);
     this.#unverified = false;
     this.#bumpGen();
     const stored = this.#write(true); this.#changed();
@@ -424,22 +441,31 @@ export class Plus {
   }
   /**
    * A key's grant taken only while the membership is the one the key was sent under (what `capture` gave when it was sent): a key another tab
-   * stored meanwhile, or the key here removed, wins, and the grant is dropped (`stale`). In plain mode (a number from `generation`) it is
-   * synchronous, as `accept`: `kept`, or `unkept` (this tab only). In IDB mode (a `Capture`) it is one commit, settling the payments `settle`
-   * names in the same transaction: a promise of `kept`, `stale`, or `unkept` (held as the overlay). A tab that takes no key: `refused`.
+   * stored meanwhile, the key here removed, or a switch of the active Plus issuer wins, and the grant is dropped (`stale`). In plain mode
+   * (a number from `generation`) it is synchronous, as `accept`: `kept`, or `unkept` (this tab only). In IDB mode (a `Capture`) it is one
+   * commit, settling the payments `settle` names in the same transaction: a promise of `kept`, `stale`, or `unkept` (held as the overlay).
+   * A tab that takes no key: `refused`.
    */
-  acceptIf(generation: number | Capture | null, grant: GrantIn, settle: readonly string[] = []): Taken | Promise<Taken> {
+  acceptIf(generation: number | Capture | null, grant: GrantIn, settle: readonly string[] = [], expectedIssuer?: string): Taken | Promise<Taken> {
+    if (expectedIssuer && parsePass(grant.pass)) bindPassIssuer(grant.pass, expectedIssuer);
     if (typeof generation === 'number') {
       if (this.#mode !== 'plain') return 'stale';
+      if (!this.#grantAllowed(expectedIssuer)) return 'stale';
       // The marker appeared (another tab moved the browser to its database): nothing is taken here; if this tab's database opens now, the
       // grant is taken again as a new operation (its baseline read now).
-      if (this.#marker()) return this.#reselected(async () => { const cap = await this.capture(); return cap === null || typeof cap === 'number' ? 'refused' : this.#take(cap, grant, settle); });
+      if (this.#marker()) return this.#reselected(async () => {
+        if (!this.#grantAllowed(expectedIssuer)) return 'stale';
+        const cap = await this.capture();
+        return cap === null || typeof cap === 'number' ? 'refused' : this.#take(cap, grant, settle, expectedIssuer);
+      });
       this.reload();
       if (this.#readGen() !== generation) return 'stale';
-      return this.accept(grant) ? 'kept' : 'unkept';
+      return this.accept(grant, expectedIssuer) ? 'kept' : 'unkept';
     }
     if (generation === null || this.#mode !== 'idb') return 'refused';
-    return this.#take(generation, grant, settle);
+    if (!this.#grantAllowed(expectedIssuer ?? generation.issuer)) return 'stale';
+    if (generation.issuer !== undefined && !this.#grantAllowed(generation.issuer)) return 'stale';
+    return this.#take(generation, grant, settle, expectedIssuer ?? generation.issuer);
   }
   /**
    * This browser lets its membership go (the subscription itself is not touched). Synchronous in plain mode; in IDB mode one commit (a
@@ -564,12 +590,11 @@ export class Plus {
     this.#renewWanted = false;
     queueMicrotask(() => { this.renew(); });
   }
-  #marker(): boolean { try { return this.storage?.getItem(this.#markerKey()) === '1'; } catch { return false; } }
+  #marker(): boolean { try { return this.storage?.getItem(this.#markerKey) === '1'; } catch { return false; } }
   #setMarker(): boolean {
     try {
-      if (!this.storage) return false;
-      const key = this.#markerKey();
-      if (this.storage.getItem(key) !== '1') this.storage.setItem(key, '1');
+      if (!this.storage || !this.#onBoundIssuer()) return false;
+      if (this.storage.getItem(this.#markerKey) !== '1') this.storage.setItem(this.#markerKey, '1');
       return true;
     } catch { return false; }
   }
@@ -623,10 +648,10 @@ export class Plus {
           if ((await kv.get('member')) === undefined) {
             // Read inside the transaction; a storage that cannot be read throws, and nothing is set (the next load runs it again).
             const apiUrl = this.api();
-            const raw = this.storage ? this.storage.getItem(this.#storeKey()) : null, gen = Number(this.storage ? this.storage.getItem(this.#genKey()) ?? 0 : 0);
+            const raw = this.storage ? this.storage.getItem(this.#storeKey) : null, gen = Number(this.storage ? this.storage.getItem(this.#genKey) ?? 0 : 0);
             const parsed = readHeld(raw);
-            this.#bind(parsed, apiUrl);
-            await kv.put('member', { gen: Number.isSafeInteger(gen) && gen >= 0 ? gen : 0, held: parsed && this.#issuerMatches(parsed, apiUrl) ? parsed : null } satisfies StoredMember);
+            this.#bind(parsed, this.#boundOrigin || apiUrl);
+            await kv.put('member', { gen: Number.isSafeInteger(gen) && gen >= 0 ? gen : 0, held: parsed && this.#issuerMatches(parsed, this.#boundOrigin || apiUrl) ? parsed : null } satisfies StoredMember);
           }
           await kv.put('migrated', true);
         }, COMMIT_WAIT_MS);
@@ -664,10 +689,11 @@ export class Plus {
    */
   #adopt(stored: StoredMember, seed: string | null): void {
     const apiUrl = this.api();
-    this.#bind(stored.held, apiUrl);
+    this.#bind(stored.held, this.#boundOrigin || apiUrl);
+    const onBound = this.#onBoundIssuer(apiUrl);
     const matching = stored.held && this.#issuerMatches(stored.held, apiUrl) ? stored.held : null;
     this.#known = { seed, gen: stored.gen };
-    this.#writeMirror(matching === stored.held ? stored : { gen: stored.gen, held: null });
+    if (onBound) this.#writeMirror(matching === stored.held ? stored : { gen: stored.gen, held: null });
     this.#ensureMarker();
     let told = false;
     if (this.#overlay) {
@@ -694,10 +720,10 @@ export class Plus {
   #writeMirror(stored: StoredMember): void {
     if (!this.storage) return;
     try {
+      if (!this.#onBoundIssuer()) return;
       const text = stored.held ? JSON.stringify({ v: 1, ...stored.held }) : null, gen = String(stored.gen);
-      const storeKey = this.#storeKey(), genKey = this.#genKey();
-      if (this.storage.getItem(storeKey) !== text) { if (text === null) this.storage.removeItem(storeKey); else this.storage.setItem(storeKey, text); }
-      if (this.storage.getItem(genKey) !== gen) this.storage.setItem(genKey, gen);
+      if (this.storage.getItem(this.#storeKey) !== text) { if (text === null) this.storage.removeItem(this.#storeKey); else this.storage.setItem(this.#storeKey, text); }
+      if (this.storage.getItem(this.#genKey) !== gen) this.storage.setItem(this.#genKey, gen);
     } catch { /* repaired at the next load or commit */ }
   }
   #ensureMarker(): void { if (this.#db?.state === 'open' && !this.#marker()) this.#setMarker(); }
@@ -714,8 +740,8 @@ export class Plus {
     const apiUrl = this.api();
     let seen: Held | null = null;
     try {
-      const parsed = readHeld(value !== undefined ? value : this.storage?.getItem(this.#storeKey()) ?? null);
-      this.#bind(parsed, apiUrl);
+      const parsed = readHeld(value !== undefined ? value : this.storage?.getItem(this.#storeKey) ?? null);
+      this.#bind(parsed, this.#boundOrigin || apiUrl);
       seen = parsed && this.#issuerMatches(parsed, apiUrl) ? parsed : null;
     } catch { seen = null; }
     // No candidate (another tab removed the membership, or a value that is not one): the stored membership is read and adopted, so this tab
@@ -818,11 +844,11 @@ export class Plus {
     if (this.#mode === 'plain') return this.generation();
     const db = this.#db;
     if (this.#mode !== 'idb' || !db) return Promise.resolve(null);
-    const rev = this.#rev, overlay = this.#overlay;
+    const rev = this.#rev, overlay = this.#overlay, issuer = this.#boundOrigin || issuerOriginOf(this.api());
     return db.tx('readwrite', async kv => ({
       base: { seed: await seedIn(kv), gen: storedMember(await kv.get('member')).gen },
       waiting: (await kv.keys()).filter(key => key.startsWith(PAID_PREFIX)).map(key => key.slice(PAID_PREFIX.length)),
-    }), COMMIT_WAIT_MS).then(read => ({ base: overlay ? overlay.base : read.base, rev, waiting: read.waiting }), () => null);
+    }), COMMIT_WAIT_MS).then(read => ({ base: overlay ? overlay.base : read.base, rev, waiting: read.waiting, ...(issuer ? { issuer } : {}) }), () => null);
   }
   /** A membership this tab could not store is held (spec 2.4): in force here, the revision moved on. */
   #hold(overlay: Overlay): void {
@@ -830,13 +856,15 @@ export class Plus {
     this.#held = overlay.held; this.#unverified = false;
     this.#changed();
   }
-  async #take(cap: Capture, grant: GrantIn, settle: readonly string[]): Promise<Taken> {
-    const now = this.now(), apiUrl = this.api();
-    const held: Held = { key: grant.key, pass: parsePass(grant.pass) ? grant.pass : '', until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew: skewOf(grant.now, now), next: 0, ...this.#issuerField(apiUrl) };
-    this.#bind(held, apiUrl);
-    const out = await this.#commit({ kind: 'operation', expect: cap.base, rev: cap.rev, change: () => held, settle, grant: held });
+  async #take(cap: Capture, grant: GrantIn, settle: readonly string[], expectedIssuer?: string): Promise<Taken> {
+    const apiUrl = this.api();
+    if (!this.#grantAllowed(expectedIssuer ?? cap.issuer, apiUrl)) return 'stale';
+    const now = this.now(), origin = this.#boundOrigin || issuerOriginOf(apiUrl);
+    const held: Held = { key: grant.key, pass: parsePass(grant.pass) ? grant.pass : '', until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew: skewOf(grant.now, now), next: 0, ...this.#issuerField(origin) };
+    this.#bind(held, origin);
+    const out = await this.#commit({ kind: 'operation', expect: cap.base, rev: cap.rev, change: () => this.#grantAllowed(expectedIssuer ?? cap.issuer) ? held : NOCHANGE, settle, grant: held });
     if (out.kind === 'ok') { if (this.#unverified) { this.#unverified = false; this.#changed(); } return 'kept'; }
-    if (out.kind === 'stale') return 'stale';
+    if (out.kind === 'stale' || !this.#grantAllowed(expectedIssuer ?? cap.issuer)) return 'stale';
     this.#hold({ held, base: cap.base, settle, quota: isQuota(out.kind === 'failed' ? out.error : null) });
     return 'unkept';
   }

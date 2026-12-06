@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { DataLink, LINK_EARLY_MS, LINK_FAILED_MS, LINK_LONGEST_MS, LINK_REFUSED_MS, LINK_WAIT_MAX_MS, LINK_WAIT_MIN_MS, isTrustedPlusTarget, linkable, readLink, withLink, type LinkRequest } from '../src/app/plus/link.ts';
 import { DAY_MS, PLUS_API, freeFrom, plusStorageName } from '../src/app/plus/config.ts';
 import { PLUS_STORE, Plus } from '../src/app/plus/pass.ts';
+import { activateKey } from '../src/app/plus/key.ts';
 import { LiqHistory, MAX_DAYS, dayText, isRefusal, webFetch, type LiqAnswer, type LiqFetch } from '../src/app/liq-history.ts';
 import { LiqLevelsSource } from '../src/app/liq-levels.ts';
 import { LIQ_LEVELS_URL } from '../src/app/liq-url.ts';
@@ -246,6 +247,72 @@ test('stored Plus credentials stay isolated by issuer origin across loopback rel
   dynamic.renew();
   await tick();
   assert.deepEqual(posts, []);
+  // Refreshing the stale first-party instance must never erase the loopback mirror or overwrite the first-party slot.
+  const localBefore = data.get(localSlot);
+  const fpBefore = data.get(PLUS_STORE);
+  dynamic.reload();
+  assert.equal(data.get(localSlot), localBefore, 'stale first-party instance left loopback mirror untouched');
+  assert.equal(data.get(PLUS_STORE), fpBefore, 'stale first-party instance left first-party slot untouched');
+
+  // A delayed activation started against first-party is rejected as stale if the issuer switches before the grant returns.
+  let activeApi = PLUS_API;
+  let releaseActivate!: () => void;
+  const delayedPass = makePass('sub_delayed_fp_1', now + 24 * HOUR);
+  const delayedKey = 'k_delayed_firstparty_1234567890';
+  const freshData = new Map<string, string>();
+  const freshStorage = {
+    getItem: (k: string) => freshData.get(k) ?? null,
+    setItem: (k: string, v: string) => { freshData.set(k, v); },
+    removeItem: (k: string) => { freshData.delete(k); },
+  };
+  const actMember = new Plus(freshStorage, post, () => now, () => activeApi);
+  const genBefore = actMember.generation();
+  const activation = activateKey(delayedKey, {
+    api: () => activeApi,
+    member: actMember,
+    post: async () => {
+      await new Promise<void>(r => { releaseActivate = r; });
+      return { status: 200, body: { pass: delayedPass, paidUntil: now + 30 * DAY_MS, now } };
+    },
+  });
+  await tick();
+  activeApi = localApi;
+  releaseActivate();
+  assert.deepEqual(await activation, { kind: 'stale' });
+  assert.equal(freshData.size, 0, 'stale first-party grant not written to either slot');
+  assert.equal(actMember.acceptIf(genBefore, { key: delayedKey, pass: delayedPass, until: now + 30 * DAY_MS }, [], PLUS_API), 'stale');
+  assert.equal(actMember.accept({ key: delayedKey, pass: delayedPass, until: now + 30 * DAY_MS }), false);
+  assert.equal(freshData.size, 0);
+
+  // Pending DataLink requests and failure cooldowns are isolated per issuer origin.
+  const c = clock(now);
+  let linkApi = 'https://issuer-a.example.test/v1';
+  let releaseA!: () => void;
+  const asked: string[] = [];
+  const multiLink = new DataLink(() => linkApi, async url => {
+    asked.push(url);
+    if (url.startsWith('https://issuer-a.example.test/')) {
+      await new Promise<void>(r => { releaseA = r; });
+      return grant(A, c.t);
+    }
+    return grant(B, c.t);
+  }, c.now);
+  const pA = multiLink.get('v1.pass-a.sig');
+  await tick();
+  linkApi = 'https://issuer-b.example.test/v1';
+  const gotB = await multiLink.get('v1.pass-b.sig');
+  assert.equal(gotB, B, 'issuer B never receives issuer A pending link');
+  releaseA();
+  assert.equal(await pA, A);
+  assert.deepEqual(asked, ['https://issuer-a.example.test/v1/link', 'https://issuer-b.example.test/v1/link']);
+
+  // A failure quiet window on issuer A does not silence issuer B.
+  const quietApi = { url: 'https://issuer-fail.example.test/v1' };
+  const quietLink = new DataLink(() => quietApi.url, async url =>
+    url.includes('fail') ? { status: 500, body: null } : grant(B, c.t), c.now);
+  assert.equal(await quietLink.get('v1.fail.sig'), null);
+  quietApi.url = 'https://issuer-ok.example.test/v1';
+  assert.equal(await quietLink.get('v1.ok.sig'), B);
 });
 
 test('an unauthenticated 403 plus_required on an unpaired origin never invalidates a valid Plus pass', async () => {
