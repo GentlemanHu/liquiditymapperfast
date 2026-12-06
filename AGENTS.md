@@ -8,7 +8,7 @@ Permanent non-TypeScript exceptions: generated build output (`dist/`, `build/`),
 
 ## Where documentation goes
 
-`README.md` is for visitors to the repository (Karl, 2026-11-22): what the page is, a picture, how it works in a few lines, how to run it, where to read more. Keep it short and never add feature detail there. A feature's full description goes in `docs/reference.md` (the former README), its settings and edge cases in the module's header, and what its users need in the Guide (`src/app/guide/`). Neither the README nor the docs name the old local project name; name the sibling services by what they are (the levels service, the history recorder, the Plus Worker).
+`README.md` is the structured front page of the repository (updated Karl, 2026-12-06): mission, design philosophy, screenshot, scannable overview of every major feature, supported markets, run modes, controls and URL parameters, reusable base-layer modules, self-hosting flags, honest limits, verification commands, and links into `docs/`. Keep it well-organised and free of historical minutiae or wall-of-text paragraphs. Exhaustive implementation details and edge-case history go in `docs/reference.md` (the former README), standalone module contracts in `docs/architecture.md`, settings and edge cases in the module's header, and what end users need in the Guide (`src/app/guide/`). Neither the README nor the docs name the old local project name; name the sibling services by what they are (the levels service, the history recorder, the Plus Worker).
 
 ## Layout
 

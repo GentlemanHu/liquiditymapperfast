@@ -26,7 +26,7 @@ npm run dev:fixture  # the server with offline demo feeds
 
 `PORT`, `HISTORY_DB` (SQLite; the depth recorder writes `depth-v2.sqlite` beside it) and `QUOTA_FILE` choose where state lives. To try a change without disturbing a running instance, start a second server on another `PORT` with its own `HISTORY_DB`. The server answers only requests addressed to `localhost` or an IP address and, for a browser, only from its own page, so another website you visit cannot drive it (`HLM_ALLOWED_HOSTS=name1,name2` adds public names for a deliberate deployment; `docs/deployment.md` covers going public, GitHub Pages and what can be protected). `HLM_SOURCEMAP=off` leaves source maps out of a published build.
 
-`npm test` builds and runs the Node suite, `npm run typecheck` runs the three strict TypeScript projects, `npm run test:wasm` runs the Rust kernel tests, and `npm run build:wasm` regenerates the committed WASM glue (needs `wasm32-unknown-unknown` and `wasm-bindgen-cli` 0.2.129).
+`npm test` builds and runs the Node suite, `npm run typecheck` runs the four strict TypeScript projects, `npm run test:wasm` runs the Rust kernel tests, and `npm run build:wasm` regenerates the committed WASM glue (needs `wasm32-unknown-unknown` and `wasm-bindgen-cli` 0.2.129).
 
 ## Using it
 
