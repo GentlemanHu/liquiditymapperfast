@@ -571,7 +571,17 @@ function capSortedBook<T extends RuntimeBook | SortedBook>(book: T, limit: numbe
   return { ...book, bids, asks, levelMetadata: { bids: retain('bids', bids), asks: retain('asks', asks) } };
 }
 function depthCoverageBounds(book: Pick<RuntimeBook, 'bids' | 'asks'>) {
-  const range = (rows: [number, number][]) => { const prices = (rows || []).map((row) => Number(Array.isArray(row) ? row[0] : (row as { price?: unknown } | null)?.price)).filter((value) => Number.isFinite(value) && value > 0); return prices.length ? { min: Math.min(...prices), max: Math.max(...prices) } : null; };
+  // One pass, no arrays: it runs for every book message, and the two arrays a side it used to build were a steady share of what filled the
+  // old generation (the server's allocation profile, Research_Findings.md 2026-12-05).
+  const range = (rows: [number, number][]) => {
+    let min = Infinity, max = -Infinity;
+    const list = rows || [];
+    for (let i = 0; i < list.length; i++) {
+      const row = list[i], value = Number(Array.isArray(row) ? row[0] : (row as { price?: unknown } | null)?.price);
+      if (Number.isFinite(value) && value > 0) { if (value < min) min = value; if (value > max) max = value; }
+    }
+    return min <= max ? { min, max } : null;
+  };
   return { bids: range(book?.bids), asks: range(book?.asks) };
 }
 function selectBookVariant(state: RuntimeState, instrumentId: string) {
@@ -1637,7 +1647,7 @@ export function createLocalServer({
       } : message;
       const sourceBook = invalidated
         ? { bids: [], asks: [], levelMetadata: [] }
-        : sortedBookFromSortedSnapshot(message) ?? sortedBook(bookFromSnapshot(message), { includeMetadata: true });
+        : sortedBookFromSortedSnapshot(message, retainedVariant) ?? sortedBook(bookFromSnapshot(message), { includeMetadata: true });
       const book = invalidated ? sourceBook : capSortedBook(sourceBook, bookLevelLimit);
       const candidateBook = {
         complete: !invalidated && message.complete !== false, sequence: message.sequence,
@@ -1660,7 +1670,6 @@ export function createLocalServer({
           return Number.isFinite(contractValue) && contractValue > 0 ? { contractValue } : {};
         })(),
       };
-      const normalizedCandidate = normalizeBookVariant(instrumentId, invalidationMessage, candidateBook, bookLevelLimit).normalized;
       // An invalidation for a book that was never retained has nothing to
       // remove. Do not create a gap marker or venue status entry under a
       // removal-only budget bypass; still commit the compact manager session.
@@ -1669,15 +1678,14 @@ export function createLocalServer({
         publishState();
         return true;
       }
-      // Registering a new depth instrument also retains normalized market
-      // metadata. Probe that pure candidate before admission so the market
-      // copy is included in the reservation even when the instrument is new.
-      const marketProbe = invalidated ? null : { markets: (state.markets ?? []).map((market) => ({ ...market })), metadata: state.metadata };
-      const marketChanged = marketProbe ? registerDepthMarket(marketProbe, message, venue) : false;
+      // Whether the market list changed, and the variant as stored, come from the mutation itself: probing them first copied every market and
+      // normalised the book twice per message, for an admission estimate that no longer exists.
+      const applied: { marketChanged: boolean; variant: RuntimeBook | null } = { marketChanged: false, variant: null };
       const context = { kind: invalidated ? 'depth-invalidation' : 'depthSnapshot', venue, instrumentId, bookKey: incomingBookKey, sequence: message.sequence };
       const mutate = () => {
-        if (!invalidated) registerDepthMarket(state, message, venue);
+        if (!invalidated) applied.marketChanged = registerDepthMarket(state, message, venue);
         const stored = storeBookVariant(state, instrumentId, invalidationMessage, candidateBook, bookLevelLimit);
+        applied.variant = stored.normalized;
         if (!invalidated) recordProviderSource();
         state.statuses[venue] = invalidated
           ? { ...(state.statuses[venue] || {}), state: 'unavailable', lastError: candidateBook.invalidReason, gaps: (state.statuses[venue]?.gaps || 0) + 1, resyncRequired: true }
@@ -1690,7 +1698,7 @@ export function createLocalServer({
         : runRetainedAdmission(
           // The raw payload includes optional retained fields (for example
           // coverageBounds) that are not safe to reconstruct from the levels.
-          () => retainedAllocationBytes(message, normalizedCandidate, marketProbe?.markets, { instrumentId, bookKey: incomingBookKey, sourceTimestamp: message.sourceTimestamp, receivedAt }, retainedMutationCandidate),
+          () => retainedAllocationBytes(message, applied.variant, { instrumentId, bookKey: incomingBookKey, sourceTimestamp: message.sourceTimestamp, receivedAt }, retainedMutationCandidate),
           context,
           mutate,
           (reservation) => rejectRetainedMutation(venue, reservation, { sourceKey, previousSourceTimestamp }),
@@ -1698,7 +1706,7 @@ export function createLocalServer({
       if (!admission.admitted) return false;
       publishLiquidity(serverReceivedAt);
       publishState({ bookOnly: !invalidated && retainedVariant?.complete === true && retainedVariant.gap !== true
-        && normalizedCandidate.complete === true && normalizedCandidate.gap !== true && !marketChanged });
+        && applied.variant?.complete === true && applied.variant.gap !== true && !applied.marketChanged });
       return true;
     } else if (message.kind === 'depthDelta') {
       const instrumentId = String(message.instrumentId);
