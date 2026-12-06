@@ -74,6 +74,12 @@ export interface TableSpec {
    */
   briefRoom?: boolean;
   /**
+   * Up to how many summary rows a table keeps a geometry-based floor for (stepping down to 1 if shorter): closes rows down to 12 px so the largest
+   * fitting count up to `briefRows` fits with titles, foot and hairline on every frame (including a first hover before any rest frame), independent
+   * of the hovered moment so venue rows never jump. Used by the Open Interest pane (4 in NL/NS, 2 in Net).
+   */
+  briefRows?: number;
+  /**
    * The fewest columns a complete table keeps: those that say something the card says (Funding's APR and premium, Long/Short's shares, Depth's
    * bands and ×), by default all of them. A table whose card's figures are all in its lines (Open Interest, the Liquidity Tracker and Delta, whose
    * card speaks of the total) gives 1: the columns after it are the table's own, and one that goes (the × first) leaves the table complete.
@@ -183,7 +189,7 @@ export function ratioCell(first: number, second: number, p: Pick<Palette, 'bid' 
 }
 
 type Measure = (text: string, bold?: boolean) => number;
-type PlaceSpec = Pick<TableSpec, 'heads' | 'rows' | 'minCols' | 'plateMin' | 'lines' | 'brief' | 'briefs' | 'briefRoom' | 'cardCols'>;
+type PlaceSpec = Pick<TableSpec, 'heads' | 'rows' | 'minCols' | 'plateMin' | 'lines' | 'brief' | 'briefs' | 'briefRoom' | 'briefRows' | 'cardCols'>;
 const fallbacks = (spec: Pick<PlaceSpec, 'brief' | 'briefs'>): readonly (readonly InfoLine[])[] =>
   spec.briefs?.length ? (spec.brief?.length ? [spec.brief, ...spec.briefs] : spec.briefs) : spec.brief?.length ? [spec.brief] : [];
 
@@ -202,9 +208,9 @@ const fallbacks = (spec: Pick<PlaceSpec, 'brief' | 'briefs'>): readonly (readonl
 export function placeTable(measure: Measure, room: TableRoom, spec: PlaceSpec, lift = 0): TablePlace | null {
   const at = rowsIn(measure, room, spec);
   if (!at) return null;
-  const { rowH, titles, foot, cols, left, plate, widths, width, height, framed, under, kept } = at, lines = spec.lines ?? [];
-  // A table that keeps room for its brief stands with at least that room under it, whatever stood at rest (`TableSpec.briefRoom`).
-  const under0 = Math.max(lift, kept ? SEP + rowH : 0);
+  const { rowH, titles, foot, cols, left, plate, widths, width, height, framed, under, keptRows } = at, lines = spec.lines ?? [];
+  // A table that keeps room for its brief(s) stands with at least that room under it, whatever stood at rest (`TableSpec.briefRoom` / `briefRows`).
+  const under0 = Math.max(lift, keptRows > 0 ? SEP + keptRows * rowH : 0);
   const centred = under0 > 0 ? Math.max(0, Math.round(room.h / 2 - (height + under0) / 2)) : Math.round(room.h / 2 - height / 2);
   const y0 = plate && room.plateTop && (room.plateTopX === undefined || left < room.plateTopX) ? Math.max(room.plateTop, centred) : centred;
   const first = y0 + (titles ? rowH : 0), rights: number[] = [];
@@ -230,9 +236,10 @@ export function placeTable(measure: Measure, room: TableRoom, spec: PlaceSpec, l
  * else the height the first fitting brief takes (`restBrief` / `restBriefs`, `TableSpec.brief` / `TableSpec.briefs`), else 0. `PaneTable` works it out
  * at rest only and holds it; `placeTable` takes it as it is.
  */
-export function restLift(measure: Measure, room: TableRoom, spec: PlaceSpec, rest: readonly InfoLine[], restBrief: readonly InfoLine[] = [], restBriefs: readonly (readonly InfoLine[])[] = []): number {
+export function restLift(measure: Measure, room: TableRoom, spec: PlaceSpec, rest: readonly InfoLine[], restBrief: readonly InfoLine[] = [], restBriefs?: readonly (readonly InfoLine[])[]): number {
   const at = rowsIn(measure, room, spec);
-  const alts = restBriefs.length ? (restBrief.length ? [restBrief, ...restBriefs] : restBriefs) : restBrief.length ? [restBrief] : [];
+  const extra = restBriefs ?? spec.briefs ?? [];
+  const alts = extra.length ? (restBrief.length ? [restBrief, ...extra] : extra) : restBrief.length ? [restBrief] : [];
   return at ? liftUnder(at, room, rest, alts) : 0;
 }
 
@@ -284,10 +291,15 @@ function rowsIn(measure: Measure, room: TableRoom, spec: PlaceSpec) {
   }
   // Complete only with the titles over the figures, the foot that says the moment read and the columns that say what the card says.
   const enough = cols >= Math.min(n, Math.max(spec.minCols, spec.cardCols ?? n));
-  let rowH = 0, titles = true, foot = true, kept = false;
-  // Room kept for the brief (`TableSpec.briefRoom`): the titles, the rows, the foot, a hairline and one row more, closed up together where they fit,
-  // and only for a table framed to say it (one that is not says no lines, so its rows would close up for nothing).
-  if (spec.briefRoom && enough) for (const h of ROW_HEIGHTS) if ((k + 3) * h + SEP + 4 <= room.h) { rowH = h; kept = true; break; }
+  let rowH = 0, titles = true, foot = true, keptRows = 0;
+  // Room kept for the brief(s) (`TableSpec.briefRoom` for 1 row; `TableSpec.briefRows` stepping down to 1): titles, rows, foot, hairline and r
+  // summary rows closed up together where they fit, only for a framed table (an unframed one draws no lines).
+  const wantRows = spec.briefRows && spec.briefRows > 0 ? Math.floor(spec.briefRows) : spec.briefRoom ? 1 : 0;
+  if (wantRows > 0 && enough) {
+    keep: for (let r = wantRows; r >= 1; r--) {
+      for (const h of ROW_HEIGHTS) if ((k + 2 + r) * h + SEP + 4 <= room.h) { rowH = h; keptRows = r; break keep; }
+    }
+  }
   if (!rowH) fit: for (const [withTitles, withFoot] of [[true, true], [false, true], [false, false]] as const) {
     for (const h of ROW_HEIGHTS) if ((k + (withTitles ? 1 : 0) + (withFoot ? 1 : 0)) * h + 4 <= room.h) { rowH = h; titles = withTitles; foot = withFoot; break fit; }
   }
@@ -305,7 +317,7 @@ function rowsIn(measure: Measure, room: TableRoom, spec: PlaceSpec) {
     // The first line's hairline is the one over them.
     return { summary, summaryW, summaryH: SEP + summary.length * rowH + summary.filter((row, i) => row.rule && i > 0).length * RULE };
   };
-  return { rowH, titles, foot, cols, left, plate, widths, width: width(cols), height, framed, under, kept: kept && framed };
+  return { rowH, titles, foot, cols, left, plate, widths, width: width(cols), height, framed, under, keptRows: framed ? keptRows : 0 };
 }
 
 /** The heavier face of a canvas font ("11px sans" -> "600 11px sans"), for the card's bold lines. */
