@@ -56,8 +56,16 @@ const align8 = (n: number): number => Math.ceil(n / 8) * 8;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isNonNegInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
-const isArrayBuffer = (v: unknown): v is ArrayBuffer =>
-  v instanceof ArrayBuffer || Object.prototype.toString.call(v) === '[object ArrayBuffer]';
+// Unspoofable cross-realm internal-slot check (ECMA-262 ArrayBuffer.prototype.byteLength throws TypeError for SharedArrayBuffer and non-ArrayBuffers).
+const arrayBufferByteLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!;
+function isArrayBuffer(v: unknown): v is ArrayBuffer {
+  try {
+    arrayBufferByteLength.call(v);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function encodeFrame(header: Record<string, unknown>, parts: Part[]): Uint8Array {
   let offset = 0;
@@ -149,10 +157,7 @@ function asBytes(input: BinaryInput): { buffer: ArrayBuffer; byteOffset: number;
   if (isArrayBuffer(input)) {
     return { buffer: input, byteOffset: 0, byteLength: input.byteLength };
   }
-  if (Object.prototype.toString.call(input) === '[object SharedArrayBuffer]') {
-    throw new TypeError('SharedArrayBuffer is not supported');
-  }
-  throw new TypeError('Expected an ArrayBuffer or ArrayBufferView');
+  throw new TypeError('Expected a non-shared ArrayBuffer or ArrayBufferView');
 }
 
 function open(input: BinaryInput): { header: Record<string, unknown> & { type: string; parts: unknown[] }; part(index: number): TypedPart; finish(): void } {
@@ -245,7 +250,7 @@ export function decodeLt(buffer: BinaryInput): LtFrame {
     if (times.length !== item.windows || values.length !== times.length * LT_FIELDS) throw new Error('Malformed tracker frame');
     for (let k = 0; k < times.length; k++) {
       const t = times[k]!;
-      if (!Number.isFinite(t) || (k > 0 && !(t > times[k - 1]!))) throw new Error('Malformed tracker frame');
+      if (!Number.isFinite(t) || t < from || t >= to || (k > 0 && !(t > times[k - 1]!))) throw new Error('Malformed tracker frame');
     }
     return { id: item.id, times, values };
   });
@@ -262,16 +267,20 @@ export function decodeColumns(buffer: BinaryInput): ColumnsFrame {
     throw new Error('Malformed columns frame');
   }
   const ltBase = raw.length * 3;
+  // Merged queries round the first window start down to a multiple of `stepMs` (`DepthRecorder.query`), while every start stays `< to`.
+  const minTime = Math.floor(from / stepMs) * stepMs;
   const instruments = raw.map((item, i) => {
-    if (!isRecord(item) || typeof item.id !== 'string' || !isFiniteNum(item.step) || !(item.step > 0)) throw new Error('Malformed columns frame');
+    if (!isRecord(item) || typeof item.id !== 'string' || !isFiniteNum(item.step) || item.step < 0) throw new Error('Malformed columns frame');
     const { times, counts, samples, lt: ltPart, at } = item;
     if (!Array.isArray(times) || !Array.isArray(counts) || !Array.isArray(samples)) throw new Error('Malformed columns frame');
     if (counts.length !== times.length || samples.length !== times.length) throw new Error('Malformed columns frame');
+    // An unrecorded market validly carries `step: 0` with empty columns; populated columns require a positive grid step.
+    if (times.length > 0 && !(item.step > 0)) throw new Error('Malformed columns frame');
     let total = 0;
     let prevT = -Infinity;
     for (let k = 0; k < times.length; k++) {
       const t = times[k], c = counts[k], s = samples[k];
-      if (!isFiniteNum(t) || (k > 0 && !(t > prevT)) || !isNonNegInt(c) || !isNonNegInt(s)) throw new Error('Malformed columns frame');
+      if (!isFiniteNum(t) || t < minTime || t >= to || (k > 0 && !(t > prevT)) || !isNonNegInt(c) || !isNonNegInt(s)) throw new Error('Malformed columns frame');
       prevT = t;
       total += c;
     }

@@ -15,9 +15,11 @@
  * The page cannot check a pass's signature (only the server can) and does not need to: it reads the expiry to know when to ask again, and the
  * server decides. A pass the server refuses is dropped and asked for again.
  */
-import { plusApi } from './config.ts';
+import { PLUS_API, bindPassIssuer, isLoopbackOrigin, issuerOriginOf, plusApi, plusStorageName } from './config.ts';
 import { PAID_PREFIX, PlusDbUnavailable, SEED_KEY, SEED_SHAPE, plusDbIfAny, seedIn, type PlusDb } from './plus-db.ts';
 import { withTimeout } from './request-timeout.ts';
+
+const DEFAULT_PLUS_ORIGIN = issuerOriginOf(PLUS_API);
 
 /** Where the membership is kept (`{ v, key, pass, until, ended, why, renews, skew, next }`). */
 export const PLUS_STORE = 'lmf.plus';
@@ -59,6 +61,8 @@ export interface Held {
   skew: number;
   /** No renewal is asked for before this, in any tab that has seen it. */
   next: number;
+  /** Issuing origin when stored for a non-default (loopback) `?plus=` stand-in; omitted for first-party records. */
+  issuer?: string;
 }
 /** What the server grants, as the page reads it. */
 export interface Grant { pass: string; until: number; key?: string; renews?: boolean; now?: number }
@@ -87,11 +91,13 @@ const reason = (value: unknown): string => typeof value === 'string' && /^[a-z_]
 export function readHeld(raw: string | null): Held | null {
   if (!raw) return null;
   try {
-    const o = JSON.parse(raw) as { v?: unknown; key?: unknown; pass?: unknown; until?: unknown; ended?: unknown; why?: unknown; renews?: unknown; skew?: unknown; next?: unknown };
+    const o = JSON.parse(raw) as { v?: unknown; key?: unknown; pass?: unknown; until?: unknown; ended?: unknown; why?: unknown; renews?: unknown; skew?: unknown; next?: unknown; issuer?: unknown };
     if (o.v !== 1 || typeof o.key !== 'string' || o.key.length < 16 || o.key.length > 200) return null;
+    if (o.issuer !== undefined && (typeof o.issuer !== 'string' || issuerOriginOf(o.issuer) !== o.issuer)) return null;
     return {
       key: o.key, pass: typeof o.pass === 'string' && parsePass(o.pass) ? o.pass : '', until: finite(o.until) ? o.until : 0,
       ended: o.ended === true, why: reason(o.why), renews: typeof o.renews === 'boolean' ? o.renews : null, skew: finite(o.skew) ? o.skew : 0, next: finite(o.next) ? o.next : 0,
+      ...(typeof o.issuer === 'string' ? { issuer: o.issuer } : {}),
     };
   } catch { return null; }
 }
@@ -200,7 +206,7 @@ const isQuota = (error: unknown): boolean => error instanceof DOMException && er
 /** `held` with the later pass of `from` (the same key): its pass, end, renewal, clock and wait, and no end of its own any more. */
 const withPass = (held: Held, from: Held): Held => ({ ...held, pass: from.pass, until: from.until, renews: from.renews, skew: from.skew, next: from.next, ended: false, why: '' });
 /** Whether two memberships show the same (what the listeners are told about). */
-const sameHeld = (a: Held | null, b: Held | null): boolean => a?.key === b?.key && a?.pass === b?.pass && a?.until === b?.until && a?.ended === b?.ended && a?.renews === b?.renews && a?.why === b?.why;
+const sameHeld = (a: Held | null, b: Held | null): boolean => a?.key === b?.key && a?.pass === b?.pass && a?.until === b?.until && a?.ended === b?.ended && a?.renews === b?.renews && a?.why === b?.why && a?.issuer === b?.issuer;
 
 /**
  * A renewal's answer applied to the membership `cur` (the key `key`, renewed from the pass `sent`) at `at`, by the rules of the plain renewal:
@@ -214,7 +220,7 @@ function renewed(cur: Held | null, key: string, sent: string, answer: { status: 
     if (newer && expOf(cur.pass) >= expOf(grant.pass)) return null;
     const skew = skewOf(grant.now, at), left = expOf(grant.pass) - (at + skew);
     const wait = left >= RENEW_BEFORE_MS + CLOCK_SLACK_MS ? RETRY_MS : left > 0 ? Math.min(LONG_RETRY_MS, Math.max(SHORT_PASS_RETRY_MS, left / 2)) : LONG_RETRY_MS;
-    return { held: { key, pass: grant.pass, until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew, next: at + wait }, unverified: false };
+    return { held: { key, pass: grant.pass, until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew, next: at + wait, ...(cur.issuer !== undefined ? { issuer: cur.issuer } : {}) }, unverified: false };
   }
   if (answer.status === 403 && errorOf(answer.body) === 'not_active') {
     if (newer) return null;
@@ -273,7 +279,12 @@ export class Plus {
   #renewWanted = false;
   /** The membership commits of this tab, one at a time. */
   #queue: Promise<unknown> = Promise.resolve();
+  /** Initial issuer origin captured when this `Plus` instance started, preventing unstamped credentials from crossing HTTPS issuers. */
+  readonly #boundOrigin: string;
   constructor(private storage: Kept | null = kept(), private post: Post = webPost, private now: () => number = Date.now, private api: () => string = () => plusApi(), options: PlusOptions = {}) {
+    let initial = '';
+    try { initial = issuerOriginOf(this.api()); } catch { initial = ''; }
+    this.#boundOrigin = initial;
     this.#held = this.#read() ?? null;
     this.#seenGen = this.#readGen();
     this.#wasOn = this.#valid(this.now());
@@ -283,16 +294,40 @@ export class Plus {
     this.#mode = this.#db ? 'opening' : this.#marker() ? 'unusable' : 'plain';
     if (this.#db) void this.#reselect();
   }
+  #storeKey(): string { return plusStorageName(PLUS_STORE, this.api()); }
+  #genKey(): string { return plusStorageName(PLUS_GEN_STORE, this.api()); }
+  #markerKey(): string { return plusStorageName(PLUS_IDB_MARKER, this.api()); }
+  #issuerField(apiUrl: string = this.api()): { issuer?: string } {
+    const origin = issuerOriginOf(apiUrl);
+    return origin && isLoopbackOrigin(origin) ? { issuer: origin } : {};
+  }
+  #issuerMatches(held: Held, apiUrl: string = this.api()): boolean {
+    const active = issuerOriginOf(apiUrl);
+    if (!active) return false;
+    if (held.issuer !== undefined) return held.issuer === active;
+    if (isLoopbackOrigin(active)) return false;
+    return this.#boundOrigin === '' || active === this.#boundOrigin;
+  }
+  #bind(held: Held | null, apiUrl: string = this.api()): void {
+    if (!held || !held.pass) return;
+    const active = issuerOriginOf(apiUrl);
+    const origin = held.issuer ?? (isLoopbackOrigin(active) ? DEFAULT_PLUS_ORIGIN : (active || DEFAULT_PLUS_ORIGIN));
+    bindPassIssuer(held.pass, origin);
+  }
+  #activeHeld(apiUrl: string = this.api()): Held | null {
+    const held = this.#held;
+    return held && this.#issuerMatches(held, apiUrl) ? held : null;
+  }
   /** The generation as kept now (this tab's own count where the browser keeps nothing). */
   #readGen(): number {
     if (!this.storage) return this.#memGen;
-    try { const v = Number(this.storage.getItem(PLUS_GEN_STORE) ?? 0); return Number.isSafeInteger(v) && v >= 0 ? v : 0; } catch { return this.#memGen; }
+    try { const v = Number(this.storage.getItem(this.#genKey()) ?? 0); return Number.isSafeInteger(v) && v >= 0 ? v : 0; } catch { return this.#memGen; }
   }
   /** Another key held from now on (taken or removed): a new generation, read by this tab as it writes it. */
   #bumpGen(): void {
     const next = Math.max(this.#readGen(), this.#memGen) + 1;
     this.#memGen = next; this.#seenGen = next;
-    try { this.storage?.setItem(PLUS_GEN_STORE, String(next)); } catch { /* this tab's own count stands */ }
+    try { this.storage?.setItem(this.#genKey(), String(next)); } catch { /* this tab's own count stands */ }
   }
   /**
    * The membership's generation now, read again from where it is kept: what a key sent now is checked against when its answer comes
@@ -300,10 +335,15 @@ export class Plus {
    * seen.
    */
   generation(): number { return this.#mode === 'plain' || !this.#known ? this.#readGen() : this.#known.gen; }
-  /** What is kept: the membership, null for none, undefined when it could not be read (what this tab holds then stands). */
+  /** What is kept: the membership (when bound to the active issuer), null for none, undefined when it could not be read. */
   #read(): Held | null | undefined {
     if (!this.storage) return null;
-    try { return readHeld(this.storage.getItem(PLUS_STORE)); } catch { return undefined; }
+    try {
+      const apiUrl = this.api();
+      const parsed = readHeld(this.storage.getItem(this.#storeKey()));
+      this.#bind(parsed, apiUrl);
+      return parsed && this.#issuerMatches(parsed, apiUrl) ? parsed : null;
+    } catch { return undefined; }
   }
   /**
    * Whether what is held was written where it is kept (false: a browser that will not keep it, the membership lasting as long as this tab; or,
@@ -313,39 +353,42 @@ export class Plus {
     try {
       if (!this.storage) return false;
       if (!newKey && this.#readGen() !== this.#seenGen) { this.reload(); return false; }
-      if (this.#held) this.storage.setItem(PLUS_STORE, JSON.stringify({ v: 1, ...this.#held }));
-      else this.storage.removeItem(PLUS_STORE);
+      const key = this.#storeKey();
+      if (this.#held) this.storage.setItem(key, JSON.stringify({ v: 1, ...this.#held }));
+      else this.storage.removeItem(key);
       return true;
     } catch { return false; }
   }
   #changed(): void { this.#wasOn = this.#valid(this.now()); for (const listener of [...this.#listeners]) listener(); }
   /** Whether the pass held has time to run at `now`, by the server's clock. */
-  #valid(now: number, held: Held | null = this.#held): boolean {
+  #valid(now: number, held: Held | null = this.#activeHeld()): boolean {
     return held !== null && expOf(held.pass) - (now + held.skew) > MARGIN_MS;
   }
 
-  /** The pass to send with a request for a Plus file, or null: no membership here, or its pass has run out. Asking keeps it fresh. */
+  /** The pass to send with a request for a Plus file, or null: no membership here for the active issuer, or its pass has run out. Asking keeps it fresh. */
   pass(now: number = this.now()): string | null {
-    const held = this.#held;
+    const held = this.#activeHeld();
     if (!held) return null;
     if (expOf(held.pass) - (now + held.skew) < RENEW_BEFORE_MS) this.renew();
-    const fresh = this.#held;
-    return fresh && this.#valid(now, fresh) ? fresh.pass : null;
+    const fresh = this.#activeHeld();
+    if (!fresh || !this.#valid(now, fresh)) return null;
+    this.#bind(fresh);
+    return fresh.pass;
   }
   /** Whether Plus is in force in this browser now. */
   get on(): boolean { return this.pass() !== null; }
-  /** Whether a membership was ever set up in this browser (in force or ended). */
-  get known(): boolean { return this.#held !== null; }
+  /** Whether a membership was ever set up in this browser for the active issuer (in force or ended). */
+  get known(): boolean { return this.#activeHeld() !== null; }
   /** Where the membership stands. A pass that ran out is `checking` until the server answers: only the server's refusal is `ended`. */
-  get state(): PlusState { return !this.#held ? 'none' : this.on ? 'on' : this.#held.ended ? 'ended' : 'checking'; }
+  get state(): PlusState { const h = this.#activeHeld(); return !h ? 'none' : this.on ? 'on' : h.ended ? 'ended' : 'checking'; }
   /** Why it ended, as the server said (`replaced`: newer keys pushed this one out), or ''. */
-  get why(): string { return this.#held?.ended ? this.#held.why : ''; }
+  get why(): string { const h = this.#activeHeld(); return h?.ended ? h.why : ''; }
   /** When the paid period ends, as last heard, or null. */
-  get until(): number | null { return this.#held && this.#held.until > 0 ? this.#held.until : null; }
+  get until(): number | null { const h = this.#activeHeld(); return h && h.until > 0 ? h.until : null; }
   /** Whether it renews by itself, as the server last said (null: not said). */
-  get renews(): boolean | null { return this.#held?.renews ?? null; }
+  get renews(): boolean | null { return this.#activeHeld()?.renews ?? null; }
   /** The key, for its owner to copy to another device. */
-  get key(): string | null { return this.#held?.key ?? null; }
+  get key(): string | null { return this.#activeHeld()?.key ?? null; }
   /** Whether a renewal is under way for the key held. */
   get renewing(): boolean { return this.#held !== null && this.#renewing === this.#held.key; }
   /** Whether the last renewal could not reach the server (or found it busy or down): Plus could not be verified, the key may be fine. */
@@ -371,8 +414,9 @@ export class Plus {
   /** A checkout, a restore or a key typed in gave this browser a membership. False when the browser would not keep it (it lasts as long as this tab). */
   accept(grant: GrantIn): boolean {
     if (this.#mode === 'plain' && this.#plainBlocked()) return false;
-    const now = this.now();
-    this.#held = { key: grant.key, pass: parsePass(grant.pass) ? grant.pass : '', until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew: skewOf(grant.now, now), next: 0 };
+    const now = this.now(), apiUrl = this.api();
+    this.#held = { key: grant.key, pass: parsePass(grant.pass) ? grant.pass : '', until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew: skewOf(grant.now, now), next: 0, ...this.#issuerField(apiUrl) };
+    this.#bind(this.#held, apiUrl);
     this.#unverified = false;
     this.#bumpGen();
     const stored = this.#write(true); this.#changed();
@@ -449,7 +493,7 @@ export class Plus {
     if (this.#plainBlocked()) return;
     // What another tab wrote counts first: a frozen tab waking up must not write its old pass over a newer one.
     this.reload();
-    const held = this.#held, now = this.now();
+    const apiUrl = this.api(), held = this.#activeHeld(apiUrl), now = this.now();
     // A wait further off than the longest there is was written by a clock since set back: it does not hold.
     if (!held || this.#renewing === held.key || (now < held.next && held.next - now <= LONG_RETRY_MS)) return;
     // Another tab may have renewed meanwhile: a pass with time to spare is not renewed again.
@@ -457,9 +501,9 @@ export class Plus {
     const key = held.key, sent = held.pass;
     this.#renewing = key;
     this.#held = { ...held, next: now + RETRY_MS }; this.#write();
-    void this.post(`${this.api()}/pass/renew`, { key }).then(answer => {
+    void this.post(`${apiUrl}/pass/renew`, { key }).then(answer => {
       this.reload();
-      const cur = this.#held, at = this.now();
+      const cur = this.#activeHeld(apiUrl), at = this.now();
       if (cur?.key !== key) return;
       // Another tab got a newer pass for this key meanwhile: that answer is the later one.
       const newer = cur.pass !== sent && this.#valid(at, cur);
@@ -470,7 +514,8 @@ export class Plus {
         // A pass that comes already near its end (the last hours of a membership): asked again at half its time left, within five minutes
         // and an hour (a membership paid again meanwhile is seen before the pass runs out); one that comes already run out, in an hour.
         const wait = left >= RENEW_BEFORE_MS + CLOCK_SLACK_MS ? RETRY_MS : left > 0 ? Math.min(LONG_RETRY_MS, Math.max(SHORT_PASS_RETRY_MS, left / 2)) : LONG_RETRY_MS;
-        this.#held = { key, pass: grant.pass, until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew, next: at + wait };
+        this.#held = { key, pass: grant.pass, until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew, next: at + wait, ...(cur.issuer !== undefined ? { issuer: cur.issuer } : {}) };
+        this.#bind(this.#held, apiUrl);
         this.#unverified = false;
         this.#write(); this.#changed(); return;
       }
@@ -519,11 +564,12 @@ export class Plus {
     this.#renewWanted = false;
     queueMicrotask(() => { this.renew(); });
   }
-  #marker(): boolean { try { return this.storage?.getItem(PLUS_IDB_MARKER) === '1'; } catch { return false; } }
+  #marker(): boolean { try { return this.storage?.getItem(this.#markerKey()) === '1'; } catch { return false; } }
   #setMarker(): boolean {
     try {
       if (!this.storage) return false;
-      if (this.storage.getItem(PLUS_IDB_MARKER) !== '1') this.storage.setItem(PLUS_IDB_MARKER, '1');
+      const key = this.#markerKey();
+      if (this.storage.getItem(key) !== '1') this.storage.setItem(key, '1');
       return true;
     } catch { return false; }
   }
@@ -576,8 +622,11 @@ export class Plus {
         await db.tx('readwrite', async kv => {
           if ((await kv.get('member')) === undefined) {
             // Read inside the transaction; a storage that cannot be read throws, and nothing is set (the next load runs it again).
-            const raw = this.storage ? this.storage.getItem(PLUS_STORE) : null, gen = Number(this.storage ? this.storage.getItem(PLUS_GEN_STORE) ?? 0 : 0);
-            await kv.put('member', { gen: Number.isSafeInteger(gen) && gen >= 0 ? gen : 0, held: readHeld(raw) } satisfies StoredMember);
+            const apiUrl = this.api();
+            const raw = this.storage ? this.storage.getItem(this.#storeKey()) : null, gen = Number(this.storage ? this.storage.getItem(this.#genKey()) ?? 0 : 0);
+            const parsed = readHeld(raw);
+            this.#bind(parsed, apiUrl);
+            await kv.put('member', { gen: Number.isSafeInteger(gen) && gen >= 0 ? gen : 0, held: parsed && this.#issuerMatches(parsed, apiUrl) ? parsed : null } satisfies StoredMember);
           }
           await kv.put('migrated', true);
         }, COMMIT_WAIT_MS);
@@ -614,8 +663,11 @@ export class Plus {
    * same key is applied by one commit (the adoption rule, spec 2.3 and 2.4). The mirror is written from what is stored.
    */
   #adopt(stored: StoredMember, seed: string | null): void {
+    const apiUrl = this.api();
+    this.#bind(stored.held, apiUrl);
+    const matching = stored.held && this.#issuerMatches(stored.held, apiUrl) ? stored.held : null;
     this.#known = { seed, gen: stored.gen };
-    this.#writeMirror(stored);
+    this.#writeMirror(matching === stored.held ? stored : { gen: stored.gen, held: null });
     this.#ensureMarker();
     let told = false;
     if (this.#overlay) {
@@ -623,7 +675,7 @@ export class Plus {
       this.#overlay = null; this.#rev++; told = true;
     }
     const was = this.#held;
-    let next = stored.held;
+    let next = matching;
     if (next && was && next.key === was.key) {
       if (this.#memoryPass !== null && was.pass === this.#memoryPass && expOf(was.pass) > expOf(next.pass)) { const memory = was; next = withPass(next, memory); void this.#adoptPass(memory); }
       else this.#memoryPass = null;
@@ -643,8 +695,9 @@ export class Plus {
     if (!this.storage) return;
     try {
       const text = stored.held ? JSON.stringify({ v: 1, ...stored.held }) : null, gen = String(stored.gen);
-      if (this.storage.getItem(PLUS_STORE) !== text) { if (text === null) this.storage.removeItem(PLUS_STORE); else this.storage.setItem(PLUS_STORE, text); }
-      if (this.storage.getItem(PLUS_GEN_STORE) !== gen) this.storage.setItem(PLUS_GEN_STORE, gen);
+      const storeKey = this.#storeKey(), genKey = this.#genKey();
+      if (this.storage.getItem(storeKey) !== text) { if (text === null) this.storage.removeItem(storeKey); else this.storage.setItem(storeKey, text); }
+      if (this.storage.getItem(genKey) !== gen) this.storage.setItem(genKey, gen);
     } catch { /* repaired at the next load or commit */ }
   }
   #ensureMarker(): void { if (this.#db?.state === 'open' && !this.#marker()) this.#setMarker(); }
@@ -658,8 +711,13 @@ export class Plus {
    */
   mirrorChanged(value?: string | null): void {
     if (this.#mode !== 'idb') { this.reload(); return; }
+    const apiUrl = this.api();
     let seen: Held | null = null;
-    try { seen = readHeld(value !== undefined ? value : this.storage?.getItem(PLUS_STORE) ?? null); } catch { seen = null; }
+    try {
+      const parsed = readHeld(value !== undefined ? value : this.storage?.getItem(this.#storeKey()) ?? null);
+      this.#bind(parsed, apiUrl);
+      seen = parsed && this.#issuerMatches(parsed, apiUrl) ? parsed : null;
+    } catch { seen = null; }
     // No candidate (another tab removed the membership, or a value that is not one): the stored membership is read and adopted, so this tab
     // ends holding what is stored (Sol, code review C3-3). A candidate's commit adopts it too, whether it takes the candidate or not.
     if (!seen) { void this.#enqueue(() => this.#refresh()); return; }
@@ -773,8 +831,9 @@ export class Plus {
     this.#changed();
   }
   async #take(cap: Capture, grant: GrantIn, settle: readonly string[]): Promise<Taken> {
-    const now = this.now();
-    const held: Held = { key: grant.key, pass: parsePass(grant.pass) ? grant.pass : '', until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew: skewOf(grant.now, now), next: 0 };
+    const now = this.now(), apiUrl = this.api();
+    const held: Held = { key: grant.key, pass: parsePass(grant.pass) ? grant.pass : '', until: grant.until, ended: false, why: '', renews: grant.renews ?? null, skew: skewOf(grant.now, now), next: 0, ...this.#issuerField(apiUrl) };
+    this.#bind(held, apiUrl);
     const out = await this.#commit({ kind: 'operation', expect: cap.base, rev: cap.rev, change: () => held, settle, grant: held });
     if (out.kind === 'ok') { if (this.#unverified) { this.#unverified = false; this.#changed(); } return 'kept'; }
     if (out.kind === 'stale') return 'stale';
@@ -829,7 +888,7 @@ export class Plus {
    * the storing tabs share; it does not coordinate with them (tests/app-plus-db.test.mts pins the bound).
    */
   async #renewHere(): Promise<void> {
-    const held = this.#held, now = this.now();
+    const apiUrl = this.api(), held = this.#activeHeld(apiUrl), now = this.now();
     if (!held || this.#renewing === held.key || (now < held.next && held.next - now <= LONG_RETRY_MS)) return;
     if (expOf(held.pass) - (now + held.skew) >= RENEW_BEFORE_MS) return;
     const key = held.key, sent = held.pass, stores = this.#stores();
@@ -843,16 +902,17 @@ export class Plus {
         if (reserved.kind === 'failed') this.#memory({ ...held, next: now + RETRY_MS });
       } else this.#memory({ ...held, next: now + RETRY_MS });
       let answer: Awaited<ReturnType<Post>>;
-      try { answer = await this.post(`${this.api()}/pass/renew`, { key }); } catch { if (this.#held?.key === key) this.#verified(true); return; }
+      try { answer = await this.post(`${apiUrl}/pass/renew`, { key }); } catch { if (this.#held?.key === key) this.#verified(true); return; }
       const at = this.now();
       // One step of the queue: stored where this tab stores, else applied in memory at the queue's head (an overlay's key: never beside its
       // Try again).
       let unverified = false;
-      const out = await this.#commit({ kind: 'renewal', expect: null, rev: null, settle: [], local: true, change: cur => { const r = renewed(cur, key, sent, answer, at); if (!r) return NOCHANGE; unverified = r.unverified; return r.held; } });
+      const out = await this.#commit({ kind: 'renewal', expect: null, rev: null, settle: [], local: true, change: cur => { const r = renewed(cur, key, sent, answer, at); if (!r) return NOCHANGE; this.#bind(r.held, apiUrl); unverified = r.unverified; return r.held; } });
       if (out.kind === 'ok' || out.kind === 'local') { this.#verified(unverified); return; }
       if (out.kind === 'stale') return;
-      const r = renewed(this.#held, key, sent, answer, at);
+      const r = renewed(this.#activeHeld(apiUrl), key, sent, answer, at);
       if (r) {
+        this.#bind(r.held, apiUrl);
         // A pass the server gave and this tab could not store: kept, and applied to the store when it opens (or the next commit runs).
         this.#memoryPass = r.held.pass !== '' && r.held.pass !== sent ? r.held.pass : r.held.pass === '' ? null : this.#memoryPass;
         this.#memory(r.held); this.#verified(r.unverified);
@@ -885,28 +945,34 @@ export class Plus {
   }
 }
 
-let channel: (PlusChannel & Pick<BroadcastChannel, 'addEventListener'>) | null | undefined;
-/** The channel the page's tabs tell each other on (`BroadcastChannel('lmf.plus')`: a commit, a payment record), or null where there is none. */
-export function plusChannel(): (PlusChannel & Pick<BroadcastChannel, 'addEventListener'>) | null {
-  if (channel === undefined) { try { channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('lmf.plus') : null; } catch { channel = null; } }
-  return channel;
+const channels = new Map<string, (PlusChannel & Pick<BroadcastChannel, 'addEventListener'>) | null>();
+/** The channel tabs under the same issuer scope tell each other on (isolated per loopback `?plus=` origin), or null where unavailable. */
+export function plusChannel(apiUrl: string = plusApi()): (PlusChannel & Pick<BroadcastChannel, 'addEventListener'>) | null {
+  const name = plusStorageName('lmf.plus', apiUrl);
+  if (!channels.has(name)) {
+    try { channels.set(name, typeof BroadcastChannel === 'function' ? new BroadcastChannel(name) : null); } catch { channels.set(name, null); }
+  }
+  return channels.get(name) ?? null;
 }
 
-let shared: Plus | null = null;
+const sharedByScope = new Map<string, Plus>();
 /**
- * The page's one membership: on the Plus database where the browser has IndexedDB (and then heard on the tabs' channel), else plain. Its
- * first use starts listening for other tabs.
+ * The page's one membership for the active issuer scope (loopback `?plus=` origins are isolated from the first-party
+ * `lmf.plus` / `lmf-plus` store so a local stand-in never receives a stored first-party key or pass).
  */
 export function plus(): Plus {
-  if (shared) return shared;
-  const db = plusDbIfAny(), told = db ? plusChannel() : null;
-  shared = new Plus(kept(), webPost, Date.now, () => plusApi(), { db, channel: told });
-  told?.addEventListener('message', () => { shared?.heard(); });
+  const apiUrl = plusApi(), storeKey = plusStorageName(PLUS_STORE, apiUrl);
+  const existing = sharedByScope.get(storeKey);
+  if (existing) return existing;
+  const db = plusDbIfAny(apiUrl), told = db ? plusChannel(apiUrl) : null;
+  const instance = new Plus(kept(), webPost, Date.now, () => plusApi(), { db, channel: told });
+  sharedByScope.set(storeKey, instance);
+  told?.addEventListener('message', () => { instance.heard(); });
   if (typeof addEventListener === 'function') {
-    addEventListener('storage', event => { if (event.key === PLUS_STORE || event.key === null) shared?.mirrorChanged(event.key === PLUS_STORE ? event.newValue : undefined); });
+    addEventListener('storage', event => { if (event.key === storeKey || event.key === null) instance.mirrorChanged(event.key === storeKey ? event.newValue : undefined); });
     // A tab shown again after a long while may hold a pass that ran out meanwhile; one left open sees its pass run out without a word.
-    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { shared?.reload(); shared?.tick(); } });
-    if (typeof setInterval === 'function') setInterval(() => { shared?.tick(); }, 60_000);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { instance.reload(); instance.tick(); } });
+    if (typeof setInterval === 'function') setInterval(() => { instance.tick(); }, 60_000);
   }
-  return shared;
+  return instance;
 }

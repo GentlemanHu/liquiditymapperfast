@@ -13,6 +13,7 @@ import { KeyLevelHistory, type HistoryTarget } from './keylevels/history.ts';
 import { MAX_LEAD_MS, ON_TIME_MS, clockSetBack, nextAskAt, pageHidden, placeSnapshot } from './liq-schedule.ts';
 import { LIVE_ASK_MS, isLive, liqLevelsUrl, plusUrls } from './liq-url.ts';
 import { isRefusal, linkedWebFetch, type LiqFetch } from './liq-history.ts';
+import { wasUnauthenticated } from './plus/link.ts';
 import { FREE_VIEW, curveOf, ordersFamilyOf, ordersShown, takesBeside, viewKey, type LiqPair, type LiqView } from './liq-view.ts';
 import { plus } from './plus/pass.ts';
 import { FREE_PASS, plusFree } from './plus/config.ts';
@@ -1305,8 +1306,8 @@ export class LiqLevelsSource implements LiqSet {
         // edge's copy): asked again a little later, a few times.
         if (took >= target || ++part.tries >= PLUS_TRIES) { part.doneFor = target; part.tries = 0; } else part.nextAt = at + PLUS_AGAIN_MS;
       } else if (isRefusal(answer)) {
-        // The gate would not take this pass: it is dropped and renewed (`Plus.refused`); the file is asked again with the next one.
-        this.access.refused(pass);
+        // The gate would not take this pass: drop and renew only when the transport actually sent the pass to a trusted target.
+        if (pass !== '' && !wasUnauthenticated(answer)) this.access.refused(pass);
         fail();
         part.nextAt = at + RETRY_MS;
       } else if (which === 'triggersGroups' && (answer.status === 404 || answer.status === 503)) {

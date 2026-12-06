@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DataLink, LINK_EARLY_MS, LINK_FAILED_MS, LINK_LONGEST_MS, LINK_REFUSED_MS, LINK_WAIT_MAX_MS, LINK_WAIT_MIN_MS, isTrustedPlusTarget, linkable, readLink, withLink, type LinkRequest } from '../src/app/plus/link.ts';
-import { DAY_MS, PLUS_API, freeFrom } from '../src/app/plus/config.ts';
+import { DAY_MS, PLUS_API, freeFrom, plusStorageName } from '../src/app/plus/config.ts';
+import { PLUS_STORE, Plus } from '../src/app/plus/pass.ts';
 import { LiqHistory, MAX_DAYS, dayText, isRefusal, webFetch, type LiqAnswer, type LiqFetch } from '../src/app/liq-history.ts';
 import { LiqLevelsSource } from '../src/app/liq-levels.ts';
 import { LIQ_LEVELS_URL } from '../src/app/liq-url.ts';
@@ -174,6 +175,114 @@ test('custom or unpaired levels origins never receive a first-party Plus bearer 
     // Direct webFetch also strips bearer tokens on unpaired origins.
     assert.deepEqual(await webFetch(customUrl, PASS), { status: 200, body: { v: 1 } });
     assert.equal(stub.seen.at(-1)?.auth, null);
+  } finally { stub.restore(); }
+});
+
+test('stored Plus credentials stay isolated by issuer origin across loopback reloads and renewals, links, and reads', async () => {
+  const now = Date.UTC(2026, 10, 21, 9);
+  const makePass = (sub: string, exp: number): string => `v1.${Buffer.from(JSON.stringify({ sub, exp })).toString('base64url')}.sig`;
+  const firstPartyKey = 'k_firstparty_1234567890abcdef';
+  const firstPartyPass = makePass('sub_fp_unique_1', now + 2 * HOUR); // within RENEW_BEFORE_MS to verify renew() won't fire across issuers
+  const localKey = 'k_loopback_abcdef1234567890';
+  const localPass = makePass('sub_local_unique_1', now + 24 * HOUR);
+  const data = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => { data.set(k, v); },
+    removeItem: (k: string) => { data.delete(k); },
+  };
+  const posts: string[] = [];
+  const post = async (url: string) => { posts.push(url); return { status: 500, body: null }; };
+
+  // Store a legacy unstamped first-party membership under default PLUS_API.
+  const fp = new Plus(storage, post, () => now, () => PLUS_API);
+  fp.accept({ key: firstPartyKey, pass: firstPartyPass, until: now + 30 * DAY_MS });
+  assert.ok(data.has(PLUS_STORE));
+  assert.equal(fp.pass(now), firstPartyPass);
+
+  // Reloading the same page origin with ?plus=http://127.0.0.1:8799/v1 sees no membership and sends no renewal.
+  posts.length = 0;
+  const localApi = 'http://127.0.0.1:8799/v1';
+  const local = new Plus(storage, post, () => now, () => localApi);
+  assert.equal(local.known, false);
+  assert.equal(local.key, null);
+  assert.equal(local.pass(now), null);
+  local.renew();
+  await tick();
+  assert.deepEqual(posts, []);
+
+  // Even if an unstamped first-party record is copied into the loopback storage slot, loopback rejects it.
+  const localSlot = plusStorageName(PLUS_STORE, localApi);
+  assert.notEqual(localSlot, PLUS_STORE);
+  data.set(localSlot, data.get(PLUS_STORE)!);
+  local.reload();
+  assert.equal(local.known, false);
+  assert.equal(local.pass(now), null);
+
+  // A membership issued by the loopback stand-in stays isolated to its own port and cannot cross to first-party or another port.
+  local.accept({ key: localKey, pass: localPass, until: now + 30 * DAY_MS });
+  assert.equal(local.pass(now), localPass);
+  assert.equal((JSON.parse(data.get(localSlot)!) as { issuer?: string }).issuer, 'http://127.0.0.1:8799');
+  assert.equal(new Plus(storage, post, () => now, () => 'http://127.0.0.1:8798/v1').pass(now), null);
+  assert.equal(fp.pass(now), firstPartyPass, 'first-party slot stays intact');
+
+  // Even if the already-loaded first-party pass string is passed directly under a paired loopback ?plus= + ?levels=,
+  // DataLink, isTrustedPlusTarget, and withLink refuse to send it to the local issuer or local levels host.
+  const localAsks: string[] = [];
+  const localLink = new DataLink(() => localApi, async url => { localAsks.push(url); return grant(linkOf('l', 'http://127.0.0.1:8790'), now); }, () => now);
+  assert.equal(await localLink.get(firstPartyPass), null);
+  assert.deepEqual(localAsks, []);
+  assert.equal(isTrustedPlusTarget('http://127.0.0.1:8790/v1/plus/btc/triggers.json', localApi, firstPartyPass), false);
+  assert.equal(isTrustedPlusTarget('http://127.0.0.1:8790/v1/plus/btc/triggers.json', localApi, localPass), true);
+
+  // Switching api() dynamically on an existing Plus instance immediately hides the first-party pass and blocks renew().
+  let currentApi = PLUS_API;
+  const dynamic = new Plus(storage, post, () => now, () => currentApi);
+  assert.equal(dynamic.pass(now), firstPartyPass);
+  posts.length = 0;
+  currentApi = localApi;
+  assert.equal(dynamic.pass(now), null);
+  assert.equal(dynamic.known, false);
+  dynamic.renew();
+  await tick();
+  assert.deepEqual(posts, []);
+});
+
+test('an unauthenticated 403 plus_required on an unpaired origin never invalidates a valid Plus pass', async () => {
+  const customLevels = 'https://custom.example/v1/btc/liquidations.json';
+  const refusedCalls: string[] = [];
+  const stub = stubFetch(url => url.endsWith('/liquidation-history.json')
+    ? { status: 200, body: { edges: [1, 2], first: Date.UTC(2026, 9, 1), last: Date.UTC(2026, 10, 21) } }
+    : { status: 403, body: { error: 'plus_required' } });
+  try {
+    const access = { pass: () => PASS, refused: (p: string) => { refusedCalls.push(p); } };
+    const read = withLink(webFetch, new DataLink(() => PLUS_API), { refusal: isRefusal });
+    const src = new LiqLevelsSource(async url => url.includes('hyperliquid') ? [] : freeFile(), () => AS_OF + 45 * MIN, () => customLevels, read, access);
+    const stops: LiqView = { ...FREE_VIEW, liq: false, stops: true };
+    for (let i = 0; i < 3; i++) { src.ensure(BTC, () => {}, stops); await tick(); await tick(); }
+    assert.deepEqual(refusedCalls, [], 'live levels unauthenticated 403 must not clear pass');
+    assert.ok(stub.seen.every(r => r.auth === null), 'no bearer token sent to custom levels host');
+
+    // Direct webFetch refusal on unpaired origin also never calls refused().
+    const srcDirect = new LiqLevelsSource(async url => url.includes('hyperliquid') ? [] : freeFile(), () => AS_OF + 45 * MIN, () => customLevels, webFetch, access);
+    for (let i = 0; i < 3; i++) { srcDirect.ensure(BTC, () => {}, stops); await tick(); await tick(); }
+    assert.deepEqual(refusedCalls, [], 'direct webFetch unauthenticated 403 must not clear pass');
+
+    // LiqHistory day & rollup refusal through the real unauthenticated webRead transport never clears pass.
+    const day = Date.UTC(2026, 10, 1);
+    const now = Date.UTC(2026, 10, 21, 12);
+    const origLoc = (globalThis as { location?: unknown }).location;
+    (globalThis as { location?: { search: string } }).location = { search: '?levels=http://127.0.0.1:8790/v1/btc/liquidations.json' };
+    try {
+      const hist = new LiqHistory(undefined, { freeFrom, ...access });
+      for (let i = 0; i < 3; i++) { hist.ensure(day, day + HOUR, now, () => {}); await tick(); await tick(); }
+      for (let i = 0; i < 3; i++) { hist.ensure(now - (MAX_DAYS + 10) * DAY_MS, now, now, () => {}); await tick(); await tick(); }
+      assert.deepEqual(refusedCalls, [], 'history day & rollup unauthenticated 403 must not clear pass');
+      assert.ok(stub.seen.every(r => r.auth === null), 'no bearer token sent to unpaired loopback host');
+    } finally {
+      if (origLoc === undefined) delete (globalThis as { location?: unknown }).location;
+      else (globalThis as { location?: unknown }).location = origLoc;
+    }
   } finally { stub.restore(); }
 });
 

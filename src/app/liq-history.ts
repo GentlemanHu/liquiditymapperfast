@@ -17,7 +17,8 @@
 import { DUE_EVERY_MS, MAX_LEAD_MS, ON_TIME_MS, clockSetBack, nextAskAt, placeSnapshot } from './liq-schedule.ts';
 import { liqLevelsUrl, plusUrls, type LiqGroup } from './liq-url.ts';
 import { FREE_VIEW, curveOf, ordersFamilyOf, ordersShown, takesBeside, viewKey, type LiqView } from './liq-view.ts';
-import { dataLink, isTrustedPlusTarget, withLink } from './plus/link.ts';
+import { dataLink, isTrustedPlusTarget, markUnauthenticated, wasUnauthenticated, withLink } from './plus/link.ts';
+import { plusApi } from './plus/config.ts';
 
 /**
  * Who may read which days (Plus, `plus/config.ts`): the days from `freeFrom` on are everyone's; an older one is asked for only with a
@@ -50,7 +51,8 @@ export type LiqFetch = (url: string, pass?: string | null) => Promise<LiqAnswer>
 /** A read of the levels service or its gate is given up after this long (a rollup is the largest file, a few MB). */
 const READ_TIMEOUT_MS = 30_000;
 export const webFetch: LiqFetch = async (url, pass) => {
-  const auth = pass && isTrustedPlusTarget(url) ? pass : null;
+  const stripped = !!pass && !isTrustedPlusTarget(url, plusApi(), pass);
+  const auth = pass && !stripped ? pass : null;
   const answer = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(READ_TIMEOUT_MS), ...(auth ? { headers: { authorization: `Bearer ${auth}` } } : {}) });
   const wait = retryAfterSeconds(answer.headers.get('retry-after'), Date.now());
   // The body is taken whole before it is read as JSON: a connection lost or given up while a file comes rejects, as no answer at all, never a
@@ -60,7 +62,8 @@ export const webFetch: LiqFetch = async (url, pass) => {
   try { text = await answer.text(); } catch (error) { if (answer.ok) throw error; text = null; }
   let body: unknown = null;
   if (text !== null) try { body = JSON.parse(text); } catch { /* a body that is not JSON (a 503's plain text) says nothing more than its status */ }
-  return { status: answer.status, body, ...(wait !== undefined ? { retryAfter: wait } : {}) };
+  const result: LiqAnswer = { status: answer.status, body, ...(wait !== undefined ? { retryAfter: wait } : {}) };
+  return stripped && isRefusal(result) ? markUnauthenticated(result) : result;
 };
 /**
  * A `Retry-After` header as seconds from `now` (RFC 9110): delta-seconds, digits alone, or an HTTP date (IMF-fixdate, or the obsolete asctime
@@ -110,7 +113,9 @@ export type LiqGet = (url: string, pass?: string | null) => Promise<unknown>;
 const webRead: LiqGet = async (url, pass) => {
   const answer = await linkedWebFetch(url, pass);
   if (answer.status >= 200 && answer.status < 300) return answer.body;
-  throw Object.assign(new Error(isRefusal(answer) ? LIQ_REFUSED : String(answer.status)), answer.retryAfter !== undefined ? { retryAfter: answer.retryAfter } : {});
+  const refused = isRefusal(answer);
+  const error = Object.assign(new Error(refused ? LIQ_REFUSED : String(answer.status)), answer.retryAfter !== undefined ? { retryAfter: answer.retryAfter } : {});
+  throw refused && (!pass || wasUnauthenticated(answer)) ? markUnauthenticated(error) : error;
 };
 
 const DAY_MS_ = 86_400_000;
@@ -720,7 +725,10 @@ export class LiqHistory {
       // server calls the day a Plus one where the page called it free (a clock that is off, or Plus not on sale here), so it and the days
       // before it are closed for a while; believed for any day before the boundary and near it, since a clock is off by hours or a day. A
       // refusal not believed (a day far inside the free week: the server's fault) waits as long, so it is not asked each minute.
-      if (pass !== null) this.access.refused(pass);
+      if (pass !== null) {
+        if (pass !== '' && !wasUnauthenticated(error)) this.access.refused(pass);
+        else entry.wait = Math.max(entry.wait, now + REFUSAL_HOLDS_MS);
+      }
       else if (family === 'free' && day < this.access.freeFrom(now) + REFUSAL_REACH_MS) {
         this.#refusedBefore = Math.max(this.#refusedBefore, day + DAY_MS); this.#refusedAt = now;
         // A member's page asks again at once, now with the pass (the day counts as a Plus one from here on).
@@ -766,7 +774,11 @@ export class LiqHistory {
       if (typeof wait === 'number' && wait >= 0) entry.wait = now + Math.min(WAIT_MAX_MS, Math.max(WAIT_MIN_MS, wait * 1_000));
       if (missing) entry.wait = Math.max(entry.wait, now + REFUSAL_HOLDS_MS);
       if (entry.at === -Infinity && !entry.unreadable) { entry.unreadable = true; this.version++; changed(); }
-      if (error instanceof Error && error.message === LIQ_REFUSED) { this.access.refused(pass); this.version++; changed(); }
+      if (error instanceof Error && error.message === LIQ_REFUSED) {
+        if (pass !== '' && !wasUnauthenticated(error)) this.access.refused(pass);
+        else entry.wait = Math.max(entry.wait, now + REFUSAL_HOLDS_MS);
+        this.version++; changed();
+      }
     }).finally(() => { entry.busy = false; });
   }
 

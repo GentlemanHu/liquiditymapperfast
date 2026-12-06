@@ -12,7 +12,7 @@
 import { isLoopbackHost } from '../env-url.ts';
 import type { LiqAnswer, LiqFetch } from '../liq-history.ts';
 import { DEFAULT_LIQ_LEVELS_URL } from '../liq-url.ts';
-import { PLUS_API, freeFrom, plusApi } from './config.ts';
+import { PLUS_API, boundPassIssuer, freeFrom, issuerOriginOf, plusApi } from './config.ts';
 import { withTimeout } from './request-timeout.ts';
 
 /**
@@ -95,8 +95,8 @@ const failedWait = (seconds: number | undefined): number =>
  * caller go the old way for a while without asking again; so does a refused pass, for that pass.
  */
 export class DataLink implements LinkSource {
-  /** The link held, and the stretch of this tab's clock it is used in. */
-  #held: (Span & { base: string }) | null = null;
+  /** The link held, the stretch of this tab's clock it is used in, and the issuer origin that granted it. */
+  #held: (Span & { base: string; issuer: string }) | null = null;
   /** The request on its way. */
   #asking: Promise<string | null> | null = null;
   /** No link is asked for in this stretch (a request that failed, a link that ran out on its way, or a link refused again). */
@@ -110,7 +110,11 @@ export class DataLink implements LinkSource {
 
   get(pass: string): Promise<string | null> {
     const now = this.now(), held = this.#held;
-    if (held && inside(held, now)) return Promise.resolve(held.base);
+    let apiOrigin = '';
+    try { apiOrigin = issuerOriginOf(this.api()); } catch { /* handled inside #ask */ }
+    const bound = boundPassIssuer(pass);
+    if (bound !== null && apiOrigin !== '' && bound !== apiOrigin) return Promise.resolve(null);
+    if (held && held.issuer === apiOrigin && inside(held, now)) return Promise.resolve(held.base);
     this.#held = null;
     if (this.#asking) return this.#asking;
     if (inside(this.#quiet, now) || (this.#refused?.pass === pass && inside(this.#refused, now))) return Promise.resolve(null);
@@ -137,8 +141,13 @@ export class DataLink implements LinkSource {
   }
 
   async #ask(pass: string, asked: number): Promise<string | null> {
+    let apiUrl: string;
+    try { apiUrl = this.api(); } catch { this.#quietFor(LINK_FAILED_MS); return null; }
+    const apiOrigin = issuerOriginOf(apiUrl);
+    const bound = boundPassIssuer(pass);
+    if (bound !== null && bound !== apiOrigin) return null;
     let answer: Awaited<ReturnType<LinkRequest>>;
-    try { answer = await this.request(`${this.api()}/link`, pass); } catch { this.#quietFor(LINK_FAILED_MS); return null; }
+    try { answer = await this.request(`${apiUrl}/link`, pass); } catch { this.#quietFor(LINK_FAILED_MS); return null; }
     const at = this.now();
     if (answer.status === 403) { this.#refused = { pass, from: at, until: at + LINK_REFUSED_MS }; return null; }
     const grant = answer.status === 200 ? readLink(answer.body) : null;
@@ -150,7 +159,7 @@ export class DataLink implements LinkSource {
     // One that ran out on its way (a slow answer, or a server whose times are off) is not held: this read goes the old way, and none is asked
     // for a moment, so the reads that follow do not each ask again.
     if (until <= at) { this.#quietFor(LINK_WAIT_MIN_MS); return null; }
-    this.#held = { base: grant.base, from: asked, until };
+    this.#held = { base: grant.base, issuer: apiOrigin, from: asked, until };
     return grant.base;
   }
 }
@@ -189,37 +198,49 @@ const originOf = (base: string): string => { try { return new URL(base).origin; 
 const DEFAULT_LEVELS_ORIGIN = new URL(DEFAULT_LIQ_LEVELS_URL).origin;
 const DEFAULT_PLUS_ORIGIN = new URL(PLUS_API).origin;
 
+const unauthenticatedReads = new WeakSet<object>();
+/** Tag a refusal answer or error produced after the transport stripped a pass so callers never clear a valid membership for it. */
+export function markUnauthenticated<T extends object>(value: T): T { unauthenticatedReads.add(value); return value; }
+/** Whether `value` came from a read whose bearer pass was withheld by the transport. */
+export const wasUnauthenticated = (value: unknown): boolean => typeof value === 'object' && value !== null && unauthenticatedReads.has(value);
+
 /**
- * Whether `url` may receive a Plus bearer pass issued by `issuer`:
+ * Whether `url` may receive a Plus bearer pass issued by `issuer` (and, when `pass` is bound to an origin by `Plus`,
+ * matching that stored issuing origin):
  * - the first-party pair (`DEFAULT_LIQ_LEVELS_URL`'s origin with `PLUS_API`'s origin), both over `https:`, or
- * - a loopback levels stand-in paired with a loopback Plus stand-in (`?levels=` alongside `?plus=`).
- * Reads to unpaired origins (such as a custom `VITE_LIQ_LEVELS_URL` built against the default `PLUS_API`) must be sent
- * unauthenticated so a first-party pass is never leaked to another host.
+ * - a loopback levels stand-in paired with a loopback Plus stand-in (`?levels=` alongside `?plus=`) whose pass was issued by that loopback origin.
+ * Reads to unpaired origins (such as a custom `VITE_LIQ_LEVELS_URL` built against the default `PLUS_API`, or a first-party pass reused under `?plus=`)
+ * are sent unauthenticated so a pass is never leaked across issuers or hosts.
  */
-export function isTrustedPlusTarget(url: string, issuer: string = plusApi()): boolean {
+export function isTrustedPlusTarget(url: string, issuer: string = plusApi(), pass?: string | null): boolean {
   let target: URL, auth: URL;
   try { target = new URL(url); auth = new URL(issuer); } catch { return false; }
   if (target.username !== '' || target.password !== '' || auth.username !== '' || auth.password !== '') return false;
   const http = (u: URL): boolean => u.protocol === 'https:' || u.protocol === 'http:';
   if (!http(target) || !http(auth)) return false;
+  if (pass) {
+    const bound = boundPassIssuer(pass);
+    if (bound !== null && bound !== auth.origin) return false;
+  }
   if (target.protocol === 'https:' && auth.protocol === 'https:' && target.origin === DEFAULT_LEVELS_ORIGIN && auth.origin === DEFAULT_PLUS_ORIGIN) return true;
   return isLoopbackHost(target.hostname) && isLoopbackHost(auth.hostname);
 }
 
-/** How `withLink` tells the gate's refusal (`isRefusal` of `liq-history.ts`), the page's clock, and which target origins may carry the pass. */
-export interface LinkOptions { refusal(answer: LiqAnswer): boolean; now?: () => number; allowPass?: (url: string) => boolean }
+/** How `withLink` tells the gate's refusal (`isRefusal` of `liq-history.ts`), the page's clock, and which targets/passes may authenticate. */
+export interface LinkOptions { refusal(answer: LiqAnswer): boolean; now?: () => number; allowPass?: (url: string, pass: string) => boolean }
 
 /**
  * `read` with a member's Plus files read through the link (`linkable`): fetched from the link with no pass, and the answer given as it is
  * (a file, a 404, a 503, …) unless it is the gate's refusal, or a 403 with no JSON. A refused link (it ran out, or the key behind it changed)
  * is dropped and a new one asked for once; a different one is tried once, and the same one again, or a second refusal, quiets the link for a
  * while. That, no link, a link on another origin than the file's, or one that cannot be reached, reads the file the old way with the pass
- * only when `allowPass(url)` accepts the target origin for the active issuer (`isTrustedPlusTarget`); unpaired origins are read immediately
- * with `pass: null` and ask for no link. A read without a pass is `read` itself, untouched.
+ * only when `allowPass(url, pass)` accepts the target origin for the pass's issuer (`isTrustedPlusTarget`); unpaired origins are read immediately
+ * with `pass: null` (with refusal answers tagged via `markUnauthenticated` so callers never clear a valid pass) and ask for no link.
+ * A read without a pass is `read` itself, untouched.
  */
 export function withLink(read: LiqFetch, link: LinkSource, opts: LinkOptions): LiqFetch {
   const now = opts.now ?? Date.now;
-  const allowPass = opts.allowPass ?? ((url: string) => isTrustedPlusTarget(url));
+  const allowPass = opts.allowPass ?? ((url: string, pass: string) => isTrustedPlusTarget(url, plusApi(), pass));
   const get = async (pass: string): Promise<string | null> => { try { return await link.get(pass); } catch { return null; } };
   /**
    * A read of `rest` through `base`: its answer, `refused` (the gate's refusal, or a 403 whose body is not JSON: a refusal cut short, or a
@@ -247,7 +268,7 @@ export function withLink(read: LiqFetch, link: LinkSource, opts: LinkOptions): L
   };
   return (url, pass) => {
     if (!pass) return read(url, pass);
-    if (!allowPass(url)) return read(url, null);
+    if (!allowPass(url, pass)) return read(url, null).then(answer => opts.refusal(answer) ? markUnauthenticated({ ...answer }) : answer);
     const at = linkable(url, now());
     return at ? viaLink(url, pass, at) : read(url, pass);
   };

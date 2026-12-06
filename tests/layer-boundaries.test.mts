@@ -46,6 +46,10 @@ function extractImports(filePath: string, text: string = fs.readFileSync(filePat
       const lit = first ? literalText(first) : null;
       if (lit !== null) specifiers.push(lit);
       else dynamicErrors.push(`non-literal dynamic import: ${node.getText(sf)}`);
+    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+      const lit = literalText(node.moduleReference.expression);
+      if (lit !== null) specifiers.push(lit);
+      else dynamicErrors.push(`non-literal import=require: ${node.getText(sf)}`);
     } else if (ts.isImportTypeNode(node)) {
       if (ts.isLiteralTypeNode(node.argument) && (ts.isStringLiteral(node.argument.literal) || ts.isNoSubstitutionTemplateLiteral(node.argument.literal))) {
         specifiers.push(node.argument.literal.text);
@@ -101,7 +105,7 @@ function isDeclarationName(node: ts.Identifier): boolean {
   return (
     (ts.isParameter(p) && p.name === node) ||
     (ts.isVariableDeclaration(p) && p.name === node) ||
-    (ts.isBindingElement(p) && p.name === node) ||
+    (ts.isBindingElement(p) && (p.name === node || p.propertyName === node)) ||
     (ts.isPropertyAssignment(p) && p.name === node) ||
     (ts.isPropertySignature(p) && p.name === node) ||
     (ts.isPropertyDeclaration(p) && p.name === node) ||
@@ -159,7 +163,28 @@ function findDomGlobals(program: ts.Program, files: readonly string[], allow: Re
     assert.ok(sf, `missing SourceFile in TS program: ${file}`);
     const rel = path.relative(SRC, file).replace(/\\/g, '/');
 
+    const propertyKeyName = (name: ts.PropertyName): string | null => {
+      if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) return name.text;
+      if (ts.isComputedPropertyName(name) && (ts.isStringLiteral(name.expression) || ts.isNoSubstitutionTemplateLiteral(name.expression))) {
+        return name.expression.text;
+      }
+      return null;
+    };
+
     const visit = (node: ts.Node): void => {
+      if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer && isGlobalRootSymbol(checker, node.initializer)) {
+        for (const el of node.name.elements) {
+          const prop = el.propertyName ? propertyKeyName(el.propertyName) : ts.isIdentifier(el.name) ? el.name.text : null;
+          if (prop && FORBIDDEN_DOM_GLOBALS.has(prop)) recordHit(`${rel}: globalThis.${prop}`);
+        }
+      }
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isObjectLiteralExpression(node.left) && isGlobalRootSymbol(checker, node.right)) {
+        for (const prop of node.left.properties) {
+          const key = ts.isShorthandPropertyAssignment(prop) ? prop.name.text
+            : ts.isPropertyAssignment(prop) ? propertyKeyName(prop.name) : null;
+          if (key && FORBIDDEN_DOM_GLOBALS.has(key)) recordHit(`${rel}: globalThis.${key}`);
+        }
+      }
       if (ts.isPropertyAccessExpression(node) && FORBIDDEN_DOM_GLOBALS.has(node.name.text) && isGlobalRootSymbol(checker, node.expression)) {
         recordHit(`${rel}: globalThis.${node.name.text}`);
         return;
@@ -217,16 +242,17 @@ test('boundary scanner resolves .js -> .ts, flags dynamic imports, catches globa
   const resolved = resolveModule(path.join(SRC, 'app', 'heatmap', 'canvas.ts'), './lut.js');
   assert.equal(resolved ? relFromSrc(resolved) : null, 'app/heatmap/lut.ts');
 
-  // Dynamic template expressions and two-arg import() calls are caught.
+  // Dynamic template expressions, two-arg import(), and TypeScript import = require(...) are caught.
   const dyn = extractImports('virtual.ts', [
+    'import ws = require("ws");',
     'const a = import(`./${name}.ts`);',
     'const b = import("./lut.js", { with: { type: "json" } });',
     'const c = import(`./plain.ts`);',
   ].join('\n'));
-  assert.deepEqual(dyn.specifiers, ['./lut.js', './plain.ts']);
+  assert.deepEqual(dyn.specifiers, ['ws', './lut.js', './plain.ts']);
   assert.equal(dyn.dynamicErrors.length, 1);
 
-  // TypeChecker DOM check distinguishes real globals from local variables and guarded `typeof`.
+  // TypeChecker DOM check distinguishes real globals (including globalThis destructuring) from local variables and guarded `typeof`.
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hlm-dom-check-'));
   try {
     const probe = path.join(tmpDir, 'probe.ts');
@@ -235,13 +261,16 @@ test('boundary scanner resolves .js -> .ts, flags dynamic imports, catches globa
       'export const leak1 = () => window.fetch("https://example.invalid");',
       'export const leak2 = () => (globalThis as { document?: unknown }).document;',
       'export const leak3 = () => globalThis["localStorage"];',
+      'export const leak4 = () => { const { document: d } = globalThis; return d; };',
+      'export const leak5 = () => { let sessionStorage: unknown; ({ sessionStorage } = globalThis); return sessionStorage; };',
     ].join('\n'));
     const program = ts.createProgram([probe], RESOLVE_OPTIONS);
     const { violations } = findDomGlobals(program, [probe]);
-    assert.equal(violations.length, 3, `unexpected violations: ${violations.join(', ')}`);
+    assert.equal(violations.length, 5, `unexpected violations: ${violations.join(', ')}`);
     assert.ok(violations.some(v => v.endsWith(': window')));
-    assert.ok(violations.some(v => v.endsWith(': globalThis.document')));
+    assert.equal(violations.filter(v => v.endsWith(': globalThis.document')).length, 2);
     assert.ok(violations.some(v => v.endsWith(': globalThis.localStorage')));
+    assert.ok(violations.some(v => v.endsWith(': globalThis.sessionStorage')));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

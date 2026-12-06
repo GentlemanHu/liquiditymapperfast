@@ -118,9 +118,23 @@ test('shared encoders and server Buffer wrappers produce identical bytes and rou
   assert.equal(decLt.instruments[0]!.values[0], 4);
   assert.ok(Number.isNaN(decLt.instruments[0]!.values[4]), 'NaN tracker sentinel preserved');
 
-  // Empty answers remain valid (`from === to`, `times: []`).
+  // Empty answers remain valid (`from === to`, `times: []`), including mixed recorded and unrecorded (`step: 0`) markets.
   assert.equal(decodeLt(encodeLt(8, T0, T0, 60_000, 0, true, [{ instrumentId: 'binance:BTCUSDT', windows: { times: [], values: new Float32Array(0) } }])).instruments[0]!.times.length, 0);
-  assert.equal(decodeColumns(encodeColumns([{ instrumentId: 'binance:BTCUSDT', step: 20, columns: [] }], T0, T0, 60_000)).instruments[0]!.times.length, 0);
+  const mixed = decodeColumns(encodeColumns([
+    { instrumentId: 'binance:BTCUSDT', step: 20, columns: [col] },
+    { instrumentId: 'newvenue:BTCUSDT', step: 0, columns: [] },
+  ], T0, T0 + 60_000, 60_000));
+  assert.equal(mixed.instruments.length, 2);
+  assert.equal(mixed.instruments[0]!.step, 20);
+  assert.deepEqual([...mixed.instruments[0]!.bins], [10, 11]);
+  assert.equal(mixed.instruments[1]!.step, 0);
+  assert.equal(mixed.instruments[1]!.times.length, 0);
+
+  // Merged column queries may round the first window start down to a multiple of `stepMs`.
+  const merged = decodeColumns(encodeColumns([
+    { instrumentId: 'binance:BTCUSDT', step: 20, columns: [{ ...col, t: T0 }] },
+  ], T0 + 60_000, T0 + 300_000, 300_000));
+  assert.deepEqual(merged.instruments[0]!.times, [T0]);
 
   const batch = packTape([{ instrumentId: 'binance:BTCUSDT', tradeId: '1', side: 'sell', price: 90_000, usd: 45_000, lo: 89_995, hi: 90_000, t: T0, fills: 1 }], 9);
   const tf = encodeTape(batch);
@@ -145,6 +159,14 @@ test('decoders accept cross-realm ArrayBuffers and reject SharedArrayBuffer inpu
   assert.throws(() => decodeLevels(sab as unknown as ArrayBuffer), TypeError);
   assert.throws(() => decodeLevels(sabView), TypeError);
   assert.throws(() => frameType(sabView), TypeError);
+
+  // Spoofing Symbol.toStringTag or prototype on a SharedArrayBuffer must not bypass the intrinsic ArrayBuffer brand check.
+  Object.defineProperty(sab, Symbol.toStringTag, { value: 'ArrayBuffer', configurable: true });
+  assert.throws(() => decodeLevels(sab as unknown as ArrayBuffer), TypeError);
+  assert.throws(() => decodeLevels(sabView), TypeError);
+  Object.setPrototypeOf(sab, ArrayBuffer.prototype);
+  assert.throws(() => decodeLevels(sab as unknown as ArrayBuffer), TypeError);
+  assert.throws(() => decodeLevels(sabView), TypeError);
 });
 
 test('decoders accept unaligned Uint8Array views without throwing alignment errors', () => {
@@ -267,6 +289,11 @@ test('decodeColumns rejects wrong part kinds, counts mismatch, aliased lt parts,
   assert.throws(() => decodeColumns(mutateHeader(valid, h => { h.from = T0 + 180_000; })), /Malformed columns frame/);
   assert.throws(() => decodeColumns(mutateHeader(valid, h => { (h.instruments as Record<string, unknown>[])[0]!.step = 0; })), /Malformed columns frame/);
 
+  // Negative step on empty instrument, zero step on populated instrument, and out-of-range column starts are rejected.
+  assert.throws(() => decodeColumns(encodeColumns([{ instrumentId: 'x:BTC', step: -1, columns: [] }], T0, T0, 60_000)), /Malformed columns frame/);
+  assert.throws(() => decodeColumns(mutateHeader(valid, h => { (h.instruments as Record<string, unknown>[])[0]!.times = [T0 - 60_000, T0]; })), /Malformed columns frame/);
+  assert.throws(() => decodeColumns(mutateHeader(valid, h => { (h.instruments as Record<string, unknown>[])[0]!.times = [T0, T0 + 120_000]; })), /Malformed columns frame/);
+
   // Descending and duplicate window timestamps are rejected.
   assert.throws(() => decodeColumns(mutateHeader(valid, h => { (h.instruments as Record<string, unknown>[])[0]!.times = [T0 + 60_000, T0]; })), /Malformed columns frame/);
   assert.throws(() => decodeColumns(mutateHeader(valid, h => { (h.instruments as Record<string, unknown>[])[0]!.times = [T0, T0]; })), /Malformed columns frame/);
@@ -314,4 +341,17 @@ test('decodeLt rejects non-object rows, negative windows, bad ranges, and descen
     windows: { times: [NaN], values: new Float32Array(LT_FIELDS) },
   }]);
   assert.throws(() => decodeLt(nonFinite), /Malformed tracker frame/);
+
+  // Window starts must fall strictly inside [from, to) so mergeWindows never duplicates the adjacent window.
+  const atEnd = encodeLt(1, T0, T0 + 60_000, 60_000, 0, true, [{
+    instrumentId: 'binance:BTCUSDT',
+    windows: { times: [T0 + 60_000], values: new Float32Array(LT_FIELDS) },
+  }]);
+  assert.throws(() => decodeLt(atEnd), /Malformed tracker frame/);
+
+  const beforeStart = encodeLt(1, T0, T0 + 60_000, 60_000, 0, true, [{
+    instrumentId: 'binance:BTCUSDT',
+    windows: { times: [T0 - 60_000], values: new Float32Array(LT_FIELDS) },
+  }]);
+  assert.throws(() => decodeLt(beforeStart), /Malformed tracker frame/);
 });

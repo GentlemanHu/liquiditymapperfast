@@ -1,4 +1,4 @@
-import { resolveLoopbackUrl } from '../env-url.ts';
+import { isLoopbackHost, resolveLoopbackUrl } from '../env-url.ts';
 
 /**
  * Plus, the paid tier (2026-11): what the page has to know about it. The page stays free and open source; Plus pays for the servers behind
@@ -76,3 +76,47 @@ function urlFrom(search: string): string {
   const asked = new URLSearchParams(search).get('plus');
   return resolveLoopbackUrl(asked, { stripTrailingSlash: true }) ?? PLUS_API;
 }
+
+/** Normalized `http:` / `https:` origin of `raw` without userinfo, or `''` when malformed. */
+export function issuerOriginOf(raw: string): string {
+  let u: URL;
+  try { u = new URL(raw); } catch { return ''; }
+  if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username !== '' || u.password !== '') return '';
+  return u.origin;
+}
+
+/** Whether `raw` is a valid `http:` / `https:` URL pointing at loopback (`localhost`, `127.0.0.1`, `[::1]`). */
+export function isLoopbackOrigin(raw: string): boolean {
+  let u: URL;
+  try { u = new URL(raw); } catch { return false; }
+  return (u.protocol === 'https:' || u.protocol === 'http:') && u.username === '' && u.password === '' && isLoopbackHost(u.hostname);
+}
+
+/**
+ * Scope a local storage key, IndexedDB name, or `BroadcastChannel` name by loopback issuer origin so a local
+ * `?plus=` stand-in never reads, renews, or overwrites a stored first-party membership (or another local port's).
+ */
+export function plusStorageName(base: string, apiUrl: string = plusApi()): string {
+  const origin = issuerOriginOf(apiUrl);
+  return origin && isLoopbackOrigin(origin) ? `${base}@${origin}` : base;
+}
+
+const passIssuers = new Map<string, string>();
+const MAX_BOUND_PASSES = 512;
+
+/**
+ * Bind `pass` in memory to the issuer origin that produced or stored it so the bearer token cannot be replayed
+ * against a different `?plus=` issuer or unpaired levels origin within the same runtime. First binding wins.
+ */
+export function bindPassIssuer(pass: string, apiUrl: string): void {
+  const origin = issuerOriginOf(apiUrl);
+  if (!pass || !origin || passIssuers.has(pass)) return;
+  if (passIssuers.size >= MAX_BOUND_PASSES) {
+    const oldest = passIssuers.keys().next().value;
+    if (oldest !== undefined) passIssuers.delete(oldest);
+  }
+  passIssuers.set(pass, origin);
+}
+
+/** The issuer origin previously bound to `pass`, or `null` when not recorded by `Plus`. */
+export const boundPassIssuer = (pass: string): string | null => passIssuers.get(pass) ?? null;
