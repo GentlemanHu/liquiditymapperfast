@@ -1,4 +1,4 @@
-import type { Kind } from '../scope.ts';
+import type { Kind } from '../types.ts';
 
 /** One instrument's flow line in a family: spot or perpetual. */
 export interface Lane { id: string; kind: Kind }

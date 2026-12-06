@@ -1,4 +1,4 @@
-import type { CandleRow } from '../store.ts';
+import type { CandleRow } from '../types.ts';
 import type { Palette } from '../theme.ts';
 import type { View } from '../view.ts';
 import type { BarMarks } from './marks.ts';

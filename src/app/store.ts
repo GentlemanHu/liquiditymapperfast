@@ -1,4 +1,5 @@
 import type { LevelsFrame } from './wire.ts';
+import type { CandleRow, LayerLevel, Market, OiBar } from './types.ts';
 import type { OiPart } from './oi-change.ts';
 import type { TimeZone } from './format.ts';
 import { HEAT_STYLES, type HeatStyleId } from './heatmap/lut.ts';
@@ -56,15 +57,7 @@ export type LadderMode = 'aggregated' | 'single' | 'compact';
 export type LadderShow = 'levels' | 'cumulative' | 'both';
 /** Which kind of market the liquidity views draw: spot books, perpetual books, or every enabled venue. */
 export type Scope = 'all' | 'spot' | 'perp';
-export interface Market { id?: string; instrumentId?: string; venue?: string; base?: string; quote?: string; marketType?: string; tickSize?: number; symbol?: string }
-/**
- * [start, open, high, low, close, volume, sourceRows, takerBuys, trades, quoteVolume, quoteBought]: the taker buys only on the candles read with
- * them, where the venue reports them, and the trades and quote volumes (Binance's) only beside them (shared/series.ts `Candle`).
- */
-export type CandleRow = [number, number, number, number, number, number, number?, number?, number?, number?, number?];
-/** [start, open, high, low, close] */
-export type OiBar = [number, number, number, number, number];
-export interface LayerLevel { id: string; side: string; price: number; notionalUsd: number; active?: boolean; amount?: number }
+export type { CandleRow, LayerLevel, Market, OiBar };
 
 /**
  * Which panes are on the first time. No pane under the map is (Karl, 2026-10-17: depth and open interest were, and no extra pane should be):

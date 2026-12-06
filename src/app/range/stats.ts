@@ -8,7 +8,7 @@ import { venueLabel } from '../venues.ts';
 import { clock, price as fmtPrice, spanClock, usd } from '../format.ts';
 import { t, tn } from '../i18n.ts';
 import { MINUTE, type RangeSelection } from './selection.ts';
-import type { CandleRow, OiBar } from '../store.ts';
+import type { CandleRow, OiBar } from '../types.ts';
 import { TIMEFRAMES } from '../../shared/series.ts';
 import { amount, coinsAt, inCoins, signedAmount } from '../units.ts';
 

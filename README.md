@@ -57,6 +57,7 @@ npm run live         # starts the built server again, without building
 
 - The **Guide** inside the page explains every control, and a one-minute **Tour** shows you around on a first visit.
 - [docs/reference.md](docs/reference.md): every feature in detail, for people working on the code.
+- [docs/architecture.md](docs/architecture.md): the standalone data engine, heatmap renderer, script interpreter, examples and self-hosting options, for people building on top.
 - [docs/guides/your-setup.md](docs/guides/your-setup.md): layouts, your own themes, and backups.
 - [docs/coins.md](docs/coins.md), [docs/languages.md](docs/languages.md), [docs/deployment.md](docs/deployment.md) and
   [docs/plus.md](docs/plus.md).

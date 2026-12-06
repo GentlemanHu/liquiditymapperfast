@@ -11,8 +11,8 @@ import type { CoverageAnswer, CoverageMetric } from '../shared/coverage.ts';
 import type { RecoveryReport, RecoveryRequest } from '../shared/engine.ts';
 import type { PriceHistoryAnswer } from '../shared/price-history.ts';
 import type { ColumnsFrame, LevelsFrame, LtFrame } from './wire.ts';
-import type { Bar } from './panes/footprint.ts';
-import type { CandleRow, LayerLevel, Market, OiBar } from './store.ts';
+import type { Bar } from './footprint/types.ts';
+import type { CandleRow, LayerLevel, Market, OiBar } from './types.ts';
 
 /** Everything the page needs once, before the first frame. */
 export interface BootstrapState {
