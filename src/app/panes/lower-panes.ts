@@ -28,7 +28,7 @@ import { bidAskKey, depthBuyLessSell, depthOrderSides, levelsOrderSide, type Dep
 import { curveOf, groupTitle, kindName, levelsDescription, viewKey, type LiqView } from '../liq-view.ts';
 import { closeLevels, levelsOpen, toggleLevels } from '../levels-control.ts';
 import { firstDepthSetup, type DepthSetup } from '../depth-setup.ts';
-import { depthName } from '../depth-copies.ts';
+import { depthName, isDepthPane } from '../depth-copies.ts';
 import { depthUnderSplit, ordersAbsent, readFailed } from '../liq-words.ts';
 import { wrapText } from '../text-fit.ts';
 import { FREE_DAYS, FREE_PASS, freeFrom, plusFree, plusOnSale } from '../plus/config.ts';
@@ -39,8 +39,8 @@ import { el, setHidden } from '../dom.ts';
 import { addTune, settingsIcon, type Tune } from '../pane-tune.ts';
 import { PaneTable, headed, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, tableRowCap, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { isPhone } from '../device.ts';
-import { BandLayer, LitPainter, bandUnder, depthLook, type LitBand } from './depth-look.ts';
-import { depthZoneOn, ringOf, sameZone, type DepthZone } from '../depth-zone.ts';
+import { BandLayer, LitPainter, bandUnder, depthLook, paneLit, type LitBand } from './depth-look.ts';
+import { depthZoneOn, ringOf, stripeRing, zoneAfter, type DepthZone } from '../depth-zone.ts';
 import { lensWeights, logBend, logShare, logValue, moneyAt, warpColumns, type LensSpec } from './depth-lens.ts';
 import { DepthHistory, RANK_FINE_MS, cannotRank, rankAt, rankKind, rankValue, type BandRank, type RankSide } from '../depth-history.ts';
 import { niceTicks } from '../cvd/hero.ts';
@@ -83,6 +83,9 @@ import { HAND_MS, paneFrames, type PaneJob } from './pane-frames.ts';
 const written = new WeakMap<Element, string>();
 export const setHtml = (node: Element | null, html: string): void => { if (!node || written.get(node) === html) return; written.set(node, html); node.innerHTML = html; };
 export const setText = (node: Element | null, text: string): void => { if (!node || written.get(node) === text) return; written.set(node, text); node.textContent = text; };
+
+/** Every time pane on the page (a Depth copy until it is closed), so that one taking another Depth pane's reading lets go of its pin (`takeReading`). */
+const timePanes = new Set<TimePane>();
 
 /** A canvas pane whose x axis is the main chart's time axis. */
 export abstract class TimePane {
@@ -127,7 +130,7 @@ export abstract class TimePane {
     paneFrames.cancel(this.#job);
     if (this.#pinned) this.#unpin();
     this.undrawn();
-    this.#resizer.disconnect(); unsharpen(this.#sharp);
+    this.#resizer.disconnect(); unsharpen(this.#sharp); timePanes.delete(this);
     this.root.remove();
   }
   get #left(): number { return leftGutter(this.store.state); }
@@ -173,6 +176,7 @@ export abstract class TimePane {
     this.#sharp = { resize: () => this.#resize(), paint: () => { if (!this.#covered && this.canvas.getBoundingClientRect().width > 0) this.#prepare(); } };
     sharpens(this.#sharp);
     const source = this.#source = id;
+    timePanes.add(this);
     // A drag across a pane selects a stretch of time for the Range tool while it is armed, or with Ctrl (Cmd on a Mac) held. Otherwise a drag with
     // the main button moves the time axis the panes share with the map, as a finger's does: not from a table's rows it chooses (`ownsPress`), and
     // only once it has gone DRAG_MIN_PX, so a click (a table's row, a Bar stats candle) and a double click (maximize) stay what they were.
@@ -271,7 +275,7 @@ export abstract class TimePane {
   #touchHandlers(): GestureHandlers {
     const pin = (p: Pt): void => {
       if (p.x < 0 || p.x > this.plotW) { this.#unpin(); return; }
-      this.#pinned = p;
+      this.#pinned = p; this.pinChanged();
       const box = this.canvas.getBoundingClientRect(); this.pointer = { x: box.left + this.#left + p.x, y: box.top + p.y };
       this.store.set({ hover: { t: this.view.tOf(p.x, this.plotW), price: null, y: p.y, source: this.#source, touch: true } });
     };
@@ -298,9 +302,22 @@ export abstract class TimePane {
     };
   }
   #unpin(): void {
-    // The pointer the pin set goes with it: left set, a table on a plate stayed over the chart after the finger had let go.
-    this.#pinned = null; this.pointer = null;
+    this.#dropPin();
     if (this.store.state.hover?.touch) this.store.set({ hover: null }); else this.invalidate();
+  }
+  /** Let go of a finger's pin here; the pointer the pin set goes with it (left set, a table on a plate stayed over the chart after the finger had let go). */
+  #dropPin(): void { this.#pinned = null; this.pointer = null; this.pinChanged(); }
+  /**
+   * Take the page's reading for what a finger chose of this pane's own (the Depth pane's row it holds lit, pane-table.ts `holdTap`), as a pin here
+   * takes it, where the reading is one `from` names (another Depth pane's): it goes, and a finger's pin there with it. A pin here stays, and so does
+   * a reading on the map or another kind of pane, which lights no Depth band. One reading among the Depth panes, so one Depth band lit (review of
+   * 74680393: a row tapped in one Depth pane lit beside another pane's pinned band).
+   */
+  protected takeReading(from: (source: string) => boolean): void {
+    const hv = this.store.state.hover;
+    if (!hv || hv.source === this.#source || !from(hv.source)) return;
+    for (const pane of timePanes) if (pane !== this && pane.#source === hv.source && pane.#pinned) pane.#dropPin();
+    this.store.set({ hover: null });
   }
   /**
    * Pin the pointer at `p` (plot coordinates) for what the pane itself answers there (a script's tag, past the plot): no time is pinned, and
@@ -320,6 +337,8 @@ export abstract class TimePane {
   protected ownsPress(_x: number): boolean { return false; }
   /** Whether a tap at `p` (plot coordinates) is the pane's own (a row of its table), rather than one that pins the readout. */
   protected claimTap(_p: Pt): boolean { return false; }
+  /** A finger's pin was set, moved or let go of: what a tap held for the pane itself goes with it (the Depth pane's row, pane-table.ts `holdTap`). */
+  protected pinChanged(): void {}
   /** Header element, the grip target for drag-reordering. */
   get header(): HTMLElement { return this.head; }
   get plotW(): number { return Math.max(1, this.w - gutter(this.store.state)); }
@@ -549,8 +568,11 @@ export class DepthPane extends TimePane {
   /** The pane is too short for a popup drawn on it, so where the table is not drawn what the pointer is over is said in a page element. */
   #card = new HoverCard();
   #lines: InfoLine[] | null = null;
-  /** The bands' figures on the pane (pane-table.ts): a click on a row brings that band forward, or puts it back. */
-  readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn) }, row => this.#clickRow(row));
+  /**
+   * The bands' figures on the pane (pane-table.ts): a click on a row brings that band forward, or puts it back; a row under the pointer lights its
+   * band on the chart and the map as the pointer over that band does (`rowBand`), and a finger's tap holds it so, as a tap on the chart does.
+   */
+  readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn), holdTap: true }, row => this.#clickRow(row));
   /** The bands drawn as terraces (depth-look.ts), cached: a pointer move only copies them. */
   readonly #bandLayer = new BandLayer();
   /** The band under the pointer, lit with its neighbours (depth-look.ts), and the one lit last (kept while the pointer stays near its edges). */
@@ -798,19 +820,25 @@ export class DepthPane extends TimePane {
     const at = this.pointer;
     if (this.#lines && at) this.#card.show(this.#lines, at.x, at.y); else this.#card.hide();
   }
-  protected override undrawn(): void { this.#lines = null; this.#table.clear(); this.#card.hide(); this.#lockAt = null; this.#zone = null; this.#shareZone(null); this.#placeLens(); this.#placeLock(); }
+  protected override undrawn(): void { this.#lines = null; this.#table.clear(); this.#table.release(); this.#card.hide(); this.#lockAt = null; this.#zone = null; this.#shareZone(null); this.#placeLens(); this.#placeLock(); }
   /**
    * Share the band lit here with the map (`depthHover`), which shades where its money lies, or let go of it where this pane shared it: another
-   * Depth pane's is never let go of from here (each pane draws at its own times). The page is told only when the zone changed.
+   * Depth pane's is never let go of from here (each pane draws at its own times). The page is told only when the zone changed (depth-zone.ts `zoneAfter`).
    */
   #shareZone(zone: DepthZone | null): void {
-    const cur = this.store.state.depthHover;
-    if (zone === null ? cur === null || cur.pane !== this.paneSource : cur !== null && sameZone(cur, zone)) return;
-    this.store.set({ depthHover: zone });
+    const next = zoneAfter(this.store.state.depthHover, this.paneSource, zone);
+    if (next !== undefined) this.store.set({ depthHover: next });
   }
   protected override ownsPoint(x: number): boolean { return this.#table.owns(x, this.pointer); }
   protected override ownsPress(x: number): boolean { return this.#table.takesPress(x, this.pointer); }
-  protected override claimTap(p: Pt): boolean { return this.#table.tap(p); }
+  /** A finger's tap on a row: its band brought forward or put back, and the row held lit, which takes another Depth pane's reading (`takeReading`). */
+  protected override claimTap(p: Pt): boolean {
+    if (!this.#table.tap(p)) return false;
+    if (this.#table.pointed) this.takeReading(isDepthPane);
+    return true;
+  }
+  /** A finger's row lit by its tap goes when the finger pins, scrubs or lets go of a reading on the chart. */
+  protected override pinChanged(): void { this.#table.release(); }
   #clickRow(row: number): void { const s = this.#settings(); this.#set({ focus: s.focus === row ? null : row }); }
 
   /**
@@ -1072,10 +1100,33 @@ export class DepthPane extends TimePane {
       }
       ctx.lineWidth = 1;
     }
+    // The table's reading (see above): each band's figures, and what its foot says of them; read before the band lit, which a row of the table
+    // can choose. Pointing at the column that holds now, or past the newest column, reads the books now too: that column is a mean of the minutes in it.
+    const nowX = Math.max(0, Math.min(s.w - 1, Math.floor((newestT - s.t0) / (s.t1 - s.t0) * s.w)));
+    let rows: { r: number; bid: number; ask: number }[], foot: string, readRow: LiqRow | null = null, readTake: LiqRow | null = null, live = false;
+    if (liq) {
+      ({ row: readRow, take: readTake } = liqRead(pointed ? hv!.t : null));
+      rows = s.radii.map((r, j) => ({ r, bid: readRow ? liqFigure(readRow, 'long', j) : NaN, ask: readRow ? liqFigure(readRow, 'short', j) : NaN }));
+      foot = readRow ? t('positions as of {time}', { time: clock(readRow.asOf, true) }) : '';
+    } else {
+      live = !!liveNow && readsBooksNow({ liveAt: liveNow.at, until, t1: s.t1, replay: replaying(), pointer: pointed ? hv!.t : null, nowColumnStart: colT(nowX), pastNewest: readX >= 0 && readX === lastX && !has(under) }).table;
+      rows = s.radii.map((r, j) => ({ r, bid: live ? liveFigure('bid', j) : readX >= 0 ? bid[at(readX, j)]! : NaN, ask: live ? liveFigure('ask', j) : readX >= 0 ? ask[at(readX, j)]! : NaN }));
+      if (live) { readTime = liveNow!.at; if (pointed) this.cursorT = newestT; }
+      foot = Number.isFinite(readTime) ? (pointed && !live ? clock(readTime, true) : `${t('newest')} ${clock(readTime)}`) : '';
+    }
     // The band under the pointer, in this pane, lit with its neighbours and the same band across the price; the table lights its row and its
-    // lines speak of it (Karl, 2026-11-22). Over bare ground, past the newest column or in another pane, nothing is lit.
+    // lines speak of it (Karl, 2026-11-22). Over bare ground, past the newest column or in another pane, nothing is lit. A row of the table under
+    // the pointer, or tapped, lights its band as the pointer over that band would (`rowBand`; Karl, 2026-12-03: "the same effect basically that
+    // happens if you hover over the depth map directly, but from the summary table"), ahead of a reading a finger pinned on the chart, at the
+    // moment the table reads, which the map shades from the column holding it (`litCol`: the pinned one; with no pin, or one past the newest
+    // such as a tap in the empty strip the table stands in, the levels' newest snapshot's, the books now, or the newest column, as the table
+    // reads them there). The mouse is never over both: over the plot no row is lit. One Depth pane on the page lights a band (`paneLit`): a row
+    // lit here goes once the reading is another Depth pane's.
     const overPlot = pointed && hv!.source === this.paneSource && under >= 0 && hv!.y >= 0 && hv!.y <= ph;
-    const lit = this.#lit = overPlot ? bandUnder({ k, top, bid: dBid, ask: dAsk, mid, yOf }, under, hv!.y, this.#lit, ph > 320 ? 3 : 1.5) : null;
+    const { lit, fromRow } = paneLit({ table: this.#table, on: settings.table, own: this.paneSource, hover: hv, rows, top,
+      plot: () => overPlot ? bandUnder({ k, top, bid: dBid, ask: dAsk, mid, yOf }, under, hv!.y, this.#lit, ph > 320 ? 3 : 1.5) : null });
+    this.#lit = lit;
+    const litCol = !fromRow ? under : liq ? (pointed && hv!.t < until ? under : lastX) : live ? nowX : readX;
     if (lit) this.#litPainter.paint(ctx, { look: 'terraces', palette: p, up: upInk, down: downInk, w: s.w, k, top, bid: dBid, ask: dAsk, xs, mid, yOf, pw, ph }, lit, this.dpr);
     // The take profits of the watched band: a dashed line in the text's ink each side (`TAKE_DASH`, their look everywhere), so they read apart
     // from the levels' rings; each dash cased in the page's ground, so it stands out on the bands' fills as well as on the empty plot.
@@ -1140,34 +1191,22 @@ export class DepthPane extends TimePane {
       ctx.globalAlpha = 0.85; ctx.fillStyle = p.bg; ctx.fillRect(8, 4 + below, Math.max(0, ...lines.map(measure)) + 8, 2 + 14 * lines.length);
       ctx.globalAlpha = 1; ctx.fillStyle = p.muted; lines.forEach((line, i) => ctx.fillText(line, 12, 11 + below + 14 * i)); ctx.restore();
     }
-    // The table's reading (see above): each band's figures, and what its foot says of them.
-    let rows: { r: number; bid: number; ask: number }[], foot: string, readRow: LiqRow | null = null, readTake: LiqRow | null = null, live = false;
-    if (liq) {
-      ({ row: readRow, take: readTake } = liqRead(pointed ? hv!.t : null));
-      rows = s.radii.map((r, j) => ({ r, bid: readRow ? liqFigure(readRow, 'long', j) : NaN, ask: readRow ? liqFigure(readRow, 'short', j) : NaN }));
-      foot = readRow ? t('positions as of {time}', { time: clock(readRow.asOf, true) }) : '';
-    } else {
-      // Pointing at the column that holds now, or past the newest column, reads the books now too: that column is a mean of the minutes in it.
-      const nowX = Math.max(0, Math.min(s.w - 1, Math.floor((newestT - s.t0) / (s.t1 - s.t0) * s.w)));
-      live = !!liveNow && readsBooksNow({ liveAt: liveNow.at, until, t1: s.t1, replay: replaying(), pointer: pointed ? hv!.t : null, nowColumnStart: colT(nowX), pastNewest: readX >= 0 && readX === lastX && !has(under) }).table;
-      rows = s.radii.map((r, j) => ({ r, bid: live ? liveFigure('bid', j) : readX >= 0 ? bid[at(readX, j)]! : NaN, ask: live ? liveFigure('ask', j) : readX >= 0 ? ask[at(readX, j)]! : NaN }));
-      if (live) { readTime = liveNow!.at; if (pointed) this.cursorT = newestT; }
-      foot = Number.isFinite(readTime) ? (pointed && !live ? clock(readTime, true) : `${t('newest')} ${clock(readTime)}`) : '';
-    }
     // The lit band, shaded on the map where its money lies (depth-zone.ts): its ring from the band inside it to its own edge, measured from the
     // price its figure was. The order book's on each column's own centre (the books now where the table reads them); the levels' from the read
-    // snapshot's mark out to the bucket edges their figures reach, with the newest snapshot's across the stripe (not in a replay, which has none).
+    // snapshot's mark out to the bucket edges their figures reach, at the time its positions describe, with the ring across the stripe from the
+    // snapshot the stripe draws (`stripeRing`: the live levels, else the history's newest; not in a replay, which has none).
     if (lit && depthZoneOn()) {
       const inkOf = (side: 'up' | 'down'): 'bid' | 'ask' => bidAskKey(side === 'up' ? sides.above : sides.below);
-      const ink = inkOf(lit.side), across = inkOf(lit.side === 'up' ? 'down' : 'up'), m0 = colT(under), m1 = colT(under + 1);
+      const ink = inkOf(lit.side), across = inkOf(lit.side === 'up' ? 'down' : 'up'), m0 = colT(litCol), m1 = colT(litCol + 1);
       const ring = ringOf(s.radii, lit.j, liqHeld ? { edges: liqHeld.edges, idx: liqHeld.idx } : undefined);
       if (ring && liqHeld) {
-        const row = readRow ?? liqHeld.rows[liqHeld.rowAt[under] ?? -1] ?? null, newest = liqRead(null).row;
-        if (row) this.#zone = { pane: this.paneSource, source: 'liq', side: lit.side, ...ring, ink, across, moment: { t0: m0, t1: m1, centre: row.mark }, ribbon: null,
-          now: newest && !replaying() ? { centre: newest.mark, strong: newest === row } : null };
+        const row = readRow ?? liqHeld.rows[liqHeld.rowAt[litCol] ?? -1] ?? null, newest = liqRead(null).row, src = this.hub.liqLevels;
+        const drawn = src.state === 'off' || src.state === 'other-coin' ? null : src.levels;
+        if (row) this.#zone = { pane: this.paneSource, source: 'liq', side: lit.side, ...ring, ink, across, moment: { t0: m0, t1: m1, centre: row.mark, asOf: row.asOf }, ribbon: null,
+          now: replaying() ? null : stripeRing(drawn, newest, row) };
       } else if (ring) {
-        const mids = s.answer.mid ?? null, centre = live && liveNow ? liveNow.mid : mids?.[under] ?? NaN;
-        if (centre > 0) this.#zone = { pane: this.paneSource, source: 'book', side: lit.side, ...ring, ink, across, moment: { t0: m0, t1: m1, centre },
+        const mids = s.answer.mid ?? null, centre = live && liveNow ? liveNow.mid : mids?.[litCol] ?? NaN;
+        if (centre > 0) this.#zone = { pane: this.paneSource, source: 'book', side: lit.side, ...ring, ink, across, moment: { t0: m0, t1: m1, centre, asOf: null },
           ribbon: mids ? { t0: s.t0, t1: s.t1, w: s.w, mid: mids, cut: cutW } : null, now: null };
       }
     }
