@@ -54,7 +54,7 @@ function membership(member: AiMember, reposition: () => void): HTMLElement {
     }
     root.append(
       switchRow(t('Let my AI use my membership'), ent >= DOWNLOADS_ENT ? t('It can then read everything in Plus and download the data files to this computer.') : t('It can then read the history of the liquidation levels, the trader groups, the +PnL positions and older trades.'), on, value => { void member.set(value); }),
-      note(on && member.failed ? t('The recorder did not answer. Update and restart it, then reload this page.') : t('Your login stays in this browser. Your AI\'s access ends at most a day after this page was last open.')));
+      note(on && member.failed ? t('No answer from the recorder yet. If this stays, update it and start it again.') : t('Your login stays in this browser. Your AI\'s access ends at most a day after this page was last open.')));
   };
   draw();
   const stop = member.onChange(() => { if (!root.isConnected) { stop(); return; } const was = root.contains(document.activeElement); draw(); if (was) root.querySelector('input')?.focus(); reposition(); });
@@ -72,7 +72,7 @@ export function buildConnectAi(body: HTMLElement, ctx: ConnectAiContext): void {
     body.append(
       el('p', { class: 'rl-lead', textContent: t('Let an AI app on your computer, such as Claude Code, Codex or Gemini CLI, read what the page records and answer your questions about the market.') }),
       el('p', { class: 'rl-say', textContent: t('It cannot read this website: the page runs inside your browser tab, out of reach of the apps on your computer.') }),
-      el('p', { class: 'rl-say', textContent: t('Your own copy of the page can be read. Its recorder keeps the last 7 days of Bitcoin and has a read-only door for AI apps on your computer; the setup prompt in Run locally ends by offering to connect your AI.') }),
+      el('p', { class: 'rl-say', textContent: t('Your own copy of the page can be read. Its recorder keeps the last 7 days of Bitcoin and has a door for AI apps on your computer; the setup prompt in Run locally ends by offering to connect your AI.') }),
       runLocal(),
       el('div', { class: 'rl-foot' }, guide));
     return;
@@ -105,7 +105,7 @@ export function buildConnectAi(body: HTMLElement, ctx: ConnectAiContext): void {
   }));
 
   body.append(
-    el('p', { class: 'rl-lead', textContent: t('AI apps on this computer, such as Claude Code, Codex or Gemini CLI, can read this recorder: what it covers, the market now, series over the last 7 days and the largest liquidations and orders. Read-only, and only on this computer.') }),
+    el('p', { class: 'rl-lead', textContent: t('AI apps on this computer, such as Claude Code, Codex or Gemini CLI, can read this recorder: what it covers, the market now, series over the last 7 days and the largest liquidations and orders. Only on this computer.') }),
     heading(t('Address')),
     el('div', { class: 'rl-commands rl-line' }, address, copyButton(url, address, say)),
     heading(t('With your AI app')),

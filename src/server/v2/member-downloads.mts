@@ -59,7 +59,8 @@ export class Downloads {
     const now = this.up.now(), yesterday = Math.floor(now / DAY) * DAY - DAY;
     const list = await this.up.hours(coin);
     if (!list?.hours.length) throw new AskError(`nothing is recorded for ${coin}`);
-    let first = list.hours[0]!, last = Math.min(yesterday, Math.floor(list.hours[list.hours.length - 1]! / DAY) * DAY);
+    // The last day that is all there.
+    let first = list.hours[0]!, last = Math.min(yesterday, Math.floor((list.hours[list.hours.length - 1]! + HOUR_MS) / DAY) * DAY - DAY);
     if (!isHourly(set)) {
       const index = readIndex(await this.up.levels('btc/liquidation-history.json', 600_000));
       if (index?.first == null) throw new MemberError('unreachable', 'the levels cannot be read now; try again in a minute');

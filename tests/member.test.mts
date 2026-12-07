@@ -184,6 +184,7 @@ test('a window older than the copy keeps goes to the membership; without one a w
   await tool('get_series').run({ metric: 'liquidations', ...across });
   assert.deepEqual(asked[1], ['get_series', { metric: 'liquidations', from: Date.UTC(2026, 10, 20), to: NOW }]);
   assert.equal(lane('get_series', { hours: 24 }), 'recorder');
+  assert.equal(lane('get_series', { metric: 'open_interest', ...old }), 'recorder');
   assert.equal(lane('get_series', { from: 'nonsense' }), 'recorder');
 });
 

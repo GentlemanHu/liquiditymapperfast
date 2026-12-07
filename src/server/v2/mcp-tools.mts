@@ -318,7 +318,8 @@ export function mcpTools(data: McpData): McpTool[] {
   const hours = dayOfHours(data);
   /** The window, where it begins before what this copy keeps and the membership may answer for it: one that is connected, or all of it is older. */
   const older = (args: Args): { from: number; to: number } | null => {
-    if (!data.member) return null;
+    // Open interest is this copy's alone.
+    if (!data.member || args.metric === 'open_interest') return null;
     try {
       const now = data.now(), edge = now - data.keepMs, to = Math.min(timeOf(args.to, 'to') ?? now, now), asked = timeOf(args.from, 'from') ?? to - (Number(args.hours) > 0 ? Number(args.hours) : 24) * HOUR;
       return asked < edge - HOUR && asked < to && (to <= edge || data.member.status().level >= PLUS_LEVEL) ? { from: asked, to } : null;

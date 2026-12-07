@@ -9,8 +9,8 @@ import type { Plus } from '../plus/pass.ts';
 export const AI_MEMBER_KEY = 'lmf.ai.member';
 /** Where the recorder takes it (`MEMBER_PATH`), relative as the page's other questions are. */
 export const AI_MEMBER_URL = 'api/v2/ai-membership';
-/** How often the page looks: a recorder started again has forgotten the pass. */
-const LOOK_MS = 180_000;
+/** How often the page looks: a recorder started again has forgotten the pass; and how soon where it did not answer (one that is starting reads its recordings first). */
+const LOOK_MS = 180_000, AGAIN_MS = 20_000;
 
 export interface AiMemberState { connected: boolean; level: number; until: number | null }
 const NONE: AiMemberState = { connected: false, level: 0, until: null };
@@ -56,8 +56,8 @@ export class AiMember {
   /** Once the page came from a recorder that takes a membership: look now, whenever the membership changes, and now and then. */
   start(changed: Pick<Plus, 'subscribe'>): void {
     changed.subscribe(() => { void this.sync(); });
-    window.setInterval(() => { void this.sync(); }, LOOK_MS);
-    void this.sync();
+    const look = (): void => { void this.sync().then(() => { window.setTimeout(look, this.failed && this.allowed ? AGAIN_MS : LOOK_MS); }); };
+    look();
   }
 
   /** Bring the recorder to what this browser says; one at a time. `forget`: the person just took it back. */
@@ -74,14 +74,14 @@ export class AiMember {
       if (!this.allowed) this.state = NONE;
       return;
     }
-    if (pass === this.#sent) { await this.#ask('GET'); if (this.state.connected) return; }
+    if (pass === this.#sent) { await this.#ask('GET'); if (this.state.connected || this.failed) return; }
     this.#sent = pass;
     await this.#ask('POST', { pass, until: ends });
     // Switched off while the answer was on its way.
     if (!this.allowed) { this.#sent = ''; await this.#ask('DELETE'); }
   }
   async #ask(method: 'GET' | 'POST' | 'DELETE', body?: unknown): Promise<void> {
-    const answer = await this.#fetch(AI_MEMBER_URL, { method, cache: 'no-store', signal: AbortSignal.timeout(15_000), ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) });
+    const answer = await this.#fetch(AI_MEMBER_URL, { method, cache: 'no-store', signal: AbortSignal.timeout(45_000), ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) });
     const state = answer.ok ? readMemberState(await answer.json()) : null;
     this.failed = state === null;
     this.state = state ?? NONE;

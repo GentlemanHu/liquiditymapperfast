@@ -225,7 +225,7 @@ async function tradeSpan(up: Upstream, args: Args, days: number): Promise<{ from
 
 async function olderSeries(up: Upstream, args: Args): Promise<McpToolResult> {
   const metric = choice(args.metric, 'metric', ['price', 'taker_flow', 'open_interest', 'liquidations'] as const, 'price');
-  if (metric === 'open_interest') throw new AskError('open interest is kept for 7 days here; Inner Circle\'s downloads hold it further back');
+  if (metric === 'open_interest') throw new AskError('open interest is kept for 7 days here');
   const tf = choice(args.timeframe, 'timeframe', Object.keys(TIMEFRAMES), '1h'), tfMs = TIMEFRAMES[tf]!, win = await tradeSpan(up, args, 7);
   let from = Math.floor(win.from / tfMs) * tfMs;
   const to = win.to, cut = Math.ceil((to - from) / tfMs) > MAX_BARS;
