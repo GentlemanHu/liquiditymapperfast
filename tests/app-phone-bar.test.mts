@@ -25,7 +25,7 @@ test('a phone\'s icon keys have no padding, in a selector the bar\'s own rule fo
 // Chrome says once, early, that the page can be installed (0.6 s after the load, the page's code there at 1.4 s: the button never showed).
 test('the page catches Chrome\'s word that it can be installed before its own code arrives, and the Install button takes it', () => {
   const html = fs.readFileSync('src/app/index.html', 'utf8');
-  const early = html.search(/<script>addEventListener\('beforeinstallprompt', function \(e\) \{ e\.preventDefault\(\); window\.__lmfInstall = e; \}\);<\/script>/);
+  const early = html.search(/<script>addEventListener\('beforeinstallprompt', function \(e\) \{ e\.preventDefault\(\); window\.__lmfInstall = e; \}\); addEventListener\('appinstalled', function \(\) \{ window\.__lmfInstall = null; \}\);<\/script>/);
   assert.ok(early > 0 && early < html.indexOf('</head>'), 'in the head, not deferred');
   assert.match(fs.readFileSync('src/app/install.ts', 'utf8'), /pending = \(window as Window & \{ __lmfInstall\?: InstallEvent \}\)\.__lmfInstall \?\? null;/);
 });

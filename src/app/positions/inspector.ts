@@ -14,7 +14,7 @@ import type { Palette } from '../theme.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
 import type { InfoColor, InfoLine } from '../infobox.ts';
 import { tableInk, type TableCell } from '../panes/pane-table.ts';
-import { leadOf, type BlockBar, type Histogram, type Lead } from './model.ts';
+import { UNLABELLED_SAID, leadOf, type BlockBar, type Histogram, type Lead, type SideBar } from './model.ts';
 
 const two = (n: number): string => String(n).padStart(2, '0');
 const hhmm = (t: number): string => { const d = new Date(t); return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
@@ -54,8 +54,12 @@ function notesOf(b: BlockBar): InfoLine[] {
   const note = (text: string): InfoLine => ({ text, color: 'muted', wrap: true });
   return [note(cutoffNote(b)), ...(b.unlabelled > 0 ? [note(t('{n} still open have no group: first seen too late to tell which group they started in.', { n: countText(b.unlabelled) }))] : [])];
 }
-/** The share of a side's positions seen open in a block that were still open, or a dash where none was seen. */
-const heldShare = (s: { seen: number; open: number }): string => s.seen > 0 ? `${Math.round(s.open / s.seen * 100)}%` : '–';
+/**
+ * The share of a side's positions seen open in a block that were still open; a dash where none was seen, or where too many of those open were first
+ * seen too late (`late`: the ones like them that had closed by then were never counted, so the share would read too high). Always as wide as 100%
+ * (figure spaces), so the table over the plot keeps its edge from block to block.
+ */
+const heldShare = (s: SideBar): string => (s.seen > 0 && (s.late ?? 0) < UNLABELLED_SAID * Math.max(1, s.open) ? `${Math.round(s.open / s.seen * 100)}%` : '–').padStart(4, ' ');
 
 /** The pop-up at the pointer for a block. */
 export function blockCard(b: BlockBar): InfoLine[] {
@@ -133,7 +137,7 @@ export class PositionsInspector {
     let left = x1 + gap;
     if (left + w > right) left = x0 - gap - w;
     left = Math.max(plot.x + 8, Math.min(left, right - w));
-    const over = pane.top - h - 8, top = over >= 8 ? over : pane.canvas + 8;
+    const over = pane.top - h - 8, top = over >= 8 ? over : Math.max(8, Math.min(pane.canvas + 8, window.innerHeight - h - 8));
     this.root.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   }
 

@@ -57,6 +57,7 @@ function ledArrowIcon(): HTMLElement | SVGSVGElement {
 
 if (typeof window !== 'undefined') {
   pending = (window as Window & { __lmfInstall?: InstallEvent }).__lmfInstall ?? null;
+  delete (window as Window & { __lmfInstall?: InstallEvent }).__lmfInstall;
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); pending = event as InstallEvent; for (const listener of listeners) listener(); });
   window.addEventListener('appinstalled', () => { pending = null; prompting = false; for (const listener of listeners) listener(); });
 }

@@ -46,7 +46,10 @@ export class PositionsPane extends TimePane {
   readonly #card = new HoverCard();
   readonly #tableBox = el('input', { type: 'checkbox' });
   /** A block's figures on the pane. Its rows are pointed at (lit, with their side on the map) and not pressed. */
-  readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn) }, () => {});
+  readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn), holdTap: true }, () => {});
+  /** Where the table was last drawn (a click on any of it, its lines too, is not one on the blocks under it), and when a finger last tapped a row. */
+  #place: TablePlace | null = null;
+  #tappedAt = -Infinity;
   readonly #title = el('strong', { class: 'pos-title' });
   readonly #legend = el('span', { class: 'readout pos-legend' });
   readonly #seg = el('span', { class: 'pos-groups' });
@@ -63,6 +66,7 @@ export class PositionsPane extends TimePane {
     this.#plusLink.addEventListener('click', () => { togglePlus(this.#plusLink); });
     // The "?" after the title, as every pane has it; the legend gives way first (its own style), the choice and the "?" stay.
     const table = el('label', { class: 'ctl', tip: t('The block\'s figures in a table on the pane: the positions seen open, those still open and the share still open (Held). Point at Longs or Shorts to light that side.') }, this.#tableBox, t('Table'));
+    this.#tableBox.checked = positions.prefs.value.table;
     this.#tableBox.onchange = () => { positions.prefs.set({ table: this.#tableBox.checked }); };
     this.head.append(this.#title, helpButton('positions'), this.#seg, this.#legend, this.#plusLink, table);
     addTune(this.head, [table], t('+PnL positions'), { fold: true });
@@ -75,11 +79,13 @@ export class PositionsPane extends TimePane {
     this.canvas.addEventListener('click', e => {
       if (this.rangeGesture) return;
       const x = e.clientX - this.canvas.getBoundingClientRect().left - leftGutter(this.store.state);
-      if (this.#table.owns(x, { y: e.clientY })) return;
+      if (this.#onTable(x, e.clientY - this.canvas.getBoundingClientRect().top) || performance.now() - this.#tappedAt < 800) return;
       // The pointer read as the hover reads it (TimePane): nothing left of the plot, the plot's right edge over the count axis.
       const hit = x < 0 ? null : blockAt(this.#bars, this.view.tOf(Math.min(x, this.plotW), this.plotW), pageNow());
       this.#pin(hit && hit.start !== this.#pinned ? hit.start : null);
     });
+    // Left of the plot the panes read nothing and ask no pane (TimePane): a row lit a moment before goes dark there too.
+    this.canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'touch' && e.clientX - this.canvas.getBoundingClientRect().left < leftGutter(this.store.state)) this.#table.release(); });
     document.addEventListener('keydown', e => {
       const at = document.activeElement; // a checkbox just ticked keeps the focus and has no use for these keys
       const field = (at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement;
@@ -93,10 +99,22 @@ export class PositionsPane extends TimePane {
     window.setInterval(() => { if (this.positions.shown && document.visibilityState === 'visible') this.invalidate(); }, 60_000);
   }
 
+  /** Whether a point (plot coordinates) is on the table as drawn: its rows, its foot and the lines under them. */
+  #onTable(x: number, y: number): boolean {
+    const at = this.#place;
+    return at !== null && x >= at.left && x <= at.left + Math.max(at.width, at.summaryW) && y >= at.y0 && y <= at.y0 + at.height + at.summaryH;
+  }
   #pin(start: number | null): void { this.#pinned = start; this.invalidate(); }
 
   /** Let go of the inspector and the lit block (the pane is hidden, or covered by a maximized one). */
   protected override undrawn(): void { this.#table.clear(); this.#table.release(); this.#card.hide(); this.#inspector.hide(); this.positions.setActive(null); }
+  protected override pinChanged(): void { this.#table.release(); }
+  /** A finger on Longs or Shorts lights that side until a tap elsewhere, as pointing at it does. */
+  protected override claimTap(p: { x: number; y: number }): boolean {
+    const on = this.#table.tap(p);
+    if (on) { this.#tappedAt = performance.now(); this.invalidate(); }
+    return on;
+  }
   protected override ownsPoint(x: number): boolean {
     const owns = this.#table.owns(x, this.pointer);
     if (owns) this.canvas.style.cursor = ''; // its rows are only pointed at
@@ -133,7 +151,7 @@ export class PositionsPane extends TimePane {
   protected draw(): void {
     const pos = this.positions, prefs = pos.prefs.value;
     this.#header(prefs.group);
-    this.#table.clear();
+    this.#table.clear(); this.#place = null;
     if (this.#tableBox.checked !== prefs.table) this.#tableBox.checked = prefs.table;
     this.#bars = [];
     const noLink = pos.absent !== 'locked' && pos.source.load() !== 'refused';
@@ -173,7 +191,7 @@ export class PositionsPane extends TimePane {
     const hv = this.store.state.hover, hovered = hv && hv.source === 'positions' ? blockAt(bars, hv.t, now) : null;
     const pinned = this.#pinned !== null ? bars.find(b => b.start === this.#pinned) ?? null : null, active = pinned ?? hovered;
     // The table, and the side of it under the pointer (as the last frame placed it): that side is lit here and on the map.
-    const at = this.positions.prefs.value.table ? this.#drawTable(days, pinned, now) : null;
+    const at = this.#place = this.positions.prefs.value.table ? this.#drawTable(days, pinned, now) : null;
     const row = at ? this.#table.hovered : -1, side = row === 0 ? 1 : row === 1 ? -1 : 0;
     const blockPx = pw / Math.max(1, v.t1 - v.t0) * (6 * 3_600_000), gap = Math.max(1, Math.min(5, blockPx * 0.06));
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, h); ctx.clip();
@@ -272,11 +290,11 @@ export class PositionsPane extends TimePane {
   #drawTable(days: ReturnType<Positions['days']>, pinned: BlockBar | null, now: number): TablePlace | null {
     const { ctx, palette: p, view: v } = this, hv = this.store.state.hover, prefs = this.positions.prefs.value;
     const inView = days.flatMap(d => d.bars).filter(b => b.start <= now && b.end > v.t0 && b.start < v.t1), last = inView[inView.length - 1];
-    if (!last) return null;
-    const read = pinned ?? (hv && hv.t < shownEnd(last, now) ? blockAt(inView, hv.t, now) : last), { heads, rows } = blockTable(read, p);
+    if (!last && !pinned) return null;
+    const read = pinned ?? (hv && hv.t < now ? blockAt(inView, hv.t, now) : last ?? null), { heads, rows } = blockTable(read, p);
     const foot = read ? `${blockTime(read)}${pinned ? ` · ${t('pinned')}` : ''}` : t('no data');
     return this.#table.draw(ctx, p, { w: this.w, h: this.h, plotW: this.plotW, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hv }, {
-      heads, rows, minCols: 3, plateMin: 3, cardCols: 3, focus: -1, foot, briefRoom: true, restKey: `${this.store.state.marketId}|${prefs.group}`, ...blockLines(read),
+      heads, rows, minCols: 4, plateMin: 4, cardCols: 4, focus: -1, foot, briefRoom: true, restKey: `${this.store.state.marketId}|${prefs.group}`, ...blockLines(read),
     });
   }
 

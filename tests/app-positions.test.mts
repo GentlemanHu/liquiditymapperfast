@@ -225,9 +225,9 @@ test('nothing opens Plus by itself: the positions\' only openers are the button\
 test('a block\'s bars for each group: the fill is still open, the outline first seen (Everyone\'s with the unlabelled), never under the fill', () => {
   const day = parseDay(dayBody([block(0), block(1, side(cell(10, 3, 8), cell(1, 1, 8), cell(1, 2, 8)), side(cell(0, 0), cell(0, 0), cell(0, 0)))]))!;
   const [all0, all1] = blockBars(day, 'all', false), [p0] = blockBars(day, 'profitable', false), [l0] = blockBars(day, 'losing', true);
-  assert.deepEqual(all0!.long, { seen: 184, open: 140, usd: 140_000 }, 'Everyone: seen 180 and the 4 unlabelled');
+  assert.deepEqual(all0!.long, { seen: 184, open: 140, usd: 140_000, late: 4 }, 'Everyone: seen 180 and the 4 unlabelled');
   assert.deepEqual(all0!.short, { seen: 122, open: 100, usd: 100_000 });
-  assert.deepEqual(all1!.long, { seen: 11, open: 10, usd: 10_000 }, 'seen 3 + 8 unlabelled');
+  assert.deepEqual(all1!.long, { seen: 11, open: 10, usd: 10_000, late: 8 }, 'seen 3 + 8 unlabelled');
   assert.deepEqual(p0!.long, { seen: 60, open: 50, usd: 50_000 }, '+PnL: its own sightings; the unlabelled are in no group');
   assert.equal(l0!.provisional, true); assert.deepEqual(l0!.short, { seen: 77, open: 68, usd: 68_000 });
   assert.equal(all0!.unlabelled, 6); assert.equal(all0!.end - all0!.start, BLOCK_MS);
@@ -1001,13 +1001,15 @@ test('the inspector says a sealed day\'s own snapshot time, and at the rollover 
 
 test('the pane\'s table: a row a side, seen open, still open, held, and in dollars their value; under it who leads, by the book\'s colours', () => {
   const kept = inCoins(), p = PALETTES.dark!, bar: BlockBar = { start: D0, end: D0 + BLOCK_MS, day: '2026-11-30', provisional: false, long: { seen: 1_173, open: 242, usd: 2_000_000 }, short: { seen: 1_253, open: 110, usd: 900_000 }, unlabelled: 0, anchor: { asOf: D0 + DAY_MS + 13 * 60_000, createdAt: 1, fetchedAt: 1 } };
-  const words = (b: BlockBar | null): string[][] => blockTable(b, p).rows.map(r => r.map(c => c.text));
+  const words = (b: BlockBar | null): string[][] => blockTable(b, p).rows.map(r => r.map(c => c.text.trim()));
   try {
     setUnits('coin');
     assert.deepEqual(blockTable(bar, p).heads, ['', 'Seen open', 'Still open', 'Held'], 'no price is kept with the counts: no value in coins');
     assert.deepEqual(words(bar), [['▲ Longs', '1,173', '242', '21%'], ['▼ Shorts', '1,253', '110', '9%']]);
     assert.deepEqual(words(null), [['▲ Longs', '–', '–', '–'], ['▼ Shorts', '–', '–', '–']], 'a moment with no files');
     assert.equal(words({ ...bar, long: { seen: 0, open: 0, usd: 0 } })[0]![3], '–', 'none seen: no share');
+    assert.deepEqual([4, 60].map(late => words({ ...bar, long: { seen: 1_173, open: 242, usd: 1, late } })[0]![3]), ['21%', '–'], 'too many first seen late: those that closed were never counted, so no share');
+    assert.equal(blockTable(bar, p).rows[1]![3]!.text.length, 4, 'as wide as 100%: the table keeps its edge');
     const rows = blockTable(bar, p).rows;
     assert.deepEqual(rows.map(r => r[0]!.color), [tableInk(p.bid, p), tableInk(p.ask, p)]);
     assert.ok(rows.every(r => r.slice(1).every(c => c.color !== p.bid && c.color !== p.ask)), 'a count bought or sold nothing: no side\'s colour');

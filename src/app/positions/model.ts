@@ -13,7 +13,8 @@ export const POSITIONS_GROUPS: readonly PositionsGroup[] = ['profitable', 'losin
 export const DEFAULT_GROUP: PositionsGroup = 'profitable';
 
 /** One side of a block as the pane draws it: the outline (`seen`), the fill (`open`) and the fill's value at the anchor (`usd`). */
-export interface SideBar { seen: number; open: number; usd: number }
+/** `late`: of `open`, those with no first sighting (Everyone's alone; in `seen` too). */
+export interface SideBar { seen: number; open: number; usd: number; late?: number }
 export interface BlockBar {
   start: number; end: number; day: string;
   /** Today's: still open at the latest snapshot, which moves (dashed and lighter). */
@@ -33,7 +34,7 @@ export function blockBars(day: PositionsDay, group: PositionsGroup, provisional:
   const side = (cells: SideCells): SideBar => {
     const c = cells[group];
     const seen = group === 'all' ? c.seen + c.unlabelled : c.seen;
-    return { seen: Math.max(seen, c.open), open: c.open, usd: c.usd };
+    return { seen: Math.max(seen, c.open), open: c.open, usd: c.usd, ...(group === 'all' && c.unlabelled > 0 ? { late: c.unlabelled } : {}) };
   };
   return day.blocks.map(b => ({
     start: b.start, end: b.start + BLOCK_MS, day: day.day, provisional, long: side(b.long), short: side(b.short),
