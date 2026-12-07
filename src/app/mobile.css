@@ -83,11 +83,11 @@ html[data-bar="compact"] .toolbar .plus-btn::after {
 }
 html[data-bar="compact"] .toolbar .plus-btn[data-light="on"] { --plus-light: color-mix(in srgb, var(--ui) 72%, var(--text)); }
 html[data-bar="compact"] .toolbar .plus-btn[data-light="on"]::after { filter: drop-shadow(0 0 2px color-mix(in srgb, var(--ui) 55%, transparent)); }
-html[data-bar="compact"] .toolbar .plus-btn:is([data-light="checking"], :active)::before {
+html[data-bar="compact"] .toolbar .plus-btn:is([data-light="checking"], [data-opening], :active)::before {
   content: ""; position: absolute; z-index: 1; left: calc(50% - 14px); bottom: 6px; width: 28px; height: 3px;
   background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ui) 72%, var(--text)) 0 4px, transparent 4px 6px); animation: plus-run 1.1s linear infinite;
 }
-html[data-bar="compact"] .toolbar .plus-btn:active::before { animation: none; }
+html[data-bar="compact"] .toolbar .plus-btn:active:not([data-opening])::before { animation: none; }
 @keyframes plus-run { 0% { clip-path: inset(0 100% 0 0); } 45% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 0 0 100%); } }
 @media (prefers-reduced-motion: reduce) { html[data-bar="compact"] .toolbar .plus-btn::before { animation: none; } }
 /* A notice lies over the top of the map, as on the desktop's bar: the compact bar keeps its height when one comes or goes, and several lie one

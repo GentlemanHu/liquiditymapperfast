@@ -123,7 +123,9 @@ export async function copyKey(key: string, clipboard: Pick<Clipboard, 'writeText
  * focus goes back to `opener` when it closes. A file that cannot be fetched (a deploy since the tab opened) is said by `lazy`.
  */
 export function seePlus(opener: HTMLElement): void {
-  void lazy(() => import('./sheet-entry.ts')).then(sheet => { sheet?.openSheet(opener); });
+  // While its files come, the phone bar's key runs its light (mobile.css): a press on a slow connection is never answered by nothing.
+  opener.dataset.opening = '';
+  void lazy(() => import('./sheet-entry.ts')).then(sheet => { delete opener.dataset.opening; sheet?.openSheet(opener); });
 }
 
 const LABELS: Record<PopAction, () => string> = {

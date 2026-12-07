@@ -256,7 +256,8 @@ export class LiqPane {
     document.addEventListener('visibilitychange', () => { if (!document.hidden && this.#shown) this.#tick(); });
   }
 
-  setPalette(name: string): void { this.#palette = paletteOf(name); this.invalidate(); }
+  /** Another theme may bring another frame, whose face and edges are wider: the kinds' words are measured again. */
+  setPalette(name: string): void { this.#palette = paletteOf(name); this.#fitWhat(true); this.#fitRow(); this.invalidate(); }
 
   /** The price the ladder was last drawn around (its axis's centre), or null while it draws nothing. */
   get framePrice(): number | null { return this.#frame?.price ?? null; }
