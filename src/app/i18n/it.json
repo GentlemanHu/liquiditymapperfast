@@ -4146,7 +4146,7 @@
  "still open at {time}": "ancora aperte alle {time}",
  "still open at each day's end": "ancora aperte alla fine di ogni giornata",
  "still open at the day's end": "ancora aperte a fine giornata",
- "First seen {when}": "Viste per la prima volta {when}",
+ "First seen {when}": "Viste per la prima volta: {when}",
  "One long.": "Un long.",
  "Only longs: {n} positions.": {
   "many": "Solo long: {n} posizioni.",
