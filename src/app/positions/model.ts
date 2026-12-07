@@ -132,10 +132,10 @@ const stepOf = (r: number): number => Math.min(R_SPAN, Math.max(0, Math.floor(r 
 /**
  * The dots of `sets` a plot draws: those of `group` whose time lies inside the plot widened by `margin` pixels each side (found by binary
  * search in each set's time order, so a long history costs only what is in view) and, within `from` to `to` when given (a block), whose price
- * lies inside the plot widened the same way, of one `side` alone when given and `only` those asked for (a set's number and a dot's place in it); each at its place and size (`dotRadius`). Past `mergeAbove` of them, those of one side and size
+ * lies inside the plot widened the same way, of one `side` alone when given and `only` those asked for (a day's dots and a dot's place in them); each at its place and size (`dotRadius`). Past `mergeAbove` of them, those of one side and size
  * step on one pixel are merged (at their mean place, the step's largest size, and their count), found with a table of the dots' keys.
  */
-export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: PositionsGroup; from?: number; to?: number; side?: 1 | -1; only?: (set: number, i: number) => boolean; mergeAbove?: number }): Placed {
+export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: PositionsGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number }): Placed {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return placed(0);
   const margin = Math.max(0, o.margin);
@@ -146,7 +146,7 @@ export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margi
   let n = 0;
   sets.forEach((d, s) => {
     for (let i = spans[s]![0], end = spans[s]![1]; i < end; i++) {
-      if (!dotShown(d.group[i]!, o.group) || (o.side !== undefined && d.side[i]! > 0 !== o.side > 0) || (o.only && !o.only(s, i))) continue;
+      if (!dotShown(d.group[i]!, o.group) || (o.side !== undefined && d.side[i]! > 0 !== o.side > 0) || (o.only && !o.only(d, i))) continue;
       const py = (1 - (d.price[i]! - m.p0) / spanP) * m.ph;
       if (!(py >= -margin && py <= m.ph + margin)) continue;
       x[n] = (d.t[i]! - m.t0) / spanT * m.pw; y[n] = py; r[n] = dotRadius(d.usd[i]!); side[n] = d.side[i]! > 0 ? 1 : -1; count[n] = 1;
@@ -180,6 +180,18 @@ export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margi
     sorted.x[j] = x[i]!; sorted.y[j] = y[i]!; sorted.r[j] = r[i]!; sorted.side[j] = side[i]!; sorted.count[j] = count[i]!;
   }
   return sorted;
+}
+/** Dots named one by one, as `placeDots` places them, in the order given (the largest first): what the Range panel lights one after another. */
+export function placePicked(items: readonly { dots: PositionsDots; i: number }[], m: PlotMap, margin: number): Placed {
+  const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
+  if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return placed(0);
+  const out = { ...placed(items.length), n: 0 };
+  for (const { dots: d, i } of items) {
+    const x = (d.t[i]! - m.t0) / spanT * m.pw, y = (1 - (d.price[i]! - m.p0) / spanP) * m.ph, n = out.n;
+    if (!(x >= -margin && x <= m.pw + margin && y >= -margin && y <= m.ph + margin)) continue;
+    out.x[n] = x; out.y[n] = y; out.r[n] = dotRadius(d.usd[i]!); out.side[n] = d.side[i]! > 0 ? 1 : -1; out.count[n] = 1; out.n++;
+  }
+  return out;
 }
 const placed = (n: number): Placed => ({ n, x: new Float32Array(n), y: new Float32Array(n), r: new Float32Array(n), side: new Int8Array(n), count: new Uint32Array(n) });
 

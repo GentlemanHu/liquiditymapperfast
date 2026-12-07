@@ -21,8 +21,8 @@ import { UNLABELLED_SAID, dotShown, lowerBound, type BlockBar, type PositionsGro
 
 /** A selection's time and, for a box, its prices. */
 export interface RangeSpan { t0: number; t1: number; p0: number | null; p1: number | null }
-/** One position of the selection: which set it is of and its place there, its side, its value in the selection's unit and its average entry. */
-export interface Picked { set: number; i: number; side: 1 | -1; value: number; price: number }
+/** One position of the selection: the dots it is of and its place there, its side, its value in the selection's unit and its average entry. */
+export interface Picked { dots: PositionsDots; i: number; side: 1 | -1; value: number; price: number }
 export interface SideSum { n: number; value: number }
 /** A side's average entry (by value), and the share of its value on the good side of its own day's close: longs below it, shorts above (null where a close is not known). */
 export interface EntrySum { average: number; ahead: number | null }
@@ -64,53 +64,93 @@ export function positionsSum(src: RangeSource, span: RangeSpan): PositionsSum {
   const closes = new Map(touched.map(({ d, set }) => [set, src.closeOf(d.anchor.asOf)] as const)), known = touched.length > 0 && touched.every(({ set }) => (closes.get(set) ?? 0) > 0);
   const unit: 'usd' | 'coin' = src.coins && known ? 'coin' : 'usd';
   const long: SideSum = { n: 0, value: 0 }, short: SideSum = { n: 0, value: 0 }, profitable = { long: 0, short: 0 }, losing = { long: 0, short: 0 };
-  const picked: Picked[] = [];
+  let room = 0;
+  const reach = touched.map(({ d }) => { const from = lowerBound(d.t, d.n, span.t0), to = Math.max(from, lowerBound(d.t, d.n, span.t1)); room += to - from; return [from, to] as const; });
+  const c: Columns = { n: 0, set: new Uint16Array(room), i: new Uint32Array(room), side: new Int8Array(room), value: new Float64Array(room), price: new Float64Array(room) };
   const sums = [1, -1].map(() => ({ weight: 0, entry: 0, ahead: 0 })) as [Sum, Sum];
-  for (const { d, set } of touched) {
+  touched.forEach(({ d, set }, at) => {
     const close = closes.get(set) ?? null, per = unit === 'coin' ? close! : 1;
-    for (let i = lowerBound(d.t, d.n, span.t0); i < d.n && d.t[i]! < span.t1; i++) {
-      if (!inSpan(d, i, span)) continue;
+    for (let i = reach[at]![0], end = reach[at]![1]; i < end; i++) {
+      if (box && !(d.price[i]! >= span.p0! && d.price[i]! < span.p1!)) continue;
       const side: 1 | -1 = d.side[i]! > 0 ? 1 : -1, value = d.usd[i]! / per, code = d.group[i]!;
       const g = code === DOT_GROUP.profitable ? profitable : code === DOT_GROUP.losing ? losing : null;
       if (g) g[side > 0 ? 'long' : 'short'] += value;
       if (!dotShown(code, group)) continue;
-      const at = side > 0 ? long : short, sum = sums[side > 0 ? 0 : 1], entry = d.price[i]!;
-      at.n++; at.value += value;
+      const whole = side > 0 ? long : short, sum = sums[side > 0 ? 0 : 1], entry = d.price[i]!;
+      whole.n++; whole.value += value;
       sum.weight += value; sum.entry += value * entry;
       if (close !== null && (side > 0 ? entry < close : entry > close)) sum.ahead += value;
-      picked.push({ set, i, side, value, price: entry });
+      c.set[c.n] = set; c.i[c.n] = i; c.side[c.n] = side; c.value[c.n] = value; c.price[c.n] = entry; c.n++;
     }
-  }
+  });
   const total = long.value + short.value;
   const entryOf = (s: Sum): EntrySum | null => s.weight > 0 ? { average: s.entry / s.weight, ahead: known ? s.ahead / s.weight : null } : null;
   return {
-    span, group, unit, n: picked.length, long, short,
-    largest: largestOf(picked, total), profitable, losing,
-    entries: picked.length ? { ...entryRows(picked), long: entryOf(sums[0]), short: entryOf(sums[1]), close: touched.length === 1 ? closes.get(touched[0]!.set) ?? null : null } : null,
+    span, group, unit, n: c.n, long, short,
+    largest: largestOf(c, total, sets), profitable, losing,
+    entries: c.n ? { ...entryRows(c, total), long: entryOf(sums[0]), short: entryOf(sums[1]), close: touched.length === 1 ? closes.get(touched[0]!.set) ?? null : null } : null,
     held: box ? null : heldOf(src.bars, span, long.n, short.n),
     days: touched.length, today: todayOf(src.bars, span),
   };
 }
 interface Sum { weight: number; entry: number; ahead: number }
 
-/** The fewest positions, largest first, that hold at least half of `total`. Of equal ones, the earlier. */
-function largestOf(picked: readonly Picked[], total: number): PositionsSum['largest'] {
-  if (picked.length < LARGEST_FROM || !(total > 0)) return null;
-  const sorted = [...picked].sort((a, b) => b.value - a.value || a.set - b.set || a.i - b.i), positions: Picked[] = [];
+/** The counted positions as columns (half a year holds over a million: an object each, and sorting them all twice, took seconds), in the sets' order. */
+interface Columns { n: number; set: Uint16Array; i: Uint32Array; side: Int8Array; value: Float64Array; price: Float64Array }
+
+/**
+ * The fewest positions, largest first, that hold at least half of `total`. Of equal ones, the earlier. The values are counted into steps of size
+ * first, so only those of the steps that reach the half are put in order.
+ */
+const SIZE_STEPS = 512;
+function largestOf(c: Columns, total: number, sets: readonly PositionsDots[]): PositionsSum['largest'] {
+  if (c.n < LARGEST_FROM || !(total > 0)) return null;
+  let most = 0;
+  for (let k = 0; k < c.n; k++) if (c.value[k]! > most) most = c.value[k]!;
+  // Sixteen steps to each halving of the size, from the largest down.
+  const step = new Uint16Array(c.n), held = new Float64Array(SIZE_STEPS);
+  for (let k = 0; k < c.n; k++) { const s = Math.min(SIZE_STEPS - 1, Math.floor(16 * Math.log2(most / c.value[k]!))); step[k] = s; held[s]! += c.value[k]!; }
+  let last = 0;
+  for (let run = held[0]!; run < total / 2 && last < SIZE_STEPS - 1;) run += held[++last]!;
+  // One step more: the steps' sums were rounded on their own.
+  const near: number[] = [];
+  for (let k = 0; k < c.n; k++) if (step[k]! <= last + 1) near.push(k);
+  near.sort((a, b) => c.value[b]! - c.value[a]! || a - b);
+  const positions: Picked[] = [];
   let sum = 0, long = 0, short = 0;
-  for (const p of sorted) { positions.push(p); sum += p.value; if (p.side > 0) long++; else short++; if (sum >= total / 2) break; }
+  for (const k of near) {
+    const side = c.side[k]! > 0 ? 1 : -1, value = c.value[k]!;
+    positions.push({ dots: sets[c.set[k]!]!, i: c.i[k]!, side, value, price: c.price[k]! });
+    sum += value; if (side > 0) long++; else short++;
+    if (sum >= total / 2) break;
+  }
   return { positions, share: sum / total, long, short };
 }
 
+/** The price under which `share` of the value lies: the prices counted into steps, then those of the one step it falls in put in order. */
+const PRICE_STEPS = 2_048;
+function priceAt(c: Columns, total: number, share: number, least: number, most: number): number {
+  if (!(most > least)) return least;
+  const of = (k: number): number => Math.min(PRICE_STEPS - 1, Math.floor((c.price[k]! - least) / (most - least) * PRICE_STEPS)), held = new Float64Array(PRICE_STEPS);
+  for (let k = 0; k < c.n; k++) held[of(k)]! += c.value[k]!;
+  let run = 0, at = 0;
+  while (at < PRICE_STEPS - 1 && run + held[at]! < total * share) run += held[at++]!;
+  const inside: number[] = [];
+  for (let k = 0; k < c.n; k++) if (of(k) === at) inside.push(k);
+  inside.sort((a, b) => c.price[a]! - c.price[b]!);
+  for (const k of inside) { run += c.value[k]!; if (run >= total * share) return c.price[k]!; }
+  return inside.length ? c.price[inside[inside.length - 1]!]! : most;
+}
+
 /** The average entries in `ENTRY_ROWS` rows of price, by value: from where 2 % of the value lies below to where 2 % lies above, so a stray entry far off does not squeeze the rest into one row. */
-function entryRows(picked: readonly Picked[]): { rows: EntryRow[]; max: number } {
-  const sorted = [...picked].sort((a, b) => a.price - b.price), total = sorted.reduce((s, p) => s + p.value, 0);
-  const at = (share: number): number => { let run = 0; for (const p of sorted) { run += p.value; if (run >= total * share) return p.price; } return sorted[sorted.length - 1]!.price; };
-  let lo = total > 0 ? at(0.02) : sorted[0]!.price, hi = total > 0 ? at(0.98) : sorted[sorted.length - 1]!.price;
+function entryRows(c: Columns, total: number): { rows: EntryRow[]; max: number } {
+  let least = Infinity, most = -Infinity;
+  for (let k = 0; k < c.n; k++) { const p = c.price[k]!; if (p < least) least = p; if (p > most) most = p; }
+  let lo = total > 0 ? priceAt(c, total, 0.02, least, most) : least, hi = total > 0 ? priceAt(c, total, 0.98, least, most) : most;
   const pad = Math.max((hi - lo) * 0.04, (lo + hi) / 2 * 0.0003);
   lo -= pad; hi += pad;
   const step = (hi - lo) / ENTRY_ROWS, rows: EntryRow[] = Array.from({ length: ENTRY_ROWS }, (_, k) => ({ lo: lo + k * step, hi: lo + (k + 1) * step, long: 0, short: 0 }));
-  for (const p of picked) { const row = rows[Math.floor((p.price - lo) / step)]; if (row) row[p.side > 0 ? 'long' : 'short'] += p.value; }
+  for (let k = 0; k < c.n; k++) { const row = rows[Math.floor((c.price[k]! - lo) / step)]; if (row) row[c.side[k]! > 0 ? 'long' : 'short'] += c.value[k]!; }
   return { rows, max: Math.max(...rows.map(r => Math.max(r.long, r.short)), 0) };
 }
 

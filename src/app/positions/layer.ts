@@ -19,7 +19,7 @@
 import type { Bounds } from '../view.ts';
 import type { Palette } from '../theme.ts';
 import type { PositionsDots } from './format.ts';
-import { placeDots, type Placed, type PlotMap, type PositionsGroup } from './model.ts';
+import { placeDots, placePicked, type Placed, type PlotMap, type PositionsGroup } from './model.ts';
 import { Splat, depthOf, type DotLook, type Rect, type Rgb } from './splat.ts';
 import { GlDots } from './gl-dots.ts';
 
@@ -51,11 +51,11 @@ const classOf = (r: number): number => r < SMALL_BELOW ? 0 : r >= LARGE_FROM ? 2
 /** What the pane lights on the map: the dots opened within [from, to) (a block; from -Infinity to Infinity for every one), of one side where `side` says which. */
 export interface LitSpan { from: number; to: number; side?: 1 | -1 }
 /**
- * What the Range panel lights on the map (range-card.ts): the dots `only` names (of every group: the panel compares them all), over a veil that
+ * What the Range panel lights on the map (range-card.ts): the dots of `items`, the largest first, or else those `only` names (of every group: the panel compares them all), over a veil that
  * quiets all else the map draws (`spot`). `key` names the set (the lit picture is drawn once for each), `back` how far the light has gone back
  * to rest (0: full, 1: the map as it is without). `one`: the only one, ringed, or pointed to from the plot's edge where its price is out of view.
  */
-export interface LitPick { key: string; only: (set: number, i: number) => boolean; span: { t0: number; t1: number; p0: number | null; p1: number | null }; back: number; one?: { t: number; price: number; r: number; side: 1 | -1 } }
+export interface LitPick { key: string; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[]; span: { t0: number; t1: number; p0: number | null; p1: number | null }; back: number; one?: { t: number; price: number; r: number; side: 1 | -1 } }
 
 interface Picture {
   canvas: HTMLCanvasElement; key: string; serial: number;
@@ -258,15 +258,15 @@ export class PositionsLayer {
    * else in script, the dots placed again with its merging (so a card that cannot draw this picture never hands the script every dot).
    * `area`: the part of the picture drawn (null: the dots' own extent). Returns where it drew, and the part.
    */
-  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number; side?: 1 | -1; only?: (set: number, i: number) => boolean }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
+  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[] }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
     const looks = looksOf(o.palette, o.lit), span = { ...(o.from !== undefined ? { from: o.from } : {}), ...(o.to !== undefined ? { to: o.to } : {}), ...(o.side !== undefined ? { side: o.side } : {}), ...(o.only ? { only: o.only } : {}) };
     const card = !this.scriptOnly && (this.#gl ??= new GlDots()).usable(), early = !this.scriptOnly && !card && this.#gl?.building === true;
     if (card) {
-      const placed = placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...span, mergeAbove: Infinity }), at = area ?? extentOf(placed, ratio, MARGIN, w, h);
+      const placed = o.items ? placePicked(o.items, plot, MARGIN) : placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...span, mergeAbove: Infinity }), at = area ?? extentOf(placed, ratio, MARGIN, w, h);
       if (!at) { this.#dotsMs = 0; return { path: 'gl', early: false, at: null, placed }; }
       if (this.#drawCard(c, placed, looks, o.palette, ratio, MARGIN, w, h, at)) return { path: 'gl', early: false, at, placed };
     }
-    const placed = placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...span }), at = area ?? extentOf(placed, ratio, MARGIN, w, h);
+    const placed = o.items ? placePicked(o.items, plot, MARGIN) : placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...span }), at = area ?? extentOf(placed, ratio, MARGIN, w, h);
     if (!at) { this.#dotsMs = 0; return { path: 'script', early, at: null, placed }; }
     this.#drawScript(c, placed, looks, o.palette, ratio, MARGIN, w, h, at);
     return { path: 'script', early, at, placed };
@@ -304,7 +304,7 @@ export class PositionsLayer {
     const key = `pick|${pic.serial}|${pick.key}`;
     if (this.#lit?.key === key) return this.#lit;
     const started = now(), canvas = this.#lit?.canvas ?? document.createElement('canvas');
-    const { at } = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: 'all', palette: o.palette, lit: true, only: pick.only, from: pick.span.t0, to: pick.span.t1 }, pic.plot, pic.ratio, pic.w, pic.h, null);
+    const { at } = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: 'all', palette: o.palette, lit: true, ...(pick.only ? { only: pick.only } : {}), ...(pick.items ? { items: pick.items } : {}), from: pick.span.t0, to: pick.span.t1 }, pic.plot, pic.ratio, pic.w, pic.h, null);
     this.#lit = { canvas, key, at };
     this.litRenders++;
     this.lastLitMs = now() - started;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { entryWords, groupWords, heldWords, inSpan, largestWords, pctOf, positionsSum, railBeats, railOf, spanWords, verdict, type PositionsSum, type RangeSpan } from '../src/app/positions/range.ts';
 import { DayPrices } from '../src/app/positions/day-price.ts';
-import { placeDots, type BlockBar, type PositionsGroup } from '../src/app/positions/model.ts';
+import { placeDots, placePicked, type BlockBar, type PositionsGroup } from '../src/app/positions/model.ts';
 import type { PositionsDots } from '../src/app/positions/format.ts';
 
 const DAY = 86_400_000, HOUR = 3_600_000, D0 = Date.UTC(2026, 11, 5);
@@ -97,22 +97,60 @@ test('the words of the groups, the time and a small share', () => {
   assert.deepEqual([pctOf(0.004), pctOf(0), pctOf(0.514)], ['<1%', '0%', '51%']);
 });
 
-test('only the dots asked for are placed: a set\'s number and a dot\'s place in it', () => {
+test('only the dots asked for are placed: a day\'s dots and a dot\'s place in them', () => {
   const sets = [day(0, [[1, 100, 10, 1, 1], [2, 100, 20, -1, 2]]), day(1, [[1, 100, 30, 1, 1]])];
-  const placed = placeDots(sets, { t0: D0, t1: D0 + 2 * DAY, p0: 90, p1: 110, pw: 200, ph: 100 }, { margin: 0, group: 'all', only: (set, i) => set === 0 && i === 1 });
+  const placed = placeDots(sets, { t0: D0, t1: D0 + 2 * DAY, p0: 90, p1: 110, pw: 200, ph: 100 }, { margin: 0, group: 'all', only: (d, i) => d === sets[0] && i === 1 });
   assert.deepEqual([placed.n, placed.side[0]], [1, -1]);
 });
 
 test('a snapshot\'s price is read once, along its candle, and tried again a minute after a failure', async () => {
-  let now = 0, reads = 0, fails = true, told = 0;
-  const at = D0 + 10 * 60_000, prices = new DayPrices(async from => { reads++; if (fails) throw new Error('no'); return [[from, 100, 110, 90, 130, 1, 1]]; }, () => { told++; }, () => now).of('BTC');
+  let now = D0 + DAY, reads = 0, fails = true, told = 0;
+  let market = 'BTC';
+  const at = D0 + 10 * 60_000, prices = new DayPrices(() => market, async (_market, _tf, from) => { reads++; if (fails) throw new Error('no'); return [[from, 100, 110, 90, 130, 1, 1]]; }, () => { told++; }, () => now);
   assert.equal(prices.at(at), null);
   await new Promise(r => setTimeout(r, 0));
   assert.equal(prices.at(at), null); assert.equal(reads, 1);
-  now = 61_000; fails = false;
+  now += 61_000; fails = false;
   assert.equal(prices.at(at), null);
   await new Promise(r => setTimeout(r, 0));
-  assert.deepEqual([prices.at(at), reads, told], [120, 2, 1]);
-  assert.equal(prices.of('ETH').at(at), null, 'another coin\'s is another price');
+  assert.deepEqual([prices.at(at), reads, told], [120, 2, 2], 'told when a read settles, also one that failed');
+  market = 'ETH';
+  assert.equal(prices.at(at), null, 'another coin\'s is another price');
 });
 
+
+test('half a year of snapshots is read in three goes of hours and told of once; a candle under way ends now', async () => {
+  const reads: [string, number, number][] = [];
+  let told = 0;
+  const now = D0 + 30 * 60_000, prices = new DayPrices(() => 'BTC', async (_m, tf, from, to) => {
+    reads.push([tf, from, to]);
+    const out: number[][] = [];
+    for (let t = from; t < to; t += HOUR) out.push([t, 100, 0, 0, 160, 1, 1]);
+    return out;
+  }, () => { told++; }, () => now);
+  const moments = Array.from({ length: 184 }, (_, k) => D0 - k * DAY + 15 * 60_000);
+  assert.ok(moments.every(at => prices.at(at) === null) && prices.busy);
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual([reads.length, reads.every(r => r[0] === '1h'), told, prices.busy], [3, true, 1, false]);
+  assert.deepEqual([prices.at(moments[0]!), prices.at(moments[183]!)], [130, 115], 'half of the half hour gone, a quarter of a whole hour');
+});
+
+test('many positions are summed up as a plain sort would', () => {
+  let seed = 7;
+  const next = (): number => { seed = Math.imul(seed, 1103515245) + 12345 >>> 0; return (seed >>> 8) / 2 ** 24; };
+  const rows = Array.from({ length: 4_000 }, (): [number, number, number, 1 | -1, number] => [next() * 24, Math.round(90_000 + next() * 20_000), next() < 0.1 ? 500 : Math.round(Math.exp(next() * 12)), next() < 0.5 ? 1 : -1, 1]);
+  const d = day(0, rows), s = sum([d]), all = Array.from({ length: d.n }, (_, i) => ({ i, value: d.usd[i]!, price: d.price[i]! })), total = all.reduce((a, x) => a + x.value, 0);
+  const want: number[] = [];
+  let run = 0;
+  for (const x of [...all].sort((a, b) => b.value - a.value || a.i - b.i)) { want.push(x.i); run += x.value; if (run >= total / 2) break; }
+  assert.deepEqual(s.largest!.positions.map(p => p.i), want);
+  const byPrice = [...all].sort((a, b) => a.price - b.price), at = (share: number): number => { let r = 0; for (const x of byPrice) { r += x.value; if (r >= total * share) return x.price; } return 0; };
+  const lo = at(0.02), hi = at(0.98), pad = Math.max((hi - lo) * 0.04, (lo + hi) / 2 * 0.0003), drawn = s.entries!.rows;
+  assert.ok(Math.abs(drawn[0]!.lo - (lo - pad)) < 1e-6 && Math.abs(drawn[6]!.hi - (hi + pad)) < 1e-6);
+});
+
+test('the largest lit are placed one by one, as the map places them', () => {
+  const d = day(0, [[1, 100, 10, 1, 1], [2, 105, 20, -1, 2]]), m = { t0: D0, t1: D0 + DAY, p0: 90, p1: 110, pw: 240, ph: 100 };
+  const one = placePicked([{ dots: d, i: 1 }], m, 0), all = placeDots([d], m, { margin: 0, group: 'all', only: (_d, i) => i === 1 });
+  assert.deepEqual([one.n, one.x[0], one.y[0], one.r[0], one.side[0]], [1, all.x[0], all.y[0], all.r[0], all.side[0]]);
+});

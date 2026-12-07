@@ -14,7 +14,7 @@ import { inCoins } from '../units.ts';
 import type { RangeLine } from '../range/stats.ts';
 import type { RangeLead } from '../range/tool.ts';
 import type { RangeSelection } from '../range/selection.ts';
-import { DOT_GROUP } from './format.ts';
+import { DOT_GROUP, type PositionsDots } from './format.ts';
 import { positionsStatus } from './words.ts';
 import type { DayPrices } from './day-price.ts';
 import type { Positions } from './positions.ts';
@@ -23,6 +23,8 @@ import { countOf, entryWords, groupTitle, groupWords, heldWords, inSpan, largest
 
 /** How long the largest stay lit once all are, and how long the map takes to return (in `BACK_STEPS` drawings). */
 const HOLD_MS = 1_800, BACK_MS = 350, BACK_STEPS = 5;
+/** How long a new selection's motion waits for the days' prices (they can change every figure's unit). */
+const WAIT_MS = 1_200;
 const reduced = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sideClass = (side: 1 | -1 | 0): string => side > 0 ? ' buy' : side < 0 ? ' sell' : '';
 
@@ -38,10 +40,12 @@ export class PositionsRange implements RangeLead {
   #more: HTMLElement | null = null;
   #timers: number[] = [];
   #playing = false;
+  /** When a selection was made whose motion has not begun (its days or their prices still coming); 0: none waits. */
+  #due = 0;
 
   constructor(private readonly positions: Positions, private readonly prices: DayPrices) {
     // Anything the person does ends the motion (seen before the page's own handlers; a pointer's move does not).
-    for (const type of ['pointerdown', 'keydown', 'wheel'] as const) document.addEventListener(type, () => { if (this.#playing) this.#rest(); }, { capture: true, passive: true });
+    for (const type of ['pointerdown', 'keydown', 'wheel'] as const) document.addEventListener(type, () => { this.#due = 0; if (this.#playing) this.#rest(); }, { capture: true, passive: true });
   }
 
   /** The panel's lines for `sel`: this element, or nothing where the positions are not drawn. */
@@ -61,28 +65,39 @@ export class PositionsRange implements RangeLead {
     this.#update(sel);
     const s = this.#sum;
     this.positions.setAverages(s?.entries && sel.pane === 'positions' ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
-    if (!reduced()) this.#play();
+    if (reduced()) return;
+    this.#due = performance.now();
+    this.#begin();
+    if (this.#due) window.setTimeout(() => this.#begin(), WAIT_MS);
   }
-  gone(): void { this.#rest(); this.positions.setAverages(null); }
+  gone(): void { this.#due = 0; this.#rest(); this.positions.setAverages(null); }
 
   #update(sel: RangeSelection): void {
     const p = this.positions, group = p.prefs.value.group, sets = p.sets(), coins = inCoins();
-    const closes = sets.filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0).map(d => this.prices.at(d.anchor.asOf));
-    const key = `${p.source.version}|${group}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.join()}`;
+    const touched = sets.filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0), closes = touched.map(d => this.prices.at(d.anchor.asOf));
+    // What the figures are of: the days inside (one that comes elsewhere changes nothing), and their prices once all are known.
+    const pane = sel.pane === 'positions', days = pane ? p.days().filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0) : [];
+    const key = `${touched.map(d => `${d.dayStart}:${d.n}:${d.anchor.asOf}`).join()}|${days.map(d => `${d.dayStart}:${d.provisional ? d.bars[0]?.anchor.asOf : ''}`).join()}|${group}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.every(c => c !== null) ? closes.join() : ''}`;
     if (key !== this.#sumKey) {
       this.#sumKey = key;
       this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, closeOf: at => this.prices.at(at) }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
     }
-    const s = this.#sum!, pane = sel.pane === 'positions', said = this.#empty(s);
+    const s = this.#sum!, said = this.#empty(s);
     // Written again only when it says something else (the figures as drawn, not the moment they were read).
-    const drawn = JSON.stringify([pane, said, s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length]]);
-    if (drawn === this.#drawn) return;
+    const drawn = JSON.stringify([key, pane, said, s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length]]);
+    if (drawn === this.#drawn) { this.#begin(); return; }
     this.#drawn = drawn;
     // Figures that change as it plays (a day's close came, so the values are coins now) leave it to begin again over them.
     const playing = this.#playing;
     this.#rest();
     this.#build(s, pane, said);
-    if (playing) this.#play();
+    if (playing) this.#play(); else this.#begin();
+  }
+  /** The motion a selection waits for, once its days are in and their prices too (or have been waited for long enough). */
+  #begin(): void {
+    if (!this.#due || this.positions.source.load() === 'loading' || (this.prices.busy && performance.now() - this.#due < WAIT_MS - 20)) return;
+    this.#due = 0;
+    this.#play();
   }
 
   /** Why there is nothing to say, or null. */
@@ -112,7 +127,7 @@ export class PositionsRange implements RangeLead {
     const node = el('div', { class: `pr-split${strong ? ' strong' : ''}` }, el('div', { class: 'pr-ends' }, el('span', { class: 'buy', textContent: total > 0 ? text(long) : '–' }), el('span', { class: 'label', textContent: label }), el('span', { class: 'sell', textContent: total > 0 ? text(short) : '–' })), bar);
     for (const side of [1, -1] as const) {
       const half = bar.children[side > 0 ? 0 : 1] as HTMLElement;
-      this.#lights(half, `side|${code ?? 'all'}|${side}`, (set, i, d) => d.side[i]! > 0 === side > 0 && (code === undefined ? dotShown(d.group[i]!, this.positions.prefs.value.group) : d.group[i]! === code));
+      this.#lights(half, `side|${code ?? 'all'}|${side}`, (d, i) => d.side[i]! > 0 === side > 0 && (code === undefined ? dotShown(d.group[i]!, this.positions.prefs.value.group) : d.group[i]! === code));
     }
     return node;
   }
@@ -145,7 +160,7 @@ export class PositionsRange implements RangeLead {
       if (this.#playing) this.#rest();
       bar.classList.toggle('one', one !== null || next !== null); this.#pieces.forEach((p, i) => p.classList.toggle('on', i === k)); this.#more?.classList.toggle('on', next !== null);
       say.textContent = one ? pickedWords(one, s.unit) : next ? `${next.length === 1 ? t('The next position') : tn(next.length, 'The next {n} position', 'The next {n} positions', { n: countOf(next.length) })} · ${valueOf(next.reduce((sum, p) => sum + p.value, 0), s.unit)}` : resting; say.className = `pr-say${one ? sideClass(one.side) : ''}`;
-      this.#light(one ? [one] : next ?? all, 0, one ? `${one.set}:${one.i}` : next ? 'next' : 'all');
+      this.#light(one ? [one] : next ?? all, 0, one ? `${one.dots.dayStart}:${one.i}` : next ? 'next' : undefined);
     };
     const out = (): void => { bar.classList.remove('one'); for (const p of bar.children) p.classList.remove('on'); say.textContent = resting; say.className = 'pr-say'; this.#light(null); };
     bar.addEventListener('pointerover', over); bar.addEventListener('pointerleave', out);
@@ -168,7 +183,7 @@ export class PositionsRange implements RangeLead {
     for (const r of [...e.rows].reverse()) {
       const row = el('div', { class: 'pr-entry' }, el('span', { class: 'price', textContent: priceText(Math.round((r.lo + r.hi) / 2), 1) }), el('span', { class: 'half' }, el('i', { class: 'buy' })), el('span', { class: 'half' }, el('i', { class: 'sell' })));
       row.style.setProperty('--l', `${(r.long / e.max * 100).toFixed(2)}%`); row.style.setProperty('--s', `${(r.short / e.max * 100).toFixed(2)}%`);
-      this.#lights(row, `row|${r.lo}`, (_set, i, d) => dotShown(d.group[i]!, this.positions.prefs.value.group) && d.price[i]! >= r.lo && d.price[i]! < r.hi);
+      this.#lights(row, `row|${r.lo}`, (d, i) => dotShown(d.group[i]!, s.group) && d.price[i]! >= r.lo && d.price[i]! < r.hi);
       box.append(row);
     }
     if (e.close !== null && e.close > foot && e.close < top) {
@@ -182,13 +197,13 @@ export class PositionsRange implements RangeLead {
 
   /* ------------------------------------------------------------- light -- */
 
-  #lights(node: HTMLElement, key: string, test: (set: number, i: number, d: ReturnType<Positions['sets']>[number]) => boolean): void {
+  #lights(node: HTMLElement, key: string, test: (d: PositionsDots, i: number) => boolean): void {
     node.addEventListener('pointerenter', () => {
       if (this.#playing) this.#rest();
       const s = this.#sum;
       if (!s || !this.positions.drawn) return;
-      const sets = this.positions.sets(), span = s.span;
-      this.positions.setPick({ key: `${this.#sumKey}|${key}`, span, back: 0, only: (set, i) => inSpan(sets[set]!, i, span) && test(set, i, sets[set]!) });
+      const span = s.span;
+      this.positions.setPick({ key: `${this.#sumKey}|${key}`, span, back: 0, only: (d, i) => inSpan(d, i, span) && test(d, i) });
     });
     node.addEventListener('pointerleave', () => { this.positions.setPick(null); });
   }
@@ -196,9 +211,8 @@ export class PositionsRange implements RangeLead {
   #light(some: readonly Picked[] | null, back = 0, name = `first ${some?.length}`): void {
     const s = this.#sum;
     if (!some || !s || !this.positions.drawn) { this.positions.setPick(null); return; }
-    const wanted = new Set(some.map(p => p.set * 1e7 + p.i));
-    const sets = this.positions.sets(), p = some.length === 1 && !this.#playing ? some[0]! : null, d = p ? sets[p.set] : undefined;
-    this.positions.setPick({ key: `${this.#sumKey}|top|${name}`, span: s.span, back, only: (set, i) => wanted.has(set * 1e7 + i), ...(p && d ? { one: { t: d.t[p.i]!, price: p.price, r: dotRadius(d.usd[p.i]!), side: p.side } } : {}) });
+    const p = some.length === 1 && !this.#playing ? some[0]! : null;
+    this.positions.setPick({ key: `${this.#sumKey}|top|${name}`, span: s.span, back, items: some, ...(p ? { one: { t: p.dots.t[p.i]!, price: p.price, r: dotRadius(p.dots.usd[p.i]!), side: p.side } } : {}) });
   }
 
   #play(): void {

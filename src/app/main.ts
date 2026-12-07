@@ -474,11 +474,9 @@ async function main(): Promise<void> {
   toolbar.onRange = () => range.toggle();
   // The +PnL positions first in the panel while they are drawn, and the pane's own summary: whole 6-hour blocks (positions/range-card.ts).
   if (positions && positionsPane) {
-    const pane = positionsPane, prices = new DayPrices((from, to) => {
-      const target = priceTarget(currentCoin(), store.state.marketId, 'perp');
-      return target && hub.source.priceHistory ? hub.source.priceHistory(target.id, '15m', from, to).then(a => a.candles) : Promise.resolve([]);
-    }, () => range.refreshHeld());
-    const card = new PositionsRange(positions, prices.of(currentCoin().coin));
+    const pane = positionsPane, prices = new DayPrices(() => priceTarget(currentCoin(), store.state.marketId, 'perp')?.id ?? '',
+      (id, tf, from, to) => hub.source.priceHistory ? hub.source.priceHistory(id, tf, from, to).then(a => a.candles) : Promise.resolve([]), () => range.refreshHeld());
+    const card = new PositionsRange(positions, prices);
     pane.useRange(range); range.lead = card;
     range.useProvider({ pane: 'positions', title: () => t('+PnL positions'), shown: () => positions.shown, barMs: () => BLOCK_MS, lines: sel => card.paneLines(sel) });
     const again = (): void => range.refreshHeld();

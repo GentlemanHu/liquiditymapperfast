@@ -84,7 +84,8 @@ export class Positions {
   }
   /** What the Range panel lights; null: nothing. */
   setPick(next: LitPick | null): void {
-    if (next === this.#pick) return;
+    const was = this.#pick;
+    if (next === was || (next && was && next.key === was.key && next.back === was.back)) return;
     this.#pick = next;
     this.#told();
   }
