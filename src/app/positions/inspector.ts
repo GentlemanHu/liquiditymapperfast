@@ -80,8 +80,15 @@ export function blockTable(b: BlockBar | null, p: Pick<Palette, 'bid' | 'ask' | 
   };
   return { heads: ['', t('Seen open'), t('Still open'), t('Held'), ...(dollars ? [t('USD value')] : [])], rows: [row(true), row(false)] };
 }
-/** What the table says under its rows, and the one line of it a short pane keeps. */
-export const blockLines = (b: BlockBar | null): { lines: InfoLine[]; brief: InfoLine[] } => b ? { lines: [leadLine(b), ...notesOf(b)], brief: [leadLine(b)] } : { lines: [], brief: [] };
+/**
+ * What the table says under its rows, and what it says in its place where that does not fit, the first that does: who leads without its "still open,
+ * by count" (wider than the strip in the longer languages), then one line alone, as a short pane keeps.
+ */
+export function blockLines(b: BlockBar | null): { lines: InfoLine[]; briefs: InfoLine[][] } {
+  if (!b) return { lines: [], briefs: [] };
+  const lead = leadLine(b), short: InfoLine = { ...lead, text: leadOf(b.long.open, b.short.open).text }, notes = notesOf(b);
+  return { lines: [lead, ...notes], briefs: [[short, ...notes], [lead], [short]] };
+}
 
 export interface InspectorView { bar: BlockBar; lead: Lead; hist: Histogram | null; price: number; unlabelled: number }
 

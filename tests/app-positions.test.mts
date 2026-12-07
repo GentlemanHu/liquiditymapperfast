@@ -1012,8 +1012,8 @@ test('the pane\'s table: a row a side, seen open, still open, held, and in dolla
     assert.deepEqual(rows.map(r => r[0]!.color), [tableInk(p.bid, p), tableInk(p.ask, p)]);
     assert.ok(rows.every(r => r.slice(1).every(c => c.color !== p.bid && c.color !== p.ask)), 'a count bought or sold nothing: no side\'s colour');
     assert.deepEqual(blockLines(bar).lines.map(l => [l.text, l.color]), [['Longs 2.20× the shorts · still open, by count', 'below'], ['Still open: at the snapshot of Tue, Dec 1, 00:13 UTC.', 'muted']]);
-    assert.deepEqual(blockLines(bar).brief.map(l => l.text), ['Longs 2.20× the shorts · still open, by count'], 'a short pane keeps who leads');
-    assert.deepEqual(blockLines(null), { lines: [], brief: [] });
+    assert.deepEqual(blockLines(bar).briefs.map(b => b.map(l => l.text)), [['Longs 2.20× the shorts', 'Still open: at the snapshot of Tue, Dec 1, 00:13 UTC.'], ['Longs 2.20× the shorts · still open, by count'], ['Longs 2.20× the shorts']], 'a narrow strip and a short pane keep who leads');
+    assert.deepEqual(blockLines(null), { lines: [], briefs: [] });
     assert.deepEqual(blockCard(bar).slice(2, 4).map(l => [l.label, l.text, l.color]), [['▲ Longs', '242 of 1,173 still open', 'below'], ['▼ Shorts', '110 of 1,253 still open', 'above']]);
     setUnits('usd');
     assert.deepEqual(blockTable(bar, p).heads.at(-1), 'USD value');

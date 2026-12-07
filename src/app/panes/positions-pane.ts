@@ -81,7 +81,8 @@ export class PositionsPane extends TimePane {
       this.#pin(hit && hit.start !== this.#pinned ? hit.start : null);
     });
     document.addEventListener('keydown', e => {
-      const field = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement || document.activeElement instanceof HTMLTextAreaElement;
+      const at = document.activeElement; // a checkbox just ticked keeps the focus and has no use for these keys
+      const field = (at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement;
       if (this.#pinned === null || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || field || document.querySelector('dialog[open]')) return;
       if (e.key === 'Escape') { this.#pin(null); e.preventDefault(); return; }
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;

@@ -3707,7 +3707,7 @@
  "Price now, {price}: above these entries": "현재 가격 {price}: 이 진입가들보다 위",
  "Price now, {price}: below these entries": "현재 가격 {price}: 이 진입가들보다 아래",
  "still open, by count": "열려 있는 포지션, 개수 기준",
- "Seen open": "열린 상태로 포착",
+ "Seen open": "포착",
  "Still open": "열려 있음",
  "Held": "유지율",
  "pinned": "고정됨",
