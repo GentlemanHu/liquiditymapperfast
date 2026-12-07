@@ -96,6 +96,7 @@ test('the thread gets the pass before the first question, its answers in any ord
   assert.equal(member.status().connected, false);
   member.connect(pass(10, 'next'), NOW + HOUR);
   assert.equal(member.status().connected, false, 'the page hands the same one over again');
+  assert.deepEqual(t.sent[t.sent.length - 1], { t: 'pass', pass: null }, 'the thread forgets it');
   assert.equal(JSON.parse((await member.call('x', {}, PLUS_LEVEL)).text).status, 'membership_refused');
   member.connect(pass(10, 'third'), NOW + HOUR);
   assert.equal(member.status().connected, true);
@@ -383,6 +384,30 @@ test('a download is refused or ended where it must be', async () => {
   });
 });
 
+test('a download taken back while it starts never begins; one cancelled then neither', async () => {
+  await inFolder(async root => {
+    for (const how of ['disconnect', 'cancel'] as const) {
+      let open = (): void => {};
+      const files = eth(), gate = new Promise<void>(resolve => { open = resolve; }), up = new Upstream(async (url, init) => { if (url === HOURS_URL) await gate; return site(files).fetch(url, init); }, () => NOW);
+      up.setPass(pass(100));
+      const downloads = new Downloads(up, { root, free: () => 1e12, pause }), starts = answerMember(up, downloads, 'download_data', { set: 'oi', coin: 'ETH' });
+      if (how === 'cancel') assert.equal(JSON.parse((await downloads.cancel()).text).state, 'cancelled'); else { up.setPass(null); downloads.stop(); }
+      open();
+      assert.equal((await starts).status, 'stopped');
+      assert.deepEqual(fs.readdirSync(root), []);
+    }
+  });
+});
+
+test('another pass starts afresh: nothing got with the one before is used', async () => {
+  const path1 = 'https://plus.liquiditymapper.com/v1/link', { up, asked } = upstream({ ...link, [`${LEVELS_LINK}btc/x.json`]: { a: 1 } });
+  await up.levels('btc/x.json', HOUR); await up.levels('btc/x.json', HOUR);
+  assert.equal(asked.length, 2);
+  up.setPass(pass(10, 'other'));
+  await up.levels('btc/x.json', HOUR);
+  assert.deepEqual(asked.slice(2).map(a => a.url), [path1, `${LEVELS_LINK}btc/x.json`]);
+});
+
 test('the thread itself starts, answers and stops', async () => {
   await inFolder(async root => {
     process.env.HLM_DOWNLOADS = root;
@@ -390,7 +415,7 @@ test('the thread itself starts, answers and stops', async () => {
     try {
       member.connect(pass(100), Date.now() + HOUR);
       const out = await member.call('get_download', {}, DOWNLOAD_LEVEL);
-      assert.deepEqual(JSON.parse(out.text), { state: 'none', folder: root, here: {}, note: 'no download has been started since the recorder was' });
+      assert.deepEqual(JSON.parse(out.text), { state: 'none', folder: root, here: {}, note: 'no download has been started since the recorder itself started' });
     } finally { member.close(); delete process.env.HLM_DOWNLOADS; }
   });
 });

@@ -41,7 +41,7 @@ export class Upstream {
   get member(): boolean { return this.#pass !== null; }
   /** Another pass (the same membership renewed, or another's): what was got with one that is gone is let go. */
   setPass(pass: string | null): void {
-    if (pass === null) { this.#levelsLink = null; this.#chart = null; this.#held.clear(); }
+    if (pass !== this.#pass) { this.#levelsLink = null; this.#chart = null; this.#held.clear(); }
     this.#noLinkUntil = 0;
     this.#pass = pass;
   }
@@ -108,7 +108,7 @@ export class Upstream {
     if (!answer) answer = await this.#get(LEVELS_BASE + path, this.#need(), READ_MS, JSON_BYTES);
     if (answer.status === 403) throw new MemberError('membership_refused', 'the data server did not accept the membership; the Plus button on the local page says how it stands');
     const body = answer.body ? Upstream.#json(answer.body) : null;
-    if (this.#pass !== null) {
+    if (this.#pass === pass) {
       this.#held.set(path, { body, until: this.now() + (body === null ? MINUTE : keepMs) });
       for (const old of this.#held.keys()) { if (this.#held.size <= 96) break; this.#held.delete(old); }
     }

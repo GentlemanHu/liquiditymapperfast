@@ -18,7 +18,10 @@ import type { FromMemberWorker, ToMemberWorker } from './member-worker.mts';
 export const MEMBER_PATH = '/api/v2/ai-membership';
 export const PLUS_LEVEL = 10, DOWNLOAD_LEVEL = 100;
 const BODY_BYTES = 8 << 10;
-const CALL_MS = 90_000;
+/** An answer takes no longer: AI apps commonly wait a minute. */
+const CALL_MS = 50_000;
+/** A pass the servers refused is tried again after this long: a refusal can be a passing fault of theirs. */
+const REFUSED_MS = 10 * 60_000;
 const LONGEST_MS = 25 * 3_600_000;
 
 /** What a pass (`v1.<base64url JSON>.<signature>`) says of its level, or null for anything that is not one. */
@@ -51,7 +54,7 @@ export class Membership {
   /** A pass was held and ran out, or was refused: what the next answer says. */
   #lost: 'expired' | 'refused' | null = null;
   /** The pass the servers refused: the page hands it over again every few minutes, and it changes nothing until there is another. */
-  #refused = '';
+  #refused: { pass: string; at: number } | null = null;
   #thread: MemberThread | null = null;
   readonly #waiting = new Map<number, (m: FromMemberWorker) => void>();
   #ids = 0;
@@ -61,26 +64,34 @@ export class Membership {
   readonly #now: () => number;
   constructor(private readonly options: MembershipOptions = {}) { this.#now = options.now ?? Date.now; }
 
+  /** The pass is no longer good: the thread forgets it, and what it got with it. */
+  #drop(why: 'expired' | 'refused' | null): void { this.#held = null; this.#lost = why; this.#thread?.postMessage({ t: 'pass', pass: null }); }
   #live(): { pass: string; level: number; until: number } | null {
-    if (this.#held && this.#now() >= this.#held.until) { this.#held = null; this.#lost = 'expired'; }
+    if (this.#held && this.#now() >= this.#held.until) this.#drop('expired');
     return this.#held;
   }
   status(): MemberStatusBody { const held = this.#live(); return { connected: held !== null, level: held?.level ?? 0, until: held?.until ?? null }; }
 
   connect(pass: string, until: number): void {
     const level = passLevel(pass);
-    if (level === null || pass === this.#refused || until <= this.#now()) return;
+    if (level === null || (this.#refused?.pass === pass && this.#now() < this.#refused.at + REFUSED_MS) || until <= this.#now()) return;
     const same = this.#held?.pass === pass;
     this.#held = { pass, level, until: Math.min(until, this.#now() + LONGEST_MS) };
-    this.#lost = null; this.#refused = '';
+    this.#lost = null; this.#refused = null;
     if (!same) this.#thread?.postMessage({ t: 'pass', pass });
   }
   /** Taken back: a download under way ends too. */
   disconnect(): void {
-    this.#held = null; this.#lost = null; this.#refused = '';
-    this.#thread?.postMessage({ t: 'pass', pass: null });
+    this.#refused = null;
+    this.#drop(null);
   }
 
+  /** What waits for the thread is answered. */
+  #giveUp(): void {
+    const waiting = [...this.#waiting];
+    this.#waiting.clear();
+    for (const [id, take] of waiting) take({ id, text: JSON.stringify({ error: 'the answer could not be worked out; the call can be tried again' }), isError: true, status: 'internal' });
+  }
   #worker(): MemberThread {
     if (this.#thread) return this.#thread;
     const thread = this.#thread = (this.options.start ?? startThread)();
@@ -88,9 +99,7 @@ export class Membership {
       if (this.#thread !== thread) return;
       this.#thread = null;
       if (this.#downloading) { this.#downloading = false; this.#cutShort = true; }
-      const waiting = [...this.#waiting];
-      this.#waiting.clear();
-      for (const [id, take] of waiting) take({ id, text: JSON.stringify({ error: 'the answer could not be worked out; the call can be tried again' }), isError: true, status: 'internal' });
+      this.#giveUp();
     };
     thread.on('message', (m: FromMemberWorker) => { const take = this.#waiting.get(m.id); this.#waiting.delete(m.id); take?.(m); });
     thread.on('error', gone);
@@ -127,8 +136,9 @@ export class Membership {
       thread.postMessage({ t: 'call', id, name, args });
     });
     if (level === DOWNLOAD_LEVEL && answer.status === '') this.#downloading = answer.text.startsWith('{"state":"running"');
-    // A pass the servers refused is not shown to them again: the page hands over another when it has one.
-    if (answer.status === 'membership_refused' && this.#held?.pass === pass) { this.#held = null; this.#lost = 'refused'; this.#refused = pass; }
+    // A pass the servers refused is not shown to them again for a while: the page hands over another when it has one.
+    const refusedNow = answer.status === 'membership_refused' || (answer.status === 'inner_circle_required' && this.#held !== null && this.#held.level >= DOWNLOAD_LEVEL);
+    if (refusedNow && this.#held?.pass === pass) { this.#drop('refused'); this.#refused = { pass, at: this.#now() }; return this.refusal(level) ?? { text: answer.text, isError: true }; }
     return { text: answer.text, ...(answer.isError ? { isError: true } : {}) };
   }
 
@@ -162,7 +172,7 @@ export class Membership {
     });
   };
 
-  close(): void { void this.#thread?.terminate(); this.#thread = null; this.#held = null; }
+  close(): void { void this.#thread?.terminate(); this.#thread = null; this.#held = null; this.#giveUp(); }
 }
 
 // ---- The tools as an AI app sees them -----------------------------------------------------------------------------------------------------
@@ -183,7 +193,7 @@ export function memberTools(member: Pick<Membership, 'call'>): McpTool[] {
       { at: { type: 'string', description: 'The moment, ISO 8601 UTC. Default now.' }, ...levelProps, within_pct: { type: 'number', description: 'How far from the price, in percent (0.25 to 25). Default 10.' } }),
     tool('get_levels_history', 'Liquidation levels over time', PLUS_LEVEL, 'Plus members. How the liquidation levels (or stops, or take profits) within a distance of the price changed over time: dollars below and above, with the most and the least. Half-hourly up to 31 days, four-hourly beyond.',
       { ...when, ...levelProps, within_pct: { type: 'number', description: 'How far from the price, in percent (0.25 to 25). Default 5.' } }),
-    tool('get_trader_positions', 'Positions traders opened', PLUS_LEVEL, 'Plus members. How many BTC longs and shorts Hyperliquid traders opened, how many were still open, and at which prices they entered. At most 31 days.',
+    tool('get_trader_positions', 'Positions traders opened', PLUS_LEVEL, 'Plus members. How many BTC longs and shorts Hyperliquid traders opened, how many were still open, and at which average entry prices. At most 31 days.',
       { ...when, traders: { ...levelProps.traders, description: 'Traders in profit (+PnL), at a loss (-PnL), or everyone. Default profitable.' } }),
     tool('get_volume_by_price', 'Volume by price', PLUS_LEVEL, 'Plus members. BTC bought and sold at market at each price over a window, added up over 11 markets, since 2026-11-03. At most 31 days. Default the last day.', { ...when }),
     tool('download_data', 'Download recorded data', DOWNLOAD_LEVEL, 'Inner Circle members. Starts a download of recorded data to this computer as CSV files, one a day, to analyse there; answers with the folder, the columns and how to read them. One download at a time; days already downloaded are kept. BTC has every set, the other coins all but book and levels.', {

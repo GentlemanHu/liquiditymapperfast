@@ -164,6 +164,14 @@ test('the recorder gets the pass only once the person said so, again when it cha
   const n = asked.length;
   await member.sync();
   assert.equal(asked.length, n, 'nothing more is asked');
+  // Taken back while the recorder does not answer: it is told once it does.
+  await member.set(true);
+  recorder.down = true;
+  await member.set(false);
+  assert.equal(recorder.pass, 'p3');
+  recorder.down = false;
+  await member.sync();
+  assert.equal(recorder.pass, null);
 });
 
 test('a recorder that does not answer is said and asked again; a choice another tab made counts', async () => {

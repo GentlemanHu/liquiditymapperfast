@@ -32,7 +32,7 @@ const PIECE = 1 << 18;
 interface Job {
   set: SetId; coin: string; days: number[]; folder: string;
   state: 'running' | 'done' | 'failed' | 'cancelled'; why: MemberError | null; done: number; reused: number; bytes: number; missing: string[];
-  stop: AbortController; ended: Promise<void>;
+  stop: AbortController; cancelled: boolean; ended: Promise<void>;
 }
 
 export interface DownloadOptions { root: string; free?: (folder: string) => number; pause?: (ms: number) => Promise<void> }
@@ -41,7 +41,8 @@ const sleep = (ms: number): Promise<void> => new Promise(resolve => { setTimeout
 
 export class Downloads {
   #job: Job | null = null;
-  #starting = false;
+  /** Ends the download being started, before there is a job. */
+  #starting: AbortController | null = null;
   readonly #free: (folder: string) => number;
   readonly #pause: (ms: number) => Promise<void>;
   constructor(private readonly up: Upstream, private readonly options: DownloadOptions) { this.#free = options.free ?? freeOn; this.#pause = options.pause ?? sleep; }
@@ -50,14 +51,14 @@ export class Downloads {
 
   async start(args: Args): Promise<McpToolResult> {
     if (this.#starting || this.#job?.state === 'running') throw new AskError('a download is running; get_download says how it stands, cancel_download ends it');
-    this.#starting = true;
-    try { return await this.#start(args); } finally { this.#starting = false; }
+    const stop = this.#starting = new AbortController();
+    try { return await this.#start(args, stop); } finally { this.#starting = null; }
   }
-  async #start(args: Args): Promise<McpToolResult> {
+  async #start(args: Args, stop: AbortController): Promise<McpToolResult> {
     const set = choice(args.set, 'set', SETS, 'flow'), coin = choice(typeof args.coin === 'string' ? args.coin.toUpperCase() : args.coin, 'coin', RECORDED_COINS, 'BTC');
     if (coin !== 'BTC' && (set === 'book' || set === 'levels')) throw new AskError(`${set} is recorded for BTC only`);
     const now = this.up.now(), yesterday = Math.floor(now / DAY) * DAY - DAY;
-    const list = await this.up.hours(coin);
+    const list = await this.up.hours(coin, stop.signal);
     if (!list?.hours.length) throw new AskError(`nothing is recorded for ${coin}`);
     // The last day that is all there.
     let first = list.hours[0]!, last = Math.min(yesterday, Math.floor((list.hours[list.hours.length - 1]! + HOUR_MS) / DAY) * DAY - DAY);
@@ -69,19 +70,22 @@ export class Downloads {
     first = Math.floor(Math.max(first, coin === 'BTC' ? BEGAN[set] ?? 0 : 0) / DAY) * DAY;
     const day = (v: unknown, name: string, fallback: number): number => { const t = timeOf(v, name); return t === null ? fallback : Math.floor(t / DAY) * DAY; };
     const to = Math.min(last, day(args.to, 'to', last)), from = Math.max(first, day(args.from, 'from', to));
-    if (from > to) throw new AskError(`${coin} ${set} is held from ${dayText(first)} to ${dayText(last)}`);
+    if (from > to) throw new AskError(last < first ? `no whole day of ${coin} ${set} is held yet` : `${coin} ${set} is held from ${dayText(first)} to ${dayText(last)}; from must not be after to`);
     const most = mostDays(set, true), n = Math.round((to - from) / DAY) + 1;
     if (n > most) throw new AskError(`at most ${most} days of ${set} in one download (${n} were asked for); start the next when this one is done`);
+    if (stop.signal.aborted || !this.up.member) throw new MemberError('stopped', 'stopped before it began');
     const folder = path.join(this.options.root, coin, set);
     fs.mkdirSync(folder, { recursive: true });
     this.#room(folder);
-    const job: Job = { set, coin, days: Array.from({ length: n }, (_, i) => from + i * DAY), folder, state: 'running', why: null, done: 0, reused: 0, bytes: 0, missing: [], stop: new AbortController(), ended: Promise.resolve() };
+    const job: Job = { set, coin, days: Array.from({ length: n }, (_, i) => from + i * DAY), folder, state: 'running', why: null, done: 0, reused: 0, bytes: 0, missing: [], stop, cancelled: false, ended: Promise.resolve() };
     this.#job = job;
     job.ended = this.#run(job, list).then(
       () => { job.state = 'done'; },
       (error: unknown) => {
-        job.state = job.stop.signal.aborted ? 'cancelled' : 'failed';
-        job.why = error instanceof MemberError ? error : new MemberError('failed', 'a file could not be written');
+        job.state = job.cancelled ? 'cancelled' : 'failed';
+        job.why = error instanceof MemberError ? error : (error as { code?: unknown } | null)?.code === 'ENOSPC' ? new MemberError('disk_full', 'this computer\'s disk is full') : new MemberError('failed', 'a file could not be written');
+        // The hours being read ahead end too.
+        job.stop.abort();
       },
     );
     // A download of days already here is done by now.
@@ -91,15 +95,16 @@ export class Downloads {
 
   async status(args: Args): Promise<McpToolResult> {
     const job = this.#job, wait = count(args.wait_seconds, 'wait_seconds', 0, 25, 0);
-    if (!job) return { text: JSON.stringify({ state: 'none', folder: this.options.root, here: this.#here(), note: 'no download has been started since the recorder was' }) };
+    if (!job) return { text: JSON.stringify({ state: 'none', folder: this.options.root, here: this.#here(), note: 'no download has been started since the recorder itself started' }) };
     if (job.state === 'running' && wait > 0) await Promise.race([job.ended, sleep(wait * 1000)]);
     return this.#say(job);
   }
 
   async cancel(): Promise<McpToolResult> {
+    if (this.#starting) { this.stop(); return { text: JSON.stringify({ state: 'cancelled' }) }; }
     const job = this.#job;
     if (job?.state !== 'running') return { text: JSON.stringify({ state: job?.state ?? 'none', note: 'no download is running' }) };
-    job.stop.abort();
+    this.stop();
     await job.ended;
     return this.#say(job);
   }
@@ -132,26 +137,48 @@ export class Downloads {
 
   #room(folder: string): void { if (this.#free(folder) < FREE_BYTES) throw new MemberError('disk_full', 'less than 5 GB is free on this computer\'s disk'); }
 
+  /** Another program (a virus scanner, the app reading yesterday's file) can hold a file for a moment. */
+  async #rename(from: string, to: string): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      try { fs.renameSync(from, to); return; } catch (error) {
+        if (attempt >= 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(String((error as { code?: unknown } | null)?.code))) throw error;
+        await this.#pause(200 * 2 ** attempt);
+      }
+    }
+  }
+
   async #run(job: Job, list: { hours: number[]; link: string }): Promise<void> {
     const signal = job.stop.signal, stopped = (): void => { if (signal.aborted) throw new MemberError('stopped', 'stopped'); };
     const edges = isHourly(job.set) ? null : readIndex(await this.up.levels('btc/liquidation-history.json', 600_000))?.edges ?? [];
     let link = list.link;
     const there = new Set(list.hours);
+    const ended = new Promise<never>((_, reject) => { signal.addEventListener('abort', () => { reject(new MemberError('stopped', 'stopped')); }, { once: true }); });
+    ended.catch(() => {});
+    /** Waits before another try, where one may help. */
+    const again = async (error: unknown, attempt: number): Promise<void> => {
+      if (!(error instanceof MemberError) || error.status !== 'unreachable' || attempt >= RETRIES) throw error;
+      await Promise.race([this.#pause(1_000 * 2 ** attempt), ended]);
+    };
     const readHour = async (t: number): Promise<Hour | null> => {
       for (let attempt = 0, refused = false; ; attempt++) {
         stopped();
         try {
           const bytes = await this.up.linked(`${link}${job.coin.toLowerCase()}/${job.set}/${t}.bin`, signal);
           if (bytes !== 'refused') return bytes && decodeHour(bytes);
-          // The link changed (it does every 12 hours): the next one, once for an hour.
+          // The link changed (it does every 12 hours): the next one, once for an hour of data.
           if (refused) throw new MemberError('inner_circle_required', 'the data server no longer hands out the files; the Plus button on the local page says how the membership stands');
-          refused = true;
           const next = await this.up.hours(job.coin, signal);
           if (next) link = next.link;
+          refused = true;
         } catch (error) {
-          if (!(error instanceof MemberError) || error.status !== 'unreachable' || attempt >= RETRIES) throw error;
-          await this.#pause(1_000 * 2 ** attempt);
+          await again(error, attempt);
         }
+      }
+    };
+    const readLevels = async (day: number): Promise<unknown> => {
+      for (let attempt = 0; ; attempt++) {
+        stopped();
+        try { return await Promise.race([this.up.levels(`btc/liquidation-history/${dayText(day)}.json`, 60_000), ended]); } catch (error) { await again(error, attempt); }
       }
     };
     // What a stopped recorder left half written.
@@ -163,18 +190,21 @@ export class Downloads {
       if (held && held.mtimeMs >= day + DAY + SETTLED_MS) { job.done++; job.reused++; continue; }
       this.#room(job.folder);
       const part = `${file}.part`, gzip = createGzip({ level: 6 }), out = fs.createWriteStream(part), closed = once(out, 'close'), whole = pipeline(gzip, out);
-      whole.catch(() => {}); closed.catch(() => {});
+      // Ends a wait for room in the stream: the download was stopped, or the file failed.
+      const halt = new AbortController(), waits = AbortSignal.any([signal, halt.signal]);
+      let broke: unknown = null;
+      whole.catch((error: unknown) => { broke ??= error; halt.abort(); }); closed.catch(() => {});
       const write = async (text: string): Promise<void> => {
         stopped();
-        if (gzip.destroyed) throw new Error('the file failed');
-        if (!gzip.write(text)) await Promise.race([once(gzip, 'drain', { signal }), whole.then(() => { throw new Error('the file ended'); })]);
+        if (broke || gzip.destroyed) throw broke ?? new Error('the file failed');
+        if (!gzip.write(text)) await once(gzip, 'drain', { signal: waits }).catch((error: unknown) => { stopped(); throw broke ?? error; });
       };
       const lines = async (from: Iterable<string>): Promise<void> => { let text = ''; for (const line of from) { text += `${line}\n`; if (text.length >= PIECE) { await write(text); text = ''; } } if (text) await write(text); };
       const missing: string[] = [];
       try {
         await write(`${HEADERS[job.set].join(',')}\n`);
         if (edges) {
-          const body = await this.up.levels(`btc/liquidation-history/${dayText(day)}.json`, 60_000);
+          const body = await readLevels(day);
           if (body === null) missing.push(dayText(day)); else await lines(levelsLines(body, edges));
         } else {
           const hours = new Map<number, Promise<Hour | null>>();
@@ -191,7 +221,7 @@ export class Downloads {
         await whole;
         await closed;
         stopped();
-        fs.renameSync(part, file);
+        await this.#rename(part, file);
       } catch (error) {
         gzip.destroy(); out.destroy();
         await closed.catch(() => {});
@@ -203,5 +233,8 @@ export class Downloads {
   }
 
   /** The membership was taken back: a download under way ends. */
-  stop(): void { if (this.#job?.state === 'running') this.#job.stop.abort(); }
+  stop(): void {
+    this.#starting?.abort();
+    if (this.#job?.state === 'running') { this.#job.cancelled = true; this.#job.stop.abort(); }
+  }
 }

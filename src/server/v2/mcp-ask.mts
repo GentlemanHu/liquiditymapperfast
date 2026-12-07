@@ -43,16 +43,22 @@ export function count(value: unknown, name: string, fallback: number, max: numbe
   return n;
 }
 
+/** The smallest size asked for, or what it is without one. */
+export function smallest(value: unknown, fallback: number, floor: number): number {
+  const min = value === undefined || value === null || value === '' ? fallback : Number(value);
+  if (!Number.isFinite(min) || min < floor) throw new AskError(`min_usd must be a number${floor ? ` of at least ${floor}` : ''}`);
+  return min;
+}
 /** The answer as JSON text within `ANSWER_CHARS`: rows of `trim` are dropped from its start (the oldest) until it fits, and the count is said. */
 export function fit(answer: Record<string, unknown>, trim?: string): McpToolResult {
   let text = JSON.stringify(answer);
-  const rows = trim ? answer[trim] : undefined;
+  const rows = trim ? answer[trim] : undefined, note = typeof answer.note === 'string' ? `${answer.note}; ` : '';
   if (text.length > ANSWER_CHARS && Array.isArray(rows)) {
     let dropped = 0;
     while (text.length > ANSWER_CHARS && rows.length > 1) {
       const step = Math.max(1, Math.ceil(rows.length * (1 - ANSWER_CHARS / text.length)));
       rows.splice(0, step); dropped += step;
-      text = JSON.stringify({ ...answer, [trim!]: rows, droppedOldest: dropped, note: `${dropped} older rows left out to keep the answer short: ask for a shorter window or a longer timeframe` });
+      text = JSON.stringify({ ...answer, [trim!]: rows, droppedOldest: dropped, note: `${note}${dropped} older rows left out to keep the answer short: ask for a shorter window or a longer timeframe` });
     }
   }
   return { text };

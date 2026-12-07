@@ -3,7 +3,7 @@ import { readHistRows, readIndex, readRollup, subtractRows, type HistPart, type 
 import { BLOCK_MS, DOT_GROUP, parseDay, parseDots, parseIndex, type PositionsDay, type PositionsDots } from '../../app/positions/format.ts';
 import type { Liquidation } from '../../shared/liquidations.ts';
 import type { Print } from '../../shared/prints.ts';
-import { AskError, choice, count, fit, minuteTime, secondTime, sig, timeOf, usd, MAX_BARS, MAX_EVENTS, MIN_ORDER_USD, TIMEFRAMES, type Args } from './mcp-ask.mts';
+import { AskError, choice, count, fit, minuteTime, secondTime, sig, smallest, timeOf, usd, MAX_BARS, MAX_EVENTS, MIN_ORDER_USD, TIMEFRAMES, type Args } from './mcp-ask.mts';
 import type { McpToolResult } from './mcp.mts';
 import type { Upstream } from './member-upstream.mts';
 
@@ -24,7 +24,7 @@ const millions = (x: number): number => Number((x / 1e6).toFixed(x >= 1e8 ? 1 : 
 async function several<T, R>(items: readonly T[], each: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array<R>(items.length);
   let next = 0;
-  const work = async (): Promise<void> => { while (next < items.length) { const i = next++; out[i] = await each(items[i]!); } };
+  const work = async (): Promise<void> => { while (next < items.length) { const i = next++; try { out[i] = await each(items[i]!); } catch (error) { next = items.length; throw error; } } };
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, work));
   return out;
 }
@@ -110,7 +110,7 @@ async function getLevels(up: Upstream, args: Args): Promise<McpToolResult> {
   const rows = bands.map((b, i) => { const a = bands[i - 1] ?? 0; return [`${a}-${b}%`, sig(snap.mark * (1 - b / 100), 6), millions(within(snap.below, edges, a, b)), sig(snap.mark * (1 + b / 100), 6), millions(within(snap.above, edges, a, b))]; });
   const walls = (side: Float64Array, sign: 1 | -1) => {
     const out: { from: number; to: number; usdM: number }[] = [];
-    for (let a = 0; a < pct - 1e-9; a += WALL_PCT) out.push({ from: sig(snap.mark * (1 + sign * a / 100), 6), to: sig(snap.mark * (1 + sign * (a + WALL_PCT) / 100), 6), usdM: millions(within(side, edges, a, a + WALL_PCT)) });
+    for (let a = 0; a < pct - 1e-9; a += WALL_PCT) { const b = Math.min(a + WALL_PCT, pct); out.push({ from: sig(snap.mark * (1 + sign * a / 100), 6), to: sig(snap.mark * (1 + sign * b / 100), 6), usdM: millions(within(side, edges, a, b)) }); }
     return out.filter(w => w.usdM > 0).sort((x, y) => y.usdM - x.usdM).slice(0, 5);
   };
   return fit({
@@ -164,7 +164,7 @@ const niceStep = (range: number, parts: number): number => { const raw = range /
 
 async function getPositions(up: Upstream, args: Args): Promise<McpToolResult> {
   const { from, to } = span(args, up.now(), 7, LONGEST_MS), traders = choice(args.traders, 'traders', TRADERS, 'profitable');
-  const group = traders === 'everyone' ? 'all' as const : traders;
+  const group = traders === 'everyone' ? 'all' as const : traders, start = Math.floor(from / BLOCK_MS) * BLOCK_MS;
   const index = parseIndex(await up.levels('plus/btc/positions-index.json', 5 * MINUTE));
   if (!index) throw new AskError('the positions cannot be read now; try again in a minute');
   const names = [...index.days, ...(index.today && !index.days.includes(index.today) ? [index.today] : [])].filter(d => { const t = Date.parse(`${d}T00:00:00Z`); return t < to && t + DAY > from; });
@@ -184,7 +184,7 @@ async function getPositions(up: Upstream, args: Args): Promise<McpToolResult> {
       [l.seen, l.open, l.usd, s.seen, s.open, s.usd].forEach((v, i) => { row[i]! += v; });
       rows.set(t, row);
     }
-    if (dots) for (let i = 0; i < dots.n; i++) if (dots.t[i]! >= from && dots.t[i]! < to && (group === 'all' || dots.group[i] === DOT_GROUP[group])) points.push({ price: dots.price[i]!, usd: dots.usd[i]!, long: dots.side[i]! > 0 });
+    if (dots) for (let i = 0; i < dots.n; i++) if (dots.t[i]! >= start && dots.t[i]! < to && (group === 'all' || dots.group[i] === DOT_GROUP[group])) points.push({ price: dots.price[i]!, usd: dots.usd[i]!, long: dots.side[i]! > 0 });
   }
   if (!rows.size) throw new AskError('no positions are held in this window');
   // The entry prices, between the 2nd and the 98th percentile so that a stray one does not stretch the bands.
@@ -196,10 +196,10 @@ async function getPositions(up: Upstream, args: Args): Promise<McpToolResult> {
     band[p.long ? 0 : 2]! += 1; band[p.long ? 1 : 3]! += p.usd; bands.set(k, band);
   }
   return fit({
-    traders: WHO[traders], from: minuteTime(from), to: minuteTime(to), coin: 'BTC', newestSnapshot: newest ? minuteTime(newest) : null,
-    columns: [wide ? 'day' : '6 hours from', 'longs opened', 'longs still open', 'their USD M', 'shorts opened', 'shorts still open', 'their USD M'],
+    traders: WHO[traders], from: minuteTime(start), to: minuteTime(to), coin: 'BTC', newestSnapshot: newest ? minuteTime(newest) : null,
+    columns: [wide ? 'day' : '6 hours from', 'longs opened', 'longs still open', 'longs still open (USD M)', 'shorts opened', 'shorts still open', 'shorts still open (USD M)'],
     rows: [...rows].sort((a, b) => a[0] - b[0]).map(([t, r]) => [wide ? dayText(t) : minuteTime(t), r[0], r[1], millions(r[2]!), r[3], r[4], millions(r[5]!)]),
-    entryPrices: { step, columns: ['from price', 'longs', 'USD M', 'shorts', 'USD M'], rows: [...bands].sort((a, b) => a[0] - b[0]).map(([k, b]) => [k, b[0], millions(b[1]!), b[2], millions(b[3]!)]) },
+    entryPrices: { of: 'the positions still open, by average entry price; the furthest 2 % at each end left out', step, columns: ['from price', 'longs', 'USD M', 'shorts', 'USD M'], rows: [...bands].sort((a, b) => a[0] - b[0]).map(([k, b]) => [k, b[0], millions(b[1]!), b[2], millions(b[3]!)]) },
     note: 'A past day counts what was still open when that day ended; today, at the newest snapshot. Hyperliquid only.',
   }, 'rows');
 }
@@ -235,7 +235,7 @@ async function olderSeries(up: Upstream, args: Args): Promise<McpToolResult> {
     const list: Liquidation[] = [], bars = Array.from({ length: n }, () => [0, 0, 0]);
     for (const b of await blocks(up, 'cliq', from, to)) liquidationsIn(b, same, from, to, 0, list);
     for (const l of list) { const bar = bars[Math.floor((l.t - from) / tfMs)]!; bar[l.side === 'long' ? 0 : 1]! += l.usd; bar[2]!++; }
-    return fit({ ...head, columns: ['time', 'longs closed (USD)', 'shorts closed (USD)', 'count'], rows: bars.map((b, i) => [minuteTime(from + i * tfMs), usd(b[0]!), usd(b[1]!), b[2]!]) }, 'rows');
+    return fit({ ...head, columns: ['time', 'longs liquidated (USD)', 'shorts liquidated (USD)', 'count'], rows: bars.map((b, i) => [minuteTime(from + i * tfMs), usd(b[0]!), usd(b[1]!), b[2]!]) }, 'rows');
   }
   const flow = await blocks(up, 'cflow', from, to);
   if (metric === 'price') {
@@ -260,22 +260,23 @@ async function olderSeries(up: Upstream, args: Args): Promise<McpToolResult> {
     running += b[0]! - b[1]! + b[2]! - b[3]!;
     return [minuteTime(t), usd(b[0]!), usd(b[1]!), usd(b[2]!), usd(b[3]!), usd(running)];
   });
-  return fit({ ...head, columns: ['time', 'spot bought', 'spot sold', 'perp bought', 'perp sold', 'running delta from the first bar'], unit: 'USD at market', ...(thin.length ? { recordedUnder90Pct: thin.slice(-40) } : {}), rows }, 'rows');
+  return fit({ ...head, columns: ['time', 'spot bought', 'spot sold', 'perp bought', 'perp sold', 'running delta since the window began (spot and perp, bought less sold)'], unit: 'USD at market', ...(thin.length ? { recordedUnder90Pct: thin.slice(-40) } : {}), rows }, 'rows');
 }
 
 async function olderEvents(up: Upstream, args: Args): Promise<McpToolResult> {
   const kind = choice(args.kind, 'kind', ['liquidations', 'large_orders'] as const, 'liquidations'), win = await tradeSpan(up, args, 7), limit = count(args.limit, 'limit', 20, MAX_EVENTS);
   const sort = choice(args.sort, 'sort', ['size', 'time'] as const, 'size'), floor = kind === 'large_orders' ? MIN_ORDER_USD : 0;
-  const min = args.min_usd === undefined ? (kind === 'large_orders' ? 1_000_000 : 50_000) : Number(args.min_usd);
-  if (!Number.isFinite(min) || min < floor) throw new AskError(`min_usd must be a number${floor ? ` of at least ${floor}` : ''}`);
+  const min = smallest(args.min_usd, kind === 'large_orders' ? 1_000_000 : 50_000, floor);
   const { from, to } = win, orders: Print[] = [], liquidations: Liquidation[] = [];
-  if (kind === 'large_orders') for (const b of await blocks(up, to - from > 4 * DAY ? 'cbigwide' : 'cbig', from, to)) printsIn(b, same, from, to, min, orders);
+  // An hour's file holds its largest orders, and says from what size it holds them all.
+  let whole = min;
+  if (kind === 'large_orders') for (const b of await blocks(up, to - from > 4 * DAY ? 'cbigwide' : 'cbig', from, to)) { printsIn(b, same, from, to, min, orders); whole = Math.max(whole, new Float32Array(b.columns[0]!)[0] ?? 0); }
   else for (const b of await blocks(up, 'cliq', from, to)) liquidationsIn(b, same, from, to, min, liquidations);
   const rows = [...orders.map(p => ({ t: p.t, at: secondTime(p.t), market: p.id, side: p.side === 'buy' ? 'bought' : 'sold', usd: usd(p.usd), price: sig(p.price) })),
-    ...liquidations.map(l => ({ t: l.t, at: secondTime(l.t), market: l.id, side: `${l.side}s closed`, usd: usd(l.usd), price: sig(l.price) }))].sort((a, b) => b.usd - a.usd);
+    ...liquidations.map(l => ({ t: l.t, at: secondTime(l.t), market: l.id, side: `${l.side}s liquidated`, usd: usd(l.usd), price: sig(l.price) }))].sort((a, b) => b.usd - a.usd);
   const found = rows.length, shown = rows.slice(0, limit);
   if (sort === 'time') shown.sort((a, b) => a.t - b.t);
-  return fit({ kind, from: minuteTime(from), to: minuteTime(to), ...win.note, minUsd: min, sortedBy: sort, note: found > limit ? `the largest ${limit} of ${found}` : `all ${found} of the window from ${min} USD`, events: shown.map(({ t: _t, ...row }) => row) }, 'events');
+  return fit({ kind, from: minuteTime(from), to: minuteTime(to), ...win.note, minUsd: min, sortedBy: sort, note: found > limit ? `the largest ${limit} of ${found}` : `all ${found} of the window from ${min} USD`, ...(whole > min ? { warning: `in the busiest hours only orders from ${usd(whole)} USD are held: ask for a shorter window or a larger min_usd` } : {}), events: shown.map(({ t: _t, ...row }) => row) }, 'events');
 }
 
 async function volumeByPrice(up: Upstream, args: Args): Promise<McpToolResult> {
@@ -284,7 +285,7 @@ async function volumeByPrice(up: Upstream, args: Args): Promise<McpToolResult> {
   for (const block of await blocks(up, 'crowswide', a, b)) addRows(bars, block, 15, same, a, b, 1e15, fine);
   const cells = bars.get(0)?.rows;
   if (!cells?.size) throw new AskError('no volume by price is held in this window; it begins on 2026-11-03');
-  const keys = [...cells.keys()], lo = Math.min(...keys) * fine, hi = (Math.max(...keys) + 1) * fine, step = Math.max(fine, niceStep(hi - lo, 40)), rows = new Map<number, [number, number]>();
+  const keys = [...cells.keys()], lo = Math.min(...keys) * fine, hi = (Math.max(...keys) + 1) * fine, nice = Math.max(fine, niceStep(hi - lo, 40)), step = nice % fine ? nice * 2 : nice, rows = new Map<number, [number, number]>();
   let total = 0;
   for (const [k, c] of cells) { const at = Math.floor(k * fine / step) * step, row = rows.get(at) ?? [0, 0]; row[0] += c.buy; row[1] += c.sell; total += c.buy + c.sell; rows.set(at, row); }
   const sorted = [...rows].sort((x, y) => x[0] - y[0]), most = sorted.reduce((x, y) => y[1][0] + y[1][1] > x[1][0] + x[1][1] ? y : x);

@@ -4,7 +4,7 @@ import type { FlowMinutesFrame } from '../../shared/flow.ts';
 import { LIQUIDATION_COVERAGE, type Liquidation } from '../../shared/liquidations.ts';
 import type { Print } from '../../shared/prints.ts';
 import type { ValuedBook } from '../../shared/levels.ts';
-import { ANSWER_CHARS, AskError, MAX_BARS, MAX_EVENTS, MIN_ORDER_USD, TIMEFRAMES, choice, coins, count, fit, minuteTime, pct, refusal, secondTime, share, sig, timeOf, usd, type Args } from './mcp-ask.mts';
+import { ANSWER_CHARS, AskError, MAX_BARS, MAX_EVENTS, MIN_ORDER_USD, TIMEFRAMES, choice, coins, count, fit, minuteTime, pct, refusal, secondTime, share, sig, smallest, timeOf, usd, type Args } from './mcp-ask.mts';
 import type { McpTool, McpToolResult } from './mcp.mts';
 import { DOWNLOAD_LEVEL, memberTools, PLUS_LEVEL, type Membership } from './member.mts';
 
@@ -267,7 +267,7 @@ async function getSeries(data: McpData, args: Args): Promise<McpToolResult> {
       running += b[0]! - b[1]! + b[2]! - b[3]!;
       return [minuteTime(t), usd(b[0]!), usd(b[1]!), usd(b[2]!), usd(b[3]!), usd(running)];
     });
-    return fit({ ...head, markets: lanes.map(l => l.id), columns: ['time', 'spot bought', 'spot sold', 'perp bought', 'perp sold', 'running delta from the first bar'], unit: 'USD at market',
+    return fit({ ...head, markets: lanes.map(l => l.id), columns: ['time', 'spot bought', 'spot sold', 'perp bought', 'perp sold', 'running delta since the window began (spot and perp, bought less sold)'], unit: 'USD at market',
       ...(thin.length ? { recordedUnder90Pct: thin.slice(-40) } : {}), rows }, 'rows');
   }
   if (metric === 'open_interest') {
@@ -283,7 +283,7 @@ async function getSeries(data: McpData, args: Args): Promise<McpToolResult> {
   }
   const found = await data.liquidations(from, to, 0, LIQUIDATION_READ), n = Math.ceil((to - from) / tfMs), bars = Array.from({ length: n }, () => [0, 0, 0]);
   for (const l of found) { const b = Math.floor((l.t - from) / tfMs); if (b >= 0 && b < n) { bars[b]![l.side === 'long' ? 0 : 1]! += l.usd; bars[b]![2]!++; } }
-  return fit({ ...head, columns: ['time', 'longs closed (USD)', 'shorts closed (USD)', 'count'], rows: bars.map((b, i) => [minuteTime(from + i * tfMs), usd(b[0]!), usd(b[1]!), b[2]!]),
+  return fit({ ...head, columns: ['time', 'longs liquidated (USD)', 'shorts liquidated (USD)', 'count'], rows: bars.map((b, i) => [minuteTime(from + i * tfMs), usd(b[0]!), usd(b[1]!), b[2]!]),
     ...(found.length >= LIQUIDATION_READ ? { partial: `only the largest ${LIQUIDATION_READ} liquidations of the window were counted` } : {}) }, 'rows');
 }
 
@@ -292,8 +292,7 @@ async function findEvents(data: McpData, args: Args): Promise<McpToolResult> {
   const win = windowOf(args, data, 24), limit = count(args.limit, 'limit', 20, MAX_EVENTS);
   const sort = choice(args.sort, 'sort', ['size', 'time'] as const, 'size');
   const floor = kind === 'large_orders' ? MIN_ORDER_USD : 0;
-  const min = args.min_usd === undefined ? (kind === 'large_orders' ? 1_000_000 : 50_000) : Number(args.min_usd);
-  if (!Number.isFinite(min) || min < floor) throw new AskError(`min_usd must be a number${floor ? ` of at least ${floor}` : ''}`);
+  const min = smallest(args.min_usd, kind === 'large_orders' ? 1_000_000 : 50_000, floor);
   const rows = kind === 'liquidations'
     ? (await data.liquidations(win.from, win.to, min, limit)).map(l => ({ at: secondTime(l.t), market: l.id, side: `${l.side}s closed`, usd: usd(l.usd), price: sig(l.price), t: l.t }))
     : (await data.prints(win.from, win.to, min, limit)).map(p => ({ at: secondTime(p.t), market: p.id, side: p.side === 'buy' ? 'bought' : 'sold', usd: usd(p.usd), price: sig(p.price), t: p.t }));
@@ -339,7 +338,7 @@ export function mcpTools(data: McpData): McpTool[] {
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       run: guarded(() => getSnapshot(data, hours)) },
     { name: 'get_series', title: 'A time series',
-      description: 'Bars over a window: price (candles), taker_flow (spot and perpetual market buys and sells in USD, with a running delta and the bars recorded for less than 90 % of their time), open_interest (coins per perpetual) or liquidations (longs and shorts closed, USD). At most 200 bars. This copy holds 7 days; for Plus members BTC reaches back to November 2026 (all but open_interest, at most 31 days a question).',
+      description: 'Bars over a window: price (candles), taker_flow (spot and perpetual market buys and sells in USD, with a running delta and the bars recorded for less than 90 % of their time), open_interest (coins per perpetual) or liquidations (longs and shorts, USD). At most 200 bars. This copy holds 7 days; for Plus members BTC reaches back to November 2026 (all but open_interest, at most 31 days a question).',
       inputSchema: { type: 'object', properties: {
         metric: { type: 'string', enum: ['price', 'taker_flow', 'open_interest', 'liquidations'], description: 'Default price.' },
         timeframe: { type: 'string', enum: Object.keys(TIMEFRAMES), description: 'Bar length. Default 1h.' },
