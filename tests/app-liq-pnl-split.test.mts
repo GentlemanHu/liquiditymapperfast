@@ -207,12 +207,12 @@ test('a Depth pane\'s plus beside its menu adds a Depth panel, shown while one c
   // The page's item is also a button (MenuItem.button), and the layout shows it beside the menu of a pane under the map while it is offered.
   assert.match(main, /\[\{ id: 'add-depth', label: t\('Add a Depth panel'\), button: true \}\]/);
   assert.match(layout, /const add = m\.kind === 'strip' \? el\('button', \{ type: 'button', class: 'pane-add', hidden: true, onclick: \(\) => \{ const item = this\.#buttonItem\(m\.id\); if \(item\) this\.onPaneItem\(m\.id, item\.id\); \} \}\) : null;/);
-  assert.match(layout, /const tools = el\('div', \{ class: 'pane-tools' \}, \.\.\.\(max \? \[max\] : \[\]\), \.\.\.\(add \? \[add\] : \[\]\), more, \.\.\.\(m\.closable \? \[close\] : \[\]\)\);/);
+  assert.match(layout, /const tools = el\('div', \{ class: 'pane-tools' \}, \.\.\.\(max \? \[max\] : \[\]\), \.\.\.\(data \? \[data\] : \[\]\), \.\.\.\(add \? \[add\] : \[\]\), more, \.\.\.\(m\.closable \? \[close\] : \[\]\)\);/);
   assert.match(layout, /#buttonItem\(id: string\): MenuItem \| null \{ return this\.paneItems\(id\)\.find\(item => item\.button\) \?\? null; \}/);
   assert.match(layout, /button\.hidden = !item;/);
   // Shown and hidden again with every layout of the page (a copy added or closed, the phone's layout, the Depth switch).
   assert.match(main, /arrange\.rebuild\(\);\n\s+arrange\.refreshPaneItems\(\);/);
   // It keeps the header's room and draws a plus; hidden, it takes none.
   assert.match(css, /\.pane-add\[hidden\] \{ display: none; \}/);
-  assert.match(css, /\.pane-head\.has-tools:has\(> \.pane-tools > \.pane-add:not\(\[hidden\]\)\):has\(> \.pane-tools > \.pane-range\):has\(> \.pane-tools > \.pane-max\) \{ padding-right: 120px; \}/);
+  assert.match(css, /\.pane-head\.has-tools:has\(> \.pane-tools > \.pane-add:not\(\[hidden\]\)\):has\(> \.pane-tools > \.pane-range\):has\(> \.pane-tools > \.pane-max\) \{ padding-right: calc\(120px \+ var\(--data-room, 0px\)\); \}/);
 });
