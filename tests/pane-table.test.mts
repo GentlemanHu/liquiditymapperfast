@@ -1201,3 +1201,19 @@ test('OI table stays drawn across the historical estimate seam and no table pane
     assert.ok(!src.includes('?.complete'), `${file}: hide floating card whenever the table is drawn, not only on ?.complete`);
   }
 });
+
+test('the row under the pointer is still known after clear(): a pane draws its lines before its table (line-isolate.ts), and a frame without the table forgets it', () => {
+  const canvas = { addEventListener: () => undefined, getBoundingClientRect: () => ({ left: 10, top: 100 }), style: { cursor: '' } };
+  const host = { canvas: canvas as unknown as HTMLCanvasElement, left: () => 20, rangeGesture: () => false, invalidate: () => undefined };
+  const ctx = { measureText: (s: string) => ({ width: measure(s) }), fillText: () => undefined, fillRect: () => undefined, strokeRect: () => undefined } as unknown as CanvasRenderingContext2D;
+  const palette = { panel: 'P', line: 'L', text: 'T', muted: 'M' }, full: TableSpec = { ...spec(), foot: 'then', focus: -1 };
+  const table = new PaneTable(host, () => undefined);
+  const at = table.draw(ctx, palette, room({ w: 590 }), full)!;
+  table.owns(at.left + 3, { y: 100 + at.first + at.rowH + 1 });
+  assert.equal(table.hovered, 1);
+  table.clear();
+  assert.equal(table.hovered, 1, 'the next frame clears the table first and reads the row for its lines');
+  table.draw(ctx, palette, room({ w: 590 }), full);
+  table.clear(); table.clear();
+  assert.equal(table.hovered, -1, 'a frame that drew no table: no row');
+});
