@@ -50,7 +50,7 @@ export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
  * the 6-hour blocks under them, `positions`); stops and take profits are free then, so their section and picture go (`layers` null). Without
  * the tiers there is no positions section and no host for it (`positions` null). On a phone (`phone`, under the tiers alone) each is a picture
  * with a sentence under it, the trader groups first: theirs is the lock a phone shows (the Liq tab's), and what is drawn on a computer only
- * says so at once (2026-12-07).
+ * says so in words alone (2026-12-07).
  */
 export interface Features {
   root: HTMLElement[];
@@ -59,7 +59,7 @@ export interface Features {
 }
 export function features(day: (time: number) => string, phone = false): Features {
   const host = (): HTMLElement => el('div', { class: 'px-vis' });
-  const tiers = plusTiers(), hosts = { history: host(), layers: tiers ? null : host(), groups: host(), positions: tiers ? host() : null };
+  const tiers = plusTiers(), hosts = { history: host(), layers: tiers ? null : host(), groups: host(), positions: tiers && !phone ? host() : null };
   const since = el('p', {});
   // While Plus is free without the tiers there is no "without Plus": the whole history is everyone's.
   const setFirst = (first: number | null): void => {
@@ -72,15 +72,15 @@ export function features(day: (time: number) => string, phone = false): Features
           : t('Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.', { n: FREE_DAYS });
   };
   setFirst(null);
-  const section = (id: string, title: string, words: HTMLElement[], vis: HTMLElement): HTMLElement => {
-    const s = el('section', { class: 'px-feat' }, el('div', { class: 'px-feat-text' }, el('h2', { id, textContent: title }), ...words), vis);
+  const section = (id: string, title: string, words: HTMLElement[], vis: HTMLElement | null): HTMLElement => {
+    const s = el('section', { class: vis ? 'px-feat' : 'px-feat px-words' }, el('div', { class: 'px-feat-text' }, el('h2', { id, textContent: title }), ...words), ...(vis ? [vis] : []));
     s.setAttribute('aria-labelledby', id);
     return s;
   };
   if (phone && tiers) return { hosts, setFirst, root: [
     section('px-f-groups', t('Trader groups side by side'), [el('p', { textContent: t('Everyone, the +PnL and the −PnL traders beside each other on the Liq tab, two or all three. Each group on its own stays free.') })], hosts.groups),
     section('px-f-history', t('The whole history'), [since], hosts.history),
-    section('px-f-positions', t('+PnL positions'), [el('p', { textContent: t('On a computer: where the +PnL traders opened their BTC positions, drawn on the chart.') })], hosts.positions!)] };
+    section('px-f-positions', t('+PnL positions'), [el('p', { textContent: t('On a computer: where the +PnL traders opened their BTC positions, drawn on the chart.') })], null)] };
   const cohorts = (): HTMLElement => el('p', { textContent: t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.') });
   return {
     hosts, setFirst,
