@@ -15,7 +15,7 @@ import { markOf } from '../venue-marks.ts';
 import { PATREON } from '../plus/config.ts';
 import { joinLink } from '../plus/present.ts';
 import { plus } from '../plus/pass.ts';
-import { dataPass, mayDownload } from './access.ts';
+import { coinHas, dataPass, mayDownload } from './access.ts';
 import { HEADERS, isHourly, SETS, type SetId } from './csv.ts';
 import { bytesText, countDays, DAY_MS, dayOf, dayText, fitDays, mostDays, readDay, type Days, type Span } from './days.ts';
 import { downloads, saveFile, savesAsItGoes } from './job.ts';
@@ -32,8 +32,7 @@ const words: Readonly<Record<SetId, SetWords>> = {
   oi: { name: t('Open interest'), often: t('Every minute'), what: t('Open interest on each exchange.'), file: 'open-interest' },
   levels: { name: t('Liquidation levels'), often: t('Every half hour'), what: t('Dollars of Hyperliquid positions that would be liquidated at each distance from the price.'), file: 'liquidation-levels' },
 };
-/** The sets a coin has: its book and the levels are BTC's alone. */
-const setsOf = (coin: string): SetId[] => SETS.filter(s => coin === 'BTC' || (s !== 'book' && s !== 'levels'));
+const setsOf = (coin: string): SetId[] => SETS.filter(s => coinHas(coin, s));
 /** Where a set begins when that is after the recording did (BTC's first days). */
 const BEGAN: Partial<Record<SetId, number>> = { trades: Date.UTC(2026, 10, 2), footprint: Date.UTC(2026, 10, 3) };
 
