@@ -412,7 +412,7 @@ function phone(everyMs: number, room: number): { first: number; last: number } {
   return { first, last };
 }
 
-test('a phone\'s waves do not build up as they bounce: orders in step with its small screen\'s own swing stay as they began (Karl, 2026-12-07)', t => {
+test('a phone\'s waves do not build up as they bounce: orders that keep coming stay as they began (Karl, 2026-12-07)', t => {
   const room = roomOf(PW, PH);
   for (const every of [250, 375]) {
     const was = phone(every, 1), now = phone(every, room);

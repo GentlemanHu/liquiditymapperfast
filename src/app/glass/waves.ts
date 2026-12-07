@@ -152,9 +152,9 @@ export const BUSY_DAMP = 0.003;
 /**
  * The screen the ceilings above were measured on (CSS px squared). On a phone the same orders ring in a sixth of its area (Karl, 2026-12-07:
  * on the desktop "perfectly calibrated, but on mobile, it's still a bit strong, which leads to this increasing intensity bounce effect"): their
- * light came to three times the desktop's over the screen, and orders 0.375 s apart, in step with the small screen's own swing
- * (it rings as a whole at about 2.7 Hz, its edges being a wave away), grew for ten seconds (processor stand-in, 390 x 844). So a phone's
- * field has a `room` (`roomOf`, `setRoom`; 1, the desktop's, changes nothing) that scales the ceilings, damps the market's waves by
+ * light came to three times the desktop's over the screen, and its echoes came back from the near edges before they had faded, so each wave
+ * ran into the last ones' (processor stand-in, 390 x 844; steady orders built up to 1.5 times their first second's light in Chrome, and to
+ * nearly three times on the stand-in at its worst spacing, 375 ms, which Chrome did not show). So a phone's field has a `room` (`roomOf`, `setRoom`; 1, the desktop's, changes nothing) that scales the ceilings, damps the market's waves by
  * CALM_DAMP times what it lacks of 1 (each substep, always: so nothing swings up), and draws them a little fainter (`roomGain`).
  */
 export const ROOM_AREA = 1920 * 1080, CALM_DAMP = 0.0033;
