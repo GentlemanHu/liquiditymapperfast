@@ -14,6 +14,7 @@ import { venueLabel } from '../venues.ts';
 import { markOf } from '../venue-marks.ts';
 import { PATREON } from '../plus/config.ts';
 import { joinLink } from '../plus/present.ts';
+import { pressLogin } from '../plus/patreon.ts';
 import { plus } from '../plus/pass.ts';
 import { coinHas, dataBase, dataPass, mayDownload } from './access.ts';
 import { HEADERS, isHourly, SETS, type SetId } from './csv.ts';
@@ -54,9 +55,9 @@ const times = (v: unknown): number[] => Array.isArray(v) ? v.filter((x): x is nu
 const yesterday = (): number => dayOf(Date.now()) - DAY_MS;
 
 async function look(coin: string): Promise<Known | null> {
-  const base = historyUrl(coin), levels = coin === 'BTC' ? historyUrls(liqLevelsUrl()) : null, pass = dataPass();
+  const base = historyUrl(coin), members = dataBase(coin), levels = coin === 'BTC' ? historyUrls(liqLevelsUrl()) : null, pass = dataPass();
   if (!base) return null;
-  const [latest, list, index] = await Promise.all([json(`${base}/latest.json`), pass ? json(`${dataBase(coin)}/hours.json`, pass) : null, levels ? json(levels.index).then(readIndex) : null]);
+  const [latest, list, index] = await Promise.all([json(`${base}/latest.json`), pass && members ? json(`${members}/hours.json`, pass) : null, levels ? json(levels.index).then(readIndex) : null]);
   const hour = latest?.last;
   if (!latest || typeof hour !== 'number' || !Number.isSafeInteger(hour)) return null;
   const steps = latest.steps, hours = times(list?.hours), newest = hours[hours.length - 1];
@@ -86,7 +87,7 @@ export function openData(anchor: HTMLElement, set?: SetId): void {
   if (chosen.coin !== coinNow) { chosen.coin = coinNow; chosen.market = ''; }
   downloads.clear();
 
-  let known: Known | null = null, failed = false, sample: SampleAnswer | null = null, asked = 0, worker: Worker | null = null, closed = false, member = mayDownload();
+  let known: Known | null = null, failed = false, sample: SampleAnswer | null = null, asked = 0, worker: Worker | null = null, closed = false, loads = 0, member = mayDownload();
 
   /** The days there are of the set shown, or null. */
   const spanNow = (): Span | null => {
@@ -146,7 +147,9 @@ export function openData(anchor: HTMLElement, set?: SetId): void {
       return;
     }
     if (!member) {
-      foot.replaceChildren(el('span', { class: 'data-say', textContent: t('Downloads are part of {tier} on Patreon.', { tier: PATREON.tier }) }), joinLink('data-go'));
+      foot.replaceChildren(el('span', { class: 'data-say', textContent: t('Downloads are part of {tier} on Patreon.', { tier: PATREON.tier }) }), joinLink('data-go'),
+        // Also how a Plus member who moved up to that tier gets its pass now: the one held says Plus until it is renewed.
+        el('span', { class: 'data-login' }, t('Already a member?'), ' ', el('button', { type: 'button', textContent: t('Log in with Patreon'), onclick: () => { pressLogin(); } })));
       return;
     }
     const days = fit();
@@ -236,10 +239,10 @@ export function openData(anchor: HTMLElement, set?: SetId): void {
     panel.render(build);
   };
   const load = async (): Promise<void> => {
-    const coin = chosen.coin;
+    const coin = chosen.coin, mine = ++loads;
     known = null; failed = false; sample = null; asked++; panel.render(build);
     const got = await look(coin);
-    if (closed || coin !== chosen.coin) return;
+    if (closed || mine !== loads) return;
     known = got; failed = got === null;
     ask(); panel.render(build);
   };

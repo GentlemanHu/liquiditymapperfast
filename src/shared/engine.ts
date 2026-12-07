@@ -901,13 +901,14 @@ export class Engine {
 
 /**
  * The sub-range of `[from, to]` that external exchange OI history (`fetchOiHistory`) still needs to fetch, given the venue's in-memory
- * minute recordings (`live`, sorted ascending). When `live` already covers `[from, min(to, now)]` without a gap larger than `maxGap`,
+ * minute recordings (`live`, sorted ascending). The histories hold a reading every five minutes at their finest, so a gap they could fill (over
+ * `maxGap`) is one. When `live` already covers `[from, min(to, now)]` without such a gap,
  * returns `null` (0 ms, no HTTP call). When `live` covers a continuous suffix `[covFrom, min(to, now)]`, clamps `to` to `covFrom` plus
  * one overlap step so exchange pagination only fetches the missing older slice.
  */
 export function oiFetchRange(live: readonly OiRow[], from: number, to: number, tfMs: number, now: number): { from: number; to: number } | null {
   if (!(to > from) || live.length < 2) return { from, to };
-  const maxGap = Math.max(tfMs * 3, 15 * 60_000), targetTo = Math.min(to, now);
+  const maxGap = 6 * 60_000, targetTo = Math.min(to, now);
   let last = live.length - 1;
   while (last >= 0 && Number(live[last]!.observationTimestamp) > to + maxGap) last--;
   if (last < 1) return { from, to };

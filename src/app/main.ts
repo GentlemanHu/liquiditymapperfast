@@ -192,7 +192,7 @@ async function main(): Promise<void> {
   const source = await chooseSource(params, choice, store.state.phoneHistory);
   const hub = new Hub(store, source, { paced: true });
   // A membership's older history: the source answers from weeks back (archive/chart-history.ts).
-  const older = hub.older = plusTiers() && choice.coin.coin === 'BTC' && historyUrl('BTC') ? new ChartHistory(source, { base: dataBase('BTC'), pass: () => plusEnt() >= PLUS_ENT ? plus().pass() : null, phone: memoryClass(isHandheldPhone(), isTablet()) !== 'desktop' }) : null;
+  const older = hub.older = plusTiers() && choice.coin.coin === 'BTC' && dataBase('BTC') ? new ChartHistory(source, { base: dataBase('BTC'), pass: () => plusEnt() >= PLUS_ENT ? plus().pass() : null, gone: () => plusEnt() < PLUS_ENT && plus().state !== 'checking', phone: memoryClass(isHandheldPhone(), isTablet()) !== 'desktop' }) : null;
   // The flow keeps its coins beside its dollars while the page writes sizes in coins (units.ts).
   hub.flow.setCoins(store.state.units === 'coin');
   const wake = new ScreenWake(); wake.set(store.state.keepAwake);
@@ -768,6 +768,7 @@ async function main(): Promise<void> {
   window.setTimeout(() => preload(() => import('./screenshot/editor.ts')), 5_000);
   // The Plus window too while Plus is sold: pressed while the page's own server sent the chart's history, it opened 11 s later (2026-12-07).
   if (plusTiers()) window.setTimeout(() => preload(() => import('./plus/sheet-entry.ts')), 5_000);
+  if (plusTiers()) window.setTimeout(() => toolbar.greetPlus(), 4_000);
   // A tab goes on with the build it was opened with: when the site serves a newer one, the page says so, and only the person reloads
   // (update-check.ts, update-notice.ts).
   const update = watchBuild(meaning => toolbar.answerBuild(meaning));

@@ -1537,6 +1537,9 @@ export function oiTableRows(venues: readonly OiVenue[], p: Pick<Palette, 'bid' |
  */
 export function oiEstimateTableRows(parts: readonly OiPart[], at: ReadonlyMap<string, { oi: number; change: number | null }> | undefined, estimateLevel: number, p: Pick<Palette, 'bid' | 'ask' | 'text' | 'muted'>): TableCell[][] {
   const ordered = [...parts].sort((a, b) => (b.bars[b.bars.length - 1]?.[4] ?? 0) - (a.bars[a.bars.length - 1]?.[4] ?? 0));
+  // Never over the whole: a venue that returns after a gap is not in the estimate yet, though its reading is here.
+  let read = 0; for (const part of parts) read += at?.get(part.id)?.oi ?? 0;
+  const whole = estimateLevel > 0 ? Math.max(estimateLevel, read) : 0;
   return ordered.map(part => {
     const v = at?.get(part.id);
     if (!v) return [{ text: venueLabel(part.id) }, { text: '–', color: p.muted }, { text: '–', color: p.muted }, { text: '–', color: p.muted }];
@@ -1544,7 +1547,7 @@ export function oiEstimateTableRows(parts: readonly OiPart[], at: ReadonlyMap<st
       { text: venueLabel(part.id) },
       { text: tableText(v.oi) },
       { text: v.change === null ? '–' : tableSigned(v.change), color: v.change ? tableInk(v.change > 0 ? p.bid : p.ask, p) : undefined },
-      { text: estimateLevel > 0 ? `${Math.round(v.oi / estimateLevel * 100)}%` : '–', color: p.muted },
+      { text: whole > 0 ? `${Math.round(v.oi / whole * 100)}%` : '–', color: p.muted },
     ];
   });
 }

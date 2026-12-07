@@ -51,7 +51,8 @@ class Downloads {
   #set(state: JobState): void { this.#state = state; this.onChange(); }
   /** The last one's outcome let go of. */
   clear(): void { if (this.#state.at !== 'running') this.#state = { at: 'idle' }; }
-  cancel(): void { this.#stop?.(); this.#set({ at: 'idle' }); }
+  /** Nothing once the file is being closed. */
+  cancel(): void { if (!this.#stop) return; this.#stop(); this.#set({ at: 'idle' }); }
 
   async start(job: Job): Promise<void> {
     if (this.#state.at === 'running' || this.#starting) return;

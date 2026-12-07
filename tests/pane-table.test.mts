@@ -1190,6 +1190,10 @@ test('OI table stays drawn across the historical estimate seam and no table pane
   assert.deepEqual(rows[1]!.map(c => c.text), ['Bybit', '34K', '−120', '14%']);
   assert.deepEqual(rows[2]!.map(c => c.text), ['Hyperliquid', '–', '–', '–'], 'venues without long history show muted dashes');
 
+  // A venue back after a gap has a reading that the estimate, chained without it, does not hold.
+  const back = oiEstimateTableRows(parts, at, 110_000, PALETTE);
+  assert.deepEqual([back[0]![3]!.text, back[1]![3]!.text], ['76%', '24%'], 'no share over the whole');
+
   const lower = readFileSync('src/app/panes/lower-panes.ts', 'utf8');
   const seamBranch = lower.slice(lower.indexOf('if (hover && early.length && hover.t < oi[seamI]![0])'), lower.indexOf('let shown = oi.length - 1;'));
   assert.ok(seamBranch.includes('this.#table.draw('), 'OI seam branch draws the table before returning');

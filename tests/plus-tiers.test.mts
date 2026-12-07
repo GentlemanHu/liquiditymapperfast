@@ -881,7 +881,7 @@ test('the presentation under the tiers: its foot holds Patreon\'s login (no key 
   } finally { closeSheet(); globalThis.fetch = saved; done(); reset(); }
 });
 
-test('the phone\'s Liq tab under the lock: a split cell changes nothing and says why, with its link; the split cells carry the mark, Liq | Stops does not', () => {
+test('the phone\'s Liq tab under the lock: the three groups, one Plus key in place of the four side-by-side cells, and Liq | Stops free', () => {
   reset(); setPlusTiersForTests(true);
   const page = new FakePage(), done = page.install();
   const g = globalThis as unknown as Record<string, unknown>, savedObserver = g.ResizeObserver, proto = FakeElement.prototype as unknown as { getContext?: () => unknown };
@@ -893,17 +893,14 @@ test('the phone\'s Liq tab under the lock: a split cell changes nothing and says
     store.set({ liqLevels: { ...store.state.liqLevels, liq: true, stops: false, takes: false, group: 'all', split: 'none' } });
     const parent = new FakeElement('DIV'); page.body.append(parent);
     new LiqPane(parent as never, store, { liqLevels: {} } as never);
-    const cell = (k: string): FakeElement => parent.querySelector(`[data-cell="${k}"]`)!, line = parent.querySelector('.liq-plus-line')!;
-    for (const k of ['groups', 'pnl', 'cohorts']) { assert.ok(cell(k).classList.contains('locked'), `${k}: locked`); assert.equal(cell(k).querySelector('.liq-lock')!.hidden, false); }
-    for (const k of ['all', 'profitable', 'losing']) assert.ok(!cell(k).classList.contains('locked'), `${k}: free`);
+    const cell = (k: string): FakeElement => parent.querySelector(`[data-cell="${k}"]`)!, door = parent.querySelector('.liq-door')!;
+    for (const k of ['groups', 'groupsLosing', 'pnl', 'cohorts']) assert.equal(cell(k).hidden, true, `${k}: not shown`);
+    for (const k of ['all', 'profitable', 'losing']) { assert.ok(!cell(k).hidden && !cell(k).classList.contains('locked'), `${k}: free`); }
+    assert.equal(door.hidden, false); assert.match(door.textContent, /^Trader groups side by side/); assert.ok(door.querySelector('.plus-tag'));
     assert.ok(!parent.querySelector('[data-chip="kinds"]')!.classList.contains('locked'), 'Liq | Stops is free');
-    const before = JSON.stringify(store.state.liqLevels);
-    assert.equal(line.hidden, true);
-    cell('pnl').click();
-    assert.equal(JSON.stringify(store.state.liqLevels), before, 'nothing changed');
-    assert.equal(line.hidden, false); assert.equal(line.textContent, 'Comparing trader groups side by side is part of Plus. See what Plus adds');
+    cell('losing').click(); assert.equal(store.state.liqLevels.group, 'losing');
     parent.querySelector('[data-chip="kinds"]')!.click();
-    assert.equal(store.state.liqLevels.split, 'kinds', 'Liq | Stops is chosen'); assert.equal(line.hidden, true, 'and the line goes');
+    assert.equal(store.state.liqLevels.split, 'kinds', 'Liq | Stops is chosen');
   } finally { delete proto.getContext; g.ResizeObserver = savedObserver; done(); reset(); }
 });
 

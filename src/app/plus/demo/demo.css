@@ -220,3 +220,26 @@ html[data-material="glass"] .pd .pd-btn, html[data-material="glass"] .pd button.
 html[data-material="glass"] .pd button.pd-seg-b.on { --pd-face: color-mix(in srgb, var(--ui) 18%, var(--face)); }
 html[data-material="glass"][data-frame="textmode"] .pd button.pd-seg-b.on { --pd-face: var(--text); }
 html[data-material="glass"] .pd button:is(.pd-scene, .pd-lv-row):hover { --pd-face: color-mix(in srgb, var(--text) 6%, transparent); }
+
+/* ---- trader groups side by side on a phone (side.ts): the Liq tab's ladder, whose columns come and go by their share of the row alone --------- */
+.pd-side-plot { --pd-side-top: 30px; --pd-side-h: 176px; position: relative; display: flex; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius, 3px); background: var(--bg); }
+.pd-side-col { position: relative; flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; overflow: hidden; box-shadow: inset 1px 0 0 var(--line); opacity: 1; transition: flex-grow .42s cubic-bezier(.3, .8, .3, 1), opacity .3s ease-out; }
+.pd-side-col.out { flex-grow: .0001; opacity: 0; }
+.pd-side-col:first-child { box-shadow: none; }
+.pd-side-col b { padding: 6px 4px 6px 8px; color: var(--text); font-size: 13.5px; font-weight: 650; line-height: 18px; white-space: nowrap; }
+/* A row marked through every column, the same price in each: what each group holds there. */
+.pd-side-mark { position: absolute; left: 6px; top: calc(var(--pd-side-top) + var(--pd-side-h) * var(--pd-at, .5)); padding: 0 5px; border: 1px solid currentColor; border-radius: 3px; background: var(--bg); font-size: 12px; font-weight: 650; line-height: 17px; white-space: nowrap; transform: translateY(-50%); }
+.pd-side-mark:empty { display: none; }
+.pd-side-mark.pd-b { color: var(--bid); } .pd-side-mark.pd-a { color: var(--ask); }
+.pd-side-col svg { display: block; width: 100%; height: var(--pd-side-h); margin-bottom: 6px; }
+.pd-side-band.pd-b, .pd-side-bar.pd-b { fill: var(--bid); } .pd-side-band.pd-a, .pd-side-bar.pd-a { fill: var(--ask); }
+.pd-side-bar { opacity: .5; } .pd-side-bold { opacity: 1; }
+.pd-side-cum { fill: none; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.pd-side-cum.pd-b { stroke: var(--bid); } .pd-side-cum.pd-a { stroke: var(--ask); }
+/* The price: one dashed line through every column, in the drawings' own room (under the names). */
+.pd-side-plot::after { content: ""; position: absolute; left: 0; right: 0; top: calc(var(--pd-side-top) + var(--pd-side-h) * .5); border-top: 1px dashed var(--muted); }
+.pd-side-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+.pd-side-key { min-width: 0; min-height: 40px; padding: 0 6px; font-size: 14px; font-weight: 560; white-space: nowrap; }
+.pd-side-key.on { border-color: var(--text); background: var(--text); color: var(--panel); font-weight: 700; }
+.pd-side .pd-vis-tag { margin: 4px 0; font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .pd-side-col { transition: none; } }

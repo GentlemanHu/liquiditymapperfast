@@ -32,10 +32,10 @@ const totals = (hour: number, unit: number, buy: number, sell: number): { hour: 
 const flow = (hour: number, buy: number, sell: number): { hour: number; names: string[]; columns: Column[] } => ({ hour, names: [PERP, SPOT], columns: [new BigUint64Array([ALL, ALL]), f32(120, buy), f32(120, sell), f32(120, 50_000)] });
 
 const SETS = { cflow: 8 * DAY, cwide: 8 * DAY, cbars: DAY, crowswide: DAY, crows: 4 * HOUR, cbig: DAY, cbigwide: 8 * DAY, cliq: DAY };
-interface World { source: DataSource; history: ChartHistory; asked: string[]; own: string[]; files: Map<string, ArrayBuffer | number>; clock: { now: number }; changes: () => number; pass: { value: string | null }; list: { status: number } }
+interface World { source: DataSource; history: ChartHistory; asked: string[]; own: string[]; files: Map<string, ArrayBuffer | number>; clock: { now: number }; changes: () => number; pass: { value: string | null }; gone: { value: boolean }; list: { status: number } }
 /** A source that recorded the last `hours` whole hours (10 bought and 5 sold a minute), and a membership's files. */
 async function world(hours: number, { kind = 'browser' as 'browser' | 'server', pass = 'pass' as string | null, through = OPEN, gap = 0 } = {}): Promise<World> {
-  const asked: string[] = [], own: string[] = [], files = new Map<string, ArrayBuffer | number>(), clock = { now: NOW }, held = { value: pass }, list = { status: 200 };
+  const asked: string[] = [], own: string[] = [], files = new Map<string, ArrayBuffer | number>(), clock = { now: NOW }, held = { value: pass }, gone = { value: false }, list = { status: 200 };
   const tfs: Record<string, number> = { '15m': 15 * MINUTE, '1h': HOUR, '4h': 4 * HOUR };
   const source = {
     kind,
@@ -54,7 +54,7 @@ async function world(hours: number, { kind = 'browser' as 'browser' | 'server', 
   } as unknown as DataSource;
   let changes = 0;
   const history = new ChartHistory(source, {
-    base: 'https://h/v1/data/btc', pass: () => held.value, now: () => clock.now,
+    base: 'https://h/v1/data/btc', pass: () => held.value, gone: () => gone.value, now: () => clock.now,
     fetch: async (url, init) => {
       asked.push(url.replace('https://h', ''));
       if (url.endsWith('/latest.json')) {
@@ -70,7 +70,7 @@ async function world(hours: number, { kind = 'browser' as 'browser' | 'server', 
   history.onChange = () => { changes++; };
   await new Promise(resolve => setTimeout(resolve, 0)); await new Promise(resolve => setTimeout(resolve, 0));
   own.length = 0;
-  return { source, history, asked, own, files, clock, changes: () => changes, pass: held, list };
+  return { source, history, asked, own, files, clock, changes: () => changes, pass: held, gone, list };
 }
 const put = (w: World, set: keyof typeof SETS, blocks: { hour: number; names: string[]; columns: Column[] }[]): void => {
   for (const start of new Set(blocks.map(b => Math.floor(b.hour / SETS[set]) * SETS[set]))) w.files.set(`${set}/${start}.bin`, file(start, blocks.filter(b => Math.floor(b.hour / SETS[set]) * SETS[set] === start)));
@@ -189,6 +189,32 @@ test('without a membership nothing is asked and nothing changes; with one the ol
   w.pass.value = 'pass'; w.history.memberChanged();
   await new Promise(resolve => setTimeout(resolve, 5));
   assert.deepEqual([w.changes(), w.history.first, typeof w.source.flowMinutes], [1, OPEN - 30 * DAY, 'function']);
+});
+
+test('a membership that is gone closes what it opened at once, also while its list is being read; one being renewed does not', async () => {
+  const w = await world(6);
+  w.pass.value = null; w.history.memberChanged();
+  assert.equal(w.history.first, OPEN - 30 * DAY, 'its pass is being renewed');
+  w.gone.value = true; w.history.memberChanged();
+  assert.deepEqual([w.history.first, w.source.flowMinutes, w.changes()], [null, undefined, 2]);
+  w.pass.value = 'pass'; w.gone.value = false; w.history.memberChanged(); w.pass.value = null; w.gone.value = true; w.history.memberChanged();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(w.history.first, null, 'an answer to a membership gone meanwhile');
+});
+
+test('files that cannot be read hide nothing the source recorded, and none is asked for outside what is built', async () => {
+  const w = await world(6);
+  await w.source.prints(OPEN - 400 * DAY, OPEN + HOUR, 25_000);
+  const asked = w.asked.filter(u => u.includes('/cbigwide/')).map(u => Number(/(\d+)\.bin/.exec(u)![1]));
+  assert.ok(asked.length > 0 && asked.length <= 5 && Math.min(...asked) >= OPEN - 38 * DAY, asked.join());
+  for (const start of fileStarts(DAY, OPEN - 2 * DAY, OPEN)) for (const set of ['cbig', 'cliq']) w.files.set(`${set}/${start}.bin`, 500);
+  w.own.length = 0;
+  const from = OPEN - 30 * HOUR;
+  await w.source.prints(from, OPEN + HOUR, 25_000);
+  assert.ok(w.own.includes(`prints|${from}|${OPEN + HOUR}`));
+  w.clock.now += 21_000;
+  await w.source.liquidations!(from, OPEN + HOUR, 25_000);
+  assert.ok(w.own.includes(`liq|${from}|${OPEN + HOUR}`));
 });
 
 test('a refused pass is not shown again; another one is', async () => {

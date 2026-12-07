@@ -29,11 +29,8 @@ export const joinLink = (cls: string): HTMLAnchorElement => el('a', { class: cls
 /** The price alone, beside the phone sheet's one button. */
 export const monthly = (): string => t('{price} a month', { price: money(PATREON.monthlyUsd) });
 
-/** The hero on a phone: the same words, and no pill or button, as the sheet's foot always shows the price and the way to join. */
-export function phoneHero(titleId: string): HTMLElement {
-  return el('header', { class: 'px-hero' }, el('h1', { id: titleId, textContent: t('More context for Hyperliquid BTC') }),
-    el('p', { class: 'px-sub', textContent: t('The whole BTC liquidation-level history, trader groups side by side, and the +PnL positions on the chart.') }));
-}
+/** The phone sheet's title: its first section's, the trader groups side by side, which the Liq tab's Plus key asked about (2026-12-07). */
+export const PHONE_TITLE = 'px-f-groups';
 
 /** The hero: what Plus is, in a line and a half. `extra` goes in its row of pills and buttons. */
 export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
@@ -80,9 +77,9 @@ export function features(day: (time: number) => string, phone = false): Features
   // The older history on the chart (archive/chart-history.ts), in words alone: its picture is the chart itself.
   const trades = (): HTMLElement => section('px-f-trades', t('Trade history on the chart'), [el('p', { textContent: t('BTC\'s footprint, flow, large trades and liquidations back to November 2026, from the eleven markets this site records. Without Plus, the last day.') })], null);
   if (phone && tiers) return { hosts, setFirst, root: [
-    section('px-f-groups', t('Trader groups side by side'), [el('p', { textContent: t('Everyone, the +PnL and the −PnL traders beside each other on the Liq tab, two or all three. Each group on its own stays free.') })], hosts.groups),
-    section('px-f-history', t('The whole history'), [since], hosts.history),
-    section('px-f-positions', t('+PnL positions'), [el('p', { textContent: t('On a computer: where the +PnL traders opened their BTC positions, drawn on the chart.') })], null), trades()] };
+    section(PHONE_TITLE, t('Trader groups side by side'), [el('p', { textContent: t('Everyone, the +PnL and the −PnL traders beside each other on the Liq tab, two or all three. Each group on its own stays free.') })], hosts.groups),
+    section('px-f-history', t('The whole history'), [since], hosts.history), trades(),
+    section('px-f-positions', t('+PnL positions'), [el('p', { textContent: t('On a computer: where the +PnL traders opened their BTC positions, drawn on the chart.') })], null)] };
   const cohorts = (): HTMLElement => el('p', { textContent: t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.') });
   return {
     hosts, setFirst,

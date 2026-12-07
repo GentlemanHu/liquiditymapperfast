@@ -18,7 +18,7 @@ import { LADDER_GAP, bandQuantiles, columnRatioBadge, gatedBandStyle, ladderColu
 import { probeBoxLines, probeColumnsLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
 import { groupStep, keptSplitNote, lastOnTip } from '../levels-control.ts';
 import { traderSplit, type LiqSplit } from '../liq-url.ts';
-import { chipState, lockedCell, paidChip, phoneColumns, phoneSplit, pressWhat, pressWho, WHAT_CHIPS, WHO_CELLS, type ChipPress, type WhatChip, type WhoCell } from '../liq-chips.ts';
+import { chipState, isGroupCell, lockedCell, paidChip, phoneColumns, phoneSplit, pressWhat, pressWho, WHAT_CHIPS, WHO_CELLS, type ChipPress, type WhatChip, type WhoCell } from '../liq-chips.ts';
 import { togglePlus } from '../plus/panel.ts';
 import { PLUS_NAME } from '../plus/name.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
@@ -139,11 +139,13 @@ export class LiqPane {
   #chips = new Map<WhatChip, HTMLButtonElement>();
   #flash = el('p', { class: 'liq-flash', hidden: true });
   /**
-   * The tiers' comparison lock (2026-12-02): a press on a locked split of traders changes nothing and this line says why, under the buttons, with a
-   * link that opens the Plus panel on its own click; it stays until the next change (a 4-second flash would take the link away).
+   * Under the tiers' comparison lock one key stands in place of the four splits of traders (Karl, 2026-12-07: four locked buttons took the
+   * ladder's room and made the page look half locked): it opens what Plus adds, whose picture shows those four views.
    */
-  #plusLink = el('button', { type: 'button', class: 'liq-plus-link', textContent: t('See what Plus adds') });
-  #plusLine = el('p', { class: 'liq-plus-line', hidden: true }, el('span', { textContent: t('Comparing trader groups side by side is part of Plus.') }), ' ', this.#plusLink);
+  #door = el('button', { type: 'button', class: 'liq-door', hidden: true }, el('span', { class: 'liq-btn-label', textContent: t('Trader groups side by side') }),
+    el('span', { class: 'plus-tag', textContent: PLUS_NAME }), el('i', { class: 'liq-door-go', ariaHidden: 'true' }));
+  /** Whose levels: the cells, and under the lock the key to the rest. */
+  #groups = el('div', { class: 'liq-groups' });
   /** The kinds: Liq, Stops and TP switches, the Liq | Stops chip and the help. */
   #what = el('div', { class: 'liq-what', role: 'group', ariaLabel: t('Levels') });
   /** The kinds' words, each measured against its button (`#fitWhat`). */
@@ -196,16 +198,17 @@ export class LiqPane {
       button.addEventListener('click', () => this.#press(pressWho(this.store.state.liqLevels, cell, plusOn()), button));
       // Arrow keys move the choice along the seven (a radio group: one tab stop), round at either end, where it can be chosen.
       button.addEventListener('keydown', event => {
-        const at = chipState(this.store.state.liqLevels, plusOn()).who, next = groupStep(WHO_CELLS, at, event.key);
+        const at = chipState(this.store.state.liqLevels, plusOn()).who, next = groupStep(compareLocked() ? WHO_CELLS.filter(isGroupCell) : WHO_CELLS, at, event.key);
         if (next === null) return;
         event.preventDefault();
         const r = pressWho(this.store.state.liqLevels, next, plusOn());
-        // A locked split of traders says why (the tiers' comparison lock); a Plus choice without Plus opens nothing from the keys.
-        if (typeof r === 'object' || r === 'compare') this.#press(r, button);
+        // A Plus choice without Plus opens nothing from the keys.
+        if (typeof r === 'object') this.#press(r, button);
         this.#cells.get(next)?.focus();
       });
       who.append(button); this.#cells.set(cell, button);
     }
+    this.#groups.append(who, this.#door);
     const what = this.#what;
     for (const chip of WHAT_CHIPS) {
       const label = el('span', { class: 'liq-btn-label', textContent: chipName(chip) });
@@ -230,9 +233,8 @@ export class LiqPane {
     this.#sums = el('div', { class: 'liq-sums' }, this.#summary, this.#tpSummary);
     this.#meta = el('div', { class: 'liq-meta' }, this.#ranges, el('span', { class: 'liq-verdict' }, this.#within, this.#whose));
     this.#body.append(this.#canvas, this.#pulse);
-    this.#plusLine.setAttribute('role', 'status');
-    this.#plusLink.addEventListener('click', () => { togglePlus(this.#plusLink); });
-    this.root.append(head, el('div', { class: 'liq-ctl' }, who, what, this.#note, this.#plusLine, this.#flash), this.#sums, this.#meta, this.#body, this.#foot, this.#other);
+    this.#door.addEventListener('click', () => { togglePlus(this.#door); });
+    this.root.append(head, el('div', { class: 'liq-ctl' }, this.#groups, what, this.#note, this.#flash), this.#sums, this.#meta, this.#body, this.#foot, this.#other);
     // Until the first drawing has numbers to put in them (a reason shows meanwhile).
     this.#summary.hidden = true; this.#tpSummary.hidden = true; this.#pulse.hidden = true;
     // Another coin than BTC has no levels to choose among, so none of the buttons: the reason and the way to BTC's levels (Karl, 2026-11-30:
@@ -280,11 +282,10 @@ export class LiqPane {
 
   /** A button pressed: its change applied and drawn in this frame (never after the price's pacing), the Plus panel, or why nothing changed. */
   #press(r: ChipPress, from: HTMLElement): void {
-    if (r === 'plus') { togglePlus(from); return; }
-    if (r === 'compare') { this.#plusLine.hidden = false; return; }
+    if (r === 'plus' || r === 'compare') { togglePlus(from); return; }
     if (r === 'last') { this.#say(lastOnTip()); return; }
     const member = plusOn(), before = chipState(this.store.state.liqLevels, member).kindsSplit;
-    window.clearTimeout(this.#flashTimer); this.#flash.hidden = true; this.#plusLine.hidden = true;
+    window.clearTimeout(this.#flashTimer); this.#flash.hidden = true;
     this.store.set({ liqLevels: { ...this.store.state.liqLevels, ...r.change } });
     // A kind switched off under Liquidations | Stops: the split waits for it, and says so where the press was made.
     if (before === 'on' && chipState(this.store.state.liqLevels, member).kindsSplit === 'kept') this.#say(keptSplitNote(this.store.state.liqLevels, member));
@@ -304,9 +305,10 @@ export class LiqPane {
     const key = `${member}|${shut}|${state.who}|${state.kinds.liq}${state.kinds.stops}${state.kinds.takes}|${state.kindsSplit}`;
     if (key === this.#chipKey) return;
     this.#chipKey = key;
-    if (!shut) this.#plusLine.hidden = true;
+    this.#door.hidden = !shut; this.#groups.classList.toggle('gated', shut);
     for (const [cell, button] of this.#cells) {
       const on = state.who === cell, locked = lockedCell(cell, member, shut);
+      button.hidden = shut && !isGroupCell(cell);
       button.classList.toggle('on', on); button.classList.toggle('locked', locked);
       button.setAttribute('aria-checked', String(on)); button.tabIndex = on ? 0 : -1;
       button.setAttribute('aria-label', locked ? t('{name}, Plus required', { name: cellName(cell) }) : cellName(cell));
@@ -609,7 +611,7 @@ export class LiqPane {
     ctx.restore();
     for (const c of cols) this.#paintColumnHead(ctx, p, c, price, lo, hi, H, true);
     const ready = cols.filter(c => c.prof && c.set.levels);
-    const peakScan = ready.length ? (ready[0]!.view.group === 'all' ? [ready[0]!] : ready).map(c => ({ prof: c.prof!, alone: c.set.levels!.kind === 'takes' })) : [];
+    const peakScan = ready.length ? (trader && ready[0]!.view.group === 'all' ? [ready[0]!] : ready).map(c => ({ prof: c.prof!, alone: c.set.levels!.kind === 'takes' })) : [];
     this.#paintAxisPeaks(ctx, p, peakScan, step, yOf, xR, mid, H);
     this.#paintPrice(ctx, p, price, mid, xR, W);
     if (this.#probe !== null) this.#paintColumnsProbe(ctx, p, cols, step, price, yOf, xR, W, H, split === 'kinds');

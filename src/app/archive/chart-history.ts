@@ -50,6 +50,8 @@ export interface ChartHistoryOptions {
   base: string;
   /** The pass of a membership that opens it, or null. */
   pass: () => string | null;
+  /** Whether there is no such membership, rather than one whose pass is being renewed: what was read with it is let go at once. */
+  gone?: () => boolean;
   phone?: boolean;
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
   now?: () => number;
@@ -94,7 +96,7 @@ export class ChartHistory {
   memberChanged(): void {
     if (this.options.pass() !== null) { void this.#refresh(); return; }
     this.#refused = null;
-    if (this.#info && this.#now() - this.#info.at >= REFRESH_MS) this.#set(null);
+    if (this.options.gone?.()) { this.#files.clear(); this.#bytes = 0; this.#set(null); } else if (this.#info && this.#now() - this.#info.at >= REFRESH_MS) this.#set(null);
   }
 
   // ---- What is built, and the link -----------------------------------------------------------------------------------------------------
@@ -124,11 +126,14 @@ export class ChartHistory {
 
   async #read(pass: string): Promise<void> {
     const answer = await this.#fetch(`${this.options.base}/latest.json`, { cache: 'no-store', signal: AbortSignal.timeout(15_000), headers: { authorization: `Bearer ${pass}` } });
+    // The membership went while this was being read.
+    if (this.options.pass() === null) return;
     if (answer.status === 403) { this.#refused = pass; this.#set(null); return; }
     if (!answer.ok) throw new Error(`the chart history answered ${answer.status}`);
     const { first, through, sets, link } = await answer.json() as { first?: unknown; through?: unknown; sets?: unknown; link?: unknown };
     const spans = sets as Record<string, number>, whole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
     if (!whole(first) || !whole(through) || typeof link !== 'string' || !LINK.test(link) || !sets || typeof sets !== 'object' || !Object.values(spans).every(whole)) throw new Error('the chart history answered something else');
+    if (this.options.pass() === null) return;
     this.#set({ first, through, spans, link: new URL(link, this.options.base).href, at: this.#now() });
   }
 
@@ -173,10 +178,10 @@ export class ChartHistory {
 
   /** A set's hours that meet [from, to), oldest first. */
   async #blocks(info: Info, set: string, from: number, to: number): Promise<ChartBlock[]> {
-    const span = info.spans[set];
-    if (!span || !(to > from)) return [];
-    const files = await Promise.all(fileStarts(span, from, to).map(start => this.#file(info, set, start)));
-    return files.flatMap(f => [...f.values()]).filter(b => b.hour < to && b.hour + HOUR > from).sort((a, b) => a.hour - b.hour);
+    const span = info.spans[set], a = Math.max(from, info.first), b = Math.min(to, info.through);
+    if (!span || !(b > a)) return [];
+    const files = await Promise.all(fileStarts(span, a, b).map(start => this.#file(info, set, start)));
+    return files.flatMap(f => [...f.values()]).filter(block => block.hour < to && block.hour + HOUR > from).sort((a, b) => a.hour - b.hour);
   }
 
   #names(ids: readonly string[]): NameOf {
@@ -264,7 +269,9 @@ export class ChartHistory {
     const split = await this.#split(info);
     if (from >= split) return this.#own.prints(from, to, min);
     const end = Math.min(to, split), list: Print[] = [];
-    const [own, blocks] = await Promise.all([to > split ? this.#own.prints(split, to, min) : [], this.#blocks(info, end - from > FINE_PRINTS_MS ? 'cbigwide' : 'cbig', from, end).catch((): ChartBlock[] => [])]);
+    const [own, blocks] = await Promise.all([to > split ? this.#own.prints(split, to, min) : [], this.#blocks(info, end - from > FINE_PRINTS_MS ? 'cbigwide' : 'cbig', from, end).catch(() => null)]);
+    // Files that cannot be read now hide nothing the source recorded.
+    if (!blocks) return this.#own.prints(from, to, min);
     for (const b of blocks) printsIn(b, this.#every, from, end, min ?? 0, list);
     return largest([...list, ...own], PRINTS_PER_ANSWER);
   }
@@ -275,7 +282,8 @@ export class ChartHistory {
     const split = await this.#split(info);
     if (from >= split) return own(from, to, min);
     const end = Math.min(to, split), list: Liquidation[] = [];
-    const [rest, blocks] = await Promise.all([to > split ? own(split, to, min) : [], this.#blocks(info, 'cliq', from, end).catch((): ChartBlock[] => [])]);
+    const [rest, blocks] = await Promise.all([to > split ? own(split, to, min) : [], this.#blocks(info, 'cliq', from, end).catch(() => null)]);
+    if (!blocks) return own(from, to, min);
     for (const b of blocks) liquidationsIn(b, this.#every, from, end, min ?? 0, list);
     return largest([...list, ...rest], LIQUIDATIONS_PER_ANSWER);
   }

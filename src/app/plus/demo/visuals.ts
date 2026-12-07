@@ -8,13 +8,18 @@
  */
 import { t } from '../../i18n.ts';
 import { PLUS_NAME } from '../name.ts';
-import { FREE_HH, HH, LIQ, ROW0, ROW_STEP, ROWS, SNAPS, STOP, bandIndex, whenData, type DemoData } from './data.ts';
+import { HH, LIQ, ROW0, ROW_STEP, ROWS, SNAPS, STOP, bandIndex, whenData, type DemoData } from './data.ts';
 import { DAY_HH, demoPositions, drawPositions, positionsBars } from './positions.ts';
-import { add, dayLabel, money, sv, text } from './svg.ts';
+import { add, dateLabel, dayLabel, money, sv, text } from './svg.ts';
 
 export interface VisualHosts { history?: HTMLElement | null; layers?: HTMLElement | null; groups?: HTMLElement | null; positions?: HTMLElement | null }
 
 const f1 = (v: number): string => v.toFixed(1);
+
+/** Where the recorded history begins. */
+const RECORDED_FROM = Date.UTC(2026, 2, 25);
+/** The share of the line the free days take: wider than they are (a week of months), so the word fits. Its dates are the real ones. */
+const FREE_SHARE = 0.2;
 
 function historyPicture(s: SVGSVGElement, d: DemoData): void {
   const Wv = 400, Hv = 150, x0 = 4, x1 = Wv - 4, ww = x1 - x0, mid = 52, half = 40;
@@ -32,14 +37,14 @@ function historyPicture(s: SVGSVGElement, d: DemoData): void {
   };
   add(s, 'path', { d: area(up, -1), class: 'pd-v-up' }); add(s, 'path', { d: area(dn, 1), class: 'pd-v-dn' });
   add(s, 'line', { x1: x0, x2: x1, y1: mid + 0.5, y2: mid + 0.5, class: 'pd-v-mid' });
-  const xB = x0 + ww * (HH - FREE_HH) / HH, ty = 104, th = 20;
+  const xB = x1 - ww * FREE_SHARE, ty = 104, th = 20;
   add(s, 'rect', { x: x0, y: ty, width: xB - x0, height: th, rx: 3, class: 'pd-v-plus' });
   add(s, 'rect', { x: xB, y: ty, width: x1 - xB, height: th, rx: 3, class: 'pd-v-free' });
   text(s, PLUS_NAME, { x: (x0 + xB) / 2, y: ty + 14, 'text-anchor': 'middle', class: 'pd-v-seg pd-v-seg-plus' });
   text(s, t('Free'), { x: (xB + x1) / 2, y: ty + 14, 'text-anchor': 'middle', class: 'pd-v-seg' });
   add(s, 'line', { x1: xB, x2: xB, y1: 6, y2: ty + th + 4, class: 'pd-v-bnd' });
-  text(s, dayLabel(0), { x: x0, y: Hv - 4, 'text-anchor': 'start' });
-  text(s, dayLabel(HH - FREE_HH), { x: xB, y: Hv - 4, 'text-anchor': 'middle' });
+  text(s, dateLabel(RECORDED_FROM), { x: x0, y: Hv - 4, 'text-anchor': 'start' });
+  text(s, dateLabel(Date.now() - 7 * 86_400_000), { x: xB, y: Hv - 4, 'text-anchor': 'middle' });
   text(s, t('Today'), { x: x1, y: Hv - 4, 'text-anchor': 'end' });
 }
 

@@ -912,6 +912,20 @@ export class Toolbar {
     this.#plus.classList.toggle('on', on && !compactBar());
     this.#plus.dataset.light = on ? 'on' : m.state === 'checking' && !m.unverified ? 'checking' : 'off';
   }
+  /**
+   * A light round the phone bar's Plus key (Karl, 2026-12-07: "a circling light ... around the border of the plus button"): two laps a visit, a
+   * little after the page has opened, for a visitor alone, and never again in this tab; then the key rests in its accent edge (mobile.css). A
+   * light that went on circling would read as something loading. None with reduced motion, or in a tab out of sight.
+   */
+  greetPlus(): void {
+    const key = 'lmf.plus.lap';
+    if (!plusPlaced() || !plusTiers() || !compactBar() || plusLit() || this.#plus.dataset.light !== 'off' || document.querySelector('dialog[open]') !== null || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* no storage: a lap this time */ }
+    const ns = 'http://www.w3.org/2000/svg', lap = document.createElementNS(ns, 'svg'), edge = document.createElementNS(ns, 'rect');
+    lap.classList.add('plus-lap'); lap.setAttribute('aria-hidden', 'true'); edge.setAttribute('pathLength', '100');
+    lap.append(edge); this.#plus.append(lap);
+    edge.addEventListener('animationend', () => lap.remove());
+  }
   #arrange(): void {
     this.#lightPlus();
     this.#recenter.classList.toggle('map-recenter', !compactBar() && this.#mapHost !== null);

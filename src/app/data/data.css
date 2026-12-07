@@ -32,6 +32,8 @@
 .data-say.warn { color: var(--warn); }
 .data-foot .data-go { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; box-sizing: border-box; padding: 0 18px; border: 1px solid var(--ui); border-radius: var(--radius); background: var(--ui); color: var(--on-ui, #fff); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .data-foot .data-go:hover:not(:disabled), .data-foot .data-go:active:not(:disabled) { border-color: color-mix(in srgb, var(--ui) 86%, var(--text)); background: color-mix(in srgb, var(--ui) 86%, var(--text)); color: var(--on-ui, #fff); }
+.data-login { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.data-login button { padding: 0; border: 0; background: none; box-shadow: none; color: var(--ui); font: inherit; text-decoration: underline; cursor: pointer; }
 .data-progress { flex: 1; height: 6px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--text) 12%, transparent); }
 .data-progress i { display: block; height: 100%; background: var(--ui); transition: width .3s linear; }
 .data-figure { min-width: 108px; text-align: right; font-variant-numeric: tabular-nums; }

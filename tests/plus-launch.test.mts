@@ -127,6 +127,7 @@ test('under the tiers the +PnL positions section keeps a host for its picture be
   for (const file of [page, entry]) assert.match(file, /mountDemo\(stage, \{ control: demoControl, tiers: plusTiers\(\) \}\)/, 'the demo\'s scenes are the tiers\' while they are on');
   assert.match(page, /mountVisuals\(feats\.hosts, \{ tiers: plusTiers\(\) \}\)/, 'the page\'s pictures are the tiers\' while they are on');
   assert.match(entry, /mountVisuals\(visuals, \{ tiers: plusTiers\(\) \}\)/, 'the sheet\'s pictures too');
+  assert.match(entry, /mountSide\(visuals\.groups\)/, 'a phone\'s sheet splits the Liq tab\'s ladder');
 });
 
 test('the +PnL positions\' help and guide say what a dot is as the legend does, as of the recorded snapshots, and that the layer is a computer\'s', () => {

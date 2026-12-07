@@ -6,16 +6,20 @@
  */
 import './present.css';
 import './sheet.css';
-import { mountDemo, mountVisuals } from './demo/index.ts';
+import { mountDemo, mountSide, mountVisuals } from './demo/index.ts';
 import { plusTiers } from './config.ts';
 import { demoControl } from './demo-levels.ts';
 import { demoWith, openSheet } from './sheet.ts';
 
 demoWith((stage, visuals) => {
-  // A phone's sheet under the tiers has the pictures alone (sheet.ts).
-  const demo = stage ? mountDemo(stage, { control: demoControl, tiers: plusTiers() }) : null;
+  // A phone's sheet under the tiers has no demo to work (sheet.ts): its groups' picture is the Liq tab's ladder, split as the Liq tab splits it.
+  if (!stage) {
+    const side = mountSide(visuals.groups), pictures = mountVisuals({ ...visuals, groups: null }, { tiers: true });
+    return { destroy: () => { side.destroy(); pictures.destroy(); } };
+  }
+  const demo = mountDemo(stage, { control: demoControl, tiers: plusTiers() });
   const pictures = mountVisuals(visuals, { tiers: plusTiers() });
-  return { destroy: () => { demo?.destroy(); pictures.destroy(); } };
+  return { destroy: () => { demo.destroy(); pictures.destroy(); } };
 });
 
 export { openSheet };

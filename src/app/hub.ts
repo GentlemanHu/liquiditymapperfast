@@ -261,7 +261,7 @@ export class Hub {
   #loaded: { key: string; instrument: string } | null = null;
   #oiKey = '';
   /** Counts the requests for the series and for open interest, so an answer can tell whether it is still the one wanted (the key names the context, not the request). */
-  #seriesGen = 0; #oiGen = 0;
+  #seriesGen = 0; #oiGen = 0; #olderGen = 0;
   /** The live candles of the latest tick, so an answer that arrives after them can be brought up to date with them. */
   #liveCandles: TickMessage['candles'] = {};
   /** The live minutes folded into the display candle, when it spans more than one. */
@@ -727,7 +727,7 @@ export class Hub {
       // (read whole once, then only its newest bars), and the recording begins earlier than it said. Columns answered from the newest
       // recordings alone (`columnsEarly`) are asked for whole again, as when the long history's tiles come (drawn meanwhile).
       onHistory: columnsEarly => {
-        this.flow.invalidate(); this.onFlowChanged(); this.#oiGen++; this.#oiHeld = null; this.#oiPool.clear(); this.#oiOlder = null; this.#olderEmpty = null; this.#olderWant = null; void this.loadOi().catch(() => undefined); void this.refreshMarkets();
+        this.flow.invalidate(); this.onFlowChanged(); this.#oiGen++; this.#olderGen++; this.#oiHeld = null; this.#oiPool.clear(); this.#oiOlder = null; this.#olderEmpty = null; this.#olderWant = null; void this.loadOi().catch(() => undefined); void this.refreshMarkets();
         if (columnsEarly) { this.#columns.expireWhole(); this.#columnsStale = true; this.onColumns(); }
       },
       onPrints: items => {
@@ -1319,11 +1319,12 @@ export class Hub {
   /** Reads every market on screen over [from, to) and puts what comes before the bars held. */
   async #loadOiOlder(key: string, from: number, to: number): Promise<void> {
     const parts = this.#oiHeldParts(this.#oiTf); if (!parts) return;
-    const timeframe = this.store.state.timeframe;
+    const timeframe = this.store.state.timeframe, gen = this.#olderGen;
     this.#olderReading = key;
     try {
       const read = await Promise.all(parts.map(async part => ({ id: part.id, usdAt: part.usdAt, bars: await this.oiSeries(part.id, timeframe, from, to, part.usdAt).then(series => series.bars, (): OiBar[] => []) })));
-      if (this.#oiKey !== key) return;
+      // Another choice, or the recordings landed meanwhile and this was asked before them: the view's next drawing asks again.
+      if (this.#oiKey !== key || this.#olderGen !== gen) return;
       // Nothing came back for any market, though one had readings where the window ends (its history should go on before it): a failure as a
       // page's sources report one (an empty answer), asked again a minute later, three times, before the window is taken as having none.
       const got = read.some(r => r.bars.some(b => b[0] >= from && b[0] < to)), expected = parts.some(part => (part.bars[0]?.[0] ?? Infinity) <= to + this.#oiTf);

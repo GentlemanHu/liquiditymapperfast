@@ -24,7 +24,7 @@ import { PLUS_NAME } from './name.ts';
 import { plus, type Plus } from './pass.ts';
 import { cannotHere, keyEntry, onText, plusDate, type KeyEntry } from './key.ts';
 import { onPatreon, patreonBox, patreonNow, patreonStanding } from './patreon.ts';
-import { SITE_PLUS, availability, features, hero, joinLink, legal, monthly, patreonOffer, phoneHero, trust } from './present.ts';
+import { SITE_PLUS, availability, features, hero, PHONE_TITLE, joinLink, legal, monthly, patreonOffer, trust } from './present.ts';
 
 /** The sheet open now, and how to close it. */
 let open: { close(restore: boolean): void } | null = null;
@@ -57,12 +57,11 @@ export function focusBack(opener: HTMLElement): HTMLElement | null {
 /** Open the presentation sheet from `opener` (the Plus button, a lock, the pop-up's See what Plus adds): its focus comes back there. */
 export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'until' | 'subscribe'> & Partial<Pick<Plus, 'pass' | 'why' | 'unverified' | 'unstored' | 'unverifiedWhy' | 'saveFailed' | 'keepAgain' | 'forget' | 'takesKeys'>> = plus()): void {
   open?.close(false);
-  const titleId = 'px-title';
   const close = el('button', { type: 'button', class: 'px-x', ariaLabel: t('Close') }, el('span', { class: 'px-x-mark', ariaHidden: 'true' }), el('span', { class: 'px-x-text', textContent: t('Close') }));
   const onPillText = el('span', { textContent: t('Plus is on in this browser') });
   const onPill = el('span', { class: 'px-pill on', hidden: true }, el('span', { class: 'px-check', ariaHidden: 'true' }), onPillText);
   const cta = el('button', { type: 'button', class: 'px-cta' });
-  const foot = plusTiers(), phone = isPhone() && foot, feats = features(plusDate, phone);
+  const foot = plusTiers(), phone = isPhone() && foot, titleId = phone ? PHONE_TITLE : 'px-title', feats = features(plusDate, phone);
   if (first !== undefined) feats.setFirst(first);
   const stage = el('section', { class: 'px-stage', ariaLabel: t('Interactive demo') });
   const accessTitle = el('h2', { id: 'px-access-title' });
@@ -74,7 +73,7 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
     void lazy(() => import('../data/panel.ts')).then(m => m?.openData(focusBack(opener) ?? opener));
   } });
   const offer = el('div', { class: 'px-trust-fine px-terms' }, el('p', { class: 'px-price', textContent: patreonOffer() }), dataLink);
-  const body = phone ? el('div', { class: 'px-body' }, phoneHero(titleId), ...feats.root, trust(), el('p', { class: 'px-trust-fine', textContent: patreonOffer() }), legal())
+  const body = phone ? el('div', { class: 'px-body' }, ...feats.root, trust(), el('p', { class: 'px-trust-fine', textContent: patreonOffer() }), legal())
     : el('div', { class: 'px-body' }, hero(titleId, onPill, cta), stage, ...feats.root, ...(foot ? [] : [access]), trust(), ...(foot ? [offer] : []), legal());
   const sheet = el('dialog', { class: phone ? 'px-sheet px-phone' : 'px-sheet', tabIndex: -1 },
     el('div', { class: 'px-head' }, el('span', { class: 'px-brand' }, el('b', { textContent: PLUS_NAME }), el('span', { textContent: 'LiquidityMapperFast' })), close), body, ...(foot ? [access] : []));

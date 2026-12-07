@@ -83,13 +83,17 @@
 .px-phone .px-x { width: 44px; min-height: 44px; padding: 0; border-color: transparent; background: none; box-shadow: none; justify-content: center; }
 .px-phone .px-x-text { display: none; }
 .px-phone .px-body { padding: 0 max(16px, env(safe-area-inset-right, 0px)) 28px max(16px, env(safe-area-inset-left, 0px)); }
-.px-phone .px-hero { padding-top: 18px; }
-.px-phone .px-hero h1 { font-size: 26px; line-height: 1.15; }
-.px-phone .px-sub { margin-top: 8px; color: var(--text); font-size: 16px; line-height: 1.4; }
 .px-phone .px-feat { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin-top: 22px; }
 .px-phone .px-feat .px-vis { order: -1; padding: 12px 12px 8px; }
 .px-phone .px-feat h2 { margin: 0 0 3px; font-size: 18px; }
 .px-phone .px-feat p { color: var(--text); font-size: 15px; line-height: 1.4; }
+/* The first section is what the sheet opens on, the groups side by side: its title, the ladder that splits, then its words. */
+.px-phone .px-feat:first-child { gap: 12px; margin-top: 16px; }
+.px-phone .px-feat:first-child h2 { margin: 0; font-size: 24px; line-height: 1.2; }
+.px-phone .px-feat:first-child .px-vis { padding: 0; border: 0; background: none; }
+/* Upright, each section's title is over its picture: under it, a picture read as the section's before. */
+html[data-layout="phone"] .px-phone .px-feat .px-feat-text { display: contents; }
+html[data-layout="phone"] .px-phone .px-feat h2 { order: -2; margin: 0; }
 .px-phone .px-vis p { color: var(--muted); font-size: 11px; }
 .px-phone .px-trust { margin-top: 28px; padding-top: 18px; }
 .px-phone .px-trust-lead { font-size: 15px; line-height: 1.45; }
@@ -105,6 +109,7 @@
 .px-buy { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .px-foot .px-amount { flex: none; font-size: 17px; font-weight: 650; }
 .px-foot .px-subscribe { flex: 1 1 auto; min-width: 0; max-width: 260px; min-height: 48px; padding: 0 12px; font-size: 16px; }
+@media (max-width: 359px) { .px-phone .px-buy { gap: 10px; } .px-phone .px-foot .px-amount { font-size: 15px; } .px-phone .px-foot .px-subscribe { padding: 0 6px; font-size: 14px; } }
 /* A member's login, one quiet line under it; what the login says stands over it. */
 .px-foot .px-patreon { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 6px; min-height: 44px; font-size: 14px; }
 .px-foot .px-patreon h3 { margin: 0; color: var(--muted); font-size: 14px; font-weight: 400; }
@@ -118,6 +123,7 @@ html[data-layout="phone-landscape"] .px-sheet.px-phone { display: grid; grid-tem
 html[data-layout="phone-landscape"] .px-phone .px-head { grid-column: 1 / -1; height: 46px; }
 html[data-layout="phone-landscape"] .px-phone .px-body { min-height: 0; padding-right: 16px; }
 html[data-layout="phone-landscape"] .px-phone .px-feat { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; gap: 16px; }
+html[data-layout="phone-landscape"] .px-phone .px-feat h2 { margin: 0 0 4px; }
 html[data-layout="phone-landscape"] .px-phone .px-feat.px-words { display: block; }
 html[data-layout="phone-landscape"] .px-sheet .px-foot { display: flex; flex-direction: column; justify-content: center; padding-left: 16px; border-top: 0; border-left: 1px solid var(--line); }
 html[data-layout="phone-landscape"] .px-buy { flex-direction: column; align-items: stretch; gap: 10px; text-align: center; }
