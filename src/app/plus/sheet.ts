@@ -10,10 +10,12 @@
  */
 import { el } from '../dom.ts';
 import { t } from '../i18n.ts';
+import { isPhone } from '../device.ts';
+import { lazy } from '../lazy.ts';
 import { historyUrls, readIndex } from '../liq-history.ts';
 import { liqLevelsUrl } from '../liq-url.ts';
 import { sheetKey } from './modal.ts';
-import { plusOnSale, plusTiers } from './config.ts';
+import { PATREON, plusOnSale, plusTiers } from './config.ts';
 import { PLUS_NAME } from './name.ts';
 import { plus, type Plus } from './pass.ts';
 import { keyEntry, onText, plusDate, type KeyEntry } from './key.ts';
@@ -72,6 +74,11 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   // the membership (until when, ended when, being checked) every time it changes. The key form stays while the shape does: what is typed in
   // it and a key being checked are kept (Sol, review 2026-11-19: a checking line outlived the check). It is given up when it goes or the sheet closes.
   let form: KeyEntry | null = null, shape: 'on' | 'sale' | 'gift' | 'tiers' | null = null;
+  // The one way to the Data window for someone whose membership does not open it: its samples (data/panel.ts). Not on a phone.
+  const dataLink = el('button', { type: 'button', class: 'px-link', textContent: t('{tier} also includes data downloads', { tier: PATREON.tier }), onclick: () => {
+    finish(true);
+    void lazy(() => import('../data/panel.ts')).then(m => m?.openData(focusBack(opener) ?? opener));
+  } });
   const dropForm = (): void => { form?.destroy(); form = null; };
   const onLine = el('span', {}), standing = el('div', { class: 'px-standing' }), patreonHost = el('div', { class: 'px-key px-patreon' });
   // Under the tiers, a membership this tab could not store where the storage may take it again: said, with Try again (Sol r3, P2-2).
@@ -93,7 +100,7 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
       } else if (want === 'tiers') {
         // The offer and the way to join on Patreon's own page (a new tab, on the visitor's click), and beside it the login for a member.
         dropForm(); access.classList.remove('stack');
-        access.replaceChildren(el('div', { class: 'px-offer' }, accessTitle, el('p', { class: 'px-price', textContent: patreonOffer() }), joinLink('px-subscribe')), patreonHost);
+        access.replaceChildren(el('div', { class: 'px-offer' }, accessTitle, el('p', { class: 'px-price', textContent: patreonOffer() }), joinLink('px-subscribe'), ...(isPhone() ? [] : [dataLink])), patreonHost);
       } else {
         form ??= keyEntry();
         if (want === 'sale') {

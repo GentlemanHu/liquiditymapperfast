@@ -4076,5 +4076,6 @@
  "All markets": "Все рынки",
  "Sample": "Пример",
  "Download this data": "Скачать эти данные",
- "Download the recorded data": "Скачать записанные данные"
+ "Download the recorded data": "Скачать записанные данные",
+ "{tier} also includes data downloads": "{tier} включает и загрузку данных"
 }

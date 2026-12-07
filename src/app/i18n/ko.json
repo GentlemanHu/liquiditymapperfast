@@ -3772,5 +3772,6 @@
  "All markets": "모든 시장",
  "Sample": "샘플",
  "Download this data": "이 데이터 다운로드",
- "Download the recorded data": "기록된 데이터 다운로드"
+ "Download the recorded data": "기록된 데이터 다운로드",
+ "{tier} also includes data downloads": "{tier}에는 데이터 다운로드도 포함됩니다"
 }

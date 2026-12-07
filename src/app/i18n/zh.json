@@ -3772,5 +3772,6 @@
  "All markets": "所有市场",
  "Sample": "样本",
  "Download this data": "下载这些数据",
- "Download the recorded data": "下载已记录的数据"
+ "Download the recorded data": "下载已记录的数据",
+ "{tier} also includes data downloads": "{tier} 还包含数据下载"
 }

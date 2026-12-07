@@ -3952,5 +3952,6 @@
  "All markets": "Tüm piyasalar",
  "Sample": "Örnek",
  "Download this data": "Bu veriyi indir",
- "Download the recorded data": "Kaydedilen verileri indir"
+ "Download the recorded data": "Kaydedilen verileri indir",
+ "{tier} also includes data downloads": "{tier} veri indirmeyi de içerir"
 }
