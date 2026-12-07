@@ -200,8 +200,8 @@ export class Toolbar {
   #statusHost: HTMLElement | null = null;
   /** Where the update notice lives on a desktop screen (its slot in the status bar), or null. */
   #statusNotices: HTMLElement | null = null;
-  /** The status bar's first buttons, before Keys (Run locally and Connect AI: run-local/button.ts, ai-connect/button.ts). */
-  #statusLeads: readonly HTMLElement[] = [];
+  /** The status bar's first button, before Keys (the Run locally button, run-local/button.ts). */
+  #statusLead: HTMLElement | null = null;
   #venueMenu: Panel | null = null;
   #alerts: Alerts | null = null;
   /**
@@ -817,8 +817,8 @@ export class Toolbar {
     });
   }
 
-  /** Put the status buttons in the status bar's `host`, `leads` first (Run locally and Connect AI), and the update notice in its `notices`. */
-  hostStatusControls(host: HTMLElement, notices: HTMLElement | null = null, leads: readonly HTMLElement[] = []): void { this.#statusHost = host; this.#statusNotices = notices; this.#statusLeads = leads; this.#arrange(); }
+  /** Put the status buttons in the status bar's `host`, `lead` first (the Run locally button), and the update notice in its `notices`. */
+  hostStatusControls(host: HTMLElement, notices: HTMLElement | null = null, lead: HTMLElement | null = null): void { this.#statusHost = host; this.#statusNotices = notices; this.#statusLead = lead; this.#arrange(); }
 
   /** What the site's answer about the build it serves means (update-check.ts `watchBuild`): offer the newer one, take the offer back, or nothing. */
   answerBuild(meaning: BuildAnswer): void { this.#update.answer(meaning); }
@@ -924,7 +924,7 @@ export class Toolbar {
       if (inCorner) { this.#mapTools.replaceChildren(this.#layoutCorner, this.#goto, this.#rangeCorner, ...(this.#drawCorner ? [this.#drawCorner] : []), this.#recenter, this.#mapMax); this.#mapHost!.prepend(this.#mapTools); }
       const host = this.#statusHost;
       // With a status bar the connection state and the language and theme buttons live there.
-      host?.replaceChildren(...this.#statusLeads, this.#data, this.#keys, this.#tab, this.#zone, this.#units, this.#language, this.#theme);
+      host?.replaceChildren(...(this.#statusLead ? [this.#statusLead] : []), this.#data, this.#keys, this.#tab, this.#zone, this.#units, this.#language, this.#theme);
       // A console of decks, each a framed group of what belongs together, at most two rows tall, wrapping as whole decks (Karl,
       // 2026-10-16: one wrapping row read as a jumble). The venues are switched from the Venues button, not listed as chips.
       setTip(this.#venuesButton!, t('Venues: switch each exchange on or off for the map, the book and the flow column, or choose which ones feed the page'));

@@ -9,8 +9,7 @@
  * What it rests on, each said once: the start script is `npm run live` (package.json; the build's own scripts start the same file after
  * building), Node.js loads `node:sqlite` without a flag from 22.13 and 23.4 (`src/server/node-support.mts`, which the start script checks),
  * the server keeps its recordings in `data/runtime/` of the folder it starts in, answers `/api/health` with its service's name and lists each
- * exchange's state under `statuses` of `/api/v2/state`, listens on 127.0.0.1:8787 unless `PORT` says otherwise, and serves its read-only
- * door for AI apps at `/mcp` (step 8; ai-connect/prompt.ts is the prompt that connects one).
+ * exchange's state under `statuses` of `/api/v2/state`, and listens on 127.0.0.1:8787 unless `PORT` says otherwise.
  */
 
 /** The repository the prompt and the panel point at. */
@@ -54,8 +53,7 @@ Steps
 4. It listens on 127.0.0.1:8787, this computer only. If another program holds that port, leave it and set the PORT environment variable to a free port. Keep that port from then on: the page's saved settings belong to its address.
 5. Start npm run live in a terminal window I can see that keeps running after you are gone, such as a new Windows Terminal tab or Terminal window, not hidden and not inside your own session. If you cannot open one, or my operating system would have to grant a permission for it, do not work around that: give me the exact commands for my terminal and wait until I report the line "LiquidityMapperFast local server listening at". A SQLite ExperimentalWarning is normal.
 6. On the address it printed, /api/health must answer "service":"liquidity-mapper-fast-local", and within about 30 seconds /api/v2/state must list at least one entry under "statuses" as "live"; other states there ("connecting", "backoff", "mock", "unavailable" and so on) are normal.
-7. Tell me plainly whether the recorder is running now. Then give me http://127.0.0.1:<port>/?coin=BTC (its status bar should say the data comes from the server), the folder, how to stop it (Ctrl+C in its window), how to start it again (npm run live in that folder, same port), how to update (ask you again), and how to remove it (stop it and delete the folder; copy data/runtime/ first to keep the history). Mention that it starts empty, records Bitcoin only, and a rolling week of history takes about 2 GB. To bring my layouts: on liquiditymapper.com use Layouts > Back up and restore… > Save a backup, then Restore a backup… on the local page.
-8. Offer to connect an AI app to the recorder, so it can read the recording when I ask about the market: a read-only MCP server at http://127.0.0.1:<port>/mcp (Streamable HTTP, no login), named liquiditymapper. If you are an AI app on this computer that can add MCP servers and I agree: list your servers first, add it for my user with your own command, and tell me whether I need a new session to use it. Otherwise tell me that the Connect AI button in the page's status bar has the steps.`;
+7. Tell me plainly whether the recorder is running now. Then give me http://127.0.0.1:<port>/?coin=BTC (its status bar should say the data comes from the server), the folder, how to stop it (Ctrl+C in its window), how to start it again (npm run live in that folder, same port), how to update (ask you again), and how to remove it (stop it and delete the folder; copy data/runtime/ first to keep the history). Mention that it starts empty, records Bitcoin only, and a rolling week of history takes about 2 GB. To bring my layouts: on liquiditymapper.com use Layouts > Back up and restore… > Save a backup, then Restore a backup… on the local page.`;
 
 /** The line that asks for the person's language: none for English. `native` is the language's own name (LANGUAGES in i18n.ts). */
 export function replyLine(code: string, native: string): string {

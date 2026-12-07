@@ -47,10 +47,10 @@ test('the prompt keeps the assistant inside its bounds', () => {
     assert.ok(SETUP_PROMPT.includes(rule), rule);
   }
   assert.ok(!/HyperLiquidMap/i.test(SETUP_PROMPT), 'the repository is named by its own name');
-  // One line a step, and steps 1 to 8 in order (an assistant follows them by number: "go to step 5").
+  // One line a step, and steps 1 to 7 in order (an assistant follows them by number: "go to step 5").
   const steps = [...SETUP_PROMPT.matchAll(/^(\d)\. /gm)].map(m => Number(m[1]));
-  assert.deepEqual(steps, [1, 2, 3, 4, 5, 6, 7, 8]);
-  for (const target of [...SETUP_PROMPT.matchAll(/step (\d)/g)].map(m => Number(m[1]))) assert.ok(target >= 1 && target <= 8);
+  assert.deepEqual(steps, [1, 2, 3, 4, 5, 6, 7]);
+  for (const target of [...SETUP_PROMPT.matchAll(/step (\d)/g)].map(m => Number(m[1]))) assert.ok(target >= 1 && target <= 7);
 });
 
 test('the Node.js versions the prompt asks for are the ones the start script accepts', () => {

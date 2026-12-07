@@ -79,35 +79,6 @@ They live in the browser, for each address, so your copy starts with the page's 
 **Layouts** (the map's top right corner) › **Back up and restore…** › **Save a backup**; then on your copy, the same place ›
 **Restore a backup…**. The Run locally panel has the same two steps under **Bring your layouts**.
 
-## Connect your AI app
-
-The recorder has a read-only door for AI apps on your computer, an MCP server at `http://127.0.0.1:8787/mcp` (Streamable HTTP, no
-login). An app such as Claude Code, Codex or Gemini CLI can then read what your copy recorded and answer your questions about the market:
-what it covers and since when (`get_coverage`, the one to call first), the market now (`get_market_snapshot`), bars over the last week
-(`get_series`: price, taker flow, open interest per venue, liquidations) and the largest liquidations and market orders (`find_events`).
-
-On your copy's page, press **Connect AI** beside Run locally, then **Copy for AI**, and paste the prompt into the app: it checks that the
-recorder runs, adds it for your user and tells you when to start a new session. Or add it yourself with the line for your app:
-
-```
-claude mcp add --transport http --scope user liquiditymapper http://127.0.0.1:8787/mcp
-codex mcp add liquiditymapper --url http://127.0.0.1:8787/mcp
-gemini mcp add --transport http --scope user liquiditymapper http://127.0.0.1:8787/mcp
-agy mcp add liquiditymapper http://127.0.0.1:8787/mcp
-```
-
-In an editor (VS Code, Cursor and others), add a server reached over HTTP with that name and address in its MCP settings, beside the
-servers already there. Most apps load a new server only in a new session. On another port, put that port in the address.
-
-- **It only reads**, and it answers programs on this computer only. A request from a web page on another site, from another computer or
-  through a proxy is refused, and the recorder's window says why (once a minute for each reason). An app in WSL, a container or a virtual
-  machine does not reach a recorder that runs outside it.
-- **`/api/health` says `"mcp":"/mcp"`** while the door is open. A recorder started before its last update has none: stop it and start it
-  again. `HLM_MCP=0` starts it without the door.
-- **One question at a time**: tool calls run one at a time (a few wait, more are told to try again in a second), at most 120 a minute,
-  and each is one line in the recorder's window. A long window is read a few minutes or hours at a time, with the recording let in
-  between.
-
 ## Without a window
 
 It records only while it runs. To keep it running without a terminal window, start `npm run live` in the folder from whatever starts
@@ -136,6 +107,5 @@ programs on your system (Task Scheduler on Windows, launchd on macOS, a systemd 
 ## What it does and does not do
 
 The server reads the exchanges' public feeds from your computer and writes what it records into `data/runtime/` in its folder. It
-answers only this computer (127.0.0.1), and AI apps on it can read the recording through its read-only door (above). It places no orders
-and needs no account or API key. The page it serves works as the website's does: it reads the exchanges and, only to read,
-liquiditymapper.com's liquidation levels and history.
+answers only this computer (127.0.0.1). It places no orders and needs no account or API key. The page it serves works as the website's
+does: it reads the exchanges and, only to read, liquiditymapper.com's liquidation levels and history.
