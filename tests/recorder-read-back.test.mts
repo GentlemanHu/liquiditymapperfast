@@ -338,6 +338,43 @@ test('a late trade or order into a minute only the store holds is written with a
   assert.ok(Math.abs(traded() - volume(after)) < 1e-6);
 });
 
+test('a Range read by added-up hours equals its minutes read one by one, hours that count orders in only some minutes included', async () => {
+  const NOW = T0 + 2 * DAY, store = new MemoryFootprintStore(), ids = ['a:BTC', 'b:BTC'];
+  recordTrades(store, NOW);
+  // Minutes from before orders were counted by price: a whole hour of one market, every second minute of another hour.
+  const start = Math.ceil(T0 / HOUR) * HOUR;
+  for (const row of store.rows.values()) {
+    const h = Math.floor((row.t - start) / HOUR);
+    if ((row.inst === 'a:BTC' && h === 5) || (h === 8 && (row.t / MIN) % 2 === 0)) row.bins = row.bins.map(b => b.slice(0, 3) as typeof b);
+  }
+  const make = () => new FootprintRecorder(store, () => NOW, 7 * DAY, 1, 6 * HOUR);
+  for (const prepared of [false, true]) for (const band of [null, { p0: 84_050, p1: 84_120 }, { p0: 84_050.2, p1: 84_050.7 }]) for (const [from, to] of [[start + 2 * HOUR, start + 11 * HOUR], [start + 4 * HOUR + 17 * MIN, start + 8 * HOUR + 41 * MIN], [start + 5 * HOUR, start + 6 * HOUR]] as const) {
+    const whole = make(), single = make();
+    if (prepared) await whole.prepareRange(ids, from, to, band);
+    const got = whole.range(ids, from, to, band, 5), rows = new Map<number, number[]>();
+    const want = ids.map(inst => ({ inst, minutes: 0, counted: 0, countedFrom: null as number | null, all: [0, 0], band: [0, 0, 0, 0], countedUsd: [0, 0] }));
+    for (let t = from; t < to; t += MIN) {
+      const one = single.range(ids, t, t + MIN, band, 5);
+      one.instruments.forEach((x, i) => {
+        const w = want[i]!;
+        w.minutes += x.minutes; w.counted += x.counted; w.countedFrom ??= x.countedFrom;
+        w.all[0]! += x.all.buy; w.all[1]! += x.all.sell; w.countedUsd[0]! += x.countedUsd.buy; w.countedUsd[1]! += x.countedUsd.sell;
+        [x.band.buy, x.band.sell, x.band.buyN, x.band.sellN].forEach((v, k) => { w.band[k]! += v; });
+      });
+      for (const [price, ...cells] of one.rows) { const held = rows.get(price) ?? [0, 0, 0, 0]; cells.forEach((v, k) => { held[k]! += v; }); rows.set(price, held); }
+    }
+    const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 1e-5, `${what}: ${a} against ${b}`);
+    got.instruments.forEach((x, i) => {
+      const w = want[i]!;
+      assert.deepEqual([x.id, x.minutes, x.counted, x.countedFrom, x.band.buyN, x.band.sellN], [w.inst, w.minutes, w.counted, w.countedFrom, w.band[2], w.band[3]]);
+      near(x.all.buy, w.all[0]!, 'all buys'); near(x.all.sell, w.all[1]!, 'all sells'); near(x.band.buy, w.band[0]!, 'band buys'); near(x.band.sell, w.band[1]!, 'band sells');
+      near(x.countedUsd.buy, w.countedUsd[0]!, 'counted buys'); near(x.countedUsd.sell, w.countedUsd[1]!, 'counted sells');
+    });
+    assert.deepEqual(got.rows.map(r => r[0]), [...rows.keys()].sort((a, b) => a - b));
+    for (const [price, ...cells] of got.rows) cells.forEach((v, k) => near(v, rows.get(price)![k]!, `row ${price}`));
+  }
+});
+
 test('a Range box over prices no minute traded at reads no rows back, and answers as holding the week did', () => {
   const NOW = T0 + 2 * DAY, store = new MemoryFootprintStore();
   recordTrades(store, NOW);

@@ -997,7 +997,14 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     if ((rawP0 === null) !== (rawP1 === null)) return sendJson(res, { error: 'p0 and p1 come together' }, 400);
     const p0 = Number(rawP0), p1 = Number(rawP1);
     if (rawP0 !== null && !(Number.isFinite(p0) && Number.isFinite(p1) && p1 > p0 && p0 >= 0)) return sendJson(res, { error: 'p0 and p1 must be prices with p0 below p1' }, 400);
-    sendJson(res, footprint.range(ids, span.from, span.to, rawP0 === null ? null : { p0, p1 }, step));
+    const band = rawP0 === null ? null : { p0, p1 };
+    // The ended hours are added together first, a few at a time with the event loop let go between, then read in one pass.
+    footprint.prepareRange(ids, span.from, span.to, band, () => res.destroyed).then(() => {
+      if (res.destroyed) return;
+      lane.busy();
+      const t0 = performance.now();
+      try { sendJson(res, footprint.range(ids, span.from, span.to, band, step)); } finally { slow.slice('range', t0); }
+    }).catch((error: unknown) => { console.error('v2 range failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
   };
   /** The point of control and the value area of several windows (days, weeks, sessions): `w` is `from-to` pairs, `share` the value area's part (0..1). */
   const valueAreasRoute = (url: URL, res: ServerResponse) => {
