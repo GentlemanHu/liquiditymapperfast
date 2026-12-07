@@ -866,6 +866,8 @@ async function main(): Promise<void> {
   };
   script.onRowsChanged = () => layout();
 
+  /** A Range selection is being dragged (the `range` subscription below). */
+  let rangeDragging = false;
   /** The Bar stats rows the pane was last sized for: which, grouped or not, which kinds folded. */
   let tableShape = `${store.state.barStats.join(',')}|${store.state.barStatOptions.grouped}|${store.state.barStatOptions.folded.join(',')}`;
   // The Flow history sits under the map on a phone's Map tab: switched on from any of its switches there, that tab opens so it is seen.
@@ -985,7 +987,15 @@ async function main(): Promise<void> {
     if (changed.has('barStatOptions') || changed.has('footprint') || changed.has('barStats')) bars.refresh();
     if (changed.has('sizeBars') || changed.has('sizesTable') || changed.has('footprint')) sizes.settingsChanged();
     if (changed.has('grouping') || changed.has('ladderMode') || changed.has('ladderShow') || changed.has('ladderCurves') || changed.has('cvd') || changed.has('pullStack') || changed.has('ladderVenue') || changed.has('ladderVenues') || changed.has('disabledVenues') || changed.has('scope')) { ladder.invalidate(); ladder.syncControls(); }
-    if (changed.has('range')) { heat.invalidate(); oi.invalidate(); for (const d of depthAll()) d.invalidate(); lt.invalidate(); bars.invalidate(); script.invalidate(); cvd.invalidate(); }
+    if (changed.has('range')) {
+      // A drag that goes on moves only its box and its size tag, which are the map's pointer layer, and the bands across the panes; its first and
+      // last moves draw the map whole (a volume profile column shades the selection made on it). Each move drew the whole map, 31-36 % of a drag
+      // (2026-12-07: frames of 33 ms and up for a tenth of it).
+      const dragging = state.range?.draft === true;
+      if (dragging && rangeDragging) heat.invalidateHover(); else heat.invalidate();
+      rangeDragging = dragging;
+      oi.invalidate(); for (const d of depthAll()) d.invalidate(); lt.invalidate(); bars.invalidate(); script.invalidate(); cvd.invalidate(); sizes.invalidate(); positionsPane?.invalidate();
+    }
     if (changed.has('hover')) { heat.invalidateHover(); oi.invalidate(); delta.invalidate(); ls.invalidate(); funding.invalidate(); for (const d of depthAll()) d.invalidate(); lt.invalidate(); bars.invalidate(); sizes.invalidate(); script.invalidate(); positionsPane?.invalidate(); cvd.syncHover(); }
     if (changed.has('fundingVenue') || changed.has('fundingTable')) funding.settingsChanged();
     if (['show', 'timeframe', 'oiFine', 'range', 'replay'].some(k => changed.has(k as never))) funding.invalidate();
