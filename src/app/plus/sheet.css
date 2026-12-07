@@ -79,6 +79,10 @@
 .px-phone .px-trust-lead { font-size: 15px; line-height: 1.45; }
 .px-phone .px-trust-fine { margin-top: 10px; }
 .px-phone .px-legal { margin-top: 6px; }
+/* A tablet: one column of reading width, the foot under it. */
+@media (min-width: 620px) and (orientation: portrait) {
+  .px-phone .px-body > *, .px-phone .px-foot > :not(h2) { width: 100%; max-width: 560px; margin-inline: auto; }
+}
 .px-sheet .px-foot { flex: none; display: block; margin: 0; padding: 12px max(16px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--panel); }
 /* The foot's name is for a screen reader: the price and the button say it. */
 .px-foot h2 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
