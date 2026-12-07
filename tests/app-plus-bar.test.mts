@@ -23,3 +23,17 @@ test('Plus ends the compact bar\'s row and keeps one width, on or off', () => {
   // One element, one place: the key is not in Settings' tools as well.
   assert.doesNotMatch(toolbar, /sheet-tiles' \}, \.\.\.\(plusPlaced\(\) \? \[this\.#plus\]/);
 });
+
+test('the key says Plus with its light, never by a lit face on the compact bar: it looks the same on, off and while asked but for the light', () => {
+  assert.match(toolbar, /this\.#plus\.classList\.toggle\('on', on && !compactBar\(\)\);/);
+  assert.match(toolbar, /this\.#plus\.dataset\.light = on \? 'on' : m\.state === 'checking' && !m\.unverified \? 'checking' : 'off';/);
+  // Judged again whenever the bar is laid out: a tablet's window that goes from the full bar to the compact one leaves the lit face behind.
+  assert.match(toolbar, /#arrange\(\): void \{\n\s+this\.#lightPlus\(\);/);
+});
+
+test('the phone Plus sheet under the tiers: pictures and words that scroll, the price and the ways in always in sight under them', () => {
+  const sheet = read('src/app/plus/sheet.ts'), sheetCss = read('src/app/plus/sheet.css');
+  assert.match(sheet, /const phone = isPhone\(\) && plusTiers\(\)/);
+  assert.match(sheet, /close\), body, \.\.\.\(phone \? \[access\] : \[\]\)\);/, 'the access card is a foot of the sheet, outside what scrolls');
+  assert.match(sheetCss, /\.px-foot/);
+});

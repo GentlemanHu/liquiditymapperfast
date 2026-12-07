@@ -7,6 +7,9 @@
  * be neither reached nor read, the keyboard stays inside, Escape and Close give the focus back to what opened it (or, where that is gone,
  * to the toolbar's Plus button). It is a native `<dialog>` shown open, the page's own sign of a dialog on top (`dialog[open]`): the sheets,
  * panels and shortcuts under it leave Escape and their keys to it (Sol, review 2026-11-19: Escape closed the phone's Settings under it too).
+ * On a phone under the tiers (Karl, 2026-12-07: "a lot of love into ... the pop-up design and everything related to how plus will look on
+ * mobile") it is shorter, pictures with a sentence each and no demo to work, and the access card is the sheet's foot, always in sight: the
+ * price, one button, and a member's quiet login; or that Plus is on.
  */
 import { el } from '../dom.ts';
 import { t } from '../i18n.ts';
@@ -20,7 +23,7 @@ import { PLUS_NAME } from './name.ts';
 import { plus, type Plus } from './pass.ts';
 import { keyEntry, onText, plusDate, type KeyEntry } from './key.ts';
 import { onPatreon, patreonBox, patreonNow, patreonStanding } from './patreon.ts';
-import { SITE_PLUS, availability, features, hero, joinLink, legal, patreonOffer, trust } from './present.ts';
+import { SITE_PLUS, availability, features, hero, joinLink, legal, monthly, patreonOffer, phoneHero, trust } from './present.ts';
 
 /** The sheet open now, and how to close it. */
 let open: { close(restore: boolean): void } | null = null;
@@ -36,7 +39,7 @@ let first: number | null | undefined;
  * Where a demo goes: the sheet calls `mount` once its opening has started (the demo builds its numbers when it mounts), with the card that
  * hosts it and the three feature pictures' hosts; it returns what stops it. Set by plus/sheet-entry.ts (tests give their own).
  */
-export interface DemoMount { (stage: HTMLElement, visuals: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement }): { destroy(): void } }
+export interface DemoMount { (stage: HTMLElement | null, visuals: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement }): { destroy(): void } }
 let mountDemo: DemoMount | null = null;
 /** The demo's module gives the sheet its mount (tests give their own). */
 export function demoWith(mount: DemoMount | null): void { mountDemo = mount; }
@@ -58,15 +61,16 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   const onPillText = el('span', { textContent: t('Plus is on in this browser') });
   const onPill = el('span', { class: 'px-pill on', hidden: true }, el('span', { class: 'px-check', ariaHidden: 'true' }), onPillText);
   const cta = el('button', { type: 'button', class: 'px-cta' });
-  const feats = features(plusDate);
+  const phone = isPhone() && plusTiers(), feats = features(plusDate, phone);
   if (first !== undefined) feats.setFirst(first);
   const stage = el('section', { class: 'px-stage', ariaLabel: t('Interactive demo') });
   const accessTitle = el('h2', { id: 'px-access-title' });
-  const access = el('section', { class: 'px-access', id: 'px-access' });
+  const access = el('section', { class: phone ? 'px-access px-foot' : 'px-access', id: 'px-access' });
   access.setAttribute('aria-labelledby', accessTitle.id);
-  const body = el('div', { class: 'px-body' }, hero(titleId, onPill, cta), stage, ...feats.root, access, trust(), legal());
-  const sheet = el('dialog', { class: 'px-sheet', tabIndex: -1 },
-    el('div', { class: 'px-head' }, el('span', { class: 'px-brand' }, el('b', { textContent: PLUS_NAME }), el('span', { textContent: 'LiquidityMapperFast' })), close), body);
+  const body = phone ? el('div', { class: 'px-body' }, phoneHero(titleId), ...feats.root, trust(), el('p', { class: 'px-trust-fine', textContent: patreonOffer() }), legal())
+    : el('div', { class: 'px-body' }, hero(titleId, onPill, cta), stage, ...feats.root, access, trust(), legal());
+  const sheet = el('dialog', { class: phone ? 'px-sheet px-phone' : 'px-sheet', tabIndex: -1 },
+    el('div', { class: 'px-head' }, el('span', { class: 'px-brand' }, el('b', { textContent: PLUS_NAME }), el('span', { textContent: 'LiquidityMapperFast' })), close), body, ...(phone ? [access] : []));
   sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-labelledby', titleId);
   const scrim = el('div', { class: 'px-scrim' }), layer = el('div', { class: 'px-layer' }, scrim, sheet);
 
@@ -100,7 +104,8 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
       } else if (want === 'tiers') {
         // The offer and the way to join on Patreon's own page (a new tab, on the visitor's click), and beside it the login for a member.
         dropForm(); access.classList.remove('stack');
-        access.replaceChildren(el('div', { class: 'px-offer' }, accessTitle, el('p', { class: 'px-price', textContent: patreonOffer() }), joinLink('px-subscribe'), ...(isPhone() ? [] : [dataLink])), patreonHost);
+        if (phone) access.replaceChildren(accessTitle, el('div', { class: 'px-buy' }, el('p', { class: 'px-amount', textContent: monthly() }), joinLink('px-subscribe')), patreonHost);
+        else access.replaceChildren(el('div', { class: 'px-offer' }, accessTitle, el('p', { class: 'px-price', textContent: patreonOffer() }), joinLink('px-subscribe'), dataLink), patreonHost);
       } else {
         form ??= keyEntry();
         if (want === 'sale') {
@@ -161,7 +166,7 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   };
   // The demo's numbers build when it mounts: after the opening has started, so the sheet comes at once.
   let demo: { destroy(): void } | null = null;
-  const mountTimer = window.setTimeout(() => { if (mountDemo && open?.close === finish) demo = mountDemo(stage, feats.hosts); }, 0);
+  const mountTimer = window.setTimeout(() => { if (mountDemo && open?.close === finish) demo = mountDemo(phone ? null : stage, feats.hosts); }, 0);
   const finish = (restore: boolean): void => {
     if (open?.close !== finish) return;
     open = null;

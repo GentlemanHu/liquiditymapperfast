@@ -967,7 +967,13 @@ button.author-link.plus-tile { align-items: flex-start; height: auto; background
 .pp-status.error { color: var(--warn); }
 /* The checking spinner (.spin) and the alert mark (--mark-alert) are the key form's, in plus/key.css. */
 .pp-mark { flex: none; width: 15px; height: 15px; margin-top: 2px; background: currentColor; -webkit-mask: var(--mark-check) center / contain no-repeat; mask: var(--mark-check) center / contain no-repeat; }
-.pp-status.ok .pp-mark { color: var(--bid); }
+.pp-status.ok .pp-mark { color: var(--ui); }
+/* What a member has, a line each; and Remove, last and quiet. */
+.pp-body .pt-status.ok { font-weight: 650; }
+.pp-list { display: flex; flex-direction: column; gap: 6px; margin: -4px 0 4px; padding: 0 0 0 23px; list-style: none; }
+.pp-quiet { justify-content: center; }
+.pp-body .pp-quiet > .pp-small { border-color: transparent; border-image: none; background: none !important; box-shadow: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.pp-body .pp-quiet > .pp-small:hover { color: var(--text); }
 .pp-status.error .pp-mark { -webkit-mask-image: var(--mark-alert); mask-image: var(--mark-alert); }
 .pp-label { margin: 0 0 6px; color: var(--muted); font-size: 12px; }
 .pp-keyrow { display: flex; align-items: center; gap: 6px; }

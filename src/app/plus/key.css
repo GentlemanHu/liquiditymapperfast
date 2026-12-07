@@ -36,7 +36,7 @@
 .pt-box .pt-said.plain { color: var(--muted); }
 .pt-box .pt-status.error, .pt-box .pt-said.error { color: var(--warn); }
 .pt-box .pt-mark { flex: none; width: 15px; height: 15px; margin-top: 2px; background: currentColor; -webkit-mask: var(--mark-check) center / contain no-repeat; mask: var(--mark-check) center / contain no-repeat; }
-.pt-box .ok .pt-mark { color: var(--bid); }
+.pt-box .ok .pt-mark { color: var(--ui); }
 .pt-box .error .pt-mark { -webkit-mask-image: var(--mark-alert); mask-image: var(--mark-alert); }
 .pt-box .pt-login { min-height: 34px; padding: 0 16px; border: 1px solid var(--ui); border-radius: var(--radius); background: var(--ui); color: var(--on-ui, #fff); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .pt-box .pt-login:hover { border-color: color-mix(in srgb, var(--ui) 86%, var(--text)); background: color-mix(in srgb, var(--ui) 86%, var(--text)); }

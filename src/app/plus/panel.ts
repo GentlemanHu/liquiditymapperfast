@@ -3,7 +3,7 @@ import { togglePanel, type Panel } from '../ui.ts';
 import { lazy } from '../lazy.ts';
 import { t } from '../i18n.ts';
 import { PLUS_NAME } from './name.ts';
-import { plusTiers } from './config.ts';
+import { PLUS_ENT, plusTiers } from './config.ts';
 import { plus, plusEnt, type Plus, type PlusState } from './pass.ts';
 import { cannotHere, keyEntry, maskKey, offlineText, onText, plusDate, type KeyEntry } from './key.ts';
 import { onPatreon, patreonBox, patreonNow } from './patreon.ts';
@@ -131,6 +131,10 @@ const LABELS: Record<PopAction, () => string> = {
   save: () => t('Try again'),
 };
 
+/** What Plus has opened in this browser, a line each under the line that says it is on. */
+const havingList = (): HTMLElement => el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('+PnL positions')]
+  .map(name => el('li', { textContent: name })));
+
 /** What the status pop-up works with: the membership, how it is drawn again and closed, what See what Plus adds opens, the clipboard, the key form. */
 export interface PopDeps {
   /** The membership; with a database also whether this tab takes keys, holds one it could not store, and Try again for it. */
@@ -231,6 +235,9 @@ export function createStatusPop(deps: PopDeps): StatusPop {
     const waiting = member.waitUntil ?? null;
     window.clearTimeout(waitTimer); waitTimer = 0;
     if (waiting !== null) waitTimer = window.setTimeout(() => { waitTimer = 0; if (!gone) redraw(); }, Math.max(0, waiting - Date.now()) + 50);
+    // Under the tiers, what a member has (the sections of See what Plus adds), See what Plus adds, and only then Remove, set apart and quiet:
+    // the first thing in a member's own pop-up is not the way out of it (2026-12-07).
+    const tail: HTMLElement[] = [], has = deps.tiers === true && member.state === 'on' && (deps.ent?.() ?? 0) >= PLUS_ENT;
     const buttons = (list: PopAction[]): HTMLElement[] => list.map(action => {
       const b = el('button', { type: 'button', class: `pp-small${action === 'remove-yes' ? ' danger' : ''}`, textContent: LABELS[action](), disabled: action === 'retry' && waiting !== null, onclick: () => press(action) });
       b.dataset.focus = action;
@@ -251,18 +258,24 @@ export function createStatusPop(deps: PopDeps): StatusPop {
     if (view.patreon) parts.push(patreonBox(patreonNow({ state: member.state, unverified: member.unverified, why: member.why ?? '', unstored: member.unstored, unverifiedWhy: member.unverifiedWhy, pass: () => member.pass?.() ?? null })));
     if (view.confirm) {
       const id = 'pp-confirm-text';
+      if (has) parts.push(havingList());
       const box = el('div', { class: 'pp-confirm', role: 'group' }, el('p', { id, textContent: view.confirm }), el('div', { class: 'pp-actions' }, ...buttons(view.actions)));
       box.setAttribute('aria-labelledby', id);
-      parts.push(box);
+      (has ? tail : parts).push(box);
     } else if (entry?.kind === 'replace') {
       parts.push(el('div', { class: 'pp-replace' }, entry.form.root, el('div', { class: 'pp-actions' }, ...buttons(view.actions))));
     } else {
       if (entry) parts.push(entry.form.root);
-      if (view.actions.length) parts.push(el('div', { class: 'pp-actions' }, ...buttons(view.actions)));
+      if (has) {
+        parts.push(havingList());
+        const near = view.actions.filter(a => a !== 'remove');
+        if (near.length) parts.push(el('div', { class: 'pp-actions' }, ...buttons(near)));
+        if (near.length < view.actions.length) tail.push(el('div', { class: 'pp-actions pp-quiet' }, ...buttons(['remove'])));
+      } else if (view.actions.length) parts.push(el('div', { class: 'pp-actions' }, ...buttons(view.actions)));
     }
     const see = el('button', { type: 'button', class: 'pp-see', onclick: () => { deps.close(); deps.see(); } }, el('span', { textContent: t('See what Plus adds') }), el('span', { class: 'pp-arrow', ariaHidden: 'true', textContent: '→' }));
     see.dataset.focus = 'see';
-    body.replaceChildren(...parts, el('div', { class: 'pp-foot' }, see));
+    body.replaceChildren(...parts, el('div', { class: 'pp-foot' }, see), ...tail);
     // A press that moves the keyboard (Remove to Keep, Keep back to Remove, a key replaced to Replace key): after the panel's own keeping.
     const to = focusNext;
     focusNext = null;

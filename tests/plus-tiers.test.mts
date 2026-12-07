@@ -773,8 +773,8 @@ test('the toolbar holds the Plus button where Plus is placed (sold, or the tiers
   const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
   assert.match(toolbar, /const tools = !plusPlaced\(\)\n\s+\? deck\('tools', 'LiquidityMapperFast', \[this\.#guide, this\.#author\]/);
   assert.match(toolbar, /tools\.classList\.toggle\('deck-tools-plus', plusPlaced\(\)\);/);
-  assert.match(toolbar, /\.\.\.\(plusPlaced\(\) \? \[this\.#plus\] : \[\]\), this\.#tour,/);
-  assert.match(toolbar, /this\.#plus\.classList\.toggle\('on', plusLit\(\)\);/);
+  assert.match(toolbar, /this\.#more, \.\.\.\(plusPlaced\(\) \? \[this\.#plus\] : \[\]\), this\.#collapse/, 'the compact bar ends in it');
+  assert.match(toolbar, /const on = plusLit\(\), m = plus\(\);\n\s+this\.#plus\.classList\.toggle\('on', on && !compactBar\(\)\);/);
   assert.match(toolbar, /onclick: \(\) => \{ pressPlus\(this\.#plus\); \}/, 'it opens its panel on a click only');
   reset(); assert.equal(plusPlaced(), true, 'the tiers are on since the launch');
   setPlusTiersForTests(false); assert.equal(plusPlaced(), false, 'Plus free without them: no button');
@@ -1113,6 +1113,24 @@ test('"in this tab only" is read from the membership in force now, on every surf
     // The Plus page draws Patreon's box from the whole membership (`patreonNow(member)`).
     assert.match(fs.readFileSync('src/app/plus/page.ts', 'utf8'), /patreonBox\(patreonNow\(member\), \{ id: 'plus-patreon-login' \}\)/);
   } finally { closeSheet(); globalThis.fetch = saved; done(); reset(); }
+});
+
+test('the pop-up of a member: that Plus is on and what it opens, See what Plus adds, and Remove last, its question too (2026-12-07)', () => {
+  const page = new FakePage(), done = page.install();
+  try {
+    reset();
+    const body = document.createElement('div') as unknown as FakeElement;
+    document.body.append(body as unknown as Node);
+    const pop = createStatusPop({ member: member('on', 10) as never, redraw: () => { body.replaceChildren(); pop.build(body as unknown as HTMLElement); }, close: () => {}, see: () => {}, tiers: true, ent: () => 10 });
+    const classes = (): string[] => body.children.map(c => (c as unknown as FakeElement).className.split(' ')[0]!);
+    pop.build(body as unknown as HTMLElement);
+    assert.deepEqual(classes(), ['pt-box', 'pp-list', 'pp-foot', 'pp-actions']);
+    assert.equal(body.querySelector('.pt-status')!.textContent, 'Plus is on in this browser.');
+    assert.equal(body.querySelector('.pt-login'), null);
+    (body.querySelector('[data-focus="remove"]') as unknown as HTMLElement).click();
+    assert.deepEqual(classes(), ['pt-box', 'pp-list', 'pp-foot', 'pp-confirm']);
+    pop.destroy(); body.remove();
+  } finally { done(); reset(); }
 });
 
 test('a Remove this tab could not store is said with the login beside it (Sol r2, P3-5)', () => {

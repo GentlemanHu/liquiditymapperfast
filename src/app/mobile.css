@@ -74,6 +74,22 @@ html[data-bar="compact"] .toolbar .bar-collapse { order: 7; flex: none; width: 4
    Settings' tools fold the bar there (toolbar.ts: the same two conditions); a tablet's wider bar keeps both. */
 html[data-bar="compact"] .toolbar .plus-btn { position: relative; order: 6; flex: none; width: 56px; padding: 0; font-size: 14px; font-weight: 700; letter-spacing: .01em; }
 html[data-layout^="phone"][data-bar="compact"] .toolbar.has-plus .bar-collapse { display: none; }
+/* Its light: five segments under the word, like the Install key's meter. Out without Plus, lit with it, running while the server is asked; held,
+   they light. Never a fill of the key, and no buy or sell colour. */
+html[data-bar="compact"] .toolbar .plus-btn { display: inline-grid; place-items: center; padding-bottom: 5px; background-image: none; }
+html[data-bar="compact"] .toolbar .plus-btn::after {
+  content: ""; position: absolute; left: calc(50% - 14px); bottom: 6px; width: 28px; height: 3px;
+  background: repeating-linear-gradient(90deg, var(--plus-light, color-mix(in srgb, var(--text) 24%, transparent)) 0 4px, transparent 4px 6px);
+}
+html[data-bar="compact"] .toolbar .plus-btn[data-light="on"] { --plus-light: color-mix(in srgb, var(--ui) 72%, var(--text)); }
+html[data-bar="compact"] .toolbar .plus-btn[data-light="on"]::after { filter: drop-shadow(0 0 2px color-mix(in srgb, var(--ui) 55%, transparent)); }
+html[data-bar="compact"] .toolbar .plus-btn:is([data-light="checking"], :active)::before {
+  content: ""; position: absolute; z-index: 1; left: calc(50% - 14px); bottom: 6px; width: 28px; height: 3px;
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ui) 72%, var(--text)) 0 4px, transparent 4px 6px); animation: plus-run 1.1s linear infinite;
+}
+html[data-bar="compact"] .toolbar .plus-btn:active::before { animation: none; }
+@keyframes plus-run { 0% { clip-path: inset(0 100% 0 0); } 45% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 0 0 100%); } }
+@media (prefers-reduced-motion: reduce) { html[data-bar="compact"] .toolbar .plus-btn::before { animation: none; } }
 /* A notice lies over the top of the map, as on the desktop's bar: the compact bar keeps its height when one comes or goes, and several lie one
    under the other (the toolbar sets each one's `top` by what the one above measures: on a phone a notice wraps to three lines). */
 html[data-bar="compact"] .toolbar { position: relative; z-index: 30; }
@@ -269,6 +285,8 @@ html[data-bar="compact"] .panel { z-index: 60; max-height: min(88dvh, 780px); an
 html[data-bar="compact"] .panel-head { padding: 14px 8px 6px 18px; }
 html[data-bar="compact"] .panel-head h3 { font-size: 18px; }
 html[data-bar="compact"] .panel-body { overscroll-behavior: contain; padding-bottom: 16px; }
+html[data-bar="compact"] .panel-body.pp-body { padding-top: 12px; font-size: 15px; }
+html[data-bar="compact"] .pp-body .pt-box .pt-status { font-size: 16px; }
 html[data-bar="compact"] .panel :is(button, select, input[type=number]) { min-height: 40px; }
 /* The ? among a panel's tools is the round button of the sheet's section heads, not a 40 px strip one help-button wide. */
 html[data-bar="compact"] .panel-tools button.help { width: 26px; height: 26px; min-height: 0; padding: 0; margin: 0; font-size: 0; line-height: 0; }

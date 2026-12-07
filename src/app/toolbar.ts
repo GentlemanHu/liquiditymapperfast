@@ -471,9 +471,9 @@ export class Toolbar {
     // Plus coming or going while the Liquidation levels panel is open redraws it: its Plus tags lock or unlock, and its note says what is drawn.
     let wasOn = plusLit();
     const lit = (): void => {
-      this.#plus.classList.toggle('on', plusLit());
+      this.#lightPlus();
       const off = !mayDownload(); if (this.#data.hidden !== off) this.#data.hidden = off;
-      const on = this.#plus.classList.contains('on');
+      const on = plusLit();
       if (on !== wasOn) { wasOn = on; if (this.#liqLevelPanel && this.#open?.panel === this.#liqLevelPanel) this.refreshOpenPanel(); }
     };
     lit(); plus().subscribe(lit);
@@ -905,7 +905,14 @@ export class Toolbar {
   #positions: HTMLElement | null = null;
   placePositions(button: HTMLElement | null): void { this.#positions = button; this.#arrange(); }
 
+  /** The Plus button where Plus is on: the full bar's lit look; the compact bar's key keeps its face and says it with its light (mobile.css). */
+  #lightPlus(): void {
+    const on = plusLit(), m = plus();
+    this.#plus.classList.toggle('on', on && !compactBar());
+    this.#plus.dataset.light = on ? 'on' : m.state === 'checking' && !m.unverified ? 'checking' : 'off';
+  }
   #arrange(): void {
+    this.#lightPlus();
     this.#recenter.classList.toggle('map-recenter', !compactBar() && this.#mapHost !== null);
     if (!compactBar()) {
       this.#sheet?.close();

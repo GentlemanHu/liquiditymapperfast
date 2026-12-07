@@ -26,6 +26,15 @@ export const patreonOffer = (): string => t('Plus is {price} a month through Pat
 /** The link to Patreon's membership page, where Plus is joined (a new tab; only ever followed by the visitor's own click). */
 export const joinLink = (cls: string): HTMLAnchorElement => el('a', { class: cls, href: PATREON.join, target: '_blank', rel: 'noopener', textContent: t('Join on Patreon') });
 
+/** The price alone, beside the phone sheet's one button. */
+export const monthly = (): string => t('{price} a month', { price: money(PATREON.monthlyUsd) });
+
+/** The hero on a phone: the same words, and no pill or button, as the sheet's foot always shows the price and the way to join. */
+export function phoneHero(titleId: string): HTMLElement {
+  return el('header', { class: 'px-hero' }, el('h1', { id: titleId, textContent: t('More context for Hyperliquid BTC') }),
+    el('p', { class: 'px-sub', textContent: t('The whole BTC liquidation-level history, trader groups side by side, and the +PnL positions on the chart.') }));
+}
+
 /** The hero: what Plus is, in a line and a half. `extra` goes in its row of pills and buttons. */
 export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
   return el('header', { class: 'px-hero' },
@@ -39,14 +48,16 @@ export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
  * The three feature sections: words, and a host for each one's picture (the demo module's visuals). Under the tiers what Plus adds: the whole
  * Depth history, trader groups side by side, and the +PnL positions, named as the Chart deck's button (its picture: dots along the price and
  * the 6-hour blocks under them, `positions`); stops and take profits are free then, so their section and picture go (`layers` null). Without
- * the tiers there is no positions section and no host for it (`positions` null).
+ * the tiers there is no positions section and no host for it (`positions` null). On a phone (`phone`, under the tiers alone) each is a picture
+ * with a sentence under it, the trader groups first: theirs is the lock a phone shows (the Liq tab's), and what is drawn on a computer only
+ * says so at once (2026-12-07).
  */
 export interface Features {
   root: HTMLElement[];
   hosts: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement; positions: HTMLElement | null };
   setFirst(first: number | null): void;
 }
-export function features(day: (time: number) => string): Features {
+export function features(day: (time: number) => string, phone = false): Features {
   const host = (): HTMLElement => el('div', { class: 'px-vis' });
   const tiers = plusTiers(), hosts = { history: host(), layers: tiers ? null : host(), groups: host(), positions: tiers ? host() : null };
   const since = el('p', {});
@@ -66,6 +77,10 @@ export function features(day: (time: number) => string): Features {
     s.setAttribute('aria-labelledby', id);
     return s;
   };
+  if (phone && tiers) return { hosts, setFirst, root: [
+    section('px-f-groups', t('Trader groups side by side'), [el('p', { textContent: t('Everyone, the +PnL and the −PnL traders beside each other on the Liq tab, two or all three. Each group on its own stays free.') })], hosts.groups),
+    section('px-f-history', t('The whole history'), [since], hosts.history),
+    section('px-f-positions', t('+PnL positions'), [el('p', { textContent: t('On a computer: where the +PnL traders opened their BTC positions, drawn on the chart.') })], hosts.positions!)] };
   const cohorts = (): HTMLElement => el('p', { textContent: t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.') });
   return {
     hosts, setFirst,

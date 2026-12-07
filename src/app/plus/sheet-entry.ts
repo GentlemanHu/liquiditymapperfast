@@ -12,9 +12,10 @@ import { demoControl } from './demo-levels.ts';
 import { demoWith, openSheet } from './sheet.ts';
 
 demoWith((stage, visuals) => {
-  const demo = mountDemo(stage, { control: demoControl, tiers: plusTiers() });
+  // A phone's sheet under the tiers has the pictures alone (sheet.ts).
+  const demo = stage ? mountDemo(stage, { control: demoControl, tiers: plusTiers() }) : null;
   const pictures = mountVisuals(visuals, { tiers: plusTiers() });
-  return { destroy: () => { demo.destroy(); pictures.destroy(); } };
+  return { destroy: () => { demo?.destroy(); pictures.destroy(); } };
 });
 
 export { openSheet };

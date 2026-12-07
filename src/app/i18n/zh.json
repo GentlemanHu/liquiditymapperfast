@@ -3676,6 +3676,8 @@
  "Already a member?": "已经是会员？",
  "The whole BTC liquidation-level history, trader groups side by side, and the +PnL positions on the chart.": "完整的 BTC 强平价位历史、并排比较的交易者分组，以及图表上的 +PnL 仓位。",
  "Trader groups side by side": "并排比较交易者分组",
+ "Everyone, the +PnL and the −PnL traders beside each other on the Liq tab, two or all three. Each group on its own stays free.": "在“强平”标签页并排查看所有人、+PnL 交易者和 −PnL 交易者，可选两组或全部三组。单独查看每一组仍然免费。",
+ "On a computer: where the +PnL traders opened their BTC positions, drawn on the chart.": "在电脑上：+PnL 交易者在哪里开了 BTC 仓位，直接画在图表上。",
  "Two trader groups beside each other in the liquidation column, or all three: Everyone beside the +PnL traders, or the +PnL traders beside the −PnL traders. Each group on its own stays free.": "在强平栏中把两个交易者分组并排显示，或者三个一起：全部与 +PnL 交易者并排，或 +PnL 交易者与 −PnL 交易者并排。单独查看每个分组仍然免费。",
  "On a computer, the chart shows the +PnL traders' BTC positions at entry price and opening time: each dot is a position still open when its day ended. Under the chart, the +PnL traders' new positions, per 6 hours. All as of the recorded snapshots.": "在电脑上，图表按开仓价格和开仓时间标出 +PnL 交易者的 BTC 仓位：每个点是一笔在当日结束时仍未平仓的仓位。图表下方是 +PnL 交易者的新仓位，每 6 小时。均以记录下来的快照为准。",
  "Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and today and the previous {n} UTC days of BTC liquidation-level history.": "其余一切仍然免费：地图及其工具、含止损和止盈的实时价位、单独查看每个交易者分组，以及 BTC 强平价位历史中的今天和之前 {n} 个 UTC 日。",
