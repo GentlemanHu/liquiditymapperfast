@@ -12,7 +12,7 @@
    Classic 95 the one-pixel outline its desktop drew round a window's default key, text mode a double rule, its outer line the
    quieter, so the keyboard's box, drawn where that line runs, is the brighter. */
 .toolbar.cockpit .pos-split { --glow: color-mix(in srgb, var(--plus) 50%, transparent); border-radius: var(--radius); box-shadow: 0 0 6px 1px var(--glow); }
-:root[data-theme="light"] .toolbar.cockpit .pos-split { --glow: color-mix(in srgb, var(--plus) 62%, transparent); }
+:where(:root[data-theme="light"]) .toolbar.cockpit .pos-split { --glow: color-mix(in srgb, var(--plus) 62%, transparent); }
 .toolbar.cockpit .pos-split:hover { --glow: color-mix(in srgb, var(--plus) 80%, transparent); }
 :root:not([data-frame="bevel"]) .toolbar.cockpit .pos-split > button { border-color: var(--plus); }
 :root:not([data-frame="bevel"]) .toolbar.cockpit .pos-split > :is(button:hover, button.open) { border-color: color-mix(in srgb, var(--plus) 40%, var(--text)); }

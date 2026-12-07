@@ -206,6 +206,8 @@ export const hueGap = (a: number, b: number): number => { const d = Math.abs(a -
 
 /** Hues closer than this (degrees) are read as the same colour. */
 const NEAR_HUE = 30;
+/** A redder purple for the colour-blind safe themes: to a red-green deficiency a violet is their buy blue. */
+const PLUS_SAFE = { light: '#8b1a9b', dark: '#cc79a7' } as const;
 /** The violet of Plus, on a light page and on a dark one, and the orchid that stands in where a theme's own accent is near it. */
 const PLUS_HUES = { light: ['#7c3aed', '#a21caf'], dark: ['#a67cff', '#ee8cf0'] } as const;
 /**
@@ -223,7 +225,8 @@ export function plusTone(p: Palette): string {
   };
   const taken = [p.bid, p.ask, p.candleUp, p.candleDown, p.ui, CAUTION].map(hueOf).filter(h => h !== null);
   const clear = (tone: string): boolean => { const h = hueOf(tone); return h === null || taken.every(other => hueGap(h, other) >= NEAR_HUE); };
-  const violets = PLUS_HUES[p.dark ? 'dark' : 'light'], seeds = p.frame === 'textmode' || p.frame === 'bevel' ? [p.poc, ...violets] : [...violets, p.poc];
+  const page = p.dark ? 'dark' : 'light', violets = PLUS_HUES[page];
+  const seeds = p.colourSafe ? [PLUS_SAFE[page], p.poc] : p.frame === 'textmode' || p.frame === 'bevel' ? [p.poc, ...violets] : [...violets, p.poc];
   return seeds.map(legible).find(clear) ?? p.text;
 }
 
