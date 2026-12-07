@@ -3,6 +3,7 @@ import { lazy } from './lazy.ts';
 import { note, openedPanel, togglePanel } from './ui.ts';
 import { t } from './i18n.ts';
 import { FREE_DAYS } from './plus/config.ts';
+import { averageFigure } from './positions/average-figure.ts';
 
 /**
  * What each part of the page is, in two sizes: a one-sentence tooltip (`tip`) and a short explanation (`body`) behind a "?" button,
@@ -20,9 +21,16 @@ export interface HelpTopic {
   tip: string;
   /** Short paragraphs for the "?" panel. */
   body: string[];
+  /** Where a list says it better than a paragraph: what a mark's parts mean, a name and its meaning each. */
+  rows?: readonly (readonly [name: string, meaning: string])[];
+  /** Short sections under headings of their own, after the paragraphs. */
+  sections?: readonly HelpSection[];
   /** Section id in the guide. */
   guide: string;
 }
+
+/** A part of an explanation under its own heading; `id` is what `openHelpAt` finds it by, `figure` draws a small picture above its paragraphs. */
+export interface HelpSection { id: string; title: string; text: readonly string[]; figure?: () => Element }
 
 export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
   profile: {
@@ -202,13 +210,17 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
   // The +PnL positions (positions/, under the tiers only: nothing outside them links here).
   positions: {
     title: t('+PnL positions'), guide: 'positions',
-    tip: t('Where traders in profit opened their BTC positions, at entry price and recorded opening minute. Each dot is a position still open when its day ended. Shown on a computer, not on a phone.'),
-    body: [t('Each dot is a position still open at the snapshot that closes its day, some minutes after midnight UTC; today\'s are still open at the latest snapshot. It sits at the trader\'s entry price and the recorded opening minute, the minute the position was first recorded open. Longs are in the buy colour, shorts in the sell colour.'),
-      t('A dot\'s size is its value, on one scale that never changes, so a large dot always means a large position. Where many dots overlap they build up into a brighter cloud: many traders got in there. Without the graphics card, a view of more than 10,000 positions draws those of one side and size that fall on one pixel as one dot. The legend under the chart\'s title shows the sizes of $2K, $200K and $1M.'),
-      t('The pane under the chart counts the positions in each 6-hour block, longs up and shorts down. The outline counts the positions first seen open in the block. The fill counts those still open at the snapshot that closes the day, some minutes after midnight UTC. Today\'s blocks are dashed: their positions are still open at the latest snapshot, and that changes during the day.'),
-      t('Traders chooses whose positions you see. +PnL are traders in profit on Hyperliquid, −PnL traders at a loss, and Everyone all of them. A trader\'s group is the band their wallet was in when the position was first seen, so a later rally or slide does not move it. A position has no group when it was first seen too late to tell which group it started in; it shows under Everyone only.'),
-      t('Hover a block in the pane to light its dots on the chart. A box beside it gives the block\'s time, which side leads, how many positions were seen and are still open on each side, and their entry prices. Click to pin it; the arrow keys step through the blocks, and Esc lets go.'),
-      t('The positions come from HyperTracker\'s snapshots of Hyperliquid, about one every half hour, so every dot and count is as of the recorded snapshots. They show where positions were opened, not where price will go. The layer shows on a computer, not on a phone.')],
+    tip: t('Each dot is a BTC position on Hyperliquid.'),
+    body: [],
+    rows: [[t('Left to right'), t('when the position was first seen open')], [t('Up and down'), t('its average entry price')],
+      [t('Size'), t('its value')], [t('Colour'), t('longs in the buy colour, shorts in the sell colour')]],
+    sections: [
+      { id: 'why', title: t('Why are some dots away from the price?'), figure: averageFigure,
+        text: [t('When a trader adds to a position, its average entry price moves. The dot moves up or down with it, but stays at the time the position was opened.'),
+          t('So in a fall, some dots hang below the candles: longs that bought more lower, and shorts that sold more lower. In a rise, they float above.')] },
+      { id: 'which', title: t('Which positions are shown?'), text: [t('Those still open at the end of each UTC day (today: at the latest snapshot). They show past entries, not where price will go.')] },
+      { id: 'pane', title: t('The pane under the chart'), text: [t('It counts positions per 6 hours, longs up and shorts down. Hover a block in the pane to light its dots on the chart.')] },
+    ],
   },
   highlights: {
     title: t('Highlights'), guide: 'highlights',
@@ -384,18 +396,24 @@ let tourStarter: (() => void) | null = null;
 export const setTourStarter = (start: () => void): void => { tourStarter = start; };
 export const takeTour = (): void => { if (tourStarter) tourStarter(); else showTour(); };
 
-/** What a "?" opens: a title, its lead sentence, short paragraphs, and the section of the guide that goes further (without one, no link). */
-export interface Explanation { title: string; tip: string; body: readonly string[]; guide?: string }
+/** What a "?" opens: a title, its lead sentence, short paragraphs, a list and sections where it has them, and the section of the guide that goes further (without one, no link). */
+export interface Explanation { title: string; tip: string; body: readonly string[]; rows?: HelpTopic['rows']; sections?: readonly HelpSection[]; guide?: string }
 
 /** The round "?" itself, named for what it explains. */
 export const questionButton = (title: string): HTMLButtonElement =>
   el('button', { type: 'button', class: 'help', textContent: '?', tip: t('What is this? {topic}', { topic: title }), ariaLabel: t('Explain: {topic}', { topic: title }) });
 
-/** Write an explanation into `body`: its lead sentence, its paragraphs and, where the guide goes further, the way there. */
+/** Write an explanation into `body`: its lead sentence, its paragraphs, its list, its sections and, where the guide goes further, the way there. */
 export function explain(body: HTMLElement, topic: Explanation): void {
   body.classList.add('help-body');
   body.append(el('p', { class: 'lead', textContent: topic.tip }));
   for (const paragraph of topic.body) body.append(note(paragraph));
+  if (topic.rows) body.append(el('dl', { class: 'help-rows' }, ...topic.rows.flatMap(([name, meaning]) => [el('dt', { textContent: name }), el('dd', { textContent: meaning })])));
+  for (const section of topic.sections ?? []) {
+    const title = el('h5', { class: 'help-h', textContent: section.title, tabIndex: -1 });
+    title.dataset.part = section.id;
+    body.append(title, ...(section.figure ? [section.figure()] : []), ...section.text.map(note));
+  }
   const guide = topic.guide;
   if (guide !== undefined) body.append(el('button', { type: 'button', class: 'more', textContent: t('More in the guide →'), onclick: () => { showGuide(guide); } }));
 }
@@ -403,26 +421,52 @@ export function explain(body: HTMLElement, topic: Explanation): void {
 /** Open an explanation in a panel of its own beside `anchor`, or close it when it is the one open there. */
 export const toggleExplanation = (anchor: HTMLElement, topic: Explanation): void => { togglePanel(anchor, { title: topic.title, width: 340, align: 'left' }, (_tools, body) => explain(body, topic)); };
 
+/** The text a "?" opened in `panel`, or null. */
+const inlineHelp = (panel: Element, id: HelpId): HTMLElement | null => panel.querySelector<HTMLElement>(`.help-inline[data-topic="${id}"]`);
+
+/**
+ * Open or close the text of `id` in the panel its "?" (`button`) stands in: at the top of the panel's body, which scrolls, so a text longer than
+ * the window leaves both its end and the panel's controls within reach (`openPanel`'s render keeps it there). It stood above the body until
+ * 2026-12-07: on a laptop's screen a long one was cut off and took all of the controls' room.
+ */
+function toggleInline(panel: Element, button: HTMLElement, id: HelpId): void {
+  const shown = inlineHelp(panel, id);
+  if (shown) shown.remove();
+  else {
+    const box = el('div', { class: 'help-inline' }), body = panel.querySelector('.panel-body');
+    box.dataset.topic = id;
+    explain(box, HELP[id]);
+    body?.prepend(box);
+    if (body) body.scrollTop = 0;
+  }
+  button.classList.toggle('open', !shown);
+  openedPanel()?.reposition();
+}
+
+/** From a control in a panel whose tool strip holds the "?" of `id`: open its text there and bring the section `part` to the top, the keyboard with it. */
+export function openHelpAt(from: HTMLElement, id: HelpId, part: string): void {
+  const panel = from.closest('.panel'), button = panel?.querySelector<HTMLElement>(`.panel-tools button.help[data-topic="${id}"]`);
+  if (!panel || !button) return;
+  if (!inlineHelp(panel, id)) toggleInline(panel, button, id);
+  const title = inlineHelp(panel, id)?.querySelector<HTMLElement>(`[data-part="${part}"]`), body = panel.querySelector('.panel-body');
+  if (!title || !body) return;
+  title.focus({ preventScroll: true });
+  body.scrollTop += title.getBoundingClientRect().top - body.getBoundingClientRect().top - 6;
+}
+
 /** A small "?" button that opens the explanation of `id`; the panel closes with Esc, a click elsewhere, or the same button. */
 export function helpButton(id: HelpId): HTMLButtonElement {
   const topic = HELP[id];
   const button = questionButton(topic.title);
-  const fill = (body: HTMLElement): void => explain(body, topic);
+  button.dataset.topic = id;
   // A panel draws its tools again on every change; the new "?" shows as open while its text is still showing below it.
-  queueMicrotask(() => { if (button.closest('.panel')?.querySelector(`.help-inline[data-topic="${id}"]`)) button.classList.add('open'); });
+  queueMicrotask(() => { const panel = button.closest('.panel'); if (panel && inlineHelp(panel, id)) button.classList.add('open'); });
   button.onclick = event => {
     event.stopPropagation();
-    // Inside a panel the explanation opens in that panel, right under its tool strip: as a panel of its own it would close this one (one
-    // panel at a time), and with it the button it was to be placed by, so it landed in the corner of the page.
+    // Inside a panel the explanation opens in that panel: as a panel of its own it would close this one (one panel at a time), and with it
+    // the button it was to be placed by, so it landed in the corner of the page.
     const panel = button.closest('.panel');
-    if (panel) {
-      const shown = panel.querySelector(`.help-inline[data-topic="${id}"]`);
-      if (shown) shown.remove();
-      else { const box = el('div', { class: 'help-inline' }); box.dataset.topic = id; fill(box); panel.querySelector('.panel-body')?.before(box); }
-      button.classList.toggle('open', !shown);
-      openedPanel()?.reposition();
-      return;
-    }
+    if (panel) { toggleInline(panel, button, id); return; }
     toggleExplanation(button, topic);
   };
   return button;

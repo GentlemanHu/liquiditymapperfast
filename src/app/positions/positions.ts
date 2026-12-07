@@ -9,7 +9,7 @@ import { PositionsLayer } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
 import { positionsAbsent, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
-import { DAY_MS, type PositionsDots } from './format.ts';
+import type { PositionsDots } from './format.ts';
 import { positionsLegend, type LegendBlock } from './legend.ts';
 
 export interface PositionsEnv {
@@ -81,15 +81,10 @@ export class Positions {
     return held;
   }
 
-  /**
-   * The map legend's hook (HeatPane `positionsLegend`): the rows while dots are drawn, in the legend's `room`, with today's words where the
-   * `view` reaches today's dots.
-   */
-  legend(ctx: CanvasRenderingContext2D, room: number, view: Bounds): LegendBlock | null {
+  /** The map legend's hook (HeatPane `positionsLegend`): the rows while dots are drawn, in the legend's `room`. */
+  legend(ctx: CanvasRenderingContext2D, room: number): LegendBlock | null {
     if (!this.drawn || !this.sets().length) return null;
-    // Today's words follow the pair drawn: none once its day's sealed pair has replaced it, though it may still be held.
-    const today = this.#todayDrawn(), todayIn = !!today && view.t1 > today.dayStart && view.t0 < today.dayStart + DAY_MS;
-    return positionsLegend(ctx, { room, palette: this.#palette, group: this.prefs.value.group, today: todayIn });
+    return positionsLegend(ctx, { room, palette: this.#palette, group: this.prefs.value.group });
   }
 
   /** The map's hook (HeatPane `positionsLayer`): the dots of the chosen traders, before the candles, and what the view needs asked for. */

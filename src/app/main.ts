@@ -240,7 +240,7 @@ async function main(): Promise<void> {
   if (positions && positionsToggle) {
     toolbar.placePositions(positionsToggle.root);
     heat.positionsLayer = (ctx, pw, ph) => { positions.paintOnMap(ctx, heat.view, pw, ph, pixelRatio()); };
-    heat.positionsLegend = (ctx, room) => positions.legend(ctx, room, heat.view);
+    heat.positionsLegend = (ctx, room) => positions.legend(ctx, room);
   }
   /** The positions' pane under the map (made once the layout is, below), and whether it has joined the layout (after the first `layout()`). */
   let positionsPane: PositionsPane | null = null, positionsJoined = false;

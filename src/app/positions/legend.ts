@@ -1,9 +1,9 @@
 /**
  * The +PnL positions' rows in the map's legend (the approved mock's), under the title and the candle's figures: which colour is which side,
  * whose positions they are and where each dot stands, the size scale (three rings of the dots' own sizes, `dotRadius`), and in a sentence what
- * the group is and what a dot is (today's: still open at the latest snapshot). The heat pane draws them in its legend's plate
+ * the group is and why a dot can stand away from the price (the help says more). The heat pane draws them in its legend's plate
  * (`positionsLegend`), so the liquidation levels' caption below the plate moves down with them; they wrap to the room the legend has beside
- * the corner tools. Each phrase is one whole text a group (and a today variant), so every language words it as a whole.
+ * the corner tools. Each phrase is one whole text a group, so every language words it as a whole.
  */
 import { t } from '../i18n.ts';
 import { compactUsd } from '../format.ts';
@@ -23,14 +23,14 @@ const TOP = 7;
 
 /** Whose positions, and where each dot stands: one whole phrase a group. */
 export function legendTitle(group: PositionsGroup): string {
-  return group === 'profitable' ? t('+PnL traders\' BTC positions, at entry price and opening time')
-    : group === 'losing' ? t('−PnL traders\' BTC positions, at entry price and opening time') : t('Everyone\'s BTC positions, at entry price and opening time');
+  return group === 'profitable' ? t('+PnL traders\' BTC positions, at average entry price and opening time')
+    : group === 'losing' ? t('−PnL traders\' BTC positions, at average entry price and opening time') : t('Everyone\'s BTC positions, at average entry price and opening time');
 }
-/** What the group is and what a dot is: one whole text a group, with today's words where the view reaches today's dots. */
-export function legendSentence(group: PositionsGroup, today: boolean): string {
-  if (group === 'profitable') return today ? t('+PnL: traders in profit on Hyperliquid. Each dot is a position still open when its day ended; today\'s are still open at the latest snapshot.') : t('+PnL: traders in profit on Hyperliquid. Each dot is a position still open when its day ended.');
-  if (group === 'losing') return today ? t('−PnL: traders at a loss on Hyperliquid. Each dot is a position still open when its day ended; today\'s are still open at the latest snapshot.') : t('−PnL: traders at a loss on Hyperliquid. Each dot is a position still open when its day ended.');
-  return today ? t('Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not. Each dot is a position still open when its day ended; today\'s are still open at the latest snapshot.') : t('Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not. Each dot is a position still open when its day ended.');
+/** What the group is, and why a dot can stand away from the price: one whole text a group. */
+export function legendSentence(group: PositionsGroup): string {
+  return group === 'profitable' ? t('+PnL: traders in profit on Hyperliquid. Adding to a position can move its dot away from the price.')
+    : group === 'losing' ? t('−PnL: traders at a loss on Hyperliquid. Adding to a position can move its dot away from the price.')
+      : t('Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not. Adding to a position can move its dot away from the price.');
 }
 
 interface Item { w: number; draw(ctx: CanvasRenderingContext2D, x: number, mid: number): void }
@@ -44,11 +44,11 @@ const rgba = (hex: string, a: number): string => {
 let held: { key: string; block: LegendBlock } | null = null;
 
 /**
- * The rows for `group` in `room` px (the legend's width beside the corner tools), in `p`'s colours; `today`: the view reaches today's dots.
+ * The rows for `group` in `room` px (the legend's width beside the corner tools), in `p`'s colours.
  * Laid out once per room, group, palette and language, then only drawn (the pointer's layer draws the legend on every move).
  */
-export function positionsLegend(ctx: CanvasRenderingContext2D, o: { room: number; palette: Palette; group: PositionsGroup; today: boolean }): LegendBlock {
-  const p = o.palette, max = Math.max(120, Math.floor(o.room - 14)), title = legendTitle(o.group), sentence = legendSentence(o.group, o.today);
+export function positionsLegend(ctx: CanvasRenderingContext2D, o: { room: number; palette: Palette; group: PositionsGroup }): LegendBlock {
+  const p = o.palette, max = Math.max(120, Math.floor(o.room - 14)), title = legendTitle(o.group), sentence = legendSentence(o.group);
   const key = `${max}|${p.bid}|${p.ask}|${p.text}|${p.muted}|${title}|${sentence}`;
   if (held?.key === key) return held.block;
   const font = ctx.font;

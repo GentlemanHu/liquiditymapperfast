@@ -980,22 +980,18 @@ test('today\'s pair: two snapshots\' files wait the 30 s floor, and a refusal fr
   assert.deepEqual(handed, [PASS]);
 });
 
-test('the inspector says a sealed day\'s own snapshot time, and the legend\'s today words follow the pair drawn at the rollover', async () => {
+test('the inspector says a sealed day\'s own snapshot time, and at the rollover a day held twice is drawn once', async () => {
   assert.equal(cutoffNote({ provisional: false, anchor: { asOf: Date.parse('2026-12-01T00:20:00Z'), createdAt: 1, fetchedAt: 1 } }), 'Still open: at the snapshot of Tue, Dec 1, 00:20 UTC.');
   assert.equal(cutoffNote({ provisional: true, anchor: { asOf: Date.parse('2026-12-02T13:25:00Z'), createdAt: 1, fetchedAt: 1 } }), 'Still open: at the latest snapshot, 13:25 UTC.');
-  // At the rollover the sealed pair of the day today's held pair is of arrives: the legend no longer calls those dots today's.
+  // At the rollover the sealed pair of the day today's held pair is of arrives.
   const f = made(), todayName = f.index.today!;
   const s = service(f, p => p.endsWith('/positions-index.json') ? { status: 200, body: { ...(roundTrip(f.index) as object), days: [...f.index.days, todayName] } }
     : p.endsWith(`/positions/${todayName}.json`) ? { status: 200, body: roundTrip(f.today!.day) } : p.endsWith(`/positions-dots/${todayName}.json`) ? { status: 200, body: roundTrip(f.today!.dots) } : null);
   const positions = new Positions(env(), new PositionsPrefs(memory()), new PositionsSource({ fetch: s.fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS) }));
   positions.prefs.set({ on: true });
-  const texts: string[] = [];
-  const ctx = new Proxy({ font: '', measureText: (t: string) => ({ width: t.length * 6 }), fillText: (t: string) => { texts.push(t); } } as Record<string, unknown>, { get: (o, k) => k in o ? o[k as string] : () => {}, set: (o, k, v) => { o[k as string] = v; return true; } }) as unknown as CanvasRenderingContext2D;
   for (let i = 0; i < 4; i++) { positions.source.want(END - 3 * DAY_MS, END + 3_600_000); await settle(); }
   assert.ok(positions.source.today && positions.source.days().some(d => d.totals.day === todayName), 'both held');
   assert.equal(positions.sets().filter(d => d.day === todayName).length, 1, 'the day drawn once, from its sealed pair');
-  positions.legend(ctx, 1_400, { t0: END - 3 * DAY_MS, t1: END + 3_600_000, p0: 0, p1: 1 })!.paint(ctx, 0, 0);
-  assert.ok(texts.length > 0 && !texts.join(' ').includes('latest snapshot'), texts.join(' | '));
 });
 
 test('one hit test for hover and click: half-open at the 6-hour boundaries, today\'s block clipped to its shown part', () => {
@@ -1044,26 +1040,29 @@ test('the pane\'s days: each held day\'s bars for the chosen traders, today\'s p
   assert.ok(losing[1]!.bars[0]!.long.open > days[1]!.bars[0]!.long.open, '−PnL holds most of the positions');
 });
 
-test('the map legend: one whole phrase and sentence a group, today\'s words only where the view reaches today, the size key the dots\' own sizes', () => {
-  assert.equal(legendTitle('profitable'), '+PnL traders\' BTC positions, at entry price and opening time');
-  assert.equal(legendTitle('losing'), '−PnL traders\' BTC positions, at entry price and opening time');
-  assert.equal(legendTitle('all'), 'Everyone\'s BTC positions, at entry price and opening time');
-  assert.equal(legendSentence('profitable', false), '+PnL: traders in profit on Hyperliquid. Each dot is a position still open when its day ended.');
-  assert.ok(legendSentence('profitable', true).endsWith('today\'s are still open at the latest snapshot.'));
-  assert.ok(legendSentence('losing', false).startsWith('−PnL: traders at a loss') && legendSentence('all', false).startsWith('Everyone: all the traders'));
+test('the map legend: one whole phrase and sentence a group, the sentence saying why a dot can stand away from the price, the size key the dots\' own sizes', () => {
+  assert.equal(legendTitle('profitable'), '+PnL traders\' BTC positions, at average entry price and opening time');
+  assert.equal(legendTitle('losing'), '−PnL traders\' BTC positions, at average entry price and opening time');
+  assert.equal(legendTitle('all'), 'Everyone\'s BTC positions, at average entry price and opening time');
+  assert.equal(legendSentence('profitable'), '+PnL: traders in profit on Hyperliquid. Adding to a position can move its dot away from the price.');
+  assert.ok(legendSentence('losing').startsWith('−PnL: traders at a loss') && legendSentence('all').startsWith('Everyone: all the traders'));
+  for (const group of ['profitable', 'losing', 'all'] as const) assert.ok(legendSentence(group).endsWith('Adding to a position can move its dot away from the price.'), group);
   // Laid out on a canvas that measures 6 px a character: wide, it keeps the mock's two rows of words; narrow, it wraps and grows taller.
   const ctx = { font: '', measureText: (s: string) => ({ width: s.length * 6 }) } as unknown as CanvasRenderingContext2D;
   const palette = { bid: '#00e5c0', ask: '#ff4d5a', text: '#e6e6e6', muted: '#8a8a8a' } as unknown as Parameters<typeof positionsLegend>[1]['palette'];
-  const wide = positionsLegend(ctx, { room: 1_400, palette, group: 'profitable', today: false }), narrow = positionsLegend(ctx, { room: 300, palette, group: 'profitable', today: false });
+  const wide = positionsLegend(ctx, { room: 1_400, palette, group: 'profitable' }), narrow = positionsLegend(ctx, { room: 300, palette, group: 'profitable' });
   assert.ok(wide.width <= 1_400 - 14 && narrow.width <= 300 - 14, `${wide.width} / ${narrow.width}`);
   assert.ok(narrow.height > wide.height, 'wrapped to the room the legend has');
   assert.ok(wide.height >= 2 * dotRadius(1e6) + 14, 'room for the $1M ring and the sentence');
-  assert.equal(positionsLegend(ctx, { room: 300, palette, group: 'profitable', today: false }), narrow, 'laid out once, then only drawn');
+  assert.equal(positionsLegend(ctx, { room: 300, palette, group: 'profitable' }), narrow, 'laid out once, then only drawn');
 });
 
 test('the help topic and the guide section: the pane and the panel have a "?", and the guide shows the section only under the tiers', () => {
   assert.equal(HELP.positions.guide, 'positions');
-  assert.ok(HELP.positions.body.length >= 5 && HELP.positions.body.some(p => p.includes('$2K, $200K and $1M')));
+  // The panel's question opens the help at the section that answers it, which has the picture.
+  const toggle = fs.readFileSync('src/app/positions/toggle.ts', 'utf8'), why = HELP.positions.sections?.find(s => s.id === 'why');
+  assert.ok(why?.figure && toggle.includes(`t('${why.title}')`) && toggle.includes('openHelpAt(why, \'positions\', \'why\')'));
+  assert.equal(HELP.positions.rows?.length, 4, 'what a dot\'s place, size and colour mean');
   for (const f of ['src/app/panes/positions-pane.ts', 'src/app/positions/toggle.ts']) assert.match(fs.readFileSync(f, 'utf8'), /helpButton\('positions'\)/, f);
   const on = sectionsShown(true), off = sectionsShown(false);
   assert.ok(on.some(s => s.id === 'positions') && !off.some(s => s.id === 'positions'));

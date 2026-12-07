@@ -130,20 +130,25 @@ test('under the tiers the +PnL positions section keeps a host for its picture be
   assert.match(entry, /mountSide\(visuals\.groups\)/, 'a phone\'s sheet splits the Liq tab\'s ladder');
 });
 
-test('the +PnL positions\' help and guide say what a dot is as the legend does, as of the recorded snapshots, and that the layer is a computer\'s', () => {
-  const help = [HELP.positions.tip, ...HELP.positions.body].join('\n');
+test('the +PnL positions\' help and guide say what a dot is and why it can stand away from the price; the guide, as of which snapshots and on which screens', () => {
+  const p = HELP.positions, help = [p.tip, ...p.body, ...(p.rows ?? []).flat(), ...(p.sections ?? []).flatMap(s => [s.title, ...s.text])].join('\n');
   const guide = SECTIONS.find(s => s.id === 'positions')!.blocks.map(b => (b as { text?: string }).text ?? '').join('\n');
   for (const [name, words] of [['help', help], ['guide', guide]] as const) {
     assert.ok(!/still hold/.test(words), `${name}: no trader is said to still hold a position`);
-    // Sol r4: the day's dots are those still open at the snapshot that closes it, a few minutes after midnight UTC, and a dot stands at its
-    // recorded opening minute.
-    assert.match(words, /still open at the snapshot that closes (its|the) day, some minutes after midnight UTC/, `${name}: the closing snapshot`);
-    assert.match(words, /recorded opening minute/, `${name}: the recorded opening minute`);
-    assert.match(words, /as of the recorded snapshots/, `${name}: as of the snapshots`);
-    assert.match(words, /a phone|not on a phone/, `${name}: a computer's layer, not a phone's`);
+    // A dot stands at the average entry price, which adding to the position moves: the question people asked of the first day's pictures.
+    assert.match(words, /average entry price/, `${name}: the average`);
+    assert.match(words, /some dots (are )?away from the price/, `${name}: the question it answers`);
+    assert.match(words, /When a trader adds to a position, its average entry price moves\. The dot moves up or down with it, but stays at the time the position was opened\./, `${name}: the answer`);
+    assert.match(words, /not where price will go/, `${name}: no forecast`);
   }
-  assert.match(help, /Each dot is a position still open when its day ended/, 'the tip in the legend\'s words');
-  assert.match(help, /today's are still open at the latest snapshot/);
+  // Sol r4: the day's dots are those still open at the snapshot that closes it, a few minutes after midnight UTC, and a dot stands at its
+  // recorded opening minute.
+  assert.match(guide, /still open at the snapshot that closes the day, some minutes after midnight UTC/, 'the closing snapshot');
+  assert.match(guide, /recorded opening minute/);
+  assert.match(guide, /as of the recorded snapshots/);
+  assert.match(guide, /a phone/, 'a computer\'s layer, not a phone\'s');
+  assert.match(help, /still open at the end of each UTC day \(today: at the latest snapshot\)/);
+  assert.match(help, /first seen open/);
 });
 
 test('the toolbar\'s Plus tip and the help say the split: trader groups side by side, older Depth history and the positions are Plus, the rest free', () => {

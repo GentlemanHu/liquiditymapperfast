@@ -16,7 +16,7 @@ Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through 
 | Hyperliquid's lines in the Long/Short pane | free |
 | Trader groups side by side: Everyone \| +PnL, +PnL \| −PnL, all three (the comparison lock, `liq-view.ts` `compareLocked`) | Plus |
 | The BTC liquidation-level history before the free days (today and the 7 UTC days before), and the four-hour rollups a view wider than 120 days reads (`/v1/plus/btc/*-4h.json`) | Plus |
-| The +PnL positions, on a computer (the Chart deck's "+PnL positions"): a dot per BTC position still open at its day's closing snapshot, at entry price and recorded opening minute, and a pane of the new positions per 6 hours; the +PnL traders' by default, the −PnL traders' and everyone's too (the levels service's `/v1/plus/btc/positions*` routes) | Plus |
+| The +PnL positions, on a computer (the Chart deck's "+PnL positions"): a dot per BTC position still open at its day's closing snapshot, at average entry price and recorded opening minute, and a pane of the new positions per 6 hours; the +PnL traders' by default, the −PnL traders' and everyone's too (the levels service's `/v1/plus/btc/positions*` routes) | Plus |
 | The trade history on the chart: BTC's footprint, Bar stats, flow and delta, Flow history, volume, large trades and liquidations from before what the page holds itself, back to early November 2026 (`src/app/archive/`; the history recorder's files behind secret links, `/v1/data/btc/latest.json`) | Plus |
 
 Before the launch (Plus free, 2026-11-24 to the launch) everything above was open to everyone, except the +PnL positions, which came with
@@ -388,7 +388,8 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   with the switch and whose positions (+PnL, −PnL, Everyone; +PnL by default). Where the panes keep the desktop's arrangement under the
   compact bar (a touch-first wide screen), the same button stands in the Settings sheet's Chart tiles, after Liq levels. The setting is
   `lmf.positions` (`{v, on, group}`), written only on a change and never in a backup. On, the map draws a dot per position still open at its
-  day's closing snapshot (today: at the latest snapshot) at its recorded opening minute and entry price, longs in the buy colour and shorts
+  day's closing snapshot (today: at the latest snapshot) at its recorded opening minute and average entry price (adding to a position moves the average, so its dot can
+  stand away from the candle it was opened in; the panel's question and the help explain it), longs in the buy colour and shorts
   in the sell colour, as the approved mock draws them: its size by its value on one fixed square-root scale (a radius of 3.3 px for $2K, 6.4
   for $200K, 10.6 for $1M, 20 from $5M; never rescaled to the view), a translucent disc with a slightly brighter rim, each laid over the
   last (the largest first), so overlaps build up into clouds. The graphics card draws them (`gl-dots.ts`, WebGL 2, its program built beside
@@ -398,14 +399,14 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   a picture; some 25 ms a week there). A picture drawn in script while the card's program was still being built is drawn again by the card
   once it is. First on the overlay, under a veil of the page's ground over the heatmap (0.7 on a dark page, 0.6 on a light one; the trades'
   dust is under it), so the candles and everything else stay in front. The map's legend gains rows under the candle's figures (`legend.ts`):
-  the sides, whose positions, the size key at the dots' own sizes, and what the group and a dot are (today's words where the view reaches
-  today's pair as drawn, never a pair its day's sealed one has replaced), wrapped to the legend's room; the liquidation caption moves down
+  the sides, whose positions, the size key at the dots' own sizes, and what the group is and why a dot can stand away from
+  the price, wrapped to the legend's room; the liquidation caption moves down
   with the plate. A pane under the map (`positions`, added to the layout with `addStrip` after the first `layout()`, so a page without the
   tiers saves nothing of it; joined while every pane was still open, it saved each at its least height) draws per 6-hour UTC block the longs
   up and the shorts down, the outline first seen (Everyone's adds the unlabelled), the fill still open, one count scale for the view,
   today's blocks dashed and lighter with the snapshot's time; its header carries the key (the sides, the outline and the fill) and today's
   note where the plot has no room for it. Hovering a block lights its dots and opens the inspector (UTC time, the leading side in words and
-  colour, seen and still open per side, their USD value, a histogram of entry prices with the price now, and the snapshot the counts are of:
+  colour, seen and still open per side, their USD value, a histogram of average entry prices with the price now, and the snapshot the counts are of:
   a sealed day's own date and time, today's latest); a click pins it, Esc lets go, the arrows step. Hover and click share one hit test
   (`blockAt`: half-open at the 6-hour boundaries, today's block clipped to its shown part). A "?" (`HELP.positions`) in the pane's header
   and the panel; the guide's section is shown, listed, searched and counted only under the tiers (`sectionsShown`). The files are read only

@@ -1047,10 +1047,20 @@ button.help:hover, button.help.open { color: var(--bg); background: var(--text);
 ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line-height: 1.45; }
 .help-body .lead { margin: 0 0 8px; font-size: 12.5px; line-height: 1.45; }
 .help-body .more { margin-top: 10px; align-self: flex-start; }
-/* A "?" inside a panel opens its explanation there, under the tool strip (help.ts). */
+/* A "?" inside a panel opens its explanation there, at the top of the body, edge to edge, and scrolls with it (help.ts). */
 .help-inline { display: flex; flex-direction: column; padding: 10px 14px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--ui) 6%, var(--panel)); flex: 0 0 auto; }
 .help-inline .lead { margin: 0 0 6px; font-size: 12.5px; line-height: 1.45; }
 .help-inline .more { margin-top: 6px; align-self: flex-start; }
+.panel-body > .help-inline[data-topic] { margin: -2px -14px 8px; }
+/* Where an explanation has a list (a mark's parts and what each means), sections of its own and a picture. */
+.help-rows { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12px; line-height: 1.4; }
+.help-rows dt { font-weight: 600; color: var(--text); }
+.help-rows dd { margin: 0; color: var(--muted); }
+.help-h { margin: 11px 0 0; font-size: 12px; line-height: 1.4; font-weight: 600; color: var(--text); outline: none; }
+.help-h + .panel-note { margin-top: 3px; }
+.help-fig { display: block; box-sizing: border-box; width: 100%; height: auto; margin: 6px 0 0; background: var(--bg); border: 1px solid var(--line); }
+.help-fig text { font: 11px ui-sans-serif, system-ui, sans-serif; fill: var(--muted); }
+.help-fig text.main { font-weight: 700; fill: var(--text); }
 /* The cross on a close button is two bars, not a typed ×: a font puts that character wherever its own metrics say, which is rarely the middle of the button. */
 :is(.panel-x, .sheet-x, .guide-x, .notice-close, .panel .srow .x) { position: relative; padding: 0; font-size: 0; line-height: 0; --cross: 10px; --weight: 1.6px; }
 :is(.panel-x, .sheet-x, .guide-x, .notice-close, .panel .srow .x)::before, :is(.panel-x, .sheet-x, .guide-x, .notice-close, .panel .srow .x)::after { content: ""; position: absolute; left: 50%; top: 50%; width: var(--cross); height: var(--weight); margin: calc(var(--weight) / -2) 0 0 calc(var(--cross) / -2); border-radius: 1px; background: currentColor; transform: rotate(45deg); }
