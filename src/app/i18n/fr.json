@@ -4134,7 +4134,8 @@
   "one": "Les {n} positions suivantes",
   "other": "Les {n} positions suivantes"
  },
- "The largest": "La plus grande",
+ "Position value": "Valeur des positions",
+ "The largest": "Les plus grandes",
  "+PnL against −PnL, by value": "+PnL contre −PnL, en valeur",
  "Latest snapshot {price}": "Dernier instantané {price}",
  "Day's close {price}": "Clôture du jour {price}",

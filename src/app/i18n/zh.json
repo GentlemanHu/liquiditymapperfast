@@ -3878,6 +3878,7 @@
  "The next {n} positions": {
   "other": "接下来的 {n} 笔仓位"
  },
+ "Position value": "仓位价值",
  "The largest": "最大的",
  "+PnL against −PnL, by value": "+PnL 对比 −PnL，按价值",
  "Latest snapshot {price}": "最新快照 {price}",

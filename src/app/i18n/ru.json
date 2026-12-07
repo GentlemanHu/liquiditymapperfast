@@ -4191,6 +4191,7 @@
   "many": "Ещё {n} позиций",
   "other": "Ещё {n} позиции"
  },
+ "Position value": "Стоимость",
  "The largest": "Крупнейшие",
  "+PnL against −PnL, by value": "+PnL против −PnL, по стоимости",
  "Latest snapshot {price}": "Последний снимок {price}",

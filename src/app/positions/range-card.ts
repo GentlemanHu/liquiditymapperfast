@@ -115,7 +115,7 @@ export class PositionsRange implements RangeLead {
     if (empty) { this.root.replaceChildren(head, el('p', { class: 'pr-when', textContent: empty }), ...(pane && s.held ? this.#held(s.held, s) : [])); return; }
     const v = verdict(s), held = pane && s.held ? this.#held(s.held, s) : [];
     this.root.replaceChildren(head, el('p', { class: 'pr-when', textContent: spanWords(s) }), el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
-      this.#split(t('Positions'), s.long.n, s.short.n, countOf, true, undefined), this.#split(t('Value'), s.long.value, s.short.value, x => valueOf(x, s.unit), true, undefined),
+      this.#split(t('Positions'), s.long.n, s.short.n, countOf, true, undefined), this.#split(t('Position value'), s.long.value, s.short.value, x => valueOf(x, s.unit), true, undefined),
       ...held, ...this.#largest(s), ...this.#groups(s), ...this.#entries(s));
   }
 
