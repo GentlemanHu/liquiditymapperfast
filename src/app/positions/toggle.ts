@@ -7,7 +7,7 @@
  */
 import { el } from '../dom.ts';
 import { t } from '../i18n.ts';
-import { helpButton } from '../help.ts';
+import { helpButton, openHelpAt } from '../help.ts';
 import { groupName } from '../liq-view.ts';
 import { PLUS_NAME } from '../plus/name.ts';
 import { togglePlus } from '../plus/panel.ts';
@@ -17,7 +17,7 @@ import { pressPositions } from './switch.ts';
 import type { Positions } from './positions.ts';
 
 /** What the layer is, in one sentence: the button's tooltip and the panel's switch. */
-export const positionsTip = (): string => t('The BTC positions HyperTracker\'s +PnL traders opened, at their entry price and opening time, and per 6 hours in a panel under the chart. Part of Plus.');
+export const positionsTip = (): string => t('BTC positions on Hyperliquid, by opening time and average entry price.');
 /** The traders' choice, in the order the pane and the panel offer it. */
 export const groupChoices = (): [PositionsGroup, string][] => POSITIONS_GROUPS.map(g => [g, groupName(g)]);
 
@@ -48,15 +48,19 @@ export function createPositionsToggle(positions: Positions, status: () => string
     if (positions.switchState === 'locked') {
       const see = el('button', { type: 'button', class: 'pos-see', textContent: t('See what Plus adds') });
       see.onclick = () => { togglePlus(see); };
-      body.append(note(t('The +PnL positions are part of Plus: the positions HyperTracker\'s +PnL traders opened, at their entry price and opening time, and per 6 hours in a panel under the chart.')), see);
+      body.append(note(t('The +PnL positions are part of Plus: BTC positions on Hyperliquid, by opening time and average entry price.')), see);
       return;
     }
     const v = prefs.value;
+    // The question the dots raise, answered by the help this panel's "?" opens; put away while that shows (positions.css).
+    const why = el('button', { type: 'button', class: 'pos-why', textContent: t('Why are some dots away from the price?') });
+    why.onclick = () => { openHelpAt(why, 'positions', 'why'); };
     body.append(
       switchRow(t('Show +PnL positions'), positionsTip(), v.on, on => { prefs.set({ on }); }),
       heading(t('Traders')),
       segmented(groupChoices(), v.group, group => { prefs.set({ group: group as PositionsGroup }); }),
-      note(t('+PnL and −PnL are the band a wallet was in when its position was first seen, so a later rally or slide does not move it. Each dot is a position still open at its day\'s end (today: at the latest snapshot); its size is its value.')),
+      note(t('+PnL: traders in profit. −PnL: traders at a loss.')),
+      why,
     );
     const said = status();
     if (said) body.append(note(said));

@@ -151,7 +151,10 @@ export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (to
       // A control that rebuilds the panel keeps the keyboard where it was when it carries a key of its own (`data-focus`): arrows through a
       // group of round buttons go on from the one just chosen.
       const keep = body.scrollTop, active = document.activeElement, focus = active instanceof HTMLElement && body.contains(active) ? active.dataset.focus : undefined;
-      tools.replaceChildren(); body.replaceChildren(); next(tools, body);
+      // The text a "?" of the tool strip opened (help.ts) stays at the top of the body it scrolls with.
+      const help = [...body.querySelectorAll(':scope > .help-inline[data-topic]')];
+      tools.replaceChildren(); body.replaceChildren(); next(tools, body); body.prepend(...help);
+      if (active instanceof HTMLElement && help.some(x => x.contains(active))) active.focus({ preventScroll: true });
       tools.hidden = tools.childElementCount === 0;
       reposition(); body.scrollTop = keep;
       if (focus) [...body.querySelectorAll<HTMLElement>('[data-focus]')].find(x => x.dataset.focus === focus)?.focus({ preventScroll: true });

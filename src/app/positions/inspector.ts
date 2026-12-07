@@ -105,7 +105,7 @@ export class PositionsInspector {
     ];
     if (v.unlabelled > 0) parts.push(el('div', { class: 'pi-note', textContent: t('{n} still open have no group: first seen too late to tell which group they started in.', { n: countText(v.unlabelled) }) }));
     if (v.hist) {
-      parts.push(el('div', { class: 'pi-sub' }, el('span', { textContent: t('Entry prices of those still open') }), el('span', {}, el('span', { class: 'c-sell', textContent: t('shorts') }), ' | ', el('span', { class: 'c-buy', textContent: t('longs') }))));
+      parts.push(el('div', { class: 'pi-sub' }, el('span', { textContent: t('Average entry prices of those still open') }), el('span', {}, el('span', { class: 'c-sell', textContent: t('shorts') }), ' | ', el('span', { class: 'c-buy', textContent: t('longs') }))));
       parts.push(this.#canvas);
       const where = nowWhere(v.hist, v.price);
       if (where) parts.push(el('div', { class: 'pi-now', textContent: where }));

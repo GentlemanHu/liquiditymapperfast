@@ -5,6 +5,11 @@
 .pos-btn .plus-tag[hidden], .pane.positions .pos-plus-link[hidden] { display: none; }
 .pos-btn .pos-new { text-transform: uppercase; letter-spacing: .04em; }
 .pos-see { margin-top: 6px; }
+/* The panel's question, a quiet link to its answer in the help; away while the help shows it. */
+:root .panel .pos-why { display: block; margin: 8px 0 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text); font-size: 12px; line-height: 1.4; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+:root .panel .pos-why:hover { text-decoration-thickness: 2px; }
+:root .panel .pos-why:focus-visible { outline-offset: 2px; }
+:root .panel .help-inline[data-topic="positions"] ~ .pos-why { display: none; }
 
 /* In the full bar the button is a little special, for good (Karl, 2026-12-07: "give its borders a slight glow, perhaps, that stays on"): its edge in
    Plus's violet (`--plus`, theme.ts `plusTone`) with a soft, still light round it. All of it is paint outside the boxes: nothing in the bar moves or
