@@ -280,7 +280,7 @@ export class ChartHistory {
     return largest([...list, ...rest], LIQUIDATIONS_PER_ANSWER);
   }
 
-  /** Minutes of flow: the files' up to where the source's own begin, market by market. */
+  /** Minutes of flow: the files' up to where the source's own begin, market by market, and none traded where neither has any (as a server's are). */
   async #flowMinutes(ids: string[], from: number, to: number): Promise<FlowMinutesFrame> {
     const start = Math.floor(from / MINUTE) * MINUTE, end = Math.ceil(to / MINUTE) * MINUTE, info = this.#known();
     const own = this.#own.flowMinutes ? await this.#own.flowMinutes(ids, from, to) : { from: start, to: end, instruments: [] };
@@ -307,10 +307,8 @@ export class ChartHistory {
       const after = mine.get(id), first = firsts.get(id)!;
       if (after && after.t0 <= a + first * MINUTE) { out.push(after); continue; }
       const cols = ['buy', 'sell', 'px', 'lo', 'hi'] as const;
-      // Without the source's own after them they end where the files do.
-      const ends = after ? n : Math.min(n, Math.max(first + 1, (info.through - a) / MINUTE));
       if (after) for (const k of cols) s[k].set(after[k].subarray(0, Math.max(0, n - (after.t0 - a) / MINUTE)), (after.t0 - a) / MINUTE);
-      out.push({ id, t0: a + first * MINUTE, buy: s.buy.subarray(first, ends), sell: s.sell.subarray(first, ends), px: s.px.subarray(first, ends), lo: s.lo.subarray(first, ends), hi: s.hi.subarray(first, ends) });
+      out.push({ id, t0: a + first * MINUTE, buy: s.buy.subarray(first), sell: s.sell.subarray(first), px: s.px.subarray(first), lo: s.lo.subarray(first), hi: s.hi.subarray(first) });
     }
     return { from: a === most ? a : start, to: end, instruments: out };
   }

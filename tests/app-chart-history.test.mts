@@ -217,7 +217,9 @@ test('older flow goes up to where the source\'s own begins, a minute at a time',
   put(w, 'cflow', hoursOf(from, OPEN).map(h => flow(h, 9, 4)));
   const frame = await w.source.flowMinutes!([PERP], from, OPEN + HOUR), s = frame.instruments[0]!;
   assert.equal(frame.from, from); assert.equal(frame.instruments.length, 1);
-  assert.deepEqual([s.id, s.t0, s.buy.length, s.buy[0], s.sell[0], s.px[0], s.lo[0], s.hi[0]], [PERP, from, 180, 9, 4, 50_000, 0, 5], 'it ends where the files do');
+  assert.deepEqual([s.id, s.t0, s.buy.length, s.buy[0], s.sell[0], s.px[0], s.lo[0], s.hi[0]], [PERP, from, 240, 9, 4, 50_000, 0, 5]);
+  // Up to the end asked, so that the line meets the seconds the page holds; nothing traded past the files.
+  assert.deepEqual([s.buy[179], s.buy[180], s.px[180]], [9, 0, 0]);
 });
 
 test('a server\'s own minutes lie over the files\', and its name for Binance spot is used', async () => {
