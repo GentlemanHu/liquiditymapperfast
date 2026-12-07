@@ -2644,7 +2644,7 @@ export class BarStatsPane extends TimePane {
     // the loader), a UTC day per answer, over the days of the table's candles (none after now). A candle before the record reaches is not known:
     // the source keeps a week (a page's own engine a day), and only since the recording started. The edge is taken to the next whole minute (a
     // candle half expired is not known either), which also keeps it from changing on every frame.
-    const liqTo = Math.min(times[times.length - 1]! + tfMs, Date.now()), liqCover = liquidationCover(this.hub.source.kind, this.hub.recordedSince, Date.now());
+    const liqTo = Math.min(times[times.length - 1]! + tfMs, Date.now()), liqCover = liquidationCover(this.hub.source.kind, this.hub.recordedSince, Date.now(), this.hub.older?.first);
     // A list without a perpetual (the chart market or chosen markets all spot, or every perpetual venue switched off) has none to count: its
     // cells stay empty rather than read 0.
     const liqMarkets = this.heat.liquidationMarkets(state), liqPerps = liqMarkets.some(id => kindOf(state.markets, id) !== 'spot');

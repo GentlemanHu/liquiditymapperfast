@@ -51,7 +51,9 @@ import { LtRangeSummary } from './range/lt-lines.ts';
 import { DepthRangeSummary } from './range/depth-lines.ts';
 import { DEPTH_PANES_MAX, canAddDepth, closeDepth, columnPanes, copyNumber, depthCopyId, depthName, depthPanes, firstDepthShown, isDepthPane, nextCopyNumber, type DepthCopy } from './depth-copies.ts';
 import { copyDepthSetup, depthSetupOf } from './depth-setup.ts';
-import { coinHas, mayDownload } from './data/access.ts';
+import { coinHas, dataBase, mayDownload } from './data/access.ts';
+import { ChartHistory } from './archive/chart-history.ts';
+import { historyUrl } from './history-url.ts';
 import type { SetId } from './data/csv.ts';
 import { liveDepthView, liveSplit, plusOn, setPhoneDrawn, setWarmViews, viewKey } from './liq-view.ts';
 import { phoneDrawnViews, WARM_VIEWS } from './liq-chips.ts';
@@ -91,7 +93,7 @@ import './plus/key.css';
 import './mobile.css';
 import './chrome.css';
 import { t } from './i18n.ts';
-import { entOf, plus } from './plus/pass.ts';
+import { entOf, plus, plusEnt } from './plus/pass.ts';
 import { PLUS_ENT, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
 import { PositionsPrefs } from './positions/settings.ts';
@@ -191,6 +193,8 @@ async function main(): Promise<void> {
   keepCoinRecordings();
   const source = await chooseSource(params, choice, store.state.phoneHistory);
   const hub = new Hub(store, source, { paced: true });
+  // A membership's older history: the source answers from weeks back (archive/chart-history.ts).
+  const older = hub.older = plusTiers() && choice.coin.coin === 'BTC' && historyUrl('BTC') ? new ChartHistory(source, { base: dataBase('BTC'), pass: () => plusEnt() >= PLUS_ENT ? plus().pass() : null, phone: memoryClass(isHandheldPhone(), isTablet()) !== 'desktop' }) : null;
   // The flow keeps its coins beside its dollars while the page writes sizes in coins (units.ts).
   hub.flow.setCoins(store.state.units === 'coin');
   const wake = new ScreenWake(); wake.set(store.state.keepAwake);
@@ -296,6 +300,10 @@ async function main(): Promise<void> {
   const candle = new CandlePane(main, store, hub, kernels, s => heat.footprintMarkets(s));
   // The phone's Liq tab: the liquidation ladder, next to the Book (panes/liq-pane.ts).
   const liq = new LiqPane(main, store, hub);
+  if (older) {
+    older.onChange = () => { hub.olderChanged(); heat.olderChanged(); cvd.olderChanged(); liqDays.forget(); script.olderChanged(); bars.invalidate(); sizes.invalidate(); };
+    plus().subscribe(() => older.memberChanged());
+  }
   // Plus coming or going changes what the levels show (the free view without it, `liq-view.ts`): the map, the Liq tab and the Depth pane draw again.
   plus().subscribe(() => { heat.invalidate(); liq.invalidate(); for (const d of depthAll()) d.refresh(); });
   // Every pane drawn in the page's palette: a theme picked, or previewed by hover, repaints them all (one list, so none is left in the old one).

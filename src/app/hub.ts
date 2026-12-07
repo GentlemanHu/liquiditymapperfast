@@ -36,6 +36,7 @@ import { pacedFetcher } from './paced-get.ts';
 import { scriptChunk } from './script/bars.ts';
 import { ANCHOR_REACH_MS, ROLLING_MAX_BARS } from './vwap/vwap.ts';
 import { LiqLevelsSource } from './liq-levels.ts';
+import type { ChartHistory } from './archive/chart-history.ts';
 import { TapeRing, tapeCapacity } from './tape/ring.ts';
 import { isPhone } from './device.ts';
 import type { SumRow } from '../shared/print-sums.ts';
@@ -623,6 +624,10 @@ export class Hub {
     if (metric === 'volume') this.ensureTraded(ids, from, to, step, live, period);
     else this.ensureMetricProfile(metric, ids, from, to, step, live, period, thresholds);
   }
+  /** A membership's older history (archive/chart-history.ts), on a page that has one. */
+  older: Pick<ChartHistory, 'first' | 'flowFirst'> | null = null;
+  /** The source has more than it answered (the older history came): what the hub read before its recording is asked for again. */
+  olderChanged(): void { this.flow.forgetMinutes(); this.#flowMinutesRetryAt = 0; this.#printsWindow = null; this.#liquidationsWindow = null; this.onFlowChanged(); }
   /** Oldest recorded depth minute across instruments (ms), or 0 when nothing is recorded. */
   recordedSince = 0;
   /**

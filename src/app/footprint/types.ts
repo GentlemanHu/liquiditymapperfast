@@ -21,4 +21,6 @@ export interface Bar {
    * price in its middle on the finest step recorded, so the Bar stats in coins need neither its rows nor a candle's price (`barPrice`).
    */
   buyCoin?: number; sellCoin?: number;
+  /** From the older history's files (archive/chart-history.ts), which hold no size lines: `over` never comes. */
+  older?: boolean;
 }

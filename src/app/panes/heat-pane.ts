@@ -299,6 +299,8 @@ const NARROW_PLOT = 420;
 const liqRoom = (W: number): number => W - HEAD_INSET - 4;
 /** The most room the legend's title and prices ask beside the map's corner tools before these drop their names (px): about a candle's line of figures. */
 const LEGEND_NEED_PX = 272;
+/** Candles narrower than this (px) show no footprint rows. */
+const OLDER_ROWS_PX = 10;
 /** The least room beside the corner tools the legend takes (px): with less (a narrow map) it stands under them, as wide as the plot. */
 const LEGEND_MIN_BESIDE_PX = 160;
 /** The legend's script lines: how many at most (the others are counted), and the room each of a line's buttons takes (px), on a phone too. */
@@ -929,6 +931,8 @@ export class HeatPane {
   get footprintData(): FootprintData { return this.#footprint; }
   /** The Flow history's bars, without rows (`#sizes`). */
   get sizesData(): FootprintData { return this.#sizes; }
+  /** The source has more than it answered (a membership's older history, archive/chart-history.ts): the bars are asked for again. */
+  olderChanged(): void { for (const bars of [this.#footprint, this.#sizes, this.#statSums]) bars.forget(); this.invalidate(); }
   /** The Bar stats' bars without rows (`#statSums`). */
   get statSums(): FootprintData { return this.#statSums; }
   /**
@@ -1502,7 +1506,10 @@ export class HeatPane {
     const dayRows = state.show.stats && state.barStatOptions.cvdFrom === 'day' && enabledStats(state.barStats).some(def => def.running && readsRows(def, this.#statSums.totals, coinRun));
     const from = dayRows ? Math.min(v.t0, dayStartOf(v.t0, resolveZone('page', state.timeZone))) : v.t0;
     const cuts = dayRows && coinRun ? linesToAsk([state.barStatOptions.retailUsd, state.barStatOptions.whaleUsd], scaledUsd) : [];
-    return { markets: this.footprintMarkets(state), window: from < v.t0 ? { t0: from, t1: v.t1, p0: v.p0, p1: v.p1 } : v, rowStep, cuts };
+    // A map zoomed out past drawing its rows reads none of a membership's older history for them (weeks of files, for nothing seen).
+    const tfMs = TIMEFRAMES[state.timeframe] ?? 3_600_000, unseen = this.hub.older?.first != null && this.plotW * tfMs / (v.t1 - v.t0) < OLDER_ROWS_PX && !this.statsReadRows(state);
+    const t0 = unseen ? Math.max(from, Math.min(this.hub.recordedSince, v.t1 - tfMs)) : from;
+    return { markets: this.footprintMarkets(state), window: t0 !== v.t0 ? { t0, t1: v.t1, p0: v.p0, p1: v.p1 } : v, rowStep, cuts };
   }
 
   /**
@@ -1552,7 +1559,7 @@ export class HeatPane {
     this.#warm = next;
     if (act === 'bars') this.#warm = warmAfter(this.#warm, fp.ensure(markets.join(','), state.timeframe, window, 0, this.#footprintLoad, () => this.invalidate(), [], this.hub.sourceNow(), true));
     else if (act === 'days') {
-      const wall = Date.now(), span = warmLiquidationSpan(window.t0, this.view.t1, tfMs, wall, liquidationCover(this.hub.source.kind, this.hub.recordedSince, wall));
+      const wall = Date.now(), span = warmLiquidationSpan(window.t0, this.view.t1, tfMs, wall, liquidationCover(this.hub.source.kind, this.hub.recordedSince, wall, this.hub.older?.first));
       this.#warm = warmAfter(this.#warm, span ? days!.warm(liq.join(','), span.from, span.to) : 'done');
     }
   }
@@ -2830,7 +2837,9 @@ export class HeatPane {
     // A profile by time where the recording reaches, the market's own candles before it (measures/volume-strip.ts, Karl, 2026-10-20): the
     // venues' flow on the candles' boundaries, from a run of the Highlights' length before the screen so their baseline starts on it.
     const now = pageNow(), ids = flowIds(state, this.hub.flow.ids), tracks = ids.flatMap(id => { const k = this.hub.flow.track(id); return k ? [k] : []; }), coins = inCoins();
-    const margin = Math.max(0, state.highlight.length) * tf, asked = askedSpan(Math.floor((v.t0 - margin) / tf) * tf, Math.min(v.t1, now));
+    const margin = Math.max(0, state.highlight.length) * tf, left = Math.floor((v.t0 - margin) / tf) * tf, kept = askedSpan(left, Math.min(v.t1, now));
+    // A membership's older history is flow a minute at a time from weeks back (archive/chart-history.ts).
+    const older = this.hub.flowMinutesState === 'ready' ? this.hub.older?.flowFirst ?? null : null, asked = older === null ? kept : { from: Math.min(kept.from, Math.max(left, older)), to: kept.to };
     let rows: TimeRows | null = null;
     if (tracks.length && asked.to > asked.from) {
       ensureDeltaFlow(this.hub, flowLoadIds(state, this.hub.flow.ids), asked.from, Date.now());
@@ -2845,7 +2854,7 @@ export class HeatPane {
     }
     // The seam is where the recording kept begins (`recordedSince`, as the status bar says it), not where the flow loaded so far reaches: a
     // stretch still loading is a gap that fills in, never a candle that flashes over recorded history.
-    const since = this.hub.recordedSince > 0 ? this.hub.recordedSince : rows?.recordedSince ?? null;
+    const recorded = this.hub.recordedSince > 0 ? this.hub.recordedSince : rows?.recordedSince ?? null, since = older === null ? recorded : Math.min(older, recorded ?? older);
     // Before the recording: the chart market's candles, split by their taker buys where the exchange says them (Binance's, read by the page).
     // The candles are the series the chart reads (`seriesInstrument`: another market's when the chart's own has none), named and split as it.
     const series = state.seriesInstrument || state.marketId, target = historyTarget(series, currentCoin()), venue = target?.id.slice(0, target.id.indexOf(':')) ?? '';

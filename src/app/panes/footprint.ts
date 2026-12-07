@@ -268,6 +268,9 @@ export class FootprintData {
     h.settled = Math.min(h.settled, Math.max(h.from, Math.floor(from / tfMs) * tfMs)); h.at = -Infinity;
   }
 
+  /** The source has more than it answered (the older history came): everything is asked for again, and the bars held stay drawn until then. */
+  forget(): void { this.#request++; this.#held = null; this.#busy = false; this.#retryAt = 0; }
+
   /**
    * The span the bars held were answered for, [from, to), or null before the first answer: a candle inside it without a bar had no trades
    * recorded; one outside it was not asked about (Bar stats' Range summary counts its minutes as unknown).
@@ -379,7 +382,7 @@ export class FootprintData {
       // Held oldest first, as one answer gives them (an older slice lands after the newer ones).
       this.bars = fresh ? bars : new Map([...bars].sort((a, b) => a[0] - b[0])); this.venueOrder = venueOrderOf(this.bars.values());
       // The first bar still without the sums of the lines asked (a bar with no statistics at all never gets them).
-      if (this.#held) { let first = Infinity; if (asked.length) for (const [t, b] of this.bars) if (b.stats && !b.over) { first = t; break; } this.#held.redo.from = first; if (first >= this.#held.redo.to) this.#held.redo.to = Infinity; } this.step = body.step; this.fine = body.fine; this.cuts = asked; this.version++; onLoad();
+      if (this.#held) { let first = Infinity; if (asked.length) for (const [t, b] of this.bars) if (b.stats && !b.over && !b.older) { first = t; break; } this.#held.redo.from = first; if (first >= this.#held.redo.to) this.#held.redo.to = Infinity; } this.step = body.step; this.fine = body.fine; this.cuts = asked; this.version++; onLoad();
     }).catch(error => {
       if (request !== this.#request) return;
       // Asked again in five seconds, not on every frame.

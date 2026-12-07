@@ -183,6 +183,8 @@ export class CvdPane {
   #sizeTf: string | null = null; #sizeShownTf: string | null = null;
   #sizeModel: SizeModel | null = null; #sizeKey = '';
   readonly #sizeLoad: FootprintLoad = (inst, tf, from, to, rows, lines, budget, venues, sums) => this.hub.footprint(inst, tf, from, to, rows, lines, budget, venues, sums);
+  /** The source has more than it answered (a membership's older history): the sizes are asked for again. */
+  olderChanged(): void { for (const pair of [...this.#sizeBars.values(), this.#rankBars]) { pair.spot.forget(); pair.perp.forget(); } this.invalidate(); }
   /** The span buttons' cell, which only the flow view has. */
   #cells: HTMLElement | null = null;
   #shownView: FlowView | null = null;
