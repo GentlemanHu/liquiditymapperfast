@@ -49,9 +49,9 @@ test('the presentation under the tiers: what Plus adds by name, the offer and th
   try {
     const body = page.body;
     assert.equal(body.querySelector('.px-sub')!.textContent, `The whole BTC liquidation-level history, trader groups side by side, and ${POSITIONS}.`);
-    // What Plus adds: the history (without Plus, the last 7 days), groups side by side, the positions; stops and take profits are free now.
+    // What Plus adds: the history (without Plus, the last 7 days), groups side by side, the positions, the trade history; stops and take profits are free now.
     const ids = body.querySelectorAll('.px-feat h2').map(h => h.id);
-    assert.deepEqual(ids, ['px-f-history', 'px-f-groups', 'px-f-positions']);
+    assert.deepEqual(ids, ['px-f-history', 'px-f-groups', 'px-f-positions', 'px-f-trades']);
     assert.match(body.querySelector('#px-f-history')!.parentElement!.textContent, /Without Plus, today and the previous 7 UTC days\./);
     assert.match(body.querySelector('#px-f-history')!.parentElement!.textContent, /Views wider than 120 days, read as four-hour rows, are part of Plus too\./);
     assert.match(body.querySelector('#px-f-positions')!.parentElement!.textContent, /On a computer, the chart shows the \+PnL traders' BTC positions at entry price and opening time: each dot is a position still open when its day ended\. Under the chart, the \+PnL traders' new positions, per 6 hours\. All as of the recorded snapshots\./);

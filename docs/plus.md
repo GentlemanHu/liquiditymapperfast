@@ -17,6 +17,7 @@ Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through 
 | Trader groups side by side: Everyone \| +PnL, +PnL \| −PnL, all three (the comparison lock, `liq-view.ts` `compareLocked`) | Plus |
 | The BTC liquidation-level history before the free days (today and the 7 UTC days before), and the four-hour rollups a view wider than 120 days reads (`/v1/plus/btc/*-4h.json`) | Plus |
 | The +PnL positions, on a computer (the Chart deck's "+PnL positions"): a dot per BTC position still open at its day's closing snapshot, at entry price and recorded opening minute, and a pane of the new positions per 6 hours; the +PnL traders' by default, the −PnL traders' and everyone's too (the levels service's `/v1/plus/btc/positions*` routes) | Plus |
+| The trade history on the chart: BTC's footprint, Bar stats, flow and delta, Flow history, volume, large trades and liquidations from before what the page holds itself, back to early November 2026 (`src/app/archive/`; the history recorder's files behind secret links, `/v1/data/btc/latest.json`) | Plus |
 
 Before the launch (Plus free, 2026-11-24 to the launch) everything above was open to everyone, except the +PnL positions, which came with
 the tiers.

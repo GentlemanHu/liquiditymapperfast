@@ -3676,6 +3676,8 @@
  "Trader groups side by side": "トレーダーグループを並べて",
  "Everyone, the +PnL and the −PnL traders beside each other on the Liq tab, two or all three. Each group on its own stays free.": "全員、+PnL トレーダー、−PnL トレーダーを清算タブで並べて表示。2 つでも 3 つすべてでも。各グループの単独表示は無料のままです。",
  "On a computer: where the +PnL traders opened their BTC positions, drawn on the chart.": "パソコンでは、+PnL トレーダーが BTC ポジションを建てた場所をチャートに描きます。",
+ "Trade history on the chart": "チャート上の取引履歴",
+ "BTC's footprint, flow, large trades and liquidations back to November 2026, from the eleven markets this site records. Without Plus, the last day.": "BTC のフットプリント、フロー、大口取引、清算を 2026 年 11 月までさかのぼって表示します。このサイトが記録する 11 市場のデータです。Plus なしでは直近 1 日です。",
  "Two trader groups beside each other in the liquidation column, or all three: Everyone beside the +PnL traders, or the +PnL traders beside the −PnL traders. Each group on its own stays free.": "清算レベル列で 2 つのトレーダーグループを並べて、または 3 つすべてを表示します。全員と +PnL トレーダー、または +PnL トレーダーと −PnL トレーダーです。各グループを単独で見るのは無料のままです。",
  "On a computer, the chart shows the +PnL traders' BTC positions at entry price and opening time: each dot is a position still open when its day ended. Under the chart, the +PnL traders' new positions, per 6 hours. All as of the recorded snapshots.": "パソコンでは、チャートに +PnL トレーダーの BTC ポジションをエントリー価格と建てた時刻に表示します。各点は、その日の終わりにまだ未決済だったポジションです。チャートの下には、+PnL トレーダーの新規ポジション（6 時間ごと）。いずれも記録されたスナップショット時点のものです。",
  "Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and today and the previous {n} UTC days of BTC liquidation-level history.": "それ以外はすべて無料のままです。マップとツール、ストップと利益確定を含むライブのレベル、各トレーダーグループの単独表示、そして BTC 清算レベル履歴の今日と直前の {n} 日間（UTC）です。",

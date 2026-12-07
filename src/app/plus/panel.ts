@@ -134,7 +134,7 @@ const LABELS: Record<PopAction, () => string> = {
 };
 
 /** What Plus has opened in this browser, a line each under the line that says it is on. */
-const havingList = (): HTMLElement => el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('+PnL positions')]
+const havingList = (): HTMLElement => el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('+PnL positions'), t('Trade history on the chart')]
   .map(name => el('li', { textContent: name })));
 
 /** What the status pop-up works with: the membership, how it is drawn again and closed, what See what Plus adds opens, the clipboard, the key form. */
