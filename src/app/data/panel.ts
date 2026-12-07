@@ -5,7 +5,7 @@
 import './data.css';
 import { el } from '../dom.ts';
 import { openPanel, openedPanel, type Panel } from '../ui.ts';
-import { t, tn } from '../i18n.ts';
+import { t } from '../i18n.ts';
 import { currentCoin } from '../coin.ts';
 import { historyUrl, RECORDED_COINS } from '../history-url.ts';
 import { historyUrls, readIndex } from '../liq-history.ts';
@@ -156,13 +156,13 @@ export function openData(anchor: HTMLElement, set?: SetId): void {
     let say = '', warn = false;
     if (state.at === 'done') {
       const n = state.missing;
-      say = [t('Saved {name}', { name: state.name }), n === 0 ? '' : state.hourly ? tn(n, '{n} hour was not recorded', '{n} hours were not recorded') : tn(n, '{n} day was not recorded', '{n} days were not recorded')].filter(Boolean).join(' · ');
+      say = [t('Saved {name}', { name: state.name }), n === 0 ? '' : state.hourly ? t('Hours not recorded: {n}', { n }) : t('Days not recorded: {n}', { n })].filter(Boolean).join(' · ');
     } else if (state.at === 'failed') {
       warn = true;
       say = state.why === 'refused' ? t('The server refused the download. Log in with Patreon again.') : state.why === 'large' ? t('Too large for one file. Choose fewer days.') : state.why === 'disk' ? t('The file could not be saved.') : t('The server did not answer. Try again.');
     } else if (days) {
       const n = countDays(days), per = sample ? sample.packed * (isHourly(chosen.set) ? 24 : 1) : 0;
-      say = [tn(n, '{n} day', '{n} days'), per > 0 ? t('about {size}', { size: bytesText(per * n) }) : '', t('CSV files in a ZIP')].filter(Boolean).join(' · ');
+      say = [n === 1 ? dayText(days.from) : t('{n} days', { n }), per > 0 ? t('about {size}', { size: bytesText(per * n) }) : '', t('CSV files in a ZIP')].filter(Boolean).join(' · ');
     } else if (known || failed) { warn = true; say = t('The server did not answer. Try again.'); }
     foot.replaceChildren(el('span', { class: `data-say${warn ? ' warn' : ''}`, textContent: say }), el('button', { type: 'button', class: 'data-go', textContent: t('Download'), disabled: !days, onclick: start }));
   };
@@ -194,8 +194,8 @@ export function openData(anchor: HTMLElement, set?: SetId): void {
       input.onblur = () => { if (chosen.days && input.value !== dayText(chosen.days[end])) input.value = dayText(chosen.days[end]); };
       return el('label', { tip: t('Whole UTC days, at most {n} at a time', { n: most }) }, el('span', { textContent: name }), input);
     };
-    for (const n of presets) quick.append(el('button', { type: 'button', textContent: n === 1 ? t('Yesterday') : tn(n, '{n} day', '{n} days'), onclick: () => { chosen.days = { from: span.last - (n - 1) * DAY_MS, to: span.last }; fit(); sync(); } }));
-    const fields = [field('from', t('From')), field('to', t('To')), quick];
+    for (const n of presets) quick.append(el('button', { type: 'button', textContent: n === 1 ? t('Yesterday') : t('{n} days', { n }), onclick: () => { chosen.days = { from: span.last - (n - 1) * DAY_MS, to: span.last }; fit(); sync(); } }));
+    const fields = [field('from', t('First day')), field('to', t('Last day')), quick];
     fit();
     inputs.from!.value = dayText(chosen.days!.from); inputs.to!.value = dayText(chosen.days!.to);
     [...quick.children].forEach((b, i) => b.classList.toggle('on', chosen.days!.to === span.last && countDays(chosen.days!) === presets[i]));

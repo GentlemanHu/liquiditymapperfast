@@ -1,14 +1,14 @@
 /* The Data window (data/panel.ts): the sets in a list at the left, the one chosen at the right. */
 .data-panel .panel-body { padding: 0; }
-.data-win { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 420px; }
+.data-win { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 420px; }
 .data-list { display: flex; flex-direction: column; gap: 1px; padding: 12px 8px; border-right: 1px solid var(--line); background: var(--title); }
 .data-list > select { margin: 0 4px 2px; }
 .panel .data-list h4 { margin: 12px 8px 4px; padding: 0; border: 0; }
 .data-list > button { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 8px; border: 1px solid transparent; border-radius: var(--radius); background: none; box-shadow: none; color: var(--text); text-align: left; font-size: 12px; }
 .data-list > button small { color: var(--muted); font-size: 10px; white-space: nowrap; }
 .data-list > button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
-.data-panel .data-list > button.on { background: var(--ui); color: var(--on-ui, #fff); }
-.data-list > button.on small { color: inherit; }
+.data-panel .data-list > button.on { background: color-mix(in srgb, var(--ui) 14%, var(--panel)); box-shadow: inset 3px 0 0 var(--ui); color: var(--text); font-weight: 600; }
+.data-list > button.on small { font-weight: 400; }
 .data-detail { display: flex; flex-direction: column; min-width: 0; padding: 16px 18px 14px; }
 .panel .data-detail h3 { margin: 0; font-size: 16px; font-weight: 650; }
 .data-what { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
