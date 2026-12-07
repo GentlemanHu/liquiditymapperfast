@@ -2130,8 +2130,6 @@
  "{left} of {total}": "{left} sur {total}",
  "A snapshot describes the positions about 40 minutes before it can be read, and every level price has traded through since then is gone, even if that happened before the page was opened. Positions opened since come with the next snapshot.": "Un instantané décrit les positions environ 40 minutes avant de pouvoir être lu, et chaque niveau que le prix a traversé depuis a disparu, même si cela s'est produit avant l'ouverture de la page. Les positions ouvertes depuis arrivent avec l'instantané suivant.",
  "They are drawn as a stripe right of the newest candle, so the heatmap keeps its own colours, and their own column beside the profile column adds them up: in each row what still stands, and a curve of everything from the price out to each price, the dollars that go if price gets there. On a computer, point anywhere on the map and the column reads the curve at that price; hover the column itself to compare the longs below with the shorts as far above.": "Ils sont dessinés en bande à droite de la bougie la plus récente, pour que la heatmap garde ses propres couleurs, et leur propre colonne à côté de celle du profil les additionne : dans chaque ligne ce qui tient encore, et une courbe de tout ce qui va du prix jusqu'à chaque prix, les dollars qui partent si le prix y arrive. Sur un ordinateur, pointez n'importe où sur la carte et la colonne lit la courbe à ce prix ; survolez la colonne elle-même pour comparer les longs en dessous aux shorts aussi loin au-dessus.",
- "Liquidation column": "Colonne des liquidations",
- "A column of its own beside the profile column: in each row what still stands of the liquidation levels, and a curve of everything from the price out to each price, read where you point on a computer.": "Une colonne à part à côté de celle du profil : dans chaque ligne ce qui tient encore des niveaux de liquidation, et une courbe de tout ce qui va du prix jusqu'à chaque prix, lue là où vous pointez sur un ordinateur.",
  "Where Hyperliquid's BTC positions would be liquidated, right of the newest candle. A level goes once price trades through it; their own column adds them up from the price outward.": "Où les positions BTC de Hyperliquid seraient liquidées, à droite de la bougie la plus récente. Un niveau disparaît quand le prix le traverse ; leur propre colonne les additionne à partir du prix.",
  "Liq": "Liq",
  "Liquidation levels: where Hyperliquid's BTC positions would be liquidated, and how much would go if price got there.": "Niveaux de liquidation : où les positions BTC de Hyperliquid seraient liquidées, et combien partirait si le prix y arrivait.",
@@ -3982,10 +3980,25 @@
  "Per column": "Par colonne",
  "Per group": "Par groupe",
  "Compare groups side by side": "Comparer des groupes côte à côte",
- "Turn on more groups to compare them.": "Activez d'autres groupes pour les comparer.",
  "One group stays on.": "Un groupe reste activé.",
  "Comparing groups is part of Plus: {what}": "La comparaison de groupes fait partie de Plus : {what}",
  "Each group: liquidations beside stops.": "Chaque groupe : liquidations à côté des stops.",
  "All columns on one scale": "Toutes les colonnes sur une seule échelle",
- "All columns on one dollar scale": "Toutes les colonnes sur une seule échelle en dollars"
+ "All columns on one dollar scale": "Toutes les colonnes sur une seule échelle en dollars",
+ "Map lanes": "Bandes",
+ "Profiles": "Profils",
+ "One of the two stays on. To hide the levels, use Liq levels in the top bar.": "L'un des deux reste activé. Pour masquer les niveaux, utilisez Niveaux liq. dans la barre du haut.",
+ "{n} map lanes": {
+  "one": "{n} bande sur la carte",
+  "many": "{n} bandes sur la carte",
+  "other": "{n} bandes sur la carte"
+ },
+ "{n} profiles": {
+  "one": "{n} profil",
+  "many": "{n} profils",
+  "other": "{n} profils"
+ },
+ "Per lane": "Par bande",
+ "Profile scale": "Échelle des profils",
+ "Lane strength": "Intensité des bandes"
 }

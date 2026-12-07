@@ -2163,8 +2163,6 @@
  "{left} of {total}": "{left} з {total}",
  "A snapshot describes the positions about 40 minutes before it can be read, and every level price has traded through since then is gone, even if that happened before the page was opened. Positions opened since come with the next snapshot.": "Знімок описує позиції приблизно за 40 хвилин до того, як його можна прочитати, і кожен рівень, крізь який відтоді пройшла ціна, зникає, навіть якщо це сталося до відкриття сторінки. Позиції, відкриті відтоді, з’являться з наступним знімком.",
  "They are drawn as a stripe right of the newest candle, so the heatmap keeps its own colours, and their own column beside the profile column adds them up: in each row what still stands, and a curve of everything from the price out to each price, the dollars that go if price gets there. On a computer, point anywhere on the map and the column reads the curve at that price; hover the column itself to compare the longs below with the shorts as far above.": "Вони малюються смугою праворуч від останньої свічки, щоб теплова карта зберегла свої кольори, а їхня власна колонка поруч із колонкою профілю їх підсумовує: у кожному рядку те, що ще стоїть, і крива всього від ціни до кожної ціни, тобто долари, які підуть, якщо ціна туди дійде. На комп'ютері наведіть вказівник будь-де на карті, і колонка прочитає криву на цій ціні; наведіть на саму колонку, щоб порівняти лонги нижче із шортами на тій самій відстані вище.",
- "Liquidation column": "Колонка ліквідацій",
- "A column of its own beside the profile column: in each row what still stands of the liquidation levels, and a curve of everything from the price out to each price, read where you point on a computer.": "Окрема колонка поруч із колонкою профілю: у кожному рядку те, що ще стоїть із рівнів ліквідацій, і крива всього від ціни до кожної ціни, прочитана на комп'ютері там, куди ви вказуєте.",
  "Where Hyperliquid's BTC positions would be liquidated, right of the newest candle. A level goes once price trades through it; their own column adds them up from the price outward.": "Де були б ліквідовані позиції BTC на Hyperliquid, праворуч від останньої свічки. Рівень зникає, щойно ціна проходить крізь нього; їхня власна колонка підсумовує їх від ціни назовні.",
  "Liq": "Лікв.",
  "Liquidation levels: where Hyperliquid's BTC positions would be liquidated, and how much would go if price got there.": "Рівні ліквідацій: де були б ліквідовані позиції BTC на Hyperliquid і скільки пішло б, якби ціна туди дійшла.",
@@ -4041,10 +4039,27 @@
  "Per column": "По колонках",
  "Per group": "По групах",
  "Compare groups side by side": "Порівняти групи пліч-о-пліч",
- "Turn on more groups to compare them.": "Увімкніть ще групи, щоб порівняти їх.",
  "One group stays on.": "Одна група лишається увімкненою.",
  "Comparing groups is part of Plus: {what}": "Порівняння груп — у Plus: {what}",
  "Each group: liquidations beside stops.": "Кожна група: ліквідації поруч зі стопами.",
  "All columns on one scale": "Усі колонки на одній шкалі",
- "All columns on one dollar scale": "Усі колонки на одній доларовій шкалі"
+ "All columns on one dollar scale": "Усі колонки на одній доларовій шкалі",
+ "Map lanes": "Смуги",
+ "Profiles": "Профілі",
+ "One of the two stays on. To hide the levels, use Liq levels in the top bar.": "Одне з двох лишається увімкненим. Щоб приховати рівні, скористайтеся кнопкою «Рівні лікв.» у верхній панелі.",
+ "{n} map lanes": {
+  "one": "{n} смуга на карті",
+  "few": "{n} смуги на карті",
+  "many": "{n} смуг на карті",
+  "other": "{n} смуги на карті"
+ },
+ "{n} profiles": {
+  "one": "{n} профіль",
+  "few": "{n} профілі",
+  "many": "{n} профілів",
+  "other": "{n} профілю"
+ },
+ "Per lane": "По смугах",
+ "Profile scale": "Шкала профілів",
+ "Lane strength": "Яскравість смуг"
 }
