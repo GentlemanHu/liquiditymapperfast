@@ -94,8 +94,10 @@ export interface RangeLine {
    * -1..1 of the longest), and its value, with an optional note under it (`cells` label, value, note). `grid`: tiles two to a row (one
    * where the panel is narrow), each a label and its figure (`grid`).
    */
-  kind: 'title' | 'heading' | 'stat' | 'split' | 'row' | 'note' | 'profile' | 'stack' | 'signed' | 'grid';
+  kind: 'title' | 'heading' | 'stat' | 'split' | 'row' | 'note' | 'profile' | 'stack' | 'signed' | 'grid' | 'node';
   cells: string[];
+  /** A part of the panel that draws itself (`node`): its element, kept by whoever made it. */
+  node?: HTMLElement;
   /** A stack's parts. */
   parts?: StackPart[];
   /** A signed bar's length and side, -1..1; `null`: no bar (no change to draw), the zero line left out too. */

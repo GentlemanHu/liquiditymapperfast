@@ -1,0 +1,229 @@
+/**
+ * The +PnL positions in the Range panel: what `range.ts` works out, laid out. One element the tool puts first in the map's summary (and alone in
+ * the positions pane's), written again only when what it says changes, so nothing moves under a pointer while a live selection goes on.
+ *
+ * Its one motion: when a selection is made, the largest positions come to full strength one after another, each with its own dot on the map, in at
+ * most 1.2 s; held 1.8 s, then the map returns. Any press, key or wheel ends it, and reduced motion has none. Pointing at a part of the panel
+ * lights its dots for as long. The map is drawn again at each beat, some fifteen times in all, never every frame.
+ */
+import { el } from '../dom.ts';
+import { t, tn } from '../i18n.ts';
+import { PLUS_NAME } from '../plus/name.ts';
+import { price as priceText } from '../format.ts';
+import { inCoins } from '../units.ts';
+import type { RangeLine } from '../range/stats.ts';
+import type { RangeLead } from '../range/tool.ts';
+import type { RangeSelection } from '../range/selection.ts';
+import { DOT_GROUP } from './format.ts';
+import { positionsStatus } from './words.ts';
+import type { DayPrices } from './day-price.ts';
+import type { Positions } from './positions.ts';
+import { dotRadius, dotShown } from './model.ts';
+import { countOf, entryWords, groupTitle, groupWords, heldWords, inSpan, largestWords, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, valueOf, verdict, type HeldSum, type Picked, type PositionsSum } from './range.ts';
+
+/** How long the largest stay lit once all are, and how long the map takes to return (in `BACK_STEPS` drawings). */
+const HOLD_MS = 1_800, BACK_MS = 350, BACK_STEPS = 5;
+const reduced = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sideClass = (side: 1 | -1 | 0): string => side > 0 ? ' buy' : side < 0 ? ' sell' : '';
+
+export class PositionsRange implements RangeLead {
+  readonly pane = 'positions' as const;
+  readonly root = el('section', { class: 'pos-range' });
+  #sum: PositionsSum | null = null;
+  #sumKey = '';
+  #drawn = '';
+  #pieces: HTMLElement[] = [];
+  #railOf: Picked[] = [];
+  /** The rail's soft segment, the largest's smaller ones together, where there are any. */
+  #more: HTMLElement | null = null;
+  #timers: number[] = [];
+  #playing = false;
+
+  constructor(private readonly positions: Positions, private readonly prices: DayPrices) {
+    // Anything the person does ends the motion (seen before the page's own handlers; a pointer's move does not).
+    for (const type of ['pointerdown', 'keydown', 'wheel'] as const) document.addEventListener(type, () => { if (this.#playing) this.#rest(); }, { capture: true, passive: true });
+  }
+
+  /** The panel's lines for `sel`: this element, or nothing where the positions are not drawn. */
+  lines(sel: RangeSelection): RangeLine[] {
+    if (!this.positions.drawn) return [];
+    this.#update(sel);
+    return [{ key: 'positions', kind: 'node', cells: [], node: this.root }];
+  }
+  /** The positions pane's own summary: as above, or why there is none. */
+  paneLines(sel: RangeSelection): RangeLine[] {
+    const lines = this.lines(sel);
+    return lines.length ? lines : [{ key: 'positions-none', kind: 'note', tone: 'muted', cells: [positionsStatus(this.positions) ?? t('The +PnL positions are part of Plus.')] }];
+  }
+  made(sel: RangeSelection): void {
+    this.gone();
+    if (!this.positions.drawn) return;
+    this.#update(sel);
+    const s = this.#sum;
+    this.positions.setAverages(s?.entries && sel.pane === 'positions' ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
+    if (!reduced()) this.#play();
+  }
+  gone(): void { this.#rest(); this.positions.setAverages(null); }
+
+  #update(sel: RangeSelection): void {
+    const p = this.positions, group = p.prefs.value.group, sets = p.sets(), coins = inCoins();
+    const closes = sets.filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0).map(d => this.prices.at(d.anchor.asOf));
+    const key = `${p.source.version}|${group}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.join()}`;
+    if (key !== this.#sumKey) {
+      this.#sumKey = key;
+      this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, closeOf: at => this.prices.at(at) }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
+    }
+    const s = this.#sum!, pane = sel.pane === 'positions', said = this.#empty(s);
+    // Written again only when it says something else (the figures as drawn, not the moment they were read).
+    const drawn = JSON.stringify([pane, said, s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length]]);
+    if (drawn === this.#drawn) return;
+    this.#drawn = drawn;
+    // Figures that change as it plays (a day's close came, so the values are coins now) leave it to begin again over them.
+    const playing = this.#playing;
+    this.#rest();
+    this.#build(s, pane, said);
+    if (playing) this.#play();
+  }
+
+  /** Why there is nothing to say, or null. */
+  #empty(s: PositionsSum): string | null {
+    const index = this.positions.source.index, first = index?.days[0];
+    if (s.n) return null;
+    if (first && s.span.t1 <= Date.parse(`${first}T00:00:00Z`)) return t('The positions start on {day}.', { day: first });
+    if (!s.days) return this.positions.source.load() === 'loading' ? t('Loading…') : t('No positions are held for these days.');
+    return t('No position from here was still open at the day\'s end.');
+  }
+
+  #build(s: PositionsSum, pane: boolean, empty: string | null): void {
+    const head = el('header', {}, el('strong', { textContent: groupTitle(s.group) }), el('span', { class: 'plus-tag', textContent: PLUS_NAME }));
+    this.#pieces = []; this.#railOf = []; this.#more = null;
+    if (empty) { this.root.replaceChildren(head, el('p', { class: 'pr-when', textContent: empty }), ...(pane && s.held ? this.#held(s.held, s) : [])); return; }
+    const v = verdict(s), held = pane && s.held ? this.#held(s.held, s) : [];
+    this.root.replaceChildren(head, el('p', { class: 'pr-when', textContent: spanWords(s) }), el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
+      this.#split(t('Positions'), s.long.n, s.short.n, countOf, true, undefined), this.#split(t('Value'), s.long.value, s.short.value, x => valueOf(x, s.unit), true, undefined),
+      ...held, ...this.#largest(s), ...this.#groups(s), ...this.#entries(s));
+  }
+
+  /** A bar of the two sides, longs left, with a tick where half would be; each end its figure. `code`: a group's, whose dots a half lights. */
+  #split(label: string, long: number, short: number, text: (v: number) => string, strong: boolean, code: number | undefined): HTMLElement {
+    const total = long + short, bar = el('div', { class: 'pr-bar' }, el('i', { class: 'buy' }), el('i', { class: 'sell' }));
+    bar.style.setProperty('--share', `${(total > 0 ? long / total * 100 : 50).toFixed(2)}%`);
+    if (!(total > 0)) bar.classList.add('none');
+    const node = el('div', { class: `pr-split${strong ? ' strong' : ''}` }, el('div', { class: 'pr-ends' }, el('span', { class: 'buy', textContent: total > 0 ? text(long) : '–' }), el('span', { class: 'label', textContent: label }), el('span', { class: 'sell', textContent: total > 0 ? text(short) : '–' })), bar);
+    for (const side of [1, -1] as const) {
+      const half = bar.children[side > 0 ? 0 : 1] as HTMLElement;
+      this.#lights(half, `side|${code ?? 'all'}|${side}`, (set, i, d) => d.side[i]! > 0 === side > 0 && (code === undefined ? dotShown(d.group[i]!, this.positions.prefs.value.group) : d.group[i]! === code));
+    }
+    return node;
+  }
+
+  #held(h: { long: HeldSum; short: HeldSum }, s: PositionsSum): HTMLElement[] {
+    const most = Math.max(h.long.seen, h.short.seen, 1);
+    const row = (x: HeldSum, side: 1 | -1): HTMLElement => {
+      const bar = el('div', { class: `pr-held${sideClass(side)}` }, el('i', {}));
+      bar.style.setProperty('--seen', `${(x.seen / most * 100).toFixed(2)}%`); bar.style.setProperty('--open', `${(x.seen > 0 ? x.open / x.seen * 100 : 0).toFixed(2)}%`);
+      return el('div', { class: 'pr-heldrow' }, el('span', { class: side > 0 ? 'buy' : 'sell', textContent: heldWords(x, side) }), bar);
+    };
+    return [el('h4', { textContent: s.today !== null ? t('Still open, of those first seen') : t('Held to the day\'s end') }), row(h.long, 1), row(h.short, -1)];
+  }
+
+  #largest(s: PositionsSum): HTMLElement[] {
+    const rail = railOf(s);
+    if (!rail || !s.largest) return [];
+    const all = s.largest.positions, resting = sidesWords(s.largest.long, s.largest.short), say = el('p', { class: 'pr-say', textContent: resting });
+    const bar = el('div', { class: 'pr-rail', tabIndex: 0, ariaLabel: largestWords(s) });
+    bar.setAttribute('role', 'img');
+    for (const { at, share } of rail.pieces) {
+      const piece = el('i', { class: at.side > 0 ? 'buy' : 'sell' });
+      piece.style.flexBasis = `${(share * 100).toFixed(3)}%`;
+      this.#pieces.push(piece); this.#railOf.push(at); bar.append(piece);
+    }
+    if (rail.more) { const more = el('i', { class: 'more' }); more.style.flexBasis = `${(rail.more.share * 100).toFixed(3)}%`; this.#more = more; bar.append(more); }
+    // The rail: its largest lit together; a piece under the pointer: that one alone, said under the rail in the line kept for it.
+    const over = (e: PointerEvent): void => {
+      const k = this.#pieces.indexOf(e.target as HTMLElement), one = k >= 0 ? this.#railOf[k]! : null, next = this.#more !== null && e.target === this.#more ? all.slice(this.#railOf.length) : null;
+      if (this.#playing) this.#rest();
+      bar.classList.toggle('one', one !== null || next !== null); this.#pieces.forEach((p, i) => p.classList.toggle('on', i === k)); this.#more?.classList.toggle('on', next !== null);
+      say.textContent = one ? pickedWords(one, s.unit) : next ? `${tn(next.length, 'The next position', 'The next {n} positions', { n: countOf(next.length) })} · ${valueOf(next.reduce((sum, p) => sum + p.value, 0), s.unit)}` : resting; say.className = `pr-say${one ? sideClass(one.side) : ''}`;
+      this.#light(one ? [one] : next ?? all, 0, one ? `${one.set}:${one.i}` : next ? 'next' : 'all');
+    };
+    const out = (): void => { bar.classList.remove('one'); for (const p of bar.children) p.classList.remove('on'); say.textContent = resting; say.className = 'pr-say'; this.#light(null); };
+    bar.addEventListener('pointerover', over); bar.addEventListener('pointerleave', out);
+    bar.addEventListener('focus', () => { if (bar.matches(':focus-visible')) this.#light(all); }); bar.addEventListener('blur', out);
+    return [el('h4', { textContent: t('The largest') }), el('p', { class: 'pr-line', textContent: largestWords(s) }), el('div', { class: 'pr-railbox' }, bar), say];
+  }
+
+  #groups(s: PositionsSum): HTMLElement[] {
+    const total = (g: { long: number; short: number }): number => g.long + g.short;
+    if (!(total(s.profitable) + total(s.losing) > 0)) return [];
+    const row = (label: string, g: { long: number; short: number }, code: number, shown: boolean): HTMLElement => this.#split(groupWords(label, g), g.long, g.short, x => valueOf(x, s.unit), shown, code);
+    return [el('h4', { textContent: t('+PnL against −PnL, by value') }),
+      row('+PnL', s.profitable, DOT_GROUP.profitable, s.group === 'profitable'), row('−PnL', s.losing, DOT_GROUP.losing, s.group === 'losing')];
+  }
+
+  #entries(s: PositionsSum): HTMLElement[] {
+    const e = s.entries;
+    if (!e || !(e.max > 0)) return [];
+    const top = e.rows[e.rows.length - 1]!.hi, foot = e.rows[0]!.lo, box = el('div', { class: 'pr-entries' });
+    for (const r of [...e.rows].reverse()) {
+      const row = el('div', { class: 'pr-entry' }, el('span', { class: 'price', textContent: priceText(Math.round((r.lo + r.hi) / 2), 1) }), el('span', { class: 'half' }, el('i', { class: 'buy' })), el('span', { class: 'half' }, el('i', { class: 'sell' })));
+      row.style.setProperty('--l', `${(r.long / e.max * 100).toFixed(2)}%`); row.style.setProperty('--s', `${(r.short / e.max * 100).toFixed(2)}%`);
+      this.#lights(row, `row|${r.lo}`, (_set, i, d) => dotShown(d.group[i]!, this.positions.prefs.value.group) && d.price[i]! >= r.lo && d.price[i]! < r.hi);
+      box.append(row);
+    }
+    if (e.close !== null && e.close > foot && e.close < top) {
+      const line = el('div', { class: 'pr-close' }, el('span', { textContent: s.today !== null ? t('Latest snapshot {price}', { price: priceText(Math.round(e.close), 1) }) : t('Day\'s close {price}', { price: priceText(Math.round(e.close), 1) }) }));
+      line.style.setProperty('--y', `${((top - e.close) / (top - foot) * 100).toFixed(2)}%`);
+      box.append(line);
+    }
+    const say = ([1, -1] as const).map(side => ({ side, text: entryWords(s, side) })).filter((x): x is { side: 1 | -1; text: { average: string; share: string } } => x.text !== null);
+    return [el('h4', { textContent: t('Average entries, by value') }), box, ...say.map(x => el('p', { class: `pr-line pr-avg${sideClass(x.side)}` }, el('b', { textContent: x.text.average }), el('span', { textContent: x.text.share })))];
+  }
+
+  /* ------------------------------------------------------------- light -- */
+
+  #lights(node: HTMLElement, key: string, test: (set: number, i: number, d: ReturnType<Positions['sets']>[number]) => boolean): void {
+    node.addEventListener('pointerenter', () => {
+      if (this.#playing) this.#rest();
+      const s = this.#sum;
+      if (!s || !this.positions.drawn) return;
+      const sets = this.positions.sets(), span = s.span;
+      this.positions.setPick({ key: `${this.#sumKey}|${key}`, span, back: 0, only: (set, i) => inSpan(sets[set]!, i, span) && test(set, i, sets[set]!) });
+    });
+    node.addEventListener('pointerleave', () => { this.positions.setPick(null); });
+  }
+  /** Light these positions on the map (null: none). */
+  #light(some: readonly Picked[] | null, back = 0, name = `first ${some?.length}`): void {
+    const s = this.#sum;
+    if (!some || !s || !this.positions.drawn) { this.positions.setPick(null); return; }
+    const wanted = new Set(some.map(p => p.set * 1e7 + p.i));
+    const sets = this.positions.sets(), p = some.length === 1 && !this.#playing ? some[0]! : null, d = p ? sets[p.set] : undefined;
+    this.positions.setPick({ key: `${this.#sumKey}|top|${name}`, span: s.span, back, only: (set, i) => wanted.has(set * 1e7 + i), ...(p && d ? { one: { t: d.t[p.i]!, price: p.price, r: dotRadius(d.usd[p.i]!), side: p.side } } : {}) });
+  }
+
+  #play(): void {
+    const s = this.#sum;
+    if (!s?.largest || !this.#pieces.length) return;
+    this.#playing = true;
+    const bar = this.#pieces[0]!.parentElement!, all = s.largest.positions, total = s.long.value + s.short.value;
+    bar.classList.add('play');
+    const beats = railBeats(this.#railOf.map(p => p.value / total), this.#more !== null);
+    const after = (ms: number, fn: () => void): void => { this.#timers.push(window.setTimeout(fn, ms)); };
+    beats.forEach((at, k) => after(at, () => {
+      const piece = bar.children[k] as HTMLElement | undefined;
+      piece?.classList.add('on');
+      this.#light(k < this.#railOf.length ? all.slice(0, k + 1) : all);
+    }));
+    const end = (beats[beats.length - 1] ?? 0) + 220 + HOLD_MS;
+    for (let k = 1; k < BACK_STEPS; k++) after(end + BACK_MS * k / BACK_STEPS, () => this.#light(all, k / BACK_STEPS));
+    after(end + BACK_MS, () => this.#rest());
+  }
+  /** The motion ended, the panel and the map as they stand at rest. */
+  #rest(): void {
+    for (const id of this.#timers) window.clearTimeout(id);
+    this.#timers = [];
+    this.#playing = false;
+    for (const p of this.root.querySelectorAll('.pr-rail')) { p.classList.remove('play', 'one'); for (const i of p.children) i.classList.remove('on'); }
+    this.positions.setPick(null);
+  }
+}

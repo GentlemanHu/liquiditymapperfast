@@ -101,6 +101,10 @@ import { PositionsSource, positionsUrls } from './positions/source.ts';
 import { createPositionsToggle } from './positions/toggle.ts';
 import { positionsStatus } from './positions/words.ts';
 import { PositionsPane } from './panes/positions-pane.ts';
+import { PositionsRange } from './positions/range-card.ts';
+import { DayPrices } from './positions/day-price.ts';
+import { BLOCK_MS } from './positions/format.ts';
+import { priceTarget } from '../shared/price-history.ts';
 import { pixelRatio } from './pixel-ratio.ts';
 import './positions/positions.css';
 import { takePatreonReturn } from './plus/patreon.ts';
@@ -250,6 +254,7 @@ async function main(): Promise<void> {
   if (positions && positionsToggle) {
     toolbar.placePositions(positionsToggle.root);
     heat.positionsLayer = (ctx, pw, ph) => { positions.paintOnMap(ctx, heat.view, pw, ph, pixelRatio()); };
+    heat.positionsOver = (ctx, pw, ph) => { positions.paintOver(ctx, heat.view, pw, ph, pixelRatio()); };
     heat.positionsLegend = (ctx, room) => positions.legend(ctx, room);
   }
   /** The positions' pane under the map (made once the layout is, below), and whether it has joined the layout (after the first `layout()`). */
@@ -467,6 +472,18 @@ async function main(): Promise<void> {
   const range = new RangeTool(store, hub); range.anchorOf = () => toolbar.rangeButton; range.mapWindow = () => ({ t0: heat.view.t0, t1: heat.view.t1 });
   heat.range = range; cvd.range = range; for (const pane of [depth, oi, delta, ls, funding, lt, bars, script]) pane.useRange(range);
   toolbar.onRange = () => range.toggle();
+  // The +PnL positions first in the panel while they are drawn, and the pane's own summary: whole 6-hour blocks (positions/range-card.ts).
+  if (positions && positionsPane) {
+    const pane = positionsPane, prices = new DayPrices((from, to) => {
+      const target = priceTarget(currentCoin(), store.state.marketId, 'perp');
+      return target && hub.source.priceHistory ? hub.source.priceHistory(target.id, '15m', from, to).then(a => a.candles) : Promise.resolve([]);
+    }, () => range.refreshHeld());
+    const card = new PositionsRange(positions, prices.of(currentCoin().coin));
+    pane.useRange(range); range.lead = card;
+    range.useProvider({ pane: 'positions', title: () => t('+PnL positions'), shown: () => positions.shown, barMs: () => BLOCK_MS, lines: sel => card.paneLines(sel) });
+    const again = (): void => range.refreshHeld();
+    positions.source.listen(again); positions.prefs.subscribe(again);
+  }
   // A drag in the Delta pane sums up its own candles (range/delta-lines.ts): what it drew, in its own terms.
   const deltaSummary = new DeltaRangeSummary();
   range.useProvider({

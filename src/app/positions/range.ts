@@ -1,0 +1,225 @@
+/**
+ * What the Range tool says of the +PnL positions in a selection (Karl, 2026-12-07: "the plus feature data should stand out ... charts, insights,
+ * even animations based on real data"), worked out with no page: `range-card.ts` lays it out, `tests/app-positions-range.test.mts` holds it.
+ * Designed with Astra, Neon and the advisor over three rounds.
+ *
+ * It reads the dots the page holds and nothing else: the positions first seen open in the selection (a box: whose average entry price lies in it
+ * too) and still open at their own day's closing snapshot (today's: at the latest). So it never says "now" of a past day, nor "opened here" of a
+ * price: a dot's height is its position's average entry, which moves as a trader adds.
+ *
+ * One unit for a whole selection: the page's. In coins a position is its dollars over the price at its own day's snapshot (`closeOf`); where one
+ * selected day's price is not known, all of it is in dollars, so no sum mixes the two and a ratio always agrees with the figures beside it.
+ */
+import { t, tn } from '../i18n.ts';
+import { clock, fixedFormat, price as priceText, spanClock } from '../format.ts';
+import { coinText } from '../units.ts';
+import { currentCoin } from '../coin.ts';
+import { usd as usdText } from '../format.ts';
+import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
+import { BLOCK_MS, DAY_MS, DOT_GROUP, type PositionsDots } from './format.ts';
+import { UNLABELLED_SAID, dotShown, lowerBound, type BlockBar, type PositionsGroup } from './model.ts';
+
+/** A selection's time and, for a box, its prices. */
+export interface RangeSpan { t0: number; t1: number; p0: number | null; p1: number | null }
+/** One position of the selection: which set it is of and its place there, its side, its value in the selection's unit and its average entry. */
+export interface Picked { set: number; i: number; side: 1 | -1; value: number; price: number }
+export interface SideSum { n: number; value: number }
+/** A side's average entry (by value), and the share of its value on the good side of its own day's close: longs below it, shorts above (null where a close is not known). */
+export interface EntrySum { average: number; ahead: number | null }
+export interface EntryRow { lo: number; hi: number; long: number; short: number }
+export interface HeldSum { open: number; seen: number; known: boolean }
+export interface PositionsSum {
+  span: RangeSpan; group: PositionsGroup; unit: 'usd' | 'coin';
+  n: number; long: SideSum; short: SideSum;
+  /** The fewest positions, largest first, that hold half the value, and the share they hold; null under `LARGEST_FROM` positions. */
+  largest: { positions: Picked[]; share: number; long: number; short: number } | null;
+  /** Each group's value by side, whichever is shown. */
+  profitable: { long: number; short: number }; losing: { long: number; short: number };
+  entries: { rows: EntryRow[]; max: number; long: EntrySum | null; short: EntrySum | null; close: number | null } | null;
+  /** Whole blocks at every price: of the positions first seen in them, those still open (`known` false: too many were first seen too late to tell). */
+  held: { long: HeldSum; short: HeldSum } | null;
+  /** The days the selection touches that are held, and whether one of them is today (its snapshot's time). */
+  days: number; today: number | null;
+}
+/** From this many positions on, the largest are told apart. */
+export const LARGEST_FROM = 4;
+export const ENTRY_ROWS = 7;
+
+export interface RangeSource {
+  sets: readonly PositionsDots[];
+  /** The blocks held, for the chosen traders (`Positions.days`). */
+  bars: readonly BlockBar[];
+  group: PositionsGroup;
+  coins: boolean;
+  /** The price at a day's snapshot (`anchor.asOf`), or null. */
+  closeOf: (asOf: number) => number | null;
+}
+
+/** Whether a dot of `d` lies in `span`. */
+export const inSpan = (d: PositionsDots, i: number, s: RangeSpan): boolean => d.t[i]! >= s.t0 && d.t[i]! < s.t1 && (s.p0 === null || s.p1 === null || (d.price[i]! >= s.p0 && d.price[i]! < s.p1));
+
+export function positionsSum(src: RangeSource, span: RangeSpan): PositionsSum {
+  const { sets, group } = src, box = span.p0 !== null && span.p1 !== null;
+  const touched = sets.map((d, set) => ({ d, set })).filter(({ d }) => d.dayStart < span.t1 && d.dayStart + DAY_MS > span.t0);
+  const closes = new Map(touched.map(({ d, set }) => [set, src.closeOf(d.anchor.asOf)] as const)), known = touched.length > 0 && touched.every(({ set }) => (closes.get(set) ?? 0) > 0);
+  const unit: 'usd' | 'coin' = src.coins && known ? 'coin' : 'usd';
+  const long: SideSum = { n: 0, value: 0 }, short: SideSum = { n: 0, value: 0 }, profitable = { long: 0, short: 0 }, losing = { long: 0, short: 0 };
+  const picked: Picked[] = [];
+  const sums = [1, -1].map(() => ({ weight: 0, entry: 0, ahead: 0 })) as [Sum, Sum];
+  for (const { d, set } of touched) {
+    const close = closes.get(set) ?? null, per = unit === 'coin' ? close! : 1;
+    for (let i = lowerBound(d.t, d.n, span.t0); i < d.n && d.t[i]! < span.t1; i++) {
+      if (!inSpan(d, i, span)) continue;
+      const side: 1 | -1 = d.side[i]! > 0 ? 1 : -1, value = d.usd[i]! / per, code = d.group[i]!;
+      const g = code === DOT_GROUP.profitable ? profitable : code === DOT_GROUP.losing ? losing : null;
+      if (g) g[side > 0 ? 'long' : 'short'] += value;
+      if (!dotShown(code, group)) continue;
+      const at = side > 0 ? long : short, sum = sums[side > 0 ? 0 : 1], entry = d.price[i]!;
+      at.n++; at.value += value;
+      sum.weight += value; sum.entry += value * entry;
+      if (close !== null && (side > 0 ? entry < close : entry > close)) sum.ahead += value;
+      picked.push({ set, i, side, value, price: entry });
+    }
+  }
+  const total = long.value + short.value;
+  const entryOf = (s: Sum): EntrySum | null => s.weight > 0 ? { average: s.entry / s.weight, ahead: known ? s.ahead / s.weight : null } : null;
+  return {
+    span, group, unit, n: picked.length, long, short,
+    largest: largestOf(picked, total), profitable, losing,
+    entries: picked.length ? { ...entryRows(picked), long: entryOf(sums[0]), short: entryOf(sums[1]), close: touched.length === 1 ? closes.get(touched[0]!.set) ?? null : null } : null,
+    held: box ? null : heldOf(src.bars, span, long.n, short.n),
+    days: touched.length, today: todayOf(src.bars, span),
+  };
+}
+interface Sum { weight: number; entry: number; ahead: number }
+
+/** The fewest positions, largest first, that hold at least half of `total`. Of equal ones, the earlier. */
+function largestOf(picked: readonly Picked[], total: number): PositionsSum['largest'] {
+  if (picked.length < LARGEST_FROM || !(total > 0)) return null;
+  const sorted = [...picked].sort((a, b) => b.value - a.value || a.set - b.set || a.i - b.i), positions: Picked[] = [];
+  let sum = 0, long = 0, short = 0;
+  for (const p of sorted) { positions.push(p); sum += p.value; if (p.side > 0) long++; else short++; if (sum >= total / 2) break; }
+  return { positions, share: sum / total, long, short };
+}
+
+/** The average entries in `ENTRY_ROWS` rows of price, by value: from where 2 % of the value lies below to where 2 % lies above, so a stray entry far off does not squeeze the rest into one row. */
+function entryRows(picked: readonly Picked[]): { rows: EntryRow[]; max: number } {
+  const sorted = [...picked].sort((a, b) => a.price - b.price), total = sorted.reduce((s, p) => s + p.value, 0);
+  const at = (share: number): number => { let run = 0; for (const p of sorted) { run += p.value; if (run >= total * share) return p.price; } return sorted[sorted.length - 1]!.price; };
+  let lo = total > 0 ? at(0.02) : sorted[0]!.price, hi = total > 0 ? at(0.98) : sorted[sorted.length - 1]!.price;
+  const pad = Math.max((hi - lo) * 0.04, (lo + hi) / 2 * 0.0003);
+  lo -= pad; hi += pad;
+  const step = (hi - lo) / ENTRY_ROWS, rows: EntryRow[] = Array.from({ length: ENTRY_ROWS }, (_, k) => ({ lo: lo + k * step, hi: lo + (k + 1) * step, long: 0, short: 0 }));
+  for (const p of picked) { const row = rows[Math.floor((p.price - lo) / step)]; if (row) row[p.side > 0 ? 'long' : 'short'] += p.value; }
+  return { rows, max: Math.max(...rows.map(r => Math.max(r.long, r.short)), 0) };
+}
+
+/** Of the blocks wholly inside the span (today's up to now), what was seen open and what still was; null where the span cuts a block or holds none. */
+function heldOf(bars: readonly BlockBar[], span: RangeSpan, longs: number, shorts: number): PositionsSum['held'] {
+  if (span.t0 % BLOCK_MS !== 0 || span.t1 % BLOCK_MS !== 0) return null;
+  const inside = bars.filter(b => b.start >= span.t0 && b.end <= span.t1);
+  if (!inside.length) return null;
+  const side = (key: 'long' | 'short'): HeldSum => {
+    let held = 0, seen = 0, late = 0;
+    for (const b of inside) { held += b[key].open; seen += b[key].seen; late += b[key].late ?? 0; }
+    // The dots counted, so the panel says one number (the record holds the odd position without an entry price, which is no dot).
+    const dots = key === 'long' ? longs : shorts, open = dots <= seen && Math.abs(dots - held) <= held * 0.02 ? dots : held;
+    return { open, seen, known: seen > 0 && late < UNLABELLED_SAID * Math.max(1, open) };
+  };
+  return { long: side('long'), short: side('short') };
+}
+const todayOf = (bars: readonly BlockBar[], span: RangeSpan): number | null => bars.find(b => b.provisional && b.start < span.t1 && Math.floor(b.start / DAY_MS) * DAY_MS + DAY_MS > span.t0)?.anchor.asOf ?? null;
+
+/* ---------------------------------------------------------------- words -- */
+
+export const countOf = (n: number): string => fixedFormat(0).format(Math.round(n));
+export const pctOf = (x: number): string => `${x > 0 && x < 0.005 ? '<1' : Math.round(x * 100)}%`;
+/** A value in the selection's unit: "92.1 BTC", "$4.2M". */
+export const valueOf = (v: number, unit: 'usd' | 'coin'): string => unit === 'coin' ? `${coinText(v)} ${currentCoin().coin}` : `$${usdText(v)}`;
+
+export const groupTitle = (group: PositionsGroup): string => group === 'profitable' ? t('+PnL traders\' positions') : group === 'losing' ? t('−PnL traders\' positions') : t('Everyone\'s positions');
+/** The selection's time, and which of the positions first seen in it are counted. */
+export function spanWords(s: PositionsSum): string {
+  const when = spanClock(s.span.t0, s.span.t1);
+  const open = s.today !== null ? (s.days > 1 ? t('still open at each day\'s end, today\'s at {time}', { time: clock(s.today) }) : t('still open at {time}', { time: clock(s.today) })) : s.days > 1 ? t('still open at each day\'s end') : t('still open at the day\'s end');
+  return `${t('First seen {when}', { when })} · ${open}`;
+}
+
+/** Who leads between two figures, under the page's one balance rule: 1 the longs, -1 the shorts, 0 about even (or neither has any). */
+export const leans = (long: number, short: number): 1 | -1 | 0 => {
+  const most = Math.max(long, short), least = Math.min(long, short);
+  return !(most > 0) || (least > 0 && most / least < BALANCED_RATIO) ? 0 : long > short ? 1 : -1;
+};
+const ratio = (a: number, b: number): string => ratioWords(Math.max(a, b), Math.min(a, b));
+
+/** The verdict: which side is ahead, and whether the count and the value agree. `side`: whose colour the words take (the side with more value; 0 neither). */
+export function verdict(s: PositionsSum): { text: string; side: 1 | -1 | 0 } {
+  const { long, short } = s;
+  if (!s.n) return { text: '', side: 0 };
+  if (!short.n) return { text: long.n === 1 ? t('One long.') : tn(long.n, 'Only longs: {n} position.', 'Only longs: {n} positions.', { n: countOf(long.n) }), side: 1 };
+  if (!long.n) return { text: short.n === 1 ? t('One short.') : tn(short.n, 'Only shorts: {n} position.', 'Only shorts: {n} positions.', { n: countOf(short.n) }), side: -1 };
+  const count = leans(long.n, short.n), value = leans(long.value, short.value), many = ratio(long.n, short.n), worth = ratio(long.value, short.value);
+  if (!count && !value) return { text: t('Longs and shorts are about even.'), side: 0 };
+  if (count && count === value) return { text: count > 0 ? t('Longs lead: {many} as many, {worth} the value.', { many, worth }) : t('Shorts lead: {many} as many, {worth} the value.', { many, worth }), side: count };
+  if (!value) return { text: count > 0 ? t('More longs ({many}). By value, about even.', { many }) : t('More shorts ({many}). By value, about even.', { many }), side: 0 };
+  if (!count) return { text: value > 0 ? t('About as many longs as shorts, but longs hold more value ({worth}).', { worth }) : t('About as many longs as shorts, but shorts hold more value ({worth}).', { worth }), side: value };
+  return { text: count > 0 ? t('More longs ({many}), but shorts hold more value ({worth}).', { many, worth }) : t('More shorts ({many}), but longs hold more value ({worth}).', { many, worth }), side: value };
+}
+
+/** "The 12 largest of 11,466 positions hold 51% of the value." */
+export function largestWords(s: PositionsSum): string {
+  const l = s.largest!, n = countOf(s.n), share = pctOf(l.share);
+  return l.positions.length === 1 ? t('The largest of {n} positions holds {share} of the value.', { n, share }) : t('The {k} largest of {n} positions hold {share} of the value.', { k: countOf(l.positions.length), n, share });
+}
+export const sidesWords = (long: number, short: number): string => [long ? tn(long, '{n} long', '{n} longs', { n: countOf(long) }) : '', short ? tn(short, '{n} short', '{n} shorts', { n: countOf(short) }) : ''].filter(Boolean).join(', ');
+export const pickedWords = (p: Picked, unit: 'usd' | 'coin'): string => `${p.side > 0 ? t('Long') : t('Short')} · ${valueOf(p.value, unit)} · ${t('average entry {price}', { price: priceText(Math.round(p.price), 1) })}`;
+
+/** A group's row: whose it is, then which side leads by value: "+PnL · shorts lead 1.90×". */
+export function groupWords(name: string, g: { long: number; short: number }): string {
+  if (!(g.long + g.short > 0)) return t('{group} · none here', { group: name });
+  if (!g.short) return t('{group} · only longs', { group: name });
+  if (!g.long) return t('{group} · only shorts', { group: name });
+  const side = leans(g.long, g.short), many = ratio(g.long, g.short);
+  return !side ? t('{group} · about even', { group: name }) : side > 0 ? t('{group} · longs lead {ratio}', { group: name, ratio: many }) : t('{group} · shorts lead {ratio}', { group: name, ratio: many });
+}
+
+/** A side's average entry, and how much of its value lies on the good side of its day's close (the two apart: a share beside a price read as a price's). */
+export function entryWords(s: PositionsSum, side: 1 | -1): { average: string; share: string } | null {
+  const e = side > 0 ? s.entries?.long : s.entries?.short;
+  if (!e) return null;
+  const price = priceText(Math.round(e.average), 1), average = side > 0 ? t('Longs\' average entry {price}', { price }) : t('Shorts\' average entry {price}', { price });
+  if (e.ahead === null) return { average, share: '' };
+  const share = pctOf(e.ahead), what = s.days > 1 ? 'each' : s.today !== null ? 'today' : 'day';
+  return { average, share: side > 0
+    ? what === 'each' ? t('{share} of the value below each day\'s close', { share }) : what === 'today' ? t('{share} of the value below the latest snapshot', { share }) : t('{share} of the value below the day\'s close', { share })
+    : what === 'each' ? t('{share} of the value above each day\'s close', { share }) : what === 'today' ? t('{share} of the value above the latest snapshot', { share }) : t('{share} of the value above the day\'s close', { share }) };
+}
+export const heldWords = (s: HeldSum, side: 1 | -1): string => {
+  const o = { open: countOf(s.open), seen: countOf(s.seen), share: pctOf(s.seen > 0 ? s.open / s.seen : 0) };
+  if (!s.known) return side > 0 ? t('Longs: {open} of {seen}', o) : t('Shorts: {open} of {seen}', o);
+  return side > 0 ? t('Longs: {open} of {seen} ({share})', o) : t('Shorts: {open} of {seen} ({share})', o);
+};
+
+/* ----------------------------------------------------------------- rail -- */
+
+/**
+ * The rail: the largest positions as pieces of one bar of all the value, largest first, each at its true width, while a piece is at least `minPx`
+ * wide on a rail `width` px long and there are at most `max`; those left up to the half as one soft segment; then the rest of the value.
+ */
+export interface Rail { pieces: { at: Picked; share: number }[]; more: { n: number; share: number } | null; rest: number }
+export function railOf(s: PositionsSum, width = 380, minPx = 5, max = 15): Rail | null {
+  const l = s.largest, total = s.long.value + s.short.value;
+  if (!l || !(total > 0)) return null;
+  const pieces: Rail['pieces'] = [];
+  for (const at of l.positions) { const share = at.value / total; if (pieces.length >= max || share * width < minPx) break; pieces.push({ at, share }); }
+  const drawn = pieces.reduce((sum, p) => sum + p.share, 0), n = l.positions.length - pieces.length;
+  return { pieces, more: n > 0 ? { n, share: Math.max(0, l.share - drawn) } : null, rest: Math.max(0, 1 - l.share) };
+}
+/** When each piece comes to full strength as the rail plays (ms from its start), the largest with the longest beat; the soft segment last. */
+export function railBeats(shares: readonly number[], more: boolean, longest = 1_200): number[] {
+  const root = shares.map(Math.sqrt), most = Math.max(...root, 1e-9), raw = root.map(r => 45 + 175 * r / most);
+  if (more) raw.push(120);
+  const sum = raw.reduce((a, b) => a + b, 0), k = sum > longest ? longest / sum : 1;
+  let at = 0;
+  return raw.map(ms => { const start = at; at += ms * k; return start; });
+}

@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { entryWords, groupWords, heldWords, inSpan, largestWords, pctOf, positionsSum, railBeats, railOf, spanWords, verdict, type PositionsSum, type RangeSpan } from '../src/app/positions/range.ts';
+import { DayPrices } from '../src/app/positions/day-price.ts';
+import { placeDots, type BlockBar, type PositionsGroup } from '../src/app/positions/model.ts';
+import type { PositionsDots } from '../src/app/positions/format.ts';
+
+const DAY = 86_400_000, HOUR = 3_600_000, D0 = Date.UTC(2026, 11, 5);
+/** A day's dots: [hour, price, usd, side, group code]. */
+function day(n: number, rows: [number, number, number, 1 | -1, number][]): PositionsDots {
+  const sorted = [...rows].sort((a, b) => a[0] - b[0]), dayStart = D0 + n * DAY, asOf = dayStart + DAY + 10 * 60_000;
+  return { day: new Date(dayStart).toISOString().slice(0, 10), dayStart, anchor: { asOf, createdAt: asOf, fetchedAt: asOf }, n: sorted.length, skipped: 0,
+    t: Float64Array.from(sorted, r => dayStart + r[0] * HOUR), price: Float64Array.from(sorted, r => r[1]), usd: Float64Array.from(sorted, r => r[2]), side: Int8Array.from(sorted, r => r[3]), group: Uint8Array.from(sorted, r => r[4]) };
+}
+const bar = (start: number, o: Partial<BlockBar> = {}): BlockBar => ({ start, end: start + 6 * HOUR, day: '', provisional: false, long: { seen: 100, open: 30, usd: 0 }, short: { seen: 50, open: 5, usd: 0 }, unlabelled: 0, anchor: { asOf: start, createdAt: start, fetchedAt: start }, ...o });
+const sum = (sets: PositionsDots[], span: Partial<RangeSpan> = {}, o: { group?: PositionsGroup; coins?: boolean; close?: (at: number) => number | null; bars?: BlockBar[] } = {}): PositionsSum =>
+  positionsSum({ sets, bars: o.bars ?? [], group: o.group ?? 'all', coins: o.coins ?? false, closeOf: o.close ?? (() => 100) }, { t0: D0, t1: D0 + DAY, p0: null, p1: null, ...span });
+
+test('a selection counts the dots inside its time and its prices, of the chosen traders, its ends half open', () => {
+  const d = day(0, [[1, 100, 10, 1, 1], [2, 110, 20, -1, 2], [6, 100, 40, 1, 3], [12, 90, 80, -1, 4]]);
+  assert.deepEqual([sum([d]).long, sum([d]).short], [{ n: 2, value: 50 }, { n: 2, value: 100 }]);
+  const box = sum([d], { t0: D0 + HOUR, t1: D0 + 6 * HOUR, p0: 100, p1: 110 });
+  assert.deepEqual([box.n, box.long.value, box.held], [1, 10, null], 'the dot at 06:00 is after it, the one at 110 over it');
+  assert.equal(sum([d], {}, { group: 'profitable' }).n, 1);
+  assert.deepEqual(sum([d], {}, { group: 'profitable' }).losing, { long: 0, short: 20 }, 'both groups, whichever is shown');
+  assert.ok(inSpan(d, 0, { t0: D0 + HOUR, t1: D0 + 2 * HOUR, p0: null, p1: null }) && !inSpan(d, 1, { t0: D0 + HOUR, t1: D0 + 2 * HOUR, p0: null, p1: null }));
+});
+
+test('one unit for the whole selection: coins at each day\'s own price, dollars where one day has none', () => {
+  const sets = [day(0, [[1, 100, 1_000, 1, 1]]), day(1, [[1, 100, 1_000, -1, 1]])], span = { t1: D0 + 2 * DAY };
+  const coins = sum(sets, span, { coins: true, close: at => at < D0 + 1.5 * DAY ? 100 : 50 });
+  assert.deepEqual([coins.unit, coins.long.value, coins.short.value], ['coin', 10, 20]);
+  const mixed = sum(sets, span, { coins: true, close: at => at < D0 + 1.5 * DAY ? 100 : null });
+  assert.deepEqual([mixed.unit, mixed.long.value, mixed.short.value, mixed.entries!.long!.ahead], ['usd', 1_000, 1_000, null]);
+});
+
+test('the verdict names who leads by number and by value, under the page\'s one balance rule, and says when they disagree', () => {
+  const of = (l: number[], s: number[]) => verdict(sum([day(0, [...l.map((v, i): [number, number, number, 1 | -1, number] => [i / 10, 100, v, 1, 1]), ...s.map((v, i): [number, number, number, 1 | -1, number] => [i / 10, 100, v, -1, 1])])]));
+  assert.deepEqual(of([1, 1, 1], [1]), { text: 'Longs lead: 3.00× as many, 3.00× the value.', side: 1 });
+  assert.deepEqual(of([1, 1, 1], [9]), { text: 'More longs (3.00×), but shorts hold more value (3.00×).', side: -1 });
+  assert.deepEqual(of([1, 1, 1], [3]), { text: 'More longs (3.00×). By value, about even.', side: 0 });
+  assert.deepEqual(of([1, 1], [4, 4]), { text: 'About as many longs as shorts, but shorts hold more value (4.00×).', side: -1 });
+  assert.deepEqual(of([1], [1]), { text: 'Longs and shorts are about even.', side: 0 });
+  assert.deepEqual(of([1, 2], []), { text: 'Only longs: 2 positions.', side: 1 });
+  assert.equal(of([], [5]).text, 'One short.');
+});
+
+test('the largest are the fewest that hold half the value; the rail draws them at their true widths and never cuts one at the half', () => {
+  const rows = [70, 10, 10, 5, 5].map((v, i): [number, number, number, 1 | -1, number] => [i, 100, v, i ? -1 : 1, 1]), one = sum([day(0, rows)]);
+  assert.deepEqual([one.largest!.positions.length, one.largest!.share], [1, 0.7]);
+  assert.equal(largestWords(one), 'The largest of 5 positions holds 70% of the value.');
+  assert.deepEqual(railOf(one), { pieces: [{ at: one.largest!.positions[0], share: 0.7 }], more: null, rest: 1 - 0.7 });
+  const many = sum([day(0, Array.from({ length: 100 }, (_, i): [number, number, number, 1 | -1, number] => [i / 10, 100, 10, 1, 1]))]), rail = railOf(many)!;
+  assert.equal(many.largest!.positions.length, 50);
+  assert.equal(rail.pieces.length, 0, 'a hundredth of 380 px is under the 5 px a piece must have');
+  assert.equal(rail.more!.n, 50);
+  assert.equal(sum([day(0, rows.slice(0, 3))]).largest, null);
+  const wide = railOf(many, 3_800)!;
+  assert.deepEqual([wide.pieces.length, wide.more!.n], [15, 35]);
+  assert.ok(Math.abs(wide.pieces.reduce((s, p) => s + p.share, 0) + wide.more!.share + wide.rest - 1) < 1e-9);
+});
+
+test('the rail\'s beats rise from 0, the largest with the longest, and all begin within the time they have', () => {
+  const beats = railBeats([0.2, 0.1, 0.05, ...Array.from({ length: 12 }, () => 0.02)], true);
+  assert.equal(beats[0], 0);
+  assert.ok(beats.every((b, i) => !i || b > beats[i - 1]!) && beats[beats.length - 1]! < 1_200);
+  assert.ok(beats[1]! - beats[0]! > beats[5]! - beats[4]!);
+});
+
+test('the average entry is weighted by value, with the share of the value on the good side of each position\'s own day\'s close', () => {
+  const s = sum([day(0, [[1, 90, 300, 1, 1], [2, 120, 100, 1, 1], [3, 130, 100, -1, 2]])]);
+  assert.deepEqual(s.entries!.long, { average: 97.5, ahead: 0.75 });
+  assert.deepEqual(s.entries!.short, { average: 130, ahead: 1 });
+  assert.deepEqual(entryWords(s, 1), { average: 'Longs\' average entry 98', share: '75% of the value below the day\'s close' });
+  assert.equal(entryWords(sum([day(0, [[1, 90, 1, 1, 1]])]), -1), null);
+  assert.equal(s.entries!.close, 100);
+  assert.equal(sum([day(0, [[1, 90, 1, 1, 1]]), day(1, [[1, 90, 1, 1, 1]])], { t1: D0 + 2 * DAY }).entries!.close, null, 'two days have two closes');
+  const total = s.entries!.rows.reduce((x, r) => x + r.long + r.short, 0);
+  assert.equal(total, 500);
+});
+
+test('held is said for whole blocks at every price alone, today\'s unfinished one among them', () => {
+  const bars = [bar(D0), bar(D0 + 6 * HOUR), bar(D0 + 12 * HOUR, { provisional: true, anchor: { asOf: D0 + 13 * HOUR, createdAt: 0, fetchedAt: 0 } })];
+  const two = sum([], { t1: D0 + 12 * HOUR }, { bars });
+  assert.deepEqual(two.held!.long, { open: 60, seen: 200, known: true });
+  assert.equal(heldWords(two.held!.long, 1), 'Longs: 60 of 200 (30%)');
+  assert.equal(sum([], { t0: D0 + HOUR, t1: D0 + 12 * HOUR }, { bars }).held, null);
+  assert.equal(sum([], { t1: D0 + 12 * HOUR, p0: 1, p1: 2 }, { bars }).held, null);
+  assert.equal(sum([], { t0: D0 + 12 * HOUR, t1: D0 + 18 * HOUR }, { bars }).today, D0 + 13 * HOUR);
+  const late = sum([], { t1: D0 + 6 * HOUR }, { bars: [bar(D0, { long: { seen: 100, open: 30, usd: 0, late: 10 } })] });
+  assert.equal(heldWords(late.held!.long, 1), 'Longs: 30 of 100', 'no share where a fifth were first seen too late');
+});
+
+test('the words of the groups, the time and a small share', () => {
+  assert.deepEqual([groupWords('+PnL', { long: 1, short: 3 }), groupWords('−PnL', { long: 1, short: 1 }), groupWords('+PnL', { long: 0, short: 0 }), groupWords('+PnL', { long: 2, short: 0 })], ['+PnL · shorts lead 3.00×', '−PnL · about even', '+PnL · none here', '+PnL · only longs']);
+  assert.match(spanWords(sum([day(0, [[1, 100, 1, 1, 1]])])), /^First seen .* · still open at the day's end$/);
+  assert.deepEqual([pctOf(0.004), pctOf(0), pctOf(0.514)], ['<1%', '0%', '51%']);
+});
+
+test('only the dots asked for are placed: a set\'s number and a dot\'s place in it', () => {
+  const sets = [day(0, [[1, 100, 10, 1, 1], [2, 100, 20, -1, 2]]), day(1, [[1, 100, 30, 1, 1]])];
+  const placed = placeDots(sets, { t0: D0, t1: D0 + 2 * DAY, p0: 90, p1: 110, pw: 200, ph: 100 }, { margin: 0, group: 'all', only: (set, i) => set === 0 && i === 1 });
+  assert.deepEqual([placed.n, placed.side[0]], [1, -1]);
+});
+
+test('a snapshot\'s price is read once, along its candle, and tried again a minute after a failure', async () => {
+  let now = 0, reads = 0, fails = true, told = 0;
+  const at = D0 + 10 * 60_000, prices = new DayPrices(async from => { reads++; if (fails) throw new Error('no'); return [[from, 100, 110, 90, 130, 1, 1]]; }, () => { told++; }, () => now).of('BTC');
+  assert.equal(prices.at(at), null);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(prices.at(at), null); assert.equal(reads, 1);
+  now = 61_000; fails = false;
+  assert.equal(prices.at(at), null);
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual([prices.at(at), reads, told], [120, 2, 1]);
+  assert.equal(prices.of('ETH').at(at), null, 'another coin\'s is another price');
+});
+

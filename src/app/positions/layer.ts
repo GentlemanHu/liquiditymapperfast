@@ -32,6 +32,9 @@ const MARGIN = 96;
 const PICTURE_CAP = 6_000_000;
 /** The share of their strength the other dots keep while a block is lit. */
 const DIMMED = 0.2;
+/** While the Range panel lights some dots: how much of everything else the page's ground covers, outside the selection and inside it. */
+const SPOT_OUTSIDE = 0.8;
+const SPOT_INSIDE = 0.62;
 /**
  * A veil of the page's ground over the heatmap while the dots are drawn: the approved look (the 7-day images, the mock) is the dots on a plain
  * ground, and over the heatmap's colours translucent dots of the buy and sell colours do not read. Chosen by comparing the map with the mock at
@@ -47,6 +50,12 @@ const classOf = (r: number): number => r < SMALL_BELOW ? 0 : r >= LARGE_FROM ? 2
 
 /** What the pane lights on the map: the dots opened within [from, to) (a block; from -Infinity to Infinity for every one), of one side where `side` says which. */
 export interface LitSpan { from: number; to: number; side?: 1 | -1 }
+/**
+ * What the Range panel lights on the map (range-card.ts): the dots `only` names (of every group: the panel compares them all), over a veil that
+ * quiets all else the map draws (`spot`). `key` names the set (the lit picture is drawn once for each), `back` how far the light has gone back
+ * to rest (0: full, 1: the map as it is without). `one`: the only one, ringed, or pointed to from the plot's edge where its price is out of view.
+ */
+export interface LitPick { key: string; only: (set: number, i: number) => boolean; span: { t0: number; t1: number; p0: number | null; p1: number | null }; back: number; one?: { t: number; price: number; r: number; side: 1 | -1 } }
 
 interface Picture {
   canvas: HTMLCanvasElement; key: string; serial: number;
@@ -177,6 +186,35 @@ export class PositionsLayer {
     ctx.restore();
   }
 
+  /**
+   * The Range panel's light, over everything the overlay drew (the trades' bubbles would cover the dots it speaks of): a veil of the page's
+   * ground, heavier outside the selection, then the dots lit. `paint` has drawn this frame's picture, whose place and scales it takes.
+   */
+  spot(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; pick: LitPick }): void {
+    const { view: v, pw, ph, palette: p, dpr, pick } = o, pic = this.#picture, on = 1 - pick.back;
+    if (!pic || !(on > 0) || pw < 2 || ph < 2) return;
+    const xOf = (t: number): number => (t - v.t0) / (v.t1 - v.t0) * pw, yOf = (price: number): number => (v.p1 - price) / (v.p1 - v.p0) * ph, s = pick.span;
+    const x0 = xOf(s.t0), x1 = xOf(s.t1), y0 = s.p1 === null ? 0 : yOf(s.p1), y1 = s.p0 === null ? ph : yOf(s.p0);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
+    ctx.fillStyle = p.bg;
+    ctx.globalAlpha = SPOT_INSIDE * on; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.globalAlpha = SPOT_OUTSIDE * on; ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');
+    ctx.globalAlpha = on;
+    const lit = this.#pickFor(o, pic, pick), k = pic.ratio;
+    if (lit.at) ctx.drawImage(lit.canvas, Math.round((xOf(pic.t0) - MARGIN) * dpr) / dpr + lit.at.x / k, Math.round((yOf(pic.p1) - MARGIN) * dpr) / dpr + lit.at.y / k, lit.at.w / k, lit.at.h / k);
+    if (pick.one) {
+      const x = xOf(pick.one.t), y = yOf(pick.one.price);
+      ctx.lineWidth = 2;
+      if (y >= 0 && y <= ph) { ctx.strokeStyle = p.text; ctx.beginPath(); ctx.arc(x, y, pick.one.r + 5, 0, 2 * Math.PI); ctx.stroke(); } else {
+        const at = y < 0 ? 4 : ph - 4, way = y < 0 ? 1 : -1;
+        ctx.fillStyle = pick.one.side > 0 ? p.bid : p.ask; ctx.strokeStyle = p.text;
+        ctx.beginPath(); ctx.moveTo(x, at); ctx.lineTo(x + 8, at + 11 * way); ctx.lineTo(x - 8, at + 11 * way); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   /** Start building the card's program, if not begun (it is built beside the page; `usable` asks without waiting). */
   prepare(): void { if (!this.scriptOnly) (this.#gl ??= new GlDots()).usable(); }
 
@@ -220,8 +258,8 @@ export class PositionsLayer {
    * else in script, the dots placed again with its merging (so a card that cannot draw this picture never hands the script every dot).
    * `area`: the part of the picture drawn (null: the dots' own extent). Returns where it drew, and the part.
    */
-  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number; side?: 1 | -1 }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
-    const looks = looksOf(o.palette, o.lit), span = { ...(o.from !== undefined ? { from: o.from } : {}), ...(o.to !== undefined ? { to: o.to } : {}), ...(o.side !== undefined ? { side: o.side } : {}) };
+  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number; side?: 1 | -1; only?: (set: number, i: number) => boolean }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
+    const looks = looksOf(o.palette, o.lit), span = { ...(o.from !== undefined ? { from: o.from } : {}), ...(o.to !== undefined ? { to: o.to } : {}), ...(o.side !== undefined ? { side: o.side } : {}), ...(o.only ? { only: o.only } : {}) };
     const card = !this.scriptOnly && (this.#gl ??= new GlDots()).usable(), early = !this.scriptOnly && !card && this.#gl?.building === true;
     if (card) {
       const placed = placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...span, mergeAbove: Infinity }), at = area ?? extentOf(placed, ratio, MARGIN, w, h);
@@ -259,6 +297,18 @@ export class PositionsLayer {
     this.#picture = pic;
     this.lastDrawMs = now() - started;
     return pic;
+  }
+
+  /** The Range panel's lit dots (`LitPick`), as a lit block's are: once per set of them and picture. */
+  #pickFor(o: { palette: Palette; sets: readonly PositionsDots[] }, pic: Picture, pick: LitPick): Lit {
+    const key = `pick|${pic.serial}|${pick.key}`;
+    if (this.#lit?.key === key) return this.#lit;
+    const started = now(), canvas = this.#lit?.canvas ?? document.createElement('canvas');
+    const { at } = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: 'all', palette: o.palette, lit: true, only: pick.only, from: pick.span.t0, to: pick.span.t1 }, pic.plot, pic.ratio, pic.w, pic.h, null);
+    this.#lit = { canvas, key, at };
+    this.litRenders++;
+    this.lastLitMs = now() - started;
+    return this.#lit;
   }
 
   /** The lit block's dots, in the picture's frame (placed with it): drawn once per block and picture, kept while both hold. */

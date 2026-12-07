@@ -46,6 +46,7 @@ export class LineList {
 function lineNode(line: RangeLine): HTMLElement {
   const tone = line.tone ? ` ${line.tone}` : '';
   switch (line.kind) {
+    case 'node': return line.node ?? el('div');
     case 'title': return el('div', { class: 'range-title', textContent: line.cells[0] ?? '' });
     case 'heading': return el('h4', { textContent: line.cells[0] ?? '' });
     case 'note': return el('p', { class: `panel-note range-note${tone}`, textContent: line.cells[0] ?? '' });
@@ -110,6 +111,12 @@ function lineNode(line: RangeLine): HTMLElement {
   }
 }
 
+/**
+ * What stands first in the map's summary, before anything asked for: `lines` (none: nothing) are read at every drawing of the panel; `made` when a
+ * selection is (its panel just drawn), `gone` when it is put away or another begins.
+ */
+export interface RangeLead { pane: RangePane; lines(sel: RangeSelection): RangeLine[]; made(sel: RangeSelection): void; gone(): void }
+
 /** A point of a drag: a time, and on the map a price. */
 export interface RangePoint { t: number; p: number | null }
 
@@ -141,6 +148,8 @@ export class RangeTool {
   #lastMs = 0;
   #timer = 0;
   #stopping = false;
+  /** What leads the map's summary (the +PnL positions while they are drawn): its lines, and what becomes of a selection. */
+  lead: RangeLead | null = null;
   /** The panes that sum up a stretch in their own terms (provider.ts), and which summary the panel shows: the map's, or a pane's. */
   readonly #providers = new Map<RangePane, RangeProvider>();
   #context: 'map' | RangePane = 'map';
@@ -312,12 +321,14 @@ export class RangeTool {
     this.#start = null; this.#before = null; this.#input = null; this.#context = 'map'; this.#armedPane = null; this.#near = null; this.#dragFrom = null;
     this.store.set({ rangeTool: false, range: null });
     this.#panel?.close(); this.#panel = null;
+    this.lead?.gone();
     this.#stopping = false;
     this.#lamps();
   }
 
   /** A drag begins at `at`, in the pane under the map `pane` (none: the map or the flow column). */
   begin(at: RangePoint, pane?: RangePane): void {
+    this.lead?.gone();
     this.#start = at; this.#pane = pane; this.#before = this.store.state.range?.draft === false ? this.store.state.range : null; this.#dragFrom = this.#down;
     this.store.set({ range: draftOf(at, at, pane, this.#step()) });
   }
@@ -349,6 +360,7 @@ export class RangeTool {
     this.#lamps();
     if (this.#context === 'map') void this.#gather(sel, true);
     else { this.#render(); this.#paneSoon(); }
+    if (this.lead && (this.#context === 'map' || this.#context === this.lead.pane)) this.lead.made(sel);
   }
   cancel(): void {
     if (!this.#start) return;
@@ -463,10 +475,12 @@ export class RangeTool {
           this.#oiKey = oiKey; this.#input = { ...this.#input, oi: interest }; this.#render();
         });
     }
-    const [got, rest] = await Promise.all([answer, resting]);
+    // Each part as it comes: the resting orders are the page's own and were held back by the recording's answer (seconds, for a day's box).
+    if (band) void resting.then(rest => { if (asked !== this.#asked || !this.#input) return; this.#input = { ...this.#input, resting: rest }; this.#render(); }, () => {});
+    const got = await answer;
     if (asked !== this.#asked || !this.#input) return;
     this.#lastMs = performance.now() - started;
-    this.#input = { ...this.#input, answer: got.a, error: got.a ? null : /\b404\b/.test(got.e ?? '') ? 'older' : 'failed', resting: rest };
+    this.#input = { ...this.#input, answer: got.a, error: got.a ? null : /\b404\b/.test(got.e ?? '') ? 'older' : 'failed' };
     this.#render();
     this.#schedule();
   }
@@ -500,7 +514,7 @@ export class RangeTool {
     const input = this.#input, sel = this.store.state.range, provider = this.#context !== 'map' ? this.#providers.get(this.#context) : undefined;
     this.#syncShow(); this.#lamps();
     const lines: RangeLine[] = sel && !sel.draft && provider ? provider.lines(sel, provider.shown())
-      : input && sel && !sel.draft ? rangeLines(input)
+      : input && sel && !sel.draft ? [...this.lead?.lines(sel) ?? [], ...rangeLines(input)]
       : [{ key: 'intro', kind: 'note', cells: [t('Drag across the map to select a box, or across a pane under it or the flow column for a stretch of time at every price. Hold Ctrl (Cmd on a Mac) and drag to select without pressing Select or a pane\'s Range button; Esc closes.')] }];
     const before = this.#lines.root.childElementCount;
     this.#lines.update(lines);
