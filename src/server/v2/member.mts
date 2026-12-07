@@ -55,6 +55,9 @@ export class Membership {
   #thread: MemberThread | null = null;
   readonly #waiting = new Map<number, (m: FromMemberWorker) => void>();
   #ids = 0;
+  /** A download was under way at the last answer about one; and the thread ended with one under way, which the next question about it is told. */
+  #downloading = false;
+  #cutShort = false;
   readonly #now: () => number;
   constructor(private readonly options: MembershipOptions = {}) { this.#now = options.now ?? Date.now; }
 
@@ -84,6 +87,7 @@ export class Membership {
     const gone = (): void => {
       if (this.#thread !== thread) return;
       this.#thread = null;
+      if (this.#downloading) { this.#downloading = false; this.#cutShort = true; }
       const waiting = [...this.#waiting];
       this.#waiting.clear();
       for (const [id, take] of waiting) take({ id, text: JSON.stringify({ error: 'the answer could not be worked out; the call can be tried again' }), isError: true, status: 'internal' });
@@ -111,6 +115,8 @@ export class Membership {
   async call(name: string, args: Args, level: number): Promise<McpToolResult> {
     const refused = this.refusal(level);
     if (refused) return refused;
+    if (name === 'download_data') this.#cutShort = false;
+    else if (this.#cutShort && level === DOWNLOAD_LEVEL) { this.#cutShort = false; return error('failed', 'the download stopped before its end; the days already written stay, and the same download_data goes on after them'); }
     const pass = this.#held!.pass, thread = this.#worker(), id = ++this.#ids;
     const answer = await new Promise<FromMemberWorker>(resolve => {
       const timer = setTimeout(() => {
@@ -120,6 +126,7 @@ export class Membership {
       this.#waiting.set(id, m => { clearTimeout(timer); resolve(m); });
       thread.postMessage({ t: 'call', id, name, args });
     });
+    if (level === DOWNLOAD_LEVEL && answer.status === '') this.#downloading = answer.text.startsWith('{"state":"running"');
     // A pass the servers refused is not shown to them again: the page hands over another when it has one.
     if (answer.status === 'membership_refused' && this.#held?.pass === pass) { this.#held = null; this.#lost = 'refused'; this.#refused = pass; }
     return { text: answer.text, ...(answer.isError ? { isError: true } : {}) };

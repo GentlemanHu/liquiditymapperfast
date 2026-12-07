@@ -117,6 +117,23 @@ test('a thread that dies answers what waited, and the next question starts anoth
   threads[1]!.emit('message', reply(2));
 });
 
+test('a download the thread died under is said to have stopped, once', async () => {
+  const threads = [thread(), thread()];
+  let n = 0;
+  const member = new Membership({ now: () => NOW, start: () => threads[n++]! });
+  member.connect(pass(100), NOW + HOUR);
+  const starts = member.call('download_data', {}, DOWNLOAD_LEVEL);
+  threads[0]!.emit('message', reply(1, '', '{"state":"running"}'));
+  await starts;
+  threads[0]!.emit('error', new Error('out of memory'));
+  const first = await member.call('get_download', {}, DOWNLOAD_LEVEL);
+  assert.equal(first.isError, true);
+  assert.equal(JSON.parse(first.text).status, 'failed');
+  void member.call('get_download', {}, DOWNLOAD_LEVEL);
+  assert.deepEqual(threads[1]!.sent.map(m => m.t), ['pass', 'call']);
+  threads[1]!.emit('message', reply(2));
+});
+
 interface Reply { status: number; text: string }
 const send = (port: number, method: string, body?: unknown, headers: Record<string, string> = {}): Promise<Reply> => new Promise((resolve, reject) => {
   const req = http.request({ host: '127.0.0.1', port, method, path: '/', headers: { 'content-type': 'application/json', ...headers } }, res => { let text = ''; res.setEncoding('utf8'); res.on('data', c => { text += c; }); res.on('end', () => resolve({ status: res.statusCode ?? 0, text })); });
