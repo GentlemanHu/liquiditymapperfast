@@ -7,7 +7,7 @@
  *
  * `part` is the heading the contents list shows above a section: it starts a group of sections, which run on until the next `part`.
  */
-export type FigureId = 'anatomy' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint';
+export type FigureId = 'anatomy' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'positions-average' | 'positions-pane';
 
 export type Block =
   | { t: 'p'; text: string }
@@ -651,10 +651,18 @@ export const SECTIONS: readonly Section[] = [
     // Plus through Patreon (the tiers, `PLUS_TIERS`, launched 2026-12): what it costs, what it adds, what stays free, and how to log in.
     id: 'plus', title: 'Plus',
     blocks: [
-      { t: 'p', text: '**Plus** is the paid part of the page: $10 a month through Patreon, and included in the Inner Circle tier. It pays for the servers that record and serve the levels, and it opens four things: the BTC liquidation-level history from before today and the previous seven UTC days (views wider than 120 days, read as four-hour rows, included), trader groups side by side in the liquidation column (see “Liquidations, stops and take profits”), the +PnL positions on the chart (see “+PnL positions”), and the trade history on the chart (below).' },
-      { t: 'p', text: '**Trade history on the chart**: without Plus the page keeps the last day of BTC\'s trades. With it, scroll back and the footprint, the bar statistics, the flow and its delta, the volume, the large trades and the liquidations go on back to November 2026, from the eleven markets this site records. In those days the chart draws the largest trades of each hour, and a size of your own in the bar statistics is read from the nearest recorded one, marked ≈.' },
-      { t: 'p', text: 'Everything else stays free: the live liquidation levels, today and the previous seven UTC days of their history, each trader group on its own, stops and take profits, and liquidations beside stops.' },
-      { t: 'p', text: 'To get Plus, join it on Patreon, then log in with Patreon from the **Plus** button or the Plus page, which both link to Patreon. Logging in tells this site\'s Plus server your Patreon account id, and it checks that against its list of paying members. Log in once in each browser you use. Payments are Patreon\'s, and a refund is asked for in Patreon\'s Billing History, where the creator reviews it.' },
+      { t: 'p', text: '**Plus** is the paid part of the page: $10 a month through Patreon, and included in the Inner Circle tier. It pays for the servers that record and serve the levels. It adds four things: the whole history, trader groups side by side, trade history on the chart, and +PnL positions.' },
+      { t: 'p', text: '**What stays free.** The map and all its tools are free. You can see live liquidation levels, stops and take profits. You can put liquidation levels beside stops and view any trader group on its own. The free levels history covers today and the previous seven days, counted in UTC. The free BTC trade history covers the last 24 hours.' },
+      { t: 'p', text: '**The whole history.** At each BTC price, the levels show the dollars of positions that would be forced to close there: shorts above the price, in the buy colour, and longs below it, in the sell colour. The site saves a snapshot about every half hour. With Plus you can go back to the first one, on October 28, 2026. Views wider than 120 days show the levels in four-hour steps.' },
+      { t: 'fig', id: 'plus-history', caption: 'The whole history, back to October 28, 2026.' },
+      { t: 'p', text: '**Trader groups side by side.** Beside the chart, the liquidation column draws the levels as bars, for Everyone, +PnL (traders in profit) or −PnL (traders at a loss). Each group is free on its own. With Plus, two or all three stand next to each other on one dollar scale. On a phone, open the **Liq** tab.' },
+      { t: 'fig', id: 'plus-groups', caption: 'The three columns share one dollar scale.' },
+      { t: 'p', text: '**Trade history on the chart.** The site records BTC trades from eleven markets. The last 24 hours are free, and Plus goes back to November 2026: the footprint inside each candle, volume and delta below, bubbles for large trades and diamonds for liquidations.' },
+      { t: 'fig', id: 'plus-trades', caption: 'Plus extends BTC trade history back to November 2026.' },
+      { t: 'p', text: 'Older days also have the bar statistics and the flow. Their bubbles are each hour\'s largest trades, and a trade size of your own in the bar statistics is read from the nearest recorded one, marked ≈.' },
+      { t: 'p', text: '**+PnL positions.** Each dot is one BTC position on Hyperliquid, at the time it was opened and its average entry price. It is for computers only, and the next chapter shows how to read it.' },
+      { t: 'p', text: '**Getting Plus.** Join on Patreon from the **Plus** button or the Plus page, then log in with Patreon there. Log in once in each browser you use. This site\'s Plus server receives your Patreon account id and checks it against its list of paying members.' },
+      { t: 'p', text: 'Payments are Patreon\'s. A refund is asked for in Patreon\'s **Billing History**, where the creator reviews it.' },
     ],
   },
   {
@@ -662,18 +670,24 @@ export const SECTIONS: readonly Section[] = [
     id: 'positions', title: '+PnL positions', tiers: true,
     blocks: [
       { t: 'p', text: '**+PnL positions** show the BTC positions of traders in profit, by opening time and average entry price. On a computer, the Chart deck\'s **+PnL positions** button switches them on; a phone leaves the layer out.' },
-      { t: 'p', text: 'Each dot is one position. Left to right, it stands at the recorded opening minute, the minute the position was first recorded open. Up and down, it stands at the position\'s average entry price. Longs are in the buy colour and shorts in the sell colour.' },
-      { t: 'p', text: '**Why some dots are away from the price.** When a trader adds to a position, its average entry price moves. The dot moves up or down with it, but stays at the time the position was opened. Say a trader buys 1 BTC at $50,000 and 1 BTC more at $46,000 later that day. The average is $48,000, so the dot hangs at $48,000, below the candle where it was opened. When the day (UTC) is over, its dots stop moving.' },
-      { t: 'p', text: 'So in a fall, some dots hang below the candles. Some of them are longs whose traders bought more at lower prices, which is called averaging down: the position then needs a smaller rise to break even. Others are shorts whose traders sold more as the price fell. In a rise, some dots float above the candles: longs that bought more at higher prices, and shorts that sold more there. It shows what those traders did, not where price will go.' },
-      { t: 'p', text: 'Dots often stand in columns. The snapshots come about every half hour, and all the positions first seen in one share its time. On short timeframes a dot can therefore stand a little off the candle its trader got in at.' },
-      { t: 'p', text: 'A dot\'s size is its value. The scale never changes, so a large dot always means a large position. A dot is faint on its own. Where many traders got in at the same price and time, the dots build up into a bright cloud. Without the graphics card, a view of more than 10,000 positions draws those of one side and size that fall on one pixel as one dot.' },
-      { t: 'p', text: 'Each day\'s dots are the positions still open at the snapshot that closes the day, some minutes after midnight UTC. Today\'s are the positions still open at the latest snapshot, so they change during the day.' },
-      { t: 'p', text: '**The pane under the chart** counts the positions in each 6-hour block: longs up, shorts down. The outline counts the positions first seen open in the block. The fill counts those still open when the day ended. A fill well short of its outline means many of those positions were closed again.' },
-      { t: 'p', text: '**Traders** chooses whose positions you see. **+PnL** are traders in profit on Hyperliquid, **−PnL** traders at a loss, and **Everyone** all of them. A trader\'s group is the band their wallet was in when the position was first seen, so a later rally or slide does not move it.' },
-      { t: 'p', text: 'Some positions have no group. They were first seen too late to tell which group they started in, so they show under Everyone only. A day the record saw only in part says how many of its positions have no group.' },
-      { t: 'p', text: 'Hover a block in the pane to light its dots on the chart. The pane\'s table gives the block\'s time and, for each side, how many positions were seen open, how many of them still are, and the share (**Held**); under them, which side leads. Point at **Longs** or **Shorts** in the table to light that side alone. Click a block to pin it. The arrow keys then step through the blocks, and [[Esc]] lets go.' },
-      { t: 'p', text: 'With **Table** switched off in the pane\'s header, a box by the pointer gives those figures, and a pinned block\'s box adds a histogram of the average entry prices.' },
-      { t: 'note', text: 'The positions come from HyperTracker\'s snapshots of Hyperliquid, about one every half hour, and only for BTC: every dot and count is as of the recorded snapshots. They show past entries, not where price will go. The layer is part of Plus.' },
+      { t: 'p', text: 'Each dot is one position:' },
+      { t: 'keys', rows: [
+        ['Left to right', 'the recorded opening minute: when the position was first seen open'],
+        ['Up and down', 'its average entry price'],
+        ['Size', 'its value'],
+        ['Colour', 'longs in the buy colour, shorts in the sell colour'],
+      ] },
+      { t: 'p', text: '**Why some dots are away from the price.** When a trader adds to a position, its average entry price moves. The dot moves up or down with it, but stays at the time the position was opened.' },
+      { t: 'fig', id: 'positions-average', caption: 'A position of 1 BTC opened at 50,000, with 1 BTC added at 46,000: its dot moves down to the average, 48,000.' },
+      { t: 'p', text: 'So in a fall, some dots hang below the candles: longs that bought more lower, and shorts that sold more lower. In a rise, they float above.' },
+      { t: 'p', text: '**Which positions are shown.** Each day\'s dots are the positions first seen open that day and still open at the snapshot that closes the day, some minutes after midnight UTC. Today\'s are those still open at the latest snapshot, so they change during the day.' },
+      { t: 'p', text: 'Dots often stand in columns: the snapshots come about every half hour, and all the positions first seen in one share its time. Where many traders got in at the same price, faint dots build up into a bright cloud.' },
+      { t: 'p', text: '**The pane under the chart** counts the positions in each 6-hour block: longs up, shorts down. The outline counts the positions first seen open in the block. The fill counts those still open when the day ended, or at the latest snapshot for today. A fill well short of its outline means many of those positions were closed again.' },
+      { t: 'fig', id: 'positions-pane', caption: 'Outlines stay dashed and fills pale until the day ends; then outlines turn solid and fills full strength. Hovering a block lights its remaining dots.' },
+      { t: 'p', text: 'Hover a block in the pane to light its dots, or click to pin it; the arrow keys then step through the blocks, and [[Esc]] lets go. In the pane\'s table, **Held** is the share of the block\'s positions that stayed open; point at **Longs** or **Shorts** to light that side alone.' },
+      { t: 'p', text: '**To sum up a stretch,** press **Select** and drag over the chart or the pane. A panel compares its longs and shorts, by number and by value, and lights the largest positions on the chart.' },
+      { t: 'p', text: '**Traders** switches between **+PnL** traders (in profit on Hyperliquid), **−PnL** traders (at a loss) and **Everyone**. A position keeps the group its trader was in when it was first seen. If that group was not known then, the position appears under Everyone only.' },
+      { t: 'note', text: 'The positions come from HyperTracker\'s snapshots of Hyperliquid, for BTC only: every dot and count is as of the recorded snapshots. They show past entries, not where price will go. The layer is part of Plus.' },
     ],
   },
   {

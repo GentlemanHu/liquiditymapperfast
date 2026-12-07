@@ -132,7 +132,7 @@ test('under the tiers the +PnL positions section keeps a host for its picture be
 
 test('the +PnL positions\' help and guide say what a dot is and why it can stand away from the price; the guide, as of which snapshots and on which screens', () => {
   const p = HELP.positions, help = [p.tip, ...p.body, ...(p.rows ?? []).flat(), ...(p.sections ?? []).flatMap(s => [s.title, ...s.text])].join('\n');
-  const guide = SECTIONS.find(s => s.id === 'positions')!.blocks.map(b => (b as { text?: string }).text ?? '').join('\n');
+  const guide = SECTIONS.find(s => s.id === 'positions')!.blocks.map(b => b.t === 'keys' ? b.rows.flat().join(' ') : (b as { text?: string }).text ?? '').join('\n');
   for (const [name, words] of [['help', help], ['guide', guide]] as const) {
     assert.ok(!/still hold/.test(words), `${name}: no trader is said to still hold a position`);
     // A dot stands at the average entry price, which adding to the position moves: the question people asked of the first day's pictures.
