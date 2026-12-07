@@ -377,6 +377,7 @@ export class RangeTool {
     if (this.#panel || !anchor) return;
     const again = el('button', { type: 'button', textContent: t('New selection'), tip: t('Select another part of the map or of a pane: drag across it.'), onclick: () => { this.store.set({ rangeTool: true }); this.#render(); } });
     const show = el('label', { class: 'ctl range-show-ctl', tip: t('What the panel sums up for the selection: the map (market orders, absorption, resting orders), or a pane under it in its own terms. A drag in a pane opens its own.') }, t('Show'), this.#show);
+    this.#tall = 0;
     this.#panel = openPanel(anchor, { title: t('Range'), width: 420, align: 'left', stays: true, onClose: () => { this.#panel = null; this.lead?.gone(true); window.clearTimeout(this.#timer); this.#timer = 0; window.clearTimeout(this.#paneTimer); this.#paneTimer = 0; this.#lamps(); queueMicrotask(() => { if (!openedPanel()) this.stop(); }); } }, (tools, body) => {
       tools.append(again, el('span', { class: 'spacer' }), show, helpButton('range'));
       body.append(this.#lines.root);
@@ -519,6 +520,13 @@ export class RangeTool {
       : [{ key: 'intro', kind: 'note', cells: [t('Drag across the map to select a box, or across a pane under it or the flow column for a stretch of time at every price. Hold Ctrl (Cmd on a Mac) and drag to select without pressing Select or a pane\'s Range button; Esc closes.')] }];
     const before = this.#lines.root.childElementCount;
     this.#lines.update(lines);
-    if (this.#lines.root.childElementCount !== before) this.#panel?.reposition();
+    if (!this.#panel) return;
+    // The panel is placed again when its summary grew, not only when its lines' number changed: a pane's is one line that fills in after the
+    // panel is placed, and one opened low on the screen stayed cut off at its foot (Karl, 2026-12-07).
+    const tall = this.#lines.root.offsetHeight, grew = tall > this.#tall;
+    this.#tall = tall;
+    if (grew || this.#lines.root.childElementCount !== before) this.#panel.reposition();
   }
+  /** The summary's height at its last drawing. */
+  #tall = 0;
 }
