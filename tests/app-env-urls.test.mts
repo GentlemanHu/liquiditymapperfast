@@ -68,18 +68,18 @@ test('runtime loopback query overrides share strict validation across history, l
   assert.equal(historyUrl('BTC', '?history=http://127.0.0.1:8791/v1#'), `${DEFAULT_HISTORY_BASE}/btc`);
   assert.equal(historyUrl('BTC', '?history=off'), '');
 
-  assert.equal(liqLevelsUrl('?levels=https://evil.example/v1/btc/liquidations.json'), DEFAULT_LIQ_LEVELS_URL);
-  assert.equal(liqLevelsUrl('?levels=http://localhost:8790/v1/btc/liquidations.json///'), 'http://localhost:8790/v1/btc/liquidations.json');
-  assert.equal(liqLevelsUrl('?levels=http://[::1]:8790/v1/btc/liquidations.json'), 'http://[::1]:8790/v1/btc/liquidations.json');
-  assert.equal(liqLevelsUrl('?levels=http://user@localhost:8790/v1/btc/liquidations.json'), DEFAULT_LIQ_LEVELS_URL);
-  assert.equal(liqLevelsUrl('?levels=http://localhost:8790/v1/btc/liquidations.json?'), DEFAULT_LIQ_LEVELS_URL);
-  assert.equal(liqLevelsUrl('?levels=http://localhost:8790/v1/btc/liquidations.json#frag'), DEFAULT_LIQ_LEVELS_URL);
+  assert.equal(liqLevelsUrl('?levels=https://evil.example/v1/btc/liquidations.json', 'localhost'), DEFAULT_LIQ_LEVELS_URL);
+  assert.equal(liqLevelsUrl('?levels=http://localhost:8790/v1/btc/liquidations.json///', 'localhost'), 'http://localhost:8790/v1/btc/liquidations.json');
+  assert.equal(liqLevelsUrl('?levels=http://[::1]:8790/v1/btc/liquidations.json', 'localhost'), 'http://[::1]:8790/v1/btc/liquidations.json');
+  assert.equal(liqLevelsUrl('?levels=http://user@localhost:8790/v1/btc/liquidations.json', 'localhost'), DEFAULT_LIQ_LEVELS_URL);
+  assert.equal(liqLevelsUrl('?levels=http://localhost:8790/v1/btc/liquidations.json?', 'localhost'), DEFAULT_LIQ_LEVELS_URL);
+  assert.equal(liqLevelsUrl('?levels=http://localhost:8790/v1/btc/liquidations.json#frag', 'localhost'), DEFAULT_LIQ_LEVELS_URL);
 
-  assert.equal(plusApi('?plus=http://localhost:8799/v1///'), 'http://localhost:8799/v1');
-  assert.equal(plusApi('?plus=http://[::1]:8799/v1/'), 'http://[::1]:8799/v1');
-  assert.equal(plusApi('?plus=http://user:pw@localhost:8799/v1'), PLUS_API);
-  assert.equal(plusApi('?plus=http://localhost:8799/v1?'), PLUS_API);
-  assert.equal(plusApi('?plus=http://localhost:8799/v1#'), PLUS_API);
+  assert.equal(plusApi('?plus=http://localhost:8799/v1///', 'localhost'), 'http://localhost:8799/v1');
+  assert.equal(plusApi('?plus=http://[::1]:8799/v1/', 'localhost'), 'http://[::1]:8799/v1');
+  assert.equal(plusApi('?plus=http://user:pw@localhost:8799/v1', 'localhost'), PLUS_API);
+  assert.equal(plusApi('?plus=http://localhost:8799/v1?', 'localhost'), PLUS_API);
+  assert.equal(plusApi('?plus=http://localhost:8799/v1#', 'localhost'), PLUS_API);
 
   assert.equal(resolveLoopbackUrl('http://127.0.0.1:8790/v1?x=1'), null);
   assert.equal(plusUrls('https://levels.example/v1/btc/liquidations.json/')?.triggers, 'https://levels.example/v1/plus/btc/triggers.json');
