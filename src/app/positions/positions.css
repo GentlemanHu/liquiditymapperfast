@@ -72,7 +72,8 @@
 .pos-range .pr-split { margin: 5px 0; }
 .pos-range .pr-ends { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: baseline; }
 .pos-range .pr-ends span:last-child { text-align: right; }
-.pos-range .pr-ends .label { color: var(--muted); font-size: 11px; text-align: center; }
+.pos-range .pr-ends .label { font-size: 11px; text-align: center; }
+.pos-range .pr-ends .label:not(.buy, .sell) { color: var(--muted); }
 .pos-range .pr-split.strong :is(.buy, .sell) { font-weight: 650; }
 .pos-range .pr-bar { position: relative; display: flex; height: 9px; margin-top: 2px; }
 .pos-range .pr-bar i { background: var(--side); }
