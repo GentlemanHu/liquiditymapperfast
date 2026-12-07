@@ -54,10 +54,10 @@ export const FAILED_WAIT_MS = 60_000;
 export const MISSING_WAIT_MS = 10 * 60_000;
 /** Pairs read at once (a day's totals and its dots; today's pair counts as one), within the service's eight answers in flight. */
 export const AT_ONCE = 2;
-/** Days kept in memory at most (about 40 kB of dots each as served, some 200 kB as columns). */
-export const DAYS_KEPT = 40;
-/** The most days a view asks for: a wider view draws its newest month. */
-export const DAYS_ASKED = 31;
+/** Sealed days kept in memory at most (about 40 kB of dots each as served, some 200 kB as columns). */
+export const DAYS_KEPT = 200;
+/** The most days a view asks for: a wider view draws its newest half year (measured 2026-12-07: 92 days of everyone's, 565,000 dots, came in 4 s and drew in 20 ms; 258 in 18 s and 130 ms a zoom step). */
+export const DAYS_ASKED = 184;
 /**
  * The most decoded bytes a dots file is read for, and any other positions file (the index, a day's totals): a dots file of the service's
  * 250,000 rows (`MAX_DOTS`) is some 15 MB of JSON, a day measured some 0.3 MB; the index and the totals are a few kB. A body past it is cut
@@ -67,7 +67,7 @@ export const DOTS_BYTES_MAX = 24 * 1024 * 1024;
 export const FILE_BYTES_MAX = 1024 * 1024;
 /**
  * The dots the days held (today's included) may hold between them once each pair has come: some 26 MB of columns (26 bytes a dot), under
- * 40 MB with two days on their way. A day measured 6,100 to 6,800 dots, so a month of everyone's is some 200,000; this bounds only a server
+ * 40 MB with two days on their way. A day measured 6,100 to 6,800 dots, so half a year of everyone's all but fills it (the oldest days in view wait); past that it bounds only a server
  * that sends far more (40 days of 250,000 would be some 254 MiB). The newest take it first: today's pair while the view reaches today (at
  * most `MAX_DOTS`, a quarter of it), then the days in view, newest first. A day in view is asked for while the newer ones leave room for it,
  * the days out of view let go first to make that room (the sealed ones used longest ago, then today's pair, read again when the view comes
