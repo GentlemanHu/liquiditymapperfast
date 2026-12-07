@@ -5,8 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LIQ_GROUPS, LIQ_SPLITS, readLiqLevels, splitGroups, traderSplit, traderSplitOf, type LiqGroup, type LiqLevelSettings, type TraderSplit } from '../src/app/liq-url.ts';
-import { effectiveView, liveAsk, lockedChoice, narrowView, pairApart, pairKey, sharedScale, splitPair, viewKey, type LiqChoice, type LiqPair, type LiqView } from '../src/app/liq-view.ts';
-import { pressGroup, pressScale, pressSide, pressSplit, shownGroups, sideBySide, toggleGroup } from '../src/app/levels-control.ts';
+import { effectiveView, liveAsk, lockedChoice, narrowView, pairApart, pairKey, sharedScale, shownGroups, sideBySide, splitPair, viewKey, type LiqChoice, type LiqPair, type LiqView } from '../src/app/liq-view.ts';
+import { pressCell, pressGroup, pressScale, pressSide, pressSplit } from '../src/app/levels-control.ts';
 import { SPLIT_COLUMN_W, SPLIT_SUB_W, liqColumnWidth, scaleRuns, scalesOfRuns, splitScales, splitScalesOf, splitWidth, stripePlan } from '../src/app/liq-split.ts';
 import { narrowFor, pairDescription, pairName, pairSummary, splitChoiceName, splitName } from '../src/app/liq-words.ts';
 import { setPlusTiersForTests } from '../src/app/plus/config.ts';
@@ -17,6 +17,8 @@ type Press = { change: Partial<LiqLevelSettings> } | string;
 const apply = (s: LiqLevelSettings, r: Press): LiqLevelSettings => { assert.equal(typeof r, 'object', `a change, not ${String(r)}`); return readLiqLevels({ ...s, ...(r as { change: object }).change }); };
 /** A column as group:kind (both: liquidations and stops added up), take profits marked with +tp. */
 const colName = (c: LiqView): string => `${c.group}:${c.liq && c.stops ? 'both' : c.liq ? 'liq' : c.stops ? 'stops' : 'takes'}${c.takes ? '+tp' : ''}`;
+/** A group's Profiles box pressed. */
+const toggleGroup = (s: LiqLevelSettings, g: LiqGroup): Press => pressCell(s, 'profiles', g);
 const drawn = (s: LiqChoice): string[] => { const p = splitPair(s, true); return p ? p.cols.map(colName) : [colName(effectiveView(s, true))]; };
 /** The seven sets of groups with at least one, in `LIQ_GROUPS`' order. */
 const SETS: LiqGroup[][] = [1, 2, 3, 4, 5, 6, 7].map(bits => LIQ_GROUPS.filter((_, i) => bits & (1 << i)));
@@ -68,7 +70,7 @@ test('the encoding table: each set of groups, added up or side by side, is reach
 
 test('turning groups on and off: the last one stays, one group left keeps side by side as its own liquidations beside its stops, and the saved group is written for one group only', () => {
   const one = read({ group: 'profitable', split: 'kinds' });
-  assert.equal(toggleGroup(one, 'profitable'), 'last', 'the last group stays on');
+  assert.equal(pressCell({ ...one, laneGroups: [] }, 'profiles', 'profitable'), 'last', 'the last group stays on');
   const two = apply(one, toggleGroup(one, 'losing'));
   assert.deepEqual([two.split, two.apart, two.group], ['pnl', true, 'profitable'], 'Liq | Stops of one group becomes each group\'s');
   const back = apply(two, toggleGroup(two, 'profitable'));
@@ -180,9 +182,9 @@ test('the column\'s widths: every column side by side where the plot keeps its f
   assert.equal(liqColumnWidth({ shown: true, compact: false, strip: 22, column: 128, split: 300, plotUnsplit: 2000, floor: 360 }), 300);
 });
 
-test('the stripe draws the groups added up under side by side: two lanes for two groups, one series for all three', () => {
-  const lanes = (split: TraderSplit): boolean => { const p = splitPair(read({ split, apart: true }), true)!; return stripePlan(p.whole ?? p, true).two; };
-  assert.deepEqual((['groups', 'groupsLosing', 'pnl', 'cohorts'] as TraderSplit[]).map(lanes), [true, true, true, false]);
+test('the stripe draws the groups added up under side by side where six or four lanes have no room: a lane a group', () => {
+  const lanes = (split: TraderSplit): number => stripePlan(splitPair(read({ split, apart: true }), true), 100).lanes.length;
+  assert.deepEqual((['groups', 'groupsLosing', 'pnl', 'cohorts'] as TraderSplit[]).map(lanes), [2, 2, 2, 3]);
 });
 
 test('what is asked for under side by side: the right column is the stripe\'s (the groups added up), and every column drawn or fallen back to is asked once; a visitor under the tiers asks for what the lock draws', () => {

@@ -2,9 +2,9 @@
  * The levels control (Karl, 2026-11-19, built as the Plus prototype's): what the levels show, as one component in three places: a popover
  * under the liquidation column's button (and the Depth pane's levels button, and the phone's Liq tab title on a wide screen), a bottom sheet
  * on a phone (under 768 px), and the Liq levels panel. Inside it: three switches (liquidations, stops, take profits; one always stays on),
- * Liquidations and stops (added up in one curve, or side by side), Traders (everyone, the +PnL traders, the −PnL traders: a Plus member turns on
- * as many as they like, each a column of its own: the column builder, 2026-12-03, Karl: "full flexibility for plus"), Scale (where several
- * columns are drawn: one for all, or each column its own, each group its own under side by side), a live line saying what the curve adds up or
+ * Liquidations and stops (added up in one curve, or side by side), Traders (everyone, the +PnL traders, the −PnL traders: a Plus member's is a
+ * grid, each group on the map's lanes, in the profiles or both, with the usual arrangements one press each: 2026-12-07, Karl: "100%
+ * personalizable"), Scale (where several columns or lanes are drawn: one for all, or each its own), a live line saying what the curve adds up or
  * what the columns hold, the Depth panes' action in words (a Depth pane for each column of a split, or another Depth pane: `levelsOffers`), and
  * "How levels work". A change applies at once. Without Plus the paid choices carry a lock and open the Plus panel, changing nothing; the free
  * choices (liquidations, everyone) work, and Traders is one choice, with a locked "Compare groups side by side" under it.
@@ -17,13 +17,13 @@
 import type { Store } from './store.ts';
 import { isPhone } from './device.ts';
 import { el } from './dom.ts';
-import { t } from './i18n.ts';
+import { t, tn } from './i18n.ts';
 import { setTip } from './tip.ts';
 import { togglePlus } from './plus/panel.ts';
 import { plus } from './plus/pass.ts';
 import { PLUS_NAME } from './plus/name.ts';
-import { LIQ_GROUPS, LIQ_PARTS, splitFor, splitGroups, traderSplit, traderSplitOf, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqScale, type LiqSplit } from './liq-url.ts';
-import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, leftGroup, levelsSummary, lockedChoice, lockedNote, narrowView, pairApart, pairColumns, plusOn, sharedScale, splitPair, type LiqChoice } from './liq-view.ts';
+import { LIQ_GROUPS, LIQ_PARTS, splitFor, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqScale, type LiqSplit } from './liq-url.ts';
+import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, laneGroupsOf, leftGroup, levelsSummary, lockedChoice, lockedNote, narrowView, pairApart, pairColumns, plusOn, sharedScale, shownGroups, sideBySide, splitPair, withGroups, type LiqChoice } from './liq-view.ts';
 import { curveSentence, oneScaleWords, pairSummary, splitChoiceName } from './liq-words.ts';
 import { inCoins } from './units.ts';
 import type { DepthPaneId } from './depth-copies.ts';
@@ -112,33 +112,51 @@ export function pressSplit(s: LiqChoice, split: LiqSplit, member: boolean, locke
  */
 export function pressGroup(s: LiqChoice, group: LiqGroup, member: boolean): { change: Partial<LiqLevelSettings> } | 'plus' {
   if (!member && group !== 'all') return 'plus';
-  return { change: { group, ...(member && traderSplit(s.split ?? 'none') ? { split: s.apart ? 'kinds' as const : 'none' as const, apart: false } : {}) } };
+  return { change: { group, ...(s.laneGroups?.length ? { laneGroups: undefined } : {}), ...(member && traderSplit(s.split ?? 'none') ? { split: s.apart ? 'kinds' as const : 'none' as const, apart: false } : {}) } };
 }
+/** Where levels are drawn: the map's lanes by the newest candle, and the profiles of the liquidation column. */
+export type LevelsSurface = 'lanes' | 'profiles';
+export const SURFACES: readonly LevelsSurface[] = ['lanes', 'profiles'];
+export const surfaceName = (surface: LevelsSurface): string => surface === 'lanes' ? t('Map lanes') : t('Profiles');
+/** The groups a surface shows: none where it is switched off. */
+export const groupsOn = (s: LiqChoice, surface: LevelsSurface): readonly LiqGroup[] => surface === 'lanes' ? laneGroupsOf(s) : s.column === false ? [] : shownGroups(s);
+const sameGroups = (a: readonly LiqGroup[], b: readonly LiqGroup[]): boolean => a.length === b.length && a.every((g, i) => g === b[i]);
+/** A comparison needs liquidations or stops: with take profits alone, liquidations come on (as `pressSplit` does). */
+const kindsFor = (s: LiqChoice, groups: readonly LiqGroup[]): { liq?: true } => groups.length > 1 && !s.liq && !s.stops ? { liq: true } : {};
 /**
- * The groups a choice shows, in `LIQ_GROUPS`' order (2026-12-03, the Plus column builder): a split of traders' groups (liq-url.ts
- * `splitGroups`), else its one group. Traders lights them all where a member chooses several.
+ * What a box of the grid does (2026-12-07; Karl: "100% personalizable"): that group turned on or off on that surface alone, the other surface
+ * as it was. A surface with no group is switched off (the lanes' list empty, the liquidation column off, its groups kept for its return); the
+ * last group on either stays (`last`: nothing changes). The lanes' groups are written only where they are not the profiles'.
  */
-export function shownGroups(s: LiqChoice): LiqGroup[] {
-  const split = s.split ?? 'none';
-  return traderSplit(split) ? splitGroups(split) : [s.group];
+export function pressCell(s: LiqChoice, surface: LevelsSurface, group: LiqGroup): { change: Partial<LiqLevelSettings> } | 'last' {
+  const lanes = groupsOn(s, 'lanes'), profiles = groupsOn(s, 'profiles'), now = surface === 'lanes' ? lanes : profiles;
+  const next = LIQ_GROUPS.filter(g => (g === group) !== now.includes(g));
+  if (!next.length && !(surface === 'lanes' ? profiles : lanes).length) return 'last';
+  if (surface === 'lanes') return { change: { laneGroups: s.column !== false && sameGroups(next, profiles) ? undefined : next, ...kindsFor(s, next) } };
+  if (!next.length) return { change: { column: false, laneGroups: [...lanes] } };
+  return { change: { ...withGroups(s, next), ...(s.column === false ? { column: true } : {}), laneGroups: sameGroups(next, lanes) ? undefined : [...lanes], ...kindsFor(s, next) } };
 }
-/** Whether a choice sets liquidations beside stops: one group's (`kinds`), or each group's under a split of traders (`apart`). */
-export const sideBySide = (s: LiqChoice): boolean => { const split = s.split ?? 'none'; return split === 'kinds' || (traderSplit(split) && !!s.apart); };
-/**
- * What pressing a group does where a member chooses several (2026-12-03, the Plus column builder: "full flexibility"): the groups shown
- * (`shownGroups`) with that one turned on or off. The last one stays on (`last`: nothing changes). One group left is that group alone,
- * liquidations beside its stops where they were side by side (`kinds`); several are their split of traders (liq-url.ts `traderSplitOf`), each
- * group's liquidations beside its stops where they were (`apart`), its columns on the scale chosen. The saved Traders value is written only
- * for one group, as a split of traders never draws it. A split of traders needs liquidations or stops: with take profits alone, liquidations
- * come on (as `pressSplit` does).
- */
-export function toggleGroup(s: LiqChoice, group: LiqGroup): { change: Partial<LiqLevelSettings> } | 'last' {
-  const now = shownGroups(s), on = !now.includes(group), side = sideBySide(s);
-  const next = on ? LIQ_GROUPS.filter(g => g === group || now.includes(g)) : now.filter(g => g !== group);
-  const split = traderSplitOf(next);
-  if (!next.length) return 'last';
-  if (!split) return { change: { group: next[0]!, split: side ? 'kinds' : 'none', apart: false } };
-  return { change: { split, apart: side, ...(!s.liq && !s.stops ? { liq: true } : {}) } };
+/** The grid's one-press choices: everyone, the two parts everyone is made of, all three. */
+export const PRESETS: readonly (readonly LiqGroup[])[] = [['all'], ['profitable', 'losing'], ['all', 'profitable', 'losing']];
+export const presetName = (groups: readonly LiqGroup[]): string => groups.length > 2 ? t('All three') : groups.map(groupName).join(' | ');
+/** What a one-press choice does: those groups on both surfaces, one switched off staying off. */
+export function pressPreset(s: LiqChoice, groups: readonly LiqGroup[]): { change: Partial<LiqLevelSettings> } {
+  return { change: { ...withGroups(s, groups), laneGroups: s.laneGroups?.length === 0 ? [] : undefined, ...kindsFor(s, groups) } };
+}
+/** Whether a one-press choice is what stands: its groups on every surface that is on. */
+export const presetOn = (s: LiqChoice, groups: readonly LiqGroup[]): boolean => SURFACES.every(surface => { const on = groupsOn(s, surface); return !on.length || sameGroups(on, groups); });
+/** What a surface's switch does where Traders is one choice: that surface off and on, with the group chosen; the last one on stays (`last`). */
+export function pressSurface(s: LiqChoice, surface: LevelsSurface): { change: Partial<LiqLevelSettings> } | 'last' {
+  const on = groupsOn(s, surface).length > 0;
+  if (on && !groupsOn(s, surface === 'lanes' ? 'profiles' : 'lanes').length) return 'last';
+  return { change: surface === 'lanes' ? { laneGroups: on ? [] : undefined } : { column: !on } };
+}
+/** Said by the last surface on (`pressSurface`). */
+export const lastSurfaceTip = (): string => t('One of the two stays on. To hide the levels, use Liq levels in the top bar.');
+/** What the grid asks for, counted: "2 map lanes · 1 profile" (a surface switched off left out). */
+export function gridSummary(s: LiqChoice): string {
+  const lanes = groupsOn(s, 'lanes').length, profiles = groupsOn(s, 'profiles').length;
+  return [...(lanes ? [tn(lanes, '{n} map lane', '{n} map lanes', { n: lanes })] : []), ...(profiles ? [tn(profiles, '{n} profile', '{n} profiles', { n: profiles })] : [])].join(' · ');
 }
 /**
  * What the Liquidations and stops choice does (2026-12-03): side by side (`on`) turns both on and sets them beside each other, one group's
@@ -154,7 +172,7 @@ export function pressSide(s: LiqChoice, on: boolean, member: boolean): { change:
 export function pressScale(scale: Exclude<LiqScale, 'auto'>, member: boolean): { change: Partial<LiqLevelSettings> } | 'plus' {
   return member ? { change: { scale } } : 'plus';
 }
-/** Said by the last group on where a member picks several (`toggleGroup`), whose button is disabled. */
+/** Said by the grid's last box on (`pressCell`), which is disabled. */
 export const lastGroupTip = (): string => t('One group stays on.');
 /** The Liquidations and stops choice's two options: added up in one curve, or side by side (`pressSide`). */
 export const sideName = (side: boolean): string => side ? t('Side by side') : t('Added up');
@@ -263,7 +281,7 @@ export function appLevels(store: Store): LevelsModel {
 
 export function createLevelsControl(source: Store | LevelsModel, o: LevelsOptions): LevelsControl {
   const model: LevelsModel = 'get' in source ? source : appLevels(source);
-  const id = `lv${++uid}`, headId = `${id}h`, tradersId = `${id}t`, howId = `${id}w`, sideId = `${id}s`, scaleId = `${id}c`;
+  const id = `lv${++uid}`, headId = `${id}h`, tradersId = `${id}t`, howId = `${id}w`, sideId = `${id}s`, scaleId = `${id}c`, strengthId = `${id}g`;
   const shut = (): boolean => model.compareLocked?.() ?? false;
   // Whether Traders takes several groups at a time (the column builder): a member's, outside the comparison lock, where there are columns to
   // split (not with `hideSplit`). Elsewhere it is one choice.
@@ -349,15 +367,9 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     set(p.change); return radios.get(group) ?? null;
   };
   for (const group of groups) {
-    const r = el('button', { type: 'button', class: 'lv-radio' }, el('span', { class: 'lv-box', ariaHidden: 'true' }), ...(group !== 'all' ? [lockTag()] : []), el('span', { textContent: groupName(group) }));
+    const r = el('button', { type: 'button', class: 'lv-radio' }, ...(group !== 'all' ? [lockTag()] : []), el('span', { textContent: groupName(group) }));
     r.dataset.group = group; r.dataset.focus = `lv-${group}`;
     r.addEventListener('click', () => {
-      if (picking()) {
-        const p = toggleGroup(model.get(), group);
-        if (p === 'last') say(lastGroupTip());
-        else set(p.change);
-        return;
-      }
       const p = pressGroup(model.get(), group, model.member());
       if (p === 'plus') o.locked(r);
       else set(p.change);
@@ -375,8 +387,59 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     if (!model.member()) o.locked(compare);
     else plusLine.hidden = false;
   });
-  // Where a member picks several groups and one is on: that more can be.
-  const pickHint = el('p', { class: 'lv-hint', textContent: t('Turn on more groups to compare them.'), hidden: true });
+  // Where a member picks (`picking`): the usual arrangements, one press each, over the grid of groups by surface, over what it comes to.
+  const presetSeg = el('div', { class: 'lv-seg lv-presets', role: 'group', hidden: true });
+  presetSeg.setAttribute('aria-labelledby', tradersId);
+  const presets = PRESETS.map(asked => {
+    const b = el('button', { type: 'button', class: 'lv-radio', textContent: presetName(asked) });
+    b.dataset.preset = asked.join('-'); b.dataset.focus = `lv-preset-${b.dataset.preset}`;
+    b.addEventListener('click', () => set(pressPreset(model.get(), asked).change));
+    presetSeg.append(b);
+    return { b, asked };
+  });
+  const grid = el('div', { class: 'lv-grid', role: 'group', hidden: true }, el('span'), ...SURFACES.map(surface => el('span', { class: 'lv-grid-head', ariaHidden: 'true', textContent: surfaceName(surface) })));
+  grid.setAttribute('aria-labelledby', tradersId);
+  const cells: { b: HTMLButtonElement; surface: LevelsSurface; group: LiqGroup }[] = [];
+  for (const group of groups) {
+    grid.append(el('span', { class: 'lv-grid-name', ariaHidden: 'true', textContent: groupName(group) }));
+    for (const surface of SURFACES) {
+      const b = el('button', { type: 'button', class: 'lv-cell', role: 'checkbox' }, el('span', { class: 'lv-box', ariaHidden: 'true' }));
+      b.dataset.group = group; b.dataset.surface = surface; b.dataset.focus = `lv-cell-${surface}-${group}`;
+      b.setAttribute('aria-label', `${groupName(group)}, ${surfaceName(surface)}`);
+      b.addEventListener('click', () => {
+        const p = pressCell(model.get(), surface, group);
+        if (p === 'last') say(lastGroupTip());
+        else set(p.change);
+      });
+      grid.append(b); cells.push({ b, surface, group });
+    }
+  }
+  const gridSum = el('p', { class: 'lv-hint lv-grid-sum', hidden: true });
+  gridSum.setAttribute('aria-live', 'polite');
+  // Where Traders is one choice: the two surfaces, each a switch.
+  const surfaces = SURFACES.map(surface => {
+    const sw = el('span', { class: 'lv-sw', ariaHidden: 'true' });
+    const b = el('button', { type: 'button', class: 'lv-row lv-lane lv-surface', role: 'switch', hidden: true }, el('span', { class: 'lv-label', textContent: surfaceName(surface) }), el('span', { class: 'lv-ctl' }, sw));
+    b.dataset.surface = surface; b.dataset.focus = `lv-surface-${surface}`;
+    b.addEventListener('click', () => {
+      const p = pressSurface(model.get(), surface);
+      if (p === 'last') say(lastSurfaceTip());
+      else set(p.change);
+    });
+    return { b, surface };
+  });
+  // The lanes' colour strength, where several groups have one: each lane its own, or one for all.
+  const strengthSeg = el('div', { class: 'lv-seg' });
+  strengthSeg.setAttribute('aria-labelledby', strengthId); strengthSeg.setAttribute('role', 'radiogroup');
+  const strengths = new Map<boolean, HTMLButtonElement>(), STRENGTHS = [true, false] as const;
+  const chooseStrength = (shared: boolean): HTMLElement | null => { set({ laneStrength: shared ? 'shared' : undefined }); return strengths.get(shared) ?? null; };
+  for (const shared of STRENGTHS) {
+    const b = el('button', { type: 'button', class: 'lv-radio', role: 'radio' }, el('span', { textContent: shared ? t('One for all') : t('Per lane') }));
+    b.dataset.strength = shared ? 'shared' : 'own'; b.dataset.focus = `lv-strength-${b.dataset.strength}`;
+    b.addEventListener('click', () => chooseStrength(shared));
+    b.addEventListener('keydown', onArrows(strengthSeg, STRENGTHS, shared, chooseStrength));
+    strengthSeg.append(b); strengths.set(shared, b);
+  }
   // Scale, where columns are drawn: one for all, or each column its own (each group its own under side by side of several groups).
   const scaleSeg = el('div', { class: 'lv-seg' });
   scaleSeg.setAttribute('aria-labelledby', scaleId);
@@ -400,8 +463,9 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   }
   const sub = (at: string, text: string): HTMLElement => el('p', { class: 'lv-sub', id: at, textContent: text });
   const sideSec = o.hideSplit ? null : el('div', { class: 'lv-sec' }, sub(sideId, t('Liquidations and stops')), sideSeg);
-  const tradersSec = el('div', { class: 'lv-sec' }, sub(tradersId, t('Traders')), seg, ...(o.hideSplit ? [] : [pickHint, compare, plusLine]));
-  const scaleSec = o.hideSplit ? null : el('div', { class: 'lv-sec', hidden: true }, sub(scaleId, t('Scale')), scaleSeg);
+  const tradersSec = el('div', { class: 'lv-sec' }, sub(tradersId, t('Traders')), seg, ...(o.hideSplit ? [] : [presetSeg, grid, gridSum, compare, plusLine, ...surfaces.map(x => x.b)]));
+  const scaleSec = o.hideSplit ? null : el('div', { class: 'lv-sec', hidden: true }, sub(scaleId, t('Profile scale')), scaleSeg);
+  const strengthSec = o.hideSplit ? null : el('div', { class: 'lv-sec', hidden: true }, sub(strengthId, t('Lane strength')), strengthSeg);
   const sum = el('p', { class: 'lv-sum' });
   sum.setAttribute('aria-live', 'polite');
   const kept = el('p', { class: 'lv-kept', textContent: t('Without Plus the page shows liquidations of all traders. Your choice is kept and comes back with Plus.'), hidden: true });
@@ -426,9 +490,10 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   if (closeButton && o.close) closeButton.addEventListener('click', o.close);
   const root = el('div', { class: 'lv' },
     el('div', { class: 'lv-head' }, el('h3', { id: headId, textContent: t('Levels') }), ...(closeButton ? [closeButton] : [])),
+    tradersSec,
     rowsEl,
     ...(sideSec ? [sideSec] : []),
-    tradersSec,
+    ...(strengthSec ? [strengthSec] : []),
     ...(scaleSec ? [scaleSec] : []),
     el('div', { class: 'lv-foot' }, sum, splitKept, act, kept, flash, how, howText));
 
@@ -469,36 +534,50 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       else { b.removeAttribute('role'); b.removeAttribute('aria-checked'); b.setAttribute('aria-pressed', String(chosen)); b.tabIndex = 0; }
       if (locked) b.setAttribute('aria-label', t('{name}, Plus required', { name: sideName(side) })); else b.removeAttribute('aria-label');
     }
-    // Traders: a member's several groups (`picking`), each a toggle with a box ticked while it is on, the last one on disabled and saying it
-    // stays (as the last kind does). Else one choice: without Plus plain buttons (the free one pressed, the paid ones an upgrade), with it a
+    // Traders: a member's grid (`picking`), each box ticked while its group is on that surface, the last one on disabled and saying it stays (as
+    // the last kind does). Else one choice: without Plus plain buttons (the free one pressed, the paid ones an upgrade), with it a
     // radio group with one tab stop (the first radio's when none is chosen: an opener drawing one series under a split of traders).
-    const pick = !o.hideSplit && member && !shutNow, lit = pick ? shownGroups(saved) : [];
-    seg.classList.toggle('lv-pick', pick);
-    seg.setAttribute('role', member && !pick ? 'radiogroup' : 'group');
+    const pick = picking(), boxes = SURFACES.reduce((n, surface) => n + groupsOn(chosenNow, surface).length, 0);
+    presetSeg.hidden = !pick;
+    // A phone's map has one set of levels for both (its Liq tab's buttons): the arrangements alone.
+    grid.hidden = gridSum.hidden = !pick || isPhone();
+    seg.hidden = pick;
+    seg.setAttribute('role', member ? 'radiogroup' : 'group');
+    for (const { b, asked } of presets) { const on = presetOn(chosenNow, asked); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); }
+    for (const { b, surface, group } of cells) {
+      const on = groupsOn(chosenNow, surface).includes(group), last = on && boxes === 1;
+      b.classList.toggle('sel', on); b.setAttribute('aria-checked', String(on));
+      if (last) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+      setTip(b, last ? lastGroupTip() : null);
+    }
+    const counted = gridSummary(chosenNow);
+    if (gridSum.textContent !== counted) gridSum.textContent = counted;
+    for (const { b, surface } of surfaces) {
+      const on = groupsOn(chosenNow, surface).length > 0, last = on && pressSurface(chosenNow, surface) === 'last';
+      b.hidden = isPhone() ? surface === 'lanes' : pick; b.setAttribute('aria-checked', String(on));
+      if (last) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+      setTip(b, last ? lastSurfaceTip() : null);
+    }
+    if (strengthSec) strengthSec.hidden = !pick || isPhone() || laneGroupsOf(chosenNow).length < 2;
+    for (const [shared, b] of strengths) {
+      const chosen = shared === (chosenNow.laneStrength === 'shared');
+      b.classList.toggle('sel', chosen); b.setAttribute('aria-checked', String(chosen)); b.tabIndex = chosen ? 0 : -1;
+    }
     for (const [group, r] of radios) {
       const locked = !member && group !== 'all', lock = r.querySelector<HTMLElement>('.lv-lock');
       if (lock) lock.hidden = !locked;
       r.classList.toggle('locked', locked);
-      if (pick) {
-        const chosen = lit.includes(group), last = chosen && lit.length === 1;
-        r.classList.toggle('sel', chosen);
-        r.removeAttribute('role'); r.removeAttribute('aria-checked'); r.setAttribute('aria-pressed', String(chosen)); r.tabIndex = 0;
-        if (last) r.setAttribute('aria-disabled', 'true'); else r.removeAttribute('aria-disabled');
-        setTip(r, last ? lastGroupTip() : null);
-      } else {
-        const chosen = !byTraders && s.group === group;
-        r.classList.toggle('sel', chosen); r.removeAttribute('aria-disabled'); setTip(r, null);
-        if (member) { r.setAttribute('role', 'radio'); r.setAttribute('aria-checked', String(chosen)); r.removeAttribute('aria-pressed'); r.tabIndex = chosen || (byTraders && group === groups[0]) ? 0 : -1; }
-        else { r.removeAttribute('role'); r.removeAttribute('aria-checked'); r.setAttribute('aria-pressed', String(chosen)); r.tabIndex = 0; }
-      }
+      const chosen = !byTraders && s.group === group;
+      r.classList.toggle('sel', chosen);
+      if (member) { r.setAttribute('role', 'radio'); r.setAttribute('aria-checked', String(chosen)); r.removeAttribute('aria-pressed'); r.tabIndex = chosen || (byTraders && group === groups[0]) ? 0 : -1; }
+      else { r.removeAttribute('role'); r.removeAttribute('aria-checked'); r.setAttribute('aria-pressed', String(chosen)); r.tabIndex = 0; }
       if (locked) r.setAttribute('aria-label', t('{name}, Plus required', { name: groupName(group) })); else r.removeAttribute('aria-label');
     }
     compare.hidden = member && !shutNow;
-    pickHint.hidden = !(pick && lit.length === 1);
     const pair = drawnSplit !== 'none' ? splitPair(saved, true) : null;
     // Scale, while columns are drawn: the one saved, or as it falls by default (`sharedScale`); each group's own under side by side of several.
     // Not for groups the comparison lock keeps from being drawn (the first Depth pane's control names the split as chosen: Sol, P2-9).
-    if (scaleSec) scaleSec.hidden = !pair || (shutNow && traderSplit(pair.split));
+    if (scaleSec) scaleSec.hidden = !pair || chosenNow.column === false || (shutNow && traderSplit(pair.split));
     if (pair) {
       const shared = sharedScale(pair), own = pairApart(pair) ? t('Per group') : t('Per column');
       if (ownLabel.textContent !== own) ownLabel.textContent = own;
@@ -605,7 +684,7 @@ function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: P
   opened = { anchor, close };
   anchor.setAttribute('aria-expanded', 'true');
   // The keyboard goes on into it: its first control that takes a press.
-  pop.querySelector<HTMLElement>('.lv-row:not([aria-disabled="true"]), .lv-radio')?.focus({ preventScroll: true });
+  pop.querySelector<HTMLElement>('.lv-seg:not([hidden]) .lv-radio:not([tabindex="-1"]), .lv-row:not([aria-disabled="true"])')?.focus({ preventScroll: true });
 }
 
 function openSheet(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom'>): void {

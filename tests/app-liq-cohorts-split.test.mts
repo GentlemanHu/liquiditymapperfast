@@ -1,21 +1,21 @@
 // Everyone | +PnL | −PnL (Karl, 2026-11-27: "everyone and the profitable cohort and the not profitable cohort"): the liquidation column in
 // three, in the map's column only (300 px where the plot keeps its floor), on one dollar scale (the two parts add up to everyone's bars), each
-// column with its own take profits. The stripe and the Liq tab draw its one series, everyone's, as beside a column too narrow to split; so does
+// column with its own take profits. The stripe draws a lane a group since 2026-12-07; the Liq tab draws its one series, everyone's, as beside a column too narrow to split; so does
 // the Depth pane. The two-column splits are unchanged.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LiqLevelsSource, leftSet, type LiqStanding } from '../src/app/liq-levels.ts';
 import type { LiqAnswer } from '../src/app/liq-history.ts';
-import { plusUrls, readLiqLevels, splitFor, traderSplit, type LiqLevelSettings } from '../src/app/liq-url.ts';
-import { columnOnly, depthView, effectiveView, liveAsk, narrowView, ownTakes, pairColumns, pairKey, sharedScale, splitPair } from '../src/app/liq-view.ts';
+import { plusUrls, readLiqLevels, splitFor, traderSplit, type LiqGroup, type LiqLevelSettings } from '../src/app/liq-url.ts';
+import { depthView, effectiveView, laneChoice, liveAsk, lockedChoice, narrowView, ownTakes, pairColumns, pairKey, sharedScale, splitPair, viewKey } from '../src/app/liq-view.ts';
 import { columnTitles, depthUnderSplit, narrowFor, oneScaleWords, pairDescription, pairSummary, shortKindName, splitChoiceName, splitName, splitTip } from '../src/app/liq-words.ts';
-import { SPLIT_COLUMN_W, liqColumnWidth, ownScalesOf, splitFits, splitHeadsOf, splitScalesOf, splitWidth, stripePlan, subColumns, subColumnsOf, subIndexAt } from '../src/app/liq-split.ts';
+import { SPLIT_COLUMN_W, liqColumnWidth, ownScalesOf, splitFits, splitHeadsOf, splitLanes, splitScalesOf, splitWidth, stripePlan, subColumns, subColumnsOf, subIndexAt } from '../src/app/liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../src/app/layouts/dock-model.ts';
-import { createLevelsControl, pressSplit, type LevelsModel } from '../src/app/levels-control.ts';
+import { PRESETS, createLevelsControl, gridSummary, groupsOn, presetOn, pressCell, pressGroup, pressPreset, pressSplit, pressSurface, type LevelsModel } from '../src/app/levels-control.ts';
 import { BTC } from '../src/shared/coins.ts';
 import { FakeElement, FakePage } from './fake-dom.mts';
 
-const cohorts = (s: Partial<LiqLevelSettings> = {}): LiqLevelSettings => readLiqLevels({ liq: true, stops: true, takes: false, split: 'cohorts', ...s });
+const cohorts = (s: Record<string, unknown> = {}): LiqLevelSettings => readLiqLevels({ liq: true, stops: true, takes: false, split: 'cohorts', ...s });
 
 test('Everyone | +PnL | −PnL is a fifth split, a split of traders, drawn where liquidations or stops are on', () => {
   assert.equal(readLiqLevels({ liq: true, split: 'cohorts' }).split, 'cohorts');
@@ -28,12 +28,12 @@ test('its three columns: everyone, the +PnL traders, everyone else; the map\'s c
   const of = (group: string): unknown => ({ liq: true, stops: true, takes: true, group });
   assert.deepEqual(pair, { split: 'cohorts', cols: [of('all'), of('profitable'), of('losing')], left: of('all'), right: of('losing') });
   assert.deepEqual(pairColumns(pair).map(v => v.group), ['all', 'profitable', 'losing']);
-  assert.equal(columnOnly(pair), true); assert.equal(ownTakes(pair), true); assert.equal(sharedScale(pair), true);
+  assert.equal(ownTakes(pair), true); assert.equal(sharedScale(pair), true);
   assert.notEqual(pairKey(pair), pairKey(splitPair(cohorts({ takes: true, liq: false }), true)), 'a key of its own for other kinds');
   // The two-column splits are drawn on the stripe and the Liq tab too.
   for (const split of ['kinds', 'groups', 'pnl'] as const) {
     const two = splitPair(readLiqLevels({ liq: true, stops: true, split }), true)!;
-    assert.equal(two.cols.length, 2); assert.equal(columnOnly(two), false); assert.equal(pairColumns(two).length, 2);
+    assert.equal(two.cols.length, 2); assert.equal(pairColumns(two).length, 2);
   }
 });
 
@@ -97,9 +97,58 @@ test('its scales and heading: one shared scale over the three (each heading its 
   assert.equal(bare.across.length, 0); assert.equal(bare.rows, 2);
 });
 
-test('the stripe under it: everyone\'s levels in one lane and everyone\'s take profits, whatever the room', () => {
-  const pair = splitPair(cohorts({ takes: true }), true)!, one = { two: false, captions: ['Liq + stops · Everyone'], takes: 'Take profits · Everyone', whose: [null, null], takesWhose: null, standalone: false };
-  assert.deepEqual(stripePlan(pair, true), one); assert.deepEqual(stripePlan(pair, false), one);
+test('the stripe under it: a lane a group where each has room (Karl, 2026-12-07), the two parts everyone is made of where not, everyone\'s alone with less or on a compact map', () => {
+  const pair = splitPair(cohorts({ takes: true }), true)!, captions = (w: number, p = pair): string[] => stripePlan(p, w).lanes.map(l => l.caption);
+  for (const w of [34, 88, 300]) assert.deepEqual(captions(w), ['Everyone', '+PnL', '−PnL'], `${w} px`);
+  for (const w of [22, 33]) assert.deepEqual(captions(w), ['+PnL', '−PnL'], `${w} px`);
+  for (const w of [0, 9, 21]) assert.deepEqual(captions(w), ['Liq + stops · Everyone'], `${w} px`);
+  const three = stripePlan(pair, 88);
+  assert.deepEqual([three.lanes.map(l => l.whose), three.takes, three.takesWhose, three.standalone], [['Everyone', '+PnL', '−PnL'], 'Take profits · Everyone', 'Everyone', true]);
+  // Side by side: six lanes where each has 40 px, else the groups added up.
+  const six = splitPair(cohorts({ apart: true }), true)!;
+  assert.deepEqual(captions(250, six), ['Everyone · Liq', 'Everyone · Stops', '+PnL · Liq', '+PnL · Stops', '−PnL · Liq', '−PnL · Stops']);
+  assert.deepEqual(captions(249, six), ['Everyone', '+PnL', '−PnL']);
+});
+
+test('three lanes and six: in order, as wide as each other, never outside the stripe, each paintable at every width', () => {
+  for (const n of [3, 6]) for (const takes of [true, false]) for (let w = 0; w <= 320; w++) {
+    const l = splitLanes(100, 100 + w, takes, n), all = [...(l.takes ? [l.takes] : []), ...l.lanes];
+    if (w < n * 2 + 2 * (n - 1)) { assert.equal(l.lanes.length, 1); continue; }
+    assert.equal(l.lanes.length, n); assert.equal(all[0]!.x0, 100); assert.equal(all.at(-1)!.x1, 100 + w);
+    all.forEach((lane, i) => { assert.ok(lane.x1 - lane.x0 >= 2, `${n} ${w}`); if (i) assert.ok(lane.x0 - all[i - 1]!.x1 >= 2, `${n} ${w}`); });
+    assert.equal(new Set(l.lanes.slice(0, -1).map(x => x.x1 - x.x0)).size, 1);
+  }
+});
+
+test('the lanes apart from the profiles (2026-12-07): saved, drawn, asked for, locked as one choice, and pressed a box at a time', () => {
+  const s = cohorts({ laneGroups: ['losing', 'profitable', 'losing'], laneStrength: 'shared' });
+  assert.deepEqual([s.laneGroups, s.laneStrength], [['profitable', 'losing'], 'shared'], 'in order, each once');
+  for (const bad of [{ laneGroups: 'all' }, { laneGroups: ['whales'] }, { laneStrength: 'big' }]) assert.ok(!('laneGroups' in cohorts(bad)) && !('laneStrength' in cohorts(bad)));
+  assert.deepEqual(splitPair(laneChoice(s), true)!.cols.map(v => v.group), ['profitable', 'losing'], 'the lanes');
+  assert.deepEqual(splitPair(s, true)!.cols.map(v => v.group), ['all', 'profitable', 'losing'], 'the profiles');
+  assert.equal(splitPair(laneChoice(cohorts({ laneGroups: ['losing'] })), true), null); assert.equal(laneChoice(cohorts({ laneGroups: ['losing'] })).group, 'losing');
+  // Everything a lane draws is asked for, though the profiles draw another group.
+  const one = readLiqLevels({ liq: true, stops: true, laneGroups: ['profitable', 'losing'] }), ask = liveAsk(one), asked = [ask.view, ...(ask.right ? [ask.right] : []), ...ask.also].map(viewKey);
+  for (const v of splitPair(laneChoice(one), true)!.cols) assert.ok(asked.includes(viewKey(v)));
+  // The lock counts both surfaces: one group in each is a comparison, the same group in both is not, and lanes switched off stay off.
+  assert.equal(lockedChoice(one, true).group, 'profitable'); assert.equal(lockedChoice(one, true).laneGroups, undefined);
+  const same = readLiqLevels({ liq: true, group: 'losing', laneGroups: ['losing'] });
+  assert.equal(lockedChoice(same, true), same);
+  assert.deepEqual([lockedChoice(cohorts({ laneGroups: [] }), true).group, lockedChoice(cohorts({ laneGroups: [] }), true).laneGroups], ['all', []]);
+  // A press: one box, the other surface as it was; the last box stays; the usual arrangements set both, a surface switched off staying off.
+  const apply = (c: LiqLevelSettings, r: { change: Partial<LiqLevelSettings> } | 'last'): LiqLevelSettings => { assert.notEqual(r, 'last'); return readLiqLevels({ ...c, ...(r as { change: object }).change }); };
+  const both = (c: LiqLevelSettings): (readonly LiqGroup[])[] => [groupsOn(c, 'lanes'), groupsOn(c, 'profiles')];
+  let c = readLiqLevels({ liq: true });
+  c = apply(c, pressPreset(c, ['all', 'profitable', 'losing'])); assert.deepEqual(both(c), [['all', 'profitable', 'losing'], ['all', 'profitable', 'losing']]); assert.ok(presetOn(c, PRESETS[2]!));
+  c = apply(c, pressCell(c, 'lanes', 'all')); assert.deepEqual(both(c), [['profitable', 'losing'], ['all', 'profitable', 'losing']]);
+  c = apply(c, pressCell(c, 'profiles', 'profitable')); c = apply(c, pressCell(c, 'profiles', 'losing')); assert.deepEqual(both(c), [['profitable', 'losing'], ['all']]); assert.equal(gridSummary(c), '2 map lanes · 1 profile');
+  c = apply(c, pressCell(c, 'profiles', 'all')); assert.deepEqual([both(c), c.column], [[['profitable', 'losing'], []], false]);
+  c = apply(c, pressCell(c, 'lanes', 'losing')); assert.equal(pressCell(c, 'lanes', 'profitable'), 'last');
+  c = apply(c, pressPreset(c, ['all'])); assert.deepEqual([both(c), c.column], [[['all'], []], false], 'the profiles stay off');
+  c = apply(c, pressCell(c, 'profiles', 'losing')); assert.deepEqual([both(c), c.column], [[['all'], ['losing']], true]);
+  // One choice (the comparison lock): a group ends the lanes' own; each surface a switch, the last on staying.
+  assert.deepEqual(both(apply(one, pressGroup(one, 'losing', true) as { change: object })), [['losing'], ['losing']]);
+  const off = apply(same, pressSurface(same, 'lanes')); assert.deepEqual(both(off), [[], ['losing']]); assert.equal(pressSurface(off, 'profiles'), 'last'); assert.deepEqual(both(apply(off, pressSurface(off, 'lanes'))), [['losing'], ['losing']]);
 });
 
 /** A levels model over a plain choice, recording what the control writes. */
@@ -108,19 +157,19 @@ function model(choice: LiqLevelSettings): LevelsModel & { writes: Partial<LiqLev
   return { writes, get: () => c, set: change => { writes.push(change); c = readLiqLevels({ ...c, ...change }); for (const l of listeners) l(); }, subscribe: l => { listeners.add(l); return () => { listeners.delete(l); }; }, member: () => true };
 }
 
-test('the levels control reaches all three by turning on +PnL and −PnL under Traders (the column builder); each shows on and the live line names the three', () => {
+test('the levels control reaches all three by turning on +PnL and −PnL under Profiles; each shows on and the live line names the three', () => {
   assert.deepEqual(pressSplit(readLiqLevels({ liq: false, stops: false, takes: true }), 'cohorts', true), { change: { split: 'cohorts', liq: true } });
   const done = new FakePage().install();
   try {
     const m = model(readLiqLevels({ liq: true, stops: true }));
     const c = createLevelsControl(m, { locked: () => {} });
-    const root = c.root as unknown as FakeElement, groups = (): FakeElement[] => root.querySelectorAll('.lv-who .lv-radio');
+    const root = c.root as unknown as FakeElement, groups = (): FakeElement[] => root.querySelectorAll('.lv-cell[data-surface="profiles"]');
     assert.equal(root.querySelector('.lv-split'), null, 'no Split list since 2026-12-03');
     groups()[1]!.click();
-    assert.deepEqual(m.writes.at(-1), { split: 'groups', apart: false });
+    assert.deepEqual(m.writes.at(-1), { split: 'groups', apart: false, laneGroups: ['all'] });
     groups()[2]!.click();
-    assert.deepEqual(m.writes.at(-1), { split: 'cohorts', apart: false });
-    assert.deepEqual(groups().map(r => r.getAttribute('aria-pressed')), ['true', 'true', 'true']);
+    assert.deepEqual(m.writes.at(-1), { split: 'cohorts', apart: false, laneGroups: ['all'] });
+    assert.deepEqual(groups().map(r => r.getAttribute('aria-checked')), ['true', 'true', 'true']);
     assert.equal(root.querySelector('.lv-sum')!.textContent, 'Everyone | +PnL | −PnL · Curve: Liq + stops · All three columns on one dollar scale');
     c.destroy();
     // From the Liq tab or a narrow map (one series): what is drawn, and why.

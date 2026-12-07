@@ -31,8 +31,8 @@ import { activeIds, emptyScopeMessage, heatmapSourceOf, kindOf, type Kind } from
 import { venueOfInstrument } from '../cvd/families.ts';
 import { fitText, wrapText } from '../text-fit.ts';
 import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
-import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, laneRows, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, seamStats, standingBelow, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type LaneRows, type LiqLevels, type LiqRow, type LiqSet, type LiqStanding } from '../liq-levels.ts';
-import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type Rect, type Sub, type SubScale } from '../liq-split.ts';
+import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, seamStats, standingBelow, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type Lane, type LiqLevels, type LiqRow, type LiqSet, type LiqStanding } from '../liq-levels.ts';
+import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
 import { bubbleHidden, bubbleRadius, printPriceLines, topPrints, type Print } from '../prints.ts';
 import { periodRowLines, saidNet, tradedFigures, tradedLines, tradedNetLine, tradedRowAt, tradedRowsHeld, type TradedRows } from '../traded.ts';
@@ -61,12 +61,12 @@ import { toast } from '../toast.ts';
 import { blockMsOf, editScope, withEdits } from '../tpo/settings.ts';
 import { currentCoin, scaledUsd } from '../coin.ts';
 import { liqLevelsUrl, traderSplit } from '../liq-url.ts';
-import { curveOf, groupName, heldBack, kindName, levelsDescription, liveAsk, liveSplit, liveView, lockedNote, narrowView, ownTakes, pairApart, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
+import { compareLocked, curveOf, groupName, heldBack, kindName, laneGroupsOf, levelsDescription, liveAsk, liveLaneSplit, liveLaneView, liveSplit, liveView, lockedChoice, lockedNote, narrowView, ownTakes, pairApart, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
 import { apartTitles, columnNotes, columnTitles, liqWhy, narrowFor, ordersAbsent, pairDescription, pairName, snapshotGap, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
 import { levelsOrderSide } from '../order-side.ts';
 import { edgeLabel, momentSlab, ribbonRuns, ringPrices, type RibbonColumn, type ZoneSide } from '../depth-zone.ts';
 import { mirrorSplits, readingTexts, setBoxLines, stripeBoxLines } from '../liq-box.ts';
-import { layNote, paintStripe, stripeNote, stripeStands, type LaneCaption, type StripeHeld, type StripePainted } from '../liq-stripe.ts';
+import { layNote, noStripeHeld, paintStripe, stripeNote, stripeStands, type LaneCaption, type StripeHeld, type StripePainted } from '../liq-stripe.ts';
 import { toggleLevels } from '../levels-control.ts';
 import { linesToAsk } from '../sizes.ts';
 import { MAX_COUNT, chartKinds, linesCount, linesSource, profileAnchorOf, resolveZone, type LineKind, type TradedSettings } from '../traded/settings.ts';
@@ -334,11 +334,17 @@ export const drawnSplit = (state: AppState): LiqPair | null => {
 /** Whether the liquidation column is drawn split this frame (two sub-columns or more): a split chosen and drawn, and room for it. */
 export const liqSplitDrawn = (state: AppState): boolean => drawnSplit(state) !== null;
 /**
- * Whether the stripe has room for a split's two lanes of Everyone | Profitable (`stripePlan`): where the column is drawn split, and on a
- * desktop map whose liquidation column is switched off (no column falls back there, and Liquidations | Stops draws its two lanes too). Too
- * narrow to split and on a compact map: one lane, everyone's, as the column falls back to.
+ * What the stripe's lanes draw on a stripe `width` px wide (0: a compact map, one lane) for these settings: the groups chosen for the lanes
+ * (`laneChoice`: the profiles', or others; none at all where they are switched off), as a split (`pair`) or one group's. A phone's map follows
+ * its Liq tab's buttons, which choose one set for both. `view` is the source's own (`liveView`).
  */
-export const stripeSplitRoom = (state: AppState): boolean => liqSplitDrawn(state) || (!COMPACT && !state.liqLevels.column);
+export function stripeLanesOf(state: AppState, view: LiqView, width: number): { plan: StripePlan; pair: LiqPair | null } {
+  const s = state.liqLevels, apart = !isPhone() && s.laneGroups !== undefined;
+  if (apart && !s.laneGroups?.length) return { plan: { lanes: [], takes: null, takesWhose: null, standalone: false }, pair: null };
+  if (!apart) { const pair = liveSplit(s); return { plan: stripePlan(pair, width), pair }; }
+  const pair = liveLaneSplit(s), alone = pair ? null : liveLaneView(s);
+  return { plan: stripePlan(pair, width, { alone: alone && viewKey(alone) !== viewKey(view) ? alone : null, takesGroup: view.group }), pair };
+}
 /** The width the book profile takes: its column, the strip in a compact map beside the liquidation column (`PROFILE_STRIP_W`), or 0. */
 export function profileColumnW(state: AppState): number { return !state.show.profile ? 0 : COMPACT && liqColumnShown(state) ? PROFILE_STRIP_W : PROFILE_W; }
 /**
@@ -424,7 +430,7 @@ export class HeatPane {
   /** Where this frame's note under the legend (Liquidation levels') stands, laid out before the stripe's captions so they keep clear of it. */
   #liqNoteBox: { x0: number; x1: number; top: number; bottom: number } | null = null;
   /** Each lane of the stripe's rows in view as last painted (the levels', the take profits', a split's right set's), kept by their keys (liq-stripe.ts). */
-  readonly #liqHeld: StripeHeld = { levels: null, takes: null, right: null };
+  readonly #liqHeld: StripeHeld = noStripeHeld();
   /** The wide liquidation column as last drawn with its curves (its left and width, the curves' width, their dollars at full width), for `#paintLiqReadout`. */
   #liqScale: { x0: number; W: number; width: number; maxCum: number } | null = null;
   /** The set the unsplit column drew this frame (the page's one series, or the sum a split too narrow falls back to), for the pointer's reading. */
@@ -602,13 +608,8 @@ export class HeatPane {
   #liqKindFit = '';
   /** Whether the button had no room for the group it shows (it then says the kind alone, and the group is a line of the heading: `columnNotes`). */
   #liqKindGroupOff = false;
-  /** Where the stripe's lanes were painted this frame (`paintStripe`), with the group each lane's reading names, for the hover box; or null. */
-  #liqLanes: StripePainted['lanes'] = null;
-  /**
-   * A split's right lane as painted this frame (the stops of the chosen traders, or the profitable traders' levels), with the right set it was
-   * painted from (its rows in `#liqHeld.right`, kept by that set's key) and the group its reading names, for the hover box.
-   */
-  #liqRightLane: StripePainted['right'] = null;
+  /** The stripe's lanes as painted this frame (`paintStripe`: each with its set, its rows and the group its reading names), for the hover box; or null. */
+  #liqLanes: StripePainted | null = null;
   #palette = PALETTES.light!;
   /** The heading lines' inks (map-top.ts `roleInk`): the palette's text and muted colours and its caution words colour. */
   #inks(): { text: string; muted: string; caution: string } { const p = this.#palette; return { text: p.text, muted: p.muted, caution: cautionInk(p) }; }
@@ -1152,10 +1153,24 @@ export class HeatPane {
     // With little recorded depth, frame the recorded window so the heatmap is visible rather than a sliver.
     const since = this.hub.recordedSince;
     if (since > 0 && now - since < span * 0.7) span = Math.max(75 * 60_000, (now - since) * 1.35);
-    this.#liveMargin = span * 0.08;
+    this.#liveMargin = span * this.#liveShare();
     this.view.set({ t0: now + this.#liveMargin - span, t1: now + this.#liveMargin, p0: prices.p0, p1: prices.p1 });
     this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.store.set({ followLive: true });
     this.#rasteredKey = ''; this.onView(); this.invalidate();
+  }
+
+  /** How many lanes of levels the choice asks for right of the live edge (1 where it compares nothing, or none are drawn). */
+  #lanesAsked(state: AppState): number {
+    const s = state.liqLevels;
+    if (!s.on || COMPACT || isPhone() || currentCoin().coin !== 'BTC') return 1;
+    const groups = laneGroupsOf(lockedChoice(s, compareLocked())).length;
+    return plusOn() ? Math.max(1, groups) : 1;
+  }
+  #lanesSeen = 0;
+  /** The share of the map a recentre leaves right of the live edge: 8 %, or the room several lanes of levels need to be read (44 px each), a quarter at most. */
+  #liveShare(): number {
+    const lanes = replaying() ? 1 : this.#lanesAsked(this.store.state);
+    return lanes > 1 && this.plotW > 0 ? Math.max(0.08, Math.min(0.25, lanes * 44 / this.plotW)) : 0.08;
   }
 
   /**
@@ -1167,7 +1182,7 @@ export class HeatPane {
     const v = this.view;
     if (!(v.t1 > v.t0)) { this.fit(); return; }
     const span = v.t1 - v.t0, pSpan = v.p1 - v.p0, now = pageNow(), mark = this.#displayState().mark.price, mid = mark > 0 ? mark : (v.p0 + v.p1) / 2;
-    this.#liveMargin = span * 0.08;
+    this.#liveMargin = span * this.#liveShare();
     v.set({ t0: now + this.#liveMargin - span, t1: now + this.#liveMargin, p0: mid - pSpan / 2, p1: mid + pSpan / 2 });
     this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.store.set({ followLive: true });
     this.#rasteredKey = ''; this.onView(); this.invalidate();
@@ -1364,6 +1379,10 @@ export class HeatPane {
     const state = this.#displayState();
     if (this.#paneW <= 1 || this.#h <= 1) return;
     if (!(this.view.t1 > this.view.t0) && (state.candles.length || state.mark.price)) this.fit();
+    // More lanes of levels chosen: the live edge moves left to make room for them (`#liveShare`), once, as a recentre would put it.
+    const lanes = this.#lanesAsked(state);
+    if (lanes > this.#lanesSeen && this.#lanesSeen > 0 && state.followLive && !held && !replaying()) this.#liveMargin = Math.max(this.#liveMargin, (this.view.t1 - this.view.t0) * this.#liveShare());
+    this.#lanesSeen = lanes;
     if (state.followLive && this.view.t1 > this.view.t0) {
       if (held) this.#liveMargin = this.view.t1 - pageNow();
       else {
@@ -2597,7 +2616,7 @@ export class HeatPane {
   #paintLiquidationLevels(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     const src = this.hub.liqLevels, p = this.#palette, v = this.view, view = liveView(state.liqLevels);
     // Nothing drawn answers the pointer until this frame draws it again (another coin, a replay: neither lane stands).
-    this.#liqLanes = null; this.#liqRightLane = null; this.#liqNoteBox = null;
+    this.#liqLanes = null; this.#liqNoteBox = null;
     const ask = liveAsk(state.liqLevels);
     src.ensure(currentCoin(), () => this.invalidate(), ask.view, ask.right, ask.also, ask.warm);
     // They are on unless switched off, so where they cannot be (no address, another coin, a replay) the map says nothing: the button's panel
@@ -2605,11 +2624,11 @@ export class HeatPane {
     if (src.state === 'off' || src.state === 'other-coin' || replaying()) return;
     src.observe(this.#dollarPrice(state));
     // Under a split of liquidations beside stops the stripe draws both (a lane each), so the note says both, and when their orders stood.
-    // Everyone beside the profitable traders draws a lane each where the stripe has room for them (`stripeSplitRoom`), else everyone's alone.
-    // Under side by side the stripe draws the groups added up (`whole`, 2026-12-03): it has no room for each group's two lanes.
-    const chosen = liveSplit(state.liqLevels), pair = chosen?.whole ?? chosen, plan = stripePlan(pair, stripeSplitRoom(state));
+    // A split of traders draws a lane a group where the stripe has room for them (`laneViews`; a compact map one), from the groups chosen for
+    // the lanes, the profiles' own or others (`stripeLanesOf`).
+    const x0 = this.#liqStripeLeft(pw), { plan, pair } = stripeLanesOf(state, view, COMPACT ? 0 : pw - x0);
     let note = stripeNote(src, view, pair, plan);
-    const stands = stripeStands(src, plan, pair);
+    const stands = !!plan.lanes.length && stripeStands(src, plan);
     if (stands && src.candlesLate()) note = `${note} · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}`;
     // The note's lines first, so the captions keep clear of them: on a narrow map what it says last (stops as of, the take profits, the other
     // group's times) goes to the next line, cut only where a short map leaves no room for another: the parts are whole phrases (`noteLines`).
@@ -2624,12 +2643,12 @@ export class HeatPane {
     this.#liqNoteBox = { x0: 8, x1: 8 + Math.max(0, ...lines.map(measure)), top, bottom: top + 13 * lines.length };
     if (stands) {
       // What was painted is all that answers the pointer and all that is captioned (liq-stripe.ts `paintStripe`).
-      const painted = paintStripe(ctx, { src, plan, pair, x0: this.#liqStripeLeft(pw), pw, ph, view: v, colors: p, held: this.#liqHeld, takesInColumn: !state.takesLane && this.#takesInColumn(state) });
+      const painted = paintStripe(ctx, { src, plan, x0, pw, ph, view: v, colors: p, held: this.#liqHeld, takesInColumn: !state.takesLane && this.#takesInColumn(state), shared: state.liqLevels.laneStrength === 'shared' });
       if (painted) {
-        this.#liqLanes = painted.lanes; this.#liqRightLane = painted.right;
+        this.#liqLanes = painted;
         if (painted.captions) this.#placeLiqCaptions(ctx, painted.captions, pw);
         // The corner tools end left of the stripe and of its lanes' titles (`#fitCorner`).
-        const lanes = [painted.lanes?.takes, painted.lanes?.levels, painted.right?.lane].filter((l): l is { x0: number; x1: number } => !!l);
+        const lanes = [...(painted.takes ? [painted.takes.lane] : []), ...painted.lanes.map(l => l.lane)];
         // Pinned plates stand under the corner tools, not beside them: only the lanes move the tools.
         if (lanes.length) this.#laneEdge = Math.min(...lanes.map(l => l.x0), ...(this.#liqPinned ? [] : this.#liqPlates ?? []).map(pl => pl.x));
       }
@@ -2656,7 +2675,8 @@ export class HeatPane {
     const wide = (font: string, words: string): number => { ctx.font = font; return ctx.measureText(words).width; };
     // A phone or a narrow plot pins them to the plot's right edge, in the lanes' order (`pinnedCaptions`, placed in `#paintLiqPlates`): the
     // lanes start at the live edge, and plates that followed them slid and jumped with every pan (Karl, 2026-11-29).
-    this.#liqPinned = narrow || isPhone();
+    // So do three lanes or more too narrow for their plates: stacked over the lanes, they would no longer say which is whose.
+    this.#liqPinned = narrow || isPhone() || (items.filter(item => item.words && !item.dashed).length > 2 && items.some(item => SAMPLE + wide(title, item.words) + 12 > item.lane.x1 - item.lane.x0));
     // The take profits' plate goes first where not every plate has room (rank 1): the split's own lanes keep theirs.
     this.#liqPlates = items.map(item => {
       // A title's plate is as wide as its title; the out-of-date line under the titles is a plate of its own (`#paintLiqPlates`).
@@ -2722,11 +2742,6 @@ export class HeatPane {
   /** Where the liquidation stripe begins: the live edge (the plot's left edge when that is off to the left). */
   #liqStripeLeft(pw: number): number { return Math.max(0, Math.round(this.view.xOf(pageNow(), pw))); }
 
-  /** The rows in view with their colour scale, as drawn; grouped again only when the levels, what price has taken or the rows on screen change (`laneRows`). */
-  #liqRowsDrawn(levels: LiqLevels, ph: number): LaneRows { return this.#liqHeld.levels = laneRows(this.hub.liqLevels, 'levels', levels, this.view, ph, this.#liqHeld.levels); }
-  /** The same for the take profits' lane (their own colour scale). */
-  #liqTakeRowsDrawn(levels: LiqLevels, ph: number): LaneRows { return this.#liqHeld.takes = laneRows(this.hub.liqLevels, 'takes', levels, this.view, ph, this.#liqHeld.takes); }
-
   /** The chart's price when it is in dollars (a dollar or a dollar stablecoin), else NaN: Liquidation levels compare it with Hyperliquid's. */
   #dollarPrice(state: AppState): number { return dollarPriceOf(state); }
 
@@ -2737,22 +2752,17 @@ export class HeatPane {
   }
 
   /**
-   * What a level under the pointer holds, for the hover box: only on the stripe, on a row strong enough to be drawn there (the levels' lane,
-   * the take profits' by the live edge, or a split's right lane, which stands on its own set); what the box says is `stripeBoxLines`'s, with
-   * the lane's group where the plan names one (everyone beside the profitable traders).
+   * What a level under the pointer holds, for the hover box: only on the stripe, on a row strong enough to be drawn there, from the lane under
+   * the pointer as painted (its set, its rows and the group its reading names, or the take profits' by the live edge); measured from the chart's
+   * price, else Hyperliquid's as the set's own levels last saw it.
    */
-  #liquidationLines(state: AppState, x: number, y: number, pw: number, ph: number, touch: boolean): InfoLine[] {
-    const src = this.hub.liqLevels, lanes = this.#liqLanes, v = this.view, right = this.#liqRightLane;
-    if (replaying()) return [];
-    const held = this.#liqHeld.right;
-    if (right && held && x >= right.lane.x0 && x < right.lane.x1) return this.#laneLines(state, right.set, held, y, ph, touch, right.whose);
-    // A levels' lane painted from a set of its own (the profitable traders beside everyone else) reads that set and its rows, as the right lane does.
-    const leftHeld = this.#liqHeld.levels;
-    if (lanes?.set && leftHeld && x >= lanes.levels.x0 && x < lanes.levels.x1) return this.#laneLines(state, lanes.set, leftHeld, y, ph, touch, lanes.whose);
-    if (!lanes || src.state !== 'ready') return [];
-    const inTakes = !!lanes.takes && x >= lanes.takes.x0 && x < lanes.takes.x1, levels = inTakes ? src.takes : x >= lanes.levels.x0 && x < lanes.levels.x1 ? src.levels : null;
-    if (!levels) return [];
-    const { rows, heat } = inTakes ? this.#liqTakeRowsDrawn(levels, ph) : this.#liqRowsDrawn(levels, ph), slop = touch ? 6 : 2;
+  #liquidationLines(state: AppState, x: number, y: number, ph: number, touch: boolean): InfoLine[] {
+    const src = this.hub.liqLevels, painted = this.#liqLanes, v = this.view, slop = touch ? 6 : 2;
+    if (replaying() || !painted) return [];
+    const on = (l: { lane: Lane }): boolean => x >= l.lane.x0 && x < l.lane.x1, inTakes = !!painted.takes && on(painted.takes);
+    const lane = inTakes ? painted.takes : painted.lanes.find(on), set = inTakes ? src : painted.lanes.find(on)?.set, levels = inTakes ? src.takes : set?.levels;
+    if (!lane || !set || !levels || set.state !== 'ready') return [];
+    const { rows, heat } = lane.drawn;
     const shown = (r: LiqRow, side: 'long' | 'short'): boolean => r[`${side}Left`] > 0 && heat(r[`${side}Left`]) > 0;
     let row: LiqRow | null = null, best = Infinity;
     for (const r of rows) {
@@ -2762,35 +2772,13 @@ export class HeatPane {
       if (d < best) { best = d; row = r; }
     }
     if (!row) return [];
-    const found = row, kind = levels.kind;
-    // What the box says, in the page's units (app/units.ts): in coins the row, the standing and the parts each bin over its own price.
-    const coins = inCoins(), standing = inTakes ? src.takesStanding() : src.standing(), parts = kind === 'both' ? src.partStandings() : null;
-    const said = coins ? rowInCoins(levels, inTakes ? src.takesTaken() : src.taken(), found) : found;
-    const lines = stripeBoxLines(found, kind, this.#liqPrice(state), standing ? standingSaid(standing, coins) : null, parts ? partsSaid(parts, coins) : null, side => shown(found, side),
-      inTakes ? lanes.takesWhose : lanes.whose, said);
+    const found = row, own = this.#liqPrice(state), price = own > 0 || inTakes ? own : src.lastPriceOf(levels);
+    if (!inTakes) return setBoxLines(found, set, price, side => shown(found, side), lane.whose);
+    // What the box says of the take profits, in the page's units (app/units.ts): in coins the row and the standing each bin over its own price.
+    const coins = inCoins(), standing = src.takesStanding();
+    const lines = stripeBoxLines(found, levels.kind, price, standing ? standingSaid(standing, coins) : null, null, side => shown(found, side), lane.whose, coins ? rowInCoins(levels, src.takesTaken(), found) : found);
     // The profitable traders' orders the view asks for are not on the server: said where a level is read, never drawn from everyone's.
     return src.ordersAbsent() ? [...lines, { text: ordersAbsent(src.view.group), color: 'muted', wrap: true, rule: true }] : lines;
-  }
-
-  /**
-   * What a row of a split's right lane holds under the pointer, for the hover box, from its own set and the rows drawn of it (as
-   * `#liquidationLines` reads the levels' lane), its group named where `whose` gives one; measured from the price the levels' lane uses, else
-   * (no left levels held) Hyperliquid's as the set's own levels last saw it.
-   */
-  #laneLines(state: AppState, set: LiqSet, drawn: LaneRows, y: number, ph: number, touch: boolean, whose: string | null = null): InfoLine[] {
-    const levels = set.levels, v = this.view, slop = touch ? 6 : 2;
-    if (!levels || set.state !== 'ready') return [];
-    const shown = (r: LiqRow, side: 'long' | 'short'): boolean => r[`${side}Left`] > 0 && drawn.heat(r[`${side}Left`]) > 0;
-    let row: LiqRow | null = null, best = Infinity;
-    for (const r of drawn.rows) {
-      const top = v.yOf(r.p1, ph), bottom = v.yOf(r.p0, ph);
-      if (y < top - slop || y > bottom + slop || !(shown(r, 'long') || shown(r, 'short'))) continue;
-      const d = Math.abs(y - (top + bottom) / 2);
-      if (d < best) { best = d; row = r; }
-    }
-    if (!row) return [];
-    const found = row, at = this.#liqPrice(state);
-    return setBoxLines(found, set, at > 0 ? at : this.hub.liqLevels.lastPriceOf(levels), side => shown(found, side), whose);
   }
 
   #paintLayers(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
@@ -5283,7 +5271,7 @@ export class HeatPane {
     } else if (ownY && here) {
       // The price and the book there, then what the scripts on the map draw at that candle.
       const scripted = this.scriptHover(hv.t, y, touch);
-      const liquidation = state.liqLevels.on ? this.#liquidationLines(state, x, y, pw, ph, touch) : [];
+      const liquidation = state.liqLevels.on ? this.#liquidationLines(state, x, y, ph, touch) : [];
       if (state.layer === 'liquidity' || liquidation.length || scripted.length) {
         const lines: InfoLine[] = [{ label: t('Price'), text: fmtPrice(hv.price!) }];
         if (state.layer === 'liquidity') {

@@ -73,12 +73,13 @@ test('its words: named from the groups\' own names, each column captioned by its
 
 test('the stripe under +PnL | −PnL: a lane for each group with room, everyone\'s take profits by the live edge, everyone\'s levels in one lane without room', () => {
   const pair = splitPair(pnl({ takes: true }), true)!;
-  assert.deepEqual(stripePlan(pair, true), { two: true, captions: ['Liq + stops · +PnL', 'Liq + stops · −PnL'], takes: 'Take profits · Everyone', whose: ['+PnL', '−PnL'], takesWhose: 'Everyone', standalone: true });
-  assert.deepEqual(stripePlan(pair, false), { two: false, captions: ['Liq + stops · Everyone'], takes: 'Take profits · Everyone', whose: [null, null], takesWhose: null, standalone: false });
+  const two = stripePlan(pair, 300), one = stripePlan(pair, 0), captions = (p: typeof two): string[] => p.lanes.map(l => l.caption);
+  assert.deepEqual([captions(two), two.lanes.map(l => l.whose), two.takes, two.takesWhose, two.standalone], [['Liq + stops · +PnL', 'Liq + stops · −PnL'], ['+PnL', '−PnL'], 'Take profits · Everyone', 'Everyone', true]);
+  assert.deepEqual([captions(one), one.lanes[0]!.whose, one.takes, one.standalone], [['Liq + stops · Everyone'], null, 'Take profits · Everyone', false]);
   // Everyone | +PnL as it was.
   const groups = splitPair(readLiqLevels({ liq: true, stops: true, takes: true, split: 'groups' }), true)!;
-  assert.deepEqual(stripePlan(groups, true).captions, ['Liq + stops · Everyone', 'Liq + stops · +PnL']);
-  assert.equal(stripePlan(groups, true).takes, 'Take profits · Everyone');
+  assert.deepEqual(captions(stripePlan(groups, 300)), ['Liq + stops · Everyone', 'Liq + stops · +PnL']);
+  assert.equal(stripePlan(groups, 300).takes, 'Take profits · Everyone');
 });
 
 test('a column\'s largest row is its own levels\' alone: its take profits are a dashed curve on a scale of their own (2026-11-30), never in LEVEL MAX', () => {
@@ -93,7 +94,7 @@ function model(choice: LiqLevelSettings, member = true): LevelsModel & { writes:
   return { writes, get: () => c, set: change => { writes.push(change); c = readLiqLevels({ ...c, ...change }); for (const l of listeners) l(); }, subscribe: l => { listeners.add(l); return () => { listeners.delete(l); }; }, member: () => member };
 }
 
-test('the levels control: +PnL | −PnL by turning on +PnL and −PnL and Everyone off under Traders (the column builder); each column\'s group shows on, and one left is that group alone; an opener that draws one series says so', () => {
+test('the levels control: +PnL | −PnL by turning on +PnL and −PnL and Everyone off under Profiles; each column\'s group shows on, and one left is that group alone; an opener that draws one series says so', () => {
   assert.deepEqual(pressSplit(readLiqLevels({ liq: false, stops: false, takes: true }), 'pnl', true), { change: { split: 'pnl', liq: true } }, 'liquidations come on, as for Everyone | +PnL');
   assert.deepEqual(pressSplit(pnl(), 'pnl', false), 'plus');
   assert.deepEqual(pressGroup(pnl(), 'profitable', true), { change: { group: 'profitable', split: 'none', apart: false } });
@@ -101,14 +102,14 @@ test('the levels control: +PnL | −PnL by turning on +PnL and −PnL and Everyo
   try {
     const m = model(readLiqLevels({ liq: true, stops: true, takes: false, group: 'all' }));
     const c = createLevelsControl(m, { locked: () => { throw new Error('no lock for a member'); } });
-    const root = c.root as unknown as FakeElement, groups = (): FakeElement[] => root.querySelectorAll('.lv-who .lv-radio');
+    const root = c.root as unknown as FakeElement, groups = (): FakeElement[] => root.querySelectorAll('.lv-cell[data-surface="profiles"]');
     assert.deepEqual(groups().map(r => r.dataset.group), ['all', 'profitable', 'losing']);
     groups()[1]!.click(); groups()[2]!.click(); groups()[0]!.click();
-    assert.deepEqual(m.writes.slice(-3), [{ split: 'groups', apart: false }, { split: 'cohorts', apart: false }, { split: 'pnl', apart: false }]);
-    assert.deepEqual(groups().map(r => r.getAttribute('aria-pressed')), ['false', 'true', 'true'], 'each column\'s group shows on');
+    assert.deepEqual(m.writes.slice(-3), ['groups', 'cohorts', 'pnl'].map(split => ({ split, apart: false, laneGroups: ['all'] })));
+    assert.deepEqual(groups().map(r => r.getAttribute('aria-checked')), ['false', 'true', 'true'], 'each column\'s group shows on');
     assert.equal(root.querySelector('.lv-sum')!.textContent, 'Left: +PnL · Right: −PnL · Curve: Liq + stops · Both columns on one dollar scale', 'and their one scale, which the map\'s heading no longer says (2026-12-03)');
     groups()[1]!.click();
-    assert.deepEqual(m.writes.at(-1), { group: 'losing', split: 'none', apart: false }, 'one group left: that group alone');
+    assert.deepEqual(m.writes.at(-1), { group: 'losing', split: 'none', apart: false, laneGroups: ['all'] }, 'one group left: that group alone');
     c.destroy();
     // Opened from the first Depth pane (one series whatever the split): the live line says what it draws, the note why.
     const d = model(pnl());
@@ -185,9 +186,7 @@ test('the painters take the left column from its own set and each column\'s take
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8'), stripe = fs.readFileSync('src/app/liq-stripe.ts', 'utf8'), tab = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8');
   assert.match(heat, /const sets: \(LiqSet \| null\)\[\] = cols\.map\(col => \{ const key = viewKey\(col\); return key === own \? src : key === rightKey \? right : src\.setOf\(col\); \}\);/);
   assert.match(heat, /const runs = scaleRuns\(pair\), own = ownScalesOf\(profs\)/);
-  assert.match(stripe, /const leftLaneSet = \(src: LiqLevelsSource, plan: StripePlan, pair: LiqPair \| null\): LiqSet => plan\.two && pair \? leftSet\(src, pair\) : src;/);
-  assert.match(stripe, /painted\.lanes = \{ levels: lanes\.levels, takes: lanes\.takes, whose: plan\.whose\[0\], takesWhose: plan\.takesWhose, set: own \? null : left \};/);
-  assert.match(heat, /const stands = stripeStands\(src, plan, pair\);/);
+  assert.match(stripe, /return !view \|\| key === viewKey\(src\.view\) \? src : right && key === viewKey\(right\.view\) \? right : src\.setOf\(view\);/);
   // The phone's columns (2026-11-29): each column's set its own (`#setOf`), its own take profits beside it, one dollar scale across the columns
   // with a small column drawn larger by a round factor its badge says (`magnifier`).
   assert.match(tab, /const set = this\.#setOf\(view, right\), why = whyOf\(set\), s = why \? null : set\.standing\(\), takes = takesBeside\(view\);/);

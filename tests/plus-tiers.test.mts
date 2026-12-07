@@ -585,7 +585,7 @@ test('the comparison lock: comparing groups carries the Plus mark and changes no
     const line = root.querySelector('.lv-plus-line')!, link = root.querySelector('.lv-plus-link')!;
     assert.equal(compare.hidden, false); assert.equal(compare.querySelector('.lv-lock')!.hidden, false, 'the Plus mark');
     assert.match(compare.getAttribute('aria-label') ?? '', /, Plus required$/);
-    assert.ok(!who.classList.contains('lv-pick')); assert.equal(who.getAttribute('role'), 'radiogroup', 'one group at a time');
+    assert.equal(who.hidden, false); assert.equal(root.querySelector('.lv-grid')!.hidden, true); assert.equal(who.getAttribute('role'), 'radiogroup', 'one group at a time');
     for (const k of ['added', 'apart']) assert.equal(root.querySelector(`[data-side="${k}"] .lv-lock`)?.hidden ?? true, true, `${k}: no mark`);
     assert.equal(line.hidden, true, 'nothing said before a press');
     compare.click();
@@ -603,9 +603,9 @@ test('the comparison lock: comparing groups carries the Plus mark and changes no
     // Unlocked (ent >= 10, or off the tiers): no comparing button; Traders takes several groups.
     const u = model(choice({}), false), uc = createLevelsControl(u, { locked: () => { throw new Error('no lock'); } });
     const uroot = uc.root as unknown as FakeElement;
-    assert.equal(uroot.querySelector('.lv-compare')!.hidden, true); assert.ok(uroot.querySelector('.lv-who')!.classList.contains('lv-pick'));
-    uroot.querySelector('.lv-radio[data-group="losing"]')!.click();
-    assert.deepEqual(u.writes.at(-1), { split: 'groupsLosing', apart: false });
+    assert.equal(uroot.querySelector('.lv-compare')!.hidden, true); assert.equal(uroot.querySelector('.lv-grid')!.hidden, false);
+    uroot.querySelector('.lv-cell[data-group="losing"][data-surface="lanes"]')!.click();
+    assert.deepEqual(u.writes.at(-1), { laneGroups: ['all', 'losing'] });
     uc.destroy();
   } finally { done(); }
 });

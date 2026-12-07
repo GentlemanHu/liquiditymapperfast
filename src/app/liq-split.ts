@@ -4,8 +4,9 @@
  * (panes/heat-pane.ts, panes/liq-pane.ts) only call what the tests hold.
  */
 import { LANE_MIN_W, type Lane } from './liq-levels.ts';
-import { columnOnly, curveOf, groupName, kindName, narrowView, pairApart, sharedScale, type LiqPair, type LiqView } from './liq-view.ts';
-import { takesOf } from './liq-words.ts';
+import { curveOf, groupName, kindName, narrowView, pairApart, sharedScale, type LiqPair, type LiqView } from './liq-view.ts';
+import { shortKindName, takesOf } from './liq-words.ts';
+import type { LiqGroup } from './liq-url.ts';
 import { wrapText } from './text-fit.ts';
 
 /**
@@ -87,62 +88,82 @@ export function scalesOfRuns(scales: readonly SubScale[], runs: readonly (readon
 }
 
 /**
- * The stripe's lanes under a split drawn as two lanes (`stripePlan`), between the live edge `x0` and the plot's right edge: the take profits'
- * lane by the live edge where they show (three tenths of the stripe), then the left column's set, then the right column's beside the column,
- * 2 px apart, in the column's order (liquidations then stops, or everyone's then the profitable traders'). Every lane given is at least
- * `LANE_MIN_W` wide: on a thin stripe the take profits' lane narrows so the two lanes of levels keep that, and goes where it cannot keep it
- * itself (Sol, review 2026-11-19: at 9 and 10 px a lane of 1 px was captioned and answered the pointer, unpainted). Two lanes of levels need
- * `2 * LANE_MIN_W + 2` px, which every stripe the map draws has (it draws from 9 px); with less, the left lane takes the stripe alone.
+ * The stripe's lanes under a split (`stripePlan`), between the live edge `x0` and the plot's right edge: the take profits' lane by the live
+ * edge where they show (three tenths of the stripe), then `n` lanes of levels in the column's order, as wide as each other (the last takes
+ * what is left), 2 px apart, or 4 px from three wide ones on. Every lane given is at least `LANE_MIN_W` wide: on a thin stripe the take
+ * profits' lane narrows so the lanes of levels keep that, and goes where it cannot keep it itself (Sol, review 2026-11-19: at 9 and 10 px a
+ * lane of 1 px was captioned and answered the pointer, unpainted); with less than that the first lane takes the stripe alone.
  */
-export function splitLanes(x0: number, right: number, takes: boolean): { takes: Lane | null; left: Lane; right: Lane | null } {
-  const w = Math.max(0, right - x0), two = 2 * LANE_MIN_W + 2;
-  if (w < two) return { takes: null, left: { x0, x1: Math.max(x0, right) }, right: null };
-  const tw = takes ? Math.min(w >= 30 ? Math.round(w * 0.3) : Math.floor(w / 3), w - 2 - two) : 0, keep = takes && tw >= LANE_MIN_W;
-  const t = keep ? { x0, x1: x0 + tw } : null, from = keep ? x0 + tw + 2 : x0, half = Math.floor((right - from - 2) / 2);
-  return { takes: t, left: { x0: from, x1: from + half }, right: { x0: from + half + 2, x1: right } };
+export function splitLanes(x0: number, right: number, takes: boolean, n = 2): { takes: Lane | null; lanes: Lane[] } {
+  const w = Math.max(0, right - x0), least = n * LANE_MIN_W + 2 * (n - 1);
+  if (w < least) return { takes: null, lanes: [{ x0, x1: Math.max(x0, right) }] };
+  const tw = takes ? Math.min(w >= 30 ? Math.round(w * 0.3) : Math.floor(w / 3), w - 2 - least) : 0, keep = takes && tw >= LANE_MIN_W;
+  const from = keep ? x0 + tw + 2 : x0, gap = n > 2 && right - from >= n * 24 ? 4 : 2, each = Math.floor((right - from - gap * (n - 1)) / n);
+  return { takes: keep ? { x0, x1: x0 + tw } : null, lanes: Array.from({ length: n }, (_, i) => ({ x0: from + i * (each + gap), x1: i === n - 1 ? right : from + i * (each + gap) + each })) };
 }
 
+/** The least width (px) of a lane among three or more groups', and of one of a group's two under side by side: with less, fewer lanes are drawn. */
+export const GROUP_LANE_W = 10;
+export const PAIR_LANE_W = 40;
 /**
- * What the stripe draws for a split (`pair`, null for none), where `drawn` says the stripe has room for two lanes of Everyone | Profitable
- * this frame (`stripeSplitRoom` in panes/heat-pane.ts: the column drawn split, or a desktop map with the column off): one lane of levels or
- * two, each lane's caption, the group its reading names, and the take profits' caption.
+ * The views a split's lanes draw on a stripe `width` px wide, left to right (2026-12-07; Karl: all three groups chosen drew three profiles
+ * and one lane). Liquidations beside stops: the two, whatever the width. A split of traders: a lane a group, as the column's; under side by
+ * side each group's liquidations and stops a lane each where every one has `PAIR_LANE_W`, else the groups added up. Two groups have their
+ * lanes whatever the width; all three where each has `GROUP_LANE_W`, else the two parts everyone is made of, else everyone's alone. No width
+ * (a compact map): everyone's alone.
+ */
+export function laneViews(pair: LiqPair, width: number): LiqView[] {
+  if (pair.split === 'kinds') return pair.cols;
+  const fits = (n: number, each: number): boolean => width >= n * each + 2 * (n - 1), cols = (pair.whole ?? pair).cols;
+  if (!(width > 0)) return [narrowView(pair)];
+  if (pair.whole && fits(pair.cols.length, PAIR_LANE_W)) return pair.cols;
+  if (cols.length === 2 || fits(cols.length, GROUP_LANE_W)) return cols;
+  const parts = cols.filter(v => v.group !== 'all');
+  return fits(parts.length, GROUP_LANE_W) ? parts : [narrowView(pair)];
+}
+
+/** One lane of levels: what it draws (null: the source's own one series), its caption ('' for none) and the group its reading names, or null. */
+export interface StripeLane { view: LiqView | null; caption: string; whose: string | null }
+/**
+ * What the stripe draws for a split (`pair`, null for none) on a stripe `width` px wide (0 on a compact map): its lanes of levels
+ * (`laneViews`), each with its caption and the group its reading names, and the take profits' caption.
  * - Liquidations beside stops: two lanes wherever the split is chosen (liquidations, then stops, of the chosen traders), captioned by kind
  *   and, where they are not everyone's, whose; the stops' lane is captioned once it draws, and only beside a drawn left lane.
- * - Everyone beside the profitable traders, with that room (owner, 2026-11-19: one lane there read as a bug): everyone's chosen kinds, then
- *   the profitable traders' from their own files alone, each lane on its own scale (its own rows' colour strength), captioned by what it adds
- *   up and whose ("Liq + stops · Profitable"), each reading naming its group. As the sub-columns do, each stands on its own: the right lane
- *   draws when its set is ready though the left's is not (`standalone`). A lane is captioned only where it is painted (liq-stripe.ts).
- * - Everyone beside the profitable traders without it (a column too narrow to split, a compact map): everyone's in one lane, as the column
- *   falls back to.
- * The take profits stay with the left set: their lane by the live edge, captioned with whose under a split. No split: one lane, and no
- * captions but the take profits' own (`HeatPane.#paintTakesCaption`).
+ * - A split of traders (owner, 2026-11-19: one lane there read as a bug): each group's chosen kinds from its own files, captioned by what it
+ *   adds up and whose ("Liq + stops · +PnL"), by the group alone among three, by group and kind under side by side; each reading names its
+ *   group. As the sub-columns do, each stands on its own: a lane draws when its set is ready though another's is not (`standalone`).
+ * - Without room for lanes: everyone's in one lane.
+ * - No split, lanes chosen apart from the profiles (`alone`, liq-view.ts `laneChoice`): that group's in one lane, captioned, as the column's
+ *   button names another's.
+ * The take profits are the source's own (`takesGroup`), by the live edge, captioned with whose. No split: one lane, and no captions but the
+ * take profits' own.
  */
 export interface StripePlan {
-  /** Two lanes of levels (the left set's, then the right set's), or the left set's alone. */
-  two: boolean;
-  /** Each lane's caption, left first (none without a split). */
-  captions: string[];
+  lanes: StripeLane[];
   /** The take profits' caption under a split, or null (no split). */
   takes: string | null;
-  /** The group each lane's reading names (`stripeBoxLines`' `whose`), left then right, and the take profits'; null names none. */
-  whose: [string | null, string | null];
+  /** The group the take profits' reading names, or null. */
   takesWhose: string | null;
-  /** The right lane draws on its own set's readiness, though the left set has nothing to draw. */
+  /** Each lane draws on its own set's readiness, though the first has nothing to draw. */
   standalone: boolean;
 }
-export function stripePlan(pair: LiqPair | null, drawn: boolean): StripePlan {
-  if (!pair) return { two: false, captions: [], takes: null, whose: [null, null], takesWhose: null, standalone: false };
-  if (pair.split === 'kinds') {
-    const whose = (words: string): string => pair.left.group !== 'all' ? `${words} · ${groupName(pair.left.group)}` : words;
-    return { two: true, captions: [whose(kindName('liq')), whose(kindName('stops'))], takes: takesOf(pair.left.group), whose: [null, null], takesWhose: null, standalone: false };
+export function stripePlan(pair: LiqPair | null, width: number, o: { alone?: LiqView | null; takesGroup?: LiqGroup } = {}): StripePlan {
+  const caption = (v: LiqView): string => `${kindName(curveOf(v))} · ${groupName(v.group)}`;
+  if (!pair) {
+    if (!o.alone) return { lanes: [{ view: null, caption: '', whose: null }], takes: null, takesWhose: null, standalone: false };
+    const group = o.takesGroup ?? o.alone.group;
+    return { lanes: [{ view: o.alone, caption: caption(o.alone), whose: groupName(o.alone.group) }], takes: takesOf(group), takesWhose: groupName(group), standalone: true };
   }
-  // A split of traders: the take profits' lane is the source's own, everyone's (its one series, `narrowView`), under both of them; the one
-  // lane without room draws everyone's levels too (for the profitable traders beside everyone else, the two lanes added up).
-  const caption = (v: LiqView): string => `${kindName(curveOf(v))} · ${groupName(v.group)}`, takes = takesOf('all'), one = narrowView(pair);
-  // Everyone | +PnL | −PnL is drawn in the map's column only (`columnOnly`): the stripe draws everyone's in one lane, as without room.
-  if (!drawn || columnOnly(pair)) return { two: false, captions: [caption(one)], takes, whose: [null, null], takesWhose: null, standalone: false };
-  return { two: true, captions: [caption(pair.left), caption(pair.right)], takes, whose: [groupName(pair.left.group), groupName(pair.right.group)],
-    takesWhose: groupName('all'), standalone: true };
+  if (pair.split === 'kinds') {
+    const whose = (words: string): string => pair.left.group !== 'all' || (o.takesGroup && o.takesGroup !== 'all') ? `${words} · ${groupName(pair.left.group)}` : words;
+    return { lanes: [{ view: pair.left, caption: whose(kindName('liq')), whose: null }, { view: pair.right, caption: whose(kindName('stops')), whose: null }], takes: takesOf(o.takesGroup ?? pair.left.group),
+      takesWhose: null, standalone: false };
+  }
+  // A split of traders: the take profits' lane is the source's own, everyone's (its one series, `narrowView`), whatever groups stand beside it.
+  const views = laneViews(pair, width), group = o.takesGroup ?? 'all', takes = takesOf(group);
+  if (views.length === 1) return { lanes: [{ view: views[0]!, caption: caption(views[0]!), whose: null }], takes, takesWhose: null, standalone: false };
+  const captions = pair.whole && views === pair.cols ? views.map(v => `${groupName(v.group)} · ${shortKindName(curveOf(v))}`) : views.length > 2 || (pair.whole ?? pair).cols.length > 2 ? views.map(v => groupName(v.group)) : views.map(caption);
+  return { lanes: views.map((view, i) => ({ view, caption: captions[i]!, whose: groupName(view.group) })), takes, takesWhose: groupName(group), standalone: true };
 }
 
 /** A rectangle on the plot (px): from `x0` to `x1` across and from `y0` to `y1` down, the far edges outside it. */

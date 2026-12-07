@@ -109,11 +109,11 @@ test('a sub-column\'s why-text never runs past the plot\'s foot under a taller h
 test('the stripe\'s lanes for liquidations beside stops: the take profits by the live edge, then liquidations, then stops beside the column; captions never overlap', () => {
   const lanes = splitLanes(100, 400, true);
   assert.ok(lanes.takes && lanes.takes.x0 === 100 && lanes.takes.x1 === 190, 'three tenths for the take profits');
-  assert.ok(lanes.left.x0 === 192 && lanes.left.x1 <= lanes.right!.x0 - 2 && lanes.right!.x1 === 400, 'liquidations, 2 px, stops to the column');
+  assert.ok(lanes.lanes[0]!.x0 === 192 && lanes.lanes[0]!.x1 <= lanes.lanes[1]!.x0 - 2 && lanes.lanes[1]!.x1 === 400, 'liquidations, 2 px, stops to the column');
   const none = splitLanes(100, 400, false);
-  assert.equal(none.takes, null); assert.equal(none.left.x0, 100); assert.equal(none.right!.x1, 400);
+  assert.equal(none.takes, null); assert.equal(none.lanes[0]!.x0, 100); assert.equal(none.lanes[1]!.x1, 400);
   const narrow = splitLanes(380, 400, true);
-  for (const l of [narrow.takes!, narrow.left, narrow.right!]) assert.ok(l.x1 >= l.x0 && l.x0 >= 380 && l.x1 <= 400, 'never outside the stripe');
+  for (const l of [narrow.takes!, ...narrow.lanes]) assert.ok(l.x1 >= l.x0 && l.x0 >= 380 && l.x1 <= 400, 'never outside the stripe');
   // Three plates where two would overlap: the second goes a row down, the third stays up where it is clear.
   assert.deepEqual(placeCaptions([{ x: 10, w: 80 }, { x: 60, w: 80 }, { x: 200, w: 50 }], [], 6, 15), [6, 23, 6]);
 });
@@ -166,6 +166,8 @@ const groupsOf = (root: FakeElement): FakeElement[] => root.querySelectorAll('.l
 const scalesOf = (root: FakeElement): FakeElement[] => root.querySelectorAll('[data-scale]');
 const sectionOf = (root: FakeElement, inner: string): FakeElement | undefined => root.querySelectorAll('.lv-sec').find(sec => sec.querySelector(inner));
 const checked = (els: FakeElement[]): (string | null)[] => els.map(e => e.getAttribute('aria-checked'));
+/** A member's grid: the groups' boxes under Profiles. */
+const boxesOf = (root: FakeElement): FakeElement[] => root.querySelectorAll('.lv-cell[data-surface="profiles"]');
 const pressed = (els: FakeElement[]): (string | null)[] => els.map(e => e.getAttribute('aria-pressed'));
 
 test('the levels control builds the columns (Plus, 2026-12-03): liquidations and stops added up or side by side, several groups under Traders, one scale or each its own; locked without Plus; left out where asked (the demo)', () => {
@@ -174,18 +176,18 @@ test('the levels control builds the columns (Plus, 2026-12-03): liquidations and
     const m = model(readLiqLevels({ liq: true, stops: false, group: 'profitable' }), true);
     const c = createLevelsControl(m, { locked: () => { throw new Error('no lock for a member'); } });
     const root = c.root as unknown as FakeElement, sum = (): string => root.querySelector('.lv-sum')!.textContent;
-    const sides = sidesOf(root), groups = groupsOf(root), scales = scalesOf(root), scale = sectionOf(root, '[data-scale]')!, hint = root.querySelector('.lv-hint')!;
+    const sides = sidesOf(root), groups = groupsOf(root), scales = scalesOf(root), scale = sectionOf(root, '[data-scale]')!, boxes = (surface: string): FakeElement[] => root.querySelectorAll(`.lv-cell[data-surface="${surface}"]`);
     assert.deepEqual(sides.map(b => b.dataset.side), ['added', 'apart']); assert.deepEqual(checked(sides), ['true', 'false']);
     assert.deepEqual(groups.map(r => r.dataset.group), ['all', 'profitable', 'losing']);
-    assert.ok(root.querySelector('.lv-who')!.classList.contains('lv-pick'), 'a member turns on several groups');
-    assert.deepEqual(pressed(groups), ['false', 'true', 'false'], 'the group chosen is on');
-    assert.equal(groups[1]!.getAttribute('aria-disabled'), 'true', 'the last one on stays on');
-    assert.equal(hint.hidden, false, 'and the control says more can be');
+    assert.equal(root.querySelector('.lv-who')!.hidden, true); assert.equal(root.querySelector('.lv-grid')!.hidden, false, 'a member turns on several groups, on each surface');
+    for (const surface of ['lanes', 'profiles']) assert.deepEqual(checked(boxes(surface)), ['false', 'true', 'false'], 'the group chosen is on');
+    assert.equal(root.querySelector('.lv-grid-sum')!.textContent, '1 map lane · 1 profile');
     assert.equal(scale.hidden, true, 'one column: no Scale'); assert.equal(root.querySelector('.lv-compare')!.hidden, true, 'nothing locked for a member');
     // Everyone on beside +PnL: Everyone | +PnL, each column on its own scale as that split falls by default.
-    groups[0]!.click();
-    assert.deepEqual(m.writes.at(-1), { split: 'groups', apart: false }, 'no Traders written, no kind changed');
-    assert.deepEqual(pressed(groups), ['true', 'true', 'false']); assert.equal(hint.hidden, true);
+    boxes('profiles')[0]!.click();
+    assert.deepEqual(m.writes.at(-1), { split: 'groups', apart: false, laneGroups: ['profitable'] }, 'no Traders written, no kind changed, the map\'s lane as it was');
+    assert.deepEqual(checked(boxes('profiles')), ['true', 'true', 'false']); assert.deepEqual(checked(boxes('lanes')), ['false', 'true', 'false']);
+    assert.equal(root.querySelector('.lv-grid-sum')!.textContent, '1 map lane · 2 profiles');
     assert.equal(sum(), 'Left: Everyone · Right: +PnL · Curve: Liquidations');
     assert.equal(scale.hidden, false); assert.deepEqual(checked(scales), ['false', 'true']); assert.equal(scales[1]!.textContent, 'Per column');
     scales[0]!.click();
@@ -198,8 +200,8 @@ test('the levels control builds the columns (Plus, 2026-12-03): liquidations and
     assert.equal(sum(), 'Everyone | +PnL · Liq | Stops · All columns on one dollar scale');
     assert.equal(scales[1]!.textContent, 'Per group');
     // Everyone off: one group left, its liquidations beside its stops.
-    groups[0]!.click();
-    assert.deepEqual(m.writes.at(-1), { group: 'profitable', split: 'kinds', apart: false });
+    boxes('profiles')[0]!.click();
+    assert.deepEqual(m.writes.at(-1), { group: 'profitable', split: 'kinds', apart: false, laneGroups: undefined });
     assert.match(sum(), /^Left: Liquidations · Right: Stops · \+PnL/);
     c.destroy();
     // Without Plus: side by side and the paid groups locked, comparing groups too; a press opens the presentation and writes nothing.
@@ -207,7 +209,7 @@ test('the levels control builds the columns (Plus, 2026-12-03): liquidations and
     const lc = createLevelsControl(v, { locked: from => { locked.push(from); } }), vroot = lc.root as unknown as FakeElement;
     const [vadded, vapart] = sidesOf(vroot), vcompare = vroot.querySelector('.lv-compare')!;
     assert.ok(vapart!.classList.contains('locked') && !vadded!.classList.contains('locked')); assert.equal(vapart!.querySelector('.lv-lock')!.hidden, false);
-    assert.ok(!vroot.querySelector('.lv-who')!.classList.contains('lv-pick'), 'one group at a time');
+    assert.equal(vroot.querySelector('.lv-grid')!.hidden, true, 'one group at a time');
     assert.equal(vcompare.hidden, false); assert.equal(sectionOf(vroot, '[data-scale]')!.hidden, true);
     vapart!.click(); vroot.querySelector('.lv-radio[data-group="profitable"]')!.click(); vroot.querySelector('.lv-radio[data-group="losing"]')!.click(); vcompare.click();
     assert.equal(locked.length, 4); assert.equal(v.writes.length, 0);
@@ -262,7 +264,7 @@ test('the split\'s pieces are where the page draws them: the map\'s split painte
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8'), tab = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8'), depth = fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8');
   assert.match(heat, /const pair = liveSplit\(state\.liqLevels\), drawn = strip \? null : drawnSplit\(state\);\n\s+if \(drawn\) \{ this\.#paintLiqSplit\(ctx, state, pw, ph, drawn\); return; \}/);
   assert.match(heat, /const set: LiqSet = pair\?\.split === 'kinds' \? src\.setOf\(narrowView\(pair\)\) : src;/, 'too narrow: the sum, or everyone\'s');
-  assert.match(fs.readFileSync('src/app/liq-stripe.ts', 'utf8'), /splitLanes\(x0, pw, !!takes\)/); assert.match(heat, /this\.#placeLiqCaptions\(ctx, painted\.captions, pw\)/);
+  assert.match(fs.readFileSync('src/app/liq-stripe.ts', 'utf8'), /splitLanes\(x0, pw, !!takes, sets\.length\)/); assert.match(heat, /this\.#placeLiqCaptions\(ctx, painted\.captions, pw\)/);
   assert.match(heat, /const runs = scaleRuns\(pair\), own = ownScalesOf\(profs\), none: SubScale = \{ maxLevel: 0, maxCum: 0 \};\n\s+const scales = scalesOfRuns\(own\.map\(sc => sc \?\? none\), runs\);/);
   // The left column's set: the source's own, or (+PnL | −PnL, 2026-11-27) a set of its own; each column's own take profits there.
   assert.match(heat, /const sets: \(LiqSet \| null\)\[\] = cols\.map\(col => \{ const key = viewKey\(col\); return key === own \? src : key === rightKey \? right : src\.setOf\(col\); \}\);/);
@@ -308,7 +310,7 @@ test('the levels control keeps a split chosen while a kind it needs is off, says
     const c = createLevelsControl(m, { locked: () => { throw new Error('no lock for a member'); } });
     const root = c.root as unknown as FakeElement, note = root.querySelector('.lv-split-kept')!, sum = (): string => root.querySelector('.lv-sum')!.textContent;
     const row = (part: string): FakeElement => root.querySelectorAll('.lv-row').find(b => b.dataset.part === part)!;
-    const sides = sidesOf(root), groups = groupsOf(root), traders = sectionOf(root, '.lv-who')!;
+    const sides = sidesOf(root), groups = boxesOf(root), traders = sectionOf(root, '.lv-grid')!;
     assert.equal(note.hidden, true);
     row('stops').click();
     assert.deepEqual(m.writes.at(-1), { stops: false }); assert.equal(m.get().split, 'kinds', 'kept');
@@ -323,10 +325,10 @@ test('the levels control keeps a split chosen while a kind it needs is off, says
     groups[0]!.click(); row('takes').click(); row('liq').click(); row('stops').click();
     assert.deepEqual([m.get().liq, m.get().stops, m.get().takes, m.get().split], [false, false, true, 'groups']);
     assert.equal(traders.hidden, false);
-    assert.deepEqual(pressed(groups), ['true', 'true', 'false'], 'the groups chosen stay on');
+    assert.deepEqual(checked(groups), ['true', 'true', 'false'], 'the groups chosen stay on');
     assert.equal(note.textContent, 'Everyone | +PnL comes back when liquidations or stops are on.');
     row('liq').click();
-    assert.equal(note.hidden, true, 'liquidations on: split again'); assert.deepEqual(pressed(groups), ['true', 'true', 'false']);
+    assert.equal(note.hidden, true, 'liquidations on: split again'); assert.deepEqual(checked(groups), ['true', 'true', 'false']);
     // Side by side under the groups, then stops off: the groups drawn with liquidations alone, and the note says what brings the pairs back.
     sides[1]!.click();
     assert.deepEqual(m.writes.at(-1), { apart: true, liq: true, stops: true });
@@ -354,16 +356,16 @@ test('Karl 2026-11-27: under Everyone | +PnL the control still offers −PnL; a 
   try {
     const m = model(readLiqLevels({ liq: true, stops: true, takes: false, group: 'all', split: 'groups' }), true);
     const c = createLevelsControl(m, { locked: () => { throw new Error('no lock for a member'); } });
-    const root = c.root as unknown as FakeElement, groups = groupsOf(root), flash = root.querySelector('.lv-flash')!;
-    assert.equal(sectionOf(root, '.lv-who')!.hidden, false, 'Traders shown under the split');
+    const root = c.root as unknown as FakeElement, groups = boxesOf(root), flash = root.querySelector('.lv-flash')!;
+    assert.equal(sectionOf(root, '.lv-grid')!.hidden, false, 'Traders shown under the split');
     assert.deepEqual(groups.map(r => r.dataset.group), ['all', 'profitable', 'losing']);
-    assert.deepEqual(pressed(groups), ['true', 'true', 'false'], 'each column\'s group on');
-    assert.deepEqual(groups.map(r => r.tabIndex), [0, 0, 0], 'each a toggle of its own');
+    assert.deepEqual(checked(groups), ['true', 'true', 'false'], 'each column\'s group on');
     groups[2]!.click();
-    assert.deepEqual(m.writes.at(-1), { split: 'cohorts', apart: false }, '−PnL on: all three');
+    assert.deepEqual(m.writes.at(-1), { split: 'cohorts', apart: false, laneGroups: ['all', 'profitable'] }, '−PnL on: all three, the map\'s lanes as they were');
     groups[0]!.click(); groups[1]!.click();
-    assert.deepEqual(m.writes.slice(-2), [{ split: 'pnl', apart: false }, { group: 'losing', split: 'none', apart: false }], 'then +PnL | −PnL, then −PnL alone');
-    assert.deepEqual(pressed(groups), ['false', 'false', 'true']); assert.equal(groups[2]!.getAttribute('aria-disabled'), 'true');
+    assert.deepEqual(m.writes.slice(-2), [{ split: 'pnl', apart: false, laneGroups: ['all', 'profitable'] }, { group: 'losing', split: 'none', apart: false, laneGroups: ['all', 'profitable'] }], 'then +PnL | −PnL, then −PnL alone');
+    assert.deepEqual(checked(groups), ['false', 'false', 'true']);
+    m.set({ laneGroups: [] }); assert.equal(groups[2]!.getAttribute('aria-disabled'), 'true', 'the lanes off: the last box');
     const writes = m.writes.length;
     groups[2]!.click();
     assert.equal(m.writes.length, writes, 'the last group stays on'); assert.equal(flash.hidden, false); assert.equal(flash.textContent, 'One group stays on.');
@@ -372,10 +374,10 @@ test('Karl 2026-11-27: under Everyone | +PnL the control still offers −PnL; a 
     c.destroy();
     // A kept split (take profits alone under Everyone | +PnL) shows its groups on; −PnL turned on joins them, and liquidations come on to draw them.
     const k = model(readLiqLevels({ liq: false, stops: false, takes: true, group: 'profitable', split: 'groups' }), true);
-    const kc = createLevelsControl(k, { locked: () => {} }), kgroups = groupsOf(kc.root as unknown as FakeElement);
-    assert.deepEqual(pressed(kgroups), ['true', 'true', 'false']);
+    const kc = createLevelsControl(k, { locked: () => {} }), kgroups = boxesOf(kc.root as unknown as FakeElement);
+    assert.deepEqual(checked(kgroups), ['true', 'true', 'false']);
     kgroups[2]!.click();
-    assert.deepEqual(k.writes.at(-1), { split: 'cohorts', apart: false, liq: true });
+    assert.deepEqual(k.writes.at(-1), { split: 'cohorts', apart: false, laneGroups: ['all', 'profitable'], liq: true });
     assert.equal(effectiveSplit(k.get(), true), 'cohorts');
     kc.destroy();
     // Under the tiers' comparison lock Traders is one choice: a group pressed ends the kept split, so liquidations switched on again draw that
@@ -410,7 +412,7 @@ test('Sol 4 (P2): a compact map\'s strip draws what a split falls back to (Liq |
 
 test('Sol 5 (P2): an empty stops lane gives no reading: the liquidations\' lane answers only inside itself', () => {
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
-  assert.match(heat, /levels = inTakes \? src\.takes : x >= lanes\.levels\.x0 && x < lanes\.levels\.x1 \? src\.levels : null;/);
+  assert.match(heat, /const on = \(l: \{ lane: Lane \}\): boolean => x >= l\.lane\.x0 && x < l\.lane\.x1/);
 });
 
 test('the seam beside a column too narrow to split weighs what the column draws (Liq | Stops: the two added up); beside a drawn split, the left set', () => {
