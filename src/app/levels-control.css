@@ -14,9 +14,9 @@
 .lv-row[aria-disabled="true"] .lv-sw { opacity: .45; }
 .lv-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The take profits' lane by the newest candle, an option of TP under the kinds (`takesLane`): a smaller, quieter row, its label under theirs. */
-.lv-row.lv-lane { min-height: 34px; font-size: 12px; color: var(--muted); }
-.lv-row.lv-lane[aria-checked="true"] { color: var(--text); }
-.lv-row.lv-lane[hidden] { display: none; }
+.lv-row:is(.lv-lane, .lv-surface) { min-height: 34px; font-size: 12px; color: var(--muted); }
+.lv-row:is(.lv-lane, .lv-surface)[aria-checked="true"] { color: var(--text); }
+.lv-row:is(.lv-lane, .lv-surface)[hidden] { display: none; }
 .lv-ctl { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 32px; }
 .lv-ctl .plus-tag { margin-left: 0; font-size: 10px; line-height: 16px; padding: 0 6px; }
 .lv-sample { display: block; overflow: visible; }
