@@ -42,6 +42,13 @@ html[data-bar="compact"] .toolbar button.install-bar:not([hidden]) {
   order: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 38px; padding: 0 10px; font-size: 13px; font-weight: 600; white-space: nowrap;
 }
+/* A tablet held upright has the timeframes on the same row: with the word beside its arrow the row ended past the edge (820 px in German and
+   Russian, 768 px in every language; 2026-12-07), so the word waits for 900 px. */
+@media (max-width: 899px) {
+  html[data-bar="compact"] .toolbar button.install-bar:not([hidden]) { width: 40px; padding: 0; }
+  html[data-bar="compact"] .toolbar button.install-bar .install-label { display: none; }
+}
+@media (max-width: 819px) { html[data-layout="phone"][data-bar="compact"] .tb-bar { gap: 0 4px; } }
 html[data-bar="compact"] .toolbar button.install-bar[data-busy="1"] { cursor: progress; opacity: 1; }
 html[data-bar="compact"] .toolbar button.install-bar .install-led {
   display: block; flex: none; width: 20px; height: 20px;

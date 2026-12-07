@@ -226,7 +226,7 @@ test('a block\'s bars for each group: the fill is still open, the outline first 
   const day = parseDay(dayBody([block(0), block(1, side(cell(10, 3, 8), cell(1, 1, 8), cell(1, 2, 8)), side(cell(0, 0), cell(0, 0), cell(0, 0)))]))!;
   const [all0, all1] = blockBars(day, 'all', false), [p0] = blockBars(day, 'profitable', false), [l0] = blockBars(day, 'losing', true);
   assert.deepEqual(all0!.long, { seen: 184, open: 140, usd: 140_000, late: 4 }, 'Everyone: seen 180 and the 4 unlabelled');
-  assert.deepEqual(all0!.short, { seen: 122, open: 100, usd: 100_000 });
+  assert.deepEqual(all0!.short, { seen: 122, open: 100, usd: 100_000, late: 2 });
   assert.deepEqual(all1!.long, { seen: 11, open: 10, usd: 10_000, late: 8 }, 'seen 3 + 8 unlabelled');
   assert.deepEqual(p0!.long, { seen: 60, open: 50, usd: 50_000 }, '+PnL: its own sightings; the unlabelled are in no group');
   assert.equal(l0!.provisional, true); assert.deepEqual(l0!.short, { seen: 77, open: 68, usd: 68_000 });
