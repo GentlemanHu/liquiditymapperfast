@@ -148,7 +148,7 @@ test('the toolbar\'s Plus tip and the help say the split: trader groups side by 
   assert.match(read('src/app/toolbar.ts'), new RegExp(`BTC liquidation-level history from before today and the previous \\{n\\} UTC days, and ${POSITIONS.replace(/[+]/g, '\\+')}\\. Everything else stays free\\.`));
   const words = [...HELP.liqLevels.body, ...HELP.depthPane.body].join('\n');
   assert.ok(!/With Plus|\(Plus\)/.test(words), 'no "With Plus" over what is free');
-  assert.match(words, /Liquidations and stops, side by side, draws the liquidations beside the stops on one scale; and, with Plus, Traders turns on several groups, each a column: everyone beside the \+PnL or the −PnL traders/);
+  assert.match(words, /Liquidations and stops, side by side, draws the liquidations beside the stops on one scale\. With Plus, Traders turns on several groups, each a column: everyone beside the \+PnL or the −PnL traders/);
   assert.match(words, /Today and the previous 7 UTC days are free; older history is part of Plus, and so are views wider than 120 days, read as four-hour rows\./);
   assert.match(words, /A view wider than 120 days reads a row per four hours, in the preset bands only: older history, so part of Plus\./);
 });
