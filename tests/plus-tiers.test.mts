@@ -25,7 +25,7 @@ import { DataLink, withLink } from '../src/app/plus/link.ts';
 import { DepthRangeSummary, depthHeldKey, type DepthPaneHeld } from '../src/app/range/depth-lines.ts';
 import { depthUnderSplit } from '../src/app/liq-words.ts';
 import { FakeElement, FakePage } from './fake-dom.mts';
-import { HOUR, KEY_A, NOW, browser, grantOf, slowPost, until } from './plus-browser-double.mts';
+import { API, HOUR, KEY_A, NOW, browser, grantOf, slowPost, until } from './plus-browser-double.mts';
 import { PlusDb, readSeed } from '../src/app/plus/plus-db.ts';
 
 const b64url = (text: string): string => Buffer.from(text, 'utf8').toString('base64url');
@@ -138,7 +138,7 @@ test('plusEnt is the level of the good pass in force, 0 without one; a level tha
   assert.equal(entOf(passWith('a', exp, 10)), 10); assert.equal(entOf(passWith('a', exp, 100)), 100);
   for (const bad of [undefined, 0, -10, 1.5, '10', null, Number.NaN]) assert.equal(entOf(passWith('a', exp, bad)), 0, String(bad));
   assert.equal(entOf('not a pass'), 0); assert.equal(entOf(null), 0);
-  const m = new Plus(null, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.test/v1');
+  const m = new Plus(null, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.liquiditymapper.com/v1');
   assert.equal(plusEnt(undefined, m), 0, 'no membership');
   m.accept({ key: PATREON_KEY, pass: passWith('patreon:1:0', exp, 10), until: 0 });
   assert.equal(plusEnt(undefined, m), 10);
@@ -168,8 +168,8 @@ test('"Log in with Patreon" goes to the Worker\'s start with this address, no fr
   assert.equal(returnAddress('https://liquiditymapper.com/?coin=ETH#x', NONCE), `https://liquiditymapper.com/?coin=ETH&plus-login=${NONCE}`);
   assert.equal(patreonStartUrl('https://plus.liquiditymapper.com/v1', 'https://liquiditymapper.com/plus/#x'), 'https://plus.liquiditymapper.com/v1/patreon/start?return=https%3A%2F%2Fliquiditymapper.com%2Fplus%2F');
   const went: string[] = [], store = tab(null);
-  assert.equal(startPatreon(url => { went.push(url); }, 'https://liquiditymapper.com/?coin=SOL#plus-patreon=denied', 'https://plus.test/v1', store, 5_000, NONCE), true);
-  assert.deepEqual(went, [`https://plus.test/v1/patreon/start?return=https%3A%2F%2Fliquiditymapper.com%2F%3Fcoin%3DSOL%26plus-login%3D${NONCE}`]);
+  assert.equal(startPatreon(url => { went.push(url); }, 'https://liquiditymapper.com/?coin=SOL#plus-patreon=denied', 'https://plus.liquiditymapper.com/v1', store, 5_000, NONCE), true);
+  assert.deepEqual(went, [`https://plus.liquiditymapper.com/v1/patreon/start?return=https%3A%2F%2Fliquiditymapper.com%2F%3Fcoin%3DSOL%26plus-login%3D${NONCE}`]);
   assert.deepEqual(JSON.parse(store.data.get(PATREON_STARTED)!), { at: 5_000, nonce: NONCE });
   // A new attempt makes a nonce of its own (16 random bytes), and on the site no secret.
   const fresh = tab(null);
@@ -184,7 +184,7 @@ test('on the page\'s local server (127.0.0.1:8787, localhost:8787) a login keeps
   assert.deepEqual(LOCAL_LOGIN_ORIGINS, ['http://127.0.0.1:8787', 'http://localhost:8787'], 'the Worker\'s LOOPBACK_ORIGINS');
   for (const page of ['http://127.0.0.1:8787/?coin=SOL#plus-patreon=denied', 'http://localhost:8787/plus/']) {
     const store = tab(null);
-    const went = new Promise<string>(resolve => { assert.equal(startPatreon(resolve, page, 'https://plus.test/v1', store, 5_000, NONCE, secret), true); });
+    const went = new Promise<string>(resolve => { assert.equal(startPatreon(resolve, page, 'https://plus.liquiditymapper.com/v1', store, 5_000, NONCE, secret), true); });
     assert.deepEqual(JSON.parse(store.data.get(PATREON_STARTED)!), { at: 5_000, nonce: NONCE, verifier: secret }, 'kept before the browser goes');
     const url = new URL(await went);
     assert.equal(url.searchParams.get('challenge'), challenge, page);
@@ -192,12 +192,12 @@ test('on the page\'s local server (127.0.0.1:8787, localhost:8787) a login keeps
   }
   // Made by default on a page there (32 random bytes), never on the site or another local port.
   const made = tab(null);
-  await new Promise<void>(resolve => { startPatreon(() => { resolve(); }, 'http://127.0.0.1:8787/', 'https://plus.test/v1', made, 5_000, NONCE); });
+  await new Promise<void>(resolve => { startPatreon(() => { resolve(); }, 'http://127.0.0.1:8787/', 'https://plus.liquiditymapper.com/v1', made, 5_000, NONCE); });
   assert.match((JSON.parse(made.data.get(PATREON_STARTED)!) as { verifier: string }).verifier, /^[A-Za-z0-9_-]{43}$/);
   for (const page of ['http://localhost:5173/', 'http://127.0.0.1:8788/', 'https://liquiditymapper.com/']) {
     assert.equal(localLogin(page), false, page);
     const store = tab(null), sent: string[] = [];
-    startPatreon(url => { sent.push(url); }, page, 'https://plus.test/v1', store, 5_000, NONCE);
+    startPatreon(url => { sent.push(url); }, page, 'https://plus.liquiditymapper.com/v1', store, 5_000, NONCE);
     assert.equal(sent.length, 1, `${page}: off at once`); assert.equal(new URL(sent[0]!).searchParams.get('challenge'), null, page);
     assert.equal((JSON.parse(store.data.get(PATREON_STARTED)!) as { verifier?: string }).verifier, undefined, page);
   }
@@ -209,14 +209,14 @@ test('a local login\'s way back sends the tab\'s secret with the code; one witho
   const local = plain(() => ({ status: 200, body: claimed(10, exp) }));
   const store = tab(null);
   store.data.set(PATREON_STARTED, JSON.stringify({ at: Date.now(), nonce: NONCE, verifier: secret }));
-  await takeWayBack(back(`#plus-claim=${code}`), { member: local.m, post: local.post, session: store, api: () => 'https://plus.test/v1' });
-  assert.deepEqual(local.asked, [{ url: 'https://plus.test/v1/patreon/claim', body: { code, verifier: secret } }]);
+  await takeWayBack(back(`#plus-claim=${code}`), { member: local.m, post: local.post, session: store, api: () => 'https://plus.liquiditymapper.com/v1' });
+  assert.deepEqual(local.asked, [{ url: 'https://plus.liquiditymapper.com/v1/patreon/claim', body: { code, verifier: secret } }]);
   assert.equal(store.data.has(PATREON_STARTED), false, 'the attempt is used up with its secret');
   assert.deepEqual(patreonOutcome(), { kind: 'ok', kept: true });
   reset(); setPlusTiersForTests(true);
   const site = plain(() => ({ status: 200, body: claimed(10, exp) }));
-  await takeWayBack(back(`#plus-claim=${code}`), { member: site.m, post: site.post, session: tab(Date.now()), api: () => 'https://plus.test/v1' });
-  assert.deepEqual(site.asked, [{ url: 'https://plus.test/v1/patreon/claim', body: { code } }]);
+  await takeWayBack(back(`#plus-claim=${code}`), { member: site.m, post: site.post, session: tab(Date.now()), api: () => 'https://plus.liquiditymapper.com/v1' });
+  assert.deepEqual(site.asked, [{ url: 'https://plus.liquiditymapper.com/v1/patreon/claim', body: { code } }]);
   reset();
 });
 
@@ -238,15 +238,15 @@ test('where this tab cannot keep the attempt, the login does not start and says 
 function plain(answer: (url: string, body: unknown) => { status: number; body: unknown; retryAfter?: number } | null): { m: Plus; asked: { url: string; body: unknown }[]; post: Post } {
   const data = new Map<string, string>(), asked: { url: string; body: unknown }[] = [];
   const post: Post = async (url, body) => { asked.push({ url, body }); const a = answer(url, body); if (!a) throw new TypeError('Failed to fetch'); return a; };
-  const m = new Plus({ getItem: k => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); }, removeItem: k => { data.delete(k); } }, post, () => Date.now(), () => 'https://plus.test/v1');
+  const m = new Plus({ getItem: k => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); }, removeItem: k => { data.delete(k); } }, post, () => Date.now(), () => 'https://plus.liquiditymapper.com/v1');
   return { m, asked, post };
 }
 
 test('a claim is POSTed once and kept exactly as a key typed in; no Plus tier, a refusal, a rate limit and no answer are each said', async () => {
   const exp = Date.now() + 23 * HOUR, code = 'abcdefghijklmnopqrstuvwxyz', paid = Date.now() + 30 * 24 * HOUR;
   const ok = plain(() => ({ status: 200, body: claimed(10, exp, Date.now(), paid) }));
-  assert.deepEqual(await claimPatreon(code, { member: ok.m, post: ok.post, api: () => 'https://plus.test/v1' }), { kind: 'ok', kept: true });
-  assert.deepEqual(ok.asked, [{ url: 'https://plus.test/v1/patreon/claim', body: { code } }]);
+  assert.deepEqual(await claimPatreon(code, { member: ok.m, post: ok.post, api: () => 'https://plus.liquiditymapper.com/v1' }), { kind: 'ok', kept: true });
+  assert.deepEqual(ok.asked, [{ url: 'https://plus.liquiditymapper.com/v1/patreon/claim', body: { code } }]);
   assert.equal(ok.m.key, PATREON_KEY); assert.equal(ok.m.state, 'on'); assert.equal(plusEnt(undefined, ok.m), 10);
   assert.equal(ok.m.until, paid, 'kept as a gift grant is: the paid end it names'); assert.equal(ok.m.renews, false);
   const SERVER_NOW = 1_800_000_000_000;
@@ -343,7 +343,7 @@ test('a claim waits for this tab\'s Plus database, then is kept through it (IDB 
   const b = browser(), exp = NOW + 23 * HOUR;
   const t = b.open();
   assert.equal(t.mode, 'opening', 'the claim comes while the database still opens');
-  const out = await claimPatreon('abcdefghijklmnopqrstuvwxyz', { member: t, post: async () => ({ status: 200, body: claimed(10, exp, NOW) }) });
+  const out = await claimPatreon('abcdefghijklmnopqrstuvwxyz', { member: t, api: () => API, post: async () => ({ status: 200, body: claimed(10, exp, NOW) }) });
   assert.deepEqual(out, { kind: 'ok', kept: true });
   assert.equal(t.mode, 'idb'); assert.equal(t.key, PATREON_KEY); assert.equal(b.mirrorKey(), PATREON_KEY);
 });
@@ -542,7 +542,7 @@ test('a login this browser would not keep says Plus is on in this tab only (Sol,
   reset(); setPlusTiersForTests(true);
   const exp = Date.now() + 23 * HOUR, data = new Map<string, string>();
   const refusing = { getItem: (k: string) => data.get(k) ?? null, setItem: () => { throw new DOMException('full', 'QuotaExceededError'); }, removeItem: () => {} };
-  const m = new Plus(refusing, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.test/v1');
+  const m = new Plus(refusing, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.liquiditymapper.com/v1');
   await takePatreonReturn({ host: back('#plus-claim=abcdefghijklmnopqrstuvwxyz'), member: m, post: async () => ({ status: 200, body: claimed(10, exp) }), session: tab(Date.now()) });
   assert.deepEqual(patreonOutcome(), { kind: 'ok', kept: false });
   assert.deepEqual(patreonNow(m).status, { tone: 'ok', text: 'Plus is on in this tab only.' });
@@ -981,10 +981,10 @@ test('a Depth snapshot under the tiers carries its cutoff: one drawn before Plus
 
 test('the Worker refusing a data link to a pass near its end (403 plus_required, pass_ends_first) is a link refusal: the file is read through the pass', async () => {
   const PASS = passWith('patreon:1:0', Date.now() + 2 * HOUR, 10), asked: string[] = [];
-  const link = new DataLink(() => 'https://plus.test/v1', async (url, pass) => { asked.push(`${url} ${pass === PASS}`); return { status: 403, body: { error: 'plus_required', reason: 'pass_ends_first' } }; });
+  const link = new DataLink(() => 'https://plus.liquiditymapper.com/v1', async (url, pass) => { asked.push(`${url} ${pass === PASS}`); return { status: 403, body: { error: 'plus_required', reason: 'pass_ends_first' } }; });
   assert.equal(await link.get(PASS), null);
   assert.equal(await link.get(PASS), null, 'not asked again for that pass meanwhile');
-  assert.deepEqual(asked, ['https://plus.test/v1/link true']);
+  assert.deepEqual(asked, ['https://plus.liquiditymapper.com/v1/link true']);
   const reads: { url: string; pass: string | null | undefined }[] = [];
   const read = withLink(async (url, pass) => { reads.push({ url, pass }); return { status: 200, body: { ok: 1 } }; }, link, { refusal: isRefusal });
   const file = 'https://levels.liquiditymapper.com/v1/plus/btc/triggers.json';
@@ -1038,7 +1038,7 @@ test('a Patreon login this browser would not keep holds in this tab until anothe
   const exp = Date.now() + 23 * HOUR, data = new Map<string, string>([[PLUS_GEN_STORE, '3']]);
   let full = true;
   const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { if (full) throw new DOMException('full', 'QuotaExceededError'); data.set(k, v); }, removeItem: (k: string) => { data.delete(k); } };
-  const fresh = (): Plus => new Plus(store, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.test/v1');
+  const fresh = (): Plus => new Plus(store, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.liquiditymapper.com/v1');
   const login = async (m: Plus): Promise<void> => { resetPatreonForTests(); await takePatreonReturn({ host: back('#plus-claim=abcdefghijklmnopqrstuvwxyz'), member: m, post: async () => ({ status: 200, body: claimed(10, exp) }), session: tab(Date.now()) }); };
   const m = fresh();
   await login(m);
@@ -1068,7 +1068,7 @@ test('a Patreon login this browser would not keep holds in this tab until anothe
   assert.equal(fresh().key, PATREON_KEY, 'another tab now reads it');
   other.reload(); assert.equal(other.key, PATREON_KEY);
   // A browser that keeps nothing at all: the login holds in the tab through every read.
-  const bare = new Plus(null, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.test/v1');
+  const bare = new Plus(null, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.liquiditymapper.com/v1');
   await login(bare);
   bare.reload();
   assert.equal(bare.key, PATREON_KEY); assert.equal(bare.unstored, true);
@@ -1157,7 +1157,7 @@ test('a return address longer than the Worker takes comes back to the page\'s pa
   assert.equal(boundedReturn(`${SITE}/${'p'.repeat(1_100)}?q=1`, NONCE).address, `${SITE}/?${ATTEMPT_PARAM}=${NONCE}`, 'a path too long itself: the site\'s root');
   // The press: the Worker is told the short address, the attempt keeps the long one.
   const went: string[] = [], store = tab(null);
-  assert.equal(startPatreon(url => { went.push(url); }, long, 'https://plus.test/v1', store, Date.now(), NONCE), true);
+  assert.equal(startPatreon(url => { went.push(url); }, long, 'https://plus.liquiditymapper.com/v1', store, Date.now(), NONCE), true);
   const told = new URL(went[0]!).searchParams.get('return')!;
   assert.equal(told, b.address); assert.ok(told.length <= RETURN_MAX);
   assert.equal((JSON.parse(store.data.get(PATREON_STARTED)!) as { back?: string }).back, b.back);
@@ -1248,7 +1248,7 @@ test('a login held in this tab only can be stored again, and the Plus page says 
   const exp = Date.now() + 23 * HOUR, data = new Map<string, string>();
   let full = true;
   const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { if (full) throw new DOMException('full', 'QuotaExceededError'); data.set(k, v); }, removeItem: (k: string) => { data.delete(k); } };
-  const m = new Plus(store, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.test/v1');
+  const m = new Plus(store, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.liquiditymapper.com/v1');
   await takePatreonReturn({ host: back('#plus-claim=abcdefghijklmnopqrstuvwxyz'), member: m, post: async () => ({ status: 200, body: claimed(10, exp) }), session: tab(Date.now()) });
   assert.equal(m.unstored, true); assert.equal(m.saveFailed, true, 'the storage may take it yet: Try again');
   assert.equal(await m.keepAgain(), 'unkept', 'still full');
@@ -1256,7 +1256,7 @@ test('a login held in this tab only can be stored again, and the Plus page says 
   assert.equal(await m.keepAgain(), 'kept'); assert.equal(m.unstored, false); assert.equal(m.saveFailed, false);
   assert.ok(data.has(PLUS_STORE), 'stored');
   // A browser that keeps nothing at all cannot recover: no Try again.
-  const bare = new Plus(null, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.test/v1');
+  const bare = new Plus(null, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.liquiditymapper.com/v1');
   resetPatreonForTests();
   await takePatreonReturn({ host: back('#plus-claim=abcdefghijklmnopqrstuvwxyz'), member: bare, post: async () => ({ status: 200, body: claimed(10, exp) }), session: tab(Date.now()) });
   assert.equal(bare.unstored, true); assert.equal(bare.saveFailed, false);
@@ -1396,11 +1396,11 @@ test('a grant of Plus\'s level lets an earlier login\'s "No Plus tier" go, as fr
   reset(); setPlusTiersForTests(true);
   const exp = Date.now() + 23 * HOUR, data = new Map<string, string>();
   const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); }, removeItem: (k: string) => { data.delete(k); } };
-  const mine = new Plus(store, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.test/v1');
+  const mine = new Plus(store, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.liquiditymapper.com/v1');
   await takePatreonReturn({ host: back('#plus-claim=abcdefghijklmnopqrstuvwxyz'), member: mine, post: async () => ({ status: 200, body: claimed(0, exp) }), session: tab(Date.now()) });
   assert.deepEqual(patreonOutcome(), { kind: 'none' });
   // Joined and logged in from another tab: this tab takes the paid key.
-  const other = new Plus(store, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.test/v1');
+  const other = new Plus(store, async () => { throw new Error('not asked'); }, () => Date.now(), () => 'https://plus.liquiditymapper.com/v1');
   other.accept({ key: PATREON_KEY, pass: passWith('patreon:4821193:0', exp, 10), until: 0 });
   mine.reload();
   const view = patreonNow(mine);
