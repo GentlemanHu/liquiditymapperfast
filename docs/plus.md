@@ -434,6 +434,17 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   so such a day is asked for again only once there is room for it). A 403 `plus_required` from either file of a pair hands the pass back
   (`Plus.refused`) the moment that file answers, before the other has come, and nothing more is asked with it; a 503 waits its
   `Retry-After`; a day's 404 is a gap. BTC only; a replay draws none (each day's counts are as of its end); a phone leaves the layer out.
+  A view asks for at most 184 days (`DAYS_ASKED`, half a year; 92 days of everyone's, 565,000 dots, came in 4 s and drew in 20 ms, 258 days
+  took 130 ms a zoom step), within `DOTS_KEPT`.
+  **Range** (`positions/range.ts`, pure: the sums and every word; `range-card.ts`, the card; `day-price.ts`; tests/app-positions-range.test.mts;
+  Karl, 2026-12-07: "the plus feature data should stand out"). While the layer is on, a selection's summary opens with a card of the positions
+  in it (first seen in its time and, for a box, with their average entry price in its prices), and a drag across the positions pane (whole
+  6-hour blocks) has that card alone, with how many of those seen were still open. It compares longs and shorts by number and by value, names the
+  fewest positions that hold half the value on a rail, sets the +PnL traders against the −PnL ones and draws the average entries by price. Its
+  one play on release (up to 15 of the largest light up on the map, hold, and go back; none with reduced motion) and its hovers go by
+  `LitPick`: `PositionsLayer.spot` veils everything the overlay drew and draws the named dots over it, from `HeatPane`'s `positionsOver`. One
+  unit a selection: in coins each position is its dollars over its own day's closing price, and where one selected day's price is not
+  known, all of it is in dollars.
   Coins: the files carry no mark, so in coin units the table, the pop-up and the inspector leave the value out. `scripts/positions-mock.mts` serves made-up files
   (`scripts/positions-fixture.mts`) on the five routes, with the pass and through a link (`--link ok`, `refuse`, `404` as the service
   answers until its link build, `off`), for local work.
