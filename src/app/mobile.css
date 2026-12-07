@@ -70,6 +70,10 @@ html[data-bar="compact"] .toolbar .status::before { width: 10px; height: 10px; m
 html[data-bar="compact"] .more-btn { order: 6; display: inline-grid; place-items: center; flex: none; width: 44px; padding: 0; }
 /* The arrow that folds the bar away, after Settings; folded, the bar keeps only the top safe area (the clock and notch above it). */
 html[data-bar="compact"] .toolbar .bar-collapse { order: 7; flex: none; width: 44px; padding: 0; }
+/* Plus ends the row, its word on a classic key of one width, on or off. On a phone it has the fold arrow's place (Karl, 2026-12-07), and
+   Settings' tools fold the bar there (toolbar.ts: the same two conditions); a tablet's wider bar keeps both. */
+html[data-bar="compact"] .toolbar .plus-btn { position: relative; order: 6; flex: none; width: 56px; padding: 0; font-size: 14px; font-weight: 700; letter-spacing: .01em; }
+html[data-layout^="phone"][data-bar="compact"] .toolbar.has-plus .bar-collapse { display: none; }
 /* A notice lies over the top of the map, as on the desktop's bar: the compact bar keeps its height when one comes or goes, and several lie one
    under the other (the toolbar sets each one's `top` by what the one above measures: on a phone a notice wraps to three lines). */
 html[data-bar="compact"] .toolbar { position: relative; z-index: 30; }
@@ -115,16 +119,23 @@ html[data-bar="compact"] .tb-time > button::before { content: ""; width: 20px; h
    toolbar.ts #stackNotices); the tour's first step is the tab bar itself. */
 html[data-layout="phone"] .toolbar .notice.tour-invite { position: fixed; top: auto; bottom: calc(60px + var(--safe-b, 0px)); }
 html[data-layout="phone-landscape"] .toolbar .notice.tour-invite { position: fixed; top: auto; bottom: 8px; right: calc(70px + env(safe-area-inset-right, 0px)); }
-/* The Tape tab's switch makes eight things on the top row (2026-11-14): under 420 px the Install button is an icon-only classic key
-   matching the utility keys' footprint; under 390 px the gaps are 4 px, and under 360 px the keys are 36 px and the edges 8 px. */
-@media (max-width: 419px) {
+/* The Tape tab's switch makes eight things on the top row (2026-11-14), nine with Install: under 480 px the Install button is an icon-only
+   classic key matching the utility keys' footprint, the keys 40 px and 4 px apart; under 390 px they are 36 px, the edges 8 px. Where a long
+   coin's name still needs room the page's own name gives it, whole (it wraps out of sight), so no key is ever cut off. */
+@media (max-width: 479px) {
   html[data-layout="phone"][data-bar="compact"] .toolbar button.install-bar:not([hidden]) { width: 40px; padding: 0; }
   html[data-layout="phone"][data-bar="compact"] .toolbar button.install-bar .install-label { display: none; }
+  html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 4px; }
+  html[data-layout="phone"][data-bar="compact"] :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden])) { width: 40px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar .plus-btn { width: 52px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar .brand { display: flex; flex: 0 1 auto; flex-wrap: wrap; min-width: 0; height: 22px; overflow: hidden; line-height: 22px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar .brand::after { content: ""; order: -1; width: .01px; height: 22px; }
 }
-@media (max-width: 389px) { html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 4px; } }
-@media (max-width: 359px) {
+@media (max-width: 389px) {
   html[data-layout="phone"][data-bar="compact"] .tb-main { padding: 0 8px; }
-  html[data-layout="phone"][data-bar="compact"] :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden]), .install-bar:not([hidden])) { width: 36px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar .status { width: 22px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar .plus-btn { width: 48px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden]), button.install-bar:not([hidden])) { width: 36px; }
 }
 
 /* ---- the Settings sheet and every floating panel become bottom sheets ------------------------------------------------------------- */
@@ -451,7 +462,7 @@ html[data-layout^="phone"] .liq-what button.help { width: 34px; height: auto; }
 .liq-chip:not(.on) .liq-mark { filter: grayscale(1); opacity: .5; }
 @media (max-width: 359px) { .liq-what .liq-mark { display: none; } }
 /* The text-mode frame writes in a monospace face, a third wider: its kinds keep their words up to 430 px and drop their marks. */
-@media (max-width: 429px) { :root[data-frame="textmode"] .liq-what .liq-chip:not([data-chip="kinds"]) .liq-mark { display: none; } }
+@media (max-width: 479px) { :root[data-frame="textmode"] .liq-what .liq-chip:not([data-chip="kinds"]) .liq-mark { display: none; } }
 :root[data-frame="textmode"][data-layout="phone-landscape"] .liq-who .liq-cell.side::before { display: none; }
 /* Its side-by-side cells too (a phone set to dark opens on it): held upright the mark cut "Everyone | +PnL" to "Everyone | +P…" at every
    phone's width; the bar in the name already says side by side. Measured inside each cell, lit and not: 360 px also needs the cells' padding
