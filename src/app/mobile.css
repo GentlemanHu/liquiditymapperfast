@@ -162,9 +162,9 @@ html[data-layout="phone-landscape"] .toolbar .notice.tour-invite { position: fix
   html[data-layout="phone"][data-bar="compact"] .toolbar :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden]), button.install-bar:not([hidden])) { width: 36px; }
 }
 
-/* Held sideways the one row holds the timeframes too: under 740 px its keys close up the same way, or Plus and Recentre end past the edge
+/* Held sideways the one row holds the timeframes too: under 820 px its keys close up the same way, or Plus and Recentre end past the edge
    (measured with Install offered, 714 px of them on a 640 px phone), and under 620 px the timeframes give up some of theirs. */
-@media (max-width: 740px) {
+@media (max-width: 819px) {
   html[data-layout="phone-landscape"][data-bar="compact"] .tb-bar { gap: 0 4px; }
   html[data-layout="phone-landscape"][data-bar="compact"] .toolbar button.install-bar .install-label { display: none; }
   html[data-layout="phone-landscape"][data-bar="compact"] .toolbar :is(.flip-btn, .more-btn, .tape-view-btn:not([hidden]), .tb-time > button, button.install-bar:not([hidden])) { width: 36px; padding: 0; }

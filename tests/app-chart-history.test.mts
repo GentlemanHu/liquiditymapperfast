@@ -200,6 +200,24 @@ test('a membership that is gone closes what it opened at once, also while its li
   w.pass.value = 'pass'; w.gone.value = false; w.history.memberChanged(); w.pass.value = null; w.gone.value = true; w.history.memberChanged();
   await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(w.history.first, null, 'an answer to a membership gone meanwhile');
+  // Gone and back while its list was being read: the next one's own is used.
+  w.pass.value = 'next'; w.gone.value = false; w.history.memberChanged();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(w.history.first, OPEN - 30 * DAY);
+  // A file on its way when the membership goes is not used, and one being renewed keeps an older list.
+  put(w, 'cliq', []);
+  const day = Math.floor((OPEN - 30 * HOUR) / DAY) * DAY;
+  w.files.set(`cliq/${day}.bin`, file(day, []));
+  w.own.length = 0;
+  const asking = w.source.liquidations!(OPEN - 30 * HOUR, OPEN + HOUR, 0);
+  w.pass.value = null; w.gone.value = true; w.history.memberChanged();
+  await asking;
+  assert.ok(w.own.includes(`liq|${OPEN - 30 * HOUR}|${OPEN + HOUR}`), w.own.join());
+  assert.ok(!w.asked.some(u => u.includes('/cliq/')));
+  w.pass.value = 'again'; w.gone.value = false; w.history.memberChanged();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  w.clock.now += 25 * MINUTE; w.pass.value = null; w.history.memberChanged();
+  assert.equal(w.history.first, OPEN - 30 * DAY, 'its pass is being renewed, its link still good');
 });
 
 test('files that cannot be read hide nothing the source recorded, and none is asked for outside what is built', async () => {

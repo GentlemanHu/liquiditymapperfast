@@ -123,6 +123,10 @@ html[data-layout="phone-landscape"] .px-sheet.px-phone { display: grid; grid-tem
 html[data-layout="phone-landscape"] .px-phone .px-head { grid-column: 1 / -1; height: 46px; }
 html[data-layout="phone-landscape"] .px-phone .px-body { min-height: 0; padding-right: 16px; }
 html[data-layout="phone-landscape"] .px-phone .px-feat { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; gap: 16px; }
+/* On a narrow one the ladder has the whole column: beside its words its names were cut. */
+@media (max-width: 700px) {
+  html[data-layout="phone-landscape"] .px-phone .px-feat:first-child { display: flex; align-items: stretch; gap: 10px; }
+}
 html[data-layout="phone-landscape"] .px-phone .px-feat h2 { margin: 0 0 4px; }
 html[data-layout="phone-landscape"] .px-phone .px-feat.px-words { display: block; }
 html[data-layout="phone-landscape"] .px-sheet .px-foot { display: flex; flex-direction: column; justify-content: center; padding-left: 16px; border-top: 0; border-left: 1px solid var(--line); }

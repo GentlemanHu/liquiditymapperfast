@@ -137,6 +137,7 @@ export function openData(anchor: HTMLElement, set?: SetId): void {
   };
 
   const running = (): string => { const s = downloads.state; return s.at === 'running' ? `${Math.floor(s.share * 100)} % · ${bytesText(s.bytes)}` : ''; };
+  const login = (before: string): HTMLElement => el('span', { class: 'data-login' }, before ? `${before} ` : '', el('button', { type: 'button', textContent: t('Log in with Patreon'), onclick: () => { pressLogin(); } }));
   const paintFoot = (): void => {
     const state = downloads.state;
     if (state.at === 'running') {
@@ -149,7 +150,7 @@ export function openData(anchor: HTMLElement, set?: SetId): void {
     if (!member) {
       foot.replaceChildren(el('span', { class: 'data-say', textContent: t('Downloads are part of {tier} on Patreon.', { tier: PATREON.tier }) }), joinLink('data-go'),
         // Also how a Plus member who moved up to that tier gets its pass now: the one held says Plus until it is renewed.
-        el('span', { class: 'data-login' }, t('Already a member?'), ' ', el('button', { type: 'button', textContent: t('Log in with Patreon'), onclick: () => { pressLogin(); } })));
+        login(t('Already a member?')));
       return;
     }
     const days = fit();
@@ -164,7 +165,7 @@ export function openData(anchor: HTMLElement, set?: SetId): void {
       const n = countDays(days), per = sample ? sample.packed * (isHourly(chosen.set) ? 24 : 1) : 0;
       say = [n === 1 ? dayText(days.from) : t('{n} days', { n }), per > 0 ? t('about {size}', { size: bytesText(per * n) }) : '', t('CSV files in a ZIP')].filter(Boolean).join(' · ');
     } else if (known || failed) { warn = true; say = t('The server did not answer. Try again.'); }
-    foot.replaceChildren(el('span', { class: `data-say${warn ? ' warn' : ''}`, textContent: say }), el('button', { type: 'button', class: 'data-go', textContent: t('Download'), disabled: !days, onclick: start }));
+    foot.replaceChildren(el('span', { class: `data-say${warn ? ' warn' : ''}`, textContent: say }), ...(state.at === 'failed' && state.why === 'refused' ? [login('')] : []), el('button', { type: 'button', class: 'data-go', textContent: t('Download'), disabled: !days, onclick: start }));
   };
 
   const start = (): void => {

@@ -57,7 +57,7 @@ export interface ChartHistoryOptions {
   now?: () => number;
 }
 
-interface Info { first: number; through: number; spans: Readonly<Record<string, number>>; link: string; at: number }
+interface Info { first: number; through: number; spans: Readonly<Record<string, number>>; link: string; at: number; member: number }
 interface HeldFile { file: Promise<Map<number, ChartBlock>>; through: number; final: boolean; bytes: number }
 type Own = Pick<DataSource, 'footprint' | 'prints' | 'liquidations' | 'flowMinutes'>;
 
@@ -68,6 +68,8 @@ export class ChartHistory {
   readonly #fetch: (url: string, init?: RequestInit) => Promise<Response>;
   readonly #now: () => number;
   #info: Info | null = null;
+  /** Counts the memberships: what was asked for under one that is gone is not used. */
+  #member = 0;
   #reading: Promise<void> | null = null;
   /** The pass the recorder refused, not shown to it again. */
   #refused: string | null = null;
@@ -96,7 +98,8 @@ export class ChartHistory {
   memberChanged(): void {
     if (this.options.pass() !== null) { void this.#refresh(); return; }
     this.#refused = null;
-    if (this.options.gone?.()) { this.#files.clear(); this.#bytes = 0; this.#set(null); } else if (this.#info && this.#now() - this.#info.at >= REFRESH_MS) this.#set(null);
+    if (!(this.options.gone?.() ?? true)) return;
+    this.#member++; this.#reading = null; this.#files.clear(); this.#bytes = 0; this.#set(null);
   }
 
   // ---- What is built, and the link -----------------------------------------------------------------------------------------------------
@@ -121,20 +124,21 @@ export class ChartHistory {
   #refresh(): Promise<void> {
     const pass = this.options.pass();
     if (pass === null || pass === this.#refused || this.#now() < this.#restUntil) return Promise.resolve();
-    return this.#reading ??= this.#read(pass).catch(() => this.#rest()).finally(() => { this.#reading = null; });
+    if (this.#reading) return this.#reading;
+    const reading: Promise<void> = this.#read(pass, this.#member).catch(() => this.#rest()).finally(() => { if (this.#reading === reading) this.#reading = null; });
+    return this.#reading = reading;
   }
 
-  async #read(pass: string): Promise<void> {
+  async #read(pass: string, member: number): Promise<void> {
     const answer = await this.#fetch(`${this.options.base}/latest.json`, { cache: 'no-store', signal: AbortSignal.timeout(15_000), headers: { authorization: `Bearer ${pass}` } });
-    // The membership went while this was being read.
-    if (this.options.pass() === null) return;
+    if (member !== this.#member) return;
     if (answer.status === 403) { this.#refused = pass; this.#set(null); return; }
     if (!answer.ok) throw new Error(`the chart history answered ${answer.status}`);
     const { first, through, sets, link } = await answer.json() as { first?: unknown; through?: unknown; sets?: unknown; link?: unknown };
     const spans = sets as Record<string, number>, whole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
     if (!whole(first) || !whole(through) || typeof link !== 'string' || !LINK.test(link) || !sets || typeof sets !== 'object' || !Object.values(spans).every(whole)) throw new Error('the chart history answered something else');
-    if (this.options.pass() === null) return;
-    this.#set({ first, through, spans, link: new URL(link, this.options.base).href, at: this.#now() });
+    if (member !== this.#member) return;
+    this.#set({ first, through, spans, link: new URL(link, this.options.base).href, at: this.#now(), member });
   }
 
   /** Something failed: nothing more is asked for a while, and then what was answered without it is asked again. */
@@ -180,7 +184,10 @@ export class ChartHistory {
   async #blocks(info: Info, set: string, from: number, to: number): Promise<ChartBlock[]> {
     const span = info.spans[set], a = Math.max(from, info.first), b = Math.min(to, info.through);
     if (!span || !(b > a)) return [];
+    const ended = (): void => { if (info.member !== this.#member) throw new Error('the membership ended'); };
+    ended();
     const files = await Promise.all(fileStarts(span, a, b).map(start => this.#file(info, set, start)));
+    ended();
     return files.flatMap(f => [...f.values()]).filter(block => block.hour < to && block.hour + HOUR > from).sort((a, b) => a.hour - b.hour);
   }
 

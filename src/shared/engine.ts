@@ -914,15 +914,15 @@ export function oiFetchRange(live: readonly OiRow[], from: number, to: number, t
   if (last < 1) return { from, to };
   let cur = Number(live[last]!.observationTimestamp);
   if (cur < targetTo - maxGap) return { from, to };
-  let covFrom = cur;
+  let covFrom = cur, gap = false;
   for (let i = last - 1; i >= 0; i--) {
     const t = Number(live[i]!.observationTimestamp);
-    if (cur - t > maxGap) break;
+    if (cur - t > maxGap) { gap = true; break; }
     covFrom = cur = t;
     if (covFrom <= from) break;
   }
   const slack = Math.max(tfMs, 5 * 60_000);
-  if (covFrom <= from + slack) return null;
+  if (covFrom <= from + (gap ? 60_000 : slack)) return null;
   const fetchTo = Math.min(to, covFrom + slack);
   return fetchTo > from ? { from, to: fetchTo } : null;
 }

@@ -551,6 +551,9 @@ test('oiFetchRange skips exchange HTTP pagination when in-memory recordings cove
   const short = [...live.slice(0, 60), ...live.slice(70)];
   for (const tf of [min, 5 * min]) assert.ok(oiFetchRange(short, now - 100 * min, now + min, tf, now)!.to > now - 50 * min, 'the gap is read');
 
+  const across = [{ observationTimestamp: now - 105 * min, base: 1 }, ...live.filter(r => r.observationTimestamp >= now - 96 * min)];
+  assert.ok(oiFetchRange(across, now - 100 * min, now + min, min, now), 'a gap across the start is read too');
+
   // Engine.oi uses live recordings directly without hitting Binance HTTP when covered.
   let httpCalls = 0;
   const oi: OiStore = {
