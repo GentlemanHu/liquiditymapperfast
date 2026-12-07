@@ -661,6 +661,8 @@ async function main(): Promise<void> {
   hub.onLiquidationsChanged = () => { heat.invalidate(); range.refreshHeld(); cvd.trades.liquidationsChanged(); };
   // Candles that came after the first frame (an exchange blocked here, the reference market read once known) are framed, unless the map was moved.
   // A refill frames the map only while nobody has moved it since it was last framed: not under a hand, a drawing being placed or a zoom of one's own.
+  // The long history's reach usually comes before the first frame; when it comes after, it frames the map again on the same terms.
+  hub.onDepthFrom = () => { if (store.state.followLive && heat.untouched && heat.view.t1 > heat.view.t0) { heat.fit(); lower(); } };
   hub.onSeriesRefilled = () => { if (store.state.followLive && heat.untouched) heat.fit(); lower(); };
   toolbar.keyHistory = hub.keyHistory;
   toolbar.liqSource = hub.liqLevels;

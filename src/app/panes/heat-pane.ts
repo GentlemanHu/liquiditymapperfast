@@ -1157,8 +1157,9 @@ export class HeatPane {
     if (!prices) return;
     const now = pageNow();
     let span = tf * Math.max(40, Math.min(110, recent.length || 80));
-    // With little recorded depth, frame the recorded window so the heatmap is visible rather than a sliver.
-    const since = this.hub.recordedSince;
+    // With little depth to draw, frame what there is so the heatmap is visible rather than a sliver. The website's long history counts: a first
+    // visit was framed on the minutes since it opened, one candle of an hourly chart (Karl, 2026-12-07).
+    const since = this.hub.framedSince();
     if (since > 0 && now - since < span * 0.7) span = Math.max(75 * 60_000, (now - since) * 1.35);
     this.#liveMargin = span * this.#liveShare();
     this.view.set({ t0: now + this.#liveMargin - span, t1: now + this.#liveMargin, p0: prices.p0, p1: prices.p1 });

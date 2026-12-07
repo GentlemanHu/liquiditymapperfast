@@ -68,6 +68,8 @@ export type FeedsOut =
    * `columnsEarly`: the map's columns were answered meanwhile from the newest recordings alone (`Engine.preview`), to be asked again.
    */
   | { type: 'history'; tiles?: TilesInfo | null; hourBooks?: boolean; columnsEarly?: boolean }
+  /** Where the long history's depth begins (its tiles' first window), as soon as the service's `latest.json` says: well before its hours are read. */
+  | { type: 'depthFrom'; first: number }
   /** The engine could not be started: nothing will be answered, so the page should say so instead of waiting. */
   | { type: 'failed'; error: string }
   | { type: 'levels'; frame: LevelsFrame }

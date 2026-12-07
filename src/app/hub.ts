@@ -641,6 +641,13 @@ export class Hub {
     const archive = this.source.archiveFirst?.() ?? null;
     return archive !== null && archive > 0 && (this.recordedSince <= 0 || archive < this.recordedSince) ? archive : this.recordedSince;
   }
+  /** Where the depth begins for framing a view (`HeatPane.fit`): as `depthSince`, the long history counted from when it is known to be coming. */
+  framedSince(): number {
+    const ahead = this.source.archiveAhead?.() ?? null;
+    return ahead !== null && ahead > 0 && (this.recordedSince <= 0 || ahead < this.recordedSince) ? ahead : this.recordedSince;
+  }
+  /** Where the long history begins became known: a view nobody has moved is framed on it. */
+  onDepthFrom: () => void = () => {};
   /** Instrument with candle history to fall back to when the selected market has none. */
   #reference = '';
   /** Instruments with an open-interest series to fall back to, best first. */
@@ -730,6 +737,7 @@ export class Hub {
         this.flow.invalidate(); this.onFlowChanged(); this.#oiGen++; this.#olderGen++; this.#oiHeld = null; this.#oiPool.clear(); this.#oiOlder = null; this.#olderEmpty = null; this.#olderWant = null; void this.loadOi().catch(() => undefined); void this.refreshMarkets();
         if (columnsEarly) { this.#columns.expireWhole(); this.#columnsStale = true; this.onColumns(); }
       },
+      onDepthFrom: () => this.onDepthFrom(),
       onPrints: items => {
         const live = items.flatMap(row => { const p = fromWire(row); return p ? [p] : []; });
         const fresh = this.prints.add(live);
