@@ -89,7 +89,7 @@ export function positionsSum(src: RangeSource, span: RangeSpan): PositionsSum {
     span, group, unit, n: c.n, long, short,
     largest: largestOf(c, total, sets), profitable, losing,
     entries: c.n ? { ...entryRows(c, total), long: entryOf(sums[0]), short: entryOf(sums[1]), close: touched.length === 1 ? closes.get(touched[0]!.set) ?? null : null } : null,
-    held: box ? null : heldOf(src.bars, span),
+    held: box ? null : heldOf(src.bars, span, long.n, short.n),
     days: touched.length, today: todayOf(src.bars, span),
   };
 }
@@ -154,15 +154,15 @@ function entryRows(c: Columns, total: number): { rows: EntryRow[]; max: number }
   return { rows, max: Math.max(...rows.map(r => Math.max(r.long, r.short)), 0) };
 }
 
-/** Of the blocks wholly inside the span (today's up to now), what was seen open and what still was, as the pane counts them; null where the span cuts a block or holds none. */
-function heldOf(bars: readonly BlockBar[], span: RangeSpan): PositionsSum['held'] {
+/** Of the blocks wholly inside the span (today's up to now), what was seen open and what still was, as the pane counts them (the still open as the card's own count, `long` and `short`: a position or two with no entry price has no dot); null where the span cuts a block or holds none. */
+function heldOf(bars: readonly BlockBar[], span: RangeSpan, long: number, short: number): PositionsSum['held'] {
   if (span.t0 % BLOCK_MS !== 0 || span.t1 % BLOCK_MS !== 0) return null;
   const inside = bars.filter(b => b.start >= span.t0 && b.end <= span.t1);
   if (!inside.length) return null;
   const side = (key: 'long' | 'short'): HeldSum => {
     let open = 0, seen = 0, late = 0;
     for (const b of inside) { open += b[key].open; seen += b[key].seen; late += b[key].late ?? 0; }
-    return { open, seen, known: seen > 0 && late < UNLABELLED_SAID * Math.max(1, open) };
+    return { open: Math.min(key === 'long' ? long : short, seen), seen, known: seen > 0 && late < UNLABELLED_SAID * Math.max(1, open) };
   };
   return { long: side('long'), short: side('short') };
 }
