@@ -4264,5 +4264,6 @@
  "Longs: {open} of {seen}": "Лонги: {open} із {seen}",
  "Shorts: {open} of {seen}": "Шорти: {open} із {seen}",
  "Longs: {open} of {seen} ({share})": "Лонги: {open} із {seen} ({share})",
- "Shorts: {open} of {seen} ({share})": "Шорти: {open} із {seen} ({share})"
+ "Shorts: {open} of {seen} ({share})": "Шорти: {open} із {seen} ({share})",
+ "The next position": "Ще одна позиція"
 }

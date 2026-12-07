@@ -4058,7 +4058,7 @@
  "Still open, of those first seen": "İlk görülenlerden hâlâ açık olanlar",
  "Held to the day's end": "Günün sonuna kadar tutulanlar",
  "The next {n} positions": {
-  "one": "Sonraki pozisyon",
+  "one": "Sonraki {n} pozisyon",
   "other": "Sonraki {n} pozisyon"
  },
  "The largest": "En büyükler",
@@ -4121,5 +4121,6 @@
  "Longs: {open} of {seen}": "Long'lar: {seen} içinden {open}",
  "Shorts: {open} of {seen}": "Short'lar: {seen} içinden {open}",
  "Longs: {open} of {seen} ({share})": "Long'lar: {seen} içinden {open} ({share})",
- "Shorts: {open} of {seen} ({share})": "Short'lar: {seen} içinden {open} ({share})"
+ "Shorts: {open} of {seen} ({share})": "Short'lar: {seen} içinden {open} ({share})",
+ "The next position": "Sonraki pozisyon"
 }

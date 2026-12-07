@@ -4064,7 +4064,7 @@
  "Still open, of those first seen": "Noch offen, von den erstmals gesehenen",
  "Held to the day's end": "Bis zum Tagesende gehalten",
  "The next {n} positions": {
-  "one": "Die nächste Position",
+  "one": "Die nächsten {n} Positionen",
   "other": "Die nächsten {n} Positionen"
  },
  "The largest": "Die größte",
@@ -4127,5 +4127,6 @@
  "Longs: {open} of {seen}": "Longs: {open} von {seen}",
  "Shorts: {open} of {seen}": "Shorts: {open} von {seen}",
  "Longs: {open} of {seen} ({share})": "Longs: {open} von {seen} ({share})",
- "Shorts: {open} of {seen} ({share})": "Shorts: {open} von {seen} ({share})"
+ "Shorts: {open} of {seen} ({share})": "Shorts: {open} von {seen} ({share})",
+ "The next position": "Die nächste Position"
 }

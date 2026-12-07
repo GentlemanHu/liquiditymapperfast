@@ -144,7 +144,7 @@ export class PositionsRange implements RangeLead {
       const k = this.#pieces.indexOf(e.target as HTMLElement), one = k >= 0 ? this.#railOf[k]! : null, next = this.#more !== null && e.target === this.#more ? all.slice(this.#railOf.length) : null;
       if (this.#playing) this.#rest();
       bar.classList.toggle('one', one !== null || next !== null); this.#pieces.forEach((p, i) => p.classList.toggle('on', i === k)); this.#more?.classList.toggle('on', next !== null);
-      say.textContent = one ? pickedWords(one, s.unit) : next ? `${tn(next.length, 'The next position', 'The next {n} positions', { n: countOf(next.length) })} · ${valueOf(next.reduce((sum, p) => sum + p.value, 0), s.unit)}` : resting; say.className = `pr-say${one ? sideClass(one.side) : ''}`;
+      say.textContent = one ? pickedWords(one, s.unit) : next ? `${next.length === 1 ? t('The next position') : tn(next.length, 'The next {n} position', 'The next {n} positions', { n: countOf(next.length) })} · ${valueOf(next.reduce((sum, p) => sum + p.value, 0), s.unit)}` : resting; say.className = `pr-say${one ? sideClass(one.side) : ''}`;
       this.#light(one ? [one] : next ?? all, 0, one ? `${one.set}:${one.i}` : next ? 'next' : 'all');
     };
     const out = (): void => { bar.classList.remove('one'); for (const p of bar.children) p.classList.remove('on'); say.textContent = resting; say.className = 'pr-say'; this.#light(null); };

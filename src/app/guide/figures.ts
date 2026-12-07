@@ -776,7 +776,7 @@ const plusHistory: Scene = {
         g.fillStyle = plus; g.fillRect(left - (left - x0) * ext, foot + 5, (left - x0) * ext, 4);
         if (ext > 0.5) { g.save(); g.globalAlpha = (ext - 0.5) * 2; note(g, 'Plus', (x0 + left) / 2, foot + 20, th, 'center', plus, 12, 700); g.restore(); }
       }
-      g.save(); g.globalAlpha = free; g.fillStyle = th.muted; g.fillRect(left, foot + 5, x1 - left, 4); note(g, t('Free'), (left + x1) / 2, foot + 20, th, 'center', th.text, 11.5, 600); g.restore();
+      g.save(); g.globalAlpha = free; g.fillStyle = th.muted; g.fillRect(left, foot + 5, x1 - left, 4); font(g, 11.5, 600); note(g, t('Free'), Math.min((left + x1) / 2, x1 - g.measureText(t('Free')).width / 2), foot + 20, th, 'center', th.text, 11.5, 600); g.restore();
       if (ext > 0.9) { g.save(); g.globalAlpha = (ext - 0.9) * 10; note(g, anchorDay(Date.UTC(2026, 9, 28, 12)), x0, foot + 20, th, 'left', th.muted, 10.5); g.restore(); }
     }
     strip(g, w, th, u, HIST_MS, [[0, tg('A snapshot shows the levels at one moment.')], [0.1875, tg('The site saves one about every half hour.')], [0.375, tg('Today and the previous seven UTC days are free.')], [0.625, tg('Plus goes back to the first snapshot.')]]);
@@ -880,7 +880,7 @@ const plusTrades: Scene = {
     g.restore();
     g.strokeStyle = th.line; g.lineWidth = 1; g.strokeRect(x0 + 0.5, top + 0.5, pw - 1, chartFoot - top - 1); g.strokeRect(x0 + 0.5, volTop + 0.5, pw - 1, volFoot - volTop - 1);
     const free = Math.max(x0, edge), grown = reach / TRADE_OLD;
-    g.fillStyle = th.muted; g.fillRect(free, volFoot + 5, x1 - free, 4); note(g, t('Free'), mix((free + x1) / 2, x1 - 22, out), volFoot + 20, th, 'center', th.text, 11.5, 600);
+    g.fillStyle = th.muted; g.fillRect(free, volFoot + 5, x1 - free, 4); font(g, 11.5, 600); note(g, t('Free'), mix((free + x1) / 2, x1 - g.measureText(t('Free')).width / 2, out), volFoot + 20, th, 'center', th.text, 11.5, 600);
     if (grown > 0.01) {
       g.fillStyle = plus; g.fillRect(free - (free - x0) * grown, volFoot + 5, (free - x0) * grown, 4);
       if (grown > 0.4) { g.save(); g.globalAlpha = clamp((grown - 0.4) * 2.5); note(g, 'Plus', x0 + 2, volFoot + 20, th, 'left', plus, 12, 700); g.restore(); }

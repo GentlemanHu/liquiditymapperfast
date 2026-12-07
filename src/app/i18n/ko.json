@@ -3934,5 +3934,6 @@
  "Longs: {open} of {seen}": "롱: {seen}개 중 {open}개",
  "Shorts: {open} of {seen}": "숏: {seen}개 중 {open}개",
  "Longs: {open} of {seen} ({share})": "롱: {seen}개 중 {open}개({share})",
- "Shorts: {open} of {seen} ({share})": "숏: {seen}개 중 {open}개({share})"
+ "Shorts: {open} of {seen} ({share})": "숏: {seen}개 중 {open}개({share})",
+ "The next position": "다음 포지션"
 }

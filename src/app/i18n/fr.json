@@ -4131,7 +4131,7 @@
  "Held to the day's end": "Conservées jusqu'à la fin de la journée",
  "The next {n} positions": {
   "many": "Les {n} positions suivantes",
-  "one": "La position suivante",
+  "one": "Les {n} positions suivantes",
   "other": "Les {n} positions suivantes"
  },
  "The largest": "La plus grande",
@@ -4198,5 +4198,6 @@
  "Longs: {open} of {seen}": "Longs : {open} sur {seen}",
  "Shorts: {open} of {seen}": "Shorts : {open} sur {seen}",
  "Longs: {open} of {seen} ({share})": "Longs : {open} sur {seen} ({share})",
- "Shorts: {open} of {seen} ({share})": "Shorts : {open} sur {seen} ({share})"
+ "Shorts: {open} of {seen} ({share})": "Shorts : {open} sur {seen} ({share})",
+ "The next position": "La position suivante"
 }

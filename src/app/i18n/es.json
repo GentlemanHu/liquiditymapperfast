@@ -4130,7 +4130,7 @@
  "Still open, of those first seen": "Aún abiertas, de las vistas por primera vez",
  "Held to the day's end": "Mantenidas hasta el fin del día",
  "The next {n} positions": {
-  "one": "La siguiente posición",
+  "one": "Las siguientes {n} posiciones",
   "many": "Las siguientes {n} posiciones",
   "other": "Las siguientes {n} posiciones"
  },
@@ -4198,5 +4198,6 @@
  "Longs: {open} of {seen}": "Largos: {open} de {seen}",
  "Shorts: {open} of {seen}": "Cortos: {open} de {seen}",
  "Longs: {open} of {seen} ({share})": "Largos: {open} de {seen} ({share})",
- "Shorts: {open} of {seen} ({share})": "Cortos: {open} de {seen} ({share})"
+ "Shorts: {open} of {seen} ({share})": "Cortos: {open} de {seen} ({share})",
+ "The next position": "La siguiente posición"
 }

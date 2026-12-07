@@ -534,7 +534,7 @@
  "A snapshot shows the levels at one moment.": "スナップショットは、ある瞬間のレベルを示します。",
  "The site saves one about every half hour.": "サイトは約 30 分ごとに 1 枚保存します。",
  "Today and the previous seven UTC days are free.": "今日と直前の 7 日間（UTC）は無料です。",
- "Plus goes back to the first snapshot.": "Plus は最初のスナップショットまでさかのぼれます。",
+ "Plus goes back to the first snapshot.": "Plusなら、最初のスナップショットまで戻れます。",
  "Any one group is free.": "どのグループも単独なら無料です。",
  "With Plus, you can compare two groups.": "Plus があれば、2 つのグループを比べられます。",
  "Compare all three at each BTC price.": "各 BTC 価格で 3 つすべてを比べられます。",
@@ -542,6 +542,6 @@
  "24 h ago": "24 時間前",
  "The last 24 hours of trades are free.": "直近 24 時間の取引は無料です。",
  "The free trade history starts at this line.": "無料の取引履歴はこの線から始まります。",
- "With Plus, the footprint and volume go on.": "Plus があれば、フットプリントと出来高が続きます。",
+ "With Plus, the footprint and volume go on.": "Plusなら、フットプリントと出来高も続きます。",
  "Large trades and liquidations, too.": "大口取引と清算も同様です。"
 }

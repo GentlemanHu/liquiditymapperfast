@@ -3934,5 +3934,6 @@
  "Longs: {open} of {seen}": "ロング：{seen} 件中 {open} 件",
  "Shorts: {open} of {seen}": "ショート：{seen} 件中 {open} 件",
  "Longs: {open} of {seen} ({share})": "ロング：{seen} 件中 {open} 件（{share}）",
- "Shorts: {open} of {seen} ({share})": "ショート：{seen} 件中 {open} 件（{share}）"
+ "Shorts: {open} of {seen} ({share})": "ショート：{seen} 件中 {open} 件（{share}）",
+ "The next position": "次のポジション"
 }

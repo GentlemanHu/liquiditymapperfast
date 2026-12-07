@@ -3934,5 +3934,6 @@
  "Longs: {open} of {seen}": "多头：{seen} 笔中 {open} 笔",
  "Shorts: {open} of {seen}": "空头：{seen} 笔中 {open} 笔",
  "Longs: {open} of {seen} ({share})": "多头：{seen} 笔中 {open} 笔（{share}）",
- "Shorts: {open} of {seen} ({share})": "空头：{seen} 笔中 {open} 笔（{share}）"
+ "Shorts: {open} of {seen} ({share})": "空头：{seen} 笔中 {open} 笔（{share}）",
+ "The next position": "接下来的一笔仓位"
 }
