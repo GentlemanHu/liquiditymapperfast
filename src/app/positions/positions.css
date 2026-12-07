@@ -6,6 +6,19 @@
 .pos-btn .pos-new { text-transform: uppercase; letter-spacing: .04em; }
 .pos-see { margin-top: 6px; }
 
+/* In the full bar the button is a little special, for good (Karl, 2026-12-07: "give its borders a slight glow, perhaps, that stays on"): its edge in
+   Plus's violet (`--plus`, theme.ts `plusTone`) with a soft, still light round it. All of it is paint outside the boxes: nothing in the bar moves or
+   grows. Not the page's accent: that is the keyboard's ring and, on a dark theme, what is switched on. A frame with no blur has its own way:
+   Classic 95 the one-pixel outline its desktop drew round a window's default key, text mode a double rule, its outer line the
+   quieter, so the keyboard's box, drawn where that line runs, is the brighter. */
+.toolbar.cockpit .pos-split { --glow: color-mix(in srgb, var(--plus) 50%, transparent); border-radius: var(--radius); box-shadow: 0 0 6px 1px var(--glow); }
+:where(:root[data-theme="light"]) .toolbar.cockpit .pos-split { --glow: color-mix(in srgb, var(--plus) 62%, transparent); }
+.toolbar.cockpit .pos-split:hover { --glow: color-mix(in srgb, var(--plus) 80%, transparent); }
+:root:not([data-frame="bevel"]) .toolbar.cockpit .pos-split > button { border-color: var(--plus); }
+:root:not([data-frame="bevel"]) .toolbar.cockpit .pos-split > :is(button:hover, button.open) { border-color: color-mix(in srgb, var(--plus) 40%, var(--text)); }
+:root[data-frame="textmode"] .toolbar.cockpit .pos-split { box-shadow: 0 0 0 1px var(--panel), 0 0 0 2px color-mix(in srgb, var(--plus) 55%, var(--panel)); }
+:root[data-frame="bevel"] .toolbar.cockpit .pos-split { box-shadow: 0 0 0 1px var(--plus); }
+
 /* The pane's header: the title, whose positions, then the legend, which gives way first. */
 .pane.positions .pos-title { font-size: 11.5px; }
 .pane.positions .pos-groups .seg button { padding: 0 6px; line-height: 16px; }
