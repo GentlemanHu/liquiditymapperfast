@@ -40,9 +40,7 @@ test('the worker waits as waitOf says, notes a load answered from the newest rec
 test('the newest hours read first hold the window the map opens on before the history, with the reach its load asks for', () => {
   const pane = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   assert.match(pane, /span = Math\.max\(75 \* 60_000, \(now - since\) \* 1\.35\);\s*this\.#liveMargin = span \* this\.#liveShare\(\);/, 'the map opens on 75 minutes before the history');
-  assert.match(pane, /return lanes > 1 && [^
-]*Math\.min\(0\.25, [^
-]* : 0\.08;/, 'with 8 % of it right of the live edge where one lane of levels stands there');
+  assert.match(pane, /return lanes > 1 && .*Math\.min\(0\.25, .* : 0\.08;/, 'with 8 % of it right of the live edge where one lane of levels stands there');
   const MIN = 60_000, now = Date.UTC(2026, 10, 7, 12, 0, 30), span = 75 * MIN, margin = span * 0.08;
   const reach = columnReach({ t0: now + margin - span, t1: now + margin, p0: 0, p1: 1 }, MIN);
   assert.ok(now - reach.from <= PREVIEW_MS, `the load reaches back ${(now - reach.from) / MIN} minutes`);
