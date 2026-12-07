@@ -3879,6 +3879,7 @@
   "other": "다음 포지션 {n}개"
  },
  "Position value": "금액",
+ "{n} of {total} days are loaded.": "{total}일 중 {n}일을 불러왔습니다.",
  "The largest": "가장 큰 것",
  "+PnL against −PnL, by value": "+PnL 대 −PnL, 금액 기준",
  "Latest snapshot {price}": "최신 스냅샷 {price}",

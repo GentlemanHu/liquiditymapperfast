@@ -115,7 +115,7 @@ function lineNode(line: RangeLine): HTMLElement {
  * What stands first in the map's summary, before anything asked for: `lines` (none: nothing) are read at every drawing of the panel; `made` when a
  * selection is (its panel just drawn), `gone` when it is put away or another begins.
  */
-export interface RangeLead { pane: RangePane; lines(sel: RangeSelection): RangeLine[]; made(sel: RangeSelection): void; gone(): void }
+export interface RangeLead { pane: RangePane; lines(sel: RangeSelection): RangeLine[]; made(sel: RangeSelection): void; gone(away?: boolean): void }
 
 /** A point of a drag: a time, and on the map a price. */
 export interface RangePoint { t: number; p: number | null }
@@ -321,7 +321,7 @@ export class RangeTool {
     this.#start = null; this.#before = null; this.#input = null; this.#context = 'map'; this.#armedPane = null; this.#near = null; this.#dragFrom = null;
     this.store.set({ rangeTool: false, range: null });
     this.#panel?.close(); this.#panel = null;
-    this.lead?.gone();
+    this.lead?.gone(true);
     this.#stopping = false;
     this.#lamps();
   }
@@ -369,6 +369,7 @@ export class RangeTool {
     // The selection put back goes on as it was: live, its figures are taken (or drawn) again; a refresh already due is left as it is.
     if (!this.#timer) this.#schedule();
     this.#paneSoon();
+    this.refreshHeld();
   }
 
   #open(): void {
@@ -376,7 +377,7 @@ export class RangeTool {
     if (this.#panel || !anchor) return;
     const again = el('button', { type: 'button', textContent: t('New selection'), tip: t('Select another part of the map or of a pane: drag across it.'), onclick: () => { this.store.set({ rangeTool: true }); this.#render(); } });
     const show = el('label', { class: 'ctl range-show-ctl', tip: t('What the panel sums up for the selection: the map (market orders, absorption, resting orders), or a pane under it in its own terms. A drag in a pane opens its own.') }, t('Show'), this.#show);
-    this.#panel = openPanel(anchor, { title: t('Range'), width: 420, align: 'left', stays: true, onClose: () => { this.#panel = null; window.clearTimeout(this.#timer); this.#timer = 0; window.clearTimeout(this.#paneTimer); this.#paneTimer = 0; this.#lamps(); queueMicrotask(() => { if (!openedPanel()) this.stop(); }); } }, (tools, body) => {
+    this.#panel = openPanel(anchor, { title: t('Range'), width: 420, align: 'left', stays: true, onClose: () => { this.#panel = null; this.lead?.gone(true); window.clearTimeout(this.#timer); this.#timer = 0; window.clearTimeout(this.#paneTimer); this.#paneTimer = 0; this.#lamps(); queueMicrotask(() => { if (!openedPanel()) this.stop(); }); } }, (tools, body) => {
       tools.append(again, el('span', { class: 'spacer' }), show, helpButton('range'));
       body.append(this.#lines.root);
     });

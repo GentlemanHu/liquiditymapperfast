@@ -3879,6 +3879,7 @@
   "other": "次の {n} 件のポジション"
  },
  "Position value": "金額",
+ "{n} of {total} days are loaded.": "{total} 日のうち {n} 日を読み込み済み。",
  "The largest": "最大のもの",
  "+PnL against −PnL, by value": "+PnL 対 −PnL（金額ベース）",
  "Latest snapshot {price}": "最新のスナップショット {price}",

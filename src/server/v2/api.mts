@@ -999,7 +999,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     if (rawP0 !== null && !(Number.isFinite(p0) && Number.isFinite(p1) && p1 > p0 && p0 >= 0)) return sendJson(res, { error: 'p0 and p1 must be prices with p0 below p1' }, 400);
     const band = rawP0 === null ? null : { p0, p1 };
     // The ended hours are added together first, a few at a time with the event loop let go between, then read in one pass.
-    footprint.prepareRange(ids, span.from, span.to, band, () => res.destroyed).then(() => {
+    footprint.prepareRange(ids, span.from, span.to, band, () => { lane.busy(); return res.destroyed; }).then(() => {
       if (res.destroyed) return;
       lane.busy();
       const t0 = performance.now();

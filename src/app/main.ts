@@ -475,12 +475,12 @@ async function main(): Promise<void> {
   // The +PnL positions first in the panel while they are drawn, and the pane's own summary: whole 6-hour blocks (positions/range-card.ts).
   if (positions && positionsPane) {
     const pane = positionsPane, prices = new DayPrices(() => priceTarget(currentCoin(), store.state.marketId, 'perp')?.id ?? '',
-      (id, tf, from, to) => hub.source.priceHistory ? hub.source.priceHistory(id, tf, from, to).then(a => a.candles) : Promise.resolve([]), () => range.refreshHeld());
+      (id, from, to) => hub.source.priceHistory ? hub.source.priceHistory(id, '1h', from, to).then(a => a.candles) : Promise.resolve([]), () => range.refreshHeld());
     const card = new PositionsRange(positions, prices);
     pane.useRange(range); range.lead = card;
     range.useProvider({ pane: 'positions', title: () => t('+PnL positions'), shown: () => positions.shown, barMs: () => BLOCK_MS, lines: sel => card.paneLines(sel) });
     const again = (): void => range.refreshHeld();
-    positions.source.listen(again); positions.prefs.subscribe(again);
+    positions.source.listen(again); positions.prefs.subscribe(again); plus().subscribe(again);
   }
   // A drag in the Delta pane sums up its own candles (range/delta-lines.ts): what it drew, in its own terms.
   const deltaSummary = new DeltaRangeSummary();

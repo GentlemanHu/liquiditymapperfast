@@ -4192,6 +4192,7 @@
   "other": "Ещё {n} позиции"
  },
  "Position value": "Стоимость",
+ "{n} of {total} days are loaded.": "Загружено дней: {n} из {total}.",
  "The largest": "Крупнейшие",
  "+PnL against −PnL, by value": "+PnL против −PnL, по стоимости",
  "Latest snapshot {price}": "Последний снимок {price}",

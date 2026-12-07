@@ -61,6 +61,8 @@ export class PositionsPane extends TimePane {
   #bars: BlockBar[] = [];
   /** The block pinned by a click (its start), or null. */
   #pinned: number | null = null;
+  /** The block the pointer rests on from a drag just made: not lit until it leaves it. */
+  #quiet: number | null = null;
 
   constructor(host: HTMLElement, store: Store, view: View, private readonly heat: HeatPane, private readonly positions: Positions) {
     super(host, store, view, 'positions');
@@ -192,10 +194,11 @@ export class PositionsPane extends TimePane {
     const bars = days.flatMap(d => d.bars), scale = countScale(bars, v.t0, v.t1);
     this.#bars = bars;
     const top = 4, zeroY = Math.round(h / 2) + 0.5, half = Math.max(4, h / 2 - top), k = half / scale;
-    // The block under this pane's pointer, else the pinned one. Inside a stretch selected here none is lit: the Range panel speaks of them all, and
-    // the pointer that has just drawn it rests on its last.
+    // The block under this pane's pointer, else the pinned one. None while a stretch is being selected here, nor the one the drag ended on until
+    // the pointer leaves it: the Range panel speaks of them all.
     const hv = this.store.state.hover, sel = this.store.state.range, under = hv && hv.source === 'positions' ? blockAt(bars, hv.t, now) : null;
-    const hovered = under && sel?.pane === 'positions' && under.start >= sel.t0 && under.start < sel.t1 ? null : under;
+    if (sel?.pane === 'positions' && sel.draft) this.#quiet = under?.start ?? null; else if (under && under.start !== this.#quiet) this.#quiet = null;
+    const hovered = under && under.start === this.#quiet ? null : under;
     const pinned = this.#pinned !== null ? bars.find(b => b.start === this.#pinned) ?? null : null, active = pinned ?? hovered;
     // The table, and the side of it under the pointer (as the last frame placed it): that side is lit here and on the map.
     const at = this.#place = this.positions.prefs.value.table ? this.#drawTable(days, pinned, now) : null;

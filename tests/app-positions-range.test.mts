@@ -106,24 +106,24 @@ test('only the dots asked for are placed: a day\'s dots and a dot\'s place in th
 test('a snapshot\'s price is read once, along its candle, and tried again a minute after a failure', async () => {
   let now = D0 + DAY, reads = 0, fails = true, told = 0;
   let market = 'BTC';
-  const at = D0 + 10 * 60_000, prices = new DayPrices(() => market, async (_market, _tf, from) => { reads++; if (fails) throw new Error('no'); return [[from, 100, 110, 90, 130, 1, 1]]; }, () => { told++; }, () => now);
+  const at = D0 + 10 * 60_000, prices = new DayPrices(() => market, async (_market, from) => { reads++; if (fails) throw new Error('no'); return [[from, 100, 110, 90, 130, 1, 1]]; }, () => { told++; }, () => now);
   assert.equal(prices.at(at), null);
   await new Promise(r => setTimeout(r, 0));
   assert.equal(prices.at(at), null); assert.equal(reads, 1);
   now += 61_000; fails = false;
   assert.equal(prices.at(at), null);
   await new Promise(r => setTimeout(r, 0));
-  assert.deepEqual([prices.at(at), reads, told], [120, 2, 2], 'told when a read settles, also one that failed');
+  assert.deepEqual([prices.at(at), reads, told], [105, 2, 2], 'told when a read settles, also one that failed');
   market = 'ETH';
   assert.equal(prices.at(at), null, 'another coin\'s is another price');
 });
 
 
 test('half a year of snapshots is read in three goes of hours and told of once; a candle under way ends now', async () => {
-  const reads: [string, number, number][] = [];
+  const reads: [number, number][] = [];
   let told = 0;
-  const now = D0 + 30 * 60_000, prices = new DayPrices(() => 'BTC', async (_m, tf, from, to) => {
-    reads.push([tf, from, to]);
+  const now = D0 + 30 * 60_000, prices = new DayPrices(() => 'BTC', async (_m, from, to) => {
+    reads.push([from, to]);
     const out: number[][] = [];
     for (let t = from; t < to; t += HOUR) out.push([t, 100, 0, 0, 160, 1, 1]);
     return out;
@@ -131,7 +131,7 @@ test('half a year of snapshots is read in three goes of hours and told of once; 
   const moments = Array.from({ length: 184 }, (_, k) => D0 - k * DAY + 15 * 60_000);
   assert.ok(moments.every(at => prices.at(at) === null) && prices.busy);
   await new Promise(r => setTimeout(r, 0));
-  assert.deepEqual([reads.length, reads.every(r => r[0] === '1h'), told, prices.busy], [3, true, 1, false]);
+  assert.deepEqual([reads.length, told, prices.busy], [3, 1, false]);
   assert.deepEqual([prices.at(moments[0]!), prices.at(moments[183]!)], [130, 115], 'half of the half hour gone, a quarter of a whole hour');
 });
 

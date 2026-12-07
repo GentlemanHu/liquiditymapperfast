@@ -4062,6 +4062,7 @@
   "other": "Sonraki {n} pozisyon"
  },
  "Position value": "Pozisyon değeri",
+ "{n} of {total} days are loaded.": "{total} günün {n} günü yüklendi.",
  "The largest": "En büyükler",
  "+PnL against −PnL, by value": "+PnL'e karşı −PnL, değere göre",
  "Latest snapshot {price}": "Son anlık görüntü {price}",

@@ -4135,6 +4135,7 @@
   "other": "As próximas {n} posições"
  },
  "Position value": "Valor das posições",
+ "{n} of {total} days are loaded.": "{n} de {total} dias estão carregados.",
  "The largest": "As maiores",
  "+PnL against −PnL, by value": "+PnL contra −PnL, por valor",
  "Latest snapshot {price}": "Snapshot mais recente {price}",

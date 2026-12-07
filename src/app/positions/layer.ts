@@ -19,7 +19,7 @@
 import type { Bounds } from '../view.ts';
 import type { Palette } from '../theme.ts';
 import type { PositionsDots } from './format.ts';
-import { placeDots, placePicked, type Placed, type PlotMap, type PositionsGroup } from './model.ts';
+import { MERGE_ABOVE, placeDots, placePicked, type Placed, type PlotMap, type PositionsGroup } from './model.ts';
 import { Splat, depthOf, type DotLook, type Rect, type Rgb } from './splat.ts';
 import { GlDots } from './gl-dots.ts';
 
@@ -266,7 +266,10 @@ export class PositionsLayer {
       if (!at) { this.#dotsMs = 0; return { path: 'gl', early: false, at: null, placed }; }
       if (this.#drawCard(c, placed, looks, o.palette, ratio, MARGIN, w, h, at)) return { path: 'gl', early: false, at, placed };
     }
-    const placed = o.items ? placePicked(o.items, plot, MARGIN) : placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...span }), at = area ?? extentOf(placed, ratio, MARGIN, w, h);
+    // Many named dots in script: found among the rest, so those on one pixel are merged too.
+    const many = o.items && o.items.length > MERGE_ABOVE ? new Map<PositionsDots, Set<number>>() : null;
+    if (many) for (const { dots, i } of o.items!) { const of = many.get(dots); if (of) of.add(i); else many.set(dots, new Set([i])); }
+    const placed = o.items && !many ? placePicked(o.items, plot, MARGIN) : placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...span, ...(many ? { only: (dots: PositionsDots, i: number) => many.get(dots)?.has(i) === true } : {}) }), at = area ?? extentOf(placed, ratio, MARGIN, w, h);
     if (!at) { this.#dotsMs = 0; return { path: 'script', early, at: null, placed }; }
     this.#drawScript(c, placed, looks, o.palette, ratio, MARGIN, w, h, at);
     return { path: 'script', early, at, placed };

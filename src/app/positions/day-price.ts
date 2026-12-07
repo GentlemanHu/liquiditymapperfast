@@ -1,18 +1,14 @@
 /**
- * The price at a day's snapshot (the moment its positions were counted and valued), read once for each from the chart market's candles: straight
- * from the exchange, as the white price line is (`DataSource.priceHistory`), and only while a Range panel speaks of the positions. The candle the
- * moment falls in, along the straight line from its open to its close: within some minutes of the truth. A read that fails is tried again a minute
- * later, and until all are in the panel speaks of dollars.
+ * The price at a day's snapshot (the moment its positions were counted and valued), read once for each from the chart market's hourly candles:
+ * straight from the exchange, as the white price line is (`DataSource.priceHistory`), and only while a Range panel speaks of the positions. The
+ * candle the moment falls in, along the straight line from its open to its close (an estimate, written with ≈; a day's snapshot comes some minutes
+ * after midnight, close by its candle's open). A read that fails is tried again a minute later, and until all are in the panel speaks of dollars.
  *
- * What is asked for at once is read together: a few days a quarter-hour candle each, more of them as hours in stretches of `STRETCH_MS` (half a
- * year is three reads, not 184), and the panel is told once, when the last is in.
+ * What is asked for at once is read together, in stretches of `STRETCH_MS` (half a year is three reads, not 184), and the panel is told once, when
+ * the last is in. One rule for every selection, so a day's price is the same in each.
  */
-export type PriceBars = '15m' | '1h';
-const BAR_MS: Readonly<Record<PriceBars, number>> = { '15m': 15 * 60_000, '1h': 3_600_000 };
-const RETRY_MS = 60_000, STRETCH_MS = 80 * 86_400_000, KEPT = 1_000;
-/** Up to this many moments are read one by one. */
-const APART = 4;
-export type ReadBars = (market: string, tf: PriceBars, from: number, to: number) => Promise<readonly (readonly (number | undefined)[])[]>;
+const BAR_MS = 3_600_000, RETRY_MS = 60_000, STRETCH_MS = 80 * 86_400_000, KEPT = 1_000;
+export type ReadBars = (market: string, from: number, to: number) => Promise<readonly (readonly (number | undefined)[])[]>;
 
 export class DayPrices {
   readonly #held = new Map<number, number>();
@@ -43,15 +39,15 @@ export class DayPrices {
     const all = this.#wanted.sort((a, b) => a - b);
     this.#wanted = [];
     const groups: number[][] = [];
-    for (const at of all) { const last = groups[groups.length - 1]; if (all.length > APART && last && at - last[0]! < STRETCH_MS) last.push(at); else groups.push([at]); }
-    for (const group of groups) void this.#readGroup(group, group.length > 1 ? '1h' : '15m');
+    for (const at of all) { const last = groups[groups.length - 1]; if (last && at - last[0]! < STRETCH_MS) last.push(at); else groups.push([at]); }
+    for (const group of groups) void this.#readGroup(group);
   }
 
-  async #readGroup(moments: readonly number[], tf: PriceBars): Promise<void> {
-    const market = this.#market, ms = BAR_MS[tf], barOf = (at: number): number => Math.floor(at / ms) * ms;
+  async #readGroup(moments: readonly number[]): Promise<void> {
+    const market = this.#market, ms = BAR_MS, barOf = (at: number): number => Math.floor(at / ms) * ms;
     this.#out++;
     try {
-      const bars = new Map((await this.read(market, tf, barOf(moments[0]!), barOf(moments[moments.length - 1]!) + ms)).map(b => [b[0], b] as const));
+      const bars = new Map((await this.read(market, barOf(moments[0]!), barOf(moments[moments.length - 1]!) + ms)).map(b => [b[0], b] as const));
       if (market !== this.#market) return;
       for (const at of moments) {
         const from = barOf(at), bar = bars.get(from), open = bar?.[1], close = bar?.[4];

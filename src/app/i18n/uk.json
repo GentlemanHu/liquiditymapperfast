@@ -4197,6 +4197,7 @@
   "other": "Ще {n} позиції"
  },
  "Position value": "Вартість",
+ "{n} of {total} days are loaded.": "Завантажено днів: {n} із {total}.",
  "The largest": "Найбільші",
  "+PnL against −PnL, by value": "+PnL проти −PnL, за вартістю",
  "Latest snapshot {price}": "Останній знімок {price}",

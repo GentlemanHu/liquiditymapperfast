@@ -163,7 +163,8 @@ function heldOf(bars: readonly BlockBar[], span: RangeSpan, longs: number, short
     let held = 0, seen = 0, late = 0;
     for (const b of inside) { held += b[key].open; seen += b[key].seen; late += b[key].late ?? 0; }
     // The dots counted, so the panel says one number (the record holds the odd position without an entry price, which is no dot).
-    const dots = key === 'long' ? longs : shorts, open = dots <= seen && Math.abs(dots - held) <= held * 0.02 ? dots : held;
+    const dots = key === 'long' ? longs : shorts, near = dots <= seen && Math.abs(dots - held) <= held * 0.02, open = near ? dots : held;
+    if (near && dots < held) seen -= held - dots;
     return { open, seen, known: seen > 0 && late < UNLABELLED_SAID * Math.max(1, open) };
   };
   return { long: side('long'), short: side('short') };

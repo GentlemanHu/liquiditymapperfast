@@ -19,7 +19,7 @@ import { positionsStatus } from './words.ts';
 import type { DayPrices } from './day-price.ts';
 import type { Positions } from './positions.ts';
 import { dotRadius, dotShown } from './model.ts';
-import { countOf, entryWords, groupTitle, groupWords, heldWords, inSpan, largestWords, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, valueOf, verdict, type HeldSum, type Picked, type PositionsSum } from './range.ts';
+import { countOf, entryWords, groupTitle, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, valueOf, verdict, type HeldSum, type Picked, type PositionsSum } from './range.ts';
 
 /** How long the largest stay lit once all are, and how long the map takes to return (in `BACK_STEPS` drawings). */
 const HOLD_MS = 1_800, BACK_MS = 350, BACK_STEPS = 5;
@@ -50,7 +50,8 @@ export class PositionsRange implements RangeLead {
 
   /** The panel's lines for `sel`: this element, or nothing where the positions are not drawn. */
   lines(sel: RangeSelection): RangeLine[] {
-    if (!this.positions.drawn) return [];
+    // The positions no longer drawn (switched off, the pass ended): nothing of them stays.
+    if (!this.positions.drawn) { this.gone(true); return []; }
     this.#update(sel);
     return [{ key: 'positions', kind: 'node', cells: [], node: this.root }];
   }
@@ -63,14 +64,18 @@ export class PositionsRange implements RangeLead {
     this.gone();
     if (!this.positions.drawn) return;
     this.#update(sel);
-    const s = this.#sum;
-    this.positions.setAverages(s?.entries && sel.pane === 'positions' ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
     if (reduced()) return;
     this.#due = performance.now();
     this.#begin();
     if (this.#due) window.setTimeout(() => this.#begin(), WAIT_MS);
   }
-  gone(): void { this.#due = 0; this.#rest(); this.positions.setAverages(null); }
+  /** `away`: the panel closed too, so what it held of the days goes (they can be let go as the map moves). */
+  gone(away = false): void {
+    this.#due = 0; this.#rest(); this.positions.setAverages(null);
+    if (!away) return;
+    this.#sum = null; this.#sumKey = this.#drawn = ''; this.#pieces = []; this.#railOf = []; this.#more = null;
+    this.root.replaceChildren();
+  }
 
   #update(sel: RangeSelection): void {
     const p = this.positions, group = p.prefs.value.group, sets = p.sets(), coins = inCoins();
@@ -82,49 +87,56 @@ export class PositionsRange implements RangeLead {
       this.#sumKey = key;
       this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, closeOf: at => this.prices.at(at) }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
     }
-    const s = this.#sum!, said = this.#empty(s);
+    const s = this.#sum!, missing = this.#missing(s), said = this.#empty(s, missing);
+    // The averages across a stretch of the pane, with the figures that say them.
+    this.positions.setAverages(s.entries && pane ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
     // Written again only when it says something else (the figures as drawn, not the moment they were read).
-    const drawn = JSON.stringify([key, pane, said, s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length]]);
+    const drawn = JSON.stringify([key, pane, said, missing, spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length]]);
     if (drawn === this.#drawn) { this.#begin(); return; }
     this.#drawn = drawn;
-    // Figures that change as it plays (a day's close came, so the values are coins now) leave it to begin again over them.
-    const playing = this.#playing;
+    // Figures that change as it plays end it: it never plays twice.
     this.#rest();
-    this.#build(s, pane, said);
-    if (playing) this.#play(); else this.#begin();
+    this.#build(s, pane, said, missing);
+    this.#begin();
   }
   /** The motion a selection waits for, once its days are in and their prices too (or have been waited for long enough). */
   #begin(): void {
     if (!this.#due || this.positions.source.load() === 'loading' || (this.prices.busy && performance.now() - this.#due < WAIT_MS - 20)) return;
     this.#due = 0;
-    this.#play();
+    if (!reduced()) this.#play();
   }
 
+  /** How many of the days the selection touches are recorded but not held (on their way, or past what the page keeps). */
+  #missing(s: PositionsSum): number {
+    const index = this.positions.source.index, touches = (day: string): boolean => { const at = Date.parse(`${day}T00:00:00Z`); return at < s.span.t1 && at + 86_400_000 > s.span.t0; };
+    return index ? Math.max(0, new Set([...index.days, ...(index.today ? [index.today] : [])].filter(touches)).size - s.days) : 0;
+  }
   /** Why there is nothing to say, or null. */
-  #empty(s: PositionsSum): string | null {
+  #empty(s: PositionsSum, missing: number): string | null {
     const index = this.positions.source.index, first = index?.days[0];
     if (s.n) return null;
     if (first && s.span.t1 <= Date.parse(`${first}T00:00:00Z`)) return t('The positions start on {day}.', { day: first });
+    if (missing) return t('Loading…');
     if (!s.days) return this.positions.source.load() === 'loading' ? t('Loading…') : t('No positions are held for these days.');
     return t('No position from here was still open at the day\'s end.');
   }
 
-  #build(s: PositionsSum, pane: boolean, empty: string | null): void {
+  #build(s: PositionsSum, pane: boolean, empty: string | null, missing: number): void {
     const head = el('header', {}, el('strong', { textContent: groupTitle(s.group) }), el('span', { class: 'plus-tag', textContent: PLUS_NAME }));
     this.#pieces = []; this.#railOf = []; this.#more = null;
     if (empty) { this.root.replaceChildren(head, el('p', { class: 'pr-when', textContent: empty }), ...(pane && s.held ? this.#held(s.held, s) : [])); return; }
     const v = verdict(s), held = pane && s.held ? this.#held(s.held, s) : [];
-    this.root.replaceChildren(head, el('p', { class: 'pr-when', textContent: spanWords(s) }), el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
+    this.root.replaceChildren(head, el('p', { class: 'pr-when', textContent: spanWords(s) }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
       this.#split(t('Positions'), s.long.n, s.short.n, countOf, true, undefined), this.#split(t('Position value'), s.long.value, s.short.value, x => valueOf(x, s.unit), true, undefined),
       ...held, ...this.#largest(s), ...this.#groups(s), ...this.#entries(s));
   }
 
   /** A bar of the two sides, longs left, with a tick where half would be; each end its figure. `code`: a group's, whose dots a half lights. */
-  #split(label: string, long: number, short: number, text: (v: number) => string, strong: boolean, code: number | undefined): HTMLElement {
+  #split(label: string, long: number, short: number, text: (v: number) => string, strong: boolean, code: number | undefined, side: 1 | -1 | 0 = 0): HTMLElement {
     const total = long + short, bar = el('div', { class: 'pr-bar' }, el('i', { class: 'buy' }), el('i', { class: 'sell' }));
     bar.style.setProperty('--share', `${(total > 0 ? long / total * 100 : 50).toFixed(2)}%`);
     if (!(total > 0)) bar.classList.add('none');
-    const node = el('div', { class: `pr-split${strong ? ' strong' : ''}` }, el('div', { class: 'pr-ends' }, el('span', { class: 'buy', textContent: total > 0 ? text(long) : '–' }), el('span', { class: 'label', textContent: label }), el('span', { class: 'sell', textContent: total > 0 ? text(short) : '–' })), bar);
+    const node = el('div', { class: `pr-split${strong ? ' strong' : ''}` }, el('div', { class: 'pr-ends' }, el('span', { class: 'buy', textContent: total > 0 ? text(long) : '–' }), el('span', { class: `label${sideClass(side)}`, textContent: label }), el('span', { class: 'sell', textContent: total > 0 ? text(short) : '–' })), bar);
     for (const side of [1, -1] as const) {
       const half = bar.children[side > 0 ? 0 : 1] as HTMLElement;
       this.#lights(half, `side|${code ?? 'all'}|${side}`, (d, i) => d.side[i]! > 0 === side > 0 && (code === undefined ? dotShown(d.group[i]!, this.positions.prefs.value.group) : d.group[i]! === code));
@@ -171,7 +183,7 @@ export class PositionsRange implements RangeLead {
   #groups(s: PositionsSum): HTMLElement[] {
     const total = (g: { long: number; short: number }): number => g.long + g.short;
     if (!(total(s.profitable) + total(s.losing) > 0)) return [];
-    const row = (label: string, g: { long: number; short: number }, code: number, shown: boolean): HTMLElement => this.#split(groupWords(label, g), g.long, g.short, x => valueOf(x, s.unit), shown, code);
+    const row = (label: string, g: { long: number; short: number }, code: number, shown: boolean): HTMLElement => this.#split(groupWords(label, g), g.long, g.short, x => valueOf(x, s.unit), shown, code, leans(g.long, g.short));
     return [el('h4', { textContent: t('+PnL against −PnL, by value') }),
       row('+PnL', s.profitable, DOT_GROUP.profitable, s.group === 'profitable'), row('−PnL', s.losing, DOT_GROUP.losing, s.group === 'losing')];
   }
@@ -187,7 +199,7 @@ export class PositionsRange implements RangeLead {
       box.append(row);
     }
     if (e.close !== null && e.close > foot && e.close < top) {
-      const line = el('div', { class: 'pr-close' }, el('span', { textContent: s.today !== null ? t('Latest snapshot {price}', { price: priceText(Math.round(e.close), 1) }) : t('Day\'s close {price}', { price: priceText(Math.round(e.close), 1) }) }));
+      const line = el('div', { class: 'pr-close' }, el('span', { textContent: s.today !== null ? t('Latest snapshot {price}', { price: `≈${priceText(Math.round(e.close), 1)}` }) : t('Day\'s close {price}', { price: `≈${priceText(Math.round(e.close), 1)}` }) }));
       line.style.setProperty('--y', `${((top - e.close) / (top - foot) * 100).toFixed(2)}%`);
       box.append(line);
     }
@@ -217,9 +229,10 @@ export class PositionsRange implements RangeLead {
 
   #play(): void {
     const s = this.#sum;
-    if (!s?.largest || !this.#pieces.length) return;
+    const first = this.#pieces[0] ?? this.#more;
+    if (!s?.largest || !first) return;
     this.#playing = true;
-    const bar = this.#pieces[0]!.parentElement!, all = s.largest.positions, total = s.long.value + s.short.value;
+    const bar = first.parentElement!, all = s.largest.positions, total = s.long.value + s.short.value;
     bar.classList.add('play');
     const beats = railBeats(this.#railOf.map(p => p.value / total), this.#more !== null);
     const after = (ms: number, fn: () => void): void => { this.#timers.push(window.setTimeout(fn, ms)); };
