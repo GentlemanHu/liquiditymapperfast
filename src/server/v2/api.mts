@@ -4,8 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { WebSocketServer, WebSocket } from 'ws';
-import type { createLocalServer } from '../http.mts';
-import type { StoredOiBar } from '../history.mts';
+import { healthBody, type createLocalServer } from '../http.mts';
 import { MAX_CROSSED_BP, crossedByBp, valueBook, withFar, type ValuedBook } from './levels.mts';
 import { FAR_STALE_MS, FarPoller, farSource, freshFar, type FarBook } from '../../shared/far-book.ts';
 import { OiSampler, oiHistoryWriter } from './oi-sampler.mts';
@@ -45,13 +44,24 @@ import { WorkLane, type Turn } from './work-lane.mts';
 import { TIMEFRAMES, aggregateCandles, aggregateOi, quoteRows, timeframeMs, withLiveOi, type CandleRow, type OiRow } from './series.mts';
 import { FullDepthBooks, ownedMarket, type FullDepthSpec } from './full-depth.mts';
 import type { BookConnector, Market } from '../../shared/connector.ts';
+import { FLOW_STORE_MS } from '../../shared/flow.ts';
+import { MCP_PATH, mcpServer } from './mcp.mts';
+import { mcpInstructions, mcpTools, type McpData } from './mcp-tools.mts';
+import { BAR_SLICE_MS, LIQUIDATION_SLICE_MS, ORDER_SLICE_MS, largestPaced, readPaced } from './paced-read.mts';
+import { largestPrints } from '../../shared/prints.ts';
+import { largestLiquidations } from '../../shared/liquidations.ts';
 
 type App = ReturnType<typeof createLocalServer>;
 /** `oiSampling`: read the open interest of the venues the feed manager does not (oi-sampler.mts); a live server only, never a test. */
 /** `fullDepthMake`: how the full-depth owner makes its connector (full-depth.mts; tests give a fake that opens no socket). */
-export interface V2Options { dataDir: string; liveMs?: number; persist?: boolean; heartbeatMs?: number; oiSampling?: boolean; priceHistoryGet?: Fetcher; fullDepthMake?: (market: Market) => BookConnector }
+/** `mcp`: serve the read-only door for AI apps at `/mcp` (mcp.mts); on unless `HLM_MCP=0`. */
+export interface V2Options { dataDir: string; liveMs?: number; persist?: boolean; heartbeatMs?: number; oiSampling?: boolean; priceHistoryGet?: Fetcher; fullDepthMake?: (market: Market) => BookConnector; mcp?: boolean }
 export interface V2Handle {
   recorder: DepthRecorder; footprint: FootprintRecorder; prints: PrintStream; liquidations: LiquidationStream; flow: FlowRecorder; absorption: AbsorptionRecorder; extra: ExtraVenues; close(): void; handle(req: IncomingMessage, res: ServerResponse): boolean;
+  /** Where the door for AI apps is served (`/mcp`), or null when it is off. */
+  mcpPath: string | null;
+  /** The server's guard refused a request to `path`: said in the window when that is the door's (once a minute for each reason). */
+  mcpRefused(path: string, reason: string): void;
   /** The live socket's handshake (`/api/v2/ws`; another path is left alone): registered on the server by `installV2`, handed over by the start's gate. */
   upgrade(req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer): void;
   /** Venues (the part of an instrument id before the colon) whose book is being left off the map, with the reason. */
@@ -80,6 +90,8 @@ const LT_TURN_MS = 60;
 const OI_PAGE = 1_440;
 /** The rest of the event loop's work (sockets, timers) goes before the next piece of a long read. */
 const nextTurn = (): Promise<void> => new Promise<void>(resolve => setImmediate(resolve));
+/** How many stored minutes a candle read takes at a time (`candlePages`). */
+const CANDLE_PAGE = 5_000;
 /** The stretch of prints one turn of the event loop fills the footprint's lists from (see `fillLists` below). */
 const FILL_STEP_MS = 10 * 60_000;
 /**
@@ -110,6 +122,12 @@ const COLD_COLUMN_BINS = ROOMY ? 42_000_000 : COLD_CACHE_BINS, MERGED_COLUMN_BIN
 const DEEP_BOOK_LEVELS = 2_000, DEEP_BOOK_INTERVAL_MS = 1_000;
 /** A far book reader that has done nothing for this long while its book is live is replaced (a working one ticks every FAR_EVERY_MS). */
 const FAR_RESTART_MS = 3 * FAR_STALE_MS;
+
+/**
+ * What `/api/health` says: the door for AI apps' path while it is open, and the port the request came in on (the recorder's own, even for a
+ * page that came through a development proxy).
+ */
+const healthOf = (req: IncomingMessage, door: boolean) => ({ ...healthBody(), mcp: door ? MCP_PATH : null, port: req.socket.localPort ?? null });
 
 /** Who asked, as the slow log tells pages apart: the connection's port and the end of the browser's name (a headless test browser says so). */
 const askedBy = (res: ServerResponse): { port: number | undefined; agent: string } => ({ port: res.req?.socket.remotePort, agent: (res.req?.headers['user-agent'] ?? '').slice(-48) });
@@ -186,7 +204,7 @@ const loadingsOf = (r: V2Recordings) => [['depth', r.recorder.loading], ['covera
  * start's gate hands it over instead).
  */
 export function attachV2(app: App, options: V2Options, recordings: V2Recordings = openRecordings(options, false), ownUpgrade = true): V2Handle {
-  const { dataDir, liveMs = 250, persist = true, heartbeatMs = HEARTBEAT_MS, oiSampling = false, priceHistoryGet = webGet, fullDepthMake } = options;
+  const { dataDir, liveMs = 250, persist = true, heartbeatMs = HEARTBEAT_MS, oiSampling = false, priceHistoryGet = webGet, fullDepthMake, mcp = process.env.HLM_MCP !== '0' } = options;
   const { store, recorder, footprint, prints, liquidations, flow, coverage, absorption } = recordings;
   const defaults = process.env.HLM_DEFAULT_VENUES;
   // The coin list for the page's coin picker, rebuilt here daily (the server itself records BTC only).
@@ -570,7 +588,36 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     const id = url.searchParams.get('inst') ?? ''; const tf = url.searchParams.get('tf') ?? '1h'; const tfMs = timeframeMs(tf);
     if (!id || !tfMs) return sendJson(res, { error: BAD_SERIES }, 400);
     const span = windowOf(url, Date.now() + tfMs, 400 * tfMs); if (!span) return sendJson(res, { error: BAD_WINDOW }, 400);
-    const { from, to } = span;
+    // A page at a time, with the event loop let go between (`candlePages`): a chart's question reads tens of thousands of minutes.
+    void (async () => {
+      const stored: CandleRow[] = [];
+      for (const page of candlePages(id, span.from, span.to)) {
+        for (const row of page) stored.push(row);
+        if (page.length < CANDLE_PAGE) break;
+        await nextTurn();
+        if (closed || res.destroyed) return;
+      }
+      if (!res.destroyed) sendJson(res, { instrumentId: id, tf, candles: candleBars(id, tfMs, span.from, span.to, stored) });
+    })().catch(error => { console.error('v2 /api/v2/candles failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
+  };
+  /**
+   * One market's stored minute candles that start in [from, to), in time order, a page of `CANDLE_PAGE` at a time and at most 12, each row
+   * with only the fields adding candles up reads (`candleBars` in history.mts): every field, the payload's text included, took three times
+   * as long, 650 against 200 ms for 400 hours of a market on 8787's store (2026-12-05, `Research_Findings.md`).
+   */
+  function* candlePages(id: string, from: number, to: number): Generator<CandleRow[]> {
+    let cursor = from;
+    for (let page = 0; page < 12; page++) {
+      const got: CandleRow[] = app.history.candleBars(id, '1m', cursor, to, CANDLE_PAGE);
+      yield got;
+      if (got.length < CANDLE_PAGE) return;
+      cursor = got[got.length - 1]!.start + 1;
+    }
+  }
+  /** One market's stored minute candles that start in [from, to), in time order: every page in one go. */
+  const storedCandles = (id: string, from: number, to: number): CandleRow[] => [...candlePages(id, from, to)].flat();
+  /** One market's candles of `tfMs` over [from, to), from the stored minutes (`stored`: storedCandles' rows, read here unless given) and the live ones. */
+  const candleBars = (id: string, tfMs: number, from: number, to: number, stored = storedCandles(id, from, to)) => {
     // The stored minutes and the live ones the server still holds overlap (a live candle is written as it goes): one row for each minute, the
     // one received last, or the volume of the overlap would be counted twice.
     const byStart = new Map<number, CandleRow & { receivedAt?: unknown }>();
@@ -578,20 +625,9 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       const held = byStart.get(row.start);
       if (!held || !(Number(held.receivedAt) > Number(row.receivedAt))) byStart.set(row.start, row);
     };
-    // A page of 5,000 minutes at a time, with the event loop let go between: a chart's question reads tens of thousands (`candleBars`).
-    void (async () => {
-      let cursor = from;
-      for (let page = 0; page < 12; page++) {
-        if (closed || res.destroyed) return;
-        const got = app.history.candleBars(id, '1m', cursor, to, 5_000);
-        for (const row of got) take(row);
-        if (got.length < 5_000) break;
-        cursor = got[got.length - 1]!.start + 1;
-        await nextTurn();
-      }
-      for (const row of app.state.candles?.[id] ?? []) if (row.start >= from && row.start < to) take(row as unknown as CandleRow);
-      if (!res.destroyed) sendJson(res, { instrumentId: id, tf, candles: aggregateCandles(byStart.values(), tfMs) });
-    })().catch(error => { console.error('v2 /api/v2/candles failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
+    for (const row of stored) take(row);
+    for (const row of app.state.candles?.[id] ?? []) if (row.start >= from && row.start < to) take(row as unknown as CandleRow);
+    return aggregateCandles(byStart.values(), tfMs);
   };
   const oi = (url: URL, res: ServerResponse) => {
     const id = url.searchParams.get('inst') ?? ''; const tf = url.searchParams.get('tf') ?? '1h'; const tfMs = timeframeMs(tf);
@@ -599,22 +635,27 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     const span = windowOf(url, Date.now() + tfMs, 400 * tfMs); if (!span) return sendJson(res, { error: BAD_WINDOW }, 400);
     // `usd=1`: an inverse market's own USD (the readings that kept one) in place of its coins.
     const usd = url.searchParams.get('usd') === '1';
-    oiBarsOf(id, tfMs, span.from, span.to, usd, () => !closed && !res.destroyed).then(
-      bars => { if (bars && !res.destroyed) sendJson(res, { instrumentId: id, tf, ...(usd ? { usd } : {}), bars }); },
+    storedOiPaced(id, span.from, span.to, () => !closed && !res.destroyed).then(
+      stored => { if (stored) sendJson(res, { instrumentId: id, tf, ...(usd ? { usd } : {}), bars: oiBarsOf(id, tfMs, span.from, span.to, usd, stored) }); },
       error => { console.error('v2 /api/v2/oi failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
   };
   /**
-   * One market's stored open interest bars over [from, to), oldest first and at most 300,000, read `OI_PAGE` at a time with the event loop
-   * let go between: a month of one market is 42,000 minutes, 0.5 to 0.75 s to read even with only the fields added up (`oiBarsFor`), and a
-   * page asks for each of six markets as it opens; read whole with every field, they held the server's only thread for seconds (2026-12-05,
-   * `Research_Findings.md`). Each page starts at the bar after the last one read: a bar is one interval long, so `oiBarsFor` from that
-   * bar's start reads exactly the bars after it, and a window with nothing stored is one read however long it is. Read a day at a time
-   * instead, a daily chart's older bars (some 3,000 days, nearly all empty) took 3,000 turns, and nothing bounds a window's length (review,
-   * 2026-12-05). `open` says whether anyone still waits for the answer: once it says no, no further page is read and the answer is null (at
-   * a shutdown the store closes between two pages, and a read of it would fail: "statement has been finalized", AGENTS.md).
+   * One market's stored one-minute open-interest bars that overlap [from, to), in time order, at most 300,000: only the fields adding them
+   * up reads (`oiBarsFor` in history.mts). `listOi` read all twenty fields of each bar, two of them text, and shaped each into its output:
+   * 1.2 s for a month of one market's minutes on 8787's store, this 0.5 to 0.75 s (2026-12-05, `Research_Findings.md`).
    */
-  const readOiBars = async (id: string, from: number, to: number, open: () => boolean): Promise<StoredOiBar[] | null> => {
-    const bars: StoredOiBar[] = [], interval = app.history.oiBarIntervalMs;
+  const storedOi = (id: string, from: number, to: number): OiRow[] => app.history.oiBarsFor(id, from, to);
+  /**
+   * As `storedOi`, `OI_PAGE` bars at a time with the event loop let go between, for the page's questions: a month of a market's minutes held
+   * the server's only thread for 0.5 to 0.75 s even lean, and a page asks for each of six markets as it opens. Each page starts at the bar
+   * after the last one read: a bar is one interval long, so `oiBarsFor` from that bar's start reads exactly the bars after it, and a window
+   * with nothing stored is one read however long it is (nothing bounds a page's window: in slices of six hours, from 1970 on, the slices
+   * alone did not fit in memory; review, 2026-12-05). `open` says whether anyone still waits for the answer: once it says no, no further
+   * page is read and the answer is null (at a shutdown the store closes between two turns, and a read of it would fail: "statement has
+   * been finalized", AGENTS.md).
+   */
+  const storedOiPaced = async (id: string, from: number, to: number, open: () => boolean): Promise<OiRow[] | null> => {
+    const bars: ReturnType<typeof app.history.oiBarsFor> = [], interval = app.history.oiBarIntervalMs;
     for (let lower = from; lower < to;) {
       const got = app.history.oiBarsFor(id, lower, to, OI_PAGE), held = bars.length;
       for (const bar of got) if (!bars.length || bar.start > bars[bars.length - 1]!.start) bars.push(bar);
@@ -627,12 +668,10 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     return bars.length > 300_000 ? bars.slice(0, 300_000) : bars;
   };
   /**
-   * One market's open interest in bars of `tfMs` over [from, to): the stored history and the live samples (`usd`: an inverse market's own
-   * USD). Null once `open` says nobody waits for it (`readOiBars`).
+   * One market's open interest in bars of `tfMs` over [from, to): the stored history (`stored`: storedOi's rows, read here unless given) and
+   * the live samples (`usd`: an inverse market's own USD).
    */
-  const oiBarsOf = async (id: string, tfMs: number, from: number, to: number, usd: boolean, open: () => boolean) => {
-    const stored: OiRow[] | null = await readOiBars(id, from, to, open);
-    if (!stored) return null;
+  const oiBarsOf = (id: string, tfMs: number, from: number, to: number, usd: boolean, stored = storedOi(id, from, to)) => {
     // The live samples are held to the same window as the stored bars: one past `to` would put a bar outside what was asked for.
     const at = (s: { observationTimestamp?: unknown; sourceTimestamp?: unknown; receivedAt?: unknown }): number => Number(s.observationTimestamp ?? s.sourceTimestamp ?? s.receivedAt);
     const live = (app.state.oi ?? []).filter(s => s.instrumentId === id && at(s) >= from && at(s) < to) as OiRow[];
@@ -653,9 +692,9 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       const series: OiSeries[] = [];
       for (const id of asked.filter(oiInstrument)) {
         const coins = !inverseOiId(id);
-        const bars = await oiBarsOf(id, 60_000, span.from - 120_000, span.to, !coins, () => !closed && !res.destroyed);
-        if (!bars) return;
-        series.push({ id, coins, price: lastPrice.get(id)?.price ?? 0, bars });
+        const from = span.from - 120_000, stored = await storedOiPaced(id, from, span.to, () => !closed && !res.destroyed);
+        if (!stored) return;
+        series.push({ id, coins, price: lastPrice.get(id)?.price ?? 0, bars: oiBarsOf(id, 60_000, from, span.to, !coins, stored) });
       }
       if (!res.destroyed) sendJson(res, oiProfileOf(footprint, series, span.from, span.to, step));
     })().catch(error => { console.error('v2 /api/v2/oi-profile failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); else res.end(); });
@@ -1055,8 +1094,62 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
   }, JOBS_AFTER_MS);
   jobs.unref();
 
+  /**
+   * The door for AI apps (mcp.mts, mcp-tools.mts): an app on this computer asks the tools, and they read what the routes above read. The
+   * markets are those whose trades this copy records now; their open interest is listed where a reading of the last day is held, a list
+   * kept for a minute and asked for one reading a market (it read each market's whole day of bars at every coverage and snapshot answer).
+   * A long window is read a slice at a time (paced-read.mts).
+   */
+  let oiMarketsHeld: { at: number; ids: string[] } | null = null;
+  const sampleAt = (s: { observationTimestamp?: unknown; sourceTimestamp?: unknown; receivedAt?: unknown }): number => Number(s.observationTimestamp ?? s.sourceTimestamp ?? s.receivedAt);
+  const holdsOi = (id: string, from: number, to: number): boolean =>
+    app.history.listOi(id, { from, to, limit: 1 }).length > 0 || (app.state.oi ?? []).some(s => s.instrumentId === id && sampleAt(s) >= from && sampleAt(s) < to);
+  const mcpData: McpData = {
+    now: () => Date.now(),
+    coin: 'BTC',
+    keepMs: FLOW_STORE_MS,
+    markets: () => {
+      const sources = tradeSources(Date.now()), seen = new Set<string>(), out: ReturnType<McpData['markets']> = [];
+      for (const m of [...(app.state.markets ?? []), ...extra.markets()] as Record<string, unknown>[]) {
+        const id = String(m.instrumentId ?? m.id ?? ''), source = sources.get(id);
+        if (!id || seen.has(id) || !source) continue;
+        seen.add(id);
+        out.push({ id, kind: m.marketType === 'spot' ? 'spot' : 'perp', live: source.live });
+      }
+      return out;
+    },
+    recordedMinutes: (id, from, to) => recordedMinutes(coverage, id, from, to, t => footprint.holds(id, t)),
+    firstMinute: id => coverage.spans(id)[0]?.from ?? null,
+    candleMarkets: () => Object.keys(app.state.candles ?? {}),
+    candles: candleBars,
+    candlesPaced: async (id, tfMs, from, to) => candleBars(id, tfMs, from, to, await readPaced(from, to, BAR_SLICE_MS, (a, b) => storedCandles(id, a, b))),
+    oiMarkets: () => {
+      const now = Date.now();
+      if (!oiMarketsHeld || now - oiMarketsHeld.at >= 60_000) {
+        const from = now - 24 * 3_600_000, to = now + 60_000;
+        oiMarketsHeld = { at: now, ids: mcpData.markets().filter(m => oiInstrument(m.id) && holdsOi(m.id, from, to)).map(m => m.id) };
+      }
+      return [...oiMarketsHeld.ids];
+    },
+    oiBars: (id, tfMs, from, to) => oiBarsOf(id, tfMs, from, to, false),
+    oiBarsPaced: async (id, tfMs, from, to) => oiBarsOf(id, tfMs, from, to, false, await readPaced(from, to, BAR_SLICE_MS, (a, b) => storedOi(id, a, b))),
+    flowMinutes: (ids, from, to) => flow.minutes(ids, from, to),
+    liquidations: (from, to, minUsd, limit) => {
+      const min = Math.max(LIQUIDATION_FLOOR_USD, minUsd), cap = Math.min(limit, LIQUIDATIONS_PER_ANSWER);
+      return largestPaced(from, to, LIQUIDATION_SLICE_MS, cap, (a, b, floor) => liquidations.query(a, b, Math.max(min, floor), cap), largestLiquidations);
+    },
+    prints: (from, to, minUsd, limit) => {
+      const min = Math.max(PRINT_FLOOR_USD, minUsd), cap = Math.min(limit, PRINTS_PER_ANSWER);
+      return largestPaced(from, to, ORDER_SLICE_MS, cap, (a, b, floor) => prints.query(a, b, Math.max(min, floor), cap), largestPrints);
+    },
+    books: () => liveBooks(Date.now()),
+  };
+  const mcpRoute = mcp ? mcpServer({ info: { name: 'liquiditymapper', title: 'LiquidityMapperFast (local recorder)', version: '1.0.0' }, instructions: mcpInstructions(mcpData), tools: mcpTools(mcpData) }) : null;
+
   return {
     recorder, footprint, prints, liquidations, flow, absorption, extra,
+    mcpPath: mcpRoute ? MCP_PATH : null,
+    mcpRefused: (path, reason) => { if (path === MCP_PATH) mcpRoute?.refused(reason); },
     upgrade: onUpgrade,
     degradedVenues() { return new Map([...degraded].map(([id, reason]) => [id.split(':')[0]!, reason])); },
     setFullDepthSource(read) { fullDepthSource = read; syncFullDepth(); },
@@ -1071,6 +1164,9 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       // A route that fails answers 500 and the server goes on: an exception out of a request listener ends the process.
       try {
         if (req.method === 'POST' && url.pathname === '/api/v2/venues') { venuesSet(req, res); return true; }
+        if (url.pathname === MCP_PATH && mcpRoute) { mcpRoute(req, res); return true; }
+        // The door's path, and the port the request came in on: the recorder's own, even for a page that came through a development proxy.
+        if (req.method === 'GET' && url.pathname === '/api/health') { sendJson(res, healthOf(req, mcpRoute !== null)); return true; }
         if (req.method !== 'GET') return false;
         switch (url.pathname) {
           case '/api/v2/state': bootstrap(res); return true;
@@ -1130,7 +1226,9 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
  */
 export async function installV2Async(app: App, options: V2Options, signal?: AbortSignal): Promise<V2Handle> {
   const began = performance.now();
-  const gate = new StartGate(app.server as Server);
+  // The door for AI apps waits with the data plane, and `/api/health` says from the start whether it is open (the page asks it once).
+  const door = options.mcp ?? process.env.HLM_MCP !== '0';
+  const gate = new StartGate(app.server as Server, { held: door ? [MCP_PATH] : [], health: req => healthOf(req, door) });
   let recordings: V2Recordings | null = null;
   try {
     recordings = openRecordings(options, true);
@@ -1163,6 +1261,10 @@ export function installV2(app: App, options: V2Options): V2Handle {
   const server = app.server as Server;
   const original = server.listeners('request') as ((req: IncomingMessage, res: ServerResponse) => void)[];
   server.removeAllListeners('request');
-  server.on('request', (req, res) => { if (!guardRequest(req, res)) return; if (!handle.handle(req, res)) for (const listener of original) listener(req, res); });
+  server.on('request', (req, res) => {
+    // A refusal at the door for AI apps is said in the recorder's window (once a minute for each reason), where the person looks for it.
+    if (!guardRequest(req, res, undefined, reason => handle.mcpRefused((req.url ?? '/').split('?')[0]!, reason))) return;
+    if (!handle.handle(req, res)) for (const listener of original) listener(req, res);
+  });
   return handle;
 }

@@ -237,6 +237,8 @@ try {
   }
   if (providerMode === 'live') runningApp.startProviderPolling(undefined, 'liquidation', { initialDelayMs: Number(process.env.HYPERTRACKER_INITIAL_REFRESH_MS ?? 0) });
   console.log(`LiquidityMapperFast local server listening at http://${address.address}:${address.port}${live ? ' (live feeds enabled)' : ' (fixture feeds)'}`);
+  // The door for AI apps answers only this computer (v2/mcp.mts), so it is named by the loopback address whatever the server binds to.
+  if (v2?.mcpPath) console.log(`AI apps on this computer can read the recording at http://127.0.0.1:${address.port}${v2.mcpPath} (read-only; the page's Connect AI button says how)`);
   const shutdown = async () => {
     // Stop answering first: a request on a connection that outlived the close would reach the stores closed below.
     void app?.stopServing();
