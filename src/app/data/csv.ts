@@ -38,10 +38,28 @@ export interface Wanted { from: number; to: number; markets: ReadonlySet<string>
 /** A time as the files write it: whole seconds without a fraction. */
 const iso = (t: number): string => { const s = new Date(t).toISOString(); return s.endsWith('.000Z') ? `${s.slice(0, 19)}Z` : s; };
 /** A number without the noise of a binary fraction: at most `digits` decimals. */
-const num = (v: number, digits = 2): string => String(Number(v.toFixed(digits)));
+function num(v: number, digits = 2): string {
+  // The same text without the long way round (a book's hour is half a million of these): a 32-bit float times 100 is exact.
+  if (digits === 0 && v >= 0 && v < 1e15) return String(Math.round(v));
+  if (digits === 2 && v >= 0 && v < 1e12 && Math.fround(v) === v) return String(Math.round(v * 100) / 100);
+  return String(Number(v.toFixed(digits)));
+}
 const price = (v: number): string => String(Number(v.toPrecision(10)));
 /** A price kept as a 32-bit float: what it holds of it. */
 const price32 = (v: number): string => String(Number(v.toPrecision(7)));
+/** A row's `price_low,price_high,`, kept by step and row: the same rows come every minute. */
+const STEPS_HELD = 64, ROWS_HELD = 200_000;
+const bands = new Map<number, Map<number, string>>();
+function bandsOf(step: number): (row: number) => string {
+  let held = bands.get(step);
+  if (!held) { if (bands.size >= STEPS_HELD) bands.clear(); bands.set(step, held = new Map()); }
+  const rows = held;
+  return row => {
+    let text = rows.get(row);
+    if (text === undefined) { if (rows.size >= ROWS_HELD) rows.clear(); rows.set(row, text = `${price(row * step)},${price((row + 1) * step)},`); }
+    return text;
+  };
+}
 const sum = (values: Float32Array): number => { let total = 0; for (const v of values) total += v; return total; };
 
 /** The one copy of each key, in the order first met: `better` says whether the later of two takes the earlier's place. */
@@ -70,10 +88,10 @@ export function* hourLines(set: SetId, hour: Hour, want: Wanted): Generator<stri
   if (set === 'book') {
     const columns = once(hour.columns.filter(c => inTime(c.column.t) && of(c.inst)), c => `${c.inst}|${c.column.t}`, (a, b) => b.column.n >= a.column.n).sort((a, b) => a.column.t - b.column.t);
     for (const { inst, step, column } of columns) {
-      const head = `${iso(column.t)},${inst},`;
+      const head = `${iso(column.t)},${inst},`, band = bandsOf(step);
       for (let i = 0; i < column.bins.length; i++) {
         const k = column.bins[i]!;
-        yield `${head}${price(k * step)},${price((k + 1) * step)},${num(column.bid[i]!, 0)},${num(column.ask[i]!, 0)},${column.n}`;
+        yield `${head}${band(k)}${num(column.bid[i]!, 0)},${num(column.ask[i]!, 0)},${column.n}`;
       }
     }
   } else if (set === 'flow') {
@@ -86,8 +104,8 @@ export function* hourLines(set: SetId, hour: Hour, want: Wanted): Generator<stri
   } else if (set === 'footprint') {
     const rows = byTime(once<FootprintMinuteRow>(hour.rows.footprint.filter(r => inTime(r.t) && of(r.inst)), r => `${r.inst}|${r.t}`, (a, b) => fullerFootprint(a, b)));
     for (const row of rows) {
-      const head = `${iso(row.t)},${row.inst},`;
-      for (const bin of row.bins) yield `${head}${price(bin[0] * row.step)},${price((bin[0] + 1) * row.step)},${num(bin[1])},${num(bin[2])},${bin.length === 5 ? `${bin[3]},${bin[4]}` : ','}`;
+      const head = `${iso(row.t)},${row.inst},`, band = bandsOf(row.step);
+      for (const bin of row.bins) yield `${head}${band(bin[0])}${num(bin[1])},${num(bin[2])},${bin.length === 5 ? `${bin[3]},${bin[4]}` : ','}`;
     }
   } else if (set === 'trades') {
     for (const p of byTime(hour.rows.prints.filter(r => inTime(r.t) && of(r.id)))) yield `${iso(p.t)},${p.id},${p.side},${price(p.price)},${num(p.usd)},${price(p.lo ?? p.price)},${price(p.hi ?? p.price)},${p.n ?? 1}`;

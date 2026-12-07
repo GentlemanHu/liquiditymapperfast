@@ -15,7 +15,7 @@ import { markOf } from '../venue-marks.ts';
 import { PATREON } from '../plus/config.ts';
 import { joinLink } from '../plus/present.ts';
 import { plus } from '../plus/pass.ts';
-import { coinHas, dataPass, mayDownload } from './access.ts';
+import { coinHas, dataBase, dataPass, mayDownload } from './access.ts';
 import { HEADERS, isHourly, SETS, type SetId } from './csv.ts';
 import { bytesText, countDays, DAY_MS, dayOf, dayText, fitDays, mostDays, readDay, type Days, type Span } from './days.ts';
 import { downloads, saveFile, savesAsItGoes } from './job.ts';
@@ -51,8 +51,6 @@ async function json(url: string, pass: string | null = null): Promise<Record<str
 }
 const texts = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 const times = (v: unknown): number[] => Array.isArray(v) ? v.filter((x): x is number => Number.isSafeInteger(x)) : [];
-/** A coin's folder of the members' files (hlm-history). */
-const dataBase = (coin: string): string => historyUrl(coin).replace(/\/v1\//, '/v1/data/');
 const yesterday = (): number => dayOf(Date.now()) - DAY_MS;
 
 async function look(coin: string): Promise<Known | null> {
@@ -172,7 +170,7 @@ export function openData(anchor: HTMLElement, set?: SetId): void {
     const markets = wanted();
     void downloads.start({
       t: 'download', set: chosen.set, coin: chosen.coin, name: `${chosen.coin.toLowerCase()}-${words[chosen.set].file}${markets ? `-${markets[0]!.split(':')[0]}` : ''}`,
-      url: hourly ? `${dataBase(chosen.coin)}/m1/{}.bin` : levels!.day('{}'), from: days.from, to: days.to + DAY_MS, markets, edges: hourly ? null : known.edges, last: known.last,
+      file: hourly ? `${chosen.coin.toLowerCase()}/${chosen.set}/{}.bin` : levels!.day('{}'), from: days.from, to: days.to + DAY_MS, markets, edges: hourly ? null : known.edges, last: known.last,
     });
   };
 

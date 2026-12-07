@@ -1,9 +1,9 @@
 /**
- * The download under way, the page's side: it answers its worker (the pass, the pieces of the ZIP) and saves the pieces as they come, into the
+ * The download under way, the page's side: it answers its worker (the link to read by, the levels' days, the pieces of the ZIP) and saves the pieces as they come, into the
  * file chosen where the browser lets a page write one, else held and saved at the end. It goes on while the Data window is closed; one at a time.
  */
 import { el } from '../dom.ts';
-import { dataPass } from './access.ts';
+import { downloadLink, levelsDay } from './access.ts';
 import type { FailedWhy, FromWorker, Job, ToWorker } from './messages.ts';
 
 export type JobState =
@@ -76,7 +76,9 @@ class Downloads {
     worker.onerror = () => end({ at: 'failed', why: 'lost' }, false);
     worker.onmessage = (event: MessageEvent<FromWorker>) => {
       const m = event.data;
-      if (m.t === 'pass') say({ t: 'answer', id: m.id, value: dataPass() });
+      const answer = (id: number) => (value: unknown): void => { if (!over) say({ t: 'answer', id, value }); };
+      if (m.t === 'link') void downloadLink(job.coin).then(answer(m.id));
+      else if (m.t === 'day') void levelsDay(m.url).then(answer(m.id));
       else if (m.t === 'write') out.write(m.bytes).then(() => { if (!over) say({ t: 'answer', id: m.id, value: null }); }, () => end({ at: 'failed', why: 'disk' }, false));
       else if (m.t === 'progress') { if (!over) this.#set({ at: 'running', name, share: m.share, bytes: m.bytes }); }
       else if (m.t === 'failed') end({ at: 'failed', why: m.why }, false);
