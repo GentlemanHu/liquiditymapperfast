@@ -30,6 +30,8 @@
 .px-access p { margin: 0; }
 .px-access .px-offer > * + * { margin-top: 8px; }
 .px-muted { color: var(--muted); }
+.px-sheet .px-link { display: block; padding: 0; border: 0; background: none; box-shadow: none; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.px-sheet .px-link:hover { color: var(--text); }
 /* Under the tiers, a membership this tab could not store: the line and its Try again under the card's status. */
 .px-keep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
 .px-keep[hidden] { display: none; }

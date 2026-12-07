@@ -51,6 +51,8 @@ import { LtRangeSummary } from './range/lt-lines.ts';
 import { DepthRangeSummary } from './range/depth-lines.ts';
 import { DEPTH_PANES_MAX, canAddDepth, closeDepth, columnPanes, copyNumber, depthCopyId, depthName, depthPanes, firstDepthShown, isDepthPane, nextCopyNumber, type DepthCopy } from './depth-copies.ts';
 import { copyDepthSetup, depthSetupOf } from './depth-setup.ts';
+import { coinHas, mayDownload } from './data/access.ts';
+import type { SetId } from './data/csv.ts';
 import { liveDepthView, liveSplit, plusOn, setPhoneDrawn, setWarmViews, viewKey } from './liq-view.ts';
 import { phoneDrawnViews, WARM_VIEWS } from './liq-chips.ts';
 import { levelsOffers } from './levels-control.ts';
@@ -364,6 +366,10 @@ async function main(): Promise<void> {
     depthPlaceAfter.set(n, id);
     store.set({ depthCopies: [...s.depthCopies, depthSetupOf(store, id).record(n)] });
   };
+  // The panes whose data the Data window holds open it at their set (a Depth pane by its source), for the membership that has the downloads.
+  const dataSetOf = (id: string): SetId | null => isDepthPane(id) ? depthSetupOf(store, id).source() === 'liq' ? 'levels' : 'book' : id === 'oi' ? 'oi' : id === 'delta' ? 'flow' : null;
+  arrange.paneData = id => { const set = mayDownload() ? dataSetOf(id) : null; return set !== null && coinHas(currentCoin().coin, set); };
+  arrange.onPaneData = (id, button) => toolbar.openData(dataSetOf(id) ?? undefined, button);
   /** Where a copy being made goes: right under the pane it was made from (its menu's "Add a Depth panel"). */
   const depthPlaceAfter = new Map<number, string>();
   /** A split's columns each a Depth pane of its own (depth-copies.ts `columnPanes`, worked out again at the press), after the last Depth pane in their order. */
