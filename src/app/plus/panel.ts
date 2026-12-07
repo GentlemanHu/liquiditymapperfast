@@ -124,7 +124,7 @@ export async function copyKey(key: string, clipboard: Pick<Clipboard, 'writeText
 }
 
 /**
- * Show what Plus adds: the presentation sheet (plus/sheet-entry.ts: the sheet, its styles and the demo), fetched the first time it opens, never with the page; the
+ * Show what Plus adds: the presentation sheet (plus/sheet-entry.ts: the sheet, its styles and the demo), fetched soon after the page's start (main.ts) or the first time it opens, never with the page; the
  * focus goes back to `opener` when it closes. A file that cannot be fetched (a deploy since the tab opened) is said by `lazy`.
  */
 export function seePlus(opener: HTMLElement): void {
