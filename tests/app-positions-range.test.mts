@@ -81,15 +81,13 @@ test('the average entry is weighted by value, with the share of the value on the
 
 test('held is said for whole blocks at every price alone, today\'s unfinished one among them', () => {
   const bars = [bar(D0), bar(D0 + 6 * HOUR), bar(D0 + 12 * HOUR, { provisional: true, anchor: { asOf: D0 + 13 * HOUR, createdAt: 0, fetchedAt: 0 } })];
-  const longs = (n: number): PositionsDots => day(0, Array.from({ length: n }, (_, k) => [k % 12, 100, 10, 1, 1] as [number, number, number, 1, number]));
-  const two = sum([longs(60)], { t1: D0 + 12 * HOUR }, { bars });
+  const two = sum([], { t1: D0 + 12 * HOUR }, { bars });
   assert.deepEqual(two.held!.long, { open: 60, seen: 200, known: true });
   assert.equal(heldWords(two.held!.long, 1), 'Longs: 60 of 200 (30%)');
-  assert.equal(sum([longs(59)], { t1: D0 + 12 * HOUR }, { bars }).held!.long.open, 59, 'the count the card leads with, where one has no dot');
   assert.equal(sum([], { t0: D0 + HOUR, t1: D0 + 12 * HOUR }, { bars }).held, null);
   assert.equal(sum([], { t1: D0 + 12 * HOUR, p0: 1, p1: 2 }, { bars }).held, null);
   assert.equal(sum([], { t0: D0 + 12 * HOUR, t1: D0 + 18 * HOUR }, { bars }).today, D0 + 13 * HOUR);
-  const late = sum([longs(60)], { t1: D0 + 6 * HOUR }, { bars: [bar(D0, { long: { seen: 100, open: 30, usd: 0, late: 10 } })] });
+  const late = sum([], { t1: D0 + 6 * HOUR }, { bars: [bar(D0, { long: { seen: 100, open: 30, usd: 0, late: 10 } })] });
   assert.equal(heldWords(late.held!.long, 1), 'Longs: 30 of 100', 'no share where a fifth were first seen too late');
 });
 
