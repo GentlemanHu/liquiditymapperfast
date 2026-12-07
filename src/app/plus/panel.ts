@@ -12,11 +12,16 @@ import { tierStanding } from './tiers.ts';
 export { PLUS_NAME };
 
 /**
- * What the toolbar's Plus button opens: a browser without a key gets the presentation, one with a key (on, ended or being checked) its status,
- * under the tiers a key below Plus's level too (a Patreon account without a Plus tier, a gift key): the status holds its Remove and Patreon's
- * login, and See what Plus adds opens the presentation from there (Sol r3, P2-1).
+ * What the toolbar's Plus button opens: a browser without a key gets the presentation, one with a key (on, ended or being checked) its status.
+ * Under the tiers the status is for Plus on or being checked alone: a key that opens nothing (a gift key, an account without a Plus tier, one
+ * that ended) gets the presentation as a visitor does, whose foot holds Patreon's login and that key's Remove (Karl, 2026-12-07: a window about
+ * a key, with Plus one more press away, was confusing).
  */
-export const plusButtonAction = (state: PlusState): 'sheet' | 'status' => state === 'none' ? 'sheet' : 'status';
+export function plusButtonAction(state: PlusState, tiers: boolean = plusTiers(), ent: number = plusEnt()): 'sheet' | 'status' {
+  if (!tiers) return state === 'none' ? 'sheet' : 'status';
+  const standing = tierStanding(state, ent);
+  return standing === 'on' || standing === 'checking' ? 'status' : 'sheet';
+}
 
 /**
  * The status pop-up's own state: what is open in it (a key field to replace the key, the confirmation of Remove), and which key Reveal
@@ -316,8 +321,8 @@ function toggleStatus(anchor: HTMLElement): Panel | null {
 }
 
 /**
- * The toolbar's Plus button: a browser without a key gets the presentation of what Plus adds; one with a key, the status pop-up (`popView`),
- * under the tiers whatever the level of its pass (its Remove is there). Only ever on the visitor's own press.
+ * The toolbar's Plus button: the presentation of what Plus adds, or the status pop-up (`popView`), as `plusButtonAction` says. Only ever on
+ * the visitor's own press.
  */
 export function pressPlus(anchor: HTMLElement): void {
   if (plusButtonAction(plus().state) === 'sheet') { seePlus(anchor); return; }

@@ -7,10 +7,9 @@
  * personalizable"), Scale (where several columns or lanes are drawn: one for all, or each its own), a live line saying what the curve adds up or
  * what the columns hold, the Depth panes' action in words (a Depth pane for each column of a split, or another Depth pane: `levelsOffers`), and
  * "How levels work". A change applies at once. Without Plus the paid choices carry a lock and open the Plus panel, changing nothing; the free
- * choices (liquidations, everyone) work, and Traders is one choice, with a locked "Compare groups side by side" under it.
- * Under the tiers' comparison lock (liq-view.ts `compareLocked`, 2026-12-02) Traders is one choice too and only "Compare groups side by side"
- * carries the Plus mark: pressing it changes nothing and a line under it says why, with a link that opens the Plus panel on its own click; a
- * saved split of traders is shown as what is drawn (its left group alone) and its note says it is kept.
+ * choices (liquidations, everyone) work, and Traders is one choice, with "Compare groups side by side" under it: each view by name, locked.
+ * Under the tiers' comparison lock (liq-view.ts `compareLocked`, 2026-12-02) Traders is one choice too and only those views are locked; a saved
+ * split of traders is shown as what is drawn (its left group alone) and its note says it is kept.
  * A labelled dialog, not a menu: switches are switches, groups picked several at a time are toggle buttons, one choice is a radio group with
  * arrow keys, Escape closes and gives the focus back.
  */
@@ -24,7 +23,7 @@ import { plus } from './plus/pass.ts';
 import { PLUS_NAME } from './plus/name.ts';
 import { LIQ_GROUPS, LIQ_PARTS, splitFor, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqScale, type LiqSplit } from './liq-url.ts';
 import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, laneGroupsOf, leftGroup, levelsSummary, lockedChoice, lockedNote, narrowView, pairApart, pairColumns, plusOn, sharedScale, shownGroups, sideBySide, splitPair, withGroups, type LiqChoice } from './liq-view.ts';
-import { curveSentence, oneScaleWords, pairSummary, splitChoiceName } from './liq-words.ts';
+import { curveSentence, oneScaleWords, pairSummary, splitChoiceName, splitName } from './liq-words.ts';
 import { inCoins } from './units.ts';
 import type { DepthPaneId } from './depth-copies.ts';
 
@@ -287,14 +286,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   // split (not with `hideSplit`). Elsewhere it is one choice.
   const picking = (): boolean => !o.hideSplit && model.member() && !shut();
   const lockTag = (): HTMLElement => el('span', { class: 'plus-tag locked lv-lock', textContent: PLUS_NAME, hidden: true });
-  // The comparison lock's line (the tiers): shown by a press on "Compare groups side by side" under the lock, under Traders, until the next
-  // change or the control closes; its link opens the Plus panel on its own click (the owner's rule: Plus never opens by itself).
-  const plusLink = el('button', { type: 'button', class: 'lv-plus-link', textContent: t('See what Plus adds') });
-  plusLink.dataset.focus = 'lv-plus-link';
-  plusLink.addEventListener('click', () => { o.locked(plusLink); });
-  const plusLine = el('p', { class: 'lv-plus-line', hidden: true }, el('span', { textContent: t('Comparing trader groups side by side is part of Plus.') }), ' ', plusLink);
-  plusLine.setAttribute('role', 'status');
-  const set = (change: Partial<LiqLevelSettings>): void => { plusLine.hidden = true; model.set(change); };
+  const set = (change: Partial<LiqLevelSettings>): void => { model.set(change); };
   const rows = new Map<LiqPart, { b: HTMLButtonElement; sw: HTMLElement; lock: HTMLElement | null; label: string }>();
   const rowsEl = el('div', { class: 'lv-rows', role: 'group' });
   rowsEl.setAttribute('aria-labelledby', headId);
@@ -377,16 +369,22 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     r.addEventListener('keydown', onArrows(seg, groups, group, chooseGroup));
     seg.append(r); radios.set(group, r);
   }
-  // Under Traders where it is one choice (without Plus, under the comparison lock): several groups at once, marked Plus. Without Plus a press
-  // opens the Plus panel, as every paid choice does; under the lock it shows the line that says why, whose link opens it.
-  const compareName = t('Compare groups side by side');
-  const compare = el('button', { type: 'button', class: 'lv-opt lv-compare locked', hidden: true }, el('span', { class: 'lv-opt-label', textContent: compareName }), el('span', { class: 'plus-tag locked lv-lock', textContent: PLUS_NAME }));
-  compare.dataset.focus = 'lv-compare';
-  compare.setAttribute('aria-label', t('{name}, Plus required', { name: compareName }));
-  compare.addEventListener('click', () => {
-    if (!model.member()) o.locked(compare);
-    else plusLine.hidden = false;
-  });
+  // Under Traders where it is one choice (without Plus, under the comparison lock): the views of several groups by name, a lock on each, as on the
+  // phone's Liq tab (Karl, 2026-12-07: "list them out, and then put ... a lock on them"). A press opens Plus, as every paid choice's does.
+  const compareId = `${id}m`;
+  const compare = el('div', { class: 'lv-compare', role: 'group', hidden: true }, el('p', { class: 'lv-sub', id: compareId }, el('span', { textContent: t('Compare groups side by side') }), el('span', { class: 'plus-tag', textContent: PLUS_NAME })));
+  compare.setAttribute('aria-labelledby', compareId);
+  const views = el('div', { class: 'lv-views' });
+  for (const split of ['groups', 'pnl', 'groupsLosing', 'cohorts'] as const) {
+    const name = split === 'cohorts' ? t('All three') : splitName(split);
+    const b = el('button', { type: 'button', class: 'lv-view locked', tip: t('Comparing trader groups side by side is part of Plus.') },
+      el('span', { class: 'lv-view-cols', ariaHidden: 'true' }, ...Array.from({ length: split === 'cohorts' ? 3 : 2 }, () => el('i'))), el('span', { class: 'lv-view-name', textContent: name }), el('span', { class: 'lv-view-lock', ariaHidden: 'true' }));
+    b.dataset.view = split; b.dataset.focus = `lv-view-${split}`;
+    b.setAttribute('aria-label', t('{name}, Plus required', { name }));
+    b.addEventListener('click', () => { o.locked(b); });
+    views.append(b);
+  }
+  compare.append(views);
   // Where a member picks (`picking`): the usual arrangements, one press each, over the grid of groups by surface, over what it comes to.
   const presetSeg = el('div', { class: 'lv-seg lv-presets', role: 'group', hidden: true });
   presetSeg.setAttribute('aria-labelledby', tradersId);
@@ -463,7 +461,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   }
   const sub = (at: string, text: string): HTMLElement => el('p', { class: 'lv-sub', id: at, textContent: text });
   const sideSec = o.hideSplit ? null : el('div', { class: 'lv-sec' }, sub(sideId, t('Liquidations and stops')), sideSeg);
-  const tradersSec = el('div', { class: 'lv-sec' }, sub(tradersId, t('Traders')), seg, ...(o.hideSplit ? [] : [presetSeg, grid, gridSum, compare, plusLine, ...surfaces.map(x => x.b)]));
+  const tradersSec = el('div', { class: 'lv-sec' }, sub(tradersId, t('Traders')), seg, ...(o.hideSplit ? [] : [presetSeg, grid, gridSum, compare, ...surfaces.map(x => x.b)]));
   const scaleSec = o.hideSplit ? null : el('div', { class: 'lv-sec', hidden: true }, sub(scaleId, t('Profile scale')), scaleSeg);
   const strengthSec = o.hideSplit ? null : el('div', { class: 'lv-sec', hidden: true }, sub(strengthId, t('Lane strength')), strengthSeg);
   const sum = el('p', { class: 'lv-sum' });
@@ -506,7 +504,6 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     const chosenSplit = o.hideSplit ? 'none' : shownSplit(chosenNow, member), chosenPair = splitFor(chosenSplit, chosenNow) !== 'none' ? splitPair(chosenNow, true) : null;
     const one = chosenPair && o.oneSeries ? o.oneSeries() : null;
     const saved = one !== null ? chosenNow : lockedChoice(chosenNow, shutNow), s = shownChoice(saved, member), on = LIQ_PARTS.filter(part => s[part]).length;
-    if (!shutNow) plusLine.hidden = true;
     for (const [part, { b, sw, lock, label }] of rows) {
       const locked = !member && !!lock, last = !locked && s[part] && on === 1;
       sw.hidden = locked; if (lock) lock.hidden = !locked;

@@ -8,8 +8,9 @@
  * to the toolbar's Plus button). It is a native `<dialog>` shown open, the page's own sign of a dialog on top (`dialog[open]`): the sheets,
  * panels and shortcuts under it leave Escape and their keys to it (Sol, review 2026-11-19: Escape closed the phone's Settings under it too).
  * On a phone under the tiers (Karl, 2026-12-07: "a lot of love into ... the pop-up design and everything related to how plus will look on
- * mobile") it is shorter, pictures with a sentence each and no demo to work, and the access card is the sheet's foot, always in sight: the
- * price, one button, and a member's quiet login; or that Plus is on.
+ * mobile") it is shorter, pictures with a sentence each and no demo to work. Under the tiers the access card is the sheet's foot, always in
+ * sight, on a desktop too (Karl, 2026-12-07: "everything should be as straightforward as possible"): the price, one button, and a member's
+ * quiet login; or that Plus is on. A key that does not open Plus (a gift key, an ended one) is removed there.
  */
 import { el } from '../dom.ts';
 import { t } from '../i18n.ts';
@@ -21,7 +22,7 @@ import { sheetKey } from './modal.ts';
 import { PATREON, plusOnSale, plusTiers } from './config.ts';
 import { PLUS_NAME } from './name.ts';
 import { plus, type Plus } from './pass.ts';
-import { keyEntry, onText, plusDate, type KeyEntry } from './key.ts';
+import { cannotHere, keyEntry, onText, plusDate, type KeyEntry } from './key.ts';
 import { onPatreon, patreonBox, patreonNow, patreonStanding } from './patreon.ts';
 import { SITE_PLUS, availability, features, hero, joinLink, legal, monthly, patreonOffer, phoneHero, trust } from './present.ts';
 
@@ -54,23 +55,29 @@ export function focusBack(opener: HTMLElement): HTMLElement | null {
 }
 
 /** Open the presentation sheet from `opener` (the Plus button, a lock, the pop-up's See what Plus adds): its focus comes back there. */
-export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'until' | 'subscribe'> & Partial<Pick<Plus, 'pass' | 'why' | 'unverified' | 'unstored' | 'unverifiedWhy' | 'saveFailed' | 'keepAgain'>> = plus()): void {
+export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'until' | 'subscribe'> & Partial<Pick<Plus, 'pass' | 'why' | 'unverified' | 'unstored' | 'unverifiedWhy' | 'saveFailed' | 'keepAgain' | 'forget' | 'takesKeys'>> = plus()): void {
   open?.close(false);
   const titleId = 'px-title';
   const close = el('button', { type: 'button', class: 'px-x', ariaLabel: t('Close') }, el('span', { class: 'px-x-mark', ariaHidden: 'true' }), el('span', { class: 'px-x-text', textContent: t('Close') }));
   const onPillText = el('span', { textContent: t('Plus is on in this browser') });
   const onPill = el('span', { class: 'px-pill on', hidden: true }, el('span', { class: 'px-check', ariaHidden: 'true' }), onPillText);
   const cta = el('button', { type: 'button', class: 'px-cta' });
-  const phone = isPhone() && plusTiers(), feats = features(plusDate, phone);
+  const foot = plusTiers(), phone = isPhone() && foot, feats = features(plusDate, phone);
   if (first !== undefined) feats.setFirst(first);
   const stage = el('section', { class: 'px-stage', ariaLabel: t('Interactive demo') });
   const accessTitle = el('h2', { id: 'px-access-title' });
-  const access = el('section', { class: phone ? 'px-access px-foot' : 'px-access', id: 'px-access' });
+  const access = el('section', { class: foot ? 'px-access px-foot' : 'px-access', id: 'px-access' });
   access.setAttribute('aria-labelledby', accessTitle.id);
+  // The one way to the Data window for someone whose membership does not open it: its samples (data/panel.ts). Not on a phone.
+  const dataLink = el('button', { type: 'button', class: 'px-link', textContent: t('{tier} also includes data downloads', { tier: PATREON.tier }), onclick: () => {
+    finish(true);
+    void lazy(() => import('../data/panel.ts')).then(m => m?.openData(focusBack(opener) ?? opener));
+  } });
+  const offer = el('div', { class: 'px-trust-fine px-terms' }, el('p', { class: 'px-price', textContent: patreonOffer() }), dataLink);
   const body = phone ? el('div', { class: 'px-body' }, phoneHero(titleId), ...feats.root, trust(), el('p', { class: 'px-trust-fine', textContent: patreonOffer() }), legal())
-    : el('div', { class: 'px-body' }, hero(titleId, onPill, cta), stage, ...feats.root, access, trust(), legal());
+    : el('div', { class: 'px-body' }, hero(titleId, onPill, cta), stage, ...feats.root, ...(foot ? [] : [access]), trust(), ...(foot ? [offer] : []), legal());
   const sheet = el('dialog', { class: phone ? 'px-sheet px-phone' : 'px-sheet', tabIndex: -1 },
-    el('div', { class: 'px-head' }, el('span', { class: 'px-brand' }, el('b', { textContent: PLUS_NAME }), el('span', { textContent: 'LiquidityMapperFast' })), close), body, ...(phone ? [access] : []));
+    el('div', { class: 'px-head' }, el('span', { class: 'px-brand' }, el('b', { textContent: PLUS_NAME }), el('span', { textContent: 'LiquidityMapperFast' })), close), body, ...(foot ? [access] : []));
   sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-labelledby', titleId);
   const scrim = el('div', { class: 'px-scrim' }), layer = el('div', { class: 'px-layer' }, scrim, sheet);
 
@@ -78,23 +85,42 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   // the membership (until when, ended when, being checked) every time it changes. The key form stays while the shape does: what is typed in
   // it and a key being checked are kept (Sol, review 2026-11-19: a checking line outlived the check). It is given up when it goes or the sheet closes.
   let form: KeyEntry | null = null, shape: 'on' | 'sale' | 'gift' | 'tiers' | null = null;
-  // The one way to the Data window for someone whose membership does not open it: its samples (data/panel.ts). Not on a phone.
-  const dataLink = el('button', { type: 'button', class: 'px-link', textContent: t('{tier} also includes data downloads', { tier: PATREON.tier }), onclick: () => {
-    finish(true);
-    void lazy(() => import('../data/panel.ts')).then(m => m?.openData(focusBack(opener) ?? opener));
-  } });
   const dropForm = (): void => { form?.destroy(); form = null; };
   const onLine = el('span', {}), standing = el('div', { class: 'px-standing' }), patreonHost = el('div', { class: 'px-key px-patreon' });
   // Under the tiers, a membership this tab could not store where the storage may take it again: said, with Try again (Sol r3, P2-2).
   const keepRow = el('div', { class: 'px-keep', hidden: true }, el('p', { class: 'px-muted', textContent: t('Plus could not be saved in this browser just now.') }),
     el('button', { type: 'button', class: 'px-subscribe px-keep-again', textContent: t('Try again'), onclick: () => { void member.keepAgain?.(); } }));
+  // A key stored here that does not open Plus: Remove, asked first, quiet under the login (the toolbar's pop-up holds a member's own). A tab that
+  // takes no keys removes none and says so; a Remove this browser did not store says that too.
+  let asking = false, refused = false;
+  const removal = (state: string, unstored: boolean): HTMLElement[] => {
+    if (state === 'none') {
+      asking = refused = false;
+      return unstored ? [el('div', { class: 'px-remove' }, el('p', { role: 'status', textContent: t('Removed in this tab only: this browser still keeps the key.') }),
+        ...(member.saveFailed === true ? [el('button', { type: 'button', class: 'px-link', textContent: t('Try again'), onclick: () => { void member.keepAgain?.(); } })] : []))] : [];
+    }
+    if (!member.forget) return [];
+    const press = (text: string, focus: string, run: () => void): HTMLElement => {
+      const b = el('button', { type: 'button', class: 'px-link', textContent: text, onclick: run });
+      b.dataset.focus = focus;
+      return b;
+    };
+    const ask = (on: boolean, to: string): void => { asking = on; drawAccess(); patreonHost.querySelector<HTMLElement>(`[data-focus="${to}"]`)?.focus({ preventScroll: true }); };
+    if (!asking) return [el('div', { class: 'px-remove' }, ...(refused ? [el('p', { role: 'status', textContent: cannotHere() })] : []),
+      press(t('Remove from this browser'), 'px-remove', () => { refused = false; ask(true, 'px-keep-key'); }))];
+    return [el('div', { class: 'px-remove', role: 'group' }, el('p', { textContent: t('Remove this key from this browser? Nothing changes on Patreon.') }),
+      press(t('Remove'), 'px-remove-yes', () => {
+        if (member.takesKeys === false) { refused = true; ask(false, 'px-remove'); return; }
+        asking = false; void member.forget?.(); drawAccess(); patreonHost.querySelector<HTMLElement>('.pt-login')?.focus({ preventScroll: true });
+      }), press(t('Keep'), 'px-keep-key', () => ask(false, 'px-remove')))];
+  };
   // Under the tiers Plus is on only with a pass of Plus's level (a gift key's reads as none) and the card holds Patreon's login, no key field.
   const drawAccess = (): void => {
     // The membership's state read once a drawing, as before the tiers (Sol r2, P3-10: a second read could reload the storage again).
     const tiers = plusTiers(), state = member.state, now = { state, pass: () => member.pass?.() ?? null, why: member.why ?? '', unverified: member.unverified ?? false, unstored: member.unstored === true, unverifiedWhy: member.unverifiedWhy ?? '' };
     const stands = tiers ? (patreonStanding(now) === 'on' ? 'on' : 'off') : state, sale = plusOnSale(), want = stands === 'on' ? 'on' : tiers ? 'tiers' : sale ? 'sale' : 'gift';
-    onPill.hidden = stands !== 'on'; cta.hidden = stands === 'on';
-    cta.textContent = sale || tiers ? t('Get Plus') : t('Activate a key');
+    onPill.hidden = stands !== 'on'; cta.hidden = foot || stands === 'on';
+    cta.textContent = sale ? t('Get Plus') : t('Activate a key');
     accessTitle.textContent = stands === 'on' ? t('Your Plus') : t('Get Plus');
     if (want !== shape) {
       shape = want;
@@ -102,10 +128,9 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
         dropForm(); access.classList.remove('stack');
         access.replaceChildren(accessTitle, el('p', { class: 'px-status ok', role: 'status' }, el('span', { class: 'px-check', ariaHidden: 'true' }), onLine), keepRow);
       } else if (want === 'tiers') {
-        // The offer and the way to join on Patreon's own page (a new tab, on the visitor's click), and beside it the login for a member.
+        // The price and the way to join on Patreon's own page (a new tab, on the visitor's click), and beside it the login for a member.
         dropForm(); access.classList.remove('stack');
-        if (phone) access.replaceChildren(accessTitle, el('div', { class: 'px-buy' }, el('p', { class: 'px-amount', textContent: monthly() }), joinLink('px-subscribe')), patreonHost);
-        else access.replaceChildren(el('div', { class: 'px-offer' }, accessTitle, el('p', { class: 'px-price', textContent: patreonOffer() }), joinLink('px-subscribe'), dataLink), patreonHost);
+        access.replaceChildren(accessTitle, el('div', { class: 'px-buy' }, el('p', { class: 'px-amount', textContent: monthly() }), joinLink('px-subscribe')), patreonHost);
       } else {
         form ??= keyEntry();
         if (want === 'sale') {
@@ -128,9 +153,9 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
     keepRow.hidden = !(tiers && now.unstored && member.saveFailed === true);
     // Patreon's login, drawn again as the membership or a login changes: the keyboard stays on its button if it was there.
     if (want === 'tiers') {
-      const had = patreonHost.contains(document.activeElement);
-      patreonHost.replaceChildren(el('h3', { textContent: t('Already a member?') }), patreonBox(patreonNow(now)));
-      if (had) patreonHost.querySelector<HTMLElement>('.pt-login')?.focus({ preventScroll: true });
+      const focused = document.activeElement as HTMLElement | null, had = focused && patreonHost.contains(focused) ? focused.dataset?.focus ?? 'pt-login' : null;
+      patreonHost.replaceChildren(el('h3', { textContent: t('Already a member?') }), patreonBox(patreonNow(now)), ...removal(state, now.unstored));
+      if (had) (patreonHost.querySelector<HTMLElement>(`[data-focus="${had}"]`) ?? patreonHost.querySelector<HTMLElement>('.pt-login'))?.focus({ preventScroll: true });
       return;
     }
     const said = stands === 'ended' ? (member.until ? t('Plus ended on {date}. Everything free stays.', { date: plusDate(member.until) }) : t('Plus has ended in this browser. Everything free stays.'))
@@ -140,9 +165,9 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   drawAccess();
   const off = member.subscribe(drawAccess), offPatreon = onPatreon(drawAccess);
   cta.addEventListener('click', () => {
-    access.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-    // Under the tiers the way to join (a member's login is right beside it).
-    const target = access.querySelector<HTMLElement>(plusOnSale() || plusTiers() ? '.px-subscribe' : '.key-in');
+    // The body alone is scrolled: scrollIntoView scrolls every ancestor, and the dialog scrolled by it left an empty strip under the body (2026-12-07).
+    body.scrollTo({ top: body.scrollTop + access.getBoundingClientRect().top - body.getBoundingClientRect().top - 16, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const target = access.querySelector<HTMLElement>(plusOnSale() ? '.px-subscribe' : '.key-in');
     if (target) window.setTimeout(() => target.focus({ preventScroll: true }), 400);
   });
 

@@ -60,7 +60,8 @@ test('the presentation under the tiers: what Plus adds by name, the offer and th
     assert.ok(!body.textContent.includes('Stops and take profits'), 'no section sells what is free');
     // The access card: the offer and Patreon's page, and beside them a member's login.
     const access = body.querySelector('.px-access')!;
-    assert.equal(access.querySelector('.px-price')!.textContent, 'Plus is $10 a month through Patreon. The Inner Circle tier, $100 a month, includes it.');
+    assert.equal(access.querySelector('.px-amount')!.textContent, '$10 a month'); assert.ok(access.classList.contains('px-foot'), 'always in sight');
+    assert.equal(body.querySelector('.px-terms .px-price')!.textContent, 'Plus is $10 a month through Patreon. The Inner Circle tier, $100 a month, includes it.');
     const join = access.querySelector('.px-subscribe')!;
     assert.equal(join.textContent, 'Join on Patreon'); assert.equal(join.getAttribute('href'), PATREON.join); assert.equal(join.getAttribute('target'), '_blank');
     assert.equal(access.querySelector('.px-patreon h3')!.textContent, 'Already a member?');
@@ -92,8 +93,8 @@ test('the Plus page under the tiers: the offer, the join link and "Already a mem
   assert.match(section, /patreonBox\(patreonNow\(member\), \{ id: 'plus-patreon-login' \}\)/);
   assert.match(source, /foot\.append\(\.\.\.\(plusFree\(\) && !plusTiers\(\) \? \[\] : \[trust\(\)\]\),/);
   assert.match(source, /plusTiers\(\) \? t\('Questions about the page: \{email\}\. Patreon takes the payments; a refund is asked for in Patreon\\'s Billing History, and the creator reviews it\.', \{ email: PLUS_CONTACT \}\)/);
-  // The hero's button under the tiers takes the keyboard to the join link (the login stands beside it).
-  assert.match(read('src/app/plus/sheet.ts'), /access\.querySelector<HTMLElement>\(plusOnSale\(\) \|\| plusTiers\(\) \? '\.px-subscribe' : '\.key-in'\)/);
+  // The sheet scrolls its body alone, never the dialog round it (the empty strip of 2026-12-07).
+  assert.doesNotMatch(read('src/app/plus/sheet.ts'), /\.scrollIntoView\(/); assert.match(read('src/app/plus/sheet.css'), /\.px-body \{ position: relative;/);
 });
 
 test('the About panel: the map needs no account, and Plus is a Patreon membership; no checkout', () => {

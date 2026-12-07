@@ -126,7 +126,7 @@ test('the switch table, PLUS_TIERS true with a gift key whose pass has no ent: i
   assert.equal(plus().state, 'on', 'the pass itself is good'); assert.equal(plusEnt(), 0, 'but it carries no level');
   assert.equal(compareLocked(), true); assert.equal(plusLit(), false); assert.equal(depthHistoryPass(Date.now()), null);
   assert.equal(tierStanding(plus().state, plusEnt()), 'below');
-  assert.equal(plusButtonAction(plus().state), 'status', 'a key is stored: its status, where Remove and the login are (Sol r3, P2-1)');
+  assert.equal(plusButtonAction(plus().state), 'sheet', 'a key that opens nothing: the presentation, whose foot holds the login and its Remove');
   const view = popView({ state: 'on', until: null, key: KEY_A, unverified: false, ent: 0 }, { mode: 'idle', revealed: null, removed: false }, true);
   assert.equal(view.key, null, 'no key shown'); assert.equal(view.entry, false, 'no key field'); assert.equal(view.patreon, true);
   assert.deepEqual(patreonView({ standing: 'below', why: '', unverified: false }, null), { status: { tone: 'plain', text: 'Your key no longer opens Plus.' }, said: null, login: true, note: null });
@@ -590,21 +590,17 @@ test('the comparison lock: comparing groups carries the Plus mark and changes no
     const m = model(choice({}), true), opened: unknown[] = [];
     const c = createLevelsControl(m, { locked: from => { opened.push(from); } });
     const root = c.root as unknown as FakeElement, compare = root.querySelector('.lv-compare')!, who = root.querySelector('.lv-who')!;
-    const line = root.querySelector('.lv-plus-line')!, link = root.querySelector('.lv-plus-link')!;
-    assert.equal(compare.hidden, false); assert.equal(compare.querySelector('.lv-lock')!.hidden, false, 'the Plus mark');
-    assert.match(compare.getAttribute('aria-label') ?? '', /, Plus required$/);
+    const views = root.querySelectorAll('.lv-view');
+    assert.equal(compare.hidden, false); assert.deepEqual(views.map(v => v.querySelector('.lv-view-name')!.textContent), ['Everyone | +PnL', '+PnL | −PnL', 'Everyone | −PnL', 'All three'], 'the phone\'s views by name');
+    for (const v of views) { assert.match(v.getAttribute('aria-label') ?? '', /, Plus required$/); assert.ok(v.querySelector('.lv-view-lock'), 'a lock on each'); }
     assert.equal(who.hidden, false); assert.equal(root.querySelector('.lv-grid')!.hidden, true); assert.equal(who.getAttribute('role'), 'radiogroup', 'one group at a time');
     for (const k of ['added', 'apart']) assert.equal(root.querySelector(`[data-side="${k}"] .lv-lock`)?.hidden ?? true, true, `${k}: no mark`);
-    assert.equal(line.hidden, true, 'nothing said before a press');
-    compare.click();
-    assert.deepEqual(m.writes, [], 'a locked comparison changes nothing');
-    assert.equal(line.hidden, false); assert.equal(line.textContent, 'Comparing trader groups side by side is part of Plus. See what Plus adds');
-    assert.deepEqual(opened, [], 'nothing opens by itself: the line only');
-    link.click();
-    assert.equal(opened.length, 1, 'the link opens the Plus panel on its own click');
+    assert.deepEqual(opened, [], 'nothing opens by itself');
+    for (const v of views) v.click();
+    assert.deepEqual(m.writes, [], 'a locked view changes nothing');
+    assert.equal(opened.length, 4, 'a press opens Plus');
     root.querySelector('[data-side="apart"]')!.click();
     assert.deepEqual(m.writes.at(-1), { split: 'kinds', liq: true, stops: true, apart: false }, 'liquidations beside stops is chosen');
-    assert.equal(line.hidden, true, 'a change takes the line away');
     root.querySelector('.lv-radio[data-group="losing"]')!.click();
     assert.deepEqual(m.writes.at(-1), { group: 'losing' }, 'one group is free: its liquidations beside its stops');
     c.destroy();
@@ -850,7 +846,7 @@ test('the Plus panel under the tiers: Patreon\'s login where the key was, no key
   } finally { done(); }
 });
 
-test('the presentation under the tiers: its access card holds Patreon\'s login (no key form), and its button says Get Plus', () => {
+test('the presentation under the tiers: its foot holds Patreon\'s login (no key form), and the Remove of a key that opens nothing', () => {
   reset(); setPlusTiersForTests(true);
   const page = new FakePage(), done = page.install(), saved = globalThis.fetch;
   globalThis.fetch = (async () => new Response('null', { status: 404 })) as typeof fetch;
@@ -860,7 +856,8 @@ test('the presentation under the tiers: its access card holds Patreon\'s login (
     const access = page.body.querySelector('.px-access')!;
     assert.equal(access.querySelector('.key-form'), null, 'no key form'); assert.equal(access.querySelector('.key-in'), null);
     assert.ok(access.querySelector('.pt-login'), 'the login');
-    assert.equal(page.body.querySelector('.px-cta')!.textContent, 'Get Plus');
+    assert.equal(page.body.querySelector('.px-cta')!.hidden, true, 'the foot has the way to join'); assert.ok(access.classList.contains('px-foot'));
+    assert.equal(access.querySelector('.px-remove'), null, 'no key, nothing to remove');
     assert.ok(!access.textContent.includes('Gift keys'), 'no word of gift keys');
     closeSheet();
     // Plus on (level 10): the card says so, with no date.
@@ -871,6 +868,16 @@ test('the presentation under the tiers: its access card holds Patreon\'s login (
     // A gift key's pass reads as no Plus: the login again.
     openSheet(opener as unknown as HTMLElement, member('on', null) as never);
     assert.ok(page.body.querySelector('.px-access')!.querySelector('.pt-login'));
+    closeSheet();
+    // It is removed from the foot, asked first.
+    let forgot = 0;
+    openSheet(opener as unknown as HTMLElement, { ...member('on', null), forget: async () => { forgot++; } } as never);
+    const foot = page.body.querySelector('.px-access')!;
+    foot.querySelector('[data-focus="px-remove"]')!.click();
+    assert.ok(foot.textContent.includes('Remove this key from this browser? Nothing changes on Patreon.')); assert.equal(forgot, 0);
+    foot.querySelector('[data-focus="px-keep-key"]')!.click(); assert.equal(foot.querySelector('[data-focus="px-remove-yes"]'), null);
+    foot.querySelector('[data-focus="px-remove"]')!.click(); foot.querySelector('[data-focus="px-remove-yes"]')!.click();
+    assert.equal(forgot, 1);
   } finally { closeSheet(); globalThis.fetch = saved; done(); reset(); }
 });
 
@@ -955,10 +962,10 @@ test('the first Depth pane\'s Levels control names what the pane draws, everyone
     // The groups as chosen are a comparison, still locked: no single group named, comparing marked Plus, no Scale for columns the lock keeps undrawn.
     assert.deepEqual(root.querySelectorAll('.lv-who .lv-radio').filter(r => r.classList.contains('sel')), [], 'no single group named');
     const compare = root.querySelector('.lv-compare')!;
-    assert.equal(compare.hidden, false); assert.equal(compare.querySelector('.lv-lock')!.hidden, false, 'and still locked');
+    assert.equal(compare.hidden, false); assert.equal(compare.querySelectorAll('.lv-view-lock').length, 4, 'and still locked');
     assert.equal(root.querySelectorAll('.lv-sec').find(sec => sec.querySelector('[data-scale]'))!.hidden, true);
-    compare.click();
-    assert.equal(root.querySelector('.lv-plus-line')!.hidden, false); assert.deepEqual(opened, []);
+    compare.querySelector('.lv-view')!.click();
+    assert.equal(opened.length, 1);
     c.destroy();
     // The column's own control (its opener draws the split, or nothing more: null) shows what the column draws, the left group.
     const col = createLevelsControl(model(PNL, true), { locked: () => {}, oneSeries: () => null }), croot = col.root as unknown as FakeElement;
@@ -1258,11 +1265,11 @@ test('an IDB-mode renewal the Worker answers 503 upstream (Patreon not checked) 
   } finally { reset(); }
 });
 
-test('a stored key always reaches Remove: the toolbar gives its status, and Remove is offered whatever its pass says (Sol r3, P2-1)', () => {
+test('a stored key always reaches Remove: in the status, and for a key that opens nothing in the presentation\'s foot (Sol r3, P2-1)', () => {
   const idle: PopUi = { mode: 'idle', revealed: null, removed: false };
   for (const [state, ent, unverified, actions] of [['on', 10, false, ['remove']], ['on', 0, false, ['remove']], ['checking', 0, true, ['retry', 'remove']], ['checking', 0, false, ['remove']], ['ended', 0, false, ['remove']], ['none', 0, false, []]] as const) {
     assert.deepEqual(popView({ state, until: null, key: state === 'none' ? null : PATREON_KEY, unverified, ent }, idle, true).actions, [...actions], `${state} ${ent} ${unverified}`);
-    assert.equal(plusButtonAction(state), state === 'none' ? 'sheet' : 'status', state);
+    assert.equal(plusButtonAction(state, true, ent), state === 'checking' || ent === 10 ? 'status' : 'sheet', state);
   }
   assert.equal(popView({ state: 'checking', until: null, key: PATREON_KEY, unverified: true, ent: 0 }, { ...idle, mode: 'confirm' }, true).confirm, 'Remove this key from this browser? Nothing changes on Patreon.');
   assert.match(fs.readFileSync('src/app/plus/panel.ts', 'utf8'), /export function pressPlus\(anchor: HTMLElement\): void \{\n\s+if \(plusButtonAction\(plus\(\)\.state\) === 'sheet'\) \{ seePlus\(anchor\); return; \}/);

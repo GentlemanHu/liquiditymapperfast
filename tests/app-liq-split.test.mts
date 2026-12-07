@@ -211,7 +211,7 @@ test('the levels control builds the columns (Plus, 2026-12-03): liquidations and
     assert.ok(vapart!.classList.contains('locked') && !vadded!.classList.contains('locked')); assert.equal(vapart!.querySelector('.lv-lock')!.hidden, false);
     assert.equal(vroot.querySelector('.lv-grid')!.hidden, true, 'one group at a time');
     assert.equal(vcompare.hidden, false); assert.equal(sectionOf(vroot, '[data-scale]')!.hidden, true);
-    vapart!.click(); vroot.querySelector('.lv-radio[data-group="profitable"]')!.click(); vroot.querySelector('.lv-radio[data-group="losing"]')!.click(); vcompare.click();
+    vapart!.click(); vroot.querySelector('.lv-radio[data-group="profitable"]')!.click(); vroot.querySelector('.lv-radio[data-group="losing"]')!.click(); vcompare.querySelector('.lv-view')!.click();
     assert.equal(locked.length, 4); assert.equal(v.writes.length, 0);
     lc.destroy();
     // The demo's control has no columns to build: no Liquidations and stops, no Scale, no comparing; Traders is one choice.

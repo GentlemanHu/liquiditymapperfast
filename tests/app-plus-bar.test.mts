@@ -33,7 +33,7 @@ test('the key says Plus with its light, never by a lit face on the compact bar: 
 
 test('the phone Plus sheet under the tiers: pictures and words that scroll, the price and the ways in always in sight under them', () => {
   const sheet = read('src/app/plus/sheet.ts'), sheetCss = read('src/app/plus/sheet.css');
-  assert.match(sheet, /const phone = isPhone\(\) && plusTiers\(\)/);
-  assert.match(sheet, /close\), body, \.\.\.\(phone \? \[access\] : \[\]\)\);/, 'the access card is a foot of the sheet, outside what scrolls');
+  assert.match(sheet, /const foot = plusTiers\(\), phone = isPhone\(\) && foot/);
+  assert.match(sheet, /close\), body, \.\.\.\(foot \? \[access\] : \[\]\)\);/, 'the access card is a foot of the sheet, outside what scrolls');
   assert.match(sheetCss, /\.px-foot/);
 });
