@@ -11,8 +11,6 @@ import { BROWSER_VENUES } from '../src/shared/venues.ts';
 import { PUBLIC_ORDERBOOK_VENUE_IDS } from '../src/server/public-orderbook-selection.mts';
 import { CONNECTOR_FACTORIES } from '../src/server/v2/connectors.mts';
 import { NODE_TOO_OLD, loadsSqlite } from '../src/server/node-support.mts';
-import { MCP_PATH } from '../src/server/v2/mcp.mts';
-import { MCP_NAME } from '../src/app/ai-connect/prompt.ts';
 
 const read = (...parts: string[]): string => fs.readFileSync(path.join(process.cwd(), ...parts), 'utf8');
 
@@ -49,20 +47,10 @@ test('the prompt keeps the assistant inside its bounds', () => {
     assert.ok(SETUP_PROMPT.includes(rule), rule);
   }
   assert.ok(!/HyperLiquidMap/i.test(SETUP_PROMPT), 'the repository is named by its own name');
-  // One line a step, and steps 1 to 8 in order (an assistant follows them by number: "go to step 5").
+  // One line a step, and steps 1 to 7 in order (an assistant follows them by number: "go to step 5").
   const steps = [...SETUP_PROMPT.matchAll(/^(\d)\. /gm)].map(m => Number(m[1]));
-  assert.deepEqual(steps, [1, 2, 3, 4, 5, 6, 7, 8]);
-  for (const target of [...SETUP_PROMPT.matchAll(/step (\d)/g)].map(m => Number(m[1]))) assert.ok(target >= 1 && target <= 8);
-});
-
-test('the last step offers to connect an AI app to the recorder, as the Connect AI panel does', () => {
-  const step = SETUP_PROMPT.split('\n').find(line => line.startsWith('8. '));
-  assert.ok(step);
-  for (const part of ['read-only MCP server at http://127.0.0.1:<port>/mcp', 'Streamable HTTP, no login', `named ${MCP_NAME}`, 'list your servers first',
-    'for my user with your own command', 'whether I need a new session', 'the Connect AI button']) {
-    assert.ok(step.includes(part), part);
-  }
-  assert.equal(MCP_PATH, '/mcp', 'the path the step names is the one the recorder serves');
+  assert.deepEqual(steps, [1, 2, 3, 4, 5, 6, 7]);
+  for (const target of [...SETUP_PROMPT.matchAll(/step (\d)/g)].map(m => Number(m[1]))) assert.ok(target >= 1 && target <= 7);
 });
 
 test('the Node.js versions the prompt asks for are the ones the start script accepts', () => {
