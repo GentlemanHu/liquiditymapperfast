@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULTS_REV, DEFAULT_THEME, PHONE_DARK_THEME, autoTheme, flippedTheme, initialState, themeChange } from '../src/app/store.ts';
-import { CAUTION, FRAMES, FRAME_STRENGTH, PALETTES, THEME_ORDER, chromeFor, mixHex, resolveThemeId, rgb, textOn, themeColorOf, themeVars, type Palette } from '../src/app/theme.ts';
+import { CAUTION, FRAMES, FRAME_STRENGTH, PALETTES, THEME_ORDER, chromeFor, hueGap, hueOf, mixHex, plusTone, resolveThemeId, rgb, textOn, themeColorOf, themeVars, type Palette } from '../src/app/theme.ts';
 import { WEAK_ALPHA, emphasisRamps } from '../src/app/traded/emphasis.ts';
 
 const luminance = (hex: string): number => {
@@ -135,6 +135,19 @@ test('a caution is amber that reads on the panel, the face and the title strip o
     for (const surface of surfaces) assert.ok(contrast(c.caution, surface) >= 4.5, `${id}: caution ${c.caution} on ${surface} is ${contrast(c.caution, surface).toFixed(2)}`);
     if (surfaces.every(surface => contrast(CAUTION, surface) >= 4.6)) assert.equal(c.caution, CAUTION, `${id}: the amber already reads, so it is left as it is`);
     assert.equal(themeVars(p).caution, c.caution, `${id}: the page gets the same tone`);
+  }
+});
+
+test('the Plus tone stands clear of the panel and a face in every theme, and is never near the buy or sell colour, a caution or the accent', () => {
+  for (const [id, p] of Object.entries(PALETTES)) {
+    const tone = plusTone(p), hue = hueOf(tone);
+    assert.equal(themeVars(p).plus, tone, `${id}: the page gets it as --plus`);
+    for (const surface of [p.panel, chromeFor(p).face]) assert.ok(contrast(tone, surface) >= 3, `${id}: ${tone} on ${surface} is ${contrast(tone, surface).toFixed(2)}`);
+    assert.notEqual(tone, p.text, `${id}: a colour of its own, not the last resort`);
+    for (const [what, other] of Object.entries({ bid: p.bid, ask: p.ask, up: p.candleUp, down: p.candleDown, ui: p.ui, caution: CAUTION })) {
+      const h = hueOf(other);
+      if (hue !== null && h !== null) assert.ok(hueGap(hue, h) >= 30, `${id}: ${tone} is ${hueGap(hue, h).toFixed(0)} degrees from ${what} ${other}`);
+    }
   }
 });
 
