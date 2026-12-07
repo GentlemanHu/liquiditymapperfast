@@ -205,7 +205,7 @@ export function openData(anchor: HTMLElement, set?: SetId): void {
     const sets = setsOf(chosen.coin);
     if (!sets.includes(chosen.set)) chosen.set = sets[0]!;
     const item = (s: SetId): HTMLElement => {
-      const b = el('button', { type: 'button', class: s === chosen.set ? 'on' : '', onclick: () => show(s) }, el('span', { textContent: words[s].name }), el('small', { textContent: words[s].often }));
+      const b = el('button', { type: 'button', class: s === chosen.set ? 'data-item on' : 'data-item', onclick: () => show(s) }, el('span', { textContent: words[s].name }), el('small', { textContent: words[s].often }));
       b.dataset.focus = `set:${s}`;
       if (s === chosen.set) b.setAttribute('aria-current', 'true');
       return b;
