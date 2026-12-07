@@ -4146,7 +4146,7 @@
  "still open at {time}": "encore ouvertes à {time}",
  "still open at each day's end": "encore ouvertes à la fin de chaque journée",
  "still open at the day's end": "encore ouvertes à la fin de la journée",
- "First seen {when}": "Vues pour la première fois {when}",
+ "First seen {when}": "Vues pour la première fois : {when}",
  "One long.": "Un long.",
  "Only longs: {n} positions.": {
   "many": "Uniquement des longs : {n} positions.",
@@ -4160,7 +4160,7 @@
   "other": "Uniquement des shorts : {n} positions."
  },
  "Longs and shorts are about even.": "Longs et shorts sont à peu près à égalité.",
- "Longs lead: {many} as many, {worth} the value.": "Les longs mènent : {many} plus nombreux, {worth} la valeur.",
+ "Longs lead: {many} as many, {worth} the value.": "Les longs mènent : {many} en nombre, {worth} en valeur.",
  "Shorts lead: {many} as many, {worth} the value.": "Les shorts mènent : {many} plus nombreux, {worth} la valeur.",
  "More longs ({many}). By value, about even.": "Plus de longs ({many}). En valeur, à peu près à égalité.",
  "More shorts ({many}). By value, about even.": "Plus de shorts ({many}). En valeur, à peu près à égalité.",
