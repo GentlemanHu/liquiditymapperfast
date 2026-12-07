@@ -12,13 +12,13 @@ import { BTC } from '../../shared/coins.ts';
 import { niceStep } from '../view.ts';
 import { measureInfoBox, paintInfoBox } from '../infobox.ts';
 import { binsIn, dollarPriceOf, levelsInCoins, liqProfile, partsSaid, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
-import { curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, narrowView, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
+import { compareLocked, curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, lockedNote, narrowView, pairOf, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
 import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName, tpRatioWords } from '../liq-words.ts';
 import { LADDER_GAP, bandQuantiles, columnRatioBadge, gatedBandStyle, ladderColumns, ladderColumnsFit } from '../liq-split.ts';
 import { probeBoxLines, probeColumnsLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
 import { groupStep, keptSplitNote, lastOnTip } from '../levels-control.ts';
 import { traderSplit, type LiqSplit } from '../liq-url.ts';
-import { chipState, paidCell, paidChip, phoneColumns, phoneSplit, pressWhat, pressWho, WHAT_CHIPS, WHO_CELLS, type ChipPress, type WhatChip, type WhoCell } from '../liq-chips.ts';
+import { chipState, lockedCell, paidChip, phoneColumns, phoneSplit, pressWhat, pressWho, WHAT_CHIPS, WHO_CELLS, type ChipPress, type WhatChip, type WhoCell } from '../liq-chips.ts';
 import { togglePlus } from '../plus/panel.ts';
 import { PLUS_NAME } from '../plus/name.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
@@ -63,6 +63,7 @@ function cellName(cell: WhoCell): string {
     case 'all': case 'profitable': case 'losing': return groupName(cell);
     case 'groups': return splitName('groups');
     case 'pnl': return splitName('pnl');
+    case 'groupsLosing': return splitName('groupsLosing');
     case 'cohorts': return t('All three');
   }
 }
@@ -72,7 +73,7 @@ function cellTip(cell: WhoCell): string {
     case 'all': return t('All traders');
     case 'profitable': return t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.');
     case 'losing': return groupTitle('losing');
-    case 'groups': case 'pnl': case 'cohorts': return splitName(cell);
+    case 'groups': case 'pnl': case 'cohorts': case 'groupsLosing': return splitName(cell);
   }
 }
 /** What a button of the kinds' row says: short words (its tip has the long ones). */
@@ -137,6 +138,12 @@ export class LiqPane {
   #cells = new Map<WhoCell, HTMLButtonElement>();
   #chips = new Map<WhatChip, HTMLButtonElement>();
   #flash = el('p', { class: 'liq-flash', hidden: true });
+  /**
+   * The tiers' comparison lock (2026-12-02): a press on a locked split of traders changes nothing and this line says why, under the buttons, with a
+   * link that opens the Plus panel on its own click; it stays until the next change (a 4-second flash would take the link away).
+   */
+  #plusLink = el('button', { type: 'button', class: 'liq-plus-link', textContent: t('See what Plus adds') });
+  #plusLine = el('p', { class: 'liq-plus-line', hidden: true }, el('span', { textContent: t('Comparing trader groups side by side is part of Plus.') }), ' ', this.#plusLink);
   /** The kinds: Liq, Stops and TP switches, the Liq | Stops chip and the help. */
   #what = el('div', { class: 'liq-what', role: 'group', ariaLabel: t('Levels') });
   /** The kinds' words, each measured against its button (`#fitWhat`). */
@@ -187,13 +194,14 @@ export class LiqPane {
         el('span', { class: 'liq-btn-label', textContent: cellName(cell) }), el('span', { class: 'plus-tag locked liq-lock', textContent: PLUS_NAME, hidden: true }));
       button.dataset.cell = cell;
       button.addEventListener('click', () => this.#press(pressWho(this.store.state.liqLevels, cell, plusOn()), button));
-      // Arrow keys move the choice along the six (a radio group: one tab stop), round at either end, where it can be chosen.
+      // Arrow keys move the choice along the seven (a radio group: one tab stop), round at either end, where it can be chosen.
       button.addEventListener('keydown', event => {
-        const at = chipState(this.store.state.liqLevels, plusOn()).who, next = groupStep(WHO_CELLS as never, at as never, event.key) as WhoCell | null;
+        const at = chipState(this.store.state.liqLevels, plusOn()).who, next = groupStep(WHO_CELLS, at, event.key);
         if (next === null) return;
         event.preventDefault();
         const r = pressWho(this.store.state.liqLevels, next, plusOn());
-        if (typeof r === 'object') this.#press(r, button);
+        // A locked split of traders says why (the tiers' comparison lock); a Plus choice without Plus opens nothing from the keys.
+        if (typeof r === 'object' || r === 'compare') this.#press(r, button);
         this.#cells.get(next)?.focus();
       });
       who.append(button); this.#cells.set(cell, button);
@@ -222,7 +230,9 @@ export class LiqPane {
     this.#sums = el('div', { class: 'liq-sums' }, this.#summary, this.#tpSummary);
     this.#meta = el('div', { class: 'liq-meta' }, this.#ranges, el('span', { class: 'liq-verdict' }, this.#within, this.#whose));
     this.#body.append(this.#canvas, this.#pulse);
-    this.root.append(head, el('div', { class: 'liq-ctl' }, who, what, this.#note, this.#flash), this.#sums, this.#meta, this.#body, this.#foot, this.#other);
+    this.#plusLine.setAttribute('role', 'status');
+    this.#plusLink.addEventListener('click', () => { togglePlus(this.#plusLink); });
+    this.root.append(head, el('div', { class: 'liq-ctl' }, who, what, this.#note, this.#plusLine, this.#flash), this.#sums, this.#meta, this.#body, this.#foot, this.#other);
     // Until the first drawing has numbers to put in them (a reason shows meanwhile).
     this.#summary.hidden = true; this.#tpSummary.hidden = true; this.#pulse.hidden = true;
     // Another coin than BTC has no levels to choose among, so none of the buttons: the reason and the way to BTC's levels (Karl, 2026-11-30:
@@ -270,9 +280,10 @@ export class LiqPane {
   /** A button pressed: its change applied and drawn in this frame (never after the price's pacing), the Plus panel, or why nothing changed. */
   #press(r: ChipPress, from: HTMLElement): void {
     if (r === 'plus') { togglePlus(from); return; }
+    if (r === 'compare') { this.#plusLine.hidden = false; return; }
     if (r === 'last') { this.#say(lastOnTip()); return; }
     const member = plusOn(), before = chipState(this.store.state.liqLevels, member).kindsSplit;
-    window.clearTimeout(this.#flashTimer); this.#flash.hidden = true;
+    window.clearTimeout(this.#flashTimer); this.#flash.hidden = true; this.#plusLine.hidden = true;
     this.store.set({ liqLevels: { ...this.store.state.liqLevels, ...r.change } });
     // A kind switched off under Liquidations | Stops: the split waits for it, and says so where the press was made.
     if (before === 'on' && chipState(this.store.state.liqLevels, member).kindsSplit === 'kept') this.#say(keptSplitNote(this.store.state.liqLevels, member));
@@ -288,12 +299,13 @@ export class LiqPane {
 
   /** The buttons as the choice and the membership are: the lit cell, each kind's switch, a split kept while a kind it needs is off, the locks. */
   #syncChips(): void {
-    const member = plusOn(), state = chipState(this.store.state.liqLevels, member);
-    const key = `${member}|${state.who}|${state.kinds.liq}${state.kinds.stops}${state.kinds.takes}|${state.kindsSplit}`;
+    const member = plusOn(), shut = compareLocked(), state = chipState(this.store.state.liqLevels, member, shut);
+    const key = `${member}|${shut}|${state.who}|${state.kinds.liq}${state.kinds.stops}${state.kinds.takes}|${state.kindsSplit}`;
     if (key === this.#chipKey) return;
     this.#chipKey = key;
+    if (!shut) this.#plusLine.hidden = true;
     for (const [cell, button] of this.#cells) {
-      const on = state.who === cell, locked = !member && paidCell(cell);
+      const on = state.who === cell, locked = lockedCell(cell, member, shut);
       button.classList.toggle('on', on); button.classList.toggle('locked', locked);
       button.setAttribute('aria-checked', String(on)); button.tabIndex = on ? 0 : -1;
       button.setAttribute('aria-label', locked ? t('{name}, Plus required', { name: cellName(cell) }) : cellName(cell));
@@ -428,7 +440,7 @@ export class LiqPane {
     if (ladderColumnsFit(plotW, cols.length)) return { cols, note: '' };
     const pair: Pick<LiqPair, 'split'> = { split: split === 'none' ? 'groups' : split };
     if (cols.length === 3 && ladderColumnsFit(plotW, 2)) return { cols: cols.slice(1), note: narrowNote(splitName('pnl')) };
-    const first = cols[0]!, one: LiqView = split === 'kinds' ? narrowView({ split: 'kinds', left: first, right: cols[1]! }) : { liq: first.liq, stops: first.stops, takes: first.takes, group: 'all' };
+    const first = cols[0]!, one: LiqView = split === 'kinds' ? narrowView(pairOf('kinds', [first, cols[1]!])) : { liq: first.liq, stops: first.stops, takes: first.takes, group: 'all' };
     return { cols: [one], note: narrowFor(pair) };
   }
 
@@ -466,16 +478,18 @@ export class LiqPane {
     // What the view draws besides what the buttons say: a fallback where the columns do not fit, and take profits' own-scale note while the
     // dedicated Plus TP summary bar is not already showing (once the dashed TP bar sits under the main bar, reclaiming the note's row keeps net
     // header height flat on phones).
+    // A saved split of traders drawn as its left group (the tiers' comparison lock) says so, quietly, as a fallback does.
+    const lockSaid = lockedNote(state.liqLevels) ?? '';
     const takeNote = fit.cols.some(v => takesBeside(v)) ? t('Take profits are dashed, on a scale of their own.') : '';
-    if (fit.cols.length > 1) { this.#paintColumns(ctx, p, fit.cols, split, asked.right, W, H, [fit.note], takeNote); return; }
+    if (fit.cols.length > 1) { this.#paintColumns(ctx, p, fit.cols, split, asked.right, W, H, [fit.note, lockSaid], takeNote); return; }
     const view = fit.cols[0]!, one = this.#setOf(view, asked.right), levels = one.levels;
     const why = replaying() ? t('Liquidation levels show the live market only.') : src.state === 'other-coin' ? t('Liquidation levels are for BTC only for now.')
       : !levels || one.state !== 'ready' ? liqWhy(one, one.asOfs().liq) || t('Liquidation levels are loading.') : '';
     const s = why ? null : one.standing();
-    if (!s || !levels) { this.#setNote([fit.note, takeNote]); this.#empty(why || t('Liquidation levels are loading.')); return; }
+    if (!s || !levels) { this.#setNote([fit.note, lockSaid, takeNote]); this.#empty(why || t('Liquidation levels are loading.')); return; }
     // The price from the chart, else from the levels.
     const live = dollarPriceOf(state), price = live > 0 ? live : src.lastPriceOf(levels);
-    if (!(price > 0)) { this.#setNote([fit.note, takeNote]); this.#empty(t('Liquidation levels are loading.')); return; }
+    if (!(price > 0)) { this.#setNote([fit.note, lockSaid, takeNote]); this.#empty(t('Liquidation levels are loading.')); return; }
     this.#pulse.hidden = false;
 
     const span = price * this.#range, mid = H / 2, half = H / 2 - PAD, xR = W - AXIS, plotW = xR;
@@ -486,7 +500,7 @@ export class LiqPane {
     const ts = src.takesStateOf(view) === 'ready' ? src.takesStandingOf(view) : null, tprof = ts ? liqProfile(ts, step, lo, hi, price) : null;
     this.#frame = { price, span };
     const alone = levels.kind === 'takes';
-    this.#setNote([fit.note, ...(member && !alone && ts ? [] : [takeNote])]);
+    this.#setNote([fit.note, lockSaid, ...(member && !alone && ts ? [] : [takeNote])]);
     const note = { src: this.#noteSrc(one, view), view };
     const quant = bandQuantiles([prof]);
     this.#paintSummary(s, levels, price, lo, hi, view, note, false, ts);

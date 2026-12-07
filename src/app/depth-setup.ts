@@ -8,7 +8,7 @@ import type { DepthSettings, DepthSource } from './depth-settings.ts';
 import { copyNumber, depthCopyId, type DepthCopy, type DepthPaneId } from './depth-copies.ts';
 import { appLevels, type LevelsModel } from './levels-control.ts';
 import { liqLevelsUrl, readLiqLevels, traderSplit, type LiqLevelSettings, type TraderSplit } from './liq-url.ts';
-import { FREE_VIEW, liveDepthView, liveSplit, plusOn, type LiqView } from './liq-view.ts';
+import { FREE_VIEW, chosenSplit, liveDepthView, plusOn, type LiqView } from './liq-view.ts';
 import { plus } from './plus/pass.ts';
 
 /** Resolve a saved or requested Depth pane source: `'liq'` falls back to `'book'` when the levels service is disabled. */
@@ -28,7 +28,10 @@ export interface DepthSetup {
   setBands(source: DepthSource, bands: DepthSettings): void;
   /** What its levels draw now: the choice as with no split (`depthView`), the free view without Plus. */
   view(): LiqView;
-  /** The page's split of traders under which it draws everyone's levels (the first pane's alone: a copy has no split), or null. */
+  /**
+   * The page's split of traders under which it draws everyone's levels (the first pane's alone: a copy has no split), or null: the split as
+   * chosen, which the comparison lock of the tiers draws as one group in the column but never changes here (the Depth pane is not locked).
+   */
   allUnder(): TraderSplit | null;
   /** The choice its levels button opens: the page's, or the copy's own. */
   levels(): LevelsModel;
@@ -46,7 +49,7 @@ export function firstDepthSetup(store: Store): DepthSetup {
     setSource: source => { store.set({ depthSource: resolveDepthSource(source) }); },
     setBands: (source, bands) => { store.set(source === 'liq' ? { liqBands: bands } : { depthBands: bands }); },
     view: () => liveDepthView(s().liqLevels),
-    allUnder: () => { const split = liveSplit(s().liqLevels)?.split ?? 'none'; return traderSplit(split) ? split : null; },
+    allUnder: () => { const split = chosenSplit(s().liqLevels)?.split ?? 'none'; return traderSplit(split) ? split : null; },
     levels: () => appLevels(store),
     record: n => {
       const v = liveDepthView(s().liqLevels);

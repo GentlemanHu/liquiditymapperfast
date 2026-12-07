@@ -1,0 +1,77 @@
+/**
+ * The Chart deck's "+PnL positions" (under the tiers only; the toolbar holds it where the page hands it over, `Toolbar.placePositions`): a
+ * split button, its lamp lit while the layer is on, with a small New mark, and its key opening a panel whose first row is the switch, then
+ * whose positions (+PnL, −PnL, Everyone; the pane's header offers the same) and how they stand. Below Plus's level the button wears the Plus
+ * mark instead, and a press, the visitor's own, opens the Plus panel (`togglePlus`, the locks' opener); so does the panel's button. Nothing
+ * here opens Plus by itself.
+ */
+import { el } from '../dom.ts';
+import { t } from '../i18n.ts';
+import { helpButton } from '../help.ts';
+import { groupName } from '../liq-view.ts';
+import { PLUS_NAME } from '../plus/name.ts';
+import { togglePlus } from '../plus/panel.ts';
+import { heading, note, segmented, switchRow, togglePanel, type Panel } from '../ui.ts';
+import { POSITIONS_GROUPS, type PositionsGroup } from './model.ts';
+import { pressPositions } from './switch.ts';
+import type { Positions } from './positions.ts';
+
+/** What the layer is, in one sentence: the button's tooltip and the panel's switch. */
+export const positionsTip = (): string => t('The BTC positions HyperTracker\'s +PnL traders opened, at their entry price and opening time, and per 6 hours in a panel under the chart. Part of Plus.');
+/** The traders' choice, in the order the pane and the panel offer it. */
+export const groupChoices = (): [PositionsGroup, string][] => POSITIONS_GROUPS.map(g => [g, groupName(g)]);
+
+export interface PositionsToggle { readonly root: HTMLElement; sync(): void; destroy(): void }
+
+/** The split button for `positions`; `status` says how the layer stands (a line for its panel), or null. */
+export function createPositionsToggle(positions: Positions, status: () => string | null): PositionsToggle {
+  const prefs = positions.prefs;
+  const main = el('button', { type: 'button', class: 'led-btn pos-btn', tip: positionsTip() });
+  const label = el('span', { textContent: t('+PnL positions') });
+  const fresh = el('span', { class: 'plus-tag pos-new', textContent: t('New') });
+  const lock = el('span', { class: 'plus-tag locked pos-lock', textContent: PLUS_NAME, hidden: true });
+  fresh.setAttribute('aria-hidden', 'true'); lock.setAttribute('aria-hidden', 'true');
+  main.append(label, fresh, lock);
+  const keyLabel = `${t('Settings')}: ${t('+PnL positions')}`;
+  const key = el('button', { type: 'button', class: 'split-cfg', ariaLabel: keyLabel, tip: keyLabel });
+  const root = el('span', { class: 'split pos-split' }, main, key);
+  let panel: Panel | null = null;
+
+  // A member's press switches the layer; below Plus's level it opens the Plus panel, from this button, on this click.
+  main.onclick = () => {
+    const press = pressPositions(positions.switchState);
+    if (press === 'plus') { togglePlus(main); return; }
+    if (press === 'switch') prefs.set({ on: !prefs.value.on });
+  };
+  const build = (tools: HTMLElement, body: HTMLElement): void => {
+    tools.append(helpButton('positions'));
+    if (positions.switchState === 'locked') {
+      const see = el('button', { type: 'button', class: 'pos-see', textContent: t('See what Plus adds') });
+      see.onclick = () => { togglePlus(see); };
+      body.append(note(t('The +PnL positions are part of Plus: the positions HyperTracker\'s +PnL traders opened, at their entry price and opening time, and per 6 hours in a panel under the chart.')), see);
+      return;
+    }
+    const v = prefs.value;
+    body.append(
+      switchRow(t('Show +PnL positions'), positionsTip(), v.on, on => { prefs.set({ on }); }),
+      heading(t('Traders')),
+      segmented(groupChoices(), v.group, group => { prefs.set({ group: group as PositionsGroup }); }),
+      note(t('+PnL and −PnL are the band a wallet was in when its position was first seen, so a later rally or slide does not move it. Each dot is a position still open at its day\'s end (today: at the latest snapshot); its size is its value.')),
+    );
+    const said = status();
+    if (said) body.append(note(said));
+  };
+  key.onclick = () => { panel = togglePanel(key, { title: t('+PnL positions'), width: 380, align: 'left', onClose: () => { panel = null; } }, build); };
+
+  const sync = (): void => {
+    const state = positions.switchState, on = state === 'on', locked = state === 'locked';
+    const lamp = on ? 'on' : 'off';
+    if (main.dataset.state !== lamp) main.dataset.state = lamp;
+    main.setAttribute('aria-pressed', String(on));
+    lock.hidden = !locked; fresh.hidden = locked;
+    panel?.render(build);
+  };
+  const offPrefs = prefs.subscribe(sync);
+  sync();
+  return { root, sync, destroy: () => { offPrefs(); panel?.close(); } };
+}

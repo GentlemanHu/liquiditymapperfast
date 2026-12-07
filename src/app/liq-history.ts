@@ -32,6 +32,12 @@ export interface LiqAccess {
    * pass all the same); only the gate's refusal closes a day, and the days before it.
    */
   onSale?(): boolean;
+  /**
+   * Whether every family's days from `freeFrom` on are everyone's (absent: they are not, and the Plus families are asked for only with a
+   * pass). Under the tiers (Addendum A, 2026-12-02) only what is older is Plus: without a pass a Plus family's free days are asked for as the
+   * free family's are, its older ones closed with them.
+   */
+  windowed?(): boolean;
 }
 /** Everything open: a service with no paid part (and the tests of what does not depend on one). */
 const OPEN: LiqAccess = { freeFrom: () => -Infinity, pass: () => null, refused: () => {} };
@@ -510,13 +516,16 @@ export class LiqHistory {
 
   /** Whether Plus is on sale: while it is not, the page closes nothing by itself, only what the gate refused. */
   #onSale(): boolean { return this.access.onSale?.() ?? true; }
+  /** Whether every family's free days are everyone's (the tiers: `LiqAccess.windowed`). */
+  #windowed(): boolean { return this.access.windowed?.() ?? false; }
   /** Whether the hold of the gate's last refusal is over (or the clock went back past it): the newest refused day is asked again. */
   #holdOver(now: number): boolean { return this.#refusedBefore > -Infinity && (now - this.#refusedAt > REFUSAL_HOLDS_MS || now < this.#refusedAt); }
 
   /**
    * Up to when the history is closed to this visitor, or null when all of it is open (a pass is held, or the service has no paid part):
    * the pane draws nothing before it and says why. On sale that is the page's own rule, or later where the gate refused a day the page called
-   * free; not on sale only what the gate refused. Only the free family has a free part: a Plus view is drawn only with a pass.
+   * free; not on sale only what the gate refused. Only the free family has a free part (under the tiers every family has: `windowed`): a Plus
+   * view is otherwise drawn only with a pass.
    */
   closedBefore(now: number): number | null {
     if (this.access.pass(now) !== null) return null;
@@ -603,16 +612,19 @@ export class LiqHistory {
     const lead = Math.min(lastDay, Math.floor((real - 1) / DAY_MS) * DAY_MS);
     const leadEntry = this.#days.get(`free|${lead}`);
     const waitLead = !onSale && pass === null && lead >= firstDay && lead >= refused && !((leadEntry?.at ?? -Infinity) > -Infinity || leadEntry?.missing === true);
+    // Under the tiers a Plus family's free days are everyone's (`windowed`): asked for without a pass, the older ones closed as the free family's.
+    const windowed = this.#windowed();
     for (const family of probeFirst(families)) {
-      if (family !== 'free' && (pass === null || !plusAt)) continue;
+      if (family !== 'free' && (!plusAt || (pass === null && !windowed))) continue;
       const dayUrl = family === 'free' ? urls.day : family === 'groups' ? plusAt!.groupsDay : family === 'orderGroups' ? plusAt!.triggersGroupsDay : plusAt!.triggersDay;
       for (let day = firstDay; day <= lastDay; day += DAY_MS) {
         if (!this.#dayDue(family, day, now)) continue;
         // Any day of a Plus family, and a free family's day before the boundary, goes with a pass when there is one. Without one: a day the
         // gate refused waits out its hold (then the newest of them is asked again, the rest staying closed); on sale a day before the
         // boundary is not asked for at all (the pane says it is closed, `closedBefore`); not on sale it is asked, and only the gate's
-        // refusal closes it.
-        const paid = family !== 'free' || day < real || day < refused;
+        // refusal closes it. Under the tiers (`windowed`) every family's days are told by the boundary and what the gate refused: a free day
+        // never waits in the paid queue nor goes with the pass or the link, a member's included (Sol, P2-6).
+        const paid = (family !== 'free' && !windowed) || day < real || day < refused;
         if (paid && pass !== null) { asks.push({ day, key: `day:${family}`, go: probe => this.#ensureDay(family, day, dayUrl, pass, index.edges, now, changed, probe) }); continue; }
         if (day < refused && day !== recheck) continue;
         if (day < real && onSale && day >= refused) continue;
@@ -693,7 +705,7 @@ export class LiqHistory {
       entry.rows = rows; entry.at = now; entry.missing = false; entry.absent = false; this.version++;
       // A day the gate had refused is open now (its rule or the page's clock changed): the days from it on are, and the ones before it are
       // asked again in turn.
-      if (pass === null && family === 'free' && day < this.#refusedBefore) this.#refusedBefore = this.#onSale() && day <= this.access.freeFrom(now) ? -Infinity : day;
+      if (pass === null && (family === 'free' || this.#windowed()) && day < this.#refusedBefore) this.#refusedBefore = this.#onSale() && day <= this.access.freeFrom(now) ? -Infinity : day;
       const top = entry.rows.reduce<HistRow | null>((best, row) => !best || row.createdAt > best.createdAt ? row : best, null);
       if (top && top.createdAt > entry.newest) {
         // Seen appear between this read and the one before: placed by when it was published, else by its age (`placeSnapshot`).
@@ -729,7 +741,7 @@ export class LiqHistory {
         if (pass !== '' && !wasUnauthenticated(error)) this.access.refused(pass);
         else if (pass !== '') entry.wait = Math.max(entry.wait, now + REFUSAL_HOLDS_MS);
       }
-      else if (family === 'free' && day < this.access.freeFrom(now) + REFUSAL_REACH_MS) {
+      else if ((family === 'free' || this.#windowed()) && day < this.access.freeFrom(now) + REFUSAL_REACH_MS) {
         this.#refusedBefore = Math.max(this.#refusedBefore, day + DAY_MS); this.#refusedAt = now;
         // A member's page asks again at once, now with the pass (the day counts as a Plus one from here on).
         if (this.access.pass(now) !== null) entry.failed = -Infinity;

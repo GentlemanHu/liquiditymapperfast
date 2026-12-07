@@ -4,7 +4,7 @@
  */
 import { el } from '../dom.ts';
 import { language, t } from '../i18n.ts';
-import { FREE_DAYS, PADDLE, plusFree, plusOnSale } from './config.ts';
+import { FREE_DAYS, PADDLE, PATREON, plusFree, plusOnSale, plusTiers } from './config.ts';
 
 /** The site's own address: buying, the terms and the other pages a seller owes are there, whoever serves the app (a copy served elsewhere too). */
 export const SITE = 'https://liquiditymapper.com/';
@@ -16,31 +16,49 @@ export const SOURCE = 'https://github.com/Karlheinzniebuhr/LiquidityMapperFast';
 
 const money = (usd: number): string => new Intl.NumberFormat(language(), { style: 'currency', currency: 'USD', maximumFractionDigits: Number.isInteger(usd) ? 0 : 2 }).format(usd);
 /**
- * What the hero's pill says Plus is today: free for now while `PLUS_FREE` holds (owner's decision, 2026-11-24), else its monthly price while
- * it is on sale, else that gift keys alone open it.
+ * What the hero's pill says Plus is today: under the tiers its monthly price through Patreon; while Plus is free without them (owner's
+ * decision, 2026-11-24) free for now; else its monthly price while it is on sale, else that gift keys alone open it.
  */
-export const availability = (): string => plusFree() ? t('Free for now') : plusOnSale() && PADDLE.monthly.usd > 0 ? t('{price} a month', { price: money(PADDLE.monthly.usd) }) : t('Gift keys only today');
+export const availability = (): string => plusTiers() ? t('{price} a month through Patreon', { price: money(PATREON.monthlyUsd) })
+  : plusFree() ? t('Free for now') : plusOnSale() && PADDLE.monthly.usd > 0 ? t('{price} a month', { price: money(PADDLE.monthly.usd) }) : t('Gift keys only today');
+/** Under the tiers, the offer beside "Join on Patreon": the price, and the higher tier that includes Plus. */
+export const patreonOffer = (): string => t('Plus is {price} a month through Patreon. The {tier} tier, {inner} a month, includes it.', { price: money(PATREON.monthlyUsd), tier: PATREON.tier, inner: money(PATREON.tierUsd) });
+/** The link to Patreon's membership page, where Plus is joined (a new tab; only ever followed by the visitor's own click). */
+export const joinLink = (cls: string): HTMLAnchorElement => el('a', { class: cls, href: PATREON.join, target: '_blank', rel: 'noopener', textContent: t('Join on Patreon') });
 
 /** The hero: what Plus is, in a line and a half. `extra` goes in its row of pills and buttons. */
 export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
   return el('header', { class: 'px-hero' },
     el('h1', { id: titleId, textContent: t('More context for Hyperliquid BTC') }),
-    el('p', { class: 'px-sub', textContent: t('Full liquidation history, stops, take profits and trader groups.') }),
+    el('p', { class: 'px-sub', textContent: plusTiers() ? t('The whole BTC liquidation-level history, trader groups side by side, and the +PnL positions on the chart.')
+      : t('Full liquidation history, stops, take profits and trader groups.') }),
     el('div', { class: 'px-avail' }, el('span', { class: 'px-pill', textContent: availability() }), ...extra));
 }
 
-/** The three feature sections: words, and a host for each one's picture (the demo module's visuals). */
-export interface Features { root: HTMLElement[]; hosts: { history: HTMLElement; layers: HTMLElement; groups: HTMLElement }; setFirst(first: number | null): void }
+/**
+ * The three feature sections: words, and a host for each one's picture (the demo module's visuals). Under the tiers what Plus adds: the whole
+ * Depth history, trader groups side by side, and the +PnL positions, named as the Chart deck's button (its picture: dots along the price and
+ * the 6-hour blocks under them, `positions`); stops and take profits are free then, so their section and picture go (`layers` null). Without
+ * the tiers there is no positions section and no host for it (`positions` null).
+ */
+export interface Features {
+  root: HTMLElement[];
+  hosts: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement; positions: HTMLElement | null };
+  setFirst(first: number | null): void;
+}
 export function features(day: (time: number) => string): Features {
   const host = (): HTMLElement => el('div', { class: 'px-vis' });
-  const hosts = { history: host(), layers: host(), groups: host() };
+  const tiers = plusTiers(), hosts = { history: host(), layers: tiers ? null : host(), groups: host(), positions: tiers ? host() : null };
   const since = el('p', {});
-  // While Plus is free there is no "without Plus": the whole history is everyone's.
+  // While Plus is free without the tiers there is no "without Plus": the whole history is everyone's.
   const setFirst = (first: number | null): void => {
-    since.textContent = plusFree()
+    since.textContent = plusFree() && !plusTiers()
       ? (first !== null ? t('Every snapshot since {date}, about every half hour.', { date: day(first) }) : t('Every snapshot since recording began, about every half hour.'))
-      : first !== null ? t('Every snapshot since {date}, about every half hour. Without Plus, the last {n} days.', { date: day(first), n: FREE_DAYS })
-        : t('Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.', { n: FREE_DAYS });
+      // Under the tiers the free part said as the server keeps it: today and the 7 UTC days before (Sol r3, P3-6).
+      : plusTiers() ? (first !== null ? t('Every snapshot since {date}, about every half hour. Without Plus, today and the previous {n} UTC days.', { date: day(first), n: FREE_DAYS })
+        : t('Every snapshot since recording began, about every half hour. Without Plus, today and the previous {n} UTC days.', { n: FREE_DAYS }))
+        : first !== null ? t('Every snapshot since {date}, about every half hour. Without Plus, the last {n} days.', { date: day(first), n: FREE_DAYS })
+          : t('Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.', { n: FREE_DAYS });
   };
   setFirst(null);
   const section = (id: string, title: string, words: HTMLElement[], vis: HTMLElement): HTMLElement => {
@@ -48,27 +66,38 @@ export function features(day: (time: number) => string): Features {
     s.setAttribute('aria-labelledby', id);
     return s;
   };
+  const cohorts = (): HTMLElement => el('p', { textContent: t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.') });
   return {
     hosts, setFirst,
-    root: [
+    root: hosts.layers === null ? [
+      section('px-f-history', t('The whole history'), [since, el('p', { textContent: t('Views wider than 120 days, read as four-hour rows, are part of Plus too.') })], hosts.history),
+      section('px-f-groups', t('Trader groups side by side'), [el('p', { textContent: t('Two trader groups beside each other in the liquidation column, or all three: Everyone beside the +PnL traders, or the +PnL traders beside the −PnL traders. Each group on its own stays free.') }),
+        cohorts()], hosts.groups),
+      section('px-f-positions', t('+PnL positions'), [el('p', { textContent: t('On a computer, the chart shows the +PnL traders\' BTC positions at entry price and opening time: each dot is a position still open when its day ended. Under the chart, the +PnL traders\' new positions, per 6 hours. All as of the recorded snapshots.') })], hosts.positions ?? host()),
+    ] : [
       section('px-f-history', t('The whole history'), [since], hosts.history),
       section('px-f-layers', t('Stops and take profits'), [el('p', { textContent: t('Two more layers, each with its own switch. Take profits stay out of the curve.') })], hosts.layers),
-      section('px-f-groups', t('Trader groups'), [el('p', { textContent: t('Choose whose positions the levels count: all traders, or only the +PnL traders.') }),
-        el('p', { textContent: t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.') })], hosts.groups),
+      section('px-f-groups', t('Trader groups'), [el('p', { textContent: t('Choose whose positions the levels count: all traders, or only the +PnL traders.') }), cohorts()], hosts.groups),
     ],
   };
 }
 
-/** What stays free, and why Plus exists: the map and the tools, everyone's live liquidations and the free days; open source; no account; cancel anytime. */
+/**
+ * What stays free, and why Plus exists: the map and the tools, everyone's live liquidations and the free days; open source; no account; cancel
+ * anytime. Under the tiers everything Plus does not add, by name; the map needs no account (Plus is a Patreon membership), and a membership
+ * is cancelled on Patreon.
+ */
 export function trust(): HTMLElement {
-  const id = 'px-trust-title';
+  const id = 'px-trust-title', tiers = plusTiers();
   const s = el('section', { class: 'px-trust' },
     el('h2', { class: 'vh', id, textContent: t('What stays the same') }),
-    el('p', { class: 'px-trust-lead' }, el('span', { class: 'px-check', ariaHidden: 'true' }), el('span', { textContent: t('The map, the tools, everyone\'s live liquidations and the last {n} days stay free.', { n: FREE_DAYS }) })),
+    el('p', { class: 'px-trust-lead' }, el('span', { class: 'px-check', ariaHidden: 'true' }), el('span', { textContent: tiers
+      ? t('Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and today and the previous {n} UTC days of BTC liquidation-level history.', { n: FREE_DAYS })
+      : t('The map, the tools, everyone\'s live liquidations and the last {n} days stay free.', { n: FREE_DAYS }) })),
     el('ul', { class: 'px-trust-list' },
       el('li', {}, el('a', { href: SOURCE, target: '_blank', rel: 'noopener', textContent: t('Open source') })),
-      el('li', { textContent: t('No account') }),
-      el('li', { textContent: t('Cancel anytime') })),
+      el('li', { textContent: tiers ? t('The map needs no account') : t('No account') }),
+      el('li', { textContent: tiers ? t('Cancel anytime on Patreon') : t('Cancel anytime') })),
     el('p', { class: 'px-trust-fine', textContent: t('Plus pays for the servers that record and serve this history.') }));
   s.setAttribute('aria-labelledby', id);
   return s;

@@ -1,0 +1,43 @@
+/**
+ * The +PnL positions' own setting: whether the layer is on and whose positions it shows. Kept under a key of its own (`lmf.positions`, as
+ * Notify keeps `lmf.notify`), written only when the visitor changes it, so a page without the tiers writes nothing new; a backup does not
+ * carry it. Whatever it says, nothing is drawn or asked for without the tiers and Plus (`switch.ts`).
+ */
+import { DEFAULT_GROUP, POSITIONS_GROUPS, type PositionsGroup } from './model.ts';
+
+export const POSITIONS_STORE = 'lmf.positions';
+export interface PositionsSettings { on: boolean; group: PositionsGroup }
+export const POSITIONS_DEFAULTS: PositionsSettings = { on: false, group: DEFAULT_GROUP };
+
+/** What is kept, checked: anything else reads as the defaults (off, the +PnL traders). */
+export function readPositionsSettings(raw: string | null): PositionsSettings {
+  if (!raw) return { ...POSITIONS_DEFAULTS };
+  try {
+    const o = JSON.parse(raw) as { v?: unknown; on?: unknown; group?: unknown } | null;
+    if (!o || typeof o !== 'object' || o.v !== 1) return { ...POSITIONS_DEFAULTS };
+    return { on: o.on === true, group: POSITIONS_GROUPS.includes(o.group as PositionsGroup) ? o.group as PositionsGroup : DEFAULT_GROUP };
+  } catch { return { ...POSITIONS_DEFAULTS }; }
+}
+
+type Kept = Pick<Storage, 'getItem' | 'setItem'>;
+const kept = (): Kept | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
+
+/** The setting in this tab, read once, written on each change by the visitor, and told to whoever listens. */
+export class PositionsPrefs {
+  #value: PositionsSettings;
+  readonly #listeners = new Set<() => void>();
+  constructor(private readonly storage: Kept | null = kept()) {
+    let raw: string | null = null;
+    try { raw = storage?.getItem(POSITIONS_STORE) ?? null; } catch { /* nothing kept can be read: the defaults */ }
+    this.#value = readPositionsSettings(raw);
+  }
+  get value(): PositionsSettings { return this.#value; }
+  set(change: Partial<PositionsSettings>): void {
+    const next = { ...this.#value, ...change };
+    if (next.on === this.#value.on && next.group === this.#value.group) return;
+    this.#value = next;
+    try { this.storage?.setItem(POSITIONS_STORE, JSON.stringify({ v: 1, on: next.on, group: next.group })); } catch { /* this tab keeps it */ }
+    for (const listener of this.#listeners) listener();
+  }
+  subscribe(listener: () => void): () => void { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
+}

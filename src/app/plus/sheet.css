@@ -30,6 +30,9 @@
 .px-access p { margin: 0; }
 .px-access .px-offer > * + * { margin-top: 8px; }
 .px-muted { color: var(--muted); }
+/* Under the tiers, a membership this tab could not store: the line and its Try again under the card's status. */
+.px-keep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.px-keep[hidden] { display: none; }
 .px-standing:empty { display: none; }
 .px-price { color: var(--muted); font-size: 16px; }
 .px-status { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 15px; }

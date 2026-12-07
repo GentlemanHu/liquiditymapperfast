@@ -4,6 +4,7 @@ import { resolveConfiguredUrl, resolveLoopbackUrl } from './env-url.ts';
  * Where Liquidation levels reads its file, and its setting (kept apart so the store and the toolbar can read them without loading the
  * feature's code).
  */
+import { pageHost, standInsAllowed } from './plus/config.ts';
 
 /**
  * What the levels show (one choice for the whole page: the map's stripe and column, the phone's Liq tab, the Depth pane's history): three
@@ -38,22 +39,49 @@ export type LiqGroup = 'all' | 'profitable' | 'losing';
  * 2026-11-27, Karl: "the profitable cohort side by side with the non-profitable cohort"), the two parts of everyone, on one dollar scale:
  * over 511 recorded snapshots the smaller part's largest bucket within ±20 % was never under a quarter of the larger's (median 0.72); or all
  * three (`cohorts`, 2026-11-27, Karl: "everyone and the profitable cohort and the not profitable cohort"), in the map's column only, on one
- * dollar scale (the two parts add up to everyone's bars).
+ * dollar scale (the two parts add up to everyone's bars); or everyone beside everyone else (`groupsLosing`, 2026-12-03, the Plus column
+ * builder: every set of groups Traders can turn on has a split), each on its own scale as everyone beside the +PnL traders.
  */
-export type LiqSplit = 'none' | 'kinds' | 'groups' | 'pnl' | 'cohorts';
+export type LiqSplit = 'none' | 'kinds' | 'groups' | 'pnl' | 'cohorts' | 'groupsLosing';
 export const LIQ_PARTS: readonly LiqPart[] = ['liq', 'stops', 'takes'];
 export const LIQ_GROUPS: readonly LiqGroup[] = ['all', 'profitable', 'losing'];
-export const LIQ_SPLITS: readonly LiqSplit[] = ['none', 'kinds', 'groups', 'pnl', 'cohorts'];
-/** A split of traders: everyone beside the +PnL traders, the +PnL traders beside everyone else, or all three (`cohorts`, 2026-11-27). */
-export type TraderSplit = 'groups' | 'pnl' | 'cohorts';
+export const LIQ_SPLITS: readonly LiqSplit[] = ['none', 'kinds', 'groups', 'pnl', 'cohorts', 'groupsLosing'];
+/** A split of traders: everyone beside the +PnL traders or beside everyone else, the +PnL traders beside everyone else, or all three. */
+export type TraderSplit = 'groups' | 'pnl' | 'cohorts' | 'groupsLosing';
 /** Whether a split sets traders beside traders (each column a group of its own: Traders has no single choice under it), not kinds. */
-export const traderSplit = (split: LiqSplit): split is TraderSplit => split === 'groups' || split === 'pnl' || split === 'cohorts';
+export const traderSplit = (split: LiqSplit): split is TraderSplit => split === 'groups' || split === 'pnl' || split === 'cohorts' || split === 'groupsLosing';
+/** The groups a split of traders sets side by side, left to right (in `LIQ_GROUPS`' order). */
+export function splitGroups(split: TraderSplit): LiqGroup[] {
+  switch (split) {
+    case 'groups': return ['all', 'profitable'];
+    case 'groupsLosing': return ['all', 'losing'];
+    case 'pnl': return ['profitable', 'losing'];
+    case 'cohorts': return ['all', 'profitable', 'losing'];
+  }
+}
+/** The split of traders that sets these groups side by side (any order), or null for fewer than two. */
+export function traderSplitOf(groups: readonly LiqGroup[]): TraderSplit | null {
+  const all = groups.includes('all'), profitable = groups.includes('profitable'), losing = groups.includes('losing');
+  return all && profitable && losing ? 'cohorts' : all && profitable ? 'groups' : all && losing ? 'groupsLosing' : profitable && losing ? 'pnl' : null;
+}
+/**
+ * The scale a split's columns are drawn on (2026-12-03, the Plus column builder): each split's own rule (`auto`: one dollar scale but where
+ * everyone stands beside one part of everyone), one scale for every column (`one`), or each column its own (`own`).
+ */
+export type LiqScale = 'auto' | 'one' | 'own';
 
 /**
  * The Chart deck's Liquidation levels: whether they are drawn on the map, whether their own column stands beside the profile column, and what
- * they show (`liq`, `stops`, `takes`: at least one on; `group`; `split`).
+ * they show (`liq`, `stops`, `takes`: at least one on; `group`; `split`); under a split of traders whether each group's liquidations and stops
+ * stand side by side (`apart`, 2026-12-03: counted only under a split of traders, where both kinds are on; one group's are Liquidations |
+ * Stops, `split` `kinds`), and the scale its columns are drawn on (`scale`).
  */
-export interface LiqLevelSettings { on: boolean; column: boolean; liq: boolean; stops: boolean; takes: boolean; group: LiqGroup; split: LiqSplit }
+export interface LiqLevelSettings { on: boolean; column: boolean; liq: boolean; stops: boolean; takes: boolean; group: LiqGroup; split: LiqSplit; apart: boolean; scale: LiqScale;
+  /** The groups the map's lanes show where they are not the profiles' (2026-12-07): in `LIQ_GROUPS`' order, none for no lanes; absent, the profiles'. */
+  laneGroups?: readonly LiqGroup[] | undefined;
+  /** The lanes' colour strength: one for all of them, so the same dollars look the same; absent, each lane its own. */
+  laneStrength?: 'shared' | undefined }
+const LIQ_SCALES: readonly LiqScale[] = ['auto', 'one', 'own'];
 
 /**
  * Whether a split can stand with these kinds: liquidations beside stops needs both on, a split of traders needs liquidations or stops (take
@@ -80,8 +108,13 @@ export function readLiqLevels(saved: unknown): LiqLevelSettings {
   const shown = { on: typeof s.on === 'boolean' ? s.on : true, column: typeof s.column === 'boolean' ? s.column : true };
   const group: LiqGroup = (LIQ_GROUPS as readonly unknown[]).includes(s.group) ? s.group as LiqGroup : 'all';
   const asked: LiqSplit = (LIQ_SPLITS as readonly unknown[]).includes(s.split) ? s.split as LiqSplit : 'none';
-  const free: LiqLevelSettings = { ...shown, liq: true, stops: false, takes: false, group: 'all', split: 'none' };
-  const kinds = (liq: boolean, stops: boolean, takes: boolean): LiqLevelSettings => ({ ...shown, liq, stops, takes, group, split: asked });
+  // Side by side and the scale as saved (a save from before them: added up, each split's own scale); anything else reads as those.
+  const apart = s.apart === true, scale: LiqScale = (LIQ_SCALES as readonly unknown[]).includes(s.scale) ? s.scale as LiqScale : 'auto';
+  // The lanes' own groups, each once and in order, and their strength; anything else reads as absent (the profiles' groups, each lane its own).
+  const lanes = Array.isArray(s.laneGroups) && s.laneGroups.every(g => (LIQ_GROUPS as readonly unknown[]).includes(g)) ? { laneGroups: LIQ_GROUPS.filter(g => (s.laneGroups as unknown[]).includes(g)) } : {};
+  const own = { ...lanes, ...(s.laneStrength === 'shared' ? { laneStrength: 'shared' as const } : {}) };
+  const free: LiqLevelSettings = { ...shown, liq: true, stops: false, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' };
+  const kinds = (liq: boolean, stops: boolean, takes: boolean): LiqLevelSettings => ({ ...shown, liq, stops, takes, group, split: asked, apart, scale, ...own });
   // A switch that is present but not a boolean makes the whole choice malformed, in either form (Sol, review 2026-11-19: { liq: "invalid",
   // stops: true } read as stops; round 2: { kind: "stops", takes: "invalid" } still did); a missing one is off.
   if (LIQ_PARTS.some(part => part in s && typeof s[part] !== 'boolean')) return free;
@@ -108,14 +141,16 @@ export const LIQ_LEVELS_URL = resolveConfiguredUrl(
   { stripTrailingSlash: true },
 );
 
-let read: { search: string; url: string } | null = null;
+let read: { search: string; allowed: boolean; url: string } | null = null;
 
 /**
- * The address in use: a local service may stand in while testing (`?levels=http://127.0.0.1:8790/v1/btc/liquidations.json`). Read again only
- * when the page's address changes: the map's layout asks for it with every frame.
+ * The address in use: a local service may stand in while testing (`?levels=http://127.0.0.1:8790/v1/btc/liquidations.json`), where the page
+ * allows one (`standInsAllowed`: under the tiers only on a page served from this computer, so a link can never send a pass elsewhere). Read
+ * again only when the page's address changes: the map's layout asks for it with every frame.
  */
-export function liqLevelsUrl(search: string = typeof location === 'undefined' ? '' : location.search): string {
-  if (read?.search !== search) read = { search, url: urlFrom(search) };
+export function liqLevelsUrl(search: string = typeof location === 'undefined' ? '' : location.search, hostname: string = pageHost()): string {
+  const allowed = standInsAllowed(hostname);
+  if (read?.search !== search || read.allowed !== allowed) read = { search, allowed, url: allowed ? urlFrom(search) : LIQ_LEVELS_URL };
   return read.url;
 }
 

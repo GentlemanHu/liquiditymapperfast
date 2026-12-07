@@ -1,0 +1,250 @@
+import type { Store } from '../store.ts';
+import type { View } from '../view.ts';
+import { el } from '../dom.ts';
+import { helpButton } from '../help.ts';
+import { t } from '../i18n.ts';
+import { setTip } from '../tip.ts';
+import { segmented } from '../ui.ts';
+import { togglePlus } from '../plus/panel.ts';
+import { pageNow } from '../replay/clock.ts';
+import { wrapText } from '../text-fit.ts';
+import { DAY_MS, dayText } from '../positions/format.ts';
+import { UNLABELLED_SAID, blockAt, countScale, entryHistogram, leadOf, shownEnd, type BlockBar, type PositionsGroup } from '../positions/model.ts';
+import { PositionsInspector, countText } from '../positions/inspector.ts';
+import { groupChoices } from '../positions/toggle.ts';
+import type { Positions } from '../positions/positions.ts';
+import { TimePane, setText } from './lower-panes.ts';
+import { AXIS_W, leftGutter, type HeatPane } from './heat-pane.ts';
+
+/** The pane's title for each group: whose new positions it counts. */
+function titleOf(group: PositionsGroup): string {
+  return group === 'profitable' ? t('+PnL traders\' new positions, per 6 hours') : group === 'losing' ? t('−PnL traders\' new positions, per 6 hours') : t('Everyone\'s new positions, per 6 hours');
+}
+const two = (n: number): string => String(n).padStart(2, '0');
+const utcClock = (t: number): string => { const d = new Date(t); return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
+
+/**
+ * The +PnL positions' pane (under the tiers; owner's go-ahead, 2026-12-02), under the map on its time axis: for each 6-hour UTC block, a pair
+ * of bars from a zero line, the longs' rising in the buy colour and the shorts' falling in the sell colour (new longs buy, new shorts sell).
+ * A bar's outline counts the positions first seen open in the block, its fill those still open at the day's end, on one count scale for the
+ * view; today's blocks are provisional (still open at the latest snapshot: dashed and lighter, said beside them with the snapshot's time).
+ * A day without files is a gap; a day the record saw only in part says so quietly.
+ *
+ * Hovering a block lights its dots on the map and dims the rest, and shows the inspector (inspector.ts); a click pins it, Esc lets it go,
+ * and the arrow keys step through the blocks while one is pinned. Shown while the Chart deck's "+PnL positions" is on, on a desktop.
+ */
+export class PositionsPane extends TimePane {
+  protected override crossY = false;
+  readonly #inspector = new PositionsInspector();
+  readonly #title = el('strong', { class: 'pos-title' });
+  readonly #legend = el('span', { class: 'readout pos-legend' });
+  readonly #seg = el('span', { class: 'pos-groups' });
+  readonly #plusLink = el('button', { type: 'button', class: 'pos-plus-link', textContent: t('See what Plus adds'), hidden: true });
+  #group: PositionsGroup | null = null;
+  /** The blocks of the days last painted: the one list the hover's hit test and the click's both read. */
+  #bars: BlockBar[] = [];
+  /** The block pinned by a click (its start), or null. */
+  #pinned: number | null = null;
+
+  constructor(host: HTMLElement, store: Store, view: View, private readonly heat: HeatPane, private readonly positions: Positions) {
+    super(host, store, view, 'positions');
+    setTip(this.#title, t('Per 6-hour UTC block: the outline counts the positions first seen open in the block, the fill those still open when the day ended (today: at the latest snapshot), longs up and shorts down. Hover a block to light its positions on the chart.'));
+    this.#plusLink.addEventListener('click', () => { togglePlus(this.#plusLink); });
+    // The "?" after the title, as every pane has it; the legend gives way first (its own style), the choice and the "?" stay.
+    this.head.append(this.#title, helpButton('positions'), this.#seg, this.#legend, this.#plusLink);
+    this.#inspector.onClose = () => { this.#pin(null); };
+    positions.prefs.subscribe(() => { this.#pinned = null; this.invalidate(); });
+    // A click on a block pins it (another click, or one beside the blocks, lets it go); not the end of a drag that moved the axis. The same
+    // hit test as the hover's (`blockAt`: half-open at the 6-hour boundaries, today's clipped to its shown part), so both pick one block.
+    this.canvas.addEventListener('click', e => {
+      if (this.rangeGesture) return;
+      const x = e.clientX - this.canvas.getBoundingClientRect().left - leftGutter(this.store.state);
+      // The pointer read as the hover reads it (TimePane): nothing left of the plot, the plot's right edge over the count axis.
+      const hit = x < 0 ? null : blockAt(this.#bars, this.view.tOf(Math.min(x, this.plotW), this.plotW), pageNow());
+      this.#pin(hit && hit.start !== this.#pinned ? hit.start : null);
+    });
+    document.addEventListener('keydown', e => {
+      const field = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement || document.activeElement instanceof HTMLTextAreaElement;
+      if (this.#pinned === null || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || field || document.querySelector('dialog[open]')) return;
+      if (e.key === 'Escape') { this.#pin(null); e.preventDefault(); return; }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const bars = this.positions.days().flatMap(d => d.bars), i = bars.findIndex(b => b.start === this.#pinned), next = bars[i + (e.key === 'ArrowLeft' ? -1 : 1)];
+      if (i >= 0 && next) { this.#pin(next.start); e.preventDefault(); }
+    });
+    // Today's files are read again every five minutes while the pane is drawn: drawn again each minute while shown, so a quiet page asks too.
+    window.setInterval(() => { if (this.positions.shown && document.visibilityState === 'visible') this.invalidate(); }, 60_000);
+  }
+
+  #pin(start: number | null): void { this.#pinned = start; this.invalidate(); }
+
+  /** Let go of the inspector and the lit block (the pane is hidden, or covered by a maximized one). */
+  protected override undrawn(): void { this.#inspector.hide(); this.positions.setActive(null); }
+
+  /** The header for the chosen group: its title, the choice of traders, the legend. */
+  #header(group: PositionsGroup): void {
+    if (this.#group === group) return;
+    this.#group = group;
+    setText(this.#title, titleOf(group));
+    this.#seg.replaceChildren(segmented(groupChoices(), group, g => { this.positions.prefs.set({ group: g as PositionsGroup }); }));
+  }
+  /**
+   * The header's line: the legend (`trouble` null), a reading's trouble in its place, or nothing (false: the pane says why it draws nothing);
+   * then today's note where the plot had no room for it. Written only when it changes.
+   */
+  #legendOf(trouble: string | null | false, today: string | null = null): void {
+    const key = `${trouble === false ? '\u0000' : trouble ?? ''}|${today ?? ''}|${t('longs')}`;
+    if (this.#legend.dataset.key === key) return;
+    this.#legend.dataset.key = key;
+    // The mock's key: the sides by their marks and colours, then an outline's swatch and a fill's, each with what it counts.
+    const legend = trouble === false ? [] : trouble ? [trouble] : [el('span', { class: 'c-buy', textContent: `▲ ${t('longs')}` }), ' ', el('span', { class: 'c-sell', textContent: `▼ ${t('shorts')}` }),
+      el('i', { class: 'pos-sw outline' }), t('outline: seen open in the block'), el('i', { class: 'pos-sw fill' }), t('fill: still open when the day ended')];
+    this.#legend.replaceChildren(...legend, ...(today && trouble !== false ? [el('i', { class: 'pos-sw today' }), today] : []));
+  }
+
+  #message(text: string): void {
+    const { ctx } = this, lines = wrapText(line => ctx.measureText(line).width, text, Math.max(40, this.plotW - 24), this.h >= 56 ? 3 : 2);
+    ctx.save(); ctx.fillStyle = this.palette.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    lines.forEach((line, i) => ctx.fillText(line, 12, this.h / 2 + (i - (lines.length - 1) / 2) * 14)); ctx.restore();
+  }
+
+  protected draw(): void {
+    const pos = this.positions, prefs = pos.prefs.value;
+    this.#header(prefs.group);
+    this.#bars = [];
+    const noLink = pos.absent !== 'locked' && pos.source.load() !== 'refused';
+    if (this.#plusLink.hidden !== noLink) this.#plusLink.hidden = noLink;
+    const absent = pos.absent;
+    if (absent || !pos.shown) {
+      this.#legendOf(false);
+      this.#message(absent === 'other-coin' ? t('+PnL positions are for BTC only for now.') : absent === 'replay' ? t('+PnL positions show the live market only.')
+        : t('The +PnL positions are part of Plus.'));
+      this.#settle(null);
+      return;
+    }
+    const v = this.view, pw = this.plotW;
+    pos.source.want(v.t0, v.t1);
+    const load = pos.source.load(), days = pos.days();
+    if (load === 'refused') { this.#legendOf(false); this.#message(t('The server did not accept this browser\'s Plus. Plus is checked again shortly.')); this.#settle(null); return; }
+    const inView = days.filter(d => d.dayStart + DAY_MS > v.t0 && d.dayStart < v.t1);
+    if (!inView.length) {
+      this.#legendOf(false);
+      this.#message(load === 'loading' || load === 'idle' ? t('Loading…') : load === 'not-ready' ? t('The positions are not ready yet on the server. They are asked for again shortly.')
+        : load === 'failed' ? t('The positions could not be read. They are asked for again in a minute.') : t('No positions in this view.'));
+      this.#settle(null);
+      return;
+    }
+    // One line a frame: a reading's trouble in the legend's place, then today's note where the plot had no room for it.
+    const todayNote = this.#paint(inView, pw);
+    this.#legendOf(load === 'not-ready' ? t('Some days are not ready yet on the server.') : load === 'failed' ? t('Some days could not be read. They are asked for again in a minute.') : null, todayNote);
+  }
+
+  /** The blocks in view, the scale and the notes on the plot; today's note when the plot had no room for it (for the header's line), else null. */
+  #paint(days: ReturnType<Positions['days']>, pw: number): string | null {
+    const { ctx, palette: p, view: v, h } = this, now = pageNow();
+    const bars = days.flatMap(d => d.bars), scale = countScale(bars, v.t0, v.t1);
+    this.#bars = bars;
+    const top = 4, zeroY = Math.round(h / 2) + 0.5, half = Math.max(4, h / 2 - top), k = half / scale;
+    // The block under this pane's pointer, else the pinned one.
+    const hv = this.store.state.hover, hovered = hv && hv.source === 'positions' ? blockAt(bars, hv.t, now) : null;
+    const active = (this.#pinned !== null ? bars.find(b => b.start === this.#pinned) : null) ?? hovered;
+    const blockPx = pw / Math.max(1, v.t1 - v.t0) * (6 * 3_600_000), gap = Math.max(1, Math.min(5, blockPx * 0.06));
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, h); ctx.clip();
+    // The zero line where there are days, and "no data" where the index has a gap.
+    ctx.fillStyle = p.muted; ctx.globalAlpha = 0.55;
+    for (const d of days) { const a = Math.max(0, v.xOf(d.dayStart, pw)), b = Math.min(pw, v.xOf(d.dayStart + DAY_MS, pw)); if (b > a) ctx.fillRect(a, zeroY - 0.5, b - a, 1); }
+    ctx.globalAlpha = 1;
+    this.#gaps(days, pw, zeroY);
+    for (const d of days) for (const bar of d.bars) {
+      const end = shownEnd(bar, now);
+      const x0 = v.xOf(bar.start, pw) + gap, x1 = v.xOf(end, pw) - (end === bar.end ? gap : 0);
+      if (x1 < 0 || x0 > pw || x1 - x0 < 1) continue;
+      const lit = active?.start === bar.start, dim = active && !lit ? 0.45 : 1;
+      if (lit) { ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(x0 - gap, 0, x1 - x0 + 2 * gap, h); ctx.globalAlpha = 1; }
+      for (const long of [true, false]) {
+        const s = long ? bar.long : bar.short, col = long ? p.bid : p.ask, fillH = s.open * k, lineH = s.seen * k;
+        ctx.fillStyle = col; ctx.globalAlpha = (bar.provisional ? 0.42 : 0.86) * dim;
+        if (fillH > 0) ctx.fillRect(x0, long ? zeroY - 0.5 - fillH : zeroY + 0.5, x1 - x0, fillH);
+        if (lineH >= 1) {
+          ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = (bar.provisional ? 0.85 : 0.78) * dim; ctx.lineWidth = 1;
+          if (bar.provisional) ctx.setLineDash([3, 2]);
+          const y = long ? zeroY - 0.5 - lineH : zeroY + 0.5;
+          ctx.strokeRect(Math.round(x0) + 0.5, Math.round(y) + 0.5, Math.max(0, Math.round(x1 - x0) - 1), Math.max(0, Math.round(lineH) - 1));
+          ctx.restore();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    this.#unlabelled(days, pw);
+    const todayNote = this.#todayNote(days, pw, zeroY);
+    ctx.restore();
+    // The count scale on the pane's axis: the longs' at the top, the shorts' at the foot, zero between.
+    ctx.save(); ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+    const ax = this.w - AXIS_W + 6;
+    ctx.fillText(countText(scale), ax, Math.max(7, zeroY - half)); ctx.fillText('0', ax, zeroY); ctx.fillText(countText(scale), ax, Math.min(h - 7, zeroY + half));
+    ctx.restore();
+    this.#settle(active ?? null);
+    return todayNote;
+  }
+
+  /** Days of the view the index has no files for (before today, after the record's first day): a gap, named where there is room. */
+  #gaps(days: ReturnType<Positions['days']>, pw: number, zeroY: number): void {
+    const index = this.positions.source.index;
+    if (!index?.days.length) return;
+    const { ctx, palette: p, view: v } = this, held = new Set(days.map(d => d.day)), first = Date.parse(`${index.days[0]}T00:00:00Z`);
+    const todayStart = index.today ? Date.parse(`${index.today}T00:00:00Z`) : Math.floor(pageNow() / DAY_MS) * DAY_MS;
+    ctx.save(); ctx.fillStyle = p.muted; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+    for (let d = Math.max(first, Math.floor(v.t0 / DAY_MS) * DAY_MS); d < Math.min(v.t1, todayStart); d += DAY_MS) {
+      const name = dayText(d);
+      if (held.has(name) || (index.days.includes(name) && !this.positions.source.missing(name))) continue;
+      const a = Math.max(0, v.xOf(d, pw)), b = Math.min(pw, v.xOf(d + DAY_MS, pw));
+      if (b - a >= 60) ctx.fillText(t('no data'), (a + b) / 2, zeroY);
+    }
+    ctx.restore();
+  }
+
+  /** A day whose positions the record saw only in part (many unlabelled): said quietly at the day's top left, where there is room. */
+  #unlabelled(days: ReturnType<Positions['days']>, pw: number): void {
+    const { ctx, palette: p, view: v } = this;
+    ctx.save(); ctx.font = '9px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    for (const d of days) {
+      if (d.unlabelled < UNLABELLED_SAID) continue;
+      const a = Math.max(0, v.xOf(d.dayStart, pw)) + 3, b = Math.min(pw, v.xOf(d.dayStart + DAY_MS, pw)), text = t('{share} with no group', { share: `${Math.round(d.unlabelled * 100)}%` }), w = ctx.measureText(text).width;
+      if (b - a < w + 8) continue;
+      ctx.globalAlpha = 0.85; ctx.fillStyle = p.panel; ctx.fillRect(a - 2, 1, w + 4, 11); ctx.globalAlpha = 1; ctx.fillStyle = p.muted; ctx.fillText(text, a, 2);
+    }
+    ctx.restore();
+  }
+
+  /** Today's blocks are provisional: said beside the last of them, with the snapshot's time, where the view has room after it; else given back for the header. */
+  #todayNote(days: ReturnType<Positions['days']>, pw: number, zeroY: number): string | null {
+    const today = days.find(d => d.provisional), last = today?.bars[today.bars.length - 1];
+    if (!today || !last) return null;
+    const { ctx, palette: p, view: v } = this, note = t('today: still open at the latest snapshot, {time} UTC', { time: utcClock(last.anchor.asOf) });
+    ctx.save(); ctx.font = '10.5px ui-sans-serif, system-ui, sans-serif';
+    // Two lines beside the last block (the words wrapped where the language puts its spaces), as wide as the longer.
+    const measure = (line: string): number => ctx.measureText(line).width, lines = wrapText(measure, note, Math.max(120, measure(note) / 2 + 24), 2);
+    const x = v.xOf(Math.min(last.end, Math.max(pageNow(), last.start)), pw) + 10, w = Math.max(...lines.map(measure)) + 16;
+    if (x + w <= pw - 4 && x > 0 && lines.length <= 2) {
+      ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.9; ctx.setLineDash([3, 2]); ctx.lineWidth = 1; ctx.strokeRect(Math.round(x) + 0.5, Math.round(zeroY - 12) + 0.5, 10, 8); ctx.setLineDash([]);
+      ctx.globalAlpha = 1; ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      lines.forEach((line, i) => ctx.fillText(line, x + 16, zeroY + (lines.length === 1 ? -7.5 : i ? 7.5 : -7.5)));
+      ctx.restore();
+      return null;
+    }
+    ctx.restore();
+    return note;
+  }
+
+  /** The block lit (or none): the map's dots follow it, and its inspector stands beside it over the map. */
+  #settle(active: BlockBar | null): void {
+    const span = active ? { from: active.start, to: active.end } : null;
+    this.positions.setActive(span);
+    const plot = this.heat.plotRect();
+    if (!active || !plot) { this.#inspector.hide(); return; }
+    const v = this.view, x = (time: number): number => plot.x + (time - v.t0) / (v.t1 - v.t0) * plot.w;
+    const hist = entryHistogram(this.positions.sets(), this.positions.prefs.value.group, active.start, active.end);
+    this.#inspector.show({ bar: active, lead: leadOf(active.long.open, active.short.open), hist, price: this.store.state.mark.price, pinned: this.#pinned === active.start, unlabelled: active.unlabelled },
+      x(active.start), x(active.end), plot, this.positions.palette);
+  }
+}
+

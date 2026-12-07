@@ -143,13 +143,13 @@ test('liquidations and stops added together: bin by bin, each part counted from 
 });
 
 test('one choice for the page: the free view without Plus, the choice kept; old saves read as the free view', () => {
-  assert.deepEqual(readLiqLevels(undefined), { on: true, column: true, liq: true, stops: false, takes: false, group: 'all', split: 'none' });
-  assert.deepEqual(readLiqLevels({ on: false, column: true }), { on: false, column: true, liq: true, stops: false, takes: false, group: 'all', split: 'none' }, 'a save from before the choice');
-  assert.deepEqual(readLiqLevels({ liq: false, stops: true, takes: true, group: 'profitable', split: 'none' }), { on: true, column: true, liq: false, stops: true, takes: true, group: 'profitable', split: 'none' });
+  assert.deepEqual(readLiqLevels(undefined), { on: true, column: true, liq: true, stops: false, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' });
+  assert.deepEqual(readLiqLevels({ on: false, column: true }), { on: false, column: true, liq: true, stops: false, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' }, 'a save from before the choice');
+  assert.deepEqual(readLiqLevels({ liq: false, stops: true, takes: true, group: 'profitable', split: 'none' }), { on: true, column: true, liq: false, stops: true, takes: true, group: 'profitable', split: 'none', apart: false, scale: 'auto' });
   // A group the page no longer offers, saved before (in the settings or a layout): everyone's, never the profitable traders'.
-  assert.deepEqual(readLiqLevels({ liq: true, stops: false, takes: true, group: 'proven' }), { on: true, column: true, liq: true, stops: false, takes: true, group: 'all', split: 'none' });
+  assert.deepEqual(readLiqLevels({ liq: true, stops: false, takes: true, group: 'proven' }), { on: true, column: true, liq: true, stops: false, takes: true, group: 'all', split: 'none', apart: false, scale: 'auto' });
   assert.deepEqual(readLiqLevels({ liq: true, stops: true, group: 'Proven' }).group, 'all');
-  assert.deepEqual(readLiqLevels({ kind: 'all', takes: 'yes', group: 'rich' }), { on: true, column: true, liq: true, stops: false, takes: false, group: 'all', split: 'none' }, 'anything else reads as the free view');
+  assert.deepEqual(readLiqLevels({ kind: 'all', takes: 'yes', group: 'rich' }), { on: true, column: true, liq: true, stops: false, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' }, 'anything else reads as the free view');
   const chosen = readLiqLevels({ liq: true, stops: true, takes: true, group: 'profitable' });
   assert.deepEqual(effectiveView(chosen, false), FREE_VIEW, 'no Plus: the free view is drawn');
   assert.deepEqual(effectiveView(chosen, true), { liq: true, stops: true, takes: true, group: 'profitable' });
@@ -370,18 +370,18 @@ test('the levels control: three switches with one always on, Traders only with l
 });
 
 test('a saved choice in an older form reads as the three switches; anything else, a save from before the choice too, as the free view; every way back goes through the reader', () => {
-  const on = { on: true, column: true }, freeView = { ...on, liq: true, stops: false, takes: false, group: 'all', split: 'none' };
-  assert.deepEqual(readLiqLevels({ kind: 'liq', takes: true, group: 'profitable', split: 'none' }), { ...on, liq: true, stops: false, takes: true, group: 'profitable', split: 'none' });
-  assert.deepEqual(readLiqLevels({ kind: 'stops', takes: false, group: 'all', split: 'none' }), { ...on, liq: false, stops: true, takes: false, group: 'all', split: 'none' });
-  assert.deepEqual(readLiqLevels({ kind: 'both', takes: true, group: 'all', on: false }), { on: false, column: true, liq: true, stops: true, takes: true, group: 'all', split: 'none' });
+  const on = { on: true, column: true }, freeView = { ...on, liq: true, stops: false, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' };
+  assert.deepEqual(readLiqLevels({ kind: 'liq', takes: true, group: 'profitable', split: 'none' }), { ...on, liq: true, stops: false, takes: true, group: 'profitable', split: 'none', apart: false, scale: 'auto' });
+  assert.deepEqual(readLiqLevels({ kind: 'stops', takes: false, group: 'all', split: 'none' }), { ...on, liq: false, stops: true, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' });
+  assert.deepEqual(readLiqLevels({ kind: 'both', takes: true, group: 'all', on: false }), { on: false, column: true, liq: true, stops: true, takes: true, group: 'all', split: 'none', apart: false, scale: 'auto' });
   assert.deepEqual(readLiqLevels({ kind: 'everything', takes: true, group: 'profitable' }), freeView, 'an unknown kind: the free view');
   assert.deepEqual(readLiqLevels({ liq: false, stops: false, takes: false, group: 'profitable' }), freeView, 'none on: the free view');
   assert.deepEqual(readLiqLevels({ liq: 'yes', stops: 1 }), freeView);
   assert.deepEqual(readLiqLevels('garbage'), freeView);
-  assert.deepEqual(readLiqLevels({ liq: false, stops: false, takes: true }), { ...on, liq: false, stops: false, takes: true, group: 'all', split: 'none' }, 'take profits alone are a choice');
+  assert.deepEqual(readLiqLevels({ liq: false, stops: false, takes: true }), { ...on, liq: false, stops: false, takes: true, group: 'all', split: 'none', apart: false, scale: 'auto' }, 'take profits alone are a choice');
   // A saved page, a saved layout or a layouts file (readSettings), and a backup (it writes the save, then the page reads it).
-  assert.deepEqual(readSettings({ liqLevels: { kind: 'both', takes: true } }).liqLevels, { ...on, liq: true, stops: true, takes: true, group: 'all', split: 'none' });
-  assert.deepEqual(carriedSettings({ liqLevels: { kind: 'stops' } } as never).liqLevels, { ...on, liq: false, stops: true, takes: false, group: 'all', split: 'none' });
+  assert.deepEqual(readSettings({ liqLevels: { kind: 'both', takes: true } }).liqLevels, { ...on, liq: true, stops: true, takes: true, group: 'all', split: 'none', apart: false, scale: 'auto' });
+  assert.deepEqual(carriedSettings({ liqLevels: { kind: 'stops' } } as never).liqLevels, { ...on, liq: false, stops: true, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' });
   assert.deepEqual(readSettings({ liqLevels: { liq: false, stops: false, takes: false } }).liqLevels, freeView);
 });
 
@@ -527,13 +527,13 @@ test('the take-profit overlay is never cached across its two modes: alone they a
 test('every write of the levels\' setting keeps one kind on, and a present switch that is not a boolean is the free view, never a paid one', async () => {
   const store = new Store(initialState()), on = { on: true, column: true };
   store.set({ liqLevels: { ...store.state.liqLevels, liq: false, stops: false, takes: false } });
-  assert.deepEqual(store.state.liqLevels, { ...on, liq: true, stops: false, takes: false, group: 'all', split: 'none' }, 'all three off, written by code: the free view');
+  assert.deepEqual(store.state.liqLevels, { ...on, liq: true, stops: false, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' }, 'all three off, written by code: the free view');
   store.set({ liqLevels: { ...store.state.liqLevels, liq: false, takes: true } });
   assert.equal(curveOf(store.state.liqLevels), 'takes'); assert.equal(store.state.liqLevels.takes, true, 'take profits alone stay a choice');
-  const free = { ...on, liq: true, stops: false, takes: false, group: 'all', split: 'none' };
+  const free = { ...on, liq: true, stops: false, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' };
   assert.deepEqual(readLiqLevels({ liq: 'invalid', stops: true, takes: true, group: 'profitable' }), free, 'a malformed switch: the free view');
   assert.deepEqual(readLiqLevels({ liq: true, stops: 1 }), free);
-  assert.deepEqual(readLiqLevels({ liq: false, stops: true }), { ...on, liq: false, stops: true, takes: false, group: 'all', split: 'none' }, 'a missing switch is off');
+  assert.deepEqual(readLiqLevels({ liq: false, stops: true }), { ...on, liq: false, stops: true, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' }, 'a missing switch is off');
   assert.deepEqual(carriedSettings({ liqLevels: { liq: 'yes', stops: true, takes: true, group: 'profitable' } } as never).liqLevels, free, 'nor through a layout');
 });
 
@@ -572,6 +572,10 @@ test('the popover goes under its button, inside the window, and above it where t
   assert.deepEqual(popoverPlace({ left: 100, top: 40, bottom: 66 }, { w: 312, h: 300 }, win), { left: 100, top: 72 });
   assert.deepEqual(popoverPlace({ left: 900, top: 40, bottom: 66 }, { w: 312, h: 300 }, win), { left: 680, top: 72 }, 'shifted in from the right edge');
   assert.deepEqual(popoverPlace({ left: 100, top: 700, bottom: 726 }, { w: 312, h: 300 }, win), { left: 100, top: 394 }, 'above');
+  // From the settings button at a split column's right end (2026-12-03): its right edge on the button's, over the columns it chooses.
+  assert.deepEqual(popoverPlace({ left: 600, right: 626, top: 40, bottom: 66 }, { w: 312, h: 300 }, win, true), { left: 314, top: 72 });
+  assert.deepEqual(popoverPlace({ left: 100, right: 126, top: 40, bottom: 66 }, { w: 312, h: 300 }, win, true), { left: 8, top: 72 }, 'kept inside the window\'s left edge');
+  assert.deepEqual(popoverPlace({ left: 600, top: 40, bottom: 66 }, { w: 312, h: 300 }, win, true), { left: 600, top: 72 }, 'no right edge given: its left edge, as before');
 });
 
 test('the note says when the orders are well behind the liquidations, and why a view draws nothing; both on two grids is not added up', async () => {
@@ -1101,13 +1105,13 @@ test('the history never draws a file of everyone\'s orders, or a partly malforme
 });
 
 test('a saved levels setting in the older form with a switch that is not a boolean is the free view, in settings and in layouts (Sol, round 2)', () => {
-  const on = { on: true, column: true }, free = { ...on, liq: true, stops: false, takes: false, group: 'all', split: 'none' };
+  const on = { on: true, column: true }, free = { ...on, liq: true, stops: false, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' };
   assert.deepEqual(readLiqLevels({ kind: 'stops', takes: 'invalid', group: 'profitable' }), free, 'Sol\'s case: was the profitable traders\' stops');
   assert.deepEqual(readLiqLevels({ kind: 'liq', takes: 1, group: 'profitable' }), free);
   assert.deepEqual(readLiqLevels({ kind: 'both', takes: null }), free);
   assert.deepEqual(readLiqLevels({ kind: 'both', takes: true, liq: 'yes' }), free, 'a switch of the newer form beside the older one');
-  assert.deepEqual(readLiqLevels({ kind: 'stops', takes: false, group: 'profitable' }), { ...on, liq: false, stops: true, takes: false, group: 'profitable', split: 'none' }, 'booleans: read as before');
-  assert.deepEqual(readLiqLevels({ kind: 'stops', group: 'profitable' }), { ...on, liq: false, stops: true, takes: false, group: 'profitable', split: 'none' }, 'a missing switch is off');
+  assert.deepEqual(readLiqLevels({ kind: 'stops', takes: false, group: 'profitable' }), { ...on, liq: false, stops: true, takes: false, group: 'profitable', split: 'none', apart: false, scale: 'auto' }, 'booleans: read as before');
+  assert.deepEqual(readLiqLevels({ kind: 'stops', group: 'profitable' }), { ...on, liq: false, stops: true, takes: false, group: 'profitable', split: 'none', apart: false, scale: 'auto' }, 'a missing switch is off');
   assert.deepEqual(readSettings({ liqLevels: { kind: 'stops', takes: 'invalid', group: 'profitable' } }).liqLevels, free, 'nor in a saved page');
   assert.deepEqual(carriedSettings({ liqLevels: { kind: 'stops', takes: 'invalid', group: 'profitable' } } as never).liqLevels, free, 'nor through a layout');
   assert.deepEqual(carriedSettings({ liqLevels: { kind: 'both', takes: 0 } } as never).liqLevels, free);
@@ -1341,7 +1345,7 @@ test('a split is saved with the levels: absent reads as none, and kept while a k
   const on = { on: true, column: true };
   assert.equal(readLiqLevels({ liq: true, stops: true }).split, 'none', 'a save from before the split');
   assert.equal(readLiqLevels({ liq: true, stops: true, split: 'sideways' }).split, 'none', 'anything else');
-  assert.deepEqual(readLiqLevels({ liq: true, stops: true, takes: true, group: 'profitable', split: 'kinds' }), { ...on, liq: true, stops: true, takes: true, group: 'profitable', split: 'kinds' });
+  assert.deepEqual(readLiqLevels({ liq: true, stops: true, takes: true, group: 'profitable', split: 'kinds' }), { ...on, liq: true, stops: true, takes: true, group: 'profitable', split: 'kinds', apart: false, scale: 'auto' });
   assert.equal(readLiqLevels({ liq: true, stops: false, split: 'kinds' }).split, 'kinds', 'liquidations beside stops with one of them off: kept (owner, 2026-11-20)');
   assert.equal(effectiveSplit(readLiqLevels({ liq: true, stops: false, split: 'kinds' }), true), 'none', '... and drawn as none');
   assert.equal(readLiqLevels({ kind: 'both', split: 'kinds' }).split, 'kinds', 'an older form of both kinds keeps it');
@@ -1364,11 +1368,11 @@ test('a split is saved with the levels: absent reads as none, and kept while a k
 
 test('the pair a split draws, the one series everywhere else, and a split without Plus held back', () => {
   const kinds = readLiqLevels({ liq: true, stops: true, takes: true, group: 'profitable', split: 'kinds' });
-  assert.deepEqual(splitPair(kinds, true), { split: 'kinds', left: { liq: true, stops: false, takes: true, group: 'profitable' }, right: { liq: false, stops: true, takes: false, group: 'profitable' } },
+  assert.deepEqual(splitPair(kinds, true), { split: 'kinds', cols: [{ liq: true, stops: false, takes: true, group: 'profitable' }, { liq: false, stops: true, takes: false, group: 'profitable' }], left: { liq: true, stops: false, takes: true, group: 'profitable' }, right: { liq: false, stops: true, takes: false, group: 'profitable' } },
     'liquidations then stops, of the chosen traders; take profits with the left one');
   assert.deepEqual(effectiveView(kinds, true), { liq: true, stops: false, takes: true, group: 'profitable' }, 'one series: the left column\'s set');
   const groups = readLiqLevels({ liq: true, stops: true, takes: true, group: 'profitable', split: 'groups' });
-  assert.deepEqual(splitPair(groups, true), { split: 'groups', left: { liq: true, stops: true, takes: true, group: 'all' }, right: { liq: true, stops: true, takes: false, group: 'profitable' } },
+  assert.deepEqual(splitPair(groups, true), { split: 'groups', cols: [{ liq: true, stops: true, takes: true, group: 'all' }, { liq: true, stops: true, takes: false, group: 'profitable' }], left: { liq: true, stops: true, takes: true, group: 'all' }, right: { liq: true, stops: true, takes: false, group: 'profitable' } },
     'everyone then the profitable traders, of the chosen kinds; the saved group is not drawn');
   assert.deepEqual(effectiveView(groups, true), { liq: true, stops: true, takes: true, group: 'all' }, 'one series: everyone\'s, never a hidden group');
   assert.equal(splitPair(groups, false), null, 'no Plus: nothing split');

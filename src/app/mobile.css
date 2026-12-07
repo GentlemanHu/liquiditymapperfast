@@ -402,8 +402,8 @@ html[data-layout="phone-landscape"] main[data-tab="liq"] > .pane.liq { display: 
 .pane.liq .liq-other-coin p { margin: 0; max-width: 30ch; color: var(--muted); font-size: 15px; line-height: 1.4; text-wrap: balance; word-break: auto-phrase; }
 .pane.liq .liq-other-coin button { min-height: 44px; padding: 0 20px; font-size: 15px; font-weight: 650; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.other-coin .liq-other-coin { grid-column: 3; grid-row: 4 / -1; }
-/* The buttons (liq-chips.ts; Karl, 2026-11-29: every option in sight, one press each): whose levels as one segmented grid of six, a group
-   on the first row and groups side by side on the second (a choice of one); what they are as four latched switches, each with the mark the
+/* The buttons (liq-chips.ts; Karl, 2026-11-29: every option in sight, one press each): whose levels as one segmented grid of seven, a
+   group on the first row, two side by side on the second and all three on the third (a choice of one; 2026-12-03, Everyone | −PnL added); what they are as four latched switches, each with the mark the
    ladder draws it with, lit while on. */
 .liq-ctl { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 6px var(--ph-edge, 10px) 4px; }
 .liq-who { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -412,8 +412,8 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 .liq-who .liq-cell:nth-child(-n + 3) { margin-top: 0; }
 .liq-who .liq-cell:nth-child(1) { border-top-left-radius: var(--radius); }
 .liq-who .liq-cell:nth-child(3) { border-top-right-radius: var(--radius); }
-.liq-who .liq-cell:nth-child(4) { border-bottom-left-radius: var(--radius); }
-.liq-who .liq-cell:nth-child(6) { border-bottom-right-radius: var(--radius); }
+/* All three alone on the third row, as wide as the grid: the second row's cells keep the third of the width they were measured in. */
+.liq-who .liq-cell[data-cell="cohorts"] { grid-column: 1 / -1; border-radius: 0 0 var(--radius) var(--radius); }
 .liq-who .liq-cell.side { font-size: 12.5px; }
 .liq-who .liq-cell.on { z-index: 1; background: var(--text); border-color: var(--text); color: var(--panel); font-weight: 700; }
 .liq-who .liq-cell:focus-visible { z-index: 2; }
@@ -421,7 +421,11 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 /* The second row's mark: two or three columns, side by side as the ladder will draw them. */
 .liq-who .liq-cell.side::before { content: ""; flex: none; width: 13px; height: 11px; opacity: .8;
   background: linear-gradient(currentColor, currentColor) left / 5px 100% no-repeat, linear-gradient(currentColor, currentColor) right / 5px 100% no-repeat; }
-.liq-who .liq-cell.side.locked::before { display: none; }
+/* Under the tiers a visitor's side-by-side cells are Plus: a small lock in the cell's corner says so, out of the name's way, so a locked cell
+   keeps the mark and the room the cells are measured with below (launch rehearsal, 2026-12-04: the tag's word, in the row, cut
+   "Everyone | +PnL" to "Every…" held upright from 320 to 390 px, and pushed All three past the edge held sideways). The tag keeps its word
+   for a screen reader, and the cell's name says "Plus required" (liq-pane.ts). */
+.liq-who .liq-cell.side.locked .liq-lock { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; margin: 0; padding: 0; border: 0; border-radius: 0; overflow: hidden; font-size: 0; line-height: 0; }
 .liq-who .liq-cell[data-cell="cohorts"]::before { width: 14px; background: linear-gradient(currentColor, currentColor) left / 3.5px 100% no-repeat, linear-gradient(currentColor, currentColor) center / 3.5px 100% no-repeat, linear-gradient(currentColor, currentColor) right / 3.5px 100% no-repeat; }
 .liq-what { display: flex; align-items: stretch; gap: 5px; }
 .liq-what .liq-chip { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: var(--ph-ctl-h, 34px); padding: 0 5px; font-size: 13.5px; font-weight: 560; white-space: nowrap; }
@@ -476,6 +480,12 @@ html[data-layout^="phone"] .liq-what button.help { width: 34px; height: auto; }
 .liq-ctl .liq-lock[hidden] { display: none; }
 .liq-flash, .liq-note { margin: 0; font-size: 11.5px; line-height: 1.3; color: var(--muted); }
 .liq-flash[hidden], .liq-note[hidden] { display: none; }
+/* The tiers' comparison lock: a press on a locked split of traders says why under the buttons, with a link to the Plus panel, until the next
+   change (in the flow of the buttons, never over the summary as the flash is). The link's taller hit area takes no room of the line. */
+.liq-plus-line { margin: 0; font-size: 11.5px; line-height: 1.3; color: var(--text); }
+.liq-plus-line[hidden] { display: none; }
+.liq-plus-link { display: inline; min-height: 0; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.liq-plus-link:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
 /* A press that changed nothing, or paused Liq | Stops, says why for a few seconds over the summary: the ladder never moves for it. */
 html[data-layout="phone"] .liq-flash { position: absolute; left: var(--ph-edge, 10px); right: var(--ph-edge, 10px); top: calc(100% - 2px); z-index: 4; padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
 /* Shared 4-track CSS subgrid across Row 1 (Liq/Stops) and Row 2 (Plus TP): left labels, left amounts, balance bar start/end + 50% parity
@@ -532,12 +542,19 @@ html[data-layout="phone"] .liq-flash { position: absolute; left: var(--ph-edge, 
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) { grid-template-rows: auto auto auto auto minmax(0, 1fr) auto; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) > .pane.liq, html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-ctl { display: contents; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.heat, html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) > .dock-grip { grid-row: 4 / -1; }
-/* The six in one row: equal while every name fits, else each at least its name (in the text-mode frame's wider letters, 667 px sideways cut
+/* The seven in one row: equal while every name fits, else each at least its name (in the text-mode frame's wider letters, 667 px sideways cut
    "Everyone | +PnL" to "Everyone | …", which says nothing of what it splits). */
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who { grid-column: 1 / -1; grid-row: 1; grid-template-columns: repeat(6, minmax(min-content, 1fr)); padding: 4px var(--ph-edge) 0; }
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell { min-height: var(--ph-ctl-h, 32px); margin: 0 0 0 -1px; border-radius: 0; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who { grid-column: 1 / -1; grid-row: 1; grid-template-columns: repeat(7, minmax(min-content, 1fr)); padding: 4px var(--ph-edge) 0; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell { grid-column: auto; min-height: var(--ph-ctl-h, 32px); margin: 0 0 0 -1px; border-radius: 0; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell:first-child { margin-left: 0; border-radius: var(--radius) 0 0 var(--radius); }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+/* In one row each cell is as wide as its name, so the corner lock of a locked one (under the tiers) sat on the name's last letter: there a
+   locked cell gives the columns' mark up for the lock's own room at its right, and the row only narrows (launch rehearsal, 2026-12-04). */
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell.side.locked { padding-right: 12px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell.side.locked::before { display: none; }
+/* The text-mode frame has no mark to give up there (its wider letters drop it held sideways): its left padding gives the room instead
+   (measured in all twelve languages at 667 px: English, the longest, kept 6 px). */
+:root[data-frame="textmode"][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-who .liq-cell.side.locked { padding-left: 2px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-what { grid-column: 1 / -1; grid-row: 2; justify-self: start; padding: 5px 0 5px var(--ph-edge); }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-what .liq-chip { min-height: var(--ph-ctl-h, 32px); }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta { grid-column: 1 / -1; grid-row: 2; justify-self: end; padding: 5px var(--ph-edge) 5px 0; }
@@ -568,6 +585,10 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-foot { grid-row: 7; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) :is(.liq-note, .liq-flash) { grid-column: 1 / -1; grid-row: 3; padding: 0 var(--ph-edge) 4px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:has(.liq-flash:not([hidden])) .liq-note { visibility: hidden; }
+/* Held sideways the comparison lock's line takes the note's row (the note waits under it, as under the flash). */
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-plus-line { grid-column: 1 / -1; grid-row: 3; padding: 0 var(--ph-edge) 4px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-plus-line { grid-row: 4; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:has(.liq-plus-line:not([hidden])) .liq-note { visibility: hidden; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sums { grid-column: 3; grid-row: 4; border-top: 1px solid var(--line); padding-top: 3px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sum .liq-usd { font-size: 14.5px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sum-tp .liq-tp-usd { font-size: 12px; }

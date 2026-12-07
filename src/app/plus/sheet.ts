@@ -1,8 +1,9 @@
 /**
  * The presentation of Plus in the app (the prototype Karl approved, 2026-11-19): a sheet over the page, 880 px wide at most and 90 % of the
  * window's height, the whole screen on a phone. It holds the hero, the demo (the levels control on the demo's own store, never the page's
- * settings), the three feature sections, the access card (a key, or once Plus is on sale the subscription on the site's Plus page) and what
- * stays free. Fetched only when it first opens, with its styles and the demo (plus/sheet-entry.ts). A modal dialog: the page behind it can
+ * settings), the three feature sections, the access card (a key, or once Plus is on sale the subscription on the site's Plus page; under the
+ * tiers the offer, the link to join on Patreon and Patreon's login, `patreon.ts`) and what stays free. Fetched only when it first opens, with its styles and the demo
+ * (plus/sheet-entry.ts). A modal dialog: the page behind it can
  * be neither reached nor read, the keyboard stays inside, Escape and Close give the focus back to what opened it (or, where that is gone,
  * to the toolbar's Plus button). It is a native `<dialog>` shown open, the page's own sign of a dialog on top (`dialog[open]`): the sheets,
  * panels and shortcuts under it leave Escape and their keys to it (Sol, review 2026-11-19: Escape closed the phone's Settings under it too).
@@ -12,11 +13,12 @@ import { t } from '../i18n.ts';
 import { historyUrls, readIndex } from '../liq-history.ts';
 import { liqLevelsUrl } from '../liq-url.ts';
 import { sheetKey } from './modal.ts';
-import { plusOnSale } from './config.ts';
+import { plusOnSale, plusTiers } from './config.ts';
 import { PLUS_NAME } from './name.ts';
 import { plus, type Plus } from './pass.ts';
 import { keyEntry, onText, plusDate, type KeyEntry } from './key.ts';
-import { SITE_PLUS, availability, features, hero, legal, trust } from './present.ts';
+import { onPatreon, patreonBox, patreonNow, patreonStanding } from './patreon.ts';
+import { SITE_PLUS, availability, features, hero, joinLink, legal, patreonOffer, trust } from './present.ts';
 
 /** The sheet open now, and how to close it. */
 let open: { close(restore: boolean): void } | null = null;
@@ -32,7 +34,7 @@ let first: number | null | undefined;
  * Where a demo goes: the sheet calls `mount` once its opening has started (the demo builds its numbers when it mounts), with the card that
  * hosts it and the three feature pictures' hosts; it returns what stops it. Set by plus/sheet-entry.ts (tests give their own).
  */
-export interface DemoMount { (stage: HTMLElement, visuals: { history: HTMLElement; layers: HTMLElement; groups: HTMLElement }): { destroy(): void } }
+export interface DemoMount { (stage: HTMLElement, visuals: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement }): { destroy(): void } }
 let mountDemo: DemoMount | null = null;
 /** The demo's module gives the sheet its mount (tests give their own). */
 export function demoWith(mount: DemoMount | null): void { mountDemo = mount; }
@@ -47,11 +49,12 @@ export function focusBack(opener: HTMLElement): HTMLElement | null {
 }
 
 /** Open the presentation sheet from `opener` (the Plus button, a lock, the pop-up's See what Plus adds): its focus comes back there. */
-export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'until' | 'subscribe'> = plus()): void {
+export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'until' | 'subscribe'> & Partial<Pick<Plus, 'pass' | 'why' | 'unverified' | 'unstored' | 'unverifiedWhy' | 'saveFailed' | 'keepAgain'>> = plus()): void {
   open?.close(false);
   const titleId = 'px-title';
   const close = el('button', { type: 'button', class: 'px-x', ariaLabel: t('Close') }, el('span', { class: 'px-x-mark', ariaHidden: 'true' }), el('span', { class: 'px-x-text', textContent: t('Close') }));
-  const onPill = el('span', { class: 'px-pill on', hidden: true }, el('span', { class: 'px-check', ariaHidden: 'true' }), el('span', { textContent: t('Plus is on in this browser') }));
+  const onPillText = el('span', { textContent: t('Plus is on in this browser') });
+  const onPill = el('span', { class: 'px-pill on', hidden: true }, el('span', { class: 'px-check', ariaHidden: 'true' }), onPillText);
   const cta = el('button', { type: 'button', class: 'px-cta' });
   const feats = features(plusDate);
   if (first !== undefined) feats.setFirst(first);
@@ -68,19 +71,29 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   // The access card: its shape (Plus on; a key form, with the subscription where Plus is on sale) drawn when it changes, and what it says of
   // the membership (until when, ended when, being checked) every time it changes. The key form stays while the shape does: what is typed in
   // it and a key being checked are kept (Sol, review 2026-11-19: a checking line outlived the check). It is given up when it goes or the sheet closes.
-  let form: KeyEntry | null = null, shape: 'on' | 'sale' | 'gift' | null = null;
+  let form: KeyEntry | null = null, shape: 'on' | 'sale' | 'gift' | 'tiers' | null = null;
   const dropForm = (): void => { form?.destroy(); form = null; };
-  const onLine = el('span', {}), standing = el('div', { class: 'px-standing' });
+  const onLine = el('span', {}), standing = el('div', { class: 'px-standing' }), patreonHost = el('div', { class: 'px-key px-patreon' });
+  // Under the tiers, a membership this tab could not store where the storage may take it again: said, with Try again (Sol r3, P2-2).
+  const keepRow = el('div', { class: 'px-keep', hidden: true }, el('p', { class: 'px-muted', textContent: t('Plus could not be saved in this browser just now.') }),
+    el('button', { type: 'button', class: 'px-subscribe px-keep-again', textContent: t('Try again'), onclick: () => { void member.keepAgain?.(); } }));
+  // Under the tiers Plus is on only with a pass of Plus's level (a gift key's reads as none) and the card holds Patreon's login, no key field.
   const drawAccess = (): void => {
-    const stands = member.state, sale = plusOnSale(), want = stands === 'on' ? 'on' : sale ? 'sale' : 'gift';
+    // The membership's state read once a drawing, as before the tiers (Sol r2, P3-10: a second read could reload the storage again).
+    const tiers = plusTiers(), state = member.state, now = { state, pass: () => member.pass?.() ?? null, why: member.why ?? '', unverified: member.unverified ?? false, unstored: member.unstored === true, unverifiedWhy: member.unverifiedWhy ?? '' };
+    const stands = tiers ? (patreonStanding(now) === 'on' ? 'on' : 'off') : state, sale = plusOnSale(), want = stands === 'on' ? 'on' : tiers ? 'tiers' : sale ? 'sale' : 'gift';
     onPill.hidden = stands !== 'on'; cta.hidden = stands === 'on';
-    cta.textContent = sale ? t('Get Plus') : t('Activate a key');
+    cta.textContent = sale || tiers ? t('Get Plus') : t('Activate a key');
     accessTitle.textContent = stands === 'on' ? t('Your Plus') : t('Get Plus');
     if (want !== shape) {
       shape = want;
       if (want === 'on') {
         dropForm(); access.classList.remove('stack');
-        access.replaceChildren(accessTitle, el('p', { class: 'px-status ok', role: 'status' }, el('span', { class: 'px-check', ariaHidden: 'true' }), onLine));
+        access.replaceChildren(accessTitle, el('p', { class: 'px-status ok', role: 'status' }, el('span', { class: 'px-check', ariaHidden: 'true' }), onLine), keepRow);
+      } else if (want === 'tiers') {
+        // The offer and the way to join on Patreon's own page (a new tab, on the visitor's click), and beside it the login for a member.
+        dropForm(); access.classList.remove('stack');
+        access.replaceChildren(el('div', { class: 'px-offer' }, accessTitle, el('p', { class: 'px-price', textContent: patreonOffer() }), joinLink('px-subscribe')), patreonHost);
       } else {
         form ??= keyEntry();
         if (want === 'sale') {
@@ -95,16 +108,29 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
         }
       }
     }
-    onLine.textContent = onText(member.until);
+    // Under the tiers no date: the Worker's paid end is only the pass's (patreon.ts `patreonView`); and a membership this tab could not store
+    // is said to hold in this tab only, as the panel and the Plus page say it (Sol r2, P3-4).
+    onLine.textContent = tiers && now.unstored ? t('Plus is on in this tab only.') : onText(tiers ? null : member.until);
+    // The hero's pill in the card's words (Sol r3, P2-2).
+    onPillText.textContent = tiers && now.unstored ? t('Plus is on in this tab only.') : t('Plus is on in this browser');
+    keepRow.hidden = !(tiers && now.unstored && member.saveFailed === true);
+    // Patreon's login, drawn again as the membership or a login changes: the keyboard stays on its button if it was there.
+    if (want === 'tiers') {
+      const had = patreonHost.contains(document.activeElement);
+      patreonHost.replaceChildren(el('h3', { textContent: t('Already a member?') }), patreonBox(patreonNow(now)));
+      if (had) patreonHost.querySelector<HTMLElement>('.pt-login')?.focus({ preventScroll: true });
+      return;
+    }
     const said = stands === 'ended' ? (member.until ? t('Plus ended on {date}. Everything free stays.', { date: plusDate(member.until) }) : t('Plus has ended in this browser. Everything free stays.'))
       : stands === 'checking' ? t('Checking Plus with the server…') : '';
     if (standing.textContent !== said) standing.replaceChildren(...(said ? [el('p', { class: 'px-muted', role: 'status', textContent: said })] : []));
   };
   drawAccess();
-  const off = member.subscribe(drawAccess);
+  const off = member.subscribe(drawAccess), offPatreon = onPatreon(drawAccess);
   cta.addEventListener('click', () => {
     access.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-    const target = access.querySelector<HTMLElement>(plusOnSale() ? '.px-subscribe' : '.key-in');
+    // Under the tiers the way to join (a member's login is right beside it).
+    const target = access.querySelector<HTMLElement>(plusOnSale() || plusTiers() ? '.px-subscribe' : '.key-in');
     if (target) window.setTimeout(() => target.focus({ preventScroll: true }), 400);
   });
 
@@ -132,7 +158,7 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   const finish = (restore: boolean): void => {
     if (open?.close !== finish) return;
     open = null;
-    window.clearTimeout(mountTimer); demo?.destroy(); demo = null; off(); dropForm();
+    window.clearTimeout(mountTimer); demo?.destroy(); demo = null; off(); offPatreon(); dropForm();
     document.removeEventListener('keydown', onKey, true);
     sheet.close(); layer.remove(); html.style.overflow = overflow;
     for (const child of made) child.inert = false;
