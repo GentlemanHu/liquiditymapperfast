@@ -45,7 +45,7 @@ html[data-bar="compact"] .toolbar button.install-bar:not([hidden]) {
 /* A tablet held upright has the timeframes on the same row: with the word beside its arrow the row ended past the edge (820 px in German and
    Russian, 768 px in every language; 2026-12-07), so the word waits for 900 px. */
 @media (max-width: 899px) {
-  html[data-bar="compact"] .toolbar button.install-bar:not([hidden]) { width: 40px; padding: 0; }
+  html[data-bar="compact"] .toolbar button.install-bar:not([hidden]) { width: 44px; padding: 0; }
   html[data-bar="compact"] .toolbar button.install-bar .install-label { display: none; }
 }
 @media (max-width: 819px) { html[data-layout="phone"][data-bar="compact"] .tb-bar { gap: 0 4px; } }
@@ -133,13 +133,13 @@ html[data-bar="compact"] .tb-time > button { flex: none; width: 44px; padding: 0
 html { --icon-recenter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='6.5'/%3E%3Cpath d='M12 2v4M12 18v4M2 12h4M18 12h4'/%3E%3C/svg%3E"); }
 html[data-bar="compact"] .tb-time > button::before { content: ""; width: 20px; height: 20px; background: currentColor;
   -webkit-mask: var(--icon-recenter) center / contain no-repeat; mask: var(--icon-recenter) center / contain no-repeat; }
-/* The name is "LMF" where the room is short. */
-@media (max-width: 700px) {
+/* The name is "LMF" where the room is short (an iPad mini held upright, 744 px, with Install offered, included). */
+@media (max-width: 760px) {
   html[data-bar="compact"] .toolbar .brand { font-size: 0; margin: 0; }
   html[data-bar="compact"] .toolbar .brand::before { content: "LMF"; font-size: 15px; font-weight: 800; letter-spacing: .04em; }
 }
-/* An upright phone has the width for two rows, not one: market and status above, timeframes below. */
-@media (max-width: 600px) {
+/* An upright phone has the width for two rows, not one: market and status above, timeframes below (to 680 px, where one row fits). */
+@media (max-width: 680px) {
   html[data-layout="phone"][data-bar="compact"] .tb-bar { flex-direction: column; align-items: stretch; gap: 0; padding: 0; }
   html[data-layout="phone"][data-bar="compact"] .tb-row { display: flex; align-items: center; gap: 8px; padding: 0 10px; }
   html[data-layout="phone"][data-bar="compact"] .tb-main { min-height: 46px; }

@@ -81,7 +81,9 @@ export class PositionsPane extends TimePane {
     this.canvas.addEventListener('click', e => {
       if (this.rangeGesture) return;
       const x = e.clientX - this.canvas.getBoundingClientRect().left - leftGutter(this.store.state);
-      if (this.#onTable(x, e.clientY - this.canvas.getBoundingClientRect().top) || performance.now() - this.#tappedAt < 800) return;
+      const tapped = performance.now() - this.#tappedAt < 800; // the click a tap on a row ends in
+      this.#tappedAt = -Infinity;
+      if (tapped || this.#onTable(x, e.clientY - this.canvas.getBoundingClientRect().top)) return;
       // The pointer read as the hover reads it (TimePane): nothing left of the plot, the plot's right edge over the count axis.
       const hit = x < 0 ? null : blockAt(this.#bars, this.view.tOf(Math.min(x, this.plotW), this.plotW), pageNow());
       this.#pin(hit && hit.start !== this.#pinned ? hit.start : null);
@@ -113,7 +115,7 @@ export class PositionsPane extends TimePane {
   protected override pinChanged(): void { this.#table.release(); }
   /** A finger on Longs or Shorts lights that side until a tap elsewhere, as pointing at it does. */
   protected override claimTap(p: { x: number; y: number }): boolean {
-    const on = this.#table.tap(p);
+    const on = this.#table.tap(p) || this.#onTable(p.x, p.y); // its titles, foot and lines too: not the block under them
     if (on) { this.#tappedAt = performance.now(); this.#tapHover = this.store.state.hover; this.invalidate(); }
     return on;
   }
@@ -154,7 +156,6 @@ export class PositionsPane extends TimePane {
     const pos = this.positions, prefs = pos.prefs.value;
     this.#header(prefs.group);
     this.#table.clear(); this.#place = null;
-    if (!prefs.table) this.#table.release(); // a row a finger lit goes with the table
     if (this.#tapHover !== undefined && this.#tapHover !== this.store.state.hover) { this.#tapHover = undefined; this.#table.release(); }
     if (this.#tableBox.checked !== prefs.table) this.#tableBox.checked = prefs.table;
     this.#bars = [];
@@ -308,6 +309,7 @@ export class PositionsPane extends TimePane {
    */
   #settle(active: BlockBar | null, side: 1 | -1 | 0 = 0, told = false): void {
     this.positions.setActive(active ? { from: active.start, to: active.end, ...(side ? { side } : {}) } : side ? { from: -Infinity, to: Infinity, side } : null);
+    if (!told) this.#table.release(); // a row a finger lit goes with the table
     const pinned = active !== null && this.#pinned === active.start, pointer = this.pointer, plot = this.heat.plotRect();
     if (!active || told || pinned || !pointer) this.#card.hide(); else this.#card.show(blockCard(active), pointer.x, pointer.y);
     if (!active || told || !pinned || !plot) { this.#inspector.hide(); return; }
