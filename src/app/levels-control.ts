@@ -419,7 +419,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   // Where Traders is one choice: the two surfaces, each a switch.
   const surfaces = SURFACES.map(surface => {
     const sw = el('span', { class: 'lv-sw', ariaHidden: 'true' });
-    const b = el('button', { type: 'button', class: 'lv-row lv-lane lv-surface', role: 'switch', hidden: true }, el('span', { class: 'lv-label', textContent: surfaceName(surface) }), el('span', { class: 'lv-ctl' }, sw));
+    const b = el('button', { type: 'button', class: 'lv-row lv-surface', role: 'switch', hidden: true }, el('span', { class: 'lv-label', textContent: surfaceName(surface) }), el('span', { class: 'lv-ctl' }, sw));
     b.dataset.surface = surface; b.dataset.focus = `lv-surface-${surface}`;
     b.addEventListener('click', () => {
       const p = pressSurface(model.get(), surface);
