@@ -66,15 +66,15 @@ export const DAYS_ASKED = 184;
 export const DOTS_BYTES_MAX = 24 * 1024 * 1024;
 export const FILE_BYTES_MAX = 1024 * 1024;
 /**
- * The dots the days held (today's included) may hold between them once each pair has come: some 26 MB of columns (26 bytes a dot), under
- * 40 MB with two days on their way. A day measured 6,100 to 6,800 dots, so half a year of everyone's all but fills it (the oldest days in view wait); past that it bounds only a server
+ * The dots the days held (today's included) may hold between them once each pair has come: some 34 MB of columns (26 bytes a dot), under
+ * 48 MB with two days on their way. Half a year of everyone's measured 1.15 million (to 2026-11-18; a day 3,000 to 10,000); past that it bounds only a server
  * that sends far more (40 days of 250,000 would be some 254 MiB). The newest take it first: today's pair while the view reaches today (at
- * most `MAX_DOTS`, a quarter of it), then the days in view, newest first. A day in view is asked for while the newer ones leave room for it,
+ * most `MAX_DOTS`, a fifth of it), then the days in view, newest first. A day in view is asked for while the newer ones leave room for it,
  * the days out of view let go first to make that room (the sealed ones used longest ago, then today's pair, read again when the view comes
  * back to today); a pair that comes past it lets go the same, then the oldest days in view (their size kept, so such a day is asked for again
  * only once there is room for it).
  */
-export const DOTS_KEPT = 1_000_000;
+export const DOTS_KEPT = 1_300_000;
 
 /** A read of a positions file with the pass: `sealed` for a past day's two files (they never change), else a live one (the index, today's). */
 export type PositionsFetch = (url: string, pass: string, sealed: boolean) => Promise<LiqAnswer>;
@@ -158,6 +158,8 @@ export interface PositionsDeps {
   urls: () => PositionsUrls | null;
   /** The gate refused this pass: drop it and renew it (`Plus.refused`). */
   refused?: (pass: string) => void;
+  /** The most dots held (a test's; `DOTS_KEPT`). */
+  kept?: number;
 }
 
 /** The kind of a failed answer, and the wait it asks for. */
@@ -180,6 +182,7 @@ export class PositionsSource {
   readonly #fetch: PositionsFetch;
   readonly #now: () => number;
   readonly #deps: PositionsDeps;
+  readonly #kept: number;
   #index: PositionsIndex | null = null;
   #indexAt = -Infinity;
   #indexWait = -Infinity;
@@ -204,7 +207,7 @@ export class PositionsSource {
   readonly #listeners = new Set<() => void>();
 
   constructor(deps: PositionsDeps) {
-    this.#deps = deps; this.#now = deps.now ?? Date.now;
+    this.#deps = deps; this.#now = deps.now ?? Date.now; this.#kept = deps.kept ?? DOTS_KEPT;
     this.#fetch = deps.fetch ?? linkedPositionsFetch(deps.link ?? dataLink(), deps.readWith ?? positionsRead, () => this.#inForce());
   }
 
@@ -274,7 +277,7 @@ export class PositionsSource {
     // The budget goes to the newest first: today's pair while the view reaches it, then the days in view, newest first. A day is asked for
     // only while the newer ones leave room for it (for its size once known, else for any), and that room is made, the days out of view (today's
     // pair among them) let go, before it is asked for.
-    let room = DOTS_KEPT - (todayIn ? this.#today?.dots.n ?? 0 : 0);
+    let room = this.#kept - (todayIn ? this.#today?.dots.n ?? 0 : 0);
     for (const day of wanted) {
       const h = this.#days.get(day);
       if (h?.state === 'ready') { room -= h.dots?.n ?? 0; continue; }
@@ -412,10 +415,10 @@ export class PositionsSource {
    */
   #makeRoom(need: number): void {
     for (const [day, h] of this.#outOfView()) {
-      if (this.heldDots() + need <= DOTS_KEPT) return;
+      if (this.heldDots() + need <= this.#kept) return;
       if (h.dots) this.#days.delete(day);
     }
-    if (this.heldDots() + need > DOTS_KEPT && this.#dropTodayOutOfView()) this.#changed();
+    if (this.heldDots() + need > this.#kept && this.#dropTodayOutOfView()) this.#changed();
   }
 
   /**
@@ -427,12 +430,12 @@ export class PositionsSource {
   #enforce(): void {
     const old = this.#outOfView();
     for (const [day] of old) { if (this.#days.size <= DAYS_KEPT) break; this.#days.delete(day); }
-    for (const [day, h] of old) { if (this.heldDots() <= DOTS_KEPT) return; if (h.dots) this.#days.delete(day); }
-    if (this.heldDots() <= DOTS_KEPT) return;
-    if (this.#dropTodayOutOfView() && this.heldDots() <= DOTS_KEPT) return;
+    for (const [day, h] of old) { if (this.heldDots() <= this.#kept) return; if (h.dots) this.#days.delete(day); }
+    if (this.heldDots() <= this.#kept) return;
+    if (this.#dropTodayOutOfView() && this.heldDots() <= this.#kept) return;
     const ready = [...this.#days.values()].filter(h => h.state === 'ready' && h.totals !== null && h.dots !== null).sort((a, b) => a.totals!.dayStart - b.totals!.dayStart);
     for (const h of ready) {
-      if (this.heldDots() <= DOTS_KEPT) return;
+      if (this.heldDots() <= this.#kept) return;
       h.size = h.dots!.n; h.totals = null; h.dots = null; h.state = 'over'; h.retryAt = 0;
     }
   }

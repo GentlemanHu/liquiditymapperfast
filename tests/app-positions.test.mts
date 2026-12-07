@@ -17,7 +17,7 @@ import { SECTIONS, readingMinutes, sectionsShown } from '../src/app/guide/conten
 import { buildIndex, entriesOf, search } from '../src/app/guide/search.ts';
 import { pressPositions, positionsAbsent, positionsSwitch } from '../src/app/positions/switch.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
-import { AT_ONCE, DOTS_BYTES_MAX, DOTS_KEPT, FAILED_WAIT_MS, FILE_BYTES_MAX, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkRefused, linkedPositionsFetch, positionsRead, positionsUrls } from '../src/app/positions/source.ts';
+import { AT_ONCE, DOTS_BYTES_MAX, FAILED_WAIT_MS, FILE_BYTES_MAX, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkRefused, linkedPositionsFetch, positionsRead, positionsUrls } from '../src/app/positions/source.ts';
 import { DataLink, linkable, type LinkSource } from '../src/app/plus/link.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { createPositionsToggle } from '../src/app/positions/toggle.ts';
@@ -789,11 +789,13 @@ function sizedService(days: Record<string, number>, today?: { day: string; n: nu
   };
   return { fetch, dotsAsked };
 }
+/** The budget these tests have: four days of 250,000. */
+const DOTS_KEPT = 1_000_000;
 /** A source over `sizedService(days, today)`, the dots it held each time what it holds changed, and a view to look at (asked for a few times). */
 function sizedSource(days: Record<string, number>, today?: { day: string; n: number }) {
   const s = sizedService(days, today), changes: number[] = [];
   let now = END;
-  const source = new PositionsSource({ fetch: s.fetch, now: () => now, pass: () => PASS, urls: () => positionsUrls(LEVELS) });
+  const source = new PositionsSource({ fetch: s.fetch, now: () => now, pass: () => PASS, urls: () => positionsUrls(LEVELS), kept: DOTS_KEPT });
   source.listen(() => { changes.push(source.heldDots()); });
   // Asked for round after round until two rounds change nothing (a round's reads come within its first timer turn here).
   const view = async (from: string, to: string): Promise<void> => {
@@ -810,7 +812,7 @@ function sizedSource(days: Record<string, number>, today?: { day: string; n: num
 }
 
 test('the budget of dots: four days of 250,000 fill it exactly, and a fifth day coming into view still comes, the days out of view letting it in', async () => {
-  assert.equal(DOTS_KEPT, 1_000_000); assert.equal(MAX_DOTS, 250_000);
+  assert.equal(MAX_DOTS, 250_000);
   const q = 250_000, r = sizedSource({ '2026-11-20': q, '2026-11-21': q, '2026-11-22': q, '2026-11-23': q, '2026-11-26': q });
   await r.view('2026-11-20', '2026-11-24');
   assert.deepEqual(r.held(), ['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23']);
@@ -1057,7 +1059,7 @@ test('the card\'s program is built beside the page and its limits are checked; a
   assert.match(gl, /const dims = gl\.getParameter\(gl\.MAX_VIEWPORT_DIMS\) as Int32Array \| null, renderbuffer = gl\.getParameter\(gl\.MAX_RENDERBUFFER_SIZE\) as number \| null;\s+if \(!dims \|\| dims\.length < 2 \|\| !renderbuffer\) return null;/);
   // A card that cannot draw a picture hands the script the dots placed again with its merging.
   const layer = fs.readFileSync('src/app/positions/layer.ts', 'utf8');
-  assert.match(layer, /if \(this\.#drawCard\(c, placed, looks, o\.palette, ratio, MARGIN, w, h, at\)\) return \{ path: 'gl'[^}]*\};\s+\}\s+const placed = placeDots\(o\.sets, plot, \{ margin: MARGIN, group: o\.group, \.\.\.span \}\)/);
+  assert.match(layer, /if \(this\.#drawCard\(c, placed, looks, o\.palette, ratio, MARGIN, w, h, at\)\) return \{ path: 'gl'[^}]*\};\s+\}[\s\S]{0,700}?const placed = o\.items && !many \? placePicked\(o\.items, plot, MARGIN\) : placeDots\(o\.sets, plot, \{ margin: MARGIN, group: o\.group, \.\.\.span, /);
   const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
   assert.match(toolbar, /\.\.\.\(this\.#positions && !isPhone\(\) \? \[this\.#positions\] : \[\]\)/, 'in the Settings sheet\'s Chart tiles where the panes keep the desktop\'s arrangement');
 });
