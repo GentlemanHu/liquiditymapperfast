@@ -60,6 +60,8 @@ export function setPlusTiersForTests(tiers: boolean | null): void { tiersOverrid
 export const plusPlaced = (): boolean => !plusFree() || plusTiers();
 /** The level (`ent`) a pass needs for Plus: 0 none, 10 the $10 tier, 100 the $100 tier and the owner. Every wave-1 route needs this. */
 export const PLUS_ENT = 10;
+/** Where the oldest of what Plus opens on the chart begins: BTC's liquidation levels, 25 March 2026. */
+export const PLUS_LEVELS_FROM = Date.UTC(2026, 2, 25);
 /**
  * Plus through Patreon (the tiers): the membership page where it is joined, its monthly price in dollars, and the higher tier that includes it
  * (Karl, 2026-12-02: Plus is $10 a month through Patreon, included in the $100 "Inner Circle" tier). Patreon takes the payments.

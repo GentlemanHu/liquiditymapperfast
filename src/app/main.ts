@@ -94,7 +94,7 @@ import './mobile.css';
 import './chrome.css';
 import { t } from './i18n.ts';
 import { entOf, plus, plusEnt } from './plus/pass.ts';
-import { PLUS_ENT, plusTiers } from './plus/config.ts';
+import { PLUS_ENT, PLUS_LEVELS_FROM, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
 import { PositionsPrefs } from './positions/settings.ts';
 import { PositionsSource, positionsUrls } from './positions/source.ts';
@@ -569,7 +569,7 @@ async function main(): Promise<void> {
   toolbar.goTo = {
     replay: t => replayBar.start(t),
     centre: () => (heat.view.t0 + heat.view.t1) / 2,
-    earliest: () => ({ depth: hub.depthSince() > 0 ? hub.depthSince() : null, candles: store.state.candles[0]?.[0] ?? null }),
+    earliest: () => ({ depth: hub.depthSince() > 0 ? hub.depthSince() : null, candles: store.state.candles[0]?.[0] ?? null, plus: hub.older && plusEnt() >= PLUS_ENT ? PLUS_LEVELS_FROM : null }),
     go: t => heat.goTo(t),
     live: () => { if (replaying()) replayBar.stop(); else toolbar.onRecenter(); },
   };

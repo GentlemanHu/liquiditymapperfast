@@ -311,7 +311,7 @@ export class Toolbar {
   /** Go to a date and time (the map's corner, beside Select; G). */
   #goto = el('button', { type: 'button', class: 'map-goto', textContent: t('Go to'), tip: t('Go to a date and time (keyboard: G)'), onclick: () => this.openGoTo() });
   /** What Go to moves and reads (set by main). */
-  goTo: { centre(): number; earliest(): { depth: number | null; candles: number | null }; go(t: number): void; live(): void; replay(t: number): void } | null = null;
+  goTo: { centre(): number; earliest(): { depth: number | null; candles: number | null; plus: number | null }; go(t: number): void; live(): void; replay(t: number): void } | null = null;
   /**
    * The Range button on the page as it is laid out, which a Range panel with no selection to stand beside opens by: the map corner's Select on
    * a desktop (the toolbar's Range is then left out of the bar), else the toolbar's (a phone's sheet).
@@ -751,7 +751,8 @@ export class Toolbar {
       const go = (): void => {
         const asked = parseDateTime(input.value, zone);
         if (asked === null) { message = t('Choose a date and a time.'); panel?.render(build); return; }
-        const { depth, candles } = host.earliest(), earliest = [depth, candles].filter((v): v is number => v !== null).reduce<number | null>((a, b) => a === null ? b : Math.min(a, b), null);
+        // A membership's older history (Plus) can be gone to; a replay plays what was recorded here.
+        const { depth, candles, plus } = host.earliest(), earliest = [depth, candles, plus].filter((v): v is number => v !== null).reduce<number | null>((a, b) => a === null ? b : Math.min(a, b), null);
         const where = clampGoTo(asked, earliest, Date.now());
         if (where.clamped === 'live') { host.live(); message = t('That is still to come: back at the live edge.'); }
         else { host.go(where.t); message = where.clamped === 'before' ? t('Nothing is held that far back: at the start of what is, {time}.', { time: clock(where.t, true) }) : t('At {time}.', { time: clock(where.t, true) }); }

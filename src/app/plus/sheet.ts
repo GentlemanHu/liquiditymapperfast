@@ -96,7 +96,7 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   const removal = (state: string, unstored: boolean): HTMLElement[] => {
     if (state === 'none') {
       asking = refused = false;
-      return unstored ? [el('div', { class: 'px-remove' }, el('p', { role: 'status', textContent: t('Removed in this tab only: this browser still keeps the key.') }),
+      return unstored ? [el('div', { class: 'px-remove said' }, el('p', { role: 'status', textContent: t('Removed in this tab only: this browser still keeps the key.') }),
         ...(member.saveFailed === true ? [el('button', { type: 'button', class: 'px-link', textContent: t('Try again'), onclick: () => { void member.keepAgain?.(); } })] : []))] : [];
     }
     if (!member.forget) return [];
@@ -106,9 +106,9 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
       return b;
     };
     const ask = (on: boolean, to: string): void => { asking = on; drawAccess(); patreonHost.querySelector<HTMLElement>(`[data-focus="${to}"]`)?.focus({ preventScroll: true }); };
-    if (!asking) return [el('div', { class: 'px-remove' }, ...(refused ? [el('p', { role: 'status', textContent: cannotHere() })] : []),
+    if (!asking) return [el('div', { class: refused ? 'px-remove said' : 'px-remove' }, ...(refused ? [el('p', { role: 'status', textContent: cannotHere() })] : []),
       press(t('Remove from this browser'), 'px-remove', () => { refused = false; ask(true, 'px-keep-key'); }))];
-    return [el('div', { class: 'px-remove', role: 'group' }, el('p', { textContent: t('Remove this key from this browser? Nothing changes on Patreon.') }),
+    return [el('div', { class: 'px-remove said', role: 'group' }, el('p', { textContent: t('Remove this key from this browser? Nothing changes on Patreon.') }),
       press(t('Remove'), 'px-remove-yes', () => {
         if (member.takesKeys === false) { refused = true; ask(false, 'px-remove'); return; }
         asking = false; void member.forget?.(); drawAccess(); patreonHost.querySelector<HTMLElement>('.pt-login')?.focus({ preventScroll: true });

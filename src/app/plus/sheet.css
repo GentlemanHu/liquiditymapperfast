@@ -60,13 +60,17 @@
 @media (pointer: coarse) { .px-x { min-width: 44px; min-height: 44px; } }
 
 /* ---- under the tiers, on a desktop: the price and the one button at the left of the foot, a member's login at its right ------------------- */
-.px-sheet:not(.px-phone) .px-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; padding: 10px 24px; }
+.px-sheet:not(.px-phone) .px-foot { display: flex; align-items: center; justify-content: space-between; gap: 4px 24px; padding: 10px 24px; }
+.px-sheet:not(.px-phone) .px-buy { flex: none; }
 .px-sheet:not(.px-phone) .px-foot .px-subscribe { flex: none; min-height: 40px; padding: 0 22px; font-size: 15px; }
-.px-sheet:not(.px-phone) .px-foot .px-patreon { justify-content: flex-end; }
+.px-sheet:not(.px-phone) .px-foot .px-patreon { flex: 1 1 0; min-width: 0; justify-content: flex-end; }
+.px-sheet:not(.px-phone) .px-foot .pt-box .pt-login { min-height: 32px; }
 .px-sheet:not(.px-phone) .px-foot .pt-box :is(.pt-status, .pt-said, .pt-note) { margin-top: 0; justify-content: flex-end; text-align: right; }
 .px-sheet:not(.px-phone) .px-foot > .px-status { justify-content: flex-start; }
 .px-terms .px-price { margin: 0 0 4px; font-size: 13px; }
 /* A key that does not open Plus, removed from this browser: quiet, under the login. */
+.px-sheet:not(.px-phone) .px-foot .px-remove { flex: none; margin-left: 14px; }
+.px-sheet:not(.px-phone) .px-foot .px-remove.said { flex: 1 0 100%; margin-left: 0; }
 .px-foot .px-remove { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: inherit; gap: 2px 14px; color: var(--muted); font-size: 13px; }
 @media (pointer: coarse) { .px-sheet .px-remove .px-link { min-height: 44px; } }
 
