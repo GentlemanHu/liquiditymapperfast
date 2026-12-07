@@ -31,21 +31,23 @@ export class DayPrices {
     const now = this.now(), asked = this.#asked.get(at);
     if (!market || (asked !== undefined && now - asked < RETRY_MS)) return null;
     this.#asked.set(at, now);
-    if (this.#wanted.push(at) === 1) queueMicrotask(() => this.#ask());
+    if (this.#wanted.push(at) === 1) queueMicrotask(() => { void this.#ask(); });
     return null;
   }
 
-  #ask(): void {
+  async #ask(): Promise<void> {
     const all = this.#wanted.sort((a, b) => a - b);
     this.#wanted = [];
     const groups: number[][] = [];
     for (const at of all) { const last = groups[groups.length - 1]; if (last && at - last[0]! < STRETCH_MS) last.push(at); else groups.push([at]); }
-    for (const group of groups) void this.#readGroup(group);
+    // One after another, the newest first: they are stretches of one series, which the source's cache reads one at a time and keeps in part.
+    this.#out++;
+    for (const group of groups.reverse()) await this.#readGroup(group);
+    if (--this.#out === 0) this.changed();
   }
 
   async #readGroup(moments: readonly number[]): Promise<void> {
     const market = this.#market, ms = BAR_MS, barOf = (at: number): number => Math.floor(at / ms) * ms;
-    this.#out++;
     try {
       const bars = new Map((await this.read(market, barOf(moments[0]!), barOf(moments[moments.length - 1]!) + ms)).map(b => [b[0], b] as const));
       if (market !== this.#market) return;
@@ -58,8 +60,6 @@ export class DayPrices {
         for (const old of this.#held.keys()) { if (this.#held.size < KEPT) break; this.#held.delete(old); }
         this.#held.set(at, price);
       }
-    } catch { /* Asked again after RETRY_MS. */ } finally {
-      if (--this.#out === 0) this.changed();
-    }
+    } catch { /* Asked again after RETRY_MS. */ }
   }
 }
