@@ -4,8 +4,8 @@ import { t } from './i18n.ts';
 
 /**
  * "Install": offers to install the page as an app (its own window, an icon on the desktop or dock) when the browser says it can.
- * Chrome and Edge announce that with `beforeinstallprompt`, an event that can fire before the page has finished starting, so the
- * listener is registered when this module loads and the button picks the event up whenever it is built. Browsers that never fire it
+ * Chrome and Edge announce that with `beforeinstallprompt`, an event fired once and often before this module has arrived, so a line in the
+ * head of index.html catches it first and leaves it on `window.__lmfInstall`, where this module finds it when it loads. Browsers that never fire it
  * (Safari, Firefox) get no button; the guide says how to install from their menus. An iPhone or iPad has no prompt at all, so there the
  * button opens a short explanation of Share, then Add to Home Screen. Nothing here needs a service worker: the page is
  * installable as it is, and a worker that cached the build could serve a stale one.
@@ -56,6 +56,7 @@ function ledArrowIcon(): HTMLElement | SVGSVGElement {
 }
 
 if (typeof window !== 'undefined') {
+  pending = (window as Window & { __lmfInstall?: InstallEvent }).__lmfInstall ?? null;
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); pending = event as InstallEvent; for (const listener of listeners) listener(); });
   window.addEventListener('appinstalled', () => { pending = null; prompting = false; for (const listener of listeners) listener(); });
 }

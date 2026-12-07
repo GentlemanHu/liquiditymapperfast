@@ -21,7 +21,10 @@ import { AT_ONCE, DOTS_BYTES_MAX, DOTS_KEPT, FAILED_WAIT_MS, FILE_BYTES_MAX, Pos
 import { DataLink, linkable, type LinkSource } from '../src/app/plus/link.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { createPositionsToggle } from '../src/app/positions/toggle.ts';
-import { cutoffNote, nowWhere, utcDay } from '../src/app/positions/inspector.ts';
+import { blockCard, blockLines, blockTable, cutoffNote, nowWhere, utcDay } from '../src/app/positions/inspector.ts';
+import { PALETTES } from '../src/app/theme.ts';
+import { inCoins, setUnits } from '../src/app/units.ts';
+import { tableInk } from '../src/app/panes/pane-table.ts';
 import { PLUS_TIERS, plusTiers, setPlusTiersForTests } from '../src/app/plus/config.ts';
 import type { LiqAnswer, LiqFetch } from '../src/app/liq-history.ts';
 import { FakeElement, FakePage } from './fake-dom.mts';
@@ -157,17 +160,18 @@ function memory(initial: string | null = null): Pick<Storage, 'getItem' | 'setIt
 }
 
 test('the setting: off and the +PnL traders by default, anything malformed read as that, written only on a change', () => {
-  assert.deepEqual(readPositionsSettings(null), { on: false, group: 'profitable' });
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing"}'), { on: true, group: 'losing' });
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":"yes","group":"whales"}'), { on: false, group: 'profitable' });
-  assert.deepEqual(readPositionsSettings('{"v":2,"on":true}'), { on: false, group: 'profitable' });
-  assert.deepEqual(readPositionsSettings('not json'), { on: false, group: 'profitable' });
+  assert.deepEqual(readPositionsSettings(null), { on: false, group: 'profitable', table: true });
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing"}'), { on: true, group: 'losing', table: true }, 'kept before there was a table: shown');
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing","table":false}'), { on: true, group: 'losing', table: false });
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":"yes","group":"whales"}'), { on: false, group: 'profitable', table: true });
+  assert.deepEqual(readPositionsSettings('{"v":2,"on":true}'), { on: false, group: 'profitable', table: true });
+  assert.deepEqual(readPositionsSettings('not json'), { on: false, group: 'profitable', table: true });
   const kept = memory(), prefs = new PositionsPrefs(kept);
   let told = 0; prefs.subscribe(() => { told++; });
   assert.equal(kept.data.size, 0, 'nothing written by reading');
   prefs.set({ on: false }); assert.equal(kept.data.size, 0, 'nor by a change that changes nothing'); assert.equal(told, 0);
   prefs.set({ on: true, group: 'all' });
-  assert.deepEqual(JSON.parse(kept.data.get(POSITIONS_STORE)!), { v: 1, on: true, group: 'all' }); assert.equal(told, 1);
+  assert.deepEqual(JSON.parse(kept.data.get(POSITIONS_STORE)!), { v: 1, on: true, group: 'all', table: true }); assert.equal(told, 1);
 });
 
 test('the Chart deck\'s button: the Plus mark and no lamp below level 10; a member\'s press switches the layer and lights the lamp', () => {
@@ -269,6 +273,7 @@ test('dots: only those in view (and its margin) and of the group are drawn, foun
   assert.equal(withMargin.n, 4, 'a 2 px margin takes the dots a minute either side too');
   assert.equal(placeDots([d], PLOT, { margin: 0, group: 'profitable' }).n, 1, '+PnL alone');
   assert.equal(placeDots([d], PLOT, { margin: 0, group: 'losing' }).n, 1, '−PnL alone');
+  assert.deepEqual([1, -1].map(side => Array.from(placeDots([d], PLOT, { margin: 0, group: 'all', side: side as 1 | -1 }).side)), [[1], [-1]], 'one side alone');
   assert.equal(placeDots([d], PLOT, { margin: 0, group: 'all', from: D0 + 25 * 60_000, to: D0 + 35 * 60_000 }).n, 1, 'a block\'s own');
   assert.ok(dotShown(U, 'all') && !dotShown(U, 'profitable') && !dotShown(U, 'losing'), 'the unlabelled are Everyone\'s alone');
   assert.equal(placeDots([d], { ...PLOT, t1: PLOT.t0 }, { margin: 0, group: 'all' }).n, 0, 'no span, nothing');
@@ -992,6 +997,37 @@ test('the inspector says a sealed day\'s own snapshot time, and at the rollover 
   for (let i = 0; i < 4; i++) { positions.source.want(END - 3 * DAY_MS, END + 3_600_000); await settle(); }
   assert.ok(positions.source.today && positions.source.days().some(d => d.totals.day === todayName), 'both held');
   assert.equal(positions.sets().filter(d => d.day === todayName).length, 1, 'the day drawn once, from its sealed pair');
+});
+
+test('the pane\'s table: a row a side, seen open, still open, held, and in dollars their value; under it who leads, by the book\'s colours', () => {
+  const kept = inCoins(), p = PALETTES.dark!, bar: BlockBar = { start: D0, end: D0 + BLOCK_MS, day: '2026-11-30', provisional: false, long: { seen: 1_173, open: 242, usd: 2_000_000 }, short: { seen: 1_253, open: 110, usd: 900_000 }, unlabelled: 0, anchor: { asOf: D0 + DAY_MS + 13 * 60_000, createdAt: 1, fetchedAt: 1 } };
+  const words = (b: BlockBar | null): string[][] => blockTable(b, p).rows.map(r => r.map(c => c.text));
+  try {
+    setUnits('coin');
+    assert.deepEqual(blockTable(bar, p).heads, ['', 'Seen open', 'Still open', 'Held'], 'no price is kept with the counts: no value in coins');
+    assert.deepEqual(words(bar), [['▲ Longs', '1,173', '242', '21%'], ['▼ Shorts', '1,253', '110', '9%']]);
+    assert.deepEqual(words(null), [['▲ Longs', '–', '–', '–'], ['▼ Shorts', '–', '–', '–']], 'a moment with no files');
+    assert.equal(words({ ...bar, long: { seen: 0, open: 0, usd: 0 } })[0]![3], '–', 'none seen: no share');
+    const rows = blockTable(bar, p).rows;
+    assert.deepEqual(rows.map(r => r[0]!.color), [tableInk(p.bid, p), tableInk(p.ask, p)]);
+    assert.ok(rows.every(r => r.slice(1).every(c => c.color !== p.bid && c.color !== p.ask)), 'a count bought or sold nothing: no side\'s colour');
+    assert.deepEqual(blockLines(bar).lines.map(l => [l.text, l.color]), [['Longs 2.20× the shorts · still open, by count', 'below'], ['Still open: at the snapshot of Tue, Dec 1, 00:13 UTC.', 'muted']]);
+    assert.deepEqual(blockLines(bar).brief.map(l => l.text), ['Longs 2.20× the shorts · still open, by count'], 'a short pane keeps who leads');
+    assert.deepEqual(blockLines(null), { lines: [], brief: [] });
+    assert.deepEqual(blockCard(bar).slice(2, 4).map(l => [l.label, l.text, l.color]), [['▲ Longs', '242 of 1,173 still open', 'below'], ['▼ Shorts', '110 of 1,253 still open', 'above']]);
+    setUnits('usd');
+    assert.deepEqual(blockTable(bar, p).heads.at(-1), 'USD value');
+    assert.ok(words(bar).every(r => r.length === 5) && words(null).every(r => r.length === 5), 'a cell a column');
+  } finally { setUnits(kept ? 'coin' : 'usd'); }
+});
+
+test('what the pane lights: the map is told when the block or the side changes, and only then', () => {
+  const positions = new Positions(env(), new PositionsPrefs(memory()), new PositionsSource({ pass: () => null, urls: () => null }));
+  let told = 0; positions.listen(() => { told++; });
+  positions.setActive({ from: 0, to: 6 }); positions.setActive({ from: 0, to: 6 }); assert.equal(told, 1);
+  positions.setActive({ from: 0, to: 6, side: 1 }); assert.equal(told, 2); positions.setActive({ from: 0, to: 6, side: -1 }); assert.equal(told, 3);
+  positions.setActive({ from: -Infinity, to: Infinity, side: -1 }); positions.setActive({ from: -Infinity, to: Infinity, side: -1 }); assert.equal(told, 4);
+  positions.setActive(null); positions.setActive(null); assert.equal(told, 5);
 });
 
 test('one hit test for hover and click: half-open at the 6-hour boundaries, today\'s block clipped to its shown part', () => {

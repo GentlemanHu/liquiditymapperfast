@@ -1601,7 +1601,7 @@ html[data-layout^="phone"] .script-row-tool > button { width: 26px; height: 22px
 .draw-list-name { flex: 1 1 auto; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .draw-list-row .draw-action { padding: 2px 6px; font-size: 11px; }
 .draw-files { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
-.toolbar .deck-time .seg .chart-type { display: inline-flex; align-items: center; justify-content: center; }
+.toolbar :is(.deck-time, .tb-time) .seg .chart-type { display: inline-flex; align-items: center; justify-content: center; }
 /* A phone: the Draw key over the map's top right; the rail a strip along the foot of the map and its columns (the whole width, so it
    takes as few rows as it can), the selected drawing's bar and the next step over it. */
 html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-draw-phone { display: inline-flex; position: absolute; z-index: 3; top: 8px; right: calc(var(--gutter, 0px) + 8px); width: 42px; height: 36px; padding: 0 0 0 14px;

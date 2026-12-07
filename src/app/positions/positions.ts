@@ -5,7 +5,7 @@
 import { paletteOf, type Palette } from '../theme.ts';
 import type { Bounds } from '../view.ts';
 import { blockBars, unlabelledShare, type BlockBar } from './model.ts';
-import { PositionsLayer } from './layer.ts';
+import { PositionsLayer, type LitSpan } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
 import { positionsAbsent, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
@@ -25,8 +25,8 @@ export interface DayBars { day: string; dayStart: number; bars: BlockBar[]; prov
 export class Positions {
   readonly layer = new PositionsLayer();
   #palette: Palette = paletteOf('light');
-  /** The block lit in the pane (hovered or pinned): its time span, for the map's dots. */
-  #active: { from: number; to: number } | null = null;
+  /** What the pane lights (a block hovered or pinned, a side of its table): for the map's dots. */
+  #active: LitSpan | null = null;
   readonly #listeners = new Set<() => void>();
   #barsKey = '';
   #barsHeld: DayBars[] = [];
@@ -46,10 +46,10 @@ export class Positions {
   setPalette(name: string): void { this.#palette = paletteOf(name); this.layer.clear(); this.#told(); }
   get palette(): Palette { return this.#palette; }
 
-  get active(): { from: number; to: number } | null { return this.#active; }
-  /** The block the pane lights: the map draws again (its dots lit, the rest dimmed) only when it changes. */
-  setActive(next: { from: number; to: number } | null): void {
-    if (next?.from === this.#active?.from && next?.to === this.#active?.to) return;
+  get active(): LitSpan | null { return this.#active; }
+  /** What the pane lights: the map draws again (its dots lit, the rest dimmed) only when it changes. */
+  setActive(next: LitSpan | null): void {
+    if (next?.from === this.#active?.from && next?.to === this.#active?.to && next?.side === this.#active?.side) return;
     this.#active = next;
     this.#told();
   }

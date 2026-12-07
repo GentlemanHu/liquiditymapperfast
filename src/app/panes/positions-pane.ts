@@ -1,6 +1,8 @@
 import type { Store } from '../store.ts';
 import type { View } from '../view.ts';
 import { el } from '../dom.ts';
+import { HoverCard } from '../hovercard.ts';
+import { addTune } from '../pane-tune.ts';
 import { helpButton } from '../help.ts';
 import { t } from '../i18n.ts';
 import { setTip } from '../tip.ts';
@@ -10,10 +12,11 @@ import { pageNow } from '../replay/clock.ts';
 import { wrapText } from '../text-fit.ts';
 import { DAY_MS, dayText } from '../positions/format.ts';
 import { UNLABELLED_SAID, blockAt, countScale, entryHistogram, leadOf, shownEnd, type BlockBar, type PositionsGroup } from '../positions/model.ts';
-import { PositionsInspector, countText } from '../positions/inspector.ts';
+import { PositionsInspector, blockCard, blockLines, blockTable, blockTime, countText } from '../positions/inspector.ts';
 import { groupChoices } from '../positions/toggle.ts';
 import type { Positions } from '../positions/positions.ts';
 import { TimePane, setText } from './lower-panes.ts';
+import { PaneTable, type TablePlace } from './pane-table.ts';
 import { AXIS_W, leftGutter, type HeatPane } from './heat-pane.ts';
 
 /** The pane's title for each group: whose new positions it counts. */
@@ -30,12 +33,20 @@ const utcClock = (t: number): string => { const d = new Date(t); return `${two(d
  * view; today's blocks are provisional (still open at the latest snapshot: dashed and lighter, said beside them with the snapshot's time).
  * A day without files is a gap; a day the record saw only in part says so quietly.
  *
- * Hovering a block lights its dots on the map and dims the rest, and shows the inspector (inspector.ts); a click pins it, Esc lets it go,
- * and the arrow keys step through the blocks while one is pinned. Shown while the Chart deck's "+PnL positions" is on, on a desktop.
+ * Hovering a block lights its dots on the map and dims the rest; a click pins it, Esc lets it go, and the arrow keys step through the blocks
+ * while one is pinned. With Table on (the default) the pane says a block's figures in a table (pane-table.ts): the pinned block's, else the one
+ * under the pointer, here or on the map, else the newest in view. Pointing at its Longs or Shorts lights that side's bars here and its dots
+ * on the map (the pinned block's, else every one), as the Depth pane's rows light their band (Karl, 2026-12-07). With Table off, or where no
+ * table fits, the hovered block has the pop-up every pane has at the pointer, and a pinned one its inspector (inspector.ts). Shown while the
+ * Chart deck's "+PnL positions" is on, on a desktop.
  */
 export class PositionsPane extends TimePane {
   protected override crossY = false;
   readonly #inspector = new PositionsInspector();
+  readonly #card = new HoverCard();
+  readonly #tableBox = el('input', { type: 'checkbox' });
+  /** A block's figures on the pane. Its rows are pointed at (lit, with their side on the map) and not pressed. */
+  readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn) }, () => {});
   readonly #title = el('strong', { class: 'pos-title' });
   readonly #legend = el('span', { class: 'readout pos-legend' });
   readonly #seg = el('span', { class: 'pos-groups' });
@@ -51,14 +62,20 @@ export class PositionsPane extends TimePane {
     setTip(this.#title, t('Per 6-hour UTC block: the outline counts the positions first seen open in the block, the fill those still open when the day ended (today: at the latest snapshot), longs up and shorts down. Hover a block to light its positions on the chart.'));
     this.#plusLink.addEventListener('click', () => { togglePlus(this.#plusLink); });
     // The "?" after the title, as every pane has it; the legend gives way first (its own style), the choice and the "?" stay.
-    this.head.append(this.#title, helpButton('positions'), this.#seg, this.#legend, this.#plusLink);
+    const table = el('label', { class: 'ctl', tip: t('The block\'s figures in a table on the pane: the positions seen open, those still open and the share still open (Held). Point at Longs or Shorts to light that side.') }, this.#tableBox, t('Table'));
+    this.#tableBox.onchange = () => { positions.prefs.set({ table: this.#tableBox.checked }); };
+    this.head.append(this.#title, helpButton('positions'), this.#seg, this.#legend, this.#plusLink, table);
+    addTune(this.head, [table], t('+PnL positions'), { fold: true });
     this.#inspector.onClose = () => { this.#pin(null); };
-    positions.prefs.subscribe(() => { this.#pinned = null; this.invalidate(); });
+    // Other traders, or the layer switched: the block pinned goes; the Table switch leaves it.
+    let shown = `${positions.prefs.value.on}|${positions.prefs.value.group}`;
+    positions.prefs.subscribe(() => { const v = positions.prefs.value, next = `${v.on}|${v.group}`; if (next !== shown) { shown = next; this.#pinned = null; } this.invalidate(); });
     // A click on a block pins it (another click, or one beside the blocks, lets it go); not the end of a drag that moved the axis. The same
     // hit test as the hover's (`blockAt`: half-open at the 6-hour boundaries, today's clipped to its shown part), so both pick one block.
     this.canvas.addEventListener('click', e => {
       if (this.rangeGesture) return;
       const x = e.clientX - this.canvas.getBoundingClientRect().left - leftGutter(this.store.state);
+      if (this.#table.owns(x, { y: e.clientY })) return;
       // The pointer read as the hover reads it (TimePane): nothing left of the plot, the plot's right edge over the count axis.
       const hit = x < 0 ? null : blockAt(this.#bars, this.view.tOf(Math.min(x, this.plotW), this.plotW), pageNow());
       this.#pin(hit && hit.start !== this.#pinned ? hit.start : null);
@@ -78,7 +95,12 @@ export class PositionsPane extends TimePane {
   #pin(start: number | null): void { this.#pinned = start; this.invalidate(); }
 
   /** Let go of the inspector and the lit block (the pane is hidden, or covered by a maximized one). */
-  protected override undrawn(): void { this.#inspector.hide(); this.positions.setActive(null); }
+  protected override undrawn(): void { this.#table.clear(); this.#table.release(); this.#card.hide(); this.#inspector.hide(); this.positions.setActive(null); }
+  protected override ownsPoint(x: number): boolean {
+    const owns = this.#table.owns(x, this.pointer);
+    if (owns) this.canvas.style.cursor = ''; // its rows are only pointed at
+    return owns;
+  }
 
   /** The header for the chosen group: its title, the choice of traders, the legend. */
   #header(group: PositionsGroup): void {
@@ -110,6 +132,8 @@ export class PositionsPane extends TimePane {
   protected draw(): void {
     const pos = this.positions, prefs = pos.prefs.value;
     this.#header(prefs.group);
+    this.#table.clear();
+    if (this.#tableBox.checked !== prefs.table) this.#tableBox.checked = prefs.table;
     this.#bars = [];
     const noLink = pos.absent !== 'locked' && pos.source.load() !== 'refused';
     if (this.#plusLink.hidden !== noLink) this.#plusLink.hidden = noLink;
@@ -146,7 +170,10 @@ export class PositionsPane extends TimePane {
     const top = 4, zeroY = Math.round(h / 2) + 0.5, half = Math.max(4, h / 2 - top), k = half / scale;
     // The block under this pane's pointer, else the pinned one.
     const hv = this.store.state.hover, hovered = hv && hv.source === 'positions' ? blockAt(bars, hv.t, now) : null;
-    const active = (this.#pinned !== null ? bars.find(b => b.start === this.#pinned) : null) ?? hovered;
+    const pinned = this.#pinned !== null ? bars.find(b => b.start === this.#pinned) ?? null : null, active = pinned ?? hovered;
+    // The table, and the side of it under the pointer (as the last frame placed it): that side is lit here and on the map.
+    const at = this.positions.prefs.value.table ? this.#drawTable(days, pinned, now) : null;
+    const row = at ? this.#table.hovered : -1, side = row === 0 ? 1 : row === 1 ? -1 : 0;
     const blockPx = pw / Math.max(1, v.t1 - v.t0) * (6 * 3_600_000), gap = Math.max(1, Math.min(5, blockPx * 0.06));
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, h); ctx.clip();
     // The zero line where there are days, and "no data" where the index has a gap.
@@ -161,11 +188,11 @@ export class PositionsPane extends TimePane {
       const lit = active?.start === bar.start, dim = active && !lit ? 0.45 : 1;
       if (lit) { ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(x0 - gap, 0, x1 - x0 + 2 * gap, h); ctx.globalAlpha = 1; }
       for (const long of [true, false]) {
-        const s = long ? bar.long : bar.short, col = long ? p.bid : p.ask, fillH = s.open * k, lineH = s.seen * k;
-        ctx.fillStyle = col; ctx.globalAlpha = (bar.provisional ? 0.42 : 0.86) * dim;
+        const s = long ? bar.long : bar.short, col = long ? p.bid : p.ask, fillH = s.open * k, lineH = s.seen * k, faint = side && long !== side > 0 ? dim * 0.3 : dim;
+        ctx.fillStyle = col; ctx.globalAlpha = (bar.provisional ? 0.42 : 0.86) * faint;
         if (fillH > 0) ctx.fillRect(x0, long ? zeroY - 0.5 - fillH : zeroY + 0.5, x1 - x0, fillH);
         if (lineH >= 1) {
-          ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = (bar.provisional ? 0.85 : 0.78) * dim; ctx.lineWidth = 1;
+          ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = (bar.provisional ? 0.85 : 0.78) * faint; ctx.lineWidth = 1;
           if (bar.provisional) ctx.setLineDash([3, 2]);
           const y = long ? zeroY - 0.5 - lineH : zeroY + 0.5;
           ctx.strokeRect(Math.round(x0) + 0.5, Math.round(y) + 0.5, Math.max(0, Math.round(x1 - x0) - 1), Math.max(0, Math.round(lineH) - 1));
@@ -175,14 +202,15 @@ export class PositionsPane extends TimePane {
       ctx.globalAlpha = 1;
     }
     this.#unlabelled(days, pw);
-    const todayNote = this.#todayNote(days, pw, zeroY);
+    // A table over the plot stands where the note would: the header says it then.
+    const todayNote = this.#todayNote(days, pw, zeroY, at?.plate !== true);
     ctx.restore();
     // The count scale on the pane's axis: the longs' at the top, the shorts' at the foot, zero between.
     ctx.save(); ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
     const ax = this.w - AXIS_W + 6;
     ctx.fillText(countText(scale), ax, Math.max(7, zeroY - half)); ctx.fillText('0', ax, zeroY); ctx.fillText(countText(scale), ax, Math.min(h - 7, zeroY + half));
     ctx.restore();
-    this.#settle(active ?? null);
+    this.#settle(active, side, at !== null);
     return todayNote;
   }
 
@@ -216,10 +244,11 @@ export class PositionsPane extends TimePane {
   }
 
   /** Today's blocks are provisional: said beside the last of them, with the snapshot's time, where the view has room after it; else given back for the header. */
-  #todayNote(days: ReturnType<Positions['days']>, pw: number, zeroY: number): string | null {
+  #todayNote(days: ReturnType<Positions['days']>, pw: number, zeroY: number, room: boolean): string | null {
     const today = days.find(d => d.provisional), last = today?.bars[today.bars.length - 1];
     if (!today || !last) return null;
     const { ctx, palette: p, view: v } = this, note = t('today: still open at the latest snapshot, {time} UTC', { time: utcClock(last.anchor.asOf) });
+    if (!room) return note;
     ctx.save(); ctx.font = '10.5px ui-sans-serif, system-ui, sans-serif';
     // Two lines beside the last block (the words wrapped where the language puts its spaces), as wide as the longer.
     const measure = (line: string): number => ctx.measureText(line).width, lines = wrapText(measure, note, Math.max(120, measure(note) / 2 + 24), 2);
@@ -235,16 +264,33 @@ export class PositionsPane extends TimePane {
     return note;
   }
 
-  /** The block lit (or none): the map's dots follow it, and its inspector stands beside it over the map. */
-  #settle(active: BlockBar | null): void {
-    const span = active ? { from: active.start, to: active.end } : null;
-    this.positions.setActive(span);
-    const plot = this.heat.plotRect();
-    if (!active || !plot) { this.#inspector.hide(); return; }
+  /**
+   * The table (pane-table.ts) for the pinned block, else the one under the pointer (any pane's or the map's, the time being shared; past the newest
+   * it reads the newest), else the newest in view; a moment with no block (a day without files) has dashes. Null where it does not fit.
+   */
+  #drawTable(days: ReturnType<Positions['days']>, pinned: BlockBar | null, now: number): TablePlace | null {
+    const { ctx, palette: p, view: v } = this, hv = this.store.state.hover, prefs = this.positions.prefs.value;
+    const inView = days.flatMap(d => d.bars).filter(b => b.start <= now && b.end > v.t0 && b.start < v.t1), last = inView[inView.length - 1];
+    if (!last) return null;
+    const read = pinned ?? (hv && hv.t < shownEnd(last, now) ? blockAt(inView, hv.t, now) : last), { heads, rows } = blockTable(read, p);
+    const foot = read ? `${blockTime(read)}${pinned ? ` · ${t('pinned')}` : ''}` : t('no data');
+    return this.#table.draw(ctx, p, { w: this.w, h: this.h, plotW: this.plotW, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hv }, {
+      heads, rows, minCols: 3, plateMin: 3, cardCols: 3, focus: -1, foot, briefRoom: true, restKey: `${this.store.state.marketId}|${prefs.group}`, ...blockLines(read),
+    });
+  }
+
+  /**
+   * What is lit: a block (the map's dots follow it), a side of the table's, or nothing; and where no table says the block's figures (`told`), the
+   * pop-up at the pointer for a hovered one, the inspector for a pinned one.
+   */
+  #settle(active: BlockBar | null, side: 1 | -1 | 0 = 0, told = false): void {
+    this.positions.setActive(active ? { from: active.start, to: active.end, ...(side ? { side } : {}) } : side ? { from: -Infinity, to: Infinity, side } : null);
+    const pinned = active !== null && this.#pinned === active.start, pointer = this.pointer, plot = this.heat.plotRect();
+    if (!active || told || pinned || !pointer) this.#card.hide(); else this.#card.show(blockCard(active), pointer.x, pointer.y);
+    if (!active || told || !pinned || !plot) { this.#inspector.hide(); return; }
     const v = this.view, x = (time: number): number => plot.x + (time - v.t0) / (v.t1 - v.t0) * plot.w;
     const hist = entryHistogram(this.positions.sets(), this.positions.prefs.value.group, active.start, active.end);
-    this.#inspector.show({ bar: active, lead: leadOf(active.long.open, active.short.open), hist, price: this.store.state.mark.price, pinned: this.#pinned === active.start, unlabelled: active.unlabelled },
-      x(active.start), x(active.end), plot, this.positions.palette);
+    this.#inspector.show({ bar: active, lead: leadOf(active.long.open, active.short.open), hist, price: this.store.state.mark.price, unlabelled: active.unlabelled },
+      x(active.start), x(active.end), plot, { top: this.root.getBoundingClientRect().top, canvas: this.canvas.getBoundingClientRect().top }, this.positions.palette);
   }
 }
-

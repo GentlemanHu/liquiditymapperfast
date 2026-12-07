@@ -405,9 +405,13 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   tiers saves nothing of it; joined while every pane was still open, it saved each at its least height) draws per 6-hour UTC block the longs
   up and the shorts down, the outline first seen (Everyone's adds the unlabelled), the fill still open, one count scale for the view,
   today's blocks dashed and lighter with the snapshot's time; its header carries the key (the sides, the outline and the fill) and today's
-  note where the plot has no room for it. Hovering a block lights its dots and opens the inspector (UTC time, the leading side in words and
-  colour, seen and still open per side, their USD value, a histogram of average entry prices with the price now, and the snapshot the counts are of:
-  a sealed day's own date and time, today's latest); a click pins it, Esc lets go, the arrows step. Hover and click share one hit test
+  note where the plot has no room for it. Hovering a block lights its dots. A table on the pane (its Table switch, on by default, kept with the
+  layer's setting; `blockTable`, `blockLines`) says the pinned block's figures, else those of the block under the pointer, here or on the map,
+  else the newest in view's: a row a side, seen open, still open, the share of them that is (Held) and in dollars their value, and under them the
+  leading side in words and colour and the snapshot the counts are of (a sealed day's own date and time, today's latest). Pointing at a row
+  lights that side: its bars, and its dots on the map (`LitSpan`: the pinned block's, else every one). Without a table (switched off, or no
+  room) a hovered block has the pop-up at the pointer (`blockCard`) and a pinned one the inspector beside it, its foot over the pane, with a
+  histogram of average entry prices and the price now. A click pins a block, Esc lets go, the arrows step. Hover and click share one hit test
   (`blockAt`: half-open at the 6-hour boundaries, today's block clipped to its shown part). A "?" (`HELP.positions`) in the pane's header
   and the panel; the guide's section is shown, listed, searched and counted only under the tiers (`sectionsShown`). The files are read only
   with a pass of level 10 (below it nothing is asked, not even a link), through the tab's data link as the Depth history's are
@@ -430,7 +434,7 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   so such a day is asked for again only once there is room for it). A 403 `plus_required` from either file of a pair hands the pass back
   (`Plus.refused`) the moment that file answers, before the other has come, and nothing more is asked with it; a 503 waits its
   `Retry-After`; a day's 404 is a gap. BTC only; a replay draws none (each day's counts are as of its end); a phone leaves the layer out.
-  Coins: the files carry no mark, so in coin units the inspector leaves the value out. `scripts/positions-mock.mts` serves made-up files
+  Coins: the files carry no mark, so in coin units the table, the pop-up and the inspector leave the value out. `scripts/positions-mock.mts` serves made-up files
   (`scripts/positions-fixture.mts`) on the five routes, with the pass and through a link (`--link ok`, `refuse`, `404` as the service
   answers until its link build, `off`), for local work.
 - **The launch words** (wave 2). Under the tiers the Plus page and the presentation say "$10 a month through Patreon", name the three

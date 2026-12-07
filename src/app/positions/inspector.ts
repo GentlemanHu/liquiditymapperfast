@@ -1,9 +1,10 @@
 /**
- * The inspector of a 6-hour block of the +PnL positions (hovered or pinned in the pane): its UTC time, the leading side in words and in that
- * side's colour, the positions seen open in the block and still open per side with their value, and a small histogram of the entry prices
- * of those still open (shorts left, longs right) with the price now. A page element in the top layer (as the hover card), placed over the map
- * beside the block's time and kept clear of the map's right edge, where the liquidation column stands. A pinned one takes the pointer (its
- * Close button); a hovered one lets it through.
+ * What a 6-hour block of the +PnL positions says. `blockCard` is the pop-up at the pointer, as every pane's (Karl, 2026-12-07: the whole box had
+ * stood over the map, on the dots the block lights); `blockTable` and `blockLines` are the pane's table, which takes its place; and the
+ * inspector is the box of a block pinned while there is no table: its UTC time, the leading side in words and in that side's colour, the
+ * positions seen open in the block and still open per side with their value, and a small histogram of the average entry prices of those still
+ * open (shorts left, longs right) with the price now. A page element in the top layer, beside the block's time with its foot over the pane's
+ * top, kept clear of the map's right edge, where the liquidation column stands.
  */
 import { el } from '../dom.ts';
 import { language, t } from '../i18n.ts';
@@ -11,7 +12,9 @@ import { fixedFormat } from '../format.ts';
 import { amount, inCoins } from '../units.ts';
 import type { Palette } from '../theme.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
-import type { BlockBar, Histogram, Lead } from './model.ts';
+import type { InfoColor, InfoLine } from '../infobox.ts';
+import { tableInk, type TableCell } from '../panes/pane-table.ts';
+import { leadOf, type BlockBar, type Histogram, type Lead } from './model.ts';
 
 const two = (n: number): string => String(n).padStart(2, '0');
 const hhmm = (t: number): string => { const d = new Date(t); return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
@@ -41,7 +44,46 @@ export function nowWhere(h: Pick<Histogram, 'lo' | 'hi'>, price: number): string
   return price >= h.hi ? t('Price now, {price}: above these entries', { price: at }) : t('Price now, {price}: below these entries', { price: at });
 }
 
-export interface InspectorView { bar: BlockBar; lead: Lead; hist: Histogram | null; price: number; pinned: boolean; unlabelled: number }
+/** Who leads among those still open, in words and that side's colour (the book's pair, as the pane's bars are). */
+function leadLine(b: BlockBar): InfoLine {
+  const lead = leadOf(b.long.open, b.short.open), color: InfoColor = lead.side > 0 ? 'below' : lead.side < 0 ? 'above' : 'text';
+  return { text: b.long.open + b.short.open > 0 ? `${lead.text} · ${t('still open, by count')}` : lead.text, color, bold: true };
+}
+/** What else there is to know of a block's counts: when those still open were counted, and how many have no group. */
+function notesOf(b: BlockBar): InfoLine[] {
+  const note = (text: string): InfoLine => ({ text, color: 'muted', wrap: true });
+  return [note(cutoffNote(b)), ...(b.unlabelled > 0 ? [note(t('{n} still open have no group: first seen too late to tell which group they started in.', { n: countText(b.unlabelled) }))] : [])];
+}
+/** The share of a side's positions seen open in a block that were still open, or a dash where none was seen. */
+const heldShare = (s: { seen: number; open: number }): string => s.seen > 0 ? `${Math.round(s.open / s.seen * 100)}%` : '–';
+
+/** The pop-up at the pointer for a block. */
+export function blockCard(b: BlockBar): InfoLine[] {
+  const side = (long: boolean): InfoLine => {
+    const s = long ? b.long : b.short, said = t('{open} of {seen} still open', { open: countText(s.open), seen: countText(s.seen) });
+    return { label: `${long ? '▲' : '▼'} ${long ? t('Longs') : t('Shorts')}`, text: inCoins() ? said : `${said} · ${amount(s.usd)}`, color: long ? 'below' : 'above' };
+  };
+  return [{ text: blockTime(b), bold: true }, leadLine(b), side(true), side(false), ...notesOf(b), { text: t('Click to pin.'), color: 'muted' }];
+}
+
+/**
+ * The pane's table for block `b` (null: a moment with no files): a row a side, as the pane draws a bar a side: the positions seen open in the block
+ * (a bar's outline), those still open (its fill), the share of them that is, and in dollars what those were worth (no price is kept with the
+ * counts, so in coins that column is left out). The figures are in the text's colour: the rows' names say the sides, the line under them who leads.
+ */
+export function blockTable(b: BlockBar | null, p: Pick<Palette, 'bid' | 'ask' | 'text' | 'muted'>): { heads: string[]; rows: TableCell[][] } {
+  const dollars = !inCoins(), none: TableCell = { text: '–', color: p.muted };
+  const row = (long: boolean): TableCell[] => {
+    const name: TableCell = { text: `${long ? '▲' : '▼'} ${long ? t('Longs') : t('Shorts')}`, color: tableInk(long ? p.bid : p.ask, p) }, s = b ? (long ? b.long : b.short) : null;
+    if (!s) return [name, none, none, none, ...(dollars ? [none] : [])];
+    return [name, { text: countText(s.seen), color: p.muted }, { text: countText(s.open), bold: true }, { text: heldShare(s), color: p.muted }, ...(dollars ? [{ text: amount(s.usd) }] : [])];
+  };
+  return { heads: ['', t('Seen open'), t('Still open'), t('Held'), ...(dollars ? [t('USD value')] : [])], rows: [row(true), row(false)] };
+}
+/** What the table says under its rows, and the one line of it a short pane keeps. */
+export const blockLines = (b: BlockBar | null): { lines: InfoLine[]; brief: InfoLine[] } => b ? { lines: [leadLine(b), ...notesOf(b)], brief: [leadLine(b)] } : { lines: [], brief: [] };
+
+export interface InspectorView { bar: BlockBar; lead: Lead; hist: Histogram | null; price: number; unlabelled: number }
 
 export class PositionsInspector {
   readonly root: HTMLElement;
@@ -55,7 +97,7 @@ export class PositionsInspector {
   onClose: () => void = () => {};
 
   constructor(doc: Document = document) {
-    this.root = el('div', { class: 'pos-inspector', role: 'dialog' });
+    this.root = el('div', { class: 'pos-inspector pinned', role: 'dialog' });
     this.root.setAttribute('aria-live', 'polite');
     this.#popover = typeof this.root.showPopover === 'function';
     if (this.#popover) this.root.popover = 'manual';
@@ -71,20 +113,20 @@ export class PositionsInspector {
   }
 
   /**
-   * Show `v` beside the block spanning page x `x0` to `x1`, inside the map's plot `plot` (page coordinates), clear of its right edge: right of
-   * the block where it fits, else left of it, its foot just above the plot's foot.
+   * Show `v` beside the block spanning page x `x0` to `x1`, within the map's plot across (`plot`, page coordinates) and clear of its right edge:
+   * right of the block where it fits, else left of it; its foot just over the pane (`pane`: where it and its canvas begin), or, where there is
+   * no room over it (the pane maximized), in it.
    */
-  show(v: InspectorView, x0: number, x1: number, plot: { x: number; y: number; w: number; h: number }, p: Palette): void {
+  show(v: InspectorView, x0: number, x1: number, plot: { x: number; w: number }, pane: { top: number; canvas: number }, p: Palette): void {
     const coins = inCoins();
-    const key = [v.bar.start, v.bar.provisional, v.bar.anchor.asOf, v.bar.long.seen, v.bar.long.open, v.bar.long.usd, v.bar.short.seen, v.bar.short.open, v.bar.short.usd, v.lead.text, v.hist?.n ?? 0, v.hist?.lo ?? 0, Math.round(v.price), v.pinned, v.unlabelled, coins, p.bid, p.ask, p.text, language()].join('|');
+    const key = [v.bar.start, v.bar.provisional, v.bar.anchor.asOf, v.bar.long.seen, v.bar.long.open, v.bar.long.usd, v.bar.short.seen, v.bar.short.open, v.bar.short.usd, v.lead.text, v.hist?.n ?? 0, v.hist?.lo ?? 0, Math.round(v.price), v.unlabelled, coins, p.bid, p.ask, p.text, language()].join('|');
     if (key !== this.#key) { this.#key = key; this.#build(v, p, coins); this.#size = null; }
     if (!this.#shown) { this.#shown = true; if (this.#popover && !this.root.matches(':popover-open')) this.root.showPopover(); this.root.classList.add('on'); }
-    this.root.classList.toggle('pinned', v.pinned);
     const size = this.#size ??= { w: this.root.offsetWidth, h: this.root.offsetHeight }, w = size.w, h = size.h, gap = 16, keep = 16, right = plot.x + plot.w - keep;
     let left = x1 + gap;
     if (left + w > right) left = x0 - gap - w;
     left = Math.max(plot.x + 8, Math.min(left, right - w));
-    const top = Math.max(plot.y + 8, plot.y + plot.h - h - 10);
+    const over = pane.top - h - 8, top = over >= 8 ? over : pane.canvas + 8;
     this.root.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   }
 
@@ -110,8 +152,8 @@ export class PositionsInspector {
       const where = nowWhere(v.hist, v.price);
       if (where) parts.push(el('div', { class: 'pi-now', textContent: where }));
     }
-    const foot = el('div', { class: 'pi-foot' }, el('span', { textContent: v.pinned ? t('Pinned. The arrow keys step through the blocks; Esc lets go.') : t('Click to pin.') }));
-    if (v.pinned) foot.append(el('button', { type: 'button', textContent: t('Close'), onclick: () => { this.onClose(); } }));
+    const foot = el('div', { class: 'pi-foot' }, el('span', { textContent: t('Pinned. The arrow keys step through the blocks; Esc lets go.') }),
+      el('button', { type: 'button', textContent: t('Close'), onclick: () => { this.onClose(); } }));
     parts.push(foot);
     this.root.replaceChildren(...parts);
     if (v.hist) this.#drawHist(v.hist, v.price, p);

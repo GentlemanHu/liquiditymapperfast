@@ -67,7 +67,9 @@ html[data-bar="compact"] .toolbar .spacer { order: 4; flex: 1 1 0; min-width: 0;
 /* A flex box, not a grid: the hidden words are an item of their own, and a grid gave them a row that lifted the dot off the centre. */
 html[data-bar="compact"] .toolbar .status { order: 5; flex: none; font-size: 0; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 38px; }
 html[data-bar="compact"] .toolbar .status::before { width: 10px; height: 10px; margin: 0; }
-html[data-bar="compact"] .more-btn { order: 6; display: inline-grid; place-items: center; flex: none; width: 44px; padding: 0; }
+/* `.toolbar` in the selector of every key here: without it the bar's own rule for buttons (12 px of padding each side) won, and in a 40 px key the
+   20 px drawing, wider than the 14 px left to it, began at its left edge and stood 3 px right of the middle (the owner's Pixel, 2026-12-07). */
+html[data-bar="compact"] .toolbar .more-btn { order: 6; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; padding: 0; }
 /* The arrow that folds the bar away, after Settings; folded, the bar keeps only the top safe area (the clock and notch above it). */
 html[data-bar="compact"] .toolbar .bar-collapse { order: 7; flex: none; width: 44px; padding: 0; }
 /* Plus ends the row, its word on a classic key of one width, on or off. On a phone it has the fold arrow's place (Karl, 2026-12-07), and
@@ -106,7 +108,7 @@ html[data-bar="compact"] .toolbar .notice { position: absolute; left: 8px; right
 /* A phone's Tape tab: the tape as a list or as a chart (toolbar.ts `setTapeView`; Karl, 2026-11-14), right after the spacer so nothing else in
    the bar moves when it comes: a wave while the list shows (the chart's trail of trades), lines while the chart does. */
 .tape-view-btn { display: none; }
-html[data-bar="compact"] .tape-view-btn:not([hidden]) { order: 4; display: inline-grid; place-items: center; flex: none; width: 44px; padding: 0; }
+html[data-bar="compact"] .toolbar .tape-view-btn:not([hidden]) { order: 4; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; padding: 0; }
 html[data-bar="compact"] .tape-view-btn::before { content: ""; width: 22px; height: 22px; background: currentColor; -webkit-mask: var(--icon-tape-wave) center / contain no-repeat; mask: var(--icon-tape-wave) center / contain no-repeat; }
 html[data-bar="compact"] .tape-view-btn[data-shows="chart"]::before { -webkit-mask-image: var(--icon-tape-list); mask-image: var(--icon-tape-list); }
 html {
@@ -115,7 +117,7 @@ html {
 }
 /* Light or dark in one tap (Karl, 2026-11-01): a drawn sun or moon before Settings, which keeps the whole list of themes. */
 .flip-btn { display: none; }
-html[data-bar="compact"] .flip-btn { order: 6; display: inline-grid; place-items: center; flex: none; width: 44px; padding: 0; }
+html[data-bar="compact"] .toolbar .flip-btn { order: 6; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; padding: 0; }
 html[data-bar="compact"] .flip-btn::before { content: ""; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--mark-moon) center / contain no-repeat; mask: var(--mark-moon) center / contain no-repeat; }
 html[data-bar="compact"] .flip-btn[data-to="light"]::before { -webkit-mask-image: var(--mark-sun); mask-image: var(--mark-sun); }
 /* Recentre is a symbol in the bar: the word would not fit beside seven timeframes. A flex box, not a grid: the hidden word is an item of its own,
@@ -150,7 +152,7 @@ html[data-layout="phone-landscape"] .toolbar .notice.tour-invite { position: fix
   html[data-layout="phone"][data-bar="compact"] .toolbar button.install-bar:not([hidden]) { width: 40px; padding: 0; }
   html[data-layout="phone"][data-bar="compact"] .toolbar button.install-bar .install-label { display: none; }
   html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 4px; }
-  html[data-layout="phone"][data-bar="compact"] :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden])) { width: 40px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden])) { width: 40px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .plus-btn { width: 52px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .brand { display: flex; flex: 0 1 auto; flex-wrap: wrap; min-width: 0; height: 22px; overflow: hidden; line-height: 22px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .brand::after { content: ""; order: -1; width: .01px; height: 22px; }

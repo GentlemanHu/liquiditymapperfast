@@ -37,12 +37,10 @@
 /* Today's blocks' swatch, dashed as they are drawn, before today's note where the plot had no room for it. */
 .pane.positions .pos-sw.today { border: 1px dashed var(--muted); margin-left: 16px; }
 
-/* The inspector: a box over the map beside its block, in the top layer like the hover card. Hovered, it lets the pointer through; pinned, it
-   takes it (its Close button). */
+/* The inspector of a pinned block: a box over the pane beside its block, in the top layer like the hover card. */
 .pos-inspector { position: fixed; inset: 0 auto auto 0; margin: 0; width: 262px; padding: 8px 10px 7px; overflow: visible; border: 1px solid var(--muted);
-  background: var(--panel); color: var(--text); font: 11px/15px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 2px 2px 0 rgba(0, 0, 0, .2); pointer-events: none; }
+  background: var(--panel); color: var(--text); font: 11px/15px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 2px 2px 0 rgba(0, 0, 0, .2); pointer-events: auto; }
 .pos-inspector:not(.on) { display: none; }
-.pos-inspector.pinned { pointer-events: auto; }
 .pos-inspector .pi-time { font-weight: 600; font-size: 12px; }
 .pos-inspector .pi-lead { margin-top: 2px; }
 .pos-inspector .pi-muted { color: var(--muted); font-weight: 400; }

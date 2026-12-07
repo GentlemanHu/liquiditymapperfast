@@ -1,21 +1,21 @@
 /**
- * The +PnL positions' own setting: whether the layer is on and whose positions it shows. Kept under a key of its own (`lmf.positions`, as
+ * The +PnL positions' own setting: whether the layer is on, whose positions it shows, and whether their pane says its figures in a table. Kept under a key of its own (`lmf.positions`, as
  * Notify keeps `lmf.notify`), written only when the visitor changes it, so a page without the tiers writes nothing new; a backup does not
  * carry it. Whatever it says, nothing is drawn or asked for without the tiers and Plus (`switch.ts`).
  */
 import { DEFAULT_GROUP, POSITIONS_GROUPS, type PositionsGroup } from './model.ts';
 
 export const POSITIONS_STORE = 'lmf.positions';
-export interface PositionsSettings { on: boolean; group: PositionsGroup }
-export const POSITIONS_DEFAULTS: PositionsSettings = { on: false, group: DEFAULT_GROUP };
+export interface PositionsSettings { on: boolean; group: PositionsGroup; table: boolean }
+export const POSITIONS_DEFAULTS: PositionsSettings = { on: false, group: DEFAULT_GROUP, table: true };
 
 /** What is kept, checked: anything else reads as the defaults (off, the +PnL traders). */
 export function readPositionsSettings(raw: string | null): PositionsSettings {
   if (!raw) return { ...POSITIONS_DEFAULTS };
   try {
-    const o = JSON.parse(raw) as { v?: unknown; on?: unknown; group?: unknown } | null;
+    const o = JSON.parse(raw) as { v?: unknown; on?: unknown; group?: unknown; table?: unknown } | null;
     if (!o || typeof o !== 'object' || o.v !== 1) return { ...POSITIONS_DEFAULTS };
-    return { on: o.on === true, group: POSITIONS_GROUPS.includes(o.group as PositionsGroup) ? o.group as PositionsGroup : DEFAULT_GROUP };
+    return { on: o.on === true, group: POSITIONS_GROUPS.includes(o.group as PositionsGroup) ? o.group as PositionsGroup : DEFAULT_GROUP, table: o.table !== false };
   } catch { return { ...POSITIONS_DEFAULTS }; }
 }
 
@@ -34,9 +34,9 @@ export class PositionsPrefs {
   get value(): PositionsSettings { return this.#value; }
   set(change: Partial<PositionsSettings>): void {
     const next = { ...this.#value, ...change };
-    if (next.on === this.#value.on && next.group === this.#value.group) return;
+    if (next.on === this.#value.on && next.group === this.#value.group && next.table === this.#value.table) return;
     this.#value = next;
-    try { this.storage?.setItem(POSITIONS_STORE, JSON.stringify({ v: 1, on: next.on, group: next.group })); } catch { /* this tab keeps it */ }
+    try { this.storage?.setItem(POSITIONS_STORE, JSON.stringify({ v: 1, on: next.on, group: next.group, table: next.table })); } catch { /* this tab keeps it */ }
     for (const listener of this.#listeners) listener();
   }
   subscribe(listener: () => void): () => void { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
