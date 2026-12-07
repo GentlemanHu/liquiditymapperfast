@@ -8,7 +8,7 @@ import { replyLine } from '../run-local/prompt.ts';
  * reasons are in Research_Findings.md. Pure, so the words are tested (tests/app-ai-connect.test.mts).
  *
  * What it rests on: the recorder answers `/api/health` with its service's name, `"mcp":"/mcp"` while its door is open and the port it listens
- * on (v2/api.mts), and the door (v2/mcp.mts) answers programs on this computer only, over Streamable HTTP with no login, read-only, with the
+ * on (v2/api.mts), and the door (v2/mcp.mts) answers programs on this computer only, over Streamable HTTP with no login, with the
  * tools of mcp-tools.mts (`get_coverage` first).
  */
 
@@ -37,8 +37,8 @@ export const CONNECT_APPS: readonly { app: string; command(url: string): string 
 export function connectPromptText(port: number, path = '/mcp'): string {
   const url = mcpUrl(port, path);
   return `Connect yourself to LiquidityMapperFast on my computer, so you can read its Bitcoin recording when I ask about the market.
-Its recorder has a read-only MCP server (Streamable HTTP, no login or key): ${url}
-It answers only programs on this computer and changes nothing.
+Its recorder has an MCP server (Streamable HTTP, no login or key): ${url}
+It answers only programs on this computer, and nothing you ask it changes the recording.
 
 Who can do this
 - An AI app on this computer that can add MCP servers (Claude Code, Codex, Gemini CLI, VS Code, Cursor and similar), running in the same environment as the recorder. From WSL, a container, a virtual machine or a remote session it is not reachable while the recorder runs outside it.
@@ -47,7 +47,7 @@ Who can do this
 How to work
 - If your sandbox blocks a step, that does not mean the recorder is down: ask for my approval to run it outside the sandbox through your tool's own approval request, or ask me to open the address in my browser and tell you what it shows.
 - Add the server with your own command for it, and check that command's help first. Edit a settings file only if there is no command, and ask me first: add one entry beside the servers already there, never replace the file.
-- Read-only: do not change the recorder, its folder, its data or any .env file, and never make it reachable from outside this computer (no tunnel, proxy, port forwarding or 0.0.0.0).
+- Do not change the recorder, its folder, its data or any .env file, and never make it reachable from outside this computer (no tunnel, proxy, port forwarding or 0.0.0.0).
 
 Steps
 1. Open ${healthUrl(port)}. It must answer "service":"liquidity-mapper-fast-local" and "mcp":"${path}". No answer: the recorder is not running; tell me to start it (npm run live in its folder, in a window that stays open) and stop. An answer without "mcp": the recorder was started before its last update; tell me to stop it with Ctrl+C in its window and start it again with npm run live (or to update it first with the page's Run locally button), and stop.

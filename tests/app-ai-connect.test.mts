@@ -10,6 +10,10 @@ import { leadWords } from '../src/app/status-leads.ts';
 import { LANGUAGES } from '../src/app/i18n.ts';
 import { SECTIONS } from '../src/app/guide/content.ts';
 import { MCP_PATH } from '../src/server/v2/mcp.mts';
+import { MEMBER_PATH } from '../src/server/v2/member.mts';
+import { AI_MEMBER_KEY, AI_MEMBER_URL, AiMember, readMemberState } from '../src/app/ai-connect/member.ts';
+import { backedKey } from '../src/app/backup.ts';
+import type { PlusState } from '../src/app/plus/pass.ts';
 import { mcpTools, type McpData } from '../src/server/v2/mcp-tools.mts';
 
 const read = (...parts: string[]): string => fs.readFileSync(path.join(process.cwd(), ...parts), 'utf8');
@@ -20,7 +24,7 @@ test('the prompt names the door on the recorder\'s own port, what its health ans
   assert.equal(mcpUrl(8788, '/mcp'), 'http://127.0.0.1:8788/mcp');
   assert.equal(healthUrl(8788), 'http://127.0.0.1:8788/api/health');
   assert.match(PROMPT, /^Connect yourself to LiquidityMapperFast on my computer/);
-  assert.ok(PROMPT.includes('read-only MCP server (Streamable HTTP, no login or key): http://127.0.0.1:8787/mcp\n'));
+  assert.ok(PROMPT.includes('MCP server (Streamable HTTP, no login or key): http://127.0.0.1:8787/mcp\n'));
   assert.ok(PROMPT.includes('Open http://127.0.0.1:8787/api/health.'));
   assert.ok(PROMPT.includes(`"service":"${LOCAL_SERVICE}"`) && PROMPT.includes(`"mcp":"${MCP_PATH}"`));
   assert.ok(read('src', 'server', 'v2', 'api.mts').includes('mcp: door ? MCP_PATH : null, port: req.socket.localPort'), 'what the health answer carries');
@@ -39,7 +43,7 @@ test('the prompt keeps the app inside its bounds and covers the ways it can go w
     'If you are a chat in a browser or run in the cloud, you cannot reach 127.0.0.1 on my computer',
     "If your sandbox blocks a step, that does not mean the recorder is down: ask for my approval to run it outside the sandbox through your tool's own approval request",
     "check that command's help first", 'Edit a settings file only if there is no command, and ask me first', 'never replace the file',
-    'Read-only: do not change the recorder, its folder, its data or any .env file', 'never make it reachable from outside this computer',
+    'Do not change the recorder, its folder, its data or any .env file', 'never make it reachable from outside this computer',
     'List your MCP servers', 'ask me before you replace it', 'for my user rather than one project',
     'do not send requests to the address by hand', 'start it again with npm run live',
   ]) assert.ok(PROMPT.includes(rule), rule);
@@ -109,4 +113,73 @@ test('the guide has the section the panel links to, and says what the feature is
   assert.ok(section, 'the guide has the section');
   const first = section.blocks[0];
   assert.ok(first?.t === 'p' && first.text.startsWith('**Connect AI**'));
+});
+
+// ---- The membership for the person's AI ------------------------------------------------------------------------------------------------
+
+function aiMember(start: { pass: string | null; state?: PlusState; on?: boolean }) {
+  const kept = new Map<string, string>(start.on ? [[AI_MEMBER_KEY, '1']] : []), asked: string[] = [], recorder: { pass: string | null; down: boolean } = { pass: null, down: false };
+  const plus = { held: start.pass, pass: () => plus.held, get passEnds() { return plus.held === null ? null : 5_000; }, state: start.state ?? 'on' };
+  const member = new AiMember(plus, {
+    storage: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); }, removeItem: k => { kept.delete(k); } },
+    fetch: async (url, init) => {
+      asked.push(`${init.method} ${init.body ?? ''}`.trim());
+      assert.equal(url, AI_MEMBER_URL);
+      if (recorder.down) throw new Error('down');
+      if (init.method === 'POST') recorder.pass = (JSON.parse(String(init.body)) as { pass: string }).pass;
+      if (init.method === 'DELETE') recorder.pass = null;
+      return new Response(JSON.stringify({ connected: recorder.pass !== null, level: 10, until: 5_000 }));
+    },
+  });
+  return { member, plus, recorder, asked, kept };
+}
+
+test('the recorder gets the pass only once the person said so, again when it changed or was forgotten, and forgets it when told', async () => {
+  assert.equal(`/${AI_MEMBER_URL}`, MEMBER_PATH);
+  const { member, plus, recorder, asked, kept } = aiMember({ pass: 'p1' });
+  await member.sync();
+  assert.deepEqual([asked, member.allowed], [[], false]);
+  await member.set(true);
+  assert.deepEqual(asked, ['POST {"pass":"p1","until":5000}']);
+  assert.ok(member.state.connected && member.allowed && kept.get(AI_MEMBER_KEY) === '1');
+  await member.sync();
+  assert.equal(asked[1], 'GET', 'the same pass is not sent again');
+  recorder.pass = null;   // started again
+  await member.sync();
+  assert.equal(recorder.pass, 'p1');
+  plus.held = 'p2';
+  await member.sync();
+  assert.equal(recorder.pass, 'p2');
+  // A pass being renewed is not a membership that ended.
+  plus.held = null; plus.state = 'checking';
+  await member.sync();
+  assert.equal(recorder.pass, 'p2');
+  plus.state = 'none';
+  await member.sync();
+  assert.equal(recorder.pass, null, 'logged out');
+  plus.held = 'p3'; plus.state = 'on';
+  await member.sync();
+  await member.set(false);
+  assert.deepEqual([recorder.pass, member.allowed, member.state.connected], [null, false, false]);
+  const n = asked.length;
+  await member.sync();
+  assert.equal(asked.length, n, 'nothing more is asked');
+});
+
+test('a recorder that does not answer is said and asked again; a choice another tab made counts', async () => {
+  const { member, recorder, kept } = aiMember({ pass: 'p1', on: true });
+  recorder.down = true;
+  let told = 0;
+  member.onChange(() => { told++; });
+  await member.sync();
+  assert.deepEqual([member.failed, told], [true, 1]);
+  recorder.down = false;
+  await member.sync();
+  assert.deepEqual([member.failed, recorder.pass], [false, 'p1']);
+  kept.delete(AI_MEMBER_KEY);
+  await member.sync();
+  assert.equal(recorder.pass, null);
+  assert.ok(!backedKey(AI_MEMBER_KEY), 'the choice never travels in a backup');
+  assert.equal(readMemberState({ connected: 'yes' }), null);
+  assert.equal(readMemberState(null), null);
 });

@@ -1,21 +1,25 @@
 import { el } from '../dom.ts';
 import { LANGUAGES, language, t } from '../i18n.ts';
-import { button, heading, note } from '../ui.ts';
+import { button, heading, note, switchRow } from '../ui.ts';
 import { copyText } from '../clipboard.ts';
 import { toast } from '../toast.ts';
 import { showGuide } from '../help.ts';
 import type { LocalServer } from '../served.ts';
 import { REPO_URL } from '../run-local/prompt.ts';
 import { asEnglish, commandCode, confirm, copyButton, foldedSection } from '../run-local/parts.ts';
+import { plusEnt } from '../plus/pass.ts';
+import { PLUS_ENT, plusTiers } from '../plus/config.ts';
+import type { AiMember } from './member.ts';
 import { CONNECT_APPS, MCP_NAME, connectPrompt, mcpUrl } from './prompt.ts';
 
 /**
- * The Connect AI panel (button.ts opens it). An AI app on the person's computer reads the recorder through its read-only MCP door
+ * The Connect AI panel (button.ts opens it). An AI app on the person's computer reads the recorder through its MCP door
  * (v2/mcp.mts), so what the panel says depends on where the page comes from:
  * - the website: a browser tab is out of reach of the apps on the computer, so it says so and leads to Run locally, whose setup prompt ends
  *   by offering to connect the person's AI;
  * - a local copy whose recorder has the door: its address, the prompt for the person's AI app (shown, as Run locally's is: it is about to be
- *   pasted into a program that runs commands), and each app's own line by hand;
+ *   pasted into a program that runs commands), the switch that lets the AI use this browser's membership (member.ts), and each app's own line
+ *   by hand;
  * - a local copy whose recorder has no door (started before its last update, or with HLM_MCP=0): start it again, else update it.
  */
 
@@ -26,11 +30,35 @@ export interface ConnectAiContext {
   openRunLocal(): void;
   /** Place the panel again: a section opened or closed changes its height, and it grows up from a button at the foot of the window. */
   reposition(): void;
+  /** The membership for the person's AI (member.ts). */
+  member: AiMember;
 }
 
 /** The port the recorder listens on: its own word, else the page's (a page it serves directly is on it). */
 export function recorderPort(served: Pick<LocalServer, 'port'>, page: Pick<Location, 'port' | 'protocol'>): number {
   return served.port ?? (Number(page.port) || (page.protocol === 'https:' ? 443 : 80));
+}
+
+/** The $100 tier's level: downloads. */
+const DOWNLOADS_ENT = 100;
+
+/** The membership for the person's AI: the switch for a member, one line for anyone else. */
+function membership(member: AiMember, reposition: () => void): HTMLElement {
+  const root = el('div', {});
+  const draw = (): void => {
+    const ent = plusEnt(), on = member.allowed;
+    root.replaceChildren(heading(t('Your membership')));
+    if (ent < PLUS_ENT) {
+      root.append(note(t('With Plus, your AI can also read the history of the liquidation levels, the trader groups, the +PnL positions and older trades. Log in with the Plus button first.')));
+      return;
+    }
+    root.append(
+      switchRow(t('Let my AI use my membership'), ent >= DOWNLOADS_ENT ? t('It can then read everything in Plus and download the data files to this computer.') : t('It can then read the history of the liquidation levels, the trader groups, the +PnL positions and older trades.'), on, value => { void member.set(value); }),
+      note(on && member.failed ? t('The recorder did not answer. Update and restart it, then reload this page.') : t('Your login stays in this browser. Your AI\'s access ends at most a day after this page was last open.')));
+  };
+  draw();
+  const stop = member.onChange(() => { if (!root.isConnected) { stop(); return; } const was = root.contains(document.activeElement); draw(); if (was) root.querySelector('input')?.focus(); reposition(); });
+  return root;
 }
 
 export function buildConnectAi(body: HTMLElement, ctx: ConnectAiContext): void {
@@ -85,6 +113,7 @@ export function buildConnectAi(body: HTMLElement, ctx: ConnectAiContext): void {
     prompt,
     el('div', { class: 'rl-copy-row' }, copy, ...(code === 'en' ? [] : [el('span', { class: 'rl-why', textContent: t('The prompt is in English, which every assistant reads, and asks for answers in your language ({language}).', { language: native }) })])),
     status,
+    ...(plusTiers() ? [membership(ctx.member, ctx.reposition)] : []),
     foldedSection(t('By hand'), ctx.reposition,
       note(t('In a terminal, the line for your app:')),
       apps,

@@ -248,5 +248,5 @@ test('the snapshot reads only the minutes it needs, and answers as a read of the
 
 test('the instructions say what the data is and how far to trust it', async () => {
   const text = mcpInstructions({ coin: 'BTC', keepMs: 7 * 24 * HOUR });
-  for (const words of ['read-only', 'get_coverage first', 'never added across venues', 'UTC']) assert.ok(text.includes(words), words);
+  for (const words of ['local recorder', 'get_coverage first', 'never added across venues', 'UTC']) assert.ok(text.includes(words), words);
 });

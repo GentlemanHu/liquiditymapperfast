@@ -4,7 +4,9 @@ import type { FlowMinutesFrame } from '../../shared/flow.ts';
 import { LIQUIDATION_COVERAGE, type Liquidation } from '../../shared/liquidations.ts';
 import type { Print } from '../../shared/prints.ts';
 import type { ValuedBook } from '../../shared/levels.ts';
+import { ANSWER_CHARS, AskError, MAX_BARS, MAX_EVENTS, MIN_ORDER_USD, TIMEFRAMES, choice, coins, count, fit, minuteTime, pct, refusal, secondTime, share, sig, timeOf, usd, type Args } from './mcp-ask.mts';
 import type { McpTool, McpToolResult } from './mcp.mts';
+import { DOWNLOAD_LEVEL, memberTools, PLUS_LEVEL, type Membership } from './member.mts';
 
 /**
  * The recorder's tools for AI apps (mcp.mts carries them): four questions an AI can ask about what this copy recorded, each answered from
@@ -14,17 +16,10 @@ import type { McpTool, McpToolResult } from './mcp.mts';
  * exchange), so the two agree; open interest is given per market with its own change, never added across venues (their readings begin
  * at different times, and a venue whose readings begin would read as positions opened).
  */
-export const ANSWER_CHARS = 8_192;
-/** The most bars a series answers; a longer window keeps its newest bars and says so. */
-export const MAX_BARS = 200;
-/** The most events one answer lists. */
-export const MAX_EVENTS = 50;
-/** The smallest large order a question may ask about: below it a week is hundreds of thousands of rows to sort on the recorder's thread. */
-export const MIN_ORDER_USD = 100_000;
 /** How many liquidations a question reads at most (the store's own limit for one answer): more than this and the totals say partial. */
 const LIQUIDATION_READ = 5_000;
 const MINUTE = 60_000, HOUR = 3_600_000;
-const TIMEFRAMES: Readonly<Record<string, number>> = { '1m': MINUTE, '5m': 5 * MINUTE, '15m': 15 * MINUTE, '30m': 30 * MINUTE, '1h': HOUR, '4h': 4 * HOUR, '1d': 24 * HOUR };
+export { ANSWER_CHARS, MAX_BARS, MAX_EVENTS, MIN_ORDER_USD };
 
 export interface McpMarket { id: string; kind: MarketKind }
 /** What the tools read, built inside the recorder (api.mts) from the closures its routes use; a test gives a fake. */
@@ -56,28 +51,10 @@ export interface McpData {
   liquidations(from: number, to: number, minUsd: number, limit: number): Promise<Liquidation[]>;
   prints(from: number, to: number, minUsd: number, limit: number): Promise<Print[]>;
   books(): ValuedBook[];
+  /** The membership a page connected (member.mts): its tools, and windows older than the copy keeps. */
+  member?: Pick<Membership, 'status' | 'call'>;
 }
 
-type Args = Record<string, unknown>;
-class AskError extends Error {}
-
-// ---- Numbers and times as an AI reads them -----------------------------------------------------------------------------------------
-
-const usd = (x: number): number => Math.round(x);
-const sig = (x: number, digits = 7): number => Number.isFinite(x) ? Number(x.toPrecision(digits)) : 0;
-const coins = (x: number): number => Number(x.toFixed(Math.abs(x) >= 1_000 ? 1 : 3));
-const pct = (x: number): number => Number(x.toFixed(2));
-const minuteTime = (t: number): string => `${new Date(t).toISOString().slice(0, 16)}Z`;
-const secondTime = (t: number): string => `${new Date(t).toISOString().slice(0, 19)}Z`;
-const share = (x: number): number => Number(Math.max(0, Math.min(1, x)).toFixed(2));
-
-/** A time an AI wrote: ISO 8601 (a date and time, or a date), or milliseconds since 1970. */
-function timeOf(value: unknown, name: string): number | null {
-  if (value === undefined || value === null || value === '') return null;
-  const t = typeof value === 'number' ? value : typeof value === 'string' ? (/^\d+$/.test(value.trim()) ? Number(value) : Date.parse(value)) : NaN;
-  if (!Number.isFinite(t) || t < 0) throw new AskError(`${name} must be an ISO 8601 time such as 2026-12-04T10:00Z, or milliseconds`);
-  return t;
-}
 /** The window asked: `from` and `to`, or `hours` back from `to` (from now), held to what the copy keeps. */
 function windowOf(args: Args, data: McpData, defaultHours: number): { from: number; to: number; clipped: boolean } {
   const now = data.now(), to = Math.min(timeOf(args.to, 'to') ?? now, now);
@@ -88,37 +65,6 @@ function windowOf(args: Args, data: McpData, defaultHours: number): { from: numb
   if (!(to > from)) throw new AskError('the window is empty: from must be before to, and within the last 7 days');
   return { from, to, clipped: from > asked };
 }
-function choice<T extends string>(value: unknown, name: string, options: readonly T[], fallback: T): T {
-  if (value === undefined || value === null || value === '') return fallback;
-  if (typeof value === 'string' && (options as readonly string[]).includes(value)) return value as T;
-  throw new AskError(`${name} must be one of ${options.join(', ')}`);
-}
-function count(value: unknown, name: string, fallback: number, max: number, min = 1): number {
-  if (value === undefined || value === null || value === '') return fallback;
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < min || n > max) throw new AskError(`${name} must be a whole number from ${min} to ${max}`);
-  return n;
-}
-
-/** The answer as JSON text within `ANSWER_CHARS`: rows of `trim` are dropped from its start (the oldest) until it fits, and the count is said. */
-function fit(answer: Record<string, unknown>, trim?: string): McpToolResult {
-  let text = JSON.stringify(answer);
-  const rows = trim ? answer[trim] : undefined;
-  if (text.length > ANSWER_CHARS && Array.isArray(rows)) {
-    let dropped = 0;
-    while (text.length > ANSWER_CHARS && rows.length > 1) {
-      const step = Math.max(1, Math.ceil(rows.length * (1 - ANSWER_CHARS / text.length)));
-      rows.splice(0, step); dropped += step;
-      text = JSON.stringify({ ...answer, [trim!]: rows, droppedOldest: dropped, note: `${dropped} older rows left out to keep the answer short: ask for a shorter window or a longer timeframe` });
-    }
-  }
-  return { text };
-}
-const refusal = (error: unknown): McpToolResult => {
-  if (error instanceof AskError) return { text: JSON.stringify({ error: error.message }), isError: true };
-  throw error;
-};
-
 // ---- What the copy records ---------------------------------------------------------------------------------------------------------
 
 interface Lane { id: string; kind: MarketKind }
@@ -151,6 +97,11 @@ function priceMarket(data: McpData): string | null {
   return markets.find(id => id.split(':')[0] === 'binance' && data.markets().some(m => m.id === id && m.kind === 'perp')) ?? markets[0] ?? null;
 }
 
+function membershipOf(member: Pick<Membership, 'status'>): Record<string, unknown> {
+  const { connected, level, until } = member.status();
+  return connected ? { connected, level: level >= DOWNLOAD_LEVEL ? 'Inner Circle' : level >= PLUS_LEVEL ? 'Plus' : 'none', until: until === null ? null : minuteTime(until) } : { connected };
+}
+
 function getCoverage(data: McpData): McpToolResult {
   const now = data.now(), day = now - 24 * HOUR, week = now - data.keepMs;
   const markets = data.markets().map(m => {
@@ -163,6 +114,7 @@ function getCoverage(data: McpData): McpToolResult {
     coin: data.coin, now: secondTime(now), keeps: `${data.keepMs / (24 * HOUR)} days`, recordingSince: firsts[0] ?? null,
     markets,
     openInterest: data.oiMarkets(),
+    ...(data.member ? { membership: membershipOf(data.member) } : {}),
     liquidationsFrom: Object.fromEntries(Object.entries(LIQUIDATION_COVERAGE).map(([venue, kind]) => [venue, kind === 'throttled' ? 'at most one per market a second, so counts run low' : 'all'])),
     notes: [
       'recorded24h and recorded7d: the share of minutes in which the market\'s trades were being received; a copy that started recently holds less.',
@@ -285,7 +237,7 @@ async function getSeries(data: McpData, args: Args): Promise<McpToolResult> {
   const to = win.to, cut = Math.ceil((to - from) / tfMs) > MAX_BARS;
   if (cut) from = (Math.ceil(to / tfMs) - MAX_BARS) * tfMs;
   const head: Record<string, unknown> = { metric, timeframe: tf, from: minuteTime(from), to: minuteTime(to),
-    ...(cut ? { note: `only the newest ${MAX_BARS} bars: ask for a longer timeframe to see further back` } : win.clipped ? { note: 'the window was cut to what this copy keeps (7 days)' } : {}) };
+    ...(cut ? { note: `only the newest ${MAX_BARS} bars: ask for a longer timeframe to see further back` } : win.clipped ? { note: `the window was cut to what this copy keeps (7 days)${data.member ? '; a connected Plus membership reads BTC further back' : ''}` } : {}) };
 
   if (metric === 'price') {
     const market = typeof args.market === 'string' && args.market ? args.market : priceMarket(data);
@@ -364,6 +316,18 @@ export function mcpTools(data: McpData): McpTool[] {
     try { return await run(args); } catch (error) { return refusal(error); }
   };
   const hours = dayOfHours(data);
+  /** The window, where it begins before what this copy keeps and the membership may answer for it: one that is connected, or all of it is older. */
+  const older = (args: Args): { from: number; to: number } | null => {
+    if (!data.member) return null;
+    try {
+      const now = data.now(), edge = now - data.keepMs, to = Math.min(timeOf(args.to, 'to') ?? now, now), asked = timeOf(args.from, 'from') ?? to - (Number(args.hours) > 0 ? Number(args.hours) : 24) * HOUR;
+      return asked < edge - HOUR && asked < to && (to <= edge || data.member.status().level >= PLUS_LEVEL) ? { from: asked, to } : null;
+    } catch { return null; }
+  };
+  const orOlder = (name: string, run: (args: Args) => McpToolResult | Promise<McpToolResult>): Pick<McpTool, 'run' | 'lane'> => ({
+    lane: args => older(args) ? 'members' : 'recorder',
+    run: guarded(args => { const win = older(args); return win ? data.member!.call(name, { ...args, ...win }, PLUS_LEVEL) : run(args); }),
+  });
   return [
     { name: 'get_coverage', title: 'What this copy has recorded',
       description: 'Which markets this local copy records, since when, whether each is live now, and the share of the last day and week it recorded. Call this first: a copy that started recently holds little.',
@@ -374,16 +338,16 @@ export function mcpTools(data: McpData): McpTool[] {
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       run: guarded(() => getSnapshot(data, hours)) },
     { name: 'get_series', title: 'A time series',
-      description: 'Bars over a window: price (candles), taker_flow (spot and perpetual market buys and sells in USD, with a running delta and the bars recorded for less than 90 % of their time), open_interest (coins per perpetual) or liquidations (longs and shorts closed, USD). At most 200 bars.',
+      description: 'Bars over a window: price (candles), taker_flow (spot and perpetual market buys and sells in USD, with a running delta and the bars recorded for less than 90 % of their time), open_interest (coins per perpetual) or liquidations (longs and shorts closed, USD). At most 200 bars. This copy holds 7 days; for Plus members BTC reaches back to November 2026 (all but open_interest, at most 31 days a question).',
       inputSchema: { type: 'object', properties: {
         metric: { type: 'string', enum: ['price', 'taker_flow', 'open_interest', 'liquidations'], description: 'Default price.' },
         timeframe: { type: 'string', enum: Object.keys(TIMEFRAMES), description: 'Bar length. Default 1h.' },
         ...windowProps,
         market: { type: 'string', description: 'For price only: a market id from get_coverage that has candles. Default the most traded perpetual.' },
       }, additionalProperties: false },
-      run: guarded(args => getSeries(data, args)) },
+      ...orOlder('get_series', args => getSeries(data, args)) },
     { name: 'find_events', title: 'The largest liquidations or market orders',
-      description: 'The largest single liquidations or market orders in a window, with time, market, side, USD and price. A market order here is one taker order rebuilt from its fills.',
+      description: 'The largest single liquidations or market orders in a window, with time, market, side, USD and price. A market order here is one taker order rebuilt from its fills. Plus members can ask about BTC further back than 7 days.',
       inputSchema: { type: 'object', properties: {
         kind: { type: 'string', enum: ['liquidations', 'large_orders'], description: 'Default liquidations.' },
         ...windowProps,
@@ -391,17 +355,19 @@ export function mcpTools(data: McpData): McpTool[] {
         limit: { type: 'integer', minimum: 1, maximum: MAX_EVENTS, description: 'How many. Default 20.' },
         sort: { type: 'string', enum: ['size', 'time'], description: 'Default size, largest first.' },
       }, additionalProperties: false },
-      run: guarded(args => findEvents(data, args)) },
+      ...orOlder('find_events', args => findEvents(data, args)) },
+    ...(data.member ? memberTools(data.member) : []),
   ];
 }
 
 /** What an AI should know before its first call (sent once, with the server's description). */
-export function mcpInstructions(data: Pick<McpData, 'coin' | 'keepMs'>): string {
+export function mcpInstructions(data: Pick<McpData, 'coin' | 'keepMs' | 'member'>): string {
   return [
-    `LiquidityMapperFast's local recorder, read-only: ${data.coin} from many exchanges, recorded on this computer and kept ${data.keepMs / (24 * HOUR)} days.`,
+    `LiquidityMapperFast's local recorder: ${data.coin} from many exchanges, recorded on this computer and kept ${data.keepMs / (24 * HOUR)} days.`,
     'Call get_coverage first: a copy that started recently holds less, and a window should be read with how much of it was recorded.',
     'Times are UTC. Taker flow is market orders in USD (bought minus sold), rebuilt from trades and added up over one spot and one perpetual market per exchange, as the page\'s ALL VENUES lines are.',
     'Open interest is per perpetual in coins, never added across venues here. Liquidations come only from Binance (at most one a second per market, so its counts run low), Bybit, OKX and Deribit.',
     'Book figures are the resting orders on the map now. The page itself (Range tool, footprint, profiles) shows more than these tools.',
+    ...(data.member ? ['Tools that begin "Plus members" or "Inner Circle members" read the site\'s servers with the membership the person connected on their local page; where none is connected they say so, and the other tools need none. Nothing here changes the page or the recording; download_data writes CSV files to one folder on this computer.'] : []),
   ].join(' ');
 }

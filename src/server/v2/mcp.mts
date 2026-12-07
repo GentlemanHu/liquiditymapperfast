@@ -2,9 +2,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { hostnameOf } from '../request-guard.mts';
 
 /**
- * The recorder's door for AI apps (the Model Context Protocol), read-only: an app on this computer (Claude Code, Codex, Gemini CLI,
- * Cursor, VS Code, ...) adds `http://127.0.0.1:8787/mcp` and asks the tools of mcp-tools.mts what the recording holds. Nothing it says
- * changes anything, and nothing is kept between requests.
+ * The recorder's door for AI apps (the Model Context Protocol), an app on this computer (Claude Code, Codex, Gemini CLI,
+ * Cursor, VS Code, ...) adds `http://127.0.0.1:8787/mcp` and asks the tools of mcp-tools.mts what the recording holds, and a member's app
+ * the tools of member.mts. Nothing it says changes the page or the recording; the one thing a tool writes is a member's download, in its folder.
  *
  * One endpoint answers two eras of the protocol, since the apps people have speak one or the other (probed 2026-12-04, Research_Findings.md):
  * the stateless revision `2026-07-28`, where every request says its version in `_meta` and the client first asks `server/discover`, and
@@ -14,8 +14,9 @@ import { hostnameOf } from '../request-guard.mts';
  *
  * Who may ask: a program on this computer. The request must come in over the loopback interface with a loopback Host and no proxy's
  * forwarding headers; a browser's Origin, when there is one, must be this server itself, and a page on another site (`Sec-Fetch-Site`)
- * is refused. Answers are JSON (never a stream), a body is at most `MCP_BODY_BYTES`, and tool calls run one at a time, a few waiting,
- * at most `MCP_CALLS_PER_MINUTE`: the recorder has one thread, and an AI's loop must never hold the recording.
+ * is refused. Answers are JSON (never a stream), a body is at most `MCP_BODY_BYTES`, and tool calls run one at a time in each lane (the
+ * recorder's own, and the members', whose answers wait for a server far away), a few waiting, at most `MCP_CALLS_PER_MINUTE`: the recorder
+ * has one thread, and an AI's loop must never hold the recording.
  */
 export const MCP_PATH = '/mcp';
 export const MODERN_VERSIONS: readonly string[] = ['2026-07-28'];
@@ -33,9 +34,15 @@ const PARSE_ERROR = -32700, INVALID_REQUEST = -32600, METHOD_NOT_FOUND = -32601,
 const HEADER_MISMATCH = -32020, UNSUPPORTED_VERSION = -32022;
 
 export interface McpToolResult { text: string; isError?: boolean }
+export type McpLane = 'recorder' | 'members' | 'none';
+export interface McpAnnotations { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean }
 export interface McpTool {
   name: string; title: string; description: string;
   inputSchema: Record<string, unknown>;
+  /** Whose turn a call waits for ('recorder' by default; 'none' waits for nobody's). */
+  lane?: McpLane | ((args: Record<string, unknown>) => McpLane);
+  /** What an app may tell its person about the tool; by default that it reads this recorder and changes nothing. */
+  annotations?: McpAnnotations;
   run(args: Record<string, unknown>): McpToolResult | Promise<McpToolResult>;
 }
 export interface McpServerInfo { name: string; title: string; version: string }
@@ -116,15 +123,12 @@ export type McpRoute = ((req: IncomingMessage, res: ServerResponse) => void) & {
 export function mcpServer({ info, instructions, tools, log = line => console.log(line), now = Date.now }: McpOptions): McpRoute {
   const refused = refusalLog(log, now);
   const byName = new Map(tools.map(tool => [tool.name, tool]));
-  const listed = tools.map(({ name, title, description, inputSchema }) => ({ name, title, description, inputSchema,
-    annotations: { title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } }));
+  const listed = tools.map(({ name, title, description, inputSchema, annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } }) => ({ name, title, description, inputSchema, annotations: { title, ...annotations } }));
   const discover = { resultType: 'complete', supportedVersions: [...MODERN_VERSIONS, ...LEGACY_VERSIONS], capabilities: { tools: {} },
     _meta: { [SERVER_INFO_KEY]: info }, instructions, ttlMs: LIST_TTL_MS, cacheScope: 'public' };
-  // The calls of the last minute, and the turn: one call runs, at most MCP_QUEUE wait.
+  // The calls of the last minute, and each lane's turn: one call runs, at most MCP_QUEUE wait.
   const recent: number[] = [];
-  let running = false;
-  const waiting: (() => void)[] = [];
-  const release = (): void => { const next = waiting.shift(); if (next) next(); else running = false; };
+  const turns = { recorder: { running: false, waiting: [] as (() => void)[] }, members: { running: false, waiting: [] as (() => void)[] } };
 
   const call = async (params: Json): Promise<{ error: { code: number; message: string } } | { result: Json }> => {
     const name = params.name, args = params.arguments ?? {};
@@ -139,13 +143,14 @@ export function mcpServer({ info, instructions, tools, log = line => console.log
       log(`mcp: ${tool.name} refused, ${MCP_CALLS_PER_MINUTE} calls in the last minute`);
       return answer(JSON.stringify({ status: 'rate_limited', error: `at most ${MCP_CALLS_PER_MINUTE} calls a minute; try again in ${wait} s`, retryAfterSeconds: wait }), true);
     }
-    if (running) {
-      if (waiting.length >= MCP_QUEUE) {
+    const lane = typeof tool.lane === 'function' ? tool.lane(args) : tool.lane ?? 'recorder', turn = lane === 'none' ? null : turns[lane];
+    if (turn?.running) {
+      if (turn.waiting.length >= MCP_QUEUE) {
         log(`mcp: ${tool.name} refused, busy`);
         return answer(JSON.stringify({ status: 'busy', error: 'the recorder is answering other calls; try again in a second', retryAfterSeconds: 1 }), true);
       }
-      await new Promise<void>(resolve => waiting.push(resolve));
-    } else running = true;
+      await new Promise<void>(resolve => turn.waiting.push(resolve));
+    } else if (turn) turn.running = true;
     recent.push(t);
     const started = performance.now();
     try {
@@ -155,7 +160,7 @@ export function mcpServer({ info, instructions, tools, log = line => console.log
     } catch (error) {
       log(`mcp: ${tool.name} failed: ${error instanceof Error ? error.message : String(error)}`);
       return answer(JSON.stringify({ error: 'internal error in the recorder; the call can be tried again' }), true);
-    } finally { release(); }
+    } finally { if (turn) { const next = turn.waiting.shift(); if (next) next(); else turn.running = false; } }
   };
 
   const respond = async (req: IncomingMessage, res: ServerResponse, message: unknown): Promise<void> => {

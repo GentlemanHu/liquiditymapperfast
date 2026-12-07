@@ -47,6 +47,7 @@ import type { BookConnector, Market } from '../../shared/connector.ts';
 import { FLOW_STORE_MS } from '../../shared/flow.ts';
 import { MCP_PATH, mcpServer } from './mcp.mts';
 import { mcpInstructions, mcpTools, type McpData } from './mcp-tools.mts';
+import { MEMBER_PATH, Membership } from './member.mts';
 import { BAR_SLICE_MS, LIQUIDATION_SLICE_MS, ORDER_SLICE_MS, largestPaced, readPaced } from './paced-read.mts';
 import { largestPrints } from '../../shared/prints.ts';
 import { largestLiquidations } from '../../shared/liquidations.ts';
@@ -54,7 +55,7 @@ import { largestLiquidations } from '../../shared/liquidations.ts';
 type App = ReturnType<typeof createLocalServer>;
 /** `oiSampling`: read the open interest of the venues the feed manager does not (oi-sampler.mts); a live server only, never a test. */
 /** `fullDepthMake`: how the full-depth owner makes its connector (full-depth.mts; tests give a fake that opens no socket). */
-/** `mcp`: serve the read-only door for AI apps at `/mcp` (mcp.mts); on unless `HLM_MCP=0`. */
+/** `mcp`: serve the door for AI apps at `/mcp` (mcp.mts); on unless `HLM_MCP=0`. */
 export interface V2Options { dataDir: string; liveMs?: number; persist?: boolean; heartbeatMs?: number; oiSampling?: boolean; priceHistoryGet?: Fetcher; fullDepthMake?: (market: Market) => BookConnector; mcp?: boolean }
 export interface V2Handle {
   recorder: DepthRecorder; footprint: FootprintRecorder; prints: PrintStream; liquidations: LiquidationStream; flow: FlowRecorder; absorption: AbsorptionRecorder; extra: ExtraVenues; close(): void; handle(req: IncomingMessage, res: ServerResponse): boolean;
@@ -1100,6 +1101,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
    * kept for a minute and asked for one reading a market (it read each market's whole day of bars at every coverage and snapshot answer).
    * A long window is read a slice at a time (paced-read.mts).
    */
+  const member = mcp ? new Membership({ port: () => { const at = app.server.address(); return at !== null && typeof at === 'object' ? at.port : null; } }) : null;
   let oiMarketsHeld: { at: number; ids: string[] } | null = null;
   const sampleAt = (s: { observationTimestamp?: unknown; sourceTimestamp?: unknown; receivedAt?: unknown }): number => Number(s.observationTimestamp ?? s.sourceTimestamp ?? s.receivedAt);
   const holdsOi = (id: string, from: number, to: number): boolean =>
@@ -1143,6 +1145,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       return largestPaced(from, to, ORDER_SLICE_MS, cap, (a, b, floor) => prints.query(a, b, Math.max(min, floor), cap), largestPrints);
     },
     books: () => liveBooks(Date.now()),
+    ...(member ? { member } : {}),
   };
   const mcpRoute = mcp ? mcpServer({ info: { name: 'liquiditymapper', title: 'LiquidityMapperFast (local recorder)', version: '1.0.0' }, instructions: mcpInstructions(mcpData), tools: mcpTools(mcpData) }) : null;
 
@@ -1165,6 +1168,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       try {
         if (req.method === 'POST' && url.pathname === '/api/v2/venues') { venuesSet(req, res); return true; }
         if (url.pathname === MCP_PATH && mcpRoute) { mcpRoute(req, res); return true; }
+        if (url.pathname === MEMBER_PATH && member) { member.route(req, res); return true; }
         // The door's path, and the port the request came in on: the recorder's own, even for a page that came through a development proxy.
         if (req.method === 'GET' && url.pathname === '/api/health') { sendJson(res, healthOf(req, mcpRoute !== null)); return true; }
         if (req.method !== 'GET') return false;
@@ -1209,7 +1213,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       clearInterval(loop); clearTimeout(jobs); lane.close(); syncFar([]); fullDepth.close(); oiSampler?.close(); coins?.close(); (app.server as Server).off('upgrade', onUpgrade);
       for (const client of wss.clients) client.terminate();
       // Each part gets its turn even when one of them fails, so what can still be written is (the open minutes and the open orders are written here).
-      for (const part of [() => takeOrders(true), () => recorder.flush(), () => store?.close(), () => lsStore?.close(), () => footprint.close(), () => coverage.close(), () => prints.close(), () => liquidations.close(), () => flow.close(), () => absorption.close(), () => flowSources.close(), () => extra.close()]) {
+      for (const part of [() => takeOrders(true), () => recorder.flush(), () => store?.close(), () => lsStore?.close(), () => footprint.close(), () => coverage.close(), () => prints.close(), () => liquidations.close(), () => flow.close(), () => absorption.close(), () => flowSources.close(), () => extra.close(), () => member?.close()]) {
         try { part(); } catch (error) { console.error('v2 shutdown:', error); }
       }
       slow.note('closed');

@@ -1,4 +1,6 @@
 import { resolveConfiguredUrl, resolveLoopbackUrl } from './env-url.ts';
+import { RECORDED_COINS } from './recorded-coins.ts';
+export { RECORDED_COINS } from './recorded-coins.ts';
 
 /** Default public history base (overridable at build time via `VITE_HISTORY_BASE`, or `''`/`off` for exchange-only builds). */
 export const DEFAULT_HISTORY_BASE = 'https://history.liquiditymapper.com/v1';
@@ -14,12 +16,6 @@ export const HISTORY_BASE = resolveConfiguredUrl(
   { stripTrailingSlash: true },
 );
 
-/**
- * The coins the service records (its folders are named by them, in lower case): BTC with its books and trade side, the others their trade
- * side only (flow, liquidations, open interest, large trades). The same list as hlm-history's `alt_coins` (config/hlm-history.production.json),
- * the twenty most traded after BTC when it was set (2026-11-02).
- */
-export const RECORDED_COINS: readonly string[] = ['BTC', 'ETH', 'SOL', 'ZEC', 'HYPE', 'PEPE', 'XRP', 'NEAR', 'TRUMP', 'XPL', 'LIT', 'UNI', 'DOGE', 'BNB', 'PUMP', 'AAVE', 'ENA', 'LINK', 'WLD', 'TRX', 'SUI'];
 /**
  * Whether the public address serves the other coins' folders: the tunnel's route passes every coin's folder since 2026-11-02
  * (hlm-history docs/DEPLOY.md). `false` sends the other coins back to a local stand-in only.

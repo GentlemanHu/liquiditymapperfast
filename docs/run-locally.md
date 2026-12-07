@@ -81,7 +81,7 @@ They live in the browser, for each address, so your copy starts with the page's 
 
 ## Connect your AI app
 
-The recorder has a read-only door for AI apps on your computer, an MCP server at `http://127.0.0.1:8787/mcp` (Streamable HTTP, no
+The recorder has a door for AI apps on your computer, an MCP server at `http://127.0.0.1:8787/mcp` (Streamable HTTP, no
 login). An app such as Claude Code, Codex or Gemini CLI can then read what your copy recorded and answer your questions about the market:
 what it covers and since when (`get_coverage`, the one to call first), the market now (`get_market_snapshot`), bars over the last week
 (`get_series`: price, taker flow, open interest per venue, liquidations) and the largest liquidations and market orders (`find_events`).
@@ -99,7 +99,7 @@ agy mcp add liquiditymapper http://127.0.0.1:8787/mcp
 In an editor (VS Code, Cursor and others), add a server reached over HTTP with that name and address in its MCP settings, beside the
 servers already there. Most apps load a new server only in a new session. On another port, put that port in the address.
 
-- **It only reads**, and it answers programs on this computer only. A request from a web page on another site, from another computer or
+- **Nothing an app asks changes the recorder or the page**, and it answers programs on this computer only. A request from a web page on another site, from another computer or
   through a proxy is refused, and the recorder's window says why (once a minute for each reason). An app in WSL, a container or a virtual
   machine does not reach a recorder that runs outside it.
 - **`/api/health` says `"mcp":"/mcp"`** while the door is open. A recorder started before its last update has none: stop it and start it
@@ -107,6 +107,21 @@ servers already there. Most apps load a new server only in a new session. On ano
 - **One question at a time**: tool calls run one at a time (a few wait, more are told to try again in a second), at most 120 a minute,
   and each is one line in the recorder's window. A long window is read a few minutes or hours at a time, with the recording let in
   between.
+
+### With a membership
+
+Members can let their AI use the membership: on your copy, log in with the **Plus** button, then switch on **Let my AI use my membership** in
+the Connect AI panel.
+
+- **Plus**: the liquidation levels, stops and take profits back to March 2026, for everyone, traders in profit or traders at a loss
+  (`get_levels`, `get_levels_history`); the positions traders opened (`get_trader_positions`); Bitcoin's volume by price
+  (`get_volume_by_price`); and `get_series` and `find_events` back to November 2026. Short answers, not files.
+- **Inner Circle**: also the data files (`download_data`, `get_download`, `cancel_download`), as gzipped CSV, one a day, in
+  `LiquidityMapperData` in your home folder (`HLM_DOWNLOADS` names another). A download stops where less than 5 GB is left on the disk.
+
+Your login stays in the browser. The page hands the recorder a pass that lasts a day and renews it while it is open; the recorder keeps it in
+memory only and never gives it to the AI. Switch it off and the recorder forgets it. While it is on, any AI app connected to the recorder
+can use it.
 
 ## Without a window
 
@@ -136,6 +151,6 @@ programs on your system (Task Scheduler on Windows, launchd on macOS, a systemd 
 ## What it does and does not do
 
 The server reads the exchanges' public feeds from your computer and writes what it records into `data/runtime/` in its folder. It
-answers only this computer (127.0.0.1), and AI apps on it can read the recording through its read-only door (above). It places no orders
+answers only this computer (127.0.0.1), and AI apps on it can read the recording through its door (above). It places no orders
 and needs no account or API key. The page it serves works as the website's does: it reads the exchanges and, only to read,
 liquiditymapper.com's liquidation levels and history.

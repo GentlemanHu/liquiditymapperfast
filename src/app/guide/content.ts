@@ -643,6 +643,7 @@ export const SECTIONS: readonly Section[] = [
         '**It only reads.** Nothing an app asks changes the recorder, the page or your settings, and the door answers only programs on this computer.',
         '**Keep the recorder running**: the app reads it while its window is open. An app in WSL, a container or a virtual machine does not reach a recorder that runs outside it.',
         '**No door?** A recorder started before its last update has none: stop it with [[Ctrl]] + [[C]] in its window and start it again with `npm run live`.',
+        '**With a membership**, log in with the **Plus** button on your copy and switch on **Let my AI use my membership** in this panel. Your AI can then read the history of the liquidation levels, the trader groups, the +PnL positions and Bitcoin\'s older trades; in Inner Circle it can also download the data files, into one folder on your computer. Your login stays in your browser, and the access ends when you switch it off, or at most a day after the page was last open.',
       ] },
     ],
   },

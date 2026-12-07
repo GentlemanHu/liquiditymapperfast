@@ -110,6 +110,7 @@ import { useBinanceRoutes } from '../shared/binance-routes.ts';
 import { ServedBy, fileHost } from './served.ts';
 import { RunLocalButton } from './run-local/button.ts';
 import { ConnectAiButton } from './ai-connect/button.ts';
+import { AiMember } from './ai-connect/member.ts';
 import { StatusLeads } from './status-leads.ts';
 
 /** The JSON a response holds, or null (a file host's page, an error, another kind of body). */
@@ -218,7 +219,10 @@ async function main(): Promise<void> {
   // beside it: let an AI app on the computer read that recorder (on the website its panel leads to Run locally). Both words fit, or the marks.
   const served = new ServedBy();
   const runLocal = new RunLocalButton(() => served.now(), anchor => toolbar.openBackup(anchor));
-  const connectAi = new ConnectAiButton(() => served.now(), () => { void runLocal.open(); });
+  const aiMember = new AiMember(plus());
+  const connectAi = new ConnectAiButton(() => served.now(), () => { void runLocal.open(); }, aiMember);
+  // A person's AI may use their membership on their own copy (ai-connect/member.ts), if they said so.
+  if (plusTiers()) void served.now().then(s => { if (s.local && s.mcp !== null) aiMember.start(plus()); });
   new StatusLeads(statusbar, [runLocal.root, connectAi.root]);
   toolbar.hostStatusControls(statusbar.controls, statusbar.notices, [runLocal.root, connectAi.root]);
   toolbar.setCollapsed(store.state.barCollapsed);
