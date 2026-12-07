@@ -396,7 +396,7 @@ test('an unauthenticated 403 plus_required on an unpaired origin never invalidat
     const day = Date.UTC(2026, 10, 1);
     const now = Date.UTC(2026, 10, 21, 12);
     const origLoc = (globalThis as { location?: unknown }).location;
-    (globalThis as { location?: { search: string } }).location = { search: '?levels=http://127.0.0.1:8790/v1/btc/liquidations.json' };
+    (globalThis as { location?: { search: string; hostname: string } }).location = { hostname: '127.0.0.1', search: '?levels=http://127.0.0.1:8790/v1/btc/liquidations.json' };
     try {
       const hist = new LiqHistory(undefined, { freeFrom, ...access });
       for (let i = 0; i < 3; i++) { hist.ensure(day, day + HOUR, now, () => {}); await tick(); await tick(); }
