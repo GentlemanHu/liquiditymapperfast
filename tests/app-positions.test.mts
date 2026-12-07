@@ -1041,7 +1041,7 @@ test('one hit test for hover and click: half-open at the 6-hour boundaries, toda
   const pane = fs.readFileSync('src/app/panes/positions-pane.ts', 'utf8');
   // One list for both: the click reads the bars the last paint gave the hover.
   assert.match(pane, /const bars = days\.flatMap\(d => d\.bars\), scale = countScale\(bars, v\.t0, v\.t1\);\s+this\.#bars = bars;/);
-  assert.match(pane, /hovered = hv && hv\.source === 'positions' \? blockAt\(bars, hv\.t, now\)/);
+  assert.match(pane, /under = hv && hv\.source === 'positions' \? blockAt\(bars, hv\.t, now\)/);
   // And the pointer read as the hover reads it (TimePane's pointermove): nothing left of the plot, the plot's right edge over the axis.
   assert.match(pane, /const hit = x < 0 \? null : blockAt\(this\.#bars, this\.view\.tOf\(Math\.min\(x, this\.plotW\), this\.plotW\), pageNow\(\)\)/);
   const lower = fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8');
