@@ -1018,7 +1018,7 @@ async function main(): Promise<void> {
   // Joining saves the layout: joined while every pane was still open, it fitted them all into the column and saved each at its least height.
   if (positions && positionsPane) {
     positionsPane.root.hidden = !positions.shown;
-    arrange.addStrip({ id: 'positions', root: positionsPane.root, height: 90, min: 76, head: positionsPane.header, closeLabel: t('Switch off +PnL positions') }, arrange.asked('positions') ? null : 'heat');
+    arrange.addStrip({ id: 'positions', root: positionsPane.root, height: isCoarse() ? 100 : 90 /* a finger's taller header leaves the table room for its headings */, min: 76, head: positionsPane.header, closeLabel: t('Switch off +PnL positions') }, arrange.asked('positions') ? null : 'heat');
     positionsJoined = true;
     layout();
   }

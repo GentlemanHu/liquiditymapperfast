@@ -50,6 +50,8 @@ export class PositionsPane extends TimePane {
   /** Where the table was last drawn (a click on any of it, its lines too, is not one on the blocks under it), and when a finger last tapped a row. */
   #place: TablePlace | null = null;
   #tappedAt = -Infinity;
+  /** The page's reading as a finger's tap on a row found it: another (a tap on the map, or on another pane) lets the row go. */
+  #tapHover: Store['state']['hover'] | undefined;
   readonly #title = el('strong', { class: 'pos-title' });
   readonly #legend = el('span', { class: 'readout pos-legend' });
   readonly #seg = el('span', { class: 'pos-groups' });
@@ -112,7 +114,7 @@ export class PositionsPane extends TimePane {
   /** A finger on Longs or Shorts lights that side until a tap elsewhere, as pointing at it does. */
   protected override claimTap(p: { x: number; y: number }): boolean {
     const on = this.#table.tap(p);
-    if (on) { this.#tappedAt = performance.now(); this.invalidate(); }
+    if (on) { this.#tappedAt = performance.now(); this.#tapHover = this.store.state.hover; this.invalidate(); }
     return on;
   }
   protected override ownsPoint(x: number): boolean {
@@ -152,6 +154,8 @@ export class PositionsPane extends TimePane {
     const pos = this.positions, prefs = pos.prefs.value;
     this.#header(prefs.group);
     this.#table.clear(); this.#place = null;
+    if (!prefs.table) this.#table.release(); // a row a finger lit goes with the table
+    if (this.#tapHover !== undefined && this.#tapHover !== this.store.state.hover) { this.#tapHover = undefined; this.#table.release(); }
     if (this.#tableBox.checked !== prefs.table) this.#tableBox.checked = prefs.table;
     this.#bars = [];
     const noLink = pos.absent !== 'locked' && pos.source.load() !== 'refused';
