@@ -20,6 +20,8 @@ import { PLUS_NAME, pressPlus } from './plus/panel.ts';
 import { plus } from './plus/pass.ts';
 import { FREE_DAYS, plusPlaced, plusTiers } from './plus/config.ts';
 import { plusLit } from './plus/tiers.ts';
+import { mayDownload } from './data/access.ts';
+import type { SetId } from './data/csv.ts';
 import { HELP, helpButton, setTourStarter, showGuide, showTour, type HelpId } from './help.ts';
 import { openVenueDialog } from './venue-dialog.ts';
 import type { VenueControl } from './source.ts';
@@ -357,6 +359,8 @@ export class Toolbar {
   #tapeView = el('button', { type: 'button', class: 'tape-view-btn', hidden: true, onclick: () => this.store.set({ phoneTape: this.store.state.phoneTape === 'chart' ? 'list' : 'chart' }) });
   /** The list of keyboard shortcuts (also the ? key); on the status bar, so a phone, which has no keyboard, does not show it. */
   #keys = el('button', { type: 'button', class: 'keys-btn', textContent: t('Keys'), tip: t('Keyboard shortcuts (?)'), onclick: () => this.openShortcuts() });
+  /** The data downloads (data/panel.ts), for the membership that has them (data/access.ts). */
+  #data = el('button', { type: 'button', class: 'data-btn', textContent: t('Data'), tip: t('Download the recorded data'), hidden: !mayDownload(), onclick: () => this.openData() });
   /** The browser tab's switches (tab-title.ts): the price in its title, the candle under way as its icon. The status bar's key opens them; the Settings sheet holds them as rows. */
   #tab = el('button', { type: 'button', class: 'tab-btn', textContent: t('Tab'), tip: t('The browser tab: the price in its title and the candle under way as its icon.'), onclick: () => this.#openTab() });
   #tabPrice = el('input', { type: 'checkbox' });
@@ -464,6 +468,7 @@ export class Toolbar {
     let wasOn = plusLit();
     const lit = (): void => {
       this.#plus.classList.toggle('on', plusLit());
+      const off = !mayDownload(); if (this.#data.hidden !== off) this.#data.hidden = off;
       const on = this.#plus.classList.contains('on');
       if (on !== wasOn) { wasOn = on; if (this.#liqLevelPanel && this.#open?.panel === this.#liqLevelPanel) this.refreshOpenPanel(); }
     };
@@ -785,6 +790,11 @@ export class Toolbar {
     const panel = openPanel(anchor, { title: t('Back up and restore'), width: 420, align: 'right' }, build);
   }
 
+  /** The Data window: from its button, or a pane's own at that pane's set. Its anchor is the status bar's button, or the Plus button for someone looking at the samples. */
+  openData(set?: SetId, from?: HTMLElement): void {
+    const anchor = from ?? (this.#data.isConnected && !this.#data.hidden ? this.#data : this.#plus);
+    void lazy(() => import('./data/panel.ts')).then(m => m?.openData(anchor, set));
+  }
   /** The list of keyboard shortcuts, made from the table itself so the two cannot disagree (the status bar's Keys button, and ?). */
   openShortcuts(): void {
     if (!this.#keys.isConnected) return;
@@ -901,7 +911,7 @@ export class Toolbar {
       if (inCorner) { this.#mapTools.replaceChildren(this.#layoutCorner, this.#goto, this.#rangeCorner, ...(this.#drawCorner ? [this.#drawCorner] : []), this.#recenter, this.#mapMax); this.#mapHost!.prepend(this.#mapTools); }
       const host = this.#statusHost;
       // With a status bar the connection state and the language and theme buttons live there.
-      host?.replaceChildren(this.#keys, this.#tab, this.#zone, this.#units, this.#language, this.#theme);
+      host?.replaceChildren(this.#data, this.#keys, this.#tab, this.#zone, this.#units, this.#language, this.#theme);
       // A console of decks, each a framed group of what belongs together, at most two rows tall, wrapping as whole decks (Karl,
       // 2026-10-16: one wrapping row read as a jumble). The venues are switched from the Venues button, not listed as chips.
       setTip(this.#venuesButton!, t('Venues: switch each exchange on or off for the map, the book and the flow column, or choose which ones feed the page'));

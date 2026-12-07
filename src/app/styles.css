@@ -300,17 +300,21 @@ html[data-layout="desktop"] .side-head > .pane-tools { position: static; flex: n
 /* The break after the first line (zero high, so the two gaps around it set the first line off from the controls): what the first line does not take starts the next one. */
 html[data-layout="desktop"] .side-head > .side-break { display: block; order: 3; flex: 1 0 100%; height: 0; }
 html[data-layout="desktop"] .side-head > :not(.grip, strong, button.help, .pane-tools, .side-break) { order: 4; }
-html[data-layout] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add) { position: relative; width: 20px; height: 20px; min-height: 0; padding: 0; font-size: 0; line-height: 0; color: var(--muted); }
+html[data-layout] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data) { position: relative; width: 20px; height: 20px; min-height: 0; padding: 0; font-size: 0; line-height: 0; color: var(--muted); }
 html[data-layout] .pane-head .pane-x { --cross: 9px; }
-html[data-layout] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add):hover { color: var(--text); }
+html[data-layout] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data):hover { color: var(--text); }
 /* A pane's Range button (range/tool.ts paneButton) before its menu: the dashed box the map's Select wears; lit in the accent while armed from it or showing its summary. */
-html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-range) { padding-right: 76px; }
-html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-max) { padding-right: 76px; }
-html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-range):has(> .pane-tools > .pane-max) { padding-right: 98px; }
+html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-range) { padding-right: calc(76px + var(--data-room, 0px)); }
+html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-max) { padding-right: calc(76px + var(--data-room, 0px)); }
+html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-range):has(> .pane-tools > .pane-max) { padding-right: calc(98px + var(--data-room, 0px)); }
 /* A pane's plus for the page's own item (layout.ts #mover: a Depth pane's "Add a Depth panel"), before its menu: one button more of room while it shows. */
-html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])) { padding-right: 76px; }
-html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])):has(> .pane-tools > :is(.pane-range, .pane-max)) { padding-right: 98px; }
-html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])):has(> .pane-tools > .pane-range):has(> .pane-tools > .pane-max) { padding-right: 120px; }
+html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])) { padding-right: calc(76px + var(--data-room, 0px)); }
+html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])):has(> .pane-tools > :is(.pane-range, .pane-max)) { padding-right: calc(98px + var(--data-room, 0px)); }
+html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])):has(> .pane-tools > .pane-range):has(> .pane-tools > .pane-max) { padding-right: calc(120px + var(--data-room, 0px)); }
+/* A pane's download button (layout.ts paneData), before its menu: the header keeps room for it while it shows. */
+html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-data:not([hidden])) { --data-room: 22px; }
+.pane-data[hidden] { display: none; }
+.pane-data::before { content: ""; position: absolute; inset: 0; margin: auto; width: 13px; height: 13px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12M7 10.5l5 5 5-5M4 20.5h16'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12M7 10.5l5 5 5-5M4 20.5h16'/%3E%3C/svg%3E") center / contain no-repeat; }
 .pane-add[hidden] { display: none; }
 .pane-add::before { content: ""; position: absolute; inset: 0; margin: auto; width: 13px; height: 13px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat; }
 .pane-range::before { content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; background: currentColor;
@@ -367,17 +371,18 @@ body.pane-dragging, body.pane-dragging * { cursor: grabbing !important; user-sel
 html[data-bar="compact"] .toast { bottom: 76px; }
 @media (pointer: coarse) {
   main { --rail-w: 30px; }
-  html[data-layout="desktop"] .pane-head.has-tools { padding-right: 76px; }
-  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-range) { padding-right: 108px; }
-  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-max) { padding-right: 108px; }
-  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-range):has(> .pane-tools > .pane-max) { padding-right: 140px; }
-  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])) { padding-right: 108px; }
-  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])):has(> .pane-tools > :is(.pane-range, .pane-max)) { padding-right: 140px; }
-  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])):has(> .pane-tools > .pane-range):has(> .pane-tools > .pane-max) { padding-right: 172px; }
-  html[data-layout] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add) { width: 30px; height: 30px; }
+  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-data:not([hidden])) { --data-room: 32px; }
+  html[data-layout="desktop"] .pane-head.has-tools { padding-right: calc(76px + var(--data-room, 0px)); }
+  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-range) { padding-right: calc(108px + var(--data-room, 0px)); }
+  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-max) { padding-right: calc(108px + var(--data-room, 0px)); }
+  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-range):has(> .pane-tools > .pane-max) { padding-right: calc(140px + var(--data-room, 0px)); }
+  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])) { padding-right: calc(108px + var(--data-room, 0px)); }
+  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])):has(> .pane-tools > :is(.pane-range, .pane-max)) { padding-right: calc(140px + var(--data-room, 0px)); }
+  html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])):has(> .pane-tools > .pane-range):has(> .pane-tools > .pane-max) { padding-right: calc(172px + var(--data-room, 0px)); }
+  html[data-layout] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data) { width: 30px; height: 30px; }
   html[data-layout] .pane-head .pane-x { --cross: 12px; }
   :is(.pane-more, .pane-range)::before { width: 18px; height: 18px; }
-  :is(.pane-max, .pane-add)::before { width: 16px; height: 16px; }
+  :is(.pane-max, .pane-add, .pane-data)::before { width: 16px; height: 16px; }
   .edge-tab { font-size: 12px; }
 }
 .pane { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
