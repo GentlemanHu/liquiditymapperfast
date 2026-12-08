@@ -551,7 +551,7 @@ test('a fragment of ours that comes to a page already open is taken out of the a
   await takeWayBack(back('#plus-claim=abcdefghijklmnopqrstuvwxyz'), { member: m, post, session: mine });
   assert.equal(asked.length, 1); assert.equal(m.key, PATREON_KEY); assert.equal(mine.data.has(PATREON_STARTED), false);
   // takePatreonReturn listens for it on the page (main.ts and the Plus page give no host).
-  assert.match(fs.readFileSync('src/app/plus/patreon.ts', 'utf8'), /addEventListener\('hashchange', \(\) => \{ void takeWayBack\(host, deps\); \}\)/);
+  assert.match(fs.readFileSync('src/app/plus/patreon.ts', 'utf8'), /addEventListener\('hashchange', \(\) => \{ void take\(\); \}\)/);
   reset();
 });
 

@@ -332,17 +332,19 @@ export function takeWayBack(host: ReturnHost, deps: WayBackDeps = {}): Promise<v
 }
 /**
  * The page loaded (main.ts, the Plus page): under the tiers the way back from Patreon is read once (`takeWayBack`), and from then on a fragment
- * of ours that comes to the open page (`hashchange`) is taken out of the address the same way. Nothing is shown by itself: what came of it waits
- * for the visitor to look (`patreonOutcome`). Off the tiers nothing is read and the address is left as it is.
+ * of ours that comes to the open page (`hashchange`) is taken out of the address the same way. What came of it waits for the
+ * visitor to look (`patreonOutcome`), and `after` is called when something did (main.ts says a login that failed). Off the tiers nothing is read and the address is left as it is.
  */
-export function takePatreonReturn(deps: WayBackDeps = {}): Promise<void> {
+export function takePatreonReturn(deps: WayBackDeps = {}, after: () => void = () => {}): Promise<void> {
   if (!plusTiers()) return Promise.resolve();
   const host = deps.host ?? (typeof location === 'undefined' || typeof history === 'undefined' ? null : { location, history });
   if (!host) return Promise.resolve();
-  if (!listening && !deps.host && typeof addEventListener === 'function') { listening = true; addEventListener('hashchange', () => { void takeWayBack(host, deps); }); }
+  // Only where it came to something new: another fragment (the guide's) does not say an old failure again.
+  const take = (): Promise<void> => { const was = outcome; return takeWayBack(host, deps).then(() => { if (outcome !== was) after(); }); };
+  if (!listening && !deps.host && typeof addEventListener === 'function') { listening = true; addEventListener('hashchange', () => { void take(); }); }
   if (taken) return Promise.resolve();
   taken = true;
-  return takeWayBack(host, deps);
+  return take();
 }
 
 /**
