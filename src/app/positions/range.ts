@@ -12,7 +12,7 @@
  */
 import { t, tn } from '../i18n.ts';
 import { clock, fixedFormat, price as priceText, spanClock } from '../format.ts';
-import { hlName } from '../hl-sides.ts';
+import { traderName } from './groups-panel.ts';
 import { amount, coinText } from '../units.ts';
 import type { WhoClosedResult } from '../group-flows.ts';
 import type { CandleRow } from '../types.ts';
@@ -284,7 +284,7 @@ export function whoClosedWords(res: WhoClosedResult, coins: boolean): WhoClosedW
   const v = amount(coins ? res.totalCoin : res.total);
   const max = res.top[0]?.closed ?? 0;
   const rows: WhoClosedRowWords[] = res.top.map(b => ({
-    name: hlName(b.key),
+    name: traderName(b.key),
     share: max > 0 ? b.closed / max : 0,
     size: amount(coins ? b.closedCoin : b.closed),
     usual: b.times !== null ? t('{n}× usual', { n: b.times.toFixed(1) }) : '',

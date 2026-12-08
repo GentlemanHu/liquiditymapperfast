@@ -6,6 +6,7 @@ import { price as priceText } from '../format.ts';
 import { t } from '../i18n.ts';
 import { paletteOf, type Palette } from '../theme.ts';
 import type { Bounds } from '../view.ts';
+import type { Box } from '../placement.ts';
 import { blockBars, dotsFrom, unlabelledShare, type BlockBar } from './model.ts';
 import { PositionsLayer, type LitPick, type LitSpan } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
@@ -13,6 +14,7 @@ import { PositionsSource } from './source.ts';
 import { positionsAbsent, positionsStand, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
 import type { PositionsDots } from './format.ts';
 import { positionsLegend, type LegendBlock } from './legend.ts';
+import { paintGroupStrip, type GroupStrip } from './group-strip.ts';
 
 export interface PositionsEnv {
   /** Whether the tiers are in force (`plusTiers`), whether a levels service is there to read from, whether the page is laid out as a phone's. */
@@ -59,6 +61,9 @@ export class Positions {
   #pick: LitPick | null = null;
   /** The averages the Range panel draws across its selection. */
   #averages: RangeAverages | null = null;
+  #strip: GroupStrip | null = null;
+  /** Where the map draws a stretch's strip, in window pixels, or null where it does not show (main.ts): the Groups pop-up opens beside it. */
+  stripBox: ((from: number, to: number) => Box | null) | null = null;
   readonly #listeners = new Set<() => void>();
   #sizes = new WeakMap<PositionsDots, { minUsd: number; dots: PositionsDots }>();
   #barsKey = '';
@@ -93,6 +98,12 @@ export class Positions {
     const was = this.#pick;
     if (next === was || (next && was && next.key === was.key && next.back === was.back)) return;
     this.#pick = next;
+    this.#told();
+  }
+  /** The group the Groups pop-up has chosen, along the map's foot; null: none. */
+  setStrip(next: GroupStrip | null): void {
+    if (next?.key === this.#strip?.key) return;
+    this.#strip = next;
     this.#told();
   }
   setAverages(next: RangeAverages | null): void {
@@ -156,7 +167,8 @@ export class Positions {
     this.layer.paint(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, group: this.prefs.value.group, version: `${this.source.version}|${this.prefs.value.minUsd}`, active: this.#pick ? null : this.#active });
   }
   /** The map's other hook (HeatPane `positionsOver`): what the Range panel lights and the averages it draws, over everything else on the plot. */
-  paintOver(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number): void {
+  paintOver(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number, foot = ph): void {
+    if (this.#strip) paintGroupStrip(ctx, this.#strip, view, pw, foot, this.#palette);
     if (!this.drawn || (!this.#pick && !this.#averages)) return;
     const sets = this.sets();
     if (!sets.length) return;

@@ -696,6 +696,8 @@ export class HeatPane {
   /** The candles drawn while zoomed out (`zoomedRows`), and what they were made from. */
   #zoomed: { drawn: readonly CandleRow[]; chart: number; answer: PriceHistoryAnswer | null; tf: number; cut: number; forming: number; rows: CandleRow[] } | null = null;
   #strip: StripState | null = null;
+  /** Where the Volume bars along the foot begin as last drawn, null where there are none. */
+  get volumeTop(): number | null { return this.#strip?.top ?? null; }
   /** The market orders of the strip's candles pointed at (the footprint's statistics of the strip's markets, read on hover). */
   #orders = new StripOrderCache();
   /** The volume profile's tags on the price axis, placed with the key levels' and the VWAP's. */
