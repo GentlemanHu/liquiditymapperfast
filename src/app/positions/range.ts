@@ -300,10 +300,10 @@ export function whoClosedWords(res: WhoClosedResult, coins: boolean): WhoClosedW
 
 /**
  * Absolute open-to-close return across [t0, t1) read synchronously from the chart's held candles (`tfMs` each), or null when the held
- * candles do not cover both ends or are coarser than the selection.
+ * candles do not cover both ends or are too coarse for it (under eight of them: their opens stand too far from its ends).
  */
 export function candleMove(t0: number, t1: number, candles: readonly CandleRow[], tfMs: number, now = Date.now()): number | null {
-  if (!(t1 > t0) || !(tfMs > 0) || t1 - t0 < tfMs || !candles.length) return null;
+  if (!(t1 > t0) || !(tfMs > 0) || t1 - t0 < 8 * tfMs || !candles.length) return null;
   const priceAt = (at: number, preferClose: boolean): { at: number; price: number } | null => {
     let lo = 0, hi = candles.length;
     while (lo < hi) { const mid = (lo + hi) >>> 1; if (candles[mid]![0] <= at) lo = mid + 1; else hi = mid; }

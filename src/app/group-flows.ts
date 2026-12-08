@@ -547,9 +547,10 @@ export class GroupFlows {
     return this.#rollup ? dedupeSorted(this.#rollup.rows) : [];
   }
 
+  /** A day read with no rows is asked again now and then: its history may be filled in later. */
   #askDay(day: number, dayName: string, url: string, pass: string, now: number, every: number, changed: () => void): void {
     const key = `day:${day}`, held = this.#days.get(day) ?? null;
-    if (this.#asking.has(key) || (held && now - held.at < (held.ok ? every : FAILED_WAIT_MS))) return;
+    if (this.#asking.has(key) || (held && now - held.at < (held.ok ? (held.rows.length ? every : Math.min(every, ROLLUP_EVERY_MS)) : FAILED_WAIT_MS))) return;
     this.#asking.add(key);
     const gen = this.#gen, kept = held?.rows ?? [];
     const finish = (apply: () => void): void => {

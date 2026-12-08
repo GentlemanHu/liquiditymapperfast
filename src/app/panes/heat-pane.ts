@@ -5097,12 +5097,13 @@ export class HeatPane {
     const total = whole && row.kLo !== null ? Math.max(level, standingBins(whole, side, row.kLo, row.kHi)) : level;
     // The largest one is the one with the most dollars, said in the page's units (`binsBetween`'s `said`).
     const bins = set.levels && levels && row.kLo !== null ? binsBetween(set.levels, side, row.kLo, row.kHi, levels) : { positions: 0, top: 0 };
+    const usdRow = coins && set.levels && row.kLo !== null ? standingBins(liqStanding(set.levels, null), side, row.kLo, row.kHi) : 0, share = usdRow > 0 && set.levels && row.kLo !== null ? binsBetween(set.levels, side, row.kLo, row.kHi).top / usdRow : undefined;
     const ry0 = v.yOf(hi, ph), ry1 = v.yOf(lo, ph);
     ctx.save(); ctx.globalAlpha = 0.9; ctx.strokeStyle = p.text; ctx.lineWidth = 1; ctx.strokeRect(x0 + 1.5, Math.round(ry0) - 0.5, W - 3, Math.max(2, Math.round(ry1 - ry0) + 1)); ctx.restore();
     // The take profits on the way to the pointer, on its side: the shorts' below the price (the arrays' long side), the longs' above.
     const ts = takes ? standingSaid(takes, coins) : null;
     const takesOnWay = !ts ? null : side === 'long' ? Math.max(0, standingBelow(ts, 'long', price) - standingBelow(ts, 'long', at)) : Math.max(0, standingBelow(ts, 'short', at) - standingBelow(ts, 'short', price));
-    const lines = liqCardLines({ kind, side, lo, hi, step, level, total, split: parts ? partsBetween(parts, side, lo, hi) : null, positions: bins.positions, top: bins.top,
+    const lines = liqCardLines({ kind, side, lo, hi, step, level, total, split: parts ? partsBetween(parts, side, lo, hi) : null, positions: bins.positions, top: bins.top, ...(share !== undefined ? { share } : {}),
       below, above, pct, totals: !wide || top < 0 || bottom > ph, bandSplit: parts ? mirrorSplits(parts, price, d, below, above) : null, takes: takesOnWay });
     this.#profileBox = { lines, y: hv.y, placement: stats.hoveredSide === 'above' ? 'down' : 'up' };
   }

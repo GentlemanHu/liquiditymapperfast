@@ -122,7 +122,7 @@ export const probeWrap = (W: number): number => Math.max(120, Math.min(300, W - 
  * took any of them), used as the basis for wallet shares and the remainder (falls back to `level` when absent). `takes`: the take profits on
  * the way there where they are shown beside the levels (above the price the sells that close longs, below the buys that close shorts), else null or absent.
  */
-export interface ProbeFacts { kind: LevelsKind; side: 'long' | 'short'; at: number; price: number; way: number; other: number; level: number; total?: number; lo: number; hi: number; positions: number; top: number; parts: LiqParts | null; takes?: number | null }
+export interface ProbeFacts { kind: LevelsKind; side: 'long' | 'short'; at: number; price: number; way: number; other: number; level: number; total?: number; share?: number; lo: number; hi: number; positions: number; top: number; parts: LiqParts | null; takes?: number | null }
 
 /**
  * Pure builder for the phone Liq tab's finger box (`LiqPane.#probeReading`): standing totals on the way, at the row and the same distance the
@@ -150,8 +150,10 @@ export function phoneProbeFacts(
   const said = coins ? levelsInCoins(levels) : levels;
   const { positions, top } = binsIn(levels, side, a, a + step, said);
   const total = binsTotal(levels, side, a, a + step, said);
+  // In coins too, the largest one's share of the row is the dollars', as the stripe's box says it.
+  const usd = coins ? binsTotal(levels, side, a, a + step) : total, share = usd > 0 ? (coins ? binsIn(levels, side, a, a + step).top : top) / usd : 0;
   const parts = heldParts ? partsSaid(heldParts, coins) : null;
-  return { kind: levels.kind, side, at, price, way, other, level, total, lo: a, hi: a + step, positions, top, parts, takes };
+  return { kind: levels.kind, side, at, price, way, other, level, total, share, lo: a, hi: a + step, positions, top, parts, takes };
 }
 
 /**
@@ -191,7 +193,7 @@ export function probeBoxLines(f: ProbeFacts, o: { detail?: number; whose?: strin
   if (detail > 0) return lines;
   const basis = f.total ?? f.level;
   if (f.kind === 'liq') {
-    if (f.positions > 0) lines.push(...liqWalletLines(f.positions, f.top, basis));
+    if (f.positions > 0) lines.push(...liqWalletLines(f.positions, f.top, basis, f.share));
   } else {
     if (f.positions > 0) lines.push({ label: countLabel(f.kind), text: String(f.positions) });
     if (f.top > 0 && basis > 0) lines.push({ label: topLabel(f.kind), text: dollars(f.top) });

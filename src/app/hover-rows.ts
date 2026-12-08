@@ -204,6 +204,8 @@ export interface LiqCard {
   kind: LevelsKind; side: 'long' | 'short'; lo: number; hi: number; step: number;
   /** What still stands in the row, and what the snapshot put there (`total`): the count and the largest are the snapshot's. */
   level: number; total: number; split: { liq: number; stops: number } | null; positions: number; top: number;
+  /** The largest one's share of the row, the dollars' in either units. */
+  share?: number;
   below: number; above: number; pct: string; totals: boolean;
   /** Liq + stops: each side's band total in its two parts (`mirrorSplits`), as the box said them before the card. */
   bandSplit: { long: string; short: string } | null;
@@ -222,7 +224,7 @@ export function liqCardLines(f: LiqCard): InfoLine[] {
     { label: t('At this level'), text: taken ? t('{left} of {total}', { left: dollars(f.level), total: dollars(f.total) }) : dollars(f.level), bold: true }];
   if (f.split && f.level > 0) lines.push({ text: splitText(f.split, f.level), color: 'muted', wrap: true });
   if (f.kind === 'liq') {
-    if (f.positions > 0) lines.push(...liqWalletLines(f.positions, f.top, f.total));
+    if (f.positions > 0) lines.push(...liqWalletLines(f.positions, f.top, f.total, f.share));
   } else {
     if (f.positions > 0) lines.push({ label: countLabel(f.kind), text: String(f.positions) });
     if (f.top > 0 && f.total > 0) lines.push({ label: topLabel(f.kind), text: dollars(f.top) });
