@@ -115,7 +115,8 @@ function lineNode(line: RangeLine): HTMLElement {
  * What stands first in the map's summary, before anything asked for: `lines` (none: nothing) are read at every drawing of the panel; `made` when a
  * selection is (its panel just drawn), `gone` when it is put away or another begins.
  */
-export interface RangeLead { pane: RangePane; lines(sel: RangeSelection): RangeLine[]; made(sel: RangeSelection): void; gone(away?: boolean): void }
+/** `still`: a press in it has just changed what it says, so the panel stays where it is under the pointer whatever its new height. */
+export interface RangeLead { pane: RangePane; readonly still: boolean; lines(sel: RangeSelection): RangeLine[]; made(sel: RangeSelection): void; gone(away?: boolean): void }
 
 /** A point of a drag: a time, and on the map a price. */
 export interface RangePoint { t: number; p: number | null }
@@ -261,6 +262,9 @@ export class RangeTool {
     next();
   }
 
+  /** Draw the summary again now: what a press in it changed. */
+  redraw(): void { const sel = this.store.state.range; if (this.#panel && sel && !sel.draft) this.#render(); }
+
   /** Show the map's summary or a pane's, for the selection as it is: the map's is gathered when it is first shown for this selection. */
   #choose(context: 'map' | RangePane): void {
     if (context !== 'map' && !this.#providers.has(context)) context = 'map';
@@ -380,7 +384,7 @@ export class RangeTool {
     this.#tall = 0;
     this.#panel = openPanel(anchor, { title: t('Range'), width: 420, align: 'left', stays: true, onClose: () => { this.#panel = null; this.lead?.gone(true); window.clearTimeout(this.#timer); this.#timer = 0; window.clearTimeout(this.#paneTimer); this.#paneTimer = 0; this.#lamps(); queueMicrotask(() => { if (!openedPanel()) this.stop(); }); } }, (tools, body) => {
       tools.append(again, el('span', { class: 'spacer' }), show, helpButton('range'));
-      body.append(this.#lines.root);
+      body.append(this.#lines.root); body.classList.add('steady');
     });
     this.#lamps();
   }
@@ -525,7 +529,7 @@ export class RangeTool {
     // panel is placed, and one opened low on the screen stayed cut off at its foot (Karl, 2026-12-07).
     const tall = this.#lines.root.offsetHeight, grew = tall > this.#tall;
     this.#tall = tall;
-    if (grew || this.#lines.root.childElementCount !== before) this.#panel.reposition();
+    if ((grew || this.#lines.root.childElementCount !== before) && !this.lead?.still) this.#panel.reposition();
   }
   /** The summary's height at its last drawing. */
   #tall = 0;

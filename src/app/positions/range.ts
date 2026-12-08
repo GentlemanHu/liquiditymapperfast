@@ -175,7 +175,6 @@ export const pctOf = (x: number): string => `${x > 0 && x < 0.005 ? '<1' : Math.
 /** A value in the selection's unit: "92.1 BTC", "$4.2M". */
 export const valueOf = (v: number, unit: 'usd' | 'coin'): string => unit === 'coin' ? `${coinText(v)} ${currentCoin().coin}` : `$${usdText(v)}`;
 
-export const groupTitle = (group: PositionsGroup): string => group === 'profitable' ? t('+PnL traders\' positions') : group === 'losing' ? t('−PnL traders\' positions') : t('Everyone\'s positions');
 /** The selection's time, and which of the positions first seen in it are counted. */
 export function spanWords(s: PositionsSum): string {
   const when = spanClock(s.span.t0, s.span.t1);

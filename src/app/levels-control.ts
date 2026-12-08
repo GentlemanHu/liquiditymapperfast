@@ -16,6 +16,7 @@
 import type { Store } from './store.ts';
 import { isPhone } from './device.ts';
 import { el } from './dom.ts';
+import { makeDraggable } from './drag.ts';
 import { t, tn } from './i18n.ts';
 import { setTip } from './tip.ts';
 import { togglePlus } from './plus/panel.ts';
@@ -654,16 +655,21 @@ const lockedFrom = (anchor: HTMLElement) => (): void => { opened?.close(false); 
 function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom'>): void {
   // Its Depth panes' action done, it closes: the panes it added are under the map, and the anchor has moved with them.
   const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), done: () => close(true), ...options });
-  const pop = el('div', { class: 'lv-pop', role: 'dialog' }, control.root);
+  // The panels' title bar (its own heading gives way to it): it is dragged by it, and once moved it stays until it is closed, as a panel does.
+  const x = el('button', { type: 'button', class: 'panel-x', tip: t('Close (Esc)'), ariaLabel: t('Close'), onclick: () => close(true) });
+  const head = el('div', { class: 'panel-head' }, el('h3', { textContent: t('Levels') }), x), pop = el('div', { class: 'lv-pop', role: 'dialog' }, head, el('div', { class: 'lv-pop-body' }, control.root));
   pop.setAttribute('aria-labelledby', control.headId);
   document.body.append(pop);
+  const natural = (): number => { const keep = pop.style.maxHeight; pop.style.maxHeight = 'none'; const height = pop.offsetHeight; pop.style.maxHeight = keep; return height; };
+  const drag = makeDraggable(pop, { grabs: target => head.contains(target) && !target.closest('button'), enabled: () => true, size: () => ({ width: pop.offsetWidth, need: natural() }) });
   const place = (): void => {
+    if (drag.moved()) { drag.clamp(); return; }
     pop.style.width = `${Math.min(POP_W, window.innerWidth - 2 * EDGE)}px`;
     const a = anchor.getBoundingClientRect(), at = popoverPlace(a, { w: pop.offsetWidth, h: pop.offsetHeight }, { w: window.innerWidth, h: window.innerHeight }, anchor.dataset.popAlign === 'end');
     pop.style.left = `${at.left}px`; pop.style.top = `${at.top}px`;
   };
   place();
-  const onPointer = (event: PointerEvent): void => { const target = event.target as Node; if (!pop.contains(target) && !anchor.contains(target)) close(false); };
+  const onPointer = (event: PointerEvent): void => { const target = event.target as Node; if (!drag.moved() && !pop.contains(target) && !anchor.contains(target)) close(false); };
   const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); } };
   // Its live line again a frame on, once the panes are laid out for the new width: a split that fits now, or no longer (Sol, review 2026-11-27).
   const onResize = (): void => {

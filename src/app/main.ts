@@ -477,7 +477,7 @@ async function main(): Promise<void> {
     const pane = positionsPane, prices = new DayPrices(() => priceTarget(currentCoin(), store.state.marketId, 'perp')?.id ?? '',
       (id, from, to) => hub.source.priceHistory ? hub.source.priceHistory(id, '1h', from, to).then(a => a.candles) : Promise.resolve([]), () => range.refreshHeld());
     const card = new PositionsRange(positions, prices);
-    pane.useRange(range); range.lead = card;
+    pane.useRange(range); range.lead = card; card.onChosen = () => range.redraw();
     range.useProvider({ pane: 'positions', title: () => t('+PnL positions'), shown: () => positions.shown, barMs: () => BLOCK_MS, lines: sel => card.paneLines(sel) });
     const again = (): void => range.refreshHeld();
     positions.source.listen(again); positions.prefs.subscribe(again); plus().subscribe(again);

@@ -41,6 +41,7 @@
 .pos-inspector { position: fixed; inset: 0 auto auto 0; margin: 0; width: 262px; padding: 8px 10px 7px; overflow: visible; border: 1px solid var(--muted);
   background: var(--panel); color: var(--text); font: 11px/15px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 2px 2px 0 rgba(0, 0, 0, .2); pointer-events: auto; }
 .pos-inspector:not(.on) { display: none; }
+.pos-inspector { cursor: grab; touch-action: none; user-select: none; }
 .pos-inspector .pi-time { font-weight: 600; font-size: 12px; }
 .pos-inspector .pi-lead { margin-top: 2px; }
 .pos-inspector .pi-muted { color: var(--muted); font-weight: 400; }
@@ -57,7 +58,10 @@
 
 /* The positions in the Range panel (range-card.ts), first in it and set apart by Plus's own rule. Sides are the book's pair, the longs left. */
 .pos-range { margin: 2px 0 14px; padding: 8px 10px 10px; border: 1px solid color-mix(in srgb, var(--plus) 45%, var(--line)); border-top: 3px solid var(--plus); background: color-mix(in srgb, var(--plus) 4%, transparent); font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums; }
-.pos-range header { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.pos-range header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 4px; font-size: 13px; }
+/* The choice of traders as the pane's header has it, at the heading's end (a line of its own where the words need it). */
+.pos-range header .seg { margin-left: auto; }
+.panel .pos-range header .seg button { padding: 0 6px; line-height: 16px; }
 .pos-range p { margin: 0; }
 .pos-range .buy { --side: var(--bid); }
 .pos-range .sell { --side: var(--ask); }

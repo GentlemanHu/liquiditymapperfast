@@ -20,6 +20,7 @@
 .px-x-mark { width: 12px; height: 12px; background: currentColor; clip-path: polygon(12% 0, 50% 38%, 88% 0, 100% 12%, 62% 50%, 100% 88%, 88% 100%, 50% 62%, 12% 100%, 0 88%, 38% 50%, 0 12%); }
 /* Its own containing block: an unseen heading (.vh) placed in the sheet's made the sheet itself taller than it is, and something to scroll. */
 .px-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 40px; container: px / inline-size; }
+@media (min-width: 640px) { .px-sheet:not(.px-phone) .px-head { cursor: grab; touch-action: none; user-select: none; } }
 /* The demo's stage: the demo module draws into it (a placeholder until it is part of the app: nothing shows). */
 .px-stage { margin-top: 18px; }
 .px-stage:empty { display: none; }

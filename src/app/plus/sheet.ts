@@ -13,6 +13,7 @@
  * quiet login; or that Plus is on. A key that does not open Plus (a gift key, an ended one) is removed there.
  */
 import { el } from '../dom.ts';
+import { makeDraggable } from '../drag.ts';
 import { t } from '../i18n.ts';
 import { isPhone } from '../device.ts';
 import { lazy } from '../lazy.ts';
@@ -195,11 +196,28 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
     if (open?.close !== finish) return;
     open = null;
     window.clearTimeout(mountTimer); demo?.destroy(); demo = null; off(); offPatreon(); dropForm();
-    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize);
     sheet.close(); layer.remove(); html.style.overflow = overflow;
     for (const child of made) child.inert = false;
     if (restore) focusBack(opener)?.focus({ preventScroll: true });
   };
+  // Dragged by its head as every pop-up is, where it does not fill the screen. The stylesheet centres it with a transform: as it is taken hold of, it
+  // is put where it stands without one.
+  const drag = makeDraggable(sheet, {
+    grabs: target => {
+      if (!target.closest('.px-head') || target.closest('button')) return false;
+      const r = sheet.getBoundingClientRect();
+      sheet.style.transition = 'none'; sheet.style.transform = 'none'; sheet.style.left = `${r.left}px`; sheet.style.top = `${r.top}px`;
+      return true;
+    },
+    enabled: () => !phone && window.innerWidth >= 640,
+    size: () => ({ width: sheet.offsetWidth, need: sheet.offsetHeight }),
+  });
+  const onResize = (): void => {
+    if (window.innerWidth >= 640 && drag.moved()) { drag.clamp(); return; }
+    drag.reset(); sheet.style.transform = sheet.style.transition = '';
+  };
+  window.addEventListener('resize', onResize);
   close.addEventListener('click', () => finish(true));
   scrim.addEventListener('click', () => finish(true));
   document.addEventListener('keydown', onKey, true);

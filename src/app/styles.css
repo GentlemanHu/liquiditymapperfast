@@ -700,6 +700,8 @@ pre.fatal { position: fixed; inset: 20px; color: var(--ask); white-space: pre-wr
 @media (prefers-reduced-motion: reduce) { .panel.arrive { animation: none; } }
 .panel-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px 8px 14px; border-bottom: 1px solid var(--line); flex: 0 0 auto; cursor: grab; user-select: none; touch-action: none; }
 .panel-head button { cursor: pointer; }
+/* A body whose words come and go under a button of its own keeps the scroll bar's room, so the bar's coming moves nothing sideways (range/tool.ts). */
+.panel-body.steady { scrollbar-gutter: stable; }
 /* A panel sized by its lower corners (ui.ts): its body takes the height, and a field marked to fill (a script's text) the room left in it. */
 .panel.sized .panel-body { flex: 1 1 auto; }
 .panel.sized .panel-body:has(> [data-fill]) { display: flex; flex-direction: column; }
@@ -1368,7 +1370,7 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .panel .switch input:checked + i::after { transform: translateX(14px); }
 .panel .switch input:focus-visible + i { outline: 2px solid var(--ui); outline-offset: 2px; }
 .panel .seg button { padding: 3px 10px; }
-.panel .seg button.on { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
+.panel .seg:where(:not(.plain)) button.on { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
 .panel .pin-field { grid-template-columns: minmax(0, 1fr); row-gap: 6px; align-items: start; }
 .panel .pin-chip.on { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
 button.open { border-color: var(--ui); }

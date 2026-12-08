@@ -6,6 +6,7 @@
  * open (shorts left, longs right) with the price now. A page element in the top layer, beside the block's time with its foot over the pane's
  * top, kept clear of the map's right edge, where the liquidation column stands.
  */
+import { makeDraggable, type Draggable } from '../drag.ts';
 import { el } from '../dom.ts';
 import { language, t } from '../i18n.ts';
 import { fixedFormat } from '../format.ts';
@@ -102,6 +103,8 @@ export class PositionsInspector {
   #popover: boolean;
   #shown = false;
   #key = '';
+  /** Dragged (anywhere but its button): it stays where it was put until it is let go. */
+  readonly #drag: Draggable;
   /** Its size, read when what it says changes or it is shown again (a read is a layout, and it is placed at every drawing of the pane). */
   #size: { w: number; h: number } | null = null;
   /** The Close button of a pinned inspector: lets the block go. */
@@ -113,13 +116,14 @@ export class PositionsInspector {
     this.#popover = typeof this.root.showPopover === 'function';
     if (this.#popover) this.root.popover = 'manual';
     doc.body.append(this.root);
+    this.#drag = makeDraggable(this.root, { grabs: target => !target.closest('button'), enabled: () => true, size: () => ({ width: this.root.offsetWidth, need: this.root.offsetHeight }) });
   }
 
   get shown(): boolean { return this.#shown; }
   remove(): void { this.hide(); this.root.remove(); }
   hide(): void {
     if (!this.#shown) return;
-    this.#shown = false; this.#size = null; this.root.classList.remove('on');
+    this.#shown = false; this.#size = null; this.root.classList.remove('on'); this.#drag.reset();
     if (this.#popover && this.root.matches(':popover-open')) this.root.hidePopover();
   }
 
@@ -133,12 +137,13 @@ export class PositionsInspector {
     const key = [v.bar.start, v.bar.provisional, v.bar.anchor.asOf, v.bar.long.seen, v.bar.long.open, v.bar.long.usd, v.bar.short.seen, v.bar.short.open, v.bar.short.usd, v.lead.text, v.hist?.n ?? 0, v.hist?.lo ?? 0, Math.round(v.price), v.unlabelled, coins, p.bid, p.ask, p.text, language()].join('|');
     if (key !== this.#key) { this.#key = key; this.#build(v, p, coins); this.#size = null; }
     if (!this.#shown) { this.#shown = true; if (this.#popover && !this.root.matches(':popover-open')) this.root.showPopover(); this.root.classList.add('on'); }
+    if (this.#drag.moved()) return;
     const size = this.#size ??= { w: this.root.offsetWidth, h: this.root.offsetHeight }, w = size.w, h = size.h, gap = 16, keep = 16, right = plot.x + plot.w - keep;
     let left = x1 + gap;
     if (left + w > right) left = x0 - gap - w;
     left = Math.max(plot.x + 8, Math.min(left, right - w));
     const over = pane.top - h - 8, top = over >= 8 ? over : Math.max(8, Math.min(pane.canvas + 8, window.innerHeight - h - 8));
-    this.root.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    this.root.style.left = `${Math.round(left)}px`; this.root.style.top = `${Math.round(top)}px`;
   }
 
   #build(v: InspectorView, p: Palette, coins: boolean): void {

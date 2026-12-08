@@ -2,6 +2,9 @@
  * The +PnL positions in the Range panel: what `range.ts` works out, laid out. One element the tool puts first in the map's summary (and alone in
  * the positions pane's), written again only when what it says changes, so nothing moves under a pointer while a live selection goes on.
  *
+ * Its heading holds the choice of traders, the page's one (the pane's header and the layer's panel offer the same), and stays put: a press redraws what
+ * is under it, with no motion, the card no shorter than it was and the panel where it is, so the buttons never move under the pointer.
+ *
  * Its one motion: when a selection is made, the largest positions come to full strength one after another, each with its own dot on the map, in at
  * most 1.2 s; held 1.8 s, then the map returns. Any press, key or wheel ends it, and reduced motion has none. Pointing at a part of the panel
  * lights its dots for as long. The map is drawn again at each beat, some fifteen times in all, never every frame.
@@ -9,6 +12,7 @@
 import { el } from '../dom.ts';
 import { t, tn } from '../i18n.ts';
 import { PLUS_NAME } from '../plus/name.ts';
+import { segmented } from '../ui.ts';
 import { price as priceText } from '../format.ts';
 import { inCoins } from '../units.ts';
 import type { RangeLine } from '../range/stats.ts';
@@ -18,8 +22,9 @@ import { DOT_GROUP, type PositionsDots } from './format.ts';
 import { positionsStatus } from './words.ts';
 import type { DayPrices } from './day-price.ts';
 import type { Positions } from './positions.ts';
-import { dotRadius, dotShown } from './model.ts';
-import { countOf, entryWords, groupTitle, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, valueOf, verdict, type HeldSum, type Picked, type PositionsSum } from './range.ts';
+import { POSITIONS_GROUPS, dotRadius, dotShown, type PositionsGroup } from './model.ts';
+import { groupChoices } from './toggle.ts';
+import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, valueOf, verdict, type HeldSum, type Picked, type PositionsSum } from './range.ts';
 
 /** How long the largest stay lit once all are, and how long the map takes to return (in `BACK_STEPS` drawings). */
 const HOLD_MS = 1_800, BACK_MS = 350, BACK_STEPS = 5;
@@ -31,6 +36,12 @@ const sideClass = (side: 1 | -1 | 0): string => side > 0 ? ' buy' : side < 0 ? '
 export class PositionsRange implements RangeLead {
   readonly pane = 'positions' as const;
   readonly root = el('section', { class: 'pos-range' });
+  /** The heading, kept as it is for good (a press on it keeps the keyboard), and what is written under it. */
+  readonly #body = el('div');
+  readonly #groupsSeg: HTMLElement;
+  #pressed = -Infinity;
+  /** Another group chosen here: the panel is drawn again at once. */
+  onChosen: () => void = () => {};
   #sum: PositionsSum | null = null;
   #sumKey = '';
   #drawn = '';
@@ -44,10 +55,20 @@ export class PositionsRange implements RangeLead {
   #due = 0;
 
   constructor(private readonly positions: Positions, private readonly prices: DayPrices) {
+    this.#groupsSeg = segmented(groupChoices(), positions.prefs.value.group, g => {
+      if (g === positions.prefs.value.group) return;
+      this.#pressed = performance.now();
+      this.root.style.minHeight = `${this.root.getBoundingClientRect().height}px`;
+      positions.prefs.set({ group: g as PositionsGroup });
+      this.onChosen();
+    });
+    this.#groupsSeg.classList.add('plain'); this.#groupsSeg.setAttribute('role', 'group'); this.#groupsSeg.setAttribute('aria-label', t('Traders'));
+    this.root.append(el('header', {}, el('strong', { textContent: t('Trader positions') }), el('span', { class: 'plus-tag', textContent: PLUS_NAME }), this.#groupsSeg), this.#body);
     // Anything the person does ends the motion (seen before the page's own handlers; a pointer's move does not).
     for (const type of ['pointerdown', 'keydown', 'wheel'] as const) document.addEventListener(type, () => { this.#due = 0; if (this.#playing) this.#rest(); }, { capture: true, passive: true });
   }
 
+  get still(): boolean { return performance.now() - this.#pressed < 1_000; }
   /** The panel's lines for `sel`: this element, or nothing where the positions are not drawn. */
   lines(sel: RangeSelection): RangeLine[] {
     // The positions no longer drawn (switched off, the pass ended): nothing of them stays.
@@ -72,9 +93,10 @@ export class PositionsRange implements RangeLead {
   /** `away`: the panel closed too, so what it held of the days goes (they can be let go as the map moves). */
   gone(away = false): void {
     this.#due = 0; this.#rest(); this.positions.setAverages(null);
+    this.#pressed = -Infinity; this.root.style.minHeight = '';
     if (!away) return;
     this.#sum = null; this.#sumKey = this.#drawn = ''; this.#pieces = []; this.#railOf = []; this.#more = null;
-    this.root.replaceChildren();
+    this.#body.replaceChildren();
   }
 
   #update(sel: RangeSelection): void {
@@ -122,11 +144,11 @@ export class PositionsRange implements RangeLead {
   }
 
   #build(s: PositionsSum, pane: boolean, empty: string | null, missing: number): void {
-    const head = el('header', {}, el('strong', { textContent: groupTitle(s.group) }), el('span', { class: 'plus-tag', textContent: PLUS_NAME }));
+    POSITIONS_GROUPS.forEach((g, i) => { const b = this.#groupsSeg.children[i]!; b.classList.toggle('on', g === s.group); b.setAttribute('aria-pressed', String(g === s.group)); });
     this.#pieces = []; this.#railOf = []; this.#more = null;
-    if (empty) { this.root.replaceChildren(head, el('p', { class: 'pr-when', textContent: empty }), ...(pane && s.held ? this.#held(s.held, s) : [])); return; }
+    if (empty) { this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...(pane && s.held ? this.#held(s.held, s) : [])); return; }
     const v = verdict(s), held = pane && s.held ? this.#held(s.held, s) : [];
-    this.root.replaceChildren(head, el('p', { class: 'pr-when', textContent: spanWords(s) }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
+    this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: spanWords(s) }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
       this.#split(t('Positions'), s.long.n, s.short.n, countOf, true, undefined), this.#split(t('Position value'), s.long.value, s.short.value, x => valueOf(x, s.unit), true, undefined),
       ...held, ...this.#largest(s), ...this.#groups(s), ...this.#entries(s));
   }
