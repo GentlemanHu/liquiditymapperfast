@@ -14,6 +14,7 @@
 import type { LsPoint } from '../shared/long-short.ts';
 import { usd } from './format.ts';
 import { t } from './i18n.ts';
+import { nickname } from './trader-names.ts';
 import { liqLevelsUrl } from './liq-url.ts';
 import { isRefusal, linkedWebFetch, type LiqFetch } from './liq-history.ts';
 import { HOLD_PERIODS } from './panes/ls-window.ts';
@@ -239,8 +240,22 @@ export function hlAt(line: Pick<HlLine, 'points' | 'cells' | 'periodMs'>, time: 
 
 const bandOf = (key: string): HlBand | undefined =>
   key.startsWith('pnl') ? PNL_BANDS.find(b => `pnl${b.id}` === key) : key.startsWith('size') ? SIZE_BANDS.find(b => `size${b.id}` === key) : undefined;
-/** Dollars as a band's edge: `$10K`, `−$1M`. */
-const money = (v: number): string => `${v < 0 ? '−' : ''}$${usd(Math.abs(v))}`;
+
+/**
+ * A group as a newcomer would name it: by what its traders made or lost, or by the size of their accounts; by its nickname where the visitor asked
+ * for those (trader-names.ts). Every Plus surface that names a group in words takes it from here.
+ */
+export function traderName(key: string): string {
+  const nick = nickname(key);
+  if (nick) return nick;
+  const money = (v: number | null): string => `$${usd(Math.abs(v ?? 0))}`;
+  const size = SIZE_BANDS.find(b => `size${b.id}` === key);
+  if (size) return size.hi === null ? t('{v}+ account', { v: money(size.lo) }) : size.lo === 0 ? t('Under {v} account', { v: money(size.hi) }) : t('{lo}–{hi} account', { lo: money(size.lo), hi: money(size.hi) });
+  const band = PNL_BANDS.find(b => `pnl${b.id}` === key);
+  if (!band) return key;
+  if (band.lo !== null && band.lo >= 0) return band.hi === null ? t('Made {v}+', { v: money(band.lo) }) : band.lo === 0 ? t('Made up to {v}', { v: money(band.hi) }) : t('Made {lo}–{hi}', { lo: money(band.lo), hi: money(band.hi) });
+  return band.lo === null ? t('Lost {v}+', { v: money(band.hi) }) : band.hi === 0 ? t('Lost up to {v}', { v: money(band.lo) }) : t('Lost {lo}–{hi}', { lo: money(band.hi), hi: money(band.lo) });
+}
 
 /** A line's name in the popup and the table. */
 export function hlName(key: string): string {
@@ -249,11 +264,7 @@ export function hlName(key: string): string {
   if (key === 'neg') return t('−PnL');
   if (key === 'posFixed') return t('+PnL, fixed');
   if (key === 'negFixed') return t('−PnL, fixed');
-  const band = bandOf(key);
-  if (!band) return key;
-  if (band.hi === null) return t('{v} and more', { v: money(band.lo ?? 0) });
-  if (band.lo === null) return t('{v} and less', { v: money(band.hi) });
-  return t('{lo} to {hi}', { lo: money(band.lo), hi: money(band.hi) });
+  return traderName(key);
 }
 
 /**

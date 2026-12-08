@@ -113,6 +113,7 @@ import { priceTarget } from '../shared/price-history.ts';
 import { pixelRatio } from './pixel-ratio.ts';
 import './positions/positions.css';
 import './liq-band/liq-band.css';
+import { onNicknames } from './trader-names.ts';
 import { loginTrouble, takePatreonReturn } from './plus/patreon.ts';
 import { useMarkets } from './venue-marks.ts';
 import { historyHours, isHandheldPhone, isTablet, memoryClass, savesData, type PhoneHistory } from './history-window.ts';
@@ -292,6 +293,7 @@ async function main(): Promise<void> {
   const delta = new DeltaPane(chart, store, heat.view, hub, nlns);
   heat.divergences = () => delta.divergences; delta.onDivergences = () => heat.invalidate();
   const ls = new LsPane(chart, store, heat.view, hub);
+  onNicknames(() => ls.invalidate());
   // A venue's funding and premium, read by the page itself, and on Hyperliquid who opened each hour (NL/NS).
   const funding = new FundingPane(chart, store, heat.view, nlns);
   const lt = new LtPane(chart, store, heat.view, hub);

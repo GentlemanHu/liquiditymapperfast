@@ -340,10 +340,10 @@ export class LevelSelect {
       if (under < ph) ctx.fillRect(r.x0, under, r.x1 - r.x0, ph - under);
       if (foot <= top) continue;
       if (!d) for (const w of this.#walks) {
-        const a = this.host.yOf(w.near), b = this.host.yOf(this.#at[w.way]!), y0 = Math.max(0, Math.min(a, b)), y1 = Math.min(ph, Math.max(a, b));
+        const a = this.host.yOf(w.near), b = this.host.yOf(this.#at[w.way]!), y0 = Math.max(r.top, Math.min(a, b)), y1 = Math.min(ph, Math.max(a, b));
         if (y1 > y0) { ctx.globalAlpha = 0.16; ctx.fillStyle = ink(p, r.column.kind, w.way); ctx.fillRect(r.x0, y0, r.x1 - r.x0, y1 - y0); }
       }
-      ctx.globalAlpha = 1; ctx.strokeStyle = p.text; ctx.lineWidth = 1.5; ctx.strokeRect(r.x0 + 0.75, top + 0.75, Math.max(1, r.x1 - r.x0 - 1.5), Math.max(1, foot - top - 1.5));
+      ctx.globalAlpha = 1; ctx.strokeStyle = p.text; ctx.lineWidth = 1.5; const head = Math.max(top, r.top); if (foot > head) ctx.strokeRect(r.x0 + 0.75, head + 0.75, Math.max(1, r.x1 - r.x0 - 1.5), Math.max(1, foot - head - 1.5));
     }
     const x0 = Math.min(...regions.map(r => r.x0)), x1 = Math.max(...regions.map(r => r.x1));
     ctx.font = '600 10.5px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'right';

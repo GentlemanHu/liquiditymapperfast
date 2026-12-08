@@ -13,7 +13,8 @@
  */
 import { el } from '../dom.ts';
 import { clock, timeZone, usd, zoneName, type TimeZone } from '../format.ts';
-import { PNL_BANDS, SIZE_BANDS, hlTag } from '../hl-sides.ts';
+import { hlTag, traderName } from '../hl-sides.ts';
+import { nicknamesOn, setNicknames } from '../trader-names.ts';
 import { t } from '../i18n.ts';
 import { openPanel, type Panel } from '../ui.ts';
 import { amount, inCoins, signedAmount } from '../units.ts';
@@ -36,16 +37,7 @@ export function groupsButtonText(res: UnusualResult, coins = false): string {
   return t('Groups');
 }
 
-/** A group as a newcomer would name it: by what its traders made or lost, or by the size of their accounts. */
-export function traderName(key: string): string {
-  const money = (v: number | null): string => `$${usd(Math.abs(v ?? 0))}`;
-  const size = SIZE_BANDS.find(b => `size${b.id}` === key);
-  if (size) return size.hi === null ? t('{v}+ account', { v: money(size.lo) }) : size.lo === 0 ? t('Under {v} account', { v: money(size.hi) }) : t('{lo}–{hi} account', { lo: money(size.lo), hi: money(size.hi) });
-  const band = PNL_BANDS.find(b => `pnl${b.id}` === key);
-  if (!band) return key;
-  if (band.lo !== null && band.lo >= 0) return band.hi === null ? t('Made {v}+', { v: money(band.lo) }) : band.lo === 0 ? t('Made up to {v}', { v: money(band.hi) }) : t('Made {lo}–{hi}', { lo: money(band.lo), hi: money(band.hi) });
-  return band.lo === null ? t('Lost {v}+', { v: money(band.hi) }) : band.hi === 0 ? t('Lost up to {v}', { v: money(band.lo) }) : t('Lost {lo}–{hi}', { lo: money(band.hi), hi: money(band.lo) });
-}
+export { traderName };
 
 /** Formatted figure and tone for one group. */
 export function groupRowFigure(band: UnusualBand, coins: boolean): { text: string; tone: 'buy' | 'sell' | 'flat'; bold: boolean } {
@@ -169,7 +161,7 @@ export class GroupsPanel {
     const pressed = this.#pressed[split];
     const most = res.status === 'ok' ? res.lead ?? res.bands.reduce((a, b) => (b.times ?? 0) > (a.times ?? 0) ? b : a) : null;
     const chosen = pressed ?? most?.key ?? flowBandOrder(split)[0]!.key;
-    return { sig: JSON.stringify([split, coins, tz, state, chosen, pressed !== undefined, detail]), split, coins, tz, state, res, chosen, stands: pressed !== undefined || (res.status === 'ok' && res.lead !== null) };
+    return { sig: JSON.stringify([split, coins, tz, state, nicknamesOn(), chosen, pressed !== undefined, detail]), split, coins, tz, state, res, chosen, stands: pressed !== undefined || (res.status === 'ok' && res.lead !== null) };
   }
 
   /** The group pointed at, or else the chosen one, on the chart. */
@@ -295,6 +287,13 @@ export class GroupsPanel {
     return row;
   }
 
+  /** The nicknames, for who wants them all the same. */
+  #names(): HTMLElement {
+    const box = el('input', { type: 'checkbox', checked: nicknamesOn() });
+    box.dataset.focus = 'gf-names'; box.onchange = () => { setNicknames(box.checked); this.sync(); };
+    return el('label', { class: 'gf-names' }, box, el('span', {}, el('b', { textContent: t('Nicknames (Money Printer, Giga-Rekt…)') }), el('span', { class: 'gf-names-why', textContent: t('Not recommended: a flattering name makes a group look like one to follow. Our tests found no advantage for any group.') })));
+  }
+
   #build(body: HTMLElement, snap: PanelSnap): void {
     this.#signature = snap.sig;
     const seg = el('div', { class: 'seg gf-seg' });
@@ -315,7 +314,7 @@ export class GroupsPanel {
       this.#choose(next.key);
       body.querySelector<HTMLElement>(`[data-focus="gf-row:${next.key}"]`)?.focus({ preventScroll: true });
     })));
-    body.append(el('div', { class: 'gf-top' }, el('span', { class: 'gf-by', textContent: t('Group traders by') }), seg), this.#sentence(snap), list);
+    body.append(el('div', { class: 'gf-top' }, el('span', { class: 'gf-by', textContent: t('Group traders by') }), seg), this.#sentence(snap), list, this.#names());
     if (bands && !this.#grown) { this.#grown = true; if (!this.#play) this.#play = 'grow'; }
     this.#animate(body);
   }

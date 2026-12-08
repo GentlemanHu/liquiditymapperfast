@@ -583,7 +583,7 @@ test('GroupsPanel refuses to open or fetch in replay, and reserves a fixed stage
   } finally { stopReplay(); }
 
   const css = fs.readFileSync('src/app/positions/positions.css', 'utf8');
-  assert.match(css, /\.gf-stage\s*\{[^}]*min-height:\s*\d+px/, 'Groups panel reserves a steady stage min-height');
+  assert.match(css, /\.gf-say\s*\{[^}]*min-height:\s*\d+px/, 'Groups panel reserves a steady height for its sentence');
   const pane = fs.readFileSync('src/app/panes/positions-pane.ts', 'utf8');
   assert.match(pane, /!pos\.env\.replay\(\)\s*&&\s*!replaying\(\)/, 'positions pane hides Groups button in replay');
   assert.match(pane, /flows\.unusual\(now,\s*pos\.prefs\.value\.groupsSplit\)/, 'positions pane uses memoised GroupFlows.unusual');

@@ -183,3 +183,7 @@
 .pos-range .pr-wc-usual.pr-wc-bold { color: var(--text); font-weight: 700; }
 .pos-range .pr-wc-note, .pos-range .pr-wc-span { color: var(--muted); font-size: 11px; line-height: 1.4; }
 .pos-range .pr-wc-span { margin-top: 2px; }
+.gf-names { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; cursor: pointer; }
+.gf-names input { margin: 1px 0 0; flex: none; }
+.gf-names b { font-weight: 600; }
+.gf-names-why { display: block; margin-top: 2px; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
