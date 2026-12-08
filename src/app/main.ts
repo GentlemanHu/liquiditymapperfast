@@ -253,6 +253,7 @@ async function main(): Promise<void> {
   const positionsToggle = positions ? createPositionsToggle(positions, () => positionsStatus(positions)) : null;
   if (positions && positionsToggle) {
     toolbar.placePositions(positionsToggle.root);
+    toolbar.positionsOffered = () => positions.offered;
     heat.positionsLayer = (ctx, pw, ph) => { positions.paintOnMap(ctx, heat.view, pw, ph, pixelRatio()); };
     heat.positionsOver = (ctx, pw, ph) => { positions.paintOver(ctx, heat.view, pw, ph, pixelRatio()); };
     heat.positionsLegend = (ctx, room) => positions.legend(ctx, room);

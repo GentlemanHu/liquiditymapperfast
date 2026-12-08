@@ -39,8 +39,9 @@ export function createPositionsToggle(positions: Positions, status: () => string
 
   // A member's press switches the layer; below Plus's level it opens the Plus panel, from this button, on this click.
   main.onclick = () => {
-    const press = pressPositions(positions.switchState);
+    const press = pressPositions(positions.switchState, positions.absent === 'other-coin');
     if (press === 'plus') { togglePlus(main); return; }
+    if (press === 'say') { key.click(); return; }
     if (press === 'switch') prefs.set({ on: !prefs.value.on });
   };
   const build = (tools: HTMLElement, body: HTMLElement): void => {
@@ -51,6 +52,9 @@ export function createPositionsToggle(positions: Positions, status: () => string
       body.append(note(t('The +PnL positions are part of Plus: BTC positions on Hyperliquid, by opening time and average entry price.')), see);
       return;
     }
+    const said = status();
+    // Another coin: that they are BTC's alone, and no switch for what this coin cannot show.
+    if (positions.absent === 'other-coin') { if (said) body.append(note(said)); return; }
     const v = prefs.value;
     // The question the dots raise, answered by the help this panel's "?" opens; put away while that shows (positions.css).
     const why = el('button', { type: 'button', class: 'pos-why', textContent: t('Why are some dots away from the price?') });
@@ -62,16 +66,15 @@ export function createPositionsToggle(positions: Positions, status: () => string
       note(t('+PnL: traders in profit. −PnL: traders at a loss.')),
       why,
     );
-    const said = status();
     if (said) body.append(note(said));
   };
   key.onclick = () => { panel = togglePanel(key, { title: t('+PnL positions'), width: 380, align: 'left', onClose: () => { panel = null; } }, build); };
 
   const sync = (): void => {
     const state = positions.switchState, on = state === 'on', locked = state === 'locked';
-    const lamp = on ? 'on' : 'off';
+    const lamp = on && positions.shown ? 'on' : 'off';
     if (main.dataset.state !== lamp) main.dataset.state = lamp;
-    main.setAttribute('aria-pressed', String(on));
+    main.setAttribute('aria-pressed', String(lamp === 'on'));
     lock.hidden = !locked; fresh.hidden = locked;
     panel?.render(build);
   };

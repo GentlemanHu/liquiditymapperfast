@@ -9,7 +9,7 @@ import { blockBars, unlabelledShare, type BlockBar } from './model.ts';
 import { PositionsLayer, type LitPick, type LitSpan } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
-import { positionsAbsent, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
+import { positionsAbsent, positionsStand, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
 import type { PositionsDots } from './format.ts';
 import { positionsLegend, type LegendBlock } from './legend.ts';
 
@@ -65,8 +65,10 @@ export class Positions {
   }
 
   get switchState(): PositionsSwitch { return positionsSwitch({ tiers: this.env.tiers(), service: this.env.service(), phone: this.env.phone(), ent: this.env.ent(), on: this.prefs.value.on }); }
-  /** Whether the pane stands under the map: switched on, wherever the button is offered (a locked one says why it draws nothing). */
-  get shown(): boolean { return this.switchState !== 'hidden' && this.prefs.value.on; }
+  /** Whether the pane stands under the map (`positionsStand`): switched on, on BTC, wherever the button is offered (a locked one says why it draws nothing). */
+  get shown(): boolean { return positionsStand({ state: this.switchState, on: this.prefs.value.on, absent: this.absent }); }
+  /** Whether a member could have them here or on BTC: what the coin picker says is BTC's alone. */
+  get offered(): boolean { const state = this.switchState; return state === 'on' || state === 'off'; }
   /** Why nothing is drawn although shown, or null. */
   get absent(): PositionsAbsent { return positionsAbsent({ coin: this.env.coin(), replay: this.env.replay(), ent: this.env.ent() }); }
   /** Whether the dots and the bars are drawn. */

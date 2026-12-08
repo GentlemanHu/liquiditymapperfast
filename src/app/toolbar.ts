@@ -163,7 +163,7 @@ const EDIT_THEMES = 'edit-themes';
 export class Toolbar {
   readonly root = el('header', { class: 'toolbar' });
   /** The coin every view shows; choosing another loads the page again for it (app/coin.ts). */
-  #coin = el('button', { type: 'button', class: 'coin-btn', textContent: currentCoin().coin, ariaLabel: t('Coin'), tip: t('Coin: which coin every view shows. Choosing another loads the page again for it.'), onclick: () => { const liq = this.store.state.liqLevels.on && !!liqLevelsUrl(); void lazy(() => import('./coin-dialog.ts')).then(m => m?.openCoinDialog({ liq })); } });
+  #coin = el('button', { type: 'button', class: 'coin-btn', textContent: currentCoin().coin, ariaLabel: t('Coin'), tip: t('Coin: which coin every view shows. Choosing another loads the page again for it.'), onclick: () => { const liq = this.store.state.liqLevels.on && !!liqLevelsUrl(); void lazy(() => import('./coin-dialog.ts')).then(m => m?.openCoinDialog({ liq, positions: this.positionsOffered?.() ?? false })); } });
   /** Says once why the page is on BTC when another coin was asked for. */
   #coinNotice = el('div', { class: 'notice info', role: 'status', hidden: true });
   #market = el('select', { class: 'market', ariaLabel: t('Market'), tip: t("Market: whose candles, footprint and open interest the chart shows. The heatmap always combines every enabled venue's book, whatever is chosen here.") });
@@ -904,6 +904,8 @@ export class Toolbar {
   placeRecenter(host: HTMLElement): void { this.#mapHost = host; this.#arrange(); }
   /** The +PnL positions' split button (positions/toggle.ts), handed over by the page under the tiers only: the Chart deck holds it after Liq levels, on the full bar alone. */
   #positions: HTMLElement | null = null;
+  /** Whether this visitor has the +PnL positions (a member, on a desktop): what the coin picker then says of them; set by the page. */
+  positionsOffered: (() => boolean) | null = null;
   placePositions(button: HTMLElement | null): void { this.#positions = button; this.#arrange(); }
 
   /** The Plus button where Plus is on: the full bar's lit look; the compact bar's key keeps its face and says it with its light (mobile.css). */

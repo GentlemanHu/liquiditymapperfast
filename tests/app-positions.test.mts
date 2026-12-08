@@ -15,7 +15,7 @@ import { legendSentence, legendTitle, positionsLegend } from '../src/app/positio
 import { HELP } from '../src/app/help.ts';
 import { SECTIONS, readingMinutes, sectionsShown } from '../src/app/guide/content.ts';
 import { buildIndex, entriesOf, search } from '../src/app/guide/search.ts';
-import { pressPositions, positionsAbsent, positionsSwitch } from '../src/app/positions/switch.ts';
+import { pressPositions, positionsAbsent, positionsStand, positionsSwitch } from '../src/app/positions/switch.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
 import { AT_ONCE, DOTS_BYTES_MAX, FAILED_WAIT_MS, FILE_BYTES_MAX, PositionsSource, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkRefused, linkedPositionsFetch, positionsRead, positionsUrls } from '../src/app/positions/source.ts';
 import { DataLink, linkable, type LinkSource } from '../src/app/plus/link.ts';
@@ -127,7 +127,12 @@ test('the switch: hidden without the tiers (the page before the launch), the Plu
   assert.equal(positionsSwitch({ tiers: true, service: true, phone: false, ent: 9, on: false }), 'locked');
   assert.equal(positionsSwitch({ tiers: true, service: true, phone: false, ent: 10, on: false }), 'off');
   assert.equal(positionsSwitch({ tiers: true, service: true, phone: false, ent: 100, on: true }), 'on');
-  assert.deepEqual((['hidden', 'locked', 'off', 'on'] as const).map(pressPositions), ['none', 'plus', 'switch', 'switch']);
+  assert.deepEqual((['hidden', 'locked', 'off', 'on'] as const).map(s => pressPositions(s, false)), ['none', 'plus', 'switch', 'switch']);
+  assert.deepEqual((['hidden', 'locked', 'off', 'on'] as const).map(s => pressPositions(s, true)), ['none', 'plus', 'say', 'say'], 'on another coin the press of a member says BTC only and leaves the switch as it is');
+  // The pane stands while switched on, except on another coin (owner, 2026-12-08); a replay or Plus gone leaves it, saying why.
+  for (const absent of [null, 'replay', 'locked'] as const) assert.equal(positionsStand({ state: 'on', on: true, absent }), true);
+  assert.equal(positionsStand({ state: 'on', on: true, absent: 'other-coin' }), false); assert.equal(positionsStand({ state: 'locked', on: true, absent: 'other-coin' }), false);
+  assert.equal(positionsStand({ state: 'off', on: false, absent: null }), false); assert.equal(positionsStand({ state: 'hidden', on: true, absent: null }), false);
   assert.equal(positionsAbsent({ coin: 'ETH', replay: false, ent: 10 }), 'other-coin');
   assert.equal(positionsAbsent({ coin: 'BTC', replay: true, ent: 10 }), 'replay');
   assert.equal(positionsAbsent({ coin: 'BTC', replay: false, ent: 0 }), 'locked');
@@ -137,7 +142,7 @@ test('the switch: hidden without the tiers (the page before the launch), the Plu
 test('without the tiers the page builds nothing of it: no button, no pane, no hook, no request, and the Chart deck as it was', () => {
   const main = fs.readFileSync('src/app/main.ts', 'utf8'), toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
   assert.match(main, /const positions = plusTiers\(\) \? new Positions\(/);
-  assert.match(main, /if \(positions && positionsToggle\) \{\n\s+toolbar\.placePositions\(positionsToggle\.root\);\n\s+heat\.positionsLayer = /, 'the button and the dots only under the tiers');
+  assert.match(main, /if \(positions && positionsToggle\) \{\n\s+toolbar\.placePositions\(positionsToggle\.root\);\n\s+toolbar\.positionsOffered = \(\) => positions\.offered;[^\n]*\n\s+heat\.positionsLayer = /, 'the button and the dots only under the tiers');
   assert.match(main, /if \(positions\) \{\n\s+const pane = positionsPane = new PositionsPane\(/, 'the pane only under the tiers');
   assert.match(toolbar, /\.\.\.\(liqLevelsUrl\(\) \? \[sp\.liqLevels\] : \[\]\), \.\.\.\(this\.#positions \? \[this\.#positions\] : \[\]\), sp\.absorption\]/);
   assert.match(toolbar, /#positions: HTMLElement \| null = null;/, 'empty until the page hands a button over');

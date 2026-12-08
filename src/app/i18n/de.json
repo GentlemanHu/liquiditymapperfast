@@ -2072,6 +2072,7 @@
  "Each tab in this bar is another view of the same market: Liq, Tape, Flow, Map and more. Swipe the bar for the rest.": "Jeder Tab in dieser Leiste zeigt denselben Markt anders: Liq, Tape, Flow, Karte und mehr. Wische über die Leiste für den Rest.",
  "Liquidation levels show the live market only.": "Liquidationsniveaus zeigen nur den Live-Markt.",
  "Liquidation levels are for BTC only for now.": "Liquidationsniveaus gibt es vorerst nur für BTC.",
+ "Liquidation levels and +PnL positions are for BTC only for now.": "Liquidationsniveaus und +PnL-Positionen gibt es vorerst nur für BTC.",
  "Liquidation levels could not be read.": "Die Liquidationsniveaus konnten nicht gelesen werden.",
  "Liquidation levels are loading.": "Liquidationsniveaus werden geladen.",
  "Hyperliquid liquidation levels at {time} · Powered by HyperTracker": "Liquidationsniveaus von Hyperliquid um {time} · Powered by HyperTracker",

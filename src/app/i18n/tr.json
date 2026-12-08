@@ -2072,6 +2072,7 @@
  "Each tab in this bar is another view of the same market: Liq, Tape, Flow, Map and more. Swipe the bar for the rest.": "Bu çubuktaki her sekme aynı piyasanın başka bir görünümüdür: Tasfiye, Şerit, Akış, Harita ve daha fazlası. Gerisi için çubuğu kaydırın.",
  "Liquidation levels show the live market only.": "Tasfiye seviyeleri yalnızca canlı piyasayı gösterir.",
  "Liquidation levels are for BTC only for now.": "Tasfiye seviyeleri şimdilik yalnızca BTC için.",
+ "Liquidation levels and +PnL positions are for BTC only for now.": "Tasfiye seviyeleri ve +PnL pozisyonları şimdilik yalnızca BTC için.",
  "Liquidation levels could not be read.": "Tasfiye seviyeleri okunamadı.",
  "Liquidation levels are loading.": "Tasfiye seviyeleri yükleniyor.",
  "Hyperliquid liquidation levels at {time} · Powered by HyperTracker": "Hyperliquid tasfiye seviyeleri, {time} itibarıyla · Powered by HyperTracker",

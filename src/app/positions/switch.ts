@@ -18,9 +18,20 @@ export function positionsSwitch(o: { tiers: boolean; service: boolean; phone: bo
   return o.on ? 'on' : 'off';
 }
 
-/** What a press on the button does: switch the layer (a member), open the Plus panel (locked), or nothing (hidden). */
-export function pressPositions(state: PositionsSwitch): 'switch' | 'plus' | 'none' {
-  return state === 'locked' ? 'plus' : state === 'hidden' ? 'none' : 'switch';
+/**
+ * What a press on the button does: switch the layer (a member), open the Plus panel (locked), or nothing (hidden). On another coin a member's
+ * press opens the button's panel, which says the positions are BTC's alone: nothing is drawn there, so the switch kept for BTC is left as it is.
+ */
+export function pressPositions(state: PositionsSwitch, otherCoin: boolean): 'switch' | 'plus' | 'say' | 'none' {
+  return state === 'locked' ? 'plus' : state === 'hidden' ? 'none' : otherCoin ? 'say' : 'switch';
+}
+
+/**
+ * Whether the pane stands under the map: switched on, wherever the button is offered, and on BTC (owner, 2026-12-08: on another coin it stood
+ * open and empty). The switch itself is kept, so coming back to BTC brings the pane back; a replay or Plus gone leaves it there, saying why.
+ */
+export function positionsStand(o: { state: PositionsSwitch; on: boolean; absent: PositionsAbsent }): boolean {
+  return o.state !== 'hidden' && o.on && o.absent !== 'other-coin';
 }
 
 /**

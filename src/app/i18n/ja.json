@@ -1990,6 +1990,7 @@
  "Each tab in this bar is another view of the same market: Liq, Tape, Flow, Map and more. Swipe the bar for the rest.": "このバーのタブは、同じ市場を別の見方で表示します：清算、歩み値、フロー、マップなど。残りはバーをスワイプしてください。",
  "Liquidation levels show the live market only.": "清算レベルはライブ相場でのみ表示されます。",
  "Liquidation levels are for BTC only for now.": "清算レベルは今のところ BTC のみです。",
+ "Liquidation levels and +PnL positions are for BTC only for now.": "清算レベルと +PnL ポジションは今のところ BTC のみです。",
  "Liquidation levels could not be read.": "清算レベルを読み込めませんでした。",
  "Liquidation levels are loading.": "清算レベルを読み込み中です。",
  "Hyperliquid liquidation levels at {time} · Powered by HyperTracker": "Hyperliquid の清算レベル {time} 時点 · Powered by HyperTracker",

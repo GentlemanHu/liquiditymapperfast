@@ -1990,6 +1990,7 @@
  "Each tab in this bar is another view of the same market: Liq, Tape, Flow, Map and more. Swipe the bar for the rest.": "此栏中的每个标签都是同一市场的另一种视图：强平、逐笔、资金流、地图等。左右滑动此栏查看其余标签。",
  "Liquidation levels show the live market only.": "强平价位只显示实时市场。",
  "Liquidation levels are for BTC only for now.": "强平价位目前仅支持 BTC。",
+ "Liquidation levels and +PnL positions are for BTC only for now.": "强平价位和 +PnL 仓位目前仅支持 BTC。",
  "Liquidation levels could not be read.": "无法读取强平价位。",
  "Liquidation levels are loading.": "正在加载强平价位。",
  "Hyperliquid liquidation levels at {time} · Powered by HyperTracker": "Hyperliquid 强平价位，{time} · Powered by HyperTracker",

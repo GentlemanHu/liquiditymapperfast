@@ -1990,6 +1990,7 @@
  "Each tab in this bar is another view of the same market: Liq, Tape, Flow, Map and more. Swipe the bar for the rest.": "이 막대의 각 탭은 같은 시장을 다르게 보여 줍니다: 청산, 테이프, 플로우, 지도 등. 나머지는 막대를 밀어서 확인하세요.",
  "Liquidation levels show the live market only.": "청산 레벨은 실시간 시장에서만 표시됩니다.",
  "Liquidation levels are for BTC only for now.": "청산 레벨은 지금은 BTC만 지원합니다.",
+ "Liquidation levels and +PnL positions are for BTC only for now.": "청산 레벨과 +PnL 포지션은 지금은 BTC만 지원합니다.",
  "Liquidation levels could not be read.": "청산 레벨을 읽지 못했습니다.",
  "Liquidation levels are loading.": "청산 레벨을 불러오는 중입니다.",
  "Hyperliquid liquidation levels at {time} · Powered by HyperTracker": "Hyperliquid 청산 레벨 {time} 기준 · Powered by HyperTracker",

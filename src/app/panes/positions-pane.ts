@@ -166,7 +166,7 @@ export class PositionsPane extends TimePane {
     const absent = pos.absent;
     if (absent || !pos.shown) {
       this.#legendOf(false);
-      this.#message(absent === 'other-coin' ? t('+PnL positions are for BTC only for now.') : absent === 'replay' ? t('+PnL positions show the live market only.')
+      this.#message(absent === 'replay' ? t('+PnL positions show the live market only.')
         : t('The +PnL positions are part of Plus.'));
       this.#settle(null);
       return;
