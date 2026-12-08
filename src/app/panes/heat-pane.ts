@@ -45,11 +45,11 @@ import { resolvePicks } from '../market-choice.ts';
 import { iconsOf, markLines, markSize, marksCoins, sameMarks, type AbsorptionMark, type MarkIcon } from '../absorption.ts';
 import { diamondRadius, liquidationCoins, liquidationHidden, liquidationLines, type Liquidation } from '../liquidations.ts';
 import { venueLabel } from '../venues.ts';
-import { describeSources } from '../cell-sources.ts';
+import { describeSources, type CellShare } from '../cell-sources.ts';
 import { anomalies, type Anomalies } from '../anomaly.ts';
 import { paintWatermark } from '../watermark.ts';
 import { FOOTPRINT_SETTLE_MS, FootprintData, FootprintLod, VENUE_LINES, candleBody, footprintLayout, footprintWant, paintFootprint, readBar, type FootprintLoad, rowCellAt, rowCellLines, statsMargin, visibilityFactor, type Bar as FootprintBar, type LodFrame, type RowCell } from './footprint.ts';
-import { layoutInfo, paintInfoBox, type InfoColor, type InfoLine, type InfoRect } from '../infobox.ts';
+import { layoutInfo, measureInfoBox, paintInfoBox, type InfoColor, type InfoLine, type InfoRect } from '../infobox.ts';
 import { TrapData, trapStatusText, trapText, type Trap } from '../traps.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type PinchInfo, type Pt } from '../touch.ts';
 import { PRICE_SPAN_SHARE, TIME_SPAN_MS, fitPrices, focusWindow, followPrice, holdPixel, limitFactor, liveEdgeShown, priceAtEdge, priceHeldAfter, priceRef, regionAt, wheelZoom, zoomedView } from './heat-zoom.ts';
@@ -93,7 +93,8 @@ import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, selects } from '../range/selection.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
-import type { BandRead } from '../liq-band/model.ts';
+import { between, columnName, walkSide, type BandRead } from '../liq-band/model.ts';
+import { CARD_W, OPEN_MS, REST_MS, REST_PX, cardHeight, mostOf, paintRestCard, rowHistory, venueShares, type RestCard } from '../heatmap/rest-card.ts';
 import { drawVenueMark } from '../venue-marks.ts';
 import { draftLabel } from '../range/stats.ts';
 import type { RangePoint, RangeTool } from '../range/tool.ts';
@@ -908,7 +909,9 @@ export class HeatPane {
   /** The raster as the walls are read from it (the type of `#grid`). */
   get grid(): { data: Float32Array; w: number; h: number; bounds: Bounds; coins: boolean; floor: number } | null { return this.#grid; }
   /** Where the liquidity under the pointer comes from: asked of the worker once per map cell and kept while the pointer stays in it. */
-  #sources: { key: string; text: string } | null = null;
+  #sources: { key: string; text: string; items: CellShare[] } | null = null;
+  /** Where the pointer came to rest on the heat, and since when (heatmap/rest-card.ts). */
+  #rest: { t: number; price: number; x: number; y: number; since: number } | null = null;
   #sourcesAsked = '';
   /** Where a finger pinned the crosshair (the map's own coordinates), and the gesture in progress. */
   #pin: Pt | null = null;
@@ -5339,7 +5342,7 @@ export class HeatPane {
 
   #paintCrosshair(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     this.#tpoCard = null;
-    const hv = state.hover; if (!hv) { this.#orders.rest(); return; }
+    const hv = state.hover; if (!hv) { this.#orders.rest(); this.#rest = null; return; }
     const p = this.#palette, v = this.view;
     const x = v.xOf(hv.t, pw), inX = x >= 0 && x <= pw, ownY = hv.source === 'heat' && hv.price !== null;
     // Replay: right of its moment everything is covered, so nothing there answers the pointer.
@@ -5352,7 +5355,7 @@ export class HeatPane {
     const axisX = this.#w - AXIS_W;
     if (ownY && y >= 0 && y <= ph) { ctx.fillStyle = p.text; ctx.fillRect(axisX + 1, y - 9, AXIS_W - 1, 18); ctx.fillStyle = p.bg; ctx.textAlign = 'left'; ctx.fillText(fmtPrice(hv.price!), axisX + 6, y); }
     let trapHit: Trap | null = null, rowHit: ReturnType<HeatPane['footprintCellUnder']> = null, measured: ReturnType<TopProfile['readout']> = null, profiled: ProfileRowHit | null = null, stripped = -1;
-    let tpoHit: ReturnType<TpoLayer['hit']> = null;
+    let tpoHit: ReturnType<TpoLayer['hit']> = null, rested = false;
     const touch = hv.touch === true;
     if (touch && ownY && inX && y >= 0 && y <= ph) { ctx.strokeStyle = p.text; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1; }
     stripped = ownY && here ? this.#stripAt(x, y, ph, pw) : -1;
@@ -5423,9 +5426,11 @@ export class HeatPane {
         }
         lines.push(...liquidation);
         lines.push(...scripted);
-        paintInfoBox(ctx, lines, x, touch ? y - 24 : y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { placement: touch ? 'up' : 'center' });
+        this.#paintHeatBox(ctx, state, lines, hv.t, hv.price!, x, y, pw, ph, touch);
+        rested = true;
       }
     }
+    if (!rested) this.#rest = null;
     if (inX) { ctx.fillStyle = p.text; ctx.fillRect(x - 40, ph + 2, 80, 18); ctx.fillStyle = p.bg; ctx.textAlign = 'center'; ctx.fillText(clock(hv.t, true), x, ph + 11); }
   }
 
@@ -5699,10 +5704,48 @@ export class HeatPane {
     if (this.#sourcesAsked !== key) {
       this.#sourcesAsked = key;
       void this.hub.cell(ids, b.t0 + x * dt, b.t0 + (x + 1) * dt, b.p0 + y * dp, b.p0 + (y + 1) * dp).then(items => {
-        this.#sources = { key, text: describeSources(items, side) }; this.invalidate();
+        this.#sources = { key, text: describeSources(items, side), items }; this.invalidate();
       });
     }
     return '';
+  }
+
+  /**
+   * The heat's box at the pointer, and, once the pointer has rested there, the drawer under it (heatmap/rest-card.ts). The box stays where it
+   * was as the drawer opens: the drawer goes under it, or over it where there is no room below.
+   */
+  #paintHeatBox(ctx: CanvasRenderingContext2D, state: AppState, lines: readonly InfoLine[], at: number, price: number, x: number, y: number, pw: number, ph: number, touch: boolean): void {
+    const bounds = { x0: 0, y0: 0, x1: pw, y1: ph }, now = performance.now(), p = this.#palette, r = this.#rest;
+    // A box under the hand of a drag is never opened; a pointer that strays starts its rest again.
+    if (!r || Math.hypot(x - this.view.xOf(r.t, pw), y - this.view.yOf(r.price, ph)) > REST_PX || this.#drag || this.#zoomDrag || this.#bandSel.dragging) {
+      const rest = this.#rest = { t: at, price, x, y, since: now };
+      window.setTimeout(() => { if (this.#rest === rest) this.invalidateHover(); }, REST_MS + 10);
+    }
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches, rest = now - this.#rest!.since - REST_MS;
+    const card = rest >= 0 && state.layer === 'liquidity' ? this.#restCard(state, at, price, pw, ph) : null, share = still ? 1 : Math.min(1, rest / OPEN_MS);
+    const small = measureInfoBox(ctx, lines), wide = card ? Math.max(small.w, small.w + (CARD_W - small.w) * Math.min(1, share / 0.2)) : 0;
+    const box = paintInfoBox(ctx, lines, x, touch ? y - 24 : y, bounds, p, { placement: touch ? 'up' : 'center', minW: wide });
+    if (!box || !card) return;
+    const h = cardHeight(card), w = Math.max(small.w, CARD_W), bx = box.x, below = box.y + box.h - 1 + h <= ph;
+    if (h > 20 && (below || box.y + 1 - h >= 0)) paintRestCard(ctx, card, { x: bx, y: below ? box.y + box.h - 1 : box.y + 1 - h, w: box.w < w ? box.w : w, h }, below ? 'top' : 'foot', share, p);
+    if (share < 1) requestAnimationFrame(() => this.invalidateHover());
+  }
+  #restCard(state: AppState, at: number, price: number, pw: number, ph: number): RestCard | null {
+    const g = this.#grid, cell = this.valueAt(at, price), side = bookSide(cell);
+    if (!g || !cell) return null;
+    const b = g.bounds, y = Math.floor((price - b.p0) / (b.p1 - b.p0) * g.h), v = this.view;
+    const history = rowHistory(g, y, Math.max(v.t0, b.t0), Math.min(v.t1, b.t1, pageNow()), CARD_W - 16, g.coins ? cell.price : 1), held = history && mostOf(history) ? history : null;
+    const venues = side && this.#sources && this.#sources.text ? venueShares(this.#sources.items, side) : [];
+    // The levels within a few pixels of the pointer, each kind and group drawn now once.
+    const half = 5 * (v.p1 - v.p0) / ph, mark = this.#liqPrice(state), way = price >= mark ? 'up' : 'down', seen = new Set<string>(), levels: RestCard['levels'] = [];
+    const columns = mark > 0 ? this.bandRegions().filter(r => !r.solo && !seen.has(r.key) && seen.add(r.key)) : [];
+    for (const r of columns) {
+      const s = r.read(price - half, price + half), value = s ? between(s.said, way, price - half, price + half) : 0;
+      if (!(value > 0) || !r.column.kind) continue;
+      const buy = walkSide(r.column.kind, way) === 'buy', all = columns.map(c => c.column);
+      levels.push({ name: columnName(r.column, all), value, color: buy ? this.#palette.candleUp : this.#palette.candleDown });
+    }
+    return held || venues.length || levels.length ? { price: cell.price, side: side ?? 'bid', at, history: held, venues, levels } : null;
   }
 
   /**

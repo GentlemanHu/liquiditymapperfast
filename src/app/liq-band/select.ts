@@ -11,9 +11,10 @@ import { el, setHidden } from '../dom.ts';
 import { clock, price as fmtPrice } from '../format.ts';
 import { t } from '../i18n.ts';
 import { openPanel, type Panel } from '../ui.ts';
+import { sideTitle } from '../liq-words.ts';
 import { amount } from '../units.ts';
 import type { Palette } from '../theme.ts';
-import { along, between, columnName, compareWords, crossed, curve, metBy, metWords, walksOf, walkSide, within, type BandColumn, type BandKind, type BandRead, type Walk, type Way } from './model.ts';
+import { along, between, columnName, compareWords, crossed, shareOfEveryone, curve, metBy, metWords, walksOf, walkSide, within, type BandColumn, type BandKind, type BandRead, type Walk, type Way } from './model.ts';
 
 /** A column as drawn this frame, in the plot's pixels. `solo`: selected alone (the book's profile). */
 /** `top` is the foot of its heading, which is left as it is. */
@@ -191,16 +192,18 @@ export class LevelSelect {
     // What each walk comes to.
     const says = this.#walks.map(w => {
       const head = w.way === 'up' ? t('If price rises to {price}', { price: fmtPrice(this.#at[w.way]!) }) : t('If price falls to {price}', { price: fmtPrice(this.#at[w.way]!) });
-      if (!single) return { head, way: w.way, amount: '', before: '', after: '', color: '' };
+      // Several columns: what they all are, where they are all one kind; each one's amount is on its own line below.
+      if (!single) { const kind = shown[0]?.column.kind; return { head, way: w.way, amount: '', before: '', after: kind && kind !== 'book' && shown.every(r => r.column.kind === kind) ? sideTitle(kind, w.way === 'up' ? 'short' : 'long') : '', color: kind ? ink(p, kind, w.way) : '' }; }
       return { head, way: w.way, amount: amount(value(0, w)), ...metWords(shown[0]!.column.kind, w.way), color: ink(p, shown[0]!.column.kind, w.way) };
     });
     write(words, JSON.stringify(says), () => says.map(x => el('div', { class: 'lb-say' },
       el('div', { class: 'lb-if' }, x.head),
-      ...(single ? [line(x)] : []))));
+      ...(single ? [line(x)] : x.after ? [title(x)] : []))));
     // The columns, where there is more than one to choose from: each a switch with what it comes to.
+    const totals = this.#walks.map(w => shown.map((r, i) => ({ column: r.column, name: columnName(r.column, all), value: value(i, w) })));
     const lines = this.#cols.map(r => {
       const i = shown.findIndex(s => s.key === r.key);
-      return { key: r.key, name: columnName(r.column, all), n: i, figures: this.#walks.map(w => ({ way: w.way, text: i < 0 ? '' : amount(value(i, w)), color: ink(p, r.column.kind, w.way) })) };
+      return { key: r.key, name: columnName(r.column, all), n: i, figures: this.#walks.map((w, wi) => ({ way: w.way, text: i < 0 ? '' : amount(value(i, w)), share: i < 0 ? null : shareOfEveryone(totals[wi]![i]!, totals[wi]!), color: ink(p, r.column.kind, w.way) })) };
     });
     setHidden(rows, this.#cols.length < 2);
     write(rows, JSON.stringify(lines), () => lines.map(x => {
@@ -208,14 +211,16 @@ export class LevelSelect {
       b.setAttribute('aria-pressed', String(x.n >= 0)); b.dataset.focus = x.key;
       for (const f of x.figures) {
         const fig = el('span', { class: 'lb-fig' }, this.#walks.length > 1 && f.text ? `${f.way === 'up' ? '↑' : '↓'} ${f.text}` : f.text);
-        fig.style.setProperty('--ink', f.color); b.append(fig);
+        fig.style.setProperty('--ink', f.color);
+        if (f.share !== null && this.#walks.length === 1) b.append(el('span', { class: 'lb-share', tip: t('Of everyone\'s') }, `${f.share}%`));
+        b.append(fig);
       }
       return b;
     }));
     // What they say of each other, and what stands between the price and the selection.
     const notes: string[] = [];
-    if (shown.length > 1) for (const w of this.#walks) {
-      const said = compareWords(shown.map((r, i) => ({ column: r.column, name: columnName(r.column, all), value: value(i, w) })));
+    if (shown.length > 1) for (const [wi, w] of this.#walks.entries()) {
+      const said = compareWords(totals[wi]!);
       if (said) notes.push(this.#walks.length > 1 ? `${w.way === 'up' ? '↑' : '↓'} ${said}` : said);
     }
     const w = this.#walks[0], mark = this.host.price();
@@ -224,7 +229,7 @@ export class LevelSelect {
       if (before > 0) notes.push(t('Before your selection: {amount}', { amount: amount(before) }));
     }
     const asOf = Math.min(...shown.map(r => r.asOf() ?? Infinity));
-    if (Number.isFinite(asOf)) notes.push(clock(asOf));
+    if (Number.isFinite(asOf)) notes.push(t('Snapshot {time}', { time: clock(asOf) }));
     const text = notes.join(' · ');
     if (foot.textContent !== text) foot.textContent = text;
     const at = this.#at[this.#last] ?? (w ? this.#at[w.way] : undefined);
@@ -242,7 +247,7 @@ export class LevelSelect {
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
     const p = this.host.palette(), shown = this.#shown(), reads = shown.map(r => r.read(sel.lo, sel.hi)?.usd ?? null);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    const strips = shown.length * (STRIP + STRIP_GAP), right = W - AXIS - strips - 6, left = 1, wide = right - left;
+    const strips = shown.length * (STRIP + STRIP_GAP), right = W - AXIS - strips - 6, left = 6, wide = right - left;
     const top = 8, foot = H - 8;
     ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.beginPath();
     for (const y of [top, foot]) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(W - AXIS + 4, Math.round(y) + 0.5); }
@@ -257,7 +262,7 @@ export class LevelSelect {
         const color = ink(p, r.column.kind, w.way), reach = Math.floor(cut);
         const met = between(reads[i]!, w.way, w.near, at);
         // What price has met: filled from the near side to the line.
-        ctx.fillStyle = color; ctx.globalAlpha = shown.length > 1 ? 0.14 : 0.24;
+        ctx.fillStyle = color; ctx.globalAlpha = shown.length > 1 ? 0.09 : 0.24;
         ctx.beginPath(); ctx.moveTo(left, this.#yOf(w.near));
         for (let k = 0; k <= reach; k++) ctx.lineTo(xOf(c[k]!), this.#yOf(along(w, k / SAMPLES)));
         ctx.lineTo(xOf(met), this.#yOf(at)); ctx.lineTo(left, this.#yOf(at)); ctx.closePath(); ctx.fill();
@@ -269,7 +274,7 @@ export class LevelSelect {
         ctx.setLineDash([]);
       });
     });
-    // The levels themselves, as the stripe shows them: whole ahead of the line, spent behind it, and flaring as it passes. One column alone has
+    // The levels themselves, as the stripe shows them: dim ahead of the line, lit where it has been, and flaring as it passes. One column alone has
     // them as bars too, in the room its running sum leaves, so each step of the sum has its level beside it.
     const px = 2, rows = Math.floor((foot - top) / px), x0 = W - AXIS - strips;
     let most = 1e-9;
@@ -290,8 +295,8 @@ export class LevelSelect {
         for (let k = 0; k < rows; k++) {
           const v = cells[i]![wi]![k]!; if (!(v > 0)) continue;
           const y = top + k * px, heat = 0.16 + 0.84 * Math.sqrt(v / most), behind = w.way === 'up' ? y >= line : y <= line, near = Math.exp(-Math.abs(y - line) / 7);
-          ctx.globalAlpha = Math.min(1, heat * (behind ? 0.45 : 0.95) + (this.#raf ? 0.6 * near : 0)); ctx.fillRect(x, y, STRIP, px);
-          if (shown.length === 1) { const len = (wide * 0.3) * v / most * (this.#raf ? 1 + 0.35 * near : 1); ctx.globalAlpha = behind ? 0.4 + (this.#raf ? 0.6 * near : 0) : 0.85; ctx.fillRect(x - 3 - len, y, len, px - 0.5); }
+          ctx.globalAlpha = Math.min(1, heat * (behind ? 0.95 : 0.35) + (this.#raf ? 0.6 * near : 0)); ctx.fillRect(x, y, STRIP, px);
+          if (shown.length === 1) { const len = (wide * 0.3) * v / most * (this.#raf ? 1 + 0.35 * near : 1); ctx.globalAlpha = Math.min(1, behind ? 0.85 : 0.35 + (this.#raf ? 0.6 * near : 0)); ctx.fillRect(x - 3 - len, y, len, px - 0.5); }
         }
       });
     });
@@ -365,6 +370,9 @@ function write(node: HTMLElement, key: string, make: () => Node[]): void {
 function line(x: { amount: string; before: string; after: string; color: string }): HTMLElement {
   const n = el('strong', { class: 'lb-n' }, x.amount); n.style.setProperty('--ink', x.color);
   return el('div', { class: 'lb-met' }, ...(x.before ? [x.before] : []), n, x.after);
+}
+function title(x: { after: string; color: string }): HTMLElement {
+  const n = el('div', { class: 'lb-what' }, x.after); n.style.setProperty('--ink', x.color); return n;
 }
 /** How a column's line is drawn in the picture, beside its name; an empty box while it is left out. */
 function swatch(n: number, color: string): Element {

@@ -79,17 +79,19 @@ export function metWords(kind: BandKind, way: Way): { before: string; after: str
 
 /** One column's total on a walk. */
 export interface Total { column: BandColumn; name: string; value: number }
+/** A group's share of everyone's levels of the same kind, in percent, where both are there; else null. */
+export function shareOfEveryone(x: Total, totals: readonly Total[]): number | null {
+  const all = x.column.group === 'all' ? undefined : totals.find(o => o.column.group === 'all' && o.column.kind === x.column.kind);
+  return all && all.value > 0 ? Math.min(100, Math.round(100 * x.value / all.value)) : null;
+}
 /**
- * What two or three columns say of each other, or '' where it would say nothing true: a group inside everyone is a share of it; the +PnL and the
- * −PnL traders, who are nobody in common, a ratio with the larger named first; kinds of one group the larger kind's lead.
+ * What two columns say of each other, or '' where it would say nothing true: the +PnL and the −PnL traders, who are nobody in common, a ratio with the larger named first; kinds of one group the larger kind's lead.
  */
 export function compareWords(totals: readonly Total[]): string {
   const held = totals.filter(x => x.value > 0);
   if (held.length < 2) return '';
-  const all = held.find(x => x.column.group === 'all'), parts = held.filter(x => x.column.group !== 'all');
-  if (all && parts.length && held.every(x => x.column.kind === all.column.kind))
-    return parts.map(x => t('{group}: {pct}% of everyone\'s', { group: x.name, pct: String(Math.min(100, Math.round(100 * x.value / all.value))) })).join(' · ');
-  if (held.length !== 2) return '';
+  // A group beside everyone is inside it: its share is said on its own line (`shareOfEveryone`).
+  if (held.length !== 2 || held.some(x => shareOfEveryone(x, held) !== null)) return '';
   const [a, b] = held[0]!.value >= held[1]!.value ? [held[0]!, held[1]!] : [held[1]!, held[0]!];
   const sameKind = a.column.kind === b.column.kind, sameGroup = a.column.group === b.column.group;
   if (!sameKind && !sameGroup) return '';
