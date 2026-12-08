@@ -1369,10 +1369,10 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 :root:not([data-frame="bevel"]) .size-ctl { position: relative; }
 :root:not([data-frame="bevel"]) .size-ctl .size-menu { -webkit-appearance: none; appearance: none; padding: 0; }
 :root:not([data-frame="bevel"]) .size-ctl::after {
-  content: ""; position: absolute; right: 12px; top: 50%; width: 10px; height: 10px; margin-top: -5px; pointer-events: none;
-  background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat;
+  content: ""; position: absolute; right: 11px; top: 50%; width: 12px; height: 12px; margin-top: -6px; pointer-events: none;
+  background: var(--text); -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat;
 }
-:root:not([data-frame="bevel"]) .ctl .size-ctl::after { right: 6px; }
+:root:not([data-frame="bevel"]) .ctl .size-ctl::after { right: 5px; }
 .panel .slider { display: flex; align-items: center; gap: 8px; width: 170px; }
 .panel .slider input { flex: 1; min-width: 0; accent-color: var(--ui); }
 .panel .slider output { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }

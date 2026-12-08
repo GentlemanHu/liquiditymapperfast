@@ -793,7 +793,7 @@ html[data-layout^="phone"] .pane-head:not(.tuned) > strong + button.help { margi
 html[data-layout^="phone"] :is(.pane-head, .liq-head, .liq-what) button.help::after { inset: 0; }
 html[data-layout^="phone"] .pane-head .ctl .size-ctl .size-value { width: 76px; min-height: 32px; font-size: 16px; font-weight: 400; letter-spacing: 0; text-transform: none; }
 html[data-layout^="phone"] .pane-head .ctl .size-ctl .size-menu { width: 30px; height: 32px; padding: 0; }
-html[data-layout^="phone"]:not([data-frame="bevel"]) .pane-head .ctl .size-ctl::after { right: 10px; }
+html[data-layout^="phone"]:not([data-frame="bevel"]) .pane-head .ctl .size-ctl::after { right: 9px; }
 /* The Order Book's own header: the tab already says "Book", and its choices wrap onto the rows their words need (five side by side cut every value). */
 html[data-layout^="phone"] .pane.ladder .pane-head { flex-wrap: wrap; gap: 4px 6px; }
 html[data-layout^="phone"] .pane.ladder .pane-head strong, html[data-layout^="phone"] .pane.ladder .recenter-btn { display: none; }
