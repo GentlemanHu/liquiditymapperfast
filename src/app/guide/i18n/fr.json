@@ -543,5 +543,6 @@
  "The last 24 hours of trades are free.": "Les trades des dernières 24 heures sont gratuits.",
  "The free trade history starts at this line.": "L’historique gratuit des trades commence à cette ligne.",
  "With Plus, the footprint and volume go on.": "Avec Plus, le footprint et le volume continuent.",
- "Large trades and liquidations, too.": "Les gros trades et les liquidations aussi."
+ "Large trades and liquidations, too.": "Les gros trades et les liquidations aussi.",
+ "**Groups** in the pane's header opens **Unusual for this group**: what each group of traders bought or sold on balance in the last 24 hours, beside what is usual for that group (its last 28 days). 3× usual means three times its typical day. Only real changes of position count, so a price move alone never looks like buying or selling. Select a drop or a rise with Range, and its panel also says which groups closed their longs or shorts in it.": "**Groupes** dans l'en-tête du volet ouvre **Inhabituel pour ce groupe** : ce que chaque groupe de traders a acheté ou vendu en net sur les dernières 24 heures, à côté de ce qui est habituel pour ce groupe (ses 28 derniers jours). 3× l'habituel signifie trois fois sa journée typique. Seuls les vrais changements de position comptent, donc un mouvement du prix seul ne ressemble jamais à un achat ou à une vente. Sélectionnez une baisse ou une hausse avec Plage, et son panneau indique aussi quels groupes y ont fermé leurs longs ou leurs shorts."
 }

@@ -543,5 +543,6 @@
  "The last 24 hours of trades are free.": "Сделки за последние 24 часа бесплатны.",
  "The free trade history starts at this line.": "Бесплатная история сделок начинается с этой линии.",
  "With Plus, the footprint and volume go on.": "С Plus футпринт и объём уходят дальше в прошлое.",
- "Large trades and liquidations, too.": "Крупные сделки и ликвидации — тоже."
+ "Large trades and liquidations, too.": "Крупные сделки и ликвидации — тоже.",
+ "**Groups** in the pane's header opens **Unusual for this group**: what each group of traders bought or sold on balance in the last 24 hours, beside what is usual for that group (its last 28 days). 3× usual means three times its typical day. Only real changes of position count, so a price move alone never looks like buying or selling. Select a drop or a rise with Range, and its panel also says which groups closed their longs or shorts in it.": "**Группы** в заголовке панели открывают **Необычно для этой группы**: что каждая группа трейдеров в итоге купила или продала за последние 24 часа рядом с тем, что обычно для этой группы (её последние 28 дней). 3× от обычного означает в три раза больше её типичного дня. Учитываются только реальные изменения позиций, поэтому одно лишь движение цены никогда не выглядит как покупки или продажи. Выделите падение или рост инструментом «Диапазон» — его панель также покажет, какие группы закрыли в нём свои лонги или шорты."
 }

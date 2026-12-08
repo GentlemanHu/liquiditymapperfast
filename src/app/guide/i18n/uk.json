@@ -543,5 +543,6 @@
  "The last 24 hours of trades are free.": "Угоди за останні 24 години безкоштовні.",
  "The free trade history starts at this line.": "Безкоштовна історія угод починається з цієї лінії.",
  "With Plus, the footprint and volume go on.": "З Plus футпринт і обсяг сягають далі в минуле.",
- "Large trades and liquidations, too.": "Великі угоди й ліквідації — теж."
+ "Large trades and liquidations, too.": "Великі угоди й ліквідації — теж.",
+ "**Groups** in the pane's header opens **Unusual for this group**: what each group of traders bought or sold on balance in the last 24 hours, beside what is usual for that group (its last 28 days). 3× usual means three times its typical day. Only real changes of position count, so a price move alone never looks like buying or selling. Select a drop or a rise with Range, and its panel also says which groups closed their longs or shorts in it.": "**Групи** в заголовку панелі відкривають **Незвично для цієї групи**: що кожна група трейдерів у підсумку купила чи продала за останні 24 години поруч із тим, що звично для цієї групи (її останні 28 днів). 3× від звичного означає втричі більше за її типовий день. Враховуються лише реальні зміни позицій, тож сам рух ціни ніколи не виглядає як купівлі чи продажі. Виділіть падіння чи зростання інструментом «Діапазон» — його панель також покаже, які групи закрили в ньому свої лонги чи шорти."
 }

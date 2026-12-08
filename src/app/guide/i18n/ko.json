@@ -543,5 +543,6 @@
  "The last 24 hours of trades are free.": "최근 24시간의 거래는 무료입니다.",
  "The free trade history starts at this line.": "무료 거래 기록은 이 선에서 시작합니다.",
  "With Plus, the footprint and volume go on.": "Plus가 있으면 풋프린트와 거래량이 이어집니다.",
- "Large trades and liquidations, too.": "대규모 거래와 청산도 마찬가지입니다."
+ "Large trades and liquidations, too.": "대규모 거래와 청산도 마찬가지입니다.",
+ "**Groups** in the pane's header opens **Unusual for this group**: what each group of traders bought or sold on balance in the last 24 hours, beside what is usual for that group (its last 28 days). 3× usual means three times its typical day. Only real changes of position count, so a price move alone never looks like buying or selling. Select a drop or a rise with Range, and its panel also says which groups closed their longs or shorts in it.": "패널 헤더의 **그룹**을 누르면 **이 그룹 기준 이례적** 패널이 열립니다. 각 트레이더 그룹이 최근 24시간 동안 순매매로 얼마나 사고팔았는지를 그 그룹의 평소 수준(최근 28일)과 나란히 보여 줍니다. 평소의 3×는 그 그룹의 일반적인 하루의 세 배를 뜻합니다. 실제 포지션 변화만 반영되므로 가격 움직임만으로는 절대 매수나 매도로 보이지 않습니다. 범위로 하락이나 상승을 선택하면 그 패널에 해당 구간에서 롱이나 숏을 청산한 그룹도 함께 표시됩니다."
 }

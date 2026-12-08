@@ -543,5 +543,6 @@
  "The last 24 hours of trades are free.": "最近 24 小时的成交免费。",
  "The free trade history starts at this line.": "免费的成交历史从这条线开始。",
  "With Plus, the footprint and volume go on.": "有了 Plus，Footprint 和成交量会继续。",
- "Large trades and liquidations, too.": "大额成交和强平也一样。"
+ "Large trades and liquidations, too.": "大额成交和强平也一样。",
+ "**Groups** in the pane's header opens **Unusual for this group**: what each group of traders bought or sold on balance in the last 24 hours, beside what is usual for that group (its last 28 days). 3× usual means three times its typical day. Only real changes of position count, so a price move alone never looks like buying or selling. Select a drop or a rise with Range, and its panel also says which groups closed their longs or shorts in it.": "面板标题栏中的**分组**可打开**对该组而言异常**：显示每个交易者分组在最近 24 小时内净买入或净卖出了多少，并与该组平时（最近 28 天）的水平对照。平时的 3× 表示是其典型单日的三倍。只计入真实的仓位变化，因此单纯的价格变动绝不会看起来像买入或卖出。用范围选中一段下跌或上涨，其面板还会显示哪些分组在其中平掉了多头或空头。"
 }

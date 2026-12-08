@@ -543,5 +543,6 @@
  "The last 24 hours of trades are free.": "直近 24 時間の取引は無料です。",
  "The free trade history starts at this line.": "無料の取引履歴はこの線から始まります。",
  "With Plus, the footprint and volume go on.": "Plusなら、フットプリントと出来高も続きます。",
- "Large trades and liquidations, too.": "大口取引と清算も同様です。"
+ "Large trades and liquidations, too.": "大口取引と清算も同様です。",
+ "**Groups** in the pane's header opens **Unusual for this group**: what each group of traders bought or sold on balance in the last 24 hours, beside what is usual for that group (its last 28 days). 3× usual means three times its typical day. Only real changes of position count, so a price move alone never looks like buying or selling. Select a drop or a rise with Range, and its panel also says which groups closed their longs or shorts in it.": "パネルのヘッダーにある**グループ**から**このグループとしては異常**を開けます。各トレーダーグループが直近 24 時間で差し引きどれだけ買ったか売ったかを、そのグループにとって普段どおりの水準（直近 28 日間）と並べて表示します。普段の 3× は、そのグループの典型的な一日の三倍を意味します。実際のポジション変化だけを数えるため、価格が動いただけでは買いや売りに見えません。範囲で下落または上昇を選ぶと、そのパネルに、そこでロングやショートを決済したグループも表示されます。"
 }
