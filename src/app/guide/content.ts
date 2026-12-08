@@ -7,7 +7,7 @@
  *
  * `part` is the heading the contents list shows above a section: it starts a group of sections, which run on until the next `part`.
  */
-export type FigureId = 'anatomy' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'positions-average' | 'positions-pane';
+export type FigureId = 'anatomy' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'positions-average' | 'positions-size' | 'positions-pane';
 
 export type Block =
   | { t: 'p'; text: string }
@@ -684,6 +684,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'p', text: '**Which positions are shown.** Each day\'s dots are the positions first seen open that day and still open at the snapshot that closes the day, some minutes after midnight UTC. Today\'s are those still open at the latest snapshot, so they change during the day.' },
       { t: 'p', text: 'Dots often stand in columns: the snapshots come about every half hour, and all the positions first seen in one share its time. Where many traders got in at the same price, faint dots build up into a bright cloud.' },
       { t: 'p', text: '**Too many dots?** Set **Size** in the pane\'s header to show only positions of that value and larger. **Select** then sums up those alone; the pane\'s bars still count every position.' },
+      { t: 'fig', id: 'positions-size', caption: 'The same positions with Size at any, $100K and $1M.' },
       { t: 'p', text: '**The pane under the chart** counts the positions in each 6-hour block: longs up, shorts down. The outline counts the positions first seen open in the block. The fill counts those still open when the day ended, or at the latest snapshot for today. A fill well short of its outline means many of those positions were closed again.' },
       { t: 'fig', id: 'positions-pane', caption: 'Outlines stay dashed and fills pale until the day ends; then outlines turn solid and fills full strength. Hovering a block lights its remaining dots.' },
       { t: 'p', text: 'Hover a block in the pane to light its dots, or click to pin it; the arrow keys then step through the blocks, and [[Esc]] lets go. In the pane\'s table, **Held** is the share of the block\'s positions that stayed open; point at **Longs** or **Shorts** to light that side alone.' },

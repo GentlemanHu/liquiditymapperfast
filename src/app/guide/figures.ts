@@ -712,6 +712,40 @@ const positionsPane: Scene = {
   },
 };
 
+/** The size filter: a crowd of positions, of which the smallest leave as the size asked for grows. A dot's `least`: the step (0, 1, 2) it is still there at. */
+const SIZE_DOTS = Array.from({ length: 78 }, (_, i) => {
+  const least = i < 7 ? 2 : i < 24 ? 1 : 0, hour = 0.4 + 23.2 * hash(i * 3 + 5);
+  return { least, hour, side: hash(i * 7 + 2) < 0.52 ? 1 : -1, off: (hash(i * 5 + 1) - 0.5) * (least ? 14 : 19), r: least === 2 ? 11 + 4 * hash(i + 9) : least === 1 ? 5.5 + 2.2 * hash(i + 9) : 2.4 + 1.6 * hash(i + 9) };
+});
+const SIZE_MS = 11_000, SIZE_STEPS = [0.3, 0.58];
+const positionsSize: Scene = {
+  duration: SIZE_MS, rest: 0.92, height: 262,
+  draw(g, w, h, u, th) {
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h);
+    const x0 = 10, cw = w - 20, top = STRIP + 6, foot = h - 44, hourX = (hour: number): number => x0 + hour / 24 * cw, y = (p: number): number => top + 10 + (116 - p) / (116 - 76) * (foot - top - 20);
+    g.fillStyle = th.panel; g.fillRect(x0, top, cw, foot - top); g.strokeStyle = th.line; g.lineWidth = 1; g.strokeRect(x0 + 0.5, top + 0.5, cw - 1, foot - top - 1);
+    const gone = SIZE_STEPS.map(at => smooth((u - at) * SIZE_MS / 700));
+    for (const d of [...SIZE_DOTS].sort((a, b) => b.r - a.r)) {
+      const out = d.least === 2 ? 0 : gone[d.least]!;
+      positionDot(g, hourX(d.hour), y(DAY_PATH[Math.floor(d.hour)]! + d.off), d.r * (1 - 0.7 * out), d.side > 0 ? th.bid : th.ask, 0.9 * (1 - out));
+    }
+    for (let i = 0; i < 24; i++) {
+      const open = DAY_PATH[i]!, close = DAY_PATH[i + 1]!;
+      greyCandle(g, hourX(i + 0.5), Math.max(3, cw / 24 * 0.5), { open, close, high: Math.max(open, close) + 1 + 2 * hash(i + 60), low: Math.min(open, close) - 1 - 2 * hash(i + 90) }, y, th);
+    }
+    // The pane's own control, at the right of its header.
+    const step = u < SIZE_STEPS[0]! ? 0 : u < SIZE_STEPS[1]! ? 1 : 2, value = [t('any'), '$100K', '$1M'][step]!, boxW = 74, boxX = w - 10 - boxW, cy = h - 21;
+    note(g, `${t('Size')} ≥`, boxX - 8, cy, th, 'right', th.muted, 12);
+    g.fillStyle = th.panel; g.fillRect(boxX, cy - 12, boxW, 24);
+    const press = Math.max(0, ...SIZE_STEPS.map(at => 1 - Math.abs(u - at) * SIZE_MS / 380));
+    g.strokeStyle = press > 0 ? th.ui : th.line; g.lineWidth = press > 0 ? 2 : 1; g.strokeRect(boxX + 0.5, cy - 11.5, boxW - 1, 23);
+    note(g, value, boxX + 9, cy, th, 'left', th.text, 12.5, 700);
+    const near = smooth((u - 0.16) * SIZE_MS / 900) * (1 - smooth((u - 0.7) * SIZE_MS / 900));
+    if (near > 0.01) pointer(g, mix(w * 0.55, boxX + boxW - 18, near), mix(foot - 30, cy + 2, near), th);
+    strip(g, w, th, u, SIZE_MS, [[0, tg('Every position has a dot, small ones too.')], [SIZE_STEPS[0]!, tg('Ask for $100K and the small ones go.')], [SIZE_STEPS[1]!, tg('At $1M only the largest are left.')]]);
+  },
+};
+
 /** The forty days of `plus-history`: an hourly price (the newest last), and levels that stand until it reaches them. */
 const HIST_H = 960;
 const HIST_PRICE = Array.from({ length: HIST_H + 1 }, (_, i) => 100 + 6 * Math.sin(i / 118 + 0.6) + 3.2 * Math.sin(i / 41 + 2) + 1.1 * Math.sin(i / 13) + 0.7 * Math.sin(i / 4.1) + 0.4 * Math.sin(i / 1.9 + 1) + 0.5 * (hash(i + 7_000) - 0.5) + i / HIST_H * 4);
@@ -891,7 +925,7 @@ const plusTrades: Scene = {
 };
 
 export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'positions-average': positionsAverage, 'positions-pane': positionsPane };
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'positions-average': positionsAverage, 'positions-size': positionsSize, 'positions-pane': positionsPane };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 
