@@ -545,7 +545,7 @@
  "The free trade history starts at this line.": "무료 거래 기록은 이 선에서 시작합니다.",
  "With Plus, the footprint and volume go on.": "Plus가 있으면 풋프린트와 거래량이 이어집니다.",
  "Large trades and liquidations, too.": "대규모 거래와 청산도 마찬가지입니다.",
- "Point at the map for the price and what rests there. **Rest the pointer** a moment and the box opens further: that price over the chart, with when it held the most, which exchanges hold it now, and the liquidation levels there.": "지도를 가리키면 가격과 그곳에 대기 중인 물량이 표시됩니다. 잠시 **포인터를 멈추면** 상자가 더 펼쳐집니다. 차트 기간 중 그 가격의 추이와 가장 많은 물량이 있던 시각, 지금 어느 거래소가 보유하고 있는지, 그리고 그곳의 청산 레벨을 볼 수 있습니다.",
+ "Point at the map for the price and what rests there. **Rest the pointer** a moment and the box opens further: that price over the chart, with when it held the most, which exchanges the orders under the pointer were on, and the liquidation levels there now.": "지도를 가리키면 가격과 그곳에 대기 중인 물량이 표시됩니다. 잠시 **포인터를 멈추면** 상자가 더 펼쳐집니다. 차트 기간 중 그 가격의 추이와 가장 많은 물량이 있던 시각, 포인터가 가리킨 주문이 어느 거래소에 있었는지, 그리고 지금 그곳의 청산 레벨을 볼 수 있습니다.",
  "**What would a move set off?** Press **Select** and drag over the stripe, or just drag on the liquidation column or the profile. A line runs from the price to the end of your selection, and a card counts what it would meet on the way: positions liquidated, stops triggered, take profits filled, orders in the books. Several columns side by side each get a count of their own; press a name in the card to leave it out. It counts today's levels. It is not a forecast.": "**가격이 움직이면 무엇이 촉발될까요?** **선택**을 누르고 띠 위를 드래그하거나, 청산 열 또는 프로파일 위를 바로 드래그하세요. 현재 가격에서 선택한 끝 지점까지 선이 이어지고, 가는 길에 만나게 될 물량을 카드가 집계합니다. 청산될 포지션, 발동될 손절, 체결될 익절, 호가창의 주문입니다. 여러 열을 나란히 띄우면 열마다 따로 집계되며, 카드에서 이름을 누르면 표시에서 제외할 수 있습니다. 오늘의 레벨을 집계한 것입니다. 예측이 아닙니다.",
  "Select the levels above the price: the card counts what would be liquidated if price got there.": "가격 위의 레벨을 선택하면 가격이 거기까지 오를 경우 청산될 물량을 카드가 집계합니다.",
  "The same positions with Size at any, $100K and $1M.": "크기를 제한 없음, $100K, $1M으로 설정한 같은 포지션입니다.",
@@ -557,5 +557,6 @@
  "At $1M only the largest are left.": "$1M에서는 가장 큰 포지션만 남습니다.",
  "Each stripe is positions that would be liquidated at that price.": "각 띠는 그 가격에서 청산될 포지션입니다.",
  "Press Select and drag over some.": "선택을 누르고 몇 개의 띠 위를 드래그하세요.",
- "The card counts what would go if price got there.": "가격이 거기까지 가면 사라질 물량을 카드가 집계합니다."
+ "The card counts what would go if price got there.": "가격이 거기까지 가면 사라질 물량을 카드가 집계합니다.",
+ "**Point at a dot** for that one position: long or short, its size, its average entry and when it was first seen. A line runs from the dot along the entry price to the day's last snapshot (for today, the newest), where the position was still open, then up or down to the price at that time. That last stretch is its paper profit or loss. The line does not show when the position was closed.": "**점을 가리키면** 그 포지션 하나의 롱/숏, 크기, 평균 진입가, 처음 확인된 시각이 표시됩니다. 선은 점에서 진입가를 따라, 포지션이 아직 열려 있던 그날의 마지막 스냅샷(오늘은 최신 스냅샷)까지 이어진 뒤 그 시점의 가격까지 오르내립니다. 이 마지막 구간이 미실현 손익입니다. 포지션이 언제 청산되었는지는 보여 주지 않습니다."
 }

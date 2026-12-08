@@ -545,7 +545,7 @@
  "The free trade history starts at this line.": "無料の取引履歴はこの線から始まります。",
  "With Plus, the footprint and volume go on.": "Plusなら、フットプリントと出来高も続きます。",
  "Large trades and liquidations, too.": "大口取引と清算も同様です。",
- "Point at the map for the price and what rests there. **Rest the pointer** a moment and the box opens further: that price over the chart, with when it held the most, which exchanges hold it now, and the liquidation levels there.": "マップを指すと、価格とそこに置かれている流動性が分かります。**ポインターを止めて**少し待つとボックスがさらに開き、チャート上のその価格の推移、最も多かった時刻、現在それを置いている取引所、そしてその価格の清算レベルが表示されます。",
+ "Point at the map for the price and what rests there. **Rest the pointer** a moment and the box opens further: that price over the chart, with when it held the most, which exchanges the orders under the pointer were on, and the liquidation levels there now.": "マップを指すと、価格とそこに置かれている流動性が分かります。**ポインターを止めて**少し待つとボックスがさらに開き、チャート上のその価格の推移、最も多かった時刻、ポインター位置の注文がどの取引所のものか、そして現在その価格にある清算レベルが表示されます。",
  "**What would a move set off?** Press **Select** and drag over the stripe, or just drag on the liquidation column or the profile. A line runs from the price to the end of your selection, and a card counts what it would meet on the way: positions liquidated, stops triggered, take profits filled, orders in the books. Several columns side by side each get a count of their own; press a name in the card to leave it out. It counts today's levels. It is not a forecast.": "**値動きが何を引き起こすか？** **選択**を押して帯の上をドラッグするか、清算レベル列またはプロファイル上をそのままドラッグします。価格から選択範囲の端まで線が引かれ、途中でぶつかるものがカードに集計されます：清算されるポジション、発動するストップ、約定する利益確定、ブックにある注文です。複数の列を並べているときはそれぞれ個別に集計され、カード内の名前を押すと表示から外せます。数えるのは今日のレベルです。予測ではありません。",
  "Select the levels above the price: the card counts what would be liquidated if price got there.": "価格より上のレベルを選択すると、価格がそこまで来たら清算される額がカードに集計されます。",
  "The same positions with Size at any, $100K and $1M.": "「サイズ」を「なし」、$100K、$1M に変えた同じポジション。",
@@ -557,5 +557,6 @@
  "At $1M only the largest are left.": "$1M にすると、最大級のものだけが残ります。",
  "Each stripe is positions that would be liquidated at that price.": "それぞれの帯は、その価格で清算されるポジションです。",
  "Press Select and drag over some.": "「選択」を押して、いくつかの上をドラッグします。",
- "The card counts what would go if price got there.": "価格がそこまで来たら消える額がカードに集計されます。"
+ "The card counts what would go if price got there.": "価格がそこまで来たら消える額がカードに集計されます。",
+ "**Point at a dot** for that one position: long or short, its size, its average entry and when it was first seen. A line runs from the dot along the entry price to the day's last snapshot (for today, the newest), where the position was still open, then up or down to the price at that time. That last stretch is its paper profit or loss. The line does not show when the position was closed.": "**点を指す**と、そのポジションのロング/ショート、サイズ、平均エントリー、最初に確認された時刻が表示されます。線は点からエントリー価格に沿って、ポジションがまだ開いていたその日最後のスナップショット（今日は最新のもの）まで伸び、そこからその時点の価格まで上下します。この最後の部分が含み益または含み損です。ポジションがいつ決済されたかは示しません。"
 }

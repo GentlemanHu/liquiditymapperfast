@@ -69,9 +69,11 @@ Plus also opens the **trade history on the chart**: before what the page or your
 
 **Market orders by trader group** (Plus, BTC on Hyperliquid; `src/app/live-flows.ts`) is the positions pane's second view: a bar a chart candle, what the chosen group bought at market less what it sold, with one sentence for the candle read. Only candles that stand out by the Highlights rule take the sides' colours, the others are grey; a candle recorded in part is hollow. The view is offered only while the service has the file.
 
+**A position's dot under the pointer** (`src/app/positions/hover.ts`) has a pop-up of its own and a line: along its average entry from where it was first seen to the snapshot its day was counted in (the day's last, or the newest for today), then to the price there, which is its paper profit or loss. Every dot was still open at that snapshot; the files do not say when it was closed, so the line never claims to.
+
 **Selecting levels** (`src/app/liq-band/`, free). Select or Ctrl+drag over the level stripe, or a plain drag on the liquidation column or the profile, marks a band of prices. A line walks from the price to the band's far end, and a card counts what it meets in each column: positions liquidated, stops, take profits, orders in the books. It is arithmetic on the levels as they stand, never a forecast. Several columns (Plus) are drawn on one scale.
 
-**The map's pop-up opens further** once the pointer has rested 380 ms (`src/app/heatmap/rest-card.ts`): the row's liquidity over the chart's time and its most, each exchange's share of it now, and the levels at that price.
+**The map's pop-up opens further** once the pointer has rested 380 ms (`src/app/heatmap/rest-card.ts`): the row's liquidity over the chart's time and its most, each exchange's share of it at the pointer's moment, and the levels standing at that price now.
 
 A venue that never connects, keeps failing and fails a plain request while others work is shown as unavailable from the visitor's location: a dashed chip, a dismissible banner and a status in the Venues dialog say that a VPN set to another country may enable it.
 
