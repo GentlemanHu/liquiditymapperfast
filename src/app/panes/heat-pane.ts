@@ -92,6 +92,8 @@ import { FootprintMarks } from '../footprint/marks.ts';
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, selects } from '../range/selection.ts';
+import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
+import type { BandRead } from '../liq-band/model.ts';
 import { drawVenueMark } from '../venue-marks.ts';
 import { draftLabel } from '../range/stats.ts';
 import type { RangePoint, RangeTool } from '../range/tool.ts';
@@ -660,6 +662,51 @@ export class HeatPane {
   #drag: { x: number; y: number; shift: boolean; panning: boolean } | null = null;
   /** The Range tool (set by the page), and a selection being dragged here: where it began, and where a finger last was. */
   range: RangeTool | null = null;
+  /** A stretch of prices selected on the level stripes, the liquidation column or the book's profile (liq-band/select.ts). */
+  #bandSel = new LevelSelect({
+    regions: () => this.bandRegions(), price: () => this.#liqPrice(this.store.state), pOf: y => this.view.pOf(y, this.plotH), yOf: at => this.view.yOf(at, this.plotH),
+    plotH: () => this.plotH, palette: () => this.#palette, coin: () => currentCoin().coin, anchor: () => this.overlay,
+    onScreen: (x0, y0, x1, y1) => { const r = this.plotRect(), x = r?.x ?? 0, y = r?.y ?? 0; return { left: x + x0, top: y + y0, right: x + x1, bottom: y + y1 }; },
+    began: () => { this.range?.stop(); }, redraw: () => this.invalidateHover(),
+  });
+  #bandBook: { frame: unknown; key: string; read: BandRead } | null = null;
+
+  /** The columns a selection can be made on, as the last frame drew them: the stripe's lanes, the liquidation column's, the book's profile. */
+  bandRegions(): BandRegion[] {
+    const state = this.store.state, out: BandRegion[] = [], src = this.hub.liqLevels, painted = this.#liqLanes, pw = this.plotW;
+    if (replaying()) return out;
+    const region = (x0: number, x1: number, top: number, set: LiqSet, kind: ReturnType<typeof curveOf>, standing: () => LiqStanding | null): BandRegion => ({
+      key: `${kind}|${set.view.group}`, x0, x1, top, solo: false, column: { key: `${kind}|${set.view.group}`, kind, group: set.view.group },
+      read: () => { const s = set.state === 'ready' && set.levels ? standing() : null; return s && { usd: s, said: standingSaid(s, inCoins()) }; },
+      asOf: () => { const at = set.asOfs(); return kind === 'liq' ? at.liq : kind === 'both' ? Math.min(at.liq ?? Infinity, at.orders ?? Infinity) : at.orders; },
+    });
+    const ofSet = (x0: number, x1: number, top: number, set: LiqSet): BandRegion => region(x0, x1, top, set, curveOf(set.view), () => set.standing());
+    for (const l of painted?.lanes ?? []) out.push(ofSet(l.lane.x0, l.lane.x1, 0, l.set));
+    if (painted?.takes) out.push(region(painted.takes.lane.x0, painted.takes.lane.x1, 0, src, 'takes', () => src.takesStanding()));
+    const liqW = liqColumnW(state), bookW = profileColumnW(state);
+    if (liqColumnShown(state) && liqW >= PROFILE_W) {
+      if (this.#liqSubs) for (const sub of this.#liqSubs) out.push(ofSet(sub.x0, sub.x0 + sub.W, this.#liqHeadH, sub.set));
+      else if (this.#liqDrawnSet?.state === 'ready') out.push(ofSet(pw, pw + liqW, this.#liqHeadH, this.#liqDrawnSet));
+    }
+    if (state.levels && bookW >= PROFILE_W) out.push({ key: 'book', x0: pw + liqW, x1: pw + liqW + bookW, top: headBand(document.documentElement.dataset.frame, 2), solo: true, column: { key: 'book', kind: 'book', group: null }, read: (lo, hi) => this.#bookStanding(lo, hi), asOf: () => null });
+    return out;
+  }
+  /** The book's resting orders as the levels' sums are kept (asks above the price in the 'short' array, bids below in 'long'), over a stretch and up to the price. */
+  #bookStanding(lo: number, hi: number): BandRead | null {
+    const state = this.store.state, frame = state.levels, price = this.#liqPrice(state);
+    if (!frame || !(price > 0)) return null;
+    const p0 = Math.min(lo, price), p1 = Math.max(hi, price), step = Math.max(niceStep(hi - lo, 100), niceStep(p1 - p0, 800)), ids = this.#enabledIds(), key = `${lo}|${hi}|${Math.floor(p0 / step)}|${Math.floor(p1 / step)}|${step}|${inCoins()}|${ids.join()}`;
+    if (this.#bandBook?.frame === frame && this.#bandBook.key === key) return this.#bandBook.read;
+    const g = groupLevels(this.kernels, frame, ids, step, p0, p1, inCoins());
+    const sums = (rows: typeof g): LiqStanding => {
+      const n = g.nBins, k = new Int32Array(n), long = new Float64Array(n + 1), short = new Float64Array(n + 1);
+      for (let i = 0; i < n; i++) { k[i] = g.bin0 + i; long[i + 1] = long[i]! + rows.totalBid[i]!; short[i + 1] = short[i]! + rows.totalAsk[i]!; }
+      return { k, step, long, short };
+    };
+    const usd = sums(g), read = { usd, said: g.coins ? sums(g.coins) : usd };
+    this.#bandBook = { frame, key, read };
+    return read;
+  }
   #selecting: { x: number; y: number } | null = null;
   /** A drag on a volume profile column: where it began and on which (it selects whole rows of the column, over the column's window). */
   #columnSelect: { y: number; side: Side; i: number } | null = null;
@@ -1827,6 +1874,7 @@ export class HeatPane {
     this.#paintLiqReadout(ctx, state, ph);
     this.#paintCrosshair(ctx, state, pw, ph);
     this.#paintAnchorPreview(ctx, state, pw, ph);
+    this.#bandSel.paint(ctx);
     // The column boxes over both canvases (`#columnBoxes`), with a plain solid pen whatever was drawn before them; then only the size tag of
     // a Range being dragged, which a drag on a volume profile column has beside that column's box.
     if (this.#columnBoxes.length) { ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = 1; for (const paint of this.#columnBoxes) paint(ctx); this.#paintRangeLabel(ctx, state, pw, ph); }
@@ -5913,7 +5961,11 @@ export class HeatPane {
       // press, a drag meant to bring older candles into view put the anchor where it began, on today's (a user, 2026-11-10).
       const onPlot = x >= 0 && x <= this.plotW && y <= this.plotH;
       if (e.button === 0 && (this.#bands.onHeader(x, y) || this.#onHiddenTag(x, y))) { this.onTopProfile(); return; }
+      // The levels' stripes with the Select tool or Ctrl, as anything on the plot; their column and the book's beside the map with a plain drag,
+      // as the columns by price there.
+      if (e.button === 0 && y >= 0 && y <= this.plotH && (x > this.plotW ? y >= (this.#bandSel.at(x)?.top ?? 0) : onPlot && this.range !== null && selects(this.range.armed, e)) && this.#bandSel.down(x, y)) { el.setPointerCapture(e.pointerId); return; }
       if (this.range && selects(this.range.armed, e) && onPlot) {
+        this.#bandSel.end();
         this.#selecting = { x, y }; this.range.begin(this.#rangePoint(x, y)); el.setPointerCapture(e.pointerId); return;
       }
       const column = this.#columnAt(x);
@@ -5925,7 +5977,7 @@ export class HeatPane {
       // Nor on the column's heading, whose band veils the rows under it: a click on the column's name would have selected a row nobody sees.
       const head = column ? this.#columnHeads.get(`${column.side}|${column.i}`) ?? 0 : 0;
       if (this.range && e.button === 0 && column && y >= head && y <= this.plotH && cw.to > cw.from && !(column.metric === 'volume' && this.#loadedBlocksRange(this.store.state))) {
-        this.#columnSelect = { y, side: column.side, i: column.i };
+        this.#bandSel.end(); this.#columnSelect = { y, side: column.side, i: column.i };
         const { from, to } = this.#columnWindow(), band = this.#columnBand(y, y);
         this.range.begin({ t: from, p: band.p0 }); this.range.move({ t: to, p: band.p1 }, { t: from, p: band.p0 });
         el.setPointerCapture(e.pointerId); return;
@@ -5952,6 +6004,7 @@ export class HeatPane {
       // where it shows (Sol, review 2026-11-11: the line drawn was the keys' while a click placed at the mouse).
       if (this.store.state.anchorPreview !== null && (this.store.state.vwapAnchoring || this.store.state.profileAnchoring) && (e.movementX || e.movementY)) this.store.set({ anchorPreview: null });
       if (this.#scaleDrag) { this.#dragScale(y); return; }
+      if (this.#bandSel.dragging) { this.#bandSel.move(x, y); this.#profileHover = null; if (this.store.state.hover) this.store.set({ hover: null }); return; }
       if (this.draw?.dragging) { this.draw.move({ x, y }, e.altKey, false); const axis = this.draw.dragAxis; el.style.cursor = axis === 'p' ? 'ns-resize' : axis === 't' ? 'ew-resize' : 'grabbing'; return; }
       const press = this.#press;
       if (press && !press.moved && Math.hypot(x - press.x, y - press.y) >= DRAG_MIN_PX) press.moved = true;
@@ -5973,7 +6026,7 @@ export class HeatPane {
       const drawHover = onPlot && !this.draw?.placing ? this.draw?.hover ?? null : null;
       el.style.cursor = this.#onScale(x, y) ? 'ns-resize' : this.#bands.onHeader(x, y) || this.#onHiddenTag(x, y) ? 'pointer'
         : drawHover ? (!this.draw!.canDrag(drawHover.id) ? 'pointer' : drawHover.part === 'handle' ? (drawHover.axis === 'p' ? 'ns-resize' : drawHover.axis === 't' ? 'ew-resize' : 'grab') : drawHover.id === this.draw!.selected && drawHover.part === 'stroke' ? 'move' : 'pointer')
-        : overColumn || ((this.range?.armed || this.store.state.vwapAnchoring || this.store.state.profileAnchoring || this.draw?.placing) && onPlot) ? 'crosshair' : '';
+        : overColumn || (x > this.plotW && y >= (this.#bandSel.at(x)?.top ?? Infinity) && y <= this.plotH) || ((this.range?.armed || this.store.state.vwapAnchoring || this.store.state.profileAnchoring || this.draw?.placing) && onPlot) ? 'crosshair' : '';
       if (this.#zoomDrag) {
         // Drag right zooms the time axis in, drag up zooms the price axis in (left/down zoom out).
         const z = this.#zoomDrag;
@@ -5994,6 +6047,7 @@ export class HeatPane {
     });
     el.addEventListener('pointerup', e => {
       if (e.pointerType === 'touch') return;
+      if (this.#bandSel.dragging) { this.#bandSel.up(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); return; }
       if (this.draw?.dragging) { this.draw.up(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); el.style.cursor = ''; return; }
       const column = this.#columnSelect;
       if (column && this.range) {
@@ -6046,7 +6100,7 @@ export class HeatPane {
     });
     el.addEventListener('pointercancel', e => {
       if (e.pointerType === 'touch') return;
-      this.#press = null; this.draw?.cancelPointer();
+      this.#press = null; this.draw?.cancelPointer(); if (this.#bandSel.dragging) this.#bandSel.cancel();
       // A drag the browser took away ends here, so the map is not left waiting on a hand that has gone.
       if (this.#drag || this.#zoomDrag || this.#scaleDrag) { this.#drag = null; this.#zoomDrag = null; this.#scaleDrag = null; this.invalidate(); }
     });
