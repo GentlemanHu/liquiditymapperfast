@@ -746,6 +746,51 @@ const positionsSize: Scene = {
   },
 };
 
+/** Levels above the price, selected: a line walks from the price through them, and a card counts what it met. */
+const PICK_LEVELS = Array.from({ length: 44 }, (_, k) => ({ at: k < 24 ? 101.2 + 9.4 * hash(k + 31) : 98.8 - 9.4 * hash(k + 131), size: k === 5 || k === 11 ? 1 : 0.12 + 0.6 * hash(k + 231) ** 2 }));
+const PICK_MS = 11_000, PICK_LO = 102.6, PICK_HI = 109.4;
+const levelSelect: Scene = {
+  duration: PICK_MS, rest: 0.93, height: 262,
+  draw(g, w, h, u, th) {
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h);
+    const x0 = 10, top = STRIP + 6, foot = h - 10, cardW = Math.min(230, w * 0.42), laneW = Math.max(46, w * 0.14), laneR = w - cardW - 22, laneL = laneR - laneW;
+    const y = (p: number): number => top + (111.5 - p) / 23 * (foot - top), now = y(100);
+    g.fillStyle = th.panel; g.fillRect(x0, top, laneR - x0, foot - top);
+    const n = 16, cw = (laneL - x0 - 8) / n;
+    for (let i = 0; i < n; i++) {
+      const at = (k: number): number => 100 + 4 * Math.sin(k * 0.55 + 1.2) * (1 - k / n) + 1.6 * Math.sin(k * 1.3) * (1 - k / n), open = at(i), close = at(i + 1);
+      greyCandle(g, x0 + 4 + (i + 0.5) * cw, Math.max(3, cw * 0.5), { open, close, high: Math.max(open, close) + 1.2 * hash(i + 11), low: Math.min(open, close) - 1.2 * hash(i + 51) }, y, th);
+    }
+    const dragged = smooth((u - 0.2) * PICK_MS / 1400), walked = smooth((u - 0.45) / 0.36), end = mix(PICK_LO, PICK_HI, dragged), line = mix(100, PICK_HI, walked);
+    const inside = (p: number): boolean => p >= PICK_LO && p <= PICK_HI;
+    for (const l of PICK_LEVELS) {
+      const met = walked > 0 && l.at > 100 && l.at <= line, dim = dragged > 0.98 && !inside(l.at) ? 0.35 : 1;
+      g.save(); g.globalAlpha = (met && inside(l.at) ? 0.45 + 0.55 * l.size : 0.14 + 0.5 * l.size) * dim; g.fillStyle = l.at > 100 ? th.bid : th.ask; g.fillRect(laneL, y(l.at) - 2, laneW, 4); g.restore();
+    }
+    dotted(g, x0, laneR, now, th.text, 0.8);
+    if (dragged > 0) { g.save(); g.strokeStyle = th.ui; g.lineWidth = 2; g.globalAlpha = 0.12; g.fillStyle = th.ui; g.fillRect(laneL - 2, y(end), laneW + 4, y(PICK_LO) - y(end)); g.globalAlpha = 1; g.strokeRect(laneL - 2, y(end), laneW + 4, y(PICK_LO) - y(end)); g.restore(); }
+    if (walked > 0) { g.save(); g.strokeStyle = th.text; g.lineWidth = 2; g.beginPath(); g.moveTo(laneL - 8, y(line)); g.lineTo(laneR + 8, y(line)); g.stroke(); g.restore(); }
+    // The card: the running total as a curve on the levels' own price axis, and the figure under way.
+    const shown = smooth((u - 0.4) * PICK_MS / 400);
+    if (shown > 0) {
+      const cx = laneR + 16, cr = w - 10, inner = cx + 12, total = PICK_LEVELS.reduce((sum, l) => sum + (inside(l.at) ? l.size : 0), 0), ct = y(PICK_HI) - 2, cb = y(PICK_LO) + 2;
+      g.save(); g.globalAlpha = shown; g.fillStyle = th.panel; g.fillRect(cx, top, cr - cx, foot - top); g.strokeStyle = th.line; g.lineWidth = 1; g.strokeRect(cx + 0.5, top + 0.5, cr - cx - 1, foot - top - 1);
+      let sum = 0; const steps = PICK_LEVELS.filter(l => inside(l.at) && l.at <= line).sort((a, b) => a.at - b.at);
+      g.beginPath(); g.moveTo(inner, cb);
+      for (const l of steps) { g.lineTo(inner + sum / total * (cr - inner - 14), y(l.at)); sum += l.size; g.lineTo(inner + sum / total * (cr - inner - 14), y(l.at)); }
+      const tip = walked > 0 ? Math.min(cb, Math.max(ct, y(line))) : cb, right = inner + sum / total * (cr - inner - 14);
+      g.lineTo(right, tip); g.strokeStyle = th.bid; g.lineWidth = 2; g.stroke(); g.lineTo(inner, tip); g.closePath(); g.globalAlpha = shown * 0.2; g.fillStyle = th.bid; g.fill();
+      g.globalAlpha = shown;
+      fitNote(g, t('If price rises to {price}', { price: priceText(50_000 * Math.max(PICK_LO, line) / 100) }), inner, now + 8, cr - inner - 10, th, th.muted, 12);
+      fitNote(g, t('{amount} of shorts liquidated', { amount: money(86e6 * sum / total) }), inner, now + 40, cr - inner - 10, th, th.bid, 14, 700);
+      g.restore();
+    }
+    const come = smooth((u - 0.1) * PICK_MS / 900), leave = smooth((u - 0.45) * PICK_MS / 700);
+    if (come > 0.01 && leave < 1) { g.save(); g.globalAlpha = 1 - leave; pointer(g, mix(x0 + 60, laneL + laneW / 2, come), mix(foot - 20, y(end), come), th); g.restore(); }
+    strip(g, w, th, u, PICK_MS, [[0, tg('Each stripe is positions that would be liquidated at that price.')], [0.16, tg('Press Select and drag over some.')], [0.45, tg('The card counts what would go if price got there.')]]);
+  },
+};
+
 /** The forty days of `plus-history`: an hourly price (the newest last), and levels that stand until it reaches them. */
 const HIST_H = 960;
 const HIST_PRICE = Array.from({ length: HIST_H + 1 }, (_, i) => 100 + 6 * Math.sin(i / 118 + 0.6) + 3.2 * Math.sin(i / 41 + 2) + 1.1 * Math.sin(i / 13) + 0.7 * Math.sin(i / 4.1) + 0.4 * Math.sin(i / 1.9 + 1) + 0.5 * (hash(i + 7_000) - 0.5) + i / HIST_H * 4);
@@ -925,7 +970,7 @@ const plusTrades: Scene = {
 };
 
 export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'positions-average': positionsAverage, 'positions-size': positionsSize, 'positions-pane': positionsPane };
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'positions-average': positionsAverage, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 
