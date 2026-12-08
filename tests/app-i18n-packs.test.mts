@@ -126,9 +126,11 @@ function untranslated(): string[] {
 
 /** Words that are deliberately the same in every language: names, abbreviations, the status words a server sends and code reads. */
 const ALLOWED = new Set<string>();
+/** Files that hold only such names: the trader groups' nicknames, HyperTracker's own, the same in every language. */
+const NAME_FILES = ['trader-names.ts:'];
 
 test('no text a person reads is left outside t() (add a new sentence to the page the way the others are: t(\'...\'))', () => {
-  const left = untranslated().filter(line => !ALLOWED.has(line));
+  const left = untranslated().filter(line => !ALLOWED.has(line) && !NAME_FILES.some(file => line.startsWith(file)));
   assert.deepEqual(left, []);
 });
 

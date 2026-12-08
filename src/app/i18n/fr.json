@@ -4237,7 +4237,7 @@
  "Switch the pane to Market orders to see each chart candle's market buys less market sells for the chosen traders (bars up where they bought more, down where they sold more). Hollow bars were recorded in part; gaps had no recording. Click a group in the table to show that group's bars alone, and click it again to go back.": "Passez le volet sur Ordres au marché pour voir les achats au marché moins les ventes au marché de chaque bougie du graphique pour les traders choisis (barres vers le haut là où ils ont plus acheté, vers le bas là où ils ont plus vendu). Les barres creuses n'ont été enregistrées qu'en partie ; les trous n'ont aucun enregistrement. Cliquez sur un groupe dans le tableau pour afficher ses barres seules, et cliquez de nouveau pour revenir.",
  "It counts BTC market orders on Hyperliquid alone. Each trader's group comes from the newest snapshot, updated hourly or so. The split into opened longs, closed shorts, opened shorts and closed longs is an estimate; orders whose prior position could not be told are shown as not known.": "Il ne compte que les ordres au marché BTC sur Hyperliquid. Le groupe de chaque trader provient de l'instantané le plus récent, mis à jour environ toutes les heures. La répartition entre longs ouverts, shorts fermés, shorts ouverts et longs fermés est une estimation ; les ordres dont la position antérieure n'a pas pu être déterminée sont indiqués comme inconnus.",
  "{v}+ account": "Compte {v}+",
- "Under {v} account": "Compte < {v}",
+ "Under {v} account": "Compte sous {v}",
  "{lo}–{hi} account": "Compte {lo}–{hi}",
  "Made {v}+": "Gain {v}+",
  "Made up to {v}": "Gain ≤ {v}",

@@ -10,6 +10,7 @@
 import { el, setHidden } from '../dom.ts';
 import { clock, price as fmtPrice } from '../format.ts';
 import { t } from '../i18n.ts';
+import { pixelRatio } from '../pixel-ratio.ts';
 import { openPanel, type Panel } from '../ui.ts';
 import { sideTitle } from '../liq-words.ts';
 import { amount } from '../units.ts';
@@ -243,7 +244,7 @@ export class LevelSelect {
 
   #draw(): void {
     const canvas = this.#canvas, sel = this.#sel; if (!canvas || !sel) return;
-    const W = canvas.clientWidth || 340, dpr = window.devicePixelRatio || 1, ctx = canvas.getContext('2d'); if (!ctx) return;
+    const W = canvas.clientWidth || 340, dpr = pixelRatio(), ctx = canvas.getContext('2d'); if (!ctx) return;
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
     const p = this.host.palette(), shown = this.#shown(), reads = shown.map(r => r.read(sel.lo, sel.hi)?.usd ?? null);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
