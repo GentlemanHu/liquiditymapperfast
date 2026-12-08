@@ -148,7 +148,7 @@ export class PositionsLayer {
    * heatmap, the picture placed again where the scales are unchanged (else drawn anew), then, for a lit block (`active`: its time span), its dots
    * over the rest, dimmed.
    */
-  paint(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; group: PositionsGroup; version: number; active: LitSpan | null }): void {
+  paint(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; group: PositionsGroup; version: string | number; active: LitSpan | null }): void {
     const { view: v, pw, ph, palette: p, dpr } = o;
     if (!(v.t1 > v.t0) || !(v.p1 > v.p0) || pw < 2 || ph < 2) return;
     const msPerPx = (v.t1 - v.t0) / pw, pricePerPx = (v.p1 - v.p0) / ph;

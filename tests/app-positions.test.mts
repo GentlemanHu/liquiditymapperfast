@@ -9,7 +9,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { makeFixtures, type Fixtures } from '../scripts/positions-fixture.mts';
 import { BLOCK_MS, DAY_MS, DOT_GROUP, MAX_DOTS, dayStartOf, parseDay, parseDots, parseIndex, sameAnchor, type PositionsDots, INDEX_DAYS_MAX, dayText } from '../src/app/positions/format.ts';
-import { R_MAX, SIZE_KEY, blockAt, blockBars, countScale, dotRadius, dotShown, entryHistogram, leadOf, lowerBound, niceCeil, placeDots, unlabelledShare, type BlockBar } from '../src/app/positions/model.ts';
+import { dotsFrom, R_MAX, SIZE_KEY, blockAt, blockBars, countScale, dotRadius, dotShown, entryHistogram, leadOf, lowerBound, niceCeil, placeDots, unlabelledShare, type BlockBar } from '../src/app/positions/model.ts';
 import { Splat, depthOf } from '../src/app/positions/splat.ts';
 import { legendSentence, legendTitle, positionsLegend } from '../src/app/positions/legend.ts';
 import { HELP } from '../src/app/help.ts';
@@ -165,18 +165,20 @@ function memory(initial: string | null = null): Pick<Storage, 'getItem' | 'setIt
 }
 
 test('the setting: off and the +PnL traders by default, anything malformed read as that, written only on a change', () => {
-  assert.deepEqual(readPositionsSettings(null), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl' });
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing"}'), { on: true, group: 'losing', table: true, groupsSplit: 'pnl' }, 'kept before there was a table: shown');
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing","table":false,"groupsSplit":"size"}'), { on: true, group: 'losing', table: false, groupsSplit: 'size' });
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":"yes","group":"whales","groupsSplit":"other"}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl' });
-  assert.deepEqual(readPositionsSettings('{"v":2,"on":true}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl' });
-  assert.deepEqual(readPositionsSettings('not json'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl' });
+  assert.deepEqual(readPositionsSettings(null), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0 });
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing"}'), { on: true, group: 'losing', table: true, groupsSplit: 'pnl', minUsd: 0 }, 'kept before there was a table: shown');
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing","table":false,"groupsSplit":"size"}'), { on: true, group: 'losing', table: false, groupsSplit: 'size', minUsd: 0 });
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":"yes","group":"whales","groupsSplit":"other"}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0 });
+  assert.deepEqual(readPositionsSettings('{"v":2,"on":true}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0 });
+  assert.deepEqual(readPositionsSettings('not json'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0 });
   const kept = memory(), prefs = new PositionsPrefs(kept);
   let told = 0; prefs.subscribe(() => { told++; });
   assert.equal(kept.data.size, 0, 'nothing written by reading');
   prefs.set({ on: false }); assert.equal(kept.data.size, 0, 'nor by a change that changes nothing'); assert.equal(told, 0);
   prefs.set({ on: true, group: 'all', groupsSplit: 'size' });
-  assert.deepEqual(JSON.parse(kept.data.get(POSITIONS_STORE)!), { v: 1, on: true, group: 'all', table: true, groupsSplit: 'size' }); assert.equal(told, 1);
+  assert.deepEqual(JSON.parse(kept.data.get(POSITIONS_STORE)!), { v: 1, on: true, group: 'all', table: true, groupsSplit: 'size', minUsd: 0 }); assert.equal(told, 1);
+  prefs.set({ minUsd: 100_000 }); assert.equal(told, 2); assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).minUsd, 100_000);
+  for (const bad of ['-5', '"big"', 'null', '1e999']) assert.equal(readPositionsSettings(`{"v":1,"on":true,"minUsd":${bad}}`).minUsd, 0, bad);
 });
 
 test('the Chart deck\'s button: the Plus mark and no lamp below level 10; a member\'s press switches the layer and lights the lamp', () => {
@@ -268,6 +270,14 @@ function dotsOf(rows: [number, number, number, 1 | -1, number][]): PositionsDots
 const P = DOT_GROUP.profitable, L = DOT_GROUP.losing, U = DOT_GROUP.unlabelled;
 /** A plot of one hour by 100 px wide and 1,000 dollars by 100 px tall: a minute is 100/60 px, a dollar 0.1 px. */
 const PLOT = { t0: D0, t1: D0 + 3_600_000, p0: 90_000, p1: 91_000, pw: 100, ph: 100 };
+
+test('a smallest size keeps the dots of that value and larger, in their order; none set keeps the very same set', () => {
+  const d = dotsOf([[1, 90_100, 5_000, 1, P], [2, 90_200, 100_000, -1, L], [3, 90_300, 99_999, 1, P], [4, 90_400, 2_000_000, 1, U]]);
+  assert.equal(dotsFrom(d, 0), d); assert.equal(dotsFrom(d, 1_000), d, 'nothing left out');
+  const big = dotsFrom(d, 100_000);
+  assert.deepEqual([big.n, [...big.usd], [...big.price], [...big.side], [...big.group]], [2, [100_000, 2_000_000], [90_200, 90_400], [-1, 1], [L, U]]);
+  assert.deepEqual([...big.t], [D0 + 2 * 60_000, D0 + 4 * 60_000]); assert.equal(dotsFrom(d, 1e9).n, 0);
+});
 
 test('dots: only those in view (and its margin) and of the group are drawn, found by binary search in time order', () => {
   const d = dotsOf([[-30, 90_500, 1_000, 1, P], [-1, 90_500, 1_000, 1, P], [10, 90_500, 1_000, 1, P], [20, 89_000, 1_000, 1, P], [30, 90_200, 1_000, -1, L], [61, 90_500, 1_000, 1, P], [200, 90_500, 1_000, 1, P]]);

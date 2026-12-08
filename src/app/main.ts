@@ -110,7 +110,7 @@ import { BLOCK_MS } from './positions/format.ts';
 import { priceTarget } from '../shared/price-history.ts';
 import { pixelRatio } from './pixel-ratio.ts';
 import './positions/positions.css';
-import { takePatreonReturn } from './plus/patreon.ts';
+import { loginTrouble, takePatreonReturn } from './plus/patreon.ts';
 import { useMarkets } from './venue-marks.ts';
 import { historyHours, isHandheldPhone, isTablet, memoryClass, savesData, type PhoneHistory } from './history-window.ts';
 import { useBinanceRoutes } from '../shared/binance-routes.ts';
@@ -174,7 +174,8 @@ async function chooseSource(params: URLSearchParams, choice: CoinChoice, phoneHi
 async function main(): Promise<void> {
   // Under the tiers, the way back from Patreon's login first: its fragment taken out of the address before anything reads or rewrites it (the
   // coin's own address below), its claim traded for a key; what came of it is said in the Plus panel when the visitor opens it (patreon.ts).
-  void takePatreonReturn();
+  // A login of theirs that left Plus off says so in a line at the foot of the page too: nothing on the map would tell them.
+  void takePatreonReturn().then(() => { const said = loginTrouble(); if (said) toast(said); });
   const app = document.getElementById('app')!;
   startDevice();
   // Binance's market-data hosts where its usual ones refuse this visitor's country (shared/binance-routes.ts; the server never moves).

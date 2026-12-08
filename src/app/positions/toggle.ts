@@ -1,7 +1,7 @@
 /**
  * The Chart deck's "+PnL positions" (under the tiers only; the toolbar holds it where the page hands it over, `Toolbar.placePositions`): a
  * split button, its lamp lit while the layer is on, with a small New mark, and its key opening a panel whose first row is the switch, then
- * whose positions (+PnL, −PnL, Everyone; the pane's header offers the same) and how they stand. Below Plus's level the button wears the Plus
+ * whose positions (+PnL, −PnL, Everyone) and the smallest one shown (the pane's header offers both) and how they stand. Below Plus's level the button wears the Plus
  * mark instead, and a press, the visitor's own, opens the Plus panel (`togglePlus`, the locks' opener); so does the panel's button. Nothing
  * here opens Plus by itself.
  */
@@ -11,13 +11,16 @@ import { helpButton, openHelpAt } from '../help.ts';
 import { groupName } from '../liq-view.ts';
 import { PLUS_NAME } from '../plus/name.ts';
 import { togglePlus } from '../plus/panel.ts';
-import { heading, note, segmented, switchRow, togglePanel, type Panel } from '../ui.ts';
-import { POSITIONS_GROUPS, type PositionsGroup } from './model.ts';
+import { heading, note, segmented, sizeRow, switchRow, togglePanel, type Panel } from '../ui.ts';
+import { SIZE_MAX_USD } from '../sizes.ts';
+import { MIN_SIZES, POSITIONS_GROUPS, type PositionsGroup } from './model.ts';
 import { pressPositions } from './switch.ts';
 import type { Positions } from './positions.ts';
 
 /** What the layer is, in one sentence: the button's tooltip and the panel's switch. */
 export const positionsTip = (): string => t('BTC positions on Hyperliquid, by opening time and average entry price.');
+/** What the smallest size does, here and in the pane's header. */
+export const minSizeTip = (): string => t('Shows only positions of this size and larger on the chart. The bars under it still count every position.');
 /** The traders' choice, in the order the pane and the panel offer it. */
 export const groupChoices = (): [PositionsGroup, string][] => POSITIONS_GROUPS.map(g => [g, groupName(g)]);
 
@@ -64,6 +67,7 @@ export function createPositionsToggle(positions: Positions, status: () => string
       heading(t('Traders')),
       segmented(groupChoices(), v.group, group => { prefs.set({ group: group as PositionsGroup }); }),
       note(t('+PnL: traders in profit. −PnL: traders at a loss.')),
+      sizeRow(t('Smallest position'), minSizeTip(), { sign: '≥', value: v.minUsd, presets: MIN_SIZES, min: 1, max: SIZE_MAX_USD, none: t('Any size') }, minUsd => { prefs.set({ minUsd }); }),
       why,
     );
     if (said) body.append(note(said));

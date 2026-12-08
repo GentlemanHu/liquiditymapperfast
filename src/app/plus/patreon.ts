@@ -11,7 +11,9 @@
  * kept, the login does not start and says why. On the way back the page takes the fragment and the nonce out of the address at once
  * (`history.replaceState`: a reload, a bookmark or a copied address carries neither), as it loads and whenever a fragment of ours comes to a page
  * already open (`hashchange`). Only a way back whose nonce is the pending attempt's goes on, and uses the attempt up; any other (a link carrying
- * someone else's claim, a made-up "denied") is dropped without a word and leaves the pending attempt alone.
+ * someone else's claim, a made-up "denied") is dropped and leaves the pending attempt alone. A login that comes back to a tab with no attempt of its
+ * own (a phone's Patreon app opens a new tab) is dropped too, its claim never sent, but says that it did not finish (`strayReturn`, 2026-12-08:
+ * a member saw nothing at all).
  *
  * What is left on purpose: a tab duplicated while its login is under way copies `sessionStorage`, and the Worker's cookie is the browser's, so
  * the copy may finish that login instead of the tab that started it. It is the same person in the same browser, and the alternative, a login
@@ -29,7 +31,7 @@
  */
 import { el } from '../dom.ts';
 import { t } from '../i18n.ts';
-import { PLUS_API, issuerOriginOf, PLUS_CONTACT, PLUS_ENT, loopbackPage, pageHost, plusTiers } from './config.ts';
+import { PLUS_API, issuerOriginOf, PLUS_CONTACT, PLUS_ENT, plusTiers } from './config.ts';
 import { entNamed, entOf, errorOf, parsePass, plus, readGrant, type Plus, type Post } from './pass.ts';
 import { withTimeout } from './request-timeout.ts';
 import { cannotHere, offlineText, onText } from './key.ts';
@@ -55,14 +57,13 @@ export const patreonStartUrl = (api: string, href: string, nonce?: string): stri
 const startFor = (api: string, address: string, challenge?: string): string =>
   `${api}/patreon/start?return=${encodeURIComponent(address)}${challenge ? `&challenge=${encodeURIComponent(challenge)}` : ''}`;
 /**
- * The origins of this computer a Patreon login comes back to (the Worker's `LOOPBACK_ORIGINS`, 2026-12-03): the page's local server on port
- * 8787. Its claim cannot carry the Worker's cookie (a cross-site request, the cookie `SameSite=Lax`), so the login is bound by a secret this tab
- * keeps instead: the start sends its SHA-256 (`challenge`), the claim the secret (`verifier`). Any other local origin is not on the Worker's list.
+ * Whether a page at `href` is on this computer as a Patreon login can come back to it (the Worker's `isLoopbackOrigin`): http on 127.0.0.1 or
+ * localhost, on any port (the page's local server takes another where 8787 is in use; only 8787 counted until 2026-12-08). Its claim cannot
+ * carry the Worker's cookie (a cross-site request, the cookie `SameSite=Lax`), so the login is bound by a secret this tab keeps instead: the
+ * start sends its SHA-256 (`challenge`), the claim the secret (`verifier`).
  */
-export const LOCAL_LOGIN_ORIGINS: readonly string[] = ['http://127.0.0.1:8787', 'http://localhost:8787'];
-/** Whether a page at `href` is on one of `LOCAL_LOGIN_ORIGINS`. */
 export function localLogin(href: string): boolean {
-  try { return LOCAL_LOGIN_ORIGINS.includes(new URL(href).origin); } catch { return false; }
+  try { const u = new URL(href); return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost'); } catch { return false; }
 }
 /**
  * A local login's verifier (the secret its claim proves the login by): 32 random bytes in base64url (43 characters, the Worker's shape).
@@ -199,8 +200,10 @@ const loginExpired = (): string => t('The Patreon login expired. Log in again.')
 const cannotStart = (): string => t('The login cannot start: this browser does not let the page keep data in this tab.');
 /** The Worker could not check Patreon (503 `upstream`, Retry-After 300), for a claim or a renewal: any pass in force is kept meanwhile. */
 const patreonDown = (): string => t('Patreon could not be checked just now. Try again in a few minutes.');
-/** Where a Patreon login works: the Worker refused this page's origin (403 `forbidden_origin`), or the page is served from this computer. */
-const onlySite = (): string => t('A Patreon login works only on liquiditymapper.com.');
+/** Where a Patreon login works: the Worker refused this page's origin (403 `forbidden_origin`), or the page is somewhere else. */
+const onlySite = (): string => t('Patreon login works on liquiditymapper.com, or on a local copy opened at 127.0.0.1 or localhost.');
+/** Said for a login that came back to a tab which had not started it (`strayReturn`). */
+const loginElsewhere = (): string => t('The Patreon login did not finish in this tab. Log in again here.');
 /**
  * A fault of this site's own (415 `unsupported_media_type`, 400 `wrong_host`: the claim was not sent as the Worker takes it, or not to its
  * own address): a login again would fail the same way. The Worker's `claim` field naming the right address is never followed.
@@ -298,16 +301,29 @@ export function resetPatreonForTests(): void { outcome = null; taken = false; }
 
 /** What the way back may be given instead of the page's own: the address, this tab's storage and the clock, beside the claim's. */
 export type WayBackDeps = ClaimDeps & { host?: ReturnHost; session?: Session | null; now?: () => number };
+/** A nonce as `newNonce` makes them. */
+const NONCE = /^[A-Za-z0-9_-]{22}$/;
+/**
+ * Whether a way back that is no attempt of this tab's looks like a login that ended up in the wrong tab: a claim or the Worker's failure (a no
+ * needs no word), with a nonce of ours, while no attempt is pending here. It gets a word and nothing more: its claim is never sent, since a link
+ * someone made can look the same (the login-forcing defence).
+ */
+function strayReturn(said: NonNullable<PatreonReturn>, nonce: string | null, store: Session | null): boolean {
+  if (said.kind !== 'claim' && said.kind !== 'failed') return false;
+  if (nonce === null || !NONCE.test(nonce)) return false;
+  try { return (store?.getItem(PATREON_STARTED) ?? null) === null; } catch { return true; }
+}
 /**
  * A way back from Patreon, as the page loads or when a fragment of ours comes to a page already open: the fragment and the nonce taken out of
  * the address at once, then, only where its nonce is this tab's pending attempt (`attemptFor`), what it says done: the claim traded for a key,
- * or the visitor's no or the Worker's failure said. Anything else is dropped without a word. The promise ends when the claim is answered.
+ * or the visitor's no or the Worker's failure said. Anything else is dropped, with a word only for a stray return (`strayReturn`). The promise
+ * ends when the claim is answered.
  */
 export function takeWayBack(host: ReturnHost, deps: WayBackDeps = {}): Promise<void> {
   const { said, nonce } = readBack(host);
   if (!said) return Promise.resolve();
-  const attempt = attemptFor(deps.session === undefined ? session() : deps.session, nonce, (deps.now ?? Date.now)());
-  if (!attempt) return Promise.resolve();
+  const store = deps.session === undefined ? session() : deps.session, attempt = attemptFor(store, nonce, (deps.now ?? Date.now)());
+  if (!attempt) { if (strayReturn(said, nonce, store) && outcome?.kind !== 'claiming') setOutcome({ kind: 'error', text: loginElsewhere() }); return Promise.resolve(); }
   if (attempt.back !== null) putBack(host, attempt.back);
   if (said.kind === 'denied') { setOutcome({ kind: 'denied' }); return Promise.resolve(); }
   if (said.kind === 'failed' || said.kind === 'bad') { setOutcome({ kind: 'error', text: loginFailed() }); return Promise.resolve(); }
@@ -331,7 +347,7 @@ export function takePatreonReturn(deps: WayBackDeps = {}): Promise<void> {
 
 /**
  * "Log in with Patreon": a new attempt (its nonce) kept in this tab (`PATREON_STARTED`), then to the Worker's start with the nonce in the
- * return address. On a page of `LOCAL_LOGIN_ORIGINS` the attempt keeps a new verifier too, and the start carries its challenge
+ * return address. On a page on this computer (`localLogin`) the attempt keeps a new verifier too, and the start carries its challenge
  * (`challengeOf`, made before the browser goes: the claim will need the verifier). Where the attempt cannot be kept the login does not start,
  * and that is said where the press was made. Only ever on the visitor's own press. Whether it went.
  */
@@ -355,15 +371,15 @@ function framed(): boolean {
 export const LOGIN_ORIGINS: readonly string[] = ['https://liquiditymapper.com', 'https://www.liquiditymapper.com'];
 const pageOrigin = (): string => typeof location === 'undefined' ? '' : location.origin;
 /**
- * Whether a login can start from this page: at top level, on the site's own origin or on the page's local server (`LOCAL_LOGIN_ORIGINS`,
- * whose login a secret of this tab binds: 2026-12-03; before, a page served from this computer started a login whose claim always failed, and
- * said so). A copy served from anywhere else (self-hosted, another local port) would send a return address the Worker refuses (Sol r4 and r5,
+ * Whether a login can start from this page: at top level, on the site's own origin or on this computer (`localLogin`, whose login a secret of
+ * this tab binds: 2026-12-03; before, a page served from this computer started a login whose claim always failed, and said so). A copy served
+ * from anywhere else (another computer, a tunnel) would send a return address the Worker refuses (Sol r4 and r5,
  * P3), and a framed page could not come back.
  */
 export function loginHere(o: { framed?: boolean; origin?: string; hostname?: string } = {}): boolean {
   if (o.framed ?? framed()) return false;
   const origin = o.origin ?? pageOrigin();
-  return LOGIN_ORIGINS.includes(origin) || LOCAL_LOGIN_ORIGINS.includes(origin);
+  return LOGIN_ORIGINS.includes(origin) || localLogin(origin);
 }
 /**
  * "Log in with Patreon" pressed: where the login cannot start or come back (a framed page, a copy served from another origin), the Plus page
@@ -388,8 +404,8 @@ export interface PatreonView {
    */
   login: boolean;
   /**
-   * Said beside the login, or null: on a page served from this computer off the page's local server (another port: not on the Worker's list,
-   * `LOCAL_LOGIN_ORIGINS`), that a Patreon login works only on liquiditymapper.com, where a press opens it (Sol r2, P3-9).
+   * Said beside the login, or null: on a page that can start none (`loginHere`: another computer's copy, a tunnel), where a Patreon login works;
+   * a press there opens liquiditymapper.com (Sol r2, P3-9).
    */
   note: string | null;
 }
@@ -397,9 +413,9 @@ export interface PatreonView {
  * The login's view from where the membership stands (`tierStanding`: a key whose pass has no Plus level reads as no Plus) and the last login.
  * No date is said: Patreon does not tell how long a member has paid for, and the Worker's paid end is only the pass's (a day at most), so
  * "until tomorrow" would read as Plus ending tomorrow. A membership this browser could not keep (`unstored`) says it holds in this tab only;
- * a page served from this computer (`loopback`) says where the login works.
+ * a page that can start no login (`elsewhere`) says where it works.
  */
-export function patreonView(m: { standing: TierStanding; why: string; unverified: boolean; unstored?: boolean; loopback?: boolean; levelled?: boolean; upstream?: boolean; unavailable?: boolean }, last: PatreonOutcome | null): PatreonView {
+export function patreonView(m: { standing: TierStanding; why: string; unverified: boolean; unstored?: boolean; elsewhere?: boolean; levelled?: boolean; upstream?: boolean; unavailable?: boolean }, last: PatreonOutcome | null): PatreonView {
   // A member who joined a moment ago is not in the Worker's member list yet: a login again makes it look once more (coordinator, 2026-12-02).
   const noTier = t('No Plus tier on this Patreon account. Joined just now? Log in again in a minute.');
   // Below Plus's level: a Patreon login's key (its pass names a level: the member list does not hold a Plus tier for it yet), or a gift key's.
@@ -415,23 +431,30 @@ export function patreonView(m: { standing: TierStanding; why: string; unverified
   // Said once: a login's "no Plus tier" beside a key that says the same.
   const said = told && status && told.text === status.text ? null : told;
   const login = m.standing !== 'on' && last?.kind !== 'claiming';
-  return { status, said, login, note: login && m.loopback === true ? t('A Patreon login works only on liquiditymapper.com.') : null };
+  return { status, said, login, note: login && m.elsewhere === true ? onlySite() : null };
 }
 /** Where this browser stands under the tiers now: its membership and the level of its pass. */
 export const patreonStanding = (member: Pick<Plus, 'state' | 'pass'> = plus()): TierStanding => tierStanding(member.state, entOf(member.pass()));
 /**
  * The login's view for this browser now (the membership's fields a test's stand-in lacks read as none). Plus is on in this tab only where the
  * membership in force now could not be stored (`Plus.unstored`: the database's overlay, or a login's held unsaved in plain mode), never from
- * what a past login said: a Try again that stored it says so at once (Sol r2, P3-4). On a page served from this computer off the page's local
- * server the login says where it works (`loopbackPage`, not on `LOCAL_LOGIN_ORIGINS`).
+ * what a past login said: a Try again that stored it says so at once (Sol r2, P3-4). On a page that can start no
+ * login (its origin; a frame on the site says nothing) the login says where it works.
  */
-export function patreonNow(member: Pick<Plus, 'state' | 'pass'> & Partial<Pick<Plus, 'why' | 'unverified' | 'unstored' | 'unverifiedWhy'>> = plus(), hostname: string = pageHost(), origin: string = pageOrigin()): PatreonView {
+export function patreonNow(member: Pick<Plus, 'state' | 'pass'> & Partial<Pick<Plus, 'why' | 'unverified' | 'unstored' | 'unverifiedWhy'>> = plus(), origin: string = pageOrigin()): PatreonView {
   const pass = member.pass(), unverified = member.unverified ?? false, standing = tierStanding(member.state, entOf(pass));
   // A grant of Plus's level in force (from this tab or another) supersedes what an earlier login said ("No Plus tier", cancelled, failed):
   // that is let go, without a word to the listeners, as the surfaces are drawn now (Sol r3, P3-3).
   if (standing === 'on' && outcome !== null && outcome.kind !== 'claiming') outcome = null;
-  return patreonView({ standing, why: member.why ?? '', unverified, unstored: member.unstored === true, loopback: loopbackPage(hostname) && !LOCAL_LOGIN_ORIGINS.includes(origin),
+  return patreonView({ standing, why: member.why ?? '', unverified, unstored: member.unstored === true, elsewhere: origin !== '' && !loginHere({ framed: false, origin }),
     levelled: entNamed(pass), upstream: unverified && member.unverifiedWhy === 'upstream', unavailable: unverified && member.unverifiedWhy === 'not_configured' }, outcome);
+}
+
+/** What a login that just came back and left Plus off has to say (it failed, or the account has no Plus tier), or null (it worked, or the visitor cancelled it). */
+export function loginTrouble(view: () => PatreonView = patreonNow): string | null {
+  if (outcome?.kind !== 'error' && outcome?.kind !== 'none') return null;
+  const v = view();
+  return v.login ? v.said?.text ?? v.status?.text ?? null : null;
 }
 
 /**

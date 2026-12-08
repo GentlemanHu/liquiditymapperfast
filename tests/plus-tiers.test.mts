@@ -10,7 +10,7 @@ import { DAY_MS, PLUS_API, PLUS_ENT, PLUS_FREE, PLUS_TIERS, freeFrom, loopbackPa
 import { PLUS_GEN_STORE, PLUS_STORE, Plus, entOf, plus, plusEnt, type Post } from '../src/app/plus/pass.ts';
 import { DEPTH_HISTORY_ACCESS, depthHistoryPass, plusLit, tierStanding } from '../src/app/plus/tiers.ts';
 import { ATTEMPT_PARAM, PATREON_STARTED, RETURN_MAX, boundedReturn, claimPatreon, claimPost, patreonBox, patreonNow, patreonOutcome, patreonStartUrl, patreonView, pressLogin, readClaim, readReturn, resetPatreonForTests, restoreLongReturn, returnAddress, startPatreon, takePatreonReturn, takeReturn, takeWayBack, type ReturnHost, type Session } from '../src/app/plus/patreon.ts';
-import { LOCAL_LOGIN_ORIGINS, LOGIN_ORIGINS, challengeOf, localLogin, loginHere } from '../src/app/plus/patreon.ts';
+import { LOGIN_ORIGINS, challengeOf, localLogin, loginHere, loginTrouble } from '../src/app/plus/patreon.ts';
 import { createHash } from 'node:crypto';
 import { createStatusPop, plusButtonAction, popView, type PopUi } from '../src/app/plus/panel.ts';
 import { closeSheet, openSheet } from '../src/app/plus/sheet.ts';
@@ -186,11 +186,11 @@ test('"Log in with Patreon" goes to the Worker\'s start with this address, no fr
   assert.equal((JSON.parse(fresh.data.get(PATREON_STARTED)!) as { verifier?: string }).verifier, undefined);
 });
 
-test('on the page\'s local server (127.0.0.1:8787, localhost:8787) a login keeps a secret in the tab and sends its SHA-256 with the start; another local port does not', async () => {
+test('on this computer (127.0.0.1, localhost, any port) a login keeps a secret in the tab and sends its SHA-256 with the start; anywhere else does not', async () => {
   const secret = 'S'.repeat(43), challenge = createHash('sha256').update(secret).digest('base64url');
   assert.equal(await challengeOf(secret), challenge, 'the Worker\'s challenge: base64url(SHA-256(the secret))');
-  assert.deepEqual(LOCAL_LOGIN_ORIGINS, ['http://127.0.0.1:8787', 'http://localhost:8787'], 'the Worker\'s LOOPBACK_ORIGINS');
-  for (const page of ['http://127.0.0.1:8787/?coin=SOL#plus-patreon=denied', 'http://localhost:8787/plus/']) {
+  for (const page of ['http://127.0.0.1:8787/?coin=SOL#plus-patreon=denied', 'http://localhost:8787/plus/', 'http://127.0.0.1:8788/', 'http://localhost:5173/', 'http://localhost/']) {
+    assert.equal(localLogin(page), true, page);
     const store = tab(null);
     const went = new Promise<string>(resolve => { assert.equal(startPatreon(resolve, page, 'https://plus.liquiditymapper.com/v1', store, 5_000, NONCE, secret), true); });
     assert.deepEqual(JSON.parse(store.data.get(PATREON_STARTED)!), { at: 5_000, nonce: NONCE, verifier: secret }, 'kept before the browser goes');
@@ -198,11 +198,11 @@ test('on the page\'s local server (127.0.0.1:8787, localhost:8787) a login keeps
     assert.equal(url.searchParams.get('challenge'), challenge, page);
     assert.equal(url.searchParams.get('return'), `${page.split('#')[0]!}${page.includes('?') ? '&' : '?'}plus-login=${NONCE}`);
   }
-  // Made by default on a page there (32 random bytes), never on the site or another local port.
+  // Made by default on a page there (32 random bytes), never on the site, another computer, or this one over https or by another name.
   const made = tab(null);
   await new Promise<void>(resolve => { startPatreon(() => { resolve(); }, 'http://127.0.0.1:8787/', 'https://plus.liquiditymapper.com/v1', made, 5_000, NONCE); });
   assert.match((JSON.parse(made.data.get(PATREON_STARTED)!) as { verifier: string }).verifier, /^[A-Za-z0-9_-]{43}$/);
-  for (const page of ['http://localhost:5173/', 'http://127.0.0.1:8788/', 'https://liquiditymapper.com/']) {
+  for (const page of ['https://localhost:8787/', 'http://192.168.1.5:8787/', 'http://localhost.evil.example:8787/', 'http://127.0.0.1.evil.example/', 'http://[::1]:8787/', 'https://liquiditymapper.com/']) {
     assert.equal(localLogin(page), false, page);
     const store = tab(null), sent: string[] = [];
     startPatreon(url => { sent.push(url); }, page, 'https://plus.liquiditymapper.com/v1', store, 5_000, NONCE);
@@ -309,7 +309,7 @@ test('a claim is POSTed once and kept exactly as a key typed in; no Plus tier, a
     [{ status: 200, body: { key: 'short', pass: 'x' } }, failed], [{ status: 429, body: null, retryAfter: 120 }, 'Too many tries. Try again in 2 min.'], [{ status: 429, body: null }, 'Too many tries. Try again later.'],
     // The Worker of b0fbb90: Patreon not checked (asked again only by the visitor, in a few minutes), an origin it refuses, and the faults of a
     // claim not sent as it takes them; `wrong_host`'s `claim` address is never followed.
-    [{ status: 503, body: { error: 'upstream' }, retryAfter: 300 }, down], [{ status: 403, body: { error: 'forbidden_origin' } }, 'A Patreon login works only on liquiditymapper.com.'],
+    [{ status: 503, body: { error: 'upstream' }, retryAfter: 300 }, down], [{ status: 403, body: { error: 'forbidden_origin' } }, 'Patreon login works on liquiditymapper.com, or on a local copy opened at 127.0.0.1 or localhost.'],
     [{ status: 415, body: { error: 'unsupported_media_type' } }, fault], [{ status: 400, body: { error: 'wrong_host', claim: 'https://evil.example/v1/patreon/claim' } }, fault]] as const) {
     const f = plain(() => answer);
     assert.deepEqual(await claimPatreon(code, { member: f.m, post: f.post, pause: async () => {} }), { kind: 'error', text: said });
@@ -478,7 +478,7 @@ test('the way back from Patreon under the tiers: the fragment and the nonce take
   reset();
 });
 
-test('the login-forcing defence: a way back is taken only with the nonce of this tab\'s pending attempt, within 15 minutes; any other is dropped without a word', async () => {
+test('the login-forcing defence: a way back is taken only with the nonce of this tab\'s pending attempt, within 15 minutes; any other is dropped', async () => {
   reset(); setPlusTiersForTests(true);
   const exp = Date.now() + 23 * HOUR, code = '#plus-claim=abcdefghijklmnopqrstuvwxyz';
   for (const [why, session, nonce, at, keeps] of [
@@ -511,6 +511,27 @@ test('the login-forcing defence: a way back is taken only with the nonce of this
   const again = plain(() => ({ status: 200, body: claimed(10, exp) }));
   await takePatreonReturn({ host: back(code), member: again.m, post: again.post, session: mine });
   assert.deepEqual(again.asked, [], 'the attempt was used up: a second way back is dropped');
+  reset();
+});
+
+test('a login that comes back to a tab which never started it says so, and its claim is still never sent', async () => {
+  const code = '#plus-claim=abcdefghijklmnopqrstuvwxyz', nonce = 'A'.repeat(22), words = 'The Patreon login did not finish in this tab. Log in again here.';
+  const come = async (hash: string, n: string | null, session: Session | null): Promise<void> => {
+    reset(); setPlusTiersForTests(true);
+    const { m, post, asked } = plain(() => ({ status: 200, body: claimed(10, Date.now() + 23 * HOUR) })), h = back(hash, n);
+    await takePatreonReturn({ host: h, member: m, post, session });
+    assert.deepEqual(asked, [], 'never sent'); assert.equal(m.key, null); assert.deepEqual(h.replaced, [`${SITE}/?coin=ETH`]);
+  };
+  for (const hash of [code, '#plus-patreon=error']) {
+    await come(hash, nonce, tab(null));
+    assert.deepEqual(patreonOutcome(), { kind: 'error', text: words }, hash);
+    assert.equal(loginTrouble(), words, 'said on the page itself too');
+  }
+  await come(code, nonce, null); assert.equal(patreonOutcome()?.kind, 'error', 'a tab that keeps nothing');
+  // Nothing is said of a visitor's own no, of a return without a nonce of ours, or while an attempt of this tab is still out.
+  for (const [hash, n, session] of [['#plus-patreon=denied', nonce, tab(null)], [code, null, tab(null)], [code, 'short', tab(null)], [code, nonce, tab(Date.now())]] as const) {
+    await come(hash, n, session); assert.equal(patreonOutcome(), null); assert.equal(loginTrouble(), null);
+  }
   reset();
 });
 
@@ -1205,18 +1226,16 @@ test('a return address longer than the Worker takes comes back to the page\'s pa
   reset();
 });
 
-test('on a page served from this computer the login says that a Patreon login works only on liquiditymapper.com (Sol r2, P3-9)', () => {
-  const words = 'A Patreon login works only on liquiditymapper.com.';
-  const v = patreonView({ standing: 'none', why: '', unverified: false, loopback: true }, null);
+test('on a page that can start no login it says where a Patreon login works (Sol r2, P3-9)', () => {
+  const words = 'Patreon login works on liquiditymapper.com, or on a local copy opened at 127.0.0.1 or localhost.';
+  const v = patreonView({ standing: 'none', why: '', unverified: false, elsewhere: true }, null);
   assert.equal(v.note, words);
-  assert.equal(patreonView({ standing: 'on', why: '', unverified: false, loopback: true }, null).note, null, 'nothing to say once Plus is on');
+  assert.equal(patreonView({ standing: 'on', why: '', unverified: false, elsewhere: true }, null).note, null, 'nothing to say once Plus is on');
   assert.equal(patreonView({ standing: 'none', why: '', unverified: false }, null).note, null, 'on the site itself, nothing more');
-  for (const page of ['127.0.0.1', 'localhost', '[::1]']) assert.equal(patreonNow(member('none', null), page).note, words, page);
-  assert.equal(patreonNow(member('none', null), 'liquiditymapper.com').note, null);
-  // The page's local server logs in itself (a secret binds it, 2026-12-03): nothing more to say there; another local port keeps the note.
-  assert.equal(patreonNow(member('none', null), '127.0.0.1', 'http://127.0.0.1:8787').note, null);
-  assert.equal(patreonNow(member('none', null), 'localhost', 'http://localhost:8787').note, null);
-  assert.equal(patreonNow(member('none', null), 'localhost', 'http://localhost:5173').note, words);
+  for (const page of ['http://192.168.1.5:8787', 'http://[::1]:8787', 'https://lmf.example.org', 'null']) assert.equal(patreonNow(member('none', null), page).note, words, page);
+  assert.equal(patreonNow(member('none', null), 'https://liquiditymapper.com').note, null);
+  // A copy on this computer logs in itself (a secret binds it), on any port: nothing more to say there.
+  for (const page of ['http://127.0.0.1:8787', 'http://localhost:8787', 'http://localhost:5173']) assert.equal(patreonNow(member('none', null), page).note, null, page);
   const done = new FakePage().install();
   try {
     const box = patreonBox(v) as unknown as FakeElement, kids = box.children.filter((k): k is FakeElement => k instanceof FakeElement);
@@ -1400,24 +1419,24 @@ test('a copy served from another origin opens the Plus page on the site for the 
       const went = pressLogin({ framed, origin, hostname, open: url => { opened.push(url); }, start: () => { started++; } });
       return { went, opened, started };
     };
-    // A self-hosted copy, a preview host, the site without https, a page with an opaque origin, another local port: a return address the
+    // A self-hosted copy, a preview host, the site without https, a page with an opaque origin, another computer: a return address the
     // Worker refuses.
-    for (const [origin, hostname] of [['https://lmf.example.org', 'lmf.example.org'], ['https://liquiditymapper.pages.dev', 'liquiditymapper.pages.dev'], ['http://liquiditymapper.com', 'liquiditymapper.com'], ['null', ''], ['http://localhost:5173', 'localhost'], ['http://127.0.0.1:8788', '127.0.0.1']] as const) {
+    for (const [origin, hostname] of [['https://lmf.example.org', 'lmf.example.org'], ['https://liquiditymapper.pages.dev', 'liquiditymapper.pages.dev'], ['http://liquiditymapper.com', 'liquiditymapper.com'], ['null', ''], ['http://192.168.1.5:8787', '192.168.1.5'], ['https://localhost:8787', 'localhost']] as const) {
       const r = press(origin, hostname);
       assert.equal(r.went, 'opened', origin);
       assert.deepEqual(r.opened, ['https://liquiditymapper.com/plus/'], `${origin}: the Plus page on the site, in a new tab`);
       assert.equal(r.started, 0, `${origin}: no attempt kept, no trip the Worker would refuse`);
     }
-    for (const [origin, hostname] of [['https://liquiditymapper.com', 'liquiditymapper.com'], ['https://www.liquiditymapper.com', 'www.liquiditymapper.com'], ['http://127.0.0.1:8787', '127.0.0.1'], ['http://localhost:8787', 'localhost']] as const) {
+    for (const [origin, hostname] of [['https://liquiditymapper.com', 'liquiditymapper.com'], ['https://www.liquiditymapper.com', 'www.liquiditymapper.com'], ['http://127.0.0.1:8787', '127.0.0.1'], ['http://localhost:8787', 'localhost'], ['http://localhost:5173', 'localhost'], ['http://127.0.0.1:8788', '127.0.0.1']] as const) {
       const r = press(origin, hostname);
       assert.equal(r.went, 'started', origin); assert.equal(r.started, 1, origin); assert.deepEqual(r.opened, [], origin);
     }
     assert.equal(press('https://liquiditymapper.com', 'liquiditymapper.com', true).went, 'opened', 'framed on the site itself: still the Plus page at top level');
     assert.deepEqual(LOGIN_ORIGINS, ['https://liquiditymapper.com', 'https://www.liquiditymapper.com'], 'the Worker\'s allowlist, this computer aside');
     assert.equal(loginHere({ framed: false, origin: 'https://liquiditymapper.com.evil.example', hostname: 'liquiditymapper.com.evil.example' }), false, 'compared exactly');
-    // This computer keeps its note beside the login.
-    const view = patreonView({ standing: 'none', why: '', unverified: false, loopback: true }, null);
-    assert.equal(view.login, true); assert.equal(view.note, 'A Patreon login works only on liquiditymapper.com.');
+    // Such a page keeps its note beside the login.
+    const view = patreonView({ standing: 'none', why: '', unverified: false, elsewhere: true }, null);
+    assert.equal(view.login, true); assert.equal(view.note, 'Patreon login works on liquiditymapper.com, or on a local copy opened at 127.0.0.1 or localhost.');
   } finally { reset(); }
 });
 

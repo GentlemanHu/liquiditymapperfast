@@ -305,17 +305,19 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   does not start and says so in place. It then goes to `<PLUS_API>/patreon/start?return=<this address without its fragment>`. On the way back
   (as the page loads, or as a fragment comes to a page already open: `hashchange`) the page takes `#plus-claim=<code>`,
   `#plus-patreon=denied` or `#plus-patreon=error` and the nonce out of the address (`history.replaceState`) before anything else. Only a way
-  back carrying the pending attempt's nonce goes on, and uses the attempt up; any other drops the fragment without a word and leaves a pending
-  attempt alone, so a link carrying someone else's claim logs nobody in. It then waits for this tab's Plus database (while it opens or is not
+  back carrying the pending attempt's nonce goes on, and uses the attempt up; any other drops the fragment and leaves a pending
+  attempt alone, so a link carrying someone else's claim logs nobody in; a claim or a failure with a nonce of ours in a tab with no attempt (a
+  phone's Patreon app opens a new tab) says the login did not finish there (`strayReturn`), and a login that failed says so on the page too
+  (`loginTrouble`). It then waits for this tab's Plus database (while it opens or is not
   ready, within 10 s), POSTs `{code}` to `/patreon/claim` with this site's cookies (`credentials: 'include'`: the Worker binds the login to the
-  browser by its own HttpOnly, SameSite=Lax cookie, set by the start and required by the callback and the claim; a claim lives 120 s; on the
-  page's local server, `http://127.0.0.1:8787` or `http://localhost:8787` (`LOCAL_LOGIN_ORIGINS`, since 2026-12-03), the claim is a cross-site
+  browser by its own HttpOnly, SameSite=Lax cookie, set by the start and required by the callback and the claim; a claim lives 120 s; on
+  a copy on this computer, `http://127.0.0.1` or `http://localhost` on any port (`localLogin`; 8787 alone until 2026-12-08), the claim is a cross-site
   request that cookie never goes with, so the attempt also keeps a secret of 32 random bytes, the start carries `&challenge=` (its SHA-256,
   base64url) and the claim posts `{code, verifier}`, which the Worker checks instead of the cookie; the two hosts keep separate logins), once
   more after a 503 `storage`, and keeps the Worker's grant (or the contract's bare `{key, pass, ent, exp}`, the pass's expiry standing in for
   the paid end) as a gift key's is kept (`Plus.acceptIf`). The start and the claim always go to `PLUS_API` itself, never to a stand-in named
   by `?plus=`, with `Content-Type: application/json`. A 403 `invalid_claim` (used, unknown, too old, or from another browser) says the
-  login expired; 403 `forbidden_origin` says that a Patreon login works only on liquiditymapper.com; 415 `unsupported_media_type` and 400
+  login expired; 403 `forbidden_origin` says where a Patreon login works; 415 `unsupported_media_type` and 400
   `wrong_host` are faults of the site's own and say so with the support address (`wrong_host`'s `claim` address is never followed); 503
   `upstream` (Retry-After 300) says Patreon could not be checked just now, to try again in a few minutes, and keeps any pass in force. A
   claim whose pass is below level 10 is kept too and says "No Plus tier on this Patreon account. Joined just now? Log in again in a minute.":
@@ -351,7 +353,7 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   Plus there, and the presentation's pill says "in this tab only" as its card does. A claim's 503 `storage` is asked again after the Worker's
   Retry-After while the claim lives (120 s, less 10); while Patreon could not be checked (503 `upstream`) Try again is off until the Worker's
   deadline (`Plus.waitUntil`), in both modes. In a frame, or on a copy served from another origin than the site's two (`LOGIN_ORIGINS`)
-  and the page's local server on 8787 (`LOCAL_LOGIN_ORIGINS`), the Worker's allowlist (until 2026-12-03 any page served from this computer
+  and this computer's (`localLogin`), the Worker's rule (until 2026-12-03 any page served from this computer
   started a login whose claim then failed), "Log in with Patreon" opens the Plus page
   on the site, at top level in a new tab (`pressLogin`, `loginHere`), never a trip whose return address the Worker would refuse.
   503 `patreon_not_configured`, on a claim or a renewal, says logging in with Patreon is not available just now, with the support address. A
@@ -385,7 +387,8 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
 - **The +PnL positions** (`src/app/positions/`, `panes/positions-pane.ts`; the levels service's positions pane). Built only under the tiers:
   without them no button, pane, hook or request exists. The Chart deck's "+PnL positions" (after Liq levels, with a New mark) is a split
   button: below level 10 it wears the Plus mark and a press, the visitor's own, opens the Plus panel (`togglePlus`); its key opens a panel
-  with the switch and whose positions (+PnL, −PnL, Everyone; +PnL by default). Where the panes keep the desktop's arrangement under the
+  with the switch, whose positions (+PnL, −PnL, Everyone; +PnL by default) and the smallest one drawn (`minUsd`, any size by default, also the
+  pane header's Size: the dots, the entry prices and Range leave the smaller out, the 6-hour blocks cannot). Where the panes keep the desktop's arrangement under the
   compact bar (a touch-first wide screen), the same button stands in the Settings sheet's Chart tiles, after Liq levels. The setting is
   `lmf.positions` (`{v, on, group}`), written only on a change and never in a backup. On, the map draws a dot per position still open at its
   day's closing snapshot (today: at the latest snapshot) at its recorded opening minute and average entry price (adding to a position moves the average, so its dot can
@@ -479,8 +482,8 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
 - `?levels=http://127.0.0.1:<port>/v1/btc/liquidations.json` and `?plus=http://127.0.0.1:<port>/v1` point the page at local
   stand-ins (localhost only).
 - The Plus page works on the dev server (`npm run dev:client`, `http://localhost:5173/plus/`) and in the built site
-  (`npm run build:site`, then `npm run preview:site`). A real Patreon login works only on the page's local server at port 8787
-  (`http://127.0.0.1:8787` or `http://localhost:8787`, each with its own login) and on the site; another port opens the site's Plus page.
+  (`npm run build:site`, then `npm run preview:site`). A real Patreon login works on this computer (`http://127.0.0.1` or
+  `http://localhost`, any port, each address with its own login) and on the site; any other address opens the site's Plus page.
 - `tests/app-plus.test.mts` covers the pass and its renewal (plain mode); `tests/app-plus-db.test.mts` the Plus database and the
   membership on it; `tests/app-plus-checkout-recovery.test.mts` the payment's setting-up, the receipt and the source rules, against a
   stand-in for the Worker (`tests/plus-server-double.mts`), an in-memory IndexedDB (`tests/plus-db-fake.mts`) and tabs over it

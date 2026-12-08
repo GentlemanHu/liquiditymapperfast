@@ -71,7 +71,8 @@ PORT=8788 npm run live            # macOS, Linux
 ```
 
 Keep the port you chose. The page keeps its settings, layouts, scripts and drawings in the browser for each address, and
-`http://127.0.0.1:8787`, `http://127.0.0.1:8788` and `http://localhost:8787` are three addresses to it.
+`http://127.0.0.1:8787`, `http://127.0.0.1:8788` and `http://localhost:8787` are three addresses to it. A Plus login with Patreon works
+on each of them, once for each address.
 
 ## Your layouts and settings
 

@@ -1,6 +1,6 @@
 /**
  * The +PnL positions' rows in the map's legend (the approved mock's), under the title and the candle's figures: which colour is which side,
- * whose positions they are and where each dot stands, the size scale (three rings of the dots' own sizes, `dotRadius`), and in a sentence what
+ * whose positions they are and where each dot stands, the size scale (three rings of the dots' own sizes, `dotRadius`), the smallest position shown where the visitor set one, and in a sentence what
  * the group is and why a dot can stand away from the price (the help says more). The heat pane draws them in its legend's plate
  * (`positionsLegend`), so the liquidation levels' caption below the plate moves down with them; they wrap to the room the legend has beside
  * the corner tools. Each phrase is one whole text a group, so every language words it as a whole.
@@ -9,6 +9,7 @@ import { t } from '../i18n.ts';
 import { compactUsd } from '../format.ts';
 import type { Palette } from '../theme.ts';
 import { wrapText } from '../text-fit.ts';
+import { sizeText } from '../sizes.ts';
 import { SIZE_KEY, dotRadius, type PositionsGroup } from './model.ts';
 
 /** A block of the legend: its size (CSS px) and how it is drawn with its top left at (`x`, `y`). */
@@ -33,6 +34,9 @@ export function legendSentence(group: PositionsGroup): string {
       : t('Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not. Adding to a position can move its dot away from the price.');
 }
 
+/** That only the larger positions are shown ("Only $100K and larger"), or '' where every one is. */
+export const onlyWords = (minUsd: number): string => minUsd > 0 ? t('Only {size} and larger', { size: `$${sizeText(minUsd)}` }) : '';
+
 interface Item { w: number; draw(ctx: CanvasRenderingContext2D, x: number, mid: number): void }
 interface Line { h: number; w: number; items: { x: number; item: Item }[] }
 
@@ -47,9 +51,9 @@ let held: { key: string; block: LegendBlock } | null = null;
  * The rows for `group` in `room` px (the legend's width beside the corner tools), in `p`'s colours.
  * Laid out once per room, group, palette and language, then only drawn (the pointer's layer draws the legend on every move).
  */
-export function positionsLegend(ctx: CanvasRenderingContext2D, o: { room: number; palette: Palette; group: PositionsGroup }): LegendBlock {
-  const p = o.palette, max = Math.max(120, Math.floor(o.room - 14)), title = legendTitle(o.group), sentence = legendSentence(o.group);
-  const key = `${max}|${p.bid}|${p.ask}|${p.text}|${p.muted}|${title}|${sentence}`;
+export function positionsLegend(ctx: CanvasRenderingContext2D, o: { room: number; palette: Palette; group: PositionsGroup; minUsd?: number }): LegendBlock {
+  const p = o.palette, max = Math.max(120, Math.floor(o.room - 14)), title = legendTitle(o.group), sentence = legendSentence(o.group), only = onlyWords(o.minUsd ?? 0);
+  const key = `${max}|${p.bid}|${p.ask}|${p.text}|${p.muted}|${title}|${sentence}|${only}`;
   if (held?.key === key) return held.block;
   const font = ctx.font;
   ctx.font = FONT;
@@ -97,6 +101,7 @@ export function positionsLegend(ctx: CanvasRenderingContext2D, o: { room: number
   else for (const piece of wrapText(wide, title, max)) { lines.push(line); line = { h: ROW_H, w: 0, items: [] }; put(text(piece, p.text), 0); }
   if (line.w + 21 + sizeKey.w <= max) { put(rule, 10); put(sizeKey, 10, KEY_H); }
   else { lines.push(line); line = { h: KEY_H, w: 0, items: [] }; put(sizeKey, 0, KEY_H); }
+  if (only) put(text(only, p.text), 10);
   lines.push(line);
   for (const piece of wrapText(wide, sentence, max)) lines.push({ h: ROW_H, w: wide(piece), items: [{ x: 0, item: text(piece, p.muted) }] });
   ctx.font = font;

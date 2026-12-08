@@ -6,16 +6,17 @@ import { addTune } from '../pane-tune.ts';
 import { helpButton } from '../help.ts';
 import { t } from '../i18n.ts';
 import { setTip } from '../tip.ts';
-import { segmented } from '../ui.ts';
+import { segmented, sizeControl } from '../ui.ts';
+import { SIZE_MAX_USD } from '../sizes.ts';
 import { togglePlus } from '../plus/panel.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
 import { inCoins } from '../units.ts';
 import { wrapText } from '../text-fit.ts';
 import { DAY_MS, dayText } from '../positions/format.ts';
-import { UNLABELLED_SAID, blockAt, countScale, entryHistogram, leadOf, shownEnd, type BlockBar, type PositionsGroup } from '../positions/model.ts';
+import { MIN_SIZES, UNLABELLED_SAID, blockAt, countScale, entryHistogram, leadOf, shownEnd, type BlockBar, type PositionsGroup } from '../positions/model.ts';
 import { PositionsInspector, blockCard, blockLines, blockTable, blockTime, countText } from '../positions/inspector.ts';
 import { GroupsPanel, groupsButtonText } from '../positions/groups-panel.ts';
-import { groupChoices } from '../positions/toggle.ts';
+import { groupChoices, minSizeTip } from '../positions/toggle.ts';
 import type { Positions } from '../positions/positions.ts';
 import type { GroupFlows } from '../group-flows.ts';
 import { TimePane, setText } from './lower-panes.ts';
@@ -79,8 +80,12 @@ export class PositionsPane extends TimePane {
     const table = el('label', { class: 'ctl', tip: t('The block\'s figures in a table on the pane: the positions seen open, those still open and the share still open (Held). Point at Longs or Shorts to light that side.') }, this.#tableBox, t('Table'));
     this.#tableBox.checked = positions.prefs.value.table;
     this.#tableBox.onchange = () => { positions.prefs.set({ table: this.#tableBox.checked }); };
-    this.head.append(this.#title, helpButton('positions'), this.#seg, this.#legend, this.#plusLink, this.#groupsBtn, table);
-    addTune(this.head, [this.#groupsBtn, table], t('+PnL positions'), { fold: true });
+    // The smallest position the chart's dots show: the button's panel holds the same.
+    const size = sizeControl(t('Smallest position'), { sign: '≥', value: positions.prefs.value.minUsd, presets: MIN_SIZES, min: 1, max: SIZE_MAX_USD, none: t('any') }, minUsd => { positions.prefs.set({ minUsd }); });
+    const sizes = el('label', { class: 'ctl', tip: minSizeTip() }, t('Size'), size.root);
+    positions.prefs.subscribe(() => { size.set(positions.prefs.value.minUsd); });
+    this.head.append(this.#title, helpButton('positions'), this.#seg, this.#legend, this.#plusLink, sizes, this.#groupsBtn, table);
+    addTune(this.head, [sizes, this.#groupsBtn, table], t('+PnL positions'), { fold: true });
     this.#inspector.onClose = () => { this.#pin(null); };
     // Other traders, or the layer switched: the block pinned goes; the Table switch leaves it.
     let shown = `${positions.prefs.value.on}|${positions.prefs.value.group}`;
@@ -142,16 +147,17 @@ export class PositionsPane extends TimePane {
     this.#seg.replaceChildren(segmented(groupChoices(), group, g => { this.positions.prefs.set({ group: g as PositionsGroup }); }));
   }
   /**
-   * The header's line: the legend (`trouble` null), a reading's trouble in its place, or nothing (false: the pane says why it draws nothing);
+   * The header's line: the legend (`trouble` null; with a smallest size set, that the bars count every one), a reading's trouble in its place, or nothing (false: the pane says why it draws nothing);
    * then today's note where the plot had no room for it. Written only when it changes.
    */
   #legendOf(trouble: string | null | false, today: string | null = null): void {
-    const key = `${trouble === false ? '\u0000' : trouble ?? ''}|${today ?? ''}|${t('longs')}`;
+    const every = this.positions.prefs.value.minUsd > 0 ? t('the bars count every size') : null;
+    const key = `${trouble === false ? '\u0000' : trouble ?? ''}|${today ?? ''}|${every ?? ''}|${t('longs')}`;
     if (this.#legend.dataset.key === key) return;
     this.#legend.dataset.key = key;
     // The mock's key: the sides by their marks and colours, then an outline's swatch and a fill's, each with what it counts.
     const legend = trouble === false ? [] : trouble ? [trouble] : [el('span', { class: 'c-buy', textContent: `▲ ${t('longs')}` }), ' ', el('span', { class: 'c-sell', textContent: `▼ ${t('shorts')}` }),
-      el('i', { class: 'pos-sw outline' }), t('outline: seen open in the block'), el('i', { class: 'pos-sw fill' }), t('fill: still open when the day ended')];
+      el('i', { class: 'pos-sw outline' }), t('outline: seen open in the block'), el('i', { class: 'pos-sw fill' }), t('fill: still open when the day ended'), ...(every ? [` · ${every}`] : [])];
     this.#legend.replaceChildren(...legend, ...(today && trouble !== false ? [el('i', { class: 'pos-sw today' }), today] : []));
   }
 

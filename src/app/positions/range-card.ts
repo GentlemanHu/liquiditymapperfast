@@ -24,6 +24,8 @@ import { DAY_MS, DOT_GROUP, type PositionsDots } from './format.ts';
 import { positionsStatus } from './words.ts';
 import type { DayPrices } from './day-price.ts';
 import type { Positions } from './positions.ts';
+import { sizeText } from '../sizes.ts';
+import { onlyWords } from './legend.ts';
 import { POSITIONS_GROUPS, dotRadius, dotShown, type PositionsGroup } from './model.ts';
 import { groupChoices } from './toggle.ts';
 import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, valueOf, verdict, whoClosedWords, type HeldSum, type Picked, type PositionsSum } from './range.ts';
@@ -117,10 +119,10 @@ export class PositionsRange implements RangeLead {
     const touched = sets.filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0), closes = touched.map(d => this.prices.at(d.anchor.asOf));
     // What the figures are of: the days inside (one that comes elsewhere changes nothing), and their prices once all are known.
     const pane = sel.pane === 'positions', days = pane ? p.days().filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0) : [];
-    const key = `${touched.map(d => `${d.dayStart}:${d.n}:${d.anchor.asOf}`).join()}|${days.map(d => `${d.dayStart}:${d.provisional ? d.bars[0]?.anchor.asOf : ''}`).join()}|${group}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.every(c => c !== null) ? closes.join() : ''}`;
+    const key = `${touched.map(d => `${d.dayStart}:${d.n}:${d.anchor.asOf}`).join()}|${days.map(d => `${d.dayStart}:${d.provisional ? d.bars[0]?.anchor.asOf : ''}`).join()}|${group}|${p.prefs.value.minUsd}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.every(c => c !== null) ? closes.join() : ''}`;
     if (key !== this.#sumKey) {
       this.#sumKey = key;
-      this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, closeOf: at => this.prices.at(at) }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
+      this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, minUsd: p.prefs.value.minUsd, closeOf: at => this.prices.at(at) }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
     }
     const s = this.#sum!, missing = this.#missing(s), said = this.#empty(s, missing);
     // The averages across a stretch of the pane, with the figures that say them.
@@ -217,7 +219,8 @@ export class PositionsRange implements RangeLead {
     if (first && s.span.t1 <= Date.parse(`${first}T00:00:00Z`)) return t('The positions start on {day}.', { day: first });
     if (missing) return t('Loading…');
     if (!s.days) return this.positions.source.load() === 'loading' ? t('Loading…') : t('No positions are held for these days.');
-    return t('No position from here was still open at the day\'s end.');
+    const minUsd = this.positions.prefs.value.minUsd;
+    return minUsd > 0 ? t('No position of {size} or larger here.', { size: `$${sizeText(minUsd)}` }) : t('No position from here was still open at the day\'s end.');
   }
 
   #build(s: PositionsSum, pane: boolean, empty: string | null, missing: number): void {
@@ -225,7 +228,7 @@ export class PositionsRange implements RangeLead {
     this.#pieces = []; this.#railOf = []; this.#more = null;
     if (empty) { this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...(pane && s.held ? this.#held(s.held, s) : [])); return; }
     const v = verdict(s), held = pane && s.held ? this.#held(s.held, s) : [];
-    this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: spanWords(s) }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
+    this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: [spanWords(s), onlyWords(this.positions.prefs.value.minUsd)].filter(Boolean).join(' · ') }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
       this.#split(t('Positions'), s.long.n, s.short.n, countOf, true, undefined), this.#split(t('Position value'), s.long.value, s.short.value, x => valueOf(x, s.unit), true, undefined),
       ...held, ...this.#largest(s), ...this.#groups(s), ...this.#entries(s));
   }

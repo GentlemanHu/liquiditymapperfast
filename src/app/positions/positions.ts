@@ -5,7 +5,7 @@
 import { price as priceText } from '../format.ts';
 import { paletteOf, type Palette } from '../theme.ts';
 import type { Bounds } from '../view.ts';
-import { blockBars, unlabelledShare, type BlockBar } from './model.ts';
+import { blockBars, dotsFrom, unlabelledShare, type BlockBar } from './model.ts';
 import { PositionsLayer, type LitPick, type LitSpan } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
@@ -57,6 +57,7 @@ export class Positions {
   /** The averages the Range panel draws across its selection (a pane's drag). */
   #averages: RangeAverages | null = null;
   readonly #listeners = new Set<() => void>();
+  #sizes = new WeakMap<PositionsDots, { minUsd: number; dots: PositionsDots }>();
   #barsKey = '';
   #barsHeld: DayBars[] = [];
 
@@ -107,11 +108,21 @@ export class Positions {
     return today && !this.source.days().some(d => d.totals.day === today.totals.day) ? today.dots : null;
   }
 
-  /** The dots held: the sealed days', then today's. */
+  /**
+   * The dots held, the sealed days' and then today's, of the smallest size shown and up (`prefs.minUsd`): the one list the map, the Range panel
+   * and a block's entry prices read, so they always speak of the same positions. A day's are picked out once (its object is told apart by).
+   */
   sets(): PositionsDots[] {
-    const out = this.source.days().map(d => d.dots), today = this.#todayDrawn();
-    if (today) out.push(today);
+    const out = this.source.days().map(d => this.#sized(d.dots)), today = this.#todayDrawn();
+    if (today) out.push(this.#sized(today));
     return out;
+  }
+  #sized(dots: PositionsDots): PositionsDots {
+    const minUsd = this.prefs.value.minUsd, held = this.#sizes.get(dots);
+    if (held?.minUsd === minUsd) return held.dots;
+    const made = dotsFrom(dots, minUsd);
+    this.#sizes.set(dots, { minUsd, dots: made });
+    return made;
   }
 
   /** Every held day's bars for the chosen traders, oldest first, today's provisional; kept while neither the files nor the choice change. */
@@ -128,7 +139,7 @@ export class Positions {
   /** The map legend's hook (HeatPane `positionsLegend`): the rows while dots are drawn, in the legend's `room`. */
   legend(ctx: CanvasRenderingContext2D, room: number): LegendBlock | null {
     if (!this.drawn || !this.sets().length) return null;
-    return positionsLegend(ctx, { room, palette: this.#palette, group: this.prefs.value.group });
+    return positionsLegend(ctx, { room, palette: this.#palette, group: this.prefs.value.group, minUsd: this.prefs.value.minUsd });
   }
 
   /** The map's hook (HeatPane `positionsLayer`): the dots of the chosen traders, before the candles, and what the view needs asked for. */
@@ -139,7 +150,7 @@ export class Positions {
     this.source.want(view.t0, view.t1);
     const sets = this.sets();
     if (!sets.length) return;
-    this.layer.paint(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, group: this.prefs.value.group, version: this.source.version, active: this.#pick ? null : this.#active });
+    this.layer.paint(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, group: this.prefs.value.group, version: `${this.source.version}|${this.prefs.value.minUsd}`, active: this.#pick ? null : this.#active });
   }
   /** The map's other hook (HeatPane `positionsOver`): what the Range panel lights and the averages it draws, over everything else on the plot. */
   paintOver(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number): void {

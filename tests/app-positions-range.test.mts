@@ -22,8 +22,8 @@ function day(n: number, rows: [number, number, number, 1 | -1, number][]): Posit
     t: Float64Array.from(sorted, r => dayStart + r[0] * HOUR), price: Float64Array.from(sorted, r => r[1]), usd: Float64Array.from(sorted, r => r[2]), side: Int8Array.from(sorted, r => r[3]), group: Uint8Array.from(sorted, r => r[4]) };
 }
 const bar = (start: number, o: Partial<BlockBar> = {}): BlockBar => ({ start, end: start + 6 * HOUR, day: '', provisional: false, long: { seen: 100, open: 30, usd: 0 }, short: { seen: 50, open: 5, usd: 0 }, unlabelled: 0, anchor: { asOf: start, createdAt: start, fetchedAt: start }, ...o });
-const sum = (sets: PositionsDots[], span: Partial<RangeSpan> = {}, o: { group?: PositionsGroup; coins?: boolean; close?: (at: number) => number | null; bars?: BlockBar[] } = {}): PositionsSum =>
-  positionsSum({ sets, bars: o.bars ?? [], group: o.group ?? 'all', coins: o.coins ?? false, closeOf: o.close ?? (() => 100) }, { t0: D0, t1: D0 + DAY, p0: null, p1: null, ...span });
+const sum = (sets: PositionsDots[], span: Partial<RangeSpan> = {}, o: { group?: PositionsGroup; coins?: boolean; close?: (at: number) => number | null; bars?: BlockBar[]; minUsd?: number } = {}): PositionsSum =>
+  positionsSum({ sets, bars: o.bars ?? [], group: o.group ?? 'all', coins: o.coins ?? false, closeOf: o.close ?? (() => 100), minUsd: o.minUsd ?? 0 }, { t0: D0, t1: D0 + DAY, p0: null, p1: null, ...span });
 
 test('a selection counts the dots inside its time and its prices, of the chosen traders, its ends half open', () => {
   const d = day(0, [[1, 100, 10, 1, 1], [2, 110, 20, -1, 2], [6, 100, 40, 1, 3], [12, 90, 80, -1, 4]]);
@@ -95,6 +95,7 @@ test('held is said for whole blocks at every price alone, today\'s unfinished on
   assert.equal(heldWords(two.held!.long, 1), 'Longs: 60 of 200 (30%)');
   assert.equal(sum([], { t0: D0 + HOUR, t1: D0 + 12 * HOUR }, { bars }).held, null);
   assert.equal(sum([], { t1: D0 + 12 * HOUR, p0: 1, p1: 2 }, { bars }).held, null);
+  assert.equal(sum([], { t1: D0 + 12 * HOUR }, { bars, minUsd: 100_000 }).held, null, 'nor with a smallest size set: the blocks count every size');
   assert.equal(sum([], { t0: D0 + 12 * HOUR, t1: D0 + 18 * HOUR }, { bars }).today, D0 + 13 * HOUR);
   const late = sum([], { t1: D0 + 6 * HOUR }, { bars: [bar(D0, { long: { seen: 100, open: 30, usd: 0, late: 10 } })] });
   assert.equal(heldWords(late.held!.long, 1), 'Longs: 30 of 100', 'no share where a fifth were first seen too late');

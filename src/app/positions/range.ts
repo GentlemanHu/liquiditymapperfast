@@ -54,6 +54,8 @@ export interface RangeSource {
   bars: readonly BlockBar[];
   group: PositionsGroup;
   coins: boolean;
+  /** The smallest position in `sets` where the visitor set one (`prefs.minUsd`): the blocks count every size, so what stayed open is not said beside them. */
+  minUsd?: number;
   /** The price at a day's snapshot (`anchor.asOf`), or null. */
   closeOf: (asOf: number) => number | null;
 }
@@ -92,7 +94,7 @@ export function positionsSum(src: RangeSource, span: RangeSpan): PositionsSum {
     span, group, unit, n: c.n, long, short,
     largest: largestOf(c, total, sets), profitable, losing,
     entries: c.n ? { ...entryRows(c, total), long: entryOf(sums[0]), short: entryOf(sums[1]), close: touched.length === 1 ? closes.get(touched[0]!.set) ?? null : null } : null,
-    held: box ? null : heldOf(src.bars, span),
+    held: box || (src.minUsd ?? 0) > 0 ? null : heldOf(src.bars, span),
     days: touched.length, today: todayOf(src.bars, span),
   };
 }
