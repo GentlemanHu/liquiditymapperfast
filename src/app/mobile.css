@@ -867,6 +867,7 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
 @media (pointer: coarse) {
   .shot-bar { gap: 6px 2px; padding: 8px; max-width: calc(100vw - 12px); }
   .shot-btn { width: 40px; height: 40px; }
+  .shot-grip { width: 28px; min-height: 40px; padding: 8px 5px; }
   .shot-dot { width: 32px; height: 32px; }
   .shot-dot::before { width: 20px; height: 20px; }
   .shot-width { width: 38px; height: 38px; }

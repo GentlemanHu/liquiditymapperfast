@@ -41,6 +41,7 @@ import { el, setHidden } from '../dom.ts';
 import { addTune, settingsIcon, type Tune } from '../pane-tune.ts';
 import { PaneTable, headed, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, tableRowCap, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { isPhone } from '../device.ts';
+import { gapText, liqGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
 import { BandLayer, LitPainter, bandUnder, depthLook, paneLit, type LitBand } from './depth-look.ts';
 import { depthZoneOn, ringOf, stripeRing, zoneAfter, type DepthZone } from '../depth-zone.ts';
 import { lensWeights, logBend, logShare, logValue, moneyAt, warpColumns, type LensSpec } from './depth-lens.ts';
@@ -462,6 +463,8 @@ type LiqSeries = {
   closed: { from: number; to: number } | null;
   /** Where what is closed to this visitor ends (`LiqHistory.closedBefore`, not cut to the view, so a view wholly closed draws and reads nothing), or -Infinity. */
   closedTo: number;
+  /** The stretches nothing can fill (depth-gaps.ts), marked as such. */
+  gaps: LiqGap[];
   /** What it shows (`liq-view.ts`), how long a row stands without a later one (90 minutes; a rollup's four hours and that), whether it is the rollups. */
   view: LiqView; holdMs: number; wide: boolean;
   /** The profitable traders' orders the view shows are not on the server for some of this stretch (`LiqHistory.ordersAbsent`): said, never borrowed. */
@@ -936,7 +939,12 @@ export class DepthPane extends TimePane {
       return { bid, ask, bidCoin, askCoin, rowAt };
     };
     const main = build(s.rows);
-    this.#liq = { key, series: { t0, t1, w, radii, answer: { k, bid: main.bid, ask: main.ask, bidCoin: main.bidCoin, askCoin: main.askCoin } }, rowAt: main.rowAt, rows: s.rows, idx, omitted, edges, closed,
+    // The gaps that cannot be filled: rows past the view are read only where the view's own stop short of its end, to see what ends a gap.
+    const last = s.rows[s.rows.length - 1], beyond = !!last && Math.min(t1, until) - last.fetchedAt > s.holdMs;
+    const rowsOf = (of: LiqView): LiqRow[] => this.#history.rows(t0, beyond ? t1 + 2 * 86_400_000 : t1, of);
+    const gaps = liqGaps(beyond ? rowsOf(view) : s.rows, { t0, t1, until, holdMs: s.holdMs, closedTo: closedTo ?? -Infinity, held: (from, to) => this.#history.holds(view, from, to),
+      liq: () => view.liq ? rowsOf({ ...view, stops: false, takes: false }) : null });
+    this.#liq = { key, series: { t0, t1, w, radii, answer: { k, bid: main.bid, ask: main.ask, bidCoin: main.bidCoin, askCoin: main.askCoin } }, rowAt: main.rowAt, rows: s.rows, idx, omitted, edges, closed, gaps,
       view, holdMs: s.holdMs, wide: s.wide, absent: s.ordersAbsent, takes: s.takes ? build(s.takes) : null, takeRows: s.takes, closedTo: closedTo ?? -Infinity };
     return this.#liq;
   }
@@ -1035,6 +1043,7 @@ export class DepthPane extends TimePane {
     const closed = liqHeld?.closed ?? null, closedX = closed ? Math.min(pw, v.xOf(closed.to, pw)) : 0;
     if (liq && lastX < 0) {
       if (closed) { say(t('This stretch of the liquidation levels\' history is part of Plus.')); this.#lockAt = closedX; return; }
+      if (liqHeld?.gaps.length) { say(gapText(liqHeld.gaps[0]!)); return; }
       const kind = liqHeld ? curveOf(liqHeld.view) : 'liq';
       // The profitable traders' orders the server does not have yet: said so, never everyone's drawn under their name.
       if (liqHeld?.absent) { say(ordersAbsent(liqHeld.view.group)); return; }
@@ -1154,7 +1163,8 @@ export class DepthPane extends TimePane {
     if (liq) {
       ({ row: readRow, take: readTake } = liqRead(pointed ? hv!.t : null));
       rows = s.radii.map((r, j) => ({ r, bid: readRow ? liqFigure(readRow, 'long', j) : NaN, ask: readRow ? liqFigure(readRow, 'short', j) : NaN }));
-      foot = readRow ? t('positions as of {time}', { time: clock(readRow.asOf, true) }) : '';
+      const gap = !readRow && pointed ? liqHeld!.gaps.find(g => hv!.t >= g.from && hv!.t < g.to) : undefined;
+      foot = readRow ? t('positions as of {time}', { time: clock(readRow.asOf, true) }) : gap ? gapText(gap) : '';
     } else {
       live = !!liveNow && readsBooksNow({ liveAt: liveNow.at, until, t1: s.t1, replay: replaying(), pointer: pointed ? hv!.t : null, nowColumnStart: colT(nowX), pastNewest: readX >= 0 && readX === lastX && !has(under) }).table;
       rows = s.radii.map((r, j) => ({ r, bid: live ? liveFigure('bid', j) : readX >= 0 ? bid[at(readX, j)]! : NaN, ask: live ? liveFigure('ask', j) : readX >= 0 ? ask[at(readX, j)]! : NaN }));
@@ -1218,6 +1228,7 @@ export class DepthPane extends TimePane {
       }
     }
     ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(0, mid + 0.5); ctx.lineTo(pw, mid + 0.5); ctx.stroke();
+    if (liqHeld) paintGaps(ctx, liqHeld.gaps, { xOf: time => v.xOf(time, pw), pw, ph, mid, muted: p.muted, bg: p.bg });
     // The scale: the top, half the height (a quarter of the top on Detail, which is the square root) and zero, the same up and down.
     // Through a weighted lens no one figure stands for a height across the columns: the scale keeps its zero alone (the crosshair's tag reads the column).
     const axisX = this.w - AXIS_W + 6, halfValue = shareValue(0.5);
@@ -1331,7 +1342,7 @@ export class DepthPane extends TimePane {
     // A table on a plate over the plot starts under the lens's controls at its top left where it reaches that far across.
     const lensH = this.#lensRoot.offsetHeight, lensW = this.#lensRoot.offsetWidth;
     return this.#table.draw(ctx, p, { w: this.w, h: this.h, plotW: this.plotW, axisW: AXIS_W, pointing, rest, ...(lensH > 0 ? { plateTop: lensH + 10, plateTopX: lensW + 14 } : {}) }, {
-      heads, minCols: 3, focus, lit, foot: `${time}${unit}`, rows: depthTableRows(rows, p, sides, ranks), lines, brief, briefRoom: keepBrief, restKey,
+      heads, minCols: 3, focus, lit, foot: rows.some(r => Number.isFinite(r.bid)) ? `${time}${unit}` : time, rows: depthTableRows(rows, p, sides, ranks), lines, brief, briefRoom: keepBrief, restKey,
     });
   }
 

@@ -708,6 +708,19 @@ export class LiqHistory {
     return { rows: shown, takes: shownTakes, edges: index.edges, holdMs: LIQ_HOLD_MS, wide: false, ordersAbsent: this.ordersAbsent(view, t0, t1) || standing(shown) || standing(shownTakes ?? []) };
   }
 
+  /**
+   * Whether every file `view` reads over [from, to] is held, each day read once it had ended or past `to`: rows missing there are missing on
+   * the server, not on their way (the Depth pane marks such a gap).
+   */
+  holds(view: LiqView, from: number, to: number): boolean {
+    const families = familiesFor(view);
+    if (this.#wide) return families.every(f => { const e = this.#rollups.get(f); return !!e && e.at > -Infinity && e.absent !== true; });
+    for (let day = Math.floor(from / DAY_MS) * DAY_MS; day <= to; day += DAY_MS) {
+      for (const f of families) { const e = this.#days.get(`${f}|${day}`); if (!e || e.absent || e.missing || !(e.at >= Math.min(day + DAY_MS, to))) return false; }
+    }
+    return true;
+  }
+
   /** The rows held that are in force over [t0, t1] for `view`: every row fetched in it, and the last one before it. Ordered by fetch time. */
   rows(t0: number, t1: number, view: LiqView = FREE_VIEW): LiqRow[] { return this.series(t0, t1, view).rows; }
 }

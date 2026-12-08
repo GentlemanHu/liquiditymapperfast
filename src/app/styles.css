@@ -777,10 +777,14 @@ dialog.shot::backdrop { background: transparent; }
 .shot-hint[hidden] { display: none; }
 .shot-hint strong { font-size: clamp(28px, 4.4vw, 58px); font-weight: 700; letter-spacing: .01em; color: #fff; }
 .shot-hint span { font-size: 13px; color: rgba(255, 255, 255, .78); }
-.shot-bar { position: absolute; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; max-width: calc(100vw - 16px); padding: 6px; border-radius: var(--radius); background: rgba(22, 25, 31, .94); border: 1px solid rgba(255, 255, 255, .1); box-shadow: 3px 3px 0 var(--shadow); }
+.shot-bar { position: absolute; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; width: max-content; cursor: grab; max-width: min(820px, calc(100vw - 16px)); padding: 6px; border-radius: var(--radius); background: rgba(22, 25, 31, .94); border: 1px solid rgba(255, 255, 255, .1); box-shadow: 3px 3px 0 var(--shadow); }
 .shot-bar[hidden] { display: none; }
 .shot-group { display: flex; align-items: center; gap: 2px; padding: 0 6px; border-left: 1px solid rgba(255, 255, 255, .12); }
-.shot-group:first-child { border-left: 0; padding-left: 0; }
+.shot-group { cursor: default; }
+.shot-grip + .shot-group { border-left: 0; padding-left: 0; }
+/* The bar's grip: the bar moves by it, and by any part of it that is not a control. */
+.shot-grip { align-self: stretch; flex: none; width: 18px; min-height: 34px; touch-action: none; border-radius: var(--radius); background: radial-gradient(circle, rgba(255, 255, 255, .6) 1.4px, transparent 1.8px) center / 6px 6px; background-clip: content-box; padding: 6px 3px; box-sizing: border-box; }
+.shot-grip:hover { background-color: rgba(255, 255, 255, .12); }
 .shot-group[hidden], .shot-bar [hidden] { display: none; }
 .shot-label { color: rgba(255, 255, 255, .6); font-size: 11px; margin-right: 6px; }
 .shot-group input[type=range] + .shot-label { margin-left: 6px; }
