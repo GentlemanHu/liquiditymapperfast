@@ -3,6 +3,7 @@
  * on the map and the block lit in the pane. Made only under the tiers (main.ts), so a page without them builds, asks and draws nothing of it.
  */
 import { price as priceText } from '../format.ts';
+import { t } from '../i18n.ts';
 import { paletteOf, type Palette } from '../theme.ts';
 import type { Bounds } from '../view.ts';
 import { blockBars, dotsFrom, unlabelledShare, type BlockBar } from './model.ts';
@@ -22,22 +23,24 @@ export interface PositionsEnv {
 
 /** The longs' and the shorts' average entry over a stretch (null: that side has none). */
 export interface RangeAverages { t0: number; t1: number; long: number | null; short: number | null }
-/** The averages as dashed lines across the stretch, the longs' price at its left end and the shorts' at its right, so the two never meet. */
+/** The averages as dashed lines across the stretch, the longs' named at its left end and the shorts' at its right (their prices alone where it is narrow), so the two never meet. */
 function paintAverages(ctx: CanvasRenderingContext2D, a: RangeAverages, v: Bounds, pw: number, ph: number, p: Palette): void {
   const x = (t: number): number => (t - v.t0) / (v.t1 - v.t0) * pw, x0 = Math.max(0, x(a.t0)), x1 = Math.min(pw, x(a.t1));
   if (!(x1 - x0 > 8)) return;
   ctx.save();
   ctx.beginPath(); ctx.rect(x0, 0, x1 - x0, ph); ctx.clip();
   ctx.font = '600 10.5px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.lineWidth = 1.5;
+  const words = (long: boolean, at: number): string => { const price = priceText(Math.round(at), 1); return long ? t('Longs\' average entry {price}', { price }) : t('Shorts\' average entry {price}', { price }); };
+  const named = [a.long === null ? '' : words(true, a.long), a.short === null ? '' : words(false, a.short)].reduce((sum, s) => sum + (s ? ctx.measureText(s).width : 0), 60) <= x1 - x0;
   for (const long of [true, false]) {
     const at = long ? a.long : a.short;
     if (at === null) continue;
     const y = Math.round((v.p1 - at) / (v.p1 - v.p0) * ph) + 0.5;
     if (y < 0 || y > ph) continue;
-    const text = priceText(Math.round(at), 1), w = ctx.measureText(text).width, left = long ? x0 + 4 : x1 - w - 12;
+    const text = named ? words(long, at) : priceText(Math.round(at), 1), w = ctx.measureText(text).width, left = long ? x0 + 4 : x1 - w - 12;
     ctx.strokeStyle = ctx.fillStyle = long ? p.bid : p.ask;
     ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); ctx.setLineDash([]);
-    if (x1 - x0 < 2 * w + 40) continue;
+    if (!named && x1 - x0 < 2 * w + 40) continue;
     ctx.fillStyle = p.panel; ctx.fillRect(left, y - 8, w + 8, 16); ctx.lineWidth = 1; ctx.strokeRect(Math.round(left) + 0.5, Math.round(y - 8) + 0.5, Math.round(w + 8) - 1, 15); ctx.lineWidth = 1.5;
     ctx.fillStyle = p.text; ctx.textAlign = 'left'; ctx.fillText(text, left + 4, y);
   }
@@ -54,7 +57,7 @@ export class Positions {
   #active: LitSpan | null = null;
   /** What the Range panel lights (range-card.ts): over what the pane does, which sets its own at every drawing. */
   #pick: LitPick | null = null;
-  /** The averages the Range panel draws across its selection (a pane's drag). */
+  /** The averages the Range panel draws across its selection. */
   #averages: RangeAverages | null = null;
   readonly #listeners = new Set<() => void>();
   #sizes = new WeakMap<PositionsDots, { minUsd: number; dots: PositionsDots }>();

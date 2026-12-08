@@ -125,8 +125,8 @@ export class PositionsRange implements RangeLead {
       this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, minUsd: p.prefs.value.minUsd, closeOf: at => this.prices.at(at) }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
     }
     const s = this.#sum!, missing = this.#missing(s), said = this.#empty(s, missing);
-    // The averages across a stretch of the pane, with the figures that say them.
-    this.positions.setAverages(s.entries && pane ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
+    // The averages across the selection, a box on the map or a stretch of the pane, with the figures that say them.
+    this.positions.setAverages(s.entries && !said ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
     // Written again only when it says something else (the figures as drawn, not the moment they were read).
     this.#updateWhoClosed(sel);
     const drawn = JSON.stringify([key, pane, said, missing, spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length]]);
