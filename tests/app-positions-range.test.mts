@@ -202,27 +202,25 @@ test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unk
 });
 
 test('candleMove and selectionPriceMove read open-to-close return synchronously and return null when unreadable', () => {
-  const candles: CandleRow[] = [
-    [D0, 100_000, 100_200, 99_900, 100_100, 10],
-    [D0 + HOUR, 100_100, 100_300, 100_000, 100_150, 10],
-    [D0 + 2 * HOUR, 100_150, 100_900, 100_100, 100_600, 10],
-  ];
+  // Candles an eighth of an hour long (a selection under eight of them is left to the Range's own price): 100,000 to 100,150 over two hours, then to 100,600 by three.
+  const TF = HOUR / 8, at = (k: number): number => k <= 16 ? 100_000 + 150 * k / 16 : 100_150 + 450 * (k - 16) / 8;
+  const candles: CandleRow[] = Array.from({ length: 24 }, (_, k) => [D0 + k * TF, at(k), at(k + 1) + 5, at(k) - 5, at(k + 1), 10]);
   const after = D0 + 5 * HOUR;
   // Calm 2h selection: 100,000 -> 100,150 = 0.15% (< 0.3%).
-  const calm = candleMove(D0, D0 + 2 * HOUR, candles, HOUR, after);
+  const calm = candleMove(D0, D0 + 2 * HOUR, candles, TF, after);
   assert.ok(calm !== null && Math.abs(calm - 0.0015) < 1e-9);
   // Larger 3h selection: 100,000 -> 100,600 = 0.60% (>= 0.3%).
-  const big = candleMove(D0, D0 + 3 * HOUR, candles, HOUR, after);
+  const big = candleMove(D0, D0 + 3 * HOUR, candles, TF, after);
   assert.ok(big !== null && Math.abs(big - 0.006) < 1e-9);
   // Resolved Range price takes precedence when present.
-  assert.ok(Math.abs(selectionPriceMove({ t0: D0, t1: D0 + 2 * HOUR }, { open: 100_000, close: 99_500 }, [], HOUR, after)! - 0.005) < 1e-9);
-  // Unreadable: empty candles, selection shorter than a candle, or ends outside held candles.
-  assert.equal(candleMove(D0, D0 + 2 * HOUR, [], HOUR, after), null);
-  assert.equal(candleMove(D0, D0 + 30 * 60_000, candles, HOUR, after), null);
-  assert.equal(candleMove(D0 - HOUR, D0 + 2 * HOUR, candles, HOUR, after), null);
-  assert.equal(candleMove(D0, D0 + 4 * HOUR, candles, HOUR, after), null);
+  assert.ok(Math.abs(selectionPriceMove({ t0: D0, t1: D0 + 2 * HOUR }, { open: 100_000, close: 99_500 }, [], TF, after)! - 0.005) < 1e-9);
+  // Unreadable: empty candles, a selection of few candles, or ends outside held candles.
+  assert.equal(candleMove(D0, D0 + 2 * HOUR, [], TF, after), null);
+  assert.equal(candleMove(D0, D0 + 30 * 60_000, candles, TF, after), null);
+  assert.equal(candleMove(D0 - HOUR, D0 + 2 * HOUR, candles, TF, after), null);
+  assert.equal(candleMove(D0, D0 + 4 * HOUR, candles, TF, after), null);
   // Live open candle at the selection's end uses its live close.
-  const liveMove = candleMove(D0, D0 + 2 * HOUR + 20 * 60_000, candles, HOUR, D0 + 2 * HOUR + 15 * 60_000);
+  const liveMove = candleMove(D0, D0 + 3 * HOUR, candles, TF, D0 + 3 * HOUR - 2 * 60_000);
   assert.ok(liveMove !== null && Math.abs(liveMove - 0.006) < 1e-9);
 });
 
