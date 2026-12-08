@@ -8,14 +8,15 @@ import { SIZE_MAX_USD } from '../sizes.ts';
 import { DEFAULT_GROUP, POSITIONS_GROUPS, type PositionsGroup } from './model.ts';
 
 export const POSITIONS_STORE = 'lmf.positions';
-export interface PositionsSettings { on: boolean; group: PositionsGroup; table: boolean; groupsSplit: FlowSplit; minUsd: number }
-export const POSITIONS_DEFAULTS: PositionsSettings = { on: false, group: DEFAULT_GROUP, table: true, groupsSplit: 'pnl', minUsd: 0 };
+export type PositionsView = 'positions' | 'flow';
+export interface PositionsSettings { on: boolean; group: PositionsGroup; table: boolean; groupsSplit: FlowSplit; minUsd: number; view: PositionsView }
+export const POSITIONS_DEFAULTS: PositionsSettings = { on: false, group: DEFAULT_GROUP, table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions' };
 
 /** What is kept, checked: anything else reads as the defaults (off, the +PnL traders). */
 export function readPositionsSettings(raw: string | null): PositionsSettings {
   if (!raw) return { ...POSITIONS_DEFAULTS };
   try {
-    const o = JSON.parse(raw) as { v?: unknown; on?: unknown; group?: unknown; table?: unknown; groupsSplit?: unknown; minUsd?: unknown } | null;
+    const o = JSON.parse(raw) as { v?: unknown; on?: unknown; group?: unknown; table?: unknown; groupsSplit?: unknown; minUsd?: unknown; view?: unknown } | null;
     if (!o || typeof o !== 'object' || o.v !== 1) return { ...POSITIONS_DEFAULTS };
     return {
       on: o.on === true,
@@ -23,6 +24,7 @@ export function readPositionsSettings(raw: string | null): PositionsSettings {
       table: o.table !== false,
       groupsSplit: o.groupsSplit === 'size' ? 'size' : 'pnl',
       minUsd: typeof o.minUsd === 'number' && o.minUsd > 0 && o.minUsd <= SIZE_MAX_USD ? o.minUsd : 0,
+      view: o.view === 'flow' ? 'flow' : 'positions',
     };
   } catch { return { ...POSITIONS_DEFAULTS }; }
 }
@@ -42,9 +44,9 @@ export class PositionsPrefs {
   get value(): PositionsSettings { return this.#value; }
   set(change: Partial<PositionsSettings>): void {
     const next = { ...this.#value, ...change };
-    if (next.on === this.#value.on && next.group === this.#value.group && next.table === this.#value.table && next.groupsSplit === this.#value.groupsSplit && next.minUsd === this.#value.minUsd) return;
+    if (next.on === this.#value.on && next.group === this.#value.group && next.table === this.#value.table && next.groupsSplit === this.#value.groupsSplit && next.minUsd === this.#value.minUsd && next.view === this.#value.view) return;
     this.#value = next;
-    try { this.storage?.setItem(POSITIONS_STORE, JSON.stringify({ v: 1, on: next.on, group: next.group, table: next.table, groupsSplit: next.groupsSplit, minUsd: next.minUsd })); } catch { /* this tab keeps it */ }
+    try { this.storage?.setItem(POSITIONS_STORE, JSON.stringify({ v: 1, on: next.on, group: next.group, table: next.table, groupsSplit: next.groupsSplit, minUsd: next.minUsd, view: next.view })); } catch { /* this tab keeps it */ }
     for (const listener of this.#listeners) listener();
   }
   subscribe(listener: () => void): () => void { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }

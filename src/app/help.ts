@@ -221,6 +221,10 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
       { id: 'which', title: t('Which positions are shown?'), text: [t('Those still open at the end of each UTC day (today: at the latest snapshot). They show past entries, not where price will go.')] },
       { id: 'size', title: t('Too many dots?'), text: [t('Set Size in the pane\'s header to show only the larger positions.')] },
       { id: 'pane', title: t('The pane under the chart'), text: [t('It counts positions per 6 hours, longs up and shorts down. Hover a block in the pane to light its dots on the chart.'), t('Its table gives each side\'s numbers. Point at Longs or Shorts in it to light that side alone.'), t('Groups compares each trader group\'s net buying or selling in the last 24 hours against its own usual day.')] },
+      { id: 'flow', title: t('Market orders'), text: [
+        t('Switch the pane to Market orders to see each chart candle\'s market buys less market sells for the chosen traders (bars up where they bought more, down where they sold more). Hollow bars were recorded in part; gaps had no recording. Click a group in the table to show that group\'s bars alone, and click it again to go back.'),
+        t('It counts BTC market orders on Hyperliquid alone. Each trader\'s group comes from the newest snapshot, updated hourly or so. The split into opened longs, closed shorts, opened shorts and closed longs is an estimate; orders whose prior position could not be told are shown as not known.'),
+      ] },
       { id: 'range', title: t('To sum up a stretch'), text: [t('Press Select and drag over the chart or the pane. A panel compares the longs and shorts there and lights the largest positions.')] },
     ],
   },

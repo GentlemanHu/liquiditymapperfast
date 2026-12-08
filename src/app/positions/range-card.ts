@@ -97,7 +97,7 @@ export class PositionsRange implements RangeLead {
   }
   made(sel: RangeSelection): void {
     this.gone();
-    if (!this.positions.drawn) return;
+    if (!this.positions.drawn || (sel.pane === 'positions' && this.positions.prefs.value.view === 'flow')) return;
     this.#update(sel);
     if (reduced()) return;
     this.#due = performance.now();

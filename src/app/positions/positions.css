@@ -2,7 +2,7 @@
 
 /* The button's marks: New beside the name, or the Plus mark below Plus's level. */
 .pos-btn .plus-tag { margin-left: 5px; }
-.pos-btn .plus-tag[hidden], .pane.positions .pos-plus-link[hidden], .pane.positions .pos-groups-btn[hidden] { display: none; }
+.pos-btn .plus-tag[hidden], .pane.positions .pos-plus-link[hidden], .pane.positions .pos-groups-btn[hidden], .pane.positions .pos-view[hidden], .pane.positions .pos-legend[hidden], .pane.positions .pos-flow-note[hidden], .pane.positions .ctl[hidden] { display: none; }
 .pane.positions .pos-groups-btn { color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pos-btn .pos-new { text-transform: uppercase; letter-spacing: .04em; }
 .pos-see { margin-top: 6px; }
@@ -25,10 +25,11 @@
 :root[data-frame="textmode"] .toolbar.cockpit .pos-split { box-shadow: 0 0 0 1px var(--panel), 0 0 0 2px color-mix(in srgb, var(--plus) 55%, var(--panel)); }
 :root[data-frame="bevel"] .toolbar.cockpit .pos-split { box-shadow: 0 0 0 1px var(--plus); }
 
-/* The pane's header: the title, whose positions, then the legend, which gives way first. */
+/* The pane's header: the view segment, the title, whose positions, then the legend (or flow note), which gives way first. */
+.pane.positions .pos-view .seg button { padding: 0 6px; line-height: 16px; white-space: nowrap; }
 .pane.positions .pos-title { font-size: 11.5px; }
 .pane.positions .pos-groups .seg button { padding: 0 6px; line-height: 16px; }
-.pane.positions .pos-legend { flex: 1 1 0; }
+.pane.positions .pos-legend, .pane.positions .pos-flow-note { flex: 1 1 0; }
 .pane.positions .pos-legend .c-buy, .pos-inspector .c-buy { color: color-mix(in srgb, var(--bid) 80%, var(--text)); }
 .pane.positions .pos-legend .c-sell, .pos-inspector .c-sell { color: color-mix(in srgb, var(--ask) 80%, var(--text)); }
 /* The outline's and the fill's swatches (the mock's): a bar's shape in the muted colour, before what each counts. */

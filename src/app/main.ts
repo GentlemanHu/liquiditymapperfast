@@ -105,6 +105,7 @@ import { stripBoxOf } from './positions/group-strip.ts';
 import { createPositionsToggle } from './positions/toggle.ts';
 import { positionsStatus } from './positions/words.ts';
 import { PositionsPane } from './panes/positions-pane.ts';
+import { LiveFlows } from './live-flows.ts';
 import { PositionsRange } from './positions/range-card.ts';
 import { selectionPriceMove } from './positions/range.ts';
 import { DayPrices } from './positions/day-price.ts';
@@ -260,6 +261,8 @@ async function main(): Promise<void> {
   ) : null;
   // Shared group-flows reader for "Unusual for this group" and Range "Who closed?" (Plus, BTC only, asked only when open).
   const groupFlows = positions ? new GroupFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl) : null;
+  // Shared live-flows reader for Market orders by group in the positions pane (Plus, BTC only, asked only when that view is shown).
+  const liveFlows = positions ? new LiveFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl, pass => { plus().refused(pass); }) : null;
   const positionsToggle = positions ? createPositionsToggle(positions, () => positionsStatus(positions)) : null;
   if (positions && positionsToggle) {
     toolbar.placePositions(positionsToggle.root);
@@ -293,7 +296,7 @@ async function main(): Promise<void> {
   const delta = new DeltaPane(chart, store, heat.view, hub, nlns);
   heat.divergences = () => delta.divergences; delta.onDivergences = () => heat.invalidate();
   const ls = new LsPane(chart, store, heat.view, hub);
-  onNicknames(() => ls.invalidate());
+  onNicknames(() => { ls.invalidate(); positionsPane?.invalidate(); });
   // A venue's funding and premium, read by the page itself, and on Hyperliquid who opened each hour (NL/NS).
   const funding = new FundingPane(chart, store, heat.view, nlns);
   const lt = new LtPane(chart, store, heat.view, hub);
@@ -374,15 +377,16 @@ async function main(): Promise<void> {
   // The positions' pane; its close switches the layer off, as the Chart deck's button does. It joins the layout after the first `layout()`
   // (below), out of sight until then.
   if (positions) {
-    const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions, groupFlows);
+    const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions, groupFlows, liveFlows);
     pane.root.hidden = true;
     const closeOthers = arrange.onClose;
     arrange.onClose = id => { if (id === 'positions') positions.prefs.set({ on: false }); else closeOthers(id); };
     positions.source.listen(() => { heat.invalidate(); pane.invalidate(); });
     groupFlows?.subscribe(() => { pane.invalidate(); pane.syncGroups(); });
+    liveFlows?.subscribe(() => { pane.invalidate(); });
     positions.listen(() => { heat.invalidate(); });
     positions.prefs.subscribe(() => { layout(); heat.invalidate(); pane.invalidate(); });
-    plus().subscribe(() => { groupFlows?.accessChanged(); positionsToggle?.sync(); heat.invalidate(); pane.invalidate(); });
+    plus().subscribe(() => { groupFlows?.accessChanged(); liveFlows?.accessChanged(); positionsToggle?.sync(); heat.invalidate(); pane.invalidate(); });
     onLayoutMode(() => { positionsToggle?.sync(); });
   }
   /**
@@ -498,9 +502,15 @@ async function main(): Promise<void> {
       return selectionPriceMove(sel, range.priceOf(sel), s.candles, TIMEFRAMES[s.candlesTimeframe ?? s.timeframe] ?? 0, pageNow());
     });
     pane.useRange(range); range.lead = card; card.onChosen = () => range.redraw();
-    range.useProvider({ pane: 'positions', title: () => t('+PnL positions'), shown: () => positions.shown, barMs: () => BLOCK_MS, lines: sel => card.paneLines(sel) });
+    range.useProvider({
+      pane: 'positions',
+      title: () => positions.prefs.value.view === 'flow' ? t('Market orders') : t('+PnL positions'),
+      shown: () => positions.shown,
+      barMs: () => positions.prefs.value.view === 'flow' ? pane.flowBarMs() : BLOCK_MS,
+      lines: (sel, shown) => positions.prefs.value.view === 'flow' ? pane.flowRangeLines(sel, shown) : card.paneLines(sel),
+    });
     const again = (): void => range.refreshHeld();
-    positions.source.listen(again); positions.prefs.subscribe(again); plus().subscribe(again); groupFlows?.subscribe(again);
+    positions.source.listen(again); positions.prefs.subscribe(again); plus().subscribe(again); groupFlows?.subscribe(again); liveFlows?.subscribe(again);
   }
   // A drag in the Delta pane sums up its own candles (range/delta-lines.ts): what it drew, in its own terms.
   const deltaSummary = new DeltaRangeSummary();
