@@ -1158,6 +1158,22 @@ test('the pop-up of a member: that Plus is on and what it opens, See what Plus a
   } finally { done(); reset(); }
 });
 
+test('on a phone each line of the pop-up of a member closes it and opens its feature, +PnL positions (not on phones) left out (Karl, 2026-12-08)', () => {
+  const page = new FakePage(), done = page.install();
+  try {
+    reset();
+    const body = document.createElement('div') as unknown as FakeElement, went: string[] = [];
+    document.body.append(body as unknown as Node);
+    const go = (id: string) => () => { went.push(id); };
+    const pop = createStatusPop({ member: member('on', 10) as never, redraw: () => {}, close: go('close'), see: () => {}, doors: () => ({ groups: go('groups'), history: go('history'), trades: go('trades') }), tiers: true, ent: () => 10 });
+    pop.build(body as unknown as HTMLElement);
+    assert.doesNotMatch(body.textContent, /PnL positions/);
+    for (const id of ['groups', 'history', 'trades']) (body.querySelector(`[data-focus="door-${id}"]`) as unknown as HTMLElement).click();
+    assert.deepEqual(went, ['close', 'groups', 'close', 'history', 'close', 'trades']);
+    pop.destroy(); body.remove();
+  } finally { done(); reset(); }
+});
+
 test('a Remove this tab could not store is said with the login beside it (Sol r2, P3-5)', () => {
   const view = popView({ state: 'none', until: null, key: null, unverified: false, unstored: true }, { mode: 'idle', revealed: null, removed: false }, true);
   assert.equal(view.status?.text, 'Removed in this tab only: this browser still keeps the key.'); assert.equal(view.patreon, true);

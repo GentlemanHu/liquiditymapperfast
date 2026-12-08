@@ -110,18 +110,18 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
  * lane has nothing, its reason named by group; then each other group's own times and status (`groupNoteParts`), named too. Where the
  * groups' times agree and nothing is missing, it says what it said before.
  */
-export function stripeNote(src: LiqLevelsSource, view: LiqView, pair: LiqPair | null, plan: StripePlan): string {
+export function stripeNote(src: LiqLevelsSource, view: LiqView, pair: LiqPair | null, plan: StripePlan, short = false): string {
   const levels = src.levels, both = pair?.split === 'kinds' ? narrowView(pair) : null, ready = !!levels && src.state === 'ready';
   const why = (): string => liqWhy(src, src.asOfs().liq) || t('Liquidation levels are loading.');
   if (plan.standalone) {
     // The lanes from sets of their own (every group but the source's own view): their own times and status too, each named by its group, once.
-    const all = groupTitle(view.group), head = levels && ready ? liqNote(src, view, levels.asOf, all) : ofGroup(all, why());
+    const all = groupTitle(view.group), head = levels && ready ? liqNote(src, view, levels.asOf, all, short) : ofGroup(all, why());
     const times = ready ? src.asOfs() : { liq: null, orders: null };
     const parts = plan.lanes.flatMap(lane => { const set = laneSet(src, lane.view); return set === src ? [] : groupNoteParts(set, times); });
     return [head, ...new Set(parts)].join(' · ');
   }
   const said = both ? { ...src.setOf(both), takesState: src.takesState, attribution: () => src.attribution() } : src;
-  return levels && ready ? liqNote(said, both ?? view, levels.asOf) : why();
+  return levels && ready ? liqNote(said, both ?? view, levels.asOf, undefined, short) : why();
 }
 
 /**

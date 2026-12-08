@@ -287,6 +287,8 @@ function withHistory(history: readonly CandleRow[], candles: readonly CandleRow[
 /** A candle length's name ("4h", "1d", "1w"), as the price history names its intervals. */
 const priceTimeframeName = (ms: number): string => Object.entries(PRICE_TIMEFRAMES).find(([, v]) => v === ms)?.[0] ?? '';
 
+/** The height of a phone's levels button on the map (styles.css `.liq-phone`), a finger's. */
+const LIQ_PHONE_H = 34;
 /** A plot narrower than this (a phone, a split screen) gets the compact legend, whole-dollar prices and a shorter history note. */
 const NARROW_PLOT = 420;
 /*
@@ -609,6 +611,11 @@ export class HeatPane {
    * opens the menu (`liq-menu.ts`). A page element placed where the column is drawn, as History is; shown while the wide column is.
    */
   readonly #liqKind = el('button', { class: 'liq-kind', type: 'button', hidden: true });
+  /**
+   * A phone's way to the same choice (Karl, 2026-12-08: on the Map tab it took the Settings sheet and five taps): its map has the column as a
+   * strip, without a heading to hold the button above, so a button under the legend says what the levels show and whose, over their note.
+   */
+  readonly #liqPhone = el('button', { class: 'liq-kind liq-phone', type: 'button', hidden: true });
   /** The button's words as last fitted (`#placeLiqKind`): what they were made for, and the width they had. */
   #liqKindFit = '';
   /** Whether the button had no room for the group it shows (it then says the kind alone, and the group is a line of the heading: `columnNotes`). */
@@ -886,18 +893,20 @@ export class HeatPane {
     this.#liveButton.addEventListener('click', () => this.jumpToNow());
     // The first Depth pane on Levels, brought back where it was closed beside a copy (depth-copies.ts), so the history is seen at once.
     this.#liqHistory.addEventListener('click', () => this.store.set({ show: { ...this.store.state.show, depth: true }, depthSource: 'liq', depthFirst: true }));
-    this.#liqKind.setAttribute('aria-haspopup', 'dialog'); this.#liqKind.setAttribute('aria-expanded', 'false');
-    // Where the column is too narrow to split, the control says it draws one series, and what (Sol, review 2026-11-27).
-    this.#liqKind.addEventListener('click', () => {
-      toggleLevels(this.#liqKind, this.store, { oneSeries: () => {
-        // What the column draws instead of the split chosen, said: one series without room for any split, the groups added up without room
-        // for side by side (2026-12-03); null while it draws the split chosen.
-        const pair = liveSplit(this.store.state.liqLevels), drawn = drawnSplit(this.store.state);
-        return !pair ? null : !drawn ? narrowFor(pair) : pairKey(drawn) !== pairKey(pair) ? narrowFor(pair, drawn) : null;
-      }, depthFrom: null });
-    });
+    for (const button of [this.#liqKind, this.#liqPhone]) {
+      button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-expanded', 'false');
+      // Where the column is too narrow to split, the control says it draws one series, and what (Sol, review 2026-11-27).
+      button.addEventListener('click', () => {
+        toggleLevels(button, this.store, { oneSeries: () => {
+          // What the column draws instead of the split chosen, said: one series without room for any split, the groups added up without room
+          // for side by side (2026-12-03); null while it draws the split chosen.
+          const pair = liveSplit(this.store.state.liqLevels), drawn = drawnSplit(this.store.state);
+          return !pair ? null : !drawn ? narrowFor(pair) : pairKey(drawn) !== pairKey(pair) ? narrowFor(pair, drawn) : null;
+        }, depthFrom: null });
+      });
+    }
     // The pointer's layer right after the overlay: over it and under what is stacked over it, as when it was drawn into the overlay.
-    this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#liqKind, this.#liqHistory);
+    this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#liqKind, this.#liqPhone, this.#liqHistory);
     host.append(this.root);
     // WebGL2, or a 2D canvas where the browser gives none; the 2D picture may need a fresh element in the canvas's place, so the pane takes the renderer's.
     this.gl = heatRenderer(this.#glCanvas);
@@ -1670,7 +1679,7 @@ export class HeatPane {
     this.#paintProfileAnchor(ctx, pw, ph, this.#tradedPalette(state));
     this.#paintLayers(ctx, state, pw, ph);
     this.#laneEdge = null;
-    if (state.liqLevels.on) this.#paintLiquidationLevels(ctx, state, pw, ph);
+    if (state.liqLevels.on) this.#paintLiquidationLevels(ctx, state, pw, ph); else this.#placeLiqPhone(null);
     // The corner tools' row follows the lanes (`#fitCorner`, at the next frame's start): where this frame's lanes want it elsewhere, one more frame.
     if (this.#toolsLive) { const at = this.#cornerAt(pw); if (at.right !== this.#toolsAt.right || at.anchored !== this.#toolsAt.anchored) this.invalidate(); }
     this.#paintVolume(ctx, state, pw, ph, this.#lodFrame.narrowing);
@@ -2638,13 +2647,15 @@ export class HeatPane {
     src.ensure(currentCoin(), () => this.invalidate(), ask.view, ask.right, ask.also, ask.warm);
     // They are on unless switched off, so where they cannot be (no address, another coin, a replay) the map says nothing: the button's panel
     // says why.
-    if (src.state === 'off' || src.state === 'other-coin' || replaying()) return;
+    if (src.state === 'off' || src.state === 'other-coin' || replaying()) { this.#placeLiqPhone(null); return; }
     src.observe(this.#dollarPrice(state));
     // Under a split of liquidations beside stops the stripe draws both (a lane each), so the note says both, and when their orders stood.
     // A split of traders draws a lane a group where the stripe has room for them (`laneViews`; a compact map one), from the groups chosen for
     // the lanes, the profiles' own or others (`stripeLanesOf`).
     const x0 = this.#liqStripeLeft(pw), { plan, pair } = stripeLanesOf(state, view, COMPACT ? 0 : pw - x0);
-    let note = stripeNote(src, view, pair, plan);
+    // A phone's button says what they are and whose (`#placeLiqPhone`), so the note under it is the venue, the time and whose data.
+    const phone = isPhone() && liqColumnW(state) < PROFILE_W, button = phone ? this.#placeLiqPhone(plan.lanes[0]?.view ?? view) : this.#placeLiqPhone(null);
+    let note = stripeNote(src, view, pair, plan, phone);
     const stands = !!plan.lanes.length && stripeStands(src, plan);
     if (stands && src.candlesLate()) note = `${note} · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}`;
     // The note's lines first, so the captions keep clear of them: on a narrow map what it says last (stops as of, the take profits, the other
@@ -2653,7 +2664,7 @@ export class HeatPane {
     ctx.font = '10px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'top'; ctx.textAlign = 'left';
     // Under the legend (whose last row says where the recorded depth begins); on a short map in fewer lines, so the captions keep their
     // room below it (`noteMostLines`), and never down to the volume strip's names (`layNote`).
-    const under = this.#legendBox.bottom + 6, measure = (words: string): number => ctx.measureText(words).width;
+    const under = this.#legendBox.bottom + 6 + button, measure = (words: string): number => ctx.measureText(words).width;
     const foot = state.show.volume && this.candlesDrawn(state).length ? stripNamesTop(ph, volumeBand(ph)) : ph;
     const { lines, top } = layNote(measure, note, Math.max(40, pw - 24), { ph, under, foot });
     ctx.restore();
@@ -2675,6 +2686,21 @@ export class HeatPane {
     ctx.fillStyle = p.muted; ctx.globalAlpha = 0.9;
     lines.forEach((line, n) => ctx.fillText(line, 8, top + n * 13));
     ctx.restore();
+  }
+
+  /**
+   * A phone's button to what the levels show, under the legend: named for what the stripe draws and whose ("Liq levels · Everyone"), a lock
+   * where a Plus choice is held back. Returns the height it takes over the note (0: out of sight, `view` null).
+   */
+  #placeLiqPhone(view: LiqView | null): number {
+    const button = this.#liqPhone;
+    if (!view) { if (!button.hidden) button.hidden = true; return 0; }
+    const s = this.store.state.liqLevels, curve = curveOf(view), words = `${curve === 'liq' ? t('Liq levels') : kindName(curve)} · ${groupName(view.group)}`, top = `${this.#legendBox.bottom + 6}px`;
+    if (button.textContent !== words) { button.textContent = words; button.setAttribute('aria-label', `${words}. ${t('Press to choose what the levels show.')}`); }
+    button.classList.toggle('locked', heldBack(s, plusOn()));
+    if (button.style.top !== top) button.style.top = top;
+    if (button.hidden) button.hidden = false;
+    return LIQ_PHONE_H + 6;
   }
 
   /**

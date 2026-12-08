@@ -96,6 +96,7 @@ import './mobile.css';
 import './chrome.css';
 import { t } from './i18n.ts';
 import { entOf, plus, plusEnt } from './plus/pass.ts';
+import { setPlusDoors } from './plus/panel.ts';
 import { PLUS_ENT, PLUS_LEVELS_FROM, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
 import { PositionsPrefs } from './positions/settings.ts';
@@ -603,6 +604,13 @@ async function main(): Promise<void> {
     go: t => heat.goTo(t),
     live: () => { if (replaying()) replayBar.stop(); else toolbar.onRecenter(); },
   };
+  // A phone's member pop-up opens what it lists: the groups' buttons (Liq), the levels' history (Depth, on levels), and the map at the hours
+  // before the free last 24.
+  setPlusDoors(() => !isPhone() ? null : {
+    groups: () => { if (!store.state.liqLevels.on) store.set({ liqLevels: { ...store.state.liqLevels, on: true } }); dock.show('liq'); },
+    history: () => { store.set({ show: { ...store.state.show, depth: true }, depthSource: 'liq', depthFirst: true }); dock.show('depth'); },
+    trades: () => { dock.show('map'); heat.goTo(Date.now() - 24 * 3_600_000 - (heat.view.t1 - heat.view.t0) / 2); },
+  });
   hub.onWhaleChanged = () => toolbar.refreshOpenPanel();
   toolbar.onSelectMarket = id => store.set({ marketId: id });
   toolbar.onVenuesApplied = () => { void hub.refreshMarkets(); window.setTimeout(() => void hub.refreshMarkets(), 15_000); };

@@ -138,9 +138,25 @@ const LABELS: Record<PopAction, () => string> = {
   save: () => t('Try again'),
 };
 
-/** What Plus has opened in this browser, a line each under the line that says it is on. */
-const havingList = (): HTMLElement => el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('+PnL positions'), t('Trade history on the chart')]
-  .map(name => el('li', { textContent: name })));
+/**
+ * A phone's way into what Plus opened (Karl, 2026-12-08: the lines named features and led nowhere): what each line of the member's pop-up does
+ * there, given by the page (main.ts). Absent (a computer, the Plus page), the lines are words. A feature a phone does not have (+PnL positions)
+ * has no line on one.
+ */
+export interface PlusDoors { groups(): void; history(): void; trades(): void }
+let doors: () => PlusDoors | null = () => null;
+export const setPlusDoors = (get: () => PlusDoors | null): void => { doors = get; };
+
+/** What Plus has opened in this browser, a line each under the line that says it is on; on a phone a button each (`PlusDoors`). */
+const havingList = (close: () => void, open: PlusDoors | null): HTMLElement => {
+  if (!open) return el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('+PnL positions'), t('Trade history on the chart')].map(name => el('li', { textContent: name })));
+  const door = (id: string, name: string, go: () => void): HTMLElement => {
+    const b = el('button', { type: 'button', class: 'pp-door', onclick: () => { close(); go(); } }, el('span', { textContent: name }), el('span', { class: 'pp-arrow', ariaHidden: 'true', textContent: '→' }));
+    b.dataset.focus = id;
+    return el('li', {}, b);
+  };
+  return el('ul', { class: 'pp-list pp-doors' }, door('door-groups', t('Trader groups side by side'), open.groups), door('door-history', t('The whole history'), open.history), door('door-trades', t('Trade history on the chart'), open.trades));
+};
 
 /** What the status pop-up works with: the membership, how it is drawn again and closed, what See what Plus adds opens, the clipboard, the key form. */
 export interface PopDeps {
@@ -153,6 +169,8 @@ export interface PopDeps {
   redraw(): void;
   close(): void;
   see(): void;
+  /** On a phone, what each line of what Plus opened does (`PlusDoors`). */
+  doors?: () => PlusDoors | null;
   copy?: (key: string) => Promise<'copied' | 'select'>;
   entry?: (o: { onSuccess: () => void; blocked?: () => boolean }) => KeyEntry;
 }
@@ -265,7 +283,7 @@ export function createStatusPop(deps: PopDeps): StatusPop {
     if (view.patreon) parts.push(patreonBox(patreonNow({ state: member.state, unverified: member.unverified, why: member.why ?? '', unstored: member.unstored, unverifiedWhy: member.unverifiedWhy, pass: () => member.pass?.() ?? null })));
     if (view.confirm) {
       const id = 'pp-confirm-text';
-      if (has) parts.push(havingList());
+      if (has) parts.push(havingList(deps.close, deps.doors?.() ?? null));
       const box = el('div', { class: 'pp-confirm', role: 'group' }, el('p', { id, textContent: view.confirm }), el('div', { class: 'pp-actions' }, ...buttons(view.actions)));
       box.setAttribute('aria-labelledby', id);
       (has ? tail : parts).push(box);
@@ -274,7 +292,7 @@ export function createStatusPop(deps: PopDeps): StatusPop {
     } else {
       if (entry) parts.push(entry.form.root);
       if (has) {
-        parts.push(havingList());
+        parts.push(havingList(deps.close, deps.doors?.() ?? null));
         const near = view.actions.filter(a => a !== 'remove');
         if (near.length) parts.push(el('div', { class: 'pp-actions' }, ...buttons(near)));
         if (near.length < view.actions.length) tail.push(el('div', { class: 'pp-actions pp-quiet' }, ...buttons(['remove'])));
@@ -311,7 +329,7 @@ function toggleStatus(anchor: HTMLElement): Panel | null {
   const member = plus();
   let panel: Panel | null = null;
   const draw = (_tools: HTMLElement, body: HTMLElement): void => { body.classList.add('pp-body'); pop.build(body); };
-  const pop = createStatusPop({ member, redraw: () => { panel?.render(draw); }, close: () => { panel?.close(); }, see: () => { seePlus(anchor); }, tiers: plusTiers(), ent: () => plusEnt() });
+  const pop = createStatusPop({ member, redraw: () => { panel?.render(draw); }, close: () => { panel?.close(); }, see: () => { seePlus(anchor); }, doors, tiers: plusTiers(), ent: () => plusEnt() });
   panel = togglePanel(anchor, { title: PLUS_NAME, width: 340, align: 'right', onClose: () => { pop.destroy(); restoreFocus(anchor); } }, draw);
   if (!panel) { pop.destroy(); return null; }
   pop.focusFirst(panel.body);

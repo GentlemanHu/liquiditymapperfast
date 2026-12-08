@@ -945,6 +945,10 @@ table.keys td:first-child { width: 34%; white-space: nowrap; }
 .pane.heat .liq-kind[hidden] { display: none; }
 .pane.heat .liq-kind::after { content: ""; position: absolute; right: 8px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat; }
 .pane.heat .liq-kind.locked { padding-left: 24px; }
+/* A phone's, under the map's legend (heat-pane.ts `#placeLiqPhone`): a finger's height. */
+.pane.heat .liq-kind.liq-phone, :root[data-frame="bevel"] .pane.heat .liq-kind.liq-phone { left: 8px; height: 34px; padding: 0 28px 0 11px; font-size: 13px; line-height: 32px; }
+.pane.heat .liq-kind.liq-phone.locked { padding-left: 28px; }
+.pane.heat .liq-kind.liq-phone::after { right: 11px; }
 .pane.heat .liq-kind.locked::before, .plus-tag.locked::before, .menu-item .tag.locked::before { content: ""; background: currentColor; -webkit-mask: var(--mark-lock) center / contain no-repeat; mask: var(--mark-lock) center / contain no-repeat; }
 .pane.heat .liq-kind.locked::before { position: absolute; left: 8px; top: 50%; width: 11px; height: 11px; margin-top: -5.5px; }
 /* In the Bevel frame the corner tools are 23 px and cast no shadow (their bevel is the edge): the button too. */
@@ -978,6 +982,10 @@ button.author-link.plus-tile { align-items: flex-start; height: auto; background
 /* What a member has, a line each; and Remove, last and quiet. */
 .pp-body .pt-status.ok { font-weight: 650; }
 .pp-list { display: flex; flex-direction: column; gap: 6px; margin: -4px 0 4px; padding: 0 0 0 23px; list-style: none; }
+/* On a phone each line opens its feature (plus/panel.ts `plusDoors`). */
+.pp-list.pp-doors { gap: 0; margin: 0; padding: 0; }
+.pp-door { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 46px; padding: 0 12px; text-align: left; }
+.pp-list.pp-doors > li + li { margin-top: 8px; }
 .pp-quiet { justify-content: center; }
 .pp-body .pp-quiet > .pp-small { border-color: transparent; border-image: none; background: none !important; box-shadow: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .pp-body .pp-quiet > .pp-small:hover { color: var(--text); }

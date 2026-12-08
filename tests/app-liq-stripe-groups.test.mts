@@ -267,7 +267,7 @@ test('a stripe with no room (a compact map) keeps one lane, everyone\'s; two gro
 
 test('the map draws the stripe through its painter and takes only what it painted, and the reading comes from the lane painted under the pointer', () => {
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
-  assert.match(heat, /stripeLanesOf\(state, view, COMPACT \? 0 : pw - x0\);\n    let note = stripeNote\(src, view, pair, plan\);/);
+  assert.match(heat, /stripeLanesOf\(state, view, COMPACT \? 0 : pw - x0\);[\s\S]{0,400}?let note = stripeNote\(src, view, pair, plan, phone\);/);
   assert.match(heat, /this\.#liqLanes = null; this\.#liqNoteBox = null;\n    const ask = liveAsk/, 'no lane answers the pointer before this frame draws it (another coin, a replay)');
   assert.match(heat, /this\.#liqLanes = painted;\n        if \(painted\.captions\) this\.#placeLiqCaptions\(ctx, painted\.captions, pw\);/);
   assert.match(heat, /if \(lanes\.length\) this\.#laneEdge = Math\.min\(\.\.\.lanes\.map\(l => l\.x0\), \.\.\.\(this\.#liqPinned \? \[\] : this\.#liqPlates \?\? \[\]\)\.map\(pl => pl\.x\)\);/, 'pinned plates (a phone) stand under the tools, so only the lanes move them');
