@@ -103,7 +103,7 @@ test('band ordering puts most profit first for PnL and largest first for size, a
 test('unusual computes 24h net buying against 28-day 4h-rollup median, flags freshness, coverage and short history', () => {
   const end = Date.UTC(2026, 11, 20, 12, 0);
   const now = end + 45 * MIN;
-  const mark = 10_000_000; // $100,000 in whole cents
+  const mark = 100_000; // USD
 
   // 24 hourly day rows ending at `end`: pnl8 (index 0) sells $2.5M/h = -$60M/day; pnl9 (index 1) buys $500K/h = +$12M/day.
   // Size band size7 (stored at index 7, displayed first) buys $1M/h = +$24M/day.

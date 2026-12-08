@@ -14,7 +14,7 @@ import { liqLevelsUrl } from './liq-url.ts';
 /** `[longOpened, longClosed, shortOpened, shortClosed]`, whole USD at `mark`. */
 export type FlowCell = readonly [number, number, number, number];
 export type FlowSplit = 'pnl' | 'size';
-/** One snapshot pair: times (epoch ms), marks (whole cents), all wallets, eight PnL bands (most profit first), eight size bands (smallest first, or null). */
+/** One snapshot pair: times (epoch ms), marks (USD, rounded to the cent), all wallets, eight PnL bands (most profit first), eight size bands (smallest first, or null). */
 export interface FlowRow {
   fromAsOf: number;
   asOf: number;
@@ -166,7 +166,7 @@ export interface UnusualBand {
   key: string;
   /** Net buying in USD over the last 24 hours (positive = buying, negative = selling). */
   net: number;
-  /** Same in coins: each row's USD over its own mark (`mark / 100`), then summed. */
+  /** Same in coins: each row's USD over its own mark, then summed. */
   netCoin: number;
   /** Median `|net|` over qualifying 24-hour windows of the prior 28 days, or null when fewer than 60 exist. */
   usual: number | null;
@@ -207,7 +207,7 @@ export function unusual(dayRows: readonly FlowRow[], rollup: readonly FlowRollup
   for (const r of win) {
     const cells = split === 'pnl' ? r.pnl : r.size;
     if (!cells) continue;
-    const price = r.mark / 100;
+    const price = r.mark;
     for (let k = 0; k < 8; k++) {
       const n = netBuying(cells[order[k]!.index]!);
       nets[k] = nets[k]! + n;
@@ -265,7 +265,7 @@ export interface WhoClosedBand {
   key: string;
   /** Dollars closed on the move's side across the overlapping rows. */
   closed: number;
-  /** Same in coins: each row's USD over its own mark (`mark / 100`), then summed. */
+  /** Same in coins: each row's USD over its own mark, then summed. */
   closedCoin: number;
   /** Closed dollars per covered hour. */
   pace: number;
@@ -336,7 +336,7 @@ export function whoClosed(
   let totalCoveredMs = 0, total = 0, totalCoin = 0;
   for (const r of picked) {
     totalCoveredMs += 'coveredMs' in r ? r.coveredMs : r.asOf - r.fromAsOf;
-    const price = r.mark / 100, allVal = r.all[cellIdx];
+    const price = r.mark, allVal = r.all[cellIdx];
     total += allVal;
     totalCoin += allVal / price;
     const cells = split === 'pnl' ? r.pnl : r.size;
