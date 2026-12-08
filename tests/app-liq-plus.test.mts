@@ -12,7 +12,7 @@ import { holdPanelControl, releaseLiqLevelPanel } from '../src/app/liq-panel.ts'
 import { Store, initialState, readSettings } from '../src/app/store.ts';
 import { carriedSettings } from '../src/app/layouts/layouts.ts';
 import { columnNotes, liqNote, liqWhy, ordersAbsent, readFailed, splitAmounts, splitNotes, splitText, takesLeftOut } from '../src/app/liq-words.ts';
-import { dollars, liqWalletLines, mirrorSplits, probeBoxLines, probeColumnsLines, readingTexts, stripeBoxLines, takesWithShare } from '../src/app/liq-box.ts';
+import { dollars, liqWalletLines, mirrorSplits, phoneProbeFacts, probeBoxLines, probeColumnsLines, readingTexts, stripeBoxLines, takesWithShare } from '../src/app/liq-box.ts';
 import { setUnits } from '../src/app/units.ts';
 import { usd } from '../src/app/format.ts';
 import { DepthRangeSummary, depthHeldKey, type DepthPaneHeld } from '../src/app/range/depth-lines.ts';
@@ -1902,4 +1902,47 @@ test('Plus phone Liq tab renders inline dominance ratio, stacked dashed TP summa
     redrawn(t, drawn);
     assert.equal(tpSum.hidden, true, 'TP summary stays hidden when TP is on alone');
   } finally { t.done(); }
+});
+
+test('phone probe fact builder gives wallet lines the whole snapshot total of a partly taken merged row, in dollars and coins', () => {
+  // Merged $5M short row across two $10 bins ([100,000, 100,020)): bin 10000 holds $4M (2 wallets, $3.6M largest) and is fully taken;
+  // bin 10001 holds $1M (2 wallets, $600K largest) and still stands.
+  const levels = parseLiqLevels({
+    ...free([
+      [10_000, 0, 0, 4_000_000, 0, 0, 2, 0, 3_600_000],
+      [10_001, 0, 0, 1_000_000, 0, 0, 2, 0, 600_000],
+    ]),
+    mark: 100_000,
+  }, 'BTC')!;
+  assert.ok(levels);
+  const taken = takenByCandles(levels, [[AS_OF, 99_900, 100_010, 99_900, 99_900, 1]]);
+  const standing = liqStanding(levels, taken);
+  const prof = liqProfile(standing, 20, 99_000, 101_000, 99_900);
+
+  // Dollars: standing is $1M, whole snapshot total is $5M -> Largest wallet $3.6M (72%), 3 other wallets $1.4M.
+  const usdFacts = phoneProbeFacts(standing, levels, prof, 20, 100_015, 99_900, false);
+  assert.equal(usdFacts.level, 1_000_000);
+  assert.equal(usdFacts.total, 5_000_000);
+  assert.equal(usdFacts.positions, 4);
+  assert.equal(usdFacts.top, 3_600_000);
+  const usdLines = probeBoxLines(usdFacts);
+  assert.equal(usdLines.find(l => l.label === 'At this level')?.text, '$1M');
+  assert.equal(usdLines.find(l => l.label === 'Largest wallet')?.text, '$3.6M (72%)');
+  assert.equal(usdLines.find(l => l.label === '3 other wallets')?.text, '$1.4M');
+
+  // Coins: each bin divided by its own midpoint ($100,005 and $100,015); wallet lines still use the whole merged snapshot total (~50 BTC), not the standing ~10 BTC.
+  setUnits('coin');
+  try {
+    const coinFacts = phoneProbeFacts(standing, levels, prof, 20, 100_015, 99_900, true);
+    const wantTotal = 4_000_000 / 100_005 + 1_000_000 / 100_015;
+    const wantLevel = 1_000_000 / 100_015;
+    const wantTop = 3_600_000 / 100_005;
+    assert.ok(Math.abs(coinFacts.level - wantLevel) < 1e-9);
+    assert.ok(Math.abs(coinFacts.total! - wantTotal) < 1e-9);
+    assert.ok(Math.abs(coinFacts.top - wantTop) < 1e-9);
+    const coinLines = probeBoxLines(coinFacts);
+    assert.equal(coinLines.find(l => l.label === 'At this level')?.text, '10 BTC');
+    assert.equal(coinLines.find(l => l.label === 'Largest wallet')?.text, '36 BTC (72%)');
+    assert.equal(coinLines.find(l => l.label === '3 other wallets')?.text, '14 BTC');
+  } finally { setUnits('usd'); }
 });

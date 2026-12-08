@@ -113,9 +113,10 @@
 .pos-range .pr-close span { position: absolute; right: 0; bottom: 1px; padding: 0 3px; background: var(--panel); font-size: 10.5px; line-height: 13px; }
 @media (prefers-reduced-motion: reduce) { .pos-range .pr-rail i { transition: none; } }
 
-/* "Unusual for this group" floating panel (groups-panel.ts). */
+/* "Unusual for this group" floating panel (groups-panel.ts): same stage min-height across loading, state notes and the 8-row list so the split buttons stay put. */
 .gf-top { margin-bottom: 6px; }
 .gf-intro { margin: 0 0 10px; }
+.gf-stage { min-height: 208px; display: flex; flex-direction: column; }
 .gf-state { margin: 8px 0 2px; }
 .gf-list { display: grid; grid-template-columns: auto minmax(110px, 1fr) auto; align-items: center; gap: 5px 10px; line-height: 1.35; font-size: 12px; font-variant-numeric: tabular-nums; }
 /* One grid for the whole list, so every bar starts on the same line whatever its row says. */

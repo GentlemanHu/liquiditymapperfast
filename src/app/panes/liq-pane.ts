@@ -11,11 +11,11 @@ import { currentCoin, switchCoin } from '../coin.ts';
 import { BTC } from '../../shared/coins.ts';
 import { niceStep } from '../view.ts';
 import { measureInfoBox, paintInfoBox } from '../infobox.ts';
-import { binsIn, dollarPriceOf, levelsInCoins, liqProfile, partsSaid, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
+import { binsIn, dollarPriceOf, liqProfile, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { compareLocked, curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, lockedNote, narrowView, pairOf, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
 import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName, tpRatioWords } from '../liq-words.ts';
 import { LADDER_GAP, bandQuantiles, columnRatioBadge, gatedBandStyle, ladderColumns, ladderColumnsFit } from '../liq-split.ts';
-import { probeBoxLines, probeColumnsLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
+import { phoneProbeFacts, probeBoxLines, probeColumnsLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
 import { groupStep, keptSplitNote, lastOnTip } from '../levels-control.ts';
 import { traderSplit, type LiqSplit } from '../liq-url.ts';
 import { chipState, isGroupCell, lockedCell, paidChip, phoneColumns, phoneSplit, pressWhat, pressWho, WHAT_CHIPS, WHO_CELLS, type ChipPress, type WhatChip, type WhoCell } from '../liq-chips.ts';
@@ -1168,18 +1168,9 @@ export class LiqPane {
     set: Pick<LiqSet, 'partStandings'> = this.hub.liqLevels, decorate = true, ts: LiqStanding | null = null, alone = this.#takesAlone()): { facts: ProbeFacts; color: string; y: number } | null {
     const at = this.#probe!, y = yOf(at);
     if (y < 0 || y > H) return null;
-    const side = at >= price ? 'short' : 'long', color = this.#color(p, side, alone), d = Math.abs(at - price);
-    // What the box says, in the page's units (app/units.ts: in coins the standing, the levels and the parts each bin over its own price).
-    const coins = inCoins(), cs = standingSaid(s, coins);
-    const way = side === 'short' ? standingBelow(cs, 'short', at) - standingBelow(cs, 'short', price) : standingBelow(cs, 'long', price) - standingBelow(cs, 'long', at);
-    const other = side === 'short' ? standingBelow(cs, 'long', price) - standingBelow(cs, 'long', price - d) : standingBelow(cs, 'short', price + d) - standingBelow(cs, 'short', price);
-    const r = Math.floor(at / step) - prof.row0, a = (prof.row0 + r) * step;
-    const level = r < 0 || r >= prof.long.length ? 0 : !coins ? (side === 'long' ? prof.long[r]! : prof.short[r]!) : Math.max(0, standingBelow(cs, side, a + step) - standingBelow(cs, side, a));
-    // The take profits on the way there: above the price the sells of longs, below the buys of shorts (their sides held swapped, as drawn).
-    const tcs = ts ? standingSaid(ts, coins) : null;
-    const takes = tcs ? Math.max(0, side === 'short' ? standingBelow(tcs, 'short', at) - standingBelow(tcs, 'short', price) : standingBelow(tcs, 'long', price) - standingBelow(tcs, 'long', at)) : null;
-    // The largest one is the one with the most dollars, said in the page's units (`binsIn`'s `said`).
-    const { positions, top } = binsIn(levels, side, a, a + step, coins ? levelsInCoins(levels) : levels);
+    const side = at >= price ? 'short' : 'long', color = this.#color(p, side, alone);
+    const held = levels.kind === 'both' ? set.partStandings() : null;
+    const facts = phoneProbeFacts(s, levels, prof, step, at, price, inCoins(), held, ts);
     // The line across and the price's tag on the axis, once a frame (`decorate`: the first column that reads draws them).
     if (decorate) {
       ctx.save();
@@ -1189,9 +1180,7 @@ export class LiqPane {
       ctx.fillText(fmtPrice(at), xR + (W - xR) / 2, y + 0.5);
       ctx.restore();
     }
-    // What it says is `probeBoxLines`'s from these figures; Liq + stops gives each total with its two parts under it.
-    const held = levels.kind === 'both' ? set.partStandings() : null, parts = held ? partsSaid(held, coins) : null;
-    return { facts: { kind: levels.kind, side, at, price, way, other, level, lo: a, hi: a + step, positions, top, parts, takes }, color, y };
+    return { facts, color, y };
   }
 
   #pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {

@@ -104,6 +104,7 @@ import { createPositionsToggle } from './positions/toggle.ts';
 import { positionsStatus } from './positions/words.ts';
 import { PositionsPane } from './panes/positions-pane.ts';
 import { PositionsRange } from './positions/range-card.ts';
+import { selectionPriceMove } from './positions/range.ts';
 import { DayPrices } from './positions/day-price.ts';
 import { BLOCK_MS } from './positions/format.ts';
 import { priceTarget } from '../shared/price-history.ts';
@@ -482,7 +483,10 @@ async function main(): Promise<void> {
   if (positions && positionsPane) {
     const pane = positionsPane, prices = new DayPrices(() => priceTarget(currentCoin(), store.state.marketId, 'perp')?.id ?? '',
       (id, from, to) => hub.source.priceHistory ? hub.source.priceHistory(id, '1h', from, to).then(a => a.candles) : Promise.resolve([]), () => range.refreshHeld());
-    const card = new PositionsRange(positions, prices, groupFlows);
+    const card = new PositionsRange(positions, prices, groupFlows, sel => {
+      const s = store.state;
+      return selectionPriceMove(sel, range.priceOf(sel), s.candles, TIMEFRAMES[s.candlesTimeframe ?? s.timeframe] ?? 0, pageNow());
+    });
     pane.useRange(range); range.lead = card; card.onChosen = () => range.redraw();
     range.useProvider({ pane: 'positions', title: () => t('+PnL positions'), shown: () => positions.shown, barMs: () => BLOCK_MS, lines: sel => card.paneLines(sel) });
     const again = (): void => range.refreshHeld();
@@ -987,7 +991,7 @@ async function main(): Promise<void> {
     if (changed.has('ladderCues')) { ladder.cuesChanged(); hub.setTape(tapeWanted()); }
     if (changed.has('connected') || (changed.has('show') && !state.show.book)) ladder.interrupted();
     // Replay starting or ending changes what the book, the flow column and the panes show, whether or not new data arrives.
-    if (changed.has('replay')) { ladder.invalidate(); cvd.invalidate(); heat.invalidate(); lower(); }
+    if (changed.has('replay')) { ladder.invalidate(); cvd.invalidate(); heat.invalidate(); lower(); positionsPane?.syncGroups(); }
     if (changed.has('layers') || changed.has('layer') || changed.has('candles') || changed.has('mark') || changed.has('heat') || changed.has('show')) heat.invalidate();
     if (changed.has('oi') || changed.has('show')) { oi.invalidate(); bars.invalidate(); sizes.invalidate(); }
     else if (changed.has('oiReading') || changed.has('oiFine')) oi.invalidate();

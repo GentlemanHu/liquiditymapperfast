@@ -8,7 +8,8 @@ import { t } from '../i18n.ts';
 import { setTip } from '../tip.ts';
 import { segmented } from '../ui.ts';
 import { togglePlus } from '../plus/panel.ts';
-import { pageNow } from '../replay/clock.ts';
+import { pageNow, replaying } from '../replay/clock.ts';
+import { inCoins } from '../units.ts';
 import { wrapText } from '../text-fit.ts';
 import { DAY_MS, dayText } from '../positions/format.ts';
 import { UNLABELLED_SAID, blockAt, countScale, entryHistogram, leadOf, shownEnd, type BlockBar, type PositionsGroup } from '../positions/model.ts';
@@ -16,7 +17,7 @@ import { PositionsInspector, blockCard, blockLines, blockTable, blockTime, count
 import { GroupsPanel, groupsButtonText } from '../positions/groups-panel.ts';
 import { groupChoices } from '../positions/toggle.ts';
 import type { Positions } from '../positions/positions.ts';
-import { unusual, type GroupFlows } from '../group-flows.ts';
+import type { GroupFlows } from '../group-flows.ts';
 import { TimePane, setText } from './lower-panes.ts';
 import { PaneTable, type TablePlace } from './pane-table.ts';
 import { AXIS_W, leftGutter, type HeatPane } from './heat-pane.ts';
@@ -120,8 +121,6 @@ export class PositionsPane extends TimePane {
 
   /** Let go of the inspector and the lit block (the pane is hidden, or covered by a maximized one). */
   protected override undrawn(): void { this.#table.clear(); this.#table.release(); this.#card.hide(); this.#inspector.hide(); this.#groupsPanel?.close(); this.positions.setActive(null); }
-  /** Redraw the open Groups panel when data, units or clock change. */
-  syncGroups(): void { this.#groupsPanel?.sync(); }
   protected override pinChanged(): void { this.#table.release(); }
   /** A finger on Longs or Shorts lights that side until a tap elsewhere, as pointing at it does. */
   protected override claimTap(p: { x: number; y: number }): boolean {
@@ -317,16 +316,19 @@ export class PositionsPane extends TimePane {
     });
   }
 
-  /** Show the Groups button to Plus members on BTC, refresh its unusual badge, and keep an open panel in sync. */
+  /** Sync the Groups button and open Groups panel (e.g. when entering or leaving replay). */
+  syncGroups(): void { this.#syncGroupsButton(); }
+
+  /** Show the Groups button to Plus members on BTC outside replay, refresh its unusual badge, and keep an open panel in sync. */
   #syncGroupsButton(): void {
     const pos = this.positions, flows = this.groupFlows;
-    const show = flows !== null && pos.offered && pos.env.coin() === 'BTC';
+    const show = flows !== null && pos.offered && pos.env.coin() === 'BTC' && !pos.env.replay() && !replaying();
     if (this.#groupsBtn.hidden === show) this.#groupsBtn.hidden = !show;
     if (!show) { this.#groupsPanel?.close(); return; }
     const now = Date.now();
     if (pos.drawn || this.#groupsPanel?.open) flows.ensureRecent(now, () => { this.invalidate(); this.#groupsPanel?.sync(); });
-    const res = unusual(flows.recentDays(now), flows.rollupRows(), now, pos.prefs.value.groupsSplit);
-    setText(this.#groupsBtn, groupsButtonText(res));
+    const res = flows.unusual(now, pos.prefs.value.groupsSplit);
+    setText(this.#groupsBtn, groupsButtonText(res, inCoins()));
     this.#groupsPanel?.sync();
   }
 

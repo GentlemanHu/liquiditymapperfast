@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { entryWords, groupWords, heldWords, inSpan, largestWords, pctOf, positionsSum, railBeats, railOf, spanWords, verdict, whoClosedWords, type PositionsSum, type RangeSpan } from '../src/app/positions/range.ts';
+import { candleMove, entryWords, groupWords, heldWords, inSpan, largestWords, pctOf, positionsSum, railBeats, railOf, selectionPriceMove, spanWords, verdict, whoClosedWords, type PositionsSum, type RangeSpan } from '../src/app/positions/range.ts';
 import { setUnits } from '../src/app/units.ts';
-import type { WhoClosedResult } from '../src/app/group-flows.ts';
+import { GroupFlows, type WhoClosedResult } from '../src/app/group-flows.ts';
 import { DayPrices } from '../src/app/positions/day-price.ts';
 import { placeDots, placePicked, type BlockBar, type PositionsGroup } from '../src/app/positions/model.ts';
 import type { PositionsDots } from '../src/app/positions/format.ts';
+import { Positions } from '../src/app/positions/positions.ts';
+import { PositionsPrefs } from '../src/app/positions/settings.ts';
+import { PositionsSource } from '../src/app/positions/source.ts';
+import { PositionsRange } from '../src/app/positions/range-card.ts';
+import { startReplay, stopReplay } from '../src/app/replay/clock.ts';
+import type { CandleRow } from '../src/app/types.ts';
+import { FakePage } from './fake-dom.mts';
 
 const DAY = 86_400_000, HOUR = 3_600_000, D0 = Date.UTC(2026, 11, 5);
 /** A day's dots: [hour, price, usd, side, group code]. */
@@ -157,9 +164,9 @@ test('the largest lit are placed one by one, as the map places them', () => {
   assert.deepEqual([one.n, one.x[0], one.y[0], one.r[0], one.side[0]], [1, all.x[0], all.y[0], all.r[0], all.side[0]]);
 });
 
-test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unknown, and notes span only past 10 minutes', () => {
+test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unknown, and always ends with Covers {span}', () => {
   const mk = (over: Partial<WhoClosedResult> = {}): WhoClosedResult => ({
-    side: 'long', move: -0.015, total: 78_000_000, totalCoin: 780, from: D0, to: D0 + 4 * HOUR, wide: false,
+    side: 'long', move: -0.015, total: 78_000_000, totalCoin: 780, from: D0, to: D0 + 4 * HOUR,
     top: [
       { key: 'pnl8', closed: 35_000_000, closedCoin: 350, pace: 8_750_000, usualPace: 2_083_333, times: 4.2 },
       { key: 'pnl9', closed: 17_500_000, closedCoin: 175, pace: 4_375_000, usualPace: 3_000_000, times: 1.46 },
@@ -168,11 +175,11 @@ test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unk
     bands: [],
     ...over,
   });
-  const drop = whoClosedWords(mk(), { t0: D0, t1: D0 + 4 * HOUR }, false);
+  const drop = whoClosedWords(mk(), false);
   assert.equal(drop.heading, 'Who closed in this drop');
   assert.equal(drop.total, '$78M of longs closed');
   assert.equal(drop.tone, 'sell');
-  assert.equal(drop.span, null);
+  assert.ok(drop.span.startsWith('Covers '), 'always states the covered span even when matching the selection');
   assert.equal(drop.note, 'Closed by choice or by force; the files do not say which.');
   assert.deepEqual(drop.rows.map(r => [r.share, r.size, r.usual, r.bold]), [
     [1, '$35M', '4.2× usual', true],
@@ -180,16 +187,110 @@ test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unk
     [10 / 35, '$10M', '', false],
   ]);
 
-  const rise = whoClosedWords(mk({ side: 'short', move: 0.012, from: D0 - 15 * 60_000 }), { t0: D0, t1: D0 + 4 * HOUR }, false);
+  const rise = whoClosedWords(mk({ side: 'short', move: 0.012, from: D0 - 15 * 60_000 }), false);
   assert.equal(rise.heading, 'Who closed in this rise');
   assert.equal(rise.total, '$78M of shorts closed');
   assert.equal(rise.tone, 'buy');
-  assert.ok(rise.span !== null && rise.span.startsWith('Covers '));
+  assert.ok(rise.span.startsWith('Covers '));
 
   setUnits('coin');
   try {
-    const inCoin = whoClosedWords(mk(), { t0: D0, t1: D0 + 4 * HOUR }, true);
+    const inCoin = whoClosedWords(mk(), true);
     assert.equal(inCoin.total, '780 BTC of longs closed');
     assert.equal(inCoin.rows[0]!.size, '350 BTC');
   } finally { setUnits('usd'); }
+});
+
+test('candleMove and selectionPriceMove read open-to-close return synchronously and return null when unreadable', () => {
+  const candles: CandleRow[] = [
+    [D0, 100_000, 100_200, 99_900, 100_100, 10],
+    [D0 + HOUR, 100_100, 100_300, 100_000, 100_150, 10],
+    [D0 + 2 * HOUR, 100_150, 100_900, 100_100, 100_600, 10],
+  ];
+  const after = D0 + 5 * HOUR;
+  // Calm 2h selection: 100,000 -> 100,150 = 0.15% (< 0.3%).
+  const calm = candleMove(D0, D0 + 2 * HOUR, candles, HOUR, after);
+  assert.ok(calm !== null && Math.abs(calm - 0.0015) < 1e-9);
+  // Larger 3h selection: 100,000 -> 100,600 = 0.60% (>= 0.3%).
+  const big = candleMove(D0, D0 + 3 * HOUR, candles, HOUR, after);
+  assert.ok(big !== null && Math.abs(big - 0.006) < 1e-9);
+  // Resolved Range price takes precedence when present.
+  assert.ok(Math.abs(selectionPriceMove({ t0: D0, t1: D0 + 2 * HOUR }, { open: 100_000, close: 99_500 }, [], HOUR, after)! - 0.005) < 1e-9);
+  // Unreadable: empty candles, selection shorter than a candle, or ends outside held candles.
+  assert.equal(candleMove(D0, D0 + 2 * HOUR, [], HOUR, after), null);
+  assert.equal(candleMove(D0, D0 + 30 * 60_000, candles, HOUR, after), null);
+  assert.equal(candleMove(D0 - HOUR, D0 + 2 * HOUR, candles, HOUR, after), null);
+  assert.equal(candleMove(D0, D0 + 4 * HOUR, candles, HOUR, after), null);
+  // Live open candle at the selection's end uses its live close.
+  const liveMove = candleMove(D0, D0 + 2 * HOUR + 20 * 60_000, candles, HOUR, D0 + 2 * HOUR + 15 * 60_000);
+  assert.ok(liveMove !== null && Math.abs(liveMove - 0.006) < 1e-9);
+});
+
+test('PositionsRange skips who-closed asks and loading placeholder when candle move < 0.3%, > 14 days, or in replay', () => {
+  const LEVELS = 'https://levels.liquiditymapper.com/v1/btc/liquidations.json';
+  const page = new FakePage();
+  const uninstall = page.install();
+  try {
+    let replay = false, move: number | null = 0.001;
+    const asked: string[] = [];
+    const pendingFetch = (url: string): Promise<{ status: number; body: unknown }> => {
+      asked.push(url);
+      return new Promise(() => {}); // stays loading to verify loading placeholder behaviour
+    };
+    const mkCard = (): { card: PositionsRange; flows: GroupFlows } => {
+      const flows = new GroupFlows(pendingFetch, () => 'v1.member.sig', () => LEVELS);
+      const positions = new Positions(
+        { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => replay },
+        new PositionsPrefs({ getItem: () => JSON.stringify({ v: 1, on: true, group: 'profitable', table: true, groupsSplit: 'pnl' }), setItem: () => {} }),
+        new PositionsSource({ pass: () => null, urls: () => null }),
+      );
+      const prices = new DayPrices(() => '', async () => [], () => {});
+      return { card: new PositionsRange(positions, prices, flows, () => move), flows };
+    };
+    const end = Math.floor(Date.now() / HOUR) * HOUR - 2 * HOUR;
+    const sel = { t0: end - 4 * HOUR, t1: end, p0: null, p1: null, live: false, draft: false };
+
+    // Known move < 0.3%: asks nothing and renders no loading placeholder.
+    const a = mkCard();
+    a.card.lines(sel);
+    assert.equal(asked.length, 0);
+    assert.equal(a.card.root.querySelector('.pr-wc-loading'), null);
+
+    // Known move >= 0.3%: asks day files + rollup and shows loading placeholder.
+    move = 0.005;
+    const b = mkCard();
+    b.card.lines(sel);
+    assert.ok(asked.length > 0);
+    assert.ok(b.card.root.querySelector('.pr-wc-loading') !== null);
+
+    // Unreadable move (null): falls back to asking and showing loading placeholder.
+    asked.length = 0; move = null;
+    const c = mkCard();
+    c.card.lines(sel);
+    assert.ok(asked.length > 0);
+    assert.ok(c.card.root.querySelector('.pr-wc-loading') !== null);
+
+    // Selection > 14 days: asks nothing and renders no section even with a big move.
+    asked.length = 0; move = 0.02;
+    const d = mkCard();
+    d.card.lines({ ...sel, t0: end - 15 * DAY, t1: end });
+    assert.equal(asked.length, 0);
+    assert.equal(d.card.root.querySelector('.pr-wc'), null);
+
+    // Replay (env.replay or replay clock): absent and asks nothing.
+    asked.length = 0; replay = true; move = 0.02;
+    const e = mkCard();
+    assert.deepEqual(e.card.lines(sel), []);
+    assert.equal(asked.length, 0);
+    assert.equal(e.card.root.querySelector('.pr-wc'), null);
+
+    replay = false; asked.length = 0;
+    startReplay(end);
+    try {
+      const f = mkCard();
+      f.card.lines(sel);
+      assert.equal(asked.length, 0);
+      assert.equal(f.card.root.querySelector('.pr-wc'), null);
+    } finally { stopReplay(); }
+  } finally { uninstall(); }
 });

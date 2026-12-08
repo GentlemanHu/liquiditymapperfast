@@ -15,11 +15,12 @@ import { PLUS_NAME } from '../plus/name.ts';
 import { segmented } from '../ui.ts';
 import { price as priceText, timeZone } from '../format.ts';
 import { inCoins } from '../units.ts';
-import { whoClosed, type GroupFlows } from '../group-flows.ts';
+import { replaying } from '../replay/clock.ts';
+import { FLOW_MAX_DAYS, WHO_CLOSED_MOVE, whoClosed, type GroupFlows } from '../group-flows.ts';
 import type { RangeLine } from '../range/stats.ts';
 import type { RangeLead } from '../range/tool.ts';
 import type { RangeSelection } from '../range/selection.ts';
-import { DOT_GROUP, type PositionsDots } from './format.ts';
+import { DAY_MS, DOT_GROUP, type PositionsDots } from './format.ts';
 import { positionsStatus } from './words.ts';
 import type { DayPrices } from './day-price.ts';
 import type { Positions } from './positions.ts';
@@ -60,7 +61,12 @@ export class PositionsRange implements RangeLead {
   /** When a selection was made whose motion has not begun (its days or their prices still coming); 0: none waits. */
   #due = 0;
 
-  constructor(private readonly positions: Positions, private readonly prices: DayPrices, private readonly flows: GroupFlows | null = null) {
+  constructor(
+    private readonly positions: Positions,
+    private readonly prices: DayPrices,
+    private readonly flows: GroupFlows | null = null,
+    private readonly moveOf: (sel: RangeSelection) => number | null = () => null,
+  ) {
     this.#groupsSeg = segmented(groupChoices(), positions.prefs.value.group, g => {
       if (g === positions.prefs.value.group) return;
       this.#pressed = performance.now();
@@ -133,8 +139,17 @@ export class PositionsRange implements RangeLead {
   /** "Who closed?" after the positions section: written only when changed, steady height while loading, live selections follow new snapshots. */
   #updateWhoClosed(sel: RangeSelection): void {
     const flows = this.flows, p = this.positions;
-    if (!flows || !p.offered || p.env.coin() !== 'BTC') {
-      if (this.#wcDrawn !== '') { this.#wcDrawn = ''; this.#wcSelKey = ''; this.#wcHadResult = false; this.#whoClosed.replaceChildren(); }
+    const clear = (): void => {
+      this.#wcSelKey = ''; this.#wcHadResult = false;
+      if (this.#wcDrawn !== '') { this.#wcDrawn = ''; this.#whoClosed.replaceChildren(); }
+    };
+    if (!flows || !p.offered || p.env.coin() !== 'BTC' || p.env.replay() || replaying() || !(sel.t1 > sel.t0) || sel.t1 - sel.t0 > FLOW_MAX_DAYS * DAY_MS) {
+      clear();
+      return;
+    }
+    const knownMove = this.moveOf(sel);
+    if (knownMove !== null && knownMove < WHO_CLOSED_MOVE) {
+      clear();
       return;
     }
     const now = Date.now(), split = p.prefs.value.groupsSplit, coins = inCoins(), tz = timeZone();
@@ -158,7 +173,7 @@ export class PositionsRange implements RangeLead {
       return;
     }
     this.#wcHadResult = true;
-    const words = whoClosedWords(res, { t0: sel.t0, t1: sel.t1 }, coins);
+    const words = whoClosedWords(res, coins);
     const sig = JSON.stringify([split, coins, tz, words]);
     if (sig === this.#wcDrawn) return;
     this.#wcDrawn = sig;
@@ -180,7 +195,7 @@ export class PositionsRange implements RangeLead {
       el('p', { class: `pr-wc-total ${sideCls}` }, el('span', { class: 'pr-wc-by', textContent: split === 'size' ? t('By size') : t('By profit') }), words.total),
       list,
       el('p', { class: 'pr-wc-note', textContent: words.note }),
-      ...(words.span ? [el('p', { class: 'pr-wc-span', textContent: words.span })] : []),
+      el('p', { class: 'pr-wc-span', textContent: words.span }),
     ));
   }
   /** The motion a selection waits for, once its days are in and their prices too (or have been waited for long enough). */

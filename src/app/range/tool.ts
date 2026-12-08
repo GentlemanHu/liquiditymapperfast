@@ -267,6 +267,12 @@ export class RangeTool {
   /** Draw the summary again now: what a press in it changed. */
   redraw(): void { const sel = this.store.state.range; if (this.#panel && sel && !sel.draft) this.#render(); }
 
+  /** The chart market's open and close across `sel` once gathered for it, or null while still asked for (or for another selection). */
+  priceOf(sel: RangeSelection): { open: number; close: number } | null {
+    const p = this.#input?.sel === sel ? this.#input.price : null;
+    return p && p !== 'asking' ? { open: p.open, close: p.close } : null;
+  }
+
   /** Show the map's summary or a pane's, for the selection as it is: the map's is gathered when it is first shown for this selection. */
   #choose(context: 'map' | RangePane): void {
     if (context !== 'map' && !this.#providers.has(context)) context = 'map';

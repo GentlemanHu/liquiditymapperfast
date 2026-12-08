@@ -474,6 +474,18 @@ const topSaid = (said: LiqLevels, side: 'long' | 'short', at: number, top: numbe
   said === levels || at < 0 ? top : side === 'long' ? said.longTop[at]! : said.shortTop[at]!;
 
 /**
+ * Whole snapshot total of one side across the bins in [lo, hi) (before price took any of them), matching `binsIn`'s bin range.
+ * `said`: the same levels in the page's units (`levelsInCoins`, app/units.ts).
+ */
+export function binsTotal(levels: LiqLevels, side: 'long' | 'short', lo: number, hi: number, said: LiqLevels = levels): number {
+  let total = 0;
+  for (let i = lowerBound(levels.k, Math.floor(lo / levels.step)); i < levels.k.length && levels.k[i]! * levels.step < hi; i++) {
+    total += side === 'long' ? said.longIso[i]! + said.longCross[i]! : said.shortIso[i]! + said.shortCross[i]!;
+  }
+  return total;
+}
+
+/**
  * `binsIn` by bin number: the positions of a side in the bins [kLo, kHi) and the largest. The liquidation card asks by number so a price that
  * divides back to 42.99999 never counts the bin before (Sol, review 2026-11-20).
  */

@@ -11,13 +11,15 @@ import { hlName, hlTag } from '../hl-sides.ts';
 import { t } from '../i18n.ts';
 import { openPanel, segmented, type Panel } from '../ui.ts';
 import { inCoins, signedAmount } from '../units.ts';
-import { unusual, type FlowSplit, type GroupFlows, type UnusualBand, type UnusualResult } from '../group-flows.ts';
+import { replaying } from '../replay/clock.ts';
+import type { FlowSplit, GroupFlows, UnusualBand, UnusualResult } from '../group-flows.ts';
 import type { Positions } from './positions.ts';
 
 /** Label for the positions pane's header button: plain "Groups", or with the most unusual band when >= 2×. */
-export function groupsButtonText(res: UnusualResult): string {
+export function groupsButtonText(res: UnusualResult, coins = false): string {
   if (res.status === 'ok' && res.lead && res.lead.times !== null) {
-    const dir = res.lead.net >= 0 ? t('buying') : t('selling');
+    const shown = coins ? res.lead.netCoin : res.lead.net;
+    const dir = shown >= 0 ? t('buying') : t('selling');
     return `${t('Groups')} · ${hlTag(res.lead.key)} ${dir} ${res.lead.times.toFixed(1)}×`;
   }
   return t('Groups');
@@ -25,9 +27,10 @@ export function groupsButtonText(res: UnusualResult): string {
 
 /** Formatted figure and tone for one row of the "Unusual for this group" panel. */
 export function groupRowFigure(band: UnusualBand, coins: boolean): { text: string; tone: 'buy' | 'sell' | 'flat'; bold: boolean } {
-  const amt = signedAmount(coins ? band.netCoin : band.net);
+  const shown = coins ? band.netCoin : band.net;
+  const amt = signedAmount(shown);
   const text = band.times !== null ? `${amt} · ${band.times.toFixed(1)}×` : amt;
-  const tone: 'buy' | 'sell' | 'flat' = band.net > 0 ? 'buy' : band.net < 0 ? 'sell' : 'flat';
+  const tone: 'buy' | 'sell' | 'flat' = shown > 0 ? 'buy' : shown < 0 ? 'sell' : 'flat';
   return { text, tone, bold: band.times !== null && band.times >= 2 };
 }
 
@@ -42,9 +45,13 @@ export class GroupsPanel {
 
   get open(): boolean { return this.#panel !== null; }
 
+  #available(): boolean {
+    return this.positions.offered && this.positions.env.coin() === 'BTC' && !this.positions.env.replay() && !replaying();
+  }
+
   toggle(anchor: HTMLElement): void {
     if (this.#panel?.anchor === anchor) { this.#panel.close(); return; }
-    if (!this.positions.offered || this.positions.env.coin() !== 'BTC') return;
+    if (!this.#available()) { this.#panel?.close(); return; }
     this.#signature = '';
     this.flows.ensureRecent(Date.now(), () => this.sync());
     const snap = this.#snapshot(Date.now());
@@ -60,7 +67,7 @@ export class GroupsPanel {
   /** Redraw the open panel only when its data, units, clock or split actually changed. */
   sync(): void {
     if (!this.#panel) return;
-    if (!this.positions.offered || this.positions.env.coin() !== 'BTC') { this.#panel.close(); return; }
+    if (!this.#available()) { this.#panel.close(); return; }
     const snap = this.#snapshot(Date.now());
     if (snap.sig === this.#signature) return;
     this.#panel.render((_tools, body) => this.#build(body, snap));
@@ -68,7 +75,7 @@ export class GroupsPanel {
 
   #snapshot(now: number): PanelSnap {
     const split = this.positions.prefs.value.groupsSplit, coins = inCoins(), tz = timeZone();
-    const res = unusual(this.flows.recentDays(now), this.flows.rollupRows(), now, split);
+    const res = this.flows.unusual(now, split);
     const state: PanelState = res.status === 'ok' ? 'ok'
       : this.flows.recentLoading(now) ? 'loading'
       : this.flows.refused || this.flows.failedRecent(now) ? 'no-answer'
@@ -99,30 +106,32 @@ export class GroupsPanel {
     seg.setAttribute('aria-label', t('Unusual for this group'));
     Array.from(seg.children).forEach((child, i) => { if (child instanceof HTMLElement) child.dataset.focus = `gf-split:${i}`; });
 
+    const stage = el('div', { class: 'gf-stage' });
     body.append(
       el('div', { class: 'gf-top' }, seg),
       el('p', { class: 'panel-note gf-intro', textContent: t('Net buying or selling in the last 24 hours, against each group\'s own usual day.') }),
+      stage,
     );
 
     if (snap.state === 'loading') {
-      body.append(el('p', { class: 'panel-note gf-state', textContent: t('Loading…') }));
+      stage.append(el('p', { class: 'panel-note gf-state', textContent: t('Loading…') }));
       return;
     }
     if (snap.state === 'no-answer') {
-      body.append(el('p', { class: 'panel-note gf-state', textContent: t('Group flows could not be read.') }));
+      stage.append(el('p', { class: 'panel-note gf-state', textContent: t('Group flows could not be read.') }));
       return;
     }
     if (snap.state === 'no-history') {
-      body.append(el('p', { class: 'panel-note gf-state', textContent: t('Not enough history yet.') }));
+      stage.append(el('p', { class: 'panel-note gf-state', textContent: t('Not enough history yet.') }));
       return;
     }
     if (snap.state === 'old' && snap.res.status === 'old') {
       const when = `${clock(snap.res.asOf, true)} ${zoneName(snap.tz, snap.res.asOf)}`;
-      body.append(el('p', { class: 'panel-note gf-state', textContent: t('Group flow data is out of date: the newest snapshot is from {time}.', { time: when }) }));
+      stage.append(el('p', { class: 'panel-note gf-state', textContent: t('Group flow data is out of date: the newest snapshot is from {time}.', { time: when }) }));
       return;
     }
     if (snap.state !== 'ok' || snap.res.status !== 'ok') {
-      body.append(el('p', { class: 'panel-note gf-state', textContent: snap.res.status === 'incomplete' ? t('Less than 80% of the last 24 hours is covered yet.') : t('No group flow data yet.') }));
+      stage.append(el('p', { class: 'panel-note gf-state', textContent: snap.res.status === 'incomplete' ? t('Less than 80% of the last 24 hours is covered yet.') : t('No group flow data yet.') }));
       return;
     }
 
@@ -133,8 +142,8 @@ export class GroupsPanel {
       const soft = band.times !== null && band.times < 1.5;
       const sellBar = el('i', { class: `gf-bar gf-sell${soft ? ' gf-soft' : ''}` });
       const buyBar = el('i', { class: `gf-bar gf-buy${soft ? ' gf-soft' : ''}` });
-      sellBar.style.width = band.net < 0 ? `${(ratio * 100).toFixed(2)}%` : '0%';
-      buyBar.style.width = band.net > 0 ? `${(ratio * 100).toFixed(2)}%` : '0%';
+      sellBar.style.width = fig.tone === 'sell' ? `${(ratio * 100).toFixed(2)}%` : '0%';
+      buyBar.style.width = fig.tone === 'buy' ? `${(ratio * 100).toFixed(2)}%` : '0%';
       const track = el('span', { class: 'gf-track' },
         el('span', { class: 'gf-half gf-left' }, sellBar),
         el('span', { class: 'gf-half gf-right' }, buyBar),
@@ -147,6 +156,6 @@ export class GroupsPanel {
       ));
     }
     const when = `${clock(snap.res.asOf, true)} ${zoneName(snap.tz, snap.res.asOf)}`;
-    body.append(list, el('p', { class: 'panel-note gf-foot', textContent: `${when} · ${t('What each group did, not where price goes.')}` }));
+    stage.append(list, el('p', { class: 'panel-note gf-foot', textContent: `${when} · ${t('What each group did, not where price goes.')}` }));
   }
 }

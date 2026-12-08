@@ -34,8 +34,8 @@ export interface FlowRollupRow extends FlowRow {
 const MIN = 60_000;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
-/** Selections up to this many days read day files; wider ones read the 4-hour rollup. */
-export const FLOW_MAX_DAYS = 3;
+/** Longest Range selection "Who closed?" reads (day files only); wider selections show no section and ask nothing. */
+export const FLOW_MAX_DAYS = 14;
 /** Newest snapshot older than this is treated as out of date for the 24-hour unusual summary. */
 export const UNUSUAL_OLD_MS = 3 * HOUR;
 /** Minimum share of a 24-hour window that must be covered for it to count. */
@@ -48,13 +48,17 @@ export const WHO_CLOSED_MOVE = 0.003;
 export const WHO_CLOSED_MIN_COVER = 0.8;
 /** Minimum 4-hour rollup rows in the 28 days before a selection before a group's usual closing pace is known. */
 export const WHO_CLOSED_MIN_ROWS = 100;
-/** When the rows' actual span differs from the selection by more than this, the panel states the span covered. */
-export const WHO_CLOSED_SPAN_DIFF_MS = 10 * MIN;
 
-/** Re-ask clocks, failure retry wait and bounded day cache — matching `HlSides`. */
+/** Validation bounds for day-file pairs and 4-hour rollup coverage. */
+const MAX_PAIR_MS = 3 * HOUR + MIN;
+const ROLLUP_COVER_SLACK_MS = 1_000;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Re-ask clocks, failure retry wait, eviction grace window and bounded day cache — matching `HlSides`. */
 const FRESH_EVERY_MS = 5 * 60_000;
 const ROLLUP_EVERY_MS = 30 * 60_000;
 const FAILED_WAIT_MS = 60_000;
+const RECENT_ASK_MS = 10 * MIN;
 const DAYS_KEPT = 64;
 
 const CELL = ['longOpened', 'longClosed', 'shortOpened', 'shortClosed'] as const;
@@ -101,30 +105,32 @@ function readBaseRow(raw: readonly unknown[]): FlowRow | null {
   return { fromAsOf, asOf, createdAt, fetchedAt, fromMark, mark, all, pnl, size };
 }
 
-/** A day file's rows, checked field by field: malformed rows are dropped, a bad file is null. */
-export function readFlowRows(raw: unknown): FlowRow[] | null {
+/** A day file's rows, checked field by field: malformed rows and pairs longer than 3 h + 1 min are dropped; a bad file is null. */
+export function readFlowRows(raw: unknown, expectedDay?: string): FlowRow[] | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const file = raw as Record<string, unknown>;
-  if (file.v !== 1 || !sameList(file.cell, CELL) || !sameList(file.pnl, PNL_IDS) || !sameList(file.size, SIZE_IDS) || !Array.isArray(file.rows)) return null;
+  if (file.v !== 1 || file.coin !== 'BTC') return null;
+  if (typeof file.day !== 'string' || !DAY_RE.test(file.day) || (expectedDay !== undefined && file.day !== expectedDay)) return null;
+  if (!sameList(file.cell, CELL) || !sameList(file.pnl, PNL_IDS) || !sameList(file.size, SIZE_IDS) || !Array.isArray(file.rows)) return null;
   const rows: FlowRow[] = [];
   for (const entry of file.rows) {
     if (!Array.isArray(entry) || entry.length !== 9) continue;
     const row = readBaseRow(entry);
-    if (row) rows.push(row);
+    if (row && row.asOf - row.fromAsOf <= MAX_PAIR_MS) rows.push(row);
   }
   return rows;
 }
 
-/** The 4-hour rollup's rows, checked field by field: malformed rows are dropped, a bad file is null. */
+/** The 4-hour rollup's rows, checked field by field: malformed rows or rows with coveredMs > span + 1 s are dropped; a bad file is null. */
 export function readFlowRollup(raw: unknown): FlowRollupRow[] | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const file = raw as Record<string, unknown>;
-  if (file.v !== 1 || file.hours !== 4 || !sameList(file.cell, CELL) || !sameList(file.pnl, PNL_IDS) || !sameList(file.size, SIZE_IDS) || !Array.isArray(file.rows)) return null;
+  if (file.v !== 1 || file.coin !== 'BTC' || file.hours !== 4 || !sameList(file.cell, CELL) || !sameList(file.pnl, PNL_IDS) || !sameList(file.size, SIZE_IDS) || !Array.isArray(file.rows)) return null;
   const rows: FlowRollupRow[] = [];
   for (const entry of file.rows) {
     if (!Array.isArray(entry) || entry.length !== 10) continue;
     const base = readBaseRow(entry), coveredMs = entry[9];
-    if (!base || !isNum(coveredMs) || coveredMs < 0) continue;
+    if (!base || !isNum(coveredMs) || coveredMs < 0 || coveredMs > base.asOf - base.fromAsOf + ROLLUP_COVER_SLACK_MS) continue;
     rows.push({ ...base, coveredMs });
   }
   return rows;
@@ -168,9 +174,9 @@ export interface UnusualBand {
   net: number;
   /** Same in coins: each row's USD over its own mark, then summed. */
   netCoin: number;
-  /** Median `|net|` over qualifying 24-hour windows of the prior 28 days, or null when fewer than 60 exist. */
+  /** Median coverage-normalised `|net| * DAY / wCovered` over qualifying 24-hour windows of the prior 28 days, or null when fewer than 60 exist. */
   usual: number | null;
-  /** `|net| / usual`, or null when `usual` is null or 0. */
+  /** `(|net| * DAY / winCoveredMs) / usual`, or null when `usual` is null or 0. */
   times: number | null;
 }
 
@@ -204,7 +210,9 @@ export function unusual(dayRows: readonly FlowRow[], rollup: readonly FlowRollup
 
   const order = flowBandOrder(split);
   const nets = new Float64Array(8), netCoins = new Float64Array(8);
+  let winCoveredMs = 0;
   for (const r of win) {
+    winCoveredMs += r.asOf - r.fromAsOf;
     const cells = split === 'pnl' ? r.pnl : r.size;
     if (!cells) continue;
     const price = r.mark;
@@ -217,6 +225,7 @@ export function unusual(dayRows: readonly FlowRow[], rollup: readonly FlowRollup
 
   // Baseline: 24-hour windows ending at each 4-hour rollup row in the 28 days before (start, end].
   // Group rollup rows by their 4-hour UTC block so irregular snapshot minutes (e.g. 03:58 vs 03:45 the next day) always sum at most six blocks (24 h), never seven.
+  // Normalise each window's net by its actual covered duration so jittered snapshot timestamps compare on equal 24-hour footing.
   const BLOCK_MS = 4 * HOUR;
   const roll = dedupeSorted(rollup).filter(r => split === 'pnl' || r.size !== null);
   const blocks = roll.map(r => Math.floor(r.asOf / BLOCK_MS));
@@ -241,7 +250,8 @@ export function unusual(dayRows: readonly FlowRow[], rollup: readonly FlowRollup
     }
     if (wCovered < UNUSUAL_MIN_COVER * DAY) continue;
     windows++;
-    for (let k = 0; k < 8; k++) samples[k]!.push(Math.abs(wNet[k]!));
+    const scale = DAY / wCovered;
+    for (let k = 0; k < 8; k++) samples[k]!.push(Math.abs(wNet[k]!) * scale);
   }
 
   if (windows < UNUSUAL_MIN_WINDOWS) {
@@ -249,9 +259,10 @@ export function unusual(dayRows: readonly FlowRow[], rollup: readonly FlowRollup
     return { status: 'no-history', asOf: end, windows, bands };
   }
 
+  const netScale = DAY / winCoveredMs;
   const bands: UnusualBand[] = order.map((b, k) => {
     const u = median(samples[k]!);
-    const times = u !== null && u > 0 ? Math.abs(nets[k]!) / u : null;
+    const times = u !== null && u > 0 ? (Math.abs(nets[k]!) * netScale) / u : null;
     return { key: b.key, net: nets[k]!, netCoin: netCoins[k]!, usual: u, times };
   });
   let lead: UnusualBand | null = null;
@@ -287,8 +298,6 @@ export interface WhoClosedResult {
   /** Actual time span covered by the summed rows. */
   from: number;
   to: number;
-  /** Whether the 4-hour rollup was used (selection wider than 3 days). */
-  wide: boolean;
   /** Top bands (up to four) with the most closed dollars, largest first. */
   top: readonly WhoClosedBand[];
   /** All eight bands in fixed display order. */
@@ -296,8 +305,9 @@ export interface WhoClosedResult {
 }
 
 /**
- * "Who closed?" for a Range selection: day rows up to 3 days, the 4-hour rollup beyond. Returns null when fewer than one row overlaps, more
- * than 20 % of the selection's ended time is uncovered, or price moved less than 0.3 % between the first row's `fromMark` and the last's `mark`.
+ * "Who closed?" for a Range selection: day rows only, up to 14 days (wider selections return null); the 4-hour rollup provides only the
+ * usual-pace baseline. A row counts when its midpoint lies inside [t0, t1]. Returns null when no rows match, more than 20 % of the
+ * selection's ended time is uncovered, or price moved less than 0.3 % between the first row's `fromMark` and the last's `mark`.
  */
 export function whoClosed(
   dayRows: readonly FlowRow[],
@@ -306,10 +316,12 @@ export function whoClosed(
   split: FlowSplit,
   now = sel.t1,
 ): WhoClosedResult | null {
-  if (!(sel.t1 > sel.t0)) return null;
-  const wide = sel.t1 - sel.t0 > FLOW_MAX_DAYS * DAY;
-  const source: readonly (FlowRow | FlowRollupRow)[] = wide ? dedupeSorted(rollup) : dedupeSorted(dayRows);
-  const picked = source.filter(r => r.asOf > sel.t0 && r.fromAsOf < sel.t1 && (split === 'pnl' || r.size !== null));
+  if (!(sel.t1 > sel.t0) || sel.t1 - sel.t0 > FLOW_MAX_DAYS * DAY) return null;
+  const source = dedupeSorted(dayRows);
+  const picked = source.filter(r => {
+    const mid = (r.fromAsOf + r.asOf) / 2;
+    return mid >= sel.t0 && mid <= sel.t1 && (split === 'pnl' || r.size !== null);
+  });
   if (!picked.length) return null;
 
   const endedEnd = Math.min(sel.t1, now), endedSpan = endedEnd - sel.t0;
@@ -317,11 +329,7 @@ export function whoClosed(
   let coveredInSel = 0, cursor = sel.t0;
   for (const r of picked) {
     const a = Math.max(r.fromAsOf, cursor), b = Math.min(r.asOf, endedEnd);
-    if (b > a) {
-      const factor = 'coveredMs' in r ? Math.min(1, r.coveredMs / (r.asOf - r.fromAsOf)) : 1;
-      coveredInSel += (b - a) * factor;
-      cursor = b;
-    }
+    if (b > a) { coveredInSel += b - a; cursor = b; }
   }
   if (coveredInSel < WHO_CLOSED_MIN_COVER * endedSpan) return null;
 
@@ -335,7 +343,7 @@ export function whoClosed(
   const closedUsd = new Float64Array(8), closedCoins = new Float64Array(8);
   let totalCoveredMs = 0, total = 0, totalCoin = 0;
   for (const r of picked) {
-    totalCoveredMs += 'coveredMs' in r ? r.coveredMs : r.asOf - r.fromAsOf;
+    totalCoveredMs += r.asOf - r.fromAsOf;
     const price = r.mark, allVal = r.all[cellIdx];
     total += allVal;
     totalCoin += allVal / price;
@@ -371,7 +379,7 @@ export function whoClosed(
   });
   const top = [...bands].filter(b => b.closed > 0).sort((a, b) => b.closed - a.closed).slice(0, 4);
   if (!top.length && !(total > 0)) return null;
-  return { side, move, total, totalCoin, from: first.fromAsOf, to: last.asOf, wide, top, bands };
+  return { side, move, total, totalCoin, from: first.fromAsOf, to: last.asOf, top, bands };
 }
 
 /* ---------------------------------------------------------------- reader -- */
@@ -387,11 +395,15 @@ const dayText = (day: number): string => new Date(day).toISOString().slice(0, 10
  */
 export class GroupFlows {
   #days = new Map<number, Held<FlowRow>>();
+  #askedAt = new Map<number, number>();
   #rollup: Held<FlowRollupRow> | null = null;
   #asking = new Set<string>();
   #refused = false;
+  #gen = 0;
   #version = 0;
   #lastCentre = 0;
+  #lastNow: number | null = null;
+  #unusualCache = new Map<FlowSplit, { version: number; minute: number; result: UnusualResult }>();
   readonly #listeners = new Set<() => void>();
 
   constructor(
@@ -400,7 +412,7 @@ export class GroupFlows {
     private levelsUrl: () => string = liqLevelsUrl,
   ) {}
 
-  /** Bumped whenever what is held changes (a file landed, read or not, or a day evicted). */
+  /** Bumped whenever what is held changes (a file landed, read or not, or access changed). Never bumped by eviction. */
   get version(): number { return this.#version; }
   /** Whether any read is currently in flight. */
   get reading(): boolean { return this.#asking.size > 0; }
@@ -411,9 +423,10 @@ export class GroupFlows {
     this.#listeners.add(listener);
     return () => { this.#listeners.delete(listener); };
   }
-  /** Called when Plus membership changes so a prior refusal does not block a fresh pass. */
+  /** Called when Plus membership changes so a prior refusal or an in-flight read under an old pass cannot block or pollute a fresh pass. */
   accessChanged(): void {
-    if (!this.#refused) return;
+    this.#gen++;
+    this.#asking.clear();
     this.#refused = false;
     this.#version++;
     this.#notify();
@@ -424,31 +437,47 @@ export class GroupFlows {
   ensureRecent(now: number, changed: () => void = () => {}): void {
     const urls = flowUrls(this.levelsUrl()), pass = this.pass(now);
     if (!urls || pass === null || this.#refused) return;
+    this.#lastNow = now;
     this.#lastCentre = now;
     this.#askRollup(urls.rollup, pass, now, changed);
     const today = Math.floor(now / DAY) * DAY;
     // Two days back covers the edge right after UTC midnight when the newest snapshot still belongs to yesterday.
     for (let day = today - 2 * DAY; day <= today; day += DAY) {
-      this.#askDay(day, urls.day(dayText(day)), pass, now, day >= today - DAY ? FRESH_EVERY_MS : Infinity, changed);
+      this.#askedAt.set(day, now);
+      const dayName = dayText(day);
+      this.#askDay(day, dayName, urls.day(dayName), pass, now, day >= today - DAY ? FRESH_EVERY_MS : Infinity, changed);
     }
-    this.#trim(this.#lastCentre);
+    this.#trim(this.#lastCentre, now);
   }
 
-  /** Ask for what a Range selection [t0, t1] needs: the 4-hour rollup always (baseline + > 3 d), and day files up to 3 days. */
+  /** Ask for what a Range selection [t0, t1] needs (up to 14 days): day files plus the 4-hour rollup for the usual-pace baseline. */
   ensureRange(t0: number, t1: number, now: number, changed: () => void = () => {}): void {
+    if (!(t1 > t0) || t1 - t0 > FLOW_MAX_DAYS * DAY) return;
     const urls = flowUrls(this.levelsUrl()), pass = this.pass(now);
     if (!urls || pass === null || this.#refused) return;
+    this.#lastNow = now;
     this.#lastCentre = (t0 + t1) / 2;
     this.#askRollup(urls.rollup, pass, now, changed);
-    if (t1 - t0 > FLOW_MAX_DAYS * DAY) return;
     const today = Math.floor(now / DAY) * DAY;
     const first = Math.floor(t0 / DAY) * DAY;
     // One day past t1 (capped at today) catches rows whose asOf fell near UTC midnight and fetchedAt landed on the next UTC day.
     const last = Math.min(Math.floor(t1 / DAY) * DAY + DAY, today);
     for (let day = first; day <= last; day += DAY) {
-      this.#askDay(day, urls.day(dayText(day)), pass, now, day >= today - DAY ? FRESH_EVERY_MS : Infinity, changed);
+      this.#askedAt.set(day, now);
+      const dayName = dayText(day);
+      this.#askDay(day, dayName, urls.day(dayName), pass, now, day >= today - DAY ? FRESH_EVERY_MS : Infinity, changed);
     }
-    this.#trim(this.#lastCentre);
+    this.#trim(this.#lastCentre, now);
+  }
+
+  /** Memoised "Unusual for this group" summary keyed by `(this.version, split, minute of now)`. */
+  unusual(now: number, split: FlowSplit): UnusualResult {
+    const minute = Math.floor(now / MIN);
+    const cached = this.#unusualCache.get(split);
+    if (cached && cached.version === this.#version && cached.minute === minute) return cached.result;
+    const result = unusual(this.recentDays(now), this.rollupRows(), now, split);
+    this.#unusualCache.set(split, { version: this.#version, minute, result });
+    return result;
   }
 
   /** Whether a recent day or the rollup failed (not 404) with no cached rows to fall back on. */
@@ -460,12 +489,13 @@ export class GroupFlows {
     return false;
   }
 
-  /** Whether any file needed for [t0, t1] failed (not 404) with no cached rows to fall back on. */
+  /** Whether any day file needed for [t0, t1] failed (not 404) with no cached rows to fall back on. */
   failedRange(t0: number, t1: number, now: number): boolean {
+    if (!(t1 > t0) || t1 - t0 > FLOW_MAX_DAYS * DAY) return false;
     const bad = <T>(held: Held<T> | null | undefined): boolean => !!held && !held.ok && !held.none && !held.rows.length;
-    if (t1 - t0 > FLOW_MAX_DAYS * DAY) return bad(this.#rollup);
     const today = Math.floor(now / DAY) * DAY;
-    for (let day = Math.floor(t0 / DAY) * DAY; day <= Math.min(t1, today); day += DAY) if (bad(this.#days.get(day))) return true;
+    const first = Math.floor(t0 / DAY) * DAY, last = Math.min(Math.floor(t1 / DAY) * DAY + DAY, today);
+    for (let day = first; day <= last; day += DAY) if (bad(this.#days.get(day))) return true;
     return false;
   }
 
@@ -477,9 +507,9 @@ export class GroupFlows {
     return false;
   }
 
-  /** Whether the source files for a Range selection [t0, t1] (days <= 3 d, rollup > 3 d) are still in flight. */
+  /** Whether the day files for a Range selection [t0, t1] (up to 14 days) are still in flight. */
   rangeSourceLoading(t0: number, t1: number, now: number): boolean {
-    if (t1 - t0 > FLOW_MAX_DAYS * DAY) return this.#asking.has('rollup');
+    if (!(t1 > t0) || t1 - t0 > FLOW_MAX_DAYS * DAY) return false;
     const today = Math.floor(now / DAY) * DAY;
     const first = Math.floor(t0 / DAY) * DAY, last = Math.min(Math.floor(t1 / DAY) * DAY + DAY, today);
     for (let day = first; day <= last; day += DAY) if (this.#asking.has(`day:${day}`)) return true;
@@ -501,8 +531,9 @@ export class GroupFlows {
     return dedupeSorted(rows);
   }
 
-  /** Held day rows around [t0, t1], deduplicated and ordered by `asOf`. */
+  /** Held day rows around [t0, t1] (up to 14 days), deduplicated and ordered by `asOf`. */
   rangeDays(t0: number, t1: number): FlowRow[] {
+    if (!(t1 > t0) || t1 - t0 > FLOW_MAX_DAYS * DAY) return [];
     const rows: FlowRow[] = [];
     for (let day = Math.floor(t0 / DAY) * DAY; day <= Math.floor(t1 / DAY) * DAY + DAY; day += DAY) {
       const held = this.#days.get(day);
@@ -516,39 +547,70 @@ export class GroupFlows {
     return this.#rollup ? dedupeSorted(this.#rollup.rows) : [];
   }
 
-  #askDay(day: number, url: string, pass: string, now: number, every: number, changed: () => void): void {
+  #askDay(day: number, dayName: string, url: string, pass: string, now: number, every: number, changed: () => void): void {
     const key = `day:${day}`, held = this.#days.get(day) ?? null;
     if (this.#asking.has(key) || (held && now - held.at < (held.ok ? every : FAILED_WAIT_MS))) return;
     this.#asking.add(key);
-    const kept = held?.rows ?? [];
-    void this.fetch(url, pass).then(answer => {
-      if (isRefusal(answer)) { this.#refused = true; return; }
-      const rows = answer.status >= 200 && answer.status < 300 ? readFlowRows(answer.body) : null;
-      this.#days.set(day, { rows: rows ?? kept, at: now, ok: rows !== null, ...(answer.status === 404 ? { none: true } : {}) });
-      this.#trim(this.#lastCentre);
-    }, () => { this.#days.set(day, { rows: kept, at: now, ok: false }); this.#trim(this.#lastCentre); }).finally(() => {
-      this.#asking.delete(key); this.#version++; changed(); this.#notify();
-    });
+    const gen = this.#gen, kept = held?.rows ?? [];
+    const finish = (apply: () => void): void => {
+      if (gen !== this.#gen) return;
+      this.#asking.delete(key);
+      if (this.pass(this.#lastNow ?? now) !== pass) return;
+      apply();
+      this.#version++; changed(); this.#notify();
+    };
+    void this.fetch(url, pass).then(
+      answer => finish(() => {
+        if (isRefusal(answer)) { this.#refused = true; return; }
+        const rows = answer.status >= 200 && answer.status < 300 ? readFlowRows(answer.body, dayName) : null;
+        this.#days.set(day, { rows: rows ?? kept, at: now, ok: rows !== null, ...(answer.status === 404 ? { none: true } : {}) });
+        this.#trim(this.#lastCentre, this.#lastNow ?? now);
+      }),
+      () => finish(() => {
+        this.#days.set(day, { rows: kept, at: now, ok: false });
+        this.#trim(this.#lastCentre, this.#lastNow ?? now);
+      }),
+    );
   }
 
   #askRollup(url: string, pass: string, now: number, changed: () => void): void {
     const key = 'rollup', held = this.#rollup;
     if (this.#asking.has(key) || (held && now - held.at < (held.ok ? ROLLUP_EVERY_MS : FAILED_WAIT_MS))) return;
     this.#asking.add(key);
-    const kept = held?.rows ?? [];
-    void this.fetch(url, pass).then(answer => {
-      if (isRefusal(answer)) { this.#refused = true; return; }
-      const rows = answer.status >= 200 && answer.status < 300 ? readFlowRollup(answer.body) : null;
-      this.#rollup = { rows: rows ?? kept, at: now, ok: rows !== null, ...(answer.status === 404 ? { none: true } : {}) };
-    }, () => { this.#rollup = { rows: kept, at: now, ok: false }; }).finally(() => {
-      this.#asking.delete(key); this.#version++; changed(); this.#notify();
-    });
+    const gen = this.#gen, kept = held?.rows ?? [];
+    const finish = (apply: () => void): void => {
+      if (gen !== this.#gen) return;
+      this.#asking.delete(key);
+      if (this.pass(this.#lastNow ?? now) !== pass) return;
+      apply();
+      this.#version++; changed(); this.#notify();
+    };
+    void this.fetch(url, pass).then(
+      answer => finish(() => {
+        if (isRefusal(answer)) { this.#refused = true; return; }
+        const rows = answer.status >= 200 && answer.status < 300 ? readFlowRollup(answer.body) : null;
+        this.#rollup = { rows: rows ?? kept, at: now, ok: rows !== null, ...(answer.status === 404 ? { none: true } : {}) };
+      }),
+      () => finish(() => { this.#rollup = { rows: kept, at: now, ok: false }; }),
+    );
   }
 
-  #trim(centre: number): void {
+  #trim(centre: number, now: number): void {
     if (this.#days.size <= DAYS_KEPT) return;
-    const far = [...this.#days.keys()].sort((a, b) => Math.abs(b - centre) - Math.abs(a - centre));
-    for (const day of far.slice(0, this.#days.size - DAYS_KEPT)) this.#days.delete(day);
-    this.#version++;
+    const evictable = [...this.#days.keys()]
+      .filter(day => {
+        if (this.#asking.has(`day:${day}`)) return false;
+        const asked = this.#askedAt.get(day);
+        return asked === undefined || now - asked >= RECENT_ASK_MS;
+      })
+      .sort((a, b) => Math.abs(b - centre) - Math.abs(a - centre));
+    const drop = Math.min(evictable.length, this.#days.size - DAYS_KEPT);
+    if (!drop) return;
+    for (let i = 0; i < drop; i++) {
+      const day = evictable[i]!;
+      this.#days.delete(day);
+      this.#askedAt.delete(day);
+    }
+    this.#unusualCache.clear();
   }
 }

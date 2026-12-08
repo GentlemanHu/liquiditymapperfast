@@ -14,7 +14,8 @@ import { t, tn } from '../i18n.ts';
 import { clock, fixedFormat, price as priceText, spanClock } from '../format.ts';
 import { hlName } from '../hl-sides.ts';
 import { amount, coinText } from '../units.ts';
-import { WHO_CLOSED_SPAN_DIFF_MS, type WhoClosedResult } from '../group-flows.ts';
+import type { WhoClosedResult } from '../group-flows.ts';
+import type { CandleRow } from '../types.ts';
 import { currentCoin } from '../coin.ts';
 import { usd as usdText } from '../format.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
@@ -272,11 +273,11 @@ export interface WhoClosedWords {
   tone: 'buy' | 'sell';
   rows: readonly WhoClosedRowWords[];
   note: string;
-  span: string | null;
+  span: string;
 }
 
 /** What the Range panel's "Who closed?" section says for a qualifying move (pure, tested in tests/app-positions-range.test.mts). */
-export function whoClosedWords(res: WhoClosedResult, sel: { t0: number; t1: number }, coins: boolean): WhoClosedWords {
+export function whoClosedWords(res: WhoClosedResult, coins: boolean): WhoClosedWords {
   const drop = res.side === 'long';
   const v = amount(coins ? res.totalCoin : res.total);
   const max = res.top[0]?.closed ?? 0;
@@ -287,13 +288,53 @@ export function whoClosedWords(res: WhoClosedResult, sel: { t0: number; t1: numb
     usual: b.times !== null ? t('{n}× usual', { n: b.times.toFixed(1) }) : '',
     bold: b.times !== null && b.times >= 2,
   }));
-  const differs = Math.abs(res.from - sel.t0) > WHO_CLOSED_SPAN_DIFF_MS || Math.abs(res.to - sel.t1) > WHO_CLOSED_SPAN_DIFF_MS;
   return {
     heading: drop ? t('Who closed in this drop') : t('Who closed in this rise'),
     total: drop ? t('{v} of longs closed', { v }) : t('{v} of shorts closed', { v }),
     tone: drop ? 'sell' : 'buy',
     rows,
     note: t('Closed by choice or by force; the files do not say which.'),
-    span: differs ? t('Covers {span}', { span: spanClock(res.from, res.to) }) : null,
+    span: t('Covers {span}', { span: spanClock(res.from, res.to) }),
   };
+}
+
+/**
+ * Absolute open-to-close return across [t0, t1) read synchronously from the chart's held candles (`tfMs` each), or null when the held
+ * candles do not cover both ends or are coarser than the selection.
+ */
+export function candleMove(t0: number, t1: number, candles: readonly CandleRow[], tfMs: number, now = Date.now()): number | null {
+  if (!(t1 > t0) || !(tfMs > 0) || t1 - t0 < tfMs || !candles.length) return null;
+  const priceAt = (at: number, preferClose: boolean): { at: number; price: number } | null => {
+    let lo = 0, hi = candles.length;
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (candles[mid]![0] <= at) lo = mid + 1; else hi = mid; }
+    let idx = lo - 1;
+    if (preferClose && idx > 0 && candles[idx]![0] === at && candles[idx - 1]![0] + tfMs === at) idx--;
+    if (idx < 0) return null;
+    const c = candles[idx]!, start = c[0], end = start + tfMs;
+    if (at < start || at > end) return null;
+    const open = c[1], close = c[4];
+    if (!(open > 0) || !(close > 0)) return null;
+    const closeAt = end > now && now >= start ? now : end;
+    if (at === start) return { at: start, price: open };
+    if (at >= closeAt) return { at: closeAt, price: close };
+    return at - start <= closeAt - at ? { at: start, price: open } : { at: closeAt, price: close };
+  };
+  const a = priceAt(t0, false), b = priceAt(t1, true);
+  if (!a || !b || b.at <= a.at) return null;
+  return Math.abs((b.price - a.price) / a.price);
+}
+
+/**
+ * Absolute open-to-close return across [t0, t1), read synchronously from the Range panel's resolved price or the chart's held candles;
+ * null when neither can read both ends of the selection.
+ */
+export function selectionPriceMove(
+  sel: { t0: number; t1: number },
+  price: { open: number; close: number } | null,
+  candles: readonly CandleRow[],
+  tfMs: number,
+  now = Date.now(),
+): number | null {
+  if (price && price.open > 0 && price.close > 0) return Math.abs((price.close - price.open) / price.open);
+  return candleMove(sel.t0, sel.t1, candles, tfMs, now);
 }
