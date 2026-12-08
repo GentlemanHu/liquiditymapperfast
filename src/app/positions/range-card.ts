@@ -169,15 +169,15 @@ export class PositionsRange implements RangeLead {
       fill.style.width = `${(row.share * 100).toFixed(2)}%`;
       const bar = el('span', { class: 'pr-wc-bar' }, fill);
       bar.setAttribute('aria-hidden', 'true');
-      const fig = el('span', { class: 'pr-wc-fig' },
+      list.append(el('div', { class: 'pr-wc-row', role: 'listitem' },
+        el('span', { class: 'pr-wc-name', textContent: row.name }), bar,
         el('span', { class: 'pr-wc-amt', textContent: row.size }),
-        ...(row.usual ? [el('span', { class: row.bold ? 'pr-wc-usual pr-wc-bold' : 'pr-wc-usual', textContent: row.usual })] : []),
-      );
-      list.append(el('div', { class: 'pr-wc-row', role: 'listitem' }, el('span', { class: 'pr-wc-name', textContent: row.name }), bar, fig));
+        el('span', { class: row.bold ? 'pr-wc-usual pr-wc-bold' : 'pr-wc-usual', textContent: row.usual }),
+      ));
     }
     this.#whoClosed.replaceChildren(el('div', { class: 'pr-wc' },
       el('h4', { textContent: words.heading }),
-      el('p', { class: `pr-wc-total ${sideCls}`, textContent: words.total }),
+      el('p', { class: `pr-wc-total ${sideCls}` }, el('span', { class: 'pr-wc-by', textContent: split === 'size' ? t('By size') : t('By profit') }), words.total),
       list,
       el('p', { class: 'pr-wc-note', textContent: words.note }),
       ...(words.span ? [el('p', { class: 'pr-wc-span', textContent: words.span })] : []),

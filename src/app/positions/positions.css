@@ -117,9 +117,10 @@
 .gf-top { margin-bottom: 6px; }
 .gf-intro { margin: 0 0 10px; }
 .gf-state { margin: 8px 0 2px; }
-.gf-list { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.gf-row { display: grid; grid-template-columns: minmax(110px, 1.05fr) minmax(110px, 1.15fr) minmax(108px, auto); align-items: center; gap: 8px; line-height: 1.35; }
-.gf-name { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gf-list { display: grid; grid-template-columns: auto minmax(110px, 1fr) auto; align-items: center; gap: 5px 10px; line-height: 1.35; font-size: 12px; font-variant-numeric: tabular-nums; }
+/* One grid for the whole list, so every bar starts on the same line whatever its row says. */
+.gf-row { display: contents; }
+.gf-name { color: var(--text); white-space: nowrap; }
 .gf-track { position: relative; display: grid; grid-template-columns: 1fr 1fr; align-items: center; height: 14px; }
 .gf-track::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); pointer-events: none; }
 .gf-half { position: relative; display: flex; align-items: center; height: 100%; }
@@ -146,16 +147,16 @@
 .pos-range .pr-wc-total { margin: 0 0 6px; font-weight: 650; }
 .pos-range .pr-wc-total.pr-wc-buy { color: color-mix(in srgb, var(--bid) 82%, var(--text)); }
 .pos-range .pr-wc-total.pr-wc-sell { color: color-mix(in srgb, var(--ask) 82%, var(--text)); }
-.pos-range .pr-wc-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
-.pos-range .pr-wc-row { display: grid; grid-template-columns: minmax(96px, 1fr) minmax(60px, 1fr) auto; align-items: center; gap: 6px; min-height: 18px; }
-.pos-range .pr-wc-name { color: var(--text); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pos-range .pr-wc-list { display: grid; grid-template-columns: auto minmax(50px, 1fr) auto auto; align-items: center; gap: 4px 8px; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.pos-range .pr-wc-row { display: contents; }
+.pos-range .pr-wc-name { color: var(--text); font-size: 11.5px; line-height: 18px; white-space: nowrap; }
 .pos-range .pr-wc-bar { display: block; height: 8px; background: color-mix(in srgb, var(--text) 10%, transparent); }
 .pos-range .pr-wc-fill { display: block; height: 100%; }
 .pos-range .pr-wc-fill.pr-wc-buy { background: var(--bid); }
 .pos-range .pr-wc-fill.pr-wc-sell { background: var(--ask); }
-.pos-range .pr-wc-fig { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 6px; white-space: nowrap; font-size: 11.5px; }
-.pos-range .pr-wc-amt { color: var(--text); }
-.pos-range .pr-wc-usual { color: var(--muted); font-size: 11px; }
+.pos-range .pr-wc-amt { color: var(--text); font-size: 11.5px; text-align: right; white-space: nowrap; }
+.pos-range .pr-wc-usual { color: var(--muted); font-size: 11px; text-align: right; white-space: nowrap; }
+.pos-range .pr-wc-by { float: right; color: var(--muted); font-size: 11px; font-weight: 400; }
 .pos-range .pr-wc-usual.pr-wc-bold { color: var(--text); font-weight: 700; }
 .pos-range .pr-wc-note, .pos-range .pr-wc-span { color: var(--muted); font-size: 11px; line-height: 1.4; }
 .pos-range .pr-wc-span { margin-top: 2px; }
