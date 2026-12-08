@@ -6,7 +6,7 @@
  * as it is printed (`splitText` with that figure).
  */
 import { INFO, type InfoLine } from './infobox.ts';
-import { t } from './i18n.ts';
+import { t, tn } from './i18n.ts';
 import { distanceText } from './panes/ladder-info.ts';
 import { onTheWay, partsBetween, partsOnTheWay, partsSaid, rowInCoins, standingSaid, type LevelsKind, type LiqParts, type LiqRow, type LiqSet, type LiqStanding } from './liq-levels.ts';
 import { countLabel, ordersAbsent, sideTitle, splitLabel, splitText, topLabel } from './liq-words.ts';
@@ -14,6 +14,24 @@ import { amount, inCoins } from './units.ts';
 
 /** An amount as the boxes write it, in the page's units: "$1.2M", or "13.2 BTC" in coins (app/units.ts). */
 export const dollars = (value: number): string => amount(value);
+
+/**
+ * Who sits at a liquidation level (one wallet holds one BTC position, so one liquidation level): one trader alone, or the largest wallet's
+ * share and the rest of the crowd. Where the largest is not known (NaN, e.g. a subtracted cohort), the count alone. Share and remainder use
+ * `basis` (the row's whole amount in the printed units); remainder is never negative.
+ */
+export function liqWalletLines(wallets: number, top: number, basis: number): InfoLine[] {
+  if (wallets === 1) return [{ label: t('Wallets'), text: t('1 wallet holds all of it') }];
+  if (wallets > 1 && Number.isFinite(top) && top > 0 && Number.isFinite(basis) && basis > 0) {
+    const pct = Math.min(100, Math.round(top / basis * 100));
+    const rest = Math.max(0, basis - top);
+    return [
+      { label: t('Largest wallet'), text: `${dollars(top)} (${pct}%)` },
+      { label: tn(wallets - 1, '{n} other wallet', '{n} other wallets'), text: dollars(rest) },
+    ];
+  }
+  return [{ label: t('Wallets'), text: String(wallets) }];
+}
 
 /**
  * The stripe's box for a row under the pointer (`HeatPane.#liquidationLines` finds the row), for each side `shown` holds: what is at that
@@ -47,8 +65,12 @@ export function stripeBoxLines(row: LiqRow, kind: LevelsKind, price: number, sta
       const split = parts && way?.side === side ? partsOnTheWay(parts, price, far) : null;
       if (split) lines.push({ text: splitText(split, usdWay), color: 'muted', wrap: true });
     }
-    lines.push({ label: countLabel(kind), text: String(row[`${side}Wallets`]) });
-    if (top > 0) lines.push({ label: topLabel(kind), text: `${dollars(top)} (${Math.round(share * 100)}%)` });
+    if (kind === 'liq') {
+      lines.push(...liqWalletLines(row[`${side}Wallets`], top, total));
+    } else {
+      lines.push({ label: countLabel(kind), text: String(row[`${side}Wallets`]) });
+      if (top > 0) lines.push({ label: topLabel(kind), text: `${dollars(top)} (${Math.round(share * 100)}%)` });
+    }
     if (!parts) lines.push({ label: splitLabel(kind), text: `${dollars(iso)} / ${dollars(total - iso)}` });
   }
   return lines;
@@ -136,8 +158,12 @@ export function probeBoxLines(f: ProbeFacts, o: { detail?: number; whose?: strin
     if (f.parts && f.level > 0) lines.push({ text: splitText(partsBetween(f.parts, f.side, f.lo, f.hi), f.level), color: 'muted', wrap: true });
   }
   if (detail > 0) return lines;
-  if (f.positions > 0) lines.push({ label: countLabel(f.kind), text: String(f.positions) });
-  if (f.top > 0 && f.level > 0) lines.push({ label: topLabel(f.kind), text: dollars(f.top) });
+  if (f.kind === 'liq') {
+    if (f.positions > 0) lines.push(...liqWalletLines(f.positions, f.top, f.level));
+  } else {
+    if (f.positions > 0) lines.push({ label: countLabel(f.kind), text: String(f.positions) });
+    if (f.top > 0 && f.level > 0) lines.push({ label: topLabel(f.kind), text: dollars(f.top) });
+  }
   lines.push({ label: t('Same distance, other side'), text: dollars(Math.max(0, f.other)), color: sells ? 'buy' : 'sell' });
   return lines;
 }

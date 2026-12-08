@@ -13,8 +13,9 @@ import { el } from '../dom.ts';
 import { t, tn } from '../i18n.ts';
 import { PLUS_NAME } from '../plus/name.ts';
 import { segmented } from '../ui.ts';
-import { price as priceText } from '../format.ts';
+import { price as priceText, timeZone } from '../format.ts';
 import { inCoins } from '../units.ts';
+import { whoClosed, type GroupFlows } from '../group-flows.ts';
 import type { RangeLine } from '../range/stats.ts';
 import type { RangeLead } from '../range/tool.ts';
 import type { RangeSelection } from '../range/selection.ts';
@@ -24,7 +25,7 @@ import type { DayPrices } from './day-price.ts';
 import type { Positions } from './positions.ts';
 import { POSITIONS_GROUPS, dotRadius, dotShown, type PositionsGroup } from './model.ts';
 import { groupChoices } from './toggle.ts';
-import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, valueOf, verdict, type HeldSum, type Picked, type PositionsSum } from './range.ts';
+import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, valueOf, verdict, whoClosedWords, type HeldSum, type Picked, type PositionsSum } from './range.ts';
 
 /** How long the largest stay lit once all are, and how long the map takes to return (in `BACK_STEPS` drawings). */
 const HOLD_MS = 1_800, BACK_MS = 350, BACK_STEPS = 5;
@@ -38,6 +39,8 @@ export class PositionsRange implements RangeLead {
   readonly root = el('section', { class: 'pos-range' });
   /** The heading, kept as it is for good (a press on it keeps the keyboard), and what is written under it. */
   readonly #body = el('div');
+  /** "Who closed?" drawn after `#body`, updated independently so it never interrupts the rail or moves controls above it. */
+  readonly #whoClosed = el('div', { class: 'pr-wc-slot' });
   readonly #groupsSeg: HTMLElement;
   #pressed = -Infinity;
   /** Another group chosen here: the panel is drawn again at once. */
@@ -45,6 +48,9 @@ export class PositionsRange implements RangeLead {
   #sum: PositionsSum | null = null;
   #sumKey = '';
   #drawn = '';
+  #wcDrawn = '';
+  #wcSelKey = '';
+  #wcHadResult = false;
   #pieces: HTMLElement[] = [];
   #railOf: Picked[] = [];
   /** The rail's soft segment, the largest's smaller ones together, where there are any. */
@@ -54,7 +60,7 @@ export class PositionsRange implements RangeLead {
   /** When a selection was made whose motion has not begun (its days or their prices still coming); 0: none waits. */
   #due = 0;
 
-  constructor(private readonly positions: Positions, private readonly prices: DayPrices) {
+  constructor(private readonly positions: Positions, private readonly prices: DayPrices, private readonly flows: GroupFlows | null = null) {
     this.#groupsSeg = segmented(groupChoices(), positions.prefs.value.group, g => {
       if (g === positions.prefs.value.group) return;
       this.#pressed = performance.now();
@@ -63,7 +69,7 @@ export class PositionsRange implements RangeLead {
       this.onChosen();
     });
     this.#groupsSeg.classList.add('plain'); this.#groupsSeg.setAttribute('role', 'group'); this.#groupsSeg.setAttribute('aria-label', t('Traders'));
-    this.root.append(el('header', {}, el('strong', { textContent: t('Trader positions') }), el('span', { class: 'plus-tag', textContent: PLUS_NAME }), this.#groupsSeg), this.#body);
+    this.root.append(el('header', {}, el('strong', { textContent: t('Trader positions') }), el('span', { class: 'plus-tag', textContent: PLUS_NAME }), this.#groupsSeg), this.#body, this.#whoClosed);
     // Anything the person does ends the motion (seen before the page's own handlers; a pointer's move does not).
     for (const type of ['pointerdown', 'keydown', 'wheel'] as const) document.addEventListener(type, () => { this.#due = 0; if (this.#playing) this.#rest(); }, { capture: true, passive: true });
   }
@@ -95,8 +101,9 @@ export class PositionsRange implements RangeLead {
     this.#due = 0; this.#rest(); this.positions.setAverages(null);
     this.#pressed = -Infinity; this.root.style.minHeight = '';
     if (!away) return;
-    this.#sum = null; this.#sumKey = this.#drawn = ''; this.#pieces = []; this.#railOf = []; this.#more = null;
+    this.#sum = null; this.#sumKey = this.#drawn = this.#wcDrawn = this.#wcSelKey = ''; this.#wcHadResult = false; this.#pieces = []; this.#railOf = []; this.#more = null;
     this.#body.replaceChildren();
+    this.#whoClosed.replaceChildren();
   }
 
   #update(sel: RangeSelection): void {
@@ -113,6 +120,7 @@ export class PositionsRange implements RangeLead {
     // The averages across a stretch of the pane, with the figures that say them.
     this.positions.setAverages(s.entries && pane ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
     // Written again only when it says something else (the figures as drawn, not the moment they were read).
+    this.#updateWhoClosed(sel);
     const drawn = JSON.stringify([key, pane, said, missing, spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length]]);
     if (drawn === this.#drawn) { this.#begin(); return; }
     this.#drawn = drawn;
@@ -120,6 +128,60 @@ export class PositionsRange implements RangeLead {
     this.#rest();
     this.#build(s, pane, said, missing);
     this.#begin();
+  }
+
+  /** "Who closed?" after the positions section: written only when changed, steady height while loading, live selections follow new snapshots. */
+  #updateWhoClosed(sel: RangeSelection): void {
+    const flows = this.flows, p = this.positions;
+    if (!flows || !p.offered || p.env.coin() !== 'BTC') {
+      if (this.#wcDrawn !== '') { this.#wcDrawn = ''; this.#wcSelKey = ''; this.#wcHadResult = false; this.#whoClosed.replaceChildren(); }
+      return;
+    }
+    const now = Date.now(), split = p.prefs.value.groupsSplit, coins = inCoins(), tz = timeZone();
+    const selKey = sel.live ? `live|${sel.t0}|${split}` : `${sel.t0}|${sel.t1}|${split}`;
+    if (selKey !== this.#wcSelKey) { this.#wcSelKey = selKey; this.#wcHadResult = false; }
+    if (!sel.draft) flows.ensureRange(sel.t0, sel.t1, now);
+    const res = whoClosed(flows.rangeDays(sel.t0, sel.t1), flows.rollupRows(), { t0: sel.t0, t1: sel.t1 }, split, now);
+    const sourceLoading = flows.rangeSourceLoading(sel.t0, sel.t1, now);
+    // Keep a placeholder of the same height while files first load (and while a valid move awaits the 4-hour rollup's first baseline).
+    const loading = !this.#wcHadResult && (sourceLoading || (res !== null && flows.rollupFirstLoading()));
+    if (loading) {
+      if (this.#wcDrawn === 'loading') return;
+      this.#wcDrawn = 'loading';
+      this.#whoClosed.replaceChildren(el('div', { class: 'pr-wc pr-wc-loading', role: 'status' }, el('p', { class: 'pr-wc-note', textContent: t('Loading…') })));
+      return;
+    }
+    if (!res) {
+      if (this.#wcDrawn === '') return;
+      this.#wcDrawn = '';
+      this.#whoClosed.replaceChildren();
+      return;
+    }
+    this.#wcHadResult = true;
+    const words = whoClosedWords(res, { t0: sel.t0, t1: sel.t1 }, coins);
+    const sig = JSON.stringify([split, coins, tz, words]);
+    if (sig === this.#wcDrawn) return;
+    this.#wcDrawn = sig;
+    const sideCls = words.tone === 'buy' ? 'pr-wc-buy' : 'pr-wc-sell';
+    const list = el('div', { class: 'pr-wc-list', role: 'list' });
+    for (const row of words.rows) {
+      const fill = el('i', { class: `pr-wc-fill ${sideCls}` });
+      fill.style.width = `${(row.share * 100).toFixed(2)}%`;
+      const bar = el('span', { class: 'pr-wc-bar' }, fill);
+      bar.setAttribute('aria-hidden', 'true');
+      const fig = el('span', { class: 'pr-wc-fig' },
+        el('span', { class: 'pr-wc-amt', textContent: row.size }),
+        ...(row.usual ? [el('span', { class: row.bold ? 'pr-wc-usual pr-wc-bold' : 'pr-wc-usual', textContent: row.usual })] : []),
+      );
+      list.append(el('div', { class: 'pr-wc-row', role: 'listitem' }, el('span', { class: 'pr-wc-name', textContent: row.name }), bar, fig));
+    }
+    this.#whoClosed.replaceChildren(el('div', { class: 'pr-wc' },
+      el('h4', { textContent: words.heading }),
+      el('p', { class: `pr-wc-total ${sideCls}`, textContent: words.total }),
+      list,
+      el('p', { class: 'pr-wc-note', textContent: words.note }),
+      ...(words.span ? [el('p', { class: 'pr-wc-span', textContent: words.span })] : []),
+    ));
   }
   /** The motion a selection waits for, once its days are in and their prices too (or have been waited for long enough). */
   #begin(): void {

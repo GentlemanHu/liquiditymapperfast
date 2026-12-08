@@ -42,6 +42,8 @@ import { SizeHistoryPane } from './panes/size-history-pane.ts';
 import { LiqPane } from './panes/liq-pane.ts';
 import { setTourDemo } from './tour/demo.ts';
 import { liqLevelsUrl } from './liq-url.ts';
+import { linkedWebFetch } from './liq-history.ts';
+import { GroupFlows } from './group-flows.ts';
 import { DeltaPane, deltaHeldKey } from './panes/delta-pane.ts';
 import { NlnsSource } from './delta/nlns-source.ts';
 import { LsPane, lsIds } from './panes/ls-pane.ts';
@@ -250,6 +252,8 @@ async function main(): Promise<void> {
     new PositionsPrefs(),
     new PositionsSource({ pass: now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, urls: () => positionsUrls(liqLevelsUrl()), refused: pass => { plus().refused(pass); } }),
   ) : null;
+  // Shared group-flows reader for "Unusual for this group" and Range "Who closed?" (Plus, BTC only, asked only when open).
+  const groupFlows = positions ? new GroupFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl) : null;
   const positionsToggle = positions ? createPositionsToggle(positions, () => positionsStatus(positions)) : null;
   if (positions && positionsToggle) {
     toolbar.placePositions(positionsToggle.root);
@@ -360,14 +364,15 @@ async function main(): Promise<void> {
   // The positions' pane; its close switches the layer off, as the Chart deck's button does. It joins the layout after the first `layout()`
   // (below), out of sight until then.
   if (positions) {
-    const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions);
+    const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions, groupFlows);
     pane.root.hidden = true;
     const closeOthers = arrange.onClose;
     arrange.onClose = id => { if (id === 'positions') positions.prefs.set({ on: false }); else closeOthers(id); };
     positions.source.listen(() => { heat.invalidate(); pane.invalidate(); });
+    groupFlows?.subscribe(() => { pane.invalidate(); pane.syncGroups(); });
     positions.listen(() => { heat.invalidate(); });
     positions.prefs.subscribe(() => { layout(); heat.invalidate(); pane.invalidate(); });
-    plus().subscribe(() => { positionsToggle?.sync(); heat.invalidate(); pane.invalidate(); });
+    plus().subscribe(() => { groupFlows?.accessChanged(); positionsToggle?.sync(); heat.invalidate(); pane.invalidate(); });
     onLayoutMode(() => { positionsToggle?.sync(); });
   }
   /**
@@ -477,11 +482,11 @@ async function main(): Promise<void> {
   if (positions && positionsPane) {
     const pane = positionsPane, prices = new DayPrices(() => priceTarget(currentCoin(), store.state.marketId, 'perp')?.id ?? '',
       (id, from, to) => hub.source.priceHistory ? hub.source.priceHistory(id, '1h', from, to).then(a => a.candles) : Promise.resolve([]), () => range.refreshHeld());
-    const card = new PositionsRange(positions, prices);
+    const card = new PositionsRange(positions, prices, groupFlows);
     pane.useRange(range); range.lead = card; card.onChosen = () => range.redraw();
     range.useProvider({ pane: 'positions', title: () => t('+PnL positions'), shown: () => positions.shown, barMs: () => BLOCK_MS, lines: sel => card.paneLines(sel) });
     const again = (): void => range.refreshHeld();
-    positions.source.listen(again); positions.prefs.subscribe(again); plus().subscribe(again);
+    positions.source.listen(again); positions.prefs.subscribe(again); plus().subscribe(again); groupFlows?.subscribe(again);
   }
   // A drag in the Delta pane sums up its own candles (range/delta-lines.ts): what it drew, in its own terms.
   const deltaSummary = new DeltaRangeSummary();
@@ -892,10 +897,10 @@ async function main(): Promise<void> {
     if (changed.has('show') && state.show.sizes !== sizesOn) { sizesOn = state.show.sizes; if (sizesOn && isPhone()) dock.show('map'); }
     if (changed.has('keepAwake')) wake.set(state.keepAwake);
     // Every time on the page is written from the one setting: say it changed, and have what shows times draw again.
-    if (changed.has('timeZone')) { setTimeZone(state.timeZone); heat.invalidate(); lower(); cvd.invalidate(); showStatus(); }
+    if (changed.has('timeZone')) { setTimeZone(state.timeZone); heat.invalidate(); lower(); cvd.invalidate(); positionsPane?.syncGroups(); range.refreshHeld(); showStatus(); }
     // Every size on the page is written in the one setting's units (units.ts): say they changed, and have whatever writes sizes draw again
     // (the map asks for its raster in the new units; the Range reads what it holds again).
-    if (changed.has('units')) { setUnits(state.units); hub.flow.setCoins(state.units === 'coin'); heat.invalidate(); ladder.invalidate(); lower(); cvd.invalidate(); cvd.trades.redraw(); candle.invalidate(); liq.invalidate(); range.refreshHeld(); toolbar.refreshOpenPanel(); }
+    if (changed.has('units')) { setUnits(state.units); hub.flow.setCoins(state.units === 'coin'); heat.invalidate(); ladder.invalidate(); lower(); cvd.invalidate(); cvd.trades.redraw(); candle.invalidate(); liq.invalidate(); positionsPane?.syncGroups(); range.refreshHeld(); toolbar.refreshOpenPanel(); }
     if (changed.has('theme')) { glass.setPalette(applyTheme(state.theme)); for (const p of themedAll()) p.setPalette(state.theme); }
     if (changed.has('material')) { applyMaterial(); hub.setTape(tapeWanted()); }
     // The page's glass draws its next frame with the new strength; the Tape's reads it with each frame it draws.

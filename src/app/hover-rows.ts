@@ -14,6 +14,7 @@ import type { LevelsFrame } from './wire.ts';
 import { venueLabel } from './venues.ts';
 import type { LevelsKind } from './liq-levels.ts';
 import { countLabel, sideTitle, splitText, topLabel } from './liq-words.ts';
+import { liqWalletLines } from './liq-box.ts';
 import { BALANCED_RATIO, ratioWords } from './mirror.ts';
 
 /** An amount as the boxes write it: "$1.2M", or "13.2 BTC" in coins. */
@@ -220,8 +221,12 @@ export function liqCardLines(f: LiqCard): InfoLine[] {
   const lines: InfoLine[] = [{ text: title + span, runs: [{ text: title, color, bold: true }, { text: span, bold: true }] },
     { label: t('At this level'), text: taken ? t('{left} of {total}', { left: dollars(f.level), total: dollars(f.total) }) : dollars(f.level), bold: true }];
   if (f.split && f.level > 0) lines.push({ text: splitText(f.split, f.level), color: 'muted', wrap: true });
-  if (f.positions > 0) lines.push({ label: countLabel(f.kind), text: String(f.positions) });
-  if (f.top > 0 && f.total > 0) lines.push({ label: topLabel(f.kind), text: dollars(f.top) });
+  if (f.kind === 'liq') {
+    if (f.positions > 0) lines.push(...liqWalletLines(f.positions, f.top, f.total));
+  } else {
+    if (f.positions > 0) lines.push({ label: countLabel(f.kind), text: String(f.positions) });
+    if (f.top > 0 && f.total > 0) lines.push({ label: topLabel(f.kind), text: dollars(f.top) });
+  }
   // Whose orders the band's two sides are: take profits keep the shorts' below the price (the arrays' long side) and the longs' above (Sol,
   // review 2026-11-20: the ratio of a take-profit band read them the wrong way round).
   const takes = f.kind === 'takes', longs = takes ? f.above : f.below, shorts = takes ? f.below : f.above;

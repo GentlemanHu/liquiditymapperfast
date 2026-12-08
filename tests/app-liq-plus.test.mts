@@ -12,7 +12,8 @@ import { holdPanelControl, releaseLiqLevelPanel } from '../src/app/liq-panel.ts'
 import { Store, initialState, readSettings } from '../src/app/store.ts';
 import { carriedSettings } from '../src/app/layouts/layouts.ts';
 import { columnNotes, liqNote, liqWhy, ordersAbsent, readFailed, splitAmounts, splitNotes, splitText, takesLeftOut } from '../src/app/liq-words.ts';
-import { dollars, mirrorSplits, probeBoxLines, probeColumnsLines, readingTexts, stripeBoxLines, takesWithShare } from '../src/app/liq-box.ts';
+import { dollars, liqWalletLines, mirrorSplits, probeBoxLines, probeColumnsLines, readingTexts, stripeBoxLines, takesWithShare } from '../src/app/liq-box.ts';
+import { setUnits } from '../src/app/units.ts';
 import { usd } from '../src/app/format.ts';
 import { DepthRangeSummary, depthHeldKey, type DepthPaneHeld } from '../src/app/range/depth-lines.ts';
 import { LiqPane } from '../src/app/panes/liq-pane.ts';
@@ -703,15 +704,71 @@ test('the stripe\'s box and the phone\'s finger write every amount in dollars', 
   // Liquidations alone (no parts): the level, the way there, the largest and the two parts, each with its "$".
   const plain = stripeBoxLines(row, 'liq', 100, src.standing(), null, side => row[side + 'Left' as 'longLeft'] > 0);
   for (const label of ['At this level', 'If price gets here']) assert.match(lineAfter(plain, label).figure.text, /^\$\d/, label);
-  assert.match(plain.find(l => l.label === 'Largest position')!.text, /^\$\d[\d.]*[KMB]? \(\d+%\)$/);
+  assert.match(plain.find(l => l.label === 'Largest wallet')!.text, /^\$\d[\d.]*[KMB]? \(\d+%\)$/);
+  assert.match(plain.find(l => l.label === '3 other wallets')!.text, /^\$\d/);
   assert.match(plain.find(l => l.label === 'Isolated / cross margin')!.text, /^\$\S+ \/ \$\S+$/);
   // A level partly gone: both of its amounts in dollars.
   const part: LiqRow = { ...row, longLeft: row.long * 0.5 };
   assert.match(lineAfter(stripeBoxLines(part, 'liq', 100, src.standing(), null, () => true), 'At this level').figure.text, /^\$\S+ of \$\S+$/);
   // The phone's finger.
   const probe = probeBoxLines({ kind: 'liq', side: 'long', at: 85, price: 100, way: 2_080_000, other: 300_000, level: 1_040_000, lo: 80, hi: 90, positions: 2, top: 900_000, parts: null });
-  for (const label of ['If price gets here', 'At this level', 'Largest position', 'Same distance, other side']) assert.match(probe.find(l => l.label === label)!.text, /^\$\d/, label);
+  for (const label of ['If price gets here', 'At this level', 'Largest wallet', '1 other wallet', 'Same distance, other side']) assert.match(probe.find(l => l.label === label)!.text, /^\$\d/, label);
   assert.equal(dollars(1_040_000), '$1M');
+});
+
+test('liquidation level pop-ups show one trader vs a crowd, in dollars or coins, on a taken level, and leave stops/takes/both alone', () => {
+  const mkRow = (over: Partial<LiqRow>): LiqRow => ({
+    p0: 80, p1: 90, long: 5_000_000, longIso: 2_000_000, longWallets: 5, longTop: 3_600_000, longOne: false,
+    longFirst: NaN, longGone: NaN, longLeft: 5_000_000,
+    short: 0, shortIso: 0, shortWallets: 0, shortTop: 0, shortOne: false, shortFirst: NaN, shortGone: NaN, shortLeft: 0,
+    ...over,
+  });
+  // One wallet alone.
+  const one = stripeBoxLines(mkRow({ longWallets: 1, longTop: 5_000_000 }), 'liq', 100, null, null, side => side === 'long');
+  assert.equal(lineAfter(one, 'Wallets').figure.text, '1 wallet holds all of it');
+  assert.equal(one.find(l => l.label === 'Largest wallet'), undefined);
+  // Two wallets (singular "other wallet") and several wallets (plural).
+  const two = stripeBoxLines(mkRow({ longWallets: 2 }), 'liq', 100, null, null, side => side === 'long');
+  assert.equal(lineAfter(two, 'Largest wallet').figure.text, '$3.6M (72%)');
+  assert.equal(lineAfter(two, '1 other wallet').figure.text, '$1.4M');
+  const five = stripeBoxLines(mkRow({ longWallets: 5 }), 'liq', 100, null, null, side => side === 'long');
+  assert.equal(lineAfter(five, 'Largest wallet').figure.text, '$3.6M (72%)');
+  assert.equal(lineAfter(five, '4 other wallets').figure.text, '$1.4M');
+  // Largest unknown (NaN): wallet count alone.
+  const unknown = stripeBoxLines(mkRow({ longWallets: 5, longTop: NaN }), 'liq', 100, null, null, side => side === 'long');
+  assert.equal(lineAfter(unknown, 'Wallets').figure.text, '5');
+  assert.equal(unknown.find(l => l.label === 'Largest wallet'), undefined);
+  // A level partly taken by price: share and remainder are of the whole total, not what still stands.
+  const taken = stripeBoxLines(mkRow({ longWallets: 2, longLeft: 1_000_000 }), 'liq', 100, null, null, side => side === 'long');
+  assert.equal(lineAfter(taken, 'At this level').figure.text, '$1M of $5M');
+  assert.equal(lineAfter(taken, 'Largest wallet').figure.text, '$3.6M (72%)');
+  assert.equal(lineAfter(taken, '1 other wallet').figure.text, '$1.4M');
+  // In coin mode: share and remainder use the printed coin units.
+  setUnits('coin');
+  try {
+    const coinRow = mkRow({ long: 50, longLeft: 50, longIso: 20, longWallets: 2, longTop: 36 });
+    const inCoin = stripeBoxLines(mkRow({ longWallets: 2 }), 'liq', 100, null, null, side => side === 'long', null, coinRow);
+    assert.equal(lineAfter(inCoin, 'Largest wallet').figure.text, '36 BTC (72%)');
+    assert.equal(lineAfter(inCoin, '1 other wallet').figure.text, '14 BTC');
+  } finally { setUnits('usd'); }
+  // Phone finger probe: one wallet, two wallets, unknown top, remainder never negative if top exceeds standing level.
+  const base = { kind: 'liq' as const, side: 'long' as const, at: 85, price: 100, way: 10_000_000, other: 2_000_000, level: 5_000_000, lo: 80, hi: 90, positions: 2, top: 3_600_000, parts: null };
+  assert.equal(lineAfter(probeBoxLines({ ...base, positions: 1, top: 5_000_000 }), 'Wallets').figure.text, '1 wallet holds all of it');
+  assert.equal(lineAfter(probeBoxLines(base), 'Largest wallet').figure.text, '$3.6M (72%)');
+  assert.equal(lineAfter(probeBoxLines(base), '1 other wallet').figure.text, '$1.4M');
+  assert.equal(lineAfter(probeBoxLines({ ...base, positions: 4, top: NaN }), 'Wallets').figure.text, '4');
+  assert.deepEqual(liqWalletLines(3, 6_000_000, 5_000_000), [{ label: 'Largest wallet', text: '$6M (100%)' }, { label: '2 other wallets', text: '$0' }]);
+  // Stops, take profits and Liq + stops stay unchanged.
+  const stops = stripeBoxLines(mkRow({ longWallets: 2 }), 'stops', 100, null, null, side => side === 'long');
+  assert.equal(lineAfter(stops, 'Orders').figure.text, '2');
+  assert.equal(lineAfter(stops, 'Largest order').figure.text, '$3.6M (72%)');
+  assert.equal(stops.find(l => l.label === 'Largest wallet'), undefined);
+  const probeStops = probeBoxLines({ ...base, kind: 'stops' });
+  assert.equal(lineAfter(probeStops, 'Orders').figure.text, '2');
+  assert.equal(lineAfter(probeStops, 'Largest order').figure.text, '$3.6M');
+  const both = stripeBoxLines(mkRow({ longWallets: 2 }), 'both', 100, null, null, side => side === 'long');
+  assert.equal(lineAfter(both, 'Positions and orders').figure.text, '2');
+  assert.equal(lineAfter(both, 'Largest position or order').figure.text, '$3.6M (72%)');
 });
 
 test('under each total of Liq + stops, its parts add up to the figure the line above says, as printed: stripe, column, Mirror, phone', async () => {
@@ -861,7 +918,11 @@ test('the stripe\'s box follows the order family both ways: what it says at a le
     assert.equal(lineAfter(box, 'If price gets here').figure.text, dollars(amount));
     const liq = stripeBoxLines(rowAt(levels.rows, 95), 'liq', 100, s.src.standing(), null, side => side === 'long');
     assert.equal(lineAfter(liq, 'At this level').figure.text, dollars(amount), `${group}: the liquidation level`);
-    assert.equal(lineAfter(liq, 'Positions').figure.text, String(count));
+    if (count === 1) assert.equal(lineAfter(liq, 'Wallets').figure.text, '1 wallet holds all of it');
+    else {
+      assert.equal(lineAfter(liq, 'Largest wallet').figure.text, `${dollars(amount)} (100%)`);
+      assert.equal(lineAfter(liq, `${count - 1} other wallets`).figure.text, '$0');
+    }
   }
 });
 

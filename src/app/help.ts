@@ -219,7 +219,7 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
         text: [t('When a trader adds to a position, its average entry price moves. The dot moves up or down with it, but stays at the time the position was opened.'),
           t('So in a fall, some dots hang below the candles: longs that bought more lower, and shorts that sold more lower. In a rise, they float above.')] },
       { id: 'which', title: t('Which positions are shown?'), text: [t('Those still open at the end of each UTC day (today: at the latest snapshot). They show past entries, not where price will go.')] },
-      { id: 'pane', title: t('The pane under the chart'), text: [t('It counts positions per 6 hours, longs up and shorts down. Hover a block in the pane to light its dots on the chart.'), t('Its table gives each side\'s numbers. Point at Longs or Shorts in it to light that side alone.')] },
+      { id: 'pane', title: t('The pane under the chart'), text: [t('It counts positions per 6 hours, longs up and shorts down. Hover a block in the pane to light its dots on the chart.'), t('Its table gives each side\'s numbers. Point at Longs or Shorts in it to light that side alone.'), t('Groups compares each trader group\'s net buying or selling in the last 24 hours against its own usual day.')] },
       { id: 'range', title: t('To sum up a stretch'), text: [t('Press Select and drag over the chart or the pane. A panel compares the longs and shorts there and lights the largest positions.')] },
     ],
   },

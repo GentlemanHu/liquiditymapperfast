@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { entryWords, groupWords, heldWords, inSpan, largestWords, pctOf, positionsSum, railBeats, railOf, spanWords, verdict, type PositionsSum, type RangeSpan } from '../src/app/positions/range.ts';
+import { entryWords, groupWords, heldWords, inSpan, largestWords, pctOf, positionsSum, railBeats, railOf, spanWords, verdict, whoClosedWords, type PositionsSum, type RangeSpan } from '../src/app/positions/range.ts';
+import { setUnits } from '../src/app/units.ts';
+import type { WhoClosedResult } from '../src/app/group-flows.ts';
 import { DayPrices } from '../src/app/positions/day-price.ts';
 import { placeDots, placePicked, type BlockBar, type PositionsGroup } from '../src/app/positions/model.ts';
 import type { PositionsDots } from '../src/app/positions/format.ts';
@@ -153,4 +155,41 @@ test('the largest lit are placed one by one, as the map places them', () => {
   const d = day(0, [[1, 100, 10, 1, 1], [2, 105, 20, -1, 2]]), m = { t0: D0, t1: D0 + DAY, p0: 90, p1: 110, pw: 240, ph: 100 };
   const one = placePicked([{ dots: d, i: 1 }], m, 0), all = placeDots([d], m, { margin: 0, group: 'all', only: (_d, i) => i === 1 });
   assert.deepEqual([one.n, one.x[0], one.y[0], one.r[0], one.side[0]], [1, all.x[0], all.y[0], all.r[0], all.side[0]]);
+});
+
+test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unknown, and notes span only past 10 minutes', () => {
+  const mk = (over: Partial<WhoClosedResult> = {}): WhoClosedResult => ({
+    side: 'long', move: -0.015, total: 78_000_000, totalCoin: 780, from: D0, to: D0 + 4 * HOUR, wide: false,
+    top: [
+      { key: 'pnl8', closed: 35_000_000, closedCoin: 350, pace: 8_750_000, usualPace: 2_083_333, times: 4.2 },
+      { key: 'pnl9', closed: 17_500_000, closedCoin: 175, pace: 4_375_000, usualPace: 3_000_000, times: 1.46 },
+      { key: 'pnl12', closed: 10_000_000, closedCoin: 100, pace: 2_500_000, usualPace: null, times: null },
+    ],
+    bands: [],
+    ...over,
+  });
+  const drop = whoClosedWords(mk(), { t0: D0, t1: D0 + 4 * HOUR }, false);
+  assert.equal(drop.heading, 'Who closed in this drop');
+  assert.equal(drop.total, '$78M of longs closed');
+  assert.equal(drop.tone, 'sell');
+  assert.equal(drop.span, null);
+  assert.equal(drop.note, 'Closed by choice or by force; the files do not say which.');
+  assert.deepEqual(drop.rows.map(r => [r.share, r.size, r.usual, r.bold]), [
+    [1, '$35M', '4.2× usual', true],
+    [0.5, '$17.5M', '1.5× usual', false],
+    [10 / 35, '$10M', '', false],
+  ]);
+
+  const rise = whoClosedWords(mk({ side: 'short', move: 0.012, from: D0 - 15 * 60_000 }), { t0: D0, t1: D0 + 4 * HOUR }, false);
+  assert.equal(rise.heading, 'Who closed in this rise');
+  assert.equal(rise.total, '$78M of shorts closed');
+  assert.equal(rise.tone, 'buy');
+  assert.ok(rise.span !== null && rise.span.startsWith('Covers '));
+
+  setUnits('coin');
+  try {
+    const inCoin = whoClosedWords(mk(), { t0: D0, t1: D0 + 4 * HOUR }, true);
+    assert.equal(inCoin.total, '780 BTC of longs closed');
+    assert.equal(inCoin.rows[0]!.size, '350 BTC');
+  } finally { setUnits('usd'); }
 });

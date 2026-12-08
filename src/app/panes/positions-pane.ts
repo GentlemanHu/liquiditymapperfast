@@ -13,8 +13,10 @@ import { wrapText } from '../text-fit.ts';
 import { DAY_MS, dayText } from '../positions/format.ts';
 import { UNLABELLED_SAID, blockAt, countScale, entryHistogram, leadOf, shownEnd, type BlockBar, type PositionsGroup } from '../positions/model.ts';
 import { PositionsInspector, blockCard, blockLines, blockTable, blockTime, countText } from '../positions/inspector.ts';
+import { GroupsPanel, groupsButtonText } from '../positions/groups-panel.ts';
 import { groupChoices } from '../positions/toggle.ts';
 import type { Positions } from '../positions/positions.ts';
+import { unusual, type GroupFlows } from '../group-flows.ts';
 import { TimePane, setText } from './lower-panes.ts';
 import { PaneTable, type TablePlace } from './pane-table.ts';
 import { AXIS_W, leftGutter, type HeatPane } from './heat-pane.ts';
@@ -56,6 +58,8 @@ export class PositionsPane extends TimePane {
   readonly #legend = el('span', { class: 'readout pos-legend' });
   readonly #seg = el('span', { class: 'pos-groups' });
   readonly #plusLink = el('button', { type: 'button', class: 'pos-plus-link', textContent: t('See what Plus adds'), hidden: true });
+  readonly #groupsBtn = el('button', { type: 'button', class: 'pos-groups-btn', textContent: t('Groups'), hidden: true });
+  readonly #groupsPanel: GroupsPanel | null;
   #group: PositionsGroup | null = null;
   /** The blocks of the days last painted: the one list the hover's hit test and the click's both read. */
   #bars: BlockBar[] = [];
@@ -64,16 +68,18 @@ export class PositionsPane extends TimePane {
   /** The block the pointer rests on from a drag just made: not lit until it leaves it. */
   #quiet: number | null = null;
 
-  constructor(host: HTMLElement, store: Store, view: View, private readonly heat: HeatPane, private readonly positions: Positions) {
+  constructor(host: HTMLElement, store: Store, view: View, private readonly heat: HeatPane, private readonly positions: Positions, private readonly groupFlows: GroupFlows | null = null) {
     super(host, store, view, 'positions');
+    this.#groupsPanel = groupFlows ? new GroupsPanel(positions, groupFlows) : null;
     setTip(this.#title, t('Per 6-hour UTC block: the outline counts the positions first seen open in the block, the fill those still open when the day ended (today: at the latest snapshot), longs up and shorts down. Hover a block to light its positions on the chart.'));
     this.#plusLink.addEventListener('click', () => { togglePlus(this.#plusLink); });
+    this.#groupsBtn.addEventListener('click', () => { this.#groupsPanel?.toggle(this.#groupsBtn); });
     // The "?" after the title, as every pane has it; the legend gives way first (its own style), the choice and the "?" stay.
     const table = el('label', { class: 'ctl', tip: t('The block\'s figures in a table on the pane: the positions seen open, those still open and the share still open (Held). Point at Longs or Shorts to light that side.') }, this.#tableBox, t('Table'));
     this.#tableBox.checked = positions.prefs.value.table;
     this.#tableBox.onchange = () => { positions.prefs.set({ table: this.#tableBox.checked }); };
-    this.head.append(this.#title, helpButton('positions'), this.#seg, this.#legend, this.#plusLink, table);
-    addTune(this.head, [table], t('+PnL positions'), { fold: true });
+    this.head.append(this.#title, helpButton('positions'), this.#seg, this.#legend, this.#plusLink, this.#groupsBtn, table);
+    addTune(this.head, [this.#groupsBtn, table], t('+PnL positions'), { fold: true });
     this.#inspector.onClose = () => { this.#pin(null); };
     // Other traders, or the layer switched: the block pinned goes; the Table switch leaves it.
     let shown = `${positions.prefs.value.on}|${positions.prefs.value.group}`;
@@ -113,7 +119,9 @@ export class PositionsPane extends TimePane {
   #pin(start: number | null): void { this.#pinned = start; this.invalidate(); }
 
   /** Let go of the inspector and the lit block (the pane is hidden, or covered by a maximized one). */
-  protected override undrawn(): void { this.#table.clear(); this.#table.release(); this.#card.hide(); this.#inspector.hide(); this.positions.setActive(null); }
+  protected override undrawn(): void { this.#table.clear(); this.#table.release(); this.#card.hide(); this.#inspector.hide(); this.#groupsPanel?.close(); this.positions.setActive(null); }
+  /** Redraw the open Groups panel when data, units or clock change. */
+  syncGroups(): void { this.#groupsPanel?.sync(); }
   protected override pinChanged(): void { this.#table.release(); }
   /** A finger on Longs or Shorts lights that side until a tap elsewhere, as pointing at it does. */
   protected override claimTap(p: { x: number; y: number }): boolean {
@@ -163,6 +171,7 @@ export class PositionsPane extends TimePane {
     this.#bars = [];
     const noLink = pos.absent !== 'locked' && pos.source.load() !== 'refused';
     if (this.#plusLink.hidden !== noLink) this.#plusLink.hidden = noLink;
+    this.#syncGroupsButton();
     const absent = pos.absent;
     if (absent || !pos.shown) {
       this.#legendOf(false);
@@ -306,6 +315,19 @@ export class PositionsPane extends TimePane {
     return this.#table.draw(ctx, p, { w: this.w, h: this.h, plotW: this.plotW, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hv }, {
       heads, rows, minCols: 4, plateMin: 4, cardCols: 4, focus: -1, foot, briefRoom: true, restKey: `${this.store.state.marketId}|${prefs.group}`, ...blockLines(read),
     });
+  }
+
+  /** Show the Groups button to Plus members on BTC, refresh its unusual badge, and keep an open panel in sync. */
+  #syncGroupsButton(): void {
+    const pos = this.positions, flows = this.groupFlows;
+    const show = flows !== null && pos.offered && pos.env.coin() === 'BTC';
+    if (this.#groupsBtn.hidden === show) this.#groupsBtn.hidden = !show;
+    if (!show) { this.#groupsPanel?.close(); return; }
+    const now = Date.now();
+    if (pos.drawn || this.#groupsPanel?.open) flows.ensureRecent(now, () => { this.invalidate(); this.#groupsPanel?.sync(); });
+    const res = unusual(flows.recentDays(now), flows.rollupRows(), now, pos.prefs.value.groupsSplit);
+    setText(this.#groupsBtn, groupsButtonText(res));
+    this.#groupsPanel?.sync();
   }
 
   /**

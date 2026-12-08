@@ -165,18 +165,18 @@ function memory(initial: string | null = null): Pick<Storage, 'getItem' | 'setIt
 }
 
 test('the setting: off and the +PnL traders by default, anything malformed read as that, written only on a change', () => {
-  assert.deepEqual(readPositionsSettings(null), { on: false, group: 'profitable', table: true });
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing"}'), { on: true, group: 'losing', table: true }, 'kept before there was a table: shown');
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing","table":false}'), { on: true, group: 'losing', table: false });
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":"yes","group":"whales"}'), { on: false, group: 'profitable', table: true });
-  assert.deepEqual(readPositionsSettings('{"v":2,"on":true}'), { on: false, group: 'profitable', table: true });
-  assert.deepEqual(readPositionsSettings('not json'), { on: false, group: 'profitable', table: true });
+  assert.deepEqual(readPositionsSettings(null), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl' });
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing"}'), { on: true, group: 'losing', table: true, groupsSplit: 'pnl' }, 'kept before there was a table: shown');
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing","table":false,"groupsSplit":"size"}'), { on: true, group: 'losing', table: false, groupsSplit: 'size' });
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":"yes","group":"whales","groupsSplit":"other"}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl' });
+  assert.deepEqual(readPositionsSettings('{"v":2,"on":true}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl' });
+  assert.deepEqual(readPositionsSettings('not json'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl' });
   const kept = memory(), prefs = new PositionsPrefs(kept);
   let told = 0; prefs.subscribe(() => { told++; });
   assert.equal(kept.data.size, 0, 'nothing written by reading');
   prefs.set({ on: false }); assert.equal(kept.data.size, 0, 'nor by a change that changes nothing'); assert.equal(told, 0);
-  prefs.set({ on: true, group: 'all' });
-  assert.deepEqual(JSON.parse(kept.data.get(POSITIONS_STORE)!), { v: 1, on: true, group: 'all', table: true }); assert.equal(told, 1);
+  prefs.set({ on: true, group: 'all', groupsSplit: 'size' });
+  assert.deepEqual(JSON.parse(kept.data.get(POSITIONS_STORE)!), { v: 1, on: true, group: 'all', table: true, groupsSplit: 'size' }); assert.equal(told, 1);
 });
 
 test('the Chart deck\'s button: the Plus mark and no lamp below level 10; a member\'s press switches the layer and lights the lamp', () => {

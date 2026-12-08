@@ -2,7 +2,8 @@
 
 /* The button's marks: New beside the name, or the Plus mark below Plus's level. */
 .pos-btn .plus-tag { margin-left: 5px; }
-.pos-btn .plus-tag[hidden], .pane.positions .pos-plus-link[hidden] { display: none; }
+.pos-btn .plus-tag[hidden], .pane.positions .pos-plus-link[hidden], .pane.positions .pos-groups-btn[hidden] { display: none; }
+.pane.positions .pos-groups-btn { color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pos-btn .pos-new { text-transform: uppercase; letter-spacing: .04em; }
 .pos-see { margin-top: 6px; }
 /* The panel's question, a quiet link to its answer in the help; away while the help shows it. */
@@ -111,3 +112,50 @@
 .pos-range .pr-close { position: absolute; left: 52px; right: 0; top: var(--y); border-top: 1px dashed var(--text); pointer-events: none; }
 .pos-range .pr-close span { position: absolute; right: 0; bottom: 1px; padding: 0 3px; background: var(--panel); font-size: 10.5px; line-height: 13px; }
 @media (prefers-reduced-motion: reduce) { .pos-range .pr-rail i { transition: none; } }
+
+/* "Unusual for this group" floating panel (groups-panel.ts). */
+.gf-top { margin-bottom: 6px; }
+.gf-intro { margin: 0 0 10px; }
+.gf-state { margin: 8px 0 2px; }
+.gf-list { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.gf-row { display: grid; grid-template-columns: minmax(110px, 1.05fr) minmax(110px, 1.15fr) minmax(108px, auto); align-items: center; gap: 8px; line-height: 1.35; }
+.gf-name { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gf-track { position: relative; display: grid; grid-template-columns: 1fr 1fr; align-items: center; height: 14px; }
+.gf-track::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); pointer-events: none; }
+.gf-half { position: relative; display: flex; align-items: center; height: 100%; }
+.gf-half.gf-left { justify-content: flex-end; }
+.gf-half.gf-right { justify-content: flex-start; }
+.gf-half::before { content: ""; position: absolute; top: 2px; bottom: 2px; width: 1px; background: color-mix(in srgb, var(--muted) 60%, transparent); pointer-events: none; }
+.gf-half.gf-left::before { right: 25%; }
+.gf-half.gf-right::before { left: 25%; }
+.gf-bar { display: block; height: 9px; border-radius: 1px; }
+.gf-bar.gf-buy { background: var(--bid); }
+.gf-bar.gf-sell { background: var(--ask); }
+.gf-bar.gf-soft { opacity: .45; }
+.gf-val { text-align: right; white-space: nowrap; }
+.gf-val.gf-buy { color: color-mix(in srgb, var(--bid) 82%, var(--text)); }
+.gf-val.gf-sell { color: color-mix(in srgb, var(--ask) 82%, var(--text)); }
+.gf-val.gf-flat { color: var(--muted); }
+.gf-val.gf-bold { font-weight: 700; }
+.gf-foot { margin: 10px 0 0; }
+
+/* "Who closed?" in the Range panel's positions card (range-card.ts): steady min-height while loading so nothing shifts under the pointer. */
+.pos-range .pr-wc { margin-top: 12px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent); min-height: 168px; box-sizing: border-box; }
+.pos-range .pr-wc-loading { display: flex; align-items: center; }
+:root .panel .pos-range .pr-wc h4 { margin: 0 0 4px; }
+.pos-range .pr-wc-total { margin: 0 0 6px; font-weight: 650; }
+.pos-range .pr-wc-total.pr-wc-buy { color: color-mix(in srgb, var(--bid) 82%, var(--text)); }
+.pos-range .pr-wc-total.pr-wc-sell { color: color-mix(in srgb, var(--ask) 82%, var(--text)); }
+.pos-range .pr-wc-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.pos-range .pr-wc-row { display: grid; grid-template-columns: minmax(96px, 1fr) minmax(60px, 1fr) auto; align-items: center; gap: 6px; min-height: 18px; }
+.pos-range .pr-wc-name { color: var(--text); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pos-range .pr-wc-bar { display: block; height: 8px; background: color-mix(in srgb, var(--text) 10%, transparent); }
+.pos-range .pr-wc-fill { display: block; height: 100%; }
+.pos-range .pr-wc-fill.pr-wc-buy { background: var(--bid); }
+.pos-range .pr-wc-fill.pr-wc-sell { background: var(--ask); }
+.pos-range .pr-wc-fig { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 6px; white-space: nowrap; font-size: 11.5px; }
+.pos-range .pr-wc-amt { color: var(--text); }
+.pos-range .pr-wc-usual { color: var(--muted); font-size: 11px; }
+.pos-range .pr-wc-usual.pr-wc-bold { color: var(--text); font-weight: 700; }
+.pos-range .pr-wc-note, .pos-range .pr-wc-span { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.pos-range .pr-wc-span { margin-top: 2px; }

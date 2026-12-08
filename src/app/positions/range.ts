@@ -12,7 +12,9 @@
  */
 import { t, tn } from '../i18n.ts';
 import { clock, fixedFormat, price as priceText, spanClock } from '../format.ts';
-import { coinText } from '../units.ts';
+import { hlName } from '../hl-sides.ts';
+import { amount, coinText } from '../units.ts';
+import { WHO_CLOSED_SPAN_DIFF_MS, type WhoClosedResult } from '../group-flows.ts';
 import { currentCoin } from '../coin.ts';
 import { usd as usdText } from '../format.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
@@ -259,4 +261,39 @@ export function railBeats(shares: readonly number[], more: boolean, longest = 1_
   const sum = raw.reduce((a, b) => a + b, 0), k = sum > longest ? longest / sum : 1;
   let at = 0;
   return raw.map(ms => { const start = at; at += ms * k; return start; });
+}
+
+/* ----------------------------------------------------------- who closed -- */
+
+export interface WhoClosedRowWords { name: string; share: number; size: string; usual: string; bold: boolean }
+export interface WhoClosedWords {
+  heading: string;
+  total: string;
+  tone: 'buy' | 'sell';
+  rows: readonly WhoClosedRowWords[];
+  note: string;
+  span: string | null;
+}
+
+/** What the Range panel's "Who closed?" section says for a qualifying move (pure, tested in tests/app-positions-range.test.mts). */
+export function whoClosedWords(res: WhoClosedResult, sel: { t0: number; t1: number }, coins: boolean): WhoClosedWords {
+  const drop = res.side === 'long';
+  const v = amount(coins ? res.totalCoin : res.total);
+  const max = res.top[0]?.closed ?? 0;
+  const rows: WhoClosedRowWords[] = res.top.map(b => ({
+    name: hlName(b.key),
+    share: max > 0 ? b.closed / max : 0,
+    size: amount(coins ? b.closedCoin : b.closed),
+    usual: b.times !== null ? t('{n}× usual', { n: b.times.toFixed(1) }) : '',
+    bold: b.times !== null && b.times >= 2,
+  }));
+  const differs = Math.abs(res.from - sel.t0) > WHO_CLOSED_SPAN_DIFF_MS || Math.abs(res.to - sel.t1) > WHO_CLOSED_SPAN_DIFF_MS;
+  return {
+    heading: drop ? t('Who closed in this drop') : t('Who closed in this rise'),
+    total: drop ? t('{v} of longs closed', { v }) : t('{v} of shorts closed', { v }),
+    tone: drop ? 'sell' : 'buy',
+    rows,
+    note: t('Closed by choice or by force; the files do not say which.'),
+    span: differs ? t('Covers {span}', { span: spanClock(res.from, res.to) }) : null,
+  };
 }

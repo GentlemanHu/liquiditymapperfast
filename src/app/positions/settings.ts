@@ -3,19 +3,25 @@
  * Notify keeps `lmf.notify`), written only when the visitor changes it, so a page without the tiers writes nothing new; a backup does not
  * carry it. Whatever it says, nothing is drawn or asked for without the tiers and Plus (`switch.ts`).
  */
+import type { FlowSplit } from '../group-flows.ts';
 import { DEFAULT_GROUP, POSITIONS_GROUPS, type PositionsGroup } from './model.ts';
 
 export const POSITIONS_STORE = 'lmf.positions';
-export interface PositionsSettings { on: boolean; group: PositionsGroup; table: boolean }
-export const POSITIONS_DEFAULTS: PositionsSettings = { on: false, group: DEFAULT_GROUP, table: true };
+export interface PositionsSettings { on: boolean; group: PositionsGroup; table: boolean; groupsSplit: FlowSplit }
+export const POSITIONS_DEFAULTS: PositionsSettings = { on: false, group: DEFAULT_GROUP, table: true, groupsSplit: 'pnl' };
 
 /** What is kept, checked: anything else reads as the defaults (off, the +PnL traders). */
 export function readPositionsSettings(raw: string | null): PositionsSettings {
   if (!raw) return { ...POSITIONS_DEFAULTS };
   try {
-    const o = JSON.parse(raw) as { v?: unknown; on?: unknown; group?: unknown; table?: unknown } | null;
+    const o = JSON.parse(raw) as { v?: unknown; on?: unknown; group?: unknown; table?: unknown; groupsSplit?: unknown } | null;
     if (!o || typeof o !== 'object' || o.v !== 1) return { ...POSITIONS_DEFAULTS };
-    return { on: o.on === true, group: POSITIONS_GROUPS.includes(o.group as PositionsGroup) ? o.group as PositionsGroup : DEFAULT_GROUP, table: o.table !== false };
+    return {
+      on: o.on === true,
+      group: POSITIONS_GROUPS.includes(o.group as PositionsGroup) ? o.group as PositionsGroup : DEFAULT_GROUP,
+      table: o.table !== false,
+      groupsSplit: o.groupsSplit === 'size' ? 'size' : 'pnl',
+    };
   } catch { return { ...POSITIONS_DEFAULTS }; }
 }
 
@@ -34,9 +40,9 @@ export class PositionsPrefs {
   get value(): PositionsSettings { return this.#value; }
   set(change: Partial<PositionsSettings>): void {
     const next = { ...this.#value, ...change };
-    if (next.on === this.#value.on && next.group === this.#value.group && next.table === this.#value.table) return;
+    if (next.on === this.#value.on && next.group === this.#value.group && next.table === this.#value.table && next.groupsSplit === this.#value.groupsSplit) return;
     this.#value = next;
-    try { this.storage?.setItem(POSITIONS_STORE, JSON.stringify({ v: 1, on: next.on, group: next.group, table: next.table })); } catch { /* this tab keeps it */ }
+    try { this.storage?.setItem(POSITIONS_STORE, JSON.stringify({ v: 1, on: next.on, group: next.group, table: next.table, groupsSplit: next.groupsSplit })); } catch { /* this tab keeps it */ }
     for (const listener of this.#listeners) listener();
   }
   subscribe(listener: () => void): () => void { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
