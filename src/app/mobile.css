@@ -239,7 +239,7 @@ html:not([data-frame="bevel"]) .sheet .size-ctl:has(> .size-menu),
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl:has(> .size-menu) { position: relative; }
 html:not([data-frame="bevel"]) .sheet .size-ctl:has(> .size-menu)::after,
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl:has(> .size-menu)::after {
-  content: ""; position: absolute; right: 13px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); pointer-events: none;
+  content: ""; position: absolute; right: 13px; top: 50%; width: 18px; height: 18px; margin-top: 0; transform: translateY(-50%); pointer-events: none;
   background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat;
 }
 html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl:has(> .size-menu)::after { right: 11px; }
@@ -792,7 +792,8 @@ html[data-layout^="phone"] .pane-head:not(.tuned) > strong + button.help { margi
 /* It is a key of full size: its touch area is the key itself (the small "?" elsewhere reaches 9 px around it, here over its neighbour). */
 html[data-layout^="phone"] :is(.pane-head, .liq-head, .liq-what) button.help::after { inset: 0; }
 html[data-layout^="phone"] .pane-head .ctl .size-ctl .size-value { width: 76px; min-height: 32px; font-size: 16px; font-weight: 400; letter-spacing: 0; text-transform: none; }
-html[data-layout^="phone"] .pane-head .ctl .size-ctl .size-menu { width: 30px; padding: 0 2px; }
+html[data-layout^="phone"] .pane-head .ctl .size-ctl .size-menu { width: 30px; height: 32px; padding: 0; }
+html[data-layout^="phone"]:not([data-frame="bevel"]) .pane-head .ctl .size-ctl::after { right: 10px; }
 /* The Order Book's own header: the tab already says "Book", and its choices wrap onto the rows their words need (five side by side cut every value). */
 html[data-layout^="phone"] .pane.ladder .pane-head { flex-wrap: wrap; gap: 4px 6px; }
 html[data-layout^="phone"] .pane.ladder .pane-head strong, html[data-layout^="phone"] .pane.ladder .recenter-btn { display: none; }
