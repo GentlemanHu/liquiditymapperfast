@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HL_MAX_DAYS, HL_PERIOD_MS, HL_RAMP, HL_ROLLUP_MS, HlSides, fixedAnchor, fixedUrls, hlAt, hlColor, hlFixedLines, hlLines, hlName, hlTag, mondayOf, readFixedFile, readFixedIndex, readSidesRows, shareOf, sidesUrls, type HlCell, type HlRow } from '../src/app/hl-sides.ts';
 import type { LiqAnswer } from '../src/app/liq-history.ts';
+import { nicknamesOn, onNicknames, setNicknames } from '../src/app/trader-names.ts';
 import { placeEnds } from '../src/app/panes/ls-window.ts';
 import { hlCardLines, hlTableRows } from '../src/app/panes/ls-pane.ts';
 
@@ -324,4 +325,17 @@ test('with the groups fixed the reader asks the index, then the chosen group, ag
   reader.ensureFixed(D + 2 * HOUR, D + 5 * HOUR, now + 5 * MIN, () => {});
   await settle();
   assert.equal(asked.length, 4);
+});
+
+test('groups wear plain amounts unless the nicknames are asked for, and whoever draws them hears of a change', () => {
+  assert.equal(nicknamesOn(), false);
+  const plain = hlName('pnl8');
+  assert.match(plain, /^Made /);
+  let heard = 0;
+  const stop = onNicknames(() => { heard++; });
+  try {
+    setNicknames(true); setNicknames(true);
+    assert.deepEqual([heard, hlName('pnl8'), hlName('size7'), hlName('all')], [1, 'Money Printer', 'Leviathan', 'Everyone']);
+  } finally { setNicknames(false); stop(); }
+  assert.equal(hlName('pnl8'), plain);
 });

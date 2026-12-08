@@ -7,7 +7,7 @@ import {
   liveFlowCardLines, liveFlowInfoColor, liveFlowRangeLines, liveFlowStretch, liveFlowTableCells, liveFlowTableFoot,
   liveFlowTableRows, liveFlowTableSummary, liveFlowTitle, liveFlowUrls, mergeLiveMinutes, mergeLiveRowsForTf,
   readLiveFlowDay, readLiveFlowRollup, readLiveFlowTail, utcDayName,
-  type LiveCell, type LiveFlowDataView, type LiveFlowPick, type LiveFlowRow,
+  type LiveCell, type LiveFlowDataView, type LiveFlowPick, type LiveFlowRow, flowLean, liveFlowHeadline, unusualFlow, type LiveFlowBar,
 } from '../src/app/live-flows.ts';
 import type { LiqAnswer } from '../src/app/liq-history.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
@@ -704,4 +704,21 @@ test('pane and help wiring: view segment, hidden controls in flow view, and no f
   assert.match(main, /new LiveFlows\(/);
   assert.match(help, /id: 'flow'/);
   assert.match(guide, /\*\*Market orders\*\*/);
+});
+
+test('the one sentence names the group and the side that led; a candle about even leans neither way', () => {
+  setUnits('usd');
+  const bar = (bought: number, sold: number, net = bought - sold): LiveFlowBar => ({ t: 0, coverMs: MIN, coverShare: 1, partial: false, usd: ZERO_CELL, coin: ZERO_CELL, bought, sold, net, boughtCoin: 0, soldCoin: 0, netCoin: 0 });
+  const everyone = { kind: 'preset', group: 'all' } as const;
+  assert.match(liveFlowHeadline(bar(5e6, 2e6), everyone, false, false), /^Everyone: .*3M.* more bought than sold$/);
+  assert.match(liveFlowHeadline(bar(2e6, 5e6), everyone, true, false), /more sold than bought · unusually large$/);
+  assert.equal(liveFlowHeadline(bar(1e6, 1.01e6), everyone, true, false), 'Everyone: bought and sold about even');
+  assert.deepEqual([flowLean(bar(0, 0)), flowLean(bar(1, 0)), flowLean(bar(0, 1))], [0, 1, -1]);
+});
+
+test('only a candle far past the ones before it stands out, on either side; one recorded in part is no baseline', () => {
+  const nets = Array.from({ length: 20 }, (_, i) => (i % 2 ? 1 : -1) * (10 + i % 3));
+  nets.push(-60, 11);
+  const bars = nets.map((net, i): LiveFlowBar => ({ t: i, coverMs: MIN, coverShare: 1, partial: i === 3, usd: ZERO_CELL, coin: ZERO_CELL, bought: 0, sold: 0, net: i === 3 ? 9_000 : net, boughtCoin: 0, soldCoin: 0, netCoin: 0 }));
+  assert.deepEqual([...unusualFlow(bars, b => b.net, { length: 72, mult: 2 })], [20]);
 });
