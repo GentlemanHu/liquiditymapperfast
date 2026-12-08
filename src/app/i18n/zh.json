@@ -3960,7 +3960,7 @@
  "Group flows could not be read.": "无法读取分组资金流。",
  "Not enough history yet.": "历史数据尚不足。",
  "Group flow data is out of date: the newest snapshot is from {time}.": "分组资金流数据已过时：最新快照来自 {time}。",
- "Less than 80% of the last 24 hours is covered yet.": "最近 24 小时的覆盖率尚不足 80%。",
+ "Only {n} of the last 24 hours have data, and this comparison needs {needed}. It should be back around {time}.": "最近 24 小时中只有 {n} 小时有数据，而此对比需要 {needed} 小时。预计在 {time} 左右恢复。",
  "No group flow data yet.": "尚无分组资金流数据。",
  "What each group did, not where price goes.": "说明各组做了什么，而非价格走向何处。",
  "{n}× usual": "平时的 {n}×",

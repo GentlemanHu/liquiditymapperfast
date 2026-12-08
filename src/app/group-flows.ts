@@ -183,7 +183,8 @@ export interface UnusualBand {
 export type UnusualResult =
   | { status: 'empty' }
   | { status: 'old'; asOf: number }
-  | { status: 'incomplete'; asOf: number; covered: number }
+  /** `covered`: the share of the 24 hours held; `back`: when enough of them should be, if no snapshot is missed from here on. */
+  | { status: 'incomplete'; asOf: number; covered: number; back: number }
   | { status: 'no-history'; asOf: number; windows: number; bands: readonly UnusualBand[] }
   | { status: 'ok'; asOf: number; windows: number; bands: readonly UnusualBand[]; lead: UnusualBand | null };
 
@@ -202,11 +203,17 @@ export function unusual(dayRows: readonly FlowRow[], rollup: readonly FlowRollup
   const start = end - DAY;
   const win = sorted.filter(r => r.asOf > start && r.asOf <= end && (split === 'pnl' || r.size !== null));
   let coveredMs = 0, cursor = start;
+  const held: [number, number][] = [];
   for (const r of win) {
     const a = Math.max(r.fromAsOf, cursor), b = Math.min(r.asOf, end);
-    if (b > a) { coveredMs += b - a; cursor = b; }
+    if (b > a) { coveredMs += b - a; cursor = b; held.push([a, b]); }
   }
-  if (coveredMs < UNUSUAL_MIN_COVER * DAY) return { status: 'incomplete', asOf: end, covered: coveredMs / DAY };
+  if (coveredMs < UNUSUAL_MIN_COVER * DAY) {
+    // The window slides on: the holes leave it at one end while snapshots fill the other. A snapshot is read some while after its moment.
+    let t = end;
+    while (t < end + DAY && t - end + held.reduce((sum, [a, b]) => sum + Math.max(0, b - Math.max(a, t - DAY)), 0) < UNUSUAL_MIN_COVER * DAY) t += 5 * MIN;
+    return { status: 'incomplete', asOf: end, covered: coveredMs / DAY, back: t + Math.max(0, newest.fetchedAt - newest.asOf) };
+  }
 
   const order = flowBandOrder(split);
   const nets = new Float64Array(8), netCoins = new Float64Array(8);

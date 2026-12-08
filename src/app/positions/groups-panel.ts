@@ -12,7 +12,7 @@ import { t } from '../i18n.ts';
 import { openPanel, segmented, type Panel } from '../ui.ts';
 import { inCoins, signedAmount } from '../units.ts';
 import { replaying } from '../replay/clock.ts';
-import type { FlowSplit, GroupFlows, UnusualBand, UnusualResult } from '../group-flows.ts';
+import { UNUSUAL_MIN_COVER, type FlowSplit, type GroupFlows, type UnusualBand, type UnusualResult } from '../group-flows.ts';
 import type { Positions } from './positions.ts';
 
 /** Label for the positions pane's header button: plain "Groups", or with the most unusual band when >= 2×. */
@@ -35,7 +35,14 @@ export function groupRowFigure(band: UnusualBand, coins: boolean): { text: strin
 }
 
 type PanelState = 'ok' | 'loading' | 'no-answer' | 'no-history' | 'old' | 'incomplete';
-interface PanelSnap { sig: string; split: FlowSplit; coins: boolean; tz: TimeZone; state: PanelState; res: UnusualResult }
+interface PanelSnap { sig: string; split: FlowSplit; coins: boolean; tz: TimeZone; state: PanelState; res: UnusualResult; choose: boolean }
+
+/** What the panel says while too little of the last 24 hours is held: how much is, how much it takes, and when that should be (to the hour). */
+export function incompleteText(res: Extract<UnusualResult, { status: 'incomplete' }>): string {
+  const hour = 3_600_000, back = Math.ceil(res.back / hour) * hour;
+  return t('Only {n} of the last 24 hours have data, and this comparison needs {needed}. It should be back around {time}.',
+    { n: Math.floor(res.covered * 24), needed: Math.ceil(UNUSUAL_MIN_COVER * 24), time: `${clock(back, true)} ${zoneName(timeZone(), back)}` });
+}
 
 export class GroupsPanel {
   #panel: Panel | null = null;
@@ -85,9 +92,11 @@ export class GroupsPanel {
     const detail = state === 'ok' && res.status === 'ok'
       ? [res.asOf, res.bands.map(b => [b.key, Math.round(b.net), coins ? b.netCoin.toPrecision(4) : '', b.times === null ? '' : b.times.toFixed(2)])]
       : res.status === 'old' ? [res.asOf]
-      : res.status === 'incomplete' ? [res.asOf, Math.round(res.covered * 100)]
+      : res.status === 'incomplete' ? [Math.floor(res.covered * 24), Math.ceil(res.back / 3_600_000)]
       : [];
-    return { sig: JSON.stringify([split, coins, tz, state, detail]), split, coins, tz, state, res };
+    // The choice is there while either side of it has something to show.
+    const choose = state === 'ok' || state === 'loading' || this.flows.unusual(now, split === 'pnl' ? 'size' : 'pnl').status === 'ok';
+    return { sig: JSON.stringify([split, coins, tz, state, choose, detail]), split, coins, tz, state, res, choose };
   }
 
   #build(body: HTMLElement, snap: PanelSnap): void {
@@ -106,9 +115,10 @@ export class GroupsPanel {
     seg.setAttribute('aria-label', t('Unusual for this group'));
     Array.from(seg.children).forEach((child, i) => { if (child instanceof HTMLElement) child.dataset.focus = `gf-split:${i}`; });
 
-    const stage = el('div', { class: 'gf-stage' });
+    // A note in place of the rows needs none of their room.
+    const stage = el('div', { class: snap.state === 'ok' || snap.state === 'loading' ? 'gf-stage' : 'gf-stage gf-brief' });
     body.append(
-      el('div', { class: 'gf-top' }, seg),
+      ...(snap.choose ? [el('div', { class: 'gf-top' }, seg)] : []),
       el('p', { class: 'panel-note gf-intro', textContent: t('Net buying or selling in the last 24 hours, against each group\'s own usual day.') }),
       stage,
     );
@@ -131,7 +141,7 @@ export class GroupsPanel {
       return;
     }
     if (snap.state !== 'ok' || snap.res.status !== 'ok') {
-      stage.append(el('p', { class: 'panel-note gf-state', textContent: snap.res.status === 'incomplete' ? t('Less than 80% of the last 24 hours is covered yet.') : t('No group flow data yet.') }));
+      stage.append(el('p', { class: 'panel-note gf-state', textContent: snap.res.status === 'incomplete' ? incompleteText(snap.res) : t('No group flow data yet.') }));
       return;
     }
 

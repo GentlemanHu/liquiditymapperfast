@@ -4224,7 +4224,7 @@
  "Group flows could not be read.": "Não foi possível ler os fluxos dos grupos.",
  "Not enough history yet.": "Ainda não há histórico suficiente.",
  "Group flow data is out of date: the newest snapshot is from {time}.": "Os dados de fluxo dos grupos estão desatualizados: o snapshot mais recente é de {time}.",
- "Less than 80% of the last 24 hours is covered yet.": "Menos de 80% das últimas 24 horas estão cobertas até agora.",
+ "Only {n} of the last 24 hours have data, and this comparison needs {needed}. It should be back around {time}.": "Só há dados de {n} das últimas 24 horas, e esta comparação precisa de {needed}. Deve voltar por volta de {time}.",
  "No group flow data yet.": "Ainda não há dados de fluxo dos grupos.",
  "What each group did, not where price goes.": "O que cada grupo fez, não para onde o preço vai.",
  "{n}× usual": "{n}× o habitual",

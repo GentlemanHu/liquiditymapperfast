@@ -4147,7 +4147,7 @@
  "Group flows could not be read.": "Grup akışları okunamadı.",
  "Not enough history yet.": "Henüz yeterli geçmiş yok.",
  "Group flow data is out of date: the newest snapshot is from {time}.": "Grup akış verileri güncel değil: en yeni anlık görüntü {time} itibarıyla.",
- "Less than 80% of the last 24 hours is covered yet.": "Son 24 saatin henüz %80'inden azı kapsanıyor.",
+ "Only {n} of the last 24 hours have data, and this comparison needs {needed}. It should be back around {time}.": "Son 24 saatin yalnızca {n} saati için veri var; bu karşılaştırma {needed} saat gerektirir. {time} civarında geri gelmesi beklenir.",
  "No group flow data yet.": "Henüz grup akış verisi yok.",
  "What each group did, not where price goes.": "Her grubun ne yaptığı, fiyatın nereye gideceği değil.",
  "{n}× usual": "olağana göre {n}×",

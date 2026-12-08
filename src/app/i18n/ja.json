@@ -3960,7 +3960,7 @@
  "Group flows could not be read.": "グループフローを読み込めませんでした。",
  "Not enough history yet.": "まだ履歴が十分ではありません。",
  "Group flow data is out of date: the newest snapshot is from {time}.": "グループフローのデータが古くなっています。最新のスナップショットは {time} 時点です。",
- "Less than 80% of the last 24 hours is covered yet.": "直近 24 時間のうち、まだ 80% 未満しかカバーされていません。",
+ "Only {n} of the last 24 hours have data, and this comparison needs {needed}. It should be back around {time}.": "直近 24 時間のうちデータがあるのは {n} 時間だけで、この比較には {needed} 時間分が必要です。{time} ごろに戻る見込みです。",
  "No group flow data yet.": "グループフローのデータはまだありません。",
  "What each group did, not where price goes.": "各グループが何をしたかであり、価格がどこへ行くかではありません。",
  "{n}× usual": "普段の {n}×",

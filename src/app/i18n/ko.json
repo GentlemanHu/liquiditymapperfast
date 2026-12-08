@@ -3960,7 +3960,7 @@
  "Group flows could not be read.": "그룹 흐름을 읽지 못했습니다.",
  "Not enough history yet.": "아직 기록이 충분하지 않습니다.",
  "Group flow data is out of date: the newest snapshot is from {time}.": "그룹 흐름 데이터가 오래되었습니다. 가장 최근 스냅샷은 {time} 기준입니다.",
- "Less than 80% of the last 24 hours is covered yet.": "최근 24시간 중 아직 80% 미만만 포함되었습니다.",
+ "Only {n} of the last 24 hours have data, and this comparison needs {needed}. It should be back around {time}.": "최근 24시간 중 {n}시간의 데이터만 있으며, 이 비교에는 {needed}시간이 필요합니다. {time}경 다시 표시될 예정입니다.",
  "No group flow data yet.": "아직 그룹 흐름 데이터가 없습니다.",
  "What each group did, not where price goes.": "각 그룹이 한 일이지, 가격이 어디로 갈지가 아닙니다.",
  "{n}× usual": "평소의 {n}×",

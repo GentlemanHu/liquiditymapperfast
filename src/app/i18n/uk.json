@@ -4290,7 +4290,7 @@
  "Group flows could not be read.": "Не вдалося прочитати потоки груп.",
  "Not enough history yet.": "Історії поки недостатньо.",
  "Group flow data is out of date: the newest snapshot is from {time}.": "Дані про потоки груп застаріли: найсвіжіший знімок — від {time}.",
- "Less than 80% of the last 24 hours is covered yet.": "Поки що покрито менше 80% останніх 24 годин.",
+ "Only {n} of the last 24 hours have data, and this comparison needs {needed}. It should be back around {time}.": "Дані є лише за {n} з останніх 24 годин, а для цього порівняння потрібно {needed}. Воно має повернутися близько {time}.",
  "No group flow data yet.": "Даних про потоки груп поки немає.",
  "What each group did, not where price goes.": "Що зробила кожна група, а не куди піде ціна.",
  "{n}× usual": "{n}× від звичного",
