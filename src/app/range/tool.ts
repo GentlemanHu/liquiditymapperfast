@@ -38,8 +38,10 @@ export class LineList {
       keep.add(line.key); next.push(held.node);
     }
     for (const key of [...this.#nodes.keys()]) if (!keep.has(key)) this.#nodes.delete(key);
-    const now = this.root.children;
-    if (now.length !== next.length || next.some((node, i) => now[i] !== node)) this.root.replaceChildren(...next);
+    // A line that stays is never taken out and put back: a button in it would lose the keyboard, and a press its click.
+    const stays = new Set<Element>(next), now = this.root.children;
+    for (const node of [...now]) if (!stays.has(node)) node.remove();
+    next.forEach((node, i) => { if (now[i] !== node) this.root.insertBefore(node, now[i] ?? null); });
   }
 }
 

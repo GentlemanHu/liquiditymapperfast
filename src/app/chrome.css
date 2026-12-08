@@ -145,7 +145,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 .toolbar .deck { border: 3px double color-mix(in srgb, var(--edge) 55%, var(--line)); border-radius: var(--radius); }
 
 /* ==== Paper: the Editor, softer: rounder corners, windows lifted by their outline alone ============================================ */
-:where([data-frame="paper"]) .panel, :where([data-frame="paper"]) .menu, :where([data-frame="paper"]) dialog.venues, :where([data-frame="paper"]) .tour-card { box-shadow: 0 2px 0 var(--shadow); }
+:where([data-frame="paper"]) .panel, :where([data-frame="paper"]) .lv-pop, :where([data-frame="paper"]) .menu, :where([data-frame="paper"]) dialog.venues, :where([data-frame="paper"]) .tour-card { box-shadow: 0 2px 0 var(--shadow); }
 :where([data-frame="paper"]) .toolbar { background: var(--panel); border-bottom-color: var(--line); }
 :where([data-frame="paper"]) .statusbar { background: var(--panel); border-top-color: var(--line); }
 :where([data-frame="paper"]) .pane-head { background: var(--panel); }
@@ -363,7 +363,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 
 
 /* ---- windows: a raised frame, a navy title bar with bold white text and a small raised close key, a face to work on ---------------------------- */
-:where([data-frame="bevel"]) :is(.panel, dialog.venues, .tour-card) { background: var(--face); color: var(--text); border: 2px solid; border-color: var(--bv-c-window); border-image: var(--bv-window) 2 / 2px; box-shadow: var(--bv-shadow); padding: 2px; }
+:where([data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, .tour-card) { background: var(--face); color: var(--text); border: 2px solid; border-color: var(--bv-c-window); border-image: var(--bv-window) 2 / 2px; box-shadow: var(--bv-shadow); padding: 2px; }
 :root[data-frame="bevel"] :is(.panel, dialog.venues, .tour-card) { font-size: 11px; }
 :root[data-frame="bevel"] .tour-card { padding: 8px 12px 10px; }
 :root[data-frame="bevel"] .tour-title { font-size: 12px; }

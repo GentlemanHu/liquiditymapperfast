@@ -6,6 +6,7 @@
  * open (shorts left, longs right) with the price now. A page element in the top layer, beside the block's time with its foot over the pane's
  * top, kept clear of the map's right edge, where the liquidation column stands.
  */
+import { isPhone } from '../device.ts';
 import { makeDraggable, type Draggable } from '../drag.ts';
 import { el } from '../dom.ts';
 import { language, t } from '../i18n.ts';
@@ -116,7 +117,7 @@ export class PositionsInspector {
     this.#popover = typeof this.root.showPopover === 'function';
     if (this.#popover) this.root.popover = 'manual';
     doc.body.append(this.root);
-    this.#drag = makeDraggable(this.root, { grabs: target => !target.closest('button'), enabled: () => true, size: () => ({ width: this.root.offsetWidth, need: this.root.offsetHeight }) });
+    this.#drag = makeDraggable(this.root, { grabs: target => !target.closest('button'), enabled: () => !isPhone(), size: () => ({ width: this.root.offsetWidth, need: this.root.offsetHeight }) });
   }
 
   get shown(): boolean { return this.#shown; }

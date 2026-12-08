@@ -196,16 +196,18 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
     if (open?.close !== finish) return;
     open = null;
     window.clearTimeout(mountTimer); demo?.destroy(); demo = null; off(); offPatreon(); dropForm();
-    document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize);
+    document.removeEventListener('keydown', onKey, true); if (held) window.removeEventListener('resize', onResize);
     sheet.close(); layer.remove(); html.style.overflow = overflow;
     for (const child of made) child.inert = false;
     if (restore) focusBack(opener)?.focus({ preventScroll: true });
   };
   // Dragged by its head as every pop-up is, where it does not fill the screen. The stylesheet centres it with a transform: as it is taken hold of, it
   // is put where it stands without one.
+  let held = false;
   const drag = makeDraggable(sheet, {
     grabs: target => {
       if (!target.closest('.px-head') || target.closest('button')) return false;
+      if (!held) { held = true; window.addEventListener('resize', onResize); }
       const r = sheet.getBoundingClientRect();
       sheet.style.transition = 'none'; sheet.style.transform = 'none'; sheet.style.left = `${r.left}px`; sheet.style.top = `${r.top}px`;
       return true;
@@ -217,7 +219,6 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
     if (window.innerWidth >= 640 && drag.moved()) { drag.clamp(); return; }
     drag.reset(); sheet.style.transform = sheet.style.transition = '';
   };
-  window.addEventListener('resize', onResize);
   close.addEventListener('click', () => finish(true));
   scrim.addEventListener('click', () => finish(true));
   document.addEventListener('keydown', onKey, true);

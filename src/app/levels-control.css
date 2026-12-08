@@ -97,7 +97,7 @@
 .lv-how-text p { margin: 0 0 4px; }
 .lv-close { flex: none; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); cursor: pointer; --cross: 14px; }
 /* The popover: 312 px under its button, a panel's title bar to drag it by (levels-control.ts), 12 px padding, a hard shadow like the corner tools'. */
-.lv-pop { position: fixed; z-index: 65; box-sizing: border-box; width: 312px; display: flex; flex-direction: column; max-height: calc(100vh - 16px); overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: 3px 3px 0 var(--shadow); }
+.lv-pop { position: fixed; z-index: 65; box-sizing: border-box; width: 312px; display: flex; flex-direction: column; max-height: calc(100vh - 16px); overflow: hidden; border: 1px solid var(--edge, var(--line)); border-radius: var(--radius, 8px); background: var(--panel); color: var(--text); box-shadow: 3px 3px 0 var(--shadow); }
 .lv-pop-body { min-height: 0; overflow-y: auto; padding: 10px 12px 12px; }
 .lv-pop .lv-head { display: none; }
 .lv-pop > .panel-head { cursor: grab; touch-action: none; }
