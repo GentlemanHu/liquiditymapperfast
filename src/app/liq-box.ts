@@ -18,12 +18,12 @@ export const dollars = (value: number): string => amount(value);
 /**
  * Who sits at a liquidation level (one wallet holds one BTC position, so one liquidation level): one trader alone, or the largest wallet's
  * share and the rest of the crowd. Where the largest is not known (NaN, e.g. a subtracted cohort), the count alone. Share and remainder use
- * `basis` (the row's whole amount in the printed units); remainder is never negative.
+ * `basis` (the row's whole amount in the printed units); remainder is never negative. `share`: the largest one's share where it is worked out elsewhere (in coins, the dollars').
  */
-export function liqWalletLines(wallets: number, top: number, basis: number): InfoLine[] {
+export function liqWalletLines(wallets: number, top: number, basis: number, share: number = top / basis): InfoLine[] {
   if (wallets === 1) return [{ label: t('Wallets'), text: t('1 wallet holds all of it') }];
   if (wallets > 1 && Number.isFinite(top) && top > 0 && Number.isFinite(basis) && basis > 0) {
-    const pct = Math.min(100, Math.round(top / basis * 100));
+    const pct = Math.min(100, Math.round(share * 100));
     const rest = Math.max(0, basis - top);
     return [
       { label: t('Largest wallet'), text: `${dollars(top)} (${pct}%)` },
@@ -66,7 +66,7 @@ export function stripeBoxLines(row: LiqRow, kind: LevelsKind, price: number, sta
       if (split) lines.push({ text: splitText(split, usdWay), color: 'muted', wrap: true });
     }
     if (kind === 'liq') {
-      lines.push(...liqWalletLines(row[`${side}Wallets`], top, total));
+      lines.push(...liqWalletLines(row[`${side}Wallets`], top, total, share));
     } else {
       lines.push({ label: countLabel(kind), text: String(row[`${side}Wallets`]) });
       if (top > 0) lines.push({ label: topLabel(kind), text: `${dollars(top)} (${Math.round(share * 100)}%)` });

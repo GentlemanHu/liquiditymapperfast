@@ -170,7 +170,7 @@ test('unusual computes 24h net buying against 28-day 4h-rollup median, flags fre
 
   // Empty rows, old data (> 3h), incomplete 24h (< 80%), and too little baseline history (< 60 windows).
   assert.equal(unusual([], rollup, now, 'pnl').status, 'empty');
-  assert.equal(unusual(dayRows, rollup, end + 3 * HOUR + 1, 'pnl').status, 'old');
+  assert.equal(unusual(dayRows, rollup, end + 6 * HOUR + 1, 'pnl').status, 'old');
   assert.equal(unusual(dayRows.slice(5), rollup, now, 'pnl').status, 'incomplete'); // 19h / 24h = 79.2% < 80%
   const shortHistory = unusual(dayRows, rollup.slice(-50), now, 'pnl');
   assert.equal(shortHistory.status, 'no-history');

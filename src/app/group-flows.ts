@@ -37,7 +37,7 @@ const DAY = 86_400_000;
 /** Longest Range selection "Who closed?" reads (day files only); wider selections show no section and ask nothing. */
 export const FLOW_MAX_DAYS = 14;
 /** Newest snapshot older than this is treated as out of date for the 24-hour unusual summary. */
-export const UNUSUAL_OLD_MS = 3 * HOUR;
+export const UNUSUAL_OLD_MS = 6 * HOUR;
 /** Minimum share of a 24-hour window that must be covered for it to count. */
 export const UNUSUAL_MIN_COVER = 0.8;
 /** Minimum qualifying 24-hour rollup windows in the prior 28 days before a group's usual day is judged. */
@@ -189,7 +189,7 @@ export type UnusualResult =
 
 /**
  * "Unusual for this group": each band's net buying over the last 24 hours (ending at the newest row) against its own median `|net|` over
- * 24-hour windows ending at each 4-hour rollup row of the 28 days before those 24 hours. Flags missing freshness (> 3 h old), missing 24-hour
+ * 24-hour windows ending at each 4-hour rollup row of the 28 days before those 24 hours. Flags missing freshness (> 6 h old), missing 24-hour
  * coverage (< 80 %) or too little baseline history (< 60 valid 24-hour windows).
  */
 export function unusual(dayRows: readonly FlowRow[], rollup: readonly FlowRollupRow[], now: number, split: FlowSplit): UnusualResult {
