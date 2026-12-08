@@ -185,6 +185,8 @@ const COLUMN_STEP_SETTLE_MS = 200;
 const COLUMN_FILES_WAIT_MS = 6_000;
 /** Where the columns drawn cover less than this of the view, others stand in until its own are in (`Hub.#coarserColumns`). */
 const STAND_IN_SHARE = 0.6;
+/** The long history's overview is asked for at most this often, whatever its answer lacked (a book that has joined since). */
+const OVERVIEW_EVERY_MS = 15_000;
 /**
  * On the server's page the map's first columns are read before the other history (open interest, the volume profile and value areas, the
  * bubbles and liquidations, the flow's minutes, the flow strip's sizes and price), or this long at most (`Hub.mapFirst`): the books are known
@@ -1980,7 +1982,7 @@ export class Hub {
     const step = overviewStep(archive, now, this.source.archiveMinStep?.() ?? undefined);
     // The view's own columns are as coarse: they are as quick.
     if (step <= stepMs || holds.share(ids, t0, t1, step) > 0.98) return;
-    void this.#loadOverview([...ids], archive, step).catch(error => { this.#overviewRetryAt = performance.now() + 15_000; console.warn('long history:', error); });
+    void this.#loadOverview([...ids], archive, step).catch(error => console.warn('long history:', error));
   }
 
   async #loadOverview(ids: string[], first: number, step: number): Promise<void> {
@@ -1994,7 +1996,7 @@ export class Hub {
       this.#columns.recordWhole(step, answered(frame.instruments, ids), { from, to }, settledBefore(now, step), clock);
       if (frame.instruments.length) this.#postColumns({ type: 'columns', stepMs: step, instruments: frame.instruments }, step);
       this.#forgetColumns(this.#columns.evict(step, this.#columnsDrawn, this.#columnsWanted, step));
-    } finally { this.#overviewLoading = false; }
+    } finally { this.#overviewLoading = false; this.#overviewRetryAt = performance.now() + OVERVIEW_EVERY_MS; }
     this.onColumns();
   }
 

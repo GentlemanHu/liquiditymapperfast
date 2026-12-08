@@ -59,7 +59,7 @@ export class ArchiveClient {
       this.#failed = true; this.#worker = null;
       const calls = [...this.#waiting.values()];
       this.#waiting.clear();
-      for (const call of calls) call.reject(new Error(event.message || 'long history'));
+      for (const call of calls) call.reject(new Error(event.message || 'archive'));
     };
     this.#post({ type: 'init', base: this.base, info });
     this.#sayView();

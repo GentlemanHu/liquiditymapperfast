@@ -180,6 +180,10 @@ test('a zoom far out draws the overview of the long history, asked for once, unt
     for (const n of [2, 8, 16, 2, 20]) { await hub.loadColumns(days(n), 1_500); await settle(); }
     assert.equal(source.asked.filter(q => q.stepMs === 512 * MIN).length, 1);
     assert.ok(hub.heldColumns().some(h => h.stepMs === 512 * MIN), 'and kept whatever steps the zoom passed');
+    // A book that joins is not in the overview: no reason to ask for all of it at every turn of the wheel.
+    store.set({ levels: { asOf: T0, books: [{ id: 'a:BTC' }, { id: 'b:BTC' }, { id: 'c:BTC' }] } as never });
+    for (const n of [2, 25, 2, 28]) { await hub.loadColumns(days(n), 1_500); await settle(); }
+    assert.equal(source.asked.filter(q => q.stepMs === 512 * MIN).length, 1);
   } finally { Date.now = realNow; }
 });
 
