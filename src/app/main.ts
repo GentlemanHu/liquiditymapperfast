@@ -605,8 +605,8 @@ async function main(): Promise<void> {
     live: () => { if (replaying()) replayBar.stop(); else toolbar.onRecenter(); },
   };
   // A phone's member pop-up opens what it lists: the groups' buttons (Liq), the levels' history (Depth, on levels), and the map at the hours
-  // before the free last 24.
-  setPlusDoors(() => !isPhone() ? null : {
+  // before the free last 24. All three are BTC's, so on another coin the lines are words.
+  setPlusDoors(() => !isPhone() || currentCoin().coin !== BTC.coin ? null : {
     groups: () => { if (!store.state.liqLevels.on) store.set({ liqLevels: { ...store.state.liqLevels, on: true } }); dock.show('liq'); },
     history: () => { store.set({ show: { ...store.state.show, depth: true }, depthSource: 'liq', depthFirst: true }); dock.show('depth'); },
     trades: () => { dock.show('map'); heat.goTo(Date.now() - 24 * 3_600_000 - (heat.view.t1 - heat.view.t0) / 2); },
