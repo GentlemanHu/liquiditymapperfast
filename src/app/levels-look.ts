@@ -119,7 +119,13 @@ export function createLookSection(set: (change: Partial<LiqLevelSettings>) => vo
       timers.push(window.setTimeout(() => { if (held) r.paint(lookOther(held, choice)); }, 420 + i * 260));
     });
   };
-  head.addEventListener('click', () => { fold(!unfolded); if (unfolded) demo(); });
+  // Unfolded at the foot of a short window, the section is scrolled into sight first, so its pictures move where they are seen.
+  head.addEventListener('click', () => {
+    fold(!unfolded);
+    if (!unfolded) return;
+    root.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    demo();
+  });
   fold(unfolded);
   return {
     root,
