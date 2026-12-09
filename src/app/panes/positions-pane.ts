@@ -400,11 +400,13 @@ export class PositionsPane extends TimePane {
     const scale = barScale(visible.map(b => Math.abs(valOf(b)))) || unitFloor(state.mark.price);
     const loud = state.highlight.on ? unusualFlow(bars, valOf, state.highlight) : null;
     const top = h >= 90 ? 22 : 6, zeroY = Math.round(h / 2) + 0.5, half = Math.max(4, h / 2 - top), k = half / scale;
-    const hv = state.hover, last = visible[visible.length - 1]!;
+    // The candle read is the pointer's only while the pointer is on this pane; on the map or another pane, and at rest, the newest, as the
+    // Depth pane's table (Karl, 2026-12-09: on the map over an hour before the recording the table was dashes).
+    const hv = state.hover && this.pointer ? state.hover : null, last = visible[visible.length - 1]!;
     const slotT = hv ? Math.floor(hv.t / tfMs) * tfMs : last.t;
     const under = hv ? visible.find(b => b.t === slotT) ?? null : null;
     const pastLast = !!hv && hv.t >= last.t + tfMs;
-    if (hv && this.pointer && pastLast) this.cursorT = last.t + tfMs / 2;
+    if (hv && pastLast) this.cursorT = last.t + tfMs / 2;
     const readBar = hv ? (under ?? (pastLast ? last : null)) : last;
 
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, h); ctx.clip();
@@ -492,7 +494,7 @@ export class PositionsPane extends TimePane {
       const focus = this.#picked ? rows.findIndex(r => r.pick !== null && sameLiveFlowPick(r.pick, this.#picked)) : -1;
       const foot = readBar ? liveFlowTableFoot(readBar, !!hv) : `${clock(slotT, true)} · ${t('no data')}`;
       const summary = liveFlowTableSummary(readBar, pick, coins);
-      at = this.#flowTable.draw(ctx, p, { w: this.w, h, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hv }, {
+      at = this.#flowTable.draw(ctx, p, { w: this.w, h, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !state.hover }, {
         heads: ['', t('Bought'), t('Sold'), t('Net')],
         minCols: 4, plateMin: 4, cardCols: 1, focus, foot, rows: cells, briefRoom: true,
         restKey: `${state.marketId}|${tfName}|${split}|${liveFlowPickKey(pick)}`,
