@@ -4389,5 +4389,8 @@
  "Still open at": "Ще відкрита на",
  "Loss then": "Збиток тоді",
  "Profit then": "Прибуток тоді",
- "Others here": "Інші тут"
+ "Others here": "Інші тут",
+ "At least {share}% is in {n} of the {total} positions": "Щонайменше {share} % припадає на {n} з {total} позицій",
+ "At least {share}% is in {n} of the {total} positions and orders": "Щонайменше {share} % припадає на {n} з {total} позицій і ордерів",
+ "At least {share}% is in {n} of the {total} orders": "Щонайменше {share} % припадає на {n} з {total} ордерів"
 }

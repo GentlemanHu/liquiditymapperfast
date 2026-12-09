@@ -4059,5 +4059,8 @@
  "Still open at": "열려 있던 시점",
  "Loss then": "당시 손실",
  "Profit then": "당시 수익",
- "Others here": "여기 다른 포지션"
+ "Others here": "여기 다른 포지션",
+ "At least {share}% is in {n} of the {total} positions": "{total}개 포지션 중 {n}개가 최소 {share}%를 차지",
+ "At least {share}% is in {n} of the {total} positions and orders": "{total}개 포지션과 주문 중 {n}개가 최소 {share}%를 차지",
+ "At least {share}% is in {n} of the {total} orders": "{total}개 주문 중 {n}개가 최소 {share}%를 차지"
 }

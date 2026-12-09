@@ -4059,5 +4059,8 @@
  "Still open at": "未決済時点",
  "Loss then": "その時点の損失",
  "Profit then": "その時点の利益",
- "Others here": "ここにあるその他"
+ "Others here": "ここにあるその他",
+ "At least {share}% is in {n} of the {total} positions": "全{total}件のポジションのうち{n}件が少なくとも{share}%を占める",
+ "At least {share}% is in {n} of the {total} positions and orders": "全{total}件のポジションと注文のうち{n}件が少なくとも{share}%を占める",
+ "At least {share}% is in {n} of the {total} orders": "全{total}件の注文のうち{n}件が少なくとも{share}%を占める"
 }

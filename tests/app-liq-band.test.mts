@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { along, between, compareWords, crossed, curve, metBy, shareOfEveryone, walkSide, walksOf, within, columnName, type BandColumn } from '../src/app/liq-band/model.ts';
+import { along, between, bigOnes, compareWords, crossed, curve, metBy, shareOfEveryone, walkSide, walksOf, within, columnName, type BandColumn } from '../src/app/liq-band/model.ts';
 import { mostOf, rowHistory, venueShares } from '../src/app/heatmap/rest-card.ts';
-import { onTheWay, type LiqStanding } from '../src/app/liq-levels.ts';
+import { onTheWay, type LiqLevels, type LiqStanding, type Taken } from '../src/app/liq-levels.ts';
 
 /** Bins of 10: longs under 100, shorts over it. */
 const standing = (): LiqStanding => {
@@ -76,4 +76,17 @@ test('the heat pop-up reads one price across the picture, and names the exchange
   assert.deepEqual(venueShares(ids, 'bid').map(x => [x.id, x.usd]), [['v1', 9], ['v3', 7], ['v0', 5], ['v4', 3], [null, 3]]);
   assert.deepEqual(venueShares(ids.slice(0, 5), 'bid').length, 5, 'one more than the most is named, not "1 other"');
   assert.deepEqual(venueShares(ids, 'ask'), []);
+});
+
+test('the few largest positions of a walk: each bin\'s largest, whole bins price has not begun to take, nearest first, at least', () => {
+  const k = Int32Array.from([10, 11, 12, 13]), n = k.length, s = { k, step: 10, long: new Float64Array(n + 1), short: Float64Array.from([0, 50, 150, 190, 250]) };
+  const taken = (): Taken => ({ first: new Float64Array(n).fill(NaN), gone: new Float64Array(n).fill(NaN), frac: new Float64Array(n) });
+  const z = (): Float64Array => new Float64Array(n), levels = { k, step: 10, longIso: z(), longCross: z(), shortIso: z(), shortCross: z(), longWallets: new Uint32Array(n), shortWallets: Uint32Array.from([4, 6, 2, 8]), longTop: z(), shortTop: Float64Array.from([20, 80, 30, 25]) } as unknown as LiqLevels;
+  const w = walksOf(100, 140, 95)[0]!, big = bigOnes(levels, null, levels, s, w)!;
+  assert.deepEqual(big.ones.map(o => o.usd), [80, 30, 25]); assert.equal(big.count, 20); assert.equal(big.share, 54);
+  // A bin the selection cuts or price has begun to take names none of its own, and neither does one whose largest is not known.
+  assert.deepEqual(bigOnes(levels, null, levels, s, walksOf(100, 115, 95)[0]!)!.ones.map(o => o.usd), [20]);
+  const t = { long: taken(), short: taken() }; t.short.frac[1] = 0.5; levels.shortTop[2] = NaN;
+  assert.deepEqual(bigOnes(levels, t, levels, s, w)!.ones.map(o => o.usd), [20, 25]);
+  assert.equal(bigOnes(levels, null, levels, s, walksOf(60, 90, 95)[0]!), null, 'nothing below');
 });

@@ -7,7 +7,7 @@
  * is inside is two walks, up and down, never added together. The sums are the liquidation column's own (`standingBelow`), so the pop-up and the
  * column's reading at the pointer agree.
  */
-import { standingBelow, type LiqStanding } from '../liq-levels.ts';
+import { standingBelow, type LiqLevels, type LiqStanding, type Taken } from '../liq-levels.ts';
 import { groupName, kindName, type LiqCurve } from '../liq-view.ts';
 import type { LiqGroup } from '../liq-url.ts';
 import { levelsOrderSide, type OrderSide } from '../order-side.ts';
@@ -55,6 +55,41 @@ export function curve(s: LiqStanding, w: Walk, n: number): Float64Array {
   const out = new Float64Array(n + 1);
   for (let i = 1; i <= n; i++) out[i] = metBy(s, w, along(w, i / n));
   return out;
+}
+
+/** One large position (or order) a walk meets: the $10 bin it sits in, its dollars and itself in the page's units. */
+export interface BigOne { lo: number; hi: number; usd: number; said: number }
+/** The largest of a walk: at most `BIG_ONES` of them, nearest the price first, out of `count` positions or orders, and the least share of the walk's dollars they hold (percent). */
+export interface Big { ones: BigOne[]; count: number; share: number }
+export const BIG_ONES = 3;
+
+/**
+ * The few positions that hold most of a walk's levels (Karl, 2026-12-08: the running sum alone says nothing the hover does not). A file gives
+ * each bin's one largest, so these are the largest of the bins' largest: two large ones in one bin count once, hence "at least". Left out
+ * are a bin the selection cuts or price has begun to take (its largest may be gone) and one whose largest is not known (`subtractLevels`). Null
+ * where there is nothing to say: no more positions than would be named.
+ */
+export function bigOnes(levels: LiqLevels, taken: { long: Taken; short: Taken } | null, said: LiqLevels, s: LiqStanding, w: Walk): Big | null {
+  const side = arrayOf(w.way), tops = side === 'long' ? levels.longTop : levels.shortTop, saidTops = side === 'long' ? said.longTop : said.shortTop, wallets = side === 'long' ? levels.longWallets : levels.shortWallets;
+  const a = Math.min(w.near, w.far), b = Math.max(w.near, w.far), all: BigOne[] = [];
+  let count = 0;
+  for (let i = 0; i < levels.k.length; i++) {
+    const lo = levels.k[i]! * levels.step, hi = lo + levels.step;
+    if (hi <= a || lo >= b || (taken?.[side].frac[i] ?? 0) >= 1) continue;
+    count += wallets[i]!;
+    if (lo >= a && hi <= b && !((taken?.[side].frac[i] ?? 0) > 0) && tops[i]! > 0) all.push({ lo, hi, usd: tops[i]!, said: saidTops[i]! });
+  }
+  const total = between(s, w.way, w.near, w.far), ones = all.sort((x, y) => y.usd - x.usd).slice(0, BIG_ONES);
+  if (!ones.length || count <= BIG_ONES || !(total > 0)) return null;
+  const share = Math.min(100, Math.floor(100 * ones.reduce((n, x) => n + x.usd, 0) / total));
+  return { ones: ones.sort((x, y) => w.way === 'up' ? x.lo - y.lo : y.lo - x.lo), count, share };
+}
+/** What the large ones come to, in words. */
+export function bigWords(kind: BandKind, big: Big): string {
+  const v = { share: String(big.share), n: String(big.ones.length), total: big.count.toLocaleString('en-US') };
+  return kind === 'liq' ? t('At least {share}% is in {n} of the {total} positions', v)
+    : kind === 'both' ? t('At least {share}% is in {n} of the {total} positions and orders', v)
+    : t('At least {share}% is in {n} of the {total} orders', v);
 }
 
 /** What a column is called beside the others: its group where they differ in it, its kind where they differ in that, both, or its kind alone. */

@@ -4246,5 +4246,8 @@
  "Still open at": "Hâlâ açık olduğu an",
  "Loss then": "O anki zarar",
  "Profit then": "O anki kâr",
- "Others here": "Buradaki diğerleri"
+ "Others here": "Buradaki diğerleri",
+ "At least {share}% is in {n} of the {total} positions": "En az %{share} oranı {total} pozisyonun {n} tanesinde",
+ "At least {share}% is in {n} of the {total} positions and orders": "En az %{share} oranı {total} pozisyon ve emrin {n} tanesinde",
+ "At least {share}% is in {n} of the {total} orders": "En az %{share} oranı {total} emrin {n} tanesinde"
 }

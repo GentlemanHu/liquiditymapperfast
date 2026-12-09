@@ -15,11 +15,11 @@ import { openPanel, type Panel } from '../ui.ts';
 import { sideTitle } from '../liq-words.ts';
 import { amount } from '../units.ts';
 import type { Palette } from '../theme.ts';
-import { along, between, columnName, compareWords, crossed, shareOfEveryone, curve, metBy, metWords, walksOf, walkSide, within, type BandColumn, type BandKind, type BandRead, type Walk, type Way } from './model.ts';
+import { along, between, bigWords, columnName, compareWords, crossed, shareOfEveryone, curve, metBy, metWords, walksOf, walkSide, within, type BandColumn, type Big, type BandKind, type BandRead, type Walk, type Way } from './model.ts';
 
 /** A column as drawn this frame, in the plot's pixels. `solo`: selected alone (the book's profile). */
 /** `top` is the foot of its heading, which is left as it is. */
-export interface BandRegion { key: string; x0: number; x1: number; top: number; column: BandColumn; solo: boolean; read(lo: number, hi: number): BandRead | null; asOf(): number | null }
+export interface BandRegion { key: string; x0: number; x1: number; top: number; column: BandColumn; solo: boolean; read(lo: number, hi: number): BandRead | null; asOf(): number | null; big?(w: Walk): Big | null }
 export interface BandHost {
   /** The columns that can be selected, left to right; none in a replay. */
   regions(): BandRegion[];
@@ -37,7 +37,7 @@ export interface BandHost {
   redraw(): void;
 }
 
-const WALK_MS = 1_000, REFRESH_MS = 1_000, MIN_PX = 6, SAMPLES = 120, H = 216, AXIS = 62, STRIP = 10, STRIP_GAP = 3;
+const WALK_MS = 1_400, REFRESH_MS = 1_000, MIN_PX = 6, SAMPLES = 120, H = 216, AXIS = 62, STRIP = 10, STRIP_GAP = 3;
 const DASH: readonly (readonly number[])[] = [[], [7, 4], [2, 3], [9, 3, 2, 3]];
 const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ease = (x: number): number => x < 0.5 ? 2 * x * x : 1 - (2 - 2 * x) ** 2 / 2;
@@ -61,6 +61,7 @@ export class LevelSelect {
   #canvas: HTMLCanvasElement | null = null;
   #words: HTMLElement | null = null;
   #rows: HTMLElement | null = null;
+  #big: HTMLElement | null = null;
   #foot: HTMLElement | null = null;
 
   constructor(private host: BandHost) {}
@@ -117,15 +118,17 @@ export class LevelSelect {
     else for (const w of walks) this.#at[w.way] = within(w, this.#at[w.way] ?? w.far);
     this.#walks = walks;
   }
+  /** The column whose large positions are said and drawn: everyone's where it is on, else the first. */
+  #lead(shown: readonly BandRegion[]): BandRegion | null { const own = shown.filter(r => r.big); return own.find(r => r.column.group === 'all') ?? own[0] ?? null; }
   #shown(): BandRegion[] { return this.#cols.filter(r => this.#on.has(r.key)); }
 
   #open(d: { x: number; y: number; x1: number; y1: number }): void {
-    const canvas = el('canvas', { class: 'lb-pic' }), words = el('div', { class: 'lb-words' }), rows = el('div', { class: 'lb-cols' }), foot = el('p', { class: 'lb-foot' });
+    const canvas = el('canvas', { class: 'lb-pic' }), words = el('div', { class: 'lb-words' }), rows = el('div', { class: 'lb-cols' }), big = el('div', { class: 'lb-big' }), foot = el('p', { class: 'lb-foot' });
     canvas.tabIndex = 0; canvas.setAttribute('role', 'slider'); canvas.setAttribute('aria-orientation', 'vertical'); canvas.setAttribute('aria-label', t('Price'));
     const again = el('button', { class: 'lb-again', type: 'button', tip: t('Play again'), ariaLabel: t('Play again'), onclick: () => this.#play() });
-    this.#canvas = canvas; this.#words = words; this.#rows = rows; this.#foot = foot;
+    this.#canvas = canvas; this.#words = words; this.#rows = rows; this.#big = big; this.#foot = foot;
     const panel = openPanel(this.host.anchor(), { title: t('Selected levels'), width: 372, stays: true, onClose: () => { if (this.#panel === panel) { this.#panel = null; this.end(); } } },
-      (_tools, body) => { body.append(el('div', { class: 'lb' }, el('div', { class: 'lb-head' }, words, again), canvas, rows, foot)); });
+      (_tools, body) => { body.append(el('div', { class: 'lb' }, el('div', { class: 'lb-head' }, words, again), big, canvas, rows, foot)); });
     this.#panel = panel;
     const point = (e: PointerEvent): void => { const r = canvas.getBoundingClientRect(); this.#probe(this.#priceAt(e.clientY - r.top)); };
     canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'touch' || e.buttons) point(e); });
@@ -200,6 +203,10 @@ export class LevelSelect {
     write(words, JSON.stringify(says), () => says.map(x => el('div', { class: 'lb-say' },
       el('div', { class: 'lb-if' }, x.head),
       ...(single ? [line(x)] : x.after ? [title(x)] : []))));
+    // The few large positions, over the whole selection: it stands still while the line walks.
+    const lead = this.#lead(shown), bigs = lead ? this.#walks.flatMap(w => { const b = lead.big!(w); return b ? [{ text: `${this.#walks.length > 1 ? `${w.way === 'up' ? '↑' : '↓'} ` : ''}${bigWords(lead.column.kind, b)}`, color: ink(p, lead.column.kind, w.way) }] : []; }) : [];
+    const whose = lead && !single && bigs.length ? columnName(lead.column, all) : '';
+    if (this.#big) { setHidden(this.#big, !bigs.length); write(this.#big, JSON.stringify([whose, bigs]), () => [...(whose ? [el('span', { class: 'lb-whose' }, whose)] : []), ...bigs.map(b => { const n = el('div', { class: 'lb-few' }, b.text); n.style.setProperty('--ink', b.color); return n; })]); }
     // The columns, where there is more than one to choose from: each a switch with what it comes to.
     const totals = this.#walks.map(w => shown.map((r, i) => ({ column: r.column, name: columnName(r.column, all), value: value(i, w) })));
     const lines = this.#cols.map(r => {
@@ -275,6 +282,22 @@ export class LevelSelect {
         ctx.setLineDash([]);
       });
     });
+    // The few large positions of one column: each a bright jump of its running sum, as long as it is large, flaring as the line passes.
+    const lead = this.#lead(shown), li = lead ? shown.indexOf(lead) : -1, jumps: { x0: number; x1: number; y: number; text: string; met: boolean }[] = [];
+    if (lead && reads[li]) for (const w of this.#walks) {
+      const big = lead.big!(w); if (!big) continue;
+      const line = this.#yOf(this.#at[w.way]!), color = ink(p, lead.column.kind, w.way);
+      for (const o of big.ones) {
+        const y = this.#yOf((o.lo + o.hi) / 2), end = xOf(between(reads[li]!, w.way, w.near, w.way === 'up' ? o.hi : o.lo)), x1 = end, x0 = Math.max(left, x1 - wide * 0.97 * o.usd / max);
+        const met = w.way === 'up' ? y >= line - 0.5 : y <= line + 0.5, near = this.#raf ? Math.exp(-Math.abs(y - line) / 10) : 0;
+        ctx.strokeStyle = color; ctx.lineCap = 'round';
+        if (near > 0.05) { ctx.globalAlpha = 0.45 * near; ctx.lineWidth = 6 + 14 * near; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); }
+        ctx.globalAlpha = met ? 1 : 0.35; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x0 + Math.min(3, (x1 - x0) / 2), y); ctx.lineTo(x1 - Math.min(3, (x1 - x0) / 2), y); ctx.stroke();
+        ctx.lineCap = 'butt';
+        jumps.push({ x0, x1, y, text: amount(o.said), met });
+      }
+    }
+    ctx.globalAlpha = 1;
     // The levels themselves, as the stripe shows them: dim ahead of the line, lit where it has been, and flaring as it passes. One column alone has
     // them as bars too, in the room its running sum leaves, so each step of the sum has its level beside it.
     const px = 2, rows = Math.floor((foot - top) / px), x0 = W - AXIS - strips;
@@ -301,6 +324,17 @@ export class LevelSelect {
         }
       });
     });
+    ctx.globalAlpha = 1;
+    // Each large position's size by its jump, where nothing else is written.
+    ctx.font = '600 10.5px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    const told: { x: number; y: number; w: number }[] = [];
+    for (const j of jumps) {
+      const tw = ctx.measureText(j.text).width, y0 = j.y - 12 < top + 4 ? j.y + 12 : j.y - 12, x = Math.max(left + 2, Math.min(right - tw - 2, (j.x0 + j.x1 - tw) / 2));
+      const y = [y0, 2 * j.y - y0].find(v => v > top + 5 && v < foot - 5 && told.every(o => Math.abs(o.y - v) > 12 || x > o.x + o.w + 4 || o.x > x + tw + 4));
+      if (y === undefined) continue;
+      told.push({ x, y, w: tw });
+      ctx.globalAlpha = j.met ? 1 : 0.5; ctx.lineJoin = 'round'; ctx.strokeStyle = p.panel; ctx.lineWidth = 4; ctx.strokeText(j.text, x, y); ctx.fillStyle = p.text; ctx.fillText(j.text, x, y);
+    }
     ctx.globalAlpha = 1;
     // The prices, the price now where it is inside, and the line.
     ctx.font = '10.5px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';

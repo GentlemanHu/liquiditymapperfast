@@ -4323,5 +4323,8 @@
  "Still open at": "Aún abierta en",
  "Loss then": "Pérdida entonces",
  "Profit then": "Beneficio entonces",
- "Others here": "Otras aquí"
+ "Others here": "Otras aquí",
+ "At least {share}% is in {n} of the {total} positions": "Al menos el {share} % está en {n} de las {total} posiciones",
+ "At least {share}% is in {n} of the {total} positions and orders": "Al menos el {share} % está en {n} de las {total} posiciones y órdenes",
+ "At least {share}% is in {n} of the {total} orders": "Al menos el {share} % está en {n} de las {total} órdenes"
 }

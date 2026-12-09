@@ -4059,5 +4059,8 @@
  "Still open at": "仍未平仓截至",
  "Loss then": "当时亏损",
  "Profit then": "当时盈利",
- "Others here": "此处其他仓位"
+ "Others here": "此处其他仓位",
+ "At least {share}% is in {n} of the {total} positions": "至少 {share}% 集中在 {total} 个仓位中的 {n} 个",
+ "At least {share}% is in {n} of the {total} positions and orders": "至少 {share}% 集中在 {total} 个仓位和订单中的 {n} 个",
+ "At least {share}% is in {n} of the {total} orders": "至少 {share}% 集中在 {total} 个订单中的 {n} 个"
 }

@@ -93,7 +93,7 @@ import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, selects } from '../range/selection.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
-import { between, columnName, walkSide, type BandRead } from '../liq-band/model.ts';
+import { between, bigOnes, columnName, walkSide, type BandRead } from '../liq-band/model.ts';
 import { CARD_W, OPEN_MS, REST_MS, REST_PX, cardHeight, mostOf, paintRestCard, rowHistory, venueShares, type RestCard } from '../heatmap/rest-card.ts';
 import { drawVenueMark } from '../venue-marks.ts';
 import { draftLabel } from '../range/stats.ts';
@@ -676,14 +676,15 @@ export class HeatPane {
   bandRegions(): BandRegion[] {
     const state = this.store.state, out: BandRegion[] = [], src = this.hub.liqLevels, painted = this.#liqLanes, pw = this.plotW;
     if (replaying()) return out;
-    const region = (x0: number, x1: number, top: number, set: LiqSet, kind: ReturnType<typeof curveOf>, standing: () => LiqStanding | null): BandRegion => ({
+    const region = (x0: number, x1: number, top: number, set: LiqSet, kind: ReturnType<typeof curveOf>, standing: () => LiqStanding | null, held: () => { levels: LiqLevels | null; taken: ReturnType<LiqSet['taken']> }): BandRegion => ({
       key: `${kind}|${set.view.group}`, x0, x1, top, solo: false, column: { key: `${kind}|${set.view.group}`, kind, group: set.view.group },
       read: () => { const s = set.state === 'ready' && set.levels ? standing() : null; return s && { usd: s, said: standingSaid(s, inCoins()) }; },
+      big: w => { const { levels, taken } = held(), s = set.state === 'ready' ? standing() : null; return levels && s ? bigOnes(levels, taken, inCoins() ? levelsInCoins(levels) : levels, s, w) : null; },
       asOf: () => { const at = set.asOfs(); return kind === 'liq' ? at.liq : kind === 'both' ? Math.min(at.liq ?? Infinity, at.orders ?? Infinity) : at.orders; },
     });
-    const ofSet = (x0: number, x1: number, top: number, set: LiqSet): BandRegion => region(x0, x1, top, set, curveOf(set.view), () => set.standing());
+    const ofSet = (x0: number, x1: number, top: number, set: LiqSet): BandRegion => region(x0, x1, top, set, curveOf(set.view), () => set.standing(), () => ({ levels: set.levels, taken: set.taken() }));
     for (const l of painted?.lanes ?? []) out.push(ofSet(l.lane.x0, l.lane.x1, 0, l.set));
-    if (painted?.takes) out.push(region(painted.takes.lane.x0, painted.takes.lane.x1, 0, src, 'takes', () => src.takesStanding()));
+    if (painted?.takes) out.push(region(painted.takes.lane.x0, painted.takes.lane.x1, 0, src, 'takes', () => src.takesStanding(), () => ({ levels: src.takes, taken: src.takesTaken() })));
     const liqW = liqColumnW(state), bookW = profileColumnW(state);
     if (liqColumnShown(state) && liqW >= PROFILE_W) {
       if (this.#liqSubs) for (const sub of this.#liqSubs) out.push(ofSet(sub.x0, sub.x0 + sub.W, this.#liqHeadH, sub.set));
@@ -5426,8 +5427,10 @@ export class HeatPane {
         }
         lines.push(...liquidation);
         lines.push(...scripted);
-        this.#paintHeatBox(ctx, state, lines, hv.t, hv.price!, x, y, pw, ph, touch);
-        rested = true;
+        // The drawer is the book's at that price: over the liquidation levels' stripe, which is not the book's, the box alone.
+        const lanes = this.#liqLanes, onLevels = [...(lanes?.lanes ?? []), ...(lanes?.takes ? [lanes.takes] : [])].some(l => x >= l.lane.x0 && x < l.lane.x1);
+        if (onLevels) paintInfoBox(ctx, lines, x, touch ? y - 24 : y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { placement: touch ? 'up' : 'center' });
+        else { this.#paintHeatBox(ctx, state, lines, hv.t, hv.price!, x, y, pw, ph, touch); rested = true; }
       }
     }
     if (!rested) this.#rest = null;
