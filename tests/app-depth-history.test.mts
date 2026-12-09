@@ -218,7 +218,7 @@ test('with Table on the Depth pane shows no card (Karl, 2026-11-22): the card on
   assert.match(lower, /new DepthHistory\(\(ids, from, to, step\) => this\.hub\.source\.columns\(ids, from, to, step, true\), \(\) => this\.invalidate\(\), \(\) => this\.hub\.sourceNow\(\)\)/, 'the source\'s clock');
   assert.match(depth, /if \(unranked\) \{\n\s+const here = rows\[said\]!\.bid \+ rows\[said\]!\.ask;/);
   assert.match(depth, /card = depthCardLines\(\{ time: readTime, bands: rows, watched: said, units: pageUnits\(\), coin, rank, of \}\);/);
-  assert.match(depth, /keepBrief = liq \? !!liqHeld\?\.takeRows\?\.length : !unranked;/);
+  assert.match(depth, /keepBrief = liq \? !!liqHeld\?\.takeRows\?\.length \|\| !!liqHeld\?\.filled : !unranked;/);
   // The card the browser engine's pane says then: its rank in view, no history lines.
   const said = (h: Parameters<typeof depthCardLines>[0]) => depthCardLines(h).map(l => l.label ?? l.text);
   const bands = [{ r: 0.01, bid: 3, ask: 1 }, { r: 0.05, bid: 5, ask: 9 }];
