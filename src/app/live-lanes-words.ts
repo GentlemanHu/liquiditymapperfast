@@ -194,6 +194,12 @@ export function laneStretch(held: Pick<LaneRangeHeld, 'slots' | 'step' | 'since'
  * The Range summary for a selection on the Market orders lanes: the whole bars it covers, each lane's net on one scale, Everyone's parts. With
  * `card` (the page), the lanes, their parts and what was recorded are that one element (positions/flow-range-card.ts), written in place.
  */
+/**
+ * Which selection the Range card speaks for: another one lets a kept lane go and plays the motion. A live selection's end moves on to each new
+ * minute (or bar) and it is still the same selection; a box on the map is its prices too.
+ */
+export const rangeCardKey = (sel: RangeSelection): string => `${sel.pane ?? 'map'}|${sel.t0}|${sel.live ? 'live' : sel.t1}|${sel.p0 ?? ''}|${sel.p1 ?? ''}`;
+
 export function laneRangeLines(sel: RangeSelection, held: LaneRangeHeld | null, shown: boolean, coins = inCoins(), card?: { card: FlowRangeCard; solo: string | null }): RangeLine[] {
   if (!held) {
     return [
@@ -213,7 +219,7 @@ export function laneRangeLines(sel: RangeSelection, held: LaneRangeHeld | null, 
   if (card) {
     const share = labelledShare(s.slot, held.split);
     const foot = [`${t('Recorded')} ${recordedText(s.slot, s.cover)}`, share !== null ? `${t('Labelled')} ${t('{share}% of the volume', { share: pct(share) })}` : ''].filter(Boolean).join(' · ');
-    card.card.update({ slot: s.slot, lanes: held.lanes, hidden: held.hidden, solo: card.solo, coins, key: `${sel.pane}|${sel.t0}|${sel.t1}`, draft: !!sel.draft, foot });
+    card.card.update({ slot: s.slot, lanes: held.lanes, hidden: held.hidden, solo: card.solo, coins, key: rangeCardKey(sel), draft: !!sel.draft, foot });
     lines.push({ key: 'ml-card', kind: 'node', cells: [], node: card.card.root });
     return lines;
   }

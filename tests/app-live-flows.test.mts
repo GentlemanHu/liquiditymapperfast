@@ -12,7 +12,7 @@ import {
 import { FlowSlotCache, buildSlots, flowLanes, laneFigures, slotCover, sumSlot, type FlowSlot } from '../src/app/live-lanes.ts';
 import { FlowRangeCard } from '../src/app/positions/flow-range-card.ts';
 import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
-import { laneCardLines, laneRangeLines, laneStretch, laneTableCells, laneTableFoot, laneTableRows, type LaneRangeHeld } from '../src/app/live-lanes-words.ts';
+import { laneCardLines, laneRangeLines, laneStretch, rangeCardKey, laneTableCells, laneTableFoot, laneTableRows, type LaneRangeHeld } from '../src/app/live-lanes-words.ts';
 import type { LiqAnswer } from '../src/app/liq-history.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
 import { paletteOf } from '../src/app/theme.ts';
@@ -843,4 +843,15 @@ test('the Range card: a row a lane, kept in place; pointing shows a lane and lig
     page.body.append(card.root as unknown as FakeElement);
     assert.equal(card.lit, null);
   } finally { setUnits('usd'); done(); }
+});
+
+test('the Range card\'s selection key: a live selection moving on to the next minute is the same one; another end, start, pane or box is not', () => {
+  const t0 = Date.UTC(2026, 11, 9, 10);
+  const live = { t0, t1: t0 + 5 * MIN, p0: null, p1: null, live: true, draft: false, pane: 'positions' as const };
+  assert.equal(rangeCardKey({ ...live, t1: t0 + 6 * MIN }), rangeCardKey(live), 'its end moved on with the clock');
+  const done = { ...live, live: false };
+  assert.notEqual(rangeCardKey({ ...done, t1: t0 + 6 * MIN }), rangeCardKey(done));
+  assert.notEqual(rangeCardKey({ ...live, t0: t0 - MIN }), rangeCardKey(live));
+  assert.notEqual(rangeCardKey({ ...done, pane: undefined }), rangeCardKey(done), 'the map\'s selection of the same minutes');
+  assert.notEqual(rangeCardKey({ ...done, pane: undefined, p0: 1, p1: 2 }), rangeCardKey({ ...done, pane: undefined, p0: 1, p1: 3 }), 'another box');
 });
