@@ -94,7 +94,7 @@ import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, selects } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
-import { between, bigOnes, columnName, walkSide, type BandRead } from '../liq-band/model.ts';
+import { between, bigOnes, columnName, largestOne, walkSide, type BandRead } from '../liq-band/model.ts';
 import { CARD_W, OPEN_MS, REST_MS, REST_PX, cardHeight, mostOf, paintRestCard, rowHistory, venueShares, type RestCard } from '../heatmap/rest-card.ts';
 import { drawVenueMark } from '../venue-marks.ts';
 import { draftLabel } from '../range/stats.ts';
@@ -677,11 +677,21 @@ export class HeatPane {
   bandRegions(): BandRegion[] {
     const state = this.store.state, out: BandRegion[] = [], src = this.hub.liqLevels, painted = this.#liqLanes, pw = this.plotW;
     if (replaying()) return out;
+    const said = (s: LiqStanding | null): BandRead | null => s && { usd: s, said: standingSaid(s, inCoins()) };
     const region = (x0: number, x1: number, top: number, set: LiqSet, kind: ReturnType<typeof curveOf>, standing: () => LiqStanding | null, held: () => { levels: LiqLevels | null; taken: ReturnType<LiqSet['taken']> }): BandRegion => ({
       key: `${kind}|${set.view.group}`, x0, x1, top, solo: false, column: { key: `${kind}|${set.view.group}`, kind, group: set.view.group },
-      read: () => { const s = set.state === 'ready' && set.levels ? standing() : null; return s && { usd: s, said: standingSaid(s, inCoins()) }; },
+      read: () => said(set.state === 'ready' && set.levels ? standing() : null),
       big: w => { const { levels, taken } = held(), s = set.state === 'ready' ? standing() : null; return levels && s ? bigOnes(levels, taken, inCoins() ? levelsInCoins(levels) : levels, s, w) : null; },
       asOf: () => { const at = set.asOfs(); return kind === 'liq' ? at.liq : kind === 'both' ? Math.min(at.liq ?? Infinity, at.orders ?? Infinity) : at.orders; },
+      largest: w => { const { levels, taken } = held(); return levels && set.state === 'ready' ? largestOne(levels, taken, inCoins() ? levelsInCoins(levels) : levels, w) : null; },
+      // Liquidations and stops apart while the column adds them up (only the set's own drawing: the takes lane has none).
+      parts: kind === 'both' ? () => { const ps = set.state === 'ready' ? set.partStandings() : null; return ps && { liq: said(ps.liq)!, stops: said(ps.stops)! }; } : undefined,
+      // The group's take profits where its column draws them beside its curve (a dashed curve on a scale of its own, so never a column of their
+      // own to select): 'off' where it draws none, 'none' where they cannot be had, null while they are being read.
+      takes: kind === 'takes' ? undefined : () => {
+        const st = src.takesStateOf(set.view);
+        return st === 'off' ? 'off' : st === 'ready' ? said(src.takesStandingOf(set.view)) : st === 'unavailable' || st === 'missing' || st === 'other-coin' ? 'none' : null;
+      },
     });
     const ofSet = (x0: number, x1: number, top: number, set: LiqSet): BandRegion => region(x0, x1, top, set, curveOf(set.view), () => set.standing(), () => ({ levels: set.levels, taken: set.taken() }));
     for (const l of painted?.lanes ?? []) out.push(ofSet(l.lane.x0, l.lane.x1, 0, l.set));
