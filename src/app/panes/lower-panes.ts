@@ -1191,7 +1191,7 @@ export class DepthPane extends TimePane {
       ({ row: readRow, take: readTake, alone: readAlone } = liqRead(pointed ? hv!.t : null));
       rows = s.radii.map((r, j) => ({ r, bid: readRow ? liqFigure(readRow, 'long', j) : NaN, ask: readRow ? liqFigure(readRow, 'short', j) : NaN }));
       const gap = !readRow && pointed ? liqHeld!.gaps.find(g => hv!.t >= g.from && hv!.t < g.to) : undefined;
-      foot = readRow ? t('positions as of {time}', { time: clock(readRow.asOf, true) }) + (readAlone ? ` · ${gapText(readAlone, takesToo)}` : '') : gap ? gapText(gap, takesToo) : '';
+      foot = readRow ? t('positions as of {time}', { time: clock(readRow.asOf, true) }) : gap ? gapText(gap, takesToo) : '';
     } else {
       live = !!liveNow && readsBooksNow({ liveAt: liveNow.at, until, t1: s.t1, replay: replaying(), pointer: pointed ? hv!.t : null, nowColumnStart: colT(nowX), pastNewest: readX >= 0 && readX === lastX && !has(under) }).table;
       rows = s.radii.map((r, j) => ({ r, bid: live ? liveFigure('bid', j) : readX >= 0 ? bid[at(readX, j)]! : NaN, ask: live ? liveFigure('ask', j) : readX >= 0 ? ask[at(readX, j)]! : NaN }));
@@ -1300,7 +1300,10 @@ export class DepthPane extends TimePane {
     if (!pointed && !settings.table) { /* neither the card nor the table's lines are wanted */ }
     else if (liq) {
       const tk = readTake ? { bid: liqFigure(readTake, 'long', top), ask: liqFigure(readTake, 'short', top) } : null;
-      if (readRow) card = liqCardLines({ asOf: readRow.asOf, bands: rows, watched: top, units: pageUnits(), coin, view: liqHeld!.view, takes: tk });
+      // A row of the liquidations alone (only the orders missing) is named as theirs, and the card and the table say what is missing and who left it out.
+      const shown = readAlone ? { ...liqHeld!.view, stops: false, takes: false } : liqHeld!.view;
+      if (readRow) card = liqCardLines({ asOf: readRow.asOf, bands: rows, watched: top, units: pageUnits(), coin, view: shown, takes: tk });
+      if (card && readAlone) card.push({ text: gapText(readAlone, takesToo), color: 'muted', wrap: true });
       if (readRow && tk) brief = [liqTakesLine(tk, pageUnits(), coin)];
     }
     // Where each band's reading stands in its own history (depth-history.ts): the order book's, once the table or a card wants it, at the moment

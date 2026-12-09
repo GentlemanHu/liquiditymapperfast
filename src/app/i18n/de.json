@@ -4258,5 +4258,6 @@
  "Liquidations only: no stops from provider": "Nur Liquidationen: keine Stops vom Anbieter",
  "Liquidations only: no stops or take profits from provider": "Nur Liquidationen: keine Stops oder Take-Profits vom Anbieter",
  "Liquidations only: no stops recorded": "Nur Liquidationen: keine Stops aufgezeichnet",
- "Liquidations only: no stops or take profits recorded": "Nur Liquidationen: keine Stops oder Take-Profits aufgezeichnet"
+ "Liquidations only: no stops or take profits recorded": "Nur Liquidationen: keine Stops oder Take-Profits aufgezeichnet",
+ "Liquidations only": "Nur Liquidationen"
 }

@@ -4395,5 +4395,6 @@
  "Liquidations only: no stops from provider": "Лише ліквідації: немає стопів від постачальника",
  "Liquidations only: no stops or take profits from provider": "Лише ліквідації: немає стопів і тейк-профітів від постачальника",
  "Liquidations only: no stops recorded": "Лише ліквідації: стопи не записано",
- "Liquidations only: no stops or take profits recorded": "Лише ліквідації: стопи й тейк-профіти не записано"
+ "Liquidations only: no stops or take profits recorded": "Лише ліквідації: стопи й тейк-профіти не записано",
+ "Liquidations only": "Лише ліквідації"
 }

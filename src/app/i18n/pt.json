@@ -4329,5 +4329,6 @@
  "Liquidations only: no stops from provider": "Só liquidações: sem stops do provedor",
  "Liquidations only: no stops or take profits from provider": "Só liquidações: sem stops nem take profits do provedor",
  "Liquidations only: no stops recorded": "Só liquidações: stops não registrados",
- "Liquidations only: no stops or take profits recorded": "Só liquidações: stops e take profits não registrados"
+ "Liquidations only: no stops or take profits recorded": "Só liquidações: stops e take profits não registrados",
+ "Liquidations only": "Só liquidações"
 }

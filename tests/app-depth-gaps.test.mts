@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filledColumns, gapLabel, gapText, liqGaps, type LiqGap } from '../src/app/panes/depth-gaps.ts';
+import { filledColumns, gapLabel, gapMark, gapText, liqGaps, type LiqGap } from '../src/app/panes/depth-gaps.ts';
 
 // HyperTracker's own snapshots (positions 35 minutes older than the snapshot) and MarketLens's levels kept in their place (as of when made).
 const H = 3_600_000, M = 60_000;
@@ -46,6 +46,8 @@ test('a gap says what is missing and who left it out', () => {
   assert.equal(gapText({ provider: true, drawn: true }, true), 'Liquidations only: no stops or take profits from provider');
   assert.equal(gapText({ provider: false, drawn: true }), 'Liquidations only: no stops recorded');
   assert.equal(gapText({ provider: false, drawn: true }, true), 'Liquidations only: no stops or take profits recorded');
+  assert.equal(gapMark({ provider: true, drawn: true }, true), 'Liquidations only', 'the chart says it short; the table and the card say why');
+  assert.equal(gapMark({ provider: true, drawn: false }), 'No data from provider');
 });
 
 test('nothing still loading, newer than the newest snapshot, closed or out of view is a gap', () => {

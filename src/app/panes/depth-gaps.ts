@@ -31,6 +31,9 @@ export function gapText(gap: Pick<LiqGap, 'provider' | 'drawn'>, takes = false):
   return takes ? t('Liquidations only: no stops or take profits recorded') : t('Liquidations only: no stops recorded');
 }
 
+/** What a gap's marker on the chart says: where the liquidations are drawn, that they alone are (the table and the card say why). */
+export const gapMark = (gap: Pick<LiqGap, 'provider' | 'drawn'>, takes = false): string => gap.drawn ? t('Liquidations only') : gapText(gap, takes);
+
 /**
  * Whether a liquidations row is HyperTracker's own snapshot: its positions are as of 35 minutes before the snapshot was made. A row of
  * MarketLens's levels is as of when it was made (`asOf === createdAt`, the levels service's `live::Live::row`).
@@ -111,7 +114,7 @@ export function paintGaps(ctx: CanvasRenderingContext2D, gaps: readonly LiqGap[]
     ctx.strokeStyle = o.muted; ctx.globalAlpha = 0.6; ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.beginPath();
     for (const x of [a, b]) if (x >= 0 && x <= pw) { const at = Math.round(x) + 0.5; ctx.moveTo(at, 0); ctx.lineTo(at, ph); }
     ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    const measure = (text: string): number => ctx.measureText(text).width, label = gapLabel(measure, gapText(gap, o.takes), x1 - x0, ph);
+    const measure = (text: string): number => ctx.measureText(text).width, label = gapLabel(measure, gapMark(gap, o.takes), x1 - x0, ph);
     if (label) {
       const w = Math.max(...label.lines.map(measure)) + 8, h = label.lines.length * 14 + 4;
       ctx.translate(Math.round((x0 + x1) / 2), mid);

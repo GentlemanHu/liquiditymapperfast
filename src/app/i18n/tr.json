@@ -4252,5 +4252,6 @@
  "Liquidations only: no stops from provider": "Yalnızca likidasyonlar: sağlayıcıdan stop yok",
  "Liquidations only: no stops or take profits from provider": "Yalnızca likidasyonlar: sağlayıcıdan stop veya kâr al yok",
  "Liquidations only: no stops recorded": "Yalnızca likidasyonlar: stop kaydı yok",
- "Liquidations only: no stops or take profits recorded": "Yalnızca likidasyonlar: stop veya kâr al kaydı yok"
+ "Liquidations only: no stops or take profits recorded": "Yalnızca likidasyonlar: stop veya kâr al kaydı yok",
+ "Liquidations only": "Yalnızca likidasyonlar"
 }

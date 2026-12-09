@@ -4065,5 +4065,6 @@
  "Liquidations only: no stops from provider": "청산만: 제공업체 스탑 없음",
  "Liquidations only: no stops or take profits from provider": "청산만: 제공업체 스탑·익절 없음",
  "Liquidations only: no stops recorded": "청산만: 스탑 기록 없음",
- "Liquidations only: no stops or take profits recorded": "청산만: 스탑·익절 기록 없음"
+ "Liquidations only: no stops or take profits recorded": "청산만: 스탑·익절 기록 없음",
+ "Liquidations only": "청산만"
 }

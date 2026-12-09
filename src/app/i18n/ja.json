@@ -4065,5 +4065,6 @@
  "Liquidations only: no stops from provider": "清算のみ：提供元のストップなし",
  "Liquidations only: no stops or take profits from provider": "清算のみ：提供元のストップ・利益確定なし",
  "Liquidations only: no stops recorded": "清算のみ：ストップの記録なし",
- "Liquidations only: no stops or take profits recorded": "清算のみ：ストップ・利益確定の記録なし"
+ "Liquidations only: no stops or take profits recorded": "清算のみ：ストップ・利益確定の記録なし",
+ "Liquidations only": "清算のみ"
 }
