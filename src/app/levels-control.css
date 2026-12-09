@@ -119,7 +119,7 @@
 
 /* Scales (levels-look.ts): folded under a button that says what is chosen; each choice a pair of buttons over a small picture that moves. The button
    is a bordered card (Karl, 2026-12-09: "more visible and more appealing"): a ruler, its name over the choices, the chevron in a key; one box
-   folded and unfolded, tinted as a chosen segment while open. Every tone from the theme's variables. */
+   folded and unfolded, tinted as a chosen segment while open, in every frame as the pop-up's segments are. Every tone from the theme's variables. */
 .lv-fold { display: grid; grid-template-columns: 18px minmax(0, 1fr) 22px; align-items: center; column-gap: 10px; width: 100%; min-height: 48px; margin: 0; padding: 6px 8px 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: color-mix(in srgb, var(--text) 4%, var(--panel)); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .lv-fold:hover { border-color: color-mix(in srgb, var(--ui) 55%, var(--line)); background: color-mix(in srgb, var(--ui) 8%, var(--panel)); }
 .lv-fold:active { background: color-mix(in srgb, var(--ui) 14%, var(--panel)); }
@@ -135,10 +135,6 @@
 .lv-fold-mark { position: relative; box-sizing: border-box; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
 .lv-fold-mark::before { content: ''; position: absolute; left: 7px; top: 5px; width: 6px; height: 6px; border-right: 1.5px solid var(--text); border-bottom: 1.5px solid var(--text); transform: rotate(45deg); transition: transform 160ms ease, top 160ms ease; }
 .lv-fold.unfolded .lv-fold-mark::before { top: 8px; transform: rotate(-135deg); }
-/* The classic frame: a raised button, held down while open (the frame's latched look), square as its buttons are. */
-:root[data-frame="bevel"] .lv-fold { border-radius: 0; background: var(--face); }
-:root[data-frame="bevel"] .lv-fold.unfolded { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; background: var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); }
-:root[data-frame="bevel"] .lv-fold-mark, :root[data-frame="bevel"] .lv-fold-icon i { border-radius: 0; }
 .lv-look-row { margin-top: 10px; }
 .lv-look-hint { min-height: 2.8em; }
 .lv-pic { display: grid; gap: 3px; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: color-mix(in srgb, var(--text) 3%, var(--panel)); }
