@@ -947,11 +947,15 @@ export class DepthPane extends TimePane {
     // The gaps that cannot be filled: rows past the view are read only where the view's own stop short of its end, to see what ends a gap.
     const last = s.rows[s.rows.length - 1], beyond = !!last && Math.min(t1, until) - last.fetchedAt > s.holdMs;
     const rowsOf = (of: LiqView): LiqRow[] => this.#history.rows(t0, beyond ? t1 + 2 * 86_400_000 : t1, of);
-    // The liquidations' own rows say who left a gap out, and fill it where only the orders are missing. A view without them reads them only
-    // where they are held already: a day of theirs is not read for the words of a gap.
+    // The liquidations' own rows say who left a gap out, and fill it where only the orders are missing. A view without them (stops or take
+    // profits alone) asks for their days over the view once it has a gap, and says the gap is the recording's only until they are in.
     const liqView: LiqView = { ...view, liq: true, stops: false, takes: false }, fills = curveOf(view) === 'both';
     let own: LiqRow[] | null | undefined;
-    const ownRows = (): LiqRow[] | null => own !== undefined ? own : (own = view.liq || this.#history.holds(liqView, t0, t1) ? rowsOf(liqView) : null);
+    const ownRows = (): LiqRow[] | null => {
+      if (own !== undefined) return own;
+      if (!view.liq) this.#history.ensure(v.t0, v.t1, now, depthHistoryChanged, liqView);
+      return own = view.liq || this.#history.holds(liqView, t0, t1) ? rowsOf(liqView) : null;
+    };
     const gaps = liqGaps(beyond ? rowsOf(view) : s.rows, { t0, t1, until, holdMs: s.holdMs, closedTo: closedTo ?? -Infinity, held: (from, to) => this.#history.holds(view, from, to),
       liq: ownRows, fills });
     // Where only the orders are missing, the columns the view's rows leave empty draw the liquidations alone; the gap's marker says so.
