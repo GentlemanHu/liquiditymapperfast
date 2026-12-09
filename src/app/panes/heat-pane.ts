@@ -5114,9 +5114,10 @@ export class HeatPane {
     if (!b.long && !b.short) return;
     ctx.save(); ctx.font = bodyFont(10); ctx.textBaseline = 'top'; ctx.textAlign = 'left';
     const wide = (words: string): number => ctx.measureText(words).width;
-    for (const [part, y, color, words] of [[b.short, this.#liqHeadH + 3, above, '{value} more above ({share}%)'], [b.long, ph - 16, below, '{value} more below ({share}%)']] as const) {
+    const said = (part: { amount: number; share: number }): { value: string; share: string } => ({ value: figure(part.amount), share: String(Math.round(part.share * 100)) });
+    for (const [part, y, color, upper] of [[b.short, this.#liqHeadH + 3, above, true], [b.long, ph - 16, below, false]] as const) {
       if (!part || y < 0 || y + 13 > ph) continue;
-      const text = fitText(wide, t(words, { value: figure(part.amount), share: String(Math.round(part.share * 100)) }), room), w = wide(text);
+      const text = fitText(wide, upper ? t('{value} more above ({share}%)', said(part)) : t('{value} more below ({share}%)', said(part)), room), w = wide(text);
       ctx.globalAlpha = 0.86; ctx.fillStyle = this.#palette.panel; ctx.fillRect(x0 + HEAD_INSET - 3, y - 1, w + 6, 14);
       ctx.globalAlpha = 1; ctx.fillStyle = color; ctx.fillText(text, x0 + HEAD_INSET, y + 1);
     }
