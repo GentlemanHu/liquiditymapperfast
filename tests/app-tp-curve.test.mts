@@ -43,7 +43,7 @@ test('the Levels control offers the take profits\' lane under TP, on the page\'s
 
 test('the words: the summary says a TP curve, the column\'s heading the phone\'s sentence, the heading\'s figure TP MAX', () => {
   assert.equal(levelsSummary({ liq: true, stops: true, takes: true, group: 'all' }), 'Curve: Liq + stops · TP curve');
-  assert.equal(takesLeftOut(), 'Take profits are dashed, on a scale of their own.');
+  assert.equal(takesLeftOut(), 'Take profits are dashed, on the same scale as the levels.'); assert.equal(takesLeftOut(true), 'Take profits are dashed, on a scale of their own.');
   const src = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   assert.equal((src.match(/t\('TP MAX \{value\}'/g) ?? []).length, 2, 'the unsplit column\'s heading and each split column\'s');
 });

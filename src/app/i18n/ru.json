@@ -4418,5 +4418,8 @@
  "Figures in {unit}": "Значения в {unit}",
  "In step": "В шаге",
  "Up to here": "Итого",
- "Price {price}": "Цена {price}"
+ "Price {price}": "Цена {price}",
+ "Take profits are dashed, on the same scale as the levels.": "Тейк-профиты пунктиром, на той же шкале, что и уровни.",
+ "{value} more above ({share}%)": "Ещё {value} выше ({share} %)",
+ "{value} more below ({share}%)": "Ещё {value} ниже ({share} %)"
 }

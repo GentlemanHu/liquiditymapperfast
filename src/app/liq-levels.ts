@@ -14,6 +14,7 @@ import { MAX_LEAD_MS, ON_TIME_MS, clockSetBack, nextAskAt, pageHidden, placeSnap
 import { LIVE_ASK_MS, isLive, liqLevelsUrl, plusUrls } from './liq-url.ts';
 import { isRefusal, linkedWebFetch, type LiqFetch } from './liq-history.ts';
 import { wasUnauthenticated } from './plus/link.ts';
+import { RULER_ROWS, laneHeat, rulerSpan } from './liq-math.ts';
 import { FREE_VIEW, curveOf, ordersFamilyOf, ordersShown, takesBeside, viewKey, type LiqPair, type LiqView } from './liq-view.ts';
 import { plus } from './plus/pass.ts';
 import { FREE_PASS, plusFree } from './plus/config.ts';
@@ -637,6 +638,36 @@ export function liqProfile(s: LiqStanding, step: number, p0: number, p1: number,
 }
 
 /**
+ * The largest row of `s` (both sides, as the column's bars are: `liqProfile`'s rows) on the column's grid of `step` dollars over the view and
+ * half a view either side (`rulerSpan`). 0 where nothing stands there.
+ */
+export function rulerMax(s: LiqStanding, step: number, p0: number, p1: number): number {
+  if (!(step > 0) || !(p1 > p0)) return 0;
+  const { lo, hi } = rulerSpan(p0, p1), r0 = Math.floor(lo / step), r1 = Math.min(Math.floor(hi / step), r0 + RULER_ROWS);
+  let max = 0, longBelow = standingBelow(s, 'long', r0 * step), shortBelow = standingBelow(s, 'short', r0 * step);
+  for (let r = r0; r <= r1; r++) {
+    const b = (r + 1) * step, longTo = standingBelow(s, 'long', b), shortTo = standingBelow(s, 'short', b);
+    max = Math.max(max, Math.max(0, longTo - longBelow) + Math.max(0, shortTo - shortBelow));
+    longBelow = longTo; shortBelow = shortTo;
+  }
+  return max;
+}
+
+/**
+ * What the running totals leave out: the longs below the view (they would go if price fell past its foot) and the shorts above it, in the
+ * units of `s`, with their share of all the side's levels on the price's side. A side the view shows none of is wholly beyond. Null for a
+ * side with nothing beyond it, or less than `least` of the side (the labels are not worth a line for a sliver).
+ */
+export function beyondView(s: LiqStanding, price: number, p0: number, p1: number, least = 0.02): { long: { amount: number; share: number } | null; short: { amount: number; share: number } | null } {
+  const of = (out: number, all: number): { amount: number; share: number } | null => out > 0 && all > 0 && out / all >= least ? { amount: out, share: out / all } : null;
+  if (!(price > 0)) return { long: null, short: null };
+  const longAll = standingBelow(s, 'long', price), longOut = standingBelow(s, 'long', Math.min(p0, price));
+  const shortTotal = s.short[s.short.length - 1] ?? 0, shortAt = standingBelow(s, 'short', price);
+  const shortAll = shortTotal - shortAt, shortOut = shortTotal - standingBelow(s, 'short', Math.max(p1, price));
+  return { long: of(longOut, longAll), short: of(shortOut, shortAll) };
+}
+
+/**
  * What a liquidation column's LEVEL MAX and CUM MAX say in the page's units (app/units.ts): what the row with the longest bar holds (both its
  * sides) and the longest running total, each read from the same rows in coins (`said`, `liqProfile` of `standingInCoins`) where the dollars
  * (`prof`, which lay the column out) put them. The take profits' TP MAX is the same reading of their own profile (`cum`); they never count for
@@ -678,7 +709,10 @@ export function liqCurves(prof: LiqProfile, price: number): { long: CurvePoint[]
   return { long, short };
 }
 
-/** The colour strength of a row's dollars against the largest rows in view (the 97th percentile, so one wallet does not wash out the rest). */
+/**
+ * The colour strength of a row's dollars against the largest rows in view (the 97th percentile, so one wallet does not wash out the rest), cut
+ * under 6 % of it: the lanes' rule until 2026-12-09 (now `laneHeat`, liq-math.ts), kept for the comparison in the tests.
+ */
 export function heatScale(values: readonly number[]): (usd: number) => number {
   const sorted = values.filter(v => v > 0).sort((a, b) => a - b);
   const top = Math.max(1e5, sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.97))]! : 0);
@@ -729,11 +763,19 @@ export function captionPlace(lane: Lane, need: number): { x: number; w: number }
   return lane.x1 - lane.x0 - 4 >= need ? { x: lane.x0 + 2, w: need } : { x: Math.max(2, lane.x1 - 2 - need), w: need };
 }
 
-/** The colour strength of what still stands of the rows in view (heatScale over each side's standing dollars). */
-export const standingHeat = (rows: readonly LiqRow[]): ((usd: number) => number) => heatScale(rows.flatMap(r => [r.longLeft, r.shortLeft]));
+/**
+ * The colour strength of what still stands of the rows in view (`laneHeat` over each side's standing dollars), full at `top`, the largest row
+ * standing within half a view of them (`laneTop`), or the largest in view where that is larger.
+ */
+export const standingHeat = (rows: readonly LiqRow[], top = 0): ((usd: number) => number) => laneHeat(rows.flatMap(r => [r.longLeft, r.shortLeft]), top);
+/** The largest side of any row that still stands (`longLeft`, `shortLeft`), 0 for none. */
+export const rowsTop = (rows: readonly LiqRow[]): number => rows.reduce((m, r) => Math.max(m, r.longLeft, r.shortLeft), 0);
 
-/** One lane of the stripe as drawn: its rows in view, their colour scale, and what they were made for (`laneRows`). */
-export interface LaneRows { key: string; rows: LiqRow[]; heat: (usd: number) => number }
+/**
+ * One lane of the stripe as drawn: its rows in view, the largest row standing within half a view of them (`top`, which their strength is full
+ * at), their colour scale, and what they were made for (`laneRows`).
+ */
+export interface LaneRows { key: string; rows: LiqRow[]; top: number; heat: (usd: number) => number }
 /**
  * The rows in view of one lane of the stripe (the levels', or the take profits' beside them) with their colour scale, as the map draws them
  * and its box reads them: `held`, the lane's last, is kept while the source's key for that lane and the rows on screen are the same; else
@@ -743,8 +785,11 @@ export function laneRows(src: Pick<LiqLevelsSource, 'key' | 'takesKey' | 'taken'
   const per = binsPerRow(levels.step, view, ph), span = per * levels.step, g0 = Math.floor(view.p0 / span), g1 = Math.ceil(view.p1 / span);
   const key = `${lane === 'takes' ? src.takesKey() : src.key()}|${per}|${g0}|${g1}`;
   if (held?.key === key) return held;
-  const rows = liqRows(levels, lane === 'takes' ? src.takesTaken() : src.taken(), per, g0 * span, g1 * span);
-  return { key, rows, heat: standingHeat(rows) };
+  const taken = lane === 'takes' ? src.takesTaken() : src.taken(), rows = liqRows(levels, taken, per, g0 * span, g1 * span);
+  // The largest row of the view and half a view either side, on the same rows (`rulerSpan`), so a pan changes no row's strength until a
+  // larger one comes near.
+  const wide = rulerSpan(g0 * span, g1 * span), top = Math.max(rowsTop(rows), rowsTop(liqRows(levels, taken, per, Math.floor(wide.lo / span) * span, Math.ceil(wide.hi / span) * span)));
+  return { key, rows, top, heat: standingHeat(rows, top) };
 }
 
 /**

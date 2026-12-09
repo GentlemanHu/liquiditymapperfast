@@ -4423,5 +4423,8 @@
  "Figures in {unit}": "Значення в {unit}",
  "In step": "У кроці",
  "Up to here": "Разом",
- "Price {price}": "Ціна {price}"
+ "Price {price}": "Ціна {price}",
+ "Take profits are dashed, on the same scale as the levels.": "Тейк-профіти пунктиром, на тій самій шкалі, що й рівні.",
+ "{value} more above ({share}%)": "Ще {value} вище ({share} %)",
+ "{value} more below ({share}%)": "Ще {value} нижче ({share} %)"
 }

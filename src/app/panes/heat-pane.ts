@@ -30,8 +30,10 @@ import { Held, ROW_HOLD_MS, booksReaching, depthBand, depthBandLines, depthHereL
 import { activeIds, emptyScopeMessage, heatmapSourceOf, kindOf, type Kind } from '../scope.ts';
 import { venueOfInstrument } from '../cvd/families.ts';
 import { fitText, wrapText } from '../text-fit.ts';
+import { steadyScale } from '../liq-math.ts';
+import { paintCurveFills, paintInnerCurves, paintKindBar } from '../liq-paint.ts';
 import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
-import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, seamStats, standingBelow, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type Lane, type LiqLevels, type LiqRow, type LiqSet, type LiqStanding } from '../liq-levels.ts';
+import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, rulerMax, beyondView, seamStats, standingBelow, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type Lane, type LiqLevels, type LiqRow, type LiqParts, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
 import { bubbleHidden, bubbleRadius, printPriceLines, topPrints, type Print } from '../prints.ts';
@@ -4701,7 +4703,7 @@ export class HeatPane {
         // Drawn: a settings button (`split-tune`), its tip a line each for what the split draws, its one scale and its take profits; first,
         // where side by side has no room, what is drawn instead.
         const narrow = pairKey(drawn) !== pairKey(pair) ? [narrowFor(pair, drawn)] : [];
-        const tip = [...narrow, splitTip(drawn, coins, sharedScale(drawn))].join('\n');
+        const tip = [...narrow, splitTip(drawn, coins, sharedScale(drawn), state.liqLevels.takesScale === 'own')].join('\n');
         button.dataset.tip = tip; button.setAttribute('aria-label', tip.replace(/\n/g, ' '));
         button.classList.add('split-tune'); button.style.maxWidth = ''; button.style.width = ''; button.replaceChildren();
         // Its levels control opens over the split's columns, its right edge on the button's (levels-control.ts `popoverPlace`).
@@ -4771,7 +4773,7 @@ export class HeatPane {
     // is drawn as its left group: a quiet note), the group where the button had no room for it, that the take profits are dashed on a scale of
     // their own while they show, that the group's orders are not on the server; at most three lines each.
     const look = document.documentElement.dataset.frame;
-    const notes = s && !strip ? columnNotes(set.view, pair ? false : !this.#liqKindGroupOff, takesCurve, set.ordersAbsent(), pair ? narrowFor(pair) : lockedNote(state.liqLevels), staleWords(set)) : [];
+    const notes = s && !strip ? columnNotes(set.view, pair ? false : !this.#liqKindGroupOff, takesCurve, set.ordersAbsent(), pair ? narrowFor(pair) : lockedNote(state.liqLevels), staleWords(set), state.liqLevels.takesScale === 'own') : [];
     const left: HeadLine[] = notes.flatMap(note => { ctx.font = roleFont(note.role, size); return wrapText(wide, note.text, liqRoom(W), 3).map(text => ({ text, role: note.role })); });
     ctx.font = bodyFont(size);
     // The figures: LEVEL MAX and CUM MAX, and TP MAX under them while the take profits' curve is drawn.
@@ -4799,19 +4801,23 @@ export class HeatPane {
     // The take profits, a dashed curve over the levels' profile on a scale of their own (Karl, 2026-11-30: as the phone's Liq tab draws them;
     // on the levels' scale they were a sliver, a quarter of the liquidations' dollars), never added to the levels nor setting LEVEL MAX.
     const ts = takesCurve ? src.takesStanding() : null, tprof = ts ? liqProfile(ts, step, v.p0, v.p1, price) : null;
-    const maxLevel = Math.max(prof.maxLevel, 1), maxCum = Math.max(prof.maxCum, 1), width = W - 6, maxTake = tprof ? Math.max(tprof.maxCum, 1) : 1;
+    // The bars on the steady ruler (liq-math.ts; Karl's pick of 2026-12-09): a full-width bar stands for the largest row within half a view of
+    // the view, over four fifths, so nothing looks cut off and a pan moves no bar. The strip's strengths keep the view's own largest row.
+    const maxLevel = Math.max(prof.maxLevel, 1), ruler = strip ? maxLevel : steadyScale(rulerMax(s, step, v.p0, v.p1), prof.maxLevel), width = W - 6;
+    // The take profits' curve on the levels' dollar scale (Karl, 2026-12-09: whether at a price the take profits outweigh the liquidations and
+    // stops), or on its own where chosen (`takesScale`): one scale for both curves, as long as the longer of them.
+    const ownTakes = state.liqLevels.takesScale === 'own', levelCum = Math.max(prof.maxCum, 1), takeCum = tprof ? Math.max(tprof.maxCum, 1) : 1;
+    const maxCum = tprof && !ownTakes ? Math.max(levelCum, takeCum) : levelCum, maxTake = tprof && !ownTakes ? maxCum : takeCum;
     // The cumulative curves (the wide column only: the strip has no room for one), as CoinMarketCap's liquidation map draws them turned
     // upright: lightly filled behind the rows' bars, their edge drawn over them, so "this much goes if price gets here" reads at every price.
     const curves = strip ? null : liqCurves(prof, price), xOf = (q: CurvePoint): number => x0 + Math.min(1, q.usd / maxCum) * width;
     // Take profits on alone are the curve: dashed, never filled, the buys below the price in the rising colour and the sells above in the falling one.
     const alone = set.levels?.kind === 'takes', below = alone ? p.candleUp : p.candleDown, above = alone ? p.candleDown : p.candleUp;
     const sides = curves ? ([[curves.long, below], [curves.short, above]] as const).filter(([pts]) => pts.length > 1) : [];
-    for (const [pts, color] of alone ? [] : sides) {
-      ctx.beginPath(); ctx.moveTo(x0, v.yOf(pts[0]!.p, ph));
-      for (const q of pts) ctx.lineTo(xOf(q), v.yOf(q.p, ph));
-      ctx.lineTo(x0, v.yOf(pts[pts.length - 1]!.p, ph)); ctx.closePath();
-      ctx.globalAlpha = 0.16; ctx.fillStyle = color; ctx.fill();
-    }
+    // Liquidations and stops added up are told apart (Karl's pick, 2026-12-09): the liquidations' bars solid and their curve filled, the stops'
+    // part of each bar pale and outlined and their part of the curve a pale band outside the liquidations'.
+    const parts = !strip && set.levels?.kind === 'both' ? set.partStandings() : null, liqProf = parts ? liqProfile(parts.liq, step, v.p0, v.p1, price) : null;
+    if (!alone && curves) paintCurveFills(ctx, curves, liqProf ? liqCurves(liqProf, price) : null, { long: below, short: above }, xOf, x0, q => v.yOf(q, ph));
     for (let r = 0; r < prof.long.length; r++) {
       const lo = (prof.row0 + r) * step, y1 = v.yOf(lo, ph), y0 = v.yOf(lo + step, ph);
       if (y1 < 0 || y0 > ph) continue;
@@ -4829,11 +4835,11 @@ export class HeatPane {
         for (const [value, color] of [[long, below], [short, above]] as const) {
           if (!(value > 0)) continue;
           ctx.globalAlpha = 0.95; ctx.strokeStyle = color; ctx.lineWidth = hgt; ctx.setLineDash(TAKE_DASH as number[]); ctx.lineDashOffset = 0;
-          ctx.beginPath(); ctx.moveTo(x0, y0 + hgt / 2); ctx.lineTo(x0 + Math.max(3, value / maxLevel * width), y0 + hgt / 2); ctx.stroke(); ctx.setLineDash([]);
+          ctx.beginPath(); ctx.moveTo(x0, y0 + hgt / 2); ctx.lineTo(x0 + Math.max(3, value / ruler * width), y0 + hgt / 2); ctx.stroke(); ctx.setLineDash([]);
         }
       } else {
-        if (long > 0) { ctx.globalAlpha = 0.85; ctx.fillStyle = p.candleDown; ctx.fillRect(x0, y0, Math.max(1, long / maxLevel * width), hgt); }
-        if (short > 0) { ctx.globalAlpha = 0.85; ctx.fillStyle = p.candleUp; ctx.fillRect(x0, y0, Math.max(1, short / maxLevel * width), hgt); }
+        if (long > 0) paintKindBar(ctx, x0, y0, Math.max(1, long / ruler * width), hgt, p.candleDown, liqProf ? (liqProf.long[r] ?? 0) / long : 1);
+        if (short > 0) paintKindBar(ctx, x0, y0, Math.max(1, short / ruler * width), hgt, p.candleUp, liqProf ? (liqProf.short[r] ?? 0) / short : 1);
       }
     }
     ctx.globalAlpha = 0.95; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
@@ -4844,13 +4850,16 @@ export class HeatPane {
       ctx.strokeStyle = color; ctx.stroke();
     }
     ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.lineJoin = 'miter';
-    if (tprof) this.#paintTakeCurve(ctx, tprof, price, x0, width, maxTake, ph);
+    if (liqProf) paintInnerCurves(ctx, liqCurves(liqProf, price), xOf, q => v.yOf(q, ph), p.candleDown, p.candleUp);
+    if (tprof) this.#paintTakeCurve(ctx, tprof, price, x0, width, maxTake, ph, ownTakes ? 0.94 : 1);
+    // What the curves leave out above and below the view, at their ends.
+    if (curves) this.#paintBeyond(ctx, s, price, x0, W, ph, alone ? p.candleDown : p.candleUp, alone ? p.candleUp : p.candleDown);
     // The pointer's layer reads the curve where the pointer is (`#paintLiqReadout`), on this scale.
     this.#liqScale = curves ? { x0, width, maxCum, W } : null;
     if (!strip) {
       // The scales as they print (app/units.ts): in coins what the row with the longest bar and the longest curve hold, read from the same
       // rows in coins; the bars stay laid out by the dollars.
-      let levelSaid = maxLevel, cumSaid = maxCum;
+      let levelSaid = maxLevel, cumSaid = levelCum;
       if (inCoins()) {
         const said = profileMaxima(prof, liqProfile(standingSaid(s, true), step, v.p0, v.p1, price));
         levelSaid = said.level; cumSaid = said.cum;
@@ -4926,11 +4935,20 @@ export class HeatPane {
     const tprofs = tss.map(ts => ts ? liqProfile(ts, step, v.p0, v.p1, price) : null);
     // The columns that share a scale (`scaleRuns`: all of them, each its own, or under side by side each group's two).
     const runs = scaleRuns(pair), own = ownScalesOf(profs), none: SubScale = { maxLevel: 0, maxCum: 0 };
-    const scales = scalesOfRuns(own.map(sc => sc ?? none), runs);
-    // The take profits' own scale (Karl, 2026-11-30): one across the columns where they share a dollar scale, as the phone's Liq tab draws them
-    // (`maxTake`: a group with fewer take profits reads smaller), else each column's own.
+    // Each column's bars on the steady ruler (liq-math.ts): its largest row within half a view of the view over four fifths, shared along its
+    // run; and, unless chosen apart (`takesScale` 'own'), its take profits' curve on the levels' dollar scale (Karl, 2026-12-09), the run's
+    // longest of either curve.
+    const ownTakes = state.liqLevels.takesScale === 'own';
+    const ruled = own.map((sc, i): SubScale => {
+      const st = stands[i] ?? null;
+      if (!sc || !st) return none;
+      return { maxLevel: Math.max(rulerMax(st, step, v.p0, v.p1), sc.maxLevel), maxCum: Math.max(sc.maxCum, ownTakes ? 0 : tprofs[i]?.maxCum ?? 0) };
+    });
+    const scales = scalesOfRuns(ruled, runs).map(sc => ({ maxLevel: steadyScale(sc.maxLevel, 0), maxCum: sc.maxCum }));
+    // The take profits' own scale where chosen (Karl, 2026-11-30): one across the columns where they share a dollar scale, as the phone's Liq
+    // tab draws them (`maxTake`: a group with fewer take profits reads smaller), else each column's own. On the levels' scale: the column's.
     const runOf = (i: number): readonly number[] => runs.find(run => run.includes(i)) ?? [i];
-    const takeMax = (i: number): number => Math.max(1, ...runOf(i).map(j => tprofs[j]?.maxCum ?? 0));
+    const takeMax = (i: number): number => ownTakes ? Math.max(1, ...runOf(i).map(j => tprofs[j]?.maxCum ?? 0)) : scales[i]!.maxCum;
     // Each sub-column's own maxima as they print (app/units.ts): in coins what its row with the longest bar and its longest curve hold, read
     // from its rows in coins; the bars and curves are laid out by the dollars, so in coins the words across say one scale, not one dollar scale.
     const coins = inCoins();
@@ -4958,7 +4976,7 @@ export class HeatPane {
     const drawn: { x0: number; W: number; width: number; maxCum: number; set: LiqSet }[] = [];
     subs.forEach((sub, i) => {
       const prof = profs[i] ?? null, set = sets[i] ?? null, scale = scales[i]!;
-      if (prof && set) { this.#paintLiqSub(ctx, prof, tprofs[i] ?? null, sub, scale, step, price, ph, takeMax(i)); drawn.push({ x0: sub.x0, W: sub.w, width: sub.w - 6, maxCum: scale.maxCum, set }); return; }
+      if (prof && set) { this.#paintLiqSub(ctx, prof, tprofs[i] ?? null, sub, scale, step, price, ph, takeMax(i), ownTakes ? 0.94 : 1, set.levels?.kind === 'both' ? set.partStandings() : null, stands[i] ?? null); drawn.push({ x0: sub.x0, W: sub.w, width: sub.w - 6, maxCum: scale.maxCum, set }); return; }
       const why = !live ? t('Liquidation levels show the live market only.') : (set ? liqWhy(set, set.asOfs().liq) : '') || t('Liquidation levels are loading.');
       // Under the heading band (`#liqHeadH`, History's row included), which is painted over the rows at 0.9: the first lines were
       // drawn under it and veiled until 2026-11-21.
@@ -5058,22 +5076,20 @@ export class HeatPane {
    * the take profits (`tprof`: the left column's, or each column's own under the traders split by their PnL), their dashed curve on `takeMax`
    * (`#paintTakeCurve`), never in the levels' curve. Never take profits on alone: a split always has liquidations or stops to draw.
    */
-  #paintLiqSub(ctx: CanvasRenderingContext2D, prof: ReturnType<typeof liqProfile>, tprof: ReturnType<typeof liqProfile> | null, sub: Sub, scale: SubScale, step: number, price: number, ph: number, takeMax = 1): void {
+  #paintLiqSub(ctx: CanvasRenderingContext2D, prof: ReturnType<typeof liqProfile>, tprof: ReturnType<typeof liqProfile> | null, sub: Sub, scale: SubScale, step: number, price: number, ph: number, takeMax = 1, takeShare = 0.94, parts: LiqParts | null = null, standing: LiqStanding | null = null): void {
     const p = this.#palette, v = this.view, x0 = sub.x0, width = sub.w - 6, maxLevel = scale.maxLevel, maxCum = scale.maxCum;
     const curves = liqCurves(prof, price), xOf = (q: CurvePoint): number => x0 + Math.min(1, q.usd / maxCum) * width;
     const sides = ([[curves.long, p.candleDown], [curves.short, p.candleUp]] as const).filter(([pts]) => pts.length > 1);
-    for (const [pts, color] of sides) {
-      ctx.beginPath(); ctx.moveTo(x0, v.yOf(pts[0]!.p, ph));
-      for (const q of pts) ctx.lineTo(xOf(q), v.yOf(q.p, ph));
-      ctx.lineTo(x0, v.yOf(pts[pts.length - 1]!.p, ph)); ctx.closePath();
-      ctx.globalAlpha = 0.16; ctx.fillStyle = color; ctx.fill();
-    }
+    // Liquidations and stops added up told apart, as the column does (`parts`).
+    const liqProf = parts ? liqProfile(parts.liq, step, v.p0, v.p1, price) : null;
+    const inner = liqProf && liqProf.long.length === prof.long.length ? liqProf : null;
+    paintCurveFills(ctx, curves, inner ? liqCurves(inner, price) : null, { long: p.candleDown, short: p.candleUp }, xOf, x0, q => v.yOf(q, ph));
     for (let r = 0; r < prof.long.length; r++) {
       const lo = (prof.row0 + r) * step, y1 = v.yOf(lo, ph), y0 = v.yOf(lo + step, ph);
       if (y1 < 0 || y0 > ph) continue;
       const hgt = Math.max(1, y1 - y0 - 0.5), long = prof.long[r]!, short = prof.short[r]!;
-      if (long > 0) { ctx.globalAlpha = 0.85; ctx.fillStyle = p.candleDown; ctx.fillRect(x0, y0, Math.max(1, long / maxLevel * width), hgt); }
-      if (short > 0) { ctx.globalAlpha = 0.85; ctx.fillStyle = p.candleUp; ctx.fillRect(x0, y0, Math.max(1, short / maxLevel * width), hgt); }
+      if (long > 0) paintKindBar(ctx, x0, y0, Math.max(1, long / maxLevel * width), hgt, p.candleDown, inner ? (inner.long[r] ?? 0) / long : 1);
+      if (short > 0) paintKindBar(ctx, x0, y0, Math.max(1, short / maxLevel * width), hgt, p.candleUp, inner ? (inner.short[r] ?? 0) / short : 1);
     }
     ctx.globalAlpha = 0.95; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
     for (const [pts, color] of sides) {
@@ -5082,17 +5098,40 @@ export class HeatPane {
       ctx.strokeStyle = color; ctx.stroke();
     }
     ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.lineJoin = 'miter';
-    if (tprof) this.#paintTakeCurve(ctx, tprof, price, x0, width, takeMax, ph);
+    if (inner) paintInnerCurves(ctx, liqCurves(inner, price), xOf, q => v.yOf(q, ph), p.candleDown, p.candleUp);
+    if (tprof) this.#paintTakeCurve(ctx, tprof, price, x0, width, takeMax, ph, takeShare);
+    if (standing) this.#paintBeyond(ctx, standing, price, x0, sub.w, ph, p.candleUp, p.candleDown);
+  }
+
+  /**
+   * What a column's running totals leave out (liq-levels.ts `beyondView`; Karl's pick of 2026-12-09): the shorts above the view under the
+   * heading band, the longs below it at the foot, each the amount in the page's units and its share of all its side's levels, on a plate in
+   * its side's colour (`above` for the shorts, `below` for the longs). A side with nothing beyond the view, or under 2 % of its side, says
+   * nothing.
+   */
+  #paintBeyond(ctx: CanvasRenderingContext2D, s: LiqStanding, price: number, x0: number, W: number, ph: number, above: string, below: string): void {
+    const v = this.view, b = beyondView(standingSaid(s, inCoins()), price, v.p0, v.p1), room = liqRoom(W);
+    if (!b.long && !b.short) return;
+    ctx.save(); ctx.font = bodyFont(10); ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+    const wide = (words: string): number => ctx.measureText(words).width;
+    for (const [part, y, color, words] of [[b.short, this.#liqHeadH + 3, above, '{value} more above ({share}%)'], [b.long, ph - 16, below, '{value} more below ({share}%)']] as const) {
+      if (!part || y < 0 || y + 13 > ph) continue;
+      const text = fitText(wide, t(words, { value: figure(part.amount), share: String(Math.round(part.share * 100)) }), room), w = wide(text);
+      ctx.globalAlpha = 0.86; ctx.fillStyle = this.#palette.panel; ctx.fillRect(x0 + HEAD_INSET - 3, y - 1, w + 6, 14);
+      ctx.globalAlpha = 1; ctx.fillStyle = color; ctx.fillText(text, x0 + HEAD_INSET, y + 1);
+    }
+    ctx.restore();
   }
 
   /**
    * The take profits' curve laid over a column's profile (Karl, 2026-11-30: "overlay it on top of the existing profiles", as the phone's Liq tab
    * draws them): what would be filled on the way from the price out to each price, dashed and never filled, from the same edge as the levels'
-   * curve, on `maxTake`, their own scale (its longest point 94 % of the width, so its end never lies on the levels' longest), the buys below
+   * curve, on `maxTake`: since 2026-12-09 the levels' own dollar scale (`share` 1, so a price where the take profits outweigh the levels reads
+   * so), or where chosen their own (`takesScale` 'own': its longest point 94 % of the width, so its end never lies on the levels' longest), the buys below
    * the price (the shorts' take profits) in the rising colour and the sells above (the longs') in the falling one.
    */
-  #paintTakeCurve(ctx: CanvasRenderingContext2D, tprof: ReturnType<typeof liqProfile>, price: number, x0: number, width: number, maxTake: number, ph: number): void {
-    const p = this.#palette, v = this.view, curves = liqCurves(tprof, price), xOf = (q: CurvePoint): number => x0 + Math.min(1, q.usd / Math.max(1, maxTake)) * width * 0.94;
+  #paintTakeCurve(ctx: CanvasRenderingContext2D, tprof: ReturnType<typeof liqProfile>, price: number, x0: number, width: number, maxTake: number, ph: number, share = 0.94): void {
+    const p = this.#palette, v = this.view, curves = liqCurves(tprof, price), xOf = (q: CurvePoint): number => x0 + Math.min(1, q.usd / Math.max(1, maxTake)) * width * share;
     ctx.save(); ctx.globalAlpha = 0.95; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.setLineDash(TAKE_DASH as number[]); ctx.lineDashOffset = 0;
     for (const [pts, color] of [[curves.long, p.candleUp], [curves.short, p.candleDown]] as const) {
       if (pts.length < 2) continue;

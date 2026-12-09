@@ -72,7 +72,7 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
   let heat: ((usd: number) => number) | null = null;
   if (o.shared && many) {
     const key = drawn.map(d => d?.key ?? '').join('¦');
-    if (held.shared?.key !== key) held.shared = { key, heat: standingHeat(drawn.flatMap(d => d?.rows ?? [])) };
+    if (held.shared?.key !== key) held.shared = { key, heat: standingHeat(drawn.flatMap(d => d?.rows ?? []), Math.max(0, ...drawn.map(d => d?.top ?? 0))) };
     heat = held.shared.heat;
   }
   drawn.forEach((rows, i) => {

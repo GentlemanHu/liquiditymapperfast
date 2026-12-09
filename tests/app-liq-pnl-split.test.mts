@@ -35,9 +35,9 @@ test('its two columns: the +PnL traders then everyone else, both of the chosen k
   const pair = splitPair(pnl({ takes: true }), true)!;
   assert.deepEqual(pair, { split: 'pnl', cols: [{ liq: true, stops: true, takes: true, group: 'profitable' }, { liq: true, stops: true, takes: true, group: 'losing' }], left: { liq: true, stops: true, takes: true, group: 'profitable' }, right: { liq: true, stops: true, takes: true, group: 'losing' } });
   assert.equal(ownTakes(pair), true); assert.equal(sharedScale(pair), true);
-  // The other splits keep their rules: the take profits with the left column; Everyone | +PnL on a scale each.
+  // The other splits keep their rules: the take profits with the left column; Everyone | +PnL on one scale too since 2026-12-09.
   const groups = splitPair(readLiqLevels({ liq: true, stops: true, takes: true, split: 'groups' }), true)!, kinds = splitPair(readLiqLevels({ liq: true, stops: true, takes: true, split: 'kinds' }), true)!;
-  assert.equal(ownTakes(groups), false); assert.equal(groups.right.takes, false); assert.equal(sharedScale(groups), false);
+  assert.equal(ownTakes(groups), false); assert.equal(groups.right.takes, false); assert.equal(sharedScale(groups), true);
   assert.equal(ownTakes(kinds), false); assert.equal(sharedScale(kinds), true);
   assert.equal(splitPair(pnl(), false), null, 'without Plus nothing is split');
 });

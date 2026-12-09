@@ -152,13 +152,14 @@ test('what is drawn as one series and the keys: everyone\'s with every kind on; 
 
 test('the scale: chosen, else each split\'s own rule; under side by side each group\'s liquidations and stops share one where the groups are each on their own', () => {
   const pair = (s: Record<string, unknown>): LiqPair => splitPair(read(s), true)!;
-  // Each split's own rule: one scale but where everyone stands beside one part of everyone.
-  assert.deepEqual(['kinds', 'groups', 'groupsLosing', 'pnl', 'cohorts'].map(split => sharedScale(pair({ split }))), [true, false, false, true, true]);
+  // One scale for every split unless each its own was chosen (Karl, 2026-12-09: everyone beside one part of everyone too).
+  assert.deepEqual(['kinds', 'groups', 'groupsLosing', 'pnl', 'cohorts'].map(split => sharedScale(pair({ split }))), [true, true, true, true, true]);
   assert.equal(sharedScale(pair({ split: 'groups', scale: 'one' })), true);
   assert.equal(sharedScale(pair({ split: 'pnl', scale: 'own' })), false);
   assert.deepEqual(scaleRuns(pair({ split: 'cohorts' })), [[0, 1, 2]]);
   assert.deepEqual(scaleRuns(pair({ split: 'cohorts', scale: 'own' })), [[0], [1], [2]]);
-  assert.deepEqual(scaleRuns(pair({ split: 'groups', apart: true })), [[0, 1], [2, 3]], 'each group its own, its kinds on one');
+  assert.deepEqual(scaleRuns(pair({ split: 'groups', apart: true })), [[0, 1, 2, 3]], 'one scale by default');
+  assert.deepEqual(scaleRuns(pair({ split: 'groups', apart: true, scale: 'own' })), [[0, 1], [2, 3]], 'each group its own, its kinds on one');
   assert.deepEqual(scaleRuns(pair({ split: 'pnl', apart: true })), [[0, 1, 2, 3]]);
   assert.deepEqual(scaleRuns(pair({ split: 'cohorts', apart: true, scale: 'own' })), [[0, 1], [2, 3], [4, 5]]);
   const own = [{ maxLevel: 4, maxCum: 40 }, { maxLevel: 2, maxCum: 10 }, { maxLevel: 0, maxCum: 0 }, { maxLevel: 8, maxCum: 5 }];

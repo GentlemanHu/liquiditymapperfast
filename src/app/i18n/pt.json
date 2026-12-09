@@ -4357,5 +4357,8 @@
  "Figures in {unit}": "Valores em {unit}",
  "In step": "No degrau",
  "Up to here": "Até aqui",
- "Price {price}": "Preço {price}"
+ "Price {price}": "Preço {price}",
+ "Take profits are dashed, on the same scale as the levels.": "Os take profits são tracejados, na mesma escala dos níveis.",
+ "{value} more above ({share}%)": "Mais {value} acima ({share}%)",
+ "{value} more below ({share}%)": "Mais {value} abaixo ({share}%)"
 }

@@ -4357,5 +4357,8 @@
  "Figures in {unit}": "Cifre in {unit}",
  "In step": "Nel gradino",
  "Up to here": "Fin qui",
- "Price {price}": "Prezzo {price}"
+ "Price {price}": "Prezzo {price}",
+ "Take profits are dashed, on the same scale as the levels.": "I take profit sono tratteggiati, sulla stessa scala dei livelli.",
+ "{value} more above ({share}%)": "{value} in più sopra ({share}%)",
+ "{value} more below ({share}%)": "{value} in più sotto ({share}%)"
 }

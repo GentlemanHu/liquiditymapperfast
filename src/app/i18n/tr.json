@@ -4280,5 +4280,8 @@
  "Figures in {unit}": "Değerler {unit} cinsinden",
  "In step": "Adımda",
  "Up to here": "Buraya kadar",
- "Price {price}": "Fiyat {price}"
+ "Price {price}": "Fiyat {price}",
+ "Take profits are dashed, on the same scale as the levels.": "Kâr al emirleri kesik çizgili, seviyelerle aynı ölçekte.",
+ "{value} more above ({share}%)": "Yukarıda {value} daha (%{share})",
+ "{value} more below ({share}%)": "Aşağıda {value} daha (%{share})"
 }

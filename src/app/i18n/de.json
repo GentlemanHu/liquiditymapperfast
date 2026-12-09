@@ -4286,5 +4286,8 @@
  "Figures in {unit}": "Zahlen in {unit}",
  "In step": "Im Schritt",
  "Up to here": "Bis hier",
- "Price {price}": "Preis {price}"
+ "Price {price}": "Preis {price}",
+ "Take profits are dashed, on the same scale as the levels.": "Take-Profits sind gestrichelt, auf derselben Skala wie die Levels.",
+ "{value} more above ({share}%)": "{value} mehr darüber ({share} %)",
+ "{value} more below ({share}%)": "{value} mehr darunter ({share} %)"
 }

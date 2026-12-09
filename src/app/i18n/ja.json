@@ -4093,5 +4093,8 @@
  "Figures in {unit}": "単位：{unit}",
  "In step": "ステップ内",
  "Up to here": "ここまで",
- "Price {price}": "価格 {price}"
+ "Price {price}": "価格 {price}",
+ "Take profits are dashed, on the same scale as the levels.": "利益確定は破線で、レベルと同じ目盛りで描きます。",
+ "{value} more above ({share}%)": "上にさらに {value}（{share}%）",
+ "{value} more below ({share}%)": "下にさらに {value}（{share}%）"
 }

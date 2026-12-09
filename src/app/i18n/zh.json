@@ -4093,5 +4093,8 @@
  "Figures in {unit}": "单位：{unit}",
  "In step": "本档",
  "Up to here": "累计至此",
- "Price {price}": "价格 {price}"
+ "Price {price}": "价格 {price}",
+ "Take profits are dashed, on the same scale as the levels.": "止盈为虚线，与价位使用同一个刻度。",
+ "{value} more above ({share}%)": "上方还有 {value}（{share}%）",
+ "{value} more below ({share}%)": "下方还有 {value}（{share}%）"
 }

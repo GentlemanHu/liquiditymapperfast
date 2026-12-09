@@ -4093,5 +4093,8 @@
  "Figures in {unit}": "단위: {unit}",
  "In step": "구간 내",
  "Up to here": "여기까지",
- "Price {price}": "가격 {price}"
+ "Price {price}": "가격 {price}",
+ "Take profits are dashed, on the same scale as the levels.": "익절은 점선으로, 레벨과 같은 눈금에 그립니다.",
+ "{value} more above ({share}%)": "위에 {value} 더 ({share}%)",
+ "{value} more below ({share}%)": "아래에 {value} 더 ({share}%)"
 }

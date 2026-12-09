@@ -62,9 +62,10 @@ test('its words: named from the group names, a name over each column, what all t
   assert.deepEqual(columnTitles(grid), ['+PnL · Liquidations', '+PnL · Stops', '−PnL · Liquidations']);
   assert.deepEqual(columnTitles(grid, true), ['+PnL · Liq', '+PnL · Stops', '−PnL · Liq']);
   // The settings button's tip, a line each: what the split draws, its one scale, how the take profits are drawn, what a press does.
-  assert.equal(splitTip(pair, false, sharedScale(pair)), 'Traders: Everyone | +PnL | −PnL. Curve: Liquidation and stop levels.\nAll three columns on one dollar scale\nTake profits are dashed, on a scale of their own.\nPress to choose what the levels show.');
+  assert.equal(splitTip(pair, false, sharedScale(pair)), 'Traders: Everyone | +PnL | −PnL. Curve: Liquidation and stop levels.\nAll three columns on one dollar scale\nTake profits are dashed, on the same scale as the levels.\nPress to choose what the levels show.');
+  assert.equal(splitTip(pair, false, true, true).split('\n')[2], 'Take profits are dashed, on a scale of their own.', 'chosen apart, they say so');
   assert.equal(splitTip(splitPair(cohorts(), true)!, true, true), 'Traders: Everyone | +PnL | −PnL. Curve: Liquidation and stop levels.\nAll three columns on one scale\nPress to choose what the levels show.');
-  const groups = splitPair(readLiqLevels({ liq: true, stops: true, split: 'groups' }), true)!;
+  const groups = splitPair(readLiqLevels({ liq: true, stops: true, split: 'groups', scale: 'own' }), true)!;
   assert.equal(sharedScale(groups), false);
   assert.equal(splitTip(groups, false, sharedScale(groups)), `${pairDescription(groups)}\nPress to choose what the levels show.`, 'each on its own scale: nothing said of one');
   assert.equal(oneScaleWords(2, false), 'Both columns on one dollar scale'); assert.equal(oneScaleWords(2, true), 'Both columns on one scale');

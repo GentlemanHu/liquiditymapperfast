@@ -63,7 +63,7 @@ test('every column\'s heading draws on the grid: its name on the tools\' row, it
   // The split's figures under the titles; whether the columns share one scale is the settings button's tip's (`splitTip`), not a line here.
   assert.match(heat, /splitHeadsOf\(wide, \{ maxima: own\.map\(\(sc, i\) => maxima\(said\(i, sc\), i\)\), across: null,/);
   // The split drawn (2026-12-03: under side by side without room for every column, the groups added up, said first).
-  assert.match(heat, /const tip = \[\.\.\.narrow, splitTip\(drawn, coins, sharedScale\(drawn\)\)\]\.join\('\\n'\);/);
+  assert.match(heat, /const tip = \[\.\.\.narrow, splitTip\(drawn, coins, sharedScale\(drawn\), state\.liqLevels\.takesScale === 'own'\)\]\.join\('\\n'\);/);
   // History stands where the heading puts it, and the band covers it (the boxes and the readout keep below the band).
   assert.match(heat, /this\.#liqHeadH = heading\.band;/);
   assert.match(heat, /top = `\$\{heading\.historyTop\}px`/);
