@@ -214,6 +214,10 @@ test('coverage: before recording, after the files, missing, short, whole; dashed
   const live = slotCover(t + 2 * ms, ms, 3 * MIN, since, t + 2 * ms + 3 * MIN);
   assert.deepEqual([live.state, live.dashed, live.expectMs], ['whole', true, 3 * MIN], 'the bar under way: expected up to the files\' edge');
   assert.equal(slotCover(t, ms, 15 * MIN, null, t + HOUR).dashed, false, 'no `since`, no first bar');
+  // Time in a file not read yet (or failed) is not known: never hatched as unrecorded; a bar recorded throughout stays whole.
+  assert.equal(slotCover(t + ms, ms, 0, since, t + HOUR, false).state, 'pending');
+  assert.equal(slotCover(t + ms, ms, 12 * MIN, since, t + HOUR, false).state, 'pending');
+  assert.equal(slotCover(t + ms, ms, 15 * MIN, since, t + HOUR, false).state, 'whole');
   // The edge: replay's moment, else the tail's or the newest row's end, never past now.
   assert.equal(flowEdge(100, 200, 1_000, 50), 50);
   assert.equal(flowEdge(100, 200, 1_000, null), 200);

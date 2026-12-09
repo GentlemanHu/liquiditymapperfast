@@ -11,11 +11,11 @@ export const POSITIONS_STORE = 'lmf.positions';
 export type PositionsView = 'positions' | 'flow';
 /**
  * `all8`: the Market orders view draws the eight bands of `groupsSplit` instead of +PnL, −PnL and Everyone; `hiddenLanes`: the lanes switched
- * off there (live-lanes.ts ids: plus, minus, all, other, band:N), each keeping its place.
+ * off there (live-lanes.ts ids: plus, minus, all, other, and a band as its split and index, pnl:N or size:N), each keeping its place.
  */
 export interface PositionsSettings { on: boolean; group: PositionsGroup; table: boolean; groupsSplit: FlowSplit; minUsd: number; view: PositionsView; all8: boolean; hiddenLanes: readonly string[] }
 export const POSITIONS_DEFAULTS: PositionsSettings = { on: false, group: DEFAULT_GROUP, table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', all8: false, hiddenLanes: [] };
-const LANE_ID = /^(plus|minus|all|other|band:[0-7])$/;
+const LANE_ID = /^(plus|minus|all|other|(pnl|size):[0-7])$/;
 /** The lanes kept switched off: known ids only, each once, at most twelve. */
 export const readHiddenLanes = (raw: unknown): string[] => Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && LANE_ID.test(x)))].slice(0, 12) : [];
 const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);

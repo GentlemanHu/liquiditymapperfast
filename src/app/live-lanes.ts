@@ -74,7 +74,7 @@ export function flowStepName(ms: number): string {
 
 /* ----------------------------------------------------------------- lanes -- */
 
-export type FlowLaneId = 'plus' | 'minus' | 'all' | 'other' | `band:${number}`;
+export type FlowLaneId = 'plus' | 'minus' | 'all' | 'other' | `${FlowSplit}:${number}`;
 
 /** One lane: the group it reads, its name, and whether it is the muted lane of takers in no band (set apart by a hairline). */
 export interface FlowLane { id: FlowLaneId; pick: LiveFlowPick; name: string; muted: boolean }
@@ -99,12 +99,18 @@ export function flowLanes(all8: boolean, split: FlowSplit, makers: boolean): Flo
     ];
   }
   return [
-    ...flowBandOrder(split).map(b => ({ id: `band:${b.index}` as const, pick: { kind: 'band', split, key: b.key, index: b.index } as LiveFlowPick, name: hlName(b.key), muted: false })),
+    ...flowBandOrder(split).map(b => ({ id: `${split}:${b.index}` as const, pick: { kind: 'band', split, key: b.key, index: b.index } as LiveFlowPick, name: hlName(b.key), muted: false })),
     { id: 'other', pick: { kind: 'other', split }, name: otherName(makers), muted: true },
   ];
 }
 
 /** The split whose bands the table lists: the profit bands under the three lanes (their rows add up to them), the All 8 split otherwise. */
+/** A band's index (0 to 7, the files' order) from its key (`pnl8`…`pnl15`, `size16`, `size1`…`size7`), or -1 for anything else. */
+export function bandIndex(key: string): number {
+  const at = flowBandOrder(key.startsWith('pnl') ? 'pnl' : 'size').find(b => b.key === key);
+  return at ? at.index : -1;
+}
+
 export const flowTableSplit = (all8: boolean, split: FlowSplit): FlowSplit => all8 ? split : 'pnl';
 
 /* ----------------------------------------------------------------- slots -- */
@@ -259,7 +265,8 @@ export class FlowSlotCache {
 /**
  * What a bar's time slot is, for drawing:
  * - `before`: before recording began (nothing is drawn; the pane says since when).
- * - `pending`: after the moment the files held speak to (`edge`): not known yet, nothing drawn and nothing hatched.
+ * - `pending`: after the moment the files held speak to (`edge`), or in a file not read yet or that failed (`known` false): not known, never
+ *   hatched.
  * - `missing`: inside the recording and the files, with nothing recorded: hatched strongly.
  * - `short`: recorded for less than `FLOW_SHORT_SHARE` of the time it could have been: hatched faintly.
  * - `whole`: recorded throughout.
@@ -268,7 +275,7 @@ export class FlowSlotCache {
 export type SlotState = 'before' | 'pending' | 'missing' | 'short' | 'whole';
 export interface SlotCover { state: SlotState; dashed: boolean; expectMs: number; share: number }
 
-export function slotCover(t0: number, ms: number, coverMs: number, since: number | null, edge: number): SlotCover {
+export function slotCover(t0: number, ms: number, coverMs: number, since: number | null, edge: number, known = true): SlotCover {
   const end = t0 + ms;
   if (since !== null && end <= since) return { state: 'before', dashed: false, expectMs: 0, share: 0 };
   if (t0 >= edge) return { state: 'pending', dashed: false, expectMs: 0, share: 0 };
@@ -278,6 +285,8 @@ export function slotCover(t0: number, ms: number, coverMs: number, since: number
   if (!(expectMs > 0)) return { state: 'pending', dashed, expectMs: 0, share: 0 };
   const share = Math.max(0, Math.min(1, coverMs / expectMs));
   const state: SlotState = coverMs <= 0 ? 'missing' : share < FLOW_SHORT_SHARE ? 'short' : 'whole';
+  // A file not read yet (or one that failed) holds no rows: that time is not known, never "not recorded".
+  if (!known && state !== 'whole') return { state: 'pending', dashed, expectMs, share };
   return { state, dashed, expectMs, share };
 }
 

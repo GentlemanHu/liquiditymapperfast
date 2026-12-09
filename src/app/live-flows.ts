@@ -479,6 +479,24 @@ export class LiveFlows {
   }
   /** True when a request is currently in flight. */
   get loading(): boolean { return this.#inFlight !== null; }
+
+  /**
+   * Whether the files held speak for all of [t0, t1) at bars of `step`: a bar there without rows was recorded empty, not merely not read yet
+   * (a day file still to come, or one that failed). The tail speaks for its 30 minutes, a day file for its day (today's up to when it was
+   * read), the hourly rollup (bars of an hour and up) for every hour up to its newest.
+   */
+  knows(t0: number, t1: number, step: number): boolean {
+    return this.#knowsAt(t0, step) && this.#knowsAt(Math.max(t0, t1 - 1), step);
+  }
+
+  #knowsAt(t: number, step: number): boolean {
+    const tail = this.#tail;
+    if (tail?.ok && tail.at > 0 && t >= Math.min(tail.rows[0]?.t ?? tail.at, tail.at - 30 * MIN) && t < tail.at) return true;
+    const day = this.#days.get(Math.floor(t / DAY) * DAY);
+    if (day?.ok && t < day.at) return true;
+    const roll = this.#rollup, last = roll?.rows[roll.rows.length - 1];
+    return step >= HOUR && !!roll?.ok && !!last && t < last.t + HOUR;
+  }
   /** Number of day files currently held in cache (bounded to `LIVE_FLOW_DAYS_KEPT`). */
   get heldDays(): number { return this.#days.size; }
   /** True once at least one file (tail, day or rollup) has been read successfully. */

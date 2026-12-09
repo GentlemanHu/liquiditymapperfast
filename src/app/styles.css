@@ -1675,3 +1675,20 @@ html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-draw-phone
   100% { filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--bid) 85%, transparent)) drop-shadow(0 0 4px color-mix(in srgb, var(--bid) 50%, transparent)); }
 }
 @media (prefers-reduced-motion: reduce) { .pane .lens-btn[data-state="on"] svg { animation: none; } }
+
+/* Market orders (Positions pane): each lane's name over its top left. The layer takes no pointer (hover, Range drags and the pan go to the
+   canvas); only the names and eyes do. A press on a name shows that lane alone, its eye switches it off in place. */
+.pane .mo-lanes { position: absolute; left: 0; top: 0; right: 0; height: 0; pointer-events: none; z-index: 2; }
+.pane .mo-lane { position: absolute; left: 4px; display: flex; align-items: center; gap: 1px; pointer-events: auto; background: color-mix(in srgb, var(--panel) 84%, transparent); border-radius: var(--radius); }
+.pane .mo-lane button { min-width: 0; height: 16px; padding: 0 4px; border: 0; background: transparent; color: var(--text); font: 600 10.5px/16px ui-sans-serif, system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+.pane .mo-lane button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.pane .mo-lane button:focus-visible { outline: 1px solid var(--ui); outline-offset: -1px; }
+.pane .mo-lane.muted .mo-name { color: var(--muted); font-weight: 500; }
+.pane .mo-lane.solo { box-shadow: inset 0 0 0 1px var(--text); }
+.pane .mo-lane.dim { opacity: 0.5; }
+.pane .mo-lane.off .mo-name { color: var(--muted); text-decoration: line-through; font-weight: 500; }
+.pane .mo-eye { position: relative; width: 16px; padding: 0 !important; }
+.pane .mo-eye::before { content: ""; position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; transform: translate(-50%, -50%); background: currentColor; opacity: 0.75; -webkit-mask: var(--mark-eye) center / contain no-repeat; mask: var(--mark-eye) center / contain no-repeat; }
+.pane .mo-lane.off .mo-eye::before { -webkit-mask-image: var(--mark-eye-off); mask-image: var(--mark-eye-off); }
+.pane .mo-lanes.tight .mo-lane button { height: 13px; font-size: 9.5px; line-height: 13px; }
+.pane .mo-lanes.tight .mo-eye::before { width: 9px; height: 9px; }

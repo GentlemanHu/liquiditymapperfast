@@ -26,7 +26,7 @@ import type { PositionsView } from '../positions/settings.ts';
 import type { GroupFlows } from '../group-flows.ts';
 import { LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_PHONE_DAYS, LIVE_FLOW_TAIL_MS, type LiveFlows, type LiveFlowTableRow } from '../live-flows.ts';
 import type { FlowSplit } from '../group-flows.ts';
-import { FlowSlotCache, flowAccentFrom, flowEdge, flowLanes, flowStep, flowTableSplit, laneBoxes, laneFigures, liveFigures, makersSeen, otherName, slotCover, unusualSlots, type FlowLane, type FlowSlot, type LaneBox, type LiveFigure } from '../live-lanes.ts';
+import { FlowSlotCache, bandIndex, flowAccentFrom, flowEdge, flowLanes, flowStep, flowTableSplit, laneBoxes, laneFigures, liveFigures, makersSeen, otherName, slotCover, unusualSlots, type FlowLane, type FlowSlot, type LaneBox, type LiveFigure } from '../live-lanes.ts';
 import { laneCardLines, laneRangeLines, laneTableCells, laneTableFoot, laneTableRows, liveCaption, liveText, type LaneRangeHeld } from '../live-lanes-words.ts';
 import type { RangeSelection } from '../range/selection.ts';
 import type { RangeLine } from '../range/stats.ts';
@@ -101,6 +101,8 @@ export class PositionsPane extends TimePane {
   #loud: { key: string; sets: Set<number>[] | null } | null = null;
   #live: { key: string; figs: LiveFigure[] | null } | null = null;
   #laneKey = '';
+  /** Where the canvas starts under the header, read when either changes size (never per frame). */
+  #canvasTop = 0;
   #hatch: { color: string; pattern: CanvasPattern | null } | null = null;
   /** The blocks of the days last painted: the one list the hover's hit test and the click's both read. */
   #bars: BlockBar[] = [];
@@ -118,6 +120,7 @@ export class PositionsPane extends TimePane {
     if (this.#groupsPanel) this.#groupsPanel.onHover = band => { this.#framedBand = band; this.invalidate(); };
     this.#all8Btn.addEventListener('click', () => { const all8 = !positions.prefs.value.all8; this.#solo = null; positions.prefs.set({ all8 }); });
     this.root.append(this.#laneLayer);
+    new ResizeObserver(() => { this.#canvasTop = this.canvas.offsetTop; this.#laneKey = ''; if (!this.#laneLayer.hidden) this.invalidate(); }).observe(this.head);
     this.#laneLayer.addEventListener('click', e => {
       const target = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-lane]') : null, id = target?.dataset.lane;
       if (!target || !id) return;
@@ -270,11 +273,11 @@ export class PositionsPane extends TimePane {
     if (this.#all8Btn.hidden === isFlow) this.#all8Btn.hidden = !isFlow;
     const split = isFlow && prefs.all8;
     if (this.#splitSeg.hidden === split) this.#splitSeg.hidden = !split;
-    this.#all8Btn.classList.toggle('on', prefs.all8);
-    this.#all8Btn.setAttribute('aria-pressed', String(prefs.all8));
     const key = `${view}|${group}|${isFlow ? `${prefs.all8}|${prefs.groupsSplit}` : ''}`;
     if (this.#headerKey === key) return;
     this.#headerKey = key;
+    this.#all8Btn.classList.toggle('on', prefs.all8);
+    this.#all8Btn.setAttribute('aria-pressed', String(prefs.all8));
     if (isFlow) {
       setText(this.#title, t('Hyperliquid BTC market orders'));
       setTip(this.#title, t('Hyperliquid BTC market orders by trader group: each bar is what the group bought less what it sold at market, the buy colour up for buying and the sell colour down for selling, all lanes on one scale. The bars are as fine as the zoom allows. Point at a bar for the figures.'));
@@ -371,7 +374,7 @@ export class PositionsPane extends TimePane {
 
   /** The lanes' names over the plot, each at its lane's top left: written only when the lanes, their places or their states change. */
   #layLanes(lanes: readonly FlowLane[], boxes: readonly LaneBox[], hidden: ReadonlySet<string>): void {
-    const left = leftGutter(this.store.state), top = this.canvas.offsetTop;
+    const left = leftGutter(this.store.state), top = this.#canvasTop;
     const key = `${left}|${top}|${lanes.map((l, i) => `${l.id}:${l.name}:${Math.round(boxes[i]!.y0)}:${hidden.has(l.id) ? 1 : 0}`).join(',')}|${this.#solo ?? ''}`;
     this.#lanesShown(true);
     if (key === this.#laneKey) return;
@@ -412,7 +415,8 @@ export class PositionsPane extends TimePane {
     if (!pick) return null;
     const all8 = lanes.length > 4;
     if (pick.kind === 'other') return all8 ? (lanes.some(l => l.pick.kind === 'other' && l.pick.split === pick.split) ? 'other' : null) : pick.split === 'pnl' ? 'other' : null;
-    if (all8) return lanes.some(l => l.pick.kind === 'band' && l.pick.split === pick.split && l.pick.index === pick.index) ? `band:${pick.index}` : null;
+    if (!Number.isInteger(pick.index) || pick.index < 0 || pick.index > 7) return null;
+    if (all8) return lanes.some(l => l.pick.kind === 'band' && l.pick.split === pick.split && l.pick.index === pick.index) ? `${pick.split}:${pick.index}` : null;
     return pick.split === 'pnl' ? (pick.index < 4 ? 'plus' : 'minus') : null;
   }
 
@@ -446,6 +450,7 @@ export class PositionsPane extends TimePane {
     const slots = this.#slots.get({ historyVersion: lf.historyVersion, tailVersion: lf.tailVersion, tailChangedFrom: lf.tailChangedFrom, step, replayAt, from, to }, () => lf.dataView());
     if (this.#makers.version !== lf.version) this.#makers = { version: lf.version, seen: makersSeen(this.#slots.rows) };
     const lanes = flowLanes(prefs.all8, prefs.groupsSplit, this.#makers.seen), hidden = new Set(prefs.hiddenLanes);
+    if (this.#solo !== null && !lanes.some(l => l.id === this.#solo)) this.#solo = null; // a band shown alone under one split is not under the other
     const split = flowTableSplit(prefs.all8, prefs.groupsSplit);
     const since = lf.since, edge = flowEdge(lf.newestEnd, lf.tailAt, now, replayAt);
     const inView = slots.filter(s => s.t + step > v.t0 && s.t < v.t1);
@@ -453,7 +458,7 @@ export class PositionsPane extends TimePane {
 
     const rangeKey = `${lf.version}|${step}|${replayAt ?? ''}|${from}|${to}|${lanesKey}|${prefs.hiddenLanes.join(',')}|${since ?? ''}|${Math.floor(edge / 60_000)}`;
     if (this.#moRange?.key !== rangeKey) {
-      this.#moRange = { key: rangeKey, step, slots, lanes, hidden, split, since, edge, replayAt };
+      this.#moRange = { key: rangeKey, step, slots, lanes, hidden, split, since, edge, replayAt, known: (a, b) => lf.knows(a, b, step) };
       this.rangeChanged();
     }
 
@@ -480,7 +485,8 @@ export class PositionsPane extends TimePane {
     const sizes: number[] = [];
     slots.forEach((s, j) => { if (s.t + step > v.t0 && s.t < v.t1) lanes.forEach((l, i) => { if (!hidden.has(l.id)) sizes.push(Math.abs(nets[i]![j]!)); }); });
     const scale = barScale(sizes) || unitFloor(state.mark.price);
-    const covers = slots.map(s => slotCover(s.t, step, s.coverMs, since, edge));
+    const known = (a: number, b: number): boolean => lf.knows(a, b, step);
+    const covers = slots.map(s => slotCover(s.t, step, s.coverMs, since, edge, known(s.t, s.t + step)));
     const judgedKey = `${rangeKey}|${coins}|${hl.on}|${hl.length}|${hl.mult}`;
     if (this.#loud?.key !== judgedKey) {
       const judge = hl.on && since !== null && v.t1 >= flowAccentFrom(since);
@@ -501,7 +507,7 @@ export class PositionsPane extends TimePane {
     const pointed = hv && hv.source === 'positions' && this.pointer ? boxes.findIndex(b => hv.y >= b.y0 && hv.y < b.y1) : -1;
     const rowPick = this.#flowTable.hovered >= 0 ? this.#flowRows[this.#flowTable.hovered]?.pick ?? null : null;
     const framed = this.#laneOf(lanes, rowPick && rowPick.kind !== 'preset' ? rowPick : null)
-      ?? (this.#framedBand ? this.#laneOf(lanes, (() => { const b = this.#framedBand!; const i = b.key.startsWith('pnl') ? Number(b.key.slice(3)) - 8 : -1; return { kind: 'band' as const, split: b.split, index: b.split === 'pnl' ? i : this.#sizeIndex(b.key) }; })()) : null);
+      ?? (this.#framedBand ? this.#laneOf(lanes, { kind: 'band', split: this.#framedBand.split, index: bandIndex(this.#framedBand.key) }) : null);
 
     const top = boxes[0]!.y0, foot = boxes[boxes.length - 1]!.y1;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, h); ctx.clip();
@@ -512,7 +518,7 @@ export class PositionsPane extends TimePane {
       let run: { x0: number; x1: number; a: number } | null = null;
       const flush = (): void => { if (run && run.x1 > run.x0) { ctx.globalAlpha = run.a; ctx.fillRect(run.x0, top, run.x1 - run.x0, foot - top); } run = null; };
       for (let t0 = Math.floor(v.t0 / step) * step; t0 < v.t1; t0 += step) {
-        const j = byT.get(t0), c = j === undefined ? slotCover(t0, step, 0, since, edge) : covers[j]!;
+        const j = byT.get(t0), c = j === undefined ? slotCover(t0, step, 0, since, edge, known(t0, t0 + step)) : covers[j]!;
         const a = c.state === 'missing' ? 0.55 : c.state === 'short' ? Math.round((0.15 + 0.4 * (1 - c.share)) * 20) / 20 : 0;
         const x0 = v.xOf(t0, pw), x1 = v.xOf(t0 + step, pw);
         if (!a) { flush(); continue; }
@@ -574,13 +580,13 @@ export class PositionsPane extends TimePane {
     }
     // The newest minutes: each lane's last five minutes (and the minute under way, smaller), right of now where the view leaves room, else on the axis.
     const tailAt = lf.tailAt, liveOn = replayAt === null && tailAt !== null && v.t0 <= now && v.t1 >= now - step;
-    const liveKey = `${lf.tailVersion}|${coins}|${lanesKey}|${makersSeen.length}`;
+    const liveKey = `${lf.tailVersion}|${coins}|${lanesKey}|${this.#makers.seen}`;
     if (this.#live?.key !== liveKey) this.#live = { key: liveKey, figs: tailAt !== null ? liveFigures(lf.tailRows, lanes, tailAt, coins) : null };
     const figs = liveOn ? this.#live.figs : null;
     const xNow = v.xOf(Math.min(edge, v.t1), pw), roomRight = pw - xNow >= 78;
     let caption = '';
     if (figs && tailAt !== null) {
-      caption = liveCaption(figs[0]!, now);
+      caption = liveCaption(figs[0]!);
       const right = roomRight ? Math.min(pw - 4, xNow + 74) : 0;
       const each = boxes[0]!.y1 - boxes[0]!.y0;
       if (roomRight) {
@@ -607,7 +613,7 @@ export class PositionsPane extends TimePane {
 
     // The table of the split's bands at the bar read, the lanes' nets and that bar in words under it; the pop-up where no table says it all.
     let at: TablePlace | null = null;
-    const cap = tableRowCap(h), cover = read ? slotCover(read.t, step, read.coverMs, since, edge) : null;
+    const cap = tableRowCap(h), cover = read ? slotCover(read.t, step, read.coverMs, since, edge, known(read.t, read.t + step)) : null;
     const card = read && cover ? laneCardLines({ slot: read, lanes, hidden, pointed, cover, split, labels: lf.labels, coins }) : null;
     if (prefs.table && cap >= 1) {
       const other = otherName(this.#makers.seen);
@@ -630,12 +636,6 @@ export class PositionsPane extends TimePane {
     }
     if (hv && hv.source === 'positions' && card && this.pointer && (!at || !at.complete)) this.#card.show(card, this.pointer.x, this.pointer.y);
     else this.#card.hide();
-  }
-
-  /** A size band's index from its key (`size16` is band 0, `size1`…`size7` bands 1…7, as hl-sides.ts numbers them). */
-  #sizeIndex(key: string): number {
-    const id = Number(key.slice(4));
-    return id === 16 ? 0 : id >= 1 && id <= 7 ? id : -1;
   }
 
   /** Each lane's live figure, right-aligned at `right`: the five minutes' net at the lane's zero line, the minute under way under it where there is room. */

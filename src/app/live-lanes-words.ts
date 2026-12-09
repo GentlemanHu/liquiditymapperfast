@@ -4,7 +4,7 @@
  */
 import { flowBandOrder, type FlowSplit } from './group-flows.ts';
 import { hlName } from './hl-sides.ts';
-import { clock, spanClock } from './format.ts';
+import { clock, clockSeconds, spanClock } from './format.ts';
 import { t, tn } from './i18n.ts';
 import type { InfoColor, InfoLine } from './infobox.ts';
 import type { Palette } from './theme.ts';
@@ -125,6 +125,7 @@ export function laneCardLines(c: LaneCardInput): InfoLine[] {
 export function recordedText(slot: Pick<FlowSlot, 'coverMs'>, cover: Pick<SlotCover, 'state' | 'expectMs'>): string {
   const whole = Math.max(1000, Math.round(cover.expectMs / 1000) * 1000);
   if (cover.state === 'whole') return durationText(whole);
+  if (cover.state === 'pending') return t('Still being read');
   // Both in the span's unit; where rounding would make a part read as the whole ("2 min of 2 min" for 90 s), the share instead, never 100 %.
   const { k, n } = durationPair(Math.round(slot.coverMs / 1000) * 1000, whole);
   return k === n ? t('{share}% of {span}', { share: Math.min(99, Math.floor(slot.coverMs / whole * 100)), span: n }) : t('{recorded} of {span}', { recorded: k, span: n });
@@ -133,12 +134,11 @@ export function recordedText(slot: Pick<FlowSlot, 'coverMs'>, cover: Pick<SlotCo
 /* ------------------------------------------------------- the live figure -- */
 
 /**
- * The live figure's caption: the window and how old the newest file is ("Last 5 min · 12 s ago"), and where the window was recorded in part,
- * how much of it ("3 of 5 min").
+ * The live figure's caption: the window and the time the newest file reaches ("Last 5 min · to 16:32:10"; a clock time, which stays true
+ * between drawings where an age would not), and where the window was recorded in part, how much of it ("3 of 5 min").
  */
-export function liveCaption(f: Pick<LiveFigure, 'at' | 'coverMs' | 'expectMs'>, now: number): string {
-  const age = Math.max(0, Math.round((now - f.at) / 1000));
-  const ago = age < 60 ? t('{n} s ago', { n: age }) : t('{n} min ago', { n: Math.floor(age / 60) });
+export function liveCaption(f: Pick<LiveFigure, 'at' | 'coverMs' | 'expectMs'>): string {
+  const ago = t('to {time}', { time: clockSeconds(f.at) });
   const window = f.coverMs < f.expectMs * 0.95
     ? t('{n} of {m} min', { n: liveMinutesRecorded(f), m: Math.max(1, Math.round(f.expectMs / MIN)) })
     : t('Last {n} min', { n: Math.max(1, Math.round(f.expectMs / MIN)) });
@@ -161,18 +161,20 @@ export interface LaneRangeHeld {
   since: number | null;
   /** The moment the files speak to (live: the tail's, in a replay: the moment shown). */
   edge: number;
+  /** Whether the files held speak for [t0, t1) (live-flows.ts `knows`): time in a file not read yet is not called unrecorded. */
+  known: (t0: number, t1: number) => boolean;
   replayAt: number | null;
 }
 
 /** The whole bars a selection covers, added up as one bar, with what was recorded of their time. */
-export function laneStretch(held: Pick<LaneRangeHeld, 'slots' | 'step' | 'since' | 'edge'>, sel: Pick<RangeSelection, 't0' | 't1'>): { slot: FlowSlot; cover: SlotCover; bars: number; t0: number; t1: number } {
+export function laneStretch(held: Pick<LaneRangeHeld, 'slots' | 'step' | 'since' | 'edge' | 'known'>, sel: Pick<RangeSelection, 't0' | 't1'>): { slot: FlowSlot; cover: SlotCover; bars: number; t0: number; t1: number } {
   const step = held.step;
   const t0 = Math.floor(sel.t0 / step) * step, t1 = Math.max(t0 + step, Math.ceil(sel.t1 / step) * step);
   const inside = held.slots.filter(s => s.t >= t0 && s.t < t1);
   // Bars already summed: add their sums again, USD and coins apart, so the coins stay each row's own.
   const usd = sumRows(t0, inside.map(s => s.usd), false), coin = sumRows(t0, inside.map(s => s.coin), false);
   const slot: FlowSlot = { t: t0, ms: t1 - t0, coverMs: Math.min(t1 - t0, inside.reduce((a, s) => a + s.coverMs, 0)), rows: inside.reduce((a, s) => a + s.rows, 0), usd, coin };
-  const cover = slotCover(t0, t1 - t0, slot.coverMs, held.since, held.edge);
+  const cover = slotCover(t0, t1 - t0, slot.coverMs, held.since, held.edge, held.known(t0, t1));
   return { slot, cover, bars: Math.round((t1 - t0) / step), t0, t1 };
 }
 

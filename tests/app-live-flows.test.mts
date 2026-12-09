@@ -362,7 +362,7 @@ test('Range summary snaps to whole bars and sums each lane, the four parts and t
   const r1 = makeRow(t0 + MIN, { coverMs: 30_000, pnl: eight(i => i === 0 ? [500, 100, 100, 200, 0, 20] : ZERO_CELL) });
   const slots = buildSlots([r0, r1], MIN, t0, t0 + 2 * MIN);
   const lanes = flowLanes(false, 'pnl', false);
-  const held: LaneRangeHeld = { key: 'k', step: MIN, slots, lanes, hidden: new Set(), split: 'pnl', since: t0, edge: t0 + HOUR, replayAt: null };
+  const held: LaneRangeHeld = { key: 'k', step: MIN, slots, lanes, hidden: new Set(), split: 'pnl', since: t0, edge: t0 + HOUR, replayAt: null, known: () => true };
   const sel = { t0: t0 + 10_000, t1: t0 + 2 * MIN - 5_000, p0: null, p1: null, draft: false, live: false, pane: 'positions' as const };
   const stretch = laneStretch(held, sel);
   assert.equal(stretch.t0, t0, 'snapped to the bar the selection starts in');
@@ -409,6 +409,28 @@ test('FlowSlotCache reuses closed bars and rebuilds only the bar under way on a 
 });
 
 /* ------------------------------------------- reader gate, clock, queue -- */
+
+test('what the files held speak for: nothing before they are read, a day once read (today up to the read), the tail its half hour, never a failed file', async () => {
+  const day = Date.UTC(2026, 11, 8, 0, 0, 0), now = day + 12 * HOUR;
+  const tailUrl = liveFlowUrls(LEVELS_URL)!.tail, todayUrl = liveFlowUrls(LEVELS_URL)!.day('2026-12-08');
+  let failDay = true;
+  const lf = new LiveFlows(async url => {
+    if (url === tailUrl) return { status: 200, body: tailJson([makeRow(now - 10 * MIN)], now, day - DAY) };
+    if (url === todayUrl) return failDay ? { status: 500, body: null } : { status: 200, body: dayJson('2026-12-08', [makeRow(day + HOUR)]) };
+    return { status: 404, body: null };
+  }, () => 'pass-1', () => LEVELS_URL);
+  assert.equal(lf.knows(day + 2 * HOUR, day + 2 * HOUR + 5 * MIN, 5 * MIN), false, 'nothing read: nothing known');
+  lf.ensure({ t0: day + HOUR, t1: now + MIN, tfMs: 5 * MIN, now, visible: true, replayAt: null, active: true, coin: 'BTC' });
+  await flush();
+  assert.equal(lf.knows(now - 20 * MIN, now - 15 * MIN, 5 * MIN), true, 'the tail speaks for its half hour');
+  assert.equal(lf.knows(day + 2 * HOUR, day + 2 * HOUR + 5 * MIN, 5 * MIN), false, 'a day file that failed speaks for nothing');
+  failDay = false;
+  lf.accessChanged();
+  lf.ensure({ t0: day + HOUR, t1: now + MIN, tfMs: 5 * MIN, now, visible: true, replayAt: null, active: true, coin: 'BTC' });
+  await flush();
+  assert.equal(lf.knows(day + 2 * HOUR, day + 2 * HOUR + 5 * MIN, 5 * MIN), true, 'a day read: an empty bar in it was recorded empty');
+  assert.equal(lf.knows(day - 2 * HOUR, day - HOUR, 5 * MIN), false, 'a day never asked');
+});
 
 test('gate: nothing asked when not a member, hidden, other coin or other view', async () => {
   const asked: string[] = [];
