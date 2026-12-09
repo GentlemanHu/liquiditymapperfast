@@ -5119,7 +5119,9 @@ export class HeatPane {
     const said = (part: { amount: number; share: number }): { value: string; share: string } => ({ value: figure(part.amount), share: String(Math.round(part.share * 100)) });
     for (const [part, y, color, upper] of [[b.short, this.#liqHeadH + 3, above, true], [b.long, ph - 16, below, false]] as const) {
       if (!part || y < 0 || y + 13 > ph) continue;
-      const text = fitText(wide, upper ? t('{value} more above ({share}%)', said(part)) : t('{value} more below ({share}%)', said(part)), room), w = wide(text);
+      // The share goes first where the words do not fit (a sub-column of a split), so the amount is never cut.
+      const full = upper ? t('{value} more above ({share}%)', said(part)) : t('{value} more below ({share}%)', said(part));
+      const text = fitText(wide, wide(full) <= room ? full : upper ? t('{value} more above', said(part)) : t('{value} more below', said(part)), room), w = wide(text);
       ctx.globalAlpha = 0.86; ctx.fillStyle = this.#palette.panel; ctx.fillRect(x0 + HEAD_INSET - 3, y - 1, w + 6, 14);
       ctx.globalAlpha = 1; ctx.fillStyle = color; ctx.fillText(text, x0 + HEAD_INSET, y + 1);
     }

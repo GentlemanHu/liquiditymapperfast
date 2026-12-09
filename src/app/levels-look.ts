@@ -155,7 +155,7 @@ function picture(choice: LookChoice): { pic: HTMLElement; paint: (other: boolean
   const pic = el('div', { class: `lv-pic lv-pic-${choice}`, ariaHidden: 'true' });
   if (choice === 'bars') {
     const out = el('i', { class: 'lv-pic-bar lv-pic-out' }), bars = BAR_SAMPLE.in.map(() => el('i', { class: 'lv-pic-bar' }));
-    pic.append(el('span', { class: 'lv-pic-row lv-pic-beyond' }, out, el('span', { class: 'lv-pic-note', textContent: t('Off screen') })), el('span', { class: 'lv-pic-view' }, ...bars.map(b => el('span', { class: 'lv-pic-row' }, b))));
+    pic.append(el('span', { class: 'lv-pic-beyond' }, el('span', { class: 'lv-pic-note', textContent: t('Off screen') }), el('span', { class: 'lv-pic-row' }, out)), el('span', { class: 'lv-pic-view' }, ...bars.map(b => el('span', { class: 'lv-pic-row' }, b))));
     return { pic, paint: other => { const w = barSample(other); out.style.width = pct(w.out); out.classList.toggle('faint', other); bars.forEach((b, i) => { b.style.width = pct(w.in[i]!); }); } };
   }
   if (choice === 'lanes') {
@@ -163,7 +163,7 @@ function picture(choice: LookChoice): { pic: HTMLElement; paint: (other: boolean
     pic.append(...cells);
     return { pic, paint: other => { laneSample(other).forEach((a, i) => { cells[i]!.style.opacity = a.toFixed(3); }); } };
   }
-  const levels = el('i', { class: 'lv-pic-bar lv-pic-curve' }), takes = el('i', { class: 'lv-pic-bar lv-pic-takes' });
+  const levels = el('i', { class: 'lv-pic-bar lv-pic-curve' }), takes = el('i', { class: 'lv-pic-bar lv-pic-tp' });
   pic.append(el('span', { class: 'lv-pic-row' }, levels), el('span', { class: 'lv-pic-row' }, takes));
   return { pic, paint: other => { const w = takeSample(other); levels.style.width = pct(w.levels); takes.style.width = pct(w.takes); } };
 }

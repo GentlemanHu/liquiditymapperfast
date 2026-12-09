@@ -4298,5 +4298,7 @@
  "Take profits on the levels' scale, so you see where they outweigh the liquidations and stops.": "Kâr al emirleri seviyelerin ölçeğinde, tasfiyeleri ve stopları nerede aştıkları görülsün diye.",
  "The curve totals the liquidations and stops that are on. Take profits are a dashed curve beside it, or, on alone, a dashed curve of their own.": "Eğri açık tasfiyeleri ve stopları toplar. Kâr al emirleri yanında kesikli bir eğridir, yalnızca onlar açıkken kendi kesikli eğrileri olur.",
  "On a computer, where liquidations and stops are added up, the column draws the stops' part of each bar and of the curve pale, and says at the curve's ends how much stands beyond the view. Appearance, at the foot of the Levels control, sets how the column's bars and the map's lanes are scaled, and whether the take profits share the levels' dollar scale (the default) or have their own.": "Bilgisayarda, tasfiyeler ve stoplar toplandığında sütun her çubukta ve eğride stopların payını soluk çizer ve eğrinin uçlarında görünümün ötesinde ne kadar olduğunu söyler. Seviyeler penceresinin altındaki Görünüm, sütunun çubuklarının ve haritanın şeritlerinin ölçeğini ve kâr al emirlerinin seviyelerin dolar ölçeğini mi paylaştığını (varsayılan) yoksa kendi ölçekleri mi olduğunu belirler.",
- "Off screen": "Ekran dışı"
+ "Off screen": "Ekran dışı",
+ "{value} more above": "Yukarıda {value} daha",
+ "{value} more below": "Aşağıda {value} daha"
 }

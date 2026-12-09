@@ -130,13 +130,13 @@
 .lv-pic { display: grid; gap: 3px; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: color-mix(in srgb, var(--text) 3%, var(--panel)); }
 .lv-pic-row { display: block; height: 6px; }
 .lv-pic-bar { display: block; height: 100%; max-width: 100%; background: var(--candle-down); transition: width 360ms cubic-bezier(.3, .7, .3, 1), opacity 360ms ease; }
-.lv-pic-beyond { position: relative; padding-bottom: 4px; border-bottom: 1px dashed var(--muted); height: 10px; }
-.lv-pic-note { position: absolute; right: 0; top: -2px; padding-left: 4px; background: color-mix(in srgb, var(--text) 3%, var(--panel)); color: var(--muted); font-size: 10px; line-height: 12px; }
+.lv-pic-beyond { display: grid; gap: 2px; padding-bottom: 4px; border-bottom: 1px dashed var(--muted); }
+.lv-pic-note { color: var(--muted); font-size: 10px; line-height: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lv-pic-view { display: grid; gap: 3px; }
 .lv-pic-out.faint { opacity: .3; }
 .lv-pic-lanes { grid-template-columns: repeat(8, 1fr); gap: 2px; }
 .lv-pic-cell { display: block; height: 16px; background: var(--candle-down); transition: opacity 360ms ease; }
 .lv-pic-cell:first-child { outline: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); outline-offset: -1px; }
-.lv-pic-takes { box-sizing: border-box; background: none; border: 1.5px dashed var(--candle-up); }
+.lv-pic-tp { box-sizing: border-box; background: none; border: 1.5px dashed var(--candle-up); }
 .lv-pic.jump .lv-pic-bar, .lv-pic.jump .lv-pic-cell { transition: none; }
 @media (prefers-reduced-motion: reduce) { .lv-pic-bar, .lv-pic-cell, .lv-fold-mark { transition: none; } }

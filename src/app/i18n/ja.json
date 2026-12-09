@@ -4111,5 +4111,7 @@
  "Take profits on the levels' scale, so you see where they outweigh the liquidations and stops.": "利益確定をレベルと同じ目盛りで描き、どこで清算とストップを上回るかが分かります。",
  "The curve totals the liquidations and stops that are on. Take profits are a dashed curve beside it, or, on alone, a dashed curve of their own.": "曲線はオンの清算とストップを合計します。利益確定はその横の破線の曲線で、利益確定だけをオンにすると専用の破線の曲線になります。",
  "On a computer, where liquidations and stops are added up, the column draws the stops' part of each bar and of the curve pale, and says at the curve's ends how much stands beyond the view. Appearance, at the foot of the Levels control, sets how the column's bars and the map's lanes are scaled, and whether the take profits share the levels' dollar scale (the default) or have their own.": "コンピューターでは、清算とストップを合計しているとき、列は各バーと曲線のうちストップの分を淡く描き、曲線の両端に表示の外にどれだけあるかを示します。レベルウィンドウの下の外観で、列のバーとマップのレーンの目盛りを決め、利益確定をレベルと同じドルの目盛り（初期設定）にするか専用の目盛りにするかを選びます。",
- "Off screen": "画面外"
+ "Off screen": "画面外",
+ "{value} more above": "上にさらに {value}",
+ "{value} more below": "下にさらに {value}"
 }

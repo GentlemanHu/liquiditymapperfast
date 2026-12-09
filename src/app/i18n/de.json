@@ -4304,5 +4304,7 @@
  "Take profits on the levels' scale, so you see where they outweigh the liquidations and stops.": "Take-Profits auf der Skala der Niveaus, damit Sie sehen, wo sie die Liquidationen und Stops übertreffen.",
  "The curve totals the liquidations and stops that are on. Take profits are a dashed curve beside it, or, on alone, a dashed curve of their own.": "Die Kurve summiert die eingeschalteten Liquidationen und Stops. Take-Profits sind eine gestrichelte Kurve daneben oder, allein eingeschaltet, eine eigene gestrichelte Kurve.",
  "On a computer, where liquidations and stops are added up, the column draws the stops' part of each bar and of the curve pale, and says at the curve's ends how much stands beyond the view. Appearance, at the foot of the Levels control, sets how the column's bars and the map's lanes are scaled, and whether the take profits share the levels' dollar scale (the default) or have their own.": "Am Computer zeichnet die Spalte, wo Liquidationen und Stops summiert werden, den Anteil der Stops an jedem Balken und an der Kurve blass und sagt an den Enden der Kurve, wie viel jenseits der Ansicht steht. Darstellung, unten im Niveaus-Fenster, legt fest, wie die Balken der Spalte und die Spuren der Karte skaliert werden und ob die Take-Profits die Dollarskala der Niveaus teilen (die Voreinstellung) oder eine eigene haben.",
- "Off screen": "Außerhalb"
+ "Off screen": "Außerhalb",
+ "{value} more above": "{value} mehr darüber",
+ "{value} more below": "{value} mehr darunter"
 }

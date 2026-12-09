@@ -4436,5 +4436,7 @@
  "Take profits on the levels' scale, so you see where they outweigh the liquidations and stops.": "Тейк-профиты на шкале уровней, чтобы видеть, где они больше ликвидаций и стопов.",
  "The curve totals the liquidations and stops that are on. Take profits are a dashed curve beside it, or, on alone, a dashed curve of their own.": "Кривая суммирует включённые ликвидации и стопы. Тейк-профиты — пунктирная кривая рядом или, если включены только они, своя пунктирная кривая.",
  "On a computer, where liquidations and stops are added up, the column draws the stops' part of each bar and of the curve pale, and says at the curve's ends how much stands beyond the view. Appearance, at the foot of the Levels control, sets how the column's bars and the map's lanes are scaled, and whether the take profits share the levels' dollar scale (the default) or have their own.": "На компьютере, где ликвидации и стопы суммируются, колонка рисует долю стопов в каждой полосе и в кривой бледной и на концах кривой говорит, сколько стоит за пределами вида. Оформление внизу окна «Уровни» задаёт масштаб полос колонки и дорожек карты, а также делят ли тейк-профиты долларовую шкалу уровней (по умолчанию) или у них своя.",
- "Off screen": "За экраном"
+ "Off screen": "За экраном",
+ "{value} more above": "Ещё {value} выше",
+ "{value} more below": "Ещё {value} ниже"
 }

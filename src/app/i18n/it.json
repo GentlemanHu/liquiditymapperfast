@@ -4375,5 +4375,7 @@
  "Take profits on the levels' scale, so you see where they outweigh the liquidations and stops.": "Take profit sulla scala dei livelli, per vedere dove superano le liquidazioni e gli stop.",
  "The curve totals the liquidations and stops that are on. Take profits are a dashed curve beside it, or, on alone, a dashed curve of their own.": "La curva somma le liquidazioni e gli stop attivi. I take profit sono una curva tratteggiata accanto o, attivi da soli, una curva tratteggiata tutta loro.",
  "On a computer, where liquidations and stops are added up, the column draws the stops' part of each bar and of the curve pale, and says at the curve's ends how much stands beyond the view. Appearance, at the foot of the Levels control, sets how the column's bars and the map's lanes are scaled, and whether the take profits share the levels' dollar scale (the default) or have their own.": "Sul computer, dove liquidazioni e stop sono sommati, la colonna disegna tenue la parte degli stop in ogni barra e nella curva, e dice alle estremità della curva quanto sta oltre la vista. Aspetto, in fondo alla finestra Livelli, stabilisce come si scalano le barre della colonna e le corsie della mappa, e se i take profit condividono la scala in dollari dei livelli (predefinito) o ne hanno una propria.",
- "Off screen": "Fuori schermo"
+ "Off screen": "Fuori schermo",
+ "{value} more above": "{value} in più sopra",
+ "{value} more below": "{value} in più sotto"
 }
