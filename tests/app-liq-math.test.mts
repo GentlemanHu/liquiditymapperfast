@@ -73,6 +73,6 @@ test('take profits on the levels\' scale unless chosen apart; the setting reads 
   assert.match(heat, /const maxCum = tprof && !ownTakes \? Math\.max\(levelCum, takeCum\) : levelCum, maxTake = tprof && !ownTakes \? maxCum : takeCum;/);
   assert.match(heat, /this\.#paintTakeCurve\(ctx, tprof, price, x0, width, maxTake, ph, ownTakes \? 0\.94 : 1\);/);
   // The bars on the steady ruler in the column and in every sub-column of a split.
-  assert.match(heat, /ruler = strip \? maxLevel : steadyScale\(rulerMax\(s, step, v\.p0, v\.p1\), prof\.maxLevel\)/);
+  assert.match(heat, /ruler = strip \? maxLevel : fit \? fitScale\(prof\.maxLevel\) : steadyScale\(rulerMax\(s, step, v\.p0, v\.p1\), prof\.maxLevel\)/);
   assert.match(heat, /scalesOfRuns\(ruled, runs\)\.map\(sc => \(\{ maxLevel: steadyScale\(sc\.maxLevel, 0\), maxCum: sc\.maxCum \}\)\)/);
 });

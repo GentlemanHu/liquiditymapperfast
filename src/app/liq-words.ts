@@ -192,7 +192,7 @@ export function snapshotGap(sets: readonly Pick<LiqSet, 'view' | 'state' | 'leve
   return parts.join(' · ');
 }
 /** What the curve adds up and leaves out, for a newcomer: in the levels control, the help and the column's tip while take profits show. */
-export const curveSentence = (): string => t('The curve totals the liquidations and stops that are on. Take profits are dashed bars beside it, or, on alone, a dashed curve of their own.');
+export const curveSentence = (): string => t('The curve totals the liquidations and stops that are on. Take profits are a dashed curve beside it, or, on alone, a dashed curve of their own.');
 
 /**
  * What the column's heading and the note under the legend say of what is drawn though out of date (older than `OLD_MS`), or null: the

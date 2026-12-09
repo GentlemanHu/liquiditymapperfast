@@ -30,7 +30,7 @@ import { Held, ROW_HOLD_MS, booksReaching, depthBand, depthBandLines, depthHereL
 import { activeIds, emptyScopeMessage, heatmapSourceOf, kindOf, type Kind } from '../scope.ts';
 import { venueOfInstrument } from '../cvd/families.ts';
 import { fitText, wrapText } from '../text-fit.ts';
-import { steadyScale } from '../liq-math.ts';
+import { fitScale, steadyScale } from '../liq-math.ts';
 import { paintCurveFills, paintInnerCurves, paintKindBar } from '../liq-paint.ts';
 import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
 import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, rulerMax, beyondView, seamStats, standingBelow, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type Lane, type LiqLevels, type LiqRow, type LiqParts, type LiqSet, type LiqStanding } from '../liq-levels.ts';
@@ -2742,7 +2742,7 @@ export class HeatPane {
     this.#liqNoteBox = { x0: 8, x1: 8 + Math.max(0, ...lines.map(measure)), top, bottom: top + 13 * lines.length };
     if (stands) {
       // What was painted is all that answers the pointer and all that is captioned (liq-stripe.ts `paintStripe`).
-      const painted = paintStripe(ctx, { src, plan, x0, pw, ph, view: v, colors: p, held: this.#liqHeld, takesInColumn: !state.takesLane && this.#takesInColumn(state), shared: state.liqLevels.laneStrength === 'shared' });
+      const painted = paintStripe(ctx, { src, plan, x0, pw, ph, view: v, colors: p, held: this.#liqHeld, takesInColumn: !state.takesLane && this.#takesInColumn(state), shared: state.liqLevels.laneStrength === 'shared', shading: state.liqLevels.laneShading ?? 'balanced' });
       if (painted) {
         this.#liqLanes = painted;
         if (painted.captions) this.#placeLiqCaptions(ctx, painted.captions, pw);
@@ -4802,8 +4802,10 @@ export class HeatPane {
     // on the levels' scale they were a sliver, a quarter of the liquidations' dollars), never added to the levels nor setting LEVEL MAX.
     const ts = takesCurve ? src.takesStanding() : null, tprof = ts ? liqProfile(ts, step, v.p0, v.p1, price) : null;
     // The bars on the steady ruler (liq-math.ts; Karl's pick of 2026-12-09): a full-width bar stands for the largest row within half a view of
-    // the view, over four fifths, so nothing looks cut off and a pan moves no bar. The strip's strengths keep the view's own largest row.
-    const maxLevel = Math.max(prof.maxLevel, 1), ruler = strip ? maxLevel : steadyScale(rulerMax(s, step, v.p0, v.p1), prof.maxLevel), width = W - 6;
+    // the view, over four fifths, so nothing looks cut off and a pan moves no bar; or under Fit view (`barLength`) the largest row in view over
+    // four fifths. The strip's strengths keep the view's own largest row.
+    const fit = state.liqLevels.barLength === 'fit', maxLevel = Math.max(prof.maxLevel, 1), width = W - 6;
+    const ruler = strip ? maxLevel : fit ? fitScale(prof.maxLevel) : steadyScale(rulerMax(s, step, v.p0, v.p1), prof.maxLevel);
     // The take profits' curve on the levels' dollar scale (Karl, 2026-12-09: whether at a price the take profits outweigh the liquidations and
     // stops), or on its own where chosen (`takesScale`): one scale for both curves, as long as the longer of them.
     const ownTakes = state.liqLevels.takesScale === 'own', levelCum = Math.max(prof.maxCum, 1), takeCum = tprof ? Math.max(tprof.maxCum, 1) : 1;
@@ -4938,11 +4940,11 @@ export class HeatPane {
     // Each column's bars on the steady ruler (liq-math.ts): its largest row within half a view of the view over four fifths, shared along its
     // run; and, unless chosen apart (`takesScale` 'own'), its take profits' curve on the levels' dollar scale (Karl, 2026-12-09), the run's
     // longest of either curve.
-    const ownTakes = state.liqLevels.takesScale === 'own';
+    const ownTakes = state.liqLevels.takesScale === 'own', fit = state.liqLevels.barLength === 'fit';
     const ruled = own.map((sc, i): SubScale => {
       const st = stands[i] ?? null;
       if (!sc || !st) return none;
-      return { maxLevel: Math.max(rulerMax(st, step, v.p0, v.p1), sc.maxLevel), maxCum: Math.max(sc.maxCum, ownTakes ? 0 : tprofs[i]?.maxCum ?? 0) };
+      return { maxLevel: fit ? sc.maxLevel : Math.max(rulerMax(st, step, v.p0, v.p1), sc.maxLevel), maxCum: Math.max(sc.maxCum, ownTakes ? 0 : tprofs[i]?.maxCum ?? 0) };
     });
     const scales = scalesOfRuns(ruled, runs).map(sc => ({ maxLevel: steadyScale(sc.maxLevel, 0), maxCum: sc.maxCum }));
     // The take profits' own scale where chosen (Karl, 2026-11-30): one across the columns where they share a dollar scale, as the phone's Liq

@@ -17,7 +17,7 @@ import { splitFor, splitGroups, traderSplit, traderSplitOf, type LiqGroup, type 
 
 export interface LiqView { liq: boolean; stops: boolean; takes: boolean; group: LiqGroup }
 /** The parts of the setting a view is made of (a choice from before the split reads as none, from before side by side as added up). */
-export type LiqChoice = Pick<LiqLevelSettings, 'liq' | 'stops' | 'takes' | 'group'> & { split?: LiqSplit; apart?: boolean; scale?: LiqScale } & Partial<Pick<LiqLevelSettings, 'column' | 'laneGroups' | 'laneStrength'>>;
+export type LiqChoice = Pick<LiqLevelSettings, 'liq' | 'stops' | 'takes' | 'group'> & { split?: LiqSplit; apart?: boolean; scale?: LiqScale } & Partial<Pick<LiqLevelSettings, 'column' | 'laneGroups' | 'laneStrength' | 'takesScale' | 'barLength' | 'laneShading'>>;
 /** What everyone sees without Plus. */
 export const FREE_VIEW: LiqView = Object.freeze({ liq: true, stops: false, takes: false, group: 'all' });
 

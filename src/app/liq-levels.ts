@@ -14,7 +14,7 @@ import { MAX_LEAD_MS, ON_TIME_MS, clockSetBack, nextAskAt, pageHidden, placeSnap
 import { LIVE_ASK_MS, isLive, liqLevelsUrl, plusUrls } from './liq-url.ts';
 import { isRefusal, linkedWebFetch, type LiqFetch } from './liq-history.ts';
 import { wasUnauthenticated } from './plus/link.ts';
-import { RULER_ROWS, laneHeat, rulerSpan } from './liq-math.ts';
+import { RULER_ROWS, rulerSpan, shadingHeat, type LaneShading } from './liq-math.ts';
 import { FREE_VIEW, curveOf, ordersFamilyOf, ordersShown, takesBeside, viewKey, type LiqPair, type LiqView } from './liq-view.ts';
 import { plus } from './plus/pass.ts';
 import { FREE_PASS, plusFree } from './plus/config.ts';
@@ -767,7 +767,7 @@ export function captionPlace(lane: Lane, need: number): { x: number; w: number }
  * The colour strength of what still stands of the rows in view (`laneHeat` over each side's standing dollars), full at `top`, the largest row
  * standing within half a view of them (`laneTop`), or the largest in view where that is larger.
  */
-export const standingHeat = (rows: readonly LiqRow[], top = 0): ((usd: number) => number) => laneHeat(rows.flatMap(r => [r.longLeft, r.shortLeft]), top);
+export const standingHeat = (rows: readonly LiqRow[], top = 0, shading: LaneShading = 'balanced'): ((usd: number) => number) => shadingHeat(shading)(rows.flatMap(r => [r.longLeft, r.shortLeft]), top);
 /** The largest side of any row that still stands (`longLeft`, `shortLeft`), 0 for none. */
 export const rowsTop = (rows: readonly LiqRow[]): number => rows.reduce((m, r) => Math.max(m, r.longLeft, r.shortLeft), 0);
 
@@ -781,15 +781,15 @@ export interface LaneRows { key: string; rows: LiqRow[]; top: number; heat: (usd
  * and its box reads them: `held`, the lane's last, is kept while the source's key for that lane and the rows on screen are the same; else
  * they are grouped again.
  */
-export function laneRows(src: Pick<LiqLevelsSource, 'key' | 'takesKey' | 'taken' | 'takesTaken'>, lane: 'levels' | 'takes', levels: LiqLevels, view: Pick<View, 'p0' | 'p1'>, ph: number, held: LaneRows | null): LaneRows {
+export function laneRows(src: Pick<LiqLevelsSource, 'key' | 'takesKey' | 'taken' | 'takesTaken'>, lane: 'levels' | 'takes', levels: LiqLevels, view: Pick<View, 'p0' | 'p1'>, ph: number, held: LaneRows | null, shading: LaneShading = 'balanced'): LaneRows {
   const per = binsPerRow(levels.step, view, ph), span = per * levels.step, g0 = Math.floor(view.p0 / span), g1 = Math.ceil(view.p1 / span);
-  const key = `${lane === 'takes' ? src.takesKey() : src.key()}|${per}|${g0}|${g1}`;
+  const key = `${lane === 'takes' ? src.takesKey() : src.key()}|${per}|${g0}|${g1}|${shading}`;
   if (held?.key === key) return held;
   const taken = lane === 'takes' ? src.takesTaken() : src.taken(), rows = liqRows(levels, taken, per, g0 * span, g1 * span);
   // The largest row of the view and half a view either side, on the same rows (`rulerSpan`), so a pan changes no row's strength until a
   // larger one comes near.
   const wide = rulerSpan(g0 * span, g1 * span), top = Math.max(rowsTop(rows), rowsTop(liqRows(levels, taken, per, Math.floor(wide.lo / span) * span, Math.ceil(wide.hi / span) * span)));
-  return { key, rows, top, heat: standingHeat(rows, top) };
+  return { key, rows, top, heat: standingHeat(rows, top, shading) };
 }
 
 /**

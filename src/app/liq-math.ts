@@ -27,6 +27,12 @@ export function rulerSpan(p0: number, p1: number): { lo: number; hi: number } {
  */
 export const steadyScale = (near: number, inView: number): number => Math.max(1, Math.max(near, inView) / RULER_SHARE);
 
+/**
+ * The dollars a full-width bar stands for under Fit view (the Levels control's Appearance): the largest row in view at `RULER_SHARE` of the
+ * width, so zoomed in the bars use the room; never below 1. The bars change as the view moves, as a larger row comes into it or leaves.
+ */
+export const fitScale = (inView: number): number => Math.max(1, inView / RULER_SHARE);
+
 /** Dollars under which a lane's row is not coloured. */
 export const LANE_FLOOR = 1e4;
 
@@ -46,3 +52,20 @@ export function laneHeat(values: readonly number[], top: number): (usd: number) 
   if (!(den > 0)) return usd => usd < LANE_FLOOR ? 0 : 0.88;
   return usd => usd < LANE_FLOOR ? 0 : 0.04 + 0.84 * Math.min(1, Math.log1p(usd / med) / den) ** 1.4;
 }
+
+/**
+ * The lanes' shading under Find gaps (the Levels control's Appearance; Astra's rule): every row holding anything at least 0.08 strong, rising by
+ * the logarithm from $1M to 0.82 at `top` (the largest row of the view and half a view either side, never under the largest in view), so a
+ * blank row is an empty one. Nothing at zero.
+ */
+export function gapsHeat(values: readonly number[], top: number): (usd: number) => number {
+  const max = Math.max(top, 0, ...values.filter(v => v > 0));
+  if (!(max > 0)) return () => 0;
+  const den = Math.log1p(max / 1e6);
+  return usd => usd <= 0 ? 0 : Math.min(0.9, 0.08 + 0.74 * (den > 0 ? Math.min(1, Math.log1p(usd / 1e6) / den) : 1));
+}
+
+/** The lanes' shading chosen (`LiqLevelSettings.laneShading`): balanced (`laneHeat`) or Find gaps (`gapsHeat`). */
+export type LaneShading = 'balanced' | 'gaps';
+/** The strength rule of a shading. */
+export const shadingHeat = (shading: LaneShading): typeof laneHeat => shading === 'gaps' ? gapsHeat : laneHeat;

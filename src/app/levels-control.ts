@@ -26,6 +26,7 @@ import { LIQ_GROUPS, LIQ_PARTS, splitFor, traderSplit, type LiqGroup, type LiqLe
 import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, laneGroupsOf, leftGroup, levelsSummary, lockedChoice, lockedNote, narrowView, pairApart, pairColumns, plusOn, sharedScale, shownGroups, sideBySide, splitPair, withGroups, type LiqChoice } from './liq-view.ts';
 import { curveSentence, oneScaleWords, pairSummary, splitChoiceName, splitName } from './liq-words.ts';
 import { inCoins } from './units.ts';
+import { createLookSection, type LookChoice } from './levels-look.ts';
 import type { DepthPaneId } from './depth-copies.ts';
 
 /** A worded action at the control's foot (`levelsOffers`): its words, what a press does, and why it cannot be done now (null when it can). */
@@ -464,6 +465,9 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   const sideSec = o.hideSplit ? null : el('div', { class: 'lv-sec' }, sub(sideId, t('Liquidations and stops')), sideSeg);
   const tradersSec = el('div', { class: 'lv-sec' }, sub(tradersId, t('Traders')), seg, ...(o.hideSplit ? [] : [presetSeg, grid, gridSum, compare, ...surfaces.map(x => x.b)]));
   const scaleSec = o.hideSplit ? null : el('div', { class: 'lv-sec', hidden: true }, sub(scaleId, t('Profile scale')), scaleSeg);
+  // How the dollars become length and shade (`levels-look.ts`), for the page's own choice on a computer: the map's column and lanes are what it
+  // changes, so not in the Plus demo, a Depth pane's copy or on a phone (its Liq tab draws its own).
+  const look = o.hideSplit || o.depthFrom ? null : createLookSection(set, id);
   const strengthSec = o.hideSplit ? null : el('div', { class: 'lv-sec', hidden: true }, sub(strengthId, t('Lane strength')), strengthSeg);
   const sum = el('p', { class: 'lv-sum' });
   sum.setAttribute('aria-live', 'polite');
@@ -494,6 +498,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     ...(sideSec ? [sideSec] : []),
     ...(strengthSec ? [strengthSec] : []),
     ...(scaleSec ? [scaleSec] : []),
+    ...(look ? [look.root] : []),
     el('div', { class: 'lv-foot' }, sum, splitKept, act, kept, flash, how, howText));
 
   const sync = (): void => {
@@ -585,6 +590,16 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
         b.classList.toggle('sel', chosen); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(chosen)); b.tabIndex = chosen ? 0 : -1;
       }
     }
+    // Appearance: bar length while the column is drawn, lane shading while lanes are, the take profits' scale while they stand in the column
+    // beside liquidations or stops; a member's choices only where a member's views are drawn.
+    if (look) {
+      const column = chosenNow.column !== false, shown: LookChoice[] = isPhone() ? [] : [
+        ...(column ? ['bars' as const] : []),
+        ...(groupsOn(chosenNow, 'lanes').length > 0 ? ['lanes' as const] : []),
+        ...(column && s.takes && (s.liq || s.stops) ? ['takes' as const] : []),
+      ];
+      look.sync(chosenNow, shown);
+    }
     // Under a drawn split whose columns share one scale, that too (`oneScaleWords`): the map's heading said it under the figures until
     // 2026-12-03, and the settings button's tip that says it now cannot be reached by touch.
     const drawn = pair && one === null ? [pairSummary(pair), ...(sharedScale(pair) ? [oneScaleWords(pairColumns(pair).length, inCoins())] : [])].join(' · ') : null;
@@ -669,6 +684,10 @@ function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: P
     pop.style.left = `${at.left}px`; pop.style.top = `${at.top}px`;
   };
   place();
+  // Placed again whenever it grows or shrinks (Appearance unfolded, a section shown), so a pop-up placed for its first height never runs past
+  // the window's foot; a pop-up the person moved is clamped instead.
+  const grows = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (opened?.close === close) place(); }) : null;
+  grows?.observe(pop);
   const onPointer = (event: PointerEvent): void => { const target = event.target as Node; if (!drag.moved() && !pop.contains(target) && !anchor.contains(target)) close(false); };
   const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); } };
   // Its live line again a frame on, once the panes are laid out for the new width: a split that fits now, or no longer (Sol, review 2026-11-27).
@@ -679,7 +698,7 @@ function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: P
   };
   const close = (restore: boolean): void => {
     if (opened?.close !== close) return;
-    opened = null; control.destroy(); pop.remove(); anchor.setAttribute('aria-expanded', 'false');
+    opened = null; grows?.disconnect(); control.destroy(); pop.remove(); anchor.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize);
     if (restore && anchor.isConnected) anchor.focus({ preventScroll: true });
   };
