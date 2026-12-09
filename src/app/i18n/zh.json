@@ -4115,7 +4115,7 @@
  "+PnL, −PnL and Everyone share one scale. Below a line, Unlabelled is the takers in no group, so +PnL, −PnL and Unlabelled add up to Everyone.": "+PnL、−PnL 和全部共用一个刻度。分隔线下方的“无标签”是没有分组的吃单方，因此 +PnL、−PnL 与无标签相加等于全部。",
  "Press a lane's name to show it alone, and again (or Esc) for all. Its eye switches it off. All 8 draws the eight groups of one split, by all-time profit or by account size.": "点按通道名称可单独显示该通道，再点一次（或按 Esc）显示全部。眼睛按钮可关闭该通道。“全部 8 组”按历史总盈利或账户规模绘制一种划分下的八个分组。",
  "The newest minutes": "最新几分钟",
- "While the view reaches now, each lane ends with its net over the last five minutes, and the minute under way under it where there is room. ≈ marks minutes recorded in part. They are as new as the server's latest file, whose time is given beside them.": "当视图延伸到现在时，每条通道末端显示最近五分钟的净额，空间够时下方再显示进行中的这一分钟。≈ 表示该分钟仅部分记录。数据与服务器最新文件一样新，其时间显示在旁边。",
+ "While the view reaches now, each lane ends with one figure: its net over the window the menu in the header chooses, the last 5, 15, 30 or 60 minutes with the minute under way. ≈ marks a window recorded in part. They are as new as the server's latest file, whose time is given beside the menu; Delayed says that file has not moved on for a minute.": "当视图延伸到现在时，每条通道末端显示一个数字：标题栏菜单所选时段（最近 5、15、30 或 60 分钟，含进行中的这一分钟）的净额。≈ 表示该时段仅部分记录。数据与服务器最新文件一样新，其时间显示在菜单旁；延迟 表示该文件已有一分钟没有更新。",
  "Point at a bar": "指向一根柱",
  "The card gives each lane's net in the bar and, for the lane under the pointer, what was bought and sold and how much opened or closed positions (an estimate). The table lists every group of the split; point at a row to frame its lane. Select a stretch to add up the whole bars in it.": "卡片显示柱内每条通道的净额，以及指针下那条通道的买入与卖出金额、其中开仓或平仓的部分（估算）。表格列出该划分的每个分组；指向某一行即可框出其通道。选取一段时间可汇总其中的完整柱。",
  "Bought {amount}.": "买入 {amount}。",
@@ -4151,5 +4151,7 @@
  "Highlights: the usual range is still being learned (7 days needed).": "高亮：仍在学习常见范围（需要 7 天）。",
  "Trader groups · position change between snapshots": "交易者分组 · 快照之间的仓位变化",
  "24 h to {time}": "截至 {time} 的 24 小时",
- "All 8 needs more height: drag the pane's top edge up.": "全部 8 组需要更高的空间：把面板的上边缘向上拖。"
+ "All 8 needs more height: drag the pane's top edge up.": "全部 8 组需要更高的空间：把面板的上边缘向上拖。",
+ "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "各通道右侧实时数字所累计的时段：进行中的这一分钟及其之前的完整分钟。",
+ "Delayed": "延迟"
 }

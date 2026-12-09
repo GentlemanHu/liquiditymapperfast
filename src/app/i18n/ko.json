@@ -4115,7 +4115,7 @@
  "+PnL, −PnL and Everyone share one scale. Below a line, Unlabelled is the takers in no group, so +PnL, −PnL and Unlabelled add up to Everyone.": "+PnL, −PnL, 전체는 같은 눈금을 씁니다. 선 아래의 라벨 없음은 그룹이 없는 테이커이므로, +PnL, −PnL, 라벨 없음을 더하면 전체가 됩니다.",
  "Press a lane's name to show it alone, and again (or Esc) for all. Its eye switches it off. All 8 draws the eight groups of one split, by all-time profit or by account size.": "레인 이름을 누르면 그 레인만 보이고, 다시 누르거나 Esc를 누르면 모두 보입니다. 눈 버튼은 레인을 끕니다. 8개 모두는 한 가지 분류의 8개 그룹을 전체 기간 수익 또는 계정 규모별로 그립니다.",
  "The newest minutes": "최근 몇 분",
- "While the view reaches now, each lane ends with its net over the last five minutes, and the minute under way under it where there is room. ≈ marks minutes recorded in part. They are as new as the server's latest file, whose time is given beside them.": "보기가 현재까지 이어지는 동안 각 레인 끝에 최근 5분의 순매수가, 공간이 있으면 그 아래에 진행 중인 1분이 표시됩니다. ≈는 일부만 기록된 분을 뜻합니다. 서버의 최신 파일 시점까지이며, 그 시각이 옆에 표시됩니다.",
+ "While the view reaches now, each lane ends with one figure: its net over the window the menu in the header chooses, the last 5, 15, 30 or 60 minutes with the minute under way. ≈ marks a window recorded in part. They are as new as the server's latest file, whose time is given beside the menu; Delayed says that file has not moved on for a minute.": "보기가 현재까지 이어지는 동안 각 레인 끝에 숫자 하나가 표시됩니다. 헤더의 메뉴에서 고른 구간(진행 중인 1분을 포함한 최근 5, 15, 30, 60분)의 순매수입니다. ≈는 일부만 기록된 구간을 뜻합니다. 서버의 최신 파일 시점까지이며, 그 시각이 메뉴 옆에 표시됩니다. 지연됨은 그 파일이 1분 동안 갱신되지 않았다는 뜻입니다.",
  "Point at a bar": "막대 가리키기",
  "The card gives each lane's net in the bar and, for the lane under the pointer, what was bought and sold and how much opened or closed positions (an estimate). The table lists every group of the split; point at a row to frame its lane. Select a stretch to add up the whole bars in it.": "카드에는 막대 안 각 레인의 순매수와, 포인터 아래 레인의 매수·매도 금액 및 그중 포지션 진입·청산 금액(추정)이 나옵니다. 표에는 분류의 모든 그룹이 나오며, 행을 가리키면 해당 레인에 테두리가 표시됩니다. 구간을 선택하면 그 안의 전체 막대를 합산합니다.",
  "Bought {amount}.": "매수 {amount}.",
@@ -4151,5 +4151,7 @@
  "Highlights: the usual range is still being learned (7 days needed).": "하이라이트: 평소 범위를 아직 학습 중입니다(7일 필요).",
  "Trader groups · position change between snapshots": "트레이더 그룹 · 스냅샷 사이의 포지션 변화",
  "24 h to {time}": "{time}까지 24시간",
- "All 8 needs more height: drag the pane's top edge up.": "8개 모두를 보려면 높이가 더 필요합니다: 패널 위쪽 가장자리를 위로 끌어 올리세요."
+ "All 8 needs more height: drag the pane's top edge up.": "8개 모두를 보려면 높이가 더 필요합니다: 패널 위쪽 가장자리를 위로 끌어 올리세요.",
+ "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "레인 오른쪽에 있는 각 레인의 실시간 숫자가 합산하는 구간: 진행 중인 1분과 그 앞의 완료된 분들.",
+ "Delayed": "지연됨"
 }

@@ -4115,7 +4115,7 @@
  "+PnL, −PnL and Everyone share one scale. Below a line, Unlabelled is the takers in no group, so +PnL, −PnL and Unlabelled add up to Everyone.": "+PnL、−PnL、全員は同じ目盛りです。線の下の「ラベルなし」はグループのないテイカーで、+PnL・−PnL・ラベルなしを足すと全員になります。",
  "Press a lane's name to show it alone, and again (or Esc) for all. Its eye switches it off. All 8 draws the eight groups of one split, by all-time profit or by account size.": "レーン名を押すとそのレーンだけを表示し、もう一度（または Esc）で全レーンに戻ります。目のボタンでオフにできます。「全8」は1つの分け方の8グループを、全期間の利益別または口座サイズ別に描きます。",
  "The newest minutes": "最新の数分",
- "While the view reaches now, each lane ends with its net over the last five minutes, and the minute under way under it where there is room. ≈ marks minutes recorded in part. They are as new as the server's latest file, whose time is given beside them.": "表示が現在まで届いている間、各レーンの端に直近5分のネットが、余裕があればその下に進行中の1分が出ます。≈ は一部のみ記録された分を示します。サーバーの最新ファイルの時点までで、その時刻が横に表示されます。",
+ "While the view reaches now, each lane ends with one figure: its net over the window the menu in the header chooses, the last 5, 15, 30 or 60 minutes with the minute under way. ≈ marks a window recorded in part. They are as new as the server's latest file, whose time is given beside the menu; Delayed says that file has not moved on for a minute.": "表示が現在まで届いている間、各レーンの端に数字が一つ出ます。ヘッダーのメニューで選んだ期間（進行中の1分を含む直近5・15・30・60分）のネットです。≈ は一部のみ記録された期間を示します。サーバーの最新ファイルの時点までで、その時刻がメニューの横に表示されます。遅延 は、そのファイルが1分間進んでいないことを示します。",
  "Point at a bar": "バーを指す",
  "The card gives each lane's net in the bar and, for the lane under the pointer, what was bought and sold and how much opened or closed positions (an estimate). The table lists every group of the split; point at a row to frame its lane. Select a stretch to add up the whole bars in it.": "カードにはバー内の各レーンのネットと、ポインターの下のレーンについて買い・売りの額、そのうち新規・決済の額（推定）が出ます。表は分け方のすべてのグループを示し、行を指すとそのレーンが枠で囲まれます。区間を選択すると、その中の全バーを合計します。",
  "Bought {amount}.": "買い {amount}。",
@@ -4151,5 +4151,7 @@
  "Highlights: the usual range is still being learned (7 days needed).": "ハイライト：通常の範囲をまだ学習中です（7日必要）。",
  "Trader groups · position change between snapshots": "トレーダーグループ · スナップショット間のポジション変化",
  "24 h to {time}": "{time} までの 24 時間",
- "All 8 needs more height: drag the pane's top edge up.": "全8の表示には高さが足りません。パネルの上端を上へドラッグしてください。"
+ "All 8 needs more height: drag the pane's top edge up.": "全8の表示には高さが足りません。パネルの上端を上へドラッグしてください。",
+ "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "各レーンの右端のライブの数字が合計する期間：進行中の1分とその前の完了した分。",
+ "Delayed": "遅延"
 }

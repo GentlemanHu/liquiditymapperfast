@@ -4302,7 +4302,7 @@
  "+PnL, −PnL and Everyone share one scale. Below a line, Unlabelled is the takers in no group, so +PnL, −PnL and Unlabelled add up to Everyone.": "+PnL, −PnL ve Herkes aynı ölçeği paylaşır. Bir çizginin altındaki Etiketsiz, grubu olmayan taker'lardır; yani +PnL, −PnL ve Etiketsiz toplamı Herkes'tir.",
  "Press a lane's name to show it alone, and again (or Esc) for all. Its eye switches it off. All 8 draws the eight groups of one split, by all-time profit or by account size.": "Bir şeridi tek başına göstermek için adına basın; hepsi için yeniden basın (ya da Esc). Gözü şeridi kapatır. 8'in tümü, bir ayrımın sekiz grubunu tüm zamanlar kârına ya da hesap boyutuna göre çizer.",
  "The newest minutes": "En yeni dakikalar",
- "While the view reaches now, each lane ends with its net over the last five minutes, and the minute under way under it where there is room. ≈ marks minutes recorded in part. They are as new as the server's latest file, whose time is given beside them.": "Görünüm şimdiye uzandığı sürece her şerit son beş dakikanın net tutarıyla, yer varsa altında süren dakikayla biter. ≈ kısmen kaydedilmiş dakikaları gösterir. Sunucunun en son dosyası kadar yenidirler; o dosyanın saati yanlarında verilir.",
+ "While the view reaches now, each lane ends with one figure: its net over the window the menu in the header chooses, the last 5, 15, 30 or 60 minutes with the minute under way. ≈ marks a window recorded in part. They are as new as the server's latest file, whose time is given beside the menu; Delayed says that file has not moved on for a minute.": "Görünüm şimdiye uzandığı sürece her şerit tek bir sayıyla biter: başlıktaki menünün seçtiği penceredeki net tutarı, süren dakikayla birlikte son 5, 15, 30 veya 60 dakika. ≈ kısmen kaydedilmiş bir pencereyi gösterir. Sunucunun en son dosyası kadar yenidirler; o dosyanın saati menünün yanında verilir. Gecikmeli, o dosyanın bir dakikadır ilerlemediğini söyler.",
  "Point at a bar": "Bir çubuğun üzerine gelin",
  "The card gives each lane's net in the bar and, for the lane under the pointer, what was bought and sold and how much opened or closed positions (an estimate). The table lists every group of the split; point at a row to frame its lane. Select a stretch to add up the whole bars in it.": "Kart, çubuktaki her şeridin net tutarını ve imlecin altındaki şerit için ne kadar alınıp satıldığını, bunun ne kadarının pozisyon açtığını ya da kapattığını (tahmini) verir. Tablo, ayrımın her grubunu listeler; şeridini çerçevelemek için bir satırın üzerine gelin. İçindeki tam çubukları toplamak için bir aralık seçin.",
  "Bought {amount}.": "Alınan {amount}.",
@@ -4341,5 +4341,7 @@
  "Highlights: the usual range is still being learned (7 days needed).": "Vurgular: olağan aralık henüz öğreniliyor (7 gün gerekli).",
  "Trader groups · position change between snapshots": "Trader grupları · anlık görüntüler arasındaki pozisyon değişimi",
  "24 h to {time}": "{time} saatine kadar 24 sa",
- "All 8 needs more height: drag the pane's top edge up.": "8'in tümü için daha fazla yükseklik gerekir: panelin üst kenarını yukarı sürükleyin."
+ "All 8 needs more height: drag the pane's top edge up.": "8'in tümü için daha fazla yükseklik gerekir: panelin üst kenarını yukarı sürükleyin.",
+ "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "Şeritlerin sağındaki her şeridin canlı sayısının topladığı pencere: süren dakika ve ondan önceki tam dakikalar.",
+ "Delayed": "Gecikmeli"
 }

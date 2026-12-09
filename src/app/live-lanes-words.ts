@@ -142,10 +142,8 @@ export function recordedText(slot: Pick<FlowSlot, 'coverMs'>, cover: Pick<SlotCo
  */
 export function liveCaption(f: Pick<LiveFigure, 'at' | 'coverMs' | 'expectMs'>): string {
   const ago = t('to {time}', { time: clockSeconds(f.at) });
-  const window = f.coverMs < f.expectMs * 0.95
-    ? t('{n} of {m} min', { n: liveMinutesRecorded(f), m: Math.max(1, Math.round(f.expectMs / MIN)) })
-    : t('Last {n} min', { n: Math.max(1, Math.round(f.expectMs / MIN)) });
-  return `${window} · ${ago}`;
+  // The window's own name is its menu's; here only how much of it was recorded, where not all of it was.
+  return f.coverMs < f.expectMs * 0.95 ? `${t('{n} of {m} min', { n: liveMinutesRecorded(f), m: Math.max(1, Math.round(f.expectMs / MIN)) })} · ${ago}` : ago;
 }
 
 /** A live figure as printed: the net, ≈ before it where the window was recorded in part. */

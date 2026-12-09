@@ -4379,7 +4379,7 @@
  "+PnL, −PnL and Everyone share one scale. Below a line, Unlabelled is the takers in no group, so +PnL, −PnL and Unlabelled add up to Everyone.": "+PnL, −PnL y Todos comparten una escala. Bajo una línea, Sin etiqueta son los tomadores sin grupo, así que +PnL, −PnL y Sin etiqueta suman Todos.",
  "Press a lane's name to show it alone, and again (or Esc) for all. Its eye switches it off. All 8 draws the eight groups of one split, by all-time profit or by account size.": "Pulsa el nombre de un carril para verlo solo, y otra vez (o Esc) para todos. Su ojo lo apaga. Las 8 dibuja los ocho grupos de una división, por beneficio histórico o por tamaño de cuenta.",
  "The newest minutes": "Los minutos más recientes",
- "While the view reaches now, each lane ends with its net over the last five minutes, and the minute under way under it where there is room. ≈ marks minutes recorded in part. They are as new as the server's latest file, whose time is given beside them.": "Mientras la vista llega a ahora, cada carril termina con su neto de los últimos cinco minutos y, donde hay sitio, el minuto en curso debajo. ≈ marca minutos registrados en parte. Son tan recientes como el último archivo del servidor, cuya hora se indica al lado.",
+ "While the view reaches now, each lane ends with one figure: its net over the window the menu in the header chooses, the last 5, 15, 30 or 60 minutes with the minute under way. ≈ marks a window recorded in part. They are as new as the server's latest file, whose time is given beside the menu; Delayed says that file has not moved on for a minute.": "Mientras la vista llega a ahora, cada carril termina con una cifra: su neto en la ventana que elige el menú de la cabecera, los últimos 5, 15, 30 o 60 minutos con el minuto en curso. ≈ marca una ventana registrada en parte. Son tan recientes como el último archivo del servidor, cuya hora se indica junto al menú; Con retraso indica que ese archivo no ha avanzado en un minuto.",
  "Point at a bar": "Señala una barra",
  "The card gives each lane's net in the bar and, for the lane under the pointer, what was bought and sold and how much opened or closed positions (an estimate). The table lists every group of the split; point at a row to frame its lane. Select a stretch to add up the whole bars in it.": "La tarjeta da el neto de cada carril en la barra y, para el carril bajo el puntero, lo comprado y vendido y cuánto abrió o cerró posiciones (una estimación). La tabla muestra cada grupo de la división; señala una fila para enmarcar su carril. Selecciona un tramo para sumar las barras enteras que contiene.",
  "Bought {amount}.": "Comprado {amount}.",
@@ -4419,5 +4419,7 @@
  "Highlights: the usual range is still being learned (7 days needed).": "Destacados: el rango habitual aún se está aprendiendo (hacen falta 7 días).",
  "Trader groups · position change between snapshots": "Grupos de traders · cambio de posición entre instantáneas",
  "24 h to {time}": "24 h hasta {time}",
- "All 8 needs more height: drag the pane's top edge up.": "Las 8 necesitan más altura: arrastra hacia arriba el borde superior del panel."
+ "All 8 needs more height: drag the pane's top edge up.": "Las 8 necesitan más altura: arrastra hacia arriba el borde superior del panel.",
+ "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "La ventana que suma la cifra en vivo de cada carril, a la derecha de los carriles: el minuto en curso y los minutos completos anteriores.",
+ "Delayed": "Con retraso"
 }

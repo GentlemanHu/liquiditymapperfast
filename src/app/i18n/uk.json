@@ -4445,7 +4445,7 @@
  "+PnL, −PnL and Everyone share one scale. Below a line, Unlabelled is the takers in no group, so +PnL, −PnL and Unlabelled add up to Everyone.": "+PnL, −PnL і Усі на одній шкалі. Під лінією «Без мітки» — тейкери без групи, тож +PnL, −PnL і «Без мітки» разом дають Усі.",
  "Press a lane's name to show it alone, and again (or Esc) for all. Its eye switches it off. All 8 draws the eight groups of one split, by all-time profit or by account size.": "Натисніть назву доріжки, щоб показати лише її, і ще раз (або Esc) — щоб показати всі. Око вимикає її. «Усі 8» малює вісім груп одного поділу: за сукупним прибутком або за розміром рахунку.",
  "The newest minutes": "Останні хвилини",
- "While the view reaches now, each lane ends with its net over the last five minutes, and the minute under way under it where there is room. ≈ marks minutes recorded in part. They are as new as the server's latest file, whose time is given beside them.": "Поки вигляд сягає теперішнього моменту, кожна доріжка закінчується нетто за останні п’ять хвилин, а під ним, якщо є місце, — поточною хвилиною. ≈ позначає частково записані хвилини. Вони свіжі настільки, наскільки свіжий останній файл сервера, час якого вказано поруч.",
+ "While the view reaches now, each lane ends with one figure: its net over the window the menu in the header chooses, the last 5, 15, 30 or 60 minutes with the minute under way. ≈ marks a window recorded in part. They are as new as the server's latest file, whose time is given beside the menu; Delayed says that file has not moved on for a minute.": "Поки вигляд сягає теперішнього моменту, кожна доріжка закінчується одним числом: її нетто за вікно, вибране в меню заголовка, — останні 5, 15, 30 або 60 хвилин разом із поточною хвилиною. ≈ позначає частково записане вікно. Вони свіжі настільки, наскільки свіжий останній файл сервера, час якого вказано поруч із меню; «Із затримкою» означає, що цей файл не оновлювався хвилину.",
  "Point at a bar": "Наведіть на стовпчик",
  "The card gives each lane's net in the bar and, for the lane under the pointer, what was bought and sold and how much opened or closed positions (an estimate). The table lists every group of the split; point at a row to frame its lane. Select a stretch to add up the whole bars in it.": "Картка показує нетто кожної доріжки в стовпчику, а для доріжки під вказівником — скільки куплено й продано і скільки з цього відкрило чи закрило позиції (оцінка). У таблиці всі групи поділу; наведіть на рядок, щоб обрамити його доріжку. Виділіть відрізок, щоб скласти цілі стовпчики в ньому.",
  "Bought {amount}.": "Куплено {amount}.",
@@ -4486,5 +4486,7 @@
  "Highlights: the usual range is still being learned (7 days needed).": "Виділення: звичайний діапазон ще вивчається (потрібно 7 днів).",
  "Trader groups · position change between snapshots": "Групи трейдерів · зміна позицій між знімками",
  "24 h to {time}": "24 год до {time}",
- "All 8 needs more height: drag the pane's top edge up.": "Для «Усі 8» потрібно більше висоти: потягніть верхній край панелі вгору."
+ "All 8 needs more height: drag the pane's top edge up.": "Для «Усі 8» потрібно більше висоти: потягніть верхній край панелі вгору.",
+ "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "Вікно, за яке рахується живе число кожної доріжки праворуч від доріжок: поточна хвилина й повні хвилини перед нею.",
+ "Delayed": "Із затримкою"
 }

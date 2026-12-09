@@ -165,24 +165,26 @@ function memory(initial: string | null = null): Pick<Storage, 'getItem' | 'setIt
 }
 
 test('the setting: off and the +PnL traders by default, anything malformed read as that, written only on a change', () => {
-  assert.deepEqual(readPositionsSettings(null), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [] });
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing"}'), { on: true, group: 'losing', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [] }, 'kept before there was a table: shown');
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing","table":false,"groupsSplit":"size","view":"flow"}'), { on: true, group: 'losing', table: false, groupsSplit: 'size', minUsd: 0, view: 'flow', viewPicked: false, all8: false, hiddenLanes: [] });
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":"yes","group":"whales","groupsSplit":"other","view":"bogus"}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [] });
-  assert.deepEqual(readPositionsSettings('{"v":2,"on":true}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [] });
-  assert.deepEqual(readPositionsSettings('not json'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [] });
+  assert.deepEqual(readPositionsSettings(null), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing"}'), { on: true, group: 'losing', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 }, 'kept before there was a table: shown');
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing","table":false,"groupsSplit":"size","view":"flow"}'), { on: true, group: 'losing', table: false, groupsSplit: 'size', minUsd: 0, view: 'flow', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":"yes","group":"whales","groupsSplit":"other","view":"bogus"}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
+  assert.deepEqual(readPositionsSettings('{"v":2,"on":true}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
+  assert.deepEqual(readPositionsSettings('not json'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
   const kept = memory(), prefs = new PositionsPrefs(kept);
   let told = 0; prefs.subscribe(() => { told++; });
   assert.equal(kept.data.size, 0, 'nothing written by reading');
   prefs.set({ on: false }); assert.equal(kept.data.size, 0, 'nor by a change that changes nothing'); assert.equal(told, 0);
   prefs.set({ on: true, group: 'all', groupsSplit: 'size' });
-  assert.deepEqual(JSON.parse(kept.data.get(POSITIONS_STORE)!), { v: 1, on: true, group: 'all', table: true, groupsSplit: 'size', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [] }); assert.equal(told, 1);
+  assert.deepEqual(JSON.parse(kept.data.get(POSITIONS_STORE)!), { v: 1, on: true, group: 'all', table: true, groupsSplit: 'size', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 }); assert.equal(told, 1);
   prefs.set({ minUsd: 100_000 }); assert.equal(told, 2); assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).minUsd, 100_000);
   prefs.set({ view: 'flow' }); assert.equal(told, 3); assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).view, 'flow');
   assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).viewPicked, false, 'a view written with another change is no choice');
   prefs.set({ view: 'flow', viewPicked: true }); assert.equal(told, 4, 'a press on the view already shown is a choice all the same');
   assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).viewPicked, true);
   assert.equal(readPositionsSettings('{"v":1,"viewPicked":"yes"}').viewPicked, false, 'only true is a choice');
+  prefs.set({ liveMinutes: 30 }); assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).liveMinutes, 30, 'the live window is kept');
+  for (const bad of ['7', '0', '"5"', 'null', '1440']) assert.equal(readPositionsSettings(`{"v":1,"liveMinutes":${bad}}`).liveMinutes, 5, `a window not offered reads as 5 minutes: ${bad}`);
   for (const bad of ['-5', '"big"', 'null', '1e999']) assert.equal(readPositionsSettings(`{"v":1,"on":true,"minUsd":${bad}}`).minUsd, 0, bad);
 });
 

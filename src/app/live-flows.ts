@@ -346,6 +346,11 @@ export interface LiveFlowsEnsure {
    * The pane's bar rule (live-lanes.ts `flowStep`) never asks bars under an hour of a wider view, so this only guards.
    */
   days?: number;
+  /**
+   * The start of the live figures' window (live-lanes.ts `liveFigures`), while the view reaches now: the day files from there are read too,
+   * so a window longer than the tail's 30 minutes, or one reaching back past 00:00 UTC, is whole whatever the bars.
+   */
+  liveFrom?: number;
   /** Current coin ticker (`'BTC'`). Nothing is asked for other coins. */
   coin: string;
 }
@@ -431,6 +436,8 @@ type Task =
 export class LiveFlows {
   readonly #days = new Map<number, HeldDay>();
   #tail: HeldTail | null = null;
+  /** When (this page's clock) the tail's moment last moved on: its file says nothing newer for as long as it stands still. */
+  #tailMovedAt: number | null = null;
   #rollup: HeldRollup | null = null;
   #since: number | null = null;
   #inFlight: string | null = null;
@@ -463,6 +470,12 @@ export class LiveFlows {
   get since(): number | null { return this.#since; }
   /** The live tail's moment (ms), or null before a tail is read. */
   get tailAt(): number | null { const at = this.#tail?.at; return at ? at : null; }
+  /**
+   * How long the tail had said nothing newer when it was last read (null before a tail is held or while it fails): from the read where its
+   * moment last moved on to the newest read, both on this page's clock. Never now less the file's moment (two machines' clocks), and time
+   * without a read (a hidden tab) does not count.
+   */
+  get tailStillMs(): number | null { const tail = this.#tail; return tail?.ok && this.#tailMovedAt !== null ? Math.max(0, tail.fetchedAt - this.#tailMovedAt) : null; }
   /** The live tail's minute rows (the newest 30 minutes), empty before a tail is read. */
   get tailRows(): readonly LiveFlowRow[] { return this.#tail?.rows ?? []; }
   /** The `asOf` of the HyperTracker snapshot whose labels the tail's rows use, or null (before one, or an older service). */
@@ -536,6 +549,7 @@ export class LiveFlows {
     this.#inFlight = null;
     this.#days.clear();
     this.#tail = null;
+    this.#tailMovedAt = null;
     this.#rollup = null;
     this.#since = null;
     this.#historyVersion++;
@@ -595,6 +609,16 @@ export class LiveFlows {
     // 1. Live 30-minute tail: every 10 s while live, visible, active and view reaches present.
     if (reachesPresent && this.#tailDue(now)) {
       return { kind: 'tail', key: 'tail', url: urls.tail };
+    }
+    // 1b. The live window's days, newest first, while the view reaches now.
+    if (reachesPresent && opts.liveFrom !== undefined && opts.liveFrom < now) {
+      for (let day = today; day >= Math.floor(opts.liveFrom / DAY) * DAY; day -= DAY) {
+        if (this.#since !== null && day + DAY <= this.#since) break;
+        if (this.#dayDue(day, today, now)) {
+          const name = utcDayName(day);
+          return { kind: 'day', key: `day:${day}`, day, dayName: name, url: urls.day(name) };
+        }
+      }
     }
 
     // 2. Long candles (>= 1 h): hourly rollup (every 15 min) + today's day file (every 5 min, when in view).
@@ -714,6 +738,7 @@ export class LiveFlows {
       const prevRows = this.#tail?.rows ?? [];
       const diffFrom = tailDiffStart(prevRows, parsed.rows);
       const hadFirst = this.#tail?.ok === true;
+      if (!hadFirst || parsed.at > (this.#tail?.at ?? -Infinity)) this.#tailMovedAt = now;
       this.#tail = {
         at: parsed.at,
         since: parsed.since,

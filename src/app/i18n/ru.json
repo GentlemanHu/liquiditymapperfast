@@ -4440,7 +4440,7 @@
  "+PnL, −PnL and Everyone share one scale. Below a line, Unlabelled is the takers in no group, so +PnL, −PnL and Unlabelled add up to Everyone.": "+PnL, −PnL и Все на одной шкале. Под линией «Без метки» — тейкеры без группы, так что +PnL, −PnL и «Без метки» в сумме дают Все.",
  "Press a lane's name to show it alone, and again (or Esc) for all. Its eye switches it off. All 8 draws the eight groups of one split, by all-time profit or by account size.": "Нажмите на название дорожки, чтобы показать только её, и ещё раз (или Esc) — чтобы показать все. Глаз выключает её. «Все 8» рисует восемь групп одного деления: по прибыли за всё время или по размеру счёта.",
  "The newest minutes": "Последние минуты",
- "While the view reaches now, each lane ends with its net over the last five minutes, and the minute under way under it where there is room. ≈ marks minutes recorded in part. They are as new as the server's latest file, whose time is given beside them.": "Пока вид доходит до текущего момента, каждая дорожка заканчивается нетто за последние пять минут, а под ним, если есть место, — текущей минутой. ≈ отмечает частично записанные минуты. Они свежи настолько, насколько свеж последний файл сервера, время которого указано рядом.",
+ "While the view reaches now, each lane ends with one figure: its net over the window the menu in the header chooses, the last 5, 15, 30 or 60 minutes with the minute under way. ≈ marks a window recorded in part. They are as new as the server's latest file, whose time is given beside the menu; Delayed says that file has not moved on for a minute.": "Пока вид доходит до текущего момента, каждая дорожка заканчивается одним числом: её нетто за окно, выбранное в меню заголовка, — последние 5, 15, 30 или 60 минут вместе с текущей минутой. ≈ отмечает частично записанное окно. Они свежи настолько, насколько свеж последний файл сервера, время которого указано рядом с меню; «С задержкой» значит, что этот файл не обновлялся минуту.",
  "Point at a bar": "Наведите на столбик",
  "The card gives each lane's net in the bar and, for the lane under the pointer, what was bought and sold and how much opened or closed positions (an estimate). The table lists every group of the split; point at a row to frame its lane. Select a stretch to add up the whole bars in it.": "Карточка показывает нетто каждой дорожки в столбике, а для дорожки под указателем — сколько куплено и продано и сколько из этого открыло или закрыло позиции (оценка). В таблице все группы деления; наведите на строку, чтобы выделить её дорожку рамкой. Выделите отрезок, чтобы сложить целые столбики в нём.",
  "Bought {amount}.": "Куплено {amount}.",
@@ -4481,5 +4481,7 @@
  "Highlights: the usual range is still being learned (7 days needed).": "Выделения: обычный диапазон ещё изучается (нужно 7 дней).",
  "Trader groups · position change between snapshots": "Группы трейдеров · изменение позиций между снимками",
  "24 h to {time}": "24 ч до {time}",
- "All 8 needs more height: drag the pane's top edge up.": "Для «Все 8» нужно больше высоты: потяните верхний край панели вверх."
+ "All 8 needs more height: drag the pane's top edge up.": "Для «Все 8» нужно больше высоты: потяните верхний край панели вверх.",
+ "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "Окно, за которое считается живое число каждой дорожки справа от дорожек: текущая минута и полные минуты перед ней.",
+ "Delayed": "С задержкой"
 }

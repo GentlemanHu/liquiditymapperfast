@@ -7,6 +7,7 @@ import {
   liveFlowUrls, mergeLiveMinutes, mergeLiveRowsForTf,
   readLiveFlowDay, readLiveFlowRollup, readLiveFlowTail, utcDayName,
   type LiveCell, type LiveFlowDataView, type LiveFlowPick, type LiveFlowRow,
+  type LiveFlowsEnsure,
 } from '../src/app/live-flows.ts';
 import { FlowSlotCache, buildSlots, flowLanes, laneFigures, slotCover, type FlowSlot } from '../src/app/live-lanes.ts';
 import { laneCardLines, laneRangeLines, laneStretch, laneTableCells, laneTableFoot, laneTableRows, type LaneRangeHeld } from '../src/app/live-lanes-words.ts';
@@ -728,4 +729,39 @@ test('pane and help wiring: view segment, hidden controls in flow view, and no f
   assert.match(main, /new LiveFlows\(/);
   assert.match(help, /id: 'flow'/);
   assert.match(guide, /\*\*Market orders\*\*/);
+});
+
+test('the live window: its day files read while the view reaches now, past 00:00 UTC too; Delayed counted between reads, never by the file\'s clock', async () => {
+  const asked: string[] = [];
+  const day = Date.UTC(2026, 11, 9, 0, 0, 0);
+  let now = day + 30 * MIN + 20_000, at = now - 3_000;
+  const urls = liveFlowUrls(LEVELS_URL)!;
+  const lf = new LiveFlows(async url => {
+    asked.push(url);
+    if (url === urls.tail) return { status: 200, body: tailJson([makeRow(Math.floor(at / MIN) * MIN, { coverMs: 17_000 })], at, day - 2 * DAY) };
+    if (url === urls.day('2026-12-09')) return { status: 200, body: dayJson('2026-12-09', [makeRow(day)]) };
+    if (url === urls.day('2026-12-08')) return { status: 200, body: dayJson('2026-12-08', [makeRow(day - HOUR)]) };
+    return { status: 404, body: null };
+  }, () => 'pass-1', () => LEVELS_URL);
+  // A view of the last 20 minutes in bars of a minute: the tail and today's file alone; a 60-minute window reaching back to 23:31 adds yesterday's.
+  const view = (liveFrom?: number): LiveFlowsEnsure => ({ t0: now - 20 * MIN, t1: now + MIN, tfMs: MIN, now, visible: true, replayAt: null, active: true, coin: 'BTC', liveFrom });
+  lf.ensure(view(Math.floor(now / MIN) * MIN - 4 * MIN));
+  await flush();
+  assert.deepEqual(asked, [urls.tail, urls.day('2026-12-09')]);
+  asked.length = 0;
+  lf.ensure(view(Math.floor(now / MIN) * MIN - 59 * MIN));
+  await flush();
+  assert.deepEqual(asked, [urls.day('2026-12-08')], 'the window\'s day before 00:00 UTC');
+  assert.equal(lf.tailStillMs, 0);
+
+  // Read again with a newer moment: never Delayed, however far the file's clock is from this page's.
+  asked.length = 0; now += LIVE_FLOW_TAIL_MS; at += LIVE_FLOW_TAIL_MS;
+  lf.ensure(view()); await flush();
+  assert.deepEqual(asked, [urls.tail]); assert.equal(lf.tailStillMs, 0);
+  // Read again and again with the same moment: still that long, counted from the read where it last moved on.
+  for (let i = 0; i < 7; i++) { now += LIVE_FLOW_TAIL_MS; lf.ensure(view()); await flush(); }
+  assert.equal(lf.tailStillMs, 7 * LIVE_FLOW_TAIL_MS);
+  // Time without a read (a hidden tab) adds nothing.
+  now += 10 * MIN;
+  assert.equal(lf.tailStillMs, 7 * LIVE_FLOW_TAIL_MS);
 });

@@ -22,9 +22,9 @@ import { PositionsInspector, blockCard, blockLines, blockTable, blockTime, count
 import { GroupsPanel, groupsButtonText } from '../positions/groups-panel.ts';
 import { groupChoices, minSizeTip } from '../positions/toggle.ts';
 import type { Positions } from '../positions/positions.ts';
-import type { PositionsView } from '../positions/settings.ts';
+import { LIVE_WINDOWS, type LiveWindow, type PositionsView } from '../positions/settings.ts';
 import type { GroupFlows } from '../group-flows.ts';
-import { LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_PHONE_DAYS, LIVE_FLOW_TAIL_MS, type LiveFlows, type LiveFlowTableRow } from '../live-flows.ts';
+import { LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_PHONE_DAYS, LIVE_FLOW_TAIL_MS, mergeLiveMinutes, type LiveFlows, type LiveFlowTableRow } from '../live-flows.ts';
 import type { FlowSplit } from '../group-flows.ts';
 import { FlowSlotCache, bandIndex, flowAccentFrom, flowEdge, flowLanes, flowStep, flowTableSplit, laneBoxes, laneFigures, liveFigures, makersSeen, otherName, slotCover, unusualSlots, type FlowLane, type FlowSlot, type LaneBox, type LiveFigure } from '../live-lanes.ts';
 import { laneCardLines, laneRangeLines, laneTableCells, laneTableFoot, laneTableRows, liveCaption, liveText, type LaneRangeHeld } from '../live-lanes-words.ts';
@@ -48,6 +48,8 @@ const SHORT_LANE_PX = 44;
 const ALL8_MIN_LANE_PX = 11;
 /** The live figures' face, and their gap from the now line. */
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', LIVE_GAP = 6;
+/** The tail, read again, still saying nothing newer after this long is Delayed (it is written every few seconds and cached for 10). */
+const LIVE_DELAYED_MS = 60_000, MIN = 60_000;
 
 /**
  * The +PnL positions' pane (under the tiers; owner's go-ahead, 2026-12-02), under the map on its time axis: for each 6-hour UTC block, a pair
@@ -81,6 +83,9 @@ export class PositionsPane extends TimePane {
   readonly #title = el('strong', { class: 'pos-title' });
   readonly #legend = el('span', { class: 'readout pos-legend' });
   readonly #flowNote = el('span', { class: 'readout pos-flow-note', hidden: true });
+  /** The live figures' window, before the readout so the two read as one phrase ("Last 5 min · to 18:38:36"); the only place it is named. */
+  readonly #liveSel = el('select', { class: 'pos-live', hidden: true, ariaLabel: t('Live'),
+    tip: t('The window each lane\'s live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.') });
   readonly #seg = el('span', { class: 'pos-groups' });
   readonly #sizes: HTMLElement;
   readonly #tableLabel: HTMLElement;
@@ -132,6 +137,11 @@ export class PositionsPane extends TimePane {
     this.#plusLink.addEventListener('click', () => { togglePlus(this.#plusLink); });
     this.#groupsBtn.addEventListener('click', () => { this.#groupsPanel?.toggle(this.#groupsBtn); });
     if (this.#groupsPanel) this.#groupsPanel.onHover = band => { this.#framedBand = band; this.invalidate(); };
+    for (const n of LIVE_WINDOWS) this.#liveSel.append(el('option', { value: String(n), textContent: t('Last {n} min', { n }) }));
+    this.#liveSel.addEventListener('change', () => {
+      const n = Number(this.#liveSel.value) as LiveWindow;
+      if (LIVE_WINDOWS.includes(n)) positions.prefs.set({ liveMinutes: n });
+    });
     this.#all8Btn.addEventListener('click', () => { const all8 = !positions.prefs.value.all8; this.#solo = null; positions.prefs.set({ all8 }); });
     this.root.append(this.#laneLayer);
     new ResizeObserver(() => { this.#canvasTop = this.canvas.offsetTop; this.#laneKey = ''; if (!this.#laneLayer.hidden) this.invalidate(); }).observe(this.head);
@@ -157,8 +167,8 @@ export class PositionsPane extends TimePane {
     this.#sizes = el('label', { class: 'ctl', tip: minSizeTip() }, t('Size'), size.root);
     positions.prefs.subscribe(() => { size.set(positions.prefs.value.minUsd); });
     this.#moHelp.hidden = true;
-    this.head.append(this.#viewSeg, this.#title, this.#posHelp, this.#moHelp, this.#seg, this.#legend, this.#flowNote, this.#plusLink, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel);
-    addTune(this.head, [this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel], t('+PnL positions'), { fold: true });
+    this.head.append(this.#viewSeg, this.#title, this.#posHelp, this.#moHelp, this.#seg, this.#legend, this.#liveSel, this.#flowNote, this.#plusLink, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel);
+    addTune(this.head, [this.#liveSel, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel], t('+PnL positions'), { fold: true });
     this.#inspector.onClose = () => { this.#pin(null); };
     // Other traders, split or view switched: the block pinned goes; a split change clears a band picked from the other split.
     let shown = `${positions.prefs.value.on}|${positions.prefs.value.group}|${positions.prefs.value.view}|${positions.prefs.value.groupsSplit}`;
@@ -284,6 +294,8 @@ export class PositionsPane extends TimePane {
     if (this.#sizes.hidden !== isFlow) this.#sizes.hidden = isFlow;
     if (this.#legend.hidden !== isFlow) this.#legend.hidden = isFlow;
     if (this.#flowNote.hidden === isFlow) this.#flowNote.hidden = !isFlow;
+    if (this.#liveSel.hidden === isFlow) this.#liveSel.hidden = !isFlow;
+    if (this.#liveSel.value !== String(prefs.liveMinutes)) this.#liveSel.value = String(prefs.liveMinutes);
     if (this.#seg.hidden !== isFlow) this.#seg.hidden = isFlow;
     if (this.#all8Btn.hidden === isFlow) this.#all8Btn.hidden = !isFlow;
     if (this.#moHelp.hidden === isFlow) this.#moHelp.hidden = !isFlow;
@@ -455,7 +467,8 @@ export class PositionsPane extends TimePane {
     const days = isPhone() ? LIVE_FLOW_PHONE_DAYS : LIVE_FLOW_DAYS_KEPT;
     const step = this.#moStep = flowStep(v.t1 - v.t0, pw, this.#moStep, days);
     const replayAt = replaying() ? pageNow() : null, now = Date.now();
-    lf.ensure({ t0: v.t0, t1: v.t1, tfMs: step, now, visible: document.visibilityState === 'visible', replayAt, active: true, coin: this.positions.env.coin(), days }, () => this.invalidate());
+    const liveFrom = replayAt === null ? Math.floor(now / MIN) * MIN - (prefs.liveMinutes - 1) * MIN : undefined;
+    lf.ensure({ t0: v.t0, t1: v.t1, tfMs: step, now, visible: document.visibilityState === 'visible', replayAt, active: true, coin: this.positions.env.coin(), days, liveFrom }, () => this.invalidate());
 
     if (lf.refused) {
       setText(this.#flowNote, '');
@@ -605,11 +618,21 @@ export class PositionsPane extends TimePane {
     }
     // The newest minutes: each lane's net over its live window, right of now where the view leaves room, else on the axis.
     const tailAt = lf.tailAt, liveOn = replayAt === null && tailAt !== null && v.t0 <= now && v.t1 >= now - step;
-    const liveKey = `${lf.tailVersion}|${coins}|${lanesKey}|${this.#makers.seen}`;
-    if (this.#live?.key !== liveKey) this.#live = { key: liveKey, figs: tailAt !== null ? liveFigures(lf.tailRows, lanes, tailAt, coins) : null };
-    const figs = liveOn ? this.#live.figs : null;
+    // The window's minutes from the day files and the tail together (the tail's minute wins), so a window may reach past the tail's 30 minutes.
+    const liveKey = `${lf.historyVersion}|${lf.tailVersion}|${coins}|${lanesKey}|${this.#makers.seen}|${prefs.liveMinutes}`;
+    if (this.#live?.key !== liveKey) {
+      let liveFigs: LiveFigure[] | null = null;
+      if (tailAt !== null) {
+        const d = lf.dataView(), cut = Math.floor(tailAt / MIN) * MIN - prefs.liveMinutes * MIN;
+        liveFigs = liveFigures(mergeLiveMinutes(d.dayRows.filter(r => r.t >= cut), d.tailRows.filter(r => r.t >= cut)), lanes, tailAt, coins, prefs.liveMinutes);
+      }
+      this.#live = { key: liveKey, figs: liveFigs };
+    }
+    // Not while the window's day files are still on their way: it would read as a window recorded in part.
+    const liveFigs = this.#live.figs, settled = liveFigs !== null && (lf.knows(liveFigs[0]!.from, liveFigs[0]!.at, MIN) || !lf.readingHistory);
+    const figs = liveOn && settled ? liveFigs : null;
     const xNow = v.xOf(Math.min(edge, v.t1), pw);
-    let caption = '', roomRight = false;
+    let caption = '', roomRight = false; // the header names the window (its menu); the caption says to when, and how much of it was recorded
     // Lanes too short for the scale's two words beside a live figure (the pane at its first 90 px): the scale is said in the header instead.
     const each = boxes[0]!.y1 - boxes[0]!.y0, short = each < SHORT_LANE_PX;
     if (figs && tailAt !== null) {
@@ -617,12 +640,7 @@ export class PositionsPane extends TimePane {
       // From just right of now, never across it: where the widest figure does not fit there, they all go to the axis.
       const left = xNow + LIVE_GAP, room = pw - 4 - left;
       roomRight = this.#liveWidth(figs, lanes, boxes, hidden) <= room;
-      if (roomRight) {
-        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.font = '9.5px ui-sans-serif, system-ui, sans-serif';
-        if (each >= 44 && ctx.measureText(caption).width <= room) { ctx.fillStyle = p.muted; ctx.fillText(caption, left, top + 7); caption = ''; }
-        this.#paintLive(figs, lanes, boxes, hidden, left);
-      }
+      if (roomRight) { ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; this.#paintLive(figs, lanes, boxes, hidden, left); }
     }
     ctx.restore();
 
@@ -643,7 +661,10 @@ export class PositionsPane extends TimePane {
     // Up to the tail's own time: past it nothing is known yet, and a refresh of today's file would flash the word.
     const seenFrom = since === null ? v.t0 : Math.max(v.t0, since), seenTo = Math.min(v.t1, edge, lf.tailAt ?? edge);
     const reading = lf.readingHistory && seenTo > seenFrom && !lf.knows(seenFrom, seenTo, step);
-    setText(this.#flowNote, [cramped ? t('All 8 needs more height: drag the pane\'s top edge up.') : '', reading ? t('Loading…') : '', short ? `${t('Scale')} ±${amount(scale)}` : '', caption ? `${t('Live')}: ${caption}` : '',
+    // Right after the window's menu: to when, then Delayed where the tail, read again, has said nothing newer for a minute.
+    const still = lf.tailStillMs, delayed = caption !== '' && still !== null && still > LIVE_DELAYED_MS;
+    if (this.#liveSel.disabled === (caption !== '')) this.#liveSel.disabled = caption === '';
+    setText(this.#flowNote, [caption, delayed ? t('Delayed') : '', cramped ? t('All 8 needs more height: drag the pane\'s top edge up.') : '', reading ? t('Loading…') : '', short ? `${t('Scale')} ±${amount(scale)}` : '',
       trouble || (learning ? t('Highlights: the usual range is still being learned (7 days needed).') : '')].filter(Boolean).join(' · '));
 
     this.#layLanes(lanes, boxes, hidden);
