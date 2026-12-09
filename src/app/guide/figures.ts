@@ -1001,7 +1001,10 @@ const marketOrders: Scene = {
     side(b2, false, [50, 30], faint);
     if (grow > 0.02) {
       g.save(); g.globalAlpha = grow * mix(1, 0.75, shrink);
-      note(g, tg('Bought {amount}', { amount: '$20K' }), b1 + bw / 2, zero - 20 * k * grow - 9, th, 'center', th.text, fitSize(g, tg('Bought {amount}', { amount: '$20K' }), bn - x0, 10.5), 400);
+      // Centred on its bar, but never past the panel's left edge (a narrow help panel puts the bar near it).
+      const bought = tg('Bought {amount}', { amount: '$20K' }), boughtSize = fitSize(g, bought, bn - x0, 10.5);
+      font(g, boughtSize, 400);
+      note(g, bought, Math.max(b1 + bw / 2, x0 + 6 + g.measureText(bought).width / 2), zero - 20 * k * grow - 9, th, 'center', th.text, boughtSize, 400);
       note(g, tg('Sold {amount}', { amount: '$80K' }), b2 + bw / 2, zero + 80 * k * grow + 12, th, 'center', th.text, fitSize(g, tg('Sold {amount}', { amount: '$80K' }), bn - x0, 10.5), 400);
       g.restore();
     }
@@ -1015,7 +1018,8 @@ const marketOrders: Scene = {
       if (shrink > 0.02) {
         g.save(); g.globalAlpha = shrink;
         const words = tg('Net sold {amount}', { amount: '$60K' });
-        note(g, words, bn + (bw + 4) / 2, zero + 60 * k + 12, th, 'center', th.ask, fitSize(g, words, (cols - bn) * 1.6, 11, 600), 600);
+        // Under the bar's end as it shrinks, never over the bar.
+        note(g, words, bn + (bw + 4) / 2, zero + 1 + hs + 12, th, 'center', th.ask, fitSize(g, words, (cols - bn) * 1.6, 11, 600), 600);
         g.restore();
       }
     }

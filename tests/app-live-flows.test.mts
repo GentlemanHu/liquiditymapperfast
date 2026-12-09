@@ -290,6 +290,11 @@ test('units: coins divide each row by its own price before summing, never total 
     setUnits('coin');
     const coinCard = laneCardLines({ slot: bar, lanes, hidden: new Set(), pointed: 2, cover, split: 'pnl', labels: null, coins: true });
     assert.equal(coinCard.find(l => l.label === 'Everyone')?.text, '+3 BTC');
+    // In words: the lane under the pointer, else the lane shown alone, else Everyone.
+    const said = (pointed: number, solo: string | null): string | undefined => laneCardLines({ slot: bar, lanes, hidden: new Set(), pointed, solo, cover, split: 'pnl', labels: null, coins: false }).find(l => l.wrap)?.label;
+    assert.equal(said(-1, null), 'Everyone');
+    assert.equal(said(-1, 'minus'), '−PnL');
+    assert.equal(said(0, 'minus'), '+PnL');
   } finally {
     setUnits('usd');
   }

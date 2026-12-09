@@ -620,7 +620,7 @@ export class PositionsPane extends TimePane {
     // The table of the split's bands at the bar read, the lanes' nets and that bar in words under it; the pop-up where no table says it all.
     let at: TablePlace | null = null;
     const cap = tableRowCap(h), cover = read ? slotCover(read.t, step, read.coverMs, since, edge, known(read.t, read.t + step)) : null;
-    const card = read && cover ? laneCardLines({ slot: read, lanes, hidden, pointed, cover, split, labels: lf.labels, coins }) : null;
+    const card = read && cover ? laneCardLines({ slot: read, lanes, hidden, pointed, solo: this.#solo, cover, split, labels: lf.labels, coins }) : null;
     if (prefs.table && cap >= 1) {
       const other = otherName(this.#makers.seen);
       const memoKey = `${lf.version}|${split}|${read ? read.t : 'gap'}|${step}|${replayAt ?? ''}|${cap}|${nicknamesOn() ? 1 : 0}|${other}`;

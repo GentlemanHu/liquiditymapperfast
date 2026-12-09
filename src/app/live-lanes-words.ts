@@ -90,8 +90,10 @@ export interface LaneCardInput {
   lanes: readonly FlowLane[];
   /** The lanes switched off (they keep their place and draw nothing). */
   hidden: ReadonlySet<string>;
-  /** The lane under the pointer, whose bar is said in words; else Everyone's (or the first lane's). */
+  /** The lane under the pointer, whose bar is said in words; else the lane shown alone (`solo`), else Everyone's (or the first lane's). */
   pointed: number;
+  /** The lane shown alone by its name's press, or null. */
+  solo?: string | null;
   cover: SlotCover;
   split: FlowSplit;
   /** The `asOf` of the snapshot whose labels are in force, said only for bars from it on. */
@@ -111,7 +113,8 @@ export function laneCardLines(c: LaneCardInput): InfoLine[] {
     const off = c.hidden.has(lane.id);
     lines.push({ label: lane.name, text: signedAmount(f.net), color: off || lane.muted ? (f.net ? 'muted' : 'text') : netColor(f.net), bold: !lane.muted && !off, rule: i === 0 || (lane.muted && i > 0 && !lanes[i - 1]!.muted) });
   });
-  const which = c.pointed >= 0 && c.pointed < lanes.length ? c.pointed : Math.max(0, lanes.findIndex(l => l.id === 'all'));
+  const alone = c.solo ? lanes.findIndex(l => l.id === c.solo) : -1;
+  const which = c.pointed >= 0 && c.pointed < lanes.length ? c.pointed : alone >= 0 ? alone : Math.max(0, lanes.findIndex(l => l.id === 'all'));
   const lane = lanes[which];
   if (lane) lines.push({ label: lane.name, text: laneSentence(laneFigures(slot, lane, coins)), wrap: true, rule: true });
   lines.push({ label: t('Recorded'), text: recordedText(slot, cover), color: cover.state === 'whole' ? 'text' : 'muted', rule: true });
