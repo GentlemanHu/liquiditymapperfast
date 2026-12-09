@@ -11,7 +11,7 @@ import { controlListeners, paidPart, popoverPlace, pressGroup, pressPart, shownC
 import { holdPanelControl, releaseLiqLevelPanel } from '../src/app/liq-panel.ts';
 import { Store, initialState, readSettings } from '../src/app/store.ts';
 import { carriedSettings } from '../src/app/layouts/layouts.ts';
-import { columnNotes, liqNote, liqWhy, ordersAbsent, readFailed, splitAmounts, splitNotes, splitText, takesLeftOut } from '../src/app/liq-words.ts';
+import { columnNotes, liqNote, liqWhy, ordersAbsent, readFailed, splitAmounts, partsText, splitNotes, splitText, takesLeftOut } from '../src/app/liq-words.ts';
 import { dollars, liqWalletLines, mirrorSplits, phoneProbeFacts, probeBoxLines, probeColumnsLines, readingTexts, stripeBoxLines, takesWithShare } from '../src/app/liq-box.ts';
 import { setUnits } from '../src/app/units.ts';
 import { usd } from '../src/app/format.ts';
@@ -1944,4 +1944,11 @@ test('phone probe fact builder gives wallet lines the whole snapshot total of a 
     assert.equal(coinLines.find(l => l.label === 'Largest wallet')?.text, '36 BTC (72%)');
     assert.equal(coinLines.find(l => l.label === '3 other wallets')?.text, '14 BTC');
   } finally { setUnits('usd'); }
+});
+
+test('the box\'s one-row split is the long split without its total: the parts still add up to the figure printed above them', () => {
+  for (const [liq, stops, shown] of [[1_040_000, 2_040_000, 3_080_000], [498e6, 497.9e6, 995.9e6], [0, 520_000, 520_000], [18_500, 0, 18_500], [NaN, 20, 100]] as const) {
+    const long = splitText({ liq, stops }, shown), short = partsText({ liq, stops }, shown);
+    assert.equal(short, long.split(' = ')[1], `${liq} + ${stops}`);
+  }
 });
