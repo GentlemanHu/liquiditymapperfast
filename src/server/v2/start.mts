@@ -50,8 +50,17 @@ export async function loadInTurns(loadings: readonly (LoadSteps | null)[], signa
 
 type RequestListener = (req: IncomingMessage, res: ServerResponse) => void;
 type UpgradeListener = (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
-/** What the gate hands everything to once the recordings are read: the data plane (`V2Handle`). */
-export interface GateTarget { handle(req: IncomingMessage, res: ServerResponse): boolean; upgrade: UpgradeListener }
+/**
+ * What the gate hands everything to once the recordings are read: the data plane (`V2Handle`). `mcpRefused`: the guard refused a request to
+ * `path`, said in the window when that is the door for AI apps' (as `installV2` says it).
+ */
+export interface GateTarget { handle(req: IncomingMessage, res: ServerResponse): boolean; upgrade: UpgradeListener; mcpRefused?(path: string, reason: string): void }
+/**
+ * `held`: more paths that wait with the data plane's (the door for AI apps, `/mcp`, which the legacy routes would answer 404). `health`: what
+ * `/api/health` answers while the recordings are read (the data plane answers it once they are): the page asks it once (served.ts), so it says
+ * from the start whether the door is open; without it the legacy route answers.
+ */
+export interface GateOptions { holdMs?: number; maxHeld?: number; maxSockets?: number; held?: readonly string[]; health?: (req: IncomingMessage) => unknown }
 interface HeldRequest { req: IncomingMessage; res: ServerResponse; timer: NodeJS.Timeout; gone: boolean }
 interface HeldSocket { req: IncomingMessage; socket: Duplex; head: Buffer; timer: NodeJS.Timeout; gone: boolean }
 
@@ -88,12 +97,14 @@ export class StartGate {
   readonly #holdMs: number;
   readonly #maxHeld: number;
   readonly #maxSockets: number;
+  readonly #alsoHeld: readonly string[];
+  readonly #health: ((req: IncomingMessage) => unknown) | null;
   #target: GateTarget | null = null;
   /** Why nothing more is held: the load failed or was stopped (answered 503 with it). */
   #refusal: string | null = null;
 
-  constructor(server: Server, { holdMs = HOLD_MS, maxHeld = MAX_HELD, maxSockets = MAX_HELD_SOCKETS }: { holdMs?: number; maxHeld?: number; maxSockets?: number } = {}) {
-    this.#server = server; this.#holdMs = holdMs; this.#maxHeld = maxHeld; this.#maxSockets = maxSockets;
+  constructor(server: Server, { holdMs = HOLD_MS, maxHeld = MAX_HELD, maxSockets = MAX_HELD_SOCKETS, held = [], health }: GateOptions = {}) {
+    this.#server = server; this.#holdMs = holdMs; this.#maxHeld = maxHeld; this.#maxSockets = maxSockets; this.#alsoHeld = held; this.#health = health ?? null;
     this.#legacy = server.listeners('request') as RequestListener[];
     this.#onRequest = (req, res) => { this.#request(req, res); };
     this.#onUpgrade = (req, socket, head) => { this.#upgrade(req, socket, head); };
@@ -109,11 +120,17 @@ export class StartGate {
   #route(target: GateTarget, req: IncomingMessage, res: ServerResponse): void { if (!target.handle(req, res)) this.#toLegacy(req, res); }
 
   #request(req: IncomingMessage, res: ServerResponse): void {
-    if (!guardRequest(req, res)) return;
+    const path = pathOf(req);
+    if (!guardRequest(req, res, undefined, reason => this.#target?.mcpRefused?.(path, reason))) return;
     const target = this.#target;
     if (target) { this.#route(target, req, res); return; }
-    const path = pathOf(req);
-    if (!path.startsWith('/api/v2/')) { this.#toLegacy(req, res); return; }
+    if (path === '/api/health' && req.method === 'GET' && this.#health) {
+      const body = JSON.stringify(this.#health(req));
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(body) });
+      res.end(body);
+      return;
+    }
+    if (!path.startsWith('/api/v2/') && !this.#alsoHeld.includes(path)) { this.#toLegacy(req, res); return; }
     if (path === '/api/v2/ready' && req.method === 'GET') {
       const body = JSON.stringify({ ready: false });
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(body) });

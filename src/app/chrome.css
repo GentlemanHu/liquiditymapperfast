@@ -98,7 +98,7 @@ button.open { border-color: var(--text); }
 :is(button, select, summary):focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
 /* A text box's keyboard ring is the same (the bevel's text boxes are left as they are). A dialog that took the focus on opening has none around the whole
    window, in every frame: the browser's rounded ring around a square window was the one thing on it that no frame drew. */
-:where(:root:not([data-frame="bevel"])) :is(input[type="text"], input[type="number"], input[type="search"], input[type="datetime-local"]):focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
+:where(:root:not([data-frame="bevel"])) :is(input[type="text"], input[type="number"], input[type="search"], input[type="datetime-local"], input[type="date"]):focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
 dialog:focus-visible { outline: none; }
 /* The browser's own controls (a check box, a slider) take the theme's accent. */
 :where(:root:not([data-frame="bevel"])) { accent-color: var(--ui); }
@@ -123,9 +123,9 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x) { border: 1px solid var(--edge); border-radius: var(--radius); background: var(--face); color: var(--text); }
 :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x):hover { background: var(--face); color: var(--text); border-color: var(--text); }
 /* The menu key beside a pane's close button is the same small square (the bevel frame draws its own, from its generic button). */
-:where(:root:not([data-frame="bevel"])) :is(.pane-more, .pane-range, .pane-max, .pane-add) { border: 1px solid var(--edge); border-radius: var(--radius); background: var(--face); }
-:where(:root:not([data-frame="bevel"])) :is(.pane-more, .pane-range, .pane-max, .pane-add):hover { border-color: var(--text); }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .pane-head :is(.pane-more, .pane-range, .pane-max, .pane-add) { width: 16px; height: 14px; flex: none; }
+:where(:root:not([data-frame="bevel"])) :is(.pane-more, .pane-range, .pane-max, .pane-add, .pane-data) { border: 1px solid var(--edge); border-radius: var(--radius); background: var(--face); }
+:where(:root:not([data-frame="bevel"])) :is(.pane-more, .pane-range, .pane-max, .pane-add, .pane-data):hover { border-color: var(--text); }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .pane-head :is(.pane-more, .pane-range, .pane-max, .pane-add, .pane-data) { width: 16px; height: 14px; flex: none; }
 /* A menu's lit row: a tint of the theme's blue, the text left as it is. */
 .menu-item:hover, .menu-item:focus-visible { background: color-mix(in srgb, var(--ui) 16%, var(--panel)); color: var(--text); }
 .menu-item:focus-visible { outline: 2px solid var(--ui); outline-offset: -2px; }
@@ -145,7 +145,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 .toolbar .deck { border: 3px double color-mix(in srgb, var(--edge) 55%, var(--line)); border-radius: var(--radius); }
 
 /* ==== Paper: the Editor, softer: rounder corners, windows lifted by their outline alone ============================================ */
-:where([data-frame="paper"]) .panel, :where([data-frame="paper"]) .menu, :where([data-frame="paper"]) dialog.venues, :where([data-frame="paper"]) .tour-card { box-shadow: 0 2px 0 var(--shadow); }
+:where([data-frame="paper"]) .panel, :where([data-frame="paper"]) .lv-pop, :where([data-frame="paper"]) .menu, :where([data-frame="paper"]) dialog.venues, :where([data-frame="paper"]) .tour-card { box-shadow: 0 2px 0 var(--shadow); }
 :where([data-frame="paper"]) .toolbar { background: var(--panel); border-bottom-color: var(--line); }
 :where([data-frame="paper"]) .statusbar { background: var(--panel); border-top-color: var(--line); }
 :where([data-frame="paper"]) .pane-head { background: var(--panel); }
@@ -278,10 +278,10 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="bevel"]) select option { background-color: var(--well); color: var(--text); }
 
 /* ---- fields, check boxes, sliders ------------------------------------------------------------------------------------------------------------ */
-:where([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"]) {
+:where([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"]) {
   background: var(--well); color: var(--text); border: 1px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; border-radius: 0; box-shadow: none;
 }
-:where([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"]):focus-visible { outline: 0; }
+:where([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"]):focus-visible { outline: 0; }
 :where([data-frame="bevel"]) input[type="checkbox"] {
   -webkit-appearance: none; appearance: none; flex: none; box-sizing: border-box; width: 13px; height: 13px; margin: 0; padding: 0; background: var(--well); border: 1px solid; border-color: var(--bv-c-sunken);
   border-image: var(--bv-sunken) 2 / 2px; border-radius: 0;
@@ -363,7 +363,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 
 
 /* ---- windows: a raised frame, a navy title bar with bold white text and a small raised close key, a face to work on ---------------------------- */
-:where([data-frame="bevel"]) :is(.panel, dialog.venues, .tour-card) { background: var(--face); color: var(--text); border: 2px solid; border-color: var(--bv-c-window); border-image: var(--bv-window) 2 / 2px; box-shadow: var(--bv-shadow); padding: 2px; }
+:where([data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, .tour-card) { background: var(--face); color: var(--text); border: 2px solid; border-color: var(--bv-c-window); border-image: var(--bv-window) 2 / 2px; box-shadow: var(--bv-shadow); padding: 2px; }
 :root[data-frame="bevel"] :is(.panel, dialog.venues, .tour-card) { font-size: 11px; }
 :root[data-frame="bevel"] .tour-card { padding: 8px 12px 10px; }
 :root[data-frame="bevel"] .tour-title { font-size: 12px; }
@@ -525,7 +525,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
    blurred their drawn edges and marks. Lists and buttons are 20 px (the desktop's were 21 to 23), the keys beside them as tall, the name, captions
    and figures on 14 px lines, the keys of the title bar 16 x 14. */
 :root[data-frame="bevel"]:not([data-bar="compact"]) .pane .pane-head { --head-key: 20px; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .pane-head :is(select, button:not(.help, .pane-x, .pane-more, .pane-range, .pane-max, .pane-add, [data-fit="key"])) { box-sizing: border-box; height: 20px; min-height: 0; padding-top: 0; padding-bottom: 0; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .pane-head :is(select, button:not(.help, .pane-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data, [data-fit="key"])) { box-sizing: border-box; height: 20px; min-height: 0; padding-top: 0; padding-bottom: 0; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .pane-head :is(.ctl, .readout) { line-height: 14px; }
 /* A pane's name in the desktop's title type: bold at the system size (8 pt, 11 px), as the bar's deck names and a window's title are, on a line
    as tall as the controls, so the first line is 20 px in every pane. The title-bar keys of a pane under the map stand outside the line (absolute):
@@ -533,9 +533,9 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"]:not([data-bar="compact"]) .pane-head > strong { font-size: 11px; line-height: 20px; }
 :root[data-frame="bevel"]:not([data-bar="compact"]):not([data-layout^="phone"]) .pane-head:not(.side-head) > .pane-tools { top: 4px; height: 20px; align-items: center; }
 /* Its keys at the end are the title bar's: black drawings (a grey one was the desktop's look for a key that cannot be pressed), the menu's three dots drawn too. */
-:root[data-frame="bevel"] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add), :root[data-frame="bevel"] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add):hover { color: var(--text); }
+:root[data-frame="bevel"] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data), :root[data-frame="bevel"] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data):hover { color: var(--text); }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .pane-range::before { width: 10px; height: 9px; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) :is(.pane-max, .pane-add)::before { width: 10px; height: 10px; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) :is(.pane-max, .pane-add, .pane-data)::before { width: 10px; height: 10px; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .pane-more::before { width: 8px; height: 2px; -webkit-mask: var(--bv-more) 0 0 / 8px 2px no-repeat; mask: var(--bv-more) 0 0 / 8px 2px no-repeat; }
 /* The flow column's settings key is one of the header's keys, square, its sliders drawn (the split buttons' too); Bar stats' is the same key. */
 :root[data-frame="bevel"]:not([data-bar="compact"]) .pane.cvd .pane-head > .cvd-gear,
@@ -572,6 +572,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 
 /* The explanation a "?" opens inside a panel reads in a white text well. */
 :root[data-frame="bevel"] .help-inline { margin: 4px 6px 2px; padding: 8px 10px 10px; background: var(--well); border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; }
+:root[data-frame="bevel"] .panel-body > .help-inline[data-topic] { margin: 4px 0 8px; }
 :root[data-frame="bevel"] :is(.help-inline, .help-body) .lead { font-size: 11px; }
 
 
@@ -610,10 +611,10 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"][data-bar="compact"] button.help { margin: 0 2px; }
 :root[data-frame="bevel"][data-bar="compact"] .sheet-sec-head button.help, :root[data-frame="bevel"][data-bar="compact"] .panel-tools button.help { width: 28px; height: 28px; }
 :root[data-frame="bevel"][data-bar="compact"] :is(.sheet-sec-head, .panel-tools) button.help::before { left: calc(50% - 6px); top: calc(50% - 9px); width: 12px; height: 18px; -webkit-mask-size: 12px 18px; mask-size: 12px 18px; }
-:root[data-frame="bevel"][data-layout^="phone"] :is(.pane-head, .liq-head) button.help { width: var(--ph-key-w); height: var(--ph-ctl-h); margin: 0; }
+:root[data-frame="bevel"][data-layout^="phone"] :is(.pane-head, .liq-head, .liq-what) button.help { width: var(--ph-key-w); height: var(--ph-ctl-h); margin: 0; }
 :root[data-frame="bevel"][data-layout^="phone"] .pane-head:not(.tuned) > strong + button.help { margin-left: auto; }
 :root[data-frame="bevel"][data-layout^="phone"] .pane.bars .pane-head:not(.tuned) > strong + button.help { margin-left: 0; }
-:root[data-frame="bevel"][data-bar="compact"] .pane-head button.help::before { left: calc(50% - 3px); top: calc(50% - 5px); }
+:root[data-frame="bevel"][data-bar="compact"] :is(.pane-head, .liq-what) button.help::before { left: calc(50% - 3px); top: calc(50% - 5px); }
 /* A lamp is a check box of 20 px on a phone, its check drawn at twice the size; so are the plain check boxes. */
 :root[data-frame="bevel"] .sheet .led-btn { padding-left: 40px; }
 :root[data-frame="bevel"] .sheet .led-btn::before { left: 10px; top: calc(50% - 10px); width: 20px; height: 20px; }
@@ -680,7 +681,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="textmode"]) .toolbar .deck { border: 3px double var(--edge); }
 :where([data-frame="textmode"]) .toolbar .deck > legend { color: var(--text); }
 /* A text box's keyboard ring is a plain box, like the buttons'; a held button is inverse video, its lamp turned to the background. */
-:where([data-frame="textmode"]) :is(input[type="text"], input[type="number"], input[type="search"], input[type="datetime-local"]):focus-visible { outline: 1px solid var(--text); outline-offset: 1px; }
+:where([data-frame="textmode"]) :is(input[type="text"], input[type="number"], input[type="search"], input[type="datetime-local"], input[type="date"]):focus-visible { outline: 1px solid var(--text); outline-offset: 1px; }
 :where([data-frame="textmode"]) button:active:not(:disabled) { background: var(--text); color: var(--bg); }
 :where([data-frame="textmode"]) .led-btn:active:not(:disabled)::before { background: var(--bg); }
 /* The dialogs wear a title bar like the windows: inverse video. */
@@ -704,5 +705,5 @@ html[data-material="glass"] :is(.toolbar, .statusbar, .dock) { position: relativ
 html[data-material="glass"] main .splitter { z-index: 52; }
 html[data-material="glass"] main .splitter:not(:hover):not(.active) { background: transparent; border-color: transparent; }
 html[data-material="glass"] :is(.panel, .menu):not(.glass-over) { background: transparent; }
-html[data-material="glass"] :is(.toolbar, .statusbar, .dock, .panel, .menu) :is(button:not(.on):not(.help):not(.menu-item):not(.chip):not(.dock-tab):not(.tour-btn):not(.tour-invite-go):not(.key-go):not(.rl-copy-prompt):not(.install:hover):not(:active), select) { background-color: color-mix(in srgb, var(--face) 82%, transparent); }
+html[data-material="glass"] :is(.toolbar, .statusbar, .dock, .panel, .menu) :is(button:not(.on):not(.help):not(.menu-item):not(.data-item):not(.chip):not(.dock-tab):not(.tour-btn):not(.tour-invite-go):not(.key-go):not(.data-go):not(.pos-why):not(.rl-copy-prompt):not(.install:hover):not(:active), select) { background-color: color-mix(in srgb, var(--face) 82%, transparent); }
 html[data-material="glass"] .panel-tools { background: color-mix(in srgb, var(--face) 70%, transparent); }

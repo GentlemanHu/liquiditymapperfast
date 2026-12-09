@@ -17,6 +17,8 @@ import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import type { Palette } from '../theme.ts';
 import type { Pt } from '../touch.ts';
 import { addTune } from '../pane-tune.ts';
+import { FADED_ALPHA, FADED_MARK_ALPHA, boxedRows, frontLast, hiddenAmong, hoverLine, lineLook, linesCount, showAllLines, toggleLine } from './line-isolate.ts';
+import { LineMenu } from './line-menu.ts';
 import { HOLD_PERIODS, LS_BUDGET_MS, LS_ROUND_MS, LS_SOON_MS, lsDrawnIn, placeEnds, lsFollowDelay, lsLanded, lsMessage, lsPeriods, lsReach, lsWindow, populationText, stepEnd, type LsHeld } from './ls-window.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
 import { IdbLsShown } from '../browser/ls-store.ts';
@@ -254,17 +256,31 @@ export class LsPane extends TimePane {
   readonly #hlCtl = document.createElement('label');
   readonly #unitCtl = document.createElement('label');
   /** Each venue's exact figures at one moment, on the pane (pane-table.ts). */
-  readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn) }, row => this.#focusRow(row));
+  readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn) }, row => { const key = this.#rowKeys[row]; if (key) this.#toggle(key); });
   /**
-   * The line a click or a tap on its table row brought forward (Karl, 2026-12-01, after the advisors: eight bands tangle in a short pane): drawn
-   * last and thicker, its end tag never the one that gives way, the others faded; the same row again, or Esc, lets it go, and so do the Table
-   * switch and another series, split or count. Not saved. The scale, the readout and the Range summary keep every line. Ids as the table's
-   * rows: an exchange's market, `hl:<key>` for Hyperliquid's.
+   * Picking a line out (line-isolate.ts; Karl, 2026-12-04, with Neon and the advisor: the venues' lines tangle): pointing at a table row or a row of
+   * the Lines menu brings its line forward, a click or a tap on a row hides it or shows it again and the scale fits the lines drawn, the Lines menu
+   * lists them all. Keys are coin-free: an exchange's name, `hl:<group>` for Hyperliquid's. This replaces the click that brought a line forward
+   * (2026-12-01), which nothing showed.
    */
-  #focus: string | null = null;
-  /** The lines of the table's rows, in its order (`#focusRow`). */
-  #tableIds: string[] = [];
-  #focusRow(row: number): void { const id = this.#tableIds[row]; if (!id) return; this.#focus = this.#focus === id ? null : id; this.invalidate(); }
+  #rowKeys: string[] = [];
+  /** The keys of the lines with something to draw: the last of them drawn is never hidden by a click. */
+  #drawable: string[] = [];
+  /** The pane's lines as the Lines menu lists them, from the last drawing. */
+  #menuLines: { key: string; label: string; color: string }[] = [];
+  /** The line a pointer is on in the Lines menu, brought forward. */
+  #menuHover: string | null = null;
+  readonly #lineMenu = new LineMenu({
+    lines: () => this.#menuLines,
+    hidden: () => hiddenAmong(this.store.state.hiddenLines.ls, this.#rowKeys, this.#drawable),
+    toggle: key => this.#toggle(key),
+    showAll: () => this.store.set({ hiddenLines: showAllLines(this.store.state.hiddenLines, 'ls') }),
+    preview: key => { if (key !== this.#menuHover) { this.#menuHover = key; this.invalidate(); } },
+  });
+  #toggle(key: string): void {
+    const state = this.store.state, next = toggleLine(state.hiddenLines, 'ls', key, this.#drawable);
+    if (next !== state.hiddenLines) this.store.set({ hiddenLines: next });
+  }
 
   constructor(host: HTMLElement, store: Store, view: View, private hub: Hub) {
     super(host, store, view, 'ls');
@@ -300,11 +316,11 @@ export class LsPane extends TimePane {
     this.#hlUnit.value = store.state.lsHlUnit;
     this.#hlUnit.onchange = () => this.store.set({ lsHlUnit: this.#hlUnit.value as HlUnit });
     unit.append(this.#hlUnit);
-    wrap.append(control); group.append(wrap, split, unit, table);
-    addTune(this.head, [split, unit, table], t('Long/Short'), { fold: true });
+    // Lines right after the venues' series and the last to fold (pane-tune.ts folds from the end of `rest`): its count ("Lines 4/6") is what says a
+    // line is hidden where no table is drawn (too many bands for the pane, the Table switch off), so it stays in the header longest.
+    wrap.append(control); group.append(wrap, this.#lineMenu.button, split, unit, table);
+    addTune(this.head, [this.#lineMenu.button, split, unit, table], t('Long/Short'), { fold: true });
     this.#sync.push(() => { const value = chosen(); if (control.value !== value) control.value = value; });
-    // Esc lets a line brought forward go, where no menu, panel or field took the key first.
-    window.addEventListener('keydown', e => { if (e.key === 'Escape' && this.#focus && !e.defaultPrevented) { this.#focus = null; this.invalidate(); } });
   }
 
   /**
@@ -317,14 +333,14 @@ export class LsPane extends TimePane {
   }
 
   /** Reflect the table's switch and draw again (nothing is read for it). */
-  tableChanged(): void { this.#tableBox.checked = this.store.state.lsTable; if (!this.store.state.lsTable) this.#focus = null; this.invalidate(); }
+  tableChanged(): void { this.#tableBox.checked = this.store.state.lsTable; this.invalidate(); }
 
   /** Reflect Hyperliquid's split and count and draw again (the same files hold every split). */
   hlChanged(): void {
     const { lsHl, lsHlUnit } = this.store.state;
     if ((HL_SPLITS as readonly string[]).includes(lsHl) && this.#hlSplit.value !== lsHl) this.#hlSplit.value = lsHl;
     if ((HL_UNITS as readonly string[]).includes(lsHlUnit) && this.#hlUnit.value !== lsHlUnit) this.#hlUnit.value = lsHlUnit;
-    this.#focus = null; this.invalidate(); this.rangeStale();
+    this.invalidate(); this.rangeStale();
   }
 
   /**
@@ -355,7 +371,7 @@ export class LsPane extends TimePane {
   }
 
   /** Reflect the settings in the header and read again (a round under way is for what was shown: dropped). */
-  settingsChanged(): void { for (const sync of this.#sync) sync(); this.#focus = null; this.#generation++; this.#round?.abort(); this.#round = null; this.#warming?.abort(); this.#stopFollowing(); this.#held = null; this.#loading = false; this.invalidate(); this.rangeStale(); }
+  settingsChanged(): void { for (const sync of this.#sync) sync(); this.#generation++; this.#round?.abort(); this.#round = null; this.#warming?.abort(); this.#stopFollowing(); this.#held = null; this.#loading = false; this.invalidate(); this.rangeStale(); }
 
   #stopFollowing(): void { for (const timer of this.#followups) window.clearTimeout(timer); this.#followups.clear(); window.clearTimeout(this.#soon); this.#soon = 0; window.clearTimeout(this.#deadline); this.#deadline = 0; }
 
@@ -541,7 +557,7 @@ export class LsPane extends TimePane {
   }
   protected override undrawn(): void { this.#lines = null; this.#table.clear(); this.#card.hide(); }
   protected override ownsPoint(x: number): boolean { return this.#table.owns(x, this.pointer); }
-  // A press or a tap on a row brings its line forward (), as the Funding and Depth panes' rows choose: the table takes it.
+  // A press or a tap on a row hides its line or shows it again (line-isolate.ts): the table takes it.
   protected override ownsPress(x: number): boolean { return this.#table.takesPress(x, this.pointer); }
   protected override claimTap(p: Pt): boolean { return this.#table.tap(p); }
 
@@ -574,7 +590,16 @@ export class LsPane extends TimePane {
       ? [{ text: t('Hyperliquid\'s lines need its BTC perpetual among the open-interest markets: the OI pane\'s Venues, with Hyperliquid\'s venue on.'), color: 'muted', wrap: true, rule: true }]
       : hlOn && state.lsHl === 'fixed' && !hl.some(line => line.fixed) && !this.#hl.reading ? [{ text: t('No fixed groups for this view.'), color: 'muted', wrap: true, rule: true }] : [];
     // No step in view (readings held for another time draw nothing here): the pane says why.
-    const range = lsRange([...shown, ...hl], v.t0, v.t1), blank = !range;
+    // Each line's key (coin-free) and colour; a hidden one is not drawn and the scale fits those that are (line-isolate.ts).
+    const keyOf = (id: string): string => id.split(':')[0]!, hlKey = (line: HlLine): string => `hl:${line.key}`;
+    const rowKeys = [...series.map(s => keyOf(s.id)), ...hl.map(hlKey)];
+    const rowColors = [...series.map(s => VENUE_LINE[keyOf(s.id)] ?? p.text), ...hl.map(line => hlColor(line, p.dark))];
+    const drawable = [...shown.map(s => keyOf(s.id)), ...hl.map(hlKey)], hidden = hiddenAmong(state.hiddenLines.ls, rowKeys, drawable);
+    this.#rowKeys = rowKeys; this.#drawable = drawable;
+    this.#menuLines = rowKeys.map((key, i) => ({ key, label: i < series.length ? venueLabel(series[i]!.id) : `${venueLabel(HL)} ${hlName(hl[i - series.length]!.key)}`, color: rowColors[i]! }));
+    this.#lineMenu.sync(linesCount(hidden, rowKeys));
+    const shownOn = shown.filter(s => !hidden.has(keyOf(s.id))), hlOnly = hl.filter(line => !hidden.has(hlKey(line)));
+    const range = lsRange([...shownOn, ...hlOnly], v.t0, v.t1), blank = !range;
     const lo = range?.lo ?? 0.45, hi = range?.hi ?? 0.55;
     const pad = Math.max((hi - lo) * 0.1, 0.005), min = lo - pad, max = hi + pad, top = 8, bottom = ph - 8;
     const y = (share: number): number => top + (1 - (share - min) / (max - min)) * (bottom - top);
@@ -585,13 +610,14 @@ export class LsPane extends TimePane {
     }
     const ends: { id: string; x: number; y: number; tag?: string; keep?: boolean; faded?: boolean }[] = [];
     // Every line, an exchange's in its venue's colour and Hyperliquid's in its blue ramp (hl-sides.ts), as steps: a reading holds until the next,
-    // and a gap longer than its hold breaks the line. A line brought forward from the table (`#focus`) is drawn last and thicker, the others faded.
-    const drawn = [...shown.map(s => ({ id: s.id, line: s, color: VENUE_LINE[s.id.split(':')[0]!] ?? p.text, mark: s.id, tag: undefined as string | undefined })),
-      ...hl.map(line => ({ id: `hl:${line.key}`, line, color: hlColor(line, p.dark), mark: HL, tag: hlTag(line.key) as string | undefined }))];
-    const focus = this.#focus !== null && drawn.some(d => d.id === this.#focus) ? this.#focus : null;
-    for (const d of [...drawn.filter(d => d.id !== focus), ...drawn.filter(d => d.id === focus)]) {
-      const s = d.line, faded = focus !== null && d.id !== focus;
-      ctx.globalAlpha = faded ? 0.28 : 1; ctx.strokeStyle = d.color; ctx.lineWidth = d.id === focus ? 2.6 : 1.5; ctx.beginPath();
+    // and a gap longer than its hold breaks the line. The line a pointer is on (its table row, or its row in the Lines menu) is drawn last and
+    // thicker, the others faded; hidden lines are not drawn.
+    const drawn = [...shownOn.map(s => ({ id: keyOf(s.id), line: s, color: VENUE_LINE[keyOf(s.id)] ?? p.text, mark: s.id, tag: undefined as string | undefined })),
+      ...hlOnly.map(line => ({ id: hlKey(line), line, color: hlColor(line, p.dark), mark: HL, tag: hlTag(line.key) as string | undefined }))];
+    const pointed = this.#table.hovered, focus = hoverLine(pointed >= 0 ? rowKeys[pointed] ?? null : null, this.#menuHover, drawn.map(d => d.id));
+    for (const d of frontLast(drawn, d => d.id, focus)) {
+      const s = d.line, { front, faded } = lineLook(d.id, focus);
+      ctx.globalAlpha = faded ? FADED_ALPHA : 1; ctx.strokeStyle = d.color; ctx.lineWidth = front ? 2.6 : 1.5; ctx.beginPath();
       let last: { x: number; y: number } | null = null, prevEnd = -Infinity;
       for (let i = 0; i < s.points.length; i++) {
         const q = s.points[i]!, end = stepEnd(s, i);
@@ -606,7 +632,7 @@ export class LsPane extends TimePane {
     // Each line's venue mark (or Hyperliquid's tag) where it ends, kept apart from the others and inside the pane; a faded line's faded too.
     for (const e of placeEnds(ends, top + 6, bottom - 6)) {
       const ey = e.y;
-      ctx.globalAlpha = e.faded ? 0.35 : 1;
+      ctx.globalAlpha = e.faded ? FADED_MARK_ALPHA : 1;
       if (!e.tag) { drawVenueMark(ctx, e.id, Math.min(pw - 8, e.x + 8), ey, 12); ctx.globalAlpha = 1; continue; }
       const baseline = ctx.textBaseline, w = ctx.measureText(e.tag).width, tx = Math.max(2, Math.min(pw - w - 2, e.x + 4));
       ctx.fillStyle = p.text; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -632,7 +658,7 @@ export class LsPane extends TimePane {
         : hlOn && !series.length && this.#hl.refused ? t('Hyperliquid\'s lines are not available here.') : t('No long/short readings for this time.'), 12, ph / 2);
     }
     // Readout and popup: the moment under the pointer, else now; past the newest reading (or over the price axis), the newest, and the cursor there.
-    const newest = Math.max(-Infinity, ...shown.map(s => s.points[s.points.length - 1]!.t), ...hl.map(line => line.points[line.points.length - 1]!.t));
+    const newest = Math.max(-Infinity, ...shownOn.map(s => s.points[s.points.length - 1]!.t), ...hlOnly.map(line => line.points[line.points.length - 1]!.t));
     let time = state.hover ? state.hover.t : Math.min(now, v.t1);
     if (time > newest && Number.isFinite(newest) && shown.every(s => !lsAt(s.points, time, s.periodMs)) && hl.every(line => !hlAt(line, time))) { time = newest; if (state.hover && this.pointer) this.cursorT = newest; }
     const hover = state.hover;
@@ -641,21 +667,21 @@ export class LsPane extends TimePane {
     const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover }, card = [...lsCardLines(series, time, state.timeframe), ...hlCardLines(hl, time, state.lsHlUnit, state.lsHl), ...hlMissing];
     // One series: a row that repeats the header; no table, and the popup stays. Hyperliquid's lines alone: the head names it, the rows the groups.
     const alone = !series.length && hl.length > 0;
-    this.#tableIds = [...series.map(s => s.id), ...hl.map(line => `hl:${line.key}`)];
-    const placed = state.lsTable && !blank && series.length + hl.length > 1 ? this.#table.draw(ctx, p, room, { heads: [alone ? venueLabel(HL) : '', t('Longs'), t('Shorts'), '×'], minCols: 3, plateMin: 3, focus: focus === null ? -1 : this.#tableIds.indexOf(focus), foot: `${hover ? clock(time, true) : `${t('newest')} ${clock(time)}`} · ${state.timeframe}`, rows: [...lsTableRows(series, time, p), ...hlTableRows(hl, time, p, alone)], lines: tableLines(card), restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.lsExchanges ? state.lsMetric : 'off'}\u0001${state.lsHl}\u0001${state.lsHlUnit}` }) : null;
-    if (hover && this.pointer && !placed?.complete) this.#lines = card;
-    const parts = series.map(s => {
+    const rows = boxedRows([...lsTableRows(series, time, p), ...hlTableRows(hl, time, p, alone)], rowKeys, rowColors, hidden, p.muted);
+    const placed = state.lsTable && !blank && series.length + hl.length > 1 ? this.#table.draw(ctx, p, room, { heads: [alone ? venueLabel(HL) : '', t('Longs'), t('Shorts'), '×'], minCols: 3, plateMin: 3, focus: -1, foot: `${hover ? clock(time, true) : `${t('newest')} ${clock(time)}`} · ${state.timeframe}`, rows, lines: tableLines(card), restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.lsExchanges ? state.lsMetric : 'off'}\u0001${state.lsHl}\u0001${state.lsHlUnit}` }) : null;
+    if (hover && this.pointer && !placed) this.#lines = card;
+    const parts = series.filter(s => !hidden.has(keyOf(s.id))).map(s => {
       const q = lsAt(s.points, time, s.periodMs), name = venueLabel(s.id);
       if (s.status === 'serverOnly') return `<span class="muted">${name} ${t('not readable here')}</span>`;
       if (s.status === 'stale' && q) return `${name} <b class="muted">${pct(q.long)}</b>`;
       return q ? `${name} <b class="${q.long > 0.5 ? 'bid' : q.long < 0.5 ? 'ask' : ''}">${pct(q.long)}</b>` : `<span class="muted">${name} –</span>`;
     });
-    const hlParts = hl.map(line => {
+    const hlParts = hlOnly.map(line => {
       const at = hlAt(line, time), tag = hlTag(line.key);
       return at ? `${tag} <b class="${at.point.long > 0.5 ? 'bid' : at.point.long < 0.5 ? 'ask' : ''}">${pct(at.point.long)}</b>` : `<span class="muted">${tag} –</span>`;
     });
     // Eight bands' figures do not fit a header (they were cut at its end): it names them, and the table and the popup read them.
     const bands = state.lsHl === 'pnl' ? t('8 PnL bands') : state.lsHl === 'size' ? t('8 size bands') : '';
-    setHtml(readout, `${t('long')} ${[...parts, ...(hl.length ? [`${venueLabel(HL)} ${bands ? `<span class="muted">${bands}</span>` : hlParts.join(' ')}`] : [])].join(' ')}`);
+    setHtml(readout, `${t('long')} ${[...parts, ...(hlOnly.length ? [`${venueLabel(HL)} ${bands ? `<span class="muted">${bands}</span>` : hlParts.join(' ')}`] : [])].join(' ')}`);
   }
 }

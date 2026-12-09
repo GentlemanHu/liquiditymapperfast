@@ -18,7 +18,10 @@ import { InstallButton } from './install.ts';
 import { toggleAuthor } from './author.ts';
 import { PLUS_NAME, pressPlus } from './plus/panel.ts';
 import { plus } from './plus/pass.ts';
-import { PLUS_FREE } from './plus/config.ts';
+import { FREE_DAYS, plusPlaced, plusTiers } from './plus/config.ts';
+import { plusLit } from './plus/tiers.ts';
+import { mayDownload } from './data/access.ts';
+import type { SetId } from './data/csv.ts';
 import { HELP, helpButton, setTourStarter, showGuide, showTour, type HelpId } from './help.ts';
 import { openVenueDialog } from './venue-dialog.ts';
 import type { VenueControl } from './source.ts';
@@ -160,7 +163,7 @@ const EDIT_THEMES = 'edit-themes';
 export class Toolbar {
   readonly root = el('header', { class: 'toolbar' });
   /** The coin every view shows; choosing another loads the page again for it (app/coin.ts). */
-  #coin = el('button', { type: 'button', class: 'coin-btn', textContent: currentCoin().coin, ariaLabel: t('Coin'), tip: t('Coin: which coin every view shows. Choosing another loads the page again for it.'), onclick: () => { const liq = this.store.state.liqLevels.on && !!liqLevelsUrl(); void lazy(() => import('./coin-dialog.ts')).then(m => m?.openCoinDialog({ liq })); } });
+  #coin = el('button', { type: 'button', class: 'coin-btn', textContent: currentCoin().coin, ariaLabel: t('Coin'), tip: t('Coin: which coin every view shows. Choosing another loads the page again for it.'), onclick: () => { const liq = this.store.state.liqLevels.on && !!liqLevelsUrl(); void lazy(() => import('./coin-dialog.ts')).then(m => m?.openCoinDialog({ liq, positions: this.positionsOffered?.() ?? false })); } });
   /** Says once why the page is on BTC when another coin was asked for. */
   #coinNotice = el('div', { class: 'notice info', role: 'status', hidden: true });
   #market = el('select', { class: 'market', ariaLabel: t('Market'), tip: t("Market: whose candles, footprint and open interest the chart shows. The heatmap always combines every enabled venue's book, whatever is chosen here.") });
@@ -172,6 +175,8 @@ export class Toolbar {
   #blocked = el('div', { class: 'chips blocked-chips' });
   readonly #notice = new VenueNotice();
   readonly #install = new InstallButton();
+  /** Compact top-bar Install pill beside the coin button on mobile & iPad (hides automatically once installed in standalone mode). */
+  readonly #installBar = new InstallButton({ compact: true });
   #guide = el('button', { type: 'button', class: 'guide-btn', textContent: t('Guide'), tip: t('The whole story of what everything is and how to use it, with moving pictures. Every button also explains itself on hover.'), onclick: () => { showGuide(); } });
   /** The quick tour (tour/tour.ts), which lights the page a part at a time; beside the Guide, which is the whole story. */
   #tour = el('button', { type: 'button', class: 'tour-btn', textContent: t('Tour'), tip: t('A one-minute tour of the page: what the map shows and where everything is. The Guide goes deeper.'), onclick: () => { this.#sheet?.close(); this.startTour(); } });
@@ -180,9 +185,9 @@ export class Toolbar {
   /**
    * Plus, the paid tier (`plus/`): in the bar where the Tour stood (Karl, 2026-11-17: the bar has no room for one more button without
    * breaking into two rows on a 1,366 px screen; the Tour is the Guide's first button and the first visit's invitation). Lit while this
-   * browser has Plus; it opens what Plus is, and the way to it.
+   * browser has Plus (under the tiers, a pass of Plus's level: `plusLit`); it opens what Plus is, and the way to it, on a click only.
    */
-  #plus = el('button', { type: 'button', class: 'plus-btn', textContent: PLUS_NAME, tip: t('Plus: the liquidation levels\' whole history, the liquidations of HyperTracker\'s +PnL traders, and stop and take-profit levels, for a monthly price that pays for the servers behind this page. Everything else stays free.'), onclick: () => { pressPlus(this.#plus); } });
+  #plus = el('button', { type: 'button', class: 'plus-btn', textContent: PLUS_NAME, tip: plusTiers() ? t('Plus, through Patreon: trader groups side by side in the liquidation column, BTC liquidation-level history from before today and the previous {n} UTC days, and the +PnL positions on the chart. Everything else stays free.', { n: FREE_DAYS }) : t('Plus: the liquidation levels\' whole history, the liquidations of HyperTracker\'s +PnL traders, and stop and take-profit levels, for a monthly price that pays for the servers behind this page. Everything else stays free.'), onclick: () => { pressPlus(this.#plus); } });
   /** Says when the site serves a newer build than this tab runs (update-notice.ts): in the status bar on a computer, under the bar otherwise. */
   readonly #update = new UpdateNotice();
   #shot = el('button', { type: 'button', class: 'icon-btn', ariaLabel: t('Screenshot'), tip: t('Take a picture of the chart (keyboard: S): select an area or click a pane, draw on it, hide anything private with pixelate or blur, then copy or save it.'), onclick: () => { void lazy(() => import('./screenshot/editor.ts')).then(m => m?.startScreenshot()); } });
@@ -195,8 +200,8 @@ export class Toolbar {
   #statusHost: HTMLElement | null = null;
   /** Where the update notice lives on a desktop screen (its slot in the status bar), or null. */
   #statusNotices: HTMLElement | null = null;
-  /** The status bar's first button, before Keys (the Run locally button, run-local/button.ts). */
-  #statusLead: HTMLElement | null = null;
+  /** The status bar's first buttons, before Keys (Run locally and Connect AI: run-local/button.ts, ai-connect/button.ts). */
+  #statusLeads: readonly HTMLElement[] = [];
   #venueMenu: Panel | null = null;
   #alerts: Alerts | null = null;
   /**
@@ -306,7 +311,7 @@ export class Toolbar {
   /** Go to a date and time (the map's corner, beside Select; G). */
   #goto = el('button', { type: 'button', class: 'map-goto', textContent: t('Go to'), tip: t('Go to a date and time (keyboard: G)'), onclick: () => this.openGoTo() });
   /** What Go to moves and reads (set by main). */
-  goTo: { centre(): number; earliest(): { depth: number | null; candles: number | null }; go(t: number): void; live(): void; replay(t: number): void } | null = null;
+  goTo: { centre(): number; earliest(): { depth: number | null; candles: number | null; plus: number | null }; go(t: number): void; live(): void; replay(t: number): void } | null = null;
   /**
    * The Range button on the page as it is laid out, which a Range panel with no selection to stand beside opens by: the map corner's Select on
    * a desktop (the toolbar's Range is then left out of the bar), else the toolbar's (a phone's sheet).
@@ -358,6 +363,8 @@ export class Toolbar {
   #tapeView = el('button', { type: 'button', class: 'tape-view-btn', hidden: true, onclick: () => this.store.set({ phoneTape: this.store.state.phoneTape === 'chart' ? 'list' : 'chart' }) });
   /** The list of keyboard shortcuts (also the ? key); on the status bar, so a phone, which has no keyboard, does not show it. */
   #keys = el('button', { type: 'button', class: 'keys-btn', textContent: t('Keys'), tip: t('Keyboard shortcuts (?)'), onclick: () => this.openShortcuts() });
+  /** The data downloads (data/panel.ts), for the membership that has them (data/access.ts). */
+  #data = el('button', { type: 'button', class: 'data-btn', textContent: t('Data'), tip: t('Download the recorded data'), hidden: !mayDownload(), onclick: () => this.openData() });
   /** The browser tab's switches (tab-title.ts): the price in its title, the candle under way as its icon. The status bar's key opens them; the Settings sheet holds them as rows. */
   #tab = el('button', { type: 'button', class: 'tab-btn', textContent: t('Tab'), tip: t('The browser tab: the price in its title and the candle under way as its icon.'), onclick: () => this.#openTab() });
   #tabPrice = el('input', { type: 'checkbox' });
@@ -462,10 +469,11 @@ export class Toolbar {
     // The Guide's link to the tour starts it as the Tour button does (the bar unfolded for it).
     setTourStarter(() => this.startTour());
     // Plus coming or going while the Liquidation levels panel is open redraws it: its Plus tags lock or unlock, and its note says what is drawn.
-    let wasOn = plus().on;
+    let wasOn = plusLit();
     const lit = (): void => {
-      this.#plus.classList.toggle('on', plus().on);
-      const on = this.#plus.classList.contains('on');
+      this.#lightPlus();
+      const off = !mayDownload(); if (this.#data.hidden !== off) this.#data.hidden = off;
+      const on = plusLit();
       if (on !== wasOn) { wasOn = on; if (this.#liqLevelPanel && this.#open?.panel === this.#liqLevelPanel) this.refreshOpenPanel(); }
     };
     lit(); plus().subscribe(lit);
@@ -743,7 +751,8 @@ export class Toolbar {
       const go = (): void => {
         const asked = parseDateTime(input.value, zone);
         if (asked === null) { message = t('Choose a date and a time.'); panel?.render(build); return; }
-        const { depth, candles } = host.earliest(), earliest = [depth, candles].filter((v): v is number => v !== null).reduce<number | null>((a, b) => a === null ? b : Math.min(a, b), null);
+        // A membership's older history (Plus) can be gone to; a replay plays what was recorded here.
+        const { depth, candles, plus } = host.earliest(), earliest = [depth, candles, plus].filter((v): v is number => v !== null).reduce<number | null>((a, b) => a === null ? b : Math.min(a, b), null);
         const where = clampGoTo(asked, earliest, Date.now());
         if (where.clamped === 'live') { host.live(); message = t('That is still to come: back at the live edge.'); }
         else { host.go(where.t); message = where.clamped === 'before' ? t('Nothing is held that far back: at the start of what is, {time}.', { time: clock(where.t, true) }) : t('At {time}.', { time: clock(where.t, true) }); }
@@ -786,6 +795,11 @@ export class Toolbar {
     const panel = openPanel(anchor, { title: t('Back up and restore'), width: 420, align: 'right' }, build);
   }
 
+  /** The Data window: from its button, or a pane's own at that pane's set. Its anchor is the status bar's button, or the Plus button for someone looking at the samples. */
+  openData(set?: SetId, from?: HTMLElement): void {
+    const anchor = from ?? (this.#data.isConnected && !this.#data.hidden ? this.#data : this.#plus);
+    void lazy(() => import('./data/panel.ts')).then(m => m?.openData(anchor, set));
+  }
   /** The list of keyboard shortcuts, made from the table itself so the two cannot disagree (the status bar's Keys button, and ?). */
   openShortcuts(): void {
     if (!this.#keys.isConnected) return;
@@ -803,8 +817,8 @@ export class Toolbar {
     });
   }
 
-  /** Put the status buttons in the status bar's `host`, `lead` first (the Run locally button), and the update notice in its `notices`. */
-  hostStatusControls(host: HTMLElement, notices: HTMLElement | null = null, lead: HTMLElement | null = null): void { this.#statusHost = host; this.#statusNotices = notices; this.#statusLead = lead; this.#arrange(); }
+  /** Put the status buttons in the status bar's `host`, `leads` first (Run locally and Connect AI), and the update notice in its `notices`. */
+  hostStatusControls(host: HTMLElement, notices: HTMLElement | null = null, leads: readonly HTMLElement[] = []): void { this.#statusHost = host; this.#statusNotices = notices; this.#statusLeads = leads; this.#arrange(); }
 
   /** What the site's answer about the build it serves means (update-check.ts `watchBuild`): offer the newer one, take the offer back, or nothing. */
   answerBuild(meaning: BuildAnswer): void { this.#update.answer(meaning); }
@@ -888,8 +902,34 @@ export class Toolbar {
 
   /** Put Recenter in a corner of the map `host` (on the full toolbar; the compact bar keeps it beside the timeframes). */
   placeRecenter(host: HTMLElement): void { this.#mapHost = host; this.#arrange(); }
+  /** The +PnL positions' split button (positions/toggle.ts), handed over by the page under the tiers only: the Chart deck holds it after Liq levels, on the full bar alone. */
+  #positions: HTMLElement | null = null;
+  /** Whether this visitor has the +PnL positions (a member, on a desktop): what the coin picker then says of them; set by the page. */
+  positionsOffered: (() => boolean) | null = null;
+  placePositions(button: HTMLElement | null): void { this.#positions = button; this.#arrange(); }
 
+  /** The Plus button where Plus is on: the full bar's lit look; the compact bar's key keeps its face and says it with its light (mobile.css). */
+  #lightPlus(): void {
+    const on = plusLit(), m = plus();
+    this.#plus.classList.toggle('on', on && !compactBar());
+    this.#plus.dataset.light = on ? 'on' : m.state === 'checking' && !m.unverified ? 'checking' : 'off';
+  }
+  /**
+   * A light round the phone bar's Plus key (Karl, 2026-12-07: "a circling light ... around the border of the plus button"): two laps a visit, a
+   * little after the page has opened, for a visitor alone, and never again in this tab; then the key rests in its accent edge (mobile.css). A
+   * light that went on circling would read as something loading. None with reduced motion, or in a tab out of sight.
+   */
+  greetPlus(): void {
+    const key = 'lmf.plus.lap';
+    if (!plusPlaced() || !plusTiers() || !compactBar() || plusLit() || this.#plus.dataset.light !== 'off' || document.querySelector('dialog[open]') !== null || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* no storage: a lap this time */ }
+    const ns = 'http://www.w3.org/2000/svg', lap = document.createElementNS(ns, 'svg'), edge = document.createElementNS(ns, 'rect');
+    lap.classList.add('plus-lap'); lap.setAttribute('aria-hidden', 'true'); edge.setAttribute('pathLength', '100');
+    lap.append(edge); this.#plus.append(lap);
+    edge.addEventListener('animationend', () => lap.remove());
+  }
   #arrange(): void {
+    this.#lightPlus();
     this.#recenter.classList.toggle('map-recenter', !compactBar() && this.#mapHost !== null);
     if (!compactBar()) {
       this.#sheet?.close();
@@ -900,7 +940,7 @@ export class Toolbar {
       if (inCorner) { this.#mapTools.replaceChildren(this.#layoutCorner, this.#goto, this.#rangeCorner, ...(this.#drawCorner ? [this.#drawCorner] : []), this.#recenter, this.#mapMax); this.#mapHost!.prepend(this.#mapTools); }
       const host = this.#statusHost;
       // With a status bar the connection state and the language and theme buttons live there.
-      host?.replaceChildren(...(this.#statusLead ? [this.#statusLead] : []), this.#keys, this.#tab, this.#zone, this.#units, this.#language, this.#theme);
+      host?.replaceChildren(...this.#statusLeads, this.#data, this.#keys, this.#tab, this.#zone, this.#units, this.#language, this.#theme);
       // A console of decks, each a framed group of what belongs together, at most two rows tall, wrapping as whole decks (Karl,
       // 2026-10-16: one wrapping row read as a jumble). The venues are switched from the Venues button, not listed as chips.
       setTip(this.#venuesButton!, t('Venues: switch each exchange on or off for the map, the book and the flow column, or choose which ones feed the page'));
@@ -911,12 +951,13 @@ export class Toolbar {
       // onto a second row at 1,600 px, doubling the bar, and the top edge holds the title.
       // The Guide and the Author share its first row and the marks its second, Install before the screenshot: offered, the two marks halve the
       // row, otherwise the screenshot takes it whole (Karl, 2026-11-30: with the Plus button hidden the Guide stood alone, a gap beside it). While
-      // Plus is sold its button stands beside the Guide and Author leads the marks, as before (`.deck-tools-plus`, styles.css).
+      // Plus is sold, and again under the tiers (`plusPlaced`), its button stands beside the Guide and Author leads the marks, as before
+      // (`.deck-tools-plus`, styles.css).
       const unhosted = host ? [] : [this.#tab, this.#zone, this.#units, this.#language, this.#theme, this.#status];
-      const tools = PLUS_FREE
+      const tools = !plusPlaced()
         ? deck('tools', 'LiquidityMapperFast', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
         : deck('tools', 'LiquidityMapperFast', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
-      tools.classList.toggle('deck-tools-plus', !PLUS_FREE);
+      tools.classList.toggle('deck-tools-plus', plusPlaced());
       tools.append(this.#collapse);
       this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = '';
       this.#decks = [
@@ -925,7 +966,7 @@ export class Toolbar {
         deck('heat', t('Heatmap'), [this.#source, ...(LAYER_CHOICE ? [this.#layer] : []), this.#heat.style], [this.#heatSplit]),
         deck('panels', t('Panels'), [this.#toggles]),
         // The Range tool is the map corner's Select when the map holds its tools (Karl, 2026-10-27: the deck's Range was the same button twice).
-        deck('chart', t('Chart'), [sp.footprint, sp.trades, sp.liquidations, ...(liqLevelsUrl() ? [sp.liqLevels] : []), sp.absorption], [sp.traded, sp.tpo, sp.keyLevels, sp.vwap, this.#scriptsSplit, ...(inCorner ? [] : [this.#range])]),
+        deck('chart', t('Chart'), [sp.footprint, sp.trades, sp.liquidations, ...(liqLevelsUrl() ? [sp.liqLevels] : []), ...(this.#positions ? [this.#positions] : []), sp.absorption], [sp.traded, sp.tpo, sp.keyLevels, sp.vwap, this.#scriptsSplit, ...(inCorner ? [] : [this.#range])]),
         // Waves beside Sounds (Karl, 2026-10-30, from the status bar's corner): with Highlights, the three ways the page says that something large
         // happened, marked, heard and seen across the screen.
         deck('alerts', t('Alerts'), [this.#alertSplits!.highlights, this.#notifyBell], [this.#alertSplits!.sound, this.#alertSplits!.waves]),
@@ -941,12 +982,14 @@ export class Toolbar {
     // A phone has Range in Settings and Recenter beside the timeframes: the map's corner stays clear.
     this.#mapTools.remove();
     setTip(this.#venuesButton!, t('Choose which exchanges feed the map. The choice is kept in this browser; nothing changes until you press Apply.'));
-    this.root.classList.remove('cockpit');
+    this.root.classList.remove('cockpit'); this.root.classList.toggle('has-plus', plusPlaced());
     this.#unfit();
     this.root.replaceChildren(
       el('div', { class: 'tb-bar' },
-        // The coin alone (Karl, 2026-10-17): the market is chosen in Settings, where the venues are.
-        el('div', { class: 'tb-row tb-main' }, this.#brand, this.#coin, this.#spacer, this.#tapeView, this.#status, this.#flip, this.#more, this.#collapse),
+        // The coin alone (Karl, 2026-10-17): the market is chosen in Settings, where the venues are. Plus ends the row; on a phone it takes the
+        // fold arrow's place (Karl, 2026-12-07: "maybe replacing the collapse button with the plus button"; nine keys did not fit, and the
+        // arrow was already cut off on the Tape tab), and folding the bar is a tile of Settings there (mobile.css `.has-plus`).
+        el('div', { class: 'tb-row tb-main' }, this.#brand, this.#coin, this.#installBar.root, this.#spacer, this.#tapeView, this.#status, this.#flip, this.#more, ...(plusPlaced() ? [this.#plus] : []), this.#collapse),
         el('div', { class: 'tb-row tb-time' }, this.#timeframes, this.#recenter)),
       this.#expand, this.#notice.root, this.#coinNotice, this.#invite.root, this.#update.root);
   }
@@ -1063,14 +1106,18 @@ export class Toolbar {
     this.#venuesLabel.textContent = t('Choose…'); this.#venuesCount.hidden = true;
     // Back up and restore: a tool of its own on a phone, which has no Layouts panel; beside Layouts on a tablet.
     const backup = button(t('Back up and restore'), () => { this.#sheet?.close(); this.openBackup(this.#more); }, t('Everything the page keeps in this browser, to one file and back'));
+    // On a phone Plus has the fold arrow's place in the bar: folding it is here.
+    const fold = button(t('Hide the controls'), () => { this.#sheet?.close(); this.store.set({ barCollapsed: true }); });
     this.#sheet = openSheet(t('Settings'), body => {
       this.#heatctl.replaceChildren();
       body.append(
-        section(t('Tools'), [el('div', { class: 'sheet-tiles' }, ...(PLUS_FREE ? [] : [this.#plus]), this.#tour, this.#range, this.#guide, this.#shot, this.#author, this.#install.root, ...(isPhone() ? [backup] : []))]),
+        section(t('Tools'), [el('div', { class: 'sheet-tiles' }, this.#tour, this.#range, this.#guide, this.#shot, this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
         section(t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats each add a tab to the bar under the map.') })]),
         // A phone arranges its panes by tab; a touch tablet that keeps the desktop's arrangement has the layouts here, its map's corner being clear of buttons.
         ...(isPhone() ? [] : [section(t('Layouts'), [el('div', { class: 'sheet-tiles' }, button(t('Layouts'), () => { this.#sheet?.close(); this.#openLayouts(this.#more); }, t('Layouts: choose a ready-made arrangement of the panels, or save your own')), backup)])]),
-        section(t('Chart'), [el('div', { class: 'sheet-tiles' }, ...(['footprint', 'trades', 'liquidations', ...(liqLevelsUrl() ? ['liqLevels'] as const : []), 'absorption', 'traded', 'tpo', 'keyLevels', 'vwap'] as const).map(f => this.#splits![f]), this.#scriptsSplit)]),
+        // The +PnL positions (under the tiers alone) after Liq levels, as in the Chart deck, where the panes keep the desktop's arrangement: a
+        // touch-first wide screen has this sheet and not the deck, and the layer is drawn there (a phone leaves it out).
+        section(t('Chart'), [el('div', { class: 'sheet-tiles' }, ...(['footprint', 'trades', 'liquidations', ...(liqLevelsUrl() ? ['liqLevels'] as const : [])] as const).map(f => this.#splits![f]), ...(this.#positions && !isPhone() ? [this.#positions] : []), ...(['absorption', 'traded', 'tpo', 'keyLevels', 'vwap'] as const).map(f => this.#splits![f]), this.#scriptsSplit)]),
         // Only a phone has the Tape tab; a touch tablet keeps the desktop's panes and gets this sheet without it.
         ...(this.tapeFields && isPhone() ? [section(t('Tape'), this.tapeFields().map(([label, control]) => field(label, control)), helpButton('candlePane'))] : []),
         section(t('Heatmap'), [

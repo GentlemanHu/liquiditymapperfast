@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HL_MAX_DAYS, HL_PERIOD_MS, HL_RAMP, HL_ROLLUP_MS, HlSides, fixedAnchor, fixedUrls, hlAt, hlColor, hlFixedLines, hlLines, hlName, hlTag, mondayOf, readFixedFile, readFixedIndex, readSidesRows, shareOf, sidesUrls, type HlCell, type HlRow } from '../src/app/hl-sides.ts';
 import type { LiqAnswer } from '../src/app/liq-history.ts';
+import { nicknamesOn, onNicknames, setNicknames } from '../src/app/trader-names.ts';
 import { placeEnds } from '../src/app/panes/ls-window.ts';
 import { hlCardLines, hlTableRows } from '../src/app/panes/ls-pane.ts';
 
@@ -74,11 +75,11 @@ test('a reading holds until the next, or three periods when none follows', () =>
 test('names and tags: the groups, and the bands by their edges in dollars', () => {
   assert.equal(hlName('pos'), '+PnL');
   assert.equal(hlName('neg'), '−PnL');
-  assert.equal(hlName('pnl8'), '$1M and more');
-  assert.equal(hlName('pnl13'), '−$100K to −$10K');
-  assert.equal(hlName('pnl15'), '−$1M and less');
-  assert.equal(hlName('size16'), '$0 to $250');
-  assert.equal(hlName('size7'), '$5M and more');
+  assert.equal(hlName('pnl8'), 'Made $1M+');
+  assert.equal(hlName('pnl13'), 'Lost $10K–$100K');
+  assert.equal(hlName('pnl15'), 'Lost $1M+');
+  assert.equal(hlName('size16'), 'Under $250 account');
+  assert.equal(hlName('size7'), '$5M+ account');
   // Tags are the band's range in short: the edge nearest zero alone said "+$0" and "−$0" of the two bands around it.
   assert.deepEqual(['pnl8', 'pnl9', 'pnl11', 'pnl12', 'pnl13', 'pnl15'].map(hlTag), ['+$1M+', '+$100K–1M', '+$0–10K', '−$0–10K', '−$10K–100K', '−$1M+']);
   assert.deepEqual(['size16', 'size1', 'size6', 'size7'].map(hlTag), ['$0–250', '$250–10K', '$1M–5M', '$5M+']);
@@ -214,7 +215,7 @@ test('the popup names each Hyperliquid line with its share and the wallets or do
   assert.match(dollars[dollars.length - 1]!.text, /^In dollars every long has a short/);
   // A band by its range; a moment past the hold has no reading.
   const bands = hlCardLines(hlLines(rows, 'pnl', 'wallets', HL_PERIOD_MS), D + 5 * HOUR, 'wallets');
-  assert.equal(bands[0]!.label, '$1M and more');
+  assert.equal(bands[0]!.label, 'Made $1M+');
   assert.equal(bands[0]!.text, 'no reading');
   assert.deepEqual(hlCardLines([], at, 'wallets'), []);
   const PALETTE = { bid: '#00ff00', ask: '#ff0000', text: '#000000', muted: '#888888' };
@@ -324,4 +325,17 @@ test('with the groups fixed the reader asks the index, then the chosen group, ag
   reader.ensureFixed(D + 2 * HOUR, D + 5 * HOUR, now + 5 * MIN, () => {});
   await settle();
   assert.equal(asked.length, 4);
+});
+
+test('groups wear plain amounts unless the nicknames are asked for, and whoever draws them hears of a change', () => {
+  assert.equal(nicknamesOn(), false);
+  const plain = hlName('pnl8');
+  assert.match(plain, /^Made /);
+  let heard = 0;
+  const stop = onNicknames(() => { heard++; });
+  try {
+    setNicknames(true); setNicknames(true);
+    assert.deepEqual([heard, hlName('pnl8'), hlName('size7'), hlName('all')], [1, 'Money Printer', 'Leviathan', 'Everyone']);
+  } finally { setNicknames(false); stop(); }
+  assert.equal(hlName('pnl8'), plain);
 });

@@ -3,7 +3,7 @@ import { BTC, EARLIER_BROWSER_VENUES, type Coin, type MarketVenue } from './coin
 import { farSource } from './far-book.ts';
 import { FullBook, fullSnapshotUrl, fullTopic, nextCoverage, parseFullDelta, parseFullSnapshot, type FullAction, type SnapshotResult } from './bybit-full-book.ts';
 import { BookSide } from './book-side.ts';
-import { hyperliquidBookStep, hyperliquidLevelBounds } from '../analytics/hyperliquid-bounds.mts';
+import { hyperliquidBookStep, hyperliquidLevelBounds } from './hyperliquid-bounds.ts';
 import { BINANCE_ROUTES, PERP_SOCKET_API, Route, SPOT_REST, SPOT_STREAM, answeredBy, onRoute, spotHostOf } from './binance-routes.ts';
 import { socketRequest } from './history.ts';
 

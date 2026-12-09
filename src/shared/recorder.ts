@@ -324,7 +324,11 @@ export class DepthRecorder {
         step = gridStepFor(reference); this.steps.set(book.instrumentId, step);
       }
       let pending = this.#pending.get(book.instrumentId);
+      // Ignore samples after a backward clock step: `#commit` already discards older minutes, and opening one would emit unordered query rows.
+      if (pending && minute < pending.t) continue;
       if (pending && pending.t !== minute) { this.#commit(book.instrumentId, pending); pending = undefined; }
+      const savedLast = this.columns.get(book.instrumentId)?.at(-1)?.t;
+      if (!pending && savedLast !== undefined && minute < savedLast) continue;
       if (!pending) { pending = this.#reopen(book.instrumentId, minute) ?? { t: minute, n: 0, step, bid: new Map(), ask: new Map(), lt: null, ltN: 0 }; this.#pending.set(book.instrumentId, pending); }
       // This sample's bins on their own first: the tracker is measured on them, from this book's own touch, before they join the minute.
       const bid = new Map<number, number>(), ask = new Map<number, number>();
@@ -517,7 +521,7 @@ export class DepthRecorder {
    */
   queryLt(instrumentId: string, from: number, to: number, stepMs: number, half: number): LtWindows {
     const minutes = this.#ltIn(instrumentId, from, to), open = this.#pending.get(instrumentId);
-    if (open && open.n > 0 && open.t >= from && open.t < to) {
+    if (open && open.n > 0 && open.t >= from && open.t < to && (!minutes.length || open.t > minutes[minutes.length - 1]!.t)) {
       const lt = ltMean(open.lt, open.ltN);
       minutes.push({ t: open.t, n: open.n, ...(lt ? { lt, ltN: open.ltN } : {}) });
     }
@@ -558,7 +562,7 @@ export class DepthRecorder {
   query(instrumentId: string, from: number, to: number, stepMs = COLUMN_MS, close = false): Column[] {
     const open = this.#pending.get(instrumentId), openColumn = open && open.n > 0 && open.t >= from && open.t < to ? finalize(open, this.#minBinUsd) : null;
     if (stepMs <= COLUMN_MS) {
-      const inRange = this.#columnsIn(instrumentId, from, to); if (openColumn) inRange.push(openColumn);
+      const inRange = this.#columnsIn(instrumentId, from, to); if (openColumn && (!inRange.length || openColumn.t > inRange[inRange.length - 1]!.t)) inRange.push(openColumn);
       return close ? inRange.map(c => closeOf(c, c.t)) : inRange;
     }
     const settled = Math.min(Math.floor(this.#now() / COLUMN_MS) * COLUMN_MS, open ? open.t : Infinity);

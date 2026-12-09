@@ -4,7 +4,7 @@ import { PLATE_REST_PLOT, PLATE_REST_SHARE, PaneTable, REST_HOLD_MS, measureOn, 
 import { fundingAt, type FundingNow, type FundingRow } from '../src/app/funding.ts';
 import { fundingAllCardLines, fundingAllNow, fundingCardLines, fundingTableRows } from '../src/app/panes/funding-pane.ts';
 import { lsCardLines, lsRatioCell, lsTableRows } from '../src/app/panes/ls-pane.ts';
-import { bookNames, depthTableRows, ltHeads, ltRank, ltRowsAt, ltTableRows, oiTableBrief, oiTableRows } from '../src/app/panes/lower-panes.ts';
+import { bookNames, depthTableRows, ltHeads, ltRank, ltRowsAt, ltTableRows, oiEstimateTableRows, oiTableBrief, oiTableBriefs, oiTableReserve, oiTableRows } from '../src/app/panes/lower-panes.ts';
 import type { LtParts } from '../src/app/lt.ts';
 import { deltaCardLines, deltaRow, deltaTableRows } from '../src/app/panes/delta-pane.ts';
 import { depthCardLines, liqCardLines, ltCardLines, oiCardLines } from '../src/app/panes/pane-cards.ts';
@@ -1059,7 +1059,165 @@ test('the OI pane shows no card beside its table (Karl, 2026-12-05): a candle wh
   assert.deepEqual([moved.complete, moved.summary.map(x => x.label), moved.y0], [false, ['Open interest', 'Δ', 'New longs', 'Longs closed'], still.y0]);
   // The pane hides its card wherever its table is drawn, complete or not (the Depth pane's rule): never only beside a complete one.
   const pane = readFileSync('src/app/panes/lower-panes.ts', 'utf8').replace(/\r\n/g, '\n');
-  const call = pane.match(/rows: oiTableRows\(venuesThen, p\), lines, brief: oiTableBrief\(lines\), restKey: [^\n]*\n/)?.[0] ?? '';
+  const call = pane.match(/rows: oiTableRows\(venuesThen, p\), lines, briefs, briefRows: [^\n]*restKey: [^\n]*\n/)?.[0] ?? '';
   assert.match(call, /\}\)\) this\.#lines = null;\n$/, 'the OI table call clears the card whenever it places a table');
   assert.doesNotMatch(call, /\?\.complete/, 'not only beside a complete table');
+});
+
+test('the OI table keeps NL/NS visible on big flagged candles (Unusual), Takers even, narrow strips and short panes without moving its rows (Karl, 2026-12-06)', () => {
+  const quiet: InfoLine[] = [
+    { label: 'Open interest', text: '269,565', bold: true },
+    { label: 'Δ', text: '+836', color: 'below', bold: true },
+    { label: 'Candle before', text: '+260' },
+    { label: 'Rank in view', text: '54 of 102' },
+    { text: '6 venues added together', color: 'muted' },
+    { label: 'New longs', text: '1.6K BTC', color: 'buy', rule: true },
+    { label: 'New shorts', text: '1.2K BTC', color: 'sell' },
+    { label: 'Longs closed', text: '1.1K BTC', color: 'sell' },
+    { label: 'Shorts closed', text: '893 BTC', color: 'buy' },
+  ];
+  const flagged: InfoLine[] = [
+    quiet[0]!, { label: 'Δ', text: '−8,961', color: 'above', bold: true }, { label: 'Candle before', text: '+281' }, { label: 'Rank in view', text: '3 of 102' },
+    { label: 'Unusual', text: '4.5σ above its baseline', bold: true },
+    ...quiet.slice(4),
+  ];
+  // Real Dec 6 12:00 (11 rows: Unusual + Takers even) and Dec 6 13:00 (10 rows: Takers even, no Unusual) candles from 8787.
+  const candle12: InfoLine[] = [...flagged, { label: 'Takers even', text: '+469 BTC', color: 'muted' }];
+  const candle13: InfoLine[] = [
+    { label: 'Open interest', text: '259,598', bold: true },
+    { label: 'Δ', text: '−2,879', color: 'above', bold: true },
+    { label: 'Candle before', text: '−8,961' },
+    { label: 'Rank in view', text: '16 of 102' },
+    ...quiet.slice(4),
+    { label: 'Takers even', text: '+137 BTC', color: 'muted' },
+  ];
+  const who = ['New longs', 'New shorts', 'Longs closed', 'Shorts closed'];
+  const oiSpec = (lines: InfoLine[], rest = false, opts: { coin?: string; sigma?: number | null } = { coin: 'BTC' }): TableSpec => {
+    const restLines = rest ? oiTableReserve(lines, true) : undefined;
+    return { heads: ['', 'OI', 'Δ', 'Share'], minCols: 2, cardCols: 1, focus: -1, foot: 'Dec 6 12:00 BTC', rows: Array.from({ length: 6 }, () => cells('Hyperliquid', '117K', '−4.16K', '43%')), lines, briefs: oiTableBriefs(lines, opts), briefRows: 4, ...(restLines ? { restLines } : {}) };
+  };
+  const makeTable = () => {
+    const canvas = { addEventListener: () => undefined, getBoundingClientRect: () => ({ left: 0, top: 0 }), style: { cursor: '' } };
+    const host = { canvas: canvas as unknown as HTMLCanvasElement, left: () => 0, rangeGesture: () => false, invalidate: () => undefined };
+    const ctx = { font: '11px sans', measureText: (t: string) => ({ width: measure(t) }), fillText: () => undefined, fillRect: () => undefined, strokeRect: () => undefined, beginPath: () => undefined, moveTo: () => undefined, lineTo: () => undefined, stroke: () => undefined } as unknown as CanvasRenderingContext2D;
+    const table = new PaneTable(host, null, () => 0);
+    const pal = { panel: 'P', line: 'L', text: 'T', muted: 'M' };
+    return (over: Partial<TableRoom>, lines: InfoLine[], opts?: { coin?: string; sigma?: number | null }) => table.draw(ctx, pal, room({ w: 400 + 60 + 250, h: 286, ...over }), oiSpec(lines, over.rest === true && !over.pointing, opts))!;
+  };
+  // 1. h=286 (fits 10 rows at 15 px): reserving 1 row at rest fits all 10 of flagged & Dec 6 13:00 (+Takers even), and 10 of Dec 6 12:00 (dropping only "6 venues added together"), with identical y0.
+  const draw286 = makeTable();
+  const rest286 = draw286({ rest: true }, quiet);
+  const big286 = draw286({ pointing: true }, flagged, { coin: 'BTC', sigma: 4.5 });
+  const c12_286 = draw286({ pointing: true }, candle12, { coin: 'BTC', sigma: 4.5 });
+  const c13_286 = draw286({ pointing: true }, candle13);
+  assert.deepEqual([big286.y0, c12_286.y0, c13_286.y0], [rest286.y0, rest286.y0, rest286.y0], 'venue rows never move on hover');
+  assert.equal(big286.complete, true);
+  assert.equal(c13_286.complete, true, 'Dec 6 13:00 (10 rows incl. Takers even) fits completely');
+  assert.deepEqual(c12_286.summary.map(r => r.label), ['Open interest', 'Δ', 'Candle before', 'Rank in view', 'Unusual', ...who, 'Takers even']);
+
+  // 2. Tighter pane (h=270: fits 9 rows at 15 px, never 10): Dec 6 12:00 drops source + Takers even (keeping Unusual 4.5σ + all 4 NL/NS); Dec 6 13:00 drops only source (keeping Takers even + all 4 NL/NS).
+  const draw270 = makeTable();
+  const rest270 = draw270({ h: 270, rest: true }, quiet);
+  const c12_270 = draw270({ h: 270, pointing: true }, candle12, { coin: 'BTC', sigma: 4.5 });
+  const c13_270 = draw270({ h: 270, pointing: true }, candle13);
+  assert.deepEqual([c12_270.y0, c13_270.y0], [rest270.y0, rest270.y0]);
+  assert.deepEqual(c12_270.summary.map(r => r.label), ['Open interest', 'Δ', 'Candle before', 'Rank in view', 'Unusual', ...who]);
+  assert.equal(c12_270.summary.find(r => r.label === 'Unusual')?.text, '4.5σ');
+  assert.deepEqual(c13_270.summary.map(r => r.label), ['Open interest', 'Δ', 'Candle before', 'Rank in view', ...who, 'Takers even']);
+
+  // 3. Narrow strip: compacts Unusual across translations, and strips redundant trailing " BTC" (already in foot) so all 4 NL/NS stay together even at 124 px usable strip.
+  for (const sigmaText of ['4.5σ above its baseline', '4.5σ über seiner Basislinie', '4.5σ au-dessus de sa référence']) {
+    const drawNarrow = makeTable();
+    const loc = flagged.map(l => l.label === 'Unusual' ? { ...l, text: sigmaText } : l);
+    const wide = drawNarrow({ w: 400 + 60 + 155, h: 360, rest: true }, quiet);
+    const hit = drawNarrow({ w: 400 + 60 + 155, h: 360, pointing: true }, loc, { coin: 'BTC', sigma: 4.5 });
+    assert.equal(hit.y0, wide.y0);
+    assert.equal(hit.summary.length, 10, `keeps all 10 rows for "${sigmaText}"`);
+    assert.equal(hit.summary.find(r => r.label === 'Unusual')?.text, '4.5σ');
+    assert.ok(who.every(k => hit.summary.some(r => r.label === k)));
+  }
+  assert.equal(oiTableBriefs([{ label: 'Unusual', text: '基準線より 11.4σ 上', bold: true }])[1]?.[0]?.text, '11.4σ', 'compacts CJK sigma too');
+  assert.equal(oiTableBriefs([{ label: 'Unusual', text: '2.0000000000000013e+24σ above its baseline', bold: true }])[1]?.[0]?.text, '2.0000000000000013e+24σ', 'regex does not truncate scientific notation to 24σ');
+  const tightStrip = makeTable()({ w: 400 + 60 + 128, h: 300, pointing: true }, flagged, { coin: 'BTC', sigma: 4.5 });
+  assert.ok(who.every(k => tightStrip.summary.some(r => r.label === k)), 'dropping trailing BTC keeps all 4 NL/NS rows in a 124 px strip');
+
+  // 4. Short panes with briefRows=4 close row heights down to 12 px and reserve minimum room even on a first hover with NO prior rest frame (Sol 6.2 audit).
+  const first192 = makeTable()({ h: 192, pointing: true }, candle12);
+  assert.deepEqual([first192.rowH, first192.summary.map(r => r.label)], [15, who]);
+  const first180 = makeTable()({ h: 180, pointing: true }, candle12);
+  assert.deepEqual([first180.rowH, first180.summary.map(r => r.label)], [14, who]);
+  const first153 = makeTable()({ h: 153, pointing: true }, candle12);
+  assert.deepEqual([first153.rowH, first153.summary.map(r => r.label)], [12, who]);
+  const first140 = makeTable()({ h: 140, pointing: true }, candle12);
+  assert.deepEqual([first140.rowH, first140.summary.map(r => r.label)], [13, ['Open interest', 'Δ']]);
+  const first121 = makeTable()({ h: 121, pointing: true }, candle12);
+  assert.deepEqual([first121.rowH, first121.summary.map(r => r.label)], [12, ['Δ']]);
+
+  // 5. Candle with ONLY Takers even (no primary NL/NS): retains Takers even rather than discarding the only attribution.
+  const onlyEven: InfoLine[] = [...quiet.slice(0, 5), { label: 'Takers even', text: '+50 BTC', color: 'muted', rule: true }];
+  assert.ok(oiTableBriefs(onlyEven, { coin: 'BTC' }).some(tier => tier.length === 3 && tier.some(l => l.label === 'Takers even')));
+
+  // 6. Independent Open interest fallback when Δ is absent (first bar) & restLift honours spec.briefs by default.
+  const oiOnly: InfoLine[] = [{ label: 'Open interest', text: '260,000', bold: true }, { text: '6 venues added together', color: 'muted' }];
+  assert.deepEqual(oiTableBriefs(oiOnly).at(-1)!.map(l => l.label), ['Open interest']);
+  const specShort = oiSpec(candle12);
+  assert.ok(restLift(measure, room({ w: 400 + 60 + 250, h: 228 }), specShort, candle12) > 0, 'restLift picks fitting tier from spec.briefs');
+
+  // 7. Fresh candle at rest (no NL/NS rows yet) followed by hovering a big historical candle with 4 NL/NS rows: keeps all 4 NL/NS rows and steady y0.
+  const drawFresh = makeTable();
+  const freshAtRest = drawFresh({ h: 270, rest: true }, quiet.slice(0, 5));
+  const oldFlagged = drawFresh({ h: 270, pointing: true }, candle12, { coin: 'BTC', sigma: 4.5 });
+  assert.equal(oldFlagged.y0, freshAtRest.y0);
+  assert.ok(who.every(k => oldFlagged.summary.some(r => r.label === k)));
+
+  assert.equal(oiTableReserve(quiet, false), undefined);
+  assert.equal(oiTableReserve(flagged, true), undefined);
+});
+
+test('OI table stays drawn across the historical estimate seam and no table pane falls back to popping a duplicate hover card', () => {
+  const parts: OiPart[] = [
+    { id: 'hyperliquid:BTC-PERP', bars: [[1000, 25_000, 25_000, 25_000, 25_000]] },
+    { id: 'binance:BTCUSDT', bars: [[1000, 112_000, 112_000, 112_000, 112_000]] },
+    { id: 'bybit:BTCUSDT', bars: [[1000, 35_000, 35_000, 35_000, 35_000]] },
+  ];
+  const at = new Map<string, { oi: number; change: number | null }>([
+    ['binance:BTCUSDT', { oi: 110_000, change: 450 }],
+    ['bybit:BTCUSDT', { oi: 34_000, change: -120 }],
+  ]);
+  const rows = oiEstimateTableRows(parts, at, 250_000, PALETTE);
+  assert.deepEqual(rows.map(r => r[0]!.text), ['Binance', 'Bybit', 'Hyperliquid'], 'newest-OI order preserved across the seam');
+  assert.deepEqual(rows[0]!.map(c => c.text), ['Binance', '110K', '+450', '44%']);
+  assert.deepEqual(rows[1]!.map(c => c.text), ['Bybit', '34K', '−120', '14%']);
+  assert.deepEqual(rows[2]!.map(c => c.text), ['Hyperliquid', '–', '–', '–'], 'venues without long history show muted dashes');
+
+  // A venue back after a gap has a reading that the estimate, chained without it, does not hold.
+  const back = oiEstimateTableRows(parts, at, 110_000, PALETTE);
+  assert.deepEqual([back[0]![3]!.text, back[1]![3]!.text], ['76%', '24%'], 'no share over the whole');
+
+  const lower = readFileSync('src/app/panes/lower-panes.ts', 'utf8');
+  const seamBranch = lower.slice(lower.indexOf('if (hover && early.length && hover.t < oi[seamI]![0])'), lower.indexOf('let shown = oi.length - 1;'));
+  assert.ok(seamBranch.includes('this.#table.draw('), 'OI seam branch draws the table before returning');
+  assert.ok(seamBranch.includes('oiEstimateTableRows('), 'OI seam branch uses oiEstimateTableRows');
+  assert.ok(seamBranch.includes('this.#lines = null'), 'OI seam branch clears hover card when table is drawn');
+
+  for (const file of ['src/app/panes/lower-panes.ts', 'src/app/panes/delta-pane.ts', 'src/app/panes/funding-pane.ts', 'src/app/panes/ls-pane.ts', 'src/app/panes/size-history-pane.ts']) {
+    const src = readFileSync(file, 'utf8');
+    assert.ok(!src.includes('?.complete'), `${file}: hide floating card whenever the table is drawn, not only on ?.complete`);
+  }
+});
+
+test('the row under the pointer is still known after clear(): a pane draws its lines before its table (line-isolate.ts), and a frame without the table forgets it', () => {
+  const canvas = { addEventListener: () => undefined, getBoundingClientRect: () => ({ left: 10, top: 100 }), style: { cursor: '' } };
+  const host = { canvas: canvas as unknown as HTMLCanvasElement, left: () => 20, rangeGesture: () => false, invalidate: () => undefined };
+  const ctx = { measureText: (s: string) => ({ width: measure(s) }), fillText: () => undefined, fillRect: () => undefined, strokeRect: () => undefined } as unknown as CanvasRenderingContext2D;
+  const palette = { panel: 'P', line: 'L', text: 'T', muted: 'M' }, full: TableSpec = { ...spec(), foot: 'then', focus: -1 };
+  const table = new PaneTable(host, () => undefined);
+  const at = table.draw(ctx, palette, room({ w: 590 }), full)!;
+  table.owns(at.left + 3, { y: 100 + at.first + at.rowH + 1 });
+  assert.equal(table.hovered, 1);
+  table.clear();
+  assert.equal(table.hovered, 1, 'the next frame clears the table first and reads the row for its lines');
+  table.draw(ctx, palette, room({ w: 590 }), full);
+  table.clear(); table.clear();
+  assert.equal(table.hovered, -1, 'a frame that drew no table: no row');
 });

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { PRINT_FLOOR_USD, PrintStream, toWire } from '../src/server/v2/prints.mts';
-import { PrintStream as SharedPrintStream, type Print, type PrintStore } from '../src/shared/prints.ts';
+import { largestPrints, PrintStream as SharedPrintStream, type Print, type PrintStore } from '../src/shared/prints.ts';
 
 const MIN = 60_000, T0 = 1_800_000_000_000;
 const trade = (tradeId: string, side: string, usd: number, t: number, instrumentId = 'x:BTC') => ({ instrumentId, tradeId, side, price: 85_000, notionalUsd: usd, sourceTimestamp: t });
@@ -58,6 +58,31 @@ test('prints survive a restart, older ones come from the database, and expired o
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a window is found in memory by a binary search: the same answers as a walk of every print, batches out of order and shared milliseconds', () => {
+  let seed = 11;
+  const rand = (): number => (seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31) / 2 ** 31;
+  const stream = new PrintStream(null, () => T0 + 400 * MIN);
+  const all: Print[] = [];
+  let id = 0;
+  for (let batch = 0; batch < 60; batch++) {
+    // A batch reaches back up to an hour before the newest (feeds interleave), and a few share a millisecond with the one before.
+    const rows = Array.from({ length: 50 }, () => {
+      const t = all.length && rand() < 0.1 ? all[all.length - 1]!.t : T0 + Math.floor((batch * 5 + rand() * 60 - 60) * MIN + rand() * MIN);
+      return trade(String(id++), rand() < 0.5 ? 'buy' : 'sell', PRINT_FLOOR_USD + Math.floor(rand() * 2_000_000), t);
+    });
+    for (const p of stream.ingest(rows)) all.push(p);
+  }
+  // A stable sort of what was taken, in the order it was taken: the order memory keeps for prints of one millisecond.
+  const ordered = [...all].sort((a, b) => a.t - b.t);
+  const key = (p: Print): string => `${p.t}|${p.usd}|${p.side}`;
+  for (let k = 0; k < 400; k++) {
+    const edge = ordered[Math.floor(rand() * ordered.length)]!.t;
+    const from = rand() < 0.3 ? edge : T0 + Math.floor((rand() * 380 - 70) * MIN), to = rand() < 0.3 ? from + 1 : from + Math.floor(rand() * 90 * MIN);
+    const min = rand() < 0.5 ? PRINT_FLOOR_USD : PRINT_FLOOR_USD + Math.floor(rand() * 1_500_000), limit = rand() < 0.3 ? 1 + Math.floor(rand() * 20) : 5_000;
+    const walked = largestPrints(ordered.filter(p => p.t >= from && p.t < to && p.usd >= min), limit);
+    assert.deepEqual(stream.query(from, to, min, limit).map(key), walked.map(key), `[${from - T0}, ${to - T0}) from ${min}, ${limit}`);
+  }
+});
 /** A store that answers as the server's SQLite store does (`ORDER BY usd DESC, t DESC, rowid DESC LIMIT`, then back in time order), and counts its reads. */
 function sqliteLike(rows: readonly Print[], memory: readonly Print[], onRead: (from: number, to: number, minUsd: number) => void = () => {}): PrintStore {
   const held = rows.map((p, r) => ({ p, r }));

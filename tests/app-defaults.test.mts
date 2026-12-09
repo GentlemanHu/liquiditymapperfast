@@ -25,7 +25,7 @@ test('a first visit starts with no pane under the map, the flow column beside it
 });
 
 test('a first visit on a desktop shows the take profits in the liquidation column; a phone, and a save that holds a choice, keep theirs (2026-12-02)', () => {
-  assert.deepEqual(defaultLiqLevels(1920), { on: true, column: true, liq: true, stops: false, takes: true, group: 'all', split: 'none' });
+  assert.deepEqual(defaultLiqLevels(1920), { on: true, column: true, liq: true, stops: false, takes: true, group: 'all', split: 'none', apart: false, scale: 'auto' });
   assert.equal(defaultLiqLevels(390).takes, false);
   saved(null, () => assert.equal(initialState(false, false).liqLevels.takes, true, 'a first visit at 1600 px'));
   const held = { on: true, column: true, liq: true, stops: false, takes: false, group: 'all', split: 'none' };

@@ -833,8 +833,43 @@ export class FootprintRecorder {
   }
 
   /**
+   * Whether any minute of `[from, to)` traded inside the rows `[lo, hi)` (null: none did), and whether its recorded minutes are alike in
+   * counting their orders or not (`alike`, all `counted` or none: only then can they be read added together).
+   */
+  #crosses(sums: Map<number, MinuteSum>, from: number, to: number, lo: number, hi: number): { alike: boolean; counted: boolean } | null {
+    let crosses = false, counted: boolean | null = null, alike = true;
+    for (let t = from; t < to; t += MINUTE) {
+      const s = sums.get(t); if (!s) continue;
+      if (counted === null) counted = s.counted; else if (counted !== s.counted) alike = false;
+      if (!(s.hi < lo || s.lo >= hi)) crosses = true;
+    }
+    return crosses ? { alike, counted: counted === true } : null;
+  }
+
+  /** The rows a band of prices takes in of an instrument whose rows are `fine` high (a row is inside when its low price is). */
+  #bandRows(band: { p0: number; p1: number } | null, fine: number): [number, number] {
+    return band ? [Math.ceil(band.p0 / fine * (1 - 1e-12)), Math.ceil(band.p1 / fine * (1 - 1e-12))] : [-Infinity, Infinity];
+  }
+
+  /** Before `range`: the ended hours it will read, added together now a few at a time with the event loop let go between (as `prepare` does). */
+  async prepareRange(ids: readonly string[], from: number, to: number, band: { p0: number; p1: number } | null, gone: () => boolean = () => false): Promise<void> {
+    let turn = performance.now();
+    for (const id of new Set(ids)) {
+      const fine = this.#steps.get(id), sums = this.#sums.get(id); if (!fine || !sums) continue;
+      const [lo, hi] = this.#bandRows(band, fine);
+      for (let h = Math.ceil(from / HOUR) * HOUR; h + HOUR <= to; h += HOUR) {
+        if (this.#hourRows(id, h, false) || !this.#crosses(sums, h, h + HOUR, lo, hi)?.alike) continue;
+        this.#hourRows(id, h, true);
+        if (performance.now() - turn > PREPARE_TURN_MS) { await new Promise<void>(resolve => setTimeout(resolve, 0)); if (gone()) return; turn = performance.now(); }
+      }
+    }
+  }
+
+  /**
    * What happened in a selection (see `RangeAnswer`): one pass over its minutes, each looked up by its key. A minute's sums answer the
-   * questions about every price, and a box skips the rows of a minute that traded wholly outside its band.
+   * questions about every price, and a box skips the rows of a minute that traded wholly outside its band. An ended hour wholly inside the
+   * selection is read added together (`#hourRows`, kept once built): a box of a day over thirteen markets read 20,000 minutes' rows back from
+   * the store in one go, which held the server for 3.7 s (2026-12-07).
    */
   range(ids: readonly string[], from: number, to: number, band: { p0: number; p1: number } | null, rowStep: number): RangeAnswer {
     const first = Math.ceil(from / MINUTE) * MINUTE, span = Math.max(0, to - first);
@@ -845,29 +880,43 @@ export class FootprintRecorder {
       instruments.push(out);
       if (!fine || !sums) continue;
       for (let t = first - span; t < first; t += MINUTE) { const s = sums.get(t); if (s) { out.before.buy += s.buy; out.before.sell += s.sell; out.before.minutes++; } }
-      // The band's first and last rows (a row is inside when its low price is).
-      const lo = band ? Math.ceil(band.p0 / fine * (1 - 1e-12)) : -Infinity, hi = band ? Math.ceil(band.p1 / fine * (1 - 1e-12)) : Infinity;
-      // The rows are read only when a minute traded inside the band (its sums say where it traded): a box over prices no minute reached
-      // reads nothing back. Every minute with sums has its rows, in memory or in the store, so the sums alone count the minutes then.
-      let crosses = false;
-      for (let t = first; t < to && !crosses; t += MINUTE) { const s = sums.get(t); if (s && !(s.hi < lo || s.lo >= hi)) crosses = true; }
-      const held = crosses ? this.#rowsIn(id, first, to) : null;
-      for (let t = first; t < to; t += MINUTE) {
-        const s = sums.get(t), bins = held?.get(t);
-        if (!s || (held && !bins)) continue;
-        out.minutes++; out.all.buy += s.buy; out.all.sell += s.sell;
-        if (s.counted) { out.counted++; if (out.countedFrom === null) out.countedFrom = t; }
-        if (!bins || s.hi < lo || s.lo >= hi) continue;
-        const whole = s.lo >= lo && s.hi < hi;
-        for (const [bin, cell] of bins) {
-          if (!whole && (bin < lo || bin >= hi)) continue;
-          out.band.buy += cell[0]; out.band.sell += cell[1];
-          if (s.counted) { out.band.buyN += cell[2]; out.band.sellN += cell[3]; out.countedUsd.buy += cell[0]; out.countedUsd.sell += cell[1]; }
-          const key = Math.floor(bin * fine / rowStep * (1 + 1e-12));
-          let row = merged.get(key); if (!row) { row = [0, 0, 0, 0, 0]; merged.set(key, row); }
-          row[1] += cell[0]; row[2] += cell[1];
-          if (s.counted) { row[3] += cell[2]; row[4] += cell[3]; }
+      const [lo, hi] = this.#bandRows(band, fine);
+      const into = (bin: number, buy: number, sell: number, buyN: number, sellN: number): void => {
+        out.band.buy += buy; out.band.sell += sell; out.band.buyN += buyN; out.band.sellN += sellN;
+        const key = Math.floor(bin * fine / rowStep * (1 + 1e-12));
+        let row = merged.get(key); if (!row) { row = [0, 0, 0, 0, 0]; merged.set(key, row); }
+        row[1] += buy; row[2] += sell; row[3] += buyN; row[4] += sellN;
+      };
+      const took = (t: number, s: MinuteSum): void => { out.minutes++; out.all.buy += s.buy; out.all.sell += s.sell; if (s.counted) { out.counted++; out.countedFrom ??= t; } };
+      for (let a = first; a < to;) {
+        const end = Math.min(to, (Math.floor(a / HOUR) + 1) * HOUR), crosses = this.#crosses(sums, a, end, lo, hi);
+        // The rows are read only when a minute of the hour traded inside the band (its sums say where it traded): a box over prices no minute
+        // reached reads nothing back. Every minute with sums has its rows, in memory or in the store, so the sums alone count the minutes then.
+        const hour = crosses?.alike && a % HOUR === 0 && a + HOUR <= to ? this.#hourRows(id, a, true) : null;
+        if (hour) {
+          for (let i = 0; i < hour.cells.length; i += HOUR_CELL) {
+            const bin = hour.cells[i]!, buy = hour.cells[i + 1]!, sell = hour.cells[i + 2]!;
+            if (bin < lo || bin >= hi) continue;
+            into(bin, buy, sell, crosses!.counted ? hour.cells[i + 3]! : 0, crosses!.counted ? hour.cells[i + 4]! : 0);
+            if (crosses!.counted) { out.countedUsd.buy += buy; out.countedUsd.sell += sell; }
+          }
+          for (let t = a; t < end; t += MINUTE) { const s = sums.get(t); if (s) took(t, s); }
+        } else {
+          const held = crosses ? this.#rowsIn(id, a, end) : null;
+          for (let t = a; t < end; t += MINUTE) {
+            const s = sums.get(t), bins = held?.get(t);
+            if (!s || (held && !bins)) continue;
+            took(t, s);
+            if (!bins || s.hi < lo || s.lo >= hi) continue;
+            const whole = s.lo >= lo && s.hi < hi;
+            for (const [bin, cell] of bins) {
+              if (!whole && (bin < lo || bin >= hi)) continue;
+              into(bin, cell[0], cell[1], s.counted ? cell[2] : 0, s.counted ? cell[3] : 0);
+              if (s.counted) { out.countedUsd.buy += cell[0]; out.countedUsd.sell += cell[1]; }
+            }
+          }
         }
+        a = end;
       }
     }
     // Too many rows for an answer: two rows become one until they fit.

@@ -9,7 +9,7 @@ import { PREVIEW_MS, waitOf } from './waits.ts';
 import { frameOf } from './levels-frame.ts';
 import { heldOf, importHistory, readLatest } from './history-import.ts';
 import { PHONE_RECENT_HOURS, historyWork, importSince, type MemoryClass } from '../history-window.ts';
-import type { TilesInfo } from '../archive/tiles.ts';
+import { parseTilesInfo, type TilesInfo } from '../archive/tiles.ts';
 import { CONTIGUOUS_GAP_MS } from '../../shared/columns.ts';
 import { useMergeKernel } from '../../shared/merge.ts';
 import { loadKernels } from '../kernels.ts';
@@ -128,6 +128,8 @@ async function readRecordings(database: string, lock: string, history: string, h
   };
   // The service's latest.json is asked for while the recordings are read back: the import asks it first, and it is in by then.
   const latest = history && historyHours > 0 ? readLatest(history) : null;
+  // Where the long history begins, said at once: the page frames its first view on it (`Hub.framedSince`) while the hours are still being read.
+  void latest?.then(answer => { const ahead = parseTilesInfo(answer.latest?.tiles); if (ahead) post({ type: 'depthFrom', first: ahead.first }); });
   // A phone or a tablet holds what its memory takes (app/history-window.ts `HISTORY_WORK`): its recordings from the hours it reads of the
   // recorded history, newest first, as far as its share goes, and the recorded history within what is left of it.
   const work = historyWork(memory), opened = Date.now();

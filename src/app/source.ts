@@ -11,8 +11,8 @@ import type { CoverageAnswer, CoverageMetric } from '../shared/coverage.ts';
 import type { RecoveryReport, RecoveryRequest } from '../shared/engine.ts';
 import type { PriceHistoryAnswer } from '../shared/price-history.ts';
 import type { ColumnsFrame, LevelsFrame, LtFrame } from './wire.ts';
-import type { Bar } from './panes/footprint.ts';
-import type { CandleRow, LayerLevel, Market, OiBar } from './store.ts';
+import type { Bar } from './footprint/types.ts';
+import type { CandleRow, LayerLevel, Market, OiBar } from './types.ts';
 
 /** Everything the page needs once, before the first frame. */
 export interface BootstrapState {
@@ -54,6 +54,8 @@ export interface LiveHandlers {
    * answered meanwhile from the newest recordings alone, and are asked for whole again too.
    */
   onHistory?(columnsEarly?: boolean): void;
+  /** Where the long history will begin is known (`DataSource.archiveAhead`), before it is in. */
+  onDepthFrom?(): void;
 }
 
 /** Executions per candle for a window, as the footprint draws them. */
@@ -151,6 +153,8 @@ export interface DataSource {
   archiveView?(stepMs: number, windows: readonly { from: number; to: number }[]): void;
   /** Where that long history's depth begins (ms), or null when there is none. */
   archiveFirst?(): number | null;
+  /** Where it begins, or will once the recorded history still being read is in. */
+  archiveAhead?(): number | null;
   /** That long history's finest window (ms, its first level: two minutes for BTC, eight for ETH and SOL), or null when there is none. */
   archiveMinStep?(): number | null;
   /** Whether a view that includes now is drawn from that long history before the source's own depth too (a coin whose hours carry no book minutes). */

@@ -36,11 +36,12 @@ import { pacedFetcher } from './paced-get.ts';
 import { scriptChunk } from './script/bars.ts';
 import { ANCHOR_REACH_MS, ROLLING_MAX_BARS } from './vwap/vwap.ts';
 import { LiqLevelsSource } from './liq-levels.ts';
+import type { ChartHistory } from './archive/chart-history.ts';
 import { TapeRing, tapeCapacity } from './tape/ring.ts';
 import { isPhone } from './device.ts';
 import type { SumRow } from '../shared/print-sums.ts';
 import { ChartPriceHistory } from './price-history.ts';
-import { ColumnHolds, columnReach, columnStepFor, settledBefore, type ColumnDrop } from './column-holds.ts';
+import { ColumnHolds, columnReach, columnStepFor, overviewStep, settledBefore, type ColumnDrop } from './column-holds.ts';
 /** How many VWAP histories are kept before those not asked for in five minutes are let go (one market's lines use up to nine). */
 const VWAP_HISTORIES = 16;
 /** The TPO's histories held at once: the chart market's and its daily candles, and ten other markets'. */
@@ -134,7 +135,7 @@ export const OI_RECENT_BARS = 500;
  */
 export const OI_OLDER_MAX_BARS = 3_000;
 /** How long the view must stay before older bars are asked for: a zoom passing through asks nothing. */
-const OI_REACH_SETTLE_MS = 400;
+const OI_REACH_SETTLE_MS = 120;
 /** An older read that brought nothing back where history was expected is asked again this much later, this many times at most. */
 const OI_OLDER_RETRY_MS = 60_000, OI_OLDER_TRIES = 3;
 /** Two runs of bars by time, oldest first, `b`'s bar where both have one. */
@@ -180,6 +181,12 @@ interface SeriesRead { candles: CandleRow[]; instrument: string; sought?: boolea
  * not let go for a newer step: letting it go measured no better (each step then started its own).
  */
 const COLUMN_STEP_SETTLE_MS = 200;
+/** A step whose files of the long history are still coming is drawn after this at the latest, with those that are in (`Hub.#columnsWhole`). */
+const COLUMN_FILES_WAIT_MS = 6_000;
+/** Where the columns drawn cover less than this of the view, others stand in until its own are in (`Hub.#coarserColumns`). */
+const STAND_IN_SHARE = 0.6;
+/** The long history's overview is asked for at most this often, whatever its answer lacked (a book that has joined since). */
+const OVERVIEW_EVERY_MS = 15_000;
 /**
  * On the server's page the map's first columns are read before the other history (open interest, the volume profile and value areas, the
  * bubbles and liquidations, the flow's minutes, the flow strip's sizes and price), or this long at most (`Hub.mapFirst`): the books are known
@@ -230,6 +237,12 @@ export class Hub {
   /** How far the page's clock is ahead of the source's (the bootstrap says the source's): windows settle by the source's clock. */
   #sourceSkew = 0;
   #columnsLoading = false;
+  /** The steps whose files of the long history are still coming, and until when each waits for them (`#columnsWhole`). */
+  #columnsComing = new Map<number, number>();
+  /** The step the long history's overview is held at (0: none yet), and whether it is being asked for (`#coarserColumns`). */
+  #overview = 0;
+  #overviewLoading = false;
+  #overviewRetryAt = 0;
   /** The newest windows may have changed since they were asked for (the clock says so every 30 s): the next load asks for them again. */
   #columnsStale = false;
   /**
@@ -260,7 +273,7 @@ export class Hub {
   #loaded: { key: string; instrument: string } | null = null;
   #oiKey = '';
   /** Counts the requests for the series and for open interest, so an answer can tell whether it is still the one wanted (the key names the context, not the request). */
-  #seriesGen = 0; #oiGen = 0;
+  #seriesGen = 0; #oiGen = 0; #olderGen = 0;
   /** The live candles of the latest tick, so an answer that arrives after them can be brought up to date with them. */
   #liveCandles: TickMessage['candles'] = {};
   /** The live minutes folded into the display candle, when it spans more than one. */
@@ -623,6 +636,10 @@ export class Hub {
     if (metric === 'volume') this.ensureTraded(ids, from, to, step, live, period);
     else this.ensureMetricProfile(metric, ids, from, to, step, live, period, thresholds);
   }
+  /** A membership's older history (archive/chart-history.ts), on a page that has one. */
+  older: Pick<ChartHistory, 'first' | 'flowFirst'> | null = null;
+  /** The source has more than it answered (the older history came): what the hub read before its recording is asked for again. */
+  olderChanged(): void { this.flow.forgetMinutes(); this.#flowMinutesRetryAt = 0; this.#printsWindow = null; this.#liquidationsWindow = null; this.onFlowChanged(); }
   /** Oldest recorded depth minute across instruments (ms), or 0 when nothing is recorded. */
   recordedSince = 0;
   /**
@@ -636,6 +653,13 @@ export class Hub {
     const archive = this.source.archiveFirst?.() ?? null;
     return archive !== null && archive > 0 && (this.recordedSince <= 0 || archive < this.recordedSince) ? archive : this.recordedSince;
   }
+  /** Where the depth begins for framing a view (`HeatPane.fit`): as `depthSince`, the long history counted from when it is known to be coming. */
+  framedSince(): number {
+    const ahead = this.source.archiveAhead?.() ?? null;
+    return ahead !== null && ahead > 0 && (this.recordedSince <= 0 || ahead < this.recordedSince) ? ahead : this.recordedSince;
+  }
+  /** Where the long history begins became known: a view nobody has moved is framed on it. */
+  onDepthFrom: () => void = () => {};
   /** Instrument with candle history to fall back to when the selected market has none. */
   #reference = '';
   /** Instruments with an open-interest series to fall back to, best first. */
@@ -722,9 +746,10 @@ export class Hub {
       // (read whole once, then only its newest bars), and the recording begins earlier than it said. Columns answered from the newest
       // recordings alone (`columnsEarly`) are asked for whole again, as when the long history's tiles come (drawn meanwhile).
       onHistory: columnsEarly => {
-        this.flow.invalidate(); this.onFlowChanged(); this.#oiGen++; this.#oiHeld = null; this.#oiPool.clear(); void this.loadOi().catch(() => undefined); void this.refreshMarkets();
+        this.flow.invalidate(); this.onFlowChanged(); this.#oiGen++; this.#olderGen++; this.#oiHeld = null; this.#oiPool.clear(); this.#oiOlder = null; this.#olderEmpty = null; this.#olderWant = null; void this.loadOi().catch(() => undefined); void this.refreshMarkets();
         if (columnsEarly) { this.#columns.expireWhole(); this.#columnsStale = true; this.onColumns(); }
       },
+      onDepthFrom: () => this.onDepthFrom(),
       onPrints: items => {
         const live = items.flatMap(row => { const p = fromWire(row); return p ? [p] : []; });
         const fresh = this.prints.add(live);
@@ -1282,9 +1307,14 @@ export class Hub {
     const floor = (Math.floor(now / tf) - OI_RECENT_BARS - OI_OLDER_MAX_BARS) * tf;
     const want = Math.max(floor, (Math.floor(t0 / tf) - 1) * tf), older = this.#olderFor(key);
     const held = older ? older.from : (Math.floor(now / tf) - OI_RECENT_BARS) * tf;
-    if (want >= held || this.#olderReading === key) { if (this.#reachTimer && want >= held) { clearTimeout(this.#reachTimer); this.#reachTimer = null; } return; }
+    if (want >= held) { if (this.#reachTimer) { clearTimeout(this.#reachTimer); this.#reachTimer = null; } return; }
     // An older read that came back empty where history was expected waits a minute before it is asked again.
     if (this.#olderEmpty?.key === key && now < this.#olderEmpty.retryAt) return;
+    // While an older read is already in flight, remember the deepest requested timestamp so it chains immediately on completion.
+    if (this.#olderReading === key) {
+      this.#olderWant = this.#olderWant?.key === key ? { key, want: Math.min(this.#olderWant.want, want) } : { key, want };
+      return;
+    }
     if (this.#reachTimer) clearTimeout(this.#reachTimer);
     // Up to the recent candles' first bar included: a page's Binance read answers the newest 500 readings of the recent window's 501, so that bar
     // may be in neither read otherwise.
@@ -1295,6 +1325,8 @@ export class Hub {
   #reachTimer: ReturnType<typeof setTimeout> | null = null;
   /** The key an older read is under way for. */
   #olderReading: string | null = null;
+  /** The deepest older timestamp asked for while `#olderReading` is in flight, chained immediately when it completes. */
+  #olderWant: { key: string; want: number } | null = null;
   /** An older read for `key` that came back empty where history was expected: when it may be asked again, and how often it was. */
   #olderEmpty: { key: string; from: number; retryAt: number; tries: number } | null = null;
   /**
@@ -1307,11 +1339,12 @@ export class Hub {
   /** Reads every market on screen over [from, to) and puts what comes before the bars held. */
   async #loadOiOlder(key: string, from: number, to: number): Promise<void> {
     const parts = this.#oiHeldParts(this.#oiTf); if (!parts) return;
-    const timeframe = this.store.state.timeframe;
+    const timeframe = this.store.state.timeframe, gen = this.#olderGen;
     this.#olderReading = key;
     try {
       const read = await Promise.all(parts.map(async part => ({ id: part.id, usdAt: part.usdAt, bars: await this.oiSeries(part.id, timeframe, from, to, part.usdAt).then(series => series.bars, (): OiBar[] => []) })));
-      if (this.#oiKey !== key) return;
+      // Another choice, or the recordings landed meanwhile and this was asked before them: the view's next drawing asks again.
+      if (this.#oiKey !== key || this.#olderGen !== gen) return;
       // Nothing came back for any market, though one had readings where the window ends (its history should go on before it): a failure as a
       // page's sources report one (an empty answer), asked again a minute later, three times, before the window is taken as having none.
       const got = read.some(r => r.bars.some(b => b[0] >= from && b[0] < to)), expected = parts.some(part => (part.bars[0]?.[0] ?? Infinity) <= to + this.#oiTf);
@@ -1334,7 +1367,17 @@ export class Hub {
       if (merged.every((part, i) => part === held[i])) return;
       if (merged.length > 1) this.store.set({ oiParts: merged, oi: oiSumOf(merged, this.#oiTf).bars });
       else this.store.set({ oi: [...merged[0]!.bars] });
-    } finally { if (this.#olderReading === key) this.#olderReading = null; }
+    } finally {
+      if (this.#olderReading === key) this.#olderReading = null;
+      const next = this.#olderWant?.key === key ? this.#olderWant.want : null;
+      if (next !== null) {
+        this.#olderWant = null;
+        const older = this.#olderFor(key), now = Date.now();
+        if (this.#oiKey === key && older && next < older.from && !(this.#olderEmpty?.key === key && now < this.#olderEmpty.retryAt)) {
+          void this.#loadOiOlder(key, next, older.from);
+        }
+      }
+    }
   }
 
   /**
@@ -1815,7 +1858,8 @@ export class Hub {
     holds.touch(stepMs);
     this.#archiveView(stepMs);
     // A step held for every book is read at once, whatever else is under way.
-    if (holds.covers(ids, seen, stepMs)) this.#readColumns(stepMs);
+    if (holds.covers(ids, seen, stepMs) && this.#columnsWhole(stepMs, ids)) this.#readColumns(stepMs);
+    else this.#coarserColumns(ids, seen, stepMs);
     if (this.#columnsLoading) return;
     // While a zoom is still going on, the view is asked for once it has held (the map's first columns are asked for at once).
     // Another coin's books (nothing of them held at the step drawn) are asked for at once too: the map is empty for them meanwhile.
@@ -1837,6 +1881,7 @@ export class Hub {
     if (!asks.length) return;
     const reach = columnReach(seen, stepMs);
     this.#columnsLoading = true;
+    if (asks.some(ask => !ask.tail)) this.#columnsComing.delete(stepMs);
     try {
       for (const ask of asks) {
         // A zoom to another step since the load began: that step's own load follows, and the rest of this one would only hold it up.
@@ -1844,6 +1889,7 @@ export class Hub {
         // The map's own load (`early`): a browser source may answer it from its newest recordings, and says so when its history lands.
         const frame = await this.source.columns(ask.ids, ask.from, ask.to, stepMs, false, true);
         let whole = frame.instruments, wholeIds = ask.ids;
+        if (frame.partial && !ask.tail) this.#columnsPartial(stepMs);
         if (ask.tail) {
           // A market whose price grid is not the one its columns held were recorded on (a server started again and chose another): their bins
           // mean other prices, so its whole window is asked for again.
@@ -1864,9 +1910,9 @@ export class Hub {
           if (left.length) this.#forgetColumns([{ stepMs, ids: left }]);
         }
         if (whole.length) this.#postColumns({ type: 'columns', stepMs, instruments: whole }, stepMs);
-        this.#forgetColumns(holds.evict(stepMs, this.#columnsDrawn, this.#columnsWanted));
+        this.#forgetColumns(holds.evict(stepMs, this.#columnsDrawn, this.#columnsWanted, this.#overview));
         // Once every book is held at the step the view wants, that is the step to read (a step wanted since is read by its own load).
-        if (stepMs === this.#columnsWanted && holds.covers(ids, seen, stepMs)) this.#readColumns(stepMs);
+        if (stepMs === this.#columnsWanted && holds.covers(ids, seen, stepMs) && this.#columnsWhole(stepMs, ids)) this.#readColumns(stepMs);
       }
       // A load for a step nobody wants any more reads nothing and changes nothing the page would draw: say so, so that the frame that waits for this load to end comes.
       if (stepMs !== this.#columnsWanted) this.onColumns();
@@ -1895,6 +1941,7 @@ export class Hub {
       const key = `${lo}|${hi}`, group = groups.get(key);
       if (group) group.ids.push(id); else groups.set(key, { from: lo, to: hi, ids: [id] });
     }
+    let answered = false, partial = false;
     for (const group of groups.values()) {
       const holding = (id: string): boolean => { const hold = this.#columns.at(stepMs).get(id); return !!hold && hold.from <= group.from && hold.to >= group.to; };
       const ids = group.ids.filter(holding);
@@ -1902,6 +1949,7 @@ export class Hub {
       const grids: Record<string, number> = {};
       for (const id of ids) grids[id] = this.#columns.at(stepMs).get(id)?.grid ?? 0;
       const frame = await source.archiveRange(ids, group.from, group.to, stepMs, grids);
+      answered = true; if (frame.partial) partial = true;
       const sets = frame.instruments.filter(set => holding(set.id));
       const other = new Set(this.#columns.gridChanged(stepMs, sets));
       if (other.size) {
@@ -1915,6 +1963,60 @@ export class Hub {
       this.#post({ type: 'columnsRange', stepMs, from: group.from, to: group.to, instruments: same }, [...buffers]);
       if (stepMs === this.#columnsDrawn) this.#columnsChanged();
     }
+    // The last of the files is in: the step that waited for them can be read.
+    if (answered && !partial && this.#columnsComing.delete(stepMs)) this.onColumns();
+  }
+
+  /**
+   * What the map shows while the step it wants is not in: the step drawn, unless most of the view lies outside the columns it has (a zoom out
+   * leaves a strip of them at the live edge, on an empty map). Then the finest other step held whole for the view, or the long history's
+   * overview (`overviewStep`), asked for once the first zoom out needs it and kept for the next: coarse, and there at once.
+   */
+  #coarserColumns(ids: readonly string[], view: Bounds, stepMs: number): void {
+    const holds = this.#columns, now = this.sourceNow(), archive = this.source.archiveFirst?.() ?? null, first = archive ?? this.recordedSince;
+    const t0 = Math.max(view.t0, first), t1 = Math.min(view.t1, now);
+    if (this.columnsVersion === 0 || !(t1 > t0) || holds.share(ids, t0, t1, this.#columnsDrawn) >= STAND_IN_SHARE) return;
+    const whole = holds.steps().filter(step => step !== this.#columnsDrawn && !this.#columnsComing.has(step) && holds.share(ids, t0, t1, step) > 0.98);
+    if (whole.length) { this.#readColumns(Math.min(...whole)); return; }
+    if (archive === null || this.#overviewLoading || performance.now() < this.#overviewRetryAt) return;
+    const step = overviewStep(archive, now, this.source.archiveMinStep?.() ?? undefined);
+    // The view's own columns are as coarse: they are as quick.
+    if (step <= stepMs || holds.share(ids, t0, t1, step) > 0.98) return;
+    void this.#loadOverview([...ids], archive, step).catch(error => console.warn('long history:', error));
+  }
+
+  async #loadOverview(ids: string[], first: number, step: number): Promise<void> {
+    this.#overviewLoading = true;
+    try {
+      const clock = Date.now(), now = clock - this.#sourceSkew, from = Math.floor(first / step) * step, to = (Math.floor(now / step) + 1) * step;
+      const frame = await this.source.columns(ids, from, Math.min(now + MINUTE, to), step, false, true);
+      this.#overview = step;
+      this.#columnsComing.delete(step);
+      if (frame.partial) this.#columnsPartial(step);
+      this.#columns.recordWhole(step, answered(frame.instruments, ids), { from, to }, settledBefore(now, step), clock);
+      if (frame.instruments.length) this.#postColumns({ type: 'columns', stepMs: step, instruments: frame.instruments }, step);
+      this.#forgetColumns(this.#columns.evict(step, this.#columnsDrawn, this.#columnsWanted, step));
+    } finally { this.#overviewLoading = false; this.#overviewRetryAt = performance.now() + OVERVIEW_EVERY_MS; }
+    this.onColumns();
+  }
+
+  /** Files of the long history are still coming for the columns just answered at this step: it waits for them, for a while (`#columnsWhole`). */
+  #columnsPartial(stepMs: number): void {
+    const until = performance.now() + COLUMN_FILES_WAIT_MS;
+    this.#columnsComing.set(stepMs, until);
+    const timer: unknown = setTimeout(() => { if (this.#columnsComing.get(stepMs) === until) { this.#columnsComing.delete(stepMs); this.onColumns(); } }, COLUMN_FILES_WAIT_MS);
+    (timer as { unref?: () => void }).unref?.();
+  }
+
+  /**
+   * Whether the columns held at this step are to be drawn: not while files of the long history are still coming for them and the map has the
+   * step drawn now to show meanwhile. Read at once, a step the page came to for the first time was all but empty until its files were in, so
+   * the heatmap vanished at each change of zoom level and came back seconds later (Karl, 2026-12-07, on ETH).
+   */
+  #columnsWhole(stepMs: number, ids: readonly string[]): boolean {
+    if (!this.#columnsComing.has(stepMs) || stepMs === this.#columnsDrawn) return true;
+    const drawn = this.#columns.at(this.#columnsDrawn);
+    return !ids.some(id => drawn.has(id));
   }
 
   /** The steps the page holds recorded columns for, and the books at each (what it has told the worker to keep). */

@@ -31,6 +31,13 @@ const nextTurn = (): Promise<void> => new Promise<void>(resolve => { if (immedia
 /** The order the largest prints are kept in (`largestPrints`): the larger first, and between equal sizes the newer. */
 const largerFirst = (a: Print, b: Print): number => b.usd - a.usd || b.t - a.t;
 
+/** The first index of `rows`, in time order, at or after `t`. */
+function firstAt(rows: readonly { t: number }[], t: number): number {
+  let lo = 0, hi = rows.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid]!.t < t) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
 /** Where large trades outlive the process (SQLite on the server, IndexedDB in the browser); loading is synchronous, saving may be queued. */
 export interface PrintStore {
   /** The newest `limit` prints since `since`, oldest first. */
@@ -147,7 +154,10 @@ export class PrintStream {
       for (const p of this.#recent) { if (p.t > memoryStart) break; kept.add(`${p.id}|${p.t}|${p.price}|${p.usd}`); }
       for (const p of this.#store.query(from, Math.min(to, memoryStart + 1), minUsd, limit)) if (!kept.has(`${p.id}|${p.t}|${p.price}|${p.usd}`)) out.push(p);
     }
-    for (const p of this.#recent) if (p.t >= from && p.t < to && p.usd >= minUsd) out.push(p);
+    // Memory is in time order (`ingest` keeps it so, `flush` cuts from the front), so the window is found by a binary search: walked whole
+    // at every question, a week asked a quarter of an hour at a time (the AI door's reads, 672 questions) walked 20,000 prints for each,
+    // 0.24 s on a recorder a few hours old instead of 9 ms (2026-12-04).
+    for (let i = firstAt(this.#recent, from); i < this.#recent.length && this.#recent[i]!.t < to; i++) if (this.#recent[i]!.usd >= minUsd) out.push(this.#recent[i]!);
     return largestPrints(out, limit);
   }
 

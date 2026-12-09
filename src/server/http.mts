@@ -973,9 +973,12 @@ export function attachStateStream({ req, res, state, quota, clients, bus, metric
   }
 }
 
+/** What `/api/health` says (the v2 data plane answers it with what it serves added: the page reads whether the door for AI apps is open). */
+export const healthBody = () => ({ ok: true, service: 'liquidity-mapper-fast-local', mode: process.env.ENABLE_LIVE_FEEDS === 'true' ? 'live-capable' : 'fixture', now: Date.now() });
+
 async function route(req: IncomingMessage, res: ServerResponse, state: RuntimeState, quota: QuotaLedger, clients: Set<ServerResponse>, bus: LocalEventBus<ServerStreamFrame>, history: HistoryStore, services: RouteServices = {}) {
   const url = new URL(req.url ?? '/', 'http://localhost');
-  if (req.method === 'GET' && url.pathname === '/api/health') return json(res, { ok: true, service: 'liquidity-mapper-fast-local', mode: process.env.ENABLE_LIVE_FEEDS === 'true' ? 'live-capable' : 'fixture', now: Date.now() });
+  if (req.method === 'GET' && url.pathname === '/api/health') return json(res, healthBody());
   if (req.method === 'GET' && url.pathname === '/api/markets') return json(res, state.markets);
   if (req.method === 'GET' && url.pathname === '/api/venues') return json(res, state.venueRegistry ?? venueRegistrySnapshot());
   if (req.method === 'GET' && url.pathname === '/api/orderbooks/venues') {
