@@ -1019,9 +1019,9 @@ const marketOrders: Scene = {
         // Under the bar's end once it has risen clear of the "Sold" words' row (a long language's words would run into them), kept between the
         // sold bar and the card's column.
         g.save(); g.globalAlpha = smooth((shrink - 0.5) / 0.5);
-        const words = tg('Net sold {amount}', { amount: '$60K' }), size = fitSize(g, words, cols - 4 - b2, 11, 600);
+        const words = tg('Net sold {amount}', { amount: '$60K' }), left = b2 + bw + 4, size = fitSize(g, words, cols - 4 - left, 11, 600);
         font(g, size, 600);
-        const half = g.measureText(words).width / 2, cx = Math.max(b2 + half, Math.min(bn + (bw + 4) / 2, cols - 4 - half));
+        const half = g.measureText(words).width / 2, cx = Math.max(left + half, Math.min(bn + (bw + 4) / 2, cols - 4 - half));
         note(g, words, cx, zero + 1 + hs + 12, th, 'center', th.ask, size, 600);
         g.restore();
       }

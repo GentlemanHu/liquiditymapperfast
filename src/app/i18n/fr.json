@@ -4419,5 +4419,6 @@
  "Highlights: the usual range is still being learned (7 days needed).": "Mises en évidence : la plage habituelle est encore en apprentissage (7 jours nécessaires).",
  "1 min": "1 min",
  "Trader groups · position change between snapshots": "Groupes de traders · variation de position entre instantanés",
- "24 h to {time}": "24 h jusqu’à {time}"
+ "24 h to {time}": "24 h jusqu’à {time}",
+ "All 8 needs more height: drag the pane's top edge up.": "Les 8 demandent plus de hauteur : faites glisser le bord supérieur du panneau vers le haut."
 }

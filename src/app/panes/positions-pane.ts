@@ -40,9 +40,12 @@ function titleOf(group: PositionsGroup): string {
 }
 const two = (n: number): string => String(n).padStart(2, '0');
 const utcClock = (t: number): string => { const d = new Date(t); return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
-/** Market orders' lanes shorter than this (four in the pane's first 90 px are 21 px) leave no room on the axis for the scale's two words beside a
- * lane's live figure: the scale is then said in the header, and every lane keeps its live figure on the axis. */
-const SHORT_LANE_PX = 30;
+/** Market orders' lanes shorter than this (four in the pane's first 90 px are 15 px) leave no room on the axis for the scale's two words beside the
+ * first lane's live figure: the scale is then said in the header, and every lane keeps its live figure on the axis. */
+const SHORT_LANE_PX = 44;
+/** The least height of a lane All 8 draws: where its nine lanes would be shorter (the pane's first 90 px gives each about 6 px), the four lanes stay
+ * and the header says how to make room. */
+const ALL8_MIN_LANE_PX = 11;
 
 /**
  * The +PnL positions' pane (under the tiers; owner's go-ahead, 2026-12-02), under the map on its time axis: for each 6-hour UTC block, a pair
@@ -463,7 +466,9 @@ export class PositionsPane extends TimePane {
     const from = Math.floor((v.t0 - lookback) / step) * step, to = Math.ceil(v.t1 / step) * step;
     const slots = this.#slots.get({ historyVersion: lf.historyVersion, tailVersion: lf.tailVersion, tailChangedFrom: lf.tailChangedFrom, step, replayAt, from, to }, () => lf.dataView());
     if (this.#makers.version !== lf.version) this.#makers = { version: lf.version, seen: makersSeen(this.#slots.rows) };
-    const lanes = flowLanes(prefs.all8, prefs.groupsSplit, this.#makers.seen), hidden = new Set(prefs.hiddenLanes);
+    const eight = prefs.all8 ? flowLanes(true, prefs.groupsSplit, this.#makers.seen) : null;
+    const cramped = eight !== null && (h - 5) / eight.length < ALL8_MIN_LANE_PX;
+    const lanes = eight && !cramped ? eight : flowLanes(false, prefs.groupsSplit, this.#makers.seen), hidden = new Set(prefs.hiddenLanes);
     if (this.#solo !== null && !lanes.some(l => l.id === this.#solo)) this.#solo = null; // a band shown alone under one split is not under the other
     const split = flowTableSplit(prefs.all8, prefs.groupsSplit);
     const since = lf.since, edge = flowEdge(lf.newestEnd, lf.tailAt, now, replayAt);
@@ -627,9 +632,10 @@ export class PositionsPane extends TimePane {
     }
     ctx.restore();
     // Older bars still on their way: said, since the time they cover is left empty until they land.
-    const seenFrom = since === null ? v.t0 : Math.max(v.t0, since), seenTo = Math.min(v.t1, edge);
+    // Up to the tail's own time: past it nothing is known yet, and a refresh of today's file would flash the word.
+    const seenFrom = since === null ? v.t0 : Math.max(v.t0, since), seenTo = Math.min(v.t1, edge, lf.tailAt ?? edge);
     const reading = lf.readingHistory && seenTo > seenFrom && !lf.knows(seenFrom, seenTo, step);
-    setText(this.#flowNote, [reading ? t('Loading…') : '', short ? `${t('Scale')} ±${amount(scale)}` : '', caption ? `${t('Live')}: ${caption}` : '',
+    setText(this.#flowNote, [cramped ? t('All 8 needs more height: drag the pane\'s top edge up.') : '', reading ? t('Loading…') : '', short ? `${t('Scale')} ±${amount(scale)}` : '', caption ? `${t('Live')}: ${caption}` : '',
       trouble || (learning ? t('Highlights: the usual range is still being learned (7 days needed).') : '')].filter(Boolean).join(' · '));
 
     this.#layLanes(lanes, boxes, hidden);
@@ -670,7 +676,7 @@ export class PositionsPane extends TimePane {
       const f = figs[i], lane = lanes[i]!;
       if (!f || hidden.has(lane.id)) return;
       const each = b.y1 - b.y0;
-      if (axis && (short ? each < 11 : i === 0 ? each < 44 : each < 22)) return; // else the scale's words share the first lane's place on the axis
+      if (axis && each < (short ? 11 : 22)) return; // lanes not short have room for the first lane's figure beside the scale's words
       drawn = true;
       const ink = (v: number): string => v > 0 ? tableInk(p.bid, p) : v < 0 ? tableInk(p.ask, p) : p.muted;
       const dim = this.#solo !== null && this.#solo !== lane.id ? 0.35 : lane.muted ? 0.75 : 1;

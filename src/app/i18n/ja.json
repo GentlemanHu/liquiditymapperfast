@@ -4151,5 +4151,6 @@
  "Highlights: the usual range is still being learned (7 days needed).": "ハイライト：通常の範囲をまだ学習中です（7日必要）。",
  "1 min": "1分",
  "Trader groups · position change between snapshots": "トレーダーグループ · スナップショット間のポジション変化",
- "24 h to {time}": "{time} までの 24 時間"
+ "24 h to {time}": "{time} までの 24 時間",
+ "All 8 needs more height: drag the pane's top edge up.": "全8の表示には高さが足りません。パネルの上端を上へドラッグしてください。"
 }
