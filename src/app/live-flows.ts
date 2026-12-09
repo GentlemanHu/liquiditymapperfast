@@ -1,26 +1,19 @@
 /**
  * Live flows ("Market orders by group", CONTRACT-live-flows.md): what each HyperTracker group of wallets buys and sells at market on
- * Hyperliquid (BTC), minute by minute. Pure strict parsing, deduplicated minute/hour merging, per-candle bucketing with incremental tail
- * caching, table/card/Range formatting, and the zero-DOM `LiveFlows` reader class.
+ * Hyperliquid (BTC), minute by minute. Pure strict parsing, deduplicated minute/hour merging, the table's cells, and the zero-DOM `LiveFlows`
+ * reader class. The lanes the Positions pane draws from these rows (bars, coverage, the live figure) are live-lanes.ts, their words
+ * live-lanes-words.ts.
  *
  * BTC only, Plus only (same gate, secret links and refusals as group-flows.ts), asked only while the Positions pane's Market orders view
  * is shown and visible. One request at a time, newest day first, at most 8 day files held.
  */
-import { PNL_BANDS, SIZE_BANDS, hlName } from './hl-sides.ts';
-import { flowBandOrder, type FlowSplit } from './group-flows.ts';
+import { PNL_BANDS, SIZE_BANDS } from './hl-sides.ts';
+import type { FlowSplit } from './group-flows.ts';
 import { isRefusal, type LiqAnswer, type LiqFetch } from './liq-history.ts';
-import { clock, spanClock } from './format.ts';
-import { t, tn } from './i18n.ts';
-import type { InfoColor, InfoLine } from './infobox.ts';
 import type { Palette } from './theme.ts';
 import { tableInk, type TableCell } from './panes/pane-table.ts';
-import { anomalies, type HighlightOptions } from './anomaly.ts';
-import { BALANCED_RATIO } from './mirror.ts';
 import type { PositionsGroup } from './positions/model.ts';
-import type { RangeSelection } from './range/selection.ts';
-import type { RangeLine } from './range/stats.ts';
-import { durationText } from './range/oi-lines.ts';
-import { amount, figure, inCoins, signedAmount, signedFigure, unitName } from './units.ts';
+import { figure, inCoins, signedFigure } from './units.ts';
 
 /** `[longOpened, longClosed, shortOpened, shortClosed, buyUnknown, sellUnknown]` in whole USD (or coins when converted per row). */
 export type LiveCell = readonly [number, number, number, number, number, number];
@@ -39,7 +32,8 @@ export interface LiveFlowRow {
   makers: LiveCell | null;
 }
 
-export interface LiveFlowTail { at: number; since: number | null; rows: LiveFlowRow[] }
+/** The live tail: its moment, where recording began, the `asOf` of the HyperTracker snapshot whose labels are in force (null before one), the rows. */
+export interface LiveFlowTail { at: number; since: number | null; labels: number | null; rows: LiveFlowRow[] }
 export interface LiveFlowDay { day: string; dayStart: number; rows: LiveFlowRow[] }
 export interface LiveFlowRollup { rows: LiveFlowRow[] }
 
@@ -48,23 +42,7 @@ export type LiveFlowPick =
   | { kind: 'band'; split: FlowSplit; key: string; index: number }
   | { kind: 'other'; split: FlowSplit };
 
-/** One chart candle of market orders for the picked group. */
-export interface LiveFlowBar {
-  t: number;
-  coverMs: number;
-  coverShare: number;
-  partial: boolean;
-  usd: LiveCell;
-  coin: LiveCell;
-  bought: number;
-  sold: number;
-  net: number;
-  boughtCoin: number;
-  soldCoin: number;
-  netCoin: number;
-}
-
-/** One row of the Market orders table at a candle. */
+/** One row of the Market orders table at a bar. */
 export interface LiveFlowTableRow {
   name: string;
   pick: LiveFlowPick | null;
@@ -80,15 +58,16 @@ const MIN = 60_000;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 
-/** Refresh clocks, failure backoff, bounded day cache and short-candle cap. */
-export const LIVE_FLOW_TAIL_MS = 60_000;
+/** Refresh clocks, failure backoff and the bounded day cache. */
+export const LIVE_FLOW_TAIL_MS = 10_000;
 export const LIVE_FLOW_TODAY_MS = 5 * 60_000;
 export const LIVE_FLOW_ROLLUP_MS = 15 * 60_000;
 export const LIVE_FLOW_FAILED_MS = 60_000;
 export const LIVE_FLOW_RETRY_MIN_MS = 5_000;
 export const LIVE_FLOW_RETRY_MAX_MS = 10 * 60_000;
 export const LIVE_FLOW_DAYS_KEPT = 8;
-export const LIVE_FLOW_SHORT_MAX_DAYS = 3;
+/** The day files a phone reads for bars under an hour (a desktop: `LIVE_FLOW_DAYS_KEPT`). */
+export const LIVE_FLOW_PHONE_DAYS = 3;
 
 const CELL_NAMES = ['longOpened', 'longClosed', 'shortOpened', 'shortClosed', 'buyUnknown', 'sellUnknown'] as const;
 const PNL_IDS = PNL_BANDS.map(b => b.id);
@@ -195,9 +174,12 @@ export function readLiveFlowTail(raw: unknown): LiveFlowTail | null {
   if (!isNum(at) || at < 0) return null;
   const sinceVal = since === null ? null : isNum(since) && since >= 0 && since % MIN === 0 ? since : undefined;
   if (sinceVal === undefined) return null;
+  // `labels` came later: a tail without it (an older service) has none known.
+  const labels = file.labels === undefined || file.labels === null ? null : isNum(file.labels) && file.labels >= 0 ? file.labels : undefined;
+  if (labels === undefined) return null;
   const rows = parseRows(file.rows, MIN);
   if (!rows) return null;
-  return { at, since: sinceVal, rows };
+  return { at, since: sinceVal, labels, rows };
 }
 
 /** Strict parser for `live-flows/<YYYY-MM-DD>.json`. Any bad field or row refuses the whole file. */
@@ -327,242 +309,7 @@ export function mergeLiveRowsForTf(data: LiveFlowDataView, tfMs: number, replayA
   return out;
 }
 
-/** Sum rows falling in candle `[start, start + tfMs)` for `pick`. Coins convert each row's USD over its own price before summing. */
-export function buildLiveFlowBar(start: number, tfMs: number, rows: readonly LiveFlowRow[], pick: LiveFlowPick): LiveFlowBar | null {
-  let coverMs = 0;
-  let u0 = 0, u1 = 0, u2 = 0, u3 = 0, u4 = 0, u5 = 0;
-  let c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0;
-  for (const r of rows) {
-    coverMs += r.coverMs;
-    const cell = cellOfGroup(r, pick);
-    u0 += cell[0]; u1 += cell[1]; u2 += cell[2]; u3 += cell[3]; u4 += cell[4]; u5 += cell[5];
-    if (r.price > 0) {
-      const inv = 1 / r.price;
-      c0 += cell[0] * inv; c1 += cell[1] * inv; c2 += cell[2] * inv;
-      c3 += cell[3] * inv; c4 += cell[4] * inv; c5 += cell[5] * inv;
-    }
-  }
-  if (!(coverMs > 0)) return null;
-  const clampedCover = Math.min(tfMs, coverMs);
-  const usd: LiveCell = [u0, u1, u2, u3, u4, u5];
-  const coin: LiveCell = [c0, c1, c2, c3, c4, c5];
-  const bought = cellBought(usd), sold = cellSold(usd);
-  const boughtCoin = cellBought(coin), soldCoin = cellSold(coin);
-  return {
-    t: start,
-    coverMs: clampedCover,
-    coverShare: clampedCover / tfMs,
-    partial: clampedCover < tfMs,
-    usd,
-    coin,
-    bought,
-    sold,
-    net: bought - sold,
-    boughtCoin,
-    soldCoin,
-    netCoin: boughtCoin - soldCoin,
-  };
-}
-
-/** Group `rows` (already deduplicated for `tfMs`) into sorted candles in `[from, to)`. */
-export function buildLiveFlowBars(rows: readonly LiveFlowRow[], tfMs: number, pick: LiveFlowPick, from = -Infinity, to = Infinity): LiveFlowBar[] {
-  const buckets = new Map<number, LiveFlowRow[]>();
-  for (const r of rows) {
-    const start = Math.floor(r.t / tfMs) * tfMs;
-    if (start < from || start >= to) continue;
-    let list = buckets.get(start);
-    if (!list) { list = []; buckets.set(start, list); }
-    list.push(r);
-  }
-  const out: LiveFlowBar[] = [];
-  for (const start of [...buckets.keys()].sort((a, b) => a - b)) {
-    const bar = buildLiveFlowBar(start, tfMs, buckets.get(start)!, pick);
-    if (bar) out.push(bar);
-  }
-  return out;
-}
-
-/** Rows of `data` contributing to the single candle `[candleT, candleT + tfMs)`. */
-export function liveFlowRowsAtCandle(data: LiveFlowDataView, candleT: number, tfMs: number, replayAt: number | null = null): LiveFlowRow[] {
-  const end = candleT + tfMs;
-  return mergeLiveRowsForTf(data, tfMs, replayAt).filter(r => r.t >= candleT && r.t < end);
-}
-
-/**
- * Per-candle bar cache keyed by `(historyVersion, tailVersion, pick, tfMs, aligned candle bounds, replayAt)`.
- * On a single tail tick (`tailVersion === prev + 1` with unchanged history), closed candles before `tailChangedFrom` keep their exact
- * object references and only the affected open candle(s) are rebuilt.
- */
-export interface LiveFlowCacheQuery {
-  historyVersion: number;
-  tailVersion: number;
-  tailChangedFrom: number;
-  pick: LiveFlowPick;
-  tfMs: number;
-  t0: number;
-  t1: number;
-  replayAt: number | null;
-}
-
-export class LiveFlowCandleCache {
-  #held: {
-    historyVersion: number;
-    tailVersion: number;
-    pickKey: string;
-    tfMs: number;
-    from: number;
-    to: number;
-    replayAt: number | null;
-    bars: LiveFlowBar[];
-  } | null = null;
-  #lastRebuilt = 0;
-
-  /** Number of candles rebuilt on the most recent `get` call (0 on a cache hit, 1 on a typical live tail tick). */
-  get lastRebuilt(): number { return this.#lastRebuilt; }
-
-  clear(): void { this.#held = null; this.#lastRebuilt = 0; }
-
-  get(q: LiveFlowCacheQuery, data: LiveFlowDataView): readonly LiveFlowBar[] {
-    const pk = liveFlowPickKey(q.pick);
-    const from = Math.floor(q.t0 / q.tfMs) * q.tfMs;
-    const to = Math.ceil(q.t1 / q.tfMs) * q.tfMs;
-    const held = this.#held;
-    const sameFrame = held !== null
-      && held.historyVersion === q.historyVersion
-      && held.pickKey === pk
-      && held.tfMs === q.tfMs
-      && held.from === from
-      && held.to === to
-      && held.replayAt === q.replayAt;
-
-    if (sameFrame && held.tailVersion === q.tailVersion) {
-      this.#lastRebuilt = 0;
-      return held.bars;
-    }
-
-    if (sameFrame && q.replayAt === null && q.tailVersion === held.tailVersion + 1) {
-      if (!Number.isFinite(q.tailChangedFrom)) {
-        held.tailVersion = q.tailVersion;
-        this.#lastRebuilt = 0;
-        return held.bars;
-      }
-      const rebuildFrom = Math.max(from, Math.floor(q.tailChangedFrom / q.tfMs) * q.tfMs);
-      if (rebuildFrom >= to) {
-        held.tailVersion = q.tailVersion;
-        this.#lastRebuilt = 0;
-        return held.bars;
-      }
-      const kept = held.bars.filter(b => b.t < rebuildFrom);
-      const rows = mergeLiveRowsForTf(data, q.tfMs, null);
-      const fresh = buildLiveFlowBars(rows, q.tfMs, q.pick, rebuildFrom, to);
-      const bars = kept.concat(fresh);
-      this.#held = { ...held, tailVersion: q.tailVersion, bars };
-      this.#lastRebuilt = fresh.length;
-      return bars;
-    }
-
-    const rows = mergeLiveRowsForTf(data, q.tfMs, q.replayAt);
-    const bars = buildLiveFlowBars(rows, q.tfMs, q.pick, from, to);
-    this.#held = { historyVersion: q.historyVersion, tailVersion: q.tailVersion, pickKey: pk, tfMs: q.tfMs, from, to, replayAt: q.replayAt, bars };
-    this.#lastRebuilt = bars.length;
-    return bars;
-  }
-}
-
-/* ----------------------------------------------------- words, table, card -- */
-
-/** Group display name: `+PnL`, `−PnL`, `Everyone`, a HyperTracker band name, or `No group`. */
-export function liveFlowGroupName(pick: LiveFlowPick): string {
-  if (pick.kind === 'preset') {
-    return pick.group === 'profitable' ? t('+PnL') : pick.group === 'losing' ? t('−PnL') : t('Everyone');
-  }
-  if (pick.kind === 'band') return hlName(pick.key);
-  return t('No group');
-}
-
-/** Pane header title in Market orders view, naming the picked group when one is chosen. */
-export function liveFlowTitle(pick: LiveFlowPick): string {
-  if (pick.kind === 'preset') {
-    return pick.group === 'profitable'
-      ? t('+PnL traders\' market orders')
-      : pick.group === 'losing'
-        ? t('−PnL traders\' market orders')
-        : t('Everyone\'s market orders');
-  }
-  if (pick.kind === 'band') return t('{group}: market orders', { group: hlName(pick.key) });
-  return t('No group: market orders');
-}
-
-/**
- * The candles whose net stands out from the ones before them (the page's Highlights rule, on sizes whatever the side): the only ones drawn in
- * the sides' colours. A candle recorded in part is no baseline for another, and is itself judged on what it holds so far.
- */
-export function unusualFlow(bars: readonly LiveFlowBar[], value: (b: LiveFlowBar) => number, opts: Pick<HighlightOptions, 'length' | 'mult'>): Set<number> {
-  const { threshold } = anomalies(bars.map(b => b.partial ? NaN : Math.abs(value(b))), opts);
-  return new Set(bars.filter((b, i) => Math.abs(value(b)) > threshold[i]!).map(b => b.t));
-}
-
-/** The pane's one sentence: what the group did on balance in the candle read. */
-export function liveFlowHeadline(bar: LiveFlowBar, pick: LiveFlowPick, unusual: boolean, coins = inCoins()): string {
-  const group = liveFlowGroupName(pick);
-  const bought = coins ? bar.boughtCoin : bar.bought, sold = coins ? bar.soldCoin : bar.sold, net = Math.abs(bought - sold);
-  const lean = flowLean(bar);
-  const said = lean > 0 ? t('{group}: {amount} more bought than sold', { group, amount: amount(net) })
-    : lean < 0 ? t('{group}: {amount} more sold than bought', { group, amount: amount(net) })
-      : t('{group}: bought and sold about even', { group });
-  return unusual && lean !== 0 ? `${said} · ${t('unusually large')}` : said;
-}
-
-/** Which side led a candle: 1 bought, -1 sold, 0 about even. */
-export function flowLean(bar: Pick<LiveFlowBar, 'bought' | 'sold'>): -1 | 0 | 1 {
-  const hi = Math.max(bar.bought, bar.sold), lo = Math.min(bar.bought, bar.sold);
-  return hi === 0 || hi < lo * BALANCED_RATIO ? 0 : bar.bought > bar.sold ? 1 : -1;
-}
-
-/** Whole-percent share recorded for a partial candle (1..99, never 0% or 100% when partially covered). */
-export function recordedPct(share: number): number {
-  return Math.max(1, Math.min(99, Math.round(share * 100)));
-}
-
-/** Two-sided colour for an InfoLine value: buy colour positive, sell colour negative, plain text on a tie. */
-export const liveFlowInfoColor = (value: number): InfoColor => value > 0 ? 'below' : value < 0 ? 'above' : 'text';
-
-/**
- * The table rows for one candle: the 8 bands of `split` in the Groups panel's order plus "No group", capped to `cap` with the remainder
- * summed into the last row so the returned rows always add up to Everyone.
- */
-export function liveFlowTableRows(candleRows: readonly LiveFlowRow[], split: FlowSplit, cap: number): LiveFlowTableRow[] {
-  if (cap < 1) return [];
-  const order = flowBandOrder(split);
-  const picks: { name: string; pick: LiveFlowPick }[] = [
-    ...order.map(b => ({ name: hlName(b.key), pick: { kind: 'band', split, key: b.key, index: b.index } as LiveFlowPick })),
-    { name: t('No group'), pick: { kind: 'other', split } },
-  ];
-  const full: LiveFlowTableRow[] = picks.map(({ name, pick }) => {
-    let bought = 0, sold = 0, boughtCoin = 0, soldCoin = 0;
-    for (const r of candleRows) {
-      const c = cellOfGroup(r, pick);
-      const b = cellBought(c), s = cellSold(c);
-      bought += b; sold += s;
-      if (r.price > 0) { boughtCoin += b / r.price; soldCoin += s / r.price; }
-    }
-    return { name, pick, bought, sold, net: bought - sold, boughtCoin, soldCoin, netCoin: boughtCoin - soldCoin };
-  });
-  if (full.length <= cap) return full;
-  const shown = full.slice(0, cap - 1), rest = full.slice(cap - 1);
-  let bought = 0, sold = 0, boughtCoin = 0, soldCoin = 0;
-  for (const r of rest) { bought += r.bought; sold += r.sold; boughtCoin += r.boughtCoin; soldCoin += r.soldCoin; }
-  return [...shown, {
-    name: tn(rest.length, '{n} other', '{n} others'),
-    pick: null,
-    bought,
-    sold,
-    net: bought - sold,
-    boughtCoin,
-    soldCoin,
-    netCoin: boughtCoin - soldCoin,
-  }];
-}
+/* ------------------------------------------------------------- the table -- */
 
 /** Format `LiveFlowTableRow`s into `PaneTable` cells: Name, Bought (buy colour), Sold (sell colour), Net (sign colour, neutral on tie). */
 export function liveFlowTableCells(rows: readonly LiveFlowTableRow[], p: Pick<Palette, 'bid' | 'ask' | 'text' | 'muted'>, coins = inCoins()): TableCell[][] {
@@ -580,210 +327,6 @@ export function liveFlowTableCells(rows: readonly LiveFlowTableRow[], p: Pick<Pa
   });
 }
 
-/** Table foot for a candle: time, units, and the share recorded when not all. */
-export function liveFlowTableFoot(bar: Pick<LiveFlowBar, 't' | 'partial' | 'coverShare'>, hovered: boolean): string {
-  const when = hovered ? clock(bar.t, true) : `${t('newest')} ${clock(bar.t)}`;
-  const unit = unitName();
-  return bar.partial ? `${when} · ${unit} · ${t('{share}% recorded', { share: recordedPct(bar.coverShare) })}` : `${when} · ${unit}`;
-}
-
-function unknownText(bu: number, su: number): string {
-  if (bu > 0 && su > 0) return t('{bought} bought · {sold} sold', { bought: amount(bu), sold: amount(su) });
-  if (bu > 0) return t('{bought} bought', { bought: amount(bu) });
-  return t('{sold} sold', { sold: amount(su) });
-}
-
-function cellValues(bar: LiveFlowBar, coins: boolean): { bought: number; sold: number; net: number; lo: number; lc: number; so: number; sc: number; bu: number; su: number } {
-  const c = coins ? bar.coin : bar.usd;
-  return {
-    bought: coins ? bar.boughtCoin : bar.bought,
-    sold: coins ? bar.soldCoin : bar.sold,
-    net: coins ? bar.netCoin : bar.net,
-    lo: c[0], lc: c[1], so: c[2], sc: c[3], bu: c[4], su: c[5],
-  };
-}
-
-/**
- * Hover card lines for a candle when no table fits (or Table is off): group, time, Bought, Sold, Net, and the four estimated parts
- * (`≈ Opened longs / Closed shorts / Opened shorts / Closed longs`) plus `Not known` when non-zero.
- */
-export function liveFlowCardLines(bar: LiveFlowBar, pick: LiveFlowPick, tfName: string, coins = inCoins()): InfoLine[] {
-  const v = cellValues(bar, coins);
-  const lines: InfoLine[] = [
-    { text: liveFlowGroupName(pick), bold: true },
-    { label: t('Candle'), text: tfName ? `${clock(bar.t, true)} · ${tfName}` : clock(bar.t, true) },
-  ];
-  if (bar.partial) lines.push({ label: t('Recorded'), text: t('{share}% of the candle', { share: recordedPct(bar.coverShare) }), color: 'muted' });
-  lines.push(
-    { label: t('Bought'), text: amount(v.bought), color: v.bought > 0 ? 'below' : 'text', rule: true },
-    { label: t('Sold'), text: amount(v.sold), color: v.sold > 0 ? 'above' : 'text' },
-    { label: t('Net'), text: signedAmount(v.net), color: liveFlowInfoColor(v.net), bold: true },
-    { label: t('≈ Opened longs'), text: amount(v.lo), color: v.lo > 0 ? 'below' : 'muted', rule: true },
-    { label: t('≈ Closed shorts'), text: amount(v.sc), color: v.sc > 0 ? 'below' : 'muted' },
-    { label: t('≈ Opened shorts'), text: amount(v.so), color: v.so > 0 ? 'above' : 'muted' },
-    { label: t('≈ Closed longs'), text: amount(v.lc), color: v.lc > 0 ? 'above' : 'muted' },
-  );
-  if (v.bu > 0 || v.su > 0) lines.push({ label: t('Not known'), text: unknownText(v.bu, v.su), color: 'muted' });
-  return lines;
-}
-
-/**
- * Lines drawn under the table's rows for the group shown, plus progressively shorter fallbacks for short panes (`briefs`).
- * In tall panes every line appears; in short panes the concise brief still appears and the full card shows on hover.
- */
-export function liveFlowTableSummary(bar: LiveFlowBar | null, pick: LiveFlowPick, coins = inCoins()): { lines: InfoLine[]; briefs: InfoLine[][] } {
-  if (!bar) return { lines: [], briefs: [] };
-  const v = cellValues(bar, coins);
-  const name = liveFlowGroupName(pick);
-  const netTone = liveFlowInfoColor(v.net);
-  const head: InfoLine = { text: name, bold: true };
-  const boughtLine: InfoLine = { label: t('Bought'), text: amount(v.bought), color: v.bought > 0 ? 'below' : 'text' };
-  const soldLine: InfoLine = { label: t('Sold'), text: amount(v.sold), color: v.sold > 0 ? 'above' : 'text' };
-  const netLine: InfoLine = { label: t('Net'), text: signedAmount(v.net), color: netTone, bold: true };
-  const parts: InfoLine[] = [
-    { label: t('≈ Opened longs'), text: amount(v.lo), color: v.lo > 0 ? 'below' : 'muted', rule: true },
-    { label: t('≈ Closed shorts'), text: amount(v.sc), color: v.sc > 0 ? 'below' : 'muted' },
-    { label: t('≈ Opened shorts'), text: amount(v.so), color: v.so > 0 ? 'above' : 'muted' },
-    { label: t('≈ Closed longs'), text: amount(v.lc), color: v.lc > 0 ? 'above' : 'muted' },
-  ];
-  const unk: InfoLine[] = v.bu > 0 || v.su > 0 ? [{ label: t('Not known'), text: unknownText(v.bu, v.su), color: 'muted' }] : [];
-  const lines: InfoLine[] = [head, boughtLine, soldLine, netLine, ...parts, ...unk];
-  const compactNet: InfoLine = { label: name, text: signedAmount(v.net), color: netTone, bold: true };
-  const compactSplit: InfoLine = { label: t('Bought / sold'), text: `${amount(v.bought)} / ${amount(v.sold)}` };
-  const briefs: InfoLine[][] = [
-    [compactNet, compactSplit, ...parts, ...unk],
-    [compactNet, compactSplit],
-    [compactNet],
-  ];
-  return { lines, briefs };
-}
-
-/* ----------------------------------------------------------- Range tool -- */
-
-export interface LiveFlowRangeHeld {
-  key: string;
-  pick: LiveFlowPick;
-  tfMs: number;
-  tfName: string;
-  bars: readonly LiveFlowBar[];
-  since: number | null;
-  replayAt: number | null;
-  capped: boolean;
-}
-
-export interface LiveFlowStretch {
-  t0: number;
-  t1: number;
-  bars: number;
-  expectedBars: number;
-  coverMs: number;
-  expectedMs: number;
-  coverShare: number;
-  usd: LiveCell;
-  coin: LiveCell;
-  bought: number;
-  sold: number;
-  net: number;
-  boughtCoin: number;
-  soldCoin: number;
-  netCoin: number;
-}
-
-/** Sum the drawn bars starting inside `sel` (cut at `replayAt` during a replay). */
-export function liveFlowStretch(held: Pick<LiveFlowRangeHeld, 'bars' | 'tfMs' | 'replayAt'>, sel: Pick<RangeSelection, 't0' | 't1'>): LiveFlowStretch {
-  const end = held.replayAt !== null ? Math.min(sel.t1, held.replayAt) : sel.t1;
-  const tf = held.tfMs;
-  const firstSlot = Math.ceil(sel.t0 / tf) * tf;
-  const expectedBars = end > firstSlot ? Math.ceil((end - firstSlot) / tf) : 0;
-  let bars = 0, coverMs = 0;
-  let u0 = 0, u1 = 0, u2 = 0, u3 = 0, u4 = 0, u5 = 0;
-  let c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0;
-  for (const b of held.bars) {
-    if (b.t < sel.t0 || b.t >= end) continue;
-    bars++;
-    coverMs += b.coverMs;
-    u0 += b.usd[0]; u1 += b.usd[1]; u2 += b.usd[2]; u3 += b.usd[3]; u4 += b.usd[4]; u5 += b.usd[5];
-    c0 += b.coin[0]; c1 += b.coin[1]; c2 += b.coin[2]; c3 += b.coin[3]; c4 += b.coin[4]; c5 += b.coin[5];
-  }
-  const expectedMs = expectedBars > 0 ? expectedBars * tf : Math.max(0, end - sel.t0);
-  const clampedCover = Math.min(expectedMs, coverMs);
-  const usd: LiveCell = [u0, u1, u2, u3, u4, u5];
-  const coin: LiveCell = [c0, c1, c2, c3, c4, c5];
-  const bought = cellBought(usd), sold = cellSold(usd);
-  const boughtCoin = cellBought(coin), soldCoin = cellSold(coin);
-  return {
-    t0: sel.t0,
-    t1: end,
-    bars,
-    expectedBars: Math.max(bars, expectedBars),
-    coverMs: clampedCover,
-    expectedMs,
-    coverShare: expectedMs > 0 ? clampedCover / expectedMs : 0,
-    usd,
-    coin,
-    bought,
-    sold,
-    net: bought - sold,
-    boughtCoin,
-    soldCoin,
-    netCoin: boughtCoin - soldCoin,
-  };
-}
-
-/** Range tool lines for a selection made in the Positions pane while in Market orders view. */
-export function liveFlowRangeLines(sel: RangeSelection, held: LiveFlowRangeHeld | null, shown: boolean, coins = inCoins()): RangeLine[] {
-  const span = spanClock(sel.t0, sel.t1);
-  if (!held) {
-    return [
-      { key: 'lf-title', kind: 'title', cells: [span] },
-      { key: 'lf-none', kind: 'note', tone: 'muted', cells: [t('No market-order data is held for this selection yet.')] },
-    ];
-  }
-  const s = liveFlowStretch(held, sel);
-  const dur = durationText(Math.max(0, s.t1 - s.t0));
-  const count = s.expectedBars > 0 ? ` · ${tn(s.expectedBars, '{n} candle of {tf}', '{n} candles of {tf}', { tf: held.tfName })}` : '';
-  const lines: RangeLine[] = [{ key: 'lf-title', kind: 'title', cells: [`${span} · ${dur}${count}`] }];
-  if (!shown) lines.push({ key: 'lf-hidden', kind: 'note', tone: 'muted', cells: [t('The pane is hidden: these are the candles it last held.')] });
-  if (sel.p0 !== null && sel.p1 !== null) lines.push({ key: 'lf-prices', kind: 'note', tone: 'muted', cells: [t('Market orders use all prices.')] });
-  lines.push({ key: 'lf-head', kind: 'heading', cells: [liveFlowTitle(held.pick)] });
-  if (!(s.coverMs > 0)) {
-    lines.push({ key: 'lf-empty', kind: 'note', tone: 'muted', cells: [t('Nothing recorded in this range.')] });
-    return lines;
-  }
-  const c = coins ? s.coin : s.usd;
-  const bought = coins ? s.boughtCoin : s.bought;
-  const sold = coins ? s.soldCoin : s.sold;
-  const net = coins ? s.netCoin : s.net;
-  const total = bought + sold;
-  if (total > 0) {
-    lines.push({
-      key: 'lf-split',
-      kind: 'split',
-      share: bought / total,
-      cells: [t('Bought {value}', { value: amount(bought) }), t('Sold {value}', { value: amount(sold) })],
-    });
-  }
-  lines.push(
-    { key: 'lf-bought', kind: 'stat', ...(bought > 0 ? { tone: 'buy' as const } : {}), cells: [t('Bought'), amount(bought)] },
-    { key: 'lf-sold', kind: 'stat', ...(sold > 0 ? { tone: 'sell' as const } : {}), cells: [t('Sold'), amount(sold)] },
-    { key: 'lf-net', kind: 'stat', ...(net > 0 ? { tone: 'buy' as const } : net < 0 ? { tone: 'sell' as const } : {}), cells: [t('Net'), signedAmount(net)] },
-    { key: 'lf-parts-h', kind: 'heading', cells: [t('Estimated opened and closed')] },
-    { key: 'lf-lo', kind: 'stat', ...(c[0] > 0 ? { tone: 'buy' as const } : { tone: 'muted' as const }), cells: [t('≈ Opened longs'), amount(c[0])] },
-    { key: 'lf-sc', kind: 'stat', ...(c[3] > 0 ? { tone: 'buy' as const } : { tone: 'muted' as const }), cells: [t('≈ Closed shorts'), amount(c[3])] },
-    { key: 'lf-so', kind: 'stat', ...(c[2] > 0 ? { tone: 'sell' as const } : { tone: 'muted' as const }), cells: [t('≈ Opened shorts'), amount(c[2])] },
-    { key: 'lf-lc', kind: 'stat', ...(c[1] > 0 ? { tone: 'sell' as const } : { tone: 'muted' as const }), cells: [t('≈ Closed longs'), amount(c[1])] },
-  );
-  if (c[4] > 0 || c[5] > 0) {
-    lines.push({ key: 'lf-unk', kind: 'stat', tone: 'muted', cells: [t('Not known'), unknownText(c[4], c[5])] });
-  }
-  const coverLabel = s.coverMs >= s.expectedMs && s.expectedMs > 0 ? '100%' : `${recordedPct(s.coverShare)}%`;
-  lines.push({ key: 'lf-cover', kind: 'stat', tone: 'muted', cells: [t('Recorded'), coverLabel] });
-  if (held.capped) {
-    lines.push({ key: 'lf-capped', kind: 'note', tone: 'muted', cells: [t('Only the newest {n} days are loaded for candles shorter than an hour.', { n: LIVE_FLOW_SHORT_MAX_DAYS })] });
-  }
-  return lines;
-}
-
 /* ---------------------------------------------------------------- reader -- */
 
 export interface LiveFlowsEnsure {
@@ -798,6 +341,11 @@ export interface LiveFlowsEnsure {
   replayAt: number | null;
   /** Whether the Market orders view is currently shown (and pane visible). Nothing is asked when false. */
   active: boolean;
+  /**
+   * The most day files a view of bars under an hour reads, newest first (`LIVE_FLOW_DAYS_KEPT` by default, `LIVE_FLOW_PHONE_DAYS` on a phone).
+   * The pane's bar rule (live-lanes.ts `flowStep`) never asks bars under an hour of a wider view, so this only guards.
+   */
+  days?: number;
   /** Current coin ticker (`'BTC'`). Nothing is asked for other coins. */
   coin: string;
 }
@@ -814,6 +362,7 @@ interface HeldDay {
 interface HeldTail {
   at: number;
   since: number | null;
+  labels: number | null;
   rows: LiveFlowRow[];
   fetchedAt: number;
   nextAt: number;
@@ -894,7 +443,6 @@ export class LiveFlows {
   #historyVersion = 0;
   #tailVersion = 0;
   #tailChangedFrom = Infinity;
-  #capped = false;
   readonly #listeners = new Set<() => void>();
 
   constructor(
@@ -913,8 +461,22 @@ export class LiveFlows {
   get featureOff(): boolean { return this.#featureOff; }
   /** Earliest recorded minute reported by the tail, or null before the first tail arrives. */
   get since(): number | null { return this.#since; }
-  /** True when the current short-candle view spans more than 3 days and only the newest 3 days are requested. */
-  get capped(): boolean { return this.#capped; }
+  /** The live tail's moment (ms), or null before a tail is read. */
+  get tailAt(): number | null { const at = this.#tail?.at; return at ? at : null; }
+  /** The live tail's minute rows (the newest 30 minutes), empty before a tail is read. */
+  get tailRows(): readonly LiveFlowRow[] { return this.#tail?.rows ?? []; }
+  /** The `asOf` of the HyperTracker snapshot whose labels the tail's rows use, or null (before one, or an older service). */
+  get labels(): number | null { return this.#tail?.labels ?? null; }
+  /** The end of the newest row held (a minute's or an hour's), or null when nothing is held. */
+  get newestEnd(): number | null {
+    let end = -Infinity;
+    const tail = this.#tail?.rows, last = tail?.[tail.length - 1];
+    if (last) end = Math.max(end, last.t + MIN);
+    for (const d of this.#days.values()) { const r = d.rows[d.rows.length - 1]; if (r) end = Math.max(end, r.t + MIN); }
+    const roll = this.#rollup?.rows, h = roll?.[roll.length - 1];
+    if (h) end = Math.max(end, h.t + HOUR);
+    return Number.isFinite(end) ? end : null;
+  }
   /** True when a request is currently in flight. */
   get loading(): boolean { return this.#inFlight !== null; }
   /** Number of day files currently held in cache (bounded to `LIVE_FLOW_DAYS_KEPT`). */
@@ -984,8 +546,6 @@ export class LiveFlows {
     this.#want = opts;
     if (changed) this.#onChange = changed;
     if (opts.t1 > opts.t0) this.#lastCentre = (opts.t0 + opts.t1) / 2;
-    const useHours = opts.tfMs >= HOUR;
-    this.#capped = !useHours && opts.t1 - opts.t0 > LIVE_FLOW_SHORT_MAX_DAYS * DAY;
     this.#pump();
   }
 
@@ -1038,10 +598,11 @@ export class LiveFlows {
       return null;
     }
 
-    // 3. Short candles (< 1 h): days in view, newest first; views wider than 3 days read only the newest 3 days.
+    // 3. Short candles (< 1 h): days in view, newest first, at most `days` of them (the bar rule keeps a view of short bars within them).
     const effectiveEnd = Math.min(opts.t1, opts.replayAt ?? now);
     if (effectiveEnd <= opts.t0) return null;
-    const askStart = this.#capped ? Math.max(opts.t0, effectiveEnd - LIVE_FLOW_SHORT_MAX_DAYS * DAY) : opts.t0;
+    const days = Math.max(1, Math.min(LIVE_FLOW_DAYS_KEPT, Math.floor(opts.days ?? LIVE_FLOW_DAYS_KEPT)));
+    const askStart = Math.max(opts.t0, effectiveEnd - (days - 1) * DAY);
     const firstDay = Math.floor(askStart / DAY) * DAY;
     const lastDay = Math.min(today, Math.floor(Math.max(askStart, effectiveEnd - 1) / DAY) * DAY);
     for (let day = lastDay; day >= firstDay; day -= DAY) {
@@ -1136,6 +697,7 @@ export class LiveFlows {
       this.#tail = {
         at: parsed.at,
         since: parsed.since,
+        labels: parsed.labels,
         rows: parsed.rows,
         fetchedAt: now,
         nextAt: now + LIVE_FLOW_TAIL_MS,
@@ -1181,6 +743,7 @@ export class LiveFlows {
       this.#tail = {
         at: prev?.at ?? 0,
         since: prev?.since ?? null,
+        labels: prev?.labels ?? null,
         rows: prev?.rows ?? [],
         fetchedAt: now,
         nextAt: now + waitMs,

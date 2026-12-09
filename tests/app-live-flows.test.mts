@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_ROLLUP_MS, LIVE_FLOW_SHORT_MAX_DAYS, LIVE_FLOW_TAIL_MS, LIVE_FLOW_TODAY_MS,
-  LiveFlowCandleCache, LiveFlows, ZERO_CELL, buildLiveFlowBars, cellBought, cellNet, cellOfGroup, cellSold,
-  liveFlowCardLines, liveFlowInfoColor, liveFlowRangeLines, liveFlowStretch, liveFlowTableCells, liveFlowTableFoot,
-  liveFlowTableRows, liveFlowTableSummary, liveFlowTitle, liveFlowUrls, mergeLiveMinutes, mergeLiveRowsForTf,
+  LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_PHONE_DAYS, LIVE_FLOW_ROLLUP_MS, LIVE_FLOW_TAIL_MS, LIVE_FLOW_TODAY_MS,
+  LiveFlows, ZERO_CELL, cellBought, cellNet, cellOfGroup, cellSold,
+  liveFlowUrls, mergeLiveMinutes, mergeLiveRowsForTf,
   readLiveFlowDay, readLiveFlowRollup, readLiveFlowTail, utcDayName,
-  type LiveCell, type LiveFlowDataView, type LiveFlowPick, type LiveFlowRow, flowLean, liveFlowHeadline, unusualFlow, type LiveFlowBar,
+  type LiveCell, type LiveFlowDataView, type LiveFlowPick, type LiveFlowRow,
 } from '../src/app/live-flows.ts';
+import { FlowSlotCache, buildSlots, flowLanes, laneFigures, slotCover, type FlowSlot } from '../src/app/live-lanes.ts';
+import { laneCardLines, laneRangeLines, laneStretch, laneTableCells, laneTableFoot, laneTableRows, type LaneRangeHeld } from '../src/app/live-lanes-words.ts';
 import type { LiqAnswer } from '../src/app/liq-history.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
 import { paletteOf } from '../src/app/theme.ts';
@@ -31,6 +32,12 @@ const addCells = (list: readonly LiveCell[]): LiveCell => {
   return [u0, u1, u2, u3, u4, u5];
 };
 const eight = (fill?: (i: number) => LiveCell): LiveCell[] => Array.from({ length: 8 }, (_, i) => fill ? fill(i) : ZERO_CELL);
+/** The bars of `rows` at `ms` (from the first row's bar to the last's) and one group's figures in each, as the pane draws them. */
+const barsOf = (rows: readonly LiveFlowRow[], ms: number, pick: LiveFlowPick, coins = false): (FlowSlot & { bought: number; sold: number; net: number; share: number })[] => {
+  if (!rows.length) return [];
+  const from = Math.floor(rows[0]!.t / ms) * ms, to = Math.floor(rows[rows.length - 1]!.t / ms) * ms + ms;
+  return buildSlots(rows, ms, from, to).map(s => ({ ...s, ...laneFigures(s, { pick }, coins), share: s.coverMs / ms }));
+};
 
 function makeRow(t: number, o: Partial<{
   coverMs: number; price: number; pnl: LiveCell[]; pnlOther: LiveCell; size: LiveCell[]; sizeOther: LiveCell; makers: LiveCell | null; all: LiveCell;
@@ -190,15 +197,15 @@ test('no minute counted twice across day file, tail and 1h rollup', () => {
 
   const data: LiveFlowDataView = { dayRows: [...minsH11.slice(0, 55), ...minsH12.slice(0, 5)], tailRows: [...minsH11.slice(55), ...minsH12.slice(5)], tailAt: h12 + 10 * MIN, rollupRows: [rollupH10, rollupH11] };
   const merged = mergeLiveRowsForTf(data, HOUR, null);
-  const bars = buildLiveFlowBars(merged, HOUR, { kind: 'preset', group: 'all' });
+  const bars = barsOf(merged, HOUR, { kind: 'preset', group: 'all' });
   assert.equal(bars.length, 3);
   assert.equal(bars[0]!.t, h10); assert.equal(bars[0]!.bought, 1000); assert.equal(bars[0]!.coverMs, HOUR);
   assert.equal(bars[1]!.t, h11); assert.equal(bars[1]!.bought, 3000, 'minutes replace rollup for h11 without double counting'); assert.equal(bars[1]!.coverMs, HOUR);
-  assert.equal(bars[2]!.t, h12); assert.equal(bars[2]!.bought, 600); assert.equal(bars[2]!.coverMs, 10 * MIN); assert.equal(bars[2]!.partial, true);
+  assert.equal(bars[2]!.t, h12); assert.equal(bars[2]!.bought, 600); assert.equal(bars[2]!.coverMs, 10 * MIN);
 
   // If tail only overlaps the last 10 min of h11 while today's day file hasn't arrived yet, rollup (60 min) wins without double counting
   const partialOverlap: LiveFlowDataView = { dayRows: [], tailRows: [...minsH11.slice(50), ...minsH12], tailAt: h12 + 10 * MIN, rollupRows: [rollupH10, rollupH11] };
-  const barsPartial = buildLiveFlowBars(mergeLiveRowsForTf(partialOverlap, HOUR, null), HOUR, { kind: 'preset', group: 'all' });
+  const barsPartial = barsOf(mergeLiveRowsForTf(partialOverlap, HOUR, null), HOUR, { kind: 'preset', group: 'all' });
   assert.equal(barsPartial[1]!.bought, 2000, 'full rollup hour is not clobbered or double-counted by partial tail overlap');
   assert.equal(barsPartial[1]!.coverMs, HOUR);
 });
@@ -226,7 +233,7 @@ test('bars add up to the minutes across groups (+PnL, −PnL, Everyone, single b
     { kind: 'other', split: 'pnl' },
   ];
   for (const pick of picks) {
-    const [bar] = buildLiveFlowBars(rows, 5 * MIN, pick);
+    const [bar] = barsOf(rows, 5 * MIN, pick);
     assert.ok(bar);
     const sumBought = rows.reduce((s, r) => s + cellBought(cellOfGroup(r, pick)), 0);
     const sumSold = rows.reduce((s, r) => s + cellSold(cellOfGroup(r, pick)), 0);
@@ -236,50 +243,53 @@ test('bars add up to the minutes across groups (+PnL, −PnL, Everyone, single b
     assert.equal(bar.net, sumNet);
   }
   // Profitable + losing + other === Everyone
-  const [pos] = buildLiveFlowBars(rows, 5 * MIN, { kind: 'preset', group: 'profitable' });
-  const [neg] = buildLiveFlowBars(rows, 5 * MIN, { kind: 'preset', group: 'losing' });
-  const [oth] = buildLiveFlowBars(rows, 5 * MIN, { kind: 'other', split: 'pnl' });
-  const [all] = buildLiveFlowBars(rows, 5 * MIN, { kind: 'preset', group: 'all' });
+  const [pos] = barsOf(rows, 5 * MIN, { kind: 'preset', group: 'profitable' });
+  const [neg] = barsOf(rows, 5 * MIN, { kind: 'preset', group: 'losing' });
+  const [oth] = barsOf(rows, 5 * MIN, { kind: 'other', split: 'pnl' });
+  const [all] = barsOf(rows, 5 * MIN, { kind: 'preset', group: 'all' });
   assert.equal(pos!.bought + neg!.bought + oth!.bought, all!.bought);
   assert.equal(pos!.sold + neg!.sold + oth!.sold, all!.sold);
   assert.equal(pos!.net + neg!.net + oth!.net, all!.net);
 });
 
-test('partial candles are flagged hollow, complete candles solid, and zero-coverage slots are gaps', () => {
+test('a bar recorded in part is short, a bar with no rows is a gap, and the foot says how much was recorded', () => {
   const t0 = Date.UTC(2026, 11, 8, 12, 0, 0);
   const c0 = Array.from({ length: 5 }, (_, m) => makeRow(t0 + m * MIN, { coverMs: MIN, pnl: eight(i => i === 0 ? [100, 0, 0, 0, 0, 0] : ZERO_CELL) }));
-  // Candle 1: only 3 of 5 minutes recorded -> 60% partial
+  // Bar 1: only 3 of 5 minutes recorded -> 60 %
   const c1 = Array.from({ length: 3 }, (_, m) => makeRow(t0 + 5 * MIN + m * MIN, { coverMs: MIN, pnl: eight(i => i === 0 ? [100, 0, 0, 0, 0, 0] : ZERO_CELL) }));
-  // Candle 2: no rows -> gap
-  // Candle 3: 5 minutes, one with 30s outage -> 90% partial
+  // Bar 2: no rows -> gap. Bar 3: 5 minutes, one with a 30 s outage -> 90 %
   const c3 = Array.from({ length: 5 }, (_, m) => makeRow(t0 + 15 * MIN + m * MIN, { coverMs: m === 2 ? 30_000 : MIN, pnl: eight(i => i === 0 ? [100, 0, 0, 0, 0, 0] : ZERO_CELL) }));
 
-  const bars = buildLiveFlowBars([...c0, ...c1, ...c3], 5 * MIN, { kind: 'preset', group: 'all' });
-  assert.equal(bars.length, 3, 'gap candle produces no bar');
-  assert.equal(bars[0]!.t, t0); assert.equal(bars[0]!.partial, false); assert.equal(bars[0]!.coverShare, 1);
-  assert.equal(bars[1]!.t, t0 + 5 * MIN); assert.equal(bars[1]!.partial, true); assert.equal(bars[1]!.coverShare, 0.6);
-  assert.equal(bars[2]!.t, t0 + 15 * MIN); assert.equal(bars[2]!.partial, true); assert.equal(bars[2]!.coverShare, 0.9);
-  assert.match(liveFlowTableFoot(bars[1]!, true), /60% recorded/);
-  assert.doesNotMatch(liveFlowTableFoot(bars[0]!, true), /recorded/);
+  const bars = barsOf([...c0, ...c1, ...c3], 5 * MIN, { kind: 'preset', group: 'all' });
+  assert.deepEqual(bars.map(b => b.t), [t0, t0 + 5 * MIN, t0 + 15 * MIN], 'gap bar produces no slot');
+  assert.deepEqual(bars.map(b => b.share), [1, 0.6, 0.9]);
+  const since = t0 - DAY, edge = t0 + DAY;
+  const covers = bars.map(b => slotCover(b.t, 5 * MIN, b.coverMs, since, edge));
+  assert.deepEqual(covers.map(c => c.state), ['whole', 'short', 'short']);
+  assert.equal(slotCover(t0 + 10 * MIN, 5 * MIN, 0, since, edge).state, 'missing');
+  assert.match(laneTableFoot(bars[1]!, covers[1]!), /60% recorded/);
+  assert.doesNotMatch(laneTableFoot(bars[0]!, covers[0]!), /recorded/);
 });
 
 test('units: coins divide each row by its own price before summing, never total dollars over one price', () => {
   const t0 = Date.UTC(2026, 11, 8, 12, 0, 0);
   const r0 = makeRow(t0, { price: 100_000, pnl: eight(i => i === 0 ? [100_000, 0, 0, 0, 0, 0] : ZERO_CELL) }); // 1.0 BTC bought
   const r1 = makeRow(t0 + MIN, { price: 50_000, pnl: eight(i => i === 0 ? [100_000, 0, 0, 0, 0, 0] : ZERO_CELL) }); // 2.0 BTC bought
-  const [bar] = buildLiveFlowBars([r0, r1], 5 * MIN, { kind: 'preset', group: 'all' });
+  const [bar] = barsOf([r0, r1], 5 * MIN, { kind: 'preset', group: 'all' });
   assert.ok(bar);
   assert.equal(bar.bought, 200_000);
-  assert.ok(Math.abs(bar.boughtCoin - 3) < 1e-12, `expected 3 BTC, got ${bar.boughtCoin}`);
-  assert.ok(Math.abs(bar.netCoin - 3) < 1e-12);
+  const [coinBar] = barsOf([r0, r1], 5 * MIN, { kind: 'preset', group: 'all' }, true);
+  assert.ok(coinBar && Math.abs(coinBar.bought - 3) < 1e-12, `expected 3 BTC, got ${coinBar?.bought}`);
+  assert.ok(Math.abs(coinBar.net - 3) < 1e-12);
 
+  const lanes = flowLanes(false, 'pnl', false), cover = slotCover(bar.t, 5 * MIN, bar.coverMs, t0 - DAY, t0 + DAY);
   try {
     setUnits('usd');
-    const usdCard = liveFlowCardLines(bar, { kind: 'preset', group: 'all' }, '5m', false);
-    assert.equal(usdCard.find(l => l.label === 'Bought')?.text, '$200K');
+    const usdCard = laneCardLines({ slot: bar, lanes, hidden: new Set(), pointed: 2, cover, split: 'pnl', labels: null, coins: false });
+    assert.equal(usdCard.find(l => l.label === 'Everyone')?.text, '+$200K');
     setUnits('coin');
-    const coinCard = liveFlowCardLines(bar, { kind: 'preset', group: 'all' }, '5m', true);
-    assert.equal(coinCard.find(l => l.label === 'Bought')?.text, '3 BTC');
+    const coinCard = laneCardLines({ slot: bar, lanes, hidden: new Set(), pointed: 2, cover, split: 'pnl', labels: null, coins: true });
+    assert.equal(coinCard.find(l => l.label === 'Everyone')?.text, '+3 BTC');
   } finally {
     setUnits('usd');
   }
@@ -298,7 +308,7 @@ test('table rows add up to Everyone across both PnL and size splits, full and ca
 
   for (const split of ['pnl', 'size'] as const) {
     for (const cap of [9, 6, 3, 1]) {
-      const rows = liveFlowTableRows([row], split, cap);
+      const rows = laneTableRows(barsOf([row], MIN, { kind: 'preset', group: 'all' })[0]!, split, cap, 'Unlabelled');
       assert.equal(rows.length, Math.min(9, cap));
       const sumB = rows.reduce((s, r) => s + r.bought, 0);
       const sumS = rows.reduce((s, r) => s + r.sold, 0);
@@ -315,101 +325,87 @@ test('table rows add up to Everyone across both PnL and size splits, full and ca
   }
 });
 
-test('two-sided colours: positive buy, negative sell, tie neutral; no minus sign on named parts; not known shown only when non-zero', () => {
+test('two-sided colours: positive buy, negative sell, tie neutral; the sentence names no minus sign; what cannot be told apart said only when non-zero', () => {
   const t0 = Date.UTC(2026, 11, 8, 12, 0, 0);
   const p = paletteOf('dark');
-  assert.equal(liveFlowInfoColor(100), 'below');
-  assert.equal(liveFlowInfoColor(-100), 'above');
-  assert.equal(liveFlowInfoColor(0), 'text');
-
-  // Tie candle: bought === sold (1000 === 1000), zero unknown
+  const lanes = flowLanes(false, 'pnl', false);
+  const cardOf = (row: LiveFlowRow): ReturnType<typeof laneCardLines> => {
+    const slot = barsOf([row], MIN, { kind: 'preset', group: 'all' })[0]!;
+    return laneCardLines({ slot, lanes, hidden: new Set(), pointed: 2, cover: slotCover(slot.t, MIN, slot.coverMs, t0 - DAY, t0 + DAY), split: 'pnl', labels: null, coins: false });
+  };
+  setUnits('usd');
+  // Tie bar: bought === sold (1000 === 1000), nothing unknown
   const tieRow = makeRow(t0, { pnl: eight(i => i === 0 ? [600, 300, 700, 400, 0, 0] : ZERO_CELL) });
-  const [tieBar] = buildLiveFlowBars([tieRow], MIN, { kind: 'preset', group: 'all' });
-  assert.ok(tieBar);
-  assert.equal(tieBar.net, 0);
-  const tieCard = liveFlowCardLines(tieBar, { kind: 'preset', group: 'all' }, '1m', false);
-  assert.equal(tieCard.find(l => l.label === 'Net')?.color, 'text', 'tie has neither buy nor sell colour');
-  assert.equal(tieCard.find(l => l.label === 'Not known'), undefined, 'Not known omitted when zero');
-  // Four parts have no minus signs and carry buy/sell colours
-  const lo = tieCard.find(l => l.label === '≈ Opened longs')!;
-  const sc = tieCard.find(l => l.label === '≈ Closed shorts')!;
-  const so = tieCard.find(l => l.label === '≈ Opened shorts')!;
-  const lc = tieCard.find(l => l.label === '≈ Closed longs')!;
-  assert.equal(lo.color, 'below'); assert.equal(sc.color, 'below');
-  assert.equal(so.color, 'above'); assert.equal(lc.color, 'above');
-  for (const part of [lo, sc, so, lc]) assert.doesNotMatch(part.text, /[-−]/, 'no minus sign beside named opened/closed part');
+  const tieCard = cardOf(tieRow);
+  assert.equal(tieCard.find(l => l.label === 'Everyone')?.color, 'text', 'tie has neither buy nor sell colour');
+  const said = tieCard.filter(l => l.wrap).map(l => l.text).join(' ');
+  assert.match(said, /As much bought as sold/);
+  assert.doesNotMatch(said, /could not be told apart/, 'nothing unknown, nothing said');
+  assert.doesNotMatch(said, /[−]/, 'no minus sign beside named opened or closed parts');
+  const tCells = laneTableCells(laneTableRows(barsOf([tieRow], MIN, { kind: 'preset', group: 'all' })[0]!, 'pnl', 9, 'Unlabelled'), true, p, false);
+  assert.equal(tCells[0]![3]!.color, undefined, 'table Net tie cell has neither colour');
 
-  // Table net cell on tie has undefined (neutral) colour
-  const tRows = liveFlowTableRows([tieRow], 'pnl', 9);
-  const cells = liveFlowTableCells(tRows, p, false);
-  assert.equal(cells[0]![3]!.color, undefined, 'table Net tie cell has neither colour');
+  // Buying and selling lanes take the buy and sell colours.
+  const buyCard = cardOf(makeRow(t0, { pnl: eight(i => i === 0 ? [900, 0, 0, 100, 0, 0] : i === 4 ? [0, 300, 200, 0, 0, 0] : ZERO_CELL) }));
+  assert.equal(buyCard.find(l => l.label === '+PnL')?.color, 'below');
+  assert.equal(buyCard.find(l => l.label === '−PnL')?.color, 'above');
 
-  // Candle with non-zero unknown shows Not known line in card, table summary and Range summary
-  const unkRow = makeRow(t0, { pnl: eight(i => i === 0 ? [500, 100, 200, 50, 75, 25] : ZERO_CELL) });
-  const [unkBar] = buildLiveFlowBars([unkRow], MIN, { kind: 'preset', group: 'all' });
-  assert.ok(unkBar);
-  const unkCard = liveFlowCardLines(unkBar, { kind: 'preset', group: 'all' }, '1m', false);
-  const unkLine = unkCard.find(l => l.label === 'Not known');
-  assert.ok(unkLine);
-  assert.match(unkLine.text, /\$75 bought/);
-  assert.match(unkLine.text, /\$25 sold/);
-  const summary = liveFlowTableSummary(unkBar, { kind: 'preset', group: 'all' }, false);
-  assert.ok(summary.lines.some(l => l.label === 'Not known'));
-
-  // Title helper
-  assert.equal(liveFlowTitle({ kind: 'preset', group: 'profitable' }), '+PnL traders\' market orders');
-  assert.equal(liveFlowTitle({ kind: 'preset', group: 'losing' }), '−PnL traders\' market orders');
-  assert.equal(liveFlowTitle({ kind: 'preset', group: 'all' }), 'Everyone\'s market orders');
-  assert.equal(liveFlowTitle({ kind: 'other', split: 'pnl' }), 'No group: market orders');
+  // A bar with something unknown says it.
+  const unkCard = cardOf(makeRow(t0, { pnl: eight(i => i === 0 ? [500, 100, 200, 50, 75, 25] : ZERO_CELL) }));
+  assert.match(unkCard.filter(l => l.wrap).map(l => l.text).join(' '), /\$75 could not be told apart/);
 });
 
-test('Range summary sums Bought, Sold, Net, four parts, Not known and share recorded', () => {
+test('Range summary snaps to whole bars and sums each lane, the four parts and the share recorded', () => {
+  setUnits('usd');
   const t0 = Date.UTC(2026, 11, 8, 12, 0, 0);
   const r0 = makeRow(t0, { coverMs: MIN, pnl: eight(i => i === 0 ? [1000, 200, 300, 400, 50, 0] : ZERO_CELL) });
   const r1 = makeRow(t0 + MIN, { coverMs: 30_000, pnl: eight(i => i === 0 ? [500, 100, 100, 200, 0, 20] : ZERO_CELL) });
-  const bars = buildLiveFlowBars([r0, r1], MIN, { kind: 'preset', group: 'profitable' });
-  const held = { key: 'k', pick: { kind: 'preset', group: 'profitable' } as LiveFlowPick, tfMs: MIN, tfName: '1m', bars, since: t0, replayAt: null, capped: false };
-  const sel = { t0, t1: t0 + 2 * MIN, p0: null, p1: null, draft: false, live: false, pane: 'positions' as const };
-  const stretch = liveFlowStretch(held, sel);
-  assert.equal(stretch.bought, 2150);
-  assert.equal(stretch.sold, 720);
-  assert.equal(stretch.net, 1430);
-  assert.equal(stretch.coverMs, 90_000);
-  assert.equal(stretch.coverShare, 0.75);
+  const slots = buildSlots([r0, r1], MIN, t0, t0 + 2 * MIN);
+  const lanes = flowLanes(false, 'pnl', false);
+  const held: LaneRangeHeld = { key: 'k', step: MIN, slots, lanes, hidden: new Set(), split: 'pnl', since: t0, edge: t0 + HOUR, replayAt: null };
+  const sel = { t0: t0 + 10_000, t1: t0 + 2 * MIN - 5_000, p0: null, p1: null, draft: false, live: false, pane: 'positions' as const };
+  const stretch = laneStretch(held, sel);
+  assert.equal(stretch.t0, t0, 'snapped to the bar the selection starts in');
+  assert.equal(stretch.bars, 2);
+  const plus = laneFigures(stretch.slot, lanes[0]!, false);
+  assert.equal(plus.bought, 2150);
+  assert.equal(plus.sold, 720);
+  assert.equal(plus.net, 1430);
+  assert.equal(stretch.slot.coverMs, 90_000);
 
-  const lines = liveFlowRangeLines(sel, held, true, false);
-  assert.equal(lines.find(l => l.key === 'lf-net')?.tone, 'buy');
-  assert.equal(lines.find(l => l.key === 'lf-cover')?.cells[1], '75%');
-  assert.ok(lines.find(l => l.key === 'lf-unk'));
+  const lines = laneRangeLines(sel, held, true, false);
+  assert.ok(lines.length > 3);
+  const plusLine = lines.find(l => l.cells[0] === '+PnL');
+  assert.ok(plusLine, 'a line per lane');
+  assert.equal(plusLine.tone, 'buy');
+  assert.equal(lines.find(l => l.key === 'ml-cover')?.cells[1], '75% of 2 min', 'time recorded of the time selected, never rounded up to the whole');
 });
 
-/* ------------------------------------------- incremental candle cache -- */
+/* ------------------------------------------- incremental bar cache -- */
 
-test('LiveFlowCandleCache reuses closed candle objects and rebuilds only the open candle on a tail tick', () => {
+test('FlowSlotCache reuses closed bars and rebuilds only the bar under way on a tail tick', () => {
   const t0 = Date.UTC(2026, 11, 8, 12, 0, 0);
   const c0 = Array.from({ length: 5 }, (_, m) => makeRow(t0 + m * MIN, { pnl: eight(i => i === 0 ? [100, 0, 0, 0, 0, 0] : ZERO_CELL) }));
   const c1 = Array.from({ length: 5 }, (_, m) => makeRow(t0 + 5 * MIN + m * MIN, { pnl: eight(i => i === 0 ? [200, 0, 0, 0, 0, 0] : ZERO_CELL) }));
   const open1 = [makeRow(t0 + 10 * MIN, { coverMs: 20_000, pnl: eight(i => i === 0 ? [50, 0, 0, 0, 0, 0] : ZERO_CELL) })];
   const open2 = [makeRow(t0 + 10 * MIN, { coverMs: 40_000, pnl: eight(i => i === 0 ? [175, 0, 0, 0, 0, 0] : ZERO_CELL) })];
-  const pick: LiveFlowPick = { kind: 'preset', group: 'profitable' };
-  const cache = new LiveFlowCandleCache();
+  const cache = new FlowSlotCache();
+  const q = { historyVersion: 1, tailVersion: 1, tailChangedFrom: t0 + 10 * MIN, step: 5 * MIN, replayAt: null, from: t0, to: t0 + 15 * MIN };
 
-  const bars1 = cache.get({ historyVersion: 1, tailVersion: 1, tailChangedFrom: t0 + 10 * MIN, pick, tfMs: 5 * MIN, t0, t1: t0 + 15 * MIN, replayAt: null }, { dayRows: [...c0, ...c1], tailRows: open1, tailAt: t0 + 10 * MIN + 20_000, rollupRows: [] });
+  const bars1 = cache.get(q, () => ({ dayRows: [...c0, ...c1], tailRows: open1, tailAt: t0 + 10 * MIN + 20_000, rollupRows: [] }));
   assert.equal(bars1.length, 3);
-  assert.equal(cache.lastRebuilt, 3);
+  assert.equal(cache.lastBuilt, 3);
 
-  // Repeat frame: zero work
-  const barsSame = cache.get({ historyVersion: 1, tailVersion: 1, tailChangedFrom: t0 + 10 * MIN, pick, tfMs: 5 * MIN, t0, t1: t0 + 15 * MIN, replayAt: null }, { dayRows: [...c0, ...c1], tailRows: open1, tailAt: t0 + 10 * MIN + 20_000, rollupRows: [] });
-  assert.equal(barsSame, bars1);
-  assert.equal(cache.lastRebuilt, 0);
+  const barsSame = cache.get(q, () => ({ dayRows: [...c0, ...c1], tailRows: open1, tailAt: t0 + 10 * MIN + 20_000, rollupRows: [] }));
+  assert.deepEqual(barsSame.map((b, i) => b === bars1[i]), [true, true, true], 'a repeat frame does no work');
+  assert.equal(cache.lastBuilt, 0);
 
-  // Tail update touches only t0 + 10 * MIN -> only open candle rebuilt, closed candles keep exact reference
-  const bars2 = cache.get({ historyVersion: 1, tailVersion: 2, tailChangedFrom: t0 + 10 * MIN, pick, tfMs: 5 * MIN, t0, t1: t0 + 15 * MIN, replayAt: null }, { dayRows: [...c0, ...c1], tailRows: open2, tailAt: t0 + 10 * MIN + 40_000, rollupRows: [] });
-  assert.equal(cache.lastRebuilt, 1, 'only the open candle is rebuilt on a tail tick');
-  assert.equal(bars2[0], bars1[0], 'closed candle 0 keeps object identity');
-  assert.equal(bars2[1], bars1[1], 'closed candle 1 keeps object identity');
+  const bars2 = cache.get({ ...q, tailVersion: 2 }, () => ({ dayRows: [...c0, ...c1], tailRows: open2, tailAt: t0 + 10 * MIN + 40_000, rollupRows: [] }));
+  assert.equal(cache.lastBuilt, 1, 'only the bar under way is rebuilt on a tail tick');
+  assert.equal(bars2[0], bars1[0], 'closed bar 0 keeps object identity');
+  assert.equal(bars2[1], bars1[1], 'closed bar 1 keeps object identity');
   assert.notEqual(bars2[2], bars1[2]);
-  assert.equal(bars2[2]!.bought, 175);
+  assert.equal(laneFigures(bars2[2]!, { pick: { kind: 'preset', group: 'all' } }, false).bought, 175);
 });
 
 /* ------------------------------------------- reader gate, clock, queue -- */
@@ -522,7 +518,7 @@ test('tail clock (a minute live reaching present), today (5m), ended day (once) 
   assert.deepEqual(asked, [rollupUrl, todayUrl]);
 });
 
-test('one request at a time, newest day first, 3-day short cap, and at most 8 days held', async () => {
+test('one request at a time, newest day first, the phone 3-day bound, and at most 8 days held', async () => {
   const day = Date.UTC(2026, 11, 10, 0, 0, 0);
   const now = day + 12 * HOUR;
   let inFlight = 0, maxInFlight = 0;
@@ -542,15 +538,14 @@ test('one request at a time, newest day first, 3-day short cap, and at most 8 da
     return { status: 200, body: tailJson([], now, day - 30 * DAY) };
   }, () => 'pass-1', () => LEVELS_URL);
 
-  // 5-day view of 5m candles -> capped to newest 3 days, newest first, 1 request at a time
-  lf.ensure({ t0: now - 5 * DAY, t1: now - 2 * HOUR, tfMs: 5 * MIN, now, visible: true, replayAt: null, active: true, coin: 'BTC' });
-  assert.equal(lf.capped, true);
+  // 5-day view of 5m bars on a phone -> the newest 3 days, newest first, 1 request at a time
+  lf.ensure({ t0: now - 5 * DAY, t1: now - 2 * HOUR, tfMs: 5 * MIN, now, visible: true, replayAt: null, active: true, coin: 'BTC', days: LIVE_FLOW_PHONE_DAYS });
   await flush(25);
   assert.equal(maxInFlight, 1, 'strictly one request in flight at a time');
   const expectedDays = [utcDayName(day), utcDayName(day - DAY), utcDayName(day - 2 * DAY), utcDayName(day - 3 * DAY)];
   const fetchedDays = order.map(u => /live-flows\/(\d{4}-\d{2}-\d{2})\.json$/.exec(u)?.[1]).filter((d): d is string => typeof d === 'string');
   assert.equal(fetchedDays[0], expectedDays[0], 'newest day asked first');
-  assert.ok(fetchedDays.length <= LIVE_FLOW_SHORT_MAX_DAYS + 1, 'capped to newest 3 days of the view');
+  assert.ok(fetchedDays.length <= LIVE_FLOW_PHONE_DAYS + 1, 'bound to the newest 3 days of the view');
   for (let i = 1; i < fetchedDays.length; i++) assert.ok(fetchedDays[i]! < fetchedDays[i - 1]!, 'days fetched strictly newest first');
 
   // Pan across 12 distinct days -> cache never holds more than LIVE_FLOW_DAYS_KEPT (8)
@@ -655,10 +650,10 @@ test('replay: asks no tail and includes only whole minutes and whole hours befor
 
   const rows = mergeLiveRowsForTf(lf.dataView(), 5 * MIN, replayAt);
   assert.deepEqual(rows.map(r => r.t), [h10, h10 + MIN, h10 + 2 * MIN]);
-  const [bar] = buildLiveFlowBars(rows, 5 * MIN, { kind: 'preset', group: 'all' });
+  const [bar] = barsOf(rows, 5 * MIN, { kind: 'preset', group: 'all' });
   assert.ok(bar);
   assert.equal(bar.bought, 600, 'only whole minutes before replayAt counted');
-  assert.equal(bar.partial, true, '3 of 5 minutes covered -> hollow');
+  assert.equal(bar.share, 0.6, '3 of 5 minutes covered');
 
   // Hourly rollup row spanning replayAt (10:00..11:00) is excluded; whole prior hour (09:00..10:00) included
   const h09 = h10 - HOUR;
@@ -671,10 +666,10 @@ test('replay: asks no tail and includes only whole minutes and whole hours befor
       makeRow(h10, { coverMs: HOUR, pnl: eight(i => i === 0 ? [99999, 0, 0, 0, 0, 0] : ZERO_CELL) }),
     ],
   }, HOUR, replayAt);
-  const hBars = buildLiveFlowBars(hRows, HOUR, { kind: 'preset', group: 'all' });
+  const hBars = barsOf(hRows, HOUR, { kind: 'preset', group: 'all' });
   assert.equal(hBars.length, 2);
-  assert.equal(hBars[0]!.t, h09); assert.equal(hBars[0]!.bought, 5000); assert.equal(hBars[0]!.partial, false);
-  assert.equal(hBars[1]!.t, h10); assert.equal(hBars[1]!.bought, 600); assert.equal(hBars[1]!.partial, true);
+  assert.equal(hBars[0]!.t, h09); assert.equal(hBars[0]!.bought, 5000); assert.equal(hBars[0]!.share, 1);
+  assert.equal(hBars[1]!.t, h10); assert.equal(hBars[1]!.bought, 600); assert.ok(hBars[1]!.share < 1);
 });
 
 test('saved view in lmf.positions defaults to positions, persists flow, and rejects unknown values', () => {
@@ -701,24 +696,9 @@ test('pane and help wiring: view segment, hidden controls in flow view, and no f
   assert.match(pane, /Market orders/);
   assert.match(pane, /this\.#sizes\.hidden !== isFlow/);
   assert.match(pane, /this\.#legend\.hidden !== isFlow/);
+  assert.match(pane, /Hyperliquid BTC market orders/);
+  assert.match(pane, /flowStep\(/);
   assert.match(main, /new LiveFlows\(/);
   assert.match(help, /id: 'flow'/);
   assert.match(guide, /\*\*Market orders\*\*/);
-});
-
-test('the one sentence names the group and the side that led; a candle about even leans neither way', () => {
-  setUnits('usd');
-  const bar = (bought: number, sold: number, net = bought - sold): LiveFlowBar => ({ t: 0, coverMs: MIN, coverShare: 1, partial: false, usd: ZERO_CELL, coin: ZERO_CELL, bought, sold, net, boughtCoin: 0, soldCoin: 0, netCoin: 0 });
-  const everyone = { kind: 'preset', group: 'all' } as const;
-  assert.match(liveFlowHeadline(bar(5e6, 2e6), everyone, false, false), /^Everyone: .*3M.* more bought than sold$/);
-  assert.match(liveFlowHeadline(bar(2e6, 5e6), everyone, true, false), /more sold than bought · unusually large$/);
-  assert.equal(liveFlowHeadline(bar(1e6, 1.01e6), everyone, true, false), 'Everyone: bought and sold about even');
-  assert.deepEqual([flowLean(bar(0, 0)), flowLean(bar(1, 0)), flowLean(bar(0, 1))], [0, 1, -1]);
-});
-
-test('only a candle far past the ones before it stands out, on either side; one recorded in part is no baseline', () => {
-  const nets = Array.from({ length: 20 }, (_, i) => (i % 2 ? 1 : -1) * (10 + i % 3));
-  nets.push(-60, 11);
-  const bars = nets.map((net, i): LiveFlowBar => ({ t: i, coverMs: MIN, coverShare: 1, partial: i === 3, usd: ZERO_CELL, coin: ZERO_CELL, bought: 0, sold: 0, net: i === 3 ? 9_000 : net, boughtCoin: 0, soldCoin: 0, netCoin: 0 }));
-  assert.deepEqual([...unusualFlow(bars, b => b.net, { length: 72, mult: 2 })], [20]);
 });

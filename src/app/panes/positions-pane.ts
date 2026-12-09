@@ -1,7 +1,7 @@
 import type { Store } from '../store.ts';
 import type { View } from '../view.ts';
-import { TIMEFRAMES } from '../hub.ts';
 import { BAR_CUT_H, BAR_CUT_PX, barScale, cutGap } from '../bar-scale.ts';
+import { isPhone } from '../device.ts';
 import { el } from '../dom.ts';
 import { clock } from '../format.ts';
 import { HoverCard } from '../hovercard.ts';
@@ -13,10 +13,9 @@ import { segmented, sizeControl } from '../ui.ts';
 import { SIZE_MAX_USD } from '../sizes.ts';
 import { togglePlus } from '../plus/panel.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
-import { inCoins, signedAmount, signedFigure, unitFloor } from '../units.ts';
+import { inCoins, signedAmount, unitFloor } from '../units.ts';
 import { nicknamesOn } from '../trader-names.ts';
 import { wrapText } from '../text-fit.ts';
-import { stripTimeframe } from '../measures/volume-strip.ts';
 import { DAY_MS, dayText } from '../positions/format.ts';
 import { MIN_SIZES, UNLABELLED_SAID, blockAt, countScale, entryHistogram, leadOf, shownEnd, type BlockBar, type PositionsGroup } from '../positions/model.ts';
 import { PositionsInspector, blockCard, blockLines, blockTable, blockTime, countText } from '../positions/inspector.ts';
@@ -25,11 +24,14 @@ import { groupChoices, minSizeTip } from '../positions/toggle.ts';
 import type { Positions } from '../positions/positions.ts';
 import type { PositionsView } from '../positions/settings.ts';
 import type { GroupFlows } from '../group-flows.ts';
-import { LIVE_FLOW_SHORT_MAX_DAYS, LIVE_FLOW_TAIL_MS, LiveFlowCandleCache, LiveFlows, flowLean, liveFlowCardLines, liveFlowHeadline, liveFlowPickKey, liveFlowRangeLines, liveFlowRowsAtCandle, liveFlowTableCells, liveFlowTableFoot, liveFlowTableRows, liveFlowTableSummary, liveFlowTitle, sameLiveFlowPick, unusualFlow, type LiveFlowBar, type LiveFlowPick, type LiveFlowRangeHeld, type LiveFlowTableRow } from '../live-flows.ts';
+import { LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_PHONE_DAYS, LIVE_FLOW_TAIL_MS, type LiveFlows, type LiveFlowTableRow } from '../live-flows.ts';
+import type { FlowSplit } from '../group-flows.ts';
+import { FlowSlotCache, flowAccentFrom, flowEdge, flowLanes, flowStep, flowTableSplit, laneBoxes, laneFigures, liveFigures, makersSeen, otherName, slotCover, unusualSlots, type FlowLane, type FlowSlot, type LaneBox, type LiveFigure } from '../live-lanes.ts';
+import { laneCardLines, laneRangeLines, laneTableCells, laneTableFoot, laneTableRows, liveCaption, liveText, type LaneRangeHeld } from '../live-lanes-words.ts';
 import type { RangeSelection } from '../range/selection.ts';
 import type { RangeLine } from '../range/stats.ts';
 import { TimePane, setText } from './lower-panes.ts';
-import { PaneTable, tableInk, tableRowCap, type TableCell, type TablePlace } from './pane-table.ts';
+import { PaneTable, tableInk, tableLines, tableRowCap, type TablePlace } from './pane-table.ts';
 import { AXIS_W, leftGutter, type HeatPane } from './heat-pane.ts';
 
 /** The pane's title for each group: whose new positions it counts. */
@@ -60,8 +62,8 @@ export class PositionsPane extends TimePane {
   readonly #tableBox = el('input', { type: 'checkbox' });
   /** A block's figures on the pane. Its rows are pointed at (lit, with their side on the map) and not pressed. */
   readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn), holdTap: true }, () => {});
-  /** Market orders table: clicking a row toggles showing that group's bars alone. */
-  readonly #flowTable = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn) }, row => this.#onFlowRow(row));
+  /** Market orders table: the bands of a split at the bar read; a row pointed at frames its group's lane. Its rows are only pointed at. */
+  readonly #flowTable = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn) }, () => {});
   /** Where the table was last drawn (a click on any of it, its lines too, is not one on the blocks under it), and when a finger last tapped a row. */
   #place: TablePlace | null = null;
   #tappedAt = -Infinity;
@@ -76,19 +78,30 @@ export class PositionsPane extends TimePane {
   readonly #tableLabel: HTMLElement;
   readonly #plusLink = el('button', { type: 'button', class: 'pos-plus-link', textContent: t('See what Plus adds'), hidden: true });
   readonly #groupsBtn = el('button', { type: 'button', class: 'pos-groups-btn', textContent: t('Groups'), hidden: true });
+  /** Market orders: the eight bands of one split in place of the three lanes, and which split (shown only then). */
+  readonly #all8Btn = el('button', { type: 'button', class: 'pos-all8', textContent: t('All 8'), hidden: true, tip: t('Draw the eight trader groups of one split, each in a lane of its own, on the same scale. Press again for +PnL, −PnL and Everyone.') });
+  readonly #splitSeg = el('span', { class: 'pos-split', hidden: true });
+  /** The lanes' names over the plot: a press on one shows it alone (the others dimmed), its eye switches it off in place. */
+  readonly #laneLayer = el('div', { class: 'mo-lanes', hidden: true });
   readonly #groupsPanel: GroupsPanel | null;
   #headerKey = '';
   #shownView: PositionsView | null = null;
   /** Whether the last draw rendered the Market orders view. */
   #inFlowView = false;
-  /** Group picked by clicking a row in the Market orders table (null: use header preset). */
-  #picked: LiveFlowPick | null = null;
-  /** Latest table rows painted in Market orders view, for click-to-pick mapping. */
+  /** Market orders: the bar size drawn last (live-lanes.ts `flowStep` keeps it within its slack), the bars, the lane shown alone, and the group a row points at. */
+  #moStep: number | null = null;
+  readonly #slots = new FlowSlotCache();
+  #solo: string | null = null;
+  #framedBand: { split: FlowSplit; key: string } | null = null;
+  /** The table's rows as last drawn (for the lane a row points at), what the Range tool reads, and memos of what changes only with the data. */
   #flowRows: LiveFlowTableRow[] = [];
-  readonly #flowCache = new LiveFlowCandleCache();
   #flowTableMemo: { key: string; rows: LiveFlowTableRow[] } | null = null;
-  #flowTfMs = 0;
-  #flowRangeHeld: LiveFlowRangeHeld | null = null;
+  #moRange: LaneRangeHeld | null = null;
+  #makers = { version: -1, seen: false };
+  #loud: { key: string; sets: Set<number>[] | null } | null = null;
+  #live: { key: string; figs: LiveFigure[] | null } | null = null;
+  #laneKey = '';
+  #hatch: { color: string; pattern: CanvasPattern | null } | null = null;
   /** The blocks of the days last painted: the one list the hover's hit test and the click's both read. */
   #bars: BlockBar[] = [];
   /** The block pinned by a click (its start), or null. */
@@ -102,6 +115,22 @@ export class PositionsPane extends TimePane {
     setTip(this.#title, t('Per 6-hour UTC block: the outline counts the positions first seen open in the block, the fill those still open when the day ended (today: at the latest snapshot), longs up and shorts down. Hover a block to light its positions on the chart.'));
     this.#plusLink.addEventListener('click', () => { togglePlus(this.#plusLink); });
     this.#groupsBtn.addEventListener('click', () => { this.#groupsPanel?.toggle(this.#groupsBtn); });
+    if (this.#groupsPanel) this.#groupsPanel.onHover = band => { this.#framedBand = band; this.invalidate(); };
+    this.#all8Btn.addEventListener('click', () => { const all8 = !positions.prefs.value.all8; this.#solo = null; positions.prefs.set({ all8 }); });
+    this.root.append(this.#laneLayer);
+    this.#laneLayer.addEventListener('click', e => {
+      const target = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-lane]') : null, id = target?.dataset.lane;
+      if (!target || !id) return;
+      if (target.classList.contains('mo-eye')) {
+        const hidden = new Set(positions.prefs.value.hiddenLanes);
+        if (hidden.has(id)) hidden.delete(id); else { hidden.add(id); if (this.#solo === id) this.#solo = null; }
+        positions.prefs.set({ hiddenLanes: [...hidden] });
+      } else {
+        this.#solo = this.#solo === id ? null : id;
+        this.#laneKey = '';
+        this.invalidate();
+      }
+    });
     // The "?" after the title, as every pane has it; the legend gives way first (its own style), the choice and the "?" stay.
     this.#tableLabel = el('label', { class: 'ctl', tip: t('The block\'s figures in a table on the pane: the positions seen open, those still open and the share still open (Held). Point at Longs or Shorts to light that side.') }, this.#tableBox, t('Table'));
     this.#tableBox.checked = positions.prefs.value.table;
@@ -110,8 +139,8 @@ export class PositionsPane extends TimePane {
     const size = sizeControl(t('Smallest position'), { sign: '≥', value: positions.prefs.value.minUsd, presets: MIN_SIZES, min: 1, max: SIZE_MAX_USD, none: t('any') }, minUsd => { positions.prefs.set({ minUsd }); });
     this.#sizes = el('label', { class: 'ctl', tip: minSizeTip() }, t('Size'), size.root);
     positions.prefs.subscribe(() => { size.set(positions.prefs.value.minUsd); });
-    this.head.append(this.#viewSeg, this.#title, helpButton('positions'), this.#seg, this.#legend, this.#flowNote, this.#plusLink, this.#sizes, this.#groupsBtn, this.#tableLabel);
-    addTune(this.head, [this.#sizes, this.#groupsBtn, this.#tableLabel], t('+PnL positions'), { fold: true });
+    this.head.append(this.#viewSeg, this.#title, helpButton('positions'), this.#seg, this.#legend, this.#flowNote, this.#plusLink, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel);
+    addTune(this.head, [this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel], t('+PnL positions'), { fold: true });
     this.#inspector.onClose = () => { this.#pin(null); };
     // Other traders, split or view switched: the block pinned goes; a split change clears a band picked from the other split.
     let shown = `${positions.prefs.value.on}|${positions.prefs.value.group}|${positions.prefs.value.view}|${positions.prefs.value.groupsSplit}`;
@@ -120,7 +149,6 @@ export class PositionsPane extends TimePane {
       if (next !== shown) {
         shown = next;
         this.#pinned = null;
-        if (this.#picked && this.#picked.kind !== 'preset' && this.#picked.split !== v.groupsSplit) this.#picked = null;
       }
       this.invalidate();
     });
@@ -143,6 +171,11 @@ export class PositionsPane extends TimePane {
         this.#flowTable.release();
       }
     });
+    // Esc shows every lane again after one was shown alone.
+    document.addEventListener('keydown', e => {
+      if (!this.#inFlowView || this.#solo === null || e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      this.#solo = null; this.#laneKey = ''; this.invalidate(); e.preventDefault();
+    });
     document.addEventListener('keydown', e => {
       const at = document.activeElement; // a checkbox just ticked keeps the focus and has no use for these keys
       const field = (at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement;
@@ -154,7 +187,7 @@ export class PositionsPane extends TimePane {
     });
     // Today's files are read again every five minutes while the pane is drawn: drawn again each minute while shown, so a quiet page asks too.
     window.setInterval(() => { if (this.positions.shown && document.visibilityState === 'visible') this.invalidate(); }, 60_000);
-    // Live flows tail: every minute while Market orders view is shown, visible, live and reaching the present; never while hidden or in another view.
+    // Live flows tail: every 10 s while Market orders view is shown, visible, live and reaching the present; never while hidden or in another view.
     window.setInterval(() => {
       if (!this.positions.shown || !this.#inFlowView || document.visibilityState !== 'visible' || replaying()) return;
       const v = this.view, now = Date.now();
@@ -166,26 +199,14 @@ export class PositionsPane extends TimePane {
     });
   }
 
-  /** Drawn candle length (ms) in Market orders view, for the Range tool. */
+  /** The bar size drawn in Market orders view, for the Range tool: a selection takes whole bars. */
   flowBarMs(): number {
-    return this.#flowTfMs || TIMEFRAMES[this.store.state.timeframe] || 3_600_000;
+    return this.#moStep ?? 3_600_000;
   }
 
-  /** Market orders Range summary for `sel` from what the pane last drew. */
+  /** Market orders Range summary for `sel` from the bars the pane last drew. */
   flowRangeLines(sel: RangeSelection, shown: boolean): RangeLine[] {
-    return liveFlowRangeLines(sel, this.#flowRangeHeld, shown);
-  }
-
-  /** Active group shown in Market orders view: table row pick if set, else the header preset. */
-  #activePick(): LiveFlowPick {
-    return this.#picked ?? { kind: 'preset', group: this.positions.prefs.value.group };
-  }
-
-  #onFlowRow(row: number): void {
-    const item = this.#flowRows[row];
-    if (!item || !item.pick) return;
-    this.#picked = sameLiveFlowPick(this.#picked, item.pick) ? null : item.pick;
-    this.invalidate();
+    return laneRangeLines(sel, this.#moRange, shown);
   }
 
   #pauseLiveFlows(): void {
@@ -206,6 +227,7 @@ export class PositionsPane extends TimePane {
     this.#pauseLiveFlows();
     this.#table.clear(); this.#table.release();
     this.#flowTable.clear(); this.#flowTable.release();
+    this.#lanesShown(false);
     this.#card.hide(); this.#inspector.hide(); this.#groupsPanel?.close(); this.positions.setActive(null);
   }
   protected override pinChanged(): void { this.#table.release(); this.#flowTable.release(); }
@@ -219,20 +241,18 @@ export class PositionsPane extends TimePane {
   protected override ownsPoint(x: number): boolean {
     if (this.#inFlowView) {
       const owns = this.#flowTable.owns(x, this.pointer);
-      if (owns && this.#flowTable.hovered >= 0 && !this.#flowRows[this.#flowTable.hovered]?.pick) this.canvas.style.cursor = '';
+      if (owns) this.canvas.style.cursor = ''; // its rows are only pointed at
       return owns;
     }
     const owns = this.#table.owns(x, this.pointer);
     if (owns) this.canvas.style.cursor = ''; // its rows are only pointed at
     return owns;
   }
-  protected override ownsPress(x: number): boolean {
-    return this.#inFlowView ? this.#flowTable.takesPress(x, this.pointer) && (this.#flowTable.hovered < 0 || !!this.#flowRows[this.#flowTable.hovered]?.pick) : false;
-  }
+  protected override ownsPress(): boolean { return false; }
 
   /** The header for the chosen view and group: view segment, title, choice of traders, visibility of view-specific controls. */
   #header(view: PositionsView, group: PositionsGroup, flowOffered: boolean): void {
-    const isFlow = view === 'flow';
+    const isFlow = view === 'flow', prefs = this.positions.prefs.value;
     if (this.#viewSeg.hidden === flowOffered) this.#viewSeg.hidden = !flowOffered;
     if (this.#shownView !== view) {
       this.#shownView = view;
@@ -240,23 +260,27 @@ export class PositionsPane extends TimePane {
         this.positions.prefs.set({ view: next as PositionsView });
       }));
       setTip(this.#tableLabel, isFlow
-        ? t('Each trader group\'s market buys, sells and net in a table on the pane, for the candle under the pointer or the newest. Click a row to show that group\'s bars.')
+        ? t('Each trader group\'s market buys, sells and net in a table on the pane, for the bar under the pointer or the newest. Point at a row to frame that group\'s lane.')
         : t('The block\'s figures in a table on the pane: the positions seen open, those still open and the share still open (Held). Point at Longs or Shorts to light that side.'));
     }
     if (this.#sizes.hidden !== isFlow) this.#sizes.hidden = isFlow;
     if (this.#legend.hidden !== isFlow) this.#legend.hidden = isFlow;
     if (this.#flowNote.hidden === isFlow) this.#flowNote.hidden = !isFlow;
-    const pick = isFlow ? this.#picked : null;
-    const key = `${view}|${group}|${pick ? `${liveFlowPickKey(pick)}|${nicknamesOn()}` : ''}`;
+    if (this.#seg.hidden !== isFlow) this.#seg.hidden = isFlow;
+    if (this.#all8Btn.hidden === isFlow) this.#all8Btn.hidden = !isFlow;
+    const split = isFlow && prefs.all8;
+    if (this.#splitSeg.hidden === split) this.#splitSeg.hidden = !split;
+    this.#all8Btn.classList.toggle('on', prefs.all8);
+    this.#all8Btn.setAttribute('aria-pressed', String(prefs.all8));
+    const key = `${view}|${group}|${isFlow ? `${prefs.all8}|${prefs.groupsSplit}` : ''}`;
     if (this.#headerKey === key) return;
     this.#headerKey = key;
     if (isFlow) {
-      setText(this.#title, liveFlowTitle(pick ?? { kind: 'preset', group }));
-      setTip(this.#title, t('Hyperliquid BTC market orders by trader group, per chart candle: buys less sells. Hollow bars were recorded in part. Click a table row to show that group alone.'));
-      this.#seg.replaceChildren(segmented(groupChoices(), pick ? '' : group, g => {
-        this.#picked = null;
-        this.positions.prefs.set({ group: g as PositionsGroup });
-        this.invalidate();
+      setText(this.#title, t('Hyperliquid BTC market orders'));
+      setTip(this.#title, t('Hyperliquid BTC market orders by trader group: each bar is what the group bought less what it sold at market, the buy colour up for buying and the sell colour down for selling, all lanes on one scale. The bars are as fine as the zoom allows. Point at a bar for the figures.'));
+      this.#seg.replaceChildren();
+      this.#splitSeg.replaceChildren(segmented([['pnl', t('All-time profit')], ['size', t('Account size')]], prefs.groupsSplit, next => {
+        this.positions.prefs.set({ groupsSplit: next as FlowSplit });
       }));
     } else {
       setText(this.#title, titleOf(group));
@@ -303,6 +327,7 @@ export class PositionsPane extends TimePane {
     if (isFlow) {
       if (absent === 'locked' || absent === 'other-coin' || !pos.shown) {
         this.#pauseLiveFlows();
+        this.#lanesShown(false);
         setText(this.#flowNote, '');
         this.#message(t('The +PnL positions are part of Plus.'));
         this.#settle(null);
@@ -312,6 +337,7 @@ export class PositionsPane extends TimePane {
       return;
     }
     this.#pauseLiveFlows();
+    this.#lanesShown(false);
     if (absent || !pos.shown) {
       this.#legendOf(false);
       this.#message(absent === 'replay' ? t('+PnL positions show the live market only.')
@@ -336,112 +362,204 @@ export class PositionsPane extends TimePane {
     this.#legendOf(load === 'not-ready' ? t('Some days are not ready yet on the server.') : load === 'failed' ? t('Some days could not be read. They are asked for again in a minute.') : null, todayNote);
   }
 
-  /** Market orders by trader group, one bar per chart candle as drawn (buys less sells, hollow when recorded in part). */
+  /** Show or hide the lanes' names over the plot. */
+  #lanesShown(on: boolean): void {
+    if (this.#laneLayer.hidden === !on) return;
+    this.#laneLayer.hidden = !on;
+    if (!on) this.#laneKey = '';
+  }
+
+  /** The lanes' names over the plot, each at its lane's top left: written only when the lanes, their places or their states change. */
+  #layLanes(lanes: readonly FlowLane[], boxes: readonly LaneBox[], hidden: ReadonlySet<string>): void {
+    const left = leftGutter(this.store.state), top = this.canvas.offsetTop;
+    const key = `${left}|${top}|${lanes.map((l, i) => `${l.id}:${l.name}:${Math.round(boxes[i]!.y0)}:${hidden.has(l.id) ? 1 : 0}`).join(',')}|${this.#solo ?? ''}`;
+    this.#lanesShown(true);
+    if (key === this.#laneKey) return;
+    this.#laneKey = key;
+    this.#laneLayer.style.left = `${left}px`;
+    this.#laneLayer.style.top = `${top}px`;
+    const tight = boxes.length > 0 && boxes[0]!.y1 - boxes[0]!.y0 < 30;
+    this.#laneLayer.classList.toggle('tight', tight);
+    this.#laneLayer.replaceChildren(...lanes.map((lane, i) => {
+      const off = hidden.has(lane.id), solo = this.#solo === lane.id, dim = this.#solo !== null && !solo;
+      const name = el('button', { type: 'button', class: 'mo-name', textContent: lane.name, tip: solo ? t('Show every lane again') : t('Show this lane alone') });
+      name.dataset.lane = lane.id;
+      name.setAttribute('aria-pressed', String(solo));
+      const eye = el('button', { type: 'button', class: 'mo-eye', tip: off ? t('Switch this lane on') : t('Switch this lane off') });
+      eye.dataset.lane = lane.id;
+      eye.setAttribute('aria-label', off ? t('Switch {lane} on', { lane: lane.name }) : t('Switch {lane} off', { lane: lane.name }));
+      eye.setAttribute('aria-pressed', String(off));
+      const chip = el('span', { class: `mo-lane${lane.muted ? ' muted' : ''}${off ? ' off' : ''}${solo ? ' solo' : ''}${dim ? ' dim' : ''}` }, name, eye);
+      chip.style.top = `${Math.round(boxes[i]!.y0) + 2}px`;
+      return chip;
+    }));
+  }
+
+  /** A pattern of thin diagonal lines in the muted colour, for time not recorded. */
+  #pattern(ctx: CanvasRenderingContext2D, color: string): CanvasPattern | null {
+    if (this.#hatch?.color === color) return this.#hatch.pattern;
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = 6;
+    const g = tile.getContext('2d');
+    if (g) { g.strokeStyle = color; g.lineWidth = 1; g.beginPath(); g.moveTo(-1, 7); g.lineTo(7, -1); g.moveTo(5, 7); g.lineTo(7, 5); g.moveTo(-1, 1); g.lineTo(1, -1); g.stroke(); }
+    const pattern = ctx.createPattern(tile, 'repeat');
+    this.#hatch = { color, pattern };
+    return pattern;
+  }
+
+  /** The lane a table row or a Groups pop-up row points at: its band's lane under All 8 of that split, else +PnL or −PnL for a profit band; the takers in no band their lane. */
+  #laneOf(lanes: readonly FlowLane[], pick: { kind: 'band'; split: FlowSplit; index: number } | { kind: 'other'; split: FlowSplit } | null): string | null {
+    if (!pick) return null;
+    const all8 = lanes.length > 4;
+    if (pick.kind === 'other') return all8 ? (lanes.some(l => l.pick.kind === 'other' && l.pick.split === pick.split) ? 'other' : null) : pick.split === 'pnl' ? 'other' : null;
+    if (all8) return lanes.some(l => l.pick.kind === 'band' && l.pick.split === pick.split && l.pick.index === pick.index) ? `band:${pick.index}` : null;
+    return pick.split === 'pnl' ? (pick.index < 4 ? 'plus' : 'minus') : null;
+  }
+
+  /**
+   * The Market orders lanes (live-lanes.ts): +PnL, −PnL and Everyone, and below a hairline the takers in no band, or All 8; one scale for every lane,
+   * bars as fine as the zoom allows (whatever the chart's candles), the buy colour up for net buying and the sell colour down for net selling.
+   * Time not recorded is hatched across the lanes; the bar under way and the first one are dashed; the newest minutes are a figure at each lane's end.
+   */
   #paintFlow(pw: number): void {
     const lf = this.liveFlows!;
     const { ctx, palette: p, view: v, h } = this, state = this.store.state, prefs = this.positions.prefs.value;
     this.positions.setActive(null);
     this.#inspector.hide();
-    const chartTf = TIMEFRAMES[state.timeframe] ?? 3_600_000;
-    const tf = stripTimeframe(chartTf, v.t1 - v.t0, pw), tfMs = tf.ms, tfName = tf.name || state.timeframe;
-    this.#flowTfMs = tfMs;
-    const replayAt = replaying() ? pageNow() : null;
-    lf.ensure({
-      t0: v.t0, t1: v.t1, tfMs, now: Date.now(),
-      visible: document.visibilityState === 'visible',
-      replayAt, active: true, coin: this.positions.env.coin(),
-    }, () => this.invalidate());
+    const days = isPhone() ? LIVE_FLOW_PHONE_DAYS : LIVE_FLOW_DAYS_KEPT;
+    const step = this.#moStep = flowStep(v.t1 - v.t0, pw, this.#moStep, days);
+    const replayAt = replaying() ? pageNow() : null, now = Date.now();
+    lf.ensure({ t0: v.t0, t1: v.t1, tfMs: step, now, visible: document.visibilityState === 'visible', replayAt, active: true, coin: this.positions.env.coin(), days }, () => this.invalidate());
 
     if (lf.refused) {
       setText(this.#flowNote, '');
-      this.#flowRangeHeld = null;
+      this.#moRange = null;
+      this.#lanesShown(false);
       this.#message(t('The server did not accept this browser\'s Plus. Plus is checked again shortly.'));
       this.#card.hide();
       return;
     }
 
-    const pick = this.#activePick();
-    const bars = this.#flowCache.get({
-      historyVersion: lf.historyVersion,
-      tailVersion: lf.tailVersion,
-      tailChangedFrom: lf.tailChangedFrom,
-      pick, tfMs, t0: v.t0 - state.highlight.length * tfMs, t1: v.t1, replayAt,
-    }, lf.dataView());
+    const coins = inCoins(), hl = state.highlight;
+    const lookback = (hl.on ? hl.length : 0) * step;
+    const from = Math.floor((v.t0 - lookback) / step) * step, to = Math.ceil(v.t1 / step) * step;
+    const slots = this.#slots.get({ historyVersion: lf.historyVersion, tailVersion: lf.tailVersion, tailChangedFrom: lf.tailChangedFrom, step, replayAt, from, to }, () => lf.dataView());
+    if (this.#makers.version !== lf.version) this.#makers = { version: lf.version, seen: makersSeen(this.#slots.rows) };
+    const lanes = flowLanes(prefs.all8, prefs.groupsSplit, this.#makers.seen), hidden = new Set(prefs.hiddenLanes);
+    const split = flowTableSplit(prefs.all8, prefs.groupsSplit);
+    const since = lf.since, edge = flowEdge(lf.newestEnd, lf.tailAt, now, replayAt);
+    const inView = slots.filter(s => s.t + step > v.t0 && s.t < v.t1);
+    const lanesKey = `${lanes.map(l => l.id).join(',')}|${prefs.groupsSplit}`;
 
-    const rangeKey = `${lf.version}|${liveFlowPickKey(pick)}|${tfMs}|${replayAt ?? ''}|${Math.floor(v.t0 / tfMs)}|${Math.ceil(v.t1 / tfMs)}|${lf.capped ? 1 : 0}|${lf.since ?? ''}`;
-    if (this.#flowRangeHeld?.key !== rangeKey) {
-      this.#flowRangeHeld = { key: rangeKey, pick, tfMs, tfName, bars, since: lf.since, replayAt, capped: lf.capped };
+    const rangeKey = `${lf.version}|${step}|${replayAt ?? ''}|${from}|${to}|${lanesKey}|${prefs.hiddenLanes.join(',')}|${since ?? ''}|${Math.floor(edge / 60_000)}`;
+    if (this.#moRange?.key !== rangeKey) {
+      this.#moRange = { key: rangeKey, step, slots, lanes, hidden, split, since, edge, replayAt };
       this.rangeChanged();
     }
 
-    const note = lf.capped
-      ? t('Newest {n} days shown (zoom out for hourly history)', { n: LIVE_FLOW_SHORT_MAX_DAYS })
-      : lf.trouble === 'not-ready'
-        ? t('Some market-order data is not ready yet on the server.')
-        : lf.trouble === 'failed'
-          ? t('Some market-order data could not be read. Tried again in a minute.')
-          : '';
-    setText(this.#flowNote, note);
+    const learning = hl.on && since !== null && v.t1 < flowAccentFrom(since);
+    const trouble = lf.trouble === 'not-ready' ? t('Some market-order data is not ready yet on the server.')
+      : lf.trouble === 'failed' ? t('Some market-order data could not be read. Tried again in a minute.') : '';
 
-    const visible = bars.filter(b => b.t + tfMs > v.t0 && b.t < v.t1);
-    if (!visible.length) {
+    if (!inView.length && (!lf.hasAnswered || (since !== null && v.t1 <= since) || since === null)) {
+      setText(this.#flowNote, trouble);
       const msg = !lf.hasAnswered && lf.loading ? t('Loading Hyperliquid BTC market orders…')
         : !lf.hasAnswered && lf.trouble === 'not-ready' ? t('Market orders are not ready yet on the server. They are asked for again shortly.')
         : !lf.hasAnswered && lf.trouble === 'failed' ? t('Market orders could not be read. They are asked for again in a minute.')
-        : lf.since !== null && v.t1 <= lf.since ? t('Market orders are recorded since {time}.', { time: clock(lf.since, true) })
+        : since !== null && v.t1 <= since ? t('Market orders are recorded since {time}.', { time: clock(since, true) })
         : t('No market orders recorded in this view.');
+      this.#lanesShown(false);
       this.#message(msg);
       this.#card.hide();
       return;
     }
 
-    const coins = inCoins();
-    const valOf = (b: LiveFlowBar): number => coins ? b.netCoin : b.net;
-    const scale = barScale(visible.map(b => Math.abs(valOf(b)))) || unitFloor(state.mark.price);
-    const loud = state.highlight.on ? unusualFlow(bars, valOf, state.highlight) : null;
-    const top = h >= 90 ? 22 : 6, zeroY = Math.round(h / 2) + 0.5, half = Math.max(4, h / 2 - top), k = half / scale;
-    // The candle read is the pointer's only while the pointer is on this pane; on the map or another pane, and at rest, the newest, as the
-    // Depth pane's table (Karl, 2026-12-09: on the map over an hour before the recording the table was dashes).
-    const hv = state.hover && this.pointer ? state.hover : null, last = visible[visible.length - 1]!;
-    const slotT = hv ? Math.floor(hv.t / tfMs) * tfMs : last.t;
-    const under = hv ? visible.find(b => b.t === slotT) ?? null : null;
-    const pastLast = !!hv && hv.t >= last.t + tfMs;
-    if (hv && pastLast) this.cursorT = last.t + tfMs / 2;
-    const readBar = hv ? (under ?? (pastLast ? last : null)) : last;
+    // Every lane's net at every bar held for the view, in the units printed: the scale, the bars, the Highlights and the table read these.
+    const boxes = laneBoxes(h, 2, lanes);
+    const nets = lanes.map(l => slots.map(s => laneFigures(s, l, coins).net));
+    const sizes: number[] = [];
+    slots.forEach((s, j) => { if (s.t + step > v.t0 && s.t < v.t1) lanes.forEach((l, i) => { if (!hidden.has(l.id)) sizes.push(Math.abs(nets[i]![j]!)); }); });
+    const scale = barScale(sizes) || unitFloor(state.mark.price);
+    const covers = slots.map(s => slotCover(s.t, step, s.coverMs, since, edge));
+    const judgedKey = `${rangeKey}|${coins}|${hl.on}|${hl.length}|${hl.mult}`;
+    if (this.#loud?.key !== judgedKey) {
+      const judge = hl.on && since !== null && v.t1 >= flowAccentFrom(since);
+      const index = new Map(slots.map((s, j) => [s, j] as const));
+      this.#loud = {
+        key: judgedKey,
+        sets: judge ? lanes.map((_, i) => unusualSlots(slots, s => nets[i]![index.get(s)!]!, s => { const c = covers[index.get(s)!]!; return c.state === 'whole' && !c.dashed; }, since, hl)) : null,
+      };
+    }
+    const loud = this.#loud.sets;
 
+    // The bar read: the one under the pointer (here, on the map or another pane), past the newest the newest, else the newest in view.
+    const hv = state.hover, newest = inView[inView.length - 1] ?? null;
+    const slotT = hv ? Math.floor(hv.t / step) * step : newest?.t ?? null;
+    const pastLast = !!hv && newest !== null && hv.t >= newest.t + step;
+    if (hv && this.pointer && pastLast) this.cursorT = newest.t + step / 2;
+    const read = hv ? (inView.find(s => s.t === slotT) ?? (pastLast ? newest : null)) : newest;
+    const pointed = hv && hv.source === 'positions' && this.pointer ? boxes.findIndex(b => hv.y >= b.y0 && hv.y < b.y1) : -1;
+    const rowPick = this.#flowTable.hovered >= 0 ? this.#flowRows[this.#flowTable.hovered]?.pick ?? null : null;
+    const framed = this.#laneOf(lanes, rowPick && rowPick.kind !== 'preset' ? rowPick : null)
+      ?? (this.#framedBand ? this.#laneOf(lanes, (() => { const b = this.#framedBand!; const i = b.key.startsWith('pnl') ? Number(b.key.slice(3)) - 8 : -1; return { kind: 'band' as const, split: b.split, index: b.split === 'pnl' ? i : this.#sizeIndex(b.key) }; })()) : null);
+
+    const top = boxes[0]!.y0, foot = boxes[boxes.length - 1]!.y1;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, h); ctx.clip();
-    // Zero line across the plot.
-    ctx.strokeStyle = p.line; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.moveTo(0, zeroY); ctx.lineTo(pw, zeroY); ctx.stroke(); ctx.globalAlpha = 1;
-    // Highlight the hovered candle column lightly behind its bar.
-    if (hv && readBar) {
-      const hx0 = v.xOf(readBar.t, pw), hx1 = v.xOf(readBar.t + tfMs, pw);
-      ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(hx0, 0, Math.max(1, hx1 - hx0), h); ctx.globalAlpha = 1;
+    // Time not recorded, across every lane: hatched strongly where nothing was recorded, faintly where part of it was.
+    const pattern = this.#pattern(ctx, p.muted), byT = new Map(slots.map((s, j) => [s.t, j] as const));
+    if (pattern) {
+      ctx.fillStyle = pattern;
+      let run: { x0: number; x1: number; a: number } | null = null;
+      const flush = (): void => { if (run && run.x1 > run.x0) { ctx.globalAlpha = run.a; ctx.fillRect(run.x0, top, run.x1 - run.x0, foot - top); } run = null; };
+      for (let t0 = Math.floor(v.t0 / step) * step; t0 < v.t1; t0 += step) {
+        const j = byT.get(t0), c = j === undefined ? slotCover(t0, step, 0, since, edge) : covers[j]!;
+        const a = c.state === 'missing' ? 0.55 : c.state === 'short' ? Math.round((0.15 + 0.4 * (1 - c.share)) * 20) / 20 : 0;
+        const x0 = v.xOf(t0, pw), x1 = v.xOf(t0 + step, pw);
+        if (!a) { flush(); continue; }
+        if (run !== null && (run as { a: number }).a === a) (run as { x1: number }).x1 = x1; else { flush(); run = { x0, x1, a }; }
+      }
+      flush();
+      ctx.globalAlpha = 1;
     }
-    for (const b of visible) {
-      const val = valOf(b);
-      if (val === 0) continue;
-      const x0 = v.xOf(b.t, pw), x1 = v.xOf(b.t + tfMs, pw), slot = x1 - x0;
-      const bw = Math.max(1, Math.min(slot * 0.7, 40)), bx = (x0 + x1) / 2 - bw / 2;
-      const abs = Math.abs(val), cut = abs > scale;
-      const barH = Math.max(1, Math.min(half, abs * k));
-      const up = val > 0, plain = loud !== null && !loud.has(b.t), col = plain ? p.muted : up ? p.bid : p.ask;
-      const by = up ? zeroY - 0.5 - barH : zeroY + 0.5;
-      if (b.partial) {
-        ctx.globalAlpha = 0.7;
-        ctx.strokeStyle = col; ctx.lineWidth = 1;
-        ctx.strokeRect(Math.round(bx) + 0.5, Math.round(by) + 0.5, Math.max(0, Math.round(bw) - 1), Math.max(0, Math.round(barH) - 1));
-        ctx.globalAlpha = 1;
-      } else {
-        ctx.fillStyle = col; ctx.globalAlpha = plain ? 0.42 : 0.86;
+    // The bar read, lightly, behind every lane.
+    if (hv && read) {
+      const hx0 = v.xOf(read.t, pw), hx1 = v.xOf(read.t + step, pw);
+      ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(hx0, top, Math.max(1, hx1 - hx0), foot - top); ctx.globalAlpha = 1;
+    }
+    boxes.forEach((b, i) => {
+      const lane = lanes[i]!, off = hidden.has(lane.id), dim = this.#solo !== null && this.#solo !== lane.id ? 0.22 : 1;
+      if (b.rule) { ctx.fillStyle = p.line; ctx.globalAlpha = 0.9; ctx.fillRect(0, Math.round(b.y0 - 2), pw, 1); }
+      ctx.fillStyle = p.line; ctx.globalAlpha = off ? 0.25 : 0.55; ctx.fillRect(0, b.mid - 0.5, pw, 1); ctx.globalAlpha = 1;
+      if (framed === lane.id) { ctx.strokeStyle = p.text; ctx.globalAlpha = 0.55; ctx.lineWidth = 1; ctx.strokeRect(0.5, Math.round(b.y0) + 0.5, pw - 1, Math.max(1, Math.round(b.y1 - b.y0) - 1)); ctx.globalAlpha = 1; }
+      if (off) return;
+      const k = b.half / scale, laneNets = nets[i]!, laneLoud = loud?.[i] ?? null;
+      for (let j = 0; j < slots.length; j++) {
+        const s = slots[j]!;
+        if (s.t + step <= v.t0 || s.t >= v.t1) continue;
+        const c = covers[j]!, val = laneNets[j]!;
+        const x0 = v.xOf(s.t, pw), x1 = v.xOf(s.t + step, pw);
+        const bw = Math.max(1, Math.min((x1 - x0) * 0.72, 40)), bx = (x0 + x1) / 2 - bw / 2;
+        if (val === 0) {
+          // Recorded, and as much bought as sold: a neutral tick on the zero line.
+          if (c.state !== 'missing') { ctx.fillStyle = p.muted; ctx.globalAlpha = 0.7 * dim; ctx.fillRect(bx, b.mid - 1, bw, 2); ctx.globalAlpha = 1; }
+          continue;
+        }
+        const abs = Math.abs(val), barH = Math.max(1, Math.min(b.half, abs * k)), up = val > 0, col = up ? p.bid : p.ask;
+        const by = up ? b.mid - 0.5 - barH : b.mid + 0.5, isLoud = laneLoud?.has(s.t) ?? false;
+        const alpha = (lane.muted ? 0.5 : laneLoud ? (isLoud ? 1 : 0.7) : 0.84) * dim;
+        ctx.fillStyle = col; ctx.globalAlpha = c.dashed ? alpha * 0.5 : alpha;
         ctx.fillRect(bx, by, bw, barH);
+        if (c.dashed && bw >= 4 && barH >= 3) {
+          ctx.strokeStyle = col; ctx.globalAlpha = alpha; ctx.lineWidth = 1; ctx.setLineDash([2, 2]);
+          ctx.strokeRect(Math.round(bx) + 0.5, Math.round(by) + 0.5, Math.max(0, Math.round(bw) - 1), Math.max(0, Math.round(barH) - 1));
+          ctx.setLineDash([]);
+        }
+        if (isLoud && bw >= 3) { ctx.strokeStyle = p.text; ctx.globalAlpha = 0.6 * dim; ctx.lineWidth = 1; ctx.strokeRect(Math.round(bx) - 0.5, Math.round(by) - 0.5, Math.round(bw) + 1, Math.round(barH) + 1); }
         ctx.globalAlpha = 1;
+        if (abs > scale && barH > BAR_CUT_PX + BAR_CUT_H + 1) cutGap(ctx, bx, up ? by + BAR_CUT_PX : by + barH - BAR_CUT_PX - BAR_CUT_H, bw);
       }
-      if (cut && barH > BAR_CUT_PX + BAR_CUT_H + 1) {
-        cutGap(ctx, bx, up ? by + BAR_CUT_PX : by + barH - BAR_CUT_PX - BAR_CUT_H, bw);
-      }
-    }
-    // Dotted line and words where recording began (`since`), as the Funding pane marks its reach.
-    const since = lf.since;
+    });
+    // Where recording began: a dotted line and its words, as the Funding pane marks its reach.
     if (since !== null && since > v.t0 && since < v.t1) {
       const sx = Math.round(v.xOf(since, pw)) + 0.5;
       if (sx > 0 && sx < pw) {
@@ -449,65 +567,94 @@ export class PositionsPane extends TimePane {
         ctx.strokeStyle = p.muted; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke(); ctx.setLineDash([]);
         ctx.font = '10px ui-sans-serif, system-ui, sans-serif'; ctx.fillStyle = p.muted; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
         const room = sx - 12;
-        const label = [
-          t('Recorded since {time}', { time: clock(since, true) }),
-          t('since {time}', { time: clock(since, true) }),
-        ].find(text => ctx.measureText(text).width <= room);
+        const label = [t('Recorded since {time}', { time: clock(since, true) }), t('since {time}', { time: clock(since, true) })].find(text => ctx.measureText(text).width <= room);
         if (label) ctx.fillText(label, sx - 6, h / 2);
         ctx.restore();
       }
     }
-    ctx.restore();
-
-    // Scale labels on the right axis in the page's units.
-    ctx.save(); ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
-    const ax = this.w - AXIS_W + 6;
-    ctx.fillText(signedAmount(scale), ax, Math.max(7, zeroY - half));
-    ctx.fillText('0', ax, zeroY);
-    ctx.fillText(signedAmount(-scale), ax, Math.min(h - 7, zeroY + half));
-    ctx.restore();
-
-    // The one sentence, of the candle read, over the bars' room.
-    if (readBar && top > 6) {
-      const lean = flowLean(readBar), time = clock(readBar.t);
-      const said = `${liveFlowHeadline(readBar, pick, loud?.has(readBar.t) ?? false, coins)} · ${time}`;
-      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, top); ctx.clip();
-      ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = lean > 0 ? tableInk(p.bid, p) : lean < 0 ? tableInk(p.ask, p) : p.text;
-      ctx.fillText(said, 10, 12); ctx.restore();
-    }
-
-    // Table of groups at the candle read (the pointer's, else the newest) and summary lines under it.
-    let at: TablePlace | null = null;
-    const split = prefs.groupsSplit, cap = tableRowCap(h);
-    if (prefs.table && cap >= 1) {
-      const memoKey = `${lf.version}|${split}|${readBar ? readBar.t : 'gap'}|${tfMs}|${replayAt ?? ''}|${cap}|${nicknamesOn() ? 1 : 0}`;
-      if (this.#flowTableMemo?.key !== memoKey) {
-        const candleRows = readBar ? liveFlowRowsAtCandle(lf.dataView(), readBar.t, tfMs, replayAt) : [];
-        this.#flowTableMemo = { key: memoKey, rows: liveFlowTableRows(candleRows, split, cap) };
+    // The newest minutes: each lane's last five minutes (and the minute under way, smaller), right of now where the view leaves room, else on the axis.
+    const tailAt = lf.tailAt, liveOn = replayAt === null && tailAt !== null && v.t0 <= now && v.t1 >= now - step;
+    const liveKey = `${lf.tailVersion}|${coins}|${lanesKey}|${makersSeen.length}`;
+    if (this.#live?.key !== liveKey) this.#live = { key: liveKey, figs: tailAt !== null ? liveFigures(lf.tailRows, lanes, tailAt, coins) : null };
+    const figs = liveOn ? this.#live.figs : null;
+    const xNow = v.xOf(Math.min(edge, v.t1), pw), roomRight = pw - xNow >= 78;
+    let caption = '';
+    if (figs && tailAt !== null) {
+      caption = liveCaption(figs[0]!, now);
+      const right = roomRight ? Math.min(pw - 4, xNow + 74) : 0;
+      const each = boxes[0]!.y1 - boxes[0]!.y0;
+      if (roomRight) {
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        if (each >= 44) { ctx.font = '9.5px ui-sans-serif, system-ui, sans-serif'; ctx.fillStyle = p.muted; ctx.fillText(caption, right, top + 7); caption = ''; }
+        this.#paintLive(figs, lanes, boxes, hidden, right, each >= 40);
       }
-      const rows = this.#flowTableMemo.rows;
-      this.#flowRows = rows;
-      const cells: TableCell[][] = readBar
-        ? liveFlowTableCells(rows, p, coins)
-        : rows.map(r => [{ text: r.name }, { text: '–', color: p.muted }, { text: '–', color: p.muted }, { text: '–', color: p.muted }]);
-      const focus = this.#picked ? rows.findIndex(r => r.pick !== null && sameLiveFlowPick(r.pick, this.#picked)) : -1;
-      const foot = readBar ? liveFlowTableFoot(readBar, !!hv) : `${clock(slotT, true)} · ${t('no data')}`;
-      const summary = liveFlowTableSummary(readBar, pick, coins);
-      at = this.#flowTable.draw(ctx, p, { w: this.w, h, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !state.hover }, {
-        heads: ['', t('Bought'), t('Sold'), t('Net')],
-        minCols: 4, plateMin: 4, cardCols: 1, focus, foot, rows: cells, briefRoom: true,
-        restKey: `${state.marketId}|${tfName}|${split}|${liveFlowPickKey(pick)}`,
-        ...summary,
-      });
     }
+    ctx.restore();
 
-    // Hover card when no complete table fits (or Table is off), only while pointing over the plot.
-    if (hv && hv.source === 'positions' && readBar && this.pointer && (!at || !at.complete)) {
-      this.#card.show(liveFlowCardLines(readBar, pick, tfName, coins), this.pointer.x, this.pointer.y);
-    } else {
-      this.#card.hide();
+    // The one scale, on the axis by the first lane; then the live figures there where the plot had no room for them.
+    ctx.save(); ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+    const ax = this.w - AXIS_W + 6, b0 = boxes[0]!;
+    ctx.fillText(signedAmount(scale), ax, Math.max(7, b0.mid - b0.half + 4));
+    ctx.fillText(signedAmount(-scale), ax, b0.mid + b0.half - 4);
+    if (figs && !roomRight) {
+      ctx.textAlign = 'right';
+      this.#paintLive(figs, lanes, boxes, hidden, this.w - 4, false, true);
     }
+    ctx.restore();
+    setText(this.#flowNote, [caption ? `${t('Live')}: ${caption}` : '', trouble || (learning ? t('Highlights: the usual range is still being learned (7 days needed).') : '')].filter(Boolean).join(' · '));
+
+    this.#layLanes(lanes, boxes, hidden);
+
+    // The table of the split's bands at the bar read, the lanes' nets and that bar in words under it; the pop-up where no table says it all.
+    let at: TablePlace | null = null;
+    const cap = tableRowCap(h), cover = read ? slotCover(read.t, step, read.coverMs, since, edge) : null;
+    const card = read && cover ? laneCardLines({ slot: read, lanes, hidden, pointed, cover, split, labels: lf.labels, coins }) : null;
+    if (prefs.table && cap >= 1) {
+      const other = otherName(this.#makers.seen);
+      const memoKey = `${lf.version}|${split}|${read ? read.t : 'gap'}|${step}|${replayAt ?? ''}|${cap}|${nicknamesOn() ? 1 : 0}|${other}`;
+      if (this.#flowTableMemo?.key !== memoKey) this.#flowTableMemo = { key: memoKey, rows: laneTableRows(read, split, cap, other) };
+      const rows = this.#flowRows = this.#flowTableMemo.rows;
+      const lit = this.#framedBand ? rows.findIndex(r => r.pick?.kind === 'band' && r.pick.split === this.#framedBand!.split && r.pick.key === this.#framedBand!.key) : -1;
+      const lines = tableLines(card);
+      const nets3 = lines.filter(l => l.label !== undefined && !l.wrap && lanes.some(x => x.name === l.label));
+      at = this.#flowTable.draw(ctx, p, { w: this.w, h, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hv }, {
+        heads: [t('Live market orders'), t('Bought'), t('Sold'), t('Net')],
+        minCols: 4, plateMin: 4, cardCols: 1, focus: -1, ...(lit >= 0 ? { lit } : {}),
+        foot: read && cover ? laneTableFoot(read, cover) : `${slotT !== null ? clock(slotT, true) : ''} · ${t('no data')}`,
+        rows: laneTableCells(rows, read !== null, p, coins), briefRoom: true,
+        restKey: `${state.marketId}|${step}|${split}|${prefs.all8 ? 1 : 0}`,
+        lines, briefs: [nets3, nets3.slice(0, 1)],
+      });
+    } else {
+      this.#flowRows = [];
+    }
+    if (hv && hv.source === 'positions' && card && this.pointer && (!at || !at.complete)) this.#card.show(card, this.pointer.x, this.pointer.y);
+    else this.#card.hide();
+  }
+
+  /** A size band's index from its key (`size16` is band 0, `size1`…`size7` bands 1…7, as hl-sides.ts numbers them). */
+  #sizeIndex(key: string): number {
+    const id = Number(key.slice(4));
+    return id === 16 ? 0 : id >= 1 && id <= 7 ? id : -1;
+  }
+
+  /** Each lane's live figure, right-aligned at `right`: the five minutes' net at the lane's zero line, the minute under way under it where there is room. */
+  #paintLive(figs: readonly LiveFigure[], lanes: readonly FlowLane[], boxes: readonly LaneBox[], hidden: ReadonlySet<string>, right: number, sub: boolean, axis = false): void {
+    const { ctx, palette: p } = this;
+    boxes.forEach((b, i) => {
+      const f = figs[i], lane = lanes[i]!;
+      if (!f || hidden.has(lane.id)) return;
+      const each = b.y1 - b.y0;
+      if (axis && (i === 0 ? each < 44 : each < 22)) return; // the scale's words share the first lane's place on the axis
+      const ink = (v: number): string => v > 0 ? tableInk(p.bid, p) : v < 0 ? tableInk(p.ask, p) : p.muted;
+      const dim = this.#solo !== null && this.#solo !== lane.id ? 0.35 : lane.muted ? 0.75 : 1;
+      const twoLines = sub && each >= 40;
+      ctx.globalAlpha = dim;
+      ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'; ctx.fillStyle = ink(f.net5);
+      ctx.fillText(liveText(f.net5, f), right, twoLines ? b.mid - 6 : b.mid);
+      if (twoLines) { ctx.font = '9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'; ctx.fillStyle = ink(f.net1); ctx.fillText(`${t('1 min')} ${signedAmount(f.net1)}`, right, b.mid + 7); }
+      ctx.globalAlpha = 1;
+    });
   }
 
   /** The blocks in view, the scale and the notes on the plot; today's note when the plot had no room for it (for the header's line), else null. */

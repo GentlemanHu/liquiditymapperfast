@@ -9,14 +9,22 @@ import { DEFAULT_GROUP, POSITIONS_GROUPS, type PositionsGroup } from './model.ts
 
 export const POSITIONS_STORE = 'lmf.positions';
 export type PositionsView = 'positions' | 'flow';
-export interface PositionsSettings { on: boolean; group: PositionsGroup; table: boolean; groupsSplit: FlowSplit; minUsd: number; view: PositionsView }
-export const POSITIONS_DEFAULTS: PositionsSettings = { on: false, group: DEFAULT_GROUP, table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions' };
+/**
+ * `all8`: the Market orders view draws the eight bands of `groupsSplit` instead of +PnL, −PnL and Everyone; `hiddenLanes`: the lanes switched
+ * off there (live-lanes.ts ids: plus, minus, all, other, band:N), each keeping its place.
+ */
+export interface PositionsSettings { on: boolean; group: PositionsGroup; table: boolean; groupsSplit: FlowSplit; minUsd: number; view: PositionsView; all8: boolean; hiddenLanes: readonly string[] }
+export const POSITIONS_DEFAULTS: PositionsSettings = { on: false, group: DEFAULT_GROUP, table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', all8: false, hiddenLanes: [] };
+const LANE_ID = /^(plus|minus|all|other|band:[0-7])$/;
+/** The lanes kept switched off: known ids only, each once, at most twelve. */
+export const readHiddenLanes = (raw: unknown): string[] => Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && LANE_ID.test(x)))].slice(0, 12) : [];
+const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** What is kept, checked: anything else reads as the defaults (off, the +PnL traders). */
 export function readPositionsSettings(raw: string | null): PositionsSettings {
   if (!raw) return { ...POSITIONS_DEFAULTS };
   try {
-    const o = JSON.parse(raw) as { v?: unknown; on?: unknown; group?: unknown; table?: unknown; groupsSplit?: unknown; minUsd?: unknown; view?: unknown } | null;
+    const o = JSON.parse(raw) as { v?: unknown; on?: unknown; group?: unknown; table?: unknown; groupsSplit?: unknown; minUsd?: unknown; view?: unknown; all8?: unknown; hiddenLanes?: unknown } | null;
     if (!o || typeof o !== 'object' || o.v !== 1) return { ...POSITIONS_DEFAULTS };
     return {
       on: o.on === true,
@@ -25,6 +33,8 @@ export function readPositionsSettings(raw: string | null): PositionsSettings {
       groupsSplit: o.groupsSplit === 'size' ? 'size' : 'pnl',
       minUsd: typeof o.minUsd === 'number' && o.minUsd > 0 && o.minUsd <= SIZE_MAX_USD ? o.minUsd : 0,
       view: o.view === 'flow' ? 'flow' : 'positions',
+      all8: o.all8 === true,
+      hiddenLanes: readHiddenLanes(o.hiddenLanes),
     };
   } catch { return { ...POSITIONS_DEFAULTS }; }
 }
@@ -44,9 +54,12 @@ export class PositionsPrefs {
   get value(): PositionsSettings { return this.#value; }
   set(change: Partial<PositionsSettings>): void {
     const next = { ...this.#value, ...change };
-    if (next.on === this.#value.on && next.group === this.#value.group && next.table === this.#value.table && next.groupsSplit === this.#value.groupsSplit && next.minUsd === this.#value.minUsd && next.view === this.#value.view) return;
+    if (next.on === this.#value.on && next.group === this.#value.group && next.table === this.#value.table && next.groupsSplit === this.#value.groupsSplit && next.minUsd === this.#value.minUsd && next.view === this.#value.view
+      && next.all8 === this.#value.all8 && sameList(next.hiddenLanes, this.#value.hiddenLanes)) return;
     this.#value = next;
-    try { this.storage?.setItem(POSITIONS_STORE, JSON.stringify({ v: 1, on: next.on, group: next.group, table: next.table, groupsSplit: next.groupsSplit, minUsd: next.minUsd, view: next.view })); } catch { /* this tab keeps it */ }
+    try {
+      this.storage?.setItem(POSITIONS_STORE, JSON.stringify({ v: 1, on: next.on, group: next.group, table: next.table, groupsSplit: next.groupsSplit, minUsd: next.minUsd, view: next.view, all8: next.all8, hiddenLanes: next.hiddenLanes }));
+    } catch { /* this tab keeps it */ }
     for (const listener of this.#listeners) listener();
   }
   subscribe(listener: () => void): () => void { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
