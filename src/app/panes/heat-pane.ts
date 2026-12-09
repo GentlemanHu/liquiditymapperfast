@@ -33,7 +33,7 @@ import { fitText, wrapText } from '../text-fit.ts';
 import { fitScale, steadyScale } from '../liq-math.ts';
 import { paintCurveFills, paintInnerCurves, paintKindBar } from '../liq-paint.ts';
 import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
-import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, rulerMax, beyondView, seamStats, standingBelow, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type Lane, type LiqLevels, type LiqRow, type LiqParts, type LiqSet, type LiqStanding } from '../liq-levels.ts';
+import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, rulerMax, beyondView, seamStats, standingBelow, standingBetween, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type Lane, type LiqLevels, type LiqRow, type LiqParts, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
 import { bubbleHidden, bubbleRadius, printPriceLines, topPrints, type Print } from '../prints.ts';
@@ -64,7 +64,7 @@ import { blockMsOf, editScope, withEdits } from '../tpo/settings.ts';
 import { currentCoin, scaledUsd } from '../coin.ts';
 import { liqLevelsUrl, traderSplit } from '../liq-url.ts';
 import { compareLocked, curveOf, groupName, heldBack, kindName, laneGroupsOf, levelsDescription, liveAsk, liveLaneSplit, liveLaneView, liveSplit, liveView, lockedChoice, lockedNote, narrowView, ownTakes, pairApart, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
-import { apartTitles, columnNotes, columnTitles, liqWhy, narrowFor, ordersAbsent, pairDescription, pairName, snapshotGap, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
+import { apartTitles, columnNotes, columnTitles, liqWhy, takesRatioWords, narrowFor, ordersAbsent, pairDescription, pairName, snapshotGap, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
 import { levelsOrderSide } from '../order-side.ts';
 import { edgeLabel, momentPlace, ribbonRuns, ringPrices, type RibbonColumn, type ZoneSide } from '../depth-zone.ts';
 import { mirrorSplits, readingTexts, setBoxLines, stripeBoxLines } from '../liq-box.ts';
@@ -443,11 +443,11 @@ export class HeatPane {
   /** Each lane of the stripe's rows in view as last painted (the levels', the take profits', a split's right set's), kept by their keys (liq-stripe.ts). */
   readonly #liqHeld: StripeHeld = noStripeHeld();
   /** The wide liquidation column as last drawn with its curves (its left and width, the curves' width, their dollars at full width), for `#paintLiqReadout`. */
-  #liqScale: { x0: number; W: number; width: number; maxCum: number } | null = null;
+  #liqScale: { x0: number; W: number; width: number; maxCum: number; takes?: LiqStanding | null } | null = null;
   /** The set the unsplit column drew this frame (the page's one series, or the sum a split too narrow falls back to), for the pointer's reading. */
   #liqDrawnSet: LiqSet | null = null;
   /** A split column's sub-columns as drawn this frame with their curves (left, right), for `#paintLiqReadout`; null where nothing is split. */
-  #liqSubs: { x0: number; W: number; width: number; maxCum: number; set: LiqSet }[] | null = null;
+  #liqSubs: { x0: number; W: number; width: number; maxCum: number; set: LiqSet; takes?: LiqStanding | null }[] | null = null;
   /** The pointer over a volume profile column (its y, and which column: its side and its place there, nearest the map first), or null. */
   #tradedHover: { y: number; side: Side; i: number } | null = null;
   #profileBox: { lines: MirrorLine[]; y: number; placement: 'down' | 'up' } | null = null;
@@ -1916,7 +1916,7 @@ export class HeatPane {
   }
 
   /** The reading of one column (`scale`, as drawn) at the pointer's line `y` (price `at`): what goes from the price out to it, in `set`. */
-  #paintLiqReading(ctx: CanvasRenderingContext2D, scale: { x0: number; W: number; width: number; maxCum: number }, set: LiqSet, y: number, price: number, at: number, ph: number): void {
+  #paintLiqReading(ctx: CanvasRenderingContext2D, scale: { x0: number; W: number; width: number; maxCum: number; takes?: LiqStanding | null }, set: LiqSet, y: number, price: number, at: number, ph: number): void {
     if (set.state !== 'ready') return;
     const s = set.standing(), way = s ? onTheWay(s, price, at) : null;
     if (!way) return;
@@ -1939,7 +1939,10 @@ export class HeatPane {
     ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
     // Under the figure: its two parts (Liq + stops), and that the profitable traders' orders are not on the server where the view asks for them.
     const wrapped = (words: string): string[] => wrapText(w => ctx.measureText(w).width, words, W - 14, 4);
-    const more = [...(reading.split ? wrapped(reading.split) : []), ...(set.ordersAbsent() ? wrapped(ordersAbsent(set.view.group)) : [])];
+    // The take profits on the same way, where their dashed curve stands beside the levels (Astra, 2026-12-09: on its own scale the curve finds
+    // their bumps, and this weighs one against the levels' figure above it).
+    const takesWay = scale.takes && !alone ? onTheWay(coins ? standingSaid(scale.takes, true) : scale.takes, price, at) : null;
+    const more = [...(reading.split ? wrapped(reading.split) : []), ...(takesWay ? wrapped(`${t('Take profits')} ${amount(takesWay.usd)}`) : []), ...(set.ordersAbsent() ? wrapped(ordersAbsent(set.view.group)) : [])];
     const tw = Math.max(...[text, ...more].map((words, i) => { ctx.font = `${i ? '' : '600 '}10px ui-sans-serif, system-ui, sans-serif`; return ctx.measureText(words).width; }));
     // Above the line, or below it near the top, and never on the column's heading (its band hides the curve there anyway).
     const tall = 13 + 12 * more.length, right = x0 + W - 4, room = this.#liqHeadH + 8;
@@ -4703,7 +4706,7 @@ export class HeatPane {
         // Drawn: a settings button (`split-tune`), its tip a line each for what the split draws, its one scale and its take profits; first,
         // where side by side has no room, what is drawn instead.
         const narrow = pairKey(drawn) !== pairKey(pair) ? [narrowFor(pair, drawn)] : [];
-        const tip = [...narrow, splitTip(drawn, coins, sharedScale(drawn), state.liqLevels.takesScale === 'own')].join('\n');
+        const tip = [...narrow, splitTip(drawn, coins, sharedScale(drawn), state.liqLevels.takesScale === 'same')].join('\n');
         button.dataset.tip = tip; button.setAttribute('aria-label', tip.replace(/\n/g, ' '));
         button.classList.add('split-tune'); button.style.maxWidth = ''; button.style.width = ''; button.replaceChildren();
         // Its levels control opens over the split's columns, its right edge on the button's (levels-control.ts `popoverPlace`).
@@ -4773,11 +4776,12 @@ export class HeatPane {
     // is drawn as its left group: a quiet note), the group where the button had no room for it, that the take profits are dashed on a scale of
     // their own while they show, that the group's orders are not on the server; at most three lines each.
     const look = document.documentElement.dataset.frame;
-    const notes = s && !strip ? columnNotes(set.view, pair ? false : !this.#liqKindGroupOff, takesCurve, set.ordersAbsent(), pair ? narrowFor(pair) : lockedNote(state.liqLevels), staleWords(set), state.liqLevels.takesScale === 'own') : [];
+    const notes = s && !strip ? columnNotes(set.view, pair ? false : !this.#liqKindGroupOff, takesCurve, set.ordersAbsent(), pair ? narrowFor(pair) : lockedNote(state.liqLevels), staleWords(set), state.liqLevels.takesScale === 'same') : [];
     const left: HeadLine[] = notes.flatMap(note => { ctx.font = roleFont(note.role, size); return wrapText(wide, note.text, liqRoom(W), 3).map(text => ({ text, role: note.role })); });
     ctx.font = bodyFont(size);
-    // The figures: LEVEL MAX and CUM MAX, and TP MAX under them while the take profits' curve is drawn.
-    const figureRows = s && takesCurve ? 3 : 2;
+    // The figures: LEVEL MAX and CUM MAX, and TP MAX and the take profits weighed against the levels under them while the take profits' curve
+    // is drawn (the fourth row kept while it says nothing, so the notes under it never move).
+    const figureRows = s && takesCurve ? 4 : 2;
     const history = !!s && !strip && !levelsHistoryShown(state, isPhone()), heading = liqHeading(look, figureRows + left.length, history);
     this.#placeLiqHistory(history ? x0 : null, heading);
     // The strip has no room for words: until the levels are there it is empty (the Liq tab says why).
@@ -4806,9 +4810,9 @@ export class HeatPane {
     // four fifths. The strip's strengths keep the view's own largest row.
     const fit = state.liqLevels.barLength === 'fit', maxLevel = Math.max(prof.maxLevel, 1), width = W - 6;
     const ruler = strip ? maxLevel : fit ? fitScale(prof.maxLevel) : steadyScale(rulerMax(s, step, v.p0, v.p1), prof.maxLevel);
-    // The take profits' curve on the levels' dollar scale (Karl, 2026-12-09: whether at a price the take profits outweigh the liquidations and
-    // stops), or on its own where chosen (`takesScale`): one scale for both curves, as long as the longer of them.
-    const ownTakes = state.liqLevels.takesScale === 'own', levelCum = Math.max(prof.maxCum, 1), takeCum = tprof ? Math.max(tprof.maxCum, 1) : 1;
+    // The take profits' curve on a scale of its own (Karl, 2026-12-09: on the levels' scale its bumps, where take profits gather, were too small
+    // to see), or on the levels' dollar scale where chosen (`takesScale` 'same'): one scale for both curves, as long as the longer of them.
+    const ownTakes = state.liqLevels.takesScale !== 'same', levelCum = Math.max(prof.maxCum, 1), takeCum = tprof ? Math.max(tprof.maxCum, 1) : 1;
     const maxCum = tprof && !ownTakes ? Math.max(levelCum, takeCum) : levelCum, maxTake = tprof && !ownTakes ? maxCum : takeCum;
     // The cumulative curves (the wide column only: the strip has no room for one), as CoinMarketCap's liquidation map draws them turned
     // upright: lightly filled behind the rows' bars, their edge drawn over them, so "this much goes if price gets here" reads at every price.
@@ -4857,7 +4861,7 @@ export class HeatPane {
     // What the curves leave out above and below the view, at their ends.
     if (curves) this.#paintBeyond(ctx, s, price, x0, W, ph, alone ? p.candleDown : p.candleUp, alone ? p.candleUp : p.candleDown);
     // The pointer's layer reads the curve where the pointer is (`#paintLiqReadout`), on this scale.
-    this.#liqScale = curves ? { x0, width, maxCum, W } : null;
+    this.#liqScale = curves ? { x0, width, maxCum, W, takes: tprof ? ts : null } : null;
     if (!strip) {
       // The scales as they print (app/units.ts): in coins what the row with the longest bar and the longest curve hold, read from the same
       // rows in coins; the bars stay laid out by the dollars.
@@ -4876,6 +4880,9 @@ export class HeatPane {
         // The take profits' own scale, said as the levels' are: what their longest curve holds (either side), in the page's units.
         const takeSaid = inCoins() ? profileMaxima(tprof, liqProfile(standingSaid(ts, true), step, v.p0, v.p1, price)).cum : tprof.maxCum;
         ctx.fillText(fitText(wide, t('TP MAX {value}', { value: figure(takeSaid) }), liqRoom(W)), x0 + HEAD_INSET, heading.first + HEAD_PITCH * 2);
+        // What the view holds of each, both sides, in the page's units: the leading side named first (`takesRatioWords`).
+        const coins = inCoins(), ratio = takesRatioWords(standingBetween(standingSaid(s, coins), v.p0, v.p1), standingBetween(standingSaid(ts, coins), v.p0, v.p1));
+        if (ratio) ctx.fillText(fitText(wide, ratio, liqRoom(W)), x0 + HEAD_INSET, heading.first + HEAD_PITCH * 3);
       }
       const inks = this.#inks();
       left.forEach((note, n) => { ctx.font = roleFont(note.role, size); ctx.fillStyle = roleInk(note.role, inks); ctx.fillText(note.text, x0 + HEAD_INSET, heading.first + HEAD_PITCH * (figureRows + n)); });
@@ -4938,9 +4945,8 @@ export class HeatPane {
     // The columns that share a scale (`scaleRuns`: all of them, each its own, or under side by side each group's two).
     const runs = scaleRuns(pair), own = ownScalesOf(profs), none: SubScale = { maxLevel: 0, maxCum: 0 };
     // Each column's bars on the steady ruler (liq-math.ts): its largest row within half a view of the view over four fifths, shared along its
-    // run; and, unless chosen apart (`takesScale` 'own'), its take profits' curve on the levels' dollar scale (Karl, 2026-12-09), the run's
-    // longest of either curve.
-    const ownTakes = state.liqLevels.takesScale === 'own', fit = state.liqLevels.barLength === 'fit';
+    // run; and, where chosen (`takesScale` 'same'), its take profits' curve on the levels' dollar scale, the run's longest of either curve.
+    const ownTakes = state.liqLevels.takesScale !== 'same', fit = state.liqLevels.barLength === 'fit';
     const ruled = own.map((sc, i): SubScale => {
       const st = stands[i] ?? null;
       if (!sc || !st) return none;
@@ -4967,18 +4973,20 @@ export class HeatPane {
     };
     const maxima = (m: { level: number; cum: number } | null, i: number): string[] | null => {
       if (!m) return null;
-      const tp = takeSaid(i);
-      return [t('LEVEL MAX {value}', { value: figure(m.level) }), t('CUM MAX {value}', { value: figure(m.cum) }), ...(tp !== null ? [t('TP MAX {value}', { value: figure(tp) })] : [])];
+      const tp = takeSaid(i), st = stands[i] ?? null, ts = tss[i] ?? null;
+      // Under its TP MAX, its take profits weighed against its own levels over the view (`takesRatioWords`), where it has both.
+      const ratio = tp !== null && st && ts ? takesRatioWords(standingBetween(standingSaid(st, coins), v.p0, v.p1), standingBetween(standingSaid(ts, coins), v.p0, v.p1)) : '';
+      return [t('LEVEL MAX {value}', { value: figure(m.level) }), t('CUM MAX {value}', { value: figure(m.cum) }), ...(tp !== null ? [t('TP MAX {value}', { value: figure(tp) })] : []), ...(ratio ? [ratio] : [])];
     };
     // One scale or each its own is said in the control's tip and the levels control's live line (`oneScaleWords`), no longer across here.
     const heads = splitHeadsOf(wide, { maxima: own.map((sc, i) => maxima(said(i, sc), i)), across: null, subRoom: subRoom(subs[0]!), wholeRoom: liqRoom(W) });
     const history = !!stands[0] && !levelsHistoryShown(state, isPhone()), heading = liqHeading(look, heads.rows + notes.length, history);
     this.#placeLiqHistory(history ? x0 : null, heading);
     // Each sub-column's bars and curve, or why it has none.
-    const drawn: { x0: number; W: number; width: number; maxCum: number; set: LiqSet }[] = [];
+    const drawn: { x0: number; W: number; width: number; maxCum: number; set: LiqSet; takes: LiqStanding | null }[] = [];
     subs.forEach((sub, i) => {
       const prof = profs[i] ?? null, set = sets[i] ?? null, scale = scales[i]!;
-      if (prof && set) { this.#paintLiqSub(ctx, prof, tprofs[i] ?? null, sub, scale, step, price, ph, takeMax(i), ownTakes ? 0.94 : 1, set.levels?.kind === 'both' ? set.partStandings() : null, stands[i] ?? null); drawn.push({ x0: sub.x0, W: sub.w, width: sub.w - 6, maxCum: scale.maxCum, set }); return; }
+      if (prof && set) { this.#paintLiqSub(ctx, prof, tprofs[i] ?? null, sub, scale, step, price, ph, takeMax(i), ownTakes ? 0.94 : 1, set.levels?.kind === 'both' ? set.partStandings() : null, stands[i] ?? null); drawn.push({ x0: sub.x0, W: sub.w, width: sub.w - 6, maxCum: scale.maxCum, set, takes: tprofs[i] ? tss[i] ?? null : null }); return; }
       const why = !live ? t('Liquidation levels show the live market only.') : (set ? liqWhy(set, set.asOfs().liq) : '') || t('Liquidation levels are loading.');
       // Under the heading band (`#liqHeadH`, History's row included), which is painted over the rows at 0.9: the first lines were
       // drawn under it and veiled until 2026-11-21.
@@ -5131,9 +5139,10 @@ export class HeatPane {
   /**
    * The take profits' curve laid over a column's profile (Karl, 2026-11-30: "overlay it on top of the existing profiles", as the phone's Liq tab
    * draws them): what would be filled on the way from the price out to each price, dashed and never filled, from the same edge as the levels'
-   * curve, on `maxTake`: since 2026-12-09 the levels' own dollar scale (`share` 1, so a price where the take profits outweigh the levels reads
-   * so), or where chosen their own (`takesScale` 'own': its longest point 94 % of the width, so its end never lies on the levels' longest), the buys below
-   * the price (the shorts' take profits) in the rising colour and the sells above (the longs') in the falling one.
+   * curve, on `maxTake`: their own scale (its longest point 94 % of the width, so its end never lies on the levels' longest; Karl, 2026-12-09:
+   * their bumps are what people read), or where chosen (`takesScale` 'same') the levels' own dollar scale (`share` 1, so a price where the take
+   * profits outweigh the levels reads so), the buys below the price (the shorts' take profits) in the rising colour and the sells above (the
+   * longs') in the falling one.
    */
   #paintTakeCurve(ctx: CanvasRenderingContext2D, tprof: ReturnType<typeof liqProfile>, price: number, x0: number, width: number, maxTake: number, ph: number, share = 0.94): void {
     const p = this.#palette, v = this.view, curves = liqCurves(tprof, price), xOf = (q: CurvePoint): number => x0 + Math.min(1, q.usd / Math.max(1, maxTake)) * width * share;

@@ -1,5 +1,5 @@
 /**
- * The Levels control's Appearance section (Karl, 2026-12-09: "different math options ... for advanced users"; the choices and their names
+ * The Levels control's Scales section (Karl, 2026-12-09: "different math options ... for advanced users"; the choices and their names
  * settled with Astra and Neon over two rounds): how the levels' dollars become length and shade, folded under one row that says what is
  * chosen. Three choices, each two buttons, a small picture that moves from the old look to the new when one is pressed (at once with reduced
  * motion), and the chosen one's line under it:
@@ -7,7 +7,7 @@
  * - Bar length: Steady (the default: liq-math.ts `steadyScale`) or Fit view (`fitScale`); its picture's top row, over a dashed edge, is a row
  *   off screen, which Steady counts and Fit view does not;
  * - Lane shading: Balanced (the default: `laneHeat`) or Find gaps (`gapsHeat`);
- * - Take profits: Same scale (the default) or Own scale, while they stand beside liquidations or stops.
+ * - Take-profit curve: Own scale (the default) or Same scale, while they stand beside liquidations or stops.
  *
  * The pictures are drawn from fixed sample rows through the same rules the map uses, so they look the same whatever the levels hold, while
  * those load too. Every choice is free.
@@ -21,9 +21,9 @@ import type { LiqChoice } from './liq-view.ts';
 /** The three choices, each its saved field and its two values (the first the default, saved as absent). */
 export type LookChoice = 'bars' | 'lanes' | 'takes';
 const FIELD = { bars: 'barLength', lanes: 'laneShading', takes: 'takesScale' } as const satisfies Record<LookChoice, keyof LiqLevelSettings>;
-const OTHER = { bars: 'fit', lanes: 'gaps', takes: 'own' } as const;
+const OTHER = { bars: 'fit', lanes: 'gaps', takes: 'same' } as const;
 
-/** Whether a choice is at its other value (Fit view, Find gaps, Own scale). */
+/** Whether a choice is at its other value (Fit view, Find gaps, Same scale). */
 export const lookOther = (s: Partial<LiqChoice>, choice: LookChoice): boolean => s[FIELD[choice]] === OTHER[choice];
 /** The change a press writes: the other value, or absent for the default. */
 export const lookChange = (choice: LookChoice, other: boolean): Partial<LiqLevelSettings> => ({ [FIELD[choice]]: other ? OTHER[choice] : undefined });
@@ -37,8 +37,8 @@ export function lookWords(choice: LookChoice, other: boolean): { title: string; 
     ? { title: t('Lane shading'), name: t('Find gaps'), hint: t('Every row that holds anything is tinted, so a blank row is an empty one.') }
     : { title: t('Lane shading'), name: t('Balanced'), hint: t('Large amounts stand out; small ones stay faint, and the smallest are not drawn.') };
   return other
-    ? { title: t('Take profits'), name: t('Own scale'), hint: t('Take profits stretched to the column\'s width, to see where they gather.') }
-    : { title: t('Take profits'), name: t('Same scale'), hint: t('Take profits on the levels\' scale, so you see where they outweigh the liquidations and stops.') };
+    ? { title: t('Take-profit curve'), name: t('Same scale'), hint: t('Take profits on the levels\' scale, so you see where they outweigh the liquidations and stops.') }
+    : { title: t('Take-profit curve'), name: t('Own scale'), hint: t('Take profits stretched to the column\'s width, to see where they gather.') };
 }
 
 /** The folded row's words: what each choice shown is set to. */
@@ -61,9 +61,9 @@ export function laneSample(other: boolean): number[] {
   const heat = (other ? gapsHeat : laneHeat)(LANE_SAMPLE, LANE_SAMPLE[LANE_SAMPLE.length - 1]!);
   return LANE_SAMPLE.map(v => heat(v));
 }
-/** The take profits' sample: the levels' curve and theirs, a quarter of it, each a share of the width under a take-profit scale. */
+/** The take profits' sample: the levels' curve and theirs, a quarter of it, each a share of the width under a take-profit scale (own, or the levels'). */
 export function takeSample(other: boolean): { levels: number; takes: number } {
-  return { levels: 0.9, takes: other ? 0.94 : 0.9 * 0.27 };
+  return { levels: 0.9, takes: other ? 0.9 * 0.27 : 0.94 };
 }
 
 export interface LookSection { root: HTMLElement; sync(s: LiqChoice, shown: readonly LookChoice[]): void }
@@ -71,11 +71,15 @@ export interface LookSection { root: HTMLElement; sync(s: LiqChoice, shown: read
 /** Whether the section is unfolded: kept for the page's life, so a reopened control shows it as it was left. */
 let unfolded = false;
 
-/** The Appearance section: `set` writes a change to the levels' setting (the control's own `set`). */
+/** The Scales section: `set` writes a change to the levels' setting (the control's own `set`). */
 export function createLookSection(set: (change: Partial<LiqLevelSettings>) => void, idBase: string): LookSection {
   const bodyId = `${idBase}-look`;
   const sum = el('span', { class: 'lv-fold-sum' });
-  const head = el('button', { type: 'button', class: 'lv-fold' }, el('span', { class: 'lv-fold-name', textContent: t('Appearance') }), sum, el('span', { class: 'lv-fold-mark', ariaHidden: 'true' }));
+  // A button that looks like one (Karl, 2026-12-09: "more visible and more appealing"; Astra and Neon): a bordered card the pop-up's width, a
+  // ruler at its left, its name over what is chosen, the chevron in a key of its own at its right; the same box folded and unfolded.
+  const icon = el('span', { class: 'lv-fold-icon', ariaHidden: 'true' }, el('i'), el('i'), el('i'));
+  const head = el('button', { type: 'button', class: 'lv-fold' }, icon, el('span', { class: 'lv-fold-text' }, el('span', { class: 'lv-fold-name', textContent: t('Scales') }), sum),
+    el('span', { class: 'lv-fold-mark', ariaHidden: 'true' }));
   head.setAttribute('aria-controls', bodyId);
   const body = el('div', { class: 'lv-look', id: bodyId });
   const rows = new Map<LookChoice, { row: HTMLElement; pic: HTMLElement; buttons: [HTMLButtonElement, HTMLButtonElement]; hint: HTMLElement; paint: (other: boolean) => void }>();
@@ -163,10 +167,28 @@ function picture(choice: LookChoice): { pic: HTMLElement; paint: (other: boolean
     pic.append(...cells);
     return { pic, paint: other => { laneSample(other).forEach((a, i) => { cells[i]!.style.opacity = a.toFixed(3); }); } };
   }
-  const levels = el('i', { class: 'lv-pic-bar lv-pic-curve' }), takes = el('i', { class: 'lv-pic-bar lv-pic-tp' });
-  pic.append(el('span', { class: 'lv-pic-row' }, levels), el('span', { class: 'lv-pic-row' }, takes));
-  return { pic, paint: other => { const w = takeSample(other); levels.style.width = pct(w.levels); takes.style.width = pct(w.takes); } };
+  // The take profits: two running totals from the price (at the top) outward, as the column draws them, the levels' filled and solid, the take
+  // profits' dashed with two bumps; under Same scale the dashed one is squeezed toward the edge, where its bumps are hard to see.
+  const s = svg('svg', { viewBox: `0 0 100 ${TAKE_ROWS * TAKE_ROW}`, preserveAspectRatio: 'none', class: 'lv-pic-svg' });
+  const levelsPath = stairs(TAKE_LEVELS), area = `${levelsPath}H0Z`;
+  const tg = svg('g', { class: 'lv-pic-tpg' });
+  tg.append(svg('path', { d: stairs(TAKE_TAKES), class: 'lv-pic-tpline' }));
+  s.append(svg('path', { d: area, class: 'lv-pic-area' }), svg('path', { d: levelsPath, class: 'lv-pic-lvline' }), tg);
+  pic.append(s);
+  return { pic, paint: other => { const w = takeSample(other); tg.style.transform = `scaleX(${(w.takes / TAKE_TAKES[TAKE_TAKES.length - 1]!).toFixed(4)})`; } };
 }
+
+/** The take profits' picture: eight rows from the price out, the running totals at each row's edge (shares of the width, the levels' at 0.9). */
+const TAKE_ROWS = 8, TAKE_ROW = 5.5;
+const TAKE_LEVELS = [0, 0.1, 0.16, 0.34, 0.42, 0.58, 0.66, 0.8, 0.9] as const;
+const TAKE_TAKES = [0, 0, 0.06, 0.06, 0.48, 0.52, 0.54, 0.94, 0.94] as const;
+/** A running total as the column draws it: each row's amount a step across at the row's top, then down the row. */
+const stairs = (at: readonly number[]): string => `M0 0${at.slice(1).map((x, r) => `H${(x * 100).toFixed(1)}V${((r + 1) * TAKE_ROW).toFixed(1)}`).join('')}`;
+const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string>): SVGElementTagNameMap[K] => {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+};
 
 const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pct = (share: number): string => `${(Math.max(0, Math.min(1, share)) * 100).toFixed(1)}%`;

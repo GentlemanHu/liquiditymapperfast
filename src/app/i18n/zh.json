@@ -4110,8 +4110,13 @@
  "Take profits stretched to the column's width, to see where they gather.": "把止盈拉满整栏宽度，看它们聚在哪里。",
  "Take profits on the levels' scale, so you see where they outweigh the liquidations and stops.": "止盈与价位用同一刻度，可以看出它们在哪里超过强平和止损。",
  "The curve totals the liquidations and stops that are on. Take profits are a dashed curve beside it, or, on alone, a dashed curve of their own.": "曲线汇总已开启的强平和止损。止盈是旁边的一条虚线曲线；只开启止盈时，它们自成一条虚线曲线。",
- "On a computer, where liquidations and stops are added up, the column draws the stops' part of each bar and of the curve pale, and says at the curve's ends how much stands beyond the view. Appearance, at the foot of the Levels control, sets how the column's bars and the map's lanes are scaled, and whether the take profits share the levels' dollar scale (the default) or have their own.": "在电脑上，强平和止损相加时，强平栏把每根条形和曲线中止损的部分画得较淡，并在曲线两端说明视图之外还有多少。价位窗口底部的外观决定强平栏条形和地图条带的刻度，以及止盈与价位共用同一美元刻度（默认）还是用单独刻度。",
+ "On a computer, where liquidations and stops are added up, the column draws the stops' part of each bar and of the curve pale, and says at the curve's ends how much stands beyond the view. Scales, at the foot of the Levels control, sets how the column's bars and the map's lanes are scaled, and whether the take profits' curve has a scale of its own (the default, so its bumps show where they gather) or shares the levels' dollar scale.": "在电脑上，强平和止损相加时，强平栏把每根条形和曲线中止损的部分画得较淡，并在曲线两端说明视图之外还有多少。价位窗口底部的刻度决定强平栏条形和地图条带的刻度，以及止盈曲线用单独刻度（默认，凸起处显示止盈聚集的位置）还是与价位共用同一美元刻度。",
  "Off screen": "屏幕外",
  "{value} more above": "上方还有 {value}",
- "{value} more below": "下方还有 {value}"
+ "{value} more below": "下方还有 {value}",
+ "Scales": "刻度",
+ "Take-profit curve": "止盈曲线",
+ "Levels {ratio} the TP": "价位是止盈的 {ratio}",
+ "TP {ratio} the levels": "止盈是价位的 {ratio}",
+ "TP and levels about even": "止盈与价位大致相当"
 }

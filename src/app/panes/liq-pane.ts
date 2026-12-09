@@ -13,7 +13,7 @@ import { niceStep } from '../view.ts';
 import { measureInfoBox, paintInfoBox } from '../infobox.ts';
 import { binsIn, dollarPriceOf, liqProfile, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { compareLocked, curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, lockedNote, narrowView, pairOf, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
-import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName, tpRatioWords } from '../liq-words.ts';
+import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName, takesRatioWords, tpRatioWords } from '../liq-words.ts';
 import { LADDER_GAP, bandQuantiles, columnRatioBadge, gatedBandStyle, ladderColumns, ladderColumnsFit } from '../liq-split.ts';
 import { phoneProbeFacts, probeBoxLines, probeColumnsLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
 import { groupStep, keptSplitNote, lastOnTip } from '../levels-control.ts';
@@ -512,7 +512,7 @@ export class LiqPane {
     this.#paintStrip(ctx, p, prof, step, yOf, 0, xR, H, quant, alone, false);
     this.#paintMountains(ctx, p, prof, step, price, yOf, xR, plotW, mid, undefined, alone);
     if (tprof) this.#paintMountains(ctx, p, tprof, step, price, yOf, xR, plotW * 0.92, mid, undefined, true, true);
-    const keep = tprof && ts ? this.#paintTakesTotals(ctx, p, ts, price, lo, hi, 0, xR, H) : [];
+    const keep = tprof && ts ? this.#paintTakesTotals(ctx, p, ts, s, price, lo, hi, 0, xR, H) : [];
     const placed = this.#paintMilestones(ctx, p, s, price, yOf, plotW, 0, keep, alone);
     this.#paintBars(ctx, p, prof, step, levels, yOf, xR, plotW, H, placed, undefined, 0, s, 3, Math.min(0.28, 160 / Math.max(plotW, 1)), alone);
     this.#paintAxisPeaks(ctx, p, [{ prof, alone }], step, yOf, xR, mid, H);
@@ -803,16 +803,26 @@ export class LiqPane {
     return keep;
   }
 
-  /** The single ladder's take-profit totals within the range (beside the summary, which weighs the levels): sells above at its top, buys below at its foot. */
-  #paintTakesTotals(ctx: CanvasRenderingContext2D, p: Palette, ts: LiqStanding, price: number, lo: number, hi: number, x0: number, xR: number, H: number): Placed[] {
-    const said = standingSaid(ts, inCoins()), keep: Placed[] = [];
-    const up = Math.max(0, standingBelow(said, 'short', hi) - standingBelow(said, 'short', price)), down = Math.max(0, standingBelow(said, 'long', price) - standingBelow(said, 'long', lo));
+  /**
+   * The single ladder's take-profit totals within the range (beside the summary, which weighs the levels): sells above at its top, buys below
+   * at its foot, each weighed against the levels on its side within the range (Karl, 2026-12-09; `takesRatioWords`, in the notes' ink: the
+   * curve stands on a scale of its own, so this says how large they are), the weighing left out where the pill would not hold it.
+   */
+  #paintTakesTotals(ctx: CanvasRenderingContext2D, p: Palette, ts: LiqStanding, s: LiqStanding, price: number, lo: number, hi: number, x0: number, xR: number, H: number): Placed[] {
+    const coins = inCoins(), said = standingSaid(ts, coins), levels = standingSaid(s, coins), keep: Placed[] = [];
+    const side = (st: LiqStanding, way: 'short' | 'long'): number => way === 'short' ? Math.max(0, standingBelow(st, 'short', hi) - standingBelow(st, 'short', price)) : Math.max(0, standingBelow(st, 'long', price) - standingBelow(st, 'long', lo));
+    const up = side(said, 'short'), down = side(said, 'long');
     ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = `650 10.5px ${SANS}`;
-    for (const [text, color, y] of [[`${t('Take profits')} ${amount(up)}`, p.candleDown, 12], [`${t('Take profits')} ${amount(down)}`, p.candleUp, H - 12]] as const) {
-      const w = Math.min(xR - x0 - 8, ctx.measureText(text).width + 12);
+    for (const [text, color, y, ratio] of [[`${t('Take profits')} ${amount(up)}`, p.candleDown, 12, takesRatioWords(side(levels, 'short'), up)], [`${t('Take profits')} ${amount(down)}`, p.candleUp, H - 12, takesRatioWords(side(levels, 'long'), down)]] as const) {
+      const room = xR - x0 - 8, main = ctx.measureText(text).width, tail = ratio ? ` · ${ratio}` : '';
+      ctx.font = `500 10.5px ${SANS}`;
+      const extra = tail ? ctx.measureText(tail).width : 0, said = main + extra + 12 <= room ? tail : '';
+      ctx.font = `650 10.5px ${SANS}`;
+      const w = Math.min(room, main + (said ? extra : 0) + 12);
       ctx.globalAlpha = p.dark ? 0.82 : 0.9; ctx.fillStyle = p.bg; this.#pill(ctx, x0 + 4, y - 9, w, 18, 9); ctx.fill();
       ctx.globalAlpha = 0.9; ctx.strokeStyle = rgba(color, 0.6); ctx.lineWidth = 1; ctx.setLineDash(TAKE_DASH as number[]); this.#pill(ctx, x0 + 4.5, y - 8.5, w - 1, 17, 8.5); ctx.stroke(); ctx.setLineDash([]);
       ctx.globalAlpha = 1; ctx.fillStyle = color; ctx.fillText(text, x0 + 10, y + 0.5, w - 12);
+      if (said) { ctx.font = `500 10.5px ${SANS}`; ctx.fillStyle = p.muted; ctx.fillText(said, x0 + 10 + main, y + 0.5); ctx.font = `650 10.5px ${SANS}`; }
       keep.push({ y0: y - 10, y1: y + 10, x1: x0 + 4 + w });
     }
     ctx.restore();

@@ -85,9 +85,9 @@ export interface LiqLevelSettings { on: boolean; column: boolean; liq: boolean; 
    * The take profits' curve on a scale of its own (`own`, as from 2026-11-30); absent, on the levels' dollar scale (Karl, 2026-12-09: whether
    * at a price the take profits outweigh the liquidations and stops).
    */
-  takesScale?: 'own' | undefined;
+  takesScale?: 'same' | undefined;
   /**
-   * The bars' length (the Levels control's Appearance, 2026-12-09): `fit`, the largest row in view at four fifths of the width (liq-math.ts
+   * The bars' length (the Levels control's Scales, 2026-12-09): `fit`, the largest row in view at four fifths of the width (liq-math.ts
    * `fitScale`); absent, the steady ruler (`steadyScale`).
    */
   barLength?: 'fit' | undefined;
@@ -124,7 +124,7 @@ export function readLiqLevels(saved: unknown): LiqLevelSettings {
   const apart = s.apart === true, scale: LiqScale = (LIQ_SCALES as readonly unknown[]).includes(s.scale) ? s.scale as LiqScale : 'auto';
   // The lanes' own groups, each once and in order, and their strength; anything else reads as absent (the profiles' groups, each lane its own).
   const lanes = Array.isArray(s.laneGroups) && s.laneGroups.every(g => (LIQ_GROUPS as readonly unknown[]).includes(g)) ? { laneGroups: LIQ_GROUPS.filter(g => (s.laneGroups as unknown[]).includes(g)) } : {};
-  const own = { ...lanes, ...(s.laneStrength === 'shared' ? { laneStrength: 'shared' as const } : {}), ...(s.takesScale === 'own' ? { takesScale: 'own' as const } : {}),
+  const own = { ...lanes, ...(s.laneStrength === 'shared' ? { laneStrength: 'shared' as const } : {}), ...(s.takesScale === 'same' ? { takesScale: 'same' as const } : {}),
     ...(s.barLength === 'fit' ? { barLength: 'fit' as const } : {}), ...(s.laneShading === 'gaps' ? { laneShading: 'gaps' as const } : {}) };
   const free: LiqLevelSettings = { ...shown, liq: true, stops: false, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' };
   const kinds = (liq: boolean, stops: boolean, takes: boolean): LiqLevelSettings => ({ ...shown, liq, stops, takes, group, split: asked, apart, scale, ...own });

@@ -4374,8 +4374,13 @@
  "Take profits stretched to the column's width, to see where they gather.": "Take profits estirados al ancho de la columna, para ver dónde se acumulan.",
  "Take profits on the levels' scale, so you see where they outweigh the liquidations and stops.": "Take profits en la escala de los niveles, para ver dónde superan a las liquidaciones y los stops.",
  "The curve totals the liquidations and stops that are on. Take profits are a dashed curve beside it, or, on alone, a dashed curve of their own.": "La curva suma las liquidaciones y los stops activados. Los take profits son una curva discontinua a su lado o, si solo ellos están activados, una curva discontinua propia.",
- "On a computer, where liquidations and stops are added up, the column draws the stops' part of each bar and of the curve pale, and says at the curve's ends how much stands beyond the view. Appearance, at the foot of the Levels control, sets how the column's bars and the map's lanes are scaled, and whether the take profits share the levels' dollar scale (the default) or have their own.": "En el ordenador, donde las liquidaciones y los stops se suman, la columna dibuja pálida la parte de los stops en cada barra y en la curva, y dice en los extremos de la curva cuánto queda más allá de la vista. Apariencia, al pie de la ventana Niveles, fija cómo se escalan las barras de la columna y los carriles del mapa, y si los take profits comparten la escala en dólares de los niveles (por defecto) o tienen la suya.",
+ "On a computer, where liquidations and stops are added up, the column draws the stops' part of each bar and of the curve pale, and says at the curve's ends how much stands beyond the view. Scales, at the foot of the Levels control, sets how the column's bars and the map's lanes are scaled, and whether the take profits' curve has a scale of its own (the default, so its bumps show where they gather) or shares the levels' dollar scale.": "En el ordenador, donde las liquidaciones y los stops se suman, la columna dibuja pálida la parte de los stops en cada barra y en la curva, y dice en los extremos de la curva cuánto queda más allá de la vista. Escalas, al pie de la ventana Niveles, fijan cómo se escalan las barras de la columna y los carriles del mapa, y si la curva de los take profits tiene una escala propia (por defecto, para que sus jorobas muestren dónde se acumulan) o comparte la escala en dólares de los niveles.",
  "Off screen": "Fuera de vista",
  "{value} more above": "{value} más arriba",
- "{value} more below": "{value} más abajo"
+ "{value} more below": "{value} más abajo",
+ "Scales": "Escalas",
+ "Take-profit curve": "Curva de take profits",
+ "Levels {ratio} the TP": "Niveles {ratio} los TP",
+ "TP {ratio} the levels": "TP {ratio} los niveles",
+ "TP and levels about even": "TP y niveles casi iguales"
 }

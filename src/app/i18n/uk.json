@@ -4440,8 +4440,13 @@
  "Take profits stretched to the column's width, to see where they gather.": "Тейк-профіти розтягнуто на ширину колонки, щоб бачити, де вони збираються.",
  "Take profits on the levels' scale, so you see where they outweigh the liquidations and stops.": "Тейк-профіти на шкалі рівнів, щоб бачити, де вони більші за ліквідації та стопи.",
  "The curve totals the liquidations and stops that are on. Take profits are a dashed curve beside it, or, on alone, a dashed curve of their own.": "Крива підсумовує увімкнені ліквідації та стопи. Тейк-профіти — пунктирна крива поруч або, якщо увімкнені лише вони, власна пунктирна крива.",
- "On a computer, where liquidations and stops are added up, the column draws the stops' part of each bar and of the curve pale, and says at the curve's ends how much stands beyond the view. Appearance, at the foot of the Levels control, sets how the column's bars and the map's lanes are scaled, and whether the take profits share the levels' dollar scale (the default) or have their own.": "На комп’ютері, де ліквідації та стопи підсумовуються, колонка малює частку стопів у кожній смузі й у кривій блідою і на кінцях кривої каже, скільки стоїть за межами виду. Оформлення внизу вікна «Рівні» задає масштаб смуг колонки й доріжок карти, а також чи ділять тейк-профіти доларову шкалу рівнів (за замовчуванням) чи мають власну.",
+ "On a computer, where liquidations and stops are added up, the column draws the stops' part of each bar and of the curve pale, and says at the curve's ends how much stands beyond the view. Scales, at the foot of the Levels control, sets how the column's bars and the map's lanes are scaled, and whether the take profits' curve has a scale of its own (the default, so its bumps show where they gather) or shares the levels' dollar scale.": "На комп’ютері, де ліквідації та стопи підсумовуються, колонка малює частку стопів у кожній смузі й у кривій блідою і на кінцях кривої каже, скільки стоїть за межами виду. Шкали внизу вікна «Рівні» задають масштаб смуг колонки й доріжок карти, а також чи має крива тейк-профітів власну шкалу (за замовчуванням: її горби показують, де вони скупчуються) чи ділить доларову шкалу рівнів.",
  "Off screen": "За екраном",
  "{value} more above": "Ще {value} вище",
- "{value} more below": "Ще {value} нижче"
+ "{value} more below": "Ще {value} нижче",
+ "Scales": "Шкали",
+ "Take-profit curve": "Крива тейк-профітів",
+ "Levels {ratio} the TP": "Рівні = {ratio} ТП",
+ "TP {ratio} the levels": "ТП = {ratio} рівнів",
+ "TP and levels about even": "ТП і рівні приблизно порівну"
 }

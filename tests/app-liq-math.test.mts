@@ -64,10 +64,10 @@ test('the dollars beyond the view: longs below it, shorts above, with their shar
   assert.deepEqual(beyondView(s, 0, 100, 200), { long: null, short: null }, 'no price, nothing said');
 });
 
-test('take profits on the levels\' scale unless chosen apart; the setting reads back as saved and nothing else', () => {
-  assert.equal(readLiqLevels({ liq: true, takes: true }).takesScale, undefined, 'absent: the levels\' scale');
-  assert.equal(readLiqLevels({ liq: true, takes: true, takesScale: 'own' }).takesScale, 'own');
-  assert.equal(readLiqLevels({ liq: true, takes: true, takesScale: 'big' }).takesScale, undefined, 'anything else: the levels\' scale');
+test('take profits on a scale of their own unless the same is chosen; the setting reads back as saved and nothing else', () => {
+  assert.equal(readLiqLevels({ liq: true, takes: true }).takesScale, undefined, 'absent: their own scale');
+  assert.equal(readLiqLevels({ liq: true, takes: true, takesScale: 'same' }).takesScale, 'same');
+  assert.equal(readLiqLevels({ liq: true, takes: true, takesScale: 'own' }).takesScale, undefined, 'anything else: their own scale');
   // The column draws both curves on one scale, the longer of the two, and the take profits' at the full width (`#paintTakeCurve`'s share).
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   assert.match(heat, /const maxCum = tprof && !ownTakes \? Math\.max\(levelCum, takeCum\) : levelCum, maxTake = tprof && !ownTakes \? maxCum : takeCum;/);

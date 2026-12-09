@@ -28,7 +28,7 @@ export function rulerSpan(p0: number, p1: number): { lo: number; hi: number } {
 export const steadyScale = (near: number, inView: number): number => Math.max(1, Math.max(near, inView) / RULER_SHARE);
 
 /**
- * The dollars a full-width bar stands for under Fit view (the Levels control's Appearance): the largest row in view at `RULER_SHARE` of the
+ * The dollars a full-width bar stands for under Fit view (the Levels control's Scales): the largest row in view at `RULER_SHARE` of the
  * width, so zoomed in the bars use the room; never below 1. The bars change as the view moves, as a larger row comes into it or leaves.
  */
 export const fitScale = (inView: number): number => Math.max(1, inView / RULER_SHARE);
@@ -54,7 +54,7 @@ export function laneHeat(values: readonly number[], top: number): (usd: number) 
 }
 
 /**
- * The lanes' shading under Find gaps (the Levels control's Appearance; Astra's rule): every row holding anything at least 0.08 strong, rising by
+ * The lanes' shading under Find gaps (the Levels control's Scales; Astra's rule): every row holding anything at least 0.08 strong, rising by
  * the logarithm from $1M to 0.82 at `top` (the largest row of the view and half a view either side, never under the largest in view), so a
  * blank row is an empty one. Nothing at zero.
  */

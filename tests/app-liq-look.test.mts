@@ -1,4 +1,4 @@
-// The Levels control's Appearance section (levels-look.ts) and the rules it chooses between (liq-math.ts): bar length, lane shading and the
+// The Levels control's Scales section (levels-look.ts) and the rules it chooses between (liq-math.ts): bar length, lane shading and the
 // take profits' scale, every choice free, saved in the levels' setting and read back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,24 +34,26 @@ test('Find gaps tints every row that holds anything; Balanced leaves the smalles
   assert.equal(pic.gaps[0], 0); assert.equal(pic.bal[0], 0);
   assert.ok(pic.gaps[1]! > 0 && pic.bal[1] === 0, 'the picture shows the difference at its second cell');
   assert.equal(pic.gaps.length, LANE_SAMPLE.length);
-  assert.ok(takeSample(true).takes > takeSample(false).takes, 'own scale stretches the take profits');
+  assert.ok(takeSample(true).takes < takeSample(false).takes, 'the same scale squeezes the take profits, their own stretches them');
 });
 
 test('the choices are saved in the levels\' setting, absent for the defaults, and read back', () => {
   assert.deepEqual(lookChange('bars', true), { barLength: 'fit' });
   assert.deepEqual(lookChange('lanes', true), { laneShading: 'gaps' });
-  assert.deepEqual(lookChange('takes', true), { takesScale: 'own' });
+  assert.deepEqual(lookChange('takes', true), { takesScale: 'same' });
+  assert.deepEqual(lookChange('takes', false), { takesScale: undefined });
   assert.deepEqual(lookChange('bars', false), { barLength: undefined });
-  const read = readLiqLevels({ liq: true, barLength: 'fit', laneShading: 'gaps', takesScale: 'own' });
-  assert.equal(read.barLength, 'fit'); assert.equal(read.laneShading, 'gaps'); assert.equal(read.takesScale, 'own');
-  const odd = readLiqLevels({ liq: true, barLength: 'wide', laneShading: 3, takesScale: 'big' });
+  const read = readLiqLevels({ liq: true, barLength: 'fit', laneShading: 'gaps', takesScale: 'same' });
+  assert.equal(read.barLength, 'fit'); assert.equal(read.laneShading, 'gaps'); assert.equal(read.takesScale, 'same');
+  const odd = readLiqLevels({ liq: true, barLength: 'wide', laneShading: 3, takesScale: 'own' });
   assert.ok(!('barLength' in odd) && !('laneShading' in odd) && !('takesScale' in odd), 'anything else is the default, left out');
   assert.equal(lookOther(read, 'bars'), true); assert.equal(lookOther(odd, 'lanes'), false);
-  assert.equal(lookSummary(read, ['bars', 'lanes', 'takes']), 'Fit view · Find gaps · Own scale');
+  assert.equal(lookSummary(read, ['bars', 'lanes', 'takes']), 'Fit view · Find gaps · Same scale');
+  assert.equal(lookSummary({}, ['bars', 'lanes', 'takes']), 'Steady · Balanced · Own scale');
   assert.equal(lookSummary({}, ['bars', 'lanes']), 'Steady · Balanced');
 });
 
-test('the Levels control shows Appearance for the page\'s own choice, folded, and writes each press', async () => {
+test('the Levels control shows Scales for the page\'s own choice, folded, and writes each press', async () => {
   const done = new FakePage().install();
   try {
     const store = new Store({ ...initialState(), liqLevels: readLiqLevels({ liq: true, stops: true, takes: true }) });
@@ -59,7 +61,7 @@ test('the Levels control shows Appearance for the page\'s own choice, folded, an
     const root = c.root as unknown as FakeElement, sec = root.querySelector('.lv-look-sec')!, fold = sec.querySelector('.lv-fold')!;
     assert.ok(sec && !sec.hidden, 'there');
     assert.equal(fold.getAttribute('aria-expanded'), 'false', 'folded at first');
-    assert.equal(sec.querySelector('.lv-fold-sum')!.textContent, 'Steady · Balanced · Same scale');
+    assert.equal(sec.querySelector('.lv-fold-sum')!.textContent, 'Steady · Balanced · Own scale');
     fold.click(); await tick();
     assert.equal(fold.getAttribute('aria-expanded'), 'true');
     sec.querySelector('[data-look="bars-other"]')!.click(); await tick();
@@ -67,8 +69,9 @@ test('the Levels control shows Appearance for the page\'s own choice, folded, an
     sec.querySelector('[data-look="lanes-other"]')!.click(); await tick();
     assert.equal(store.state.liqLevels.laneShading, 'gaps');
     sec.querySelector('[data-look="takes-other"]')!.click(); await tick();
-    assert.equal(store.state.liqLevels.takesScale, 'own');
-    assert.equal(sec.querySelector('.lv-fold-sum')!.textContent, 'Fit view · Find gaps · Own scale');
+    assert.equal(store.state.liqLevels.takesScale, 'same');
+    assert.equal(sec.querySelector('.lv-fold-sum')!.textContent, 'Fit view · Find gaps · Same scale');
+    assert.equal(sec.querySelector('.lv-fold-name')!.textContent, 'Scales', 'named Scales');
     assert.equal(sec.querySelector('[data-look="bars-other"]')!.getAttribute('aria-checked'), 'true');
     sec.querySelector('[data-look="bars-default"]')!.click(); await tick();
     assert.ok(!('barLength' in store.state.liqLevels) || store.state.liqLevels.barLength === undefined, 'the default is left out');

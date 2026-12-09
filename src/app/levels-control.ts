@@ -590,7 +590,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
         b.classList.toggle('sel', chosen); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(chosen)); b.tabIndex = chosen ? 0 : -1;
       }
     }
-    // Appearance: bar length while the column is drawn, lane shading while lanes are, the take profits' scale while they stand in the column
+    // Scales: bar length while the column is drawn, lane shading while lanes are, the take profits' scale while they stand in the column
     // beside liquidations or stops; a member's choices only where a member's views are drawn.
     if (look) {
       const column = chosenNow.column !== false, shown: LookChoice[] = isPhone() ? [] : [
@@ -684,7 +684,7 @@ function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: P
     pop.style.left = `${at.left}px`; pop.style.top = `${at.top}px`;
   };
   place();
-  // Placed again whenever it grows or shrinks (Appearance unfolded, a section shown), so a pop-up placed for its first height never runs past
+  // Placed again whenever it grows or shrinks (Scales unfolded, a section shown), so a pop-up placed for its first height never runs past
   // the window's foot; a pop-up the person moved is clamped instead.
   const grows = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (opened?.close === close) place(); }) : null;
   grows?.observe(pop);

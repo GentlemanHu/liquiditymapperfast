@@ -582,6 +582,10 @@ export function standingBelow(s: LiqStanding, side: 'long' | 'short', price: num
   return sums[i]! + (i < s.k.length && s.k[i] === kk ? (sums[i + 1]! - sums[i]!) * (pos - kk) : 0);
 }
 
+/** Both sides' dollars standing between `lo` and `hi` (what a range holds, either side of the price), by `standingBelow`. */
+export const standingBetween = (s: LiqStanding, lo: number, hi: number): number =>
+  Math.max(0, standingBelow(s, 'long', hi) - standingBelow(s, 'long', lo)) + Math.max(0, standingBelow(s, 'short', hi) - standingBelow(s, 'short', lo));
+
 /**
  * What would be liquidated on the way from `price` to `at`: the longs standing between them when `at` is below the price (they go as it
  * falls there), the shorts when it is above (as it rises); a bin `at` cuts counts in proportion. Null at the price itself or without one.

@@ -117,14 +117,28 @@
 /* In the Liq levels panel, under its two switches. */
 .lv-in-panel { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 
-/* Appearance (levels-look.ts): folded under one row that says what is chosen; each choice a pair of buttons over a small picture that moves. */
-.lv-fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0; border: 0; border-image: none; border-top: 1px solid var(--line); box-shadow: none; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.lv-fold-name { font-weight: 600; }
-.lv-fold-sum { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
-.lv-fold-mark { flex: none; width: 8px; height: 8px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform 160ms ease; }
-.lv-fold.unfolded .lv-fold-mark { transform: translateY(2px) rotate(-135deg); }
-.lv-fold:hover .lv-fold-name { text-decoration: underline; text-underline-offset: 2px; }
+/* Scales (levels-look.ts): folded under a button that says what is chosen; each choice a pair of buttons over a small picture that moves. The button
+   is a bordered card (Karl, 2026-12-09: "more visible and more appealing"): a ruler, its name over the choices, the chevron in a key; one box
+   folded and unfolded, tinted as a chosen segment while open. Every tone from the theme's variables. */
+.lv-fold { display: grid; grid-template-columns: 18px minmax(0, 1fr) 22px; align-items: center; column-gap: 10px; width: 100%; min-height: 48px; margin: 0; padding: 6px 8px 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: color-mix(in srgb, var(--text) 4%, var(--panel)); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.lv-fold:hover { border-color: color-mix(in srgb, var(--ui) 55%, var(--line)); background: color-mix(in srgb, var(--ui) 8%, var(--panel)); }
+.lv-fold:active { background: color-mix(in srgb, var(--ui) 14%, var(--panel)); }
+.lv-fold.unfolded { border-color: var(--ui); background: color-mix(in srgb, var(--ui) 18%, var(--panel)); }
 .lv-fold:focus-visible { outline: 2px solid var(--ui); outline-offset: 2px; }
+.lv-fold-icon { display: grid; gap: 3px; width: 18px; }
+.lv-fold-icon i { display: block; height: 3px; border-radius: 1px; background: var(--ui); }
+.lv-fold-icon i:nth-child(2) { width: 70%; }
+.lv-fold-icon i:nth-child(3) { width: 40%; }
+.lv-fold-text { display: grid; min-width: 0; }
+.lv-fold-name { font-size: 13px; font-weight: 600; line-height: 17px; }
+.lv-fold-sum { min-width: 0; overflow: hidden; color: var(--muted); font-size: 11.5px; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.lv-fold-mark { position: relative; box-sizing: border-box; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.lv-fold-mark::before { content: ''; position: absolute; left: 7px; top: 5px; width: 6px; height: 6px; border-right: 1.5px solid var(--text); border-bottom: 1.5px solid var(--text); transform: rotate(45deg); transition: transform 160ms ease, top 160ms ease; }
+.lv-fold.unfolded .lv-fold-mark::before { top: 8px; transform: rotate(-135deg); }
+/* The classic frame: a raised button, held down while open (the frame's latched look), square as its buttons are. */
+:root[data-frame="bevel"] .lv-fold { border-radius: 0; background: var(--face); }
+:root[data-frame="bevel"] .lv-fold.unfolded { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; background: var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); }
+:root[data-frame="bevel"] .lv-fold-mark, :root[data-frame="bevel"] .lv-fold-icon i { border-radius: 0; }
 .lv-look-row { margin-top: 10px; }
 .lv-look-hint { min-height: 2.8em; }
 .lv-pic { display: grid; gap: 3px; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: color-mix(in srgb, var(--text) 3%, var(--panel)); }
@@ -137,6 +151,10 @@
 .lv-pic-lanes { grid-template-columns: repeat(8, 1fr); gap: 2px; }
 .lv-pic-cell { display: block; height: 16px; background: var(--candle-down); transition: opacity 360ms ease; }
 .lv-pic-cell:first-child { outline: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); outline-offset: -1px; }
-.lv-pic-tp { box-sizing: border-box; background: none; border: 1.5px dashed var(--candle-up); }
-.lv-pic.jump .lv-pic-bar, .lv-pic.jump .lv-pic-cell { transition: none; }
-@media (prefers-reduced-motion: reduce) { .lv-pic-bar, .lv-pic-cell, .lv-fold-mark { transition: none; } }
+.lv-pic-svg { display: block; width: 100%; height: 44px; overflow: visible; }
+.lv-pic-area { fill: var(--candle-down); opacity: .14; }
+.lv-pic-lvline { fill: none; stroke: var(--candle-down); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.lv-pic-tpg { transform-box: view-box; transform-origin: 0 0; transition: transform 360ms cubic-bezier(.3, .7, .3, 1); }
+.lv-pic-tpline { fill: none; stroke: var(--candle-up); stroke-width: 1.6; stroke-dasharray: 4 2.5; vector-effect: non-scaling-stroke; }
+.lv-pic.jump .lv-pic-bar, .lv-pic.jump .lv-pic-cell, .lv-pic.jump .lv-pic-tpg { transition: none; }
+@media (prefers-reduced-motion: reduce) { .lv-pic-bar, .lv-pic-cell, .lv-pic-tpg, .lv-fold-mark::before { transition: none; } }
