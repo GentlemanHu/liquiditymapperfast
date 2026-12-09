@@ -1033,6 +1033,9 @@ const marketOrders: Scene = {
         [tg('Of the sales')], [t('≈ Opened shorts'), '$50K', th.ask, false], [t('≈ Closed longs'), '$30K', th.ask, true],
       ];
       const room = x0 + cw - 10 - cols, step = Math.min(24, (h - top - 26) / rows.length);
+      // A narrow figure (a help panel) in a long language puts every amount under its label, all four rows alike, so none runs into the other.
+      font(g, 10.5, 600);
+      const two = rows.some(r => r.length > 1 && fitSize(g, r[0], room - 22 - g.measureText(r[1]!).width, 10.5) < 9.5);
       g.save(); g.globalAlpha = split;
       rows.forEach((row, i) => {
         const y = top + 16 + i * step;
@@ -1042,8 +1045,13 @@ const marketOrders: Scene = {
         if (closed) { g.globalAlpha = split; g.strokeRect(cols + 0.5, y - 4, 8, 8); }
         g.restore();
         font(g, 10.5, 600); const amountW = g.measureText(amount).width;
-        note(g, label, cols + 14, y, th, 'left', th.text, fitSize(g, label, room - 22 - amountW, 10.5), 400);
-        note(g, amount, x0 + cw - 10, y, th, 'right', th.text, 10.5, 600);
+        if (!two) {
+          note(g, label, cols + 14, y, th, 'left', th.text, fitSize(g, label, room - 22 - amountW, 10.5), 400);
+          note(g, amount, x0 + cw - 10, y, th, 'right', th.text, 10.5, 600);
+        } else {
+          note(g, label, cols + 14, y - 5, th, 'left', th.text, fitSize(g, label, room - 14, 10), 400);
+          note(g, amount, x0 + cw - 10, y + 7, th, 'right', th.text, 10, 600);
+        }
       });
       g.restore();
     }

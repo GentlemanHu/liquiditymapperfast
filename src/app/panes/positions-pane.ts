@@ -46,6 +46,8 @@ const SHORT_LANE_PX = 44;
 /** The least height of a lane All 8 draws: where its nine lanes would be shorter (the pane's first 90 px gives each about 6 px), the four lanes stay
  * and the header says how to make room. */
 const ALL8_MIN_LANE_PX = 11;
+/** The live figures' face, and their gap from the now line. */
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', LIVE_GAP = 6;
 
 /**
  * The +PnL positions' pane (under the tiers; owner's go-ahead, 2026-12-02), under the map on its time axis: for each 6-hour UTC block, a pair
@@ -119,6 +121,9 @@ export class PositionsPane extends TimePane {
   #pinned: number | null = null;
   /** The block the pointer rests on from a drag just made: not lit until it leaves it. */
   #quiet: number | null = null;
+  /** Market orders' bar a Range drag is on or ended on: no card for it until the pointer moves to another bar, so the card never covers the
+   * Range panel the drag opened (as `#quiet` does for New positions). */
+  #moQuiet: number | null = null;
 
   constructor(host: HTMLElement, store: Store, view: View, private readonly heat: HeatPane, private readonly positions: Positions, private readonly groupFlows: GroupFlows | null = null, private readonly liveFlows: LiveFlows | null = null) {
     super(host, store, view, 'positions');
@@ -598,22 +603,25 @@ export class PositionsPane extends TimePane {
         ctx.restore();
       }
     }
-    // The newest minutes: each lane's last five minutes (and the minute under way, smaller), right of now where the view leaves room, else on the axis.
+    // The newest minutes: each lane's net over its live window, right of now where the view leaves room, else on the axis.
     const tailAt = lf.tailAt, liveOn = replayAt === null && tailAt !== null && v.t0 <= now && v.t1 >= now - step;
     const liveKey = `${lf.tailVersion}|${coins}|${lanesKey}|${this.#makers.seen}`;
     if (this.#live?.key !== liveKey) this.#live = { key: liveKey, figs: tailAt !== null ? liveFigures(lf.tailRows, lanes, tailAt, coins) : null };
     const figs = liveOn ? this.#live.figs : null;
-    const xNow = v.xOf(Math.min(edge, v.t1), pw), roomRight = pw - xNow >= 78;
-    let caption = '';
+    const xNow = v.xOf(Math.min(edge, v.t1), pw);
+    let caption = '', roomRight = false;
     // Lanes too short for the scale's two words beside a live figure (the pane at its first 90 px): the scale is said in the header instead.
     const each = boxes[0]!.y1 - boxes[0]!.y0, short = each < SHORT_LANE_PX;
     if (figs && tailAt !== null) {
       caption = liveCaption(figs[0]!);
-      const right = roomRight ? Math.min(pw - 4, xNow + 74) : 0;
+      // From just right of now, never across it: where the widest figure does not fit there, they all go to the axis.
+      const left = xNow + LIVE_GAP, room = pw - 4 - left;
+      roomRight = this.#liveWidth(figs, lanes, boxes, hidden) <= room;
       if (roomRight) {
-        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-        if (each >= 44) { ctx.font = '9.5px ui-sans-serif, system-ui, sans-serif'; ctx.fillStyle = p.muted; ctx.fillText(caption, right, top + 7); caption = ''; }
-        this.#paintLive(figs, lanes, boxes, hidden, right, each >= 40);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.font = '9.5px ui-sans-serif, system-ui, sans-serif';
+        if (each >= 44 && ctx.measureText(caption).width <= room) { ctx.fillStyle = p.muted; ctx.fillText(caption, left, top + 7); caption = ''; }
+        this.#paintLive(figs, lanes, boxes, hidden, left);
       }
     }
     ctx.restore();
@@ -628,7 +636,7 @@ export class PositionsPane extends TimePane {
     if (figs && !roomRight) {
       ctx.textAlign = 'right';
       // No figure where no lane has room for one: then the header names no live window either.
-      if (!this.#paintLive(figs, lanes, boxes, hidden, this.w - 4, false, true, short)) caption = '';
+      if (!this.#paintLive(figs, lanes, boxes, hidden, this.w - 4, true, short)) caption = ''; // right-aligned on the axis
     }
     ctx.restore();
     // Older bars still on their way: said, since the time they cover is left empty until they land.
@@ -663,13 +671,31 @@ export class PositionsPane extends TimePane {
     } else {
       this.#flowRows = [];
     }
-    if (hv && hv.source === 'positions' && card && this.pointer && (!at || !at.complete)) this.#card.show(card, this.pointer.x, this.pointer.y);
+    const underBar = hv && hv.source === 'positions' && this.pointer ? Math.floor(hv.t / step) * step : null, sel = state.range;
+    if (sel?.pane === 'positions' && sel.draft) this.#moQuiet = underBar; else if (underBar !== this.#moQuiet) this.#moQuiet = null;
+    const quiet = underBar !== null && underBar === this.#moQuiet;
+    if (!quiet && hv && hv.source === 'positions' && card && this.pointer && (!at || !at.complete)) this.#card.show(card, this.pointer.x, this.pointer.y);
     else this.#card.hide();
   }
 
-  /** Each lane's live figure, right-aligned at `right`: the five minutes' net at the lane's zero line, the minute under way under it where there is room. */
-  /** Each lane's live figure at `right`; whether any was drawn. On the axis of short lanes (`short`) the scale is in the header, so every lane has its place. */
-  #paintLive(figs: readonly LiveFigure[], lanes: readonly FlowLane[], boxes: readonly LaneBox[], hidden: ReadonlySet<string>, right: number, sub: boolean, axis = false, short = false): boolean {
+  /** The widest text the live figures would draw right of now, in the fonts `#paintLive` uses. */
+  #liveWidth(figs: readonly LiveFigure[], lanes: readonly FlowLane[], boxes: readonly LaneBox[], hidden: ReadonlySet<string>): number {
+    const { ctx } = this;
+    let widest = 0;
+    boxes.forEach((b, i) => {
+      const f = figs[i], lane = lanes[i]!;
+      if (!f || hidden.has(lane.id)) return;
+      const each = b.y1 - b.y0;
+      ctx.font = `600 ${each < 16 ? 10 : 11}px ${MONO}`; widest = Math.max(widest, ctx.measureText(liveText(f.net, f)).width);
+    });
+    return widest;
+  }
+
+  /**
+   * Each lane's live figure (its live window's net) at its zero line, at `right`: from it right of now (the context's alignment left), or
+   * ending at it on the axis; whether any was drawn. On the axis of short lanes (`short`) the scale is in the header, so every lane has its place.
+   */
+  #paintLive(figs: readonly LiveFigure[], lanes: readonly FlowLane[], boxes: readonly LaneBox[], hidden: ReadonlySet<string>, right: number, axis = false, short = false): boolean {
     const { ctx, palette: p } = this;
     let drawn = false;
     boxes.forEach((b, i) => {
@@ -680,11 +706,9 @@ export class PositionsPane extends TimePane {
       drawn = true;
       const ink = (v: number): string => v > 0 ? tableInk(p.bid, p) : v < 0 ? tableInk(p.ask, p) : p.muted;
       const dim = this.#solo !== null && this.#solo !== lane.id ? 0.35 : lane.muted ? 0.75 : 1;
-      const twoLines = sub && each >= 40;
       ctx.globalAlpha = dim;
-      ctx.font = `600 ${each < 16 ? 10 : 11}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`; ctx.fillStyle = ink(f.net5);
-      ctx.fillText(liveText(f.net5, f), right, twoLines ? b.mid - 6 : b.mid);
-      if (twoLines) { ctx.font = '9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'; ctx.fillStyle = ink(f.net1); ctx.fillText(`${t('1 min')} ${signedAmount(f.net1)}`, right, b.mid + 7); }
+      ctx.font = `600 ${each < 16 ? 10 : 11}px ${MONO}`; ctx.fillStyle = ink(f.net);
+      ctx.fillText(liveText(f.net, f), right, b.mid);
       ctx.globalAlpha = 1;
     });
     return drawn;

@@ -344,36 +344,29 @@ export function unusualSlots(slots: readonly FlowSlot[], value: (s: FlowSlot) =>
 
 /* ---------------------------------------------------------- live figure -- */
 
-/** A lane's newest minutes: the net of the last `FLOW_LIVE_MINUTES` minutes and of the minute under way, with how much of them was recorded. */
+/** A lane's newest minutes: the net of its live window (the minute under way and the whole minutes before it), with how much of it was recorded. */
 export interface LiveFigure {
   /** Start of the first minute counted and the moment the files speak to. */
   from: number;
   at: number;
-  net5: number;
-  net1: number;
+  net: number;
   /** Recorded time in the window and the time it spans (≈ where short). */
   coverMs: number;
   expectMs: number;
 }
 
 /**
- * The live figures for `lanes` from the newest minute rows (sorted), as of `at` (the tail's moment): the minute holding `at` and the four
- * before it. Null where no minute of the window is held.
+ * The live figures for `lanes` from the newest minute rows (sorted), as of `at` (the tail's moment): the minute holding `at` and the
+ * `minutes - 1` before it. Null where no minute of the window is held.
  */
-export function liveFigures(rows: readonly LiveFlowRow[], lanes: readonly Pick<FlowLane, 'pick'>[], at: number, coins: boolean): LiveFigure[] | null {
-  const cur = Math.floor(at / MIN) * MIN, from = cur - (FLOW_LIVE_MINUTES - 1) * MIN;
+export function liveFigures(rows: readonly LiveFlowRow[], lanes: readonly Pick<FlowLane, 'pick'>[], at: number, coins: boolean, minutes = FLOW_LIVE_MINUTES): LiveFigure[] | null {
+  const span = Math.max(1, Math.round(minutes)), cur = Math.floor(at / MIN) * MIN, from = cur - (span - 1) * MIN;
   const i0 = rowIndexAt(rows, from), win: LiveFlowRow[] = [];
   for (let i = i0; i < rows.length && rows[i]!.t <= cur; i++) win.push(rows[i]!);
   if (!win.length) return null;
-  const all = sumSlot(from, FLOW_LIVE_MINUTES * MIN, win), last = sumSlot(cur, MIN, win.filter(r => r.t === cur));
-  const expectMs = Math.max(MIN, at - from);
-  return lanes.map(l => ({
-    from, at,
-    net5: laneFigures(all, l, coins).net,
-    net1: laneFigures(last, l, coins).net,
-    coverMs: Math.min(expectMs, all.usd.coverMs),
-    expectMs,
-  }));
+  const all = sumSlot(from, span * MIN, win);
+  const expectMs = Math.max(1_000, at - from); // at least a second: a window of the minute under way just begun expects little of it
+  return lanes.map(l => ({ from, at, net: laneFigures(all, l, coins).net, coverMs: Math.min(expectMs, all.usd.coverMs), expectMs }));
 }
 
 /** Whole minutes recorded of the live window, for "3 of 5 min" (rounded down, at least 0). */

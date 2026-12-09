@@ -255,7 +255,7 @@ test('Highlights: nothing unusual until the lane has 7 days at that bar size; th
   assert.equal(unusualSlots(later, net, () => true, null, { length: 20, mult: 3 }).size, 0, 'no `since` known: nothing judged');
 });
 
-test('the live figure: the last five minutes and the minute under way, with what was recorded of them', () => {
+test('the live figure: the minute under way and the whole minutes before it, with what was recorded of them', () => {
   const at = 50 * HOUR + 2 * MIN + 30_000, cur = at - 30_000;
   const lanes = flowLanes(false, 'pnl', false);
   const r = rng(21);
@@ -263,14 +263,21 @@ test('the live figure: the last five minutes and the minute under way, with what
   const figs = liveFigures(rows, lanes, at, false)!;
   const counted = rows.filter(x => x.t >= cur - 4 * MIN);
   const all = sumSlot(cur - 4 * MIN, 5 * MIN, counted);
-  assert.equal(figs[2]!.net5, laneFigures(all, lanes[2]!, false).net, 'Everyone over the window');
-  assert.equal(figs[2]!.net1, laneFigures(sumSlot(cur, MIN, [rows[4]!]), lanes[2]!, false).net);
+  assert.equal(figs[2]!.net, laneFigures(all, lanes[2]!, false).net, 'Everyone over the window');
   assert.equal(figs[0]!.from, cur - 4 * MIN);
   assert.equal(figs[0]!.expectMs, 4 * MIN + 30_000);
   assert.equal(figs[0]!.coverMs, 3 * MIN + 30_000, 'minute -3 is missing');
   assert.equal(liveMinutesRecorded(figs[0]!), 3);
-  assert.ok(Math.abs(figs[0]!.net5 + figs[1]!.net5 + figs[3]!.net5 - figs[2]!.net5) < 1e-6, 'the lanes add up here too');
+  assert.ok(Math.abs(figs[0]!.net + figs[1]!.net + figs[3]!.net - figs[2]!.net) < 1e-6, 'the lanes add up here too');
   assert.equal(liveFigures(rows.slice(0, 1), lanes, at, false), null, 'nothing in the window');
+  // Other windows: the minute under way alone, and fifteen minutes (the rows before minute -4 count now).
+  const one = liveFigures(rows, lanes, at, false, 1)!;
+  assert.equal(one[2]!.net, laneFigures(sumSlot(cur, MIN, [rows[4]!]), lanes[2]!, false).net, 'the minute under way');
+  assert.equal(one[2]!.expectMs, 30_000, 'a part minute expects only what has passed of it');
+  assert.equal(one[2]!.coverMs, 30_000, 'and it was all recorded');
+  const fifteen = liveFigures(rows, lanes, at, false, 15)!;
+  assert.equal(fifteen[2]!.net, laneFigures(sumSlot(cur - 14 * MIN, 15 * MIN, rows), lanes[2]!, false).net, 'all five rows count');
+  assert.equal(fifteen[2]!.from, cur - 14 * MIN);
 });
 
 test('labelled share: the takers in a band of the split, of all that traded; none where nothing traded', () => {
