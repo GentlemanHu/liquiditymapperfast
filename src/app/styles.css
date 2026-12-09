@@ -1275,7 +1275,7 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .range-signed.muted { color: var(--muted); }
 /* The Market orders lanes in the Range panel (positions/flow-range-card.ts): a row a lane, then one lane's sides in a fixed area. */
 .mo-range { font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 6px; }
-.mo-row { display: grid; grid-template-columns: minmax(0, 1fr) 62px 62px 46px 72px; gap: 6px; align-items: center; line-height: 1.8; padding: 0 4px 0 6px; }
+.mo-row { display: grid; grid-template-columns: minmax(0, 1fr) 60px 60px 36px 68px; gap: 5px; align-items: center; line-height: 1.8; padding: 0 4px 0 6px; }
 .mo-head { font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); line-height: 1.6; padding-bottom: 3px; margin-bottom: 2px; }
 .mo-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mo-num { text-align: right; white-space: nowrap; min-width: 0; }
@@ -1283,6 +1283,8 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .mo-num.sell { color: var(--ask); }
 .mo-num.muted { color: var(--muted); }
 .mo-net { font-weight: 650; }
+/* Unlabelled and a hidden lane: still the colour of their net's sign (it leans like any other), in a lighter hand. */
+.mo-net.soft { font-weight: 400; }
 .mo-lane { cursor: pointer; box-shadow: inset 2px 0 0 transparent; }
 .mo-lane:hover, .mo-lane.shown { background: color-mix(in srgb, var(--text) 6%, transparent); }
 .mo-lane:focus-visible { outline: 1px solid var(--ui); outline-offset: -1px; }

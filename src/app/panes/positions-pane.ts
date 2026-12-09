@@ -575,7 +575,7 @@ export class PositionsPane extends TimePane {
       ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(hx0, top, Math.max(1, hx1 - hx0), foot - top); ctx.globalAlpha = 1;
     }
     const rsel = state.range, litLane = this.#moCard.lit;
-    const litBand: [number, number] | null = litLane !== null && rsel?.pane === 'positions' && !rsel.draft
+    const litBand: [number, number] | null = litLane !== null && rsel && !rsel.draft
       ? [Math.floor(rsel.t0 / step) * step, Math.max(Math.floor(rsel.t0 / step) * step + step, Math.ceil(rsel.t1 / step) * step)] : null;
     boxes.forEach((b, i) => {
       const lane = lanes[i]!, off = hidden.has(lane.id), dim = this.#solo !== null && this.#solo !== lane.id ? 0.22 : 1;

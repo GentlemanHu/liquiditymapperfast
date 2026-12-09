@@ -7,7 +7,7 @@
  * - Under them a fixed area for one lane, as tall for every lane: its bought and sold, each split into what opened and what closed positions
  *   (estimates, ≈) and what could not be told apart, with a bar for each side on one scale.
  * - Pointing at a row (or the keyboard on it) shows that lane there and lights its bars in the pane over the selection, the others faint; a press
- *   (Enter, Space) keeps it there, a second press lets it go. Otherwise the lane shown alone in the pane, else Everyone.
+ *   (Enter, Space) keeps it there (the pane lights only what is pointed at: the card can leave the panel without a word to it), a second press lets it go. Otherwise the lane shown alone in the pane, else Everyone.
  * - One motion: when a selection is made, the net bars grow from the zero line and the sides fill, together in 240 ms; never on a refresh, a
  *   pointer or a press, and none with reduced motion.
  */
@@ -69,7 +69,7 @@ export class FlowRangeCard {
     this.#detail.append(this.#detailHead, ...this.#sides.flatMap(s => [s.head, ...s.parts.map(p => p.root)]));
     this.root.append(this.#head, this.#rows, this.#detail, this.#foot);
     // How to use the rows, on the header above them: a tip on a row would cover the rows under it.
-    setTip(this.#head, t('Point at a lane to read it below and light it in the pane; press to keep it.'));
+    setTip(this.#head, t('Point at a lane to read it below and light it in the pane; press to keep it below.'));
     this.root.addEventListener('pointerleave', () => this.#previewLane(null));
     this.root.addEventListener('focusout', e => { if (!this.root.contains(e.relatedTarget as Node | null)) this.#previewLane(null); });
   }
@@ -79,6 +79,8 @@ export class FlowRangeCard {
 
   update(input: FlowRangeInput): void {
     this.#input = input;
+    // Taken off the page under the pointer (Esc, Show switched away), the card got no pointerleave: what was pointed at then is not now.
+    if (!this.root.isConnected) this.#preview = null;
     if (input.key !== this.#key) { this.#key = input.key; this.#pinned = null; }
     const laneKey = input.lanes.map(l => `${l.id}:${l.name}:${l.muted ? 1 : 0}`).join('|');
     if (laneKey !== this.#laneKey) this.#build(input.lanes, laneKey);
@@ -91,7 +93,7 @@ export class FlowRangeCard {
       row.root.classList.toggle('pinned', this.#pinned === lane.id);
       row.root.setAttribute('aria-pressed', String(this.#pinned === lane.id));
       put(row.bought, amount(f.bought)); put(row.sold, amount(f.sold)); put(row.net, signedAmount(f.net));
-      row.net.className = `mo-num mo-net ${off || lane.muted ? 'muted' : tone(f.net)}`;
+      row.net.className = `mo-num mo-net ${tone(f.net)}${off || lane.muted ? ' soft' : ''}`;
       const share = most > 0 && !off ? Math.min(1, Math.abs(f.net) / most) : 0;
       row.bar.style.setProperty('--net', share.toFixed(3));
       row.bar.className = `mo-bar ${f.net > 0 ? 'up' : f.net < 0 ? 'down' : ''}${lane.muted ? ' muted' : ''}`;

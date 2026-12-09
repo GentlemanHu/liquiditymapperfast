@@ -114,7 +114,7 @@ export function laneCardLines(c: LaneCardInput): InfoLine[] {
   lanes.forEach((lane, i) => {
     const f = laneFigures(slot, lane, coins);
     const off = c.hidden.has(lane.id);
-    lines.push({ label: lane.name, text: signedAmount(f.net), color: off || lane.muted ? (f.net ? 'muted' : 'text') : netColor(f.net), bold: !lane.muted && !off, rule: i === 0 || (lane.muted && i > 0 && !lanes[i - 1]!.muted) });
+    lines.push({ label: lane.name, text: signedAmount(f.net), color: netColor(f.net), bold: !lane.muted && !off, rule: i === 0 || (lane.muted && i > 0 && !lanes[i - 1]!.muted) });
   });
   const alone = c.solo ? lanes.findIndex(l => l.id === c.solo) : -1;
   const which = c.pointed >= 0 && c.pointed < lanes.length ? c.pointed : alone >= 0 ? alone : Math.max(0, lanes.findIndex(l => l.id === 'all'));
@@ -225,7 +225,7 @@ export function laneRangeLines(sel: RangeSelection, held: LaneRangeHeld | null, 
     const note = t('{bought} bought · {sold} sold', { bought: amount(f.bought), sold: amount(f.sold) });
     lines.push({
       key: `ml-${lane.id}`, kind: 'signed', signed: most > 0 && f.net !== 0 ? f.net / most : null,
-      ...(lane.muted || held.hidden.has(lane.id) ? { tone: 'muted' as const } : f.net > 0 ? { tone: 'buy' as const } : f.net < 0 ? { tone: 'sell' as const } : {}),
+      ...(f.net > 0 ? { tone: 'buy' as const } : f.net < 0 ? { tone: 'sell' as const } : {}),
       cells: [lane.name, signedAmount(f.net), note],
     });
   });

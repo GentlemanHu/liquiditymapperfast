@@ -4154,5 +4154,5 @@
  "All 8 needs more height: drag the pane's top edge up.": "全部 8 组需要更高的空间：把面板的上边缘向上拖。",
  "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "各通道右侧实时数字所累计的时段：进行中的这一分钟及其之前的完整分钟。",
  "Delayed": "延迟",
- "Point at a lane to read it below and light it in the pane; press to keep it.": "指向一条通道，可在下方查看并在面板中突出显示；按下可固定。"
+ "Point at a lane to read it below and light it in the pane; press to keep it below.": "指向一条通道，可在下方查看并在面板中突出显示；按下可在下方固定。"
 }

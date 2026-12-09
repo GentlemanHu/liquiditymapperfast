@@ -4154,5 +4154,5 @@
  "All 8 needs more height: drag the pane's top edge up.": "全8の表示には高さが足りません。パネルの上端を上へドラッグしてください。",
  "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "各レーンの右端のライブの数字が合計する期間：進行中の1分とその前の完了した分。",
  "Delayed": "遅延",
- "Point at a lane to read it below and light it in the pane; press to keep it.": "レーンを指すと下に内容が表示され、パネルで強調されます。押すと固定されます。"
+ "Point at a lane to read it below and light it in the pane; press to keep it below.": "レーンを指すと下に内容が表示され、パネルで強調されます。押すと下に固定されます。"
 }

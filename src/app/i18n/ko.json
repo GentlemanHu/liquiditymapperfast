@@ -4154,5 +4154,5 @@
  "All 8 needs more height: drag the pane's top edge up.": "8개 모두를 보려면 높이가 더 필요합니다: 패널 위쪽 가장자리를 위로 끌어 올리세요.",
  "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "레인 오른쪽에 있는 각 레인의 실시간 숫자가 합산하는 구간: 진행 중인 1분과 그 앞의 완료된 분들.",
  "Delayed": "지연됨",
- "Point at a lane to read it below and light it in the pane; press to keep it.": "레인을 가리키면 아래에 내용이 나오고 패널에서 강조됩니다. 누르면 고정됩니다."
+ "Point at a lane to read it below and light it in the pane; press to keep it below.": "레인을 가리키면 아래에 내용이 나오고 패널에서 강조됩니다. 누르면 아래에 고정됩니다."
 }

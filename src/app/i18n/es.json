@@ -4422,5 +4422,5 @@
  "All 8 needs more height: drag the pane's top edge up.": "Las 8 necesitan más altura: arrastra hacia arriba el borde superior del panel.",
  "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "La ventana que suma la cifra en vivo de cada carril, a la derecha de los carriles: el minuto en curso y los minutos completos anteriores.",
  "Delayed": "Con retraso",
- "Point at a lane to read it below and light it in the pane; press to keep it.": "Señala un carril para leerlo abajo y resaltarlo en el panel; pulsa para fijarlo."
+ "Point at a lane to read it below and light it in the pane; press to keep it below.": "Señala un carril para leerlo abajo y resaltarlo en el panel; pulsa para fijarlo abajo."
 }

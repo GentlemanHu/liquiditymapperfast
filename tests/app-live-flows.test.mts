@@ -809,6 +809,7 @@ test('the Range card: a row a lane, kept in place; pointing shows a lane and lig
 
     rows[1]!.click();
     assert.match(head(), /^−PnL · Pinned · /);
+    assert.equal(card.lit, null, 'kept below, lit in the pane only while pointed at');
     assert.equal(rows[1]!.getAttribute('aria-pressed'), 'true');
     card.update(input); // a live refresh: the same rows, the lane still kept
     assert.equal(card.root.querySelectorAll('.mo-lane')[1], rows[1]);
@@ -836,6 +837,10 @@ test('the Range card: a row a lane, kept in place; pointing shows a lane and lig
     rows[2]!.dispatchEvent(new FakeEvent('pointerenter'));
     assert.equal(card.lit, 'all');
     card.root.remove();
+    assert.equal(card.lit, null);
+    // Put back (the panel opened again): taken away under the pointer it heard no pointerleave, and nothing is pointed at now.
+    card.update({ ...input, key: 'positions|5|6' });
+    page.body.append(card.root as unknown as FakeElement);
     assert.equal(card.lit, null);
   } finally { setUnits('usd'); done(); }
 });
