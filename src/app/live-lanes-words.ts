@@ -99,6 +99,8 @@ export interface LaneCardInput {
   /** The `asOf` of the snapshot whose labels are in force, said only for bars from it on. */
   labels: number | null;
   coins: boolean;
+  /** Per lane, how unusual its bar here is (Highlights' σ: 0 over a flat baseline), or undefined where the bar is not lit. */
+  unusual?: readonly (number | undefined)[];
 }
 
 /**
@@ -117,6 +119,14 @@ export function laneCardLines(c: LaneCardInput): InfoLine[] {
   const which = c.pointed >= 0 && c.pointed < lanes.length ? c.pointed : alone >= 0 ? alone : Math.max(0, lanes.findIndex(l => l.id === 'all'));
   const lane = lanes[which];
   if (lane) lines.push({ label: lane.name, text: laneSentence(laneFigures(slot, lane, coins)), wrap: true, rule: true });
+  // How unusual each lit lane's bar is, in neutral ink (the buy and sell colours say the side, the net's sign already says it); unlit bars say nothing.
+  let first = true;
+  lanes.forEach((l, i) => {
+    const z = c.unusual?.[i];
+    if (z === undefined || c.hidden.has(l.id)) return;
+    lines.push({ label: t('Unusual'), text: `${l.name} · ${z > 0 ? t('{z}σ above its baseline', { z: z.toFixed(1) }) : t('Above a flat baseline')}`, bold: true, rule: first && !lane });
+    first = false;
+  });
   lines.push({ label: t('Recorded'), text: recordedText(slot, cover), color: cover.state === 'whole' ? 'text' : 'muted', rule: true });
   const share = labelledShare(slot, c.split);
   if (share !== null) lines.push({ label: t('Labelled'), text: t('{share}% of the volume', { share: pct(share) }), color: 'muted' });

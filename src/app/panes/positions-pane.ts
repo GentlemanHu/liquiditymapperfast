@@ -114,7 +114,7 @@ export class PositionsPane extends TimePane {
   #flowTableMemo: { key: string; rows: LiveFlowTableRow[] } | null = null;
   #moRange: LaneRangeHeld | null = null;
   #makers = { version: -1, seen: false };
-  #loud: { key: string; sets: Set<number>[] | null } | null = null;
+  #loud: { key: string; sets: Map<number, number>[] | null } | null = null;
   #live: { key: string; figs: LiveFigure[] | null } | null = null;
   #laneKey = '';
   /** Where the canvas starts under the header, read when either changes size (never per frame). */
@@ -637,6 +637,8 @@ export class PositionsPane extends TimePane {
     const each = boxes[0]!.y1 - boxes[0]!.y0, short = each < SHORT_LANE_PX;
     if (figs && tailAt !== null) {
       caption = liveCaption(figs[0]!);
+      // Its menu folded behind the header's key (a narrow pane): the readout names the window itself.
+      if (this.#liveSel.classList.contains('folded') && !caption.includes('·')) caption = `${t('Last {n} min', { n: prefs.liveMinutes })} · ${caption}`;
       // From just right of now, never across it: where the widest figure does not fit there, they all go to the axis.
       const left = xNow + LIVE_GAP, room = pw - 4 - left;
       roomRight = this.#liveWidth(figs, lanes, boxes, hidden) <= room;
@@ -672,7 +674,8 @@ export class PositionsPane extends TimePane {
     // The table of the split's bands at the bar read, the lanes' nets and that bar in words under it; the pop-up where no table says it all.
     let at: TablePlace | null = null;
     const cap = tableRowCap(h), cover = read ? slotCover(read.t, step, read.coverMs, since, edge, known(read.t, read.t + step)) : null;
-    const card = read && cover ? laneCardLines({ slot: read, lanes, hidden, pointed, solo: this.#solo, cover, split, labels: lf.labels, coins }) : null;
+    const unusual = read && loud ? loud.map(set => set.get(read.t)) : undefined;
+    const card = read && cover ? laneCardLines({ slot: read, lanes, hidden, pointed, solo: this.#solo, cover, split, labels: lf.labels, coins, unusual }) : null;
     if (prefs.table && cap >= 1) {
       const other = otherName(this.#makers.seen);
       const memoKey = `${lf.version}|${split}|${read ? read.t : 'gap'}|${step}|${replayAt ?? ''}|${cap}|${nicknamesOn() ? 1 : 0}|${other}`;

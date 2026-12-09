@@ -250,7 +250,14 @@ test('Highlights: nothing unusual until the lane has 7 days at that bar size; th
   assert.equal(unusualSlots(early, net, () => true, since, { length: 20, mult: 3 }).size, 0, 'a day of history: still learning');
   const t7 = since + FLOW_LEARN_MS;
   const later = [...quiet(t7 - 30 * HOUR, 40), mk(t7 + 10 * HOUR, 1e7)];
-  assert.deepEqual([...unusualSlots(later, net, () => true, since, { length: 20, mult: 3 })], [t7 + 10 * HOUR]);
+  const lit = unusualSlots(later, net, () => true, since, { length: 20, mult: 3 });
+  assert.deepEqual([...lit.keys()], [t7 + 10 * HOUR]);
+  // Its score is the one the same pass lit it by: how far its size is above the 20 bars before it, in their standard deviations.
+  const before = later.slice(-21, -1).map(net), mean = before.reduce((a, b) => a + b, 0) / 20;
+  const sd = Math.sqrt(before.reduce((a, b) => a + (b - mean) ** 2, 0) / 20);
+  assert.ok(Math.abs(lit.get(t7 + 10 * HOUR)! - (1e7 - mean) / sd) < 1e-6);
+  const flat = [...Array.from({ length: 40 }, (_, i) => mk(t7 - 30 * HOUR + i * HOUR, 1_000)), mk(t7 + 10 * HOUR, 5_000)];
+  assert.deepEqual([...unusualSlots(flat, net, () => true, since, { length: 20, mult: 3 })], [[t7 + 10 * HOUR, 0]], 'over a flat baseline: lit, scored 0');
   assert.equal(unusualSlots(later, net, s => s.t !== t7 + 10 * HOUR, since, { length: 20, mult: 3 }).size, 0, 'a bar not judged (partial) is never unusual');
   assert.equal(unusualSlots(later, net, () => true, null, { length: 20, mult: 3 }).size, 0, 'no `since` known: nothing judged');
 });

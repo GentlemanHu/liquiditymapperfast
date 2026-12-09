@@ -296,6 +296,13 @@ test('units: coins divide each row by its own price before summing, never total 
     assert.equal(said(-1, null), 'Everyone');
     assert.equal(said(-1, 'minus'), '−PnL');
     assert.equal(said(0, 'minus'), '+PnL');
+    // How unusual: each lit lane's σ in neutral ink, a flat baseline in words, nothing for an unlit bar or a lane switched off.
+    const unusualOf = (unusual?: (number | undefined)[], hidden = new Set<string>()) => laneCardLines({ slot: bar, lanes, hidden, pointed: 2, cover, split: 'pnl', labels: null, coins: false, unusual })
+      .filter(l => l.label === 'Unusual').map(l => [l.text, l.color ?? null]);
+    assert.deepEqual(unusualOf([2.43, undefined, 0, undefined]), [['+PnL · 2.4σ above its baseline', null], ['Everyone · Above a flat baseline', null]]);
+    assert.deepEqual(unusualOf(undefined), []);
+    assert.deepEqual(unusualOf([undefined, undefined, undefined, undefined]), []);
+    assert.deepEqual(unusualOf([2.43, undefined, 3.1, undefined], new Set(['plus'])), [['Everyone · 3.1σ above its baseline', null]]);
   } finally {
     setUnits('usd');
   }

@@ -332,13 +332,15 @@ export const flowAccentFrom = (since: number | null): number => since === null ?
 /**
  * The bars of one lane that stand out from those before them (the page's Highlights rule on the net's size, whatever the side), judged only from
  * `flowAccentFrom(since)`: before it nothing is unusual. A bar recorded in part, or under way, is no baseline and is not judged.
+ * Each lit bar's start maps to how far its net's size stands above the baseline's mean, in standard deviations, from the same pass that lit it
+ * (0 where the baseline is flat: every bar before it the same size).
  */
-export function unusualSlots(slots: readonly FlowSlot[], value: (s: FlowSlot) => number, judged: (s: FlowSlot) => boolean, since: number | null, opts: Pick<HighlightOptions, 'length' | 'mult'>): Set<number> {
+export function unusualSlots(slots: readonly FlowSlot[], value: (s: FlowSlot) => number, judged: (s: FlowSlot) => boolean, since: number | null, opts: Pick<HighlightOptions, 'length' | 'mult'>): Map<number, number> {
   const from = flowAccentFrom(since);
-  const out = new Set<number>();
+  const out = new Map<number, number>();
   if (!slots.some(s => s.t >= from)) return out;
-  const { threshold } = anomalies(slots.map(s => judged(s) ? Math.abs(value(s)) : NaN), opts);
-  slots.forEach((s, i) => { if (s.t >= from && judged(s) && Math.abs(value(s)) > threshold[i]!) out.add(s.t); });
+  const { threshold, sigma } = anomalies(slots.map(s => judged(s) ? Math.abs(value(s)) : NaN), opts);
+  slots.forEach((s, i) => { if (s.t >= from && judged(s) && Math.abs(value(s)) > threshold[i]!) out.set(s.t, Number.isFinite(sigma[i]) ? sigma[i]! : 0); });
   return out;
 }
 
