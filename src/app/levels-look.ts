@@ -4,7 +4,8 @@
  * chosen. Three choices, each two buttons, a small picture that moves from the old look to the new when one is pressed (at once with reduced
  * motion), and the chosen one's line under it:
  *
- * - Bar length: Steady (the default: liq-math.ts `steadyScale`) or Fit view (`fitScale`);
+ * - Bar length: Steady (the default: liq-math.ts `steadyScale`) or Fit view (`fitScale`); its picture's top row, over a dashed edge, is a row
+ *   off screen, which Steady counts and Fit view does not;
  * - Lane shading: Balanced (the default: `laneHeat`) or Find gaps (`gapsHeat`);
  * - Take profits: Same scale (the default) or Own scale, while they stand beside liquidations or stops.
  *
@@ -104,7 +105,7 @@ export function createLookSection(set: (change: Partial<LiqLevelSettings>) => vo
   }
   const root = el('div', { class: 'lv-sec lv-look-sec' }, head, body);
   const fold = (open: boolean): void => {
-    unfolded = open; body.hidden = !open; head.setAttribute('aria-expanded', String(open)); head.classList.toggle('open', open);
+    unfolded = open; body.hidden = !open; head.setAttribute('aria-expanded', String(open)); head.classList.toggle('unfolded', open);
   };
   // Unfolded by a press, each picture shows the other choice for a moment and moves to the one chosen, one after another, so what a choice
   // changes is seen before it is read; with reduced motion they stand as chosen.
@@ -148,7 +149,7 @@ function picture(choice: LookChoice): { pic: HTMLElement; paint: (other: boolean
   const pic = el('div', { class: `lv-pic lv-pic-${choice}`, ariaHidden: 'true' });
   if (choice === 'bars') {
     const out = el('i', { class: 'lv-pic-bar lv-pic-out' }), bars = BAR_SAMPLE.in.map(() => el('i', { class: 'lv-pic-bar' }));
-    pic.append(el('span', { class: 'lv-pic-row lv-pic-beyond' }, out), el('span', { class: 'lv-pic-view' }, ...bars.map(b => el('span', { class: 'lv-pic-row' }, b))));
+    pic.append(el('span', { class: 'lv-pic-row lv-pic-beyond' }, out, el('span', { class: 'lv-pic-note', textContent: t('Off screen') })), el('span', { class: 'lv-pic-view' }, ...bars.map(b => el('span', { class: 'lv-pic-row' }, b))));
     return { pic, paint: other => { const w = barSample(other); out.style.width = pct(w.out); out.classList.toggle('faint', other); bars.forEach((b, i) => { b.style.width = pct(w.in[i]!); }); } };
   }
   if (choice === 'lanes') {

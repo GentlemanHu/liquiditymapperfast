@@ -118,11 +118,11 @@
 .lv-in-panel { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 
 /* Appearance (levels-look.ts): folded under one row that says what is chosen; each choice a pair of buttons over a small picture that moves. */
-.lv-fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.lv-fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0; border: 0; border-image: none; border-top: 1px solid var(--line); box-shadow: none; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .lv-fold-name { font-weight: 600; }
 .lv-fold-sum { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .lv-fold-mark { flex: none; width: 8px; height: 8px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform 160ms ease; }
-.lv-fold.open .lv-fold-mark { transform: translateY(2px) rotate(-135deg); }
+.lv-fold.unfolded .lv-fold-mark { transform: translateY(2px) rotate(-135deg); }
 .lv-fold:hover .lv-fold-name { text-decoration: underline; text-underline-offset: 2px; }
 .lv-fold:focus-visible { outline: 2px solid var(--ui); outline-offset: 2px; }
 .lv-look-row { margin-top: 10px; }
@@ -130,7 +130,8 @@
 .lv-pic { display: grid; gap: 3px; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: color-mix(in srgb, var(--text) 3%, var(--panel)); }
 .lv-pic-row { display: block; height: 6px; }
 .lv-pic-bar { display: block; height: 100%; max-width: 100%; background: var(--candle-down); transition: width 360ms cubic-bezier(.3, .7, .3, 1), opacity 360ms ease; }
-.lv-pic-beyond { padding-bottom: 4px; border-bottom: 1px dashed var(--muted); height: 10px; }
+.lv-pic-beyond { position: relative; padding-bottom: 4px; border-bottom: 1px dashed var(--muted); height: 10px; }
+.lv-pic-note { position: absolute; right: 0; top: -2px; padding-left: 4px; background: color-mix(in srgb, var(--text) 3%, var(--panel)); color: var(--muted); font-size: 10px; line-height: 12px; }
 .lv-pic-view { display: grid; gap: 3px; }
 .lv-pic-out.faint { opacity: .3; }
 .lv-pic-lanes { grid-template-columns: repeat(8, 1fr); gap: 2px; }
