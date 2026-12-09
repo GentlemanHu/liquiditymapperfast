@@ -4309,7 +4309,7 @@
  "{value} more below": "{value} mehr darunter",
  "Scales": "Skalen",
  "Take-profit curve": "Take-Profit-Kurve",
- "Levels {ratio} the TP": "Levels {ratio} so groß wie die TP",
- "TP {ratio} the levels": "TP {ratio} so groß wie die Levels",
+ "Levels {ratio} the TP": "Levels = {ratio} TP",
+ "TP {ratio} the levels": "TP = {ratio} Levels",
  "TP and levels about even": "TP und Levels etwa gleich"
 }
