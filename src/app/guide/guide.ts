@@ -2,7 +2,7 @@
 import { el } from '../dom.ts';
 import { compactBar, isCoarse } from '../device.ts';
 import { makeDraggable } from '../drag.ts';
-import { readingMinutes, sectionsShown, type Block, type Section } from './content.ts';
+import { figureCaption, readingMinutes, sectionsShown, type Block, type FigureId, type Section } from './content.ts';
 import { createFigure } from './figures.ts';
 import { parseInline } from './markup.ts';
 import { blockPath, buildIndex, canSearch, entriesOf, search, snippet, type Found, type Piece } from './search.ts';
@@ -32,6 +32,12 @@ function inline(source: string): DocumentFragment {
     else fragment.append(el(part.kind === 'b' ? 'strong' : part.kind === 'i' ? 'em' : part.kind === 'code' ? 'code' : 'kbd', { textContent: part.text }));
   }
   return fragment;
+}
+
+/** One of the guide's animated figures outside the guide (a help topic's picture), with the caption the guide gives it, in the page's language. */
+export async function guideFigure(id: FigureId): Promise<{ root: HTMLElement; dispose(): void }> {
+  await loadWords();
+  return createFigure(id, tg(figureCaption(id)));
 }
 
 /** Fetch the guide's words for the page's language; a language file that cannot be fetched leaves the guide in English rather than not opening. */

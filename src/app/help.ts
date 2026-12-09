@@ -13,7 +13,7 @@ import { averageFigure } from './positions/average-figure.ts';
  * button opens (Trades, Absorption, Highlights, Sounds) has it in its panel's tool strip; a settings window opened from a pane's header
  * shares that pane's. Windows that only do a job (About, Install, the venue menu, the venue and coin pickers) explain themselves and have none.
  */
-export type HelpId = 'profile' | 'traded' | 'absorption' | 'depth' | 'oi' | 'candles' | 'footprint' | 'lt' | 'mirror' | 'volume' | 'bubbles' | 'heatmap' | 'depthPane' | 'oiPane' | 'ltPane' | 'stats' | 'orderBook' | 'cvd' | 'trades' | 'book' | 'highlights' | 'sounds' | 'range' | 'liquidations' | 'liqLevels' | 'keyLevels' | 'vwap' | 'tpo' | 'delta' | 'deltaPane' | 'ls' | 'lsPane' | 'funding' | 'fundingPane' | 'replay' | 'candlePane' | 'script' | 'scriptPane' | 'sizes' | 'notify' | 'cvdSizes' | 'positions';
+export type HelpId = 'profile' | 'traded' | 'absorption' | 'depth' | 'oi' | 'candles' | 'footprint' | 'lt' | 'mirror' | 'volume' | 'bubbles' | 'heatmap' | 'depthPane' | 'oiPane' | 'ltPane' | 'stats' | 'orderBook' | 'cvd' | 'trades' | 'book' | 'highlights' | 'sounds' | 'range' | 'liquidations' | 'liqLevels' | 'keyLevels' | 'vwap' | 'tpo' | 'delta' | 'deltaPane' | 'ls' | 'lsPane' | 'funding' | 'fundingPane' | 'replay' | 'candlePane' | 'script' | 'scriptPane' | 'sizes' | 'notify' | 'cvdSizes' | 'positions' | 'marketOrders';
 
 export interface HelpTopic {
   title: string;
@@ -223,10 +223,25 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
       { id: 'size', title: t('Too many dots?'), text: [t('Set Size in the pane\'s header to show only the larger positions.')] },
       { id: 'pane', title: t('The pane under the chart'), text: [t('It counts positions per 6 hours, longs up and shorts down. Hover a block in the pane to light its dots on the chart.'), t('Its table gives each side\'s numbers. Point at Longs or Shorts in it to light that side alone.'), t('Groups compares each trader group\'s net buying or selling in the last 24 hours against its own usual day.')] },
       { id: 'flow', title: t('Market orders'), text: [
-        t('Switch the pane to Market orders to see each chart candle\'s market buys less market sells for the chosen traders (bars up where they bought more, down where they sold more). Hollow bars were recorded in part; gaps had no recording. Click a group in the table to show that group\'s bars alone, and click it again to go back.'),
-        t('It counts BTC market orders on Hyperliquid alone. Each trader\'s group comes from the newest snapshot, updated hourly or so. The split into opened longs, closed shorts, opened shorts and closed longs is an estimate; orders whose prior position could not be told are shown as not known.'),
+        t('Switch the pane to Market orders to see what each trader group bought less what it sold at market, minute by minute: +PnL, −PnL, Everyone and the takers in no group, each in a lane of its own on one scale. Its own “?” explains it.'),
       ] },
       { id: 'range', title: t('To sum up a stretch'), text: [t('Press Select and drag over the chart or the pane. A panel compares the longs and shorts there and lights the largest positions.')] },
+    ],
+  },
+  // Market orders, the Positions pane's second view (live-lanes.ts): its lanes, bars, live figures and card.
+  marketOrders: {
+    title: t('Market orders'), guide: 'market-orders',
+    tip: t('What each trader group bought less what it sold at market on Hyperliquid BTC: up in the buy colour, down in the sell colour.'),
+    body: [],
+    rows: [[t('Up'), t('the group bought more than it sold')], [t('Down'), t('the group sold more than it bought')], [t('Hatched'), t('not recorded (faint: recorded in part)')],
+      [t('Dashed'), t('still under way, or the first bar recorded')]],
+    sections: [
+      { id: 'net', title: t('What is a bar?'), figure: marketOrdersFigure,
+        text: [t('What the group bought at market less what it sold, in that stretch: $20K bought and $80K sold is one bar, $60K down.'), t('The bars are as fine as the zoom allows, from one minute to a day, whatever the chart\'s candles.')] },
+      { id: 'lanes', title: t('The lanes'), text: [t('+PnL, −PnL and Everyone share one scale. Below a line, Unlabelled is the takers in no group, so +PnL, −PnL and Unlabelled add up to Everyone.'),
+        t('Press a lane\'s name to show it alone, and again (or Esc) for all. Its eye switches it off. All 8 draws the eight groups of one split, by all-time profit or by account size.')] },
+      { id: 'live', title: t('The newest minutes'), text: [t('While the view reaches now, each lane ends with its net over the last five minutes, and the minute under way under it where there is room. ≈ marks minutes recorded in part. They are as new as the server\'s latest file, whose time is given beside them.')] },
+      { id: 'card', title: t('Point at a bar'), text: [t('The card gives each lane\'s net in the bar and, for the lane under the pointer, what was bought and sold and how much opened or closed positions (an estimate). The table lists every group of the split; point at a row to frame its lane. Select a stretch to add up the whole bars in it.')] },
     ],
   },
   highlights: {
@@ -463,6 +478,20 @@ export function openHelpAt(from: HTMLElement, id: HelpId, part: string): void {
 }
 
 /** A small "?" button that opens the explanation of `id`; the panel closes with Esc, a click elsewhere, or the same button. */
+/** The Market orders picture, the guide's own animated figure (play, pause, scrub; at rest with reduced motion), loaded with the guide's words when the help opens. */
+function marketOrdersFigure(): Element {
+  const slot = el('div', { class: 'help-guide-fig' });
+  void lazy(() => import('./guide/guide.ts')).then(async m => {
+    if (!m) return;
+    const figure = await m.guideFigure('market-orders');
+    slot.append(figure.root);
+    // The help's text is built again on every change and thrown away: the figure stops with it.
+    const gone = new IntersectionObserver(() => { if (!slot.isConnected) { figure.dispose(); gone.disconnect(); } });
+    gone.observe(slot);
+  });
+  return slot;
+}
+
 export function helpButton(id: HelpId): HTMLButtonElement {
   const topic = HELP[id];
   const button = questionButton(topic.title);

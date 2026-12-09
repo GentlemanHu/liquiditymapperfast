@@ -83,6 +83,9 @@ export class PositionsPane extends TimePane {
   readonly #splitSeg = el('span', { class: 'pos-split', hidden: true });
   /** The lanes' names over the plot: a press on one shows it alone (the others dimmed), its eye switches it off in place. */
   readonly #laneLayer = el('div', { class: 'mo-lanes', hidden: true });
+  /** Each view's own "?": the positions' topic, or Market orders' (its picture and the guide's chapter). */
+  readonly #posHelp = helpButton('positions');
+  readonly #moHelp = helpButton('marketOrders');
   readonly #groupsPanel: GroupsPanel | null;
   #headerKey = '';
   #shownView: PositionsView | null = null;
@@ -142,7 +145,8 @@ export class PositionsPane extends TimePane {
     const size = sizeControl(t('Smallest position'), { sign: '≥', value: positions.prefs.value.minUsd, presets: MIN_SIZES, min: 1, max: SIZE_MAX_USD, none: t('any') }, minUsd => { positions.prefs.set({ minUsd }); });
     this.#sizes = el('label', { class: 'ctl', tip: minSizeTip() }, t('Size'), size.root);
     positions.prefs.subscribe(() => { size.set(positions.prefs.value.minUsd); });
-    this.head.append(this.#viewSeg, this.#title, helpButton('positions'), this.#seg, this.#legend, this.#flowNote, this.#plusLink, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel);
+    this.#moHelp.hidden = true;
+    this.head.append(this.#viewSeg, this.#title, this.#posHelp, this.#moHelp, this.#seg, this.#legend, this.#flowNote, this.#plusLink, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel);
     addTune(this.head, [this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel], t('+PnL positions'), { fold: true });
     this.#inspector.onClose = () => { this.#pin(null); };
     // Other traders, split or view switched: the block pinned goes; a split change clears a band picked from the other split.
@@ -271,6 +275,8 @@ export class PositionsPane extends TimePane {
     if (this.#flowNote.hidden === isFlow) this.#flowNote.hidden = !isFlow;
     if (this.#seg.hidden !== isFlow) this.#seg.hidden = isFlow;
     if (this.#all8Btn.hidden === isFlow) this.#all8Btn.hidden = !isFlow;
+    if (this.#moHelp.hidden === isFlow) this.#moHelp.hidden = !isFlow;
+    if (this.#posHelp.hidden !== isFlow) this.#posHelp.hidden = isFlow;
     const split = isFlow && prefs.all8;
     if (this.#splitSeg.hidden === split) this.#splitSeg.hidden = !split;
     const key = `${view}|${group}|${isFlow ? `${prefs.all8}|${prefs.groupsSplit}` : ''}`;

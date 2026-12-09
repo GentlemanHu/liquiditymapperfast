@@ -1123,7 +1123,12 @@ test('the help topic and the guide section: the pane and the panel have a "?", a
   const on = sectionsShown(true), off = sectionsShown(false);
   assert.ok(on.some(s => s.id === 'positions') && !off.some(s => s.id === 'positions'));
   assert.deepEqual(off.map(s => s.id), SECTIONS.filter(s => !s.tiers).map(s => s.id), 'without the tiers, the guide it showed before them');
-  assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['positions']);
+  assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['positions', 'market-orders']);
+  // Market orders, the pane's second view, has its own topic, picture and chapter, and the pane its own "?" for that view.
+  assert.equal(HELP.marketOrders.guide, 'market-orders');
+  assert.ok(HELP.marketOrders.sections?.find(s => s.id === 'net')?.figure, 'the topic shows the animation of the guide');
+  assert.match(fs.readFileSync('src/app/panes/positions-pane.ts', 'utf8'), /helpButton\('marketOrders'\)/);
+  assert.ok(SECTIONS.find(s => s.id === 'market-orders')?.blocks.some(b => b.t === 'fig' && b.id === 'market-orders'));
   assert.ok(readingMinutes(on) >= readingMinutes(off));
   const found = (sections: readonly typeof SECTIONS[number][], query: string): string[] => search(buildIndex(entriesOf(sections)), query).map(f => sections[f.section]!.id);
   assert.ok(found(on, 'outline').includes('positions') && !found(off, 'outline').includes('positions'), 'searched only where shown');

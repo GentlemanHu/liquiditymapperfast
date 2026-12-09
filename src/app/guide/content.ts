@@ -7,7 +7,7 @@
  *
  * `part` is the heading the contents list shows above a section: it starts a group of sections, which run on until the next `part`.
  */
-export type FigureId = 'anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'positions-average' | 'positions-size' | 'positions-pane';
+export type FigureId = 'anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'positions-average' | 'positions-size' | 'positions-pane' | 'market-orders';
 
 export type Block =
   | { t: 'p'; text: string }
@@ -697,8 +697,28 @@ export const SECTIONS: readonly Section[] = [
       { t: 'p', text: '**Traders** switches between **+PnL** traders (in profit on Hyperliquid), **−PnL** traders (at a loss) and **Everyone**. A position keeps the group its trader was in when it was first seen. If that group was not known then, the position appears under Everyone only.' },
       { t: 'p', text: '**Groups** in the pane\'s header shows what each group of traders bought or sold on balance in the last 24 hours, grouped by their profit or by the size of their account. Where it stands out, it says how many times the group\'s usual day (over its last 28 days) that is. Only real changes of position count, so a price move alone never looks like buying or selling. Select a drop or a rise with Range, and its panel also says which groups closed their longs or shorts in it.' },
       { t: 'p', text: 'Groups are named by their amounts, such as Made $1M+. A checkbox at the foot of **Groups** shows nicknames such as Money Printer instead. We recommend the amounts: a flattering name makes a group look cleverer than it is.' },
-      { t: 'p', text: '**Market orders** in the pane\'s header switches from 6-hour new positions to each chart candle\'s market buys less market sells for the chosen traders, counting BTC market orders on Hyperliquid alone. Click any group in the table to view its bars alone, and click it again to return; candles recorded only in part are drawn hollow. A group\'s members are read from the newest snapshot, hourly or so, and the breakdown into opened longs, closed shorts, opened shorts and closed longs is an estimate (orders whose prior position could not be told are listed as not known). Drag with Range over the pane in this view to sum up Bought, Sold, Net, the four estimated parts and the share recorded.' },
+      { t: 'p', text: '**Market orders** in the pane\'s header switches to what each group of traders bought and sold at market, minute by minute. The next chapter shows how to read it.' },
       { t: 'note', text: 'The positions come from HyperTracker\'s snapshots of Hyperliquid, for BTC only: every dot and count is as of the recorded snapshots. They show past entries, not where price will go. The layer is part of Plus.' },
+    ],
+  },
+  {
+    // Market orders, the Positions pane's second view (live-lanes.ts), under the tiers only, as the positions' chapter.
+    id: 'market-orders', title: 'Market orders by trader group', tiers: true,
+    blocks: [
+      { t: 'p', text: '**Market orders**, the second view of the +PnL positions pane, shows what each group of traders bought and sold at market on Hyperliquid BTC, recorded minute by minute from every trade. Where the recording begins, the pane says since when.' },
+      { t: 'p', text: 'Each bar is what the group bought less what it sold in that stretch: **up in the buy colour** where it bought more, **down in the sell colour** where it sold more. A group that bought $20K and sold $80K in a bar counts as $60K sold.' },
+      { t: 'fig', id: 'market-orders', caption: 'Buying cancels as much selling: the bar is the net, up in the buy colour or down in the sell colour.' },
+      { t: 'p', text: 'There are four lanes on one dollar scale, so a small group stays small: **+PnL** (traders in profit), **−PnL** (traders at a loss), **Everyone**, and under a line **Unlabelled**, the takers HyperTracker had not put in a group. +PnL, −PnL and Unlabelled add up to Everyone.' },
+      { t: 'p', text: 'The bars are as fine as the zoom allows, from one minute to a day, whatever the chart\'s candles. Zoom in for minutes, out for hours and days.' },
+      { t: 'keys', rows: [
+        ['Hatched', 'not recorded; faintly hatched: recorded in part'],
+        ['Dashed', 'the bar still under way, or the first one recorded'],
+        ['A tick on the line', 'as much bought as sold'],
+      ] },
+      { t: 'p', text: '**The newest minutes.** While the view reaches now, each lane ends with its net over the last five minutes, and under it the minute under way where there is room. ≈ marks minutes recorded in part. They are as new as the server\'s latest file, whose time is given beside them.' },
+      { t: 'p', text: 'Press a lane\'s name to show it alone; press it again, or [[Esc]], to show them all. The eye beside the name switches the lane off in place. **All 8** draws the eight groups of one split, by all-time profit or by account size, each in a lane of its own on the same scale.' },
+      { t: 'p', text: '**Point at a bar** for each lane\'s net in it and, for the lane under the pointer, what was bought and sold and how much of it opened or closed positions. The table on the pane gives every group of the split for that bar, or the newest; point at a row to frame its lane. **Select** a stretch to add up the whole bars in it.' },
+      { t: 'note', text: 'A trader\'s group comes from HyperTracker\'s snapshot, whose time the card gives, so a trader who changes group counts in the new one from the next snapshot. Opened and closed are estimates; what could not be told apart is said. It shows what was traded, not where price will go.' },
     ],
   },
   {
@@ -722,6 +742,11 @@ export const SECTIONS: readonly Section[] = [
  * The sections the guide shows, lists, searches and counts: all of them under the tiers, else those not marked `tiers` (so a page without the
  * tiers shows the guide it showed before them). Every reader of the page goes through here; the translation tools read `SECTIONS` whole.
  */
+/** The caption the guide gives a figure, for the figure shown outside it (a help topic's picture). */
+export const figureCaption = (id: FigureId): string => {
+  for (const section of SECTIONS) for (const block of section.blocks) if (block.t === 'fig' && block.id === id) return block.caption;
+  return '';
+};
 export const sectionsShown = (tiers: boolean): readonly Section[] => tiers ? SECTIONS : SECTIONS.filter(s => !s.tiers);
 
 /** Words of readable text in a section (a figure counts as its caption). */

@@ -969,8 +969,84 @@ const plusTrades: Scene = {
   },
 };
 
+/**
+ * Market orders (the Positions pane's lanes): in one bar a group bought $20K and sold $80K at market; the buying cancels as much selling and
+ * one bar is left, $60K down in the sell colour; then each side splits into opened and closed, as the bar's card says. The last frame, where
+ * it rests (and all a reduced-motion reader sees), holds every step: both sides faint with their parts, and the net bar.
+ */
+const MO_MS = 9_000;
+const marketOrders: Scene = {
+  duration: MO_MS, rest: 0.96, height: 232,
+  draw(g, w, h, u, th) {
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h);
+    const x0 = 10, cw = w - 20, top = STRIP + 8, zero = top + 46, k = 1.12;
+    g.fillStyle = th.panel; g.fillRect(x0, top, cw, h - top - 6);
+    g.strokeStyle = th.line; g.lineWidth = 1; g.strokeRect(x0 + 0.5, top + 0.5, cw - 1, h - top - 7);
+    const grow = smooth((u - 0.04) / 0.16), move = smooth((u - 0.3) / 0.09), shrink = smooth((u - 0.39) / 0.09), split = smooth((u - 0.6) / 0.12);
+    const bw = clamp(w * 0.065, 18, 34), b1 = x0 + Math.max(16, w * 0.055), b2 = b1 + bw + 8, bn = x0 + w * 0.34, cols = x0 + w * 0.52;
+    g.fillStyle = th.muted; g.fillRect(x0 + 6, Math.round(zero), cols - x0 - 18, 1);
+    // One side's bar: its parts from the zero line out (opened nearest it, solid; closed beyond it, lighter and outlined once split).
+    const side = (x: number, up: boolean, parts: readonly number[], alpha: number): void => {
+      let from = 0;
+      parts.forEach((part, i) => {
+        const hh = part * k * grow, y0 = up ? zero - from - hh : zero + 1 + from, closed = i === 1;
+        g.save(); g.fillStyle = g.strokeStyle = up ? th.bid : th.ask;
+        g.globalAlpha = alpha * (closed ? mix(1, 0.42, split) : 1); g.fillRect(x, y0, bw, hh);
+        if (closed && split > 0.02 && hh > 2) { g.globalAlpha = alpha * split; g.lineWidth = 1; g.strokeRect(x + 0.5, y0 + 0.5, bw - 1, hh - 1); }
+        g.restore(); from += hh;
+      });
+    };
+    const faint = mix(0.86, 0.34, shrink);
+    side(b1, true, [5, 15], faint);
+    side(b2, false, [50, 30], faint);
+    if (grow > 0.02) {
+      g.save(); g.globalAlpha = grow * mix(1, 0.75, shrink);
+      note(g, tg('Bought {amount}', { amount: '$20K' }), b1 + bw / 2, zero - 20 * k * grow - 9, th, 'center', th.text, fitSize(g, tg('Bought {amount}', { amount: '$20K' }), bn - x0, 10.5), 400);
+      note(g, tg('Sold {amount}', { amount: '$80K' }), b2 + bw / 2, zero + 80 * k * grow + 12, th, 'center', th.text, fitSize(g, tg('Sold {amount}', { amount: '$80K' }), bn - x0, 10.5), 400);
+      g.restore();
+    }
+    // The buying goes over to the selling and cancels as much of it: one bar is left, down in the sell colour.
+    if (move > 0.001) {
+      const xb = mix(b1, bn, move), xs = mix(b2, bn, move), hb = 20 * k * (1 - shrink), hs = (80 - 20 * shrink) * k;
+      g.save();
+      g.fillStyle = th.ask; g.globalAlpha = 0.9; g.fillRect(xs, zero + 1, bw + 4, hs);
+      if (hb > 0.5) { g.fillStyle = th.bid; g.globalAlpha = 0.9; g.fillRect(xb, zero - hb, bw + 4, hb); }
+      g.restore();
+      if (shrink > 0.02) {
+        g.save(); g.globalAlpha = shrink;
+        const words = tg('Net sold {amount}', { amount: '$60K' });
+        note(g, words, bn + (bw + 4) / 2, zero + 60 * k + 12, th, 'center', th.ask, fitSize(g, words, (cols - bn) * 1.6, 11, 600), 600);
+        g.restore();
+      }
+    }
+    // The card's split: each side's opened and closed, the closed parts lighter, as the bars beside them.
+    if (split > 0.01) {
+      const rows: readonly (readonly [string, string, string, boolean] | readonly [string])[] = [
+        [tg('Of the buys')], [t('≈ Opened longs'), '$5K', th.bid, false], [t('≈ Closed shorts'), '$15K', th.bid, true],
+        [tg('Of the sales')], [t('≈ Opened shorts'), '$50K', th.ask, false], [t('≈ Closed longs'), '$30K', th.ask, true],
+      ];
+      const room = x0 + cw - 10 - cols, step = Math.min(24, (h - top - 26) / rows.length);
+      g.save(); g.globalAlpha = split;
+      rows.forEach((row, i) => {
+        const y = top + 16 + i * step;
+        if (row.length === 1) { note(g, row[0], cols, y, th, 'left', th.muted, fitSize(g, row[0], room, 10.5, 600), 600); return; }
+        const [label, amount, colour, closed] = row;
+        g.save(); g.fillStyle = g.strokeStyle = colour; g.globalAlpha = split * (closed ? 0.42 : 0.9); g.fillRect(cols, y - 4.5, 9, 9);
+        if (closed) { g.globalAlpha = split; g.strokeRect(cols + 0.5, y - 4, 8, 8); }
+        g.restore();
+        font(g, 10.5, 600); const amountW = g.measureText(amount).width;
+        note(g, label, cols + 14, y, th, 'left', th.text, fitSize(g, label, room - 22 - amountW, 10.5), 400);
+        note(g, amount, x0 + cw - 10, y, th, 'right', th.text, 10.5, 600);
+      });
+      g.restore();
+    }
+    strip(g, w, th, u, MO_MS, [[0, tg('In one bar, a group bought $20K and sold $80K at market.')], [0.3, tg('Buying cancels as much selling. $60K more was sold.')],
+      [0.45, tg('The lane draws that net: down, in the sell colour.')], [0.6, tg('Point at the bar: its card splits each side into opened and closed.')]]);
+  },
+};
+
 export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'positions-average': positionsAverage, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane };
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'positions-average': positionsAverage, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 
