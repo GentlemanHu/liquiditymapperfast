@@ -4224,10 +4224,9 @@
  "{n}× usual": "{n}× l'habituel",
  "Who closed in this drop": "Qui a fermé dans cette baisse",
  "Who closed in this rise": "Qui a fermé dans cette hausse",
- "{v} of longs closed": "{v} de longs fermés",
- "{v} of shorts closed": "{v} de shorts fermés",
- "Closed by choice or by force; the files do not say which.": "Fermés par choix ou de force ; les fichiers ne disent pas lequel.",
- "Covers {span}": "Couvre {span}",
+ "{v} of longs closed, by choice or by force": "{v} de longs fermés, par choix ou de force",
+ "{v} of shorts closed, by choice or by force": "{v} de shorts fermés, par choix ou de force",
+ "liquidations {liq} + stops {stops}": "liquidations {liq} + stops {stops}",
  "Groups compares each trader group's net buying or selling in the last 24 hours against its own usual day.": "Groupes compare les achats nets ou ventes nettes de chaque groupe de traders sur les dernières 24 heures à sa propre journée habituelle.",
  "If price rises to {price}": "Si le prix monte à {price}",
  "{amount} of shorts liquidated": "{amount} de shorts liquidés",
@@ -4323,5 +4322,8 @@
  "Still open at": "Encore ouverte à",
  "Loss then": "Perte alors",
  "Profit then": "Gain alors",
- "Others here": "Autres ici"
+ "Others here": "Autres ici",
+ "At least {share}% is in {n} of the {total} positions": "Au moins {share} % se trouvent dans {n} des {total} positions",
+ "At least {share}% is in {n} of the {total} positions and orders": "Au moins {share} % se trouvent dans {n} des {total} positions et ordres",
+ "At least {share}% is in {n} of the {total} orders": "Au moins {share} % se trouvent dans {n} des {total} ordres"
 }

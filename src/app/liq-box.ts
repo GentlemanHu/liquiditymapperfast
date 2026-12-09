@@ -9,7 +9,7 @@ import { INFO, type InfoLine } from './infobox.ts';
 import { t, tn } from './i18n.ts';
 import { distanceText } from './panes/ladder-info.ts';
 import { binsIn, binsTotal, levelsInCoins, onTheWay, partsBetween, partsOnTheWay, partsSaid, rowInCoins, standingBelow, standingSaid, type LevelsKind, type LiqLevels, type LiqParts, type LiqProfile, type LiqRow, type LiqSet, type LiqStanding } from './liq-levels.ts';
-import { countLabel, ordersAbsent, sideTitle, splitLabel, splitText, topLabel } from './liq-words.ts';
+import { countLabel, ordersAbsent, partsText, sideTitle, splitLabel, splitText, topLabel } from './liq-words.ts';
 import { amount, inCoins } from './units.ts';
 
 /** An amount as the boxes write it, in the page's units: "$1.2M", or "13.2 BTC" in coins (app/units.ts). */
@@ -35,7 +35,7 @@ export function liqWalletLines(wallets: number, top: number, basis: number, shar
 
 /**
  * The stripe's box for a row under the pointer (`HeatPane.#liquidationLines` finds the row), for each side `shown` holds: what is at that
- * level (and how much of it still stands), how far it is from the price, how much is on the way there (the liquidation column's curve at the
+ * level (and how much of it still stands), how much is on the way there (the liquidation column's curve at the
  * level's far edge), how many positions or orders make it up and how big the largest is, and its two parts (isolated and cross margin;
  * whole-position orders and orders with their own size). Liq + stops (`parts`) gives both of its figures as their total and its two parts.
  * `whose` names the group of a lane that has one beside another group's (everyone beside the profitable traders, `stripePlan`), after each
@@ -54,16 +54,14 @@ export function stripeBoxLines(row: LiqRow, kind: LevelsKind, price: number, sta
     // and its standing parts scaled back up to it); the split is of what still stands, so it adds up to the figure said first.
     const taken = dollars(left) !== dollars(total);
     lines.push({ label: t('At this level'), text: taken ? t('{left} of {total}', { left: dollars(left), total: dollars(total) }) : dollars(total), bold: true });
-    if (parts) lines.push({ text: splitText(partsBetween(parts, side, row.p0, row.p1), left), color: 'muted', wrap: true });
-    // Measured from the edge price reaches first; on the way there, everything that still stands between the price and this level.
-    const edge = side === 'long' ? row.p1 : row.p0;
-    if (price > 0) lines.push({ label: t('Distance'), text: distanceText(edge, price) });
+    if (parts) lines.push({ label: ' ', text: partsText(partsBetween(parts, side, row.p0, row.p1), left), color: 'muted' });
+    // On the way there, everything that still stands between the price and this level.
     if (price > 0 && standing) {
       // To the edge price reaches last, so the level itself counts; the column's curve and its reading at the pointer use the same sum.
       const far = side === 'long' ? row.p0 : row.p1, way = onTheWay(standing, price, far), usdWay = way?.side === side ? way.usd : 0;
       lines.push({ label: t('If price gets here'), text: dollars(usdWay) });
       const split = parts && way?.side === side ? partsOnTheWay(parts, price, far) : null;
-      if (split) lines.push({ text: splitText(split, usdWay), color: 'muted', wrap: true });
+      if (split) lines.push({ label: ' ', text: partsText(split, usdWay), color: 'muted' });
     }
     if (kind === 'liq') {
       lines.push(...liqWalletLines(row[`${side}Wallets`], top, total, share));

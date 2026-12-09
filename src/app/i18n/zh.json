@@ -3960,10 +3960,9 @@
  "{n}× usual": "平时的 {n}×",
  "Who closed in this drop": "此次下跌中谁平了仓",
  "Who closed in this rise": "此次上涨中谁平了仓",
- "{v} of longs closed": "多头平仓 {v}",
- "{v} of shorts closed": "空头平仓 {v}",
- "Closed by choice or by force; the files do not say which.": "主动平仓或强制平仓；文件未说明是哪一种。",
- "Covers {span}": "覆盖 {span}",
+ "{v} of longs closed, by choice or by force": "多头平仓 {v}（主动或强制）",
+ "{v} of shorts closed, by choice or by force": "空头平仓 {v}（主动或强制）",
+ "liquidations {liq} + stops {stops}": "强平 {liq} + 止损 {stops}",
  "Groups compares each trader group's net buying or selling in the last 24 hours against its own usual day.": "“分组”将每个交易者分组在最近 24 小时的净买入或净卖出，与其自身平时的一天进行比较。",
  "If price rises to {price}": "如果价格涨至 {price}",
  "{amount} of shorts liquidated": "空头强平 {amount}",
@@ -4059,5 +4058,8 @@
  "Still open at": "仍未平仓截至",
  "Loss then": "当时亏损",
  "Profit then": "当时盈利",
- "Others here": "此处其他仓位"
+ "Others here": "此处其他仓位",
+ "At least {share}% is in {n} of the {total} positions": "至少 {share}% 集中在 {total} 个仓位中的 {n} 个",
+ "At least {share}% is in {n} of the {total} positions and orders": "至少 {share}% 集中在 {total} 个仓位和订单中的 {n} 个",
+ "At least {share}% is in {n} of the {total} orders": "至少 {share}% 集中在 {total} 个订单中的 {n} 个"
 }

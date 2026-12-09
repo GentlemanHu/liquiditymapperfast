@@ -116,6 +116,12 @@ export function splitText(parts: { liq: number; stops: number }, shown = parts.l
   return t('Total {total} = liquidations {liq} + stops {stops}', { total: unit(total), liq: unit(liq), stops: unit(stops) });
 }
 
+/** `splitText`'s parts alone, under a figure that has just been said: short enough for one row, so a box stays still along a column (2026-12-08). */
+export function partsText(parts: { liq: number; stops: number }, shown = parts.liq + parts.stops): string {
+  const [, liq, stops] = splitAmounts(shown, parts.liq, parts.stops), unit = (figure: string): string => inCoins() ? figure : `$${figure}`;
+  return t('liquidations {liq} + stops {stops}', { liq: unit(liq), stops: unit(stops) });
+}
+
 /**
  * Said where the profitable traders' stops or take profits are part of the view but their file is not there (the server has none yet, or not
  * for this snapshot): nothing is drawn for them, never everyone's orders under their name. The −PnL traders' are made from that file, so

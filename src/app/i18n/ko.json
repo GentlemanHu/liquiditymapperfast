@@ -3960,10 +3960,9 @@
  "{n}× usual": "평소의 {n}×",
  "Who closed in this drop": "이 하락에서 누가 청산했는지",
  "Who closed in this rise": "이 상승에서 누가 청산했는지",
- "{v} of longs closed": "롱 {v} 청산",
- "{v} of shorts closed": "숏 {v} 청산",
- "Closed by choice or by force; the files do not say which.": "자발적 청산인지 강제 청산인지는 파일에 나와 있지 않습니다.",
- "Covers {span}": "대상 기간: {span}",
+ "{v} of longs closed, by choice or by force": "롱 {v} 청산(자발적 또는 강제)",
+ "{v} of shorts closed, by choice or by force": "숏 {v} 청산(자발적 또는 강제)",
+ "liquidations {liq} + stops {stops}": "청산 {liq} + 손절 {stops}",
  "Groups compares each trader group's net buying or selling in the last 24 hours against its own usual day.": "그룹은 각 트레이더 그룹의 최근 24시간 순매수 또는 순매도를 그 그룹의 평소 하루와 비교합니다.",
  "If price rises to {price}": "가격이 {price}까지 오르면",
  "{amount} of shorts liquidated": "숏 {amount} 청산",
@@ -4059,5 +4058,8 @@
  "Still open at": "열려 있던 시점",
  "Loss then": "당시 손실",
  "Profit then": "당시 수익",
- "Others here": "여기 다른 포지션"
+ "Others here": "여기 다른 포지션",
+ "At least {share}% is in {n} of the {total} positions": "{total}개 포지션 중 {n}개가 최소 {share}%를 차지",
+ "At least {share}% is in {n} of the {total} positions and orders": "{total}개 포지션과 주문 중 {n}개가 최소 {share}%를 차지",
+ "At least {share}% is in {n} of the {total} orders": "{total}개 주문 중 {n}개가 최소 {share}%를 차지"
 }

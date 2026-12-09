@@ -274,7 +274,6 @@ export interface WhoClosedWords {
   total: string;
   tone: 'buy' | 'sell';
   rows: readonly WhoClosedRowWords[];
-  note: string;
   span: string;
 }
 
@@ -282,21 +281,20 @@ export interface WhoClosedWords {
 export function whoClosedWords(res: WhoClosedResult, coins: boolean): WhoClosedWords {
   const drop = res.side === 'long';
   const v = amount(coins ? res.totalCoin : res.total);
-  const max = res.top[0]?.closed ?? 0;
   const rows: WhoClosedRowWords[] = res.top.map(b => ({
     name: traderName(b.key),
-    share: max > 0 ? b.closed / max : 0,
+    // Of everything that closed, the groups not named too: a bar half full is half of it.
+    share: res.total > 0 ? Math.min(1, b.closed / res.total) : 0,
     size: amount(coins ? b.closedCoin : b.closed),
     usual: b.times !== null ? t('{n}× usual', { n: b.times.toFixed(1) }) : '',
     bold: b.times !== null && b.times >= 2,
   }));
   return {
     heading: drop ? t('Who closed in this drop') : t('Who closed in this rise'),
-    total: drop ? t('{v} of longs closed', { v }) : t('{v} of shorts closed', { v }),
+    total: drop ? t('{v} of longs closed, by choice or by force', { v }) : t('{v} of shorts closed, by choice or by force', { v }),
     tone: drop ? 'sell' : 'buy',
     rows,
-    note: t('Closed by choice or by force; the files do not say which.'),
-    span: t('Covers {span}', { span: spanClock(res.from, res.to) }),
+    span: spanClock(res.from, res.to),
   };
 }
 

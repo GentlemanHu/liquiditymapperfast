@@ -4153,10 +4153,9 @@
  "{n}× usual": "{n}× üblich",
  "Who closed in this drop": "Wer bei diesem Rückgang schloss",
  "Who closed in this rise": "Wer bei diesem Anstieg schloss",
- "{v} of longs closed": "{v} Longs geschlossen",
- "{v} of shorts closed": "{v} Shorts geschlossen",
- "Closed by choice or by force; the files do not say which.": "Freiwillig oder zwangsweise geschlossen; die Dateien geben das nicht an.",
- "Covers {span}": "Umfasst {span}",
+ "{v} of longs closed, by choice or by force": "{v} Longs geschlossen, freiwillig oder zwangsweise",
+ "{v} of shorts closed, by choice or by force": "{v} Shorts geschlossen, freiwillig oder zwangsweise",
+ "liquidations {liq} + stops {stops}": "Liquidationen {liq} + Stops {stops}",
  "Groups compares each trader group's net buying or selling in the last 24 hours against its own usual day.": "„Gruppen“ vergleicht die Nettokäufe oder -verkäufe jeder Tradergruppe in den letzten 24 Stunden mit ihrem eigenen üblichen Tag.",
  "If price rises to {price}": "Wenn der Preis auf {price} steigt",
  "{amount} of shorts liquidated": "{amount} Shorts liquidiert",
@@ -4252,5 +4251,8 @@
  "Still open at": "Noch offen um",
  "Loss then": "Verlust damals",
  "Profit then": "Gewinn damals",
- "Others here": "Weitere hier"
+ "Others here": "Weitere hier",
+ "At least {share}% is in {n} of the {total} positions": "Mindestens {share} % liegen in {n} der {total} Positionen",
+ "At least {share}% is in {n} of the {total} positions and orders": "Mindestens {share} % liegen in {n} der {total} Positionen und Orders",
+ "At least {share}% is in {n} of the {total} orders": "Mindestens {share} % liegen in {n} der {total} Orders"
 }

@@ -4285,10 +4285,9 @@
  "{n}× usual": "{n}× от обычного",
  "Who closed in this drop": "Кто закрылся на этом падении",
  "Who closed in this rise": "Кто закрылся на этом росте",
- "{v} of longs closed": "Закрыто лонгов на {v}",
- "{v} of shorts closed": "Закрыто шортов на {v}",
- "Closed by choice or by force; the files do not say which.": "Закрыты добровольно или принудительно; в файлах это не указано.",
- "Covers {span}": "Охватывает {span}",
+ "{v} of longs closed, by choice or by force": "Закрыто лонгов на {v}, добровольно или принудительно",
+ "{v} of shorts closed, by choice or by force": "Закрыто шортов на {v}, добровольно или принудительно",
+ "liquidations {liq} + stops {stops}": "ликвидации {liq} + стопы {stops}",
  "Groups compares each trader group's net buying or selling in the last 24 hours against its own usual day.": "«Группы» сравнивают чистые покупки или продажи каждой группы трейдеров за последние 24 часа с её собственным обычным днём.",
  "If price rises to {price}": "Если цена вырастет до {price}",
  "{amount} of shorts liquidated": "Шорты на {amount} ликвидируются",
@@ -4384,5 +4383,8 @@
  "Still open at": "Ещё открыта на",
  "Loss then": "Убыток тогда",
  "Profit then": "Прибыль тогда",
- "Others here": "Другие здесь"
+ "Others here": "Другие здесь",
+ "At least {share}% is in {n} of the {total} positions": "Не менее {share} % приходится на {n} из {total} позиций",
+ "At least {share}% is in {n} of the {total} positions and orders": "Не менее {share} % приходится на {n} из {total} позиций и ордеров",
+ "At least {share}% is in {n} of the {total} orders": "Не менее {share} % приходится на {n} из {total} ордеров"
 }

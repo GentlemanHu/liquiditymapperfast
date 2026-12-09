@@ -138,6 +138,7 @@ export class PositionsRange implements RangeLead {
     this.#begin();
   }
 
+  #wcFilled = '';
   /** "Who closed?" after the positions section: written only when changed, steady height while loading, live selections follow new snapshots. */
   #updateWhoClosed(sel: RangeSelection): void {
     const flows = this.flows, p = this.positions;
@@ -179,6 +180,8 @@ export class PositionsRange implements RangeLead {
     const sig = JSON.stringify([split, coins, tz, words]);
     if (sig === this.#wcDrawn) return;
     this.#wcDrawn = sig;
+    // The bars fill once for a selection, then stand.
+    const fresh = this.#wcFilled !== selKey && !reduced(); this.#wcFilled = selKey;
     const sideCls = words.tone === 'buy' ? 'pr-wc-buy' : 'pr-wc-sell';
     const list = el('div', { class: 'pr-wc-list', role: 'list' });
     for (const row of words.rows) {
@@ -192,12 +195,10 @@ export class PositionsRange implements RangeLead {
         el('span', { class: row.bold ? 'pr-wc-usual pr-wc-bold' : 'pr-wc-usual', textContent: row.usual }),
       ));
     }
-    this.#whoClosed.replaceChildren(el('div', { class: 'pr-wc' },
-      el('h4', { textContent: words.heading }),
+    this.#whoClosed.replaceChildren(el('div', { class: fresh ? 'pr-wc pr-wc-fresh' : 'pr-wc' },
+      el('h4', {}, words.heading, el('span', { class: 'pr-wc-span', textContent: words.span })),
       el('p', { class: `pr-wc-total ${sideCls}` }, el('span', { class: 'pr-wc-by', textContent: split === 'size' ? t('By size') : t('By profit') }), words.total),
       list,
-      el('p', { class: 'pr-wc-note', textContent: words.note }),
-      el('p', { class: 'pr-wc-span', textContent: words.span }),
     ));
   }
   /** The motion a selection waits for, once its days are in and their prices too (or have been waited for long enough). */

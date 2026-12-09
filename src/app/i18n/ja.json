@@ -3960,10 +3960,9 @@
  "{n}× usual": "普段の {n}×",
  "Who closed in this drop": "この下落で誰が決済したか",
  "Who closed in this rise": "この上昇で誰が決済したか",
- "{v} of longs closed": "ロング決済 {v}",
- "{v} of shorts closed": "ショート決済 {v}",
- "Closed by choice or by force; the files do not say which.": "任意決済か強制決済かは、ファイルからは分かりません。",
- "Covers {span}": "対象：{span}",
+ "{v} of longs closed, by choice or by force": "ロング決済 {v}（任意または強制）",
+ "{v} of shorts closed, by choice or by force": "ショート決済 {v}（任意または強制）",
+ "liquidations {liq} + stops {stops}": "清算 {liq} + ストップ {stops}",
  "Groups compares each trader group's net buying or selling in the last 24 hours against its own usual day.": "「グループ」は、各トレーダーグループの直近 24 時間の買い越し・売り越しを、そのグループ自身の普段の一日と比較します。",
  "If price rises to {price}": "価格が {price} まで上がったら",
  "{amount} of shorts liquidated": "ショート {amount} が清算",
@@ -4059,5 +4058,8 @@
  "Still open at": "未決済時点",
  "Loss then": "その時点の損失",
  "Profit then": "その時点の利益",
- "Others here": "ここにあるその他"
+ "Others here": "ここにあるその他",
+ "At least {share}% is in {n} of the {total} positions": "全{total}件のポジションのうち{n}件が少なくとも{share}%を占める",
+ "At least {share}% is in {n} of the {total} positions and orders": "全{total}件のポジションと注文のうち{n}件が少なくとも{share}%を占める",
+ "At least {share}% is in {n} of the {total} orders": "全{total}件の注文のうち{n}件が少なくとも{share}%を占める"
 }

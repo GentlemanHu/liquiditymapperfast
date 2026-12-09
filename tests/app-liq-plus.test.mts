@@ -11,7 +11,7 @@ import { controlListeners, paidPart, popoverPlace, pressGroup, pressPart, shownC
 import { holdPanelControl, releaseLiqLevelPanel } from '../src/app/liq-panel.ts';
 import { Store, initialState, readSettings } from '../src/app/store.ts';
 import { carriedSettings } from '../src/app/layouts/layouts.ts';
-import { columnNotes, liqNote, liqWhy, ordersAbsent, readFailed, splitAmounts, splitNotes, splitText, takesLeftOut } from '../src/app/liq-words.ts';
+import { columnNotes, liqNote, liqWhy, ordersAbsent, readFailed, splitAmounts, partsText, splitNotes, splitText, takesLeftOut } from '../src/app/liq-words.ts';
 import { dollars, liqWalletLines, mirrorSplits, phoneProbeFacts, probeBoxLines, probeColumnsLines, readingTexts, stripeBoxLines, takesWithShare } from '../src/app/liq-box.ts';
 import { setUnits } from '../src/app/units.ts';
 import { usd } from '../src/app/format.ts';
@@ -782,20 +782,19 @@ test('under each total of Liq + stops, its parts add up to the figure the line a
       for (let i = 0; i < lines.length; i++) {
         if (lines[i]!.label !== label) continue;
         const figure = lines[i]!.text.split(' ')[0]!, next = lines[i + 1];
-        assert.ok(next?.label === undefined && next.text.startsWith('Total '), 'a split under ' + label);
-        assert.equal(total(next.text), figure, label + ' at ' + row.p0); checked++;
+        assert.ok(next?.label === ' ' && /^liquidations \$\S+ \+ stops \$\S+$/.test(next.text), 'a split under ' + label + ' (' + figure + ')'); checked++;
       }
     }
     // A row partly gone: the split adds up to what still stands, said first.
     const part: LiqRow = { ...row, longLeft: row.long * 0.6, shortLeft: row.short * 0.6 };
     const gone = stripeBoxLines(part, 'both', price, standing, parts, side => part[side + 'Left' as 'longLeft'] > 0);
     const at = lineAfter(gone, 'At this level');
-    assert.equal(total(at.next?.text), at.figure.text.split(' ')[0], 'partly gone');
+    assert.match(at.next?.text ?? '', /^liquidations /, 'partly gone');
   }
   assert.equal(checked, 6, 'three rows, two splits each');
   // Those figures, written out: the parts add up as printed (3.08M of 1.04M and 2.04M is $3.1M = $1M + $2.1M).
   const first = stripeBoxLines(liqRows(levels, src.taken(), 1, 0, 200)[0]!, 'both', price, standing, parts, () => true);
-  assert.equal(lineAfter(first, 'At this level').next?.text, 'Total $3.1M = liquidations $1M + stops $2.1M');
+  assert.equal(lineAfter(first, 'At this level').next?.text, 'liquidations $1M + stops $2.1M');
   // The column's reading at the pointer, at prices both ways.
   for (const at of [70, 75, 85, 105, 115, 125, 140]) {
     const way = onTheWay(standing, price, at)!, r = readingTexts(way, price, at, parts);
@@ -832,12 +831,12 @@ test('a level partly gone says what still stands wherever that prints differentl
   const box = stripeBoxLines(row(liqLeft + stopsLeft), 'both', 100, null, parts, side => side === 'long');
   const at = box.findIndex(l => l.label === 'At this level');
   assert.equal(box[at]!.text, '$995.9M of $999.9M', 'what stands, of the whole');
-  assert.equal(box[at + 1]!.text, 'Total $995.9M = liquidations $498M + stops $497.9M', 'the parts of what stands');
+  assert.equal(box[at + 1]!.text, 'liquidations $498M + stops $497.9M', 'the parts of what stands');
   // Gone by less than moves the printed figure: the whole is said, the split is of what stands, and it reads the same figure.
   const sliver = 999_930_000, few = { liq: standing(sliver * 0.5), stops: standing(sliver * 0.5) };
   const near = stripeBoxLines(row(sliver), 'both', 100, null, few, side => side === 'long'), n = near.findIndex(l => l.label === 'At this level');
   assert.equal(near[n]!.text, '$999.9M');
-  assert.equal(near[n + 1]!.text, 'Total $999.9M = liquidations $500M + stops $499.9M');
+  assert.equal(near[n + 1]!.text, 'liquidations $500M + stops $499.9M');
 });
 
 test('a split never prints NaN: a part that is not a finite amount of at least nothing counts as nothing', () => {
@@ -1945,4 +1944,11 @@ test('phone probe fact builder gives wallet lines the whole snapshot total of a 
     assert.equal(coinLines.find(l => l.label === 'Largest wallet')?.text, '36 BTC (72%)');
     assert.equal(coinLines.find(l => l.label === '3 other wallets')?.text, '14 BTC');
   } finally { setUnits('usd'); }
+});
+
+test('the box\'s one-row split is the long split without its total: the parts still add up to the figure printed above them', () => {
+  for (const [liq, stops, shown] of [[1_040_000, 2_040_000, 3_080_000], [498e6, 497.9e6, 995.9e6], [0, 520_000, 520_000], [18_500, 0, 18_500], [NaN, 20, 100]] as const) {
+    const long = splitText({ liq, stops }, shown), short = partsText({ liq, stops }, shown);
+    assert.equal(short, long.split(' = ')[1], `${liq} + ${stops}`);
+  }
 });
