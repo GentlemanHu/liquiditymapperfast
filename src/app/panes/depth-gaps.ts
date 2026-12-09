@@ -44,13 +44,12 @@ type OwnRow = { fetchedAt: number; asOf: number; createdAt: number };
 
 /**
  * The gaps of `rows` (ordered by fetch time, with the row after the view where one is held) that reach into [t0, t1], none past `until` nor
- * before `closedTo`. `held(from, to)`: whether everything the rows come from was read over that stretch. `liq`: the liquidations' own rows
- * (ordered by fetch time; null where they are not known), asked for only when there is a gap, each standing until the next or `holdMs`.
+ * before `closedTo`. `held(from, to)`: whether everything the rows come from was read over that stretch. `liq(from, to)`: the liquidations'
+ * own rows (ordered by fetch time; null where they are not known over that gap), asked for each gap, each standing until the next or `holdMs`.
  * `fills`: the view draws the liquidations alone where they are in force inside a gap (liquidations with stops).
  */
-export function liqGaps(rows: readonly { fetchedAt: number }[], o: { t0: number; t1: number; until: number; holdMs: number; closedTo: number; held: (from: number, to: number) => boolean; liq: () => readonly OwnRow[] | null; fills?: boolean }): LiqGap[] {
+export function liqGaps(rows: readonly { fetchedAt: number }[], o: { t0: number; t1: number; until: number; holdMs: number; closedTo: number; held: (from: number, to: number) => boolean; liq: (from: number, to: number) => readonly OwnRow[] | null; fills?: boolean }): LiqGap[] {
   const { t0, t1, until, holdMs, closedTo, held } = o, fills = o.fills ?? false, out: LiqGap[] = [];
-  let own: readonly OwnRow[] | null | undefined;
   // Pieces next to each other that say the same are one gap.
   const add = (gap: LiqGap): void => {
     const last = out[out.length - 1];
@@ -59,7 +58,7 @@ export function liqGaps(rows: readonly { fetchedAt: number }[], o: { t0: number;
   for (let i = 1; i < rows.length; i++) {
     const before = rows[i - 1]!.fetchedAt, after = rows[i]!.fetchedAt, from = Math.max(before + holdMs, closedTo), to = Math.min(after, until);
     if (!(to > from) || to <= t0 || from >= t1 || !held(before, after)) continue;
-    own ??= o.liq();
+    const own = o.liq(from, to);
     if (!own) { add({ from, to, provider: false, drawn: false }); continue; }
     // Each liquidations row in force inside the gap: drawn alone, the provider's where it is not HyperTracker's own; between them, nothing came.
     let at = from;

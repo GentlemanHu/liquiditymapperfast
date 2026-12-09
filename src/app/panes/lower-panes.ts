@@ -948,20 +948,22 @@ export class DepthPane extends TimePane {
     const last = s.rows[s.rows.length - 1], beyond = !!last && Math.min(t1, until) - last.fetchedAt > s.holdMs;
     const rowsOf = (of: LiqView): LiqRow[] => this.#history.rows(t0, beyond ? t1 + 2 * 86_400_000 : t1, of);
     // The liquidations' own rows say who left a gap out, and fill it where only the orders are missing. A view without them (stops or take
-    // profits alone) asks for their days over the view once it has a gap, and says the gap is the recording's only until they are in.
+    // profits alone) asks for their days over the view once it has a gap, and says the gap is the recording's only until they are in over it.
     const liqView: LiqView = { ...view, liq: true, stops: false, takes: false }, fills = curveOf(view) === 'both';
-    let own: LiqRow[] | null | undefined;
-    const ownRows = (): LiqRow[] | null => {
-      if (own !== undefined) return own;
-      if (!view.liq) this.#history.ensure(v.t0, v.t1, now, depthHistoryChanged, liqView);
-      return own = view.liq || this.#history.holds(liqView, t0, t1) ? rowsOf(liqView) : null;
+    let own: LiqRow[] | undefined;
+    const ownRows = (from: number, to: number): LiqRow[] | null => {
+      if (!view.liq) {
+        if (own === undefined) this.#history.ensure(v.t0, v.t1, now, depthHistoryChanged, liqView);
+        if (!this.#history.holds(liqView, from, to)) { own ??= []; return null; }
+      }
+      return own?.length ? own : (own = rowsOf(liqView));
     };
     const gaps = liqGaps(beyond ? rowsOf(view) : s.rows, { t0, t1, until, holdMs: s.holdMs, closedTo: closedTo ?? -Infinity, held: (from, to) => this.#history.holds(view, from, to),
       liq: ownRows, fills });
     // Where only the orders are missing, the columns the view's rows leave empty draw the liquidations alone; the gap's marker says so.
     let filled: { rows: LiqRow[]; rowAt: Int32Array } | null = null;
     if (fills && gaps.some(g => g.drawn)) {
-      const rows = ownRows() ?? [], alone = build(rows);
+      const rows = own?.length ? own : rowsOf(liqView), alone = build(rows);
       const rowAt = filledColumns(main.rowAt, alone.rowAt, gaps, x => Math.min(t0 + (x + 1) / w * (t1 - t0), until));
       for (let x = 0; x < w; x++) {
         if (rowAt[x]! < 0) continue;
