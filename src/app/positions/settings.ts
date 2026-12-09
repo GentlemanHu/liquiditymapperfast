@@ -12,9 +12,11 @@ export type PositionsView = 'positions' | 'flow';
 /**
  * `all8`: the Market orders view draws the eight bands of `groupsSplit` instead of +PnL, −PnL and Everyone; `hiddenLanes`: the lanes switched
  * off there (live-lanes.ts ids: plus, minus, all, other, and a band as its split and index, pnl:N or size:N), each keeping its place.
+ * `viewPicked`: the visitor pressed a view's button at least once (the active one too). `view` is written with every change of any setting,
+ * so it alone cannot tell a choice from the default; a later change of the default view moves only pages that never picked one.
  */
-export interface PositionsSettings { on: boolean; group: PositionsGroup; table: boolean; groupsSplit: FlowSplit; minUsd: number; view: PositionsView; all8: boolean; hiddenLanes: readonly string[] }
-export const POSITIONS_DEFAULTS: PositionsSettings = { on: false, group: DEFAULT_GROUP, table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', all8: false, hiddenLanes: [] };
+export interface PositionsSettings { on: boolean; group: PositionsGroup; table: boolean; groupsSplit: FlowSplit; minUsd: number; view: PositionsView; viewPicked: boolean; all8: boolean; hiddenLanes: readonly string[] }
+export const POSITIONS_DEFAULTS: PositionsSettings = { on: false, group: DEFAULT_GROUP, table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [] };
 const LANE_ID = /^(plus|minus|all|other|(pnl|size):[0-7])$/;
 /** The lanes kept switched off: known ids only, each once, at most twelve. */
 export const readHiddenLanes = (raw: unknown): string[] => Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && LANE_ID.test(x)))].slice(0, 12) : [];
@@ -24,7 +26,7 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean => a.leng
 export function readPositionsSettings(raw: string | null): PositionsSettings {
   if (!raw) return { ...POSITIONS_DEFAULTS };
   try {
-    const o = JSON.parse(raw) as { v?: unknown; on?: unknown; group?: unknown; table?: unknown; groupsSplit?: unknown; minUsd?: unknown; view?: unknown; all8?: unknown; hiddenLanes?: unknown } | null;
+    const o = JSON.parse(raw) as { v?: unknown; on?: unknown; group?: unknown; table?: unknown; groupsSplit?: unknown; minUsd?: unknown; view?: unknown; viewPicked?: unknown; all8?: unknown; hiddenLanes?: unknown } | null;
     if (!o || typeof o !== 'object' || o.v !== 1) return { ...POSITIONS_DEFAULTS };
     return {
       on: o.on === true,
@@ -33,6 +35,7 @@ export function readPositionsSettings(raw: string | null): PositionsSettings {
       groupsSplit: o.groupsSplit === 'size' ? 'size' : 'pnl',
       minUsd: typeof o.minUsd === 'number' && o.minUsd > 0 && o.minUsd <= SIZE_MAX_USD ? o.minUsd : 0,
       view: o.view === 'flow' ? 'flow' : 'positions',
+      viewPicked: o.viewPicked === true,
       all8: o.all8 === true,
       hiddenLanes: readHiddenLanes(o.hiddenLanes),
     };
@@ -55,10 +58,10 @@ export class PositionsPrefs {
   set(change: Partial<PositionsSettings>): void {
     const next = { ...this.#value, ...change };
     if (next.on === this.#value.on && next.group === this.#value.group && next.table === this.#value.table && next.groupsSplit === this.#value.groupsSplit && next.minUsd === this.#value.minUsd && next.view === this.#value.view
-      && next.all8 === this.#value.all8 && sameList(next.hiddenLanes, this.#value.hiddenLanes)) return;
+      && next.viewPicked === this.#value.viewPicked && next.all8 === this.#value.all8 && sameList(next.hiddenLanes, this.#value.hiddenLanes)) return;
     this.#value = next;
     try {
-      this.storage?.setItem(POSITIONS_STORE, JSON.stringify({ v: 1, on: next.on, group: next.group, table: next.table, groupsSplit: next.groupsSplit, minUsd: next.minUsd, view: next.view, all8: next.all8, hiddenLanes: next.hiddenLanes }));
+      this.storage?.setItem(POSITIONS_STORE, JSON.stringify({ v: 1, on: next.on, group: next.group, table: next.table, groupsSplit: next.groupsSplit, minUsd: next.minUsd, view: next.view, viewPicked: next.viewPicked, all8: next.all8, hiddenLanes: next.hiddenLanes }));
     } catch { /* this tab keeps it */ }
     for (const listener of this.#listeners) listener();
   }

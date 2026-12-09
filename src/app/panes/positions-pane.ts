@@ -275,7 +275,7 @@ export class PositionsPane extends TimePane {
     if (this.#shownView !== view) {
       this.#shownView = view;
       this.#viewSeg.replaceChildren(segmented([['positions', t('New positions')], ['flow', t('Market orders')]], view, next => {
-        this.positions.prefs.set({ view: next as PositionsView });
+        this.positions.prefs.set({ view: next as PositionsView, viewPicked: true }); // a press, the active button's too, is a choice
       }));
       setTip(this.#tableLabel, isFlow
         ? t('Each trader group\'s market buys, sells and net in a table on the pane, for the bar under the pointer or the newest. Point at a row to frame that group\'s lane.')
