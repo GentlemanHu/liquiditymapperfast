@@ -1015,11 +1015,14 @@ const marketOrders: Scene = {
       g.fillStyle = th.ask; g.globalAlpha = 0.9; g.fillRect(xs, zero + 1, bw + 4, hs);
       if (hb > 0.5) { g.fillStyle = th.bid; g.globalAlpha = 0.9; g.fillRect(xb, zero - hb, bw + 4, hb); }
       g.restore();
-      if (shrink > 0.02) {
-        g.save(); g.globalAlpha = shrink;
-        const words = tg('Net sold {amount}', { amount: '$60K' });
-        // Under the bar's end as it shrinks, never over the bar.
-        note(g, words, bn + (bw + 4) / 2, zero + 1 + hs + 12, th, 'center', th.ask, fitSize(g, words, (cols - bn) * 1.6, 11, 600), 600);
+      if (shrink > 0.5) {
+        // Under the bar's end once it has risen clear of the "Sold" words' row (a long language's words would run into them), kept between the
+        // sold bar and the card's column.
+        g.save(); g.globalAlpha = smooth((shrink - 0.5) / 0.5);
+        const words = tg('Net sold {amount}', { amount: '$60K' }), size = fitSize(g, words, cols - 4 - b2, 11, 600);
+        font(g, size, 600);
+        const half = g.measureText(words).width / 2, cx = Math.max(b2 + half, Math.min(bn + (bw + 4) / 2, cols - 4 - half));
+        note(g, words, cx, zero + 1 + hs + 12, th, 'center', th.ask, size, 600);
         g.restore();
       }
     }

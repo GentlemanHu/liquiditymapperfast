@@ -512,11 +512,12 @@ export class PositionsPane extends TimePane {
     }
     const loud = this.#loud.sets;
 
-    // The bar read: the one under the pointer (here, on the map or another pane), past the newest the newest, else the newest in view.
-    const hv = state.hover, newest = inView[inView.length - 1] ?? null;
+    // The bar read: the one under the pointer while the pointer is on this pane (past the newest, the newest); on the map or another pane, and at
+    // rest, the newest in view, as the Depth pane's table (Karl, 2026-12-09: on the map over an hour before the recording the table was dashes).
+    const hv = state.hover && this.pointer ? state.hover : null, newest = inView[inView.length - 1] ?? null;
     const slotT = hv ? Math.floor(hv.t / step) * step : newest?.t ?? null;
     const pastLast = !!hv && newest !== null && hv.t >= newest.t + step;
-    if (hv && this.pointer && pastLast) this.cursorT = newest.t + step / 2;
+    if (hv && pastLast) this.cursorT = newest.t + step / 2;
     const read = hv ? (inView.find(s => s.t === slotT) ?? (pastLast ? newest : null)) : newest;
     const pointed = hv && hv.source === 'positions' && this.pointer ? boxes.findIndex(b => hv.y >= b.y0 && hv.y < b.y1) : -1;
     const rowPick = this.#flowTable.hovered >= 0 ? this.#flowRows[this.#flowTable.hovered]?.pick ?? null : null;
@@ -645,7 +646,7 @@ export class PositionsPane extends TimePane {
       const lit = this.#framedBand ? rows.findIndex(r => r.pick?.kind === 'band' && r.pick.split === this.#framedBand!.split && r.pick.key === this.#framedBand!.key) : -1;
       const lines = tableLines(card);
       const nets3 = lines.filter(l => l.label !== undefined && !l.wrap && lanes.some(x => x.name === l.label));
-      at = this.#flowTable.draw(ctx, p, { w: this.w, h, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hv }, {
+      at = this.#flowTable.draw(ctx, p, { w: this.w, h, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !state.hover }, {
         heads: [t('Live market orders'), t('Bought'), t('Sold'), t('Net')],
         minCols: 4, plateMin: 4, cardCols: 1, focus: -1, ...(lit >= 0 ? { lit } : {}),
         foot: read && cover ? laneTableFoot(read, cover) : `${slotT !== null ? clock(slotT, true) : ''} · ${t('no data')}`,
