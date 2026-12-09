@@ -479,6 +479,8 @@ export class LiveFlows {
   }
   /** True when a request is currently in flight. */
   get loading(): boolean { return this.#inFlight !== null; }
+  /** True while a day file or the rollup is being read (not the tail's refresh every 10 s). */
+  get readingHistory(): boolean { return this.#inFlight !== null && this.#inFlight !== 'tail'; }
 
   /**
    * Whether the files held speak for all of [t0, t1) at bars of `step`: a bar there without rows was recorded empty, not merely not read yet

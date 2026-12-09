@@ -13,7 +13,7 @@ import { segmented, sizeControl } from '../ui.ts';
 import { SIZE_MAX_USD } from '../sizes.ts';
 import { togglePlus } from '../plus/panel.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
-import { inCoins, signedAmount, unitFloor } from '../units.ts';
+import { amount, inCoins, signedAmount, unitFloor } from '../units.ts';
 import { nicknamesOn } from '../trader-names.ts';
 import { wrapText } from '../text-fit.ts';
 import { DAY_MS, dayText } from '../positions/format.ts';
@@ -40,6 +40,9 @@ function titleOf(group: PositionsGroup): string {
 }
 const two = (n: number): string => String(n).padStart(2, '0');
 const utcClock = (t: number): string => { const d = new Date(t); return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
+/** Market orders' lanes shorter than this (four in the pane's first 90 px are 21 px) leave no room on the axis for the scale's two words beside a
+ * lane's live figure: the scale is then said in the header, and every lane keeps its live figure on the axis. */
+const SHORT_LANE_PX = 30;
 
 /**
  * The +PnL positions' pane (under the tiers; owner's go-ahead, 2026-12-02), under the map on its time axis: for each 6-hour UTC block, a pair
@@ -387,8 +390,12 @@ export class PositionsPane extends TimePane {
     this.#laneKey = key;
     this.#laneLayer.style.left = `${left}px`;
     this.#laneLayer.style.top = `${top}px`;
-    const tight = boxes.length > 0 && boxes[0]!.y1 - boxes[0]!.y0 < 30;
-    this.#laneLayer.classList.toggle('tight', tight);
+    // Names a size smaller in short lanes, smaller again in the least height a drag leaves (four lanes of about 11 px), and set in the middle of
+    // their lane there, never past the plot's foot.
+    const each = boxes.length > 0 ? boxes[0]!.y1 - boxes[0]!.y0 : 0, tight = each < 30, tiny = each < 15;
+    const chipH = tiny ? 11 : tight ? 13 : 16, foot = boxes.length > 0 ? Math.floor(boxes[boxes.length - 1]!.y1) : 0;
+    this.#laneLayer.classList.toggle('tight', tight && !tiny);
+    this.#laneLayer.classList.toggle('tiny', tiny);
     this.#laneLayer.replaceChildren(...lanes.map((lane, i) => {
       const off = hidden.has(lane.id), solo = this.#solo === lane.id, dim = this.#solo !== null && !solo;
       const name = el('button', { type: 'button', class: 'mo-name', textContent: lane.name, tip: solo ? t('Show every lane again') : t('Show this lane alone') });
@@ -399,7 +406,8 @@ export class PositionsPane extends TimePane {
       eye.setAttribute('aria-label', off ? t('Switch {lane} on', { lane: lane.name }) : t('Switch {lane} off', { lane: lane.name }));
       eye.setAttribute('aria-pressed', String(off));
       const chip = el('span', { class: `mo-lane${lane.muted ? ' muted' : ''}${off ? ' off' : ''}${solo ? ' solo' : ''}${dim ? ' dim' : ''}` }, name, eye);
-      chip.style.top = `${Math.round(boxes[i]!.y0) + 2}px`;
+      const b = boxes[i]!;
+      chip.style.top = `${tight ? Math.max(0, Math.min(foot - chipH, Math.round(b.mid - chipH / 2))) : Math.round(b.y0) + 2}px`;
       return chip;
     }));
   }
@@ -591,10 +599,11 @@ export class PositionsPane extends TimePane {
     const figs = liveOn ? this.#live.figs : null;
     const xNow = v.xOf(Math.min(edge, v.t1), pw), roomRight = pw - xNow >= 78;
     let caption = '';
+    // Lanes too short for the scale's two words beside a live figure (the pane at its first 90 px): the scale is said in the header instead.
+    const each = boxes[0]!.y1 - boxes[0]!.y0, short = each < SHORT_LANE_PX;
     if (figs && tailAt !== null) {
       caption = liveCaption(figs[0]!);
       const right = roomRight ? Math.min(pw - 4, xNow + 74) : 0;
-      const each = boxes[0]!.y1 - boxes[0]!.y0;
       if (roomRight) {
         ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
         if (each >= 44) { ctx.font = '9.5px ui-sans-serif, system-ui, sans-serif'; ctx.fillStyle = p.muted; ctx.fillText(caption, right, top + 7); caption = ''; }
@@ -606,14 +615,21 @@ export class PositionsPane extends TimePane {
     // The one scale, on the axis by the first lane; then the live figures there where the plot had no room for them.
     ctx.save(); ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
     const ax = this.w - AXIS_W + 6, b0 = boxes[0]!;
-    ctx.fillText(signedAmount(scale), ax, Math.max(7, b0.mid - b0.half + 4));
-    ctx.fillText(signedAmount(-scale), ax, b0.mid + b0.half - 4);
+    if (!short) {
+      ctx.fillText(signedAmount(scale), ax, Math.max(7, b0.mid - b0.half + 4));
+      ctx.fillText(signedAmount(-scale), ax, b0.mid + b0.half - 4);
+    }
     if (figs && !roomRight) {
       ctx.textAlign = 'right';
-      this.#paintLive(figs, lanes, boxes, hidden, this.w - 4, false, true);
+      // No figure where no lane has room for one: then the header names no live window either.
+      if (!this.#paintLive(figs, lanes, boxes, hidden, this.w - 4, false, true, short)) caption = '';
     }
     ctx.restore();
-    setText(this.#flowNote, [caption ? `${t('Live')}: ${caption}` : '', trouble || (learning ? t('Highlights: the usual range is still being learned (7 days needed).') : '')].filter(Boolean).join(' · '));
+    // Older bars still on their way: said, since the time they cover is left empty until they land.
+    const seenFrom = since === null ? v.t0 : Math.max(v.t0, since), seenTo = Math.min(v.t1, edge);
+    const reading = lf.readingHistory && seenTo > seenFrom && !lf.knows(seenFrom, seenTo, step);
+    setText(this.#flowNote, [reading ? t('Loading…') : '', short ? `${t('Scale')} ±${amount(scale)}` : '', caption ? `${t('Live')}: ${caption}` : '',
+      trouble || (learning ? t('Highlights: the usual range is still being learned (7 days needed).') : '')].filter(Boolean).join(' · '));
 
     this.#layLanes(lanes, boxes, hidden);
 
@@ -645,22 +661,26 @@ export class PositionsPane extends TimePane {
   }
 
   /** Each lane's live figure, right-aligned at `right`: the five minutes' net at the lane's zero line, the minute under way under it where there is room. */
-  #paintLive(figs: readonly LiveFigure[], lanes: readonly FlowLane[], boxes: readonly LaneBox[], hidden: ReadonlySet<string>, right: number, sub: boolean, axis = false): void {
+  /** Each lane's live figure at `right`; whether any was drawn. On the axis of short lanes (`short`) the scale is in the header, so every lane has its place. */
+  #paintLive(figs: readonly LiveFigure[], lanes: readonly FlowLane[], boxes: readonly LaneBox[], hidden: ReadonlySet<string>, right: number, sub: boolean, axis = false, short = false): boolean {
     const { ctx, palette: p } = this;
+    let drawn = false;
     boxes.forEach((b, i) => {
       const f = figs[i], lane = lanes[i]!;
       if (!f || hidden.has(lane.id)) return;
       const each = b.y1 - b.y0;
-      if (axis && (i === 0 ? each < 44 : each < 22)) return; // the scale's words share the first lane's place on the axis
+      if (axis && (short ? each < 11 : i === 0 ? each < 44 : each < 22)) return; // else the scale's words share the first lane's place on the axis
+      drawn = true;
       const ink = (v: number): string => v > 0 ? tableInk(p.bid, p) : v < 0 ? tableInk(p.ask, p) : p.muted;
       const dim = this.#solo !== null && this.#solo !== lane.id ? 0.35 : lane.muted ? 0.75 : 1;
       const twoLines = sub && each >= 40;
       ctx.globalAlpha = dim;
-      ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'; ctx.fillStyle = ink(f.net5);
+      ctx.font = `600 ${each < 16 ? 10 : 11}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`; ctx.fillStyle = ink(f.net5);
       ctx.fillText(liveText(f.net5, f), right, twoLines ? b.mid - 6 : b.mid);
       if (twoLines) { ctx.font = '9.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'; ctx.fillStyle = ink(f.net1); ctx.fillText(`${t('1 min')} ${signedAmount(f.net1)}`, right, b.mid + 7); }
       ctx.globalAlpha = 1;
     });
+    return drawn;
   }
 
   /** The blocks in view, the scale and the notes on the plot; today's note when the plot had no room for it (for the header's line), else null. */

@@ -482,7 +482,7 @@ export function openHelpAt(from: HTMLElement, id: HelpId, part: string): void {
 function marketOrdersFigure(): Element {
   const slot = el('div', { class: 'help-guide-fig' });
   void lazy(() => import('./guide/guide.ts')).then(async m => {
-    if (!m) return;
+    if (!m) { slot.remove(); return; }
     const figure = await m.guideFigure('market-orders');
     slot.append(figure.root);
     // The help's text is built again on every change and thrown away: the figure stops with it.
