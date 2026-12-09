@@ -4061,5 +4061,9 @@
  "Others here": "여기 다른 포지션",
  "At least {share}% is in {n} of the {total} positions": "{total}개 포지션 중 {n}개가 최소 {share}%를 차지",
  "At least {share}% is in {n} of the {total} positions and orders": "{total}개 포지션과 주문 중 {n}개가 최소 {share}%를 차지",
- "At least {share}% is in {n} of the {total} orders": "{total}개 주문 중 {n}개가 최소 {share}%를 차지"
+ "At least {share}% is in {n} of the {total} orders": "{total}개 주문 중 {n}개가 최소 {share}%를 차지",
+ "Liquidations only: no stops from provider": "청산만: 제공업체 스탑 없음",
+ "Liquidations only: no stops or take profits from provider": "청산만: 제공업체 스탑·익절 없음",
+ "Liquidations only: no stops recorded": "청산만: 스탑 기록 없음",
+ "Liquidations only: no stops or take profits recorded": "청산만: 스탑·익절 기록 없음"
 }

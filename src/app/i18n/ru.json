@@ -4386,5 +4386,9 @@
  "Others here": "Другие здесь",
  "At least {share}% is in {n} of the {total} positions": "Не менее {share} % приходится на {n} из {total} позиций",
  "At least {share}% is in {n} of the {total} positions and orders": "Не менее {share} % приходится на {n} из {total} позиций и ордеров",
- "At least {share}% is in {n} of the {total} orders": "Не менее {share} % приходится на {n} из {total} ордеров"
+ "At least {share}% is in {n} of the {total} orders": "Не менее {share} % приходится на {n} из {total} ордеров",
+ "Liquidations only: no stops from provider": "Только ликвидации: нет стопов от поставщика",
+ "Liquidations only: no stops or take profits from provider": "Только ликвидации: нет стопов и тейк-профитов от поставщика",
+ "Liquidations only: no stops recorded": "Только ликвидации: стопы не записаны",
+ "Liquidations only: no stops or take profits recorded": "Только ликвидации: стопы и тейк-профиты не записаны"
 }

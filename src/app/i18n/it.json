@@ -4325,5 +4325,9 @@
  "Others here": "Altre qui",
  "At least {share}% is in {n} of the {total} positions": "Almeno il {share}% è in {n} su {total} posizioni",
  "At least {share}% is in {n} of the {total} positions and orders": "Almeno il {share}% è in {n} su {total} posizioni e ordini",
- "At least {share}% is in {n} of the {total} orders": "Almeno il {share}% è in {n} su {total} ordini"
+ "At least {share}% is in {n} of the {total} orders": "Almeno il {share}% è in {n} su {total} ordini",
+ "Liquidations only: no stops from provider": "Solo liquidazioni: nessuno stop dal fornitore",
+ "Liquidations only: no stops or take profits from provider": "Solo liquidazioni: nessuno stop o take profit dal fornitore",
+ "Liquidations only: no stops recorded": "Solo liquidazioni: nessuno stop registrato",
+ "Liquidations only: no stops or take profits recorded": "Solo liquidazioni: nessuno stop o take profit registrato"
 }
