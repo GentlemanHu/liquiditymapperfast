@@ -84,9 +84,13 @@ export function cueLines(f: Pick<LevelFacts, 'ask' | 'changes' | 'heat'>, limit 
 
 /** How far a level is from the mark: "+0.42% · 36 bp", negative below it. */
 export function distanceText(price: number, mark: number): string {
-  const d = price - mark, pct = d / mark * 100, bp = Math.abs(d / mark * 1e4);
-  const sign = d > 0 ? '+' : d < 0 ? '−' : '';
-  return `${sign}${Math.abs(pct) < 1 ? Math.abs(pct).toFixed(2) : Math.abs(pct).toFixed(1)}% · ${bp < 10 ? bp.toFixed(1) : Math.round(bp)} bp`;
+  const bp = Math.abs((price - mark) / mark * 1e4);
+  return `${distancePct(price, mark)} · ${bp < 10 ? bp.toFixed(1) : Math.round(bp)} bp`;
+}
+/** The distance in percent alone. */
+export function distancePct(price: number, mark: number): string {
+  const d = price - mark, pct = Math.abs(d / mark * 100), sign = d > 0 ? '+' : d < 0 ? '−' : '';
+  return `${sign}${pct < 1 ? pct.toFixed(2) : pct.toFixed(1)}%`;
 }
 
 const span = (f: Pick<LevelFacts, 'low' | 'step'>): string => `${fmtPrice(f.low, f.step)} – ${fmtPrice(f.low + f.step, f.step)}`;

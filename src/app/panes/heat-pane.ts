@@ -92,6 +92,7 @@ import { FootprintMarks } from '../footprint/marks.ts';
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, selects } from '../range/selection.ts';
+import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { between, bigOnes, columnName, walkSide, type BandRead } from '../liq-band/model.ts';
 import { CARD_W, OPEN_MS, REST_MS, REST_PX, cardHeight, mostOf, paintRestCard, rowHistory, venueShares, type RestCard } from '../heatmap/rest-card.ts';
@@ -5419,7 +5420,7 @@ export class HeatPane {
       const scripted = this.scriptHover(hv.t, y, touch);
       const liquidation = state.liqLevels.on ? this.#liquidationLines(state, x, y, ph, touch) : [];
       if (state.layer === 'liquidity' || liquidation.length || scripted.length) {
-        const lines: InfoLine[] = [{ label: t('Price'), text: fmtPrice(hv.price!) }];
+        const from = liquidation.length ? this.#liqPrice(state) : 0, lines: InfoLine[] = [{ label: t('Price'), text: from > 0 ? `${fmtPrice(hv.price!)} · ${distancePct(hv.price!, from)}` : fmtPrice(hv.price!) }];
         if (state.layer === 'liquidity') {
           const cell = this.valueAt(hv.t, hv.price!), side = bookSide(cell), source = side ? this.#sourceOf(hv.t, hv.price!, side) : '';
           if (cell && side) lines.push({ label: side === 'ask' ? t('Ask') : t('Bid'), text: amount(inUnits(Math.max(cell.bid, cell.ask), cell.price)), color: side === 'ask' ? 'above' : 'below', bold: true });

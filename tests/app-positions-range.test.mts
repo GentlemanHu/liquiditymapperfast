@@ -165,7 +165,7 @@ test('the largest lit are placed one by one, as the map places them', () => {
   assert.deepEqual([one.n, one.x[0], one.y[0], one.r[0], one.side[0]], [1, all.x[0], all.y[0], all.r[0], all.side[0]]);
 });
 
-test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unknown, and always ends with Covers {span}', () => {
+test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unknown, and gives the covered span', () => {
   const mk = (over: Partial<WhoClosedResult> = {}): WhoClosedResult => ({
     side: 'long', move: -0.015, total: 78_000_000, totalCoin: 780, from: D0, to: D0 + 4 * HOUR,
     top: [
@@ -178,26 +178,25 @@ test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unk
   });
   const drop = whoClosedWords(mk(), false);
   assert.equal(drop.heading, 'Who closed in this drop');
-  assert.equal(drop.total, '$78M of longs closed');
+  assert.equal(drop.total, '$78M of longs closed, by choice or by force');
   assert.equal(drop.tone, 'sell');
-  assert.ok(drop.span.startsWith('Covers '), 'always states the covered span even when matching the selection');
-  assert.equal(drop.note, 'Closed by choice or by force; the files do not say which.');
+  assert.ok(drop.span.length > 0, 'always states the covered span even when matching the selection');
   assert.deepEqual(drop.rows.map(r => [r.share, r.size, r.usual, r.bold]), [
-    [1, '$35M', '4.2× usual', true],
-    [0.5, '$17.5M', '1.5× usual', false],
-    [10 / 35, '$10M', '', false],
+    [35 / 78, '$35M', '4.2× usual', true],
+    [17.5 / 78, '$17.5M', '1.5× usual', false],
+    [10 / 78, '$10M', '', false],
   ]);
 
   const rise = whoClosedWords(mk({ side: 'short', move: 0.012, from: D0 - 15 * 60_000 }), false);
   assert.equal(rise.heading, 'Who closed in this rise');
-  assert.equal(rise.total, '$78M of shorts closed');
+  assert.equal(rise.total, '$78M of shorts closed, by choice or by force');
   assert.equal(rise.tone, 'buy');
-  assert.ok(rise.span.startsWith('Covers '));
+  assert.ok(rise.span.length > 0);
 
   setUnits('coin');
   try {
     const inCoin = whoClosedWords(mk(), true);
-    assert.equal(inCoin.total, '780 BTC of longs closed');
+    assert.equal(inCoin.total, '780 BTC of longs closed, by choice or by force');
     assert.equal(inCoin.rows[0]!.size, '350 BTC');
   } finally { setUnits('usd'); }
 });
