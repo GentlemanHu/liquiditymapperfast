@@ -27,6 +27,7 @@ import type { GroupFlows } from '../group-flows.ts';
 import { LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_PHONE_DAYS, LIVE_FLOW_TAIL_MS, mergeLiveMinutes, type LiveFlows, type LiveFlowTableRow } from '../live-flows.ts';
 import type { FlowSplit } from '../group-flows.ts';
 import { FlowSlotCache, bandIndex, flowAccentFrom, flowEdge, flowLanes, flowStep, flowTableSplit, laneBoxes, laneFigures, liveFigures, makersSeen, otherName, slotCover, unusualSlots, type FlowLane, type FlowSlot, type LaneBox, type LiveFigure } from '../live-lanes.ts';
+import { FlowRangeCard } from '../positions/flow-range-card.ts';
 import { laneCardLines, laneRangeLines, laneTableCells, laneTableFoot, laneTableRows, liveCaption, liveText, type LaneRangeHeld } from '../live-lanes-words.ts';
 import type { RangeSelection } from '../range/selection.ts';
 import type { RangeLine } from '../range/stats.ts';
@@ -116,6 +117,8 @@ export class PositionsPane extends TimePane {
   #makers = { version: -1, seen: false };
   #loud: { key: string; sets: Map<number, number>[] | null } | null = null;
   #live: { key: string; figs: LiveFigure[] | null } | null = null;
+  /** The lanes in the Range panel (positions/flow-range-card.ts); the lane pointed at there is lit over the selection here. */
+  readonly #moCard = new FlowRangeCard();
   #laneKey = '';
   /** Where the canvas starts under the header, read when either changes size (never per frame). */
   #canvasTop = 0;
@@ -133,6 +136,7 @@ export class PositionsPane extends TimePane {
   constructor(host: HTMLElement, store: Store, view: View, private readonly heat: HeatPane, private readonly positions: Positions, private readonly groupFlows: GroupFlows | null = null, private readonly liveFlows: LiveFlows | null = null) {
     super(host, store, view, 'positions');
     this.#groupsPanel = groupFlows ? new GroupsPanel(positions, groupFlows) : null;
+    this.#moCard.onFocus = () => this.invalidate();
     setTip(this.#title, t('Per 6-hour UTC block: the outline counts the positions first seen open in the block, the fill those still open when the day ended (today: at the latest snapshot), longs up and shorts down. Hover a block to light its positions on the chart.'));
     this.#plusLink.addEventListener('click', () => { togglePlus(this.#plusLink); });
     this.#groupsBtn.addEventListener('click', () => { this.#groupsPanel?.toggle(this.#groupsBtn); });
@@ -234,7 +238,7 @@ export class PositionsPane extends TimePane {
 
   /** Market orders Range summary for `sel` from the bars the pane last drew. */
   flowRangeLines(sel: RangeSelection, shown: boolean): RangeLine[] {
-    return laneRangeLines(sel, this.#moRange, shown);
+    return laneRangeLines(sel, this.#moRange, shown, inCoins(), { card: this.#moCard, solo: this.#solo });
   }
 
   #pauseLiveFlows(): void {
@@ -570,8 +574,13 @@ export class PositionsPane extends TimePane {
       const hx0 = v.xOf(read.t, pw), hx1 = v.xOf(read.t + step, pw);
       ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(hx0, top, Math.max(1, hx1 - hx0), foot - top); ctx.globalAlpha = 1;
     }
+    const rsel = state.range, litLane = this.#moCard.lit;
+    const litBand: [number, number] | null = litLane !== null && rsel?.pane === 'positions' && !rsel.draft
+      ? [Math.floor(rsel.t0 / step) * step, Math.max(Math.floor(rsel.t0 / step) * step + step, Math.ceil(rsel.t1 / step) * step)] : null;
     boxes.forEach((b, i) => {
       const lane = lanes[i]!, off = hidden.has(lane.id), dim = this.#solo !== null && this.#solo !== lane.id ? 0.22 : 1;
+      // A lane pointed at in the Range panel: the others faint inside the selection (whole bars), as the panel adds them up.
+      const faint = litBand !== null && litLane !== lane.id;
       if (b.rule) { ctx.fillStyle = p.line; ctx.globalAlpha = 0.9; ctx.fillRect(0, Math.round(b.y0 - 2), pw, 1); }
       ctx.fillStyle = p.line; ctx.globalAlpha = off ? 0.25 : 0.55; ctx.fillRect(0, b.mid - 0.5, pw, 1); ctx.globalAlpha = 1;
       if (framed === lane.id) { ctx.strokeStyle = p.text; ctx.globalAlpha = 0.55; ctx.lineWidth = 1; ctx.strokeRect(0.5, Math.round(b.y0) + 0.5, pw - 1, Math.max(1, Math.round(b.y1 - b.y0) - 1)); ctx.globalAlpha = 1; }
@@ -590,7 +599,8 @@ export class PositionsPane extends TimePane {
         }
         const abs = Math.abs(val), barH = Math.max(1, Math.min(b.half, abs * k)), up = val > 0, col = up ? p.bid : p.ask;
         const by = up ? b.mid - 0.5 - barH : b.mid + 0.5, isLoud = laneLoud?.has(s.t) ?? false;
-        const alpha = (lane.muted ? 0.5 : laneLoud ? (isLoud ? 1 : 0.7) : 0.84) * dim;
+        const inBand = faint && s.t >= litBand![0] && s.t < litBand![1];
+        const alpha = (lane.muted ? 0.5 : laneLoud ? (isLoud ? 1 : 0.7) : 0.84) * dim * (inBand ? 0.25 : 1);
         ctx.fillStyle = col; ctx.globalAlpha = c.dashed ? alpha * 0.5 : alpha;
         ctx.fillRect(bx, by, bw, barH);
         if (c.dashed && bw >= 4 && barH >= 3) {

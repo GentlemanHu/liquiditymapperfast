@@ -4421,5 +4421,6 @@
  "24 h to {time}": "24 h até {time}",
  "All 8 needs more height: drag the pane's top edge up.": "As 8 precisam de mais altura: arraste para cima a borda superior do painel.",
  "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "A janela que o número ao vivo de cada faixa soma, à direita das faixas: o minuto em curso e os minutos completos anteriores.",
- "Delayed": "Atrasado"
+ "Delayed": "Atrasado",
+ "Point at a lane to read it below and light it in the pane; press to keep it.": "Aponte para uma faixa para lê-la abaixo e destacá-la no painel; pressione para mantê-la."
 }

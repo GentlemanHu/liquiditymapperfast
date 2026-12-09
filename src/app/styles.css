@@ -1273,6 +1273,55 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 /* No bar and words for a value: they run from the bar's column to the right edge. */
 .range-signed.wide .total { grid-column: 2 / -1; }
 .range-signed.muted { color: var(--muted); }
+/* The Market orders lanes in the Range panel (positions/flow-range-card.ts): a row a lane, then one lane's sides in a fixed area. */
+.mo-range { font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+.mo-row { display: grid; grid-template-columns: minmax(0, 1fr) 62px 62px 46px 72px; gap: 6px; align-items: center; line-height: 1.8; padding: 0 4px 0 6px; }
+.mo-head { font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); line-height: 1.6; padding-bottom: 3px; margin-bottom: 2px; }
+.mo-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-num { text-align: right; white-space: nowrap; min-width: 0; }
+.mo-num.buy { color: var(--bid); }
+.mo-num.sell { color: var(--ask); }
+.mo-num.muted { color: var(--muted); }
+.mo-net { font-weight: 650; }
+.mo-lane { cursor: pointer; box-shadow: inset 2px 0 0 transparent; }
+.mo-lane:hover, .mo-lane.shown { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.mo-lane:focus-visible { outline: 1px solid var(--ui); outline-offset: -1px; }
+.mo-lane.pinned { box-shadow: inset 2px 0 0 var(--text); }
+.mo-lane.muted .mo-name { color: var(--muted); }
+.mo-lane.off { opacity: .55; }
+.mo-lane.rule { border-top: 1px solid var(--line); margin-top: 2px; }
+.mo-bar { position: relative; height: 9px; }
+.mo-bar::before { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); opacity: .6; }
+.mo-bar i { position: absolute; top: 0; bottom: 0; left: 50%; width: calc(50% * var(--net, 0)); transform-origin: left center; transform: scaleX(0); transition: transform 240ms cubic-bezier(.22, 1, .36, 1); }
+.mo-bar.up i { background: var(--bid); }
+.mo-bar.down i { left: auto; right: 50%; background: var(--ask); transform-origin: right center; }
+.mo-bar.muted i { opacity: .55; }
+.mo-range.grown .mo-bar i, .mo-range.grown .mo-stack { transform: scaleX(1); }
+.mo-detail { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.mo-detail-head { font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; padding: 0 4px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mo-side { display: grid; grid-template-columns: minmax(0, 1fr) 62px 124px; gap: 6px; align-items: center; line-height: 1.8; padding: 0 4px 0 6px; font-weight: 600; }
+.mo-side-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-stack { display: flex; height: 8px; width: calc(100% * var(--side, 0)); transform-origin: left center; transform: scaleX(0); transition: transform 240ms cubic-bezier(.22, 1, .36, 1); }
+.mo-stack i { flex: 0 1 0; min-width: 0; transition: opacity 120ms; }
+.mo-stack.buy .p0 { background: var(--bid); }
+.mo-stack.buy .p1 { background: color-mix(in srgb, var(--bid) 50%, transparent); }
+.mo-stack.sell .p0 { background: var(--ask); }
+.mo-stack.sell .p1 { background: color-mix(in srgb, var(--ask) 50%, transparent); }
+.mo-stack .p2 { background: color-mix(in srgb, var(--muted) 40%, transparent); }
+.mo-stack[data-part] i { opacity: .3; }
+.mo-stack[data-part="0"] .p0, .mo-stack[data-part="1"] .p1, .mo-stack[data-part="2"] .p2 { opacity: 1; }
+.mo-part { display: grid; grid-template-columns: minmax(0, 1fr) 62px 124px; gap: 6px; align-items: center; line-height: 1.6; padding: 0 4px 0 18px; }
+.mo-part-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.mo-part-name::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: -1px; }
+.mo-part.buy.p0 .mo-part-name::before { background: var(--bid); }
+.mo-part.buy.p1 .mo-part-name::before { background: color-mix(in srgb, var(--bid) 50%, transparent); }
+.mo-part.sell.p0 .mo-part-name::before { background: var(--ask); }
+.mo-part.sell.p1 .mo-part-name::before { background: color-mix(in srgb, var(--ask) 50%, transparent); }
+.mo-part.p2 .mo-part-name::before { background: color-mix(in srgb, var(--muted) 40%, transparent); }
+.mo-part.none { color: var(--muted); }
+.mo-share { color: var(--muted); text-align: left; }
+.mo-foot { margin-top: 8px; padding: 0 4px 0 6px; color: var(--muted); font-size: 11.5px; }
+@media (prefers-reduced-motion: reduce) { .mo-bar i, .mo-stack, .mo-stack i { transition: none; } }
 .range-signed.muted .bars i { opacity: .5; }
 /* Bar stats' chosen statistics: tiles two to a row, one where the panel is narrow; a category's tile lists its kinds with their counts. */
 .range-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 6px 10px; margin: 2px 0 4px; }

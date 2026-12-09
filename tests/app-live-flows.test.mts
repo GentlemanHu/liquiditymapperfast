@@ -9,7 +9,9 @@ import {
   type LiveCell, type LiveFlowDataView, type LiveFlowPick, type LiveFlowRow,
   type LiveFlowsEnsure,
 } from '../src/app/live-flows.ts';
-import { FlowSlotCache, buildSlots, flowLanes, laneFigures, slotCover, type FlowSlot } from '../src/app/live-lanes.ts';
+import { FlowSlotCache, buildSlots, flowLanes, laneFigures, slotCover, sumSlot, type FlowSlot } from '../src/app/live-lanes.ts';
+import { FlowRangeCard } from '../src/app/positions/flow-range-card.ts';
+import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
 import { laneCardLines, laneRangeLines, laneStretch, laneTableCells, laneTableFoot, laneTableRows, type LaneRangeHeld } from '../src/app/live-lanes-words.ts';
 import type { LiqAnswer } from '../src/app/liq-history.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
@@ -771,4 +773,69 @@ test('the live window: its day files read while the view reaches now, past 00:00
   // Time without a read (a hidden tab) adds nothing.
   now += 10 * MIN;
   assert.equal(lf.tailStillMs, 7 * LIVE_FLOW_TAIL_MS);
+});
+
+test('the Range card: a row a lane, kept in place; pointing shows a lane and lights it in the pane; a press keeps it through refreshes; another selection lets it go; one motion a selection', async () => {
+  const page = new FakePage(), done = page.install();
+  try {
+    const t0 = Date.UTC(2026, 11, 9, 10);
+    const cell = (lo: number, lc: number, so: number, sc: number, bu: number, su: number): LiveCell => [lo, lc, so, sc, bu, su];
+    // +PnL bought 60K (40K opened longs, 20K closed shorts) and sold 10K; −PnL sold 30K; nobody else.
+    const pnl = eight(i => i === 0 ? cell(40_000, 10_000, 0, 20_000, 0, 0) : i === 5 ? cell(0, 30_000, 0, 0, 0, 0) : ZERO_CELL);
+    const slot = sumSlot(t0, 2 * MIN, [makeRow(t0, { pnl }), makeRow(t0 + MIN)]);
+    const lanes = flowLanes(false, 'pnl', false);
+    const card = new FlowRangeCard();
+    page.body.append(card.root as unknown as FakeElement);
+    let told = 0; card.onFocus = () => { told++; };
+    const input = { slot, lanes, hidden: new Set<string>(), solo: null, coins: false, key: 'positions|1|2', draft: false, foot: 'Recorded 2 min' };
+    setUnits('usd');
+    card.update(input);
+    const rows = card.root.querySelectorAll('.mo-lane') as unknown as FakeElement[];
+    assert.equal(rows.length, 4);
+    const text = (n: FakeElement): string => n.textContent ?? '';
+    assert.deepEqual([...rows[0]!.children].map(c => text(c as FakeElement)), ['+PnL', '$60K', '$10K', '', '+$50K']);
+    assert.equal(text(rows[1]!.children[4] as FakeElement), '−$30K');
+    assert.ok((rows[0]!.children[4] as FakeElement).classList.contains('buy') && (rows[1]!.children[4] as FakeElement).classList.contains('sell'), 'the net in the colour of its sign');
+    const head = (): string => text(card.root.querySelector('.mo-detail-head') as unknown as FakeElement);
+    assert.match(head(), /^Everyone · /, 'below: Everyone until a lane is pointed at or kept');
+    assert.equal(card.lit, null);
+
+    rows[0]!.dispatchEvent(new FakeEvent('pointerenter'));
+    assert.equal(card.lit, 'plus'); assert.equal(told, 1); assert.match(head(), /^\+PnL · /);
+    const parts = card.root.querySelectorAll('.mo-part') as unknown as FakeElement[];
+    assert.deepEqual(parts.slice(0, 3).map(p => [text(p.children[1] as FakeElement), text(p.children[2] as FakeElement)]), [['$40K', '67%'], ['$20K', '33%'], ['$0', '—']], 'its bought split, opened first');
+    (card.root as unknown as FakeElement).dispatchEvent(new FakeEvent('pointerleave'));
+    assert.equal(card.lit, null); assert.equal(told, 2); assert.match(head(), /^Everyone/);
+
+    rows[1]!.click();
+    assert.match(head(), /^−PnL · Pinned · /);
+    assert.equal(rows[1]!.getAttribute('aria-pressed'), 'true');
+    card.update(input); // a live refresh: the same rows, the lane still kept
+    assert.equal(card.root.querySelectorAll('.mo-lane')[1], rows[1]);
+    assert.match(head(), /^−PnL · Pinned/);
+    rows[1]!.click();
+    assert.match(head(), /^Everyone/, 'a second press lets it go');
+    rows[0]!.click();
+    card.update({ ...input, key: 'positions|1|3' });
+    assert.match(head(), /^Everyone/, 'another selection lets a kept lane go');
+    card.update({ ...input, solo: 'minus', key: 'positions|1|3' });
+    assert.match(head(), /^−PnL/, 'the lane the pane shows alone, where none is pointed at or kept');
+
+    // The motion: the bars grow once for a selection made, not for a draft or a refresh.
+    card.update({ ...input, key: 'positions|5|6', draft: true });
+    await tick(); await tick();
+    assert.equal(card.root.classList.contains('grown'), false, 'not while dragging');
+    card.update({ ...input, key: 'positions|5|6' });
+    assert.equal(card.root.classList.contains('grown'), false);
+    await tick(); await tick();
+    assert.equal(card.root.classList.contains('grown'), true);
+    card.update({ ...input, key: 'positions|5|6' });
+    assert.equal(card.root.classList.contains('grown'), true, 'a refresh plays nothing');
+
+    // Off the page (the panel closed, Show switched away): nothing lit, whatever was pointed at.
+    rows[2]!.dispatchEvent(new FakeEvent('pointerenter'));
+    assert.equal(card.lit, 'all');
+    card.root.remove();
+    assert.equal(card.lit, null);
+  } finally { setUnits('usd'); done(); }
 });

@@ -15,6 +15,7 @@ import { durationPair, durationText } from './range/oi-lines.ts';
 import { amount, inCoins, signedAmount, unitName } from './units.ts';
 import { liveFlowTableCells, type LiveCell, type LiveFlowPick, type LiveFlowTableRow } from './live-flows.ts';
 import { flowStepName, labelledShare, laneFigures, liveMinutesRecorded, slotCover, sumRows, type FlowLane, type FlowSlot, type LaneFigures, type LiveFigure, type SlotCover } from './live-lanes.ts';
+import type { FlowRangeCard } from './positions/flow-range-card.ts';
 
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -189,8 +190,11 @@ export function laneStretch(held: Pick<LaneRangeHeld, 'slots' | 'step' | 'since'
   return { slot, cover, bars: Math.round((t1 - t0) / step), t0, t1 };
 }
 
-/** The Range summary for a selection on the Market orders lanes: the whole bars it covers, each lane's net on one scale, Everyone's parts. */
-export function laneRangeLines(sel: RangeSelection, held: LaneRangeHeld | null, shown: boolean, coins = inCoins()): RangeLine[] {
+/**
+ * The Range summary for a selection on the Market orders lanes: the whole bars it covers, each lane's net on one scale, Everyone's parts. With
+ * `card` (the page), the lanes, their parts and what was recorded are that one element (positions/flow-range-card.ts), written in place.
+ */
+export function laneRangeLines(sel: RangeSelection, held: LaneRangeHeld | null, shown: boolean, coins = inCoins(), card?: { card: FlowRangeCard; solo: string | null }): RangeLine[] {
   if (!held) {
     return [
       { key: 'ml-title', kind: 'title', cells: [spanClock(sel.t0, sel.t1)] },
@@ -204,6 +208,13 @@ export function laneRangeLines(sel: RangeSelection, held: LaneRangeHeld | null, 
   if (sel.p0 !== null && sel.p1 !== null) lines.push({ key: 'ml-prices', kind: 'note', tone: 'muted', cells: [t('Market orders use all prices.')] });
   if (!(s.slot.coverMs > 0)) {
     lines.push({ key: 'ml-empty', kind: 'note', tone: 'muted', cells: [t('Nothing recorded in this range.')] });
+    return lines;
+  }
+  if (card) {
+    const share = labelledShare(s.slot, held.split);
+    const foot = [`${t('Recorded')} ${recordedText(s.slot, s.cover)}`, share !== null ? `${t('Labelled')} ${t('{share}% of the volume', { share: pct(share) })}` : ''].filter(Boolean).join(' · ');
+    card.card.update({ slot: s.slot, lanes: held.lanes, hidden: held.hidden, solo: card.solo, coins, key: `${sel.pane}|${sel.t0}|${sel.t1}`, draft: !!sel.draft, foot });
+    lines.push({ key: 'ml-card', kind: 'node', cells: [], node: card.card.root });
     return lines;
   }
   lines.push({ key: 'ml-head', kind: 'heading', cells: [t('Live market orders')] });
