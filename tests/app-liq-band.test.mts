@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { along, between, bigOnes, compareWords, crossed, curve, metBy, shareOfEveryone, walkSide, walksOf, within, columnName, type BandColumn } from '../src/app/liq-band/model.ts';
+import { along, between, bigOnes, compareWords, crossed, curve, metBy, shareOfEveryone, walkSide, walksOf, within, columnName, fewWords, largestOne, MAX_STEPS, pctText, restFact, STEP_PCTS, stepAmounts, stepEdges, stepFact, stepSize, tableCols, type BandColumn, type Fact } from '../src/app/liq-band/model.ts';
 import { mostOf, rowHistory, venueShares } from '../src/app/heatmap/rest-card.ts';
 import { onTheWay, type LiqLevels, type LiqStanding, type Taken } from '../src/app/liq-levels.ts';
 
@@ -89,4 +89,105 @@ test('the few largest positions of a walk: each bin\'s largest, whole bins price
   const t = { long: taken(), short: taken() }; t.short.frac[1] = 0.5; levels.shortTop[2] = NaN;
   assert.deepEqual(bigOnes(levels, t, levels, s, w)!.ones.map(o => o.usd), [20, 25]);
   assert.equal(bigOnes(levels, null, levels, s, walksOf(60, 90, 95)[0]!), null, 'nothing below');
+});
+
+test('steps are round distances from the price, keep the selection\'s edges, and fold a sliver into its neighbour', () => {
+  const up = walksOf(102, 109, 100)[0]!;
+  assert.deepEqual(stepEdges(up, 100, 2).map(v => +v.at.toFixed(6)), [102, 104, 106, 108, 109], 'the 108 to 109 piece is half a step: it stays');
+  assert.deepEqual(stepEdges(walksOf(102, 108.5, 100)[0]!, 100, 2).map(v => +v.at.toFixed(6)), [102, 104, 106, 108.5], 'a quarter of a step joins the one before');
+  assert.deepEqual(stepEdges(walksOf(101.2, 105, 100)[0]!, 100, 1).map(v => +v.at.toFixed(6)), [101.2, 102, 103, 104, 105]);
+  const down = walksOf(94, 99, 100)[0]!;
+  assert.deepEqual(stepEdges(down, 100, 1).map(v => +v.at.toFixed(6)), [99, 98, 97, 96, 95, 94]);
+  const [u, d] = walksOf(97, 103, 100);
+  assert.deepEqual(stepEdges(u!, 100, 1).map(v => +v.at.toFixed(6)), [100, 101, 102, 103]);
+  assert.deepEqual(stepEdges(d!, 100, 1).map(v => +v.at.toFixed(6)), [100, 99, 98, 97]);
+});
+
+test('the step size gives a handful of steps over every walk at any width, never inside a bin', () => {
+  const count = (walks: ReturnType<typeof walksOf>, size: number): number => walks.reduce((n, w) => n + stepEdges(w, 50_000, size).length - 1, 0);
+  for (const [lo, hi] of [[50_100, 50_200], [50_500, 52_000], [51_000, 56_000], [54_000, 55_000], [49_000, 51_000], [45_000, 55_000], [20_000, 90_000]] as const) {
+    const walks = walksOf(lo, hi, 50_000), size = stepSize(walks, 50_000, 10), n = count(walks, size);
+    assert.ok(n >= 1 && n <= MAX_STEPS, `${lo}-${hi}: ${n} steps of ${size}%`);
+    assert.ok(size * 500 >= 20, `${lo}-${hi}: a step of ${size}% is at least two $10 bins`);
+    if (size !== STEP_PCTS[0]) assert.ok(count(walks, STEP_PCTS[STEP_PCTS.indexOf(size) - 1]!) > MAX_STEPS || STEP_PCTS[STEP_PCTS.indexOf(size) - 1]! * 500 < 20, `${lo}-${hi}: the smallest size that fits`);
+  }
+  assert.equal(stepSize(walksOf(51_000, 54_000, 50_000), 50_000, 10), 1, 'six percent wide: one percent steps');
+  assert.equal(count(walksOf(50_000, 50_010, 49_990), stepSize(walksOf(50_000, 50_010, 49_990), 49_990, 10)), 1, 'one bin is one step');
+});
+
+test('the steps add up to the walk, and their running sum is what the walk met there', () => {
+  const s = standing();
+  for (const w of [...walksOf(70, 130, 100), ...walksOf(104, 128, 100), ...walksOf(72, 96, 100)]) {
+    const edges = stepEdges(w, 100, 5), { at, upTo } = stepAmounts(s, w, edges);
+    assert.equal(at.length, edges.length - 1);
+    assert.ok(Math.abs(at.reduce((a, b) => a + b, 0) - metBy(s, w, w.far)) < 1e-9);
+    at.forEach((_, i) => assert.ok(Math.abs(upTo[i]! - at.slice(0, i + 1).reduce((a, b) => a + b, 0)) < 1e-9));
+    assert.equal(upTo[upTo.length - 1], metBy(s, w, w.far));
+  }
+});
+
+test('inner step edges lie on the bins, named by the round distance they stand for', () => {
+  const up = walksOf(49_657, 52_000, 49_657)[0]!, edges = stepEdges(up, 49_657, 1, 10);
+  assert.deepEqual(edges.map(e => e.at), [49_657, 50_150, 50_650, 51_150, 51_640, 52_000]);
+  assert.deepEqual(edges.slice(1, -1).map(e => e.pct), [1, 2, 3, 4]);
+  assert.equal(pctText(edges[1]!.pct), '+1%');
+  assert.equal(pctText(-0.25), '−0.25%');
+  assert.equal(pctText(0), '0%');
+  assert.equal(pctText(100 * (52_000 - 49_657) / 49_657), '+4.72%');
+  const down = stepEdges(walksOf(47_000, 49_657, 49_657)[0]!, 49_657, 2, 10);
+  assert.deepEqual(down.map(e => e.at), [49_657, 48_660, 47_670, 47_000]);
+  for (const w of walksOf(48_000, 51_000, 49_657)) for (const e of stepEdges(w, 49_657, 0.5, 10).slice(1, -1)) assert.equal(e.at % 10, 0, 'on a bin edge');
+});
+
+test("the table counts each group's take profits once, from its own column where there is one", () => {
+  const col = (kind: BandColumn['kind'], group: BandColumn['group'], takes = false) => ({ key: `${kind}|${group}`, column: { key: `${kind}|${group}`, kind, group }, takes });
+  assert.deepEqual(tableCols([col('both', 'all', true)]).map(c => [c.kind, c.group, c.source]), [['both', 'all', 'both|all'], ['takes', 'all', 'both|all']]);
+  assert.deepEqual(tableCols([col('both', 'all', true), col('takes', 'all')]).map(c => [c.kind, c.source]), [['both', 'both|all'], ['takes', 'takes|all']], "the gathered take-profit column, not the curve's, and once");
+  assert.deepEqual(tableCols([col('liq', 'all', true), col('stops', 'all', true)]).map(c => c.kind), ['liq', 'stops', 'takes'], 'two kinds of one group: one take-profit column');
+  assert.deepEqual(tableCols([col('both', 'all', true), col('both', 'profitable'), col('both', 'losing')]).map(c => [c.kind, c.group]),
+    [['both', 'all'], ['takes', 'all'], ['both', 'profitable'], ['both', 'losing']], 'a split draws take profits beside its first column only');
+  assert.deepEqual(tableCols([col('both', 'all', true), col('both', 'profitable', true), col('both', 'losing', true)]).filter(c => c.kind === 'takes').map(c => c.group), ['all', 'profitable', 'losing']);
+  assert.deepEqual(tableCols([{ key: 'book', column: { key: 'book', kind: 'book', group: null }, takes: true }]).map(c => c.kind), ['book'], 'the book has none');
+});
+
+test('a step says the strongest of what its figures do not', () => {
+  const fmt = (v: number): string => String(v), at = (v: number): string => `@${v}`;
+  const one = (usd: number) => ({ lo: 100, hi: 110, usd, said: usd });
+  const base = { kind: 'both' as const, forced: { usd: 100, said: 100 }, takes: { usd: 20, said: 20 }, parts: { liq: 50, stops: 50 }, largest: one(10) };
+  assert.equal(stepFact({ ...base, takes: { usd: 120, said: 120 } }, fmt, at)!.rank, 1);
+  assert.match(stepFact({ ...base, takes: { usd: 120, said: 120 } }, fmt, at)!.text, /120.*100/);
+  assert.equal(stepFact({ ...base, largest: one(60) }, fmt, at)!.rank, 2);
+  assert.match(stepFact({ ...base, largest: one(60) }, fmt, at)!.text, /60%.*@100/);
+  assert.match(stepFact({ ...base, largest: one(60) }, fmt, at)!.text, /of this step's liquidations and stops/, 'the share names its whole');
+  assert.match(stepFact({ ...base, kind: 'liq', parts: null, largest: one(60) }, fmt, at)!.text, /of this step's liquidations:/);
+  assert.equal(stepFact({ ...base, parts: { liq: 20, stops: 80 } }, fmt, at)!.rank, 3);
+  assert.match(stepFact({ ...base, parts: { liq: 20, stops: 80 } }, fmt, at)!.text, /Stops are 80%/);
+  assert.equal(stepFact(base, fmt, at)!.rank, 4, 'an even split is said only for the step');
+  assert.match(stepFact({ ...base, forced: { usd: 0, said: 0 }, takes: { usd: 5, said: 5 }, largest: null, parts: null }, fmt, at)!.text, /More take profits/, 'take profits where nothing is forced');
+  assert.equal(stepFact({ ...base, kind: 'liq', parts: null, largest: one(10) }, fmt, at), null, 'nothing beyond the figures');
+  assert.equal(stepFact({ ...base, kind: 'liq', parts: null, largest: one(30) }, fmt, at)!.rank, 4);
+  assert.equal(stepFact({ ...base, forced: { usd: 0, said: 0 }, takes: null, largest: null }, fmt, at), null, 'an empty step');
+  assert.equal(stepFact({ ...base, kind: 'book' }, fmt, at), null, 'the book has no positions');
+  assert.equal(stepFact({ ...base, takes: null, largest: one(60) }, fmt, at)!.rank, 2, 'take profits not held: no comparison');
+  const f = (rank: Fact['rank'], size: number): Fact => ({ rank, text: '', size });
+  assert.deepEqual(restFact([['a', f(3, 50)], ['b', f(2, 10)], ['c', f(2, 30)], ['d', f(4, 99)], ['e', null]])?.[0], 'c');
+  assert.equal(restFact([['a', f(4, 1)], ['b', null]]), null, 'only ranks 1 to 3 are said at rest');
+  assert.equal(restFact([['a', f(1, 2)], ['b', f(3, 40)]], 10)?.[0], 'b', 'a strong fact about a step under the floor is not said');
+  assert.equal(restFact([['a', f(1, 2)]], 10), null);
+});
+
+test('a stretch of a few positions names them and the largest', () => {
+  const fmt = (v: number): string => String(v), at = (v: number): string => `@${v}`;
+  const k = Int32Array.from([10, 11, 12, 13]), n = k.length, z = (): Float64Array => new Float64Array(n);
+  const levels = { k, step: 10, longIso: z(), longCross: z(), shortIso: z(), shortCross: z(), longWallets: new Uint32Array(n), shortWallets: Uint32Array.from([1, 0, 2, 8]), longTop: z(), shortTop: Float64Array.from([20, 0, 30, 25]) } as unknown as LiqLevels;
+  assert.deepEqual(largestOne(levels, null, levels, walksOf(100, 130, 95)[0]!), { one: { lo: 120, hi: 130, usd: 30, said: 30 }, count: 3 });
+  assert.deepEqual(largestOne(levels, null, levels, walksOf(105, 130, 95)[0]!).one?.usd, 30, 'a bin the selection cuts is counted, its largest not named');
+  assert.equal(largestOne(levels, null, levels, walksOf(105, 130, 95)[0]!).count, 3);
+  assert.deepEqual(largestOne(levels, null, levels, walksOf(60, 90, 95)[0]!), { one: null, count: 0 });
+  assert.equal(fewWords('liq', 0, null, 0, fmt, at), null);
+  assert.equal(fewWords('liq', 4, null, 10, fmt, at), null, 'more than three: the concentration line says them');
+  assert.equal(fewWords('liq', 1, { lo: 100, hi: 110, usd: 7, said: 7 }, 7, fmt, at), 'One position here: 7 at @100');
+  assert.equal(fewWords('liq', 2, { lo: 100, hi: 110, usd: 7, said: 7 }, 10, fmt, at), '2 positions here; the largest holds 70%: 7 at @100');
+  assert.equal(fewWords('stops', 2, null, 10, fmt, at), '2 orders here');
+  assert.equal(fewWords('book', 2, null, 10, fmt, at), null);
 });

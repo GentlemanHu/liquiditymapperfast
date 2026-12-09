@@ -12,7 +12,7 @@ import { groupName, kindName, type LiqCurve } from '../liq-view.ts';
 import type { LiqGroup } from '../liq-url.ts';
 import { levelsOrderSide, type OrderSide } from '../order-side.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
-import { t } from '../i18n.ts';
+import { t, tn } from '../i18n.ts';
 
 /** What a column holds: a kind of level, or the order book's resting orders. */
 export type BandKind = LiqCurve | 'book';
@@ -46,6 +46,123 @@ export const metBy = (s: LiqStanding, w: Walk, at: number): number => between(s,
 export const within = (w: Walk, at: number): number => Math.min(Math.max(at, Math.min(w.near, w.far)), Math.max(w.near, w.far));
 /** The price a share (0..1) of the walk along. */
 export const along = (w: Walk, share: number): number => w.near + (w.far - w.near) * Math.min(1, Math.max(0, share));
+
+/**
+ * The steps a selection is read in (Karl, 2026-12-09: "per percentage step"): round distances from the price the selection was made at, one
+ * size for every walk, the smallest of `STEP_PCTS` that gives at most `MAX_STEPS` steps over all the walks, never narrower than `MIN_BINS` of
+ * the levels' bins. A step's inner edges lie on the bins' edges (the sums are given per bin: inside one they are only spread evenly), so a
+ * step named "+1%" ends at the bin edge nearest it. The selection's own edges stay: a first or last step cut by them stays, unless it is under a
+ * third of a step, when it joins its neighbour.
+ */
+export const STEP_PCTS: readonly number[] = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50];
+export const MAX_STEPS = 8, MIN_BINS = 2;
+/** Where a step ends: its price, and its distance from the price the steps are counted from in percent (the round one it is named by). */
+export interface Edge { at: number; pct: number }
+/** The edges of a walk's steps, from its near edge (first) to its far edge (last), `size` percent of `base` apart, inner ones on multiples of `bin`. */
+export function stepEdges(w: Walk, base: number, size: number, bin = 0): Edge[] {
+  const dir = w.way === 'up' ? 1 : -1, unit = base * size / 100, tiny = unit / 3, pct = (at: number): number => 100 * (at - base) / base;
+  const out: Edge[] = [{ at: w.near, pct: pct(w.near) }];
+  if (w.near === w.far) return out;
+  if (!(unit > 0)) return [...out, { at: w.far, pct: pct(w.far) }];
+  const snap = (at: number): number => bin > 0 ? Math.round(at / bin) * bin : at;
+  // The first round distance past the near edge, then every step to the far one.
+  let k = Math.floor((dir * (w.near - base)) / unit + 1e-9) + 1;
+  for (;;) {
+    const round = base + dir * k * unit, at = snap(round);
+    if (dir * (at - w.far) >= 0 || dir * (round - w.far) >= 0) break;
+    if (dir * (at - out[out.length - 1]!.at) >= tiny) out.push({ at, pct: dir * k * size });
+    k++;
+  }
+  // A last piece too short to be a step joins the one before it.
+  if (out.length > 1 && Math.abs(w.far - out[out.length - 1]!.at) < tiny) out.pop();
+  out.push({ at: w.far, pct: pct(w.far) });
+  return out;
+}
+/** The step size (percent of `base`) for these walks: see `STEP_PCTS`. `bin` is the levels' bin width in price. */
+export function stepSize(walks: readonly Walk[], base: number, bin: number): number {
+  if (!walks.length || !(base > 0)) return STEP_PCTS[STEP_PCTS.length - 1]!;
+  const floor = bin > 0 ? 100 * MIN_BINS * bin / base : 0;
+  for (const size of STEP_PCTS) {
+    if (size < floor - 1e-12) continue;
+    if (walks.reduce((n, w) => n + stepEdges(w, base, size, bin).length - 1, 0) <= MAX_STEPS) return size;
+  }
+  return STEP_PCTS[STEP_PCTS.length - 1]!;
+}
+/** What each step of a walk holds, and the running sum from the walk's near edge to each step's end. */
+export function stepAmounts(s: LiqStanding, w: Walk, edges: readonly Edge[]): { at: number[]; upTo: number[] } {
+  const at: number[] = [], upTo: number[] = [];
+  for (let i = 1; i < edges.length; i++) { at.push(between(s, w.way, edges[i - 1]!.at, edges[i]!.at)); upTo.push(between(s, w.way, w.near, edges[i]!.at)); }
+  return { at, upTo };
+}
+/** A distance from the price in percent as the steps name it: "+1%", "−0.25%", "0%" (two decimals at most). */
+export function pctText(pct: number): string {
+  const v = Math.round(pct * 100) / 100;
+  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${String(Math.abs(v))}%`;
+}
+
+/**
+ * The table's columns of figures (Karl, 2026-12-09: take profits were never counted in the Liq + stops view): each group in the order its
+ * columns came, its levels' columns (one a kind) and then its take profits once, from a column of its own where one was gathered, else from the
+ * first of its columns that draws them beside its curve (`takes`). Everyone and a group are never added: each stays a column of its own.
+ */
+export interface TableCol { key: string; group: LiqGroup | null; kind: BandKind; source: string }
+export function tableCols(cols: readonly { key: string; column: BandColumn; takes: boolean }[]): TableCol[] {
+  const groups: (LiqGroup | null)[] = [];
+  for (const c of cols) if (!groups.includes(c.column.group)) groups.push(c.column.group);
+  return groups.flatMap(g => {
+    const own = cols.filter(c => c.column.group === g), forced = own.filter(c => c.column.kind !== 'takes');
+    const takes = own.find(c => c.column.kind === 'takes') ?? forced.find(c => c.takes && c.column.kind !== 'book');
+    const out: TableCol[] = forced.map(c => ({ key: c.key, group: g, kind: c.column.kind, source: c.key }));
+    if (takes) out.push({ key: `${takes.key}|tp`, group: g, kind: 'takes', source: takes.key });
+    return out;
+  });
+}
+
+/**
+ * What one step says beyond its figures (Karl, 2026-12-09: every motion earns its place with a fact), for one group: `forced` its levels'
+ * total, `takes` its take profits, `parts` its liquidations and stops apart where the column adds them up, `largest` the largest one known in
+ * it. Amounts in dollars rank and share; `said` ones are written.
+ */
+export interface StepInput { kind: BandKind; forced: { usd: number; said: number } | null; takes: { usd: number; said: number } | null; parts: { liq: number; stops: number } | null; largest: BigOne | null }
+/** A fact and how strong it is: 1 take profits outweigh, 2 one position holds half, 3 one part holds 70 %, 4 weaker forms of 2 and 3. */
+export interface Fact { rank: 1 | 2 | 3 | 4; text: string; size: number }
+export const ONE_HOLDS = 0.5, ONE_SHOWS = 0.25, PART_HOLDS = 0.7;
+export function stepFact(s: StepInput, fmt: (said: number) => string, fmtPrice: (price: number) => string): Fact | null {
+  const f = s.forced?.usd ?? 0, tp = s.takes?.usd ?? 0;
+  if (s.kind === 'book' || !(f > 0) && !(tp > 0)) return null;
+  // Take profits outweigh what is forced here, none forced included: the step trades the other way on balance.
+  if (s.takes && s.forced && tp > f) {
+    const v = { takes: fmt(s.takes.said), forced: fmt(s.forced.said) };
+    const text = s.kind === 'liq' ? t('More take profits ({takes}) than liquidations ({forced})', v)
+      : s.kind === 'stops' ? t('More take profits ({takes}) than stops ({forced})', v)
+      : t('More take profits ({takes}) than liquidations and stops ({forced})', v);
+    return { rank: 1, text, size: tp };
+  }
+  const one = s.largest && f > 0 ? s.largest.usd / f : 0, part = s.parts && f > 0 ? Math.max(s.parts.liq, s.parts.stops) / (s.parts.liq + s.parts.stops || 1) : 0;
+  const oneText = (): string => {
+    const v = { share: String(Math.min(100, Math.round(100 * one))), amount: fmt(s.largest!.said), price: fmtPrice(s.largest!.lo) };
+    // The share's whole is named: of the step's liquidations (or stops), never of everything the step's row shows.
+    return s.kind === 'liq' ? t("One position is {share}% of this step's liquidations: {amount} at {price}", v)
+      : s.kind === 'both' ? t("One position or order is {share}% of this step's liquidations and stops: {amount} at {price}", v)
+      : t("One order is {share}% of this step's stops: {amount} at {price}", v);
+  };
+  const partText = (): string => {
+    const share = String(Math.round(100 * part));
+    return s.parts!.stops >= s.parts!.liq ? t('Stops are {share}% of this step', { share }) : t('Liquidations are {share}% of this step', { share });
+  };
+  if (one >= ONE_HOLDS) return { rank: 2, text: oneText(), size: s.largest!.usd };
+  if (part >= PART_HOLDS) return { rank: 3, text: partText(), size: f };
+  if (s.parts && f > 0 && s.parts.liq + s.parts.stops > 0) return { rank: 4, text: partText(), size: f };
+  if (one >= ONE_SHOWS) return { rank: 4, text: oneText(), size: s.largest!.usd };
+  return null;
+}
+/** The fact said at rest over all the steps: the strongest of ranks 1 to 3 whose size reaches `floor`, the larger on a tie, with the step it is in;
+ *  null where none is. */
+export function restFact<T>(facts: readonly (readonly [T, Fact | null])[], floor = 0): readonly [T, Fact] | null {
+  let best: readonly [T, Fact] | null = null;
+  for (const [at, f] of facts) if (f && f.rank <= 3 && f.size >= floor && (!best || f.rank < best[1].rank || (f.rank === best[1].rank && f.size > best[1].size))) best = [at, f];
+  return best;
+}
 
 /** What the orders a walk sets off do: the buy or the sell colour (order-side.ts; the book's asks sell and its bids buy). */
 export const walkSide = (kind: BandKind, way: Way): OrderSide => kind === 'book' ? (way === 'up' ? 'sell' : 'buy') : levelsOrderSide(kind, arrayOf(way));
@@ -84,6 +201,39 @@ export function bigOnes(levels: LiqLevels, taken: { long: Taken; short: Taken } 
   const share = Math.min(100, Math.floor(100 * ones.reduce((n, x) => n + x.usd, 0) / total));
   return { ones: ones.sort((x, y) => w.way === 'up' ? x.lo - y.lo : y.lo - x.lo), count, share };
 }
+/**
+ * The one largest position (or order) known inside a stretch of a walk, the largest of the bins' largest over whole bins price has not begun to
+ * take (as `bigOnes`), with no lower limit on how many there are, and how many positions or orders the stretch holds (bins price has not wholly
+ * taken, as `bigOnes` counts them).
+ */
+export function largestOne(levels: LiqLevels, taken: { long: Taken; short: Taken } | null, said: LiqLevels, w: Walk): { one: BigOne | null; count: number } {
+  const side = arrayOf(w.way), tops = side === 'long' ? levels.longTop : levels.shortTop, saidTops = side === 'long' ? said.longTop : said.shortTop, wallets = side === 'long' ? levels.longWallets : levels.shortWallets;
+  const a = Math.min(w.near, w.far), b = Math.max(w.near, w.far);
+  let one: BigOne | null = null, count = 0;
+  for (let i = 0; i < levels.k.length; i++) {
+    const lo = levels.k[i]! * levels.step, hi = lo + levels.step, gone = taken?.[side].frac[i] ?? 0;
+    if (hi <= a || lo >= b || gone >= 1) continue;
+    count += wallets[i]!;
+    if (lo < a || hi > b || gone > 0 || !(tops[i]! > 0)) continue;
+    if (!one || tops[i]! > one.usd) one = { lo, hi, usd: tops[i]!, said: saidTops[i]! };
+  }
+  return { one, count };
+}
+/**
+ * What a stretch with only a few positions says (Karl's brief: "a tiny two-position stretch must look designed"): how many, and the largest
+ * known with its share. Null with none, or more than `BIG_ONES` (the concentration line says those).
+ */
+export function fewWords(kind: BandKind, count: number, one: BigOne | null, total: number, fmt: (said: number) => string, fmtPrice: (price: number) => string): string | null {
+  if (kind === 'book' || count < 1 || count > BIG_ONES) return null;
+  const n = String(count);
+  if (!one || !(total > 0)) return kind === 'liq' ? tn(count, '{n} position here', '{n} positions here', { n }) : kind === 'both' ? tn(count, '{n} position or order here', '{n} positions and orders here', { n }) : tn(count, '{n} order here', '{n} orders here', { n });
+  const v = { n, amount: fmt(one.said), price: fmtPrice(one.lo), share: String(Math.min(100, Math.round(100 * one.usd / total))) };
+  if (count === 1) return kind === 'liq' ? t('One position here: {amount} at {price}', v) : kind === 'both' ? t('One position or order here: {amount} at {price}', v) : t('One order here: {amount} at {price}', v);
+  return kind === 'liq' ? t('{n} positions here; the largest holds {share}%: {amount} at {price}', v)
+    : kind === 'both' ? t('{n} positions and orders here; the largest holds {share}%: {amount} at {price}', v)
+    : t('{n} orders here; the largest holds {share}%: {amount} at {price}', v);
+}
+
 /** What the large ones come to, in words. */
 export function bigWords(kind: BandKind, big: Big): string {
   const v = { share: String(big.share), n: String(big.ones.length), total: big.count.toLocaleString('en-US') };
