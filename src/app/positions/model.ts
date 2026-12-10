@@ -96,8 +96,8 @@ export function leadOf(longs: number, shorts: number): Lead {
  * How strongly a block's two sides are drawn, so the side that leads stands out (Karl, 2026-12-10, after the HyperTracker bot's hourly bars):
  * the leading side stronger and the other paler the more it leads, both alike where `leadOf` calls them about even, so the bars and the words
  * under the table never disagree. The same measure (still open, by count) and the bot's strengths (0.66 each when even, up to 0.95 and down to
- * 0.38), but full from a 2:1 split rather than the bot's 3:1: its hours lean far more than 6-hour blocks do (222 days of blocks, 2026-04 to
- * 11: the leading side a median 1.5 times the other, a quarter of the blocks within 1.22, a 2:1 lead at about the 75th percentile).
+ * 0.38), but full from a 2:1 split rather than the bot's 3:1: 6-hour blocks lean far less than its hours, and at 3:1 most blocks would
+ * hardly differ (measured, Research_Findings.md).
  */
 export const STRENGTH_EVEN = 0.66;
 export const DOMINANCE_FULL_RATIO = 2;

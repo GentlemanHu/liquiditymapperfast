@@ -409,8 +409,8 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   up and the shorts down, the outline first seen (Everyone's adds the unlabelled), the fill still open, one count scale for the view,
   today's blocks dashed and lighter with the snapshot's time. In each block the side with more positions still open is drawn stronger and
   the other paler (`dominance`, positions/model.ts; Karl, 2026-12-10, after the HyperTracker bot's bars): the bot's strengths, 0.66 even,
-  0.95 and 0.38 at a full lead, full from 2:1 rather than the bot's 3:1 (over 222 days of blocks the median lead was 1.51:1 and a quarter of
-  blocks passed 2.07:1, so 3:1 left most blocks barely apart), and alike within the words' balance (`leadOf`), so the bars and the table never
+  0.95 and 0.38 at a full lead, full from 2:1 rather than the bot's 3:1 (6-hour blocks lean far less than its hours, so 3:1 left most
+  blocks barely apart), and alike within the words' balance (`leadOf`), so the bars and the table never
   disagree on who leads; the inspector's histogram rows and the guide's picture take the same rule. Its header carries the key (the sides, the outline and the fill) and today's
   note where the plot has no room for it. Hovering a block lights its dots. A table on the pane (its Table switch, on by default, kept with the
   layer's setting; `blockTable`, `blockLines`) says the pinned block's figures, else those of the block under the pointer, here or on the map,
