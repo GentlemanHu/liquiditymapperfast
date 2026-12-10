@@ -4,6 +4,7 @@
  * (panes/heat-pane.ts, panes/liq-pane.ts) only call what the tests hold.
  */
 import { LANE_MIN_W, type Lane } from './liq-levels.ts';
+import { localStrengths, stepStrength } from './liq-math.ts';
 import { curveOf, groupName, kindName, narrowView, pairApart, sharedScale, type LiqPair, type LiqView } from './liq-view.ts';
 import { shortKindName, takesOf } from './liq-words.ts';
 import type { LiqGroup } from './liq-url.ts';
@@ -497,6 +498,40 @@ export function gatedBandStyle(level: number, floor: number, ceil: number, dark:
   const span = Math.max(ceil - floor, 1e-9);
   const norm = Math.min(1, Math.max(0, (level - floor) / span));
   return { fill: (dark ? 0.24 : 0.18) * Math.sqrt(norm), edge, peak: norm >= 0.8 };
+}
+
+/**
+ * A phone's band under Steps or Local (the Levels control's Scales, 2026-12-09): the row's strength by that rule (liq-math.ts, 0.04 to 0.88)
+ * as its fill, up to the gated band's at the top (`gatedBandStyle`, which Balanced keeps), its rail (`edge`) and its peak line from the same
+ * strength. Nothing for a row the rule leaves blank.
+ */
+export function shadedBandStyle(strength: number, dark: boolean): { fill: number; edge: number; peak: boolean } {
+  if (!(strength > 0)) return { fill: 0, edge: 0, peak: false };
+  const norm = Math.min(1, strength / 0.88);
+  return { fill: (dark ? 0.24 : 0.18) * norm, edge: 0.22 + 0.68 * norm, peak: strength >= 0.7 };
+}
+
+/** A column's rows on a grid, as `liqProfile` gives them: row `r` is `[(row0 + r) * step, (row0 + r + 1) * step)`. */
+export interface ShadeProfile { row0: number; step: number; long: ArrayLike<number>; short: ArrayLike<number> }
+/**
+ * Each row's strength of a phone's column under Steps or Local, the side drawn being the larger (`long >= short`, as the band takes it), on
+ * `med`, the median row of every column drawn. Local's neighbours are read from `wide`, the same grid half a range past each end, so a row at
+ * the edge of the range has its own.
+ */
+export function profileShades(prof: ShadeProfile, wide: ShadeProfile | null, med: number, shading: 'steps' | 'local'): Float64Array {
+  const n = prof.long.length, out = new Float64Array(n);
+  if (shading === 'steps') {
+    for (let r = 0; r < n; r++) out[r] = stepStrength(Math.max(prof.long[r]!, prof.short[r]!), med);
+    return out;
+  }
+  const src = wide && wide.step === prof.step ? wide : prof, shift = prof.row0 - src.row0;
+  const s = localStrengths(Array.from({ length: src.long.length }, (_, r) => ({ p: (src.row0 + r + 0.5) * src.step, long: src.long[r]!, short: src.short[r]! })), med);
+  for (let r = 0; r < n; r++) {
+    const i = r + shift;
+    if (i < 0 || i >= src.long.length) continue;
+    out[r] = prof.long[r]! >= prof.short[r]! ? s.long[i]! : s.short[i]!;
+  }
+  return out;
 }
 
 /**

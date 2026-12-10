@@ -144,9 +144,9 @@
 .lv-pic-note { color: var(--muted); font-size: 10px; line-height: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lv-pic-view { display: grid; gap: 3px; }
 .lv-pic-out.faint { opacity: .3; }
-.lv-pic-lanes { grid-template-columns: repeat(8, 1fr); gap: 2px; }
-.lv-pic-cell { display: block; height: 16px; background: var(--candle-down); transition: opacity 360ms ease; }
-.lv-pic-cell:first-child { outline: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); outline-offset: -1px; }
+.lv-pic-lanes { grid-template-columns: repeat(24, 1fr); gap: 1px; }
+.lv-pic-cell { display: block; height: 18px; background: var(--candle-down); transition: opacity 360ms ease; }
+.lv-pic-cell.empty { outline: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); outline-offset: -1px; }
 .lv-pic-svg { display: block; width: 100%; height: 44px; overflow: visible; }
 .lv-pic-area { fill: var(--candle-down); opacity: .14; }
 .lv-pic-lvline { fill: none; stroke: var(--candle-down); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -154,3 +154,4 @@
 .lv-pic-tpline { fill: none; stroke: var(--candle-up); stroke-width: 1.6; stroke-dasharray: 4 2.5; vector-effect: non-scaling-stroke; }
 .lv-pic.jump .lv-pic-bar, .lv-pic.jump .lv-pic-cell, .lv-pic.jump .lv-pic-tpg { transition: none; }
 @media (prefers-reduced-motion: reduce) { .lv-pic-bar, .lv-pic-cell, .lv-pic-tpg, .lv-fold-mark::before { transition: none; } }
+.lv-look-more { margin-top: 10px; }

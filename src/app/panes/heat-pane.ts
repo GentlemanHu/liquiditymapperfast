@@ -2880,7 +2880,7 @@ export class HeatPane {
     const lane = inTakes ? painted.takes : painted.lanes.find(on), set = inTakes ? src : painted.lanes.find(on)?.set, levels = inTakes ? src.takes : set?.levels;
     if (!lane || !set || !levels || set.state !== 'ready') return [];
     const { rows, heat } = lane.drawn;
-    const shown = (r: LiqRow, side: 'long' | 'short'): boolean => r[`${side}Left`] > 0 && heat(r[`${side}Left`]) > 0;
+    const shown = (r: LiqRow, side: 'long' | 'short'): boolean => r[`${side}Left`] > 0 && heat(r[`${side}Left`], r, side) > 0;
     let row: LiqRow | null = null, best = Infinity;
     for (const r of rows) {
       const top = v.yOf(r.p1, ph), bottom = v.yOf(r.p0, ph);

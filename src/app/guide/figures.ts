@@ -7,6 +7,7 @@ import { laneColorsFor } from '../cvd/colors.ts';
 import type { FigureId } from './content.ts';
 import { tg } from './words.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
+import { LANE_SAMPLE, laneSample, lookWords } from '../levels-look.ts';
 
 /**
  * The guide's animated figures. Each is a small scene drawn on a canvas from the page's own colours and colour ramp, looping while it is
@@ -1060,8 +1061,82 @@ const marketOrders: Scene = {
   },
 };
 
+// ---- Scales: the lanes' three shadings (Karl, 2026-12-09) ----------------------------------------------------------------------------
+
+/** The lanes' shadings, in the Levels control's order. */
+const SHADINGS = ['balanced', 'steps', 'local'] as const;
+const SCALES_MS = 13_500;
+/** Where the scene's columns go: the rows' dollars as bars, then a lane for each shading, all on the same rows. */
+function scalesLayout(w: number, h: number): { top: number; foot: number; rh: number; cols: { x: number; w: number }[] } {
+  const x0 = 12, x1 = w - 12, gap = Math.max(6, Math.min(12, w * 0.02)), barW = Math.round((x1 - x0) * 0.3), laneW = (x1 - x0 - barW - 3 * gap) / 3;
+  const top = STRIP + 34, foot = h - 12;
+  return { top, foot, rh: (foot - top) / LANE_SAMPLE.length, cols: [{ x: x0, w: barW }, ...SHADINGS.map((_, i) => ({ x: x0 + barW + gap + i * (laneW + gap), w: laneW }))] };
+}
+/** The column under the pointer: 0 the dollars, 1 to 3 the lanes; -1 none. */
+const scalesColumn = (w: number, h: number, x: number, y: number): number => {
+  const L = scalesLayout(w, h);
+  return y < L.top - 24 || y > L.foot ? -1 : L.cols.findIndex(c => x >= c.x - 3 && x <= c.x + c.w + 3);
+};
+/**
+ * The levels' sample (`LANE_SAMPLE`: ordinary rows with one large row among them, a block of rows all large, then small rows) as bars of their
+ * dollars, then shaded by each rule as the map shades a lane (`laneSample`: the page's own code). Each lane comes in front in turn, the bars
+ * of the rows it lights outlined; a pointer on a lane brings that one in front and says what it does.
+ */
+const scales: Scene = {
+  duration: SCALES_MS, rest: 0.92, height: 312,
+  draw(g, w, h, u, th, pointer) {
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h);
+    const L = scalesLayout(w, h), n = LANE_SAMPLE.length, max = Math.max(...LANE_SAMPLE), k = u * 3, phase = Math.min(2, Math.floor(k));
+    const held = pointer ? scalesColumn(w, h, pointer.x, pointer.y) : -1;
+    // How far each lane is in front: in turn, each coming in over the first tenth of its third; the pointer's at once.
+    const front = SHADINGS.map((_, i) => held > 0 ? (i === held - 1 ? 1 : 0) : i === phase ? smooth((k - phase) / 0.1) : i === (phase + 2) % 3 && k - phase < 0.1 ? 1 - smooth((k - phase) / 0.1) : 0);
+    const lit = SHADINGS.map(sh => laneSample(sh));
+    const names = [tg('Dollars'), ...SHADINGS.map(sh => lookWords(sh).name)];
+    // The column heads, the lane in front in the text colour.
+    L.cols.forEach((c, i) => {
+      const on = i === 0 ? 1 : front[i - 1]!, weight = on > 0.5 ? 700 : 500;
+      note(g, names[i]!, c.x, L.top - 13, th, 'left', on > 0.5 ? th.text : th.muted, fitSize(g, names[i]!, c.w, 11.5, weight), weight);
+    });
+    // The rows' dollars, to one scale; the rows the lane in front lights (at least 0.3 strong) outlined.
+    const bars = L.cols[0]!;
+    for (let r = 0; r < n; r++) {
+      const v = LANE_SAMPLE[r]!, y = L.top + r * L.rh, bh = Math.max(1, L.rh - 2), len = Math.max(v > 0 ? 1.5 : 0, bars.w * v / max);
+      g.globalAlpha = 0.8; g.fillStyle = th.ask; g.fillRect(bars.x, y + 1, len, bh);
+      const ring = SHADINGS.reduce((m, _, i) => Math.max(m, lit[i]![r]! >= 0.3 ? front[i]! : 0), 0);
+      if (ring > 0.02 && v > 0) { g.globalAlpha = ring; g.strokeStyle = th.text; g.lineWidth = 1; g.strokeRect(bars.x - 1.5, Math.round(y) + 0.5, Math.max(len, 4) + 3, Math.round(L.rh) - 1); }
+    }
+    g.globalAlpha = 1;
+    // Each lane: the same rows shaded by its rule; the others stay readable behind the one in front.
+    SHADINGS.forEach((sh, i) => {
+      const c = L.cols[i + 1]!, on = front[i]!, dim = 0.62 + 0.38 * on;
+      for (let r = 0; r < n; r++) {
+        const a = lit[i]![r]!;
+        if (a <= 0) continue;
+        g.globalAlpha = a * dim; g.fillStyle = th.ask; g.fillRect(c.x + 1, L.top + r * L.rh, c.w - 2, Math.max(1, L.rh - 0.6));
+      }
+      g.globalAlpha = 0.35 + 0.65 * on; g.strokeStyle = on > 0.5 ? th.text : th.line; g.lineWidth = 1;
+      g.strokeRect(Math.round(c.x) + 0.5, Math.round(L.top) - 0.5, Math.round(c.w) - 1, Math.round(L.foot - L.top) + 1);
+      g.globalAlpha = 1;
+    });
+    // Steps names its multiples of the ordinary row where they are: the ordinary rows, the block (three times) and the large row (nine).
+    const steps = front[1]!;
+    if (steps > 0.05) {
+      const c = L.cols[2]!;
+      g.save(); g.globalAlpha = steps;
+      for (const [r, text] of [[1, '×1'], [11, '×3'], [3, '×9']] as const) note(g, text, c.x + c.w - 4, L.top + (r + 0.5) * L.rh, th, 'right', th.text, Math.min(10.5, Math.max(8, L.rh + 1)), 700);
+      g.restore();
+    }
+    // The sentence is the front lane's: the one held by the pointer, else the one whose turn it is.
+    strip(g, w, th, held > 0 ? (held - 1) / 3 + 0.05 : u, SCALES_MS, [[0, tg('Balanced lights where the money is.')], [1 / 3, tg('Steps: each shade is three times the one before.')], [2 / 3, tg('Local lights the level that stands above its neighbours.')]]);
+  },
+  describe(w, h, x, y) {
+    const col = scalesColumn(w, h, x, y);
+    return col < 0 ? null : col === 0 ? tg('Each bar is a row\'s dollars, all on one scale.') : lookWords(SHADINGS[col - 1]!).hint;
+  },
+};
+
 export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'positions-average': positionsAverage, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders };
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'positions-average': positionsAverage, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 

@@ -5,7 +5,7 @@
  * the legend (`stripeNote`). The tests paint it on a recording context, so what they check is what the map draws.
  */
 import type { LaneShading } from './liq-math.ts';
-import { laneRows, paintLiqStripe, standingHeat, stripeLanes, type Lane, type LaneRows, type LiqLevelsSource, type LiqSet } from './liq-levels.ts';
+import { laneRows, lanesHeat, paintLiqStripe, stripeLanes, type Lane, type LaneHeat, type LaneRows, type LiqLevelsSource, type LiqSet } from './liq-levels.ts';
 import { splitLanes, type StripePlan } from './liq-split.ts';
 import { groupTitle, narrowView, viewKey, type LiqPair, type LiqView } from './liq-view.ts';
 import { groupNoteParts, liqNote, liqWhy, ofGroup } from './liq-words.ts';
@@ -15,7 +15,7 @@ import { t } from './i18n.ts';
 import type { View } from './view.ts';
 
 /** Each lane's rows as last painted (the lanes of levels left to right, the take profits'), kept while their keys hold (`laneRows`), and the strength they share. */
-export interface StripeHeld { lanes: (LaneRows | null)[]; takes: LaneRows | null; shared?: { key: string; heat: (usd: number) => number } | null }
+export interface StripeHeld { lanes: (LaneRows | null)[]; takes: LaneRows | null; shared?: { key: string; heat: LaneHeat } | null }
 export const noStripeHeld = (): StripeHeld => ({ lanes: [], takes: null });
 /** The colours the stripe is painted in (the pane's palette). */
 export interface StripeColors { candleUp: string; candleDown: string; text: string; muted: string; bg: string }
@@ -70,10 +70,11 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
   });
   held.lanes.length = sets.length;
   // One strength for every lane (`shared`): the same dollars in the same colour whichever lane they are in.
-  let heat: ((usd: number) => number) | null = null;
+  let heat: LaneHeat | null = null;
   if (o.shared && many) {
     const key = drawn.map(d => d?.key ?? '').join('¦');
-    if (held.shared?.key !== key) held.shared = { key, heat: standingHeat(drawn.flatMap(d => d?.rows ?? []), Math.max(0, ...drawn.map(d => d?.top ?? 0)), o.shading) };
+    // Under Local each lane's rows against its own neighbours, on the median of every lane (`lanesHeat`).
+    if (held.shared?.key !== key) held.shared = { key, heat: lanesHeat(drawn.flatMap(d => d ? [d] : []), o.shading) };
     heat = held.shared.heat;
   }
   drawn.forEach((rows, i) => {

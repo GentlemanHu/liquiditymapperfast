@@ -14,7 +14,7 @@ import { MAX_LEAD_MS, ON_TIME_MS, clockSetBack, nextAskAt, pageHidden, placeSnap
 import { LIVE_ASK_MS, isLive, liqLevelsUrl, plusUrls } from './liq-url.ts';
 import { isRefusal, linkedWebFetch, type LiqFetch } from './liq-history.ts';
 import { wasUnauthenticated } from './plus/link.ts';
-import { RULER_ROWS, rulerSpan, shadingHeat, type LaneShading } from './liq-math.ts';
+import { RULER_ROWS, localStrengths, positiveMedian, rulerSpan, shadingHeat, type LaneShading } from './liq-math.ts';
 import { FREE_VIEW, curveOf, ordersFamilyOf, ordersShown, takesBeside, viewKey, type LiqPair, type LiqView } from './liq-view.ts';
 import { plus } from './plus/pass.ts';
 import { FREE_PASS, plusFree } from './plus/config.ts';
@@ -768,18 +768,42 @@ export function captionPlace(lane: Lane, need: number): { x: number; w: number }
 }
 
 /**
- * The colour strength of what still stands of the rows in view (`laneHeat` over each side's standing dollars), full at `top`, the largest row
- * standing within half a view of them (`laneTop`), or the largest in view where that is larger.
+ * How strong a row of a lane is drawn: by its dollars alone under Balanced and Steps; under Local each row by the rows around it, so the paint
+ * and the pointer pass the row and its side (a row the heat was not made with is read by its dollars against the median row).
  */
-export const standingHeat = (rows: readonly LiqRow[], top = 0, shading: LaneShading = 'balanced'): ((usd: number) => number) => shadingHeat(shading)(rows.flatMap(r => [r.longLeft, r.shortLeft]), top);
+export type LaneHeat = (usd: number, row?: LiqRow, side?: 'long' | 'short') => number;
+/** One lane's rows for its colour strength: those in view, the largest row near them (`top`) and the rows half a view either side (`near`). */
+export interface HeatLane { rows: readonly LiqRow[]; top: number; near: readonly LiqRow[] }
+/**
+ * The colour strength of what still stands of the rows in view under a shading (liq-math.ts: each side's standing dollars), full at `top`, the
+ * largest row standing within half a view of them (`laneTop`), or the largest in view where that is larger. Several lanes on one strength
+ * (`shared`) are read together: one median and one `top` for all; under Local each lane's rows are still measured against their own lane's
+ * neighbours, read from `near`, half a view either side of the screen, so a row by the screen's edge has its own.
+ */
+export function lanesHeat(lanes: readonly HeatLane[], shading: LaneShading = 'balanced'): LaneHeat {
+  const values = lanes.flatMap(l => l.rows.flatMap(r => [r.longLeft, r.shortLeft])), top = lanes.reduce((m, l) => Math.max(m, l.top), 0);
+  const flat = shadingHeat(shading)(values, top);
+  if (shading !== 'local') return flat;
+  const med = positiveMedian(values), at = new Map<LiqRow, readonly [number, number]>();
+  for (const lane of lanes) {
+    const near = lane.near.length ? lane.near : lane.rows;
+    const s = localStrengths(near.map(r => ({ p: (r.p0 + r.p1) / 2, long: r.longLeft, short: r.shortLeft })), med);
+    const index = new Map(near.map((r, i) => [r.p0, i]));
+    for (const r of lane.rows) { const i = index.get(r.p0); if (i !== undefined) at.set(r, [s.long[i]!, s.short[i]!]); }
+  }
+  return (usd, row, side) => { const s = row && side ? at.get(row) : undefined; return s ? s[side === 'long' ? 0 : 1] : flat(usd); };
+}
+/** One lane's strength (`lanesHeat`); `near` defaults to the rows themselves. */
+export const standingHeat = (rows: readonly LiqRow[], top = 0, shading: LaneShading = 'balanced', near: readonly LiqRow[] = rows): LaneHeat => lanesHeat([{ rows, top, near }], shading);
 /** The largest side of any row that still stands (`longLeft`, `shortLeft`), 0 for none. */
 export const rowsTop = (rows: readonly LiqRow[]): number => rows.reduce((m, r) => Math.max(m, r.longLeft, r.shortLeft), 0);
 
 /**
  * One lane of the stripe as drawn: its rows in view, the largest row standing within half a view of them (`top`, which their strength is full
- * at), their colour scale, and what they were made for (`laneRows`).
+ * at), the rows of the view and half a view either side (`near`, where `top` and Local's neighbours are read), their colour scale, and what
+ * they were made for (`laneRows`).
  */
-export interface LaneRows { key: string; rows: LiqRow[]; top: number; heat: (usd: number) => number }
+export interface LaneRows { key: string; rows: LiqRow[]; top: number; heat: LaneHeat; near: LiqRow[] }
 /**
  * The rows in view of one lane of the stripe (the levels', or the take profits' beside them) with their colour scale, as the map draws them
  * and its box reads them: `held`, the lane's last, is kept while the source's key for that lane and the rows on screen are the same; else
@@ -792,8 +816,9 @@ export function laneRows(src: Pick<LiqLevelsSource, 'key' | 'takesKey' | 'taken'
   const taken = lane === 'takes' ? src.takesTaken() : src.taken(), rows = liqRows(levels, taken, per, g0 * span, g1 * span);
   // The largest row of the view and half a view either side, on the same rows (`rulerSpan`), so a pan changes no row's strength until a
   // larger one comes near.
-  const wide = rulerSpan(g0 * span, g1 * span), top = Math.max(rowsTop(rows), rowsTop(liqRows(levels, taken, per, Math.floor(wide.lo / span) * span, Math.ceil(wide.hi / span) * span)));
-  return { key, rows, top, heat: standingHeat(rows, top, shading) };
+  const wide = rulerSpan(g0 * span, g1 * span), near = liqRows(levels, taken, per, Math.floor(wide.lo / span) * span, Math.ceil(wide.hi / span) * span);
+  const top = Math.max(rowsTop(rows), rowsTop(near));
+  return { key, rows, top, near, heat: standingHeat(rows, top, shading, near) };
 }
 
 /**
@@ -802,7 +827,7 @@ export function laneRows(src: Pick<LiqLevelsSource, 'key' | 'takesKey' | 'taken'
  * of a large row one position holds at least half of. A level price has traded through is gone; nothing is drawn over the heatmap's past.
  * Take profits (`dashed`) are dashed strokes instead (`TAKE_DASH`), with no edge and no diamond.
  */
-export function paintLiqStripe(ctx: CanvasRenderingContext2D, view: View, x0: number, pw: number, ph: number, rows: readonly LiqRow[], heat: (usd: number) => number, colors: LiqColors, dashed = false): void {
+export function paintLiqStripe(ctx: CanvasRenderingContext2D, view: View, x0: number, pw: number, ph: number, rows: readonly LiqRow[], heat: LaneHeat, colors: LiqColors, dashed = false): void {
   const w = pw - x0;
   if (w < LANE_MIN_W) return;
   ctx.save();
@@ -815,7 +840,7 @@ export function paintLiqStripe(ctx: CanvasRenderingContext2D, view: View, x0: nu
     const h = Math.max(1, y1 - y0 - (y1 - y0 > 3 ? 0.5 : 0));
     for (const side of ['long', 'short'] as const) {
       const usd = r[`${side}Left`]; if (usd <= 0) continue;
-      const a = heat(usd); if (a <= 0) continue;
+      const a = heat(usd, r, side); if (a <= 0) continue;
       if (dashed) {
         ctx.strokeStyle = side === 'long' ? colors.long : colors.short; ctx.globalAlpha = Math.min(1, 0.3 + a); ctx.lineWidth = h;
         ctx.beginPath(); ctx.moveTo(x0, y0 + h / 2); ctx.lineTo(pw, y0 + h / 2); ctx.stroke();

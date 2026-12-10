@@ -27,6 +27,7 @@ import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, laneGroupsOf, 
 import { curveSentence, oneScaleWords, pairSummary, splitChoiceName, splitName } from './liq-words.ts';
 import { inCoins } from './units.ts';
 import { createLookSection, type LookChoice } from './levels-look.ts';
+import { showGuide } from './help.ts';
 import type { DepthPaneId } from './depth-copies.ts';
 
 /** A worded action at the control's foot (`levelsOffers`): its words, what a press does, and why it cannot be done now (null when it can). */
@@ -122,6 +123,19 @@ export const surfaceName = (surface: LevelsSurface): string => surface === 'lane
 /** The groups a surface shows: none where it is switched off. */
 export const groupsOn = (s: LiqChoice, surface: LevelsSurface): readonly LiqGroup[] => surface === 'lanes' ? laneGroupsOf(s) : s.column === false ? [] : shownGroups(s);
 const sameGroups = (a: readonly LiqGroup[], b: readonly LiqGroup[]): boolean => a.length === b.length && a.every((g, i) => g === b[i]);
+/**
+ * The rows Scales offers for the page's choice `chosen`, whose kinds as shown are `kinds`: bar length while the column is drawn, lane shading
+ * while lanes are (on a phone always: its Liq tab's bands follow it), the take profits' scale while they stand in the column beside
+ * liquidations or stops (never on a phone: its map draws them as a lane, its Liq tab on their own scale).
+ */
+export function lookChoices(chosen: LiqChoice, kinds: Readonly<Record<LiqPart, boolean>>, phone: boolean): LookChoice[] {
+  const column = chosen.column !== false;
+  return [
+    ...(column ? ['bars' as const] : []),
+    ...(phone || groupsOn(chosen, 'lanes').length > 0 ? ['lanes' as const] : []),
+    ...(!phone && column && kinds.takes && (kinds.liq || kinds.stops) ? ['takes' as const] : []),
+  ];
+}
 /** A comparison needs liquidations or stops: with take profits alone, liquidations come on (as `pressSplit` does). */
 const kindsFor = (s: LiqChoice, groups: readonly LiqGroup[]): { liq?: true } => groups.length > 1 && !s.liq && !s.stops ? { liq: true } : {};
 /**
@@ -254,6 +268,8 @@ export interface LevelsOptions {
   depthFrom?: DepthPaneId | null;
   /** That action was done: the popover or sheet closes (set by them; the Liq levels panel stays and draws it again). */
   done?: () => void;
+  /** Opened for its Scales (the phone Liq tab's key): the section unfolded and brought into sight. */
+  scales?: boolean;
 }
 
 /**
@@ -465,9 +481,10 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   const sideSec = o.hideSplit ? null : el('div', { class: 'lv-sec' }, sub(sideId, t('Liquidations and stops')), sideSeg);
   const tradersSec = el('div', { class: 'lv-sec' }, sub(tradersId, t('Traders')), seg, ...(o.hideSplit ? [] : [presetSeg, grid, gridSum, compare, ...surfaces.map(x => x.b)]));
   const scaleSec = o.hideSplit ? null : el('div', { class: 'lv-sec', hidden: true }, sub(scaleId, t('Profile scale')), scaleSeg);
-  // How the dollars become length and shade (`levels-look.ts`), for the page's own choice on a computer: the map's column and lanes are what it
-  // changes, so not in the Plus demo, a Depth pane's copy or on a phone (its Liq tab draws its own).
-  const look = o.hideSplit || o.depthFrom ? null : createLookSection(set, id);
+  // How the dollars become length and shade (`levels-look.ts`), for the page's own choice: the map's column and lanes and the phone's Liq tab
+  // are what it changes, so not in the Plus demo or a Depth pane's copy.
+  // Its "More in the guide" closes a popover or sheet first, so the guide is not opened under it.
+  const look = o.hideSplit || o.depthFrom ? null : createLookSection(set, id, o.scales, () => { if (o.close) o.close(); else o.done?.(); showGuide('liq-scales'); });
   const strengthSec = o.hideSplit ? null : el('div', { class: 'lv-sec', hidden: true }, sub(strengthId, t('Lane strength')), strengthSeg);
   const sum = el('p', { class: 'lv-sum' });
   sum.setAttribute('aria-live', 'polite');
@@ -590,16 +607,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
         b.classList.toggle('sel', chosen); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(chosen)); b.tabIndex = chosen ? 0 : -1;
       }
     }
-    // Scales: bar length while the column is drawn, lane shading while lanes are, the take profits' scale while they stand in the column
-    // beside liquidations or stops; a member's choices only where a member's views are drawn.
-    if (look) {
-      const column = chosenNow.column !== false, shown: LookChoice[] = isPhone() ? [] : [
-        ...(column ? ['bars' as const] : []),
-        ...(groupsOn(chosenNow, 'lanes').length > 0 ? ['lanes' as const] : []),
-        ...(column && s.takes && (s.liq || s.stops) ? ['takes' as const] : []),
-      ];
-      look.sync(chosenNow, shown);
-    }
+    if (look) look.sync(chosenNow, lookChoices(chosenNow, s, isPhone()));
     // Under a drawn split whose columns share one scale, that too (`oneScaleWords`): the map's heading said it under the figures until
     // 2026-12-03, and the settings button's tip that says it now cannot be reached by touch.
     const drawn = pair && one === null ? [pairSummary(pair), ...(sharedScale(pair) ? [oneScaleWords(pairColumns(pair).length, inCoins())] : [])].join(' · ') : null;
@@ -647,7 +655,7 @@ export const closeLevels = (restore = false): void => opened?.close(restore);
  * Open the levels control by `anchor` (a popover; a bottom sheet on a phone), or close it when it is already open from there: the page's own
  * choice (a store), or another choice of the same shape (a second Depth pane's own, depth-copies.ts, with `hideSplit`: it has no columns to split).
  */
-export function toggleLevels(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom'> = {}): void {
+export function toggleLevels(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom' | 'scales'> = {}): void {
   if (opened?.anchor === anchor) { opened.close(true); return; }
   opened?.close(false);
   if (window.innerWidth < SHEET_BELOW) openSheet(anchor, store, options); else openPopover(anchor, store, options);
@@ -667,7 +675,7 @@ export function popoverPlace(a: { left: number; right?: number; top: number; bot
 
 const lockedFrom = (anchor: HTMLElement) => (): void => { opened?.close(false); togglePlus(anchor); };
 
-function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom'>): void {
+function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom' | 'scales'>): void {
   // Its Depth panes' action done, it closes: the panes it added are under the map, and the anchor has moved with them.
   const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), done: () => close(true), ...options });
   // The panels' title bar (its own heading gives way to it): it is dragged by it, and once moved it stays until it is closed, as a panel does.
@@ -709,7 +717,7 @@ function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: P
   pop.querySelector<HTMLElement>('.lv-seg:not([hidden]) .lv-radio:not([tabindex="-1"]), .lv-row:not([aria-disabled="true"])')?.focus({ preventScroll: true });
 }
 
-function openSheet(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom'>): void {
+function openSheet(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom' | 'scales'>): void {
   const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), close: () => close(true), done: () => close(true), ...options });
   const sheet = el('div', { class: 'lv-sheet', role: 'dialog', tabIndex: -1 }, control.root);
   sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-labelledby', control.headId);
@@ -719,6 +727,12 @@ function openSheet(anchor: HTMLElement, store: Store | LevelsModel, options: Pic
   for (const child of [...document.body.children]) if (child instanceof HTMLElement && !child.inert) { child.inert = true; made.push(child); }
   document.body.append(layer);
   requestAnimationFrame(() => layer.classList.add('in'));
+  // Opened for its Scales: the section, at the sheet's foot, in sight, the keyboard on its lane shading.
+  if (options.scales) requestAnimationFrame(() => {
+    const look = sheet.querySelector<HTMLElement>('.lv-look-sec');
+    look?.scrollIntoView?.({ block: 'end' });
+    look?.querySelector<HTMLElement>('.lv-look-row[data-look="lanes"] .lv-radio[aria-checked="true"]')?.focus({ preventScroll: true });
+  });
   const focusables = (): HTMLElement[] => [...sheet.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(x => !x.hidden && x.getClientRects().length > 0 && x.tabIndex >= 0);
   const onKey = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); return; }

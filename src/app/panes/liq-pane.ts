@@ -14,9 +14,10 @@ import { measureInfoBox, paintInfoBox } from '../infobox.ts';
 import { binsIn, dollarPriceOf, liqProfile, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { compareLocked, curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, lockedNote, narrowView, pairOf, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
 import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName, takesRatioWords, tpRatioWords } from '../liq-words.ts';
-import { LADDER_GAP, bandQuantiles, columnRatioBadge, gatedBandStyle, ladderColumns, ladderColumnsFit } from '../liq-split.ts';
+import { LADDER_GAP, bandQuantiles, columnRatioBadge, gatedBandStyle, ladderColumns, ladderColumnsFit, profileShades, shadedBandStyle } from '../liq-split.ts';
+import { positiveMedian } from '../liq-math.ts';
 import { phoneProbeFacts, probeBoxLines, probeColumnsLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
-import { groupStep, keptSplitNote, lastOnTip } from '../levels-control.ts';
+import { groupStep, keptSplitNote, lastOnTip, toggleLevels } from '../levels-control.ts';
 import { traderSplit, type LiqSplit } from '../liq-url.ts';
 import { chipState, isGroupCell, lockedCell, paidChip, phoneColumns, phoneSplit, pressWhat, pressWho, WHAT_CHIPS, WHO_CELLS, type ChipPress, type WhatChip, type WhoCell } from '../liq-chips.ts';
 import { togglePlus } from '../plus/panel.ts';
@@ -219,7 +220,12 @@ export class LiqPane {
       button.addEventListener('click', () => this.#press(pressWhat(this.store.state.liqLevels, chip, plusOn()), button));
       what.append(button); this.#chips.set(chip, button);
     }
-    what.append(helpButton('liqLevels'));
+    // Scales, the Levels control's section on how the dollars become shade (the bands here follow its Lane shading), from the tab a phone
+    // opens on: the control's sheet, opened at that section.
+    const scales = el('button', { type: 'button', class: 'liq-scales', ariaLabel: t('Scales'), tip: t('Scales') });
+    scales.setAttribute('aria-haspopup', 'dialog'); scales.setAttribute('aria-expanded', 'false');
+    scales.addEventListener('click', () => toggleLevels(scales, this.store, { depthFrom: null, scales: true }));
+    what.append(scales, helpButton('liqLevels'));
     this.#summary = el('div', { class: 'liq-sum' },
       el('div', { class: 'liq-side long' }, this.#longLabel, this.#longUsd),
       el('div', { class: 'liq-balance', ariaHidden: 'true' }, this.#balanceLong, this.#balanceShort),
@@ -334,10 +340,13 @@ export class LiqPane {
   #fitWhat(fresh: boolean): void {
     const row = this.#what;
     if (!row.clientWidth) return;
-    if (fresh) row.classList.toggle('tight', false);
-    else if (row.classList.contains('tight')) return;
-    const cut = this.#labels.some(l => l.scrollWidth > l.clientWidth + 0.5);
-    if (cut) row.classList.toggle('tight', true);
+    if (fresh) { row.classList.toggle('tight', false); row.classList.toggle('keyless', false); }
+    else if (row.classList.contains('keyless')) return;
+    // What gives way where a word does not fit: first the kinds' marks (`tight`), then the Scales key (`keyless`: the Levels control still
+    // opens from the map's column and from Settings), measured each time, never chosen by language.
+    const cut = (): boolean => this.#labels.some(l => l.scrollWidth > l.clientWidth + 0.5);
+    if (!row.classList.contains('tight') && cut()) row.classList.toggle('tight', true);
+    if (row.classList.contains('tight') && cut()) row.classList.toggle('keyless', true);
   }
 
   /**
@@ -505,11 +514,11 @@ export class LiqPane {
     const alone = levels.kind === 'takes';
     this.#setNote([fit.note, lockSaid, ...(member && !alone && ts ? [] : [takeNote])]);
     const note = { src: this.#noteSrc(one, view), view };
-    const quant = bandQuantiles([prof]);
+    const quant = bandQuantiles([prof]), [shades] = this.#shades([{ s, prof }], lo, hi, price);
     this.#paintSummary(s, levels, price, lo, hi, view, note, false, ts);
     this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
     this.#paintReach(ctx, p, levels.mark, lo, hi, yOf, 0, xR);
-    this.#paintStrip(ctx, p, prof, step, yOf, 0, xR, H, quant, alone, false);
+    this.#paintStrip(ctx, p, prof, step, yOf, 0, xR, H, quant, alone, false, shades);
     this.#paintMountains(ctx, p, prof, step, price, yOf, xR, plotW, mid, undefined, alone);
     if (tprof) this.#paintMountains(ctx, p, tprof, step, price, yOf, xR, plotW * 0.92, mid, undefined, true, true);
     const keep = tprof && ts ? this.#paintTakesTotals(ctx, p, ts, s, price, lo, hi, 0, xR, H) : [];
@@ -594,13 +603,16 @@ export class LiqPane {
     // One dollar scale across the columns for the full-width bands, the profile and, apart, the take profits.
     const maxLevel = Math.max(1, ...cols.map(c => c.prof?.maxLevel ?? 0)), maxCum = Math.max(1, ...cols.map(c => c.prof?.maxCum ?? 0)), maxTake = Math.max(1, ...cols.map(c => c.tprof?.maxCum ?? 0));
     const quant = bandQuantiles(cols.flatMap(c => c.prof ? [c.prof] : []));
+    // Under Steps or Local one median for every column, each column's rows against its own neighbours.
+    const standingCols = cols.flatMap(c => c.s && c.prof ? [{ c, s: c.s, prof: c.prof }] : []), shadesOf = new Map<Col, Float64Array | null>();
+    this.#shades(standingCols, lo, hi, price).forEach((sh, i) => shadesOf.set(standingCols[i]!.c, sh));
     this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
     if (standing) this.#paintReach(ctx, p, standing.mark, lo, hi, yOf, 0, xR);
     const heads = cols.map(c => this.#paintColumnHead(ctx, p, c, price, lo, hi, H));
     cols.forEach((c, i) => {
       if (!c.s || !c.prof || !c.set.levels) { this.#reason(ctx, p, c, H); return; }
       const alone = c.set.levels.kind === 'takes', w = c.x1 - c.x0;
-      this.#paintStrip(ctx, p, c.prof, step, yOf, c.x0, c.x1, H, quant, alone, true);
+      this.#paintStrip(ctx, p, c.prof, step, yOf, c.x0, c.x1, H, quant, alone, true, shadesOf.get(c) ?? null);
       this.#paintMountains(ctx, p, c.prof, step, price, yOf, c.x1, w, mid, maxCum, alone, false, true);
       if (c.tprof) this.#paintMountains(ctx, p, c.tprof, step, price, yOf, c.x1, w * 0.94, mid, maxTake, true, true, true);
       if (n === 2) this.#paintWalls(ctx, p, c, step, yOf, c.x1 - 4, H, heads[i]!, maxLevel, alone);
@@ -629,17 +641,28 @@ export class LiqPane {
   }
 
   /**
+   * Each row's strength under the lanes' shading chosen in the Levels control's Scales (Steps or Local), on the median row of every column
+   * given, Local's neighbours read from each column's levels half a range past each end; null under Balanced, which keeps the gated bands.
+   */
+  #shades(cols: readonly { s: LiqStanding; prof: LiqProfile }[], lo: number, hi: number, price: number): (Float64Array | null)[] {
+    const shading = this.store.state.liqLevels.laneShading;
+    if (shading !== 'steps' && shading !== 'local') return cols.map(() => null);
+    const med = positiveMedian(cols.flatMap(c => [...c.prof.long, ...c.prof.short])), pad = (hi - lo) / 2;
+    return cols.map(c => profileShades(c.prof, shading === 'local' ? liqProfile(c.s, c.prof.step, lo - pad, hi + pad, price) : null, med, shading));
+  }
+
+  /**
    * Full-width gated horizontal density bands (Fable + Astra, 2026-12-06): fills `[x0, x1]` for bins above the `p45` noise floor so real
    * liquidity walls stand out cleanly without washing the canvas in haze, sharpens top walls (`peak`) with a crisp 1 px full-width laser
    * line (dashed when TP alone), and optionally keeps a 3 px right-edge rail (`showAnchor`, multi-column views) so weak rows remain visible.
    */
-  #paintStrip(ctx: CanvasRenderingContext2D, p: Palette, prof: LiqProfile, step: number, yOf: (pr: number) => number, x0: number, x1: number, H: number, quant: { floor: number; ceil: number }, alone: boolean, showAnchor: boolean): void {
+  #paintStrip(ctx: CanvasRenderingContext2D, p: Palette, prof: LiqProfile, step: number, yOf: (pr: number) => number, x0: number, x1: number, H: number, quant: { floor: number; ceil: number }, alone: boolean, showAnchor: boolean, shades: Float64Array | null = null): void {
     const below = this.#color(p, 'long', alone), above = this.#color(p, 'short', alone), w = Math.max(0, x1 - x0), anchor = Math.min(3, w);
     ctx.save();
     for (let r = 0; r < prof.long.length; r++) {
       const a = (prof.row0 + r) * step, y0 = yOf(a + step), y1 = yOf(a);
       if (y1 < 0 || y0 > H) continue;
-      const long = prof.long[r]!, short = prof.short[r]!, level = Math.max(long, short), band = gatedBandStyle(level, quant.floor, quant.ceil, p.dark);
+      const long = prof.long[r]!, short = prof.short[r]!, level = Math.max(long, short), band = shades ? shadedBandStyle(shades[r] ?? 0, p.dark) : gatedBandStyle(level, quant.floor, quant.ceil, p.dark);
       if (!(band.fill > 0 || (showAnchor && band.edge > 0))) continue;
       const color = long >= short ? below : above;
       const py0 = Math.round(y0), h = Math.max(2, Math.round(y1) - py0);
