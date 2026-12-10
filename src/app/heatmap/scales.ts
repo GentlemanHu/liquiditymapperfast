@@ -38,7 +38,7 @@ export function hasCombBins(bins: ArrayLike<number>, step: number, mid: number):
  * Undo the distance-adaptive merge's comb on one column of one instrument: each bin whose merge bucket (`bucketWidth(|b*step - mid|, step)`)
  * is wider than `step` spreads its bid and ask dollars evenly across the `k = round(width / step)` bins from
  * `b0 = round(floor(b * step / width) * width / step)`. Bins within one step stay as they are; total dollars are kept exactly.
- * Cost: linear in the column's bins (a few hundred to a few thousand), cached per held ColumnStore in the worker.
+ * Cost: linear in the column's bins (a few hundred to a few thousand); the worker keeps each column's result by instrument and time (`fixedColumn`).
  */
 export function decombColumn(
   bins: ArrayLike<number>, bid: ArrayLike<number>, ask: ArrayLike<number>, step: number, mid: number,
@@ -115,6 +115,8 @@ export function mergeScores(a: Float32Array, b: Float32Array, out = new Float32A
 export interface WallsGap { sv: ArrayLike<number>; sd: ArrayLike<number>; n: number }
 export interface WallsInfo { m: number; Hfar: number }
 export interface WallsResult { s: Float32Array; info: WallsInfo | null }
+/** The part of the raster on screen, in cells (`x0 <= x < x1`, `y0 <= y < y1`): the view without the raster's margin. */
+export interface WallsBox { x0: number; x1: number; y0: number; y1: number }
 
 const D0 = 0.001, RATIO = 1.5, LN_RATIO = Math.log(RATIO), NB = 14, KAPPA = 2, FAR = 0.03;
 const T_LEN = 256, D_MIN = 1e-4, D_MAX = 0.6, LN_LO = Math.log(D_MIN), LN_SPAN = Math.log(D_MAX) - LN_LO, INV_LN_SPAN_T = (T_LEN - 1) / LN_SPAN;
@@ -133,6 +135,7 @@ let sampleCap = 0;
 let svBuf = new Float64Array(0);
 let sdBuf = new Float64Array(0);
 let sbBuf = new Uint8Array(0);
+let inBuf = new Uint8Array(0);
 let bucketBuf = new Float64Array(0);
 let candBuf = new Float64Array(0);
 let colCap = 0;
@@ -149,6 +152,7 @@ function ensureSampleCap(need: number): void {
   svBuf = new Float64Array(sampleCap);
   sdBuf = new Float64Array(sampleCap);
   sbBuf = new Uint8Array(sampleCap);
+  inBuf = new Uint8Array(sampleCap);
   bucketBuf = new Float64Array(sampleCap);
   candBuf = new Float64Array(sampleCap);
 }
@@ -176,6 +180,8 @@ const quantile = (a: Float64Array, len: number, p: number): number => a[Math.min
  * 2. `m`: median of the raster sample (floor of the blue texture).
  * 3. `U(d)`: per-distance-bucket median (>= 40 samples, else 0), monotonically enveloped inward, interpolated in ln d (~1-2 ms for native typed sorts).
  * 4. `H_far`: among far samples (d > 3 %) clearing `2 * U(d)`, the value reached by a share `lit` of all far samples; floored at 4x the whole-sample median.
+ *    With `box`, only samples on screen (and the widened band's) count here: a wall in the raster's off-screen margin spent the whole share
+ *    and left the screen without orange (measured, Research_Findings.md).
  * 5. `H(d) = max(H_far, 2 * U(d))` tabulated over 256 ln d points in [1e-4, 0.6].
  * 6. Per-cell scoring: far cells (`dy >= dyCut`) skip `H(d)` completely (`ve = val`); near cells read `lnRow[k]` without `Math.log`;
  *    below `H_far`, `0.9 * r^1.4` with `r = ln(1 + ve/m) / ln(1 + H_far/m)`; above, soft tail `0.9 + 0.1 * z / (1.5 + z)` with `z = log2(ve / H_far)`.
@@ -183,6 +189,7 @@ const quantile = (a: Float64Array, len: number, p: number): number => a[Math.min
  */
 export function wallsScores(
   v: Float32Array, w: number, h: number, B: { p0: number; p1: number }, mids: Float64Array, lit: number, gap: WallsGap | null,
+  box: WallsBox | null = null,
 ): WallsResult {
   const n = w * h;
   const s = new Float32Array(Math.max(0, n)).fill(SCORE_SENTINEL);
@@ -204,6 +211,7 @@ export function wallsScores(
     if (!(mid > 0)) continue;
     const d = Math.abs(B.p0 + (y + 0.5) * rowP - mid) / mid;
     const b = bucketOf(d);
+    inBuf[sLen] = !box || (x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1) ? 1 : 0;
     svBuf[sLen] = val; sdBuf[sLen] = d; sbBuf[sLen] = b; sLen++;
     bucketCounts[b]!++;
   }
@@ -211,6 +219,7 @@ export function wallsScores(
     for (let j = 0; j < gapLen; j++) {
       const val = gap.sv[j]!, d = gap.sd[j]!;
       const b = bucketOf(d);
+      inBuf[sLen] = 1;
       svBuf[sLen] = val; sdBuf[sLen] = d; sbBuf[sLen] = b; sLen++;
       bucketCounts[b]!++;
     }
@@ -249,11 +258,11 @@ export function wallsScores(
     return Math.exp(lnMArr[k0]! * (1 - t) + lnMArr[k1]! * t);
   };
 
-  // 4. H_far: among far samples clearing KAPPA * U(d), the value reached by a share `lit` of all far samples.
+  // 4. H_far: among far samples (on screen, with `box`) clearing KAPPA * U(d), the value reached by a share `lit` of all of them.
   let farN = 0, candLen = 0;
   for (let j = 0; j < sLen; j++) {
     const d = sdBuf[j]!;
-    if (d > FAR) {
+    if (d > FAR && inBuf[j]) {
       farN++;
       const val = svBuf[j]!;
       if (val >= KAPPA * usual(d)) candBuf[candLen++] = val;

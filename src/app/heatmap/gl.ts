@@ -13,6 +13,12 @@ export interface HeatStyle {
   floor?: number;
   /** Position shift for pre-scored grids ('apart' / 'walls'): 0.75 * (contrast - 50) / 50. */
   shift?: number;
+  /**
+   * A pre-scored grid drawn with straight alpha, each cell its colour at alpha `a` (Walls, whose colours were chosen so): every other picture
+   * keeps the shader's colour times `a` at `a`², blended over a cleared canvas that is not premultiplied, which draws a faint cell darker
+   * (grey edges on a light theme). Only cells under 0.06 of the ramp have an alpha under 1, so the rest of the picture is the same.
+   */
+  straight?: boolean;
 }
 
 /** What draws the map's heatmap: WebGL2 (`HeatGL`), or a 2D canvas where the browser gives the page no WebGL2 (`HeatCanvas`, canvas.ts). */
@@ -190,6 +196,7 @@ export class HeatGL implements HeatRenderer {
     gl.uniform4f(l.tex!, b.t0 - view.t0, b.t1 - view.t0, b.p0 - view.p0, b.p1 - view.p0);
     const mode = style.mode === 'size' ? (this.#hasScore ? 2 : 0) : 1;
     gl.uniform4f(l.range!, style.min, style.max, style.opacity, mode);
+    if (mode === 2 && style.straight) gl.blendFunc(gl.ONE, gl.ZERO); else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform1f(l.dollar!, style.floor ?? 1);
     gl.uniform1f(l.shift!, style.shift ?? 0);
     gl.uniform3fv(l.bidC!, style.bid); gl.uniform3fv(l.bidS!, style.bidSoft);

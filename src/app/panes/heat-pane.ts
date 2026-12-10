@@ -1421,7 +1421,7 @@ export class HeatPane {
     const cap = Math.min(2600, this.gl.maxSize);
     const w = Math.min(cap, Math.round(this.plotW * 1.4)), h = Math.min(cap, Math.round(this.plotH * 1.4));
     const spot = scale === 'classic' ? undefined : ids.filter(id => kindOf(state.markets, id) === 'spot');
-    if (this.hub.raster(ids, bounds, w, h, smooth, coins, scale === 'classic' ? undefined : { scale, lit: heat.lit / 100, spot, auto: heat.auto, force: this.#forceBaseline, spanP })) {
+    if (this.hub.raster(ids, bounds, w, h, smooth, coins, scale === 'classic' ? undefined : { scale, lit: heat.lit / 100, spot, auto: heat.auto, force: this.#forceBaseline, spanP, view: { t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1 } })) {
       this.#rasteredVersion = this.#dataVersion; this.#rasteredKey = key; this.#lastRasterAt = performance.now();
     }
   }
@@ -1431,7 +1431,7 @@ export class HeatPane {
     const p = this.#palette, { heat } = this.store.state, w = this.#windowIn(this.#grid?.coins ?? inCoins());
     const opacity = heat.style === 'size' ? this.#lodFrame.heatmapOpacity : (p.dark ? 0.95 : 1) * this.#lodFrame.heatmapOpacity;
     const shift = 0.75 * (clampContrast(heat.contrast) - CONTRAST.neutral) / CONTRAST.neutral;
-    return { bid: rgb(p.bid), bidSoft: rgb(p.bidSoft), ask: rgb(p.ask), askSoft: rgb(p.askSoft), min: w.lo, max: w.hi, mode: heat.style, opacity, floor: this.#grid?.floor ?? 1, shift };
+    return { bid: rgb(p.bid), bidSoft: rgb(p.bidSoft), ask: rgb(p.ask), askSoft: rgb(p.askSoft), min: w.lo, max: w.hi, mode: heat.style, opacity, floor: this.#grid?.floor ?? 1, shift, straight: this.#groupsScale === 'walls' };
   }
 
   /**

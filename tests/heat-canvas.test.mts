@@ -76,6 +76,21 @@ test('a cell is shaded as the shader leaves it on its canvas: colour times alpha
   assert.equal(shade(STYLE, lut, Number.NaN, true), null);
 });
 
+test('a pre-scored grid drawn straight (Walls) holds each cell at its colour and alpha; the rest of its ramp is the same picture', () => {
+  const lut = buildLut(false);
+  const faint = shade(STYLE, lut, 0.03, false, true)!, dark = shade(STYLE, lut, 0.03, false)!;
+  assert.ok(Math.abs(faint[3]! - 0.5 * 255) < 1e-9, 'alpha a, not a squared');
+  assert.ok(faint[0]! > dark[0]! && faint[3]! > dark[3]!, 'a faint cell is not darkened');
+  // From 0.06 of the ramp up the alpha is 1, so straight and not are the same pixel.
+  assert.deepEqual(shade(STYLE, lut, 0.5, false, true), shade(STYLE, lut, 0.5, false));
+  // cellColours reads the flag only with scores.
+  const g = new Float32Array([1, 0, 1, 0]), scores = new Float32Array([0.03, 0.5]);
+  const plain = cellColours(g, 2, 1, STYLE, lut, new Uint32Array(2), scores), straight = cellColours(g, 2, 1, { ...STYLE, straight: true }, lut, new Uint32Array(2), scores);
+  assert.notEqual(straight[0], plain[0]);
+  assert.equal(straight[1], plain[1]);
+  assert.deepEqual(cellColours(g, 2, 1, { ...STYLE, straight: true }, lut), cellColours(g, 2, 1, STYLE, lut));
+});
+
 test('the 2D colouring is the shader\'s picture, cell for cell, in both styles, palettes and at a fade', () => {
   const w = 97, h = 61;
   for (const dark of [true, false]) {

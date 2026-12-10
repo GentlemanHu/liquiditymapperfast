@@ -183,6 +183,37 @@ test('wallsScores is deterministic, bounded in (0.02, 1), monotone in dollars, l
   assert.deepEqual(scoresBeforeCoins.info, usdScores.info);
 });
 
+test('wallsScores with a box counts its lit share on screen: a wall in the off-screen margin no longer leaves the screen without orange', () => {
+  const w = 280, h = 280, B = { p0: 79_000, p1: 121_000 }, rowP = (B.p1 - B.p0) / h, mids = new Float64Array(w).fill(100_000);
+  // The view is the raster's inner 1 / 1.4 (as the pane asks for it); the margin's lowest rows hold one wide, strong wall.
+  const box = { x0: 40, x1: 240, y0: 40, y1: 240 };
+  const v = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const d = Math.abs(B.p0 + (y + 0.5) * rowP - 100_000) / 100_000;
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (d <= 0.03) v[i] = 50_000 / (1 + d / 0.005);
+      else if (y < 12) v[i] = 200_000;
+      else if (y === 60 || y === 220) v[i] = 20_000 + x * 10;
+      else v[i] = 1_000;
+    }
+  }
+  const onScreenOrange = (s: Float32Array): number => {
+    let n = 0;
+    for (let y = box.y0; y < box.y1; y++) for (let x = box.x0; x < box.x1; x++) if (s[y * w + x]! >= 0.9) n++;
+    return n;
+  };
+  const whole = wallsScores(v, w, h, B, mids, 0.01, null), shown = wallsScores(v, w, h, B, mids, 0.01, null, box);
+  assert.equal(onScreenOrange(whole.s), 0, 'counted over the whole raster, the margin wall takes the share');
+  assert.ok(onScreenOrange(shown.s) > 0, 'counted on screen, the on-screen walls reach orange');
+  assert.ok(shown.info!.Hfar < whole.info!.Hfar);
+  assert.equal(shown.info!.m, whole.info!.m, 'the floor of the texture is the same sample');
+  // The margin wall is stronger than any on-screen wall: it is still orange.
+  assert.ok(shown.s[5 * w + 10]! >= 0.9);
+  // A box holding the whole raster is the rule without one.
+  assert.deepEqual(wallsScores(v, w, h, B, mids, 0.01, null, { x0: 0, x1: w, y0: 0, y1: h }).s, whole.s);
+});
+
 test('gap geometry: G = 0 on a wide view holding the price, and both the 10 % span floor and an off-raster price widen it', () => {
   // C = 100,000; 10% view span -> ±20% raster span is 14% of C -> [93,000, 107,000].
   const wideSpan = gapSpan(93_000, 107_000, 100_000);

@@ -102,9 +102,10 @@ function answered(sets: readonly { id: string; step: number }[], ids: readonly s
 
 /**
  * The colour scale's part of a raster request (`Hub.raster`; heatmap/scales.ts): `lit` a fraction, `spot` the spot markets among those
- * enabled, `auto` / `force` / `spanP` what the page's own window would follow (`nextBaseline`). Left out, the raster is Classic.
+ * enabled, `auto` / `force` / `spanP` what the page's own window would follow (`nextBaseline`), `view` the part of the raster on screen.
+ * Left out, the raster is Classic.
  */
-export interface RasterScale { scale: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number }
+export interface RasterScale { scale: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number; view?: Bounds }
 /** `coins`: the grid and its percentiles are in coins (app/units.ts), as the request asked; else in dollars. */
 export interface RasterResult { id: number; w: number; h: number; data: Float32Array; stats: RasterStats; bounds: Bounds; coins: boolean; scale?: HeatScale; score?: Float32Array | null; groups?: RasterGroup[] }
 

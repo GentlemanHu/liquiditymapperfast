@@ -25,7 +25,7 @@ export type WorkerIn =
   | { type: 'columnsDrop'; stepMs: number; ids: string[] | null }
   | { type: 'live'; books: LiveBook[]; now: number; asOf?: number }
   /** `coins`: the grid in coins (app/units.ts), each row over its own price before the percentiles (`gridInCoins`); dollars without. */
-  | { type: 'raster'; id: number; enabled: string[]; t0: number; t1: number; p0: number; p1: number; w: number; h: number; smooth: boolean; coins?: boolean; scale?: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number }
+  | { type: 'raster'; id: number; enabled: string[]; t0: number; t1: number; p0: number; p1: number; w: number; h: number; smooth: boolean; coins?: boolean; scale?: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number; /** The view on screen, inside the raster's bounds (Walls counts its lit share there). */ view?: { t0: number; t1: number; p0: number; p1: number } }
   | { type: 'depth'; id: number; enabled: string[]; t0: number; t1: number; w: number; radii: number[] }
   | { type: 'lt'; id: number; enabled: string[]; t0: number; t1: number; params: LtParams; /** Read the lane's trackers (`ltLane`) in place of the columns'. */ lane?: boolean; /** Each market's own part too (`LtParts`, in the order of `enabled`). */ parts?: boolean }
   /** The trackers the lane holds, whole (a replacement): per market its windows' starts and LT_FIELDS numbers each, at this step. */
@@ -74,12 +74,14 @@ const fixedColumns = new Map<string, Map<number, FixedColumn>>();
 const FIXED_KEEP = 6;
 let fixedGen = 0;
 
-/** A cheap fingerprint of one column: its bins and dollars at up to 32 places, weighted by place, and its last entry. */
+/**
+ * A fingerprint of one column: every bin and its dollars, weighted by place, so a column that changed anywhere (the live minute, a minute
+ * written again) is worked out again. Linear in the column, as the kernel's own read of it is.
+ */
 function columnPrint(store: Store, at: number, n: number): number {
-  const stride = Math.max(1, Math.floor(n / 32));
   let print = n;
-  for (let i = 0, j = 1; i < n; i += stride, j++) print += j * (store.bins[at + i]! + 3 * store.bid[at + i]! + 7 * store.ask[at + i]!);
-  return print + 11 * (store.bid[at + n - 1]! + store.ask[at + n - 1]!);
+  for (let i = 0; i < n; i++) print += (i + 1) * (store.bins[at + i]! + 3 * store.bid[at + i]! + 7 * store.ask[at + i]!);
+  return print;
 }
 
 /** One column of a store as the kernel reads it under the new scales: far buckets wider than a step spread over their bins (`decombColumn`). */
@@ -314,6 +316,9 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
   const auto = message.auto !== false, force = message.force === true, spanP = message.spanP ?? (message.p1 - message.p0);
   const lit = message.lit ?? 0.01;
   const pxMs = message.w > 0 ? (message.t1 - message.t0) / message.w : 0, rowP = message.h > 0 ? (message.p1 - message.p0) / message.h : 0;
+  const sv = message.view, box = sv && pxMs > 0 && rowP > 0 && sv.t1 > sv.t0 && sv.p1 > sv.p0
+    ? { x0: Math.floor((sv.t0 - message.t0) / pxMs), x1: Math.ceil((sv.t1 - message.t0) / pxMs), y0: Math.floor((sv.p0 - message.p0) / rowP), y1: Math.ceil((sv.p1 - message.p0) / rowP) }
+    : null;
 
   for (const group of groupList) {
     const gGrid = runGroup(group, message.t0, message.t1, message.p0, message.p1, message.w, message.h, false)!;
@@ -366,7 +371,7 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
         }
         gap = { sv, sd, n: geom.n };
       }
-      const res = wallsScores(v, message.w, message.h, { p0: message.p0, p1: message.p1 }, mids!, lit, gap);
+      const res = wallsScores(v, message.w, message.h, { p0: message.p0, p1: message.p1 }, mids!, lit, gap, box);
       gScore = res.s;
       if (res.info) groups.push({ kind: group.kind, lo: res.info.m, hi: res.info.Hfar });
     }
