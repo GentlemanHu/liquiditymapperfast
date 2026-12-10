@@ -58,7 +58,7 @@ test('scaleViewKey and boundsCover match a view across small live-edge drift and
   assert.equal(cache.size, 0);
 });
 
-test('nextScaleToWarm respects phone, Sides, busy and drawn-first gates, warms uncached before stale versions', () => {
+test('nextScaleToWarm respects phone, Sides, busy and drawn-first gates, and warms only what is not cached', () => {
   const cache = new Map<HeatScale, CachedScaleMeta>([['apart', entry('apart', 2)]]);
   const base = {
     phone: false, style: 'size' as const, warming: true, busy: false, drawnNeedsRaster: false,
@@ -76,11 +76,11 @@ test('nextScaleToWarm respects phone, Sides, busy and drawn-first gates, warms u
   // Uncached scales warmed in order (skipping drawn 'apart').
   assert.equal(nextScaleToWarm(base), 'classic');
   cache.set('classic', entry('classic', 1)); // cached, older dataVersion
-  assert.equal(nextScaleToWarm(base), 'walls', 'missing scale goes before stale-version cached scale');
+  assert.equal(nextScaleToWarm(base), 'walls', 'the missing scale is warmed');
   cache.set('walls', entry('walls', 2));
-  assert.equal(nextScaleToWarm(base), 'classic', 'once all exist, stale dataVersion refreshes');
+  assert.equal(nextScaleToWarm(base), null, 'a scale cached a few columns ago is not warmed again: the cadence refreshes it once drawn');
   cache.set('classic', entry('classic', 2));
-  assert.equal(nextScaleToWarm(base), null, 'all three cached at current version: done');
+  assert.equal(nextScaleToWarm(base), null, 'all three cached: done');
 
   // While previewing a cached scale, skip the previewed scale and warm any other missing scale.
   cache.delete('classic');

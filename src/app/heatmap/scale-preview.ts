@@ -101,7 +101,9 @@ export interface WarmPlanInput<T extends CachedScaleMeta = CachedScaleMeta> {
 /**
  * Which colour scale to warm in the background next, or null when nothing should be warmed now.
  * Never warms on a phone, under Sides style, while a raster is in flight, or while the active view needs a draw raster.
- * Uncached scales are warmed before stale-version cached scales, in dropdown order (`HEAT_SCALES`).
+ * Only scales with nothing cached for the view are warmed, in dropdown order (`HEAT_SCALES`): one cached a few columns ago is swapped in as it
+ * is and brought up to date by the pane's own cadence once it is drawn. Warming it again at every new column ran two more rasters behind
+ * each live refresh while the panel was open (measured on 8787, 2026-12-10: the worker three times as busy for no visible gain).
  */
 export function nextScaleToWarm<T extends CachedScaleMeta>(input: WarmPlanInput<T>): HeatScale | null {
   if (input.phone || input.style !== 'size' || !input.warming || input.busy || input.drawnNeedsRaster) return null;
@@ -109,11 +111,6 @@ export function nextScaleToWarm<T extends CachedScaleMeta>(input: WarmPlanInput<
   for (const scale of HEAT_SCALES) {
     if (scale === drawn) continue;
     if (!cachedForView(input.cache, scale, input.viewKey, input.view)) return scale;
-  }
-  for (const scale of HEAT_SCALES) {
-    if (scale === drawn) continue;
-    const entry = cachedForView(input.cache, scale, input.viewKey, input.view);
-    if (entry && entry.dataVersion !== input.dataVersion) return scale;
   }
   return null;
 }
