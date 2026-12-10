@@ -4271,6 +4271,7 @@
  "Lane shading": "Şerit tonlaması",
  "Steps": "Basamaklar",
  "Six shades, each three times the dollars of the one before, counted from the ordinary row on screen: a shade means the same at every zoom.": "Altı ton, her biri bir öncekinin üç katı dolar; ekrandaki sıradan satırdan sayılır: bir ton her yakınlaştırmada aynı anlama gelir.",
+ "Local [lane shading]": "Yerel",
  "Each row against the rows around it: a level lights where it stands above its neighbours, however large they all are.": "Her satır çevresindeki satırlarla karşılaştırılır: bir seviye komşularının üstünde kaldığı yerde yanar, hepsi ne kadar büyük olursa olsun.",
  "Large amounts stand out; small ones stay faint, and the smallest are not drawn.": "Büyük tutarlar öne çıkar; küçükler soluk kalır, en küçükler çizilmez.",
  "Own scale": "Kendi ölçeği",

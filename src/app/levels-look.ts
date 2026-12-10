@@ -14,7 +14,7 @@
  * those load too. Every choice is free, with Plus or without.
  */
 import { el } from './dom.ts';
-import { t } from './i18n.ts';
+import { t, tc } from './i18n.ts';
 import { laneHeat, localStrengths, positiveMedian, RULER_SHARE, stepStrength, type LaneShading } from './liq-math.ts';
 import type { LiqLevelSettings } from './liq-url.ts';
 import type { LiqChoice } from './liq-view.ts';
@@ -44,7 +44,7 @@ export function lookWords(value: LookValue): { name: string; hint: string } {
     case 'steady': return { name: t('Steady'), hint: t('The largest row on screen or near it sets the scale, so the bars keep their length as you move the chart.') };
     case 'balanced': return { name: t('Balanced'), hint: t('Large amounts stand out; small ones stay faint, and the smallest are not drawn.') };
     case 'steps': return { name: t('Steps'), hint: t('Six shades, each three times the dollars of the one before, counted from the ordinary row on screen: a shade means the same at every zoom.') };
-    case 'local': return { name: t('Local'), hint: t('Each row against the rows around it: a level lights where it stands above its neighbours, however large they all are.') };
+    case 'local': return { name: tc('Local', 'lane shading'), hint: t('Each row against the rows around it: a level lights where it stands above its neighbours, however large they all are.') };
     case 'same': return { name: t('Same scale'), hint: t('Take profits on the levels\' scale, so you see where they outweigh the liquidations and stops.') };
     case 'own': return { name: t('Own scale'), hint: t('Take profits stretched to the column\'s width, to see where they gather.') };
   }

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { contextKey } from '../src/app/i18n.ts';
 
 export const appRoot = path.resolve(process.cwd(), 'src', 'app');
 
@@ -31,8 +32,8 @@ export function sources(root: string = appRoot): Source[] {
 const literal = (node: ts.Node | undefined): string | null => node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null;
 
 /** Each text the page translates; for a count that changes the wording, `one` is its English singular (the key is the plural). */
-export function keysInSource(root: string = appRoot): Map<string, { one: string | null }> {
-  const keys = new Map<string, { one: string | null }>();
+export function keysInSource(root: string = appRoot): Map<string, { one: string | null; english?: string }> {
+  const keys = new Map<string, { one: string | null; english?: string }>();
   for (const { file, rel } of sources(root)) {
     if (/^(i18n|boot\.ts)/.test(rel)) continue;
     const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
@@ -40,6 +41,7 @@ export function keysInSource(root: string = appRoot): Map<string, { one: string 
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
         if (node.expression.text === 't') { const key = literal(node.arguments[0]); if (key !== null && !keys.has(key)) keys.set(key, { one: null }); }
         else if (node.expression.text === 'tn') { const key = literal(node.arguments[2]); if (key !== null) keys.set(key, { one: literal(node.arguments[1]) }); }
+        else if (node.expression.text === 'tc') { const text = literal(node.arguments[0]), what = literal(node.arguments[1]); if (text !== null && what !== null) keys.set(contextKey(text, what), { one: null, english: text }); }
       }
       ts.forEachChild(node, visit);
     })(sf);
@@ -48,10 +50,10 @@ export function keysInSource(root: string = appRoot): Map<string, { one: string 
 }
 
 /** A pack for `code` with every text still in English, and a count's text given a form for each way that language counts. */
-export function template(code: string, keys: ReadonlyMap<string, { one: string | null }> = keysInSource()): Record<string, string | Record<string, string>> {
+export function template(code: string, keys: ReadonlyMap<string, { one: string | null; english?: string }> = keysInSource()): Record<string, string | Record<string, string>> {
   const forms = new Intl.PluralRules(code).resolvedOptions().pluralCategories;
   const pack: Record<string, string | Record<string, string>> = {};
-  for (const [key, { one }] of keys) pack[key] = one !== null && forms.length > 1 ? Object.fromEntries(forms.map(form => [form, form === 'one' ? one : key])) : key;
+  for (const [key, { one, english }] of keys) pack[key] = one !== null && forms.length > 1 ? Object.fromEntries(forms.map(form => [form, form === 'one' ? one : key])) : english ?? key;
   return pack;
 }
 

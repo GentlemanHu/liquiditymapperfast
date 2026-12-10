@@ -4084,6 +4084,7 @@
  "Lane shading": "レーンの濃淡",
  "Steps": "段階",
  "Six shades, each three times the dollars of the one before, counted from the ordinary row on screen: a shade means the same at every zoom.": "6段階の濃さで、1段ごとにドル額が前の段の3倍です。画面上のふつうの行から数えるので、どのズームでも同じ濃さは同じ意味です。",
+ "Local [lane shading]": "ローカル",
  "Each row against the rows around it: a level lights where it stands above its neighbours, however large they all are.": "各行を周りの行と比べます。周りより大きいレベルだけが明るくなり、全体がどれほど大きくても同じです。",
  "Large amounts stand out; small ones stay faint, and the smallest are not drawn.": "大きな額は目立ち、小さな額は淡く、ごく小さな額は描きません。",
  "Own scale": "専用の目盛り",

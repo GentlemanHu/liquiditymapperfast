@@ -4277,6 +4277,7 @@
  "Lane shading": "Schattierung der Spuren",
  "Steps": "Stufen",
  "Six shades, each three times the dollars of the one before, counted from the ordinary row on screen: a shade means the same at every zoom.": "Sechs Stufen, jede mit dem Dreifachen an Dollar der vorigen, gezählt ab der gewöhnlichen Zeile auf dem Bildschirm: eine Stufe bedeutet bei jedem Zoom dasselbe.",
+ "Local [lane shading]": "Lokal",
  "Each row against the rows around it: a level lights where it stands above its neighbours, however large they all are.": "Jede Zeile gegen die Zeilen um sie herum: ein Niveau leuchtet, wo es über seinen Nachbarn steht, wie groß sie auch alle sind.",
  "Large amounts stand out; small ones stay faint, and the smallest are not drawn.": "Große Beträge stechen hervor; kleine bleiben blass, und die kleinsten werden nicht gezeichnet.",
  "Own scale": "Eigene Skala",

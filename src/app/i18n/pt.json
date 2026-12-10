@@ -4348,6 +4348,7 @@
  "Lane shading": "Sombreado das faixas",
  "Steps": "Degraus",
  "Six shades, each three times the dollars of the one before, counted from the ordinary row on screen: a shade means the same at every zoom.": "Seis tons, cada um com o triplo de dólares do anterior, contados a partir da linha comum na tela: um tom significa o mesmo em qualquer zoom.",
+ "Local [lane shading]": "Local",
  "Each row against the rows around it: a level lights where it stands above its neighbours, however large they all are.": "Cada linha diante das linhas ao redor: um nível se acende onde se destaca dos vizinhos, por maiores que todos sejam.",
  "Large amounts stand out; small ones stay faint, and the smallest are not drawn.": "Os valores grandes se destacam; os pequenos ficam tênues e os menores não são desenhados.",
  "Own scale": "Escala própria",

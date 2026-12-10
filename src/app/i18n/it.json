@@ -4348,6 +4348,7 @@
  "Lane shading": "Ombreggiatura delle corsie",
  "Steps": "Gradini",
  "Six shades, each three times the dollars of the one before, counted from the ordinary row on screen: a shade means the same at every zoom.": "Sei tonalità, ognuna con il triplo dei dollari della precedente, contate dalla riga ordinaria sullo schermo: una tonalità significa lo stesso a ogni zoom.",
+ "Local [lane shading]": "Locale",
  "Each row against the rows around it: a level lights where it stands above its neighbours, however large they all are.": "Ogni riga rispetto alle righe intorno: un livello si accende dove supera i vicini, per quanto grandi siano tutti.",
  "Large amounts stand out; small ones stay faint, and the smallest are not drawn.": "Gli importi grandi risaltano; quelli piccoli restano tenui e i più piccoli non vengono disegnati.",
  "Own scale": "Scala propria",

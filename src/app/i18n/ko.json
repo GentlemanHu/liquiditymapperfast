@@ -4084,6 +4084,7 @@
  "Lane shading": "레인 음영",
  "Steps": "단계",
  "Six shades, each three times the dollars of the one before, counted from the ordinary row on screen: a shade means the same at every zoom.": "여섯 단계의 음영으로, 한 단계마다 금액이 앞 단계의 세 배입니다. 화면의 보통 행을 기준으로 세므로 어떤 확대에서도 같은 음영은 같은 뜻입니다.",
+ "Local [lane shading]": "로컬",
  "Each row against the rows around it: a level lights where it stands above its neighbours, however large they all are.": "각 행을 주변 행과 비교합니다. 이웃보다 두드러진 레벨이 밝아지며, 모두가 얼마나 크든 마찬가지입니다.",
  "Large amounts stand out; small ones stay faint, and the smallest are not drawn.": "큰 금액은 눈에 띄고, 작은 금액은 흐리게, 가장 작은 금액은 그리지 않습니다.",
  "Own scale": "별도 눈금",

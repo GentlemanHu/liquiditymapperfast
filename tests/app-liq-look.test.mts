@@ -9,7 +9,8 @@ import { profileShades, shadedBandStyle } from '../src/app/liq-split.ts';
 import { readLiqLevels } from '../src/app/liq-url.ts';
 import { fitScale, localStrength, localStrengths, positiveMedian, steadyScale, stepStrength, stepsHeat, type ShadeRow } from '../src/app/liq-math.ts';
 import { lanesHeat, standingHeat, type LiqRow } from '../src/app/liq-levels.ts';
-import { barSample, laneSample, LANE_SAMPLE, lookChange, lookSummary, lookValue, takeSample } from '../src/app/levels-look.ts';
+import { barSample, laneSample, LANE_SAMPLE, lookChange, lookSummary, lookValue, lookWords, takeSample } from '../src/app/levels-look.ts';
+import { setLanguage, t, tc } from '../src/app/i18n.ts';
 import { FakeElement, FakePage } from './fake-dom.mts';
 
 const tick = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
@@ -235,4 +236,23 @@ test('the phone\'s Liq tab follows the shading and opens Scales from its own key
   // Its "More in the guide" goes to the guide's own section.
   assert.match(fs.readFileSync('src/app/levels-control.ts', 'utf8'), /showGuide\('liq-scales'\)/);
   assert.match(fs.readFileSync('src/app/guide/content.ts', 'utf8'), /id: 'liq-scales', title: 'Scales: how the levels are drawn'/);
+});
+
+test("the lane shading Local has a word of its own, apart from the clock's Local, which other languages name differently", () => {
+  try {
+    setLanguage('zh', { 'Local': '本地', 'Local [lane shading]': '局部' });
+    assert.equal(lookWords('local').name, '局部');
+    assert.equal(t('Local'), '本地');
+    setLanguage('de', { 'Local': 'Lokal' });
+    assert.equal(lookWords('local').name, 'Local', "a pack without the shading's key shows the English, never the clock's word");
+    setLanguage('en');
+    assert.equal(tc('Local', 'lane shading'), 'Local');
+    for (const code of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'ru', 'tr', 'uk', 'zh']) {
+      const pack = JSON.parse(fs.readFileSync(`src/app/i18n/${code}.json`, 'utf8')) as Record<string, unknown>;
+      assert.equal(typeof pack['Local [lane shading]'], 'string', `${code} names the shading`);
+    }
+    assert.match(fs.readFileSync('src/app/toolbar.ts', 'utf8'), /#zoneLocal = el\('button', \{ type: 'button', textContent: t\('Local'\) \}\)/);
+  } finally {
+    setLanguage('en');
+  }
 });
