@@ -5,10 +5,12 @@ import type { ColumnSet, LiveBook } from '../wire.ts';
 import { ltSeries, type LtParams, type LtParts, type LtStore } from '../lt.ts';
 import { LT_FIELDS } from '../../shared/lt-sample.ts';
 import { shareInCell, type CellShare } from '../cell-sources.ts';
-import { depthBands, depthNow, freshBooks, type DepthNow } from '../depth-series.ts';
+import { depthBands, depthNow, freshBooks, pixelMids, touchOf, type DepthNow, type DepthStore } from '../depth-series.ts';
 import { dropAbsent } from './membership.ts';
 import { RecordedColumns, type ColumnStore as Store } from './column-store.ts';
 import { gridInCoins } from '../heatmap/coins.ts';
+import { nextBaseline, type Baseline } from '../heatmap/window.ts';
+import { GAP_COLUMNS, GAP_MAX_ROWS, SCORE_SENTINEL, apartScores, decombColumn, gapGeometry, hasCombBins, mergeScores, pickGapColumns, sumPairs, wallsScores, type HeatScale, type WallsGap } from '../heatmap/scales.ts';
 
 export type WorkerIn =
   /** These instruments' columns at this step, each replacing what was held for it (the other instruments, and the other steps, are kept). */
@@ -23,7 +25,7 @@ export type WorkerIn =
   | { type: 'columnsDrop'; stepMs: number; ids: string[] | null }
   | { type: 'live'; books: LiveBook[]; now: number; asOf?: number }
   /** `coins`: the grid in coins (app/units.ts), each row over its own price before the percentiles (`gridInCoins`); dollars without. */
-  | { type: 'raster'; id: number; enabled: string[]; t0: number; t1: number; p0: number; p1: number; w: number; h: number; smooth: boolean; coins?: boolean }
+  | { type: 'raster'; id: number; enabled: string[]; t0: number; t1: number; p0: number; p1: number; w: number; h: number; smooth: boolean; coins?: boolean; scale?: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number }
   | { type: 'depth'; id: number; enabled: string[]; t0: number; t1: number; w: number; radii: number[] }
   | { type: 'lt'; id: number; enabled: string[]; t0: number; t1: number; params: LtParams; /** Read the lane's trackers (`ltLane`) in place of the columns'. */ lane?: boolean; /** Each market's own part too (`LtParts`, in the order of `enabled`). */ parts?: boolean }
   /** The trackers the lane holds, whole (a replacement): per market its windows' starts and LT_FIELDS numbers each, at this step. */
@@ -32,10 +34,12 @@ export type WorkerIn =
 export type { CellShare };
 /** Quantiles of the non-empty cells (bid + ask, USD or coins as the grid is): p15 is the black cutoff, p96 the white point. */
 export interface RasterStats { p15: number; p50: number; p96: number; max: number; /** Where the raster's time went, in ms: building the column list, the kernel, the blur, the quantiles. */ ms?: { prep: number; kernel: number; blur: number; quant: number } }
+/** Per-group legend window in dollars returned for 'apart' (held baseline lo/hi) and 'walls' (m / H_far). */
+export interface RasterGroup { kind: 'spot' | 'perp'; lo: number; hi: number }
 export type WorkerOut =
   | { type: 'ready' }
   /** `coins`: the request's, so the page knows which units the grid and its percentiles are in. */
-  | { type: 'raster'; id: number; w: number; h: number; data: Float32Array; stats: RasterStats; busyMs: number; coins: boolean }
+  | { type: 'raster'; id: number; w: number; h: number; data: Float32Array; stats: RasterStats; busyMs: number; coins: boolean; scale?: HeatScale; score?: Float32Array | null; groups?: RasterGroup[] }
   | { type: 'depth'; id: number; w: number; k: number; bid: Float32Array; ask: Float32Array; bidCoin: Float32Array; askCoin: Float32Array; present: Uint16Array; centred: Uint8Array; mid: Float64Array; stepMs: number; newest: DepthNow | null }
   | { type: 'lt'; id: number; times: Float64Array; bid: Float32Array; ask: Float32Array; estimated: boolean; stepMs: number; parts?: LtParts; approx?: Uint8Array }
   | { type: 'cell'; id: number; items: CellShare[] }
@@ -57,6 +61,54 @@ const live = new Map<string, Store & { minute: number }>();
 const liveStamps = new Map<string, number>();
 let liveFrame = { now: -Infinity, asOf: -Infinity };
 const steps = new Map<string, number>();
+/** Comb-fixed copies of held ColumnStores (`decombStore`): WeakMap invalidates automatically whenever a store is replaced or dropped. */
+const decombed = new WeakMap<Store, Store>();
+/** Held per-group baselines in dollars for 'apart' (dropped when a group disappears or the scale leaves 'apart'). */
+const apartBaselines = new Map<'spot' | 'perp', Baseline>();
+
+/** Comb-fix every column of a store once, cached on the immutable ColumnStore reference. */
+function decombStore(store: Store): Store {
+  const cached = decombed.get(store);
+  if (cached) return cached;
+  const step = store.step, nCols = store.times.length;
+  if (!(step > 0) || nCols === 0) { decombed.set(store, store); return store; }
+  let anyComb = false;
+  const mids = new Float64Array(nCols);
+  for (let c = 0, at = 0; c < nCols; at += store.counts[c]!, c++) {
+    const count = store.counts[c]!;
+    if (count <= 0) continue;
+    const mid = touchOf(store, at, count);
+    mids[c] = mid;
+    if (mid > 0 && hasCombBins(store.bins.subarray(at, at + count), step, mid)) anyComb = true;
+  }
+  if (!anyComb) { decombed.set(store, store); return store; }
+  const counts = new Uint32Array(nCols);
+  const partsBins: Int32Array[] = [], partsBid: Float32Array[] = [], partsAsk: Float32Array[] = [];
+  let total = 0;
+  for (let c = 0, at = 0; c < nCols; at += store.counts[c]!, c++) {
+    const count = store.counts[c]!;
+    if (count <= 0) { counts[c] = 0; continue; }
+    const mid = mids[c]!, bSlice = store.bins.subarray(at, at + count), bidSlice = store.bid.subarray(at, at + count), askSlice = store.ask.subarray(at, at + count);
+    if (mid > 0 && hasCombBins(bSlice, step, mid)) {
+      const fixed = decombColumn(bSlice, bidSlice, askSlice, step, mid);
+      counts[c] = fixed.bins.length; total += fixed.bins.length;
+      partsBins.push(fixed.bins); partsBid.push(fixed.bid); partsAsk.push(fixed.ask);
+    } else {
+      counts[c] = count; total += count;
+      partsBins.push(bSlice); partsBid.push(bidSlice); partsAsk.push(askSlice);
+    }
+  }
+  const bins = new Int32Array(total), bid = new Float32Array(total), ask = new Float32Array(total);
+  let off = 0;
+  for (let i = 0; i < partsBins.length; i++) {
+    const b = partsBins[i]!;
+    bins.set(b, off); bid.set(partsBid[i]!, off); ask.set(partsAsk[i]!, off);
+    off += b.length;
+  }
+  const out: Store = { step, times: store.times, counts, bins, bid, ask };
+  decombed.set(store, out);
+  return out;
+}
 
 /** Convert the current book of one instrument into a single sparse column on the instrument's grid. */
 function liveColumn(book: LiveBook, step: number, now: number): (Store & { minute: number }) | null {
@@ -90,6 +142,9 @@ function quantiles(grid: Float32Array): RasterStats {
 }
 
 function raster(message: Extract<WorkerIn, { type: 'raster' }>): void {
+  const scale: HeatScale = message.scale ?? 'classic';
+  if (scale !== 'apart' && apartBaselines.size) apartBaselines.clear();
+  if (scale !== 'classic') { rasterScaled(message, scale); return; }
   const started = performance.now();
   let mark = started;
   const lap = (): number => { const now = performance.now(), took = now - mark; mark = now; return took; };
@@ -140,6 +195,196 @@ function raster(message: Extract<WorkerIn, { type: 'raster' }>): void {
   const stats = quantiles(data); const quant = lap();
   stats.ms = { prep, kernel, blur, quant };
   scope.postMessage({ type: 'raster', id: message.id, w: message.w, h: message.h, data, stats, busyMs: performance.now() - started, coins }, [data.buffer]);
+}
+
+interface GroupPrepared {
+  kind: 'spot' | 'perp';
+  steps: Float64Array;
+  entries: { rec: Store | undefined; lvMinute: number; lv: Store | undefined }[];
+}
+
+/**
+ * Non-classic raster ('apart' and 'walls'): splits enabled instruments into spot and perpetual groups, applies the cached comb fix,
+ * runs the existing WASM kernel once per group with the shared sigma, scores each group in dollars before any coins conversion,
+ * merges group scores by max, sums the group grids into `data`, and returns per-group legend bounds in dollars.
+ */
+function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'apart' | 'walls'): void {
+  const started = performance.now();
+  let mark = started;
+  const lap = (): number => { const now = performance.now(), took = now - mark; mark = now; return took; };
+  const held = recorded.current, recordedStepMs = recorded.stepMs, useLive = recordedStepMs === COLUMN_MS;
+  const ids = message.enabled.filter(id => held.has(id) || live.has(id));
+  const allSteps = new Float64Array(ids.length);
+  ids.forEach((id, k) => { allSteps[k] = held.get(id)?.step ?? (useLive ? live.get(id)?.step : undefined) ?? 1; });
+  const finest = ids.length ? Math.min(...allSteps) : 0;
+  const rowsPerBin = finest > 0 ? finest / ((message.p1 - message.p0) / message.h) : Infinity;
+  const sigma = message.smooth && rowsPerBin < SMOOTH_BELOW_ROWS ? SMOOTH_SIGMA_ROWS : 0;
+
+  const spotSet = new Set(message.spot ?? []);
+  const spotIds: string[] = [], perpIds: string[] = [];
+  for (const id of ids) (spotSet.has(id) ? spotIds : perpIds).push(id);
+  if (scale === 'apart') {
+    if (!spotIds.length) apartBaselines.delete('spot');
+    if (!perpIds.length) apartBaselines.delete('perp');
+  }
+
+  const prepare = (kind: 'spot' | 'perp', gIds: string[]): GroupPrepared => {
+    const gSteps = new Float64Array(gIds.length);
+    const entries = gIds.map((id, k) => {
+      const rawRec = held.get(id), rawLv = useLive ? live.get(id) : undefined;
+      gSteps[k] = rawRec?.step ?? rawLv?.step ?? 1;
+      return { rec: rawRec ? decombStore(rawRec) : undefined, lvMinute: rawLv ? rawLv.minute : NaN, lv: rawLv ? decombStore(rawLv) : undefined };
+    });
+    return { kind, steps: gSteps, entries };
+  };
+  const groupList: GroupPrepared[] = [];
+  if (spotIds.length) groupList.push(prepare('spot', spotIds));
+  if (perpIds.length) groupList.push(prepare('perp', perpIds));
+
+  const concat = <T extends Int32Array | Float32Array>(parts: T[], make: (n: number) => T): T => {
+    const out = make(parts.reduce((s, p) => s + p.length, 0)); let o = 0;
+    for (const p of parts) { out.set(p as never, o); o += p.length; }
+    return out;
+  };
+  const runGroup = (group: GroupPrepared, t0: number, t1: number, p0: number, p1: number, w: number, h: number, skipEmpty: boolean): Float32Array | null => {
+    const colInst: number[] = [], colTime: number[] = [], colCount: number[] = [];
+    const bins: Int32Array[] = [], bid: Float32Array[] = [], ask: Float32Array[] = [];
+    group.entries.forEach(({ rec, lvMinute, lv }, k) => {
+      if (rec) {
+        let at = 0;
+        for (let c = 0; c < rec.times.length; c++) {
+          const n = rec.counts[c]!, t = rec.times[c]!;
+          if (!(lv && t >= lvMinute) && t + recordedStepMs > t0 && t < t1) {
+            colInst.push(k); colTime.push(t); colCount.push(n);
+            bins.push(rec.bins.subarray(at, at + n)); bid.push(rec.bid.subarray(at, at + n)); ask.push(rec.ask.subarray(at, at + n));
+          }
+          at += n;
+        }
+      }
+      if (lv && lvMinute + COLUMN_MS > t0 && lvMinute < t1) {
+        colInst.push(k); colTime.push(lvMinute); colCount.push(lv.counts[0]!);
+        bins.push(lv.bins); bid.push(lv.bid); ask.push(lv.ask);
+      }
+    });
+    if (skipEmpty && colInst.length === 0) return null;
+    return kernels!.rasterColumns({
+      steps: group.steps, colInst: Uint32Array.from(colInst), colTime: Float64Array.from(colTime), colCount: Uint32Array.from(colCount),
+      bins: concat(bins, n => new Int32Array(n)), bid: concat(bid, n => new Float32Array(n)), ask: concat(ask, n => new Float32Array(n)),
+      stepMs: recordedStepMs, t0, t1, p0, p1, w, h, sigma,
+    });
+  };
+
+  // For 'walls', compute pixel mids once across all active instruments (recorded trimmed before live + live) and the widened gap plan.
+  let mids: Float64Array | null = null;
+  let geom: ReturnType<typeof gapGeometry> | null = null;
+  const stripDraws = new Map<number, number>();
+  if (scale === 'walls' && groupList.length) {
+    const midStores: DepthStore[] = [];
+    for (const id of ids) {
+      const rec = held.get(id), lv = useLive ? live.get(id) : undefined;
+      if (rec) {
+        if (lv) {
+          let keep = rec.times.length;
+          while (keep > 0 && rec.times[keep - 1]! >= lv.minute) keep--;
+          if (keep === rec.times.length) midStores.push(rec);
+          else if (keep > 0) midStores.push({ step: rec.step, times: rec.times.subarray(0, keep), counts: rec.counts.subarray(0, keep), bins: rec.bins, bid: rec.bid, ask: rec.ask });
+        } else {
+          midStores.push(rec);
+        }
+      }
+      if (lv) midStores.push(lv);
+    }
+    mids = pixelMids(midStores, recordedStepMs, message.t0, message.t1, message.w);
+    geom = gapGeometry(message.p0, message.p1, message.w, message.h, mids);
+    if (geom.G > 0 && geom.n > 0) {
+      const picks = pickGapColumns(geom.gapRows, GAP_COLUMNS), S = picks.length;
+      for (let k = 0; k < S; k++) {
+        const x = picks[k]!, draws = Math.floor(((k + 1) * geom.n) / S) - Math.floor((k * geom.n) / S);
+        if (draws > 0) stripDraws.set(x, (stripDraws.get(x) ?? 0) + draws);
+      }
+    }
+  }
+  const prep = lap();
+
+  const cells = message.w * message.h;
+  const groups: RasterGroup[] = [];
+  let data: Float32Array | null = null;
+  let score: Float32Array | null = null;
+  const pairBuf = groupList.length ? new Float32Array(cells) : null;
+  const now = performance.now();
+  const auto = message.auto !== false, force = message.force === true, spanP = message.spanP ?? (message.p1 - message.p0);
+  const lit = message.lit ?? 0.01;
+  const pxMs = message.w > 0 ? (message.t1 - message.t0) / message.w : 0, rowP = message.h > 0 ? (message.p1 - message.p0) / message.h : 0;
+
+  for (const group of groupList) {
+    const gGrid = runGroup(group, message.t0, message.t1, message.p0, message.p1, message.w, message.h, false)!;
+    const v = sumPairs(gGrid, pairBuf!);
+    let gScore: Float32Array;
+    if (scale === 'apart') {
+      const q = quantiles(gGrid);
+      const b = nextBaseline(apartBaselines.get(group.kind) ?? null, q, { auto, force, spanP, now, coins: false, floor: 1 });
+      if (b) {
+        apartBaselines.set(group.kind, b);
+        groups.push({ kind: group.kind, lo: b.lo, hi: b.hi });
+        gScore = apartScores(v, b.lo, b.hi);
+      } else {
+        apartBaselines.delete(group.kind);
+        gScore = new Float32Array(cells).fill(SCORE_SENTINEL);
+      }
+    } else {
+      let gap: WallsGap | null = null;
+      if (geom && mids && stripDraws.size > 0) {
+        const sv: number[] = [], sd: number[] = [];
+        let hs = 2463534242;
+        for (const [x, draws] of stripDraws) {
+          const mid = mids[x]!;
+          if (!(mid > 0)) continue;
+          const eLo = geom.eLo[x]!, eHi = geom.eHi[x]!;
+          const hLo = eLo < message.p0 ? Math.min(GAP_MAX_ROWS, Math.ceil((message.p0 - eLo) / rowP)) : 0;
+          const hHi = eHi > message.p1 ? Math.min(GAP_MAX_ROWS, Math.ceil((eHi - message.p1) / rowP)) : 0;
+          const hTot = hLo + hHi;
+          if (!(hTot > 0)) continue;
+          const xt0 = message.t0 + x * pxMs, xt1 = message.t0 + (x + 1) * pxMs, loP0 = message.p0 - hLo * rowP;
+          const loGrid = hLo > 0 ? runGroup(group, xt0, xt1, loP0, message.p0, 1, hLo, true) : null;
+          const hiGrid = hHi > 0 ? runGroup(group, xt0, xt1, message.p1, message.p1 + hHi * rowP, 1, hHi, true) : null;
+          for (let j = 0; j < draws; j++) {
+            hs ^= hs << 13; hs ^= hs >>> 17; hs ^= hs << 5;
+            const r = (hs >>> 0) % hTot;
+            let val: number, price: number;
+            if (r < hLo) {
+              if (!loGrid) continue;
+              val = loGrid[r * 2]! + loGrid[r * 2 + 1]!;
+              price = loP0 + (r + 0.5) * rowP;
+            } else {
+              if (!hiGrid) continue;
+              const ri = r - hLo;
+              val = hiGrid[ri * 2]! + hiGrid[ri * 2 + 1]!;
+              price = message.p1 + (ri + 0.5) * rowP;
+            }
+            if (!(val > 0)) continue;
+            sv.push(val); sd.push(Math.abs(price - mid) / mid);
+          }
+        }
+        gap = { sv, sd, n: geom.n };
+      }
+      const res = wallsScores(v, message.w, message.h, { p0: message.p0, p1: message.p1 }, mids!, lit, gap);
+      gScore = res.s;
+      if (res.info) groups.push({ kind: group.kind, lo: res.info.m, hi: res.info.Hfar });
+    }
+    if (!data) { data = gGrid; score = gScore; }
+    else {
+      for (let i = 0; i < data.length; i++) data[i]! += gGrid[i]!;
+      score = mergeScores(score!, gScore, score!);
+    }
+  }
+  if (!data) { data = new Float32Array(cells * 2); score = new Float32Array(cells).fill(SCORE_SENTINEL); }
+  const coins = message.coins === true;
+  if (coins) gridInCoins(data, message.w, message.h, message.p0, message.p1);
+  const kernel = lap();
+  const blur = 0;
+  const stats = quantiles(data); const quant = lap();
+  stats.ms = { prep, kernel, blur, quant };
+  scope.postMessage({ type: 'raster', id: message.id, w: message.w, h: message.h, data, stats, busyMs: performance.now() - started, coins, scale, score: score!, groups }, [data.buffer, score!.buffer]);
 }
 
 /** Bid and ask within each of the nested bands (`radii`, ascending) of the books' own price in each pixel column, in USD and in coins, summed over venues (`depthBands`). */

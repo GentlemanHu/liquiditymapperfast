@@ -10,7 +10,7 @@ export const HEAT_STYLES: { id: HeatStyleId; label: string; title: string }[] = 
 ];
 
 /** CSS for the legend bar under the toolbar's contrast slider. */
-export function legendBackground(style: HeatStyleId, palette: Palette): string {
+export function legendBackground(style: HeatStyleId, palette: Palette, shifted = false): string {
   if (style === 'sides') return `linear-gradient(to right, ${palette.askSoft}, ${palette.ask}) top / 100% 50% no-repeat, linear-gradient(to right, ${palette.bidSoft}, ${palette.bid}) bottom / 100% 50% no-repeat`;
-  return `linear-gradient(to right, ${stopsFor(palette.dark).map(([t, c]) => `${c} ${Math.round(t * 100)}%`).join(', ')})`;
+  return `linear-gradient(to right, ${stopsFor(palette.dark, shifted).map(([t, c]) => `${c} ${Math.round(t * 100)}%`).join(', ')})`;
 }

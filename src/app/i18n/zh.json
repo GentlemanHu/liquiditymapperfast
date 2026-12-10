@@ -4163,5 +4163,13 @@
  "With Table on, the table says the bar and no card opens.": "打开“表格”时，由表格说明这根柱，不再弹出卡片。",
  "Unusual bars and groups": "异常的柱与分组",
  "A bar much larger than its lane's bars before it has an outline and a dot past its tip, and the table says how unusual it is (Highlights). A lane is judged once its whole baseline, Highlights' length of bars at that size, is recorded.": "比同一通道之前的柱大得多的柱会加上边框，并在柱端外加一个点，表格会说明它有多异常（高亮）。通道要等整条基线（按该柱长计、高亮长度那么多根柱）记录完后才开始判定。",
- "A tag after a lane's name, such as ▲ 2.4× · 24 h, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Press it to open Groups on that group.": "通道名称后的标签（例如 ▲ 2.4× · 24 小时）来自“分组”：该分组在最近 24 小时净买入（▲）或净卖出（▼）了平时的 2.4 倍，按快照之间的仓位变化计算，而不是这里绘制的市价单。点按即可在该分组上打开“分组”。"
+ "A tag after a lane's name, such as ▲ 2.4× · 24 h, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Press it to open Groups on that group.": "通道名称后的标签（例如 ▲ 2.4× · 24 小时）来自“分组”：该分组在最近 24 小时净买入（▲）或净卖出（▼）了平时的 2.4 倍，按快照之间的仓位变化计算，而不是这里绘制的市价单。点按即可在该分组上打开“分组”。",
+ "Colour scale": "颜色刻度",
+ "Classic": "经典",
+ "Spot and perps apart": "现货与永续分开",
+ "Walls": "挂单墙",
+ "Walls lit": "点亮挂单墙",
+ "Classic: one colour window over everything on screen. Spot and perps apart: spot books and perpetual books each get their own window, and each cell takes the stronger colour, so spot walls stay visible beside the much larger perpetual books. Walls: each kind on its own scale, measured against the book away from the price: orange where a wall reaches what the largest walls far from the price reach, the deep book near the price kept cool, and nothing a flat red. For the Size colours.": "经典：整个屏幕共用一个颜色窗口。现货与永续分开：现货订单簿和永续订单簿各自拥有独立窗口，每个单元格取较亮的颜色，让现货挂单墙在体量大得多的永续订单簿旁依然清晰可见。挂单墙：两类各自使用独立尺度，以远离价格的订单簿为基准：挂单墙达到远端大墙水平时转为橙色，贴近价格的厚盘保持冷色，不会截断成一片平红。适用于“大小”配色。",
+ "How many walls turn orange: the share of the book beyond 3 % of the price that reaches orange, from 0.3 % to 3 %.": "有多少挂单墙转为橙色：距价格 3 % 以外的订单簿中达到橙色的比例，从 0.3 % 到 3 %。",
+ "Colour scale (for the Size colours) offers three ways to colour the map. Classic puts one colour window over everything on screen. Spot and perps apart gives spot books and perpetual books their own windows and takes the stronger colour at each cell, so spot walls stay visible beside the much larger perpetual books. Walls measures each kind against its own book away from the price, keeping the deep book near the price cool and turning true walls orange without clipping them to flat red; Walls lit sets the share of the book beyond 3 % of the price that reaches orange (from 0.3 % to 3 %).": "颜色刻度（适用于“大小”配色）提供三种地图着色方式。经典对屏幕上的全部内容使用同一个颜色窗口。现货与永续分开为现货和永续订单簿分别设定窗口，并在每个单元格取更亮的颜色，使现货挂单墙在体量大得多的永续订单簿旁依然可见。挂单墙以各自远离价格的订单簿为尺，让贴近价格的厚盘保持冷色，把真正的挂单墙标成橙色且不截断为一片平红；点亮挂单墙设定距价格 3 % 以外的订单簿中达到橙色的比例（0.3 % 至 3 %）。"
 }

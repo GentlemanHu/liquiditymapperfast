@@ -28,12 +28,15 @@ test('the full bar\'s Heatmap deck holds its menus over the colour scale with it
 });
 
 test('the key opens a panel that offers the colour range and the smoothing as Auto or Off, written to the store', () => {
-  assert.match(toolbar, /this\.#heatKey\.onclick = \(\) => \{\s*const build = \(tools: HTMLElement, body: HTMLElement\): void => this\.#buildHeat\(tools, body\);/);
-  const panel = method('#buildHeat(tools: HTMLElement, body: HTMLElement): void {');
+  assert.match(toolbar, /this\.#heatKey\.onclick = \(\) => \{\s*const build = \(tools: HTMLElement, body: HTMLElement\): void => this\.#buildHeat\(tools, body, \(\) => this\.#heatPanel\?\.render\(build\)\);/);
+  const panel = method('#buildHeat(tools: HTMLElement, body: HTMLElement, rebuild: () => void): void {');
   assert.match(panel, /\[\['auto', t\('Auto'\)\], \['off', t\('Off'\)\]\]/);
   assert.match(panel, /selectRow\(t\('Colour range'\), COLOUR_RANGE_TIP, choices, h\.auto \? 'auto' : 'off', v => set\(\{ auto: v === 'auto' \}\)\)/);
   assert.match(panel, /selectRow\(t\('Smoothing'\), SMOOTHING_TIP, choices, h\.smooth, v => set\(\{ smooth: v === 'off' \? 'off' : 'auto' \}\)\)/);
   assert.match(panel, /\{ heat: \{ \.\.\.this\.store\.state\.heat, \.\.\.change \} \}/, 'a choice keeps the heatmap\'s other settings');
+  // The colour scale (Classic, Spot and perps apart, Walls) is a row of the same panel, and Walls lit a slider shown only under Walls.
+  assert.match(panel, /selectRow\(t\('Colour scale'\), COLOUR_SCALE_TIP, HEAT_SCALE_OPTIONS, h\.scale,/);
+  assert.match(panel, /if \(h\.scale === 'walls'\) body\.append\(\s*rangeRow\(t\('Walls lit'\), WALLS_LIT_TIP,/);
 });
 
 test('a phone\'s Settings keeps the colour range and the smoothing as rows of their own, with the same tips', () => {

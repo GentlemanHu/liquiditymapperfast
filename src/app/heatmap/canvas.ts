@@ -43,7 +43,7 @@ export class HeatCanvas implements HeatRenderer {
   readonly kind = '2d' as const;
   readonly #ctx: CanvasRenderingContext2D;
   #lut = new Uint8Array(256 * 4);
-  #grid: Float32Array | null = null; #w = 0; #h = 0; #bounds: Bounds | null = null;
+  #grid: Float32Array | null = null; #score: Float32Array | null = null; #w = 0; #h = 0; #bounds: Bounds | null = null;
   /** The grid coloured at full opacity for `#key`, as an image the size of the grid (`#pixels` its pixels); `#version` counts colourings. */
   #image: HTMLCanvasElement | null = null; #pixels: ImageData | null = null; #key = ''; #version = 0;
   /** What the canvas shows ('' not known, 'clear' nothing), so a draw that would change nothing is skipped. */
@@ -67,8 +67,8 @@ export class HeatCanvas implements HeatRenderer {
   get maxSize(): number { return 4096; }
   get coverage(): Bounds | null { return this.#bounds; }
 
-  upload(grid: Float32Array, w: number, h: number, bounds: Bounds): void {
-    this.#grid = grid; this.#w = w; this.#h = h; this.#bounds = bounds; this.#key = '';
+  upload(grid: Float32Array, w: number, h: number, bounds: Bounds, score: Float32Array | null = null): void {
+    this.#grid = grid; this.#score = score && score.length === w * h ? score : null; this.#w = w; this.#h = h; this.#bounds = bounds; this.#key = '';
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -86,7 +86,7 @@ export class HeatCanvas implements HeatRenderer {
   draw(view: Bounds, style: HeatStyle): void {
     const grid = this.#grid, b = this.#bounds, w = this.#w, h = this.#h;
     if (!grid || !b || !(w > 0) || !(h > 0)) { this.clear(); return; }
-    const key = `${style.mode}|${style.min}|${style.max}|${style.floor ?? 1}|${style.bid}|${style.bidSoft}|${style.ask}|${style.askSoft}`;
+    const key = `${style.mode}|${style.min}|${style.max}|${style.floor ?? 1}|${this.#score ? 1 : 0}|${style.shift ?? 0}|${style.bid}|${style.bidSoft}|${style.ask}|${style.askSoft}`;
     if (key !== this.#key || !this.#image) {
       if (!this.#colour(grid, w, h, { ...style, opacity: 1 })) { this.clear(); return; }
       this.#key = key; this.#version++;
@@ -118,7 +118,7 @@ export class HeatCanvas implements HeatRenderer {
     if (!ictx) return false;
     let pixels = this.#pixels;
     if (!pixels || pixels.width !== w || pixels.height !== h) pixels = this.#pixels = new ImageData(w, h);
-    cellColours(grid, w, h, style, this.#lut, new Uint32Array(pixels.data.buffer, pixels.data.byteOffset, w * h));
+    cellColours(grid, w, h, style, this.#lut, new Uint32Array(pixels.data.buffer, pixels.data.byteOffset, w * h), this.#score);
     ictx.putImageData(pixels, 0, 0);
     this.#image = image;
     return true;
@@ -204,8 +204,24 @@ function sizeBuckets(style: HeatStyle, steps: Uint32Array): { table: Uint32Array
  * window step it falls in (a step of 4,096 changes a pixel by a small part of one level), so a colouring costs a table look-up a cell
  * (2026-11-14, Node on Karl's PC: 2,600 x 1,750 cells in about 40 ms; with a logarithm a cell, 'size' took 140-166 ms).
  */
-export function cellColours(grid: Float32Array, w: number, h: number, style: HeatStyle, lut: Uint8Array, out = new Uint32Array(w * h)): Uint32Array {
+export function cellColours(grid: Float32Array, w: number, h: number, style: HeatStyle, lut: Uint8Array, out = new Uint32Array(w * h), score: Float32Array | null = null): Uint32Array {
   const size = style.mode === 'size', bids = shadeTable(style, lut, false), asks = size ? bids : shadeTable(style, lut, true), last = STEPS - 1;
+  if (size && score) {
+    const shift = style.shift ?? 0;
+    for (let row = 0; row < h; row++) {
+      let o = (h - 1 - row) * w, i = row * w;
+      for (let col = 0; col < w; col++, o++, i++) {
+        const sc = score[i]!;
+        let px = 0;
+        if (sc > -1e8) {
+          const s = sc + shift;
+          if (s > 0) { const k = s * STEPS; px = bids[k >= last ? last : k | 0]!; }
+        }
+        out[o] = px;
+      }
+    }
+    return out;
+  }
   if (size) {
     const { table, from, first, shift } = sizeBuckets(style, bids), end = table.length - 1;
     for (let row = 0; row < h; row++) {

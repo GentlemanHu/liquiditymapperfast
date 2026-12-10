@@ -1,7 +1,9 @@
 import type { HeatRenderer, HeatStyle } from '../heatmap/gl.ts';
 import { heatRenderer } from '../heatmap/canvas.ts';
 import { buildLut } from '../heatmap/lut.ts';
-import { baselineFor, colourWindow, heldInUnits, nextBaseline, type Baseline } from '../heatmap/window.ts';
+import { CONTRAST, baselineFor, clampContrast, colourWindow, heldInUnits, nextBaseline, type Baseline } from '../heatmap/window.ts';
+import type { HeatScale } from '../heatmap/scales.ts';
+import type { RasterGroup } from '../worker/raster.worker.ts';
 import { gridRowPrice, rasterFloor } from '../heatmap/coins.ts';
 import { amount, figure, inCoins, inUnits, unitFloor } from '../units.ts';
 import { isCoarse, isPhone } from '../device.ts';
@@ -920,6 +922,11 @@ export class HeatPane {
   #diamonds: { x: number; y: number; r: number; liq: Liquidation }[] = [];
   /** The raster drawn: in coins where `coins` says so (app/units.ts), with a dollar in its units (`floor`, heatmap/coins.ts `rasterFloor`). */
   #grid: { data: Float32Array; w: number; h: number; bounds: Bounds; coins: boolean; floor: number } | null = null;
+  /** Per-group legend windows in dollars returned by the last non-classic raster, and which scale produced them. */
+  #groups: RasterGroup[] | null = null;
+  #groupsScale: HeatScale = 'classic';
+  /** Key of the LUT currently installed on `gl` (`dark|shifted`), so theme or scale changes update it once. */
+  #lutKey = '';
   /** The raster as the walls are read from it (the type of `#grid`). */
   get grid(): { data: Float32Array; w: number; h: number; bounds: Bounds; coins: boolean; floor: number } | null { return this.#grid; }
   /** Where the liquidity under the pointer comes from: asked of the worker once per map cell and kept while the pointer stays in it. */
@@ -1005,7 +1012,14 @@ export class HeatPane {
     // A theme brings its frame and so its type: the column's button is fitted again at the next drawing.
     this.#liqKindFit = '';
     this.#radius = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--radius')) || 0;
-    this.gl.setLut(buildLut(this.#palette.dark)); this.invalidate();
+    this.#syncLut(); this.invalidate();
+  }
+  #syncLut(): void {
+    const heat = this.store.state.heat, shifted = heat.style === 'size' && heat.scale === 'walls';
+    const key = `${this.#palette.dark ? 1 : 0}|${shifted ? 1 : 0}`;
+    if (key === this.#lutKey) return;
+    this.#lutKey = key;
+    this.gl.setLut(buildLut(this.#palette.dark, shifted));
   }
 
   /** Executions per candle for the bar-stats strip (loaded only while the footprint is on). */
@@ -1028,10 +1042,20 @@ export class HeatPane {
   }
 
   /**
-   * The window currently mapped onto the colour ramp: the percentile baseline shifted by the contrast slider, in the page's units (app/units.ts),
-   * which `coins` says (the legend writes it so). Until there is a baseline, a placeholder in the page's units.
+   * The window currently mapped onto the colour ramp: under Classic (or Sides), the percentile baseline shifted by the contrast slider;
+   * under Spot and perps apart or Walls, the spot group's window when spot is drawn else the perp group's, in the page's units (app/units.ts).
    */
-  get window(): { lo: number; hi: number; coins: boolean } { return this.#windowIn(inCoins()); }
+  get window(): { lo: number; hi: number; coins: boolean } {
+    const coins = inCoins(), { heat } = this.store.state;
+    if (heat.style === 'size' && heat.scale !== 'classic' && this.#groups?.length && this.#groupsScale === heat.scale) {
+      const g = this.#groups.find(item => item.kind === 'spot') ?? this.#groups[0]!;
+      const base = this.#groupsScale === 'apart' ? colourWindow(g, heat.contrast, 1) : { lo: g.lo, hi: g.hi };
+      const mid = (this.view.p0 + this.view.p1) / 2;
+      if (coins && mid > 0) return { lo: base.lo / mid, hi: base.hi / mid, coins: true };
+      return { lo: base.lo, hi: base.hi, coins: false };
+    }
+    return this.#windowIn(coins);
+  }
 
   /**
    * The baseline in the page's units: the one held, put into them (`baselineInUnits`, at the view's middle price, its timers kept) the first
@@ -1355,7 +1379,9 @@ export class HeatPane {
     // The grid drawn is in the page's units from now on: the window it had in the units left goes.
     this.#outgoing = null;
     this.#grid = { data: result.data, w: result.w, h: result.h, bounds: result.bounds, coins: result.coins, floor };
-    this.gl.upload(result.data, result.w, result.h, result.bounds);
+    this.#groups = result.groups ?? null;
+    this.#groupsScale = result.scale ?? 'classic';
+    this.gl.upload(result.data, result.w, result.h, result.bounds, result.score ?? null);
     this.#wasLoaded = true;
     this.onStats(); this.invalidate();
   }
@@ -1372,10 +1398,13 @@ export class HeatPane {
     const v = this.view;
     if (!(v.t1 > v.t0)) return;
     const ids = this.#enabledIds();
-    const smooth = this.store.state.heat.smooth !== 'off', coins = inCoins();
+    const state = this.store.state, { heat } = state;
+    const smooth = heat.smooth !== 'off', coins = inCoins();
+    const scale: HeatScale = heat.style === 'size' ? heat.scale : 'classic';
     // The units (app/units.ts) are in the raster's key, not the colour window's: a switch asks for the raster again in the new units, and the
-    // window held is put into them (`#baselineNow`), so the colours stay where they were.
-    const view = `${ids.join(',')}|${this.plotW}x${this.plotH}|${smooth ? 's' : 'r'}`, key = `${view}|${coins ? 'coins' : 'usd'}`;
+    // window held is put into them (`#baselineNow`), so the colours stay where they were. Scale goes in `view` so a new scale takes new windows.
+    const view = `${ids.join(',')}|${this.plotW}x${this.plotH}|${smooth ? 's' : 'r'}|${scale}`;
+    const key = `${view}|${coins ? 'coins' : 'usd'}${scale === 'walls' ? `|${heat.lit}` : ''}`;
     const cov = this.gl.coverage;
     const outside = !cov || v.t0 < cov.t0 || v.t1 > cov.t1 || v.p0 < cov.p0 || v.p1 > cov.p1
       || (v.t1 - v.t0) / (cov.t1 - cov.t0) < 0.55 || (v.p1 - v.p0) / (cov.p1 - cov.p0) < 0.55;
@@ -1383,7 +1412,7 @@ export class HeatPane {
     // worker seven eighths of its time: there the live minute is a pixel or two at the edge, and a whole raster every 1.5-2 s of 0.5-0.7 s
     // kept a third of a core busy for it (Research_Findings.md). New columns, a pan or a zoom are drawn at once whatever this says.
     const stale = this.#rasteredVersion !== this.#dataVersion || this.#rasteredKey !== key || performance.now() - this.#lastRasterAt > Math.max(1_500, 8 * this.hub.busyMs);
-    // A new view of other venues or another size takes a new colour window; a pan, a zoom or a switch of the units only asks for a new raster.
+    // A new view of other venues, scale or size takes a new colour window; a pan, a zoom or a switch of the units only asks for a new raster.
     if (this.#baselineKey !== view) { this.#baselineKey = view; this.#forceBaseline = true; }
     void this.hub.loadColumns(v, this.plotW).catch(error => console.error('column load failed', error));
     if (!ids.length || (!outside && !stale)) return;
@@ -1391,14 +1420,18 @@ export class HeatPane {
     const bounds: Bounds = { t0: v.t0 - spanT * 0.2, t1: v.t1 + spanT * 0.2, p0: v.p0 - spanP * 0.2, p1: v.p1 + spanP * 0.2 };
     const cap = Math.min(2600, this.gl.maxSize);
     const w = Math.min(cap, Math.round(this.plotW * 1.4)), h = Math.min(cap, Math.round(this.plotH * 1.4));
-    if (this.hub.raster(ids, bounds, w, h, smooth, coins)) { this.#rasteredVersion = this.#dataVersion; this.#rasteredKey = key; this.#lastRasterAt = performance.now(); }
+    const spot = scale === 'classic' ? undefined : ids.filter(id => kindOf(state.markets, id) === 'spot');
+    if (this.hub.raster({ enabled: ids, bounds, w, h, smooth, coins, scale, lit: heat.lit / 100, spot, auto: heat.auto, force: this.#forceBaseline, spanP })) {
+      this.#rasteredVersion = this.#dataVersion; this.#rasteredKey = key; this.#lastRasterAt = performance.now();
+    }
   }
 
   #style(): HeatStyle {
     // The window in the units of the grid drawn: the page's, or for a moment after a switch those it was made in.
     const p = this.#palette, { heat } = this.store.state, w = this.#windowIn(this.#grid?.coins ?? inCoins());
     const opacity = heat.style === 'size' ? this.#lodFrame.heatmapOpacity : (p.dark ? 0.95 : 1) * this.#lodFrame.heatmapOpacity;
-    return { bid: rgb(p.bid), bidSoft: rgb(p.bidSoft), ask: rgb(p.ask), askSoft: rgb(p.askSoft), min: w.lo, max: w.hi, mode: heat.style, opacity, floor: this.#grid?.floor ?? 1 };
+    const shift = 0.75 * (clampContrast(heat.contrast) - CONTRAST.neutral) / CONTRAST.neutral;
+    return { bid: rgb(p.bid), bidSoft: rgb(p.bidSoft), ask: rgb(p.ask), askSoft: rgb(p.askSoft), min: w.lo, max: w.hi, mode: heat.style, opacity, floor: this.#grid?.floor ?? 1, shift };
   }
 
   /**
@@ -1518,6 +1551,7 @@ export class HeatPane {
     if (marked || (column && state.absorption.mode === 'auto')) { const { ids, thresholds } = this.#absorptionContext(state); this.hub.ensureAbsorption(ids, ids.map(id => thresholds.get(id) ?? null), this.view, state.absorption.sdMinutes, !marked); }
     this.#stepFootprint(state);
     // Under a dominant footprint the heatmap is gone altogether, so there is nothing to draw.
+    this.#syncLut();
     if (state.layer === 'liquidity' && this.#lodFrame.heatmapOpacity > 0.003) this.gl.draw(this.view, this.#style()); else this.gl.clear();
     this.#drawDust();
     this.#paintOverlay(state);
