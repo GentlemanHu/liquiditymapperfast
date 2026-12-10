@@ -100,11 +100,11 @@ function answered(sets: readonly { id: string; step: number }[], ids: readonly s
   return ids.map(id => byId.get(id) ?? { id, step: 0 });
 }
 
-/** Parameters for a heatmap raster request (`Hub.raster`). */
-export interface RasterRequest {
-  enabled: string[]; bounds: Bounds; w: number; h: number; smooth: boolean; coins?: boolean;
-  scale?: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number;
-}
+/**
+ * The colour scale's part of a raster request (`Hub.raster`; heatmap/scales.ts): `lit` a fraction, `spot` the spot markets among those
+ * enabled, `auto` / `force` / `spanP` what the page's own window would follow (`nextBaseline`). Left out, the raster is Classic.
+ */
+export interface RasterScale { scale: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number }
 /** `coins`: the grid and its percentiles are in coins (app/units.ts), as the request asked; else in dollars. */
 export interface RasterResult { id: number; w: number; h: number; data: Float32Array; stats: RasterStats; bounds: Bounds; coins: boolean; scale?: HeatScale; score?: Float32Array | null; groups?: RasterGroup[] }
 
@@ -2097,15 +2097,15 @@ export class Hub {
   /** New minutes may have been recorded: the next `loadColumns` asks again for the windows that could have changed. */
   invalidateColumns(): void { this.#columnsStale = true; }
 
-  /** Ask the worker for a grid covering `req.bounds`, in coins with `req.coins` (app/units.ts). Returns false when too many requests are already running. */
-  raster(req: RasterRequest): boolean {
+  /**
+   * Ask the worker for a grid covering `bounds`, in coins with `coins` (app/units.ts), coloured by `scale` (Classic without). Returns false
+   * when too many requests are already running.
+   */
+  raster(enabled: string[], bounds: Bounds, w: number, h: number, smooth: boolean, coins = false, scale?: RasterScale): boolean {
     if (this.#inflight.size >= 1) return false;
     const id = ++this.#rasterId;
-    this.#inflight.set(id, { ...req.bounds });
-    this.#post({
-      type: 'raster', id, enabled: req.enabled, ...req.bounds, w: req.w, h: req.h, smooth: req.smooth,
-      coins: req.coins === true, scale: req.scale ?? 'classic', lit: req.lit, spot: req.spot, auto: req.auto, force: req.force, spanP: req.spanP,
-    });
+    this.#inflight.set(id, { ...bounds });
+    this.#post({ type: 'raster', id, enabled, ...bounds, w, h, smooth, coins, ...(scale ?? { scale: 'classic' }) });
     return true;
   }
 }
