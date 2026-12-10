@@ -268,8 +268,8 @@ export class SizeHistoryPane extends TimePane {
     const card = hoverIdx >= 0 && hoverRow >= 0 && this.pointer ? this.#cardFor(model, hoverRow, hoverIdx, times, tfMs, now, live, perps, state, oiHeld?.coins, coins) : null;
     this.#lines = card;
     // Every row at the candle read (the pointer's, else the newest in view), the row pointed at lit, and under them what its card says that its row
-    // does not (how unusual it is, its baseline, how the size rows stand together): a table that holds all of it takes the card's place, as on every
-    // pane with one; beside a table that cannot, the card stays.
+    // does not (how unusual it is, its baseline, how the size rows stand together): a table drawn, complete or not, takes the card's place, as on every
+    // pane with one.
     if (state.sizesTable) {
       const read = hoverIdx >= 0 ? hoverIdx : last, room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hv };
       const foot = `${!hv && read === times.length - 1 ? `${t('newest')} ${clock(times[read]!)}` : clock(times[read]!, true)} ${coins ? unitName() : 'USD'}`;

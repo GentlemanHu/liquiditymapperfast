@@ -18,7 +18,7 @@ import { oiVenuesAt, sumOi, type OiPart } from '../src/app/oi-change.ts';
 import type { OiBar } from '../src/app/store.ts';
 import type { LsSeries } from '../src/shared/long-short.ts';
 import { readSettings } from '../src/app/store.ts';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 /** Every character five pixels wide. */
 const measure = (text: string): number => text.length * 5;
@@ -1200,9 +1200,16 @@ test('OI table stays drawn across the historical estimate seam and no table pane
   assert.ok(seamBranch.includes('oiEstimateTableRows('), 'OI seam branch uses oiEstimateTableRows');
   assert.ok(seamBranch.includes('this.#lines = null'), 'OI seam branch clears hover card when table is drawn');
 
-  for (const file of ['src/app/panes/lower-panes.ts', 'src/app/panes/delta-pane.ts', 'src/app/panes/funding-pane.ts', 'src/app/panes/ls-pane.ts', 'src/app/panes/size-history-pane.ts']) {
+  // With Table on no pane opens its card beside its table, complete or not (Karl, 2026-12-10: "if table is activated, then there shouldn't be no
+  // pop-up"): every pane file that draws a table, found by its call so a new one is held too, and no form of reading `complete` (`?.complete`,
+  // `!at.complete`, `placed.complete`) decides its card.
+  const panes = readdirSync('src/app/panes').filter(f => f.endsWith('.ts')).map(f => `src/app/panes/${f}`).filter(f => readFileSync(f, 'utf8').includes('#table.draw('));
+  for (const file of ['src/app/panes/lower-panes.ts', 'src/app/panes/delta-pane.ts', 'src/app/panes/funding-pane.ts', 'src/app/panes/ls-pane.ts', 'src/app/panes/size-history-pane.ts', 'src/app/panes/positions-pane.ts']) {
+    assert.ok(panes.includes(file), `${file} draws a table`);
+  }
+  for (const file of panes) {
     const src = readFileSync(file, 'utf8');
-    assert.ok(!src.includes('?.complete'), `${file}: hide floating card whenever the table is drawn, not only on ?.complete`);
+    assert.doesNotMatch(src, /\.complete\b/, `${file}: hide floating card whenever the table is drawn, not only beside a complete one`);
   }
 });
 

@@ -662,8 +662,8 @@ export class LsPane extends TimePane {
     let time = state.hover ? state.hover.t : Math.min(now, v.t1);
     if (time > newest && Number.isFinite(newest) && shown.every(s => !lsAt(s.points, time, s.periodMs)) && hl.every(line => !hlAt(line, time))) { time = newest; if (state.hover && this.pointer) this.cursorT = newest; }
     const hover = state.hover;
-    // The readings in the table's rows, and under them the card's lines (why a venue has none, who each line counts): a table that holds all of it takes
-    // the card's place, as on every pane with one; beside one that cannot, the card stays.
+    // The readings in the table's rows, and under them the card's lines (why a venue has none, who each line counts): a table drawn, complete or not,
+    // takes the card's place, as on every pane with one.
     const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover }, card = [...lsCardLines(series, time, state.timeframe), ...hlCardLines(hl, time, state.lsHlUnit, state.lsHl), ...hlMissing];
     // One series: a row that repeats the header; no table, and the popup stays. Hyperliquid's lines alone: the head names it, the rows the groups.
     const alone = !series.length && hl.length > 0;

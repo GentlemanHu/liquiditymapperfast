@@ -456,8 +456,8 @@ export class FundingPane extends TimePane {
     ctx.restore();
     labels();
     if (hover && this.pointer && hover.t > at) this.cursorT = at;
-    // The table says all the card does in its rows (a venue each and the median): a complete one takes the card's place, as on every pane with one;
-    // beside one that lost a column, the card stays. The left tag stays unless the table is on a plate there.
+    // The table says all the card does in its rows (a venue each and the median): drawn, complete or not, it takes the card's place, as on every pane
+    // with one. The left tag stays unless the table is on a plate there.
     const card = fundingAllCardLines({ time: at, median: medianNow, need, venues: shown.map(s => { const r = fundingIn(s.rows, s.forming, at, now); return { id: s.id, name: venueLabel(s.id), per8h: r?.per8h ?? null, forming: r?.forming ?? false }; }) });
     const placed = state.fundingTable ? this.#drawTable(null, null, tf, at, now, !!hover, { views, venues, median: medianNow }, tableLines(card)) : null;
     this.leftTag = !(placed?.plate && placed.left < 64);
@@ -622,8 +622,7 @@ export class FundingPane extends TimePane {
     if (hover && this.pointer && hover.t > at) this.cursorT = at;
     const hourOpens = opens.find(h => h.t <= at && at < h.t + HOUR) ?? null;
     // Every venue in the table, and under the rows what the card says of this venue that its row does not (when it settles, who opened), under its
-    // name: a table that holds all of it takes the card's place, as on every pane with one; beside one that cannot, the card stays. The left tag stays
-    // unless the table is on a plate there.
+    // name: a table drawn, complete or not, takes the card's place, as on every pane with one. The left tag stays unless the table is on a plate there.
     const card = fundingCardLines({ time: at, venue: name, row: shownRow, forming: isForming, premium: premiumAt, opens: hourOpens, coin: coin.coin, continuous: continuousFunding(venue), band: hasPremium(venue) });
     const placed = state.fundingTable ? this.#drawTable(venue, data, tf, at, now, !!hover, undefined, headed(name, tableLines(card))) : null;
     this.leftTag = !(placed?.plate && placed.left < 64);
