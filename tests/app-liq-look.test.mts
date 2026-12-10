@@ -37,6 +37,19 @@ test('Find gaps tints every row that holds anything; Balanced leaves the smalles
   assert.ok(takeSample(true).takes < takeSample(false).takes, 'the same scale squeezes the take profits, their own stretches them');
 });
 
+test('Find gaps reads each row against the median row, so a zoom changes no strength and small rows stay apart', () => {
+  // A zoomed-in view: $10 rows, none near $1M (the anchor that put three in four of such rows within 0.03 of 0.08).
+  const rows = Array.from({ length: 200 }, (_, i) => 2e4 * 1.03 ** i), top = 8e6, heat = gapsHeat(rows, top);
+  for (const k of [0.1, 7, 50]) {
+    const scaled = gapsHeat(rows.map(v => v * k), top * k);
+    for (const v of [rows[0]!, rows[50]!, rows[150]!, top]) assert.ok(Math.abs(scaled(v * k) - heat(v)) < 1e-12, `the same strength with every row ×${k}`);
+  }
+  const s = rows.map(heat).sort((a, b) => a - b), med = s[s.length >> 1]!;
+  assert.ok(s.filter(x => Math.abs(x - med) <= 0.03).length / s.length < 0.5, 'fewer than half the rows look alike');
+  assert.ok(med > 0.2 && heat(rows[0]!) >= 0.08 && Math.abs(heat(top) - 0.82) < 1e-9, 'the median row well above the floor, the largest at 0.82');
+  assert.equal(gapsHeat([], 5e6)(5e6), 0.82, 'no rows in view: the largest near the view still full');
+});
+
 test('the choices are saved in the levels\' setting, absent for the defaults, and read back', () => {
   assert.deepEqual(lookChange('bars', true), { barLength: 'fit' });
   assert.deepEqual(lookChange('lanes', true), { laneShading: 'gaps' });

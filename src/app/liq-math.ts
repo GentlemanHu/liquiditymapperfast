@@ -54,15 +54,20 @@ export function laneHeat(values: readonly number[], top: number): (usd: number) 
 }
 
 /**
- * The lanes' shading under Find gaps (the Levels control's Scales; Astra's rule): every row holding anything at least 0.08 strong, rising by
- * the logarithm from $1M to 0.82 at `top` (the largest row of the view and half a view either side, never under the largest in view), so a
- * blank row is an empty one. Nothing at zero.
+ * The lanes' shading under Find gaps (the Levels control's Scales): every row holding anything at least 0.08 strong, rising by the logarithm
+ * against the median row (`values`, as `laneHeat` reads them) to 0.82 at `top` (the largest row of the view and half a view either side, never
+ * under the largest in view), so a blank row is an empty one. Nothing at zero. Against Balanced: no power bend and no $10K cut, so the middle
+ * rows are stronger and every one shows. Measured against the median row because a row's dollars follow the zoom: a rule from a fixed $1M
+ * (as first built, judged only at ±20 %, where the median row is near $1M) put a ±2.5 % view's rows (a median of $111K) within 0.03
+ * of 0.08 for three in four of them, an even tint where the stripes could not be told apart (Karl, 2026-12-09). Now a zoom that scales every
+ * row alike changes no strength.
  */
 export function gapsHeat(values: readonly number[], top: number): (usd: number) => number {
-  const max = Math.max(top, 0, ...values.filter(v => v > 0));
+  const sorted = values.filter(v => v > 0).sort((a, b) => a - b);
+  const max = Math.max(top, 0, sorted.length ? sorted[sorted.length - 1]! : 0);
   if (!(max > 0)) return () => 0;
-  const den = Math.log1p(max / 1e6);
-  return usd => usd <= 0 ? 0 : Math.min(0.9, 0.08 + 0.74 * (den > 0 ? Math.min(1, Math.log1p(usd / 1e6) / den) : 1));
+  const med = sorted.length ? sorted[sorted.length >> 1]! : max, den = Math.log1p(max / med);
+  return usd => usd <= 0 ? 0 : Math.min(0.9, 0.08 + 0.74 * (den > 0 ? Math.min(1, Math.log1p(usd / med) / den) : 1));
 }
 
 /** The lanes' shading chosen (`LiqLevelSettings.laneShading`): balanced (`laneHeat`) or Find gaps (`gapsHeat`). */
