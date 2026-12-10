@@ -454,8 +454,8 @@ export class Toolbar {
   onPreviewChartType: (id: ChartChoice | null) => void = () => {};
   /** Hovering or focusing a row of a Colour scale list previews that scale on the map (`null` puts the kept one back). */
   onPreviewHeatScale: (scale: HeatScale | null) => void = () => {};
-  /** The desktop Heatmap panel opened, or the pointer/focus reached a Colour scale list: warm uncached scales ahead of hover. */
-  onWarmHeatScales: () => void = () => {};
+  /** The desktop Heatmap panel opened (`hold`: kept warm until it closes), or the pointer/focus reached a Colour scale list: warm uncached scales ahead of hover. */
+  onWarmHeatScales: (hold?: boolean) => void = () => {};
   /** The Heatmap panel (or tablet Settings sheet) closed: end any preview and free non-drawn cached scales. */
   onHeatPanelClose: () => void = () => {};
   /** Colour scale currently drawn on the map (follows hover preview once swapped in, so the legend ramp stays in sync). */
@@ -620,7 +620,7 @@ export class Toolbar {
     this.#heatKey.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildHeat(tools, body, () => this.#heatPanel?.render(build));
       this.#heatPanel = this.#track(togglePanel(this.#heatKey, { title: t('Heatmap'), width: 380, align: 'left', onClose: () => { this.#heatPanel = null; this.onHeatPanelClose(); } }, build), build);
-      if (this.#heatPanel) this.onWarmHeatScales();
+      if (this.#heatPanel) this.onWarmHeatScales(true);
     };
     this.#settingsKeys.traded.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => buildTradedPanel(this.store, tools, body, () => this.#tradedPanel?.render(build), () => gridStepFor(this.store.state.mark.price > 0 ? this.store.state.mark.price : 1), { browser: this.sourceKind === 'browser', candles: this.profileHistory, room: () => this.profileRoom?.() ?? null, anchored: () => this.anchoredWindow?.() ?? null, updateNow: () => this.updateAnchored?.(), anchorStart: a => this.profileAnchorStart?.(a) ?? { state: 'coming' }, anchorBar: at => this.profileAnchorBar?.(at) ?? 5 * 60_000 });

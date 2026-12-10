@@ -671,7 +671,7 @@ async function main(): Promise<void> {
   toolbar.setDrawButton(drawBar.button);
   toolbar.onPreviewChartType = id => { heat.previewChartType = id; heat.invalidate(); };
   toolbar.onPreviewHeatScale = scale => heat.previewScale(scale);
-  toolbar.onWarmHeatScales = () => heat.warmScales();
+  toolbar.onWarmHeatScales = hold => heat.warmScales(hold);
   toolbar.onHeatPanelClose = () => heat.heatPanelClosed();
   hub.onPrints = fresh => { if (replaying()) return; sounds.feed(fresh); cvd.flash(fresh); };
   hub.onPrintsChanged = () => { heat.invalidate(); range.refreshHeld(); };

@@ -967,8 +967,10 @@ export class HeatPane {
   readonly #scaleCache = new Map<HeatScale, ScaleCacheEntry>();
   /** True while background warming of uncached scales is active (Heatmap panel open or scale select hovered/focused). */
   #scaleWarming = false;
-  /** Frees non-drawn cached scales after a minute without a preview or warm trigger. */
+  /** Frees non-drawn cached scales after a minute without a preview or warm trigger, unless the Heatmap panel holds them. */
   #scaleIdleTimer = 0;
+  /** True while the Heatmap panel is open: its scales stay warm however long it is read before a row is pointed at. */
+  #scaleHeld = false;
   /** Key of the LUT currently installed on `gl` (`dark|shifted`), so theme or scale changes update it once. */
   #lutKey = '';
   /** The raster as the walls are read from it (the type of `#grid`). */
@@ -1433,6 +1435,8 @@ export class HeatPane {
 
   #resetScaleIdleTimer(): void {
     if (this.#scaleIdleTimer) window.clearTimeout(this.#scaleIdleTimer);
+    this.#scaleIdleTimer = 0;
+    if (this.#scaleHeld) return;
     this.#scaleIdleTimer = window.setTimeout(() => {
       this.#scaleIdleTimer = 0;
       if (this.#previewScale !== null) { this.#resetScaleIdleTimer(); return; }
@@ -1587,10 +1591,15 @@ export class HeatPane {
     }
   }
 
-  /** Warm uncached colour scales for the current view in the background (desktop Heatmap panel open or scale select hovered/focused). */
-  warmScales(): void {
+  /**
+   * Warm uncached colour scales for the current view in the background (desktop Heatmap panel open or scale select hovered/focused).
+   * `hold`: the Heatmap panel opened, so what is warmed stays until it closes (`heatPanelClosed`); a list pointed at outside it is let go
+   * a minute after its last use.
+   */
+  warmScales(hold = false): void {
     const state = this.store.state;
     if (isPhone() || state.heat.style !== 'size') return;
+    if (hold) this.#scaleHeld = true;
     this.#scaleWarming = true;
     this.#resetScaleIdleTimer();
     this.#stepWarm();
@@ -1598,6 +1607,7 @@ export class HeatPane {
 
   /** Heatmap panel (or tablet Settings sheet) closed: end any preview, stop warming and free non-drawn cached scales. */
   heatPanelClosed(): void {
+    this.#scaleHeld = false;
     this.#scaleWarming = false;
     if (this.#scaleIdleTimer) { window.clearTimeout(this.#scaleIdleTimer); this.#scaleIdleTimer = 0; }
     if (this.#previewScale !== null) this.previewScale(null);
