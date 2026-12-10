@@ -17,7 +17,7 @@ export const GAP_COLUMNS = 48;
 export const GAP_MAX_ROWS = 65_536;
 
 export function readHeatScale(raw: unknown): HeatScale {
-  return raw === 'apart' || raw === 'walls' || raw === 'classic' ? raw : 'classic';
+  return raw === 'apart' || raw === 'walls' || raw === 'classic' ? raw : 'apart';
 }
 
 export function readHeatLit(raw: unknown): number {

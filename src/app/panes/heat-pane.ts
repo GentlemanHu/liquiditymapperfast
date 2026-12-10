@@ -3,13 +3,14 @@ import { heatRenderer } from '../heatmap/canvas.ts';
 import { buildLut } from '../heatmap/lut.ts';
 import { CONTRAST, baselineFor, clampContrast, colourWindow, heldInUnits, nextBaseline, type Baseline } from '../heatmap/window.ts';
 import type { HeatScale } from '../heatmap/scales.ts';
-import type { RasterGroup } from '../worker/raster.worker.ts';
+import { PREVIEW_CACHE_IDLE_MS, boundsCover, cachedForView, keepOnlyScale, nextScaleToWarm, pruneScaleCache, routeRasterAnswer, scaleViewKey, type CachedScaleMeta, type RasterPurpose } from '../heatmap/scale-preview.ts';
+import type { RasterGroup, RasterStats } from '../worker/raster.worker.ts';
 import { gridRowPrice, rasterFloor } from '../heatmap/coins.ts';
 import { amount, figure, inCoins, inUnits, unitFloor } from '../units.ts';
 import { isCoarse, isPhone } from '../device.ts';
 import { levelsHistoryShown } from '../depth-copies.ts';
 import { dimOutside, mirrorFrame, mirrorStats, paintBand, paintMirrorBox, percentText, type MirrorLine, type MirrorStats } from '../mirror.ts';
-import { PROFILE_CANDLES_BACK_MS, TIMEFRAMES, askedSpan, valueAreaKey, windowProfileKey, type Hub, type RasterResult } from '../hub.ts';
+import { PROFILE_CANDLES_BACK_MS, TIMEFRAMES, askedSpan, valueAreaKey, windowProfileKey, type Hub, type RasterResult, type RasterScale } from '../hub.ts';
 import { ensureDeltaFlow } from '../delta/flows.ts';
 import { StripHighlightMemo, coarseCandles, joinRows, paintVolumeStrip, stripBars, stripHistoryFrom, stripLines, stripNamesTop, stripTimeframe, withEarlier, type StripBar } from '../measures/volume-strip.ts';
 import { StripOrderCache, WHOLE_RANGE_STEP, stripOrdersOf } from '../measures/strip-orders.ts';
@@ -429,6 +430,37 @@ interface VolumeAnalysis { candles: AppState['candles']; key: string; found: Ano
 /** The main chart: GL heatmap texture, candles, volume, axes, price profile and crosshair. */
 /** What the volume strip drew last: its bars, the recorded rows, the markets they add up, and what its box needs. */
 interface StripState { bars: StripBar[]; rows: TimeRows | null; ids: string[]; tf: number; top: number; market: string; tfName: string; reports: boolean; total: number }
+
+/** Cached raster for one colour scale of the current view, used for instant hover preview swaps. */
+interface ScaleCacheEntry extends CachedScaleMeta {
+  readonly madeAt: number;
+  readonly data: Float32Array;
+  readonly score: Float32Array | null;
+  readonly groups: RasterGroup[] | null;
+  readonly stats: RasterStats;
+  readonly w: number;
+  readonly h: number;
+  readonly coins: boolean;
+  readonly floor: number;
+  readonly baseline: Baseline | null;
+}
+
+/** Snapshot of the committed heatmap state captured when a colour-scale preview starts, restored if the list closes without choosing. */
+interface ScalePreviewSnapshot {
+  readonly scale: HeatScale;
+  readonly grid: { data: Float32Array; w: number; h: number; bounds: Bounds; coins: boolean; floor: number } | null;
+  readonly score: Float32Array | null;
+  readonly groups: RasterGroup[] | null;
+  readonly groupsScale: HeatScale;
+  readonly stats: RasterStats;
+  readonly baseline: Baseline | null;
+  readonly baselineKey: string;
+  readonly forceBaseline: boolean;
+  readonly outgoing: Baseline | null;
+  readonly rasteredKey: string;
+  readonly rasteredVersion: number;
+  readonly lastRasterAt: number;
+}
 
 export class HeatPane {
   readonly root = document.createElement('section');
@@ -922,9 +954,21 @@ export class HeatPane {
   #diamonds: { x: number; y: number; r: number; liq: Liquidation }[] = [];
   /** The raster drawn: in coins where `coins` says so (app/units.ts), with a dollar in its units (`floor`, heatmap/coins.ts `rasterFloor`). */
   #grid: { data: Float32Array; w: number; h: number; bounds: Bounds; coins: boolean; floor: number } | null = null;
+  /** Precomputed ramp score of `#grid` (null for Classic), kept alongside `#grid` for preview snapshot/restore and 2D swaps. */
+  #score: Float32Array | null = null;
   /** Per-group legend windows in dollars returned by the last non-classic raster, and which scale produced them. */
   #groups: RasterGroup[] | null = null;
   #groupsScale: HeatScale = 'classic';
+  /** A row of the Colour scale list pointed at (or focused with the keyboard), drawn without writing to the store; null at rest. */
+  #previewScale: HeatScale | null = null;
+  /** Committed state saved when a colour-scale preview begins, put back on `previewScale(null)` and dropped on commit. */
+  #previewSnapshot: ScalePreviewSnapshot | null = null;
+  /** Latest raster per scale for the current view (at most three entries) for instant hover swaps. */
+  readonly #scaleCache = new Map<HeatScale, ScaleCacheEntry>();
+  /** True while background warming of uncached scales is active (Heatmap panel open or scale select hovered/focused). */
+  #scaleWarming = false;
+  /** Frees non-drawn cached scales after a minute without a preview or warm trigger. */
+  #scaleIdleTimer = 0;
   /** Key of the LUT currently installed on `gl` (`dark|shifted`), so theme or scale changes update it once. */
   #lutKey = '';
   /** The raster as the walls are read from it (the type of `#grid`). */
@@ -1014,8 +1058,16 @@ export class HeatPane {
     this.#radius = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--radius')) || 0;
     this.#syncLut(); this.invalidate();
   }
+  /** The colour scale we want drawn right now (preview if active, else committed; Classic under Sides). */
+  #targetScale(state: AppState): HeatScale { return state.heat.style === 'size' ? (this.#previewScale ?? state.heat.scale) : 'classic'; }
+  /** The colour scale currently drawn on the map (matches `#grid` once loaded so LUT, legend and pixels switch together). */
+  get drawnScale(): HeatScale {
+    const state = this.store.state;
+    if (state.heat.style !== 'size') return 'classic';
+    return this.#grid ? this.#groupsScale : this.#targetScale(state);
+  }
   #syncLut(): void {
-    const heat = this.store.state.heat, shifted = heat.style === 'size' && heat.scale === 'walls';
+    const heat = this.store.state.heat, shifted = heat.style === 'size' && this.drawnScale === 'walls';
     const key = `${this.#palette.dark ? 1 : 0}|${shifted ? 1 : 0}`;
     if (key === this.#lutKey) return;
     this.#lutKey = key;
@@ -1047,7 +1099,7 @@ export class HeatPane {
    */
   get window(): { lo: number; hi: number; coins: boolean } {
     const coins = inCoins(), { heat } = this.store.state;
-    if (heat.style === 'size' && heat.scale !== 'classic' && this.#groups?.length && this.#groupsScale === heat.scale) {
+    if (heat.style === 'size' && this.#groups?.length && this.#groupsScale !== 'classic') {
       const g = this.#groups.find(item => item.kind === 'spot') ?? this.#groups[0]!;
       const base = this.#groupsScale === 'apart' ? colourWindow(g, heat.contrast, 1) : { lo: g.lo, hi: g.hi };
       const mid = (this.view.p0 + this.view.p1) / 2;
@@ -1085,9 +1137,9 @@ export class HeatPane {
   }
 
   /** The colour window after a raster in coins (`coins`) or dollars, with a dollar in its units `floor` (heatmap/coins.ts). */
-  #updateBaseline(coins: boolean, floor: number): void {
-    if (!(this.stats.p96 > 0)) return;
-    this.#baseline = nextBaseline(this.#baselineNow(), this.stats, { auto: this.store.state.heat.auto, force: this.#forceBaseline, spanP: this.view.p1 - this.view.p0, now: performance.now(), coins, floor });
+  #updateBaseline(coins: boolean, floor: number, stats: { p15: number; p96: number } = this.stats, now = performance.now()): void {
+    if (!(stats.p96 > 0)) return;
+    this.#baseline = nextBaseline(this.#baselineNow(), stats, { auto: this.store.state.heat.auto, force: this.#forceBaseline, spanP: this.view.p1 - this.view.p0, now, coins, floor });
     this.#forceBaseline = false;
   }
   invalidate(): void { this.#dirty = true; this.#schedule(); }
@@ -1369,21 +1421,312 @@ export class HeatPane {
     this.#settleAfterZoom(); this.#rasteredKey = ''; this.onView(); this.invalidate();
   }
 
-  #onRaster(result: RasterResult): void {
-    // An answer in the units the page has just stopped writing (app/units.ts: switched while it was being made) is let go before it touches
-    // the colour window, which was put into the new units at the switch; the next frame asks again (the raster's key holds the units).
-    if (result.coins !== inCoins()) { this.invalidate(); return; }
-    this.stats = result.stats;
-    const floor = rasterFloor(result.coins, result.bounds.p0, result.bounds.p1);
-    this.#updateBaseline(result.coins, floor);
-    // The grid drawn is in the page's units from now on: the window it had in the units left goes.
+  #currentScaleViewKey(state: AppState, ids: readonly string[]): string {
+    return scaleViewKey({ ids, plotW: this.plotW, plotH: this.plotH, smooth: state.heat.smooth !== 'off', coins: inCoins(), lit: state.heat.lit });
+  }
+  #viewTag(ids: readonly string[], smooth: boolean, scale: HeatScale): string {
+    return `${ids.join(',')}|${this.plotW}x${this.plotH}|${smooth ? 's' : 'r'}|${scale}`;
+  }
+  #rasterKeyFor(ids: readonly string[], smooth: boolean, scale: HeatScale, coins: boolean, lit: number): string {
+    return `${this.#viewTag(ids, smooth, scale)}|${coins ? 'coins' : 'usd'}${scale === 'walls' ? `|${lit}` : ''}`;
+  }
+
+  #resetScaleIdleTimer(): void {
+    if (this.#scaleIdleTimer) window.clearTimeout(this.#scaleIdleTimer);
+    this.#scaleIdleTimer = window.setTimeout(() => {
+      this.#scaleIdleTimer = 0;
+      if (this.#previewScale !== null) { this.#resetScaleIdleTimer(); return; }
+      this.#scaleWarming = false;
+      this.#dropUnusedScales();
+    }, PREVIEW_CACHE_IDLE_MS);
+  }
+
+  #dropUnusedScales(): void {
+    const keep = this.#grid ? this.#groupsScale : null;
+    keepOnlyScale(this.#scaleCache, keep);
+    this.gl.dropSlots?.(keep ?? undefined);
+  }
+
+  /** Swap a cached scale entry onto the map immediately (rebinds GPU texture slot when available, else re-uploads). */
+  #applyCachedScale(entry: ScaleCacheEntry, state: AppState, ids: readonly string[], isPreview: boolean): void {
+    const smooth = state.heat.smooth !== 'off';
+    this.stats = entry.stats;
+    this.#grid = { data: entry.data, w: entry.w, h: entry.h, bounds: entry.bounds, coins: entry.coins, floor: entry.floor };
+    this.#score = entry.score;
+    this.#groups = entry.groups;
+    this.#groupsScale = entry.scale;
     this.#outgoing = null;
-    this.#grid = { data: result.data, w: result.w, h: result.h, bounds: result.bounds, coins: result.coins, floor };
-    this.#groups = result.groups ?? null;
-    this.#groupsScale = result.scale ?? 'classic';
-    this.gl.upload(result.data, result.w, result.h, result.bounds, result.score ?? null);
-    this.#wasLoaded = true;
-    this.onStats(); this.invalidate();
+    if (entry.scale === 'classic') {
+      if (isPreview && this.#previewSnapshot && this.#previewSnapshot.scale === 'classic') {
+        this.#baseline = this.#previewSnapshot.baseline;
+      } else if (entry.baseline) {
+        this.#baseline = entry.baseline;
+      } else if (entry.stats.p96 > 0) {
+        this.#baseline = nextBaseline(null, entry.stats, { auto: state.heat.auto, force: true, spanP: this.view.p1 - this.view.p0, now: performance.now(), coins: entry.coins, floor: entry.floor });
+      }
+    }
+    this.#baselineKey = this.#viewTag(ids, smooth, entry.scale);
+    this.#forceBaseline = false;
+    this.#rasteredKey = this.#rasterKeyFor(ids, smooth, entry.scale, entry.coins, state.heat.lit);
+    this.#rasteredVersion = entry.dataVersion;
+    this.#lastRasterAt = entry.madeAt;
+    if (!this.gl.useSlot?.(entry.scale)) {
+      if (this.gl.uploadSlot) this.gl.uploadSlot(entry.scale, entry.data, entry.w, entry.h, entry.bounds, entry.score, true);
+      else this.gl.upload(entry.data, entry.w, entry.h, entry.bounds, entry.score);
+    }
+    this.#syncLut();
+    this.onStats();
+    this.invalidate();
+  }
+
+  /** Preview a heatmap colour scale without writing it to the store (`null` restores what was drawn before previewing). */
+  previewScale(scale: HeatScale | null): void {
+    if (scale === null) {
+      this.#previewScale = null;
+      const snap = this.#previewSnapshot;
+      this.#previewSnapshot = null;
+      if (!snap) return;
+      this.stats = snap.stats;
+      this.#grid = snap.grid;
+      this.#score = snap.score;
+      this.#groups = snap.groups;
+      this.#groupsScale = snap.groupsScale;
+      this.#baseline = snap.baseline;
+      this.#baselineKey = snap.baselineKey;
+      this.#forceBaseline = snap.forceBaseline;
+      this.#outgoing = snap.outgoing;
+      this.#rasteredKey = snap.rasteredKey;
+      this.#rasteredVersion = snap.rasteredVersion;
+      this.#lastRasterAt = snap.lastRasterAt;
+      if (snap.grid) {
+        const cached = this.#scaleCache.get(snap.groupsScale);
+        const slotMatches = cached?.data === snap.grid.data && cached.score === snap.score;
+        if (!slotMatches || !this.gl.useSlot?.(snap.groupsScale)) {
+          if (this.gl.uploadSlot) this.gl.uploadSlot(snap.groupsScale, snap.grid.data, snap.grid.w, snap.grid.h, snap.grid.bounds, snap.score, true);
+          else this.gl.upload(snap.grid.data, snap.grid.w, snap.grid.h, snap.grid.bounds, snap.score);
+        }
+      }
+      this.#syncLut();
+      this.onStats();
+      this.invalidate();
+      return;
+    }
+    const state = this.store.state;
+    if (isPhone() || state.heat.style !== 'size') return;
+    if (this.#previewScale === scale) return;
+    if (this.#previewSnapshot === null) {
+      this.#previewSnapshot = {
+        scale: state.heat.scale,
+        grid: this.#grid,
+        score: this.#score,
+        groups: this.#groups,
+        groupsScale: this.#groupsScale,
+        stats: { ...this.stats },
+        baseline: this.#baseline,
+        baselineKey: this.#baselineKey,
+        forceBaseline: this.#forceBaseline,
+        outgoing: this.#outgoing,
+        rasteredKey: this.#rasteredKey,
+        rasteredVersion: this.#rasteredVersion,
+        lastRasterAt: this.#lastRasterAt,
+      };
+      const ids = this.#enabledIds();
+      if (this.#grid && ids.length && this.view.t1 > this.view.t0) {
+        const vk = this.#currentScaleViewKey(state, ids);
+        if (!cachedForView(this.#scaleCache, this.#groupsScale, vk, this.view) && boundsCover(this.#grid.bounds, this.view)) {
+          this.#scaleCache.set(this.#groupsScale, {
+            scale: this.#groupsScale, viewKey: vk, dataVersion: this.#rasteredVersion, madeAt: this.#lastRasterAt,
+            data: this.#grid.data, score: this.#score, groups: this.#groups, stats: { ...this.stats },
+            bounds: this.#grid.bounds, w: this.#grid.w, h: this.#grid.h, coins: this.#grid.coins, floor: this.#grid.floor,
+            baseline: this.#groupsScale === 'classic' ? this.#baseline : null,
+          });
+        }
+      }
+    }
+    this.#previewScale = scale;
+    this.#resetScaleIdleTimer();
+    const ids = this.#enabledIds();
+    if (!ids.length || !(this.view.t1 > this.view.t0)) return;
+    const vk = this.#currentScaleViewKey(state, ids);
+    const cached = cachedForView(this.#scaleCache, scale, vk, this.view);
+    if (cached) {
+      if (this.#grid?.data === cached.data && this.#groupsScale === scale && this.#score === cached.score) {
+        this.#syncLut(); this.onStats();
+        return;
+      }
+      this.#applyCachedScale(cached, state, ids, true);
+      return;
+    }
+    // Not cached yet: request it before other warm work so it lands and draws as soon as possible.
+    this.#manageRaster();
+    this.invalidate();
+  }
+
+  /** Called when `store.state.heat` changes: commits a matching preview without restoring or forcing a new window, and swaps cached scales immediately. */
+  heatChanged(): void {
+    const state = this.store.state;
+    if (state.heat.style !== 'size') {
+      this.#previewScale = null;
+      this.#previewSnapshot = null;
+      this.#scaleWarming = false;
+      this.#dropUnusedScales();
+      return;
+    }
+    if (this.#previewScale !== null && (state.heat.scale === this.#previewScale || state.heat.scale !== this.#previewSnapshot?.scale)) {
+      this.#previewSnapshot = null;
+      this.#previewScale = null;
+    }
+    const scale = this.#targetScale(state);
+    if (this.#previewScale === null && this.#groupsScale !== scale && this.view.t1 > this.view.t0) {
+      const ids = this.#enabledIds();
+      if (ids.length) {
+        const vk = this.#currentScaleViewKey(state, ids);
+        const cached = cachedForView(this.#scaleCache, scale, vk, this.view);
+        if (cached) this.#applyCachedScale(cached, state, ids, false);
+      }
+    }
+  }
+
+  /** Warm uncached colour scales for the current view in the background (desktop Heatmap panel open or scale select hovered/focused). */
+  warmScales(): void {
+    const state = this.store.state;
+    if (isPhone() || state.heat.style !== 'size') return;
+    this.#scaleWarming = true;
+    this.#resetScaleIdleTimer();
+    this.#stepWarm();
+  }
+
+  /** Heatmap panel (or tablet Settings sheet) closed: end any preview, stop warming and free non-drawn cached scales. */
+  heatPanelClosed(): void {
+    this.#scaleWarming = false;
+    if (this.#scaleIdleTimer) { window.clearTimeout(this.#scaleIdleTimer); this.#scaleIdleTimer = 0; }
+    if (this.#previewScale !== null) this.previewScale(null);
+    this.#dropUnusedScales();
+  }
+
+  #stepWarm(): void {
+    const v = this.view;
+    if (!(v.t1 > v.t0) || !this.#wasLoaded) return;
+    const ids = this.#enabledIds();
+    if (!ids.length) return;
+    const state = this.store.state, { heat } = state;
+    const smooth = heat.smooth !== 'off', coins = inCoins();
+    const vk = this.#currentScaleViewKey(state, ids);
+    const drawn = this.#targetScale(state);
+    const drawnKey = this.#rasterKeyFor(ids, smooth, drawn, coins, heat.lit);
+    const drawnNeedsRaster = !boundsCover(this.gl.coverage, v)
+      || (this.#grid !== null && this.#groupsScale !== drawn)
+      || this.#rasteredVersion !== this.#dataVersion
+      || this.#rasteredKey !== drawnKey;
+    const next = nextScaleToWarm({
+      phone: isPhone(),
+      style: heat.style,
+      warming: this.#scaleWarming,
+      busy: this.hub.rasterBusy,
+      drawnNeedsRaster,
+      committed: heat.scale,
+      preview: this.#previewScale,
+      viewKey: vk,
+      view: v,
+      dataVersion: this.#dataVersion,
+      cache: this.#scaleCache,
+    });
+    if (!next) return;
+    const spanT = v.t1 - v.t0, spanP = v.p1 - v.p0;
+    const bounds: Bounds = { t0: v.t0 - spanT * 0.2, t1: v.t1 + spanT * 0.2, p0: v.p0 - spanP * 0.2, p1: v.p1 + spanP * 0.2 };
+    const cap = Math.min(2600, this.gl.maxSize);
+    const w = Math.min(cap, Math.round(this.plotW * 1.4)), h = Math.min(cap, Math.round(this.plotH * 1.4));
+    const spot = next === 'classic' ? undefined : ids.filter(id => kindOf(state.markets, id) === 'spot');
+    const scaleReq: RasterScale = next === 'classic'
+      ? { scale: 'classic', preview: true }
+      : { scale: next, lit: heat.lit / 100, spot, auto: heat.auto, force: false, spanP, view: { t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1 }, preview: true };
+    this.hub.raster(ids, bounds, w, h, smooth, coins, scaleReq, { purpose: 'warm', viewKey: vk, dataVersion: this.#dataVersion });
+  }
+
+  #onRaster(result: RasterResult): void {
+    const state = this.store.state, { heat } = state;
+    const ids = this.#enabledIds();
+    const vk = this.#currentScaleViewKey(state, ids);
+    const scale: HeatScale = result.scale ?? 'classic';
+    const purpose: RasterPurpose = result.purpose ?? 'draw';
+    const decision = routeRasterAnswer(
+      { scale, purpose, coins: result.coins, viewKey: result.viewKey ?? '', bounds: result.bounds },
+      {
+        coins: inCoins(),
+        style: heat.style,
+        committed: heat.scale,
+        preview: this.#previewScale,
+        drawnScale: this.#grid ? this.#groupsScale : null,
+        viewKey: vk,
+        view: this.view,
+        allowCacheOther: this.#scaleWarming || this.#previewScale !== null,
+      },
+    );
+    if (!decision.cache && !decision.draw) {
+      // An answer in the units the page has just stopped writing is let go; next frame asks in the new units.
+      if (result.coins !== inCoins()) this.invalidate();
+      else if (this.#previewScale !== null && this.#groupsScale !== this.#previewScale) this.#manageRaster();
+      else this.#stepWarm();
+      return;
+    }
+    const floor = rasterFloor(result.coins, result.bounds.p0, result.bounds.p1);
+    const now = performance.now();
+    const score = result.score ?? null;
+    const groups = result.groups ?? null;
+    let entryBaseline: Baseline | null = null;
+    if (decision.updateCommittedBaseline) {
+      this.#updateBaseline(result.coins, floor, result.stats, now);
+      if (scale === 'classic') entryBaseline = this.#baseline;
+    } else if (scale === 'classic') {
+      const prev = this.#previewSnapshot?.scale === 'classic' ? this.#previewSnapshot.baseline : (this.#scaleCache.get('classic')?.baseline ?? null);
+      entryBaseline = result.stats.p96 > 0
+        ? nextBaseline(prev, result.stats, { auto: heat.auto, force: prev === null, spanP: this.view.p1 - this.view.p0, now, coins: result.coins, floor })
+        : prev;
+    }
+    if (decision.cache) {
+      this.#scaleCache.set(scale, {
+        scale, viewKey: vk, dataVersion: result.dataVersion ?? this.#dataVersion, madeAt: now,
+        data: result.data, score, groups, stats: result.stats,
+        bounds: result.bounds, w: result.w, h: result.h, coins: result.coins, floor,
+        baseline: entryBaseline,
+      });
+      if (!decision.draw && this.gl.uploadSlot) {
+        this.gl.uploadSlot(scale, result.data, result.w, result.h, result.bounds, score, false);
+      }
+    }
+    if (decision.draw) {
+      this.stats = result.stats;
+      if (scale === 'classic' && !decision.updateCommittedBaseline && entryBaseline) {
+        this.#baseline = entryBaseline;
+      }
+      // The grid drawn is in the page's units from now on: the window it had in the units left goes.
+      this.#outgoing = null;
+      this.#grid = { data: result.data, w: result.w, h: result.h, bounds: result.bounds, coins: result.coins, floor };
+      this.#score = score;
+      this.#groups = groups;
+      this.#groupsScale = scale;
+      const smooth = heat.smooth !== 'off';
+      // A raster of the committed scale keeps what its request wrote (`#manageRaster`: the key, data version and time it was asked with), so
+      // a resize, a venue switched or new columns while it was made still ask again. A preview or warm answer is drawn only for the view as
+      // it is now (`routeRasterAnswer`), and its request wrote none of them.
+      if (this.#previewScale !== null || purpose === 'warm') {
+        this.#rasteredKey = this.#rasterKeyFor(ids, smooth, scale, result.coins, heat.lit);
+        this.#rasteredVersion = result.dataVersion ?? this.#dataVersion;
+        this.#lastRasterAt = now;
+      }
+      if (this.#previewScale !== null) {
+        this.#baselineKey = this.#viewTag(ids, smooth, scale);
+        this.#forceBaseline = false;
+      }
+      if (this.gl.uploadSlot) this.gl.uploadSlot(scale, result.data, result.w, result.h, result.bounds, score, true);
+      else this.gl.upload(result.data, result.w, result.h, result.bounds, score);
+      this.#wasLoaded = true;
+      this.#syncLut();
+      this.onStats();
+      this.invalidate();
+    }
+    if (this.#previewScale !== null && this.#groupsScale !== this.#previewScale) this.#manageRaster();
+    else this.#stepWarm();
   }
 
   #enabledIds(): string[] {
@@ -1400,30 +1743,44 @@ export class HeatPane {
     const ids = this.#enabledIds();
     const state = this.store.state, { heat } = state;
     const smooth = heat.smooth !== 'off', coins = inCoins();
-    const scale: HeatScale = heat.style === 'size' ? heat.scale : 'classic';
+    const scale = this.#targetScale(state);
+    const vk = this.#currentScaleViewKey(state, ids);
+    if (this.#scaleCache.size) {
+      const removed = pruneScaleCache(this.#scaleCache, vk, v);
+      for (const dropped of removed) this.gl.dropSlot?.(dropped);
+    }
     // The units (app/units.ts) are in the raster's key, not the colour window's: a switch asks for the raster again in the new units, and the
     // window held is put into them (`#baselineNow`), so the colours stay where they were. Scale goes in `view` so a new scale takes new windows.
-    const view = `${ids.join(',')}|${this.plotW}x${this.plotH}|${smooth ? 's' : 'r'}|${scale}`;
-    const key = `${view}|${coins ? 'coins' : 'usd'}${scale === 'walls' ? `|${heat.lit}` : ''}`;
+    const view = this.#viewTag(ids, smooth, scale);
+    const key = this.#rasterKeyFor(ids, smooth, scale, coins, heat.lit);
     const cov = this.gl.coverage;
-    const outside = !cov || v.t0 < cov.t0 || v.t1 > cov.t1 || v.p0 < cov.p0 || v.p1 > cov.p1
-      || (v.t1 - v.t0) / (cov.t1 - cov.t0) < 0.55 || (v.p1 - v.p0) / (cov.p1 - cov.p0) < 0.55;
+    const outside = !boundsCover(cov, v);
+    const scaleMismatch = this.#grid !== null && this.#groupsScale !== scale;
     // What is live is drawn again every second and a half, or, where a raster takes long (days of many venues), no more often than leaves the
     // worker seven eighths of its time: there the live minute is a pixel or two at the edge, and a whole raster every 1.5-2 s of 0.5-0.7 s
     // kept a third of a core busy for it (Research_Findings.md). New columns, a pan or a zoom are drawn at once whatever this says.
-    const stale = this.#rasteredVersion !== this.#dataVersion || this.#rasteredKey !== key || performance.now() - this.#lastRasterAt > Math.max(1_500, 8 * this.hub.busyMs);
+    const stale = this.#rasteredVersion !== this.#dataVersion || this.#rasteredKey !== key || scaleMismatch || performance.now() - this.#lastRasterAt > Math.max(1_500, 8 * this.hub.busyMs);
     // A new view of other venues, scale or size takes a new colour window; a pan, a zoom or a switch of the units only asks for a new raster.
-    if (this.#baselineKey !== view) { this.#baselineKey = view; this.#forceBaseline = true; }
+    if (this.#previewScale === null && this.#baselineKey !== view) { this.#baselineKey = view; this.#forceBaseline = true; }
     void this.hub.loadColumns(v, this.plotW).catch(error => console.error('column load failed', error));
-    if (!ids.length || (!outside && !stale)) return;
-    const spanT = v.t1 - v.t0, spanP = v.p1 - v.p0;
-    const bounds: Bounds = { t0: v.t0 - spanT * 0.2, t1: v.t1 + spanT * 0.2, p0: v.p0 - spanP * 0.2, p1: v.p1 + spanP * 0.2 };
-    const cap = Math.min(2600, this.gl.maxSize);
-    const w = Math.min(cap, Math.round(this.plotW * 1.4)), h = Math.min(cap, Math.round(this.plotH * 1.4));
-    const spot = scale === 'classic' ? undefined : ids.filter(id => kindOf(state.markets, id) === 'spot');
-    if (this.hub.raster(ids, bounds, w, h, smooth, coins, scale === 'classic' ? undefined : { scale, lit: heat.lit / 100, spot, auto: heat.auto, force: this.#forceBaseline, spanP, view: { t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1 } })) {
-      this.#rasteredVersion = this.#dataVersion; this.#rasteredKey = key; this.#lastRasterAt = performance.now();
+    if (!ids.length) return;
+    if (outside || stale) {
+      const spanT = v.t1 - v.t0, spanP = v.p1 - v.p0;
+      const bounds: Bounds = { t0: v.t0 - spanT * 0.2, t1: v.t1 + spanT * 0.2, p0: v.p0 - spanP * 0.2, p1: v.p1 + spanP * 0.2 };
+      const cap = Math.min(2600, this.gl.maxSize);
+      const w = Math.min(cap, Math.round(this.plotW * 1.4)), h = Math.min(cap, Math.round(this.plotH * 1.4));
+      const previewing = this.#previewScale !== null;
+      const spot = scale === 'classic' ? undefined : ids.filter(id => kindOf(state.markets, id) === 'spot');
+      const scaleReq: RasterScale | undefined = scale === 'classic'
+        ? (previewing ? { scale: 'classic', preview: true } : undefined)
+        : { scale, lit: heat.lit / 100, spot, auto: heat.auto, force: previewing ? false : this.#forceBaseline, spanP, view: { t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1 }, ...(previewing ? { preview: true } : {}) };
+      if (this.hub.raster(ids, bounds, w, h, smooth, coins, scaleReq, { purpose: 'draw', viewKey: vk, dataVersion: this.#dataVersion })) {
+        this.#lastRasterAt = performance.now();
+        if (!previewing || !scaleMismatch) { this.#rasteredVersion = this.#dataVersion; this.#rasteredKey = key; }
+      }
+      return;
     }
+    this.#stepWarm();
   }
 
   #style(): HeatStyle {

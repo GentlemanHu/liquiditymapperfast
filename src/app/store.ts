@@ -364,7 +364,7 @@ export type Settings = Pick<AppState, (typeof LAYOUT_KEYS)[number]>;
 
 /** The timeframes (hub.ts TIMEFRAMES; a test keeps the two the same). */
 export const TIMEFRAME_IDS: readonly string[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
-const HEAT_DEFAULTS: AppState['heat'] = { style: 'size', auto: true, contrast: 50, smooth: 'auto', scale: 'classic', lit: HEAT_LIT.default };
+const HEAT_DEFAULTS: AppState['heat'] = { style: 'size', auto: true, contrast: 50, smooth: 'auto', scale: 'apart', lit: HEAT_LIT.default };
 
 /** A flat settings object from storage or a file: each field the defaults have, kept when it has the default's type (a number must be finite). */
 export function sameShape<T extends object>(defaults: T, raw: unknown): T {
@@ -547,8 +547,13 @@ function slotTheme(v: unknown, dark: boolean): string | null {
  * ±1, 5, 10, 15, 20, 25 % (`LIQ_DEFAULT`). Every save since 2026-11-05 wrote `liqBands` down, Wide unless another was picked, so a returning
  * visitor keeps Wide, which the Bands menu shows among the levels' presets until another is picked; a revision would have to move a save's
  * Wide (and the old default's Custom list) to Standard once, the chosen and the never-chosen alike.
+ * Revision 11 (2026-12-10, Karl: "I like the spot and perps apart option. I want you to set that as the default"): the heatmap's Colour scale
+ * (`heat.scale`, heatmap/scales.ts) opens on Spot and perps apart (`apart`) on every screen. Every save since the scale arrived wrote
+ * `classic` down whether chosen or not (and older saves had no `scale` at all), so a save of revision 10 or older whose scale reads `classic`
+ * reads as `apart` once; one whose owner had chosen Classic cannot be told apart and has `apart` once too. Walls in an older save, and any
+ * scale in a save of revision 11, keep what they hold.
  */
-export const DEFAULTS_REV = 10;
+export const DEFAULTS_REV = 11;
 
 export function initialState(phone: boolean = isPhone(), touch: boolean = isCoarse()): AppState {
   const saved = readSaved();
@@ -598,6 +603,8 @@ export function initialState(phone: boolean = isPhone(), touch: boolean = isCoar
   if (rev < 6 && tradesRev5Default(saved.trades)) state.trades = { ...TRADES_DEFAULTS };
   // Revision 10: coins on every screen. Dollars in an older save are the default it wrote down, read as coins once.
   if (rev < 10 && state.units === 'usd') state.units = 'coin';
+  // Revision 11: Spot and perps apart on every screen. Classic in an older save is the default it wrote down, read as apart once.
+  if (rev < 11 && state.heat.scale === 'classic') state.heat = { ...state.heat, scale: 'apart' };
   state.defaultsRev = DEFAULTS_REV;
   const savedTheme = resolveThemeId(state.theme);
   // A save of revision 7 or later says itself: one that never picked a theme follows today's default, whatever default it wrote down. An older

@@ -670,6 +670,9 @@ async function main(): Promise<void> {
   heat.onDrawFrame = f => drawBar.place(f);
   toolbar.setDrawButton(drawBar.button);
   toolbar.onPreviewChartType = id => { heat.previewChartType = id; heat.invalidate(); };
+  toolbar.onPreviewHeatScale = scale => heat.previewScale(scale);
+  toolbar.onWarmHeatScales = () => heat.warmScales();
+  toolbar.onHeatPanelClose = () => heat.heatPanelClosed();
   hub.onPrints = fresh => { if (replaying()) return; sounds.feed(fresh); cvd.flash(fresh); };
   hub.onPrintsChanged = () => { heat.invalidate(); range.refreshHeld(); };
   // The trade dust: asked for while the bubbles and their Live trades switch are both on; arrivals redraw the dust alone.
@@ -805,7 +808,7 @@ async function main(): Promise<void> {
   toolbar.absorptionInfo = () => heat.absorptionThresholdText();
   // Hovering a theme shows it everywhere without saving it; leaving the menu puts the saved one back.
   toolbar.onPreviewTheme = id => { const name = id ?? store.state.theme; glass.setPalette(applyTheme(name)); for (const p of themedAll()) p.setPalette(name); toolbar.previewTheme(name); };
-  heat.onStats = () => toolbar.sync(store.state, heat.window);
+  heat.onStats = () => toolbar.sync(store.state, heat.window, heat.drawnScale);
   // A backup restored as this page started (backup.ts): said once.
   const restored = restoreResult();
   if (restored) toast(restored === 'ok' ? t('The backup was restored.') : t('This browser did not let the page restore the backup: nothing was changed.'), { ms: 8_000 });
@@ -883,7 +886,7 @@ async function main(): Promise<void> {
   });
 
   // The profile column and axis are narrower on a phone; everything that aligns to them has to redraw when that changes.
-  onLayoutMode(() => { layout(); heat.invalidate(); lower(); drawBar.sync(); toolbar.sync(store.state, heat.window); candle.setShown(candleShown()); showLiq(); coverPanes(); hub.setTape(tapeWanted()); syncTapeTab(); });
+  onLayoutMode(() => { layout(); heat.invalidate(); lower(); drawBar.sync(); toolbar.sync(store.state, heat.window, heat.drawnScale); candle.setShown(candleShown()); showLiq(); coverPanes(); hub.setTape(tapeWanted()); syncTapeTab(); });
   // The columns beside the map: what the corner buttons and the replay bar keep clear of (the map's own pane sets them each frame too).
   const gutters = () => {
     const s = store.state;
@@ -1019,6 +1022,7 @@ async function main(): Promise<void> {
     if (changed.has('connected') || (changed.has('show') && !state.show.book)) ladder.interrupted();
     // Replay starting or ending changes what the book, the flow column and the panes show, whether or not new data arrives.
     if (changed.has('replay')) { ladder.invalidate(); cvd.invalidate(); heat.invalidate(); lower(); positionsPane?.syncGroups(); }
+    if (changed.has('heat')) heat.heatChanged();
     if (changed.has('layers') || changed.has('layer') || changed.has('candles') || changed.has('mark') || changed.has('heat') || changed.has('show')) heat.invalidate();
     if (changed.has('oi') || changed.has('show')) { oi.invalidate(); bars.invalidate(); sizes.invalidate(); }
     else if (changed.has('oiReading') || changed.has('oiFine')) oi.invalidate();
@@ -1066,7 +1070,7 @@ async function main(): Promise<void> {
     if (changed.has('barCollapsed')) toolbar.setCollapsed(state.barCollapsed);
     if (['show', 'timeframe', 'marketId', 'disabledVenues', 'scope', 'markets', 'oiMarkets', 'customMarkets', 'oiInstrument', 'oiParts', 'seriesInstrument', 'range'].some(k => changed.has(k as never))) ls.invalidate();
     if (['show', 'candles', 'timeframe', 'marketId', 'disabledVenues', 'scope', 'markets', 'traded', 'timeZone', 'range', 'oi', 'oiInstrument', 'oiParts', 'oiFine'].some(k => changed.has(k as never))) delta.invalidate();
-    if (['markets', 'marketId', 'timeframe', 'layer', 'show', 'heat', 'theme', 'status', 'connected', 'disabledVenues', 'heatmapSource', 'levels', 'scope', 'sounds', 'soundState', 'lastSound', 'waveStrength', 'timeZone', 'units', 'absorption', 'highlight', 'range', 'rangeTool', 'liquidations', 'keyLevels', 'vwap', 'tpo', 'footprint', 'tabPrice', 'tabIcon', 'chartType', 'phoneHistory'].some(k => changed.has(k as never))) toolbar.sync(state, heat.window);
+    if (['markets', 'marketId', 'timeframe', 'layer', 'show', 'heat', 'theme', 'status', 'connected', 'disabledVenues', 'heatmapSource', 'levels', 'scope', 'sounds', 'soundState', 'lastSound', 'waveStrength', 'timeZone', 'units', 'absorption', 'highlight', 'range', 'rangeTool', 'liquidations', 'keyLevels', 'vwap', 'tpo', 'footprint', 'tabPrice', 'tabIcon', 'chartType', 'phoneHistory'].some(k => changed.has(k as never))) toolbar.sync(state, heat.window, heat.drawnScale);
   });
 
   // Plus coming or going changes what the liquidation column can be (a split is Plus's, and widens it): the columns are laid out again.
@@ -1086,7 +1090,7 @@ async function main(): Promise<void> {
   }
   layouts.seedDefault();
   arrange.setPaneHeight('bars', tableHeight(store.state.barStats, store.state.barStatOptions));
-  toolbar.sync(store.state, heat.window);
+  toolbar.sync(store.state, heat.window, heat.drawnScale);
   // The page opens on the coin's Binance perpetual wherever it is read (`defaultMarket`): its series is asked for as the page starts. Giving
   // the store its market started the load of it (the subscription above): this waits for that one rather than reading the candles again.
   await hub.start(instrumentIdFor('binance', choice.coin) ?? '');

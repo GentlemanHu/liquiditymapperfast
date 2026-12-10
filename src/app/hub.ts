@@ -8,6 +8,7 @@ import { FlowBook } from './flow-book.ts';
 import type { AppState, Store, CandleRow, Market, OiBar } from './store.ts';
 import type { WorkerIn, WorkerOut, RasterGroup, RasterStats } from './worker/raster.worker.ts';
 import type { HeatScale } from './heatmap/scales.ts';
+import type { RasterPurpose } from './heatmap/scale-preview.ts';
 import type { CellShare } from './cell-sources.ts';
 import type { DepthNow } from './depth-series.ts';
 import type { Bounds } from './view.ts';
@@ -105,9 +106,9 @@ function answered(sets: readonly { id: string; step: number }[], ids: readonly s
  * enabled, `auto` / `force` / `spanP` what the page's own window would follow (`nextBaseline`), `view` the part of the raster on screen.
  * Left out, the raster is Classic.
  */
-export interface RasterScale { scale: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number; view?: Bounds }
+export interface RasterScale { scale: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number; view?: Bounds; preview?: boolean }
 /** `coins`: the grid and its percentiles are in coins (app/units.ts), as the request asked; else in dollars. */
-export interface RasterResult { id: number; w: number; h: number; data: Float32Array; stats: RasterStats; bounds: Bounds; coins: boolean; scale?: HeatScale; score?: Float32Array | null; groups?: RasterGroup[] }
+export interface RasterResult { id: number; w: number; h: number; data: Float32Array; stats: RasterStats; bounds: Bounds; coins: boolean; scale?: HeatScale; score?: Float32Array | null; groups?: RasterGroup[]; purpose?: RasterPurpose; viewKey?: string; dataVersion?: number }
 
 /** Owns data loading: bootstrap, live socket, candles, OI, recorded columns and the raster worker. */
 /**
@@ -232,7 +233,9 @@ export class Hub {
   readonly worker: Worker;
   #ready: Promise<void>;
   #rasterId = 0;
-  #inflight = new Map<number, Bounds>();
+  #inflight = new Map<number, { bounds: Bounds; scale: HeatScale; purpose: RasterPurpose; viewKey: string; dataVersion: number }>();
+  /** True while a heatmap raster request is running in the worker. */
+  get rasterBusy(): boolean { return this.#inflight.size >= 1; }
   /**
    * The recorded columns the worker holds, by step and instrument (see `ColumnHolds`): each instrument is asked for on its own account, so a
    * book that comes or goes, or a zoom back to a step held, does not ask the source for the whole window of every instrument again.
@@ -695,10 +698,16 @@ export class Hub {
         else if (message.type === 'cell') { this.#cellWaiters.get(message.id)?.(message.items); this.#cellWaiters.delete(message.id); }
         else if (message.type === 'depth') { this.#depthWaiters.get(message.id)?.({ k: message.k, bid: message.bid, ask: message.ask, bidCoin: message.bidCoin, askCoin: message.askCoin, present: message.present, centred: message.centred, mid: message.mid, stepMs: message.stepMs, newest: message.newest }); this.#depthWaiters.delete(message.id); }
         else {
-          const bounds = this.#inflight.get(message.id);
+          const inflight = this.#inflight.get(message.id);
           this.#inflight.delete(message.id);
           this.busyMs = message.busyMs;
-          if (bounds) this.onRaster({ id: message.id, w: message.w, h: message.h, data: message.data, stats: message.stats, bounds, coins: message.coins === true, scale: message.scale, score: message.score ?? null, groups: message.groups });
+          if (inflight) this.onRaster({
+            id: message.id, w: message.w, h: message.h, data: message.data, stats: message.stats,
+            bounds: inflight.bounds, coins: message.coins === true,
+            scale: message.scale ?? inflight.scale,
+            score: message.score ?? null, groups: message.groups,
+            purpose: inflight.purpose, viewKey: inflight.viewKey, dataVersion: inflight.dataVersion,
+          });
         }
       };
     });
@@ -2102,10 +2111,15 @@ export class Hub {
    * Ask the worker for a grid covering `bounds`, in coins with `coins` (app/units.ts), coloured by `scale` (Classic without). Returns false
    * when too many requests are already running.
    */
-  raster(enabled: string[], bounds: Bounds, w: number, h: number, smooth: boolean, coins = false, scale?: RasterScale): boolean {
+  raster(
+    enabled: string[], bounds: Bounds, w: number, h: number, smooth: boolean, coins = false, scale?: RasterScale,
+    meta?: { purpose?: RasterPurpose; viewKey?: string; dataVersion?: number },
+  ): boolean {
     if (this.#inflight.size >= 1) return false;
     const id = ++this.#rasterId;
-    this.#inflight.set(id, { ...bounds });
+    const reqScale: HeatScale = scale?.scale ?? 'classic';
+    const purpose: RasterPurpose = meta?.purpose ?? 'draw';
+    this.#inflight.set(id, { bounds: { ...bounds }, scale: reqScale, purpose, viewKey: meta?.viewKey ?? '', dataVersion: meta?.dataVersion ?? 0 });
     this.#post({ type: 'raster', id, enabled, ...bounds, w, h, smooth, coins, ...(scale ?? { scale: 'classic' }) });
     return true;
   }

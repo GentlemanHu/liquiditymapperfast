@@ -25,7 +25,7 @@ export type WorkerIn =
   | { type: 'columnsDrop'; stepMs: number; ids: string[] | null }
   | { type: 'live'; books: LiveBook[]; now: number; asOf?: number }
   /** `coins`: the grid in coins (app/units.ts), each row over its own price before the percentiles (`gridInCoins`); dollars without. */
-  | { type: 'raster'; id: number; enabled: string[]; t0: number; t1: number; p0: number; p1: number; w: number; h: number; smooth: boolean; coins?: boolean; scale?: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number; /** The view on screen, inside the raster's bounds (Walls counts its lit share there). */ view?: { t0: number; t1: number; p0: number; p1: number } }
+  | { type: 'raster'; id: number; enabled: string[]; t0: number; t1: number; p0: number; p1: number; w: number; h: number; smooth: boolean; coins?: boolean; scale?: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number; /** The view on screen, inside the raster's bounds (Walls counts its lit share there). */ view?: { t0: number; t1: number; p0: number; p1: number }; /** Warm or hover-preview raster: keep `apartBaselines` and `fixedColumns` intact. */ preview?: boolean }
   | { type: 'depth'; id: number; enabled: string[]; t0: number; t1: number; w: number; radii: number[] }
   | { type: 'lt'; id: number; enabled: string[]; t0: number; t1: number; params: LtParams; /** Read the lane's trackers (`ltLane`) in place of the columns'. */ lane?: boolean; /** Each market's own part too (`LtParts`, in the order of `enabled`). */ parts?: boolean }
   /** The trackers the lane holds, whole (a replacement): per market its windows' starts and LT_FIELDS numbers each, at this step. */
@@ -139,8 +139,10 @@ function quantiles(grid: Float32Array): RasterStats {
 
 function raster(message: Extract<WorkerIn, { type: 'raster' }>): void {
   const scale: HeatScale = message.scale ?? 'classic';
-  if (scale !== 'apart' && apartBaselines.size) apartBaselines.clear();
-  if (scale === 'classic' && fixedColumns.size) fixedColumns.clear();
+  if (!message.preview) {
+    if (scale !== 'apart' && apartBaselines.size) apartBaselines.clear();
+    if (scale === 'classic' && fixedColumns.size) fixedColumns.clear();
+  }
   if (scale !== 'classic') { rasterScaled(message, scale); return; }
   const started = performance.now();
   let mark = started;
@@ -221,7 +223,7 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
   const spotSet = new Set(message.spot ?? []);
   const spotIds: string[] = [], perpIds: string[] = [];
   for (const id of ids) (spotSet.has(id) ? spotIds : perpIds).push(id);
-  if (scale === 'apart') {
+  if (scale === 'apart' && !message.preview) {
     if (!spotIds.length) apartBaselines.delete('spot');
     if (!perpIds.length) apartBaselines.delete('perp');
   }
@@ -328,11 +330,11 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
       const q = quantiles(gGrid);
       const b = nextBaseline(apartBaselines.get(group.kind) ?? null, q, { auto, force, spanP, now, coins: false, floor: 1 });
       if (b) {
-        apartBaselines.set(group.kind, b);
+        if (!message.preview) apartBaselines.set(group.kind, b);
         groups.push({ kind: group.kind, lo: b.lo, hi: b.hi });
         gScore = apartScores(v, b.lo, b.hi);
       } else {
-        apartBaselines.delete(group.kind);
+        if (!message.preview) apartBaselines.delete(group.kind);
         gScore = new Float32Array(cells).fill(SCORE_SENTINEL);
       }
     } else {

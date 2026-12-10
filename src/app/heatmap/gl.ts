@@ -34,6 +34,11 @@ export interface HeatRenderer {
   readonly coverage: Bounds | null;
   /** A grid of `w` x `h` cells, two floats each (bids, asks), row 0 the lowest price, covering `bounds`, plus optional precomputed ramp scores (`w * h`). The renderer may keep `grid`/`score`: never change them after. */
   upload(grid: Float32Array, w: number, h: number, bounds: Bounds, score?: Float32Array | null): void;
+  /** Optional named GPU texture slots: upload into `slot` (selecting it for drawing only when `select` is true), switch to a populated slot without re-uploading, and free unused slots. */
+  uploadSlot?(slot: string, grid: Float32Array, w: number, h: number, bounds: Bounds, score?: Float32Array | null, select?: boolean): void;
+  useSlot?(slot: string): boolean;
+  dropSlot?(slot: string): void;
+  dropSlots?(keep?: string): void;
   resize(width: number, height: number, dpr: number): void;
   clear(): void;
   draw(view: Bounds, style: HeatStyle): void;
@@ -91,18 +96,23 @@ void main() {
   color = vec4(c, pow(a, 0.75) * range.z);
 }`;
 
+interface GlSlot {
+  texture: WebGLTexture;
+  scoreTex: WebGLTexture;
+  bounds: Bounds | null;
+  size: [number, number];
+  hasScore: boolean;
+}
+
 /** Draws a bid/ask USD grid texture as a colour-mapped heatmap. */
 export class HeatGL implements HeatRenderer {
   readonly kind = 'webgl2' as const;
   readonly gl: WebGL2RenderingContext;
   #program: WebGLProgram;
-  #texture: WebGLTexture;
-  #scoreTex: WebGLTexture;
+  #slots = new Map<string, GlSlot>();
+  #active = '';
   #lut: WebGLTexture;
   #loc: Record<string, WebGLUniformLocation | null> = {};
-  #bounds: Bounds | null = null;
-  #size: [number, number] = [0, 0];
-  #hasScore = false;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { premultipliedAlpha: false, alpha: true, antialias: false, preserveDrawingBuffer: true });
@@ -121,15 +131,7 @@ export class HeatGL implements HeatRenderer {
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'program link failed');
       this.#program = program;
       for (const name of ['grid', 'lut', 'scoreTex', 'view', 'tex', 'range', 'dollar', 'shift', 'bidC', 'bidS', 'askC', 'askS']) this.#loc[name] = gl.getUniformLocation(program, name);
-      this.#texture = gl.createTexture()!;
-      gl.bindTexture(gl.TEXTURE_2D, this.#texture);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      this.#scoreTex = gl.createTexture()!;
-      gl.bindTexture(gl.TEXTURE_2D, this.#scoreTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 1, 1, 0, gl.RED, gl.FLOAT, new Float32Array([-1e9]));
+      this.#slots.set('', this.#makeSlot());
       this.#lut = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, this.#lut);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -142,6 +144,25 @@ export class HeatGL implements HeatRenderer {
     }
   }
 
+  #makeSlot(): GlSlot {
+    const { gl } = this;
+    const texture = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const scoreTex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, scoreTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 1, 1, 0, gl.RED, gl.FLOAT, new Float32Array([-1e9]));
+    return { texture, scoreTex, bounds: null, size: [0, 0], hasScore: false };
+  }
+
+  #deleteSlot(slot: GlSlot): void {
+    this.gl.deleteTexture(slot.texture);
+    this.gl.deleteTexture(slot.scoreTex);
+  }
+
   /** Install the 256×1 RGBA8 colour ramp used by the 'size' style. */
   setLut(rgba: Uint8Array): void {
     const { gl } = this;
@@ -151,22 +172,65 @@ export class HeatGL implements HeatRenderer {
   }
 
   get maxSize(): number { return this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number; }
-  get coverage(): Bounds | null { return this.#bounds; }
+  get coverage(): Bounds | null { return this.#slots.get(this.#active)?.bounds ?? null; }
 
   upload(grid: Float32Array, w: number, h: number, bounds: Bounds, score: Float32Array | null = null): void {
+    this.uploadSlot(this.#active, grid, w, h, bounds, score, true);
+  }
+
+  uploadSlot(slot: string, grid: Float32Array, w: number, h: number, bounds: Bounds, score: Float32Array | null = null, select = true): void {
     const { gl } = this;
-    gl.bindTexture(gl.TEXTURE_2D, this.#texture);
+    let entry = this.#slots.get(slot);
+    if (!entry) { entry = this.#makeSlot(); this.#slots.set(slot, entry); }
+    gl.bindTexture(gl.TEXTURE_2D, entry.texture);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, w, h, 0, gl.RG, gl.FLOAT, grid);
     if (score && score.length === w * h) {
-      gl.bindTexture(gl.TEXTURE_2D, this.#scoreTex);
+      gl.bindTexture(gl.TEXTURE_2D, entry.scoreTex);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, w, h, 0, gl.RED, gl.FLOAT, score);
-      this.#hasScore = true;
+      entry.hasScore = true;
     } else {
-      this.#hasScore = false;
+      if (entry.hasScore) {
+        gl.bindTexture(gl.TEXTURE_2D, entry.scoreTex);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 1, 1, 0, gl.RED, gl.FLOAT, new Float32Array([-1e9]));
+      }
+      entry.hasScore = false;
     }
-    this.#bounds = bounds; this.#size = [w, h];
+    entry.bounds = bounds; entry.size = [w, h];
+    if (select) {
+      if (slot !== '' && this.#active === '' && this.#slots.has('')) {
+        this.#deleteSlot(this.#slots.get('')!);
+        this.#slots.delete('');
+      }
+      this.#active = slot;
+    }
+  }
+
+  useSlot(slot: string): boolean {
+    const entry = this.#slots.get(slot);
+    if (!entry || !entry.bounds || entry.size[0] === 0) return false;
+    this.#active = slot;
+    return true;
+  }
+
+  dropSlot(slot: string): void {
+    if (slot === this.#active) return;
+    const entry = this.#slots.get(slot);
+    if (!entry) return;
+    this.#deleteSlot(entry);
+    this.#slots.delete(slot);
+  }
+
+  dropSlots(keep?: string): void {
+    const keepKey = keep !== undefined && this.#slots.has(keep) ? keep : this.#active;
+    for (const [key, entry] of [...this.#slots]) {
+      if (key === keepKey) continue;
+      this.#deleteSlot(entry);
+      this.#slots.delete(key);
+    }
+    if (this.#slots.has(keepKey)) this.#active = keepKey;
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -184,17 +248,18 @@ export class HeatGL implements HeatRenderer {
     const { gl } = this;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    if (!this.#bounds || this.#size[0] === 0) return;
+    const active = this.#slots.get(this.#active);
+    if (!active || !active.bounds || active.size[0] === 0) return;
     gl.useProgram(this.#program);
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.#scoreTex);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, active.scoreTex);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.#lut);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.#texture);
-    const b = this.#bounds, l = this.#loc;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, active.texture);
+    const b = active.bounds, l = this.#loc;
     gl.uniform1i(l.grid!, 0); gl.uniform1i(l.lut!, 1); gl.uniform1i(l.scoreTex!, 2);
     // Absolute epoch-ms exceed float32 precision (~2 min at 1.8e12); send everything relative to the view origin.
     gl.uniform4f(l.view!, 0, view.t1 - view.t0, 0, view.p1 - view.p0);
     gl.uniform4f(l.tex!, b.t0 - view.t0, b.t1 - view.t0, b.p0 - view.p0, b.p1 - view.p0);
-    const mode = style.mode === 'size' ? (this.#hasScore ? 2 : 0) : 1;
+    const mode = style.mode === 'size' ? (active.hasScore ? 2 : 0) : 1;
     gl.uniform4f(l.range!, style.min, style.max, style.opacity, mode);
     if (mode === 2 && style.straight) gl.blendFunc(gl.ONE, gl.ZERO); else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform1f(l.dollar!, style.floor ?? 1);
