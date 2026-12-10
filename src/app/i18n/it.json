@@ -4418,11 +4418,18 @@
  "Switch this lane off": "Spegni questa corsia",
  "Switch {lane} on": "Accendi {lane}",
  "Switch {lane} off": "Spegni {lane}",
- "Highlights: the usual range is still being learned (7 days needed).": "Evidenziazioni: l’intervallo abituale è ancora in apprendimento (servono 7 giorni).",
+ "Highlights: the usual range is still being learned ({span} needed).": "Evidenziazioni: l’intervallo abituale è ancora in apprendimento (servono {span}).",
  "Trader groups · position change between snapshots": "Gruppi di trader · variazione delle posizioni tra snapshot",
  "24 h to {time}": "24 h fino alle {time}",
  "All 8 needs more height: drag the pane's top edge up.": "Tutti e 8 richiedono più altezza: trascina verso l'alto il bordo superiore del pannello.",
  "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "La finestra che somma la cifra live di ogni corsia, a destra delle corsie: il minuto in corso e i minuti interi precedenti.",
  "Delayed": "In ritardo",
- "Point at a lane to read it below and light it in the pane; press to keep it below.": "Punta una corsia per leggerla qui sotto ed evidenziarla nel riquadro; premi per tenerla qui sotto."
+ "Point at a lane to read it below and light it in the pane; press to keep it below.": "Punta una corsia per leggerla qui sotto ed evidenziarla nel riquadro; premi per tenerla qui sotto.",
+ "24 h": "24 h",
+ "Position change between snapshots, not the market orders drawn here. Press to open Groups.": "Variazione delle posizioni tra snapshot, non gli ordini a mercato disegnati qui. Premi per aprire Gruppi.",
+ "In each block the side with more positions still open is drawn stronger and the other paler, the more so the more it leads.": "In ogni blocco il lato con più posizioni ancora aperte è disegnato più intenso e l’altro più pallido, tanto più quanto più è in vantaggio.",
+ "With Table on, the table says the bar and no card opens.": "Con Tabella attiva, la tabella dice la barra e non si apre nessuna scheda.",
+ "Unusual bars and groups": "Barre e gruppi insoliti",
+ "A bar much larger than its lane's bars before it has an outline and a dot past its tip, and the table says how unusual it is (Highlights). A lane is judged once its whole baseline, Highlights' length of bars at that size, is recorded.": "Una barra molto più grande delle barre precedenti della sua corsia ha un contorno e un punto oltre la punta, e la tabella dice quanto è insolita (Evidenziazioni). Una corsia viene giudicata quando la sua base intera è registrata: tante barre di quella dimensione quanto la lunghezza delle Evidenziazioni.",
+ "A tag after a lane's name, such as ▲ 2.4× · 24 h, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Press it to open Groups on that group.": "Un’etichetta dopo il nome di una corsia, come ▲ 2.4× · 24 h, viene da Gruppi: quel gruppo ha comprato (▲) o venduto (▼) 2,4 volte il suo solito nelle ultime 24 ore, per variazione delle posizioni tra snapshot, non per gli ordini a mercato disegnati qui. Premila per aprire Gruppi su quel gruppo."
 }

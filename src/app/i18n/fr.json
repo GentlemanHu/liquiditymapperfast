@@ -4418,11 +4418,18 @@
  "Switch this lane off": "Éteindre ce couloir",
  "Switch {lane} on": "Allumer {lane}",
  "Switch {lane} off": "Éteindre {lane}",
- "Highlights: the usual range is still being learned (7 days needed).": "Mises en évidence : la plage habituelle est encore en apprentissage (7 jours nécessaires).",
+ "Highlights: the usual range is still being learned ({span} needed).": "Mises en évidence : la plage habituelle est encore en apprentissage (il faut {span}).",
  "Trader groups · position change between snapshots": "Groupes de traders · variation de position entre instantanés",
  "24 h to {time}": "24 h jusqu’à {time}",
  "All 8 needs more height: drag the pane's top edge up.": "Les 8 demandent plus de hauteur : faites glisser le bord supérieur du panneau vers le haut.",
  "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "La fenêtre que totalise le chiffre en direct de chaque couloir, à droite des couloirs : la minute en cours et les minutes entières qui la précèdent.",
  "Delayed": "En retard",
- "Point at a lane to read it below and light it in the pane; press to keep it below.": "Pointez un couloir pour le lire ci-dessous et l’éclairer dans le panneau ; appuyez pour le garder ci-dessous."
+ "Point at a lane to read it below and light it in the pane; press to keep it below.": "Pointez un couloir pour le lire ci-dessous et l’éclairer dans le panneau ; appuyez pour le garder ci-dessous.",
+ "24 h": "24 h",
+ "Position change between snapshots, not the market orders drawn here. Press to open Groups.": "Variation de position entre instantanés, pas les ordres au marché tracés ici. Appuyez pour ouvrir Groupes.",
+ "In each block the side with more positions still open is drawn stronger and the other paler, the more so the more it leads.": "Dans chaque tranche, le côté qui a le plus de positions encore ouvertes est tracé plus intense et l’autre plus pâle, d’autant plus qu’il mène nettement.",
+ "With Table on, the table says the bar and no card opens.": "Avec Tableau activé, le tableau donne la barre et aucune carte ne s’ouvre.",
+ "Unusual bars and groups": "Barres et groupes inhabituels",
+ "A bar much larger than its lane's bars before it has an outline and a dot past its tip, and the table says how unusual it is (Highlights). A lane is judged once its whole baseline, Highlights' length of bars at that size, is recorded.": "Une barre bien plus grande que les barres précédentes de son couloir reçoit un contour et un point au-delà de son extrémité, et le tableau dit à quel point elle est inhabituelle (Mises en évidence). Un couloir est jugé une fois sa référence entière enregistrée : autant de barres de cette taille que la longueur des Mises en évidence.",
+ "A tag after a lane's name, such as ▲ 2.4× · 24 h, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Press it to open Groups on that group.": "Une étiquette après le nom d’un couloir, comme ▲ 2.4× · 24 h, vient de Groupes : ce groupe a acheté (▲) ou vendu (▼) 2,4 fois son habitude sur les dernières 24 heures, par variation de position entre instantanés, pas par les ordres au marché tracés ici. Appuyez dessus pour ouvrir Groupes sur ce groupe."
 }

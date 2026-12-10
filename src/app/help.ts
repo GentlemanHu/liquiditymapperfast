@@ -221,7 +221,7 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
           t('So in a fall, some dots hang below the candles: longs that bought more lower, and shorts that sold more lower. In a rise, they float above.')] },
       { id: 'which', title: t('Which positions are shown?'), text: [t('Those still open at the end of each UTC day (today: at the latest snapshot). They show past entries, not where price will go.')] },
       { id: 'size', title: t('Too many dots?'), text: [t('Set Size in the pane\'s header to show only the larger positions.')] },
-      { id: 'pane', title: t('The pane under the chart'), text: [t('It counts positions per 6 hours, longs up and shorts down. Hover a block in the pane to light its dots on the chart.'), t('Its table gives each side\'s numbers. Point at Longs or Shorts in it to light that side alone.'), t('Groups compares each trader group\'s net buying or selling in the last 24 hours against its own usual day.')] },
+      { id: 'pane', title: t('The pane under the chart'), text: [t('It counts positions per 6 hours, longs up and shorts down. Hover a block in the pane to light its dots on the chart.'), t('In each block the side with more positions still open is drawn stronger and the other paler, the more so the more it leads.'), t('Its table gives each side\'s numbers. Point at Longs or Shorts in it to light that side alone.'), t('Groups compares each trader group\'s net buying or selling in the last 24 hours against its own usual day.')] },
       { id: 'flow', title: t('Market orders'), text: [
         t('Switch the pane to Market orders to see what each trader group bought less what it sold at market, minute by minute: +PnL, −PnL, Everyone and the takers in no group, each in a lane of its own on one scale. Its own “?” explains it.'),
       ] },
@@ -241,7 +241,11 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
       { id: 'lanes', title: t('The lanes'), text: [t('+PnL, −PnL and Everyone share one scale. Below a line, Unlabelled is the takers in no group, so +PnL, −PnL and Unlabelled add up to Everyone.'),
         t('Press a lane\'s name to show it alone, and again (or Esc) for all. Its eye switches it off. All 8 draws the eight groups of one split, by all-time profit or by account size.')] },
       { id: 'live', title: t('The newest minutes'), text: [t('While the view reaches now, each lane ends with one figure: its net over the window the menu in the header chooses, the last 5, 15, 30 or 60 minutes with the minute under way. ≈ marks a window recorded in part. They are as new as the server\'s latest file, whose time is given beside the menu; Delayed says that file has not moved on for a minute.')] },
-      { id: 'card', title: t('Point at a bar'), text: [t('The card gives each lane\'s net in the bar and, for the lane under the pointer, what was bought and sold and how much opened or closed positions (an estimate). The table lists every group of the split; point at a row to frame its lane. Select a stretch to add up the whole bars in it.')] },
+      { id: 'card', title: t('Point at a bar'), text: [t('The card gives each lane\'s net in the bar and, for the lane under the pointer, what was bought and sold and how much opened or closed positions (an estimate). The table lists every group of the split; point at a row to frame its lane. Select a stretch to add up the whole bars in it.'), t('With Table on, the table says the bar and no card opens.')] },
+      { id: 'unusual', title: t('Unusual bars and groups'), text: [
+        t("A bar much larger than its lane's bars before it has an outline and a dot past its tip, and the table says how unusual it is (Highlights). A lane is judged once its whole baseline, Highlights' length of bars at that size, is recorded."),
+        t("A tag after a lane's name, such as ▲ 2.4× · 24 h, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Press it to open Groups on that group."),
+      ] },
     ],
   },
   highlights: {

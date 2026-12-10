@@ -4418,11 +4418,18 @@
  "Switch this lane off": "Apagar este carril",
  "Switch {lane} on": "Encender {lane}",
  "Switch {lane} off": "Apagar {lane}",
- "Highlights: the usual range is still being learned (7 days needed).": "Destacados: el rango habitual aún se está aprendiendo (hacen falta 7 días).",
+ "Highlights: the usual range is still being learned ({span} needed).": "Destacados: el rango habitual aún se está aprendiendo (hacen falta {span}).",
  "Trader groups · position change between snapshots": "Grupos de traders · cambio de posición entre instantáneas",
  "24 h to {time}": "24 h hasta {time}",
  "All 8 needs more height: drag the pane's top edge up.": "Las 8 necesitan más altura: arrastra hacia arriba el borde superior del panel.",
  "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "La ventana que suma la cifra en vivo de cada carril, a la derecha de los carriles: el minuto en curso y los minutos completos anteriores.",
  "Delayed": "Con retraso",
- "Point at a lane to read it below and light it in the pane; press to keep it below.": "Señala un carril para leerlo abajo y resaltarlo en el panel; pulsa para fijarlo abajo."
+ "Point at a lane to read it below and light it in the pane; press to keep it below.": "Señala un carril para leerlo abajo y resaltarlo en el panel; pulsa para fijarlo abajo.",
+ "24 h": "24 h",
+ "Position change between snapshots, not the market orders drawn here. Press to open Groups.": "Cambio de posición entre instantáneas, no las órdenes a mercado dibujadas aquí. Pulsa para abrir Grupos.",
+ "In each block the side with more positions still open is drawn stronger and the other paler, the more so the more it leads.": "En cada bloque, el lado con más posiciones aún abiertas se dibuja más intenso y el otro más pálido, tanto más cuanto más ventaja lleva.",
+ "With Table on, the table says the bar and no card opens.": "Con Tabla activada, la tabla da la barra y no se abre ninguna tarjeta.",
+ "Unusual bars and groups": "Barras y grupos inusuales",
+ "A bar much larger than its lane's bars before it has an outline and a dot past its tip, and the table says how unusual it is (Highlights). A lane is judged once its whole baseline, Highlights' length of bars at that size, is recorded.": "Una barra mucho mayor que las barras anteriores de su carril lleva un contorno y un punto tras su extremo, y la tabla dice cuán inusual es (Destacados). Un carril se juzga cuando su referencia entera está registrada: tantas barras de ese tamaño como la longitud de Destacados.",
+ "A tag after a lane's name, such as ▲ 2.4× · 24 h, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Press it to open Groups on that group.": "Una etiqueta tras el nombre de un carril, como ▲ 2.4× · 24 h, viene de Grupos: ese grupo compró (▲) o vendió (▼) 2,4 veces lo habitual en las últimas 24 horas, por cambio de posición entre instantáneas, no por las órdenes a mercado dibujadas aquí. Púlsala para abrir Grupos en ese grupo."
 }

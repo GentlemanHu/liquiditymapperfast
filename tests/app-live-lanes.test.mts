@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FLOW_BAR_MIN_PX, FLOW_LEARN_MS, FLOW_STEPS, FLOW_STEP_SLACK, buildSlots, flowEdge, flowLanes, flowMinuteSpan, flowStep, flowStepName,
+  FLOW_BAR_MIN_PX, FLOW_STEPS, flowAccentFrom, FLOW_STEP_SLACK, buildSlots, flowEdge, flowLanes, flowMinuteSpan, flowStep, flowStepName,
   flowTableSplit, labelledShare, laneBoxes, laneFigures, liveFigures, liveMinutesRecorded, makersSeen, otherName, slotCover, sumGap, sumRows,
-  sumSlot, unusualSlots, type FlowSlot,
+  sumSlot, unusualLaneBands, unusualSlots, type FlowSlot,
 } from '../src/app/live-lanes.ts';
 import { ZERO_CELL, cellOfGroup, type LiveCell, type LiveFlowPick, type LiveFlowRow } from '../src/app/live-flows.ts';
+import { flowBandOrder, type UnusualBand, type UnusualResult } from '../src/app/group-flows.ts';
 
 const MIN = 60_000;
 const HOUR = 3_600_000;
@@ -238,7 +239,7 @@ test('lanes stand in equal bands with a hairline\'s room before the muted one', 
   assert.equal(laneBoxes(200, 20, []).length, 0);
 });
 
-test('Highlights: nothing unusual until the lane has 7 days at that bar size; then only bars far past the ones before', () => {
+test("Highlights: nothing unusual until the lane has its whole baseline (Highlights' length of bars) recorded; then only bars far past the ones before", () => {
   const since = 100 * DAY;
   const mk = (t: number, v: number): FlowSlot => {
     const row = { ...randomRow(rng(1), t, false), all: [v, 0, 0, 0, 0, 0] as LiveCell };
@@ -246,9 +247,15 @@ test('Highlights: nothing unusual until the lane has 7 days at that bar size; th
   };
   const quiet = (from: number, n: number): FlowSlot[] => Array.from({ length: n }, (_, i) => mk(from + i * HOUR, 1_000 + (i % 3) * 50));
   const net = (s: FlowSlot): number => s.usd.all[0]!;
-  const early = [...quiet(since, 30), mk(since + 30 * HOUR, 1e7)];
-  assert.equal(unusualSlots(early, net, () => true, since, { length: 20, mult: 3 }).size, 0, 'a day of history: still learning');
-  const t7 = since + FLOW_LEARN_MS;
+  // 19 bars before it: past Highlights' own warm-up (12), short of its 20-bar baseline, so still learning.
+  const early = [...quiet(since, 19), mk(since + 19 * HOUR, 1e7)];
+  assert.equal(unusualSlots(early, net, () => true, since, { length: 20, mult: 3 }).size, 0, '19 of 20 bars recorded: still learning');
+  assert.equal(flowAccentFrom(since, HOUR, 20), since + 20 * HOUR);
+  assert.equal(flowAccentFrom(since, 15 * 60_000, 72), since + 18 * HOUR, 'the default 72 bars of 15 minutes: 18 hours');
+  assert.equal(flowAccentFrom(null, HOUR, 20), Infinity);
+  const whole = [...quiet(since, 20), mk(since + 20 * HOUR, 1e7)];
+  assert.deepEqual([...unusualSlots(whole, net, () => true, since, { length: 20, mult: 3 }).keys()], [since + 20 * HOUR], 'the whole baseline recorded: judged');
+  const t7 = since + 7 * DAY;
   const later = [...quiet(t7 - 30 * HOUR, 40), mk(t7 + 10 * HOUR, 1e7)];
   const lit = unusualSlots(later, net, () => true, since, { length: 20, mult: 3 });
   assert.deepEqual([...lit.keys()], [t7 + 10 * HOUR]);
@@ -296,4 +303,29 @@ test('labelled share: the takers in a band of the split, of all that traded; non
   assert.ok(Math.abs(labelledShare(slot, 'pnl')! - 0.3) < 1e-12);
   assert.equal(labelledShare(slot, 'size'), 0);
   assert.equal(labelledShare(sumSlot(0, MIN, []), 'pnl'), null);
+});
+
+test("the lanes' Groups tags: each group at 2x its usual on its own lane under All 8; under the four lanes the one that stands out most, named, on the lane it is part of", () => {
+  const band = (key: string, net: number, times: number | null): UnusualBand => ({ key, net, netCoin: net / 50_000, usual: times === null ? null : Math.abs(net) / times, times });
+  const pnl = flowBandOrder('pnl').map(b => b.key), size = flowBandOrder('size').map(b => b.key);
+  // The second most profitable group bought 3.1x its usual, a losing one sold 2.0x, one 1.9x (not enough), one evenly (never a tag).
+  const bands = pnl.map((key, i) => band(key, i === 1 ? 4e6 : i === 6 ? -2e6 : i === 3 ? 1.9e6 : i === 5 ? 0 : 1e5, i === 1 ? 3.1 : i === 6 ? 2 : i === 3 ? 1.9 : i === 5 ? 2.5 : 0.4));
+  const ok: UnusualResult = { status: 'ok', asOf: 0, windows: 80, bands, lead: bands[1]! };
+  const eight = flowLanes(true, 'pnl', false);
+  const tags = unusualLaneBands(ok, eight, 'pnl');
+  assert.deepEqual([...tags.entries()].map(([id, v]) => [id, v.band.key, v.named]), [[eight[1]!.id, pnl[1], false], [eight[6]!.id, pnl[6], false]]);
+  // Under the four lanes: the lead alone, named, on +PnL (a group by profit that made money); a losing lead goes on -PnL.
+  const four = flowLanes(false, 'pnl', false);
+  assert.deepEqual([...unusualLaneBands(ok, four, 'pnl').entries()].map(([id, v]) => [id, v.band.key, v.named]), [['plus', pnl[1], true]]);
+  assert.deepEqual([...unusualLaneBands({ ...ok, lead: bands[6]! }, four, 'pnl').keys()], ['minus']);
+  // A group by account size belongs to no profit lane: its tag stands on Everyone, named.
+  const sized = size.map((key, i) => band(key, i === 2 ? -3e6 : 1e5, i === 2 ? 2.6 : 0.5));
+  assert.deepEqual([...unusualLaneBands({ status: 'ok', asOf: 0, windows: 80, bands: sized, lead: sized[2]! }, four, 'size').entries()].map(([id, v]) => [id, v.band.key, v.named]), [['all', size[2], true]]);
+  // All 8 by size reads the size groups, never the profit ones.
+  assert.equal(unusualLaneBands(ok, flowLanes(true, 'size', false), 'size').size, 0);
+  // No verdict from Groups: no tags.
+  assert.equal(unusualLaneBands(null, eight, 'pnl').size, 0);
+  assert.equal(unusualLaneBands({ status: 'no-history', asOf: 0, windows: 20, bands }, eight, 'pnl').size, 0);
+  assert.equal(unusualLaneBands({ status: 'old', asOf: 0 }, four, 'pnl').size, 0);
+  assert.equal(unusualLaneBands({ ...ok, lead: null }, four, 'pnl').size, 0);
 });

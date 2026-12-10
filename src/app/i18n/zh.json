@@ -4150,11 +4150,18 @@
  "Switch this lane off": "关闭此通道",
  "Switch {lane} on": "打开{lane}",
  "Switch {lane} off": "关闭{lane}",
- "Highlights: the usual range is still being learned (7 days needed).": "高亮：仍在学习常见范围（需要 7 天）。",
+ "Highlights: the usual range is still being learned ({span} needed).": "高亮：仍在学习常见范围（需要 {span}）。",
  "Trader groups · position change between snapshots": "交易者分组 · 快照之间的仓位变化",
  "24 h to {time}": "截至 {time} 的 24 小时",
  "All 8 needs more height: drag the pane's top edge up.": "全部 8 组需要更高的空间：把面板的上边缘向上拖。",
  "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "各通道右侧实时数字所累计的时段：进行中的这一分钟及其之前的完整分钟。",
  "Delayed": "延迟",
- "Point at a lane to read it below and light it in the pane; press to keep it below.": "指向一条通道，可在下方查看并在面板中突出显示；按下可在下方固定。"
+ "Point at a lane to read it below and light it in the pane; press to keep it below.": "指向一条通道，可在下方查看并在面板中突出显示；按下可在下方固定。",
+ "24 h": "24 小时",
+ "Position change between snapshots, not the market orders drawn here. Press to open Groups.": "这是快照之间的仓位变化，不是这里绘制的市价单。点按可打开“分组”。",
+ "In each block the side with more positions still open is drawn stronger and the other paler, the more so the more it leads.": "在每个时段里，仍未平仓较多的一方画得更深，另一方更浅；领先越多，差别越明显。",
+ "With Table on, the table says the bar and no card opens.": "打开“表格”时，由表格说明这根柱，不再弹出卡片。",
+ "Unusual bars and groups": "异常的柱与分组",
+ "A bar much larger than its lane's bars before it has an outline and a dot past its tip, and the table says how unusual it is (Highlights). A lane is judged once its whole baseline, Highlights' length of bars at that size, is recorded.": "比同一通道之前的柱大得多的柱会加上边框，并在柱端外加一个点，表格会说明它有多异常（高亮）。通道要等整条基线（按该柱长计、高亮长度那么多根柱）记录完后才开始判定。",
+ "A tag after a lane's name, such as ▲ 2.4× · 24 h, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Press it to open Groups on that group.": "通道名称后的标签（例如 ▲ 2.4× · 24 小时）来自“分组”：该分组在最近 24 小时净买入（▲）或净卖出（▼）了平时的 2.4 倍，按快照之间的仓位变化计算，而不是这里绘制的市价单。点按即可在该分组上打开“分组”。"
 }

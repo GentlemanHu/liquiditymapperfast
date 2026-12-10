@@ -17,7 +17,7 @@ import { amount, inCoins, signedAmount, unitFloor } from '../units.ts';
 import { nicknamesOn } from '../trader-names.ts';
 import { wrapText } from '../text-fit.ts';
 import { DAY_MS, dayText } from '../positions/format.ts';
-import { MIN_SIZES, UNLABELLED_SAID, blockAt, countScale, entryHistogram, leadOf, shownEnd, type BlockBar, type PositionsGroup } from '../positions/model.ts';
+import { MIN_SIZES, STRENGTH_EVEN, UNLABELLED_SAID, blockAt, countScale, dominance, entryHistogram, leadOf, shownEnd, type BlockBar, type PositionsGroup } from '../positions/model.ts';
 import { PositionsInspector, blockCard, blockLines, blockTable, blockTime, countText } from '../positions/inspector.ts';
 import { GroupsPanel, groupsButtonText } from '../positions/groups-panel.ts';
 import { groupChoices, minSizeTip } from '../positions/toggle.ts';
@@ -25,12 +25,14 @@ import type { Positions } from '../positions/positions.ts';
 import { LIVE_WINDOWS, type LiveWindow, type PositionsView } from '../positions/settings.ts';
 import type { GroupFlows } from '../group-flows.ts';
 import { LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_PHONE_DAYS, LIVE_FLOW_TAIL_MS, mergeLiveMinutes, type LiveFlows, type LiveFlowTableRow } from '../live-flows.ts';
-import type { FlowSplit } from '../group-flows.ts';
-import { FlowSlotCache, bandIndex, flowAccentFrom, flowEdge, flowLanes, flowStep, flowTableSplit, laneBoxes, laneFigures, liveFigures, makersSeen, otherName, slotCover, unusualSlots, type FlowLane, type FlowSlot, type LaneBox, type LiveFigure } from '../live-lanes.ts';
+import type { FlowSplit, UnusualBand, UnusualResult } from '../group-flows.ts';
+import { traderName } from '../hl-sides.ts';
+import { FlowSlotCache, bandIndex, flowAccentFrom, flowEdge, flowLanes, flowStep, flowTableSplit, laneBoxes, laneFigures, liveFigures, makersSeen, otherName, slotCover, unusualLaneBands, unusualSlots, type FlowLane, type FlowSlot, type LaneBox, type LiveFigure } from '../live-lanes.ts';
 import { FlowRangeCard } from '../positions/flow-range-card.ts';
 import { laneCardLines, laneRangeLines, laneTableCells, laneTableFoot, laneTableRows, liveCaption, liveText, type LaneRangeHeld } from '../live-lanes-words.ts';
 import type { RangeSelection } from '../range/selection.ts';
 import type { RangeLine } from '../range/stats.ts';
+import { durationText } from '../range/oi-lines.ts';
 import { TimePane, setText } from './lower-panes.ts';
 import { PaneTable, tableInk, tableLines, tableRowCap, type TablePlace } from './pane-table.ts';
 import { AXIS_W, leftGutter, type HeatPane } from './heat-pane.ts';
@@ -110,6 +112,8 @@ export class PositionsPane extends TimePane {
   readonly #slots = new FlowSlotCache();
   #solo: string | null = null;
   #framedBand: { split: FlowSplit; key: string } | null = null;
+  /** The Groups summary of the last 24 hours as the button last read it (null while Groups is not offered): the lanes' tags say it too. */
+  #unusualRes: UnusualResult | null = null;
   /** The table's rows as last drawn (for the lane a row points at), what the Range tool reads, and memos of what changes only with the data. */
   #flowRows: LiveFlowTableRow[] = [];
   #flowTableMemo: { key: string; rows: LiveFlowTableRow[] } | null = null;
@@ -150,6 +154,13 @@ export class PositionsPane extends TimePane {
     this.root.append(this.#laneLayer);
     new ResizeObserver(() => { this.#canvasTop = this.canvas.offsetTop; this.#laneKey = ''; if (!this.#laneLayer.hidden) this.invalidate(); }).observe(this.head);
     this.#laneLayer.addEventListener('click', e => {
+      const tag = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-band]') : null;
+      if (tag?.dataset.band) {
+        // By the Groups button where it shows, so the panel opens where it lives; by the header where the button is folded behind its key.
+        const anchor = this.#groupsBtn.offsetParent !== null ? this.#groupsBtn : this.head;
+        this.#groupsPanel?.toggle(anchor, tag.dataset.band);
+        return;
+      }
       const target = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-lane]') : null, id = target?.dataset.lane;
       if (!target || !id) return;
       if (target.classList.contains('mo-eye')) {
@@ -407,8 +418,8 @@ export class PositionsPane extends TimePane {
 
   /** The lanes' names over the plot, each at its lane's top left: written only when the lanes, their places or their states change. */
   #layLanes(lanes: readonly FlowLane[], boxes: readonly LaneBox[], hidden: ReadonlySet<string>): void {
-    const left = leftGutter(this.store.state), top = this.#canvasTop;
-    const key = `${left}|${top}|${lanes.map((l, i) => `${l.id}:${l.name}:${Math.round(boxes[i]!.y0)}:${hidden.has(l.id) ? 1 : 0}`).join(',')}|${this.#solo ?? ''}`;
+    const left = leftGutter(this.store.state), top = this.#canvasTop, tags = this.#laneTags(lanes);
+    const key = `${left}|${top}|${Math.round(this.plotW)}|${lanes.map((l, i) => `${l.id}:${l.name}:${Math.round(boxes[i]!.y0)}:${hidden.has(l.id) ? 1 : 0}:${tags.get(l.id)?.tip ?? ''}`).join(',')}|${this.#solo ?? ''}`;
     this.#lanesShown(true);
     if (key === this.#laneKey) return;
     this.#laneKey = key;
@@ -430,10 +441,40 @@ export class PositionsPane extends TimePane {
       eye.setAttribute('aria-label', off ? t('Switch {lane} on', { lane: lane.name }) : t('Switch {lane} off', { lane: lane.name }));
       eye.setAttribute('aria-pressed', String(off));
       const chip = el('span', { class: `mo-lane${lane.muted ? ' muted' : ''}${off ? ' off' : ''}${solo ? ' solo' : ''}${dim ? ' dim' : ''}` }, name, eye);
+      // What Groups found for the group over the last 24 hours, where it stands out: a measure of its own (position change between
+      // snapshots), so its window is in its words and it never reads as a bar's. In the least height it gives way; the button still says it.
+      const tag = tags.get(lane.id);
+      if (tag && !tiny) {
+        const button = el('button', { type: 'button', class: `mo-unusual ${tag.band.net > 0 ? 'buy' : 'sell'}`, textContent: tag.text, tip: tag.tip });
+        button.dataset.band = tag.band.key;
+        button.setAttribute('aria-label', tag.tip);
+        chip.append(button);
+      }
       const b = boxes[i]!;
       chip.style.top = `${tight ? Math.max(0, Math.min(foot - chipH, Math.round(b.mid - chipH / 2))) : Math.round(b.y0) + 2}px`;
       return chip;
     }));
+    // A tag that would carry its lane's name past the plot's middle, toward the live figures, gives way (measured, so in every language).
+    for (const tag of this.#laneLayer.querySelectorAll<HTMLElement>('.mo-unusual')) {
+      const chip = tag.parentElement!;
+      if (chip.offsetLeft + chip.offsetWidth > this.plotW * 0.55) tag.hidden = true;
+    }
+  }
+
+  /** The lanes' tags (`unusualLaneBands` over Groups' last 24 hours, `#unusualRes`): the words on each and in its tip. */
+  #laneTags(lanes: readonly FlowLane[]): Map<string, { band: UnusualBand; text: string; tip: string }> {
+    const out = new Map<string, { band: UnusualBand; text: string; tip: string }>();
+    for (const [id, { band, named }] of unusualLaneBands(this.#unusualRes, lanes, this.positions.prefs.value.groupsSplit)) {
+      // The side by the dollars, as the times are worked out in them; the amount in the page's units.
+      const times = (band.times ?? 0).toFixed(1), up = band.net > 0, mark = up ? '▲' : '▼';
+      const text = `${named ? `${traderName(band.key)} ` : ''}${mark} ${times}× · ${t('24 h')}`;
+      // The panel's own sentence for the group (Groups' words), then what it counts and what a press does.
+      const figure = { amount: amount(Math.abs(inCoins() ? band.netCoin : band.net)) };
+      const did = up ? t('Net bought {amount}', figure) : t('Net sold {amount}', figure);
+      const tip = `${t('Groups')} · ${traderName(band.key)} · ${t('last 24 hours')}: ${did} · ${t('{n}× its usual day', { n: times })}. ${t('Position change between snapshots, not the market orders drawn here. Press to open Groups.')}`;
+      out.set(id, { band, text, tip });
+    }
+    return out;
   }
 
   /** A pattern of thin diagonal lines in the muted colour, for time not recorded. */
@@ -503,7 +544,7 @@ export class PositionsPane extends TimePane {
       this.rangeChanged();
     }
 
-    const learning = hl.on && since !== null && v.t1 < flowAccentFrom(since);
+    const learning = hl.on && since !== null && v.t1 < flowAccentFrom(since, step, hl.length);
     const trouble = lf.trouble === 'not-ready' ? t('Some market-order data is not ready yet on the server.')
       : lf.trouble === 'failed' ? t('Some market-order data could not be read. Tried again in a minute.') : '';
 
@@ -530,7 +571,7 @@ export class PositionsPane extends TimePane {
     const covers = slots.map(s => slotCover(s.t, step, s.coverMs, since, edge, known(s.t, s.t + step)));
     const judgedKey = `${rangeKey}|${coins}|${hl.on}|${hl.length}|${hl.mult}`;
     if (this.#loud?.key !== judgedKey) {
-      const judge = hl.on && since !== null && v.t1 >= flowAccentFrom(since);
+      const judge = hl.on && since !== null && v.t1 >= flowAccentFrom(since, step, hl.length);
       const index = new Map(slots.map((s, j) => [s, j] as const));
       this.#loud = {
         key: judgedKey,
@@ -609,6 +650,14 @@ export class PositionsPane extends TimePane {
           ctx.setLineDash([]);
         }
         if (isLoud && bw >= 3) { ctx.strokeStyle = p.text; ctx.globalAlpha = 0.6 * dim; ctx.lineWidth = 1; ctx.strokeRect(Math.round(bx) - 0.5, Math.round(by) - 0.5, Math.round(bw) + 1, Math.round(barH) + 1); }
+        if (isLoud) {
+          // A dot just past its tip, in the text's ink over a ring of the panel's (Flow history marks an unusual share so): an unusual bar is
+          // found at a glance in eight lanes of small bars, and never in a side's colour or amber, which would read as buying or selling.
+          const r = Math.min(2.5, Math.max(1.5, bw / 6)), cx = bx + bw / 2;
+          const cy = Math.max(b.y0 + r + 1, Math.min(b.y1 - r - 1, up ? by - 3 - r : by + barH + 3 + r));
+          ctx.fillStyle = p.panel; ctx.globalAlpha = dim; ctx.beginPath(); ctx.arc(cx, cy, r + 1, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = p.text; ctx.globalAlpha = 0.85 * dim; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        }
         ctx.globalAlpha = 1;
         if (abs > scale && barH > BAR_CUT_PX + BAR_CUT_H + 1) cutGap(ctx, bx, up ? by + BAR_CUT_PX : by + barH - BAR_CUT_PX - BAR_CUT_H, bw);
       }
@@ -677,11 +726,11 @@ export class PositionsPane extends TimePane {
     const still = lf.tailStillMs, delayed = caption !== '' && still !== null && still > LIVE_DELAYED_MS;
     if (this.#liveSel.disabled === (caption !== '')) this.#liveSel.disabled = caption === '';
     setText(this.#flowNote, [caption, delayed ? t('Delayed') : '', cramped ? t('All 8 needs more height: drag the pane\'s top edge up.') : '', reading ? t('Loading…') : '', short ? `${t('Scale')} ±${amount(scale)}` : '',
-      trouble || (learning ? t('Highlights: the usual range is still being learned (7 days needed).') : '')].filter(Boolean).join(' · '));
+      trouble || (learning ? t('Highlights: the usual range is still being learned ({span} needed).', { span: durationText(hl.length * step) }) : '')].filter(Boolean).join(' · '));
 
     this.#layLanes(lanes, boxes, hidden);
 
-    // The table of the split's bands at the bar read, the lanes' nets and that bar in words under it; the pop-up where no table says it all.
+    // The table of the split's bands at the bar read, the lanes' nets and that bar in words under it; the pop-up only where no table is drawn.
     let at: TablePlace | null = null;
     const cap = tableRowCap(h), cover = read ? slotCover(read.t, step, read.coverMs, since, edge, known(read.t, read.t + step)) : null;
     const unusual = read && loud ? loud.map(set => set.get(read.t)) : undefined;
@@ -693,7 +742,9 @@ export class PositionsPane extends TimePane {
       const rows = this.#flowRows = this.#flowTableMemo.rows;
       const lit = this.#framedBand ? rows.findIndex(r => r.pick?.kind === 'band' && r.pick.split === this.#framedBand!.split && r.pick.key === this.#framedBand!.key) : -1;
       const lines = tableLines(card);
-      const nets3 = lines.filter(l => l.label !== undefined && !l.wrap && lanes.some(x => x.name === l.label));
+      // Where every line does not fit under the rows: how unusual a lit bar is first (its lane named in it), then the lanes' nets.
+      const sigma = lines.filter(l => l.label === t('Unusual'));
+      const nets3 = [...sigma, ...lines.filter(l => l.label !== undefined && !l.wrap && lanes.some(x => x.name === l.label))];
       at = this.#flowTable.draw(ctx, p, { w: this.w, h, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !state.hover }, {
         heads: [t('Live market orders'), t('Bought'), t('Sold'), t('Net')],
         minCols: 4, plateMin: 4, cardCols: 1, focus: -1, ...(lit >= 0 ? { lit } : {}),
@@ -708,7 +759,8 @@ export class PositionsPane extends TimePane {
     const underBar = hv && hv.source === 'positions' && this.pointer ? Math.floor(hv.t / step) * step : null, sel = state.range;
     if (sel?.pane === 'positions' && sel.draft) this.#moQuiet = underBar; else if (underBar !== this.#moQuiet) this.#moQuiet = null;
     const quiet = underBar !== null && underBar === this.#moQuiet;
-    if (!quiet && hv && hv.source === 'positions' && card && this.pointer && (!at || !at.complete)) this.#card.show(card, this.pointer.x, this.pointer.y);
+    // With Table on, the table says the bar and no pop-up opens beside it, whatever of its lines fit (Karl, 2026-12-10), as on the New positions view.
+    if (!quiet && hv && hv.source === 'positions' && card && this.pointer && !at) this.#card.show(card, this.pointer.x, this.pointer.y);
     else this.#card.hide();
   }
 
@@ -776,12 +828,15 @@ export class PositionsPane extends TimePane {
       if (x1 < 0 || x0 > pw || x1 - x0 < 1) continue;
       const lit = active?.start === bar.start, dim = active && !lit ? 0.45 : 1;
       if (lit) { ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(x0 - gap, 0, x1 - x0 + 2 * gap, h); ctx.globalAlpha = 1; }
+      // The side that leads among those still open drawn stronger, the other paler (`dominance`); today's paler again, told by their dashes.
+      const strength = dominance(bar.long.open, bar.short.open);
       for (const long of [true, false]) {
         const s = long ? bar.long : bar.short, col = long ? p.bid : p.ask, fillH = s.open * k, lineH = s.seen * k, faint = side && long !== side > 0 ? dim * 0.3 : dim;
-        ctx.fillStyle = col; ctx.globalAlpha = (bar.provisional ? 0.42 : 0.86) * faint;
+        const lean = (long ? strength.long : strength.short) / STRENGTH_EVEN;
+        ctx.fillStyle = col; ctx.globalAlpha = Math.max(0.08, (bar.provisional ? 0.5 : 1) * STRENGTH_EVEN * lean * faint);
         if (fillH > 0) ctx.fillRect(x0, long ? zeroY - 0.5 - fillH : zeroY + 0.5, x1 - x0, fillH);
         if (lineH >= 1) {
-          ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = (bar.provisional ? 0.85 : 0.78) * faint; ctx.lineWidth = 1;
+          ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = Math.max(0.12, Math.min(0.95, (bar.provisional ? 0.85 : 0.78) * lean) * faint); ctx.lineWidth = 1;
           if (bar.provisional) ctx.setLineDash([3, 2]);
           const y = long ? zeroY - 0.5 - lineH : zeroY + 0.5;
           ctx.strokeRect(Math.round(x0) + 0.5, Math.round(y) + 0.5, Math.max(0, Math.round(x1 - x0) - 1), Math.max(0, Math.round(lineH) - 1));
@@ -876,10 +931,10 @@ export class PositionsPane extends TimePane {
     const pos = this.positions, flows = this.groupFlows;
     const show = flows !== null && pos.offered && pos.env.coin() === 'BTC' && !pos.env.replay() && !replaying();
     if (this.#groupsBtn.hidden === show) this.#groupsBtn.hidden = !show;
-    if (!show) { this.#groupsPanel?.close(); return; }
+    if (!show) { this.#unusualRes = null; this.#groupsPanel?.close(); return; }
     const now = Date.now();
-    if (pos.drawn || this.#groupsPanel?.open) flows.ensureRecent(now, () => { this.invalidate(); this.#groupsPanel?.sync(); });
-    const res = flows.unusual(now, pos.prefs.value.groupsSplit);
+    if (pos.drawn || this.#inFlowView || this.#groupsPanel?.open) flows.ensureRecent(now, () => { this.invalidate(); this.#groupsPanel?.sync(); });
+    const res = this.#unusualRes = flows.unusual(now, pos.prefs.value.groupsSplit);
     setText(this.#groupsBtn, groupsButtonText(res, inCoins()));
     this.#groupsPanel?.sync();
   }

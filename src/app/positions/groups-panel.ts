@@ -19,12 +19,12 @@ import { t } from '../i18n.ts';
 import { openPanel, type Panel } from '../ui.ts';
 import { amount, inCoins, signedAmount } from '../units.ts';
 import { replaying } from '../replay/clock.ts';
-import { UNUSUAL_MIN_COVER, flowBandOrder, type FlowSplit, type GroupFlows, type UnusualBand, type UnusualResult } from '../group-flows.ts';
+import { UNUSUAL_MIN_COVER, UNUSUAL_TIMES, flowBandOrder, type FlowSplit, type GroupFlows, type UnusualBand, type UnusualResult } from '../group-flows.ts';
 import { stripBarsOf } from './group-strip.ts';
 import type { Positions } from './positions.ts';
 
 /** A group stands out from this many of its usual days (`UnusualResult.lead` too); the ladder's end is twice that. */
-const USUAL_TO = 2;
+const USUAL_TO = UNUSUAL_TIMES;
 const SCALE_TO = 2 * USUAL_TO;
 
 /** Label for the positions pane's header button: plain "Groups", or with the most unusual band when >= 2×. */
@@ -115,10 +115,12 @@ export class GroupsPanel {
     return this.positions.offered && this.positions.env.coin() === 'BTC' && !this.positions.env.replay() && !replaying();
   }
 
-  toggle(anchor: HTMLElement): void {
+  /** Open or close by `anchor`; with `key` (a lane's tag pressed: a group of the split the lanes show), open on that group, or turn an open panel to it. */
+  toggle(anchor: HTMLElement, key?: string): void {
+    if (this.#panel && key) { this.#choose(key); return; }
     if (this.#panel?.anchor === anchor) { this.#panel.close(); return; }
     if (!this.#available()) { this.#panel?.close(); return; }
-    this.#signature = ''; this.#pressed = {}; this.#hovered = null; this.#grown = this.#placed = false; this.#play = 'deal';
+    this.#signature = ''; this.#pressed = key ? { [this.positions.prefs.value.groupsSplit]: key } : {}; this.#hovered = null; this.#grown = this.#placed = false; this.#play = 'deal';
     this.flows.ensureRecent(Date.now(), () => this.sync());
     const snap = this.#snapshot(Date.now());
     this.#panel = openPanel(

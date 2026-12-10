@@ -8,6 +8,7 @@ import type { FigureId } from './content.ts';
 import { tg } from './words.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import { LANE_SAMPLE, laneSample, lookWords } from '../levels-look.ts';
+import { STRENGTH_EVEN, dominance } from '../positions/model.ts';
 
 /**
  * The guide's animated figures. Each is a small scene drawn on a canvas from the page's own colours and colour ramp, looping while it is
@@ -700,9 +701,11 @@ const positionsPane: Scene = {
     g.fillStyle = th.muted; g.fillRect(x0, Math.round(zero), bw * 4, 1);
     for (let b = 0; b < 4; b++) for (const side of [0, 1]) {
       const bx = x0 + b * bw + bw * 0.14, width = bw * 0.72, lineH = seen[b]![side]! * unit, fillH = open[b]![side]! * unit, up = side === 0, dim = b === 1 ? 1 : 1 - 0.55 * lit;
+      // The side that leads among those still open stronger, the other paler, as the pane draws them.
+      const st = dominance(open[b]![0]!, open[b]![1]!), strength = up ? st.long : st.short;
       g.save(); g.fillStyle = g.strokeStyle = up ? th.bid : th.ask;
-      g.globalAlpha = mix(0.42, 0.86, sealed) * dim; g.fillRect(bx, up ? zero - fillH : zero + 1, width, fillH);
-      if (lineH > 1) { g.globalAlpha = 0.85 * dim; g.lineWidth = 1.2; g.setLineDash(sealed > 0.5 ? [] : [3, 2]); g.strokeRect(bx, up ? zero - lineH : zero + 1, width, lineH); }
+      g.globalAlpha = mix(0.5, 1, sealed) * strength * dim; g.fillRect(bx, up ? zero - fillH : zero + 1, width, fillH);
+      if (lineH > 1) { g.globalAlpha = Math.min(0.95, 0.85 * strength / STRENGTH_EVEN) * dim; g.lineWidth = 1.2; g.setLineDash(sealed > 0.5 ? [] : [3, 2]); g.strokeRect(bx, up ? zero - lineH : zero + 1, width, lineH); }
       g.restore();
     }
     note(g, t('Longs'), x0 + 6, paneTop + band / 2 + 2, th, 'left', th.bid, 10.5, 600); note(g, t('Shorts'), x0 + 6, paneFoot - band / 2 - 1, th, 'left', th.ask, 10.5, 600);

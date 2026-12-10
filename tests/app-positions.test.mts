@@ -9,7 +9,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { makeFixtures, type Fixtures } from '../scripts/positions-fixture.mts';
 import { BLOCK_MS, DAY_MS, DOT_GROUP, MAX_DOTS, dayStartOf, parseDay, parseDots, parseIndex, sameAnchor, type PositionsDots, INDEX_DAYS_MAX, dayText } from '../src/app/positions/format.ts';
-import { dotsFrom, R_MAX, SIZE_KEY, blockAt, blockBars, countScale, dotRadius, dotShown, entryHistogram, leadOf, lowerBound, niceCeil, placeDots, unlabelledShare, type BlockBar } from '../src/app/positions/model.ts';
+import { dotsFrom, R_MAX, SIZE_KEY, STRENGTH_EVEN, blockAt, blockBars, countScale, dominance, dotRadius, dotShown, entryHistogram, leadOf, lowerBound, niceCeil, placeDots, unlabelledShare, type BlockBar } from '../src/app/positions/model.ts';
 import { Splat, depthOf } from '../src/app/positions/splat.ts';
 import { legendSentence, legendTitle, positionsLegend } from '../src/app/positions/legend.ts';
 import { HELP } from '../src/app/help.ts';
@@ -251,6 +251,25 @@ test('a block\'s bars for each group: the fill is still open, the outline first 
   assert.equal(countScale([all0!, all1!], D0 + BLOCK_MS, D0 + DAY_MS), 15, 'only the blocks in view');
   assert.deepEqual([0, 1, 7, 734, 1_210, 2_600, 10_000].map(niceCeil), [1, 1, 8, 800, 1_500, 3_000, 10_000]);
   assert.ok(Math.abs(unlabelledShare(day) - (6 + 8) / (240 + 10)) < 1e-12);
+});
+
+test('the leading side drawn stronger and the other paler, full from 2:1, alike where the words call them about even', () => {
+  const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9;
+  assert.deepEqual(dominance(100, 100), { long: STRENGTH_EVEN, short: STRENGTH_EVEN });
+  assert.deepEqual(dominance(101, 100), { long: STRENGTH_EVEN, short: STRENGTH_EVEN }, 'within the balance: about even, as leadOf says');
+  assert.deepEqual(dominance(0, 0), { long: STRENGTH_EVEN, short: STRENGTH_EVEN });
+  const full = dominance(200, 100);
+  assert.ok(near(full.long, 0.95) && near(full.short, 0.38), '2:1 is full: the bot\'s strongest and palest');
+  assert.deepEqual(dominance(900, 100), full, 'past 2:1 no stronger');
+  assert.deepEqual(dominance(0, 5), { long: full.short, short: full.long }, 'one side alone: full');
+  const half = dominance(100, 150);
+  assert.ok(near(half.short, STRENGTH_EVEN + 0.29 * 0.6) && near(half.long, STRENGTH_EVEN - 0.28 * 0.6), '1.5:1 is 0.6 of the way');
+  // The bars and the words never disagree on which side leads.
+  for (let i = 0; i < 2_000; i++) {
+    const l = Math.floor(Math.random() * 400), s = Math.floor(Math.random() * 400), st = dominance(l, s), lead = leadOf(l, s).side;
+    assert.equal(Math.sign(st.long - st.short), lead, `${l} longs, ${s} shorts`);
+    assert.ok(st.long >= 0.38 - 1e-9 && st.long <= 0.95 + 1e-9 && st.short >= 0.38 - 1e-9 && st.short <= 0.95 + 1e-9);
+  }
 });
 
 test('the leading side in words: named with how many times the other it is, about even within the balance, one side alone', () => {

@@ -1745,6 +1745,10 @@ html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-draw-phone
 .pane .mo-eye { position: relative; width: 16px; padding: 0 !important; }
 .pane .mo-eye::before { content: ""; position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; transform: translate(-50%, -50%); background: currentColor; opacity: 0.75; -webkit-mask: var(--mark-eye) center / contain no-repeat; mask: var(--mark-eye) center / contain no-repeat; }
 .pane .mo-lane.off .mo-eye::before { -webkit-mask-image: var(--mark-eye-off); mask-image: var(--mark-eye-off); }
+/* Groups' 24-hour finding for the lane's group: a tag in the side's ink with a hairline of it, so it reads as something to press. */
+.pane .mo-lane .mo-unusual { margin-left: 3px; font-weight: 650; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent); border-radius: var(--radius); }
+.pane .mo-lane .mo-unusual.buy { color: color-mix(in srgb, var(--bid) 88%, var(--text)); }
+.pane .mo-lane .mo-unusual.sell { color: color-mix(in srgb, var(--ask) 88%, var(--text)); }
 .pane .mo-lanes.tight .mo-lane button { height: 13px; font-size: 9.5px; line-height: 13px; }
 .pane .mo-lanes.tight .mo-eye::before { width: 9px; height: 9px; }
 .pane .mo-lanes.tiny .mo-lane button { height: 11px; font-size: 9px; line-height: 11px; padding: 0 3px; }

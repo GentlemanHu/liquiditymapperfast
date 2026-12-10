@@ -4480,11 +4480,18 @@
  "Switch this lane off": "Выключить эту дорожку",
  "Switch {lane} on": "Включить: {lane}",
  "Switch {lane} off": "Выключить: {lane}",
- "Highlights: the usual range is still being learned (7 days needed).": "Выделения: обычный диапазон ещё изучается (нужно 7 дней).",
+ "Highlights: the usual range is still being learned ({span} needed).": "Выделения: обычный диапазон ещё изучается (нужно {span}).",
  "Trader groups · position change between snapshots": "Группы трейдеров · изменение позиций между снимками",
  "24 h to {time}": "24 ч до {time}",
  "All 8 needs more height: drag the pane's top edge up.": "Для «Все 8» нужно больше высоты: потяните верхний край панели вверх.",
  "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "Окно, за которое считается живое число каждой дорожки справа от дорожек: текущая минута и полные минуты перед ней.",
  "Delayed": "С задержкой",
- "Point at a lane to read it below and light it in the pane; press to keep it below.": "Наведите на дорожку, чтобы прочитать её ниже и выделить на панели; нажмите, чтобы закрепить её ниже."
+ "Point at a lane to read it below and light it in the pane; press to keep it below.": "Наведите на дорожку, чтобы прочитать её ниже и выделить на панели; нажмите, чтобы закрепить её ниже.",
+ "24 h": "24 ч",
+ "Position change between snapshots, not the market orders drawn here. Press to open Groups.": "Изменение позиций между снимками, а не рыночные ордера на этой панели. Нажмите, чтобы открыть «Группы».",
+ "In each block the side with more positions still open is drawn stronger and the other paler, the more so the more it leads.": "В каждом блоке сторона, у которой больше ещё открытых позиций, рисуется ярче, а другая бледнее, тем сильнее, чем больше перевес.",
+ "With Table on, the table says the bar and no card opens.": "Когда включена «Таблица», столбик описывает таблица, и карточка не открывается.",
+ "Unusual bars and groups": "Необычные столбики и группы",
+ "A bar much larger than its lane's bars before it has an outline and a dot past its tip, and the table says how unusual it is (Highlights). A lane is judged once its whole baseline, Highlights' length of bars at that size, is recorded.": "Столбик, намного больше предыдущих столбиков своей дорожки, получает рамку и точку за вершиной, а таблица говорит, насколько он необычен (Выделения). Дорожка оценивается, когда записана вся её базовая линия: столько столбиков этого размера, сколько задаёт длина Выделений.",
+ "A tag after a lane's name, such as ▲ 2.4× · 24 h, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Press it to open Groups on that group.": "Метка после названия дорожки, например ▲ 2.4× · 24 ч, взята из «Групп»: эта группа за последние 24 часа купила (▲) или продала (▼) в 2,4 раза больше обычного — по изменению позиций между снимками, а не по рыночным ордерам на этой панели. Нажмите её, чтобы открыть «Группы» на этой группе."
 }

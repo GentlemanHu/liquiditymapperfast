@@ -4346,11 +4346,18 @@
  "Switch this lane off": "Diese Bahn ausschalten",
  "Switch {lane} on": "{lane} einschalten",
  "Switch {lane} off": "{lane} ausschalten",
- "Highlights: the usual range is still being learned (7 days needed).": "Hervorhebungen: Der übliche Bereich wird noch gelernt (7 Tage nötig).",
+ "Highlights: the usual range is still being learned ({span} needed).": "Hervorhebungen: Der übliche Bereich wird noch gelernt ({span} nötig).",
  "Trader groups · position change between snapshots": "Trader-Gruppen · Positionsänderung zwischen Snapshots",
  "24 h to {time}": "24 Std. bis {time}",
  "All 8 needs more height: drag the pane's top edge up.": "Alle 8 brauchen mehr Höhe: zieh die Oberkante des Bereichs nach oben.",
  "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "Das Fenster, das die Live-Zahl jeder Bahn rechts der Bahnen aufsummiert: die laufende Minute und die vollen Minuten davor.",
  "Delayed": "Verzögert",
- "Point at a lane to read it below and light it in the pane; press to keep it below.": "Zeige auf eine Bahn, um sie unten zu lesen und im Bereich hervorzuheben; drücke, um sie unten festzuhalten."
+ "Point at a lane to read it below and light it in the pane; press to keep it below.": "Zeige auf eine Bahn, um sie unten zu lesen und im Bereich hervorzuheben; drücke, um sie unten festzuhalten.",
+ "24 h": "24 Std.",
+ "Position change between snapshots, not the market orders drawn here. Press to open Groups.": "Positionsänderung zwischen Snapshots, nicht die hier gezeichneten Market-Orders. Drücke, um „Gruppen“ zu öffnen.",
+ "In each block the side with more positions still open is drawn stronger and the other paler, the more so the more it leads.": "In jedem Block wird die Seite mit mehr noch offenen Positionen kräftiger gezeichnet und die andere blasser, umso mehr, je deutlicher sie führt.",
+ "With Table on, the table says the bar and no card opens.": "Mit eingeschalteter Tabelle nennt die Tabelle den Balken, und es öffnet sich keine Karte.",
+ "Unusual bars and groups": "Ungewöhnliche Balken und Gruppen",
+ "A bar much larger than its lane's bars before it has an outline and a dot past its tip, and the table says how unusual it is (Highlights). A lane is judged once its whole baseline, Highlights' length of bars at that size, is recorded.": "Ein Balken, der viel größer ist als die Balken seiner Bahn davor, bekommt einen Rahmen und einen Punkt hinter seiner Spitze, und die Tabelle sagt, wie ungewöhnlich er ist (Hervorhebungen). Eine Bahn wird beurteilt, sobald ihre ganze Basislinie aufgezeichnet ist: so viele Balken dieser Größe, wie die Länge der Hervorhebungen angibt.",
+ "A tag after a lane's name, such as ▲ 2.4× · 24 h, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Press it to open Groups on that group.": "Ein Etikett hinter dem Namen einer Bahn, etwa ▲ 2.4× · 24 Std., kommt aus „Gruppen“: Diese Gruppe hat in den letzten 24 Stunden das 2,4-Fache ihres Üblichen gekauft (▲) oder verkauft (▼), gemessen an der Positionsänderung zwischen Snapshots, nicht an den hier gezeichneten Market-Orders. Drücke darauf, um „Gruppen“ bei dieser Gruppe zu öffnen."
 }

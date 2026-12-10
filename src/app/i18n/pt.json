@@ -4418,11 +4418,18 @@
  "Switch this lane off": "Desligar esta faixa",
  "Switch {lane} on": "Ligar {lane}",
  "Switch {lane} off": "Desligar {lane}",
- "Highlights: the usual range is still being learned (7 days needed).": "Destaques: o intervalo habitual ainda está sendo aprendido (são precisos 7 dias).",
+ "Highlights: the usual range is still being learned ({span} needed).": "Destaques: o intervalo habitual ainda está sendo aprendido (são precisos {span}).",
  "Trader groups · position change between snapshots": "Grupos de traders · mudança de posição entre snapshots",
  "24 h to {time}": "24 h até {time}",
  "All 8 needs more height: drag the pane's top edge up.": "As 8 precisam de mais altura: arraste para cima a borda superior do painel.",
  "The window each lane's live figure adds up, at the right of the lanes: the minute under way and the whole minutes before it.": "A janela que o número ao vivo de cada faixa soma, à direita das faixas: o minuto em curso e os minutos completos anteriores.",
  "Delayed": "Atrasado",
- "Point at a lane to read it below and light it in the pane; press to keep it below.": "Aponte para uma faixa para lê-la abaixo e destacá-la no painel; pressione para mantê-la abaixo."
+ "Point at a lane to read it below and light it in the pane; press to keep it below.": "Aponte para uma faixa para lê-la abaixo e destacá-la no painel; pressione para mantê-la abaixo.",
+ "24 h": "24 h",
+ "Position change between snapshots, not the market orders drawn here. Press to open Groups.": "Mudança de posição entre snapshots, não as ordens a mercado desenhadas aqui. Pressione para abrir Grupos.",
+ "In each block the side with more positions still open is drawn stronger and the other paler, the more so the more it leads.": "Em cada bloco, o lado com mais posições ainda abertas é desenhado mais forte e o outro mais pálido, tanto mais quanto maior a vantagem.",
+ "With Table on, the table says the bar and no card opens.": "Com Tabela ligada, a tabela diz a barra e nenhum cartão se abre.",
+ "Unusual bars and groups": "Barras e grupos incomuns",
+ "A bar much larger than its lane's bars before it has an outline and a dot past its tip, and the table says how unusual it is (Highlights). A lane is judged once its whole baseline, Highlights' length of bars at that size, is recorded.": "Uma barra muito maior que as barras anteriores da sua faixa ganha um contorno e um ponto além da ponta, e a tabela diz quão incomum ela é (Destaques). Uma faixa é avaliada quando toda a sua referência está registrada: tantas barras desse tamanho quanto o comprimento dos Destaques.",
+ "A tag after a lane's name, such as ▲ 2.4× · 24 h, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Press it to open Groups on that group.": "Uma etiqueta após o nome de uma faixa, como ▲ 2.4× · 24 h, vem de Grupos: esse grupo comprou (▲) ou vendeu (▼) 2,4 vezes o habitual nas últimas 24 horas, pela mudança de posição entre snapshots, não pelas ordens a mercado desenhadas aqui. Pressione-a para abrir Grupos nesse grupo."
 }

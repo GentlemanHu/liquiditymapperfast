@@ -14,7 +14,7 @@
  * A bar adds whole rows together before any lane is taken from it (`sumSlot`): USD as recorded, coins as each row's USD over its own price,
  * so the lanes, the table, the hover and the Range summary all read the same sums.
  */
-import { flowBandOrder, type FlowSplit } from './group-flows.ts';
+import { UNUSUAL_TIMES, flowBandOrder, type FlowSplit, type UnusualBand, type UnusualResult } from './group-flows.ts';
 import { hlName } from './hl-sides.ts';
 import { t } from './i18n.ts';
 import { anomalies, type HighlightOptions } from './anomaly.ts';
@@ -32,8 +32,6 @@ export const FLOW_BAR_MIN_PX = 3;
 export const FLOW_STEP_SLACK = 0.25;
 /** The same for the day bound: minute steps are taken again only once the span is 10 % inside it. */
 export const FLOW_DAY_SLACK = 0.1;
-/** A lane's history at a bar size before Highlights may call a bar unusual (`flowAccentFrom`). */
-export const FLOW_LEARN_MS = 7 * DAY;
 /** A bar recorded for less than this share of its time is hatched over its lanes. */
 export const FLOW_SHORT_SHARE = 0.95;
 /** The newest minutes the live figure adds up. */
@@ -112,6 +110,32 @@ export function bandIndex(key: string): number {
 }
 
 export const flowTableSplit = (all8: boolean, split: FlowSplit): FlowSplit => all8 ? split : 'pnl';
+
+/**
+ * The lanes that carry Groups' finding over the last 24 hours (`unusual` in group-flows.ts, worked out for `split`), for the groups at
+ * `UNUSUAL_TIMES` or more of their usual 24 hours: under All 8 each such group on its own lane; under the four lanes only the one that stands out
+ * most, `named`, on the lane it is part of (+PnL or −PnL for a group by profit, Everyone for one by account size), never its figure stamped on
+ * that lane as if the lane had moved so. Nothing where Groups has no verdict (no history, data too old or too thin), nor for a group that bought
+ * exactly as much as it sold.
+ */
+export function unusualLaneBands(res: UnusualResult | null, lanes: readonly FlowLane[], split: FlowSplit): Map<FlowLaneId, { band: UnusualBand; named: boolean }> {
+  const out = new Map<FlowLaneId, { band: UnusualBand; named: boolean }>();
+  if (!res || res.status !== 'ok') return out;
+  const stands = (b: UnusualBand): boolean => b.times !== null && b.times >= UNUSUAL_TIMES && b.net !== 0;
+  if (lanes.some(l => l.pick.kind === 'band')) {
+    for (const lane of lanes) {
+      if (lane.pick.kind !== 'band' || lane.pick.split !== split) continue;
+      const key = lane.pick.key, band = res.bands.find(b => b.key === key);
+      if (band && stands(band)) out.set(lane.id, { band, named: false });
+    }
+    return out;
+  }
+  const lead = res.lead;
+  if (!lead || !stands(lead)) return out;
+  const id: FlowLaneId = split === 'pnl' ? (bandIndex(lead.key) < 4 ? 'plus' : 'minus') : 'all';
+  if (lanes.some(l => l.id === id)) out.set(id, { band: lead, named: true });
+  return out;
+}
 
 /* ----------------------------------------------------------------- slots -- */
 
@@ -326,17 +350,21 @@ export function laneBoxes(h: number, top: number, lanes: readonly Pick<FlowLane,
 
 /* ------------------------------------------------------------ Highlights -- */
 
-/** Whether Highlights may judge a bar starting at `t`: only once the record behind it is `FLOW_LEARN_MS` long. */
-export const flowAccentFrom = (since: number | null): number => since === null ? Infinity : since + FLOW_LEARN_MS;
+/**
+ * The first bar Highlights may judge at bar size `step`: the one whose whole baseline, the `length` bars before it, lies inside the record, as
+ * on every pane (Karl, 2026-12-10: the lanes waited seven days whatever the bar size, so the first days recorded lit nothing; at the default 72
+ * bars that is 72 minutes of one-minute bars, 18 hours of fifteen-minute bars, 3 days of hours). Never while the record's start is not known.
+ */
+export const flowAccentFrom = (since: number | null, step: number, length: number): number => since === null ? Infinity : since + length * step;
 
 /**
  * The bars of one lane that stand out from those before them (the page's Highlights rule on the net's size, whatever the side), judged only from
- * `flowAccentFrom(since)`: before it nothing is unusual. A bar recorded in part, or under way, is no baseline and is not judged.
+ * `flowAccentFrom(since, step, opts.length)` (`step` the bars' own size): before it nothing is unusual. A bar recorded in part, or under way, is no baseline and is not judged.
  * Each lit bar's start maps to how far its net's size stands above the baseline's mean, in standard deviations, from the same pass that lit it
  * (0 where the baseline is flat: every bar before it the same size).
  */
 export function unusualSlots(slots: readonly FlowSlot[], value: (s: FlowSlot) => number, judged: (s: FlowSlot) => boolean, since: number | null, opts: Pick<HighlightOptions, 'length' | 'mult'>): Map<number, number> {
-  const from = flowAccentFrom(since);
+  const from = flowAccentFrom(since, slots[0]?.ms ?? Infinity, opts.length);
   const out = new Map<number, number>();
   if (!slots.some(s => s.t >= from)) return out;
   const { threshold, sigma } = anomalies(slots.map(s => judged(s) ? Math.abs(value(s)) : NaN), opts);
