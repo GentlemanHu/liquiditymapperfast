@@ -92,6 +92,24 @@ export function leadOf(longs: number, shorts: number): Lead {
   return l > s ? { side: 1, text: t('Longs {ratio} the shorts', { ratio: ratioWords(l, s) }) } : { side: -1, text: t('Shorts {ratio} the longs', { ratio: ratioWords(s, l) }) };
 }
 
+/**
+ * How strongly a block's two sides are drawn, so the side that leads stands out (Karl, 2026-12-10, after the HyperTracker bot's hourly bars):
+ * the leading side stronger and the other paler the more it leads, both alike where `leadOf` calls them about even, so the bars and the words
+ * under the table never disagree. The same measure (still open, by count) and the bot's strengths (0.66 each when even, up to 0.95 and down to
+ * 0.38), but full from a 2:1 split rather than the bot's 3:1: 6-hour blocks lean far less than its hours, and at 3:1 most blocks would
+ * hardly differ (measured, Research_Findings.md).
+ */
+export const STRENGTH_EVEN = 0.66;
+export const DOMINANCE_FULL_RATIO = 2;
+export interface Strengths { long: number; short: number }
+export function dominance(longs: number, shorts: number): Strengths {
+  const lead = leadOf(longs, shorts).side;
+  if (!lead) return { long: STRENGTH_EVEN, short: STRENGTH_EVEN };
+  const l = Math.max(0, longs), s = Math.max(0, shorts), full = (DOMINANCE_FULL_RATIO - 1) / (DOMINANCE_FULL_RATIO + 1);
+  const lean = Math.min(1, Math.abs(l - s) / (l + s) / full), strong = STRENGTH_EVEN + 0.29 * lean, weak = STRENGTH_EVEN - 0.28 * lean;
+  return lead > 0 ? { long: strong, short: weak } : { long: weak, short: strong };
+}
+
 /** Whether a dot of group code `code` (`DOT_GROUP`) is one of `group`'s: Everyone takes every dot, the unlabelled and the other bands among them. */
 export const dotShown = (code: number, group: PositionsGroup): boolean => group === 'all' ? code > 0 : code === DOT_GROUP[group];
 

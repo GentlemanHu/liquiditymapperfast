@@ -17,7 +17,7 @@ import { splitFor, splitGroups, traderSplit, traderSplitOf, type LiqGroup, type 
 
 export interface LiqView { liq: boolean; stops: boolean; takes: boolean; group: LiqGroup }
 /** The parts of the setting a view is made of (a choice from before the split reads as none, from before side by side as added up). */
-export type LiqChoice = Pick<LiqLevelSettings, 'liq' | 'stops' | 'takes' | 'group'> & { split?: LiqSplit; apart?: boolean; scale?: LiqScale } & Partial<Pick<LiqLevelSettings, 'column' | 'laneGroups' | 'laneStrength'>>;
+export type LiqChoice = Pick<LiqLevelSettings, 'liq' | 'stops' | 'takes' | 'group'> & { split?: LiqSplit; apart?: boolean; scale?: LiqScale } & Partial<Pick<LiqLevelSettings, 'column' | 'laneGroups' | 'laneStrength' | 'takesScale' | 'barLength' | 'laneShading'>>;
 /** What everyone sees without Plus. */
 export const FREE_VIEW: LiqView = Object.freeze({ liq: true, stops: false, takes: false, group: 'all' });
 
@@ -68,10 +68,11 @@ export const pairColumns = (p: Pick<LiqPair, 'cols'>): LiqView[] => p.cols;
 /** Whether each column of a split draws its own take profits (the profitable traders beside everyone else), not the left one alone. */
 export const ownTakes = (p: LiqPair): boolean => p.split === 'pnl' || p.split === 'cohorts';
 /**
- * Whether a split's columns share one dollar scale (a bar compares across the divider): the scale chosen (`LiqScale`: one, or each its own),
- * else the split's own rule, every split but everyone beside one part of everyone (Everyone | +PnL, Everyone | −PnL: everyone's are larger).
+ * Whether a split's columns share one dollar scale (a bar compares across the divider): unless each its own was chosen (`LiqScale` `own`), every
+ * split, everyone beside one part of everyone (Everyone | +PnL, Everyone | −PnL) too since 2026-12-09 (Karl: one for all "gives a good intuition
+ * about how big they are"; until then those two drew each column on its own, everyone's being larger).
  */
-export const sharedScale = (p: Pick<LiqPair, 'split' | 'scale'>): boolean => p.scale === 'one' || (p.scale !== 'own' && p.split !== 'groups' && p.split !== 'groupsLosing');
+export const sharedScale = (p: Pick<LiqPair, 'split' | 'scale'>): boolean => p.scale !== 'own';
 /** Whether a split sets each group's liquidations beside its stops (side by side, 2026-12-03): its columns are two a group. */
 export const pairApart = (p: Pick<LiqPair, 'whole'>): boolean => !!p.whole;
 /**

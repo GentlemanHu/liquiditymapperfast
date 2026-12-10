@@ -638,7 +638,7 @@ test('Liq + stops apart: each part what still stands of it, the two always addin
 });
 
 test('the column\'s heading after its figures: the group where the button had no room for it, first, then that the take profits are not in the curve, each in its role', () => {
-  assert.equal(takesLeftOut(), 'Take profits are dashed, on a scale of their own.');
+  assert.equal(takesLeftOut(), 'Take profits are dashed, on a scale of their own.'); assert.equal(takesLeftOut(true), 'Take profits are dashed, on the same scale as the levels.');
   const texts = (lines: readonly { text: string }[]): string[] => lines.map(line => line.text);
   const profitable = { liq: true, stops: false, takes: true, group: 'profitable' } as const;
   assert.deepEqual(columnNotes(profitable, false, true), [{ text: '+PnL traders', role: 'name' }, { text: 'Take profits are dashed, on a scale of their own.', role: 'note' }], 'both: the group line first, a name, then a note');

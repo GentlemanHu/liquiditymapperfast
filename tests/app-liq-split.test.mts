@@ -183,13 +183,16 @@ test('the levels control builds the columns (Plus, 2026-12-03): liquidations and
     for (const surface of ['lanes', 'profiles']) assert.deepEqual(checked(boxes(surface)), ['false', 'true', 'false'], 'the group chosen is on');
     assert.equal(root.querySelector('.lv-grid-sum')!.textContent, '1 map lane · 1 profile');
     assert.equal(scale.hidden, true, 'one column: no Scale'); assert.equal(root.querySelector('.lv-compare')!.hidden, true, 'nothing locked for a member');
-    // Everyone on beside +PnL: Everyone | +PnL, each column on its own scale as that split falls by default.
+    // Everyone on beside +PnL: Everyone | +PnL, on one scale as every split falls by default since 2026-12-09.
     boxes('profiles')[0]!.click();
     assert.deepEqual(m.writes.at(-1), { split: 'groups', apart: false, laneGroups: ['profitable'] }, 'no Traders written, no kind changed, the map\'s lane as it was');
     assert.deepEqual(checked(boxes('profiles')), ['true', 'true', 'false']); assert.deepEqual(checked(boxes('lanes')), ['false', 'true', 'false']);
     assert.equal(root.querySelector('.lv-grid-sum')!.textContent, '1 map lane · 2 profiles');
-    assert.equal(sum(), 'Left: Everyone · Right: +PnL · Curve: Liquidations');
-    assert.equal(scale.hidden, false); assert.deepEqual(checked(scales), ['false', 'true']); assert.equal(scales[1]!.textContent, 'Per column');
+    assert.equal(sum(), 'Left: Everyone · Right: +PnL · Curve: Liquidations · Both columns on one dollar scale');
+    assert.equal(scale.hidden, false); assert.deepEqual(checked(scales), ['true', 'false']); assert.equal(scales[1]!.textContent, 'Per column');
+    scales[1]!.click();
+    assert.deepEqual(m.writes.at(-1), { scale: 'own' });
+    assert.deepEqual(checked(scales), ['false', 'true']); assert.equal(sum(), 'Left: Everyone · Right: +PnL · Curve: Liquidations');
     scales[0]!.click();
     assert.deepEqual(m.writes.at(-1), { scale: 'one' });
     assert.deepEqual(checked(scales), ['true', 'false']); assert.equal(sum(), 'Left: Everyone · Right: +PnL · Curve: Liquidations · Both columns on one dollar scale');
@@ -265,11 +268,12 @@ test('the split\'s pieces are where the page draws them: the map\'s split painte
   assert.match(heat, /const pair = liveSplit\(state\.liqLevels\), drawn = strip \? null : drawnSplit\(state\);\n\s+if \(drawn\) \{ this\.#paintLiqSplit\(ctx, state, pw, ph, drawn\); return; \}/);
   assert.match(heat, /const set: LiqSet = pair\?\.split === 'kinds' \? src\.setOf\(narrowView\(pair\)\) : src;/, 'too narrow: the sum, or everyone\'s');
   assert.match(fs.readFileSync('src/app/liq-stripe.ts', 'utf8'), /splitLanes\(x0, pw, !!takes, sets\.length\)/); assert.match(heat, /this\.#placeLiqCaptions\(ctx, painted\.captions, pw\)/);
-  assert.match(heat, /const runs = scaleRuns\(pair\), own = ownScalesOf\(profs\), none: SubScale = \{ maxLevel: 0, maxCum: 0 \};\n\s+const scales = scalesOfRuns\(own\.map\(sc => sc \?\? none\), runs\);/);
+  assert.match(heat, /const runs = scaleRuns\(pair\), own = ownScalesOf\(profs\), none: SubScale = \{ maxLevel: 0, maxCum: 0 \};/);
+  assert.match(heat, /const scales = scalesOfRuns\(ruled, runs\)\.map\(sc => \(\{ maxLevel: steadyScale\(sc\.maxLevel, 0\), maxCum: sc\.maxCum \}\)\);/);
   // The left column's set: the source's own, or (+PnL | −PnL, 2026-11-27) a set of its own; each column's own take profits there.
   assert.match(heat, /const sets: \(LiqSet \| null\)\[\] = cols\.map\(col => \{ const key = viewKey\(col\); return key === own \? src : key === rightKey \? right : src\.setOf\(col\); \}\);/);
   assert.match(heat, /ownTakes\(pair\) \? \(src\.takesStateOf\(col\) === 'ready' \? src\.takesStandingOf\(col\) : null\)/);
-  assert.match(heat, /this\.#paintLiqSub\(ctx, prof, tprofs\[i\] \?\? null, sub, scale, step, price, ph, takeMax\(i\)\)/);
+  assert.match(heat, /this\.#paintLiqSub\(ctx, prof, tprofs\[i\] \?\? null, sub, scale, step, price, ph, takeMax\(i\), ownTakes \? 0\.94 : 1, /);
   // The phone draws its own columns (liq-chips.ts `phoneColumns`), as many as its ladder holds (`#fit`), in one painter for two or three.
   assert.match(tab, /const split = phoneSplit\(state\.liqLevels, member\), fit = this\.#fit\(phoneColumns\(state\.liqLevels, member\), split, W - AXIS\);/); assert.match(tab, /#paintColumns\(/);
   // The Depth pane is not split (owner, 2026-11-20): every place that asks what it draws (its series, its button, its Range summary's key) reads

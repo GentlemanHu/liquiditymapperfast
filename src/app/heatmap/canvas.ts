@@ -34,7 +34,8 @@ const STEPS = 4096;
  * nothing again. A cell at alpha `a` (its base alpha `b` times the opacity `o`) shows as the shader leaves it: its colour times `a`, at alpha
  * `a`². The image holds colour times `b` at alpha `b`². Drawn at `globalAlpha` o² it gets alpha b²o² = a², and premultiplied colour c·b³·o².
  * Black at alpha 1 - `o`, painted over it with 'source-atop', scales that colour by `o` and leaves the alpha: c·b³·o³ = c·a·a², the
- * shader's pixel.
+ * shader's pixel. A grid drawn straight (`HeatStyle.straight`, Walls) holds its colour at alpha `b` and is drawn at `globalAlpha` o: colour
+ * `c` at alpha `a`, as the shader leaves it with blending off.
  *
  * A 2D canvas the browser had to discard (a graphics card that reset, 2026-11-14 review r14: blank until the next grid, about 1.3 s while
  * live) is drawn and coloured again on the next draw, not skipped as unchanged.
@@ -43,7 +44,7 @@ export class HeatCanvas implements HeatRenderer {
   readonly kind = '2d' as const;
   readonly #ctx: CanvasRenderingContext2D;
   #lut = new Uint8Array(256 * 4);
-  #grid: Float32Array | null = null; #w = 0; #h = 0; #bounds: Bounds | null = null;
+  #grid: Float32Array | null = null; #score: Float32Array | null = null; #w = 0; #h = 0; #bounds: Bounds | null = null;
   /** The grid coloured at full opacity for `#key`, as an image the size of the grid (`#pixels` its pixels); `#version` counts colourings. */
   #image: HTMLCanvasElement | null = null; #pixels: ImageData | null = null; #key = ''; #version = 0;
   /** What the canvas shows ('' not known, 'clear' nothing), so a draw that would change nothing is skipped. */
@@ -67,8 +68,8 @@ export class HeatCanvas implements HeatRenderer {
   get maxSize(): number { return 4096; }
   get coverage(): Bounds | null { return this.#bounds; }
 
-  upload(grid: Float32Array, w: number, h: number, bounds: Bounds): void {
-    this.#grid = grid; this.#w = w; this.#h = h; this.#bounds = bounds; this.#key = '';
+  upload(grid: Float32Array, w: number, h: number, bounds: Bounds, score: Float32Array | null = null): void {
+    this.#grid = grid; this.#score = score && score.length === w * h ? score : null; this.#w = w; this.#h = h; this.#bounds = bounds; this.#key = '';
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -86,7 +87,8 @@ export class HeatCanvas implements HeatRenderer {
   draw(view: Bounds, style: HeatStyle): void {
     const grid = this.#grid, b = this.#bounds, w = this.#w, h = this.#h;
     if (!grid || !b || !(w > 0) || !(h > 0)) { this.clear(); return; }
-    const key = `${style.mode}|${style.min}|${style.max}|${style.floor ?? 1}|${style.bid}|${style.bidSoft}|${style.ask}|${style.askSoft}`;
+    const straight = style.mode === 'size' && this.#score !== null && style.straight === true;
+    const key = `${style.mode}|${style.min}|${style.max}|${style.floor ?? 1}|${this.#score ? 1 : 0}|${style.shift ?? 0}|${straight ? 1 : 0}|${style.bid}|${style.bidSoft}|${style.ask}|${style.askSoft}`;
     if (key !== this.#key || !this.#image) {
       if (!this.#colour(grid, w, h, { ...style, opacity: 1 })) { this.clear(); return; }
       this.#key = key; this.#version++;
@@ -95,16 +97,16 @@ export class HeatCanvas implements HeatRenderer {
     const o = Math.min(1, Math.max(0, style.opacity));
     if (!(dw > 0) || !(dh > 0) || !(o > 0) || !Number.isFinite(x + y + dw + dh)) { this.clear(); return; }
     const q = (v: number): number => Math.round(v * 4);
-    const drawn = `${this.#version}|${q(x)}|${q(y)}|${q(x + dw)}|${q(y + dh)}|${o}|${W}x${H}`;
+    const drawn = `${this.#version}|${q(x)}|${q(y)}|${q(x + dw)}|${q(y + dh)}|${o}|${straight ? 1 : 0}|${W}x${H}`;
     if (drawn === this.#drawn) return;
     const ctx = this.#ctx;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = false;
-    ctx.globalAlpha = o * o;
+    ctx.globalAlpha = straight ? o : o * o;
     ctx.drawImage(this.#image!, 0, 0, w, h, x, y, dw, dh);
-    if (o < 1) { ctx.globalCompositeOperation = 'source-atop'; ctx.globalAlpha = 1 - o; ctx.fillStyle = '#000'; ctx.fillRect(x, y, dw, dh); }
+    if (o < 1 && !straight) { ctx.globalCompositeOperation = 'source-atop'; ctx.globalAlpha = 1 - o; ctx.fillStyle = '#000'; ctx.fillRect(x, y, dw, dh); }
     ctx.restore();
     this.#drawn = drawn;
   }
@@ -118,7 +120,7 @@ export class HeatCanvas implements HeatRenderer {
     if (!ictx) return false;
     let pixels = this.#pixels;
     if (!pixels || pixels.width !== w || pixels.height !== h) pixels = this.#pixels = new ImageData(w, h);
-    cellColours(grid, w, h, style, this.#lut, new Uint32Array(pixels.data.buffer, pixels.data.byteOffset, w * h));
+    cellColours(grid, w, h, style, this.#lut, new Uint32Array(pixels.data.buffer, pixels.data.byteOffset, w * h), this.#score);
     ictx.putImageData(pixels, 0, 0);
     this.#image = image;
     return true;
@@ -140,10 +142,11 @@ const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
  * One cell as the WebGL heatmap leaves it on its canvas (gl.ts), from where its value falls in the colour window: `pos` is 'size''s `s` (the
  * log of the cell's total, 0 at the window's low end and 1 at its top, above 1 for a total above the window) or 'sides''s `a` (its larger
  * side, linear, held at 1); `ask` whether that larger side is the asks. [r, g, b, a] from 0 to 255, not premultiplied: the shader's colour
- * times its alpha, at the alpha squared (blended over a cleared canvas that is not premultiplied, with SRC_ALPHA / ONE_MINUS_SRC_ALPHA).
+ * times its alpha, at the alpha squared (blended over a cleared canvas that is not premultiplied, with SRC_ALPHA / ONE_MINUS_SRC_ALPHA);
+ * `straight`, its colour at its alpha (a pre-scored grid with `HeatStyle.straight`, which the shader draws with blending off).
  * Null where the shader discards the cell. 'size' reads the ramp as the shader's texture does: 256 texels, linear filtering, edges held.
  */
-export function shade(style: HeatStyle, lut: Uint8Array, pos: number, ask: boolean): [number, number, number, number] | null {
+export function shade(style: HeatStyle, lut: Uint8Array, pos: number, ask: boolean, straight = false): [number, number, number, number] | null {
   if (!(pos > 0)) return null;
   let r: number, g: number, b: number, a: number;
   if (style.mode === 'size') {
@@ -159,13 +162,13 @@ export function shade(style: HeatStyle, lut: Uint8Array, pos: number, ask: boole
     r = soft[0] + (strong[0] - soft[0]) * x; g = soft[1] + (strong[1] - soft[1]) * x; b = soft[2] + (strong[2] - soft[2]) * x;
     a = x ** 0.75 * style.opacity;
   }
-  return [r * a * 255, g * a * 255, b * a * 255, a * a * 255];
+  return straight ? [r * 255, g * 255, b * 255, a * 255] : [r * a * 255, g * a * 255, b * a * 255, a * a * 255];
 }
 
 /** `shade` at the middle of each of the window's `STEPS` steps, as 32-bit pixels in the platform's byte order. */
-function shadeTable(style: HeatStyle, lut: Uint8Array, ask: boolean): Uint32Array {
+function shadeTable(style: HeatStyle, lut: Uint8Array, ask: boolean, straight = false): Uint32Array {
   const table = new Uint32Array(STEPS), bytes = new Uint8ClampedArray(table.buffer);
-  for (let k = 0; k < STEPS; k++) { const px = shade(style, lut, (k + 0.5) / STEPS, ask); if (px) bytes.set(px, k * 4); }
+  for (let k = 0; k < STEPS; k++) { const px = shade(style, lut, (k + 0.5) / STEPS, ask, straight); if (px) bytes.set(px, k * 4); }
   return table;
 }
 
@@ -204,8 +207,24 @@ function sizeBuckets(style: HeatStyle, steps: Uint32Array): { table: Uint32Array
  * window step it falls in (a step of 4,096 changes a pixel by a small part of one level), so a colouring costs a table look-up a cell
  * (2026-11-14, Node on Karl's PC: 2,600 x 1,750 cells in about 40 ms; with a logarithm a cell, 'size' took 140-166 ms).
  */
-export function cellColours(grid: Float32Array, w: number, h: number, style: HeatStyle, lut: Uint8Array, out = new Uint32Array(w * h)): Uint32Array {
+export function cellColours(grid: Float32Array, w: number, h: number, style: HeatStyle, lut: Uint8Array, out = new Uint32Array(w * h), score: Float32Array | null = null): Uint32Array {
   const size = style.mode === 'size', bids = shadeTable(style, lut, false), asks = size ? bids : shadeTable(style, lut, true), last = STEPS - 1;
+  if (size && score) {
+    const shift = style.shift ?? 0, ramp = style.straight ? shadeTable(style, lut, false, true) : bids;
+    for (let row = 0; row < h; row++) {
+      let o = (h - 1 - row) * w, i = row * w;
+      for (let col = 0; col < w; col++, o++, i++) {
+        const sc = score[i]!;
+        let px = 0;
+        if (sc > -1e8) {
+          const s = sc + shift;
+          if (s > 0) { const k = s * STEPS; px = ramp[k >= last ? last : k | 0]!; }
+        }
+        out[o] = px;
+      }
+    }
+    return out;
+  }
   if (size) {
     const { table, from, first, shift } = sizeBuckets(style, bids), end = table.length - 1;
     for (let row = 0; row < h; row++) {

@@ -19,12 +19,12 @@ import { t } from '../i18n.ts';
 import { openPanel, type Panel } from '../ui.ts';
 import { amount, inCoins, signedAmount } from '../units.ts';
 import { replaying } from '../replay/clock.ts';
-import { UNUSUAL_MIN_COVER, flowBandOrder, type FlowSplit, type GroupFlows, type UnusualBand, type UnusualResult } from '../group-flows.ts';
+import { UNUSUAL_MIN_COVER, UNUSUAL_TIMES, flowBandOrder, type FlowSplit, type GroupFlows, type UnusualBand, type UnusualResult } from '../group-flows.ts';
 import { stripBarsOf } from './group-strip.ts';
 import type { Positions } from './positions.ts';
 
 /** A group stands out from this many of its usual days (`UnusualResult.lead` too); the ladder's end is twice that. */
-const USUAL_TO = 2;
+const USUAL_TO = UNUSUAL_TIMES;
 const SCALE_TO = 2 * USUAL_TO;
 
 /** Label for the positions pane's header button: plain "Groups", or with the most unusual band when >= 2×. */
@@ -104,6 +104,9 @@ export class GroupsPanel {
   /** The timer of the marks being gathered; nothing is redrawn meanwhile. */
   #gathering = 0;
 
+  /** Told the group a row is pointed at (its split and band key), or null when none is: the Market orders view frames that group's lane. */
+  onHover: ((band: { split: FlowSplit; key: string } | null) => void) | null = null;
+
   constructor(private readonly positions: Positions, private readonly flows: GroupFlows) {}
 
   get open(): boolean { return this.#panel !== null; }
@@ -112,16 +115,18 @@ export class GroupsPanel {
     return this.positions.offered && this.positions.env.coin() === 'BTC' && !this.positions.env.replay() && !replaying();
   }
 
-  toggle(anchor: HTMLElement): void {
+  /** Open or close by `anchor`; with `key` (a lane's tag pressed: a group of the split the lanes show), open on that group, or turn an open panel to it. */
+  toggle(anchor: HTMLElement, key?: string): void {
+    if (this.#panel && key) { this.#choose(key); return; }
     if (this.#panel?.anchor === anchor) { this.#panel.close(); return; }
     if (!this.#available()) { this.#panel?.close(); return; }
-    this.#signature = ''; this.#pressed = {}; this.#hovered = null; this.#grown = this.#placed = false; this.#play = 'deal';
+    this.#signature = ''; this.#pressed = key ? { [this.positions.prefs.value.groupsSplit]: key } : {}; this.#hovered = null; this.#grown = this.#placed = false; this.#play = 'deal';
     this.flows.ensureRecent(Date.now(), () => this.sync());
     const snap = this.#snapshot(Date.now());
     this.#panel = openPanel(
       anchor,
       // It stays while one works on the chart, which it draws on.
-      { title: t('Trader groups · last 24 hours'), width: 480, align: 'right', stays: true, onClose: () => this.#closed() },
+      { title: t('Trader groups · position change between snapshots'), width: 480, align: 'right', stays: true, onClose: () => this.#closed() },
       (_tools, body) => this.#build(body, snap),
     );
     this.#strip(snap);
@@ -131,6 +136,7 @@ export class GroupsPanel {
     this.#panel = null; this.#signature = '';
     clearTimeout(this.#hoverTimer); clearTimeout(this.#gathering); this.#gathering = 0;
     this.positions.setStrip(null);
+    this.onHover?.(null);
   }
 
   close(): void { this.#panel?.close(); }
@@ -188,6 +194,7 @@ export class GroupsPanel {
       if (this.#hovered === key || !this.#panel) return;
       this.#hovered = key;
       this.#strip(this.#snapshot(Date.now()));
+      this.onHover?.(key ? { split: this.positions.prefs.value.groupsSplit, key } : null);
     }, key ? HOVER_MS : AWAY_MS);
   }
 
@@ -247,7 +254,7 @@ export class GroupsPanel {
     say.setAttribute('aria-live', 'polite');
     const band = res.status === 'ok' ? res.bands.find(b => b.key === snap.chosen) : undefined;
     if (res.status !== 'ok' || !band) { say.append(el('p', { class: 'gf-note', textContent: this.#note(snap) })); return say; }
-    const when = el('span', { class: 'gf-when', textContent: `${clock(res.asOf)} ${zoneName(snap.tz, res.asOf)}` });
+    const when = el('span', { class: 'gf-when', textContent: t('24 h to {time}', { time: `${clock(res.asOf)} ${zoneName(snap.tz, res.asOf)}` }) });
     if (!snap.stands) { say.append(el('p', { class: 'gf-who' }, t('All under {n}× their usual day', { n: USUAL_TO }), when), el('p', { class: 'gf-did', textContent: t('No group stands out') })); return say; }
     const net = snap.coins ? band.netCoin : band.net, figure = { amount: amount(Math.abs(net)) };
     const did = net > 0 ? t('Net bought {amount}', figure) : net < 0 ? t('Net sold {amount}', figure) : t('Bought as much as it sold');
@@ -305,7 +312,7 @@ export class GroupsPanel {
     }
     const list = el('div', { class: 'gf-list' }), ends = el('span', { class: 'gf-track' },
       el('span', { class: 'gf-zone', textContent: `${t('usual')} · <${USUAL_TO}×` }), el('span', { class: 'gf-end gf-sell', textContent: `◂ ${t('Selling')}` }), el('span', { class: 'gf-end gf-buy', textContent: `${t('Buying')} ▸` }));
-    list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-label', t('Trader groups · last 24 hours'));
+    list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-label', t('Trader groups · position change between snapshots'));
     list.append(el('div', { class: 'gf-ruler' }, el('span', { class: 'gf-pick', textContent: t('Pick a group') }), ends));
     const order = flowBandOrder(snap.split), bands = snap.res.status === 'ok' ? snap.res.bands : null;
     order.forEach(({ key }, i) => list.append(this.#row(snap, key, i, bands?.find(b => b.key === key), to => {

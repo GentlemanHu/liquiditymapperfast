@@ -14,11 +14,13 @@ import { layoutInfo, type InfoColor, type InfoLine, type InfoRow } from '../info
  * the largest block of late as they come and go: `PaneTable`), so that a table with lines does not stand low (Karl, 2026-11-21), and those lines are held
  * while a pointer reads another moment or rests on the pane: a moment with more lines or fewer (a pointer moving between candles, or onto the table, which
  * reads the newest) shifts nothing a row can be clicked on (review 2026-11-21); the columns and the place across are what they are without any lines. A
- * pane hides its hover card only beside a table that is complete (`TablePlace.complete`: its titles, its foot, the columns the card needs and every line),
- * since that table says all the card would (Karl, 2026-11-21: the card had gone wherever a table was drawn, and with it what only the card said); beside a
- * partial table, with Table off, or with no table, the card is there. The Depth and Open Interest panes hide their card wherever their table is drawn
- * (Karl, 2026-11-22: with Table on, no pop-up; the pop-up only with Table off; 2026-12-05, the OI pane's card came and went from candle to candle),
- * where the lines do not fit saying them in brief (`TableSpec.brief`): Depth the one thing only its lines said there, Open Interest its figures.
+ * pane hides its hover card wherever its table is drawn, complete or not; the card opens only with Table off or where no table is drawn (Karl, 2026-11-22
+ * for Depth: with Table on, no pop-up; 2026-12-05 for Open Interest, whose card came and went from candle to candle; every pane since 2026-12-06, the
+ * positions pane's tables since 2026-12-10). From 2026-11-21 to 12-06 the card stayed beside a table that was not complete (`TablePlace.complete`: its
+ * titles, its foot, the columns the card needs and every line), which no longer decides anything about the card. Where the lines do not fit, a table says
+ * them in brief (`TableSpec.brief` / `briefs`: Depth the one thing only its lines said there, Open Interest its figures, the positions pane its nets); a
+ * pane without a brief draws its rows alone there, and if what only its lines say ever matters in a short pane, the remedy is a brief, never the card
+ * back (Karl, 2026-12-10).
  */
 
 /** One cell: its words and, where it has one, its colour (else the text colour). */

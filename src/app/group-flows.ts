@@ -42,6 +42,8 @@ export const UNUSUAL_OLD_MS = 6 * HOUR;
 export const UNUSUAL_MIN_COVER = 0.8;
 /** Minimum qualifying 24-hour rollup windows in the prior 28 days before a group's usual day is judged. */
 export const UNUSUAL_MIN_WINDOWS = 60;
+/** A group stands out from this many times its usual 24 hours (the button's lead, the panel's rows, the lanes' tags). */
+export const UNUSUAL_TIMES = 2;
 /** Minimum price move (0.3 %) before "Who closed?" attributes the move to longs or shorts closing. */
 export const WHO_CLOSED_MOVE = 0.003;
 /** Minimum share of a selection's ended time that must be covered by flow rows. */
@@ -274,7 +276,7 @@ export function unusual(dayRows: readonly FlowRow[], rollup: readonly FlowRollup
   });
   let lead: UnusualBand | null = null;
   for (const band of bands) {
-    if (band.times !== null && band.times >= 2 && (lead === null || band.times > (lead.times ?? 0))) lead = band;
+    if (band.times !== null && band.times >= UNUSUAL_TIMES && (lead === null || band.times > (lead.times ?? 0))) lead = band;
   }
   return { status: 'ok', asOf: end, windows, bands, lead };
 }

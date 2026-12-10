@@ -284,7 +284,7 @@ html:not([data-frame="bevel"]) :is(.sheet-field, .sheet .tune-body > .ctl, .shee
 /* The Waves strength under its switch: the slider and its share on one line, the share in a column of its own so the slider does not move. */
 .sheet .wave-strength { display: flex; align-items: center; gap: 10px; }
 .sheet .wave-strength input[type=range] { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--ui); }
-.sheet .wave-strength output { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.sheet .wave-strength output { min-width: 48px; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 .sheet-chips { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
 .sheet-chips .chips { gap: 8px; }
 .sheet .chip { min-height: 38px; display: inline-flex; align-items: center; padding: 0 15px; font-size: 14px; border-radius: var(--radius); }
@@ -502,6 +502,10 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 .liq-what .liq-chip[data-chip="kinds"].kept { border-color: var(--muted); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 60%, transparent); }
 .liq-what button.help { flex: none; align-self: stretch; }
 html[data-layout^="phone"] .liq-what button.help { width: 34px; height: auto; }
+/* Scales: the Levels control's sheet at its Scales section, a key of the help key's size with the drawn sliders. */
+.liq-what button.liq-scales { flex: none; align-self: stretch; position: relative; width: 34px; padding: 0; }
+.liq-what.keyless button.liq-scales { display: none; }
+.liq-what button.liq-scales::before { content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%); background: currentColor; -webkit-mask: var(--mark-settings) center / contain no-repeat; mask: var(--mark-settings) center / contain no-repeat; }
 /* A kind's mark: its two lines, above the price and below it, in the colours the ladder draws them in (liquidations with dot ends, stops
    with square ends, take profits dashed and the other way round: the sells that close longs above); grey while the kind is off. */
 .liq-mark { flex: none; width: 18px; height: 12px; }

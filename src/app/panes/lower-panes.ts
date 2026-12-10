@@ -2337,8 +2337,8 @@ export class LtPane extends TimePane {
     if (over >= 0 && state.hover && state.hover.t >= s.times[over]! + step) this.cursorT = s.times[over]! + step / 2;
     const cardAt = (i: number): InfoLine[] => ltCardLines({ time: s.times[i]!, bid: bidS[i]!, ask: askS[i]!, halfLifeBp: lt.halfLifeBp, venues: s.ids.length, ...(coins ? { coin: unitName() } : {}) });
     if (over >= 0) this.#lines = cardAt(over);
-    // Each market at the window read (the readout's), and under them the card's lines (the total, its balance and how it was weighted): a table that
-    // holds all of it takes the card's place, as on every pane with one; beside a table that cannot, the card stays.
+    // Each market at the window read (the readout's), and under them the card's lines (the total, its balance and how it was weighted): a table drawn,
+    // complete or not, takes the card's place, as on every pane with one.
     if (state.ltTable && s.parts && s.ids.length > 1) {
       const parts = s.parts, windows = s.times.length;
       // The order is the series' (worked out once for it): rows keep their places while the pointer moves and as the newest window changes. It

@@ -9,7 +9,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { makeFixtures, type Fixtures } from '../scripts/positions-fixture.mts';
 import { BLOCK_MS, DAY_MS, DOT_GROUP, MAX_DOTS, dayStartOf, parseDay, parseDots, parseIndex, sameAnchor, type PositionsDots, INDEX_DAYS_MAX, dayText } from '../src/app/positions/format.ts';
-import { dotsFrom, R_MAX, SIZE_KEY, blockAt, blockBars, countScale, dotRadius, dotShown, entryHistogram, leadOf, lowerBound, niceCeil, placeDots, unlabelledShare, type BlockBar } from '../src/app/positions/model.ts';
+import { dotsFrom, R_MAX, SIZE_KEY, STRENGTH_EVEN, blockAt, blockBars, countScale, dominance, dotRadius, dotShown, entryHistogram, leadOf, lowerBound, niceCeil, placeDots, unlabelledShare, type BlockBar } from '../src/app/positions/model.ts';
 import { Splat, depthOf } from '../src/app/positions/splat.ts';
 import { legendSentence, legendTitle, positionsLegend } from '../src/app/positions/legend.ts';
 import { HELP } from '../src/app/help.ts';
@@ -165,20 +165,26 @@ function memory(initial: string | null = null): Pick<Storage, 'getItem' | 'setIt
 }
 
 test('the setting: off and the +PnL traders by default, anything malformed read as that, written only on a change', () => {
-  assert.deepEqual(readPositionsSettings(null), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions' });
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing"}'), { on: true, group: 'losing', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions' }, 'kept before there was a table: shown');
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing","table":false,"groupsSplit":"size","view":"flow"}'), { on: true, group: 'losing', table: false, groupsSplit: 'size', minUsd: 0, view: 'flow' });
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":"yes","group":"whales","groupsSplit":"other","view":"bogus"}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions' });
-  assert.deepEqual(readPositionsSettings('{"v":2,"on":true}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions' });
-  assert.deepEqual(readPositionsSettings('not json'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions' });
+  assert.deepEqual(readPositionsSettings(null), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing"}'), { on: true, group: 'losing', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 }, 'kept before there was a table: shown');
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing","table":false,"groupsSplit":"size","view":"flow"}'), { on: true, group: 'losing', table: false, groupsSplit: 'size', minUsd: 0, view: 'flow', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":"yes","group":"whales","groupsSplit":"other","view":"bogus"}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
+  assert.deepEqual(readPositionsSettings('{"v":2,"on":true}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
+  assert.deepEqual(readPositionsSettings('not json'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
   const kept = memory(), prefs = new PositionsPrefs(kept);
   let told = 0; prefs.subscribe(() => { told++; });
   assert.equal(kept.data.size, 0, 'nothing written by reading');
   prefs.set({ on: false }); assert.equal(kept.data.size, 0, 'nor by a change that changes nothing'); assert.equal(told, 0);
   prefs.set({ on: true, group: 'all', groupsSplit: 'size' });
-  assert.deepEqual(JSON.parse(kept.data.get(POSITIONS_STORE)!), { v: 1, on: true, group: 'all', table: true, groupsSplit: 'size', minUsd: 0, view: 'positions' }); assert.equal(told, 1);
+  assert.deepEqual(JSON.parse(kept.data.get(POSITIONS_STORE)!), { v: 1, on: true, group: 'all', table: true, groupsSplit: 'size', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 }); assert.equal(told, 1);
   prefs.set({ minUsd: 100_000 }); assert.equal(told, 2); assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).minUsd, 100_000);
   prefs.set({ view: 'flow' }); assert.equal(told, 3); assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).view, 'flow');
+  assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).viewPicked, false, 'a view written with another change is no choice');
+  prefs.set({ view: 'flow', viewPicked: true }); assert.equal(told, 4, 'a press on the view already shown is a choice all the same');
+  assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).viewPicked, true);
+  assert.equal(readPositionsSettings('{"v":1,"viewPicked":"yes"}').viewPicked, false, 'only true is a choice');
+  prefs.set({ liveMinutes: 30 }); assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).liveMinutes, 30, 'the live window is kept');
+  for (const bad of ['7', '0', '"5"', 'null', '1440']) assert.equal(readPositionsSettings(`{"v":1,"liveMinutes":${bad}}`).liveMinutes, 5, `a window not offered reads as 5 minutes: ${bad}`);
   for (const bad of ['-5', '"big"', 'null', '1e999']) assert.equal(readPositionsSettings(`{"v":1,"on":true,"minUsd":${bad}}`).minUsd, 0, bad);
 });
 
@@ -245,6 +251,25 @@ test('a block\'s bars for each group: the fill is still open, the outline first 
   assert.equal(countScale([all0!, all1!], D0 + BLOCK_MS, D0 + DAY_MS), 15, 'only the blocks in view');
   assert.deepEqual([0, 1, 7, 734, 1_210, 2_600, 10_000].map(niceCeil), [1, 1, 8, 800, 1_500, 3_000, 10_000]);
   assert.ok(Math.abs(unlabelledShare(day) - (6 + 8) / (240 + 10)) < 1e-12);
+});
+
+test('the leading side drawn stronger and the other paler, full from 2:1, alike where the words call them about even', () => {
+  const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9;
+  assert.deepEqual(dominance(100, 100), { long: STRENGTH_EVEN, short: STRENGTH_EVEN });
+  assert.deepEqual(dominance(101, 100), { long: STRENGTH_EVEN, short: STRENGTH_EVEN }, 'within the balance: about even, as leadOf says');
+  assert.deepEqual(dominance(0, 0), { long: STRENGTH_EVEN, short: STRENGTH_EVEN });
+  const full = dominance(200, 100);
+  assert.ok(near(full.long, 0.95) && near(full.short, 0.38), '2:1 is full: the bot\'s strongest and palest');
+  assert.deepEqual(dominance(900, 100), full, 'past 2:1 no stronger');
+  assert.deepEqual(dominance(0, 5), { long: full.short, short: full.long }, 'one side alone: full');
+  const half = dominance(100, 150);
+  assert.ok(near(half.short, STRENGTH_EVEN + 0.29 * 0.6) && near(half.long, STRENGTH_EVEN - 0.28 * 0.6), '1.5:1 is 0.6 of the way');
+  // The bars and the words never disagree on which side leads.
+  for (let i = 0; i < 2_000; i++) {
+    const l = Math.floor(Math.random() * 400), s = Math.floor(Math.random() * 400), st = dominance(l, s), lead = leadOf(l, s).side;
+    assert.equal(Math.sign(st.long - st.short), lead, `${l} longs, ${s} shorts`);
+    assert.ok(st.long >= 0.38 - 1e-9 && st.long <= 0.95 + 1e-9 && st.short >= 0.38 - 1e-9 && st.short <= 0.95 + 1e-9);
+  }
 });
 
 test('the leading side in words: named with how many times the other it is, about even within the balance, one side alone', () => {
@@ -1123,7 +1148,12 @@ test('the help topic and the guide section: the pane and the panel have a "?", a
   const on = sectionsShown(true), off = sectionsShown(false);
   assert.ok(on.some(s => s.id === 'positions') && !off.some(s => s.id === 'positions'));
   assert.deepEqual(off.map(s => s.id), SECTIONS.filter(s => !s.tiers).map(s => s.id), 'without the tiers, the guide it showed before them');
-  assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['positions']);
+  assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['positions', 'market-orders']);
+  // Market orders, the pane's second view, has its own topic, picture and chapter, and the pane its own "?" for that view.
+  assert.equal(HELP.marketOrders.guide, 'market-orders');
+  assert.ok(HELP.marketOrders.sections?.find(s => s.id === 'net')?.figure, 'the topic shows the animation of the guide');
+  assert.match(fs.readFileSync('src/app/panes/positions-pane.ts', 'utf8'), /helpButton\('marketOrders'\)/);
+  assert.ok(SECTIONS.find(s => s.id === 'market-orders')?.blocks.some(b => b.t === 'fig' && b.id === 'market-orders'));
   assert.ok(readingMinutes(on) >= readingMinutes(off));
   const found = (sections: readonly typeof SECTIONS[number][], query: string): string[] => search(buildIndex(entriesOf(sections)), query).map(f => sections[f.section]!.id);
   assert.ok(found(on, 'outline').includes('positions') && !found(off, 'outline').includes('positions'), 'searched only where shown');

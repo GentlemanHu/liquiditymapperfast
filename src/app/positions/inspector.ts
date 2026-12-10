@@ -16,7 +16,7 @@ import type { Palette } from '../theme.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
 import type { InfoColor, InfoLine } from '../infobox.ts';
 import { tableInk, type TableCell } from '../panes/pane-table.ts';
-import { UNLABELLED_SAID, leadOf, type BlockBar, type Histogram, type Lead, type SideBar } from './model.ts';
+import { UNLABELLED_SAID, dominance, leadOf, type BlockBar, type Histogram, type Lead, type SideBar } from './model.ts';
 
 const two = (n: number): string => String(n).padStart(2, '0');
 const hhmm = (t: number): string => { const d = new Date(t); return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
@@ -187,9 +187,10 @@ export class PositionsInspector {
     c.fillStyle = p.text; c.globalAlpha = p.dark ? 0.035 : 0.04; c.fillRect(x0, 2, x1 - x0, hh - 4); c.globalAlpha = 1;
     for (let i = 0; i < bins; i++) {
       const top = y(h.lo + (i + 1) * (h.hi - h.lo) / bins) + 0.75, barH = Math.max(1, rowH - 1.5);
-      c.globalAlpha = 0.85;
-      c.fillStyle = p.ask; c.fillRect(cx - h.shorts[i]! / h.max * half, top, h.shorts[i]! / h.max * half, barH);
-      c.fillStyle = p.bid; c.fillRect(cx + 1, top, h.longs[i]! / h.max * half, barH);
+      // Each row's leading side stronger and the other paler, as the pane's bars (`dominance`).
+      const st = dominance(h.longs[i]!, h.shorts[i]!);
+      c.globalAlpha = st.short; c.fillStyle = p.ask; c.fillRect(cx - h.shorts[i]! / h.max * half, top, h.shorts[i]! / h.max * half, barH);
+      c.globalAlpha = st.long; c.fillStyle = p.bid; c.fillRect(cx + 1, top, h.longs[i]! / h.max * half, barH);
       c.globalAlpha = 1;
     }
     c.fillStyle = p.text; c.globalAlpha = 0.35; c.fillRect(cx, 2, 1, hh - 4); c.globalAlpha = 1;

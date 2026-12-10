@@ -93,22 +93,23 @@ export function depthByStore(stores: readonly DepthStore[], stepMs: number, t0: 
   return depthBandsByStore(stores, stepMs, t0, t1, w, [range], false);
 }
 
-/** `depthByStore` for nested bands: per store `w * radii.length` values (`DepthBands`' layout), and with `coins` the same in coins. */
-export interface DepthBandsByStore extends DepthByStore { bidCoin?: Float32Array[]; askCoin?: Float32Array[] }
-export function depthBandsByStore(stores: readonly DepthStore[], stepMs: number, t0: number, t1: number, w: number, radii: readonly number[], coins: boolean): DepthBandsByStore {
-  const k = radii.length, mid = new Float64Array(w).fill(NaN), size = w * k;
-  const out: DepthBandsByStore = { mid, bid: stores.map(() => new Float32Array(size)), ask: stores.map(() => new Float32Array(size)), present: stores.map(() => new Uint8Array(w)), column: stores.map(() => new Uint8Array(Math.max(0, w))),
-    ...(coins ? { bidCoin: stores.map(() => new Float32Array(size)), askCoin: stores.map(() => new Float32Array(size)) } : {}) };
-  if (!(w > 0) || !(t1 > t0) || k === 0) return out;
+/**
+ * The price (mid) of each of `w` pixel columns over [t0, t1]: each instrument's `touchOf` averaged over its columns touching the pixel,
+ * then the median across instruments (NaN where no book gave a price). When `columns` is given (one flag array of length `w` per store),
+ * marks every pixel touched by any column of that store (empty books included).
+ */
+export function pixelMids(stores: readonly DepthStore[], stepMs: number, t0: number, t1: number, w: number, columns?: readonly Uint8Array[]): Float64Array {
+  const mid = new Float64Array(Math.max(0, w)).fill(NaN);
+  if (!(w > 0) || !(t1 > t0) || !stores.length) return mid;
   const pxMs = (t1 - t0) / w, m = stores.length;
   const first = (t: number): number => Math.max(0, Math.floor((t - t0) / pxMs)), last = (t: number): number => Math.min(w - 1, Math.floor((t + stepMs - 1 - t0) / pxMs));
   const touch = new Float64Array(w * m), seen = new Uint32Array(w * m);
   stores.forEach((store, i) => {
-    const column = out.column[i]!;
+    const column = columns?.[i];
     for (let c = 0, at = 0; c < store.times.length; at += store.counts[c]!, c++) {
       const count = store.counts[c]!, x0 = first(store.times[c]!), x1 = last(store.times[c]!);
       if (x1 < 0 || x0 >= w) continue;
-      for (let x = Math.max(0, x0); x <= x1; x++) column[x] = 1;
+      if (column) for (let x = Math.max(0, x0); x <= x1; x++) column[x] = 1;
       if (count <= 0) continue;
       const p = touchOf(store, at, count);
       if (p > 0) for (let x = x0; x <= x1; x++) { touch[x * m + i]! += p; seen[x * m + i]!++; }
@@ -120,6 +121,20 @@ export function depthBandsByStore(stores: readonly DepthStore[], stepMs: number,
     for (let i = 0; i < m; i++) if (seen[x * m + i]) row.push(touch[x * m + i]! / seen[x * m + i]!);
     if (row.length) { row.sort((a, b) => a - b); mid[x] = row[row.length >> 1]!; }
   }
+  return mid;
+}
+
+/** `depthByStore` for nested bands: per store `w * radii.length` values (`DepthBands`' layout), and with `coins` the same in coins. */
+export interface DepthBandsByStore extends DepthByStore { bidCoin?: Float32Array[]; askCoin?: Float32Array[] }
+export function depthBandsByStore(stores: readonly DepthStore[], stepMs: number, t0: number, t1: number, w: number, radii: readonly number[], coins: boolean): DepthBandsByStore {
+  const k = radii.length, ok = w > 0 && t1 > t0 && k > 0, size = Math.max(0, w) * k;
+  const column = stores.map(() => new Uint8Array(Math.max(0, w)));
+  const mid = ok ? pixelMids(stores, stepMs, t0, t1, w, column) : new Float64Array(Math.max(0, w)).fill(NaN);
+  const out: DepthBandsByStore = { mid, bid: stores.map(() => new Float32Array(size)), ask: stores.map(() => new Float32Array(size)), present: stores.map(() => new Uint8Array(Math.max(0, w))), column,
+    ...(coins ? { bidCoin: stores.map(() => new Float32Array(size)), askCoin: stores.map(() => new Float32Array(size)) } : {}) };
+  if (!ok) return out;
+  const pxMs = (t1 - t0) / w;
+  const first = (t: number): number => Math.max(0, Math.floor((t - t0) / pxMs)), last = (t: number): number => Math.min(w - 1, Math.floor((t + stepMs - 1 - t0) / pxMs));
   // Per column of the book and pixel it covers: each bin goes to the narrowest band that holds it (the same inclusive edges for every band),
   // then the bands are added up outward, so band j holds every band inside it.
   const sumB = new Float64Array(size), sumA = new Float64Array(size), sumBc = new Float64Array(size), sumAc = new Float64Array(size), n = new Float64Array(w);

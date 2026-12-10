@@ -13,7 +13,7 @@ import { averageFigure } from './positions/average-figure.ts';
  * button opens (Trades, Absorption, Highlights, Sounds) has it in its panel's tool strip; a settings window opened from a pane's header
  * shares that pane's. Windows that only do a job (About, Install, the venue menu, the venue and coin pickers) explain themselves and have none.
  */
-export type HelpId = 'profile' | 'traded' | 'absorption' | 'depth' | 'oi' | 'candles' | 'footprint' | 'lt' | 'mirror' | 'volume' | 'bubbles' | 'heatmap' | 'depthPane' | 'oiPane' | 'ltPane' | 'stats' | 'orderBook' | 'cvd' | 'trades' | 'book' | 'highlights' | 'sounds' | 'range' | 'liquidations' | 'liqLevels' | 'keyLevels' | 'vwap' | 'tpo' | 'delta' | 'deltaPane' | 'ls' | 'lsPane' | 'funding' | 'fundingPane' | 'replay' | 'candlePane' | 'script' | 'scriptPane' | 'sizes' | 'notify' | 'cvdSizes' | 'positions';
+export type HelpId = 'profile' | 'traded' | 'absorption' | 'depth' | 'oi' | 'candles' | 'footprint' | 'lt' | 'mirror' | 'volume' | 'bubbles' | 'heatmap' | 'depthPane' | 'oiPane' | 'ltPane' | 'stats' | 'orderBook' | 'cvd' | 'trades' | 'book' | 'highlights' | 'sounds' | 'range' | 'liquidations' | 'liqLevels' | 'keyLevels' | 'vwap' | 'tpo' | 'delta' | 'deltaPane' | 'ls' | 'lsPane' | 'funding' | 'fundingPane' | 'replay' | 'candlePane' | 'script' | 'scriptPane' | 'sizes' | 'notify' | 'cvdSizes' | 'positions' | 'marketOrders';
 
 export interface HelpTopic {
   title: string;
@@ -205,7 +205,8 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
       t('History, the button under the column\'s figures, opens the Depth pane on these levels through time, whatever kinds are shown (liquidations, stops, take profits). Today and the previous {n} UTC days are free; older history is part of Plus, and so are views wider than 120 days, read as four-hour rows.', { n: FREE_DAYS }),
       t('The button at the top of the liquidation column opens the Levels control (the Liq levels panel and the Depth pane\'s levels button open the same one; on a phone, the Liq tab\'s own buttons make the same choice): three switches, liquidations, stops and take profits, any of them together and one always on, and whose levels they are: everyone\'s; the +PnL traders\', the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit; or the −PnL traders\', everyone else\'s (everyone\'s levels less the +PnL traders\'). Take profits are always dashed: beside the others a lane of their own next to the newest candle and bars from the column\'s right edge, on alone a curve of their own. Where the +PnL traders\' stops and take profits are not on the server yet, the page says they are not available yet and draws nothing in their place. The Depth pane\'s history follows the same choice.'),
       t('Liquidations and stops, side by side, draws the liquidations beside the stops on one scale. With Plus, Traders is a grid: tick each group, everyone, the +PnL or the −PnL traders, for a lane of levels on the map, a profile in the column, or both, up to three of each. Side by side then sets each group\'s liquidations beside its stops. Profile scale puts the profiles on one scale or each on its own; Lane strength does the same for the lanes\' colour. Without Plus it is one group at a time, with a switch each for its lane and its profile. Where the map has too little room, fewer are drawn. The phone\'s Liq tab draws two or three columns of its own, on one dollar scale. The Depth pane is not split; Add Depth panels, at the foot of the Levels control, gives each group or kind a Depth panel of its own.'),
-      t('The curve totals the liquidations and stops that are on. Take profits are dashed bars beside it, or, on alone, a dashed curve of their own.')],
+      t('The curve totals the liquidations and stops that are on. Take profits are a dashed curve beside it, or, on alone, a dashed curve of their own.'),
+      t('On a computer, where liquidations and stops are added up, the column draws the stops\' part of each bar and of the curve pale, and says at the curve\'s ends how much stands beyond the view. Scales, at the foot of the Levels control, sets how the dollars become length and shade, free for everyone: the bars\' length (Steady or Fit view), the shading of the lanes and of the phone\'s Liq tab (Balanced; Steps, six shades each three times the one before; or Local, each row against the rows around it) and the take profits\' curve (on its own scale, or the levels\').')],
   },
   // The +PnL positions (positions/, under the tiers only: nothing outside them links here).
   positions: {
@@ -220,12 +221,31 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
           t('So in a fall, some dots hang below the candles: longs that bought more lower, and shorts that sold more lower. In a rise, they float above.')] },
       { id: 'which', title: t('Which positions are shown?'), text: [t('Those still open at the end of each UTC day (today: at the latest snapshot). They show past entries, not where price will go.')] },
       { id: 'size', title: t('Too many dots?'), text: [t('Set Size in the pane\'s header to show only the larger positions.')] },
-      { id: 'pane', title: t('The pane under the chart'), text: [t('It counts positions per 6 hours, longs up and shorts down. Hover a block in the pane to light its dots on the chart.'), t('Its table gives each side\'s numbers. Point at Longs or Shorts in it to light that side alone.'), t('Groups compares each trader group\'s net buying or selling in the last 24 hours against its own usual day.')] },
+      { id: 'pane', title: t('The pane under the chart'), text: [t('It counts positions per 6 hours, longs up and shorts down. Hover a block in the pane to light its dots on the chart.'), t('In each block the side with more positions still open is drawn stronger and the other paler, the more so the more it leads.'), t('Its table gives each side\'s numbers. Point at Longs or Shorts in it to light that side alone.'), t('Groups compares each trader group\'s net buying or selling in the last 24 hours against its own usual day.')] },
       { id: 'flow', title: t('Market orders'), text: [
-        t('Switch the pane to Market orders to see each chart candle\'s market buys less market sells for the chosen traders (bars up where they bought more, down where they sold more). Hollow bars were recorded in part; gaps had no recording. Click a group in the table to show that group\'s bars alone, and click it again to go back.'),
-        t('It counts BTC market orders on Hyperliquid alone. Each trader\'s group comes from the newest snapshot, updated hourly or so. The split into opened longs, closed shorts, opened shorts and closed longs is an estimate; orders whose prior position could not be told are shown as not known.'),
+        t('Switch the pane to Market orders to see what each trader group bought less what it sold at market, minute by minute: +PnL, −PnL, Everyone and the takers in no group, each in a lane of its own on one scale. Its own “?” explains it.'),
       ] },
       { id: 'range', title: t('To sum up a stretch'), text: [t('Press Select and drag over the chart or the pane. A panel compares the longs and shorts there and lights the largest positions.')] },
+    ],
+  },
+  // Market orders, the Positions pane's second view (live-lanes.ts): its lanes, bars, live figures and card.
+  marketOrders: {
+    title: t('Market orders'), guide: 'market-orders',
+    tip: t('What each trader group bought less what it sold at market on Hyperliquid BTC: up in the buy colour, down in the sell colour.'),
+    body: [],
+    rows: [[t('Up'), t('the group bought more than it sold')], [t('Down'), t('the group sold more than it bought')], [t('Hatched'), t('not recorded (faint: recorded in part)')],
+      [t('Dashed'), t('still under way, or the first bar recorded')]],
+    sections: [
+      { id: 'net', title: t('What is a bar?'), figure: marketOrdersFigure,
+        text: [t('What the group bought at market less what it sold, in that stretch: $20K bought and $80K sold is one bar, $60K down.'), t('The bars are as fine as the zoom allows, from one minute to a day, whatever the chart\'s candles.')] },
+      { id: 'lanes', title: t('The lanes'), text: [t('+PnL, −PnL and Everyone share one scale. Below a line, Unlabelled is the takers in no group, so +PnL, −PnL and Unlabelled add up to Everyone.'),
+        t('Press a lane\'s name to show it alone, and again (or Esc) for all. Its eye switches it off. All 8 draws the eight groups of one split, by all-time profit or by account size.')] },
+      { id: 'live', title: t('The newest minutes'), text: [t('While the view reaches now, each lane ends with one figure: its net over the window the menu in the header chooses, the last 5, 15, 30 or 60 minutes with the minute under way. ≈ marks a window recorded in part. They are as new as the server\'s latest file, whose time is given beside the menu; Delayed says that file has not moved on for a minute.')] },
+      { id: 'card', title: t('Point at a bar'), text: [t('The card gives each lane\'s net in the bar and, for the lane under the pointer, what was bought and sold and how much opened or closed positions (an estimate). The table lists every group of the split; point at a row to frame its lane. Select a stretch to add up the whole bars in it.'), t('With Table on, the table says the bar and no card opens.')] },
+      { id: 'unusual', title: t('Unusual bars and groups'), text: [
+        t("A bar much larger than its lane's bars before it has an outline and a dot past its tip, and the table says how unusual it is (Highlights). A lane is judged once its whole baseline, Highlights' length of bars at that size, is recorded."),
+        t("A tag after a lane's name, such as ▲ 2.4× · 24 h, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Press it to open Groups on that group."),
+      ] },
     ],
   },
   highlights: {
@@ -265,6 +285,7 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
     title: t('The heatmap'), guide: 'heatmap',
     tip: t('Each coloured cell is liquidity resting at a price at a moment: warmer and brighter means more.'),
     body: [t('Colour shows size on a log scale, so a few huge walls do not hide everything else. The Contrast slider moves the colour window: right shows thinner liquidity, left keeps only the biggest walls. Auto keeps the window following the data.'),
+      t('Colour scale (for the Size colours) offers three ways to colour the map. Classic puts one colour window over everything on screen. Spot and perps apart gives spot books and perpetual books their own windows and takes the stronger colour at each cell, so spot walls stay visible beside the much larger perpetual books. Walls measures each kind against its own book away from the price, keeping the deep book near the price cool and turning true walls orange without clipping them to flat red; Walls lit sets the share of the book beyond 3 % of the price that reaches orange (from 0.3 % to 3 %).'),
       t('It is recorded while this page is open: there is no way to fetch what the order books looked like in the past, so the map starts at the moment you opened the page and grows to the right, from a dashed line that says when the recording began.')],
   },
   depthPane: {
@@ -462,6 +483,20 @@ export function openHelpAt(from: HTMLElement, id: HelpId, part: string): void {
 }
 
 /** A small "?" button that opens the explanation of `id`; the panel closes with Esc, a click elsewhere, or the same button. */
+/** The Market orders picture, the guide's own animated figure (play, pause, scrub; at rest with reduced motion), loaded with the guide's words when the help opens. */
+function marketOrdersFigure(): Element {
+  const slot = el('div', { class: 'help-guide-fig' });
+  void lazy(() => import('./guide/guide.ts')).then(async m => {
+    if (!m) { slot.remove(); return; }
+    const figure = await m.guideFigure('market-orders');
+    slot.append(figure.root);
+    // The help's text is built again on every change and thrown away: the figure stops with it.
+    const gone = new IntersectionObserver(() => { if (!slot.isConnected) { figure.dispose(); gone.disconnect(); } });
+    gone.observe(slot);
+  });
+  return slot;
+}
+
 export function helpButton(id: HelpId): HTMLButtonElement {
   const topic = HELP[id];
   const button = questionButton(topic.title);

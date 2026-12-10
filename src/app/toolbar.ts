@@ -60,6 +60,7 @@ import type { Sounds } from './sound/sounds.ts';
 import type { Alerts } from './sound/alerts.ts';
 import type { Panel } from './ui.ts';
 import { HEAT_STYLES, legendBackground, type HeatStyleId } from './heatmap/lut.ts';
+import { HEAT_LIT, readHeatLit, readHeatScale, type HeatScale } from './heatmap/scales.ts';
 import { CONTRAST } from './heatmap/window.ts';
 import { CHART_HIDDEN, CHART_TYPES, chartChoiceName, chartChoiceOf, chartChoicePatch, chartTypeGlyph, chartTypeName, chartTypeTip, readChartChoice, type ChartChoice } from './chart-type.ts';
 import { compactBar, isCoarse, isPhone, onLayoutMode } from './device.ts';
@@ -104,6 +105,10 @@ const LAYER_CHOICE = AVAILABLE_LAYERS.length > 1;
 /** The heatmap's colour range and smoothing, said alike by Settings' rows and the Heatmap key's panel. */
 const COLOUR_RANGE_TIP = t('Auto: the colour window follows the data (recomputed on recenter, market change, zoom and every 10 s). Off: it stays where it is.');
 const SMOOTHING_TIP = t('Vertical smoothing when price rows get thin (zoomed out): Auto smooths with a ~5 px Gaussian below 15 px per row, so far walls stay visible; Off draws every row exactly.');
+const COLOUR_SCALE_TIP = t('Classic: one colour window over everything on screen. Spot and perps apart: spot books and perpetual books each get their own window, and each cell takes the stronger colour, so spot walls stay visible beside the much larger perpetual books. Walls: each kind on its own scale, measured against the book away from the price: orange where a wall reaches what the largest walls far from the price reach, the deep book near the price kept cool, and nothing a flat red. For the Size colours.');
+const WALLS_LIT_TIP = t('How many walls turn orange: the share of the book beyond 3 % of the price that reaches orange, from 0.3 % to 3 %.');
+const HEAT_SCALE_OPTIONS: [HeatScale, string][] = [['classic', t('Classic')], ['apart', t('Spot and perps apart')], ['walls', t('Walls')]];
+const fmtLit = (v: number): string => `${v.toFixed(1)} %`;
 
 /** The Chart type menu's row that opens the Candle colours panel (not a chart type). */
 const CANDLE_COLOURS_ITEM = 'candle-colours';
@@ -321,6 +326,7 @@ export class Toolbar {
   #toggleButtons: HTMLButtonElement[] = [];
   #tradePanel: Panel | null = null;
   #absorptionPanel: Panel | null = null;
+  #heatPanel: Panel | null = null;
   /** The threshold each venue is judged at now, in words (set by the page, which knows the venues and the recorded minutes). */
   absorptionInfo: () => string = () => '';
   #heat = {
@@ -328,8 +334,13 @@ export class Toolbar {
     lo: el('i'), hi: el('i'), legend: el('span', { class: 'legend' }),
     contrast: el('input', { type: 'range', min: String(CONTRAST.min), max: String(CONTRAST.max), step: '1', tip: t('Contrast: right reveals thinner liquidity, left keeps only the biggest walls, and the far left tones even those down. Double-click to reset.') }),
     smooth: el('select', { ariaLabel: t('Smoothing'), tip: SMOOTHING_TIP }),
+    scale: el('select', { ariaLabel: t('Colour scale'), tip: COLOUR_SCALE_TIP }),
+    lit: el('input', { type: 'range', min: String(HEAT_LIT.min), max: String(HEAT_LIT.max), step: String(HEAT_LIT.step), ariaLabel: t('Walls lit'), tip: WALLS_LIT_TIP }),
+    litOut: el('output'),
     auto: el('button', { class: 'led-btn', textContent: t('Auto'), tip: COLOUR_RANGE_TIP }),
   };
+  /** The Walls lit row in the phone Settings sheet, hidden unless the scale is Walls. */
+  #heatLitRow: HTMLElement | null = null;
   #source = el('select', { class: 'heat-source', ariaLabel: t('Source'), tip: t('Heatmap source') });
   #theme = el('button', { class: 'theme-btn', tip: t('Theme: hover to preview, click to keep') });
   /** Solid or glass, in any theme (store `material`): a lamp on the full bar, a switch in a phone's Settings. */
@@ -598,8 +609,8 @@ export class Toolbar {
       this.#track(togglePanel(this.#alertKeys.waves, { title: t('Waves'), width: 400, align: 'left' }, build), build);
     };
     this.#heatKey.onclick = () => {
-      const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildHeat(tools, body);
-      this.#track(togglePanel(this.#heatKey, { title: t('Heatmap'), width: 380, align: 'left' }, build), build);
+      const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildHeat(tools, body, () => this.#heatPanel?.render(build));
+      this.#heatPanel = this.#track(togglePanel(this.#heatKey, { title: t('Heatmap'), width: 380, align: 'left', onClose: () => { this.#heatPanel = null; } }, build), build);
     };
     this.#settingsKeys.traded.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => buildTradedPanel(this.store, tools, body, () => this.#tradedPanel?.render(build), () => gridStepFor(this.store.state.mark.price > 0 ? this.store.state.mark.price : 1), { browser: this.sourceKind === 'browser', candles: this.profileHistory, room: () => this.profileRoom?.() ?? null, anchored: () => this.anchoredWindow?.() ?? null, updateNow: () => this.updateAnchored?.(), anchorStart: a => this.profileAnchorStart?.(a) ?? { state: 'coming' }, anchorBar: at => this.profileAnchorBar?.(at) ?? 5 * 60_000 });
@@ -620,6 +631,9 @@ export class Toolbar {
     this.#heat.contrast.ondblclick = () => this.store.set({ heat: { ...this.store.state.heat, contrast: CONTRAST.neutral } });
     for (const [value, label] of [['auto', t('Smooth: auto')], ['off', t('Smooth: off')]] as const) this.#heat.smooth.append(new Option(label, value));
     this.#heat.smooth.onchange = () => this.store.set({ heat: { ...this.store.state.heat, smooth: this.#heat.smooth.value as 'auto' | 'off' } });
+    for (const [value, label] of HEAT_SCALE_OPTIONS) this.#heat.scale.append(new Option(label, value));
+    this.#heat.scale.onchange = () => this.store.set({ heat: { ...this.store.state.heat, scale: readHeatScale(this.#heat.scale.value) } });
+    this.#heat.lit.oninput = () => { const lit = readHeatLit(Number(this.#heat.lit.value)); this.#heat.litOut.textContent = fmtLit(lit); this.store.set({ heat: { ...this.store.state.heat, lit } }); };
     this.#heat.auto.onclick = () => this.store.set({ heat: { ...this.store.state.heat, auto: !this.store.state.heat.auto } });
     this.#heat.legend.append(this.#heat.lo, this.#heat.hi);
     this.#source.onchange = () => this.store.set({ heatmapSource: this.#source.value });
@@ -1110,6 +1124,9 @@ export class Toolbar {
     const fold = button(t('Hide the controls'), () => { this.#sheet?.close(); this.store.set({ barCollapsed: true }); });
     this.#sheet = openSheet(t('Settings'), body => {
       this.#heatctl.replaceChildren();
+      const litRow = field(t('Walls lit'), el('span', { class: 'wave-strength', tip: WALLS_LIT_TIP }, this.#heat.lit, this.#heat.litOut));
+      litRow.hidden = this.store.state.heat.scale !== 'walls';
+      this.#heatLitRow = litRow;
       body.append(
         section(t('Tools'), [el('div', { class: 'sheet-tiles' }, this.#tour, this.#range, this.#guide, this.#shot, this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
         section(t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats each add a tab to the bar under the map.') })]),
@@ -1122,7 +1139,8 @@ export class Toolbar {
         ...(this.tapeFields && isPhone() ? [section(t('Tape'), this.tapeFields().map(([label, control]) => field(label, control)), helpButton('candlePane'))] : []),
         section(t('Heatmap'), [
           ...(LAYER_CHOICE ? [field(t('Layer'), this.#layer)] : []), field(t('Source'), this.#source), field(t('Colours'), this.#heat.style),
-          field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), field(t('Smoothing'), this.#heat.smooth)], helpButton('heatmap')),
+          field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), field(t('Smoothing'), this.#heat.smooth),
+          field(t('Colour scale'), this.#heat.scale), litRow], helpButton('heatmap')),
         section(t('Venues'), [field(t('Market'), this.#market, true), field(t('Markets'), this.#scope, true), el('div', { class: 'sheet-chips' }, this.#chips, this.#blocked)], this.#venuesButton!),
         section(t('Alerts'), [el('div', { class: 'sheet-tiles' }, this.#alertSplits!.highlights, this.#alertSplits!.sound, this.#alertSplits!.notify),
           field(t('Waves'), el('label', { class: 'switch', tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen') }, this.#glassSwitch, el('i'))),
@@ -1134,7 +1152,7 @@ export class Toolbar {
           // A phone in the hand reads only the last hours of the recorded history on opening, and a choice made here holds wherever this
           // sheet can be opened (the compact bar; app/history-window.ts).
           field(t('History'), this.#historySeg)]));
-    }, () => { this.#sheet = null; this.#more.classList.remove('open'); this.#venuesLabel.textContent = t('Venues'); this.#venuesCount.hidden = false; });
+    }, () => { this.#sheet = null; this.#heatLitRow = null; this.#more.classList.remove('open'); this.#venuesLabel.textContent = t('Venues'); this.#venuesCount.hidden = false; });
     this.#more.classList.add('open');
   }
 
@@ -1182,9 +1200,15 @@ export class Toolbar {
     setValue(this.#waveStrength, String(state.waveStrength));
     if (this.#waveStrengthOut.textContent !== `${state.waveStrength}%`) this.#waveStrengthOut.textContent = `${state.waveStrength}%`;
     setValue(this.#heat.smooth, state.heat.smooth);
+    setValue(this.#heat.scale, state.heat.scale);
+    setValue(this.#heat.lit, String(state.heat.lit));
+    const litText = fmtLit(state.heat.lit);
+    if (this.#heat.litOut.textContent !== litText) this.#heat.litOut.textContent = litText;
+    if (this.#heatLitRow) this.#heatLitRow.hidden = state.heat.scale !== 'walls';
     setValue(this.#heat.style, state.heat.style); setValue(this.#heat.contrast, String(state.heat.contrast));
-    const legendKey = `${state.heat.style}|${themeKey(state.theme)}`;
-    if (this.#heat.legend.dataset.key !== legendKey) { this.#heat.legend.dataset.key = legendKey; this.#heat.legend.style.background = legendBackground(state.heat.style, paletteOf(state.theme)); }
+    const shifted = state.heat.style === 'size' && state.heat.scale === 'walls';
+    const legendKey = `${state.heat.style}|${shifted ? 1 : 0}|${themeKey(state.theme)}`;
+    if (this.#heat.legend.dataset.key !== legendKey) { this.#heat.legend.dataset.key = legendKey; this.#heat.legend.style.background = legendBackground(state.heat.style, paletteOf(state.theme), shifted); }
     const lo = window.coins ? coinText(window.lo) : usd(window.lo), hi = window.coins ? coinText(window.hi) : usd(window.hi);
     if (this.#heat.lo.textContent !== lo) this.#heat.lo.textContent = lo;
     if (this.#heat.hi.textContent !== hi) this.#heat.hi.textContent = hi;
@@ -1316,8 +1340,9 @@ export class Toolbar {
 
   /** Redraw the parts of the toolbar that depend on the palette (the legend ramp) for a previewed theme. */
   previewTheme(id: string): void {
-    this.#heat.legend.dataset.key = `${this.store.state.heat.style}|${id}`;
-    this.#heat.legend.style.background = legendBackground(this.store.state.heat.style, paletteOf(id));
+    const shifted = this.store.state.heat.style === 'size' && this.store.state.heat.scale === 'walls';
+    this.#heat.legend.dataset.key = `${this.store.state.heat.style}|${shifted ? 1 : 0}|${id}`;
+    this.#heat.legend.style.background = legendBackground(this.store.state.heat.style, paletteOf(id), shifted);
   }
   #showTheme(id: string): void {
     const p = paletteOf(id), key = themeKey(id);
@@ -1409,16 +1434,20 @@ export class Toolbar {
   }
 
   /**
-   * The Heatmap key's panel: the colour range (the window the colours span follows the data, or stays) and the vertical smoothing, the two
-   * that left the bar (Karl, 2026-11-12). Both are choices of Auto or Off, as the tips say; a phone's Settings has them as rows.
+   * The Heatmap key's panel: colour range, vertical smoothing, colour scale and (under Walls) Walls lit.
+   * A phone's Settings sheet shows the same controls as rows.
    */
-  #buildHeat(tools: HTMLElement, body: HTMLElement): void {
+  #buildHeat(tools: HTMLElement, body: HTMLElement, rebuild: () => void): void {
     const set = (change: Partial<AppState['heat']>): void => { this.store.set({ heat: { ...this.store.state.heat, ...change } }); };
     const h = this.store.state.heat, choices: [string, string][] = [['auto', t('Auto')], ['off', t('Off')]];
     tools.append(helpButton('heatmap'));
     body.append(
       selectRow(t('Colour range'), COLOUR_RANGE_TIP, choices, h.auto ? 'auto' : 'off', v => set({ auto: v === 'auto' })),
       selectRow(t('Smoothing'), SMOOTHING_TIP, choices, h.smooth, v => set({ smooth: v === 'off' ? 'off' : 'auto' })),
+      selectRow(t('Colour scale'), COLOUR_SCALE_TIP, HEAT_SCALE_OPTIONS, h.scale, v => { set({ scale: readHeatScale(v) }); rebuild(); }),
+    );
+    if (h.scale === 'walls') body.append(
+      rangeRow(t('Walls lit'), WALLS_LIT_TIP, { min: HEAT_LIT.min, max: HEAT_LIT.max, step: HEAT_LIT.step, value: h.lit, format: fmtLit }, v => set({ lit: readHeatLit(v) })),
     );
   }
 

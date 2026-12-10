@@ -7,6 +7,8 @@ import { laneColorsFor } from '../cvd/colors.ts';
 import type { FigureId } from './content.ts';
 import { tg } from './words.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
+import { LANE_SAMPLE, laneSample, lookWords } from '../levels-look.ts';
+import { STRENGTH_EVEN, dominance } from '../positions/model.ts';
 
 /**
  * The guide's animated figures. Each is a small scene drawn on a canvas from the page's own colours and colour ramp, looping while it is
@@ -699,9 +701,11 @@ const positionsPane: Scene = {
     g.fillStyle = th.muted; g.fillRect(x0, Math.round(zero), bw * 4, 1);
     for (let b = 0; b < 4; b++) for (const side of [0, 1]) {
       const bx = x0 + b * bw + bw * 0.14, width = bw * 0.72, lineH = seen[b]![side]! * unit, fillH = open[b]![side]! * unit, up = side === 0, dim = b === 1 ? 1 : 1 - 0.55 * lit;
+      // The side that leads among those still open stronger, the other paler, as the pane draws them.
+      const st = dominance(open[b]![0]!, open[b]![1]!), strength = up ? st.long : st.short;
       g.save(); g.fillStyle = g.strokeStyle = up ? th.bid : th.ask;
-      g.globalAlpha = mix(0.42, 0.86, sealed) * dim; g.fillRect(bx, up ? zero - fillH : zero + 1, width, fillH);
-      if (lineH > 1) { g.globalAlpha = 0.85 * dim; g.lineWidth = 1.2; g.setLineDash(sealed > 0.5 ? [] : [3, 2]); g.strokeRect(bx, up ? zero - lineH : zero + 1, width, lineH); }
+      g.globalAlpha = mix(0.5, 1, sealed) * strength * dim; g.fillRect(bx, up ? zero - fillH : zero + 1, width, fillH);
+      if (lineH > 1) { g.globalAlpha = Math.min(0.95, 0.85 * strength / STRENGTH_EVEN) * dim; g.lineWidth = 1.2; g.setLineDash(sealed > 0.5 ? [] : [3, 2]); g.strokeRect(bx, up ? zero - lineH : zero + 1, width, lineH); }
       g.restore();
     }
     note(g, t('Longs'), x0 + 6, paneTop + band / 2 + 2, th, 'left', th.bid, 10.5, 600); note(g, t('Shorts'), x0 + 6, paneFoot - band / 2 - 1, th, 'left', th.ask, 10.5, 600);
@@ -969,8 +973,173 @@ const plusTrades: Scene = {
   },
 };
 
+/**
+ * Market orders (the Positions pane's lanes): in one bar a group bought $20K and sold $80K at market; the buying cancels as much selling and
+ * one bar is left, $60K down in the sell colour; then each side splits into opened and closed, as the bar's card says. The last frame, where
+ * it rests (and all a reduced-motion reader sees), holds every step: both sides faint with their parts, and the net bar.
+ */
+const MO_MS = 9_000;
+const marketOrders: Scene = {
+  duration: MO_MS, rest: 0.96, height: 232,
+  draw(g, w, h, u, th) {
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h);
+    const x0 = 10, cw = w - 20, top = STRIP + 8, zero = top + 46, k = 1.12;
+    g.fillStyle = th.panel; g.fillRect(x0, top, cw, h - top - 6);
+    g.strokeStyle = th.line; g.lineWidth = 1; g.strokeRect(x0 + 0.5, top + 0.5, cw - 1, h - top - 7);
+    const grow = smooth((u - 0.04) / 0.16), move = smooth((u - 0.3) / 0.09), shrink = smooth((u - 0.39) / 0.09), split = smooth((u - 0.6) / 0.12);
+    const bw = clamp(w * 0.065, 18, 34), b1 = x0 + Math.max(16, w * 0.055), b2 = b1 + bw + 8, bn = x0 + w * 0.34, cols = x0 + w * 0.52;
+    g.fillStyle = th.muted; g.fillRect(x0 + 6, Math.round(zero), cols - x0 - 18, 1);
+    // One side's bar: its parts from the zero line out (opened nearest it, solid; closed beyond it, lighter and outlined once split).
+    const side = (x: number, up: boolean, parts: readonly number[], alpha: number): void => {
+      let from = 0;
+      parts.forEach((part, i) => {
+        const hh = part * k * grow, y0 = up ? zero - from - hh : zero + 1 + from, closed = i === 1;
+        g.save(); g.fillStyle = g.strokeStyle = up ? th.bid : th.ask;
+        g.globalAlpha = alpha * (closed ? mix(1, 0.42, split) : 1); g.fillRect(x, y0, bw, hh);
+        if (closed && split > 0.02 && hh > 2) { g.globalAlpha = alpha * split; g.lineWidth = 1; g.strokeRect(x + 0.5, y0 + 0.5, bw - 1, hh - 1); }
+        g.restore(); from += hh;
+      });
+    };
+    const faint = mix(0.86, 0.34, shrink);
+    side(b1, true, [5, 15], faint);
+    side(b2, false, [50, 30], faint);
+    if (grow > 0.02) {
+      g.save(); g.globalAlpha = grow * mix(1, 0.75, shrink);
+      // Centred on its bar, but never past the panel's left edge (a narrow help panel puts the bar near it).
+      const bought = tg('Bought {amount}', { amount: '$20K' }), boughtSize = fitSize(g, bought, bn - x0, 10.5);
+      font(g, boughtSize, 400);
+      note(g, bought, Math.max(b1 + bw / 2, x0 + 6 + g.measureText(bought).width / 2), zero - 20 * k * grow - 9, th, 'center', th.text, boughtSize, 400);
+      note(g, tg('Sold {amount}', { amount: '$80K' }), b2 + bw / 2, zero + 80 * k * grow + 12, th, 'center', th.text, fitSize(g, tg('Sold {amount}', { amount: '$80K' }), bn - x0, 10.5), 400);
+      g.restore();
+    }
+    // The buying goes over to the selling and cancels as much of it: one bar is left, down in the sell colour.
+    if (move > 0.001) {
+      const xb = mix(b1, bn, move), xs = mix(b2, bn, move), hb = 20 * k * (1 - shrink), hs = (80 - 20 * shrink) * k;
+      g.save();
+      g.fillStyle = th.ask; g.globalAlpha = 0.9; g.fillRect(xs, zero + 1, bw + 4, hs);
+      if (hb > 0.5) { g.fillStyle = th.bid; g.globalAlpha = 0.9; g.fillRect(xb, zero - hb, bw + 4, hb); }
+      g.restore();
+      if (shrink > 0.5) {
+        // Under the bar's end once it has risen clear of the "Sold" words' row (a long language's words would run into them), kept between the
+        // sold bar and the card's column.
+        g.save(); g.globalAlpha = smooth((shrink - 0.5) / 0.5);
+        const words = tg('Net sold {amount}', { amount: '$60K' }), left = b2 + bw + 4, size = fitSize(g, words, cols - 4 - left, 11, 600);
+        font(g, size, 600);
+        const half = g.measureText(words).width / 2, cx = Math.max(left + half, Math.min(bn + (bw + 4) / 2, cols - 4 - half));
+        note(g, words, cx, zero + 1 + hs + 12, th, 'center', th.ask, size, 600);
+        g.restore();
+      }
+    }
+    // The card's split: each side's opened and closed, the closed parts lighter, as the bars beside them.
+    if (split > 0.01) {
+      const rows: readonly (readonly [string, string, string, boolean] | readonly [string])[] = [
+        [tg('Of the buys')], [t('≈ Opened longs'), '$5K', th.bid, false], [t('≈ Closed shorts'), '$15K', th.bid, true],
+        [tg('Of the sales')], [t('≈ Opened shorts'), '$50K', th.ask, false], [t('≈ Closed longs'), '$30K', th.ask, true],
+      ];
+      const room = x0 + cw - 10 - cols, step = Math.min(24, (h - top - 26) / rows.length);
+      // A narrow figure (a help panel) in a long language puts every amount under its label, all four rows alike, so none runs into the other.
+      font(g, 10.5, 600);
+      const two = rows.some(r => r.length > 1 && fitSize(g, r[0], room - 22 - g.measureText(r[1]!).width, 10.5) < 9.5);
+      g.save(); g.globalAlpha = split;
+      rows.forEach((row, i) => {
+        const y = top + 16 + i * step;
+        if (row.length === 1) { note(g, row[0], cols, y, th, 'left', th.muted, fitSize(g, row[0], room, 10.5, 600), 600); return; }
+        const [label, amount, colour, closed] = row;
+        g.save(); g.fillStyle = g.strokeStyle = colour; g.globalAlpha = split * (closed ? 0.42 : 0.9); g.fillRect(cols, y - 4.5, 9, 9);
+        if (closed) { g.globalAlpha = split; g.strokeRect(cols + 0.5, y - 4, 8, 8); }
+        g.restore();
+        font(g, 10.5, 600); const amountW = g.measureText(amount).width;
+        if (!two) {
+          note(g, label, cols + 14, y, th, 'left', th.text, fitSize(g, label, room - 22 - amountW, 10.5), 400);
+          note(g, amount, x0 + cw - 10, y, th, 'right', th.text, 10.5, 600);
+        } else {
+          note(g, label, cols + 14, y - 5, th, 'left', th.text, fitSize(g, label, room - 14, 10), 400);
+          note(g, amount, x0 + cw - 10, y + 7, th, 'right', th.text, 10, 600);
+        }
+      });
+      g.restore();
+    }
+    strip(g, w, th, u, MO_MS, [[0, tg('In one bar, a group bought $20K and sold $80K at market.')], [0.3, tg('Buying cancels as much selling. $60K more was sold.')],
+      [0.45, tg('The lane draws that net: down, in the sell colour.')], [0.6, tg('Point at the bar: its card splits each side into opened and closed.')]]);
+  },
+};
+
+// ---- Scales: the lanes' three shadings (Karl, 2026-12-09) ----------------------------------------------------------------------------
+
+/** The lanes' shadings, in the Levels control's order. */
+const SHADINGS = ['balanced', 'steps', 'local'] as const;
+const SCALES_MS = 13_500;
+/** Where the scene's columns go: the rows' dollars as bars, then a lane for each shading, all on the same rows. */
+function scalesLayout(w: number, h: number): { top: number; foot: number; rh: number; cols: { x: number; w: number }[] } {
+  const x0 = 12, x1 = w - 12, gap = Math.max(6, Math.min(12, w * 0.02)), barW = Math.round((x1 - x0) * 0.3), laneW = (x1 - x0 - barW - 3 * gap) / 3;
+  const top = STRIP + 34, foot = h - 12;
+  return { top, foot, rh: (foot - top) / LANE_SAMPLE.length, cols: [{ x: x0, w: barW }, ...SHADINGS.map((_, i) => ({ x: x0 + barW + gap + i * (laneW + gap), w: laneW }))] };
+}
+/** The column under the pointer: 0 the dollars, 1 to 3 the lanes; -1 none. */
+const scalesColumn = (w: number, h: number, x: number, y: number): number => {
+  const L = scalesLayout(w, h);
+  return y < L.top - 24 || y > L.foot ? -1 : L.cols.findIndex(c => x >= c.x - 3 && x <= c.x + c.w + 3);
+};
+/**
+ * The levels' sample (`LANE_SAMPLE`: ordinary rows with one large row among them, a block of rows all large, then small rows) as bars of their
+ * dollars, then shaded by each rule as the map shades a lane (`laneSample`: the page's own code). Each lane comes in front in turn, the bars
+ * of the rows it lights outlined; a pointer on a lane brings that one in front and says what it does.
+ */
+const scales: Scene = {
+  duration: SCALES_MS, rest: 0.92, height: 312,
+  draw(g, w, h, u, th, pointer) {
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h);
+    const L = scalesLayout(w, h), n = LANE_SAMPLE.length, max = Math.max(...LANE_SAMPLE), k = u * 3, phase = Math.min(2, Math.floor(k));
+    const held = pointer ? scalesColumn(w, h, pointer.x, pointer.y) : -1;
+    // How far each lane is in front: in turn, each coming in over the first tenth of its third; the pointer's at once.
+    const front = SHADINGS.map((_, i) => held > 0 ? (i === held - 1 ? 1 : 0) : i === phase ? smooth((k - phase) / 0.1) : i === (phase + 2) % 3 && k - phase < 0.1 ? 1 - smooth((k - phase) / 0.1) : 0);
+    const lit = SHADINGS.map(sh => laneSample(sh));
+    const names = [tg('Dollars'), ...SHADINGS.map(sh => lookWords(sh).name)];
+    // The column heads, the lane in front in the text colour.
+    L.cols.forEach((c, i) => {
+      const on = i === 0 ? 1 : front[i - 1]!, weight = on > 0.5 ? 700 : 500;
+      note(g, names[i]!, c.x, L.top - 13, th, 'left', on > 0.5 ? th.text : th.muted, fitSize(g, names[i]!, c.w, 11.5, weight), weight);
+    });
+    // The rows' dollars, to one scale; the rows the lane in front lights (at least 0.3 strong) outlined.
+    const bars = L.cols[0]!;
+    for (let r = 0; r < n; r++) {
+      const v = LANE_SAMPLE[r]!, y = L.top + r * L.rh, bh = Math.max(1, L.rh - 2), len = Math.max(v > 0 ? 1.5 : 0, bars.w * v / max);
+      g.globalAlpha = 0.8; g.fillStyle = th.ask; g.fillRect(bars.x, y + 1, len, bh);
+      const ring = SHADINGS.reduce((m, _, i) => Math.max(m, lit[i]![r]! >= 0.3 ? front[i]! : 0), 0);
+      if (ring > 0.02 && v > 0) { g.globalAlpha = ring; g.strokeStyle = th.text; g.lineWidth = 1; g.strokeRect(bars.x - 1.5, Math.round(y) + 0.5, Math.max(len, 4) + 3, Math.round(L.rh) - 1); }
+    }
+    g.globalAlpha = 1;
+    // Each lane: the same rows shaded by its rule; the others stay readable behind the one in front.
+    SHADINGS.forEach((sh, i) => {
+      const c = L.cols[i + 1]!, on = front[i]!, dim = 0.62 + 0.38 * on;
+      for (let r = 0; r < n; r++) {
+        const a = lit[i]![r]!;
+        if (a <= 0) continue;
+        g.globalAlpha = a * dim; g.fillStyle = th.ask; g.fillRect(c.x + 1, L.top + r * L.rh, c.w - 2, Math.max(1, L.rh - 0.6));
+      }
+      g.globalAlpha = 0.35 + 0.65 * on; g.strokeStyle = on > 0.5 ? th.text : th.line; g.lineWidth = 1;
+      g.strokeRect(Math.round(c.x) + 0.5, Math.round(L.top) - 0.5, Math.round(c.w) - 1, Math.round(L.foot - L.top) + 1);
+      g.globalAlpha = 1;
+    });
+    // Steps names its multiples of the ordinary row where they are: the ordinary rows, the block (three times) and the large row (nine).
+    const steps = front[1]!;
+    if (steps > 0.05) {
+      const c = L.cols[2]!;
+      g.save(); g.globalAlpha = steps;
+      for (const [r, text] of [[1, '×1'], [11, '×3'], [3, '×9']] as const) note(g, text, c.x + c.w - 4, L.top + (r + 0.5) * L.rh, th, 'right', th.text, Math.min(10.5, Math.max(8, L.rh + 1)), 700);
+      g.restore();
+    }
+    // The sentence is the front lane's: the one held by the pointer, else the one whose turn it is.
+    strip(g, w, th, held > 0 ? (held - 1) / 3 + 0.05 : u, SCALES_MS, [[0, tg('Balanced lights where the money is.')], [1 / 3, tg('Steps: each shade is three times the one before.')], [2 / 3, tg('Local lights the level that stands above its neighbours.')]]);
+  },
+  describe(w, h, x, y) {
+    const col = scalesColumn(w, h, x, y);
+    return col < 0 ? null : col === 0 ? tg('Each bar is a row\'s dollars, all on one scale.') : lookWords(SHADINGS[col - 1]!).hint;
+  },
+};
+
 export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'positions-average': positionsAverage, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane };
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'positions-average': positionsAverage, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 

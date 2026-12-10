@@ -135,8 +135,11 @@ test('the page offers it: under a split from the column, the Liq levels panel, t
   assert.match(main, /for \(const n of plan\.added\) \{ depthPlaceAfter\.set\(n, after\); after = depthCopyId\(n\); \}\n\s+store\.set\(plan\.patch\);/);
   const opener = (file: string, re: RegExp): void => assert.match(fs.readFileSync(file, 'utf8'), re, file);
   opener('src/app/panes/heat-pane.ts', /toggleLevels\(button, this\.store, \{ oneSeries: \(\) => \{[\s\S]{0,600}?\}, depthFrom: null \}\);/);
-  // The phone's Liq tab opens no Levels control since 2026-11-29: its buttons are the control, and a phone has no Depth panels to offer.
-  assert.doesNotMatch(fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8'), /toggleLevels\(/);
+  // The phone's Liq tab's buttons are the control since 2026-11-29; it opens the Levels control only at Scales, from its sliders key
+  // (2026-12-09), and a phone offers no Depth panels (`levelsOffers.depth` above answers null there).
+  const liqTab = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8');
+  assert.match(liqTab, /toggleLevels\(scales, this\.store, \{ depthFrom: null, scales: true \}\)/);
+  assert.equal(liqTab.match(/toggleLevels\(/g)?.length, 1, 'no other opener on the Liq tab');
   opener('src/app/liq-panel.ts', /createLevelsControl\(store, \{ locked: [^\n]*, depthFrom: null \}\)/);
   opener('src/app/panes/lower-panes.ts', /depthUnderSplit\(under\) : ''; \}, depthFrom: this\.setup\.id \} : \{ hideSplit: true, depthFrom: this\.setup\.id \}\);/);
   const lc = fs.readFileSync('src/app/levels-control.ts', 'utf8');

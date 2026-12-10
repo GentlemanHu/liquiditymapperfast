@@ -102,7 +102,7 @@ function untranslated(): string[] {
     const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
     (function visit(node: ts.Node): void {
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isTypeNode(node) || ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node)) return;
-      if (ts.isCallExpression(node) && ['t', 'tn'].includes(node.expression.getText())) return;
+      if (ts.isCallExpression(node) && ['t', 'tn', 'tc'].includes(node.expression.getText())) return;
       if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && proseLike(node.text) && !notText(node.text)) {
         const p = node.parent;
         let loud = false;

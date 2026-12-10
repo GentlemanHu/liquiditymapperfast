@@ -154,8 +154,12 @@ test('the kinds drop their marks only where their words would not fit beside the
   assert.ok(tab.includes('new ResizeObserver(() => this.#fitWhat(true)).observe(this.#what);'));
   assert.ok(tab.includes('void document.fonts?.ready?.then(() => { this.#fitWhat(true); this.#fitRow(); });'));
   assert.ok(tab.includes("    this.#fitWhat(false);\n  }\n"), 'the switches redrawn, measured again');
-  assert.ok(tab.includes("else if (row.classList.contains('tight')) return;"));
+  assert.ok(tab.includes("else if (row.classList.contains('keyless')) return;"), 'once the Scales key has gone too, nothing is measured again until a fresh fit');
   assert.ok(tab.includes(".some(l => l.scrollWidth > l.clientWidth + 0.5);"));
+  // What gives way, in order: the kinds' marks, then the Scales key (the Levels control still opens from the map and from Settings).
+  assert.ok(tab.includes("if (!row.classList.contains('tight') && cut()) row.classList.toggle('tight', true);"));
+  assert.ok(tab.includes("if (row.classList.contains('tight') && cut()) row.classList.toggle('keyless', true);"));
+  assert.ok(css.includes('.liq-what.keyless button.liq-scales { display: none; }'));
   assert.ok(css.includes('.liq-what.tight .liq-mark { display: none; }'));
   assert.ok(!/:lang\(/.test(css), 'no rule by language: the next translation would break it');
 });

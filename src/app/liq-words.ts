@@ -30,6 +30,19 @@ export function liqRatioWords(longs: number, shorts: number, alone: boolean): { 
   return { text: `${side === 'long' ? alone ? t('bids') : t('Longs') : alone ? t('asks') : t('Shorts')} ${ratioText(small > 0 ? big / small : Infinity)}`, side };
 }
 
+/**
+ * The take profits weighed against the levels they are drawn beside (Karl, 2026-12-09: whether take profits outweigh the liquidations and
+ * stops; Astra, Neon and the advisor: their curve back on a scale of its own, and this line for the comparison): the leading side named first,
+ * as every two-sided figure is ("Levels 9.40x the TP", "TP 1.40x the levels"), about even under the page's balance (`BALANCED_RATIO`), '' where
+ * either holds nothing in the range (a ratio to nothing says nothing). A quantity of neither buying nor selling: drawn in the notes' ink.
+ */
+export function takesRatioWords(levels: number, takes: number): string {
+  if (!(levels > 0) || !(takes > 0)) return '';
+  const big = Math.max(levels, takes), small = Math.min(levels, takes);
+  if (big / small < BALANCED_RATIO) return t('TP and levels about even');
+  return levels >= takes ? t('Levels {ratio} the TP', { ratio: ratioText(levels / takes) }) : t('TP {ratio} the levels', { ratio: ratioText(takes / levels) });
+}
+
 /** Title-cased TP dominance wording for the Plus stacked summary row ("Bids 1.93x" / "Asks 1.93x" / "Balanced"), matching Row 1's casing. */
 export function tpRatioWords(longs: number, shorts: number): { text: string; side: 'long' | 'short' | null } {
   const big = Math.max(longs, shorts), small = Math.min(longs, shorts);
@@ -139,11 +152,12 @@ export function readFailed(family: LiqFamily, view: Pick<LiqView, 'stops'>): str
 }
 
 /**
- * Said in the liquidation column's heading (its button names what the curve adds up) while the take profits' curve is drawn over it: dashed, on
- * a scale of their own (TP MAX), never in the levels' curve; the phone's Liq tab says the same (2026-11-30; "Take profits not included" before,
- * when they were bars from the column's edge).
+ * Said in the liquidation column's heading (its button names what the curve adds up) while the take profits' curve is drawn over it: dashed,
+ * never in the levels' curve, on a scale of their own (TP MAX, as from 2026-11-30; Karl, 2026-12-09: on the levels' scale their bumps, where
+ * they gather, were too small to see) or, where chosen (`same`, `takesScale` 'same'), on the levels' scale; the phone's Liq tab says the first
+ * ("Take profits not included" before, when they were bars from the column's edge).
  */
-export const takesLeftOut = (): string => t('Take profits are dashed, on a scale of their own.');
+export const takesLeftOut = (same = false): string => same ? t('Take profits are dashed, on the same scale as the levels.') : t('Take profits are dashed, on a scale of their own.');
 
 /**
  * The lines the liquidation column's heading adds after its figures (map-top.ts), each in its role: that a split chosen has no room and what the
@@ -151,9 +165,9 @@ export const takesLeftOut = (): string => t('Take profits are dashed, on a scale
  * false: at 11 px the column's 128 px hold "Liquidations" but not "Liquidations · +PnL traders"; a name); that the take profits are not in
  * the curve while they show (a note); that the group's orders are not on the server (a warning).
  */
-export function columnNotes(view: LiqView, groupOnButton: boolean, takesShown: boolean, absent = false, narrow: string | null = null, stale: string | null = null): HeadLine[] {
+export function columnNotes(view: LiqView, groupOnButton: boolean, takesShown: boolean, absent = false, narrow: string | null = null, stale: string | null = null, takesSame = false): HeadLine[] {
   return [...(stale ? [{ text: stale, role: 'warn' as const }] : []), ...(narrow ? [{ text: narrow, role: 'note' as const }] : []), ...(view.group !== 'all' && !groupOnButton ? [{ text: groupTitle(view.group), role: 'name' as const }] : []),
-    ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...(absent ? [{ text: ordersAbsent(view.group), role: 'warn' as const }] : [])];
+    ...(takesShown ? [{ text: takesLeftOut(takesSame), role: 'note' as const }] : []), ...(absent ? [{ text: ordersAbsent(view.group), role: 'warn' as const }] : [])];
 }
 /**
  * The lines a split column's heading adds after its figures and the words across: whose levels both columns are (liquidations beside stops
@@ -191,7 +205,7 @@ export function snapshotGap(sets: readonly Pick<LiqSet, 'view' | 'state' | 'leve
   return parts.join(' · ');
 }
 /** What the curve adds up and leaves out, for a newcomer: in the levels control, the help and the column's tip while take profits show. */
-export const curveSentence = (): string => t('The curve totals the liquidations and stops that are on. Take profits are dashed bars beside it, or, on alone, a dashed curve of their own.');
+export const curveSentence = (): string => t('The curve totals the liquidations and stops that are on. Take profits are a dashed curve beside it, or, on alone, a dashed curve of their own.');
 
 /**
  * What the column's heading and the note under the legend say of what is drawn though out of date (older than `OLD_MS`), or null: the
@@ -399,8 +413,8 @@ export function pairDescription(p: LiqPair, takes = true): string {
  * (`oneScaleWords`), how the take profits are drawn where they show (`takesLeftOut`), and what a press does. The heading said the two middle
  * lines under its figures until 2026-12-03.
  */
-export function splitTip(p: LiqPair, coins: boolean, shared: boolean): string {
-  return [pairDescription(p, false), ...(shared ? [oneScaleWords(pairColumns(p).length, coins)] : []), ...(takesBeside(p.left) ? [takesLeftOut()] : []),
+export function splitTip(p: LiqPair, coins: boolean, shared: boolean, takesSame = false): string {
+  return [pairDescription(p, false), ...(shared ? [oneScaleWords(pairColumns(p).length, coins)] : []), ...(takesBeside(p.left) ? [takesLeftOut(takesSame)] : []),
     t('Press to choose what the levels show.')].join('\n');
 }
 /**

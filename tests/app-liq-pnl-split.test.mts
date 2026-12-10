@@ -35,9 +35,9 @@ test('its two columns: the +PnL traders then everyone else, both of the chosen k
   const pair = splitPair(pnl({ takes: true }), true)!;
   assert.deepEqual(pair, { split: 'pnl', cols: [{ liq: true, stops: true, takes: true, group: 'profitable' }, { liq: true, stops: true, takes: true, group: 'losing' }], left: { liq: true, stops: true, takes: true, group: 'profitable' }, right: { liq: true, stops: true, takes: true, group: 'losing' } });
   assert.equal(ownTakes(pair), true); assert.equal(sharedScale(pair), true);
-  // The other splits keep their rules: the take profits with the left column; Everyone | +PnL on a scale each.
+  // The other splits keep their rules: the take profits with the left column; Everyone | +PnL on one scale too since 2026-12-09.
   const groups = splitPair(readLiqLevels({ liq: true, stops: true, takes: true, split: 'groups' }), true)!, kinds = splitPair(readLiqLevels({ liq: true, stops: true, takes: true, split: 'kinds' }), true)!;
-  assert.equal(ownTakes(groups), false); assert.equal(groups.right.takes, false); assert.equal(sharedScale(groups), false);
+  assert.equal(ownTakes(groups), false); assert.equal(groups.right.takes, false); assert.equal(sharedScale(groups), true);
   assert.equal(ownTakes(kinds), false); assert.equal(sharedScale(kinds), true);
   assert.equal(splitPair(pnl(), false), null, 'without Plus nothing is split');
 });
@@ -194,10 +194,11 @@ test('the painters take the left column from its own set and each column\'s take
   // One dollar scale across the columns, never a column drawn larger (Sol and the owner's rule of 2026-11-21: a small column reads small).
   assert.match(tab, /const maxLevel = Math\.max\(1, \.\.\.cols\.map\(c => c\.prof\?\.maxLevel \?\? 0\)\), maxCum = Math\.max\(1, \.\.\.cols\.map\(c => c\.prof\?\.maxCum \?\? 0\)\), maxTake = Math\.max\(1, \.\.\.cols\.map\(c => c\.tprof\?\.maxCum \?\? 0\)\);/);
   assert.doesNotMatch(tab, /magnifier/);
-  // Each opener tells the control what it draws (Sol, review 2026-11-27): the column where too narrow, the Depth pane. The phone's Liq tab
-  // opens none: its buttons are the control (2026-11-29).
+  // Each opener tells the control what it draws (Sol, review 2026-11-27): the column where too narrow, the Depth pane. The phone's Liq tab's
+  // buttons are the control (2026-11-29); it opens the control only at Scales (2026-12-09), where its own note by the buttons already says
+  // what does not fit.
   assert.match(heat, /const pair = liveSplit\(this\.store\.state\.liqLevels\), drawn = drawnSplit\(this\.store\.state\);\n\s+return !pair \? null : !drawn \? narrowFor\(pair\) : pairKey\(drawn\) !== pairKey\(pair\) \? narrowFor\(pair, drawn\) : null;/);
-  assert.doesNotMatch(tab, /toggleLevels\(/);
+  assert.deepEqual(tab.match(/toggleLevels\([^\n]*/g), ['toggleLevels(scales, this.store, { depthFrom: null, scales: true }));']);
   assert.match(fs.readFileSync('src/app/panes/lower-panes.ts', 'utf8'), /\{ oneSeries: \(\) => \{ const under = this\.setup\.allUnder\(\); return under \? depthUnderSplit\(under\) : ''; \}, depthFrom: this\.setup\.id \}/);
 });
 
