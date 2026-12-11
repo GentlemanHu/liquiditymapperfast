@@ -24,6 +24,7 @@ export type ShortcutAction =
   | { kind: 'goto' }
   | { kind: 'maximize' }
   | { kind: 'screenshot' }
+  | { kind: 'menu' }
   | { kind: 'list' };
 
 export type ShortcutGroup = 'timeframe' | 'chart' | 'show' | 'tools';
@@ -33,7 +34,7 @@ export interface Shortcut {
   caps: readonly string[];
   /** What it does, in the list. */
   label: string;
-  /** Matched by `KeyboardEvent.code` (a place on the keyboard) or by `key` (what the key types, lower case). */
+  /** Matched by `KeyboardEvent.code` (a place on the keyboard) or by `key` (what the key types, lower case; `shift+` before it: only with Shift held). */
   codes?: readonly string[];
   keys?: readonly string[];
   action: ShortcutAction;
@@ -70,11 +71,13 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { group: 'tools', caps: ['X'], label: t('Range: the next drag selects (Esc cancels)'), keys: ['x'], action: { kind: 'range' } },
   { group: 'tools', caps: ['D'], label: t('Drawing tools: levels, zones, lines and notes (Delete removes the one selected, Ctrl+Z undoes)'), keys: ['d'], action: { kind: 'draw' } },
   { group: 'tools', caps: ['S'], label: t('Screenshot'), keys: ['s'], action: { kind: 'screenshot' } },
+  // The system's keys for a menu (heatmap/cell-menu.ts): F10 alone stays the browser's.
+  { group: 'tools', caps: [t('Shift+F10'), t('Menu key')], label: t('The map’s menu at the crosshair: cell details, an alert, the TPO block’s edits'), keys: ['contextmenu', 'shift+f10'], action: { kind: 'menu' } },
   { group: 'tools', caps: ['?'], label: t('This list'), keys: ['?'], action: { kind: 'list' } },
 ];
 
 /** What a key press carries that matters here (a KeyboardEvent, or a plain object in tests). */
-export interface KeyPress { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; repeat: boolean; target: unknown; defaultPrevented?: boolean }
+export interface KeyPress { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey?: boolean; repeat: boolean; target: unknown; defaultPrevented?: boolean }
 
 /**
  * Whether the press belongs to something else: a field being typed in, an open dialog, a modifier (a browser shortcut, AltGr), or a handler
@@ -90,7 +93,7 @@ export function ignored(e: KeyPress, dialogOpen: boolean): boolean {
 export function matchShortcut(e: KeyPress, dialogOpen: boolean, list: readonly Shortcut[] = SHORTCUTS): Shortcut | null {
   if (ignored(e, dialogOpen)) return null;
   const key = e.key.toLowerCase();
-  const hit = list.find(s => s.codes?.includes(e.code) || s.keys?.includes(key)) ?? null;
+  const hit = list.find(s => s.codes?.includes(e.code) || s.keys?.includes(key) || (e.shiftKey === true && s.keys?.includes(`shift+${key}`))) ?? null;
   return hit && (!e.repeat || hit.repeat) ? hit : null;
 }
 

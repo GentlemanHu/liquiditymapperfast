@@ -50,7 +50,7 @@ import { resolvePicks } from '../market-choice.ts';
 import { iconsOf, markLines, markSize, marksCoins, sameMarks, type AbsorptionMark, type MarkIcon } from '../absorption.ts';
 import { diamondRadius, liquidationCoins, liquidationHidden, liquidationLines, type Liquidation } from '../liquidations.ts';
 import { venueLabel } from '../venues.ts';
-import { describeSources, type CellShare } from '../cell-sources.ts';
+import { CellSlot, cellKey, describeSources, type CellAnswer } from '../cell-sources.ts';
 import { anomalies, type Anomalies } from '../anomaly.ts';
 import { paintWatermark } from '../watermark.ts';
 import { FOOTPRINT_SETTLE_MS, FootprintData, FootprintLod, VENUE_LINES, candleBody, footprintLayout, footprintWant, paintFootprint, readBar, type FootprintLoad, rowCellAt, rowCellLines, statsMargin, visibilityFactor, type Bar as FootprintBar, type LodFrame, type RowCell } from './footprint.ts';
@@ -99,8 +99,9 @@ import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
 import { DRAG_MIN_PX, selects } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
-import { between, bigOnes, columnName, largestOne, walkSide, type BandRead } from '../liq-band/model.ts';
-import { CARD_W, OPEN_MS, REST_MS, REST_PX, cardHeight, mostOf, paintRestCard, rowHistory, venueShares, type RestCard } from '../heatmap/rest-card.ts';
+import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
+import { cellMenuItems, cellMode, macMenuClick, macPointer, menuFooter, menuHint, menuTitle, travelled } from '../heatmap/cell-menu.ts';
+import { CLOSE_TAB, OUTLINE_MS, REST_MS, REST_PX, cardHeight, cardWidth, paintBandOutline, paintCloseTab, paintRestCard, peakOf, rowHistory, spansDays, venueShares, type RestCard } from '../heatmap/rest-card.ts';
 import { drawVenueMark } from '../venue-marks.ts';
 import { draftLabel } from '../range/stats.ts';
 import type { RangePoint, RangeTool } from '../range/tool.ts';
@@ -405,6 +406,12 @@ export function gutterAt(paneW: number, state: AppState): number {
  * The side of the book the map's hover names at a cell: the one holding more there, or none for a cell that holds nothing (right of the
  * live edge, a gap in the recording, beyond the prices recorded), which read "Bid $0" even above the price (Karl, 2026-11-01).
  */
+/** A cell of the recording a card or the Source line is about (`cellKey`), with the markets it counts. */
+type CellQuestion = NonNullable<ReturnType<typeof cellKey>> & { ids: string[] };
+/** The cell a click pinned the card of, in the map's own coordinates, and when (for its outline). */
+/** A pinned card: the cell's moment and price, when it opened (its outline runs from then) and the coin it is of. */
+export interface CardPin { t: number; price: number; since: number; coin: string }
+
 export function bookSide(cell: { bid: number; ask: number } | null): 'bid' | 'ask' | null {
   if (!cell || !(cell.bid > 0 || cell.ask > 0)) return null;
   return cell.ask > cell.bid ? 'ask' : 'bid';
@@ -542,19 +549,55 @@ export class HeatPane {
    * of their own above the map (left out of a screenshot), and the pointer goes to them first.
    */
   draw: DrawController | null = null;
-  /** Where the right-click menu opens (`#alertMenu`): one invisible point, moved to the pointer each time. */
+  /** Where the map's menu opens (`#cellMenu`): one invisible point, moved to the pointer each time. */
   #menuAnchor: HTMLElement | null = null;
 
-  /** The right-click menu: a bell at `price` (rounded as the price scale writes it), added as a level the drawing bar then shows selected. */
-  #alertMenu(clientX: number, clientY: number, price: number): void {
-    const draw = this.draw;
-    if (!draw || !(price > 0) || !Number.isFinite(price)) return;
-    const p = Number(price.toFixed(priceDecimals(price)));
-    const anchor = this.#menuAnchor ??= document.body.appendChild(el('div', { class: 'alert-anchor' }));
+  /** The map's menu's rows about (px, py) seen through `view`, with what a choice needs; null where it would have none. */
+  #menuRows(px: number, py: number, seen: Bounds, touch: boolean): { where: 'plot' | 'column' | 'scale'; items: MenuItem[]; t: number; price: number; bell: number | null; tpo: { select(id: string): void } | null } | null {
+    const state = this.store.state, pw = this.plotW, ph = this.plotH;
+    // The price scale is the drawn axis at the pane's right edge (`#onScale`); the columns between the plot and it (the liquidation levels, the
+    // book's profile, the columns by price) have a price and no minute. Until 2026-12-10 the scale was taken as the AXIS_W right of the plot,
+    // which with the columns on was the first column, and a right click on the drawn axis opened nothing.
+    const inH = py >= 0 && py <= ph;
+    const where = !inH ? null : px >= 0 && px <= pw ? 'plot' : this.#onScale(px, py) ? 'scale' : px > pw ? 'column' : null;
+    if (!where) return null;
+    const view = new View(seen), t = view.tOf(px, pw), price = view.pOf(py, ph), draw = this.draw;
+    // The TPO's rows are read with the view the press saw (its windows follow the view).
+    const live = this.view.clone(); this.view.set(seen);
+    const hit = where === 'plot' && state.tpo.on ? this.#tpo.hit(px, py, view, ph) : null, tpo = hit ? this.#tpoRows(hit) : null;
+    const bell = draw && price > 0 && Number.isFinite(price) ? Number(price.toFixed(priceDecimals(price))) : null;
+    const items = cellMenuItems({ where, mode: cellMode(state.cellDetails, touch), replay: replaying(), card: where === 'plot' && this.#cardAt(t, price), alert: bell !== null ? fmtPrice(bell) : null, tpo: tpo?.items ?? null });
+    this.view.set(live);
+    return items.length ? { where, items, t, price, bell, tpo } : null;
+  }
+
+  /**
+   * The map's menu about the point (px, py) of the plot seen through `view` (the view at the press, so a live update cannot move what it is
+   * about), opened at (clientX, clientY): its rows from what is there (heatmap/cell-menu.ts). False, and nothing opened, where it has no row.
+   * `done` runs after any choice (a finger's pinned crosshair is put away). Once it closes, a mouse's keyboard goes back to the map.
+   */
+  #cellMenu(px: number, py: number, view: Bounds, clientX: number, clientY: number, opts: { touch: boolean; done?: () => void }): boolean {
+    const rows = this.#menuRows(px, py, view, opts.touch);
+    if (!rows) return false;
+    const { where, items, t, price, bell, tpo } = rows, draw = this.draw;
+    const anchor = this.#menuAnchor ??= document.body.appendChild(el('div', { class: 'map-menu-anchor' }));
     Object.assign(anchor.style, { position: 'fixed', left: `${clientX}px`, top: `${clientY}px`, width: '1px', height: '1px', pointerEvents: 'none' });
-    const items: MenuItem[] = [{ id: 'bell', label: t('Alert at {price}', { price: fmtPrice(p) }), tip: t('A level with its bell on at this price: a sound (Sounds) and a message (Notify) when the price gets there') }];
-    // A bell that cannot be added (the drawings locked, the coin's hundred reached) says why: the menu has closed, and the drawing bar may be away.
-    openMenu(anchor, items, '', { onPreview: () => {}, onSelect: () => { if (!draw.addAlertLevel(p) && draw.message) toast(draw.message.text); } }, 'left');
+    openMenu(anchor, items, '', { onPreview: () => {}, onSelect: id => {
+      opts.done?.();
+      // Opened from the menu, the details retire the hint that pointed at it.
+      if (id === 'details') { if (this.openCellCard({ t, price })) menuHint.retire(); }
+      // A bell that cannot be added (the drawings locked, the coin's hundred reached) says why: the menu has closed, and the drawing bar may be away.
+      else if (id === 'alert' && draw && bell !== null) { if (!draw.addAlertLevel(bell) && draw.message) toast(draw.message.text); }
+      else if (id === 'recenter') this.fit();
+      else if (id.startsWith('tpo:')) tpo?.select(id.slice(4));
+      this.invalidate();
+    } }, 'left', {
+      // A sheet's title: the moment and the price; on the price scale or a column beside the map, which have no moment, the price alone.
+      title: where !== 'plot' ? fmtPrice(bell ?? price) : menuTitle(clock(t, spansDays(view.t0, view.t1)), fmtPrice(bell ?? price)),
+      // The point it opened from takes no focus: the keyboard comes back to the map (not after a choice that put it somewhere else).
+      onClose: () => { if (!opts.touch && (document.activeElement === null || document.activeElement === document.body)) this.overlay.focus({ preventScroll: true }); },
+    });
+    return true;
   }
   /** Each frame, where the drawing tools' controls go: the plot's left edge in the pane, its projection and the legend's foot (set by the page). */
   onDrawFrame: ((f: { left: number; pr: Projection; legendBottom: number }) => void) | null = null;
@@ -756,7 +799,7 @@ export class HeatPane {
     this.#bandBook = { frame, key, read };
     return read;
   }
-  #selecting: { x: number; y: number } | null = null;
+  #selecting: { x: number; y: number; view: Bounds; travelled: boolean; menu: boolean } | null = null;
   /** A drag on a volume profile column: where it began and on which (it selects whole rows of the column, over the column's window). */
   #columnSelect: { y: number; side: Side; i: number } | null = null;
   /** Each column's point of control and value area over its window, and the answer and rows they were read from. */
@@ -811,18 +854,17 @@ export class HeatPane {
   #tpoFrame(state: AppState): TpoFrame {
     return { state, view: this.view, pw: this.plotW, ph: this.plotH, now: pageNow(), replay: replaying(), peerIds: state.tpo.hollow && state.tpo.source === 'chart' ? flowIds(state, this.hub.flow.ids) : [], nameOf: w => this.#windowName(state, w) };
   }
-  #tpoAnchor: HTMLElement | null = null;
   /**
-   * The TPO block's box last drawn for a finger's pinned crosshair, where it stands (plot coordinates) and the block it is for: a tap on it
-   * opens the block's menu, a touch screen's right click. Worked out again each time the pointer's layer is drawn, so it is never older than
-   * the box on the screen.
+   * The small box last drawn for a finger's pinned crosshair that ends by saying a tap opens the map's menu (a touch screen's right click), where
+   * it stands (plot coordinates) and the moment and price it is about. Worked out again each time the pointer's layer is drawn, so it is never
+   * older than the box on the screen.
    */
-  #tpoCard: { rect: InfoRect; hit: NonNullable<ReturnType<TpoLayer['hit']>> } | null = null;
+  #touchBox: { rect: InfoRect; t: number; price: number } | null = null;
   /**
-   * A TPO block's menu: split its window there, merge the window with the one before or after, fold or lay out, undo this coin's edits.
-   * `done` runs after a choice (a finger's pinned box is put away: what it said is about the windows before the edit).
+   * A TPO block's rows for the map's menu (ids `tpo:…`): split its window there, merge the window with the one before or after, fold or lay out,
+   * undo this coin's edits; and what a choice of one does.
    */
-  #tpoMenu(hit: NonNullable<ReturnType<TpoLayer['hit']>>, cx: number, cy: number, done?: () => void): void {
+  #tpoRows(hit: NonNullable<ReturnType<TpoLayer['hit']>>): { items: MenuItem[]; select(id: string): void } {
     const state = this.store.state, s = state.tpo, prof = hit.profile, b = prof.blocks.find(x => x.k === hit.k);
     const scope = editScope(currentCoin().coin, s.period, blockMsOf(s)), windows = this.#tpo.windows(this.#tpoFrame(state));
     const w = windows.find(x => x.key === prof.key), range = !w || w.base === 'range';
@@ -830,24 +872,21 @@ export class HeatPane {
     const before = range ? undefined : windows.find(x => x !== w && x.base !== 'range' && x.to === w!.from);
     const after = range ? undefined : windows.find(x => x !== w && x.base !== 'range' && x.from === w!.to);
     const items: MenuItem[] = [
-      { id: 'split', label: b && !hit.compact ? t('Split the window at {time}', { time: clock(b.t) }) : t('Split the window here'), disabled: range || hit.compact || !b || b.t <= prof.from },
-      { id: 'prev', label: t('Merge with the window before'), disabled: !before },
-      { id: 'next', label: t('Merge with the window after'), disabled: !after },
-      { id: 'fold', label: s.unfold ? t('Fold into profiles') : t('Lay out in time') },
-      { id: 'reset', label: t('Undo splits and merges'), disabled: !(s.splits[scope]?.length || s.merges[scope]?.length) },
+      { id: 'tpo:split', label: b && !hit.compact ? t('Split the window at {time}', { time: clock(b.t) }) : t('Split the window here'), disabled: range || hit.compact || !b || b.t <= prof.from },
+      { id: 'tpo:prev', label: t('Merge with the window before'), disabled: !before },
+      { id: 'tpo:next', label: t('Merge with the window after'), disabled: !after },
+      { id: 'tpo:fold', label: s.unfold ? t('Fold into profiles') : t('Lay out in time') },
+      { id: 'tpo:reset', label: t('Undo splits and merges'), disabled: !(s.splits[scope]?.length || s.merges[scope]?.length) },
     ];
-    const anchor = this.#tpoAnchor ??= document.body.appendChild(el('div', { class: 'tpo-anchor' }));
-    Object.assign(anchor.style, { position: 'fixed', left: `${cx}px`, top: `${cy}px`, width: '1px', height: '1px', pointerEvents: 'none' });
     // A merge where a window was cut takes the cut back; otherwise it joins the later window, from its start, to the one before it.
     const join = (later: { from: number; base: string }): void => {
       const now = this.store.state.tpo, cut = `${later.from}@${later.base}`;
       this.store.set({ tpo: now.splits[scope]?.includes(cut) ? withEdits(now, 'splits', scope, l => l.filter(x => x !== cut)) : withEdits(now, 'merges', scope, l => [...l, later.base]) });
     };
-    openMenu(anchor, items, '', { onPreview: () => {}, onSelect: id => {
+    const select = (id: string): void => {
       const now = this.store.state.tpo;
       // The coin, kind of window or block length changed while the menu was open: its choices were about windows no longer drawn.
       if (editScope(currentCoin().coin, now.period, blockMsOf(now)) !== scope) return;
-      done?.();
       if (id === 'split' && b && w && !range) {
         // The calendar window the moment falls in (a merged window holds several): a cut at one's start takes that merge back.
         const member = w.spans.find(x => b.t >= x.from && b.t < x.to);
@@ -859,7 +898,8 @@ export class HeatPane {
       else if (id === 'next' && after) join(after);
       else if (id === 'fold') this.store.set({ tpo: { ...now, unfold: !now.unfold } });
       else if (id === 'reset') { const { [scope]: _s, ...splits } = now.splits, { [scope]: _m, ...merges } = now.merges; this.store.set({ tpo: { ...now, splits, merges } }); }
-    } }, 'left', { title: t('TPO') });
+    };
+    return { items, select };
   }
   /** For the TPO panel: Auto's row size, whose candles, the block's minutes. */
   tpoInfo(): TpoInfo { return this.#tpo.info(this.#tpoFrame(this.store.state)); }
@@ -911,8 +951,11 @@ export class HeatPane {
   /** The tags the key levels want on the price axis this frame. */
   #keyTags: KeyTag[] = [];
   #touchSelect: { start: Pt; at: Pt } | null = null;
-  /** Right-button drag: zoom about the press point, from the view as it was at press time; `moved` once it has zoomed. */
-  #zoomDrag: { x: number; y: number; view: Bounds; moved: boolean } | null = null;
+  /**
+   * Right-button drag: zoom about the press point, from the view as it was at press time; `moved` once it has zoomed, `travelled` once it has gone
+   * `DRAG_MIN_PX` from the press (for good: one that comes back is still a zoom, and opens no menu).
+   */
+  #zoomDrag: { x: number; y: number; view: Bounds; moved: boolean; travelled: boolean } | null = null;
   #wasLoaded = false;
   #footprint = new FootprintData();
   /** The Flow history's bars: their statistics and minutes alone, without rows (FootprintData `sumsOnly`), loaded apart from the footprint's. */
@@ -975,11 +1018,27 @@ export class HeatPane {
   #lutKey = '';
   /** The raster as the walls are read from it (the type of `#grid`). */
   get grid(): { data: Float32Array; w: number; h: number; bounds: Bounds; coins: boolean; floor: number } | null { return this.#grid; }
-  /** Where the liquidity under the pointer comes from: asked of the worker once per map cell and kept while the pointer stays in it. */
-  #sources: { key: string; text: string; items: CellShare[] } | null = null;
-  /** Where the pointer came to rest on the heat, and since when (heatmap/rest-card.ts). */
-  #rest: { t: number; price: number; x: number; y: number; since: number } | null = null;
-  #sourcesAsked = '';
+  /**
+   * What the recording holds in the cell under the pointer, and in the pinned cell: the worker's answer for each (`CellSlot`: never another cell's,
+   * asked again when a new picture is held), apart, so the two never ask each other's again.
+   */
+  #cellAnswer = new CellSlot<CellAnswer>();
+  #pinAnswer = new CellSlot<CellAnswer>();
+  /** Bumped whenever another picture is held (`#grid`): the cells are asked about again, and the cards built again. */
+  #gridGen = 0;
+  /** Where the pointer came to rest on the heat, since when, and when its card first showed (heatmap/rest-card.ts; NaN until it does). */
+  #rest: { t: number; price: number; x: number; y: number; since: number; shown: number } | null = null;
+  /**
+   * The cell a click pinned the card of (mouse and pen only), in the map's own coordinates, and when; what was pinned before the click, so the
+   * double click it may begin puts it back; where the last frame drew it (its close key apart); and where the last frame found the pointer on a
+   * heat cell whose card a click can pin (`#paintCrosshair`), which is what a click pins, after everything else that takes a press has declined.
+   */
+  #cardPin: CardPin | null = null;
+  #pinBefore: { pin: CardPin | null; at: number } | null = null;
+  #pinRect: { card: InfoRect; close: InfoRect } | null = null;
+  #heatBoxAt: { x: number; y: number } | null = null;
+  /** The last card built for the pointer's rest and for the pin, kept while nothing they are made of changed. */
+  #cardMemo = new Map<'hover' | 'pin', { key: string; answer: CellAnswer | null; card: RestCard }>();
   /** Where a finger pinned the crosshair (the map's own coordinates), and the gesture in progress. */
   #pin: Pt | null = null;
   /** The corner of the legend plate as the last frame drew it, so what stands under the legend (the levels' note, the bands, the drawing tools, the stripe's captions) can keep clear of it. */
@@ -1455,7 +1514,7 @@ export class HeatPane {
   #applyCachedScale(entry: ScaleCacheEntry, state: AppState, ids: readonly string[], isPreview: boolean): void {
     const smooth = state.heat.smooth !== 'off';
     this.stats = entry.stats;
-    this.#grid = { data: entry.data, w: entry.w, h: entry.h, bounds: entry.bounds, coins: entry.coins, floor: entry.floor };
+    this.#grid = { data: entry.data, w: entry.w, h: entry.h, bounds: entry.bounds, coins: entry.coins, floor: entry.floor }; this.#gridGen++;
     this.#score = entry.score;
     this.#groups = entry.groups;
     this.#groupsScale = entry.scale;
@@ -1491,7 +1550,7 @@ export class HeatPane {
       this.#previewSnapshot = null;
       if (!snap) return;
       this.stats = snap.stats;
-      this.#grid = snap.grid;
+      this.#grid = snap.grid; this.#gridGen++;
       this.#score = snap.score;
       this.#groups = snap.groups;
       this.#groupsScale = snap.groupsScale;
@@ -1711,7 +1770,7 @@ export class HeatPane {
       }
       // The grid drawn is in the page's units from now on: the window it had in the units left goes.
       this.#outgoing = null;
-      this.#grid = { data: result.data, w: result.w, h: result.h, bounds: result.bounds, coins: result.coins, floor };
+      this.#grid = { data: result.data, w: result.w, h: result.h, bounds: result.bounds, coins: result.coins, floor }; this.#gridGen++;
       this.#score = score;
       this.#groups = groups;
       this.#groupsScale = scale;
@@ -2291,6 +2350,7 @@ export class HeatPane {
     this.#paintBookRow(ctx, state, pw, ph);
     this.#paintLiqReadout(ctx, state, ph);
     this.#paintCrosshair(ctx, state, pw, ph);
+    this.#paintPinned(ctx, state, pw, ph);
     this.#paintAnchorPreview(ctx, state, pw, ph);
     this.#bandSel.paint(ctx);
     // The column boxes over both canvases (`#columnBoxes`), with a plain solid pen whatever was drawn before them; then only the size tag of
@@ -5807,13 +5867,14 @@ export class HeatPane {
   }
 
   #paintCrosshair(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
-    this.#tpoCard = null;
+    this.#touchBox = null; this.#heatBoxAt = null;
     const hv = state.hover; if (!hv) { this.#orders.rest(); this.#rest = null; return; }
     const p = this.#palette, v = this.view;
     const x = v.xOf(hv.t, pw), inX = x >= 0 && x <= pw, ownY = hv.source === 'heat' && hv.price !== null;
-    // Replay: right of its moment everything is covered, so nothing there answers the pointer.
-    const here = inX && !(replaying() && hv.t > pageNow());
     const y = ownY ? v.yOf(hv.price!, ph) : -1;
+    // Replay: right of its moment everything is covered, so nothing there answers the pointer; nor does anything under the pinned card, or at
+    // the pinned cell, whose card is already there.
+    const here = inX && !(replaying() && hv.t > pageNow()) && !(ownY && this.#onPin(x, y));
     ctx.strokeStyle = p.muted; ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.8; ctx.beginPath();
     if (inX) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, ph); }
     if (ownY && y >= 0 && y <= ph) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(pw, Math.round(y) + 0.5); }
@@ -5865,10 +5926,10 @@ export class HeatPane {
       if (dotted.moving) requestAnimationFrame(() => this.invalidateHover());
     } else if (ownY && here && state.tpo.on && (tpoHit = this.#tpo.hit(x, y, v, ph))) { // a block of the TPO: its half hour, its row and what they say
       this.#tpo.paintHit(ctx, tpoHit, v, pw, ph, p);
-      // A finger has no right click: its box ends by saying a tap on it opens the block's menu (`#openTpoCard`).
-      const lines = this.#tpo.lines(this.#tpoFrame(state), tpoHit);
-      const rect = paintInfoBox(ctx, touch ? [...lines, { text: t('Tap this box for the TPO menu'), color: 'muted' }] : lines, x, touch ? y - 24 : y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { placement: touch ? 'up' : 'center' });
-      if (touch && rect) this.#tpoCard = { rect, hit: tpoHit };
+      // A finger has no right click: its box ends by saying a tap on it opens the map's menu (`#openTouchBox`).
+      const lines = this.#tpo.lines(this.#tpoFrame(state), tpoHit), footer = touch ? this.#footerAt(x, y) : null;
+      const rect = paintInfoBox(ctx, footer ? [...lines, { text: footer, color: 'muted' }] : lines, x, touch ? y - 24 : y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { placement: touch ? 'up' : 'center' });
+      if (footer && rect) this.#touchBox = { rect, t: hv.t, price: hv.price! };
     } else if (ownY && here && (profiled = this.#periodProfileAt(x, y, ph))) { // a row of a day's, week's, month's or session's profile, painted over the rest
       const { hit, k, buy, sell } = profiled, step = hit.row, said = inCoins() ? hit.coins?.get(k) : undefined;
       const lines = periodRowLines({ name: hit.name, low: k * step, high: (k + 1) * step, step, buy, sell, total: hit.total, split: hit.split, levels: hit.levels, source: hit.source, ...(said ? { said: { buy: said[0], sell: said[1] } } : {}) });
@@ -5885,17 +5946,26 @@ export class HeatPane {
       const liquidation = state.liqLevels.on ? this.#liquidationLines(state, x, y, ph, touch) : [];
       if (state.layer === 'liquidity' || liquidation.length || scripted.length) {
         const from = liquidation.length ? this.#liqPrice(state) : 0, lines: InfoLine[] = [{ label: t('Price'), text: from > 0 ? `${fmtPrice(hv.price!)} · ${distancePct(hv.price!, from)}` : fmtPrice(hv.price!) }];
-        if (state.layer === 'liquidity') {
-          const cell = this.valueAt(hv.t, hv.price!), side = bookSide(cell), source = side ? this.#sourceOf(hv.t, hv.price!, side) : '';
-          if (cell && side) lines.push({ label: side === 'ask' ? t('Ask') : t('Bid'), text: amount(inUnits(Math.max(cell.bid, cell.ask), cell.price)), color: side === 'ask' ? 'above' : 'below', bold: true });
+        const cell = state.layer === 'liquidity' ? this.valueAt(hv.t, hv.price!) : null;
+        if (cell) {
+          const side = bookSide(cell), source = side ? this.#sourceOf(hv.t, hv.price!, side) : '';
+          if (side) lines.push({ label: side === 'ask' ? t('Ask') : t('Bid'), text: amount(inUnits(Math.max(cell.bid, cell.ask), cell.price)), color: side === 'ask' ? 'above' : 'below', bold: true });
           if (source) lines.push({ label: t('Source'), text: source });
         }
         lines.push(...liquidation);
         lines.push(...scripted);
-        // The drawer is the book's at that price: over the liquidation levels' stripe, which is not the book's, the box alone.
+        // On hover the card opens once a mouse rests here and a click pins it, never beside a pinned one; over the liquidation levels' stripe,
+        // which is not the book's, the box alone (the menu still offers the cell's details there).
         const lanes = this.#liqLanes, onLevels = [...(lanes?.lanes ?? []), ...(lanes?.takes ? [lanes.takes] : [])].some(l => x >= l.lane.x0 && x < l.lane.x1);
-        if (onLevels) paintInfoBox(ctx, lines, x, touch ? y - 24 : y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { placement: touch ? 'up' : 'center' });
-        else { this.#paintHeatBox(ctx, state, lines, hv.t, hv.price!, x, y, pw, ph, touch); rested = true; }
+        const mode = cellMode(state.cellDetails, touch), hovers = !touch && mode === 'hover' && !onLevels && cell !== null;
+        if (hovers) this.#heatBoxAt = { x, y };
+        if (hovers && !this.#pinShown(pw, ph)) { this.#paintHeatBox(ctx, state, lines, [...liquidation, ...scripted], hv.t, hv.price!, x, y, pw, ph, touch); rested = true; }
+        else {
+          // A finger's box ends by saying a tap opens the menu; a mouse's, until the menu has opened the details once, that a right click does.
+          const footer = touch ? this.#footerAt(x, y) : menuHint.shows(mode, false) && this.#cardAt(hv.t, hv.price!) ? t('Right-click for cell details') : null;
+          const rect = paintInfoBox(ctx, footer ? [...lines, { text: footer, color: 'muted' }] : lines, x, touch ? y - 24 : y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { placement: touch ? 'up' : 'center' });
+          if (touch && footer && rect) this.#touchBox = { rect, t: hv.t, price: hv.price! };
+        }
       }
     }
     if (!rested) this.#rest = null;
@@ -6159,61 +6229,221 @@ export class HeatPane {
   }
 
   /**
-   * The venue behind the liquidity in the cell under (t, price) on `side`: "@binance-spot" when it is nearly all one venue (90 % or
-   * more), otherwise the largest with its share and how many others share the cell. Empty until the worker has answered.
+   * The cell of the recording under (t, price) that the card and the Source line are about: the recorded column holding the moment (cut at a
+   * replay's moment), the band of prices the picture's row stands for, and the markets counted, as one key (`cellKey`). Null outside the picture.
    */
-  #sourceOf(t: number, price: number, side: 'bid' | 'ask'): string {
-    const g = this.#grid; if (!g) return '';
-    const b = g.bounds, dt = (b.t1 - b.t0) / g.w, dp = (b.p1 - b.p0) / g.h;
-    const x = Math.floor((t - b.t0) / dt), y = Math.floor((price - b.p0) / dp);
-    if (x < 0 || y < 0 || x >= g.w || y >= g.h) return '';
-    const ids = this.#enabledIds(), key = `${b.t0}|${b.p0}|${g.w}|${g.h}|${x}|${y}|${side}|${ids.length}`;
-    if (this.#sources?.key === key) return this.#sources.text;
-    if (this.#sourcesAsked !== key) {
-      this.#sourcesAsked = key;
-      void this.hub.cell(ids, b.t0 + x * dt, b.t0 + (x + 1) * dt, b.p0 + y * dp, b.p0 + (y + 1) * dp).then(items => {
-        this.#sources = { key, text: describeSources(items, side), items }; this.invalidate();
-      });
-    }
-    return '';
+  #cellOf(t: number, price: number): CellQuestion | null {
+    const g = this.#grid; if (!g) return null;
+    const b = g.bounds, dp = (b.p1 - b.p0) / g.h, y = Math.floor((price - b.p0) / dp);
+    if (y < 0 || y >= g.h || t < b.t0 || t >= b.t1) return null;
+    const ids = this.#enabledIds(), p0 = b.p0 + y * dp, q = cellKey(ids, t, this.hub.columnStepMs, p0, p0 + dp, replaying() ? Math.floor(pageNow() / 1000) * 1000 : Infinity);
+    return q ? { ...q, ids } : null;
+  }
+
+  /** The worker's answer for a cell, by `slot` (the pointer's or the pin's): only ever that cell's, asked when it is not held. */
+  #answerOf(slot: CellSlot<CellAnswer>, q: CellQuestion): CellAnswer | null {
+    return slot.read(q.key, this.#gridGen, () => this.hub.cell(q.ids, q.t0, q.t1, q.p0, q.p1, true), () => this.invalidateHover());
   }
 
   /**
-   * The heat's box at the pointer, and, once the pointer has rested there, the drawer under it (heatmap/rest-card.ts). The box stays where it
-   * was as the drawer opens: the drawer goes under it, or over it where there is no room below.
+   * The venue behind the liquidity in the cell under (t, price) on `side`: "@binance-spot" when it is nearly all one venue (90 % or
+   * more), otherwise the largest with its share and how many others share the cell. Empty until the worker has answered about that cell.
    */
-  #paintHeatBox(ctx: CanvasRenderingContext2D, state: AppState, lines: readonly InfoLine[], at: number, price: number, x: number, y: number, pw: number, ph: number, touch: boolean): void {
-    const bounds = { x0: 0, y0: 0, x1: pw, y1: ph }, now = performance.now(), p = this.#palette, r = this.#rest;
+  #sourceOf(t: number, price: number, side: 'bid' | 'ask'): string {
+    const q = this.#cellOf(t, price), answer = q ? this.#answerOf(this.#cellAnswer, q) : null;
+    return answer ? describeSources(answer.items, side) : '';
+  }
+
+  /**
+   * The heat's box at the pointer, and, once the pointer has rested there, the card of that cell (heatmap/rest-card.ts), whole and at once: its
+   * box with the band, the interval and both sides, and the drawer under it. It waits for the worker's answer about the cell (a few
+   * milliseconds; at most half a second more), so the exchanges come with the rest. `extra`: the liquidation and script lines the box ends with.
+   */
+  #paintHeatBox(ctx: CanvasRenderingContext2D, state: AppState, lines: readonly InfoLine[], extra: readonly InfoLine[], at: number, price: number, x: number, y: number, pw: number, ph: number, touch: boolean): void {
+    const now = performance.now(), r = this.#rest;
     // A box under the hand of a drag is never opened; a pointer that strays starts its rest again.
     if (!r || Math.hypot(x - this.view.xOf(r.t, pw), y - this.view.yOf(r.price, ph)) > REST_PX || this.#drag || this.#zoomDrag || this.#bandSel.dragging) {
-      const rest = this.#rest = { t: at, price, x, y, since: now };
-      window.setTimeout(() => { if (this.#rest === rest) this.invalidateHover(); }, REST_MS + 10);
+      const rest = this.#rest = { t: at, price, x, y, since: now, shown: Number.NaN };
+      for (const wait of [REST_MS + 10, REST_MS + 510]) window.setTimeout(() => { if (this.#rest === rest) this.invalidateHover(); }, wait);
     }
-    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches, rest = now - this.#rest!.since - REST_MS;
-    const card = rest >= 0 && state.layer === 'liquidity' ? this.#restCard(state, at, price, pw, ph) : null, share = still ? 1 : Math.min(1, rest / OPEN_MS);
-    const small = measureInfoBox(ctx, lines), wide = card ? Math.max(small.w, small.w + (CARD_W - small.w) * Math.min(1, share / 0.2)) : 0;
-    const box = paintInfoBox(ctx, lines, x, touch ? y - 24 : y, bounds, p, { placement: touch ? 'up' : 'center', minW: wide });
-    if (!box || !card) return;
-    const h = cardHeight(card), w = Math.max(small.w, CARD_W), bx = box.x, below = box.y + box.h - 1 + h <= ph;
-    if (h > 20 && (below || box.y + 1 - h >= 0)) paintRestCard(ctx, card, { x: bx, y: below ? box.y + box.h - 1 : box.y + 1 - h, w: box.w < w ? box.w : w, h }, below ? 'top' : 'foot', share, p);
-    if (share < 1) requestAnimationFrame(() => this.invalidateHover());
+    const rest = this.#rest!, rested = now - rest.since;
+    let card = rested >= REST_MS ? this.#cardFor('hover', state, at, price) : null;
+    if (card && !card.venues && rested < REST_MS + 500 && Number.isNaN(rest.shown)) card = null;
+    if (!card) { paintInfoBox(ctx, lines, x, touch ? y - 24 : y, { x0: 0, y0: 0, x1: pw, y1: ph }, this.#palette, { placement: touch ? 'up' : 'center' }); return; }
+    if (Number.isNaN(rest.shown)) rest.shown = now;
+    this.#paintCard(ctx, state, card, at, price, extra, x, y, pw, ph, touch, rest.shown, false);
   }
-  #restCard(state: AppState, at: number, price: number, pw: number, ph: number): RestCard | null {
-    const g = this.#grid, cell = this.valueAt(at, price), side = bookSide(cell);
-    if (!g || !cell) return null;
-    const b = g.bounds, y = Math.floor((price - b.p0) / (b.p1 - b.p0) * g.h), v = this.view;
-    const history = rowHistory(g, y, Math.max(v.t0, b.t0), Math.min(v.t1, b.t1, pageNow()), CARD_W - 16, g.coins ? cell.price : 1), held = history && mostOf(history) ? history : null;
-    const venues = side && this.#sources && this.#sources.text ? venueShares(this.#sources.items, side) : [];
-    // The levels within a few pixels of the pointer, each kind and group drawn now once.
-    const half = 5 * (v.p1 - v.p0) / ph, mark = this.#liqPrice(state), way = price >= mark ? 'up' : 'down', seen = new Set<string>(), levels: RestCard['levels'] = [];
-    const columns = mark > 0 ? this.bandRegions().filter(r => !r.solo && !seen.has(r.key) && seen.add(r.key)) : [];
-    for (const r of columns) {
-      const s = r.read(price - half, price + half), value = s ? between(s.said, way, price - half, price + half) : 0;
-      if (!(value > 0) || !r.column.kind) continue;
-      const buy = walkSide(r.column.kind, way) === 'buy', all = columns.map(c => c.column);
-      levels.push({ name: columnName(r.column, all), value, color: buy ? this.#palette.candleUp : this.#palette.candleDown });
+
+  /**
+   * The card of the cell under (at, price), for the pointer's rest or the pin (each its own answer and memo): the price's row over the window on
+   * the chart (cut at a replay's moment), the exchanges behind its larger side, and how many markets' books reached it.
+   */
+  #cardFor(which: 'hover' | 'pin', state: AppState, at: number, price: number): RestCard | null {
+    const g = this.#grid, cell = this.valueAt(at, price), q = this.#cellOf(at, price);
+    if (!g || !cell || !q) return null;
+    const answer = this.#answerOf(which === 'pin' ? this.#pinAnswer : this.#cellAnswer, q);
+    const b = g.bounds, v = this.view, dt = (b.t1 - b.t0) / g.w, y = Math.floor((price - b.p0) / (b.p1 - b.p0) * g.h);
+    const from = Math.floor(Math.max(v.t0, b.t0) / dt), to = Math.ceil(Math.min(v.t1, b.t1, pageNow()) / dt);
+    const key = `${this.#gridGen}|${q.key}|${at}|${from}|${to}|${inCoins()}|${language()}|${state.markets.length}`, held = this.#cardMemo.get(which);
+    if (held && held.key === key && held.answer === answer) return held.card;
+    const history = rowHistory(g, y, from * dt, to * dt, 240, g.coins ? cell.price : 1), shown = history && peakOf(history) ? history : null;
+    const side = bookSide(cell) ?? (shown ? peakOf(shown)?.side : null) ?? 'bid';
+    const venues = answer ? venueShares(answer.items, side) : null, kinds = new Map<string, Kind>();
+    for (const row of venues ?? []) { const k = row.id ? kindOf(state.markets, row.id) : null; if (row.id && k) kinds.set(row.id, k); }
+    const card: RestCard = { price: cell.price, side, at, history: shown, venues, kinds, reach: answer?.reach ?? null };
+    this.#cardMemo.set(which, { key, answer, card });
+    return card;
+  }
+
+  /**
+   * The lines of a card's box: the cell's price band (and how far it is, beside the liquidation levels) and time interval, then what rests there,
+   * asks over bids where both do (each an average over the cell, ≈), then `extra`.
+   */
+  #cardLines(state: AppState, at: number, price: number, extra: readonly InfoLine[], days: boolean): InfoLine[] {
+    const g = this.#grid, cell = this.valueAt(at, price), q = this.#cellOf(at, price);
+    if (!g || !cell || !q) return [...extra];
+    const width = q.p1 - q.p0, step = width > 0 ? 10 ** Math.floor(Math.log10(width)) : 0, band = `${fmtPrice(q.p0, step)} – ${fmtPrice(q.p1, step)}`;
+    const from = state.liqLevels.on ? this.#liqPrice(state) : 0;
+    const lines: InfoLine[] = [{ label: t('Price'), text: from > 0 ? `${band} · ${distancePct((q.p0 + q.p1) / 2, from)}` : band }, { label: t('Time'), text: `${clock(q.t0, days)} – ${clock(q.t1, days)}` }];
+    if (cell.ask > 0) lines.push({ label: t('Ask'), text: `≈${amount(inUnits(cell.ask, cell.price))}`, color: 'above', bold: true });
+    if (cell.bid > 0) lines.push({ label: t('Bid'), text: `≈${amount(inUnits(cell.bid, cell.price))}`, color: 'below', bold: true });
+    return [...lines, ...extra];
+  }
+
+  /**
+   * A card at the pointer (or the pin) at (x, y): the outline along the cell's band first, then the box beside the point as the small box is,
+   * the drawer under it, or over it where there is no room below, the whole kept on the plot (under the close key, for a pinned one).
+   */
+  #paintCard(ctx: CanvasRenderingContext2D, state: AppState, card: RestCard, at: number, price: number, extra: readonly InfoLine[], x: number, y: number, pw: number, ph: number, touch: boolean, shown: number, pinned: boolean): InfoRect | null {
+    const p = this.#palette, q = this.#cellOf(at, price), days = card.history ? spansDays(card.history.t0, card.history.t1) : spansDays(this.view.t0, this.view.t1);
+    const lines = this.#cardLines(state, at, price, extra, days);
+    if (q) {
+      const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches, share = still ? 1 : (performance.now() - shown) / OUTLINE_MS;
+      paintBandOutline(ctx, x, this.view.yOf(q.p1, ph), this.view.yOf(q.p0, ph), pw, share, p);
+      if (share < 1) requestAnimationFrame(() => this.invalidateHover());
     }
-    return held || venues.length || levels.length ? { price: cell.price, side: side ?? 'bid', at, history: held, venues, levels } : null;
+    const small = measureInfoBox(ctx, lines), w = Math.max(small.w, cardWidth(ctx, card)), h = cardHeight(card), top = pinned ? CLOSE_TAB + 2 : 2;
+    let bx = x + 14; if (bx + w > pw) bx = x - 14 - w;
+    bx = Math.max(2, Math.min(bx, pw - w - 2));
+    let by = touch ? y - 38 - small.h : y - small.h / 2;
+    by = Math.max(top, Math.min(by, ph - 2 - small.h));
+    let below = by + small.h - 1 + h <= ph - 2;
+    if (!below && by + 1 - h < top) { by = Math.max(top, ph - 2 - (small.h - 1 + h)); below = true; }
+    const box = paintInfoBox(ctx, lines, x, y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { at: { x: bx, y: by }, minW: w });
+    if (!box) return null;
+    const dy = below ? box.y + box.h - 1 : box.y + 1 - h;
+    paintRestCard(ctx, card, { x: box.x, y: dy, w: box.w, h }, p);
+    return { x: box.x, y: Math.min(box.y, dy), w: box.w, h: box.h + h - 1 };
+  }
+
+  /**
+   * The pinned card, at its cell, whatever the pointer does, through pans and zooms; let go where it can no longer be (another layer, Off,
+   * another coin). Out of view, or after a replay's moment, it is not drawn (nor closed by a click or Esc) until its cell is back.
+   */
+  #paintPinned(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
+    this.#pinRect = null;
+    const pin = this.#cardPin; if (!pin) return;
+    if (state.cellDetails === 'off' || state.layer !== 'liquidity' || pin.coin !== currentCoin().coin) { this.#unpinCard(); return; }
+    if (!this.#pinShown(pw, ph)) return;
+    const x = this.view.xOf(pin.t, pw), y = this.view.yOf(pin.price, ph);
+    const card = this.#cardFor('pin', state, pin.t, pin.price);
+    if (!card) return;
+    const liquidation = state.liqLevels.on ? this.#liquidationLines(state, x, y, ph, false) : [], scripted = this.scriptHover(pin.t, y, false);
+    const rect = this.#paintCard(ctx, state, card, pin.t, pin.price, [...liquidation, ...scripted], x, y, pw, ph, false, pin.since, true);
+    if (!rect) return;
+    const close = { x: rect.x + rect.w - CLOSE_TAB, y: rect.y - CLOSE_TAB + 1, w: CLOSE_TAB, h: CLOSE_TAB };
+    paintCloseTab(ctx, close.x, close.y, this.#palette);
+    this.#pinRect = { card: rect, close };
+  }
+
+  /** Whether (x, y), in the plot's coordinates, is on the pinned card or its close key, or at the pinned cell itself. */
+  #onPin(x: number, y: number): boolean {
+    const r = this.#pinRect, pin = this.#cardPin;
+    if (!r || !pin) return false;
+    const within = (b: InfoRect): boolean => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+    return within(r.card) || within(r.close) || Math.hypot(x - this.view.xOf(pin.t, this.plotW), y - this.view.yOf(pin.price, this.plotH)) <= REST_PX;
+  }
+
+  /** The pinned cell, if any. */
+  get cardPin(): CardPin | null { return this.#cardPin; }
+
+  /** Let the pinned card go (Esc, its close key, the setting Off). */
+  #unpinCard(): void {
+    if (!this.#cardPin) return;
+    this.#cardPin = null; this.#pinRect = null; this.#pinAnswer.clear(); this.#cardMemo.delete('pin'); this.invalidateHover();
+  }
+
+  /** The setting Cell details changed: Off lets a pinned card go, and the pointer's card follows the new rule at once. */
+  cellDetailsChanged(): void {
+    if (this.store.state.cellDetails === 'off') this.#unpinCard();
+    this.#rest = null; this.invalidateHover();
+  }
+
+  /** Whether the pinned card is on the screen: its cell in view and, in a replay, not after the moment shown (else it waits, `#paintPinned`). */
+  #pinShown(pw: number, ph: number): boolean {
+    const pin = this.#cardPin; if (!pin) return false;
+    const x = this.view.xOf(pin.t, pw), y = this.view.yOf(pin.price, ph);
+    return !(replaying() && pin.t > pageNow()) && x >= 0 && x <= pw && y >= 0 && y <= ph;
+  }
+
+  /**
+   * Whether the cell at (t, price) has a card: the book's layer, the setting not Off, a picture holding the cell, and in a replay a moment not
+   * after the one shown. Over the liquidation levels' stripe as anywhere: the cell beneath it.
+   */
+  #cardAt(t: number, price: number): boolean {
+    const state = this.store.state;
+    if (state.layer !== 'liquidity' || state.cellDetails === 'off' || (replaying() && t > pageNow())) return false;
+    return this.valueAt(t, price) !== null && this.#cellOf(t, price) !== null;
+  }
+
+  /**
+   * Open the card of the cell at (t, price) at once and pin it there, whatever opened it (the map's menu, a click on hover; any trigger may call
+   * it): no rest to wait for, the outline run from now; it replaces a card already pinned. False, and nothing pinned, where the cell has no card.
+   */
+  openCellCard(cell: { t: number; price: number }): boolean {
+    if (!this.#cardAt(cell.t, cell.price)) return false;
+    this.#cardPin = { t: cell.t, price: cell.price, since: performance.now(), coin: currentCoin().coin };
+    this.#cardMemo.delete('pin'); this.#rest = null; this.invalidateHover();
+    return true;
+  }
+
+  /**
+   * A click on the map that nothing else took (pointerup, after the tools, the anchors and the drawings declined it), mouse and pen, never the
+   * second click of a double click: it lets a pinned card on the screen go; else, with the setting On hover, it pins the card under it.
+   */
+  #unclaimedClick(at: { x: number; y: number }, e: PointerEvent): void {
+    if ((e.pointerType !== 'mouse' && e.pointerType !== 'pen') || e.detail > 1) return;
+    if (this.#pinRect) { this.#pinBefore = { pin: this.#cardPin, at: performance.now() }; this.#unpinCard(); return; }
+    if (this.store.state.cellDetails !== 'hover') return;
+    const box = this.#heatBoxAt; if (!box || Math.hypot(box.x - at.x, box.y - at.y) > REST_PX) return;
+    const before = this.#cardPin;
+    if (this.openCellCard({ t: this.view.tOf(at.x, this.plotW), price: this.view.pOf(at.y, this.plotH) })) this.#pinBefore = { pin: before, at: performance.now() };
+  }
+
+  /** The last line of a finger's small box at (x, y): what a tap on it opens (`menuFooter`), or null where the map's menu would have no row. */
+  #footerAt(x: number, y: number): string | null { return menuFooter(this.#menuRows(x, y, this.view, true)?.items ?? []); }
+
+  /**
+   * Shift+F10 or the Menu key (shortcuts.ts): the map's menu at the crosshair while the pointer is on the map, else at the newest candle's close
+   * at the view's middle time; only while the map has the keyboard (nothing else focused, no menu, sheet or window open). False where it opened none.
+   */
+  keyMenu(): boolean {
+    if (typeof document === 'undefined') return false;
+    const active = document.activeElement;
+    if ((active && active !== document.body && active !== this.overlay) || document.querySelector('.menu, .sheet, dialog[open]')) return false;
+    const state = this.store.state, hv = state.hover, pw = this.plotW, ph = this.plotH, v = this.view;
+    let px = Number.NaN, py = Number.NaN;
+    if (hv && hv.source === 'heat' && !hv.touch && hv.price !== null) { px = v.xOf(hv.t, pw); py = v.yOf(hv.price, ph); }
+    if (!(px >= 0 && px <= pw && py >= 0 && py <= ph)) {
+      const rows = this.#displayState().candles, close = rows.length ? rows[rows.length - 1]![4] : state.mark.price;
+      px = pw / 2; py = Math.max(0, Math.min(ph, v.yOf(close > 0 ? close : (v.p0 + v.p1) / 2, ph)));
+    }
+    const r = this.overlay.getBoundingClientRect();
+    if (!this.#cellMenu(px, py, v.clone(), r.left + this.#left + px, r.top + py, { touch: false })) return false;
+    // The browser's own menu, which the same key asks for, is not shown over the map's.
+    const stop = (e: Event): void => e.preventDefault();
+    window.addEventListener('contextmenu', stop, true); window.setTimeout(() => window.removeEventListener('contextmenu', stop, true), 1000);
+    return true;
   }
 
   /**
@@ -6246,13 +6476,22 @@ export class HeatPane {
         // Placing an anchor: a tap shows where it would go, and Place here puts it there (a finger covers the candle it lands on).
         if ((this.store.state.vwapAnchoring || this.store.state.profileAnchoring) && p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH) { this.onAnchorPreview?.(this.view.tOf(p.x, this.plotW)); return; }
         if (this.#bands.onHeader(p.x, p.y) || this.#onHiddenTag(p.x, p.y)) { this.onTopProfile(); return; }
+        // The pinned card takes a finger's taps too: near its close key (a finger's reach around it) one lets it go, anywhere on it one does nothing.
+        const pinned = this.#pinRect;
+        if (pinned) {
+          const c = pinned.close, card = pinned.card;
+          if (p.x >= c.x - 12 && p.x <= c.x + c.w + 12 && p.y >= c.y - 12 && p.y <= c.y + c.h + 12) { this.#unpinCard(); return; }
+          if (p.x >= card.x && p.x <= card.x + card.w && p.y >= card.y && p.y <= card.y + card.h) return;
+        }
         if (p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH && this.draw?.click(p, false, true)) { this.#drawClickAt = performance.now(); this.#unpin(); return; }
-        // A tap on a TPO block's box opens its menu (before the pin's own rule: a box kept inside the map can stand over the pin).
-        if (this.#openTpoCard(p)) return;
+        // A tap on the box that says the menu opens it (before the pin's own rule: a box kept inside the map can stand over the pin).
+        if (this.#openTouchBox(p)) return;
+        // Elsewhere a tap lets a pinned card go, and does nothing more (one tap, one thing).
+        if (pinned) { this.#unpinCard(); return; }
         if (this.#pinActive() && Math.hypot(this.#pin!.x - p.x, this.#pin!.y - p.y) < 28) this.#unpin(); else this.#pinAt(p);
       },
       // A tap on the box soon after the tap that pinned it, near it, is a double tap to the recogniser: still the box's, not a refit.
-      doubleTap: p => { if (this.#openTpoCard(p)) return; if (this.draw?.placing || this.store.state.vwapAnchoring || this.store.state.profileAnchoring || performance.now() - this.#drawClickAt < 600) return; this.#unpin(); this.fit(); },
+      doubleTap: p => { if (this.#openTouchBox(p)) return; if (this.draw?.placing || this.store.state.vwapAnchoring || this.store.state.profileAnchoring || performance.now() - this.#drawClickAt < 600) return; this.#unpin(); this.fit(); },
       // A short tick under the finger says the hold registered (where the browser allows it: it wants the page to have been used first).
       hold: p => { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(8); this.#pinAt(p); },
       holdMove: p => this.#pinAt(p),
@@ -6326,20 +6565,18 @@ export class HeatPane {
 
   /** Whether a finger's pin is what is on show now (a tap on a pane under the map replaces it with its own). */
   /**
-   * A tap at `p` on the TPO block's box drawn for the pinned crosshair: open the block's menu there. Only while that box is the one on the
-   * screen and the block under the pin is still the one it names (a box drawn before the map moved is not acted on); after a choice the pin
-   * is put away. The tap the browser turns into a click after it is kept from landing on the menu just opened under the finger.
+   * A tap at `p` on the small box drawn for the pinned crosshair that says the menu: open the map's menu (a sheet) about its moment and price.
+   * Only while that box is the one on the screen; after a choice the pin is put away. The tap the browser turns into a click after it is kept
+   * from landing on the menu just opened under the finger.
    */
-  #openTpoCard(p: Pt): boolean {
-    const card = this.#tpoCard, hv = this.store.state.hover, state = this.store.state;
-    if (!card || !hv?.touch || hv.price === null || !state.tpo.on || state.vwapAnchoring || state.profileAnchoring || this.draw?.placing) return false;
-    const { rect } = card;
+  #openTouchBox(p: Pt): boolean {
+    const box = this.#touchBox, hv = this.store.state.hover, state = this.store.state;
+    if (!box || !hv?.touch || hv.price === null || state.vwapAnchoring || state.profileAnchoring || this.draw?.placing) return false;
+    const { rect } = box;
     if (p.x < rect.x || p.x > rect.x + rect.w || p.y < rect.y || p.y > rect.y + rect.h) return false;
-    const pw = this.plotW, ph = this.plotH, now = this.#tpo.hit(this.view.xOf(hv.t, pw), this.view.yOf(hv.price, ph), this.view, ph);
-    if (!now || now.profile.key !== card.hit.profile.key || now.k !== card.hit.k) { this.#tpoCard = null; return false; }
-    const r = this.overlay.getBoundingClientRect();
+    const pw = this.plotW, ph = this.plotH, r = this.overlay.getBoundingClientRect();
+    if (!this.#cellMenu(this.view.xOf(box.t, pw), this.view.yOf(box.price, ph), this.view.clone(), r.left + this.#left + p.x, r.top + p.y, { touch: true, done: () => this.#unpin() })) return false;
     swallowClick();
-    this.#tpoMenu(now, r.left + this.#left + p.x, r.top + p.y, () => this.#unpin());
     this.invalidate();
     return true;
   }
@@ -6444,6 +6681,8 @@ export class HeatPane {
 
   #bindInput(): void {
     const el = this.overlay;
+    // The map takes the keyboard when pressed (out of the Tab order): Shift+F10 and the Menu key open its menu there, and the menu gives it back.
+    el.tabIndex = -1; el.style.outline = 'none';
     // In the plot's coordinates: the columns left of the map are at negative x.
     const local = (e: MouseEvent) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left - this.#left, y: e.clientY - r.top }; };
     const touched = () => { this.#settlePending = true; this.#liveMargin = this.view.t1 - pageNow(); this.#rasteredKey = ''; this.onView(); this.invalidate(); };
@@ -6471,13 +6710,18 @@ export class HeatPane {
       // a press like any other (a drag pans, a wheel zooms): the anchor is placed by a click, on the release (`pointerup`). Placed on the
       // press, a drag meant to bring older candles into view put the anchor where it began, on today's (a user, 2026-11-10).
       const onPlot = x >= 0 && x <= this.plotW && y <= this.plotH;
+      // A press on the pinned card is the card's: its close key lets it go, anywhere else on it neither pans nor pins.
+      const pinned = this.#pinRect, inRect = (b: InfoRect): boolean => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+      if (pinned && (inRect(pinned.card) || inRect(pinned.close))) { e.preventDefault(); if (e.button === 0 && inRect(pinned.close)) this.#unpinCard(); this.#press = null; return; }
       if (e.button === 0 && (this.#bands.onHeader(x, y) || this.#onHiddenTag(x, y))) { this.onTopProfile(); return; }
       // The levels' stripes with the Select tool or Ctrl, as anything on the plot; their column and the book's beside the map with a plain drag,
       // as the columns by price there.
       if (e.button === 0 && y >= 0 && y <= this.plotH && (x > this.plotW ? y >= (this.#bandSel.at(x)?.top ?? 0) : onPlot && this.range !== null && selects(this.range.armed, e)) && this.#bandSel.down(x, y)) { el.setPointerCapture(e.pointerId); return; }
       if (this.range && selects(this.range.armed, e) && onPlot) {
         this.#bandSel.end();
-        this.#selecting = { x, y }; this.range.begin(this.#rangePoint(x, y)); el.setPointerCapture(e.pointerId); return;
+        // A Mac's Ctrl+click is its right click (not while the tool is armed): decided on the release, by whether the press travelled (a drag
+        // stays a selection).
+        this.#selecting = { x, y, view: this.view.clone(), travelled: false, menu: !this.range.armed && macMenuClick(e, macPointer()) }; this.range.begin(this.#rangePoint(x, y)); el.setPointerCapture(e.pointerId); return;
       }
       const column = this.#columnAt(x);
       // A selection on the column is a question to the recording: there is none to ask of an estimate from candles (the press pans the chart),
@@ -6493,7 +6737,7 @@ export class HeatPane {
         this.range.begin({ t: from, p: band.p0 }); this.range.move({ t: to, p: band.p1 }, { t: from, p: band.p0 });
         el.setPointerCapture(e.pointerId); return;
       }
-      if (e.button === 2) { this.#zoomDrag = { x, y, view: this.view.clone(), moved: false }; el.setPointerCapture(e.pointerId); return; }
+      if (e.button === 2) { this.#zoomDrag = { x, y, view: this.view.clone(), moved: false, travelled: false }; el.setPointerCapture(e.pointerId); return; }
       if (e.button !== 0) return;
       // The drawing tools come next: a press on the selected drawing's handle or stroke drags it instead of the map.
       if (onPlot && this.draw?.down({ x, y }, false)) { this.#press = null; this.#drawClickAt = performance.now(); el.setPointerCapture(e.pointerId); return; }
@@ -6526,6 +6770,7 @@ export class HeatPane {
         return;
       }
       if (this.#selecting && this.range) {
+        this.#selecting.travelled = travelled(this.#selecting.travelled, this.#selecting, { x, y });
         this.range.move(this.#rangePoint(x, y));
         if (x >= 0 && x <= this.plotW && y <= this.plotH) this.store.set({ hover: { t: this.view.tOf(x, this.plotW), price: this.view.pOf(y, this.plotH), y, source: 'heat' } });
         return;
@@ -6541,6 +6786,7 @@ export class HeatPane {
       if (this.#zoomDrag) {
         // Drag right zooms the time axis in, drag up zooms the price axis in (left/down zoom out).
         const z = this.#zoomDrag;
+        z.travelled = travelled(z.travelled, z, { x, y });
         this.view.set(zoomedView(z.view, z, { x, y }, this.plotW, this.plotH, this.#priceRef(this.store.state.mark.price))); z.moved = true; this.#settlePending = true;
         this.#liveMargin = this.view.t1 - pageNow(); this.#rasteredKey = ''; this.onView(); this.invalidate();
         return;
@@ -6571,8 +6817,10 @@ export class HeatPane {
       const sel = this.#selecting;
       if (sel && this.range) {
         const { x, y } = local(e); this.#selecting = null;
-        this.range.end(this.#rangePoint(x, y), Math.hypot(x - sel.x, y - sel.y) < DRAG_MIN_PX);
         if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+        // A Mac's Ctrl+click that did not travel: the map's menu about the press, and the selection it began put away.
+        if (sel.menu && !travelled(sel.travelled, sel, { x, y })) { this.range.cancel(); this.#cellMenu(sel.x, sel.y, new View(sel.view), e.clientX, e.clientY, { touch: false }); this.invalidate(); return; }
+        this.range.end(this.#rangePoint(x, y), Math.hypot(x - sel.x, y - sel.y) < DRAG_MIN_PX);
         return;
       }
       // A press that did not move is a click: it places the anchor being placed; else the drawing tools place a point, or select (or let go
@@ -6583,26 +6831,19 @@ export class HeatPane {
         const at = this.view.tOf(local(e).x, this.plotW);
         this.#drawClickAt = performance.now();   // the double click this may begin does not refit the chart (Sol, review round 2)
         if (this.store.state.vwapAnchoring) this.onAnchor?.(at); else this.onProfileAnchor?.(at);
-      } else if (press && !press.moved && e.button === 0 && this.draw) { const at = local(e); if (this.draw.click(at, e.altKey, false)) this.#drawClickAt = performance.now(); }
-      // A right click that did not travel, on a TPO block: its menu (split, merge), the view put back from any pixel the press zoomed.
-      const zd = this.#zoomDrag;
-      if (zd && e.button === 2 && this.store.state.tpo.on) {
-        const at = local(e), hit = Math.hypot(at.x - zd.x, at.y - zd.y) < DRAG_MIN_PX ? this.#tpo.hit(zd.x, zd.y, new View(zd.view), this.plotH) : null;
-        if (hit) {
-          this.view.set(zd.view); this.#zoomDrag = null; if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-          this.#tpoMenu(hit, e.clientX, e.clientY); this.invalidate();
-          return;
-        }
-      }
-      // Any other right click that did not travel, on the chart or its price scale: a bell at the price under it (Notify), the quickest way to
-      // an alert. On the release, as the TPO menu, so a right drag (a zoom) never opens it on any system.
-      if (zd && e.button === 2 && this.draw && !replaying()) {
+      } else if (press && !press.moved && e.button === 0) {
+        // Then the drawing tools, which place a point, or select (or let go of) a drawing; a click none of them took is the cards' (`#unclaimedClick`).
         const at = local(e);
-        if (Math.hypot(at.x - zd.x, at.y - zd.y) < DRAG_MIN_PX && zd.y >= 0 && zd.y <= this.plotH && zd.x >= 0 && zd.x <= this.plotW + AXIS_W) {
-          this.view.set(zd.view); this.#zoomDrag = null; if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-          this.#alertMenu(e.clientX, e.clientY, new View(zd.view).pOf(zd.y, this.plotH)); this.invalidate();
-          return;
-        }
+        if (this.draw?.click(at, e.altKey, false)) this.#drawClickAt = performance.now(); else this.#unclaimedClick(at, e);
+      }
+      // A right click that did not travel (`travelled`, for good once it went `DRAG_MIN_PX`): the map's menu about the cell under the press, the
+      // view put back from any pixel the press zoomed (heatmap/cell-menu.ts). On the release, so a right drag (a zoom) never opens it on any system.
+      const zd = this.#zoomDrag;
+      if (zd && e.button === 2 && !travelled(zd.travelled, zd, local(e))) {
+        this.view.set(zd.view); this.#zoomDrag = null; if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+        this.#cellMenu(zd.x, zd.y, new View(zd.view), e.clientX, e.clientY, { touch: false });
+        this.invalidate();
+        return;
       }
       const moved = !!this.#drag?.panning || !!this.#zoomDrag?.moved;
       this.#drag = null; this.#zoomDrag = null; this.#scaleDrag = null; el.style.cursor = this.#onScale(local(e).x, local(e).y) ? 'ns-resize' : ''; if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
@@ -6622,10 +6863,22 @@ export class HeatPane {
     el.addEventListener('dblclick', e => {
       // A finger's double tap is the map's own gesture (it recentres, `doubleTap`).
       if (this.#lastPointer === 'touch' || this.draw?.placing || this.store.state.vwapAnchoring || this.store.state.profileAnchoring || performance.now() - this.#drawClickAt < 600) return;
-      const at = local(e);
+      const at = local(e), pinned = this.#pinRect;
+      // On the pinned card it is the card's (its presses are); else its first click may have pinned a card, which the double click puts back.
+      if (pinned && at.x >= pinned.card.x && at.x <= pinned.card.x + pinned.card.w && at.y >= pinned.card.y - CLOSE_TAB && at.y <= pinned.card.y + pinned.card.h) return;
+      if (this.#pinBefore && performance.now() - this.#pinBefore.at < 600) { this.#cardPin = this.#pinBefore.pin; this.#pinBefore = null; this.#cardMemo.delete('pin'); this.invalidateHover(); }
       if (!this.store.state.rangeTool && at.x >= 0 && at.x < this.plotW && at.y >= 0 && at.y < this.plotH && this.onMaximize()) return;
       this.fit();
     });
     bindTouch(el, new GestureRecognizer(this.#touchHandlers()), () => this.#left);
+    // Esc lets the pinned card go: one press, one thing, so not while a window, a menu or a panel is open (each takes its own Esc first), nor
+    // in a field, nor once something else used the key.
+    if (typeof window !== 'undefined') window.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !this.#pinRect || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as { tagName?: unknown; isContentEditable?: unknown } | null;
+      if (target && (target.isContentEditable === true || (typeof target.tagName === 'string' && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))) return;
+      if (document.querySelector('dialog[open], .menu, .panel, .sheet')) return;
+      e.preventDefault(); this.#unpinCard();
+    });
   }
 }

@@ -3,7 +3,7 @@ import { PALETTES, THEME_ORDER, paletteOf, themeKey } from './theme.ts';
 import { loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
 import { buildThemeEditor, newThemeEditorState } from './theme-editor.ts';
 import { buildBackup, newBackupState } from './backup-panel.ts';
-import { AVAILABLE_LAYERS, autoTheme, flippedTheme, prefersDark, themeChange, type Store, type AppState, type Layer, type PhoneTape } from './store.ts';
+import { AVAILABLE_LAYERS, autoTheme, flippedTheme, prefersDark, readCellDetails, themeChange, type Store, type AppState, type Layer, type PhoneTape } from './store.ts';
 import { VPN_HINT, VenueNotice, blockedVenues, idleText, idleVenues } from './venue-notice.ts';
 import type { VenueEntry } from './source.ts';
 import { clock, usd, zoneName } from './format.ts';
@@ -106,6 +106,14 @@ const LAYER_CHOICE = AVAILABLE_LAYERS.length > 1;
 /** The heatmap's colour range and smoothing, said alike by Settings' rows and the Heatmap key's panel. */
 const COLOUR_RANGE_TIP = t('Auto: the colour window follows the data (recomputed on recenter, market change, zoom and every 10 s). Off: it stays where it is.');
 const SMOOTHING_TIP = t('Vertical smoothing when price rows get thin (zoomed out): Auto smooths with a ~5 px Gaussian below 15 px per row, so far walls stay visible; Off draws every row exactly.');
+/**
+ * Cell details (heatmap/cell-menu.ts): what opens the card of a map cell. A mouse has three choices; a touch screen two, its On being the menu
+ * (the box's tap), and a saved On hover shown there as On without being rewritten.
+ */
+const CELL_DETAILS_TIP = t('Off: the small box alone, and no Cell details in the map’s menu. Right click: a right click on the map opens its menu, whose Cell details shows the card of that price and moment, pinned there (× or Esc closes it). On hover: the card opens once the pointer rests on the map, and a click pins it.');
+const CELL_DETAILS_OPTIONS: readonly [string, string][] = [['off', t('Off')], ['menu', t('Right click')], ['hover', t('On hover')]];
+const CELL_DETAILS_TOUCH_TIP = t('On: a tap on the small box opens the map’s menu, whose Cell details shows the card of that price and moment. Off: the menu keeps its other actions.');
+const CELL_DETAILS_TOUCH: readonly [string, string][] = [['off', t('Off')], ['menu', t('On')]];
 const COLOUR_SCALE_TIP = t('Classic: one colour window over everything on screen. Spot and perps apart: spot books and perpetual books each get their own window, and each cell takes the stronger colour, so spot walls stay visible beside the much larger perpetual books. Walls: each kind on its own scale, measured against the book away from the price: orange where a wall reaches what the largest walls far from the price reach, the deep book near the price kept cool, and nothing a flat red. For the Size colours.');
 const WALLS_LIT_TIP = t('How many walls turn orange: the share of the book beyond 3 % of the price that reaches orange, from 0.3 % to 3 %.');
 const HEAT_SCALE_OPTIONS: [HeatScale, string][] = [['classic', t('Classic')], ['apart', t('Spot and perps apart')], ['walls', t('Walls')]];
@@ -338,6 +346,8 @@ export class Toolbar {
     scale: el('select', { ariaLabel: t('Colour scale'), tip: COLOUR_SCALE_TIP }),
     lit: el('input', { type: 'range', min: String(HEAT_LIT.min), max: String(HEAT_LIT.max), step: String(HEAT_LIT.step), ariaLabel: t('Walls lit'), tip: WALLS_LIT_TIP }),
     litOut: el('output'),
+    details: el('select', { ariaLabel: t('Cell details'), tip: CELL_DETAILS_TIP }),
+    detailsTouch: el('select', { ariaLabel: t('Cell details'), tip: CELL_DETAILS_TOUCH_TIP }),
     auto: el('button', { class: 'led-btn', textContent: t('Auto'), tip: COLOUR_RANGE_TIP }),
   };
   /** The Walls lit row in the phone Settings sheet, hidden unless the scale is Walls. */
@@ -646,6 +656,10 @@ export class Toolbar {
     this.#wireHeatScaleSelect(this.#heat.scale);
     this.#heat.lit.oninput = () => { const lit = readHeatLit(Number(this.#heat.lit.value)); this.#heat.litOut.textContent = fmtLit(lit); this.store.set({ heat: { ...this.store.state.heat, lit } }); };
     this.#heat.auto.onclick = () => this.store.set({ heat: { ...this.store.state.heat, auto: !this.store.state.heat.auto } });
+    for (const [value, label] of CELL_DETAILS_OPTIONS) this.#heat.details.append(new Option(label, value));
+    this.#heat.details.onchange = () => this.store.set({ cellDetails: readCellDetails(this.#heat.details.value) });
+    for (const [value, label] of CELL_DETAILS_TOUCH) this.#heat.detailsTouch.append(new Option(label, value));
+    this.#heat.detailsTouch.onchange = () => this.store.set({ cellDetails: readCellDetails(this.#heat.detailsTouch.value) });
     this.#heat.legend.append(this.#heat.lo, this.#heat.hi);
     this.#source.onchange = () => this.store.set({ heatmapSource: this.#source.value });
     this.#theme.onclick = () => this.#openThemes();
@@ -1151,7 +1165,9 @@ export class Toolbar {
         section(t('Heatmap'), [
           ...(LAYER_CHOICE ? [field(t('Layer'), this.#layer)] : []), field(t('Source'), this.#source), field(t('Colours'), this.#heat.style),
           field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), field(t('Smoothing'), this.#heat.smooth),
-          field(t('Colour scale'), this.#heat.scale), litRow], helpButton('heatmap')),
+          field(t('Colour scale'), this.#heat.scale), litRow,
+          // A phone or a touch screen chooses Off or On (the box's tap opens the menu); a mouse the three.
+          field(t('Cell details'), isPhone() || isCoarse() ? this.#heat.detailsTouch : this.#heat.details)], helpButton('heatmap')),
         section(t('Venues'), [field(t('Market'), this.#market, true), field(t('Markets'), this.#scope, true), el('div', { class: 'sheet-chips' }, this.#chips, this.#blocked)], this.#venuesButton!),
         section(t('Alerts'), [el('div', { class: 'sheet-tiles' }, this.#alertSplits!.highlights, this.#alertSplits!.sound, this.#alertSplits!.notify),
           field(t('Waves'), el('label', { class: 'switch', tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen') }, this.#glassSwitch, el('i'))),
@@ -1212,6 +1228,8 @@ export class Toolbar {
     if (this.#waveStrengthOut.textContent !== `${state.waveStrength}%`) this.#waveStrengthOut.textContent = `${state.waveStrength}%`;
     setValue(this.#heat.smooth, state.heat.smooth);
     setValue(this.#heat.scale, state.heat.scale);
+    setValue(this.#heat.details, state.cellDetails);
+    setValue(this.#heat.detailsTouch, state.cellDetails === 'off' ? 'off' : 'menu');
     setValue(this.#heat.lit, String(state.heat.lit));
     const litText = fmtLit(state.heat.lit);
     if (this.#heat.litOut.textContent !== litText) this.#heat.litOut.textContent = litText;
@@ -1475,6 +1493,11 @@ export class Toolbar {
     if (h.scale === 'walls') body.append(
       rangeRow(t('Walls lit'), WALLS_LIT_TIP, { min: HEAT_LIT.min, max: HEAT_LIT.max, step: HEAT_LIT.step, value: h.lit, format: fmtLit }, v => set({ lit: readHeatLit(v) })),
     );
+    // A touch screen (a tablet with the full bar too) chooses Off or On, a saved On hover shown as On; a mouse the three.
+    const touchDetails = isPhone() || isCoarse(), details = this.store.state.cellDetails;
+    body.append(touchDetails
+      ? selectRow(t('Cell details'), CELL_DETAILS_TOUCH_TIP, CELL_DETAILS_TOUCH, details === 'off' ? 'off' : 'menu', v => this.store.set({ cellDetails: readCellDetails(v) }))
+      : selectRow(t('Cell details'), CELL_DETAILS_TIP, CELL_DETAILS_OPTIONS, details, v => this.store.set({ cellDetails: readCellDetails(v) })));
   }
 
   /**

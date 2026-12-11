@@ -4,7 +4,7 @@ import { STALE_MS } from '../../shared/recorder.ts';
 import type { ColumnSet, LiveBook } from '../wire.ts';
 import { ltSeries, type LtParams, type LtParts, type LtStore } from '../lt.ts';
 import { LT_FIELDS } from '../../shared/lt-sample.ts';
-import { shareInCell, type CellShare } from '../cell-sources.ts';
+import { cellReach, reachInCell, shareInCell, type CellShare, type CellReach, type Reach } from '../cell-sources.ts';
 import { depthBands, depthNow, freshBooks, pixelMids, touchOf, type DepthNow, type DepthStore } from '../depth-series.ts';
 import { dropAbsent } from './membership.ts';
 import { RecordedColumns, type ColumnStore as Store } from './column-store.ts';
@@ -30,7 +30,7 @@ export type WorkerIn =
   | { type: 'lt'; id: number; enabled: string[]; t0: number; t1: number; params: LtParams; /** Read the lane's trackers (`ltLane`) in place of the columns'. */ lane?: boolean; /** Each market's own part too (`LtParts`, in the order of `enabled`). */ parts?: boolean }
   /** The trackers the lane holds, whole (a replacement): per market its windows' starts and LT_FIELDS numbers each, at this step. */
   | { type: 'ltLane'; stepMs: number; instruments: { id: string; times: Float64Array; values: Float32Array }[] }
-  | { type: 'cell'; id: number; enabled: string[]; t0: number; t1: number; p0: number; p1: number };
+  | { type: 'cell'; id: number; enabled: string[]; t0: number; t1: number; p0: number; p1: number; reach?: boolean };
 export type { CellShare };
 /** Quantiles of the non-empty cells (bid + ask, USD or coins as the grid is): p15 is the black cutoff, p96 the white point. */
 export interface RasterStats { p15: number; p50: number; p96: number; max: number; /** Where the raster's time went, in ms: building the column list, the kernel, the blur, the quantiles. */ ms?: { prep: number; kernel: number; blur: number; quant: number } }
@@ -42,7 +42,7 @@ export type WorkerOut =
   | { type: 'raster'; id: number; w: number; h: number; data: Float32Array; stats: RasterStats; busyMs: number; coins: boolean; scale?: HeatScale; score?: Float32Array | null; groups?: RasterGroup[] }
   | { type: 'depth'; id: number; w: number; k: number; bid: Float32Array; ask: Float32Array; bidCoin: Float32Array; askCoin: Float32Array; present: Uint16Array; centred: Uint8Array; mid: Float64Array; stepMs: number; newest: DepthNow | null }
   | { type: 'lt'; id: number; times: Float64Array; bid: Float32Array; ask: Float32Array; estimated: boolean; stepMs: number; parts?: LtParts; approx?: Uint8Array }
-  | { type: 'cell'; id: number; items: CellShare[] }
+  | { type: 'cell'; id: number; items: CellShare[]; reach: CellReach | null }
   | { type: 'error'; message: string };
 
 const COLUMN_MS = 60_000;
@@ -408,18 +408,27 @@ function depth(message: Extract<WorkerIn, { type: 'depth' }>): void {
   scope.postMessage({ type: 'depth', id: message.id, w: message.w, k, bid, ask, bidCoin, askCoin, present, centred, mid, stepMs: recorded.stepMs, newest }, [bid.buffer, ask.buffer, bidCoin.buffer, askCoin.buffer, present.buffer, centred.buffer, mid.buffer]);
 }
 
-/** Which instruments make up one cell of the map, so the popup can say where the liquidity under the pointer comes from. */
+/**
+ * Which instruments make up one cell of the map, so the popup can say where the liquidity under the pointer comes from, and, when `reach` is
+ * asked, how many of them had a book reaching the cell's prices then (`reachInCell`), read from the same columns in the same pass.
+ */
 function cell(message: Extract<WorkerIn, { type: 'cell' }>): void {
   const held = recorded.current, recordedStepMs = recorded.stepMs;
-  const useLive = recordedStepMs === COLUMN_MS, items: CellShare[] = [];
+  const useLive = recordedStepMs === COLUMN_MS, items: CellShare[] = [], reaches: Map<number, Reach>[] = [];
+  const { t0, t1, p0, p1 } = message;
   for (const id of message.enabled) {
     const rec = held.get(id), lv = useLive ? live.get(id) : undefined;
-    const r = rec ? shareInCell(rec, recordedStepMs, message.t0, message.t1, message.p0, message.p1, lv?.minute) : { bid: 0, ask: 0 };
-    const l = lv ? shareInCell(lv, COLUMN_MS, message.t0, message.t1, message.p0, message.p1) : { bid: 0, ask: 0 };
+    const r = rec ? shareInCell(rec, recordedStepMs, t0, t1, p0, p1, lv?.minute) : { bid: 0, ask: 0 };
+    const l = lv ? shareInCell(lv, COLUMN_MS, t0, t1, p0, p1) : { bid: 0, ask: 0 };
     const bid = r.bid + l.bid, ask = r.ask + l.ask;
     if (bid > 0 || ask > 0) items.push({ id, bid, ask });
+    if (!message.reach) continue;
+    const reach = new Map<number, Reach>();
+    if (rec) reachInCell(rec, recordedStepMs, t0, t1, p0, p1, lv?.minute ?? Infinity, true, reach);
+    if (lv) reachInCell(lv, COLUMN_MS, t0, t1, p0, p1, Infinity, false, reach);
+    reaches.push(reach);
   }
-  scope.postMessage({ type: 'cell', id: message.id, items });
+  scope.postMessage({ type: 'cell', id: message.id, items, reach: message.reach ? cellReach(reaches, message.enabled.length) : null });
 }
 
 /**

@@ -471,7 +471,7 @@ export class RangeTool {
     const started = performance.now(), mark = state.mark.price > 0 ? state.mark.price : band ? (band.p0 + band.p1) / 2 : 0;
     const step = rowStep(sel, gridStepFor(mark > 0 ? mark : 1));
     const answer = this.hub.source.range(ids, sel.t0, sel.t1, band, step).then(a => ({ a, e: null }), (e: unknown) => ({ a: null, e: e instanceof Error ? e.message : String(e) }));
-    const resting = band ? this.hub.cell(activeIds(state), sel.t0, sel.t1, band.p0, band.p1) : Promise.resolve(null);
+    const resting = band ? this.hub.cell(activeIds(state), sel.t0, sel.t1, band.p0, band.p1).then(a => a.items) : Promise.resolve(null);
     // The open interest of the market the OI pane shows, a sample a minute, from a little before the selection; where it adds several, the
     // largest of them (never the chart market, which may be one it does not count), and the lines say so.
     const parts = state.oiParts, largest = parts.length > 1 ? parts.reduce((a, b) => (b.bars[b.bars.length - 1]?.[4] ?? 0) > (a.bars[a.bars.length - 1]?.[4] ?? 0) ? b : a) : null;

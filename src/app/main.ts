@@ -868,6 +868,8 @@ async function main(): Promise<void> {
     if (draw.key(e, document.querySelector('dialog[open]') !== null || openedSheet() !== null || inPanel)) { e.preventDefault(); return; }
     const hit = matchShortcut(e, document.querySelector('dialog[open]') !== null);
     if (!hit) return;
+    // The map's menu opens only while the map has the keyboard; elsewhere the key is the browser's or the control's.
+    if (hit.action.kind === 'menu') { if (heat.keyMenu()) e.preventDefault(); return; }
     e.preventDefault();
     const a = hit.action;
     if (a.kind === 'timeframe') store.set({ timeframe: a.tf });
@@ -1023,6 +1025,7 @@ async function main(): Promise<void> {
     // Replay starting or ending changes what the book, the flow column and the panes show, whether or not new data arrives.
     if (changed.has('replay')) { ladder.invalidate(); cvd.invalidate(); heat.invalidate(); lower(); positionsPane?.syncGroups(); }
     if (changed.has('heat')) heat.heatChanged();
+    if (changed.has('cellDetails')) heat.cellDetailsChanged();
     if (changed.has('layers') || changed.has('layer') || changed.has('candles') || changed.has('mark') || changed.has('heat') || changed.has('show')) heat.invalidate();
     if (changed.has('oi') || changed.has('show')) { oi.invalidate(); bars.invalidate(); sizes.invalidate(); }
     else if (changed.has('oiReading') || changed.has('oiFine')) oi.invalidate();
