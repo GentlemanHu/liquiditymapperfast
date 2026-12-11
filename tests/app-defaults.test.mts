@@ -219,3 +219,30 @@ test('revision 10: the page writes sizes in coins by default on every screen (Ka
   saved({ defaultsRev: DEFAULTS_REV, units: 'yen' }, () => assert.equal(initialState(false, false).units, 'coin', 'anything else reads as the default'));
   assert.ok(!(LAYOUT_KEYS as readonly string[]).includes('units'), 'never in a layout');
 });
+
+test('revision 11: Colour scale opens on Spot and perps apart on every screen (Karl, 2026-12-10); classic in an older save reads as apart once', () => {
+  assert.ok(DEFAULTS_REV >= 11);
+  const screens = [[false, false], [true, true], [true, false], [false, true]] as const;
+  saved(null, () => { for (const [phone, touch] of screens) assert.equal(initialState(phone, touch).heat.scale, 'apart', `a first visit (${phone}, ${touch})`); });
+  saved({ defaultsRev: 10, heat: { style: 'size', auto: true, contrast: 50, smooth: 'auto', scale: 'classic', lit: 1 } }, () => {
+    for (const [phone, touch] of screens) assert.equal(initialState(phone, touch).heat.scale, 'apart', 'rev 10 + classic -> apart');
+  });
+  saved({ defaultsRev: 10, heat: { style: 'size', auto: true, contrast: 50, smooth: 'auto', scale: 'walls', lit: 1.5 } }, () => {
+    for (const [phone, touch] of screens) assert.equal(initialState(phone, touch).heat.scale, 'walls', 'rev 10 + walls -> walls');
+  });
+  saved({ defaultsRev: 10, heat: { style: 'size', auto: true, contrast: 50, smooth: 'auto' } }, () => {
+    assert.equal(initialState(false, false).heat.scale, 'apart', 'older save with no scale -> apart');
+  });
+  saved({ defaultsRev: 5 }, () => {
+    assert.equal(initialState(false, false).heat.scale, 'apart', 'older save with no heat -> apart');
+  });
+  saved({ defaultsRev: 11, heat: { style: 'size', auto: true, contrast: 50, smooth: 'auto', scale: 'classic', lit: 1 } }, () => {
+    for (const [phone, touch] of screens) assert.equal(initialState(phone, touch).heat.scale, 'classic', 'rev 11 + classic -> classic');
+  });
+  saved({ defaultsRev: DEFAULTS_REV, heat: { style: 'size', auto: true, contrast: 50, smooth: 'auto', scale: 'walls', lit: 1 } }, () => {
+    assert.equal(initialState(false, false).heat.scale, 'walls', 'rev 11 + walls -> walls');
+  });
+  saved({ defaultsRev: DEFAULTS_REV, heat: { style: 'size', auto: true, contrast: 50, smooth: 'auto', scale: 'unknown', lit: 1 } }, () => {
+    assert.equal(initialState(false, false).heat.scale, 'apart', 'unknown scale -> apart');
+  });
+});

@@ -296,9 +296,10 @@ test('pixelMids matches depthBandsByStore mid across multi-store, crossed, empty
 
 test('settings reader defaults heat.scale and heat.lit, rejects bad values, and clamps/rounds lit', () => {
   const def = readSettings({});
-  assert.equal(def.heat.scale, 'classic');
+  assert.equal(def.heat.scale, 'apart');
   assert.equal(def.heat.lit, HEAT_LIT.default);
 
+  assert.equal(readSettings({ heat: { scale: 'classic' } }).heat.scale, 'classic');
   assert.equal(readSettings({ heat: { scale: 'apart', lit: 1.7 } }).heat.scale, 'apart');
   assert.equal(readSettings({ heat: { scale: 'apart', lit: 1.7 } }).heat.lit, 1.7);
   assert.equal(readSettings({ heat: { scale: 'walls', lit: 0.3 } }).heat.scale, 'walls');
@@ -306,8 +307,8 @@ test('settings reader defaults heat.scale and heat.lit, rejects bad values, and 
 
   // Unknown scale and invalid lit fall back to defaults.
   for (const bad of ['bogus', '', 123, null, undefined]) {
-    assert.equal(readHeatScale(bad), 'classic');
-    assert.equal(readSettings({ heat: { scale: bad } }).heat.scale, 'classic');
+    assert.equal(readHeatScale(bad), 'apart');
+    assert.equal(readSettings({ heat: { scale: bad } }).heat.scale, 'apart');
   }
   for (const bad of ['bad', NaN, Infinity, -Infinity, null, undefined]) {
     assert.equal(readHeatLit(bad), 1);

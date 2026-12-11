@@ -24,13 +24,27 @@ export function itemsOf(select: HTMLSelectElement): MenuItem[] {
   return [...select.options].map((option, index) => ({ id: String(index), label: option.text, disabled: option.disabled }));
 }
 
+const previews = new WeakMap<HTMLSelectElement, (value: string | null) => void>();
+
+/** Register a preview handler for `select`'s page-drawn list (called with the hovered/focused option's value, or `null` when leaving without a choice). */
+export function setSelectPreview(select: HTMLSelectElement, onPreview: ((value: string | null) => void) | null): void {
+  if (onPreview) previews.set(select, onPreview); else previews.delete(select);
+}
+
 /** Open the menu for `select` and write the choice back (`list`: drawn as the dropdown's own list, not a menu). */
 export function openSelectMenu(select: HTMLSelectElement, list = false): { close(): void } {
+  const preview = previews.get(select);
   return openMenu(select, itemsOf(select), String(select.selectedIndex), {
-    onPreview: () => {},
+    onPreview: id => {
+      if (!preview) return;
+      if (id === null) { preview(null); return; }
+      const index = Number(id), option = Number.isInteger(index) ? select.options[index] : undefined;
+      preview(option ? option.value : null);
+    },
     onSelect: id => {
       const index = Number(id);
-      if (!Number.isInteger(index) || index === select.selectedIndex || !select.options[index]) return;
+      if (!Number.isInteger(index) || !select.options[index]) { preview?.(null); return; }
+      if (index === select.selectedIndex) { preview?.(null); return; }
       select.selectedIndex = index;
       select.dispatchEvent(new Event('input', { bubbles: true }));
       select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -39,10 +53,10 @@ export function openSelectMenu(select: HTMLSelectElement, list = false): { close
 }
 
 /**
- * Dropdowns in the Classic 95 frame with a mouse (Karl, 2026-11-03: is everything "how it used to be in Windows 95"?). The box was drawn as
- * the desktop's, but the list it opened was the browser's of today. A press on a select, or F4 or Alt with an arrow key on one (the desktop's
- * keys for it), opens the page's own list instead, drawn as the desktop's dropdown list (`.menu.list`) and written back like the touch
- * menu above. The arrow keys alone still step through the choices in place, as they did on the desktop; other frames keep the native list.
+ * Dropdowns in the Classic 95 frame with a mouse (Karl, 2026-11-03: is everything "how it used to be in Windows 95"?), and any select
+ * registered for hover preview (`setSelectPreview`) in every frame. A press on a select, or F4 or Alt with an arrow key on one (the desktop's
+ * keys for it), opens the page's own list instead, drawn as the dropdown list (`.menu.list`) and written back like the touch menu above.
+ * The arrow keys alone still step through the choices in place; other selects in non-bevel frames keep the native list.
  */
 export function installClassicSelects(doc: Document = document): () => void {
   const classic = (): boolean => doc.documentElement.dataset.frame === 'bevel' && doc.documentElement.dataset.bar !== 'compact';
@@ -53,8 +67,9 @@ export function installClassicSelects(doc: Document = document): () => void {
     return select && !select.disabled && !select.multiple && select.size <= 1 && !select.closest('dialog') ? select : null;
   };
   const down = (event: MouseEvent): void => {
-    if (event.button !== 0 || !classic()) return;
+    if (event.button !== 0) return;
     const select = target(event.target); if (!select) return;
+    if (!classic() && !previews.has(select)) return;
     event.preventDefault();
     // A press on the box of an open list closes it, as on the desktop (the list keeps an `open` mark on its box while it is open).
     if (select.classList.contains('open')) { closeMenus(); select.focus({ preventScroll: true }); return; }
@@ -62,8 +77,9 @@ export function installClassicSelects(doc: Document = document): () => void {
     openSelectMenu(select, true);
   };
   const key = (event: KeyboardEvent): void => {
-    if (!classic() || !(event.key === 'F4' || (event.altKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')))) return;
+    if (!(event.key === 'F4' || (event.altKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')))) return;
     const select = target(event.target); if (!select) return;
+    if (!classic() && !previews.has(select)) return;
     event.preventDefault();
     openSelectMenu(select, true);
   };
