@@ -34,6 +34,14 @@ test('a key is left alone while typing, with a window open, with a modifier, or 
   assert.equal(kind(press('Home', { code: 'Home', defaultPrevented: true })), null, 'a menu moved to its first row');
 });
 
+test('the map menu: Shift+F10 or the Menu key; F10 alone stays with the browser', () => {
+  assert.equal(kind(press('F10', { code: 'F10', shiftKey: true })), 'menu');
+  assert.equal(kind(press('F10', { code: 'F10' })), null);
+  assert.equal(kind(press('ContextMenu', { code: 'ContextMenu' })), 'menu');
+  assert.equal(kind(press('F10', { code: 'F10', shiftKey: true, ctrlKey: true })), null);
+  assert.equal(kind(press('Home', { code: 'Home', shiftKey: true })), 'recenter', 'Shift with a key of its own still finds it');
+});
+
 test('a switch does not flip back and forth while its key is held; zoom repeats', () => {
   assert.equal(kind(press('f', { repeat: true })), null);
   assert.equal(kind(press('-', { code: 'Minus', repeat: true })), 'zoom');

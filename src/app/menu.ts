@@ -28,6 +28,11 @@ export interface MenuOptions {
    * the caller ticks it with `check` once its choice is made. A row without one still closes it.
    */
   stays?: boolean;
+  /**
+   * Runs once the menu has closed, however it closed: what opened it can take the keyboard back where the opener cannot hold it (the map's
+   * menu opens from a point of no size, heatmap/cell-menu.ts).
+   */
+  onClose?: () => void;
 }
 export interface MenuHandlers {
   /** The pointer or keyboard is on an item (`id`), or has left the menu without choosing (`null`). */
@@ -128,6 +133,7 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     if (done && hadFocus && back && !compactBar()) back.focus({ preventScroll: true });
     document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', place);
     if (!done) handlers.onPreview(null);
+    options.onClose?.();
   }
   root.onpointerleave = () => handlers.onPreview(null);
   anchor.classList.add('open'); scrim.sync(); place(); opened.add(close);

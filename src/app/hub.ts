@@ -9,7 +9,7 @@ import type { AppState, Store, CandleRow, Market, OiBar } from './store.ts';
 import type { WorkerIn, WorkerOut, RasterGroup, RasterStats } from './worker/raster.worker.ts';
 import type { HeatScale } from './heatmap/scales.ts';
 import type { RasterPurpose } from './heatmap/scale-preview.ts';
-import type { CellShare } from './cell-sources.ts';
+import type { CellAnswer } from './cell-sources.ts';
 import type { DepthNow } from './depth-series.ts';
 import type { Bounds } from './view.ts';
 import type { LtParams, LtSeries } from './lt.ts';
@@ -559,7 +559,7 @@ export class Hub {
   readonly ltLane: LtLane;
   /** Called when the lane holds something new (or failed), so the pane draws again. */
   onLtLane: () => void = () => {};
-  #cellWaiters = new Map<number, (items: CellShare[]) => void>();
+  #cellWaiters = new Map<number, (answer: CellAnswer) => void>();
   /** Bumped whenever new recorded columns reach the worker, so derived series know to recompute. */
   columnsVersion = 0;
   /** Step of the recorded columns the worker currently holds. */
@@ -695,7 +695,7 @@ export class Hub {
         if (message.type === 'ready') resolve();
         else if (message.type === 'error') console.error('raster worker:', message.message);
         else if (message.type === 'lt') { this.#ltWaiters.get(message.id)?.({ times: message.times, bid: message.bid, ask: message.ask, estimated: message.estimated, stepMs: message.stepMs, ...(message.parts ? { parts: message.parts } : {}), ...(message.approx ? { approx: message.approx } : {}) }); this.#ltWaiters.delete(message.id); }
-        else if (message.type === 'cell') { this.#cellWaiters.get(message.id)?.(message.items); this.#cellWaiters.delete(message.id); }
+        else if (message.type === 'cell') { this.#cellWaiters.get(message.id)?.({ items: message.items, reach: message.reach }); this.#cellWaiters.delete(message.id); }
         else if (message.type === 'depth') { this.#depthWaiters.get(message.id)?.({ k: message.k, bid: message.bid, ask: message.ask, bidCoin: message.bidCoin, askCoin: message.askCoin, present: message.present, centred: message.centred, mid: message.mid, stepMs: message.stepMs, newest: message.newest }); this.#depthWaiters.delete(message.id); }
         else {
           const inflight = this.#inflight.get(message.id);
@@ -2089,10 +2089,10 @@ export class Hub {
     return new Promise(resolve => { this.#depthWaiters.set(id, resolve); this.#post({ type: 'depth', id, enabled, t0, t1, w, radii: [...radii] }); });
   }
 
-  /** What each enabled instrument holds in the map cell [t0, t1) x [p0, p1). */
-  cell(enabled: string[], t0: number, t1: number, p0: number, p1: number): Promise<CellShare[]> {
+  /** What each enabled instrument holds in the map cell [t0, t1) x [p0, p1), and with `reach`, how many of their books reached its prices. */
+  cell(enabled: string[], t0: number, t1: number, p0: number, p1: number, reach = false): Promise<CellAnswer> {
     const id = ++this.#rasterId + 3_000_000;
-    return new Promise(resolve => { this.#cellWaiters.set(id, resolve); this.#post({ type: 'cell', id, enabled, t0, t1, p0, p1 }); });
+    return new Promise(resolve => { this.#cellWaiters.set(id, resolve); this.#post({ type: 'cell', id, enabled, t0, t1, p0, p1, reach }); });
   }
 
   /**

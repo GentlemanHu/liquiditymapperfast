@@ -286,7 +286,8 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
     tip: t('Each coloured cell is liquidity resting at a price at a moment: warmer and brighter means more.'),
     body: [t('Colour shows size on a log scale, so a few huge walls do not hide everything else. The Contrast slider moves the colour window: right shows thinner liquidity, left keeps only the biggest walls. Auto keeps the window following the data.'),
       t('Colour scale (for the Size colours) offers three ways to colour the map. Classic puts one colour window over everything on screen. Spot and perps apart gives spot books and perpetual books their own windows and takes the stronger colour at each cell, so spot walls stay visible beside the much larger perpetual books. Walls measures each kind against its own book away from the price, keeping the deep book near the price cool and turning true walls orange without clipping them to flat red; Walls lit sets the share of the book beyond 3 % of the price that reaches orange (from 0.3 % to 3 %).'),
-      t('It is recorded while this page is open: there is no way to fetch what the order books looked like in the past, so the map starts at the moment you opened the page and grows to the right, from a dashed line that says when the recording began.')],
+      t('It is recorded while this page is open: there is no way to fetch what the order books looked like in the past, so the map starts at the moment you opened the page and grows to the right, from a dashed line that says when the recording began.'),
+      t('A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.')],
   },
   depthPane: {
     title: t('Depth pane'), guide: 'depth',
