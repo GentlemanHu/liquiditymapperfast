@@ -5,6 +5,7 @@ import { isPhone } from '../device.ts';
 import { el } from '../dom.ts';
 import { clock } from '../format.ts';
 import { HoverCard } from '../hovercard.ts';
+import { paintColumn } from './column-read.ts';
 import { addTune } from '../pane-tune.ts';
 import { helpButton } from '../help.ts';
 import { t } from '../i18n.ts';
@@ -612,8 +613,7 @@ export class PositionsPane extends TimePane {
     }
     // The bar read, lightly, behind every lane.
     if (hv && read) {
-      const hx0 = v.xOf(read.t, pw), hx1 = v.xOf(read.t + step, pw);
-      ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(hx0, top, Math.max(1, hx1 - hx0), foot - top); ctx.globalAlpha = 1;
+      paintColumn(ctx, p, v.xOf(read.t, pw), v.xOf(read.t + step, pw), pw, top, foot);
     }
     const rsel = state.range, litLane = this.#moCard.lit;
     const litBand: [number, number] | null = litLane !== null && rsel && !rsel.draft
@@ -827,7 +827,7 @@ export class PositionsPane extends TimePane {
       const x0 = v.xOf(bar.start, pw) + gap, x1 = v.xOf(end, pw) - (end === bar.end ? gap : 0);
       if (x1 < 0 || x0 > pw || x1 - x0 < 1) continue;
       const lit = active?.start === bar.start, dim = active && !lit ? 0.45 : 1;
-      if (lit) { ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(x0 - gap, 0, x1 - x0 + 2 * gap, h); ctx.globalAlpha = 1; }
+      if (lit) paintColumn(ctx, p, x0 - gap, x1 + gap, pw, 0, h);
       // The side that leads among those still open drawn stronger, the other paler (`dominance`); today's paler again, told by their dashes.
       const strength = dominance(bar.long.open, bar.short.open);
       for (const long of [true, false]) {

@@ -330,6 +330,7 @@ export class DeltaPane extends TimePane {
     let shown = newest;
     if (hover) { const under = [...candles].reverse().find(c => c.t <= hover.t); if (under) shown = under; }
     if (hover && this.pointer && shown === newest && hover.t >= newest.t + tf) this.cursorT = newest.t + tf / 2;
+    this.reads(shown.t, shown.t + tf);
     if (hover && this.pointer) this.#lines = nlnsCardLines(shown, state.timeframe, coin, market, count);
     const tone = (x: number): string => x > 0 ? 'bid' : x < 0 ? 'ask' : '';
     const byPrice = visible.some(c => c.byPrice) ? ` · ${t('side by price where no flow is recorded')}` : '';
@@ -411,6 +412,7 @@ export class DeltaPane extends TimePane {
     let shown = newest;
     if (hover) { const under = [...drawn].reverse().find(c => c.t <= hover.t); if (under) shown = under; }
     if (hover && this.pointer && shown === newest && hover.t >= newest.t + tf) this.cursorT = newest.t + tf / 2;
+    this.reads(shown.t, shown.t + tf);
     if (hover && this.pointer) this.#lines = deltaCardLines(shown, state.timeframe);
     const since = earliest !== null && earliest > v.t0 ? ` <span class="muted">${t('flow recorded since {time}', { time: clock(earliest, true) })}</span>` : '';
     setHtml(readout, `Δ <b class="${shown.delta > 0 ? 'bid' : shown.delta < 0 ? 'ask' : ''}">${signed(shown.delta)}</b> ${t('CVD')} <b class="${shown.close > 0 ? 'bid' : shown.close < 0 ? 'ask' : ''}">${signed(shown.close)}</b>${since}`);

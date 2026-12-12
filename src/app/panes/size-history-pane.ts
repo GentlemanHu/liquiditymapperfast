@@ -6,6 +6,7 @@ import { setTip } from '../tip.ts';
 import { t } from '../i18n.ts';
 import { clock } from '../format.ts';
 import { HoverCard } from '../hovercard.ts';
+import { paintColumn } from './column-read.ts';
 import type { InfoLine } from '../infobox.ts';
 import { kindOf } from '../scope.ts';
 import { oiChangeByTime, oiPartsUntil, oiUsdChangeByTime, type OiPart } from '../oi-change.ts';
@@ -214,7 +215,7 @@ export class SizeHistoryPane extends TimePane {
     const hoverRow = hv && hv.source === 'sizes' ? this.#layout.find(b => hv.y >= b.y && hv.y < b.y + b.h)?.row ?? -1 : -1;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     // The column under the pointer, lightly, behind the bars.
-    if (hoverIdx >= 0) { ctx.save(); ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(v.xOf(times[hoverIdx]!, pw), top, Math.max(1, slot - 1), y - top); ctx.restore(); }
+    if (hoverIdx >= 0) paintColumn(ctx, p, v.xOf(times[hoverIdx]!, pw), v.xOf(times[hoverIdx]! + tfMs, pw), pw, top, y);
     const ramps = { up: colourRamp(p, p.candleUp), down: colourRamp(p, p.candleDown), flat: colourRamp(p, p.muted) };
     // Liquidations from a day the source cut at its 5,000 largest anywhere in view: the row's name says ≈ (a zero there means none held).
     const liqCutShown = visible.some(i => model.liqCut[i] === 1);
