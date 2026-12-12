@@ -52,8 +52,14 @@ export interface PrintStore {
   summed?(since: number, minUsd: number): Iterable<SummedPrint>;
   /** Every print in [from, to), once, in no set order: what the footprint's lists of large orders are filled from (see `FootprintRecorder.fillLists`). */
   eachIn?(from: number, to: number, take: (print: Print) => void): void;
+  /** Insert missing prints atomically with exact content deduplication; returns only prints SQLite accepted. */
+  insertMissing?(rows: readonly Print[]): Print[];
   close(): void;
 }
+
+/** Exact content key used for crash-safe print deduplication during historical backfill. */
+export const printContentKey = (p: Pick<Print, 'id' | 't' | 'side' | 'price' | 'usd' | 'lo' | 'hi' | 'n'>): string =>
+  `${p.id}|${p.t}|${p.side}|${p.price}|${p.usd}|${p.lo ?? ''}|${p.hi ?? ''}|${p.n ?? ''}`;
 
 /**
  * The `limit` largest of `prints` (in time order), oldest first; the newest win a tie. A window holds far more orders than an answer carries
@@ -143,16 +149,78 @@ export class PrintStream {
   /** Prints added since the last call, for broadcasting. */
   takeFresh(): Print[] { return this.#fresh.splice(0); }
 
+  /**
+   * Backfill missing settled prints: persists via transactional `insertMissing` first (preserving distinct same-millisecond orders while
+   * deduplicating retries), updates `PrintSums` strictly ONCE for committed prints, inserts into `#recent` only at or after `#recent[0].t`
+   * (respecting the disk/RAM query split), and NEVER touches `#fresh` (no live bubble flashes or sounds).
+   */
+  heal(prints: readonly Print[]): number {
+    if (!prints.length) return 0;
+    const now = this.now(), open = Math.floor(now / 60_000) * 60_000;
+    const safeCutoff = now - this.#retentionMs + 2 * HOUR;
+    const unsaved = new Map<string, number>();
+    for (const p of this.#unsaved) { const k = printContentKey(p); unsaved.set(k, (unsaved.get(k) ?? 0) + 1); }
+    const candidates: Print[] = [];
+    for (const p of prints) {
+      if (!p.id || !Number.isFinite(p.t) || !(p.price > 0) || !(p.usd >= this.floorUsd) || (p.side !== 'buy' && p.side !== 'sell')) continue;
+      if (p.t < safeCutoff || p.t >= open) continue;
+      const k = printContentKey(p), have = unsaved.get(k) ?? 0;
+      if (have > 0) { unsaved.set(k, have - 1); continue; }
+      const span = spanOf({ price: p.price, lo: p.lo, hi: p.hi, fills: p.n });
+      candidates.push({ t: p.t, id: p.id, side: p.side, price: p.price, usd: p.usd, ...(span ? { lo: span.lo, hi: span.hi, n: span.n } : {}) });
+    }
+    if (!candidates.length) return 0;
+    candidates.sort((a, b) => a.t - b.t);
+
+    let committed: Print[];
+    if (this.#store) {
+      if (!this.#store.insertMissing) return 0;
+      committed = this.#store.insertMissing(candidates);
+    } else {
+      const mem = new Map<string, number>();
+      for (const p of this.#recent) { const k = printContentKey(p); mem.set(k, (mem.get(k) ?? 0) + 1); }
+      committed = [];
+      for (const p of candidates) {
+        const k = printContentKey(p), have = mem.get(k) ?? 0;
+        if (have > 0) { mem.set(k, have - 1); continue; }
+        committed.push(p);
+      }
+    }
+    if (!committed.length) return 0;
+
+    let addedToRecent = false;
+    const memStart = this.#store ? (this.#recent.length > 0 ? this.#recent[0]!.t : Infinity) : -Infinity;
+    for (const p of committed) {
+      this.sums.add(p);
+      if (p.t >= memStart) { this.#recent.push(p); addedToRecent = true; }
+    }
+    if (addedToRecent) {
+      this.#recent.sort((a, b) => a.t - b.t);
+      if (this.#recent.length > MEMORY_MAX) this.#recent.splice(0, this.#recent.length - MEMORY_MAX);
+    }
+    return committed.length;
+  }
+
   /** Prints in [from, to) of at least `minUsd`, oldest first; when more than `limit` match, the largest `limit` (see `largestPrints`). */
   query(from: number, to: number, minUsd = this.floorUsd, limit = PRINTS_PER_ANSWER): Print[] {
     const out: Print[] = [];
     const memoryStart = this.#recent[0]?.t ?? Infinity;
     if (this.#store?.query && from <= memoryStart) {
       // The store is asked through the millisecond memory begins at: prints share milliseconds, and the ones memory dropped from it
-      // are not in memory. The ones it kept are, so they are left out of what the store answers.
-      const kept = new Set<string>();
-      for (const p of this.#recent) { if (p.t > memoryStart) break; kept.add(`${p.id}|${p.t}|${p.price}|${p.usd}`); }
-      for (const p of this.#store.query(from, Math.min(to, memoryStart + 1), minUsd, limit)) if (!kept.has(`${p.id}|${p.t}|${p.price}|${p.usd}`)) out.push(p);
+      // are not in memory. Subtract the multiset held in memory at `memoryStart` so distinct identical orders straddling the seam are kept.
+      const kept = new Map<string, number>();
+      for (const p of this.#recent) {
+        if (p.t > memoryStart) break;
+        const k = printContentKey(p);
+        kept.set(k, (kept.get(k) ?? 0) + 1);
+      }
+      for (const p of this.#store.query(from, Math.min(to, memoryStart + 1), minUsd, limit)) {
+        if (p.t === memoryStart) {
+          const k = printContentKey(p), have = kept.get(k) ?? 0;
+          if (have > 0) { kept.set(k, have - 1); continue; }
+        }
+        out.push(p);
+      }
     }
     // Memory is in time order (`ingest` keeps it so, `flush` cuts from the front), so the window is found by a binary search: walked whole
     // at every question, a week asked a quarter of an hour at a time (the AI door's reads, 672 questions) walked 20,000 prints for each,
@@ -171,8 +239,12 @@ export class PrintStream {
   async queryPaced(from: number, to: number, minUsd = this.floorUsd, limit = PRINTS_PER_ANSWER, pause: () => Promise<void> = nextTurn): Promise<Print[]> {
     const entered = performance.now(), store = this.#store, memoryStart = this.#recent[0]?.t ?? Infinity, end = Math.min(to, memoryStart + 1);
     if (!store?.query || from > memoryStart || !(end - from <= PACED_MAX_MS) || !(limit >= 1)) return this.query(from, to, minUsd, limit);
-    const kept = new Set<string>(), recent: Print[] = [];
-    for (const p of this.#recent) { if (p.t > memoryStart) break; kept.add(`${p.id}|${p.t}|${p.price}|${p.usd}`); }
+    const kept = new Map<string, number>(), recent: Print[] = [];
+    for (const p of this.#recent) {
+      if (p.t > memoryStart) break;
+      const k = printContentKey(p);
+      kept.set(k, (kept.get(k) ?? 0) + 1);
+    }
     for (const p of this.#recent) if (p.t >= from && p.t < to && p.usd >= minUsd) recent.push(p);
     // Each stored print's place in the store's answers (an hour's in time order, then the hour before): prints of one time keep it.
     const order = new Map<Print, number>();
@@ -180,7 +252,13 @@ export class PrintStream {
     let stored: Print[] = [], floor = recent.length >= limit ? Math.max(minUsd, recent.map(p => p.usd).sort((a, b) => b - a)[limit - 1]!) : minUsd, turn = entered;
     for (let hourEnd = end; hourEnd > from;) {
       const hourFrom = Math.max(from, (Math.ceil(hourEnd / HOUR) - 1) * HOUR);
-      for (const p of store.query(hourFrom, hourEnd, floor, limit)) if (!kept.has(`${p.id}|${p.t}|${p.price}|${p.usd}`)) { order.set(p, order.size); stored.push(p); }
+      for (const p of store.query(hourFrom, hourEnd, floor, limit)) {
+        if (p.t === memoryStart) {
+          const k = printContentKey(p), have = kept.get(k) ?? 0;
+          if (have > 0) { kept.set(k, have - 1); continue; }
+        }
+        order.set(p, order.size); stored.push(p);
+      }
       // Cut once twice as many are held, so the hours do not each sort what is held; the prints let go leave `order` too.
       if (stored.length >= 2 * limit) {
         stored.sort(largerFirst);

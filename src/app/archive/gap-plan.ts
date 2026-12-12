@@ -228,17 +228,39 @@ export class TradeGapCache {
   readonly #coverage: CoverageFn;
   readonly #now: () => number;
   #failUntil = 0;
+  /** Monotonic invalidation counter so in-flight `/api/v2/coverage` calls started before a heal never re-pin stale missing hours. */
+  #gen = 0;
 
   constructor(coverage: CoverageFn, now: () => number = Date.now) {
     this.#coverage = coverage; this.#now = now;
   }
 
-  clear(): void { this.#hours.clear(); this.#failUntil = 0; }
+  clear(): void { this.#gen++; this.#hours.clear(); this.#failUntil = 0; }
 
   /** Drops a cached `(id, hour)` entry when a late local trade contradicts a cached negative minute. */
   invalidateHour(id: string, minuteMs: number): void {
     const hour = Math.floor(minuteMs / HOUR) * HOUR;
     this.#hours.delete(`${id}|${hour}`);
+  }
+
+  /**
+   * Drops cached coverage hours overlapping `[from, to)` (for `ids` and Binance spot aliases, or all instruments when `ids` is empty)
+   * and bumps `#gen` so any in-flight pre-heal coverage read cannot re-pin stale `missing` states over newly healed server rows.
+   */
+  invalidateRange(from: number, to: number, ids: readonly string[] = []): void {
+    this.#gen++;
+    this.#failUntil = 0;
+    if (!ids.length && from <= 0 && !Number.isFinite(to)) { this.#hours.clear(); return; }
+    const filter = ids.length ? new Set(ids) : null;
+    if (filter && (filter.has(SPOT.archived) || filter.has(SPOT.server))) {
+      filter.add(SPOT.archived); filter.add(SPOT.server);
+    }
+    for (const key of [...this.#hours.keys()]) {
+      const sep = key.lastIndexOf('|');
+      const id = key.slice(0, sep), h = Number(key.slice(sep + 1));
+      if (filter && !filter.has(id)) continue;
+      if (h + HOUR > from && h < to) this.#hours.delete(key);
+    }
   }
 
   /** Synchronously returns a `GapMap` iff every required `(id, hour)` entry is already fresh in cache; otherwise null. */
@@ -336,6 +358,7 @@ export class TradeGapCache {
   }
 
   async #fetchChunk(ids: string[], from: number, to: number, hours: readonly number[]): Promise<void> {
+    const gen = this.#gen;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error('coverage timeout')), COVERAGE_TIMEOUT_MS);
@@ -347,6 +370,8 @@ export class TradeGapCache {
     } finally {
       if (timer !== null) clearTimeout(timer);
     }
+    // An invalidation landed while this request was in flight: do not pin pre-heal coverage into the cache.
+    if (gen !== this.#gen) return;
     const now = this.#now(), settledAt = Math.min(now, answer.asOf) - SETTLE_MARGIN_MS;
     const byId = new Map(answer.instruments.map(inst => [inst.id, inst] as const));
     for (const id of ids) {

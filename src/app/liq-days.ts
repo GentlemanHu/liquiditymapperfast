@@ -36,6 +36,7 @@ export class LiquidationDays {
   #ids = '';
   #loading = new Set<number>();
   #version = 0;
+  #gen = 0;
   #retry = new Map<number, number>();
   /** The stretch each pane needs, [from, to), and when it last said so. */
   #wants = new Map<string, { from: number; to: number; at: number }>();
@@ -102,22 +103,39 @@ export class LiquidationDays {
   }
 
   /** The source has more than it answered (the older history came): every day is asked for again. */
-  forget(): void { this.#days = new Map(); this.#retry = new Map(); this.#version++; }
+  forget(): void { this.#gen++; this.#days = new Map(); this.#retry = new Map(); this.#version++; }
+
+  /** Local SQLite self-healing committed history over `[from, to)`: drop only overlapping days and fence in-flight loads. */
+  invalidateRange(from: number, to: number): void {
+    if (!(to > from)) return;
+    this.#gen++;
+    let dropped = false;
+    for (const day of [...this.#days.keys()]) {
+      if (day + DAY_MS > from && day < to) { this.#days.delete(day); this.#retry.delete(day); dropped = true; }
+    }
+    for (const day of [...this.#retry.keys()]) {
+      if (day + DAY_MS > from && day < to) this.#retry.delete(day);
+    }
+    if (dropped || this.#loading.size > 0) {
+      this.#version++;
+      for (const fn of this.#listeners) fn();
+    }
+  }
 
   /** Other markets counted: what is held is not theirs, and an answer still out for the old ones is dropped when it comes. */
   #markets(ids: string): void {
-    if (ids !== this.#ids) { this.#ids = ids; this.#days = new Map(); this.#retry = new Map(); this.#version++; }
+    if (ids !== this.#ids) { this.#gen++; this.#ids = ids; this.#days = new Map(); this.#retry = new Map(); this.#version++; }
   }
 
   #load(day: number, ids: string): void {
     const source = this.hub.source; if (!source.liquidations) return;
     this.#loading.add(day);
-    const asked = Date.now();
+    const asked = Date.now(), gen = this.#gen;
     source.liquidations(day, day + DAY_MS).then(rows => {
-      if (ids !== this.#ids) return;
+      if (ids !== this.#ids || gen !== this.#gen) return;
       this.tally.answers++; this.#retry.delete(day);
       this.#days.set(day, { rows, cut: rows.length >= LIQUIDATIONS_PER_ANSWER, to: Math.min(day + DAY_MS, asked), at: Date.now() }); this.#version++;
-    }, () => { if (ids === this.#ids) { this.tally.failures++; this.#retry.set(day, Date.now() + 15_000); } })
+    }, () => { if (ids === this.#ids && gen === this.#gen) { this.tally.failures++; this.#retry.set(day, Date.now() + 15_000); } })
       // Drawn again whatever came back: the slot it held is free for the next day, an answer dropped for other markets included.
       .finally(() => { this.#loading.delete(day); for (const fn of this.#listeners) fn(); });
   }

@@ -113,7 +113,7 @@ test('the live socket says it answers long/short questions, and answers each by 
   const until = async (ok: () => boolean): Promise<void> => { for (let i = 0; i < 150 && !ok(); i++) await new Promise<void>(resolve => setTimeout(resolve, 20)); };
   try {
     await until(() => texts.some(m => m.t === 'hello'));
-    assert.deepEqual(texts.find(m => m.t === 'hello'), { t: 'hello', ls: true, lt: true });
+    assert.deepEqual(texts.find(m => m.t === 'hello'), { t: 'hello', ls: true, lt: true, healRev: 0 });
     const now = Date.now();
     // A venue that publishes no ratio: answered at once, no venue asked.
     socket.send(JSON.stringify({ t: 'ls', id: 7, inst: 'hyperliquid:BTC-PERP', metric: 'accounts', tf: '1h', from: now - 86_400_000, to: now, budget: 1500 }));

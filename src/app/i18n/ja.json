@@ -4189,5 +4189,17 @@
  "Off: the small box alone, and no Cell details in the map’s menu. Right click: a right click on the map opens its menu, whose Cell details shows the card of that price and moment, pinned there (× or Esc closes it). On hover: the card opens once the pointer rests on the map, and a click pins it.": "オフ: 小さなボックスのみで、マップのメニューにセルの詳細は出ません。右クリック: マップを右クリックするとメニューが開き、その「セルの詳細」でこの価格と時点のカードがその場所に固定して表示されます（× または Esc で閉じます）。ホバーで表示: ポインターがマップ上で止まるとカードが開き、クリックで固定します。",
  "On: a tap on the small box opens the map’s menu, whose Cell details shows the card of that price and moment. Off: the menu keeps its other actions.": "オン: 小さなボックスをタップするとマップのメニューが開き、その「セルの詳細」でこの価格と時点のカードを表示します。オフ: メニューにはほかの操作が残ります。",
  "The map’s menu at the crosshair: cell details, an alert, the TPO block’s edits": "十字線の位置でマップのメニュー: セルの詳細、アラート、TPO ブロックの編集",
- "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "マップを右クリックするとメニューが開きます。「セルの詳細」はその価格と時点のカードを固定し（× または Esc で閉じます）、「アラート」はその価格にベルを置き、TPO ブロックではその編集が並びます。ヒートマップのパネルの「セルの詳細」で、カードをオフにするか、ポインターが止まったときに開くようにできます（「ホバーで表示」）。タッチ画面では、マップをタップしてから小さなボックスをタップします。"
+ "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "マップを右クリックするとメニューが開きます。「セルの詳細」はその価格と時点のカードを固定し（× または Esc で閉じます）、「アラート」はその価格にベルを置き、TPO ブロックではその編集が並びます。ヒートマップのパネルの「セルの詳細」で、カードをオフにするか、ポインターが止まったときに開くようにできます（「ホバーで表示」）。タッチ画面では、マップをタップしてから小さなボックスをタップします。",
+ "Repair local BTC history": "ローカルBTC履歴を修復",
+ "Backfills missing BTC minutes into your local database (last 48 h). Local HTTP and AI tools read the filled history.": "直近48時間の欠損BTC分データをローカルデータベースに補完します。ローカルHTTPやAIツールも補完済み履歴を読み取れます。",
+ "Off in this browser.": "このブラウザではオフです。",
+ "No answer from the recorder yet.": "レコーダーからの応答がまだありません。",
+ "Checking and filling local gaps…": "ローカルの欠損を確認して補完中…",
+ "Filled {n} minutes so far…": "これまでに{n}分を補完…",
+ "The data server did not accept the membership.": "データサーバーがメンバーシップを受け付けませんでした。",
+ "Could not reach the history server; will try again.": "履歴サーバーに接続できませんでした。後で再試行します。",
+ "Filled {n} missing minutes ({hours} h) in the local database.": "ローカルデータベースの欠損{n}分（{hours}時間分）を補完しました。",
+ "Local database has no fillable gaps in the last 48 h.": "直近48時間のローカルデータベースに補完可能な欠損はありません。",
+ "Waiting for recorder…": "レコーダーを待機中…",
+ "Local database write failed; will try again.": "ローカルデータベースへの書き込みに失敗しました。再試行します。"
 }

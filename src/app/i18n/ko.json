@@ -4189,5 +4189,17 @@
  "Off: the small box alone, and no Cell details in the map’s menu. Right click: a right click on the map opens its menu, whose Cell details shows the card of that price and moment, pinned there (× or Esc closes it). On hover: the card opens once the pointer rests on the map, and a click pins it.": "끄기: 작은 상자만 표시되며 지도 메뉴에 셀 세부 정보가 없습니다. 오른쪽 클릭: 지도를 오른쪽 클릭하면 메뉴가 열리고, 그 셀 세부 정보가 해당 가격과 시점의 카드를 그 자리에 고정해 보여 줍니다(× 또는 Esc로 닫음). 마우스를 올리면: 포인터가 지도 위에 머물면 카드가 열리고, 클릭하면 고정됩니다.",
  "On: a tap on the small box opens the map’s menu, whose Cell details shows the card of that price and moment. Off: the menu keeps its other actions.": "켜기: 작은 상자를 탭하면 지도 메뉴가 열리고, 그 셀 세부 정보가 해당 가격과 시점의 카드를 보여 줍니다. 끄기: 메뉴에 다른 작업은 남습니다.",
  "The map’s menu at the crosshair: cell details, an alert, the TPO block’s edits": "십자선 위치의 지도 메뉴: 셀 세부 정보, 알림, TPO 블록 편집",
- "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "지도를 오른쪽 클릭하면 메뉴가 열립니다. 셀 세부 정보는 해당 가격과 시점의 카드를 고정하고(× 또는 Esc로 닫음), 알림은 그 가격에 벨을 두며, TPO 블록에서는 그 편집이 나옵니다. 히트맵 패널의 셀 세부 정보로 카드를 끄거나, 포인터가 머물 때 열리게 할 수 있습니다(마우스를 올리면). 터치 화면에서는 지도를 탭한 다음 작은 상자를 탭합니다."
+ "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "지도를 오른쪽 클릭하면 메뉴가 열립니다. 셀 세부 정보는 해당 가격과 시점의 카드를 고정하고(× 또는 Esc로 닫음), 알림은 그 가격에 벨을 두며, TPO 블록에서는 그 편집이 나옵니다. 히트맵 패널의 셀 세부 정보로 카드를 끄거나, 포인터가 머물 때 열리게 할 수 있습니다(마우스를 올리면). 터치 화면에서는 지도를 탭한 다음 작은 상자를 탭합니다.",
+ "Repair local BTC history": "로컬 BTC 기록 복구",
+ "Backfills missing BTC minutes into your local database (last 48 h). Local HTTP and AI tools read the filled history.": "최근 48시간 중 누락된 BTC 분 데이터를 로컬 데이터베이스에 채웁니다. 로컬 HTTP 및 AI 도구도 채워진 기록을 읽습니다.",
+ "Off in this browser.": "이 브라우저에서 꺼져 있습니다.",
+ "No answer from the recorder yet.": "레코더 응답이 아직 없습니다.",
+ "Checking and filling local gaps…": "로컬 누락 구간 확인 및 복구 중…",
+ "Filled {n} minutes so far…": "지금까지 {n}분 복구됨…",
+ "The data server did not accept the membership.": "데이터 서버가 멤버십을 수락하지 않았습니다.",
+ "Could not reach the history server; will try again.": "기록 서버에 연결할 수 없어 다시 시도합니다.",
+ "Filled {n} missing minutes ({hours} h) in the local database.": "로컬 데이터베이스의 누락된 {n}분({hours}시간)을 복구했습니다.",
+ "Local database has no fillable gaps in the last 48 h.": "최근 48시간 동안 복구할 로컬 데이터베이스 누락이 없습니다.",
+ "Waiting for recorder…": "레코더 대기 중…",
+ "Local database write failed; will try again.": "로컬 데이터베이스 쓰기에 실패했습니다. 다시 시도합니다."
 }

@@ -23,11 +23,13 @@ const LOAD_PAGE = 3_000;
 
 export class SqliteFlowStore implements FlowStore {
   readonly #db: DatabaseSync;
+  readonly #insertIgnore;
   readonly #prune;
   readonly #pruned = new PruneClock();
   constructor(dbPath: string) {
     this.#db = new DatabaseSync(dbPath);
     this.#db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS flow_minutes (inst TEXT NOT NULL, t INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (inst, t));');
+    this.#insertIgnore = this.#db.prepare('INSERT OR IGNORE INTO flow_minutes (inst, t, data) VALUES (?, ?, ?)');
     this.#prune = this.#db.prepare(pruneSql('flow_minutes'));
   }
   *load(since: number): Iterable<FlowMinuteRow> {
@@ -38,6 +40,24 @@ export class SqliteFlowStore implements FlowStore {
       if (rows.length < LOAD_PAGE) return;
       after = rows[rows.length - 1]!.r;
     }
+  }
+  /** Insert missing flow minutes atomically with `INSERT OR IGNORE`; returns accepted `inst|t` keys. */
+  insertMissing(rows: readonly FlowMinuteRow[]): string[] {
+    if (!rows.length) return [];
+    const db = this.#db, accepted: string[] = [];
+    db.exec('BEGIN');
+    try {
+      for (const row of rows) {
+        const data = new Uint8Array(720);
+        data.set(new Uint8Array(row.buy.buffer, row.buy.byteOffset, 240), 0);
+        data.set(new Uint8Array(row.sell.buffer, row.sell.byteOffset, 240), 240);
+        if (row.px) data.set(new Uint8Array(row.px.buffer, row.px.byteOffset, 240), 480);
+        const res = this.#insertIgnore.run(row.inst, row.t, data);
+        if (Number(res.changes) === 1) accepted.push(`${row.inst}|${row.t}`);
+      }
+      commit(db, 'flow heal');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+    return accepted;
   }
   save(rows: FlowMinuteRow[], expireBefore: number): void {
     const db = this.#db, insert = db.prepare('INSERT OR REPLACE INTO flow_minutes (inst, t, data) VALUES (?, ?, ?)');

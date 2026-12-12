@@ -47,6 +47,7 @@ export class SqliteFootprintStore implements FootprintStore {
   readonly #prune;
   readonly #pruneSums;
   readonly #keepSum;
+  readonly #insertIgnore;
   readonly #pruned = new PruneClock();
   /** How far `fillSums` has got: the last row id it has looked at. */
   #filledTo = Number.MIN_SAFE_INTEGER;
@@ -72,6 +73,7 @@ export class SqliteFootprintStore implements FootprintStore {
     this.#prune = this.#db.prepare(pruneSql('footprint_minutes'));
     this.#pruneSums = this.#db.prepare(pruneSql('footprint_sums'));
     this.#keepSum = this.#db.prepare('INSERT OR REPLACE INTO footprint_sums (inst, t, sum, stats) VALUES (?, ?, ?, ?)');
+    this.#insertIgnore = this.#db.prepare('INSERT OR IGNORE INTO footprint_minutes (inst, t, step, rows, stats) VALUES (?, ?, ?, ?, ?)');
   }
   /** One instrument's minutes in [from, to), oldest first, rows only: the recorder holds every minute's statistics in memory. */
   range(inst: string, from: number, to: number): FootprintMinuteRow[] {
@@ -126,6 +128,27 @@ export class SqliteFootprintStore implements FootprintStore {
       this.#filledTo = last;
     } while (performance.now() < end);
     return true;
+  }
+  /**
+   * Insert missing footprint minutes atomically with `INSERT OR IGNORE`; writes `footprint_sums` ONLY when `changes === 1`
+   * (after the insert trigger has run, so an ignored existing row never has its sums overwritten). Returns accepted `inst|t` keys.
+   */
+  insertMissing(rows: readonly FootprintMinuteRow[]): string[] {
+    if (!rows.length) return [];
+    const db = this.#db, accepted: string[] = [];
+    db.exec('BEGIN');
+    try {
+      for (const row of rows) {
+        const text = JSON.stringify(row.bins), stats = row.stats ? statsText(row.stats) : null;
+        const res = this.#insertIgnore.run(row.inst, row.t, row.step, text, stats);
+        if (Number(res.changes) === 1) {
+          this.#keepSum.run(row.inst, row.t, encodeSum(storedSum({ ...row, bins: JSON.parse(text) as StoredBin[] })), stats);
+          accepted.push(`${row.inst}|${row.t}`);
+        }
+      }
+      commit(db, 'footprint heal');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+    return accepted;
   }
   save(rows: FootprintMinuteRow[], expireBefore: number): void {
     const db = this.#db, insert = db.prepare('INSERT OR REPLACE INTO footprint_minutes (inst, t, step, rows, stats) VALUES (?, ?, ?, ?, ?)');

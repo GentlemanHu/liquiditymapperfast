@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { commit } from './slow-log.mts';
-import { PrintStream as PrintCore, spanOf, type Print, type PrintStore } from '../../shared/prints.ts';
+import { PrintStream as PrintCore, printContentKey, spanOf, type Print, type PrintStore } from '../../shared/prints.ts';
 import type { SummedPrint } from '../../shared/print-sums.ts';
 
 export { PRINT_FLOOR_USD, PRINTS_PER_ANSWER, toWire, type Print, type WirePrint } from '../../shared/prints.ts';
@@ -51,6 +51,45 @@ export class SqlitePrintStore implements PrintStore {
     // A short stretch at a time (the footprint's lists are filled ten minutes per turn after the server listens): a week from $25K is
     // about 870,000 rows and 12 s in one read, too long to hold the event loop.
     for (const row of this.#db.prepare(`SELECT ${COLUMNS} FROM prints WHERE t >= ? AND t < ?`).all(from, to) as Row[]) { const print = asPrint(row); if (print) take(print); }
+  }
+  /**
+   * Insert missing prints atomically inside one transaction using indexed `[minT, maxT]` multiset deduplication:
+   * preserves distinct same-millisecond prints while guaranteeing crash/retry idempotency. Returns only inserted prints.
+   */
+  insertMissing(rows: readonly Print[]): Print[] {
+    if (!rows.length) return [];
+    let minT = Infinity, maxT = -Infinity;
+    const singleInst = rows[0]!.id;
+    let allSameInst = true;
+    for (const p of rows) {
+      if (p.t < minT) minT = p.t;
+      if (p.t > maxT) maxT = p.t;
+      if (allSameInst && p.id !== singleInst) allSameInst = false;
+    }
+    const db = this.#db, committed: Print[] = [];
+    const existingStmt = allSameInst
+      ? db.prepare(`SELECT ${COLUMNS} FROM prints WHERE t >= ? AND t <= ? AND inst = ?`)
+      : db.prepare(`SELECT ${COLUMNS} FROM prints WHERE t >= ? AND t <= ?`);
+    const insert = db.prepare('INSERT INTO prints (t, inst, side, price, usd, lo, hi, n) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    db.exec('BEGIN');
+    try {
+      const existing = new Map<string, number>();
+      const found = (allSameInst ? existingStmt.all(minT, maxT, singleInst) : existingStmt.all(minT, maxT)) as Row[];
+      for (const row of found) {
+        const p = asPrint(row);
+        if (!p) continue;
+        const k = printContentKey(p);
+        existing.set(k, (existing.get(k) ?? 0) + 1);
+      }
+      for (const p of rows) {
+        const k = printContentKey(p), have = existing.get(k) ?? 0;
+        if (have > 0) { existing.set(k, have - 1); continue; }
+        insert.run(p.t, p.id, p.side, p.price, p.usd, p.lo ?? null, p.hi ?? null, p.n ?? null);
+        committed.push(p);
+      }
+      commit(db, 'prints heal');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+    return committed;
   }
   save(rows: Print[], expireBefore: number): void {
     const db = this.#db, insert = db.prepare('INSERT INTO prints (t, inst, side, price, usd, lo, hi, n) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');

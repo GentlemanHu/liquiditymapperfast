@@ -4379,5 +4379,17 @@
  "Off: the small box alone, and no Cell details in the map’s menu. Right click: a right click on the map opens its menu, whose Cell details shows the card of that price and moment, pinned there (× or Esc closes it). On hover: the card opens once the pointer rests on the map, and a click pins it.": "Kapalı: yalnızca küçük kutu, haritanın menüsünde Hücre ayrıntıları yok. Sağ tık: haritaya sağ tıklamak menüsünü açar; menüdeki Hücre ayrıntıları o fiyat ve anın kartını oraya sabitlenmiş olarak gösterir (× veya Esc kapatır). Üzerine gelince: işaretçi haritada durunca kart açılır ve bir tık onu sabitler.",
  "On: a tap on the small box opens the map’s menu, whose Cell details shows the card of that price and moment. Off: the menu keeps its other actions.": "Açık: küçük kutuya dokunmak haritanın menüsünü açar; menüdeki Hücre ayrıntıları o fiyat ve anın kartını gösterir. Kapalı: menü diğer işlemlerini korur.",
  "The map’s menu at the crosshair: cell details, an alert, the TPO block’s edits": "Artı imlecinde haritanın menüsü: hücre ayrıntıları, bir alarm, TPO bloğunun düzenlemeleri",
- "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "Haritaya sağ tıklamak menüsünü açar: Hücre ayrıntıları o fiyat ve anın kartını sabitler (× veya Esc kapatır), Alarm fiyata bir zil koyar ve bir TPO bloğunda onun düzenlemeleri yer alır. Heatmap panelindeki Hücre ayrıntıları kartı kapatır ya da işaretçi durunca açar (Üzerine gelince). Dokunmatik ekranda haritaya, sonra küçük kutusuna dokunun."
+ "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "Haritaya sağ tıklamak menüsünü açar: Hücre ayrıntıları o fiyat ve anın kartını sabitler (× veya Esc kapatır), Alarm fiyata bir zil koyar ve bir TPO bloğunda onun düzenlemeleri yer alır. Heatmap panelindeki Hücre ayrıntıları kartı kapatır ya da işaretçi durunca açar (Üzerine gelince). Dokunmatik ekranda haritaya, sonra küçük kutusuna dokunun.",
+ "Repair local BTC history": "Yerel BTC geçmişini onar",
+ "Backfills missing BTC minutes into your local database (last 48 h). Local HTTP and AI tools read the filled history.": "Yerel veritabanınızdaki eksik BTC dakikalarını doldurur (son 48 sa). Yerel HTTP ve YZ araçları tamamlanan geçmişi okur.",
+ "Off in this browser.": "Bu tarayıcıda kapalı.",
+ "No answer from the recorder yet.": "Kaydediciden henüz yanıt yok.",
+ "Checking and filling local gaps…": "Yerel boşluklar kontrol edilip dolduruluyor…",
+ "Filled {n} minutes so far…": "Şimdiye kadar {n} dakika dolduruldu…",
+ "The data server did not accept the membership.": "Veri sunucusu üyeliği kabul etmedi.",
+ "Could not reach the history server; will try again.": "Geçmiş sunucusuna ulaşılamadı; tekrar denenecek.",
+ "Filled {n} missing minutes ({hours} h) in the local database.": "Yerel veritabanında {n} eksik dakika ({hours} sa) dolduruldu.",
+ "Local database has no fillable gaps in the last 48 h.": "Yerel veritabanında son 48 saatte doldurulabilir boşluk yok.",
+ "Waiting for recorder…": "Kaydedici bekleniyor…",
+ "Local database write failed; will try again.": "Yerel veritabanına yazma başarısız oldu; yeniden denenecek."
 }

@@ -33,7 +33,7 @@ export interface CoverSpan { from: number; to: number; kind: SpanKind; first?: S
 /** A stretch as stored. */
 export interface CoverageRow extends CoverSpan { inst: string; metric: CoverageMetric }
 /** Where the stretches outlive the page or the process (IndexedDB in the browser, SQLite on the server). */
-export interface CoverageStore { load(since: number): Iterable<CoverageRow>; save(rows: CoverageRow[], expireBefore: number): void; close(): void }
+export interface CoverageStore { load(since: number): Iterable<CoverageRow>; save(rows: CoverageRow[], expireBefore: number): void; insertMissing?(rows: readonly CoverageRow[]): CoverageRow[]; close(): void }
 
 /** A stretch in memory: `prev` is the last trade of a minute before `last`'s, what the stored copy names when it is cut at the open minute. */
 interface Held extends CoverSpan { prev?: SeamTrade }
@@ -87,6 +87,8 @@ export class TradeCoverage {
 
   /** Whether `id`'s trades are being recorded now (a stretch is open). */
   isOpen(id: string): boolean { return this.#open.has(id); }
+  /** Where the open stretch of `id` began, or null when none is open. */
+  openFrom(id: string): number | null { return this.#open.get(id)?.span.from ?? null; }
   /** Where the open stretch of `id` reaches (its last live pass), or null when none is open. */
   openTo(id: string): number | null { return this.#open.get(id)?.span.to ?? null; }
 
@@ -121,6 +123,56 @@ export class TradeCoverage {
     if (!(to > from)) return;
     const span: Held = { from, to, kind: 'recovered', ...(first ? { first } : {}), ...(last ? { last } : {}) };
     const list = this.#list(id); list.push(span); list.sort((a, b) => a.from - b.from); this.#dirty.add(span);
+  }
+
+  /**
+   * Persist and install recovered trade coverage strictly inside uncovered time for `id`.
+   * Clips every incoming span against `complement(covered)` and existing `t0` keys, persists via transactional `INSERT OR IGNORE`
+   * (`insertMissing`) first so a live stretch's `(inst, metric, t0)` primary key can never be overwritten, and installs only committed spans
+   * without dirtying them. Returns total recovered milliseconds committed.
+   */
+  healRecovered(id: string, spans: readonly Omit<CoverSpan, 'kind'>[]): number {
+    if (!spans.length) return 0;
+    let minFrom = Infinity, maxTo = -Infinity;
+    for (const s of spans) if (s.to > s.from) { if (s.from < minFrom) minFrom = s.from; if (s.to > maxTo) maxTo = s.to; }
+    if (!(maxTo > minFrom)) return 0;
+    const existingList = this.#spans.get(id) ?? [];
+    const existingStarts = new Set<number>(existingList.map(s => s.from));
+    let taken = this.covered(id, minFrom, maxTo);
+    const rows: CoverageRow[] = [];
+    for (const s of [...spans].sort((a, b) => a.from - b.from || a.to - b.to)) {
+      if (!(s.to > s.from)) continue;
+      for (const [rawA, b] of complement(taken, s.from, s.to)) {
+        let a = rawA;
+        while (existingStarts.has(a) && a < b) a++;
+        if (!(b > a)) continue;
+        existingStarts.add(a);
+        const inside = (seam: SeamTrade | undefined): seam is SeamTrade => seam !== undefined && seam.t >= a && seam.t < b;
+        rows.push({
+          inst: id, metric: 'trades', from: a, to: b, kind: 'recovered',
+          ...(inside(s.first) ? { first: s.first } : {}),
+          ...(inside(s.last) ? { last: s.last } : {}),
+        });
+        taken = union([...taken.map(([x, y]) => ({ from: x, to: y })), { from: a, to: b }], minFrom, maxTo);
+      }
+    }
+    if (!rows.length) return 0;
+    let committed: CoverageRow[];
+    if (this.#store) {
+      if (!this.#store.insertMissing) return 0;
+      committed = this.#store.insertMissing(rows);
+    } else {
+      committed = rows;
+    }
+    if (!committed.length) return 0;
+    const list = this.#list(id);
+    let ms = 0;
+    for (const r of committed) {
+      list.push({ from: r.from, to: r.to, kind: 'recovered', ...(r.first ? { first: r.first } : {}), ...(r.last ? { last: r.last } : {}) });
+      ms += r.to - r.from;
+    }
+    list.sort((a, b) => a.from - b.from);
+    return ms;
   }
 
   /** The stretches of `id` that reach into [from, to), oldest first, as held (live and recovered; they may touch or overlap). */

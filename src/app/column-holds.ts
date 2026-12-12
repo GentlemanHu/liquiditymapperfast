@@ -204,6 +204,20 @@ export class ColumnHolds {
     for (const id of ids) { const hold = held?.get(id); if (hold) held!.set(id, { ...hold, whole: -Infinity }); }
   }
 
+  /**
+   * Expire every hold intersecting `[from, to)` (and matching `ids`, or all instruments when `ids` is empty) so the next load refreshes
+   * authoritative server columns while keeping the worker's current columns visible until the answer lands.
+   */
+  expireRange(from: number, to: number, ids: readonly string[] = []): void {
+    const filter = ids.length ? new Set(ids) : null;
+    for (const held of this.#steps.values()) {
+      for (const [id, hold] of held) {
+        if (filter && !filter.has(id)) continue;
+        if (hold.from < to && hold.to > from) held.set(id, { ...hold, whole: -Infinity });
+      }
+    }
+  }
+
   /** This step is wanted now. */
   touch(stepMs: number): void { if (this.#steps.has(stepMs)) this.#used.set(stepMs, ++this.#tick); }
 

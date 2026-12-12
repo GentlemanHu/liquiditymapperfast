@@ -185,6 +185,8 @@ export class TileGapHealer {
   #openGaps = new Map<number, GapSpan[]>();
   /** Last step the map reported via `archiveView`. */
   #viewStepMs = 0;
+  /** Monotonic generation bumped on `invalidateRange` so pre-heal in-flight responses cannot reinstall stale gap spans. */
+  #healGen = 0;
 
   constructor(source: DataSource, private readonly options: TileGapHealerOptions) {
     this.#fetch = options.fetch ?? ((url, init) => fetch(url, init));
@@ -199,6 +201,22 @@ export class TileGapHealer {
   }
 
   get info(): TilesInfo | null { return this.#info; }
+
+  /** Drops open gap spans overlapping `[from, to)` once the local server commits healed SQLite depth columns there. */
+  invalidateRange(from: number, to: number, ids: readonly string[] = []): void {
+    this.#healGen++;
+    if (!this.#openGaps.size) return;
+    if (!ids.length && from <= 0 && !Number.isFinite(to)) {
+      this.#openGaps.clear();
+      if (this.#viewStepMs) this.#syncArchiveView(this.#viewStepMs);
+      return;
+    }
+    const targetIds = ids.length ? ids : [...ARCHIVED_SET];
+    for (const [stepMs, spans] of [...this.#openGaps]) {
+      const next = updateGapSpans(spans, targetIds, from, to, []);
+      this.#setOpenGaps(stepMs, next);
+    }
+  }
 
   #syncArchiveView(stepMs: number): void {
     const tileStep = stepMs === MINUTE ? 2 * MINUTE : stepMs;
@@ -237,8 +255,9 @@ export class TileGapHealer {
   }
 
   async #columns(ids: string[], from: number, to: number, stepMs: number, close = false, early = false): Promise<ColumnsFrame> {
+    const healGen = this.#healGen;
     const frame = await this.#ownColumns(ids, from, to, stepMs, close, early);
-    if (close || this.#disabled) return frame;
+    if (close || this.#disabled || healGen !== this.#healGen) return frame;
     const archIds = ids.filter(id => ARCHIVED_SET.has(id));
     if (!archIds.length) return frame;
     const now = this.#now(), safeCeiling = Math.floor((now - 2 * MINUTE) / stepMs) * stepMs;
@@ -246,7 +265,7 @@ export class TileGapHealer {
     const gaps = findArchivedColumnGaps(frame, archIds, from, to, stepMs, safeCeiling);
     if (!gaps.length) {
       const prev = this.#openGaps.get(stepMs);
-      if (prev?.length && scanHi > scanLo) {
+      if (prev?.length && scanHi > scanLo && healGen === this.#healGen) {
         this.#setOpenGaps(stepMs, updateGapSpans(prev, archIds, scanLo, scanHi, []));
       }
       return frame;
@@ -288,9 +307,11 @@ export class TileGapHealer {
     const combined: ColumnsFrame = addedPlaceholders.length
       ? { ...extended, instruments: extended.instruments.filter(s => originalIds.has(s.id) || s.times.length > 0) }
       : extended;
-    // Keep only still-unresolved gaps inside `[scanLo, scanHi)` while preserving gaps outside it (e.g. earlier view windows).
-    const remaining = findArchivedColumnGaps(combined, archIds, from, to, stepMs, safeCeiling);
-    this.#setOpenGaps(stepMs, updateGapSpans(this.#openGaps.get(stepMs) ?? [], archIds, scanLo, scanHi, remaining));
+    // Keep only still-unresolved gaps inside `[scanLo, scanHi)` while preserving gaps outside it (fenced against concurrent `invalidateRange`).
+    if (healGen === this.#healGen) {
+      const remaining = findArchivedColumnGaps(combined, archIds, from, to, stepMs, safeCeiling);
+      this.#setOpenGaps(stepMs, updateGapSpans(this.#openGaps.get(stepMs) ?? [], archIds, scanLo, scanHi, remaining));
+    }
     return combined;
   }
 

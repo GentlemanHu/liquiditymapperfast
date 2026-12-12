@@ -126,6 +126,13 @@ export class ChartHistory {
   get flowFirst(): number | null { const info = this.#known(); return info ? Math.max(info.first, this.#now() - this.#flowMs) : null; }
   get #flowMs(): number { return FLOW_MS[this.options.phone ? 'phone' : 'desktop']; }
 
+  /** The local server committed healed SQLite history over `[from, to)`: drop stale cached coverage so archive data is never double-spliced. */
+  invalidateRange(from: number, to: number, ids: readonly string[] = []): void {
+    this.#gaps?.invalidateRange(from, to, ids);
+    this.#splitAt = null;
+    this.#flowBg.clear();
+  }
+
   /** The membership may have changed. */
   memberChanged(): void {
     if (this.options.pass() !== null) { void this.#refresh(); return; }
@@ -433,7 +440,13 @@ export class ChartHistory {
       return true;
     };
     const inWide = (id: string, t: number): boolean => plan.wideSlots.has(`${id}|${t}`);
-    const inFine = (id: string, t: number): boolean => fineMinutes.has(`${id}|${t}`);
+    const singleBarTimes = tfMs === MINUTE && ids.length === 1 ? new Set(answer.bars.map(b => b.t)) : null;
+    const inFine = (id: string, t: number): boolean => {
+      if (!fineMinutes.has(`${id}|${t}`)) return false;
+      // Veto splicing over a 1m bar that already holds local server data (e.g. healed right after coverage was cached).
+      if (singleBarTimes?.has(t)) { this.#gaps!.invalidateHour(id, t); return false; }
+      return true;
+    };
 
     for (const b of wideTotals) addTotals(bars, b, 15, names, healFrom, ownTo, tfMs, inWide, countMinute);
     for (const b of wideRows) addRows(bars, b, 15, names, healFrom, ownTo, tfMs, step, inWide);

@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { commit } from './slow-log.mts';
-import { LiquidationStream as LiquidationCore, type Liquidation, type LiquidationStore } from '../../shared/liquidations.ts';
+import { LiquidationStream as LiquidationCore, liquidationKey, type Liquidation, type LiquidationStore } from '../../shared/liquidations.ts';
 
 export { LIQUIDATION_FLOOR_USD, LIQUIDATIONS_PER_ANSWER, toWire } from '../../shared/liquidations.ts';
 
@@ -24,6 +24,41 @@ export class SqliteLiquidationStore implements LiquidationStore {
   query(from: number, to: number, minUsd: number, limit: number): Liquidation[] {
     const rows = this.#db.prepare(`SELECT ${COLUMNS}, rowid AS r FROM liquidations WHERE t >= ? AND t < ? AND usd >= ? ORDER BY usd DESC, t DESC, rowid DESC LIMIT ?`).all(from, to, minUsd, limit) as (Row & { r: number })[];
     return rows.sort((a, b) => a.t - b.t || a.r - b.r).flatMap(row => asLiquidation(row) ?? []);
+  }
+  /** Insert missing liquidations atomically inside one transaction deduplicated by `liquidationKey`; returns inserted rows. */
+  insertMissing(rows: readonly Liquidation[]): Liquidation[] {
+    if (!rows.length) return [];
+    let minT = Infinity, maxT = -Infinity;
+    const singleInst = rows[0]!.id;
+    let allSameInst = true;
+    for (const l of rows) {
+      if (l.t < minT) minT = l.t;
+      if (l.t > maxT) maxT = l.t;
+      if (allSameInst && l.id !== singleInst) allSameInst = false;
+    }
+    const db = this.#db, committed: Liquidation[] = [];
+    const existingStmt = allSameInst
+      ? db.prepare(`SELECT ${COLUMNS} FROM liquidations WHERE t >= ? AND t <= ? AND inst = ?`)
+      : db.prepare(`SELECT ${COLUMNS} FROM liquidations WHERE t >= ? AND t <= ?`);
+    const insert = db.prepare('INSERT INTO liquidations (t, inst, side, price, usd, reported, kind) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    db.exec('BEGIN');
+    try {
+      const existing = new Set<string>();
+      const found = (allSameInst ? existingStmt.all(minT, maxT, singleInst) : existingStmt.all(minT, maxT)) as Row[];
+      for (const row of found) {
+        const l = asLiquidation(row);
+        if (l) existing.add(liquidationKey(l));
+      }
+      for (const l of rows) {
+        const k = liquidationKey(l);
+        if (existing.has(k)) continue;
+        existing.add(k);
+        insert.run(l.t, l.id, l.side, l.price, l.usd, l.reported, l.kind);
+        committed.push(l);
+      }
+      commit(db, 'liquidations heal');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+    return committed;
   }
   save(rows: Liquidation[], expireBefore: number): void {
     const db = this.#db, insert = db.prepare('INSERT INTO liquidations (t, inst, side, price, usd, reported, kind) VALUES (?, ?, ?, ?, ?, ?, ?)');

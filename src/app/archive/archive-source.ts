@@ -22,7 +22,10 @@
  */
 import { packLt, type ColumnSet, type ColumnsFrame } from '../../shared/columns.ts';
 import { LT_LENGTH } from '../../shared/lt-sample.ts';
+import { MAX_REBIN_BINS, MAX_REBIN_RATIO, rebin } from '../../shared/history-hour.ts';
 import { decodeTile, headUrl, packMs, packStarts, packUrl, type TileColumn, type TileFile, type TilesInfo } from './tiles.ts';
+
+export { MAX_REBIN_BINS, MAX_REBIN_RATIO, rebin };
 
 const MINUTE = 60_000;
 /** A head is the open pack: the service makes a new one each hour; one in use is asked again (a revalidation) this often. */
@@ -423,55 +426,4 @@ function merged(set: ColumnSet, archived: readonly TileColumn[], end: number, gr
   const out: ColumnSet = { id: set.id, step, times: rows.map(r => r.t), counts: rows.map(r => r.bins.length), samples: rows.map(r => r.n), bins, bid, ask };
   if (lt) out.lt = lt;
   return out;
-}
-
-/** At most this many bins of the frame's grid one window's bin is shared among: the grids differ by a 1-2-5 step or two, never by thousands. */
-export const MAX_REBIN_RATIO = 1_000;
-/** At most this many bins a rebinned window has. */
-export const MAX_REBIN_BINS = 200_000;
-
-/**
- * A window recorded on another grid, on `step`'s: each bin's USD shared among the bins it overlaps, in proportion (as the recorder shares a
- * level among bins), so the total is kept. Where a book's grid is not the page's: every window of a coin whose price has crossed a 1-2-5 step (the service moves
- * a book only when its price has gone two away, a page picks by the price it opens on); the shares are an estimate. Bounded for any input: grids too far apart, or a result too large, give an empty window.
- */
-export function rebin(c: { bins: Int32Array; bid: Float32Array; ask: Float32Array; step: number }, step: number): { bins: Int32Array; bid: Float32Array; ask: Float32Array } {
-  const s0 = c.step, ratio = s0 / step, n = c.bins.length;
-  if (!(Number.isFinite(ratio) && ratio > 0 && ratio <= MAX_REBIN_RATIO && 1 / ratio <= MAX_REBIN_RATIO)) return noBins();
-  // The bins ascend, so the shares land on bins that ascend too: one pass, no map and no sort. (In maps and a sort a view over weeks of eleven
-  // books took the page's thread 3 to 4 s at a time: ETH fell to where a page records on 0.2 while the service's windows are on 0.5.)
-  let at = scratch(Math.min(MAX_REBIN_BINS + 1, n * (Math.ceil(ratio) + 1)));
-  let count = 0;
-  for (let i = 0; i < n; i++) {
-    const lo = c.bins[i]! * s0, hi = lo + s0, b = c.bid[i]!, a = c.ask[i]!;
-    const first = Math.floor(lo / step), last = Math.ceil(hi / step) - 1;
-    if (!(Number.isFinite(first) && Number.isFinite(last)) || last - first > MAX_REBIN_RATIO + 1) return noBins();
-    for (let k = first; k <= last; k++) {
-      const share = (Math.min(hi, (k + 1) * step) - Math.max(lo, k * step)) / s0;
-      if (!(share > 1e-12)) continue;
-      // A bin already begun (two source bins share it); rounding at an edge can reach one before the newest.
-      let j = count - 1;
-      while (j >= 0 && at.bins[j]! > k) j--;
-      if (j >= 0 && at.bins[j] === k) { at.bid[j]! += b * share; at.ask[j]! += a * share; continue; }
-      if (j !== count - 1) continue;
-      if (count >= at.bins.length) at = scratch(at.bins.length * 2, at, count);
-      at.bins[count] = k; at.bid[count] = b * share; at.ask[count] = a * share; count++;
-    }
-    if (count > MAX_REBIN_BINS) return noBins();
-  }
-  return { bins: at.bins.slice(0, count), bid: Float32Array.from(at.bid.subarray(0, count)), ask: Float32Array.from(at.ask.subarray(0, count)) };
-}
-
-interface Scratch { bins: Int32Array; bid: Float64Array; ask: Float64Array }
-/** A window with nothing in it: grids too far apart. */
-const noBins = (): { bins: Int32Array; bid: Float32Array; ask: Float32Array } => ({ bins: new Int32Array(0), bid: new Float32Array(0), ask: new Float32Array(0) });
-let held: Scratch = { bins: new Int32Array(0), bid: new Float64Array(0), ask: new Float64Array(0) };
-/** Room for `size` bins, the one kept between windows or a larger one (with the `count` of `from` copied over). */
-function scratch(size: number, from?: Scratch, count = 0): Scratch {
-  if (held.bins.length < size) {
-    const next: Scratch = { bins: new Int32Array(size), bid: new Float64Array(size), ask: new Float64Array(size) };
-    if (from) { next.bins.set(from.bins.subarray(0, count)); next.bid.set(from.bid.subarray(0, count)); next.ask.set(from.ask.subarray(0, count)); }
-    held = next;
-  }
-  return held;
 }

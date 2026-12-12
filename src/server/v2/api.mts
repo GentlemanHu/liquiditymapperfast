@@ -48,6 +48,7 @@ import { FLOW_STORE_MS } from '../../shared/flow.ts';
 import { MCP_PATH, mcpServer } from './mcp.mts';
 import { mcpInstructions, mcpTools, type McpData } from './mcp-tools.mts';
 import { MEMBER_PATH, Membership } from './member.mts';
+import { HEAL_PATH, LocalHealer, type HealEvent, type HealThread } from './healer.mts';
 import { BAR_SLICE_MS, LIQUIDATION_SLICE_MS, ORDER_SLICE_MS, largestPaced, readPaced } from './paced-read.mts';
 import { largestPrints } from '../../shared/prints.ts';
 import { largestLiquidations } from '../../shared/liquidations.ts';
@@ -56,9 +57,9 @@ type App = ReturnType<typeof createLocalServer>;
 /** `oiSampling`: read the open interest of the venues the feed manager does not (oi-sampler.mts); a live server only, never a test. */
 /** `fullDepthMake`: how the full-depth owner makes its connector (full-depth.mts; tests give a fake that opens no socket). */
 /** `mcp`: serve the door for AI apps at `/mcp` (mcp.mts); on unless `HLM_MCP=0`. */
-export interface V2Options { dataDir: string; liveMs?: number; persist?: boolean; heartbeatMs?: number; oiSampling?: boolean; priceHistoryGet?: Fetcher; fullDepthMake?: (market: Market) => BookConnector; mcp?: boolean }
+export interface V2Options { dataDir: string; liveMs?: number; persist?: boolean; heartbeatMs?: number; oiSampling?: boolean; priceHistoryGet?: Fetcher; fullDepthMake?: (market: Market) => BookConnector; mcp?: boolean; healStart?: () => HealThread; healReadyDelayMs?: number }
 export interface V2Handle {
-  recorder: DepthRecorder; footprint: FootprintRecorder; prints: PrintStream; liquidations: LiquidationStream; flow: FlowRecorder; absorption: AbsorptionRecorder; extra: ExtraVenues; close(): void; handle(req: IncomingMessage, res: ServerResponse): boolean;
+  recorder: DepthRecorder; footprint: FootprintRecorder; coverage: TradeCoverage; prints: PrintStream; liquidations: LiquidationStream; flow: FlowRecorder; absorption: AbsorptionRecorder; extra: ExtraVenues; healer: LocalHealer; close(): void; handle(req: IncomingMessage, res: ServerResponse): boolean;
   /** Where the door for AI apps is served (`/mcp`), or null when it is off. */
   mcpPath: string | null;
   /** The server's guard refused a request to `path`: said in the window when that is the door's (once a minute for each reason). */
@@ -231,7 +232,12 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
   const noteTaken = (trade: TradeLike): void => { coverage.trade(String(trade.instrumentId), String(trade.tradeId), Number(trade.sourceTimestamp ?? trade.receivedAt), Date.now()); };
   /** How far the recordings reach (read now, before any trade): what a venue sends again after a restart is not counted twice. */
   const recorded = new RecordedBefore(flow, footprint);
-  const unrecorded = (trades: readonly TradeLike[]): TradeLike[] => trades.filter(trade => !recorded.holds(String(trade.instrumentId ?? ''), Number(trade.sourceTimestamp ?? trade.receivedAt)));
+  /** Local SQLite self-healer (Plus, independent of `Membership` and `HLM_MCP`); installed below once WS broadcast and `lane` exist. */
+  let healerRef: LocalHealer | null = null;
+  const unrecorded = (trades: readonly TradeLike[]): TradeLike[] => trades.filter(trade => {
+    const id = String(trade.instrumentId ?? ''), t = Number(trade.sourceTimestamp ?? trade.receivedAt);
+    return !recorded.holds(id, t) && !(healerRef?.ownsTradeMinute(id, t) === true);
+  });
   /** Market orders rebuilt from their fills (see shared/orders.ts): the prints and the size statistics count these, not fills. */
   const orders = new OrderBuilder();
   const detect = (taken: readonly TakenFill[]): void => { for (const f of taken) absorption.add(f.instrumentId, f.t, f.price, f.usd, f.side); };
@@ -267,7 +273,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
   const takeTrade = (trade: import('../../shared/connector.ts').TradeEvent): void => {
     if (trade.t >= (lastPrice.get(trade.instrumentId)?.at ?? -Infinity)) lastPrice.set(trade.instrumentId, { price: trade.price, at: trade.t });
     const arrived = Date.now(); noteTouch(trade.instrumentId, trade.price, trade.t, arrived, arrived);
-    if (recorded.holds(trade.instrumentId, trade.t)) return;
+    if (recorded.holds(trade.instrumentId, trade.t) || healerRef?.ownsTradeMinute(trade.instrumentId, trade.t)) return;
     const row = { instrumentId: trade.instrumentId, tradeId: trade.tradeId, side: trade.side, price: trade.price, notionalUsd: trade.notionalUsd, sourceTimestamp: trade.t };
     footprint.ingest([row], noteTaken); flow.ingest([row]); detect(orders.add([{ ...row, order: trade.order }]));
   };
@@ -518,6 +524,34 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
   }, liveMs);
   loop.unref();
 
+  /** Coalesced WS history invalidation after local SQLite self-healing commits an hour (durable `healer.rev` included on `hello`). */
+  let healLastSent = 0;
+  let healPending: { rev: number; from: number; to: number; ids: Set<string> } | null = null;
+  let healTimer: NodeJS.Timeout | null = null;
+  const HEAL_COALESCE_MS = 15_000;
+  const flushHealed = (): void => {
+    if (healTimer) { clearTimeout(healTimer); healTimer = null; }
+    const p = healPending;
+    if (!p) return;
+    healPending = null;
+    healLastSent = Date.now();
+    if (wss.clients.size > 0) {
+      broadcast(JSON.stringify({ t: 'healed', rev: p.rev, from: p.from, to: p.to, ids: [...p.ids] }));
+    }
+  };
+  const emitHealed = (ev: HealEvent): void => {
+    if (!healPending) healPending = { rev: ev.rev, from: ev.from, to: ev.to, ids: new Set(ev.ids) };
+    else {
+      healPending.rev = Math.max(healPending.rev, ev.rev);
+      healPending.from = Math.min(healPending.from, ev.from);
+      healPending.to = Math.max(healPending.to, ev.to);
+      for (const id of ev.ids) healPending.ids.add(id);
+    }
+    const elapsed = Date.now() - healLastSent;
+    if (elapsed >= HEAL_COALESCE_MS) { flushHealed(); return; }
+    if (!healTimer) { healTimer = setTimeout(flushHealed, HEAL_COALESCE_MS - elapsed); healTimer.unref(); }
+  };
+
   const onUpgrade = (req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => {
     if (!guardUpgrade(req, socket)) return;
     if (requestUrl(req)?.pathname !== '/api/v2/ws') return;
@@ -538,7 +572,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
         slow.slice(`socket ${String(m.t)}`, t0);
       });
       // What this server answers on the socket beyond its frames: long/short and tracker questions. A page from before ignores it.
-      client.send(JSON.stringify({ t: 'hello', ls: true, lt: true }));
+      client.send(JSON.stringify({ t: 'hello', ls: true, lt: true, healRev: healerRef?.rev ?? 0 }));
       levelsDirty = true; lastTick = ''; lastLayers = '';
     });
   };
@@ -1093,14 +1127,29 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
   };
   // The jobs, from JOBS_AFTER_MS after the start, in this order: the lists (a size line through a minute without its list is drawn from the
   // boxes), the absorption hours (the column's first question packs what it needs itself meanwhile), the tracker's days, the sums (once a build).
+  let resolveHealReady!: () => void;
+  const healReady = new Promise<void>(resolve => { resolveHealReady = resolve; });
+  const jobsDelay = options.healReadyDelayMs ?? JOBS_AFTER_MS;
   const jobs = setTimeout(() => {
     const list: [string, (turn: Turn) => Promise<void>][] = [];
     if (persist) list.push(['lists', fillLists]);
     list.push(['absorption', turn => absorption.warm(turn)], ['tracker', warmLt]);
     if (persist) list.push(['sums', fillSums]);
     void lane.run(list);
-  }, JOBS_AFTER_MS);
+    resolveHealReady();
+  }, jobsDelay);
   jobs.unref();
+  const healer = healerRef = new LocalHealer(
+    { recorder, flow, footprint, prints, liquidations, coverage, lane },
+    {
+      dbPath: persist ? path.join(dataDir, 'depth-v2.sqlite') : null,
+      ...(options.healStart ? { start: options.healStart } : {}),
+      ready: healReady,
+      onHealed: emitHealed,
+      onRunEnd: flushHealed,
+    },
+  );
+  app.setHealStatus(() => healer.status() as unknown as Record<string, unknown>);
 
   /**
    * The door for AI apps (mcp.mts, mcp-tools.mts): an app on this computer asks the tools, and they read what the routes above read. The
@@ -1157,7 +1206,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
   const mcpRoute = mcp ? mcpServer({ info: { name: 'liquiditymapper', title: 'LiquidityMapperFast (local recorder)', version: '1.0.0' }, instructions: mcpInstructions(mcpData), tools: mcpTools(mcpData) }) : null;
 
   return {
-    recorder, footprint, prints, liquidations, flow, absorption, extra,
+    recorder, footprint, coverage, prints, liquidations, flow, absorption, extra, healer,
     mcpPath: mcpRoute ? MCP_PATH : null,
     mcpRefused: (path, reason) => { if (path === MCP_PATH) mcpRoute?.refused(reason); },
     upgrade: onUpgrade,
@@ -1176,6 +1225,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
         if (req.method === 'POST' && url.pathname === '/api/v2/venues') { venuesSet(req, res); return true; }
         if (url.pathname === MCP_PATH && mcpRoute) { mcpRoute(req, res); return true; }
         if (url.pathname === MEMBER_PATH && member) { member.route(req, res); return true; }
+        if (url.pathname === HEAL_PATH) { healer.route(req, res); return true; }
         // The door's path, and the port the request came in on: the recorder's own, even for a page that came through a development proxy.
         if (req.method === 'GET' && url.pathname === '/api/health') { sendJson(res, healthOf(req, mcpRoute !== null)); return true; }
         if (req.method !== 'GET') return false;
@@ -1217,7 +1267,8 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     close() {
       closed = true;
       lsLag?.disable();
-      clearInterval(loop); clearTimeout(jobs); lane.close(); syncFar([]); fullDepth.close(); oiSampler?.close(); coins?.close(); (app.server as Server).off('upgrade', onUpgrade);
+      if (healTimer) { clearTimeout(healTimer); healTimer = null; }
+      clearInterval(loop); clearTimeout(jobs); resolveHealReady(); lane.close(); healer.close(); syncFar([]); fullDepth.close(); oiSampler?.close(); coins?.close(); (app.server as Server).off('upgrade', onUpgrade);
       for (const client of wss.clients) client.terminate();
       // Each part gets its turn even when one of them fails, so what can still be written is (the open minutes and the open orders are written here).
       for (const part of [() => takeOrders(true), () => recorder.flush(), () => store?.close(), () => lsStore?.close(), () => footprint.close(), () => coverage.close(), () => prints.close(), () => liquidations.close(), () => flow.close(), () => absorption.close(), () => flowSources.close(), () => extra.close(), () => member?.close()]) {

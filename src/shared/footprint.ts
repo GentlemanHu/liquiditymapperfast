@@ -345,6 +345,37 @@ export interface FootprintStore {
    * first. Their statistics may be left out (null): the recorder holds every minute's statistics in memory.
    */
   range?(inst: string, from: number, to: number): FootprintMinuteRow[];
+  /** Insert missing minutes atomically (`INSERT OR IGNORE`, keeping sums only when inserted); returns accepted `inst|t` keys. */
+  insertMissing?(rows: readonly FootprintMinuteRow[]): string[];
+}
+
+/**
+ * Adapt a footprint minute to `localStep` without ever splitting bins or changing an instrument's grid on restart:
+ * - exact match: returned as-is;
+ * - exact fine-to-coarse integer multiple (`localStep / row.step` is an integer >= 2): bins collapse cleanly, summing USD and integer order counts;
+ * - coarse-to-fine or non-integer ratio: returns null (refused).
+ */
+export function adaptFootprintStep(row: FootprintMinuteRow, localStep: number): FootprintMinuteRow | null {
+  if (!(localStep > 0) || !(row.step > 0)) return null;
+  if (row.step === localStep) return row;
+  if (!(localStep > row.step)) return null;
+  const ratio = localStep / row.step, factor = Math.round(ratio);
+  if (factor < 2 || Math.abs(ratio - factor) > 1e-9) return null;
+  const counted = row.bins.length > 0 && row.bins.every(b => b.length === 5);
+  const map = new Map<number, [number, number, number, number]>();
+  for (const b of row.bins) {
+    const target = Math.floor(b[0] / factor);
+    const cell = map.get(target);
+    if (cell) {
+      cell[0] += b[1]; cell[1] += b[2];
+      if (counted) { cell[2] += b[3]!; cell[3] += b[4]!; }
+    } else {
+      map.set(target, [b[1], b[2], counted ? b[3]! : 0, counted ? b[4]! : 0]);
+    }
+  }
+  const bins: StoredBin[] = [...map.entries()].sort((a, b) => a[0] - b[0]).map(([bin, c]) =>
+    counted ? [bin, c[0], c[1], c[2], c[3]] : [bin, c[0], c[1]]);
+  return { inst: row.inst, t: row.t, step: localStep, bins, stats: row.stats };
 }
 
 /** The sums the recorder works out from a stored minute's rows as `load` gives them: what a store keeps beside the rows (`FootprintMinuteRow.sum`). */
@@ -520,6 +551,58 @@ export class FootprintRecorder {
   get instruments(): string[] { return [...this.#sums.keys()]; }
   /** Whether the minute starting at `t` has rows for `id` (in memory or in the store). */
   holds(id: string, t: number): boolean { return this.#sums.get(id)?.has(t) === true; }
+  /** Latest held minute strictly before `before` for `id`, or null when none exists (used to preserve legacy `recordedMinutes()` boundary). */
+  heldBefore(id: string, before: number): number | null {
+    const sums = this.#sums.get(id);
+    if (!sums) return null;
+    let latest = -Infinity;
+    for (const t of sums.keys()) if (t < before && t > latest) latest = t;
+    return Number.isFinite(latest) ? latest : null;
+  }
+  /**
+   * Backfill missing settled footprint minutes for already-tracked instruments (`this.#steps.has(inst)`): never adopts a step for an
+   * unknown instrument and never stores a mismatched step (preserving restart `rowid`-order step stability). Persists via transactional
+   * `INSERT OR IGNORE` (`insertMissing`) first, then synchronously installs `#sums`, `#stats`, hot `#minutes`, and evicts `#hours`/`#coldHours`.
+   */
+  heal(rows: readonly FootprintMinuteRow[]): FootprintMinuteRow[] {
+    if (!rows.length) return [];
+    const now = this.now(), open = Math.floor(now / MINUTE) * MINUTE;
+    const safeCutoff = Math.max(this.#cutoff, now - this.#retentionMs) + 2 * HOUR;
+    const volumeOf = (r: FootprintMinuteRow): number => { let s = 0; for (const b of r.bins) s += b[1] + b[2]; return s; };
+    const ordersOf = (r: FootprintMinuteRow): number => r.stats ? r.stats.buyN + r.stats.sellN : -1;
+    const chosen = new Map<string, FootprintMinuteRow>();
+    for (const row of rows) {
+      const localStep = this.#steps.get(row.inst);
+      if (localStep === undefined || row.t < safeCutoff || row.t >= open || row.t % MINUTE !== 0) continue;
+      if (this.holds(row.inst, row.t)) continue;
+      const adapted = adaptFootprintStep(row, localStep);
+      if (!adapted) continue;
+      const key = `${adapted.inst}|${adapted.t}`, prev = chosen.get(key);
+      if (!prev || volumeOf(adapted) > volumeOf(prev) || (volumeOf(adapted) === volumeOf(prev) && ordersOf(adapted) > ordersOf(prev))) {
+        chosen.set(key, adapted);
+      }
+    }
+    if (!chosen.size) return [];
+    const candidates = [...chosen.values()].sort((a, b) => a.t - b.t);
+    let committed: FootprintMinuteRow[];
+    if (this.#store) {
+      if (!this.#store.insertMissing) return [];
+      const accepted = new Set(this.#store.insertMissing(candidates));
+      committed = candidates.filter(r => accepted.has(`${r.inst}|${r.t}`));
+    } else {
+      committed = candidates;
+    }
+    for (const row of committed) {
+      const stats = current(row.stats);
+      if (stats) this.#minuteStats(row.inst).set(row.t, stats);
+      const { bins, counted } = binsOfRow(row);
+      this.#minuteSums(row.inst).set(row.t, sumOf(bins, counted, row.step));
+      if (!this.#cold || row.t >= this.#hotFrom) this.#minute(row.inst).set(row.t, bins);
+      this.#hours.get(row.inst)?.delete(Math.floor(row.t / HOUR) * HOUR);
+      this.#forgetHour(row.inst, row.t);
+    }
+    return committed;
+  }
   /** The first and the last minute recorded for `id` (Infinity and -Infinity when none is). */
   #recordedSpan(id: string): { first: number; last: number } {
     let first = Infinity, last = -Infinity;

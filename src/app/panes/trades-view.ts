@@ -87,9 +87,9 @@ export class TradesView {
   #filterKey = '';
   #fillTimer = 0; #tick = 0;
   #recorded: RecordedPrints | null = null;
-  #recordedState: 'no' | 'asking' | 'done' = 'no'; #recordedMin = Infinity;
+  #recordedState: 'no' | 'asking' | 'done' = 'no'; #recordedMin = Infinity; #recordedGen = 0;
   #older: OlderPrints[] = [];
-  #olderAsking = false; #olderRetryAt = 0;
+  #olderAsking = false; #olderRetryAt = 0; #olderGen = 0;
   #holesState: 'no' | 'asking' | 'done' = 'no'; #holesRetryAt = 0; #holesTo = 0; #holesKey = '';
   /** What the holes were asked under (the flow's loads, the markets) and when: either changing asks again, at most once a minute. */
   #holesLoads = -1; #holesMarkets = ''; #holesAskedAt = 0;
@@ -474,6 +474,34 @@ export class TradesView {
     const ring = this.#tally.ring, names = ring ? [...new Set(this.#tally.late().map(m => venueLabel(markOf(ring.ids[m] ?? '').family)))] : [];
     if (names.join() !== this.blocks.late.join()) { this.blocks.late = names; this.blocks.invalidate(); }
   }
+  /** Local SQLite self-healing committed orders over `[from, to)`: drop overlapping older caches and refresh recorded orders. */
+  invalidateRange(from: number, to: number): void {
+    if (!(to > from)) return;
+    this.#olderGen++;
+    const keptOlder = this.#older.filter(o => o.to <= from || o.from >= to);
+    const olderDropped = keptOlder.length !== this.#older.length;
+    if (olderDropped) {
+      this.#older = keptOlder;
+      this.blocks.reader.older = this.#older;
+      this.blocks.reader.forget();
+    }
+    this.#olderRetryAt = 0;
+    const rec = this.#recorded;
+    if (!rec || (rec.to > from && rec.from < to)) {
+      this.#recordedGen++;
+      this.#recordedState = 'no';
+      this.#recordedAt = 0;
+      this.#recordedRetryAt = 0;
+      this.#holesState = 'no';
+      this.#holesRetryAt = 0;
+    }
+    if (this.#shown) {
+      this.blocks.invalidate();
+      this.#askRecorded();
+      if (this.#olderWant) this.#askOlder(this.#olderWant[0], this.#olderWant[1]);
+    }
+  }
+
   /** The recording's orders for the hour before the tape (from $25K, or the size chosen when larger): asked when the view first needs them, and again when the size is lowered below what was asked. */
   /** The smallest size the recording is wanted from: $25K, or the size chosen when larger. */
   #recordedWant(): number { const s = this.store.state.trades; return Math.max(scaledUsd(TNS_FLOOR_USD), s.minUsd === 0 ? 0 : scaledUsd(s.minUsd)); }
@@ -486,8 +514,10 @@ export class TradesView {
     if (seam === null) return;
     const ask = { state: this.#recordedState, askedAt: this.#recordedAt, min: this.#recordedMin, retryAt: this.#recordedRetryAt };
     if (!recordedDue(ask, seam, want, Date.now())) return;
+    const gen = this.#recordedGen;
     this.#recordedState = 'asking'; this.#recordedAt = seam;
     void this.recorded(seam, want).then(answer => {
+      if (gen !== this.#recordedGen) return;
       this.#recordedState = 'done'; this.#recordedMin = want;
       const prints = answer ? [...answer.prints].sort((a, b) => a.t - b.t) : [];
       // The answer holds the recording's orders a few seconds past the seam (SEAM_SLACK_MS): that is where it ends.
@@ -497,7 +527,7 @@ export class TradesView {
       this.#syncHistory();
       // The size was lowered while the question was out: asked again for it (nothing else makes it due at once).
       if (this.#recordedWant() < want) this.#askRecorded();
-    }, () => { this.#recordedState = 'no'; this.#recordedRetryAt = Date.now() + 30_000; });
+    }, () => { if (gen === this.#recordedGen) { this.#recordedState = 'no'; this.#recordedRetryAt = Date.now() + 30_000; } });
   }
   #recordedRaw: { prints: Print[]; seam: number; minHole: number } | null = null;
   /**
@@ -514,12 +544,14 @@ export class TradesView {
     if (!(b > a) || olderFor(this.#older, a, b)) return;
     const unit = this.#unitNow() * 1000, margin = Math.max(unit, OLDER_MARGIN_MS, (b - a) / 2);
     const from = Math.floor((a - margin) / unit) * unit, to = Math.ceil((b + margin) / unit) * unit, floor = scaledUsd(TNS_FLOOR_USD);
+    const gen = this.#olderGen;
     this.#olderAsking = true;
     this.printsIn(from, to, floor).then(answer => {
+      if (gen !== this.#olderGen) return;
       const prints = [...answer.prints].sort((x, y) => x.t - y.t);
       this.#older = [...this.#older.slice(1 - OLDER_KEPT), { from, to, prints, floor: Math.max(floor, answer.floor) }];
       this.blocks.reader.older = this.#older; this.blocks.reader.forget(); this.blocks.invalidate(); this.#inspect();
-    }, () => { this.#olderRetryAt = Date.now() + 10_000; }).finally(() => {
+    }, () => { if (gen === this.#olderGen) this.#olderRetryAt = Date.now() + 10_000; }).finally(() => {
       // What was drawn meanwhile (a list scrolled on) is asked next, at once (the one-second tick asks again after a failure).
       this.#olderAsking = false;
       const want = this.#olderWant;

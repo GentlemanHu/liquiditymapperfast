@@ -32,6 +32,21 @@ export class SqliteCoverageStore implements CoverageStore {
       t1 = rows[rows.length - 1]!.t1; after = rows[rows.length - 1]!.r;
     }
   }
+  /** Insert recovered coverage spans atomically with `INSERT OR IGNORE` so an existing `(inst, metric, t0)` live stretch is never replaced. */
+  insertMissing(rows: readonly CoverageRow[]): CoverageRow[] {
+    if (!rows.length) return [];
+    const db = this.#db, put = db.prepare('INSERT OR IGNORE INTO coverage (inst, metric, t0, t1, kind, first_id, first_t, last_id, last_t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    const committed: CoverageRow[] = [];
+    db.exec('BEGIN');
+    try {
+      for (const r of rows) {
+        const res = put.run(r.inst, r.metric, r.from, r.to, r.kind, r.first?.id ?? null, r.first?.t ?? null, r.last?.id ?? null, r.last?.t ?? null);
+        if (Number(res.changes) === 1) committed.push(r);
+      }
+      commit(db, 'coverage heal');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+    return committed;
+  }
   save(rows: CoverageRow[], expireBefore: number): void {
     const db = this.#db, put = db.prepare('INSERT OR REPLACE INTO coverage (inst, metric, t0, t1, kind, first_id, first_t, last_id, last_t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
     db.exec('BEGIN');

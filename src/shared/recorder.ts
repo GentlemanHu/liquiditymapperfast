@@ -53,6 +53,10 @@ export interface ColumnStore {
   extent?(sinceMs: number): Map<string, { first: number; last: number; step: number }>;
   /** `range` without the books: each minute's samples and tracker alone (what the tracker lane reads; a store without it is read through `range`). */
   rangeLt?(instrumentId: string, fromMs: number, toMs: number): LtMinute[];
+  /** Index-only check of stored minute timestamps in `[fromMs, toMs)`. */
+  existingMinutes?(instrumentId: string, fromMs: number, toMs: number): Set<number>;
+  /** Insert missing columns atomically with `INSERT OR IGNORE`, returning the minute timestamps SQLite accepted. */
+  saveMissing?(instrumentId: string, columns: readonly Column[], step: number): number[];
 }
 /** An open minute: the USD per bin summed over its `n` samples, and the tracker summed over its `ltN` samples (null until the first). */
 interface Pending { t: number; n: number; step: number; bid: Map<number, number>; ask: Map<number, number>; lt: Float64Array | null; ltN: number }
@@ -411,6 +415,122 @@ export class DepthRecorder {
     const open = this.#pending.get(instrumentId);
     if (open && open.n > 0 && open.t >= from && open.t < to) out.set(open.t, { n: open.n, levels: open.bid.size + open.ask.size > 0 });
     return out;
+  }
+
+  /** All minute timestamps of `instrumentId` already held in `[fromMs, toMs)` (memory, open minute, and store index). */
+  existingMinutes(instrumentId: string, fromMs: number, toMs: number): Set<number> {
+    const out = this.#readsBack && this.#store?.existingMinutes ? this.#store.existingMinutes(instrumentId, fromMs, toMs) : new Set<number>();
+    const list = this.columns.get(instrumentId);
+    if (list) for (let i = firstFrom(list, fromMs); i < list.length && list[i]!.t < toMs; i++) out.add(list[i]!.t);
+    const open = this.#pending.get(instrumentId);
+    if (open && open.n > 0 && open.t >= fromMs && open.t < toMs) out.add(open.t);
+    return out;
+  }
+
+  /**
+   * Backfill missing settled minute columns for an already-tracked instrument (`this.steps.has(instrumentId)`).
+   * Persists first via transactional `INSERT OR IGNORE` (`saveMissing`), then synchronously installs committed columns respecting
+   * the disk/RAM seam (`list[0].t`), widens `#extent`, and invalidates affected `#coldHours`, `#coldLt`, and `#merged` windows.
+   * When `srcStep !== localStep` and `rebinFn` is provided, rebins with bounded USD-conserving price overlap onto `localStep` so
+   * `extent()` on restart always preserves `localStep`. Returns the committed minute timestamps.
+   */
+  heal(
+    instrumentId: string,
+    srcStep: number,
+    columns: readonly Column[],
+    rebinFn?: (c: { bins: Int32Array; bid: Float32Array; ask: Float32Array; step: number }, step: number) => { bins: Int32Array; bid: Float32Array; ask: Float32Array },
+  ): number[] {
+    const localStep = this.steps.get(instrumentId);
+    if (localStep === undefined || !(localStep > 0) || !(srcStep > 0) || !columns.length) return [];
+    const now = this.#now(), openMinute = Math.floor(now / COLUMN_MS) * COLUMN_MS;
+    const safeCutoff = Math.max(this.#cutoff, now - this.#retentionMs) + 2 * COLD_CHUNK_MS;
+    const pendingT = this.#pending.get(instrumentId)?.t ?? Infinity;
+    const list = this.columns.get(instrumentId) ?? [];
+    const unsavedTimes = new Set<number>();
+    for (const item of this.#unsaved) if (item.id === instrumentId) unsavedTimes.add(item.column.t);
+
+    // Deduplicate candidates by minute (keeping the fullest copy) and filter out already-held/out-of-bounds minutes.
+    // Allow an already-held RAM column that is missing `lt` to proceed when the candidate carries `lt`, so `saveMissing` can backfill `depth_lt` only.
+    const byTime = new Map<number, Column>();
+    for (const c of columns) {
+      if (c.t < safeCutoff || c.t >= openMinute || c.t >= pendingT || c.t % COLUMN_MS !== 0 || !(c.n >= 1)) continue;
+      if (unsavedTimes.has(c.t)) continue;
+      const inRam = list[firstFrom(list, c.t)];
+      const hasLt = c.lt !== undefined && c.lt.length === LT_LENGTH && (c.ltN ?? 0) > 0;
+      if (inRam?.t === c.t && (inRam.lt !== undefined || !hasLt)) continue;
+      const prev = byTime.get(c.t);
+      if (!prev || c.n > prev.n) byTime.set(c.t, c);
+    }
+    if (!byTime.size) return [];
+
+    const prepared: Column[] = [];
+    for (const c of [...byTime.values()].sort((a, b) => a.t - b.t)) {
+      const hasLt = c.lt !== undefined && c.lt.length === LT_LENGTH && (c.ltN ?? 0) > 0;
+      if (srcStep === localStep) {
+        prepared.push({ t: c.t, n: c.n, bins: c.bins, bid: c.bid, ask: c.ask, ...(hasLt ? { lt: c.lt!, ltN: c.ltN! } : {}) });
+      } else {
+        if (!rebinFn) continue;
+        const r = rebinFn({ bins: c.bins, bid: c.bid, ask: c.ask, step: srcStep }, localStep);
+        if (c.bins.length > 0 && r.bins.length === 0) continue;
+        prepared.push({ t: c.t, n: c.n, bins: r.bins, bid: r.bid, ask: r.ask, ...(hasLt ? { lt: c.lt!, ltN: c.ltN! } : {}) });
+      }
+    }
+    if (!prepared.length) return [];
+
+    let acceptedTimes: number[];
+    if (this.#store) {
+      if (!this.#store.saveMissing) return [];
+      acceptedTimes = this.#store.saveMissing(instrumentId, prepared, localStep);
+    } else {
+      acceptedTimes = prepared.map(c => c.t);
+    }
+    if (!acceptedTimes.length) return [];
+
+    const acceptedSet = new Set(acceptedTimes);
+    const committed = prepared.filter(c => acceptedSet.has(c.t));
+    if (!committed.length) return [];
+
+    // Synchronously install into RAM strictly respecting the disk/memory seam so cold rows never mask disk rows.
+    const installOne = (target: Column[], c: Column): void => {
+      const idx = firstFrom(target, c.t);
+      const cur = target[idx];
+      if (cur?.t !== c.t) target.splice(idx, 0, c);
+      else if (cur.lt === undefined && c.lt !== undefined && c.ltN !== undefined) { cur.lt = c.lt; cur.ltN = c.ltN; }
+    };
+    if (!this.#readsBack) {
+      const target = this.#list(instrumentId);
+      for (const c of committed) installOne(target, c);
+    } else {
+      if (list.length > 0) {
+        const memStart = list[0]!.t;
+        for (const c of committed) {
+          if (c.t < memStart) continue;
+          installOne(list, c);
+        }
+      }
+      const minT = committed[0]!.t, maxT = committed[committed.length - 1]!.t;
+      const ext = this.#extent.get(instrumentId);
+      if (ext) { ext.first = Math.min(ext.first, minT); ext.last = Math.max(ext.last, maxT); }
+      else this.#extent.set(instrumentId, { first: minT, last: maxT, step: localStep });
+    }
+
+    // Evict cold hour caches and every overlapping merged window (including cached empty windows and `|close` windows).
+    const hours = new Set<number>();
+    for (const c of committed) hours.add(Math.floor(c.t / COLD_CHUNK_MS) * COLD_CHUNK_MS);
+    for (const h of hours) {
+      this.#coldHours.delete(`${instrumentId}|${h}`);
+      this.#coldLt.delete(`${instrumentId}|${h}`);
+    }
+    const prefix = `${instrumentId}|`;
+    this.#merged.deleteWhere(key => {
+      if (!key.startsWith(prefix)) return false;
+      const rest = key.slice(prefix.length).split('|');
+      const stepMs = Number(rest[0]), w = Number(rest[1]);
+      if (!(stepMs > 0) || !Number.isFinite(w)) return false;
+      const idx = firstFrom(committed, w);
+      return idx < committed.length && committed[idx]!.t < w + stepMs;
+    });
+    return committed.map(c => c.t);
   }
 
   /** Commit everything still accumulating (shutdown). */
