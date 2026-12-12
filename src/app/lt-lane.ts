@@ -148,6 +148,26 @@ export class LtLane {
     (timer as unknown as { unref?: () => void }).unref?.();
   }
 
+  /** Local SQLite self-healing filled depth/LT over `[from, to)` for `ids`: drop overlapping coverage so healed windows reload cleanly. */
+  invalidateRange(from: number, to: number, ids?: readonly string[]): void {
+    if (!(to > from)) return;
+    const only = ids && ids.length > 0 ? new Set(ids) : null;
+    let dropped = false;
+    for (const [id, c] of [...this.#cover]) {
+      if (only && !only.has(id)) continue;
+      if (c.to <= from || c.from >= to) continue;
+      this.#cover.delete(id);
+      this.#series.delete(id);
+      dropped = true;
+    }
+    if (this.#loading) { this.#loading.abort(); this.#loading = null; dropped = true; }
+    if (!dropped) return;
+    this.#retryAt = 0;
+    this.version++;
+    if (this.stepMs > 0 && this.half >= 0) this.publish(this.stepMs, this.half, [...this.#series].map(([id, w]) => ({ id, times: Float64Array.from(w.times), values: Float32Array.from(w.values) })));
+    this.changed();
+  }
+
   /** Note the markets asked about now, and let go of those not asked about for a long while. */
   #forget(ids: readonly string[], now: number): void {
     for (const id of ids) this.#seen.set(id, now);

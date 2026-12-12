@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { commit } from './slow-log.mts';
 import type { Column, ColumnStore } from './recorder.mts';
 import { LT_LENGTH } from '../../shared/lt-sample.ts';
 import type { LtMinute } from '../../shared/lt-windows.ts';
@@ -37,6 +38,9 @@ export class SqliteColumnStore implements ColumnStore {
   readonly #db: DatabaseSync;
   readonly #insert;
   readonly #insertLt;
+  readonly #insertIgnore;
+  readonly #insertLtIgnore;
+  readonly #minutesIn;
   readonly #range;
   readonly #rangeLt;
   constructor(path: string) {
@@ -46,6 +50,9 @@ export class SqliteColumnStore implements ColumnStore {
       CREATE TABLE IF NOT EXISTS depth_lt (inst TEXT NOT NULL, t INTEGER NOT NULL, n INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (inst, t));`);
     this.#insert = this.#db.prepare('INSERT OR REPLACE INTO depth_columns (inst, t, n, step, data) VALUES (?, ?, ?, ?, ?)');
     this.#insertLt = this.#db.prepare('INSERT OR REPLACE INTO depth_lt (inst, t, n, data) VALUES (?, ?, ?, ?)');
+    this.#insertIgnore = this.#db.prepare('INSERT OR IGNORE INTO depth_columns (inst, t, n, step, data) VALUES (?, ?, ?, ?, ?)');
+    this.#insertLtIgnore = this.#db.prepare('INSERT OR IGNORE INTO depth_lt (inst, t, n, data) VALUES (?, ?, ?, ?)');
+    this.#minutesIn = this.#db.prepare('SELECT t FROM depth_columns WHERE inst = ? AND t >= ? AND t < ?');
     this.#range = this.#db.prepare(`SELECT c.t, c.n, c.data, l.n AS ltN, l.data AS lt FROM depth_columns c LEFT JOIN depth_lt l ON l.inst = c.inst AND l.t = c.t
       WHERE c.inst = ? AND c.t >= ? AND c.t < ? ORDER BY c.t`);
     // The same minutes without their books: a blob that is not whole is left out here as it is in `range` (length() reads no more than its size).
@@ -126,6 +133,41 @@ export class SqliteColumnStore implements ColumnStore {
       if (rows.length < LOAD_PAGE) return;
       inst = rows[rows.length - 1]!.inst; t = rows[rows.length - 1]!.t;
     }
+  }
+  /** Index-only scan of stored timestamps for `instrumentId` in `[fromMs, toMs)` (reads zero blobs). */
+  existingMinutes(instrumentId: string, fromMs: number, toMs: number): Set<number> {
+    const out = new Set<number>();
+    if (!(toMs > fromMs)) return out;
+    for (const row of this.#minutesIn.all(instrumentId, Math.floor(fromMs), Math.ceil(toMs)) as Iterable<{ t: number }>) out.add(row.t);
+    return out;
+  }
+  /**
+   * Insert missing columns atomically with `INSERT OR IGNORE`; also fills missing `depth_lt` rows via `INSERT OR IGNORE`
+   * (LT is percentage-from-mid, step-independent) so an existing depth column missing its tracker row is repaired cleanly.
+   * Returns every minute timestamp where a depth column or tracker row was inserted.
+   */
+  saveMissing(instrumentId: string, columns: readonly Column[], step: number): number[] {
+    if (!columns.length) return [];
+    const db = this.#db, inserted: number[] = [];
+    db.exec('BEGIN');
+    try {
+      for (const column of columns) {
+        const count = column.bins.length;
+        const data = new Uint8Array(count * 12);
+        data.set(new Uint8Array(column.bins.buffer, column.bins.byteOffset, count * 4), 0);
+        data.set(new Uint8Array(column.bid.buffer, column.bid.byteOffset, count * 4), count * 4);
+        data.set(new Uint8Array(column.ask.buffer, column.ask.byteOffset, count * 4), count * 8);
+        const res = this.#insertIgnore.run(instrumentId, column.t, column.n, step, data);
+        let changed = Number(res.changes) === 1;
+        if (column.lt && column.lt.length === LT_LENGTH && (column.ltN ?? 0) > 0) {
+          const ltRes = this.#insertLtIgnore.run(instrumentId, column.t, column.ltN!, new Uint8Array(column.lt.buffer, column.lt.byteOffset, LT_LENGTH * 4).slice());
+          if (Number(ltRes.changes) === 1) changed = true;
+        }
+        if (changed) inserted.push(column.t);
+      }
+      commit(db, 'depth heal');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+    return inserted;
   }
   save(instrumentId: string, column: Column, step: number): void {
     const count = column.bins.length;

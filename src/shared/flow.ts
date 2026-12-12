@@ -36,6 +36,8 @@ export interface FlowMinuteRow { inst: string; t: number; buy: Float32Array; sel
 export interface FlowStore {
   load(since: number): Iterable<FlowMinuteRow>;
   save(rows: FlowMinuteRow[], expireBefore: number): void;
+  /** Insert missing flow minutes atomically with `INSERT OR IGNORE`; returns accepted `inst|t` keys. */
+  insertMissing?(rows: readonly FlowMinuteRow[]): string[];
   close(): void;
 }
 /**
@@ -130,6 +132,46 @@ export class FlowRecorder {
 
   #of(inst: string): Map<number, Float64Array> { let m = this.#minutes.get(inst); if (!m) { m = new Map(); this.#minutes.set(inst, m); } return m; }
   get instruments(): string[] { return [...this.#minutes.keys()]; }
+
+  /** Whether minute `t` of `inst` is already held in memory (`#minutes`) or in older minute totals (`#old`). */
+  hasMinute(inst: string, t: number): boolean {
+    if (this.#minutes.get(inst)?.has(t)) return true;
+    const day = Math.floor(t / DAY) * DAY, block = this.#old.get(inst)?.get(day);
+    if (!block) return false;
+    const k = Math.round((t - day) / MINUTE) * 5;
+    return k >= 0 && k < block.length && block[k] === block[k];
+  }
+
+  /**
+   * Backfill missing settled flow minutes: persists via transactional `INSERT OR IGNORE` (`insertMissing`) first, then installs committed
+   * rows into `#minutes` or `#old` at the `memoryMs` split without touching `#dirty` or `#changed` (so live WS frames stay untouched).
+   * Returns the exact committed minute timestamps.
+   */
+  heal(rows: readonly FlowMinuteRow[]): number[] {
+    if (!rows.length) return [];
+    const now = this.now(), open = Math.floor(now / MINUTE) * MINUTE;
+    const safeCutoff = now - this.#storeMs + 2 * 3_600_000;
+    const chosen = new Map<string, FlowMinuteRow>();
+    for (const row of rows) {
+      if (!row.inst || row.buy.length !== 60 || row.sell.length !== 60 || row.t % MINUTE !== 0) continue;
+      if (row.t < safeCutoff || row.t >= open || this.hasMinute(row.inst, row.t)) continue;
+      chosen.set(`${row.inst}|${row.t}`, row);
+    }
+    if (!chosen.size) return [];
+    const candidates = [...chosen.values()];
+    let committed: FlowMinuteRow[];
+    if (this.#store) {
+      if (!this.#store.insertMissing) return [];
+      const accepted = new Set(this.#store.insertMissing(candidates));
+      committed = candidates.filter(r => accepted.has(`${r.inst}|${r.t}`));
+    } else {
+      committed = candidates;
+    }
+    if (!committed.length) return [];
+    const memoryFrom = now - this.#memoryMs;
+    for (const row of committed) this.#takeRow(row, memoryFrom);
+    return committed.map(r => r.t);
+  }
 
   /** Add every trade not seen before. Returns the number accepted. */
   ingest(trades: Iterable<TradeLike>): number {

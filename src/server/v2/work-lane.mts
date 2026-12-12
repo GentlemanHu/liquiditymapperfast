@@ -28,6 +28,8 @@ export class WorkLane {
   #immediate: NodeJS.Immediate | null = null;
   /** The turn under way: its job and when it was given (`performance.now()`), so its length is logged when it ends. */
   #turn: { job: string; t0: number } | null = null;
+  readonly #queue: { name: string; job: (turn: Turn) => Promise<void> | void; done: () => void }[] = [];
+  #draining = false;
   #closed = false;
 
   constructor({ quietMs = LANE_QUIET_MS, parkMs = LANE_PARK_MS, log = defaultLog }: { quietMs?: number; parkMs?: number; log?: SlowLog } = {}) {
@@ -38,23 +40,48 @@ export class WorkLane {
   busy(): void { this.#busyAt = performance.now(); }
 
   /**
+   * Queue a single job behind any already queued or running jobs so concurrent callers (startup jobs, SQLite self-healing) never
+   * displace each other's waiting slot. Resolves once the job finishes; never resolves once the lane is closed.
+   */
+  enqueue(name: string, job: (turn: Turn) => Promise<void> | void): Promise<void> {
+    if (this.#closed) return new Promise<void>(() => {});
+    return new Promise<void>(done => {
+      this.#queue.push({ name, job, done });
+      if (!this.#draining) void this.#drain();
+    });
+  }
+
+  /**
    * Run `jobs` one after another, each with its `Turn` to wait on between its turns (its first turn is given as any other). A job that throws
    * is logged and the next one runs. Each job's end is noted in the log (`job <name> done`: how long from its first turn, and how many turns).
    */
   async run(jobs: readonly (readonly [string, (turn: Turn) => Promise<void> | void])[]): Promise<void> {
-    for (const [name, job] of jobs) {
-      await this.#next(name, 0);
-      const began = performance.now();
-      let turns = 1, failed = false;
-      try { await job((restMs = 0) => { turns++; return this.#next(name, restMs); }); } catch (error) { failed = true; console.error(`server job ${name}:`, error); }
-      this.#end();
-      this.#log.note(`job ${name} done`, { ms: Math.round(performance.now() - began), turns, ...(failed ? { failed } : {}) });
+    const all = jobs.map(([name, job]) => this.enqueue(name, job));
+    await Promise.all(all);
+  }
+
+  async #drain(): Promise<void> {
+    this.#draining = true;
+    try {
+      while (this.#queue.length && !this.#closed) {
+        const { name, job, done } = this.#queue.shift()!;
+        await this.#next(name, 0);
+        if (this.#closed) return;
+        const began = performance.now();
+        let turns = 1, failed = false;
+        try { await job((restMs = 0) => { turns++; return this.#next(name, restMs); }); } catch (error) { failed = true; console.error(`server job ${name}:`, error); }
+        this.#end();
+        this.#log.note(`job ${name} done`, { ms: Math.round(performance.now() - began), turns, ...(failed ? { failed } : {}) });
+        done();
+      }
+    } finally {
+      this.#draining = false;
     }
   }
 
   /** Give no more turns: a job waiting for one stops there. */
   close(): void {
-    this.#closed = true; this.#waiting = null; this.#end();
+    this.#closed = true; this.#queue.length = 0; this.#waiting = null; this.#end();
     if (this.#timer) clearTimeout(this.#timer);
     if (this.#immediate) clearImmediate(this.#immediate);
     this.#timer = null; this.#immediate = null;

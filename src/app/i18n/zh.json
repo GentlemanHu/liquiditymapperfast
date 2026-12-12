@@ -4189,5 +4189,17 @@
  "Off: the small box alone, and no Cell details in the map’s menu. Right click: a right click on the map opens its menu, whose Cell details shows the card of that price and moment, pinned there (× or Esc closes it). On hover: the card opens once the pointer rests on the map, and a click pins it.": "关闭：只显示小框，地图菜单中没有“单元格详情”。右键单击：在地图上右键单击打开其菜单，其中的“单元格详情”显示该价格与时刻的卡片，并固定在那里（× 或 Esc 关闭）。悬停时：指针在地图上停留时打开卡片，单击即可固定。",
  "On: a tap on the small box opens the map’s menu, whose Cell details shows the card of that price and moment. Off: the menu keeps its other actions.": "开启：点按小框打开地图菜单，其中的“单元格详情”显示该价格与时刻的卡片。关闭：菜单保留其他操作。",
  "The map’s menu at the crosshair: cell details, an alert, the TPO block’s edits": "在十字光标处打开地图菜单：单元格详情、提醒、TPO 方块的编辑",
- "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "在地图上右键单击打开其菜单：“单元格详情”固定该价格与时刻的卡片（× 或 Esc 关闭），“提醒”在该价格设置铃铛，在 TPO 方块上还有它的编辑。热图面板中的“单元格详情”可关闭卡片，或在指针停留时打开（“悬停时”）。在触屏上，先点按地图，再点按它的小框。"
+ "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "在地图上右键单击打开其菜单：“单元格详情”固定该价格与时刻的卡片（× 或 Esc 关闭），“提醒”在该价格设置铃铛，在 TPO 方块上还有它的编辑。热图面板中的“单元格详情”可关闭卡片，或在指针停留时打开（“悬停时”）。在触屏上，先点按地图，再点按它的小框。",
+ "Repair local BTC history": "修复本地 BTC 历史数据",
+ "Backfills missing BTC minutes into your local database (last 48 h). Local HTTP and AI tools read the filled history.": "将缺失的 BTC 分钟数据回填到本地数据库（最近 48 小时）。本地 HTTP 和 AI 工具均可读取补全后的历史数据。",
+ "Off in this browser.": "在此浏览器中已关闭。",
+ "No answer from the recorder yet.": "记录器尚未响应。",
+ "Checking and filling local gaps…": "正在检查并补全本地缺失数据…",
+ "Filled {n} minutes so far…": "目前已补全 {n} 分钟…",
+ "The data server did not accept the membership.": "数据服务器未接受该会员资格。",
+ "Could not reach the history server; will try again.": "无法连接历史服务器，稍后重试。",
+ "Filled {n} missing minutes ({hours} h) in the local database.": "已在本地数据库中补全 {n} 个缺失分钟（{hours} 小时）。",
+ "Local database has no fillable gaps in the last 48 h.": "最近 48 小时内本地数据库没有可补全的缺失。",
+ "Waiting for recorder…": "正在等待记录器…",
+ "Local database write failed; will try again.": "写入本地数据库失败；将自动重试。"
 }

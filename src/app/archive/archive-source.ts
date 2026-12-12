@@ -22,7 +22,10 @@
  */
 import { packLt, type ColumnSet, type ColumnsFrame } from '../../shared/columns.ts';
 import { LT_LENGTH } from '../../shared/lt-sample.ts';
+import { MAX_REBIN_BINS, MAX_REBIN_RATIO, rebin } from '../../shared/history-hour.ts';
 import { decodeTile, headUrl, packMs, packStarts, packUrl, type TileColumn, type TileFile, type TilesInfo } from './tiles.ts';
+
+export { MAX_REBIN_BINS, MAX_REBIN_RATIO, rebin };
 
 const MINUTE = 60_000;
 /** A head is the open pack: the service makes a new one each hour; one in use is asked again (a revalidation) this often. */
@@ -95,8 +98,8 @@ export class ArchiveColumns {
 
   constructor(private readonly base: string, private readonly fetchTile: TileFetch = (url, init) => fetch(url, init), private readonly now: () => number = Date.now, private readonly budget = ARCHIVE_BYTES, private readonly schedule: Schedule = realSchedule) {}
 
-  /** The service's `tiles` section (from the `latest.json` the history import read), or null when it has none. */
-  setInfo(info: TilesInfo | null): void { this.#info = info; if (info) { this.#wholeChange = true; this.#schedule(); } }
+  /** The service's `tiles` section (from the `latest.json` the history import read), or null when it has none. `silent`: do not emit `onChange(null)`. */
+  setInfo(info: TilesInfo | null, silent = false): void { this.#info = info; if (info && !silent) { this.#wholeChange = true; this.#schedule(); } }
   get info(): TilesInfo | null { return this.#info; }
   /** Where the archive's depth begins (its oldest window), or null when there is none. */
   first(): number | null { return this.#info ? this.#info.first : null; }
@@ -130,11 +133,16 @@ export class ArchiveColumns {
   /**
    * The engine's answer with the windows before its data filled from the archive (see the module's note). Steps the archive does not keep
    * are the engine's alone. `grids`: per book, the price grid the page holds its columns on (an arrival's question): a book the engine has no
-   * grid for is drawn on it, so what is spliced in matches what is held.
+   * grid for is drawn on it, so what is spliced in matches what is held. `gapsOnly`: local-server self-healing mode — fill only timestamps
+   * absent from each book's existing columns (never overwriting local columns, zero tile fetches when no gaps exist, and synthesizing 1m
+   * gap columns from 2m tiles when zoomed to 1m).
    */
-  extend(frame: ColumnsFrame, from: number, to: number, stepMs: number, grids?: Readonly<Record<string, number>>): ColumnsFrame {
-    const info = this.#info, level = this.#level(stepMs);
-    if (!info || !this.base || !level) return frame;
+  extend(frame: ColumnsFrame, from: number, to: number, stepMs: number, grids?: Readonly<Record<string, number>>, gapsOnly = false, cacheOnly = false, onlyIds?: readonly string[]): ColumnsFrame {
+    const info = this.#info;
+    if (!info || !this.base) return frame;
+    if (gapsOnly) return this.#extendGaps(frame, from, to, stepMs, info, grids, cacheOnly, onlyIds);
+    const level = this.#level(stepMs);
+    if (!level) return frame;
     // E per book (see the module's note).
     const watermarkEnd = (Math.floor(info.through / stepMs) + 1) * stepMs, ends = new Map<string, number>();
     for (const set of frame.instruments) {
@@ -155,6 +163,57 @@ export class ArchiveColumns {
     return { ...frame, instruments, ...(this.#coming(level) ? { partial: true } : {}) };
   }
 
+  /** Local-server gap-healing: fills only missing aligned closed timestamps from tiles for `onlyIds` (or all if omitted), preserving other sets untouched. */
+  #extendGaps(frame: ColumnsFrame, from: number, to: number, stepMs: number, info: TilesInfo, grids?: Readonly<Record<string, number>>, cacheOnly = false, onlyIds?: readonly string[]): ColumnsFrame {
+    const synth1m = stepMs === MINUTE && info.levels.includes(2);
+    const tileStepMs = synth1m ? 2 * MINUTE : stepMs, level = this.#level(tileStepMs);
+    if (!level || !frame.instruments.length) return frame;
+    // Closed tile windows only: never pin a provisional open head window under `withMissing`.
+    const closedEnd = Math.floor(info.through / tileStepMs) * tileStepMs;
+    // Align `lo` strictly onto the `stepMs` grid even when `info.first` is not a multiple of `stepMs`.
+    const lo = Math.ceil(Math.max(from, info.first) / stepMs) * stepMs, hi = Math.min(to, closedEnd);
+    if (!(hi > lo)) return frame;
+    const allowed = onlyIds ? new Set(onlyIds) : null;
+    const len = packMs(level, info.packSpan), existing: (Set<number> | null)[] = [], needed = new Set<number>();
+    for (const set of frame.instruments) {
+      if (allowed && !allowed.has(set.id)) { existing.push(null); continue; }
+      const have = new Set<number>(set.times);
+      existing.push(have);
+      for (let t = lo; t < hi && t + stepMs <= closedEnd; t += stepMs) {
+        if (have.has(t)) continue;
+        const tileT = synth1m ? Math.floor(t / tileStepMs) * tileStepMs : t;
+        needed.add(Math.floor(tileT / len) * len);
+      }
+    }
+    if (!needed.size) return frame;
+    const files = this.#filesForStarts([...needed].sort((a, b) => a - b), level, info, cacheOnly);
+    if (!files.length) return frame;
+    let changed = false;
+    const instruments = frame.instruments.map((set, idx) => {
+      const have = existing[idx];
+      if (!have) return set;
+      let archived: TileColumn[];
+      if (!synth1m) {
+        archived = this.#columnsOf(files, set.id, from, to, stepMs, closedEnd).filter(c => !c.open && !have.has(c.t));
+      } else {
+        const twoMin = this.#columnsOf(files, set.id, Math.floor(from / tileStepMs) * tileStepMs, to, tileStepMs, closedEnd).filter(c => !c.open);
+        archived = [];
+        for (const c of twoMin) {
+          const subN = Math.max(1, Math.round(c.n / 2)), subLtN = c.lt && c.ltN === c.n ? subN : 0;
+          for (const mt of [c.t, c.t + MINUTE]) {
+            if (mt >= from && mt < to && mt + MINUTE <= closedEnd && !have.has(mt)) {
+              archived.push({ ...c, t: mt, n: subN, ltN: subLtN });
+            }
+          }
+        }
+      }
+      if (!archived.length) return set;
+      changed = true;
+      return merged(set, archived, Infinity, grids?.[set.id] ?? 0);
+    });
+    return changed ? { ...frame, instruments } : frame;
+  }
+
   /** Whether files of this level the page does not hold yet are on their way, or have come and are still to be said (`onChange`). */
   #coming(level: number): boolean {
     if (this.#pending.has(level)) return true;
@@ -164,14 +223,19 @@ export class ArchiveColumns {
 
   /** The files that hold [lo, hi) at this level, decoded afresh: complete packs, or the head for the pack under way (the rest are fetched). */
   #files(lo: number, hi: number, level: number, info: TilesInfo): TileFile[] {
+    return this.#filesForStarts(packStarts(lo, hi, level, info.packSpan), level, info, false);
+  }
+
+  #filesForStarts(starts: readonly number[], level: number, info: TilesInfo, cacheOnly: boolean): TileFile[] {
     const out: TileFile[] = [], len = packMs(level, info.packSpan);
-    for (const start of packStarts(lo, hi, level, info.packSpan)) {
+    const read = (url: string): ArrayBuffer | null | undefined => cacheOnly ? this.#held.get(url)?.bytes : this.#take(url);
+    for (const start of starts) {
       const range = { level, from: start, to: start + len };
       let url = start + len <= info.through ? packUrl(this.base, level, start) : null;
       if (!url) {
         const head = headUrl(this.base, level);
-        this.#ranges.set(head, range);
-        const bytes = this.#take(head);
+        if (!cacheOnly) this.#ranges.set(head, range);
+        const bytes = read(head);
         if (bytes === undefined) continue;
         const file = bytes ? decodeTile(bytes, info.packSpan) : null;
         if (file && file.level === level && file.through > info.through) info.through = file.through;
@@ -180,8 +244,8 @@ export class ArchiveColumns {
         if (file.packStart > start) url = packUrl(this.base, level, start);
         else { out.push(file); continue; }
       }
-      this.#ranges.set(url, range);
-      const bytes = this.#take(url);
+      if (!cacheOnly) this.#ranges.set(url, range);
+      const bytes = read(url);
       const file = bytes ? decodeTile(bytes, info.packSpan) : null;
       if (file && file.packStart === start && file.level === level) out.push(file);
     }
@@ -362,55 +426,4 @@ function merged(set: ColumnSet, archived: readonly TileColumn[], end: number, gr
   const out: ColumnSet = { id: set.id, step, times: rows.map(r => r.t), counts: rows.map(r => r.bins.length), samples: rows.map(r => r.n), bins, bid, ask };
   if (lt) out.lt = lt;
   return out;
-}
-
-/** At most this many bins of the frame's grid one window's bin is shared among: the grids differ by a 1-2-5 step or two, never by thousands. */
-export const MAX_REBIN_RATIO = 1_000;
-/** At most this many bins a rebinned window has. */
-export const MAX_REBIN_BINS = 200_000;
-
-/**
- * A window recorded on another grid, on `step`'s: each bin's USD shared among the bins it overlaps, in proportion (as the recorder shares a
- * level among bins), so the total is kept. Where a book's grid is not the page's: every window of a coin whose price has crossed a 1-2-5 step (the service moves
- * a book only when its price has gone two away, a page picks by the price it opens on); the shares are an estimate. Bounded for any input: grids too far apart, or a result too large, give an empty window.
- */
-export function rebin(c: { bins: Int32Array; bid: Float32Array; ask: Float32Array; step: number }, step: number): { bins: Int32Array; bid: Float32Array; ask: Float32Array } {
-  const s0 = c.step, ratio = s0 / step, n = c.bins.length;
-  if (!(Number.isFinite(ratio) && ratio > 0 && ratio <= MAX_REBIN_RATIO && 1 / ratio <= MAX_REBIN_RATIO)) return noBins();
-  // The bins ascend, so the shares land on bins that ascend too: one pass, no map and no sort. (In maps and a sort a view over weeks of eleven
-  // books took the page's thread 3 to 4 s at a time: ETH fell to where a page records on 0.2 while the service's windows are on 0.5.)
-  let at = scratch(Math.min(MAX_REBIN_BINS + 1, n * (Math.ceil(ratio) + 1)));
-  let count = 0;
-  for (let i = 0; i < n; i++) {
-    const lo = c.bins[i]! * s0, hi = lo + s0, b = c.bid[i]!, a = c.ask[i]!;
-    const first = Math.floor(lo / step), last = Math.ceil(hi / step) - 1;
-    if (!(Number.isFinite(first) && Number.isFinite(last)) || last - first > MAX_REBIN_RATIO + 1) return noBins();
-    for (let k = first; k <= last; k++) {
-      const share = (Math.min(hi, (k + 1) * step) - Math.max(lo, k * step)) / s0;
-      if (!(share > 1e-12)) continue;
-      // A bin already begun (two source bins share it); rounding at an edge can reach one before the newest.
-      let j = count - 1;
-      while (j >= 0 && at.bins[j]! > k) j--;
-      if (j >= 0 && at.bins[j] === k) { at.bid[j]! += b * share; at.ask[j]! += a * share; continue; }
-      if (j !== count - 1) continue;
-      if (count >= at.bins.length) at = scratch(at.bins.length * 2, at, count);
-      at.bins[count] = k; at.bid[count] = b * share; at.ask[count] = a * share; count++;
-    }
-    if (count > MAX_REBIN_BINS) return noBins();
-  }
-  return { bins: at.bins.slice(0, count), bid: Float32Array.from(at.bid.subarray(0, count)), ask: Float32Array.from(at.ask.subarray(0, count)) };
-}
-
-interface Scratch { bins: Int32Array; bid: Float64Array; ask: Float64Array }
-/** A window with nothing in it: grids too far apart. */
-const noBins = (): { bins: Int32Array; bid: Float32Array; ask: Float32Array } => ({ bins: new Int32Array(0), bid: new Float32Array(0), ask: new Float32Array(0) });
-let held: Scratch = { bins: new Int32Array(0), bid: new Float64Array(0), ask: new Float64Array(0) };
-/** Room for `size` bins, the one kept between windows or a larger one (with the `count` of `from` copied over). */
-function scratch(size: number, from?: Scratch, count = 0): Scratch {
-  if (held.bins.length < size) {
-    const next: Scratch = { bins: new Int32Array(size), bid: new Float64Array(size), ask: new Float64Array(size) };
-    if (from) { next.bins.set(from.bins.subarray(0, count)); next.bid.set(from.bid.subarray(0, count)); next.ask.set(from.ask.subarray(0, count)); }
-    held = next;
-  }
-  return held;
 }

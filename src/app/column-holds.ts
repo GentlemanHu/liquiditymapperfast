@@ -164,6 +164,16 @@ export class ColumnHolds {
     return drops;
   }
 
+  /** Records the price grid for books whose whole answer held none (`grid === 0`) once archive tiles arrive on one. */
+  noteGrid(stepMs: number, sets: readonly { id: string; step: number }[]): void {
+    const held = this.#steps.get(stepMs);
+    if (!held) return;
+    for (const set of sets) {
+      const hold = held.get(set.id);
+      if (hold && hold.grid === 0 && set.step > 0) held.set(set.id, { ...hold, grid: set.step });
+    }
+  }
+
   /** The whole window `reach` was answered for these instruments (up to `settled` it was complete). */
   recordWhole(stepMs: number, sets: readonly { id: string; step: number }[], reach: { from: number; to: number }, settled: number, clock: number): void {
     const held = this.#at(stepMs);
@@ -192,6 +202,20 @@ export class ColumnHolds {
   expire(stepMs: number, ids: readonly string[]): void {
     const held = this.#steps.get(stepMs);
     for (const id of ids) { const hold = held?.get(id); if (hold) held!.set(id, { ...hold, whole: -Infinity }); }
+  }
+
+  /**
+   * Expire every hold intersecting `[from, to)` (and matching `ids`, or all instruments when `ids` is empty) so the next load refreshes
+   * authoritative server columns while keeping the worker's current columns visible until the answer lands.
+   */
+  expireRange(from: number, to: number, ids: readonly string[] = []): void {
+    const filter = ids.length ? new Set(ids) : null;
+    for (const held of this.#steps.values()) {
+      for (const [id, hold] of held) {
+        if (filter && !filter.has(id)) continue;
+        if (hold.from < to && hold.to > from) held.set(id, { ...hold, whole: -Infinity });
+      }
+    }
   }
 
   /** This step is wanted now. */

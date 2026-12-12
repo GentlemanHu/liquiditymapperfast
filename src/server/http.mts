@@ -1016,7 +1016,7 @@ async function route(req: IncomingMessage, res: ServerResponse, state: RuntimeSt
     const delay = services.metrics?.eventLoop;
     return json(res, { ok: true, pid: process.pid, uptimeSec: Math.round(process.uptime()), rssBytes: process.memoryUsage().rss,
       eventLoopDelayMs: delay ? { p50: delay.percentile(50) / 1e6, p95: delay.percentile(95) / 1e6, p99: delay.percentile(99) / 1e6, max: delay.max / 1e6 } : null,
-      appliedMessages: services.metrics?.appliedMessages ?? 0, feedManager: services.retainedProviders?.feeds?.startDiagnostics?.() ?? null, sampledOi: services.sampledOiStatus?.() ?? null, statuses: state.statuses, quota: quota.snapshot() });
+      appliedMessages: services.metrics?.appliedMessages ?? 0, feedManager: services.retainedProviders?.feeds?.startDiagnostics?.() ?? null, sampledOi: services.sampledOiStatus?.() ?? null, healer: services.healStatus?.() ?? null, statuses: state.statuses, quota: quota.snapshot() });
   }
   if (req.method === 'GET' && url.pathname === '/api/status') return json(res, { venues: state.statuses, quota: quota.snapshot() });
   if (req.method === 'GET' && url.pathname === '/api/stream') {
@@ -1237,6 +1237,8 @@ export function createLocalServer({
   let publicMarketSelectionBusy = false;
   /** The open-interest sampler's status getter, installed by v2 once the sampler exists (the diagnostics route reads it). */
   const oiSamplerStatusRef: { current: (() => Record<string, unknown>) | null } = { current: null };
+  /** The local SQLite self-healer's status getter, installed by v2 once the healer exists (the diagnostics route reads it). */
+  const healStatusRef: { current: (() => Record<string, unknown>) | null } = { current: null };
   const providerRetainedPayloads = new Map<string, { logicalBytes: number; temporaryBytes: number; consumers: number; physical: ProcessMemoryReservation | null }>();
   const providerFlightCount = () => providerFlights.size + providerResourceFlights.size + publicCatalogFlights.size;
   const processMemory = new ProcessMemoryMonitor();
@@ -2674,6 +2676,7 @@ export function createLocalServer({
     route(req, res, state, quota, clients, bus, history, {
       provider: providerRef.current, refreshProvider, selectProviderLayer, discoverPublicProducts, selectPublicMarket, orderbookCatalog, selectOrderbooks, publishState, metrics, retainedProviders, admitRetainedMutation, startFixtureTicks, stopFixtureTicks,
       sampledOiStatus: () => oiSamplerStatusRef.current?.() ?? null,
+      healStatus: () => healStatusRef.current?.() ?? null,
     }).catch((error) => json(res, { error: error.message }, 500));
   });
   return {
@@ -2687,6 +2690,8 @@ export function createLocalServer({
     applyLiveFeedStatus,
     /** The open-interest sampler's status getter (installed by v2 once the sampler exists), for the diagnostics route. */
     setOiSamplerStatus(getter: () => Record<string, unknown>) { oiSamplerStatusRef.current = getter; },
+    /** The local SQLite self-healer's status getter (installed by v2 once the healer exists), for the diagnostics route. */
+    setHealStatus(getter: () => Record<string, unknown>) { healStatusRef.current = getter; },
     setProvider(next: ProviderClient | null) {
       stopProviderPolling();
       providerRef.generation += 1;

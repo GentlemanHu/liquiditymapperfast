@@ -1,7 +1,8 @@
 import { el } from '../dom.ts';
-import { togglePanel, type Panel } from '../ui.ts';
+import { switchRow, togglePanel, type Panel } from '../ui.ts';
 import { lazy } from '../lazy.ts';
 import { t } from '../i18n.ts';
+import type { HealMember } from '../archive/heal-member.ts';
 import { PLUS_NAME } from './name.ts';
 import { PLUS_ENT, plusTiers } from './config.ts';
 import { plus, plusEnt, type Plus, type PlusState } from './pass.ts';
@@ -147,6 +148,31 @@ export interface PlusDoors { groups(): void; history(): void; trades(): void }
 let doors: () => PlusDoors | null = () => null;
 export const setPlusDoors = (get: () => PlusDoors | null): void => { doors = get; };
 
+/** Local-server SQLite self-healing controller (`archive/heal-member.ts`), installed only when the page runs locally for BTC. */
+let plusHeal: () => HealMember | null = () => null;
+export const setPlusHeal = (get: () => HealMember | null): void => { plusHeal = get; };
+
+function healStatusText(heal: HealMember): string {
+  if (!heal.allowed) return t('Off in this browser.');
+  if (heal.failed) return t('No answer from the recorder yet.');
+  const s = heal.state;
+  if (s.state === 'verifying' || s.state === 'running') {
+    return s.minutes > 0 ? t('Filled {n} minutes so far…', { n: s.minutes }) : t('Checking and filling local gaps…');
+  }
+  if (s.state === 'refused') return t('The data server did not accept the membership.');
+  if (s.state === 'error') {
+    return s.error === 'local database write failed'
+      ? t('Local database write failed; will try again.')
+      : t('Could not reach the history server; will try again.');
+  }
+  if (s.state === 'done') {
+    return s.minutes > 0
+      ? t('Filled {n} missing minutes ({hours} h) in the local database.', { n: s.minutes, hours: s.hours })
+      : t('Local database has no fillable gaps in the last 48 h.');
+  }
+  return t('Waiting for recorder…');
+}
+
 /** What Plus has opened in this browser, a line each under the line that says it is on; on a phone a button each (`PlusDoors`). */
 const havingList = (close: () => void, open: PlusDoors | null): HTMLElement => {
   if (!open) return el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('+PnL positions'), t('Trade history on the chart')].map(name => el('li', { textContent: name })));
@@ -171,6 +197,8 @@ export interface PopDeps {
   see(): void;
   /** On a phone, what each line of what Plus opened does (`PlusDoors`). */
   doors?: () => PlusDoors | null;
+  /** Local-server SQLite self-healing controller when running locally for BTC. */
+  heal?: () => HealMember | null;
   copy?: (key: string) => Promise<'copied' | 'select'>;
   entry?: (o: { onSuccess: () => void; blocked?: () => boolean }) => KeyEntry;
 }
@@ -200,6 +228,8 @@ export function createStatusPop(deps: PopDeps): StatusPop {
   const off = member.subscribe(redraw);
   // Under the tiers what a Patreon login came to is said in the pop-up as it comes (never by opening anything).
   const offPatreon = deps.tiers ? onPatreon(redraw) : () => {};
+  const healInstance = deps.heal?.() ?? null;
+  const offHeal = healInstance ? healInstance.onChange(redraw) : () => {};
   const press = (action: PopAction | 'reveal'): void => {
     // A tab that takes no key removes none either (its database not open while the browser's membership lives there): it says so.
     if (action === 'remove-yes' && member.takesKeys === false) { ui = { ...ui, mode: 'idle' }; hint = cannotHere(); hintFor = member.key; focusNext = 'remove'; redraw(); return; }
@@ -293,6 +323,16 @@ export function createStatusPop(deps: PopDeps): StatusPop {
       if (entry) parts.push(entry.form.root);
       if (has) {
         parts.push(havingList(deps.close, deps.doors?.() ?? null));
+        if (healInstance) {
+          parts.push(el('div', { class: 'pp-heal' },
+            switchRow(
+              t('Repair local BTC history'),
+              t('Backfills missing BTC minutes into your local database (last 48 h). Local HTTP and AI tools read the filled history.'),
+              healInstance.allowed,
+              on => { void healInstance.set(on); },
+            ),
+            el('p', { class: 'pp-hint', role: 'status', textContent: healStatusText(healInstance) })));
+        }
         const near = view.actions.filter(a => a !== 'remove');
         if (near.length) parts.push(el('div', { class: 'pp-actions' }, ...buttons(near)));
         if (near.length < view.actions.length) tail.push(el('div', { class: 'pp-actions pp-quiet' }, ...buttons(['remove'])));
@@ -314,7 +354,7 @@ export function createStatusPop(deps: PopDeps): StatusPop {
   return {
     build,
     focusFirst: body => { body.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true }); },
-    destroy: () => { gone = true; copies++; off(); offPatreon(); dropEntry(); window.clearTimeout(waitTimer); for (const id of timers) window.clearTimeout(id); timers.clear(); },
+    destroy: () => { gone = true; copies++; off(); offPatreon(); offHeal(); dropEntry(); window.clearTimeout(waitTimer); for (const id of timers) window.clearTimeout(id); timers.clear(); },
   };
 }
 
@@ -329,7 +369,7 @@ function toggleStatus(anchor: HTMLElement): Panel | null {
   const member = plus();
   let panel: Panel | null = null;
   const draw = (_tools: HTMLElement, body: HTMLElement): void => { body.classList.add('pp-body'); pop.build(body); };
-  const pop = createStatusPop({ member, redraw: () => { panel?.render(draw); }, close: () => { panel?.close(); }, see: () => { seePlus(anchor); }, doors, tiers: plusTiers(), ent: () => plusEnt() });
+  const pop = createStatusPop({ member, redraw: () => { panel?.render(draw); }, close: () => { panel?.close(); }, see: () => { seePlus(anchor); }, doors, heal: plusHeal, tiers: plusTiers(), ent: () => plusEnt() });
   panel = togglePanel(anchor, { title: PLUS_NAME, width: 340, align: 'right', onClose: () => { pop.destroy(); restoreFocus(anchor); } }, draw);
   if (!panel) { pop.destroy(); return null; }
   pop.focusFirst(panel.body);

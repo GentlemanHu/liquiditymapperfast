@@ -4,10 +4,10 @@ import type { ArchiveChange, HeldWindow } from './archive-source.ts';
 import type { TilesInfo } from './tiles.ts';
 
 export type ArchiveIn =
-  | { type: 'init'; base: string; info: TilesInfo }
-  | { type: 'info'; info: TilesInfo | null }
+  | { type: 'init'; base: string; info: TilesInfo; silent?: boolean }
+  | { type: 'info'; info: TilesInfo | null; silent?: boolean }
   | { type: 'view'; stepMs: number; windows: HeldWindow[] }
-  | { type: 'extend'; id: number; frame: ColumnsFrame; from: number; to: number; stepMs: number; grids?: Readonly<Record<string, number>> };
+  | { type: 'extend'; id: number; frame: ColumnsFrame; from: number; to: number; stepMs: number; grids?: Readonly<Record<string, number>>; gapsOnly?: boolean; cacheOnly?: boolean; onlyIds?: string[] };
 export type ArchiveOut =
   | { type: 'change'; change: ArchiveChange }
   | { type: 'extended'; id: number; frame: ColumnsFrame }

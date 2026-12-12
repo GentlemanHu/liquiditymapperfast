@@ -67,6 +67,8 @@ export interface LiquidationStore {
   save(rows: Liquidation[], expireBefore: number): void;
   /** Liquidations older than what memory holds: the `limit` largest in [from, to) from `minUsd`, oldest first. */
   query?(from: number, to: number, minUsd: number, limit: number): Liquidation[];
+  /** Insert missing liquidations atomically deduplicated by `liquidationKey`; returns inserted rows. */
+  insertMissing?(rows: readonly Liquidation[]): Liquidation[];
   close(): void;
 }
 
@@ -121,6 +123,56 @@ export class LiquidationStream {
 
   /** Liquidations added since the last call, for broadcasting. */
   takeFresh(): Liquidation[] { return this.#fresh.splice(0); }
+
+  /**
+   * Backfill missing settled liquidations: persists via transactional `insertMissing` first, respects the `#recent[0].t` disk/RAM split,
+   * updates `#seen`, and NEVER touches `#fresh` (no live alerts or sounds).
+   */
+  heal(rows: readonly Liquidation[]): number {
+    if (!rows.length) return 0;
+    const now = this.now(), open = Math.floor(now / 60_000) * 60_000;
+    const safeCutoff = now - this.#retentionMs + 2 * 3_600_000;
+    const seenLocal = new Set<string>();
+    for (const l of this.#unsaved) seenLocal.add(liquidationKey(l));
+    const candidates: Liquidation[] = [];
+    for (const l of rows) {
+      if (!l.id || !Number.isFinite(l.t) || !(l.price > 0) || !(l.usd >= this.floorUsd) || !(l.reported > 0)) continue;
+      if ((l.side !== 'long' && l.side !== 'short') || (l.kind !== 'fill' && l.kind !== 'bankruptcy')) continue;
+      if (l.t < safeCutoff || l.t >= open) continue;
+      const k = liquidationKey(l);
+      if (this.#seen.has(k) || seenLocal.has(k)) continue;
+      seenLocal.add(k);
+      candidates.push(l);
+    }
+    if (!candidates.length) return 0;
+    candidates.sort((a, b) => a.t - b.t);
+
+    let committed: Liquidation[];
+    if (this.#store) {
+      if (!this.#store.insertMissing) return 0;
+      committed = this.#store.insertMissing(candidates);
+    } else {
+      committed = candidates;
+    }
+    if (!committed.length) return 0;
+
+    let addedToRecent = false;
+    const memStart = this.#store ? (this.#recent.length > 0 ? this.#recent[0]!.t : Infinity) : -Infinity;
+    for (const l of committed) {
+      this.#seen.add(liquidationKey(l));
+      if (l.t >= memStart) { this.#recent.push(l); addedToRecent = true; }
+    }
+    if (this.#seen.size > SEEN_MAX) {
+      const keep = [...this.#seen].slice(-SEEN_MAX / 2);
+      this.#seen.clear();
+      for (const k of keep) this.#seen.add(k);
+    }
+    if (addedToRecent) {
+      this.#recent.sort((a, b) => a.t - b.t);
+      if (this.#recent.length > MEMORY_MAX) this.#recent.splice(0, this.#recent.length - MEMORY_MAX);
+    }
+    return committed.length;
+  }
 
   /** Liquidations in [from, to) of at least `minUsd`, oldest first; when more than `limit` match, the largest `limit`. */
   query(from: number, to: number, minUsd = this.floorUsd, limit = LIQUIDATIONS_PER_ANSWER): Liquidation[] {

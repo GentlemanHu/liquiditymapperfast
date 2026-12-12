@@ -193,7 +193,7 @@ export const connectionStatus = (failures: number, host: string): string => fail
  * says nothing while the market is quiet, and a quiet market is not a broken connection).
  */
 export function connectLive(handlers: LiveHandlers, { silenceMs = 20_000, pollMs = 5_000, now = () => performance.now() }: { silenceMs?: number; pollMs?: number; now?: () => number } = {}): LiveConnection {
-  let socket: WebSocket | null = null, closed = false, attempt = 0, timer: number | undefined, heard = 0, beats = false, tapeOn = false;
+  let socket: WebSocket | null = null, closed = false, attempt = 0, timer: number | undefined, heard = 0, beats = false, tapeOn = false, lastHealRev = -1;
   /** Long/short questions on the socket, once its server said it answers them (`hello`): waiting by id, all given up when it closes. */
   let lsReady = false, lsNext = 0;
   // A question its asker gave up is kept here, settled, until its answer comes: the server still counts it among its 16.
@@ -234,7 +234,22 @@ export function connectLive(handlers: LiveHandlers, { silenceMs = 20_000, pollMs
         if (typeof event.data === 'string') {
           const message = JSON.parse(event.data) as { t: string };
           if (message.t === 'hb') beats = true;
-          else if (message.t === 'hello') { ltOk = (message as { lt?: unknown }).lt === true; lsSettle((message as { ls?: unknown }).ls === true ? 'yes' : 'no'); }
+          else if (message.t === 'hello') {
+            const h = message as { lt?: unknown; ls?: unknown; healRev?: unknown };
+            ltOk = h.lt === true; lsSettle(h.ls === true ? 'yes' : 'no');
+            if (typeof h.healRev === 'number' && Number.isSafeInteger(h.healRev) && h.healRev >= 0) {
+              if (lastHealRev >= 0 && h.healRev !== lastHealRev) handlers.onHealed?.(0, Infinity, []);
+              lastHealRev = h.healRev;
+            }
+          }
+          else if (message.t === 'healed') {
+            const h = message as { rev?: unknown; from?: unknown; to?: unknown; ids?: unknown };
+            const from = typeof h.from === 'number' && Number.isFinite(h.from) ? h.from : 0;
+            const to = typeof h.to === 'number' && Number.isFinite(h.to) ? h.to : Infinity;
+            const ids = Array.isArray(h.ids) ? h.ids.filter((id): id is string => typeof id === 'string' && id.length > 0) : [];
+            if (typeof h.rev === 'number' && Number.isSafeInteger(h.rev)) lastHealRev = Math.max(lastHealRev, h.rev);
+            if (to > from) handlers.onHealed?.(from, to, ids);
+          }
           else if (message.t === 'lt') {
             // A tracker question's refusal (its frames are binary): the question fails, and the caller reads the columns instead.
             const m = message as { id?: unknown; error?: unknown }, w = typeof m.id === 'number' ? ltWaiting.get(m.id) : undefined;

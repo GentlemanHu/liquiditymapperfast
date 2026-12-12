@@ -330,6 +330,8 @@ export class Hub {
   onTape: () => void = () => {};
   /** A gap of a market was filled from its venue's trade history over [from, to) (the browser engine's recovery): never a flash or a sound. */
   onRecovered: (id: string, from: number, to: number) => void = () => {};
+  /** The local server committed healed SQLite history over `[from, to)` for `ids`: invalidate browser gap caches and refresh panes. */
+  onHealed: (from: number, to: number, ids: string[]) => void = () => {};
   /** The live connection's handle, so the dust can be asked for or stopped. */
   #live: { close(): void; tape(on: boolean): void } | null = null;
   /** The live stream has been asked for and has not opened yet (the page's first seconds). */
@@ -541,9 +543,10 @@ export class Hub {
   /** Called when the flow book changed (new seconds or history), about once a second. */
   onFlowChanged: () => void = () => {};
   #flowLoading = false;
+  #flowGen = 0;
   /** Whether the source answers older flow a minute at a time ('unavailable': the browser engine, which keeps a day, or a server from before). */
   flowMinutesState: 'ready' | 'unavailable' = 'ready';
-  #flowMinutesLoading = false; #flowMinutesRetryAt = 0;
+  #flowMinutesLoading = false; #flowMinutesRetryAt = 0; #flowMinutesGen = 0;
   /** The window the print book was last filled for, and the smallest order it was asked from. */
   /** The window of history the print book was last answered for, from which smallest size, and whether the answer was cut to its largest. */
   #printsWindow: { t0: number; t1: number; min: number; cut: boolean; live: boolean } | null = null;
@@ -648,8 +651,54 @@ export class Hub {
   }
   /** A membership's older history (archive/chart-history.ts), on a page that has one. */
   older: Pick<ChartHistory, 'first' | 'flowFirst'> | null = null;
-  /** The source has more than it answered (the older history came): what the hub read before its recording is asked for again. */
-  olderChanged(): void { this.flow.forgetMinutes(); this.#flowMinutesRetryAt = 0; this.#printsWindow = null; this.#liquidationsWindow = null; this.onFlowChanged(); }
+  /** The source has more than it answered (the older history came), or Plus was revoked (`revoked = true`). */
+  olderChanged(revoked = false): void {
+    this.#flowMinutesGen++;
+    if (revoked) {
+      this.#flowGen++;
+      this.flow.clear();
+      this.prints.clear();
+      this.liquidations.clear();
+      this.#printsWindow = null; this.#liquidationsWindow = null;
+      this.#flowMinutesRetryAt = 0;
+      this.onFlowChanged(); this.onPrintsChanged(); this.onLiquidationsChanged();
+      return;
+    }
+    this.flow.forgetMinutes();
+    this.#flowMinutesRetryAt = 0; this.#printsWindow = null; this.#liquidationsWindow = null; this.onFlowChanged();
+  }
+  /** Flow history changed (a server gap-healing file landed or `through` advanced for a pending flow gap): reload flow without disturbing unrelated panes. */
+  flowChanged(): void {
+    this.#flowGen++; this.#flowMinutesGen++;
+    this.flow.invalidate(); this.flow.forgetMinutes();
+    this.#flowMinutesRetryAt = 0;
+    this.onFlowChanged();
+  }
+  #healGen = 0;
+  /** The local server committed healed SQLite history over `[from, to)` for `ids`: drop browser gap caches first, then refresh affected views. */
+  healed(from: number, to: number, ids: string[]): void {
+    this.#healGen++;
+    this.onHealed(from, to, ids);
+    this.ltLane.invalidateRange(from, to, ids);
+    this.#flowGen++; this.#flowMinutesGen++;
+    this.flow.invalidate(); this.flow.forgetMinutes();
+    this.#flowMinutesRetryAt = 0;
+    this.#printsWindow = null; this.#liquidationsWindow = null;
+    if (this.whale) this.whale.at = 0;
+    if (ids.length) {
+      for (const id of ids) this.#dropValueAreas(id, from, to);
+    } else {
+      this.valueAreas.clear(); this.windowProfiles.clear();
+    }
+    this.#tradedAsked = '';
+    this.#columns.expireRange(from, to, ids);
+    this.#columnsStale = true;
+    this.onFlowChanged();
+    this.onPrintsChanged();
+    this.onLiquidationsChanged();
+    this.onTraded();
+    this.onColumns();
+  }
   /** Oldest recorded depth minute across instruments (ms), or 0 when nothing is recorded. */
   recordedSince = 0;
   /**
@@ -674,6 +723,8 @@ export class Hub {
   #reference = '';
   /** Instruments with an open-interest series to fall back to, best first. */
   #oiReferences: string[] = [];
+  /** Authoritative per-book price grid steps reported by bootstrap (used when archive tiles fill an empty server window). */
+  #bootSteps: Record<string, number> = {};
 
   constructor(readonly store: Store, readonly source: DataSource, options: { paced?: boolean } = {}) {
     this.#paced = options.paced === true;
@@ -730,6 +781,7 @@ export class Hub {
     }
     const boot = await this.source.bootstrap(expected ? { prefer: expected } : undefined);
     if (Number.isFinite(boot.now) && boot.now > 0) this.#sourceSkew = Date.now() - boot.now;
+    this.#bootSteps = { ...(boot.steps ?? {}) };
     const marketId = this.store.state.marketId || defaultMarket(boot.markets, boot.markInstrumentId);
     this.#noteRecorded(boot.recorded);
     this.#reference = boot.markInstrumentId; this.#oiReferences = boot.oiReferences ?? [];
@@ -758,6 +810,8 @@ export class Hub {
       onAbsorption: (groups, minutes) => { this.absorption.add(groups); this.absorption.addMinutes(minutes); this.onAbsorptionChanged(); },
       // The large orders of the stretch are in the recording now, not among the fresh ones: the window held is asked for again.
       onRecovered: (id, from, to) => { this.#printsWindow = null; this.#dropValueAreas(id, from, to); this.onRecovered(id, from, to); },
+      // Local server committed healed SQLite history: invalidate gap caches and refresh affected panes with authoritative local rows.
+      onHealed: (from, to, ids) => this.healed(from, to, ids),
       // The browser's recordings came after its feeds: the flow held is the live seconds alone, the open interest lacks the readings kept
       // (read whole once, then only its newest bars), and the recording begins earlier than it said. Columns answered from the newest
       // recordings alone (`columnsEarly`) are asked for whole again, as when the long history's tiles come (drawn meanwhile).
@@ -1500,10 +1554,10 @@ export class Hub {
     if (have && have.min === minUsd && have.t0 <= view.t0 && (have.live || have.t1 >= Math.min(view.t1, Date.now())) && !narrower) return;
     const span = view.t1 - view.t0, from = Math.floor(view.t0 - span * 0.5), to = Math.ceil(Math.min(view.t1 + span * 0.1, Date.now() + MINUTE)), live = to >= Date.now();
     this.#printsLoading = true;
-    const connection = this.#connection;
-    // An answer may add its prints whenever it comes, but it covers the window only for the connection it was asked on: one asked before the stream broke says nothing about the time the stream was down.
+    const connection = this.#connection, healGen = this.#healGen;
+    // An answer may add its prints whenever it comes, but it covers the window only for the connection & heal rev it was asked on.
     // The book keeps a live window open-ended, so the orders the stream adds after it are kept like the window's own.
-    this.source.prints(from, to, minUsd).then(rows => { this.prints.add(rows, { from, to: live ? Infinity : to }); if (connection === this.#connection) this.#printsWindow = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live }; this.onPrintsChanged(); }, () => { /* the next frame retries */ }).finally(() => { this.#printsLoading = false; });
+    this.source.prints(from, to, minUsd).then(rows => { this.prints.add(rows, { from, to: live ? Infinity : to }); if (connection === this.#connection && healGen === this.#healGen) this.#printsWindow = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live }; this.onPrintsChanged(); }, () => { /* the next frame retries */ }).finally(() => { this.#printsLoading = false; });
   }
 
   /**
@@ -1584,10 +1638,10 @@ export class Hub {
     if (have && have.min === minUsd && have.t0 <= view.t0 && (have.live || have.t1 >= Math.min(view.t1, Date.now())) && !narrower) return;
     const span = view.t1 - view.t0, from = Math.floor(view.t0 - span * 0.5), to = Math.ceil(Math.min(view.t1 + span * 0.1, Date.now() + MINUTE)), live = to >= Date.now();
     this.#liquidationsLoading = true;
-    const connection = this.#connection;
+    const connection = this.#connection, healGen = this.#healGen;
     source.liquidations(from, to, minUsd).then(rows => {
       this.liquidations.add(rows, { from, to: live ? Infinity : to }); this.liquidationsState = 'ready';
-      if (connection === this.#connection) this.#liquidationsWindow = { t0: from, t1: to, min: minUsd, cut: rows.length >= LIQUIDATIONS_PER_ANSWER, live };
+      if (connection === this.#connection && healGen === this.#healGen) this.#liquidationsWindow = { t0: from, t1: to, min: minUsd, cut: rows.length >= LIQUIDATIONS_PER_ANSWER, live };
       this.onLiquidationsChanged();
     }, () => { this.liquidationsState = 'unavailable'; this.#liquidationsRetryAt = Date.now() + 15_000; this.onLiquidationsChanged(); }).finally(() => { this.#liquidationsLoading = false; });
   }
@@ -1816,12 +1870,18 @@ export class Hub {
     if (this.#flowLoading) return;
     const need = this.flow.missing(ids, from);
     if (!need.length) return;
+    const gen = this.#flowGen;
     this.#flowLoading = true; this.flow.begin(need);
     try {
       const to = Date.now() + MINUTE;
       for (let i = 0; i < need.length; i += 40) {
         const part = need.slice(i, i + 40);
-        try { this.flow.load(await this.source.flow(part, from, to), part, from); } catch { this.flow.fail(part); }
+        if (gen !== this.#flowGen) { this.flow.fail(need.slice(i)); break; }
+        try {
+          const frame = await this.source.flow(part, from, to);
+          if (gen !== this.#flowGen) { this.flow.fail(need.slice(i)); break; }
+          this.flow.load(frame, part, from);
+        } catch { this.flow.fail(part); }
       }
       this.onFlowChanged();
     } finally { this.#flowLoading = false; }
@@ -1838,11 +1898,18 @@ export class Hub {
     if (this.#flowMinutesLoading || Date.now() < this.#flowMinutesRetryAt) return;
     const need = this.flow.minutesMissing(ids, from, to);
     if (!need.length) return;
+    const gen = this.#flowMinutesGen;
     this.#flowMinutesLoading = true;
     try {
-      for (let i = 0; i < need.length; i += 40) { const part = need.slice(i, i + 40); this.flow.loadMinutes(await source.flowMinutes(part, from, to), part, from, to); }
-      this.flowMinutesState = 'ready';
-    } catch { this.flowMinutesState = 'unavailable'; this.#flowMinutesRetryAt = Date.now() + 60_000; }
+      for (let i = 0; i < need.length; i += 40) {
+        if (gen !== this.#flowMinutesGen) break;
+        const part = need.slice(i, i + 40);
+        const frame = await source.flowMinutes(part, from, to);
+        if (gen !== this.#flowMinutesGen) break;
+        this.flow.loadMinutes(frame, part, from, to);
+      }
+      if (gen === this.#flowMinutesGen) this.flowMinutesState = 'ready';
+    } catch { if (gen === this.#flowMinutesGen) { this.flowMinutesState = 'unavailable'; this.#flowMinutesRetryAt = Date.now() + 60_000; } }
     finally { this.#flowMinutesLoading = false; this.onFlowChanged(); }
   }
 
@@ -1902,6 +1969,7 @@ export class Hub {
       for (const ask of asks) {
         // A zoom to another step since the load began: that step's own load follows, and the rest of this one would only hold it up.
         if (stepMs !== this.#columnsWanted) break;
+        const healGen = this.#healGen;
         // The map's own load (`early`): a browser source may answer it from its newest recordings, and says so when its history lands.
         const frame = await this.source.columns(ask.ids, ask.from, ask.to, stepMs, false, true);
         let whole = frame.instruments, wholeIds = ask.ids;
@@ -1912,15 +1980,14 @@ export class Hub {
           const other = new Set(holds.gridChanged(stepMs, frame.instruments));
           const tails = frame.instruments.filter(set => !other.has(set.id));
           whole = []; wholeIds = [...other];
-          holds.recordTail(stepMs, answered(tails, ask.ids.filter(id => !other.has(id))), settled, clock);
+          if (healGen === this.#healGen) holds.recordTail(stepMs, answered(tails, ask.ids.filter(id => !other.has(id))), settled, clock);
           if (tails.length) this.#postColumns({ type: 'columnsTail', stepMs, from: ask.from, instruments: tails }, stepMs);
           // What the other steps hold for these markets was recorded on the old grid too.
           if (other.size) this.#forgetColumns(holds.forgetElsewhere(stepMs, wholeIds));
           if (other.size) whole = (await this.source.columns(wholeIds, reach.from, Math.min(Date.now() - this.#sourceSkew + MINUTE, reach.to), stepMs, false, true)).instruments;
         }
-        // Every instrument asked for is held from here on, answered or not: one a source leaves out is not asked for again on every frame
-        // (and has nothing in the worker: what it held for it is forgotten).
-        if (wholeIds.length) {
+        // Fence hold recording against a concurrent `healed()` so pre-heal responses cannot re-pin stale gaps.
+        if (wholeIds.length && healGen === this.#healGen) {
           const got = new Set(whole.map(set => set.id)), had = holds.at(stepMs), left = wholeIds.filter(id => !got.has(id) && had.has(id));
           holds.recordWhole(stepMs, answered(whole, wholeIds), reach, settled, clock);
           if (left.length) this.#forgetColumns([{ stepMs, ids: left }]);
@@ -1963,7 +2030,7 @@ export class Hub {
       const ids = group.ids.filter(holding);
       if (!ids.length) continue;
       const grids: Record<string, number> = {};
-      for (const id of ids) grids[id] = this.#columns.at(stepMs).get(id)?.grid ?? 0;
+      for (const id of ids) grids[id] = this.#columns.at(stepMs).get(id)?.grid || this.#bootSteps[id] || 0;
       const frame = await source.archiveRange(ids, group.from, group.to, stepMs, grids);
       answered = true; if (frame.partial) partial = true;
       const sets = frame.instruments.filter(set => holding(set.id));
@@ -1974,9 +2041,10 @@ export class Hub {
       }
       const same = sets.filter(set => !other.has(set.id));
       if (!same.length) continue;
+      if (frame.fillOnly) this.#columns.noteGrid(stepMs, same);
       const buffers = new Set<ArrayBuffer>();
-      for (const set of same) for (const array of [set.bins, set.bid, set.ask]) if (array.buffer instanceof ArrayBuffer) buffers.add(array.buffer);
-      this.#post({ type: 'columnsRange', stepMs, from: group.from, to: group.to, instruments: same }, [...buffers]);
+      for (const set of same) for (const array of [set.bins, set.bid, set.ask, set.lt]) if (array?.buffer instanceof ArrayBuffer) buffers.add(array.buffer);
+      this.#post({ type: 'columnsRange', stepMs, from: group.from, to: group.to, instruments: same, ...(frame.fillOnly ? { fillOnly: true } : {}) }, [...buffers]);
       if (stepMs === this.#columnsDrawn) this.#columnsChanged();
     }
     // The last of the files is in: the step that waited for them can be read.
@@ -2005,11 +2073,12 @@ export class Hub {
     this.#overviewLoading = true;
     try {
       const clock = Date.now(), now = clock - this.#sourceSkew, from = Math.floor(first / step) * step, to = (Math.floor(now / step) + 1) * step;
+      const healGen = this.#healGen;
       const frame = await this.source.columns(ids, from, Math.min(now + MINUTE, to), step, false, true);
       this.#overview = step;
       this.#columnsComing.delete(step);
       if (frame.partial) this.#columnsPartial(step);
-      this.#columns.recordWhole(step, answered(frame.instruments, ids), { from, to }, settledBefore(now, step), clock);
+      if (healGen === this.#healGen) this.#columns.recordWhole(step, answered(frame.instruments, ids), { from, to }, settledBefore(now, step), clock);
       if (frame.instruments.length) this.#postColumns({ type: 'columns', stepMs: step, instruments: frame.instruments }, step);
       this.#forgetColumns(this.#columns.evict(step, this.#columnsDrawn, this.#columnsWanted, step));
     } finally { this.#overviewLoading = false; this.#overviewRetryAt = performance.now() + OVERVIEW_EVERY_MS; }

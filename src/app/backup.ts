@@ -40,7 +40,7 @@ export const RESTORED_KEY = 'hlm-restored-at';
  * (coin.ts `keepCoinRecordings`; another browser's dates would delete recordings made here), whether the person's AI
  * may use the membership of this one (ai-connect/member.ts), and the restore's own mark.
  */
-const LOCAL_ONLY: readonly string[] = ['lmf.coins.opened', 'lmf.ai.member', RESTORED_KEY];
+const LOCAL_ONLY: readonly string[] = ['lmf.coins.opened', 'lmf.ai.member', 'lmf.heal', RESTORED_KEY];
 /** A key a backup holds and a restore replaces: one of the page's own (`ownKey`) that is not this browser's alone. */
 export const backedKey = (key: string): boolean => ownKey(key) && !LOCAL_ONLY.includes(key);
 

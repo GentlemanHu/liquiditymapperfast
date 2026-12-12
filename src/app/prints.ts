@@ -55,6 +55,9 @@ export class TimeBook<T extends { t: number; usd: number }> {
     return fresh;
   }
 
+  /** Drop every held item (e.g. when a membership is revoked so archive-derived events do not linger). */
+  clear(): void { if (!this.items.length && !this.#keys.size) return; this.items = []; this.#keys.clear(); this.#keep = null; this.version++; }
+
   /** Drop what is over `max`: the oldest outside the kept window first, then the smallest inside it (only when the window alone is more than the book holds). */
   #trim(): void {
     const over = this.items.length - this.max, keep = this.#keep, gone = new Set<T>();

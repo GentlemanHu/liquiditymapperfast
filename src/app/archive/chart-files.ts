@@ -83,7 +83,17 @@ const barAt = (bars: OlderBars, t: number): OlderBar => {
 };
 
 /** Adds an hour's totals over [from, to) to bars of `tfMs`. `unit`: the minutes one entry covers (1 in `cbars`, 15 in `cwide`). */
-export function addTotals(bars: OlderBars, b: ChartBlock, unit: number, nameOf: NameOf, from: number, to: number, tfMs: number): void {
+export function addTotals(
+  bars: OlderBars,
+  b: ChartBlock,
+  unit: number,
+  nameOf: NameOf,
+  from: number,
+  to: number,
+  tfMs: number,
+  include?: (id: string, t: number) => boolean,
+  countMinute?: (t: number) => boolean,
+): void {
   const masks = u32(b, 0), withStats = u32(b, 1), buy = f32(b, 2), sell = f32(b, 3), buyAt = f32(b, 4), sellAt = f32(b, 5), buyN = u32(b, 6), sellN = u32(b, 7);
   const sizes = Array.from({ length: 16 }, (_, k) => f32(b, 8 + k)), seen = new Uint8Array(60);
   let i = 0;
@@ -94,7 +104,7 @@ export function addTotals(bars: OlderBars, b: ChartBlock, unit: number, nameOf: 
       for (let m = u; m < u + unit && !held; m++) held = bit(masks, k, m);
       if (!held) continue;
       const at = i++, t = b.hour + u * MINUTE;
-      if (id === undefined || t < from || t >= to) continue;
+      if (id === undefined || t < from || t >= to || (include && !include(id, t))) continue;
       const bar = barAt(bars, Math.floor(t / tfMs) * tfMs);
       bar.buy += buy[at]!; bar.sell += sell[at]!; bar.buyN += buyN[at]!; bar.sellN += sellN[at]!;
       if (buyAt[at]! > 0) bar.buyCoin += buy[at]! / buyAt[at]!;
@@ -103,11 +113,21 @@ export function addTotals(bars: OlderBars, b: ChartBlock, unit: number, nameOf: 
       for (let m = u; m < u + unit; m++) if (bit(masks, k, m)) { seen[m] = 1; if (!bit(withStats, k, m)) bar.complete = false; }
     }
   }
-  for (let m = 0; m < 60; m++) if (seen[m]) { const t = b.hour + m * MINUTE; barAt(bars, Math.floor(t / tfMs) * tfMs).minutes++; }
+  for (let m = 0; m < 60; m++) if (seen[m]) { const t = b.hour + m * MINUTE; if (!countMinute || countMinute(t)) barAt(bars, Math.floor(t / tfMs) * tfMs).minutes++; }
 }
 
 /** Adds an hour's price rows over [from, to) to bars of `tfMs`, on rows of `step`: a file's row is shared out by how much of each it covers. */
-export function addRows(bars: OlderBars, b: ChartBlock, unit: number, nameOf: NameOf, from: number, to: number, tfMs: number, step: number): void {
+export function addRows(
+  bars: OlderBars,
+  b: ChartBlock,
+  unit: number,
+  nameOf: NameOf,
+  from: number,
+  to: number,
+  tfMs: number,
+  step: number,
+  include?: (id: string, t: number) => boolean,
+): void {
   const height = f64(b, 0)[0]!, masks = u32(b, 1), counts = new Uint16Array(b.columns[2]!), bins = new Int32Array(b.columns[3]!), buy = f32(b, 4), sell = f32(b, 5);
   const size = height / step;
   let c = 0, i = 0;
@@ -116,7 +136,7 @@ export function addRows(bars: OlderBars, b: ChartBlock, unit: number, nameOf: Na
     for (let u = 0; u < 60 / unit; u++) {
       if (!bit(masks, k, u)) continue;
       const n = counts[c++]!, t = b.hour + u * unit * MINUTE;
-      if (id === undefined || t < from || t >= to) { i += n; continue; }
+      if (id === undefined || t < from || t >= to || (include && !include(id, t))) { i += n; continue; }
       const rows = barAt(bars, Math.floor(t / tfMs) * tfMs).rows;
       for (let bin = 0, end = i + n; i < end; i++) {
         bin += bins[i]!;

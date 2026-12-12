@@ -6,7 +6,7 @@
  */
 import type { ColumnsFrame } from '../../shared/columns.ts';
 import { buffersOf, type ArchiveIn, type ArchiveOut } from './archive-protocol.ts';
-import { ArchiveColumns, type ArchiveChange, type HeldWindow } from './archive-source.ts';
+import { ArchiveColumns, type ArchiveChange, type HeldWindow, type TileFetch } from './archive-source.ts';
 import type { TilesInfo } from './tiles.ts';
 
 const MINUTE = 60_000;
@@ -29,19 +29,19 @@ export class ArchiveClient {
   /** Said when files have come that answers could now use (`ArchiveColumns.onChange`). */
   onChange: ((change: ArchiveChange) => void) | null = null;
 
-  constructor(private readonly base: string, private readonly spawn: () => ArchiveWorker | null = spawnWorker) {}
+  constructor(private readonly base: string, private readonly spawn: () => ArchiveWorker | null = spawnWorker, private readonly fetchTile?: TileFetch) {}
 
-  /** The service's `tiles` section, or null when it has none. */
-  setInfo(info: TilesInfo | null): void {
+  /** The service's `tiles` section, or null when it has none. `silent`: skip emitting the whole-view `onChange(null)` invalidation. */
+  setInfo(info: TilesInfo | null, silent = false): void {
     this.#info = info;
-    if (this.#here) { this.#here.setInfo(info); return; }
-    if (this.#worker) { this.#post({ type: 'info', info }); return; }
+    if (this.#here) { this.#here.setInfo(info, silent); return; }
+    if (this.#worker) { this.#post({ type: 'info', info, ...(silent ? { silent: true } : {}) }); return; }
     if (!info || this.#failed || !this.base) return;
     const worker = this.spawn();
     if (!worker) {
-      this.#here = new ArchiveColumns(this.base);
+      this.#here = new ArchiveColumns(this.base, this.fetchTile);
       this.#here.onChange = change => this.onChange?.(change);
-      this.#here.setInfo(info);
+      this.#here.setInfo(info, silent);
       this.#sayView();
       return;
     }
@@ -61,7 +61,7 @@ export class ArchiveClient {
       this.#waiting.clear();
       for (const call of calls) call.reject(new Error(event.message || 'archive'));
     };
-    this.#post({ type: 'init', base: this.base, info });
+    this.#post({ type: 'init', base: this.base, info, ...(silent ? { silent: true } : {}) });
     this.#sayView();
   }
 
@@ -85,14 +85,15 @@ export class ArchiveClient {
   }
 
   /** The engine's answer with the windows before its data filled from the archive (`ArchiveColumns.extend`). The frame is handed over: use the one that comes back. */
-  async extend(frame: ColumnsFrame, from: number, to: number, stepMs: number, grids?: Readonly<Record<string, number>>): Promise<ColumnsFrame> {
-    if (this.#here) return this.#here.extend(frame, from, to, stepMs, grids);
+  async extend(frame: ColumnsFrame, from: number, to: number, stepMs: number, grids?: Readonly<Record<string, number>>, gapsOnly = false, cacheOnly = false, onlyIds?: readonly string[]): Promise<ColumnsFrame> {
+    if (this.#here) return this.#here.extend(frame, from, to, stepMs, grids, gapsOnly, cacheOnly, onlyIds);
     // A step the archive does not keep, or a question wholly after it, is the engine's alone.
-    if (!this.#worker || !this.#info || !this.#info.levels.includes(stepMs / MINUTE) || to <= this.#info.first) return frame;
+    const supported = this.#info ? (this.#info.levels.includes(stepMs / MINUTE) || (gapsOnly && stepMs === MINUTE && this.#info.levels.includes(2))) : false;
+    if (!this.#worker || !this.#info || !supported || to <= this.#info.first) return frame;
     const id = ++this.#next;
     return new Promise((resolve, reject) => {
       this.#waiting.set(id, { resolve, reject });
-      this.#post({ type: 'extend', id, frame, from, to, stepMs, ...(grids ? { grids } : {}) }, buffersOf(frame));
+      this.#post({ type: 'extend', id, frame, from, to, stepMs, ...(grids ? { grids } : {}), ...(gapsOnly ? { gapsOnly: true } : {}), ...(cacheOnly ? { cacheOnly: true } : {}), ...(onlyIds ? { onlyIds: [...onlyIds] } : {}) }, buffersOf(frame));
     });
   }
 
