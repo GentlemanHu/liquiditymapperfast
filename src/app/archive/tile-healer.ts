@@ -87,6 +87,89 @@ export function findArchivedColumnGaps(
   return merged;
 }
 
+/**
+ * Updates remembered gap spans for `stepMs` strictly inside `[lo, hi)` for `queriedIds`, leaving gaps outside `[lo, hi)`
+ * (or belonging to other instruments) intact. Prevents narrow tail refreshes from wiping wider in-flight gap spans.
+ */
+export function updateGapSpans(
+  existing: readonly GapSpan[],
+  queriedIds: readonly string[],
+  lo: number,
+  hi: number,
+  found: readonly GapSpan[],
+): GapSpan[] {
+  if (!(hi > lo)) return existing.map(g => ({ from: g.from, to: g.to, ids: [...g.ids] }));
+  const qSet = new Set(queriedIds);
+  const raw: GapSpan[] = [];
+  for (const g of existing) {
+    if (g.to <= lo || g.from >= hi) {
+      raw.push({ from: g.from, to: g.to, ids: [...g.ids] });
+      continue;
+    }
+    if (g.from < lo) raw.push({ from: g.from, to: lo, ids: [...g.ids] });
+    const restIds = g.ids.filter(id => !qSet.has(id));
+    if (restIds.length) raw.push({ from: Math.max(g.from, lo), to: Math.min(g.to, hi), ids: restIds });
+    if (g.to > hi) raw.push({ from: hi, to: g.to, ids: [...g.ids] });
+  }
+  for (const f of found) raw.push({ from: f.from, to: f.to, ids: [...f.ids] });
+  if (!raw.length) return [];
+  raw.sort((a, b) => a.from - b.from || a.to - b.to);
+  const merged: GapSpan[] = [];
+  for (const r of raw) {
+    const last = merged[merged.length - 1];
+    if (last && (r.from < last.to || (r.from === last.to && sameIds(last.ids, r.ids)))) {
+      last.to = Math.max(last.to, r.to);
+      for (const id of r.ids) if (!last.ids.includes(id)) last.ids.push(id);
+    } else {
+      merged.push(r);
+    }
+  }
+  return merged;
+}
+
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (const id of a) if (!b.includes(id)) return false;
+  return true;
+}
+
+/**
+ * Removes only the timestamps actually delivered by `instruments` inside `[from, ceiling)` from `spans`,
+ * keeping any still-downloading middle pack spans intact while preventing infinite `head.bin` polling once a pack lands.
+ */
+function trimDeliveredGaps(
+  spans: readonly GapSpan[],
+  instruments: readonly ColumnSet[],
+  from: number,
+  ceiling: number,
+  stepMs: number,
+): GapSpan[] {
+  const delivered = new Set<number>();
+  for (const s of instruments) for (const t of s.times) delivered.add(t);
+  if (!delivered.size) return spans.map(g => ({ from: g.from, to: g.to, ids: [...g.ids] }));
+  const next: GapSpan[] = [];
+  for (const g of spans) {
+    if (g.to <= from || g.from >= ceiling) {
+      next.push({ from: g.from, to: g.to, ids: [...g.ids] });
+      continue;
+    }
+    if (g.from < from) next.push({ from: g.from, to: from, ids: [...g.ids] });
+    const lo = Math.max(g.from, from), hi = Math.min(g.to, ceiling);
+    let runStart = -1;
+    for (let t = lo; t < hi; t += stepMs) {
+      if (!delivered.has(t)) {
+        if (runStart < 0) runStart = t;
+      } else if (runStart >= 0) {
+        next.push({ from: runStart, to: t, ids: [...g.ids] });
+        runStart = -1;
+      }
+    }
+    if (runStart >= 0) next.push({ from: runStart, to: hi, ids: [...g.ids] });
+    if (g.to > ceiling) next.push({ from: ceiling, to: g.to, ids: [...g.ids] });
+  }
+  return next;
+}
+
 export class TileGapHealer {
   readonly #ownColumns: DataSource['columns'];
   readonly #archive: ArchiveClient;
@@ -147,20 +230,30 @@ export class TileGapHealer {
     }
   }
 
+  #setOpenGaps(stepMs: number, next: GapSpan[]): void {
+    if (next.length) this.#openGaps.set(stepMs, next);
+    else this.#openGaps.delete(stepMs);
+    this.#syncArchiveView(this.#viewStepMs || stepMs);
+  }
+
   async #columns(ids: string[], from: number, to: number, stepMs: number, close = false, early = false): Promise<ColumnsFrame> {
     const frame = await this.#ownColumns(ids, from, to, stepMs, close, early);
     if (close || this.#disabled) return frame;
     const archIds = ids.filter(id => ARCHIVED_SET.has(id));
     if (!archIds.length) return frame;
     const now = this.#now(), safeCeiling = Math.floor((now - 2 * MINUTE) / stepMs) * stepMs;
+    const scanLo = Math.ceil(from / stepMs) * stepMs, scanHi = Math.min(to, safeCeiling);
     const gaps = findArchivedColumnGaps(frame, archIds, from, to, stepMs, safeCeiling);
     if (!gaps.length) {
-      if (this.#openGaps.delete(stepMs)) this.#syncArchiveView(this.#viewStepMs || stepMs);
+      const prev = this.#openGaps.get(stepMs);
+      if (prev?.length && scanHi > scanLo) {
+        this.#setOpenGaps(stepMs, updateGapSpans(prev, archIds, scanLo, scanHi, []));
+      }
       return frame;
     }
 
-    this.#openGaps.set(stepMs, gaps);
-    this.#syncArchiveView(stepMs);
+    const updated = updateGapSpans(this.#openGaps.get(stepMs) ?? [], archIds, scanLo, scanHi, gaps);
+    this.#setOpenGaps(stepMs, updated);
 
     // Lazy `latest.json` load: only fetched once a real column gap is seen (or refreshed when an unhealed gap lies past `through`).
     if (!this.#info) {
@@ -173,23 +266,18 @@ export class TileGapHealer {
       void this.#refreshInfo();
     }
 
-    // Pass ONLY archived books into the archive worker so empty local-only books (MEXC, Aster, ...) can never fan out tile fetches!
-    const localOnly: ColumnSet[] = [];
-    const archSets: ColumnSet[] = [];
-    const presentArch = new Set<string>();
-    for (const s of frame.instruments) {
-      if (ARCHIVED_SET.has(s.id)) { archSets.push(s); presentArch.add(s.id); }
-      else localOnly.push(s);
-    }
-    const addedPlaceholders = archIds.filter(id => !presentArch.has(id));
-    const archInput: ColumnsFrame = {
-      from: frame.from, to: frame.to, stepMs: frame.stepMs,
-      instruments: [...archSets, ...addedPlaceholders.map(id => emptySet(id))],
-    };
+    // Keep ALL instruments of `frame` together on transfer: `/api/v2/columns` decodes each batch zero-copy onto one shared `ArrayBuffer`,
+    // so splitting out `localOnly` books before transferring to `archive.worker` would detach their backing buffer! Passing `onlyIds: archIds`
+    // ensures `ArchiveColumns.#extendGaps` heals only archived books while passing `localOnly` books straight through untouched.
+    const originalIds = new Set(frame.instruments.map(s => s.id));
+    const addedPlaceholders = archIds.filter(id => !originalIds.has(id));
+    const input: ColumnsFrame = addedPlaceholders.length
+      ? { ...frame, instruments: [...frame.instruments, ...addedPlaceholders.map(id => emptySet(id))] }
+      : frame;
 
     let extended: ColumnsFrame;
     try {
-      extended = await this.#archive.extend(archInput, from, to, stepMs, undefined, true, false);
+      extended = await this.#archive.extend(input, from, to, stepMs, undefined, true, false, archIds);
     } catch {
       // Worker failed after buffers were transferred: disable tile healing and re-read local server columns cleanly.
       this.#disabled = true;
@@ -197,13 +285,12 @@ export class TileGapHealer {
       return this.#ownColumns(ids, from, to, stepMs, close, early);
     }
 
-    const finalArch = extended.instruments.filter(s => presentArch.has(s.id) || s.times.length > 0);
-    const combined: ColumnsFrame = { ...frame, instruments: [...finalArch, ...localOnly] };
-    // Keep only still-unresolved gaps so healed gaps stop pinning/polling packs.
+    const combined: ColumnsFrame = addedPlaceholders.length
+      ? { ...extended, instruments: extended.instruments.filter(s => originalIds.has(s.id) || s.times.length > 0) }
+      : extended;
+    // Keep only still-unresolved gaps inside `[scanLo, scanHi)` while preserving gaps outside it (e.g. earlier view windows).
     const remaining = findArchivedColumnGaps(combined, archIds, from, to, stepMs, safeCeiling);
-    if (remaining.length) this.#openGaps.set(stepMs, remaining);
-    else this.#openGaps.delete(stepMs);
-    this.#syncArchiveView(stepMs);
+    this.#setOpenGaps(stepMs, updateGapSpans(this.#openGaps.get(stepMs) ?? [], archIds, scanLo, scanHi, remaining));
     return combined;
   }
 
@@ -233,7 +320,7 @@ export class TileGapHealer {
       const skeleton: ColumnsFrame = { from: p.from, to: p.to, stepMs, instruments: p.ids.map(id => emptySet(id, grids?.[id] ?? 0)) };
       let filled: ColumnsFrame;
       try {
-        filled = await this.#archive.extend(skeleton, p.from, p.to, stepMs, grids, true, true);
+        filled = await this.#archive.extend(skeleton, p.from, p.to, stepMs, grids, true, true, p.ids);
       } catch {
         this.#disabled = true; this.#openGaps.clear(); return empty;
       }
@@ -247,18 +334,12 @@ export class TileGapHealer {
     const instruments: ColumnSet[] = [];
     for (const list of byId.values()) instruments.push(list.length === 1 ? list[0]! : joinDisjointSets(list));
 
-    // Trim any resolved portion of `#openGaps` covered by the returned tiles so head polling stops once healed.
+    // Trim ONLY the timestamps actually delivered by `instruments` so any still-downloading middle pack stays tracked until it lands.
     if (instruments.length) {
-      const coveredEnd = Math.min(to, Math.floor(this.#info.through / (stepMs === MINUTE ? 2 * MINUTE : stepMs)) * (stepMs === MINUTE ? 2 * MINUTE : stepMs));
-      const nextSpans: GapSpan[] = [];
-      for (const g of spans) {
-        if (g.to <= from || g.from >= coveredEnd) { nextSpans.push(g); continue; }
-        if (g.from < from) nextSpans.push({ from: g.from, to: from, ids: g.ids });
-        if (g.to > coveredEnd) nextSpans.push({ from: coveredEnd, to: g.to, ids: g.ids });
-      }
-      if (nextSpans.length) this.#openGaps.set(stepMs, nextSpans);
-      else this.#openGaps.delete(stepMs);
-      this.#syncArchiveView(this.#viewStepMs || stepMs);
+      const tileStepMs = stepMs === MINUTE ? 2 * MINUTE : stepMs;
+      const coveredEnd = Math.min(to, Math.floor(this.#info.through / tileStepMs) * tileStepMs);
+      const current = this.#openGaps.get(stepMs) ?? [];
+      this.#setOpenGaps(stepMs, trimDeliveredGaps(current, instruments, from, coveredEnd, stepMs));
     }
 
     return { from, to, stepMs, instruments, fillOnly: true };
@@ -271,7 +352,7 @@ export class TileGapHealer {
       this.#syncArchiveView(stepMs);
       for (const g of spans) {
         const skeleton: ColumnsFrame = { from: g.from, to: g.to, stepMs, instruments: g.ids.map(id => emptySet(id)) };
-        void this.#archive.extend(skeleton, g.from, g.to, stepMs, undefined, true, false).catch(() => { this.#disabled = true; this.#openGaps.clear(); });
+        void this.#archive.extend(skeleton, g.from, g.to, stepMs, undefined, true, false, g.ids).catch(() => { this.#disabled = true; this.#openGaps.clear(); });
       }
     }
   }

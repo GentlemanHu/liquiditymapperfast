@@ -134,10 +134,10 @@ export class ArchiveColumns {
    * absent from each book's existing columns (never overwriting local columns, zero tile fetches when no gaps exist, and synthesizing 1m
    * gap columns from 2m tiles when zoomed to 1m).
    */
-  extend(frame: ColumnsFrame, from: number, to: number, stepMs: number, grids?: Readonly<Record<string, number>>, gapsOnly = false, cacheOnly = false): ColumnsFrame {
+  extend(frame: ColumnsFrame, from: number, to: number, stepMs: number, grids?: Readonly<Record<string, number>>, gapsOnly = false, cacheOnly = false, onlyIds?: readonly string[]): ColumnsFrame {
     const info = this.#info;
     if (!info || !this.base) return frame;
-    if (gapsOnly) return this.#extendGaps(frame, from, to, stepMs, info, grids, cacheOnly);
+    if (gapsOnly) return this.#extendGaps(frame, from, to, stepMs, info, grids, cacheOnly, onlyIds);
     const level = this.#level(stepMs);
     if (!level) return frame;
     // E per book (see the module's note).
@@ -160,8 +160,8 @@ export class ArchiveColumns {
     return { ...frame, instruments, ...(this.#coming(level) ? { partial: true } : {}) };
   }
 
-  /** Local-server gap-healing: fills only missing aligned closed timestamps from tiles, fetching only packs with gaps (or reading cache only). */
-  #extendGaps(frame: ColumnsFrame, from: number, to: number, stepMs: number, info: TilesInfo, grids?: Readonly<Record<string, number>>, cacheOnly = false): ColumnsFrame {
+  /** Local-server gap-healing: fills only missing aligned closed timestamps from tiles for `onlyIds` (or all if omitted), preserving other sets untouched. */
+  #extendGaps(frame: ColumnsFrame, from: number, to: number, stepMs: number, info: TilesInfo, grids?: Readonly<Record<string, number>>, cacheOnly = false, onlyIds?: readonly string[]): ColumnsFrame {
     const synth1m = stepMs === MINUTE && info.levels.includes(2);
     const tileStepMs = synth1m ? 2 * MINUTE : stepMs, level = this.#level(tileStepMs);
     if (!level || !frame.instruments.length) return frame;
@@ -170,8 +170,10 @@ export class ArchiveColumns {
     // Align `lo` strictly onto the `stepMs` grid even when `info.first` is not a multiple of `stepMs`.
     const lo = Math.ceil(Math.max(from, info.first) / stepMs) * stepMs, hi = Math.min(to, closedEnd);
     if (!(hi > lo)) return frame;
-    const len = packMs(level, info.packSpan), existing: Set<number>[] = [], needed = new Set<number>();
+    const allowed = onlyIds ? new Set(onlyIds) : null;
+    const len = packMs(level, info.packSpan), existing: (Set<number> | null)[] = [], needed = new Set<number>();
     for (const set of frame.instruments) {
+      if (allowed && !allowed.has(set.id)) { existing.push(null); continue; }
       const have = new Set<number>(set.times);
       existing.push(have);
       for (let t = lo; t < hi && t + stepMs <= closedEnd; t += stepMs) {
@@ -185,7 +187,8 @@ export class ArchiveColumns {
     if (!files.length) return frame;
     let changed = false;
     const instruments = frame.instruments.map((set, idx) => {
-      const have = existing[idx]!;
+      const have = existing[idx];
+      if (!have) return set;
       let archived: TileColumn[];
       if (!synth1m) {
         archived = this.#columnsOf(files, set.id, from, to, stepMs, closedEnd).filter(c => !c.open && !have.has(c.t));

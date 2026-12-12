@@ -6,10 +6,13 @@ import type { Liquidation } from '../src/shared/liquidations.ts';
 import type { Print } from '../src/shared/prints.ts';
 import type { ColumnSet, ColumnsFrame } from '../src/shared/columns.ts';
 import { LT_LENGTH } from '../src/shared/lt-sample.ts';
+import { decodeColumns, encodeColumns } from '../src/shared/wire.ts';
 import { ChartHistory } from '../src/app/archive/chart-history.ts';
 import { mergeLiquidations } from '../src/app/archive/gap-plan.ts';
-import { ArchiveColumns } from '../src/app/archive/archive-source.ts';
-import { TileGapHealer } from '../src/app/archive/tile-healer.ts';
+import type { ArchiveWorker } from '../src/app/archive/archive-client.ts';
+import { buffersOf, type ArchiveIn, type ArchiveOut } from '../src/app/archive/archive-protocol.ts';
+import { ArchiveColumns, type TileFetch } from '../src/app/archive/archive-source.ts';
+import { TileGapHealer, updateGapSpans } from '../src/app/archive/tile-healer.ts';
 import { packMs, packStartOf } from '../src/app/archive/tiles.ts';
 import { RecordedColumns, toStore, withMissing } from '../src/app/worker/column-store.ts';
 import { Hub } from '../src/app/hub.ts';
@@ -830,4 +833,138 @@ test('review regressions: disabled alias does not trigger hourly reload, one-to-
   await srvNoTiles.columns([PERP], t0, OPEN, 2 * MINUTE);
   await tick(20);
   assert.equal(latestHits, 1, 'latest.json without tiles backs off instead of hammering every call');
+});
+
+test('TileGapHealer regressions: zero-copy shared ArrayBuffer never detaches localOnly books, tail refresh preserves open gaps, and multi-pack partial arrival keeps slow middle pack', async () => {
+  const packSpan = 256, level = 2, pLen = packMs(level, packSpan);
+  const p2Start = packStartOf(OPEN - 4 * HOUR, level, packSpan);
+  const p1Start = p2Start - pLen;
+  const p3Start = p2Start + pLen;
+  const through = p3Start + 6 * MINUTE;
+  const now = through + 20 * MINUTE;
+
+  const makePack = (packStart: number, cols: number[], head = false): ArrayBuffer => encodeTile({
+    level, packStart, windows: Math.round(pLen / (2 * MINUTE)), head, through,
+    books: [[PERP, cols.map(t => ({ index: Math.round((t - packStart) / (2 * MINUTE)), n: 24, step: 10, bins: [9000], bid: [2000], ask: [2000] }))]],
+  });
+  const p1Col = p1Start + 2 * MINUTE;
+  const p2Col = p2Start + 2 * MINUTE;
+  const p3Col = p3Start + 2 * MINUTE;
+  const packs = new Map<string, ArrayBuffer>([
+    [`https://h/v1/btc/t/2/${String(p1Start).padStart(13, '0')}.bin`, makePack(p1Start, [p1Col])],
+    [`https://h/v1/btc/t/2/${String(p2Start).padStart(13, '0')}.bin`, makePack(p2Start, [p2Col])],
+    [`https://h/v1/btc/t/2/head.bin`, makePack(p3Start, [p3Col], true)],
+  ]);
+
+  // 1. Real structuredClone({ transfer }) mock ArchiveWorker: verifies mixed archived + localOnly wire chunks NEVER detach localOnly buffers!
+  let releasePack2!: () => void;
+  const pack2Gate = new Promise<void>(resolve => { releasePack2 = resolve; });
+  const fetchedTiles: string[] = [];
+  const workerFetch: TileFetch = async url => {
+    fetchedTiles.push(url);
+    if (url.includes(String(p2Start).padStart(13, '0'))) await pack2Gate;
+    const buf = packs.get(url);
+    return buf ? { ok: true, status: 200, arrayBuffer: async () => buf.slice(0) } : { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
+  };
+  const spawnTransferringWorker = (): ArchiveWorker => {
+    let arch: ArchiveColumns | null = null;
+    const worker: ArchiveWorker = {
+      onmessage: null,
+      onerror: null,
+      postMessage(rawMsg: ArchiveIn, transfer?: Transferable[]) {
+        // Detaches every transferred ArrayBuffer on the caller side, matching Chrome's real Worker.postMessage!
+        const msg = structuredClone(rawMsg, { transfer: (transfer ?? []) as ArrayBuffer[] });
+        queueMicrotask(() => {
+          if (msg.type === 'init') {
+            arch = new ArchiveColumns(msg.base, workerFetch, () => now);
+            arch.onChange = change => worker.onmessage?.({ data: { type: 'change', change } } as MessageEvent<ArchiveOut>);
+            arch.setInfo(msg.info, msg.silent === true);
+          } else if (msg.type === 'info') {
+            arch?.setInfo(msg.info, msg.silent === true);
+          } else if (msg.type === 'view') {
+            arch?.view(msg.stepMs, msg.windows);
+          } else {
+            try {
+              const frame = arch ? arch.extend(msg.frame, msg.from, msg.to, msg.stepMs, msg.grids, msg.gapsOnly === true, msg.cacheOnly === true, msg.onlyIds) : msg.frame;
+              const out = structuredClone({ type: 'extended', id: msg.id, frame } as ArchiveOut, { transfer: buffersOf(frame) });
+              worker.onmessage?.({ data: out } as MessageEvent<ArchiveOut>);
+            } catch (error) {
+              worker.onmessage?.({ data: { type: 'failed', id: msg.id, error: error instanceof Error ? error.message : String(error) } } as MessageEvent<ArchiveOut>);
+            }
+          }
+        });
+      },
+    };
+    return worker;
+  };
+
+  // Encode a real zero-copy wire frame mixing archived PERP (with gap at p1Col/p2Col/p3Col) and local-only MEXC on ONE shared ArrayBuffer!
+  const makeWireFrame = (qFrom: number, qTo: number, stepMs: number, perpTimes: number[], mexcTimes: number[]): ColumnsFrame => {
+    const wire = encodeColumns([
+      { instrumentId: PERP, step: 10, columns: perpTimes.map(t => ({ t, n: 24, bins: Int32Array.of(9000), bid: Float32Array.of(50), ask: Float32Array.of(50) })) },
+      { instrumentId: MEXC, step: 10, columns: mexcTimes.map(t => ({ t, n: 24, bins: Int32Array.of(9000), bid: Float32Array.of(77), ask: Float32Array.of(88) })) },
+    ], qFrom, qTo, stepMs);
+    return decodeColumns(wire.buffer.slice(wire.byteOffset, wire.byteOffset + wire.byteLength));
+  };
+
+  const viewFrom = p1Col, viewTo = p3Col + 4 * MINUTE;
+  const tailFrom = p3Col + 2 * MINUTE, tailTo = p3Col + 6 * MINUTE;
+  const srv = {
+    kind: 'server' as const,
+    columns: async (_ids: string[], qFrom: number, qTo: number, stepMs: number): Promise<ColumnsFrame> => {
+      if (qFrom >= tailFrom) {
+        // Healthy 30s live tail refresh: no gaps inside [tailFrom, tailTo)!
+        const times: number[] = [];
+        for (let t = qFrom; t < qTo; t += stepMs) times.push(t);
+        return makeWireFrame(qFrom, qTo, stepMs, times, times);
+      }
+      // Whole-window frame missing p1Col, p2Col, p3Col (and MEXC empty to verify local-only never fans out fetches!)
+      return makeWireFrame(qFrom, qTo, stepMs, [p3Col + 2 * MINUTE], [p3Col + 2 * MINUTE]);
+    },
+  } as unknown as DataSource;
+
+  new TileGapHealer(srv, {
+    base: 'https://h/v1/btc', now: () => now, spawn: spawnTransferringWorker,
+    fetch: async () => Response.json({ tiles: { v: 1, levels: [2], packSpan, through, first: p1Start - DAY } }),
+  });
+
+  const arrivals: { level: number; from: number; to: number }[] = [];
+  srv.setArchiveListener!(c => { if (c) arrivals.push(c); });
+
+  // First whole-window load triggers lazy latest.json -> warms packs (p1 & head arrive quickly; p2 is held behind pack2Gate).
+  await srv.columns([PERP, MEXC], viewFrom, viewTo, 2 * MINUTE);
+  await tick(300);
+
+  // 2. Narrow live tail refresh arrives while p2 is still downloading -> MUST NOT wipe open gaps or detach MEXC!
+  const tailRes = await srv.columns([PERP, MEXC], tailFrom, tailTo, 2 * MINUTE);
+  assert.doesNotThrow(() => structuredClone(tailRes, { transfer: buffersOf(tailRes) }), 'tail frame buffers stay attached');
+
+  // 3. Coalesced arrival of Pack 1 + head.bin (before Pack 2 finishes!) heals p1Col & p3Col AND keeps p2Col tracked!
+  assert.ok(arrivals.length >= 1, 'Pack 1 + head.bin triggered arrival');
+  const firstBatch = await srv.archiveRange!([PERP, MEXC], viewFrom, viewTo, 2 * MINUTE, { [PERP]: 10 });
+  const firstPerp = firstBatch.instruments.find(s => s.id === PERP)!;
+  assert.ok(firstPerp.times.includes(p1Col) && firstPerp.times.includes(p3Col), 'Pack 1 and head.bin healed');
+  assert.ok(!firstPerp.times.includes(p2Col), 'Pack 2 still downloading');
+
+  // 4. Second whole-window load WITH info already set (mixed archived + localOnly on one shared wire ArrayBuffer!):
+  // MUST NOT detach MEXC's shared ArrayBuffer when transferring to archive.worker!
+  const secondWhole = await srv.columns([PERP, MEXC], viewFrom, viewTo, 2 * MINUTE);
+  const mexcSet = secondWhole.instruments.find(s => s.id === MEXC)!;
+  assert.equal(mexcSet.bid.byteLength, 4, 'localOnly MEXC buffer was NOT detached');
+  assert.equal(mexcSet.bid[0], 77, 'localOnly MEXC data preserved intact');
+  // Simulate Hub.#postColumns transferring the combined frame to raster.worker!
+  assert.doesNotThrow(() => structuredClone(secondWhole, { transfer: buffersOf(secondWhole) }), 'Hub.#postColumns transfer succeeds with zero DataCloneError');
+
+  // 5. Release slow middle Pack 2 -> MUST still emit arrival and heal p2Col (was NOT trimmed away by Pack 1 + head bounding box)!
+  const beforeP2 = arrivals.length;
+  releasePack2();
+  await tick(300);
+  assert.ok(arrivals.length > beforeP2, 'slow middle Pack 2 still emitted arrival after Pack 1 + head trimmed only delivered timestamps');
+  const secondBatch = await srv.archiveRange!([PERP, MEXC], p2Start, p2Start + pLen, 2 * MINUTE, { [PERP]: 10 });
+  const secondPerp = secondBatch.instruments.find(s => s.id === PERP)!;
+  assert.ok(secondPerp.times.includes(p2Col), 'slow middle Pack 2 healed on arrival');
+
+  // Pure unit check on updateGapSpans: narrow clean query inside [100, 120) preserves gap [20, 60).
+  const kept = updateGapSpans([{ from: 20, to: 60, ids: [PERP] }], [PERP], 100, 120, []);
+  assert.deepEqual(kept, [{ from: 20, to: 60, ids: [PERP] }]);
 });

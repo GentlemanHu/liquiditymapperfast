@@ -15,7 +15,7 @@ scope.onmessage = event => {
   else if (message.type === 'view') archive?.view(message.stepMs, message.windows);
   else {
     try {
-      const frame = archive ? archive.extend(message.frame, message.from, message.to, message.stepMs, message.grids, message.gapsOnly === true, message.cacheOnly === true) : message.frame;
+      const frame = archive ? archive.extend(message.frame, message.from, message.to, message.stepMs, message.grids, message.gapsOnly === true, message.cacheOnly === true, message.onlyIds) : message.frame;
       scope.postMessage({ type: 'extended', id: message.id, frame }, buffersOf(frame));
     } catch (error) { scope.postMessage({ type: 'failed', id: message.id, error: error instanceof Error ? error.message : String(error) }); }
   }

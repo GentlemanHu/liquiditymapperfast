@@ -85,15 +85,15 @@ export class ArchiveClient {
   }
 
   /** The engine's answer with the windows before its data filled from the archive (`ArchiveColumns.extend`). The frame is handed over: use the one that comes back. */
-  async extend(frame: ColumnsFrame, from: number, to: number, stepMs: number, grids?: Readonly<Record<string, number>>, gapsOnly = false, cacheOnly = false): Promise<ColumnsFrame> {
-    if (this.#here) return this.#here.extend(frame, from, to, stepMs, grids, gapsOnly, cacheOnly);
+  async extend(frame: ColumnsFrame, from: number, to: number, stepMs: number, grids?: Readonly<Record<string, number>>, gapsOnly = false, cacheOnly = false, onlyIds?: readonly string[]): Promise<ColumnsFrame> {
+    if (this.#here) return this.#here.extend(frame, from, to, stepMs, grids, gapsOnly, cacheOnly, onlyIds);
     // A step the archive does not keep, or a question wholly after it, is the engine's alone.
     const supported = this.#info ? (this.#info.levels.includes(stepMs / MINUTE) || (gapsOnly && stepMs === MINUTE && this.#info.levels.includes(2))) : false;
     if (!this.#worker || !this.#info || !supported || to <= this.#info.first) return frame;
     const id = ++this.#next;
     return new Promise((resolve, reject) => {
       this.#waiting.set(id, { resolve, reject });
-      this.#post({ type: 'extend', id, frame, from, to, stepMs, ...(grids ? { grids } : {}), ...(gapsOnly ? { gapsOnly: true } : {}), ...(cacheOnly ? { cacheOnly: true } : {}) }, buffersOf(frame));
+      this.#post({ type: 'extend', id, frame, from, to, stepMs, ...(grids ? { grids } : {}), ...(gapsOnly ? { gapsOnly: true } : {}), ...(cacheOnly ? { cacheOnly: true } : {}), ...(onlyIds ? { onlyIds: [...onlyIds] } : {}) }, buffersOf(frame));
     });
   }
 
