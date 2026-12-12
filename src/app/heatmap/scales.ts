@@ -112,11 +112,35 @@ export function mergeScores(a: Float32Array, b: Float32Array, out = new Float32A
   return out;
 }
 
-export interface WallsGap { sv: ArrayLike<number>; sd: ArrayLike<number>; n: number }
+/** The widened band's samples: dollars, distance from the price, the raster cell each stands for (its row is past the raster), and the draws taken. */
+export interface WallsGap { sv: ArrayLike<number>; sd: ArrayLike<number>; sx: ArrayLike<number>; sy: ArrayLike<number>; n: number }
 export interface WallsInfo { m: number; Hfar: number }
 export interface WallsResult { s: Float32Array; info: WallsInfo | null }
-/** The part of the raster on screen, in cells (`x0 <= x < x1`, `y0 <= y < y1`): the view without the raster's margin. */
+/** What sets the orange level, in cells of the raster (`x0 <= x < x1`, `y0 <= y < y1`); its rows may run past the raster, into the widened band. */
 export interface WallsBox { x0: number; x1: number; y0: number; y1: number }
+interface Span { t0: number; t1: number; p0: number; p1: number }
+
+/** The price stretch the orange level is always measured over, each way from the view's middle. */
+const REACH = 0.07;
+/** The most of the far samples one price level may stand for: a third of the default share, whatever the slider says, so it takes three to fill it. */
+const LEVEL_PART = HEAT_LIT.default / 100 / 3;
+/** How far one price level reaches each way: this part of the price, or what the blur spreads a row over where that is more. */
+const LEVEL_REACH = 0.001, LEVEL_BLURS = 2;
+
+/**
+ * What sets the orange level: the time on screen, over the prices on screen or `REACH` each way from the raster's middle where that is wider.
+ * One unbroken stretch: with the raster's margin left out between the screen and the widened band, a large row stopped counting as it left the
+ * screen and counted again further out, and the level jumped two to three times within one zoom (measured, Research_Findings.md).
+ */
+export function wallsBox(view: Span | undefined, raster: Span & { w: number; h: number }): WallsBox | null {
+  const pxMs = raster.w > 0 ? (raster.t1 - raster.t0) / raster.w : 0, rowP = raster.h > 0 ? (raster.p1 - raster.p0) / raster.h : 0;
+  if (!view || !(pxMs > 0) || !(rowP > 0) || !(view.t1 > view.t0) || !(view.p1 > view.p0)) return null;
+  const c = (raster.p0 + raster.p1) / 2;
+  return {
+    x0: Math.floor((view.t0 - raster.t0) / pxMs), x1: Math.ceil((view.t1 - raster.t0) / pxMs),
+    y0: Math.floor((Math.min(view.p0, c * (1 - REACH)) - raster.p0) / rowP), y1: Math.ceil((Math.max(view.p1, c * (1 + REACH)) - raster.p0) / rowP),
+  };
+}
 
 const D0 = 0.001, RATIO = 1.5, LN_RATIO = Math.log(RATIO), NB = 14, KAPPA = 2, FAR = 0.03;
 const T_LEN = 256, D_MIN = 1e-4, D_MAX = 0.6, LN_LO = Math.log(D_MIN), LN_SPAN = Math.log(D_MAX) - LN_LO, INV_LN_SPAN_T = (T_LEN - 1) / LN_SPAN;
@@ -136,6 +160,7 @@ let svBuf = new Float64Array(0);
 let sdBuf = new Float64Array(0);
 let sbBuf = new Uint8Array(0);
 let inBuf = new Uint8Array(0);
+let syBuf = new Float64Array(0);
 let bucketBuf = new Float64Array(0);
 let candBuf = new Float64Array(0);
 let colCap = 0;
@@ -153,6 +178,7 @@ function ensureSampleCap(need: number): void {
   sdBuf = new Float64Array(sampleCap);
   sbBuf = new Uint8Array(sampleCap);
   inBuf = new Uint8Array(sampleCap);
+  syBuf = new Float64Array(sampleCap);
   bucketBuf = new Float64Array(sampleCap);
   candBuf = new Float64Array(sampleCap);
 }
@@ -174,14 +200,23 @@ function ensureRowCap(h: number): void {
 
 const quantile = (a: Float64Array, len: number, p: number): number => a[Math.min(len - 1, Math.floor(p * len))]!;
 
+/** A sample's place in `svBuf` packed under its dollars' bits (a positive float's bits sort as its value), so a native sort carries it along. */
+const PLACES = 2 ** 17;
+const f32 = new Float32Array(1), bits = new Uint32Array(f32.buffer);
+const packed = (val: number, j: number): number => { f32[0] = val; return bits[0]! * PLACES + (PLACES - 1 - j); };
+const placeOf = (key: number): number => PLACES - 1 - key % PLACES;
+
 /**
  * The 'walls' colour scale for one group (spot or perpetual) in dollars:
  * 1. Sample 65,536 hashed cells (xorshift32, fixed seed) less `gap.n`, plus any widened gap samples (~1-2 ms).
  * 2. `m`: median of the raster sample (floor of the blue texture).
  * 3. `U(d)`: per-distance-bucket median (>= 40 samples, else 0), monotonically enveloped inward, interpolated in ln d (~1-2 ms for native typed sorts).
- * 4. `H_far`: among far samples (d > 3 %) clearing `2 * U(d)`, the value reached by a share `lit` of all far samples; floored at 4x the whole-sample median.
- *    With `box`, only samples on screen (and the widened band's) count here: a wall in the raster's off-screen margin spent the whole share
- *    and left the screen without orange (measured, Research_Findings.md).
+ * 4. `H_far`: far samples (d > 3 %) clearing `2 * U(d)` are walked from the largest down until a share `lit` of all far samples is filled, no one
+ *    price level filling more than `LEVEL_PART` of them, or until twice that share has been passed; floored at 4x the whole-sample median.
+ *    A wall as wide as the view is about 1 % of the far cells, so without the limit one huge row was the whole share and the rest went pale with
+ *    it; without the second stop a book with one or two walls ran down to their blurred edges and drew them several times too thick.
+ *    With `box` (`wallsBox`), only samples inside it count here, the raster's and the widened band's alike: a wall in the raster's off-screen
+ *    margin spent the whole share and left the screen without orange (measured, Research_Findings.md). `blur` is the raster's, in rows.
  * 5. `H(d) = max(H_far, 2 * U(d))` tabulated over 256 ln d points in [1e-4, 0.6].
  * 6. Per-cell scoring: far cells (`dy >= dyCut`) skip `H(d)` completely (`ve = val`); near cells read `lnRow[k]` without `Math.log`;
  *    below `H_far`, `0.9 * r^1.4` with `r = ln(1 + ve/m) / ln(1 + H_far/m)`; above, soft tail `0.9 + 0.1 * z / (1.5 + z)` with `z = log2(ve / H_far)`.
@@ -189,7 +224,7 @@ const quantile = (a: Float64Array, len: number, p: number): number => a[Math.min
  */
 export function wallsScores(
   v: Float32Array, w: number, h: number, B: { p0: number; p1: number }, mids: Float64Array, lit: number, gap: WallsGap | null,
-  box: WallsBox | null = null,
+  box: WallsBox | null = null, blur = 0,
 ): WallsResult {
   const n = w * h;
   const s = new Float32Array(Math.max(0, n)).fill(SCORE_SENTINEL);
@@ -212,15 +247,15 @@ export function wallsScores(
     const d = Math.abs(B.p0 + (y + 0.5) * rowP - mid) / mid;
     const b = bucketOf(d);
     inBuf[sLen] = !box || (x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1) ? 1 : 0;
-    svBuf[sLen] = val; sdBuf[sLen] = d; sbBuf[sLen] = b; sLen++;
+    svBuf[sLen] = val; sdBuf[sLen] = d; syBuf[sLen] = y; sbBuf[sLen] = b; sLen++;
     bucketCounts[b]!++;
   }
   if (gap) {
     for (let j = 0; j < gapLen; j++) {
-      const val = gap.sv[j]!, d = gap.sd[j]!;
+      const val = gap.sv[j]!, d = gap.sd[j]!, x = gap.sx[j]!, y = gap.sy[j]!;
       const b = bucketOf(d);
-      inBuf[sLen] = 1;
-      svBuf[sLen] = val; sdBuf[sLen] = d; sbBuf[sLen] = b; sLen++;
+      inBuf[sLen] = !box || (x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1) ? 1 : 0;
+      svBuf[sLen] = val; sdBuf[sLen] = d; syBuf[sLen] = y; sbBuf[sLen] = b; sLen++;
       bucketCounts[b]!++;
     }
   }
@@ -258,20 +293,30 @@ export function wallsScores(
     return Math.exp(lnMArr[k0]! * (1 - t) + lnMArr[k1]! * t);
   };
 
-  // 4. H_far: among far samples (on screen, with `box`) clearing KAPPA * U(d), the value reached by a share `lit` of all of them.
+  // 4. H_far: far samples (inside `box`) clearing KAPPA * U(d), from the largest down, until the share or twice its count is reached.
   let farN = 0, candLen = 0;
   for (let j = 0; j < sLen; j++) {
     const d = sdBuf[j]!;
     if (d > FAR && inBuf[j]) {
       farN++;
       const val = svBuf[j]!;
-      if (val >= KAPPA * usual(d)) candBuf[candLen++] = val;
+      if (val >= KAPPA * usual(d)) candBuf[candLen++] = packed(val, j);
     }
   }
   const candSlice = candBuf.subarray(0, candLen);
   candSlice.sort();
   const want = Math.round(lit * farN);
-  let Hfar = candLen > want && want > 0 ? candSlice[candLen - 1 - want]! : (candLen > 0 ? candSlice[0]! : quantile(allBuf, allLen, 0.997));
+  let Hfar = candLen > 0 ? svBuf[placeOf(candSlice[0]!)]! : quantile(allBuf, allLen, 0.997);
+  const most = LEVEL_PART * farN, reach = Math.max(LEVEL_REACH * (B.p0 + B.p1) / 2 / rowP, LEVEL_BLURS * Math.max(1, blur));
+  const at: number[] = [], used: number[] = [];
+  for (let k = candLen - 1, filled = 0, passed = 0; k >= 0; k--) {
+    const j = placeOf(candSlice[k]!), y = syBuf[j]!;
+    let l = 0;
+    while (l < at.length && Math.abs(at[l]! - y) > reach) l++;
+    if (l === at.length) { at.push(y); used.push(0); }
+    if (used[l]! < most) { used[l]!++; filled++; }
+    if (filled > want || ++passed > 2 * want) { Hfar = svBuf[j]!; break; }
+  }
   let floorMedian = m;
   if (sLen > 1000) {
     const svSlice = svBuf.subarray(0, sLen);
@@ -356,7 +401,7 @@ export interface GapSpan { eLo: number; eHi: number }
  * `half = 0.7 * max((p1 - p0) / 1.4, 0.1 * C)`, `eLo = min(p0, mid, C - half)`, `eHi = max(p1, mid, C + half)` with `C = (p0 + p1) / 2`.
  */
 export function gapSpan(p0: number, p1: number, mid: number): GapSpan {
-  const c = (p0 + p1) / 2, halfSpan = (p1 - p0) * 0.5, minHalf = 0.07 * c;
+  const c = (p0 + p1) / 2, halfSpan = (p1 - p0) * 0.5, minHalf = REACH * c;
   const loBase = minHalf > halfSpan ? c - minHalf : p0;
   const hiBase = minHalf > halfSpan ? c + minHalf : p1;
   return { eLo: mid > 0 ? Math.min(p0, mid, loBase) : Math.min(p0, loBase), eHi: mid > 0 ? Math.max(p1, mid, hiBase) : Math.max(p1, hiBase) };

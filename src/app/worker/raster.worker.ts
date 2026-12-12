@@ -10,7 +10,7 @@ import { dropAbsent } from './membership.ts';
 import { RecordedColumns, type ColumnStore as Store } from './column-store.ts';
 import { gridInCoins } from '../heatmap/coins.ts';
 import { nextBaseline, type Baseline } from '../heatmap/window.ts';
-import { GAP_COLUMNS, GAP_MAX_ROWS, SCORE_SENTINEL, apartScores, decombColumn, gapGeometry, hasCombBins, mergeScores, pickGapColumns, sumPairs, wallsScores, type HeatScale, type WallsGap } from '../heatmap/scales.ts';
+import { GAP_COLUMNS, GAP_MAX_ROWS, SCORE_SENTINEL, apartScores, decombColumn, gapGeometry, hasCombBins, mergeScores, pickGapColumns, sumPairs, wallsBox, wallsScores, type HeatScale, type WallsGap } from '../heatmap/scales.ts';
 
 export type WorkerIn =
   /** These instruments' columns at this step, each replacing what was held for it (the other instruments, and the other steps, are kept). */
@@ -318,9 +318,7 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
   const auto = message.auto !== false, force = message.force === true, spanP = message.spanP ?? (message.p1 - message.p0);
   const lit = message.lit ?? 0.01;
   const pxMs = message.w > 0 ? (message.t1 - message.t0) / message.w : 0, rowP = message.h > 0 ? (message.p1 - message.p0) / message.h : 0;
-  const sv = message.view, box = sv && pxMs > 0 && rowP > 0 && sv.t1 > sv.t0 && sv.p1 > sv.p0
-    ? { x0: Math.floor((sv.t0 - message.t0) / pxMs), x1: Math.ceil((sv.t1 - message.t0) / pxMs), y0: Math.floor((sv.p0 - message.p0) / rowP), y1: Math.ceil((sv.p1 - message.p0) / rowP) }
-    : null;
+  const box = wallsBox(message.view, message);
 
   for (const group of groupList) {
     const gGrid = runGroup(group, message.t0, message.t1, message.p0, message.p1, message.w, message.h, false)!;
@@ -340,7 +338,7 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
     } else {
       let gap: WallsGap | null = null;
       if (geom && mids && stripDraws.size > 0) {
-        const sv: number[] = [], sd: number[] = [];
+        const sv: number[] = [], sd: number[] = [], sx: number[] = [], sy: number[] = [];
         let hs = 2463534242;
         for (const [x, draws] of stripDraws) {
           const mid = mids[x]!;
@@ -368,12 +366,12 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
               price = message.p1 + (ri + 0.5) * rowP;
             }
             if (!(val > 0)) continue;
-            sv.push(val); sd.push(Math.abs(price - mid) / mid);
+            sv.push(val); sd.push(Math.abs(price - mid) / mid); sx.push(x); sy.push(r < hLo ? r - hLo : message.h + r - hLo);
           }
         }
-        gap = { sv, sd, n: geom.n };
+        gap = { sv, sd, sx, sy, n: geom.n };
       }
-      const res = wallsScores(v, message.w, message.h, { p0: message.p0, p1: message.p1 }, mids!, lit, gap, box);
+      const res = wallsScores(v, message.w, message.h, { p0: message.p0, p1: message.p1 }, mids!, lit, gap, box, sigma);
       gScore = res.s;
       if (res.info) groups.push({ kind: group.kind, lo: res.info.m, hi: res.info.Hfar });
     }
