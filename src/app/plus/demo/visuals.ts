@@ -12,7 +12,9 @@ import { HH, LIQ, ROW0, ROW_STEP, ROWS, SNAPS, STOP, bandIndex, whenData, type D
 import { DAY_HH, demoPositions, drawPositions, positionsBars } from './positions.ts';
 import { add, dateLabel, dayLabel, money, sv, text } from './svg.ts';
 
-export interface VisualHosts { history?: HTMLElement | null; layers?: HTMLElement | null; groups?: HTMLElement | null; positions?: HTMLElement | null }
+export interface VisualHosts { history?: HTMLElement | null; layers?: HTMLElement | null; groups?: HTMLElement | null; positions?: HTMLElement | null; heal?: HTMLElement | null }
+
+let healSvgSeq = 0;
 
 const f1 = (v: number): string => v.toFixed(1);
 
@@ -161,12 +163,201 @@ function positionsPicture(s: SVGSVGElement, d: DemoData): void {
   for (let day = 0; day < days; day++) text(s, day === days - 1 ? t('Today') : dayLabel(from + day * DAY_HH), { x: f1(x(from + day * DAY_HH) + (day ? 3 : 0)), y: 188, 'text-anchor': 'start' });
 }
 
+function healPicture(s: SVGSVGElement): void {
+  // Animated dual-wipe self-healing graphic: left & right live local recording, center 4-hour PC-off downtime gap
+  // that sweeps cleanly from hatched void + flatlined CVD into full heatmap walls, candles, bubbles, liquidations,
+  // continuous Spot/Perp CVD, and solid filled Local SQLite DB hour blocks.
+  const uid = `pdhl${++healSvgSeq}`;
+  const x0 = 4, x1 = 396, W = x1 - x0, gx0 = 135, gx1 = 266, gw = gx1 - gx0;
+  const hmY = 21, hmH = 84;
+  const cvdY = 113, cvdH = 60;
+  const dbY = 181, dbH = 16;
+
+  // Defs: diagonal hatch pattern, beam gradient, and exact dual-wipe clipPaths (in = healed, out = unhealed).
+  const defs = add(s, 'defs');
+  const pat = add(defs, 'pattern', { id: `${uid}-ht`, width: 7, height: 7, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+  add(pat, 'line', { x1: 0, y1: 0, x2: 0, y2: 7, class: 'pd-hl-hatch' });
+
+  const grad = add(defs, 'linearGradient', { id: `${uid}-bm`, x1: '0%', y1: '0%', x2: '100%', y2: '0%' });
+  add(grad, 'stop', { offset: '0%', class: 'pd-hl-s0' });
+  add(grad, 'stop', { offset: '78%', class: 'pd-hl-s1' });
+  add(grad, 'stop', { offset: '100%', class: 'pd-hl-s2' });
+
+  // Revealed healed content inside gap: clip rect starts at x=4..135 (zero overlap with gap) and translates +131px to cover 135..266.
+  const clipIn = add(defs, 'clipPath', { id: `${uid}-in` });
+  add(clipIn, 'rect', { x: gx0 - gw, y: 0, width: gw, height: 226, class: 'pd-hl-sweep' });
+
+  // Unhealed flatline/void inside gap: clip rect starts at x=135..266 and translates +131px to 266..397 (wiping off cleanly right at the beam).
+  const clipOut = add(defs, 'clipPath', { id: `${uid}-out` });
+  add(clipOut, 'rect', { x: gx0, y: 0, width: gw, height: 226, class: 'pd-hl-sweep' });
+
+  // Strict gap bounds clip so translated overlays never bleed into recorded left/right segments.
+  const clipGap = add(defs, 'clipPath', { id: `${uid}-gap` });
+  add(clipGap, 'rect', { x: gx0, y: 0, width: gw, height: 226 });
+
+  // Header strip (ample top clearance & generous pill width for all 12 languages)
+  text(s, t('Heatmap, CVD & orders'), { x: x0, y: 13.5, class: 'pd-v-title' });
+  const badgeG = add(s, 'g', { class: 'pd-hl-done' });
+  add(badgeG, 'rect', { x: x1 - 122, y: 2.5, width: 122, height: 15, rx: 7.5, class: 'pd-hl-pill-bg' });
+  add(badgeG, 'path', { d: `M${x1 - 113},10.1 l2.2,2.2 l4.3,-4.6`, class: 'pd-hl-pill-ck' });
+  text(badgeG, t('Local DB · 48 h'), { x: x1 - 103, y: 13.1, class: 'pd-hl-pill-tx' });
+
+  // Panel frames + subtle guide lines
+  add(s, 'rect', { x: x0 + 0.5, y: hmY + 0.5, width: W - 1, height: hmH - 1, class: 'pd-v-frame' });
+  for (const gy of [hmY + 21, hmY + 42, hmY + 63]) add(s, 'line', { x1: x0 + 1, x2: x1 - 1, y1: gy + 0.5, y2: gy + 0.5, class: 'pd-hl-grid' });
+  add(s, 'rect', { x: x0 + 0.5, y: cvdY + 0.5, width: W - 1, height: cvdH - 1, class: 'pd-v-frame' });
+  add(s, 'line', { x1: x0 + 1, x2: x1 - 1, y1: cvdY + cvdH * 0.5 + 0.5, y2: cvdY + cvdH * 0.5 + 0.5, class: 'pd-hl-grid' });
+
+  // Realistic heatmap liquidity walls (horizontal shelves) across [x0+1, x1-1]
+  const walls: { y: number; h: number; a: number; b: number; side: 'b' | 'a'; str: 'hi' | 'md' | 'lo' }[] = [
+    { y: hmY + 10, h: 4.5, a: 6, b: 394, side: 'a', str: 'hi' },
+    { y: hmY + 20, h: 3.5, a: 28, b: 340, side: 'a', str: 'md' },
+    { y: hmY + 29, h: 3, a: 96, b: 394, side: 'a', str: 'lo' },
+    { y: hmY + 15, h: 2.5, a: 144, b: 256, side: 'a', str: 'md' },
+    { y: hmY + 56, h: 3, a: 6, b: 310, side: 'b', str: 'lo' },
+    { y: hmY + 65, h: 4.5, a: 18, b: 394, side: 'b', str: 'hi' },
+    { y: hmY + 75, h: 3.5, a: 74, b: 388, side: 'b', str: 'md' },
+    { y: hmY + 51, h: 2.8, a: 150, b: 282, side: 'b', str: 'md' },
+  ];
+
+  // 18 candlesticks: 6 left, 6 inside gap, 6 right
+  const cPath = [60, 56, 59, 53, 55, 50, 52, 57, 62, 58, 54, 48, 46, 49, 44, 41, 45, 39, 36];
+  const candles = Array.from({ length: 18 }, (_, i) => {
+    const cx = x0 + 11 + i * ((W - 22) / 17);
+    const o = hmY + cPath[i]!, c = hmY + cPath[i + 1]!;
+    const hi = Math.min(o, c) - 4 - ((i * 7) % 5), lo = Math.max(o, c) + 4 + ((i * 5) % 4);
+    return { cx, o, c, hi, lo, up: c <= o, inGap: cx >= gx0 && cx <= gx1 };
+  });
+
+  // Helper to draw horizontal wall segments clipped to an x range [lo, hi]
+  const drawWallsIn = (parent: Element, lo: number, hi: number): void => {
+    for (const w of walls) {
+      const a = Math.max(w.a, lo), b = Math.min(w.b, hi);
+      if (b <= a) continue;
+      add(parent, 'rect', { x: f1(a), y: f1(w.y), width: f1(b - a), height: f1(w.h), rx: 1, class: `pd-hl-wall pd-${w.side} pd-hl-${w.str}` });
+    }
+  };
+  const drawCandle = (parent: Element, cd: (typeof candles)[number]): void => {
+    const cls = cd.up ? 'pd-b' : 'pd-a';
+    add(parent, 'line', { x1: f1(cd.cx), x2: f1(cd.cx), y1: f1(cd.hi), y2: f1(cd.lo), class: `pd-hl-wick ${cls}` });
+    add(parent, 'rect', { x: f1(cd.cx - 3.6), y: f1(Math.min(cd.o, cd.c)), width: 7.2, height: f1(Math.max(2.4, Math.abs(cd.c - cd.o))), rx: 0.8, class: `pd-hl-body ${cls}` });
+  };
+
+  // Recorded left & right heatmap segments (always visible)
+  const staticHm = add(s, 'g');
+  drawWallsIn(staticHm, x0 + 1, gx0);
+  drawWallsIn(staticHm, gx1, x1 - 1);
+  for (const cd of candles) if (!cd.inGap) drawCandle(staticHm, cd);
+  // Subtle live orders outside gap
+  add(staticHm, 'circle', { cx: 68, cy: hmY + 46, r: 4.5, class: 'pd-pdot pd-b pd-z1' });
+  add(staticHm, 'circle', { cx: 334, cy: hmY + 37, r: 5, class: 'pd-pdot pd-b pd-z1' });
+
+  // CVD curves (Spot = blue, Perp = amber) kept strictly below cvdY + 18 so top-left legend never overlaps any curve
+  const spotPts: [number, number][] = [
+    [6, 144], [26, 138], [48, 142], [72, 135], [96, 139], [116, 145], [135, 149],
+    [154, 157], [174, 163], [194, 152], [216, 144], [238, 138], [254, 134], [266, 137],
+    [288, 133], [312, 130], [338, 134], [366, 129], [394, 127],
+  ];
+  const perpPts: [number, number][] = [
+    [6, 156], [26, 152], [48, 158], [72, 150], [96, 155], [116, 160], [135, 163],
+    [154, 168], [174, 162], [194, 168], [216, 157], [238, 150], [254, 154], [266, 149],
+    [288, 146], [312, 149], [338, 143], [366, 146], [394, 141],
+  ];
+  const poly = (pts: readonly [number, number][]): string => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${f1(x)},${f1(y)}`).join('');
+  const leftSpot = spotPts.slice(0, 7), midSpot = spotPts.slice(6, 14), rightSpot = spotPts.slice(13);
+  const leftPerp = perpPts.slice(0, 7), midPerp = perpPts.slice(6, 14), rightPerp = perpPts.slice(13);
+
+  // Recorded left & right CVD segments (always visible)
+  const staticCvd = add(s, 'g');
+  add(staticCvd, 'path', { d: poly(leftSpot), class: 'pd-hl-spot' });
+  add(staticCvd, 'path', { d: poly(rightSpot), class: 'pd-hl-spot' });
+  add(staticCvd, 'path', { d: poly(leftPerp), class: 'pd-hl-perp' });
+  add(staticCvd, 'path', { d: poly(rightPerp), class: 'pd-hl-perp' });
+  // Compact CVD legend top-left inside CVD pane
+  add(staticCvd, 'circle', { cx: 12, cy: cvdY + 9, r: 2.3, class: 'pd-hl-spot-dot' });
+  text(staticCvd, t('Spot'), { x: 17, y: cvdY + 12, class: 'pd-hl-leg' });
+  add(staticCvd, 'circle', { cx: 47, cy: cvdY + 9, r: 2.3, class: 'pd-hl-perp-dot' });
+  text(staticCvd, t('Perp'), { x: 52, y: cvdY + 12, class: 'pd-hl-leg' });
+
+  // Local DB 12-hour segmented bar aligned with chart & gap ([gx0, gx1] = blocks 4..7)
+  const slotW = W / 12;
+  const staticDb = add(s, 'g');
+  for (let i = 0; i < 12; i++) {
+    const bx = x0 + i * slotW + 1.5, bw = slotW - 3;
+    const isGap = i >= 4 && i <= 7;
+    add(staticDb, 'rect', { x: f1(bx), y: dbY, width: f1(bw), height: dbH, rx: 2.5, class: isGap ? 'pd-hl-db-hole' : 'pd-hl-db-live' });
+  }
+
+  // ---- UNHEALED GAP LAYER (wipes away cleanly ahead of the scan beam) ----
+  const gapOuter = add(s, 'g', { 'clip-path': `url(#${uid}-gap)` });
+  const unhealed = add(gapOuter, 'g', { 'clip-path': `url(#${uid}-out)` });
+  // Hatched downtime void in heatmap + CVD
+  add(unhealed, 'rect', { x: gx0, y: hmY + 1, width: gw, height: hmH - 2, class: 'pd-hl-void' });
+  add(unhealed, 'rect', { x: gx0, y: hmY + 1, width: gw, height: hmH - 2, fill: `url(#${uid}-ht)` });
+  add(unhealed, 'rect', { x: gx0, y: cvdY + 1, width: gw, height: cvdH - 2, class: 'pd-hl-void' });
+  add(unhealed, 'rect', { x: gx0, y: cvdY + 1, width: gw, height: cvdH - 2, fill: `url(#${uid}-ht)` });
+  // Stark CVD flatlines across gap (matching Karl's screenshot!)
+  const sL = leftSpot.at(-1)![1], sR = rightSpot[0]![1];
+  const pL = leftPerp.at(-1)![1], pR = rightPerp[0]![1];
+  add(unhealed, 'path', { d: `M${gx0},${sL}H${gx1}V${sR}`, class: 'pd-hl-flat pd-hl-spot' });
+  add(unhealed, 'path', { d: `M${gx0},${pL}H${gx1}V${pR}`, class: 'pd-hl-flat pd-hl-perp' });
+
+  // Crisp centered "PC off" pill fades smoothly out as the sweep begins (widened for all 12 languages)
+  const pcOff = add(gapOuter, 'g', { class: 'pd-hl-off' });
+  const pcX = gx0 + gw / 2;
+  add(pcOff, 'rect', { x: f1(pcX - 45), y: hmY + 32, width: 90, height: 20, rx: 10, class: 'pd-hl-off-bg' });
+  add(pcOff, 'path', { d: `M${f1(pcX - 34)},${hmY + 39.2} a4,4 0 1 0 4.6,0 M${f1(pcX - 31.7)},${hmY + 37.5} v4.2`, class: 'pd-hl-off-ic' });
+  text(pcOff, t('PC off'), { x: f1(pcX + 6), y: hmY + 45.5, 'text-anchor': 'middle', class: 'pd-hl-off-tx' });
+
+  // ---- HEALED GAP LAYER (reveals smoothly behind the scan beam) ----
+  const healed = add(gapOuter, 'g', { 'clip-path': `url(#${uid}-in)` });
+  // Subtle Plus wash tint marking recovered window
+  add(healed, 'rect', { x: gx0, y: hmY + 1, width: gw, height: hmH - 2, class: 'pd-hl-tint' });
+  add(healed, 'rect', { x: gx0, y: cvdY + 1, width: gw, height: cvdH - 2, class: 'pd-hl-tint' });
+  drawWallsIn(healed, gx0, gx1);
+  for (const cd of candles) if (cd.inGap) drawCandle(healed, cd);
+  // Recovered large-trade bubbles & liquidation diamonds inside healed gap
+  add(healed, 'circle', { cx: 179, cy: hmY + 62, r: 6.2, class: 'pd-pdot pd-a pd-z1' });
+  add(healed, 'circle', { cx: 235, cy: hmY + 46, r: 7, class: 'pd-pdot pd-b pd-z1' });
+  add(healed, 'path', { d: `M194,${hmY + 69 - 4.5} l4.5,4.5 l-4.5,4.5 l-4.5,-4.5 Z`, class: 'pd-hl-liq pd-a' });
+  add(healed, 'path', { d: `M248,${hmY + 36 - 4.5} l4.5,4.5 l-4.5,4.5 l-4.5,-4.5 Z`, class: 'pd-hl-liq pd-b' });
+  // Recovered continuous CVD curves
+  add(healed, 'path', { d: poly(midSpot), class: 'pd-hl-spot' });
+  add(healed, 'path', { d: poly(midPerp), class: 'pd-hl-perp' });
+  // Filled Plus hour cells inside Local DB bar
+  for (let i = 4; i <= 7; i++) {
+    const bx = x0 + i * slotW + 1.5, bw = slotW - 3;
+    add(healed, 'rect', { x: f1(bx), y: dbY, width: f1(bw), height: dbH, rx: 2.5, class: 'pd-hl-db-healed' });
+  }
+  // Hairline boundary guides on gap edges
+  add(healed, 'line', { x1: gx0 + 0.5, x2: gx0 + 0.5, y1: hmY + 1, y2: dbY + dbH, class: 'pd-hl-edge' });
+  add(healed, 'line', { x1: gx1 - 0.5, x2: gx1 - 0.5, y1: hmY + 1, y2: dbY + dbH, class: 'pd-hl-edge' });
+
+  // ---- LUMINOUS SCAN BEAM (sweeps gx0 -> gx1 synced with dual clipPaths) ----
+  const beam = add(s, 'g', { class: 'pd-hl-beam' });
+  add(beam, 'rect', { x: gx0 - 24, y: hmY + 1, width: 24, height: dbY + dbH - hmY - 1, fill: `url(#${uid}-bm)` });
+  add(beam, 'line', { x1: gx0, x2: gx0, y1: hmY + 1, y2: dbY + dbH, class: 'pd-hl-beam-ln' });
+  add(beam, 'path', { d: `M${gx0 - 3.2},${cvdY + cvdH + 2.4} l3.2,3 l3.2,-3`, class: 'pd-hl-pill-ck' });
+  add(beam, 'circle', { cx: gx0, cy: dbY + dbH / 2, r: 3.2, class: 'pd-hl-beam-dot' });
+
+  // Footer labels under DB bar (aligned cleanly with left / healed / right; Live dot sits on the right so longer languages never collide)
+  const cy = 210;
+  add(s, 'ellipse', { cx: 10, cy: cy - 3.5, rx: 5, ry: 2.1, class: 'pd-hl-db-ic' });
+  add(s, 'path', { d: `M5,${cy - 3.5} v7 a5,2.1 0 0 0 10,0 v-7`, class: 'pd-hl-db-ic' });
+  add(s, 'path', { d: `M5,${cy} a5,2.1 0 0 0 10,0`, class: 'pd-hl-db-ic' });
+  text(s, t('Local database'), { x: 19, y: cy + 3, 'text-anchor': 'start', class: 'pd-hl-foot' });
+  text(s, t('Healed by Plus'), { x: f1((gx0 + gx1) / 2), y: cy + 3, 'text-anchor': 'middle', class: 'pd-hl-foot-plus pd-hl-done' });
+  text(s, t('Live'), { x: x1 - 9, y: cy + 3, 'text-anchor': 'end', class: 'pd-hl-foot' });
+  add(s, 'circle', { cx: x1 - 3, cy: cy - 0.5, r: 2.5, class: 'pd-hl-live-dot' });
+}
+
 /** Each picture's frame (its size, so its room is kept before it is drawn), its name for a screen reader, and its drawing. */
 const PICTURES = {
   history: { h: 150, cls: 'pd-vis', name: () => t('Timeline: the whole history with Plus, the last 7 days free'), draw: historyPicture },
   layers: { h: 156, cls: 'pd-vis pd-ch', name: () => t('Liquidations, stops and take profits as three separate layers'), draw: layersPicture },
   groups: { h: 178, cls: 'pd-vis pd-ch', name: () => t('Everyone and +PnL traders: liquidation and stop levels at each price, on one dollar scale'), draw: groupsPicture },
   positions: { h: 192, cls: 'pd-vis', name: () => t('+PnL positions: a dot for each position still open when its day ended, at entry price and opening time along the price, and per 6 hours the positions seen and those still open'), draw: positionsPicture },
+  heal: { h: 222, cls: 'pd-vis pd-hl', name: () => t('Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus'), draw: healPicture },
 } as const;
 
 /** The groups' picture under the tiers: the +PnL traders beside the −PnL traders on one dollar scale, as the real split draws them. */
@@ -180,7 +371,7 @@ const TIERS_GROUPS = { name: () => t('+PnL and −PnL traders: liquidation and s
  */
 export function mountVisuals(hosts: VisualHosts, opts: { tiers?: boolean } = {}): { destroy(): void } {
   const placed: Element[] = [], pending: { svg: SVGSVGElement; draw: (s: SVGSVGElement, d: DemoData) => void }[] = [];
-  for (const key of ['history', 'layers', 'groups', 'positions'] as const) {
+  for (const key of ['history', 'layers', 'groups', 'positions', 'heal'] as const) {
     const host = hosts[key];
     if (!host) continue;
     const p = key === 'groups' && opts.tiers === true ? { ...PICTURES.groups, ...TIERS_GROUPS } : PICTURES[key];

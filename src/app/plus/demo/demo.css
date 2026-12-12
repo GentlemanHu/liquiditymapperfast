@@ -169,6 +169,87 @@
 .pd-scenes.pd-scenes-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @container pd (width < 294px) { .pd-scenes.pd-scenes-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
+/* ---- self-healing local history animated visual (visuals.ts `healPicture`) ---- */
+.pd-hl .pd-hl-grid { stroke: var(--line); stroke-width: 1; opacity: .65; }
+.pd-hl .pd-hl-hatch { stroke: var(--muted); stroke-width: 1; opacity: .24; }
+.pd-hl .pd-hl-void { fill: color-mix(in srgb, var(--panel) 84%, var(--bg)); }
+.pd-hl .pd-hl-tint { fill: color-mix(in srgb, var(--plus, var(--ui)) 7%, transparent); }
+.pd-hl .pd-hl-wall.pd-b { fill: var(--bid); }
+.pd-hl .pd-hl-wall.pd-a { fill: var(--ask); }
+.pd-hl .pd-hl-hi { opacity: .62; }
+.pd-hl .pd-hl-md { opacity: .34; }
+.pd-hl .pd-hl-lo { opacity: .16; }
+.pd-hl .pd-hl-wick { stroke-width: 1; opacity: .7; }
+.pd-hl .pd-hl-wick.pd-b { stroke: var(--bid); }
+.pd-hl .pd-hl-wick.pd-a { stroke: var(--ask); }
+.pd-hl .pd-hl-body.pd-b { fill: var(--bid); }
+.pd-hl .pd-hl-body.pd-a { fill: var(--ask); }
+.pd-hl .pd-hl-liq.pd-b { fill: var(--bid); stroke: var(--bg); stroke-width: 1; }
+.pd-hl .pd-hl-liq.pd-a { fill: var(--ask); stroke: var(--bg); stroke-width: 1; }
+.pd-hl .pd-hl-spot { fill: none; stroke: #3b82f6; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.pd-hl .pd-hl-perp { fill: none; stroke: #f59e0b; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.pd-hl .pd-hl-spot-dot { fill: #3b82f6; }
+.pd-hl .pd-hl-perp-dot { fill: #f59e0b; }
+:root[data-theme="light"] .pd-hl .pd-hl-spot { stroke: #2563eb; }
+:root[data-theme="light"] .pd-hl .pd-hl-perp { stroke: #d97706; }
+:root[data-theme="light"] .pd-hl .pd-hl-spot-dot { fill: #2563eb; }
+:root[data-theme="light"] .pd-hl .pd-hl-perp-dot { fill: #d97706; }
+.pd-hl .pd-hl-flat { stroke-dasharray: 4 3; opacity: .72; }
+.pd-hl text.pd-hl-leg { fill: var(--muted); font-size: 9.5px; font-weight: 600; }
+.pd-hl .pd-hl-off-bg { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+.pd-hl .pd-hl-off-ic { fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-linecap: round; }
+.pd-hl text.pd-hl-off-tx { fill: var(--text); font-size: 10px; font-weight: 650; }
+.pd-hl .pd-hl-db-live { fill: color-mix(in srgb, var(--text) 16%, var(--bg)); stroke: var(--line); stroke-width: 1; }
+.pd-hl .pd-hl-db-hole { fill: color-mix(in srgb, var(--muted) 10%, var(--panel)); stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2.5 2; opacity: .78; }
+.pd-hl .pd-hl-db-healed { fill: color-mix(in srgb, var(--plus, var(--ui)) 72%, var(--bg)); stroke: var(--plus, var(--ui)); stroke-width: 1; }
+.pd-hl .pd-hl-db-ic { fill: none; stroke: var(--muted); stroke-width: 1.1; }
+.pd-hl text.pd-hl-foot { fill: var(--muted); font-size: 10px; }
+.pd-hl text.pd-hl-foot-plus { fill: var(--plus, var(--ui)); font-size: 10.5px; font-weight: 650; }
+.pd-hl .pd-hl-live-dot { fill: var(--bid); }
+.pd-hl .pd-hl-edge { stroke: var(--plus, var(--ui)); stroke-width: 1; stroke-dasharray: 2 2.5; opacity: .5; }
+.pd-hl .pd-hl-pill-bg { fill: color-mix(in srgb, var(--plus, var(--ui)) 14%, var(--panel)); stroke: color-mix(in srgb, var(--plus, var(--ui)) 45%, var(--line)); stroke-width: 1; }
+.pd-hl .pd-hl-pill-ck { fill: none; stroke: var(--plus, var(--ui)); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.pd-hl text.pd-hl-pill-tx { fill: var(--plus, var(--ui)); font-size: 9.5px; font-weight: 650; }
+.pd-hl .pd-hl-beam-ln { stroke: var(--plus, var(--ui)); stroke-width: 1.8; }
+.pd-hl .pd-hl-beam-dot { fill: var(--plus, var(--ui)); stroke: var(--bg); stroke-width: 1.2; }
+.pd-hl .pd-hl-s0 { stop-color: var(--plus, var(--ui)); stop-opacity: 0; }
+.pd-hl .pd-hl-s1 { stop-color: var(--plus, var(--ui)); stop-opacity: .22; }
+.pd-hl .pd-hl-s2 { stop-color: var(--plus, var(--ui)); stop-opacity: .45; }
+
+/* 8.5s choreographed loop: hold gap (0..18%) -> luminous sweep (18..58%) -> hold healed (58..92%) -> reset (92..100%) */
+.pd-hl .pd-hl-sweep { animation: pd-hl-wipe 8.5s cubic-bezier(.42, 0, .2, 1) infinite; }
+.pd-hl .pd-hl-beam { animation: pd-hl-beam 8.5s cubic-bezier(.42, 0, .2, 1) infinite; }
+.pd-hl .pd-hl-done { animation: pd-hl-done 8.5s ease-in-out infinite; }
+.pd-hl .pd-hl-off { animation: pd-hl-off 8.5s ease-out infinite; }
+@keyframes pd-hl-wipe {
+  0%, 18% { transform: translateX(0px); }
+  58%, 92% { transform: translateX(131px); }
+  100% { transform: translateX(0px); }
+}
+@keyframes pd-hl-beam {
+  0%, 16% { transform: translateX(0px); opacity: 0; }
+  20% { opacity: 1; }
+  55% { opacity: 1; }
+  58% { transform: translateX(131px); opacity: 0; }
+  100% { transform: translateX(0px); opacity: 0; }
+}
+@keyframes pd-hl-off {
+  0%, 19% { opacity: 1; }
+  30%, 93% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes pd-hl-done {
+  0%, 36% { opacity: .45; }
+  56%, 90% { opacity: 1; }
+  100% { opacity: .45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pd-hl .pd-hl-sweep { animation: none; transform: translateX(131px); }
+  .pd-hl .pd-hl-beam { animation: none; opacity: 0; }
+  .pd-hl .pd-hl-off { animation: none; opacity: 0; }
+  .pd-hl .pd-hl-done { animation: none; opacity: 1; }
+}
+
 /* ---- narrow: a tablet held upright, then a phone (every target 44 px: the scenes take a row of their own under Play and Replay) ---- */
 @media (pointer: coarse) { .pd { --pd-target: 44px; } .pd button.pd-seg-b { min-height: 44px; } }
 @container pd (max-width: 780px) {

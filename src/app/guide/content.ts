@@ -7,7 +7,7 @@
  *
  * `part` is the heading the contents list shows above a section: it starts a group of sections, which run on until the next `part`.
  */
-export type FigureId = 'anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'positions-average' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
+export type FigureId = 'anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'positions-average' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
 
 export type Block =
   | { t: 'p'; text: string }
@@ -674,7 +674,7 @@ export const SECTIONS: readonly Section[] = [
     // Plus through Patreon (the tiers, `PLUS_TIERS`, launched 2026-12): what it costs, what it adds, what stays free, and how to log in.
     id: 'plus', title: 'Plus',
     blocks: [
-      { t: 'p', text: '**Plus** is the paid part of the page: $10 a month through Patreon, and included in the Inner Circle tier. It pays for the servers that record and serve the levels. It adds four things: the whole history, trader groups side by side, trade history on the chart, and +PnL positions.' },
+      { t: 'p', text: '**Plus** is the paid part of the page: $10 a month through Patreon, and included in the Inner Circle tier. It pays for the servers that record and serve the levels. It adds five things: the whole history, trader groups side by side, trade history on the chart, +PnL positions, and self-healing local history.' },
       { t: 'p', text: '**What stays free.** The map and all its tools are free. You can see live liquidation levels, stops and take profits. You can put liquidation levels beside stops and view any trader group on its own. The free levels history covers today and the previous seven days, counted in UTC. The free BTC trade history covers the last 24 hours.' },
       { t: 'p', text: '**The whole history.** At each BTC price, the levels show the dollars of positions that would be forced to close there: shorts above the price, in the buy colour, and longs below it, in the sell colour. The site saves a snapshot about every half hour. With Plus you can go back to the first one, on October 28, 2026. Views wider than 120 days show the levels in four-hour steps.' },
       { t: 'fig', id: 'plus-history', caption: 'The whole history, back to October 28, 2026.' },
@@ -684,6 +684,9 @@ export const SECTIONS: readonly Section[] = [
       { t: 'fig', id: 'plus-trades', caption: 'Plus extends BTC trade history back to November 2026.' },
       { t: 'p', text: 'Older days also have the bar statistics and the flow. Their bubbles are each hour\'s largest trades, and a trade size of your own in the bar statistics is read from the nearest recorded one, marked ≈.' },
       { t: 'p', text: '**+PnL positions.** Each dot is one BTC position on Hyperliquid, at the time it was first seen open and at its average entry price. It is for computers, not phones, and the next chapter shows how to read it.' },
+      { t: 'p', text: '**Self-healing local history.** When you run your own local copy (see “Run locally”), shutting down or sleeping your computer stops its recorder and leaves a gap in the heatmap and flat lines in CVD. With Plus, your local recorder automatically pulls missed BTC hours from the last 48 hours and writes them straight into its local database: heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations.' },
+      { t: 'fig', id: 'plus-heal', caption: 'Downtime gaps in a local copy fill themselves into your local database, up to 48 hours back.' },
+      { t: 'p', text: 'Because the missed minutes are stored locally, reloading the page is instant and **Connect AI** queries read a continuous history. You can switch self-healing on or off in the **Plus** button on your local copy. Bulk historical downloads stay in the Inner Circle tier.' },
       { t: 'p', text: '**Getting Plus.** Join on Patreon from the **Plus** button or the Plus page, then log in with Patreon there. Log in once in each browser you use. This site\'s Plus server receives your Patreon account id and checks it against its list of paying members.' },
       { t: 'p', text: 'Payments are Patreon\'s. A refund is asked for in Patreon\'s **Billing History**, where the creator reviews it.' },
     ],

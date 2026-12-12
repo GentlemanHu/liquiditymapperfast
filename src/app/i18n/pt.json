@@ -4209,7 +4209,11 @@
  "The next position": "A próxima posição",
  "1 wallet holds all of it": "1 carteira detém tudo",
  "Largest wallet": "Maior carteira",
- "{n} other wallets": {"one": "{n} outra carteira", "many": "{n} outras carteiras", "other": "{n} outras carteiras"},
+ "{n} other wallets": {
+  "one": "{n} outra carteira",
+  "many": "{n} outras carteiras",
+  "other": "{n} outras carteiras"
+ },
  "Groups": "Grupos",
  "buying": "comprando",
  "selling": "vendendo",
@@ -4314,9 +4318,21 @@
  "One order is {share}% of this step's stops: {amount} at {price}": "Uma ordem é {share}% dos stops deste degrau: {amount} a {price}",
  "Stops are {share}% of this step": "Os stops são {share}% deste degrau",
  "Liquidations are {share}% of this step": "As liquidações são {share}% deste degrau",
- "{n} positions here": {"one": "{n} posição aqui", "many": "{n} posições aqui", "other": "{n} posições aqui"},
- "{n} positions and orders here": {"one": "{n} posição ou ordem aqui", "many": "{n} posições e ordens aqui", "other": "{n} posições e ordens aqui"},
- "{n} orders here": {"one": "{n} ordem aqui", "many": "{n} ordens aqui", "other": "{n} ordens aqui"},
+ "{n} positions here": {
+  "one": "{n} posição aqui",
+  "many": "{n} posições aqui",
+  "other": "{n} posições aqui"
+ },
+ "{n} positions and orders here": {
+  "one": "{n} posição ou ordem aqui",
+  "many": "{n} posições e ordens aqui",
+  "other": "{n} posições e ordens aqui"
+ },
+ "{n} orders here": {
+  "one": "{n} ordem aqui",
+  "many": "{n} ordens aqui",
+  "other": "{n} ordens aqui"
+ },
  "One position here: {amount} at {price}": "Uma posição aqui: {amount} a {price}",
  "One position or order here: {amount} at {price}": "Uma posição ou ordem aqui: {amount} a {price}",
  "One order here: {amount} at {price}": "Uma ordem aqui: {amount} a {price}",
@@ -4442,8 +4458,16 @@
  "Most: {amount} at {time}": "Pico: {amount} ({time})",
  "Share of recorded asks": "Parte dos asks registrados",
  "Share of recorded bids": "Parte dos bids registrados",
- "Depth reached here on {x} of {n} markets": {"one": "Profundidade até aqui em {x} de {n} mercado", "many": "Profundidade até aqui em {x} de {n} mercados", "other": "Profundidade até aqui em {x} de {n} mercados"},
- "Depth reached here on at least {x} of {n} markets": {"one": "Profundidade até aqui em pelo menos {x} de {n} mercado", "many": "Profundidade até aqui em pelo menos {x} de {n} mercados", "other": "Profundidade até aqui em pelo menos {x} de {n} mercados"},
+ "Depth reached here on {x} of {n} markets": {
+  "one": "Profundidade até aqui em {x} de {n} mercado",
+  "many": "Profundidade até aqui em {x} de {n} mercados",
+  "other": "Profundidade até aqui em {x} de {n} mercados"
+ },
+ "Depth reached here on at least {x} of {n} markets": {
+  "one": "Profundidade até aqui em pelo menos {x} de {n} mercado",
+  "many": "Profundidade até aqui em pelo menos {x} de {n} mercados",
+  "other": "Profundidade até aqui em pelo menos {x} de {n} mercados"
+ },
  "Cell details": "Detalhes da célula",
  "This price and moment in detail: its depth over the chart, the exchanges that held it, and how many books reached it": "Este preço e momento em detalhe: sua profundidade no gráfico, as corretoras que a mantinham e quantos livros chegavam a ele",
  "Details and actions…": "Detalhes e ações…",
@@ -4458,7 +4482,6 @@
  "On: a tap on the small box opens the map’s menu, whose Cell details shows the card of that price and moment. Off: the menu keeps its other actions.": "Ligado: um toque na caixa pequena abre o menu do mapa, cujo Detalhes da célula mostra o cartão desse preço e momento. Desligado: o menu mantém suas outras ações.",
  "The map’s menu at the crosshair: cell details, an alert, the TPO block’s edits": "O menu do mapa na mira: detalhes da célula, um alerta, as edições do bloco TPO",
  "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "Um clique direito no mapa abre seu menu: Detalhes da célula fixa o cartão desse preço e momento (× ou Esc o fecha), Alerta em põe um sino no preço e, num bloco TPO, suas edições. Detalhes da célula no painel Heatmap desliga o cartão, ou o abre quando o ponteiro para (Ao passar o ponteiro). Numa tela sensível ao toque, toque no mapa e depois em sua caixa pequena.",
- "Repair local BTC history": "Reparar histórico local de BTC",
  "Backfills missing BTC minutes into your local database (last 48 h). Local HTTP and AI tools read the filled history.": "Preenche os minutos de BTC ausentes no seu banco de dados local (últimas 48 h). Ferramentas locais HTTP e de IA leem o histórico preenchido.",
  "Off in this browser.": "Desativado neste navegador.",
  "No answer from the recorder yet.": "Sem resposta do gravador ainda.",
@@ -4469,5 +4492,16 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "{n} minutos ausentes ({hours} h) preenchidos no banco de dados local.",
  "Local database has no fillable gaps in the last 48 h.": "O banco de dados local não tem lacunas preenchíveis nas últimas 48 h.",
  "Waiting for recorder…": "Aguardando o gravador…",
- "Local database write failed; will try again.": "Falha ao gravar no banco de dados local; tentaremos novamente."
+ "Local database write failed; will try again.": "Falha ao gravar no banco de dados local; tentaremos novamente.",
+ "Heatmap, CVD & orders": "Heatmap, CVD e ordens",
+ "Local DB · 48 h": "BD local · 48 h",
+ "PC off": "PC desligado",
+ "Local database": "Banco de dados local",
+ "Healed by Plus": "Preenchido pelo Plus",
+ "Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus": "Histórico local autorreparável: lacuna por desligamento no heatmap, fluxo CVD, ordens e banco SQLite local preenchida automaticamente pelo Plus",
+ "Self-healing local history: fills downtime gaps in heatmap, CVD and local database": "Histórico local autorreparável: preenche lacunas por desligamento no heatmap, CVD e banco local",
+ "Self-healing local history": "Histórico local autorreparável",
+ "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "No computador: sua cópia local preenche automaticamente as horas de BTC perdidas das últimas 48 horas direto no banco de dados local.",
+ "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Ao desligar ou suspender o PC enquanto roda sua cópia local, a gravação deixa uma lacuna. Com o Plus, o gravador local preenche automaticamente as horas de BTC perdidas das últimas 48 horas direto no banco de dados local.",
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Profundidade do heatmap, Liquidity Tracker, fluxo CVD, footprint, grandes negócios e liquidações são preenchidos sem emendas — mantendo recarregamentos instantâneos e consultas de IA locais contínuas."
 }

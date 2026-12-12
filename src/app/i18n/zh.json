@@ -3945,7 +3945,9 @@
  "The next position": "接下来的一笔仓位",
  "1 wallet holds all of it": "全部由 1 个钱包持有",
  "Largest wallet": "最大钱包",
- "{n} other wallets": {"other": "其他 {n} 个钱包"},
+ "{n} other wallets": {
+  "other": "其他 {n} 个钱包"
+ },
  "Groups": "分组",
  "buying": "净买入",
  "selling": "净卖出",
@@ -4050,9 +4052,15 @@
  "One order is {share}% of this step's stops: {amount} at {price}": "一个订单占本档止损的 {share}%：{amount}，位于 {price}",
  "Stops are {share}% of this step": "止损占本档的 {share}%",
  "Liquidations are {share}% of this step": "强平占本档的 {share}%",
- "{n} positions here": {"other": "此处有 {n} 个仓位"},
- "{n} positions and orders here": {"other": "此处有 {n} 个仓位和订单"},
- "{n} orders here": {"other": "此处有 {n} 个订单"},
+ "{n} positions here": {
+  "other": "此处有 {n} 个仓位"
+ },
+ "{n} positions and orders here": {
+  "other": "此处有 {n} 个仓位和订单"
+ },
+ "{n} orders here": {
+  "other": "此处有 {n} 个订单"
+ },
  "One position here: {amount} at {price}": "此处只有一个仓位：{amount}，位于 {price}",
  "One position or order here: {amount} at {price}": "此处只有一个仓位或订单：{amount}，位于 {price}",
  "One order here: {amount} at {price}": "此处只有一个订单：{amount}，位于 {price}",
@@ -4174,8 +4182,12 @@
  "Most: {amount} at {time}": "最多：{amount}（{time}）",
  "Share of recorded asks": "已记录卖盘占比",
  "Share of recorded bids": "已记录买盘占比",
- "Depth reached here on {x} of {n} markets": {"other": "{n} 个市场中有 {x} 个的深度到达此处"},
- "Depth reached here on at least {x} of {n} markets": {"other": "{n} 个市场中至少有 {x} 个的深度到达此处"},
+ "Depth reached here on {x} of {n} markets": {
+  "other": "{n} 个市场中有 {x} 个的深度到达此处"
+ },
+ "Depth reached here on at least {x} of {n} markets": {
+  "other": "{n} 个市场中至少有 {x} 个的深度到达此处"
+ },
  "Cell details": "单元格详情",
  "This price and moment in detail: its depth over the chart, the exchanges that held it, and how many books reached it": "此价格与时刻的详情：图表期间的挂单深度、挂单所在的交易所，以及有多少个订单簿的深度到达此处",
  "Details and actions…": "详情与操作…",
@@ -4190,7 +4202,6 @@
  "On: a tap on the small box opens the map’s menu, whose Cell details shows the card of that price and moment. Off: the menu keeps its other actions.": "开启：点按小框打开地图菜单，其中的“单元格详情”显示该价格与时刻的卡片。关闭：菜单保留其他操作。",
  "The map’s menu at the crosshair: cell details, an alert, the TPO block’s edits": "在十字光标处打开地图菜单：单元格详情、提醒、TPO 方块的编辑",
  "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "在地图上右键单击打开其菜单：“单元格详情”固定该价格与时刻的卡片（× 或 Esc 关闭），“提醒”在该价格设置铃铛，在 TPO 方块上还有它的编辑。热图面板中的“单元格详情”可关闭卡片，或在指针停留时打开（“悬停时”）。在触屏上，先点按地图，再点按它的小框。",
- "Repair local BTC history": "修复本地 BTC 历史数据",
  "Backfills missing BTC minutes into your local database (last 48 h). Local HTTP and AI tools read the filled history.": "将缺失的 BTC 分钟数据回填到本地数据库（最近 48 小时）。本地 HTTP 和 AI 工具均可读取补全后的历史数据。",
  "Off in this browser.": "在此浏览器中已关闭。",
  "No answer from the recorder yet.": "记录器尚未响应。",
@@ -4201,5 +4212,16 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "已在本地数据库中补全 {n} 个缺失分钟（{hours} 小时）。",
  "Local database has no fillable gaps in the last 48 h.": "最近 48 小时内本地数据库没有可补全的缺失。",
  "Waiting for recorder…": "正在等待记录器…",
- "Local database write failed; will try again.": "写入本地数据库失败；将自动重试。"
+ "Local database write failed; will try again.": "写入本地数据库失败；将自动重试。",
+ "Heatmap, CVD & orders": "热力图、CVD 与订单",
+ "Local DB · 48 h": "本地数据库 · 48 小时",
+ "PC off": "电脑关闭",
+ "Local database": "本地数据库",
+ "Healed by Plus": "由 Plus 自动补全",
+ "Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus": "本地历史自愈：关机期间热力图、CVD 资金流、订单及本地 SQLite 数据库的空缺由 Plus 自动补齐",
+ "Self-healing local history: fills downtime gaps in heatmap, CVD and local database": "本地历史自愈：自动补齐热力图、CVD 与本地数据库中的断档空缺",
+ "Self-healing local history": "本地历史自愈",
+ "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "在电脑上：本地副本会自动将过去 48 小时内缺失的 BTC 小时数据直接补写入本地数据库。",
+ "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "运行自己的本地副本时，一旦电脑关机或休眠，本地录制就会出现断档。开通 Plus 后，本地录制器会自动将过去 48 小时内缺失的 BTC 数据直接补写入本地数据库。",
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "热力图深度、Liquidity Tracker、CVD 资金流、足迹图、大额成交与清算数据都会无缝补全——既保持页面秒开，又让本地 AI 查询连续不中断。"
 }

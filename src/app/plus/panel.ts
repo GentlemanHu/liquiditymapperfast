@@ -173,9 +173,194 @@ function healStatusText(heal: HealMember): string {
   return t('Waiting for recorder…');
 }
 
+const SVGNS = 'http://www.w3.org/2000/svg';
+let miniHealSeq = 0;
+
+function sv<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
+  const node = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  return node;
+}
+
+function svAdd<K extends keyof SVGElementTagNameMap>(parent: Element, tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
+  const node = sv(tag, attrs);
+  parent.append(node);
+  return node;
+}
+
+function svText(parent: Element, words: string, attrs: Record<string, string | number> = {}): SVGTextElement {
+  const node = svAdd(parent, 'text', attrs);
+  node.textContent = words;
+  return node;
+}
+
+function healTone(heal: HealMember): 'off' | 'err' | 'run' | 'ok' | 'wait' {
+  if (!heal.allowed) return 'off';
+  if (heal.failed || heal.state.state === 'error' || heal.state.state === 'refused') return 'err';
+  if (heal.state.state === 'verifying' || heal.state.state === 'running') return 'run';
+  if (heal.state.state === 'done') return 'ok';
+  return 'wait';
+}
+
+/**
+ * Compact dual-wipe animated SVG inside the Plus dropdown's self-healing card: left and right live recording around a
+ * center downtime gap ("PC off" + flatlined CVD + hollow Local DB blocks) that sweeps seamlessly into recovered heatmap
+ * walls, candles, orders, continuous Spot/Perp CVD, and filled local DB blocks while enabled.
+ */
+function healMiniVisual(on: boolean, busy: boolean): SVGSVGElement {
+  const uid = `pphl${++miniHealSeq}`;
+  const x0 = 4, x1 = 292, W = x1 - x0, gx0 = 100, gx1 = 196, gw = gx1 - gx0;
+  const hmY = 4, hmH = 44, cvdY = 51, cvdH = 25, dbY = 80, dbH = 11;
+  const f1 = (v: number): string => v.toFixed(1);
+  const s = sv('svg', {
+    viewBox: '0 0 296 95',
+    class: `pp-heal-vis ${on ? 'on' : 'off'}${on && busy ? ' busy' : ''}`,
+    role: 'img',
+    'aria-label': t('Self-healing local history: fills downtime gaps in heatmap, CVD and local database'),
+  });
+
+  const defs = svAdd(s, 'defs');
+  const pat = svAdd(defs, 'pattern', { id: `${uid}-ht`, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+  svAdd(pat, 'line', { x1: 0, y1: 0, x2: 0, y2: 6, class: 'pp-hl-hatch' });
+
+  const grad = svAdd(defs, 'linearGradient', { id: `${uid}-bm`, x1: '0%', y1: '0%', x2: '100%', y2: '0%' });
+  svAdd(grad, 'stop', { offset: '0%', class: 'pp-hl-s0' });
+  svAdd(grad, 'stop', { offset: '78%', class: 'pp-hl-s1' });
+  svAdd(grad, 'stop', { offset: '100%', class: 'pp-hl-s2' });
+
+  const clipIn = svAdd(defs, 'clipPath', { id: `${uid}-in` });
+  svAdd(clipIn, 'rect', { x: gx0 - gw, y: 0, width: gw, height: 95, class: 'pp-hl-sweep' });
+  const clipOut = svAdd(defs, 'clipPath', { id: `${uid}-out` });
+  svAdd(clipOut, 'rect', { x: gx0, y: 0, width: gw, height: 95, class: 'pp-hl-sweep' });
+  const clipGap = svAdd(defs, 'clipPath', { id: `${uid}-gap` });
+  svAdd(clipGap, 'rect', { x: gx0, y: 0, width: gw, height: 95 });
+
+  // Panel frames & subtle gridlines
+  svAdd(s, 'rect', { x: x0 + 0.5, y: hmY + 0.5, width: W - 1, height: hmH - 1, rx: 2, class: 'pp-hl-frame' });
+  svAdd(s, 'line', { x1: x0 + 1, x2: x1 - 1, y1: hmY + 22.5, y2: hmY + 22.5, class: 'pp-hl-grid' });
+  svAdd(s, 'rect', { x: x0 + 0.5, y: cvdY + 0.5, width: W - 1, height: cvdH - 1, rx: 2, class: 'pp-hl-frame' });
+  svAdd(s, 'line', { x1: x0 + 1, x2: x1 - 1, y1: cvdY + 12.5, y2: cvdY + 12.5, class: 'pp-hl-grid' });
+
+  // Heatmap walls across left, gap, right
+  const walls: { y: number; h: number; a: number; b: number; side: 'b' | 'a'; str: 'hi' | 'md' }[] = [
+    { y: hmY + 5, h: 3, a: 6, b: 236, side: 'a', str: 'hi' },
+    { y: hmY + 12, h: 2.4, a: 24, b: 224, side: 'a', str: 'md' },
+    { y: hmY + 31, h: 2.4, a: 12, b: 286, side: 'b', str: 'md' },
+    { y: hmY + 37, h: 3, a: 6, b: 290, side: 'b', str: 'hi' },
+  ];
+  const drawWalls = (parent: Element, lo: number, hi: number): void => {
+    for (const w of walls) {
+      const a = Math.max(w.a, lo), b = Math.min(w.b, hi);
+      if (b <= a) continue;
+      svAdd(parent, 'rect', { x: f1(a), y: f1(w.y), width: f1(b - a), height: f1(w.h), rx: 0.8, class: `pp-hl-wall pp-${w.side} pp-hl-${w.str}` });
+    }
+  };
+
+  // 15 candles: 5 left, 5 inside gap, 5 right (right stays cleanly below top-right 48 h pill)
+  const cPath = [30, 27, 29, 24, 26, 23, 25, 29, 32, 28, 24, 25, 28, 25, 27, 24];
+  const candles = Array.from({ length: 15 }, (_, i) => {
+    const cx = x0 + 10 + i * ((W - 20) / 14);
+    const o = hmY + cPath[i]!, c = hmY + cPath[i + 1]!;
+    const hi = Math.min(o, c) - 2.5 - (i % 3), lo = Math.max(o, c) + 2.5 + ((i + 1) % 3);
+    return { cx, o, c, hi, lo, up: c <= o, inGap: cx >= gx0 && cx <= gx1 };
+  });
+  const drawCandle = (parent: Element, cd: (typeof candles)[number]): void => {
+    const cls = cd.up ? 'pp-b' : 'pp-a';
+    svAdd(parent, 'line', { x1: f1(cd.cx), x2: f1(cd.cx), y1: f1(cd.hi), y2: f1(cd.lo), class: `pp-hl-wick ${cls}` });
+    svAdd(parent, 'rect', { x: f1(cd.cx - 2.7), y: f1(Math.min(cd.o, cd.c)), width: 5.4, height: f1(Math.max(2, Math.abs(cd.c - cd.o))), rx: 0.6, class: `pp-hl-body ${cls}` });
+  };
+
+  // Recorded left & right heatmap segments
+  const staticHm = svAdd(s, 'g');
+  drawWalls(staticHm, x0 + 1, gx0);
+  drawWalls(staticHm, gx1, x1 - 1);
+  for (const cd of candles) if (!cd.inGap) drawCandle(staticHm, cd);
+  svAdd(staticHm, 'circle', { cx: 48, cy: hmY + 23, r: 3.4, class: 'pp-hl-dot pp-b' });
+  svAdd(staticHm, 'circle', { cx: 244, cy: hmY + 24, r: 3.6, class: 'pp-hl-dot pp-b' });
+
+  // Spot & Perp CVD curves
+  const spotPts: [number, number][] = [
+    [6, 61], [24, 58], [44, 60], [64, 56], [84, 60], [100, 63],
+    [116, 67], [134, 69], [150, 64], [168, 60], [184, 56], [196, 58],
+    [216, 55], [238, 57], [262, 54], [290, 53],
+  ];
+  const perpPts: [number, number][] = [
+    [6, 68], [24, 66], [44, 69], [64, 65], [84, 68], [100, 70],
+    [116, 72], [134, 69], [150, 72], [168, 67], [184, 63], [196, 65],
+    [216, 63], [238, 65], [262, 61], [290, 60],
+  ];
+  const poly = (pts: readonly [number, number][]): string => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${f1(x)},${f1(y)}`).join('');
+  const leftSpot = spotPts.slice(0, 6), midSpot = spotPts.slice(5, 12), rightSpot = spotPts.slice(11);
+  const leftPerp = perpPts.slice(0, 6), midPerp = perpPts.slice(5, 12), rightPerp = perpPts.slice(11);
+
+  const staticCvd = svAdd(s, 'g');
+  svAdd(staticCvd, 'path', { d: poly(leftSpot), class: 'pp-hl-spot' });
+  svAdd(staticCvd, 'path', { d: poly(rightSpot), class: 'pp-hl-spot' });
+  svAdd(staticCvd, 'path', { d: poly(leftPerp), class: 'pp-hl-perp' });
+  svAdd(staticCvd, 'path', { d: poly(rightPerp), class: 'pp-hl-perp' });
+
+  // Local DB 9-block bar (blocks 3..5 align pixel-for-pixel with [gx0, gx1])
+  const slotW = W / 9;
+  const staticDb = svAdd(s, 'g');
+  for (let i = 0; i < 9; i++) {
+    const bx = x0 + i * slotW + 1.5, bw = slotW - 3;
+    svAdd(staticDb, 'rect', { x: f1(bx), y: dbY, width: f1(bw), height: dbH, rx: 2, class: i >= 3 && i <= 5 ? 'pp-hl-db-hole' : 'pp-hl-db-live' });
+  }
+
+  // Unhealed downtime layer inside gap
+  const gapOuter = svAdd(s, 'g', { 'clip-path': `url(#${uid}-gap)` });
+  const unhealed = svAdd(gapOuter, 'g', { 'clip-path': `url(#${uid}-out)` });
+  svAdd(unhealed, 'rect', { x: gx0, y: hmY + 1, width: gw, height: hmH - 2, class: 'pp-hl-void' });
+  svAdd(unhealed, 'rect', { x: gx0, y: hmY + 1, width: gw, height: hmH - 2, fill: `url(#${uid}-ht)` });
+  svAdd(unhealed, 'rect', { x: gx0, y: cvdY + 1, width: gw, height: cvdH - 2, class: 'pp-hl-void' });
+  svAdd(unhealed, 'rect', { x: gx0, y: cvdY + 1, width: gw, height: cvdH - 2, fill: `url(#${uid}-ht)` });
+  const sL = leftSpot.at(-1)![1], sR = rightSpot[0]![1];
+  const pL = leftPerp.at(-1)![1], pR = rightPerp[0]![1];
+  svAdd(unhealed, 'path', { d: `M${gx0},${sL}H${gx1}V${sR}`, class: 'pp-hl-flat pp-hl-spot' });
+  svAdd(unhealed, 'path', { d: `M${gx0},${pL}H${gx1}V${pR}`, class: 'pp-hl-flat pp-hl-perp' });
+  const pcOff = svAdd(gapOuter, 'g', { class: 'pp-hl-off' });
+  const pcX = gx0 + gw / 2;
+  svAdd(pcOff, 'rect', { x: f1(pcX - 38), y: hmY + 13, width: 76, height: 18, rx: 9, class: 'pp-hl-off-bg' });
+  svAdd(pcOff, 'path', { d: `M${f1(pcX - 28)},${hmY + 19.6} a3.2,3.2 0 1 0 3.8,0 M${f1(pcX - 26.1)},${hmY + 18.2} v3.4`, class: 'pp-hl-off-ic' });
+  svText(pcOff, t('PC off'), { x: f1(pcX + 5), y: hmY + 25.2, 'text-anchor': 'middle', class: 'pp-hl-off-tx' });
+
+  // Healed recovery layer inside gap
+  const healed = svAdd(gapOuter, 'g', { 'clip-path': `url(#${uid}-in)` });
+  svAdd(healed, 'rect', { x: gx0, y: hmY + 1, width: gw, height: hmH - 2, class: 'pp-hl-tint' });
+  svAdd(healed, 'rect', { x: gx0, y: cvdY + 1, width: gw, height: cvdH - 2, class: 'pp-hl-tint' });
+  drawWalls(healed, gx0, gx1);
+  for (const cd of candles) if (cd.inGap) drawCandle(healed, cd);
+  svAdd(healed, 'circle', { cx: 132, cy: hmY + 31, r: 4.4, class: 'pp-hl-dot pp-a' });
+  svAdd(healed, 'circle', { cx: 174, cy: hmY + 21, r: 4.8, class: 'pp-hl-dot pp-b' });
+  svAdd(healed, 'path', { d: `M145,${hmY + 35 - 3.3} l3.3,3.3 l-3.3,3.3 l-3.3,-3.3 Z`, class: 'pp-hl-liq pp-a' });
+  svAdd(healed, 'path', { d: poly(midSpot), class: 'pp-hl-spot' });
+  svAdd(healed, 'path', { d: poly(midPerp), class: 'pp-hl-perp' });
+  for (let i = 3; i <= 5; i++) {
+    const bx = x0 + i * slotW + 1.5, bw = slotW - 3;
+    svAdd(healed, 'rect', { x: f1(bx), y: dbY, width: f1(bw), height: dbH, rx: 2, class: 'pp-hl-db-healed' });
+  }
+  svAdd(healed, 'line', { x1: gx0 + 0.5, x2: gx0 + 0.5, y1: hmY + 1, y2: dbY + dbH, class: 'pp-hl-edge' });
+  svAdd(healed, 'line', { x1: gx1 - 0.5, x2: gx1 - 0.5, y1: hmY + 1, y2: dbY + dbH, class: 'pp-hl-edge' });
+
+  // Top-right 48 h completion pill (sits cleanly above right-side candles)
+  const pill = svAdd(s, 'g', { class: 'pp-hl-done' });
+  svAdd(pill, 'rect', { x: x1 - 47, y: hmY + 3.5, width: 43, height: 13.5, rx: 6.75, class: 'pp-hl-pill-bg' });
+  svAdd(pill, 'path', { d: `M${x1 - 41.5},${hmY + 10.4} l1.8,1.8 l3.5,-3.8`, class: 'pp-hl-pill-ck' });
+  svText(pill, '48 h', { x: x1 - 21.5, y: hmY + 13.2, 'text-anchor': 'middle', class: 'pp-hl-pill-tx' });
+
+  // Luminous Plus scan beam
+  const beam = svAdd(s, 'g', { class: 'pp-hl-beam' });
+  svAdd(beam, 'rect', { x: gx0 - 20, y: hmY + 1, width: 20, height: dbY + dbH - hmY - 1, fill: `url(#${uid}-bm)` });
+  svAdd(beam, 'line', { x1: gx0, x2: gx0, y1: hmY + 1, y2: dbY + dbH, class: 'pp-hl-beam-ln' });
+  svAdd(beam, 'path', { d: `M${gx0 - 2.6},${cvdY + cvdH + 1.2} l2.6,2.2 l2.6,-2.2`, class: 'pp-hl-pill-ck' });
+  svAdd(beam, 'circle', { cx: gx0, cy: dbY + dbH / 2, r: 2.7, class: 'pp-hl-beam-dot' });
+
+  return s;
+}
+
 /** What Plus has opened in this browser, a line each under the line that says it is on; on a phone a button each (`PlusDoors`). */
 const havingList = (close: () => void, open: PlusDoors | null): HTMLElement => {
-  if (!open) return el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('+PnL positions'), t('Trade history on the chart')].map(name => el('li', { textContent: name })));
+  if (!open) return el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('+PnL positions'), t('Trade history on the chart'), t('Self-healing local history')].map(name => el('li', { textContent: name })));
   const door = (id: string, name: string, go: () => void): HTMLElement => {
     const b = el('button', { type: 'button', class: 'pp-door', onclick: () => { close(); go(); } }, el('span', { textContent: name }), el('span', { class: 'pp-arrow', ariaHidden: 'true', textContent: '→' }));
     b.dataset.focus = id;
@@ -324,14 +509,18 @@ export function createStatusPop(deps: PopDeps): StatusPop {
       if (has) {
         parts.push(havingList(deps.close, deps.doors?.() ?? null));
         if (healInstance) {
-          parts.push(el('div', { class: 'pp-heal' },
+          const tone = healTone(healInstance);
+          parts.push(el('div', { class: `pp-heal pp-heal-${tone}` },
             switchRow(
-              t('Repair local BTC history'),
+              t('Self-healing local history'),
               t('Backfills missing BTC minutes into your local database (last 48 h). Local HTTP and AI tools read the filled history.'),
               healInstance.allowed,
               on => { void healInstance.set(on); },
             ),
-            el('p', { class: 'pp-hint', role: 'status', textContent: healStatusText(healInstance) })));
+            healMiniVisual(healInstance.allowed, tone === 'run'),
+            el('p', { class: 'pp-hint pp-heal-st', role: 'status' },
+              el('span', { class: `pp-heal-dot ${tone}`, ariaHidden: 'true' }),
+              el('span', { textContent: healStatusText(healInstance) }))));
         }
         const near = view.actions.filter(a => a !== 'remove');
         if (near.length) parts.push(el('div', { class: 'pp-actions' }, ...buttons(near)));

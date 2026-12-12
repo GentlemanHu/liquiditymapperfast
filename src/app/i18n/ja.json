@@ -3945,7 +3945,9 @@
  "The next position": "次のポジション",
  "1 wallet holds all of it": "1つのウォレットがすべてを保有",
  "Largest wallet": "最大ウォレット",
- "{n} other wallets": {"other": "ほか {n} ウォレット"},
+ "{n} other wallets": {
+  "other": "ほか {n} ウォレット"
+ },
  "Groups": "グループ",
  "buying": "買い越し",
  "selling": "売り越し",
@@ -4050,9 +4052,15 @@
  "One order is {share}% of this step's stops: {amount} at {price}": "1件の注文がこのステップのストップの{share}%：{price} で {amount}",
  "Stops are {share}% of this step": "ストップがこのステップの{share}%",
  "Liquidations are {share}% of this step": "清算がこのステップの{share}%",
- "{n} positions here": {"other": "ここに{n}件のポジション"},
- "{n} positions and orders here": {"other": "ここに{n}件のポジションと注文"},
- "{n} orders here": {"other": "ここに{n}件の注文"},
+ "{n} positions here": {
+  "other": "ここに{n}件のポジション"
+ },
+ "{n} positions and orders here": {
+  "other": "ここに{n}件のポジションと注文"
+ },
+ "{n} orders here": {
+  "other": "ここに{n}件の注文"
+ },
  "One position here: {amount} at {price}": "ここに1件のポジション：{price} で {amount}",
  "One position or order here: {amount} at {price}": "ここに1件のポジションまたは注文：{price} で {amount}",
  "One order here: {amount} at {price}": "ここに1件の注文：{price} で {amount}",
@@ -4174,8 +4182,12 @@
  "Most: {amount} at {time}": "最大: {amount}（{time}）",
  "Share of recorded asks": "記録された売り板の内訳",
  "Share of recorded bids": "記録された買い板の内訳",
- "Depth reached here on {x} of {n} markets": {"other": "この価格まで板が届いた市場: {n} 市場中 {x}"},
- "Depth reached here on at least {x} of {n} markets": {"other": "この価格まで板が届いた市場: {n} 市場中 少なくとも {x}"},
+ "Depth reached here on {x} of {n} markets": {
+  "other": "この価格まで板が届いた市場: {n} 市場中 {x}"
+ },
+ "Depth reached here on at least {x} of {n} markets": {
+  "other": "この価格まで板が届いた市場: {n} 市場中 少なくとも {x}"
+ },
  "Cell details": "セルの詳細",
  "This price and moment in detail: its depth over the chart, the exchanges that held it, and how many books reached it": "この価格と時点の詳細: チャート期間中の板の厚み、それを置いていた取引所、そして何件の板がここまで届いたか",
  "Details and actions…": "詳細と操作…",
@@ -4190,7 +4202,6 @@
  "On: a tap on the small box opens the map’s menu, whose Cell details shows the card of that price and moment. Off: the menu keeps its other actions.": "オン: 小さなボックスをタップするとマップのメニューが開き、その「セルの詳細」でこの価格と時点のカードを表示します。オフ: メニューにはほかの操作が残ります。",
  "The map’s menu at the crosshair: cell details, an alert, the TPO block’s edits": "十字線の位置でマップのメニュー: セルの詳細、アラート、TPO ブロックの編集",
  "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "マップを右クリックするとメニューが開きます。「セルの詳細」はその価格と時点のカードを固定し（× または Esc で閉じます）、「アラート」はその価格にベルを置き、TPO ブロックではその編集が並びます。ヒートマップのパネルの「セルの詳細」で、カードをオフにするか、ポインターが止まったときに開くようにできます（「ホバーで表示」）。タッチ画面では、マップをタップしてから小さなボックスをタップします。",
- "Repair local BTC history": "ローカルBTC履歴を修復",
  "Backfills missing BTC minutes into your local database (last 48 h). Local HTTP and AI tools read the filled history.": "直近48時間の欠損BTC分データをローカルデータベースに補完します。ローカルHTTPやAIツールも補完済み履歴を読み取れます。",
  "Off in this browser.": "このブラウザではオフです。",
  "No answer from the recorder yet.": "レコーダーからの応答がまだありません。",
@@ -4201,5 +4212,16 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "ローカルデータベースの欠損{n}分（{hours}時間分）を補完しました。",
  "Local database has no fillable gaps in the last 48 h.": "直近48時間のローカルデータベースに補完可能な欠損はありません。",
  "Waiting for recorder…": "レコーダーを待機中…",
- "Local database write failed; will try again.": "ローカルデータベースへの書き込みに失敗しました。再試行します。"
+ "Local database write failed; will try again.": "ローカルデータベースへの書き込みに失敗しました。再試行します。",
+ "Heatmap, CVD & orders": "ヒートマップ・CVD・注文",
+ "Local DB · 48 h": "ローカルDB · 48時間",
+ "PC off": "PC停止中",
+ "Local database": "ローカルデータベース",
+ "Healed by Plus": "Plusで自動補完",
+ "Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus": "ローカル履歴の自動修復：PC停止中のヒートマップ・CVDフロー・注文・ローカルSQLiteデータベースの欠損をPlusが自動で補完",
+ "Self-healing local history: fills downtime gaps in heatmap, CVD and local database": "ローカル履歴の自動修復：停止中のヒートマップ・CVD・ローカルDBの欠損を補完",
+ "Self-healing local history": "ローカル履歴の自動修復",
+ "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "PC 向け：ローカル環境で直近 48 時間に欠損した BTC データをローカルデータベースへ自動で補完します。",
+ "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "ローカル環境で運用中に PC をシャットダウンやスリープすると記録に空白ができます。Plus があれば、ローカルレコーダーが直近 48 時間の欠損 BTC データを自動で取得し、ローカルデータベースへ直接書き込みます。",
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "ヒートマップの板厚、Liquidity Tracker、CVD フロー、フットプリント、大口約定、清算までシームレスに補完され、再読み込みは高速なまま、ローカル AI の参照も途切れません。"
 }

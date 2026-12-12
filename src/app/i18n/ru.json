@@ -4270,7 +4270,12 @@
  "The next position": "Ещё одна позиция",
  "1 wallet holds all of it": "Всё держит 1 кошелёк",
  "Largest wallet": "Крупнейший кошелёк",
- "{n} other wallets": {"one": "{n} другой кошелёк", "few": "{n} других кошелька", "many": "{n} других кошельков", "other": "{n} других кошельков"},
+ "{n} other wallets": {
+  "one": "{n} другой кошелёк",
+  "few": "{n} других кошелька",
+  "many": "{n} других кошельков",
+  "other": "{n} других кошельков"
+ },
  "Groups": "Группы",
  "buying": "покупки",
  "selling": "продажи",
@@ -4375,9 +4380,24 @@
  "One order is {share}% of this step's stops: {amount} at {price}": "Один ордер — {share} % стопов этого шага: {amount} по {price}",
  "Stops are {share}% of this step": "Стопы — {share} % этого шага",
  "Liquidations are {share}% of this step": "Ликвидации — {share} % этого шага",
- "{n} positions here": {"one": "{n} позиция здесь", "few": "{n} позиции здесь", "many": "{n} позиций здесь", "other": "{n} позиции здесь"},
- "{n} positions and orders here": {"one": "{n} позиция или ордер здесь", "few": "{n} позиции и ордера здесь", "many": "{n} позиций и ордеров здесь", "other": "{n} позиции и ордера здесь"},
- "{n} orders here": {"one": "{n} ордер здесь", "few": "{n} ордера здесь", "many": "{n} ордеров здесь", "other": "{n} ордера здесь"},
+ "{n} positions here": {
+  "one": "{n} позиция здесь",
+  "few": "{n} позиции здесь",
+  "many": "{n} позиций здесь",
+  "other": "{n} позиции здесь"
+ },
+ "{n} positions and orders here": {
+  "one": "{n} позиция или ордер здесь",
+  "few": "{n} позиции и ордера здесь",
+  "many": "{n} позиций и ордеров здесь",
+  "other": "{n} позиции и ордера здесь"
+ },
+ "{n} orders here": {
+  "one": "{n} ордер здесь",
+  "few": "{n} ордера здесь",
+  "many": "{n} ордеров здесь",
+  "other": "{n} ордера здесь"
+ },
  "One position here: {amount} at {price}": "Одна позиция здесь: {amount} по {price}",
  "One position or order here: {amount} at {price}": "Одна позиция или ордер здесь: {amount} по {price}",
  "One order here: {amount} at {price}": "Один ордер здесь: {amount} по {price}",
@@ -4504,8 +4524,18 @@
  "Most: {amount} at {time}": "Максимум: {amount} ({time})",
  "Share of recorded asks": "Доля в записанных асках",
  "Share of recorded bids": "Доля в записанных бидах",
- "Depth reached here on {x} of {n} markets": {"one": "Глубина доходила сюда на {x} из {n} рынка", "few": "Глубина доходила сюда на {x} из {n} рынков", "many": "Глубина доходила сюда на {x} из {n} рынков", "other": "Глубина доходила сюда на {x} из {n} рынка"},
- "Depth reached here on at least {x} of {n} markets": {"one": "Глубина доходила сюда как минимум на {x} из {n} рынка", "few": "Глубина доходила сюда как минимум на {x} из {n} рынков", "many": "Глубина доходила сюда как минимум на {x} из {n} рынков", "other": "Глубина доходила сюда как минимум на {x} из {n} рынка"},
+ "Depth reached here on {x} of {n} markets": {
+  "one": "Глубина доходила сюда на {x} из {n} рынка",
+  "few": "Глубина доходила сюда на {x} из {n} рынков",
+  "many": "Глубина доходила сюда на {x} из {n} рынков",
+  "other": "Глубина доходила сюда на {x} из {n} рынка"
+ },
+ "Depth reached here on at least {x} of {n} markets": {
+  "one": "Глубина доходила сюда как минимум на {x} из {n} рынка",
+  "few": "Глубина доходила сюда как минимум на {x} из {n} рынков",
+  "many": "Глубина доходила сюда как минимум на {x} из {n} рынков",
+  "other": "Глубина доходила сюда как минимум на {x} из {n} рынка"
+ },
  "Cell details": "Детали ячейки",
  "This price and moment in detail: its depth over the chart, the exchanges that held it, and how many books reached it": "Эта цена в этот момент подробно: её глубина за время графика, биржи, которые её держали, и сколько стаканов до неё доходили",
  "Details and actions…": "Детали и действия…",
@@ -4520,7 +4550,6 @@
  "On: a tap on the small box opens the map’s menu, whose Cell details shows the card of that price and moment. Off: the menu keeps its other actions.": "Вкл.: касание маленького окна открывает меню карты, где «Детали ячейки» показывают карточку этой цены и момента. Выкл.: в меню остаются другие действия.",
  "The map’s menu at the crosshair: cell details, an alert, the TPO block’s edits": "Меню карты у перекрестия: детали ячейки, оповещение, правки блока TPO",
  "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "Правый клик по карте открывает её меню: «Детали ячейки» закрепляют карточку этой цены и момента (× или Esc закрывает её), «Оповещение на» ставит колокольчик на цену, а на блоке TPO доступны его правки. «Детали ячейки» в панели Heatmap выключают карточку или открывают её, когда указатель задерживается («При наведении»). На сенсорном экране коснитесь карты, а затем её маленького окна.",
- "Repair local BTC history": "Восстановление локальной истории BTC",
  "Backfills missing BTC minutes into your local database (last 48 h). Local HTTP and AI tools read the filled history.": "Догружает пропущенные минуты BTC в локальную базу данных (за последние 48 ч). Локальные HTTP- и ИИ-инструменты читают заполненную историю.",
  "Off in this browser.": "Выключено в этом браузере.",
  "No answer from the recorder yet.": "Пока нет ответа от рекордера.",
@@ -4531,5 +4560,16 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "В локальной базе заполнено {n} пропущенных минут ({hours} ч).",
  "Local database has no fillable gaps in the last 48 h.": "В локальной базе нет заполняемых пробелов за последние 48 ч.",
  "Waiting for recorder…": "Ожидание рекордера…",
- "Local database write failed; will try again.": "Ошибка записи в локальную базу данных; повторная попытка позже."
+ "Local database write failed; will try again.": "Ошибка записи в локальную базу данных; повторная попытка позже.",
+ "Heatmap, CVD & orders": "Тепловая карта, CVD и ордера",
+ "Local DB · 48 h": "Локальная БД · 48 ч",
+ "PC off": "ПК выкл.",
+ "Local database": "Локальная БД",
+ "Healed by Plus": "Восстановлено Plus",
+ "Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus": "Самовосстановление локальной истории: пробел во время простоя на тепловой карте, в потоке CVD, ордерах и локальной базе SQLite автоматически заполняется Plus",
+ "Self-healing local history: fills downtime gaps in heatmap, CVD and local database": "Самовосстановление локальной истории: заполняет пробелы на тепловой карте, в CVD и локальной базе",
+ "Self-healing local history": "Самовосстановление локальной истории",
+ "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "На компьютере: локальная копия автоматически догружает пропущенные часы BTC за последние 48 часов прямо в свою локальную базу данных.",
+ "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Если выключить ПК или перевести его в спящий режим во время работы локальной копии, в записи появляется пробел. С Plus локальный рекордер автоматически догружает пропущенные часы BTC за последние 48 часов прямо в локальную базу данных.",
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Глубина тепловой карты, Liquidity Tracker, поток CVD, футпринт, крупные сделки и ликвидации заполняются бесшовно — перезагрузки остаются мгновенными, а запросы локального ИИ непрерывными."
 }

@@ -3945,7 +3945,9 @@
  "The next position": "다음 포지션",
  "1 wallet holds all of it": "지갑 1개가 전부 보유",
  "Largest wallet": "가장 큰 지갑",
- "{n} other wallets": {"other": "다른 지갑 {n}개"},
+ "{n} other wallets": {
+  "other": "다른 지갑 {n}개"
+ },
  "Groups": "그룹",
  "buying": "순매수",
  "selling": "순매도",
@@ -4050,9 +4052,15 @@
  "One order is {share}% of this step's stops: {amount} at {price}": "주문 하나가 이 구간 손절의 {share}%: {price}에서 {amount}",
  "Stops are {share}% of this step": "손절이 이 구간의 {share}%",
  "Liquidations are {share}% of this step": "청산이 이 구간의 {share}%",
- "{n} positions here": {"other": "여기에 포지션 {n}개"},
- "{n} positions and orders here": {"other": "여기에 포지션과 주문 {n}개"},
- "{n} orders here": {"other": "여기에 주문 {n}개"},
+ "{n} positions here": {
+  "other": "여기에 포지션 {n}개"
+ },
+ "{n} positions and orders here": {
+  "other": "여기에 포지션과 주문 {n}개"
+ },
+ "{n} orders here": {
+  "other": "여기에 주문 {n}개"
+ },
  "One position here: {amount} at {price}": "여기에 포지션 하나: {price}에서 {amount}",
  "One position or order here: {amount} at {price}": "여기에 포지션 또는 주문 하나: {price}에서 {amount}",
  "One order here: {amount} at {price}": "여기에 주문 하나: {price}에서 {amount}",
@@ -4174,8 +4182,12 @@
  "Most: {amount} at {time}": "최대: {amount} ({time})",
  "Share of recorded asks": "기록된 매도 호가 비중",
  "Share of recorded bids": "기록된 매수 호가 비중",
- "Depth reached here on {x} of {n} markets": {"other": "{n}개 시장 중 {x}곳의 호가가 여기까지 닿음"},
- "Depth reached here on at least {x} of {n} markets": {"other": "{n}개 시장 중 최소 {x}곳의 호가가 여기까지 닿음"},
+ "Depth reached here on {x} of {n} markets": {
+  "other": "{n}개 시장 중 {x}곳의 호가가 여기까지 닿음"
+ },
+ "Depth reached here on at least {x} of {n} markets": {
+  "other": "{n}개 시장 중 최소 {x}곳의 호가가 여기까지 닿음"
+ },
  "Cell details": "셀 세부 정보",
  "This price and moment in detail: its depth over the chart, the exchanges that held it, and how many books reached it": "이 가격과 시점의 세부 정보: 차트 기간 중 호가 깊이, 이를 보유한 거래소, 그리고 몇 개의 호가창이 여기까지 닿았는지",
  "Details and actions…": "세부 정보 및 작업…",
@@ -4190,7 +4202,6 @@
  "On: a tap on the small box opens the map’s menu, whose Cell details shows the card of that price and moment. Off: the menu keeps its other actions.": "켜기: 작은 상자를 탭하면 지도 메뉴가 열리고, 그 셀 세부 정보가 해당 가격과 시점의 카드를 보여 줍니다. 끄기: 메뉴에 다른 작업은 남습니다.",
  "The map’s menu at the crosshair: cell details, an alert, the TPO block’s edits": "십자선 위치의 지도 메뉴: 셀 세부 정보, 알림, TPO 블록 편집",
  "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "지도를 오른쪽 클릭하면 메뉴가 열립니다. 셀 세부 정보는 해당 가격과 시점의 카드를 고정하고(× 또는 Esc로 닫음), 알림은 그 가격에 벨을 두며, TPO 블록에서는 그 편집이 나옵니다. 히트맵 패널의 셀 세부 정보로 카드를 끄거나, 포인터가 머물 때 열리게 할 수 있습니다(마우스를 올리면). 터치 화면에서는 지도를 탭한 다음 작은 상자를 탭합니다.",
- "Repair local BTC history": "로컬 BTC 기록 복구",
  "Backfills missing BTC minutes into your local database (last 48 h). Local HTTP and AI tools read the filled history.": "최근 48시간 중 누락된 BTC 분 데이터를 로컬 데이터베이스에 채웁니다. 로컬 HTTP 및 AI 도구도 채워진 기록을 읽습니다.",
  "Off in this browser.": "이 브라우저에서 꺼져 있습니다.",
  "No answer from the recorder yet.": "레코더 응답이 아직 없습니다.",
@@ -4201,5 +4212,16 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "로컬 데이터베이스의 누락된 {n}분({hours}시간)을 복구했습니다.",
  "Local database has no fillable gaps in the last 48 h.": "최근 48시간 동안 복구할 로컬 데이터베이스 누락이 없습니다.",
  "Waiting for recorder…": "레코더 대기 중…",
- "Local database write failed; will try again.": "로컬 데이터베이스 쓰기에 실패했습니다. 다시 시도합니다."
+ "Local database write failed; will try again.": "로컬 데이터베이스 쓰기에 실패했습니다. 다시 시도합니다.",
+ "Heatmap, CVD & orders": "히트맵·CVD·주문",
+ "Local DB · 48 h": "로컬 DB · 48시간",
+ "PC off": "PC 꺼짐",
+ "Local database": "로컬 데이터베이스",
+ "Healed by Plus": "Plus로 자동 복구",
+ "Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus": "로컬 기록 자동 복구: PC가 꺼진 동안 비어 있던 히트맵, CVD 흐름, 주문 및 로컬 SQLite 데이터베이스 구간을 Plus가 자동으로 채웁니다",
+ "Self-healing local history: fills downtime gaps in heatmap, CVD and local database": "로컬 기록 자동 복구: 히트맵, CVD 및 로컬 데이터베이스의 공백 구간을 자동으로 채웁니다",
+ "Self-healing local history": "로컬 기록 자동 복구",
+ "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "컴퓨터에서: 로컬 복사본이 최근 48시간 중 누락된 BTC 시간대를 로컬 데이터베이스에 자동으로 채워 넣습니다.",
+ "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "로컬 복사본을 실행하다가 PC를 끄거나 절전 모드로 전환하면 기록에 공백이 생깁니다. Plus를 사용하면 로컬 레코더가 최근 48시간 중 누락된 BTC 시간대를 자동으로 로컬 데이터베이스에 채워 넣습니다.",
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "히트맵 호가 깊이, Liquidity Tracker, CVD 흐름, 풋프린트, 대형 체결, 청산까지 매끄럽게 채워져 새로고침이 즉시 완료되고 로컬 AI 질의도 끊김 없이 이어집니다."
 }

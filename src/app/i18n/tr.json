@@ -4132,7 +4132,10 @@
  "The next position": "Sonraki pozisyon",
  "1 wallet holds all of it": "Tamamını 1 cüzdan tutuyor",
  "Largest wallet": "En büyük cüzdan",
- "{n} other wallets": {"one": "{n} diğer cüzdan", "other": "{n} diğer cüzdan"},
+ "{n} other wallets": {
+  "one": "{n} diğer cüzdan",
+  "other": "{n} diğer cüzdan"
+ },
  "Groups": "Gruplar",
  "buying": "alıyor",
  "selling": "satıyor",
@@ -4237,9 +4240,18 @@
  "One order is {share}% of this step's stops: {amount} at {price}": "Tek bir emir bu adımdaki stopların %{share} kadarı: {price} seviyesinde {amount}",
  "Stops are {share}% of this step": "Stoplar bu adımın %{share} kadarı",
  "Liquidations are {share}% of this step": "Tasfiyeler bu adımın %{share} kadarı",
- "{n} positions here": {"one": "Burada {n} pozisyon", "other": "Burada {n} pozisyon"},
- "{n} positions and orders here": {"one": "Burada {n} pozisyon veya emir", "other": "Burada {n} pozisyon ve emir"},
- "{n} orders here": {"one": "Burada {n} emir", "other": "Burada {n} emir"},
+ "{n} positions here": {
+  "one": "Burada {n} pozisyon",
+  "other": "Burada {n} pozisyon"
+ },
+ "{n} positions and orders here": {
+  "one": "Burada {n} pozisyon veya emir",
+  "other": "Burada {n} pozisyon ve emir"
+ },
+ "{n} orders here": {
+  "one": "Burada {n} emir",
+  "other": "Burada {n} emir"
+ },
  "One position here: {amount} at {price}": "Burada tek pozisyon: {price} seviyesinde {amount}",
  "One position or order here: {amount} at {price}": "Burada tek pozisyon veya emir: {price} seviyesinde {amount}",
  "One order here: {amount} at {price}": "Burada tek emir: {price} seviyesinde {amount}",
@@ -4364,8 +4376,14 @@
  "Most: {amount} at {time}": "En çok: {amount} ({time})",
  "Share of recorded asks": "Kaydedilen ask içindeki pay",
  "Share of recorded bids": "Kaydedilen bid içindeki pay",
- "Depth reached here on {x} of {n} markets": {"one": "{n} piyasanın {x} tanesinde derinlik buraya ulaştı", "other": "{n} piyasanın {x} tanesinde derinlik buraya ulaştı"},
- "Depth reached here on at least {x} of {n} markets": {"one": "{n} piyasanın en az {x} tanesinde derinlik buraya ulaştı", "other": "{n} piyasanın en az {x} tanesinde derinlik buraya ulaştı"},
+ "Depth reached here on {x} of {n} markets": {
+  "one": "{n} piyasanın {x} tanesinde derinlik buraya ulaştı",
+  "other": "{n} piyasanın {x} tanesinde derinlik buraya ulaştı"
+ },
+ "Depth reached here on at least {x} of {n} markets": {
+  "one": "{n} piyasanın en az {x} tanesinde derinlik buraya ulaştı",
+  "other": "{n} piyasanın en az {x} tanesinde derinlik buraya ulaştı"
+ },
  "Cell details": "Hücre ayrıntıları",
  "This price and moment in detail: its depth over the chart, the exchanges that held it, and how many books reached it": "Bu fiyat ve anın ayrıntısı: grafik boyunca derinliği, onu tutan borsalar ve kaç defterin ona ulaştığı",
  "Details and actions…": "Ayrıntılar ve işlemler…",
@@ -4380,7 +4398,6 @@
  "On: a tap on the small box opens the map’s menu, whose Cell details shows the card of that price and moment. Off: the menu keeps its other actions.": "Açık: küçük kutuya dokunmak haritanın menüsünü açar; menüdeki Hücre ayrıntıları o fiyat ve anın kartını gösterir. Kapalı: menü diğer işlemlerini korur.",
  "The map’s menu at the crosshair: cell details, an alert, the TPO block’s edits": "Artı imlecinde haritanın menüsü: hücre ayrıntıları, bir alarm, TPO bloğunun düzenlemeleri",
  "A right click on the map opens its menu: Cell details pins the card of that price and moment (× or Esc closes it), Alert at puts a bell at the price, and on a TPO block its edits. Cell details in the Heatmap panel turns the card off, or opens it whenever the pointer rests (On hover). On a touch screen, tap the map, then its small box.": "Haritaya sağ tıklamak menüsünü açar: Hücre ayrıntıları o fiyat ve anın kartını sabitler (× veya Esc kapatır), Alarm fiyata bir zil koyar ve bir TPO bloğunda onun düzenlemeleri yer alır. Heatmap panelindeki Hücre ayrıntıları kartı kapatır ya da işaretçi durunca açar (Üzerine gelince). Dokunmatik ekranda haritaya, sonra küçük kutusuna dokunun.",
- "Repair local BTC history": "Yerel BTC geçmişini onar",
  "Backfills missing BTC minutes into your local database (last 48 h). Local HTTP and AI tools read the filled history.": "Yerel veritabanınızdaki eksik BTC dakikalarını doldurur (son 48 sa). Yerel HTTP ve YZ araçları tamamlanan geçmişi okur.",
  "Off in this browser.": "Bu tarayıcıda kapalı.",
  "No answer from the recorder yet.": "Kaydediciden henüz yanıt yok.",
@@ -4391,5 +4408,16 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "Yerel veritabanında {n} eksik dakika ({hours} sa) dolduruldu.",
  "Local database has no fillable gaps in the last 48 h.": "Yerel veritabanında son 48 saatte doldurulabilir boşluk yok.",
  "Waiting for recorder…": "Kaydedici bekleniyor…",
- "Local database write failed; will try again.": "Yerel veritabanına yazma başarısız oldu; yeniden denenecek."
+ "Local database write failed; will try again.": "Yerel veritabanına yazma başarısız oldu; yeniden denenecek.",
+ "Heatmap, CVD & orders": "Isı haritası, CVD ve emirler",
+ "Local DB · 48 h": "Yerel VT · 48 sa",
+ "PC off": "PC kapalı",
+ "Local database": "Yerel veritabanı",
+ "Healed by Plus": "Plus ile tamamlandı",
+ "Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus": "Kendini onaran yerel geçmiş: kapalı kalınan süredeki ısı haritası, CVD akışı, emirler ve yerel SQLite veritabanı boşluğu Plus tarafından otomatik doldurulur",
+ "Self-healing local history: fills downtime gaps in heatmap, CVD and local database": "Kendini onaran yerel geçmiş: ısı haritası, CVD ve yerel veritabanındaki kesinti boşluklarını doldurur",
+ "Self-healing local history": "Kendini onaran yerel geçmiş",
+ "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Bilgisayarda: yerel kopyanız son 48 saatteki eksik BTC saatlerini otomatik olarak doğrudan yerel veritabanına doldurur.",
+ "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Kendi yerel kopyanızı çalıştırırken bilgisayarınızı kapattığınızda veya uykuya aldığınızda kayıtta bir boşluk kalır. Plus ile yerel kaydedici son 48 saatteki eksik BTC saatlerini otomatik olarak doğrudan yerel veritabanına doldurur.",
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Isı haritası derinliği, Liquidity Tracker, CVD akışı, footprint, büyük işlemler ve tasfiyeler kesintisiz tamamlanır — sayfa yeniden yüklemeleri anında kalır ve yerel yapay zekâ sorguları kesintiye uğramaz."
 }

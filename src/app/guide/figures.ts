@@ -973,6 +973,387 @@ const plusTrades: Scene = {
   },
 };
 
+// ---- Plus: self-healing local history -----------------------------------------------------------------------------------------------
+
+const HEAL_MS = 16_000;
+/** 24 half-hour candles across 12 hours: 0..7 before outage, 8..15 during PC-off gap, 16..23 back online. */
+const HEAL_CANDLES = (() => {
+  const path = [101.2, 102.4, 101.6, 103.2, 102.1, 103.8, 104.5, 103.4, 102.8, 101.5, 100.3, 99.6, 101.1, 102.6, 103.5, 104.8, 104.2, 105.1, 104.6, 105.9, 105.2, 106.4, 105.8, 106.7, 107.1];
+  return Array.from({ length: 24 }, (_, i) => {
+    const open = path[i]!, close = path[i + 1]!;
+    return { open, close, high: Math.max(open, close) + 0.55 + 0.7 * hash(i + 19), low: Math.min(open, close) - 0.55 - 0.7 * hash(i + 41) };
+  });
+})();
+/** Resting order-book walls across the 12-hour window (price 96..111, strength 0..1). */
+const HEAL_WALLS: readonly { p: number; s: number; a: number; b: number }[] = [
+  { p: 109.2, s: 0.92, a: 0.0, b: 1.0 },
+  { p: 107.8, s: 0.62, a: 0.08, b: 0.88 },
+  { p: 106.1, s: 0.44, a: 0.22, b: 0.74 },
+  { p: 108.4, s: 0.54, a: 0.34, b: 0.66 },
+  { p: 98.4, s: 0.95, a: 0.0, b: 0.96 },
+  { p: 99.9, s: 0.64, a: 0.14, b: 1.0 },
+  { p: 101.3, s: 0.42, a: 0.0, b: 0.78 },
+  { p: 97.3, s: 0.52, a: 0.32, b: 0.82 },
+];
+/** Spot and Perp CVD series (25 samples across 0..1, normalised 0..1 within the CVD panel — expressive dip-and-rebound during outage). */
+const HEAL_SPOT = [0.58, 0.65, 0.61, 0.72, 0.67, 0.59, 0.54, 0.52, 0.50, 0.36, 0.24, 0.16, 0.31, 0.48, 0.60, 0.69, 0.65, 0.71, 0.75, 0.72, 0.80, 0.84, 0.79, 0.86, 0.89];
+const HEAL_PERP = [0.38, 0.45, 0.37, 0.48, 0.41, 0.34, 0.30, 0.28, 0.26, 0.15, 0.21, 0.08, 0.20, 0.33, 0.44, 0.39, 0.47, 0.52, 0.49, 0.56, 0.53, 0.60, 0.58, 0.64, 0.67];
+const HEAL_MARKS: readonly { i: number; at: 'high' | 'low'; kind: 'bubble' | 'diamond'; buy: boolean; r: number }[] = [
+  { i: 3, at: 'high', kind: 'bubble', buy: true, r: 5.5 },
+  { i: 10, at: 'low', kind: 'bubble', buy: false, r: 6.5 },
+  { i: 11, at: 'low', kind: 'diamond', buy: false, r: 5.5 },
+  { i: 14, at: 'high', kind: 'bubble', buy: true, r: 7 },
+  { i: 15, at: 'high', kind: 'diamond', buy: true, r: 5.5 },
+  { i: 20, at: 'high', kind: 'bubble', buy: true, r: 5.5 },
+];
+
+function healLayout(w: number, h: number): {
+  x0: number; x1: number; pw: number; gx0: number; gx1: number; gw: number;
+  hmTop: number; hmFoot: number; cvdTop: number; cvdFoot: number; dbTop: number; dbFoot: number; footY: number;
+} {
+  const x0 = 10, pw = w - 20, x1 = x0 + pw, gx0 = x0 + pw / 3, gx1 = x0 + (pw * 2) / 3, gw = gx1 - gx0;
+  const hmTop = STRIP + 4, hmFoot = hmTop + 132, cvdTop = hmFoot + 8, cvdFoot = cvdTop + 74, dbTop = cvdFoot + 16, dbFoot = dbTop + 22;
+  return { x0, x1, pw, gx0, gx1, gw, hmTop, hmFoot, cvdTop, cvdFoot, dbTop, dbFoot, footY: Math.min(h - 12, dbFoot + 19) };
+}
+
+/**
+ * Self-healing local history: left and right live recording around a 4-hour PC-off outage, showing the hatched gap and
+ * flatlined Spot/Perp CVD before Plus sweeps across, restoring heatmap depth, candles, large trades, liquidations, real
+ * CVD curves and writing the missing hours into the local SQLite database strip underneath.
+ */
+const plusHeal: Scene = {
+  duration: HEAL_MS, rest: 0.94, height: 336,
+  draw(g, w, h, u, th, ptr) {
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h);
+    const L = healLayout(w, h), plus = th.plus;
+    const cvdColors = laneColorsFor({ panel: th.panel, text: th.text, bid: th.bid, ask: th.ask, candleUp: th.bid, candleDown: th.ask });
+    const leftGrow = smooth(u / 0.14), rightGrow = smooth((u - 0.24) / 0.14);
+    const gapReveal = smooth((u - 0.22) / 0.08);
+    const sweep = smooth((u - 0.48) / 0.28);
+    const beamX = mix(L.gx0, L.gx1, sweep);
+    const beamAlpha = smooth((u - 0.46) / 0.03) * (1 - smooth((u - 0.75) / 0.04));
+    const doneAlpha = smooth((u - 0.74) / 0.08);
+
+    const X = (tFrac: number): number => L.x0 + tFrac * L.pw;
+    // Top 28 px of heatmap pane reserved cleanly for header label & "Plus · 48 h" pill so neither touches the highest ask wall
+    const hmY = (p: number): number => L.hmTop + 29 + ((110.6 - p) / (110.6 - 96.2)) * (L.hmFoot - L.hmTop - 39);
+    const cvdY = (v: number): number => L.cvdFoot - 8 - v * (L.cvdFoot - L.cvdTop - 26);
+
+    // Panel backgrounds
+    g.fillStyle = th.panel;
+    g.fillRect(L.x0, L.hmTop, L.pw, L.hmFoot - L.hmTop);
+    g.fillRect(L.x0, L.cvdTop, L.pw, L.cvdFoot - L.cvdTop);
+
+    // Subtle horizontal gridlines
+    g.save();
+    g.strokeStyle = th.line; g.lineWidth = 1; g.globalAlpha = 0.65;
+    g.beginPath();
+    for (const f of [0.25, 0.5, 0.75]) {
+      const y = Math.round(mix(L.hmTop, L.hmFoot, f)) + 0.5;
+      g.moveTo(L.x0, y); g.lineTo(L.x1, y);
+    }
+    const midCvd = Math.round((L.cvdTop + L.cvdFoot) / 2) + 0.5;
+    g.moveTo(L.x0, midCvd); g.lineTo(L.x1, midCvd);
+    g.stroke();
+    g.restore();
+
+    // Helper: draw heatmap walls, candles, bubbles and liquidation diamonds clipped to [clipX0, clipX1]
+    const drawMarket = (clipX0: number, clipX1: number, tint: boolean): void => {
+      if (clipX1 <= clipX0 + 0.5) return;
+      g.save();
+      g.beginPath(); g.rect(clipX0, L.hmTop, clipX1 - clipX0, L.hmFoot - L.hmTop); g.clip();
+      if (tint) {
+        g.fillStyle = plus; g.globalAlpha = th.dark ? 0.09 : 0.06;
+        g.fillRect(clipX0, L.hmTop, clipX1 - clipX0, L.hmFoot - L.hmTop);
+        g.globalAlpha = 1;
+      }
+      // Heatmap walls using the page's own colour ramp
+      const bandH = 6;
+      for (const wall of HEAL_WALLS) {
+        const wa = Math.max(X(wall.a), clipX0), wb = Math.min(X(wall.b), clipX1);
+        if (wb <= wa) continue;
+        g.fillStyle = ramp(th, clamp(wall.s), clamp(wall.s * 0.92));
+        g.fillRect(wa, hmY(wall.p) - bandH / 2, wb - wa, bandH);
+      }
+      // Candlesticks
+      const slot = L.pw / HEAL_CANDLES.length, cw = Math.max(3, Math.min(10, slot * 0.52));
+      HEAL_CANDLES.forEach((c, i) => {
+        const cx = L.x0 + (i + 0.5) * slot;
+        if (cx + cw < clipX0 || cx - cw > clipX1) return;
+        const up = c.close >= c.open;
+        g.strokeStyle = th.text; g.globalAlpha = 0.72; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(cx, hmY(c.high)); g.lineTo(cx, hmY(c.low)); g.stroke();
+        g.globalAlpha = 0.92; g.fillStyle = up ? th.bid : th.ask;
+        const y0 = hmY(Math.max(c.open, c.close)), y1 = hmY(Math.min(c.open, c.close));
+        g.fillRect(cx - cw / 2, y0, cw, Math.max(2, y1 - y0));
+      });
+      g.globalAlpha = 1;
+      // Trade bubbles & liquidation diamonds
+      for (const m of HEAL_MARKS) {
+        const c = HEAL_CANDLES[m.i]!, mx = L.x0 + (m.i + 0.5) * slot;
+        if (mx + m.r < clipX0 || mx - m.r > clipX1) continue;
+        const my = m.at === 'high' ? hmY(c.high) - m.r - 2 : hmY(c.low) + m.r + 2;
+        if (m.kind === 'bubble') {
+          positionDot(g, mx, my, m.r, m.buy ? th.bid : th.ask, 0.95);
+        } else {
+          g.save();
+          g.fillStyle = m.buy ? th.bid : th.ask; g.strokeStyle = th.text; g.lineWidth = 1;
+          g.beginPath(); g.moveTo(mx, my - m.r); g.lineTo(mx + m.r, my); g.lineTo(mx, my + m.r); g.lineTo(mx - m.r, my); g.closePath();
+          g.fill(); g.stroke(); g.restore();
+        }
+      }
+      g.restore();
+    };
+
+    // Helper: draw Spot & Perp CVD trajectories clipped to [clipX0, clipX1]
+    const drawCvd = (clipX0: number, clipX1: number, tint: boolean): void => {
+      if (clipX1 <= clipX0 + 0.5) return;
+      g.save();
+      g.beginPath(); g.rect(clipX0, L.cvdTop, clipX1 - clipX0, L.cvdFoot - L.cvdTop); g.clip();
+      if (tint) {
+        g.fillStyle = plus; g.globalAlpha = th.dark ? 0.09 : 0.06;
+        g.fillRect(clipX0, L.cvdTop, clipX1 - clipX0, L.cvdFoot - L.cvdTop);
+        g.globalAlpha = 1;
+      }
+      const trace = (vals: readonly number[], color: string): void => {
+        g.strokeStyle = color; g.lineWidth = 2; g.lineJoin = 'round'; g.lineCap = 'round';
+        g.beginPath();
+        vals.forEach((v, i) => {
+          const px = X(i / (vals.length - 1)), py = cvdY(v);
+          if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+        });
+        g.stroke();
+      };
+      trace(HEAL_SPOT, cvdColors.spot);
+      trace(HEAL_PERP, cvdColors.perp);
+      g.restore();
+    };
+
+    // Helper: draw diagonal hatch inside a box
+    const drawHatch = (bx: number, by: number, bw: number, bh: number, alpha: number): void => {
+      if (bw <= 1) return;
+      g.save();
+      g.beginPath(); g.rect(bx, by, bw, bh); g.clip();
+      g.fillStyle = th.bg; g.globalAlpha = (th.dark ? 0.42 : 0.52) * alpha;
+      g.fillRect(bx, by, bw, bh);
+      g.strokeStyle = th.muted; g.lineWidth = 1; g.globalAlpha = 0.22 * alpha;
+      g.beginPath();
+      for (let d = -bh; d < bw + bh; d += 9) { g.moveTo(bx + d, by + bh); g.lineTo(bx + d + bh, by); }
+      g.stroke();
+      g.restore();
+    };
+
+    // 1. Left recorded segment (grows in during Beat 1)
+    const leftEnd = mix(L.x0, L.gx0, leftGrow);
+    drawMarket(L.x0, leftEnd, false);
+    drawCvd(L.x0, leftEnd, false);
+
+    // 2. Right recorded segment (comes back online at start of Beat 2)
+    if (rightGrow > 0.01) {
+      const rightEnd = mix(L.gx1, L.x1, rightGrow);
+      drawMarket(L.gx1, rightEnd, false);
+      drawCvd(L.gx1, rightEnd, false);
+    }
+
+    // 3. Unhealed outage gap: [beamX, L.gx1] wipes off cleanly ahead of the scan beam
+    if (gapReveal > 0.01 && beamX < L.gx1 - 0.5) {
+      const remW = L.gx1 - beamX;
+      drawHatch(beamX, L.hmTop + 1, remW, L.hmFoot - L.hmTop - 2, gapReveal);
+      drawHatch(beamX, L.cvdTop + 1, remW, L.cvdFoot - L.cvdTop - 2, gapReveal);
+
+      // Stark dashed CVD flatlines inside unhealed region [beamX, L.gx1]
+      g.save();
+      g.beginPath(); g.rect(beamX, L.cvdTop, remW, L.cvdFoot - L.cvdTop); g.clip();
+      g.globalAlpha = 0.78 * gapReveal; g.lineWidth = 1.8; g.setLineDash([5, 4]);
+      const sL = cvdY(HEAL_SPOT[8]!), sR = cvdY(HEAL_SPOT[16]!);
+      const pL = cvdY(HEAL_PERP[8]!), pR = cvdY(HEAL_PERP[16]!);
+      g.strokeStyle = cvdColors.spot;
+      g.beginPath(); g.moveTo(L.gx0, sL); g.lineTo(L.gx1, sL); g.lineTo(L.gx1, sR); g.stroke();
+      g.strokeStyle = cvdColors.perp;
+      g.beginPath(); g.moveTo(L.gx0, pL); g.lineTo(L.gx1, pL); g.lineTo(L.gx1, pR); g.stroke();
+      g.restore();
+    }
+
+    // Centered "PC off" pill fades out smoothly as the scan beam enters the gap (never sliced mid-word!)
+    const pcOffAlpha = gapReveal * (1 - smooth((sweep - 0.03) / 0.2));
+    if (pcOffAlpha > 0.02) {
+      g.save();
+      g.globalAlpha = pcOffAlpha;
+      const offLabel = tg('PC off'), pcCx = (L.gx0 + L.gx1) / 2, pcCy = (L.hmTop + 26 + L.hmFoot) / 2;
+      const offSize = fitSize(g, offLabel, L.gw - 34, 11.5, 650);
+      font(g, offSize, 650);
+      const pillW = Math.min(L.gw - 12, g.measureText(offLabel).width + 32), pillH = 24;
+      g.fillStyle = th.panel; g.strokeStyle = th.line; g.lineWidth = 1;
+      g.beginPath(); g.roundRect(pcCx - pillW / 2, pcCy - pillH / 2, pillW, pillH, 12); g.fill(); g.stroke();
+      const icX = pcCx - pillW / 2 + 13;
+      g.strokeStyle = th.muted; g.lineWidth = 1.4; g.lineCap = 'round';
+      g.beginPath(); g.arc(icX, pcCy + 0.5, 4.2, -Math.PI * 0.25, Math.PI * 1.25); g.stroke();
+      g.beginPath(); g.moveTo(icX, pcCy - 4.5); g.lineTo(icX, pcCy + 0.2); g.stroke();
+      note(g, offLabel, icX + 9, pcCy + 0.5, th, 'left', th.text, offSize, 650);
+      g.restore();
+    }
+
+    // 4. Healed recovery region inside gap: [L.gx0, beamX]
+    if (beamX > L.gx0 + 0.5) {
+      drawMarket(L.gx0, beamX, true);
+      drawCvd(L.gx0, beamX, true);
+      // Dashed vertical Plus boundary brackets
+      g.save();
+      g.strokeStyle = plus; g.lineWidth = 1; g.globalAlpha = 0.52; g.setLineDash([3, 3]);
+      g.beginPath();
+      g.moveTo(Math.round(L.gx0) + 0.5, L.hmTop + 1); g.lineTo(Math.round(L.gx0) + 0.5, L.dbFoot);
+      if (sweep > 0.98) {
+        g.moveTo(Math.round(L.gx1) - 0.5, L.hmTop + 1); g.lineTo(Math.round(L.gx1) - 0.5, L.dbFoot);
+      }
+      g.stroke();
+      g.restore();
+    }
+
+    // Panel borders & labels
+    g.strokeStyle = th.line; g.lineWidth = 1;
+    g.strokeRect(L.x0 + 0.5, L.hmTop + 0.5, L.pw - 1, L.hmFoot - L.hmTop - 1);
+    g.strokeRect(L.x0 + 0.5, L.cvdTop + 0.5, L.pw - 1, L.cvdFoot - L.cvdTop - 1);
+
+    // Subtle top-left title inside Heatmap pane & Spot/Perp legend inside CVD pane
+    const hmTitle = tg('Heatmap, candles & orders');
+    note(g, hmTitle, L.x0 + 8, L.hmTop + 11, th, 'left', th.muted, fitSize(g, hmTitle, L.gw - 10, 10.5, 600), 600, true);
+    const spotWord = t('Spot'), perpWord = t('Perp');
+    g.fillStyle = cvdColors.spot; g.beginPath(); g.arc(L.x0 + 11, L.cvdTop + 11, 2.8, 0, Math.PI * 2); g.fill();
+    note(g, spotWord, L.x0 + 17, L.cvdTop + 11, th, 'left', th.muted, 10, 600);
+    font(g, 10, 600);
+    const perpX = L.x0 + 25 + g.measureText(spotWord).width;
+    g.fillStyle = cvdColors.perp; g.beginPath(); g.arc(perpX, L.cvdTop + 11, 2.8, 0, Math.PI * 2); g.fill();
+    note(g, perpWord, perpX + 6, L.cvdTop + 11, th, 'left', th.muted, 10, 600);
+
+    // Top-right "Plus · 48 h" badge once healing completes
+    if (doneAlpha > 0.02) {
+      g.save(); g.globalAlpha = doneAlpha;
+      const tag = tg('Plus · 48 h');
+      const tagSize = fitSize(g, tag, L.gw - 18, 10.5, 700);
+      font(g, tagSize, 700);
+      const bw = g.measureText(tag).width + 24, bx = L.x1 - bw - 6, by = L.hmTop + 5;
+      g.fillStyle = th.panel; g.strokeStyle = plus; g.lineWidth = 1;
+      g.beginPath(); g.roundRect(bx, by, bw, 19, 9.5); g.fill();
+      g.globalAlpha = doneAlpha * 0.14; g.fillStyle = plus; g.fill();
+      g.globalAlpha = doneAlpha * 0.72; g.stroke();
+      g.globalAlpha = doneAlpha;
+      g.strokeStyle = plus; g.lineWidth = 1.6; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(bx + 7, by + 9.8); g.lineTo(bx + 9.5, by + 12.2); g.lineTo(bx + 14.2, by + 7.2); g.stroke();
+      note(g, tag, bx + 18, by + 10, th, 'left', plus, tagSize, 700);
+      g.restore();
+    }
+
+    // 5. Local SQLite DB 12-hour segmented bar aligned pixel-for-pixel with [L.gx0, L.gx1] (cells 4..7)
+    const nCells = 12, cellW = L.pw / nCells;
+    for (let i = 0; i < nCells; i++) {
+      const cx = L.x0 + i * cellW + 1.5, cw = cellW - 3, midCell = cx + cw / 2;
+      const isGap = i >= 4 && i <= 7;
+      const recorded = i < 4 ? midCell <= leftEnd + 2 : i >= 8 ? rightGrow > 0.01 && midCell <= mix(L.gx1, L.x1, rightGrow) + 2 : false;
+      const healedCell = isGap && midCell <= beamX;
+      g.save();
+      if (healedCell) {
+        const pop = smooth((beamX - (cx - 4)) / (cw * 1.4));
+        g.fillStyle = plus; g.globalAlpha = 0.28 + 0.52 * pop;
+        g.beginPath(); g.roundRect(cx, L.dbTop, cw, L.dbFoot - L.dbTop, 3); g.fill();
+        g.strokeStyle = plus; g.globalAlpha = 0.9; g.lineWidth = 1.2; g.stroke();
+      } else if (recorded) {
+        g.fillStyle = th.text; g.globalAlpha = th.dark ? 0.16 : 0.11;
+        g.beginPath(); g.roundRect(cx, L.dbTop, cw, L.dbFoot - L.dbTop, 3); g.fill();
+        g.strokeStyle = th.line; g.globalAlpha = 1; g.lineWidth = 1; g.stroke();
+      } else if (isGap && gapReveal > 0.02) {
+        g.fillStyle = th.muted; g.globalAlpha = (th.dark ? 0.08 : 0.09) * gapReveal;
+        g.beginPath(); g.roundRect(cx, L.dbTop, cw, L.dbFoot - L.dbTop, 3); g.fill();
+        g.strokeStyle = th.muted; g.globalAlpha = 0.78 * gapReveal; g.lineWidth = 1.1; g.setLineDash([3, 2.5]); g.stroke();
+      } else {
+        g.strokeStyle = th.line; g.globalAlpha = 0.35; g.lineWidth = 1;
+        g.beginPath(); g.roundRect(cx, L.dbTop, cw, L.dbFoot - L.dbTop, 3); g.stroke();
+      }
+      g.restore();
+    }
+
+    // 6. Luminous scan beam sweeping across [L.gx0, L.gx1]
+    if (beamAlpha > 0.01) {
+      g.save();
+      g.globalAlpha = beamAlpha;
+      const wakeW = Math.min(30, beamX - L.gx0 + 6);
+      const grad = g.createLinearGradient(beamX - wakeW, 0, beamX, 0);
+      grad.addColorStop(0, 'rgba(138, 63, 252, 0)');
+      grad.addColorStop(1, th.dark ? 'rgba(138, 63, 252, 0.34)' : 'rgba(138, 63, 252, 0.22)');
+      g.fillStyle = grad;
+      g.fillRect(beamX - wakeW, L.hmTop + 1, wakeW, L.dbFoot - L.hmTop - 1);
+      g.strokeStyle = plus; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(beamX, L.hmTop + 1); g.lineTo(beamX, L.dbFoot); g.stroke();
+      // Crisp downward write chevron between CVD and Local DB visually showing backfill writing to SQLite
+      const arrY = (L.cvdFoot + L.dbTop) / 2;
+      g.strokeStyle = plus; g.lineWidth = 1.6; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(beamX - 4, arrY - 2); g.lineTo(beamX, arrY + 2.5); g.lineTo(beamX + 4, arrY - 2); g.stroke();
+      // Active write head dot on the DB row
+      g.fillStyle = plus; g.strokeStyle = th.bg; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(beamX, (L.dbTop + L.dbFoot) / 2, 4.2, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.restore();
+    }
+
+    // 7. Footer: SQLite DB icon + "Local database" left, "Healed by Plus" centered under gap, green live dot + "Live" right
+    const dbIcX = L.x0 + 6, dbIcY = L.footY - 0.5;
+    g.save();
+    g.strokeStyle = th.muted; g.lineWidth = 1.15;
+    g.beginPath(); g.ellipse(dbIcX, dbIcY - 4, 5, 2.2, 0, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(dbIcX - 5, dbIcY - 4); g.lineTo(dbIcX - 5, dbIcY + 3.5); g.ellipse(dbIcX, dbIcY + 3.5, 5, 2.2, 0, Math.PI, 0, true); g.lineTo(dbIcX + 5, dbIcY - 4); g.stroke();
+    g.beginPath(); g.ellipse(dbIcX, dbIcY - 0.2, 5, 2.2, 0, 0, Math.PI); g.stroke();
+    g.restore();
+    const dbWord = tg('Local database'), liveWord = tg('Live'), healedWord = tg('Healed by Plus');
+    note(g, dbWord, dbIcX + 9, L.footY, th, 'left', th.muted, fitSize(g, dbWord, L.gw - 18, 10.5, 500), 500);
+    if (sweep > 0.15) {
+      g.save(); g.globalAlpha = smooth((sweep - 0.15) / 0.35);
+      note(g, healedWord, (L.gx0 + L.gx1) / 2, L.footY, th, 'center', plus, fitSize(g, healedWord, L.gw - 6, 11, 700), 700);
+      g.restore();
+    }
+    const liveSize = fitSize(g, liveWord, L.gw - 24, 10.5, 500);
+    font(g, liveSize, 500);
+    const liveW = g.measureText(liveWord).width;
+    g.fillStyle = th.bid; g.beginPath(); g.arc(L.x1 - liveW - 7, L.footY - 0.5, 3, 0, Math.PI * 2); g.fill();
+    note(g, liveWord, L.x1, L.footY, th, 'right', th.muted, liveSize, 500);
+
+    // 8. Subtle hover highlight when pointer inspects a region
+    if (ptr && ptr.x >= L.x0 && ptr.x <= L.x1) {
+      const inGap = ptr.x >= L.gx0 && ptr.x <= L.gx1;
+      const box = ptr.y >= L.hmTop && ptr.y <= L.hmFoot ? { y: L.hmTop, h: L.hmFoot - L.hmTop }
+        : ptr.y >= L.cvdTop && ptr.y <= L.cvdFoot ? { y: L.cvdTop, h: L.cvdFoot - L.cvdTop }
+          : ptr.y >= L.dbTop - 4 && ptr.y <= L.dbFoot + 4 ? { y: L.dbTop, h: L.dbFoot - L.dbTop } : null;
+      if (box) {
+        const hx = inGap ? L.gx0 : ptr.x < L.gx0 ? L.x0 : L.gx1;
+        const hw = inGap ? L.gw : ptr.x < L.gx0 ? L.gx0 - L.x0 : L.x1 - L.gx1;
+        g.save();
+        g.strokeStyle = inGap ? plus : th.text; g.lineWidth = 1.5; g.globalAlpha = 0.85;
+        g.strokeRect(hx + 0.5, box.y + 0.5, hw - 1, box.h - 1);
+        g.restore();
+      }
+    }
+
+    strip(g, w, th, u, HEAL_MS, [
+      [0, tg('Your local copy records BTC while your computer is on.')],
+      [0.22, tg('Shut down or sleep, and the recording leaves a gap.')],
+      [0.48, tg('Back online, Plus pulls the missed hours from the cache.')],
+      [0.78, tg('Written into your local database, up to 48 h back.')],
+    ]);
+  },
+  describe(w, h, x, y) {
+    const L = healLayout(w, h);
+    if (x < L.x0 || x > L.x1) return null;
+    const inGap = x >= L.gx0 && x <= L.gx1;
+    if (y >= L.hmTop && y <= L.hmFoot) return inGap
+      ? tg('Missed heatmap walls, candles, large trades and liquidations restored by Plus.')
+      : tg('Heatmap depth and trades recorded while your computer was on.');
+    if (y >= L.cvdTop && y <= L.cvdFoot) return inGap
+      ? tg('Flat CVD lines across the outage are replaced with the real Spot and Perp flow.')
+      : tg('Spot and Perp CVD recorded on your local copy.');
+    if (y >= L.dbTop - 4 && y <= L.dbFoot + 6) return inGap
+      ? tg('Backfilled hours written straight into your local database, up to 48 h back.')
+      : tg('Hours already stored in your local SQLite database.');
+    return null;
+  },
+};
+
 /**
  * Market orders (the Positions pane's lanes): in one bar a group bought $20K and sold $80K at market; the buying cancels as much selling and
  * one bar is left, $60K down in the sell colour; then each side splits into opened and closed, as the bar's card says. The last frame, where
@@ -1139,7 +1520,7 @@ const scales: Scene = {
 };
 
 export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'positions-average': positionsAverage, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'positions-average': positionsAverage, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 
