@@ -35,7 +35,8 @@ export function packLt(columns: readonly Column[]): Float32Array | undefined {
  * +Infinity for one it holds none of), so the long history's tiles fill what lies before it the same way for every question (app/archive/).
  */
 /** `partial`: files of the long history that belong in it are still on their way (app/archive/): more of it comes. */
-export interface ColumnsFrame { from: number; to: number; stepMs: number; instruments: ColumnSet[]; since?: Record<string, number>; partial?: boolean }
+/** `fillOnly`: splice only timestamps absent from the worker's held columns (`withMissing`), never replacing existing local columns. */
+export interface ColumnsFrame { from: number; to: number; stepMs: number; instruments: ColumnSet[]; since?: Record<string, number>; partial?: boolean; fillOnly?: boolean }
 /** A run of recorded minutes continues over a gap of at most this (a book away a few minutes); a longer one starts a new run. */
 export const CONTIGUOUS_GAP_MS = 5 * 60_000;
 

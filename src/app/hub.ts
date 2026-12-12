@@ -541,9 +541,10 @@ export class Hub {
   /** Called when the flow book changed (new seconds or history), about once a second. */
   onFlowChanged: () => void = () => {};
   #flowLoading = false;
+  #flowGen = 0;
   /** Whether the source answers older flow a minute at a time ('unavailable': the browser engine, which keeps a day, or a server from before). */
   flowMinutesState: 'ready' | 'unavailable' = 'ready';
-  #flowMinutesLoading = false; #flowMinutesRetryAt = 0;
+  #flowMinutesLoading = false; #flowMinutesRetryAt = 0; #flowMinutesGen = 0;
   /** The window the print book was last filled for, and the smallest order it was asked from. */
   /** The window of history the print book was last answered for, from which smallest size, and whether the answer was cut to its largest. */
   #printsWindow: { t0: number; t1: number; min: number; cut: boolean; live: boolean } | null = null;
@@ -648,8 +649,29 @@ export class Hub {
   }
   /** A membership's older history (archive/chart-history.ts), on a page that has one. */
   older: Pick<ChartHistory, 'first' | 'flowFirst'> | null = null;
-  /** The source has more than it answered (the older history came): what the hub read before its recording is asked for again. */
-  olderChanged(): void { this.flow.forgetMinutes(); this.#flowMinutesRetryAt = 0; this.#printsWindow = null; this.#liquidationsWindow = null; this.onFlowChanged(); }
+  /** The source has more than it answered (the older history came), or Plus was revoked (`revoked = true`). */
+  olderChanged(revoked = false): void {
+    this.#flowMinutesGen++;
+    if (revoked) {
+      this.#flowGen++;
+      this.flow.clear();
+      this.prints.clear();
+      this.liquidations.clear();
+      this.#printsWindow = null; this.#liquidationsWindow = null;
+      this.#flowMinutesRetryAt = 0;
+      this.onFlowChanged(); this.onPrintsChanged(); this.onLiquidationsChanged();
+      return;
+    }
+    this.flow.forgetMinutes();
+    this.#flowMinutesRetryAt = 0; this.#printsWindow = null; this.#liquidationsWindow = null; this.onFlowChanged();
+  }
+  /** Flow history changed (a server gap-healing file landed or `through` advanced for a pending flow gap): reload flow without disturbing unrelated panes. */
+  flowChanged(): void {
+    this.#flowGen++; this.#flowMinutesGen++;
+    this.flow.invalidate(); this.flow.forgetMinutes();
+    this.#flowMinutesRetryAt = 0;
+    this.onFlowChanged();
+  }
   /** Oldest recorded depth minute across instruments (ms), or 0 when nothing is recorded. */
   recordedSince = 0;
   /**
@@ -674,6 +696,8 @@ export class Hub {
   #reference = '';
   /** Instruments with an open-interest series to fall back to, best first. */
   #oiReferences: string[] = [];
+  /** Authoritative per-book price grid steps reported by bootstrap (used when archive tiles fill an empty server window). */
+  #bootSteps: Record<string, number> = {};
 
   constructor(readonly store: Store, readonly source: DataSource, options: { paced?: boolean } = {}) {
     this.#paced = options.paced === true;
@@ -730,6 +754,7 @@ export class Hub {
     }
     const boot = await this.source.bootstrap(expected ? { prefer: expected } : undefined);
     if (Number.isFinite(boot.now) && boot.now > 0) this.#sourceSkew = Date.now() - boot.now;
+    this.#bootSteps = { ...(boot.steps ?? {}) };
     const marketId = this.store.state.marketId || defaultMarket(boot.markets, boot.markInstrumentId);
     this.#noteRecorded(boot.recorded);
     this.#reference = boot.markInstrumentId; this.#oiReferences = boot.oiReferences ?? [];
@@ -1816,12 +1841,18 @@ export class Hub {
     if (this.#flowLoading) return;
     const need = this.flow.missing(ids, from);
     if (!need.length) return;
+    const gen = this.#flowGen;
     this.#flowLoading = true; this.flow.begin(need);
     try {
       const to = Date.now() + MINUTE;
       for (let i = 0; i < need.length; i += 40) {
         const part = need.slice(i, i + 40);
-        try { this.flow.load(await this.source.flow(part, from, to), part, from); } catch { this.flow.fail(part); }
+        if (gen !== this.#flowGen) { this.flow.fail(need.slice(i)); break; }
+        try {
+          const frame = await this.source.flow(part, from, to);
+          if (gen !== this.#flowGen) { this.flow.fail(need.slice(i)); break; }
+          this.flow.load(frame, part, from);
+        } catch { this.flow.fail(part); }
       }
       this.onFlowChanged();
     } finally { this.#flowLoading = false; }
@@ -1838,11 +1869,18 @@ export class Hub {
     if (this.#flowMinutesLoading || Date.now() < this.#flowMinutesRetryAt) return;
     const need = this.flow.minutesMissing(ids, from, to);
     if (!need.length) return;
+    const gen = this.#flowMinutesGen;
     this.#flowMinutesLoading = true;
     try {
-      for (let i = 0; i < need.length; i += 40) { const part = need.slice(i, i + 40); this.flow.loadMinutes(await source.flowMinutes(part, from, to), part, from, to); }
-      this.flowMinutesState = 'ready';
-    } catch { this.flowMinutesState = 'unavailable'; this.#flowMinutesRetryAt = Date.now() + 60_000; }
+      for (let i = 0; i < need.length; i += 40) {
+        if (gen !== this.#flowMinutesGen) break;
+        const part = need.slice(i, i + 40);
+        const frame = await source.flowMinutes(part, from, to);
+        if (gen !== this.#flowMinutesGen) break;
+        this.flow.loadMinutes(frame, part, from, to);
+      }
+      if (gen === this.#flowMinutesGen) this.flowMinutesState = 'ready';
+    } catch { if (gen === this.#flowMinutesGen) { this.flowMinutesState = 'unavailable'; this.#flowMinutesRetryAt = Date.now() + 60_000; } }
     finally { this.#flowMinutesLoading = false; this.onFlowChanged(); }
   }
 
@@ -1963,7 +2001,7 @@ export class Hub {
       const ids = group.ids.filter(holding);
       if (!ids.length) continue;
       const grids: Record<string, number> = {};
-      for (const id of ids) grids[id] = this.#columns.at(stepMs).get(id)?.grid ?? 0;
+      for (const id of ids) grids[id] = this.#columns.at(stepMs).get(id)?.grid || this.#bootSteps[id] || 0;
       const frame = await source.archiveRange(ids, group.from, group.to, stepMs, grids);
       answered = true; if (frame.partial) partial = true;
       const sets = frame.instruments.filter(set => holding(set.id));
@@ -1974,9 +2012,10 @@ export class Hub {
       }
       const same = sets.filter(set => !other.has(set.id));
       if (!same.length) continue;
+      if (frame.fillOnly) this.#columns.noteGrid(stepMs, same);
       const buffers = new Set<ArrayBuffer>();
-      for (const set of same) for (const array of [set.bins, set.bid, set.ask]) if (array.buffer instanceof ArrayBuffer) buffers.add(array.buffer);
-      this.#post({ type: 'columnsRange', stepMs, from: group.from, to: group.to, instruments: same }, [...buffers]);
+      for (const set of same) for (const array of [set.bins, set.bid, set.ask, set.lt]) if (array?.buffer instanceof ArrayBuffer) buffers.add(array.buffer);
+      this.#post({ type: 'columnsRange', stepMs, from: group.from, to: group.to, instruments: same, ...(frame.fillOnly ? { fillOnly: true } : {}) }, [...buffers]);
       if (stepMs === this.#columnsDrawn) this.#columnsChanged();
     }
     // The last of the files is in: the step that waited for them can be read.

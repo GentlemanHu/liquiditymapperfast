@@ -43,11 +43,22 @@ export class RecordedColumns {
     for (const set of sets) held.set(set.id, withTail(held.get(set.id), set, from));
   }
 
-  /** `withRange` into the columns held at `stepMs`, for the instruments held there (one the page no longer holds is not taken back in). */
-  range(stepMs: number, from: number, to: number, sets: readonly ColumnSet[]): void {
+  /** `withRange` (or `withMissing` when `fillOnly`) into the columns held at `stepMs`. */
+  range(stepMs: number, from: number, to: number, sets: readonly ColumnSet[], fillOnly = false): void {
     const held = this.#steps.get(stepMs);
-    if (!held) return;
-    for (const set of sets) { const had = held.get(set.id); if (had) held.set(set.id, withRange(had, set, from, to)); }
+    if (!held) {
+      if (!fillOnly) return;
+      const added = sets.filter(s => s.times.length > 0);
+      if (!added.length) return;
+      const map = this.#at(stepMs);
+      for (const set of added) map.set(set.id, toStore(set));
+      return;
+    }
+    for (const set of sets) {
+      const had = held.get(set.id);
+      if (had) held.set(set.id, (fillOnly ? withMissing : withRange)(had, set, from, to));
+      else if (fillOnly && set.times.length > 0) held.set(set.id, toStore(set));
+    }
   }
 
   /** Read `stepMs` from now on. */
@@ -80,6 +91,40 @@ export function withRange(held: ColumnStore, set: ColumnSet, from: number, to: n
   held.times.forEach((t, k) => { const count = held.counts[k]!; if (t < from || t >= to) rows.push({ t, count, held: true, start: at, index: k }); at += count; });
   at = 0;
   set.times.forEach((t, k) => { const count = set.counts[k]!; if (t >= from && t < to) rows.push({ t, count, held: false, start: at, index: k }); at += count; });
+  rows.sort((a, b) => a.t - b.t);
+  const nBins = rows.reduce((sum, r) => sum + r.count, 0), n = rows.length;
+  const times = new Float64Array(n), counts = new Uint32Array(n), bins = new Int32Array(nBins), bid = new Float32Array(nBins), ask = new Float32Array(nBins);
+  const lt = held.lt || set.lt ? new Float32Array(n * LT_LENGTH).fill(NaN) : undefined;
+  let offset = 0;
+  rows.forEach((r, i) => {
+    const src = r.held ? held : set;
+    times[i] = r.t; counts[i] = r.count;
+    bins.set(src.bins.subarray(r.start, r.start + r.count), offset); bid.set(src.bid.subarray(r.start, r.start + r.count), offset); ask.set(src.ask.subarray(r.start, r.start + r.count), offset);
+    if (lt && src.lt) lt.set(src.lt.subarray(r.index * LT_LENGTH, (r.index + 1) * LT_LENGTH), i * LT_LENGTH);
+    offset += r.count;
+  });
+  return { step: held.step > 0 ? held.step : set.step, times, counts, bins, bid, ask, ...(lt ? { lt } : {}) };
+}
+
+/**
+ * `held` with ONLY absent timestamps in [from, to) filled from `set`, keeping every existing column of `held` intact:
+ * used for local-server heatmap gap-healing so tile arrivals never overwrite local server depth columns.
+ */
+export function withMissing(held: ColumnStore, set: ColumnSet, from: number, to: number): ColumnStore {
+  if (set.step > 0 && held.step > 0 && set.step !== held.step) return held;
+  const have = new Set<number>();
+  for (let k = 0; k < held.times.length; k++) have.add(held.times[k]!);
+  const add: { t: number; count: number; held: boolean; start: number; index: number }[] = [];
+  let at = 0;
+  set.times.forEach((t, k) => {
+    const count = set.counts[k]!;
+    if (t >= from && t < to && !have.has(t)) add.push({ t, count, held: false, start: at, index: k });
+    at += count;
+  });
+  if (!add.length) return held;
+  const rows: { t: number; count: number; held: boolean; start: number; index: number }[] = [...add];
+  at = 0;
+  held.times.forEach((t, k) => { const count = held.counts[k]!; rows.push({ t, count, held: true, start: at, index: k }); at += count; });
   rows.sort((a, b) => a.t - b.t);
   const nBins = rows.reduce((sum, r) => sum + r.count, 0), n = rows.length;
   const times = new Float64Array(n), counts = new Uint32Array(n), bins = new Int32Array(nBins), bid = new Float32Array(nBins), ask = new Float32Array(nBins);
