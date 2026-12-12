@@ -67,6 +67,39 @@ export function unrecorded(starts: readonly number[], flows: readonly (CandleFlo
   return out;
 }
 
+/**
+ * How long of each candle nothing was recorded (ms): the whole minutes in it that lie in a stretch of `minMs` or more without volume on any of
+ * `tracks`, a stretch counted whole wherever the candles cut it. `unrecorded` judges a candle by its own volume, so a candle with a hole in it
+ * passed for a whole one: an hour the server was away for the first seventeen minutes of kept the delta of the other forty-three, and NL/NS gave
+ * the whole hour's open interest to the sellers of that part (2026-12-12). Give it every market the page holds: one market can be quiet for ten
+ * minutes, all of them together are not, so what it finds is a server or a page that was away, never a thin coin. Time before the first track
+ * begins is not counted (`candleFlow` says null there).
+ */
+export function lostTime(starts: readonly number[], tracks: readonly DeltaTrack[], tfMs: number, now: number, minMs = UNRECORDED_MS): number[] {
+  const out = starts.map(() => 0), held = tracks.filter(k => k.first !== null), min = 60_000;
+  if (!starts.length || !held.length) return out;
+  const first = Math.ceil((Math.min(...held.map(k => k.first!)) + 1) / 60) * min;
+  const from = Math.max(first, Math.floor(starts[0]! / min) * min - minMs), to = Math.floor(Math.min(starts[starts.length - 1]! + tfMs, now) / min) * min;
+  let k = 0;
+  const lose = (a: number, b: number): void => {
+    if (b - a < minMs) return;
+    while (k < starts.length && starts[k]! + tfMs <= a) k++;
+    for (let i = k; i < starts.length && starts[i]! < b; i++) out[i]! += Math.max(0, Math.min(b, starts[i]! + tfMs) - Math.max(a, starts[i]!));
+  };
+  // Most minutes end at the first track asked: the one that traded in the minute before.
+  let began = from, last = 0;
+  for (let t = from; t < to; t += min) {
+    let traded = false;
+    for (let n = 0; n < held.length && !traded; n++) {
+      const i = (last + n) % held.length, track = held[i]!;
+      if (track.cumGross((t + min) / 1000 - 1) > track.cumGross(t / 1000 - 1)) { traded = true; last = i; }
+    }
+    if (traded) { lose(began, t); began = t + min; }
+  }
+  lose(began, to);
+  return out;
+}
+
 export type ResetMode = 'none' | 'day' | 'week';
 
 /** At most this many candles: a week of one-minute ones and a little over, so a capped weekly CVD still holds its restart. */

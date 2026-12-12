@@ -5,6 +5,7 @@ import { fetchOiReading } from '../src/shared/history.ts';
 import { quoteRows } from '../src/shared/series.ts';
 import { atOnePrice, inverseOi } from '../src/app/oi-change.ts';
 import { readDelta } from '../src/app/delta/settings.ts';
+import { lostTime, type DeltaTrack } from '../src/app/delta/candles.ts';
 import type { CandleRow, OiBar } from '../src/app/store.ts';
 
 const M = 60_000, H = 3_600_000, T = Date.UTC(2026, 9, 9, 10);
@@ -177,7 +178,11 @@ test('minute pieces stand for a candle only where they reach it whole: flow miss
   const fine = minutes(T - H, 180, oiAt, deltaAt);
   const starts = [T - H, T, T + H], hourly = [bar(T - H, 1_059), bar(T, 1_119), bar(T + H, 1_179)], flows = starts.map(() => flow(-1));
   const c = nlnsModel(starts, [{ bars: hourly, flows, fine }], none, keys(starts), H, H, T + 2 * H);
-  assert.deepEqual(c.map(x => [x.fine, x.longOpened, x.shortOpened]), [[0, 0, 0], [0, 0, 60], [1, 60, 0]], 'the hour with a minute of flow missing keeps its one reading (sellers); the next is worked out minute by minute');
+  assert.deepEqual(c.map(x => [x.fine, x.longOpened, x.shortOpened]), [[0, 0, 0], [1, 59, 0], [1, 60, 0]], 'the hour with a minute of flow missing is read from the others; the next from all of them');
+  assert.equal(c[1]!.unknown, 1, 'the minute missing has no side');
+  // The recording began inside the hour: its flow is not held from its start, so it keeps its one reading, like the hours before it.
+  const began = nlnsModel(starts, [{ bars: hourly, flows: [null, null, flow(1)], fine }], new Map([[T - H, 50_000], [T, 49_000]]), keys(starts), H, H, T + 2 * H);
+  assert.deepEqual([began[1]!.fine, began[1]!.shortOpened, began[1]!.byPrice], [0, 60, true]);
   // Readings that stop twenty minutes before the hour's end say nothing of its last twenty minutes.
   const stopped = minutes(T - H, 160, oiAt, () => 1);
   const [, , late] = nlnsModel(starts, [{ bars: hourly, flows, fine: stopped }], none, keys(starts), H, H, T + 2 * H);
@@ -185,6 +190,48 @@ test('minute pieces stand for a candle only where they reach it whole: flow miss
   // On a one-minute chart the candle is the minute: no pieces.
   const m = fine.starts.slice(60, 70), mFlows = m.map(() => flow(1)), mBars = fine.bars.filter(b => b[0] >= m[0]! - M && b[0] <= m[m.length - 1]!);
   assert.ok(nlnsModel(m, [{ bars: mBars, flows: mFlows, fine }], none, keys(m), M, H, T + 2 * H).every(x => x.fine === 0));
+});
+
+/** A running delta and volume from each second's own (buys above nought, sells below), the first second held `first`. */
+const running = (first: number, each: (sec: number) => number): DeltaTrack => ({ first, cumDelta: sec => { let d = 0; for (let s = first; s <= sec; s += 60) d += each(s); return d; }, cumGross: sec => { let g = 0; for (let s = first; s <= sec; s += 60) g += Math.abs(each(s)); return g; } });
+
+test('time nothing was recorded: silence of ten minutes on every market, wherever the candles cut it', () => {
+  // Trades every minute but from 09:54 to 10:17 (the server was away); another market quiet from 10:30 to 10:45 alone.
+  const away = (sec: number): boolean => sec * 1000 >= T - 6 * M && sec * 1000 < T + 17 * M;
+  const busy = running((T - H) / 1000, sec => away(sec) ? 0 : -2), thin = running((T - H) / 1000, sec => away(sec) || (sec * 1000 >= T + 30 * M && sec * 1000 < T + 45 * M) ? 0 : 1);
+  assert.deepEqual(lostTime([T - H, T, T + H], [thin, busy], H, T + 2 * H).map(ms => ms / M), [6, 17, 0]);
+  assert.deepEqual(lostTime([T - H, T, T + H], [thin], H, T + 2 * H).map(ms => ms / M), [6, 32, 0], 'one market alone is judged by its own silence');
+  // Cut by fifteen-minute candles, and seen while the server is still away: up to the last whole minute.
+  const Q = H / 4;
+  assert.deepEqual(lostTime([T - Q, T, T + Q], [busy], Q, T + 2 * Q).map(ms => ms / M), [6, 15, 2]);
+  assert.deepEqual(lostTime([T - Q, T], [busy], Q, T + 5 * M + 30_000).map(ms => ms / M), [6, 5]);
+  // Nine quiet minutes are quiet; before the first trade held nothing is said; no market, nothing lost.
+  assert.deepEqual(lostTime([T], [running(T / 1000, sec => sec * 1000 >= T + 20 * M && sec * 1000 < T + 29 * M ? 0 : 1)], H, T + H), [0]);
+  assert.deepEqual(lostTime([T - H, T], [running((T + 5 * M) / 1000, () => 1)], H, T + H), [0, 0]);
+  assert.deepEqual(lostTime([T], [], H, T + H), [0]);
+});
+
+test('an hour with a hole in it is not given whole to the takers of the part recorded', () => {
+  // Buyers opened 40 in the first seventeen minutes, which the recording missed; then sellers opened 43, and buyers 20 among them.
+  const oiAt = (k: number) => k < 54 || k >= 77 ? (k < 60 ? 1_000 : 1_040 + Math.min(k - 76, 43) + (k >= 100 ? 20 : k >= 80 ? k - 80 : 0)) : null;
+  const deltaAt = (k: number) => k < 54 ? 1 : k < 77 ? null : k >= 80 && k < 100 ? 2 : -3;
+  const fine = minutes(T - H, 120, oiAt, deltaAt), starts = [T - H, T], lost = [6 * M, 17 * M];
+  const hourly = [bar(T - H, 1_000), bar(T, fine.bars[fine.bars.length - 1]![4])], flows = [flow(54), flow(-89)], rise = hourly[1]![4] - 1_000;
+  const [, was] = nlnsModel(starts, [{ bars: hourly, flows }], none, keys(starts), H, undefined, T + H);
+  assert.deepEqual([was!.shortOpened, was!.longOpened], [rise, 0], 'taken for a whole hour, its sellers opened everything');
+  const [, c] = nlnsModel(starts, [{ bars: hourly, flows, fine }], none, keys(starts), H, undefined, T + H, lost);
+  assert.ok(c!.longOpened > 0 && c!.shortOpened > 0 && c!.unknown >= 40, `both sides of the minutes recorded, the hole on neither (${JSON.stringify(c)})`);
+  assert.deepEqual([c!.fine, c!.lost, c!.dOi], [1, 17 * M, rise]);
+  assert.ok(Math.abs(c!.longOpened + c!.shortOpened + c!.unsidedUp - c!.longClosed - c!.shortClosed - c!.unsidedDown - rise) < 1e-9, 'the parts and what had no side add up to the change');
+  // Past the minute readings' reach: no side at all, neither the part's takers nor the price.
+  const old = nlnsModel(starts, [{ bars: hourly, flows }], new Map([[T - H, 50_000], [T, 49_000]]), keys(starts), H, undefined, T + H, lost)[1]!;
+  assert.deepEqual([old.unknown, old.shortOpened, old.longOpened, old.byPrice, old.kind], [rise, 0, 0, false, null]);
+  assert.deepEqual(nlnsWhoLines(old, 'BTC').map(l => l.label ?? l.text), ['Side unknown', '17 min of this candle was not recorded: what changed then has no side.']);
+  assert.equal(nlnsCardLines(old, '1h', 'BTC', 'Binance BTCUSDT')[2]!.text, 'side unknown');
+  // Six minutes of an hour are no more than a tenth of it: its takers still decide.
+  const [, short] = nlnsModel(starts, [{ bars: hourly, flows }], none, keys(starts), H, undefined, T + H, [0, 6 * M]);
+  assert.deepEqual([short!.shortOpened, short!.unknown], [rise, 0]);
+  assert.deepEqual(nlnsWhoLines(short!, 'BTC').length, 1, 'and where every change had a side nothing more is said');
 });
 
 test('minute readings that fall silent longer than the hold do not stand for the candle they resume in: its change would be counted nowhere', () => {

@@ -1449,12 +1449,13 @@ const coinOf = (state: Pick<AppState, 'markets' | 'marketId'>): string => state.
  * The OI pane's readout of who made a change (NL/NS): its parts, the side of the change first (what opened on a rise, what closed on a fall),
  * so that with what went to no side they add up to the change. Each part in the colour of what its orders did (new longs and shorts closed
  * bought) and without a sign: the word says whether it opened or closed, and "Shorts closed −8.4K" in the buy colour said two things at once
- * (Karl, 2026-11-22).
+ * (Karl, 2026-11-22). Where part of the candle was not recorded, what went to no side is said here too: the parts alone read as the whole of it.
  */
 function whoText(c: NlnsCandle | undefined, d: number): string {
   if (!c || d === 0) return '';
   const opened = [[t('New longs'), c.longOpened, 'bid'], [t('New shorts'), c.shortOpened, 'ask']] as const, closed = [[t('Shorts closed'), c.shortClosed, 'bid'], [t('Longs closed'), c.longClosed, 'ask']] as const;
-  return [...(d > 0 ? [...opened, ...closed] : [...closed, ...opened])].filter(([, x]) => x !== 0).map(([label, x, tone]) => ` ${label} <b class="${tone}">${coinSize(x, '')}</b>`).join('');
+  return [...(d > 0 ? [...opened, ...closed] : [...closed, ...opened])].filter(([, x]) => x !== 0).map(([label, x, tone]) => ` ${label} <b class="${tone}">${coinSize(x, '')}</b>`).join('')
+    + (c.lost && c.unknown > 0 ? ` ${t('Side unknown')} <b>${coinSize(c.unknown, '')}</b>` : '');
 }
 
 /**

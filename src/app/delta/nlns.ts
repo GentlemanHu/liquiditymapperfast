@@ -4,6 +4,7 @@ import type { InfoLine } from '../infobox.ts';
 import type { OiBar } from '../store.ts';
 import type { CandleFlow } from './candles.ts';
 import { OI_HOLD_MS, heldOiAt } from '../oi-change.ts';
+import { durationText } from '../range/oi-lines.ts';
 
 /**
  * NL/NS: an estimate of who opened and closed positions. Every position has a long and a short holder, so open interest cannot say which
@@ -50,8 +51,13 @@ export interface NlnsCandle {
    * draws a bar whose side mostly did not come from its takers as rising or falling, not split by who (oi-group.ts `takerSidedShare`).
    */
   byPriceOi?: number;
-  /** Markets whose open interest is known at this candle, and those with a change attributed in it; `fine`: those worked out on minute pieces. */
+  /**
+   * Markets whose open interest is known at this candle, and those with a change attributed in it; `fine`: those worked out on minute pieces,
+   * the recorded minutes of a candle with a hole in it included.
+   */
   covered: number; counted: number; fine: number;
+  /** How long of the candle nothing was recorded on any market (ms, `lostTime`); absent: none. */
+  lost?: number;
   /** Running sums from the last restart (of `v`, `longs`, `shorts`) and which run it is in. */
   cum: number; cumLongs: number; cumShorts: number; run: number;
 }
@@ -78,10 +84,12 @@ const noParts = (): Parts => ({ dOi: 0, oiStart: 0, lo: 0, lc: 0, so: 0, sc: 0, 
 /**
  * One market's parts in each candle of `starts` (`tfMs` apart, `index` by start; `bars` sorted): each change between two of its readings at
  * most `holdMs` apart lands in the candle of the newer, given to its takers over the whole stretch since the older where every candle of it is
- * recorded (`flows`), else to the way the price went (`closeAt`), else to no side. A stretch longer than `coarseMs` is marked coarse.
+ * recorded (`flows`), else to the way the price went (`closeAt`), else to no side. A stretch longer than `coarseMs` is marked coarse. A candle
+ * recorded in part (`cut`) leaves the change to no side: its flow is of another stretch than its open interest, and the price is no better a
+ * witness of it. Where the price stands in, nothing around it was recorded either, and the pane draws the whole stretch as rising or falling.
  */
 function marketParts(starts: readonly number[], index: ReadonlyMap<number, number>, bars: readonly OiBar[], flows: readonly (CandleFlow | null)[],
-  closeAt: ((t: number) => number | undefined) | null, tfMs: number, holdMs: number, coarseMs: number): Parts[] {
+  closeAt: ((t: number) => number | undefined) | null, tfMs: number, holdMs: number, coarseMs: number, cut: ((i: number) => boolean) | null = null): Parts[] {
   const parts = starts.map(noParts);
   for (let k = 1; k < bars.length; k++) {
     const before = bars[k - 1]!, now = bars[k]!, i = index.get(now[0]);
@@ -93,11 +101,11 @@ function marketParts(starts: readonly number[], index: ReadonlyMap<number, numbe
     if (d === 0) continue;
     // The market's takers over the whole stretch since its reading before (the candles after it, up to and including this one), only when
     // every one of them is recorded: flow over part of the stretch (a start or a gap inside it) says nothing of the rest, which could turn it.
-    let delta = 0, whole = true, first = i;
-    for (let j = i; j >= 0 && starts[j]! > before[0]; j--) { const f = flows[j]; first = j; if (f) delta += f.delta; else whole = false; }
-    if (starts[first]! - tfMs > before[0]) whole = false;
+    let delta = 0, whole = true, first = i, part = false;
+    for (let j = i; j >= 0 && starts[j]! > before[0]; j--) { const f = flows[j]; first = j; if (f && cut?.(j)) part = true; if (f) delta += f.delta; else whole = false; }
+    if (part || starts[first]! - tfMs > before[0]) whole = false;
     let side = whole ? Math.sign(delta) : 0, known = whole;
-    if (!whole && closeAt) { const a = closeAt(before[0]), b = closeAt(now[0]); if (a !== undefined && b !== undefined) { side = Math.sign(b - a); known = true; if (side) p.byPrice = true; } }
+    if (!whole && !part && closeAt) { const a = closeAt(before[0]), b = closeAt(now[0]); if (a !== undefined && b !== undefined) { side = Math.sign(b - a); known = true; if (side) p.byPrice = true; } }
     const size = Math.abs(d);
     if (!whole && known && side !== 0) p.px += size;
     if (!known || side === 0) { if (known) p.un += size; else p.unknown += size; if (d > 0) p.up += size; else p.down += size; }
@@ -107,6 +115,9 @@ function marketParts(starts: readonly number[], index: ReadonlyMap<number, numbe
   return parts;
 }
 
+/** The share of a candle that must be recorded for its takers to decide its change, as a profile's window is drawn from what saw that much of it (traded/levels.ts `DRAWN_SHARE`). */
+export const RECORDED_SHARE = 0.9;
+
 /** How far before a candle's end a market's newest minute reading may be for its pieces to stand for the candle (a venue read every five minutes). */
 export const FINE_FRESH_MS = 10 * 60_000;
 
@@ -115,9 +126,10 @@ export const FINE_FRESH_MS = 10 * 60_000;
  * and flow (no price: a minute with no flow says nothing), each minute's parts added into the candle it falls in. They stand for a candle when
  * the minute readings began before it and go on past it (or reach `now`), no reading in it came after a silence longer than the hold (its
  * change would be counted nowhere, where the reading per candle counts it), and every piece in it that changed open interest had its takers
- * recorded; elsewhere the candle keeps the reading per candle.
+ * recorded; elsewhere the candle keeps the reading per candle. `holes`: a piece whose takers were not recorded does not turn the candle away, its
+ * change going to no side, as long as another piece had a side or takers that came out even.
  */
-function fineParts(starts: readonly number[], index: ReadonlyMap<number, number>, fine: NlnsFine, tfMs: number, holdMs: number, now: number): (Parts | null)[] {
+function fineParts(starts: readonly number[], index: ReadonlyMap<number, number>, fine: NlnsFine, tfMs: number, holdMs: number, now: number, holes: ((i: number) => boolean) | null = null): (Parts | null)[] {
   const bars = [...fine.bars].sort((a, b) => a[0] - b[0]), out: (Parts | null)[] = starts.map(() => null);
   if (bars.length < 2 || !fine.starts.length) return out;
   const minute = fine.starts.length > 1 ? fine.starts[1]! - fine.starts[0]! : 60_000;
@@ -134,7 +146,7 @@ function fineParts(starts: readonly number[], index: ReadonlyMap<number, number>
     p.coarse ||= q.coarse;
   });
   const first = bars[0]![0], newest = bars[bars.length - 1]![0];
-  starts.forEach((s, i) => { const p = sums[i]!; if (p.counted && !p.gap && first < s && p.unknown === 0 && newest >= Math.min(s + tfMs, now) - FINE_FRESH_MS) out[i] = p; });
+  starts.forEach((s, i) => { const p = sums[i]!; const stands = p.unknown === 0 || (holes?.(i) === true && p.lo + p.lc + p.so + p.sc + p.un > 0); if (p.counted && !p.gap && first < s && stands && newest >= Math.min(s + tfMs, now) - FINE_FRESH_MS) out[i] = p; });
   return out;
 }
 
@@ -150,10 +162,16 @@ export function minuteOpens(starts: readonly number[], fine: NlnsFine, tfMs: num
  * The candles from `starts` (the chart's candle starts, oldest first): `closes` are the chart's candle closes by start (the price's way where a
  * market's flow is not recorded; empty when the chart's candles are another market's), `keys` the running sums' restart keys (they restart
  * where the key changes, and after a candle no market covers). `now`: how far the newest candle has come (a market's minute pieces stand
- * for it while they reach that far).
+ * for it while they reach that far). `lost`: how long of each candle nothing was recorded (`lostTime`).
+ *
+ * **A candle with a hole in it** is read from the minutes that were recorded, each given to its own takers, and the change over the hole goes to
+ * no side. Without minute pieces (older than the minute readings reach) its takers decide only where they were recorded for nine tenths of it
+ * (`RECORDED_SHARE`); otherwise the whole change goes to no side. It used to be given whole to the takers of the part recorded: on 2026-12-12 an
+ * hour of +2,950 BTC read as new shorts alone, and as 55 % new longs once the missing minutes were there. A candle the recording began in
+ * keeps the reading per candle, like the ones before it.
  */
 export function nlnsModel(starts: readonly number[], markets: readonly NlnsMarket[], closes: ReadonlyMap<number, number>, keys: readonly number[], tfMs: number,
-  holdMs = OI_HOLD_MS, now = Infinity): NlnsCandle[] {
+  holdMs = OI_HOLD_MS, now = Infinity, lost: readonly number[] = []): NlnsCandle[] {
   // Bars a candle apart are consecutive readings however long the candle (a 4-hour or daily chart's bars are 4 h or a day apart).
   const fineHold = holdMs;
   holdMs = Math.max(holdMs, tfMs);
@@ -161,12 +179,13 @@ export function nlnsModel(starts: readonly number[], markets: readonly NlnsMarke
   const parts = starts.map(noParts), fine = new Array<number>(starts.length).fill(0);
   const carry = Math.max(2 * tfMs, 10 * 60_000), covered = new Array<number>(starts.length).fill(0);
   const closeAt = (time: number): number | undefined => { let best: number | undefined; for (let s = time; s >= time - holdMs; s -= tfMs) { best = closes.get(s); if (best !== undefined) break; } return best; };
+  const cut = (i: number): boolean => { const ms = lost[i] ?? 0, whole = Math.min(starts[i]! + tfMs, now) - starts[i]!; return ms > 0 && whole - ms < RECORDED_SHARE * whole; };
   for (const market of markets) {
     const bars = [...market.bars].sort((a, b) => a[0] - b[0]);
     starts.forEach((s, i) => { if (heldOiAt(bars, s, carry, holdMs)) covered[i]!++; });
-    const coarse = marketParts(starts, index, bars, market.flows, closeAt, tfMs, holdMs, tfMs);
+    const coarse = marketParts(starts, index, bars, market.flows, closeAt, tfMs, holdMs, tfMs, cut);
     // Minute pieces only where a candle is longer than a minute: on a one-minute chart the candle is the piece.
-    const pieces = market.fine && tfMs > 60_000 ? fineParts(starts, index, market.fine, tfMs, fineHold, now) : null;
+    const pieces = market.fine && tfMs > 60_000 ? fineParts(starts, index, market.fine, tfMs, fineHold, now, i => !!market.flows[i]) : null;
     coarse.forEach((c, i) => {
       const q = pieces?.[i] ?? null, p = parts[i]!, use = q ?? c;
       if (q) fine[i]!++;
@@ -184,11 +203,12 @@ export function nlnsModel(starts: readonly number[], markets: readonly NlnsMarke
     const p = parts[i]!, longs = p.lo - p.lc, shorts = p.so - p.sc, v = longs - shorts;
     const named: [NlnsKind, number][] = [['newLongs', p.lo], ['longsClosed', p.lc], ['newShorts', p.so], ['shortsClosed', p.sc]];
     const nonzero = named.filter(([, x]) => x > 0), bothWays = (p.lo + p.sc > 0) && (p.so + p.lc > 0);
-    const kind: NlnsCandle['kind'] = !nonzero.length ? null : bothWays ? 'mixed' : nonzero.sort((a, b) => b[1] - a[1])[0]![0];
+    // Named by its parts only where they are more than what had no side.
+    const kind: NlnsCandle['kind'] = !nonzero.length || p.unknown > p.lo + p.lc + p.so + p.sc ? null : bothWays ? 'mixed' : nonzero.sort((a, b) => b[1] - a[1])[0]![0];
     cum += v; cumLongs += longs; cumShorts += shorts;
     out.push({ t: s, dOi: p.dOi, oiStart: p.oiStart, longOpened: p.lo, longClosed: p.lc, shortOpened: p.so, shortClosed: p.sc, unassigned: p.un, unknown: p.unknown,
       unsidedUp: p.up, unsidedDown: p.down, longs, shorts, v, kind,
-      side: Math.sign(v) as 1 | -1 | 0, byPrice: p.byPrice, byPriceOi: p.px, coarse: p.coarse, covered: covered[i]!, counted: p.counted, fine: fine[i]!, cum, cumLongs, cumShorts, run });
+      side: Math.sign(v) as 1 | -1 | 0, byPrice: p.byPrice, byPriceOi: p.px, coarse: p.coarse, covered: covered[i]!, counted: p.counted, fine: fine[i]!, ...(lost[i] ? { lost: lost[i]! } : {}), cum, cumLongs, cumShorts, run });
   });
   return out;
 }
@@ -222,6 +242,10 @@ export function whoParts(c: NlnsCandle, rising: boolean): { buy: number; sell: n
   return rising ? { buy: c.longOpened, sell: c.shortOpened, none: c.unsidedUp } : { buy: c.shortClosed, sell: c.longClosed, none: c.unsidedDown };
 }
 
+/** The line a candle with a hole in it adds where the change over the hole had no side; none where every change had one. */
+export const lostLines = (c: Pick<NlnsCandle, 'lost' | 'unknown'>): InfoLine[] => c.lost && c.unknown > 0
+  ? [{ text: t('{span} of this candle was not recorded: what changed then has no side.', { span: durationText(c.lost) }), color: 'muted', wrap: true }] : [];
+
 /** The OI pane's popup lines for who made a candle's change (NL/NS): its parts, what went to no side, and how it was read. */
 export function nlnsWhoLines(c: NlnsCandle, coin: string): InfoLine[] {
   const lines: InfoLine[] = [];
@@ -234,6 +258,7 @@ export function nlnsWhoLines(c: NlnsCandle, coin: string): InfoLine[] {
   // price); the usual way, minute by minute for every venue, is the pane's help.
   if (c.fine > 0) lines.push(c.fine < c.counted ? { text: t('Minute by minute for {n} of {m} venues: each minute\'s change given to that minute\'s takers.', { n: c.fine, m: c.counted }), color: 'muted', wrap: true }
     : { text: t('Minute by minute: each minute\'s change given to that minute\'s takers.'), color: 'muted', wrap: true, table: false });
+  lines.push(...lostLines(c));
   if (c.byPrice) lines.push({ text: t('Where a market\'s flow is not recorded, the way the price went decides.'), color: 'muted', wrap: true });
   return lines;
 }
@@ -251,7 +276,7 @@ export function nlnsCardLines(c: NlnsCandle, tf: string, coin: string, market: s
   const lines: InfoLine[] = [
     { text: `${clock(c.t, true)} · ${tf}`, bold: true },
     { label: t('Open interest'), text: `${coinText(c.dOi, coin)}${share}`, bold: true },
-    { label: t('Read as'), text: c.kind ? KIND_TEXT[c.kind]() : c.unassigned > 0 ? t('takers even') : c.unknown > 0 ? t('side unknown') : t('no change'), color: c.v > 0 ? 'buy' : c.v < 0 ? 'sell' : 'text' },
+    { label: t('Read as'), text: c.kind ? KIND_TEXT[c.kind]() : c.unassigned > 0 && c.unassigned >= c.unknown ? t('takers even') : c.unknown > 0 ? t('side unknown') : t('no change'), color: c.v > 0 ? 'buy' : c.v < 0 ? 'sell' : 'text' },
   ];
   for (const [label, x, color] of [[t('New longs'), c.longOpened, 'buy'], [t('Longs closed'), -c.longClosed, 'sell'], [t('New shorts'), c.shortOpened, 'sell'], [t('Shorts closed'), -c.shortClosed, 'buy']] as const)
     if (x !== 0) lines.push({ label, text: coinSize(x, coin), color });
@@ -268,6 +293,7 @@ export function nlnsCardLines(c: NlnsCandle, tf: string, coin: string, market: s
   // How it was worked out: minute by minute where the market's minute readings and flow cover the candle, else once for the candle.
   if (c.fine > 0) lines.push({ text: c.fine < c.counted ? t('Minute by minute for {n} of {m} venues: each minute\'s change given to that minute\'s takers.', { n: c.fine, m: c.counted }) : t('Minute by minute: each minute\'s change given to that minute\'s takers.'), color: 'muted', wrap: true });
   if (c.coarse) lines.push({ text: t('A market read less often than every candle: its change since its last reading is given to its takers over that whole stretch.'), color: 'muted', wrap: true });
+  lines.push(...lostLines(c));
   if (c.byPrice) lines.push({ text: t('Where a market\'s flow is not recorded, the way the price went decides.'), color: 'muted', wrap: true });
   lines.push({ text: t('An estimate for {market}: the change of open interest given to the side that traded at market.', { market }), color: 'muted', wrap: true });
   return lines;
