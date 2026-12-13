@@ -1821,6 +1821,16 @@ html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-draw-phone
 
 /* Market orders (Positions pane): each lane's name over its top left. The layer takes no pointer (hover, Range drags and the pan go to the
    canvas); only the names and eyes do. A press on a name shows that lane alone, its eye switches it off in place. */
+/* New positions: the buttons over the table that choose what it says of a block, and the block it reads after them (positions-pane.ts
+   `#detailShown`), on the line the table keeps over its rows. Compact like the lanes' names; the page's own segment, its pressed look the choice. */
+.pane .pos-detail { position: absolute; z-index: 2; display: flex; align-items: center; gap: 6px; white-space: nowrap; pointer-events: none; }
+/* Its own display above outweighs the page's [hidden]: without this the line stayed over the Market orders view's table (Karl, 2026-12-11). */
+.pane .pos-detail[hidden] { display: none; }
+.pane .pos-detail .seg { pointer-events: auto; }
+.pane .pos-detail .seg button { height: 16px; padding: 0 6px; font-size: 10.5px; line-height: 14px; font-weight: 600; }
+.pane .pos-detail.tight .seg button { height: 13px; padding: 0 4px; font-size: 9.5px; line-height: 11px; }
+.pane .pos-detail-time { color: var(--muted); font: 10.5px ui-sans-serif, system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; }
+.pane .pos-detail.tight .pos-detail-time { font-size: 9.5px; }
 .pane .mo-lanes { position: absolute; left: 0; top: 0; right: 0; height: 0; pointer-events: none; z-index: 2; }
 .pane .mo-lane { position: absolute; left: 4px; display: flex; align-items: center; gap: 1px; pointer-events: auto; background: color-mix(in srgb, var(--panel) 84%, transparent); border-radius: var(--radius); }
 .pane .mo-lane button { min-width: 0; height: 16px; padding: 0 4px; border: 0; background: transparent; color: var(--text); font: 600 10.5px/16px ui-sans-serif, system-ui, sans-serif; white-space: nowrap; cursor: pointer; }

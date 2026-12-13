@@ -71,6 +71,31 @@ export class TimeBook<T extends { t: number; usd: number }> {
 /** Large trades held for drawing. */
 export class PrintBook extends TimeBook<Print> { constructor(max = 20_000) { super(keyOf, max); } }
 
+/** How many questions one bar may ask for its orders (`readWhole`): a day of BTC is some twenty answers' worth, and only its largest are drawn. */
+const WHOLE_ASKS = 12;
+/**
+ * Every order of [from, to) from `minUsd`. An answer holds the largest few thousand of its stretch, every exchange's together, and says from which
+ * size it is complete (`floor`): one cut above `minUsd` is asked again in halves, the longest stretch first, `WHOLE_ASKS` questions at most.
+ * `whole`: nothing was left out; else the largest of some stretch are all there is of it.
+ */
+export async function readWhole(ask: (from: number, to: number) => Promise<{ prints: Print[]; floor: number }>, from: number, to: number, minUsd: number): Promise<{ prints: Print[]; whole: boolean }> {
+  const part = async (a: number, b: number): Promise<{ a: number; b: number; prints: Print[]; cut: boolean }> => { const r = await ask(a, b); return { a, b, prints: r.prints, cut: r.floor > minUsd }; };
+  const parts = [await part(from, to)];
+  for (let asks = 1; asks + 2 <= WHOLE_ASKS; asks += 2) {
+    const cut = parts.filter(p => p.cut && p.b - p.a >= 120_000).sort((p, q) => (q.b - q.a) - (p.b - p.a))[0];
+    if (!cut) break;
+    const mid = cut.a + Math.ceil((cut.b - cut.a) / 120_000) * 60_000;
+    parts.splice(parts.indexOf(cut), 1, ...await Promise.all([part(cut.a, mid), part(mid, cut.b)]));
+  }
+  return { prints: parts.sort((p, q) => p.a - q.a).flatMap(p => p.prints), whole: parts.every(p => !p.cut) };
+}
+
+/** `items` with those of `more` they lack in [from, to), in time order: the orders of one stretch read again for its smaller ones. */
+export function withMore(items: readonly Print[], more: readonly Print[], { from, to }: { from: number; to: number }): Print[] {
+  const here = items.filter(p => p.t >= from && p.t < to), has = new Set(here.map(keyOf));
+  return [...here, ...more.filter(p => p.t >= from && p.t < to && !has.has(keyOf(p)))].sort((a, b) => a.t - b.t);
+}
+
 /**
  * The prints worth drawing in a window (`items` in time order): inside it, not `hidden` (a venue switched off, under the smallest size, the
  * side not shown), and only the `limit` largest of those, returned oldest first. Zoomed far out there are far more prints than pixels;

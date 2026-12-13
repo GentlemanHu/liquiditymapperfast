@@ -59,7 +59,7 @@ export const timeZone = (): TimeZone => zone;
 /** Milliseconds to add to a time to get the wall clock of the zone at that moment (nothing for UTC; an hour more or less across a clock change). */
 export const zoneOffsetMs = (t: number, which: TimeZone = zone): number => which === 'utc' ? 0 : -new Date(t).getTimezoneOffset() * 60_000;
 /** A time moved onto the zone's wall clock, so that its UTC fields (`getUTCHours` and the rest) read as the clock on the wall. */
-const onWall = (t: number): Date => new Date(t + zoneOffsetMs(t));
+const onWall = (t: number, which: TimeZone = zone): Date => new Date(t + zoneOffsetMs(t, which));
 /** The day of the month `t` falls on, on the zone's clock. */
 export const dayOfMonth = (t: number): number => onWall(t).getUTCDate();
 const DAY = 86_400_000;
@@ -91,8 +91,9 @@ function monthDay(wall: Date): string {
   if (!format) { format = new Intl.DateTimeFormat(code, { month: 'short', day: 'numeric', timeZone: 'UTC' }); dayFormats.set(code, format); }
   return format.format(wall);
 }
-export function clock(t: number, withDate = false): string {
-  const d = onWall(t);
+/** A time on the page's clock (`which`: on another, such as UTC for a moment a sentence names in UTC), with its date where asked. */
+export function clock(t: number, withDate = false, which: TimeZone = zone): string {
+  const d = onWall(t, which);
   const time = `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
   return withDate ? `${monthDay(d)} ${time}` : time;
 }

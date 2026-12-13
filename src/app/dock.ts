@@ -66,7 +66,7 @@ export const DOCK_TABS: readonly TabSpec[] = [
 const KEY = 'hlm-dock-tab-v4', SIZE_KEY = 'hlm-dock-size';
 /** Thickness of the handle in px (the stylesheet gives it the same). */
 const GRIP = 20;
-type Axis = 'portrait' | 'landscape';
+export type Axis = 'portrait' | 'landscape';
 /**
  * The tab shown when none was ever chosen: the map on a desktop; on a phone Liq, where the levels are there for the coin on screen
  * (`liqHere`), else the Tape (the levels off, no address for them, or another coin than BTC: a tab that would only say why it is empty).

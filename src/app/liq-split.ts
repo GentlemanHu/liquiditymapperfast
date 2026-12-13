@@ -271,6 +271,108 @@ export function pinnedCaptions(items: readonly { w: number; row?: boolean }[], k
 }
 
 /**
+ * Three lanes of levels or more whose plates are wider than their lanes (Karl, 2026-12-12: six columns, Everyone, +PnL and −PnL with liquidations
+ * beside stops each, and the six names stood in one row beside the lanes, none over its own). Every name then stands over its own lane:
+ * - `rows`: the group's name once over its lanes, a bracket under it, and the kind over each lane (Liq, Stops, TP); where each group has one
+ *   lane, the group's name alone;
+ * - `upright`: where a row's words are wider than what they stand over, a plate turned a quarter in each lane, read from bottom to top, with the
+ *   whole name;
+ * - `row`: lanes thinner than such a plate, one row at the plot's edge in the lanes' order (`pinnedCaptions`), as on a phone.
+ * `own` is everything else, as it always was: two lanes, or plates that fit inside their lanes (`captionPlace`, `placeCaptions`).
+ */
+export type NamesStep = 'own' | 'rows' | 'upright' | 'row';
+/** A lane's name: the group and what its plates need (px, padding and sample included): the whole name's in one (`need`), upright (`tall`), the group's, the kind's. */
+export interface LaneName { lane: Lane; group: string; dashed: boolean; old: boolean; need: number; tall: number; groupW: number; kindW: number }
+/** The steps from the most room to the least. */
+const NAME_STEPS: readonly NamesStep[] = ['own', 'rows', 'upright', 'row'];
+/** The thinnest upright plate: a line of the names' 12 px words. */
+export const UPRIGHT_MIN_W = 15;
+/** The room between a group's row and its kinds', where the bracket stands; the least of a level plate worth its words, and of an upright one (px). */
+const BRACKET_GAP = 6, NAME_LEAST = 26, UPRIGHT_LEAST = 40;
+/** Lanes next to each other that share a group, as [first, last]. */
+const groupRuns = (items: readonly LaneName[]): [number, number][] => {
+  const runs: [number, number][] = [];
+  items.forEach((item, i) => { const last = runs[runs.length - 1]; if (last && items[last[1]]!.group === item.group) last[1] = i; else runs.push([i, i]); });
+  return runs;
+};
+/** Whether a group has two lanes of levels or more: then its name is a row of its own over their kinds. */
+const namesInTwo = (items: readonly LaneName[]): boolean => groupRuns(items).some(([a, b]) => items.slice(a, b + 1).filter(item => !item.dashed).length > 1);
+/**
+ * How the lanes are named (`NamesStep`), from their widths alone, never from what lies over what at the moment, so a pan does not change it but
+ * where the lanes come to be too narrow for it. `was` is the step drawn last for the same names (null: none): it is left as soon as it no longer
+ * fits, and one with more room is taken again only once there is some to spare, so a width at the edge does not flip back and forth.
+ */
+export function laneNamesStep(items: readonly LaneName[], was: NamesStep | null = null): NamesStep {
+  const wide = ({ lane }: LaneName): number => lane.x1 - lane.x0, spare = (step: NamesStep, px: number): number => was !== null && NAME_STEPS.indexOf(was) > NAME_STEPS.indexOf(step) ? px : 0;
+  if (items.filter(item => !item.dashed).length < 3 || items.every(item => item.need + spare('own', 4) <= wide(item))) return 'own';
+  const two = namesInTwo(items), room = spare('rows', 8) + 2;
+  if (items.every(item => (two || item.dashed ? item.kindW : item.groupW) + room <= wide(item))
+    && (!two || groupRuns(items).every(([a, b]) => items[a]!.groupW + room <= items[b]!.lane.x1 - items[a]!.lane.x0))) return 'rows';
+  return items.every(item => wide(item) >= UPRIGHT_MIN_W + spare('upright', 2)) ? 'upright' : 'row';
+}
+/** A plate over the lanes: which lane's it is (the first of its group's), what it says, where it stands; an upright one is `h` tall and read from its foot. */
+export interface NamePlate { item: number; says: 'group' | 'kind' | 'whole' | 'old'; x: number; y: number; w: number; h: number }
+/**
+ * Where the names stand under `rows` and `upright` (`laneNamesStep`): each in the middle of the lane or lanes it names, of the part left of the
+ * plot's edge (`right`), and never wider than that; a lane with too little there has none. All of them start at one height: the highest from `top`
+ * down where the whole of them is clear of `keepOut` (`wasY`, the height drawn last, is kept while it still holds with a little to spare), so they
+ * move with the lanes and never from one row to another by themselves. While a hand moves the map (`held`) they keep that height whatever they come
+ * over, as the corner tools and the legend keep their places, and go where they belong once it lets go. Upright names with no place for the whole of
+ * them anywhere on the plot are cut to the room under `top`, and left out where that is too little to read.
+ * Lanes out of date (`old`) say so under their names, `oldW` px of words: once under a group's where all of its lanes are, else each in its lane.
+ */
+export function laneNames(step: 'rows' | 'upright', items: readonly LaneName[], o: { keepOut: readonly Rect[]; top: number; right: number; bottom: number; h: number; oldW: number; wasY?: number | null; held?: boolean }):
+  { y: number; plates: NamePlate[]; brackets: { x0: number; x1: number; y: number }[] } {
+  const { h, right, oldW } = o, plates: NamePlate[] = [], brackets: { x0: number; x1: number; y: number }[] = [];
+  if (!items.length) return { y: o.top, plates, brackets };
+  const two = step === 'rows' && namesInTwo(items), old = items.some(item => item.old);
+  const whole = step === 'upright' ? Math.max(...items.map(item => item.tall + (item.old ? oldW + 2 : 0))) : h + (two ? h + BRACKET_GAP : 0) + (old ? h + 2 : 0);
+  // The block of names, from its first lane to its last: the highest place with the room it needs, and how far down it is free from there.
+  const x0 = items[0]!.lane.x0, under = (a: number): Rect[] => o.keepOut.filter(r => a < r.x1 && right > r.x0), from = (a: number, need = whole): number => {
+    const over = under(a);
+    let y = o.top;
+    for (let moves = 0; moves <= over.length; moves++) {
+      const hit = over.filter(r => r.y0 < y + need && r.y1 > y);
+      if (!hit.length) break;
+      y = Math.max(...hit.map(r => r.y1));
+    }
+    return step === 'upright' && need > UPRIGHT_LEAST && y + need > o.bottom ? from(a, UPRIGHT_LEAST) : y;
+  };
+  const was = o.wasY ?? null, y = was !== null && (o.held || was === from(x0 - 12)) ? was : from(x0);
+  const foot = o.held ? o.bottom : Math.min(o.bottom, ...under(x0).filter(r => r.y0 >= y + Math.min(whole, UPRIGHT_LEAST)).map(r => r.y0));
+  // A plate in the middle of what shows of [a, b): `w` px wide or what there is, none under `least`, none past the next thing down.
+  const put = (item: number, says: NamePlate['says'], a: number, b: number, w: number, least: number, top: number, tall: number): void => {
+    const x0 = Math.max(a, 0), x1 = Math.min(b, right), wide = Math.min(w, x1 - x0);
+    if (wide >= least && top + tall <= foot) plates.push({ item, says, x: Math.round((x0 + x1 - wide) / 2), y: top, w: wide, h: tall });
+  };
+  if (step === 'upright') {
+    const room = foot - y;
+    items.forEach(({ lane, tall, old }, i) => {
+      const name = Math.min(tall, old ? Math.max(UPRIGHT_LEAST, room - oldW - 2) : room);
+      if (name < Math.min(tall, UPRIGHT_LEAST)) return;
+      put(i, 'whole', lane.x0, lane.x1, h, UPRIGHT_MIN_W, y, name);
+      if (old && room - name - 2 >= Math.min(oldW, UPRIGHT_LEAST)) put(i, 'old', lane.x0, lane.x1, h, UPRIGHT_MIN_W, y + name + 2, Math.min(oldW, room - name - 2));
+    });
+    return { y, plates, brackets };
+  }
+  const level = (item: number, says: NamePlate['says'], a: number, b: number, w: number, top: number): void => put(item, says, a + 1, b - 1, w, Math.min(w, NAME_LEAST), top, h);
+  const kinds = y + (two ? h + BRACKET_GAP : 0), below = kinds + h + 2;
+  for (const [a, b] of groupRuns(items)) {
+    const x0 = items[a]!.lane.x0, x1 = items[b]!.lane.x1, all = two && items.slice(a, b + 1).every(item => item.old);
+    if (two) {
+      level(a, 'group', x0, x1, items[a]!.groupW, y);
+      if (b > a && Math.min(x1, right) - x0 > 8) brackets.push({ x0: Math.max(0, x0) + 1, x1: Math.min(x1, right) - 1, y: y + h + 2 });
+    }
+    for (let i = a; i <= b; i++) {
+      const { lane, dashed, groupW, kindW } = items[i]!, named = two || dashed;
+      level(i, named ? 'kind' : 'group', lane.x0, lane.x1, named ? kindW : groupW, kinds);
+      if (items[i]!.old && !all) level(i, 'old', lane.x0, lane.x1, oldW, below);
+    }
+    if (all) level(a, 'old', x0, x1, oldW, below);
+  }
+  return { y, plates, brackets };
+}
+/**
  * Where the stripe's caption plates stand (each `w` wide at `x`, `h` tall, the plot `bottom` px tall), in the order given. Where the rows
  * they always stood in (`captionRows`) are clean, those: no plate over a keep-out (`captionKeepOut`) or over another, none past the plot's
  * foot, so a desktop map's captions stay where they were. Else each at the highest place where it lies over no keep-out and no plate placed

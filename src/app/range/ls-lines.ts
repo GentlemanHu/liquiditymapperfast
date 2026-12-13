@@ -232,17 +232,19 @@ function noFigure(v: LsVenueStretch): string {
  */
 export class LsRangeSummary {
   #kept: { current: string; t0: number; t1: number; replayAt: number | null; at: number; s: LsStretch; tf: string } | null = null;
-  #last: { held: LsPaneHeld | null; sel: RangeSelection; shown: boolean; current: string; minute: number; zone: string; noMarkets: boolean; off: boolean; lines: RangeLine[] } | null = null;
+  #last: { held: LsPaneHeld | null; sel: RangeSelection; shown: boolean; current: string; minute: number; zone: string; noMarkets: boolean; off: boolean; net: boolean; lines: RangeLine[] } | null = null;
 
   /**
    * `noMarkets`: none of the open interest markets is on an exchange that publishes a ratio; `off`: the exchanges' lines are switched off in
-   * the pane (nothing of theirs is read). Either is said, and Hyperliquid's groups are still summed up where the pane draws them.
+   * the pane (nothing of theirs is read). Either is said, and Hyperliquid's groups are still summed up where the pane draws them. `net`: the pane
+   * draws Net exposure by PnL, which is not summed up here (it says so, rather than waiting for long shares that are not drawn).
    */
-  lines(sel: RangeSelection, held: LsPaneHeld | null, shown: boolean, current: string, now: number, zone = '', noMarkets = false, off = false): RangeLine[] {
+  lines(sel: RangeSelection, held: LsPaneHeld | null, shown: boolean, current: string, now: number, zone = '', noMarkets = false, off = false, net = false): RangeLine[] {
     const last = this.#last, minute = Math.floor(now / 60_000);
-    if (last && last.held === held && last.sel === sel && last.shown === shown && last.current === current && last.minute === minute && last.zone === zone && last.noMarkets === noMarkets && last.off === off) return last.lines;
-    const lines = this.#lines(sel, held, shown, current, now, noMarkets, off);
-    this.#last = { held, sel, shown, current, minute, zone, noMarkets, off, lines };
+    if (last && last.held === held && last.sel === sel && last.shown === shown && last.current === current && last.minute === minute && last.zone === zone && last.noMarkets === noMarkets && last.off === off && last.net === net) return last.lines;
+    const lines = net ? [{ key: 'ls-title', kind: 'title', cells: [spanText(sel.t0, sel.t1)] } satisfies RangeLine, { key: 'ls-net', kind: 'note', tone: 'muted', cells: [t('The Long/Short pane shows Net exposure by PnL, which the Range tool does not sum up: choose Long share in its header to sum up this selection.')] } satisfies RangeLine]
+      : this.#lines(sel, held, shown, current, now, noMarkets, off);
+    this.#last = { held, sel, shown, current, minute, zone, noMarkets, off, net, lines };
     return lines;
   }
 

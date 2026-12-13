@@ -34,3 +34,8 @@ export function wrapText(measure: (text: string) => number, text: string, max: n
   kept[maxLines - 1] = fitText(measure, `${kept[maxLines - 1]} ${lines.slice(maxLines).join(' ')}`, max);
   return kept;
 }
+
+/** Words in the middle of an empty list, broken over lines where `max` px cannot hold them (the font, colour and middle alignment are the caller's). */
+export function paintCentred(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, lineH = 17): void {
+  wrapText(words => ctx.measureText(words).width, text, max).forEach((line, i) => ctx.fillText(line, x, y + i * lineH));
+}

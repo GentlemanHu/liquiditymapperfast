@@ -12,9 +12,12 @@ import { PositionsLayer, type LitPick, type LitSpan } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
 import { positionsAbsent, positionsStand, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
-import type { PositionsDots } from './format.ts';
+import { dayText, type PositionsDots } from './format.ts';
+import { pastDays, sizeRows, slotOf, usualOf, type SizeRows, type Usual } from './detail.ts';
 import { positionsLegend, type LegendBlock } from './legend.ts';
 import { paintGroupStrip, type GroupStrip } from './group-strip.ts';
+import type { GroupBubbles, LitAt, LitBy } from './group-bubbles.ts';
+import type { LiveFlowPick } from '../live-flows.ts';
 import { DotRun, RUN_MS, RUN_WAIT_MS, dotAt, dotLines, paintDotRun, runAt, type DotHit } from './hover.ts';
 import type { InfoLine } from '../infobox.ts';
 
@@ -66,6 +69,10 @@ export class Positions {
   #strip: GroupStrip | null = null;
   /** Where the map draws a stretch's strip, in window pixels, or null where it does not show (main.ts): the Groups pop-up opens beside it. */
   stripBox: ((from: number, to: number) => Box | null) | null = null;
+  /** Which of the map's trade bubbles were the orders of the group pointed at or chosen (group-bubbles.ts, main.ts), and what of them is drawn. */
+  bubbles: GroupBubbles | null = null;
+  /** What the pop-up says of them (main.ts, which knows the bubbles' switch and the reader); null until the map has drawn the group lit. */
+  bubblesText: () => string | null = () => null;
   readonly #run = new DotRun();
   /** The price at a day's snapshot (main.ts: the Range panel's reader), null while it is being read: the dots' box says what a position had made by it. */
   priceAt: (at: number) => number | null = () => null;
@@ -73,6 +80,8 @@ export class Positions {
   #sizes = new WeakMap<PositionsDots, { minUsd: number; dots: PositionsDots }>();
   #barsKey = '';
   #barsHeld: DayBars[] = [];
+  #sizesHeld: { key: string; rows: SizeRows | null } = { key: '', rows: null };
+  #usualHeld: { key: string; usual: Usual | null } = { key: '', usual: null };
 
   constructor(readonly env: PositionsEnv, readonly prefs: PositionsPrefs, readonly source: PositionsSource) {
     source.listen(() => { this.layer.clear(); });
@@ -94,7 +103,8 @@ export class Positions {
   get active(): LitSpan | null { return this.#active; }
   /** What the pane lights: the map draws again (its dots lit, the rest dimmed) only when it changes. */
   setActive(next: LitSpan | null): void {
-    if (next?.from === this.#active?.from && next?.to === this.#active?.to && next?.side === this.#active?.side) return;
+    const was = this.#active;
+    if (next?.from === was?.from && next?.to === was?.to && next?.side === was?.side && next?.lo === was?.lo && next?.hi === was?.hi) return;
     this.#active = next;
     this.#told();
   }
@@ -110,6 +120,10 @@ export class Positions {
     if (next?.key === this.#strip?.key) return;
     this.#strip = next;
     this.#told();
+  }
+  /** The group whose orders stand out among the map's bubbles (`GroupBubbles.say`): the map draws again only for another one. */
+  light(by: LitBy, at: LitAt | null, held: LitAt | null = null): void {
+    if (this.bubbles?.say(by, at, held)) this.#told();
   }
   setAverages(next: RangeAverages | null): void {
     const was = this.#averages;
@@ -155,6 +169,35 @@ export class Positions {
     return held;
   }
 
+  /**
+   * A block's positions still open by size (`edges`, positions/detail.ts), for the chosen traders, from its day's dots whatever the smallest size
+   * the map shows; null while that day's dots are not held. Kept while neither the files, the choice nor the block change.
+   */
+  sizesFor(b: BlockBar, edges: readonly number[]): SizeRows | null {
+    const group = this.prefs.value.group, key = `${this.source.version}|${group}|${b.start}|${edges.join(',')}`;
+    if (this.#sizesHeld.key === key) return this.#sizesHeld.rows;
+    const today = this.source.today, dots = b.provisional ? (today?.totals.day === b.day ? today.dots : null) : this.source.days().find(d => d.totals.day === b.day)?.dots ?? null;
+    const rows = dots ? sizeRows(dots, group, b.start, b.end, edges) : null;
+    this.#sizesHeld = { key, rows };
+    return rows;
+  }
+
+  /**
+   * How a block compares with the same block of the days before (positions/detail.ts `usualOf`): the totals of the sealed days in the 28 before
+   * its own are asked for where not held (`told` when one comes), and the usual is worked out again only when one did. Null before the index.
+   */
+  usualFor(b: BlockBar, told: () => void): { usual: Usual; asked: number; waiting: number } | null {
+    const index = this.source.index;
+    if (!index) return null;
+    const group = this.prefs.value.group, want = pastDays(dayText(b.start), index.days), { held, waiting } = this.source.wantTotals(want, told);
+    const key = `${this.source.version}|${this.source.totalsVersion}|${group}|${b.start}|${held}`;
+    if (this.#usualHeld.key !== key || !this.#usualHeld.usual) {
+      const past = want.map(d => this.source.totalsOf(d)).filter(d => d !== null);
+      this.#usualHeld = { key, usual: usualOf(past, slotOf(b.start), group) };
+    }
+    return { usual: this.#usualHeld.usual!, asked: want.length, waiting };
+  }
+
   /** The map legend's hook (HeatPane `positionsLegend`): the rows while dots are drawn, in the legend's `room`. */
   legend(ctx: CanvasRenderingContext2D, room: number): LegendBlock | null {
     if (!this.drawn || !this.sets().length) return null;
@@ -189,13 +232,17 @@ export class Positions {
       paint: ctx => { paintDotRun(ctx, hit, end, runAt(ms, still), pw, ph, p); },
     };
   }
-  /** The map's other hook (HeatPane `positionsOver`): what the Range panel lights and the averages it draws, over everything else on the plot. */
-  paintOver(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number, foot = ph): void {
-    if (this.#strip) paintGroupStrip(ctx, this.#strip, view, pw, foot, this.#palette);
-    if (!this.drawn || (!this.#pick && !this.#averages)) return;
+  /**
+   * The map's other hook (HeatPane `positionsOver`): what the Range panel lights and the averages it draws, over everything else on the plot,
+   * and the chosen group's strip, whose place it answers (the group's bubbles are drawn again over it).
+   */
+  paintOver(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number, foot = ph): Box | null {
+    const strip = this.#strip && paintGroupStrip(ctx, this.#strip, view, pw, foot, this.#palette);
+    if (!this.drawn || (!this.#pick && !this.#averages)) return strip;
     const sets = this.sets();
-    if (!sets.length) return;
+    if (!sets.length) return strip;
     if (this.#pick) this.layer.spot(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, pick: this.#pick });
     if (this.#averages) paintAverages(ctx, this.#averages, view, pw, ph, this.#palette);
+    return strip;
   }
 }

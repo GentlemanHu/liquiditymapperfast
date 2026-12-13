@@ -49,7 +49,8 @@ const LARGE_FROM = 9;
 const classOf = (r: number): number => r < SMALL_BELOW ? 0 : r >= LARGE_FROM ? 2 : 1;
 
 /** What the pane lights on the map: the dots opened within [from, to) (a block; from -Infinity to Infinity for every one), of one side where `side` says which. */
-export interface LitSpan { from: number; to: number; side?: 1 | -1 }
+/** `lo`/`hi`: the values (USD) of the dots lit, [lo, hi): a row of the pane's Sizes view lights its size. */
+export interface LitSpan { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number }
 /**
  * What the Range panel lights on the map (range-card.ts): the dots of `items`, the largest first, or else those `only` names (of every group: the panel compares them all), over a veil that
  * quiets all else the map draws (`spot`). `key` names the set (the lit picture is drawn once for each), `back` how far the light has gone back
@@ -316,11 +317,13 @@ export class PositionsLayer {
 
   /** The lit block's dots, in the picture's frame (placed with it): drawn once per block and picture, kept while both hold. */
   #litFor(o: { palette: Palette; sets: readonly PositionsDots[]; group: PositionsGroup }, pic: Picture, active: LitSpan): Lit {
-    const key = `${pic.serial}|${active.from}|${active.to}|${active.side ?? 0}`;
+    const key = `${pic.serial}|${active.from}|${active.to}|${active.side ?? 0}|${active.lo ?? ''}|${active.hi ?? ''}`;
     if (this.#lit?.key === key) return this.#lit;
     const started = now();
     const canvas = this.#lit?.canvas ?? document.createElement('canvas');
-    const { at } = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: o.group, palette: o.palette, lit: true, ...active }, pic.plot, pic.ratio, pic.w, pic.h, null);
+    const lo = active.lo ?? 0, hi = active.hi ?? Infinity, sized = active.lo !== undefined || active.hi !== undefined;
+    const { at } = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: o.group, palette: o.palette, lit: true, from: active.from, to: active.to,
+      ...(active.side !== undefined ? { side: active.side } : {}), ...(sized ? { only: (d: PositionsDots, i: number) => d.usd[i]! >= lo && d.usd[i]! < hi } : {}) }, pic.plot, pic.ratio, pic.w, pic.h, null);
     this.#lit = { canvas, key, at };
     this.litRenders++;
     this.lastLitMs = now() - started;

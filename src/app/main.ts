@@ -101,13 +101,14 @@ import { entOf, plus, plusEnt } from './plus/pass.ts';
 import { setPlusDoors, setPlusHeal } from './plus/panel.ts';
 import { PLUS_ENT, PLUS_LEVELS_FROM, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
+import { byStretch, GroupBubbles, isEveryone, litCounts, litName, litText } from './positions/group-bubbles.ts';
 import { PositionsPrefs } from './positions/settings.ts';
 import { PositionsSource, positionsUrls } from './positions/source.ts';
 import { stripBoxOf } from './positions/group-strip.ts';
 import { createPositionsToggle } from './positions/toggle.ts';
 import { positionsStatus } from './positions/words.ts';
 import { PositionsPane } from './panes/positions-pane.ts';
-import { LiveFlows } from './live-flows.ts';
+import { LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_PHONE_DAYS, LiveFlows } from './live-flows.ts';
 import { PositionsRange } from './positions/range-card.ts';
 import { selectionPriceMove } from './positions/range.ts';
 import { DayPrices } from './positions/day-price.ts';
@@ -289,9 +290,41 @@ async function main(): Promise<void> {
     toolbar.placePositions(positionsToggle.root);
     toolbar.positionsOffered = () => positions.offered;
     heat.positionsLayer = (ctx, pw, ph) => { positions.paintOnMap(ctx, heat.view, pw, ph, pixelRatio()); };
-    heat.positionsOver = (ctx, pw, ph) => { positions.paintOver(ctx, heat.view, pw, ph, pixelRatio(), heat.volumeTop ?? ph); };
+    heat.positionsOver = (ctx, pw, ph) => positions.paintOver(ctx, heat.view, pw, ph, pixelRatio(), heat.volumeTop ?? ph);
+    // The bubbles of the group pointed at or chosen (the Groups pop-up, the lanes of Market orders): its minutes are asked for as the map draws
+    // them, and the pop-up's line says what stands out.
+    const bubbles = positions.bubbles = new GroupBubbles(liveFlows!);
+    const minutesFailed = (): boolean => liveFlows!.featureOff || liveFlows!.trouble !== null;
+    positions.bubblesText = () => bubbles.pick && litText(bubbles.pick, !store.state.show.bubbles ? 'off' : liveFlows!.loading ? 'reading' : minutesFailed() ? 'failed' : 'ready', bubbles.counts);
+    // Beside a bar clicked in Market orders that lights nothing: the same line, but for orders still being read.
+    heat.litNote = () => {
+      const pick = bubbles.pick, drawn = bubbles.counts;
+      if (!pick || !drawn) return null;
+      // By account size what is lit is everyone's orders in a stretch, so the line stands beside it too.
+      if (drawn.sure + drawn.could > 0) return byStretch(pick) ? litText(pick, 'ready', drawn) : null;
+      if (heat.barPrintsState === 'reading' || (liveFlows!.loading && !isEveryone(pick))) return t('Reading this group\'s market orders…');
+      if (heat.barPrintsState === 'failed') return t('This group\'s market orders could not be read, so none stand out on the chart.');
+      // Of every order the bar holds, not of those drawn: none of theirs is drawn, so the drawn would say Hyperliquid had none there.
+      const held = litCounts(bubbles, heat.barOrders.map(print => ({ print })));
+      if (held.sure + held.could > 0) return null;
+      if (byStretch(pick)) return litText(pick, minutesFailed() ? 'failed' : 'ready', held);
+      // Only the largest of a long bar's orders came: that none of them is the group's says nothing of the rest.
+      if (heat.barPrintsState === 'part') return t('This group\'s market orders could not be read, so none stand out on the chart.');
+      return held.orders > held.unknown && !minutesFailed() ? t('{group} · none of Hyperliquid\'s market orders in this bar are known to be theirs.', { group: litName(pick) }) : litText(pick, minutesFailed() ? 'failed' : 'ready', held);
+    };
+    heat.bubblesLit = () => {
+      const shown = store.state.show.bubbles && bubbles.pick !== null;
+      if (!shown || isEveryone(bubbles.pick)) { liveFlows!.ensureMinutes(null); return shown ? bubbles : null; }
+      const { t0, t1 } = heat.view;
+      liveFlows!.ensureMinutes({ t0, t1, now: Date.now(), visible: document.visibilityState === 'visible', replayAt: null, coin: currentCoin().coin, days: isPhone() ? LIVE_FLOW_PHONE_DAYS : LIVE_FLOW_DAYS_KEPT });
+      return bubbles;
+    };
+    bubbles.onBar = () => { heat.invalidateHover(); };
+    // Only where a minute ended or a day file came, not at the tail's every reading; and the line, which says what is being read.
+    liveFlows!.subscribe(() => { if (bubbles.stale) heat.invalidate(); bubbles.onCounts?.(); });
     positions.stripBox = (from, to) => { const plot = heat.plotRect(); return plot && stripBoxOf({ from, to }, heat.view, plot, heat.volumeTop ?? plot.h); };
     heat.positionsLegend = (ctx, room) => positions.legend(ctx, room);
+    heat.positionsDrawn = () => positions.drawn;
     heat.positionsDot = (x, y, pw, ph, touch) => positions.dotAt(x, y, heat.view, pw, ph, touch)?.r ?? null;
     heat.positionsHover = (x, y, pw, ph, touch) => positions.hover(x, y, heat.view, pw, ph, touch);
   }
@@ -565,7 +598,7 @@ async function main(): Promise<void> {
   const lsSummary = new LsRangeSummary();
   range.useProvider({
     pane: 'ls', title: () => t('Long/Short'), shown: () => store.state.show.ls, barMs: () => TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
-    lines: (sel, shown) => { const off = !store.state.lsExchanges, ids = off ? [] : lsIds(store.state, hub); return lsSummary.lines(sel, ls.rangeHeld, shown, lsHeldKey(store.state, ids), pageNow(), store.state.timeZone, !ids.length, off); },
+    lines: (sel, shown) => { const off = !store.state.lsExchanges, ids = off ? [] : lsIds(store.state, hub); return lsSummary.lines(sel, ls.rangeHeld, shown, lsHeldKey(store.state, ids), pageNow(), store.state.timeZone, !ids.length, off, ls.netDrawn); },
   });
   // A drag in the Funding pane sums up the venue it shows over the stretch (range/funding-lines.ts): settled funding by the time each
   // settlement paid for, the funding accruing now apart, the premium's closed readings and on Hyperliquid who opened.
@@ -739,7 +772,10 @@ async function main(): Promise<void> {
   // A phone's Tape tab is the Tape; its Flow tab is By venue or By size, as its two keys choose (`phoneFlow`; Karl, 2026-11-29).
   cvd.phoneView = () => isPhone() ? (dock.tab === 'candle' ? 'trades' : store.state.phoneFlow) : null;
   // The stylesheet shows the Tape tab's list or chart by `main[data-tape]`; the top bar's switch shows on that tab alone.
-  const syncTapeTab = (): void => { main.dataset.tape = store.state.phoneTape; toolbar.setTapeView(isPhone() && dock.tab === 'candle' ? store.state.phoneTape : null); };
+  // The toolbar is told the tab too: a phone's Settings sheet holds what applies to the tab on screen (sheet-plan.ts), and opens its pane's own.
+  const syncTapeTab = (): void => { main.dataset.tape = store.state.phoneTape; toolbar.setTapeView(isPhone() && dock.tab === 'candle' ? store.state.phoneTape : null); toolbar.setTab(dock.tab); };
+  toolbar.ownSettings = tab => tab === 'book' ? () => ladder.openSettings() : tab === 'flow' || (tab === 'candle' && store.state.phoneTape === 'list') ? () => cvd.openSettings() : null;
+  toolbar.showMap = () => dock.select('map');
   dock.onChange = () => { candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); };
   syncTapeTab();
   hub.setTape(tapeWanted());
@@ -1097,8 +1133,9 @@ async function main(): Promise<void> {
     if (changed.has('marketId')) candle.marketChanged();
     if (['levels', 'mark', 'disabledVenues', 'scope', 'markets', 'footprint', 'customMarkets', 'replay', 'bookGone', 'show'].some(k => changed.has(k as never))) candle.invalidate();
     // The exchanges' lines switched off or on: a round under way, its follow-ups and the warming are dropped, and nothing is read while off.
-    if (changed.has('lsMetric') || changed.has('lsExchanges')) ls.settingsChanged();
-    if (changed.has('lsHl') || changed.has('lsHlUnit')) ls.hlChanged();
+    // Net exposure by PnL draws no exchange's line: switching to it or back drops a round the same way.
+    if (changed.has('lsMetric') || changed.has('lsExchanges') || changed.has('lsView')) ls.settingsChanged();
+    if (changed.has('lsHl') || changed.has('lsHlUnit') || changed.has('lsNetGroups')) ls.hlChanged();
     // The panes follow the room the bar leaves or takes by themselves (each watches its own size).
     if (changed.has('barCollapsed')) toolbar.setCollapsed(state.barCollapsed);
     if (['show', 'timeframe', 'marketId', 'disabledVenues', 'scope', 'markets', 'oiMarkets', 'customMarkets', 'oiInstrument', 'oiParts', 'seriesInstrument', 'range'].some(k => changed.has(k as never))) ls.invalidate();

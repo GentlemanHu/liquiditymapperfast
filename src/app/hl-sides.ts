@@ -327,6 +327,11 @@ export class HlSides {
   /** Whether the service refused the page's pass: nothing more is asked. */
   get refused(): boolean { return this.#refused; }
   /**
+   * Whether the files can be asked for as of `now`, as `ensure` asks them: the levels service's address, a pass (none needed while Plus is free) and
+   * no refusal. What offers a view drawn from them (the Long/Short pane's Net exposure by PnL) asks this, never a rule of its own.
+   */
+  readable(now: number): boolean { return sidesUrls(this.levelsUrl()) !== null && this.pass(now) !== null && !this.#refused; }
+  /**
    * Whether a file a view of [t0, t1] reads could not be read at its last asking (it is asked again a minute later) and nothing of it is held:
    * not a day the service says it has none of (404: before its history, or a day not written).
    */
@@ -335,6 +340,17 @@ export class HlSides {
     if (t1 - t0 > HL_MAX_DAYS * DAY) return bad(this.#rollup);
     for (let day = Math.floor(t0 / DAY) * DAY; day <= t1; day += DAY) if (bad(this.#days.get(day))) return true;
     return false;
+  }
+
+  /**
+   * Whether every file the rows of [from, to] come from has been read (a view wider than `HL_MAX_DAYS` days, `wide`, reads the rollup): what a gap
+   * between two rows is judged by. A day the service says it has none of (404) counts as read; one still loading or that failed does not.
+   */
+  holds(from: number, to: number, wide: boolean): boolean {
+    const read = (held: Held | null | undefined): boolean => !!held && (held.ok || !!held.none);
+    if (wide) return read(this.#rollup);
+    for (let day = Math.floor(from / DAY) * DAY; day <= to; day += DAY) if (!read(this.#days.get(day))) return false;
+    return true;
   }
 
   /** Ask for what a view of [t0, t1] needs and is not held fresh as of `now`; `changed` is called when an answer lands. */

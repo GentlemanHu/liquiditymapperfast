@@ -54,6 +54,20 @@ export function instrumentShown(state: Pick<AppState, 'disabledVenues'> & MapSta
 }
 
 /**
+ * Whether the Tape lists the orders of an instrument: the map's rule (`instrumentShown`) inside the Spot / Perp / Both filter, as the flow
+ * lines beside it count (`flowIds`; Karl, 2026-12-12: "the CVDs are connected with those buttons. So maybe the tape should as well"; until
+ * then the Tape showed both kinds whatever the filter said). Its liquidations keep `instrumentShown`: only perpetuals have them, and a Spot
+ * filter left on emptied the panes that count them (Karl, 2026-11-21). Make one per frame or batch, as `instrumentShown`.
+ */
+export function tradeShown(state: Pick<AppState, 'disabledVenues' | 'markets' | 'scope'> & MapState): (id: string) => boolean {
+  const shown = instrumentShown(state), { scope, markets } = state;
+  return scope === 'all' ? shown : id => shown(id) && inScope(scope, markets, id);
+}
+
+/** Everything `tradeShown` reads but the market list, as a key (a new list starts the Tape's lists over: main.ts). */
+export const tradeShownKey = (state: Pick<AppState, 'disabledVenues' | 'scope'> & MapState): string => `${state.scope}|${shownKey(state)}`;
+
+/**
  * Everything `instrumentShown` reads, as a key: the venues with a book on the map (or one moments ago) and the chips switched off. A cache of
  * what it let in is stale when this changes (the map's largest prints in view, `HeatPane.#printsInView`).
  */

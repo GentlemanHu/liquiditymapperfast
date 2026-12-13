@@ -43,6 +43,30 @@ test('a table goes beside the plot where it has the room, the last columns going
   assert.equal(placeTable(measure, room({ w: 400 + 60 + 72 }), spec(5, 3)), null);
 });
 
+test('a line in pieces under a table: it wraps only at its gaps, its widest stretch must fit across, and each piece is drawn in its own colour', () => {
+  const lead = (claim: string): InfoLine => ({ text: `By count: ${claim}`, runs: [{ text: 'By count:', color: 'muted', bold: false }, { text: ' ', gap: true }, { text: claim }], color: 'below', bold: true, wrap: true });
+  // The strip beside a 400 px plot in a 700 px pane: 700 - 400 - 60 = 240 px; a character is 5 px, the lines have 5 px each side.
+  const at = placeTable(measure, room({ h: 300 }), { ...spec(), lines: [lead('Longs 2.2× the shorts')] })!;
+  assert.deepEqual(at.summary.map(r => r.runs?.map(x => x.text).join('')), ['By count: Longs 2.2× the shorts'], 'where the strip has the room, on one row, the lines as wide as it');
+  assert.equal(at.summaryW, measure('By count: Longs 2.2× the shorts') + 10);
+  const wide = 'Longs 2.2× the shorts and a few more here';
+  const narrow = placeTable(measure, room({ h: 300 }), { ...spec(), lines: [lead(wide)] })!;
+  assert.deepEqual(narrow.summary.map(r => r.runs?.map(x => x.text)), [['By count:'], [wide]], 'where it has not, broken after the colon, the gap left out');
+  assert.equal(narrow.summaryW, measure(wide) + 10, 'as wide as its widest stretch, no wider');
+  const long = 'Longs 2.2× so viele wie die Shorts dort und noch mehr';
+  assert.ok(measure(long) + 10 > 240, 'a stretch wider than the strip');
+  assert.equal(placeTable(measure, room({ h: 300 }), { ...spec(), lines: [lead(long)] })!.summary.length, 0, 'a stretch that cannot fit across says nothing rather than run out of the strip');
+  assert.ok(placeTable(measure, room({ h: 300 }), { ...spec(), lines: [{ text: `By count: ${long}`, wrap: true }] })!.summary.length > 1, 'where plain words wrap anywhere');
+  const calls: (string | number)[][] = [];
+  const ctx = { font: '11px sans', fillStyle: '', strokeStyle: '', globalAlpha: 1, textAlign: 'left', measureText: (t: string) => ({ width: measure(t) }), beginPath: () => undefined, moveTo: () => undefined, lineTo: () => undefined, stroke: () => undefined, fillText: (t: string, x: number) => calls.push([t, x, ctx.fillStyle, ctx.font]), fillRect: () => undefined, strokeRect: () => undefined };
+  const one = { ...at, summary: [{ ...at.summary[0]!, runs: [{ text: 'By count:', color: 'muted' as const, bold: false }, { text: ' ', gap: true }, { text: 'Longs' }] }] };
+  paintTable(ctx as unknown as CanvasRenderingContext2D, { panel: 'P', line: 'L', text: 'T', muted: 'M', bid: '#2a6fdb', ask: '#e8710a' }, one, { ...spec(), foot: '', focus: -1 }, -1);
+  const left = one.left + 5, pieces = calls.slice(-3);
+  assert.deepEqual(pieces.map(c => [c[0], c[1], c[2] === 'M' ? 'muted' : c[2] === 'T' ? 'text' : 'side', c[3] === '11px sans' ? 'plain' : 'bold']), [
+    ['By count:', left, 'muted', 'plain'], [' ', left + measure('By count:'), 'side', 'bold'], ['Longs', left + measure('By count: '), 'side', 'bold'],
+  ], 'one after another from the left: the measure muted and plain, then the line\'s side colour, bold');
+});
+
 test('a short pane closes the rows up, then leaves out the titles, then the foot, and past that has no table', () => {
   const at = (h: number) => { const p = placeTable(measure, room({ h }), spec()); return p && [p.rowH, p.titles, p.foot]; };
   assert.deepEqual(at(109), [15, true, true], 'seven lines of 15 and four pixels');
@@ -1227,4 +1251,37 @@ test('the row under the pointer is still known after clear(): a pane draws its l
   table.draw(ctx, palette, room({ w: 590 }), full);
   table.clear(); table.clear();
   assert.equal(table.hovered, -1, 'a frame that drew no table: no row');
+});
+
+test('rows and a line lit from elsewhere (a lane pointed at), and the line under the pointer, found where it is drawn: past its hairlines, beside the plot and on a plate', () => {
+  const lines: InfoLine[] = [{ label: 'One', text: '1' }, { label: 'Two', text: '2' }, { label: 'Three', text: '3', rule: true }, { text: 'a plain line' }];
+  const palette = { panel: 'P', line: 'L', text: 'T', muted: 'M' };
+  for (const r of [room({ w: 400 + 60 + 200, h: 300 }), room({ w: 400 + 60 + 20, h: 300, pointing: true })]) {
+    const texts: { s: string; y: number }[] = [], faint: number[] = [];
+    const ctx = { font: '11px sans', globalAlpha: 1, measureText: (s: string) => ({ width: measure(s) }), fillText: (s: string, _x: number, y: number) => { texts.push({ s, y }); },
+      fillRect: (_x: number, y: number) => { if (ctx.globalAlpha === 0.05) faint.push(y); }, strokeRect: () => undefined, beginPath: () => undefined, moveTo: () => undefined, lineTo: () => undefined, stroke: () => undefined };
+    const canvas = { addEventListener: () => undefined, getBoundingClientRect: () => ({ left: 10, top: 100 }), style: { cursor: '' } };
+    const table = new PaneTable({ canvas: canvas as unknown as HTMLCanvasElement, left: () => 20, rangeGesture: () => false, invalidate: () => undefined });
+    const at = table.draw(ctx as unknown as CanvasRenderingContext2D, palette, r, { ...spec(), foot: 'then', focus: -1, lit: [1, 3], litLine: 'Two', lines })!;
+    const yOf = (s: string): number => texts.find(q => q.s === s)!.y, x = 10 + 20 + at.left + at.width / 2;
+    assert.equal(at.summary.length, 4);
+    assert.deepEqual(faint.sort((a, b) => a - b), [at.first + at.rowH, at.first + 3 * at.rowH, yOf('Two') - at.rowH / 2], 'the two rows and the line');
+    for (const name of ['One', 'Two', 'Three']) for (const off of [-at.rowH / 2, 0, at.rowH / 2 - 0.5]) assert.equal(table.lineAt({ x, y: 100 + yOf(name) + off }), name, `${name} ${off}`);
+    assert.equal(table.lineAt({ x, y: 100 + yOf('a plain line') }), null, 'a line without a label names nothing');
+    assert.equal(table.lineAt({ x, y: 100 + yOf('then') }), null, 'nor does the foot');
+    assert.equal(table.lineAt({ x: 10 + 20 + at.left + at.width + 1, y: 100 + yOf('Two') }), null);
+    assert.equal(table.lineAt(null), null);
+    assert.equal(table.owns(x - 30, { y: 100 + yOf('Two') }), false, 'the lines stay the plot\'s: the bar read goes on being read');
+    table.clear(); table.clear();
+    assert.equal(table.lineAt({ x, y: 100 + yOf('Two') }), null, 'a frame without the table has no lines');
+  }
+});
+
+test('a row of Market orders\' table is read with the rows of the frame before, so a drawing never lets go of them first', () => {
+  const pane = readFileSync('src/app/panes/positions-pane.ts', 'utf8');
+  // The row under the pointer is worked out before the table is laid out again (`hovered`, above): its rows must still be the ones drawn last.
+  // `#flowRows` was emptied at the start of each drawing until 2026-12-12, and no row ever framed its lane.
+  const read = pane.indexOf('this.#flowRows[cell.row]'), drawing = pane.indexOf('  #drawView(): void {');
+  assert.ok(drawing > 0 && read > drawing && read < pane.indexOf('const rows = this.#flowRows ='));
+  assert.doesNotMatch(pane.slice(drawing, read), /this\.#flowRows = /);
 });

@@ -311,18 +311,39 @@ export function mergeLiveRowsForTf(data: LiveFlowDataView, tfMs: number, replayA
 
 /* ------------------------------------------------------------- the table -- */
 
-/** Format `LiveFlowTableRow`s into `PaneTable` cells: Name, Bought (buy colour), Sold (sell colour), Net (sign colour, neutral on tie). */
+/** The decimals every coin figure of one table takes, from its largest: 0 from 100, 1 from 10, 2 from 1, else 3 (0.0563 beside 61.4 read as noise). */
+export const coinTableDecimals = (largest: number): number => largest >= 100 ? 0 : largest >= 10 ? 1 : largest >= 1 ? 2 : 3;
+
+/**
+ * A coin figure at the table's decimals: grouped by thousands, a measured zero `0`, an amount too small for the decimals `<0.1` (never `0.0`), with
+ * the sign of a net in front where `signed` (`+<0.1`, `−27.4`).
+ */
+export function coinTableText(value: number, decimals: number, signed = false): string {
+  if (!Number.isFinite(value)) return '–';
+  if (value === 0) return '0';
+  const a = Math.abs(value), unit = 10 ** -decimals, sign = signed ? (value < 0 ? '−' : '+') : value < 0 ? '−' : '';
+  if (a < unit / 2) return `${sign}<${unit.toFixed(decimals)}`;
+  const [whole, part] = a.toFixed(decimals).split('.');
+  return `${sign}${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${part ? `.${part}` : ''}`;
+}
+
+/**
+ * Format `LiveFlowTableRow`s into `PaneTable` cells: Name, Bought (buy colour), Sold (sell colour), Net (sign colour, neutral on tie). In coins every
+ * figure takes the decimals of the table's largest (`coinTableDecimals`), so the columns line up; in dollars each is written compactly as before.
+ */
 export function liveFlowTableCells(rows: readonly LiveFlowTableRow[], p: Pick<Palette, 'bid' | 'ask' | 'text' | 'muted'>, coins = inCoins()): TableCell[][] {
   const buyInk = tableInk(p.bid, p), sellInk = tableInk(p.ask, p);
+  const largest = coins ? rows.reduce((m, r) => Math.max(m, Math.abs(r.boughtCoin), Math.abs(r.soldCoin), Math.abs(r.netCoin)), 0) : 0;
+  const d = coinTableDecimals(largest);
   return rows.map(r => {
     const b = coins ? r.boughtCoin : r.bought;
     const s = coins ? r.soldCoin : r.sold;
     const net = coins ? r.netCoin : r.net;
     return [
       { text: r.name },
-      { text: figure(b), color: b > 0 ? buyInk : p.muted },
-      { text: figure(s), color: s > 0 ? sellInk : p.muted },
-      { text: signedFigure(net), color: net > 0 ? buyInk : net < 0 ? sellInk : undefined },
+      { text: coins ? coinTableText(b, d) : figure(b), color: b > 0 ? buyInk : p.muted },
+      { text: coins ? coinTableText(s, d) : figure(s), color: s > 0 ? sellInk : p.muted },
+      { text: coins ? coinTableText(net, d, true) : signedFigure(net), color: net > 0 ? buyInk : net < 0 ? sellInk : undefined },
     ];
   });
 }
@@ -442,6 +463,8 @@ export class LiveFlows {
   #since: number | null = null;
   #inFlight: string | null = null;
   #want: LiveFlowsEnsure | null = null;
+  /** The map's own want (`ensureMinutes`), served after the pane's. */
+  #minutes: LiveFlowsEnsure | null = null;
   #onChange: (() => void) | null = null;
   #lastCentre = 0;
   #refused = false;
@@ -583,10 +606,24 @@ export class LiveFlows {
     this.#pump();
   }
 
+  /**
+   * The minutes of a stretch for the map (positions/group-bubbles.ts: which bubbles were a lit group's orders), whether or not the Market
+   * orders view is shown and whatever its bars: the tail and the day files as `ensure` reads them, after what the pane wants, in the same one
+   * request at a time and the same days held. Null: the map wants none.
+   */
+  ensureMinutes(want: Omit<LiveFlowsEnsure, 'tfMs' | 'active' | 'liveFrom'> | null): void {
+    this.#minutes = want && { ...want, tfMs: MIN, active: true };
+    if (!want) return;
+    if (want.t1 > want.t0) this.#lastCentre = (want.t0 + want.t1) / 2;
+    this.#pump();
+  }
+
   #pump(): void {
-    if (this.#inFlight !== null) return;
-    const opts = this.#want;
-    if (!opts || !opts.active || !opts.visible || opts.coin !== 'BTC') return;
+    for (const want of [this.#want, this.#minutes]) if (want && this.#inFlight === null) this.#serve(want);
+  }
+
+  #serve(opts: LiveFlowsEnsure): void {
+    if (!opts.active || !opts.visible || opts.coin !== 'BTC') return;
     if (this.#refused || this.#featureOff) return;
     if (!(opts.t1 > opts.t0)) return;
     const urls = liveFlowUrls(this.levelsUrl());
@@ -683,7 +720,7 @@ export class LiveFlows {
     const finish = (apply: () => 'history' | 'tail' | 'state' | 'none'): void => {
       if (gen !== this.#gen) return;
       this.#inFlight = null;
-      const checkNow = this.#want?.now ?? now;
+      const checkNow = Math.max(this.#want?.now ?? now, this.#minutes?.now ?? now);
       if (this.pass(checkNow) !== pass) return;
       const kind = apply();
       this.#trim();

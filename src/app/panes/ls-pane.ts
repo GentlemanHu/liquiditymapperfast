@@ -4,7 +4,7 @@ import type { Store, AppState } from '../store.ts';
 import type { View } from '../view.ts';
 import { helpButton } from '../help.ts';
 import { setTip } from '../tip.ts';
-import { t } from '../i18n.ts';
+import { t, tn } from '../i18n.ts';
 import { clock, fixedFormat, usd } from '../format.ts';
 import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
@@ -24,8 +24,14 @@ import { pageNow, replaying } from '../replay/clock.ts';
 import { IdbLsShown } from '../browser/ls-store.ts';
 import { LS_CHOSEN_VENUES, LS_METRICS, LS_VENUES, lsPopulationOf, type LsMetric, type LsPoint, type LsPopulation, type LsSeries } from '../../shared/long-short.ts';
 import { lsHeldKey, type LsPaneHeld } from '../range/ls-lines.ts';
-import { HL_MAX_DAYS, HlSides, hlAt, hlColor, hlFixedLines, hlLines, hlName, hlTag, type HlFixed, type HlLine } from '../hl-sides.ts';
-import { HL_SPLITS, HL_UNITS, type HlSplit, type HlUnit } from '../hl-split.ts';
+import { HL_MAX_DAYS, HL_PERIOD_MS, HL_ROLLUP_MS, HlSides, hlAt, hlColor, hlFixedLines, hlLines, hlName, hlTag, type HlFixed, type HlLine } from '../hl-sides.ts';
+import { HL_SPLITS, HL_UNITS, type HlSplit, type HlUnit, type LsNetGroups, type LsView } from '../hl-split.ts';
+import { NET_BAR_MS, netBarAt, netBarMs, netBars, netGaps, netGapsBy, netLean, netReadingsFixed, netReadingsLive, type NetBar, type NetGap, type NetGroup, type NetLean } from '../hl-net.ts';
+import { paintGaps } from './depth-gaps.ts';
+import { stripTimeframe } from '../measures/volume-strip.ts';
+import { rateTicks, tickText } from './funding-pane.ts';
+import { mixHex, rgb } from '../theme.ts';
+import { segmented } from '../ui.ts';
 import { FREE_PASS, plusFree } from '../plus/config.ts';
 import { currentCoin } from '../coin.ts';
 import { wrapText } from '../text-fit.ts';
@@ -223,6 +229,98 @@ export function lsTableRows(series: readonly LsSeries[], time: number, p: Pick<P
 }
 
 /**
+ * Net exposure by PnL's ink (2026-12-11): neutral, for both signs, never the buy or the sell colour (an exposure is neither a buy nor a sell):
+ * the text colour a quarter of the way to the panel (graphite on a light theme; on a dark one, white bars across the pane outshone everything
+ * beside them), as a grey of the same lightness, since Terminal's text is its buy colour and Amber's its only hue.
+ */
+export function netInk(p: Pick<Palette, 'text' | 'panel'>): string {
+  const [r, g, b] = rgb(mixHex(p.text, p.panel, 0.25));
+  const y = Math.round(Math.max(0, Math.min(1, 0.2126 * r + 0.7152 * g + 0.0722 * b)) * 255).toString(16).padStart(2, '0');
+  return `#${y}${y}${y}`;
+}
+
+/** A difference as a signed percentage: "+5.0%", "−20.0%", "0.0%". */
+export const netPct = (x: number): string => `${x > 0.0005 ? '+' : x < -0.0005 ? '−' : ''}${Math.abs(x * 100).toFixed(1)}%`;
+
+/** A group's own net, as a share of its own positions: "25.0% net short", "10.0% net long"; a dash where it held none. */
+export function netText(own: number | null): string {
+  if (own === null) return '–';
+  const pct = `${Math.abs(own * 100).toFixed(1)}%`;
+  return own < 0 ? t('{pct} net short', { pct }) : t('{pct} net long', { pct });
+}
+
+/** The sentence that names the leading side of a bar, one whole sentence a case (`netLean`, hl-net.ts). */
+export function netSentence(lean: NetLean): string {
+  if (lean.live) return lean.lead > 0 ? t('Profitable wallets held a larger share of the longs.') : lean.lead < 0 ? t('Profitable wallets held a larger share of the shorts.')
+    : t('Profitable wallets held about the same share of the longs as of the shorts.');
+  if (lean.pos !== lean.neg) return lean.pos > 0 ? t('The profitable group was net long and the unprofitable group net short.') : t('The profitable group was net short and the unprofitable group net long.');
+  if (lean.further === 'even') return lean.pos > 0 ? t('Both groups were net long by about the same share of their positions.') : t('Both groups were net short by about the same share of their positions.');
+  // Both one way: "less so" is the group that leans less far, by its own positions, as the rows read.
+  if (lean.pos < 0) return lean.further === 'neg' ? t('Both groups were net short; the profitable group less so.') : t('Both groups were net short; the unprofitable group less so.');
+  return lean.further === 'pos' ? t('Both groups were net long; the profitable group more so.') : t('Both groups were net long; the unprofitable group more so.');
+}
+
+/** What a bar averages: "12-hour average", or a daily one; the bar under way partial. */
+export const netAverageName = (barMs: number, partial: boolean): string => barMs <= NET_BAR_MS
+  ? (partial ? t('Partial 12-hour average') : t('12-hour average')) : (partial ? t('Partial daily average') : t('Daily average'));
+
+/** What the net view reads of a fixed group: when its wallets were written down, how many each group had, and both groups' positions then. */
+export interface NetFixed { since: number; members: readonly [number, number]; anchorOpen: number | null }
+
+/**
+ * The table's rows of a bar (pure): +PnL and −PnL (their own net as a share of their own positions, their positions in dollars, their members where
+ * fixed), then the difference (the bar, and both groups' positions). Every figure is the bar's mean over the same readings; neutral ink, never
+ * the buy or sell colour. No bar (a time with no reading): the same rows with dashes, so the table keeps its place under the pointer.
+ * The positions are dollars whatever the page's units, with their "$" (as this pane's Dollars count is): the view is defined in dollars, and a
+ * fixed group's rows carry no price to put them in coins at, so a bare figure would read as coins on a page in coins.
+ */
+export function netTableRows(bar: NetBar | null, fixed: NetFixed | null, p: Pick<Palette, 'text' | 'muted'>): TableCell[][] {
+  const count = (n: number): string => fixedFormat(0).format(n), dash = { text: '–', color: p.muted };
+  const row = (key: string, g: NetGroup | undefined, members: number | undefined): TableCell[] =>
+    [{ text: hlName(key) }, g ? { text: netText(g.own), color: p.text } : dash, g ? { text: `$${usd(g.open)}`, color: p.text } : dash, ...(fixed ? [{ text: members === undefined ? '' : count(members), color: p.muted }] : [])];
+  return [
+    row(fixed ? 'posFixed' : 'pos', bar?.pos, fixed?.members[0]),
+    row(fixed ? 'negFixed' : 'neg', bar?.neg, fixed?.members[1]),
+    [{ text: t('Difference') }, bar ? { text: netPct(bar.value), color: p.text, bold: true } : dash, bar ? { text: `$${usd(bar.pos.open + bar.neg.open)}`, color: p.text } : dash, ...(fixed ? [{ text: '' }] : [])],
+  ];
+}
+
+/** Who left a stretch with no reading out, in the Depth pane's words where the provider sent no snapshot. */
+export const netGapText = (gap: Pick<NetGap, 'provider'>): string => gap.provider ? t('No data from provider') : t('Fixed groups were not recorded');
+
+/**
+ * The card's lines at a time (pure): the bar read, each group, the difference and the sentence naming the leading side; for fixed groups when they
+ * were fixed and both groups' positions against the anchor's; where the time has no reading, why. `latest`: the newest bar read at rest ("now");
+ * `gap`: the stretch with no reading the time falls in, which says who left it out; `within`: the stretches with no reading inside the bar read (a
+ * zoomed-out bar can hold one too narrow to name on the chart).
+ */
+export function netCardLines(o: { bar: NetBar | null; time: number; barMs: number; live: boolean; fixed: NetFixed | null; latest: boolean; gap: Pick<NetGap, 'provider'> | null; within?: readonly Pick<NetGap, 'provider'>[] }): InfoLine[] {
+  const start = o.bar?.start ?? Math.floor(o.time / o.barMs) * o.barMs;
+  const lines: InfoLine[] = [{ text: `${clock(start, true)} · ${netAverageName(o.barMs, o.bar?.partial ?? false)}${o.bar ? ` · ${tn(o.bar.n, '{n} reading', '{n} readings')}` : ''}`, bold: true, table: false }];
+  if (!o.bar) {
+    lines.push({ text: o.gap ? netGapText(o.gap) : t('no reading'), color: 'muted' });
+  } else {
+    const count = (n: number): string => tn(n, '{n} member', '{n} members', { n: fixedFormat(0).format(n) });
+    const group = (key: string, g: NetGroup, members?: number): InfoLine => ({ label: hlName(key), text: `${netText(g.own)} · $${usd(g.open)}${members === undefined ? '' : ` · ${count(members)}`}`, table: false });
+    lines.push(group(o.fixed ? 'posFixed' : 'pos', o.bar.pos, o.fixed?.members[0]), group(o.fixed ? 'negFixed' : 'neg', o.bar.neg, o.fixed?.members[1]));
+    lines.push({ label: t('Difference'), text: netPct(o.bar.value), bold: true, table: false });
+    const lean = netLean(o.bar, o.live);
+    if (lean) lines.push({ text: netSentence(lean), wrap: true, rule: true });
+    // Who left part of the bar out, each once, the provider first.
+    const within = o.within ?? [];
+    if (within.some(g => g.provider)) lines.push({ text: t('No data from provider for part of this bar'), color: 'muted', wrap: true });
+    if (within.some(g => !g.provider)) lines.push({ text: t('Fixed groups were not recorded for part of this bar'), color: 'muted', wrap: true });
+    if (o.fixed && o.fixed.anchorOpen !== null) {
+      const v = { a: `$${usd(o.bar.pos.open + o.bar.neg.open)}`, b: `$${usd(o.fixed.anchorOpen)}` };
+      lines.push({ text: o.latest ? t('Both groups\' open positions · {a} now · {b} at the anchor', v) : t('Both groups\' open positions · {a} then · {b} at the anchor', v), color: 'muted', wrap: true });
+    }
+  }
+  if (o.fixed) lines.push({ text: t('Groups fixed at {time} UTC', { time: clock(o.fixed.since, true, 'utc') }), color: 'muted', wrap: true, table: false });
+  else lines.push({ text: t('Labels follow unrealised profit: when the price rises, wallets holding longs move into profit, so this follows the price as much as what the wallets did. Fixed groups follow the same wallets.'), color: 'muted', wrap: true, rule: true, table: false });
+  return lines;
+}
+
+/**
  * The Long/Short pane: the share of each venue's accounts that is net long, as the venue publishes it (shared/long-short.ts), one line per
  * venue around a 50 % line. The venues are the OI pane's markets that publish one; Binance's series is chosen in the header. A pane off by
  * default: nothing new is asked while it is hidden (a read already under way finishes, and so does a long window's reading back through
@@ -255,6 +353,18 @@ export class LsPane extends TimePane {
   readonly #exchangesCtl = document.createElement('label');
   readonly #hlCtl = document.createElement('label');
   readonly #unitCtl = document.createElement('label');
+  /**
+   * Long share | Net exposure by PnL, in plain sight after the pane's name where Hyperliquid's groups can be read (`#modeControls`), and in the net
+   * view Live labels | Fixed groups; where the exchanges' choice stood, a note that their ratios are not drawn there (another quantity).
+   */
+  readonly #viewSeg = document.createElement('span');
+  readonly #groupsSeg = document.createElement('span');
+  readonly #netNote = document.createElement('span');
+  /** What the two segments were last built for (they are built again only when that changes). */
+  #segOf = '';
+  /** The pane's "?": the long shares', or net exposure's, which has its own guide section. */
+  readonly #shareHelp = helpButton('lsPane');
+  readonly #netHelp = helpButton('lsNet');
   /** Each venue's exact figures at one moment, on the pane (pane-table.ts). */
   readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn) }, row => { const key = this.#rowKeys[row]; if (key) this.#toggle(key); });
   /**
@@ -285,7 +395,14 @@ export class LsPane extends TimePane {
   constructor(host: HTMLElement, store: Store, view: View, private hub: Hub) {
     super(host, store, view, 'ls');
     this.head.innerHTML = `<strong>${t('Long/Short')}</strong><span class="readout"></span>`;
-    this.head.querySelector('strong')!.after(helpButton('lsPane'));
+    this.#netHelp.hidden = true; this.#viewSeg.hidden = true; this.#groupsSeg.hidden = true; this.#netNote.hidden = true;
+    this.#viewSeg.className = 'ls-view';
+    this.head.querySelector('strong')!.after(this.#shareHelp, this.#netHelp, this.#viewSeg);
+    setTip(this.#viewSeg, t('See how BTC long and short dollars are split between wallets labelled profitable and unprofitable at each reading, or follow the same wallets from a date you choose.'));
+    this.#groupsSeg.className = 'ctl';
+    setTip(this.#groupsSeg, t('Live labels: the groups as HyperTracker labels them at each reading. Fixed groups: the wallets each group held at the start of the view, followed wherever their PnL goes.'));
+    this.#netNote.className = 'ctl muted'; this.#netNote.textContent = t('Exchanges: not drawn');
+    setTip(this.#netNote, t('The exchanges publish the share of their accounts that is long, another quantity: their lines are not drawn with Net exposure by PnL.'));
     setTip(this.head.querySelector('strong')!, t('The share of each exchange\'s accounts that is net long, as the exchange publishes it, and of Hyperliquid\'s wallets by group.'));
     const group = document.createElement('span'); group.className = 'ctl ctl-group'; this.head.append(group);
     // The exchanges' lines: which series they show, or Off (Hyperliquid's lines alone, on a scale of their own), as Hyperliquid's choice has.
@@ -318,8 +435,10 @@ export class LsPane extends TimePane {
     unit.append(this.#hlUnit);
     // Lines right after the venues' series and the last to fold (pane-tune.ts folds from the end of `rest`): its count ("Lines 4/6") is what says a
     // line is hidden where no table is drawn (too many bands for the pane, the Table switch off), so it stays in the header longest.
-    wrap.append(control); group.append(wrap, this.#lineMenu.button, split, unit, table);
-    addTune(this.head, [this.#lineMenu.button, split, unit, table], t('Long/Short'), { fold: true });
+    // The net view's note that the exchanges are not drawn folds last; on a phone it goes into the sheet with the rest, where on its own row it
+    // made the header a row taller than Long share's.
+    wrap.append(control); group.append(wrap, this.#netNote, this.#groupsSeg, this.#lineMenu.button, split, unit, table);
+    addTune(this.head, [this.#netNote, this.#groupsSeg, this.#lineMenu.button, split, unit, table], t('Long/Short'), { fold: true });
     this.#sync.push(() => { const value = chosen(); if (control.value !== value) control.value = value; });
   }
 
@@ -330,6 +449,21 @@ export class LsPane extends TimePane {
    */
   #showControls(exchanges: boolean, hl: boolean, hlOn: boolean): void {
     for (const [node, on] of [[this.#exchangesCtl, exchanges], [this.#hlCtl, hl], [this.#unitCtl, hlOn]] as const) if (node.hidden === on) node.hidden = !on;
+  }
+
+  /**
+   * The two views' own controls: the choice of view where Hyperliquid's groups can be read (`offered`), and in the net view the choice of groups,
+   * the note where the exchanges' choice stood (where one of the markets publishes a ratio, `listed`) and its own "?"; the Lines menu only with
+   * the long shares (the net view draws one series). Written only on a change.
+   */
+  #modeControls(offered: boolean, net: boolean, listed: boolean): void {
+    const state = this.store.state, key = `${net ? 'net' : 'share'}|${state.lsNetGroups}`;
+    if (offered && key !== this.#segOf) {
+      this.#segOf = key;
+      this.#viewSeg.replaceChildren(segmented([['share', t('Long share')], ['net', t('Net exposure by PnL')]], net ? 'net' : 'share', next => { this.store.set({ lsView: next as LsView }); }));
+      this.#groupsSeg.replaceChildren(segmented([['live', t('Live labels')], ['fixed', t('Fixed groups')]], state.lsNetGroups, next => { this.store.set({ lsNetGroups: next as LsNetGroups }); }));
+    }
+    for (const [node, on] of [[this.#viewSeg, offered], [this.#groupsSeg, net], [this.#netNote, net && listed], [this.#netHelp, net], [this.#shareHelp, !net], [this.#lineMenu.button, !net]] as const) if (node.hidden === on) node.hidden = !on;
   }
 
   /** Reflect the table's switch and draw again (nothing is read for it). */
@@ -525,6 +659,9 @@ export class LsPane extends TimePane {
 
   /** What the pane drew last, for the Range summary of a selection made in it (range/ls-lines.ts); null with nothing drawn. */
   get rangeHeld(): LsPaneHeld | null { return this.#rangeHeld; }
+  /** Whether the pane last drew Net exposure by PnL, which the Range tool does not sum up (it says so). */
+  get netDrawn(): boolean { return this.#netDrawn; }
+  #netDrawn = false;
   #rangeHeld: LsPaneHeld | null = null;
   /** What `#rangeHeld` was made from: the series held and Hyperliquid's lines, the markets, the replay's cut, the window asked and what was being read. */
   #rangeOf: { series: readonly LsSeries[]; hl: readonly HlLine[]; sig: string } | null = null;
@@ -561,12 +698,138 @@ export class LsPane extends TimePane {
   protected override ownsPress(x: number): boolean { return this.#table.takesPress(x, this.pointer); }
   protected override claimTap(p: Pt): boolean { return this.#table.tap(p); }
 
+  /**
+   * Net exposure by PnL's bars, the holes in the fixed groups' readings and what the view reads of a fixed group, kept while nothing they are made of
+   * changes (the files held, the groups, a replay's minute, the view's UTC days or the rollup, the bar length, the bar under way): a pointer or a
+   * view moving within them draws the same bars.
+   */
+  #netMemo: { key: string; file: HlFixed | null; bars: NetBar[]; gaps: NetGap[]; fixed: NetFixed | null } | null = null;
+  #net(state: AppState, now: number, barMs: number): { bars: NetBar[]; gaps: NetGap[]; fixed: NetFixed | null } {
+    const v = this.view, live = state.lsNetGroups === 'live';
+    // The live labels' rows are read with fixed groups too: they are every HyperTracker snapshot on record, which says who left a hole out.
+    this.#hl.ensure(v.t0, v.t1, Date.now(), () => this.invalidate());
+    if (!live) this.#hl.ensureFixed(v.t0, v.t1, Date.now(), () => this.invalidate());
+    const cut = replaying() ? Math.floor(now / 60_000) * 60_000 : Infinity, wide = v.t1 - v.t0 > HL_MAX_DAYS * DAY;
+    const days = wide ? 'rollup' : `${Math.floor(v.t0 / DAY)}-${Math.floor(v.t1 / DAY)}`, file = live ? null : this.#hl.fixed(v.t0, v.t1);
+    const key = `${this.#hl.version}|${state.lsNetGroups}|${cut}|${days}|${barMs}|${Math.floor(now / barMs)}`;
+    if (this.#netMemo && this.#netMemo.key === key && this.#netMemo.file === file) return this.#netMemo;
+    let bars: NetBar[] = [], gaps: NetGap[] = [], fixed: NetFixed | null = null;
+    // Every HyperTracker snapshot on record over the files read, and the stretch they were read for (the view's UTC days and the day before, or the
+    // whole rollup): a hole is judged only by the files that cover it.
+    const around = this.#hl.rowsAround(v.t0, v.t1), snapshots = around.rows.filter(r => r.fetchedAt <= cut);
+    const held = (from: number, to: number): boolean => this.#hl.holds(from, to, wide);
+    const range = wide ? undefined : { lo: Math.floor(v.t0 / DAY) * DAY - DAY, hi: Math.floor(v.t1 / DAY) * DAY + DAY };
+    if (live) {
+      const readings = netReadingsLive(snapshots);
+      bars = netBars(readings, barMs, now);
+      // A hole in the snapshots on record: the provider sent none there (the Depth pane's rule).
+      gaps = netGapsBy(netGaps(readings, around.periodMs), HOLD_PERIODS * around.periodMs, { snapshots: null, held, ...(range ? { range } : {}) });
+    } else if (file) {
+      const readings = netReadingsFixed({ rows: file.rows.filter(r => r.fetchedAt <= cut) }), period = file.kind === 'day' ? HL_PERIOD_MS : HL_ROLLUP_MS;
+      bars = netBars(readings, barMs, now);
+      // A hole between two of its readings is never bridged, and says who left it out: where the provider's snapshots came, the groups were not
+      // recorded; where none came, the provider's (only inside the file: not before its anchor nor past its following).
+      gaps = netGapsBy(netGaps(readings, period), HOLD_PERIODS * period, { snapshots: snapshots.map(r => r.fetchedAt), snapHoldMs: HOLD_PERIODS * around.periodMs, held, ...(range ? { range } : {}) });
+      // The file's first row is the anchor's own snapshot: both groups' positions then, against which a shrinking group is read.
+      const first = file.rows[0];
+      fixed = { since: file.fetchedAt, members: file.members, anchorOpen: first ? first.pos[2] + first.pos[3] + first.neg[2] + first.neg[3] : null };
+    }
+    this.#netMemo = { key, file, bars, gaps, fixed };
+    return this.#netMemo;
+  }
+
+  /**
+   * Net exposure by PnL (hl-net.ts): a bar per 12 hours (or per drawn candle where those are longer), the mean difference of its readings, in one
+   * neutral ink for both signs, about a solid zero line on a scale in %; the bar under way lighter and outlined in dashes; with the groups fixed,
+   * when they were fixed and the stretches they were not recorded. The table (or the card) reads the bar under the pointer, else the newest.
+   */
+  #netPaint(state: AppState, now: number, tf: number, readout: Element | null): void {
+    const { ctx, palette: p, view: v } = this, pw = this.plotW, ph = this.h, live = state.lsNetGroups === 'live';
+    const barMs = netBarMs(stripTimeframe(tf, v.t1 - v.t0, pw).ms);
+    const { bars, gaps, fixed } = this.#net(state, now, barMs);
+    // One series: no line to pick out or hide, and no Range summary (Range sums up the long shares, which this view does not draw).
+    this.#rowKeys = []; this.#drawable = []; this.#menuLines = [];
+    if (this.#rangeHeld) { this.#rangeHeld = null; this.#rangeOf = null; }
+    if (!this.#netDrawn) { this.#netDrawn = true; this.rangeChanged(); }
+    const shown = bars.filter(b => b.end > v.t0 && b.start < v.t1), blank = !shown.length;
+    let lo = 0, hi = 0;
+    for (const b of shown) { lo = Math.min(lo, b.value); hi = Math.max(hi, b.value); }
+    const pad = Math.max((hi - lo) * 0.08, 0.01), min = lo - pad, max = hi + pad, top = 8, bottom = ph - 8, ink = netInk(p);
+    const y = (x: number): number => top + (max - x) / (max - min) * (bottom - top);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
+    // The stretches with no reading: shaded, never bridged, and marked as the Depth pane marks its gaps (a dotted line at each end, who left it out
+    // in the middle, upright where narrow).
+    for (const g of gaps) {
+      const x0 = Math.max(0, v.xOf(g.from, pw)), x1 = Math.min(pw, v.xOf(g.to, pw));
+      if (x1 - x0 < 1) continue;
+      ctx.globalAlpha = 0.12; ctx.fillStyle = p.muted; ctx.fillRect(x0, 0, x1 - x0, ph); ctx.globalAlpha = 1;
+    }
+    paintGaps(ctx, gaps.map(g => ({ ...g, drawn: false })), { xOf: time => v.xOf(time, pw), pw, ph, mid: ph / 2, muted: p.muted, bg: p.bg, text: netGapText });
+    if (!blank) {
+      const y0 = y(0);
+      for (const b of shown) {
+        const xa = Math.round(v.xOf(b.start, pw)), xb = Math.round(v.xOf(b.end, pw)), left = xa, width = Math.max(1, xb - xa - (xb - xa > 3 ? 1 : 0));
+        const yv = y(b.value), y1 = Math.round(Math.min(yv, y0)), h = Math.max(1, Math.round(Math.abs(yv - y0)));
+        ctx.fillStyle = ink; ctx.globalAlpha = b.partial ? 0.35 : 1; ctx.fillRect(left, y1, width, h); ctx.globalAlpha = 1;
+        // The bar under way: lighter, and outlined in dashes (its readings are not all in).
+        if (b.partial && width > 2 && h > 2) { ctx.strokeStyle = ink; ctx.setLineDash([3, 2]); ctx.strokeRect(left + 0.5, y1 + 0.5, width - 1, h - 1); ctx.setLineDash([]); }
+      }
+      // Zero: equal net exposure in dollars, solid.
+      ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, Math.round(y0) + 0.5); ctx.lineTo(pw, Math.round(y0) + 0.5); ctx.stroke();
+    }
+    if (fixed) {
+      // Where the groups were written down, a hairline where it is in view; when, in UTC, at the plot's top left.
+      const xa = v.xOf(fixed.since, pw);
+      if (xa >= 0 && xa <= pw) { ctx.strokeStyle = p.muted; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(Math.round(xa) + 0.5, 0); ctx.lineTo(Math.round(xa) + 0.5, ph); ctx.stroke(); ctx.setLineDash([]); }
+      const label = t('Groups fixed at {time} UTC', { time: clock(fixed.since, true, 'utc') }), baseline = ctx.textBaseline;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = p.panel; ctx.strokeText(label, 8, 4); ctx.lineWidth = 1;
+      ctx.fillStyle = p.muted; ctx.fillText(label, 8, 4); ctx.textBaseline = baseline;
+    }
+    ctx.restore();
+    // The scale in %, zero exactly where it falls.
+    if (!blank) {
+      const { values, digits } = rateTicks(min, max, bottom - top, 22), baseline = ctx.textBaseline;
+      ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      for (const value of values) ctx.fillText(tickText(value, Math.min(digits, 1)), this.w - AXIS_W + 6, y(value));
+      ctx.textBaseline = baseline;
+    } else {
+      ctx.fillStyle = p.muted; ctx.textAlign = 'left';
+      ctx.fillText(this.#hl.reading ? t('Reading the long/short ratios…') : live && this.#hl.failed(v.t0, v.t1) ? t('The long/short ratios could not be read just now; trying again in a minute.')
+        : !live && !fixed ? t('No fixed groups for this view.') : t('No long/short readings for this time.'), 12, ph / 2);
+    }
+    // The bar read: under the pointer, else the newest in view; past the newest (or over the price axis), the newest, and the cursor there.
+    const hover = state.hover, newest = shown[shown.length - 1] ?? null;
+    let time = hover ? hover.t : Math.min(now, v.t1), bar = netBarAt(bars, time);
+    if (!bar && newest && time >= newest.end) { bar = newest; time = newest.start; if (hover && this.pointer) this.cursorT = newest.start; }
+    if (!hover && !bar && newest) { bar = newest; time = newest.start; }
+    const gap = gaps.find(g => time > g.from && time < g.to) ?? null;
+    const within = bar ? gaps.filter(g => g.from < bar.end && g.to > bar.start) : [];
+    if (bar) this.reads(bar.start, bar.end);
+    const card = netCardLines({ bar, time, barMs, live, fixed, latest: !hover, gap, within });
+    const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover };
+    const heads = [venueLabel(HL), t('Net'), t('Open value'), ...(fixed ? [t('Members')] : [])];
+    // The table keeps its place over a time with no reading (dashes, and why under them): it went away under the pointer otherwise.
+    const at = bar?.start ?? Math.floor(time / barMs) * barMs;
+    const foot = `${hover || !bar ? clock(at, true) : `${t('newest')} ${clock(at, true)}`} · ${netAverageName(barMs, bar?.partial ?? false)}`;
+    const placed = state.lsTable && !blank ? this.#table.draw(ctx, p, room, { heads, minCols: 2, plateMin: 2, focus: -1, foot, rows: netTableRows(bar, fixed, p), lines: tableLines(card), restKey: `${state.marketId}\u0001net\u0001${state.lsNetGroups}\u0001${barMs}` }) : null;
+    if (hover && this.pointer && !placed) this.#lines = card;
+    const neg = hlName(live ? 'neg' : 'negFixed'), pos = hlName(live ? 'pos' : 'posFixed');
+    setHtml(readout, bar ? `${t('Difference')} <b>${netPct(bar.value)}</b> · ${pos} ${netText(bar.pos.own)} · ${neg} ${netText(bar.neg.own)}${bar.partial ? ` · <span class="muted">${netAverageName(barMs, true)}</span>` : ''}` : '');
+  }
+
   #paint(): void {
     const { ctx, palette: p, view: v } = this, pw = this.plotW, ph = this.h, state = this.store.state, now = pageNow();
     const tf = TIMEFRAMES[state.timeframe] ?? HOUR, readout = this.head.querySelector('.readout');
     // The exchanges' lines unless switched off (nothing is read from them then), and Hyperliquid's unless switched off: either family alone
     // keeps the scale to itself.
-    const listed = lsIds(state, this.hub), ids = state.lsExchanges ? listed : [], hlCan = hlApplies(state, this.hub), hlOn = state.lsHl !== 'off' && hlCan;
+    const listed = lsIds(state, this.hub), hlCan = hlApplies(state, this.hub);
+    // Net exposure by PnL where Hyperliquid's groups can be read; a saved choice of it anywhere else (another coin, no pass, a layout made where it
+    // was) draws the long shares, its choice hidden.
+    const offered = hlCan && this.#hl.readable(Date.now()), net = offered && state.lsView === 'net';
+    this.#modeControls(offered, net, listed.length > 0);
+    if (net) { this.#showControls(false, false, false); this.#lineMenu.sync(''); this.#netPaint(state, now, tf, readout); return; }
+    if (this.#netDrawn) { this.#netDrawn = false; this.rangeChanged(); }
+    const ids = state.lsExchanges ? listed : [], hlOn = state.lsHl !== 'off' && hlCan;
     this.#showControls(listed.length > 0, hlCan, hlOn);
     if (!ids.length && !hlOn) {
       ctx.fillStyle = p.muted; ctx.textAlign = 'left';
@@ -668,7 +931,7 @@ export class LsPane extends TimePane {
     // One series: a row that repeats the header; no table, and the popup stays. Hyperliquid's lines alone: the head names it, the rows the groups.
     const alone = !series.length && hl.length > 0;
     const rows = boxedRows([...lsTableRows(series, time, p), ...hlTableRows(hl, time, p, alone)], rowKeys, rowColors, hidden, p.muted);
-    const placed = state.lsTable && !blank && series.length + hl.length > 1 ? this.#table.draw(ctx, p, room, { heads: [alone ? venueLabel(HL) : '', t('Longs'), t('Shorts'), '×'], minCols: 3, plateMin: 3, focus: -1, foot: `${hover ? clock(time, true) : `${t('newest')} ${clock(time)}`} · ${state.timeframe}`, rows, lines: tableLines(card), restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.lsExchanges ? state.lsMetric : 'off'}\u0001${state.lsHl}\u0001${state.lsHlUnit}` }) : null;
+    const placed = state.lsTable && !blank && series.length + hl.length > 1 ? this.#table.draw(ctx, p, room, { heads: [alone ? venueLabel(HL) : '', t('Longs'), t('Shorts'), '×'], minCols: 3, plateMin: 3, focus: -1, foot: `${hover ? clock(time, true) : `${t('newest')} ${clock(time)}`} · ${state.timeframe}`, rows, lines: tableLines(card), restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.lsExchanges ? state.lsMetric : 'off'}\u0001${state.lsHl}\u0001${state.lsHlUnit}\u0001${state.lsView}\u0001${state.lsNetGroups}` }) : null;
     if (hover && this.pointer && !placed) this.#lines = card;
     const parts = series.filter(s => !hidden.has(keyOf(s.id))).map(s => {
       const q = lsAt(s.points, time, s.periodMs), name = venueLabel(s.id);

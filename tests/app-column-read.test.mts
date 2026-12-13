@@ -45,5 +45,6 @@ test('every pane drawn in columns says which one its figures are of, and the sha
   assert.equal(source('delta-pane.ts').split('this.reads(shown.t, shown.t + tf)').length - 1, 2, 'the delta and NL/NS');
   assert.match(source('funding-pane.ts'), /if \(isForming\) this\.reads\(formStart, formEnd\); else if \(rowAtIdx >= 0\) this\.reads\(rowStart\(rows, rowAtIdx\), shownRow!\.t\)/);
   assert.match(source('script-pane.ts'), /this\.reads\(time\[i\]!, time\[i\]! \+ tf\)/);
+  assert.match(source('ls-pane.ts'), /if \(bar\) this\.reads\(bar\.start, bar\.end\)/, 'Net exposure by PnL, whose bars are columns');
   for (const file of ['size-history-pane.ts', 'positions-pane.ts']) assert.match(source(file), /paintColumn\(ctx, p, /, file);
 });

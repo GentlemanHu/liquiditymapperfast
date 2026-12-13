@@ -3,7 +3,7 @@
  * in words, which dots a view draws (culled to it, merged where they coincide) and how large (one fixed scale), and a block's entry prices as
  * a histogram. `positions-pane.ts` and `layer.ts` draw what this works out; `tests/app-positions.test.mts` holds it.
  */
-import { t } from '../i18n.ts';
+import { t, tc } from '../i18n.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import { BLOCK_MS, DOT_GROUP, type Anchor, type PositionsDay, type PositionsDots, type SideCells } from './format.ts';
 
@@ -80,24 +80,30 @@ export const UNLABELLED_SAID = 0.2;
 /**
  * Which side leads, by count, as the page's two-sided words say it (the leading side named, with how many times the other it is: "Longs
  * 1.42× the shorts"); about even within the Mirror's balance (`BALANCED_RATIO`); only one side where the other has none. `side` is 1 for the
- * longs (the buy colour: new longs buy), -1 for the shorts (the sell colour), 0 for neither.
+ * longs (the buy colour: new longs buy), -1 for the shorts (the sell colour), 0 for neither. `of` 'value' when the two figures are what the
+ * positions were worth: some languages say a count and an amount in other words (German "so viele wie" / "so viel wie"; `tc`, '[value]').
  */
 export interface Lead { side: 1 | -1 | 0; text: string }
-export function leadOf(longs: number, shorts: number): Lead {
+export function leadOf(longs: number, shorts: number, of: 'count' | 'value' = 'count'): Lead {
   const l = longs > 0 ? longs : 0, s = shorts > 0 ? shorts : 0;
   if (!l && !s) return { side: 0, text: t('None still open') };
   if (!s) return { side: 1, text: t('Only longs') };
   if (!l) return { side: -1, text: t('Only shorts') };
   if (Math.max(l, s) / Math.min(l, s) < BALANCED_RATIO) return { side: 0, text: t('Longs and shorts about even') };
-  return l > s ? { side: 1, text: t('Longs {ratio} the shorts', { ratio: ratioWords(l, s) }) } : { side: -1, text: t('Shorts {ratio} the longs', { ratio: ratioWords(s, l) }) };
+  if (l > s) {
+    const ratio = ratioWords(l, s);
+    return { side: 1, text: of === 'value' ? tc('Longs {ratio} the shorts', 'value', { ratio }) : t('Longs {ratio} the shorts', { ratio }) };
+  }
+  const ratio = ratioWords(s, l);
+  return { side: -1, text: of === 'value' ? tc('Shorts {ratio} the longs', 'value', { ratio }) : t('Shorts {ratio} the longs', { ratio }) };
 }
 
 /**
  * How strongly a block's two sides are drawn, so the side that leads stands out (Karl, 2026-12-10, after the HyperTracker bot's hourly bars):
- * the leading side stronger and the other paler the more it leads, both alike where `leadOf` calls them about even, so the bars and the words
- * under the table never disagree. The same measure (still open, by count) and the bot's strengths (0.66 each when even, up to 0.95 and down to
- * 0.38), but full from a 2:1 split rather than the bot's 3:1: 6-hour blocks lean far less than its hours, and at 3:1 most blocks would
- * hardly differ (measured, Research_Findings.md).
+ * the leading side stronger and the other paler the more it leads, both alike where `leadOf` calls them about even, so the bars and the count's
+ * line under the table never disagree (the value's line under it can lean the other way). The same measure (still open, by count) and the bot's
+ * strengths (0.66 each when even, up to 0.95 and down to 0.38), but full from a 2:1 split rather than the bot's 3:1: 6-hour blocks lean far
+ * less than its hours, and at 3:1 most blocks would hardly differ (measured, Research_Findings.md).
  */
 export const STRENGTH_EVEN = 0.66;
 export const DOMINANCE_FULL_RATIO = 2;

@@ -309,6 +309,12 @@ export class CvdPane {
   get header(): HTMLElement { return this.controls; }
   /** The span the column draws: the setting, except that a phone's Flow view fills the area with no map to follow, so the map's span reads as an hour there. */
   #span(): CvdSpan { const span = this.store.state.cvd.span; return isPhone() ? spanOnPhone(span) : span; }
+  /** Its settings, as its gear opens them: the Tape list's while that view shows, else the column's (a phone's Settings sheet opens them too). */
+  openSettings(): void {
+    if (this.#view() === 'trades') { this.trades.openSettings(this.#gear); return; }
+    this.#panel = togglePanel(this.#gear, { title: t('Flow column'), width: 380, align: 'left', onClose: () => { this.#panel = null; } }, (_tools, body) => this.#buildSettings(body));
+  }
+
   setPalette(name: string): void {
     this.#palette = paletteOf(name); this.#strip.setPalette(this.#palette); this.trades.setPalette(this.#palette);
     // A theme's frame changes the buttons' padding and borders, and so what fits beside the name.
@@ -417,10 +423,7 @@ export class CvdPane {
     }
     this.#spanSelect.onchange = () => this.#set({ span: this.#spanSelect.value as CvdSpan });
     this.#gear.innerHTML = settingsIcon(15);
-    this.#gear.onclick = () => {
-      if (this.#view() === 'trades') { this.trades.openSettings(this.#gear); return; }
-      this.#panel = togglePanel(this.#gear, { title: t('Flow column'), width: 380, align: 'left', onClose: () => { this.#panel = null; } }, (_tools, body) => this.#buildSettings(body));
-    };
+    this.#gear.onclick = () => this.openSettings();
     // The span buttons are the header's one cell (ui/fit-grid.ts): on the title's line when they fit there, a whole row under it when not.
     seg.dataset.fit = 'row';
     const cells = el('div', {}, seg);

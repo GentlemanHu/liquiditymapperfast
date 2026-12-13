@@ -3,7 +3,8 @@ import { t } from '../i18n.ts';
 import { clockSeconds, price as fmtPrice, usd as fmtUsd } from '../format.ts';
 import { drawVenueMark, marksEpoch } from '../venue-marks.ts';
 import { venueLabel } from '../venues.ts';
-import { instrumentShown, mapVenues } from '../cvd/ids.ts';
+import { instrumentShown, tradeShown, tradeShownKey } from '../cvd/ids.ts';
+import { paintCentred } from '../text-fit.ts';
 import { setText } from './lower-panes.ts';
 import { scaledUsd } from '../coin.ts';
 import { replaying } from '../replay/clock.ts';
@@ -127,6 +128,8 @@ export class OrderList {
   liquidations: () => LiquidationBook | null = () => null;
   /** Empty-state text for Liquidations mode when no reporting venue is enabled (set by the shell). */
   emptyText = '';
+  /** What an empty list of orders says when the Spot / Perp filter leaves no exchange to list ('' while one is left). */
+  scopeText = '';
   /** Take the map to an order (set by the shell). */
   onGoTo: (at: number, price: number) => void = () => {};
   /** Since when the list holds every order, as the status says it (set as each frame is drawn). */
@@ -302,18 +305,15 @@ export class OrderList {
       this.#filterKey = key;
       // Found again from the newest: a hold, a pinned row and a count of what came meanwhile belonged to the rows it had.
       this.#release(false); this.#drawn = [];
-      this.#index.reset(ring, { minUsd: s.minUsd === 0 ? 0 : scaledUsd(s.minUsd), side: s.side, shown: instrumentShown(this.store.state) });
+      this.#index.reset(ring, { minUsd: s.minUsd === 0 ? 0 : scaledUsd(s.minUsd), side: s.side, shown: tradeShown(this.store.state) });
       this.#anchor = null; this.#conveyor.reset();
     }
     this.#index.update();
     this.#fillBack();
     this.invalidate();
   }
-  /** The venues the list lets in (the bubbles' rule: a venue's chip on, its book on the map or there moments ago), as a key to compare. */
-  #filterKeyNow(): string {
-    const s = this.store.state, venues = mapVenues(s);
-    return `${venues ? [...venues].sort().join(',') : '*'}|${[...s.disabledVenues].sort().join(',')}`;
-  }
+  /** The markets the list lets in (`tradeShown`), as a key to compare. */
+  #filterKeyNow(): string { return tradeShownKey(this.store.state); }
   /**
    * Find older matches until the list and its overscan are full, a step per task so a high floor never blocks a frame. The count is of
    * orders, and grouping puts a burst of them in one row: a frame whose rows ran out above the list's foot asks for `more` beyond what is
@@ -524,7 +524,7 @@ export class OrderList {
     ctx.fillStyle = p.panel; ctx.fillRect(0, 0, fw, fh);
     if (!rows.length) {
       ctx.fillStyle = p.muted; ctx.font = `12px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(this.emptyText || t('Waiting for liquidations'), w / 2, Math.min(h / 2, 60));
+      paintCentred(ctx, this.emptyText || t('Waiting for liquidations'), w / 2, Math.min(h / 2, 60), w - 24);
       return;
     }
     // While held, keep the row that was at the top in place even if newer liquidations arrive above it.
@@ -588,7 +588,7 @@ export class OrderList {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = p.panel; ctx.fillRect(0, 0, this.#canvas.width / dpr, this.#canvas.height / dpr);
       if (this.history.length) { this.#paintHistory(ctx, 0, w, h, p, drawn); return; }
       ctx.fillStyle = p.muted; ctx.font = `12px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(t('Waiting for live orders'), w / 2, Math.min(h / 2, 60));
+      paintCentred(ctx, this.scopeText || t('Waiting for live orders'), w / 2, Math.min(h / 2, 60), w - 24);
       return;
     }
     // The anchor fell behind the ring's oldest order: the list says so and stands at the oldest it holds.
