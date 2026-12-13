@@ -292,7 +292,6 @@ async function main(): Promise<void> {
     heat.positionsOver = (ctx, pw, ph) => { positions.paintOver(ctx, heat.view, pw, ph, pixelRatio(), heat.volumeTop ?? ph); };
     // The circles a lane of Market orders lights, and the bar read there (positions/group-circles.ts): never a trade bubble.
     heat.circlesLit = () => positions.circlesLit;
-    heat.paneBar = () => positions.circles.bar;
     positions.circles.onBar = () => { heat.invalidateHover(); };
     positions.stripBox = (from, to) => { const plot = heat.plotRect(); return plot && stripBoxOf({ from, to }, heat.view, plot, heat.volumeTop ?? plot.h); };
     heat.positionsLegend = (ctx, room) => positions.legend(ctx, room);
@@ -311,6 +310,13 @@ async function main(): Promise<void> {
   const bars = new BarStatsPane(chart, store, heat.view, heat, hub, liqDays);
   // Flow history: liquidations, open interest's change and market orders by size per candle, the unusual ones standing out (Karl, 2026-11-20).
   const sizes = new SizeHistoryPane(chart, store, heat.view, heat, hub, liqDays);
+  // The bar read there lights its own orders among the Trades bubbles, or its liquidations (size-history/chart-link.ts): the pane of everyone's
+  // trades, as Market orders, the groups' on Hyperliquid, lights their positions' circles. A bar clicked in one lets go of the other's.
+  heat.flowPick = () => sizes.pick;
+  heat.paneBar = () => sizes.pick ?? positions?.circles.bar ?? null;
+  heat.onFlowLit = (pick, lit) => { sizes.said(pick, lit); };
+  sizes.onPick = () => { heat.invalidateHover(); };
+  sizes.onHold = () => { positionsPane?.letGo(); };
   const depth = new DepthPane(chart, store, heat.view, hub);
   // The Depth panes beyond the first (depth-copies.ts), by number, and the record each was last drawn from (a record is replaced when it changes).
   const depthCopies = new Map<number, DepthPane>(), copyRecords = new Map<number, DepthCopy>();
@@ -414,6 +420,7 @@ async function main(): Promise<void> {
   if (positions) {
     const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions, groupFlows, liveFlows);
     pane.root.hidden = true;
+    pane.onHold = () => { sizes.letGo(); };
     const closeOthers = arrange.onClose;
     arrange.onClose = id => { if (id === 'positions') positions.prefs.set({ on: false }); else closeOthers(id); };
     positions.source.listen(() => { heat.invalidate(); pane.invalidate(); });

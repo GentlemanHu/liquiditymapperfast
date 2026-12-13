@@ -4641,5 +4641,19 @@
  "The circles only tell +PnL from −PnL. One of the eight groups by profit or by account size lights its lane and its row, not the chart.": "Кружки розрізняють лише +PnL і −PnL. Одна з восьми груп за прибутком або за розміром рахунку виділяє свою доріжку й рядок, але не графік.",
  "The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.": "Кружки на графіку розрізняють лише +PnL і −PnL, але не ці групи, тому тут жоден не підсвічується.",
  "Unlabelled traders' BTC positions, at average entry price and opening time": "BTC-позиції трейдерів без мітки — за середньою ціною входу й часом відкриття",
- "These are positions still open, not the market orders in the pane.": "Це ще відкриті позиції, а не ринкові ордери на панелі."
+ "These are positions still open, not the market orders in the pane.": "Це ще відкриті позиції, а не ринкові ордери на панелі.",
+ "Orders under {size} are not recorded one by one, so none light up on the chart.": "Ордери менші за {size} не записуються поодинці, тому на графіку нічого не підсвічується.",
+ "Open interest has no marks on the chart.": "Відкритий інтерес не має позначок на графіку.",
+ "{n} orders lit on the chart": {"one": "{n} ордер підсвічено на графіку", "few": "{n} ордери підсвічено на графіку", "many": "{n} ордерів підсвічено на графіку", "other": "{n} ордера підсвічено на графіку"},
+ "{n} liquidations lit on the chart": {"one": "{n} ліквідацію підсвічено на графіку", "few": "{n} ліквідації підсвічено на графіку", "many": "{n} ліквідацій підсвічено на графіку", "other": "{n} ліквідації підсвічено на графіку"},
+ "Trades is off, so these orders are not on the chart.": "«Угоди» вимкнено, тому цих ордерів немає на графіку.",
+ "Liquidations is off, so these are not on the chart.": "«Ліквідації» вимкнено, тому їх немає на графіку.",
+ "The Trades settings leave these orders out.": "Налаштування «Угод» приховують ці ордери.",
+ "The Liquidations settings leave these out.": "Налаштування «Ліквідацій» приховують їх.",
+ "click to keep": "клацніть, щоб закріпити",
+ "None of these are drawn on the chart: click to show them.": "Їх немає на графіку: клацніть, щоб показати їх.",
+ "None of these are in view on the chart.": "У видимій частині графіка їх немає.",
+ "The largest {n} are lit on the chart.": "На графіку підсвічено найбільші: {n}.",
+ "The largest {n} of {m} are lit on the chart.": "На графіку підсвічено найбільші: {n} з {m}.",
+ "Point at a bar and what it is made of lights up on the chart while the other trades step back: the largest of a size row's orders, as Trades bubbles, or the liquidations' diamonds. Click the bar to keep them: its candle stays shaded, the table stays on it, and up to 120 more of its orders are drawn, the largest first. Click it again, click another bar or press Esc to let go. Orders too small to be recorded one by one (under $25K for BTC) and open interest have no marks on the chart.": "Наведіть на стовпчик, і те, з чого він складається, підсвітиться на графіку, а решта угод відступить: найбільші ордери рядка розміру у вигляді бульбашок «Угод» або ромби ліквідацій. Клацніть стовпчик, щоб закріпити їх: його свічка лишиться затіненою, таблиця лишиться на ній, і буде показано ще до 120 її ордерів, починаючи з найбільших. Клацніть ще раз, клацніть інший стовпчик або натисніть Esc, щоб відпустити. Ордери, замалі для запису поодинці (менші за $25K для BTC), і відкритий інтерес не мають позначок на графіку."
 }

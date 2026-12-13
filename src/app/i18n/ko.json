@@ -4286,5 +4286,19 @@
  "The circles only tell +PnL from −PnL. One of the eight groups by profit or by account size lights its lane and its row, not the chart.": "원은 +PnL과 −PnL만 구분합니다. 수익별 또는 계정 규모별 8개 그룹 중 하나를 가리키면 그 레인과 행이 두드러질 뿐 차트는 그대로입니다.",
  "The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.": "차트의 원은 +PnL과 −PnL만 구분하고 이 그룹들은 구분하지 못하므로, 여기서는 아무 원도 두드러지지 않습니다.",
  "Unlabelled traders' BTC positions, at average entry price and opening time": "라벨 없는 트레이더의 BTC 포지션, 평균 진입 가격과 진입 시각에 표시",
- "These are positions still open, not the market orders in the pane.": "아직 열려 있는 포지션이며, 패널의 시장가 주문이 아닙니다."
+ "These are positions still open, not the market orders in the pane.": "아직 열려 있는 포지션이며, 패널의 시장가 주문이 아닙니다.",
+ "Orders under {size} are not recorded one by one, so none light up on the chart.": "{size} 미만의 주문은 하나씩 기록되지 않으므로 차트에서 두드러지는 것이 없습니다.",
+ "Open interest has no marks on the chart.": "미결제약정은 차트에 표시가 없습니다.",
+ "{n} orders lit on the chart": "차트에서 주문 {n}건 강조",
+ "{n} liquidations lit on the chart": "차트에서 청산 {n}건 강조",
+ "Trades is off, so these orders are not on the chart.": "체결이 꺼져 있어 이 주문들은 차트에 없습니다.",
+ "Liquidations is off, so these are not on the chart.": "청산이 꺼져 있어 이것들은 차트에 없습니다.",
+ "The Trades settings leave these orders out.": "체결 설정 때문에 이 주문들은 표시되지 않습니다.",
+ "The Liquidations settings leave these out.": "청산 설정 때문에 이것들은 표시되지 않습니다.",
+ "click to keep": "클릭하면 고정",
+ "None of these are drawn on the chart: click to show them.": "이것들은 차트에 그려져 있지 않습니다. 클릭하면 표시됩니다.",
+ "None of these are in view on the chart.": "이것들은 차트의 보이는 범위에 없습니다.",
+ "The largest {n} are lit on the chart.": "가장 큰 {n}건을 차트에서 강조합니다.",
+ "The largest {n} of {m} are lit on the chart.": "{m}건 중 가장 큰 {n}건을 차트에서 강조합니다.",
+ "Point at a bar and what it is made of lights up on the chart while the other trades step back: the largest of a size row's orders, as Trades bubbles, or the liquidations' diamonds. Click the bar to keep them: its candle stays shaded, the table stays on it, and up to 120 more of its orders are drawn, the largest first. Click it again, click another bar or press Esc to let go. Orders too small to be recorded one by one (under $25K for BTC) and open interest have no marks on the chart.": "막대를 가리키면 그 막대를 이루는 것이 차트에서 두드러지고 다른 체결은 흐려집니다. 크기 행이면 그 주문 중 가장 큰 것들이 체결 버블로, 청산 행이면 청산의 마름모가 두드러집니다. 막대를 클릭하면 고정됩니다. 그 캔들이 음영으로 남고, 표가 그 캔들에 머물며, 그 주문이 큰 것부터 최대 120건 더 그려집니다. 다시 클릭하거나, 다른 막대를 클릭하거나, Esc를 누르면 풀립니다. 하나씩 기록하기에 너무 작은 주문(BTC는 $25K 미만)과 미결제약정은 차트에 표시가 없습니다."
 }

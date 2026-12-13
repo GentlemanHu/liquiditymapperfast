@@ -4286,5 +4286,19 @@
  "The circles only tell +PnL from −PnL. One of the eight groups by profit or by account size lights its lane and its row, not the chart.": "圆圈只区分 +PnL 和 −PnL。指向按盈利或按账户规模划分的八个分组之一时，高亮的是它的通道和表格行，图表不变。",
  "The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.": "图表上的圆圈只区分 +PnL 和 −PnL，无法区分这些分组，因此这里不会高亮任何圆圈。",
  "Unlabelled traders' BTC positions, at average entry price and opening time": "无标签交易者的 BTC 仓位，按平均开仓价格和开仓时间标出",
- "These are positions still open, not the market orders in the pane.": "这些是仍未平仓的仓位，不是面板中的市价单。"
+ "These are positions still open, not the market orders in the pane.": "这些是仍未平仓的仓位，不是面板中的市价单。",
+ "Orders under {size} are not recorded one by one, so none light up on the chart.": "低于 {size} 的订单不会逐笔记录，因此图表上没有可高亮的标记。",
+ "Open interest has no marks on the chart.": "持仓量在图表上没有标记。",
+ "{n} orders lit on the chart": "图表上已高亮 {n} 笔订单",
+ "{n} liquidations lit on the chart": "图表上已高亮 {n} 笔强平",
+ "Trades is off, so these orders are not on the chart.": "“成交”已关闭，因此这些订单不在图表上。",
+ "Liquidations is off, so these are not on the chart.": "“强平”已关闭，因此这些不在图表上。",
+ "The Trades settings leave these orders out.": "“成交”的设置未显示这些订单。",
+ "The Liquidations settings leave these out.": "“强平”的设置未显示这些。",
+ "click to keep": "点击可固定",
+ "None of these are drawn on the chart: click to show them.": "这些没有绘制在图表上：点击即可显示。",
+ "None of these are in view on the chart.": "这些不在图表的可见范围内。",
+ "The largest {n} are lit on the chart.": "图表上已高亮最大的 {n} 笔。",
+ "The largest {n} of {m} are lit on the chart.": "图表上已高亮 {m} 笔中最大的 {n} 笔。",
+ "Point at a bar and what it is made of lights up on the chart while the other trades step back: the largest of a size row's orders, as Trades bubbles, or the liquidations' diamonds. Click the bar to keep them: its candle stays shaded, the table stays on it, and up to 120 more of its orders are drawn, the largest first. Click it again, click another bar or press Esc to let go. Orders too small to be recorded one by one (under $25K for BTC) and open interest have no marks on the chart.": "指向一根柱子，构成它的标记会在图表上高亮，其他成交则变淡：规模行对应其中最大的订单，以“成交”气泡显示，强平行对应强平的菱形。点击柱子可固定：它的K线保持阴影，表格停留在这根K线上，并再绘制最多 120 笔它的订单，从最大的开始。再次点击、点击另一根柱子或按 Esc 即可取消。太小而不逐笔记录的订单（BTC 为低于 $25K）和持仓量在图表上没有标记。"
 }

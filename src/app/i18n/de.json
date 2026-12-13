@@ -4494,5 +4494,19 @@
  "The circles only tell +PnL from −PnL. One of the eight groups by profit or by account size lights its lane and its row, not the chart.": "Die Kreise unterscheiden nur +PnL von −PnL. Eine der acht Gruppen nach Gewinn oder nach Kontogröße hebt ihre Bahn und ihre Zeile hervor, nicht den Chart.",
  "The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.": "Die Kreise im Chart unterscheiden nur +PnL von −PnL, nicht diese Gruppen, daher leuchtet hier keiner auf.",
  "Unlabelled traders' BTC positions, at average entry price and opening time": "BTC-Positionen der Trader ohne Label, bei durchschnittlichem Einstiegspreis und Eröffnungszeit",
- "These are positions still open, not the market orders in the pane.": "Das sind noch offene Positionen, nicht die Market-Orders im Bereich darunter."
+ "These are positions still open, not the market orders in the pane.": "Das sind noch offene Positionen, nicht die Market-Orders im Bereich darunter.",
+ "Orders under {size} are not recorded one by one, so none light up on the chart.": "Orders unter {size} werden nicht einzeln aufgezeichnet, daher leuchten im Chart keine auf.",
+ "Open interest has no marks on the chart.": "Open Interest hat keine Markierungen im Chart.",
+ "{n} orders lit on the chart": {"one": "{n} Order im Chart hervorgehoben", "other": "{n} Orders im Chart hervorgehoben"},
+ "{n} liquidations lit on the chart": {"one": "{n} Liquidation im Chart hervorgehoben", "other": "{n} Liquidationen im Chart hervorgehoben"},
+ "Trades is off, so these orders are not on the chart.": "Trades ist ausgeschaltet, daher sind diese Orders nicht im Chart.",
+ "Liquidations is off, so these are not on the chart.": "Liquidationen ist ausgeschaltet, daher sind diese nicht im Chart.",
+ "The Trades settings leave these orders out.": "Die Einstellungen unter Trades lassen diese Orders weg.",
+ "The Liquidations settings leave these out.": "Die Einstellungen unter Liquidationen lassen diese weg.",
+ "click to keep": "klicken zum Festhalten",
+ "None of these are drawn on the chart: click to show them.": "Keine davon ist im Chart gezeichnet: Klicke, um sie zu zeigen.",
+ "None of these are in view on the chart.": "Keine davon liegt im sichtbaren Teil des Charts.",
+ "The largest {n} are lit on the chart.": "Die größten {n} sind im Chart hervorgehoben.",
+ "The largest {n} of {m} are lit on the chart.": "Die größten {n} von {m} sind im Chart hervorgehoben.",
+ "Point at a bar and what it is made of lights up on the chart while the other trades step back: the largest of a size row's orders, as Trades bubbles, or the liquidations' diamonds. Click the bar to keep them: its candle stays shaded, the table stays on it, and up to 120 more of its orders are drawn, the largest first. Click it again, click another bar or press Esc to let go. Orders too small to be recorded one by one (under $25K for BTC) and open interest have no marks on the chart.": "Zeige auf einen Balken, und woraus er besteht, leuchtet im Chart auf, während die anderen Trades zurücktreten: die größten Orders einer Größenzeile als Blasen von Trades oder die Rauten der Liquidationen. Klicke auf den Balken, um sie festzuhalten: Seine Kerze bleibt schattiert, die Tabelle bleibt auf ihr, und bis zu 120 weitere seiner Orders werden gezeichnet, die größten zuerst. Klicke noch einmal, klicke auf einen anderen Balken oder drücke Esc, um loszulassen. Orders, die zu klein sind, um einzeln aufgezeichnet zu werden (unter 25K $ bei BTC), und Open Interest haben keine Markierungen im Chart."
 }

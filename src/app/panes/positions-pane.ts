@@ -360,8 +360,14 @@ export class PositionsPane extends TimePane {
     const again = t !== null && this.#moPin !== null && step !== null && Math.floor(this.#moPin / step) * step === t && (lane === null || lane === this.#moCell);
     this.#moPin = t !== null && !again && held?.slots.some(s => s.t === t) ? t : null;
     this.#moCell = this.#moPin === null ? null : lane;
+    if (this.#moPin !== null) this.onHold?.();
     this.invalidate();
   }
+
+  /** Let go of the bar clicked and the group locked: a bar of Flow history was clicked instead. */
+  letGo(): void { if (this.#moPin === null && this.#moLock === null) return; this.#moPin = null; this.#moCell = null; this.#moLock = null; this.invalidate(); }
+  /** A bar was clicked, or a group locked: Flow history lets go of its own. */
+  onHold: (() => void) | null = null;
 
   /** The bar before or after the one pinned among the bars held (none past the first or the last). */
   #moStepPin(dir: -1 | 1): number | null {
@@ -378,6 +384,7 @@ export class PositionsPane extends TimePane {
     const pick = this.#flowRows[row]?.pick ?? null;
     if (!pick || pick.kind === 'preset') return; // the rows added together name no one group
     this.#moLock = this.#moLock && samePick(this.#moLock, pick) ? null : pick;
+    if (this.#moLock) this.onHold?.();
     this.#moCell = null; // the group just locked is what a bar pinned shows of
     this.invalidate();
   }

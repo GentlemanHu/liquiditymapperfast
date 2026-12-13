@@ -4286,5 +4286,19 @@
  "The circles only tell +PnL from −PnL. One of the eight groups by profit or by account size lights its lane and its row, not the chart.": "円が区別するのは +PnL と −PnL だけです。利益別または口座サイズ別の8グループのひとつを指すと、レーンと行が目立ちますが、チャートは変わりません。",
  "The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.": "チャートの円が区別するのは +PnL と −PnL だけで、これらのグループは区別できないため、ここではどれも目立ちません。",
  "Unlabelled traders' BTC positions, at average entry price and opening time": "ラベルなしのトレーダーの BTC ポジション（平均エントリー価格と建てた時刻に表示）",
- "These are positions still open, not the market orders in the pane.": "これらはまだ閉じられていないポジションで、パネルの成行注文ではありません。"
+ "These are positions still open, not the market orders in the pane.": "これらはまだ閉じられていないポジションで、パネルの成行注文ではありません。",
+ "Orders under {size} are not recorded one by one, so none light up on the chart.": "{size} 未満の注文は1件ずつ記録されないため、チャートでは何も目立ちません。",
+ "Open interest has no marks on the chart.": "建玉にはチャート上の印がありません。",
+ "{n} orders lit on the chart": "チャートで {n} 件の注文を強調中",
+ "{n} liquidations lit on the chart": "チャートで {n} 件の清算を強調中",
+ "Trades is off, so these orders are not on the chart.": "「約定」がオフのため、これらの注文はチャートにありません。",
+ "Liquidations is off, so these are not on the chart.": "「清算」がオフのため、これらはチャートにありません。",
+ "The Trades settings leave these orders out.": "「約定」の設定により、これらの注文は表示されません。",
+ "The Liquidations settings leave these out.": "「清算」の設定により、これらは表示されません。",
+ "click to keep": "クリックで固定",
+ "None of these are drawn on the chart: click to show them.": "これらはチャートに描かれていません。クリックすると表示されます。",
+ "None of these are in view on the chart.": "これらはチャートの表示範囲にありません。",
+ "The largest {n} are lit on the chart.": "最大の {n} 件をチャートで強調しています。",
+ "The largest {n} of {m} are lit on the chart.": "{m} 件のうち最大の {n} 件をチャートで強調しています。",
+ "Point at a bar and what it is made of lights up on the chart while the other trades step back: the largest of a size row's orders, as Trades bubbles, or the liquidations' diamonds. Click the bar to keep them: its candle stays shaded, the table stays on it, and up to 120 more of its orders are drawn, the largest first. Click it again, click another bar or press Esc to let go. Orders too small to be recorded one by one (under $25K for BTC) and open interest have no marks on the chart.": "バーを指すと、そのバーを構成するものがチャート上で目立ち、他の約定は薄くなります。サイズの行ならその注文のうち大きいものが「約定」のバブルとして、清算の行なら清算のひし形です。バーをクリックすると固定されます。そのローソク足に影が付いたままになり、表もそこに留まり、その注文がさらに最大120件、大きい順に描かれます。もう一度クリックするか、別のバーをクリックするか、Esc を押すと解除されます。1件ずつ記録するには小さすぎる注文（BTC では $25K 未満）と建玉には、チャート上の印がありません。"
 }

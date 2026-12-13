@@ -122,8 +122,8 @@ export class Positions {
   light(at: LitAt | null, held: LitAt | null = null): void { if (this.circles.say(at, held)) this.#told(); }
   /** The group a lane of Market orders lights, while nothing of the Range panel's is lit over it. */
   get #lane(): CircleGroup | null { return this.#pick ? null : this.circles.group; }
-  /** Whether the map's last drawing lit any circle of a lane's (HeatPane `circlesLit`). */
-  get circlesLit(): boolean { return this.drawn && this.#lane !== null && this.layer.lit; }
+  /** Whether the map's last drawing lit any circle, of a lane or of a New positions block: what is drawn over them steps back then (HeatPane `circlesLit`). The Range panel's groups have a veil of their own (`layer.spot`). */
+  get circlesLit(): boolean { return this.drawn && this.layer.lit; }
   setAverages(next: RangeAverages | null): void {
     const was = this.#averages;
     if (was === next || (was && next && was.t0 === next.t0 && was.t1 === next.t1 && was.long === next.long && was.short === next.short)) return;

@@ -4488,5 +4488,19 @@
  "The circles only tell +PnL from −PnL. One of the eight groups by profit or by account size lights its lane and its row, not the chart.": "Daireler yalnızca +PnL ile −PnL'yi ayırır. Kâra ya da hesap boyutuna göre sekiz gruptan biri kendi şeridini ve satırını öne çıkarır, grafiği değil.",
  "The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.": "Grafikteki daireler yalnızca +PnL ile −PnL'yi ayırır, bu grupları birbirinden ayırmaz; bu yüzden burada hiçbiri öne çıkmaz.",
  "Unlabelled traders' BTC positions, at average entry price and opening time": "Etiketsiz trader'ların BTC pozisyonları, ortalama giriş fiyatında ve açılış saatinde",
- "These are positions still open, not the market orders in the pane.": "Bunlar hâlâ açık pozisyonlardır, paneldeki piyasa emirleri değil."
+ "These are positions still open, not the market orders in the pane.": "Bunlar hâlâ açık pozisyonlardır, paneldeki piyasa emirleri değil.",
+ "Orders under {size} are not recorded one by one, so none light up on the chart.": "{size} altındaki emirler tek tek kaydedilmez, bu yüzden grafikte hiçbiri öne çıkmaz.",
+ "Open interest has no marks on the chart.": "Açık pozisyonun grafikte işareti yoktur.",
+ "{n} orders lit on the chart": {"one": "Grafikte {n} emir öne çıktı", "other": "Grafikte {n} emir öne çıktı"},
+ "{n} liquidations lit on the chart": {"one": "Grafikte {n} tasfiye öne çıktı", "other": "Grafikte {n} tasfiye öne çıktı"},
+ "Trades is off, so these orders are not on the chart.": "İşlemler kapalı, bu yüzden bu emirler grafikte yok.",
+ "Liquidations is off, so these are not on the chart.": "Tasfiyeler kapalı, bu yüzden bunlar grafikte yok.",
+ "The Trades settings leave these orders out.": "İşlemler ayarları bu emirleri dışarıda bırakıyor.",
+ "The Liquidations settings leave these out.": "Tasfiyeler ayarları bunları dışarıda bırakıyor.",
+ "click to keep": "sabitlemek için tıklayın",
+ "None of these are drawn on the chart: click to show them.": "Bunların hiçbiri grafikte çizili değil: göstermek için tıklayın.",
+ "None of these are in view on the chart.": "Bunların hiçbiri grafiğin görünen bölümünde değil.",
+ "The largest {n} are lit on the chart.": "En büyük {n} tanesi grafikte öne çıktı.",
+ "The largest {n} of {m} are lit on the chart.": "{m} emrin en büyük {n} tanesi grafikte öne çıktı.",
+ "Point at a bar and what it is made of lights up on the chart while the other trades step back: the largest of a size row's orders, as Trades bubbles, or the liquidations' diamonds. Click the bar to keep them: its candle stays shaded, the table stays on it, and up to 120 more of its orders are drawn, the largest first. Click it again, click another bar or press Esc to let go. Orders too small to be recorded one by one (under $25K for BTC) and open interest have no marks on the chart.": "Bir çubuğun üzerine gelin; onu oluşturanlar grafikte öne çıkar, diğer işlemler geri çekilir: bir boyut satırının en büyük emirleri, İşlemler balonları olarak, ya da tasfiyelerin elmasları. Sabitlemek için çubuğa tıklayın: mumu gölgeli kalır, tablo onda kalır ve emirlerinden en fazla 120 tane daha, en büyükten başlayarak çizilir. Bırakmak için yeniden tıklayın, başka bir çubuğa tıklayın ya da Esc'ye basın. Tek tek kaydedilemeyecek kadar küçük emirlerin (BTC için $25K altı) ve açık pozisyonun grafikte işareti yoktur."
 }

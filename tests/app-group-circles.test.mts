@@ -67,17 +67,17 @@ test('the circles at rest go while a lane lights another group\'s, and only circ
   assert.match(layer, /\|\$\{active\.group \?\? ''\}`;/, 'another lane\'s circles are another picture');
   assert.match(layer, /group: active\.group \?\? o\.group, palette: o\.palette, lit: true/);
   assert.match(layer, /this\.lit = lit\.at !== null;/);
-  assert.match(source('src/app/positions/positions.ts'), /get circlesLit\(\): boolean \{ return this\.drawn && this\.#lane !== null && this\.layer\.lit; \}/);
+  assert.match(source('src/app/positions/positions.ts'), /get circlesLit\(\): boolean \{ return this\.drawn && this\.layer\.lit; \}/);
 });
 
 test('while circles are lit the trade bubbles, the squares and the liquidations step back, without their figures, and a circle answers the pointer before them', () => {
   const pane = source('src/app/panes/heat-pane.ts'), part = (from: string, to: string): string => pane.slice(pane.indexOf(from), pane.indexOf(to, pane.indexOf(from)));
-  assert.match(pane, /const back = this\.#back = this\.circlesLit\?\.\(\) === true \? STEP_BACK : 1;/);
+  assert.match(pane, /this\.#back = this\.circlesLit\?\.\(\) === true \? STEP_BACK : 1;/);
   const order = ['this.positionsLayer?.(ctx, pw, ph);', 'this.#paintBubbles(ctx, state, pw, ph);', 'this.#paintLiquidations(ctx, state, pw, ph);', 'this.#paintAbsorption(ctx, state, pw, ph);'].map(call => pane.indexOf(call));
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), `the circles first, then what stands over them, in the same frame: ${order}`);
   for (const [from, to, figures] of [['  #paintAbsorption(', '  /** The threshold each venue', /s\.volume && back === 1/], ['  #paintLiquidations(', '  /** The drawn liquidation', /s\.labels && back === 1/]] as const) {
     const painter = part(from, to);
-    assert.match(painter, /back = this\.#back/); assert.match(painter, figures);
+    assert.match(painter, /back = this\.#dim/); assert.match(painter, figures);
     for (const [, alpha] of painter.matchAll(/globalAlpha = ([^;]+);/g)) assert.match(alpha!, /back/, `${from} ${alpha}`);
   }
   assert.match(pane, /const absorbed = [^;]*&& !litHere \? this\.#absorptionAt/); assert.match(pane, /const forced = [^;]*&& !litHere \? this\.#diamondAt/);
