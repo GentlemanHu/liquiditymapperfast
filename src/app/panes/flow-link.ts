@@ -120,18 +120,21 @@ export class FlowLink {
     if (found.marks.length) {
       this.#marks = found.marks; this.#of = { pick: pick!, read }; this.#emptySince = null;
       this.#aim(1);
-    } else if (this.#of) {
+    } else if (this.#of || this.back > 0 || this.#ease.to > 0) {
       // Nothing to light here: the last bar's stay as the others come forward, unless another bar's take their place meanwhile. A bar clicked waits for
-      // its reading with none lit: the last one's would read as its own.
+      // its reading with none lit, and the last one's do not come back after it: they would read as its own.
       const reads = pick?.held === true && read?.state === 'reading';
-      this.#marks = reads ? [] : this.#marksOf(scene, this.#of.pick, this.#of.read).marks;
+      if (reads) this.#of = null;
+      this.#marks = this.#of ? this.#marksOf(scene, this.#of.pick, this.#of.read).marks : [];
       if (reads) this.#emptySince = null;
       else if ((this.#emptySince ??= now) + GRACE_MS > now && !this.host.still()) wake = Math.min(wake, this.#emptySince + GRACE_MS - now);
       else this.#aim(0);
       if (this.#ease.to === 0 && this.back <= 0) { this.#of = null; this.#marks = []; this.#emptySince = null; }
     }
     if (this.back !== this.#ease.to) this.host.redraw();
-    if (read?.state === 'failed') wake = Math.min(wake, read.failedAt + RETRY_MS - now);
+    // One that failed is tried again for the bar clicked, or for a pointer that would ask for it; never waited for once its time has passed.
+    const retry = read?.state === 'failed' && (pick!.held || (!found.marks.length && pick!.to - pick!.from <= REST_SPAN_MS)) ? read.failedAt + RETRY_MS - now : 0;
+    if (retry > 0) wake = Math.min(wake, retry);
     if (wake < Infinity) this.host.again(Math.max(1, Math.ceil(wake)));
     const unread = pick !== null && orders && !pick.held && !read && !waiting && !found.marks.length;
     const lit: FlowLit = { shown: found.marks.length, of: found.of, away: found.away, hidden, state: waiting ? 'reading' : unread ? 'part' : read?.state ?? 'ready' };
@@ -176,20 +179,27 @@ export class FlowLink {
   }
 
   #key(pick: FlowPick): string { return `${this.host.coin()}|${pick.from}|${pick.to}|${Math.max(pick.min, this.host.floor())}`; }
-  /** What was read of a bar before, if anything. */
-  #known(pick: FlowPick): Read | null { return this.#reads.get(this.#key(pick)) ?? null; }
+  /** What was read of a bar before, if anything that still says something: a reading that stands, or an older one with orders to light. */
+  #known(pick: FlowPick): Read | null {
+    const read = this.#reads.get(this.#key(pick));
+    return read && (this.#current(read, pick) || (read.state !== 'failed' && read.orders.length > 0)) ? read : null;
+  }
   /**
    * Whether a reading still stands for the bar: one that failed, for `RETRY_MS`; one asked before its candle had ended, only while that same bar is read
    * and its candle still runs (the stream's orders are added to it meanwhile; read at another time, or once it has ended, the candle is read again).
+   * A pointer is content with a whole one until the candle ends: it counts nothing.
    */
   #current(read: Read, pick: FlowPick): boolean {
     if (read.state === 'failed') return this.host.now() - read.failedAt < RETRY_MS;
-    return read.state === 'reading' || read.at >= pick.to || (read.pick === pick && this.host.clock() < pick.to);
+    return read.state === 'reading' || read.at >= pick.to || ((read.pick === pick || (read.whole && !pick.held)) && this.host.clock() < pick.to);
   }
   /** A candle's orders from the bar's smallest up, read once and kept: the page holds only the largest of a wide window. A click asks for all of them. */
   #read(pick: FlowPick, whole: boolean): Read {
     const key = this.#key(pick), held = this.#reads.get(key);
-    if (held && this.#current(held, pick) && (held.whole || !whole || held.state === 'ready')) return held;
+    if (held && this.#current(held, pick) && (held.whole || !whole || held.state === 'ready')) {
+      if (pick.held && held.state === 'reading') held.pick = pick; // clicked again before it came: it is this bar's, not read twice
+      return held;
+    }
     const mine: Read = { orders: held?.orders ?? [], keys: held?.keys ?? new Set(), state: 'reading', whole, pick, at: this.host.clock(), failedAt: 0 };
     this.#reads.delete(key); this.#reads.set(key, mine);
     for (const old of this.#reads.keys()) { if (this.#reads.size <= READS_MAX) break; this.#reads.delete(old); }

@@ -39,6 +39,7 @@ test('a bar with nothing in it is no bar to light: nothing was missed, so nothin
   assert.equal(pickOf(model, 7, 1, 11 * H, H, null, [A], [B], false)!.kind, 'empty'); assert.equal(pickOf(model, 6, 1, 11 * H, H, null, [A], [B], false)!.kind, 'orders');
   assert.equal(pickOf(model, 0, 1, 11 * H, H, 'buy', [A], [B], false)!.kind, 'empty', 'no short was liquidated there, though longs were'); assert.equal(pickOf(model, 0, 1, 11 * H, H, 'sell', [A], [B], false)!.kind, 'liquidations');
   assert.equal(pickOf({ rows, sides: [0, 1, 2, 3, 4, 5].map(() => ({ buy: [0], sell: [4] })) as unknown as HistoryModel['sides'] }, 5, 0, 10 * H, H, 'buy', [A], [B], false)!.kind, 'empty', 'the Buys of a candle that only sold');
+  assert.deepEqual([null, 'buy', 'sell'].map(s => pickOf(model, 1, 0, 10 * H, H, s as FlowPick['side'], [A], [B], false)!.kind), ['oi', 'empty', 'empty']); assert.equal(pickOf(model, 1, 2, 12 * H, H, null, [A], [B], false)!.kind, 'empty', 'no reading of open interest');
   assert.equal(pickOf(model, 6, 2, 12 * H, H, null, [A], [B], false)!.kind, 'empty', 'a candle not recorded has no bar'); assert.equal(pickOf(model, 0, 2, 12 * H, H, null, [A], [B], false)!.kind, 'empty');
   assert.equal(flowNote(pickOf(model, 7, 1, 11 * H, H, null, [A], [B], false)!, { shown: 0, of: null, away: false, hidden: null, state: 'ready' }), '');
 });
@@ -138,6 +139,24 @@ test('a pointer that rests is woken again where its timer comes a hair early, ra
   m.at.now += 1; m.find(bar); assert.deepEqual(m.at.asks, [false]);
 });
 
+test('a reading that failed wakes no one once its time has passed, and is asked again by a pointer that rests', async () => {
+  const m = map(), tried = pick(3, true); m.find(tried); await m.answers([], true, false); m.find(tried); // a bar with one of its orders in the page's book
+  m.at.now += 20_000; m.at.wakes.length = 0; const over = pick(3); for (let i = 0; i < 20; i++) { m.at.now += 16; m.find(over); }
+  assert.deepEqual([m.at.wakes, m.at.asks.length, m.said.at(-1)!.state], [[], 1, 'ready'], 'one lit is enough for a pointer');
+  // A day's candle, which only a click reads: the failure is forgotten, and nothing spins.
+  m.hold([]); const day = { ...pick(6, true), from: 0, to: 24 * H }; m.find(day); await m.answers([], true, false); m.find(day);
+  m.at.now += 16_000; m.at.wakes.length = 0; const dayOver = { ...day, held: false }; m.find(dayOver); m.at.now += 16; m.find(dayOver); assert.deepEqual([m.at.wakes, m.said.at(-1)!.state], [[], 'part']);
+  const hour = pick(6, true); m.find(hour); await m.answers([], true, false); m.find(hour); m.at.now += 16_000; m.at.wakes.length = 0;
+  const rests = pick(6), asked = m.at.asks.length; m.find(rests); m.at.now += 100; m.find(rests); assert.deepEqual(m.at.wakes, [300, 200], 'the rest of the rest, not a millisecond at a time');
+  m.at.now += 200; m.find(rests); assert.equal(m.at.asks.length, asked + 1);
+});
+
+test('a live candle clicked is read once, also when clicked again before the answer, and a pointer is content with it', async () => {
+  const m = map(); m.at.clock = 10.2 * H; m.hold([]); m.find(pick(6, true)); m.find(pick(6)); const bar = pick(6, true); m.find(bar);
+  await m.answers([print({ t: 10 * H + 1, usd: 2e6 })]); m.find(bar); assert.deepEqual([m.at.asks, m.said.at(-1)!.of], [[true], 1]);
+  m.find(pick(6, false, 'sell')); m.at.now += 400; m.find(pick(6, false, 'sell')); m.find(bar); assert.deepEqual([m.at.asks, m.said.at(-1)!.of], [[true], 1], 'its Sells pointed at in the table: none, and the whole reading stays');
+});
+
 test('a candle read while it was under way is read again at another time, or once it has ended', async () => {
   const m = map(); m.at.clock = 10.2 * H; const bar = pick(3, true); m.hold([]);
   m.find(bar); await m.answers([print({ t: 10 * H + 1 })]); m.find(bar); assert.equal(m.said.at(-1)!.of, 1);
@@ -161,7 +180,7 @@ test('clicking another bar lights none until it is read: the last one\'s would p
   const m = map(); m.find(pick(4)); m.at.now += 200; const bar = pick(6, true); m.find(bar);
   assert.deepEqual([m.link.marks.length, m.link.back, m.said.at(-1)!.state], [0, 1, 'reading']);
   m.at.now += 5_000; m.find(bar); assert.equal(m.link.back, 1, 'the others wait for it');
-  await m.answers([]); m.find(bar); m.at.now += 140; m.find(bar); m.at.now += 120; m.find(bar); assert.equal(m.link.back, 0, 'and come forward where there was none');
+  await m.answers([]); m.find(bar); assert.deepEqual([m.link.marks.length, m.link.back], [0, 1], 'nor do the last one\'s come back'); m.at.now += 140; m.find(bar); assert.equal(m.link.marks.length, 0); m.at.now += 120; m.find(bar); assert.equal(m.link.back, 0, 'and come forward where there was none');
 });
 
 test('two liquidations of one moment, price and amount are two', () => {

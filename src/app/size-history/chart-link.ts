@@ -48,7 +48,9 @@ export function pickOf(model: Pick<HistoryModel, 'rows' | 'sides'>, row: number,
   const at = { from, to: from + tfMs, side, held };
   // Nothing of the side asked for, or of either: no bar, even where the other side has one.
   const sums = r.kind === 'size' ? model.sides[r.band!]! : null, bought = sums ? sums.buy[i]! : r.parts.find(p => p.side === 1)?.values[i] ?? NaN, sold = sums ? sums.sell[i]! : r.parts.find(p => p.side === -1)?.values[i] ?? NaN;
-  if (r.kind !== 'oi' && !(side !== 'sell' && bought > 0) && !(side !== 'buy' && sold > 0)) return { ...at, kind: 'empty', min: 0, max: 0, ids: [] };
+  // Open interest's change is of no side: its Buys and Sells have nothing, and neither has a candle without a reading or a change.
+  const change = r.kind === 'oi' ? r.parts[0]?.values[i] ?? NaN : 0;
+  if (r.kind === 'oi' ? side !== null || !Number.isFinite(change) || change === 0 : !(side !== 'sell' && bought > 0) && !(side !== 'buy' && sold > 0)) return { ...at, kind: 'empty', min: 0, max: 0, ids: [] };
   if (r.kind === 'liq') return { ...at, kind: 'liquidations', min: 0, max: Infinity, ids: liqMarkets };
   if (r.kind === 'oi') return { ...at, kind: 'oi', min: 0, max: 0, ids: [] };
   const [lo, hi] = BANDS[r.band!]!;
