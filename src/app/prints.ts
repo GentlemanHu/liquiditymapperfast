@@ -25,7 +25,8 @@ export function fromWire(row: unknown): Print | null {
   return spanned ? { t, id, side, price, usd, lo, hi, n } : { t, id, side, price, usd };
 }
 
-const keyOf = (p: Print): string => `${p.t}|${p.id}|${p.price}|${p.usd}`;
+/** What one order is known by, in the page's book and in a reading of the recording alike. */
+export const printKey = (p: Print): string => `${p.t}|${p.id}|${p.price}|${p.usd}`;
 
 /**
  * Marks held for drawing (large trades, liquidations), oldest first, without duplicates (a window fetched from history and the live stream overlap).
@@ -69,7 +70,7 @@ export class TimeBook<T extends { t: number; usd: number }> {
 }
 
 /** Large trades held for drawing. */
-export class PrintBook extends TimeBook<Print> { constructor(max = 20_000) { super(keyOf, max); } }
+export class PrintBook extends TimeBook<Print> { constructor(max = 20_000) { super(printKey, max); } }
 
 /** How many questions one bar may ask for its orders (`readWhole`): a day of BTC is some twenty answers' worth, and only its largest are drawn. */
 const WHOLE_ASKS = 12;
@@ -92,8 +93,8 @@ export async function readWhole(ask: (from: number, to: number) => Promise<{ pri
 
 /** `items` with those of `more` they lack in [from, to), in time order: the orders of one stretch read again for its smaller ones. */
 export function withMore(items: readonly Print[], more: readonly Print[], { from, to }: { from: number; to: number }): Print[] {
-  const here = items.filter(p => p.t >= from && p.t < to), has = new Set(here.map(keyOf));
-  return [...here, ...more.filter(p => p.t >= from && p.t < to && !has.has(keyOf(p)))].sort((a, b) => a.t - b.t);
+  const here = items.filter(p => p.t >= from && p.t < to), has = new Set(here.map(printKey));
+  return [...here, ...more.filter(p => p.t >= from && p.t < to && !has.has(printKey(p)))].sort((a, b) => a.t - b.t);
 }
 
 /**

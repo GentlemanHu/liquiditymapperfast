@@ -3608,25 +3608,26 @@ export class HeatPane {
   readonly #link = new FlowLink({
     read: async (from, to, minUsd, whole) => { if (whole) return readWhole((a, b) => this.hub.printsIn(a, b, minUsd), from, to, minUsd); const a = await this.hub.printsIn(from, to, minUsd); return { prints: a.prints, whole: a.floor <= minUsd }; },
     floor: () => scaledUsd(this.store.state.tradeBubbles.minUsd), coin: () => currentCoin().coin,
-    redraw: () => { this.invalidate(); }, again: ms => { if (ms === undefined) this.invalidateHover(); else setTimeout(() => { this.invalidateHover(); }, ms); },
+    redraw: () => { this.invalidate(); }, again: ms => { if (ms === undefined) { this.invalidateHover(); return; } clearTimeout(this.#linkTimer); this.#linkTimer = setTimeout(() => { this.invalidateHover(); }, ms); },
     told: (pick, lit) => { this.onFlowLit?.(pick, lit); },
-    still: () => this.#stillMotion?.matches === true, now: () => performance.now(),
+    still: () => this.#stillMotion?.matches === true, now: () => performance.now(), clock: () => Date.now(),
   });
+  #linkTimer: ReturnType<typeof setTimeout> | undefined;
   readonly #stillMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   #paintLink(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
-    const v = this.view, p = this.#palette, s = state.tradeBubbles, l = state.liquidations, shown = instrumentShown(state), until = replaying() ? pageNow() : Infinity;
+    const v = this.view, p = this.#palette, s = state.tradeBubbles, l = state.liquidations, shown = instrumentShown(state), until = replaying() ? pageNow() : Infinity, bar = this.flowPick?.() ?? null;
     const of = (pick: FlowPick): boolean => pick.kind === 'liquidations';
     this.#link.find({
-      pick: this.flowPick?.() ?? null,
+      pick: bar && bar.to <= until ? bar : null, // a replay moved back past the bar: the pane lets go of it at its own drawing, after this one
       drawn: pick => of(pick) ? this.#diamonds : this.#bubbles,
       held: pick => of(pick) ? this.hub.liquidations.items : this.hub.prints.items,
       allows: (_, item) => shown(item.id) && !(isPrint(item) ? bubbleHidden(item, s) : liquidationHidden(item, l)),
       rule: pick => `${of(pick) ? `${scaledUsd(l.minUsd)}|${l.side}` : `${scaledUsd(s.minUsd)}|${s.side}`}|${shownKey(state)}`,
-      place: (_, item) => {
+      place: (_, item, largest) => {
         const x = v.xOf(item.t, pw), y = v.yOf(item.price, ph);
         if (x < 0 || x > pw || y < 0 || y > ph || item.t >= until) return null;
-        return { x, y, r: isPrint(item) ? bubbleRadius(item.usd, Math.max(this.#bubbleMax, item.usd)) * s.scale : diamondRadius(item.usd, Math.max(this.#diamondMax, item.usd)) * l.scale };
+        return { x, y, r: isPrint(item) ? bubbleRadius(item.usd, Math.max(this.#bubbleMax, largest)) * s.scale : diamondRadius(item.usd, Math.max(this.#diamondMax, largest)) * l.scale };
       },
       hidden: pick => {
         if (of(pick)) return !l.on ? 'off' : (pick.side !== null && l.side !== 'both' && (l.side === 'short' ? 'buy' : 'sell') !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;

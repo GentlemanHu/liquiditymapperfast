@@ -46,8 +46,9 @@ export function pickOf(model: Pick<HistoryModel, 'rows' | 'sides'>, row: number,
   const r = model.rows[row];
   if (!r) return null;
   const at = { from, to: from + tfMs, side, held };
-  const sums = r.kind === 'size' ? model.sides[r.band!]! : null, none = sums ? !(sums.buy[i]! > 0) && !(sums.sell[i]! > 0) : r.kind === 'liq' && r.parts.every(p => !(p.values[i]! > 0));
-  if (none) return { ...at, kind: 'empty', min: 0, max: 0, ids: [] };
+  // Nothing of the side asked for, or of either: no bar, even where the other side has one.
+  const sums = r.kind === 'size' ? model.sides[r.band!]! : null, bought = sums ? sums.buy[i]! : r.parts.find(p => p.side === 1)?.values[i] ?? NaN, sold = sums ? sums.sell[i]! : r.parts.find(p => p.side === -1)?.values[i] ?? NaN;
+  if (r.kind !== 'oi' && !(side !== 'sell' && bought > 0) && !(side !== 'buy' && sold > 0)) return { ...at, kind: 'empty', min: 0, max: 0, ids: [] };
   if (r.kind === 'liq') return { ...at, kind: 'liquidations', min: 0, max: Infinity, ids: liqMarkets };
   if (r.kind === 'oi') return { ...at, kind: 'oi', min: 0, max: 0, ids: [] };
   const [lo, hi] = BANDS[r.band!]!;
@@ -71,6 +72,8 @@ export interface FlowLit {
   shown: number;
   /** How many the candle had in all; null until a click has read it whole. */
   of: number | null;
+  /** Some of the bar's that are as large as those lit are out of the map's view: the lit are not its largest. */
+  away: boolean;
   /** Their layer is off, or its smallest size, its side or the venues leave them all out. */
   hidden: 'off' | 'settings' | null;
   state: 'reading' | 'failed' | 'part' | 'ready';
@@ -85,12 +88,14 @@ export function flowNote(pick: FlowPick, lit: FlowLit, keeps = true): string {
   if (lit.hidden === 'off') return orders ? t('Trades is off, so these orders are not on the chart.') : t('Liquidations is off, so these are not on the chart.');
   if (lit.hidden === 'settings') return orders ? t('The Trades settings leave these orders out.') : t('The Liquidations settings leave these out.');
   if (!pick.held && lit.shown) {
-    const said = orders && lit.shown >= FLOW_HOVER_MAX ? t('The largest {n} are lit on the chart.', { n: lit.shown }).replace(/[.。]$/, '') : all(); // its candle has more
+    const said = orders && lit.shown >= FLOW_HOVER_MAX && !lit.away ? t('The largest {n} are lit on the chart.', { n: lit.shown }).replace(/[.。]$/, '') : all(); // its candle has more
     return keeps ? `${said} · ${t('click to keep')}` : said;
   }
   if (lit.state === 'reading') return t('Reading the market orders of this candle…');
-  if (!lit.shown) return lit.state === 'failed' ? t('The market orders of this candle could not be read.')
-    : lit.state === 'part' && keeps && !pick.held ? t('None of these are drawn on the chart: click to show them.') : t('None of these are in view on the chart.');
+  if (lit.state === 'failed') return t('The market orders of this candle could not be read.');
+  // None held of a long candle, which only a click reads: a finger's tap, which does not, is told nothing rather than that there are none.
+  if (!lit.shown) return lit.state === 'part' && !pick.held ? keeps ? t('None of these are drawn on the chart: click to show them.') : '' : t('None of these are in view on the chart.');
+  if (lit.away || lit.shown === 1) return all();
   if (lit.state === 'part' || lit.of === null) return t('The largest {n} are lit on the chart.', { n: lit.shown });
   return lit.of > lit.shown ? t('The largest {n} of {m} are lit on the chart.', { n: lit.shown, m: lit.of }) : all();
 }

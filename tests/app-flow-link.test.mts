@@ -37,8 +37,10 @@ test('the liquidations\' bar is its candle\'s: shorts closed are forced buys (up
 
 test('a bar with nothing in it is no bar to light: nothing was missed, so nothing is said', () => {
   assert.equal(pickOf(model, 7, 1, 11 * H, H, null, [A], [B], false)!.kind, 'empty'); assert.equal(pickOf(model, 6, 1, 11 * H, H, null, [A], [B], false)!.kind, 'orders');
+  assert.equal(pickOf(model, 0, 1, 11 * H, H, 'buy', [A], [B], false)!.kind, 'empty', 'no short was liquidated there, though longs were'); assert.equal(pickOf(model, 0, 1, 11 * H, H, 'sell', [A], [B], false)!.kind, 'liquidations');
+  assert.equal(pickOf({ rows, sides: [0, 1, 2, 3, 4, 5].map(() => ({ buy: [0], sell: [4] })) as unknown as HistoryModel['sides'] }, 5, 0, 10 * H, H, 'buy', [A], [B], false)!.kind, 'empty', 'the Buys of a candle that only sold');
   assert.equal(pickOf(model, 6, 2, 12 * H, H, null, [A], [B], false)!.kind, 'empty', 'a candle not recorded has no bar'); assert.equal(pickOf(model, 0, 2, 12 * H, H, null, [A], [B], false)!.kind, 'empty');
-  assert.equal(flowNote(pickOf(model, 7, 1, 11 * H, H, null, [A], [B], false)!, { shown: 0, of: null, hidden: null, state: 'ready' }), '');
+  assert.equal(flowNote(pickOf(model, 7, 1, 11 * H, H, null, [A], [B], false)!, { shown: 0, of: null, away: false, hidden: null, state: 'ready' }), '');
 });
 
 test('the side pointed at is asked for only where the row draws both', () => {
@@ -54,17 +56,17 @@ test('two bars are one only when everything they light is the same', () => {
 
 /** A map of one pixel to a minute, its bubbles the orders from $100K up, and a clock the test moves. */
 function map() {
-  const said: (FlowLit & { pick: FlowPick | null })[] = [], at = { now: 1000, redraws: 0, still: false, asks: [] as boolean[], gone: 0 };
+  const said: (FlowLit & { pick: FlowPick | null })[] = [], at = { now: 1000, redraws: 0, still: false, asks: [] as boolean[], gone: 0, /** The wall clock: every candle here has ended unless a test says otherwise. */ clock: 100 * H, wakes: [] as number[], largest: 0, away: false };
   let answer: { prints: Print[]; whole: boolean } | null = null, settle: ((ok: boolean) => void)[] = [];
   const link = new FlowLink({
     read: (_from, _to, _min, whole) => { at.asks.push(whole); return new Promise((resolve, reject) => { settle.push(ok => { if (ok) resolve(answer!); else reject(new Error('no answer')); }); }); },
-    floor: () => 25_000, coin: () => 'BTC', redraw: () => { at.redraws++; }, again: () => {}, told: (pick, lit) => { said.push({ ...lit, pick }); }, still: () => at.still, now: () => at.now,
+    floor: () => 25_000, coin: () => 'BTC', redraw: () => { at.redraws++; }, again: ms => { if (ms !== undefined) at.wakes.push(ms); }, told: (pick, lit) => { said.push({ ...lit, pick }); }, still: () => at.still, now: () => at.now, clock: () => at.clock,
   });
   let held: Print[] = [print({ t: 10 * H + 1, usd: 200_000 }), print({ t: 10 * H + 2, usd: 150_000, side: 'sell' }), print({ t: 10 * H + 3, usd: 60_000 }), print({ t: 12 * H, usd: 300_000 })];
   const place = (p: { t: number; usd: number }) => ({ x: p.t / 60_000, y: 100, r: Math.sqrt(p.usd) / 50 });
   const rest = () => held.filter(o => o.usd >= 100_000).map(o => ({ ...place(o), print: o }));
   let off: FlowLit['hidden'] = null, drawn = rest(), least = 0;
-  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: q => q.kind === 'orders' ? drawn : [], held: q => q.kind === 'orders' ? held : [], allows: (_, o) => o.usd >= least, rule: () => String(least), place: (_, o) => { at.gone++; return place(o); }, hidden: () => off });
+  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: q => q.kind === 'orders' ? drawn : [], held: q => q.kind === 'orders' ? held : [], allows: (_, o) => o.usd >= least, rule: () => String(least), place: (_, o, largest) => { at.gone++; at.largest = largest; return at.away && o.usd >= 1e6 ? null : place(o); }, hidden: () => off });
   return { link, at, said, find: (p: FlowPick | null) => { link.find(scene(p)); }, hide: (why: FlowLit['hidden']) => { off = why; }, from: (usd: number) => { least = usd; }, hold: (prints: Print[]) => { held = prints; drawn = rest(); },
     answers: async (prints: Print[], whole = true, ok = true) => { answer = { prints, whole }; for (const done of settle) done(ok); settle = []; await new Promise(r => setTimeout(r, 0)); } };
 }
@@ -122,9 +124,55 @@ test('orders the settings leave out are neither lit nor counted, also those afte
   m.from(80_000); m.find(bar); assert.deepEqual([m.link.marks.map(o => o.print!.usd), m.said.at(-1)!.of], [[95_000, 90_000], 2]);
 });
 
-test('a reading that fails says so, and a bar clicked keeps what the page holds', async () => {
-  const m = map(); m.find(pick(3, true)); await m.answers([], true, false); m.find(pick(3, true));
+test('a reading that fails says so, a bar clicked keeps what the page holds, and it is tried again a while later', async () => {
+  const m = map(), bar = pick(3, true); m.find(bar); await m.answers([], true, false); m.find(bar);
   assert.deepEqual([m.said.at(-1)!.state, m.said.at(-1)!.shown, m.said.at(-1)!.of], ['failed', 1, null]);
+  assert.match(flowNote(bar, m.said.at(-1)!), /could not be read/, 'also with one of its orders lit');
+  m.at.now += 14_000; m.find(bar); assert.equal(m.at.asks.length, 1); assert.equal(m.at.wakes.at(-1), 1_000, 'woken when it is time');
+  m.at.now += 1_000; m.find(bar); assert.equal(m.at.asks.length, 2); assert.equal(m.said.at(-1)!.state, 'reading');
+});
+
+test('a pointer that rests is woken again where its timer comes a hair early, rather than left reading for ever', () => {
+  const m = map(), bar = pick(6); m.find(bar); assert.equal(m.at.wakes.at(-1), 300);
+  m.at.now += 299.4; m.find(bar); assert.deepEqual([m.at.asks, m.at.wakes.at(-1)], [[], 1]);
+  m.at.now += 1; m.find(bar); assert.deepEqual(m.at.asks, [false]);
+});
+
+test('a candle read while it was under way is read again at another time, or once it has ended', async () => {
+  const m = map(); m.at.clock = 10.2 * H; const bar = pick(3, true); m.hold([]);
+  m.find(bar); await m.answers([print({ t: 10 * H + 1 })]); m.find(bar); assert.equal(m.said.at(-1)!.of, 1);
+  m.hold([print({ t: 10 * H + 9 * 60_000 })]); m.at.clock = 10.5 * H; m.find(bar);
+  assert.deepEqual([m.at.asks.length, m.said.at(-1)!.of], [1, 2], 'held, the stream\'s orders are added to it');
+  m.find(null); m.find(pick(3, true)); assert.equal(m.at.asks.length, 2, 'clicked again later, the minutes between may hold orders the page let go of');
+  await m.answers([print({ t: 10 * H + 1 }), print({ t: 10 * H + 9 * 60_000 }), print({ t: 10.4 * H })]);
+  const again = pick(3, true); m.find(again); await m.answers([print({ t: 10 * H + 1 }), print({ t: 10 * H + 9 * 60_000 }), print({ t: 10.4 * H })]); m.find(again); assert.equal(m.said.at(-1)!.of, 3);
+  const asked = m.at.asks.length; m.at.clock = 11 * H; m.find(again); assert.equal(m.at.asks.length, asked + 1, 'and once as it ends'); assert.equal(m.link.marks.length, 3, 'what was lit stays meanwhile');
+  await m.answers([print({ t: 10 * H + 1 })]); m.find(again); m.find(pick(3, true)); m.find(again); assert.equal(m.at.asks.length, asked + 1, 'then kept for good');
+});
+
+test('an order is counted once, and one that comes late with an older stamp is counted too', async () => {
+  const m = map(), bar = pick(3, true), read = [print({ t: 10 * H + 100 }), print({ t: 10 * H + 500, usd: 70_000 })]; m.hold([]);
+  m.find(bar); await m.answers(read); m.find(bar); assert.equal(m.said.at(-1)!.of, 2);
+  m.hold([read[1]!, print({ t: 10 * H + 500, usd: 71_000, id: B }), print({ t: 10 * H + 50, usd: 72_000, id: B })].sort((a, b) => a.t - b.t)); m.find(bar);
+  assert.deepEqual([m.said.at(-1)!.of, m.link.marks.length], [4, 4]);
+});
+
+test('clicking another bar lights none until it is read: the last one\'s would pass for its own', async () => {
+  const m = map(); m.find(pick(4)); m.at.now += 200; const bar = pick(6, true); m.find(bar);
+  assert.deepEqual([m.link.marks.length, m.link.back, m.said.at(-1)!.state], [0, 1, 'reading']);
+  m.at.now += 5_000; m.find(bar); assert.equal(m.link.back, 1, 'the others wait for it');
+  await m.answers([]); m.find(bar); m.at.now += 140; m.find(bar); m.at.now += 120; m.find(bar); assert.equal(m.link.back, 0, 'and come forward where there was none');
+});
+
+test('two liquidations of one moment, price and amount are two', () => {
+  const m = map(), l = (side: 'long' | 'short', reported: number): Liquidation => ({ t: 10 * H + 1, id: B, side, price: 50_000, usd: 9_000, reported, kind: 'bankruptcy' }) as Liquidation, all = [l('long', 1), l('long', 2), l('short', 1)];
+  m.link.find({ pick: pick(0, true), drawn: () => [], held: () => all, allows: () => true, rule: () => '', place: () => ({ x: 1, y: 1, r: 4 }), hidden: () => null });
+  assert.deepEqual([m.link.marks.length, m.said.at(-1)!.of], [3, 3]);
+});
+
+test('a bar\'s marks are sized against its own largest, and those out of view are not called lit', async () => {
+  const m = map(), bar = pick(6, true); m.find(bar); m.at.away = true;
+  await m.answers([print({ usd: 4e6 }), print({ usd: 1e6, t: 10 * H + 9 })]); m.find(bar); assert.equal(m.at.largest, 4e6); assert.deepEqual([m.link.marks.length, m.said.at(-1)!.away], [0, true]);
 });
 
 test('a bar with nothing to light fades nothing, and a passing one does not make the chart blink', () => {
@@ -160,7 +208,7 @@ test('a layer switched off or a setting that leaves them out: nothing is lit, re
 });
 
 test('the header says what is lit, or why nothing is', () => {
-  const lit = (over: Partial<FlowLit> = {}): FlowLit => ({ shown: 0, of: null, hidden: null, state: 'ready', ...over });
+  const lit = (over: Partial<FlowLit> = {}): FlowLit => ({ shown: 0, of: null, away: false, hidden: null, state: 'ready', ...over });
   assert.match(flowNote(pick(2), lit()), /under \$25K are not recorded one by one/);
   assert.match(flowNote(pick(1), lit()), /Open interest has no marks/);
   assert.match(flowNote(pick(4), lit({ hidden: 'off' })), /^Trades is off/); assert.match(flowNote(pick(0), lit({ hidden: 'off' })), /^Liquidations is off/);
@@ -171,11 +219,13 @@ test('the header says what is lit, or why nothing is', () => {
   assert.match(flowNote(pick(4, true), lit({ state: 'reading', shown: 2 })), /^Reading/); assert.match(flowNote(pick(4, true), lit({ state: 'failed' })), /could not be read/);
   assert.equal(flowNote(pick(4, true), lit({ shown: 120, of: 148 })), 'The largest 120 of 148 are lit on the chart.'); assert.equal(flowNote(pick(4, true), lit({ shown: 9, of: 9 })), '9 orders lit on the chart');
   assert.equal(flowNote(pick(4, true), lit({ shown: 120, of: 400, state: 'part' })), 'The largest 120 are lit on the chart.');
+  assert.equal(flowNote(pick(4, true), lit({ shown: 10, of: 500, away: true })), '10 orders lit on the chart', 'the ten in view, not the ten largest');
+  assert.equal(flowNote(pick(4, true), lit({ shown: 1, state: 'part' })), '1 order lit on the chart'); assert.equal(flowNote(pick(4), lit({ state: 'part' }), false), '', 'a tap reads no long candle, and says nothing it does not know');
 });
 
 test('the panes are wired to what they are made of: Flow history to the trades, Market orders to the groups\' positions', () => {
   const read = (p: string): string => readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8'), main = read('src/app/main.ts'), heat = read('src/app/panes/heat-pane.ts');
-  assert.match(main, /heat\.flowPick = \(\) => sizes\.pick;/); assert.match(main, /heat\.paneBar = \(\) => sizes\.pick \?\? positions\?\.circles\.bar \?\? null;/);
+  assert.match(main, /heat\.flowPick = \(\) => sizes\.pick;/); assert.match(main, /heat\.paneBar = \(\) => \{ const bar = sizes\.pick, other = positions\?\.circles\.bar \?\? null;/);
   assert.match(main, /sizes\.onHold = \(\) => \{ positionsPane\?\.letGo\(\); \};/); assert.match(main, /pane\.onHold = \(\) => \{ sizes\.letGo\(\); \};/);
   assert.match(heat, /Math\.min\(this\.#back, 1 - \(1 - STEP_BACK\) \* this\.#link\.back\)/);
 });

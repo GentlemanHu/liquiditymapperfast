@@ -1,5 +1,6 @@
 import type { Liquidation } from '../../shared/liquidations.ts';
-import type { Print } from '../prints.ts';
+import { liquidationKey } from '../liquidations.ts';
+import { printKey, type Print } from '../prints.ts';
 import { FLOW_HOVER_MAX, FLOW_MORE_MAX, isLiquidationOf, isOrderOf, type FlowLit, type FlowPick } from '../size-history/chart-link.ts';
 
 /** A market order or a liquidation where the map drew it, or would: its centre and its radius (a diamond's half-diagonal), in plot pixels. */
@@ -15,8 +16,8 @@ export interface LinkScene {
   /** Whether the layer's settings and the venues let one through, and all that answer depends on as a key. Those they leave out are not counted either. */
   allows(pick: FlowPick, item: Print | Liquidation): boolean;
   rule(pick: FlowPick): string;
-  /** Where one stands on the map as drawn now, or null: out of view. */
-  place(pick: FlowPick, item: Print | Liquidation): { x: number; y: number; r: number } | null;
+  /** Where one stands on the map as drawn now, or null: out of view. Its size is against the largest drawn at rest, or the bar's own `largest` where that is larger. */
+  place(pick: FlowPick, item: Print | Liquidation, largest: number): { x: number; y: number; r: number } | null;
   hidden(pick: FlowPick): FlowLit['hidden'];
 }
 
@@ -41,9 +42,21 @@ function firstAt(items: readonly { t: number }[], t: number): number {
   return lo;
 }
 
-interface Read { orders: readonly Print[]; state: 'reading' | 'failed' | 'part' | 'ready'; whole: boolean; /** When the last of them was. */ last: number }
-interface BarList { pick: FlowPick; rule: string; first: number; end: number; /** Its first and last held: another load of the window can hold as many. */ ends: readonly unknown[]; read: Read | null; state: string; top: readonly (Print | Liquidation)[]; of: number | null }
-interface Found { marks: LinkedMark[]; of: number | null }
+interface Read {
+  orders: readonly Print[]; keys: ReadonlySet<string>; state: 'reading' | 'failed' | 'part' | 'ready'; whole: boolean;
+  /** The bar it was asked for, and when (the wall clock's): one asked before its candle had ended is of the candle until then. */
+  pick: FlowPick; at: number;
+  failedAt: number;
+}
+interface BarList {
+  pick: FlowPick; rule: string;
+  /** The book's own array (another one once an order comes out of turn or is let go; the same one when they are added at its end) and the candle's stretch of it. */
+  items: readonly unknown[]; first: number; end: number;
+  read: Read | null; state: string; top: readonly (Print | Liquidation)[]; of: number | null;
+  /** The marks last made of it, and the drawing of the map they were made for. */
+  made: { drawn: unknown; found: Found } | null;
+}
+interface Found { marks: LinkedMark[]; of: number | null; away: boolean }
 
 /**
  * The marks of the Flow history bar pointed at or clicked, found among what the map has drawn and what the page holds, and drawn again in the pointer's
@@ -59,8 +72,8 @@ export class FlowLink {
   #emptySince: number | null = null;
   #rest: { pick: FlowPick; at: number } | null = null;
   #reads = new Map<string, Read>();
-  #list: BarList | null = null;
-  #memo: { drawn: unknown; list: unknown; found: Found } | null = null;
+  /** The bar read and the last one lit, which is drawn on while nothing takes its place: the newest first. */
+  #lists: BarList[] = [];
   #said = '';
   #told: FlowPick | null = null;
 
@@ -70,12 +83,14 @@ export class FlowLink {
     /** The smallest order the bubbles show. */
     floor(): number;
     coin(): string;
-    /** The whole map has to be drawn again, or the pointer's layer alone, at the next frame or after `ms`. */
+    /** The whole map has to be drawn again, or the pointer's layer alone, at the next frame or after `ms` (the last one asked for counts: one timer). */
     redraw(): void;
     again(ms?: number): void;
     told(pick: FlowPick | null, lit: FlowLit): void;
     still(): boolean;
     now(): number;
+    /** The wall clock's time, as the orders carry. */
+    clock(): number;
   }) {}
 
   /** How far the other marks have stepped back: 0 not at all, 1 all the way. */
@@ -95,78 +110,92 @@ export class FlowLink {
   /** The marks of the pick as the map stands now. Called as the pointer's layer is drawn, after the map where both are. */
   find(scene: LinkScene): void {
     const { pick } = scene, now = this.host.now(), hidden = pick ? scene.hidden(pick) : null, orders = pick?.kind === 'orders' && hidden === null;
-    let read = pick && orders ? pick.held ? this.#read(pick, true) : this.#known(pick) : null, found: Found = pick ? this.#marksOf(scene, pick, read) : { marks: [], of: null }, waiting = false;
+    let read = pick && orders ? pick.held ? this.#read(pick, true) : this.#known(pick) : null, found: Found = pick ? this.#marksOf(scene, pick, read) : { marks: [], of: null, away: false }, waiting = false, wake = Infinity;
     // Pointed at, and the page holds none of its orders: a pointer that rests there asks the recording once.
-    if (pick && orders && !pick.held && !read && !found.marks.length && pick.to - pick.from <= REST_SPAN_MS) {
-      if (this.#rest?.pick !== pick) { this.#rest = { pick, at: now }; this.host.again(REST_MS); }
-      if (now - this.#rest.at >= REST_MS) read = this.#read(pick, false); else waiting = true;
+    if (pick && orders && !pick.held && !(read && this.#current(read, pick)) && !found.marks.length && pick.to - pick.from <= REST_SPAN_MS) {
+      if (this.#rest?.pick !== pick) this.#rest = { pick, at: now };
+      const left = this.#rest.at + REST_MS - now; // a timer may wake a hair early: what is left is waited for again
+      if (left <= 0) read = this.#read(pick, false); else { waiting = true; wake = left; }
     } else if (this.#rest?.pick !== pick) this.#rest = null;
     if (found.marks.length) {
       this.#marks = found.marks; this.#of = { pick: pick!, read }; this.#emptySince = null;
       this.#aim(1);
     } else if (this.#of) {
-      // Nothing to light here: the last bar's stay as the others come forward, unless another bar's take their place meanwhile. A bar clicked waits for its reading.
-      this.#marks = this.#marksOf(scene, this.#of.pick, this.#of.read).marks;
-      if (pick?.held && read?.state === 'reading') this.#emptySince = null;
-      else if ((this.#emptySince ??= now) + GRACE_MS > now && !this.host.still()) this.host.again(this.#emptySince + GRACE_MS - now);
+      // Nothing to light here: the last bar's stay as the others come forward, unless another bar's take their place meanwhile. A bar clicked waits for
+      // its reading with none lit: the last one's would read as its own.
+      const reads = pick?.held === true && read?.state === 'reading';
+      this.#marks = reads ? [] : this.#marksOf(scene, this.#of.pick, this.#of.read).marks;
+      if (reads) this.#emptySince = null;
+      else if ((this.#emptySince ??= now) + GRACE_MS > now && !this.host.still()) wake = Math.min(wake, this.#emptySince + GRACE_MS - now);
       else this.#aim(0);
       if (this.#ease.to === 0 && this.back <= 0) { this.#of = null; this.#marks = []; this.#emptySince = null; }
     }
     if (this.back !== this.#ease.to) this.host.redraw();
+    if (read?.state === 'failed') wake = Math.min(wake, read.failedAt + RETRY_MS - now);
+    if (wake < Infinity) this.host.again(Math.max(1, Math.ceil(wake)));
     const unread = pick !== null && orders && !pick.held && !read && !waiting && !found.marks.length;
-    const lit: FlowLit = { shown: found.marks.length, of: found.of, hidden, state: waiting ? 'reading' : unread ? 'part' : read?.state ?? 'ready' };
-    const said = `${lit.shown}|${lit.of}|${lit.hidden}|${lit.state}`;
+    const lit: FlowLit = { shown: found.marks.length, of: found.of, away: found.away, hidden, state: waiting ? 'reading' : unread ? 'part' : read?.state ?? 'ready' };
+    const said = `${lit.shown}|${lit.of}|${lit.away}|${lit.hidden}|${lit.state}`;
     if (pick !== this.#told || said !== this.#said) { this.#told = pick; this.#said = said; this.host.told(pick, lit); }
   }
 
   /** A bar's own that the page knows of, the largest first: in its books, and in the candle's own reading; and how many a clicked bar has in all. */
   #listOf(scene: LinkScene, pick: FlowPick, read: Read | null): BarList {
-    const items = scene.held(pick), first = firstAt(items, pick.from), end = firstAt(items, pick.to), state = read?.state ?? '', rule = scene.rule(pick), was = this.#list;
-    if (was && was.pick === pick && was.rule === rule && was.first === first && was.end === end && was.ends[0] === items[first] && was.ends[1] === items[end - 1] && was.read === read && was.state === state) return was;
+    const items = scene.held(pick), first = firstAt(items, pick.from), end = firstAt(items, pick.to), state = read?.state ?? '', rule = scene.rule(pick), was = this.#lists.find(l => l.pick === pick);
+    if (was && was.rule === rule && was.items === items && was.first === first && was.end === end && was.read === read && was.state === state) return was;
     const mine = (item: Print | Liquidation): boolean => (isPrint(item) ? isOrderOf(pick, item) : isLiquidationOf(pick, item)) && scene.allows(pick, item), top: (Print | Liquidation)[] = [];
-    let later = 0, all = 0;
-    for (let i = first; i < end; i++) { const item = items[i]!; if (mine(item)) { top.push(item); if (read && item.t > read.last) later++; } }
-    const book = top.length;
-    for (const order of read?.orders ?? []) if (mine(order)) { all++; top.push(order); }
+    // What was read, and of the book's what that reading did not have: those since, whichever exchange's clock they carry, and those it left out.
+    for (const order of read?.orders ?? []) if (mine(order)) top.push(order);
+    for (let i = first; i < end; i++) { const item = items[i]!; if (mine(item) && !(read && isPrint(item) && read.keys.has(printKey(item)))) top.push(item); }
     top.sort((a, b) => b.usd - a.usd);
-    // The liquidations' book holds every one of them; the orders are counted only where the whole candle was read, with what came after.
-    const of = !pick.held ? null : pick.kind === 'liquidations' ? book : state === 'ready' ? all + later : null;
-    return this.#list = { pick, rule, first, end, ends: [items[first], items[end - 1]], read, state, top: top.slice(0, TOP_MAX), of };
+    // The liquidations' book holds every one of them; the orders are counted only where the whole candle was read.
+    const of = pick.held && (pick.kind === 'liquidations' || state === 'ready') ? top.length : null;
+    const list: BarList = { pick, rule, items, first, end, read, state, top: top.slice(0, TOP_MAX), of, made: null };
+    this.#lists = [list, ...this.#lists.filter(l => l.pick !== pick)].slice(0, 2);
+    return list;
   }
 
   #marksOf(scene: LinkScene, pick: FlowPick, read: Read | null): Found {
-    if ((pick.kind !== 'orders' && pick.kind !== 'liquidations') || scene.hidden(pick) !== null) return { marks: [], of: null };
+    if ((pick.kind !== 'orders' && pick.kind !== 'liquidations') || scene.hidden(pick) !== null) return { marks: [], of: null, away: false };
     const drawn = scene.drawn(pick), list = this.#listOf(scene, pick, read);
-    if (this.#memo && this.#memo.drawn === drawn && this.#memo.list === list) return this.#memo.found;
-    const key = (item: Print | Liquidation): string => `${item.t}|${item.id}|${item.price}|${item.usd}`;
-    const marks = drawn.filter(m => m.print ? isOrderOf(pick, m.print) : isLiquidationOf(pick, m.liq)), has = new Set(marks.map(m => key(m.print ?? m.liq))), most = marks.length + (pick.held ? FLOW_MORE_MAX : FLOW_HOVER_MAX);
+    if (list.made?.drawn === drawn) return list.made.found;
+    const key = (item: Print | Liquidation): string => isPrint(item) ? printKey(item) : liquidationKey(item);
+    const marks = drawn.filter(m => m.print ? isOrderOf(pick, m.print) : isLiquidationOf(pick, m.liq)), has = new Set(marks.map(m => key(m.print ?? m.liq))), most = marks.length + (pick.held ? FLOW_MORE_MAX : FLOW_HOVER_MAX), largest = list.top[0]?.usd ?? 0;
+    let away = false;
     for (const item of list.top) {
       if (marks.length >= most) break;
       const k = key(item);
       if (has.has(k)) continue;
       has.add(k);
-      const at = scene.place(pick, item);
-      if (at) marks.push(isPrint(item) ? { ...at, print: item } : { ...at, liq: item });
+      const at = scene.place(pick, item, largest);
+      if (!at) away = true; else marks.push(isPrint(item) ? { ...at, print: item } : { ...at, liq: item });
     }
-    const found = { marks, of: list.of };
-    this.#memo = { drawn, list, found };
+    const found = { marks, of: list.of, away };
+    list.made = { drawn, found };
     return found;
   }
 
   #key(pick: FlowPick): string { return `${this.host.coin()}|${pick.from}|${pick.to}|${Math.max(pick.min, this.host.floor())}`; }
   /** What was read of a bar before, if anything. */
   #known(pick: FlowPick): Read | null { return this.#reads.get(this.#key(pick)) ?? null; }
+  /**
+   * Whether a reading still stands for the bar: one that failed, for `RETRY_MS`; one asked before its candle had ended, only while that same bar is read
+   * and its candle still runs (the stream's orders are added to it meanwhile; read at another time, or once it has ended, the candle is read again).
+   */
+  #current(read: Read, pick: FlowPick): boolean {
+    if (read.state === 'failed') return this.host.now() - read.failedAt < RETRY_MS;
+    return read.state === 'reading' || read.at >= pick.to || (read.pick === pick && this.host.clock() < pick.to);
+  }
   /** A candle's orders from the bar's smallest up, read once and kept: the page holds only the largest of a wide window. A click asks for all of them. */
   #read(pick: FlowPick, whole: boolean): Read {
     const key = this.#key(pick), held = this.#reads.get(key);
-    if (held && (held.whole || !whole || held.state === 'ready')) return held;
-    const mine: Read = { orders: held?.orders ?? [], state: 'reading', whole, last: held?.last ?? 0 };
+    if (held && this.#current(held, pick) && (held.whole || !whole || held.state === 'ready')) return held;
+    const mine: Read = { orders: held?.orders ?? [], keys: held?.keys ?? new Set(), state: 'reading', whole, pick, at: this.host.clock(), failedAt: 0 };
     this.#reads.delete(key); this.#reads.set(key, mine);
     for (const old of this.#reads.keys()) { if (this.#reads.size <= READS_MAX) break; this.#reads.delete(old); }
-    this.host.read(pick.from, pick.to, Math.max(pick.min, this.host.floor()), whole).then(r => { mine.orders = r.prints; mine.last = r.prints.reduce((t, p) => Math.max(t, p.t), 0); mine.state = r.whole ? 'ready' : 'part'; this.host.again(); }, () => {
-      mine.state = 'failed'; this.host.again();
-      setTimeout(() => { if (this.#reads.get(key) === mine) { this.#reads.delete(key); this.host.again(); } }, RETRY_MS);
-    });
+    this.host.read(pick.from, pick.to, Math.max(pick.min, this.host.floor()), whole).then(r => {
+      mine.orders = r.prints; mine.keys = new Set(r.prints.map(printKey)); mine.state = r.whole ? 'ready' : 'part'; this.host.again();
+    }, () => { mine.state = 'failed'; mine.failedAt = this.host.now(); this.host.again(); });
     return mine;
   }
 

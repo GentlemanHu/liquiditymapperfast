@@ -313,7 +313,7 @@ async function main(): Promise<void> {
   // The bar read there lights its own orders among the Trades bubbles, or its liquidations (size-history/chart-link.ts): the pane of everyone's
   // trades, as Market orders, the groups' on Hyperliquid, lights their positions' circles. A bar clicked in one lets go of the other's.
   heat.flowPick = () => sizes.pick;
-  heat.paneBar = () => sizes.pick ?? positions?.circles.bar ?? null;
+  heat.paneBar = () => { const bar = sizes.pick, other = positions?.circles.bar ?? null; return bar && (bar.kind !== 'empty' || !other) ? bar : other; };
   heat.onFlowLit = (pick, lit) => { sizes.said(pick, lit); };
   sizes.onPick = () => { heat.invalidateHover(); };
   sizes.onHold = () => { positionsPane?.letGo(); };
