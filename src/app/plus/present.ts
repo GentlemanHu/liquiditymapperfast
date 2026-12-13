@@ -51,12 +51,12 @@ export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
  */
 export interface Features {
   root: HTMLElement[];
-  hosts: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement; positions: HTMLElement | null; heal: HTMLElement | null };
+  hosts: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement; positions: HTMLElement | null; trades: HTMLElement | null; heal: HTMLElement | null };
   setFirst(first: number | null): void;
 }
 export function features(day: (time: number) => string, phone = false): Features {
   const host = (): HTMLElement => el('div', { class: 'px-vis' });
-  const tiers = plusTiers(), hosts = { history: host(), layers: tiers ? null : host(), groups: host(), positions: tiers && !phone ? host() : null, heal: tiers && !phone ? host() : null };
+  const tiers = plusTiers(), hosts = { history: host(), layers: tiers ? null : host(), groups: host(), positions: tiers && !phone ? host() : null, trades: tiers ? host() : null, heal: tiers && !phone ? host() : null };
   const since = el('p', {});
   // While Plus is free without the tiers there is no "without Plus": the whole history is everyone's.
   const setFirst = (first: number | null): void => {
@@ -74,8 +74,8 @@ export function features(day: (time: number) => string, phone = false): Features
     s.setAttribute('aria-labelledby', id);
     return s;
   };
-  // The older history on the chart (archive/chart-history.ts), in words alone: its picture is the chart itself.
-  const trades = (): HTMLElement => section('px-f-trades', t('Trade history on the chart'), [el('p', { textContent: t('BTC\'s footprint, flow, large trades and liquidations back to November 2026, from the eleven markets this site records. Without Plus, the last day.') })], null);
+  // The older trade history on the chart (archive/chart-history.ts), with its animated footprint/volume/orders visual.
+  const trades = (): HTMLElement => section('px-f-trades', t('Trade history on the chart'), [el('p', { textContent: t('BTC\'s footprint, flow, large trades and liquidations back to November 2026, from the eleven markets this site records. Without Plus, the last day.') })], hosts.trades);
   if (phone && tiers) return { hosts, setFirst, root: [
     section(PHONE_TITLE, t('Trader groups side by side'), [el('p', { textContent: t('Everyone, the +PnL and the −PnL traders beside each other on the Liq tab, two or all three. Each group on its own stays free.') })], hosts.groups),
     section('px-f-history', t('The whole history'), [since], hosts.history), trades(),

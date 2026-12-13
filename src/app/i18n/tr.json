@@ -4420,5 +4420,10 @@
  "Self-healing local history": "Kendini onaran yerel geçmiş",
  "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Bilgisayarda: yerel kopyanız son 48 saatteki eksik BTC saatlerini otomatik olarak doğrudan yerel veritabanına doldurur.",
  "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Kendi yerel kopyanızı çalıştırırken bilgisayarınızı kapattığınızda veya uykuya aldığınızda kayıtta bir boşluk kalır. Plus ile yerel kaydedici son 48 saatteki eksik BTC saatlerini otomatik olarak doğrudan yerel veritabanına doldurur.",
- "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Isı haritası derinliği, Liquidity Tracker, CVD akışı, footprint, büyük işlemler ve tasfiyeler kesintisiz tamamlanır — sayfa yeniden yüklemeleri anında kalır ve yerel yapay zekâ sorguları kesintiye uğramaz."
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Isı haritası derinliği, Liquidity Tracker, CVD akışı, footprint, büyük işlemler ve tasfiyeler kesintisiz tamamlanır — sayfa yeniden yüklemeleri anında kalır ve yerel yapay zekâ sorguları kesintiye uğramaz.",
+ "Footprint, flow & orders": "Footprint, akış ve emirler",
+ "Back to {month}": "{month} tarihine kadar",
+ "Volume & delta": "Hacim ve delta",
+ "24 h ago": "24 sa önce",
+ "Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus": "Grafikte işlem geçmişi: Plus ile BTC footprint, hacim, delta, büyük işlemler ve tasfiyeler Kasım 2026 tarihine kadar uzatılır"
 }

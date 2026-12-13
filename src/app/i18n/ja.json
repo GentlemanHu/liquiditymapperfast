@@ -4224,5 +4224,10 @@
  "Self-healing local history": "ローカル履歴の自動修復",
  "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "PC 向け：ローカル環境で直近 48 時間に欠損した BTC データをローカルデータベースへ自動で補完します。",
  "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "ローカル環境で運用中に PC をシャットダウンやスリープすると記録に空白ができます。Plus があれば、ローカルレコーダーが直近 48 時間の欠損 BTC データを自動で取得し、ローカルデータベースへ直接書き込みます。",
- "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "ヒートマップの板厚、Liquidity Tracker、CVD フロー、フットプリント、大口約定、清算までシームレスに補完され、再読み込みは高速なまま、ローカル AI の参照も途切れません。"
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "ヒートマップの板厚、Liquidity Tracker、CVD フロー、フットプリント、大口約定、清算までシームレスに補完され、再読み込みは高速なまま、ローカル AI の参照も途切れません。",
+ "Footprint, flow & orders": "フットプリント・フロー・注文",
+ "Back to {month}": "{month}まで遡る",
+ "Volume & delta": "出来高・デルタ",
+ "24 h ago": "24 時間前",
+ "Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus": "チャート上の取引履歴：Plus で BTC のフットプリント・出来高・デルタ・大口約定・清算を 2026 年 11 月まで拡張"
 }

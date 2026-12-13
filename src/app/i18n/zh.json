@@ -4224,5 +4224,10 @@
  "Self-healing local history": "本地历史自愈",
  "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "在电脑上：本地副本会自动将过去 48 小时内缺失的 BTC 小时数据直接补写入本地数据库。",
  "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "运行自己的本地副本时，一旦电脑关机或休眠，本地录制就会出现断档。开通 Plus 后，本地录制器会自动将过去 48 小时内缺失的 BTC 数据直接补写入本地数据库。",
- "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "热力图深度、Liquidity Tracker、CVD 资金流、足迹图、大额成交与清算数据都会无缝补全——既保持页面秒开，又让本地 AI 查询连续不中断。"
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "热力图深度、Liquidity Tracker、CVD 资金流、足迹图、大额成交与清算数据都会无缝补全——既保持页面秒开，又让本地 AI 查询连续不中断。",
+ "Footprint, flow & orders": "足迹图、资金流与订单",
+ "Back to {month}": "回溯至 {month}",
+ "Volume & delta": "成交量与 Delta",
+ "24 h ago": "24 小时前",
+ "Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus": "图表上的成交历史：开通 Plus 后可将 BTC 足迹图、成交量、Delta、大额成交与清算数据回溯至 2026 年 11 月"
 }

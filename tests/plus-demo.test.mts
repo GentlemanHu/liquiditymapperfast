@@ -1254,6 +1254,24 @@ test('the +PnL positions\' picture: the price, a dot for each position still ope
   } finally { page.uninstall(); }
 });
 
+test('the trade history on the chart picture mounts with illustrative label and zero network or timers', () => {
+  demoData();
+  const page = new FakePage();
+  page.install();
+  try {
+    const host = new FakeElement('div', page);
+    const v = mountVisuals({ trades: host } as unknown as { trades: HTMLElement });
+    const svg = host.all().find(e => e.tagName === 'svg')!;
+    assert.ok(svg, 'mounts SVG');
+    assert.ok(svg.classList.contains('pd-tr'));
+    assert.equal(byClass(host, 'pd-vis-tag').textContent, 'Illustrative data');
+    assert.equal(page.frames.size + page.timers.size + page.resizes.size + page.views.size, 0, 'nothing timed or watched in JS');
+    assert.deepEqual(page.network, []);
+    v.destroy();
+    assert.equal(host.children.length, 0);
+  } finally { page.uninstall(); }
+});
+
 test('the self-healing local history picture mounts with illustrative label and zero network or timers', () => {
   demoData();
   const page = new FakePage();

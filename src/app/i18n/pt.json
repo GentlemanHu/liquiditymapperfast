@@ -4504,5 +4504,10 @@
  "Self-healing local history": "Histórico local autorreparável",
  "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "No computador: sua cópia local preenche automaticamente as horas de BTC perdidas das últimas 48 horas direto no banco de dados local.",
  "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Ao desligar ou suspender o PC enquanto roda sua cópia local, a gravação deixa uma lacuna. Com o Plus, o gravador local preenche automaticamente as horas de BTC perdidas das últimas 48 horas direto no banco de dados local.",
- "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Profundidade do heatmap, Liquidity Tracker, fluxo CVD, footprint, grandes negócios e liquidações são preenchidos sem emendas — mantendo recarregamentos instantâneos e consultas de IA locais contínuas."
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Profundidade do heatmap, Liquidity Tracker, fluxo CVD, footprint, grandes negócios e liquidações são preenchidos sem emendas — mantendo recarregamentos instantâneos e consultas de IA locais contínuas.",
+ "Footprint, flow & orders": "Footprint, fluxo e ordens",
+ "Back to {month}": "Até {month}",
+ "Volume & delta": "Volume e delta",
+ "24 h ago": "há 24 h",
+ "Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus": "Histórico de negociações no gráfico: footprint, volume, delta, grandes negócios e liquidações de BTC estendidos até novembro de 2026 com o Plus"
 }

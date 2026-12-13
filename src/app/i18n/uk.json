@@ -4577,5 +4577,10 @@
  "Self-healing local history": "Самовідновлення локальної історії",
  "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "На комп’ютері: ваша локальна копія автоматично довантажує пропущені години BTC за останні 48 годин просто до своєї локальної бази даних.",
  "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Якщо вимкнути ПК або перевести його в режим сну під час роботи локальної копії, у записі з’являється прогалина. З Plus локальний рекордер автоматично заповнює пропущені години BTC за останні 48 годин просто в локальну базу даних.",
- "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Глибина теплової карти, Liquidity Tracker, потік CVD, футпринт, великі угоди та ліквідації заповнюються безшовно — перезавантаження залишаються миттєвими, а запити локального ШІ безперервними."
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "Глибина теплової карти, Liquidity Tracker, потік CVD, футпринт, великі угоди та ліквідації заповнюються безшовно — перезавантаження залишаються миттєвими, а запити локального ШІ безперервними.",
+ "Footprint, flow & orders": "Футпринт, потік та ордери",
+ "Back to {month}": "До {month}",
+ "Volume & delta": "Обсяг і дельта",
+ "24 h ago": "24 год тому",
+ "Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus": "Історія угод на графіку: футпринт, обсяг, дельта, великі угоди та ліквідації BTC розширено до листопада 2026 з Plus"
 }

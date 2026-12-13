@@ -4504,5 +4504,10 @@
  "Self-healing local history": "Historial local autorreparable",
  "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "En ordenador: tu copia local rellena automáticamente las horas de BTC perdidas de las últimas 48 horas directamente en su base de datos local.",
  "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "Si apagas o suspendes tu PC mientras ejecutas tu copia local, la grabación deja un hueco. Con Plus, el grabador local rellena automáticamente las horas de BTC perdidas de las últimas 48 horas directamente en su base de datos local.",
- "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "La profundidad del mapa de calor, Liquidity Tracker, flujo CVD, footprint, grandes operaciones y liquidaciones se rellenan sin cortes, manteniendo las recargas instantáneas y las consultas de IA local continuas."
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "La profundidad del mapa de calor, Liquidity Tracker, flujo CVD, footprint, grandes operaciones y liquidaciones se rellenan sin cortes, manteniendo las recargas instantáneas y las consultas de IA local continuas.",
+ "Footprint, flow & orders": "Footprint, flujo y órdenes",
+ "Back to {month}": "Hasta {month}",
+ "Volume & delta": "Volumen y delta",
+ "24 h ago": "hace 24 h",
+ "Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus": "Historial de operaciones en el gráfico: footprint, volumen, delta, grandes operaciones y liquidaciones de BTC ampliados hasta noviembre de 2026 con Plus"
 }

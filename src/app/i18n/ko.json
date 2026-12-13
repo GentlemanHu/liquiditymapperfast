@@ -4224,5 +4224,10 @@
  "Self-healing local history": "로컬 기록 자동 복구",
  "On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.": "컴퓨터에서: 로컬 복사본이 최근 48시간 중 누락된 BTC 시간대를 로컬 데이터베이스에 자동으로 채워 넣습니다.",
  "Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.": "로컬 복사본을 실행하다가 PC를 끄거나 절전 모드로 전환하면 기록에 공백이 생깁니다. Plus를 사용하면 로컬 레코더가 최근 48시간 중 누락된 BTC 시간대를 자동으로 로컬 데이터베이스에 채워 넣습니다.",
- "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "히트맵 호가 깊이, Liquidity Tracker, CVD 흐름, 풋프린트, 대형 체결, 청산까지 매끄럽게 채워져 새로고침이 즉시 완료되고 로컬 AI 질의도 끊김 없이 이어집니다."
+ "Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.": "히트맵 호가 깊이, Liquidity Tracker, CVD 흐름, 풋프린트, 대형 체결, 청산까지 매끄럽게 채워져 새로고침이 즉시 완료되고 로컬 AI 질의도 끊김 없이 이어집니다.",
+ "Footprint, flow & orders": "풋프린트·흐름·주문",
+ "Back to {month}": "{month}까지 확장",
+ "Volume & delta": "거래량·델타",
+ "24 h ago": "24시간 전",
+ "Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus": "차트 위의 거래 기록: Plus로 BTC 풋프린트, 거래량, 델타, 대형 체결 및 청산을 2026년 11월까지 확장"
 }
