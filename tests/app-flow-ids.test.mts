@@ -148,10 +148,11 @@ test('the Tape lists the orders the flow lines count: the Spot / Perp filter too
 test("the map's marks of orders all go through instrumentShown: none is left filtering by the chips alone", () => {
   // Bubbles, dust, venue lines, absorption and liquidations. A filter by `disabledVenues` alone drew a venue whose book was down (no chip).
   const source = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'panes', 'heat-pane.ts'), 'utf8');
-  assert.equal([...source.matchAll(/instrumentShown\(state\)/g)].length, 5, 'the dust mask, the venue lines, the bubbles, absorption and the diamonds');
+  assert.equal([...source.matchAll(/instrumentShown\(state\)/g)].length, 6, 'the dust mask, the venue lines, the bubbles, absorption, the diamonds and those a bar of Flow history lights');
   // And each painter uses it (absorption's use is the call itself, counted above).
   assert.match(source, /bubbleHidden\(print, s\) \|\| !shown\(print\.id\)/, 'the bubbles');
   assert.match(source, /liquidationHidden\(l, s\) \|\| !shown\(l\.id\)/, 'the diamonds');
+  assert.match(source, /allows: \(_, item\) => shown\(item\.id\) && !\(isPrint\(item\) \? bubbleHidden/, 'those a bar of Flow history lights');
   assert.match(source, /dust\.setMask\(tape\.ids\.flatMap\(\(id, i\) => shown\(id\) \? \[\] : \[i\]\)\)/, 'the live dust');
   assert.match(source, /i !== chart && shown\(id\)/, 'the venue lines');
   assert.equal([...source.matchAll(/\boff\.includes\(/g)].length, 0, 'no mark filters by the chips alone');

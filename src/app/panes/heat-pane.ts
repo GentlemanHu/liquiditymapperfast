@@ -3621,9 +3621,11 @@ export class HeatPane {
       pick: this.flowPick?.() ?? null,
       drawn: pick => of(pick) ? this.#diamonds : this.#bubbles,
       held: pick => of(pick) ? this.hub.liquidations.items : this.hub.prints.items,
+      allows: (_, item) => shown(item.id) && !(isPrint(item) ? bubbleHidden(item, s) : liquidationHidden(item, l)),
+      rule: pick => `${of(pick) ? `${scaledUsd(l.minUsd)}|${l.side}` : `${scaledUsd(s.minUsd)}|${s.side}`}|${shownKey(state)}`,
       place: (_, item) => {
         const x = v.xOf(item.t, pw), y = v.yOf(item.price, ph);
-        if (x < 0 || x > pw || y < 0 || y > ph || item.t >= until || !shown(item.id) || (isPrint(item) ? bubbleHidden(item, s) : liquidationHidden(item, l))) return null;
+        if (x < 0 || x > pw || y < 0 || y > ph || item.t >= until) return null;
         return { x, y, r: isPrint(item) ? bubbleRadius(item.usd, Math.max(this.#bubbleMax, item.usd)) * s.scale : diamondRadius(item.usd, Math.max(this.#diamondMax, item.usd)) * l.scale };
       },
       hidden: pick => {

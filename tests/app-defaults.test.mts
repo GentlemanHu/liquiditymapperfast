@@ -32,6 +32,12 @@ test('a first visit on a desktop shows the take profits in the liquidation colum
   saved({ liqLevels: held }, () => assert.equal(initialState(false, false).liqLevels.takes, false, 'a saved choice is kept'));
 });
 
+test('a first visit has the absorption marks off on every screen; a returning visitor keeps the switch as saved (2026-12-13)', () => {
+  for (const [phone, touch] of [[false, false], [true, true], [false, true]] as const) saved(null, () => assert.equal(initialState(phone, touch).absorption.on, false));
+  for (const on of [true, false]) for (const defaultsRev of [undefined, DEFAULTS_REV]) saved({ defaultsRev, absorption: { on, mode: 'auto', k: 10, sdMinutes: 30, fixedUsd: 250_000, volume: true } }, () => assert.equal(initialState().absorption.on, on));
+  saved(null, () => { const s = initialState(); assert.deepEqual([s.show.bubbles, s.liquidations.on], [true, true], 'the trades and the liquidations stay on'); });
+});
+
 test('a save written under the old defaults (Depth and Open interest both on, no revision) has them off once; a choice is kept', () => {
   saved(null, () => assert.deepEqual([initialState().show.depth, initialState().show.oi], [false, false]));
   saved({ show: { ...DEFAULT_SHOW, depth: true, oi: true } }, () => {

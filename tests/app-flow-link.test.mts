@@ -10,7 +10,7 @@ import type { Liquidation } from '../src/shared/liquidations.ts';
 const H = 3_600_000, A = 'binance:BTCUSDT', B = 'okx:BTC-USDT-SWAP';
 const part = (side: 1 | -1 | 0, ...values: number[]) => ({ side, values: Float64Array.from(values), sigma: new Float64Array(values.length), flag: new Uint8Array(values.length) });
 const rows = [{ kind: 'liq', parts: [part(1, 5, 0), part(-1, 3, 4)] }, { kind: 'oi', parts: [part(0, 1, 1)] }, ...[0, 1, 2, 3, 4, 5].map(band => ({ kind: 'size', band, parts: [part(0, 7, -7)] }))] as unknown as HistoryModel['rows'];
-const sides = [0, 1, 2, 3, 4, 5].map(band => ({ buy: [7, band === 5 ? 0 : 1], sell: [1, band === 5 ? 0 : 8] })) as unknown as HistoryModel['sides'], model = { rows, sides };
+const sides = [0, 1, 2, 3, 4, 5].map(band => ({ buy: [7, band === 5 ? 0 : 1, NaN], sell: [1, band === 5 ? 0 : 8, NaN] })) as unknown as HistoryModel['sides'], model = { rows, sides };
 const print = (over: Partial<Print> = {}): Print => ({ id: A, t: 10 * H + 5, price: 50_000, usd: 60_000, side: 'buy', ...over }) as Print;
 const pick = (row: number, held = false, side: FlowPick['side'] = null): FlowPick => pickOf(model, row, 0, 10 * H, H, side, [A, B], [B], held)!;
 
@@ -37,6 +37,7 @@ test('the liquidations\' bar is its candle\'s: shorts closed are forced buys (up
 
 test('a bar with nothing in it is no bar to light: nothing was missed, so nothing is said', () => {
   assert.equal(pickOf(model, 7, 1, 11 * H, H, null, [A], [B], false)!.kind, 'empty'); assert.equal(pickOf(model, 6, 1, 11 * H, H, null, [A], [B], false)!.kind, 'orders');
+  assert.equal(pickOf(model, 6, 2, 12 * H, H, null, [A], [B], false)!.kind, 'empty', 'a candle not recorded has no bar'); assert.equal(pickOf(model, 0, 2, 12 * H, H, null, [A], [B], false)!.kind, 'empty');
   assert.equal(flowNote(pickOf(model, 7, 1, 11 * H, H, null, [A], [B], false)!, { shown: 0, of: null, hidden: null, state: 'ready' }), '');
 });
 
@@ -62,9 +63,9 @@ function map() {
   let held: Print[] = [print({ t: 10 * H + 1, usd: 200_000 }), print({ t: 10 * H + 2, usd: 150_000, side: 'sell' }), print({ t: 10 * H + 3, usd: 60_000 }), print({ t: 12 * H, usd: 300_000 })];
   const place = (p: { t: number; usd: number }) => ({ x: p.t / 60_000, y: 100, r: Math.sqrt(p.usd) / 50 });
   const rest = () => held.filter(o => o.usd >= 100_000).map(o => ({ ...place(o), print: o }));
-  let off: FlowLit['hidden'] = null, drawn = rest();
-  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: q => q.kind === 'orders' ? drawn : [], held: q => q.kind === 'orders' ? held : [], place: (_, o) => { at.gone++; return place(o); }, hidden: () => off });
-  return { link, at, said, find: (p: FlowPick | null) => { link.find(scene(p)); }, hide: (why: FlowLit['hidden']) => { off = why; }, hold: (prints: Print[]) => { held = prints; drawn = rest(); },
+  let off: FlowLit['hidden'] = null, drawn = rest(), least = 0;
+  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: q => q.kind === 'orders' ? drawn : [], held: q => q.kind === 'orders' ? held : [], allows: (_, o) => o.usd >= least, rule: () => String(least), place: (_, o) => { at.gone++; return place(o); }, hidden: () => off });
+  return { link, at, said, find: (p: FlowPick | null) => { link.find(scene(p)); }, hide: (why: FlowLit['hidden']) => { off = why; }, from: (usd: number) => { least = usd; }, hold: (prints: Print[]) => { held = prints; drawn = rest(); },
     answers: async (prints: Print[], whole = true, ok = true) => { answer = { prints, whole }; for (const done of settle) done(ok); settle = []; await new Promise(r => setTimeout(r, 0)); } };
 }
 
@@ -111,6 +112,14 @@ test('a frame that moves only the pointer works nothing out, with a bar clicked 
   // Another load of the window that holds as many is another list.
   m.hold([print({ t: 10 * H + 1, usd: 99_000 }), print({ t: 10 * H + 2, usd: 99_001 }), print({ t: 10 * H + 3, usd: 99_002 }), print({ t: 12 * H, usd: 300_000 })]); m.find(bar);
   assert.deepEqual(m.link.marks.slice(0, 3).map(o => o.print!.usd), [99_002, 99_001, 99_000]);
+});
+
+test('orders the settings leave out are neither lit nor counted, also those after the reading', async () => {
+  const m = map(), bar = pick(3, true); m.find(bar);
+  await m.answers([print({ t: 10 * H + 1, usd: 90_000 }), print({ t: 10 * H + 2, usd: 40_000 })]);
+  m.hold([print({ t: 10 * H + 1, usd: 90_000 }), print({ t: 10 * H + 5, usd: 45_000 }), print({ t: 10 * H + 6, usd: 95_000 })]);
+  m.find(bar); assert.deepEqual([m.link.marks.length, m.said.at(-1)!.of], [4, 4], 'two read, two since');
+  m.from(80_000); m.find(bar); assert.deepEqual([m.link.marks.map(o => o.print!.usd), m.said.at(-1)!.of], [[95_000, 90_000], 2]);
 });
 
 test('a reading that fails says so, and a bar clicked keeps what the page holds', async () => {

@@ -12,7 +12,10 @@ export interface LinkScene {
   drawn(pick: FlowPick): readonly LinkedMark[];
   /** Every one the page holds of that kind, in time order. */
   held(pick: FlowPick): readonly (Print | Liquidation)[];
-  /** Where one stands on the map as drawn now, or null: out of view, or left out by its layer's settings. */
+  /** Whether the layer's settings and the venues let one through, and all that answer depends on as a key. Those they leave out are not counted either. */
+  allows(pick: FlowPick, item: Print | Liquidation): boolean;
+  rule(pick: FlowPick): string;
+  /** Where one stands on the map as drawn now, or null: out of view. */
   place(pick: FlowPick, item: Print | Liquidation): { x: number; y: number; r: number } | null;
   hidden(pick: FlowPick): FlowLit['hidden'];
 }
@@ -39,7 +42,7 @@ function firstAt(items: readonly { t: number }[], t: number): number {
 }
 
 interface Read { orders: readonly Print[]; state: 'reading' | 'failed' | 'part' | 'ready'; whole: boolean; /** When the last of them was. */ last: number }
-interface BarList { pick: FlowPick; first: number; end: number; /** Its first and last held: another load of the window can hold as many. */ ends: readonly unknown[]; read: Read | null; state: string; top: readonly (Print | Liquidation)[]; of: number | null }
+interface BarList { pick: FlowPick; rule: string; first: number; end: number; /** Its first and last held: another load of the window can hold as many. */ ends: readonly unknown[]; read: Read | null; state: string; top: readonly (Print | Liquidation)[]; of: number | null }
 interface Found { marks: LinkedMark[]; of: number | null }
 
 /**
@@ -118,17 +121,17 @@ export class FlowLink {
 
   /** A bar's own that the page knows of, the largest first: in its books, and in the candle's own reading; and how many a clicked bar has in all. */
   #listOf(scene: LinkScene, pick: FlowPick, read: Read | null): BarList {
-    const items = scene.held(pick), first = firstAt(items, pick.from), end = firstAt(items, pick.to), state = read?.state ?? '', was = this.#list;
-    if (was && was.pick === pick && was.first === first && was.end === end && was.ends[0] === items[first] && was.ends[1] === items[end - 1] && was.read === read && was.state === state) return was;
-    const mine = (item: Print | Liquidation): boolean => isPrint(item) ? isOrderOf(pick, item) : isLiquidationOf(pick, item), top: (Print | Liquidation)[] = [];
+    const items = scene.held(pick), first = firstAt(items, pick.from), end = firstAt(items, pick.to), state = read?.state ?? '', rule = scene.rule(pick), was = this.#list;
+    if (was && was.pick === pick && was.rule === rule && was.first === first && was.end === end && was.ends[0] === items[first] && was.ends[1] === items[end - 1] && was.read === read && was.state === state) return was;
+    const mine = (item: Print | Liquidation): boolean => (isPrint(item) ? isOrderOf(pick, item) : isLiquidationOf(pick, item)) && scene.allows(pick, item), top: (Print | Liquidation)[] = [];
     let later = 0, all = 0;
     for (let i = first; i < end; i++) { const item = items[i]!; if (mine(item)) { top.push(item); if (read && item.t > read.last) later++; } }
     const book = top.length;
-    for (const order of read?.orders ?? []) if (isOrderOf(pick, order)) { all++; top.push(order); }
+    for (const order of read?.orders ?? []) if (mine(order)) { all++; top.push(order); }
     top.sort((a, b) => b.usd - a.usd);
     // The liquidations' book holds every one of them; the orders are counted only where the whole candle was read, with what came after.
     const of = !pick.held ? null : pick.kind === 'liquidations' ? book : state === 'ready' ? all + later : null;
-    return this.#list = { pick, first, end, ends: [items[first], items[end - 1]], read, state, top: top.slice(0, TOP_MAX), of };
+    return this.#list = { pick, rule, first, end, ends: [items[first], items[end - 1]], read, state, top: top.slice(0, TOP_MAX), of };
   }
 
   #marksOf(scene: LinkScene, pick: FlowPick, read: Read | null): Found {

@@ -571,6 +571,9 @@ function slotTheme(v: unknown, dark: boolean): string | null {
  * `classic` down whether chosen or not (and older saves had no `scale` at all), so a save of revision 10 or older whose scale reads `classic`
  * reads as `apart` once; one whose owner had chosen Classic cannot be told apart and has `apart` once too. Walls in an older save, and any
  * scale in a save of revision 11, keep what they hold.
+ * No revision for 2026-12-13 (Karl: "if a person visits the site for the first time, [the absorption marks] shouldn't be activated"): a first
+ * visit on any screen has Absorption off (`ABSORPTION_DEFAULTS`, absorption.ts). Every save holds its switch, chosen or not, so a returning
+ * visitor keeps the marks they have.
  */
 export const DEFAULTS_REV = 11;
 

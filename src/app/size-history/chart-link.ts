@@ -18,7 +18,7 @@ import { BANDS, type HistoryModel } from './model.ts';
  * them (`FLOW_MORE_MAX`). Where none of a bar's marks are in view the others are not faded: a dark chart would say there had been no trades.
  */
 export interface FlowPick {
-  /** `empty`: there was none of it in this candle, so nothing is missing from the chart either. */
+  /** `empty`: there was none of it in this candle, or the candle was not recorded, so no bar is drawn and nothing is missing from the chart. */
   kind: 'orders' | 'liquidations' | 'small' | 'oi' | 'empty';
   from: number; to: number;
   /** The sizes the row counts, in this coin's dollars: from `min` up to, not including, `max`. */
@@ -46,7 +46,7 @@ export function pickOf(model: Pick<HistoryModel, 'rows' | 'sides'>, row: number,
   const r = model.rows[row];
   if (!r) return null;
   const at = { from, to: from + tfMs, side, held };
-  const sums = r.kind === 'size' ? model.sides[r.band!]! : null, none = sums ? sums.buy[i] === 0 && sums.sell[i] === 0 : r.kind === 'liq' && r.parts.every(p => p.values[i] === 0);
+  const sums = r.kind === 'size' ? model.sides[r.band!]! : null, none = sums ? !(sums.buy[i]! > 0) && !(sums.sell[i]! > 0) : r.kind === 'liq' && r.parts.every(p => !(p.values[i]! > 0));
   if (none) return { ...at, kind: 'empty', min: 0, max: 0, ids: [] };
   if (r.kind === 'liq') return { ...at, kind: 'liquidations', min: 0, max: Infinity, ids: liqMarkets };
   if (r.kind === 'oi') return { ...at, kind: 'oi', min: 0, max: 0, ids: [] };
