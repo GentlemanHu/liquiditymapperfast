@@ -103,11 +103,11 @@ export function groupUsd(usd: ReadonlyMap<number, number>, oi: readonly OiBar[],
   return out;
 }
 
-/** The NL/NS label a candle's parts give (the same rule as `nlnsModel`): its largest part, `mixed` when parts pulled both ways, null with none. */
-function kindOf(lo: number, lc: number, so: number, sc: number): NlnsCandle['kind'] {
+/** The NL/NS label a candle's parts give (the same rule as `nlnsModel`): its largest part, `mixed` when parts pulled both ways, null with none or where more had no side. */
+function kindOf(lo: number, lc: number, so: number, sc: number, unknown: number): NlnsCandle['kind'] {
   const named: [NlnsKind, number][] = [['newLongs', lo], ['longsClosed', lc], ['newShorts', so], ['shortsClosed', sc]];
   const nonzero = named.filter(([, x]) => x > 0);
-  if (!nonzero.length) return null;
+  if (!nonzero.length || unknown > lo + lc + so + sc) return null;
   return lo + sc > 0 && so + lc > 0 ? 'mixed' : nonzero.sort((a, b) => b[1] - a[1])[0]![0];
 }
 
@@ -124,11 +124,11 @@ export function groupWho(who: Iterable<NlnsCandle>, drawnMs: number): Map<number
     g.dOi += c.dOi; g.longOpened += c.longOpened; g.longClosed += c.longClosed; g.shortOpened += c.shortOpened; g.shortClosed += c.shortClosed;
     g.unassigned += c.unassigned; g.unknown += c.unknown; g.unsidedUp += c.unsidedUp; g.unsidedDown += c.unsidedDown;
     g.longs += c.longs; g.shorts += c.shorts; g.v += c.v; g.byPriceOi = (g.byPriceOi ?? 0) + (c.byPriceOi ?? 0);
-    g.byPrice ||= c.byPrice; g.coarse ||= c.coarse;
+    g.byPrice ||= c.byPrice; g.coarse ||= c.coarse; if (c.lost) g.lost = (g.lost ?? 0) + c.lost;
     g.covered = Math.max(g.covered, c.covered); g.counted = Math.max(g.counted, c.counted); g.fine = Math.min(g.fine, c.fine);
     g.cum = c.cum; g.cumLongs = c.cumLongs; g.cumShorts = c.cumShorts; g.run = c.run;
   }
-  for (const g of out.values()) { g.kind = kindOf(g.longOpened, g.longClosed, g.shortOpened, g.shortClosed); g.side = Math.sign(g.v) as 1 | -1 | 0; }
+  for (const g of out.values()) { g.kind = kindOf(g.longOpened, g.longClosed, g.shortOpened, g.shortClosed, g.unknown); g.side = Math.sign(g.v) as 1 | -1 | 0; }
   return out;
 }
 

@@ -51,12 +51,12 @@ export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
  */
 export interface Features {
   root: HTMLElement[];
-  hosts: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement; positions: HTMLElement | null };
+  hosts: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement; positions: HTMLElement | null; trades: HTMLElement | null; heal: HTMLElement | null };
   setFirst(first: number | null): void;
 }
 export function features(day: (time: number) => string, phone = false): Features {
   const host = (): HTMLElement => el('div', { class: 'px-vis' });
-  const tiers = plusTiers(), hosts = { history: host(), layers: tiers ? null : host(), groups: host(), positions: tiers && !phone ? host() : null };
+  const tiers = plusTiers(), hosts = { history: host(), layers: tiers ? null : host(), groups: host(), positions: tiers && !phone ? host() : null, trades: tiers ? host() : null, heal: tiers && !phone ? host() : null };
   const since = el('p', {});
   // While Plus is free without the tiers there is no "without Plus": the whole history is everyone's.
   const setFirst = (first: number | null): void => {
@@ -74,12 +74,13 @@ export function features(day: (time: number) => string, phone = false): Features
     s.setAttribute('aria-labelledby', id);
     return s;
   };
-  // The older history on the chart (archive/chart-history.ts), in words alone: its picture is the chart itself.
-  const trades = (): HTMLElement => section('px-f-trades', t('Trade history on the chart'), [el('p', { textContent: t('BTC\'s footprint, flow, large trades and liquidations back to November 2026, from the eleven markets this site records. Without Plus, the last day.') })], null);
+  // The older trade history on the chart (archive/chart-history.ts), with its animated footprint/volume/orders visual.
+  const trades = (): HTMLElement => section('px-f-trades', t('Trade history on the chart'), [el('p', { textContent: t('BTC\'s footprint, flow, large trades and liquidations back to November 2026, from the eleven markets this site records. Without Plus, the last day.') })], hosts.trades);
   if (phone && tiers) return { hosts, setFirst, root: [
     section(PHONE_TITLE, t('Trader groups side by side'), [el('p', { textContent: t('Everyone, the +PnL and the −PnL traders beside each other on the Liq tab, two or all three. Each group on its own stays free.') })], hosts.groups),
     section('px-f-history', t('The whole history'), [since], hosts.history), trades(),
-    section('px-f-positions', t('+PnL positions'), [el('p', { textContent: t('On a computer: where the +PnL traders opened their BTC positions, drawn on the chart.') })], null)] };
+    section('px-f-positions', t('+PnL positions'), [el('p', { textContent: t('On a computer: where the +PnL traders opened their BTC positions, drawn on the chart.') })], null),
+    section('px-f-heal', t('Self-healing local history'), [el('p', { textContent: t('On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.') })], null)] };
   const cohorts = (): HTMLElement => el('p', { textContent: t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.') });
   return {
     hosts, setFirst,
@@ -89,6 +90,10 @@ export function features(day: (time: number) => string, phone = false): Features
         cohorts()], hosts.groups),
       section('px-f-positions', t('+PnL positions'), [el('p', { textContent: t('On a computer, the chart shows the +PnL traders\' BTC positions at entry price and opening time: each dot is a position still open when its day ended. Under the chart, the +PnL traders\' new positions, per 6 hours. All as of the recorded snapshots.') })], hosts.positions ?? host()),
       trades(),
+      section('px-f-heal', t('Self-healing local history'), [
+        el('p', { textContent: t('Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.') }),
+        el('p', { textContent: t('Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.') }),
+      ], hosts.heal ?? host()),
     ] : [
       section('px-f-history', t('The whole history'), [since], hosts.history),
       section('px-f-layers', t('Stops and take profits'), [el('p', { textContent: t('Two more layers, each with its own switch. Take profits stay out of the curve.') })], hosts.layers),

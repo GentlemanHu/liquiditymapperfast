@@ -107,7 +107,7 @@ import { stripBoxOf } from './positions/group-strip.ts';
 import { createPositionsToggle } from './positions/toggle.ts';
 import { positionsStatus } from './positions/words.ts';
 import { PositionsPane } from './panes/positions-pane.ts';
-import { LiveFlows } from './live-flows.ts';
+import { LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_PHONE_DAYS, LiveFlows } from './live-flows.ts';
 import { PositionsRange } from './positions/range-card.ts';
 import { selectionPriceMove } from './positions/range.ts';
 import { DayPrices } from './positions/day-price.ts';
@@ -290,8 +290,12 @@ async function main(): Promise<void> {
     toolbar.positionsOffered = () => positions.offered;
     heat.positionsLayer = (ctx, pw, ph) => { positions.paintOnMap(ctx, heat.view, pw, ph, pixelRatio()); };
     heat.positionsOver = (ctx, pw, ph) => { positions.paintOver(ctx, heat.view, pw, ph, pixelRatio(), heat.volumeTop ?? ph); };
+    // The circles a lane of Market orders lights, and the bar read there (positions/group-circles.ts): never a trade bubble.
+    heat.circlesLit = () => positions.circlesLit;
+    positions.circles.onBar = () => { heat.invalidateHover(); };
     positions.stripBox = (from, to) => { const plot = heat.plotRect(); return plot && stripBoxOf({ from, to }, heat.view, plot, heat.volumeTop ?? plot.h); };
     heat.positionsLegend = (ctx, room) => positions.legend(ctx, room);
+    heat.positionsDrawn = () => positions.drawn;
     heat.positionsDot = (x, y, pw, ph, touch) => positions.dotAt(x, y, heat.view, pw, ph, touch)?.r ?? null;
     heat.positionsHover = (x, y, pw, ph, touch) => positions.hover(x, y, heat.view, pw, ph, touch);
   }
@@ -306,6 +310,13 @@ async function main(): Promise<void> {
   const bars = new BarStatsPane(chart, store, heat.view, heat, hub, liqDays);
   // Flow history: liquidations, open interest's change and market orders by size per candle, the unusual ones standing out (Karl, 2026-11-20).
   const sizes = new SizeHistoryPane(chart, store, heat.view, heat, hub, liqDays);
+  // The bar read there lights its own orders among the Trades bubbles, or its liquidations (size-history/chart-link.ts): the pane of everyone's
+  // trades, as Market orders, the groups' on Hyperliquid, lights their positions' circles. A bar clicked in one lets go of the other's.
+  heat.flowPick = () => sizes.pick;
+  heat.paneBar = () => { const bar = sizes.pick, other = positions?.circles.bar ?? null; return bar && (bar.kind !== 'empty' || !other) ? bar : other; };
+  heat.onFlowLit = (pick, lit) => { sizes.said(pick, lit); };
+  sizes.onPick = () => { heat.invalidateHover(); };
+  sizes.onHold = () => { positionsPane?.letGo(); };
   const depth = new DepthPane(chart, store, heat.view, hub);
   // The Depth panes beyond the first (depth-copies.ts), by number, and the record each was last drawn from (a record is replaced when it changes).
   const depthCopies = new Map<number, DepthPane>(), copyRecords = new Map<number, DepthCopy>();
@@ -409,6 +420,7 @@ async function main(): Promise<void> {
   if (positions) {
     const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions, groupFlows, liveFlows);
     pane.root.hidden = true;
+    pane.onHold = () => { sizes.letGo(); };
     const closeOthers = arrange.onClose;
     arrange.onClose = id => { if (id === 'positions') positions.prefs.set({ on: false }); else closeOthers(id); };
     positions.source.listen(() => { heat.invalidate(); pane.invalidate(); });
@@ -565,7 +577,7 @@ async function main(): Promise<void> {
   const lsSummary = new LsRangeSummary();
   range.useProvider({
     pane: 'ls', title: () => t('Long/Short'), shown: () => store.state.show.ls, barMs: () => TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
-    lines: (sel, shown) => { const off = !store.state.lsExchanges, ids = off ? [] : lsIds(store.state, hub); return lsSummary.lines(sel, ls.rangeHeld, shown, lsHeldKey(store.state, ids), pageNow(), store.state.timeZone, !ids.length, off); },
+    lines: (sel, shown) => { const off = !store.state.lsExchanges, ids = off ? [] : lsIds(store.state, hub); return lsSummary.lines(sel, ls.rangeHeld, shown, lsHeldKey(store.state, ids), pageNow(), store.state.timeZone, !ids.length, off, ls.netDrawn); },
   });
   // A drag in the Funding pane sums up the venue it shows over the stretch (range/funding-lines.ts): settled funding by the time each
   // settlement paid for, the funding accruing now apart, the premium's closed readings and on Hyperliquid who opened.
@@ -739,7 +751,10 @@ async function main(): Promise<void> {
   // A phone's Tape tab is the Tape; its Flow tab is By venue or By size, as its two keys choose (`phoneFlow`; Karl, 2026-11-29).
   cvd.phoneView = () => isPhone() ? (dock.tab === 'candle' ? 'trades' : store.state.phoneFlow) : null;
   // The stylesheet shows the Tape tab's list or chart by `main[data-tape]`; the top bar's switch shows on that tab alone.
-  const syncTapeTab = (): void => { main.dataset.tape = store.state.phoneTape; toolbar.setTapeView(isPhone() && dock.tab === 'candle' ? store.state.phoneTape : null); };
+  // The toolbar is told the tab too: a phone's Settings sheet holds what applies to the tab on screen (sheet-plan.ts), and opens its pane's own.
+  const syncTapeTab = (): void => { main.dataset.tape = store.state.phoneTape; toolbar.setTapeView(isPhone() && dock.tab === 'candle' ? store.state.phoneTape : null); toolbar.setTab(dock.tab); };
+  toolbar.ownSettings = tab => tab === 'book' ? () => ladder.openSettings() : tab === 'flow' || (tab === 'candle' && store.state.phoneTape === 'list') ? () => cvd.openSettings() : null;
+  toolbar.showMap = () => dock.select('map');
   dock.onChange = () => { candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); };
   syncTapeTab();
   hub.setTape(tapeWanted());
@@ -1097,8 +1112,9 @@ async function main(): Promise<void> {
     if (changed.has('marketId')) candle.marketChanged();
     if (['levels', 'mark', 'disabledVenues', 'scope', 'markets', 'footprint', 'customMarkets', 'replay', 'bookGone', 'show'].some(k => changed.has(k as never))) candle.invalidate();
     // The exchanges' lines switched off or on: a round under way, its follow-ups and the warming are dropped, and nothing is read while off.
-    if (changed.has('lsMetric') || changed.has('lsExchanges')) ls.settingsChanged();
-    if (changed.has('lsHl') || changed.has('lsHlUnit')) ls.hlChanged();
+    // Net exposure by PnL draws no exchange's line: switching to it or back drops a round the same way.
+    if (changed.has('lsMetric') || changed.has('lsExchanges') || changed.has('lsView')) ls.settingsChanged();
+    if (changed.has('lsHl') || changed.has('lsHlUnit') || changed.has('lsNetGroups')) ls.hlChanged();
     // The panes follow the room the bar leaves or takes by themselves (each watches its own size).
     if (changed.has('barCollapsed')) toolbar.setCollapsed(state.barCollapsed);
     if (['show', 'timeframe', 'marketId', 'disabledVenues', 'scope', 'markets', 'oiMarkets', 'customMarkets', 'oiInstrument', 'oiParts', 'seriesInstrument', 'range'].some(k => changed.has(k as never))) ls.invalidate();

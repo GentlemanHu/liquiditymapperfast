@@ -75,6 +75,13 @@ export const FILE_BYTES_MAX = 1024 * 1024;
  * only once there is room for it).
  */
 export const DOTS_KEPT = 1_300_000;
+/**
+ * Sealed days' totals read alone, without their dots, for the Usual view (positions/detail.ts: the same block over the 28 days before the one read):
+ * at most this many at once (beside the pairs, within the service's eight answers in flight), and this many kept, those used longest ago going first
+ * (a day's totals are a few kB).
+ */
+export const TOTALS_AT_ONCE = 2;
+export const TOTALS_KEPT = 120;
 
 /** A read of a positions file with the pass: `sealed` for a past day's two files (they never change), else a live one (the index, today's). */
 export type PositionsFetch = (url: string, pass: string, sealed: boolean) => Promise<LiqAnswer>;
@@ -145,6 +152,8 @@ export type PositionsLoad = 'idle' | 'loading' | 'ready' | 'not-ready' | 'failed
  * in view to keep within `DOTS_KEPT`, with its dots' count (`size`): asked for again only once there is room for that many.
  */
 interface DayHeld { totals: PositionsDay | null; dots: PositionsDots | null; state: 'loading' | 'ready' | 'missing' | 'failed' | 'not-ready' | 'over'; retryAt: number; used: number; size?: number }
+/** A sealed day's totals read alone (`wantTotals`), or why not yet, and when they may be asked again. */
+interface TotalsHeld { totals: PositionsDay | null; state: 'loading' | 'ready' | 'missing' | 'failed' | 'not-ready'; retryAt: number; used: number }
 
 export interface PositionsDeps {
   /** The reads (`linkedPositionsFetch()` over `link` with `readWith`, guarded by the pass in force, when not given). */
@@ -205,6 +214,11 @@ export class PositionsSource {
   #problem: 'not-ready' | 'failed' | null = null;
   #version = 0;
   readonly #listeners = new Set<() => void>();
+  readonly #totals = new Map<string, TotalsHeld>();
+  #totalsBusy = 0;
+  #totalsVersion = 0;
+  /** Told when a read of totals alone ends (the pane draws again): not the listeners, which let go of the map's picture of the dots. */
+  #totalsTold: (() => void) | null = null;
 
   constructor(deps: PositionsDeps) {
     this.#deps = deps; this.#now = deps.now ?? Date.now; this.#kept = deps.kept ?? DOTS_KEPT;
@@ -229,6 +243,36 @@ export class PositionsSource {
     const out: { totals: PositionsDay; dots: PositionsDots }[] = [];
     for (const held of this.#days.values()) if (held.state === 'ready' && held.totals && held.dots) out.push({ totals: held.totals, dots: held.dots });
     return out.sort((a, b) => a.totals.dayStart - b.totals.dayStart);
+  }
+  /** Changes with every day's totals read alone that came: what is worked out from them is keyed by it (and by `version`, for a pair's). */
+  get totalsVersion(): number { return this.#totalsVersion; }
+  /** A sealed day's totals, from its pair or read alone, or null. */
+  totalsOf(day: string): PositionsDay | null {
+    const pair = this.#days.get(day);
+    if (pair?.state === 'ready' && pair.totals) return pair.totals;
+    const alone = this.#totals.get(day);
+    return alone?.state === 'ready' ? alone.totals : null;
+  }
+  /**
+   * Ask for the totals of `days` (sealed days of the index) not held, from a pair or alone, and say how many are held and how many are still on
+   * their way; `told` is called when a read of totals alone ends. Called with every drawing that wants them, so it asks only what is due, with the
+   * pairs' guards (the pass in force, a refused pass never again, a day's wait after a failure). A day with no file, or whose read failed and waits,
+   * is neither held nor on its way.
+   */
+  wantTotals(days: readonly string[], told: () => void): { held: number; waiting: number } {
+    const now = this.#now(), pass = this.#deps.pass(now), urls = this.#deps.urls(), index = this.#index;
+    this.#totalsTold = told;
+    let held = 0, waiting = 0;
+    for (const day of days) {
+      const alone = this.#totals.get(day);
+      if (this.totalsOf(day)) { held++; if (alone) alone.used = now; continue; }
+      if (this.#days.get(day)?.state === 'loading' || alone?.state === 'loading') { waiting++; continue; }
+      if (alone && now < alone.retryAt) continue;
+      if (pass === null || urls === null || pass === this.#refusedPass || !index?.days.includes(day)) continue;
+      waiting++;
+      if (this.#totalsBusy < TOTALS_AT_ONCE) void this.#readTotals(urls, pass, day, now);
+    }
+    return { held, waiting };
   }
   /** Whether a sealed day in the index has no files on the server (a 404): a gap the pane leaves. */
   missing(day: string): boolean { return this.#days.get(day)?.state === 'missing'; }
@@ -298,7 +342,7 @@ export class PositionsSource {
   reset(): void {
     this.#generation++;
     this.#index = null; this.#indexAt = -Infinity; this.#indexWait = -Infinity; this.#today = null; this.#todayAt = -Infinity; this.#todayWait = -Infinity;
-    this.#days.clear(); this.#problem = null; this.#changed();
+    this.#days.clear(); this.#problem = null; this.#totals.clear(); this.#totalsVersion++; this.#changed();
   }
 
   async #get(url: string, pass: string, sealed = false): Promise<LiqAnswer | null> {
@@ -337,6 +381,7 @@ export class PositionsSource {
       this.#index = index; this.#indexAt = now; this.#problem = null;
       // A day the index no longer holds (retired by the archive) is let go.
       for (const day of [...this.#days.keys()]) if (!index.days.includes(day)) this.#days.delete(day);
+      for (const day of [...this.#totals.keys()]) if (!index.days.includes(day)) this.#totals.delete(day);
       this.#changed();
       return;
     }
@@ -395,6 +440,27 @@ export class PositionsSource {
     // Within the budget before anyone sees it: a pair past it lets go the days out of view, then the oldest in view.
     this.#enforce();
     this.#changed();
+  }
+
+  /** A sealed day's totals alone: kept within `TOTALS_KEPT`, and the pane told when the read ends, whatever it brought. */
+  async #readTotals(urls: PositionsUrls, pass: string, day: string, now: number): Promise<void> {
+    const generation = this.#generation, held: TotalsHeld = { totals: null, state: 'loading', retryAt: 0, used: now };
+    this.#totals.set(day, held);
+    this.#totalsBusy++;
+    const answer = await this.#read(urls.day(day), pass, generation, true), at = this.#now();
+    this.#totalsBusy--;
+    if (generation !== this.#generation || this.#totals.get(day) !== held) return;
+    if (!this.#current(pass, generation)) { this.#totals.delete(day); return; }
+    const totals = answer?.status === 200 ? parseDay(answer.body) : null;
+    if (totals && totals.day === day) { held.totals = totals; held.state = 'ready'; this.#totalsVersion++; }
+    else {
+      const f = answer?.status === 200 ? { kind: 'failed' as const, until: at + FAILED_WAIT_MS } : failure(answer, at);
+      if (f.kind === 'refused') { this.#totals.delete(day); return; }
+      held.state = f.kind; held.retryAt = f.until;
+    }
+    const old = [...this.#totals.entries()].filter(([, h]) => h.state !== 'loading').sort((a, b) => a[1].used - b[1].used);
+    for (const [d] of old) { if (this.#totals.size <= TOTALS_KEPT) break; this.#totals.delete(d); }
+    this.#totalsTold?.();
   }
 
   /** The days held out of the last view and not being read, those used longest ago first. */

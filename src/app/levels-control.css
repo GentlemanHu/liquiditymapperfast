@@ -58,7 +58,7 @@
 .lv-cell.sel .lv-box { border-color: var(--ui); background: var(--ui); }
 .lv-cell.sel .lv-box::after { content: ""; position: absolute; inset: 0; background: var(--panel); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 6.2l2.3 2.3 4.6-4.9'/%3E%3C/svg%3E") center / 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 6.2l2.3 2.3 4.6-4.9'/%3E%3C/svg%3E") center / 100% no-repeat; }
 .lv-cell[aria-disabled="true"] .lv-box { opacity: .45; }
-.lv-sheet .lv-cell { min-height: 48px; }
+:is(.lv-sheet, .lv-in-sheet) .lv-cell { min-height: 48px; }
 @media (pointer: coarse) { .lv-cell { min-height: 44px; } }
 .lv-grid-sum { margin-top: 2px; padding-left: 6px; }
 .lv-row.lv-surface { grid-template-columns: minmax(0, 1fr) auto; }
@@ -76,7 +76,7 @@
 .lv-view-cols i { width: 4px; background: currentColor; opacity: .8; }
 .lv-view-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .lv-view-lock { flex: none; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-lock) center / contain no-repeat; mask: var(--mark-lock) center / contain no-repeat; }
-.lv-sheet .lv-view { min-height: 44px; }
+:is(.lv-sheet, .lv-in-sheet) .lv-view { min-height: 44px; }
 @media (pointer: coarse) { .lv-view { min-height: 44px; } }
 .lv-foot { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
 .lv-sum { margin: 0; min-height: 16px; }
@@ -89,7 +89,7 @@
 .lv-act:hover { background: color-mix(in srgb, var(--ui) 22%, var(--panel)); }
 .lv-act:focus-visible { outline: 2px solid var(--ui); outline-offset: 2px; }
 .lv-act[aria-disabled="true"] { border-color: var(--line); background: transparent; color: var(--muted); font-weight: 400; cursor: not-allowed; }
-.lv-sheet .lv-act { min-height: 44px; font-size: 14px; }
+:is(.lv-sheet, .lv-in-sheet) .lv-act { min-height: 44px; font-size: 14px; }
 @media (pointer: coarse) { .lv-act { min-height: 44px; } }
 .lv-how { display: inline-flex; align-items: center; min-height: 28px; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .lv-how:hover { color: var(--text); }
@@ -111,11 +111,13 @@
 @media (prefers-reduced-motion: reduce) { .lv-scrim, .lv-sheet { transition: none; } }
 .lv-sheet .lv-head { margin-bottom: 8px; }
 .lv-sheet .lv-head h3 { font-size: 16px; }
-.lv-sheet .lv-row { min-height: 48px; font-size: 15px; }
-.lv-sheet .lv-radio { min-height: 48px; font-size: 15px; }
-.lv-sheet .lv-how { min-height: 44px; }
+:is(.lv-sheet, .lv-in-sheet) .lv-row { min-height: 48px; font-size: 15px; }
+:is(.lv-sheet, .lv-in-sheet) .lv-radio { min-height: 48px; font-size: 15px; }
+:is(.lv-sheet, .lv-in-sheet) .lv-how { min-height: 44px; }
 /* In the Liq levels panel, under its two switches. */
 .lv-in-panel { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+/* In a phone's Settings sheet, opened on the Liq tab (toolbar.ts `#fillSheet`): the section's heading names it, so its own goes. */
+.lv-in-sheet .lv-head { display: none; }
 
 /* Scales (levels-look.ts): folded under a button that says what is chosen; each choice a pair of buttons over a small picture that moves. The button
    is a bordered card (Karl, 2026-12-09: "more visible and more appealing"): a ruler, its name over the choices, the chevron in a key; one box

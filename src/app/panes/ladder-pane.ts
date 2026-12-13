@@ -3,7 +3,7 @@ import { activeIds, emptyScopeMessage, kindOf } from '../scope.ts';
 import { el, setHidden } from '../dom.ts';
 import { setTip } from '../tip.ts';
 import { HELP, helpButton } from '../help.ts';
-import { addTune } from '../pane-tune.ts';
+import { addTune, type Tune } from '../pane-tune.ts';
 import { button, checkRow, note, selectRow, switchRow, togglePanel, type Panel } from '../ui.ts';
 import type { Kernels } from '../kernels.ts';
 import { PALETTES, textOn, paletteOf } from '../theme.ts';
@@ -509,8 +509,12 @@ export class LadderPane {
     this.#fit = new FitGrid(this.controls, cells, this.root);
     this.syncVenues();
     // On a phone the mode and the grouping stay in the row; the rest waits behind the key at its end (pane-tune.ts).
-    addTune(this.controls, [curves, show, pull, this.#cuesButton, this.#booksButton], t('Order Book'));
+    this.#tune = addTune(this.controls, [curves, show, pull, this.#cuesButton, this.#booksButton], t('Order Book'));
   }
+
+  /** The header's key that opens the rest of its controls (a phone's sheet): a phone's Settings sheet opens them too. */
+  #tune: Tune | null = null;
+  openSettings(): void { this.#tune?.open(); }
 
   /** The cue settings the book is drawn from, changed from the Cues panel. */
   #setCues(patch: Partial<AppState['ladderCues']>): void { this.store.set({ ladderCues: { ...this.store.state.ladderCues, ...patch } }); }

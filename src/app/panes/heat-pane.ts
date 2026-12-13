@@ -37,9 +37,12 @@ import { fitScale, steadyScale } from '../liq-math.ts';
 import { paintCurveFills, paintInnerCurves, paintKindBar } from '../liq-paint.ts';
 import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
 import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, rulerMax, beyondView, seamStats, standingBelow, standingBetween, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type Lane, type LiqLevels, type LiqRow, type LiqParts, type LiqSet, type LiqStanding } from '../liq-levels.ts';
-import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
+import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type LaneName, type NamesStep, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
-import { bubbleHidden, bubbleRadius, printPriceLines, topPrints, type Print } from '../prints.ts';
+import { bubbleHidden, bubbleRadius, printPriceLines, readWhole, topPrints, type Print } from '../prints.ts';
+import { FlowLink, isPrint, paintLinked } from './flow-link.ts';
+import type { FlowLit, FlowPick } from '../size-history/chart-link.ts';
+import type { Box } from '../placement.ts';
 import { periodRowLines, saidNet, tradedFigures, tradedLines, tradedNetLine, tradedRowAt, tradedRowsHeld, type TradedRows } from '../traded.ts';
 import { MEASURES, measureDef, metricWords, type ProfileMetric } from '../measures/registry.ts';
 import { lineMetric, onPriceAxis, placedOn } from '../traded/profiles.ts';
@@ -165,6 +168,8 @@ function glowOf(color: string, r: number, dpr: number): { image: HTMLCanvasEleme
  * last one took, so a drag spends a fifth of its time on it at most.
  */
 const LOADED_COLUMN_MS = 250;
+/** How strongly the trade bubbles, the absorption squares and the liquidations are drawn while position circles are lit, which they would cover. */
+const STEP_BACK = 0.12;
 /** How far behind a window that has ended the candles known may be for the column's estimate still to stand (the history asks for its newest bars every minute). */
 const LOADED_LAG_MS = 10 * 60_000;
 /** Replay: each VWAP line up to the last bar that ended by its moment (so its tag is the VWAP then); live, the lines as they are. */
@@ -521,6 +526,9 @@ export class HeatPane {
   #liqPlates: (LaneCaption & { x: number; w: number; rank: number })[] | null = null;
   /** This frame's plates stand pinned to the plot's right edge (a phone, a narrow plot: `pinnedCaptions`), not over their lanes. */
   #liqPinned = false;
+  /** The names over the lanes, for lanes of many groups too narrow for their plates (`laneNames`): this frame's, and how the last ones stood (`laneNamesStep`). */
+  #laneNames: { step: 'rows' | 'upright'; items: (LaneCaption & LaneName)[] } | null = null;
+  #laneNamed: { key: string; step: NamesStep; y: number | null } | null = null;
   /** Where this frame's volume strip printed its names (`paintVolumeStrip`), which the stripe's captions keep clear of. */
   #stripNames: { x0: number; x1: number; y0: number; y1: number }[] = [];
   onStats: () => void = () => {};
@@ -542,6 +550,15 @@ export class HeatPane {
   positionsHover: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { lines: InfoLine[]; edge: string; y: number; r: number; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null) | null = null;
   /** The radius of the dot under the pointer, or null: a trade's bubble gives way to a dot no larger than it. */
   positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => number | null) | null = null;
+  /** Whether the dots are drawn now (`Positions.drawn`, set with them): the candles are then hollow, as under the trade dust (Karl, 2026-12-10). */
+  positionsDrawn: (() => boolean) | null = null;
+  /** Whether the last drawing of the dots lit those of a lane of Market orders: what is drawn over them steps back. */
+  circlesLit: (() => boolean) | null = null;
+  /** The bar read in Market orders while a lane is pointed at, or clicked (`held`): shaded across the map on the pointer's layer. */
+  paneBar: (() => { from: number; to: number; held: boolean } | null) | null = null;
+  /** The bar of Flow history read there, whose own marks light up on the map (`#link`), and who is told what the map shows of it. */
+  flowPick: (() => FlowPick | null) | null = null;
+  onFlowLit: ((pick: FlowPick | null, lit: FlowLit) => void) | null = null;
   /** Their rows in the map's legend, in the legend's room (positions/legend.ts, set with the dots): drawn under the candle's figures. */
   positionsLegend: ((ctx: CanvasRenderingContext2D, room: number) => { width: number; height: number; paint(ctx: CanvasRenderingContext2D, x: number, y: number): void } | null) | null = null;
   /**
@@ -1229,7 +1246,7 @@ export class HeatPane {
     const x = hv ? this.view.xOf(hv.t, pw) : NaN, y = hv && hv.source === 'heat' && hv.price !== null ? this.view.yOf(hv.price, ph) : NaN;
     // As the strip judges its bar (`#paintVolume`): only a pointer of this map, inside the strip's rows.
     const strip = state.show.volume && Number.isFinite(y) ? this.#stripAt(x, y, ph, pw) : -1;
-    const focus = state.show.bubbles ? this.#bubbleFocus(state, pw, ph) ?? '' : '';
+    const focus = state.show.bubbles && this.#dim === 1 ? this.#bubbleFocus(state, pw, ph) ?? '' : '';
     const pin = hv?.touch ? `${x},${y}` : '';
     const bands = this.#bands.hoverKey(state, { view: this.view, ph });
     // On a split liquidation column Mirror reads the sub-column under the pointer (`#paintLiqSplit`): a move across the divider at one height
@@ -2323,6 +2340,9 @@ export class HeatPane {
     // What the overlay leaves set for its last strokes (the time axis's font and alignment), which these were drawn with.
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     ctx.fillStyle = p.muted; ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.globalAlpha = 1; ctx.setLineDash([]);
+    // The marks of the Flow history bar read there, under the legend and every box.
+    this.#paintLink(ctx, state, pw, ph);
+    ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     const legendBottom = this.#legendBox.bottom;
     this.#paintLegend(ctx, state);
     // The legend changed height (a candle's figures on two lines, a script's line, the row saying where the recorded depth begins): the
@@ -2348,6 +2368,7 @@ export class HeatPane {
     if (!this.#columnBoxes.length) this.#paintRangeLabel(ctx, state, pw, ph);   // with a column box, after it (below)
     this.#paintDepthZone(ctx, state, pw, ph);
     this.#paintBookRow(ctx, state, pw, ph);
+    this.#paintPaneBar(ctx, ph);
     this.#paintLiqReadout(ctx, state, ph);
     this.#paintCrosshair(ctx, state, pw, ph);
     this.#paintPinned(ctx, state, pw, ph);
@@ -3253,8 +3274,23 @@ export class HeatPane {
     const wide = (font: string, words: string): number => { ctx.font = font; return ctx.measureText(words).width; };
     // A phone or a narrow plot pins them to the plot's right edge, in the lanes' order (`pinnedCaptions`, placed in `#paintLiqPlates`): the
     // lanes start at the live edge, and plates that followed them slid and jumped with every pan (Karl, 2026-11-29).
-    // So do three lanes or more too narrow for their plates: stacked over the lanes, they would no longer say which is whose.
-    this.#liqPinned = narrow || isPhone() || (items.filter(item => item.words && !item.dashed).length > 2 && items.some(item => SAMPLE + wide(title, item.words) + 12 > item.lane.x1 - item.lane.x0));
+    // Three lanes or more too narrow for their plates are each named over their own lane (`laneNamesStep`), and pinned too only where a lane is
+    // thinner than an upright plate.
+    const own = narrow || isPhone() || items.filter(item => item.words && !item.dashed).length < 3, size = rowNameSize(narrow);
+    const key = own ? '' : `${size}|${items.map(item => `${item.words}${item.old ? '!' : ''}`).join('|')}`, was = this.#laneNamed?.key === key ? this.#laneNamed : null;
+    const names = own ? [] : items.map(item => {
+      const whole = SAMPLE + wide(title, item.words) + 12;
+      return { ...item, need: whole, tall: Math.ceil(item.dashed ? whole : whole - SAMPLE), groupW: Math.ceil(wide(title, item.group)) + 12, kindW: Math.ceil((item.dashed ? SAMPLE : 0) + wide(title, item.kind)) + 12 };
+    });
+    const step = own ? 'own' : laneNamesStep(names, was?.step ?? null);
+    this.#laneNamed = own ? null : { key, step, y: was && (was.step === step || this.#followHeld()) ? was.y : null };
+    this.#laneNames = null;
+    if (step === 'rows' || step === 'upright') {
+      this.#laneNames = { step, items: names }; this.#liqPlates = null; this.#liqPinned = false;
+      ctx.restore();
+      return;
+    }
+    this.#liqPinned = narrow || isPhone() || step === 'row';
     // The take profits' plate goes first where not every plate has room (rank 1): the split's own lanes keep theirs.
     this.#liqPlates = items.map(item => {
       // A title's plate is as wide as its title; the out-of-date line under the titles is a plate of its own (`#paintLiqPlates`).
@@ -3276,6 +3312,7 @@ export class HeatPane {
   #paintLiqPlates(ctx: CanvasRenderingContext2D): void {
     const plates = this.#liqPlates, p = this.#palette, pw = this.plotW;
     this.#liqPlates = null;
+    if (this.#laneNames) { this.#paintLaneNames(ctx, this.#laneNames); this.#laneNames = null; return; }
     if (!plates?.length) return;
     const look = document.documentElement.dataset.frame, size = rowNameSize(pw < NARROW_PLOT), SAMPLE = 12, warn = t('Out of date');
     const keep = captionKeepOut({ corner: this.#cornerTools(pw), legend: this.#legendBox, note: this.#liqNoteBox, names: this.#stripNames });
@@ -3314,6 +3351,44 @@ export class HeatPane {
       ctx.fillText(fit(words, w - SAMPLE - 12), x + 7 + SAMPLE, mid + 0.5);
     });
     warns.forEach(({ x, w }, i) => { const y = ys[plates.length + i]; if (y !== null && y !== undefined) warnAt(x, y, w); });
+    ctx.restore();
+  }
+
+  /**
+   * The names over the lanes (`laneNames`: a group's once over its lanes with a bracket, and the kinds; or upright, one a lane). They begin under
+   * the corner tools' row wherever it stands: it stays where it is while a hand moves the map, so names on that row would drop under it and come
+   * back up at every pan to the left. The legend keeps its width meanwhile too, so the names keep their height and pass under it.
+   */
+  #paintLaneNames(ctx: CanvasRenderingContext2D, { step, items }: { step: 'rows' | 'upright'; items: readonly (LaneCaption & LaneName)[] }): void {
+    const p = this.#palette, pw = this.plotW, size = rowNameSize(pw < NARROW_PLOT), SAMPLE = 12, warn = t('Out of date'), corner = this.#cornerTools(pw), named = this.#laneNamed;
+    ctx.save();
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = bodyFont(10);
+    const held = this.#followHeld(), note = this.#liqNoteBox, { y, plates, brackets } = laneNames(step, items, { held, keepOut: captionKeepOut({ corner: null, legend: this.#legendBox, note, names: this.#stripNames }),
+      top: Math.max(plateTop(document.documentElement.dataset.frame), corner ? corner.y1 + 4 : 0), right: pw, bottom: this.plotH - 2, h: PLATE_H, oldW: Math.ceil(ctx.measureText(warn).width) + 12, wasY: named?.y ?? null });
+    if (named) named.y = y;
+    if (held) {
+      ctx.beginPath(); ctx.rect(0, 0, pw, this.plotH); ctx.rect(0, 0, this.#legendBox.right, this.#legendBox.bottom); if (note) ctx.rect(note.x0, note.top, note.x1 - note.x0, note.bottom - note.top);
+      ctx.clip('evenodd');
+    }
+    // On the panel's colour first, so it reads over the lanes in every theme.
+    for (const [ink, width] of [[p.panel, 4], [p.text, 1.5]] as const) {
+      ctx.strokeStyle = ink; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
+      for (const b of brackets) { ctx.moveTo(b.x0 + 1, b.y + 3); ctx.lineTo(b.x0 + 1, b.y + 0.5); ctx.lineTo(b.x1 - 1, b.y + 0.5); ctx.lineTo(b.x1 - 1, b.y + 3); }
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+    for (const { item, says, x, y, w, h } of plates) {
+      const { words, group, kind, dashed } = items[item]!, upright = step === 'upright', sample = dashed && says !== 'group' && says !== 'old', long = upright ? h : w;
+      ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.panel; ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(6, this.#radius * 2)); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.save();
+      // An upright plate reads from its foot: a quarter turn, from a whole pixel so its words stay sharp.
+      if (upright) { ctx.translate(x + Math.round(w / 2), y + h); ctx.rotate(-Math.PI / 2); } else ctx.translate(x, y + Math.round(h / 2));
+      if (sample) { ctx.strokeStyle = p.text; ctx.lineWidth = 3; ctx.setLineDash(TAKE_DASH as number[]); ctx.lineDashOffset = 0; ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(5 + SAMPLE - 2, 0); ctx.stroke(); ctx.setLineDash([]); }
+      ctx.font = says === 'old' ? bodyFont(10) : nameFont(size); ctx.fillStyle = says === 'old' ? cautionInk(p) : p.text;
+      const from = sample ? 7 + SAMPLE : 6;
+      ctx.fillText(fitText(text => ctx.measureText(text).width, says === 'old' ? warn : says === 'group' ? group : says === 'kind' ? kind : words, long - from - 5), from, 0.5);
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -3520,8 +3595,82 @@ export class HeatPane {
     return held.list;
   }
 
+  /** `STEP_BACK` while position circles are lit under the bubbles, the absorption squares and the liquidations, else 1: those circles answer the pointer before them. */
+  #back = 1;
+  /** How strongly those three were last drawn: `#back`, or less while a bar of Flow history has its own lit over them (`#link`). */
+  #dim = 1;
+  #bubbleMax = 0;
+  #diamondMax = 0;
+  /**
+   * The bar of Flow history pointed at or clicked there (panes/flow-link.ts): its orders, or its liquidations, are drawn again in the pointer's layer
+   * at full strength, and the map's own step back behind them.
+   */
+  readonly #link = new FlowLink({
+    read: async (from, to, minUsd, whole) => { if (whole) return readWhole((a, b) => this.hub.printsIn(a, b, minUsd), from, to, minUsd); const a = await this.hub.printsIn(from, to, minUsd); return { prints: a.prints, whole: a.floor <= minUsd }; },
+    floor: () => scaledUsd(this.store.state.tradeBubbles.minUsd), coin: () => currentCoin().coin,
+    redraw: () => { this.invalidate(); }, again: ms => { if (ms === undefined) { this.invalidateHover(); return; } clearTimeout(this.#linkTimer); this.#linkTimer = setTimeout(() => { this.invalidateHover(); }, ms); },
+    told: (pick, lit) => { this.onFlowLit?.(pick, lit); },
+    still: () => this.#stillMotion?.matches === true, now: () => performance.now(), clock: () => Date.now(),
+  });
+  #linkTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly #stillMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+  #paintLink(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
+    const v = this.view, p = this.#palette, s = state.tradeBubbles, l = state.liquidations, shown = instrumentShown(state), until = replaying() ? pageNow() : Infinity, bar = this.flowPick?.() ?? null;
+    const of = (pick: FlowPick): boolean => pick.kind === 'liquidations';
+    this.#link.find({
+      pick: bar && bar.to <= until ? bar : null, // a replay moved back past the bar: the pane lets go of it at its own drawing, after this one
+      drawn: pick => of(pick) ? this.#diamonds : this.#bubbles,
+      held: pick => of(pick) ? this.hub.liquidations.items : this.hub.prints.items,
+      allows: (_, item) => shown(item.id) && !(isPrint(item) ? bubbleHidden(item, s) : liquidationHidden(item, l)),
+      rule: pick => `${of(pick) ? `${scaledUsd(l.minUsd)}|${l.side}` : `${scaledUsd(s.minUsd)}|${s.side}`}|${shownKey(state)}`,
+      place: (_, item, largest) => {
+        const x = v.xOf(item.t, pw), y = v.yOf(item.price, ph);
+        if (x < 0 || x > pw || y < 0 || y > ph || item.t >= until) return null;
+        return { x, y, r: isPrint(item) ? bubbleRadius(item.usd, Math.max(this.#bubbleMax, largest)) * s.scale : diamondRadius(item.usd, Math.max(this.#diamondMax, largest)) * l.scale };
+      },
+      hidden: pick => {
+        if (of(pick)) return !l.on ? 'off' : (pick.side !== null && l.side !== 'both' && (l.side === 'short' ? 'buy' : 'sell') !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;
+        return !state.show.bubbles ? 'off' : pick.max <= scaledUsd(s.minUsd) || (pick.side !== null && s.side !== 'both' && s.side !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;
+      },
+    });
+    const k = this.#link.back;
+    if (k <= 0 || !this.#link.marks.length) return;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
+    paintLinked(ctx, this.#link.marks, k, p, m => {
+      const size = m.liq ? Math.min(14, Math.round(m.r * 0.85)) : Math.min(18, Math.max(10, Math.round(m.r * 0.9)));
+      if (m.liq ? m.r >= 10 : s.marks && m.r >= 7) drawVenueMark(ctx, (m.print ?? m.liq!).id, m.x, !m.liq && s.labels && m.r >= 16 ? m.y - size * 0.45 : m.y, size);
+      if (!m.print || !s.labels || (s.marks && m.r < 16)) return;
+      const label = amount(inUnits(m.print.usd, m.print.price)), font = Math.min(12, Math.max(9, m.r * 0.5));
+      ctx.font = `600 ${font}px ui-sans-serif, system-ui, sans-serif`;
+      if (ctx.measureText(label).width > 2 * m.r - 4) return;
+      const y = s.marks ? m.y + size * 0.55 + font * 0.2 : m.y;
+      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = p.dark ? 'rgba(0,0,0,0.65)' : 'rgba(255,255,255,0.85)'; ctx.fillStyle = p.text;
+      ctx.strokeText(label, m.x, y); ctx.fillText(label, m.x, y); ctx.restore();
+    });
+    ctx.restore();
+  }
+
+  /**
+   * The bar read in Market orders while a lane of it is pointed at, shaded across the map, so a bar of the pane is found on the candles. One clicked
+   * stays, with its edges drawn as the pane draws them. The pointer's layer: moving along a lane never draws the map again.
+   */
+  #paintPaneBar(ctx: CanvasRenderingContext2D, ph: number): void {
+    const bar = this.paneBar?.() ?? null, p = this.#palette;
+    if (!bar) return;
+    const x0 = Math.max(0, this.view.xOf(bar.from, this.plotW)), x1 = Math.min(this.plotW, this.view.xOf(bar.to, this.plotW));
+    if (x1 <= 0 || x0 >= this.plotW) return;
+    ctx.save();
+    ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.1 : 0.07; ctx.fillRect(x0, 0, Math.max(1, x1 - x0), ph);
+    if (bar.held) { ctx.globalAlpha = 0.45; for (const t of [bar.from, bar.to]) { const x = Math.round(this.view.xOf(t, this.plotW)); if (x >= 0 && x <= this.plotW) ctx.fillRect(t === bar.from ? x : x - 1, 0, 1, ph); } }
+    ctx.restore();
+  }
+
   #paintBubbles(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     this.#bubbles = [];
+    this.#back = this.circlesLit?.() === true ? STEP_BACK : 1; // the dots are drawn first: they know by now
+    const back = this.#dim = Math.min(this.#back, 1 - (1 - STEP_BACK) * this.#link.back);
+    this.#bubbleMax = 0;
     if (!state.show.bubbles) return;
     const v = this.view, p = this.#palette, fade = 1 - 0.85 * this.#lodFrame.barAlpha;
     if (fade <= 0.02) return;
@@ -3532,14 +3681,14 @@ export class HeatPane {
     if (!visible.length) return;
     const whale = scaledUsd(state.sounds.tiers[2]?.usd ?? 400_000);
     ctx.save();
-    const ordered = [...visible].sort((a, b) => a.usd - b.usd), largest = ordered[ordered.length - 1]!.usd;
+    const ordered = [...visible].sort((a, b) => a.usd - b.usd), largest = this.#bubbleMax = ordered[ordered.length - 1]!.usd;
     for (const print of ordered) {
       const x = v.xOf(print.t, pw), y = v.yOf(print.price, ph), r = bubbleRadius(print.usd, largest) * s.scale;
       if (x < -r || x > pw + r) continue;
       this.#bubbles.push({ x, y, r, print });
     }
-    const focus = this.#bubbleFocus(state, pw, ph), venueOf = (print: Print): string => print.id.slice(0, print.id.indexOf(':'));
-    const dim = (print: Print): number => focus !== null && venueOf(print) !== focus ? 0.2 : 1;
+    const focus = back < 1 ? null : this.#bubbleFocus(state, pw, ph), venueOf = (print: Print): string => print.id.slice(0, print.id.indexOf(':'));
+    const dim = (print: Print): number => back < 1 ? back : focus !== null && venueOf(print) !== focus ? 0.2 : 1;
     for (const { x, y, r, print } of this.#bubbles) {
       const color = print.side === 'buy' ? p.bid : p.ask, k = dim(print);
       ctx.globalAlpha = s.opacity * fade * k; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
@@ -3554,8 +3703,8 @@ export class HeatPane {
     const MARK_MIN_R = 7, BOTH_MIN_R = 16, markSize = (r: number): number => Math.min(18, Math.max(10, Math.round(r * 0.9)));
     if (s.marks) for (const b of this.#bubbles) {
       if (b.r < MARK_MIN_R) continue;
-      const size = markSize(b.r);
-      ctx.globalAlpha = fade * (dim(b.print) < 1 ? 0.35 : 1);
+      const size = markSize(b.r), k = dim(b.print);
+      ctx.globalAlpha = fade * (back < 1 ? back : k < 1 ? 0.35 : 1);
       drawVenueMark(ctx, b.print.id, b.x, s.labels && b.r >= BOTH_MIN_R ? b.y - size * 0.45 : b.y, size);
     }
     // The size written in each bubble that can hold it, the largest first; one that would run into another's is left to the hover box.
@@ -3590,9 +3739,10 @@ export class HeatPane {
     const volume = this.#volumeAnalysis(state), hot = (i: number) => state.highlight.on && volume.found.flag[i] === 1;
     // A contrasting halo/outline keeps candles legible over both pink and green heat; it fades out over the dimmed footprint view.
     const halo = p.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.7)', outline = 1 - 0.85 * narrowing;
-    // While the trade dust shows, a candle is its outline and a thin wick: a filled body (and its halo) would hide the orders inside it. Outline
-    // candles are outlines always; OHLC bars and the line are drawn their own way (chart-type.ts).
-    const type = this.#drawnType(state), hollow = type === 'outline' || (this.#dustOn(state) && !this.#dustFailed);
+    // While the trade dust or the +PnL positions show, a candle is its outline and a thin wick: a filled body (and its halo) would hide the
+    // orders or the positions' dots inside it (Karl, 2026-12-10, for the positions). Outline candles are outlines always; OHLC bars and the line
+    // are drawn their own way (chart-type.ts).
+    const type = this.#drawnType(state), hollow = type === 'outline' || (this.#dustOn(state) && !this.#dustFailed) || this.positionsDrawn?.() === true;
     // Narrower than CANDLE_LINE_PX a candle is a few overlapping marks per pixel (a 45-day view of hourly ones drew 1,100 of them, six to
     // eight drawing calls and a blurred ring each, on every pointer move: 14 frames a second, 2026-10-30): the candles drawn are then longer
     // ones made of them (`drawnTf`, `zoomedRows`; a user, 2026-11-11: "need to be able to see candles on higher zoom outs"), a few drawing
@@ -5888,9 +6038,11 @@ export class HeatPane {
     stripped = ownY && here ? this.#stripAt(x, y, ph, pw) : -1;
     // A script's mark is a small target someone aimed at: it answers before what is drawn under it.
     const marked = ownY && here && stripped < 0 ? this.scriptMarkAt(x, y, touch) : null;
-    const absorbed = ownY && here && stripped < 0 && !marked ? this.#absorptionAt(x, y) : null;
-    const forced = ownY && here && stripped < 0 && !absorbed ? this.#diamondAt(x, y) : null;
-    const bubble = ownY && here && stripped < 0 && !absorbed && !forced ? this.#bubbleAt(x, y) : null, hit = bubble && this.#dotOver(bubble.r, x, y, pw, ph, touch) ? null : bubble;
+    const linked = ownY && here && stripped < 0 && !marked ? this.#link.at(x, y) : null; // a mark lit for a bar of Flow history answers first
+    const litHere = ownY && here && !linked && this.#litAt(x, y, pw, ph, touch); // a lit circle answers before the squares, diamonds and bubbles that step back for it
+    const absorbed = ownY && here && stripped < 0 && !marked && !linked && !litHere ? this.#absorptionAt(x, y) : null;
+    const forced = linked ? (linked.liq ? { r: linked.r, liq: linked.liq, y: linked.y } : null) : ownY && here && stripped < 0 && !absorbed && !litHere ? this.#diamondAt(x, y) : null;
+    const bubble = ownY && here && stripped < 0 && !absorbed && !forced ? this.#bubbleAt(x, y) : null, hit = linked?.print ? { r: linked.r, print: linked.print } : bubble && this.#dotOver(bubble.r, x, y, pw, ph, touch) ? null : bubble;
     if (stripped < 0) this.#orders.rest();
     // A position's dot comes ahead of everything spread over the map (the heat, the TPO, the profiles, the bands), and gives way to what is drawn over
     // it: a script's mark, a liquidation, an absorption mark, a trade's bubble smaller than it, a footprint row.
@@ -6101,19 +6253,19 @@ export class HeatPane {
     const { shown } = layout, dx = (layout.t0 - v.t0) / pixelMs;
     if (shown.length) {
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
-      const edge = p.dark ? '#f2f2f2' : '#14171c', largest = shown[0]!.usd;
+      const edge = p.dark ? '#f2f2f2' : '#14171c', largest = shown[0]!.usd, back = this.#dim;
       ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       for (let i = shown.length - 1; i >= 0; i--) {   // the largest last, on top
         const icon = shown[i]!, x = icon.x + dx, passiveBuyers = icon.side === 'sell', color = passiveBuyers ? p.bid : p.ask;
         const size = markSize(icon.usd, largest), iy = icon.y + (passiveBuyers ? OFFSET : -OFFSET);
-        ctx.globalAlpha = 0.9; ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.setLineDash([2, 2]);
+        ctx.globalAlpha = 0.9 * back; ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.setLineDash([2, 2]);
         ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, icon.y); ctx.lineTo(Math.round(x) + 0.5, iy + (passiveBuyers ? -size / 2 : size / 2)); ctx.stroke(); ctx.setLineDash([]);
-        ctx.globalAlpha = 1; ctx.fillStyle = color; ctx.fillRect(x - 2, icon.y - 2, 4, 4);
+        ctx.globalAlpha = back; ctx.fillStyle = color; ctx.fillRect(x - 2, icon.y - 2, 4, 4);
         ctx.fillRect(x - size / 2, iy - size / 2, size, size);
         ctx.strokeStyle = edge; ctx.strokeRect(Math.round(x - size / 2) + 0.5, Math.round(iy - size / 2) + 0.5, Math.round(size) - 1, Math.round(size) - 1);
         this.#absorptionIcons.push({ x, y: iy, s: size, marks: icon.marks, usd: icon.usd });
       }
-      if (s.volume) {
+      if (s.volume && back === 1) {
         // The volumes after every square, the largest first: one that would cover a square or a label already written is left out (the
         // hover box has it), and one that would run off the chart goes on the square's left.
         const taken = this.#absorptionIcons.map(i => ({ x0: i.x - i.s / 2, y0: i.y - i.s / 2, x1: i.x + i.s / 2, y1: i.y + i.s / 2 }));
@@ -6158,24 +6310,24 @@ export class HeatPane {
    * have their size beside them.
    */
   #paintLiquidations(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
-    this.#diamonds = [];
+    this.#diamonds = []; this.#diamondMax = 0;
     const s = state.liquidations; if (!s.on) return;
     const v = this.view, p = this.#palette, shown = instrumentShown(state);
     const hidden = (l: Liquidation): boolean => liquidationHidden(l, s) || !shown(l.id);
     const visible = this.#printsInView(this.#liquidationsHeld, this.hub.liquidations, `${scaledUsd(s.minUsd)}|${s.side}|${shownKey(state)}`, pw, Math.max(30, Math.min(300, Math.round(pw / 10))), hidden);
     if (!visible.length) return;
-    const ordered = [...visible].sort((a, b) => a.usd - b.usd), largest = ordered[ordered.length - 1]!.usd, edge = p.dark ? '#ffffff' : '#14171c';
+    const ordered = [...visible].sort((a, b) => a.usd - b.usd), largest = this.#diamondMax = ordered[ordered.length - 1]!.usd, edge = p.dark ? '#ffffff' : '#14171c', back = this.#dim;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     for (const l of ordered) {
       const x = v.xOf(l.t, pw), y = v.yOf(l.price, ph), r = diamondRadius(l.usd, largest) * s.scale;
       if (x < -r || x > pw + r) continue;
       ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
-      ctx.globalAlpha = 0.8; ctx.fillStyle = l.side === 'long' ? p.ask : p.bid; ctx.fill();
-      ctx.globalAlpha = 1; ctx.lineWidth = r >= 8 ? 1.6 : 1.2; ctx.strokeStyle = edge; ctx.stroke();
+      ctx.globalAlpha = 0.8 * back; ctx.fillStyle = l.side === 'long' ? p.ask : p.bid; ctx.fill();
+      ctx.globalAlpha = back; ctx.lineWidth = r >= 8 ? 1.6 : 1.2; ctx.strokeStyle = edge; ctx.stroke();
       if (r >= 10) drawVenueMark(ctx, l.id, x, y, Math.min(14, Math.round(r * 0.85)));
       this.#diamonds.push({ x, y, r, liq: l });
     }
-    if (s.labels) {
+    if (s.labels && back === 1) {
       // The size beside the larger diamonds, the largest first; one that would run into a diamond or a label already written is left to the box.
       const taken = this.#diamonds.map(d => ({ x0: d.x - d.r, y0: d.y - d.r, x1: d.x + d.r, y1: d.y + d.r }));
       ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
@@ -6219,7 +6371,10 @@ export class HeatPane {
   }
 
   /** Whether a position's dot answers the pointer ahead of a trade's bubble of radius `r` there: bubbles are drawn over the dots and let them show through. */
-  #dotOver(r: number, x: number, y: number, pw: number, ph: number, touch: boolean): boolean { const dot = this.positionsDot?.(x, y, pw, ph, touch) ?? null; return dot !== null && dot <= r; }
+  #dotOver(r: number, x: number, y: number, pw: number, ph: number, touch: boolean): boolean { const dot = this.positionsDot?.(x, y, pw, ph, touch) ?? null; return dot !== null && (dot <= r || this.#back < 1); }
+
+  /** Whether a position's circle is under the pointer while circles are lit: it answers before whatever was drawn over it, faded. */
+  #litAt(x: number, y: number, pw: number, ph: number, touch: boolean): boolean { return this.#back < 1 && (this.positionsDot?.(x, y, pw, ph, touch) ?? null) !== null; }
 
   /** The drawn bubble nearest the pointer, if the pointer is on it (a few pixels of slack for the small ones). */
   #bubbleAt(x: number, y: number): { r: number; print: Print } | null {

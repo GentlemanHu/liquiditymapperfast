@@ -103,8 +103,11 @@ export function gapLabel(measure: (text: string) => number, text: string, room: 
   return room >= 16 && measure(text) + 16 <= height ? { lines: [text], upright: false } : null;
 }
 
-/** Draw the gaps: a dashed line at each end and the words in the middle of what shows of it (`takes`: the take profits are drawn beside). */
-export function paintGaps(ctx: CanvasRenderingContext2D, gaps: readonly LiqGap[], o: { xOf: (time: number) => number; pw: number; ph: number; mid: number; muted: string; bg: string; takes?: boolean }): void {
+/**
+ * Draw the gaps: a dashed line at each end and the words in the middle of what shows of it (`takes`: the take profits are drawn beside). `text`:
+ * another pane's words for a gap (the Long/Short pane's Net exposure by PnL), drawn the same way.
+ */
+export function paintGaps(ctx: CanvasRenderingContext2D, gaps: readonly LiqGap[], o: { xOf: (time: number) => number; pw: number; ph: number; mid: number; muted: string; bg: string; takes?: boolean; text?: (gap: LiqGap) => string }): void {
   const { pw, ph, mid } = o;
   for (const gap of gaps) {
     const a = o.xOf(gap.from), b = o.xOf(gap.to), x0 = Math.max(0, a), x1 = Math.min(pw, b);
@@ -113,7 +116,7 @@ export function paintGaps(ctx: CanvasRenderingContext2D, gaps: readonly LiqGap[]
     ctx.strokeStyle = o.muted; ctx.globalAlpha = 0.6; ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.beginPath();
     for (const x of [a, b]) if (x >= 0 && x <= pw) { const at = Math.round(x) + 0.5; ctx.moveTo(at, 0); ctx.lineTo(at, ph); }
     ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    const measure = (text: string): number => ctx.measureText(text).width, label = gapLabel(measure, gapMark(gap, o.takes), x1 - x0, ph);
+    const measure = (text: string): number => ctx.measureText(text).width, label = gapLabel(measure, o.text ? o.text(gap) : gapMark(gap, o.takes), x1 - x0, ph);
     if (label) {
       const w = Math.max(...label.lines.map(measure)) + 8, h = label.lines.length * 14 + 4;
       ctx.translate(Math.round((x0 + x1) / 2), mid);

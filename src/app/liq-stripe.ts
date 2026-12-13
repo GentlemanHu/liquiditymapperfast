@@ -7,8 +7,8 @@
 import type { LaneShading } from './liq-math.ts';
 import { laneRows, lanesHeat, paintLiqStripe, stripeLanes, type Lane, type LaneHeat, type LaneRows, type LiqLevelsSource, type LiqSet } from './liq-levels.ts';
 import { splitLanes, type StripePlan } from './liq-split.ts';
-import { groupTitle, narrowView, viewKey, type LiqPair, type LiqView } from './liq-view.ts';
-import { groupNoteParts, liqNote, liqWhy, ofGroup } from './liq-words.ts';
+import { curveOf, groupName, groupTitle, narrowView, viewKey, type LiqPair, type LiqView } from './liq-view.ts';
+import { groupNoteParts, liqNote, liqWhy, ofGroup, shortKindName } from './liq-words.ts';
 import { fitText } from './text-fit.ts';
 import { PLATE_H } from './map-top.ts';
 import { t } from './i18n.ts';
@@ -21,9 +21,10 @@ export const noStripeHeld = (): StripeHeld => ({ lanes: [], takes: null });
 export interface StripeColors { candleUp: string; candleDown: string; text: string; muted: string; bg: string }
 /**
  * A caption over a lane: its words (none for a lane that only says it is out of date: the one lane of no split, which the column's button names),
- * whether its sample is dashed (take profits), and whether what the lane draws is out of date (older than `OLD_MS`: a line under the words).
+ * the two parts of it where lanes of many groups stand side by side (`laneNames`: whose, and the kind's short name), whether its sample is dashed
+ * (take profits), and whether what the lane draws is out of date (older than `OLD_MS`: a line under the words).
  */
-export interface LaneCaption { lane: Lane; words: string; dashed: boolean; old: boolean }
+export interface LaneCaption { lane: Lane; words: string; group: string; kind: string; dashed: boolean; old: boolean }
 /**
  * What the stripe painted this frame: the lanes of levels, left to right, each with the set it was painted from (the source itself, or a view's
  * own), the rows drawn and the group its reading names; the take profits' lane; and the captions.
@@ -96,10 +97,10 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
   // Every lane painted says what it holds (`stripePlan`); one with nothing painted has no caption (the note under the legend says why), but
   // among three or more, where its neighbours' order would no longer say whose each is. Without a split the column's button names the levels'
   // lane, which says only that it is out of date where it is (Karl, 2026-11-24: the message belongs on the lanes, not only in the heading).
-  const captions: LaneCaption[] = [...(painted.takes ? [{ lane: painted.takes.lane, words: plan.takes ?? t('Take profits'), dashed: true, old: src.takesOutOfDate() }] : [])];
-  plan.lanes.forEach(({ caption }, i) => {
+  const captions: LaneCaption[] = [...(painted.takes ? [{ lane: painted.takes.lane, words: plan.takes ?? t('Take profits'), group: plan.takesWhose ?? '', kind: t('TP'), dashed: true, old: src.takesOutOfDate() }] : [])];
+  plan.lanes.forEach(({ view, caption }, i) => {
     const lane = at.lanes[i], old = !!drawn[i] && sets[i]!.outOfDate();
-    if (lane && (drawn[i] ? caption || old : caption && sets.length > 2)) captions.push({ lane, words: caption, dashed: false, old });
+    if (lane && (drawn[i] ? caption || old : caption && sets.length > 2)) captions.push({ lane, words: caption, group: view ? groupName(view.group) : '', kind: view ? shortKindName(curveOf(view)) : '', dashed: false, old });
   });
   if (captions.length) painted.captions = captions;
   return painted;

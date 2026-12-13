@@ -1,7 +1,8 @@
 import { el } from '../dom.ts';
 import { t, tn } from '../i18n.ts';
 import { clock, clockSeconds, usd as fmtUsd } from '../format.ts';
-import { instrumentShown, mapVenues } from '../cvd/ids.ts';
+import { instrumentShown, tradeShown, tradeShownKey } from '../cvd/ids.ts';
+import { emptyScopeMessage } from '../scope.ts';
 import { setText } from './lower-panes.ts';
 import { scaledUsd, unscaledUsd } from '../coin.ts';
 import { SIZE_MAX_USD } from '../sizes.ts';
@@ -29,7 +30,7 @@ import { liqSoundRows } from '../sound/panel.ts';
 import { readSounds } from '../sound/rules.ts';
 import type { Sounds } from '../sound/sounds.ts';
 import type { Print } from '../prints.ts';
-import type { Store } from '../store.ts';
+import type { AppState, Store } from '../store.ts';
 
 /** The venues' order in a block's bar (the most traded first), then any other by when it is met: a venue keeps its place from block to block. */
 const VENUE_ORDER = ['binance', 'bybit', 'okx', 'hyperliquid', 'bitget', 'coinbase', 'deribit', 'kraken', 'bitstamp', 'gateio', 'mexc', 'kucoin', 'htx', 'bitfinex', 'bitmex', 'cryptocom', 'dydx', 'aster'];
@@ -351,14 +352,16 @@ export class TradesView {
   #whale(): number { return scaledUsd(this.store.state.sounds.tiers.find(x => x.id === 'whale')?.usd ?? 400_000); }
   /** The newest exchange time the tally read (the clock while there is none). */
   #now(): number { const n = this.#tally.newestT; return Number.isFinite(n) && n > 0 ? Math.max(n, Date.now() - 5_000) : Date.now(); }
-  /** What the tally counts, as a key: the size, the side, the venues the map shows. */
+  /** What the tally counts, as a key: the size, the side, the markets let in (`tradeShown`). */
   #filterKeyNow(): string {
-    const s = this.store.state, venues = mapVenues(s);
-    return `${s.trades.minUsd}|${s.trades.side}|${venues ? [...venues].sort().join(',') : '*'}|${[...s.disabledVenues].sort().join(',')}`;
+    const s = this.store.state;
+    return `${s.trades.minUsd}|${s.trades.side}|${tradeShownKey(this.#counted())}`;
   }
-  /** The markets counted: every market the page knows or the tape met, whose venue the map shows (the lists' rule, whatever the Spot / Perp filter). */
+  /** The page's state as the Tape counts by it: its Spot / Perp filter, or both kinds where it shows liquidations alone (only perpetuals have them). */
+  #counted(): AppState { const s = this.store.state; return s.trades.mode === 'liquidations' && s.scope !== 'all' ? { ...s, scope: 'all' } : s; }
+  /** The markets counted: every market the page knows or the tape met, whose venue the map shows, inside the Spot / Perp filter (`tradeShown`). */
   #markets(ring: TapeRing | null): string[] {
-    const shown = instrumentShown(this.store.state), ids = new Set<string>();
+    const shown = tradeShown(this.#counted()), ids = new Set<string>();
     for (const m of this.store.state.markets) { const id = m.instrumentId ?? m.id; if (id) ids.add(id); }
     if (ring) for (const id of ring.ids) ids.add(id);
     return [...ids].filter(shown);
@@ -370,7 +373,7 @@ export class TradesView {
     // A backlog larger than a read-back step (the view hidden a while) is read back in steps too, not in one call.
     if (restart || this.#tally.ring !== ring || key !== this.#filterKey || this.#tally.behind > FILL_STEP) {
       this.#filterKey = key; this.#ringGroupsFor = null;
-      this.#tally.reset(ring, { minUsd: s.minUsd === 0 ? 0 : scaledUsd(s.minUsd), side: s.side, shown: instrumentShown(this.store.state) });
+      this.#tally.reset(ring, { minUsd: s.minUsd === 0 ? 0 : scaledUsd(s.minUsd), side: s.side, shown: tradeShown(this.#counted()) });
       // A held list stays held over the start-over, counting what comes from now.
       if (this.blocks.held) this.#tally.hold();
       this.#fill();
@@ -408,7 +411,9 @@ export class TradesView {
     });
     const empty = s.markets.length > 0 && !hasReporting ? t('No enabled venues report liquidations') : '';
     this.orders.emptyText = empty;
-    this.blocks.emptyText = empty;
+    // A list of orders the Spot / Perp filter leaves empty says so.
+    this.orders.scopeText = emptyScopeMessage(s) ?? '';
+    this.blocks.emptyText = tr.mode === 'liquidations' ? empty : this.orders.scopeText;
   }
   /** Ensure the last 24 h of recorded liquidations are loaded whenever a liquidation view or pinned strip is active. */
   #askLiquidations(): void {
@@ -567,7 +572,7 @@ export class TradesView {
     if (!raw || !rec || floor < rec.minUsd) { this.orders.history = []; this.orders.historyNote = ''; this.orders.invalidate(); return; }
     const book = new TnsBook(raw.seam);
     book.prefill(raw.prints, rec.from, rec.holes, raw.minHole);
-    this.orders.history = book.rows({ minUsd: floor, side: s.side, merge: s.group, shown: instrumentShown(this.store.state) }).filter(l => l.k === 'gap' || l.t < raw.seam);
+    this.orders.history = book.rows({ minUsd: floor, side: s.side, merge: s.group, shown: tradeShown(this.#counted()) }).filter(l => l.k === 'gap' || l.t < raw.seam);
     this.orders.historyNote = t('Recorded orders from ${usd} before {time}, when this page began listening', { usd: fmtUsd(rec.minUsd), time: clockSeconds(raw.seam) });
     this.orders.invalidate();
   }
@@ -585,12 +590,15 @@ export class TradesView {
   }
   #syncStatus(): void {
     const unit = this.#unitNow(), s = this.store.state.trades, liqMode = s.mode === 'liquidations';
-    if (unit === 0) { setText(this.#status, this.orders.since); return; }
+    // With the Spot or Perp filter on, the status names the kind first (a phone's filter is in Settings, out of sight).
+    const scope = this.#counted().scope, kind = scope === 'all' ? '' : scope === 'spot' ? t('Spot') : t('Perp');
+    const say = (text: string): void => { setText(this.#status, [kind, text].filter(Boolean).join(' · ')); };
+    if (unit === 0) { say(this.orders.since); return; }
     // Held, the count is on the list's key (which brings it back), as Each order's; the status keeps the scale.
     this.blocks.showHeld(this.blocks.held && !liqMode ? this.#tally.newSinceHold : 0);
     const full = fmtUsd(scaledUsd(liqMode ? liqBlockFullScale(unit) : fullScale(unit)));
     // The bar's width from the last layout (the resize observer's), not measured here: this runs every second, and a measure forces a layout.
-    setText(this.#status, this.#barW < 320 ? `√ $${full}` : t('√ size, full ${usd}', { usd: full }));
+    say(this.#barW < 320 ? `√ $${full}` : t('√ size, full ${usd}', { usd: full }));
     const tip = t('Each bar\'s length is the square root of its dollars, full at ${usd} a side: a side ten times larger draws about three times longer. The pieces in a bar are the exchanges\' shares of that side.', { usd: full });
     if (this.#status.dataset.tip !== tip) this.#status.dataset.tip = tip;
   }
@@ -724,7 +732,7 @@ export class TradesView {
       }
       return;
     }
-    const ring = this.ring(), shown = instrumentShown(this.store.state), cov = this.#tally.coveredFrom();
+    const ring = this.ring(), shown = tradeShown(this.#counted()), cov = this.#tally.coveredFrom();
     // The block's own filter: its side and its smallest order (the notes and the largest orders describe what the block counts).
     const side = reader.side, floor = reader.minUsd;
     const passes = (usd: number): boolean => !((side === 'buy' && usd < 0) || (side === 'sell' && usd > 0) || (floor > 0 && Math.abs(usd) < floor));

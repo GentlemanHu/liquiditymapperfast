@@ -14,12 +14,12 @@
  *   past half its margin: following the market costs one image a frame, a zoom draws it again.
  *
  * A block chosen in the pane (hovered or pinned) lights its own dots over the rest, dimmed, with its time faintly across the plot; a row of the
- * pane's table under the pointer lights that side's (`LitSpan`). The lit dots are a picture of their own, drawn once per block, side and picture.
+ * pane's table under the pointer lights that side's, and a lane of Market orders its group's (`LitSpan`). The lit dots are a picture of their own, drawn once per block, side and picture.
  */
 import type { Bounds } from '../view.ts';
 import type { Palette } from '../theme.ts';
 import type { PositionsDots } from './format.ts';
-import { MERGE_ABOVE, placeDots, placePicked, type Placed, type PlotMap, type PositionsGroup } from './model.ts';
+import { MERGE_ABOVE, placeDots, placePicked, type Placed, type PlotMap, type CircleGroup } from './model.ts';
 import { Splat, depthOf, type DotLook, type Rect, type Rgb } from './splat.ts';
 import { GlDots } from './gl-dots.ts';
 
@@ -48,8 +48,12 @@ const SMALL_BELOW = 4.2;
 const LARGE_FROM = 9;
 const classOf = (r: number): number => r < SMALL_BELOW ? 0 : r >= LARGE_FROM ? 2 : 1;
 
-/** What the pane lights on the map: the dots opened within [from, to) (a block; from -Infinity to Infinity for every one), of one side where `side` says which. */
-export interface LitSpan { from: number; to: number; side?: 1 | -1 }
+/**
+ * What the pane lights on the map: the dots opened within [from, to) (a block; from -Infinity to Infinity for every one), of one side where `side` says which.
+ * `lo`/`hi`: the values (USD) of the dots lit, [lo, hi): a row of the pane's Sizes view lights its size. `group`: a lane of Market orders lights that
+ * group's dots whichever the map draws at rest, whose own go meanwhile: dimmed under another group's they would read as part of it.
+ */
+export interface LitSpan { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; group?: CircleGroup }
 /**
  * What the Range panel lights on the map (range-card.ts): the dots of `items`, the largest first, or else those `only` names (of every group: the panel compares them all), over a veil that
  * quiets all else the map draws (`spot`). `key` names the set (the lit picture is drawn once for each), `back` how far the light has gone back
@@ -116,6 +120,8 @@ function extentOf(d: Placed, ratio: number, origin: number, w: number, h: number
 export class PositionsLayer {
   #picture: Picture | null = null;
   #lit: Lit | null = null;
+  /** Whether the last drawing lit any dot: what stands over them steps back only then (HeatPane `circlesLit`). */
+  lit = false;
   #splat = new Splat();
   #gl: GlDots | null = null;
   /** Where the last picture was drawn (a probe), and a switch to draw in script alone (for a probe of the fallback). */
@@ -148,7 +154,7 @@ export class PositionsLayer {
    * heatmap, the picture placed again where the scales are unchanged (else drawn anew), then, for a lit block (`active`: its time span), its dots
    * over the rest, dimmed.
    */
-  paint(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; group: PositionsGroup; version: string | number; active: LitSpan | null }): void {
+  paint(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; group: CircleGroup; version: string | number; active: LitSpan | null }): void {
     const { view: v, pw, ph, palette: p, dpr } = o;
     if (!(v.t1 > v.t0) || !(v.p1 > v.p0) || pw < 2 || ph < 2) return;
     const msPerPx = (v.t1 - v.t0) / pw, pricePerPx = (v.p1 - v.p0) / ph;
@@ -174,13 +180,15 @@ export class PositionsLayer {
       ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.04 : 0.035; ctx.fillRect(x0, 0, x1 - x0, ph);
       ctx.globalAlpha = p.dark ? 0.16 : 0.13; ctx.fillRect(Math.round(x0), 0, 1, ph); ctx.fillRect(Math.round(x1), 0, 1, ph);
     }
-    ctx.globalAlpha = active ? DIMMED : 1;
+    ctx.globalAlpha = !active ? 1 : active.group === undefined ? DIMMED : 0;
     // Placed on whole device pixels, so a picture moved by a fraction of one is not resampled soft.
     const ox = Math.round((dx - MARGIN) * dpr) / dpr, oy = Math.round((dy - MARGIN) * dpr) / dpr, k = pic.ratio;
-    ctx.drawImage(pic.canvas, ox, oy, pic.w / k, pic.h / k);
+    if (ctx.globalAlpha > 0) ctx.drawImage(pic.canvas, ox, oy, pic.w / k, pic.h / k);
     ctx.globalAlpha = 1;
+    this.lit = false;
     if (active) {
       const lit = this.#litFor(o, pic, active);
+      this.lit = lit.at !== null;
       if (lit.at) ctx.drawImage(lit.canvas, ox + lit.at.x / k, oy + lit.at.y / k, lit.at.w / k, lit.at.h / k);
     }
     ctx.restore();
@@ -258,7 +266,7 @@ export class PositionsLayer {
    * else in script, the dots placed again with its merging (so a card that cannot draw this picture never hands the script every dot).
    * `area`: the part of the picture drawn (null: the dots' own extent). Returns where it drew, and the part.
    */
-  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[] }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
+  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: CircleGroup; palette: Palette; lit: boolean; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[] }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
     const looks = looksOf(o.palette, o.lit), span = { ...(o.from !== undefined ? { from: o.from } : {}), ...(o.to !== undefined ? { to: o.to } : {}), ...(o.side !== undefined ? { side: o.side } : {}), ...(o.only ? { only: o.only } : {}) };
     const card = !this.scriptOnly && (this.#gl ??= new GlDots()).usable(), early = !this.scriptOnly && !card && this.#gl?.building === true;
     if (card) {
@@ -282,7 +290,7 @@ export class PositionsLayer {
     return this.#image;
   }
 
-  #render(o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; group: PositionsGroup }, key: string, msPerPx: number, pricePerPx: number): Picture {
+  #render(o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; group: CircleGroup }, key: string, msPerPx: number, pricePerPx: number): Picture {
     const started = now();
     const { view: v, pw, ph, palette: p, dpr } = o;
     const canvas = this.#picture?.canvas ?? document.createElement('canvas');
@@ -315,12 +323,14 @@ export class PositionsLayer {
   }
 
   /** The lit block's dots, in the picture's frame (placed with it): drawn once per block and picture, kept while both hold. */
-  #litFor(o: { palette: Palette; sets: readonly PositionsDots[]; group: PositionsGroup }, pic: Picture, active: LitSpan): Lit {
-    const key = `${pic.serial}|${active.from}|${active.to}|${active.side ?? 0}`;
+  #litFor(o: { palette: Palette; sets: readonly PositionsDots[]; group: CircleGroup }, pic: Picture, active: LitSpan): Lit {
+    const key = `${pic.serial}|${active.from}|${active.to}|${active.side ?? 0}|${active.lo ?? ''}|${active.hi ?? ''}|${active.group ?? ''}`;
     if (this.#lit?.key === key) return this.#lit;
     const started = now();
     const canvas = this.#lit?.canvas ?? document.createElement('canvas');
-    const { at } = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: o.group, palette: o.palette, lit: true, ...active }, pic.plot, pic.ratio, pic.w, pic.h, null);
+    const lo = active.lo ?? 0, hi = active.hi ?? Infinity, sized = active.lo !== undefined || active.hi !== undefined;
+    const { at } = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: active.group ?? o.group, palette: o.palette, lit: true, from: active.from, to: active.to,
+      ...(active.side !== undefined ? { side: active.side } : {}), ...(sized ? { only: (d: PositionsDots, i: number) => d.usd[i]! >= lo && d.usd[i]! < hi } : {}) }, pic.plot, pic.ratio, pic.w, pic.h, null);
     this.#lit = { canvas, key, at };
     this.litRenders++;
     this.lastLitMs = now() - started;

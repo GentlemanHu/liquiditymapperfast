@@ -7,14 +7,16 @@ import { t } from '../i18n.ts';
 import { paletteOf, type Palette } from '../theme.ts';
 import type { Bounds } from '../view.ts';
 import type { Box } from '../placement.ts';
-import { blockBars, dotsFrom, unlabelledShare, type BlockBar } from './model.ts';
+import { blockBars, dotsFrom, unlabelledShare, type BlockBar, type CircleGroup } from './model.ts';
 import { PositionsLayer, type LitPick, type LitSpan } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
 import { positionsAbsent, positionsStand, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
-import type { PositionsDots } from './format.ts';
+import { dayText, type PositionsDots } from './format.ts';
+import { pastDays, sizeRows, slotOf, usualOf, type SizeRows, type Usual } from './detail.ts';
 import { positionsLegend, type LegendBlock } from './legend.ts';
 import { paintGroupStrip, type GroupStrip } from './group-strip.ts';
+import { GroupCircles, type LitAt } from './group-circles.ts';
 import { DotRun, RUN_MS, RUN_WAIT_MS, dotAt, dotLines, paintDotRun, runAt, type DotHit } from './hover.ts';
 import type { InfoLine } from '../infobox.ts';
 
@@ -66,6 +68,8 @@ export class Positions {
   #strip: GroupStrip | null = null;
   /** Where the map draws a stretch's strip, in window pixels, or null where it does not show (main.ts): the Groups pop-up opens beside it. */
   stripBox: ((from: number, to: number) => Box | null) | null = null;
+  /** Whose circles Market orders lights on the map, and the bar it shades there (group-circles.ts). */
+  readonly circles = new GroupCircles();
   readonly #run = new DotRun();
   /** The price at a day's snapshot (main.ts: the Range panel's reader), null while it is being read: the dots' box says what a position had made by it. */
   priceAt: (at: number) => number | null = () => null;
@@ -73,6 +77,8 @@ export class Positions {
   #sizes = new WeakMap<PositionsDots, { minUsd: number; dots: PositionsDots }>();
   #barsKey = '';
   #barsHeld: DayBars[] = [];
+  #sizesHeld: { key: string; rows: SizeRows | null } = { key: '', rows: null };
+  #usualHeld: { key: string; usual: Usual | null } = { key: '', usual: null };
 
   constructor(readonly env: PositionsEnv, readonly prefs: PositionsPrefs, readonly source: PositionsSource) {
     source.listen(() => { this.layer.clear(); });
@@ -94,7 +100,8 @@ export class Positions {
   get active(): LitSpan | null { return this.#active; }
   /** What the pane lights: the map draws again (its dots lit, the rest dimmed) only when it changes. */
   setActive(next: LitSpan | null): void {
-    if (next?.from === this.#active?.from && next?.to === this.#active?.to && next?.side === this.#active?.side) return;
+    const was = this.#active;
+    if (next?.from === was?.from && next?.to === was?.to && next?.side === was?.side && next?.lo === was?.lo && next?.hi === was?.hi) return;
     this.#active = next;
     this.#told();
   }
@@ -111,6 +118,12 @@ export class Positions {
     this.#strip = next;
     this.#told();
   }
+  /** The group of Market orders whose circles stand out (`GroupCircles.say`): the map draws again only for another one. */
+  light(at: LitAt | null, held: LitAt | null = null): void { if (this.circles.say(at, held)) this.#told(); }
+  /** The group a lane of Market orders lights, while nothing of the Range panel's is lit over it. */
+  get #lane(): CircleGroup | null { return this.#pick ? null : this.circles.group; }
+  /** Whether the map's last drawing lit any circle, of a lane or of a New positions block: what is drawn over them steps back then (HeatPane `circlesLit`). The Range panel's groups have a veil of their own (`layer.spot`). */
+  get circlesLit(): boolean { return this.drawn && this.layer.lit; }
   setAverages(next: RangeAverages | null): void {
     const was = this.#averages;
     if (was === next || (was && next && was.t0 === next.t0 && was.t1 === next.t1 && was.long === next.long && was.short === next.short)) return;
@@ -155,25 +168,59 @@ export class Positions {
     return held;
   }
 
+  /**
+   * A block's positions still open by size (`edges`, positions/detail.ts), for the chosen traders, from its day's dots whatever the smallest size
+   * the map shows; null while that day's dots are not held. Kept while neither the files, the choice nor the block change.
+   */
+  sizesFor(b: BlockBar, edges: readonly number[]): SizeRows | null {
+    const group = this.prefs.value.group, key = `${this.source.version}|${group}|${b.start}|${edges.join(',')}`;
+    if (this.#sizesHeld.key === key) return this.#sizesHeld.rows;
+    const today = this.source.today, dots = b.provisional ? (today?.totals.day === b.day ? today.dots : null) : this.source.days().find(d => d.totals.day === b.day)?.dots ?? null;
+    const rows = dots ? sizeRows(dots, group, b.start, b.end, edges) : null;
+    this.#sizesHeld = { key, rows };
+    return rows;
+  }
+
+  /**
+   * How a block compares with the same block of the days before (positions/detail.ts `usualOf`): the totals of the sealed days in the 28 before
+   * its own are asked for where not held (`told` when one comes), and the usual is worked out again only when one did. Null before the index.
+   */
+  usualFor(b: BlockBar, told: () => void): { usual: Usual; asked: number; waiting: number } | null {
+    const index = this.source.index;
+    if (!index) return null;
+    const group = this.prefs.value.group, want = pastDays(dayText(b.start), index.days), { held, waiting } = this.source.wantTotals(want, told);
+    const key = `${this.source.version}|${this.source.totalsVersion}|${group}|${b.start}|${held}`;
+    if (this.#usualHeld.key !== key || !this.#usualHeld.usual) {
+      const past = want.map(d => this.source.totalsOf(d)).filter(d => d !== null);
+      this.#usualHeld = { key, usual: usualOf(past, slotOf(b.start), group) };
+    }
+    return { usual: this.#usualHeld.usual!, asked: want.length, waiting };
+  }
+
   /** The map legend's hook (HeatPane `positionsLegend`): the rows while dots are drawn, in the legend's `room`. */
   legend(ctx: CanvasRenderingContext2D, room: number): LegendBlock | null {
     if (!this.drawn || !this.sets().length) return null;
-    return positionsLegend(ctx, { room, palette: this.#palette, group: this.prefs.value.group, minUsd: this.prefs.value.minUsd });
+    const o = { room, palette: this.#palette, minUsd: this.prefs.value.minUsd }, rest = positionsLegend(ctx, { ...o, group: this.prefs.value.group }), lane = this.#lane;
+    if (!lane) return rest;
+    // As tall as at rest, so what stands under the legend keeps its place as lanes are pointed at; taller only where the words need it.
+    const lit = positionsLegend(ctx, { ...o, group: lane, lanes: true });
+    return { ...lit, height: Math.max(lit.height, rest.height) };
   }
 
   /** The map's hook (HeatPane `positionsLayer`): the dots of the chosen traders, before the candles, and what the view needs asked for. */
   paintOnMap(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number): void {
+    this.layer.lit = false;
     if (!this.drawn) return;
     // The graphics card's program is built beside the page while the files come (gl-build.ts): asked now, it is ready by the first picture.
     this.layer.prepare();
     this.source.want(view.t0, view.t1);
-    const sets = this.sets();
+    const sets = this.sets(), lane = this.#lane;
     if (!sets.length) return;
-    this.layer.paint(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, group: this.prefs.value.group, version: `${this.source.version}|${this.prefs.value.minUsd}`, active: this.#pick ? null : this.#active });
+    this.layer.paint(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, group: this.prefs.value.group, version: `${this.source.version}|${this.prefs.value.minUsd}`, active: this.#pick ? null : lane ? { from: -Infinity, to: Infinity, group: lane } : this.#active });
   }
   /** The dot drawn under (`x`, `y`) of the plot, or null. */
   dotAt(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean): DotHit | null {
-    return this.drawn ? dotAt(this.sets(), { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1, pw, ph }, this.prefs.value.group, x, y, touch ? 8 : 1) : null;
+    return this.drawn ? dotAt(this.sets(), { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1, pw, ph }, this.#lane ?? this.prefs.value.group, x, y, touch ? 8 : 1) : null;
   }
   /**
    * The map's pointer hook (HeatPane `positionsHover`): the dot under (`x`, `y`) as its box and its line, drawn on the pointer's layer; null where
@@ -189,7 +236,10 @@ export class Positions {
       paint: ctx => { paintDotRun(ctx, hit, end, runAt(ms, still), pw, ph, p); },
     };
   }
-  /** The map's other hook (HeatPane `positionsOver`): what the Range panel lights and the averages it draws, over everything else on the plot. */
+  /**
+   * The map's other hook (HeatPane `positionsOver`): what the Range panel lights and the averages it draws, over everything else on the plot,
+   * and the chosen group's strip.
+   */
   paintOver(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number, foot = ph): void {
     if (this.#strip) paintGroupStrip(ctx, this.#strip, view, pw, foot, this.#palette);
     if (!this.drawn || (!this.#pick && !this.#averages)) return;

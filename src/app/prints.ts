@@ -25,7 +25,8 @@ export function fromWire(row: unknown): Print | null {
   return spanned ? { t, id, side, price, usd, lo, hi, n } : { t, id, side, price, usd };
 }
 
-const keyOf = (p: Print): string => `${p.t}|${p.id}|${p.price}|${p.usd}`;
+/** What one order is known by, in the page's book and in a reading of the recording alike. */
+export const printKey = (p: Print): string => `${p.t}|${p.id}|${p.price}|${p.usd}`;
 
 /**
  * Marks held for drawing (large trades, liquidations), oldest first, without duplicates (a window fetched from history and the live stream overlap).
@@ -69,7 +70,32 @@ export class TimeBook<T extends { t: number; usd: number }> {
 }
 
 /** Large trades held for drawing. */
-export class PrintBook extends TimeBook<Print> { constructor(max = 20_000) { super(keyOf, max); } }
+export class PrintBook extends TimeBook<Print> { constructor(max = 20_000) { super(printKey, max); } }
+
+/** How many questions one bar may ask for its orders (`readWhole`): a day of BTC is some twenty answers' worth, and only its largest are drawn. */
+const WHOLE_ASKS = 12;
+/**
+ * Every order of [from, to) from `minUsd`. An answer holds the largest few thousand of its stretch, every exchange's together, and says from which
+ * size it is complete (`floor`): one cut above `minUsd` is asked again in halves, the longest stretch first, `WHOLE_ASKS` questions at most.
+ * `whole`: nothing was left out; else the largest of some stretch are all there is of it.
+ */
+export async function readWhole(ask: (from: number, to: number) => Promise<{ prints: Print[]; floor: number }>, from: number, to: number, minUsd: number): Promise<{ prints: Print[]; whole: boolean }> {
+  const part = async (a: number, b: number): Promise<{ a: number; b: number; prints: Print[]; cut: boolean }> => { const r = await ask(a, b); return { a, b, prints: r.prints, cut: r.floor > minUsd }; };
+  const parts = [await part(from, to)];
+  for (let asks = 1; asks + 2 <= WHOLE_ASKS; asks += 2) {
+    const cut = parts.filter(p => p.cut && p.b - p.a >= 120_000).sort((p, q) => (q.b - q.a) - (p.b - p.a))[0];
+    if (!cut) break;
+    const mid = cut.a + Math.ceil((cut.b - cut.a) / 120_000) * 60_000;
+    parts.splice(parts.indexOf(cut), 1, ...await Promise.all([part(cut.a, mid), part(mid, cut.b)]));
+  }
+  return { prints: parts.sort((p, q) => p.a - q.a).flatMap(p => p.prints), whole: parts.every(p => !p.cut) };
+}
+
+/** `items` with those of `more` they lack in [from, to), in time order: the orders of one stretch read again for its smaller ones. */
+export function withMore(items: readonly Print[], more: readonly Print[], { from, to }: { from: number; to: number }): Print[] {
+  const here = items.filter(p => p.t >= from && p.t < to), has = new Set(here.map(printKey));
+  return [...here, ...more.filter(p => p.t >= from && p.t < to && !has.has(printKey(p)))].sort((a, b) => a.t - b.t);
+}
 
 /**
  * The prints worth drawing in a window (`items` in time order): inside it, not `hidden` (a venue switched off, under the smallest size, the

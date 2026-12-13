@@ -49,6 +49,7 @@ import { DepthHistory, RANK_FINE_MS, cannotRank, rankAt, rankKind, rankValue, ty
 import { niceTicks } from '../cvd/hero.ts';
 import { button, checkRow, heading, note, numberRow, selectRow, sizeControl, sizeRow, sortableList, switchRow, togglePanel, type Panel } from '../ui.ts';
 import { COMMON_SIZES, SIZE_FLOOR_USD, SIZE_MAX_USD, sizeText } from '../sizes.ts';
+import { paintColumn } from './column-read.ts';
 import { imbalanceAxis, ltInCoins, ltPartAt, ltPrices, shownBy, type LtParts, type LtSeries } from '../lt.ts';
 import { LT_HALF_LIVES } from '../../shared/lt-sample.ts';
 import { GestureRecognizer, bindTouch, type GestureHandlers, type Pt } from '../touch.ts';
@@ -381,8 +382,8 @@ export abstract class TimePane {
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, this.dpr * left, 0);
     this.ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; this.ctx.textBaseline = 'middle';
     if (this.view.t1 > this.view.t0 && this.w > 1) {
-      this.cursorT = null; this.scaleAt = null; this.leftTag = false; this.#afterMask = null;
-      this.#grid(); this.draw(); this.#replayMask(); this.#rangeBand(); this.#runOverlay(); this.#crosshair();
+      this.cursorT = null; this.scaleAt = null; this.leftTag = false; this.#afterMask = null; this.#column = null;
+      this.#grid(); this.draw(); this.#paintRead(); this.#replayMask(); this.#rangeBand(); this.#runOverlay(); this.#crosshair();
     } else { if (this.#pinned) this.#unpin(); this.undrawn(); }
   }
   #grid(): void {
@@ -426,6 +427,22 @@ export abstract class TimePane {
     // The same value at the plot's left end, where the pane asks for it (`leftTag`): the eye need not cross the pane to the scale.
     if (this.leftTag) { const w = Math.ceil(ctx.measureText(text).width) + 10; ctx.fillStyle = p.text; ctx.fillRect(0, top, w, tagH); ctx.fillStyle = p.bg; ctx.fillText(text, w / 2, top + tagH / 2 + 0.5); }
     ctx.restore();
+  }
+  /** The column read, as `reads` took it while the pane drew. */
+  #column: { from: number; to: number } | null = null;
+  /**
+   * The column this pane's readout, card and table speak of, from its start to its end in time: said by the pane as it draws, at every drawing,
+   * and shaded over what it drew while a pointer reads the time axis (column-read.ts; what the column holds shows the stronger for it). Under
+   * another pane's pointer it is shaded where that pointer stands in it; past the newest column, or at a gap, only this pane's own pointer reads
+   * the column beside it. Not while a stretch is being selected: the Range tool speaks of them all.
+   */
+  protected reads(from: number, to: number): void {
+    const { hover, range } = this.store.state;
+    if (hover && !range?.draft && (this.pointer !== null || (hover.t >= from && hover.t < to))) this.#column = { from, to };
+  }
+  #paintRead(): void {
+    const c = this.#column, pw = this.plotW;
+    if (c) paintColumn(this.ctx, this.palette, this.view.xOf(c.from, pw), this.view.xOf(c.to, pw), pw, 0, this.h);
   }
   /** The value at a height of the pane, for the crosshair's tag on the scale: set by the pane as it draws (null: no tag, the line alone). */
   protected scaleAt: ((y: number) => string | null) | null = null;
@@ -1449,12 +1466,13 @@ const coinOf = (state: Pick<AppState, 'markets' | 'marketId'>): string => state.
  * The OI pane's readout of who made a change (NL/NS): its parts, the side of the change first (what opened on a rise, what closed on a fall),
  * so that with what went to no side they add up to the change. Each part in the colour of what its orders did (new longs and shorts closed
  * bought) and without a sign: the word says whether it opened or closed, and "Shorts closed −8.4K" in the buy colour said two things at once
- * (Karl, 2026-11-22).
+ * (Karl, 2026-11-22). Where part of the candle was not recorded, what went to no side is said here too: the parts alone read as the whole of it.
  */
 function whoText(c: NlnsCandle | undefined, d: number): string {
   if (!c || d === 0) return '';
   const opened = [[t('New longs'), c.longOpened, 'bid'], [t('New shorts'), c.shortOpened, 'ask']] as const, closed = [[t('Shorts closed'), c.shortClosed, 'bid'], [t('Longs closed'), c.longClosed, 'ask']] as const;
-  return [...(d > 0 ? [...opened, ...closed] : [...closed, ...opened])].filter(([, x]) => x !== 0).map(([label, x, tone]) => ` ${label} <b class="${tone}">${coinSize(x, '')}</b>`).join('');
+  return [...(d > 0 ? [...opened, ...closed] : [...closed, ...opened])].filter(([, x]) => x !== 0).map(([label, x, tone]) => ` ${label} <b class="${tone}">${coinSize(x, '')}</b>`).join('')
+    + (c.lost && c.unknown > 0 ? ` ${t('Side unknown')} <b>${coinSize(c.unknown, '')}</b>` : '');
 }
 
 /**
@@ -1996,6 +2014,7 @@ export class OiPane extends TimePane {
     if (hover && early.length && hover.t < oi[seamI]![0]) {
       let j = 0;
       while (j + 1 < early.length && early[j + 1]![0] <= hover.t) j++;
+      this.reads(early[j]![0], early[j]![0] + ep);
       const there = early[j]!, change = j > 0 ? there[4] - early[j - 1]![4] : null, sign = change === null ? '' : change > 0 ? '+' : change < 0 ? '−' : '';
       const before = j > 1 ? early[j - 1]![4] - early[j - 2]![4] : null;
       const name = Object.entries(TIMEFRAMES).find(([, ms]) => ms === ep)?.[0] ?? '';
@@ -2021,6 +2040,7 @@ export class OiPane extends TimePane {
     const from = oiSourceText(state, venues?.[shown]), source = from ? ` <span class="muted">${from}</span>` : '';
     const sigma = flagged && Number.isFinite(analysis.sigma[shown]) ? ` <span class="muted">${analysis.sigma[shown]!.toFixed(1)}σ</span>` : '';
     const over = hover && this.pointer ? barAt(oi, tf, hover.t) : -1;
+    this.reads(bar[0], bar[0] + tf);
     if (over === oi.length - 1 && hover && hover.t >= oi[over]![0] + tf) this.cursorT = oi[over]![0] + tf / 2;
     // A bar's card: its level and change (the bar's own: the venues added up by their changes), the change before, its rank among the bars in view and
     // how unusual it is, then who made the change (NL/NS) before its closing words.
@@ -2335,6 +2355,7 @@ export class LtPane extends TimePane {
     // The card reads the windows shown too: in a replay, never one under way at its moment or after it (the mask covers pixels, not the card).
     const over = state.hover && this.pointer ? readAt(slotAt(s.times.subarray(0, n), step, state.hover.t), state.hover.t, n - 1, s.times[n - 1]) : -1;
     if (over >= 0 && state.hover && state.hover.t >= s.times[over]! + step) this.cursorT = s.times[over]! + step / 2;
+    this.reads(s.times[at]!, s.times[at]! + step);
     const cardAt = (i: number): InfoLine[] => ltCardLines({ time: s.times[i]!, bid: bidS[i]!, ask: askS[i]!, halfLifeBp: lt.halfLifeBp, venues: s.ids.length, ...(coins ? { coin: unitName() } : {}) });
     if (over >= 0) this.#lines = cardAt(over);
     // Each market at the window read (the readout's), and under them the card's lines (the total, its balance and how it was weighted): a table drawn,

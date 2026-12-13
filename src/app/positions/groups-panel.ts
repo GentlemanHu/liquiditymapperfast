@@ -101,10 +101,11 @@ export class GroupsPanel {
   #play: 'deal' | 'grow' | '' = '';
   #grown = false;
   #placed = false;
+  #framed = '';
   /** The timer of the marks being gathered; nothing is redrawn meanwhile. */
   #gathering = 0;
 
-  /** Told the group a row is pointed at (its split and band key), or null when none is: the Market orders view frames that group's lane. */
+  /** Told the group on the chart, the row pointed at or else the chosen one (its split and band key; null: none): Market orders frames its lane. */
   onHover: ((band: { split: FlowSplit; key: string } | null) => void) | null = null;
 
   constructor(private readonly positions: Positions, private readonly flows: GroupFlows) {}
@@ -136,7 +137,13 @@ export class GroupsPanel {
     this.#panel = null; this.#signature = '';
     clearTimeout(this.#hoverTimer); clearTimeout(this.#gathering); this.#gathering = 0;
     this.positions.setStrip(null);
-    this.onHover?.(null);
+    this.#frame(null);
+  }
+  #frame(band: { split: FlowSplit; key: string } | null): void {
+    const key = band ? `${band.split}|${band.key}` : '';
+    if (this.#framed === key) return;
+    this.#framed = key;
+    this.onHover?.(band);
   }
 
   close(): void { this.#panel?.close(); }
@@ -170,17 +177,18 @@ export class GroupsPanel {
     return { sig: JSON.stringify([split, coins, tz, state, nicknamesOn(), chosen, pressed !== undefined, detail]), split, coins, tz, state, res, chosen, stands: pressed !== undefined || (res.status === 'ok' && res.lead !== null) };
   }
 
-  /** The group pointed at, or else the chosen one, on the chart. */
+  /** The group pointed at, or else the chosen one, on the chart, its day along the foot, and its lane framed in Market orders. */
   #strip(snap: PanelSnap): void {
     if (!this.#panel) return;
     const order = flowBandOrder(snap.split), band = order.find(b => b.key === (this.#hovered ?? snap.chosen)) ?? order[0]!;
-    const day = stripBarsOf(this.flows.recentDays(Date.now()), snap.split, band.index, snap.coins);
-    this.positions.setStrip(day && day.bars.length ? {
+    const day = stripBarsOf(this.flows.recentDays(Date.now()), snap.split, band.index, snap.coins), drawn = day !== null && day.bars.length > 0;
+    this.positions.setStrip(drawn ? {
       key: `${band.key}|${day.to}|${day.bars.length}|${snap.coins}`, from: day.from, to: day.to, bars: day.bars, tone: day.net > 0 ? 1 : day.net < 0 ? -1 : 0,
       caption: `${traderName(band.key)} · ${t('last 24 hours')} · ${signedAmount(day.net)}`,
     } : null);
+    this.#frame(this.#hovered || drawn || snap.stands ? { split: snap.split, key: band.key } : null);
     // Once, where the chart's strip is known: beside it, so the pop-up never lies over what it draws.
-    if (day && day.bars.length && !this.#placed) {
+    if (drawn && !this.#placed) {
       this.#placed = true;
       const box = this.positions.stripBox?.(day.from, day.to);
       if (box) this.#panel.placeNear(box);
@@ -194,7 +202,6 @@ export class GroupsPanel {
       if (this.#hovered === key || !this.#panel) return;
       this.#hovered = key;
       this.#strip(this.#snapshot(Date.now()));
-      this.onHover?.(key ? { split: this.positions.prefs.value.groupsSplit, key } : null);
     }, key ? HOVER_MS : AWAY_MS);
   }
 
@@ -321,7 +328,7 @@ export class GroupsPanel {
       this.#choose(next.key);
       body.querySelector<HTMLElement>(`[data-focus="gf-row:${next.key}"]`)?.focus({ preventScroll: true });
     })));
-    body.append(el('div', { class: 'gf-top' }, el('span', { class: 'gf-by', textContent: t('Group traders by') }), seg), this.#sentence(snap), list, this.#names());
+    body.append(el('div', { class: 'gf-top' }, el('span', { class: 'gf-by', textContent: t('Group traders by') }), seg), this.#sentence(snap), list, el('p', { class: 'gf-lit', textContent: t('The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.') }), this.#names());
     if (bands && !this.#grown) { this.#grown = true; if (!this.#play) this.#play = 'grow'; }
     this.#animate(body);
   }

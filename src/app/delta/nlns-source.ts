@@ -1,7 +1,7 @@
 import { TIMEFRAMES, type Hub } from '../hub.ts';
 import type { AppState, OiBar } from '../store.ts';
 import { resolveZone } from '../traded/settings.ts';
-import { FlowCache, candleStarts, resetKeys, unrecorded, type CandleFlow, type ResetMode } from './candles.ts';
+import { FlowCache, candleStarts, lostTime, resetKeys, unrecorded, type CandleFlow, type ResetMode } from './candles.ts';
 import { ensureDeltaFlow } from './flows.ts';
 import { minuteOpens, nlnsModel, withLead, type NlnsCandle, type NlnsFine, type NlnsMarket } from './nlns.ts';
 import { oiPartsUntil, type OiPart } from '../oi-change.ts';
@@ -76,7 +76,7 @@ export class NlnsSource {
     });
     // A venue no longer counted keeps no cache.
     for (const caches of [this.#caches, this.#fineCaches]) for (const id of caches.keys()) if (!sources.some(m => m.id === id)) caches.delete(id);
-    const model = nlnsModel(all, markets, closes, keys, tf, undefined, now).filter(c => c.t >= starts[0]!);
+    const model = nlnsModel(all, markets, closes, keys, tf, undefined, now, this.#lost(all, tf, now)).filter(c => c.t >= starts[0]!);
     this.#held.set(reset, { key, oi: state.oi, parts: state.oiParts, fine: state.oiFine, candles: state.candles, model });
     return model;
   }
@@ -101,6 +101,20 @@ export class NlnsSource {
     return out;
   }
   #hourly: { key: string; part: OiPart; hours: HourOpens[] } | null = null;
+
+  /**
+   * How long of each candle of `all` nothing was recorded on any market the page holds (`lostTime`): worked out again when flow was loaded, and
+   * each minute (a hole grows at the live edge by the minute). Each restart's candles are their own, so one is kept for each length asked.
+   */
+  #lost(all: readonly number[], tf: number, now: number): number[] {
+    const flow = this.hub.flow, key = `${tf}|${all[0]}|${all.length}|${flow.loads}|${Math.floor(now / MINUTE)}`, held = this.#lostHeld.get(key);
+    if (held) return held;
+    const lost = lostTime(all, flow.ids.flatMap(id => flow.track(id) ?? []), tf, now);
+    if (this.#lostHeld.size > 3) this.#lostHeld.clear();
+    this.#lostHeld.set(key, lost);
+    return lost;
+  }
+  readonly #lostHeld = new Map<string, number[]>();
 
   #cache(caches: Map<string, FlowCache>, id: string): FlowCache {
     let cache = caches.get(id); if (!cache) { cache = new FlowCache(); caches.set(id, cache); }

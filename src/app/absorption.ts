@@ -21,7 +21,7 @@ export interface AbsorptionSettings {
   /** Write the volume beside each mark. */
   volume: boolean;
 }
-export const ABSORPTION_DEFAULTS: Readonly<AbsorptionSettings> = { on: true, mode: 'auto', k: 10, sdMinutes: 30, fixedUsd: 250_000, volume: true };
+export const ABSORPTION_DEFAULTS: Readonly<AbsorptionSettings> = { on: false, mode: 'auto', k: 10, sdMinutes: 30, fixedUsd: 250_000, volume: true };
 export const ABSORPTION_LIMITS = { k: { min: 1.5, max: 50, step: 0.5 }, sdMinutes: { min: 1, max: 1_440 }, fixedUsd: { min: GROUP_FLOOR_USD, max: 1e9 } } as const;
 
 const clamp = (v: unknown, lo: number, hi: number, fallback: number): number => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;

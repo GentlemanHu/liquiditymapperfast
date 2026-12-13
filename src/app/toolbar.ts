@@ -16,7 +16,7 @@ import { alignRows } from './ui/fit-grid.ts';
 import { setTip } from './tip.ts';
 import { InstallButton } from './install.ts';
 import { toggleAuthor } from './author.ts';
-import { PLUS_NAME, pressPlus } from './plus/panel.ts';
+import { PLUS_NAME, pressPlus, togglePlus } from './plus/panel.ts';
 import { plus } from './plus/pass.ts';
 import { FREE_DAYS, plusPlaced, plusTiers } from './plus/config.ts';
 import { plusLit } from './plus/tiers.ts';
@@ -64,7 +64,10 @@ import { HEAT_STYLES, legendBackground, type HeatStyleId } from './heatmap/lut.t
 import { HEAT_LIT, readHeatLit, readHeatScale, type HeatScale } from './heatmap/scales.ts';
 import { CONTRAST } from './heatmap/window.ts';
 import { CHART_HIDDEN, CHART_TYPES, chartChoiceName, chartChoiceOf, chartChoicePatch, chartTypeGlyph, chartTypeName, chartTypeTip, readChartChoice, type ChartChoice } from './chart-type.ts';
-import { compactBar, isCoarse, isPhone, onLayoutMode } from './device.ts';
+import { compactBar, isCoarse, isPhone, layoutMode, onLayoutMode } from './device.ts';
+import { DOCK_TABS, axisOf, type DockTab } from './dock.ts';
+import { sheetPlan, type SheetPlan } from './sheet-plan.ts';
+import { createLevelsControl, type LevelsControl } from './levels-control.ts';
 import { effectiveChoice, isHandheldPhone, savesData, type PhoneHistory } from './history-window.ts';
 import { closeSheet, openSheet, type Sheet } from './sheet.ts';
 import { toast } from './toast.ts';
@@ -357,6 +360,16 @@ export class Toolbar {
   /** Solid or glass, in any theme (store `material`): a lamp on the full bar, a switch in a phone's Settings. */
   #glass = el('button', { type: 'button', class: 'led-btn glass-btn', textContent: t('Waves'), tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen') });
   #glassSwitch = el('input', { type: 'checkbox' });
+  /**
+   * A phone's Waves key (Karl, 2026-12-10): the glass in one tap from the top bar, the same setting as the Settings sheet's Waves switch and
+   * the full bar's lamp. Its two drawn waves drift while it is on (still with reduced motion), and it is dim and still while it is off; over
+   * the glass it is a lens of its own, lit by the waves more strongly than the bar (glass/ui-glass.ts `LENS`). It stands in the Tape tab's
+   * key's place, which takes it back on that tab (`setTapeView`): an upright phone's top row has no room for both (2.9 px were left at 390 px
+   * with Install offered), so the Waves wait in Settings there, and upright the row is never wider than the Tape tab's.
+   */
+  #waves = el('button', { type: 'button', class: 'waves-btn', ariaLabel: t('Waves'), tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen'), onclick: () => this.store.set({ material: this.store.state.material === 'glass' ? 'solid' : 'glass' }) }, el('span', { class: 'waves-ico' }, el('i'), el('i')));
+  /** A frame asked for to see whether the Waves key has room in the row (`#fitWaves`). */
+  #wavesFrame = 0;
   /** How strongly the waves are drawn (store `waveStrength`): a slider under the Waves switch in a phone's Settings; the full bar has it in the Waves panel. */
   #waveStrength = el('input', { type: 'range', min: '0', max: '100', step: '5', ariaLabel: t('Wave strength') });
   #waveStrengthOut = el('output');
@@ -432,6 +445,10 @@ export class Toolbar {
   #collapse = el('button', { type: 'button', class: 'bar-collapse', ariaLabel: t('Hide the controls'), tip: t('Hide the controls'), ariaExpanded: 'true', onclick: () => this.store.set({ barCollapsed: true }) });
   #expand = el('button', { type: 'button', class: 'bar-expand', ariaLabel: t('Show the controls'), tip: t('Show the controls'), onclick: () => this.store.set({ barCollapsed: false }) });
   #sheet: Sheet | null = null;
+  /** A phone's tab on screen (main.ts `syncTapeTab`): what the Settings sheet holds there (sheet-plan.ts), and what it was last filled for. */
+  #dockTab: DockTab = 'map'; #sheetKey = '';
+  /** The liquidation levels' control the sheet holds on the Liq tab: let go when the sheet closes or is filled again. */
+  #sheetLevels: LevelsControl | null = null;
   /** Where Recenter lives on the full toolbar's screens: in a corner of the map it acts on, not among the venues (null until the map exists). */
   #mapHost: HTMLElement | null = null;
   /** What the full bar was last fitted to (`#fit`), and the elements that break it into rows where it is. */
@@ -702,8 +719,11 @@ export class Toolbar {
     onLayoutMode(() => { this.#arrange(); });
     // The bar is fitted when it is laid out, and again when what its decks' widths depend on changes: the window, the fonts, the theme and
     // frame, the language. Its own height changing (the fit itself, folding it away) asks again and finds the same answer.
-    const refit = (): void => { if (this.#fitFrame) return; this.#fitFrame = requestAnimationFrame(() => { this.#fitFrame = 0; this.#fit(); }); };
+    const refit = (): void => { if (this.#fitFrame) return; this.#fitFrame = requestAnimationFrame(() => { this.#fitFrame = 0; this.#fit(); this.#fitWaves(); }); };
     addEventListener('resize', refit);
+    // The Waves key's room changes with the coin's name and the Install key coming or going too (#fitWaves).
+    const roomFor = new ResizeObserver(() => this.#askWaves());
+    roomFor.observe(this.#coin); roomFor.observe(this.#installBar.root);
     void document.fonts?.ready.then(refit);
     new MutationObserver(refit).observe(document.documentElement, { attributes: true, attributeFilter: ['data-frame', 'data-theme', 'data-bar', 'lang'] });
     new ResizeObserver(refit).observe(this.root);
@@ -911,6 +931,9 @@ export class Toolbar {
   setTapeView(shows: PhoneTape | null): void {
     const b = this.#tapeView;
     b.hidden = shows === null;
+    // The Waves key has this place on every other tab (only a phone's bar shows it: mobile.css).
+    if (this.#waves.hidden !== !b.hidden) this.#waves.hidden = !b.hidden;
+    this.#askWaves();
     if (shows === null || b.dataset.shows === shows) return;
     b.dataset.shows = shows;
     const toChart = shows === 'list';
@@ -938,6 +961,22 @@ export class Toolbar {
 
   /** The Tape view's choices (panes/candle-pane.ts `settingsFields`), a section of the phone's Settings; set by the page. */
   tapeFields: (() => [string, HTMLElement][]) | null = null;
+  /**
+   * A phone tab's pane's own settings (the Flow column's, the order book's, the Tape list's): how the Settings sheet opens them, or null where
+   * the tab has none of its own beyond the sheet; set by the page.
+   */
+  ownSettings: ((tab: DockTab) => (() => void) | null) | null = null;
+  /** Go to the Map tab (the dock's own tap); set by the page. */
+  showMap: (() => void) | null = null;
+
+  /**
+   * The phone's tab on screen, or the arrangement, changed: an open Settings sheet is filled again for it (a Panels switch can take away the
+   * tab it was opened on), so it never offers what changes nothing on the tab now shown.
+   */
+  setTab(tab: DockTab): void {
+    this.#dockTab = tab;
+    if (this.#sheet && this.#sheetKey !== this.#planKey()) this.#fillSheet(this.#sheet.body);
+  }
 
   /** Put Recenter in a corner of the map `host` (on the full toolbar; the compact bar keeps it beside the timeframes). */
   placeRecenter(host: HTMLElement): void { this.#mapHost = host; this.#arrange(); }
@@ -1028,9 +1067,31 @@ export class Toolbar {
         // The coin alone (Karl, 2026-10-17): the market is chosen in Settings, where the venues are. Plus ends the row; on a phone it takes the
         // fold arrow's place (Karl, 2026-12-07: "maybe replacing the collapse button with the plus button"; nine keys did not fit, and the
         // arrow was already cut off on the Tape tab), and folding the bar is a tile of Settings there (mobile.css `.has-plus`).
-        el('div', { class: 'tb-row tb-main' }, this.#brand, this.#coin, this.#installBar.root, this.#spacer, this.#tapeView, this.#status, this.#flip, this.#more, ...(plusPlaced() ? [this.#plus] : []), this.#collapse),
+        el('div', { class: 'tb-row tb-main' }, this.#brand, this.#coin, this.#installBar.root, this.#spacer, this.#tapeView, this.#waves, this.#status, this.#flip, this.#more, ...(plusPlaced() ? [this.#plus] : []), this.#collapse),
         el('div', { class: 'tb-row tb-time' }, this.#timeframes, this.#recenter)),
       this.#expand, this.#notice.root, this.#coinNotice, this.#invite.root, this.#update.root);
+  }
+
+  #askWaves(): void { if (this.#wavesFrame) return; this.#wavesFrame = requestAnimationFrame(() => { this.#wavesFrame = 0; this.#fitWaves(); }); }
+
+  /**
+   * The Waves key gives way where the row has no room for it: a long coin's name with Install offered, held sideways or on an upright tablet
+   * whose one row holds the timeframes (VIRTUAL at 600 px held sideways ended 22 px past the screen, and 8 px into the margin at 768 px
+   * upright). Measured in the page, never chosen by a width: the row laid out with the key, and the key let go (`no-room`, mobile.css) where
+   * the row's last key then ends past its padding. It waits in Settings, under Alerts. Asked when the window, the coin's name, the Install key
+   * or the tab changes, never by a change of state, so switching the Waves moves nothing.
+   */
+  #fitWaves(): void {
+    const key = this.#waves, row = key.parentElement;
+    if (key.classList.contains('no-room')) key.classList.remove('no-room');
+    if (!row || key.hidden || getComputedStyle(key).display === 'none') return;
+    const box = getComputedStyle(row).display === 'contents' ? row.parentElement : row;
+    if (!box) return;
+    const items: Element[] = [];
+    const take = (node: Element): void => { for (const child of node.children) { if (getComputedStyle(child).display === 'contents') take(child); else items.push(child); } };
+    take(box);
+    const edge = box.getBoundingClientRect().right - (parseFloat(getComputedStyle(box).paddingRight) || 0) + 0.5;
+    if (Math.max(...items.map(node => node.getBoundingClientRect().right)) > edge) key.classList.add('no-room');
   }
 
   /**
@@ -1135,52 +1196,98 @@ export class Toolbar {
     this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = '';
   }
 
+  /** What the phone's Settings sheet holds on the tab on screen (sheet-plan.ts); a tablet in the desktop's arrangement has every section. */
+  #plan(): SheetPlan { return sheetPlan({ phone: isPhone(), handheld: isHandheldPhone(), tab: this.#dockTab, axis: axisOf(layoutMode()) }); }
+  /** What the sheet would be filled with now: its plan, and whether the tab's pane has settings of its own to open (the Tape's list has, its chart not). */
+  #planKey(): string { return `${JSON.stringify(this.#plan())}|${this.ownSettings?.(this.#dockTab) ? 1 : 0}`; }
+
   #toggleSheet(): void {
     if (this.#sheet) { this.#sheet.close(); return; }
-    // Settings is a list of labelled rows, each control the same element the desktop toolbar holds (see #arrange).
-    const field = (label: string, control: HTMLElement, stacked = false): HTMLElement => el('div', { class: stacked ? 'sheet-field stack' : 'sheet-field' }, el('span', { class: 'sheet-label', textContent: label }), control);
-    const section = (title: string, children: HTMLElement[], action?: HTMLElement): HTMLElement =>
-      el('section', { class: 'sheet-sec' }, el('div', { class: 'sheet-sec-head' }, el('h4', { textContent: title }), ...(action ? [action] : [])), ...children);
     // The sheet's own heading says "Venues", so the button beside it says what it does.
     this.#venuesLabel.textContent = t('Choose…'); this.#venuesCount.hidden = true;
+    this.#sheet = openSheet(t('Settings'), body => this.#fillSheet(body), () => {
+      this.#sheet = null; this.#heatLitRow = null; this.#sheetKey = '';
+      this.#sheetLevels?.destroy(); this.#sheetLevels = null;
+      this.#more.classList.remove('open'); this.#venuesLabel.textContent = t('Venues'); this.#venuesCount.hidden = false; if (!isPhone()) this.onHeatPanelClose();
+    });
+    this.#more.classList.add('open');
+  }
+
+  /**
+   * Fill the Settings sheet for the tab on screen (sheet-plan.ts; Karl, 2026-12-10): the tab's own settings first, then what holds wherever it
+   * is opened, without what changes nothing on that tab. Filled again while open (another tab), the section at the top of its view stays put.
+   */
+  #fillSheet(body: HTMLElement): void {
+    const plan = this.#plan();
+    this.#sheetKey = this.#planKey();
+    const top = body.getBoundingClientRect().top;
+    const kept = [...body.querySelectorAll<HTMLElement>(':scope > .sheet-sec')].find(s => s.getBoundingClientRect().bottom > top + 1);
+    const keptKey = kept?.dataset.sec ?? '', keptAt = kept ? kept.getBoundingClientRect().top - top : 0;
+    this.#sheetLevels?.destroy(); this.#sheetLevels = null;
+    // Settings is a list of labelled rows, each control the same element the desktop toolbar holds (see #arrange).
+    const field = (label: string, control: HTMLElement, stacked = false): HTMLElement => el('div', { class: stacked ? 'sheet-field stack' : 'sheet-field' }, el('span', { class: 'sheet-label', textContent: label }), control);
+    const section = (key: string, title: string, children: HTMLElement[], action?: HTMLElement): HTMLElement => {
+      const sec = el('section', { class: 'sheet-sec' }, el('div', { class: 'sheet-sec-head' }, el('h4', { textContent: title }), ...(action ? [action] : [])), ...children);
+      sec.dataset.sec = key;
+      return sec;
+    };
+    const tiles = (...children: HTMLElement[]): HTMLElement => el('div', { class: 'sheet-tiles' }, ...children);
     // Back up and restore: a tool of its own on a phone, which has no Layouts panel; beside Layouts on a tablet.
     const backup = button(t('Back up and restore'), () => { this.#sheet?.close(); this.openBackup(this.#more); }, t('Everything the page keeps in this browser, to one file and back'));
     // On a phone Plus has the fold arrow's place in the bar: folding it is here.
     const fold = button(t('Hide the controls'), () => { this.#sheet?.close(); this.store.set({ barCollapsed: true }); });
-    this.#sheet = openSheet(t('Settings'), body => {
-      this.#heatctl.replaceChildren();
-      const litRow = field(t('Walls lit'), el('span', { class: 'wave-strength', tip: WALLS_LIT_TIP }, this.#heat.lit, this.#heat.litOut));
-      litRow.hidden = this.store.state.heat.scale !== 'walls';
-      this.#heatLitRow = litRow;
-      body.append(
-        section(t('Tools'), [el('div', { class: 'sheet-tiles' }, this.#tour, this.#range, this.#guide, this.#shot, this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
-        section(t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats each add a tab to the bar under the map.') })]),
-        // A phone arranges its panes by tab; a touch tablet that keeps the desktop's arrangement has the layouts here, its map's corner being clear of buttons.
-        ...(isPhone() ? [] : [section(t('Layouts'), [el('div', { class: 'sheet-tiles' }, button(t('Layouts'), () => { this.#sheet?.close(); this.#openLayouts(this.#more); }, t('Layouts: choose a ready-made arrangement of the panels, or save your own')), backup)])]),
-        // The +PnL positions (under the tiers alone) after Liq levels, as in the Chart deck, where the panes keep the desktop's arrangement: a
-        // touch-first wide screen has this sheet and not the deck, and the layer is drawn there (a phone leaves it out).
-        section(t('Chart'), [el('div', { class: 'sheet-tiles' }, ...(['footprint', 'trades', 'liquidations', ...(liqLevelsUrl() ? ['liqLevels'] as const : [])] as const).map(f => this.#splits![f]), ...(this.#positions && !isPhone() ? [this.#positions] : []), ...(['absorption', 'traded', 'tpo', 'keyLevels', 'vwap'] as const).map(f => this.#splits![f]), this.#scriptsSplit)]),
-        // Only a phone has the Tape tab; a touch tablet keeps the desktop's panes and gets this sheet without it.
-        ...(this.tapeFields && isPhone() ? [section(t('Tape'), this.tapeFields().map(([label, control]) => field(label, control)), helpButton('candlePane'))] : []),
-        section(t('Heatmap'), [
-          ...(LAYER_CHOICE ? [field(t('Layer'), this.#layer)] : []), field(t('Source'), this.#source), field(t('Colours'), this.#heat.style),
-          field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), field(t('Smoothing'), this.#heat.smooth),
-          field(t('Colour scale'), this.#heat.scale), litRow,
-          // A phone or a touch screen chooses Off or On (the box's tap opens the menu); a mouse the three.
-          field(t('Cell details'), isPhone() || isCoarse() ? this.#heat.detailsTouch : this.#heat.details)], helpButton('heatmap')),
-        section(t('Venues'), [field(t('Market'), this.#market, true), field(t('Markets'), this.#scope, true), el('div', { class: 'sheet-chips' }, this.#chips, this.#blocked)], this.#venuesButton!),
-        section(t('Alerts'), [el('div', { class: 'sheet-tiles' }, this.#alertSplits!.highlights, this.#alertSplits!.sound, this.#alertSplits!.notify),
-          field(t('Waves'), el('label', { class: 'switch', tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen') }, this.#glassSwitch, el('i'))),
-          field(t('Wave strength'), el('span', { class: 'wave-strength', tip: WAVE_STRENGTH_TIP }, this.#waveStrength, this.#waveStrengthOut))]),
-        section(t('Appearance'), [field(t('Language'), this.#language), field(t('Theme'), this.#theme), field(t('Time zone'), this.#zoneSeg), field(t('Units'), this.#unitsSeg),
-          ...(wakeLockSupported() ? [field(t('Keep screen on'), el('label', { class: 'switch', tip: t('Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.') }, this.#awake, el('i')))] : []),
-          field(t('Price in the title'), el('label', { class: 'switch', tip: t('The tab\'s title starts with the price and which way the candle under way is going.') }, this.#tabPrice, el('i'))),
-          field(t('Candle as the icon'), el('label', { class: 'switch', tip: t('The tab\'s icon is the candle under way, so a pinned tab, which shows no title, still shows where the price is going. Safari keeps the page\'s own icon.') }, this.#tabIcon, el('i'))),
-          // A phone in the hand reads only the last hours of the recorded history on opening, and a choice made here holds wherever this
-          // sheet can be opened (the compact bar; app/history-window.ts).
-          field(t('History'), this.#historySeg)]));
-    }, () => { this.#sheet = null; this.#heatLitRow = null; this.#more.classList.remove('open'); this.#venuesLabel.textContent = t('Venues'); this.#venuesCount.hidden = false; if (!isPhone()) this.onHeatPanelClose(); });
-    this.#more.classList.add('open');
+    // The tab's own settings, first. On the Liq tab the levels' control itself (the one its Scales key opens), let go when the sheet closes.
+    const own: HTMLElement[] = [];
+    const ownOpen = plan.own ? this.ownSettings?.(this.#dockTab) ?? null : null;
+    const openOwn = (tip = ''): HTMLElement => button(t('Settings'), () => { this.#sheet?.close(); ownOpen?.(); }, tip);
+    const tabName = DOCK_TABS.find(spec => spec.id === this.#dockTab)?.label ?? '';
+    if (plan.own === 'liq') {
+      const control = createLevelsControl(this.store, { locked: () => { this.#sheet?.close(); togglePlus(this.#more); }, done: () => this.#sheet?.close(), depthFrom: null });
+      control.root.classList.add('lv-in-sheet');
+      this.#sheetLevels = control;
+      own.push(section('own', t('Liquidation levels'), [control.root], helpButton('liqLevels')));
+    } else if (plan.own === 'tape' && this.tapeFields) {
+      // What the tab shows first (the list or the chart); the list's own settings where it shows; the chart's rows (shown with the chart).
+      const [view, ...rows] = this.tapeFields().map(([label, control]) => field(label, control));
+      own.push(section('own', tabName, [...(view ? [view] : []), ...(ownOpen ? [tiles(openOwn(t('Tape settings: what a row is, the smallest order, the side.')))] : []), ...rows], helpButton('candlePane')));
+    } else if (plan.own === 'pane' && ownOpen) {
+      own.push(section('own', tabName, [tiles(openOwn(this.#dockTab === 'flow' ? t('How the column ranks and draws the exchanges.') : ''))]));
+    }
+    const litRow = field(t('Walls lit'), el('span', { class: 'wave-strength', tip: WALLS_LIT_TIP }, this.#heat.lit, this.#heat.litOut));
+    litRow.hidden = this.store.state.heat.scale !== 'walls';
+    this.#heatLitRow = plan.map ? litRow : null;
+    this.#heatctl.replaceChildren();
+    body.replaceChildren(
+      ...own,
+      section('tools', t('Tools'), [tiles(this.#tour, ...(plan.range ? [this.#range] : []), this.#guide, ...(plan.screenshot ? [this.#shot] : []), this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
+      section('panels', t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats each add a tab to the bar under the map.') })]),
+      // A phone arranges its panes by tab; a touch tablet that keeps the desktop's arrangement has the layouts here, its map's corner being clear of buttons.
+      ...(isPhone() ? [] : [section('layouts', t('Layouts'), [tiles(button(t('Layouts'), () => { this.#sheet?.close(); this.#openLayouts(this.#more); }, t('Layouts: choose a ready-made arrangement of the panels, or save your own')), backup)])]),
+      // A tab that covers the map: its sections are on the Map tab, one press away (the sheet stays open, filled for the map).
+      ...(plan.toMap ? [section('map', t('Map'), [el('p', { class: 'sheet-note', textContent: t('The chart and heatmap settings are on the Map tab.') }),
+        tiles(button(t('Open the map'), () => { this.showMap?.(); this.#sheet?.body.querySelector('[data-sec="chart"]')?.scrollIntoView({ block: 'start' }); }))])] : []),
+      // The +PnL positions (under the tiers alone) after Liq levels, as in the Chart deck, where the panes keep the desktop's arrangement: a
+      // touch-first wide screen has this sheet and not the deck, and the layer is drawn there (a phone leaves it out).
+      ...(plan.map ? [section('chart', t('Chart'), [tiles(...(['footprint', 'trades', 'liquidations', ...(liqLevelsUrl() ? ['liqLevels'] as const : [])] as const).map(f => this.#splits![f]), ...(this.#positions && !isPhone() ? [this.#positions] : []), ...(['absorption', 'traded', 'tpo', 'keyLevels', 'vwap'] as const).map(f => this.#splits![f]), this.#scriptsSplit)])] : []),
+      ...(plan.map ? [section('heatmap', t('Heatmap'), [
+        ...(LAYER_CHOICE ? [field(t('Layer'), this.#layer)] : []), field(t('Source'), this.#source), field(t('Colours'), this.#heat.style),
+        field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), field(t('Smoothing'), this.#heat.smooth),
+        field(t('Colour scale'), this.#heat.scale), litRow,
+        // A phone or a touch screen chooses Off or On (the box's tap opens the menu); a mouse the three.
+        field(t('Cell details'), isPhone() || isCoarse() ? this.#heat.detailsTouch : this.#heat.details)], helpButton('heatmap'))] : []),
+      section('venues', t('Venues'), [field(t('Market'), this.#market, true), field(t('Markets'), this.#scope, true), el('div', { class: 'sheet-chips' }, this.#chips, this.#blocked)], this.#venuesButton!),
+      section('alerts', t('Alerts'), [tiles(this.#alertSplits!.highlights, this.#alertSplits!.sound, this.#alertSplits!.notify),
+        field(t('Waves'), el('label', { class: 'switch', tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen') }, this.#glassSwitch, el('i'))),
+        field(t('Wave strength'), el('span', { class: 'wave-strength', tip: WAVE_STRENGTH_TIP }, this.#waveStrength, this.#waveStrengthOut))]),
+      section('appearance', t('Appearance'), [field(t('Language'), this.#language), field(t('Theme'), this.#theme), field(t('Time zone'), this.#zoneSeg), field(t('Units'), this.#unitsSeg),
+        ...(wakeLockSupported() ? [field(t('Keep screen on'), el('label', { class: 'switch', tip: t('Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.') }, this.#awake, el('i')))] : []),
+        field(t('Price in the title'), el('label', { class: 'switch', tip: t('The tab\'s title starts with the price and which way the candle under way is going.') }, this.#tabPrice, el('i'))),
+        field(t('Candle as the icon'), el('label', { class: 'switch', tip: t('The tab\'s icon is the candle under way, so a pinned tab, which shows no title, still shows where the price is going. Safari keeps the page\'s own icon.') }, this.#tabIcon, el('i'))),
+        // A phone in the hand reads only the last hours of the recorded history on opening, and a choice made here holds wherever this
+        // sheet can be opened (the compact bar; app/history-window.ts).
+        field(t('History'), this.#historySeg)]));
+    const again = keptKey ? body.querySelector<HTMLElement>(`:scope > [data-sec="${keptKey}"]`) : null;
+    if (again) body.scrollTop += again.getBoundingClientRect().top - top - keptAt;
   }
 
   /** Update controls from state; `window` is the USD range currently mapped onto the colour ramp. Only touches DOM that changed, so open dropdowns and clicks survive 4 Hz data frames. */
@@ -1223,6 +1330,7 @@ export class Toolbar {
     const historyNow = effectiveChoice(isHandheldPhone(), state.phoneHistory, savesData(), true);
     for (const [choice, b] of this.#historyChoices) { b.classList.toggle('on', historyNow === choice); b.setAttribute('aria-pressed', String(historyNow === choice)); }
     lamp(this.#glass, state.material === 'glass');
+    if (this.#waves.dataset.state !== (state.material === 'glass' ? 'on' : 'off')) { lamp(this.#waves, state.material === 'glass'); this.#waves.setAttribute('aria-pressed', String(state.material === 'glass')); }
     if (this.#glassSwitch.checked !== (state.material === 'glass')) this.#glassSwitch.checked = state.material === 'glass';
     setValue(this.#waveStrength, String(state.waveStrength));
     if (this.#waveStrengthOut.textContent !== `${state.waveStrength}%`) this.#waveStrengthOut.textContent = `${state.waveStrength}%`;

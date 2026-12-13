@@ -401,7 +401,7 @@ test('the page judges each instrument at its own threshold: the automatic one fr
 
 test('saved settings are read field by field, and the box says what a mark means', () => {
   assert.deepEqual(readAbsorption(undefined), ABSORPTION_DEFAULTS);
-  assert.deepEqual(readAbsorption({ on: 'yes', mode: 'manual', k: 7.3, sdMinutes: 0, fixedUsd: 5, volume: false }), { on: true, mode: 'auto', k: 7.5, sdMinutes: 1, fixedUsd: 25_000, volume: false });
+  assert.deepEqual(readAbsorption({ on: 'yes', mode: 'manual', k: 7.3, sdMinutes: 0, fixedUsd: 5, volume: false }), { on: false, mode: 'auto', k: 7.5, sdMinutes: 1, fixedUsd: 25_000, volume: false });
   assert.equal(readAbsorption({ k: 1_000 }).k, 50); assert.equal(readAbsorption({ k: 1 }).k, 1.5); assert.equal(readAbsorption({ sdMinutes: 99_999 }).sdMinutes, 1_440);
   assert.equal(readAbsorption({ mode: 'fixed', fixedUsd: 400_000 }).fixedUsd, 400_000);
 

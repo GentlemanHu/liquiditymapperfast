@@ -41,7 +41,7 @@ let first: number | null | undefined;
  * Where a demo goes: the sheet calls `mount` once its opening has started (the demo builds its numbers when it mounts), with the card that
  * hosts it and the three feature pictures' hosts; it returns what stops it. Set by plus/sheet-entry.ts (tests give their own).
  */
-export interface DemoMount { (stage: HTMLElement | null, visuals: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement }): { destroy(): void } }
+export interface DemoMount { (stage: HTMLElement | null, visuals: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement; positions?: HTMLElement | null; trades?: HTMLElement | null; heal?: HTMLElement | null }): { destroy(): void } }
 let mountDemo: DemoMount | null = null;
 /** The demo's module gives the sheet its mount (tests give their own). */
 export function demoWith(mount: DemoMount | null): void { mountDemo = mount; }

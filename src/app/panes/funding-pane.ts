@@ -577,6 +577,9 @@ export class FundingPane extends TimePane {
     ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = 1;
     // Where the cursor's time meets the funding and the premium.
     const { row: shownRow, forming: isForming } = fundingAt(rows, forming, at, now);
+    // The interval read, the stretch its settlement paid for (the one accruing now to its own settlement), as the steps are drawn.
+    const rowAtIdx = shownRow && !isForming ? rows.indexOf(shownRow) : -1;
+    if (isForming) this.reads(formStart, formEnd); else if (rowAtIdx >= 0) this.reads(rowStart(rows, rowAtIdx), shownRow!.t);
     // The premium under way is the venue's own now, where it says it (the last candle's is up to a candle old).
     const premiumAt = premiumRead(forming, isForming, premium, data.premiumMs, at);
     if (hover && this.pointer) {

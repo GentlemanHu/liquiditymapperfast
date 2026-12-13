@@ -41,6 +41,8 @@ function format(key: string, options: Intl.DateTimeFormatOptions): Intl.DateTime
 export const dayLabel = (hh: number): string => format('day', { month: 'short', day: 'numeric' }).format(START_MS + Math.round(hh) * HALF_HOUR_MS);
 /** A real day, written so. */
 export const dateLabel = (ms: number): string => format('day', { month: 'short', day: 'numeric' }).format(ms);
+/** A real month and year ("Nov 2026" in English, as each language writes it). */
+export const monthLabel = (ms: number): string => format('month', { month: 'short', year: 'numeric' }).format(ms);
 /** ... and as a day and a time ("Nov 7, 13:00"). */
 export const timeLabel = (hh: number): string => format('time', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(START_MS + Math.round(hh) * HALF_HOUR_MS);
 /** A distance from the price ("±1.25%"). */

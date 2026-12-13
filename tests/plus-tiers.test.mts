@@ -1151,9 +1151,38 @@ test('the pop-up of a member: that Plus is on and what it opens, See what Plus a
     pop.build(body as unknown as HTMLElement);
     assert.deepEqual(classes(), ['pt-box', 'pp-list', 'pp-foot', 'pp-actions']);
     assert.equal(body.querySelector('.pt-status')!.textContent, 'Plus is on in this browser.');
+    assert.ok(body.querySelector('.pp-list')!.textContent.includes('Self-healing local history'));
     assert.equal(body.querySelector('.pt-login'), null);
     (body.querySelector('[data-focus="remove"]') as unknown as HTMLElement).click();
     assert.deepEqual(classes(), ['pt-box', 'pp-list', 'pp-foot', 'pp-confirm']);
+    pop.destroy(); body.remove();
+  } finally { done(); reset(); }
+});
+
+test('the pop-up of a local member renders the animated self-healing card reflecting toggle and recorder state', () => {
+  const page = new FakePage(), done = page.install();
+  try {
+    reset();
+    let allowed = true;
+    const heal = {
+      get allowed() { return allowed; },
+      failed: false,
+      state: { connected: true, state: 'done' as const, hours: 4, minutes: 240, lastRun: Date.now(), lastFrom: null, lastTo: null, error: null },
+      onChange: () => () => {},
+      set: async (on: boolean) => { allowed = on; },
+    };
+    const body = document.createElement('div') as unknown as FakeElement;
+    document.body.append(body as unknown as Node);
+    const pop = createStatusPop({ member: member('on', 10) as never, redraw: () => {}, close: () => {}, see: () => {}, heal: () => heal as never, tiers: true, ent: () => 10 });
+    pop.build(body as unknown as HTMLElement);
+    const svgOn = body.querySelector('.pp-heal-vis');
+    assert.ok(svgOn, 'animated self-healing visual mounts inside .pp-heal');
+    assert.ok(svgOn!.classList.contains('on'));
+    assert.match(body.querySelector('.pp-heal-st')!.textContent, /Filled 240 missing minutes/);
+    allowed = false;
+    pop.build(body as unknown as HTMLElement);
+    const svgOff = body.querySelector('.pp-heal-vis');
+    assert.ok(svgOff && svgOff.classList.contains('off'), 'switching off puts visual into paused unhealed state');
     pop.destroy(); body.remove();
   } finally { done(); reset(); }
 });

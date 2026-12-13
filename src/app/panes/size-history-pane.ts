@@ -6,6 +6,7 @@ import { setTip } from '../tip.ts';
 import { t } from '../i18n.ts';
 import { clock } from '../format.ts';
 import { HoverCard } from '../hovercard.ts';
+import { paintColumn } from './column-read.ts';
 import type { InfoLine } from '../infobox.ts';
 import { kindOf } from '../scope.ts';
 import { oiChangeByTime, oiPartsUntil, oiUsdChangeByTime, type OiPart } from '../oi-change.ts';
@@ -16,14 +17,18 @@ import { colourRamp, RAMP_STEPS } from '../traded/emphasis.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
 import { liquidationBuckets, type StatInput } from './bar-stats.ts';
 import { readAt } from './pane-cards.ts';
+import { DRAG_MIN_PX } from '../range/selection.ts';
 import { TimePane, oiSourceText, setText, tableSigned, tableText } from './lower-panes.ts';
 import { AXIS_W, leftGutter, type HeatPane } from './heat-pane.ts';
 import { PaneTable, ratioCell, tableInk, tableLines, type TableCell, type TableRoom } from './pane-table.ts';
 import { liquidationCover, type LiquidationDays } from '../liq-days.ts';
 import { el } from '../dom.ts';
+import { isCoarse } from '../device.ts';
 import type { Palette } from '../theme.ts';
 import { alphaOf, buildHistory, cardLines, emphasis, heightOf, historyCoins, historyLoading, preRollMs, rowCap, shareDot, slotPrices, type HistoryCoins, type HistoryModel, type HistoryRow } from '../size-history/model.ts';
 import { inCoins, unitName } from '../units.ts';
+import { currentCoin } from '../coin.ts';
+import { flowNote, pickOf, samePick, sideAt, type FlowLit, type FlowPick } from '../size-history/chart-link.ts';
 
 /** The gap between the two rows of context (liquidations, open interest) and the six size rows, in px. */
 const GROUP_GAP = 8;
@@ -52,6 +57,9 @@ export function sizeTableRows(model: Pick<HistoryModel, 'rows' | 'sides' | 'tota
   });
 }
 
+/** The side a column of the table is of: Buys, Sells, or both. */
+const sideOfColumn = (col: number | undefined): 'buy' | 'sell' | null => col === 1 ? 'buy' : col === 2 ? 'sell' : null;
+
 /**
  * The Flow history pane (Karl, 2026-11-20): per candle of the chart's timeframe, the liquidations, the change of open interest and the
  * market orders in six size bands, one row each on the map's time axis, with the most unusual amounts standing out (size-history/model.ts).
@@ -68,7 +76,7 @@ export class SizeHistoryPane extends TimePane {
   #bars = document.createElement('select');
   readonly #tableBox = document.createElement('input');
   /** Every row at the candle read, on the pane (pane-table.ts), and under them what the card of the row pointed at says that its row does not. */
-  readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn) });
+  readonly #table = new PaneTable({ canvas: this.canvas, left: () => leftGutter(this.store.state), rangeGesture: () => this.rangeGesture, invalidate: () => this.invalidate(), defer: fn => this.deferOverlay(fn) }, row => { this.#clickRow(row); });
   /** What the rows were worked out from last, and the result: a pointer move draws them again without working them out. */
   #held: { key: unknown[]; times: number[]; model: HistoryModel } | null = null;
   #liqBuckets: { key: string; value: StatInput['liquidations'] } | null = null;
@@ -81,6 +89,75 @@ export class SizeHistoryPane extends TimePane {
     const value = historyCoins(model, times, slotPrices(times, state.candles), liquidations, oi);
     this.#coins = { model, candles: state.candles, liq: liquidations, oi, value };
     return value;
+  }
+  /**
+   * The bar clicked: its candle, its row, and the side pointed at. The table reads that candle and its marks stay lit on the map until another click on
+   * it, Esc, another coin, timeframe or way of drawing the bars, or the pane is out of sight.
+   */
+  #lock: { start: number; row: number; side: 'buy' | 'sell' | null; of: string; /** The bar as the map was given it: the same one back from the table's other rows, so it is not read again. */ pick: FlowPick | null } | null = null;
+  /** The bar read now, whose marks the map lights (size-history/chart-link.ts), what is drawn of it there in words, and the bar as it is being drawn. */
+  #pick: FlowPick | null = null;
+  #note = '';
+  /** The header's standing words, said while no bar is read. */
+  #standing = '';
+  #reading: FlowPick | null = null;
+  /** What a click is read against: the candles and rows as last drawn. */
+  #drawn: { model: HistoryModel; times: readonly number[]; tfMs: number; /** The newest candle in view, and the one the table reads. */ newest: number; read: number; of: string } | null = null;
+  /** Where the mouse was last pressed here, whether it was let go somewhere else, and when a finger last touched: the click a browser sends after a tap is the tap's. */
+  #press: { x: number; y: number } | null = null;
+  #dragged = false;
+  #touchedAt = -Infinity;
+  /** The bar read changed (the map draws its marks), and a bar was just clicked (another pane lets go of its own). */
+  onPick: (() => void) | null = null;
+  onHold: (() => void) | null = null;
+  get pick(): FlowPick | null { return this.#pick; }
+  letGo(): void { if (this.#lock) { this.#lock = null; this.invalidate(); } }
+  /** What the map shows of the bar read, said in the header in place of the standing words. */
+  said(pick: FlowPick | null, lit: FlowLit): void {
+    const note = pick ? flowNote(pick, lit, !isCoarse()) : '';
+    if (note !== this.#note) { this.#note = note; this.#words(); }
+  }
+  /** The header's words alone: a bar read changes them without the pane being drawn again. An empty place has none of its own, also before the map says so. */
+  #words(): void { setText(this.head.querySelector('.readout'), this.#pick && this.#pick.kind !== 'empty' && this.#note ? this.#note : this.#standing); }
+  #say(pick: FlowPick | null): void { if (samePick(pick, this.#pick)) return; this.#pick = pick; this.onPick?.(); }
+  #hold(start: number, row: number, side: 'buy' | 'sell' | null, of: string): void {
+    const held = this.#lock;
+    this.#lock = held && held.start === start && held.row === row && held.side === side ? null : { start, row, side, of, pick: null };
+    if (this.#lock) this.onHold?.();
+    this.invalidate();
+  }
+  /**
+   * A click that chooses nothing: a finger's tap brings one (some browsers do not say whose it is), which lights a bar and holds none; and a press let
+   * go somewhere else (a drag from the table's rows or onto them, or straight up the pane) is none of what it ends on.
+   */
+  #idle(e: MouseEvent | null): boolean { return (e as PointerEvent | null)?.pointerType === 'touch' || performance.now() - this.#touchedAt < 800 || this.#dragged; }
+  /** A press and its end, before the click they make. Pressing reads the table's cell, which a pointer that has not moved yet has not. */
+  #pressed(e: PointerEvent): void {
+    if (e.pointerType === 'touch') { this.#touchedAt = performance.now(); return; }
+    if (e.type === 'pointerdown') {
+      this.#press = { x: e.clientX, y: e.clientY }; this.#dragged = false;
+      this.#table.owns(e.clientX - this.canvas.getBoundingClientRect().left - leftGutter(this.store.state), { y: e.clientY });
+    } else this.#dragged = this.#press !== null && Math.hypot(e.clientX - this.#press.x, e.clientY - this.#press.y) >= DRAG_MIN_PX;
+  }
+  /** Whether there is a bar to hold at slot `i`: holding an empty place would keep nothing. */
+  #bar(drawn: { model: HistoryModel; times: readonly number[]; tfMs: number }, row: number, i: number, side: 'buy' | 'sell' | null): boolean {
+    return (pickOf(drawn.model, row, i, drawn.times[i]!, drawn.tfMs, side, [], [], true)?.kind ?? 'empty') !== 'empty';
+  }
+  /** A click on a bar holds it, another lets it go; beside the bars, or where a candle has none, it lets go of the one held. */
+  #click(e: MouseEvent): void {
+    if (this.rangeGesture || this.#idle(e)) return;
+    const box = this.canvas.getBoundingClientRect(), x = e.clientX - box.left - leftGutter(this.store.state), y = e.clientY - box.top, drawn = this.#drawn;
+    if (!drawn || this.#table.owns(x, { y: e.clientY })) return;
+    // Right of the newest candle, and over the price axis, it is the one lit there: the newest.
+    const at = x >= 0 ? this.view.tOf(Math.min(x, this.plotW), this.plotW) : NaN, i = readAt(drawn.times.findIndex(start => at >= start && at < start + drawn.tfMs), at, drawn.newest, drawn.times[drawn.newest]), row = this.#layout.find(b => y >= b.y && y < b.y + b.h);
+    const side = i >= 0 && row ? sideAt(drawn.model, row.row, i, y < row.y + row.h / 2) : null;
+    if (i < 0 || !row || !this.#bar(drawn, row.row, i, side)) { this.letGo(); return; }
+    this.#hold(drawn.times[i]!, row.row, side, drawn.of);
+  }
+  /** A click on a row of the table holds that row at the candle it reads, where it has any of what was clicked. */
+  #clickRow(row: number): void {
+    const drawn = this.#drawn, side = sideOfColumn(this.#table.pointed?.col);
+    if (drawn && !this.#idle(null) && this.#bar(drawn, row, drawn.read, side)) this.#hold(drawn.times[drawn.read]!, row, side, drawn.of);
   }
   /** The share dot's radius as last drawn (0: none, the candles too narrow). */
   #dotR = 0;
@@ -108,18 +185,27 @@ export class SizeHistoryPane extends TimePane {
     // One slim row on a phone (and where the figures would get too little room): the choices wait behind the settings key (pane-tune.ts).
     addTune(this.head, [label, table], t('Flow history'), { fold: true });
     liqDays.listen(() => this.invalidate());
+    for (const on of ['pointerdown', 'pointerup'] as const) this.canvas.addEventListener(on, e => { this.#pressed(e); });
+    this.canvas.addEventListener('click', e => { this.#click(e); });
+    document.addEventListener('keydown', e => {
+      if (!this.#lock || e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      this.letGo(); e.preventDefault();
+    });
   }
 
   /** Reflect the settings in the header and draw again. */
   settingsChanged(): void { if (this.#bars.value !== this.store.state.sizeBars) this.#bars.value = this.store.state.sizeBars; this.#tableBox.checked = this.store.state.sizesTable; this.invalidate(); }
 
-  protected override undrawn(): void { this.#lines = null; this.#table.clear(); this.#card.hide(); }
+  protected override undrawn(): void { this.#lines = null; this.#lock = null; this.#drawn = null; this.#table.clear(); this.#table.release(); this.#card.hide(); this.#say(null); this.#words(); }
   protected override ownsPoint(x: number): boolean { return this.#table.owns(x, this.pointer); }
+  protected override ownsPress(x: number): boolean { return this.#table.takesPress(x, this.pointer); }
 
   protected draw(): void {
-    this.#lines = null;
+    this.#lines = null; this.#reading = null; this.#drawn = null;
     this.#table.clear();
     this.#paint();
+    this.#say(this.#reading);
+    this.#words();
     const at = this.pointer;
     if (this.#lines && at) this.#card.show(this.#lines, at.x, at.y); else this.#card.hide();
   }
@@ -161,8 +247,10 @@ export class SizeHistoryPane extends TimePane {
   #paint(): void {
     const { ctx, palette: p, view: v } = this, state = this.store.state, pw = this.plotW, ph = this.h;
     const tfMs = TIMEFRAMES[state.timeframe] ?? 3_600_000, data = this.heat.sizesData, markets = this.heat.footprintMarkets(state);
-    const readout = this.head.querySelector('.readout');
-    setText(readout, `${markets.length > 1 ? `${t('{n} markets', { n: markets.length })} · ` : ''}${t('square-root heights, each row its own scale')}`);
+    this.#standing = `${markets.length > 1 ? `${t('{n} markets', { n: markets.length })} · ` : ''}${t('square-root heights, each row its own scale')}`;
+    // A bar clicked is of one coin, timeframe and way of drawing the bars: another lets it go at once, also while its own bars are still being read.
+    const of = `${currentCoin().coin}|${state.timeframe}|${state.sizeBars}`;
+    if (this.#lock && this.#lock.of !== of) this.#lock = null;
     this.#layout = [];
     if (!markets.length) { this.#message(t('No markets are counted: switch some on.')); this.#held = null; return; }
     if (!data.holds(markets, state.timeframe)) { this.#held = null; return; }
@@ -212,16 +300,34 @@ export class SizeHistoryPane extends TimePane {
     const last = visible[visible.length - 1]!, hoverIdx = hv && this.pointer && hv.source === 'sizes' ? readAt(under, hv.t, last, times[last]!) : under;
     if (hoverIdx >= 0 && hoverIdx !== under) this.cursorT = times[hoverIdx]! + tfMs / 2;
     const hoverRow = hv && hv.source === 'sizes' ? this.#layout.find(b => hv.y >= b.y && hv.y < b.y + b.h)?.row ?? -1 : -1;
+    // The bar clicked, while its candle is in view, is read wherever the pointer is; a row of the table pointed at is read at the candle the table reads.
+    const lock = this.#lock, lockIdx = lock ? visible.find(i => times[i] === lock.start) ?? -1 : -1, cell = state.sizesTable && this.pointer ? this.#table.pointed : null;
+    this.#drawn = { model, times, tfMs, newest: last, read: lockIdx >= 0 ? lockIdx : last, of };
+    const readIdx = lockIdx >= 0 ? lockIdx : cell ? last : hoverIdx, readRow = cell ? cell.row : lockIdx >= 0 ? lock!.row : hoverRow;
+    if (readIdx >= 0 && readRow >= 0) {
+      const place = this.#layout[readRow]!, side = cell ? sideOfColumn(cell.col) : lockIdx >= 0 ? lock!.side : sideAt(model, readRow, readIdx, hv!.y < place.y + place.h / 2);
+      // Another row of the table read at the candle of the one clicked is pointed at, not held: passing over the rows reads no whole candle.
+      const held = lockIdx >= 0 && (!cell || (cell.row === lock!.row && side === lock!.side));
+      this.#reading = pickOf(model, readRow, readIdx, times[readIdx]!, tfMs, side, markets, liqMarkets, held);
+      if (held) this.#reading = samePick(this.#reading, lock!.pick) ? lock!.pick : lock!.pick = this.#reading;
+    }
+    // How far a bar steps back for the one clicked: every other candle, and at its candle the other rows.
+    const aside = (i: number, r: number): number => lockIdx < 0 ? 1 : i !== lockIdx ? 0.45 : r !== readRow ? 0.6 : 1;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
+    if (lockIdx >= 0) {
+      const x0 = Math.round(v.xOf(times[lockIdx]!, pw)), x1 = Math.max(x0 + 1, Math.round(v.xOf(times[lockIdx]! + tfMs, pw)));
+      ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.12 : 0.09; ctx.fillRect(x0, top, x1 - x0, y - top);
+      ctx.globalAlpha = 0.45; ctx.fillRect(x0, top, 1, y - top); ctx.fillRect(x1 - 1, top, 1, y - top); ctx.globalAlpha = 1;
+    }
     // The column under the pointer, lightly, behind the bars.
-    if (hoverIdx >= 0) { ctx.save(); ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.08 : 0.06; ctx.fillRect(v.xOf(times[hoverIdx]!, pw), top, Math.max(1, slot - 1), y - top); ctx.restore(); }
+    if (hoverIdx >= 0 && hoverIdx !== lockIdx) paintColumn(ctx, p, v.xOf(times[hoverIdx]!, pw), v.xOf(times[hoverIdx]! + tfMs, pw), pw, top, y);
     const ramps = { up: colourRamp(p, p.candleUp), down: colourRamp(p, p.candleDown), flat: colourRamp(p, p.muted) };
     // Liquidations from a day the source cut at its 5,000 largest anywhere in view: the row's name says ≈ (a zero there means none held).
     const liqCutShown = visible.some(i => model.liqCut[i] === 1);
     rows.forEach((row, r) => {
       const band = this.#layout[r]!, mid = Math.round(band.y + band.h / 2) + 0.5, half = Math.max(2, band.h / 2 - 2), cap = rowCap(row, visible);
       ctx.save(); ctx.globalAlpha = 0.6; ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(pw, mid); ctx.stroke(); ctx.restore();
-      if (r === hoverRow) { ctx.save(); ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.05 : 0.04; ctx.fillRect(0, band.y, pw, band.h); ctx.restore(); }
+      if (r === readRow) { ctx.save(); ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.05 : 0.04; ctx.fillRect(0, band.y, pw, band.h); ctx.restore(); }
       // A size band that took an unusually large part of its candle (model.share) gets a dot past its bar's tip, the taller one's with Buys and
       // sells: only where the bar is not already lit (brightness says its own amount), only on a whole candle, never on too thin a row.
       const marks = row.kind === 'size' && model.share && this.#dotsOn(band.h) ? model.share[row.band!]! : null, tips = new Map<number, { y: number; up: boolean; h: number }>();
@@ -231,7 +337,7 @@ export class SizeHistoryPane extends TimePane {
           if (!Number.isFinite(value) || value === 0) continue;
           const up = part.side ? part.side > 0 : value > 0, ramp = row.kind === 'oi' ? ramps.flat : up ? ramps.up : ramps.down;
           const hollow = row.kind === 'size' && model.partial[i] === 1;
-          const e = hollow ? 0 : emphasis(part.sigma[i]!, part.flag[i] === 1, h.mult), alpha = hollow ? 0.7 : alphaOf(e, on);
+          const e = hollow ? 0 : emphasis(part.sigma[i]!, part.flag[i] === 1, h.mult), alpha = (hollow ? 0.7 : alphaOf(e, on)) * aside(i, r);
           const { share, cut } = heightOf(value, cap), barH = Math.max(1, half * share), x = v.xOf(times[i]!, pw) + (slot - bw) / 2, by = up ? mid - barH : mid;
           ctx.globalAlpha = alpha;
           if (hollow) { ctx.strokeStyle = ramp[0]!; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, by + 0.5, Math.max(0, bw - 1), Math.max(0, barH - 1)); }
@@ -248,7 +354,7 @@ export class SizeHistoryPane extends TimePane {
         for (const [i, tip] of tips) {
           if (!shareDot(model, row, i, h.mult)) continue;
           const cx = v.xOf(times[i]!, pw) + slot / 2, cy = Math.min(band.y + band.h - dotR - 1, Math.max(band.y + dotR + 1, tip.up ? tip.y - dotR - 2 : tip.y + dotR + 2));
-          ctx.beginPath(); ctx.arc(cx, cy, dotR, 0, Math.PI * 2); ctx.stroke(); ctx.fill();
+          ctx.globalAlpha = aside(i, r); ctx.beginPath(); ctx.arc(cx, cy, dotR, 0, Math.PI * 2); ctx.stroke(); ctx.fill();
         }
         ctx.restore();
       }
@@ -271,13 +377,14 @@ export class SizeHistoryPane extends TimePane {
     // does not (how unusual it is, its baseline, how the size rows stand together): a table drawn, complete or not, takes the card's place, as on every
     // pane with one.
     if (state.sizesTable) {
-      const read = hoverIdx >= 0 ? hoverIdx : last, room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hv };
-      const foot = `${!hv && read === times.length - 1 ? `${t('newest')} ${clock(times[read]!)}` : clock(times[read]!, true)} ${coins ? unitName() : 'USD'}`;
+      const held = lockIdx >= 0, read = readIdx >= 0 ? readIdx : last, room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hv && !held };
+      const said = held || cell ? this.#cardFor(model, readRow, read, times, tfMs, now, live, perps, state, oiHeld?.coins, coins) : card;
+      const foot = `${!hv && !held && read === times.length - 1 ? `${t('newest')} ${clock(times[read]!)}` : clock(times[read]!, true)} ${coins ? unitName() : 'USD'}`;
       // At rest no row is pointed at, so the table says no lines: the room under its rows is kept for the longest card a row of the newest candles
       // would bring (the one under way says it is, the one before is settled), so that pointing at one does not leave its lines hanging below.
-      const restLines = !hv && !this.pointer ? [last, visible[visible.length - 2]].filter((i): i is number => i !== undefined)
+      const restLines = !hv && !held && !this.pointer ? [last, visible[visible.length - 2]].filter((i): i is number => i !== undefined)
         .flatMap(i => rows.map((_, r) => tableLines(this.#cardFor(model, r, i, times, tfMs, now, live, perps, state, oiHeld?.coins, coins)))) : undefined;
-      const placed = this.#table.draw(ctx, p, room, { heads: ['', t('Buys'), t('Sells'), 'Δ', t('Share'), '×'], minCols: 4, plateMin: 5, cardCols: 5, focus: card ? hoverRow : -1, foot, rows: sizeTableRows(model, read, p, coins), lines: tableLines(card), restKey: `${state.marketId}\u0001${state.timeframe}`, ...(restLines ? { restLines } : {}) });
+      const placed = this.#table.draw(ctx, p, room, { heads: ['', t('Buys'), t('Sells'), 'Δ', t('Share'), '×'], minCols: 4, plateMin: 5, cardCols: 5, focus: said ? readRow : -1, foot, rows: sizeTableRows(model, read, p, coins), lines: tableLines(said), restKey: `${state.marketId}\u0001${state.timeframe}`, ...(restLines ? { restLines } : {}) });
       if (placed) this.#lines = null;
     }
   }

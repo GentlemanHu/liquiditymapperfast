@@ -1101,7 +1101,8 @@ test('the module asks nothing of the network and touches none of the app\'s sett
   for (const file of files) {
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
     const code = text.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '');
-    for (const banned of [/\bfetch\s*\(/, /XMLHttpRequest/, /WebSocket/, /EventSource/, /sendBeacon/, /\bimport\s*\(/, /new Image\b/, /importScripts/, /https?:\/\//, /localStorage/, /sessionStorage/, /indexedDB/, /@import/, /url\(\s*['"]?(?!data:)/]) {
+    // Same-document SVG `#id` fragment references (clipPath/pattern/gradient in `<defs>`) and `data:` URIs never touch the network.
+    for (const banned of [/\bfetch\s*\(/, /XMLHttpRequest/, /WebSocket/, /EventSource/, /sendBeacon/, /\bimport\s*\(/, /new Image\b/, /importScripts/, /https?:\/\//, /localStorage/, /sessionStorage/, /indexedDB/, /@import/, /url\(\s*['"]?(?!data:|#)/]) {
       assert.ok(!banned.test(code), `${file}: ${banned}`);
     }
     for (const m of text.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)) {
@@ -1247,6 +1248,42 @@ test('the +PnL positions\' picture: the price, a dot for each position still ope
     assert.equal(svg.all().filter(e => /\bpd-p(seen|open)\b/.test(e.getAttribute('class') ?? '')).length, 4, 'the outline and the fill of longs and shorts');
     assert.equal(byClass(host, 'pd-vis-tag').textContent, 'Illustrative data');
     assert.equal(page.frames.size + page.timers.size + page.resizes.size + page.views.size, 0, 'nothing timed or watched');
+    assert.deepEqual(page.network, []);
+    v.destroy();
+    assert.equal(host.children.length, 0);
+  } finally { page.uninstall(); }
+});
+
+test('the trade history on the chart picture mounts with illustrative label and zero network or timers', () => {
+  demoData();
+  const page = new FakePage();
+  page.install();
+  try {
+    const host = new FakeElement('div', page);
+    const v = mountVisuals({ trades: host } as unknown as { trades: HTMLElement });
+    const svg = host.all().find(e => e.tagName === 'svg')!;
+    assert.ok(svg, 'mounts SVG');
+    assert.ok(svg.classList.contains('pd-tr'));
+    assert.equal(byClass(host, 'pd-vis-tag').textContent, 'Illustrative data');
+    assert.equal(page.frames.size + page.timers.size + page.resizes.size + page.views.size, 0, 'nothing timed or watched in JS');
+    assert.deepEqual(page.network, []);
+    v.destroy();
+    assert.equal(host.children.length, 0);
+  } finally { page.uninstall(); }
+});
+
+test('the self-healing local history picture mounts with illustrative label and zero network or timers', () => {
+  demoData();
+  const page = new FakePage();
+  page.install();
+  try {
+    const host = new FakeElement('div', page);
+    const v = mountVisuals({ heal: host } as unknown as { heal: HTMLElement });
+    const svg = host.all().find(e => e.tagName === 'svg')!;
+    assert.ok(svg, 'mounts SVG');
+    assert.ok(svg.classList.contains('pd-hl'));
+    assert.equal(byClass(host, 'pd-vis-tag').textContent, 'Illustrative data');
+    assert.equal(page.frames.size + page.timers.size + page.resizes.size + page.views.size, 0, 'nothing timed or watched in JS');
     assert.deepEqual(page.network, []);
     v.destroy();
     assert.equal(host.children.length, 0);

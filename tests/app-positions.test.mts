@@ -9,6 +9,8 @@ import path from 'node:path';
 import ts from 'typescript';
 import { makeFixtures, type Fixtures } from '../scripts/positions-fixture.mts';
 import { BLOCK_MS, DAY_MS, DOT_GROUP, MAX_DOTS, dayStartOf, parseDay, parseDots, parseIndex, sameAnchor, type PositionsDots, INDEX_DAYS_MAX, dayText } from '../src/app/positions/format.ts';
+import { setLanguage } from '../src/app/i18n.ts';
+import { readFileSync as readPack } from 'node:fs';
 import { dotsFrom, R_MAX, SIZE_KEY, STRENGTH_EVEN, blockAt, blockBars, countScale, dominance, dotRadius, dotShown, entryHistogram, leadOf, lowerBound, niceCeil, placeDots, unlabelledShare, type BlockBar } from '../src/app/positions/model.ts';
 import { Splat, depthOf } from '../src/app/positions/splat.ts';
 import { legendSentence, legendTitle, positionsLegend } from '../src/app/positions/legend.ts';
@@ -21,7 +23,7 @@ import { AT_ONCE, DOTS_BYTES_MAX, FAILED_WAIT_MS, FILE_BYTES_MAX, PositionsSourc
 import { DataLink, linkable, type LinkSource } from '../src/app/plus/link.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { createPositionsToggle } from '../src/app/positions/toggle.ts';
-import { blockCard, blockLines, blockTable, cutoffNote, nowWhere, utcDay } from '../src/app/positions/inspector.ts';
+import { blockCard, blockLines, blockTable, cutoffNote, nowWhere, utcDay, valueLead } from '../src/app/positions/inspector.ts';
 import { PALETTES } from '../src/app/theme.ts';
 import { inCoins, setUnits } from '../src/app/units.ts';
 import { tableInk } from '../src/app/panes/pane-table.ts';
@@ -83,6 +85,11 @@ const cell = (open: number, seen: number, unlabelled = 0, usd = open * 1_000): R
 const side = (all: Record<string, number>, profitable: Record<string, number>, losing: Record<string, number>): Record<string, unknown> => ({ all, profitable, losing });
 const anchor = { asOf: Date.parse('2026-12-01T00:20:00Z'), createdAt: Date.parse('2026-12-01T00:55:00Z'), fetchedAt: Date.parse('2026-12-01T00:55:20Z') };
 const D0 = Date.parse('2026-11-30T00:00:00Z');
+/** A line's words; for a line in pieces (its measure muted, who leads in the side's colour), the pieces joined, which must say the same. */
+const said = (l: { text: string; runs?: readonly { text: string }[] }): string => {
+  if (l.runs) assert.equal(l.runs.map(r => r.text).join(''), l.text, 'a line in pieces says what its text says');
+  return l.text;
+};
 const dayBody = (blocks: unknown[]): Record<string, unknown> => ({ v: 1, coin: 'BTC', day: '2026-11-30', anchor, blocks });
 const block = (i: number, long = side(cell(140, 180, 4), cell(50, 60, 4), cell(86, 110, 4)), short = side(cell(100, 120, 2), cell(30, 41, 2), cell(68, 77, 2))): Record<string, unknown> => ({ start: D0 + i * BLOCK_MS, long, short });
 
@@ -155,6 +162,20 @@ test('without the tiers the page builds nothing of it: no button, no pane, no ho
   assert.equal(asked, 0);
 });
 
+test('while the dots are drawn the candles are hollow, as under the trade dust, and filled again wherever they are not', () => {
+  const main = fs.readFileSync('src/app/main.ts', 'utf8'), heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
+  assert.match(main, /heat\.positionsDrawn = \(\) => positions\.drawn;/, 'the page tells the map whether the dots are drawn');
+  assert.match(heat, /hollow = type === 'outline' \|\| \(this\.#dustOn\(state\) && !this\.#dustFailed\) \|\| this\.positionsDrawn\?\.\(\) === true;/, 'one rule for the dust and the dots');
+  const source = new PositionsSource({ pass: () => null, urls: () => positionsUrls('https://levels.liquiditymapper.com/v1/btc/liquidations.json'), fetch: async () => ({ status: 200, body: null }) });
+  const drawn = (o: Parameters<typeof env>[0], on = true): boolean => new Positions(env(o), new PositionsPrefs(memory(JSON.stringify({ v: 1, on, group: 'all' }))), source).drawn;
+  assert.equal(drawn({}), true, 'on, on BTC, with Plus: hollow');
+  assert.equal(drawn({}, false), false, 'switched off: filled');
+  assert.equal(drawn({ coin: 'ETH' }), false, 'another coin draws no dots: filled');
+  assert.equal(drawn({ replay: true }), false, 'a replay draws no dots: filled');
+  assert.equal(drawn({ ent: 0 }), false, 'locked: filled');
+  assert.equal(drawn({ phone: true }), false, 'a phone has no dots: filled');
+});
+
 /** A page's surroundings for the positions, as the tests set them. */
 function env(o: Partial<{ tiers: boolean; ent: number; coin: string; replay: boolean; phone: boolean }> = {}): PositionsEnv {
   return { tiers: () => o.tiers ?? true, service: () => true, phone: () => o.phone ?? false, ent: () => o.ent ?? 10, coin: () => o.coin ?? 'BTC', replay: () => o.replay ?? false };
@@ -165,18 +186,18 @@ function memory(initial: string | null = null): Pick<Storage, 'getItem' | 'setIt
 }
 
 test('the setting: off and the +PnL traders by default, anything malformed read as that, written only on a change', () => {
-  assert.deepEqual(readPositionsSettings(null), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing"}'), { on: true, group: 'losing', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 }, 'kept before there was a table: shown');
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing","table":false,"groupsSplit":"size","view":"flow"}'), { on: true, group: 'losing', table: false, groupsSplit: 'size', minUsd: 0, view: 'flow', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
-  assert.deepEqual(readPositionsSettings('{"v":1,"on":"yes","group":"whales","groupsSplit":"other","view":"bogus"}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
-  assert.deepEqual(readPositionsSettings('{"v":2,"on":true}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
-  assert.deepEqual(readPositionsSettings('not json'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 });
+  assert.deepEqual(readPositionsSettings(null), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5, detail: 'table' });
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing"}'), { on: true, group: 'losing', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5, detail: 'table' }, 'kept before there was a table: shown');
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":true,"group":"losing","table":false,"groupsSplit":"size","view":"flow"}'), { on: true, group: 'losing', table: false, groupsSplit: 'size', minUsd: 0, view: 'flow', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5, detail: 'table' });
+  assert.deepEqual(readPositionsSettings('{"v":1,"on":"yes","group":"whales","groupsSplit":"other","view":"bogus"}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5, detail: 'table' });
+  assert.deepEqual(readPositionsSettings('{"v":2,"on":true}'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5, detail: 'table' });
+  assert.deepEqual(readPositionsSettings('not json'), { on: false, group: 'profitable', table: true, groupsSplit: 'pnl', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5, detail: 'table' });
   const kept = memory(), prefs = new PositionsPrefs(kept);
   let told = 0; prefs.subscribe(() => { told++; });
   assert.equal(kept.data.size, 0, 'nothing written by reading');
   prefs.set({ on: false }); assert.equal(kept.data.size, 0, 'nor by a change that changes nothing'); assert.equal(told, 0);
   prefs.set({ on: true, group: 'all', groupsSplit: 'size' });
-  assert.deepEqual(JSON.parse(kept.data.get(POSITIONS_STORE)!), { v: 1, on: true, group: 'all', table: true, groupsSplit: 'size', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5 }); assert.equal(told, 1);
+  assert.deepEqual(JSON.parse(kept.data.get(POSITIONS_STORE)!), { v: 1, on: true, group: 'all', table: true, groupsSplit: 'size', minUsd: 0, view: 'positions', viewPicked: false, all8: false, hiddenLanes: [], liveMinutes: 5, detail: 'table' }); assert.equal(told, 1);
   prefs.set({ minUsd: 100_000 }); assert.equal(told, 2); assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).minUsd, 100_000);
   prefs.set({ view: 'flow' }); assert.equal(told, 3); assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).view, 'flow');
   assert.equal(readPositionsSettings(kept.data.get(POSITIONS_STORE)!).viewPicked, false, 'a view written with another change is no choice');
@@ -1056,13 +1077,53 @@ test('the pane\'s table: a row a side, seen open, still open, held, and in dolla
     const rows = blockTable(bar, p).rows;
     assert.deepEqual(rows.map(r => r[0]!.color), [tableInk(p.bid, p), tableInk(p.ask, p)]);
     assert.ok(rows.every(r => r.slice(1).every(c => c.color !== p.bid && c.color !== p.ask)), 'a count bought or sold nothing: no side\'s colour');
-    assert.deepEqual(blockLines(bar).lines.map(l => [l.text, l.color]), [['Longs 2.20× the shorts · still open, by count', 'below'], ['Still open: at the snapshot of Tue, Dec 1, 00:13 UTC.', 'muted']]);
-    assert.deepEqual(blockLines(bar).briefs.map(b => b.map(l => l.text)), [['Longs 2.20× the shorts', 'Still open: at the snapshot of Tue, Dec 1, 00:13 UTC.'], ['Longs 2.20× the shorts · still open, by count'], ['Longs 2.20× the shorts']], 'a narrow strip and a short pane keep who leads');
+    const snap = 'Still open: at the snapshot of Tue, Dec 1, 00:13 UTC.';
+    assert.deepEqual(blockLines(bar).lines.map(l => [said(l), l.color]), [['By count: Longs 2.20× the shorts', 'below'], ['By value: Longs 2.22× the shorts', 'below'], [snap, 'muted']], 'the measure first, then who leads: the ratio holds in coins, where the table has no value');
+    assert.deepEqual(blockLines(bar).lines.slice(0, 2).map(l => l.runs!.map(r => [r.text, r.color ?? null, r.bold ?? null, r.gap ?? false])), [
+      [['By count:', 'muted', false, false], [' ', null, null, true], ['Longs 2.20× the shorts', null, null, false]],
+      [['By value:', 'muted', false, false], [' ', null, null, true], ['Longs 2.22× the shorts', null, null, false]],
+    ], 'the measure muted and plain, who leads in the line\'s colour and weight, a break only after the colon');
+    assert.deepEqual(blockLines(bar).lines.map(l => l.wrap === true), [true, true, true], 'every line wraps where the strip is narrow');
+    assert.deepEqual(blockLines(bar).briefs.map(b => b.map(said)), [
+      ['By count: Longs 2.20× the shorts', 'By value: Longs 2.22× the shorts'],
+      ['By count: Longs 2.20× the shorts'],
+    ], 'a short pane drops the snapshot note, then who leads by value; the count (the bars) keeps its measure');
+    const late = { ...bar, unlabelled: 25 }, lateNote = '25 still open have no group: first seen too late to tell which group they started in.';
+    assert.deepEqual(blockLines(late).briefs.map(b => b.map(said)), [
+      ['By count: Longs 2.20× the shorts', 'By value: Longs 2.22× the shorts', snap],
+      ['By count: Longs 2.20× the shorts', 'By value: Longs 2.22× the shorts'],
+      ['By count: Longs 2.20× the shorts'],
+    ], 'the no-group note goes before the snapshot note, and both before who leads by value');
+    assert.ok(blockLines(bar).briefs.every(b => b.slice(0, 2).every(l => /^By (count|value): /.test(l.text))), 'never the two leads without their measures');
     assert.deepEqual(blockLines(null), { lines: [], briefs: [] });
-    assert.deepEqual(blockCard(bar).slice(2, 4).map(l => [l.label, l.text, l.color]), [['▲ Longs', '242 of 1,173 still open', 'below'], ['▼ Shorts', '110 of 1,253 still open', 'above']]);
+    assert.deepEqual(blockCard(bar).slice(1, 3).map(said), ['By count: Longs 2.20× the shorts', 'By value: Longs 2.22× the shorts']);
+    assert.deepEqual(blockCard(bar).slice(3, 5).map(l => [l.label, l.text, l.color]), [['▲ Longs', '242 of 1,173 still open', 'below'], ['▼ Shorts', '110 of 1,253 still open', 'above']]);
     setUnits('usd');
     assert.deepEqual(blockTable(bar, p).heads.at(-1), 'USD value');
     assert.ok(words(bar).every(r => r.length === 5) && words(null).every(r => r.length === 5), 'a cell a column');
+  } finally { setUnits(kept ? 'coin' : 'usd'); }
+});
+
+test('who leads by value: its own leader and colour, even against the count; none where nothing was valued', () => {
+  const kept = inCoins(), base: BlockBar = { start: D0, end: D0 + BLOCK_MS, day: '2026-11-30', provisional: false, long: { seen: 400, open: 300, usd: 1_000_000 }, short: { seen: 150, open: 100, usd: 3_000_000 }, unlabelled: 0, anchor: { asOf: D0 + DAY_MS + 13 * 60_000, createdAt: 1, fetchedAt: 1 } };
+  try {
+    for (const units of ['usd', 'coin'] as const) {
+      setUnits(units);
+      assert.deepEqual(blockLines(base).lines.slice(0, 2).map(l => [said(l), l.color]), [['By count: Longs 3.00× the shorts', 'below'], ['By value: Shorts 3.00× the longs', 'above']], `a few large shorts against many small longs (${units})`);
+    }
+    assert.deepEqual(valueLead(base), leadOf(1_000_000, 3_000_000, 'value'), 'the words of a value, over the values');
+    assert.deepEqual(leadOf(1_000_000, 3_000_000, 'value'), leadOf(1_000_000, 3_000_000), 'in English a count and a value read alike');
+    assert.equal(valueLead({ ...base, long: { ...base.long, usd: 2_990_000 } })?.side, 0, 'about even by value: no side colour');
+    assert.equal(blockLines({ ...base, long: { ...base.long, usd: 2_990_000 } }).lines[1]!.color, 'text');
+    assert.equal(valueLead({ ...base, long: { ...base.long, usd: 0 } })?.text, 'Only shorts');
+    const none = { ...base, long: { ...base.long, usd: 0 }, short: { ...base.short, usd: 0 } };
+    assert.equal(valueLead(none), null, 'nothing valued: no line');
+    assert.deepEqual(blockLines(none).lines.map(l => l.text), ['By count: Longs 3.00× the shorts', 'Still open: at the snapshot of Tue, Dec 1, 00:13 UTC.']);
+    assert.deepEqual(blockLines(none).briefs.map(b => b.map(l => l.text)), [['By count: Longs 3.00× the shorts']], 'the count alone, with its measure');
+    const closed = { ...base, long: { seen: 400, open: 0, usd: 0 }, short: { seen: 150, open: 0, usd: 0 } };
+    assert.equal(valueLead(closed), null, 'none still open: no line');
+    assert.equal(blockCard(closed).filter(l => /By value/.test(l.text ?? '')).length, 0);
+    assert.deepEqual(blockLines(closed).lines.slice(0, 1).map(l => [l.text, l.runs ?? null]), [['None still open', null]], 'none still open: said plainly, with no measure');
   } finally { setUnits(kept ? 'coin' : 'usd'); }
 });
 
@@ -1186,3 +1247,17 @@ test('the tiers off, for the tests that set them: the switch follows plusTiers (
   assert.equal(plusTiers(), true);
 });
 
+
+test('a value has words of its own where a language counts and measures in other words: German "so viele" for a count, "so groß" for a value', () => {
+  try {
+    const de = JSON.parse(readPack('src/app/i18n/de.json', 'utf8')) as Record<string, string>;
+    setLanguage('de', de);
+    assert.match(leadOf(300, 100).text, /^Longs 3[.,]00× so viele wie die Shorts$/);
+    assert.match(leadOf(100, 300, 'value').text, /^Shorts 3[.,]00× so groß wie die Longs$/);
+    assert.equal(leadOf(100, 0, 'value').text, de['Only longs'], 'the one-side and even words are those of a count');
+    for (const code of ['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'ru', 'tr', 'uk', 'zh']) {
+      const pack = JSON.parse(readPack(`src/app/i18n/${code}.json`, 'utf8')) as Record<string, unknown>;
+      for (const key of ['Longs {ratio} the shorts [value]', 'Shorts {ratio} the longs [value]', 'By count:', 'By value:']) assert.equal(typeof pack[key], 'string', `${code}: ${key}`);
+    }
+  } finally { setLanguage('en'); }
+});

@@ -16,9 +16,12 @@ export { fromWire, type Liquidation };
  * bubbles and in the Range panel's totals; drawn as a diamond on top, it says which of those orders were forced.
  */
 
+/** What one liquidation is known by: the two sides of one moment and price are two, and so are two reports drawn at one price. */
+export const liquidationKey = (l: Liquidation): string => `${l.t}|${l.id}|${l.side}|${l.reported}|${Math.round(l.usd * 100)}`;
+
 /** Liquidations held for drawing. */
 export class LiquidationBook extends TimeBook<Liquidation> {
-  constructor(max = 20_000) { super(l => `${l.t}|${l.id}|${l.side}|${l.reported}|${Math.round(l.usd * 100)}`, max); }
+  constructor(max = 20_000) { super(liquidationKey, max); }
 }
 
 /** Whether they show, the smallest drawn, which side, their size, and their size written beside the larger ones. */

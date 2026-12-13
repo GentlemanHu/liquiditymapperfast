@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GAP_COLUMNS, HEAT_LIT, SCORE_SENTINEL, WALLS_SAMPLES,
-  apartScores, decombColumn, gapGeometry, gapSpan, hasCombBins, mergeScores, pickGapColumns, readHeatLit, readHeatScale, sumPairs, wallsScores,
+  apartScores, decombColumn, gapGeometry, gapSpan, hasCombBins, mergeScores, pickGapColumns, readHeatLit, readHeatScale, sumPairs, wallsBox, wallsScores,
 } from '../src/app/heatmap/scales.ts';
 import { colourWindow } from '../src/app/heatmap/window.ts';
 import { gridInCoins } from '../src/app/heatmap/coins.ts';
@@ -102,7 +102,7 @@ test('apartScores matches classic log-window position, mergeScores takes the lar
   assert.ok(merged[4]! < 0 && merged[4]! > -1e8);
 });
 
-test('wallsScores is deterministic, bounded in (0.02, 1), monotone in dollars, lights far share near lit, stays cool on quiet fields, and is invariant to coins conversion', () => {
+test('wallsScores is deterministic, bounded in (0.02, 1), monotone in dollars, lights between lit and twice lit of the far book, stays cool on quiet fields, and is invariant to coins conversion', () => {
   const w = 200, h = 200, B = { p0: 85_000, p1: 115_000 }, rowP = (B.p1 - B.p0) / h;
   const mids = new Float64Array(w).fill(100_000);
   const v = new Float32Array(w * h);
@@ -143,7 +143,7 @@ test('wallsScores is deterministic, bounded in (0.02, 1), monotone in dollars, l
     assert.ok(cur >= prev, `not monotone at x=${x}: ${prev} -> ${cur}`);
   }
 
-  // Share of far cells at >= 0.9 is close to `lit` (checked for 1% and 2%).
+  // The share of far cells at >= 0.9 is `lit` to twice `lit`: more than `lit` where a few walls hold most of it (checked for 1% and 2%).
   const farOrangeShare = (res: Float32Array): number => {
     let farTotal = 0, farHot = 0;
     for (let y = 0; y < h; y++) {
@@ -157,10 +157,10 @@ test('wallsScores is deterministic, bounded in (0.02, 1), monotone in dollars, l
     return farHot / farTotal;
   };
   const share1 = farOrangeShare(r1.s);
-  assert.ok(Math.abs(share1 - 0.01) < 0.003, `expected ~0.01 far orange share, got ${share1}`);
+  assert.ok(share1 > 0.007 && share1 < 0.023, `expected 0.01 to 0.02 far orange share, got ${share1}`);
   const rLit2 = wallsScores(v, w, h, B, mids, 0.02, null);
   const share2 = farOrangeShare(rLit2.s);
-  assert.ok(Math.abs(share2 - 0.02) < 0.004, `expected ~0.02 far orange share, got ${share2}`);
+  assert.ok(share2 > 0.016 && share2 < 0.044 && share2 > share1, `expected 0.02 to 0.04 far orange share, got ${share2}`);
 
   // Quiet field (no walls): nothing lights at >= 0.9.
   const quiet = new Float32Array(w * h);
@@ -212,6 +212,244 @@ test('wallsScores with a box counts its lit share on screen: a wall in the off-s
   assert.ok(shown.s[5 * w + 10]! >= 0.9);
   // A box holding the whole raster is the rule without one.
   assert.deepEqual(wallsScores(v, w, h, B, mids, 0.01, null, { x0: 0, x1: w, y0: 0, y1: h }).s, whole.s);
+});
+
+/** A blurred book: calm background, the deep book near the price, and walls as [row, times the background, from, to] (the part of the width). */
+function blurred(w: number, h: number, B: { p0: number; p1: number }, mid: number, sigma: number, walls: [number, number, number?, number?][]): Float32Array {
+  const v = new Float32Array(w * h), rowP = (B.p1 - B.p0) / h;
+  for (let y = 0; y < h; y++) {
+    const d = Math.abs(B.p0 + (y + 0.5) * rowP - mid) / mid;
+    for (let x = 0; x < w; x++) {
+      let q = 1 + 40 * Math.exp(-d / 0.004);
+      for (const [row, size, from = 0, to = 1] of walls) if (x >= from * w && x < to * w) q += size * Math.exp(-((y - row) ** 2) / (2 * sigma * sigma));
+      v[y * w + x] = 1_000 * q;
+    }
+  }
+  return v;
+}
+
+test('wallsScores: no one price level is the whole share, so a huge wall coming or going leaves the other walls orange', () => {
+  // 14 % of the price in 2,000 rows, as a view of 6 to 7 % draws it; walls at 12 to 20 times the book, and one at 100 times.
+  const w = 200, h = 2_000, B = { p0: 93_000, p1: 107_000 }, mids = new Float64Array(w).fill(100_000), sigma = 5;
+  const others: [number, number][] = [[500, 20], [1_550, 16], [1_750, 12]], huge: [number, number] = [150, 100];
+  const without = wallsScores(blurred(w, h, B, 100_000, sigma, others), w, h, B, mids, 0.01, null, null, sigma);
+  const beside = wallsScores(blurred(w, h, B, 100_000, sigma, [huge, ...others]), w, h, B, mids, 0.01, null, null, sigma);
+  for (const r of [without, beside]) assert.ok(r.s[500 * w + 100]! >= 0.9, `the wall at row 500 scores ${r.s[500 * w + 100]}`);
+  assert.ok(beside.s[150 * w + 100]! > beside.s[500 * w + 100]!, 'the huge wall still reads as the larger');
+  const jump = beside.info!.Hfar / without.info!.Hfar;
+  assert.ok(jump < 2, `the orange level moved ${jump} times with one wall`);
+  // The limit is a part of the default share, not of the slider's: at its low end the largest wall alone may be the share, so less lights there.
+  const least = wallsScores(blurred(w, h, B, 100_000, sigma, [huge, ...others]), w, h, B, mids, HEAT_LIT.min / 100, null, null, sigma);
+  let hot = 0;
+  for (const s of least.s) if (s >= 0.9) hot++;
+  // The far book is four of the view's seven parts here: beyond 3 % of the price, of 7 % each way.
+  assert.ok(hot > 0 && hot <= 1.3 * HEAT_LIT.min / 100 * w * h * 4 / 7, `${hot} cells are orange at the slider's low end`);
+});
+
+test('wallsScores: a book with one or two walls lights at most twice the share, never down to their blurred edges', () => {
+  const w = 300, h = 800, B = { p0: 93_000, p1: 107_000 }, mids = new Float64Array(w).fill(100_000), sigma = 5;
+  const farShare = (s: Float32Array): number => {
+    let far = 0, hot = 0;
+    for (let y = 0; y < h; y++) {
+      if (!(Math.abs(B.p0 + (y + 0.5) * (B.p1 - B.p0) / h - 100_000) > 3_000)) continue;
+      for (let x = 0; x < w; x++) { far++; if (s[y * w + x]! >= 0.9) hot++; }
+    }
+    return hot / far;
+  };
+  for (const walls of [[[120, 40]], [[120, 40], [700, 10]], [[120, 40], [126, 38], [700, 10]]] as [number, number][][]) for (const lit of [0.003, 0.01, 0.03]) {
+    const share = farShare(wallsScores(blurred(w, h, B, 100_000, sigma, walls), w, h, B, mids, lit, null, null, sigma).s);
+    assert.ok(share > 0 && share <= 2 * lit + 0.004, `${walls.length} walls at ${lit}: ${share} of the far book is orange`);
+  }
+  // A wall standing for a tenth of the time is lit while it stands, and nothing beside it is.
+  const short = wallsScores(blurred(w, h, B, 100_000, sigma, [[120, 40, 0.6, 0.7]]), w, h, B, mids, 0.01, null, null, sigma);
+  assert.ok(short.s[120 * w + 190]! >= 0.9 && short.s[120 * w + 100]! < 0.9);
+});
+
+test('wallsScores: the level does not hang on which of a few neighbouring rows is a hair the larger', () => {
+  const w = 300, h = 800, B = { p0: 93_000, p1: 107_000 }, mids = new Float64Array(w).fill(100_000);
+  // Three rows ten apart share one level when the middle one leads and are two when an outer one does (a level reaches 2 blurs of 5 rows).
+  const level = (a: number, b: number, c: number): number => wallsScores(blurred(w, h, B, 100_000, 1, [[100, a], [110, b], [120, c], [700, 8]]), w, h, B, mids, 0.01, null, null, 5).info!.Hfar;
+  const middle = level(99, 99.001, 99), edge = level(99.001, 99, 99), tied = level(99, 99, 99);
+  for (const q of [middle, edge]) assert.ok(Math.max(q, tied) / Math.min(q, tied) < 1.6, `${middle} ${edge} ${tied}`);
+  assert.equal(tied, level(99, 99, 99), 'ties are broken the same way every time');
+  // Two rows closer than the blur spreads them are one level as drawn: they stand for one part of the share, not two.
+  const pair = blurred(w, h, B, 100_000, 1, [[100, 99], [108, 99], [700, 40], [750, 30]]), at = (blur: number): number => wallsScores(pair, w, h, B, mids, 0.01, null, null, blur).info!.Hfar;
+  assert.ok(at(5) < 0.9 * at(1), `${at(5)} ${at(1)}`);
+});
+
+test('wallsScores: raising Walls lit never takes orange away', () => {
+  const w = 300, h = 800, B = { p0: 93_000, p1: 107_000 }, mids = new Float64Array(w).fill(100_000);
+  const v = blurred(w, h, B, 100_000, 5, [[60, 300], [140, 9], [200, 20], [260, 5, 0.2, 0.5], [620, 16], [700, 12]]);
+  let before: Float32Array | null = null;
+  for (let lit = HEAT_LIT.min; lit <= HEAT_LIT.max + 1e-9; lit += HEAT_LIT.step) {
+    const s = wallsScores(v, w, h, B, mids, lit / 100, null, null, 5).s;
+    if (before) for (let i = 0; i < s.length; i++) assert.ok(!(before[i]! >= 0.9 && s[i]! < 0.9), `cell ${i} went out at ${lit}`);
+    before = s;
+  }
+});
+
+/** The part of the cells within 3 % of the price that are orange. */
+function nearShare(s: Float32Array, w: number, h: number, B: { p0: number; p1: number }, mid: number): number {
+  let near = 0, hot = 0;
+  for (let y = 0; y < h; y++) {
+    if (Math.abs(B.p0 + (y + 0.5) * (B.p1 - B.p0) / h - mid) > 0.03 * mid) continue;
+    for (let x = 0; x < w; x++) { near++; if (s[y * w + x]! >= 0.9) hot++; }
+  }
+  return hot / near;
+}
+
+test('wallsScores: a book crowded near the price lights about five times the share there, its largest walls first, and a calm one is left alone', () => {
+  const w = 200, h = 2_000, B = { p0: 93_000, p1: 107_000 }, mids = new Float64Array(w).fill(100_000), sigma = 5;
+  // Twenty four walls 1 to 3 % from the price, each a little larger than the one before; the far book holds two small ones.
+  const far: [number, number][] = [[200, 12], [1_800, 14]], crowd: [number, number][] = Array.from({ length: 24 }, (_, i) => [i % 2 ? 1_140 + i * 12 : 860 - i * 12, 20 + 2 * i]);
+  const score = (walls: [number, number][], lit = 0.01): Float32Array => wallsScores(blurred(w, h, B, 100_000, sigma, [...far, ...walls]), w, h, B, mids, lit, null, null, sigma).s;
+  for (const lit of [0.003, 0.01, 0.02]) {
+    const share = nearShare(score(crowd, lit), w, h, B, 100_000);
+    assert.ok(share > 2 * lit && share <= 7.5 * lit, `at ${lit}: ${share} of the near book is orange`);
+  }
+  const s = score(crowd), at = (k: number): number => s[crowd[k]![0] * w + 100]!;
+  assert.ok(at(23) >= 0.9 && at(22) >= 0.9, `the two largest score ${at(23)} and ${at(22)}`);
+  assert.ok(at(0) < 0.9 && at(1) < 0.9, `the two smallest score ${at(0)} and ${at(1)}`);
+  // Three walls among the same far book are under the share: every one of them is orange, the smallest of the crowd's too.
+  const few = [crowd[0]!, crowd[1]!, crowd[2]!], calm = score(few);
+  for (const [row] of few) assert.ok(calm[row * w + 100]! >= 0.9, `the wall at row ${row} scores ${calm[row * w + 100]}`);
+  // Nor does one wall ten times another pale it there: the shares that nothing fills count for no raise at all.
+  const two = blurred(w, h, B, 100_000, sigma, far);
+  two.fill(200_000, 1_190 * w, 1_216 * w);
+  two.fill(20_000, 760 * w, 765 * w);
+  const uneven = wallsScores(two, w, h, B, mids, 0.01, null, null, sigma).s[762 * w + 100]!;
+  assert.ok(uneven >= 0.9, `beside one ten times its size it scores ${uneven}`);
+  // Walls beyond 4.5 % from the price keep their colour whatever the near book does: the near ruler does not judge them.
+  for (const [row] of far) assert.equal(s[row * w + 100], calm[row * w + 100]);
+});
+
+test('wallsScores: raising Walls lit never takes orange away near the price either, with a handful of near samples or none to judge them by', () => {
+  const w = 60, h = 400, B = { p0: 93_000, p1: 107_000 }, mids = new Float64Array(w).fill(100_000), v = new Float32Array(w * h);
+  const book = blurred(w, h, B, 100_000, 2, [[60, 12], [150, 30], [165, 22], [235, 40], [250, 18], [262, 26]]);
+  const lits = Array.from({ length: 28 }, (_, i) => (HEAT_LIT.min + i * HEAT_LIT.step) / 100);
+  // All of the book, then a thin one whose near cells are drawn in one column, then one with nothing beyond 2 % from the price.
+  const thin = book.slice(), shallow = book.slice();
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const d = Math.abs(B.p0 + (y + 0.5) * 35 - 100_000) / 100_000;
+    if (d <= 0.03 && x !== 30) thin[y * w + x] = 0;
+    if (d > 0.02) shallow[y * w + x] = 0;
+  }
+  for (const [name, grid] of [['full', book], ['thin', thin], ['shallow', shallow]] as const) {
+    let before: Float32Array | null = null;
+    for (const lit of lits) {
+      v.set(grid);
+      const s = wallsScores(v, w, h, B, mids, lit, null, null, 2).s;
+      for (let i = 0; i < s.length; i++) {
+        assert.ok(s[i] === SCORE_SENTINEL || (s[i]! > 0.02 && s[i]! < 1), `${name}: cell ${i} scores ${s[i]} at ${lit}`);
+        if (before) assert.ok(!(before[i]! >= 0.9 && s[i]! < 0.9), `${name}: cell ${i} went out at ${lit}`);
+      }
+      before = s;
+    }
+  }
+});
+
+test('wallsScores: each near wall is judged by the usual depth where it stands, so larger ones beside the price do not pale one further out', () => {
+  const w = 200, h = 2_000, B = { p0: 93_000, p1: 107_000 }, mids = new Float64Array(w).fill(100_000), sigma = 5;
+  // A wall at 1.7 % from the price and up to three twice its size closer in, where the book is deeper. One dollar level for them all paled it.
+  const score = (closer: number): number => {
+    const walls: [number, number][] = [[200, 12], [1_800, 14], [760, 30], ...Array.from({ length: closer }, (_, i): [number, number] => [940 + 20 * i, 60])];
+    return wallsScores(blurred(w, h, B, 100_000, sigma, walls), w, h, B, mids, 0.01, null, null, sigma).s[760 * w + 100]!;
+  };
+  for (const closer of [0, 1, 2, 3]) assert.ok(score(closer) >= 0.9, `with ${closer} larger walls close in it scores ${score(closer)}`);
+});
+
+test('wallsScores: the near ruler counts the stretch on screen alone, has no step at 3 % of the price or beside it, and copes with a book a few cells deep', () => {
+  const w = 200, h = 2_000, B = { p0: 93_000, p1: 107_000 }, mids = new Float64Array(w).fill(100_000), sigma = 5;
+  const crowd = (from: number, to: number): [number, number, number, number][] => Array.from({ length: 12 }, (_, i) => [i % 2 ? 1_150 + i * 24 : 850 - i * 24, 60 + 2 * i, from, to]);
+  const walls: [number, number][] = [[200, 12], [838, 20], [1_800, 14]], box = { x0: 0, x1: 150, y0: 0, y1: h };
+  const of = (v: Float32Array): Float32Array => wallsScores(v, w, h, B, mids, 0.01, null, box, sigma).s;
+  // A crowd in the part of the raster that is off screen does not pale a wall on screen; the same crowd on screen does.
+  assert.ok(of(blurred(w, h, B, 100_000, sigma, [...walls, ...crowd(0.76, 1)]))[838 * w + 20]! >= 0.9);
+  const crowded = blurred(w, h, B, 100_000, sigma, [...walls, ...crowd(0.3, 0.75)]);
+  assert.ok(of(crowded)[838 * w + 20]! < 0.9);
+
+  // One size from 2 % to 4 % from the price in a few columns, and one at the price: neighbouring rows read alike.
+  for (let y = 0; y < h; y++) {
+    const d = Math.abs(B.p0 + (y + 0.5) * 7 - 100_000) / 100_000;
+    for (let x = 0; x < 4; x++) if (d > 0.02 && d < 0.04) crowded[y * w + x] = 12_000; else if (d < 0.001) crowded[y * w + x] = 60_000;
+  }
+  const s = of(crowded);
+  let widest = 0;
+  for (let y = 1; y < h; y++) {
+    const d = Math.abs(B.p0 + (y + 0.5) * 7 - 100_000) / 100_000, before = Math.abs(B.p0 + (y - 0.5) * 7 - 100_000) / 100_000;
+    if ((d > 0.021 && d < 0.039 && before > 0.021 && before < 0.039) || (d < 0.0009 && before < 0.0009)) widest = Math.max(widest, Math.abs(s[y * w + 1]! - s[(y - 1) * w + 1]!));
+  }
+  assert.ok(widest > 0 && widest < 0.02, `neighbouring rows of one size score up to ${widest} apart`);
+
+  // Ninety near cells in all, some thirty of them drawn: the allowance rounds to none at the slider's low end, which is the strictest ruler, not none.
+  const orange = 0.9 - 1e-6, few = new Float32Array(w * 1_000);
+  for (let y = 0; y < 1_000; y++) for (let x = 0; x < w; x++) if (Math.abs(B.p0 + (y + 0.5) * 14 - 100_000) > 3_000) few[y * w + x] = 1_000 + (x + y) % 7;
+  const cells = Array.from({ length: 90 }, (_, i) => (320 + 4 * i) * w + 2 * i);
+  cells.forEach((c, i) => { few[c] = 5_000 * 1.04 ** i; });
+  const counts: number[] = [];
+  let lit: Set<number> | null = null;
+  for (let k = 0; k < 28; k++) {
+    const r = wallsScores(few, w, 1_000, B, mids, (HEAT_LIT.min + k * HEAT_LIT.step) / 100, null, null, 1).s, hot = new Set(cells.filter(c => r[c]! >= orange));
+    if (lit) for (const c of lit) assert.ok(hot.has(c), `a cell went out at step ${k}`);
+    counts.push(hot.size);
+    lit = hot;
+  }
+  assert.ok(counts[0]! > 0 && counts[0]! < 30 && counts[27]! > counts[0]!, `${counts[0]} to ${counts[27]} of the ninety are orange`);
+
+  // Nothing beyond 2 % from the price but three cells, too few to say what is usual there: they do not stand in for the wall the book does hold.
+  const sw = 60, sh = 400, sm = new Float64Array(sw).fill(100_000), edge = new Float32Array(sw * sh), row = (d: number): number => Math.floor((100_000 * (1 + d) - B.p0) / 35);
+  for (let y = row(-0.01); y <= row(0.01); y++) edge[y * sw + 30] = 1_000 + y % 5;
+  edge[row(0.005) * sw + 30] = 40_000;
+  for (const x of [10, 20, 40]) edge[row(0.025) * sw + x] = 900;
+  const r = wallsScores(edge, sw, sh, B, sm, 0.003, null, null, 1);
+  assert.ok(r.s[row(0.005) * sw + 30]! >= orange, `the one wall scores ${r.s[row(0.005) * sw + 30]}`);
+});
+
+test('wallsScores: a pan of one row moves a wall less than one share alone would, where the near walls come in two sizes', () => {
+  // One pair of centres, not every one: others still move it by a fifth (the known limit in scales.ts).
+  // Walls at about sixty times the usual depth, their count about what may light, then nothing down to the book itself; one wall of its own at 1.6 %.
+  const w = 140, h = 2_000, mids = new Float64Array(w).fill(100_000), score = (walls: number, centre: number): number => {
+    const B = { p0: centre - 8_000, p1: centre + 8_000 }, v = new Float32Array(w * h), large = new Set(Array.from({ length: walls }, (_, i) => 875 + 5 * i));
+    for (let y = 0; y < h; y++) {
+      const price = B.p0 + (y + 0.5) * 8, k = Math.round((price - 92_000) / 8), far = Math.abs(price - 100_000) > 3_000;
+      v.fill(Math.abs(price - 98_396) < 4 ? 1_600 : !far && large.has(k) ? 6_200 + k % 7 : far && k % 97 === 0 ? 900 : 100 + k % 3, y * w, (y + 1) * w);
+    }
+    return wallsScores(v, w, h, B, mids, 0.01, null, { x0: 20, x1: 120, y0: 100, y1: 1_900 }, 1).s[Math.floor((98_396 - B.p0) / 8) * w + 70]!;
+  };
+  for (let walls = 32; walls <= 46; walls++) {
+    const before = score(walls, 100_056), after = score(walls, 100_064);
+    assert.ok(Math.abs(before - after) < 0.1, `with ${walls} walls it scores ${before}, then ${after}`);
+  }
+});
+
+test('wallsBox: one unbroken stretch, the view or 7 % of the price each way where that is wider, and the widened band stops counting at its edges', () => {
+  const raster = { t0: 0, t1: 1_400, p0: 99_300, p1: 100_700, w: 140, h: 140 };
+  const near = wallsBox({ t0: 200, t1: 1_200, p0: 99_500, p1: 100_500 }, raster)!;
+  // Rows of 10: the rows between 93,000 and 107,000, far past the raster's own 0 to 140, with nothing left out at the raster's edge.
+  assert.deepEqual([near.x0, near.x1], [20, 120]);
+  assert.ok(Math.abs(near.y0 + 630) <= 1 && Math.abs(near.y1 - 770) <= 1, `${near.y0} ${near.y1}`);
+  // Every view inside the 7 % gives the same rows: zooming brings nothing in or out of the count.
+  const wide = { t0: 0, t1: 1_400, p0: 90_000, p1: 110_000, w: 140, h: 200 };
+  const boxes = [94_000, 96_000, 99_000].map(p0 => wallsBox({ t0: 200, t1: 1_200, p0, p1: 200_000 - p0 }, wide)!);
+  for (const b of boxes) assert.deepEqual(b, boxes[0]);
+  // A view wider than that is the view.
+  assert.deepEqual(wallsBox({ t0: 200, t1: 1_200, p0: 92_000, p1: 108_000 }, wide), { x0: 20, x1: 120, y0: 20, y1: 180 });
+  assert.equal(wallsBox(undefined, raster), null);
+  assert.equal(wallsBox({ t0: 1, t1: 1, p0: 1, p1: 2 }, raster), null);
+
+  // The band's samples vote on the level by the same box as the raster's, in time and in price.
+  const w = 140, h = 140, B = { p0: 99_300, p1: 100_700 }, mids = new Float64Array(w).fill(100_000), v = new Float32Array(w * h).fill(1_000);
+  const level = (x: number, y: number): number => {
+    const sv: number[] = [], sd: number[] = [], sx: number[] = [], sy: number[] = [];
+    const add = (val: number, gx: number, gy: number): void => { sv.push(val); sd.push(Math.abs(B.p0 + (gy + 0.5) * 10 - 100_000) / 100_000); sx.push(gx); sy.push(gy); };
+    for (let k = 0; k < 4_000; k++) add(1_000 + (k % 50), 20 + (k % 100), -(250 + (k * 7) % 370));
+    for (let k = 0; k < 200; k++) add(500_000, x, y);
+    return wallsScores(v, w, h, B, mids, 0.01, { sv, sd, sx, sy, n: sv.length }, near).info!.Hfar;
+  };
+  const none = level(19, -400);
+  assert.ok(none < 10_000, `${none}`);
+  for (const [x, y] of [[120, -400], [60, near.y0 - 1], [60, near.y1]] as const) assert.equal(level(x, y), none, `a wall at ${x}, ${y} is outside and does not count`);
+  for (const [x, y] of [[20, -400], [119, -400], [60, near.y0], [60, near.y1 - 1]] as const) assert.ok(level(x, y) > 100_000, `a wall at ${x}, ${y} counts`);
 });
 
 test('gap geometry: G = 0 on a wide view holding the price, and both the 10 % span floor and an off-raster price widen it', () => {

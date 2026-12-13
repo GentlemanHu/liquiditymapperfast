@@ -14,7 +14,7 @@ import type { RangeLine } from './range/stats.ts';
 import { durationPair, durationText } from './range/oi-lines.ts';
 import { amount, inCoins, signedAmount, unitName } from './units.ts';
 import { liveFlowTableCells, type LiveCell, type LiveFlowPick, type LiveFlowTableRow } from './live-flows.ts';
-import { flowStepName, labelledShare, laneFigures, liveMinutesRecorded, slotCover, sumRows, type FlowLane, type FlowSlot, type LaneFigures, type LiveFigure, type SlotCover } from './live-lanes.ts';
+import { flowStepName, labelledShare, laneFigures, liveMinutesRecorded, samePick, slotCover, sumRows, type FlowLane, type FlowSlot, type LaneFigures, type LiveFigure, type SlotCover } from './live-lanes.ts';
 import type { FlowRangeCard } from './positions/flow-range-card.ts';
 
 const MIN = 60_000;
@@ -34,8 +34,18 @@ const pct = (share: number): number => share <= 0 ? 0 : share >= 1 ? 100 : Math.
 
 /* ------------------------------------------------------------- the table -- */
 
-/** The table at one bar: the eight bands of `split` in the Groups panel's order and the takers in no band, capped to `cap` rows (the rest added up in the last). */
-export function laneTableRows(slot: FlowSlot | null, split: FlowSplit, cap: number, otherLabel: string): LiveFlowTableRow[] {
+/** The most rows the Market orders table has: the eight bands and the takers in no band (`tableRowCap` stops at eight, which folded a band always). */
+export const LANE_TABLE_ROWS = 9;
+/** The rows a Market orders table shows in `h` px: `tableRowCap`'s rule, up to `LANE_TABLE_ROWS`. */
+export const laneTableRowCap = (h: number): number => Math.max(0, Math.min(LANE_TABLE_ROWS, Math.floor((h - 4) / 13) - 2));
+
+/**
+ * The table at one bar: the eight bands of `split` in the Groups panel's order and the takers in no band, capped to `cap` rows. Where they do not all
+ * fit, the takers in no band keep the last row of their own (they are no group: added to one, a band's figure would be lost in theirs) and the bands
+ * that move least are added up in a row before it: kept first are `keep` (the group locked), then the largest net buyer, the largest net seller, the
+ * largest buyer and the largest seller, then by the size of their net; the bands kept stay in their order.
+ */
+export function laneTableRows(slot: FlowSlot | null, split: FlowSplit, cap: number, otherLabel: string, keep: LiveFlowPick | null = null): LiveFlowTableRow[] {
   if (cap < 1) return [];
   const picks: { name: string; pick: LiveFlowPick }[] = [
     ...flowBandOrder(split).map(b => ({ name: hlName(b.key), pick: { kind: 'band', split, key: b.key, index: b.index } as LiveFlowPick })),
@@ -50,10 +60,26 @@ export function laneTableRows(slot: FlowSlot | null, split: FlowSplit, cap: numb
     };
   });
   if (full.length <= cap) return full;
-  const shown = full.slice(0, cap - 1), rest = full.slice(cap - 1);
-  const sum = (k: 'bought' | 'sold' | 'boughtCoin' | 'soldCoin'): number => rest.reduce((a, r) => a + r[k], 0);
-  const bought = sum('bought'), sold = sum('sold'), boughtCoin = sum('boughtCoin'), soldCoin = sum('soldCoin');
-  return [...shown, { name: tn(rest.length, '{n} other', '{n} others'), pick: null, bought, sold, net: bought - sold, boughtCoin, soldCoin, netCoin: boughtCoin - soldCoin }];
+  const folded = (rest: readonly LiveFlowTableRow[]): LiveFlowTableRow => {
+    const sum = (k: 'bought' | 'sold' | 'boughtCoin' | 'soldCoin'): number => rest.reduce((a, r) => a + r[k], 0);
+    const bought = sum('bought'), sold = sum('sold'), boughtCoin = sum('boughtCoin'), soldCoin = sum('soldCoin');
+    return { name: tn(rest.length, '{n} other', '{n} others'), pick: null, bought, sold, net: bought - sold, boughtCoin, soldCoin, netCoin: boughtCoin - soldCoin };
+  };
+  if (cap < 3) return [...full.slice(0, cap - 1), folded(full.slice(cap - 1))];
+  const bands = full.slice(0, -1), noBand = full[full.length - 1]!, kept = new Set<number>(), room = cap - 2;
+  const take = (i: number): void => { if (i >= 0 && kept.size < room) kept.add(i); };
+  const best = (score: (r: LiveFlowTableRow) => number): number => {
+    let at = -1, top = 0;
+    bands.forEach((r, i) => { const v = score(r); if (v > top && !kept.has(i)) { at = i; top = v; } });
+    return at;
+  };
+  if (keep) take(bands.findIndex(r => r.pick !== null && samePick(r.pick, keep)));
+  take(best(r => r.net));
+  take(best(r => -r.net));
+  take(best(r => r.bought));
+  take(best(r => r.sold));
+  for (const i of bands.map((r, i) => ({ v: Math.abs(r.net) + 1e-9 * (r.bought + r.sold), i })).sort((a, b) => b.v - a.v).map(x => x.i)) take(i);
+  return [...bands.filter((_, i) => kept.has(i)), folded(bands.filter((_, i) => !kept.has(i))), noBand];
 }
 
 /** The table's cells (no bar: dashes), as the one-group table had them. */
@@ -102,6 +128,22 @@ export interface LaneCardInput {
   coins: boolean;
   /** Per lane, how unusual its bar here is (Highlights' σ: 0 over a flat baseline), or undefined where the bar is not lit. */
   unusual?: readonly (number | undefined)[];
+  /** The group locked from the table, said in place of a lane: its net, its share of everyone's buys and sells, and its bar in words. */
+  focus?: { name: string; pick: LiveFlowPick } | null;
+}
+
+/** A part of a whole in whole per cent, "<1%" under half a per cent, "–" where the whole is nothing. */
+const shareOf = (part: number, whole: number): string => !(whole > 0) ? '–' : !(part > 0) ? '0%' : part / whole < 0.005 ? '<1%' : `${Math.round(part / whole * 100)}%`;
+
+/** The lines that say the group locked (`LaneCardInput.focus`), first the one a short table keeps (its net), then its shares (each a short line, so they fit beside a narrow table), then its bar in words. */
+export function focusLines(slot: FlowSlot, focus: { name: string; pick: LiveFlowPick }, coins: boolean): InfoLine[] {
+  const f = laneFigures(slot, { pick: focus.pick }, coins), all = laneFigures(slot, { pick: { kind: 'preset', group: 'all' } }, coins);
+  return [
+    { label: focus.name, text: signedAmount(f.net), color: netColor(f.net), bold: true, rule: true },
+    { label: t('Of all buys'), text: shareOf(f.bought, all.bought), color: 'muted' },
+    { label: t('Of all sells'), text: shareOf(f.sold, all.sold), color: 'muted' },
+    { text: laneSentence(f), wrap: true },
+  ];
 }
 
 /**
@@ -118,14 +160,15 @@ export function laneCardLines(c: LaneCardInput): InfoLine[] {
   });
   const alone = c.solo ? lanes.findIndex(l => l.id === c.solo) : -1;
   const which = c.pointed >= 0 && c.pointed < lanes.length ? c.pointed : alone >= 0 ? alone : Math.max(0, lanes.findIndex(l => l.id === 'all'));
-  const lane = lanes[which];
-  if (lane) lines.push({ label: lane.name, text: laneSentence(laneFigures(slot, lane, coins)), wrap: true, rule: true });
+  const lane = c.focus ? null : lanes[which];
+  if (c.focus) lines.push(...focusLines(slot, c.focus, coins));
+  else if (lane) lines.push({ label: lane.name, text: laneSentence(laneFigures(slot, lane, coins)), wrap: true, rule: true });
   // How unusual each lit lane's bar is, in neutral ink (the buy and sell colours say the side, the net's sign already says it); unlit bars say nothing.
   let first = true;
   lanes.forEach((l, i) => {
     const z = c.unusual?.[i];
     if (z === undefined || c.hidden.has(l.id)) return;
-    lines.push({ label: t('Unusual'), text: `${l.name} · ${z > 0 ? t('{z}σ above its baseline', { z: z.toFixed(1) }) : t('Above a flat baseline')}`, bold: true, rule: first && !lane });
+    lines.push({ label: t('Unusual'), text: `${l.name} · ${z > 0 ? t('{z}σ above its baseline', { z: z.toFixed(1) }) : t('Above a flat baseline')}`, bold: true, rule: first && !lane && !c.focus });
     first = false;
   });
   lines.push({ label: t('Recorded'), text: recordedText(slot, cover), color: cover.state === 'whole' ? 'text' : 'muted', rule: true });

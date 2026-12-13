@@ -401,8 +401,9 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   than lie one over the other, and past 10,000 dots in view those of one side and size on one pixel merge, also when the card could not draw
   a picture; some 25 ms a week there). A picture drawn in script while the card's program was still being built is drawn again by the card
   once it is. First on the overlay, under a veil of the page's ground over the heatmap (0.7 on a dark page, 0.6 on a light one; the trades'
-  dust is under it), so the candles and everything else stay in front. The map's legend gains rows under the candle's figures (`legend.ts`):
-  the sides, whose positions, the size key at the dots' own sizes, and what the group is and why a dot can stand away from
+  dust is under it), so the candles and everything else stay in front. While the dots are drawn the candles are hollow, their outline and
+  a thin wick, as under the trades' dust (`HeatPane.positionsDrawn`, Karl 2026-12-10), so a filled body never hides the dots inside it. The
+  map's legend gains rows under the candle's figures (`legend.ts`): the sides, whose positions, the size key at the dots' own sizes, and what the group is and why a dot can stand away from
   the price, wrapped to the legend's room; the liquidation caption moves down
   with the plate. A pane under the map (`positions`, added to the layout with `addStrip` after the first `layout()`, so a page without the
   tiers saves nothing of it; joined while every pane was still open, it saved each at its least height) draws per 6-hour UTC block the longs
@@ -415,8 +416,30 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   note where the plot has no room for it. Hovering a block lights its dots. A table on the pane (its Table switch, on by default, kept with the
   layer's setting; `blockTable`, `blockLines`) says the pinned block's figures, else those of the block under the pointer, here or on the map,
   else the newest in view's: a row a side, seen open, still open, the share of them that is (Held) and in dollars their value, and under them the
-  leading side in words and colour and the snapshot the counts are of (a sealed day's own date and time, today's latest). Pointing at a row
-  lights that side: its bars, and its dots on the map (`LitSpan`: the pinned block's, else every one). Without a table (switched off, or no
+  leading side in words and colour by count and, on its own line, by value (`valueLead`, Karl, 2026-12-10: the count's words over what those
+  still open were worth at the snapshot, the same ratio in coins, where the table has no value column; it can lean the other way, a few large
+  positions against many small ones, and names its own leader in its own colour; the bars stay by count; each line says its measure first, muted, "By count:" and "By value:", so the starts of two lines leaning opposite ways never read as one claim and its contradiction, and the count's keeps its measure whenever the value line could show; the value's ratio has words of its own where a language needs them, `tc` 'value': German "so groß wie") and the snapshot the counts are of (a sealed day's own date and time, today's latest). Pointing at a row
+  lights that side: its bars, and its dots on the map (`LitSpan`: the pinned block's, else every one). Three buttons on a line over the rows
+  choose what the table says of the block (Karl, 2026-12-10; `detail` in the layer's settings: `table`, `sizes`, `usual`; one view at a time;
+  the block read after them, in full, as its day and hours, or its hours alone, as the room allows; a pane too low for the line keeps the
+  figures): **Table**, the figures above; **Sizes** (`positions/detail.ts` `sizeRows`, `detail-table.ts` `sizesTable`), its positions still open
+  at the snapshot in rows by value under the title Still open (as many rows as the pane holds under their titles, `titledRowsFit`: two, under
+  and over $100K, at its first height; three, under $10K, $10K-100K and $100K+; six, from $1K to $10M+, where it is tall), each side's count, a
+  strip of the row's value split between longs and shorts with a mark at half way, the side holding more drawn stronger, and the row's share of
+  the block's value; the rows add up to Still open (a position closed by the snapshot has no size and is in none), and pointing at a row lights
+  that size's dots of the block (`LitSpan` `lo`/`hi`); **Usual** (`usualOf`), each side's Seen open against the same 6-hour UTC block of the
+  sealed days among the 28 before (at least 7; a day the page warns is largely unlabelled, `UNLABELLED_SAID`, is left out; the column is titled
+  with how many came, "27 days before"): the days' median beside the count, then a track on a rail as long in every row (`TRACK_W` at least,
+  both sides on one scale from 0): a hairline from the lowest to the box plot's fence (`whiskerEnd`: the third quartile and one and a half
+  middle halves), dotted on to the highest where a far day passes it, so one busy day does not press the rest into a corner; the middle half
+  shaded, the median a tick, the block a dot in its side's colour with a gap of the panel around it. Today's Seen open can still grow until
+  two hours after its block ends (`SEEN_SETTLE_MS`): its column reads Seen so far, not bold, and its dot is a ring in its side's colour (a
+  ratio to the median was dropped on 2026-12-10, Karl: the table must read tidy; the median column says the same in plain figures). On a
+  sealed day a pane with room for five rows adds Held under a
+  heading of its own, on a scale both Held rows share (`heldScale`: their days and figures, at least 10 points wide); today's Held changes
+  until the day's snapshot and is left to the Table view. Under the rows only what holds at the moment: the days being read, too few of
+  them, until when today's count can grow. The days' totals come from each day's totals file, two read at a time and 120 kept
+  (`PositionsSource.wantTotals`). Without a table (switched off, or no
   room) a hovered block has the pop-up at the pointer (`blockCard`) and a pinned one the inspector beside it, its foot over the pane, with a
   histogram of average entry prices and the price now. A click pins a block, Esc lets go, the arrows step. Hover and click share one hit test
   (`blockAt`: half-open at the 6-hour boundaries, today's block clipped to its shown part). A "?" (`HELP.positions`) in the pane's header

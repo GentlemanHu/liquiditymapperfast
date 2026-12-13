@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BOOK_HOLD_MS, flowIds, instrumentShown, liquidationIds, mapVenues, nextBookGone, oiFlowIds, pinChoices, shownKey } from '../src/app/cvd/ids.ts';
+import { BOOK_HOLD_MS, flowIds, instrumentShown, liquidationIds, mapVenues, nextBookGone, oiFlowIds, pinChoices, shownKey, tradeShown, tradeShownKey } from '../src/app/cvd/ids.ts';
 import { MEASURES } from '../src/app/measures/registry.ts';
 import type { LevelsFrame } from '../src/app/wire.ts';
 import { FlowBook } from '../src/app/flow-book.ts';
 import { aggregateIds } from '../src/app/cvd/model.ts';
 import { kindOf } from '../src/app/scope.ts';
+import type { Scope } from '../src/app/store.ts';
 
 const book = (id: string) => ({ id, venue: id.split(':')[0]!, timestamp: 0, coarse: false, bids: { lo: new Float64Array(), hi: new Float64Array(), usd: new Float64Array() }, asks: { lo: new Float64Array(), hi: new Float64Array(), usd: new Float64Array() } });
 const levels = (...ids: string[]): LevelsFrame => ({ asOf: 0, books: ids.map(book) });
@@ -116,13 +117,42 @@ test("the map draws and sounds an instrument's orders by the flow views' rule: i
   assert.deepEqual([one('a'), one('aspot'), one('b')], [true, false, false], 'an id without a market is its venue, as venueOfInstrument reads it');
 });
 
+test('the Tape lists the orders the flow lines count: the Spot / Perp filter too, its liquidations whatever the filter', () => {
+  // Karl, 2026-12-12: "is the tape currently synchronized with the buttons at the top with both spot and perp? If not, I think it should be".
+  const at = (asOf: number, ...ids: string[]): LevelsFrame => ({ asOf, books: ids.map(book) });
+  const state = { markets, disabledVenues: [] as string[], scope: 'all' as Scope, levels: at(10_000, 'a:BTC', 'aspot:BTC') };
+  const ids = ['a:BTC', 'aspot:BTC', 'b:BTC', 'c:BTC'], shown = (s: Parameters<typeof tradeShown>[0]): string[] => ids.filter(tradeShown(s));
+  assert.deepEqual(shown(state), ['a:BTC', 'aspot:BTC'], 'Both: the map rule alone (b and c have no book)');
+  assert.deepEqual(shown({ ...state, scope: 'spot' }), ['aspot:BTC']);
+  assert.deepEqual(shown({ ...state, scope: 'perp' }), ['a:BTC']);
+  assert.deepEqual(shown({ ...state, scope: 'perp', disabledVenues: ['a'] }), [], 'a chip switched off stays off inside the filter');
+  for (const scope of ['all', 'spot', 'perp'] as const) for (const levels of [state.levels, null]) for (const off of [[], ['a'], ['aspot']] as string[][]) {
+    const s = { ...state, scope, levels, disabledVenues: off };
+    assert.deepEqual(shown(s).sort(), flowIds(s, ids).filter(id => ids.includes(id)).sort(), `the flow lines' markets (${scope}, ${off.join() || 'every chip on'}, ${levels ? 'a frame' : 'no frame'})`);
+  }
+  // The lists are found again when the filter changes, and kept when only the frame does.
+  assert.notEqual(tradeShownKey({ ...state, scope: 'spot' }), tradeShownKey(state));
+  assert.notEqual(tradeShownKey({ ...state, scope: 'spot' }), tradeShownKey({ ...state, scope: 'perp' }));
+  assert.equal(tradeShownKey({ ...state, levels: at(20_000, 'aspot:BTC', 'a:BTC') }), tradeShownKey(state));
+  // Every reader of orders in the Tape goes by it; what reads liquidations keeps the map's rule.
+  const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'panes', file), 'utf8');
+  const view = read('trades-view.ts'), orders = read('trades-orders.ts'), strip = read('trades-liq-strip.ts');
+  assert.equal([...view.matchAll(/tradeShown\(this\.#counted\(\)\)/g)].length, 4, "the markets, the tally, the recording's orders, a block's details");
+  assert.match(view, /trades\.mode === 'liquidations' && s\.scope !== 'all' \? \{ \.\.\.s, scope: 'all' \} : s/, 'Liquidations alone: both kinds');
+  assert.match(orders, /shown: tradeShown\(this\.store\.state\)/, 'each order');
+  assert.match(view, /liquidations\(\), shown = instrumentShown\(s\)/, "the blocks' liquidations");
+  assert.match(orders, /buildLiqRows\(book\.items, \{ minUsd, side: tr\.side, shown: instrumentShown\(s\) \}/, 'the liquidations list');
+  assert.match(strip, /shown: instrumentShown\(s\) \}/, 'the pinned liquidations');
+});
+
 test("the map's marks of orders all go through instrumentShown: none is left filtering by the chips alone", () => {
   // Bubbles, dust, venue lines, absorption and liquidations. A filter by `disabledVenues` alone drew a venue whose book was down (no chip).
   const source = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'panes', 'heat-pane.ts'), 'utf8');
-  assert.equal([...source.matchAll(/instrumentShown\(state\)/g)].length, 5, 'the dust mask, the venue lines, the bubbles, absorption and the diamonds');
+  assert.equal([...source.matchAll(/instrumentShown\(state\)/g)].length, 6, 'the dust mask, the venue lines, the bubbles, absorption, the diamonds and those a bar of Flow history lights');
   // And each painter uses it (absorption's use is the call itself, counted above).
   assert.match(source, /bubbleHidden\(print, s\) \|\| !shown\(print\.id\)/, 'the bubbles');
   assert.match(source, /liquidationHidden\(l, s\) \|\| !shown\(l\.id\)/, 'the diamonds');
+  assert.match(source, /allows: \(_, item\) => shown\(item\.id\) && !\(isPrint\(item\) \? bubbleHidden/, 'those a bar of Flow history lights');
   assert.match(source, /dust\.setMask\(tape\.ids\.flatMap\(\(id, i\) => shown\(id\) \? \[\] : \[i\]\)\)/, 'the live dust');
   assert.match(source, /i !== chart && shown\(id\)/, 'the venue lines');
   assert.equal([...source.matchAll(/\boff\.includes\(/g)].length, 0, 'no mark filters by the chips alone');

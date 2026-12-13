@@ -15,6 +15,7 @@ import { RowWalker, type Row, type RowKind } from '../trades/rows.ts';
 import { newestStep, scrolledBack } from '../trades/follow.ts';
 import { RetainedRows } from './retained-rows.ts';
 import { setText } from './lower-panes.ts';
+import { paintCentred } from '../text-fit.ts';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const SANS = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -363,7 +364,7 @@ export class BlockList {
       this.rows.reset();
       ctx.fillStyle = p.panel; ctx.fillRect(0, 0, this.#canvas.width / dpr, H / dpr);
       ctx.fillStyle = p.muted; ctx.font = `12px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(this.emptyText || (liqMode ? t('Waiting for liquidations') : t('Waiting for live orders')), w / 2, Math.min(h / 2, 60));
+      paintCentred(ctx, this.emptyText || (liqMode ? t('Waiting for liquidations') : t('Waiting for live orders')), w / 2, Math.min(h / 2, 60), w - 24);
       return;
     }
     // The rows from the top one down (`trades/rows.ts`): a block, or a run of empty blocks of one kind as one line saying why. The list ends

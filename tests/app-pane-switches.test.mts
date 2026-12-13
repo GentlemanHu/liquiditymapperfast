@@ -35,7 +35,7 @@ test('every pane under the map has its button in the Panels deck, Scripts aside,
   }
   // The phone's Settings shows the deck's own buttons and no second Flow history switch beside them: not the phone's own button it had
   // before (sizesToggle), not the flow column's and Bar stats' switch rows (size-history/switch.ts), and the toolbar names Flow history once.
-  assert.match(toolbar, /section\(t\('Panels'\), \[this\.#toggles, el\('p', /);
+  assert.match(toolbar, /section\('panels', t\('Panels'\), \[this\.#toggles, el\('p', /);
   assert.doesNotMatch(toolbar, /sizesToggle/);
   assert.doesNotMatch(toolbar, /size-history\/switch|flowHistoryRows/, "the flow column's switch rows stay in their panels");
   assert.equal(toolbar.match(/t\('Flow history'\)/g)?.length, 1, "the toolbar names Flow history once: its button in PANE_TOGGLES");

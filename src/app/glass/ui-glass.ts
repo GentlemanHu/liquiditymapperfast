@@ -46,6 +46,13 @@ const PREVIEW_MS = 1_000;
 const SURFACES: readonly (readonly [string, 'bar' | 'panel', 'glass' | 'wall'])[] = [['.toolbar', 'bar', 'glass'], ['.statusbar', 'bar', 'glass'], ['.splitter', 'bar', 'wall'], ['.dock', 'bar', 'glass'], ['.panel', 'panel', 'glass'], ['.menu', 'panel', 'glass']];
 /** How far from the order the light still reaches a piece of glass (CSS px), and how fast it falls off on the way. */
 const REACH = 700, FALLOFF = 650;
+/**
+ * A key that is a lens of its own in the bar (a phone's Waves key, toolbar.ts `#waves`; Karl, 2026-12-10: the key answers the live waves more
+ * strongly than the bar around it): its glass is drawn again over the bar's, the waves in it `LENS_GAIN` times as strong and more of their light let
+ * through under its face (`LENS_CAP` against the bar's 0.1 to 0.12), so a wave crossing the bar is seen to catch there first. It is not a
+ * surface: the waves cross it as they cross the bar (the medium), and it neither counts among the pieces of glass nor moves the layout key.
+ */
+const LENS = '.waves-btn', LENS_GAIN = 2.2, LENS_CAP = 0.36, LENS_TOUCH_CAP = 0.6;
 /** The chrome a hand touches the water through (glass/touch.ts): the glass itself, never the data. */
 const HAND_GLASS = SURFACES.map(([selector]) => selector).join(', ');
 
@@ -497,6 +504,19 @@ export class UiGlass {
       gl.uniform4f(u('rect'), r.x, r.y, r.w, r.h);
       gl.uniform3fv(u('tint'), r.kind === 'panel' ? panel : face);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    // The lens, over the bar it stands in (none where it is not shown, nor behind a classic key's solid face).
+    const lens = document.documentElement.dataset.frame === 'bevel' ? null : document.querySelector<HTMLElement>(LENS)?.getBoundingClientRect();
+    if (lens && lens.width >= 1 && lens.height >= 1 && this.#surfaces.some(r => r.kind === 'bar' && lens.left >= r.x - 1 && lens.right <= r.x + r.w + 1 && lens.top >= r.y - 1 && lens.bottom <= r.y + r.h + 1)) {
+      const x0 = Math.max(0, Math.floor(lens.left * dpr)), x1 = Math.min(W, Math.ceil(lens.right * dpr)), y0 = Math.max(0, Math.floor(lens.top * dpr)), y1 = Math.min(H, Math.ceil(lens.bottom * dpr));
+      if (x1 > x0 && y1 > y0) {
+        gl.scissor(x0, H - y1, x1 - x0, y1 - y0);
+        gl.uniform4f(u('rect'), lens.left, lens.top, lens.width, lens.height);
+        gl.uniform1f(u('cap'), LENS_CAP); gl.uniform1f(u('touchCap'), LENS_TOUCH_CAP);
+        gl.uniform1f(u('waveGain'), this.#gain * roomGain(this.#room) * LENS_GAIN);
+        gl.uniform3fv(u('tint'), face);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
     }
     gl.disable(gl.SCISSOR_TEST);
   }

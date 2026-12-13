@@ -46,10 +46,32 @@ export function nowWhere(h: Pick<Histogram, 'lo' | 'hi'>, price: number): string
   return price >= h.hi ? t('Price now, {price}: above these entries', { price: at }) : t('Price now, {price}: below these entries', { price: at });
 }
 
-/** Who leads among those still open, in words and that side's colour (the book's pair, as the pane's bars are). */
+const leadInk = (lead: Lead): InfoColor => lead.side > 0 ? 'below' : lead.side < 0 ? 'above' : 'text';
+/**
+ * A lead with its measure first (Karl, 2026-12-10: with the measure at the end, a reader of the lines' starts saw "Longs 2.00× the shorts" over
+ * "Shorts 1.50× the longs", one claim contradicting itself): "By count:" muted, then who leads, bold in that side's colour (the book's pair, as
+ * the pane's bars are). It wraps only after the colon.
+ */
+function measured(measure: string, lead: Lead): InfoLine {
+  return { text: `${measure} ${lead.text}`, runs: [{ text: measure, color: 'muted', bold: false }, { text: ' ', gap: true }, { text: lead.text }], color: leadInk(lead), bold: true, wrap: true };
+}
+/** Who leads among those still open, by count; with none open, only that. */
 function leadLine(b: BlockBar): InfoLine {
-  const lead = leadOf(b.long.open, b.short.open), color: InfoColor = lead.side > 0 ? 'below' : lead.side < 0 ? 'above' : 'text';
-  return { text: b.long.open + b.short.open > 0 ? `${lead.text} · ${t('still open, by count')}` : lead.text, color, bold: true };
+  const lead = leadOf(b.long.open, b.short.open);
+  return b.long.open + b.short.open > 0 ? measured(t('By count:'), lead) : { text: lead.text, color: leadInk(lead), bold: true };
+}
+/**
+ * Who leads by what those still open were worth (Karl, 2026-12-10: "longs are 1.2 times the size of shorts"): the same words, ties and one-side
+ * cases as the count's (`leadOf`), over their value at the snapshot. Both sides are valued at the same snapshot, so the ratio is the same in
+ * coins, where the table has no value column. Null where nothing is still open or nothing was valued. It can lean the other way from the
+ * count (a few large positions against many small ones), so it names its own leader in its own colour; the bars stay by count.
+ */
+export function valueLead(b: Pick<BlockBar, 'long' | 'short'>): Lead | null {
+  return b.long.open + b.short.open > 0 && b.long.usd + b.short.usd > 0 ? leadOf(b.long.usd, b.short.usd, 'value') : null;
+}
+function valueLine(b: BlockBar): InfoLine | null {
+  const lead = valueLead(b);
+  return lead ? measured(t('By value:'), lead) : null;
 }
 /** What else there is to know of a block's counts: when those still open were counted, and how many have no group. */
 function notesOf(b: BlockBar): InfoLine[] {
@@ -69,13 +91,15 @@ export function blockCard(b: BlockBar): InfoLine[] {
     const s = long ? b.long : b.short, said = t('{open} of {seen} still open', { open: countText(s.open), seen: countText(s.seen) });
     return { label: `${long ? '▲' : '▼'} ${long ? t('Longs') : t('Shorts')}`, text: inCoins() ? said : `${said} · ${amount(s.usd)}`, color: long ? 'below' : 'above' };
   };
-  return [{ text: blockTime(b), bold: true }, leadLine(b), side(true), side(false), ...notesOf(b), { text: t('Click to pin.'), color: 'muted' }];
+  const value = valueLine(b);
+  return [{ text: blockTime(b), bold: true }, leadLine(b), ...(value ? [value] : []), side(true), side(false), ...notesOf(b), { text: t('Click to pin.'), color: 'muted' }];
 }
 
 /**
  * The pane's table for block `b` (null: a moment with no files): a row a side, as the pane draws a bar a side: the positions seen open in the block
  * (a bar's outline), those still open (its fill), the share of them that is, and in dollars what those were worth (no price is kept with the
- * counts, so in coins that column is left out). The figures are in the text's colour: the rows' names say the sides, the line under them who leads.
+ * counts, so in coins that column is left out). The figures are in the text's colour: the rows' names say the sides, the lines under them who leads
+ * by count and by value.
  */
 export function blockTable(b: BlockBar | null, p: Pick<Palette, 'bid' | 'ask' | 'text' | 'muted'>): { heads: string[]; rows: TableCell[][] } {
   const dollars = !inCoins(), none: TableCell = { text: '–', color: p.muted };
@@ -87,13 +111,15 @@ export function blockTable(b: BlockBar | null, p: Pick<Palette, 'bid' | 'ask' | 
   return { heads: ['', t('Seen open'), t('Still open'), t('Held'), ...(dollars ? [t('USD value')] : [])], rows: [row(true), row(false)] };
 }
 /**
- * What the table says under its rows, and what it says in its place where that does not fit, the first that does: who leads without its "still open,
- * by count" (wider than the strip in the longer languages), then one line alone, as a short pane keeps.
+ * What the table says under its rows, and what it says in its place where that does not fit, the first that does. What goes first is the least
+ * needed: the no-group note, then the snapshot note, then who leads by value; the count's line (the bars) stays, and keeps its "By count:"
+ * (Neon's review, 2026-12-10: alone under a table with a value column, "Longs 2.00× the shorts" reads against the dollars).
  */
 export function blockLines(b: BlockBar | null): { lines: InfoLine[]; briefs: InfoLine[][] } {
   if (!b) return { lines: [], briefs: [] };
-  const lead = leadLine(b), short: InfoLine = { ...lead, text: leadOf(b.long.open, b.short.open).text }, notes = notesOf(b);
-  return { lines: [lead, ...notes], briefs: [[short, ...notes], [lead], [short]] };
+  const value = valueLine(b), leads = [leadLine(b), ...(value ? [value] : [])], notes = notesOf(b);
+  const fewer = notes.length > 1 ? [notes.slice(0, 1), []] : notes.length ? [[]] : [];
+  return { lines: [...leads, ...notes], briefs: [...fewer.map(n => [...leads, ...n]), ...(value ? [leads.slice(0, 1)] : [])] };
 }
 
 export interface InspectorView { bar: BlockBar; lead: Lead; hist: Histogram | null; price: number; unlabelled: number }
@@ -149,8 +175,10 @@ export class PositionsInspector {
 
   #build(v: InspectorView, p: Palette, coins: boolean): void {
     const b = v.bar, tone = (side: 1 | -1 | 0): string => side > 0 ? 'c-buy' : side < 0 ? 'c-sell' : '';
-    const lead = el('div', { class: 'pi-lead' }, el('b', { class: tone(v.lead.side), textContent: v.lead.text }));
-    if (b.long.open + b.short.open > 0) lead.append(el('span', { class: 'pi-muted', textContent: ` · ${t('still open, by count')}` }));
+    // The measure first, muted, then who leads in that side's colour, as the table's lines say it.
+    const said = (measure: string | null, lead: Lead): HTMLElement => el('div', { class: 'pi-lead' }, ...(measure ? [el('span', { class: 'pi-muted', textContent: `${measure} ` })] : []), el('b', { class: tone(lead.side), textContent: lead.text }));
+    const lead = said(b.long.open + b.short.open > 0 ? t('By count:') : null, v.lead);
+    const worth = valueLead(b), byValue = worth ? [said(t('By value:'), worth)] : [];
     const head = el('tr', {}, el('th'), el('th', { textContent: t('Seen open') }), el('th', { textContent: t('Still open') }), ...(coins ? [] : [el('th', { textContent: t('USD value') })]));
     const row = (long: boolean): HTMLElement => {
       const s = long ? b.long : b.short;
@@ -160,7 +188,7 @@ export class PositionsInspector {
     const table = el('table', { class: 'pi-table' }, el('thead', {}, head), el('tbody', {}, row(true), row(false)));
     const parts: HTMLElement[] = [
       el('div', { class: 'pi-time' }, blockTime(b), ...(b.provisional ? [el('span', { class: 'pi-muted', textContent: ` · ${t('today')}` })] : [])),
-      lead, table, el('div', { class: 'pi-note', textContent: coins ? cutoffNote(b) : `${cutoffNote(b)} ${t('USD value: what those were worth then.')}` }),
+      lead, ...byValue, table, el('div', { class: 'pi-note', textContent: coins ? cutoffNote(b) : `${cutoffNote(b)} ${t('USD value: what those were worth then.')}` }),
     ];
     if (v.unlabelled > 0) parts.push(el('div', { class: 'pi-note', textContent: t('{n} still open have no group: first seen too late to tell which group they started in.', { n: countText(v.unlabelled) }) }));
     if (v.hist) {

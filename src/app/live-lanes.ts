@@ -18,7 +18,7 @@ import { UNUSUAL_TIMES, flowBandOrder, type FlowSplit, type UnusualBand, type Un
 import { hlName } from './hl-sides.ts';
 import { t } from './i18n.ts';
 import { anomalies, type HighlightOptions } from './anomaly.ts';
-import { cellBought, cellOfGroup, cellSold, mergeLiveRowsForTf, type LiveCell, type LiveFlowDataView, type LiveFlowPick, type LiveFlowRow } from './live-flows.ts';
+import { cellBought, cellOfGroup, cellSold, mergeLiveRowsForTf, sameLiveFlowPick, type LiveCell, type LiveFlowDataView, type LiveFlowPick, type LiveFlowRow } from './live-flows.ts';
 
 const MIN = 60_000;
 const HOUR = 3_600_000;
@@ -110,6 +110,13 @@ export function bandIndex(key: string): number {
 }
 
 export const flowTableSplit = (all8: boolean, split: FlowSplit): FlowSplit => all8 ? split : 'pnl';
+
+/** Whether two picks name the same group (a band by its split and key, the takers in no band by their split, a preset by its group). */
+export function samePick(a: LiveFlowPick, b: LiveFlowPick): boolean {
+  if (a.kind === 'preset') return b.kind === 'preset' && a.group === b.group;
+  if (a.kind === 'other') return b.kind === 'other' && a.split === b.split;
+  return b.kind === 'band' && a.split === b.split && a.key === b.key;
+}
 
 /**
  * The lanes that carry Groups' finding over the last 24 hours (`unusual` in group-flows.ts, worked out for `split`), for the groups at
@@ -347,6 +354,18 @@ export function laneBoxes(h: number, top: number, lanes: readonly Pick<FlowLane,
   }
   return out;
 }
+
+/** The lane a height in the pane is of, the nearest one between two (a hairline's room) and past the first or the last; -1 with none. */
+export function laneAt(boxes: readonly LaneBox[], y: number): number {
+  let best = -1, gap = Infinity;
+  boxes.forEach((b, i) => { const d = y < b.y0 ? b.y0 - y : y >= b.y1 ? y - b.y1 : -1; if (d < gap) { best = i; gap = d; } });
+  return best;
+}
+
+/** Whether a group is one of those a lane (or a line of the table) adds up: itself, or one of +PnL's or −PnL's four. Nothing is picked out of Everyone. */
+export const inLane = (lane: LiveFlowPick, pick: LiveFlowPick): boolean => lane.kind === 'preset'
+  ? lane.group !== 'all' && pick.kind === 'band' && pick.split === 'pnl' && (pick.index < 4) === (lane.group === 'profitable')
+  : sameLiveFlowPick(lane, pick);
 
 /* ------------------------------------------------------------ Highlights -- */
 

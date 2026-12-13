@@ -4,19 +4,20 @@ import fs from 'node:fs';
 import {
   LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_PHONE_DAYS, LIVE_FLOW_ROLLUP_MS, LIVE_FLOW_TAIL_MS, LIVE_FLOW_TODAY_MS,
   LiveFlows, ZERO_CELL, cellBought, cellNet, cellOfGroup, cellSold,
-  liveFlowUrls, mergeLiveMinutes, mergeLiveRowsForTf,
+  coinTableDecimals, coinTableText, liveFlowTableCells, liveFlowUrls, mergeLiveMinutes, mergeLiveRowsForTf,
   readLiveFlowDay, readLiveFlowRollup, readLiveFlowTail, utcDayName,
   type LiveCell, type LiveFlowDataView, type LiveFlowPick, type LiveFlowRow,
   type LiveFlowsEnsure,
 } from '../src/app/live-flows.ts';
-import { FlowSlotCache, buildSlots, flowLanes, laneFigures, slotCover, sumSlot, type FlowSlot } from '../src/app/live-lanes.ts';
+import { FlowSlotCache, buildSlots, flowLanes, laneFigures, samePick, slotCover, sumSlot, type FlowSlot } from '../src/app/live-lanes.ts';
 import { FlowRangeCard } from '../src/app/positions/flow-range-card.ts';
 import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
-import { laneCardLines, laneRangeLines, laneStretch, rangeCardKey, laneTableCells, laneTableFoot, laneTableRows, type LaneRangeHeld } from '../src/app/live-lanes-words.ts';
+import { LANE_TABLE_ROWS, focusLines, laneCardLines, laneRangeLines, laneStretch, rangeCardKey, laneTableCells, laneTableFoot, laneTableRowCap, laneTableRows, type LaneRangeHeld } from '../src/app/live-lanes-words.ts';
 import type { LiqAnswer } from '../src/app/liq-history.ts';
 import { POSITIONS_STORE, PositionsPrefs, readPositionsSettings } from '../src/app/positions/settings.ts';
 import { paletteOf } from '../src/app/theme.ts';
 import { setUnits } from '../src/app/units.ts';
+import { flowBandOrder } from '../src/app/group-flows.ts';
 
 const MIN = 60_000;
 const HOUR = 3_600_000;
@@ -335,7 +336,8 @@ test('table rows add up to Everyone across both PnL and size splits, full and ca
       const sumSC = rows.reduce((s, r) => s + r.soldCoin, 0);
       assert.ok(Math.abs(sumBC - totalBought / 80_000) < 1e-9);
       assert.ok(Math.abs(sumSC - totalSold / 80_000) < 1e-9);
-      if (cap < 9) assert.equal(rows[rows.length - 1]!.pick, null, 'overflow row is not pickable');
+      if (cap < 9) assert.equal(rows.filter(r => r.pick === null).length, 1, 'one row of the bands added up, which is not pickable');
+      if (cap >= 3 && cap < 9) assert.equal(rows[rows.length - 1]!.pick?.kind, 'other', 'the takers in no band keep the last row');
     }
   }
 });
@@ -854,4 +856,82 @@ test('the Range card\'s selection key: a live selection moving on to the next mi
   assert.notEqual(rangeCardKey({ ...live, t0: t0 - MIN }), rangeCardKey(live));
   assert.notEqual(rangeCardKey({ ...done, pane: undefined }), rangeCardKey(done), 'the map\'s selection of the same minutes');
   assert.notEqual(rangeCardKey({ ...done, pane: undefined, p0: 1, p1: 2 }), rangeCardKey({ ...done, pane: undefined, p0: 1, p1: 3 }), 'another box');
+});
+
+/* -------------------------------------------- the table's fold and figures -- */
+
+test('Market orders table: nine rows where they fit; folded, the takers in no band keep their row and the leaders and the group locked are kept', () => {
+  setUnits('usd');
+  const t0 = Date.UTC(2026, 11, 8, 12, 0, 0);
+  // Made-up figures: [opened longs, closed longs, opened shorts, closed shorts, buys not told apart, sells not told apart].
+  const cells: LiveCell[] = [
+    [31_000, 29_500, 0, 0, 0, 0], [9_000, 6_500, 0, 0, 0, 0], [2_200, 2_900, 0, 0, 0, 0], [7_400, 3_100, 0, 0, 0, 0],
+    [5_600, 12_400, 0, 0, 0, 0], [4_100, 900, 0, 0, 0, 0], [24_000, 1_200, 0, 0, 0, 0], [2_600, 38_000, 0, 0, 0, 0],
+  ];
+  const row = makeRow(t0, { pnl: cells, pnlOther: [3_300, 19_000, 0, 0, 0, 0] });
+  const slot = barsOf([row], MIN, { kind: 'preset', group: 'all' })[0]!;
+  const bandAt = (i: number): LiveFlowPick => ({ kind: 'band', split: 'pnl', key: flowBandOrder('pnl')[i]!.key, index: i });
+  const indexOf = (r: { pick: LiveFlowPick | null }): number | string => r.pick === null ? 'others' : r.pick.kind === 'band' ? r.pick.index : r.pick.kind;
+
+  assert.equal(LANE_TABLE_ROWS, 9);
+  assert.equal(laneTableRowCap(170), 9, 'a pane of 170 px shows every row');
+  assert.equal(laneTableRowCap(120), 6);
+  assert.deepEqual(laneTableRows(slot, 'pnl', 9, 'Unlabelled').map(indexOf), [0, 1, 2, 3, 4, 5, 6, 7, 'other']);
+
+  // Six rows: the largest net buyer (6), net seller (7), buyer (0) and seller (4, once 7 and 0 are kept), in their order, then the rest, then no band.
+  const six = laneTableRows(slot, 'pnl', 6, 'Unlabelled');
+  assert.deepEqual(six.map(indexOf), [0, 4, 6, 7, 'others', 'other']);
+  assert.equal(six[4]!.name, '4 others');
+  assert.equal(six[4]!.net, (9_000 - 6_500) + (2_200 - 2_900) + (7_400 - 3_100) + (4_100 - 900));
+  // The group locked is kept first, whatever it traded.
+  assert.deepEqual(laneTableRows(slot, 'pnl', 6, 'Unlabelled', bandAt(2)).map(indexOf), [0, 2, 6, 7, 'others', 'other']);
+  // However short, the rows add up to everyone, and the takers in no band are never added to a group.
+  for (const cap of [3, 4, 5, 6, 7, 8]) {
+    const rows = laneTableRows(slot, 'pnl', cap, 'Unlabelled', bandAt(5));
+    assert.equal(rows.length, cap);
+    assert.equal(indexOf(rows[rows.length - 1]!), 'other');
+    assert.equal(rows.reduce((s, r) => s + r.net, 0), cellNet(row.all));
+    if (cap >= 4) assert.ok(rows.some(r => indexOf(r) === 5), `cap ${cap} keeps the group locked`);
+  }
+});
+
+test('Market orders table: one precision for every coin figure, a measured zero 0, a crumb <0.1, signs on the net', () => {
+  assert.deepEqual([150, 61.4, 5, 0.5].map(coinTableDecimals), [0, 1, 2, 3]);
+  assert.equal(coinTableText(61.4, 1), '61.4');
+  assert.equal(coinTableText(0.0563, 1), '0.1');
+  assert.equal(coinTableText(0.04, 1), '<0.1');
+  assert.equal(coinTableText(0.04, 1, true), '+<0.1');
+  assert.equal(coinTableText(-27.36, 1, true), '−27.4');
+  assert.equal(coinTableText(1234.4, 0), '1,234');
+  assert.equal(coinTableText(0, 2, true), '0');
+  setUnits('coin');
+  try {
+    const p = paletteOf('dark');
+    const rows = [
+      { name: 'A', pick: null, bought: 0, sold: 0, net: 0, boughtCoin: 61.4, soldCoin: 0.0563, netCoin: 61.3437 },
+      { name: 'B', pick: null, bought: 0, sold: 0, net: 0, boughtCoin: 1.2, soldCoin: 14.7, netCoin: -13.5 },
+    ];
+    const cells = liveFlowTableCells(rows, p, true);
+    assert.deepEqual(cells.map(r => r.slice(1).map(c => c.text)), [['61.4', '0.1', '+61.3'], ['1.2', '14.7', '−13.5']]);
+  } finally {
+    setUnits('usd');
+  }
+});
+
+test('the group locked: compared by group, said by its net, its share of everyone\'s buys and sells, and its bar in words', () => {
+  setUnits('usd');
+  assert.ok(samePick({ kind: 'band', split: 'pnl', key: 'pnl8', index: 0 }, { kind: 'band', split: 'pnl', key: 'pnl8', index: 0 }));
+  assert.ok(!samePick({ kind: 'band', split: 'pnl', key: 'pnl8', index: 0 }, { kind: 'band', split: 'size', key: 'size16', index: 0 }));
+  assert.ok(samePick({ kind: 'other', split: 'pnl' }, { kind: 'other', split: 'pnl' }));
+  assert.ok(!samePick({ kind: 'other', split: 'pnl' }, { kind: 'preset', group: 'all' }));
+  const t0 = Date.UTC(2026, 11, 8, 12, 0, 0);
+  const row = makeRow(t0, { pnl: eight(i => i === 7 ? [1_000, 3_000, 0, 0, 0, 0] : i === 0 ? [3_000, 1_000, 0, 0, 0, 0] : ZERO_CELL) });
+  const slot = barsOf([row], MIN, { kind: 'preset', group: 'all' })[0]!;
+  const lines = focusLines(slot, { name: 'Locked', pick: { kind: 'band', split: 'pnl', key: flowBandOrder('pnl')[7]!.key, index: 7 } }, false);
+  assert.equal(lines[0]!.label, 'Locked');
+  assert.equal(lines[0]!.text, '−$2K');
+  assert.deepEqual([lines[1]!.label, lines[1]!.text, lines[2]!.label, lines[2]!.text], ['Of all buys', '25%', 'Of all sells', '75%']);
+  assert.match(lines[3]!.text, /Net sold \$2K/);
+  const quiet = barsOf([makeRow(t0)], MIN, { kind: 'preset', group: 'all' })[0]!;
+  assert.deepEqual(focusLines(quiet, { name: 'Locked', pick: { kind: 'other', split: 'pnl' } }, false).slice(1, 3).map(l => l.text), ['–', '–']);
 });
