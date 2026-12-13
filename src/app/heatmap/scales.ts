@@ -126,6 +126,10 @@ const REACH = 0.07;
 const LEVEL_PART = HEAT_LIT.default / 100 / 3;
 /** How far one price level reaches each way: this part of the price, or what the blur spreads a row over where that is more. */
 const LEVEL_REACH = 0.001, LEVEL_BLURS = 2;
+/** The near book (within 3 % of the price) lights about five times the share at most, read as the mean from half to one and a half times that. */
+const NEAR_FROM = 2.5, NEAR_TO = 7.5;
+/** The stricter ruler that takes is eased off between 3 % and this many times 3 % from the price. */
+const NEAR_EASE = 1.5;
 
 /**
  * What sets the orange level: the time on screen, over the prices on screen or `REACH` each way from the raster's middle where that is wider.
@@ -217,7 +221,13 @@ const placeOf = (key: number): number => PLACES - 1 - key % PLACES;
  *    it; without the second stop a book with one or two walls ran down to their blurred edges and drew them several times too thick.
  *    With `box` (`wallsBox`), only samples inside it count here, the raster's and the widened band's alike: a wall in the raster's off-screen
  *    margin spent the whole share and left the screen without orange (measured, Research_Findings.md). `blur` is the raster's, in rows.
- * 5. `H(d) = max(H_far, 2 * U(d))` tabulated over 256 ln d points in [1e-4, 0.6].
+ * 5. `H(d) = max(H_far, 2 * K * U(d))` tabulated over 256 ln d points in [1e-4, 0.6]. `K`, 1 or more, is the one factor at which about
+ *    `5 * lit` of the near samples (in `box`) clear `2 * K * U(d)`, 1 where no more of them do anyway; from 3 % to 4.5 % away it eases to 1.
+ *    `H_far` alone says nothing of how much of the near book lights: on coins whose book is crowded near the price a quarter of the screen was
+ *    one orange block (measured, Research_Findings.md). A factor on the usual depth, not a dollar level, and the mean of `ln K` over the shares
+ *    from `NEAR_FROM` to `NEAR_TO`, not one share's: both others fell now on one size of order, now on the next, and a wall went pale from one
+ *    zoom or pan to the next more often. Known limit: where the near walls come in two sizes far apart, a pan of one row can still move `K`
+ *    by half again, and `U` itself, a median, from one size to the other. `K` does not read `H_far`, so raising `lit` takes no orange away.
  * 6. Per-cell scoring: far cells (`dy >= dyCut`) skip `H(d)` completely (`ve = val`); near cells read `lnRow[k]` without `Math.log`;
  *    below `H_far`, `0.9 * r^1.4` with `r = ln(1 + ve/m) / ln(1 + H_far/m)`; above, soft tail `0.9 + 0.1 * z / (1.5 + z)` with `z = log2(ve / H_far)`.
  *    Scores <= 0.02 stay `SCORE_SENTINEL`. Cost: ~8-15 ms per 1M non-empty cells (~10-20 ms total per group).
@@ -317,6 +327,22 @@ export function wallsScores(
     if (used[l]! < most) { used[l]!++; filled++; }
     if (filled > want || ++passed > 2 * want) { Hfar = svBuf[j]!; break; }
   }
+  // ln K: how many times the near ruler (KAPPA * U(d)) the near samples reach, the mean over the ranks NEAR_FROM to NEAR_TO times the share (0 past the last over it).
+  let nearN = 0, overLen = 0;
+  for (let j = 0; j < sLen; j++) {
+    const d = sdBuf[j]!;
+    if (d > FAR || !inBuf[j]) continue;
+    nearN++;
+    const u = usual(d), over = u > 1e-6 ? svBuf[j]! / (KAPPA * u) : 0;
+    if (over > 1) candBuf[overLen++] = over;
+  }
+  const overSlice = candBuf.subarray(0, overLen);
+  overSlice.sort();
+  const first = Math.floor(NEAR_FROM * lit * nearN), last = Math.max(first + 1, Math.floor(NEAR_TO * lit * nearN));
+  let lnK = 0;
+  for (let k = first; k < last && k < overLen; k++) lnK += Math.log(overSlice[overLen - 1 - k]!);
+  lnK /= last - first;
+  const raised = (d: number): number => d <= FAR ? lnK : lnK * Math.max(0, 1 - Math.log(d / FAR) / Math.log(NEAR_EASE));
   let floorMedian = m;
   if (sLen > 1000) {
     const svSlice = svBuf.subarray(0, sLen);
@@ -325,16 +351,16 @@ export function wallsScores(
   }
   Hfar = Math.max(Hfar, 4 * floorMedian);
 
-  // 5. H(d) = max(H_far, KAPPA * U(d)) tabulated over 256 ln d entries in [1e-4, 0.6].
+  // 5. H(d) = max(H_far, KAPPA * K * U(d)) tabulated over 256 ln d entries in [1e-4, 0.6].
   const lnHfar = Math.log(Hfar);
   let lastAbove = -1;
   for (let j = 0; j < T_LEN; j++) {
     const d = Math.exp(LN_LO + LN_SPAN * j / (T_LEN - 1));
-    const vH = Math.log(Math.max(Hfar, KAPPA * usual(d)));
+    const vH = Math.log(Math.max(Hfar, KAPPA * Math.exp(raised(d)) * usual(d)));
     lnH[j] = vH;
     if (vH > lnHfar) lastAbove = j;
   }
-  const hAtMin = Math.max(Hfar, KAPPA * mArr[0]!);
+  const hAtMin = Math.max(Hfar, KAPPA * Math.exp(lnK) * mArr[0]!);
   const hAtMax = Math.exp(lnH[T_LEN - 1]!);
   const dCut = lastAbove < 0 ? 0 : lastAbove >= T_LEN - 1 ? Infinity : Math.exp(LN_LO + LN_SPAN * (lastAbove + 1) / (T_LEN - 1));
 
