@@ -19,7 +19,6 @@ import { t } from '../i18n.ts';
 import { openPanel, type Panel } from '../ui.ts';
 import { amount, inCoins, signedAmount } from '../units.ts';
 import { replaying } from '../replay/clock.ts';
-import type { LiveFlowPick } from '../live-flows.ts';
 import { UNUSUAL_MIN_COVER, UNUSUAL_TIMES, flowBandOrder, type FlowSplit, type GroupFlows, type UnusualBand, type UnusualResult } from '../group-flows.ts';
 import { stripBarsOf } from './group-strip.ts';
 import type { Positions } from './positions.ts';
@@ -102,9 +101,6 @@ export class GroupsPanel {
   #play: 'deal' | 'grow' | '' = '';
   #grown = false;
   #placed = false;
-  /** The line that says which of the map's bubbles stand out, of the body last built, and its words. */
-  #lit: HTMLElement | null = null;
-  #litText = '';
   #framed = '';
   /** The timer of the marks being gathered; nothing is redrawn meanwhile. */
   #gathering = 0;
@@ -112,9 +108,7 @@ export class GroupsPanel {
   /** Told the group on the chart, the row pointed at or else the chosen one (its split and band key; null: none): Market orders frames its lane. */
   onHover: ((band: { split: FlowSplit; key: string } | null) => void) | null = null;
 
-  constructor(private readonly positions: Positions, private readonly flows: GroupFlows) {
-    if (positions.bubbles) positions.bubbles.onCounts = () => this.#sayLit();
-  }
+  constructor(private readonly positions: Positions, private readonly flows: GroupFlows) {}
 
   get open(): boolean { return this.#panel !== null; }
 
@@ -140,10 +134,9 @@ export class GroupsPanel {
   }
 
   #closed(): void {
-    this.#panel = null; this.#lit = null; this.#litText = ''; this.#signature = '';
+    this.#panel = null; this.#signature = '';
     clearTimeout(this.#hoverTimer); clearTimeout(this.#gathering); this.#gathering = 0;
     this.positions.setStrip(null);
-    this.positions.light('panel', null);
     this.#frame(null);
   }
   #frame(band: { split: FlowSplit; key: string } | null): void {
@@ -184,7 +177,7 @@ export class GroupsPanel {
     return { sig: JSON.stringify([split, coins, tz, state, nicknamesOn(), chosen, pressed !== undefined, detail]), split, coins, tz, state, res, chosen, stands: pressed !== undefined || (res.status === 'ok' && res.lead !== null) };
   }
 
-  /** The group pointed at, or else the chosen one, on the chart: its day along the foot, and its market orders among the trade bubbles. */
+  /** The group pointed at, or else the chosen one, on the chart, its day along the foot, and its lane framed in Market orders. */
   #strip(snap: PanelSnap): void {
     if (!this.#panel) return;
     const order = flowBandOrder(snap.split), band = order.find(b => b.key === (this.#hovered ?? snap.chosen)) ?? order[0]!;
@@ -193,24 +186,13 @@ export class GroupsPanel {
       key: `${band.key}|${day.to}|${day.bars.length}|${snap.coins}`, from: day.from, to: day.to, bars: day.bars, tone: day.net > 0 ? 1 : day.net < 0 ? -1 : 0,
       caption: `${traderName(band.key)} · ${t('last 24 hours')} · ${signedAmount(day.net)}`,
     } : null);
-    // Lit as the strip is: a row pointed at, or else the group said or drawn.
-    const pick: LiveFlowPick = { kind: 'band', split: snap.split, key: band.key, index: band.index };
-    const held = drawn || snap.stands;
-    this.positions.light('panel', this.#hovered ? { pick } : null, !this.#hovered && held ? { pick } : null);
-    this.#frame(this.#hovered || held ? { split: snap.split, key: band.key } : null);
-    this.#sayLit();
+    this.#frame(this.#hovered || drawn || snap.stands ? { split: snap.split, key: band.key } : null);
     // Once, where the chart's strip is known: beside it, so the pop-up never lies over what it draws.
     if (drawn && !this.#placed) {
       this.#placed = true;
       const box = this.positions.stripBox?.(day.from, day.to);
       if (box) this.#panel.placeNear(box);
     }
-  }
-
-  /** Which of the chart's bubbles stand out, in the pop-up's own line: written only when it says something else, and left until the map has drawn another group's. */
-  #sayLit(): void {
-    this.#litText = this.positions.bubblesText() ?? this.#litText;
-    if (this.#lit && this.#lit.textContent !== this.#litText) this.#lit.textContent = this.#litText;
   }
 
   #choose(key: string): void { this.#pressed[this.positions.prefs.value.groupsSplit] = key; this.sync(); }
@@ -346,8 +328,7 @@ export class GroupsPanel {
       this.#choose(next.key);
       body.querySelector<HTMLElement>(`[data-focus="gf-row:${next.key}"]`)?.focus({ preventScroll: true });
     })));
-    body.append(el('div', { class: 'gf-top' }, el('span', { class: 'gf-by', textContent: t('Group traders by') }), seg), this.#sentence(snap), list, this.#lit = el('p', { class: 'gf-lit' }), this.#names());
-    this.#sayLit();
+    body.append(el('div', { class: 'gf-top' }, el('span', { class: 'gf-by', textContent: t('Group traders by') }), seg), this.#sentence(snap), list, el('p', { class: 'gf-lit', textContent: t('The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.') }), this.#names());
     if (bands && !this.#grown) { this.#grown = true; if (!this.#play) this.#play = 'grow'; }
     this.#animate(body);
   }

@@ -38,10 +38,10 @@ export function stripBoxOf(s: { from: number; to: number }, v: Bounds, plot: { x
   return right - left > 8 ? { left: plot.x + left, right: plot.x + right, top: plot.y + foot - FOOT - BARS_H - CAP_H, bottom: plot.y + foot } : null;
 }
 
-/** Draws it over the plot (`pw` × `ph`), above `foot` (the Volume bars' top where they are drawn). Says where its bars stand (null: not drawn). */
-export function paintGroupStrip(ctx: CanvasRenderingContext2D, s: GroupStrip, v: Bounds, pw: number, foot: number, p: Palette): Box | null {
+/** Draws it over the plot (`pw` × `ph`), above `foot` (the Volume bars' top where they are drawn). */
+export function paintGroupStrip(ctx: CanvasRenderingContext2D, s: GroupStrip, v: Bounds, pw: number, foot: number, p: Palette): void {
   const x = (t: number): number => (t - v.t0) / (v.t1 - v.t0) * pw, left = x(s.from), right = x(s.to);
-  if (!(right > 4) || !(left < pw - 4) || !(foot - BARS_H - CAP_H > 60)) return null;
+  if (!(right > 4) || !(left < pw - 4) || !(foot - BARS_H - CAP_H > 60)) return;
   const x0 = Math.max(0, left), x1 = Math.min(pw, right), bottom = Math.round(foot - FOOT), top = bottom - BARS_H, mid = top + BARS_H / 2, accent = plusTone(p);
   ctx.save();
   ctx.globalAlpha = 0.9; ctx.fillStyle = p.panel; ctx.fillRect(x0, top, x1 - x0, BARS_H);
@@ -85,5 +85,4 @@ export function paintGroupStrip(ctx: CanvasRenderingContext2D, s: GroupStrip, v:
   ctx.fillStyle = accent; ctx.fillRect(cx, cy, 3, CAP_H);
   ctx.fillStyle = s.tone > 0 ? p.bid : s.tone < 0 ? p.ask : p.text; ctx.fillText(s.caption, cx + 10, cy + CAP_H / 2 + 0.5);
   ctx.restore();
-  return { left: x0, right: x1, top, bottom };
 }

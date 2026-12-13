@@ -39,8 +39,7 @@ import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
 import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, rulerMax, beyondView, seamStats, standingBelow, standingBetween, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type Lane, type LiqLevels, type LiqRow, type LiqParts, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type LaneName, type NamesStep, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
-import { bubbleHidden, bubbleRadius, printPriceLines, readWhole, topPrints, withMore, type Print } from '../prints.ts';
-import { byStretch, GROUP_BUBBLES_ID, LIT_RANK, litCounts, litLines, type GroupBubbles, type Standing } from '../positions/group-bubbles.ts';
+import { bubbleHidden, bubbleRadius, printPriceLines, topPrints, type Print } from '../prints.ts';
 import type { Box } from '../placement.ts';
 import { periodRowLines, saidNet, tradedFigures, tradedLines, tradedNetLine, tradedRowAt, tradedRowsHeld, type TradedRows } from '../traded.ts';
 import { MEASURES, measureDef, metricWords, type ProfileMetric } from '../measures/registry.ts';
@@ -167,10 +166,8 @@ function glowOf(color: string, r: number, dpr: number): { image: HTMLCanvasEleme
  * last one took, so a drag spends a fifth of its time on it at most.
  */
 const LOADED_COLUMN_MS = 250;
-/** How strongly a trade bubble is drawn while a trader group is lit, by how it stands to the group (the venue hover's own step back is 0.2). */
-const LIT_ALPHA: Readonly<Record<Standing, number>> = { sure: 1, could: 0.5, not: 0.12, unknown: 0.12 };
-/** The most certain orders drawn beyond the largest of every exchange (`#litBeyond`). */
-const LIT_MORE_MAX = 120;
+/** How strongly the trade bubbles, the absorption squares and the liquidations are drawn while position circles are lit, which they would cover. */
+const STEP_BACK = 0.12;
 /** How far behind a window that has ended the candles known may be for the column's estimate still to stand (the history asks for its newest bars every minute). */
 const LOADED_LAG_MS = 10 * 60_000;
 /** Replay: each VWAP line up to the last bar that ended by its moment (so its tag is the VWAP then); live, the lines as they are. */
@@ -546,20 +543,17 @@ export class HeatPane {
   /** The +PnL positions' dots (positions/, set by the page under the tiers only): drawn first on the overlay, over the heatmap and under everything else, so the candles stay crisp in front. */
   positionsLayer: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
   /** What the Range panel lights of them, over everything drawn on the plot (none at rest). */
-  positionsOver: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => Box | null) | null = null;
+  positionsOver: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
   /** The dot under the pointer: its box, ahead of the heatmap's, and what it draws on the pointer's layer (positions/hover.ts). */
   positionsHover: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { lines: InfoLine[]; edge: string; y: number; r: number; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null) | null = null;
   /** The radius of the dot under the pointer, or null: a trade's bubble gives way to a dot no larger than it. */
   positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => number | null) | null = null;
   /** Whether the dots are drawn now (`Positions.drawn`, set with them): the candles are then hollow, as under the trade dust (Karl, 2026-12-10). */
   positionsDrawn: (() => boolean) | null = null;
-  /**
-   * The trader group pointed at or chosen in the Groups pop-up or in Market orders, for the trade bubbles (positions/group-bubbles.ts): asked once a
-   * drawing, null while none is lit or the bubbles are off (and then nothing here differs from a page without it).
-   */
-  bubblesLit: (() => GroupBubbles | null) | null = null;
-  /** While a bar is clicked in Market orders: why none of the group's orders is lit in it, null where some are (by account size: what lit means). */
-  litNote: (() => string | null) | null = null;
+  /** Whether the last drawing of the dots lit those of a lane of Market orders: what is drawn over them steps back. */
+  circlesLit: (() => boolean) | null = null;
+  /** The bar read in Market orders while a lane is pointed at, or clicked (`held`): shaded across the map on the pointer's layer. */
+  paneBar: (() => { from: number; to: number; held: boolean } | null) | null = null;
   /** Their rows in the map's legend, in the legend's room (positions/legend.ts, set with the dots): drawn under the candle's figures. */
   positionsLegend: ((ctx: CanvasRenderingContext2D, room: number) => { width: number; height: number; paint(ctx: CanvasRenderingContext2D, x: number, y: number): void } | null) | null = null;
   /**
@@ -1247,7 +1241,7 @@ export class HeatPane {
     const x = hv ? this.view.xOf(hv.t, pw) : NaN, y = hv && hv.source === 'heat' && hv.price !== null ? this.view.yOf(hv.price, ph) : NaN;
     // As the strip judges its bar (`#paintVolume`): only a pointer of this map, inside the strip's rows.
     const strip = state.show.volume && Number.isFinite(y) ? this.#stripAt(x, y, ph, pw) : -1;
-    const focus = state.show.bubbles && !this.#litDrawn ? this.#bubbleFocus(state, pw, ph) ?? '' : '';
+    const focus = state.show.bubbles && this.#back === 1 ? this.#bubbleFocus(state, pw, ph) ?? '' : '';
     const pin = hv?.touch ? `${x},${y}` : '';
     const bands = this.#bands.hoverKey(state, { view: this.view, ph });
     // On a split liquidation column Mirror reads the sub-column under the pointer (`#paintLiqSplit`): a move across the divider at one height
@@ -2270,8 +2264,7 @@ export class HeatPane {
     this.#vwapTags = state.vwap.on ? paintVwap(ctx, this.#vwapLines(state), v, pw, ph, p, state.vwap, this.#labels, state.vwap.anchors[currentCoin().coin] ?? []) : [];
     this.scriptLayer?.(ctx, pw, ph);
     this.#drawTags = this.draw ? paintDrawings(ctx, this.draw, this.drawProjection(), p) : [];
-    const groupStrip = this.positionsOver?.(ctx, pw, ph);
-    if (groupStrip) this.#litOver?.(groupStrip);
+    this.positionsOver?.(ctx, pw, ph);
     // Replay: nothing after its moment is shown (the heatmap under this canvas included), and a line marks it.
     if (replaying()) {
       const x = Math.max(0, Math.min(pw, v.xOf(pageNow(), pw)));
@@ -2367,7 +2360,7 @@ export class HeatPane {
     if (!this.#columnBoxes.length) this.#paintRangeLabel(ctx, state, pw, ph);   // with a column box, after it (below)
     this.#paintDepthZone(ctx, state, pw, ph);
     this.#paintBookRow(ctx, state, pw, ph);
-    this.#paintLitBar(ctx, ph);
+    this.#paintPaneBar(ctx, ph);
     this.#paintLiqReadout(ctx, state, ph);
     this.#paintCrosshair(ctx, state, pw, ph);
     this.#paintPinned(ctx, state, pw, ph);
@@ -3594,90 +3587,27 @@ export class HeatPane {
     return held.list;
   }
 
-  /** The group whose bubbles the last drawing lit: its box says how the bubble under the pointer stands to it. */
-  #litDrawn: GroupBubbles | null = null;
-  #litMore: { key: string; list: Print[] } = { key: '', list: [] };
-  /**
-   * How strongly the absorption squares and the liquidations are drawn: a step back with the other bubbles while orders of a lit group are on the
-   * chart, or they cover them. With none drawn (none in view, a filter, the bubbles off, minutes still being read) they stay as they are: each
-   * frame's bubbles say so, painted before them. For a bar clicked they step back whatever is lit in it, and where nothing is the map says why.
-   */
-  #marksAlpha = 1;
-  /** Draws the lit group's bubbles again where they reach into a box (the group's strip of bars, which would hide the ones it is about). */
-  #litOver: ((box: Box) => void) | null = null;
-  /**
-   * The lit group's certain orders in view that are too small for a place among the largest drawn (`LIT_MORE_MAX` of them, the largest first):
-   * a group of small accounts would light nothing otherwise. Everyone's too, so that a group never lights more of them than everyone does.
-   * Kept as `#printsInView` keeps its list, for the same view and the same standings.
-   */
-  #litBeyond(lit: GroupBubbles, standings: number, pw: number, hidden: (p: Print) => boolean, drawn: readonly Print[]): Print[] {
-    if (replaying()) return [];
-    const bar = lit.only ? this.#barPrints : null, key = `${this.#bubblesHeld.key}|${standings}|${bar ? `${bar.key}|${bar.state}` : ''}`, held = this.#litMore;
-    if (held.key !== key) {
-      const v = this.view, px = (v.t1 - v.t0) / pw, has = new Set(drawn);
-      const items = bar?.list.length ? withMore(this.hub.prints.items, bar.list, lit.bar!) : this.hub.prints.items;
-      const of = (is: Standing, most: number): Print[] => topPrints(items, Math.floor(v.t0 / px) * px, Math.ceil(v.t1 / px) * px, v.p0, v.p1, most, p => p.id !== GROUP_BUBBLES_ID || hidden(p) || has.has(p) || lit.of(p).is !== is);
-      held.list = of('sure', LIT_MORE_MAX);
-      // Of a bar clicked the possible ones too, in the room the certain leave: the click asks for what there is. And of a group by account size,
-      // lit by whole stretches: the one order of a stretch that has a place among the largest would look picked out.
-      if ((lit.only || byStretch(lit.pick)) && held.list.length < LIT_MORE_MAX) held.list = [...held.list, ...of('could', LIT_MORE_MAX - held.list.length)];
-      held.key = key;
-    }
-    return held.list;
-  }
+  /** How strongly the bubbles, the absorption squares and the liquidations were last drawn: `STEP_BACK` while position circles are lit under them, else 1. */
+  #back = 1;
 
   /**
-   * Hyperliquid's orders in the bar clicked in Market orders, from the smallest the bubbles show. The page holds the largest few thousand orders
-   * of a wide window, every exchange's together: a day of them left Hyperliquid's from about $250K alone, so most of a group's orders in a bar
-   * were nowhere on the page and a click lit nothing (2026-12-12). One question a bar clicked, to the recording (an hour of BTC: 0.1 s), in halves
-   * where an answer was cut at its largest (`readWhole`); the stream adds what comes in a bar still under way. A question that failed is asked again a quarter of a minute later.
+   * The bar read in Market orders while a lane of it is pointed at, shaded across the map, so a bar of the pane is found on the candles. One clicked
+   * stays, with its edges drawn as the pane draws them. The pointer's layer: moving along a lane never draws the map again.
    */
-  #barPrints: { key: string; list: Print[]; state: 'reading' | 'failed' | 'part' | 'ready'; at: number } | null = null;
-  /** What is known of the orders of the bar clicked: still being read, not read, the largest of them held (`part`), or all. */
-  get barPrintsState(): 'reading' | 'failed' | 'part' | 'ready' { return this.#barPrints?.state ?? 'ready'; }
-  get barOrders(): readonly Print[] { return this.#barPrints?.list ?? []; }
-  #ensureBarPrints(bar: { from: number; to: number } | null, minUsd: number): void {
-    if (!bar || replaying()) { this.#barPrints = null; return; }
-    const key = `${currentCoin().coin}|${bar.from}|${bar.to}|${minUsd}`, held = this.#barPrints;
-    if (held?.key === key && (held.state !== 'failed' || Date.now() - held.at < 15_000)) return;
-    const mine = this.#barPrints = { key, list: [] as Print[], state: 'reading' as 'reading' | 'failed' | 'part' | 'ready', at: Date.now() };
-    const done = (state: 'failed' | 'part' | 'ready', list: Print[] = []): void => { mine.state = state; mine.list = list; mine.at = Date.now(); if (this.#barPrints === mine) this.invalidate(); };
-    readWhole((from, to) => this.hub.printsIn(from, to, minUsd), bar.from, bar.to, minUsd).then(a => { done(a.whole ? 'ready' : 'part', a.prints.filter(p => p.id === GROUP_BUBBLES_ID)); }, () => { done('failed'); setTimeout(() => { if (this.#barPrints === mine) this.invalidate(); }, 15_100); });
-  }
-
-  /**
-   * The bar read in Market orders while a lane's bar or a row of its table is pointed at: its own orders among the group's lit ones, ringed again
-   * in the pointer's layer. The whole group stays lit under it, so a pointer moving along a lane draws the map no more than it does anywhere.
-   * A bar clicked there stays, with its edges drawn as the pane draws them, and the group's orders outside it step back (`GroupBubbles.only`).
-   */
-  #paintLitBar(ctx: CanvasRenderingContext2D, ph: number): void {
-    const lit = this.#litDrawn, bar = lit?.bar ?? null, p = this.#palette;
-    if (!lit || !bar) return;
-    const { from, to } = bar, x0 = Math.max(0, this.view.xOf(from, this.plotW)), x1 = Math.min(this.plotW, this.view.xOf(to, this.plotW));
+  #paintPaneBar(ctx: CanvasRenderingContext2D, ph: number): void {
+    const bar = this.paneBar?.() ?? null, p = this.#palette;
+    if (!bar) return;
+    const x0 = Math.max(0, this.view.xOf(bar.from, this.plotW)), x1 = Math.min(this.plotW, this.view.xOf(bar.to, this.plotW));
     if (x1 <= 0 || x0 >= this.plotW) return;
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, this.plotW, ph); ctx.clip();
     ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.1 : 0.07; ctx.fillRect(x0, 0, Math.max(1, x1 - x0), ph);
-    if (lit.only) { ctx.globalAlpha = 0.45; for (const t of [from, to]) { const x = Math.round(this.view.xOf(t, this.plotW)); if (x >= 0 && x <= this.plotW) ctx.fillRect(t === from ? x : x - 1, 0, 1, ph); } }
-    ctx.strokeStyle = p.text;
-    // Theirs a strong ring, possibly theirs a thin one, so neither passes for the other, in the bar or beside it (a bar clicked lights nothing else).
-    if (!lit.only) for (const { x, y, r, print } of this.#bubbles) {
-      const { is } = lit.of(print);
-      if (print.t < from || print.t >= to || (is !== 'sure' && is !== 'could')) continue;
-      ctx.globalAlpha = is === 'sure' ? 1 : 0.7; ctx.lineWidth = is === 'sure' ? 3 : 1;
-      ctx.beginPath(); ctx.arc(x, y, r + (is === 'sure' ? 3.5 : 2), 0, Math.PI * 2); ctx.stroke();
-    }
+    if (bar.held) { ctx.globalAlpha = 0.45; for (const t of [bar.from, bar.to]) { const x = Math.round(this.view.xOf(t, this.plotW)); if (x >= 0 && x <= this.plotW) ctx.fillRect(t === bar.from ? x : x - 1, 0, 1, ph); } }
     ctx.restore();
-    // A click that lights nothing says why (nothing of the group's there, still being read, the bubbles switched off), beside the bar; a group by
-    // account size, whose stretch is lit and not its orders, says that.
-    const note = lit.only ? this.litNote?.() ?? null : null;
-    if (note) paintInfoBox(ctx, [{ text: note, wrap: true }], x1, ph * 0.3, { x0: 0, y0: 0, x1: this.plotW, y1: ph }, p, { wrapAt: 240 });
   }
 
   #paintBubbles(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
-    this.#bubbles = []; this.#litOver = null; this.#marksAlpha = 1;
-    const lit = this.#litDrawn = this.bubblesLit?.() ?? null;
-    this.#ensureBarPrints(lit?.only ? lit.bar : null, scaledUsd(state.tradeBubbles.minUsd));
+    this.#bubbles = [];
+    const back = this.#back = this.circlesLit?.() === true ? STEP_BACK : 1; // the dots are drawn first: they know by now
     if (!state.show.bubbles) return;
     const v = this.view, p = this.#palette, fade = 1 - 0.85 * this.#lodFrame.barAlpha;
     if (fade <= 0.02) return;
@@ -3685,61 +3615,35 @@ export class HeatPane {
     const s = state.tradeBubbles, shown = instrumentShown(state);
     const hidden = (print: Print): boolean => bubbleHidden(print, s) || !shown(print.id);
     const visible = this.#printsInView(this.#bubblesHeld, this.hub.prints, `${scaledUsd(s.minUsd)}|${s.side}|${shownKey(state)}`, pw, limit, hidden);
-    if (!visible.length && !(lit?.only && this.#barPrints?.list.length)) { if (lit) { lit.refresh(); lit.drew(litCounts(lit, [])); } return; }
+    if (!visible.length) return;
     const whale = scaledUsd(state.sounds.tiers[2]?.usd ?? 400_000);
     ctx.save();
-    const ordered = [...visible].sort((a, b) => a.usd - b.usd), largest = ordered[ordered.length - 1]?.usd ?? whale;
-    // A group lit: its own over the rest, the certain last, each by size as ever.
-    if (lit) { ordered.push(...this.#litBeyond(lit, lit.refresh(), pw, hidden, visible)); ordered.sort((a, b) => LIT_RANK[lit.of(a).is] - LIT_RANK[lit.of(b).is] || a.usd - b.usd); }
+    const ordered = [...visible].sort((a, b) => a.usd - b.usd), largest = ordered[ordered.length - 1]!.usd;
     for (const print of ordered) {
       const x = v.xOf(print.t, pw), y = v.yOf(print.price, ph), r = bubbleRadius(print.usd, largest) * s.scale;
       if (x < -r || x > pw + r) continue;
       this.#bubbles.push({ x, y, r, print });
     }
-    if (lit) { const n = litCounts(lit, this.#bubbles); lit.drew(n); if (n.sure + n.could || lit.only) this.#marksAlpha = LIT_ALPHA.not; }
-    const focus = lit ? null : this.#bubbleFocus(state, pw, ph), venueOf = (print: Print): string => print.id.slice(0, print.id.indexOf(':'));
-    const dim = lit ? (print: Print): number => LIT_ALPHA[lit.of(print).is] : (print: Print): number => focus !== null && venueOf(print) !== focus ? 0.2 : 1;
-    // The bubbles step back for the footprint (`fade`), but not the ones a lit group is said to have on the chart.
-    const fadeOf = (k: number): number => lit && k >= LIT_ALPHA.could ? 1 : fade;
-    const one = ({ x, y, r, print }: { x: number; y: number; r: number; print: Print }): void => {
-      const color = print.side === 'buy' ? p.bid : p.ask, k = dim(print), fade = fadeOf(k);
+    const focus = back < 1 ? null : this.#bubbleFocus(state, pw, ph), venueOf = (print: Print): string => print.id.slice(0, print.id.indexOf(':'));
+    const dim = (print: Print): number => back < 1 ? back : focus !== null && venueOf(print) !== focus ? 0.2 : 1;
+    for (const { x, y, r, print } of this.#bubbles) {
+      const color = print.side === 'buy' ? p.bid : p.ask, k = dim(print);
       ctx.globalAlpha = s.opacity * fade * k; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 0.95 * fade * k;
       if (print.usd >= whale && k === 1) { const glow = glowOf(color, r, this.#dpr); ctx.drawImage(glow.image, x - glow.half, y - glow.half, glow.half * 2, glow.half * 2); }
       ctx.lineWidth = print.usd >= whale ? 1.8 : 1; ctx.strokeStyle = print.usd >= whale ? (p.dark ? '#ffffff' : '#14171c') : color;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
-      // The hovered venue's bubbles, or the lit group's certain ones, ringed in the text colour a little outside their own edge.
-      if ((focus !== null || lit) && k === 1) { ctx.globalAlpha = fade; ctx.lineWidth = 1.5; ctx.strokeStyle = p.text; ctx.beginPath(); ctx.arc(x, y, r + 2.5, 0, Math.PI * 2); ctx.stroke(); }
-    };
-    // The orders of one bar stand almost on top of each other, and a ring around each made them one dark blot over their colours: the bar clicked
-    // has one outline around them all, the smaller drawn over the larger, the certain over the possible.
-    const theirs = (b: { print: Print }): boolean => lit !== null && lit.only && dim(b.print) >= LIT_ALPHA.could;
-    const together = (list: readonly { x: number; y: number; r: number; print: Print }[]): void => {
-      const disc = (b: { x: number; y: number }, r: number, color: string, alpha: number): void => { ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill(); };
-      for (const k of [LIT_ALPHA.could, LIT_ALPHA.sure]) {
-        const some = list.filter(b => dim(b.print) === k).sort((a, b) => b.r - a.r);
-        for (const b of some) disc(b, b.r + 2, p.text, k);
-        for (const b of some) { disc(b, b.r, b.print.side === 'buy' ? p.bid : p.ask, k === 1 ? 1 : 0.7); ctx.globalAlpha = 0.8; ctx.lineWidth = 1; ctx.strokeStyle = p.panel; ctx.stroke(); }
-      }
-    };
-    for (const b of this.#bubbles) if (!theirs(b)) one(b);
+      // The hovered venue's bubbles, ringed in the text colour a little outside their own edge.
+      if (focus !== null && k === 1) { ctx.globalAlpha = fade; ctx.lineWidth = 1.5; ctx.strokeStyle = p.text; ctx.beginPath(); ctx.arc(x, y, r + 2.5, 0, Math.PI * 2); ctx.stroke(); }
+    }
     // The exchange's mark in each bubble that can hold it; with sizes written too, the mark goes above the middle and the size below it.
     const MARK_MIN_R = 7, BOTH_MIN_R = 16, markSize = (r: number): number => Math.min(18, Math.max(10, Math.round(r * 0.9)));
-    const markOf = (b: { x: number; y: number; r: number; print: Print }): void => {
-      if (b.r < MARK_MIN_R) return;
+    if (s.marks) for (const b of this.#bubbles) {
+      if (b.r < MARK_MIN_R) continue;
       const size = markSize(b.r), k = dim(b.print);
-      ctx.globalAlpha = fadeOf(k) * (k < 1 ? 0.35 : 1);
+      ctx.globalAlpha = fade * (back < 1 ? back : k < 1 ? 0.35 : 1);
       drawVenueMark(ctx, b.print.id, b.x, s.labels && b.r >= BOTH_MIN_R ? b.y - size * 0.45 : b.y, size);
-    };
-    // (Every order lit in a bar clicked is Hyperliquid's: no mark over its colour.)
-    if (s.marks) for (const b of this.#bubbles) if (!theirs(b)) markOf(b);
-    if (lit?.only) together(this.#bubbles.filter(theirs));
-    if (lit) this.#litOver = box => {
-      const over = this.#bubbles.filter(b => dim(b.print) >= LIT_ALPHA.could && b.x + b.r > box.left && b.x - b.r < box.right && b.y + b.r > box.top && b.y - b.r < box.bottom);
-      ctx.save(); ctx.beginPath(); ctx.rect(box.left, box.top, box.right - box.left, box.bottom - box.top); ctx.clip();
-      if (lit.only) together(over); else { for (const b of over) one(b); if (s.marks) for (const b of over) markOf(b); }
-      ctx.restore();
-    };
+    }
     // The size written in each bubble that can hold it, the largest first; one that would run into another's is left to the hover box.
     if (s.labels) {
       const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
@@ -3756,7 +3660,7 @@ export class HeatPane {
         if (w > 2 * b.r - 4) continue;
         const box = { x0: b.x - w / 2, x1: b.x + w / 2, y0: ly - size / 2, y1: ly + size / 2 };
         if (placed.some(q => q.x0 < box.x1 && box.x0 < q.x1 && q.y0 < box.y1 && box.y0 < q.y1)) continue;
-        ctx.globalAlpha = fadeOf(dim(b.print)) * dim(b.print);
+        ctx.globalAlpha = fade * dim(b.print);
         placed.push(box); ctx.strokeText(label, b.x, ly); ctx.fillText(label, b.x, ly);
       }
     }
@@ -6071,7 +5975,7 @@ export class HeatPane {
     stripped = ownY && here ? this.#stripAt(x, y, ph, pw) : -1;
     // A script's mark is a small target someone aimed at: it answers before what is drawn under it.
     const marked = ownY && here && stripped < 0 ? this.scriptMarkAt(x, y, touch) : null;
-    const litHere = ownY && here && this.#litAt(x, y); // a lit group's bubble answers before the squares and diamonds that step back for it
+    const litHere = ownY && here && this.#litAt(x, y, pw, ph, touch); // a lit circle answers before the squares, diamonds and bubbles that step back for it
     const absorbed = ownY && here && stripped < 0 && !marked && !litHere ? this.#absorptionAt(x, y) : null;
     const forced = ownY && here && stripped < 0 && !absorbed && !litHere ? this.#diamondAt(x, y) : null;
     const bubble = ownY && here && stripped < 0 && !absorbed && !forced ? this.#bubbleAt(x, y) : null, hit = bubble && this.#dotOver(bubble.r, x, y, pw, ph, touch) ? null : bubble;
@@ -6093,13 +5997,12 @@ export class HeatPane {
       const passiveBuyers = absorbed.marks[0]!.side === 'sell';
       paintInfoBox(ctx, markLines(absorbed.marks, state.absorption), x, touch ? absorbed.y - absorbed.s - 8 : absorbed.y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { edge: passiveBuyers ? p.bid : p.ask, gap: absorbed.s / 2 + 10, placement: touch ? 'up' : 'center' });
     } else if (hit) { // a large trade under the pointer: say what it was
-      const { print } = hit, lit = this.#litDrawn, venue = venueLabel(print.id), symbol = print.id.split(':').slice(1).join(':'), buy = print.side === 'buy';
+      const { print } = hit, venue = venueLabel(print.id), symbol = print.id.split(':').slice(1).join(':'), buy = print.side === 'buy';
       const lines: InfoLine[] = [
         { text: `${buy ? t('BUY') : t('SELL')}  ${amount(inUnits(print.usd, print.price))}`, bold: true, color: buy ? 'buy' : 'sell', mark: print.id },
         { label: t('Venue'), text: `${venue} ${symbol}` },
         ...printPriceLines(print),
         { label: t('Time'), text: `${clock(print.t, true)}:${String(new Date(print.t).getSeconds()).padStart(2, '0')}` },
-        ...(lit?.pick ? litLines(print, lit.pick, lit.said(print)) : []),
       ];
       // Beside a mouse pointer the box stands clear of the bubble; above a finger, so the hand does not cover it.
       paintInfoBox(ctx, lines, x, touch ? y - hit.r - 8 : y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { edge: buy ? p.candleUp : p.candleDown, gap: hit.r + 10, placement: touch ? 'up' : 'center' });
@@ -6286,7 +6189,7 @@ export class HeatPane {
     const { shown } = layout, dx = (layout.t0 - v.t0) / pixelMs;
     if (shown.length) {
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
-      const edge = p.dark ? '#f2f2f2' : '#14171c', largest = shown[0]!.usd, back = this.#marksAlpha;
+      const edge = p.dark ? '#f2f2f2' : '#14171c', largest = shown[0]!.usd, back = this.#back;
       ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       for (let i = shown.length - 1; i >= 0; i--) {   // the largest last, on top
         const icon = shown[i]!, x = icon.x + dx, passiveBuyers = icon.side === 'sell', color = passiveBuyers ? p.bid : p.ask;
@@ -6349,7 +6252,7 @@ export class HeatPane {
     const hidden = (l: Liquidation): boolean => liquidationHidden(l, s) || !shown(l.id);
     const visible = this.#printsInView(this.#liquidationsHeld, this.hub.liquidations, `${scaledUsd(s.minUsd)}|${s.side}|${shownKey(state)}`, pw, Math.max(30, Math.min(300, Math.round(pw / 10))), hidden);
     if (!visible.length) return;
-    const ordered = [...visible].sort((a, b) => a.usd - b.usd), largest = ordered[ordered.length - 1]!.usd, edge = p.dark ? '#ffffff' : '#14171c', back = this.#marksAlpha;
+    const ordered = [...visible].sort((a, b) => a.usd - b.usd), largest = ordered[ordered.length - 1]!.usd, edge = p.dark ? '#ffffff' : '#14171c', back = this.#back;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     for (const l of ordered) {
       const x = v.xOf(l.t, pw), y = v.yOf(l.price, ph), r = diamondRadius(l.usd, largest) * s.scale;
@@ -6404,20 +6307,15 @@ export class HeatPane {
   }
 
   /** Whether a position's dot answers the pointer ahead of a trade's bubble of radius `r` there: bubbles are drawn over the dots and let them show through. */
-  #dotOver(r: number, x: number, y: number, pw: number, ph: number, touch: boolean): boolean { const dot = this.positionsDot?.(x, y, pw, ph, touch) ?? null; return dot !== null && dot <= r; }
+  #dotOver(r: number, x: number, y: number, pw: number, ph: number, touch: boolean): boolean { const dot = this.positionsDot?.(x, y, pw, ph, touch) ?? null; return dot !== null && (dot <= r || this.#back < 1); }
 
-  /** Whether a bubble of the lit group's (theirs or possibly theirs) is under the pointer. */
-  #litAt(x: number, y: number): boolean { const lit = this.#litDrawn, hit = lit && this.#bubbleAt(x, y); return !!hit && LIT_ALPHA[lit.of(hit.print).is] >= LIT_ALPHA.could; }
+  /** Whether a position's circle is under the pointer while circles are lit: it answers before whatever was drawn over it, faded. */
+  #litAt(x: number, y: number, pw: number, ph: number, touch: boolean): boolean { return this.#back < 1 && (this.positionsDot?.(x, y, pw, ph, touch) ?? null) !== null; }
 
   /** The drawn bubble nearest the pointer, if the pointer is on it (a few pixels of slack for the small ones). */
   #bubbleAt(x: number, y: number): { r: number; print: Print } | null {
-    let best: { r: number; print: Print } | null = null, bestD = Infinity, bestRank = 0;
-    // While a group is lit its bubbles lie over the faded ones, and answer before them.
-    const lit = this.#litDrawn;
-    for (const b of this.#bubbles) {
-      const d = Math.hypot(b.x - x, b.y - y), rank = lit ? LIT_RANK[lit.of(b.print).is] : 0;
-      if (d <= b.r + 3 && (rank > bestRank || (rank === bestRank && d < bestD))) { best = b; bestD = d; bestRank = rank; }
-    }
+    let best: { r: number; print: Print } | null = null, bestD = Infinity;
+    for (const b of this.#bubbles) { const d = Math.hypot(b.x - x, b.y - y); if (d <= b.r + 3 && d < bestD) { best = b; bestD = d; } }
     return best;
   }
 

@@ -10,7 +10,7 @@ import { compactUsd } from '../format.ts';
 import type { Palette } from '../theme.ts';
 import { wrapText } from '../text-fit.ts';
 import { sizeText } from '../sizes.ts';
-import { SIZE_KEY, dotRadius, type PositionsGroup } from './model.ts';
+import { SIZE_KEY, dotRadius, type CircleGroup } from './model.ts';
 
 /** A block of the legend: its size (CSS px) and how it is drawn with its top left at (`x`, `y`). */
 export interface LegendBlock { width: number; height: number; paint(ctx: CanvasRenderingContext2D, x: number, y: number): void }
@@ -23,12 +23,15 @@ const KEY_H = Math.ceil(2 * dotRadius(SIZE_KEY[SIZE_KEY.length - 1]!)) + 3;
 const TOP = 7;
 
 /** Whose positions, and where each dot stands: one whole phrase a group. */
-export function legendTitle(group: PositionsGroup): string {
+export function legendTitle(group: CircleGroup): string {
   return group === 'profitable' ? t('+PnL traders\' BTC positions, at average entry price and opening time')
-    : group === 'losing' ? t('−PnL traders\' BTC positions, at average entry price and opening time') : t('Everyone\'s BTC positions, at average entry price and opening time');
+    : group === 'losing' ? t('−PnL traders\' BTC positions, at average entry price and opening time')
+      : group === 'unlabelled' ? t('Unlabelled traders\' BTC positions, at average entry price and opening time') : t('Everyone\'s BTC positions, at average entry price and opening time');
 }
-/** What the group is, and why a dot can stand away from the price: one whole text a group. */
-export function legendSentence(group: PositionsGroup): string {
+/** What the group is, and why a dot can stand away from the price: one whole text a group. `lanes`: a lane of Market orders lit them. */
+export function legendSentence(group: CircleGroup, lanes = false): string {
+  // Lit by a lane of Market orders: the one thing that could be taken wrong there.
+  if (lanes || group === 'unlabelled') return t('These are positions still open, not the market orders in the pane.');
   return group === 'profitable' ? t('+PnL: traders in profit on Hyperliquid. Adding to a position can move its dot away from the price.')
     : group === 'losing' ? t('−PnL: traders at a loss on Hyperliquid. Adding to a position can move its dot away from the price.')
       : t('Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not. Adding to a position can move its dot away from the price.');
@@ -51,8 +54,8 @@ let held: { key: string; block: LegendBlock } | null = null;
  * The rows for `group` in `room` px (the legend's width beside the corner tools), in `p`'s colours.
  * Laid out once per room, group, palette and language, then only drawn (the pointer's layer draws the legend on every move).
  */
-export function positionsLegend(ctx: CanvasRenderingContext2D, o: { room: number; palette: Palette; group: PositionsGroup; minUsd?: number }): LegendBlock {
-  const p = o.palette, max = Math.max(120, Math.floor(o.room - 14)), title = legendTitle(o.group), sentence = legendSentence(o.group), only = onlyWords(o.minUsd ?? 0);
+export function positionsLegend(ctx: CanvasRenderingContext2D, o: { room: number; palette: Palette; group: CircleGroup; minUsd?: number; /** Lit by a lane of Market orders. */ lanes?: boolean }): LegendBlock {
+  const p = o.palette, max = Math.max(120, Math.floor(o.room - 14)), title = legendTitle(o.group), sentence = legendSentence(o.group, o.lanes === true), only = onlyWords(o.minUsd ?? 0);
   const key = `${max}|${p.bid}|${p.ask}|${p.text}|${p.muted}|${title}|${sentence}|${only}`;
   if (held?.key === key) return held.block;
   const font = ctx.font;

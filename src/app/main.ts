@@ -101,7 +101,6 @@ import { entOf, plus, plusEnt } from './plus/pass.ts';
 import { setPlusDoors, setPlusHeal } from './plus/panel.ts';
 import { PLUS_ENT, PLUS_LEVELS_FROM, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
-import { byStretch, GroupBubbles, isEveryone, litCounts, litName, litText } from './positions/group-bubbles.ts';
 import { PositionsPrefs } from './positions/settings.ts';
 import { PositionsSource, positionsUrls } from './positions/source.ts';
 import { stripBoxOf } from './positions/group-strip.ts';
@@ -290,38 +289,11 @@ async function main(): Promise<void> {
     toolbar.placePositions(positionsToggle.root);
     toolbar.positionsOffered = () => positions.offered;
     heat.positionsLayer = (ctx, pw, ph) => { positions.paintOnMap(ctx, heat.view, pw, ph, pixelRatio()); };
-    heat.positionsOver = (ctx, pw, ph) => positions.paintOver(ctx, heat.view, pw, ph, pixelRatio(), heat.volumeTop ?? ph);
-    // The bubbles of the group pointed at or chosen (the Groups pop-up, the lanes of Market orders): its minutes are asked for as the map draws
-    // them, and the pop-up's line says what stands out.
-    const bubbles = positions.bubbles = new GroupBubbles(liveFlows!);
-    const minutesFailed = (): boolean => liveFlows!.featureOff || liveFlows!.trouble !== null;
-    positions.bubblesText = () => bubbles.pick && litText(bubbles.pick, !store.state.show.bubbles ? 'off' : liveFlows!.loading ? 'reading' : minutesFailed() ? 'failed' : 'ready', bubbles.counts);
-    // Beside a bar clicked in Market orders that lights nothing: the same line, but for orders still being read.
-    heat.litNote = () => {
-      const pick = bubbles.pick, drawn = bubbles.counts;
-      if (!pick || !drawn) return null;
-      // By account size what is lit is everyone's orders in a stretch, so the line stands beside it too.
-      if (drawn.sure + drawn.could > 0) return byStretch(pick) ? litText(pick, 'ready', drawn) : null;
-      if (heat.barPrintsState === 'reading' || (liveFlows!.loading && !isEveryone(pick))) return t('Reading this group\'s market orders…');
-      if (heat.barPrintsState === 'failed') return t('This group\'s market orders could not be read, so none stand out on the chart.');
-      // Of every order the bar holds, not of those drawn: none of theirs is drawn, so the drawn would say Hyperliquid had none there.
-      const held = litCounts(bubbles, heat.barOrders.map(print => ({ print })));
-      if (held.sure + held.could > 0) return null;
-      if (byStretch(pick)) return litText(pick, minutesFailed() ? 'failed' : 'ready', held);
-      // Only the largest of a long bar's orders came: that none of them is the group's says nothing of the rest.
-      if (heat.barPrintsState === 'part') return t('This group\'s market orders could not be read, so none stand out on the chart.');
-      return held.orders > held.unknown && !minutesFailed() ? t('{group} · none of Hyperliquid\'s market orders in this bar are known to be theirs.', { group: litName(pick) }) : litText(pick, minutesFailed() ? 'failed' : 'ready', held);
-    };
-    heat.bubblesLit = () => {
-      const shown = store.state.show.bubbles && bubbles.pick !== null;
-      if (!shown || isEveryone(bubbles.pick)) { liveFlows!.ensureMinutes(null); return shown ? bubbles : null; }
-      const { t0, t1 } = heat.view;
-      liveFlows!.ensureMinutes({ t0, t1, now: Date.now(), visible: document.visibilityState === 'visible', replayAt: null, coin: currentCoin().coin, days: isPhone() ? LIVE_FLOW_PHONE_DAYS : LIVE_FLOW_DAYS_KEPT });
-      return bubbles;
-    };
-    bubbles.onBar = () => { heat.invalidateHover(); };
-    // Only where a minute ended or a day file came, not at the tail's every reading; and the line, which says what is being read.
-    liveFlows!.subscribe(() => { if (bubbles.stale) heat.invalidate(); bubbles.onCounts?.(); });
+    heat.positionsOver = (ctx, pw, ph) => { positions.paintOver(ctx, heat.view, pw, ph, pixelRatio(), heat.volumeTop ?? ph); };
+    // The circles a lane of Market orders lights, and the bar read there (positions/group-circles.ts): never a trade bubble.
+    heat.circlesLit = () => positions.circlesLit;
+    heat.paneBar = () => positions.circles.bar;
+    positions.circles.onBar = () => { heat.invalidateHover(); };
     positions.stripBox = (from, to) => { const plot = heat.plotRect(); return plot && stripBoxOf({ from, to }, heat.view, plot, heat.volumeTop ?? plot.h); };
     heat.positionsLegend = (ctx, room) => positions.legend(ctx, room);
     heat.positionsDrawn = () => positions.drawn;

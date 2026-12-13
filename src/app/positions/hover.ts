@@ -9,7 +9,7 @@ import { t } from '../i18n.ts';
 import type { Palette } from '../theme.ts';
 import { amount, inCoins } from '../units.ts';
 import { DOT_GROUP, type PositionsDots } from './format.ts';
-import { R_MAX, dotRadius, dotShown, lowerBound, type PlotMap, type PositionsGroup } from './model.ts';
+import { R_MAX, dotRadius, dotShown, lowerBound, type PlotMap, type CircleGroup } from './model.ts';
 
 /** A large dot is drawn as a ring (layer.ts): a pointer this near its rim is on it, whatever lies there. */
 const RING_FROM = 9;
@@ -22,7 +22,7 @@ export interface DotHit { dots: PositionsDots; i: number; x: number; y: number; 
  * The dot a pointer at (`x`, `y`) of the plot is on, or null: a large one whose ring it is on, else the smallest of those that reach it (the small
  * are drawn over the large), then the nearest. Read from each day's times by halves, so a pointer costs only the dots within a dot's reach of it across.
  */
-export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: PositionsGroup, x: number, y: number, slack = 1): DotHit | null {
+export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: CircleGroup, x: number, y: number, slack = 1): DotHit | null {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return null;
   const reach = R_MAX + slack, from = m.t0 + (x - reach) / m.pw * spanT, to = m.t0 + (x + reach) / m.pw * spanT;

@@ -9,6 +9,8 @@ import { BLOCK_MS, DOT_GROUP, type Anchor, type PositionsDay, type PositionsDots
 
 /** Whose positions are shown: HyperTracker's +PnL traders (first seen in a band of 8 to 11), the −PnL ones (12 to 15), or everyone. */
 export type PositionsGroup = 'profitable' | 'losing' | 'all';
+/** Whose circles the map can draw: a choice of traders, or those neither in profit nor at a loss when first seen (Market orders' Unlabelled, group-circles.ts). */
+export type CircleGroup = PositionsGroup | 'unlabelled';
 export const POSITIONS_GROUPS: readonly PositionsGroup[] = ['profitable', 'losing', 'all'];
 export const DEFAULT_GROUP: PositionsGroup = 'profitable';
 
@@ -117,7 +119,9 @@ export function dominance(longs: number, shorts: number): Strengths {
 }
 
 /** Whether a dot of group code `code` (`DOT_GROUP`) is one of `group`'s: Everyone takes every dot, the unlabelled and the other bands among them. */
-export const dotShown = (code: number, group: PositionsGroup): boolean => group === 'all' ? code > 0 : code === DOT_GROUP[group];
+/** `unlabelled`: the dots in neither +PnL nor −PnL, those without a first sighting among them, so the three add up to Everyone as the lanes do. */
+export const dotShown = (code: number, group: CircleGroup): boolean => group === 'all' ? code > 0
+  : group === 'unlabelled' ? code === DOT_GROUP.other || code === DOT_GROUP.unlabelled : code === DOT_GROUP[group];
 
 /** The sizes offered for the smallest position shown. */
 export const MIN_SIZES: readonly number[] = [10_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 5_000_000];
@@ -175,7 +179,7 @@ const stepOf = (r: number): number => Math.min(R_SPAN, Math.max(0, Math.floor(r 
  * lies inside the plot widened the same way, of one `side` alone when given and `only` those asked for (a day's dots and a dot's place in them); each at its place and size (`dotRadius`). Past `mergeAbove` of them, those of one side and size
  * step on one pixel are merged (at their mean place, the step's largest size, and their count), found with a table of the dots' keys.
  */
-export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: PositionsGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number }): Placed {
+export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: CircleGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number }): Placed {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return placed(0);
   const margin = Math.max(0, o.margin);

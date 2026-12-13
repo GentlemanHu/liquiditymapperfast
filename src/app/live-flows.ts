@@ -463,8 +463,6 @@ export class LiveFlows {
   #since: number | null = null;
   #inFlight: string | null = null;
   #want: LiveFlowsEnsure | null = null;
-  /** The map's own want (`ensureMinutes`), served after the pane's. */
-  #minutes: LiveFlowsEnsure | null = null;
   #onChange: (() => void) | null = null;
   #lastCentre = 0;
   #refused = false;
@@ -606,24 +604,10 @@ export class LiveFlows {
     this.#pump();
   }
 
-  /**
-   * The minutes of a stretch for the map (positions/group-bubbles.ts: which bubbles were a lit group's orders), whether or not the Market
-   * orders view is shown and whatever its bars: the tail and the day files as `ensure` reads them, after what the pane wants, in the same one
-   * request at a time and the same days held. Null: the map wants none.
-   */
-  ensureMinutes(want: Omit<LiveFlowsEnsure, 'tfMs' | 'active' | 'liveFrom'> | null): void {
-    this.#minutes = want && { ...want, tfMs: MIN, active: true };
-    if (!want) return;
-    if (want.t1 > want.t0) this.#lastCentre = (want.t0 + want.t1) / 2;
-    this.#pump();
-  }
-
   #pump(): void {
-    for (const want of [this.#want, this.#minutes]) if (want && this.#inFlight === null) this.#serve(want);
-  }
-
-  #serve(opts: LiveFlowsEnsure): void {
-    if (!opts.active || !opts.visible || opts.coin !== 'BTC') return;
+    if (this.#inFlight !== null) return;
+    const opts = this.#want;
+    if (!opts || !opts.active || !opts.visible || opts.coin !== 'BTC') return;
     if (this.#refused || this.#featureOff) return;
     if (!(opts.t1 > opts.t0)) return;
     const urls = liveFlowUrls(this.levelsUrl());
@@ -720,7 +704,7 @@ export class LiveFlows {
     const finish = (apply: () => 'history' | 'tail' | 'state' | 'none'): void => {
       if (gen !== this.#gen) return;
       this.#inFlight = null;
-      const checkNow = Math.max(this.#want?.now ?? now, this.#minutes?.now ?? now);
+      const checkNow = this.#want?.now ?? now;
       if (this.pass(checkNow) !== pass) return;
       const kind = apply();
       this.#trim();

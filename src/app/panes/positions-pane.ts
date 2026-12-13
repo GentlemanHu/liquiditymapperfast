@@ -31,7 +31,7 @@ import { LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_PHONE_DAYS, LIVE_FLOW_TAIL_MS, mergeLive
 import type { FlowSplit, UnusualBand, UnusualResult } from '../group-flows.ts';
 import { hlName, traderName } from '../hl-sides.ts';
 import { FlowSlotCache, bandIndex, flowAccentFrom, flowEdge, flowLanes, flowStep, flowTableSplit, inLane, laneAt, laneBoxes, laneFigures, liveFigures, makersSeen, otherName, samePick, slotCover, unusualLaneBands, unusualSlots, type FlowLane, type FlowSlot, type LaneBox, type LiveFigure } from '../live-lanes.ts';
-import type { LitAt } from '../positions/group-bubbles.ts';
+import { circlesOf, type LitAt } from '../positions/group-circles.ts';
 import { FlowRangeCard } from '../positions/flow-range-card.ts';
 import { laneCardLines, laneRangeLines, laneTableCells, laneTableFoot, laneTableRowCap, laneTableRows, liveCaption, liveText, type LaneRangeHeld } from '../live-lanes-words.ts';
 import type { RangeSelection } from '../range/selection.ts';
@@ -150,9 +150,11 @@ export class PositionsPane extends TimePane {
   /** The lane whose name a mouse is on, and the one whose name the keyboard is on: pointed at as its bars are. */
   #named: string | null = null;
   #focused: string | null = null;
+  /** While the lanes' names are made again and the keyboard is put back on its own: that is nobody pointing at a lane. */
+  #laying = false;
   /** The line under the table the pointer is on (a lane's name): that lane is pointed at. */
   #line: string | null = null;
-  /** What this drawing of Market orders lights on the map (`Positions.light`): the group pointed at, with the bar read, and the one held lit. */
+  /** What this drawing of Market orders lights on the map (`Positions.light`): the group pointed at, with the bar read, and the one held. */
   #lit: { at: LitAt | null; held: LitAt | null } | null = null;
   /** Where the canvas starts under the header, read when either changes size (never per frame). */
   #canvasTop = 0;
@@ -173,9 +175,9 @@ export class PositionsPane extends TimePane {
   #moPin: number | null = null;
   #moLock: LiveFlowPick | null = null;
   /**
-   * The lane of the bar clicked (Karl, 2026-12-12: "click on one of them and have those trades ... light up and everything else dim down"): on the
-   * map its orders inside that bar alone are lit (`LitAt.only`), here the bar is framed and the rest steps back. Null with no bar pinned, or where
-   * the pin stands for the group locked or the lane shown alone.
+   * The lane of the bar clicked (Karl, 2026-12-12: "click on one of them and have those ... light up and everything else dim down"): on the map the
+   * bar is shaded with its edges and that lane's position circles stay lit (group-circles.ts), here the bar is framed and the rest steps back. Null
+   * with no bar pinned, or where the pin stands for the group locked or the lane shown alone.
    */
   #moCell: string | null = null;
   /** The lanes as last drawn, for a click: their places, and what is switched on. */
@@ -207,7 +209,7 @@ export class PositionsPane extends TimePane {
     // bars) both events come before the pane draws, so nothing goes dark in between. Never by a finger: its tap shows the lane alone, which holds it lit.
     const laneOf = (e: Event): string | null => e.target instanceof Element ? e.target.closest('.mo-lane')?.querySelector<HTMLElement>('[data-lane]')?.dataset.lane ?? null : null;
     const name = (id: string | null): void => { if (this.#named !== id) { this.#named = id; this.invalidate(); } };
-    const focus = (id: string | null): void => { if (this.#focused !== id) { this.#focused = id; this.invalidate(); } };
+    const focus = (id: string | null): void => { if (!this.#laying && this.#focused !== id) { this.#focused = id; this.invalidate(); } };
     this.#laneLayer.addEventListener('pointerover', e => { name(e.pointerType === 'touch' ? null : laneOf(e)); });
     this.#laneLayer.addEventListener('pointerleave', () => { name(null); });
     this.canvas.addEventListener('pointermove', () => { name(null); }); // a name drawn again under the pointer says nothing of its going
@@ -294,7 +296,7 @@ export class PositionsPane extends TimePane {
     // Esc shows every lane again after one was shown alone.
     document.addEventListener('keydown', e => {
       if (!this.#inFlowView || this.#solo === null || e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
-      this.#solo = null; this.#laneKey = ''; this.invalidate(); e.preventDefault();
+      this.#solo = this.#named = this.#focused = null; this.#laneKey = ''; this.invalidate(); e.preventDefault(); // the name pressed lets go with it
     });
     document.addEventListener('keydown', e => {
       const at = document.activeElement; // a checkbox just ticked keeps the focus and has no use for these keys
@@ -343,8 +345,8 @@ export class PositionsPane extends TimePane {
   #pin(start: number | null): void { this.#pinned = start; this.invalidate(); }
 
   /**
-   * A click in Market orders: on the table it is the table's (a row locks its group, `#lockRow`); on a lane's bar it pins that time and lights that
-   * lane's orders in it (`#moCell`), at the same time in another lane it moves there, and on the same bar again, or beside the bars, it lets go. Not the end of a drag that moved the axis (`rangeGesture`), nor the click a
+   * A click in Market orders: on the table it is the table's (a row locks its group, `#lockRow`); on a lane's bar it pins that time and keeps that
+   * lane's circles lit (`#moCell`), at the same time in another lane it moves there, and on the same bar again, or beside the bars, it lets go. Not the end of a drag that moved the axis (`rangeGesture`), nor the click a
    * finger's tap on a row ends in.
    */
   #flowClick(e: MouseEvent): void {
@@ -383,7 +385,7 @@ export class PositionsPane extends TimePane {
   /** Let go of the inspector and the lit block (the pane is hidden, or covered by a maximized one). */
   protected override undrawn(): void {
     this.#detailShown(null);
-    this.positions.light('lanes', null);
+    this.positions.light(null);
     this.#pauseLiveFlows();
     this.#table.clear(); this.#table.release();
     this.#flowTable.clear(); this.#flowTable.release();
@@ -479,7 +481,7 @@ export class PositionsPane extends TimePane {
     this.#lit = null;
     this.#drawView();
     const lit = this.#lit as { at: LitAt | null; held: LitAt | null } | null;
-    this.positions.light('lanes', lit?.at ?? null, lit?.held ?? null);
+    this.positions.light(lit?.at ?? null, lit?.held ?? null);
   }
   #drawView(): void {
     const pos = this.positions, prefs = pos.prefs.value;
@@ -562,6 +564,7 @@ export class PositionsPane extends TimePane {
     // The keyboard stays on the name or the eye it was on: they are made again.
     const on = document.activeElement instanceof HTMLElement && this.#laneLayer.contains(document.activeElement) ? document.activeElement : null, kept = on?.dataset.lane;
     const back = kept ? `${on!.classList.contains('mo-eye') ? '.mo-eye' : '.mo-name'}[data-lane="${kept}"]` : null;
+    this.#laying = true;
     this.#laneLayer.replaceChildren(...lanes.map((lane, i) => {
       const off = hidden.has(lane.id), solo = this.#solo === lane.id, dim = this.#solo !== null && !solo;
       const name = el('button', { type: 'button', class: 'mo-name', textContent: lane.name, tip: solo ? t('Show every lane again') : t('Show this lane alone') });
@@ -586,6 +589,7 @@ export class PositionsPane extends TimePane {
       return chip;
     }));
     if (back) this.#laneLayer.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
+    this.#laying = false;
     // A tag that would carry its lane's name past the plot's middle, toward the live figures, gives way (measured, so in every language).
     for (const tag of this.#laneLayer.querySelectorAll<HTMLElement>('.mo-unusual')) {
       const chip = tag.parentElement!;
@@ -723,8 +727,8 @@ export class PositionsPane extends TimePane {
     const pinT = this.#moPin !== null ? Math.floor(this.#moPin / step) * step : null, pinned = pinT !== null ? slots.find(s => s.t === pinT) ?? null : null;
     const read = pinned ?? (hv ? under : newest);
     const lock = this.#moLock && this.#moLock.kind !== 'preset' && this.#moLock.split === split ? this.#moLock : null;
-    // What is pointed at: a row of the table (Bought or Sold: that side of it alone), a lane's line under it, a lane's bars, or its name (a mouse or
-    // the keyboard on it). Whichever way, the same group is lit: its lane here, its row and line in the table, its orders on the map (`Positions.light`).
+    // What is pointed at: a row of the table, a lane's line under it, a lane's bars, or its name (a mouse or the keyboard on it). Whichever way, the
+    // same group is lit: its lane here, its row and line in the table, its position circles on the map where it has some (`Positions.light`).
     const laneNamed = (name: string | null): FlowLane | null => lanes.find(l => l.name === name) ?? null, laneById = (id: string | null): FlowLane | null => lanes.find(l => l.id === id) ?? null;
     const cell = this.#flowTable.hovered >= 0 ? this.#flowTable.pointed : null, rowPick = cell ? this.#flowRows[cell.row]?.pick ?? null : null;
     const onLine = this.pointer && !cell ? laneNamed(this.#line) : null, onBars = hv?.source === 'positions' && !onLine ? lanes[laneAt(boxes, hv.y)] ?? null : null;
@@ -733,11 +737,10 @@ export class PositionsPane extends TimePane {
     // The bar clicked: its lane, else (locked or shown alone since) the locked group's or the one shown; where a group is locked in that lane, the group's.
     const chosen = pinned ? laneById(this.#moCell ?? lockLane ?? this.#solo) : null, clicked = chosen && !hidden.has(chosen.id) ? chosen : null;
     const clickedPick = clicked && (lock && lockLane === clicked.id ? lock : clicked.pick);
-    // While a bar is clicked, whatever is pointed at is read in it alone: the same bar, lane by lane.
-    // (A bar the view has left lights nothing, and is not what the map steps back for.)
+    // While a bar is clicked, whatever is pointed at is read in it: the same bar, lane by lane (one the view has left is not shaded on the map).
     const only = pinned !== null && pinned.t < v.t1 && pinned.t + step > v.t0, bar = read && (pinned !== null || !onName) ? { from: read.t, to: read.t + step } : null;
     const pick = rowPick ?? (here && here.id === clicked?.id ? clickedPick : here?.pick) ?? null, heldOpen = lock ?? laneById(this.#solo)?.pick ?? null, kept = clickedPick ?? heldOpen;
-    this.#lit = { at: pick && { pick, side: rowPick ? cell!.col === 1 ? 1 : cell!.col === 2 ? -1 : 0 : 0, bar, only }, held: only ? kept && { pick: kept, bar, only } : heldOpen && { pick: heldOpen } };
+    this.#lit = { at: pick && { pick, bar, held: only }, held: only ? { pick: kept, bar, held: true } : heldOpen && { pick: heldOpen } };
     // The lane it is in. Pointed at by its row, its line or its name, the others step back; over its bars they do not, where a bar is read across lanes.
     const front = this.#laneOf(lanes, rowPick && rowPick.kind !== 'preset' ? rowPick : null) ?? (onLine ?? onName)?.id ?? null;
     // The table's sentence is that lane's too.
@@ -910,7 +913,9 @@ export class PositionsPane extends TimePane {
     // Right after the window's menu: to when, then Delayed where the tail, read again, has said nothing newer for a minute.
     const still = lf.tailStillMs, delayed = caption !== '' && still !== null && still > LIVE_DELAYED_MS;
     if (this.#liveSel.disabled === (caption !== '')) this.#liveSel.disabled = caption === '';
-    setText(this.#flowNote, [caption, delayed ? t('Delayed') : '', cramped ? t('All 8 needs more height: drag the pane\'s top edge up.') : '', reading ? t('Loading…') : '', short ? `${t('Scale')} ±${amount(scale)}` : '',
+    // One of the eight groups held: its orders light no circle, and a click that lights nothing is owed the reason.
+    const dark = kept && !circlesOf(kept) ? t('The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.') : '';
+    setText(this.#flowNote, [caption, delayed ? t('Delayed') : '', dark, cramped ? t('All 8 needs more height: drag the pane\'s top edge up.') : '', reading ? t('Loading…') : '', short ? `${t('Scale')} ±${amount(scale)}` : '',
       trouble || (learning ? t('Highlights: the usual range is still being learned ({span} needed).', { span: durationText(hl.length * step) }) : '')].filter(Boolean).join(' · '));
 
     this.#layLanes(lanes, boxes, hidden);
