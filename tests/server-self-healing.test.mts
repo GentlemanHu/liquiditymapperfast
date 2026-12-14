@@ -225,7 +225,7 @@ function makeVerifyResponse(status = 200): Response {
 }
 
 function makeLatestResponse(first: number, last: number, steps: Record<string, number>, trades: string[] = Object.keys(steps)): Response {
-  return new Response(JSON.stringify({ v: 1, coin: 'btc', first, last, open: last + HOUR_MS, steps, trades }), {
+  return new Response(JSON.stringify({ v: 1, coin: 'BTC', first, last, open: last + HOUR_MS, steps, trades }), {
     status: 200,
     headers: { 'content-type': 'application/json' },
   });
