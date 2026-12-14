@@ -19,7 +19,7 @@ import { FLOW_MAX_DAYS, WHO_CLOSED_MOVE, whoClosed, type GroupFlows } from '../g
 import type { RangeLine } from '../range/stats.ts';
 import type { RangeLead } from '../range/tool.ts';
 import type { RangeSelection } from '../range/selection.ts';
-import { DAY_MS, DOT_GROUP, type PositionsDots } from './format.ts';
+import { DAY_MS, DOT_GROUP, placeOf, type PositionsDots } from './format.ts';
 import { positionsStatus } from './words.ts';
 import type { DayPrices } from './day-price.ts';
 import type { Positions } from './positions.ts';

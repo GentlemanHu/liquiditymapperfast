@@ -103,6 +103,8 @@ import { PLUS_ENT, PLUS_LEVELS_FROM, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
 import { PositionsPrefs } from './positions/settings.ts';
 import { PositionsSource, positionsUrls } from './positions/source.ts';
+import { LivesReads, LivesSource, livesPreview, livesUrls } from './positions/lives-source.ts';
+import { LiveOrders } from './positions/live-orders.ts';
 import { stripBoxOf } from './positions/group-strip.ts';
 import { createPositionsToggle } from './positions/toggle.ts';
 import { positionsStatus } from './positions/words.ts';
@@ -275,10 +277,16 @@ async function main(): Promise<void> {
   // The level is read once per pass (the switch and the reader ask several times a frame), as tiers.ts reads it for the Depth history.
   let levelHeld = { pass: '', ent: 0 };
   const levelOf = (pass: string | null): number => { const p = pass ?? ''; if (p !== levelHeld.pass) levelHeld = { pass: p, ent: p ? entOf(p) : 0 }; return levelHeld.ent; };
-  const positions = plusTiers() ? new Positions(
-    { tiers: plusTiers, service: () => !!liqLevelsUrl(), phone: isPhone, ent: () => levelOf(plus().pass()), coin: () => currentCoin().coin, replay: replaying },
-    new PositionsPrefs(),
-    new PositionsSource({ pass: now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, urls: () => positionsUrls(liqLevelsUrl()), refused: pass => { plus().refused(pass); } }),
+  const plusPass = (now: number): string | null => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; };
+  const positionFiles = plusTiers() ? new PositionsSource({ pass: plusPass, urls: () => positionsUrls(liqLevelsUrl()), refused: pass => { plus().refused(pass); } }) : null;
+  // The positions followed until they close and the orders told apart within seconds (positions/lives.ts, live-orders.ts), from the same service, or on a page of this computer from a server beside it (`?lives=`).
+  const followed = positionFiles ? new LivesReads({
+    pass: plusPass, urls: () => livesUrls(liqLevelsUrl()), refused: pass => { plus().refused(pass); }, preview: livesPreview(location.search, location.hostname),
+    listed: () => { const index = positionFiles.index; return index?.lives ? { lives: index.lives, today: index.today } : null; },
+  }) : null;
+  const positions = positionFiles && followed ? new Positions(
+    { tiers: plusTiers, service: () => !!liqLevelsUrl(), phone: isPhone, ent: () => levelOf(plus().pass()), coin: () => currentCoin().coin, replay: replaying, price: () => store.state.mark.price },
+    new PositionsPrefs(), positionFiles, new LivesSource(followed), new LiveOrders(followed),
   ) : null;
   // Shared group-flows reader for "Unusual for this group" and Range "Who closed?" (Plus, BTC only, asked only when open).
   const groupFlows = positions ? new GroupFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl) : null;
@@ -299,6 +307,8 @@ async function main(): Promise<void> {
     heat.positionsDrawn = () => positions.drawn;
     heat.positionsDot = (x, y, pw, ph, touch) => positions.dotAt(x, y, heat.view, pw, ph, touch);
     heat.positionsHover = (x, y, pw, ph, touch) => positions.hover(x, y, heat.view, pw, ph, touch);
+    heat.bubbleTold = (print, x, y, r, pw, ph) => positions.bubble(print, x, y, r, heat.view, pw, ph);
+    heat.bubbleRing = print => positions.ringOf(print);
   }
   /** The positions' pane under the map (made once the layout is, below), and whether it has joined the layout (after the first `layout()`). */
   let positionsPane: PositionsPane | null = null, positionsJoined = false;

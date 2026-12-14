@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOT_GROUP, type PositionsDots } from '../src/app/positions/format.ts';
-import { DotRun, RUN_MS, RUN_WAIT_MS, dotAt, dotLines, profitAt, runAt } from '../src/app/positions/hover.ts';
+import { dotAt, dotKey, dotLines, DotRun, profitAt } from '../src/app/positions/hover.ts';
+import { RUN_MS, RUN_WAIT_MS, runAt } from '../src/app/positions/life-path.ts';
 import { dotRadius } from '../src/app/positions/model.ts';
 import { setUnits } from '../src/app/units.ts';
 
@@ -82,8 +83,8 @@ test('the line waits, runs once and ends; with reduced motion it is there at onc
   assert.ok(runAt(RUN_WAIT_MS + RUN_MS / 2, false) > 0.5);
   assert.equal(runAt(0, true), 1);
   const set = dots([{ t: DAY + 6 * H, price: 47_500, usd: 2_000, side: 1 }]), hit = dotAt([set], plot, 'profitable', 240, 250)!, run = new DotRun();
-  assert.equal(run.on(hit, 1_000), 0);
-  assert.equal(run.on({ ...hit, longs: 3 }, 1_200), 200, 'the same dot goes on');
+  assert.equal(run.on(dotKey(hit), 1_000), 0);
+  assert.equal(run.on(dotKey({ ...hit, longs: 3 }), 1_200), 200, 'the same dot goes on');
   run.off();
-  assert.equal(run.on(hit, 1_300), 0, 'come back to, it starts again');
+  assert.equal(run.on(dotKey(hit), 1_300), 0, 'come back to, it starts again');
 });

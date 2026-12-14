@@ -561,9 +561,13 @@ export class HeatPane {
   /** The dot under the pointer: its box, ahead of the heatmap's, and what it draws on the pointer's layer (positions/hover.ts). */
   positionsHover: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { lines: InfoLine[]; edge: string; y: number; r: number; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null) | null = null;
   /** The dot under the pointer, its radius and whether it is one lit, or null: a trade's bubble gives way to a dot no larger than it, and to one lit. */
-  positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { r: number; lit: boolean } | null) | null = null;
+  positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { r: number; lit: boolean; opened?: number } | null) | null = null;
   /** Whether the dots are drawn now (`Positions.drawn`, set with them): the candles are then hollow, as under the trade dust (Karl, 2026-12-10). */
   positionsDrawn: (() => boolean) | null = null;
+  /** What is known of the trade whose bubble is under the pointer: its box and the line of the position it opened or closed; 'soon': its label is on its way; null: nothing (`Positions.bubble`). */
+  bubbleTold: ((print: Print, x: number, y: number, r: number, pw: number, ph: number) => { lines: InfoLine[]; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | 'soon' | null) | null = null;
+  /** The colour of the ring round a bubble whose order opened a position still open; null: none (`Positions.ringOf`). */
+  bubbleRing: ((print: Print) => string | null) | null = null;
   /** Whether the last drawing of the dots lit those of a lane of Market orders: what is drawn over them steps back. */
   circlesLit: (() => boolean) | null = null;
   /** The circles of the bar of Market orders read there (`Positions.paintBar`), on the pointer's layer. */
@@ -3718,6 +3722,9 @@ export class HeatPane {
       if (print.usd >= whale && k === 1) { const glow = glowOf(color, r, this.#dpr); ctx.drawImage(glow.image, x - glow.half, y - glow.half, glow.half * 2, glow.half * 2); }
       ctx.lineWidth = print.usd >= whale ? 1.8 : 1; ctx.strokeStyle = print.usd >= whale ? (p.dark ? '#ffffff' : '#14171c') : color;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      // An order that opened a position still open: ringed in its side's colour, with a soft edge, where its circle stands (Karl, 2026-12-13).
+      const ring = this.bubbleRing?.(print) ?? null;
+      if (ring) { ctx.strokeStyle = ring; ctx.globalAlpha = 0.28 * fade * k; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(x, y, r + 4, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = fade * k; ctx.lineWidth = 2; ctx.stroke(); }
       // The hovered venue's bubbles, ringed in the text colour a little outside their own edge.
       if (focus !== null && k === 1) { ctx.globalAlpha = fade; ctx.lineWidth = 1.5; ctx.strokeStyle = p.text; ctx.beginPath(); ctx.arc(x, y, r + 2.5, 0, Math.PI * 2); ctx.stroke(); }
     }
@@ -6082,7 +6089,7 @@ export class HeatPane {
     const litHere = ownY && here && !linked && this.#litAt(x, y, pw, ph, touch); // a lit circle answers before the squares, diamonds and bubbles that step back for it
     const absorbed = ownY && here && stripped < 0 && !marked && !linked && !litHere ? this.#absorptionAt(x, y) : null;
     const forced = linked ? (linked.liq ? { r: linked.r, liq: linked.liq, y: linked.y } : null) : ownY && here && stripped < 0 && !absorbed && !litHere ? this.#diamondAt(x, y) : null;
-    const bubble = ownY && here && stripped < 0 && !absorbed && !forced ? this.#bubbleAt(x, y) : null, hit = linked?.print ? { r: linked.r, print: linked.print } : bubble && this.#dotOver(bubble.r, x, y, pw, ph, touch) ? null : bubble;
+    const bubble = ownY && here && stripped < 0 && !absorbed && !forced ? this.#bubbleAt(x, y) : null, hit = linked?.print ? { r: linked.r, print: linked.print } : bubble && this.#dotOver(bubble, x, y, pw, ph, touch) ? null : bubble;
     if (stripped < 0) this.#orders.rest();
     // A position's dot comes ahead of everything spread over the map (the heat, the TPO, the profiles, the bands), and gives way to what is drawn over
     // it: a script's mark, a liquidation, an absorption mark, a trade's bubble smaller than it, a footprint row.
@@ -6102,11 +6109,14 @@ export class HeatPane {
       paintInfoBox(ctx, markLines(absorbed.marks, state.absorption), x, touch ? absorbed.y - absorbed.s - 8 : absorbed.y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { edge: passiveBuyers ? p.bid : p.ask, gap: absorbed.s / 2 + 10, placement: touch ? 'up' : 'center' });
     } else if (hit) { // a large trade under the pointer: say what it was
       const { print } = hit, venue = venueLabel(print.id), symbol = print.id.split(':').slice(1).join(':'), buy = print.side === 'buy';
-      const lines: InfoLine[] = [
+      const told = this.bubbleTold?.(print, v.xOf(print.t, pw), v.yOf(print.price, ph), hit.r, pw, ph) ?? null, known = told && told !== 'soon' ? told : null;
+      if (known) { known.paint(ctx); if (known.moving) requestAnimationFrame(() => this.invalidateHover()); }
+      const lines: InfoLine[] = known ? known.lines : [
         { text: `${buy ? t('BUY') : t('SELL')}  ${amount(inUnits(print.usd, print.price))}`, bold: true, color: buy ? 'buy' : 'sell', mark: print.id },
         { label: t('Venue'), text: `${venue} ${symbol}` },
         ...printPriceLines(print),
         { label: t('Time'), text: `${clock(print.t, true)}:${String(new Date(print.t).getSeconds()).padStart(2, '0')}` },
+        ...(told === 'soon' ? [{ label: t('Trader'), text: t('in a few seconds…'), color: 'muted' as const }] : []),
       ];
       // Beside a mouse pointer the box stands clear of the bubble; above a finger, so the hand does not cover it.
       paintInfoBox(ctx, lines, x, touch ? y - hit.r - 8 : y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { edge: buy ? p.candleUp : p.candleDown, gap: hit.r + 10, placement: touch ? 'up' : 'center' });
@@ -6407,12 +6417,18 @@ export class HeatPane {
     const x = this.view.xOf(hv.t, pw), y = this.view.yOf(hv.price, ph);
     if (x < 0 || x > pw || y < 0 || y > ph || this.#absorptionAt(x, y) || this.#diamondAt(x, y)) return null;
     const hit = this.#bubbleAt(x, y);
-    if (hit && this.#dotOver(hit.r, x, y, pw, ph, hv.touch === true)) return null;
+    if (hit && this.#dotOver(hit, x, y, pw, ph, hv.touch === true)) return null;
     return hit ? hit.print.id.slice(0, hit.print.id.indexOf(':')) : null;
   }
 
-  /** Whether a position's dot answers the pointer ahead of a trade's bubble of radius `r` there: bubbles are drawn over the dots and let them show through. */
-  #dotOver(r: number, x: number, y: number, pw: number, ph: number, touch: boolean): boolean { const dot = this.positionsDot?.(x, y, pw, ph, touch) ?? null; return dot !== null && (dot.r <= r || (dot.lit && this.#back < 1)); }
+  /**
+   * Whether a position's dot answers the pointer ahead of a trade's bubble there: bubbles are drawn over the dots and let them show through. The circle of the position
+   * that this very trade opened stands on its spot: the bubble answers for both.
+   */
+  #dotOver(bubble: { r: number; print: Print }, x: number, y: number, pw: number, ph: number, touch: boolean): boolean {
+    const dot = this.positionsDot?.(x, y, pw, ph, touch) ?? null;
+    return dot !== null && dot.opened !== bubble.print.t && (dot.r <= bubble.r || (dot.lit && this.#back < 1));
+  }
 
   /** Whether a position's circle lit is under the pointer: it answers before whatever was drawn over it, faded. One dimmed with the rest does not. */
   #litAt(x: number, y: number, pw: number, ph: number, touch: boolean): boolean { return this.#back < 1 && this.positionsDot?.(x, y, pw, ph, touch)?.lit === true; }

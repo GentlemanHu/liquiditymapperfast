@@ -19,7 +19,7 @@ import type { CandleRow } from '../types.ts';
 import { currentCoin } from '../coin.ts';
 import { usd as usdText } from '../format.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
-import { BLOCK_MS, DAY_MS, DOT_GROUP, type PositionsDots } from './format.ts';
+import { BLOCK_MS, DAY_MS, DOT_GROUP, placeOf, type PositionsDots } from './format.ts';
 import { UNLABELLED_SAID, dotShown, lowerBound, type BlockBar, type PositionsGroup } from './model.ts';
 
 /** A selection's time and, for a box, its prices. */
