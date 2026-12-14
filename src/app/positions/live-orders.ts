@@ -64,7 +64,7 @@ export function parseLiveOrders(body: unknown): LiveFile | null {
     const [id, t, price, long, band, coins0, coins, most, entry, stepped, until, end, endPrice] = p.map(i => (row as unknown[])[i]);
     if (!above(id) || !time(t) || !above(price) || (long !== 0 && long !== 1) || !above(coins0) || !finite(coins) || coins < 0 || !above(most) || !above(entry) || !Array.isArray(stepped) || stepped.length > MAX_STEPS) continue;
     const steps: LifeStep[] = [];
-    for (const s of stepped) { const [at, e, c] = Array.isArray(s) ? s as unknown[] : []; if (time(at) && at >= t && above(e) && above(c)) steps.push({ t: at, entry: e, coins: c }); }
+    for (const s of stepped) { const [at, e, c] = Array.isArray(s) ? s as unknown[] : []; if (time(at) && at >= (steps[steps.length - 1]?.t ?? t) && above(e) && above(c)) steps.push({ t: at, entry: e, coins: c }); }
     const shut = Array.isArray(end) && time(end[0]) && time(end[1]) && end[1] >= end[0] && end[1] >= t && (endPrice === null || above(endPrice)) ? { from: end[0], to: end[1], price: endPrice } : null;
     // Said to have closed, and when cannot be read: no row, never an open position.
     if (end !== null && !shut) continue;

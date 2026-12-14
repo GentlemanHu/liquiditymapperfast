@@ -100,6 +100,8 @@ test('a file of live orders is read by the names of its fields; a position found
   assert.deepEqual(added([T + 20 * MIN, T + 20 * MIN]), { from: T + 15 * MIN, to: T + 20 * MIN, price: null });
   assert.deepEqual(added([T + 20 * MIN, T + 20 * MIN], 99), { from: T + 20 * MIN, to: T + 20 * MIN, price: 99 });
   assert.equal(one([T - 2 * MIN, T - MIN]), undefined, 'closed before it opened: no row');
+  // A line never goes back in time, whatever a file says.
+  assert.deepEqual(parseLiveOrders(live({ positions: [position(1, T, 100, { steps: [[T + 2 * MIN, 101, 2], [T + MIN, 102, 3], [T + 3 * MIN, 103, 4]], entry: 103, coins: 4 })] }))!.positions[0]!.steps.map(s => (s.t - T) / MIN), [2, 3]);
   for (const bad of [null, {}, { ...live({}) as object, v: 3 }, { ...live({}) as object, order: ORDER.slice(1) }]) assert.equal(parseLiveOrders(bad), null);
   // One transaction of several traders says how many; without the count it is no order.
   const several = { ...live({ orders: [[T, -1, 4_600_000, 100, 5, 0, -1, 0, 31], [T, 1, 50_000, 100, 5, 1, -1, 0, 1], [T, 1, 50_000, 100, 0, 1, 2, 0, 1]] }) as object, order: [...ORDER, 'traders'] };
