@@ -8,7 +8,7 @@ import type { InfoLine } from '../infobox.ts';
 import { t, tc, tn } from '../i18n.ts';
 import { agoText } from '../panes/ladder-info.ts';
 import { amount, inCoins } from '../units.ts';
-import type { Life } from './format.ts';
+import { closedAt, type Life } from './format.ts';
 import { groupLabel } from './group-words.ts';
 import type { LiveOrder } from './live-orders.ts';
 import { longerThan } from './lives.ts';
@@ -44,24 +44,24 @@ function sizeWords(life: Life): string {
   return reduced ? t('started at {size}, since reduced', { size }) : '';
 }
 
-/** A position's box. `price`: the price now, or for one known only to an earlier moment the price then; null while it is not known. `trader`: its group's name, '' for none. */
+/** A position's box. `price`: the price now, or for one known only to an earlier moment the price then, or when it closed where it does not tell that itself; null while it is not known. `trader`: its group's name, '' for none. */
 export function lifeLines(life: Life, o: { now: number; price: number | null; trader: string; held: readonly (number | null)[] | null }): InfoLine[] {
-  const long = life.side > 0, stale = isStale(life, o.now), end = life.end, size = coinsText(end ? life.most : life.coins, life.entry);
+  const long = life.side > 0, stale = isStale(life, o.now), end = life.end, size = coinsText(end ? life.most : life.coins, life.entry), shut = closedAt(life), then = shut !== null && end ? end.price ?? o.price : null;
   const lines: InfoLine[] = [{ text: `${long ? '▲' : '▼'} ${long ? t('Long') : t('Short')} · ${size} · ${end ? t('closed') : stale ? t('open then') : t('still open')}`, bold: true, color: long ? 'below' : 'above' }];
-  if (end) {
+  if (then !== null) {
     // The words say which way, so the figure against it carries no minus of its own.
-    const move = life.side * (end.price / life.entry - 1), size = `${(Math.abs(move) * 100).toFixed(1)}%`;
+    const move = life.side * (then / life.entry - 1), size = `${(Math.abs(move) * 100).toFixed(1)}%`;
     lines.push({ label: t('Price move'), text: size === '0.0%' ? '≈ 0.0%' : move > 0 ? t('{move} in its favour', { move: `≈ +${size}` }) : t('{move} against it', { move: `≈ ${size}` }), bold: true });
-  } else if (o.price !== null) {
+  } else if (!end && o.price !== null) {
     const made = life.side * life.coins * (o.price - life.entry), share = life.side * (o.price / life.entry - 1);
-    const figure = `≈ ${signed(made, `$${usdText(Math.abs(made))}`, '$0')} · ${signed(share, `${(Math.abs(share) * 100).toFixed(1)}%`, '0.0%')}`;
-    const loss = made < 0 && usdText(-made) !== '0'; // ≈ $0 is no loss
+    const dollars = usdText(Math.abs(made)), part = `${(Math.abs(share) * 100).toFixed(1)}%`, figure = `≈ ${signed(made, `$${dollars}`, '$0')} · ${signed(share, part, '0.0%')}`;
+    const loss = made < 0 && (dollars !== '0' || part !== '0.0%'); // ≈ $0 · 0.0% is no loss
     lines.push({ label: stale ? (loss ? t('Loss then') : t('Profit then')) : loss ? t('Loss now') : t('Profit now'), text: figure, bold: true });
   }
   if (end) {
-    lines.push({ label: t('Held for'), text: lastedText((end.from + end.to) / 2 - life.t), rule: true });
+    if (shut !== null) lines.push({ label: t('Held for'), text: lastedText(shut - life.t), rule: true });
     const from = clock(end.from, true), to = clock(end.to, true), sameDay = from.slice(0, -5) === to.slice(0, -5);
-    lines.push(from === to ? { label: t('Closed'), text: to } : { label: t('Closed between'), text: t('{from} and {to}', { from, to: clock(end.to, !sameDay) }) });
+    lines.push(from === to ? { label: t('Closed'), text: to } : { label: t('Closed between'), text: t('{from} and {to}', { from, to: clock(end.to, !sameDay) }), ...(shut === null ? { rule: true } : {}) });
   } else if (stale) {
     lines.push({ label: t('Still open at'), text: clock(life.asOf, true), rule: true });
   } else {
@@ -69,7 +69,7 @@ export function lifeLines(life: Life, o: { now: number; price: number | null; tr
     lines.push({ label: t('Open for'), text: n >= 6 ? t('{span} · longer than {n} in 10', { span, n }) : span, rule: true });
   }
   const entry = priceText(life.entry, 1), first = priceText(life.first, 1);
-  lines.push({ label: t('Average entry'), text: end ? t('{price} · price then {then}', { price: entry, then: priceText(end.price, 1) }) : entry === first ? entry : t('{price} · first {first}', { price: entry, first }) });
+  lines.push({ label: t('Average entry'), text: then !== null ? t('{price} · price then {then}', { price: entry, then: priceText(then, 1) }) : end || entry === first ? entry : t('{price} · first {first}', { price: entry, first }) });
   const sized = sizeWords(life);
   if (sized) lines.push({ label: t('Size'), text: sized });
   if (o.trader) lines.push({ label: t('Trader'), text: o.trader });

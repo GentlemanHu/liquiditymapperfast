@@ -120,8 +120,8 @@ export class LivesSource {
     for (const day of wanted) {
       if (busy >= AT_ONCE) break;
       const h = this.#days.get(day), today = day === listed.today && !lives.has(day);
-      // Today's every five minutes, and sooner where its dots are of a later check; a past day's once, and again when what changed since is told from a later moment than its file's.
-      const due = !h || (!h.busy && now >= h.retryAt && (!h.file || (today ? now - h.readAt >= ((this.#asked.get(day)?.anchor.asOf ?? 0) > h.file.asOf ? TODAY_FLOOR_MS : TODAY_EVERY_MS) : !h.sealed || h.file.asOf < (this.#since?.from ?? 0))));
+      // Today's every five minutes, and sooner where its dots are of a later check; a past day's once, and again when what changed since is told from a later moment than its file's, while a position of it is open (the service writes no other again).
+      const due = !h || (!h.busy && now >= h.retryAt && (!h.file || (today ? now - h.readAt >= ((this.#asked.get(day)?.anchor.asOf ?? 0) > h.file.asOf ? TODAY_FLOOR_MS : TODAY_EVERY_MS) : !h.sealed || (h.file.asOf < (this.#since?.from ?? 0) && h.file.rows.gone.some(at => !(at > 0))))));
       if (due) { busy++; void this.#readDay(today ? urls.today : urls.day(day), pass, day, now, !today); }
     }
   }

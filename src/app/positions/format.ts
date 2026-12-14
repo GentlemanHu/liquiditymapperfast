@@ -58,13 +58,14 @@ export interface PositionsIndex { days: string[]; today: string | null; lives: s
  * Where the positions were followed until they closed (lives.ts, live-orders.ts), also: `place`, the price a dot is drawn at where that is not its
  * average entry (the one it was first seen at); `gone`, 1 for a position that has closed since; `dayUsd`, what it was worth at its day's own count
  * (NaN: not open then), which the pane's counts speak of; `life`, how it went on; `live`, read from the trades themselves: its times are theirs, not a check's;
- * `lifeId`, its row's number in the file of the positions followed (0: none), by which one read from the trades is told to be the same (`seenTwice`).
+ * `lifeId`, its row's number in the file of the positions followed (0: none), by which one read from the trades is told to be the same (`seenTwice`); `checked`, the last
+ * check that followed them.
  */
 export interface PositionsDots {
   day: string; dayStart: number; anchor: Anchor; n: number;
   t: Float64Array; price: Float64Array; usd: Float64Array; side: Int8Array; group: Uint8Array; band: Int8Array; banded: boolean;
   skipped: number;
-  place?: Float32Array; gone?: Uint8Array; dayUsd?: Float64Array; life?: (i: number) => Life | null; lifeId?: Float64Array; live?: true;
+  place?: Float32Array; gone?: Uint8Array; dayUsd?: Float64Array; life?: (i: number) => Life | null; lifeId?: Float64Array; checked?: number; live?: true;
 }
 /** The first index of `arr` (its first `n` values, ascending) at or after `value`. */
 export function lowerTime(arr: Float64Array, n: number, value: number): number {
@@ -81,14 +82,20 @@ export const countedUsd = (d: Pick<PositionsDots, 'usd' | 'dayUsd'>, i: number):
 export interface LifeStep { t: number; entry: number; coins: number }
 /**
  * One position as followed. `first`: the entry price it was first seen at, `entry` its average now; `coins0`, `coins` and `most`: what it began with, holds
- * (or held when it was last seen) and held at most. `end`: between which moments it closed, and the price then; null while it is open.
+ * (or held when it was last seen) and held at most. `end`: between which moments it closed, and the price then (null where only that it closed is known: the
+ * page's own candles say it); null while it is open.
  * `exact`: read from the trades themselves (live-orders.ts), so its moments are the trades' and not two checks'. `asOf`: the moment it is known to;
  * `stopped`: it was no longer followed from then on, so nothing later is known however soon after that is.
  */
 export interface Life {
   t: number; first: number; entry: number; side: 1 | -1; coins0: number; coins: number; most: number; steps: readonly LifeStep[];
-  end: { from: number; to: number; price: number } | null; exact: boolean; asOf: number; stopped?: true;
+  end: { from: number; to: number; price: number | null } | null; exact: boolean; asOf: number; stopped?: true;
 }
+/**
+ * When a position closed, taken as the middle of the moments it closed between (two checks, some half an hour apart), or null where those lie further apart than a check left out
+ * explains: the trades were not followed, or no check came, for hours, so neither the moment nor the price of its close is told, only that it closed in between.
+ */
+export const closedAt = (life: Pick<Life, 't' | 'end'>): number | null => life.end && life.end.to - life.end.from <= 90 * 60_000 ? Math.max(life.t, (life.end.from + life.end.to) / 2) : null;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

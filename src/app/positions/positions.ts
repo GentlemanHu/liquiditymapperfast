@@ -12,7 +12,7 @@ import { PositionsLayer, type LitPick, type LitSpan, type Sets } from './layer.t
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
 import { positionsAbsent, positionsStand, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
-import { BANDS, DAY_MS, countedUsd, dayText, placeOf, type Life, type PositionsDay, type PositionsDots } from './format.ts';
+import { BANDS, DAY_MS, closedAt, countedUsd, dayText, placeOf, type Life, type PositionsDay, type PositionsDots } from './format.ts';
 import { groupLabel, unreadWords } from './group-words.ts';
 import { pastDays, sizeRows, slotOf, usualOf, type SizeRows, type Usual } from './detail.ts';
 import { positionsLegend, type BarCircles, type LegendBlock } from './legend.ts';
@@ -288,7 +288,7 @@ export class Positions {
       this.#without.set(d, { key: without, dots });
       return dots;
     });
-    const live = liveDots(all, { at: this.live?.at ?? 0, checkedTo: Math.max(0, ...days.map(d => d.anchor.asOf)), later, counted, lifeOf: p => this.#lifeOf(p, later) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
+    const live = liveDots(all, { at: this.live?.at ?? 0, checkedTo: Math.max(0, ...days.map(d => Math.max(d.anchor.asOf, d.checked ?? 0))), counted, lifeOf: p => this.#lifeOf(p, later) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
     return this.#drawnHeld = { key, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed };
   }
@@ -442,7 +442,7 @@ export class Positions {
   }
   /** A position's line from its circle `ring`: to where it closed, else to now (or, known only to an earlier moment, to that), and the price there. */
   #follow(life: Life, ring: Ringed, view: Bounds, pw: number, ph: number): { run: LifeRun; price: number | null } {
-    const now = pageNow(), stale = isStale(life, now), mark = this.env.price?.() ?? 0, price = life.end ? life.end.price : stale ? this.priceAt(life.asOf) : mark > 0 ? mark : null;
+    const now = pageNow(), stale = isStale(life, now), mark = this.env.price?.() ?? 0, shut = closedAt(life), price = life.end ? life.end.price ?? (shut === null ? null : this.priceAt(shut)) : stale ? this.priceAt(life.asOf) : mark > 0 ? mark : null;
     const xOf = (t: number): number => (t - view.t0) / (view.t1 - view.t0) * pw, yOf = (at: number): number => (view.p1 - at) / (view.p1 - view.p0) * ph;
     return { run: lifeRun(lifePath(life, { t: stale ? life.asOf : now, price, now: !stale }), ring, xOf, yOf, pw, ph), price };
   }
@@ -466,6 +466,7 @@ export class Positions {
    */
   bubble(print: Print, x: number, y: number, r: number, view: Bounds, pw: number, ph: number): Pointed | 'soon' | number | null {
     if (!this.drawn || !this.live || print.id !== HYPERLIQUID) return null;
+    this.#run.off(); // on no circle: the next one's line runs from its start
     const order = this.live.labelOf(print);
     if (!order) return this.live.waits(print) ? 'soon' : null;
     if (order.did === 'several') return order.traders;
@@ -476,7 +477,7 @@ export class Positions {
     // A line runs from a circle: from the bubble where this order opened the position, else from the position's own, where that is drawn (or round the bubble that opened it, where that stands over it).
     if (!(own || shown)) return { lines: plain(false), moving: false, paint: () => {} };
     const ink = position.long ? p.bid : p.ask, ring = own ? { x, y, r: r + RING_PX, ink } : { x: (position.t - view.t0) / (view.t1 - view.t0) * pw, y: (view.p1 - position.price) / (view.p1 - view.p0) * ph, r: dotRadius(worth), ink };
-    if (!own) for (const b of this.env.bubbles?.() ?? []) if (Math.hypot(b.x - ring.x, b.y - ring.y) < 1) ring.r = Math.max(ring.r, b.r + RING_PX);
+    if (!own) for (const b of this.env.bubbles?.() ?? []) if (Math.abs(b.x - ring.x) < 1 && Math.abs(b.y - ring.y) < b.r) ring.r = Math.max(ring.r, b.r + RING_PX);
     const { run, price } = this.#follow(life, ring, view, pw, ph), end = run.px[run.px.length - 1], trader = BAND_GROUPS[position.band];
     const whole = own && (held.confirmed.has(position.id) || life.end !== null || isStale(life, now) || now - position.t > FOUND_WITHIN_MS);
     return {
@@ -487,7 +488,7 @@ export class Positions {
   /** A position read from the trades as it went on: as they tell it, or where the checks know of a later moment (`later`), as those do since. */
   #lifeOf(p: LivePosition, later: DrawnCircles['later']): Life {
     const live = this.live!, now = live.positionOf(p.id) ?? p, check = later.get(p.id), life = check?.dots.life?.(check.i);
-    return !check ? live.lifeOf(now) : life ? carriedOn(now, life, now.until || live.knownTo(now)) : seenLast(now, check.dots, check.i);
+    return !check ? live.lifeOf(now) : life ? carriedOn(now, life, now.until || live.knownTo(now)) : seenLast(now, check.dots, check.i, this.priceAt(check.dots.anchor.asOf));
   }
   /** The colour a trade's bubble is ringed in: one that opened a position still open, whose circle the map draws; else null. */
   ringOf(print: Print): string | null {

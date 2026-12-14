@@ -1,27 +1,26 @@
 /**
  * How a position went on, as a line on the chart (Karl, 2026-12-13: "follow the position until it gets closed"): from its circle along its entry price,
- * a step wherever adding moved its average entry, to where it closed (a cross) or, still open, to now (an open ring), then up or down to the price
- * there, so what it made is a distance on the chart. Reducing moves no entry and draws nothing. `lifePath`, `clipPath` and `traceOf` are pure
+ * a step wherever adding moved its average entry, to where it closed (a cross; where that is not known near enough, to where it was last open) or, still open, to now (an
+ * open ring), then up or down to the price there, so what it made is a distance on the chart. Reducing moves no entry and draws nothing. `lifePath`, `clipPath` and `traceOf` are pure
  * (tests/app-positions-lives.test.mts).
  */
 import { covered } from '../infobox.ts';
 import type { Palette } from '../theme.ts';
-import type { Life } from './format.ts';
+import { closedAt, type Life } from './format.ts';
 
 /** A position's line in times and prices; `adds`: the points where adding had moved its entry. `end`: closed there, open now, or known no further. */
 export interface LifePath { points: readonly { t: number; p: number }[]; adds: readonly number[]; end: 'closed' | 'open' | 'known' }
-/** Where its line ends while it is open: the moment, and the price then (null: not known yet). */
+/** Where its line ends while it is open: the moment, and the price then, or the price when it closed where the position does not tell it (null: not known yet). */
 export interface LifeEnd { t: number; price: number | null; now: boolean }
 
 export function lifePath(life: Life, end: LifeEnd): LifePath {
   const points = [{ t: life.t, p: life.first }], adds: number[] = [];
-  // Between the two checks it closed between, the middle; the trades' own moment where they told it.
-  const until = life.end ? Math.max(life.t, (life.end.from + life.end.to) / 2) : Math.max(life.t, end.t);
+  const shut = closedAt(life), until = Math.max(life.t, shut ?? life.end?.from ?? end.t);
   let at = life.first;
   const to = (t: number, p: number): void => { points.push({ t, p: at }); if (p !== at) { points.push({ t, p }); at = p; } };
   for (const s of life.steps) { if (s.t > until || s.entry === at) continue; to(s.t, s.entry); adds.push(points.length - 1); }
-  to(until, life.end ? life.end.price : end.price ?? at);
-  return { points, adds, end: life.end ? 'closed' : end.now ? 'open' : 'known' };
+  to(until, life.end && shut === null ? at : life.end?.price ?? end.price ?? at);
+  return { points, adds, end: life.end ? shut === null ? 'known' : 'closed' : end.now ? 'open' : 'known' };
 }
 
 type Point = readonly [number, number];
@@ -132,7 +131,7 @@ export function paintLifeRun(ctx: CanvasRenderingContext2D, at: Ringed, run: Lif
   ctx.restore();
   stroke(() => { ctx.beginPath(); ctx.arc(at.x, at.y, at.r + 2, 0, Math.PI * 2); ctx.stroke(); }, 2);
   // Each add: a dot on its step, and the word by it wherever there is room for it.
-  const dots = run.adds.filter(i => i < reached && Math.hypot(run.px[i]![0] - at.x, run.px[i]![1] - at.y) >= at.r + 6); // one moments after it opened is inside the circle itself
+  const dots = run.adds.filter(i => k > 0 && i < reached && Math.hypot(run.px[i]![0] - at.x, run.px[i]![1] - at.y) >= at.r + 6); // one moments after it opened is inside the circle itself
   for (const i of dots) { ctx.beginPath(); ctx.arc(run.px[i]![0], run.px[i]![1], 3.5, 0, Math.PI * 2); ctx.strokeStyle = p.bg; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.85; ctx.stroke(); ctx.globalAlpha = 1; ctx.fillStyle = ink; ctx.fill(); }
   ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const { x, y } of addWords(run.px, dots, at, ctx.measureText(added).width, pw, ph, bubbles)) {
