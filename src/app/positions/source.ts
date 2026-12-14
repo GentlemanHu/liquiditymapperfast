@@ -116,7 +116,7 @@ export const positionsRead = (cache: RequestCache): LiqFetch => async (url, pass
   const answer = await fetch(url, { cache, signal: AbortSignal.timeout(READ_TIMEOUT_MS), ...(pass ? { headers: { authorization: `Bearer ${pass}` } } : {}) });
   const wait = retryAfterSeconds(answer.headers.get('retry-after'), Date.now());
   let text: string | typeof TOO_LARGE | null;
-  try { text = await bodyWithin(answer, /\/positions-dots/.test(url) ? DOTS_BYTES_MAX : FILE_BYTES_MAX); } catch (error) { if (answer.ok) throw error; text = null; }
+  try { text = await bodyWithin(answer, /\/positions-(?:dots|live)/.test(url) ? DOTS_BYTES_MAX : FILE_BYTES_MAX); } catch (error) { if (answer.ok) throw error; text = null; }
   if (text === TOO_LARGE) return { status: 413, body: null };
   let body: unknown = null;
   if (text !== null) try { body = JSON.parse(text); } catch { /* a body that is not JSON (a 503's plain text) says nothing more than its status */ }

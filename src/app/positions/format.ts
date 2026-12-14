@@ -2,7 +2,8 @@
  * The +PnL positions' files as the levels service serves them (hlm-levels `positions.rs`, 2026-12-02; its README, "The positions pane"),
  * checked at the boundary: every route answers a pass of Plus's level alone (`ent` 10 or more), `private, no-store`.
  *
- * - `positions-index.json`: `{v, coin, days, today}`, the sealed days held (`YYYY-MM-DD`) and today's day (null before the first snapshot).
+ * - `positions-index.json`: `{v, coin, days, today}`, the sealed days held (`YYYY-MM-DD`) and today's day (null before the first snapshot); beside them, in a service
+ *   that follows positions until they close, `lives`, the days it has that for.
  * - `positions/<D>.json` and `positions-today.json`: `{v, coin, day, anchor:{asOf, createdAt, fetchedAt}, blocks}`, per 6-hour UTC block
  *   (four, or the blocks begun so far today), per side (`long`, `short`) and group (`all`, `profitable`, `losing`): `open` (opened in the
  *   block and still open at the anchor), `usd` (their value at the anchor, whole dollars), `seen` (first sightings recorded with their open
@@ -47,16 +48,44 @@ export interface Cell { open: number; usd: number; seen: number; unlabelled: num
 export interface SideCells { all: Cell; profitable: Cell; losing: Cell; bands: readonly Cell[] | null }
 export interface PositionsBlock { start: number; long: SideCells; short: SideCells }
 export interface PositionsDay { day: string; dayStart: number; anchor: Anchor; blocks: PositionsBlock[] }
-export interface PositionsIndex { days: string[]; today: string | null }
+/** `lives`: the days whose positions were followed until they closed (lives.ts); null on a service that does not follow any. */
+export interface PositionsIndex { days: string[]; today: string | null; lives: string[] | null }
 /**
  * A dots file as columns, in time order: the open time (ms), the entry price, the value at the anchor, the side (1 long, -1 short) and the
  * group's code (`DOT_GROUP`). `band`: which of the eight groups by all-time profit, -1 for none; `banded`: whether the file tells them apart at all.
  * `skipped` counts the rows that could not be placed (no entry price, or not a row of the format).
+ *
+ * Where the positions were followed until they closed (lives.ts, live-orders.ts), also: `place`, the price a dot is drawn at where that is not its
+ * average entry (the one it was first seen at); `gone`, 1 for a position that has closed since; `dayUsd`, what it was worth at its day's own count
+ * (NaN: not open then), which the pane's counts speak of; `life`, how it went on; `live`, read from the trades themselves: its times are theirs, not a check's.
  */
 export interface PositionsDots {
   day: string; dayStart: number; anchor: Anchor; n: number;
   t: Float64Array; price: Float64Array; usd: Float64Array; side: Int8Array; group: Uint8Array; band: Int8Array; banded: boolean;
   skipped: number;
+  place?: Float32Array; gone?: Uint8Array; dayUsd?: Float64Array; life?: (i: number) => Life | null; live?: true;
+}
+/** The first index of `arr` (its first `n` values, ascending) at or after `value`. */
+export function lowerTime(arr: Float64Array, n: number, value: number): number {
+  let lo = 0, hi = n;
+  while (lo < hi) { const mid = (lo + hi) >>> 1; if (arr[mid]! < value) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+/** The price dot `i` is drawn at. */
+export const placeOf = (d: Pick<PositionsDots, 'price' | 'place'>, i: number): number => d.place ? d.place[i]! : d.price[i]!;
+/** What the pane's counts say dot `i` was worth: at its day's count; NaN for one not open then. */
+export const countedUsd = (d: Pick<PositionsDots, 'usd' | 'dayUsd'>, i: number): number => d.dayUsd ? d.dayUsd[i]! : d.usd[i]!;
+
+/** A step of a position's average entry: adding moved it to `entry` at `t`, and made the position `coins`. */
+export interface LifeStep { t: number; entry: number; coins: number }
+/**
+ * One position as followed. `first`: the entry price it was first seen at, `entry` its average now; `coins0`, `coins` and `most`: what it began with, holds
+ * (or held when it was last seen) and held at most. `end`: between which moments it closed, and the price then; null while it is open.
+ * `exact`: read from the trades themselves (live-orders.ts), so its moments are the trades' and not two checks'. `asOf`: the moment it is known to.
+ */
+export interface Life {
+  t: number; first: number; entry: number; side: 1 | -1; coins0: number; coins: number; most: number; steps: readonly LifeStep[];
+  end: { from: number; to: number; price: number } | null; exact: boolean; asOf: number;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -113,9 +142,9 @@ function head(v: unknown): { day: string; dayStart: number; anchor: Anchor } | n
 /** The index, or null for anything that is not one. A day named twice, or not a day, is left out; past `INDEX_DAYS_MAX` days, the oldest. */
 export function parseIndex(body: unknown): PositionsIndex | null {
   if (!isObject(body) || body.v !== POSITIONS_FORMAT || typeof body.coin !== 'string' || !Array.isArray(body.days)) return null;
-  const days = [...new Set(body.days.filter((d): d is string => dayStartOf(d) !== null))].sort().slice(-INDEX_DAYS_MAX);
+  const daysOf = (v: readonly unknown[]): string[] => [...new Set(v.filter((d): d is string => dayStartOf(d) !== null))].sort().slice(-INDEX_DAYS_MAX), days = daysOf(body.days);
   const today = body.today === null || body.today === undefined ? null : dayStartOf(body.today) !== null ? body.today as string : undefined;
-  return today === undefined ? null : { days, today };
+  return today === undefined ? null : { days, today, lives: Array.isArray(body.lives) ? daysOf(body.lives) : null };
 }
 
 /**

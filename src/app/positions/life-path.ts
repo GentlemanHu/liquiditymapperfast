@@ -1,0 +1,108 @@
+/**
+ * How a position went on, as a line on the chart (Karl, 2026-12-13: "follow the position until it gets closed"): from its circle along its entry price,
+ * a step wherever adding moved its average entry, to where it closed (a cross) or, still open, to now (an open ring), then up or down to the price
+ * there, so what it made is a distance on the chart. Reducing moves no entry and draws nothing. `lifePath`, `clipPath` and `traceOf` are pure
+ * (tests/app-positions-lives.test.mts).
+ */
+import type { Palette } from '../theme.ts';
+import type { Life } from './format.ts';
+
+/** A position's line in times and prices; `adds`: the points where adding had moved its entry. `end`: closed there, open now, or known no further. */
+export interface LifePath { points: readonly { t: number; p: number }[]; adds: readonly number[]; end: 'closed' | 'open' | 'known' }
+/** Where its line ends while it is open: the moment, and the price then (null: not known yet). */
+export interface LifeEnd { t: number; price: number | null; now: boolean }
+
+export function lifePath(life: Life, end: LifeEnd): LifePath {
+  const points = [{ t: life.t, p: life.first }], adds: number[] = [];
+  // Between the two checks it closed between, the middle; the trades' own moment where they told it.
+  const until = life.end ? Math.max(life.t, (life.end.from + life.end.to) / 2) : Math.max(life.t, end.t);
+  let at = life.first;
+  const to = (t: number, p: number): void => { points.push({ t, p: at }); if (p !== at) { points.push({ t, p }); at = p; } };
+  for (const s of life.steps) { if (s.t > until || s.entry === at) continue; to(s.t, s.entry); adds.push(points.length - 1); }
+  // An entry the steps do not end on (moved too little for a step of its own) is said in the box, not drawn.
+  to(until, life.end ? life.end.price : end.price ?? at);
+  return { points, adds, end: life.end ? 'closed' : end.now ? 'open' : 'known' };
+}
+
+type Point = readonly [number, number];
+/** A line in px cut at the plot's right edge: whether the rest lies beyond it, and how many of its points stand before. */
+export function clipPath(px: readonly Point[], right: number): { px: Point[]; cut: boolean } {
+  const out: Point[] = [];
+  for (const [x, y] of px) {
+    const last = out[out.length - 1];
+    if (x > right) { if (last && last[0] < right) out.push([right, last[1]]); return { px: out, cut: true }; }
+    out.push([x, y]);
+  }
+  return { px: out, cut: false };
+}
+/** The first `k` (0 to 1) of a line by its length; `reached`: how many of its points that holds. */
+export function traceOf(px: readonly Point[], k: number): { px: Point[]; reached: number } {
+  const length = (a: Point, b: Point): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  let left = px.reduce((sum, p, i) => i ? sum + length(px[i - 1]!, p) : 0, 0) * Math.min(1, Math.max(0, k));
+  const out: Point[] = px.length ? [px[0]!] : [];
+  for (let i = 1; i < px.length; i++) {
+    const a = px[i - 1]!, b = px[i]!, l = length(a, b);
+    if (l > left + 1e-6) { if (left > 0) out.push([a[0] + (b[0] - a[0]) * left / l, a[1] + (b[1] - a[1]) * left / l]); return { px: out, reached: i }; }
+    out.push(b); left -= l;
+  }
+  return { px: out, reached: px.length };
+}
+
+/** The line waits this long on a circle (a pointer on its way past starts none), then runs for as long as its way is: `runMsOf`. */
+export const RUN_WAIT_MS = 90;
+export const RUN_MS = 420;
+const RUN_MOST_MS = 850;
+export const runMsOf = (length: number): number => Math.min(RUN_MOST_MS, Math.max(RUN_MS, length * 0.8));
+/** How far along the line is, `ms` after the pointer came to its circle: 0 to 1, slowing down. */
+export const runAt = (ms: number, still: boolean, run = RUN_MS): number => still ? 1 : 1 - (1 - Math.min(1, Math.max(0, (ms - RUN_WAIT_MS) / run))) ** 3;
+
+/** A circle on the plot: where, how large, and the colour of its side. */
+export interface Ringed { x: number; y: number; r: number; ink: string }
+/** A line ready to draw in a plot of `pw` by `ph`: its points in px from the circle's rim on, and what stands at its end. */
+export interface LifeRun { px: Point[]; adds: number[]; cut: boolean; end: LifePath['end']; ms: number }
+export function lifeRun(path: LifePath, at: Ringed, xOf: (t: number) => number, yOf: (p: number) => number, pw: number): LifeRun {
+  const px = path.points.map(p => [xOf(p.t), yOf(p.p)] as const), { px: shown, cut } = clipPath(px, pw - 9);
+  // From the rim: the first stretch runs level, so the rim is crossed at its right, unless it is shorter than that.
+  if (shown[1]) shown[0] = [Math.min(at.x + at.r + 2, Math.max(at.x, shown[1][0])), at.y];
+  const length = shown.reduce((sum, p, i) => i ? sum + Math.hypot(p[0] - shown[i - 1]![0], p[1] - shown[i - 1]![1]) : 0, 0);
+  return { px: shown, adds: path.adds.filter(i => i < shown.length), cut, end: path.end, ms: runMsOf(length) };
+}
+
+/** The circle ringed, and its line as far as `k` (0 to 1): the adds' dots and the mark at its end as the line reaches them. `added`: the word by an add. */
+export function paintLifeRun(ctx: CanvasRenderingContext2D, at: Ringed, run: LifeRun, k: number, pw: number, ph: number, p: Palette, added: string): void {
+  const { px, reached } = traceOf(run.px, k), ink = at.ink, done = k >= 1, last = run.px[run.px.length - 1];
+  const stroke = (trace: () => void, width: number): void => {
+    ctx.strokeStyle = p.bg; ctx.lineWidth = width + 3; ctx.globalAlpha = 0.85; trace();
+    ctx.strokeStyle = ink; ctx.lineWidth = width; ctx.globalAlpha = 1; trace();
+  };
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([]);
+  stroke(() => {
+    ctx.beginPath(); ctx.arc(at.x, at.y, at.r + 2, 0, Math.PI * 2);
+    if (k > 0) px.forEach(([x, y], i) => { if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    ctx.stroke();
+  }, 2);
+  // Each add: a dot on its step, and the word over it (under it where the step went down) wherever there is room for it.
+  let wordFrom = -Infinity;
+  for (const i of run.adds) {
+    if (i >= reached) continue;
+    const [x, y] = run.px[i]!, up = y <= (run.px[i - 1]?.[1] ?? y);
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(added).width, wx = Math.min(pw - w / 2 - 4, Math.max(w / 2 + 4, x)), wy = y + (up ? -13 : 13);
+    if (wx - w / 2 < wordFrom + 8 || wy < 8 || wy > ph - 8) continue;
+    wordFrom = wx + w / 2;
+    ctx.strokeStyle = p.bg; ctx.lineWidth = 3.5; ctx.globalAlpha = 0.9; ctx.strokeText(added, wx, wy);
+    ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(added, wx, wy);
+  }
+  if (done && last) {
+    const [x, y] = last;
+    const arrow = (ax: number, ay: number, dx: number, dy: number): void => { ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(ax + 8 * dx, ay + 8 * dy); ctx.lineTo(ax + 5 * dy, ay + 5 * dx); ctx.lineTo(ax - 5 * dy, ay - 5 * dx); ctx.closePath(); ctx.fill(); };
+    if (run.cut) arrow(x, y, 1, 0); // it goes on past the view
+    else if (y < 0 || y > ph) arrow(x, y < 0 ? 9 : ph - 9, 0, y < 0 ? -1 : 1); // its price there is out of view
+    else if (run.end === 'closed') stroke(() => { ctx.beginPath(); ctx.moveTo(x - 4.5, y - 4.5); ctx.lineTo(x + 4.5, y + 4.5); ctx.moveTo(x + 4.5, y - 4.5); ctx.lineTo(x - 4.5, y + 4.5); ctx.stroke(); }, 2.6);
+    else { ctx.beginPath(); ctx.arc(x, y, run.end === 'open' ? 4.5 : 3.5, 0, Math.PI * 2); ctx.fillStyle = p.bg; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke(); }
+  }
+  ctx.restore();
+}

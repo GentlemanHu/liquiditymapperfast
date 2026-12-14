@@ -1,6 +1,6 @@
 /**
- * The +PnL positions on the map: a dot per position still open at its day's end (today: at the latest snapshot), at its opening time and
- * average entry price, its size by its value on one fixed scale (`dotRadius`, the approved mock's: a radius of 3.3 px for $2K, 6.4 for $200K,
+ * The +PnL positions on the map: a dot per position, at its opening time and the entry price it was first seen at (one whose life is not on record, at
+ * its average entry, and only while open at its day's end: lives.ts), those closed since fainter and behind the rest, its size by its value on one fixed scale (`dotRadius`, the approved mock's: a radius of 3.3 px for $2K, 6.4 for $200K,
  * 10.6 for $1M, 20 from $5M), longs in the buy colour and shorts in the sell colour (new longs buy, new shorts sell), drawn first on the map's
  * overlay so the candles and everything else stay crisp in front.
  *
@@ -19,7 +19,7 @@
  */
 import type { Bounds } from '../view.ts';
 import type { Palette } from '../theme.ts';
-import type { PositionsDots } from './format.ts';
+import { countedUsd, type PositionsDots } from './format.ts';
 import { MERGE_ABOVE, placeDots, placePicked, type Placed, type PlotMap, type PositionsGroup } from './model.ts';
 import { Splat, depthOf, type DotLook, type Rect, type Rgb } from './splat.ts';
 import { GlDots } from './gl-dots.ts';
@@ -47,15 +47,22 @@ const VEIL = { dark: 0.7, light: 0.6 } as const;
 /** The mock's size classes: a small dot (a soft disc, a faint rim) under 4.2 px, a large one (the faintest fill, a firm rim) from 9. */
 const SMALL_BELOW = 4.2;
 const LARGE_FROM = 9;
-const classOf = (r: number): number => r < SMALL_BELOW ? 0 : r >= LARGE_FROM ? 2 : 1;
+/** A dot's place in a side's looks: its size class, the closed ones' after the open ones'. */
+const classOf = (r: number, gone = 0): number => (r < SMALL_BELOW ? 0 : r >= LARGE_FROM ? 2 : 1) + (gone ? 3 : 0);
+/**
+ * How much of an open one's look a position closed since keeps, at rest and lit (Karl, 2026-12-13: "fade out" once closed). Most positions older than a
+ * few days have closed, so theirs is the ground the open ones stand on: there to be pointed at and followed, never in their way.
+ */
+export const CLOSED_KEEPS = { rest: 0.3, lit: 0.34 } as const;
 
 /**
  * What the pane lights on the map: the dots opened within [from, to) (a block; from -Infinity to Infinity for every one), of one side where `side` says which.
  * `lo`/`hi`: the values (USD) of the dots lit, [lo, hi): a row of the pane's Sizes view lights its size. `group`: a lane of Market orders lights that
  * group's dots whichever the map draws at rest, whose own go meanwhile: dimmed under another group's they would read as part of it. `over`: that
- * group is one of the eight, and the picture's dots, the half of the traders it is part of, stay dimmed under it.
+ * group is one of the eight, and the picture's dots, the half of the traders it is part of, stay dimmed under it. `live`: the span of the positions read
+ * from the trades themselves, whose times are their own and not a check's (a bar's).
  */
-export interface LitSpan { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; group?: PositionsGroup; over?: true }
+export interface LitSpan { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; group?: PositionsGroup; over?: true; live?: { from: number; to: number } }
 /**
  * What the Range panel lights on the map (range-card.ts): the dots of `items`, the largest first, or else those `only` names (of every group: the panel compares them all), over a veil that
  * quiets all else the map draws (`spot`). `key` names the set (the lit picture is drawn once for each), `back` how far the light has gone back
@@ -91,7 +98,7 @@ const rgbOf = (hex: string): Rgb => {
 };
 
 /**
- * The looks of a palette, by side (buy, sell) and size class (small, middle, large), at rest or lit: the mock's own strengths. On a dark page
+ * The looks of a palette, by side (buy, sell) and size class (small, middle, large, then the same of the positions closed since: `classOf`), at rest or lit: the mock's own strengths. On a dark page
  * the sell colour a little stronger (the buy colours of the dark themes are far lighter), on a light one likewise (the orange is the lighter
  * there). Lit: strong, with a halo round the larger ones.
  */
@@ -100,10 +107,10 @@ function looksOf(p: Palette, lit: boolean): DotLook[][] {
   // Kept, one set a shade (dark or light) and state: the splat keeps each look's depths per stamp while the look lives.
   const key = `${p.dark}|${lit}`, known = looks.get(key);
   if (known) return known;
-  const made = [true, false].map(long => [0, 1, 2].map(size => {
-    const small = size === 0, large = size === 2;
-    if (lit) return { fill: depthOf(small ? 0.62 : large ? 0.2 : 0.34), rim: depthOf(small ? 0.9 : 1), halo: small ? 0 : depthOf(0.3) };
-    const k = long ? 1 : p.dark ? 1.3 : 1.2;
+  const made = [true, false].map(long => [0, 1, 2, 3, 4, 5].map(place => {
+    const gone = place > 2, size = place % 3, small = size === 0, large = size === 2, keeps = gone ? CLOSED_KEEPS.lit : 1;
+    if (lit) return { fill: depthOf((small ? 0.62 : large ? 0.2 : 0.34) * keeps), rim: depthOf((small ? 0.9 : 1) * keeps), halo: small || gone ? 0 : depthOf(0.3) };
+    const k = (long ? 1 : p.dark ? 1.3 : 1.2) * (gone ? CLOSED_KEEPS.rest : 1);
     if (p.dark) return { fill: depthOf((small ? 0.17 : large ? 0.055 : 0.1) * k), rim: depthOf(Math.min(1, (small ? 0.1 : large ? 0.42 : 0.38) * k)), halo: 0 };
     return { fill: depthOf((small ? 0.24 : large ? 0.07 : 0.13) * k), rim: depthOf(Math.min(1, (small ? 0.2 : 0.55) * k)), halo: 0 };
   }));
@@ -275,7 +282,7 @@ export class PositionsLayer {
     this.#canvasFor(c, at);
     s.begin(w, h);
     for (let k = 0; k < d.n; k++) {
-      const r = d.r[k]!, long = d.side[k]! > 0, look = looks[long ? 0 : 1]![classOf(r)]!;
+      const r = d.r[k]!, long = d.side[k]! > 0, look = looks[long ? 0 : 1]![classOf(r, d.gone[k])]!;
       s.dot((d.x[k]! + origin) * ratio, (d.y[k]! + origin) * ratio, r * ratio, long, look, rim, (r + 2) * ratio, halo, d.count[k]!);
     }
     this.#dotsMs = now() - started;
@@ -289,8 +296,8 @@ export class PositionsLayer {
    * else in script, the dots placed again with its merging (so a card that cannot draw this picture never hands the script every dot).
    * `area`: the part of the picture drawn (null: the dots' own extent). Returns where it drew, and the part.
    */
-  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[] }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
-    const looks = looksOf(o.palette, o.lit), span = { ...(o.from !== undefined ? { from: o.from } : {}), ...(o.to !== undefined ? { to: o.to } : {}), ...(o.side !== undefined ? { side: o.side } : {}), ...(o.only ? { only: o.only } : {}) };
+  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number; live?: { from: number; to: number }; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[] }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
+    const looks = looksOf(o.palette, o.lit), span = { ...(o.from !== undefined ? { from: o.from } : {}), ...(o.to !== undefined ? { to: o.to } : {}), ...(o.side !== undefined ? { side: o.side } : {}), ...(o.only ? { only: o.only } : {}), ...(o.live ? { live: o.live } : {}) };
     const card = !this.scriptOnly && (this.#gl ??= new GlDots()).usable(), early = !this.scriptOnly && !card && this.#gl?.building === true;
     if (card) {
       const placed = o.items ? placePicked(o.items, plot, MARGIN) : placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...span, mergeAbove: Infinity }), at = area ?? extentOf(placed, ratio, MARGIN, w, h);
@@ -347,13 +354,15 @@ export class PositionsLayer {
 
   /** The lit block's dots, in the picture's frame (placed with it): drawn once per block and picture, kept while both hold. */
   #litFor(o: { palette: Palette; sets: readonly PositionsDots[]; group: PositionsGroup }, pic: Picture, active: LitSpan): Lit {
-    const key = `${pic.serial}|${active.from}|${active.to}|${active.side ?? 0}|${active.lo ?? ''}|${active.hi ?? ''}|${active.group ?? ''}`;
+    const key = `${pic.serial}|${active.from}|${active.to}|${active.side ?? 0}|${active.lo ?? ''}|${active.hi ?? ''}|${active.group ?? ''}|${active.live ? `${active.live.from}-${active.live.to}` : ''}`;
     if (this.#lit?.key === key) return this.#lit;
     const started = now();
     const canvas = this.#lit?.canvas ?? document.createElement('canvas');
-    const lo = active.lo ?? 0, hi = active.hi ?? Infinity, sized = active.lo !== undefined || active.hi !== undefined;
+    const lo = active.lo ?? 0, hi = active.hi ?? Infinity, counted = active.group === undefined || active.lo !== undefined || active.hi !== undefined;
     const { at, placed } = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: active.group ?? o.group, palette: o.palette, lit: true, from: active.from, to: active.to,
-      ...(active.side !== undefined ? { side: active.side } : {}), ...(sized ? { only: (d: PositionsDots, i: number) => d.usd[i]! >= lo && d.usd[i]! < hi } : {}) }, pic.plot, pic.ratio, pic.w, pic.h, null);
+      ...(active.side !== undefined ? { side: active.side } : {}), ...(active.live ? { live: active.live } : {}),
+      // What the pane counted, by its value at its day's count: a position that had closed by then is none of a block's.
+      ...(counted ? { only: (d: PositionsDots, i: number) => { const usd = countedUsd(d, i); return usd >= lo && usd < hi; } } : {}) }, pic.plot, pic.ratio, pic.w, pic.h, null);
     this.#lit = { canvas, key, at, placed };
     this.litRenders++;
     this.lastLitMs = now() - started;
