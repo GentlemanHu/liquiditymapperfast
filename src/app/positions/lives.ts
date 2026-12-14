@@ -69,11 +69,11 @@ function rowsOf(rows: readonly unknown[], at: readonly number[], codes: readonly
       if (!minute(t) || t < before || !finite(e) || e <= 0 || !finite(c) || c <= 0) { whole = false; break; }
       steps.push(t * MIN, e, c); before = t;
     }
-    if (!whole) { steps.length = from; continue; }
+    if (!whole || closed && (gone as number) < before) { steps.length = from; continue; }
     out.id[k] = id; out.t[k] = open * MIN; out.first[k] = price; out.entry[k] = entry; out.side[k] = long === 1 ? 1 : -1; out.group[k] = code;
     out.band[k] = finite(band) && Number.isInteger(band) && band >= 0 && band < BANDS && code === (band < BANDS / 2 ? DOT_GROUP.profitable : DOT_GROUP.losing) ? band : -1;
     out.coins0[k] = coins0; out.coins[k] = coins; out.most[k] = Math.max(most, coins, coins0);
-    if (closed) { out.last[k] = Math.max(last as number, open) * MIN; out.gone[k] = gone * MIN; out.endPrice[k] = endPrice as number; }
+    if (closed) { out.last[k] = Math.max(last as number, before) * MIN; out.gone[k] = gone * MIN; out.endPrice[k] = endPrice as number; }
     out.at[++k] = steps.length / 3;
   }
   out.n = k;

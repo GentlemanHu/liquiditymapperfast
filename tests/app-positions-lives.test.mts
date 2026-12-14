@@ -44,6 +44,8 @@ test('a day of positions is read by the names of its fields, and a row that cann
   assert.deepEqual([closed.side, closed.end], [-1, { from: DAY + 60 * MIN, to: DAY + 90 * MIN, price: 99 }]);
   for (const bad of [null, [], {}, { ...file([]) as object, v: 2 }, { ...file([]) as object, row: ROW.slice(1) }, { ...file([]) as object, day: '2026-13-40' }]) assert.equal(parseLives(bad), null);
   assert.equal(parseSince(file([])), null);
+  const added = parseLives(file([row(1, 10, 100, { steps, gone: 90, last: 30, end: 99 }), row(2, 10, 100, { steps, gone: 50, last: 30, end: 99 })]))!;
+  assert.deepEqual([added.rows.n, lifeOf(added.rows, 0, added.asOf).end?.from], [1, DAY + 60 * MIN], 'open at its last add; added to after it closed, it is no row');
 });
 
 test('what changed since goes over a day by the positions\' ids, and over a file it was told for alone', () => {
@@ -90,9 +92,13 @@ test('a file of live orders is read by the names of its fields; a position found
   const read = parseLiveOrders(live({ orders: [[T, 1, 50_000, 100, 0, 1, 0, 7], [T, 2, 50_000, 100, 0, 1, 0, 7], [T, -1, 50_000, 100, 9, 1, 0, 0]], positions: [position(7, T, 100), position(8, T, 100, { end: [T + 1, T + 2], endPrice: 99 }), position(9, T, 100, { end: [T + 1, T + 2] }), position(10, T, 100, { end: [T + 1, T + 2], endPrice: -1 }), position(11, T, 100, { end: [5, T] })] }))!;
   assert.deepEqual(read.orders.map(o => [o.did, o.long, o.band, o.position]), [['opened', true, 0, 7]]);
   assert.deepEqual(read.positions.map(p => [p.id, p.end && [p.end.from - T, p.end.to - T, p.end.price]]), [[7, null], [8, [1, 2, 99]], [9, [1, 2, null]]]);
-  const added = (end: [number, number]): unknown => parseLiveOrders(live({ positions: [position(1, T, 100, { steps: [[T + 15 * MIN, 96, 2]], end })] }))!.positions[0]!.end;
+  const one = (end: [number, number], endPrice?: number): LivePosition | undefined => parseLiveOrders(live({ positions: [position(1, T, 100, { steps: [[T + 15 * MIN, 96, 2]], entry: 96, end, ...(endPrice ? { endPrice } : {}) })] }))!.positions[0], added = (end: [number, number], price?: number): unknown => one(end, price)?.end;
   assert.deepEqual(added([T + MIN, T + 21 * MIN]), { from: T + 15 * MIN, to: T + 21 * MIN, price: null }, 'open at its last add');
-  assert.deepEqual(added([T + MIN, T + 14 * MIN]), { from: T + 14 * MIN, to: T + 14 * MIN, price: null });
+  // What is said to have been added after it closed is not of it; one moment without a price is when it was looked at; with one, when it closed.
+  assert.deepEqual([one([T + MIN, T + 14 * MIN])!.steps.length, one([T + MIN, T + 14 * MIN])!.entry, added([T + MIN, T + 14 * MIN])], [0, 100, { from: T + MIN, to: T + 14 * MIN, price: null }]);
+  assert.deepEqual(added([T + 20 * MIN, T + 20 * MIN]), { from: T + 15 * MIN, to: T + 20 * MIN, price: null });
+  assert.deepEqual(added([T + 20 * MIN, T + 20 * MIN], 99), { from: T + 20 * MIN, to: T + 20 * MIN, price: 99 });
+  assert.equal(one([T - 2 * MIN, T - MIN]), undefined, 'closed before it opened: no row');
   for (const bad of [null, {}, { ...live({}) as object, v: 3 }, { ...live({}) as object, order: ORDER.slice(1) }]) assert.equal(parseLiveOrders(bad), null);
   // One transaction of several traders says how many; without the count it is no order.
   const several = { ...live({ orders: [[T, -1, 4_600_000, 100, 5, 0, -1, 0, 31], [T, 1, 50_000, 100, 5, 1, -1, 0, 1], [T, 1, 50_000, 100, 0, 1, 2, 0, 1]] }) as object, order: [...ORDER, 'traders'] };
@@ -208,6 +214,9 @@ test('a trade finds its order by its moment, side and worth, and one only just m
   const young = new LiveOrders(reads({ 'positions-live.json': { ...live({ at: T - 1_000 }) as object, since: T - 1_500 } }, { now: () => now }));
   young.want(T - HOUR, T + MIN); await wait();
   assert.deepEqual([young.waits(trade(T - 1_200, 90_000)), young.waits(trade(T - 2_000, 90_000))], [true, false], 'of before anything was told apart');
+  const again = new LiveOrders(reads({ 'positions-live.json': live({ at: T - 1_000, holes: [[0, T - 1_500]] }) }, { now: () => now }));
+  again.want(T - HOUR, T + MIN); await wait();
+  assert.deepEqual([again.waits(trade(T - 1_200, 90_000)), again.waits(trade(T - 2_000, 90_000))], [true, false], 'nor of before it started again, its earlier days still told');
   const version = orders.version;
   now += 11_000; answers['positions-live.json'] = live({ at: T + 10_000, orders: [[T - 5_000, 1, 50_000, 100, 0, 1, 0, 7], [T - 5_000, 1, 90_000, 100, 3, 0, 6, 0]], positions: [position(7, T - 5_000, 100)] });
   orders.want(T - HOUR, now); await wait();
@@ -476,9 +485,10 @@ test('where the checks know of a later moment, a position is theirs to tell from
   const whole = carriedOn({ ...p, until: T + 5 * MIN }, later.life!(0)!);
   assert.deepEqual([whole.t, whole.first, whole.coins0, whole.end?.price], [T, 100, 1, 90]);
   assert.deepEqual(whole.steps.map(s => [(s.t - T) / MIN, s.entry]), [[1, 102], [8, 104]], 'what was added while it was not followed, at the check that found it');
-  assert.equal(carriedOn({ ...p, until: T + HOUR }, later.life!(0)!).steps.length, 1, 'a check from before then adds nothing');
+  const from = carriedOn({ ...p, until: T + HOUR }, later.life!(0)!);
+  assert.deepEqual([from.entry, ...from.steps.map(s => [(s.t - T) / MIN, s.entry])], [104, [1, 102], [8, 104]], 'nor does its line stay behind its entry where the trades missed that');
   // Added to just before the trades stopped: the next check tells of the same add, at its own moment and a rounding apart. One add, not two; what comes after it is another.
-  const found = { ...later.life!(0)!, t: T + 2 * MIN, first: 100, steps: [{ t: T + 30 * MIN, entry: Math.fround(102.004), coins: 2 }, { t: T + 60 * MIN, entry: 105, coins: 3 }] };
+  const found = { ...later.life!(0)!, t: T + 2 * MIN, first: 100, steps: [{ t: T + 30 * MIN, entry: Math.fround(102.004), coins: 2 }, { t: T + 60 * MIN, entry: 105, coins: 3 }], entry: 105 };
   assert.deepEqual(carriedOn({ ...p, until: T + 20 * MIN }, found).steps.map(s => [(s.t - T) / MIN, s.entry]), [[1, 102], [60, 105]]);
   // Seen at 12:05, added to at 12:10 and 12:22, followed to 12:23, found closed at 12:35: open until 12:23, at the entry the trades told last.
   const seen = told({ entry: 94, steps: [[T + 10 * MIN, 96, 2], [T + 22 * MIN, 94, 3]], coins: 3, until: T + 23 * MIN }), gone: Life = { ...later.life!(0)!, t: T + 5 * MIN, first: 100, entry: 100, coins: 1, most: 1, steps: [], end: { from: T + 5 * MIN, to: T + 35 * MIN, price: 97 } };
@@ -492,6 +502,13 @@ test('where the checks know of a later moment, a position is theirs to tell from
   assert.deepEqual(missed({}), [100, 5, 35, 0]);
   assert.deepEqual(missed({ entry: 94, steps: [[T + 10 * MIN, 96, 2], [T + 22 * MIN, 94, 3]], coins: 3 }), [94, 22, 35, 2]);
   assert.deepEqual(missed({ entry: 94, steps: [[T + 10 * MIN, 96, 2], [T + 36 * MIN, 94, 3]], coins: 3 }), [96, 10, 35, 1], 'what came after that check is not of it');
+  // An add the trades missed while they told of it: the line goes where the entry does, at the check that found it or their own last add after that.
+  const checked = (o: Parameters<typeof position>[3], l: Partial<Life>): unknown[] => { const c = carriedOn(told({ ...o, until: T + 40 * MIN }), { ...gone, steps: [{ t: T + 20 * MIN, entry: 90, coins: 4 }], entry: 90, ...l }); return [c.entry, ...c.steps.map(s => [(s.t - T) / MIN, s.entry])]; };
+  const late = { end: { from: T + 50 * MIN, to: T + 80 * MIN, price: 97 } };
+  assert.deepEqual([checked({}, late), checked({}, { end: null })], [[90, [20, 90]], [90, [20, 90]]]);
+  assert.deepEqual(checked({ entry: 96, steps: [[T + 22 * MIN, 96, 2]] }, late), [90, [22, 96], [22, 90]]);
+  assert.deepEqual(checked({}, { end: { from: T + 30 * MIN, to: T + 35 * MIN, price: 97 } }), [90, [20, 90]], 'and where they missed its close too');
+  assert.equal(carriedOn(told({ until: T + 40 * MIN }), { ...gone, steps: [], end: { from: T - 2 * MIN, to: T + 30 * MIN, price: 97 } }).end!.from, T, 'a check\'s moment is told a little early: never closed before it opened');
   assert.equal(closedAt(carriedOn(told({ until: T + 4 * HOUR }), { ...gone, end: { from: T + 5 * MIN, to: T + 3 * HOUR, price: 97 } })), null, 'and where hours lie between them, no moment is made up');
 });
 
@@ -601,6 +618,7 @@ test('sizes in one box compare as the coins do, and what rounds to nothing has n
     const back = { coins0: 1, coins: 1, most: 1, steps: [{ t: T - HOUR, entry: 49_000, coins: 1 }], entry: 49_000 };
     assert.ok(lines(back).includes('Size: reduced, then added to again'), 'added to, and no larger than it began');
     assert.ok(lines({ ...back, coins: 1.2, most: 1.2, steps: [{ t: T - HOUR, entry: 49_000, coins: 1.2 }] }).includes('Size: started at $49K, added once'));
+    assert.ok(lines({ ...back, coins: 5, most: 5 }).includes('Size: started at $49K, added once'), 'larger than it began by adds at its own price');
     assert.ok(lines({ ...back, end: { from: T - 5 * HOUR, to: T - HOUR, price: 40_000 } }).includes('Average entry: 49,000 · first 50,000'), 'no price then to say: the one its circle stands at');
     assert.ok(lines({ coins: 1 }, 50_010).includes('Profit now: ≈ +$10 · 0.0%'));
     assert.ok(lines({ coins: 0.001 }, 49_600).includes('Loss now: ≈ $0 · −0.8%'), '40 cents');
@@ -646,6 +664,55 @@ test('a circle at the plot\'s right edge, or opened past it, has an arrow for a 
   }
 });
 
+test('whatever happens to a position, and whoever saw how much of it, its line runs forward and nothing is told that was not so', () => {
+  let seed = 7;
+  const rnd = (): number => { seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648; return seed / 2_147_483_648; };
+  const close = (a: number, b: number): boolean => Math.abs(a / b - 1) < 3e-4, seen = { closed: 0, wide: 0, exact: 0, missed: 0, steps: 0, dot: 0 };
+  for (let n = 0; n < 20_000; n++) {
+    // What happened: opened, added to up to four times, each at a price that moves its entry, and maybe closed.
+    const t = T + Math.floor(rnd() * 30 * MIN), end = rnd() < 0.7 ? t + 1_000 + Math.floor(rnd() ** 2 * 6 * HOUR) : Infinity, adds: { t: number; entry: number; coins: number }[] = [];
+    for (let i = 0, at = t; i < Math.floor(rnd() * 5); i++) { at += 1_000 + Math.floor(rnd() ** 2 * 2 * HOUR); if (at < end) adds.push({ t: at, entry: 80 + Math.round(rnd() * 400) / 10, coins: 2 + i }); }
+    const by = (at: number): { entry: number; coins: number } => adds.filter(a => a.t <= at).at(-1) ?? { entry: 100, coins: 1 };
+    // The trades told of it up to a moment; its close as it traded, or between two looks, or not at all.
+    const until = t + Math.floor(rnd() * 5 * HOUR), missed = end <= until && rnd() < 0.5, lost = rnd() < 0.2 ? Math.floor(rnd() * 4) : -1, steps = adds.filter((a, i) => a.t <= until && i !== lost), as = steps.at(-1) ?? { entry: 100, coins: 1 };
+    let shut: [number, number] | null = null, price: number | undefined;
+    if (end <= until) { if (!missed) { shut = [end, end]; price = 99; } else if (rnd() < 0.6) shut = [Math.max(t, end - Math.floor(rnd() * 3 * HOUR)), until]; }
+    if (shut && shut[0] === shut[1] && price === undefined) continue;
+    const told = parseLiveOrders(live({ at: until, positions: [position(1, t, 100, { coins: as.coins, entry: as.entry, steps: steps.map(s => [s.t, s.entry, s.coins]), end: shut, ...(price ? { endPrice: price } : { until }) })] }))!.positions[0]!;
+    // A check every half hour, some of them left out.
+    const checks = Array.from({ length: 24 }, (_, i) => T + i * 30 * MIN + 4 * MIN).filter(() => rnd() < 0.8), open = checks.filter(c => c >= t && c < end), first = open[0], gone = checks.find(c => c >= end && first !== undefined);
+    const lives: { life: Life; what: string }[] = [{ life: liveLife(told, until), what: 'told' }];
+    if (first !== undefined) {
+      const m = (at: number): number => Math.round((at - DAY) / MIN), moved: unknown[] = [];
+      let was = by(first);
+      for (const c of open) { const now = by(c); if (now !== was && now.entry !== was.entry) moved.push([M + m(c), now.entry, now.coins]); was = now; }
+      const from = by(first), day = parseLives(file([row(5, m(first), from.entry, { coins0: from.coins, coins: was.coins, entry: was.entry, steps: moved, last: m(open.at(-1)!), ...(gone ? { gone: m(gone), end: 98 } : {}) })]))!;
+      // Where the checks know of a later moment than the trades do.
+      if (!told.end && (gone ?? open.at(-1)!) > until) lives.push({ life: carriedOn(told, lifeOf(day.rows, 0, checks.at(-1)!)), what: 'carried on' });
+      if (!told.end && !gone && open.at(-1)! > until) { const at = open.at(-1)!, d = dots([[m(first), by(at).entry, by(at).coins * 90, 1]], at); lives.push({ life: seenLast(told, d, 0, 90), what: 'its dot' }); seen.dot++; }
+      if (!told.end && missed && gone && gone <= until) { lives.push({ life: carriedOn(told, lifeOf(day.rows, 0, checks.at(-1)!)), what: 'missed' }); seen.missed++; }
+    }
+    for (const { life, what } of lives) {
+      const say = `${n} ${what} ${JSON.stringify({ t, end, adds, until, life })}`, shutAt = closedAt(life), last = life.steps.at(-1), knownTo = life.end ? life.end.from : life.asOf;
+      for (const [i, s] of life.steps.entries()) assert.ok(s.t >= (life.steps[i - 1]?.t ?? life.t) && s.t <= knownTo, `steps run forward, up to where it was last open: ${say}`);
+      assert.ok(close(life.entry, last?.entry ?? life.first), `its entry is its last step's: ${say}`);
+      if (life.end) {
+        // (A close the trades missed, and told it open after, is found by the check after that: no one can know better.)
+        assert.ok((life.end.from <= end + MIN || missed && what === 'carried on') && end <= life.end.to + MIN, `closed within what is told: ${say}`);
+        assert.ok(life.end.from < life.end.to || life.end.price !== null && life.end.to === end, `a moment alone is when it closed: ${say}`);
+      } else if (what !== 'told' || !missed) assert.ok(knownTo < end, `open then: ${say}`);
+      const lines = texts(lifeLines(life, { now: T + 13 * HOUR, price: 97, trader: '', held: null })), path = lifePath(life, { t: life.asOf, price: 97, now: false }), wide = life.end !== null && life.end.to - life.end.from > 90 * MIN;
+      assert.equal(lines.some(l => l.startsWith('Held for') || l.startsWith('Price move')), life.end !== null && !wide, say);
+      assert.equal(path.end, life.end && !wide ? 'closed' : 'known', say);
+      assert.equal(shutAt === null, !life.end || wide, say);
+      for (const [i, p] of path.points.entries()) assert.ok(p.t >= (path.points[i - 1]?.t ?? life.t) && p.t <= (life.end?.to ?? life.asOf), `the line runs forward: ${say}`);
+      if (!life.end && (lost < 0 || what !== 'told')) assert.ok(close(life.entry, by(life.asOf).entry), `the entry of then: ${say}`);
+      if (life.end) { seen.closed++; if (wide) seen.wide++; if (life.end.from === life.end.to) seen.exact++; } seen.steps += life.steps.length;
+    }
+  }
+  for (const [what, n] of Object.entries(seen)) assert.ok(n > 300, `${what}: ${n}`);
+});
+
 test('a circle and the dot of a day not followed are one by the dollars of then, also once that price has come; one no longer followed is closed only where a check that would have found it has been', async () => {
   let now = T + 20 * HOUR;
   const answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now })), days: { totals: { day: string }; dots: PositionsDots }[] = [], source = { version: 1, days: () => days, today: null, listen: () => () => {}, want: () => {} };
@@ -662,9 +729,12 @@ test('a circle and the dot of a day not followed are one by the dollars of then,
   const asked: number[] = [];
   positions.priceAt = at => { asked.push(at); return null; };
   source.version++;
+  const layered = (): unknown => { let of: unknown; Object.assign(positions.layer, { prepare: () => {}, paint: (_: unknown, o: { fresh: { version: unknown } }) => { of = o.fresh.version; } }); positions.paintOnMap({} as never, { t0: T - HOUR, t1: T + HOUR, p0: 50, p1: 150 }, 800, 400, 1); return of; }, before = layered();
   assert.deepEqual([drawn(), asked[0]], [2, T + 6 * HOUR], 'not yet known to be one');
+  assert.equal(layered(), before);
   positions.priceAt = () => 110;
   assert.equal(drawn(), 1);
+  assert.notEqual(layered(), before, 'and the circles are painted again');
   // Followed to 14:00.
   const stopped = position(2, T, 100, { coins: 2, until: T + 2 * HOUR }), late = position(3, DAY + DAY_MS - 20 * MIN, 100, { coins: 2, until: DAY + DAY_MS - 10 * MIN }), next = { ...dots([], DAY + DAY_MS + 3 * HOUR), day: '2026-01-06', dayStart: DAY + DAY_MS };
   await tell([stopped, late]);
@@ -678,6 +748,13 @@ test('a circle and the dot of a day not followed are one by the dollars of then,
   assert.deepEqual(gone(), [1, 0], 'the last check of its day came too soon for one of shortly before midnight');
   hold(dots([], DAY + DAY_MS - MIN), next);
   assert.deepEqual(gone(), [1, 1], 'the next day\'s first did not find it either');
+  // Followed past the count that closed its day: the checks since are the next day's.
+  await tell([position(4, DAY + DAY_MS - 20 * MIN, 100, { coins: 2, until: DAY + DAY_MS + 15 * MIN })]);
+  const counted = dots([], DAY + DAY_MS + 8 * MIN);
+  hold(counted, { ...next, anchor: { ...next.anchor, asOf: DAY + DAY_MS + 10 * MIN } });
+  assert.deepEqual(gone(), [0]);
+  hold(counted, next);
+  assert.deepEqual(gone(), [1]);
 });
 
 test('a trade\'s bubble: what it did until a check finds its position, then that position\'s own box; a circle not drawn is neither ringed nor pointed to', async () => {

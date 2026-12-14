@@ -45,7 +45,7 @@ export interface Pointed { lines: InfoLine[]; moving: boolean; /** The line, whe
 /**
  * The circles drawn, by set: `days` the days' (`same` while they are the very same ones), `fresh` those of the positions read from the trades. Of the positions read from the trades, by their id: `later` those the checks know more of and by which dot, `confirmed` those a check has found.
  */
-interface DrawnCircles { key: string; sets: PositionsDots[]; days: PositionsDots[]; same: number; fresh: PositionsDots | null; later: ReadonlyMap<number, CheckDot>; confirmed: ReadonlySet<number>; missing: readonly number[] }
+interface DrawnCircles { of: string; key: string; sets: PositionsDots[]; days: PositionsDots[]; same: number; fresh: PositionsDots | null; later: ReadonlyMap<number, CheckDot>; confirmed: ReadonlySet<number>; missing: readonly number[] }
 /** Hyperliquid's BTC perpetual, the market these positions are of (the page's name for it). */
 const HYPERLIQUID = 'hyperliquid:BTC-PERP';
 /** How far outside a trade's bubble its ring stands (HeatPane `#paintBubbles`). */
@@ -211,7 +211,7 @@ export class Positions {
   #anyInView(group: PositionsGroup): boolean {
     const v = this.#view;
     if (!v) return true;
-    const key = `${this.#read}|${this.prefs.value.minUsd}|${group}|${v.t0}|${v.t1}|${v.p0}|${v.p1}`;
+    const key = `${this.#drawnKey}|${group}|${v.t0}|${v.t1}|${v.p0}|${v.p1}`;
     if (this.#anyHeld?.key !== key) this.#anyHeld = { key, any: this.#inView(group, () => ({ from: -Infinity, to: Infinity }), 1) > 0 };
     return this.#anyHeld.any;
   }
@@ -222,7 +222,7 @@ export class Positions {
   get #own(): BarCircles | null {
     const lane = this.#lane, bar = lane && this.circles.own;
     if (!bar) return null;
-    const v = this.#view, key = `${this.#read}|${this.prefs.value.minUsd}|${lane}|${bar.from}|${bar.to}|${v ? `${v.t0}|${v.t1}|${v.p0}|${v.p1}` : ''}`;
+    const v = this.#view, key = `${this.#drawnKey}|${lane}|${bar.from}|${bar.to}|${v ? `${v.t0}|${v.t1}|${v.p0}|${v.p1}` : ''}`;
     if (this.#ownHeld?.key === key) return this.#ownHeld.circles;
     const found = checksOf(this.checks, bar), checks = found === 'ahead' && !this.source.today ? 'reading' as const : found; // without today's file: not read yet, which is not "not seen yet"
     const of = (d: PositionsDots): { from: number; to: number } | null => d.live ? bar : typeof checks === 'object' ? checks : null;
@@ -266,6 +266,7 @@ export class Positions {
    */
   sets(): PositionsDots[] { return this.#days().map(d => this.#sized(this.lives?.of(d)?.counted ?? d)); }
   #drawnHeld: DrawnCircles | null = null;
+  #made = 0;
   /** A day's set without the dots that give way to positions read from the trades, while those stay the same. */
   readonly #without = new WeakMap<PositionsDots, { key: string; dots: PositionsDots }>();
   /**
@@ -273,10 +274,12 @@ export class Positions {
    * them, its dots as they are), then those read from the trades themselves, each in the place of the dot a check found for it (`seenTwice`).
    */
   drawnSets(): PositionsDots[] { return this.#drawn().sets; }
+  /** What the circles drawn were made of, the prices come since included. */
+  get #drawnKey(): string { return this.#drawn().key; }
   #drawn(): DrawnCircles {
-    const minUsd = this.prefs.value.minUsd, key = `${this.#read}|${minUsd}`;
+    const minUsd = this.prefs.value.minUsd, of = `${this.#read}|${minUsd}`;
     // A price it went without may have come since.
-    if (this.#drawnHeld?.key === key && !this.#drawnHeld.missing.some(at => this.priceAt(at) !== null)) return this.#drawnHeld;
+    if (this.#drawnHeld?.of === of && !this.#drawnHeld.missing.some(at => this.priceAt(at) !== null)) return this.#drawnHeld;
     const missing = new Set<number>(), priceAt = (at: number): number | null => { const price = this.priceAt(at); if (price === null) missing.add(at); return price; };
     const days = this.#days().map(d => this.lives?.of(d)?.drawn ?? d), all = this.live?.positions ?? [];
     const { gives, later } = seenTwice(all, days, p => this.live!.knownTo(p), priceAt), counted = new Map<number, number>(), confirmed = new Set<number>();
@@ -293,11 +296,13 @@ export class Positions {
     // The last check that would have found a position: of the day it opened on, and near midnight of the next one's too; none (0) while a day of those is not here.
     const lastOf = new Map(days.map(d => [d.dayStart, d.checked ?? d.anchor.asOf])), checkedTo = (p: LivePosition): number => {
       const day = Math.floor(p.t / DAY_MS) * DAY_MS, next = day + DAY_MS;
-      return Math.min(lastOf.get(day) ?? 0, p.t + FOUND_WITHIN_MS < next ? Infinity : lastOf.get(next) ?? 0);
+      const last = lastOf.get(day) ?? 0, then = p.t + FOUND_WITHIN_MS < next ? last : lastOf.get(next) ?? 0;
+      // A day counted past its midnight is done: from there on the next one's checks would find it.
+      return last >= next || !then ? then : last;
     };
     const live = liveDots(all, { at: this.live?.at ?? 0, checkedTo, counted, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
-    return this.#drawnHeld = { key, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, missing: [...missing] };
+    return this.#drawnHeld = { of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, missing: [...missing] };
   }
   /** Whether a day in view, or a position read from the trades there, is followed until it closes. */
   get #followed(): boolean {
@@ -372,7 +377,7 @@ export class Positions {
   #noteOf(group: PositionsGroup): string {
     const v = this.#view;
     if (bandOf(group) < 0 || !v) return '';
-    const key = `${this.#read}|${this.prefs.value.minUsd}|${group}|${v.t0}|${v.t1}|${v.p0}|${v.p1}|${language()}`;
+    const key = `${this.#drawnKey}|${group}|${v.t0}|${v.t1}|${v.p0}|${v.p1}|${language()}`;
     if (this.#noteHeld?.key !== key) {
       this.#noteHeld = { key, note: this.#unreadIn(group) || (this.#anyInView(group) ? '' : t('None of its positions is in this view.')) };
     }

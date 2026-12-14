@@ -65,15 +65,17 @@ export function parseLiveOrders(body: unknown): LiveFile | null {
     if (!above(id) || !time(t) || !above(price) || (long !== 0 && long !== 1) || !above(coins0) || !finite(coins) || coins < 0 || !above(most) || !above(entry) || !Array.isArray(stepped) || stepped.length > MAX_STEPS) continue;
     const steps: LifeStep[] = [];
     for (const s of stepped) { const [at, e, c] = Array.isArray(s) ? s as unknown[] : []; if (time(at) && at >= t && above(e) && above(c)) steps.push({ t: at, entry: e, coins: c }); }
-    // Open at its last add, whatever its close is told to lie between.
-    const added = steps.length ? steps[steps.length - 1]!.t : t;
-    const closed = Array.isArray(end) && time(end[0]) && time(end[1]) && end[1] >= end[0] && (endPrice === null || above(endPrice)) ? { from: Math.max(t, Math.min(end[1], Math.max(end[0], added))), to: Math.max(end[1], t), price: endPrice } : null;
+    const shut = Array.isArray(end) && time(end[0]) && time(end[1]) && end[1] >= end[0] && end[1] >= t && (endPrice === null || above(endPrice)) ? { from: end[0], to: end[1], price: endPrice } : null;
     // Said to have closed, and when cannot be read: no row, never an open position.
-    if (end !== null && !closed) continue;
+    if (end !== null && !shut) continue;
+    // Nothing was added to it after it closed, and it was open at its last add. One moment alone, with no price, is when it was looked at, not when it closed.
+    const told = steps.length;
+    if (shut) while (steps.length && steps[steps.length - 1]!.t > shut.to) steps.pop();
+    const last = steps[steps.length - 1], closed = shut && { ...shut, from: Math.max(last?.t ?? t, shut.price === null && shut.from === shut.to ? 0 : shut.from) };
     const life: unknown = seen < 0 ? null : row[seen];
-    positions.push({ id, at: body.at, life: seen < 0 ? null : finite(life) && life > 0 ? life : 0, t, price, long: long === 1, band: bandFrom(band), coins0, coins, most: Math.max(most, coins, coins0), entry, steps, until: finite(until) ? until : 0, end: closed });
+    positions.push({ id, at: body.at, life: seen < 0 ? null : finite(life) && life > 0 ? life : 0, t, price, long: long === 1, band: bandFrom(band), coins0, coins, most: Math.max(most, coins, coins0), entry: steps.length < told ? last?.entry ?? price : entry, steps, until: finite(until) ? until : 0, end: closed });
   }
-  const holes = Array.isArray(body.holes) ? (body.holes as unknown[]).filter((h): h is [number, number] => Array.isArray(h) && time(h[0]) && time(h[1])) : [];
+  const holes = Array.isArray(body.holes) ? (body.holes as unknown[]).filter((h): h is [number, number] => Array.isArray(h) && (h[0] === 0 || time(h[0])) && time(h[1])) : []; // from 0: all of before it started
   return { at: body.at, since: body.since, floor: body.floor, day: dayStartOf(body.day) === null ? null : body.day as string, holes, orders, positions };
 }
 
@@ -107,14 +109,15 @@ export function liveLife(p: LivePosition, at: number): Life {
  * A position read from the trades up to a moment (`known`), and from the checks (`life`) since: where and when it opened, and its steps until then, as the trades told
  * them, how it went on as the checks do. A check tells of an add at its own moment, so one the trades told of already, shortly before they stopped, comes again: it moves the entry no more.
  * Closed before a check saw it again, it was open until `known` all the same, at the average entry the trades told last; where a check had it gone by then already (the trades missed
- * its close), until their last add before that check.
+ * its close), until their last add before that check. An add they missed, found by a check while they still told of it, is a step at that check or at their own last one after it.
  */
 export function carriedOn(p: LivePosition, life: Life, known = p.until || p.at): Life {
   const gone = life.end?.to ?? Infinity, steps = p.steps.filter(s => s.t <= known && s.t < gone), told = steps[steps.length - 1];
   let entry = steps.length ? steps[steps.length - 1]!.entry : p.price;
   for (const s of [{ t: life.t, entry: life.first, coins: life.coins0 }, ...life.steps]) if (s.t > known && Math.abs(s.entry / entry - 1) > NEAR_ENTRY) { steps.push(s); entry = s.entry; }
-  const from = known < gone ? known : told?.t ?? 0, unseen = life.end !== null && life.end.from < from;
-  return { ...life, t: p.t, first: p.price, coins0: p.coins0, most: Math.max(p.most, life.most), steps, ...(unseen ? { entry: known < gone ? p.entry : told!.entry, end: { ...life.end!, from } } : {}) };
+  const from = known < gone ? known : told?.t ?? p.t, unseen = life.end !== null && life.end.from < from, check = life.steps[life.steps.length - 1] ?? { t: life.t, coins: life.coins0 };
+  if (!unseen && Math.abs(life.entry / entry - 1) > NEAR_ENTRY) steps.push({ t: Math.max(check.t, told?.t ?? p.t), entry: life.entry, coins: check.coins });
+  return { ...life, t: p.t, first: p.price, coins0: p.coins0, most: Math.max(p.most, life.most), steps, ...(unseen ? { entry: known < gone ? p.entry : told?.entry ?? p.price, end: { ...life.end!, from } } : {}) };
 }
 /**
  * The same where its day is not followed: what its dot says, still open at the day's last check at that average entry and size, which the dot tells in dollars of then

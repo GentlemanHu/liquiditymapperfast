@@ -40,7 +40,7 @@ export const isStale = (life: Life, now: number): boolean => !life.end && (life.
 function sizeWords(life: Life): string {
   const size = coinsText(life.coins0, life.entry), most = coinsText(life.most, life.entry), adds = life.steps.length, reduced = !life.end && life.coins < life.most * 0.98;
   // Added to, and never larger than it began: part of it had gone before.
-  if (adds && !reduced && life.steps.every(s => s.coins <= life.coins0 * 1.001)) return t('reduced, then added to again');
+  if (adds && !reduced && life.most <= life.coins0 * 1.001) return t('reduced, then added to again');
   if (adds && !reduced) return adds > 11 ? t('started at {size}, added many times', { size }) : tn(adds, 'started at {size}, added once', 'started at {size}, added {n} times', { size });
   if (life.most > life.coins0 * 1.02) return reduced || life.end ? t('started at {size}, at most {most}', { size, most }) : t('started at {size}, added to since', { size });
   return reduced ? t('started at {size}, since reduced', { size }) : '';
