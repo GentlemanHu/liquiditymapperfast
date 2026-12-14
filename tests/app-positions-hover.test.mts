@@ -36,6 +36,15 @@ test('the small dot over a large one answers, the large one where the pointer is
   assert.equal(dotAt([set], plot, 'profitable', 240 + dotRadius(5_000_000) + 3, 250), null);
 });
 
+test('one still open answers before one closed since, but for a large one\'s middle', () => {
+  // A large one closed since, a small one still open over its edge, another small one closed since beside its middle.
+  const set: PositionsDots = { ...dots([{ t: DAY + 6 * H, price: 47_500, usd: 5_000_000, side: 1 }, { t: DAY + 6.2 * H, price: 47_500, usd: 50_000, side: -1 }, { t: DAY + 6.4 * H, price: 47_500, usd: 5_000_000, side: -1 }]), gone: Uint8Array.of(1, 1, 0) };
+  assert.equal(dotAt([set], plot, 'profitable', 240, 250)?.i, 0, 'its middle');
+  assert.equal(dotAt([set], plot, 'profitable', 256, 250)?.i, 2, 'the open one\'s middle first of all');
+  assert.equal(dotAt([set], plot, 'profitable', 248, 252)?.i, 2, 'the one still open, large as it is, before the small one closed since');
+  assert.equal(dotAt([{ ...set, gone: Uint8Array.of(1, 0, 1) }], plot, 'profitable', 248, 252)?.i, 1);
+});
+
 test('of two dots of one size the nearer answers, and only the traders drawn', () => {
   const set = dots([{ t: DAY + 6 * H, price: 47_500, usd: 2_000, side: 1 }, { t: DAY + 6 * H, price: 47_506, usd: 2_000, side: 1 }, { t: DAY + 6 * H, price: 47_504, usd: 2_000, side: 1, group: DOT_GROUP.losing }]);
   assert.equal(dotAt([set], plot, 'profitable', 240, 247.6)?.i, 1);
