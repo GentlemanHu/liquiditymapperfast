@@ -310,7 +310,7 @@ async function main(): Promise<void> {
     heat.positionsDot = (x, y, pw, ph, touch) => positions.dotAt(x, y, heat.view, pw, ph, touch);
     heat.positionsHover = (x, y, pw, ph, touch) => positions.hover(x, y, heat.view, pw, ph, touch);
     heat.bubbleTold = (print, x, y, r, pw, ph) => positions.bubble(print, x, y, r, heat.view, pw, ph);
-    heat.bubbleRing = print => positions.ringOf(print);
+    heat.bubbleRings = () => positions.rings();
   }
   /** The positions' pane under the map (made once the layout is, below), and whether it has joined the layout (after the first `layout()`). */
   let positionsPane: PositionsPane | null = null, positionsJoined = false;

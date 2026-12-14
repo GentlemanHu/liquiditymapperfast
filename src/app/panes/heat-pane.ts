@@ -566,8 +566,8 @@ export class HeatPane {
   positionsDrawn: (() => boolean) | null = null;
   /** What is known of the trade whose bubble is under the pointer: its box and the line of the position it opened or closed; 'soon': its label is on its way; a number: so many traders in one transaction; null: nothing (`Positions.bubble`). */
   bubbleTold: ((print: Print, x: number, y: number, r: number, pw: number, ph: number) => { lines: InfoLine[]; moving: boolean; /** Its line, where it runs on from the bubble, and whether the box would better stand over it. */ line?: readonly (readonly [number, number])[]; over?: boolean; paint(ctx: CanvasRenderingContext2D): void } | 'soon' | number | null) | null = null;
-  /** The colour of the ring round a bubble whose order opened a position still open; null: none (`Positions.ringOf`). */
-  bubbleRing: ((print: Print) => string | null) | null = null;
+  /** Asked once a drawing: the colour of the ring round a bubble whose order opened a position still open, null for none (`Positions.rings`). */
+  bubbleRings: (() => ((print: Print) => string | null) | null) | null = null;
   /** Whether a label of that kind is known of a trade, or on its way: it then answers before the positions' circles behind it. */
   bubbleKnown: ((print: Print) => boolean) | null = null;
   /** Whether the last drawing of the dots lit those of a lane of Market orders: what is drawn over them steps back. */
@@ -3718,7 +3718,7 @@ export class HeatPane {
       this.#bubbles.push({ x, y, r, print });
     }
     const focus = back < 1 ? null : this.#bubbleFocus(state, pw, ph), venueOf = (print: Print): string => print.id.slice(0, print.id.indexOf(':'));
-    const dim = (print: Print): number => back < 1 ? back : focus !== null && venueOf(print) !== focus ? 0.2 : 1;
+    const dim = (print: Print): number => back < 1 ? back : focus !== null && venueOf(print) !== focus ? 0.2 : 1, ringed = this.bubbleRings?.() ?? null;
     for (const { x, y, r, print } of this.#bubbles) {
       const color = print.side === 'buy' ? p.bid : p.ask, k = dim(print);
       ctx.globalAlpha = s.opacity * fade * k; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
@@ -3727,7 +3727,7 @@ export class HeatPane {
       ctx.lineWidth = print.usd >= whale ? 1.8 : 1; ctx.strokeStyle = print.usd >= whale ? (p.dark ? '#ffffff' : '#14171c') : color;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
       // An order that opened a position still open: ringed in its side's colour, with a soft edge, where its circle stands (Karl, 2026-12-13).
-      const ring = this.bubbleRing?.(print) ?? null;
+      const ring = ringed?.(print) ?? null;
       if (ring) { ctx.strokeStyle = ring; ctx.globalAlpha = 0.28 * fade * k; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(x, y, r + 4, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = fade * k; ctx.lineWidth = 2; ctx.stroke(); }
       // The hovered venue's bubbles, ringed in the text colour a little outside their own edge.
       if (focus !== null && k === 1) { ctx.globalAlpha = fade; ctx.lineWidth = 1.5; ctx.strokeStyle = p.text; ctx.beginPath(); ctx.arc(x, y, r + 2.5, 0, Math.PI * 2); ctx.stroke(); }

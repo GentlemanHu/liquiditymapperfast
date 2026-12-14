@@ -507,11 +507,17 @@ export class Positions {
     return life ? carriedOn(now, life, known) : seenLast(now, check.dots, check.i, priceAt(check.dots.anchor.asOf), known);
   }
   /** The colour a trade's bubble is ringed in: one that opened a position still open, whose circle the map draws; else null. */
-  ringOf(print: Print): string | null {
-    if (!this.drawn || !this.live || print.id !== HYPERLIQUID) return null;
-    const order = this.live.labelOf(print), p = order?.position && (order.did === 'opened' || order.did === 'turned') ? this.live.positionOf(order.position) : null;
-    const life = p && this.#lifeOf(p, this.#drawn().later);
-    return !life || life.end || isStale(life, pageNow()) || !this.#draws(p.band, lifeWorth(life)) ? null : p.long ? this.#palette.bid : this.#palette.ask;
+  ringOf(print: Print): string | null { return this.rings()?.(print) ?? null; }
+  /** The same for all the bubbles of one drawing, or null where none has a ring: whether circles are drawn at all reads the pass, which is asked once a drawing, not once a bubble. */
+  rings(): ((print: Print) => string | null) | null {
+    const live = this.live;
+    if (!live || !this.drawn) return null;
+    const { later } = this.#drawn(), now = pageNow();
+    return print => {
+      const order = print.id === HYPERLIQUID ? live.labelOf(print) : null, p = order?.position && (order.did === 'opened' || order.did === 'turned') ? live.positionOf(order.position) : null;
+      const life = p && this.#lifeOf(p, later);
+      return !life || life.end || isStale(life, now) || !this.#draws(p.band, lifeWorth(life)) ? null : p.long ? this.#palette.bid : this.#palette.ask;
+    };
   }
   /**
    * The map's other hook (HeatPane `positionsOver`): what the Range panel lights and the averages it draws, over everything else on the plot,

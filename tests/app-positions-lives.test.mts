@@ -775,7 +775,8 @@ test('a trade\'s bubble: what it did until a check finds its position, then that
   const days: { totals: { day: string }; dots: PositionsDots }[] = [], source = { version: 1, days: () => days, today: null, listen: () => () => {}, want: () => {} };
   const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110, bubbles: (): { x: number; y: number; r: number; print?: never }[] => [] };
   const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders);
-  Object.defineProperty(positions, 'drawn', { get: () => true });
+  let asked = 0;
+  Object.defineProperty(positions, 'drawn', { get: () => { asked++; return true; } });
   positions.prefs.set({ group: 'profitable' });
   const view = { t0: T - HOUR, t1: T + HOUR, p0: 50, p1: 150 }, real = Date.now;
   const open = { id: 'hyperliquid:BTC-PERP', t: T, side: 'buy', usd: 300_000, price: 100 } as never, shut = { id: 'hyperliquid:BTC-PERP', t: T + 30_000, side: 'sell', usd: 330_000, price: 110 } as never;
@@ -787,6 +788,9 @@ test('a trade\'s bubble: what it did until a check finds its position, then that
     await told(2, [of(2)]);
     assert.equal(say(open).at(-1), 'Next check: confirms it');
     assert.ok(positions.ringOf(open) && positions.knows(open));
+    const rings = positions.rings()!; asked = 0;
+    for (let k = 0; k < 100; k++) assert.ok(rings(open));
+    assert.equal(asked, 0, 'whether circles are drawn reads the pass: once a drawing, not once a bubble');
     days.push({ totals: { day: '2026-01-05' }, dots: check }); source.version++;
     assert.match(say(open)[0]!, /^▲ Long · .* · still open$/, 'a check has found it: the position\'s own box');
     assert.ok(positions.ringOf(open), 'ringed for as long as it is open');
