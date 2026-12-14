@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import type { InfoLine } from '../src/app/infobox.ts';
 import { DAY_MS, DOT_GROUP, countedUsd, placeOf, type Life, type PositionsDots } from '../src/app/positions/format.ts';
 import { clipPath, lifePath, lifeRun, runAt, traceOf, RUN_MS, RUN_WAIT_MS } from '../src/app/positions/life-path.ts';
+import { besideRing } from '../src/app/infobox.ts';
 import { isStale, lastedText, lifeLines, orderLines } from '../src/app/positions/life-words.ts';
 import { lifeOf, livedDay, longerThan, parseLives, parseSince } from '../src/app/positions/lives.ts';
 import { LIVES_DAYS, LivesReads, LivesSource, livesPreview, livesUrls } from '../src/app/positions/lives-source.ts';
@@ -107,7 +108,7 @@ const wait = async (): Promise<void> => { for (let i = 0; i < 8; i++) await Prom
 function reads(answers: Record<string, unknown>, o: { now: () => number; asked?: string[]; listed?: { lives: readonly string[]; today: string | null } | null; pass?: string | null; refused?: string[] }): LivesReads {
   return new LivesReads({
     pass: () => o.pass === undefined ? 'a-pass' : o.pass, urls: () => livesUrls('https://levels.test/v1/btc/liquidations.json'), listed: () => o.listed === undefined ? { lives: ['2026-01-05'], today: null } : o.listed, now: o.now, refused: pass => { o.refused?.push(pass); },
-    fetch: url => { const name = url.replace('https://levels.test/v1/plus/btc/', ''); o.asked?.push(name); const body = answers[name]; return Promise.resolve(body === 401 ? { status: 401, body: { error: 'x' } } : body === undefined ? { status: 404, body: null } : { status: 200, body }); },
+    fetch: url => { const name = url.replace('https://levels.test/v1/plus/btc/', ''); o.asked?.push(name); const body = answers[name]; return Promise.resolve(body === 403 ? { status: 403, body: { error: 'plus_required' } } : body === undefined ? { status: 404, body: null } : { status: 200, body }); },
   });
 }
 
@@ -131,7 +132,7 @@ test('only the days in view that the service lists are asked for; a service with
 });
 
 test('a refused pass asks for nothing more', async () => {
-  const asked: string[] = [], refused: string[] = [], r = reads({ 'positions-lives-since.json': 401, 'positions-lives/2026-01-05.json': 401 }, { now: () => DAY + DAY_MS, asked, refused }), source = new LivesSource(r);
+  const asked: string[] = [], refused: string[] = [], r = reads({ 'positions-lives-since.json': 403, 'positions-lives/2026-01-05.json': 403 }, { now: () => DAY + DAY_MS, asked, refused }), source = new LivesSource(r);
   source.want(DAY, DAY + DAY_MS); await wait();
   const n = asked.length;
   source.want(DAY, DAY + DAY_MS); await wait();
@@ -225,7 +226,7 @@ test('the box of a trade says what its order did to which side, its trader, and 
   const order: LiveOrder = { t: T, side: 1, usd: 650_000, price: 47_656, did: 'opened', long: true, band: 0, position: 7 }, p = parseLiveOrders(live({ positions: [position(7, T, 47_656)] }))!.positions[0]!;
   const at = { now: T + 14_000, position: p, confirmed: false, circle: true, venue: 'hyperliquid:BTC-PERP' };
   try {
-    assert.deepEqual(texts(orderLines(order, at)), ['▲ Opened a long · 13.6 BTC', 'Trader: Made $1M or more', 'Opened: 14 s ago · at 47,656', 'Next check: confirms it']);
+    assert.deepEqual(texts(orderLines(order, at)), ['▲ Opened a long · 13.6 BTC', 'Trader: Made $1M+', 'Opened: 14 s ago · at 47,656', 'Next check: confirms it']);
     assert.ok(texts(orderLines(order, { ...at, confirmed: true })).includes('Its position: still open'));
     const closes = orderLines({ ...order, did: 'closed', long: false }, at);
     assert.deepEqual([closes[0]!.text, closes[0]!.color], ['▲ Closed a short · 13.6 BTC', 'buy'], 'a short bought back: buying');
@@ -233,4 +234,13 @@ test('the box of a trade says what its order did to which side, its trader, and 
     assert.ok(!texts(orderLines({ ...order, did: 'closed', long: false, position: 0 }, { ...at, position: null })).some(l => l.startsWith('Its circle')), 'a position with no circle here');
     assert.equal(orderLines({ ...order, side: -1, did: 'closed', long: true }, at)[0]!.color, 'sell');
   } finally { setUnits('usd'); setTimeZone('local'); }
+});
+
+test('the box of a circle whose line runs off to the right stands over it or under it, to its left where there is no room, and never over the map\'s buttons', () => {
+  const bounds = { x0: 0, y0: 40, x1: 1_000, y1: 600 }, box = { w: 300, h: 120 };
+  assert.deepEqual(besideRing({ x: 400, y: 300, r: 10, over: true }, box, bounds), { x: 404, y: 156 }, 'over: its line goes down');
+  assert.deepEqual(besideRing({ x: 400, y: 300, r: 10, over: false }, box, bounds), { x: 404, y: 324 }, 'under: its line goes up');
+  assert.deepEqual(besideRing({ x: 400, y: 100, r: 10, over: true }, box, bounds), { x: 78, y: 42 }, 'no room over it: to its left');
+  assert.deepEqual(besideRing({ x: 100, y: 100, r: 10, over: true }, box, bounds), { x: 104, y: 124 }, 'nor to its left: the other side');
+  assert.equal(besideRing({ x: 900, y: 300, r: 10, over: true }, box, bounds).x, 596, 'kept in the plot');
 });

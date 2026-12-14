@@ -143,10 +143,10 @@ export const dotShown = (d: Pick<PositionsDots, 'group' | 'band'>, i: number, gr
 
 /** The sizes offered for the smallest position shown. */
 export const MIN_SIZES: readonly number[] = [10_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 5_000_000];
-/** The dots of `d` worth at least `minUsd` each (at their day's snapshot), in the same order; `d` itself where that is all of them. */
+/** The dots of `d` worth at least `minUsd` each (at their day's snapshot) and not in `without`, in the same order; `d` itself where that is all of them. */
 export function dotsFrom(d: PositionsDots, minUsd: number, without: { has(i: number): boolean } | null = null): PositionsDots {
-  if (!(minUsd > 0)) return d;
-  const stays = (i: number): boolean => d.usd[i]! >= minUsd && !without?.has(i);
+  if (!(minUsd > 0) && !without) return d;
+  const stays = (i: number): boolean => (!(minUsd > 0) || d.usd[i]! >= minUsd) && !without?.has(i);
   let n = 0;
   for (let i = 0; i < d.n; i++) if (stays(i)) n++;
   if (n === d.n) return d;
