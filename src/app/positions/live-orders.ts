@@ -9,7 +9,7 @@
  * - An order is a bubble of the map by the moment of its first fill and its side, as both put an order's fills together (`labelOf`); of several at one
  *   moment, the one worth the same. A bubble without one (smaller than `floor`, several traders in one transaction, a hole in the trades) keeps its box as it was.
  * - A position stands on the chart at once as a circle of its own (`dots`), at its own moment and price. When HyperTracker's next check finds it too, its circle
- *   there gives way to this one (`unseenBefore`), so a position is never drawn twice; once it is no longer followed here, the check's takes its place again.
+ *   there gives way to this one (`seenTwice`), so a position is never drawn twice; once it is no longer followed here, the check's takes its place again.
  *
  * Nothing here names a wallet or tells its account's size, leverage or liquidation price.
  */

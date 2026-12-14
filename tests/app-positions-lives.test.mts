@@ -254,9 +254,9 @@ test('the box of a circle whose line runs on from it goes where it covers neithe
   assert.ok(right.x + box.w <= bounds.x1, 'kept in the plot');
 });
 
-test('a closed position against its trader says so in words alone, and one that closed where it stood says none', () => {
+test('a closed position against its trader says so in words alone, and one that closed where it stood says no side', () => {
   const said = (price: number): string => texts(lifeLines(life({ t: T, first: 100, entry: 100, coins0: 1, coins: 0, most: 1, end: { from: T + HOUR, to: T + HOUR, price } }), { now: T + DAY_MS, price: null, trader: '', held: null }))[1]!;
   assert.equal(said(99), 'Price move: ≈ 1.0% against it');
   assert.equal(said(101), 'Price move: ≈ +1.0% in its favour');
-  assert.equal(said(100), 'Price move: none');
+  assert.equal(said(100), 'Price move: ≈ 0.0%');
 });

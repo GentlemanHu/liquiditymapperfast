@@ -47,7 +47,7 @@ export function lifeLines(life: Life, o: { now: number; price: number | null; tr
   if (end) {
     // The words say which way, so the figure against it carries no minus of its own.
     const move = life.side * (end.price / life.entry - 1), size = `${(Math.abs(move) * 100).toFixed(1)}%`;
-    lines.push({ label: t('Price move'), text: size === '0.0%' ? t('none') : move > 0 ? t('{move} in its favour', { move: `≈ +${size}` }) : t('{move} against it', { move: `≈ ${size}` }), bold: true });
+    lines.push({ label: t('Price move'), text: size === '0.0%' ? '≈ 0.0%' : move > 0 ? t('{move} in its favour', { move: `≈ +${size}` }) : t('{move} against it', { move: `≈ ${size}` }), bold: true });
   } else if (o.price !== null) {
     const made = life.side * life.coins * (o.price - life.entry), figure = `≈ ${made < 0 ? '−' : '+'}$${usdText(Math.abs(made))} · ${share(life.side * (o.price / life.entry - 1))}`;
     lines.push({ label: stale ? (made < 0 ? t('Loss then') : t('Profit then')) : made < 0 ? t('Loss now') : t('Profit now'), text: figure, bold: true });
