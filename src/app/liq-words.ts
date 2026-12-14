@@ -152,8 +152,8 @@ export function readFailed(family: LiqFamily, view: Pick<LiqView, 'stops'>): str
 }
 
 /**
- * Said in the liquidation column's heading (its button names what the curve adds up) while the take profits' curve is drawn over it: dashed,
- * never in the levels' curve, on a scale of their own (TP MAX, as from 2026-11-30; Karl, 2026-12-09: on the levels' scale their bumps, where
+ * Said in the tip of the liquidation column's button (a line of the heading until 2026-12-13) while the take profits' curve is drawn over it: dashed,
+ * never in the levels' curve, on a scale of their own (since 2026-11-30; Karl, 2026-12-09: on the levels' scale their bumps, where
  * they gather, were too small to see) or, where chosen (`same`, `takesScale` 'same'), on the levels' scale; the phone's Liq tab says the first
  * ("Take profits not included" before, when they were bars from the column's edge).
  */
@@ -162,25 +162,25 @@ export const takesLeftOut = (same = false): string => same ? t('Take profits are
 /**
  * The lines the liquidation column's heading adds after its figures (map-top.ts), each in its role: that a split chosen has no room and what the
  * one column adds up instead (`narrow`, a note); whose levels, where a group is shown and the button had no room for it (`groupOnButton`
- * false: at 11 px the column's 128 px hold "Liquidations" but not "Liquidations · +PnL traders"; a name); that the take profits are not in
- * the curve while they show (a note); that the group's orders are not on the server (a warning).
+ * false: at 11 px the column's 128 px hold "Liquidations" but not "Liquidations · +PnL traders"; a name); that the group's orders are not on
+ * the server (a warning). How the take profits are drawn is the button's tip's (`columnTip`; two lines here until 2026-12-13).
  */
-export function columnNotes(view: LiqView, groupOnButton: boolean, takesShown: boolean, absent = false, narrow: string | null = null, stale: string | null = null, takesSame = false): HeadLine[] {
+export function columnNotes(view: LiqView, groupOnButton: boolean, absent = false, narrow: string | null = null, stale: string | null = null): HeadLine[] {
   return [...(stale ? [{ text: stale, role: 'warn' as const }] : []), ...(narrow ? [{ text: narrow, role: 'note' as const }] : []), ...(view.group !== 'all' && !groupOnButton ? [{ text: groupTitle(view.group), role: 'name' as const }] : []),
-    ...(takesShown ? [{ text: takesLeftOut(takesSame), role: 'note' as const }] : []), ...(absent ? [{ text: ordersAbsent(view.group), role: 'warn' as const }] : [])];
+    ...(absent ? [{ text: ordersAbsent(view.group), role: 'warn' as const }] : [])];
 }
 /**
  * The lines a split column's heading adds after its figures and the words across: whose levels both columns are (liquidations beside stops
- * of the +PnL traders) or what both add up (everyone beside the +PnL traders), each a name; that the take profits are not in the curve (a
- * note); that a group's orders are not on the server (a warning).
+ * of the +PnL traders) or what both add up (everyone beside the +PnL traders), each a name; that a group's orders are not on the server (a
+ * warning). How the take profits are drawn is the settings button's tip's (`splitTip`).
  */
-export function splitNotes(pair: LiqPair, takesShown: boolean, absent: boolean | readonly LiqGroup[], stale: string | null = null, gap = ''): HeadLine[] {
+export function splitNotes(pair: LiqPair, absent: boolean | readonly LiqGroup[], stale: string | null = null, gap = ''): HeadLine[] {
   // The groups whose orders are missing: each named (a list), or the one the split's orders come from (true).
   const missing = absent === true ? [pair.split === 'kinds' ? pair.left.group : pair.right.group] : absent === false ? [] : absent;
   return [...(stale ? [{ text: stale, role: 'warn' as const }] : []), ...(gap ? [{ text: gap, role: 'warn' as const }] : []),
     ...(pair.split === 'kinds' && pair.left.group !== 'all' ? [{ text: groupTitle(pair.left.group), role: 'name' as const }] : []),
     ...(traderSplit(pair.split) ? [{ text: kindTitle(curveOf(pair.left)), role: 'name' as const }] : []),
-    ...(takesShown ? [{ text: takesLeftOut(), role: 'note' as const }] : []), ...missing.map(group => ({ text: ordersAbsent(group), role: 'warn' as const }))];
+    ...missing.map(group => ({ text: ordersAbsent(group), role: 'warn' as const }))];
 }
 /**
  * Where the columns of a split of traders stand on different snapshots: everyone's file a snapshot ahead of the +PnL and −PnL traders' pair
@@ -400,12 +400,12 @@ export function pairSummary(p: LiqPair): string {
 export function pairDescription(p: LiqPair, takes = true): string {
   const tps = takes && takesBeside(p.left);
   if (pairApart(p)) return [t('Traders: {who}.', { who: splitChoiceName(p.split) }), t('Each group: liquidations beside stops.'),
-    ...(tps ? [ownTakes(p) ? t('Take-profit bars shown.') : t('Take-profit bars shown on the left.')] : [])].join(' ');
-  if (p.cols.length > 2) return [t('Traders: {who}.', { who: splitChoiceName(p.split) }), t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) }), ...(tps ? [t('Take-profit bars shown.')] : [])].join(' ');
+    ...(tps ? [ownTakes(p) ? t('Take profits shown.') : t('Take profits shown on the left.')] : [])].join(' ');
+  if (p.cols.length > 2) return [t('Traders: {who}.', { who: splitChoiceName(p.split) }), t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) }), ...(tps ? [t('Take profits shown.')] : [])].join(' ');
   const left = p.split === 'kinds' ? kindTitle('liq') : groupTitle(p.left.group), right = p.split === 'kinds' ? kindTitle('stops') : groupTitle(p.right.group);
   return [t('Left column: {what}.', { what: left }), t('Right column: {what}.', { what: right }),
     ...(traderSplit(p.split) ? [t('Curve: {what}.', { what: kindTitle(curveOf(p.left)) })] : []),
-    ...(tps ? [ownTakes(p) ? t('Take-profit bars shown.') : t('Take-profit bars shown on the left.')] : []),
+    ...(tps ? [ownTakes(p) ? t('Take profits shown.') : t('Take profits shown on the left.')] : []),
     ...(p.split === 'kinds' ? [t('Traders: {who}.', { who: groupName(p.left.group) })] : [])].join(' ');
 }
 /**
@@ -417,6 +417,8 @@ export function splitTip(p: LiqPair, coins: boolean, shared: boolean, takesSame 
   return [pairDescription(p, false), ...(shared ? [oneScaleWords(pairColumns(p).length, coins)] : []), ...(takesBeside(p.left) ? [takesLeftOut(takesSame)] : []),
     t('Press to choose what the levels show.')].join('\n');
 }
+/** The tip of the button over one column: what the column draws (`said`), how the take profits are drawn where they show beside it, and what a press does. */
+export const columnTip = (view: LiqView, said: string, takesSame = false): string => [said, ...(takesBeside(view) ? [takesLeftOut(takesSame)] : []), t('Press to choose what the levels show.')].join(' ');
 /**
  * Said in the column's heading (or on the Liq tab) when a split has no room for its two columns: that, and what is drawn instead
  * ("Too narrow to split: Liq + stops"). Liquidations beside stops fall back to the two added up, as with no split; everyone beside the

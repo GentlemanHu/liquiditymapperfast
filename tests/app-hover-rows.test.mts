@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Held, ROW_HOLD_MS, booksReaching, depthBand, depthBandLines, depthBandVerdict, depthHereLine, depthRow, depthRowLines, liqBandVerdict, liqCardLines, liqCardRow, seamCardLines, seamSpan, wholeShares } from '../src/app/hover-rows.ts';
+import { Held, ROW_HOLD_MS, booksReaching, depthBand, depthBandLines, depthBandVerdict, depthHereLine, depthRow, depthToHere, depthRowLines, liqBandVerdict, liqCardLines, liqCardRow, seamCardLines, seamSpan, wholeShares } from '../src/app/hover-rows.ts';
 import { ratioWords } from '../src/app/mirror.ts';
 import { binsBetween, liqStanding, standingBins, type LiqLevels } from '../src/app/liq-levels.ts';
 import type { Grouped } from '../src/app/panes/levels-data.ts';
@@ -183,6 +183,7 @@ test('a reading is kept for a second on the same row, and read again at once for
 test('the right half of a split liquidation column has its box against its own edge, over the left half; the left half\'s stays at the map\'s edge', () => {
   const pw = 487, ph = 876, x1 = pw + 100;
   assert.deepEqual(liqSubBoxFrame(0, pw, pw, ph, 97, 72), { x: pw, bounds: { x0: 0, y0: 0, x1: pw, y1: ph } });
+  assert.equal(liqSubBoxFrame(0, pw, pw, ph, 97, 72, 38).bounds.y0, 38, 'over the map, under its corner tools'); assert.equal(liqSubBoxFrame(0, pw, pw, 100, 97, 72, 38).bounds.y0, 0, 'where it fits there');
   assert.deepEqual(liqSubBoxFrame(1, x1, pw, ph, 97, 72), { x: x1, bounds: { x0: 0, y0: 97, x1, y1: ph } }, 'below the heading where it fits');
   assert.equal(liqSubBoxFrame(1, x1, pw, 160, 97, 72).bounds.y0, 0, 'a map too short for that: from the top');
 });
@@ -230,7 +231,7 @@ test('the map draws these boxes: the profile from its row and band, the band fro
   assert.match(body('#paintLiqColumnMirror'), /binsBetween\(set\.levels, side, row\.kLo, row\.kHi, levels\)/);
   // In coins the same bins over their own prices (app/units.ts): the levels the card counts are the set's, or their coin twin.
   assert.match(body('#paintLiqColumnMirror'), /levels = set\.levels && coins \? levelsInCoins\(set\.levels\) : set\.levels/);
-  assert.match(body('#paintLiqSplit'), /mirrorFrame\(ctx, box\.lines, h => liqSubBoxFrame\(at, atSub\.x0, pw, ph, this\.#liqHeadH, h\)\)/, 'measured as drawn, wrapped to its frame');
+  assert.match(body('#paintLiqSplit'), /mirrorFrame\(ctx, box\.lines, h => liqSubBoxFrame\(at, atSub\.x0, pw, ph, this\.#liqHeadH, h, this\.#toolsFoot\(\)\)\)/, 'measured as drawn, wrapped to its frame');
   // The sub-column under the pointer, of two or three (Everyone | +PnL | −PnL): its box keeps left of it, as the right half's does.
   assert.match(body('#paintLiqSplit'), /at = hv\?\.x !== undefined \? subIndexAt\(hv\.x, x0, W, n\) : 0, ms = stands\[at\] \?\? null, mset = sets\[at\] \?\? null, atSub = subs\[at\]!;/);
   // The book's band reaches the verdict the right way round: the bids below the price, the asks above it (`depthBand`'s below and above).
@@ -314,4 +315,26 @@ test('the band reaches the verdict the right way round: more bids than asks says
   const reach = { bid: 1, ask: 1, of: 1 };
   assert.equal(depthBandLines({ bid: b.below, ask: b.above, pct: '1%', reach, totals: false, clipped: false })[0]!.text, 'Within ≈±1%: bids 2.00× the asks');
   assert.equal(depthBandLines({ bid: b.below, ask: b.above, pct: '1%', reach, totals: false, clipped: false })[0]!.color, 'below');
+});
+
+test('with Mirror off the book column says what rests from the price to the pointer, in its side\'s colour (it stood over the column as CUM MAX until 2026-12-13)', () => {
+  assert.deepEqual(text(depthToHere(517_000_000, 'bid', false)), ['From the price to here  $517M']);
+  assert.equal(depthToHere(517_000_000, 'bid', false)[0]!.runs!.at(-1)!.color, 'below'); assert.equal(depthToHere(1, 'ask', false)[0]!.runs!.at(-1)!.color, 'above');
+  assert.deepEqual(text(depthToHere(1_000_000, 'ask', true)).slice(1), ['part of the range is outside the data'], 'the price lies outside what one grouping holds');
+  const src = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8').replace(/\r\n/g, '\n');
+  assert.match(src, /if \(b && !state\.show\.mirror\) lines\.push\(\.\.\.depthToHere\(/);
+});
+
+test('the Mirror\'s band goes under the columns\' headings, and a total the heading would cover is said in the box', () => {
+  const src = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8').replace(/\r\n/g, '\n');
+  for (const name of ['#paintProfileMirror(ctx, state, shown', '#paintLiqColumnMirror(ctx, state, s, price', '#paintLiqColumnMirror(ctx, state, ms, price']) {
+    const at = src.indexOf(`this.${name}`), band = src.indexOf('ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.panel; ctx.fillRect(x0 + 1, 0, W - 1, this.#liqHeadH)', at), profile = src.indexOf('headBand(look, 0)); ctx.globalAlpha = 1;', at);
+    assert.ok(at > 0 && (name.startsWith('#paintProfile') ? profile > at : band > at && band - at < 1_500), `${name} is drawn before its heading`);
+  }
+  assert.equal(src.match(/totals: !wide \|\| top < head \|\| bottom > ph/g)?.length, 1);
+  // The liquidation column also says what stands beyond the view, a line at either end: a pill there would cover it, so the box says the totals.
+  assert.match(src, /const room = \(y: number\): boolean => wide && y >= y0 && y <= y1;/); assert.match(src, /totals: !room\(top\) \|\| !room\(bottom\)/);
+  assert.match(src, /y0 = \(wide \? this\.#liqHeadH : 0\) \+ \(this\.#beyondSaid\.above \? 17 : 0\), y1 = ph - \(this\.#beyondSaid\.below \? 18 : 0\);/);
+  // Every column's heading is painted over the band, a compact map's two lines too.
+  assert.ok(src.indexOf('this.#paintProfileMirror(ctx, state, shown') < src.indexOf('if (!strip && COMPACT) {'));
 });

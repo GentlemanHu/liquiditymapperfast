@@ -51,7 +51,7 @@ test('its words: named from the group names, a name over each column, what all t
   const pair = splitPair(cohorts({ takes: true }), true)!;
   assert.equal(splitName('cohorts'), 'Everyone | +PnL | −PnL'); assert.equal(splitChoiceName('cohorts'), 'Everyone | +PnL | −PnL');
   assert.equal(pairSummary(pair), 'Everyone | +PnL | −PnL · Curve: Liq + stops · TP curve');
-  assert.equal(pairDescription(pair), 'Traders: Everyone | +PnL | −PnL. Curve: Liquidation and stop levels. Take-profit bars shown.');
+  assert.equal(pairDescription(pair), 'Traders: Everyone | +PnL | −PnL. Curve: Liquidation and stop levels. Take profits shown.');
   // The titles over the columns on the map's tools' row (2026-12-03), read from each column's view: whose where they differ by traders, what
   // where they differ by kind, both where both differ; a kind's short name where the full one has no room.
   assert.deepEqual(columnTitles(pairColumns(pair)), ['Everyone', '+PnL', '−PnL']);
@@ -95,10 +95,10 @@ test('its scales and heading: one shared scale over the three (each heading its 
   // Each its own: the take profits never count for LEVEL MAX (a dashed curve on a scale of their own since 2026-11-30, TP MAX).
   assert.deepEqual(ownScalesOf([sc(10, 50), null, sc(5, 20)]), [sc(10, 50), null, sc(5, 20)]);
   const measure = (text: string): number => text.length * 5;
-  const heads = splitHeadsOf(measure, { maxima: [['LEVEL MAX $1M', 'CUM MAX $2M'], null, ['LEVEL MAX $3M', 'CUM MAX $4M']], across: 'All three columns on one dollar scale', subRoom: 89, wholeRoom: 289 });
-  assert.deepEqual(heads.subs.map(h => h.scale.length), [2, 0, 2]); assert.equal(heads.across.length, 1); assert.equal(heads.rows, 3);
+  const heads = splitHeadsOf(measure, { lines: [['LEVEL MAX $1M', 'CUM MAX $2M'], null, ['LEVEL MAX $3M', 'CUM MAX $4M']], across: 'All three columns on one dollar scale', subRoom: 89, wholeRoom: 289 });
+  assert.deepEqual(heads.subs.map(h => h.own.length), [2, 0, 2]); assert.equal(heads.across.length, 1); assert.equal(heads.rows, 3);
   // The map's column says nothing across since 2026-12-03 (the settings button's tip says it): the figures alone.
-  const bare = splitHeadsOf(measure, { maxima: [['LEVEL MAX $1M', 'CUM MAX $2M'], null, ['LEVEL MAX $3M', 'CUM MAX $4M']], across: null, subRoom: 89, wholeRoom: 289 });
+  const bare = splitHeadsOf(measure, { lines: [['LEVEL MAX $1M', 'CUM MAX $2M'], null, ['LEVEL MAX $3M', 'CUM MAX $4M']], across: null, subRoom: 89, wholeRoom: 289 });
   assert.equal(bare.across.length, 0); assert.equal(bare.rows, 2);
 });
 

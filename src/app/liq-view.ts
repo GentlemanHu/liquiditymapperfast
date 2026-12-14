@@ -203,9 +203,9 @@ export function viewParts(v: LiqView): string[] {
 export function levelsSummary(v: LiqView): string {
   return [t('Curve: {what}', { what: kindName(curveOf(v)) }), ...(takesBeside(v) ? [t('TP curve')] : []), ...(v.group !== 'all' ? [groupName(v.group)] : [])].join(' · ');
 }
-/** Everything a view draws, in words, for a tip and an accessible description ("Curve: Liquidation and stop levels. Take-profit bars shown. Traders: Everyone."). */
+/** Everything a view draws, in words, for a tip and an accessible description ("Curve: Liquidation and stop levels. Take profits shown. Traders: Everyone."). */
 export function levelsDescription(v: LiqView): string {
-  return [t('Curve: {what}.', { what: kindTitle(curveOf(v)) }), ...(takesBeside(v) ? [t('Take-profit bars shown.')] : []), t('Traders: {who}.', { who: groupName(v.group) })].join(' ');
+  return [t('Curve: {what}.', { what: kindTitle(curveOf(v)) }), ...(takesBeside(v) ? [t('Take profits shown.')] : []), t('Traders: {who}.', { who: groupName(v.group) })].join(' ');
 }
 
 let plusOnHeld: boolean | null = null, entHeld: { ent: number; until: number; at: number } | null = null;

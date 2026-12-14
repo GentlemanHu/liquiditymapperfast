@@ -13,7 +13,7 @@ import { wrapText } from './text-fit.ts';
 
 /**
  * A sub-column's width on the map, and the split column's (two of them, the divider inside). The column is 128 px unsplit; two readable
- * sub-columns need about 90 px each, and at 100 a sub-column holds "LEVEL MAX $123.4M" on one line in English.
+ * sub-columns need about 90 px each, and at 100 a sub-column holds "Max bar 123.4 BTC" on one line in English.
  */
 export const SPLIT_SUB_W = 100;
 export const SPLIT_COLUMN_W = 2 * SPLIT_SUB_W;
@@ -440,9 +440,9 @@ export function liqColumnWidth(o: { shown: boolean; compact: boolean; strip: num
 
 /**
  * Each sub-column's own largest row and the most its curve reaches (`left`, `right`: its profile's; null for a sub-column with nothing to
- * draw), what its heading prints. The take profits never count for it: they are a dashed curve on a scale of their own since 2026-11-30 (TP
- * MAX), where as bars beside the levels their largest row could set LEVEL MAX.
- * On a shared scale (`splitScales`) the bars are measured against the larger of the two, but each heading still says its own, so a thin
+ * draw); the first is said under it (Max bar). The take profits never count for it: they are a dashed curve on a scale of their own since
+ * 2026-11-30, where as bars beside the levels their largest row could set the longest bar.
+ * On a shared scale (`splitScales`) the bars are measured against the larger of the two, but each column still says its own, so a thin
  * column reads as small beside the other, not as a column measured against itself (owner, 2026-11-21: under one LEVEL MAX and CUM MAX
  * printed below "Liquidations", the stops' thin bars looked scaled to the liquidations' figures).
  */
@@ -454,32 +454,32 @@ export function ownScalesOf(profs: readonly (SubScale | null)[]): (SubScale | nu
   return profs.map(p => p ? { maxLevel: p.maxLevel, maxCum: p.maxCum } : null);
 }
 
-/** One sub-column's heading as `splitHeads` lays it out: its own maxima, each a line or two (its name is on the column's button, over it). */
-export interface SubHead { scale: string[] }
+/** One sub-column's heading as `splitHeads` lays it out: its own lines, each a line or two (its name stands on the tools' row, over it). */
+export interface SubHead { own: string[] }
 /**
- * The heading of a split column, as lines fitted to the room by `measure`, under the button that names each sub-column over its own
- * (map-top.ts, 2026-11-21: the caption rows that stood here before are gone): each sub-column's own LEVEL MAX and CUM MAX (`maxima`, null
- * for one with nothing to draw, which says why instead), in its own `subRoom`; then, across the column
+ * The heading of a split column, as lines fitted to the room by `measure`, under the names over each sub-column (map-top.ts): each
+ * sub-column's own lines (`lines`, null for one with nothing to draw, which says why instead; since 2026-12-13 the take profits weighed
+ * against its levels alone, its LEVEL MAX, CUM MAX and TP MAX before), in its own `subRoom`; then, across the column
  * (`wholeRoom`), words only (`across`): where the two share one scale (liquidations beside stops), that they do. No figure goes across: a line
  * at the column's left edge reads as the left sub-column's. A line that does not fit wraps under itself (at most two lines), never cut short:
  * every figure is printed whole. `rows` is how many lines the heading takes.
  */
-export function splitHeads(measure: (text: string) => number, o: { maxima: readonly [readonly [string, string] | null, readonly [string, string] | null]; across: string | null; subRoom: number; wholeRoom: number }):
+export function splitHeads(measure: (text: string) => number, o: { lines: readonly [readonly string[] | null, readonly string[] | null]; across: string | null; subRoom: number; wholeRoom: number }):
   { subs: [SubHead, SubHead]; across: string[]; rows: number } {
   const wrap = (text: string, room: number): string[] => wrapText(measure, text, room, 2);
-  const per = (i: 0 | 1): SubHead => ({ scale: (o.maxima[i] ?? []).flatMap(line => wrap(line, o.subRoom)) });
+  const per = (i: 0 | 1): SubHead => ({ own: (o.lines[i] ?? []).flatMap(line => wrap(line, o.subRoom)) });
   const subs: [SubHead, SubHead] = [per(0), per(1)];
   const across = o.across ? wrap(o.across, o.wholeRoom) : [];
-  const tall = (sub: SubHead): number => sub.scale.length;
+  const tall = (sub: SubHead): number => sub.own.length;
   return { subs, across, rows: Math.max(tall(subs[0]), tall(subs[1])) + across.length };
 }
-/** The same for any number of sub-columns (`maxima[i]` each one's, null for one with nothing to draw). */
-export function splitHeadsOf(measure: (text: string) => number, o: { maxima: readonly (readonly string[] | null)[]; across: string | null; subRoom: number; wholeRoom: number }):
+/** The same for any number of sub-columns (`lines[i]` each one's, null for one with nothing to draw). */
+export function splitHeadsOf(measure: (text: string) => number, o: { lines: readonly (readonly string[] | null)[]; across: string | null; subRoom: number; wholeRoom: number }):
   { subs: SubHead[]; across: string[]; rows: number } {
   const wrap = (text: string, room: number): string[] => wrapText(measure, text, room, 2);
-  const subs = o.maxima.map(m => ({ scale: (m ?? []).flatMap(line => wrap(line, o.subRoom)) }));
+  const subs = o.lines.map(own => ({ own: (own ?? []).flatMap(line => wrap(line, o.subRoom)) }));
   const across = o.across ? wrap(o.across, o.wholeRoom) : [];
-  return { subs, across, rows: Math.max(0, ...subs.map(sub => sub.scale.length)) + across.length };
+  return { subs, across, rows: Math.max(0, ...subs.map(sub => sub.own.length)) + across.length };
 }
 
 /**
