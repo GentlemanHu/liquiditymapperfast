@@ -19,7 +19,6 @@ export function lifePath(life: Life, end: LifeEnd): LifePath {
   let at = life.first;
   const to = (t: number, p: number): void => { points.push({ t, p: at }); if (p !== at) { points.push({ t, p }); at = p; } };
   for (const s of life.steps) { if (s.t > until || s.entry === at) continue; to(s.t, s.entry); adds.push(points.length - 1); }
-  // An entry the steps do not end on (moved too little for a step of its own) is said in the box, not drawn.
   to(until, life.end ? life.end.price : end.price ?? at);
   return { points, adds, end: life.end ? 'closed' : end.now ? 'open' : 'known' };
 }
@@ -88,6 +87,7 @@ export function paintLifeRun(ctx: CanvasRenderingContext2D, at: Ringed, run: Lif
   for (const i of run.adds) {
     if (i >= reached) continue;
     const [x, y] = run.px[i]!, up = y <= (run.px[i - 1]?.[1] ?? y);
+    if (Math.hypot(x - at.x, y - at.y) < at.r + 6) continue; // added moments after it opened: inside the circle itself
     ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
     ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const w = ctx.measureText(added).width, wx = Math.min(pw - w / 2 - 4, Math.max(w / 2 + 4, x)), wy = y + (up ? -13 : 13);

@@ -57,7 +57,7 @@ import { CellSlot, cellKey, describeSources, type CellAnswer } from '../cell-sou
 import { anomalies, type Anomalies } from '../anomaly.ts';
 import { paintWatermark } from '../watermark.ts';
 import { FOOTPRINT_SETTLE_MS, FootprintData, FootprintLod, VENUE_LINES, candleBody, footprintLayout, footprintWant, paintFootprint, readBar, type FootprintLoad, rowCellAt, rowCellLines, statsMargin, visibilityFactor, type Bar as FootprintBar, type LodFrame, type RowCell } from './footprint.ts';
-import { layoutInfo, measureInfoBox, paintInfoBox, type InfoColor, type InfoLine, type InfoRect } from '../infobox.ts';
+import { besideRing, layoutInfo, measureInfoBox, paintInfoBox, type InfoColor, type InfoLine, type InfoRect } from '../infobox.ts';
 import { TrapData, trapStatusText, trapText, type Trap } from '../traps.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type PinchInfo, type Pt } from '../touch.ts';
 import { PRICE_SPAN_SHARE, TIME_SPAN_MS, fitPrices, focusWindow, followPrice, holdPixel, limitFactor, liveEdgeShown, priceAtEdge, priceHeldAfter, priceRef, regionAt, wheelZoom, zoomedView } from './heat-zoom.ts';
@@ -565,7 +565,7 @@ export class HeatPane {
   /** Whether the dots are drawn now (`Positions.drawn`, set with them): the candles are then hollow, as under the trade dust (Karl, 2026-12-10). */
   positionsDrawn: (() => boolean) | null = null;
   /** What is known of the trade whose bubble is under the pointer: its box and the line of the position it opened or closed; 'soon': its label is on its way; null: nothing (`Positions.bubble`). */
-  bubbleTold: ((print: Print, x: number, y: number, r: number, pw: number, ph: number) => { lines: InfoLine[]; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | 'soon' | null) | null = null;
+  bubbleTold: ((print: Print, x: number, y: number, r: number, pw: number, ph: number) => { lines: InfoLine[]; moving: boolean; /** Its line runs on from the bubble: the box goes over it, or under. */ over?: boolean; paint(ctx: CanvasRenderingContext2D): void } | 'soon' | null) | null = null;
   /** The colour of the ring round a bubble whose order opened a position still open; null: none (`Positions.ringOf`). */
   bubbleRing: ((print: Print) => string | null) | null = null;
   /** Whether the last drawing of the dots lit those of a lane of Market orders: what is drawn over them steps back. */
@@ -5263,6 +5263,8 @@ export class HeatPane {
   }
 
   /** How far down what lies over the canvas at the plot's right end reaches: a column's card over the map starts under it (`cardsTop`). */
+  /** Under the corner tools' row, which lie over what is drawn: where a box that stands by a circle begins. */
+  #toolsClear(): number { return this.#toolsLive ? firstLine(document.documentElement.dataset.frame) : 0; }
   #toolsFoot(): number { return cardsTop(this.#toolsLive ? firstLine(document.documentElement.dataset.frame) : 0, this.#legendBox, this.plotW, this.plotH); }
   /** How far down the book column's heading reaches: none on a compact map's strip, two lines on its full column, the name's row elsewhere. */
   #profileHeadH(strip: boolean): number { return strip ? 0 : COMPACT ? 28 : headBand(document.documentElement.dataset.frame, 0); }
@@ -6118,13 +6120,15 @@ export class HeatPane {
         { label: t('Time'), text: `${clock(print.t, true)}:${String(new Date(print.t).getSeconds()).padStart(2, '0')}` },
         ...(told === 'soon' ? [{ label: t('Trader'), text: t('in a few seconds…'), color: 'muted' as const }] : []),
       ];
-      // Beside a mouse pointer the box stands clear of the bubble; above a finger, so the hand does not cover it.
-      paintInfoBox(ctx, lines, x, touch ? y - hit.r - 8 : y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { edge: buy ? p.candleUp : p.candleDown, gap: hit.r + 10, placement: touch ? 'up' : 'center' });
+      // Beside a mouse pointer the box stands clear of the bubble; above a finger, so the hand does not cover it; of one whose position's line runs on from it, clear of that too.
+      const bounds = { x0: 0, y0: known ? this.#toolsClear() : 0, x1: pw, y1: ph };
+      const at = known?.over === undefined ? null : besideRing({ x: v.xOf(print.t, pw), y: v.yOf(print.price, ph), r: hit.r + 6, over: touch || known.over }, measureInfoBox(ctx, lines), bounds);
+      paintInfoBox(ctx, lines, x, touch ? y - hit.r - 8 : y, bounds, p, { edge: buy ? p.candleUp : p.candleDown, gap: hit.r + 10, placement: touch ? 'up' : 'center', ...(at ? { at } : {}) });
     } else if (dotted) { // a position's dot: its own box and line
       dotted.paint(ctx);
-      // Over or under the dot, on the side its line does not go (a finger's always over).
-      const over = touch || dotted.over;
-      paintInfoBox(ctx, dotted.lines, x, dotted.y + (over ? -dotted.r : dotted.r), { x0: 0, y0: 0, x1: pw, y1: ph }, p, { edge: dotted.edge, gap: 4, placement: over ? 'up' : 'down' });
+      // Over or under the dot, on the side its line does not go (a finger's always over), clear of the map's buttons.
+      const bounds = { x0: 0, y0: this.#toolsClear(), x1: pw, y1: ph };
+      paintInfoBox(ctx, dotted.lines, x, dotted.y, bounds, p, { edge: dotted.edge, at: besideRing({ x, y: dotted.y, r: dotted.r, over: touch || dotted.over }, measureInfoBox(ctx, dotted.lines), bounds) });
       if (dotted.moving) requestAnimationFrame(() => this.invalidateHover());
     } else if (ownY && here && state.tpo.on && (tpoHit = this.#tpo.hit(x, y, v, ph))) { // a block of the TPO: its half hour, its row and what they say
       this.#tpo.paintHit(ctx, tpoHit, v, pw, ph, p);

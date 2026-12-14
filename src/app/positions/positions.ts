@@ -37,7 +37,7 @@ export interface PositionsEnv {
   price?: () => number;
 }
 /** What is under the pointer, as its box and what it draws on the pointer's layer; `moving`: its line is still running. */
-export interface Pointed { lines: InfoLine[]; moving: boolean; paint(ctx: CanvasRenderingContext2D): void }
+export interface Pointed { lines: InfoLine[]; moving: boolean; /** The line runs on from what is pointed at: its box goes over it (or under). */ over?: boolean; paint(ctx: CanvasRenderingContext2D): void }
 /**
  * The circles drawn, by set; `followed`: whether any is of a position followed until it closes. Of the positions read from the trades, by their id: `ids` them all, `taken` those
  * whose circle is the check's, `confirmed` those a check has found too.
@@ -446,7 +446,7 @@ export class Positions {
     const own = order.did === 'opened' || order.did === 'turned', life = liveLife(position, this.live.at), ink = position.long ? p.bid : p.ask;
     const ring = own ? { x, y, r: r + RING_PX, ink } : { x: (position.t - view.t0) / (view.t1 - view.t0) * pw, y: (view.p1 - position.price) / (view.p1 - view.p0) * ph, r: dotRadius(position.most * position.price), ink };
     const { run } = this.#follow(life, ring, view, pw, ph);
-    return { lines, ...this.#running(ring, run, this.#orderRun.on(`${order.t}|${order.side}|${order.usd}`, performance.now()), pw, ph) };
+    return { lines, ...(own && run.px.length > 1 ? { over: run.px[run.px.length - 1]![1] >= y } : {}), ...this.#running(ring, run, this.#orderRun.on(`${order.t}|${order.side}|${order.usd}`, performance.now()), pw, ph) };
   }
   /** The colour a trade's bubble is ringed in: one that opened a position still open, of the group whose circles are drawn and not smaller than the smallest shown; else null. */
   ringOf(print: Print): string | null {

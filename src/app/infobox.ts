@@ -139,6 +139,18 @@ export function measureInfoBox(ctx: CanvasRenderingContext2D, lines: readonly In
 }
 
 /** Draw `lines` in a box beside (x, y), kept inside `bounds`. */
+/**
+ * Where the box of something round at (`x`, `y`) of radius `r` goes whose line runs off to its right: over it or under it (`over`), on the side the line does not go; where
+ * there is no room for it there, to its left, which the line never crosses; else on the other side. Pure (tests/app-positions-lives.test.mts).
+ */
+export function besideRing(at: { x: number; y: number; r: number; over: boolean }, { w, h }: { w: number; h: number }, bounds: { x0: number; y0: number; x1: number; y1: number }): { x: number; y: number } {
+  const x = at.x + 4 + w > bounds.x1 ? at.x - 4 - w : at.x + 4, top = (over: boolean): number => over ? at.y - at.r - 14 - h : at.y + at.r + 14, fits = (y: number): boolean => y >= bounds.y0 + 2 && y + h <= bounds.y1 - 2;
+  const own = top(at.over), other = top(!at.over), left = at.x - at.r - 12 - w;
+  if (fits(own)) return { x, y: own };
+  if (left >= bounds.x0 + 2) return { x: left, y: Math.max(bounds.y0 + 2, Math.min(at.y - h / 2, bounds.y1 - h - 2)) };
+  return { x, y: fits(other) ? other : own };
+}
+
 export function paintInfoBox(ctx: CanvasRenderingContext2D, lines: readonly InfoLine[], x: number, y: number, bounds: { x0: number; y0: number; x1: number; y1: number }, p: Palette, options: InfoOptions = {}): InfoRect | null {
   if (!lines.length) return null;
   const pick = options.pick ?? ((c: InfoColor): string => c === 'above' ? p.ask : c === 'below' ? p.bid : c === 'buy' ? p.candleUp : c === 'sell' ? p.candleDown : c === 'muted' ? p.muted : p.text);

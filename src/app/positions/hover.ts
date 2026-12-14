@@ -13,24 +13,25 @@ import { groupLabel } from './group-words.ts';
 import { RUN_MS, RUN_WAIT_MS } from './life-path.ts';
 import { BAND_GROUPS, R_MAX, dotRadius, dotShown, lowerBound, type PlotMap, type PositionsGroup } from './model.ts';
 
-/** A large dot is drawn as a ring (layer.ts): a pointer this near its rim is on it, whatever lies there. */
+/** A large dot is drawn as a ring (layer.ts): a pointer this near its rim or its middle is on it, whatever lies there. */
 const RING_FROM = 9;
 const RIM_PX = 2.5;
+const MIDDLE_PX = 3;
 
 /** A dot, where it is drawn, and how many others of each side the pointer is on. */
 export interface DotHit { dots: PositionsDots; i: number; x: number; y: number; r: number; longs: number; shorts: number }
 
 /**
- * The dot a pointer at (`x`, `y`) of the plot is on, or null: a large one whose ring it is on, else the smallest of those that reach it (the small
+ * The dot a pointer at (`x`, `y`) of the plot is on, or null: a large one whose ring or middle it is on, else the smallest of those that reach it (the small
  * are drawn over the large), then the nearest. Read from each day's times by halves, so a pointer costs only the dots within a dot's reach of it across.
- * One still open comes before one closed since, which is drawn behind it. `span`: only those that stand within it, [from, to) (`live` in its place for those read from
+ * One still open comes before one closed since, which is drawn faint behind it, but for a large one's middle: among thousands it would never answer. `span`: only those that stand within it, [from, to) (`live` in its place for those read from
  * the trades), of its side where it names one; `counted`: only those its block counted, and of its size.
  */
 export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: PositionsGroup, x: number, y: number, slack = 1, span: { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; counted?: boolean; live?: { from: number; to: number } } | null = null): DotHit | null {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return null;
   const reach = R_MAX + slack, lo = span?.lo ?? 0, hi = span?.hi ?? Infinity;
-  let best: DotHit | null = null, bestD = 0, bestSize = 0, bestGone = 0, longs = 0, shorts = 0;
+  let best: DotHit | null = null, bestD = 0, bestSize = 0, bestRank = 0, longs = 0, shorts = 0;
   for (const d of sets) {
     const own = d.live && span?.live ? span.live : span, from = Math.max(m.t0 + (x - reach) / m.pw * spanT, own?.from ?? -Infinity), to = Math.min(m.t0 + (x + reach) / m.pw * spanT, own ? own.to - 1 : Infinity);
     if (!d.n || d.t[0]! > to || d.t[d.n - 1]! < from) continue;
@@ -40,9 +41,10 @@ export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: Positio
       const dx = (d.t[i]! - m.t0) / spanT * m.pw - x, dy = (1 - (placeOf(d, i) - m.p0) / spanP) * m.ph - y, r = dotRadius(d.usd[i]!), dist = dx * dx + dy * dy;
       if (dist > (r + slack) * (r + slack)) continue;
       if (d.side[i]! > 0) longs++; else shorts++;
-      // A pixel of radius is one size on screen: within it the nearest is the one pointed at. A ring pointed at comes before any.
-      const size = r >= RING_FROM && Math.abs(Math.sqrt(dist) - r) <= RIM_PX ? 0 : Math.floor(r), gone = d.gone?.[i] ?? 0;
-      if (!best || gone < bestGone || (gone === bestGone && (size < bestSize || (size === bestSize && dist < bestD)))) { best = { dots: d, i, x: x + dx, y: y + dy, r, longs: 0, shorts: 0 }; bestD = dist; bestSize = size; bestGone = gone; }
+      // A pixel of radius is one size on screen: within it the nearest is the one pointed at. A large one pointed at by its ring or its middle comes before any.
+      const away = Math.sqrt(dist), middle = r >= RING_FROM && away <= MIDDLE_PX, size = middle || (r >= RING_FROM && Math.abs(away - r) <= RIM_PX) ? 0 : Math.floor(r);
+      const rank = d.gone?.[i] ? middle ? 1 : 3 : size === 0 ? 0 : 2;
+      if (!best || rank < bestRank || (rank === bestRank && (size < bestSize || (size === bestSize && dist < bestD)))) { best = { dots: d, i, x: x + dx, y: y + dy, r, longs: 0, shorts: 0 }; bestD = dist; bestSize = size; bestRank = rank; }
     }
   }
   if (!best) return null;
