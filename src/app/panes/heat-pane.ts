@@ -6122,13 +6122,13 @@ export class HeatPane {
       ];
       // Beside a mouse pointer the box stands clear of the bubble; above a finger, so the hand does not cover it; of one whose position's line runs on from it, clear of that too.
       const bounds = { x0: 0, y0: known ? this.#toolsClear() : 0, x1: pw, y1: ph };
-      const at = known?.line ? besideRing({ x: v.xOf(print.t, pw), y: v.yOf(print.price, ph), r: hit.r + 6, over: touch || known.over === true }, measureInfoBox(ctx, lines), bounds, known.line) : null;
+      const at = known?.line ? besideRing({ x: v.xOf(print.t, pw), y: v.yOf(print.price, ph), r: hit.r + 6, over: touch || known.over === true }, measureInfoBox(ctx, lines), bounds, known.line, this.#legendBox) : null;
       paintInfoBox(ctx, lines, x, touch ? y - hit.r - 8 : y, bounds, p, { edge: buy ? p.candleUp : p.candleDown, gap: hit.r + 10, placement: touch ? 'up' : 'center', ...(at ? { at } : {}) });
     } else if (dotted) { // a position's dot: its own box and line
       dotted.paint(ctx);
       // Over or under the dot (over first for a finger), clear of its line and of the map's buttons.
       const bounds = { x0: 0, y0: this.#toolsClear(), x1: pw, y1: ph };
-      paintInfoBox(ctx, dotted.lines, x, dotted.y, bounds, p, { edge: dotted.edge, at: besideRing({ x: dotted.x, y: dotted.y, r: dotted.r, over: touch || dotted.over }, measureInfoBox(ctx, dotted.lines), bounds, dotted.line) });
+      paintInfoBox(ctx, dotted.lines, x, dotted.y, bounds, p, { edge: dotted.edge, at: besideRing({ x: dotted.x, y: dotted.y, r: dotted.r, over: touch || dotted.over }, measureInfoBox(ctx, dotted.lines), bounds, dotted.line, this.#legendBox) });
       if (dotted.moving) requestAnimationFrame(() => this.invalidateHover());
     } else if (ownY && here && state.tpo.on && (tpoHit = this.#tpo.hit(x, y, v, ph))) { // a block of the TPO: its half hour, its row and what they say
       this.#tpo.paintHit(ctx, tpoHit, v, pw, ph, p);

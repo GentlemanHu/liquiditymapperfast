@@ -255,6 +255,10 @@ test('the box of a circle whose line runs on from it goes where it covers neithe
   assert.ok(beside.y >= bounds.y0 && clear(beside, high), 'no room over it: clear of the line all the same');
   const right = besideRing({ x: 900, y: 300, r: 10, over: true }, box, bounds, [[900, 300], [980, 300]]);
   assert.ok(right.x + box.w <= bounds.x1, 'kept in the plot');
+  // Right under the legend, its line down through where the box would stand under it: past the line's far end, off the legend's keys.
+  const short: [number, number][] = [[240, 260], [375, 260], [375, 400]], legend = { right: 700, bottom: 180 }, past = besideRing({ x: 240, y: 260, r: 10, over: true }, box, bounds, short, legend);
+  assert.ok(past.y >= legend.bottom && clear(past, short), 'off the legend and off the line');
+  assert.deepEqual(besideRing({ x: 400, y: 300, r: 10, over: true }, box, bounds, down, { right: 300, bottom: 180 }), { x: 404, y: 156 }, 'a legend that ends before the box changes nothing');
 });
 
 test('a closed position against its trader says so in words alone, and one that closed where it stood says no side', () => {

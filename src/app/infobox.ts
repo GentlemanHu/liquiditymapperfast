@@ -138,7 +138,6 @@ export function measureInfoBox(ctx: CanvasRenderingContext2D, lines: readonly In
   return { w: width, h: height };
 }
 
-/** Draw `lines` in a box beside (x, y), kept inside `bounds`. */
 /** How much of a line lies in a box, in px, what is written by its steps counted: the box `roomy` px taller each way. */
 function covered(line: readonly (readonly [number, number])[], x: number, y: number, w: number, h: number, roomy: number): number {
   const x0 = x - 6, x1 = x + w + 6, y0 = y - roomy, y1 = y + h + roomy;
@@ -156,22 +155,24 @@ function covered(line: readonly (readonly [number, number])[], x: number, y: num
 }
 /**
  * Where the box of something round at (`x`, `y`) of radius `r` goes that has a `line` running on from it: over it (`over` first), under it or to its left,
- * a little further off where that clears the line, wherever it covers least of the two. Pure (tests/app-positions-lives.test.mts).
+ * a little further off or past the line's far end where that clears the line, wherever it covers least of the two. `legend` is the corner of the map's
+ * legend, whose keys are drawn over every box: it is left clear where there is a place that does. Pure (tests/app-positions-lives.test.mts).
  */
-export function besideRing(at: { x: number; y: number; r: number; over: boolean }, { w, h }: { w: number; h: number }, bounds: { x0: number; y0: number; x1: number; y1: number }, line: readonly (readonly [number, number])[]): { x: number; y: number } {
+export function besideRing(at: { x: number; y: number; r: number; over: boolean }, { w, h }: { w: number; h: number }, bounds: { x0: number; y0: number; x1: number; y1: number }, line: readonly (readonly [number, number])[], legend: { right: number; bottom: number } = { right: 0, bottom: 0 }): { x: number; y: number } {
   const beside = at.x + 4 + w > bounds.x1 ? at.x - 4 - w : at.x + 4, up = (gap: number): number => at.y - at.r - gap - h, down = (gap: number): number => at.y + at.r + gap;
-  const [own, other] = at.over ? [up, down] : [down, up], left = at.x - at.r - 12 - w, back = at.x - 4 - w;
-  const places: [number, number][] = [[beside, own(14)], [beside, own(34)], [beside, other(14)], [beside, other(34)], [left, at.y - h / 2], [back, own(14)], [back, other(14)]];
+  const [own, other] = at.over ? [up, down] : [down, up], left = at.x - at.r - 12 - w, back = at.x - 4 - w, past = Math.max(at.x, ...line.map(([x]) => x)) + 14;
+  const places: [number, number][] = [[beside, own(14)], [beside, own(34)], [beside, other(14)], [beside, other(34)], [left, at.y - h / 2], [back, own(14)], [back, other(14)], [past, at.y - h / 2], [past, at.y - at.r]];
   const ring = [[at.x, at.y - at.r], [at.x, at.y + at.r]] as const;
   let best = { x: beside, y: own(14) }, least = Infinity;
   for (const [px, py] of places) {
     const x = Math.max(bounds.x0 + 2, Math.min(px, bounds.x1 - w - 2)), y = Math.max(bounds.y0 + 2, Math.min(py, bounds.y1 - h - 2));
-    const worse = covered(line, x, y, w, h, 18) + 100 * covered(ring, x, y, w, h, 0);
+    const worse = covered(line, x, y, w, h, 18) + 100 * covered(ring, x, y, w, h, 0) + (x < legend.right && y < legend.bottom ? 300 : 0);
     if (worse < least - 0.5) { least = worse; best = { x, y }; }
   }
   return best;
 }
 
+/** Draw `lines` in a box beside (x, y), kept inside `bounds`. */
 export function paintInfoBox(ctx: CanvasRenderingContext2D, lines: readonly InfoLine[], x: number, y: number, bounds: { x0: number; y0: number; x1: number; y1: number }, p: Palette, options: InfoOptions = {}): InfoRect | null {
   if (!lines.length) return null;
   const pick = options.pick ?? ((c: InfoColor): string => c === 'above' ? p.ask : c === 'below' ? p.bid : c === 'buy' ? p.candleUp : c === 'sell' ? p.candleDown : c === 'muted' ? p.muted : p.text);
