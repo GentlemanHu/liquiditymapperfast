@@ -81,11 +81,12 @@ export interface LifeStep { t: number; entry: number; coins: number }
 /**
  * One position as followed. `first`: the entry price it was first seen at, `entry` its average now; `coins0`, `coins` and `most`: what it began with, holds
  * (or held when it was last seen) and held at most. `end`: between which moments it closed, and the price then; null while it is open.
- * `exact`: read from the trades themselves (live-orders.ts), so its moments are the trades' and not two checks'. `asOf`: the moment it is known to.
+ * `exact`: read from the trades themselves (live-orders.ts), so its moments are the trades' and not two checks'. `asOf`: the moment it is known to;
+ * `stopped`: it was no longer followed from then on, so nothing later is known however soon after that is.
  */
 export interface Life {
   t: number; first: number; entry: number; side: 1 | -1; coins0: number; coins: number; most: number; steps: readonly LifeStep[];
-  end: { from: number; to: number; price: number } | null; exact: boolean; asOf: number;
+  end: { from: number; to: number; price: number } | null; exact: boolean; asOf: number; stopped?: true;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

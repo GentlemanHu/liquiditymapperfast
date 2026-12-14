@@ -38,7 +38,9 @@ export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: Positio
     for (let i = lowerBound(d.t, d.n, from); i < d.n && d.t[i]! <= to; i++) {
       if (!dotShown(d, i, group) || (span?.side !== undefined && d.side[i]! > 0 !== span.side > 0)) continue;
       if (span?.counted) { const usd = countedUsd(d, i); if (!(usd >= lo && usd < hi)) continue; }
-      const dx = (d.t[i]! - m.t0) / spanT * m.pw - x, dy = (1 - (placeOf(d, i) - m.p0) / spanP) * m.ph - y, r = dotRadius(d.usd[i]!), dist = dx * dx + dy * dy;
+      const dx = (d.t[i]! - m.t0) / spanT * m.pw - x, dy = (1 - (placeOf(d, i) - m.p0) / spanP) * m.ph - y;
+      if (dy > reach || dy < -reach) continue;
+      const r = dotRadius(d.usd[i]!), dist = dx * dx + dy * dy;
       if (dist > (r + slack) * (r + slack)) continue;
       if (d.side[i]! > 0) longs++; else shorts++;
       // A pixel of radius is one size on screen: within it the nearest is the one pointed at. A large one pointed at by its ring or its middle comes before any.

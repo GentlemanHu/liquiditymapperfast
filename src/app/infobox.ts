@@ -139,7 +139,7 @@ export function measureInfoBox(ctx: CanvasRenderingContext2D, lines: readonly In
 }
 
 /** How much of a line lies in a box, in px, what is written by its steps counted: the box `roomy` px taller each way. */
-function covered(line: readonly (readonly [number, number])[], x: number, y: number, w: number, h: number, roomy: number): number {
+export function covered(line: readonly (readonly [number, number])[], x: number, y: number, w: number, h: number, roomy: number): number {
   const x0 = x - 6, x1 = x + w + 6, y0 = y - roomy, y1 = y + h + roomy;
   let sum = 0;
   for (let i = 1; i < line.length; i++) {
@@ -160,9 +160,10 @@ function covered(line: readonly (readonly [number, number])[], x: number, y: num
  */
 export function besideRing(at: { x: number; y: number; r: number; over: boolean }, { w, h }: { w: number; h: number }, bounds: { x0: number; y0: number; x1: number; y1: number }, line: readonly (readonly [number, number])[], legend: { right: number; bottom: number } = { right: 0, bottom: 0 }): { x: number; y: number } {
   const beside = at.x + 4 + w > bounds.x1 ? at.x - 4 - w : at.x + 4, up = (gap: number): number => at.y - at.r - gap - h, down = (gap: number): number => at.y + at.r + gap;
-  const [own, other] = at.over ? [up, down] : [down, up], left = at.x - at.r - 12 - w, back = at.x - 4 - w, past = Math.max(at.x, ...line.map(([x]) => x)) + 14;
+  const [own, other] = at.over ? [up, down] : [down, up], left = at.x - at.r - 12 - w, back = at.x - 4 - w, past = Math.max(at.x + at.r, ...line.map(([x]) => x)) + 14;
   const places: [number, number][] = [[beside, own(14)], [beside, own(34)], [beside, other(14)], [beside, other(34)], [left, at.y - h / 2], [back, own(14)], [back, other(14)], [past, at.y - h / 2], [past, at.y - at.r]];
-  const ring = [[at.x, at.y - at.r], [at.x, at.y + at.r]] as const;
+  // What is pointed at, as the eight sides about it.
+  const ring = Array.from({ length: 9 }, (_, i) => [at.x + at.r * Math.cos(i * Math.PI / 4), at.y + at.r * Math.sin(i * Math.PI / 4)] as const);
   let best = { x: beside, y: own(14) }, least = Infinity;
   for (const [px, py] of places) {
     const x = Math.max(bounds.x0 + 2, Math.min(px, bounds.x1 - w - 2)), y = Math.max(bounds.y0 + 2, Math.min(py, bounds.y1 - h - 2));

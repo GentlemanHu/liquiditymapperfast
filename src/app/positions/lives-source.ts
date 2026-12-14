@@ -1,7 +1,8 @@
 /**
  * Reads the files of the positions followed until they close (lives.ts), beside the dots' (source.ts) and through the same link, with the same pass:
  * the days in view that the index lists (`PositionsIndex.lives`), the newest first, today's and what changed since the days' files were written every
- * five minutes. A day's file is written again at most once a day; one held is read again once the changes no longer go over it (`LifeSince.from`).
+ * five minutes. A day's file is written again at most once a day; one held is read again once the changes no longer go over it (`LifeSince.from`), and
+ * the one read while its day was under way once the day's own is listed. What changed is put over the days in turns, so no frame waits for all of them.
  * A service without them lists none, and nothing is asked: the dots are then drawn as their own files tell them.
  *
  * Under a local stand-in (`livesPreview`: a page and a server of this computer alone) the files come from there, with no pass.
@@ -64,7 +65,8 @@ export class LivesReads {
   }
 }
 
-interface Held { file: LifeDay | null; busy: boolean; retryAt: number; readAt: number; used: number }
+/** `sealed`: the file is the day's own, not the one of the day under way. */
+interface Held { file: LifeDay | null; sealed: boolean; busy: boolean; retryAt: number; readAt: number; used: number }
 
 export class LivesSource {
   readonly #days = new Map<string, Held>();
@@ -76,6 +78,8 @@ export class LivesSource {
   #indexAt = -Infinity;
   #version = 0;
   #wide = false;
+  /** The dots last drawn of each day: what a new file of changes is put over before it is shown. */
+  readonly #asked = new Map<string, PositionsDots>();
   readonly #lived = new WeakMap<PositionsDots, { file: LifeDay; since: LifeSince | null; day: LivedDay }>();
   readonly #listeners = new Set<() => void>();
   constructor(readonly reads: LivesReads) {}
@@ -88,12 +92,14 @@ export class LivesSource {
 
   /** `dots`' day as drawn and as counted, or null where its file is not held. */
   of(dots: PositionsDots): LivedDay | null {
-    const file = this.#wide ? null : this.#days.get(dots.day)?.file ?? null;
+    const held = this.#wide ? null : this.#days.get(dots.day), file = held?.file;
     if (!file) return null;
-    const known = this.#lived.get(dots);
-    if (known?.file === file && known.since === this.#since) return known.day;
-    const day = livedDay(dots, file, this.#since);
-    this.#lived.set(dots, { file, since: this.#since, day });
+    this.#asked.set(dots.day, dots);
+    // What changed since is told of the days before the one under way alone: that one's file says it all.
+    const known = this.#lived.get(dots), since = held.sealed ? this.#since : null;
+    if (known?.file === file && known.since === since) return known.day;
+    const day = livedDay(dots, file, since);
+    this.#lived.set(dots, { file, since, day });
     return day;
   }
 
@@ -115,8 +121,8 @@ export class LivesSource {
       if (busy >= AT_ONCE) break;
       const h = this.#days.get(day), today = day === listed.today && !lives.has(day);
       // Today's every five minutes; a past day's once, and again when what changed since is told from a later moment than its file's.
-      const due = !h || (!h.busy && now >= h.retryAt && (!h.file || (today ? now - h.readAt >= TODAY_EVERY_MS : h.file.asOf < (this.#since?.from ?? 0))));
-      if (due) { busy++; void this.#readDay(today ? urls.today : urls.day(day), pass, day, now); }
+      const due = !h || (!h.busy && now >= h.retryAt && (!h.file || (today ? now - h.readAt >= TODAY_EVERY_MS : !h.sealed || h.file.asOf < (this.#since?.from ?? 0))));
+      if (due) { busy++; void this.#readDay(today ? urls.today : urls.day(day), pass, day, now, !today); }
     }
   }
 
@@ -137,25 +143,36 @@ export class LivesSource {
   async #readSince(urls: LivesUrls, pass: string, now: number): Promise<void> {
     this.#sinceBusy = true; this.#sinceAt = now;
     const answer = await this.reads.read(urls.since, pass), since = answer?.status === 200 ? parseSince(answer.body) : null;
+    if (since && since.asOf !== this.#since?.asOf) await this.#over(since);
     this.#sinceBusy = false;
     if (!since) { this.#sinceAt = now + (answer?.status === 404 ? MISSING_WAIT_MS : FAILED_WAIT_MS) - TODAY_EVERY_MS; return; }
-    if (since.asOf === this.#since?.asOf) return;
+  }
+  /** What changed is put over the days drawn, a day a turn (some 6 ms each, 45 of them), and shown of them all at once. */
+  async #over(since: LifeSince): Promise<void> {
+    const made: [PositionsDots, { file: LifeDay; since: LifeSince; day: LivedDay }][] = [];
+    for (const [day, dots] of [...this.#asked]) {
+      const held = this.#days.get(day), file = held?.sealed ? held.file : null;
+      if (!file) continue;
+      made.push([dots, { file, since, day: livedDay(dots, file, since) }]);
+      await new Promise(done => { setTimeout(done, 0); });
+    }
     this.#since = since;
+    for (const [dots, lived] of made) this.#lived.set(dots, lived);
     this.#changed();
   }
 
-  async #readDay(url: string, pass: string, day: string, now: number): Promise<void> {
-    const h: Held = this.#days.get(day) ?? { file: null, busy: true, retryAt: 0, readAt: now, used: now };
+  async #readDay(url: string, pass: string, day: string, now: number, sealed: boolean): Promise<void> {
+    const h: Held = this.#days.get(day) ?? { file: null, sealed: false, busy: true, retryAt: 0, readAt: now, used: now };
     h.busy = true; this.#days.set(day, h);
     const answer = await this.reads.read(url, pass), file = answer?.status === 200 ? parseLives(answer.body) : null, at = this.reads.now();
     h.busy = false;
     if (!file || file.day !== day) { h.retryAt = at + (answer?.status === 404 ? MISSING_WAIT_MS : FAILED_WAIT_MS); return; }
     h.readAt = at;
-    // The same file again (a day whose new one the edge has not got yet): asked for later, what is held stays.
-    if (file.asOf === h.file?.asOf) { h.retryAt = at + MISSING_WAIT_MS; return; }
-    h.file = file;
+    // The same file again. Today's: the next check has not come, asked for at its next turn. A day's whose new one the edge has not got yet: later; what is held stays.
+    if (h.file && file.asOf === h.file.asOf && sealed === h.sealed) { if (sealed) h.retryAt = at + MISSING_WAIT_MS; return; }
+    h.file = file; h.sealed = sealed;
     const old = [...this.#days.entries()].filter(([, x]) => !x.busy).sort((a, b) => a[1].used - b[1].used);
-    for (const [name] of old) { if (this.#days.size <= LIVES_DAYS + 1) break; if (name !== day) this.#days.delete(name); }
+    for (const [name] of old) { if (this.#days.size <= LIVES_DAYS + 1) break; if (name !== day && this.#days.delete(name)) this.#asked.delete(name); }
     this.#changed();
   }
 }

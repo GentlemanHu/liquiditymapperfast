@@ -4,6 +4,7 @@
  * there, so what it made is a distance on the chart. Reducing moves no entry and draws nothing. `lifePath`, `clipPath` and `traceOf` are pure
  * (tests/app-positions-lives.test.mts).
  */
+import { covered } from '../infobox.ts';
 import type { Palette } from '../theme.ts';
 import type { Life } from './format.ts';
 
@@ -60,11 +61,35 @@ export interface Ringed { x: number; y: number; r: number; ink: string }
 /** A line ready to draw in a plot of `pw` by `ph`: its points in px from the circle's rim on, and what stands at its end. */
 export interface LifeRun { px: Point[]; adds: number[]; cut: boolean; end: LifePath['end']; ms: number }
 export function lifeRun(path: LifePath, at: Ringed, xOf: (t: number) => number, yOf: (p: number) => number, pw: number): LifeRun {
-  const px = path.points.map(p => [xOf(p.t), yOf(p.p)] as const), { px: shown, cut } = clipPath(px, pw - 9);
+  const px = path.points.map(p => [xOf(p.t), yOf(p.p)] as const);
+  // Opened at the plot's right edge, or past it with its circle still reaching in: nothing of the line is in view, and the arrow beside the circle says it goes on.
+  if (px[0]![0] > pw - 9) return { px: [[Math.min(at.x, pw - 9), at.y]], adds: [], cut: path.points.length > 1, end: path.end, ms: runMsOf(0) };
+  const { px: shown, cut } = clipPath(px, pw - 9);
   // From the rim: the first stretch runs level, so the rim is crossed at its right, unless it is shorter than that.
   if (shown[1]) shown[0] = [Math.min(at.x + at.r + 2, Math.max(at.x, shown[1][0])), at.y];
   const length = shown.reduce((sum, p, i) => i ? sum + Math.hypot(p[0] - shown[i - 1]![0], p[1] - shown[i - 1]![1]) : 0, 0);
   return { px: shown, adds: path.adds.filter(i => i < shown.length), cut, end: path.end, ms: runMsOf(length) };
+}
+
+const WORD_H = 12;
+/**
+ * Where the word by each add of a line stands (its middle), for those that have room for one `w` wide: over the dot or under it, in the middle or to either side,
+ * the first of these that clears the line, the circle `at`, the plot's edges and the words before it. An add with no room keeps its dot alone.
+ */
+export function addWords(px: readonly Point[], adds: readonly number[], at: { x: number; y: number; r: number }, w: number, pw: number, ph: number): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  for (const i of adds) {
+    const [x, y] = px[i]!, up = y <= (px[i - 1]?.[1] ?? y) ? -1 : 1, side = w / 2 + 7;
+    for (const [dx, dy] of [[0, 13 * up], [-side + 4, 13 * up], [side, -11 * up], [side - 4, 13 * up], [-side, -11 * up]] as const) {
+      const wx = x + dx, wy = y + dy, x0 = wx - w / 2 - 2, y0 = wy - WORD_H / 2;
+      if (x0 < 2 || x0 + w + 4 > pw - 2 || y0 < 2 || y0 + WORD_H > ph - 2) continue;
+      const near = Math.hypot(Math.max(x0, Math.min(at.x, x0 + w + 4)) - at.x, Math.max(y0, Math.min(at.y, y0 + WORD_H)) - at.y);
+      if (near < at.r + 5 || covered(px, x0, y0, w + 4, WORD_H, 1) > 0 || out.some(o => Math.abs(o.x - wx) < w + 8 && Math.abs(o.y - wy) < WORD_H + 2)) continue;
+      out.push({ x: wx, y: wy });
+      break;
+    }
+  }
+  return out;
 }
 
 /** The circle ringed, and its line as far as `k` (0 to 1): the adds' dots and the mark at its end as the line reaches them. `added`: the word by an add. */
@@ -82,19 +107,13 @@ export function paintLifeRun(ctx: CanvasRenderingContext2D, at: Ringed, run: Lif
     if (k > 0) px.forEach(([x, y], i) => { if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
     ctx.stroke();
   }, 2);
-  // Each add: a dot on its step, and the word over it (under it where the step went down) wherever there is room for it.
-  let wordFrom = -Infinity;
-  for (const i of run.adds) {
-    if (i >= reached) continue;
-    const [x, y] = run.px[i]!, up = y <= (run.px[i - 1]?.[1] ?? y);
-    if (Math.hypot(x - at.x, y - at.y) < at.r + 6) continue; // added moments after it opened: inside the circle itself
-    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
-    ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const w = ctx.measureText(added).width, wx = Math.min(pw - w / 2 - 4, Math.max(w / 2 + 4, x)), wy = y + (up ? -13 : 13);
-    if (wx - w / 2 < wordFrom + 8 || wy < 8 || wy > ph - 8) continue;
-    wordFrom = wx + w / 2;
-    ctx.strokeStyle = p.bg; ctx.lineWidth = 3.5; ctx.globalAlpha = 0.9; ctx.strokeText(added, wx, wy);
-    ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(added, wx, wy);
+  // Each add: a dot on its step, and the word by it wherever there is room for it.
+  const dots = run.adds.filter(i => i < reached && Math.hypot(run.px[i]![0] - at.x, run.px[i]![1] - at.y) >= at.r + 6); // one moments after it opened is inside the circle itself
+  for (const i of dots) { ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(run.px[i]![0], run.px[i]![1], 3.5, 0, Math.PI * 2); ctx.fill(); }
+  ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const { x, y } of addWords(run.px, dots, at, ctx.measureText(added).width, pw, ph)) {
+    ctx.strokeStyle = p.bg; ctx.lineWidth = 3.5; ctx.globalAlpha = 0.9; ctx.strokeText(added, x, y);
+    ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(added, x, y);
   }
   if (done && last) {
     const [x, y] = last;

@@ -10,7 +10,7 @@ import { agoText } from '../panes/ladder-info.ts';
 import { amount, inCoins } from '../units.ts';
 import type { Life } from './format.ts';
 import { groupLabel } from './group-words.ts';
-import type { LiveOrder, LivePosition } from './live-orders.ts';
+import type { LiveOrder } from './live-orders.ts';
 import { longerThan } from './lives.ts';
 import { BAND_GROUPS } from './model.ts';
 
@@ -26,30 +26,35 @@ export function lastedText(ms: number): string {
 }
 /** Coins in the page's units: as they are, or worth what they were at `price`. */
 const coinsText = (coins: number, price: number): string => amount(inCoins() ? coins : coins * price);
-const share = (v: number): string => `${v < 0 ? '−' : '+'}${(Math.abs(v) * 100).toFixed(1)}%`;
+/** A figure and its sign; what rounds to nothing has none. */
+const signed = (v: number, figure: string, none: string): string => figure === none ? figure : `${v < 0 ? '−' : '+'}${figure}`;
 
-/** Past this, what is said of an open position is said of the moment it was known to. */
-export const LIFE_STALE_MS = 2 * HOUR;
-export const isStale = (life: Life, now: number): boolean => !life.end && now - life.asOf > LIFE_STALE_MS;
+/**
+ * Past this, what is said of an open position is said of the moment it was known to: the checks come half an hour apart and reach the page some ten minutes
+ * later, so one that is missed is still within it; what the trades themselves tell is read again within minutes.
+ */
+export const LIFE_STALE_MS = HOUR, EXACT_STALE_MS = 10 * MIN;
+export const isStale = (life: Life, now: number): boolean => !life.end && (life.stopped === true || now - life.asOf > (life.exact ? EXACT_STALE_MS : LIFE_STALE_MS));
 
-/** How its size changed, or '' where it did not. */
+/** How its size changed, or '' where it did not. Every size in a box is worth what it was at the average entry, so they compare as the coins do. */
 function sizeWords(life: Life): string {
-  const size = coinsText(life.coins0, life.first), most = coinsText(life.most, life.first), adds = life.steps.length, reduced = !life.end && life.coins < life.most * 0.98;
+  const size = coinsText(life.coins0, life.entry), most = coinsText(life.most, life.entry), adds = life.steps.length, reduced = !life.end && life.coins < life.most * 0.98;
   if (adds && !reduced) return adds > 11 ? t('started at {size}, added many times', { size }) : tn(adds, 'started at {size}, added once', 'started at {size}, added {n} times', { size });
-  if (life.most > life.coins0 * 1.02) return t('started at {size}, at most {most}', { size, most });
+  if (life.most > life.coins0 * 1.02) return reduced || life.end ? t('started at {size}, at most {most}', { size, most }) : t('started at {size}, added to since', { size });
   return reduced ? t('started at {size}, since reduced', { size }) : '';
 }
 
 /** A position's box. `price`: the price now, or for one known only to an earlier moment the price then; null while it is not known. `trader`: its group's name, '' for none. */
 export function lifeLines(life: Life, o: { now: number; price: number | null; trader: string; held: readonly (number | null)[] | null }): InfoLine[] {
-  const long = life.side > 0, stale = isStale(life, o.now), end = life.end, size = coinsText(end ? life.most : life.coins, end ? end.price : o.price ?? life.entry);
+  const long = life.side > 0, stale = isStale(life, o.now), end = life.end, size = coinsText(end ? life.most : life.coins, life.entry);
   const lines: InfoLine[] = [{ text: `${long ? '▲' : '▼'} ${long ? t('Long') : t('Short')} · ${size} · ${end ? t('closed') : stale ? t('open then') : t('still open')}`, bold: true, color: long ? 'below' : 'above' }];
   if (end) {
     // The words say which way, so the figure against it carries no minus of its own.
     const move = life.side * (end.price / life.entry - 1), size = `${(Math.abs(move) * 100).toFixed(1)}%`;
     lines.push({ label: t('Price move'), text: size === '0.0%' ? '≈ 0.0%' : move > 0 ? t('{move} in its favour', { move: `≈ +${size}` }) : t('{move} against it', { move: `≈ ${size}` }), bold: true });
   } else if (o.price !== null) {
-    const made = life.side * life.coins * (o.price - life.entry), figure = `≈ ${made < 0 ? '−' : '+'}$${usdText(Math.abs(made))} · ${share(life.side * (o.price / life.entry - 1))}`;
+    const made = life.side * life.coins * (o.price - life.entry), share = life.side * (o.price / life.entry - 1);
+    const figure = `≈ ${signed(made, `$${usdText(Math.abs(made))}`, '$0')} · ${signed(share, `${(Math.abs(share) * 100).toFixed(1)}%`, '0.0%')}`;
     lines.push({ label: stale ? (made < 0 ? t('Loss then') : t('Profit then')) : made < 0 ? t('Loss now') : t('Profit now'), text: figure, bold: true });
   }
   if (end) {
@@ -84,20 +89,17 @@ export function didText(o: Pick<LiveOrder, 'did' | 'long'>): string {
 const whenLabel = (o: LiveOrder): string => o.did === 'opened' ? t('Opened') : o.did === 'added' ? t('Added') : o.did === 'reduced' ? t('Reduced') : o.did === 'closed' ? t('Closed') : t('Turned');
 
 /**
- * The box of a trade's bubble whose order is told apart. `position`: the one it opened or ended, where that is followed; `confirmed`: one of HyperTracker's
- * checks has found it; `circle`: its circle is on the map.
+ * The box of a trade's bubble whose order is told apart. `circle`: the circle of the position it closed is on the map, so the line drawn from there ends at
+ * this bubble; `unchecked`: it opened a position that HyperTracker's next check is still to find (from then on, or once it has closed, the bubble has the
+ * position's own box, `lifeLines`).
  */
-export function orderLines(o: LiveOrder, at: { now: number; position: LivePosition | null; confirmed: boolean; circle: boolean; venue: string }): InfoLine[] {
+export function orderLines(o: LiveOrder, at: { now: number; unchecked: boolean; circle: boolean; venue: string }): InfoLine[] {
   const buy = o.side > 0, ms = at.now - o.t, when = ms < HOUR ? agoText(ms) : `${clock(o.t, true).slice(0, -5)}${clockSeconds(o.t)}`;
   const lines: InfoLine[] = [{ text: `${buy ? '▲' : '▼'} ${didText(o)} · ${amount(inCoins() ? o.usd / o.price : o.usd)}`, bold: true, color: buy ? 'buy' : 'sell', mark: at.venue }];
   const trader = BAND_GROUPS[o.band];
   if (trader) lines.push({ label: t('Trader'), text: groupLabel(trader), bold: true });
   lines.push({ label: whenLabel(o), text: t('{when} · at {price}', { when, price: priceText(o.price, 1) }) });
-  const p = at.position;
-  if (p && (o.did === 'opened' || o.did === 'turned')) {
-    if (p.end) lines.push({ label: t('Its position'), text: t('closed after {span}', { span: lastedText((p.end.from + p.end.to) / 2 - p.t) }) });
-    else if (!at.confirmed && !p.until) lines.push({ label: t('Next check'), text: t('confirms it'), color: 'muted' });
-    else if (!p.until) lines.push({ label: t('Its position'), text: t('still open') });
-  } else if (p && o.did === 'closed' && at.circle) lines.push({ label: t('Its circle'), text: t('ends here'), color: 'muted' });
+  if (at.unchecked) lines.push({ label: t('Next check'), text: t('confirms it'), color: 'muted' });
+  else if (o.did === 'closed' && at.circle) lines.push({ label: t('Its circle'), text: t('ends here'), color: 'muted' });
   return lines;
 }

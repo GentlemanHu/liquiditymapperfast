@@ -561,13 +561,15 @@ export class HeatPane {
   /** The dot under the pointer: its box, ahead of the heatmap's, and what it draws on the pointer's layer (positions/hover.ts). */
   positionsHover: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { lines: InfoLine[]; edge: string; x: number; y: number; r: number; line: readonly (readonly [number, number])[]; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null) | null = null;
   /** The dot under the pointer, its radius and whether it is one lit, or null: a trade's bubble gives way to a dot no larger than it, and to one lit. */
-  positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { r: number; lit: boolean; opened?: number } | null) | null = null;
+  positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { r: number; lit: boolean; gone: boolean; opened?: number } | null) | null = null;
   /** Whether the dots are drawn now (`Positions.drawn`, set with them): the candles are then hollow, as under the trade dust (Karl, 2026-12-10). */
   positionsDrawn: (() => boolean) | null = null;
   /** What is known of the trade whose bubble is under the pointer: its box and the line of the position it opened or closed; 'soon': its label is on its way; a number: so many traders in one transaction; null: nothing (`Positions.bubble`). */
   bubbleTold: ((print: Print, x: number, y: number, r: number, pw: number, ph: number) => { lines: InfoLine[]; moving: boolean; /** Its line, where it runs on from the bubble, and whether the box would better stand over it. */ line?: readonly (readonly [number, number])[]; over?: boolean; paint(ctx: CanvasRenderingContext2D): void } | 'soon' | number | null) | null = null;
   /** The colour of the ring round a bubble whose order opened a position still open; null: none (`Positions.ringOf`). */
   bubbleRing: ((print: Print) => string | null) | null = null;
+  /** Whether a label of that kind is known of a trade, or on its way: it then answers before the positions' circles behind it. */
+  bubbleKnown: ((print: Print) => boolean) | null = null;
   /** Whether the last drawing of the dots lit those of a lane of Market orders: what is drawn over them steps back. */
   circlesLit: (() => boolean) | null = null;
   /** The circles of the bar of Market orders read there (`Positions.paintBar`), on the pointer's layer. */
@@ -6121,7 +6123,7 @@ export class HeatPane {
         ...(told === 'soon' ? [{ label: t('Trader'), text: t('in a few seconds…'), color: 'muted' as const }] : typeof told === 'number' ? [{ label: t('Traders'), text: t('{n} in one transaction', { n: told }) }] : []),
       ];
       // Beside a mouse pointer the box stands clear of the bubble; above a finger, so the hand does not cover it; of one whose position's line runs on from it, clear of that too.
-      const bounds = { x0: 0, y0: known ? this.#toolsClear() : 0, x1: pw, y1: ph };
+      const bounds = { x0: 0, y0: told !== null ? this.#toolsClear() : 0, x1: pw, y1: ph };
       const at = known?.line ? besideRing({ x: v.xOf(print.t, pw), y: v.yOf(print.price, ph), r: hit.r + 6, over: touch || known.over === true }, measureInfoBox(ctx, lines), bounds, known.line, this.#legendBox) : null;
       paintInfoBox(ctx, lines, x, touch ? y - hit.r - 8 : y, bounds, p, { edge: buy ? p.candleUp : p.candleDown, gap: hit.r + 10, placement: touch ? 'up' : 'center', ...(at ? { at } : {}) });
     } else if (dotted) { // a position's dot: its own box and line
@@ -6426,12 +6428,14 @@ export class HeatPane {
   }
 
   /**
-   * Whether a position's dot answers the pointer ahead of a trade's bubble there: bubbles are drawn over the dots and let them show through. The circle of the position
-   * that this very trade opened stands on its spot: the bubble answers for both.
+   * Whether a position's dot answers the pointer ahead of a trade's bubble there: bubbles are drawn over the dots and let them show through, so a smaller one shows in it. One
+   * lit always does; one closed since never, nor any behind a trade with a label of its own. The circle of the position that this very trade opened stands on its spot: the bubble
+   * answers for both.
    */
   #dotOver(bubble: { r: number; print: Print }, x: number, y: number, pw: number, ph: number, touch: boolean): boolean {
     const dot = this.positionsDot?.(x, y, pw, ph, touch) ?? null;
-    return dot !== null && dot.opened !== bubble.print.t && (dot.r <= bubble.r || (dot.lit && this.#back < 1));
+    if (dot === null || dot.opened === bubble.print.t) return false;
+    return (dot.lit && this.#back < 1) || (dot.r <= bubble.r && !dot.gone && !this.bubbleKnown?.(bubble.print));
   }
 
   /** Whether a position's circle lit is under the pointer: it answers before whatever was drawn over it, faded. One dimmed with the rest does not. */

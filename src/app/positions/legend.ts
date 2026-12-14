@@ -41,7 +41,7 @@ export function legendTitle(group: PositionsGroup, followed = false): string {
 export interface BarCircles { checks: { first: number; last: number } | 'ahead' | 'reading' | null; n: number; shown: number; unread?: number; live?: number; followed?: true }
 export function barSentence(b: BarCircles): string {
   // Told by the trades alone, before any check: they stand in the bar itself.
-  if (b.live && b.live === b.n && b.shown > 0) return t('Bright: positions opened in this bar, not the market orders in the pane.');
+  if (b.live && b.live === b.n) return b.shown > 0 ? t('Bright: positions opened in this bar, not the market orders in the pane.') : t('The positions opened in this bar are outside this view.');
   if (b.checks === 'reading') return t('Loading…');
   if (b.checks === 'ahead') return t('Positions opened in this bar are not on record yet.');
   if (!b.checks) return t('No check of the open positions covers this bar.');
