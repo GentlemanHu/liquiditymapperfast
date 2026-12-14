@@ -8,7 +8,7 @@ import { paletteOf, type Palette } from '../theme.ts';
 import type { Bounds } from '../view.ts';
 import type { Box } from '../placement.ts';
 import { bandOf, bandedDay, blockBars, dotShown, dotsFrom, halfOf, lowerBound, unlabelledShare, type BlockBar, type PositionsGroup } from './model.ts';
-import { PositionsLayer, type LitPick, type LitSpan } from './layer.ts';
+import { PositionsLayer, type LitPick, type LitSpan, type Sets } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
 import { positionsAbsent, positionsStand, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
@@ -42,7 +42,8 @@ export interface Pointed { lines: InfoLine[]; moving: boolean; /** The line, whe
  * The circles drawn, by set; `followed`: whether any is of a position followed until it closes. Of the positions read from the trades, by their id: `ids` them all, `taken` those
  * whose circle is the check's, `confirmed` those a check has found too.
  */
-interface DrawnCircles { key: string; sets: PositionsDots[]; followed: boolean; taken: ReadonlySet<number>; confirmed: ReadonlySet<number>; ids: ReadonlyMap<number, LivePosition> }
+/** `days`: the sets of the days, `same` while they are the very same ones; `fresh`: the positions read from the trades. */
+interface DrawnCircles { key: string; sets: PositionsDots[]; days: PositionsDots[]; same: number; fresh: PositionsDots | null; followed: boolean; taken: ReadonlySet<number>; confirmed: ReadonlySet<number>; ids: ReadonlyMap<number, LivePosition> }
 /** Hyperliquid's BTC perpetual, the market these positions are of (the page's name for it). */
 const HYPERLIQUID = 'hyperliquid:BTC-PERP';
 /** How far outside a trade's bubble its ring stands (HeatPane `#paintBubbles`). */
@@ -263,6 +264,8 @@ export class Positions {
    */
   sets(): PositionsDots[] { return this.#days().map(d => this.#sized(this.lives?.of(d)?.counted ?? d)); }
   #drawnHeld: DrawnCircles | null = null;
+  /** A day's set without the dots that give way to positions read from the trades, while those stay the same. */
+  readonly #without = new WeakMap<PositionsDots, { key: string; dots: PositionsDots }>();
   /**
    * The circles on the map, of the smallest size shown and up: each day's positions followed until they closed, those closed since among them (a day without its file of
    * them, its dots as they are), then those read from the trades themselves, each in the place of the dot a check found for it (`seenTwice`).
@@ -274,15 +277,19 @@ export class Positions {
     let followed = false;
     const days = this.#days().map(d => { const own = this.lives?.of(d)?.drawn; if (own) followed = true; return own ?? d; }), all = this.live?.positions ?? [];
     const { gives, takes } = all.length ? seenTwice(all, days) : { gives: new Map<PositionsDots, Map<number, number>>(), takes: new Set<number>() }, counted = new Map<number, number>(), confirmed = new Set<number>();
-    const sets = days.map(d => {
+    const drawn = days.map(d => {
       const own = gives.get(d);
       if (!own?.size) return this.#sized(d);
       for (const [i, id] of own) { counted.set(id, countedUsd(d, i)); confirmed.add(id); }
-      return dotsFrom(d, minUsd, own);
+      const without = `${minUsd}|${[...own.keys()].sort((a, b) => a - b).join()}`, held = this.#without.get(d);
+      if (held?.key === without) return held.dots;
+      const dots = dotsFrom(d, minUsd, own);
+      this.#without.set(d, { key: without, dots });
+      return dots;
     });
-    const live = liveDots(all, this.live?.at ?? 0, takes, counted);
-    if (live) sets.push(dotsFrom(live, minUsd));
-    return this.#drawnHeld = { key, sets, followed: followed || live !== null, taken: takes, confirmed, ids: new Map(all.map(p => [p.id, p])) };
+    const live = liveDots(all, this.live?.at ?? 0, takes, counted), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
+    const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
+    return this.#drawnHeld = { key, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, followed: followed || live !== null, taken: takes, confirmed, ids: new Map(all.map(p => [p.id, p])) };
   }
   /** Whether any circle drawn is one followed until it closes. */
   get #followed(): boolean { return this.#drawn().followed; }
@@ -372,18 +379,20 @@ export class Positions {
     this.layer.prepare();
     this.source.want(view.t0, view.t1); this.lives?.want(view.t0, view.t1); this.live?.want(view.t0, view.t1);
     this.#view = { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1 };
-    const sets = this.drawnSets(), lane = this.#lane;
-    if (!sets.length) return;
+    const lane = this.#lane;
+    if (!this.drawnSets().length) return;
     // One bar's circles stand over the rest of their own group's, dimmed (`paintBar`, on the pointer's layer). One of the eight stands over the half
     // of the traders it is part of, dimmed the same, so moving along the eight keeps one ground under them (and one picture).
     const quiet = this.#narrowed = this.#narrow !== null;
-    this.layer.paint(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, group: lane ? halfOf(lane) : this.group, version: `${this.#read}|${this.prefs.value.minUsd}`, quiet,
+    this.layer.paint(ctx, { view, pw, ph, palette: this.#palette, dpr, ...this.#layered, group: lane ? halfOf(lane) : this.group, quiet,
       active: this.#pick || quiet ? null : lane ? { from: -Infinity, to: Infinity, group: lane, ...(bandOf(lane) >= 0 ? { over: true as const } : {}) } : this.#active });
   }
+  /** The circles as the layer draws them: the days', drawn again only when one of them changed, and the trades' own. */
+  get #layered(): Sets & { fresh: Sets | null } { const d = this.#drawn(); return { sets: d.days, version: d.same, fresh: d.fresh && { sets: [d.fresh], version: d.key } }; }
   /** The map's hook for its pointer's layer (HeatPane `positionsBar`): the circles of the bar of Market orders clicked there. */
   paintBar(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number): void {
     const lane = this.#lane, own = this.drawn && this.#narrowed ? this.#narrow : null;
-    if (lane && own) this.layer.light(ctx, { view, pw, ph, palette: this.#palette, dpr, sets: this.drawnSets(), group: lane, span: { ...this.#spanOf(own), group: lane } });
+    if (lane && own) this.layer.light(ctx, { view, pw, ph, palette: this.#palette, dpr, ...this.#layered, group: lane, span: { ...this.#spanOf(own), group: lane } });
   }
   /** The circles of the bar clicked, as a span: those of the checks that cover it, and of the positions the trades told, those opened in it. */
   #spanOf(own: BarCircles): { from: number; to: number; live?: { from: number; to: number } } {

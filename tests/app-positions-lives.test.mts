@@ -8,8 +8,11 @@ import { besideRing } from '../src/app/infobox.ts';
 import { isStale, lastedText, lifeLines, orderLines } from '../src/app/positions/life-words.ts';
 import { lifeOf, livedDay, longerThan, parseLives, parseSince } from '../src/app/positions/lives.ts';
 import { LIVES_DAYS, LivesReads, LivesSource, livesPreview, livesUrls } from '../src/app/positions/lives-source.ts';
-import { LiveOrders, liveDots, parseLiveOrders, seenTwice, type LiveOrder } from '../src/app/positions/live-orders.ts';
+import { LiveOrders, liveDots, parseLiveOrders, seenTwice, type LiveOrder, type LivePosition } from '../src/app/positions/live-orders.ts';
 import { dotsFrom } from '../src/app/positions/model.ts';
+import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
+import { PositionsPrefs } from '../src/app/positions/settings.ts';
+import type { PositionsSource } from '../src/app/positions/source.ts';
 import { setTimeZone } from '../src/app/format.ts';
 import { setUnits } from '../src/app/units.ts';
 
@@ -266,4 +269,30 @@ test('a closed position against its trader says so in words alone, and one that 
   assert.equal(said(99), 'Price move: ≈ 1.0% against it');
   assert.equal(said(101), 'Price move: ≈ +1.0% in its favour');
   assert.equal(said(100), 'Price move: ≈ 0.0%');
+});
+
+test('a label that comes in draws the positions the trades told again and not the days: a hitch every few seconds with weeks of circles in view', () => {
+  const day = dots([[10, 50, 60_000, 1], [12 * 60 + 8, 100, 100, 1], [12 * 60 + 30, 70, 80_000, -1]]), orders = { version: 1, at: T + HOUR, positions: [] as readonly LivePosition[], listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: () => null };
+  const told = (...rows: unknown[]): readonly LivePosition[] => parseLiveOrders(live({ positions: rows }))!.positions;
+  const source = { version: 1, days: () => [{ totals: { day: '2026-01-05' }, dots: day }], today: null, listen: () => () => {}, want: () => {} };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders as unknown as LiveOrders);
+  positions.prefs.set({ group: 'all' });
+  const drawn: { days: string | number; n: number; fresh: string | number | null; told: number }[] = [];
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+  positions.layer.prepare = () => {}; positions.layer.paint = (_, o) => { drawn.push({ days: o.version, n: o.sets.reduce((a, d) => a + d.n, 0), fresh: o.fresh?.version ?? null, told: o.fresh?.sets.reduce((a, d) => a + d.n, 0) ?? 0 }); };
+  const draw = (): (typeof drawn)[number] => { positions.paintOnMap({} as CanvasRenderingContext2D, { t0: DAY, t1: DAY + DAY_MS, p0: 0, p1: 1_000 }, 800, 400, 1); return drawn.at(-1)!; };
+  const none = draw();
+  assert.deepEqual([none.n, none.told, none.fresh], [3, 0, null]);
+  orders.positions = told(position(1, T + 3 * HOUR, 300)); orders.version++;
+  const one = draw();
+  assert.deepEqual([one.n, one.told, one.days], [3, 1, none.days], 'a position no check has found: the days as they were');
+  orders.positions = told(position(1, T + 3 * HOUR, 300), position(2, T, 100)); orders.version++;
+  const found = draw();
+  assert.deepEqual([found.n, found.told], [2, 2], 'one a check found too: its dot gives way');
+  assert.notEqual(found.days, one.days, 'the day it is taken from is drawn again');
+  orders.positions = told(position(1, T + 3 * HOUR, 300), position(2, T, 100, { coins: 3 }), position(3, T + 4 * HOUR, 400)); orders.version++;
+  const more = draw();
+  assert.deepEqual([more.n, more.told, more.days], [2, 3, found.days], 'and not again while the same dots give way');
+  assert.notEqual(more.fresh, found.fresh);
 });
