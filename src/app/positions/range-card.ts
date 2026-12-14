@@ -12,7 +12,6 @@
 import { el } from '../dom.ts';
 import { t, tn } from '../i18n.ts';
 import { PLUS_NAME } from '../plus/name.ts';
-import { segmented } from '../ui.ts';
 import { price as priceText, timeZone } from '../format.ts';
 import { inCoins } from '../units.ts';
 import { replaying } from '../replay/clock.ts';
@@ -26,8 +25,9 @@ import type { DayPrices } from './day-price.ts';
 import type { Positions } from './positions.ts';
 import { sizeText } from '../sizes.ts';
 import { onlyWords } from './legend.ts';
-import { POSITIONS_GROUPS, dotRadius, dotShown, type PositionsGroup } from './model.ts';
-import { groupChoices } from './toggle.ts';
+import { GroupPick } from './group-pick.ts';
+import { unreadWords } from './group-words.ts';
+import { bandOf, dotRadius, dotShown, halfOf } from './model.ts';
 import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, valueOf, verdict, whoClosedWords, type HeldSum, type Picked, type PositionsSum } from './range.ts';
 
 /** How long the largest stay lit once all are, and how long the map takes to return (in `BACK_STEPS` drawings). */
@@ -44,7 +44,7 @@ export class PositionsRange implements RangeLead {
   readonly #body = el('div');
   /** "Who closed?" drawn after `#body`, updated independently so it never interrupts the rail or moves controls above it. */
   readonly #whoClosed = el('div', { class: 'pr-wc-slot' });
-  readonly #groupsSeg: HTMLElement;
+  readonly #who: GroupPick;
   #pressed = -Infinity;
   /** Another group chosen here: the panel is drawn again at once. */
   onChosen: () => void = () => {};
@@ -69,15 +69,13 @@ export class PositionsRange implements RangeLead {
     private readonly flows: GroupFlows | null = null,
     private readonly moveOf: (sel: RangeSelection) => number | null = () => null,
   ) {
-    this.#groupsSeg = segmented(groupChoices(), positions.prefs.value.group, g => {
-      if (g === positions.prefs.value.group) return;
+    this.#who = new GroupPick(() => positions, group => {
       this.#pressed = performance.now();
       this.root.style.minHeight = `${this.root.getBoundingClientRect().height}px`;
-      positions.prefs.set({ group: g as PositionsGroup });
+      positions.prefs.set({ group });
       this.onChosen();
-    });
-    this.#groupsSeg.classList.add('plain'); this.#groupsSeg.setAttribute('role', 'group'); this.#groupsSeg.setAttribute('aria-label', t('Traders'));
-    this.root.append(el('header', {}, el('strong', { textContent: t('Trader positions') }), el('span', { class: 'plus-tag', textContent: PLUS_NAME }), this.#groupsSeg), this.#body, this.#whoClosed);
+    }, true);
+    this.root.append(el('header', {}, el('strong', { textContent: t('Trader positions') }), el('span', { class: 'plus-tag', textContent: PLUS_NAME }), this.#who.root), this.#body, this.#whoClosed);
     // Anything the person does ends the motion (seen before the page's own handlers; a pointer's move does not).
     for (const type of ['pointerdown', 'keydown', 'wheel'] as const) document.addEventListener(type, () => { this.#due = 0; if (this.#playing) this.#rest(); }, { capture: true, passive: true });
   }
@@ -115,7 +113,8 @@ export class PositionsRange implements RangeLead {
   }
 
   #update(sel: RangeSelection): void {
-    const p = this.positions, group = p.prefs.value.group, sets = p.sets(), coins = inCoins();
+    const p = this.positions, group = p.group, sets = p.sets(), coins = inCoins();
+    this.#who.sync();
     const touched = sets.filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0), closes = touched.map(d => this.prices.at(d.anchor.asOf));
     // What the figures are of: the days inside (one that comes elsewhere changes nothing), and their prices once all are known.
     const pane = sel.pane === 'positions', days = pane ? p.days().filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0) : [];
@@ -129,7 +128,7 @@ export class PositionsRange implements RangeLead {
     this.positions.setAverages(s.entries && !said ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
     // Written again only when it says something else (the figures as drawn, not the moment they were read).
     this.#updateWhoClosed(sel);
-    const drawn = JSON.stringify([key, pane, said, missing, spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length]]);
+    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length]]);
     if (drawn === this.#drawn) { this.#begin(); return; }
     this.#drawn = drawn;
     // Figures that change as it plays end it: it never plays twice.
@@ -220,16 +219,21 @@ export class PositionsRange implements RangeLead {
     if (first && s.span.t1 <= Date.parse(`${first}T00:00:00Z`)) return t('The positions start on {day}.', { day: first });
     if (missing) return t('Loading…');
     if (!s.days) return this.positions.source.load() === 'loading' ? t('Loading…') : t('No positions are held for these days.');
-    const minUsd = this.positions.prefs.value.minUsd;
+    // Days whose files do not tell the group chosen apart say nothing of it: never that none was open in them.
+    const minUsd = this.positions.prefs.value.minUsd, unread = this.#unread(s);
+    if (unread.length >= s.days) return unreadWords(unread);
     return minUsd > 0 ? t('No position of {size} or larger here.', { size: `$${sizeText(minUsd)}` }) : t('No position from here was still open at the day\'s end.');
   }
 
+  /** The days of the selection whose files do not tell the group chosen, one of the eight, apart. */
+  #unread(s: PositionsSum): number[] { return this.positions.unreadDays(s.group, s.span.t0, s.span.t1); }
+
   #build(s: PositionsSum, pane: boolean, empty: string | null, missing: number): void {
-    POSITIONS_GROUPS.forEach((g, i) => { const b = this.#groupsSeg.children[i]!; b.classList.toggle('on', g === s.group); b.setAttribute('aria-pressed', String(g === s.group)); });
     this.#pieces = []; this.#railOf = []; this.#more = null;
-    if (empty) { this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...(pane && s.held ? this.#held(s.held, s) : [])); return; }
+    const unread = unreadWords(this.#unread(s)), untold = unread && unread !== empty ? [el('p', { class: 'pr-when', textContent: unread })] : [];
+    if (empty) { this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...untold, ...(pane && s.held ? this.#held(s.held, s) : [])); return; }
     const v = verdict(s), held = pane && s.held ? this.#held(s.held, s) : [];
-    this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: [spanWords(s), onlyWords(this.positions.prefs.value.minUsd)].filter(Boolean).join(' · ') }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
+    this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: [spanWords(s), onlyWords(this.positions.prefs.value.minUsd)].filter(Boolean).join(' · ') }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), ...untold, el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
       this.#split(t('Positions'), s.long.n, s.short.n, countOf, true, undefined), this.#split(t('Position value'), s.long.value, s.short.value, x => valueOf(x, s.unit), true, undefined),
       ...held, ...this.#largest(s), ...this.#groups(s), ...this.#entries(s));
   }
@@ -242,7 +246,7 @@ export class PositionsRange implements RangeLead {
     const node = el('div', { class: `pr-split${strong ? ' strong' : ''}` }, el('div', { class: 'pr-ends' }, el('span', { class: 'buy', textContent: total > 0 ? text(long) : '–' }), el('span', { class: `label${sideClass(side)}`, textContent: label }), el('span', { class: 'sell', textContent: total > 0 ? text(short) : '–' })), bar);
     for (const side of [1, -1] as const) {
       const half = bar.children[side > 0 ? 0 : 1] as HTMLElement;
-      this.#lights(half, `side|${code ?? 'all'}|${side}`, (d, i) => d.side[i]! > 0 === side > 0 && (code === undefined ? dotShown(d.group[i]!, this.positions.prefs.value.group) : d.group[i]! === code));
+      this.#lights(half, `side|${code ?? 'all'}|${side}`, (d, i) => d.side[i]! > 0 === side > 0 && (code === undefined ? dotShown(d, i, this.positions.group) : d.group[i]! === code));
     }
     return node;
   }
@@ -288,7 +292,7 @@ export class PositionsRange implements RangeLead {
     if (!(total(s.profitable) + total(s.losing) > 0)) return [];
     const row = (label: string, g: { long: number; short: number }, code: number, shown: boolean): HTMLElement => this.#split(groupWords(label, g), g.long, g.short, x => valueOf(x, s.unit), shown, code, leans(g.long, g.short));
     return [el('h4', { textContent: t('+PnL against −PnL, by value') }),
-      row('+PnL', s.profitable, DOT_GROUP.profitable, s.group === 'profitable'), row('−PnL', s.losing, DOT_GROUP.losing, s.group === 'losing')];
+      row('+PnL', s.profitable, DOT_GROUP.profitable, halfOf(s.group) === 'profitable'), row('−PnL', s.losing, DOT_GROUP.losing, halfOf(s.group) === 'losing')];
   }
 
   #entries(s: PositionsSum): HTMLElement[] {
@@ -298,7 +302,7 @@ export class PositionsRange implements RangeLead {
     for (const r of [...e.rows].reverse()) {
       const row = el('div', { class: 'pr-entry' }, el('span', { class: 'price', textContent: priceText(Math.round((r.lo + r.hi) / 2), 1) }), el('span', { class: 'half' }, el('i', { class: 'buy' })), el('span', { class: 'half' }, el('i', { class: 'sell' })));
       row.style.setProperty('--l', `${(r.long / e.max * 100).toFixed(2)}%`); row.style.setProperty('--s', `${(r.short / e.max * 100).toFixed(2)}%`);
-      this.#lights(row, `row|${r.lo}`, (d, i) => dotShown(d.group[i]!, s.group) && d.price[i]! >= r.lo && d.price[i]! < r.hi);
+      this.#lights(row, `row|${r.lo}`, (d, i) => dotShown(d, i, s.group) && d.price[i]! >= r.lo && d.price[i]! < r.hi);
       box.append(row);
     }
     if (e.close !== null && e.close > foot && e.close < top) {

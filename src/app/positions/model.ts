@@ -5,14 +5,24 @@
  */
 import { t, tc } from '../i18n.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
-import { BLOCK_MS, DOT_GROUP, type Anchor, type PositionsDay, type PositionsDots, type SideCells } from './format.ts';
+import { BANDS, BLOCK_MS, DOT_GROUP, type Anchor, type Cell, type PositionsDay, type PositionsDots, type SideCells } from './format.ts';
 
-/** Whose positions are shown: HyperTracker's +PnL traders (first seen in a band of 8 to 11), the −PnL ones (12 to 15), or everyone. */
-export type PositionsGroup = 'profitable' | 'losing' | 'all';
-/** Whose circles the map can draw: a choice of traders, or those neither in profit nor at a loss when first seen (Market orders' Unlabelled, group-circles.ts). */
-export type CircleGroup = PositionsGroup | 'unlabelled';
-export const POSITIONS_GROUPS: readonly PositionsGroup[] = ['profitable', 'losing', 'all'];
-export const DEFAULT_GROUP: PositionsGroup = 'profitable';
+/** One of the eight groups by all-time profit, named as Market orders' lanes are (`pnl:0` made the most, `pnl:7` lost the most). */
+export type BandGroup = `pnl:${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7}`;
+/** The three groups every file tells apart: HyperTracker's +PnL traders (first seen in a band of 8 to 11), the −PnL ones (12 to 15), or everyone. */
+export type PresetGroup = 'profitable' | 'losing' | 'all';
+/** Whose positions are shown: one of the three, or (Karl, 2026-12-13) one of the eight groups +PnL and −PnL are made of. */
+export type PositionsGroup = PresetGroup | BandGroup;
+export const POSITIONS_GROUPS: readonly PresetGroup[] = ['profitable', 'losing', 'all'];
+export const BAND_GROUPS: readonly BandGroup[] = ['pnl:0', 'pnl:1', 'pnl:2', 'pnl:3', 'pnl:4', 'pnl:5', 'pnl:6', 'pnl:7'];
+export const DEFAULT_GROUP: PresetGroup = 'profitable';
+export const isGroup = (x: unknown): x is PositionsGroup => POSITIONS_GROUPS.includes(x as PresetGroup) || BAND_GROUPS.includes(x as BandGroup);
+/** Which of the eight `group` is (0 to 7), -1 for one of the three. */
+export const bandOf = (group: PositionsGroup): number => group.startsWith('pnl:') ? group.charCodeAt(4) - 48 : -1;
+/** The one of the three that holds `group`: its half of the traders, or itself. */
+export const halfOf = (group: PositionsGroup): PresetGroup => { const band = bandOf(group); return band < 0 ? group as PresetGroup : band < BANDS / 2 ? 'profitable' : 'losing'; };
+/** `group`'s cell of a side, or null where the file does not tell its band apart. */
+export const cellFor = (cells: SideCells, group: PositionsGroup): Cell | null => { const band = bandOf(group); return band < 0 ? cells[group as PresetGroup] : cells.bands?.[band] ?? null; };
 
 /** One side of a block as the pane draws it: the outline (`seen`), the fill (`open`) and the fill's value at the anchor (`usd`). */
 /** `late`: of `open`, those with no first sighting (Everyone's alone; in `seen` too). */
@@ -24,31 +34,40 @@ export interface BlockBar {
   long: SideBar; short: SideBar;
   /** Still open with no first sighting (both sides): counted in Everyone, in neither group. */
   unlabelled: number;
+  /** One of the eight groups in a day whose file does not tell them apart: its counts are not known (the zeros here are never drawn or said). */
+  unread?: true;
   anchor: Anchor;
 }
 
 /**
  * A day's blocks for `group`. The fill is `open`. The outline is `seen`, the first sightings in the block, open or not; under Everyone it adds
  * the positions still open that have no first sighting (`unlabelled`: seen open all the same, only not by the record), since the service
- * guarantees only `seen >= open - unlabelled` there. An outline is never drawn shorter than its fill.
+ * guarantees only `seen >= open - unlabelled` there. An outline is never drawn shorter than its fill. One of the eight groups is counted by the
+ * file's bands; where it has none the block is `unread`.
  */
 export function blockBars(day: PositionsDay, group: PositionsGroup, provisional: boolean): BlockBar[] {
   const side = (cells: SideCells): SideBar => {
-    const c = cells[group];
+    const c = cellFor(cells, group);
+    if (!c) return { seen: 0, open: 0, usd: 0 };
     const seen = group === 'all' ? c.seen + c.unlabelled : c.seen;
     return { seen: Math.max(seen, c.open), open: c.open, usd: c.usd, ...(group === 'all' && c.unlabelled > 0 ? { late: c.unlabelled } : {}) };
   };
   return day.blocks.map(b => ({
     start: b.start, end: b.start + BLOCK_MS, day: day.day, provisional, long: side(b.long), short: side(b.short),
     unlabelled: b.long.all.unlabelled + b.short.all.unlabelled, anchor: day.anchor,
+    ...(cellFor(b.long, group) && cellFor(b.short, group) ? {} : { unread: true as const }),
   }));
 }
+/** Whether a day's file tells the eight groups apart (a file has one format throughout). */
+export const bandedDay = (day: PositionsDay): boolean => day.blocks.length > 0 && day.blocks.every(b => b.long.bands !== null && b.short.bands !== null);
 
 /**
  * Where a block's bar ends on screen: its end, or for today's (provisional) block the moment now (at least a minute after its start), as the
  * pane draws it.
  */
 export const shownEnd = (b: Pick<BlockBar, 'start' | 'end' | 'provisional'>, now: number): number => b.provisional ? Math.min(b.end, Math.max(now, b.start + 60_000)) : b.end;
+/** Whether any of a block's shown part stands between two times: the one rule of what New positions draws, reads and gives its keys to. */
+export const blockIn = (b: Pick<BlockBar, 'start' | 'end' | 'provisional' | 'unread'>, v: { t0: number; t1: number }, now: number): boolean => !b.unread && b.start <= now && b.start < v.t1 && shownEnd(b, now) > v.t0;
 /**
  * The block of `bars` that `t` falls in, half-open ([start, end): a boundary belongs to the later block), today's clipped to its shown part
  * (`shownEnd`), or null: the one hit test of the pane's hover and click alike.
@@ -118,10 +137,9 @@ export function dominance(longs: number, shorts: number): Strengths {
   return lead > 0 ? { long: strong, short: weak } : { long: weak, short: strong };
 }
 
-/** Whether a dot of group code `code` (`DOT_GROUP`) is one of `group`'s: Everyone takes every dot, the unlabelled and the other bands among them. */
-/** `unlabelled`: the dots in neither +PnL nor −PnL, those without a first sighting among them, so the three add up to Everyone as the lanes do. */
-export const dotShown = (code: number, group: CircleGroup): boolean => group === 'all' ? code > 0
-  : group === 'unlabelled' ? code === DOT_GROUP.other || code === DOT_GROUP.unlabelled : code === DOT_GROUP[group];
+/** Whether dot `i` of `d` is one of `group`'s: Everyone takes every dot, the unlabelled and the other bands among them; one of the eight none of a file that does not name it. */
+export const dotShown = (d: Pick<PositionsDots, 'group' | 'band'>, i: number, group: PositionsGroup): boolean => group === 'all' ? d.group[i]! > 0
+  : group === 'profitable' ? d.group[i] === DOT_GROUP.profitable : group === 'losing' ? d.group[i] === DOT_GROUP.losing : d.band[i] === bandOf(group);
 
 /** The sizes offered for the smallest position shown. */
 export const MIN_SIZES: readonly number[] = [10_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 5_000_000];
@@ -131,12 +149,12 @@ export function dotsFrom(d: PositionsDots, minUsd: number): PositionsDots {
   let n = 0;
   for (let i = 0; i < d.n; i++) if (d.usd[i]! >= minUsd) n++;
   if (n === d.n) return d;
-  const t = new Float64Array(n), price = new Float64Array(n), usd = new Float64Array(n), side = new Int8Array(n), group = new Uint8Array(n);
+  const t = new Float64Array(n), price = new Float64Array(n), usd = new Float64Array(n), side = new Int8Array(n), group = new Uint8Array(n), band = new Int8Array(n);
   for (let i = 0, k = 0; i < d.n; i++) {
     if (d.usd[i]! < minUsd) continue;
-    t[k] = d.t[i]!; price[k] = d.price[i]!; usd[k] = d.usd[i]!; side[k] = d.side[i]!; group[k++] = d.group[i]!;
+    t[k] = d.t[i]!; price[k] = d.price[i]!; usd[k] = d.usd[i]!; side[k] = d.side[i]!; band[k] = d.band[i]!; group[k++] = d.group[i]!;
   }
-  return { ...d, n, t, price, usd, side, group };
+  return { ...d, n, t, price, usd, side, group, band };
 }
 
 /** The first index of `arr` (its first `n` values, ascending) at or after `value`. */
@@ -179,7 +197,7 @@ const stepOf = (r: number): number => Math.min(R_SPAN, Math.max(0, Math.floor(r 
  * lies inside the plot widened the same way, of one `side` alone when given and `only` those asked for (a day's dots and a dot's place in them); each at its place and size (`dotRadius`). Past `mergeAbove` of them, those of one side and size
  * step on one pixel are merged (at their mean place, the step's largest size, and their count), found with a table of the dots' keys.
  */
-export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: CircleGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number }): Placed {
+export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: PositionsGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number }): Placed {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return placed(0);
   const margin = Math.max(0, o.margin);
@@ -190,7 +208,7 @@ export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margi
   let n = 0;
   sets.forEach((d, s) => {
     for (let i = spans[s]![0], end = spans[s]![1]; i < end; i++) {
-      if (!dotShown(d.group[i]!, o.group) || (o.side !== undefined && d.side[i]! > 0 !== o.side > 0) || (o.only && !o.only(d, i))) continue;
+      if (!dotShown(d, i, o.group) || (o.side !== undefined && d.side[i]! > 0 !== o.side > 0) || (o.only && !o.only(d, i))) continue;
       const py = (1 - (d.price[i]! - m.p0) / spanP) * m.ph;
       if (!(py >= -margin && py <= m.ph + margin)) continue;
       x[n] = (d.t[i]! - m.t0) / spanT * m.pw; y[n] = py; r[n] = dotRadius(d.usd[i]!); side[n] = d.side[i]! > 0 ? 1 : -1; count[n] = 1;
@@ -247,7 +265,7 @@ export interface Histogram { lo: number; hi: number; longs: number[]; shorts: nu
  */
 export function entryHistogram(sets: readonly PositionsDots[], group: PositionsGroup, from: number, to: number, bins = 13): Histogram | null {
   const prices: number[] = [], sides: number[] = [];
-  for (const d of sets) for (let i = lowerBound(d.t, d.n, from); i < d.n && d.t[i]! < to; i++) if (dotShown(d.group[i]!, group)) { prices.push(d.price[i]!); sides.push(d.side[i]!); }
+  for (const d of sets) for (let i = lowerBound(d.t, d.n, from); i < d.n && d.t[i]! < to; i++) if (dotShown(d, i, group)) { prices.push(d.price[i]!); sides.push(d.side[i]!); }
   if (!prices.length) return null;
   const sorted = [...prices].sort((a, b) => a - b);
   const q = (f: number): number => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(f * (sorted.length - 1))))]!;

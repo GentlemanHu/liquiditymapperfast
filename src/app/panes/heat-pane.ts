@@ -548,12 +548,14 @@ export class HeatPane {
   positionsOver: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
   /** The dot under the pointer: its box, ahead of the heatmap's, and what it draws on the pointer's layer (positions/hover.ts). */
   positionsHover: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { lines: InfoLine[]; edge: string; y: number; r: number; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null) | null = null;
-  /** The radius of the dot under the pointer, or null: a trade's bubble gives way to a dot no larger than it. */
-  positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => number | null) | null = null;
+  /** The dot under the pointer, its radius and whether it is one lit, or null: a trade's bubble gives way to a dot no larger than it, and to one lit. */
+  positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { r: number; lit: boolean } | null) | null = null;
   /** Whether the dots are drawn now (`Positions.drawn`, set with them): the candles are then hollow, as under the trade dust (Karl, 2026-12-10). */
   positionsDrawn: (() => boolean) | null = null;
   /** Whether the last drawing of the dots lit those of a lane of Market orders: what is drawn over them steps back. */
   circlesLit: (() => boolean) | null = null;
+  /** The circles of the bar of Market orders read there (`Positions.paintBar`), on the pointer's layer. */
+  positionsBar: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
   /** The bar read in Market orders while a lane is pointed at, or clicked (`held`): shaded across the map on the pointer's layer. */
   paneBar: (() => { from: number; to: number; held: boolean } | null) | null = null;
   /** The bar of Flow history read there, whose own marks light up on the map (`#link`), and who is told what the map shows of it. */
@@ -2342,6 +2344,8 @@ export class HeatPane {
     ctx.fillStyle = p.muted; ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.globalAlpha = 1; ctx.setLineDash([]);
     // The marks of the Flow history bar read there, under the legend and every box.
     this.#paintLink(ctx, state, pw, ph);
+    this.#paintPaneBar(ctx, ph); // the bar's time under its circles, which stand on it
+    this.positionsBar?.(ctx, pw, ph);
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     const legendBottom = this.#legendBox.bottom;
     this.#paintLegend(ctx, state);
@@ -2368,7 +2372,6 @@ export class HeatPane {
     if (!this.#columnBoxes.length) this.#paintRangeLabel(ctx, state, pw, ph);   // with a column box, after it (below)
     this.#paintDepthZone(ctx, state, pw, ph);
     this.#paintBookRow(ctx, state, pw, ph);
-    this.#paintPaneBar(ctx, ph);
     this.#paintLiqReadout(ctx, state, ph);
     this.#paintCrosshair(ctx, state, pw, ph);
     this.#paintPinned(ctx, state, pw, ph);
@@ -6371,10 +6374,10 @@ export class HeatPane {
   }
 
   /** Whether a position's dot answers the pointer ahead of a trade's bubble of radius `r` there: bubbles are drawn over the dots and let them show through. */
-  #dotOver(r: number, x: number, y: number, pw: number, ph: number, touch: boolean): boolean { const dot = this.positionsDot?.(x, y, pw, ph, touch) ?? null; return dot !== null && (dot <= r || this.#back < 1); }
+  #dotOver(r: number, x: number, y: number, pw: number, ph: number, touch: boolean): boolean { const dot = this.positionsDot?.(x, y, pw, ph, touch) ?? null; return dot !== null && (dot.r <= r || (dot.lit && this.#back < 1)); }
 
-  /** Whether a position's circle is under the pointer while circles are lit: it answers before whatever was drawn over it, faded. */
-  #litAt(x: number, y: number, pw: number, ph: number, touch: boolean): boolean { return this.#back < 1 && (this.positionsDot?.(x, y, pw, ph, touch) ?? null) !== null; }
+  /** Whether a position's circle lit is under the pointer: it answers before whatever was drawn over it, faded. One dimmed with the rest does not. */
+  #litAt(x: number, y: number, pw: number, ph: number, touch: boolean): boolean { return this.#back < 1 && this.positionsDot?.(x, y, pw, ph, touch)?.lit === true; }
 
   /** The drawn bubble nearest the pointer, if the pointer is on it (a few pixels of slack for the small ones). */
   #bubbleAt(x: number, y: number): { r: number; print: Print } | null {

@@ -138,7 +138,8 @@ export class FlowRangeCard {
       const bar = el('span', { class: 'mo-bar' }, el('i')), net = el('span', { class: 'mo-num mo-net' });
       const root = el('div', { class: `mo-row mo-lane${lane.muted ? ' muted' : ''}${lane.muted && i > 0 && !lanes[i - 1]!.muted ? ' rule' : ''}`, role: 'button', tabIndex: 0 }, name, bought, sold, bar, net);
       root.addEventListener('pointerenter', () => this.#previewLane(lane.id));
-      root.addEventListener('focus', () => this.#previewLane(lane.id));
+      // The keyboard's alone: a row pressed keeps the focus, and gets it again each time one comes back to the window, the mouse long elsewhere.
+      root.addEventListener('focus', () => { if (root.matches(':focus-visible')) this.#previewLane(lane.id); });
       root.addEventListener('click', () => this.#press(lane.id));
       root.addEventListener('keydown', e => {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.#press(lane.id); }

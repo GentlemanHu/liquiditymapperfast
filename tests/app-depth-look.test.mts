@@ -89,9 +89,9 @@ test('a row lights its band by the chart\'s own path: the one lit band, painted 
   assert.match(src, /const source = this\.#source = id;\n\s+timePanes\.add\(this\);/);
   assert.match(src, /unsharpen\(this\.#sharp\); timePanes\.delete\(this\);/);
   assert.match(src, /const next = zoneAfter\(this\.store\.state\.depthHover, this\.paneSource, zone\);\n\s+if \(next !== undefined\) this\.store\.set\(\{ depthHover: next \}\);/);
-  assert.match(src, /this\.#pinned = p; this\.pinChanged\(\);/);
+  assert.match(src, /this\.#pinned = p; this\.#pinReads = true; this\.pinChanged\(\);/);
   assert.match(src, /#unpin\(\): void \{\n\s+this\.#dropPin\(\);/);
-  assert.match(src, /#dropPin\(\): void \{ this\.#pinned = null; this\.pointer = null; this\.pinChanged\(\); \}/);
+  assert.match(src, /#dropPin\(rows = true\): void \{ this\.#pinned = null; this\.pointer = null; if \(rows\) this\.pinChanged\(\); \}/);
   assert.ok(!/unpinPoint\(\);\n\s+return true;/.test(src), 'a row tap unpins nothing');
   assert.match(src, /this\.#table\.clear\(\); this\.#table\.release\(\);/);
 });

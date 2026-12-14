@@ -15,11 +15,11 @@ import type { CandleRow } from '../src/app/types.ts';
 import { FakePage } from './fake-dom.mts';
 
 const DAY = 86_400_000, HOUR = 3_600_000, D0 = Date.UTC(2026, 11, 5);
-/** A day's dots: [hour, price, usd, side, group code]. */
-function day(n: number, rows: [number, number, number, 1 | -1, number][]): PositionsDots {
+/** A day's dots: [hour, price, usd, side, group code, which of the eight groups]. */
+function day(n: number, rows: [number, number, number, 1 | -1, number, number?][]): PositionsDots {
   const sorted = [...rows].sort((a, b) => a[0] - b[0]), dayStart = D0 + n * DAY, asOf = dayStart + DAY + 10 * 60_000;
   return { day: new Date(dayStart).toISOString().slice(0, 10), dayStart, anchor: { asOf, createdAt: asOf, fetchedAt: asOf }, n: sorted.length, skipped: 0,
-    t: Float64Array.from(sorted, r => dayStart + r[0] * HOUR), price: Float64Array.from(sorted, r => r[1]), usd: Float64Array.from(sorted, r => r[2]), side: Int8Array.from(sorted, r => r[3]), group: Uint8Array.from(sorted, r => r[4]) };
+    t: Float64Array.from(sorted, r => dayStart + r[0] * HOUR), price: Float64Array.from(sorted, r => r[1]), usd: Float64Array.from(sorted, r => r[2]), side: Int8Array.from(sorted, r => r[3]), group: Uint8Array.from(sorted, r => r[4]), band: Int8Array.from(sorted, r => r[5] ?? -1), banded: sorted.some(r => r[5] !== undefined) };
 }
 const bar = (start: number, o: Partial<BlockBar> = {}): BlockBar => ({ start, end: start + 6 * HOUR, day: '', provisional: false, long: { seen: 100, open: 30, usd: 0 }, short: { seen: 50, open: 5, usd: 0 }, unlabelled: 0, anchor: { asOf: start, createdAt: start, fetchedAt: start }, ...o });
 const sum = (sets: PositionsDots[], span: Partial<RangeSpan> = {}, o: { group?: PositionsGroup; coins?: boolean; close?: (at: number) => number | null; bars?: BlockBar[]; minUsd?: number } = {}): PositionsSum =>

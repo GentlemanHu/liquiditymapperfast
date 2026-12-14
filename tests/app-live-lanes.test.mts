@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FLOW_BAR_MIN_PX, FLOW_STEPS, flowAccentFrom, FLOW_STEP_SLACK, buildSlots, flowEdge, flowLanes, flowMinuteSpan, flowStep, flowStepName,
-  flowTableSplit, labelledShare, laneBoxes, laneFigures, liveFigures, liveMinutesRecorded, makersSeen, otherName, slotCover, sumGap, sumRows,
+  labelledShare, laneBoxes, laneFigures, laneOfPick, liveFigures, liveMinutesRecorded, makersSeen, otherName, slotCover, sumGap, sumRows,
   sumSlot, unusualLaneBands, unusualSlots, type FlowSlot,
 } from '../src/app/live-lanes.ts';
 import { ZERO_CELL, cellOfGroup, type LiveCell, type LiveFlowPick, type LiveFlowRow } from '../src/app/live-flows.ts';
@@ -98,7 +98,8 @@ test('the lanes: three and a muted one; All 8 in the Groups order; Unlabelled on
   const three = flowLanes(false, 'size', false);
   assert.deepEqual(three.map(l => l.id), ['plus', 'minus', 'all', 'other']);
   assert.deepEqual(three.map(l => l.muted), [false, false, false, true]);
-  assert.deepEqual(three[3]!.pick, { kind: 'other', split: 'pnl' }, 'the profit split under the three lanes, whatever the saved split');
+  assert.deepEqual(three[3]!.pick, { kind: 'other', split: 'size' }, 'the split the table lists, so this lane and the table\'s last row are one group');
+  assert.deepEqual(flowLanes(false, 'pnl', false)[3]!.pick, { kind: 'other', split: 'pnl' });
   assert.equal(three[3]!.name, 'Unlabelled');
   assert.equal(flowLanes(false, 'pnl', true)[3]!.name, 'No group');
   assert.equal(otherName(false), 'Unlabelled');
@@ -108,8 +109,12 @@ test('the lanes: three and a muted one; All 8 in the Groups order; Unlabelled on
   const size8 = flowLanes(true, 'size', false);
   assert.deepEqual(size8.slice(0, 8).map(l => l.pick.kind === 'band' ? l.pick.index : -1), [7, 6, 5, 4, 3, 2, 1, 0], 'largest accounts first, as the Groups panel');
   assert.deepEqual(size8[8]!.pick, { kind: 'other', split: 'size' });
-  assert.equal(flowTableSplit(false, 'size'), 'pnl');
-  assert.equal(flowTableSplit(true, 'size'), 'size');
+  // Where a group pointed at or locked in the table is drawn: its own lane under All 8, else the lane it is part of.
+  const of = (lanes: typeof three, split: 'pnl' | 'size', index: number): string | null => laneOfPick(lanes, { kind: 'band', split, index });
+  assert.deepEqual([0, 3, 4, 7].map(i => of(flowLanes(false, 'pnl', false), 'pnl', i)), ['plus', 'plus', 'minus', 'minus']);
+  assert.deepEqual([0, 7].map(i => of(three, 'size', i)), ['all', 'all'], 'an account size cuts across +PnL and −PnL: it is part of Everyone');
+  assert.deepEqual([of(pnl8, 'pnl', 5), of(pnl8, 'size', 5), of(size8, 'size', 5), of(three, 'size', 8), of(three, 'pnl', -1)], ['pnl:5', null, 'size:5', null, null]);
+  assert.deepEqual([laneOfPick(three, { kind: 'other', split: 'size' }), laneOfPick(three, { kind: 'other', split: 'pnl' }), laneOfPick(size8, { kind: 'other', split: 'size' }), laneOfPick(three, null)], ['other', null, 'other', null]);
   assert.equal(makersSeen([randomRow(rng(9), 0, false)]), false);
   assert.equal(makersSeen([randomRow(rng(9), 0, false), randomRow(rng(9), MIN, true)]), true);
 });

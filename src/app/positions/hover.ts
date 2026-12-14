@@ -9,7 +9,8 @@ import { t } from '../i18n.ts';
 import type { Palette } from '../theme.ts';
 import { amount, inCoins } from '../units.ts';
 import { DOT_GROUP, type PositionsDots } from './format.ts';
-import { R_MAX, dotRadius, dotShown, lowerBound, type PlotMap, type CircleGroup } from './model.ts';
+import { groupLabel } from './group-words.ts';
+import { BAND_GROUPS, R_MAX, dotRadius, dotShown, lowerBound, type PlotMap, type PositionsGroup } from './model.ts';
 
 /** A large dot is drawn as a ring (layer.ts): a pointer this near its rim is on it, whatever lies there. */
 const RING_FROM = 9;
@@ -21,16 +22,17 @@ export interface DotHit { dots: PositionsDots; i: number; x: number; y: number; 
 /**
  * The dot a pointer at (`x`, `y`) of the plot is on, or null: a large one whose ring it is on, else the smallest of those that reach it (the small
  * are drawn over the large), then the nearest. Read from each day's times by halves, so a pointer costs only the dots within a dot's reach of it across.
+ * `span`: only those that stand within it, [from, to), and of its side and size where it names them.
  */
-export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: CircleGroup, x: number, y: number, slack = 1): DotHit | null {
+export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: PositionsGroup, x: number, y: number, slack = 1, span: { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number } | null = null): DotHit | null {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return null;
-  const reach = R_MAX + slack, from = m.t0 + (x - reach) / m.pw * spanT, to = m.t0 + (x + reach) / m.pw * spanT;
+  const reach = R_MAX + slack, from = Math.max(m.t0 + (x - reach) / m.pw * spanT, span?.from ?? -Infinity), to = Math.min(m.t0 + (x + reach) / m.pw * spanT, span ? span.to - 1 : Infinity);
   let best: DotHit | null = null, bestD = 0, bestSize = 0, longs = 0, shorts = 0;
   for (const d of sets) {
     if (!d.n || d.t[0]! > to || d.t[d.n - 1]! < from) continue;
     for (let i = lowerBound(d.t, d.n, from); i < d.n && d.t[i]! <= to; i++) {
-      if (!dotShown(d.group[i]!, group)) continue;
+      if (!dotShown(d, i, group) || (span && ((span.side !== undefined && d.side[i]! > 0 !== span.side > 0) || d.usd[i]! < (span.lo ?? 0) || d.usd[i]! >= (span.hi ?? Infinity)))) continue;
       const dx = (d.t[i]! - m.t0) / spanT * m.pw - x, dy = (1 - (d.price[i]! - m.p0) / spanP) * m.ph - y, r = dotRadius(d.usd[i]!), dist = dx * dx + dy * dy;
       if (dist > (r + slack) * (r + slack)) continue;
       if (d.side[i]! > 0) longs++; else shorts++;
@@ -54,8 +56,9 @@ export function dotLines(hit: DotHit, at: number | null): InfoLine[] {
   const d = hit.dots, i = hit.i, long = d.side[i]! > 0, usd = d.usd[i]!, entry = d.price[i]!, coins = inCoins();
   const size = !coins ? amount(usd) : at === null ? '' : `≈ ${amount(usd / at)}`, name = long ? t('Long') : t('Short');
   const lines: InfoLine[] = [{ text: `${long ? '▲' : '▼'} ${name}${size ? ` · ${size}` : ''}`, bold: true, color: long ? 'below' : 'above' }];
-  const group = d.group[i]!;
-  if (group === DOT_GROUP.profitable || group === DOT_GROUP.losing) lines.push({ label: t('Trader'), text: group === DOT_GROUP.profitable ? t('+PnL') : t('−PnL') });
+  // Which of the eight groups by all-time profit where the file tells it, else in profit or at a loss.
+  const group = d.group[i]!, band = BAND_GROUPS[d.band[i]!];
+  if (band || group === DOT_GROUP.profitable || group === DOT_GROUP.losing) lines.push({ label: t('Trader'), text: groupLabel(band ?? (group === DOT_GROUP.profitable ? 'profitable' : 'losing')) });
   lines.push({ label: t('First seen'), text: clock(d.t[i]!, true) }, { label: t('Average entry'), text: priceText(entry, 1) }, { label: t('Still open at'), text: clock(d.anchor.asOf, true), rule: true });
   if (at !== null) {
     const made = profitAt(usd, entry, d.side[i]!, at), pct = `${made.share < 0 ? '−' : '+'}${(Math.abs(made.share) * 100).toFixed(1)}%`;

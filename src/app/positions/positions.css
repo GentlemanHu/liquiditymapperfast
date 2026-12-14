@@ -25,10 +25,13 @@
 :root[data-frame="textmode"] .toolbar.cockpit .pos-split { box-shadow: 0 0 0 1px var(--panel), 0 0 0 2px color-mix(in srgb, var(--plus) 55%, var(--panel)); }
 :root[data-frame="bevel"] .toolbar.cockpit .pos-split { box-shadow: 0 0 0 1px var(--plus); }
 
-/* The pane's header: the view segment, the title, whose positions, then the legend (or flow note), which gives way first. */
+/* The pane's header: the view segment, whose positions, the title they begin ("+PnL per 6 hours"), then the legend (or flow note), which gives way first. */
 .pane.positions .pos-view .seg button { padding: 0 6px; line-height: 16px; white-space: nowrap; }
 .pane.positions .pos-title { font-size: 11.5px; }
 .pane.positions .pos-groups .seg button { padding: 0 6px; line-height: 16px; }
+.pos-pick { display: inline-flex; min-width: 0; }
+/* As wide as its longest name, whichever is chosen, so nothing after it moves. */
+.pos-who { max-width: 100%; }
 .pane.positions .pos-legend, .pane.positions .pos-flow-note { flex: 1 1 0; }
 .pane.positions .pos-legend .c-buy, .pos-inspector .c-buy { color: color-mix(in srgb, var(--bid) 80%, var(--text)); }
 .pane.positions .pos-legend .c-sell, .pos-inspector .c-sell { color: color-mix(in srgb, var(--ask) 80%, var(--text)); }
@@ -62,7 +65,7 @@
 .pos-range { margin: 2px 0 14px; padding: 8px 10px 10px; border: 1px solid color-mix(in srgb, var(--plus) 45%, var(--line)); border-top: 3px solid var(--plus); background: color-mix(in srgb, var(--plus) 4%, transparent); font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .pos-range header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 4px; font-size: 13px; }
 /* The choice of traders as the pane's header has it, at the heading's end (a line of its own where the words need it). */
-.pos-range header .seg { margin-left: auto; }
+.pos-range header .pos-pick { margin-left: auto; }
 .panel .pos-range header .seg button { padding: 0 6px; line-height: 16px; }
 .pos-range p { margin: 0; }
 .pos-range .buy { --side: var(--bid); }

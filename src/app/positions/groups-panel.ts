@@ -51,6 +51,9 @@ export function groupRowFigure(band: UnusualBand, coins: boolean): { text: strin
 /** How far from the middle a bar reaches, as a share of its half of the track: the ladder's end where the group did more than it holds. */
 export const ladderReach = (times: number | null): number => times === null ? 0 : Math.min(1, times / SCALE_TO);
 
+/** A group of the panel's on the chart: the row a mouse is on (`pointed`), else the chosen one. */
+export interface PanelBand { split: FlowSplit; key: string; pointed: boolean }
+
 type PanelState = 'ok' | 'loading' | 'no-answer' | 'no-history' | 'old' | 'incomplete';
 /** `stands`: the chosen group is said (pressed, or unusual); else that none stands out. */
 interface PanelSnap { sig: string; split: FlowSplit; coins: boolean; tz: TimeZone; state: PanelState; res: UnusualResult; chosen: string; stands: boolean }
@@ -105,8 +108,16 @@ export class GroupsPanel {
   /** The timer of the marks being gathered; nothing is redrawn meanwhile. */
   #gathering = 0;
 
-  /** Told the group on the chart, the row pointed at or else the chosen one (its split and band key; null: none): Market orders frames its lane. */
-  onHover: ((band: { split: FlowSplit; key: string } | null) => void) | null = null;
+  /**
+   * Told the group on the chart, the row `pointed` at or else the chosen one (its split and band key; null: none): the pane lights its position
+   * circles (group-circles.ts), and Market orders frames its lane.
+   */
+  onHover: ((band: PanelBand | null) => void) | null = null;
+  /**
+   * A row or a lane's tag was pressed: the newest choice on the chart, so the pane and Flow history let go of theirs. Opening the panel is none, nor is
+   * pointing at a row: the group it opens on is lit only while nothing else is held (`PositionsPane`).
+   */
+  onChoose: (() => void) | null = null;
 
   constructor(private readonly positions: Positions, private readonly flows: GroupFlows) {}
 
@@ -130,7 +141,10 @@ export class GroupsPanel {
       { title: t('Trader groups · position change between snapshots'), width: 480, align: 'right', stays: true, onClose: () => this.#closed() },
       (_tools, body) => this.#build(body, snap),
     );
+    this.#over = null; this.#split = snap.split;
+    for (const on of ['pointermove', 'pointerleave'] as const) this.#panel.body.addEventListener(on, e => { this.#moved(e); });
     this.#strip(snap);
+    if (key) this.onChoose?.();
   }
 
   #closed(): void {
@@ -139,8 +153,8 @@ export class GroupsPanel {
     this.positions.setStrip(null);
     this.#frame(null);
   }
-  #frame(band: { split: FlowSplit; key: string } | null): void {
-    const key = band ? `${band.split}|${band.key}` : '';
+  #frame(band: PanelBand | null): void {
+    const key = band ? `${band.split}|${band.key}|${band.pointed}` : '';
     if (this.#framed === key) return;
     this.#framed = key;
     this.onHover?.(band);
@@ -148,11 +162,14 @@ export class GroupsPanel {
 
   close(): void { this.#panel?.close(); }
 
+  /** The split of the rows drawn last: it is one setting with the pane's header, so it changes there as well as here. */
+  #split: FlowSplit | null = null;
   /** Redraw the open panel only when its data, units, clock, split or chosen group actually changed. */
   sync(): void {
     if (!this.#panel || this.#gathering) return;
     if (!this.#available()) { this.#panel.close(); return; }
     const snap = this.#snapshot(Date.now());
+    if (snap.split !== this.#split) { this.#split = snap.split; this.#unpoint(); }
     if (snap.sig !== this.#signature) this.#panel.render((_tools, body) => this.#build(body, snap));
     this.#strip(snap);
   }
@@ -174,19 +191,20 @@ export class GroupsPanel {
     const pressed = this.#pressed[split];
     const most = res.status === 'ok' ? res.lead ?? res.bands.reduce((a, b) => (b.times ?? 0) > (a.times ?? 0) ? b : a) : null;
     const chosen = pressed ?? most?.key ?? flowBandOrder(split)[0]!.key;
-    return { sig: JSON.stringify([split, coins, tz, state, nicknamesOn(), chosen, pressed !== undefined, detail]), split, coins, tz, state, res, chosen, stands: pressed !== undefined || (res.status === 'ok' && res.lead !== null) };
+    return { sig: JSON.stringify([split, coins, tz, state, nicknamesOn(), this.positions.banded, chosen, pressed !== undefined, detail]), split, coins, tz, state, res, chosen, stands: pressed !== undefined || (res.status === 'ok' && res.lead !== null) };
   }
 
   /** The group pointed at, or else the chosen one, on the chart, its day along the foot, and its lane framed in Market orders. */
   #strip(snap: PanelSnap): void {
     if (!this.#panel) return;
-    const order = flowBandOrder(snap.split), band = order.find(b => b.key === (this.#hovered ?? snap.chosen)) ?? order[0]!;
+    // A row pointed at counts only among the groups shown: the split can be changed in the pane's header too, with the mouse still on its way there.
+    const order = flowBandOrder(snap.split), at = order.find(b => b.key === this.#hovered) ?? null, band = at ?? order.find(b => b.key === snap.chosen) ?? order[0]!;
     const day = stripBarsOf(this.flows.recentDays(Date.now()), snap.split, band.index, snap.coins), drawn = day !== null && day.bars.length > 0;
     this.positions.setStrip(drawn ? {
-      key: `${band.key}|${day.to}|${day.bars.length}|${snap.coins}`, from: day.from, to: day.to, bars: day.bars, tone: day.net > 0 ? 1 : day.net < 0 ? -1 : 0,
+      key: `${traderName(band.key)}|${day.to}|${day.bars.length}|${snap.coins}`, from: day.from, to: day.to, bars: day.bars, tone: day.net > 0 ? 1 : day.net < 0 ? -1 : 0,
       caption: `${traderName(band.key)} · ${t('last 24 hours')} · ${signedAmount(day.net)}`,
     } : null);
-    this.#frame(this.#hovered || drawn || snap.stands ? { split: snap.split, key: band.key } : null);
+    this.#frame(at || drawn || snap.stands ? { split: snap.split, key: band.key, pointed: at !== null } : null);
     // Once, where the chart's strip is known: beside it, so the pop-up never lies over what it draws.
     if (drawn && !this.#placed) {
       this.#placed = true;
@@ -195,7 +213,27 @@ export class GroupsPanel {
     }
   }
 
-  #choose(key: string): void { this.#pressed[this.positions.prefs.value.groupsSplit] = key; this.sync(); }
+  /** The group chosen is the one shown, also while the pointer rests on another row: the arrow keys step from row to row under it. */
+  #choose(key: string): void { this.#unpoint(); this.#pressed[this.positions.prefs.value.groupsSplit] = key; this.sync(); this.onChoose?.(); }
+  /**
+   * The row the mouse moved onto last. Read from its moves over the panel, never from rows coming under a pointer at rest: every choice and every new
+   * figure draws the rows again, and the browser then says the pointer entered the one it happens to be on (or never says it left the one that went).
+   */
+  #over: string | null = null;
+  /** No row is pointed at until the mouse moves again: a group was chosen, or the rows are another split's. */
+  #unpoint(): void { clearTimeout(this.#hoverTimer); this.#hovered = this.#over = null; }
+  #moved(e: PointerEvent): void {
+    if (e.pointerType !== 'mouse') return;
+    const on = e.type === 'pointermove';
+    // The rows on their way out are the other split's: where the mouse went meanwhile is read once the new ones stand.
+    if (this.#gathering) this.#came = on ? { x: e.clientX, y: e.clientY } : null;
+    else this.#point(on && e.target instanceof Element ? e.target : null);
+  }
+  #came: { x: number; y: number } | null = null;
+  #point(on: Element | null): void {
+    const key = on?.closest<HTMLElement>('.gf-row')?.dataset.focus?.slice('gf-row:'.length) ?? null;
+    if (key !== this.#over) { this.#over = key; this.#hover(key); }
+  }
   #hover(key: string | null): void {
     clearTimeout(this.#hoverTimer);
     this.#hoverTimer = window.setTimeout(() => {
@@ -209,12 +247,14 @@ export class GroupsPanel {
   #regroup(split: FlowSplit): void {
     const prefs = this.positions.prefs;
     if (split === prefs.value.groupsSplit || this.#gathering || !this.#panel) return;
+    clearTimeout(this.#hoverTimer); this.#came = null;
     const body = this.#panel.body, still = reduced();
     const after = (): void => {
-      this.#gathering = 0; this.#hovered = null; this.#signature = '';
+      this.#gathering = 0; this.#signature = '';
       this.#play = still ? '' : 'deal';
       prefs.set({ groupsSplit: split });
       this.sync();
+      if (this.#came) { const { x, y } = this.#came; this.#came = null; this.#point(document.elementFromPoint(x, y)); }
     };
     if (still) { after(); return; }
     for (const b of body.querySelectorAll<HTMLElement>('.gf-seg button')) { const on = b.dataset.split === split; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
@@ -272,6 +312,13 @@ export class GroupsPanel {
     return say;
   }
 
+  /** What the chart lights of a group pointed at or chosen: true whether one is or not (before any figures none is chosen, and nothing is lit). */
+  #litWords(split: FlowSplit): string {
+    return split === 'size' ? t('By account size no circles light up on the chart: the strip along its foot is the group\'s day.')
+      : this.positions.banded ? t('Point at a group or pick it: the positions it still has open light up on the chart.')
+        : t('The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.');
+  }
+
   #row(snap: PanelSnap, key: string, i: number, band: UnusualBand | undefined, go: (to: number) => void): HTMLElement {
     const fig = band ? groupRowFigure(band, snap.coins) : null, reach = ladderReach(band?.times ?? null), on = key === snap.chosen, name = traderName(key);
     const track = el('span', { class: 'gf-track' }, el('span', { class: 'gf-zone' }));
@@ -290,8 +337,6 @@ export class GroupsPanel {
     row.dataset.focus = `gf-row:${key}`; row.tabIndex = on ? 0 : -1;
     row.setAttribute('role', 'radio'); row.setAttribute('aria-checked', String(on));
     row.setAttribute('aria-label', fig ? `${name}: ${fig.text}` : name);
-    row.onpointerenter = e => { if (e.pointerType === 'mouse') this.#hover(key); };
-    row.onpointerleave = e => { if (e.pointerType === 'mouse') this.#hover(null); };
     row.onkeydown = e => {
       const to = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? 7 : -1;
       if (to < 0) return;
@@ -328,7 +373,7 @@ export class GroupsPanel {
       this.#choose(next.key);
       body.querySelector<HTMLElement>(`[data-focus="gf-row:${next.key}"]`)?.focus({ preventScroll: true });
     })));
-    body.append(el('div', { class: 'gf-top' }, el('span', { class: 'gf-by', textContent: t('Group traders by') }), seg), this.#sentence(snap), list, el('p', { class: 'gf-lit', textContent: t('The circles on the chart only tell +PnL from −PnL, not these groups apart, so none light up here.') }), this.#names());
+    body.append(el('div', { class: 'gf-top' }, el('span', { class: 'gf-by', textContent: t('Group traders by') }), seg), this.#sentence(snap), list, el('p', { class: 'gf-lit', textContent: this.#litWords(snap.split) }), this.#names());
     if (bands && !this.#grown) { this.#grown = true; if (!this.#play) this.#play = 'grow'; }
     this.#animate(body);
   }

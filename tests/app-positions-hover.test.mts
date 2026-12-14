@@ -7,12 +7,13 @@ import { dotRadius } from '../src/app/positions/model.ts';
 import { setUnits } from '../src/app/units.ts';
 
 const DAY = Date.parse('2026-12-05T00:00:00Z'), H = 3_600_000;
-interface Row { t: number; price: number; usd: number; side: 1 | -1; group?: number }
+interface Row { t: number; price: number; usd: number; side: 1 | -1; group?: number; band?: number }
 function dots(rows: readonly Row[], dayStart = DAY): PositionsDots {
   const anchor = { asOf: dayStart + 24 * H + 7 * 60_000, createdAt: dayStart + 24 * H + 8 * 60_000, fetchedAt: dayStart + 24 * H + 9 * 60_000 };
   return {
     day: new Date(dayStart).toISOString().slice(0, 10), dayStart, anchor, n: rows.length, skipped: 0,
     t: Float64Array.from(rows, r => r.t), price: Float64Array.from(rows, r => r.price), usd: Float64Array.from(rows, r => r.usd), side: Int8Array.from(rows, r => r.side), group: Uint8Array.from(rows, r => r.group ?? DOT_GROUP.profitable),
+    band: Int8Array.from(rows, r => r.band ?? -1), banded: rows.some(r => r.band !== undefined),
   };
 }
 // A day across 960 px and $1,000 up 500 px: an hour is 40 px, $2 a pixel.
