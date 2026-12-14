@@ -420,3 +420,44 @@ test('a circle at the plot\'s right edge, or opened past it, has an arrow for a 
     assert.ok(run.px.every(([a]) => a <= 1_000));
   }
 });
+
+test('a trade\'s bubble: what it did until a check finds its position, then that position\'s own box; a circle not drawn is neither ringed nor pointed to', async () => {
+  let now = T + MIN;
+  const check = dots([[12 * 60 + 8, 100, 300_000, 1]]), answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now }));
+  const days: { totals: { day: string }; dots: PositionsDots }[] = [], source = { version: 1, days: () => days, today: null, listen: () => () => {}, want: () => {} };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110 };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders);
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+  positions.prefs.set({ group: 'profitable' });
+  const view = { t0: T - HOUR, t1: T + HOUR, p0: 50, p1: 150 }, real = Date.now;
+  const open = { id: 'hyperliquid:BTC-PERP', t: T, side: 'buy', usd: 300_000, price: 100 } as never, shut = { id: 'hyperliquid:BTC-PERP', t: T + 30_000, side: 'sell', usd: 330_000, price: 110 } as never;
+  const told = async (band: number, rows: unknown[], more: unknown[] = []): Promise<void> => { now += 11_000; answers['positions-live.json'] = live({ at: now, orders: [[T, 1, 300_000, 100, 0, 1, band, 7], ...more], positions: rows }); orders.want(T - HOUR, now); await wait(); };
+  const say = (print: never, at = 600): string[] => { const b = positions.bubble(print, at, 200, 8, view, 1_000, 400); return b && typeof b === 'object' ? texts(b.lines) : [String(b)]; };
+  const of = (band: number, o: Parameters<typeof position>[3] = {}): unknown[] => position(7, T, 100, { band, coins: 3_000, ...o });
+  Date.now = () => now;
+  try {
+    await told(2, [of(2)]);
+    assert.equal(say(open).at(-1), 'Next check: confirms it');
+    assert.ok(positions.ringOf(open) && positions.knows(open));
+    days.push({ totals: { day: '2026-01-05' }, dots: check }); source.version++;
+    assert.match(say(open)[0]!, /^▲ Long · .* · still open$/, 'a check has found it: the position\'s own box');
+    assert.ok(positions.ringOf(open), 'ringed for as long as it is open');
+    await told(2, [of(2, { coins: 0, end: [T + 30_000, T + 30_000], endPrice: 110 })], [[T + 30_000, -1, 330_000, 110, 3, 1, 2, 7]]);
+    assert.match(say(open)[0]!, /· closed$/);
+    assert.equal(positions.ringOf(open), null);
+    assert.equal(say(shut).at(-1), 'Its circle: ends here');
+    positions.prefs.set({ group: 'losing' });
+    assert.ok(!say(shut).some(l => l.startsWith('Its circle')), 'its circle is not among those shown');
+    const b = positions.bubble(shut, 600, 200, 8, view, 1_000, 400);
+    assert.ok(b && typeof b === 'object' && !b.line && !b.moving, 'and nothing is drawn from where it would stand');
+    assert.match(say(open)[0]!, /· closed$/, 'from the bubble that opened it the line still runs: the bubble is there');
+    positions.prefs.set({ group: 'profitable', minUsd: 1_000_000 });
+    assert.ok(!say(shut).some(l => l.startsWith('Its circle')), 'smaller than the smallest shown');
+    positions.prefs.set({ group: 'profitable', minUsd: 0 });
+    // No longer followed here, and a check's circle has taken its place: without that check\'s own line nothing more is said than what the order did.
+    await told(2, [of(2, { until: T + 20_000 })]);
+    assert.deepEqual([say(open)[0]!.startsWith('▲ Opened a long'), say(open).some(l => /check/.test(l)), positions.ringOf(open)], [true, false, null]);
+    days.length = 0; source.version++;
+    assert.match(say(open)[0]!, /· open then$/, 'no check has it: known to the moment it was followed to');
+  } finally { Date.now = real; }
+});
