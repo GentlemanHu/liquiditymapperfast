@@ -602,6 +602,14 @@ test('a trade\'s bubble: what it did until a check finds its position, then that
     positions.prefs.set({ group: 'profitable', minUsd: 400_000 });
     assert.deepEqual([line(), positions.drawnSets().reduce((n, d) => n + d.n, 0)], [undefined, 0]);
     positions.prefs.set({ group: 'profitable', minUsd: 0 });
+    // A check of a moment ago found a third of it left: that is what its ring, its circle and its box go by.
+    const left = livedDay(dots([]), parseLives(file([row(5, 12 * 60 + 8, 100, { coins0: 3_000, coins: 1_000, most: 3_000 })], now))!, null).drawn;
+    days[0]!.dots = left; source.version++;
+    assert.match(say(open)[0]!, /· still open$/);
+    assert.ok(positions.ringOf(open));
+    positions.prefs.set({ group: 'profitable', minUsd: 200_000 });
+    assert.deepEqual([positions.ringOf(open), positions.drawnSets().reduce((n, d) => n + d.n, 0)], [null, 0], 'under the smallest shown');
+    positions.prefs.set({ group: 'profitable', minUsd: 0 });
     days.length = 0; source.version++;
     assert.match(say(open)[0]!, /· open then$/, 'no check has it: known to the moment it was followed to');
   } finally { Date.now = real; }
