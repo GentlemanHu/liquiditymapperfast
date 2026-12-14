@@ -100,6 +100,8 @@ export class Positions {
   readonly #run = new DotRun();
   /** The price at a day's snapshot (main.ts: the Range panel's reader), null while it is being read: the dots' box says what a position had made by it. */
   priceAt: (at: number) => number | null = () => null;
+  /** The price at a moment by the minute (minute-price.ts), null while it is being read: where a position's line ends. */
+  priceThen: (at: number) => number | null = () => null;
   readonly #listeners = new Set<() => void>();
   #sizes = new WeakMap<PositionsDots, { minUsd: number; dots: PositionsDots }>();
   #barsKey = '';
@@ -454,7 +456,7 @@ export class Positions {
   }
   /** A position's line from its circle `ring`: to where it closed, else to now (or, known only to an earlier moment, to that), and the price there. */
   #follow(life: Life, ring: Ringed, view: Bounds, pw: number, ph: number): { run: LifeRun; price: number | null } {
-    const now = pageNow(), stale = isStale(life, now), mark = this.env.price?.() ?? 0, shut = closedAt(life), price = life.end ? life.end.price ?? (shut === null ? null : this.priceAt(shut)) : stale ? this.priceAt(life.asOf) : mark > 0 ? mark : null;
+    const now = pageNow(), stale = isStale(life, now), mark = this.env.price?.() ?? 0, shut = closedAt(life), price = life.end ? life.end.price ?? (shut === null ? null : this.priceThen(shut)) : stale ? this.priceThen(life.asOf) : mark > 0 ? mark : null;
     const xOf = (t: number): number => (t - view.t0) / (view.t1 - view.t0) * pw, yOf = (at: number): number => (view.p1 - at) / (view.p1 - view.p0) * ph;
     return { run: lifeRun(lifePath(life, { t: stale ? life.asOf : now, price, now: !stale }), ring, xOf, yOf, pw, ph), price };
   }

@@ -113,6 +113,7 @@ import { LIVE_FLOW_DAYS_KEPT, LIVE_FLOW_PHONE_DAYS, LiveFlows } from './live-flo
 import { PositionsRange } from './positions/range-card.ts';
 import { selectionPriceMove } from './positions/range.ts';
 import { DayPrices } from './positions/day-price.ts';
+import { minutePrice } from './positions/minute-price.ts';
 import { BLOCK_MS } from './positions/format.ts';
 import { priceTarget } from '../shared/price-history.ts';
 import { pixelRatio } from './pixel-ratio.ts';
@@ -552,6 +553,11 @@ async function main(): Promise<void> {
     const pane = positionsPane, prices = new DayPrices(() => priceTarget(currentCoin(), store.state.marketId, 'perp')?.id ?? '',
       (id, from, to) => hub.source.priceHistory ? hub.source.priceHistory(id, '1h', from, to).then(a => a.candles) : Promise.resolve([]), () => { range.refreshHeld(); heat.invalidateHover(); });
     positions.priceAt = at => prices.at(at);
+    const landed = (): void => heat.invalidateHover();
+    positions.priceThen = at => {
+      const target = priceTarget(currentCoin(), store.state.marketId, 'perp');
+      return target && minutePrice(at, (from, to) => hub.spanRead({ ...target, own: target.id === store.state.marketId }, 60_000, from, to, landed), at => prices.at(at), Date.now());
+    };
     const card = new PositionsRange(positions, prices, groupFlows, sel => {
       const s = store.state;
       return selectionPriceMove(sel, range.priceOf(sel), s.candles, TIMEFRAMES[s.candlesTimeframe ?? s.timeframe] ?? 0, pageNow());

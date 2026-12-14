@@ -12,6 +12,7 @@ import { LiveOrders, carriedOn, liveDots, liveLife, nearestWorth, parseLiveOrder
 import { BAND_GROUPS, dotsFrom } from '../src/app/positions/model.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { PositionsPrefs } from '../src/app/positions/settings.ts';
+import { minutePrice } from '../src/app/positions/minute-price.ts';
 import type { PositionsSource } from '../src/app/positions/source.ts';
 import { setTimeZone } from '../src/app/format.ts';
 import { setUnits } from '../src/app/units.ts';
@@ -138,7 +139,7 @@ test('a position found closed by a look is drawn closed, at the price of the cha
     const shut = life({ t: T - 5 * HOUR, first: 100, entry: 100, coins0: 2, coins: 2, most: 2, exact: true, end: { from: T, to: T + 20 * MIN, price: null } }), say = (price: number | null): string[] => texts(lifeLines(shut, { now: T + HOUR, price, trader: '', held: null }));
     assert.deepEqual(say(98), ['▲ Long · 2 BTC · closed', 'Price move: ≈ 2.0% against it', 'Held for: 5 h 10 min', 'Closed between: Jan 5 12:00 and 12:20', 'Average entry: 100 · price then 98']);
     assert.deepEqual(say(null), ['▲ Long · 2 BTC · closed', 'Held for: 5 h 10 min', 'Closed between: Jan 5 12:00 and 12:20', 'Average entry: 100']);
-    assert.deepEqual([98, null].map(price => lifePath(shut, { t: T + HOUR, price, now: false }).points.at(-1)), [{ t: T + 10 * MIN, p: 98 }, { t: T + 10 * MIN, p: 100 }]);
+    assert.deepEqual([98, null].map(price => { const path = lifePath(shut, { t: T + HOUR, price, now: false }); return [path.end, path.points.at(-1)]; }), [['closed', { t: T + 10 * MIN, p: 98 }], ['known', { t: T + 10 * MIN, p: 100 }]], 'no cross at its entry while the price is being read');
     // Some time within five hours is neither a moment nor a price: no cross in the middle of them, and no figure made of it.
     const lost: Life = { ...shut, end: { from: T, to: T + 5 * HOUR, price: 98 } }, path = lifePath(lost, { t: T + 6 * HOUR, price: 98, now: false });
     assert.deepEqual(texts(lifeLines(lost, { now: T + 6 * HOUR, price: 98, trader: '', held: null })), ['▲ Long · 2 BTC · closed', 'Closed between: Jan 5 12:00 and 17:00', 'Average entry: 100']);
@@ -757,6 +758,15 @@ test('a circle and the dot of a day not followed are one by the dollars of then,
   assert.deepEqual(gone(), [1]);
 });
 
+test('where a line ends, the price is the minute\'s: an hour\'s candle passes far off it', () => {
+  // The hour goes from 100 to 90, up to 130 in between.
+  const bars = Array.from({ length: 60 }, (_, i) => [T + i * MIN, i === 20 ? 120 : 110, 0, 0, i === 20 ? 130 : 110, 1, 1]).filter((_, i) => i !== 40), hourly = (at: number): number => 100 - 10 * (at - T) / HOUR, asked: number[][] = [];
+  const price = (at: number, span: typeof bars | null | false = bars, now = T + DAY_MS): number | null => minutePrice(at, (from, to) => { asked.push([from - T, to - T]); return span; }, hourly, now);
+  assert.deepEqual([price(T + 20 * MIN + 30_000), price(T + 20 * MIN), asked[0]], [125, 120, [0, HOUR]]);
+  assert.equal(price(T + 20 * MIN + 15_000, bars, T + 20 * MIN + 30_000), 125, 'a minute under way ends now');
+  assert.deepEqual([price(T + 30 * MIN, null), price(T + 30 * MIN, false), price(T + 40 * MIN), price(T + 30 * MIN, [])], [null, 95, hourly(T + 40 * MIN), 95], 'being read; not to be had, or nobody traded then: the hour\'s');
+});
+
 test('a trade\'s bubble: what it did until a check finds its position, then that position\'s own box; a circle not drawn is neither ringed nor pointed to', async () => {
   let now = T + MIN;
   const check = dots([[12 * 60 + 8, 100, 300_000, 1]], T), answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now }));
@@ -782,6 +792,12 @@ test('a trade\'s bubble: what it did until a check finds its position, then that
     assert.match(say(open)[0]!, /· closed$/);
     assert.equal(positions.ringOf(open), null);
     assert.equal(say(shut).at(-1), 'Its circle: ends here');
+    // Found closed by a look, some moment in two minutes: the price then is the minute's, never the hour's.
+    positions.priceAt = () => 90; positions.priceThen = at => at === T + 60_000 ? 120 : null;
+    await told(2, [of(2, { coins: 0, end: [T, T + 2 * MIN] })]);
+    assert.ok(say(open).includes('Average entry: 100 · price then 120') && say(open).includes('Price move: ≈ +20.0% in its favour'), say(open).join());
+    positions.priceAt = () => null;
+    await told(2, [of(2, { coins: 0, end: [T + 30_000, T + 30_000], endPrice: 110 })], [[T + 30_000, -1, 330_000, 110, 3, 1, 2, 7]]);
     positions.prefs.set({ group: 'losing' });
     assert.ok(!say(shut).some(l => l.startsWith('Its circle')), 'its circle is not among those shown');
     const b = positions.bubble(shut, 600, 200, 8, view, 1_000, 400);
@@ -794,6 +810,8 @@ test('a trade\'s bubble: what it did until a check finds its position, then that
     await told(2, [of(2, { until: T - 20_000 })], [[T + 30_000, 1, 330_000, 110, 1, 1, 2, 7]]);
     const add = { id: 'hyperliquid:BTC-PERP', t: T + 30_000, side: 'buy', usd: 330_000, price: 110 } as never, line = (v = view): [number, number] | undefined => { const b = positions.bubble(add, 608, 160, 8, v, 1_000, 400); return b && typeof b === 'object' ? b.line?.[0] as [number, number] | undefined : undefined; };
     assert.match(say(open)[0]!, /· open then$/);
+    positions.priceThen = () => 120;
+    assert.match(say(open)[1]!, /^Profit then: .*\+20\.0%$/);
     assert.equal(positions.drawnSets().reduce((n, d) => n + d.n, 0), 1, 'one circle for it');
     assert.ok(line() && line()![0] < 500 + 30, 'what was added to it runs from where it opened, never from where a check found it');
     positions.prefs.set({ group: 'profitable', minUsd: 400_000 });

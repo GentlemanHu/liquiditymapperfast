@@ -20,7 +20,8 @@ export function lifePath(life: Life, end: LifeEnd): LifePath {
   const to = (t: number, p: number): void => { points.push({ t, p: at }); if (p !== at) { points.push({ t, p }); at = p; } };
   for (const s of life.steps) { if (s.t > until || s.entry === at) continue; to(s.t, s.entry); adds.push(points.length - 1); }
   to(until, life.end && shut === null ? at : life.end?.price ?? end.price ?? at);
-  return { points, adds, end: life.end ? shut === null ? 'known' : 'closed' : end.now ? 'open' : 'known' };
+  // No cross while the price it closed at is being read: on its entry's level it would say that it made nothing.
+  return { points, adds, end: life.end ? shut === null || (life.end.price ?? end.price) === null ? 'known' : 'closed' : end.now ? 'open' : 'known' };
 }
 
 type Point = readonly [number, number];
