@@ -93,8 +93,8 @@ export function didText(o: Pick<LiveOrder, 'did' | 'long'>): string {
 const whenLabel = (o: LiveOrder): string => o.did === 'opened' ? t('Opened') : o.did === 'added' ? tc('Added', 'when') : o.did === 'reduced' ? tc('Reduced', 'when') : o.did === 'closed' ? t('Closed') : t('Turned');
 
 /**
- * The box of a trade's bubble whose order is told apart. `circle`: the circle of the position it closed is on the map, so the line drawn from there ends at
- * this bubble; `unchecked`: it opened a position that HyperTracker's next check is still to find (from then on, or once it has closed, the bubble has the
+ * The box of a trade's bubble whose order is told apart. `circle`: the circle of the position it closed is on the map and its line ends at this very order, so
+ * at this bubble; `unchecked`: it opened a position that HyperTracker's next check is still to find (from then on, or once it has closed, the bubble has the
  * position's own box, `lifeLines`).
  */
 export function orderLines(o: LiveOrder, at: { now: number; unchecked: boolean; circle: boolean; venue: string }): InfoLine[] {

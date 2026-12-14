@@ -492,10 +492,10 @@ export class Positions {
     if (!(own || shown)) return { lines: plain(false), moving: false, paint: () => {} };
     const ink = position.long ? p.bid : p.ask, ring = own ? { x, y, r: r + RING_PX, ink } : { x: (position.t - view.t0) / (view.t1 - view.t0) * pw, y: (view.p1 - position.price) / (view.p1 - view.p0) * ph, r: dotRadius(worth), ink };
     if (!own) for (const b of this.env.bubbles?.() ?? []) if (b.print?.t === position.t && b.print.id === print.id && Math.abs(b.y - ring.y) < b.r) ring.r = Math.max(ring.r, b.r + RING_PX);
-    const { run, price } = this.#follow(life, ring, view, pw, ph), end = run.px[run.px.length - 1], trader = BAND_GROUPS[position.band];
+    const { run, price } = this.#follow(life, ring, view, pw, ph), end = run.px[run.px.length - 1], trader = BAND_GROUPS[position.band], shut = closedAt(life);
     const whole = own && (held.confirmed.has(position.id) || life.end !== null || isStale(life, now) || now - position.t > FOUND_WITHIN_MS);
     return {
-      lines: whole ? lifeLines(life, { now, price, trader: trader ? groupLabel(trader) : '', held: this.lives?.held ?? null }) : plain(shown, own),
+      lines: whole ? lifeLines(life, { now, price, trader: trader ? groupLabel(trader) : '', held: this.lives?.held ?? null }) : plain(shown && shut !== null && Math.abs(shut - order.t) < 1_000, own),
       ...(run.px.length > 1 ? { line: run.px, over: !end || end[1] >= y } : {}), ...this.#running(ring, run, this.#orderRun.on(`${order.t}|${order.side}|${order.usd}`, performance.now()), pw, ph),
     };
   }

@@ -794,6 +794,9 @@ test('a trade\'s bubble: what it did until a check finds its position, then that
     assert.match(say(open)[0]!, /· closed$/);
     assert.equal(positions.ringOf(open), null);
     assert.equal(say(shut).at(-1), 'Its circle: ends here');
+    // Its end is known only as some moment before that order: the line ends there, not at this bubble.
+    await told(2, [of(2, { coins: 0, end: [T + 1_000, T + 30_000] })], [[T + 30_000, -1, 330_000, 110, 3, 1, 2, 7]]);
+    assert.ok(say(shut)[0]!.includes('Closed a long') && !say(shut).some(l => l.startsWith('Its circle')), say(shut).join());
     // Found closed by a look, some moment in two minutes: the price then is the minute's, never the hour's.
     positions.priceAt = () => 90; positions.priceThen = at => at === T + 60_000 ? 120 : null;
     await told(2, [of(2, { coins: 0, end: [T, T + 2 * MIN] })]);
