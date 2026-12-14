@@ -6425,7 +6425,8 @@ export class HeatPane {
     const x = this.view.xOf(hv.t, pw), y = this.view.yOf(hv.price, ph);
     if (x < 0 || x > pw || y < 0 || y > ph || this.#absorptionAt(x, y) || this.#diamondAt(x, y)) return null;
     const hit = this.#bubbleAt(x, y);
-    if (hit && this.#dotOver(hit, x, y, pw, ph, hv.touch === true)) return null;
+    // A trade whose order is told apart speaks of its position, not of its venue: that one's line is what stands out.
+    if (hit && (this.#dotOver(hit, x, y, pw, ph, hv.touch === true) || this.bubbleKnown?.(hit.print))) return null;
     return hit ? hit.print.id.slice(0, hit.print.id.indexOf(':')) : null;
   }
 

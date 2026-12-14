@@ -128,6 +128,7 @@ export function lifeOf(rows: LifeRows, i: number, asOf: number): Life {
 }
 
 /** What a position is worth as its circle and its box show it: at its average entry, what it holds, or once closed the most it held. */
+export const lifeWorth = (life: Life): number => (life.end ? life.most : life.coins) * life.entry;
 const worth = (r: LifeRows, i: number): number => (r.gone[i]! > 0 ? r.most[i]! : r.coins[i]!) * r.entry[i]!;
 
 /** Row `i`'s average entry at `at`: its last step's by then, else its first. */

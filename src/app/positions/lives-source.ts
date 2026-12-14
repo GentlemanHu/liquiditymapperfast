@@ -12,7 +12,7 @@ import { isRefusal, type LiqAnswer } from '../liq-history.ts';
 import { loopbackPage } from '../plus/config.ts';
 import { DAY_MS, dayText, parseIndex, type PositionsDots } from './format.ts';
 import { livedDay, parseLives, parseSince, type LifeDay, type LifeSince, type LivedDay } from './lives.ts';
-import { FAILED_WAIT_MS, MISSING_WAIT_MS, TODAY_EVERY_MS, linkedPositionsFetch, positionsRead, type PositionsFetch } from './source.ts';
+import { FAILED_WAIT_MS, MISSING_WAIT_MS, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkedPositionsFetch, positionsRead, type PositionsFetch } from './source.ts';
 
 /** The widest view whose positions are followed, in days: some 12,000 a day, 60 bytes each. A wider one draws the dots alone, all of one kind. */
 export const LIVES_DAYS = 45;
@@ -120,8 +120,8 @@ export class LivesSource {
     for (const day of wanted) {
       if (busy >= AT_ONCE) break;
       const h = this.#days.get(day), today = day === listed.today && !lives.has(day);
-      // Today's every five minutes; a past day's once, and again when what changed since is told from a later moment than its file's.
-      const due = !h || (!h.busy && now >= h.retryAt && (!h.file || (today ? now - h.readAt >= TODAY_EVERY_MS : !h.sealed || h.file.asOf < (this.#since?.from ?? 0))));
+      // Today's every five minutes, and sooner where its dots are of a later check; a past day's once, and again when what changed since is told from a later moment than its file's.
+      const due = !h || (!h.busy && now >= h.retryAt && (!h.file || (today ? now - h.readAt >= ((this.#asked.get(day)?.anchor.asOf ?? 0) > h.file.asOf ? TODAY_FLOOR_MS : TODAY_EVERY_MS) : !h.sealed || h.file.asOf < (this.#since?.from ?? 0))));
       if (due) { busy++; void this.#readDay(today ? urls.today : urls.day(day), pass, day, now, !today); }
     }
   }
@@ -143,7 +143,7 @@ export class LivesSource {
   async #readSince(urls: LivesUrls, pass: string, now: number): Promise<void> {
     this.#sinceBusy = true; this.#sinceAt = now;
     const answer = await this.reads.read(urls.since, pass), since = answer?.status === 200 ? parseSince(answer.body) : null;
-    if (since && since.asOf !== this.#since?.asOf) await this.#over(since);
+    if (since && since.asOf > (this.#since?.asOf ?? -Infinity)) await this.#over(since); // an older one is another edge's
     this.#sinceBusy = false;
     if (!since) { this.#sinceAt = now + (answer?.status === 404 ? MISSING_WAIT_MS : FAILED_WAIT_MS) - TODAY_EVERY_MS; return; }
   }

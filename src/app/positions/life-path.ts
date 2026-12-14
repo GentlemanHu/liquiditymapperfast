@@ -63,17 +63,31 @@ export const runAt = (ms: number, still: boolean, run = RUN_MS): number => still
 
 /** A circle on the plot: where, how large, and the colour of its side. */
 export interface Ringed { x: number; y: number; r: number; ink: string }
-/** A line ready to draw in a plot of `pw` by `ph`: its points in px from the circle's rim on, and what stands at its end. */
-export interface LifeRun { px: Point[]; adds: number[]; cut: boolean; end: LifePath['end']; ms: number }
-export function lifeRun(path: LifePath, at: Ringed, xOf: (t: number) => number, yOf: (p: number) => number, pw: number): LifeRun {
+/** Between which shares of its length a line is inside a plot `ph` high (it is cut at the sides already): what lies over or under it takes none of the run's time. */
+export function seenOf(px: readonly Point[], ph: number): { from: number; to: number; length: number } {
+  let length = 0, first = -1, last = 0;
+  for (let i = 1; i < px.length; i++) {
+    const a = px[i - 1]!, b = px[i]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), down = b[1] - a[1];
+    // Level or straight up and down: the part of it between the plot's top and bottom.
+    const s0 = down === 0 ? (a[1] >= 0 && a[1] <= ph ? 0 : 1) : Math.min(1, Math.max(0, ((down > 0 ? 0 : ph) - a[1]) / down)), s1 = down === 0 ? 1 : Math.min(1, Math.max(0, ((down > 0 ? ph : 0) - a[1]) / down));
+    if (l > 0 && s1 > s0) { if (first < 0) first = length + l * s0; last = length + l * s1; }
+    length += l;
+  }
+  return first < 0 || !length ? { from: 0, to: 1, length: 0 } : { from: first / length, to: last / length, length: last - first };
+}
+/** A line ready to draw in a plot of `pw` by `ph`: its points in px from the circle's rim on, what stands at its end, and the shares of its length (`from` to `to`) it runs over. */
+export interface LifeRun { px: Point[]; adds: number[]; cut: boolean; end: LifePath['end']; ms: number; from: number; to: number }
+export function lifeRun(path: LifePath, at: Ringed, xOf: (t: number) => number, yOf: (p: number) => number, pw: number, ph: number): LifeRun {
   const px = path.points.map(p => [xOf(p.t), yOf(p.p)] as const);
   // Opened at the plot's right edge, or past it with its circle still reaching in: nothing of the line is in view, and the arrow beside the circle says it goes on.
-  if (px[0]![0] > pw - 9) return { px: [[Math.min(at.x, pw - 9), at.y]], adds: [], cut: path.points.length > 1, end: path.end, ms: runMsOf(0) };
+  if (px[0]![0] > pw - 9) return { px: [[Math.min(at.x, pw - 9), at.y]], adds: [], cut: path.points.length > 1, end: path.end, ms: runMsOf(0), from: 0, to: 1 };
+  // It ended before the view, and only the rim of its circle reaches in: nothing of it is there to draw.
+  if (px[px.length - 1]![0] < 0) return { px: [], adds: [], cut: false, end: path.end, ms: runMsOf(0), from: 0, to: 1 };
   const { px: shown, cut, from } = clipPath(px, 0, pw - 9), entered = px[from]![0] < 0;
   // From the rim: the first stretch runs level, so the rim is crossed at its right, unless it is shorter than that. One opened before the view runs from the view's edge.
   if (shown[1] && !entered) shown[0] = [Math.min(at.x + at.r + 2, Math.max(at.x, shown[1][0])), shown[0]![1]];
-  const length = shown.reduce((sum, p, i) => i ? sum + Math.hypot(p[0] - shown[i - 1]![0], p[1] - shown[i - 1]![1]) : 0, 0);
-  return { px: shown, adds: path.adds.map(i => i - from).filter(i => i >= (entered ? 1 : 0) && i < shown.length), cut, end: path.end, ms: runMsOf(length) };
+  const seen = seenOf(shown, ph);
+  return { px: shown, adds: path.adds.map(i => i - from).filter(i => i >= (entered ? 1 : 0) && i < shown.length), cut, end: path.end, ms: runMsOf(seen.length), from: seen.from, to: seen.to };
 }
 
 const WORD_H = 12;
@@ -103,7 +117,7 @@ export function addWords(px: readonly Point[], adds: readonly number[], at: Roun
 
 /** The circle ringed, and its line as far as `k` (0 to 1): the adds' dots and the mark at its end as the line reaches them. `added`: the word by an add, clear of the trades' `bubbles`. */
 export function paintLifeRun(ctx: CanvasRenderingContext2D, at: Ringed, run: LifeRun, k: number, pw: number, ph: number, p: Palette, added: string, bubbles: readonly Round[] = []): void {
-  const { px, reached } = traceOf(run.px, k), ink = at.ink, done = k >= 1, last = run.px[run.px.length - 1];
+  const done = k >= 1, { px, reached } = traceOf(run.px, done ? 1 : run.from + (run.to - run.from) * k), ink = at.ink, last = run.px[run.px.length - 1];
   const stroke = (trace: () => void, width: number): void => {
     ctx.strokeStyle = p.bg; ctx.lineWidth = width + 3; ctx.globalAlpha = 0.85; trace();
     ctx.strokeStyle = ink; ctx.lineWidth = width; ctx.globalAlpha = 1; trace();
@@ -131,7 +145,9 @@ export function paintLifeRun(ctx: CanvasRenderingContext2D, at: Ringed, run: Lif
     if (run.cut) arrow(x, y, 1, 0); // it goes on past the view
     else if (y < 0 || y > ph) arrow(x, y < 0 ? 9 : ph - 9, 0, y < 0 ? -1 : 1); // its price there is out of view
     else if (run.end === 'closed') stroke(() => { ctx.beginPath(); ctx.moveTo(x - 4.5, y - 4.5); ctx.lineTo(x + 4.5, y + 4.5); ctx.moveTo(x + 4.5, y - 4.5); ctx.lineTo(x - 4.5, y + 4.5); ctx.stroke(); }, 2.6);
-    else { ctx.beginPath(); ctx.arc(x, y, run.end === 'open' ? 4.5 : 3.5, 0, Math.PI * 2); ctx.fillStyle = p.bg; ctx.strokeStyle = p.bg; ctx.lineWidth = 5; ctx.globalAlpha = 0.85; ctx.stroke(); ctx.globalAlpha = 1; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke(); }
+    else if (Math.hypot(x - at.x, y - at.y) > at.r + 4) { // opened moments ago, it still stands in its own circle
+      ctx.beginPath(); ctx.arc(x, y, run.end === 'open' ? 4.5 : 3.5, 0, Math.PI * 2); ctx.fillStyle = p.bg; ctx.strokeStyle = p.bg; ctx.lineWidth = 5; ctx.globalAlpha = 0.85; ctx.stroke(); ctx.globalAlpha = 1; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
+    }
   }
   ctx.restore();
 }

@@ -14,6 +14,7 @@
  * Nothing here names a wallet or tells its account's size, leverage or liquidation price.
  */
 import { BANDS, DAY_MS, DOT_GROUP, dayStartOf, dayText, lowerTime, type Life, type LifeStep, type PositionsDots } from './format.ts';
+import { lifeWorth } from './lives.ts';
 import { LIVES_DAYS, type LivesReads } from './lives-source.ts';
 import { FAILED_WAIT_MS, MISSING_WAIT_MS } from './source.ts';
 
@@ -99,16 +100,20 @@ export function nearestWorth(orders: readonly LiveOrder[] | undefined, usd: numb
 export function liveLife(p: LivePosition, at: number): Life {
   return { t: p.t, first: p.price, entry: p.entry, side: p.long ? 1 : -1, coins0: p.coins0, coins: p.coins, most: p.most, steps: p.steps, end: p.end, exact: true, asOf: p.until || at, ...(p.until && !p.end ? { stopped: true as const } : {}) };
 }
-/** What its circle shows it to be worth: what it holds at its average entry, or once closed the most it held. */
-export const liveWorth = (p: LivePosition): number => (p.end ? p.most : p.coins) * p.entry;
 /**
- * A position read from the trades up to a moment, and from the checks (`life`) since: where and when it opened, and its steps until then, as the trades told them,
- * how it went on as the checks do.
+ * A position read from the trades up to a moment (`known`), and from the checks (`life`) since: where and when it opened, and its steps until then, as the trades told
+ * them, how it went on as the checks do. A check tells of an add at its own moment, so one the trades told of already, shortly before they stopped, comes again: it moves the entry no more.
  */
-export function carriedOn(p: LivePosition, life: Life): Life {
-  const known = p.until || p.at, own = p.steps.filter(s => s.t <= known), entry = own.length ? own[own.length - 1]!.entry : p.price;
-  const found = life.t > known && Math.abs(life.first / entry - 1) > NEAR_ENTRY ? [{ t: life.t, entry: life.first, coins: life.coins0 }] : [];
-  return { ...life, t: p.t, first: p.price, coins0: p.coins0, most: Math.max(p.most, life.most), steps: [...own, ...found, ...life.steps.filter(s => s.t > known)] };
+export function carriedOn(p: LivePosition, life: Life, known = p.until || p.at): Life {
+  const steps = p.steps.filter(s => s.t <= known);
+  let entry = steps.length ? steps[steps.length - 1]!.entry : p.price;
+  for (const s of [{ t: life.t, entry: life.first, coins: life.coins0 }, ...life.steps]) if (s.t > known && Math.abs(s.entry / entry - 1) > NEAR_ENTRY) { steps.push(s); entry = s.entry; }
+  return { ...life, t: p.t, first: p.price, coins0: p.coins0, most: Math.max(p.most, life.most), steps };
+}
+/** The same where its day is not followed: what its dot says, still open at the day's last check at that average entry and size. */
+export function seenLast(p: LivePosition, d: PositionsDots, i: number): Life {
+  const entry = d.price[i]!, coins = d.usd[i]! / entry;
+  return { ...liveLife(p, d.anchor.asOf), entry, coins, most: Math.max(p.most, coins), exact: false, asOf: d.anchor.asOf, stopped: true };
 }
 
 /** A check finds a position up to this long after it opened, and its moment may be told a little before ours (it names one moment for all it read in some minutes). */
@@ -145,24 +150,29 @@ function lifeIndex(d: PositionsDots): Map<number, number> {
   if (!at) { byLife.set(d, at = new Map()); if (d.lifeId) for (let i = 0; i < d.n; i++) if (d.lifeId[i]! > 0) at.set(d.lifeId[i]!, i); }
   return at;
 }
+/** A dot of a day's set. */
+export interface CheckDot { dots: PositionsDots; i: number }
 /**
- * The dots of `checks` (the sets the checks found) that are one of `positions`, by set. `gives`: the dots that give way to the position; `takes`: the
- * positions that give way to their dot, since the checks know of a later moment: no longer followed here, or the trades' own files stopped. One that closed under the trades' eyes never does.
+ * The dots of `checks` (the sets the checks found) that are one of `positions`, by set. `gives`: the dots that give way to the position, whose one circle stays where the
+ * trades saw it open; `later`: the dot of each position the checks know of a later moment of (no longer followed here, or the trades' own files stopped): how it went on is
+ * theirs to tell. One that closed under the trades' eyes is never among them. A check is read half an hour after its moment and the trades' service asks for every position it follows again
+ * within twenty minutes, so while it runs a check never knows better, whatever it says.
  *
  * The service says which is which (`LivePosition.life`, the dot's `lifeId`): the check that first saw a position names its wallet's. Where a service does not say it (null), a position is paired
  * with a dot of its side, average entry, group and size alone, the surest first, each at most once: a block's many small positions share an entry, so without the size a
  * pair is a guess, and a stranger's circle would go for it.
  */
-export function seenTwice(positions: readonly LivePosition[], checks: readonly PositionsDots[], knownTo: (p: LivePosition) => number = p => p.at): { gives: Map<PositionsDots, Map<number, number>>; takes: Map<number, { dots: PositionsDots; i: number }> } {
-  const gives = new Map<PositionsDots, Map<number, number>>(), takes = new Map<number, { dots: PositionsDots; i: number }>(), pairs: { p: LivePosition; d: PositionsDots; i: number; off: number }[] = [];
+export function seenTwice(positions: readonly LivePosition[], checks: readonly PositionsDots[], knownTo: (p: LivePosition) => number = p => p.at): { gives: Map<PositionsDots, Map<number, number>>; later: Map<number, CheckDot> } {
+  const gives = new Map<PositionsDots, Map<number, number>>(), later = new Map<number, CheckDot>(), pairs: { p: LivePosition; d: PositionsDots; i: number; off: number }[] = [];
   const pair = (p: LivePosition, d: PositionsDots, i: number): void => {
-    if (!p.end && (p.until > 0 || (d.life?.(i)?.asOf ?? d.anchor.asOf) > knownTo(p))) { takes.set(p.id, { dots: d, i }); return; }
+    if (!p.end && (d.life?.(i)?.asOf ?? d.anchor.asOf) > (p.until || knownTo(p))) later.set(p.id, { dots: d, i });
     const give = gives.get(d) ?? new Map<number, number>();
     gives.set(d, give.set(i, p.id));
   };
   for (const p of positions) {
     if (p.life !== null) {
-      if (p.life > 0) for (const d of checks) { const i = lifeIndex(d).get(p.life); if (i !== undefined) { pair(p, d, i); break; } }
+      // No check finds one before it opened: the days before are not looked through.
+      if (p.life > 0) for (const d of checks) { const i = d.dayStart + DAY_MS > p.t - FOUND_BEFORE_MS ? lifeIndex(d).get(p.life) : undefined; if (i !== undefined) { pair(p, d, i); break; } }
       continue;
     }
     const from = p.t - FOUND_BEFORE_MS, to = Math.min(p.t + FOUND_WITHIN_MS, p.end ? p.end.to + 60_000 : Infinity), entries = new Set([p.price, ...p.steps.map(s => s.entry), p.entry]), sizes = [p.coins0, ...p.steps.map(s => s.coins), p.most, p.coins];
@@ -188,13 +198,13 @@ export function seenTwice(positions: readonly LivePosition[], checks: readonly P
     had.add(p.id); claimed.set(d, of.add(i));
     pair(p, d, i);
   }
-  return { gives, takes };
+  return { gives, later };
 }
 
 /** How often the last half hour is read again, and a day's file (written every few minutes); how long the last half hour reaches. */
 export const LIVE_EVERY_MS = 10_000;
 const DAY_EVERY_MS = 4 * 60_000, TAIL_MS = 30 * 60_000;
-/** A file this much later than the one before finds what that one told of no longer taken as of now (life-words.ts `EXACT_STALE_MS`). */
+/** A file that comes in place of one this old finds what that one told of no longer taken as of now (life-words.ts `EXACT_STALE_MS`). */
 const WOKE_MS = 9 * 60_000;
 /** How far back the days' files are asked for: that many days back from now touch one more. */
 const DAYS_HELD = 10;
@@ -269,7 +279,7 @@ export class LiveOrders {
   /** A file came in place of `was`: the positions are drawn again only where it says otherwise, or where so much later that what was known of them had gone stale. */
   #changed(file: LiveFile, was: LiveFile | null): void {
     this.#files = [...[...this.#days.values()].map(d => d.file).filter(f => f !== null), ...(this.#tail ? [this.#tail] : [])].sort((a, b) => b.at - a.at);
-    const moved = !was || file.at - was.at > WOKE_MS || this.#of(file).said !== this.#of(was).said, orders = !was || file.orders.length !== was.orders.length || file.orders[0]?.t !== was.orders[0]?.t || file.orders[file.orders.length - 1]?.t !== was.orders[was.orders.length - 1]?.t;
+    const moved = !was || Math.max(file.at, this.reads.now()) - was.at > WOKE_MS || this.#of(file).said !== this.#of(was).said, orders = !was || file.orders.length !== was.orders.length || file.orders[0]?.t !== was.orders[0]?.t || file.orders[file.orders.length - 1]?.t !== was.orders[was.orders.length - 1]?.t;
     if (moved) { this.#positions = null; this.#version++; }
     if (moved || orders) for (const listener of this.#listeners) listener();
   }
@@ -286,9 +296,12 @@ export class LiveOrders {
     const since = this.#tail?.since;
     if (since === undefined) return;
     const from = Math.max(t0, since, now - DAYS_HELD * DAY_MS), to = Math.min(t1, now);
-    for (let d = Math.floor((to - 1) / DAY_MS) * DAY_MS; d > from - DAY_MS; d -= DAY_MS) {
+    const wanted: number[] = [];
+    for (let d = Math.floor((to - 1) / DAY_MS) * DAY_MS; d > from - DAY_MS; d -= DAY_MS) wanted.push(d);
+    // All in view first, so that none of them goes to make room for the one read next.
+    for (const d of wanted) { const h = this.#days.get(dayText(d)); if (h) h.used = now; }
+    for (const d of wanted) {
       const day = dayText(d), h = this.#days.get(day);
-      if (h) h.used = now;
       if (h?.busy) return;
       if (h && now < h.nextAt) continue;
       void this.#readDay(urls.liveDay(day), pass, day, d);
@@ -325,17 +338,17 @@ export class LiveOrders {
 }
 
 /**
- * Live positions as dots, those `takes` names left out: each at its own moment and price, worth what its circle shows (`liveWorth`). `lifeOf`: one as followed. One no longer
- * followed here that the checks since (`checkedTo`) have not found either is drawn as closed: how it went on is not known, and it is not known to be open.
+ * Live positions as dots: each at its own moment and price, as it went on since (`lifeOf`) and worth what that says (`lifeWorth`). One no longer followed here that no check since
+ * (`checkedTo`; `later`: the ones found) has found either is drawn as closed: how it went on is not known, and it is not known to be open.
  */
-export function liveDots(positions: readonly LivePosition[], o: { at: number; checkedTo: number; takes: ReadonlyMap<number, unknown>; counted: ReadonlyMap<number, number>; lifeOf: (p: LivePosition) => Life }): PositionsDots | null {
-  const list = positions.filter(p => !o.takes.has(p.id)), n = list.length, at = o.at;
+export function liveDots(positions: readonly LivePosition[], o: { at: number; checkedTo: number; later: ReadonlyMap<number, unknown>; counted: ReadonlyMap<number, number>; lifeOf: (p: LivePosition) => Life }): PositionsDots | null {
+  const list = positions, n = list.length, at = o.at, lives = list.map(o.lifeOf);
   if (!n) return null;
   const of = (f: (p: LivePosition) => number): Float64Array => Float64Array.from(list, f);
   return {
     day: dayText(list[0]!.t), dayStart: Math.floor(list[0]!.t / DAY_MS) * DAY_MS, anchor: { asOf: at, createdAt: at, fetchedAt: at }, n, skipped: 0, banded: true, live: true,
-    t: of(p => p.t), price: of(p => p.price), usd: of(liveWorth), side: Int8Array.from(list, p => p.long ? 1 : -1),
+    t: of(p => p.t), price: of(p => p.price), usd: Float64Array.from(lives, lifeWorth), side: Int8Array.from(list, p => p.long ? 1 : -1),
     group: Uint8Array.from(list, p => p.band < 0 ? DOT_GROUP.unlabelled : p.band < BANDS / 2 ? DOT_GROUP.profitable : DOT_GROUP.losing), band: Int8Array.from(list, p => p.band),
-    gone: Uint8Array.from(list, p => p.end || (p.until && o.checkedTo > p.until + 60_000) ? 1 : 0), dayUsd: of(p => o.counted.get(p.id) ?? NaN), life: i => { const p = list[i]; return p ? o.lifeOf(p) : null; },
+    gone: Uint8Array.from(list, (p, i) => lives[i]!.end || (p.until && !o.later.has(p.id) && o.checkedTo > p.until + 60_000) ? 1 : 0), dayUsd: of(p => o.counted.get(p.id) ?? NaN), life: i => { const p = list[i]; return p ? o.lifeOf(p) : null; },
   };
 }

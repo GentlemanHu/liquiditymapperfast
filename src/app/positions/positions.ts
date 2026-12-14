@@ -21,8 +21,9 @@ import { GroupCircles, checksOf, type LitAt } from './group-circles.ts';
 import { DotRun, dotAt, dotKey, dotLines, othersLines, paintDotRun, traderOf, type DotHit } from './hover.ts';
 import { RUN_MS, RUN_WAIT_MS, lifePath, lifeRun, paintLifeRun, runAt, type LifeRun, type Ringed, type Round } from './life-path.ts';
 import { isStale, lifeLines, orderLines } from './life-words.ts';
+import { lifeWorth } from './lives.ts';
 import { LivesSource } from './lives-source.ts';
-import { FOUND_WITHIN_MS, LiveOrders, carriedOn, liveDots, liveWorth, seenTwice, type LivePosition } from './live-orders.ts';
+import { FOUND_WITHIN_MS, LiveOrders, carriedOn, liveDots, seenLast, seenTwice, type CheckDot, type LivePosition } from './live-orders.ts';
 import type { Print } from '../prints.ts';
 import { pageNow } from '../replay/clock.ts';
 import type { InfoLine } from '../infobox.ts';
@@ -42,9 +43,9 @@ export interface PositionsEnv {
 /** What is under the pointer, as its box and what it draws on the pointer's layer; `moving`: its line is still running. */
 export interface Pointed { lines: InfoLine[]; moving: boolean; /** The line, where it runs on from what is pointed at, and whether its box would better stand over it. */ line?: LifeRun['px']; over?: boolean; paint(ctx: CanvasRenderingContext2D): void }
 /**
- * The circles drawn, by set: `days` the days' (`same` while they are the very same ones), `fresh` those of the positions read from the trades. Of the positions read from the trades, by their id: `taken` those whose circle is the check's and which it is, `confirmed` those a check has found too.
+ * The circles drawn, by set: `days` the days' (`same` while they are the very same ones), `fresh` those of the positions read from the trades. Of the positions read from the trades, by their id: `later` those the checks know more of and by which dot, `confirmed` those a check has found.
  */
-interface DrawnCircles { key: string; sets: PositionsDots[]; days: PositionsDots[]; same: number; fresh: PositionsDots | null; taken: ReadonlyMap<number, { dots: PositionsDots; i: number }>; confirmed: ReadonlySet<number> }
+interface DrawnCircles { key: string; sets: PositionsDots[]; days: PositionsDots[]; same: number; fresh: PositionsDots | null; later: ReadonlyMap<number, CheckDot>; confirmed: ReadonlySet<number> }
 /** Hyperliquid's BTC perpetual, the market these positions are of (the page's name for it). */
 const HYPERLIQUID = 'hyperliquid:BTC-PERP';
 /** How far outside a trade's bubble its ring stands (HeatPane `#paintBubbles`). */
@@ -276,7 +277,7 @@ export class Positions {
     const minUsd = this.prefs.value.minUsd, key = `${this.#read}|${minUsd}`;
     if (this.#drawnHeld?.key === key) return this.#drawnHeld;
     const days = this.#days().map(d => this.lives?.of(d)?.drawn ?? d), all = this.live?.positions ?? [];
-    const { gives, takes } = seenTwice(all, days, p => this.live!.knownTo(p)), counted = new Map<number, number>(), confirmed = new Set<number>();
+    const { gives, later } = seenTwice(all, days, p => this.live!.knownTo(p)), counted = new Map<number, number>(), confirmed = new Set<number>();
     const drawn = days.map(d => {
       const own = gives.get(d);
       if (!own?.size) return this.#sized(d);
@@ -287,9 +288,9 @@ export class Positions {
       this.#without.set(d, { key: without, dots });
       return dots;
     });
-    const live = liveDots(all, { at: this.live?.at ?? 0, checkedTo: Math.max(0, ...days.map(d => d.anchor.asOf)), takes, counted, lifeOf: p => this.live!.lifeOf(p) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
+    const live = liveDots(all, { at: this.live?.at ?? 0, checkedTo: Math.max(0, ...days.map(d => d.anchor.asOf)), later, counted, lifeOf: p => this.#lifeOf(p, later) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
-    return this.#drawnHeld = { key, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, taken: takes, confirmed };
+    return this.#drawnHeld = { key, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed };
   }
   /** Whether a day in view, or a position read from the trades there, is followed until it closes. */
   get #followed(): boolean {
@@ -443,7 +444,7 @@ export class Positions {
   #follow(life: Life, ring: Ringed, view: Bounds, pw: number, ph: number): { run: LifeRun; price: number | null } {
     const now = pageNow(), stale = isStale(life, now), mark = this.env.price?.() ?? 0, price = life.end ? life.end.price : stale ? this.priceAt(life.asOf) : mark > 0 ? mark : null;
     const xOf = (t: number): number => (t - view.t0) / (view.t1 - view.t0) * pw, yOf = (at: number): number => (view.p1 - at) / (view.p1 - view.p0) * ph;
-    return { run: lifeRun(lifePath(life, { t: stale ? life.asOf : now, price, now: !stale }), ring, xOf, yOf, pw), price };
+    return { run: lifeRun(lifePath(life, { t: stale ? life.asOf : now, price, now: !stale }), ring, xOf, yOf, pw, ph), price };
   }
   #running(ring: Ringed, run: LifeRun, ms: number, pw: number, ph: number): Pick<Pointed, 'moving' | 'paint'> {
     const rests = still();
@@ -471,32 +472,29 @@ export class Positions {
     const held = this.#drawn(), position = order.position ? this.live.positionOf(order.position) : null, now = pageNow(), own = order.did === 'opened' || order.did === 'turned';
     const plain = (circle: boolean, unchecked = false): InfoLine[] => orderLines(order, { now, unchecked, circle, venue: print.id });
     if (!position) return { lines: plain(false), moving: false, paint: () => {} };
-    // Where a check's circle has taken its place (no longer followed here), how it went on is the checks' to tell.
-    const check = held.taken.get(position.id), life = this.#lifeOf(position), p = this.#palette;
-    const circle = check ? { t: check.dots.t[check.i]!, price: placeOf(check.dots, check.i), usd: check.dots.usd[check.i]!, band: check.dots.band[check.i]! } : { t: position.t, price: position.price, usd: liveWorth(position), band: position.band };
-    const shown = check ? dotShown(check.dots, check.i, this.#lane ?? this.group) && circle.usd >= this.prefs.value.minUsd : this.#draws(circle.band, circle.usd);
-    // A line runs from a circle: from the bubble where this order opened the position, else from the position's own, where that is drawn.
-    if (!life || !(own || shown)) return { lines: plain(false), moving: false, paint: () => {} };
-    const ink = position.long ? p.bid : p.ask, ring = own ? { x, y, r: r + RING_PX, ink } : { x: (circle.t - view.t0) / (view.t1 - view.t0) * pw, y: (view.p1 - circle.price) / (view.p1 - view.p0) * ph, r: dotRadius(circle.usd), ink };
+    const life = this.#lifeOf(position, held.later), worth = lifeWorth(life), shown = this.#draws(position.band, worth), p = this.#palette;
+    // A line runs from a circle: from the bubble where this order opened the position, else from the position's own, where that is drawn (or round the bubble that opened it, where that stands over it).
+    if (!(own || shown)) return { lines: plain(false), moving: false, paint: () => {} };
+    const ink = position.long ? p.bid : p.ask, ring = own ? { x, y, r: r + RING_PX, ink } : { x: (position.t - view.t0) / (view.t1 - view.t0) * pw, y: (view.p1 - position.price) / (view.p1 - view.p0) * ph, r: dotRadius(worth), ink };
+    if (!own) for (const b of this.env.bubbles?.() ?? []) if (Math.hypot(b.x - ring.x, b.y - ring.y) < 1) ring.r = Math.max(ring.r, b.r + RING_PX);
     const { run, price } = this.#follow(life, ring, view, pw, ph), end = run.px[run.px.length - 1], trader = BAND_GROUPS[position.band];
-    const whole = own && (check !== undefined || held.confirmed.has(position.id) || life.end !== null || isStale(life, now) || now - position.t > FOUND_WITHIN_MS);
+    const whole = own && (held.confirmed.has(position.id) || life.end !== null || isStale(life, now) || now - position.t > FOUND_WITHIN_MS);
     return {
       lines: whole ? lifeLines(life, { now, price, trader: trader ? groupLabel(trader) : '', held: this.lives?.held ?? null }) : plain(shown, own),
       ...(run.px.length > 1 ? { line: run.px, over: !end || end[1] >= y } : {}), ...this.#running(ring, run, this.#orderRun.on(`${order.t}|${order.side}|${order.usd}`, performance.now()), pw, ph),
     };
   }
-  /** A position read from the trades as it went on: as they tell it, or where the checks know of a later moment, as those do since. Null: the checks' files do not say yet. */
-  #lifeOf(p: LivePosition): Life | null {
-    const check = this.#drawn().taken.get(p.id), life = check && check.dots.life?.(check.i);
-    return !check ? this.live?.lifeOf(p) ?? null : life ? carriedOn(this.live?.positionOf(p.id) ?? p, life) : null;
+  /** A position read from the trades as it went on: as they tell it, or where the checks know of a later moment (`later`), as those do since. */
+  #lifeOf(p: LivePosition, later: DrawnCircles['later']): Life {
+    const live = this.live!, now = live.positionOf(p.id) ?? p, check = later.get(p.id), life = check?.dots.life?.(check.i);
+    return !check ? live.lifeOf(now) : life ? carriedOn(now, life, now.until || live.knownTo(now)) : seenLast(now, check.dots, check.i);
   }
   /** The colour a trade's bubble is ringed in: one that opened a position still open, whose circle the map draws; else null. */
   ringOf(print: Print): string | null {
     if (!this.drawn || !this.live || print.id !== HYPERLIQUID) return null;
     const order = this.live.labelOf(print), p = order?.position && (order.did === 'opened' || order.did === 'turned') ? this.live.positionOf(order.position) : null;
-    if (!p || p.end || !this.#draws(p.band, liveWorth(p))) return null;
-    const life = this.#lifeOf(p);
-    return !life || life.end || isStale(life, pageNow()) ? null : p.long ? this.#palette.bid : this.#palette.ask;
+    const life = p && this.#lifeOf(p, this.#drawn().later);
+    return !life || life.end || isStale(life, pageNow()) || !this.#draws(p.band, lifeWorth(life)) ? null : p.long ? this.#palette.bid : this.#palette.ask;
   }
   /**
    * The map's other hook (HeatPane `positionsOver`): what the Range panel lights and the averages it draws, over everything else on the plot,

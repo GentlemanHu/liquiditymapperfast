@@ -55,7 +55,8 @@ export function lifeLines(life: Life, o: { now: number; price: number | null; tr
   } else if (o.price !== null) {
     const made = life.side * life.coins * (o.price - life.entry), share = life.side * (o.price / life.entry - 1);
     const figure = `≈ ${signed(made, `$${usdText(Math.abs(made))}`, '$0')} · ${signed(share, `${(Math.abs(share) * 100).toFixed(1)}%`, '0.0%')}`;
-    lines.push({ label: stale ? (made < 0 ? t('Loss then') : t('Profit then')) : made < 0 ? t('Loss now') : t('Profit now'), text: figure, bold: true });
+    const loss = made < 0 && usdText(-made) !== '0'; // ≈ $0 is no loss
+    lines.push({ label: stale ? (loss ? t('Loss then') : t('Profit then')) : loss ? t('Loss now') : t('Profit now'), text: figure, bold: true });
   }
   if (end) {
     lines.push({ label: t('Held for'), text: lastedText((end.from + end.to) / 2 - life.t), rule: true });
