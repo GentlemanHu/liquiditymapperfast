@@ -226,11 +226,11 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
     rows: [[t('Left to right'), t('when the position was first seen open')], [t('Up and down'), t('the price it was opened at')],
       [t('Size'), t('its value')], [t('Colour'), t('longs in the buy colour, shorts in the sell colour')], [t('Faint'), t('closed since')]],
     sections: [
-      { id: 'why', title: t('How did a position go on?'), figure: lifeFigure,
+      { id: 'why', title: t('What became of a position?'), figure: lifeFigure,
         text: [t('Point at a circle, and a line follows its position along the entry price. Where the trader added, the line steps to the new average entry.'),
           t('It ends in a cross where the position closed, or in an open ring at the price now while it is still open. How far up or down the last stretch goes is what the price has moved for it or against it.')] },
       { id: 'live', title: t('Trades that just happened'), text: [t('The bubble of a large market order on Hyperliquid says who traded within seconds: opened, added to, reduced or closed a position, and which group the trader is in. A ring around the bubble marks a position opened there and still open; it stays until the next check finds it and draws its circle at the same spot.'),
-        t('Where several traders share one transaction, the bubble says only what was traded.')] },
+        t('Where several traders share one transaction, the bubble says how many, and not what each of them did.')] },
       { id: 'which', title: t('Which positions are shown?'), text: [t('All that were seen open at one of the checks, about twice an hour: bright while still open, faint once closed. One opened and closed between two checks is seen only if it came from a large market order. They show past entries, not where price will go.'),
         t('Days whose history was not recorded show only the positions still open when the day ended, each at its average entry price.')] },
       { id: 'whose', title: t('Whose positions?'), text: [t('The list in the pane\'s header chooses them: +PnL, −PnL, Everyone, or one of the eight groups by all-time profit. The bars, the table and the dots on the chart all follow it.'), t('A position keeps the group its trader was in when it was first seen. Days from before the eight groups were recorded are hatched while one of them is chosen.')] },

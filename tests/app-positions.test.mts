@@ -73,7 +73,7 @@ test('the made-up files read as the service writes them: the index, every day, i
 });
 
 test('the index: today may be null, days that are not days are left out, anything else is no index', () => {
-  assert.deepEqual(parseIndex({ v: 1, coin: 'BTC', days: ['2026-11-30', 'nope', '2026-11-29', '2026-11-30', '2026-02-30'], today: null }), { days: ['2026-11-29', '2026-11-30'], today: null });
+  assert.deepEqual(parseIndex({ v: 1, coin: 'BTC', days: ['2026-11-30', 'nope', '2026-11-29', '2026-11-30', '2026-02-30'], today: null }), { days: ['2026-11-29', '2026-11-30'], lives: null, today: null });
   assert.equal(parseIndex({ v: 2, coin: 'BTC', days: [], today: null }), null, 'another format');
   assert.equal(parseIndex({ v: 1, coin: 'BTC', days: [], today: '12/02/2026' }), null, 'a today that is not a day');
   assert.equal(parseIndex({ v: 1, coin: 'BTC', today: null }), null);
@@ -1270,7 +1270,7 @@ test('the help topic and the guide section: the pane and the panel have a "?", a
   // The panel's question opens the help at the section that answers it, which has the picture.
   const toggle = fs.readFileSync('src/app/positions/toggle.ts', 'utf8'), why = HELP.positions.sections?.find(s => s.id === 'why');
   assert.ok(why?.figure && toggle.includes(`t('${why.title}')`) && toggle.includes('openHelpAt(why, \'positions\', \'why\')'));
-  assert.equal(HELP.positions.rows?.length, 4, 'what a dot\'s place, size and colour mean');
+  assert.equal(HELP.positions.rows?.length, 5, 'what a dot\'s place, size, colour and faintness mean');
   for (const f of ['src/app/panes/positions-pane.ts', 'src/app/positions/toggle.ts']) assert.match(fs.readFileSync(f, 'utf8'), /helpButton\('positions'\)/, f);
   const on = sectionsShown(true), off = sectionsShown(false);
   assert.ok(on.some(s => s.id === 'positions') && !off.some(s => s.id === 'positions'));
