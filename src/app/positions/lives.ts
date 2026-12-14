@@ -161,9 +161,9 @@ export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | 
   const late: number[] = [];
   for (let i = 0; i < dots.n; i++) if (dots.t[i]! > asOf) late.push(i);
   const m = from.length, n = m + late.length;
-  const out: PositionsDots & Required<Pick<PositionsDots, 'gone' | 'dayUsd'>> = {
+  const out: PositionsDots & Required<Pick<PositionsDots, 'gone' | 'dayUsd' | 'lifeId'>> = {
     ...dots, n, t: new Float64Array(n), price: new Float64Array(n), usd: new Float64Array(n), side: new Int8Array(n), group: new Uint8Array(n), band: new Int8Array(n).fill(-1),
-    gone: new Uint8Array(n), dayUsd: new Float64Array(n).fill(NaN), life: k => { const own = from[k]; return own ? lifeOf(own.rows, own.i, asOf) : null; },
+    gone: new Uint8Array(n), dayUsd: new Float64Array(n).fill(NaN), lifeId: new Float64Array(n), life: k => { const own = from[k]; return own ? lifeOf(own.rows, own.i, asOf) : null; },
   };
   const place = Float32Array.from(dots.price), counted = dots.anchor.asOf, keyOf = (t: number, side: number, group: number): number => (t / MIN) * 16 + (side > 0 ? 8 : 0) + group;
   // The dots and the lives open at the day's count, by minute, side and group. One told gone at that very check was not among them (46 recorded days: as many of one as of the other).
@@ -171,7 +171,7 @@ export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | 
   for (let i = 0; i < dots.n; i++) { const key = keyOf(dots.t[i]!, dots.side[i]!, dots.group[i]!), at = open.get(key); if (at) at.dots.push(i); else open.set(key, { dots: [i], lives: [] }); }
   const entries = new Float64Array(m);
   from.forEach(({ rows: r, i }, k) => {
-    out.t[k] = r.t[i]!; out.price[k] = r.first[i]!; out.usd[k] = worth(r, i); out.side[k] = r.side[i]!; out.group[k] = r.group[i]!; out.band[k] = r.band[i]!; out.gone[k] = r.gone[i]! > 0 ? 1 : 0;
+    out.lifeId[k] = r.id[i]!; out.t[k] = r.t[i]!; out.price[k] = r.first[i]!; out.usd[k] = worth(r, i); out.side[k] = r.side[i]!; out.group[k] = r.group[i]!; out.band[k] = r.band[i]!; out.gone[k] = r.gone[i]! > 0 ? 1 : 0;
     entries[k] = entryAt(r, i, counted);
     if (!(r.gone[i]! > 0) || r.gone[i]! > counted) open.get(keyOf(r.t[i]!, r.side[i]!, r.group[i]!))?.lives.push(k);
   });

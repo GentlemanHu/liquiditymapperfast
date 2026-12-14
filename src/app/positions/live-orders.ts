@@ -9,7 +9,7 @@
  * - An order is a bubble of the map by the moment of its first fill and its side, as both put an order's fills together (`labelOf`); of several at one
  *   moment, the one worth the same at the same price, and none where two that differ are. One of several traders in one transaction says how many, and no more. A bubble without an order (smaller than `floor`, a hole in the trades) keeps its box as it was.
  * - A position stands on the chart at once as a circle of its own (`dots`), at its own moment and price. When HyperTracker's next check finds it too, its circle
- *   there gives way to this one (`seenTwice`), so a position is never drawn twice; once it is no longer followed here, the check's takes its place again.
+ *   there gives way to this one (`seenTwice`: the service says which is which), so a position is never drawn twice; once it is no longer followed here, the check's takes its place again.
  *
  * Nothing here names a wallet or tells its account's size, leverage or liquidation price.
  */
@@ -26,8 +26,11 @@ export type Did = (typeof DID)[number];
  * where it is followed, else 0. `several`: one transaction of more than one trader (`traders`), so it concerns no one position and nothing else is said of it.
  */
 export interface LiveOrder { t: number; side: 1 | -1; usd: number; price: number; did: Did; long: boolean; band: number; position: number; traders: number }
-/** A position an order opened, as a file of the moment `at` told it. `until`: when it was no longer followed (0: it still is); `end`: between which moments it closed. */
-export interface LivePosition { id: number; at: number; t: number; price: number; long: boolean; band: number; coins0: number; coins: number; most: number; entry: number; steps: readonly LifeStep[]; until: number; end: { from: number; to: number; price: number } | null }
+/**
+ * A position an order opened, as a file of the moment `at` told it. `until`: when it was no longer followed (0: it still is); `end`: between which moments it closed. `life`: its row's `id` in the checks'
+ * files (lives.ts) once one of HyperTracker's checks has seen it, 0 before that; null where the service does not say.
+ */
+export interface LivePosition { id: number; at: number; life: number | null; t: number; price: number; long: boolean; band: number; coins0: number; coins: number; most: number; entry: number; steps: readonly LifeStep[]; until: number; end: { from: number; to: number; price: number } | null }
 export interface LiveFile { at: number; since: number; floor: number; day: string | null; holes: readonly (readonly [number, number])[]; orders: LiveOrder[]; positions: LivePosition[] }
 
 const MAX_ROWS = 100_000, MAX_STEPS = 64;
@@ -44,7 +47,7 @@ export function parseLiveOrders(body: unknown): LiveFile | null {
   const on = (names: readonly unknown[], fields: readonly string[]): number[] | null => { const at = fields.map(f => names.indexOf(f)); return at.some(i => i < 0) ? null : at; };
   const o = on(body.order, ['t', 'side', 'usd', 'price', 'did', 'long', 'band', 'position']), p = on(body.position, ['id', 't', 'price', 'long', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'until', 'end', 'endPrice']);
   if (!o || !p) return null;
-  const many = body.order.indexOf('traders');
+  const many = body.order.indexOf('traders'), seen = body.position.indexOf('life');
   const orders: LiveOrder[] = [], positions: LivePosition[] = [];
   for (const row of body.orders as unknown[]) {
     if (!Array.isArray(row)) continue;
@@ -63,7 +66,8 @@ export function parseLiveOrders(body: unknown): LiveFile | null {
     const closed = Array.isArray(end) && time(end[0]) && time(end[1]) && end[1] >= end[0] && above(endPrice) ? { from: Math.max(end[0], t), to: Math.max(end[1], t), price: endPrice } : null;
     // Said to have closed, and neither when nor where can be read: no row, never an open position.
     if (end !== null && !closed) continue;
-    positions.push({ id, at: body.at, t, price, long: long === 1, band: bandFrom(band), coins0, coins, most: Math.max(most, coins, coins0), entry, steps, until: finite(until) ? until : 0, end: closed });
+    const life: unknown = seen < 0 ? null : row[seen];
+    positions.push({ id, at: body.at, life: seen < 0 ? null : finite(life) && life > 0 ? life : 0, t, price, long: long === 1, band: bandFrom(band), coins0, coins, most: Math.max(most, coins, coins0), entry, steps, until: finite(until) ? until : 0, end: closed });
   }
   const holes = Array.isArray(body.holes) ? (body.holes as unknown[]).filter((h): h is [number, number] => Array.isArray(h) && time(h[0]) && time(h[1])) : [];
   return { at: body.at, since: body.since, floor: body.floor, day: dayStartOf(body.day) === null ? null : body.day as string, holes, orders, positions };
@@ -100,9 +104,8 @@ export const liveWorth = (p: LivePosition): number => p.end ? p.most * p.price :
 export const FOUND_WITHIN_MS = 75 * 60_000;
 const FOUND_BEFORE_MS = 5 * 60_000;
 /**
- * Two average entries are one position's within `SAME_ENTRY` of the price (both are Hyperliquid's own, rounded apart); within `NEAR_ENTRY`, what adding
- * can move one by before it is told as a step, only where the trader's group and the size are the same too: at one check most positions have
- * another of their side and group that near. Two sizes are one within `SAME_SIZE`.
+ * Where the service does not say which dot a position is: two average entries are one position's within `SAME_ENTRY` of the price (both are Hyperliquid's own, rounded
+ * apart); within `NEAR_ENTRY`, what adding can move one by before it is told as a step, only where the trader's group is the same too. Two sizes are one within `SAME_SIZE`.
  */
 const SAME_ENTRY = 2.5e-5, NEAR_ENTRY = 2.5e-4, SAME_SIZE = 0.01;
 /** The dots of a set by side and price, in buckets `NEAR_ENTRY` wide: read once a set. */
@@ -124,14 +127,33 @@ function groupsApart(p: LivePosition, d: PositionsDots, i: number): number {
   const half = d.group[i] === DOT_GROUP.profitable ? BANDS / 2 - 1 : d.group[i] === DOT_GROUP.losing ? BANDS / 2 : -1;
   return half < 0 || p.band < BANDS / 2 === half < BANDS / 2 ? 0 : Math.abs(p.band - half);
 }
+/** The dots of a set that are followed until they close, by their row's `id` in the checks' files: read once a set. */
+const byLife = new WeakMap<PositionsDots, Map<number, number>>();
+function lifeIndex(d: PositionsDots): Map<number, number> {
+  let at = byLife.get(d);
+  if (!at) { byLife.set(d, at = new Map()); if (d.lifeId) for (let i = 0; i < d.n; i++) if (d.lifeId[i]! > 0) at.set(d.lifeId[i]!, i); }
+  return at;
+}
 /**
- * The dots of `checks` (the sets the checks found) that are one of `positions`, by set: each of these at most once and each dot at most once, the surest pairs first
- * (its size, then the trader's group, the average entry, the time). A check after it closed cannot have found it, nor one that found more than it ever held. `gives`: the dots that give way to the position; `takes`: the
+ * The dots of `checks` (the sets the checks found) that are one of `positions`, by set. `gives`: the dots that give way to the position; `takes`: the
  * positions that give way to their dot, no longer followed here.
+ *
+ * The service says which is which (`LivePosition.life`, the dot's `lifeId`): the check that first saw a position names its wallet's. Where a service does not say it (null), a position is paired
+ * with a dot of its side, average entry, group and size alone, the surest first, each at most once: a block's many small positions share an entry, so without the size a
+ * pair is a guess, and a stranger's circle would go for it.
  */
 export function seenTwice(positions: readonly LivePosition[], checks: readonly PositionsDots[]): { gives: Map<PositionsDots, Map<number, number>>; takes: Map<number, { dots: PositionsDots; i: number }> } {
   const gives = new Map<PositionsDots, Map<number, number>>(), takes = new Map<number, { dots: PositionsDots; i: number }>(), pairs: { p: LivePosition; d: PositionsDots; i: number; off: number }[] = [];
+  const pair = (p: LivePosition, d: PositionsDots, i: number): void => {
+    if (p.until && !p.end) { takes.set(p.id, { dots: d, i }); return; }
+    const give = gives.get(d) ?? new Map<number, number>();
+    gives.set(d, give.set(i, p.id));
+  };
   for (const p of positions) {
+    if (p.life !== null) {
+      if (p.life > 0) for (const d of checks) { const i = lifeIndex(d).get(p.life); if (i !== undefined) { pair(p, d, i); break; } }
+      continue;
+    }
     const from = p.t - FOUND_BEFORE_MS, to = Math.min(p.t + FOUND_WITHIN_MS, p.end ? p.end.to + 60_000 : Infinity), entries = new Set([p.price, ...p.steps.map(s => s.entry), p.entry]), sizes = [p.coins0, ...p.steps.map(s => s.coins), p.most, p.coins];
     for (const d of checks) {
       if (!d.n || d.t[d.n - 1]! < from || d.t[0]! > to) continue;
@@ -139,11 +161,9 @@ export function seenTwice(positions: readonly LivePosition[], checks: readonly P
       for (const e of entries) for (let b = -2; b <= 2; b += 2) for (const i of index.get(bucketOf(e) + b + (p.long ? 1 : 0)) ?? []) {
         const at = d.t[i]!;
         if (at < from || at > to) continue;
-        const apart = Math.abs(d.price[i]! - e) / e, groups = groupsApart(p, d, i);
-        if (groups > 1 || apart > NEAR_ENTRY) continue;
-        const held = d.life?.(i)?.coins0 ?? null, sized = held !== null && sizes.some(s => Math.abs(s - held) <= SAME_SIZE * held);
-        if (apart > SAME_ENTRY ? groups > 0 || !sized : held !== null && held > p.most * (1 + SAME_SIZE)) continue;
-        const off = (sized ? 0 : 4) + groups * 2 + (apart > SAME_ENTRY || at < p.t - 60_000 ? 1 : 0) + Math.abs(at - p.t) / FOUND_WITHIN_MS;
+        const apart = Math.abs(d.price[i]! - e) / e, groups = groupsApart(p, d, i), held = d.life?.(i)?.coins0 ?? d.usd[i]! / d.price[i]!;
+        if (apart > NEAR_ENTRY || groups > (apart > SAME_ENTRY ? 0 : 1) || !sizes.some(s => Math.abs(s - held) <= SAME_SIZE * held)) continue;
+        const off = groups * 2 + (apart > SAME_ENTRY || at < p.t - 60_000 ? 1 : 0) + Math.abs(at - p.t) / FOUND_WITHIN_MS;
         if (off < (best.get(i) ?? Infinity)) best.set(i, off);
       }
       for (const [i, off] of best) pairs.push({ p, d, i, off });
@@ -155,9 +175,7 @@ export function seenTwice(positions: readonly LivePosition[], checks: readonly P
     const of = claimed.get(d) ?? new Set<number>();
     if (had.has(p.id) || of.has(i)) continue;
     had.add(p.id); claimed.set(d, of.add(i));
-    if (p.until && !p.end) { takes.set(p.id, { dots: d, i }); continue; }
-    const give = gives.get(d) ?? new Map<number, number>();
-    gives.set(d, give.set(i, p.id));
+    pair(p, d, i);
   }
   return { gives, takes };
 }
@@ -176,7 +194,7 @@ interface Told { orders: Map<string, LiveOrder[]>; positions: Map<number, LivePo
 function toldBy(file: LiveFile): Told {
   const orders = new Map<string, LiveOrder[]>();
   for (const o of file.orders) { const key = `${o.t}|${o.side}`, at = orders.get(key); if (at) at.push(o); else orders.set(key, [o]); }
-  return { orders, positions: new Map(file.positions.map(p => [p.id, p])), said: file.positions.map(p => `${p.id},${p.coins},${p.entry},${p.until},${p.end?.to ?? 0}`).join(';') };
+  return { orders, positions: new Map(file.positions.map(p => [p.id, p])), said: file.positions.map(p => `${p.id},${p.coins},${p.entry},${p.until},${p.end?.to ?? 0},${p.life}`).join(';') };
 }
 export class LiveOrders {
   #tail: LiveFile | null = null;

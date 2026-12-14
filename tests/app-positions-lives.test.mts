@@ -98,14 +98,14 @@ test('a file of live orders is read by the names of its fields; a position said 
 
 test('a position read from the trades and the dot a check found for it are one circle', () => {
   const p = parseLiveOrders(live({ positions: [position(1, T, 100, { band: 2, entry: 101, steps: [[T + MIN, 101, 2]], coins: 2 }), position(2, T, 100, { band: 2, until: T + HOUR }), position(3, T, 250, { band: 2 })] }))!.positions;
-  const check = dots([[12 * 60 + 8, 101, 206, 1], [12 * 60 + 9, 101, 206, -1], [12 * 60 + 10, 100, 100, 1], [12 * 60 + 90, 250, 250, 1]]), { gives, takes } = seenTwice(p, [check]);
+  const check = dots([[12 * 60 + 8, 101, 202, 1], [12 * 60 + 9, 101, 202, -1], [12 * 60 + 10, 100, 100, 1], [12 * 60 + 90, 250, 250, 1]]), { gives, takes } = seenTwice(p, [check]);
   assert.deepEqual([...gives.get(check)!], [[0, 1]], 'the same side and one of its average entries: its circle gives way to the trades\' own');
   assert.deepEqual([...takes].map(([id, at]) => [id, at.dots === check, at.i]), [[2, true, 2]], 'one no longer followed here gives way to the check\'s');
-  const drawn = liveDots(p, { at: T + HOUR, checkedTo: T + HOUR, takes, counted: new Map([[1, 206]]), lifeOf: q => liveLife(q, T + HOUR) })!;
+  const drawn = liveDots(p, { at: T + HOUR, checkedTo: T + HOUR, takes, counted: new Map([[1, 202]]), lifeOf: q => liveLife(q, T + HOUR) })!;
   assert.equal(drawn.n, 2, 'the third was found too late to be the same');
   assert.deepEqual([...drawn.t], [T, T]);
   assert.deepEqual([...drawn.price], [100, 250], 'where the trade stands');
-  assert.equal(countedUsd(drawn, 0), 206, 'its part of the day\'s count goes with it');
+  assert.equal(countedUsd(drawn, 0), 202, 'its part of the day\'s count goes with it');
   assert.ok(!(countedUsd(drawn, 1) > 0), 'no check has counted the other');
 });
 
@@ -305,7 +305,20 @@ test('which of two orders of one block a trade is: by worth and price, and neith
   assert.equal(nearestWorth([o(50_000, 100), o(50_000, 100, { position: 2 }), o(49_990, 100, { position: 3 })], 49_990, 100)?.position, 3);
 });
 
-test('two circles are never one by price alone: the size, the group and the moment it closed speak too, and no circle is given twice', () => {
+test('a service that says which circle of the checks a position is, is taken at its word alone', () => {
+  const told = (rows: [unknown[], number][]): LivePosition[] => parseLiveOrders({ ...live({ positions: rows.map(([r, life]) => [...r, life]) }) as object, position: [...POSITION, 'life'] })!.positions;
+  // Rows 11 to 13: the first of another price, size and group than the position said to be it (added to since), the second just like the one no check has seen.
+  const day = livedDay(dots([]), parseLives(file([row(11, 12 * 60 + 8, 140, { coins: 9, most: 9 }), row(12, 12 * 60 + 8, 100), row(13, 12 * 60 + 9, 100, { long: 0 })]))!, null).drawn;
+  const p = told([[position(1, T, 100, { band: 6, coins: 9 }), 11], [position(2, T, 100), 0], [position(3, T, 100, { long: 0, until: T + HOUR }), 13], [position(4, T, 100), 99]]);
+  assert.deepEqual(p.map(q => q.life), [11, 0, 13, 99]);
+  const { gives, takes } = seenTwice(p, [dots([[12 * 60 + 8, 100, 100, 1]]), day]), at = [...day.lifeId!].indexOf(11);
+  assert.deepEqual([...gives].map(([d, m]) => [d === day, [...m]]), [[true, [[at, 1]]]], 'by its number, never by its looks; one whose circle is not held yet stands alone');
+  assert.deepEqual([...takes].map(([id, x]) => [id, day.lifeId![x.i]]), [[3, 13]]);
+  const left = dotsFrom(day, 0, new Set([at]));
+  assert.deepEqual([...left.lifeId!], [12, 13], 'each circle keeps its number');
+});
+
+test('where the service does not say, two circles are never one by price alone: the size, the group and the moment it closed speak too, and no circle is given twice', () => {
   const at = 12 * 60 + 10, check = (rows: Parameters<typeof dots>[0], o: { coins?: number[]; band?: number[] } = {}): PositionsDots => {
     const d = dots(rows), coins = o.coins;
     return { ...d, band: Int8Array.from(o.band ?? rows.map(() => 2)), ...(coins ? { life: (i: number) => life({ t: d.t[i]!, coins0: coins[i]!, coins: coins[i]! }) } : {}) };
