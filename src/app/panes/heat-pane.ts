@@ -559,13 +559,13 @@ export class HeatPane {
   /** What the Range panel lights of them, over everything drawn on the plot (none at rest). */
   positionsOver: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
   /** The dot under the pointer: its box, ahead of the heatmap's, and what it draws on the pointer's layer (positions/hover.ts). */
-  positionsHover: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { lines: InfoLine[]; edge: string; y: number; r: number; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null) | null = null;
+  positionsHover: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { lines: InfoLine[]; edge: string; x: number; y: number; r: number; line: readonly (readonly [number, number])[]; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null) | null = null;
   /** The dot under the pointer, its radius and whether it is one lit, or null: a trade's bubble gives way to a dot no larger than it, and to one lit. */
   positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { r: number; lit: boolean; opened?: number } | null) | null = null;
   /** Whether the dots are drawn now (`Positions.drawn`, set with them): the candles are then hollow, as under the trade dust (Karl, 2026-12-10). */
   positionsDrawn: (() => boolean) | null = null;
   /** What is known of the trade whose bubble is under the pointer: its box and the line of the position it opened or closed; 'soon': its label is on its way; null: nothing (`Positions.bubble`). */
-  bubbleTold: ((print: Print, x: number, y: number, r: number, pw: number, ph: number) => { lines: InfoLine[]; moving: boolean; /** Its line runs on from the bubble: the box goes over it, or under. */ over?: boolean; paint(ctx: CanvasRenderingContext2D): void } | 'soon' | null) | null = null;
+  bubbleTold: ((print: Print, x: number, y: number, r: number, pw: number, ph: number) => { lines: InfoLine[]; moving: boolean; /** Its line, where it runs on from the bubble, and whether the box would better stand over it. */ line?: readonly (readonly [number, number])[]; over?: boolean; paint(ctx: CanvasRenderingContext2D): void } | 'soon' | null) | null = null;
   /** The colour of the ring round a bubble whose order opened a position still open; null: none (`Positions.ringOf`). */
   bubbleRing: ((print: Print) => string | null) | null = null;
   /** Whether the last drawing of the dots lit those of a lane of Market orders: what is drawn over them steps back. */
@@ -6122,13 +6122,13 @@ export class HeatPane {
       ];
       // Beside a mouse pointer the box stands clear of the bubble; above a finger, so the hand does not cover it; of one whose position's line runs on from it, clear of that too.
       const bounds = { x0: 0, y0: known ? this.#toolsClear() : 0, x1: pw, y1: ph };
-      const at = known?.over === undefined ? null : besideRing({ x: v.xOf(print.t, pw), y: v.yOf(print.price, ph), r: hit.r + 6, over: touch || known.over }, measureInfoBox(ctx, lines), bounds);
+      const at = known?.line ? besideRing({ x: v.xOf(print.t, pw), y: v.yOf(print.price, ph), r: hit.r + 6, over: touch || known.over === true }, measureInfoBox(ctx, lines), bounds, known.line) : null;
       paintInfoBox(ctx, lines, x, touch ? y - hit.r - 8 : y, bounds, p, { edge: buy ? p.candleUp : p.candleDown, gap: hit.r + 10, placement: touch ? 'up' : 'center', ...(at ? { at } : {}) });
     } else if (dotted) { // a position's dot: its own box and line
       dotted.paint(ctx);
-      // Over or under the dot, on the side its line does not go (a finger's always over), clear of the map's buttons.
+      // Over or under the dot (over first for a finger), clear of its line and of the map's buttons.
       const bounds = { x0: 0, y0: this.#toolsClear(), x1: pw, y1: ph };
-      paintInfoBox(ctx, dotted.lines, x, dotted.y, bounds, p, { edge: dotted.edge, at: besideRing({ x, y: dotted.y, r: dotted.r, over: touch || dotted.over }, measureInfoBox(ctx, dotted.lines), bounds) });
+      paintInfoBox(ctx, dotted.lines, x, dotted.y, bounds, p, { edge: dotted.edge, at: besideRing({ x: dotted.x, y: dotted.y, r: dotted.r, over: touch || dotted.over }, measureInfoBox(ctx, dotted.lines), bounds, dotted.line) });
       if (dotted.moving) requestAnimationFrame(() => this.invalidateHover());
     } else if (ownY && here && state.tpo.on && (tpoHit = this.#tpo.hit(x, y, v, ph))) { // a block of the TPO: its half hour, its row and what they say
       this.#tpo.paintHit(ctx, tpoHit, v, pw, ph, p);

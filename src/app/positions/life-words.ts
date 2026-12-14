@@ -45,8 +45,9 @@ export function lifeLines(life: Life, o: { now: number; price: number | null; tr
   const long = life.side > 0, stale = isStale(life, o.now), end = life.end, size = coinsText(end ? life.most : life.coins, end ? end.price : o.price ?? life.entry);
   const lines: InfoLine[] = [{ text: `${long ? '▲' : '▼'} ${long ? t('Long') : t('Short')} · ${size} · ${end ? t('closed') : stale ? t('open then') : t('still open')}`, bold: true, color: long ? 'below' : 'above' }];
   if (end) {
-    const move = life.side * (end.price / life.entry - 1), said = `≈ ${share(move)}`;
-    lines.push({ label: t('Price move'), text: move >= 0 ? t('{move} in its favour', { move: said }) : t('{move} against it', { move: said }), bold: true });
+    // The words say which way, so the figure against it carries no minus of its own.
+    const move = life.side * (end.price / life.entry - 1), size = `${(Math.abs(move) * 100).toFixed(1)}%`;
+    lines.push({ label: t('Price move'), text: size === '0.0%' ? t('none') : move > 0 ? t('{move} in its favour', { move: `≈ +${size}` }) : t('{move} against it', { move: `≈ ${size}` }), bold: true });
   } else if (o.price !== null) {
     const made = life.side * life.coins * (o.price - life.entry), figure = `≈ ${made < 0 ? '−' : '+'}$${usdText(Math.abs(made))} · ${share(life.side * (o.price / life.entry - 1))}`;
     lines.push({ label: stale ? (made < 0 ? t('Loss then') : t('Profit then')) : made < 0 ? t('Loss now') : t('Profit now'), text: figure, bold: true });

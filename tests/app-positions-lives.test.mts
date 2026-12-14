@@ -236,11 +236,27 @@ test('the box of a trade says what its order did to which side, its trader, and 
   } finally { setUnits('usd'); setTimeZone('local'); }
 });
 
-test('the box of a circle whose line runs off to the right stands over it or under it, to its left where there is no room, and never over the map\'s buttons', () => {
+test('the box of a circle whose line runs on from it goes where it covers neither the line nor the circle, never over the map\'s buttons', () => {
   const bounds = { x0: 0, y0: 40, x1: 1_000, y1: 600 }, box = { w: 300, h: 120 };
-  assert.deepEqual(besideRing({ x: 400, y: 300, r: 10, over: true }, box, bounds), { x: 404, y: 156 }, 'over: its line goes down');
-  assert.deepEqual(besideRing({ x: 400, y: 300, r: 10, over: false }, box, bounds), { x: 404, y: 324 }, 'under: its line goes up');
-  assert.deepEqual(besideRing({ x: 400, y: 100, r: 10, over: true }, box, bounds), { x: 78, y: 42 }, 'no room over it: to its left');
-  assert.deepEqual(besideRing({ x: 100, y: 100, r: 10, over: true }, box, bounds), { x: 104, y: 124 }, 'nor to its left: the other side');
-  assert.equal(besideRing({ x: 900, y: 300, r: 10, over: true }, box, bounds).x, 596, 'kept in the plot');
+  const clear = (at: { x: number; y: number }, line: [number, number][]): boolean => line.every(([x, y], i) => {
+    if (!i) return true;
+    const [a, b] = line[i - 1]!;
+    for (let k = 0; k <= 200; k++) { const px = a + (x - a) * k / 200, py = b + (y - b) * k / 200; if (px > at.x && px < at.x + box.w && py > at.y && py < at.y + box.h) return false; }
+    return true;
+  });
+  const down: [number, number][] = [[400, 300], [700, 300], [700, 450]], up: [number, number][] = [[400, 300], [500, 300], [500, 200], [900, 200]];
+  assert.deepEqual(besideRing({ x: 400, y: 300, r: 10, over: true }, box, bounds, down), { x: 404, y: 156 }, 'over it: the line goes down');
+  const under = besideRing({ x: 400, y: 300, r: 10, over: true }, box, bounds, up);
+  assert.ok(under.y > 300 && clear(under, up), 'the line steps up through where the box would stand: under it');
+  const high: [number, number][] = [[400, 60], [700, 60], [700, 450]], beside = besideRing({ x: 400, y: 60, r: 10, over: true }, box, bounds, high);
+  assert.ok(beside.y >= bounds.y0 && clear(beside, high), 'no room over it: clear of the line all the same');
+  const right = besideRing({ x: 900, y: 300, r: 10, over: true }, box, bounds, [[900, 300], [980, 300]]);
+  assert.ok(right.x + box.w <= bounds.x1, 'kept in the plot');
+});
+
+test('a closed position against its trader says so in words alone, and one that closed where it stood says none', () => {
+  const said = (price: number): string => texts(lifeLines(life({ t: T, first: 100, entry: 100, coins0: 1, coins: 0, most: 1, end: { from: T + HOUR, to: T + HOUR, price } }), { now: T + DAY_MS, price: null, trader: '', held: null }))[1]!;
+  assert.equal(said(99), 'Price move: ≈ 1.0% against it');
+  assert.equal(said(101), 'Price move: ≈ +1.0% in its favour');
+  assert.equal(said(100), 'Price move: none');
 });

@@ -37,7 +37,7 @@ export interface PositionsEnv {
   price?: () => number;
 }
 /** What is under the pointer, as its box and what it draws on the pointer's layer; `moving`: its line is still running. */
-export interface Pointed { lines: InfoLine[]; moving: boolean; /** The line runs on from what is pointed at: its box goes over it (or under). */ over?: boolean; paint(ctx: CanvasRenderingContext2D): void }
+export interface Pointed { lines: InfoLine[]; moving: boolean; /** The line, where it runs on from what is pointed at, and whether its box would better stand over it. */ line?: LifeRun['px']; over?: boolean; paint(ctx: CanvasRenderingContext2D): void }
 /**
  * The circles drawn, by set; `followed`: whether any is of a position followed until it closes. Of the positions read from the trades, by their id: `ids` them all, `taken` those
  * whose circle is the check's, `confirmed` those a check has found too.
@@ -405,18 +405,18 @@ export class Positions {
    * The map's pointer hook (HeatPane `positionsHover`): the dot under (`x`, `y`) as its box and its line, drawn on the pointer's layer; null where
    * there is none. `moving`: the line is still running, so the layer is to be drawn again.
    */
-  hover(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean): { lines: InfoLine[]; edge: string; y: number; r: number; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null {
+  hover(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean): { lines: InfoLine[]; edge: string; x: number; y: number; r: number; line: LifeRun['px']; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null {
     const hit = this.dotAt(x, y, view, pw, ph, touch);
     if (!hit) { this.#run.off(); return null; }
     const p = this.#palette, side = hit.dots.side[hit.i]!, ink = side > 0 ? p.bid : p.ask, life = hit.dots.life?.(hit.i) ?? null;
     const ms = this.#run.on(dotKey(hit), performance.now());
     if (life) {
       const ring = { x: hit.x, y: hit.y, r: hit.r, ink }, { run, price } = this.#follow(life, ring, view, pw, ph), end = run.px[run.px.length - 1]!;
-      return { lines: [...lifeLines(life, { now: pageNow(), price, trader: traderOf(hit.dots, hit.i), held: this.lives?.held ?? null }), ...othersLines(hit)], edge: ink, y: hit.y, r: hit.r, over: end[1] >= hit.y, ...this.#running(ring, run, ms, pw, ph) };
+      return { lines: [...lifeLines(life, { now: pageNow(), price, trader: traderOf(hit.dots, hit.i), held: this.lives?.held ?? null }), ...othersLines(hit)], edge: ink, x: hit.x, y: hit.y, r: hit.r, line: run.px, over: end[1] >= hit.y, ...this.#running(ring, run, ms, pw, ph) };
     }
     const at = this.priceAt(hit.dots.anchor.asOf), rests = still(), end = { x: (hit.dots.anchor.asOf - view.t0) / (view.t1 - view.t0) * pw, y: at === null ? null : (view.p1 - at) / (view.p1 - view.p0) * ph };
     return {
-      lines: dotLines(hit, at), edge: ink, y: hit.y, r: hit.r, over: end.y === null || end.y >= hit.y, moving: !rests && ms < RUN_WAIT_MS + RUN_MS,
+      lines: dotLines(hit, at), edge: ink, x: hit.x, y: hit.y, r: hit.r, line: [[hit.x, hit.y], [end.x, hit.y], [end.x, end.y ?? hit.y]], over: end.y === null || end.y >= hit.y, moving: !rests && ms < RUN_WAIT_MS + RUN_MS,
       paint: ctx => { paintDotRun(ctx, hit, end, runAt(ms, rests), pw, ph, p); },
     };
   }
@@ -446,7 +446,7 @@ export class Positions {
     const own = order.did === 'opened' || order.did === 'turned', life = liveLife(position, this.live.at), ink = position.long ? p.bid : p.ask;
     const ring = own ? { x, y, r: r + RING_PX, ink } : { x: (position.t - view.t0) / (view.t1 - view.t0) * pw, y: (view.p1 - position.price) / (view.p1 - view.p0) * ph, r: dotRadius(position.most * position.price), ink };
     const { run } = this.#follow(life, ring, view, pw, ph);
-    return { lines, ...(own && run.px.length > 1 ? { over: run.px[run.px.length - 1]![1] >= y } : {}), ...this.#running(ring, run, this.#orderRun.on(`${order.t}|${order.side}|${order.usd}`, performance.now()), pw, ph) };
+    return { lines, ...(own && run.px.length > 1 ? { line: run.px, over: run.px[run.px.length - 1]![1] >= y } : {}), ...this.#running(ring, run, this.#orderRun.on(`${order.t}|${order.side}|${order.usd}`, performance.now()), pw, ph) };
   }
   /** The colour a trade's bubble is ringed in: one that opened a position still open, of the group whose circles are drawn and not smaller than the smallest shown; else null. */
   ringOf(print: Print): string | null {
