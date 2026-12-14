@@ -16,7 +16,7 @@
  *   (they change until the day's snapshot).
  */
 import { BLOCK_MS, DAY_MS, dayText, type PositionsDay, type PositionsDots } from './format.ts';
-import { dotShown, lowerBound, unlabelledShare, UNLABELLED_SAID, type BlockBar, type PositionsGroup } from './model.ts';
+import { cellFor, dotShown, lowerBound, unlabelledShare, UNLABELLED_SAID, type BlockBar, type PositionsGroup } from './model.ts';
 
 /** The size rows' inner edge (USD) where the pane holds two rows under their titles (its first height). */
 export const SIZE_EDGES_SHORT: readonly number[] = [100_000];
@@ -41,7 +41,7 @@ export function sizeRows(dots: PositionsDots | null, group: PositionsGroup, from
   const rows: SizeRow[] = sizeBands(edges).map(b => ({ ...b, long: 0, short: 0, longUsd: 0, shortUsd: 0 }));
   let usd = 0, n = 0;
   if (dots) for (let i = lowerBound(dots.t, dots.n, from); i < dots.n && dots.t[i]! < to; i++) {
-    if (!dotShown(dots.group[i]!, group)) continue;
+    if (!dotShown(dots, i, group)) continue;
     const v = dots.usd[i]!;
     let r = 0;
     while (r < edges.length && v >= edges[r]!) r++;
@@ -93,10 +93,11 @@ export function usualOf(past: readonly PositionsDay[], slot: number, group: Posi
   for (const day of past) {
     if (unlabelledShare(day) >= UNLABELLED_SAID) continue;
     const block = day.blocks.find(b => b.start - day.dayStart === slot);
-    if (!block) continue;
+    const long = block && cellFor(block.long, group), short = block && cellFor(block.short, group);
+    if (!long || !short) continue; // no such block, or a file that does not tell this group apart: never counted as none
     days++;
-    [block.long, block.short].forEach((cells, k) => {
-      const c = cells[group], s = Math.max(group === 'all' ? c.seen + c.unlabelled : c.seen, c.open);
+    [long, short].forEach((c, k) => {
+      const s = Math.max(group === 'all' ? c.seen + c.unlabelled : c.seen, c.open);
       seen[k]!.push(s);
       if (s > 0) held[k]!.push(c.open / s);
     });

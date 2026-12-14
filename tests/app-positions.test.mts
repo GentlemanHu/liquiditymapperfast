@@ -308,11 +308,11 @@ test('the leading side in words: named with how many times the other it is, abou
 
 // ---- the dots: culled, sized, drawn -----------------------------------------------------------------------------------------------------
 
-/** Dots as the reader holds them, from [minutes after D0, price, usd, side, group code]. */
-function dotsOf(rows: [number, number, number, 1 | -1, number][]): PositionsDots {
+/** Dots as the reader holds them, from [minutes after D0, price, usd, side, group code, which of the eight groups]. */
+function dotsOf(rows: [number, number, number, 1 | -1, number, number?][]): PositionsDots {
   const n = rows.length, sorted = [...rows].sort((a, b) => a[0] - b[0]);
   return { day: '2026-11-30', dayStart: D0, anchor, n, skipped: 0, t: Float64Array.from(sorted, r => D0 + r[0] * 60_000), price: Float64Array.from(sorted, r => r[1]),
-    usd: Float64Array.from(sorted, r => r[2]), side: Int8Array.from(sorted, r => r[3]), group: Uint8Array.from(sorted, r => r[4]) };
+    usd: Float64Array.from(sorted, r => r[2]), side: Int8Array.from(sorted, r => r[3]), group: Uint8Array.from(sorted, r => r[4]), band: Int8Array.from(sorted, r => r[5] ?? -1), banded: sorted.some(r => r[5] !== undefined) };
 }
 const P = DOT_GROUP.profitable, L = DOT_GROUP.losing, U = DOT_GROUP.unlabelled;
 /** A plot of one hour by 100 px wide and 1,000 dollars by 100 px tall: a minute is 100/60 px, a dollar 0.1 px. */
@@ -337,7 +337,8 @@ test('dots: only those in view (and its margin) and of the group are drawn, foun
   assert.equal(placeDots([d], PLOT, { margin: 0, group: 'losing' }).n, 1, '−PnL alone');
   assert.deepEqual([1, -1].map(side => Array.from(placeDots([d], PLOT, { margin: 0, group: 'all', side: side as 1 | -1 }).side)), [[1], [-1]], 'one side alone');
   assert.equal(placeDots([d], PLOT, { margin: 0, group: 'all', from: D0 + 25 * 60_000, to: D0 + 35 * 60_000 }).n, 1, 'a block\'s own');
-  assert.ok(dotShown(U, 'all') && !dotShown(U, 'profitable') && !dotShown(U, 'losing'), 'the unlabelled are Everyone\'s alone');
+  const last = dotsOf([[1, 90_100, 5_000, 1, U]]);
+  assert.ok(dotShown(last, 0, 'all') && !dotShown(last, 0, 'profitable') && !dotShown(last, 0, 'losing'), 'the unlabelled are Everyone\'s alone');
   assert.equal(placeDots([d], { ...PLOT, t1: PLOT.t0 }, { margin: 0, group: 'all' }).n, 0, 'no span, nothing');
 });
 
@@ -1180,6 +1181,71 @@ test('the pane\'s days: each held day\'s bars for the chosen traders, today\'s p
   const losing = positions.days();
   assert.notEqual(losing, days, 'worked out again for another group');
   assert.ok(losing[1]!.bars[0]!.long.open > days[1]!.bars[0]!.long.open, '−PnL holds most of the positions');
+});
+
+test('a bar of Market orders clicked dims its group only where it has circles in view to light: never a dark chart with nothing lit', async () => {
+  const f = makeFixtures({ end: END, days: 3, seed: 11 }), s = service(f);
+  const positions = new Positions(env(), new PositionsPrefs(memory()), new PositionsSource({ fetch: s.fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS) }));
+  positions.prefs.set({ on: true });
+  const view = { t0: END - 3 * DAY_MS, t1: END + 3_600_000, p0: 0, p1: 1e9 }, high = { ...view, p0: 1e8 };
+  for (let i = 0; i < 5; i++) { positions.source.want(view.t0, view.t1); await settle(); }
+  const maps: { quiet?: boolean; active: unknown }[] = [], bars: unknown[] = []; let redraws = 0, at = view;
+  positions.layer.prepare = () => {}; positions.layer.paint = (_, o) => { maps.push(o); }; positions.layer.light = (_, o) => { bars.push(o.span); };
+  const ctx = { font: '', measureText: (w: string) => ({ width: w.length * 6 }) } as unknown as CanvasRenderingContext2D;
+  const draw = (v = view): void => { at = v; positions.paintOnMap(ctx, v, 800, 400, 1); };
+  positions.listen(() => { redraws++; draw(at); });
+  draw();
+  const last = (): [boolean, boolean] => { bars.length = 0; positions.paintBar(ctx, at, 800, 400, 1); const o = maps.at(-1)!; return [o.quiet === true, bars.length > 0]; };
+  const checks = positions.checks, PLUS = { kind: 'preset', group: 'profitable' } as const, MIN = 60_000;
+  const day = positions.sets()[1]!, seen = day.t[Array.from(day.t).findIndex((_, i) => i > 50 && dotShown(day, i, 'profitable'))]!, old = { from: seen - MIN, to: seen + MIN }, newest = { from: checks.at(-1)! + MIN, to: checks.at(-1)! + 16 * MIN };
+  const clicked = (bar: { from: number; to: number }): void => positions.light(null, { pick: PLUS, bar, held: true, own: bar });
+  positions.light({ pick: PLUS, bar: old });
+  assert.deepEqual([...last(), maps.at(-1)!.active !== null], [false, false, true], 'pointed at: the whole group');
+  clicked(old);
+  assert.deepEqual(last(), [true, true], 'clicked: its own over the rest dimmed');
+  const before = redraws; clicked(newest);
+  assert.ok(redraws > before, 'the map is drawn again though the group and the click stay');
+  assert.deepEqual([...last(), maps.at(-1)!.active !== null], [false, false, true], 'a bar no check has covered yet: the group stays lit whole');
+  clicked(old); assert.deepEqual(last(), [true, true], 'and back');
+  draw(high);
+  assert.deepEqual(last(), [false, false], 'its circles out of view: nothing is dimmed for them');
+  draw(view); assert.deepEqual(last(), [true, true]);
+  positions.light(null); assert.deepEqual([...last(), maps.at(-1)!.active], [false, false, null]);
+});
+
+test('a group with no circle in view lights nothing and dims nothing: the map and its legend as at rest, the sentence saying why', async () => {
+  const f = makeFixtures({ end: END, days: 3, seed: 11 }), s = service(f);
+  const positions = new Positions(env(), new PositionsPrefs(memory()), new PositionsSource({ fetch: s.fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS) }));
+  positions.prefs.set({ on: true, view: 'flow' });
+  const view = { t0: END - 3 * DAY_MS, t1: END + 3_600_000, p0: 0, p1: 1e9 }, high = { ...view, p0: 1e8 };
+  for (let i = 0; i < 5; i++) { positions.source.want(view.t0, view.t1); await settle(); }
+  const maps: { quiet?: boolean; group: string; active: unknown }[] = []; positions.layer.prepare = () => {}; positions.layer.paint = (_, o) => { maps.push(o); };
+  const said: string[] = [], ctx = new Proxy({ font: '', measureText: (w: string) => ({ width: w.length * 6 }), fillText: (w: string) => { said.push(w); } } as Record<string, unknown>, { get: (o, k) => k in o ? o[k as string] : () => {}, set: () => true }) as unknown as CanvasRenderingContext2D;
+  const legend = (): string => { said.length = 0; positions.legend(ctx, 3_000)!.paint(ctx, 0, 0); return said.join(' '); };
+  const LOSING = { kind: 'preset', group: 'losing' } as const;
+  positions.paintOnMap(ctx, view, 800, 400, 1); positions.light({ pick: LOSING }); positions.paintOnMap(ctx, view, 800, 400, 1);
+  assert.deepEqual([maps.at(-1)!.group, (maps.at(-1)!.active as { group: string }).group], ['losing', 'losing']); assert.match(legend(), /−PnL traders' BTC positions.*not the market orders in the pane/);
+  positions.paintOnMap(ctx, high, 800, 400, 1);
+  assert.deepEqual([maps.at(-1)!.group, maps.at(-1)!.active, maps.at(-1)!.quiet], ['profitable', null, false], 'as at rest');
+  assert.match(legend(), /\+PnL traders' BTC positions.*−PnL: none of its positions is in this view\./);
+  positions.prefs.set({ view: 'positions' }); positions.paintOnMap(ctx, view, 800, 400, 1);
+  assert.doesNotMatch(legend(), /market orders in the pane/, 'in New positions there are none in the pane');
+});
+
+test('the circle under the pointer: those lit answer first and say so; one dimmed behind them is an ordinary dot', async () => {
+  const f = makeFixtures({ end: END, days: 3, seed: 11 }), s = service(f);
+  const positions = new Positions(env(), new PositionsPrefs(memory()), new PositionsSource({ fetch: s.fetch, now: () => END, pass: () => PASS, urls: () => positionsUrls(LEVELS) }));
+  positions.prefs.set({ on: true });
+  const view = { t0: END - 3 * DAY_MS, t1: END + 3_600_000, p0: 0, p1: 0 };
+  for (let i = 0; i < 5; i++) { positions.source.want(view.t0, view.t1); await settle(); }
+  const day = positions.sets()[1]!, prices = positions.sets().flatMap(d => [...d.price]); view.p0 = Math.min(...prices) - 1; view.p1 = Math.max(...prices) + 1;
+  positions.layer.prepare = () => {}; positions.layer.paint = () => {}; positions.paintOnMap({} as CanvasRenderingContext2D, view, 8_000, 4_000, 1);
+  const of = (i: number): [number, number] => [(day.t[i]! - view.t0) / (view.t1 - view.t0) * 8_000, (view.p1 - day.price[i]!) / (view.p1 - view.p0) * 4_000], under = (i: number) => positions.dotAt(...of(i), view, 8_000, 4_000, false);
+  const i = Array.from(day.t).findIndex((_, k) => k > 50 && dotShown(day, k, 'profitable'));
+  assert.equal(under(i)!.lit, false, 'at rest none is lit');
+  positions.setActive({ from: day.t[i]!, to: day.t[i]! + 1 }); assert.equal(under(i)!.lit, true, 'a block of New positions');
+  positions.setActive({ from: day.t[i]! + 3_600_000 * 8, to: day.t[i]! + 3_600_000 * 9 }); assert.equal(under(i)!.lit, false, 'dimmed for another block: a dot at rest');
+  positions.setActive(null); positions.light({ pick: { kind: 'preset', group: 'profitable' } }); assert.equal(under(i)!.lit, true);
 });
 
 test('the map legend: one whole phrase and sentence a group, the sentence saying why a dot can stand away from the price, the size key the dots\' own sizes', () => {

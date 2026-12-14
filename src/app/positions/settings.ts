@@ -5,7 +5,7 @@
  */
 import type { FlowSplit } from '../group-flows.ts';
 import { SIZE_MAX_USD } from '../sizes.ts';
-import { DEFAULT_GROUP, POSITIONS_GROUPS, type PositionsGroup } from './model.ts';
+import { DEFAULT_GROUP, isGroup, type PositionsGroup } from './model.ts';
 
 export const POSITIONS_STORE = 'lmf.positions';
 export type PositionsView = 'positions' | 'flow';
@@ -38,7 +38,7 @@ export function readPositionsSettings(raw: string | null): PositionsSettings {
     if (!o || typeof o !== 'object' || o.v !== 1) return { ...POSITIONS_DEFAULTS };
     return {
       on: o.on === true,
-      group: POSITIONS_GROUPS.includes(o.group as PositionsGroup) ? o.group as PositionsGroup : DEFAULT_GROUP,
+      group: isGroup(o.group) ? o.group : DEFAULT_GROUP,
       table: o.table !== false,
       groupsSplit: o.groupsSplit === 'size' ? 'size' : 'pnl',
       minUsd: typeof o.minUsd === 'number' && o.minUsd > 0 && o.minUsd <= SIZE_MAX_USD ? o.minUsd : 0,

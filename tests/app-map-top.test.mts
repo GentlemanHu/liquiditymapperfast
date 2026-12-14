@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PALETTES, cautionInk, chromeFor, contrastRatio } from '../src/app/theme.ts';
-import { HEAD_INSET, HEAD_PITCH, PLATE_H, bodyFont, firstLine, headBand, liqHeading, nameFont, plateTop, roleFont, roleInk, rowNameSize, rowNameTop, toolsH, toolsRight } from '../src/app/map-top.ts';
+import { HEAD_INSET, HEAD_PITCH, PLATE_H, bodyFont, firstLine, footScale, headBand, liqHeading, nameFont, plateTop, roleFont, roleInk, rowNameSize, rowNameTop, toolsH, toolsRight } from '../src/app/map-top.ts';
 
 test('the map\'s top strip is one grid: the tools\' row, then every column\'s first line (Karl, 2026-11-21)', () => {
   // A map button is 26 px from 8 px down; the Bevel frame's are 23 px (styles.css), so its first line is 3 px higher.
@@ -14,21 +14,29 @@ test('the map\'s top strip is one grid: the tools\' row, then every column\'s fi
     const middle = 8 + toolsH(frame) / 2, words = rowNameTop(frame) + 5;
     assert.ok(Math.abs(words - middle) <= 1, `level with the buttons (${frame ?? 'editor'}): ${words} against ${middle}`);
   }
-  // Two lines of figures (the profile column, a measure's column without its difference) and the gap after them.
+  // A name alone (the profile column), two lines of figures (a measure's column without its difference), three, and the gap after them.
+  assert.equal(headBand(undefined, 0), 42);
   assert.equal(headBand(undefined, 2), 38 + 2 * HEAD_PITCH + 4); assert.equal(headBand(undefined, 3), 78); assert.equal(headBand('bevel', 2), 63);
   assert.equal(HEAD_INSET, 7, 'every column\'s words, and its button, stand 7 px in');
 });
 
 test('the liquidation column\'s heading: its lines, then History, a map button, inside the band', () => {
-  // Unsplit: LEVEL MAX and CUM MAX, History under them; the band covers History and its 3 px shadow.
-  assert.deepEqual(liqHeading(undefined, 2, true), { first: 38, historyTop: 66, band: 66 + 26 + 3 + 4 });
-  // A split on one scale: its figures, the words across, History.
-  assert.deepEqual(liqHeading(undefined, 3, true), { first: 38, historyTop: 78, band: 111 });
+  // The take profits weighed against the levels, and History under that line; the band covers History and its 3 px shadow (Karl, 2026-12-13:
+  // LEVEL MAX, CUM MAX and TP MAX stood over it and hid the profiles: 36 px less of them).
+  assert.deepEqual(liqHeading(undefined, 1, true), { first: 38, historyTop: 54, band: 54 + 26 + 3 + 4 });
+  // A split of traders: that line and whose or which levels the columns hold, then History.
+  assert.deepEqual(liqHeading(undefined, 2, true), { first: 38, historyTop: 66, band: 99 });
   // Without History (loading, or the Depth pane already shows the history) the band ends with the lines, as every other column's does.
-  assert.deepEqual(liqHeading(undefined, 2, false), { first: 38, historyTop: 66, band: 66 });
-  assert.equal(liqHeading(undefined, 2, false).band, headBand(undefined, 2), 'the same band as the profile column\'s');
+  assert.deepEqual(liqHeading(undefined, 1, false), { first: 38, historyTop: 54, band: 54 });
+  assert.equal(liqHeading(undefined, 0, false).band, headBand(undefined, 0), 'with nothing to say, the same band as the profile column\'s');
   // Bevel: 23 px buttons, no shadow drawn but the same room kept.
-  assert.deepEqual(liqHeading('bevel', 2, true), { first: 35, historyTop: 63, band: 63 + 23 + 3 + 4 });
+  assert.deepEqual(liqHeading('bevel', 1, true), { first: 35, historyTop: 51, band: 51 + 23 + 3 + 4 });
+});
+
+test('what a column\'s longest bar holds stands under the column, whole or shorter, never cut (Karl, 2026-12-13)', () => {
+  const measure = (text: string): number => text.length * 5, words = ['Max bar 1.03K BTC', 'Max bar 1.03K', '1.03K'];
+  assert.equal(footScale(measure, words, 100), 'Max bar 1.03K BTC'); assert.equal(footScale(measure, words, 84), 'Max bar 1.03K', 'its unit goes first');
+  assert.equal(footScale(measure, words, 60), '1.03K', 'then the words'); assert.equal(footScale(measure, words, 20), '', 'never a part of the figure');
 });
 
 test('three roles, one look each: a name is bold in the text colour, a figure or note is muted, a warning in the theme\'s caution words', () => {
@@ -43,7 +51,7 @@ test('three roles, one look each: a name is bold in the text colour, a figure or
   }
 });
 
-test('every column\'s heading draws on the grid: its name on the tools\' row, its figures from the first line', () => {
+test('every column\'s heading draws on the grid: its name on the tools\' row, its figures from the first line, the profiles\' scales under them', () => {
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   // The profile column and a measure's column name themselves on the tools' row in the name's look.
   // A column's name a step above the buttons' labels (rowNameSize), level with them.
@@ -55,15 +63,21 @@ test('every column\'s heading draws on the grid: its name on the tools\' row, it
   assert.match(heat, /const nameSize = rowNameSize\(pw < NARROW_PLOT\), titles = apart \? apartTitles\(cols\) : columnTitles\(cols\), shorts = apart \? apartTitles\(cols, true\) : columnTitles\(cols, true\), tuneRoom = toolsH\(look\) \+ 6;/);
   assert.match(heat, /const room = sub\.w - HEAD_INSET - 4 - \(i === n - 1 \? tuneRoom : 0\), title = titles\[i\]!;/);
   assert.match(heat, /ctx\.fillText\(wide\(title\) <= room \? title : fitText\(wide, shorts\[i\]!, room\), sub\.x0 \+ HEAD_INSET, rowNameTop\(look, nameSize\)\);/);
-  // Their figures, and the liquidation column's, start on the first line; the split's sub-columns too, then the notes (no words across since 2026-12-03).
-  assert.match(heat, /fit\(t\('LEVEL MAX \{value\}', \{ value: figure\(levelSaid\) \}\)\), x0 \+ HEAD_INSET, first\)/);
+  // A measure's figures start on the first line; so does the one line over the liquidation profiles, the take profits weighed against the levels.
   assert.match(heat, /ctx\.fillText\(head, x0 \+ HEAD_INSET, firstY\);/);
-  assert.match(heat, /t\('LEVEL MAX \{value\}', \{ value: figure\(levelSaid\) \}\), liqRoom\(W\)\), x0 \+ HEAD_INSET, heading\.first\)/);
-  assert.match(heat, /h\.scale\.forEach\(\(line, n\) => ctx\.fillText\(line, sub\.x0 \+ HEAD_INSET, top \+ HEAD_PITCH \* n\)\)/);
-  // The split's figures under the titles; whether the columns share one scale is the settings button's tip's (`splitTip`), not a line here.
-  assert.match(heat, /splitHeadsOf\(wide, \{ maxima: own\.map\(\(sc, i\) => maxima\(said\(i, sc\), i\)\), across: null,/);
+  assert.match(heat, /if \(ratio\) ctx\.fillText\(fitText\(wide, ratio, liqRoom\(W\)\), x0 \+ HEAD_INSET, heading\.first\);/);
+  assert.match(heat, /h\.own\.forEach\(\(line, n\) => ctx\.fillText\(line, sub\.x0 \+ HEAD_INSET, top \+ HEAD_PITCH \* n\)\)/);
+  assert.match(heat, /splitHeadsOf\(wide, \{ lines: subs\.map\(\(_, i\) => weighed\(i\)\), across: null,/);
+  // The maxima stand over no profile on a desktop (Karl, 2026-12-13): only a compact map's two lines say them. The longest bar's figure is said
+  // under each column, once the time axis, whose strip it stands on, is drawn; the totals are read by pointing.
+  assert.equal(heat.match(/t\('LEVEL MAX/g)?.length, 1); assert.equal(heat.match(/t\('CUM MAX/g)?.length, 1); assert.doesNotMatch(heat, /t\('TP MAX/);
+  assert.equal(heat.match(/this\.#sayBarMax\(ctx,/g)?.length, 3, 'the book, one liquidation column, each column of a split');
+  assert.match(heat, /ctx\.fillRect\(-left, ph, w \+ left, TIME_H\);[\s\S]{0,900}?for \(const \{ x, text \} of this\.#barMax\) ctx\.fillText\(text, x, ph \+ TIME_H \/ 2\);/);
+  assert.match(heat, /this\.#barMax = \[\];\r?\n\s+if \(liqColumnShown\(state\)\)/, 'made afresh each frame');
   // The split drawn (2026-12-03: under side by side without room for every column, the groups added up, said first).
-  assert.match(heat, /const tip = \[\.\.\.narrow, splitTip\(drawn, coins, sharedScale\(drawn\), state\.liqLevels\.takesScale === 'same'\)\]\.join\('\\n'\);/);
+  assert.match(heat, /const tip = \[\.\.\.narrow, splitTip\(drawn, coins, sharedScale\(drawn\), sameScale\)\]\.join\('\\n'\);/);
+  // The take profits' scale is in what the button was last fitted for: choosing another says so in the tip at once.
+  assert.match(heat, /const sameScale = s\.takesScale === 'same', fit = `[^`]*\|\$\{sameScale\}\|/);
   // History stands where the heading puts it, and the band covers it (the boxes and the readout keep below the band).
   assert.match(heat, /this\.#liqHeadH = heading\.band;/);
   assert.match(heat, /top = `\$\{heading\.historyTop\}px`/);

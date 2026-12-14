@@ -185,7 +185,7 @@ function groupsPicture(s: SVGSVGElement, d: DemoData, tiers = false): void {
   groups.forEach((gr, k) => {
     const ox = k * (pw + gap), bw = pw * 0.42, cw = pw - 4;
     text(s, gr.title, { x: ox, y: 12, class: k ? 'pd-v-title pd-gr-c2-fade' : 'pd-v-title' });
-    text(s, t('CUM MAX {value}', { value: money(Math.max(gr.up, gr.dn)) }), { x: ox, y: 26, class: k ? 'pd-cap pd-gr-c2-fade' : 'pd-cap' });
+    text(s, t('Max bar {value}', { value: money(Math.max(...gr.parts.map(b => Math.max(b.lu + b.su, b.ld + b.sd)))) }), { x: ox, y: 26, class: k ? 'pd-cap pd-gr-c2-fade' : 'pd-cap' });
     add(s, 'rect', { x: ox + 0.5, y: top + 0.5, width: pw - 1, height: bottom - top - 1, class: k ? 'pd-v-frame pd-gr-c2-box' : 'pd-v-frame' });
     const target = k ? add(add(s, 'g', { 'clip-path': `url(#${uid}-c2b)` }), 'g', { 'clip-path': `url(#${uid}-c2)` }) : s;
     let lU = '', sU = '', lD = '', sD = '', run = 0, lastY = yP, cU = `M${ox},${f1(yP)}`, cD = cU;

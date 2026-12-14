@@ -244,7 +244,7 @@ test('the header says what is lit, or why nothing is', () => {
 
 test('the panes are wired to what they are made of: Flow history to the trades, Market orders to the groups\' positions', () => {
   const read = (p: string): string => readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8'), main = read('src/app/main.ts'), heat = read('src/app/panes/heat-pane.ts');
-  assert.match(main, /heat\.flowPick = \(\) => sizes\.pick;/); assert.match(main, /heat\.paneBar = \(\) => \{ const bar = sizes\.pick, other = positions\?\.circles\.bar \?\? null;/);
+  assert.match(main, /heat\.flowPick = \(\) => sizes\.pick;/); assert.match(main, /heat\.paneBar = \(\) => \{ const bar = sizes\.pick, other = positions\?\.bar \?\? null;/);
   assert.match(main, /sizes\.onHold = \(\) => \{ positionsPane\?\.letGo\(\); \};/); assert.match(main, /pane\.onHold = \(\) => \{ sizes\.letGo\(\); \};/);
   assert.match(heat, /Math\.min\(this\.#back, 1 - \(1 - STEP_BACK\) \* this\.#link\.back\)/);
 });

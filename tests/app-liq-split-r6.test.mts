@@ -101,22 +101,22 @@ test('the columns of a split of traders on different snapshots say so, each behi
 
 test('the split column\'s heading: the snapshot words as a warning first, and each group whose orders are missing named once', () => {
   const pair = splitPair(choice({ split: 'pnl' }), true)!;
-  assert.deepEqual(splitNotes(pair, false, ['profitable', 'losing'], null, '+PnL, −PnL: positions as of 10:55'), [
+  assert.deepEqual(splitNotes(pair, ['profitable', 'losing'], null, '+PnL, −PnL: positions as of 10:55'), [
     { text: '+PnL, −PnL: positions as of 10:55', role: 'warn' },
     { text: 'Liquidation and stop levels', role: 'name' },
     { text: '+PnL traders\' stops and take profits are not available yet.', role: 'warn' },
     { text: '−PnL traders\' stops and take profits are not available yet.', role: 'warn' },
   ]);
   // The old form: true names the group the split's orders come from, false none.
-  assert.equal(splitNotes(pair, false, true).filter(l => l.role === 'warn').length, 1);
-  assert.equal(splitNotes(pair, false, false).filter(l => l.role === 'warn').length, 0);
+  assert.equal(splitNotes(pair, true).filter(l => l.role === 'warn').length, 1);
+  assert.equal(splitNotes(pair, false).filter(l => l.role === 'warn').length, 0);
 });
 
 test('the map, the stripe and the Liq tab use these; the Liq tab draws a ready left half first and names whose total it weighs; the control is drawn again on a resize', () => {
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8'), tab = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8'), stripe = fs.readFileSync('src/app/liq-stripe.ts', 'utf8');
   assert.match(heat, /const absent = \[\.\.\.new Set\(held\.filter\(set => set\.ordersAbsent\(\)\)\.map\(set => set\.view\.group\)\)\];/);
-  // The take profits' line went to the settings button's tip (`splitTip`, 2026-12-03): the heading's notes are told none are shown.
-  assert.match(heat, /const gap = traderSplit\(pair\.split\) \? snapshotGap\(held\) : '';\n\s+\/\/ How the take profits are drawn is said in the control's tip \(`splitTip`\)[^\n]*\n(?:\s+\/\/[^\n]*\n)*\s+const chosen = liveSplit\(state\.liqLevels\), narrow: HeadLine\[\] = [^\n]*\n\s+const notes: HeadLine\[\] = \[\.\.\.narrow, \.\.\.splitNotes\(pair, false, absent, stale, gap\)\]/);
+  // The take profits' line went to the settings button's tip (`splitTip`, 2026-12-03): the heading says nothing of them.
+  assert.match(heat, /const gap = traderSplit\(pair\.split\) \? snapshotGap\(held\) : '';\n\s+\/\/ How the take profits are drawn is said in the control's tip \(`splitTip`\)[^\n]*\n(?:\s+\/\/[^\n]*\n)*\s+const chosen = liveSplit\(state\.liqLevels\), narrow: HeadLine\[\] = [^\n]*\n\s+const notes: HeadLine\[\] = \[\.\.\.narrow, \.\.\.splitNotes\(pair, absent, stale, gap\)\]/);
   // The phone's columns (2026-11-29): each from its own set (the source's for its view, the right column's, or a set of its own), and the tab
   // empty only when no column stands and the summary's set does not either: a ready column draws though another is not there yet.
   assert.match(tab, /if \(viewKey\(v\) === viewKey\(src\.view\)\) return src;\n\s+if \(right && viewKey\(v\) === viewKey\(right\) && src\.right\) return src\.right;\n\s+return src\.setOf\(v\);/);

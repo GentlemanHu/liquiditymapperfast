@@ -1,54 +1,103 @@
 /**
- * Which of the map's position circles Market orders lights (Plus, BTC on Hyperliquid): while a lane is pointed at (its bars, its name, its line or row
- * in the table), shown alone, or holds the bar clicked, the circles of that group's positions stand out on the map, whichever traders' circles it
- * draws at rest, and the trade bubbles and other marks step back (HeatPane `circlesLit`).
+ * Which of the map's position circles a group named in the pane lights (Plus, BTC on Hyperliquid), and those of which time. A lane's name, its line
+ * or row in the table, its tag, its row in the Groups panel, the lane shown alone, or the pointer anywhere along the lane, over a bar or right of the
+ * newest: every circle of that group. One of its bars clicked: that bar's own circles, the group's others stepping back (Karl, 2026-12-12: "click on
+ * one of them and have those ... light up and everything else dim down"). Never for pointing at a bar: for a few hours on 2026-12-13 it did, so moving
+ * along a lane left a circle or two of its group, and none at all over the newest bar. The trade bubbles and other marks step back behind either
+ * (HeatPane `circlesLit`).
  *
  * Never a trade bubble (Karl, 2026-12-13: "I think it has been a mistake connecting the two"): a bubble is an order of every exchange's, with
  * nobody's name on it, and until then this pane lit those of Hyperliquid's that its group could have placed, worked out from what the group traded
  * in that minute. It could name few of them, beside the circles of the same groups, which stayed as they were.
  *
- * A circle knows whether its trader was in profit or at a loss when its position was first seen, or neither (`DOT_GROUP`): not which of the four
- * groups of either, and nothing of the size of the account. So only the four lanes light any (`circlesOf`). One of the eight groups lights nothing,
- * rather than all of +PnL's, which would say the same of four groups apart.
+ * A circle knows which of the eight groups by all-time profit its trader was in when its position was first seen (Karl, 2026-12-13: "if you activate
+ * all 8 and I hover over one row, it does not highlight"; until then the files said only in profit or at a loss, and those of an older service still
+ * do: `banded` false, where one of the eight lights nothing rather than all of +PnL's, which would say the same of four groups apart). It says nothing
+ * of the size of the account: what a group by account size did is told by whole quarter hours, never order by order (Karl, 2026-12-12), so such a
+ * group lights no circle and has a strip of its quarters along the chart's foot instead (group-strip.ts). Nor does Unlabelled light any: those are
+ * takers the record had in no group when they traded, and no circle can be told to be one of theirs. The map then stays as it is, and the pane says
+ * why (`unlitWords`).
  *
- * Circles are positions still open; the lanes are what was bought and sold, closing included. So every side of a group's circles is lit whatever its
- * bar did, those of every time whatever the bar's, and the map's legend says whose they are and that they are not the orders (legend.ts).
+ * A circle stands at the check that first saw its position, not at the trade that opened it: the checks come some 24 to 36 minutes apart, so half
+ * of the 15-minute bars hold none. A bar therefore lights the circles of every check that covers it (`checksOf`), which can stand a little to
+ * its right, and the map's legend names their times.
+ *
+ * Circles are positions still open; the lanes are what was bought and sold, closing included. So both sides of them are lit whatever the bar did,
+ * and the legend says they are not the orders (legend.ts).
  */
+import { t } from '../i18n.ts';
 import type { LiveFlowPick } from '../live-flows.ts';
-import type { CircleGroup } from './model.ts';
+import { BAND_GROUPS, lowerBound, type PositionsGroup } from './model.ts';
 
-/** The circles of a group of Market orders, or null where the circles do not tell it apart (one of the eight, by profit or by account size). */
-export function circlesOf(pick: LiveFlowPick | null | undefined): CircleGroup | null {
-  if (!pick || pick.kind === 'band') return null;
-  if (pick.kind === 'preset') return pick.group;
-  // The takers in none of the groups by profit: with +PnL and −PnL they add up to Everyone, in the lanes and among the circles.
-  return pick.split === 'pnl' ? 'unlabelled' : null;
+/**
+ * The circles of a group of Market orders or of the Groups panel, or null where no circles can be told to be its own: a group by account size,
+ * Unlabelled, and any of the eight while no file read tells them apart (`banded` false).
+ */
+export function circlesOf(pick: LiveFlowPick | null | undefined, banded: boolean): PositionsGroup | null {
+  return pick?.kind === 'preset' ? pick.group : pick?.kind === 'band' && pick.split === 'pnl' && banded ? BAND_GROUPS[pick.index] ?? null : null;
 }
 
-/** What Market orders points at, or holds (a lane shown alone, a group locked, a bar clicked): a group, and the bar read; `held` the bar was clicked. */
-export interface LitAt { pick: LiveFlowPick | null; bar?: { from: number; to: number } | null; held?: boolean }
+/** Why what is pointed at (`pick`), or else held, lights no circle of its own: said in the pane's header; '' where it does, or nothing is asked of them. */
+export function unlitWords(pick: LiveFlowPick | null, held: LiveFlowPick | null, banded: boolean): string {
+  const asked = pick ?? held;
+  if (!asked || circlesOf(asked, banded)) return '';
+  return asked.kind === 'other' ? t('No circles: these traders were in no group when they traded.')
+    : asked.kind === 'band' && asked.split === 'size' ? t('By account size: no circles, a strip on the chart instead.')
+      : t('No circles: on these days they only tell +PnL from −PnL.');
+}
 
-/** What Market orders says is lit on the map. */
+/**
+ * The longest a check looks back for: it sees what was opened since the one before it, but after a longer silence (a day not held, an outage) its
+ * positions are not given to bars hours before it.
+ */
+export const CHECK_BACK_MS = 2 * 3_600_000;
+
+/**
+ * The checks that cover a bar, as their times from the first to the last (`to` just past it: no other lies between); `'ahead'` where the bar starts
+ * after the newest check, so what was opened in it has not been seen yet, and null where none covers it. `checks`: every time a circle stands at, ascending.
+ */
+export function checksOf(checks: Float64Array, bar: { from: number; to: number }): { from: number; to: number; first: number; last: number } | 'ahead' | null {
+  const n = checks.length, i = lowerBound(checks, n, bar.from);
+  if (!n) return null;
+  if (i === n) return 'ahead';
+  /** Where check `k` starts looking: at the one before it. */
+  const since = (k: number): number => Math.max(k > 0 ? checks[k - 1]! : -Infinity, checks[k]! - CHECK_BACK_MS);
+  if (since(i) >= bar.to) return null;
+  let j = i;
+  while (j + 1 < n && since(j + 1) < bar.to) j++;
+  return { from: checks[i]!, to: checks[j]! + 1, first: checks[i]!, last: checks[j]! };
+}
+
+/**
+ * What Market orders points at, or holds (a lane shown alone, a group locked, a bar clicked): a group, and the bar read, shaded on the map; `held` the
+ * bar was clicked; `own`: the bar whose circles alone are lit (one clicked, never one pointed at or read by a table's row).
+ */
+export interface LitAt { pick: LiveFlowPick | null; bar?: { from: number; to: number } | null; held?: boolean; own?: { from: number; to: number } | null }
+
+/** What the pane says is lit on the map. */
 export class GroupCircles {
-  #group: CircleGroup | null = null;
+  #group: PositionsGroup | null = null;
+  #own: { from: number; to: number } | null = null;
   #bar: { from: number; to: number; held: boolean } | null = null;
-  /** Told when the bar shaded on the map is another one while the circles stay: the map's pointer layer alone draws it. */
+  /** Told when another bar is shaded, or lights its circles, while the group stays: the map's pointer layer alone draws both. */
   onBar: (() => void) | null = null;
 
   /**
-   * What is pointed at, and what is held meanwhile. Pointed at goes first; where it has no circles of its own (one of the eight groups) those held
-   * stay lit. True when other circles are lit than before.
+   * What is pointed at, and what is held meanwhile. Pointed at goes first; where it has no circles of its own (a group by account size, Unlabelled)
+   * those held stay lit. True when the map itself is to be drawn again: another group's circles, or all of them instead of one bar's.
    */
-  say(at: LitAt | null, held: LitAt | null = null): boolean {
-    const bar = at?.bar ?? held?.bar ?? null, pinned = (at?.bar ? at.held : held?.held) === true, was = this.#bar;
-    if (bar?.from !== was?.from || bar?.to !== was?.to || (bar !== null && pinned !== was?.held)) { this.#bar = bar && { from: bar.from, to: bar.to, held: pinned }; this.onBar?.(); }
-    const group = circlesOf(at?.pick) ?? circlesOf(held?.pick);
-    if (group === this.#group) return false;
+  say(at: LitAt | null, held: LitAt | null, banded: boolean): boolean {
+    const bar = at?.bar ?? held?.bar ?? null, pinned = (at?.bar ? at.held : held?.held) === true, was = this.#bar, wasOwn = this.#own, lit = circlesOf(at?.pick, banded) ? at : circlesOf(held?.pick, banded) ? held : null;
+    const group = circlesOf(lit?.pick, banded), own = lit?.own ?? null, whole = group !== this.#group || (own === null) !== (wasOwn === null);
+    const moved = bar?.from !== was?.from || bar?.to !== was?.to || (bar !== null && pinned !== was?.held) || own?.from !== wasOwn?.from || own?.to !== wasOwn?.to;
     this.#group = group;
-    return true;
+    if (moved) { this.#bar = bar && { from: bar.from, to: bar.to, held: pinned }; this.#own = own && { from: own.from, to: own.to }; this.onBar?.(); }
+    return whole;
   }
   /** Whose circles are lit; null: none, the map draws its own. */
-  get group(): CircleGroup | null { return this.#group; }
+  get group(): PositionsGroup | null { return this.#group; }
+  /** The bar whose circles alone are lit; null: every one of the group's. */
+  get own(): { from: number; to: number } | null { return this.#own; }
   /** The bar shaded across the map, with its edges where it was `held` by a click. */
   get bar(): { from: number; to: number; held: boolean } | null { return this.#bar; }
 }

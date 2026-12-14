@@ -147,6 +147,13 @@ export interface TablePlace {
   above?: number;
 }
 
+/** Whether a point (plot coordinates) is on a table as drawn: the room over its rows, its titles, rows, foot and the lines under them, which on a plate are set to its right edge. */
+export const onPlace = (at: Pick<TablePlace, 'left' | 'width' | 'plate' | 'y0' | 'height' | 'summaryW' | 'summaryH' | 'above'> | null, x: number, y: number): boolean => {
+  if (!at) return false;
+  const wide = Math.max(at.width, at.summaryW), left = at.plate ? at.left + at.width - wide : at.left;
+  return x >= left && x <= left + wide && y >= at.y0 - (at.above ?? 0) && y <= at.y0 + at.height + at.summaryH;
+};
+
 /** The colours a table is painted in: the side colours colour the card's lines (a palette without them paints those in the text colour). */
 export type TablePalette = Pick<Palette, 'panel' | 'line' | 'text' | 'muted'> & Partial<Pick<Palette, 'bid' | 'ask' | 'candleUp' | 'candleDown'>>;
 

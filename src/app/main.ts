@@ -292,11 +292,12 @@ async function main(): Promise<void> {
     heat.positionsOver = (ctx, pw, ph) => { positions.paintOver(ctx, heat.view, pw, ph, pixelRatio(), heat.volumeTop ?? ph); };
     // The circles a lane of Market orders lights, and the bar read there (positions/group-circles.ts): never a trade bubble.
     heat.circlesLit = () => positions.circlesLit;
+    heat.positionsBar = (ctx, pw, ph) => { positions.paintBar(ctx, heat.view, pw, ph, pixelRatio()); };
     positions.circles.onBar = () => { heat.invalidateHover(); };
     positions.stripBox = (from, to) => { const plot = heat.plotRect(); return plot && stripBoxOf({ from, to }, heat.view, plot, heat.volumeTop ?? plot.h); };
     heat.positionsLegend = (ctx, room) => positions.legend(ctx, room);
     heat.positionsDrawn = () => positions.drawn;
-    heat.positionsDot = (x, y, pw, ph, touch) => positions.dotAt(x, y, heat.view, pw, ph, touch)?.r ?? null;
+    heat.positionsDot = (x, y, pw, ph, touch) => positions.dotAt(x, y, heat.view, pw, ph, touch);
     heat.positionsHover = (x, y, pw, ph, touch) => positions.hover(x, y, heat.view, pw, ph, touch);
   }
   /** The positions' pane under the map (made once the layout is, below), and whether it has joined the layout (after the first `layout()`). */
@@ -313,9 +314,9 @@ async function main(): Promise<void> {
   // The bar read there lights its own orders among the Trades bubbles, or its liquidations (size-history/chart-link.ts): the pane of everyone's
   // trades, as Market orders, the groups' on Hyperliquid, lights their positions' circles. A bar clicked in one lets go of the other's.
   heat.flowPick = () => sizes.pick;
-  heat.paneBar = () => { const bar = sizes.pick, other = positions?.circles.bar ?? null; return bar && (bar.kind !== 'empty' || !other) ? bar : other; };
+  heat.paneBar = () => { const bar = sizes.pick, other = positions?.bar ?? null; return bar && (bar.kind !== 'empty' || !other) ? bar : other; };
   heat.onFlowLit = (pick, lit) => { sizes.said(pick, lit); };
-  sizes.onPick = () => { heat.invalidateHover(); };
+  sizes.onPick = () => { heat.invalidateHover(); positionsPane?.flowChanged(); };
   sizes.onHold = () => { positionsPane?.letGo(); };
   const depth = new DepthPane(chart, store, heat.view, hub);
   // The Depth panes beyond the first (depth-copies.ts), by number, and the record each was last drawn from (a record is replaced when it changes).
@@ -328,7 +329,7 @@ async function main(): Promise<void> {
   const delta = new DeltaPane(chart, store, heat.view, hub, nlns);
   heat.divergences = () => delta.divergences; delta.onDivergences = () => heat.invalidate();
   const ls = new LsPane(chart, store, heat.view, hub);
-  onNicknames(() => { ls.invalidate(); positionsPane?.invalidate(); });
+  onNicknames(() => { ls.invalidate(); positionsPane?.invalidate(); positionsToggle?.offer(); heat.invalidate(); range.refreshHeld(); });
   // A venue's funding and premium, read by the page itself, and on Hyperliquid who opened each hour (NL/NS).
   const funding = new FundingPane(chart, store, heat.view, nlns);
   const lt = new LtPane(chart, store, heat.view, hub);
@@ -421,9 +422,10 @@ async function main(): Promise<void> {
     const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions, groupFlows, liveFlows);
     pane.root.hidden = true;
     pane.onHold = () => { sizes.letGo(); };
+    pane.flowHeld = () => sizes.held;
     const closeOthers = arrange.onClose;
     arrange.onClose = id => { if (id === 'positions') positions.prefs.set({ on: false }); else closeOthers(id); };
-    positions.source.listen(() => { heat.invalidate(); pane.invalidate(); });
+    positions.source.listen(() => { heat.invalidate(); pane.invalidate(); positionsToggle?.offer(); });
     groupFlows?.subscribe(() => { pane.invalidate(); pane.syncGroups(); });
     liveFlows?.subscribe(() => { pane.invalidate(); });
     positions.listen(() => { heat.invalidate(); });
@@ -549,7 +551,11 @@ async function main(): Promise<void> {
       title: () => positions.prefs.value.view === 'flow' ? t('Market orders') : t('+PnL positions'),
       shown: () => positions.shown,
       barMs: () => positions.prefs.value.view === 'flow' ? pane.flowBarMs() : BLOCK_MS,
-      lines: (sel, shown) => positions.prefs.value.view === 'flow' ? pane.flowRangeLines(sel, shown) : card.paneLines(sel),
+      lines: (sel, shown) => {
+        if (positions.prefs.value.view !== 'flow') return card.paneLines(sel);
+        card.gone(); // the positions' average entries are no longer said, so the map lets go of their lines
+        return pane.flowRangeLines(sel, shown);
+      },
     });
     const again = (): void => range.refreshHeld();
     positions.source.listen(again); positions.prefs.subscribe(again); plus().subscribe(again); groupFlows?.subscribe(again); liveFlows?.subscribe(again);

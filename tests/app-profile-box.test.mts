@@ -9,7 +9,7 @@ import { INFO, measureInfoBox, wrapWithin } from '../src/app/infobox.ts';
 import { depthBandVerdict } from '../src/app/hover-rows.ts';
 import { readLiqLevels } from '../src/app/liq-url.ts';
 import { initialState, type AppState } from '../src/app/store.ts';
-import { PROFILE_STRIP_W, PROFILE_W, liqSplitDrawn, profileBoxFrame, profileColumnW, setCompactGutters } from '../src/app/panes/heat-pane.ts';
+import { PROFILE_STRIP_W, PROFILE_W, cardsTop, liqSplitDrawn, liqSubBoxFrame, profileBoxFrame, profileColumnW, setCompactGutters } from '../src/app/panes/heat-pane.ts';
 import { SPLIT_COLUMN_W } from '../src/app/liq-split.ts';
 import { plus } from '../src/app/plus/pass.ts';
 
@@ -121,12 +121,35 @@ test('with no liquidation column the box is where it always was: against the map
   } finally { setCompactGutters(false, 2000); }
 });
 
+test('a card over the plot\'s right end starts under the corner tools, and under the legend where the plot cannot hold both side by side', () => {
+  const legend = { right: 340, bottom: 84 };
+  assert.equal(cardsTop(38, legend, 700, 900), 38, 'a wide plot: the legend stands beside the card');
+  assert.equal(cardsTop(38, legend, 410, 900), 88, 'a narrow one: the legend\'s keys lay over the card\'s second and third lines');
+  assert.equal(cardsTop(0, { right: 200, bottom: 24 }, 300, 900), 28, 'no tools on a phone, its legend still');
+  assert.equal(cardsTop(38, { right: 200, bottom: 20 }, 300, 900), 38, 'a legend that ends above the tools\' foot adds nothing');
+  assert.equal(cardsTop(38, { right: 340, bottom: 400 }, 410, 300), 100, 'a tall legend takes a third of the plot at most');
+  // A box against a wide liquidation column or a split's right sub-column reaches over the map too: the lower of the column's heading and that.
+  setCompactGutters(false, 1500);
+  try {
+    const state = stateWith({});
+    assert.equal(profileBoxFrame(state, 300, 900, 75, 120, 88).bounds.y0, 88);
+    assert.equal(profileBoxFrame(state, 700, 900, 111, 120, 38).bounds.y0, 111, 'a wide plot: under the heading, as ever');
+    assert.equal(liqSubBoxFrame(1, 400, 300, 900, 87, 120, 100).bounds.y0, 100);
+    assert.equal(liqSubBoxFrame(1, 800, 700, 900, 123, 120, 38).bounds.y0, 123);
+    assert.equal(liqSubBoxFrame(0, 300, 300, 900, 87, 120, 60).bounds.y0, 60, 'the left one stands over the map: its column\'s heading is not its own');
+  } finally { setCompactGutters(false, 2000); }
+  // One rule for every column's card, the seam's included, and the tools counted wherever they are on the map (a narrow desktop map has them).
+  const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
+  assert.match(heat, /#toolsFoot\(\): number \{ return cardsTop\(this\.#toolsLive \? firstLine\(document\.documentElement\.dataset\.frame\) : 0, this\.#legendBox, this\.plotW, this\.plotH\); \}/);
+  assert.match(heat, /const bounds = \{ x0: 0, y0: Math\.min\(this\.#toolsFoot\(\), ph \/ 3\),/);
+});
+
 test('the map draws the profile column\'s box in that frame', () => {
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   const start = heat.indexOf('  #paintProfile(ctx'), end = heat.indexOf('\n  }\n', start);
   assert.ok(start > 0 && end > start);
   const body = heat.slice(start, end);
-  assert.match(body, /const frame = mirrorFrame\(ctx, box\.lines, h => profileBoxFrame\(state, pw, ph, this\.#liqHeadH, h\)\);/);
+  assert.match(body, /const frame = mirrorFrame\(ctx, box\.lines, h => profileBoxFrame\(state, pw, ph, this\.#liqHeadH, h, this\.#toolsFoot\(\)\)\);/);
   assert.match(body, /this\.#columnBoxes\.push\(c => \{ paintMirrorBox\(c, box\.lines, frame\.x, box\.y, frame\.bounds,/, 'drawn last, on the pointer\'s layer');
 });
 
@@ -150,4 +173,9 @@ test('a wrapped line runs to the room less the box\'s padding and margins, no wi
   assert.equal(wrapWithin(50, 280), 210);
   assert.equal(wrapWithin(0, 1000), INFO.wrapAt, 'a desktop\'s map: where its boxes always wrapped');
   assert.equal(wrapWithin(0, 100), 120, 'a sliver: still a readable width');
+});
+
+test('a stretch is selected from the first bar drawn under the book column\'s heading, on a very narrow map too', () => {
+  const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
+  assert.match(heat, /key: 'book', x0: pw \+ liqW, x1: pw \+ liqW \+ bookW, top: this\.#profileHeadH\(false\), solo: true/, 'the heading as drawn: 28 px in the compact size');
 });

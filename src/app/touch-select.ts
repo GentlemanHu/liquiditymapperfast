@@ -19,9 +19,15 @@ export function selectTitle(select: HTMLSelectElement): string {
   return '';
 }
 
-/** The menu's items for a select's options (the index is the id: values can repeat or be empty). */
+/** The menu's items for a select's options (the index is the id: values can repeat or be empty), each group of them under its heading. */
 export function itemsOf(select: HTMLSelectElement): MenuItem[] {
-  return [...select.options].map((option, index) => ({ id: String(index), label: option.text, disabled: option.disabled }));
+  let group: Element | null = null;
+  return [...select.options].flatMap((option, index) => {
+    const item: MenuItem = { id: String(index), label: option.text, disabled: option.disabled }, parent = option.parentElement;
+    if (!parent || parent === group || parent.tagName !== 'OPTGROUP') return [item];
+    group = parent;
+    return [{ id: `heading:${index}`, label: (parent as HTMLOptGroupElement).label, heading: true }, item];
+  });
 }
 
 const previews = new WeakMap<HTMLSelectElement, (value: string | null) => void>();

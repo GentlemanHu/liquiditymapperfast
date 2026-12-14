@@ -64,7 +64,7 @@ test('its words: named from the groups\' own names, each column captioned by its
   assert.deepEqual(subNames(pair), ['+PnL', '−PnL']);
   assert.equal(pairSummary(pair), 'Left: +PnL · Right: −PnL · Curve: Liq + stops · TP curve');
   assert.equal(pairSummary(splitPair(readLiqLevels({ liq: true, stops: true, takes: true, split: 'groups' }), true)!), 'Left: Everyone · Right: +PnL · Curve: Liq + stops · TP curve on the left');
-  assert.equal(pairDescription(pair), 'Left column: +PnL traders. Right column: −PnL traders. Curve: Liquidation and stop levels. Take-profit bars shown.');
+  assert.equal(pairDescription(pair), 'Left column: +PnL traders. Right column: −PnL traders. Curve: Liquidation and stop levels. Take profits shown.');
   assert.equal(narrowFor(pair), 'Too narrow to split: Everyone');
   assert.equal(narrowFor({ split: 'kinds' }), 'Too narrow to split: Liq + stops');
   assert.equal(depthUnderSplit('pnl'), 'Under +PnL | −PnL the Depth pane draws everyone\'s levels.');
@@ -82,7 +82,7 @@ test('the stripe under +PnL | −PnL: a lane for each group with room, everyone\
   assert.equal(stripePlan(groups, 300).takes, 'Take profits · Everyone');
 });
 
-test('a column\'s largest row is its own levels\' alone: its take profits are a dashed curve on a scale of their own (2026-11-30), never in LEVEL MAX', () => {
+test('a column\'s largest row is its own levels\' alone: its take profits are a dashed curve on a scale of their own (2026-11-30), never in the bars\' scale', () => {
   const sc = (maxLevel: number, maxCum = 10): { maxLevel: number; maxCum: number } => ({ maxLevel, maxCum });
   assert.deepEqual(ownScales(sc(5), sc(3)), [sc(5), sc(3)]);
   assert.deepEqual(ownScales(null, sc(3)), [null, sc(3)], 'a column with nothing to draw has no maxima');

@@ -84,8 +84,8 @@ export const makersSeen = (rows: readonly LiveFlowRow[]): boolean => rows.some(r
 export const otherName = (makers: boolean): string => makers ? t('No group') : t('Unlabelled');
 
 /**
- * The lanes, top to bottom: +PnL, −PnL and Everyone, then the takers in no band (`pnlOther`); or, for All 8, the eight bands of `split` in the
- * Groups panel's order, then that split's takers in no band.
+ * The lanes, top to bottom: +PnL, −PnL and Everyone, or, for All 8, the eight bands of `split` in the Groups panel's order; then the takers in no
+ * band of `split`, whose bands the table lists under either (Karl, 2026-12-13): so that lane and the table's last row are one group and one figure.
  */
 export function flowLanes(all8: boolean, split: FlowSplit, makers: boolean): FlowLane[] {
   if (!all8) {
@@ -93,7 +93,7 @@ export function flowLanes(all8: boolean, split: FlowSplit, makers: boolean): Flo
       { id: 'plus', pick: { kind: 'preset', group: 'profitable' }, name: t('+PnL'), muted: false },
       { id: 'minus', pick: { kind: 'preset', group: 'losing' }, name: t('−PnL'), muted: false },
       { id: 'all', pick: { kind: 'preset', group: 'all' }, name: t('Everyone'), muted: false },
-      { id: 'other', pick: { kind: 'other', split: 'pnl' }, name: otherName(makers), muted: true },
+      { id: 'other', pick: { kind: 'other', split }, name: otherName(makers), muted: true },
     ];
   }
   return [
@@ -102,14 +102,23 @@ export function flowLanes(all8: boolean, split: FlowSplit, makers: boolean): Flo
   ];
 }
 
-/** The split whose bands the table lists: the profit bands under the three lanes (their rows add up to them), the All 8 split otherwise. */
 /** A band's index (0 to 7, the files' order) from its key (`pnl8`…`pnl15`, `size16`, `size1`…`size7`), or -1 for anything else. */
 export function bandIndex(key: string): number {
   const at = flowBandOrder(key.startsWith('pnl') ? 'pnl' : 'size').find(b => b.key === key);
   return at ? at.index : -1;
 }
 
-export const flowTableSplit = (all8: boolean, split: FlowSplit): FlowSplit => all8 ? split : 'pnl';
+/**
+ * The lane a group is drawn in, or is part of: its own under All 8 of its split; under the four lanes +PnL or −PnL for one by profit and Everyone for
+ * one by account size, which cuts across both (where Groups' finding stands, `unusualLaneBands`); the takers in no band their lane. Null: none here.
+ */
+export function laneOfPick(lanes: readonly FlowLane[], pick: { kind: 'band'; split: FlowSplit; index: number } | { kind: 'other'; split: FlowSplit } | null): FlowLaneId | null {
+  if (!pick) return null;
+  const own = lanes.find(l => pick.kind === 'other' ? l.pick.kind === 'other' && l.pick.split === pick.split : l.pick.kind === 'band' && l.pick.split === pick.split && l.pick.index === pick.index);
+  if (own || pick.kind === 'other' || lanes.some(l => l.pick.kind === 'band') || !Number.isInteger(pick.index) || pick.index < 0 || pick.index > 7) return own?.id ?? null;
+  const id: FlowLaneId = pick.split === 'size' ? 'all' : pick.index < 4 ? 'plus' : 'minus';
+  return lanes.some(l => l.id === id) ? id : null;
+}
 
 /** Whether two picks name the same group (a band by its split and key, the takers in no band by their split, a preset by its group). */
 export function samePick(a: LiveFlowPick, b: LiveFlowPick): boolean {
@@ -366,6 +375,25 @@ export function laneAt(boxes: readonly LaneBox[], y: number): number {
 export const inLane = (lane: LiveFlowPick, pick: LiveFlowPick): boolean => lane.kind === 'preset'
   ? lane.group !== 'all' && pick.kind === 'band' && pick.split === 'pnl' && (pick.index < 4) === (lane.group === 'profitable')
   : sameLiveFlowPick(lane, pick);
+
+/**
+ * What stands out in the lanes, each by the lane it is in (null: nothing, or its lane is not shown). `front`: pointed at by its name, its tag, its row or
+ * its line in the table, and the others step back for it. `over`: pointed at by its bars, or from the Groups panel or the Range panel, where the others
+ * stay to be compared. `locked`, `solo` (shown alone) and `clicked` with `bar`, the start of the bar clicked, are held.
+ */
+export type LaneMarks = { front: string | null; over: string | null; locked: string | null; solo: string | null; clicked: string | null; bar: number | null };
+
+/**
+ * How strongly the bar of a lane at `t` is drawn, 1 being in full. One rule for everything drawn in a lane, so the group whose circles the chart lights is
+ * never the faint one here: what is pointed at steps back for nothing that is held, only for a lane shown alone (asked for by itself), and while a bar is
+ * clicked every other time steps back, at its own time every lane but the one clicked and the one pointed at.
+ */
+export function laneStrength(m: LaneMarks, id: string, t: number): number {
+  const at = m.front ?? m.over, back = m.front ?? (m.clicked === null ? m.locked : null);
+  const lane = m.solo !== null ? (m.solo === id ? 1 : 0.22) : back !== null && back !== id && at !== id ? 0.4 : 1;
+  const time = m.bar === null ? 1 : t !== m.bar ? (m.clicked === null ? 0.45 : 0.3) : m.clicked !== null && m.clicked !== id && at !== id ? 0.3 : 1;
+  return lane * time;
+}
 
 /* ------------------------------------------------------------ Highlights -- */
 

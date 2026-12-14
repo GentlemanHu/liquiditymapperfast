@@ -5,7 +5,9 @@
  * row (the liquidation column's levels button, "Profile" for the book's column, the measure's name for a Volume profile column; under a drawn
  * split each column's title over its own column, the levels button a settings button at the column's right end: 2026-12-03), then its
  * figures from one line under that row, 12 px a line, so the same figure stands at the same height in every column; notes come after the
- * figures. What stands there has three roles, each with one look:
+ * figures. What a profile's scale is stands under the column instead, on the time axis's strip, empty there (`footScale`; Karl, 2026-12-13: four
+ * lines of maxima over the profiles hid them, and pointing at the column's ends says the totals). What stands there has three roles, each
+ * with one look:
  * - a control (pressed) is a map button (`styles.css`): the corner tools, the levels button, History; 26 px tall, 23 in the Bevel frame;
  * - a name (what a column, a sub-column or a lane is) is `nameFont` in the text colour;
  * - a figure or a note (how much; why) is `bodyFont`, muted; a warning (a group's orders not on the server, a measure's record cut short) is
@@ -69,6 +71,13 @@ export function liqHeading(frame: string | undefined, lines: number, history: bo
   const text = headBand(frame, lines);
   return { first: firstLine(frame), historyTop: text, band: history ? text + toolsH(frame) + TOOLS_SHADOW + HEAD_GAP : text };
 }
+
+/**
+ * What a column's longest bar holds, said under the column: the first of `words` that fits `room` px, '' where none does, never cut (a cut
+ * figure is another figure). It stands on the time axis's strip, so it covers no level. Each column says its own: columns on scales of their
+ * own draw bars of one length for different amounts (owner, 2026-11-21).
+ */
+export const footScale = (measure: (text: string) => number, words: readonly string[], room: number): string => words.find(text => measure(text) <= room) ?? '';
 
 /** What a line of a heading is: a name (whose levels), a note (what the curve leaves out), or a warning. */
 export type HeadRole = 'name' | 'note' | 'warn';

@@ -20,7 +20,7 @@ import { readAt } from './pane-cards.ts';
 import { DRAG_MIN_PX } from '../range/selection.ts';
 import { TimePane, oiSourceText, setText, tableSigned, tableText } from './lower-panes.ts';
 import { AXIS_W, leftGutter, type HeatPane } from './heat-pane.ts';
-import { PaneTable, ratioCell, tableInk, tableLines, type TableCell, type TableRoom } from './pane-table.ts';
+import { PaneTable, onPlace, ratioCell, tableInk, tableLines, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { liquidationCover, type LiquidationDays } from '../liq-days.ts';
 import { el } from '../dom.ts';
 import { isCoarse } from '../device.ts';
@@ -111,7 +111,16 @@ export class SizeHistoryPane extends TimePane {
   onPick: (() => void) | null = null;
   onHold: (() => void) | null = null;
   get pick(): FlowPick | null { return this.#pick; }
-  letGo(): void { if (this.#lock) { this.#lock = null; this.invalidate(); } }
+  /** Whether a bar is held by a click and on show (one the view has left waits for it to come back, and takes no key meanwhile), or read by a finger's tap, which stays as a click does. */
+  get held(): boolean { return this.#shown || this.#tapped; }
+  #shown = false;
+  #tapped = false;
+  /** The bar held by a click, and the one a finger tapped, whose reading stays where it was tapped. */
+  letGo(): void {
+    const hv = this.store.state.hover;
+    if (hv?.touch && hv.source === 'sizes') this.unpinPoint();
+    if (this.#lock) { this.#lock = null; this.invalidate(); }
+  }
   /** What the map shows of the bar read, said in the header in place of the standing words. */
   said(pick: FlowPick | null, lit: FlowLit): void {
     const note = pick ? flowNote(pick, lit, !isCoarse()) : '';
@@ -147,7 +156,7 @@ export class SizeHistoryPane extends TimePane {
   #click(e: MouseEvent): void {
     if (this.rangeGesture || this.#idle(e)) return;
     const box = this.canvas.getBoundingClientRect(), x = e.clientX - box.left - leftGutter(this.store.state), y = e.clientY - box.top, drawn = this.#drawn;
-    if (!drawn || this.#table.owns(x, { y: e.clientY })) return;
+    if (!drawn || this.#table.owns(x, { y: e.clientY }) || this.#onLines(x, y)) return;
     // Right of the newest candle, and over the price axis, it is the one lit there: the newest.
     const at = x >= 0 ? this.view.tOf(Math.min(x, this.plotW), this.plotW) : NaN, i = readAt(drawn.times.findIndex(start => at >= start && at < start + drawn.tfMs), at, drawn.newest, drawn.times[drawn.newest]), row = this.#layout.find(b => y >= b.y && y < b.y + b.h);
     const side = i >= 0 && row ? sideAt(drawn.model, row.row, i, y < row.y + row.h / 2) : null;
@@ -188,7 +197,7 @@ export class SizeHistoryPane extends TimePane {
     for (const on of ['pointerdown', 'pointerup'] as const) this.canvas.addEventListener(on, e => { this.#pressed(e); });
     this.canvas.addEventListener('click', e => { this.#click(e); });
     document.addEventListener('keydown', e => {
-      if (!this.#lock || e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (!this.held || e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
       this.letGo(); e.preventDefault();
     });
   }
@@ -196,15 +205,32 @@ export class SizeHistoryPane extends TimePane {
   /** Reflect the settings in the header and draw again. */
   settingsChanged(): void { if (this.#bars.value !== this.store.state.sizeBars) this.#bars.value = this.store.state.sizeBars; this.#tableBox.checked = this.store.state.sizesTable; this.invalidate(); }
 
-  protected override undrawn(): void { this.#lines = null; this.#lock = null; this.#drawn = null; this.#table.clear(); this.#table.release(); this.#card.hide(); this.#say(null); this.#words(); }
-  protected override ownsPoint(x: number): boolean { return this.#table.owns(x, this.pointer); }
+  protected override undrawn(): void { this.#lines = null; this.#lock = null; this.#shown = false; this.#tapped = false; this.#drawn = null; this.#place = null; this.#table.clear(); this.#table.release(); this.#card.hide(); this.#say(null); this.#words(); }
+  /**
+   * Whether a point is on the table with a bar held: what it says of that bar under its foot is the table's too then, not the bars behind it. With none
+   * held those lines are of the bar under the pointer, which is read through them (they would go, and come back, at every move).
+   */
+  #onLines(x: number, y: number): boolean { return this.#shown && onPlace(this.#place, x, y); }
+  #place: TablePlace | null = null;
+  protected override ownsPoint(x: number): boolean {
+    if (this.#table.owns(x, this.pointer)) return true;
+    const on = this.pointer !== null && this.#onLines(x, this.pointer.y - this.canvas.getBoundingClientRect().top);
+    if (on) this.canvas.style.cursor = '';
+    return on;
+  }
   protected override ownsPress(x: number): boolean { return this.#table.takesPress(x, this.pointer); }
 
   protected draw(): void {
-    this.#lines = null; this.#reading = null; this.#drawn = null;
+    this.#lines = null; this.#reading = null; this.#drawn = null; this.#place = null;
     this.#table.clear();
+    const was = this.held, tapped = this.#tapped, hv = this.store.state.hover;
+    this.#shown = false;
     this.#paint();
-    this.#say(this.#reading);
+    const read = this.#reading as FlowPick | null;
+    this.#tapped = hv?.touch === true && hv.source === 'sizes' && read !== null && read.kind !== 'empty';
+    this.#say(read);
+    if (this.#tapped && !tapped) this.onHold?.(); // a bar a finger chose: the other pane lets go of its own, as at a click
+    if (this.held !== was) this.onPick?.(); // held or let go, whether or not the same bar is read
     this.#words();
     const at = this.pointer;
     if (this.#lines && at) this.#card.show(this.#lines, at.x, at.y); else this.#card.hide();
@@ -302,6 +328,7 @@ export class SizeHistoryPane extends TimePane {
     const hoverRow = hv && hv.source === 'sizes' ? this.#layout.find(b => hv.y >= b.y && hv.y < b.y + b.h)?.row ?? -1 : -1;
     // The bar clicked, while its candle is in view, is read wherever the pointer is; a row of the table pointed at is read at the candle the table reads.
     const lock = this.#lock, lockIdx = lock ? visible.find(i => times[i] === lock.start) ?? -1 : -1, cell = state.sizesTable && this.pointer ? this.#table.pointed : null;
+    this.#shown = lockIdx >= 0;
     this.#drawn = { model, times, tfMs, newest: last, read: lockIdx >= 0 ? lockIdx : last, of };
     const readIdx = lockIdx >= 0 ? lockIdx : cell ? last : hoverIdx, readRow = cell ? cell.row : lockIdx >= 0 ? lock!.row : hoverRow;
     if (readIdx >= 0 && readRow >= 0) {
@@ -385,6 +412,7 @@ export class SizeHistoryPane extends TimePane {
       const restLines = !hv && !held && !this.pointer ? [last, visible[visible.length - 2]].filter((i): i is number => i !== undefined)
         .flatMap(i => rows.map((_, r) => tableLines(this.#cardFor(model, r, i, times, tfMs, now, live, perps, state, oiHeld?.coins, coins)))) : undefined;
       const placed = this.#table.draw(ctx, p, room, { heads: ['', t('Buys'), t('Sells'), 'Δ', t('Share'), '×'], minCols: 4, plateMin: 5, cardCols: 5, focus: said ? readRow : -1, foot, rows: sizeTableRows(model, read, p, coins), lines: tableLines(said), restKey: `${state.marketId}\u0001${state.timeframe}`, ...(restLines ? { restLines } : {}) });
+      this.#place = placed;
       if (placed) this.#lines = null;
     }
   }

@@ -672,10 +672,10 @@ export function beyondView(s: LiqStanding, price: number, p0: number, p1: number
 }
 
 /**
- * What a liquidation column's LEVEL MAX and CUM MAX say in the page's units (app/units.ts): what the row with the longest bar holds (both its
- * sides) and the longest running total, each read from the same rows in coins (`said`, `liqProfile` of `standingInCoins`) where the dollars
- * (`prof`, which lay the column out) put them. The take profits' TP MAX is the same reading of their own profile (`cum`); they never count for
- * the levels' LEVEL MAX (a dashed curve of their own since 2026-11-30, no bars beside the levels').
+ * What a liquidation column's Max bar (under it; a phone's LEVEL MAX) and its longest running total are in the page's units (app/units.ts): what the
+ * row with the longest bar holds (both its sides) and the furthest the curve reaches, each read from the same rows in coins (`said`, `liqProfile` of `standingInCoins`) where the dollars
+ * (`prof`, which lay the column out) put them. The take profits' furthest is the same reading of their own profile (`cum`); they never count for
+ * the levels' longest bar (a dashed curve of their own since 2026-11-30, no bars beside the levels').
  */
 export function profileMaxima(prof: LiqProfile, said: LiqProfile): { level: number; cum: number } {
   let level = 0, levelSaid = 0, cum = 0, cumSaid = 0;

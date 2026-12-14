@@ -120,6 +120,12 @@ export function depthHereLine(count: number, of: number): InfoLine {
   return { text: t('Depth coverage here: {count}/{n} books', { count: String(count), n: String(of) }), color: 'muted' };
 }
 
+/** Mirror off: what rests from the price to the row under the pointer, on its side; `clipped` where the price lies outside what one grouping holds. */
+export function depthToHere(total: number, side: 'bid' | 'ask', clipped: boolean): InfoLine[] {
+  const runs: InfoRun[] = [{ text: `${t('From the price to here')}  `, color: 'muted' }, { text: dollars(total), color: side === 'bid' ? 'below' : 'above', value: true }];
+  return [{ text: runs.map(r => r.text).join(''), runs }, ...(clipped ? [{ text: t('part of the range is outside the data'), color: 'muted' as const }] : [])];
+}
+
 /** The band from the price to the pointer and its mirror: which side is heavier and by how much (`depthBandVerdict`), their totals where no pill shows them, and how far the feeds reach. */
 export interface DepthBand { bid: number; ask: number; pct: string; reach: { bid: number; ask: number; of: number }; totals: boolean; clipped: boolean }
 

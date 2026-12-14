@@ -29,7 +29,7 @@ import { timeAxis } from '../time-axis.ts';
 export { timeTicks } from '../time-axis.ts';
 import type { Store, AppState, CandleRow } from '../store.ts';
 import { MAX_BINS, cumulative, groupLevels, groupSpan, type Grouped } from './levels-data.ts';
-import { Held, ROW_HOLD_MS, booksReaching, depthBand, depthBandLines, depthHereLine, depthRow, depthRowLines, liqCardLines, liqCardRow, seamCardLines, seamSpan, type DepthRow } from '../hover-rows.ts';
+import { Held, ROW_HOLD_MS, booksReaching, depthBand, depthBandLines, depthHereLine, depthToHere, depthRow, depthRowLines, liqCardLines, liqCardRow, seamCardLines, seamSpan, type DepthRow } from '../hover-rows.ts';
 import { activeIds, emptyScopeMessage, heatmapSourceOf, kindOf, type Kind } from '../scope.ts';
 import { venueOfInstrument } from '../cvd/families.ts';
 import { fitText, wrapText } from '../text-fit.ts';
@@ -69,8 +69,8 @@ import { toast } from '../toast.ts';
 import { blockMsOf, editScope, withEdits } from '../tpo/settings.ts';
 import { currentCoin, scaledUsd } from '../coin.ts';
 import { liqLevelsUrl, traderSplit } from '../liq-url.ts';
-import { compareLocked, curveOf, groupName, heldBack, kindName, laneGroupsOf, levelsDescription, liveAsk, liveLaneSplit, liveLaneView, liveSplit, liveView, lockedChoice, lockedNote, narrowView, ownTakes, pairApart, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
-import { apartTitles, columnNotes, columnTitles, liqWhy, takesRatioWords, narrowFor, ordersAbsent, pairDescription, pairName, snapshotGap, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
+import { compareLocked, curveOf, groupName, heldBack, kindName, laneGroupsOf, levelsDescription, liveAsk, liveLaneSplit, liveLaneView, liveSplit, liveView, takesBeside, lockedChoice, lockedNote, narrowView, ownTakes, pairApart, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
+import { apartTitles, columnNotes, columnTip, columnTitles, liqWhy, takesLeftOut, takesRatioWords, narrowFor, ordersAbsent, pairDescription, pairName, snapshotGap, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
 import { levelsOrderSide } from '../order-side.ts';
 import { edgeLabel, momentPlace, ribbonRuns, ringPrices, type RibbonColumn, type ZoneSide } from '../depth-zone.ts';
 import { mirrorSplits, readingTexts, setBoxLines, stripeBoxLines } from '../liq-box.ts';
@@ -131,7 +131,7 @@ import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { TpoLayer, type TpoFrame } from '../tpo/layer.ts';
 import type { TpoInfo } from '../tpo/panel.ts';
 import { paneFrames, type PaneJob } from './pane-frames.ts';
-import { HEAD_ALPHA, HEAD_INSET, HEAD_PITCH, PLATE_H, TOOLS_TOP, bodyFont, firstLine, headBand, liqHeading, nameFont, plateTop, roleFont, roleInk, rowNameSize, rowNameTop, toolsH, toolsRight, type HeadLine } from '../map-top.ts';
+import { HEAD_ALPHA, HEAD_INSET, HEAD_PITCH, PLATE_H, TOOLS_TOP, bodyFont, firstLine, footScale, headBand, liqHeading, nameFont, plateTop, roleFont, roleInk, rowNameSize, rowNameTop, toolsH, toolsRight, type HeadLine } from '../map-top.ts';
 
 /** The colour of a flag on a candle's wick: amber reads on every theme and is neither side's colour. */
 const TRAP_COLOR = '#f5a524';
@@ -308,9 +308,10 @@ const LIQ_PHONE_H = 34;
 const NARROW_PLOT = 420;
 /*
  * The wide liquidation column's heading keeps the grid every column's heading keeps (map-top.ts): on the tools' row the button that says what
- * is shown and chooses it (`#liqKind`, a page element; under a drawn split as wide as the column, each sub-column's name over its own), from
- * the first line under that row LEVEL MAX and CUM MAX (each sub-column's own under a split, then the words across), then the notes, then
- * History, a map button (`#paintLiqColumn`, `#paintLiqSplit`, `liqHeading`).
+ * is shown and chooses it (`#liqKind`, a page element; under a drawn split each sub-column's name over its own and the button a key at the right end), from
+ * the first line under that row the take profits weighed against the levels (each sub-column's own under a split), then the notes, then
+ * History, a map button (`#paintLiqColumn`, `#paintLiqSplit`, `liqHeading`). What the longest bar holds stands under the column (`#sayBarMax`);
+ * the totals are read by pointing (`#paintLiqReading`): LEVEL MAX, CUM MAX and TP MAX stood here until 2026-12-13 and hid the profiles.
  */
 /** The width the heading's words have in a column `W` wide (the button's shadow and a pixel kept at the right). */
 const liqRoom = (W: number): number => W - HEAD_INSET - 4;
@@ -375,19 +376,30 @@ export function profileColumnW(state: AppState): number { return !state.show.pro
  * lie over the canvas and would hide its first lines, wherever the box (`boxH` tall) fits under it with its 2 px margins; on a map too
  * short for that it may go anywhere from the top, as before, so it never runs off the plot's foot (Sol, review 2026-11-20). With no
  * liquidation column, and beside a compact map's two 16 px strips (where it would cover a sliver of the liquidation strip), it is where it
- * always was: inside the map, against its edge.
+ * always was: inside the map, against its edge, under the map's corner tools (`tools`: how far down they reach), which lie over the canvas too.
  */
-export function profileBoxFrame(state: AppState, pw: number, ph: number, liqHead: number, boxH: number): { x: number; bounds: { x0: number; y0: number; x1: number; y1: number } } {
-  const liqW = liqColumnW(state), x = pw + liqW, wide = liqW >= PROFILE_W;
-  return { x, bounds: { x0: 0, y0: wide && liqHead + boxH + 4 <= ph ? liqHead : 0, x1: wide ? x : pw, y1: ph } };
+export function profileBoxFrame(state: AppState, pw: number, ph: number, liqHead: number, boxH: number, tools = 0): { x: number; bounds: { x0: number; y0: number; x1: number; y1: number } } {
+  const liqW = liqColumnW(state), x = pw + liqW, wide = liqW >= PROFILE_W, head = wide ? Math.max(liqHead, tools) : tools;
+  return { x, bounds: { x0: 0, y0: head + boxH + 4 <= ph ? head : 0, x1: wide ? x : pw, y1: ph } };
 }
 /**
  * Where the Mirror box of a split liquidation column's sub-column `at` stands (Karl's pick of 2026-11-20): the left one's beside the map's
  * edge, as the unsplit column's; the right one's against its own left edge (`subX0`), over the left sub-column, and below the column's heading
- * where the box fits under it, as `profileBoxFrame` keeps the profile column's. Bounded by the map's edge it stood a sub-column away.
+ * where the box fits under it, as `profileBoxFrame` keeps the profile column's. Bounded by the map's edge it stood a sub-column away. Over the
+ * map it keeps under the corner tools (`tools`), whose buttons would hide its first line.
  */
-export function liqSubBoxFrame(at: number, subX0: number, pw: number, ph: number, liqHead: number, boxH: number): { x: number; bounds: { x0: number; y0: number; x1: number; y1: number } } {
-  return at === 0 ? { x: subX0, bounds: { x0: 0, y0: 0, x1: pw, y1: ph } } : { x: subX0, bounds: { x0: 0, y0: liqHead + boxH + 4 <= ph ? liqHead : 0, x1: subX0, y1: ph } };
+export function liqSubBoxFrame(at: number, subX0: number, pw: number, ph: number, liqHead: number, boxH: number, tools = 0): { x: number; bounds: { x0: number; y0: number; x1: number; y1: number } } {
+  const head = at === 0 ? tools : Math.max(liqHead, tools); // the right one's box is wider than the left sub-column: it reaches over the map as well
+  return { x: subX0, bounds: { x0: 0, y0: head + boxH + 4 <= ph ? head : 0, x1: at === 0 ? pw : subX0, y1: ph } };
+}
+/** The room a column's card takes over the plot at its right end (its usual widest, 250 px of words, with its padding and its gap). */
+const CARD_ROOM = 300;
+/**
+ * Where a card over the plot's right end may start: under the corner tools (`tools`, 0 where the map has none) and, on a plot too narrow to hold
+ * the legend beside the card, under the legend, whose keys lie over the canvas too; the legend takes at most a third of the plot.
+ */
+export function cardsTop(tools: number, legend: { right: number; bottom: number }, pw: number, ph: number): number {
+  return legend.right > pw - CARD_ROOM ? Math.max(tools, Math.min(legend.bottom + 4, ph / 3)) : tools;
 }
 export function gutter(state: AppState): number { return AXIS_W + liqColumnW(state) + profileColumnW(state) + sideColumns(state).right.length * TRADED_W; }
 /** The width the columns left of the map take, between the flow column and the map: the map and the panes under it start after them. */
@@ -548,12 +560,14 @@ export class HeatPane {
   positionsOver: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
   /** The dot under the pointer: its box, ahead of the heatmap's, and what it draws on the pointer's layer (positions/hover.ts). */
   positionsHover: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { lines: InfoLine[]; edge: string; y: number; r: number; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null) | null = null;
-  /** The radius of the dot under the pointer, or null: a trade's bubble gives way to a dot no larger than it. */
-  positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => number | null) | null = null;
+  /** The dot under the pointer, its radius and whether it is one lit, or null: a trade's bubble gives way to a dot no larger than it, and to one lit. */
+  positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { r: number; lit: boolean } | null) | null = null;
   /** Whether the dots are drawn now (`Positions.drawn`, set with them): the candles are then hollow, as under the trade dust (Karl, 2026-12-10). */
   positionsDrawn: (() => boolean) | null = null;
   /** Whether the last drawing of the dots lit those of a lane of Market orders: what is drawn over them steps back. */
   circlesLit: (() => boolean) | null = null;
+  /** The circles of the bar of Market orders read there (`Positions.paintBar`), on the pointer's layer. */
+  positionsBar: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
   /** The bar read in Market orders while a lane is pointed at, or clicked (`held`): shaded across the map on the pointer's layer. */
   paneBar: (() => { from: number; to: number; held: boolean } | null) | null = null;
   /** The bar of Flow history read there, whose own marks light up on the map (`#link`), and who is told what the map shows of it. */
@@ -709,7 +723,9 @@ export class HeatPane {
    * where the column is drawn (`#paintLiqColumn`); the heading's band is as tall as what it holds (`#liqHeadH`), History included.
    */
   readonly #liqHistory = el('button', { class: 'liq-history', type: 'button', hidden: true, tip: plusFree() && !plusTiers() ? t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane.') : t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane. The last {n} days are free; older history is part of Plus.', { n: FREE_DAYS }) }, t('History'));
-  #liqHeadH = liqHeading(undefined, 2, false).band;
+  #liqHeadH = liqHeading(undefined, 0, false).band;
+  /** What each column's longest bar holds, said under it on the time axis's strip once that is drawn (`#sayBarMax`); made afresh each frame. */
+  #barMax: { x: number; text: string }[] = [];
   /**
    * What the levels show, and the way to choose it (Plus, 2026-11-17): a button in the wide column's heading named for what is drawn, which
    * opens the menu (`liq-menu.ts`). A page element placed where the column is drawn, as History is; shown while the wide column is.
@@ -797,7 +813,7 @@ export class HeatPane {
       if (this.#liqSubs) for (const sub of this.#liqSubs) out.push(ofSet(sub.x0, sub.x0 + sub.W, this.#liqHeadH, sub.set));
       else if (this.#liqDrawnSet?.state === 'ready') out.push(ofSet(pw, pw + liqW, this.#liqHeadH, this.#liqDrawnSet));
     }
-    if (state.levels && bookW >= PROFILE_W) out.push({ key: 'book', x0: pw + liqW, x1: pw + liqW + bookW, top: headBand(document.documentElement.dataset.frame, 2), solo: true, column: { key: 'book', kind: 'book', group: null }, read: (lo, hi) => this.#bookStanding(lo, hi), asOf: () => null });
+    if (state.levels && bookW >= PROFILE_W) out.push({ key: 'book', x0: pw + liqW, x1: pw + liqW + bookW, top: this.#profileHeadH(false), solo: true, column: { key: 'book', kind: 'book', group: null }, read: (lo, hi) => this.#bookStanding(lo, hi), asOf: () => null });
     return out;
   }
   /** The book's resting orders as the levels' sums are kept (asks above the price in the 'short' array, bids below in 'long'), over a stretch and up to the price. */
@@ -2289,7 +2305,8 @@ export class HeatPane {
     this.#paintLiqPlates(ctx);
     // profile column, traded-volume column and price axis
     // The liquidation column, then the profile column: the book as it is now, not shown in replay, which has no book of its moment.
-    if (liqColumnShown(state)) this.#paintLiqColumn(ctx, state, pw, ph); else { this.#liqScale = null; this.#liqSubs = null; this.#liqDrawnSet = null; this.#placeLiqHistory(null, liqHeading(document.documentElement.dataset.frame, 2, false)); this.#placeLiqKind(null, 0, state); }
+    this.#barMax = [];
+    if (liqColumnShown(state)) this.#paintLiqColumn(ctx, state, pw, ph); else { this.#liqScale = null; this.#liqSubs = null; this.#liqDrawnSet = null; this.#placeLiqHistory(null, liqHeading(document.documentElement.dataset.frame, 0, false)); this.#placeLiqKind(null, 0, state); }
     if (state.show.profile && !replaying()) this.#paintProfile(ctx, state, pw, ph);
     if (this.#profileHover?.column === 'seam' && !replaying()) this.#paintSeam(ctx, state, pw, ph);
     if (tradedShown(state)) this.#paintTraded(ctx, state, pw, ph);
@@ -2322,7 +2339,11 @@ export class HeatPane {
     ctx.fillStyle = p.muted; ctx.textAlign = 'center'; ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     for (const label of timeLabels) ctx.fillText(label.text, label.x, ph + TIME_H / 2);
     // Which clock the labels are on, under the price axis where no tick label goes (a screenshot says it too).
-    ctx.textAlign = 'right'; ctx.fillText(zoneName(), w - 6, ph + TIME_H / 2); ctx.textAlign = 'center';
+    ctx.textAlign = 'right'; ctx.fillText(zoneName(), w - 6, ph + TIME_H / 2);
+    // Under the liquidation column and the book's, where the axis has no labels: what each column's longest bar holds (`#sayBarMax`).
+    ctx.textAlign = 'left'; ctx.font = bodyFont(pw < NARROW_PLOT ? 9.5 : 10);
+    for (const { x, text } of this.#barMax) ctx.fillText(text, x, ph + TIME_H / 2);
+    ctx.textAlign = 'center'; ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     this.#paintHoverLayer(state);
     // After the legend: the drawing tools' controls are placed under its foot (`onDrawFrame`).
     this.#paintDrawEdit();
@@ -2342,6 +2363,8 @@ export class HeatPane {
     ctx.fillStyle = p.muted; ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.globalAlpha = 1; ctx.setLineDash([]);
     // The marks of the Flow history bar read there, under the legend and every box.
     this.#paintLink(ctx, state, pw, ph);
+    this.#paintPaneBar(ctx, ph); // the bar's time under its circles, which stand on it
+    this.positionsBar?.(ctx, pw, ph);
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     const legendBottom = this.#legendBox.bottom;
     this.#paintLegend(ctx, state);
@@ -2368,7 +2391,6 @@ export class HeatPane {
     if (!this.#columnBoxes.length) this.#paintRangeLabel(ctx, state, pw, ph);   // with a column box, after it (below)
     this.#paintDepthZone(ctx, state, pw, ph);
     this.#paintBookRow(ctx, state, pw, ph);
-    this.#paintPaneBar(ctx, ph);
     this.#paintLiqReadout(ctx, state, ph);
     this.#paintCrosshair(ctx, state, pw, ph);
     this.#paintPinned(ctx, state, pw, ph);
@@ -5181,6 +5203,7 @@ export class HeatPane {
     for (let i = 0; i < g.nBins; i++) { const level = g.totalBid[i]! + g.totalAsk[i]!; if (level > maxLevel) { maxLevel = level; levelSaid = shown.totalBid[i]! + shown.totalAsk[i]!; } }
     const W = profileColumnW(state), strip = W < PROFILE_W;
     const maxCum = Math.max(cum.maxBid, cum.maxAsk, 1), x0 = pw + liqColumnW(state), width = W - 6;
+    // A compact map's heading alone says the longer running total (`cumSaid`): elsewhere it is read by pointing, and the longest bar is said under the column.
     const cumShown = shown === g ? cum : cumulative(shown, state.mark.price), cumSaid = shown === g ? maxCum : cum.maxAsk > cum.maxBid ? cumShown.maxAsk : cumShown.maxBid;
     if (shown === g) levelSaid = maxLevel;
     ctx.save(); ctx.beginPath(); ctx.rect(x0, 0, W, ph); ctx.clip();
@@ -5202,33 +5225,51 @@ export class HeatPane {
       if (a > 0) { ctx.globalAlpha = 0.85; ctx.fillStyle = p.ask; ctx.fillRect(x0, y0, Math.max(1, a / maxLevel * width), hgt); }
     }
     ctx.globalAlpha = 1;
+    // The pointer's row and band go under the heading, which stays whole; a total whose edge it covers is said in the box.
+    this.#profileBox = null;
+    this.#paintProfileMirror(ctx, state, shown, step, x0, ph, W, this.#profileHeadH(strip));
     if (!strip && COMPACT) {
       // A compact map (a phone's): no corner tools' row to stand on and 84 px across, so its two figure lines stay at the top.
       ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.panel; ctx.fillRect(x0 + 1, 0, W - 1, 28); ctx.globalAlpha = 1;
       ctx.fillStyle = p.muted; ctx.font = bodyFont(pw < NARROW_PLOT ? 9.5 : 10); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       ctx.fillText(t('LEVEL MAX {value}', { value: figure(levelSaid) }), x0 + 4, 4); ctx.fillText(t('CUM MAX {value}', { value: figure(cumSaid) }), x0 + 4, 16);
-    } else if (!strip) {
-      // The heading (map-top.ts): the column's name on the tools' row, its figures from the line every column's figures stand on.
-      const look = document.documentElement.dataset.frame, headSize = pw < NARROW_PLOT ? 9.5 : 10, first = firstLine(look);
+    }
+    if (!strip && !COMPACT) {
+      // The heading (map-top.ts): the column's name on the tools' row, and nothing under it over the bars; the longest bar's figure under the column.
+      const look = document.documentElement.dataset.frame;
       const fit = (words: string): string => fitText(w => ctx.measureText(w).width, words, W - HEAD_INSET - 4);
-      ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.panel; ctx.fillRect(x0 + 1, 0, W - 1, headBand(look, 2)); ctx.globalAlpha = 1;
+      ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.panel; ctx.fillRect(x0 + 1, 0, W - 1, headBand(look, 0)); ctx.globalAlpha = 1;
       const nameSize = rowNameSize(pw < NARROW_PLOT);
       ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.font = nameFont(nameSize); ctx.fillStyle = p.text;
       ctx.fillText(fit(t('Profile')), x0 + HEAD_INSET, rowNameTop(look, nameSize));
-      ctx.font = bodyFont(headSize); ctx.fillStyle = p.muted;
-      ctx.fillText(fit(t('LEVEL MAX {value}', { value: figure(levelSaid) })), x0 + HEAD_INSET, first); ctx.fillText(fit(t('CUM MAX {value}', { value: figure(cumSaid) })), x0 + HEAD_INSET, first + HEAD_PITCH);
+      this.#sayBarMax(ctx, x0, W, levelSaid, pw);
     }
-    this.#profileBox = null;
-    this.#paintProfileMirror(ctx, state, shown, step, x0, ph, W);
     ctx.restore(); ctx.textBaseline = 'middle';
     const box = this.#profileBox as { lines: MirrorLine[]; y: number; placement: 'down' | 'up' } | null; // set by #paintProfileMirror above
     if (box) {
       // The comparison pops up beside the profile column, pointing at it, and only while the pointer is on the column (`profileBoxFrame`).
       this.#profileBox = null;
-      const frame = mirrorFrame(ctx, box.lines, h => profileBoxFrame(state, pw, ph, this.#liqHeadH, h));
+      const frame = mirrorFrame(ctx, box.lines, h => profileBoxFrame(state, pw, ph, this.#liqHeadH, h, this.#toolsFoot()));
       this.#columnBoxes.push(c => { paintMirrorBox(c, box.lines, frame.x, box.y, frame.bounds, p, k => k === 'above' ? p.ask : k === 'below' ? p.bid : k === 'muted' ? p.muted : p.text, box.placement); });
     }
     ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(x0 + 0.5, 0); ctx.lineTo(x0 + 0.5, ph); ctx.stroke();
+  }
+
+  /** How far down what lies over the canvas at the plot's right end reaches: a column's card over the map starts under it (`cardsTop`). */
+  #toolsFoot(): number { return cardsTop(this.#toolsLive ? firstLine(document.documentElement.dataset.frame) : 0, this.#legendBox, this.plotW, this.plotH); }
+  /** How far down the book column's heading reaches: none on a compact map's strip, two lines on its full column, the name's row elsewhere. */
+  #profileHeadH(strip: boolean): number { return strip ? 0 : COMPACT ? 28 : headBand(document.documentElement.dataset.frame, 0); }
+
+  /**
+   * What the longest bar of the column at `x0`, `W` wide, holds (`value`, in the page's units), said under the column once the time axis is
+   * drawn (map-top.ts `footScale`): with its unit where that fits, else without, else the figure alone. Nothing where no row holds anything.
+   */
+  #sayBarMax(ctx: CanvasRenderingContext2D, x0: number, W: number, value: number, pw: number): void {
+    if (!(value > 0)) return;
+    ctx.save(); ctx.font = bodyFont(pw < NARROW_PLOT ? 9.5 : 10);
+    const text = footScale(words => ctx.measureText(words).width, [t('Max bar {value}', { value: amount(value) }), t('Max bar {value}', { value: figure(value) }), figure(value)], W - HEAD_INSET - 2);
+    ctx.restore();
+    if (text) this.#barMax.push({ x: x0 + HEAD_INSET, text });
   }
 
   /**
@@ -5237,31 +5278,34 @@ export class HeatPane {
    * the price to the pointer and its mirror, framed and compared in one line, with how far the books' feeds reach; with Mirror off, or on the
    * price's own row (no band), how far they reach there. The band counts from the price even when the price is off screen: from a grouping that
    * holds it (`groupSpan`, as the order book does), not from the view's edge; with too many rows for one grouping it says part is outside.
+   * Mirror off has no band, so the box says what rests from the price to the pointer (`depthToHere`; it stood over the column as CUM MAX until
+   * 2026-12-13). `head` is how far down the column's heading reaches: a pill under it would be covered, so the box says those totals too.
    * `g` is the column's grouping in the page's units (app/units.ts), and so are the row, the band, its pills and the box's figures.
    */
-  #paintProfileMirror(ctx: CanvasRenderingContext2D, state: AppState, g: Grouped, step: number, x0: number, ph: number, W: number): void {
+  #paintProfileMirror(ctx: CanvasRenderingContext2D, state: AppState, g: Grouped, step: number, x0: number, ph: number, W: number, head: number): void {
     const hv = this.#profileHover, p = this.#palette, v = this.view, mark = state.mark.price, frame = state.levels;
     if (!hv || hv.column !== 'book' || !(mark > 0) || !frame) return;
     const at = v.pOf(hv.y, ph), hb = Math.floor(at / step) - g.bin0;
     if (hb < 0 || hb >= g.nBins) return;
     const side = at < mark ? 'bid' : 'ask', wide = W >= PROFILE_W, row = this.#heldRow(g, hb, side), lines = depthRowLines(row, step);
     let band = false;
-    const b = state.show.mirror ? depthBand(g, mark, hb, () => {
+    const b = depthBand(g, mark, hb, () => {
       const span = groupSpan(v.p0, v.p1, mark, step), spanned = span ? groupLevels(this.kernels, frame, g.ids, step, span.lo, span.hi, inCoins()) : null;
       return spanned ? spanned.coins ?? spanned : null;
-    }) : null;
-    if (b) {
+    });
+    if (b && !state.show.mirror) lines.push(...depthToHere(side === 'bid' ? b.below : b.above, side, b.markBin < 0 || b.markBin >= b.grid.nBins));
+    if (b && state.show.mirror) {
       const G = b.grid, { above, below, loBin, hiBin } = b;
       const stats = mirrorStats(mark, mark + (b.hoverBin - b.markBin) * step, above, below, b.clipped);
       if (stats) {
         band = true; this.mirror = stats;
         const pct = percentText(stats);
         const top = v.yOf((G.bin0 + hiBin + 1) * step, ph), bottom = v.yOf((G.bin0 + loBin) * step, ph);
-        // The strip has no room for the band's pills, and an edge off the screen shows none: the box says those totals.
+        // The strip has no room for the band's pills, and an edge off the screen or under the heading shows none: the box says those totals.
         dimOutside(ctx, x0, W, 0, ph, top, bottom, p.panel, 0.6);
-        paintBand(ctx, p, x0, W, { y: top, color: p.ask, label: wide ? `${figure(stats.aboveUsd)} · ${pct}` : '' }, { y: bottom, color: p.bid, label: wide ? `${figure(stats.belowUsd)} · ${pct}` : '' }, { y0: 0, y1: ph });
+        paintBand(ctx, p, x0, W, { y: top, color: p.ask, label: wide && top >= head ? `${figure(stats.aboveUsd)} · ${pct}` : '' }, { y: bottom, color: p.bid, label: wide && bottom >= head && bottom <= ph ? `${figure(stats.belowUsd)} · ${pct}` : '' }, { y0: head, y1: ph });
         const reach = { bid: booksReaching(frame, G.ids, mark, (G.bin0 + loBin) * step, step, 'bid'), ask: booksReaching(frame, G.ids, mark, (G.bin0 + hiBin) * step, step, 'ask'), of: G.ids.length };
-        lines.push(...depthBandLines({ bid: below, ask: above, pct, reach, totals: !wide || top < 0 || bottom > ph, clipped: stats.clipped }));
+        lines.push(...depthBandLines({ bid: below, ask: above, pct, reach, totals: !wide || top < head || bottom > ph, clipped: stats.clipped }));
       }
     }
     if (!band) lines.push(depthHereLine(booksReaching(frame, g.ids, mark, row.lo, step, side), g.ids.length));
@@ -5308,7 +5352,7 @@ export class HeatPane {
     const drawn = W >= SPLIT_COLUMN_W ? drawnSplit(state) : null, tune = !!drawn, coins = inCoins();
     // Fitted again for another frame or material too: their fonts differ (the Bevel frame's is Tahoma at 11 px), and what fits with one may
     // not with another, so the group is always on the button or a line of the heading, never cut. The units change the split's tip.
-    const fit = `${viewKey(view)}|${pairKey(pair)}|${pairKey(drawn)}|${held}|${room}|${tune}|${coins}|${html.frame ?? ''}|${html.material ?? ''}`;
+    const sameScale = s.takesScale === 'same', fit = `${viewKey(view)}|${pairKey(pair)}|${pairKey(drawn)}|${held}|${room}|${tune}|${coins}|${sameScale}|${html.frame ?? ''}|${html.material ?? ''}`;
     if (fit !== this.#liqKindFit && pair) {
       this.#liqKindFit = fit;
       button.classList.remove('locked');
@@ -5317,14 +5361,14 @@ export class HeatPane {
         // Drawn: a settings button (`split-tune`), its tip a line each for what the split draws, its one scale and its take profits; first,
         // where side by side has no room, what is drawn instead.
         const narrow = pairKey(drawn) !== pairKey(pair) ? [narrowFor(pair, drawn)] : [];
-        const tip = [...narrow, splitTip(drawn, coins, sharedScale(drawn), state.liqLevels.takesScale === 'same')].join('\n');
+        const tip = [...narrow, splitTip(drawn, coins, sharedScale(drawn), sameScale)].join('\n');
         button.dataset.tip = tip; button.setAttribute('aria-label', tip.replace(/\n/g, ' '));
         button.classList.add('split-tune'); button.style.maxWidth = ''; button.style.width = ''; button.replaceChildren();
         // Its levels control opens over the split's columns, its right edge on the button's (levels-control.ts `popoverPlace`).
         button.dataset.popAlign = 'end';
       } else {
         // Too narrow to draw it: the split's name ("Liq | Stops", "Everyone | +PnL") on the column's own button, and the heading says what is drawn instead.
-        const tip = `${pairDescription(pair)} ${t('Press to choose what the levels show.')}`;
+        const tip = [pairDescription(pair, false), ...(takesBeside(pair.left) ? [takesLeftOut(sameScale)] : []), t('Press to choose what the levels show.')].join(' ');
         button.dataset.tip = tip; button.setAttribute('aria-label', tip);
         button.classList.remove('split-tune'); button.style.maxWidth = `${room}px`; button.style.width = ''; button.textContent = pairName(pair);
         delete button.dataset.popAlign;
@@ -5336,8 +5380,8 @@ export class HeatPane {
       button.style.maxWidth = `${room}px`;
       const kind = kindName(curveOf(view)), group = view.group !== 'all' ? groupName(view.group) : '';
       // Everything drawn, for the tip and a screen reader: what the curve sums, the take-profit bars beside it, whose.
-      const tip = held ? t('Shown: {what}. Your choice is part of Plus and comes back with it. Press to choose what the levels show.', { what: viewParts(view).join(' · ') })
-        : `${levelsDescription(view)} ${t('Press to choose what the levels show.')}`;
+      const tip = held ? t('Shown: {what}. Your choice is part of Plus and comes back with it. Press to choose what the levels show.', { what: viewParts(view).join(' · ') }) + (takesBeside(view) ? ` ${takesLeftOut(sameScale)}` : '')
+        : columnTip(view, levelsDescription(view), sameScale);
       button.dataset.tip = tip; button.setAttribute('aria-label', tip);
       // The longest words that fit, measured once for these words and this width (a change of language rebuilds the page).
       if (button.hidden) button.hidden = false;
@@ -5383,16 +5427,16 @@ export class HeatPane {
     const size = pw < NARROW_PLOT ? 9.5 : 10, takesCurve = !strip && set.levels?.kind !== 'takes' && src.takesState === 'ready' && !!src.takesStanding();
     ctx.font = `${size}px ui-sans-serif, system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     const wide = (words: string): number => ctx.measureText(words).width;
-    // After the figures (map-top.ts), each in its role: that a split has no room (or, under the tiers' comparison lock, that a saved split of traders
-    // is drawn as its left group: a quiet note), the group where the button had no room for it, that the take profits are dashed on a scale of
-    // their own while they show, that the group's orders are not on the server; at most three lines each.
+    // After the line of figures (map-top.ts), each in its role: that a split has no room (or, under the tiers' comparison lock, that a saved
+    // split of traders is drawn as its left group: a quiet note), the group where the button had no room for it, that the group's orders are not
+    // on the server; at most three lines each. How the take profits are drawn is the button's tip's (`columnTip`).
     const look = document.documentElement.dataset.frame;
-    const notes = s && !strip ? columnNotes(set.view, pair ? false : !this.#liqKindGroupOff, takesCurve, set.ordersAbsent(), pair ? narrowFor(pair) : lockedNote(state.liqLevels), staleWords(set), state.liqLevels.takesScale === 'same') : [];
+    const notes = s && !strip ? columnNotes(set.view, pair ? false : !this.#liqKindGroupOff, set.ordersAbsent(), pair ? narrowFor(pair) : lockedNote(state.liqLevels), staleWords(set)) : [];
     const left: HeadLine[] = notes.flatMap(note => { ctx.font = roleFont(note.role, size); return wrapText(wide, note.text, liqRoom(W), 3).map(text => ({ text, role: note.role })); });
     ctx.font = bodyFont(size);
-    // The figures: LEVEL MAX and CUM MAX, and TP MAX and the take profits weighed against the levels under them while the take profits' curve
-    // is drawn (the fourth row kept while it says nothing, so the notes under it never move).
-    const figureRows = s && takesCurve ? 4 : 2;
+    // The one line of figures: the take profits weighed against the levels while their curve is drawn (its row kept while it says nothing, so
+    // the notes and History under it never move). LEVEL MAX, CUM MAX and TP MAX stood over it until 2026-12-13 and hid the profile.
+    const figureRows = s && takesCurve ? 1 : 0;
     const history = !!s && !strip && !levelsHistoryShown(state, isPhone()), heading = liqHeading(look, figureRows + left.length, history);
     this.#placeLiqHistory(history ? x0 : null, heading);
     // The strip has no room for words: until the levels are there it is empty (the Liq tab says why).
@@ -5414,7 +5458,7 @@ export class HeatPane {
     const step = niceStep(v.p1 - v.p0, ph / 3), price = this.#liqPrice(state);
     const prof = liqProfile(s, step, v.p0, v.p1, price);
     // The take profits, a dashed curve over the levels' profile on a scale of their own (Karl, 2026-11-30: as the phone's Liq tab draws them;
-    // on the levels' scale they were a sliver, a quarter of the liquidations' dollars), never added to the levels nor setting LEVEL MAX.
+    // on the levels' scale they were a sliver, a quarter of the liquidations' dollars), never added to the levels nor setting the bars' scale.
     const ts = takesCurve ? src.takesStanding() : null, tprof = ts ? liqProfile(ts, step, v.p0, v.p1, price) : null;
     // The bars on the steady ruler (liq-math.ts; Karl's pick of 2026-12-09): a full-width bar stands for the largest row within half a view of
     // the view, over four fifths, so nothing looks cut off and a pan moves no bar; or under Fit view (`barLength`) the largest row in view over
@@ -5470,42 +5514,36 @@ export class HeatPane {
     if (liqProf) paintInnerCurves(ctx, liqCurves(liqProf, price), xOf, q => v.yOf(q, ph), p.candleDown, p.candleUp);
     if (tprof) this.#paintTakeCurve(ctx, tprof, price, x0, width, maxTake, ph, ownTakes ? 0.94 : 1);
     // What the curves leave out above and below the view, at their ends.
+    this.#beyondSaid = { above: false, below: false };
     if (curves) this.#paintBeyond(ctx, s, price, x0, W, ph, alone ? p.candleDown : p.candleUp, alone ? p.candleUp : p.candleDown);
     // The pointer's layer reads the curve where the pointer is (`#paintLiqReadout`), on this scale.
     this.#liqScale = curves ? { x0, width, maxCum, W, takes: tprof ? ts : null } : null;
+    // The pointer's row and band go under the heading, which stays whole; a total whose edge it covers is said in the card.
+    this.#profileBox = null;
+    this.#paintLiqColumnMirror(ctx, state, s, price, x0, ph, W, set, ts);
     if (!strip) {
-      // The scales as they print (app/units.ts): in coins what the row with the longest bar and the longest curve hold, read from the same
-      // rows in coins; the bars stay laid out by the dollars.
-      let levelSaid = maxLevel, cumSaid = levelCum;
-      if (inCoins()) {
-        const said = profileMaxima(prof, liqProfile(standingSaid(s, true), step, v.p0, v.p1, price));
-        levelSaid = said.level; cumSaid = said.cum;
-      }
-      // The heading: its button (a page element), the two scales on the line every column's figures stand on, then the notes (whose; what the
-      // curve leaves out), then History (a page element).
+      ctx.font = bodyFont(size); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      // What the longest bar holds, under the column (app/units.ts): in coins read from the same row in coins; the bars stay laid out by the dollars.
+      this.#sayBarMax(ctx, x0, W, inCoins() ? profileMaxima(prof, liqProfile(standingSaid(s, true), step, v.p0, v.p1, price)).level : prof.maxLevel, pw);
+      // The heading: its button (a page element), the take profits weighed against the levels on the line every column's figures start on, then
+      // the notes (whose; a warning), then History (a page element).
       ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.panel; ctx.fillRect(x0 + 1, 0, W - 1, this.#liqHeadH); ctx.globalAlpha = 1;
       ctx.fillStyle = p.muted;
-      ctx.fillText(fitText(wide, t('LEVEL MAX {value}', { value: figure(levelSaid) }), liqRoom(W)), x0 + HEAD_INSET, heading.first);
-      ctx.fillText(fitText(wide, t('CUM MAX {value}', { value: figure(cumSaid) }), liqRoom(W)), x0 + HEAD_INSET, heading.first + HEAD_PITCH);
       if (tprof && ts) {
-        // The take profits' own scale, said as the levels' are: what their longest curve holds (either side), in the page's units.
-        const takeSaid = inCoins() ? profileMaxima(tprof, liqProfile(standingSaid(ts, true), step, v.p0, v.p1, price)).cum : tprof.maxCum;
-        ctx.fillText(fitText(wide, t('TP MAX {value}', { value: figure(takeSaid) }), liqRoom(W)), x0 + HEAD_INSET, heading.first + HEAD_PITCH * 2);
         // What the view holds of each, both sides, in the page's units: the leading side named first (`takesRatioWords`).
         const coins = inCoins(), ratio = takesRatioWords(standingBetween(standingSaid(s, coins), v.p0, v.p1), standingBetween(standingSaid(ts, coins), v.p0, v.p1));
-        if (ratio) ctx.fillText(fitText(wide, ratio, liqRoom(W)), x0 + HEAD_INSET, heading.first + HEAD_PITCH * 3);
+        if (ratio) ctx.fillText(fitText(wide, ratio, liqRoom(W)), x0 + HEAD_INSET, heading.first);
       }
       const inks = this.#inks();
       left.forEach((note, n) => { ctx.font = roleFont(note.role, size); ctx.fillStyle = roleInk(note.role, inks); ctx.fillText(note.text, x0 + HEAD_INSET, heading.first + HEAD_PITCH * (figureRows + n)); });
       ctx.font = bodyFont(size);
     }
-    this.#profileBox = null;
-    this.#paintLiqColumnMirror(ctx, state, s, price, x0, ph, W, set, ts);
     ctx.restore(); ctx.textBaseline = 'middle';
     const box = this.#profileBox as { lines: MirrorLine[]; y: number; placement: 'down' | 'up' } | null; // set by #paintLiqColumnMirror above
     if (box) {
       this.#profileBox = null;
-      this.#columnBoxes.push(c => { paintMirrorBox(c, box.lines, x0, box.y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, k => k === 'above' ? (alone ? p.candleDown : p.candleUp) : k === 'below' ? (alone ? p.candleUp : p.candleDown) : k === 'buy' ? p.candleUp : k === 'sell' ? p.candleDown : k === 'muted' ? p.muted : p.text, box.placement); });
+      const frame = mirrorFrame(ctx, box.lines, h => liqSubBoxFrame(0, x0, pw, ph, this.#liqHeadH, h, this.#toolsFoot())); // as a split's left one
+      this.#columnBoxes.push(c => { paintMirrorBox(c, box.lines, frame.x, box.y, frame.bounds, p, k => k === 'above' ? (alone ? p.candleDown : p.candleUp) : k === 'below' ? (alone ? p.candleUp : p.candleDown) : k === 'buy' ? p.candleUp : k === 'sell' ? p.candleDown : k === 'muted' ? p.muted : p.text, box.placement); });
     }
     ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(x0 + 0.5, 0); ctx.lineTo(x0 + 0.5, ph); ctx.stroke();
   }
@@ -5515,7 +5553,7 @@ export class HeatPane {
    * scale (a bar compares across the divider); everyone's levels beside the profitable traders', each on its own (everyone's are larger); or
    * the profitable traders' beside everyone else's (2026-11-27), on one dollar scale, the left column a set of its own (`leftSet`: the
    * source draws everyone's as its one series) and each column with its own take profits (`ownTakes`). Each sub-column draws as the column does (`#paintLiqSub`): what still stands of each row and the curve from the price out, under
-   * its own LEVEL MAX and CUM MAX (`ownScales`, `splitHeads`), under its title on the tools' row (`columnTitles`; the settings button that
+   * its take profits weighed against its levels (`splitHeadsOf`), its longest bar's figure under it (`#sayBarMax`), under its title on the tools' row (`columnTitles`; the settings button that
    * chooses stands at the column's right end: `#placeLiqKind`). Whether the columns share one scale, and how the take profits are drawn, the
    * button's tip says (`splitTip`; lines under the figures until 2026-12-03). The take profits go with the left column, dashed bars from its
    * right edge, as they go with the left set everywhere. A sub-column with nothing to draw says why under the heading. A line after the figures
@@ -5544,10 +5582,10 @@ export class HeatPane {
     const absent = [...new Set(held.filter(set => set.ordersAbsent()).map(set => set.view.group))];
     const stale = staleOfAll(held.filter(set => !!set.levels && set.state === 'ready'));
     const gap = traderSplit(pair.split) ? snapshotGap(held) : '';
-    // How the take profits are drawn is said in the control's tip (`splitTip`), not here (2026-12-03): their TP MAX under each column's figures.
+    // How the take profits are drawn is said in the control's tip (`splitTip`), not here (2026-12-03).
     // Drawn in place of side by side, which has no room here (the groups added up: `drawnSplit`), said first (2026-12-03).
     const chosen = liveSplit(state.liqLevels), narrow: HeadLine[] = chosen && pairKey(chosen) !== pairKey(pair) ? [{ text: narrowFor(chosen, pair), role: 'note' }] : [];
-    const notes: HeadLine[] = [...narrow, ...splitNotes(pair, false, absent, stale, gap)].flatMap(note => { ctx.font = roleFont(note.role, size); return wrapText(wide, note.text, liqRoom(W), 3).map(text => ({ text, role: note.role })); });
+    const notes: HeadLine[] = [...narrow, ...splitNotes(pair, absent, stale, gap)].flatMap(note => { ctx.font = roleFont(note.role, size); return wrapText(wide, note.text, liqRoom(W), 3).map(text => ({ text, role: note.role })); });
     ctx.font = bodyFont(size);
     // The profiles, and the scales they are drawn on: one shared (liquidations beside stops), or one each.
     const step = niceStep(v.p1 - v.p0, ph / 3), price = this.#liqPrice(state);
@@ -5568,30 +5606,25 @@ export class HeatPane {
     // tab draws them (`maxTake`: a group with fewer take profits reads smaller), else each column's own. On the levels' scale: the column's.
     const runOf = (i: number): readonly number[] => runs.find(run => run.includes(i)) ?? [i];
     const takeMax = (i: number): number => ownTakes ? Math.max(1, ...runOf(i).map(j => tprofs[j]?.maxCum ?? 0)) : scales[i]!.maxCum;
-    // Each sub-column's own maxima as they print (app/units.ts): in coins what its row with the longest bar and its longest curve hold, read
-    // from its rows in coins; the bars and curves are laid out by the dollars, so in coins the words across say one scale, not one dollar scale.
+    // Each sub-column's own longest bar, said under it as it prints (app/units.ts): in coins what that row holds, read from its rows in coins;
+    // the bars and curves are laid out by the dollars.
     const coins = inCoins();
-    const said = (i: number, sc: SubScale | null): { level: number; cum: number } | null => {
+    subs.forEach((sub, i) => {
       const prof = profs[i] ?? null, st = stands[i] ?? null;
-      if (!sc || !coins || !prof || !st) return sc && { level: sc.maxLevel, cum: sc.maxCum };
-      return profileMaxima(prof, liqProfile(standingSaid(st, true), step, v.p0, v.p1, price));
-    };
-    // Each column's take profits said under its maxima, TP MAX: what its longest dashed curve holds (either side), in the page's units.
-    const takeSaid = (i: number): number | null => {
-      const tp = tprofs[i] ?? null, ts = tss[i] ?? null;
-      if (!tp || !ts) return null;
-      return coins ? profileMaxima(tp, liqProfile(standingSaid(ts, true), step, v.p0, v.p1, price)).cum : tp.maxCum;
-    };
-    const maxima = (m: { level: number; cum: number } | null, i: number): string[] | null => {
-      if (!m) return null;
-      const tp = takeSaid(i), st = stands[i] ?? null, ts = tss[i] ?? null;
-      // Under its TP MAX, its take profits weighed against its own levels over the view (`takesRatioWords`), where it has both.
-      const ratio = tp !== null && st && ts ? takesRatioWords(standingBetween(standingSaid(st, coins), v.p0, v.p1), standingBetween(standingSaid(ts, coins), v.p0, v.p1)) : '';
-      return [t('LEVEL MAX {value}', { value: figure(m.level) }), t('CUM MAX {value}', { value: figure(m.cum) }), ...(tp !== null ? [t('TP MAX {value}', { value: figure(tp) })] : []), ...(ratio ? [ratio] : [])];
+      if (prof && st) this.#sayBarMax(ctx, sub.x0, sub.w, coins ? profileMaxima(prof, liqProfile(standingSaid(st, true), step, v.p0, v.p1, price)).level : prof.maxLevel, pw);
+    });
+    // Under its name, its take profits weighed against its own levels over the view (`takesRatioWords`), where it has both: the one line over the
+    // profiles since 2026-12-13, its row kept while take profits show so that panning never moves the notes and History under it.
+    const weighed = (i: number): string[] | null => {
+      const st = stands[i] ?? null, ts = tss[i] ?? null;
+      if (!st) return null;
+      const ratio = ts && tprofs[i] ? takesRatioWords(standingBetween(standingSaid(st, coins), v.p0, v.p1), standingBetween(standingSaid(ts, coins), v.p0, v.p1)) : '';
+      return ratio ? [ratio] : [];
     };
     // One scale or each its own is said in the control's tip and the levels control's live line (`oneScaleWords`), no longer across here.
-    const heads = splitHeadsOf(wide, { maxima: own.map((sc, i) => maxima(said(i, sc), i)), across: null, subRoom: subRoom(subs[0]!), wholeRoom: liqRoom(W) });
-    const history = !!stands[0] && !levelsHistoryShown(state, isPhone()), heading = liqHeading(look, heads.rows + notes.length, history);
+    const heads = splitHeadsOf(wide, { lines: subs.map((_, i) => weighed(i)), across: null, subRoom: subRoom(subs[0]!), wholeRoom: liqRoom(W) });
+    const ownRows = Math.max(heads.rows, takesShown ? 1 : 0);
+    const history = !!stands[0] && !levelsHistoryShown(state, isPhone()), heading = liqHeading(look, ownRows + notes.length, history);
     this.#placeLiqHistory(history ? x0 : null, heading);
     // Each sub-column's bars and curve, or why it has none.
     const drawn: { x0: number; W: number; width: number; maxCum: number; set: LiqSet; takes: LiqStanding | null }[] = [];
@@ -5607,7 +5640,7 @@ export class HeatPane {
     });
     this.#liqSubs = drawn;
     // The dividers, then the heading band over the rows: the button (a page element, each sub-column's name over its own), each column's own
-    // maxima on the line every column's figures stand on, then, where both share one scale, the words that say so, across, then the notes.
+    // line on the line every column's figures start on, then the notes.
     // Under side by side of several groups the divider inside a group's pair is lighter than the one between groups (2026-12-03).
     const apart = pairApart(pair), inPair = (i: number): boolean => apart && cols[i - 1]?.group === cols[i]!.group;
     ctx.strokeStyle = p.line; ctx.lineWidth = 1;
@@ -5617,19 +5650,19 @@ export class HeatPane {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.panel; ctx.fillRect(x0 + 1, 0, W - 1, this.#liqHeadH); ctx.globalAlpha = 1;
+    // Mirror on the sub-column under the pointer, its band and box on that column's set: under the heading, which stays whole.
+    this.#profileBox = null;
+    const hv = this.#profileHover, at = hv?.x !== undefined ? subIndexAt(hv.x, x0, W, n) : 0, ms = stands[at] ?? null, mset = sets[at] ?? null, atSub = subs[at]!;
+    if (ms && mset) this.#paintLiqColumnMirror(ctx, state, ms, price, atSub.x0, ph, atSub.w, mset, tss[at] ?? null);
+    ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.panel; ctx.fillRect(x0 + 1, 0, W - 1, this.#liqHeadH); ctx.globalAlpha = 1; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     const top = heading.first;
     subs.forEach((sub, i) => {
       const h = heads.subs[i]!;
       ctx.font = bodyFont(size); ctx.fillStyle = p.muted;
-      h.scale.forEach((line, n) => ctx.fillText(line, sub.x0 + HEAD_INSET, top + HEAD_PITCH * n));
+      h.own.forEach((line, n) => ctx.fillText(line, sub.x0 + HEAD_INSET, top + HEAD_PITCH * n));
     });
-    // Mirror on the sub-column under the pointer, its band and box on that column's set.
-    this.#profileBox = null;
-    const hv = this.#profileHover, at = hv?.x !== undefined ? subIndexAt(hv.x, x0, W, n) : 0, ms = stands[at] ?? null, mset = sets[at] ?? null, atSub = subs[at]!;
-    if (ms && mset) this.#paintLiqColumnMirror(ctx, state, ms, price, atSub.x0, ph, atSub.w, mset, tss[at] ?? null);
     // Each column's title on the tools' row over its own column, as Profile's stands over its column (map-top.ts), the last one clear of the
-    // settings button at the column's right end (`#placeLiqKind`); after the Mirror, so its dimming never takes one title and not the next.
+    // settings button at the column's right end (`#placeLiqKind`).
     // A title with no room gives way to its short form (a kind's short name), then to "…". Under side by side each group is named once, over
     // its pair (`apartTitles`).
     const nameSize = rowNameSize(pw < NARROW_PLOT), titles = apart ? apartTitles(cols) : columnTitles(cols), shorts = apart ? apartTitles(cols, true) : columnTitles(cols, true), tuneRoom = toolsH(look) + 6;
@@ -5638,20 +5671,19 @@ export class HeatPane {
       const room = sub.w - HEAD_INSET - 4 - (i === n - 1 ? tuneRoom : 0), title = titles[i]!;
       ctx.fillText(wide(title) <= room ? title : fitText(wide, shorts[i]!, room), sub.x0 + HEAD_INSET, rowNameTop(look, nameSize));
     });
-    // The words across both columns, after the Mirror: its dimming outside the band covers the hovered column's heading, and over half of
-    // this line it split the sentence in brightness at the divider.
+    // The words across both columns.
     const below = top + HEAD_PITCH * (heads.rows - heads.across.length);
     ctx.globalAlpha = 1; ctx.font = bodyFont(size); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = p.muted;
     heads.across.forEach((line, n) => ctx.fillText(line, x0 + HEAD_INSET, below + HEAD_PITCH * n));
     const inks = this.#inks();
-    notes.forEach((note, n) => { ctx.font = roleFont(note.role, size); ctx.fillStyle = roleInk(note.role, inks); ctx.fillText(note.text, x0 + HEAD_INSET, top + HEAD_PITCH * (heads.rows + n)); });
+    notes.forEach((note, n) => { ctx.font = roleFont(note.role, size); ctx.fillStyle = roleInk(note.role, inks); ctx.fillText(note.text, x0 + HEAD_INSET, top + HEAD_PITCH * (ownRows + n)); });
     ctx.restore(); ctx.textBaseline = 'middle';
     ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(x0 + 0.5, 0); ctx.lineTo(x0 + 0.5, ph); ctx.stroke();
     // The right sub-column's box stands over the left one and the map's edge: drawn last, on the pointer's layer (`#columnBoxes`).
     const box = this.#profileBox as { lines: MirrorLine[]; y: number; placement: 'down' | 'up' } | null; // set by #paintLiqColumnMirror above
     if (box) {
       this.#profileBox = null;
-      const frame = mirrorFrame(ctx, box.lines, h => liqSubBoxFrame(at, atSub.x0, pw, ph, this.#liqHeadH, h));
+      const frame = mirrorFrame(ctx, box.lines, h => liqSubBoxFrame(at, atSub.x0, pw, ph, this.#liqHeadH, h, this.#toolsFoot()));
       this.#columnBoxes.push(c => { paintMirrorBox(c, box.lines, frame.x, box.y, frame.bounds, p, k => k === 'above' ? p.candleUp : k === 'below' ? p.candleDown : k === 'buy' ? p.candleUp : k === 'sell' ? p.candleDown : k === 'muted' ? p.muted : p.text, box.placement); });
     }
   }
@@ -5724,6 +5756,8 @@ export class HeatPane {
     if (standing) this.#paintBeyond(ctx, standing, price, x0, sub.w, ph, p.candleUp, p.candleDown);
   }
 
+  /** Whether the column drawn last says what stands above and below the view (`#paintBeyond`): the Mirror band's pills keep clear of those lines. */
+  #beyondSaid = { above: false, below: false };
   /**
    * What a column's running totals leave out (liq-levels.ts `beyondView`; Karl's pick of 2026-12-09): the shorts above the view under the
    * heading band, the longs below it at the foot, each the amount in the page's units and its share of all its side's levels, on a plate in
@@ -5743,6 +5777,7 @@ export class HeatPane {
       const text = fitText(wide, wide(full) <= room ? full : upper ? t('{value} more above', said(part)) : t('{value} more below', said(part)), room), w = wide(text);
       ctx.globalAlpha = 0.86; ctx.fillStyle = this.#palette.panel; ctx.fillRect(x0 + HEAD_INSET - 3, y - 1, w + 6, 14);
       ctx.globalAlpha = 1; ctx.fillStyle = color; ctx.fillText(text, x0 + HEAD_INSET, y + 1);
+      this.#beyondSaid[upper ? 'above' : 'below'] = true;
     }
     ctx.restore();
   }
@@ -5801,10 +5836,13 @@ export class HeatPane {
     const st = seamStats({ row0: g.bin0, step, bid: g.totalBid, ask: g.totalAsk, long, short }, price, d, unitFloor(price));
     const x0 = pw, liqW = liqColumnW(state), W = liqW + profileColumnW(state), top = v.yOf(price + d, ph), bottom = v.yOf(price - d, ph);
     ctx.save();
+    // Two strips (a compact map) have no room for the band's pills, and the pills stand over the book's column: the box says the same totals, so
+    // none where its heading or the view's foot would cut one. The band keeps under both headings, which stay whole.
+    const pills = liqW >= PROFILE_W, head = this.#profileHeadH(profileColumnW(state) < PROFILE_W), liqHead = pills ? this.#liqHeadH : 0;
+    ctx.save(); ctx.beginPath(); ctx.rect(x0, liqHead, liqW, ph - liqHead); ctx.rect(x0 + liqW, head, W - liqW, ph - head); ctx.clip();
     dimOutside(ctx, x0, W, 0, ph, top, bottom, p.panel, 0.55);
-    // Two strips (a compact map) have no room for the band's pills: the box says the same.
-    const pills = liqW >= PROFILE_W;
-    paintBand(ctx, p, x0, W, { y: top, color: p.candleUp, label: pills ? `${figure(st.above.book)} · ${figure(st.above.liq)}` : '' }, { y: bottom, color: p.candleDown, label: pills ? `${figure(st.below.book)} · ${figure(st.below.liq)}` : '' }, { y0: 0, y1: ph });
+    paintBand(ctx, p, x0, W, { y: top, color: p.candleUp, label: pills && top >= head ? `${figure(st.above.book)} · ${figure(st.above.liq)}` : '' }, { y: bottom, color: p.candleDown, label: pills && bottom >= head && bottom <= ph ? `${figure(st.below.book)} · ${figure(st.below.liq)}` : '' }, { y0: head, y1: ph });
+    ctx.restore();
     // The seam itself, lit while it is pointed at.
     ctx.strokeStyle = p.ui; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0 + liqW, 0); ctx.lineTo(x0 + liqW, ph); ctx.stroke();
     ctx.restore();
@@ -5814,8 +5852,8 @@ export class HeatPane {
     const lines = seamCardLines({ kind, pct: `${pctOf < 1 ? pctOf.toFixed(2) : pctOf.toFixed(1)}%`, above: { book: st.above.book, liq: st.above.liq }, below: { book: st.below.book, liq: st.below.liq },
       reach: { bid: booksReaching(frame, g.ids, price, bidRow, step, 'bid'), ask: booksReaching(frame, g.ids, price, askRow, step, 'ask'), of: g.ids.length },
       minutes: { positions: asOfs.liq ? (now - asOfs.liq) / 60_000 : null, orders: asOfs.orders ? (now - asOfs.orders) / 60_000 : null }, clipped });
-    // On a phone the box also keeps below the legend, whose buttons lie over the canvas and would hide its first lines.
-    const bounds = { x0: 0, y0: COMPACT ? Math.min(this.#legendBox.bottom + 4, ph / 3) : 0, x1: COMPACT ? pw + W : pw, y1: ph }, y = hv.y;
+    // The box keeps below what lies over the canvas and would hide its first lines: the map's corner tools, the legend where the plot is narrow.
+    const bounds = { x0: 0, y0: Math.min(this.#toolsFoot(), ph / 3), x1: COMPACT ? pw + W : pw, y1: ph }, y = hv.y;
     this.#columnBoxes.push(c => { paintMirrorBox(c, lines, x0, y, bounds, p, k => k === 'above' ? p.ask : k === 'below' ? p.bid : k === 'buy' ? p.candleUp : k === 'sell' ? p.candleDown : k === 'muted' ? p.muted : p.text, y < ph / 2 ? 'down' : 'up'); });
   }
 
@@ -5839,12 +5877,14 @@ export class HeatPane {
     const stats = mirrorStats(price, at, above, below);
     if (!stats) return;
     const top = v.yOf(price + d, ph), bottom = v.yOf(price - d, ph), pct = percentText(stats);
-    // The strip has no room for the band's pills: its box says the same.
-    const wide = W >= PROFILE_W;
+    // The strip has no room for the band's pills, and one under the column's heading would be covered, or would cover what stands beyond the
+    // view (`#paintBeyond`, a line at either end): its box says the same.
+    const wide = W >= PROFILE_W, y0 = (wide ? this.#liqHeadH : 0) + (this.#beyondSaid.above ? 17 : 0), y1 = ph - (this.#beyondSaid.below ? 18 : 0);
+    const room = (y: number): boolean => wide && y >= y0 && y <= y1;
     dimOutside(ctx, x0, W, 0, ph, top, bottom, p.panel, 0.6);
     // In the colours of what the orders would do, as the column and its box: the shorts above are bought back, take profits alone sell there.
     const buysAbove = levelsOrderSide(set.levels?.kind ?? 'liq', 'short') === 'buy';
-    paintBand(ctx, p, x0, W, { y: top, color: buysAbove ? p.candleUp : p.candleDown, label: wide ? `${figure(stats.aboveUsd)} · ${pct}` : '' }, { y: bottom, color: buysAbove ? p.candleDown : p.candleUp, label: wide ? `${figure(stats.belowUsd)} · ${pct}` : '' }, { y0: 0, y1: ph });
+    paintBand(ctx, p, x0, W, { y: top, color: buysAbove ? p.candleUp : p.candleDown, label: room(top) ? `${figure(stats.aboveUsd)} · ${pct}` : '' }, { y: bottom, color: buysAbove ? p.candleDown : p.candleUp, label: room(bottom) ? `${figure(stats.belowUsd)} · ${pct}` : '' }, { y0, y1 });
     // The row under the pointer: the column's row on the snapshot's own bins (`liqCardRow`), so what stands, the snapshot's amount, its count and
     // its largest describe the same prices.
     const row = liqCardRow(at, niceStep(v.p1 - v.p0, ph / 3), set.levels?.step ?? 0), { lo, hi } = row, step = hi - lo, side = at < price ? 'long' : 'short';
@@ -5863,7 +5903,7 @@ export class HeatPane {
     const ts = takes ? standingSaid(takes, coins) : null;
     const takesOnWay = !ts ? null : side === 'long' ? Math.max(0, standingBelow(ts, 'long', price) - standingBelow(ts, 'long', at)) : Math.max(0, standingBelow(ts, 'short', at) - standingBelow(ts, 'short', price));
     const lines = liqCardLines({ kind, side, lo, hi, step, level, total, split: parts ? partsBetween(parts, side, lo, hi) : null, positions: bins.positions, top: bins.top, ...(share !== undefined ? { share } : {}),
-      below, above, pct, totals: !wide || top < 0 || bottom > ph, bandSplit: parts ? mirrorSplits(parts, price, d, below, above) : null, takes: takesOnWay });
+      below, above, pct, totals: !room(top) || !room(bottom), bandSplit: parts ? mirrorSplits(parts, price, d, below, above) : null, takes: takesOnWay });
     this.#profileBox = { lines, y: hv.y, placement: stats.hoveredSide === 'above' ? 'down' : 'up' };
   }
 
@@ -6121,7 +6161,8 @@ export class HeatPane {
       }
     }
     if (!rested) this.#rest = null;
-    if (inX) { ctx.fillStyle = p.text; ctx.fillRect(x - 40, ph + 2, 80, 18); ctx.fillStyle = p.bg; ctx.textAlign = 'center'; ctx.fillText(clock(hv.t, true), x, ph + 11); }
+    // The moment under the crosshair, kept inside the plot: past its right end it covered the column's "Max bar" (`#sayBarMax`).
+    if (inX) { const at = Math.max(40, Math.min(pw - 40, x)); ctx.fillStyle = p.text; ctx.fillRect(at - 40, ph + 2, 80, 18); ctx.fillStyle = p.bg; ctx.textAlign = 'center'; ctx.fillText(clock(hv.t, true), at, ph + 11); }
   }
 
   /** The rows of flagged candles that the footprint should mark: the wick's imbalanced cells on the flagged side. */
@@ -6371,10 +6412,10 @@ export class HeatPane {
   }
 
   /** Whether a position's dot answers the pointer ahead of a trade's bubble of radius `r` there: bubbles are drawn over the dots and let them show through. */
-  #dotOver(r: number, x: number, y: number, pw: number, ph: number, touch: boolean): boolean { const dot = this.positionsDot?.(x, y, pw, ph, touch) ?? null; return dot !== null && (dot <= r || this.#back < 1); }
+  #dotOver(r: number, x: number, y: number, pw: number, ph: number, touch: boolean): boolean { const dot = this.positionsDot?.(x, y, pw, ph, touch) ?? null; return dot !== null && (dot.r <= r || (dot.lit && this.#back < 1)); }
 
-  /** Whether a position's circle is under the pointer while circles are lit: it answers before whatever was drawn over it, faded. */
-  #litAt(x: number, y: number, pw: number, ph: number, touch: boolean): boolean { return this.#back < 1 && (this.positionsDot?.(x, y, pw, ph, touch) ?? null) !== null; }
+  /** Whether a position's circle lit is under the pointer: it answers before whatever was drawn over it, faded. One dimmed with the rest does not. */
+  #litAt(x: number, y: number, pw: number, ph: number, touch: boolean): boolean { return this.#back < 1 && this.positionsDot?.(x, y, pw, ph, touch)?.lit === true; }
 
   /** The drawn bubble nearest the pointer, if the pointer is on it (a few pixels of slack for the small ones). */
   #bubbleAt(x: number, y: number): { r: number; print: Print } | null {

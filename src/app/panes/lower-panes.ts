@@ -151,6 +151,8 @@ export abstract class TimePane {
    */
   #pan: { id: number; x0: number; x: number; moved: boolean } | null = null;
   #pinned: Pt | null = null;
+  /** The pin is of a time, the page's one reading: it goes once another pane or the map takes the reading or lets go of it (`#pinTaken`). One of the pane's own thing (`pinPoint`) does not. */
+  #pinReads = false;
   #source: RangePane;
   /** What sizes and draws it for a sharp picture, and what watches its canvas's size: let go of when the pane is taken off the page (`dispose`). */
   readonly #sharp: { resize(): void; paint(): void };
@@ -193,7 +195,7 @@ export abstract class TimePane {
         this.rangeGesture = true; this.#selecting = { x, id: e.pointerId }; this.#range.begin({ t: this.#timeAt(x), p: null }, source); this.canvas.setPointerCapture(e.pointerId);
         return;
       }
-      this.pointer = { x: e.clientX, y: e.clientY };
+      this.#mouseAt(e);
       if (e.button !== 0 || !this.#time || x < 0 || this.ownsPress(x)) return;
       this.#pan = { id: e.pointerId, x0: x, x, moved: false };
       this.canvas.setPointerCapture(e.pointerId);
@@ -224,7 +226,7 @@ export abstract class TimePane {
     this.canvas.addEventListener('pointermove', e => {
       if (e.pointerType === 'touch') return;
       const r = this.canvas.getBoundingClientRect(), x = e.clientX - r.left - this.#left, y = e.clientY - r.top;
-      this.pointer = { x: e.clientX, y: e.clientY };
+      this.#mouseAt(e);
       if (this.#selecting) this.#range?.move({ t: this.#timeAt(x), p: null });
       const pan = this.#pan;
       if (pan && e.pointerId === pan.id) {
@@ -243,7 +245,8 @@ export abstract class TimePane {
       // Over the price axis the pointer reads the right edge of the plot, so a pane past its newest point keeps showing that (readAt).
       this.store.set({ hover: { t: this.view.tOf(Math.min(x, this.plotW), this.plotW), price: null, y, source } });
     });
-    this.canvas.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') { this.pointer = null; this.store.set({ hover: null }); } });
+    // Off its table no time was read, so letting go of the time draws nothing: the pane draws itself again.
+    this.canvas.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') { this.pointer = null; if (this.store.state.hover) this.store.set({ hover: null }); else this.invalidate(); } });
     bindTouch(this.canvas, new GestureRecognizer(this.#touchHandlers()), () => this.#left);
   }
 
@@ -279,13 +282,13 @@ export abstract class TimePane {
   #touchHandlers(): GestureHandlers {
     const pin = (p: Pt): void => {
       if (p.x < 0 || p.x > this.plotW) { this.#unpin(); return; }
-      this.#pinned = p; this.pinChanged();
+      this.#pinned = p; this.#pinReads = true; this.pinChanged();
       const box = this.canvas.getBoundingClientRect(); this.pointer = { x: box.left + this.#left + p.x, y: box.top + p.y };
       this.store.set({ hover: { t: this.view.tOf(p.x, this.plotW), price: null, y: p.y, source: this.#source, touch: true } });
     };
     return {
       down: p => this.#time?.down?.(p),
-      tap: p => { if (this.claimTap(p)) return; if (this.#pinned && Math.hypot(this.#pinned.x - p.x, this.#pinned.y - p.y) < 28) this.#unpin(); else pin(p); },
+      tap: p => { if (this.claimTap(p)) return; if (this.#pinned && !this.#pinTaken() && Math.hypot(this.#pinned.x - p.x, this.#pinned.y - p.y) < 28) this.#unpin(); else pin(p); },
       doubleTap: p => { this.#unpin(); this.#time?.doubleTap?.(p); },
       hold: pin, holdMove: pin,
       panStart: p => {
@@ -309,8 +312,18 @@ export abstract class TimePane {
     this.#dropPin();
     if (this.store.state.hover?.touch) this.store.set({ hover: null }); else this.invalidate();
   }
-  /** Let go of a finger's pin here; the pointer the pin set goes with it (left set, a table on a plate stayed over the chart after the finger had let go). */
-  #dropPin(): void { this.#pinned = null; this.pointer = null; this.pinChanged(); }
+  /**
+   * Let go of a finger's pin here; the pointer the pin set goes with it (left set, a table on a plate stayed over the chart after the finger had let go).
+   * `rows`: and of the rows a finger holds lit in the pane's tables.
+   */
+  #dropPin(rows = true): void { this.#pinned = null; this.pointer = null; if (rows) this.pinChanged(); }
+  /**
+   * Whether a finger's pin here reads nothing any more: the page's one reading is another pane's or the map's now, or was let go of there (a pan, a
+   * pinch, a double tap). Left standing, the next tap on its place only let it go, and a table on a plate stayed (Neon, 2026-12-14).
+   */
+  #pinTaken(): boolean { const hv = this.store.state.hover; return this.#pinReads && !(hv?.touch && hv.source === this.#source); }
+  /** A mouse or pen is on the pane: the pointer is its own from here, no longer the one a finger's pin left. */
+  #mouseAt(e: PointerEvent): void { if (this.#pinReads) this.#pinned = null; this.pointer = { x: e.clientX, y: e.clientY }; }
   /**
    * Take the page's reading for what a finger chose of this pane's own (the Depth pane's row it holds lit, pane-table.ts `holdTap`), as a pin here
    * takes it, where the reading is one `from` names (another Depth pane's): it goes, and a finger's pin there with it. A pin here stays, and so does
@@ -330,7 +343,7 @@ export abstract class TimePane {
   protected unpinPoint(): void { this.#unpin(); }
   protected pinPoint(p: Pt): void {
     const box = this.canvas.getBoundingClientRect();
-    this.#pinned = p; this.pointer = { x: box.left + this.#left + p.x, y: box.top + p.y };
+    this.#pinned = p; this.#pinReads = false; this.pointer = { x: box.left + this.#left + p.x, y: box.top + p.y };
     if (this.store.state.hover) this.store.set({ hover: null }); else this.invalidate();
   }
   /** Whether the last press began a Range selection: the click it ends in is the selection's, not a click on the pane. */
@@ -383,6 +396,7 @@ export abstract class TimePane {
     this.ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; this.ctx.textBaseline = 'middle';
     if (this.view.t1 > this.view.t0 && this.w > 1) {
       this.cursorT = null; this.scaleAt = null; this.leftTag = false; this.#afterMask = null; this.#column = null;
+      if (this.#pinned && this.#pinTaken()) this.#dropPin(this.store.state.hover !== null);
       this.#grid(); this.draw(); this.#paintRead(); this.#replayMask(); this.#rangeBand(); this.#runOverlay(); this.#crosshair();
     } else { if (this.#pinned) this.#unpin(); this.undrawn(); }
   }

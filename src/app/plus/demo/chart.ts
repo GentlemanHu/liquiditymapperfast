@@ -34,7 +34,7 @@ export function layoutFor(W: number): Layout {
   const xAxis = W - axisW, xCol = xAxis - colW, mainW = colW - laneW - 4, xLane = xCol + mainW + 4;
   const xLive = xCol - Math.round(xCol * (phone ? 0.42 : 0.4)), padL = phone ? 6 : 10;
   const top = phone ? 34 : 38, capY = 13, dateH = 16, depthH = phone ? 66 : 84;
-  const depthBottom = H - dateH, depthTop = depthBottom - depthH, chartBottom = depthTop - (phone ? 20 : 24);
+  const depthBottom = H - dateH, depthTop = depthBottom - depthH, chartBottom = depthTop - (phone ? 32 : 36);
   const yOf = (p: number): number => top + (PMAX - p) / (PMAX - PMIN) * (chartBottom - top);
   const bk = bucketsOf(phone ? 2 : 1), n = bk.length;
   const y0 = new Float64Array(n), y1 = new Float64Array(n), yc = new Float64Array(n), bt = new Float64Array(n);
@@ -125,7 +125,7 @@ export function createChart(tiers = false): Chart {
     const tpbU = add(tpBars, 'path', { class: 'pd-tpb pd-a' }), tpbD = add(tpBars, 'path', { class: 'pd-tpb pd-b' });
     const tpcU = add(colG, 'path', { class: 'pd-tpc pd-a' }), tpcD = add(colG, 'path', { class: 'pd-tpc pd-b' });
     const laneSep = add(colG, 'line', { class: 'pd-lane-sep', x1: L.xLane - 1.5, x2: L.xLane - 1.5, y1: L.top, y2: L.chartBottom });
-    const capLevel = add(colG, 'text', { class: 'pd-cap', x: L.xCol + 4, y: L.capY }), capCum = add(colG, 'text', { class: 'pd-cap', x: L.xCol + 4, y: L.capY + 12 });
+    const capLevel = add(colG, 'text', { class: 'pd-cap', x: L.xCol + 4, y: L.chartBottom + 12 }); // under the column, as on the page (heat-pane.ts `#sayBarMax`)
     const edge = add(svg, 'line', { class: 'pd-edge', y1: L.top - 2, y2: L.chartBottom });
     const priceLine = add(svg, 'line', { class: 'pd-pline' });
     const dot = add(svg, 'circle', { class: 'pd-dot', r: 3.5 });
@@ -135,7 +135,7 @@ export function createChart(tiers = false): Chart {
     const tagTx = add(svg, 'text', { class: 'pd-tag-tx', x: L.xAxis + L.axisW / 2, 'text-anchor': 'middle' });
     const views = tiers ? buildViews(L) : null;
     return { views, dg, endsMeasured: false, axis, dPlus, dbUp, dbDn, dEdgeUp, dEdgeDn, dTp, dTpcU, dTpcD, dTpU, dTpD, dBnd, dRegPlus, dRegFree, dDates, cells, traceArea, trace, kinds, colG,
-      cumfU, cumfD, barLU, barLD, barSU, barSD, cumlU, cumlD, tpBars, tpbU, tpbD, tpcU, tpcD, laneSep, capLevel, capCum, edge, priceLine, dot, edgeLab, axisT, tagBg, tagTx };
+      cumfU, cumfD, barLU, barLD, barSU, barSD, cumlU, cumlD, tpBars, tpbU, tpbD, tpcU, tpcD, laneSep, capLevel, edge, priceLine, dot, edgeLab, axisT, tagBg, tagTx };
   }
 
   /**
@@ -244,8 +244,7 @@ export function createChart(tiers = false): Chart {
     put(E.tpcU, 'd', stepPath(L, V.tU, pb, n - 1, 1, cx, cs, yP, false)); put(E.tpcD, 'd', stepPath(L, V.tD, pb, 0, -1, cx, cs, yP, false));
     op(E.tpcU, w.alone); op(E.tpcD, w.alone);
     op(E.laneSep, w.tp * (1 - w.alone));
-    say(E.capLevel, t('LEVEL MAX {value}', { value: money(V.levelMax) }));
-    say(E.capCum, t('CUM MAX {value}', { value: money(V.cumMax) }));
+    say(E.capLevel, t('Max bar {value}', { value: money(V.levelMax) }));
     // ---- the trace and the live edge
     const xs = (L.xLive - L.padL) / DEMO_WIN, X = (hh: number): number => L.padL + (hh - start) * xs;
     let dt = `M${L.padL},${f1(L.yOf(priceAt(data, start)))}`;

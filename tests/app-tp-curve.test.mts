@@ -42,11 +42,11 @@ test('the Levels control offers the take profits\' lane under TP, on the page\'s
   } finally { done(); }
 });
 
-test('the words: the summary says a TP curve, the column\'s heading the phone\'s sentence, the heading\'s figure TP MAX', () => {
+test('the words: the summary says a TP curve, the column\'s button the phone\'s sentence; how far the curve reaches is not said over the profile', () => {
   assert.equal(levelsSummary({ liq: true, stops: true, takes: true, group: 'all' }), 'Curve: Liq + stops · TP curve');
   assert.equal(takesLeftOut(), 'Take profits are dashed, on a scale of their own.'); assert.equal(takesLeftOut(true), 'Take profits are dashed, on the same scale as the levels.');
   const src = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
-  assert.equal((src.match(/t\('TP MAX \{value\}'/g) ?? []).length, 2, 'the unsplit column\'s heading and each split column\'s');
+  assert.doesNotMatch(src, /t\('TP MAX/, 'it hid the profiles with the others (Karl, 2026-12-13)'); assert.match(src, /columnTip\(/);
 });
 
 test('the map\'s lane of take profits stands down only where the column draws their curve, unless asked for; the curve is drawn in both column painters, never bars from an edge', () => {

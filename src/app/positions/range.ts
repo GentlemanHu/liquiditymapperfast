@@ -80,7 +80,7 @@ export function positionsSum(src: RangeSource, span: RangeSpan): PositionsSum {
       const side: 1 | -1 = d.side[i]! > 0 ? 1 : -1, value = d.usd[i]! / per, code = d.group[i]!;
       const g = code === DOT_GROUP.profitable ? profitable : code === DOT_GROUP.losing ? losing : null;
       if (g) g[side > 0 ? 'long' : 'short'] += value;
-      if (!dotShown(code, group)) continue;
+      if (!dotShown(d, i, group)) continue;
       const whole = side > 0 ? long : short, sum = sums[side > 0 ? 0 : 1], entry = d.price[i]!;
       whole.n++; whole.value += value;
       sum.weight += value; sum.entry += value * entry;
@@ -159,11 +159,11 @@ function entryRows(c: Columns, total: number): { rows: EntryRow[]; max: number }
   return { rows, max: Math.max(...rows.map(r => Math.max(r.long, r.short)), 0) };
 }
 
-/** Of the blocks wholly inside the span (today's up to now), what was seen open and what still was, as the pane counts them; null where the span cuts a block or holds none. */
+/** Of the blocks wholly inside the span (today's up to now), what was seen open and what still was, as the pane counts them; null where the span cuts a block, holds none, or holds one whose file does not tell the group chosen apart (its noughts are not counts). */
 function heldOf(bars: readonly BlockBar[], span: RangeSpan): PositionsSum['held'] {
   if (span.t0 % BLOCK_MS !== 0 || span.t1 % BLOCK_MS !== 0) return null;
   const inside = bars.filter(b => b.start >= span.t0 && b.end <= span.t1);
-  if (!inside.length) return null;
+  if (!inside.length || inside.some(b => b.unread)) return null;
   const side = (key: 'long' | 'short'): HeldSum => {
     let open = 0, seen = 0, late = 0;
     for (const b of inside) { open += b[key].open; seen += b[key].seen; late += b[key].late ?? 0; }

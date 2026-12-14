@@ -54,7 +54,7 @@ test('liquidations beside stops share one scale (a bar compares across the divid
   assert.deepEqual(splitScales({ maxLevel: 0, maxCum: 0 }, { maxLevel: 0, maxCum: 0 }, false), [{ maxLevel: 1, maxCum: 1 }, { maxLevel: 1, maxCum: 1 }], 'never divided by zero');
 });
 
-test('the split column\'s heading: each column\'s own maxima under the button that names it; where both share one scale, words across and no figure; nothing cut', () => {
+test('the split column\'s heading: each column\'s own lines under the name over it; where both share one scale, words across and no figure; nothing cut', () => {
   // Liquidations beside stops (owner, 2026-11-21): the liquidations' largest row $12.3M, their curve $120.0M; the stops' $1.2M and $9.0M. The
   // bars share the larger of each, but each heading says its own. The take profits never count (their own curve and TP MAX since 2026-11-30).
   const own = ownScales({ maxLevel: 12.3e6, maxCum: 120e6 }, { maxLevel: 1.2e6, maxCum: 9e6 });
@@ -63,28 +63,28 @@ test('the split column\'s heading: each column\'s own maxima under the button th
   assert.deepEqual(ownScales(null, { maxLevel: 1, maxCum: 2 }), [null, { maxLevel: 1, maxCum: 2 }], 'nothing drawn, no maxima');
   const money = (v: number): string => `$${(v / 1e6).toFixed(1)}M`;
   const maxima = (sc: { maxLevel: number; maxCum: number } | null): [string, string] | null => sc && [`LEVEL MAX ${money(sc.maxLevel)}`, `CUM MAX ${money(sc.maxCum)}`];
-  const kinds = splitHeads(measure, { maxima: [maxima(own[0]), maxima(own[1])], across: 'Both columns on one dollar scale', subRoom: 89, wholeRoom: 189 });
+  const kinds = splitHeads(measure, { lines: [maxima(own[0]), maxima(own[1])], across: 'Both columns on one dollar scale', subRoom: 89, wholeRoom: 189 });
   // At 6 px a letter "LEVEL MAX $12.3M" (96 px) does not fit 89 px: it wraps under itself, the value whole on the next line.
-  assert.deepEqual(kinds.subs[0].scale, ['LEVEL MAX', '$12.3M', 'CUM MAX', '$120.0M'], 'the liquidations\' own');
-  assert.deepEqual(kinds.subs[1].scale, ['LEVEL MAX', '$1.2M', 'CUM MAX $9.0M'], 'the stops\' own, not the shared scale\'s');
+  assert.deepEqual(kinds.subs[0].own, ['LEVEL MAX', '$12.3M', 'CUM MAX', '$120.0M'], 'the liquidations\' own');
+  assert.deepEqual(kinds.subs[1].own, ['LEVEL MAX', '$1.2M', 'CUM MAX $9.0M'], 'the stops\' own, not the shared scale\'s');
   assert.deepEqual(kinds.across, ['Both columns on one dollar', 'scale'], 'the words wrap across the column, never cut');
   assert.ok(kinds.across.every(line => !/\d/.test(line)), 'no figure across: at the column\'s left edge it reads as the liquidations\'');
   assert.equal(kinds.rows, 4 + 2, 'its figures and the words across (the names are on the button)');
-  const waiting = splitHeads(measure, { maxima: [maxima(own[0]), null], across: 'One scale', subRoom: 89, wholeRoom: 189 });
-  assert.deepEqual(waiting.subs[1].scale, [], 'a column with nothing to draw prints no figure: it says why instead');
+  const waiting = splitHeads(measure, { lines: [maxima(own[0]), null], across: 'One scale', subRoom: 89, wholeRoom: 189 });
+  assert.deepEqual(waiting.subs[1].own, [], 'a column with nothing to draw prints no figure: it says why instead');
   assert.equal(waiting.rows, 4 + 1);
   const groups = splitHeads(measure, { across: null, subRoom: 89, wholeRoom: 189,
-    maxima: [['LEVEL MAX $12.3M', 'CUM MAX $120.0M'], ['LEVEL MAX $1.2M', 'CUM MAX $9.0M']] });
+    lines: [['LEVEL MAX $12.3M', 'CUM MAX $120.0M'], ['LEVEL MAX $1.2M', 'CUM MAX $9.0M']] });
   assert.deepEqual(groups.across, []);
-  assert.deepEqual(groups.subs[0].scale, ['LEVEL MAX', '$12.3M', 'CUM MAX', '$120.0M']);
-  assert.deepEqual(groups.subs[1].scale, ['LEVEL MAX', '$1.2M', 'CUM MAX $9.0M']);
+  assert.deepEqual(groups.subs[0].own, ['LEVEL MAX', '$12.3M', 'CUM MAX', '$120.0M']);
+  assert.deepEqual(groups.subs[1].own, ['LEVEL MAX', '$1.2M', 'CUM MAX $9.0M']);
   assert.equal(groups.rows, 4);
-  for (const line of [...kinds.subs, ...groups.subs].flatMap(s => s.scale).concat(kinds.across)) assert.ok(!line.includes('…'), `never cut: ${line}`);
-  // The map feeds each heading its column's own figures (not the shared scale's). The one scale is said in words only where it is shared, in
+  for (const line of [...kinds.subs, ...groups.subs].flatMap(s => s.own).concat(kinds.across)) assert.ok(!line.includes('…'), `never cut: ${line}`);
+  // The map says under each column its own longest bar (not the shared scale's: `#sayBarMax`). The one scale is said in words only where it is shared, in
   // the settings button's tip and the levels control's live line since 2026-12-03 (Karl: the heading read as a block of text), never across.
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   assert.match(heat, /own = ownScalesOf\(profs\)/);
-  assert.match(heat, /maxima: own\.map\(\(sc, i\) => maxima\(said\(i, sc\), i\)\), across: null/);
+  assert.match(heat, /lines: subs\.map\(\(_, i\) => weighed\(i\)\), across: null/);
   const words = fs.readFileSync('src/app/liq-words.ts', 'utf8');
   assert.match(words, /return columns > 2 \? \(coins \? t\('All three columns on one scale'\) : t\('All three columns on one dollar scale'\)\) : coins \? t\('Both columns on one scale'\) : t\('Both columns on one dollar scale'\);/);
   assert.match(words, /\.\.\.\(shared \? \[oneScaleWords\(pairColumns\(p\)\.length, coins\)\] : \[\]\)/);
@@ -235,7 +235,7 @@ test('the words of a split: its name on the button, its name in the control, eac
   assert.equal(pairSummary(kinds), 'Left: Liquidations · Right: Stops · TP curve on the left · +PnL');
   assert.equal(pairSummary(groups), 'Left: Everyone · Right: +PnL · Curve: Liq + stops');
   assert.equal(pairDescription(groups), 'Left column: All traders. Right column: +PnL traders. Curve: Liquidation and stop levels.');
-  assert.match(pairDescription(kinds), /^Left column: Liquidation levels\. Right column: Stop levels\. Take-profit bars shown on the left\. Traders: \+PnL\.$/);
+  assert.match(pairDescription(kinds), /^Left column: Liquidation levels\. Right column: Stop levels\. Take profits shown on the left\. Traders: \+PnL\.$/);
   assert.equal(splitPair({ ...FREE_VIEW, split: 'groups' }, false), null, 'nothing split without Plus');
 });
 

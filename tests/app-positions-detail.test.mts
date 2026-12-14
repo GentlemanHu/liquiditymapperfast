@@ -23,12 +23,12 @@ const anchor = (asOf: number) => ({ asOf, createdAt: 1, fetchedAt: 1 });
 function dotsOf(rows: [number, number, 1 | -1, number][], dayStart = D0): PositionsDots {
   const r = [...rows].sort((a, b) => a[0] - b[0]), n = r.length;
   return { day: dayText(dayStart), dayStart, anchor: anchor(dayStart + DAY_MS + 600_000), n, t: Float64Array.from(r.map(x => x[0])), price: new Float64Array(n).fill(50_000),
-    usd: Float64Array.from(r.map(x => x[1])), side: Int8Array.from(r.map(x => x[2])), group: Uint8Array.from(r.map(x => x[3])), skipped: 0 };
+    usd: Float64Array.from(r.map(x => x[1])), side: Int8Array.from(r.map(x => x[2])), group: Uint8Array.from(r.map(x => x[3])), band: new Int8Array(n).fill(-1), banded: false, skipped: 0 };
 }
 const cell = (open: number, seen: number, unlabelled = 0): Cell => ({ open, seen, unlabelled, usd: open * 1_000 });
 /** A day's totals with one block at `slot` (ms after midnight): each side's Everyone cell as given, its +PnL cell the same without the unlabelled. */
 function dayOf(dayStart: number, blocks: { slot: number; long: Cell; short: Cell }[]): PositionsDay {
-  const sides = (c: Cell) => ({ all: c, profitable: { ...c, unlabelled: 0 }, losing: cell(0, 0) });
+  const sides = (c: Cell) => ({ all: c, profitable: { ...c, unlabelled: 0 }, losing: cell(0, 0), bands: null });
   return { day: dayText(dayStart), dayStart, anchor: anchor(dayStart + DAY_MS + 600_000), blocks: blocks.map(b => ({ start: dayStart + b.slot, long: sides(b.long), short: sides(b.short) })) };
 }
 const bar = (o: Partial<BlockBar> & { long: BlockBar['long']; short: BlockBar['short'] }): BlockBar =>
