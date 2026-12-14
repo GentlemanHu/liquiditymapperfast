@@ -4704,6 +4704,7 @@
  "Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not.": "Усі: усі трейдери, яких HyperTracker відстежує на Hyperliquid, із групою чи без.",
  "A position of 1 BTC opened at 50,000. With 1 BTC added at 46,000 its line steps down to the average, 48,000, and where it closed, at 49,000, stands a cross.": "Позиція в 1 BTC відкрита за 50 000. Після додавання 1 BTC за 46 000 її лінія опускається до середньої, 48 000, а там, де позиція закрилася, за 49 000, стоїть хрестик.",
  "{d} d {h} h": "{d} дн. {h} год",
+ "reduced, then added to again": "скорочено, потім знову додано",
  "started at {size}, added many times": "спочатку {size}, додано багато разів",
  "started at {size}, added {n} times": {"one": "спочатку {size}, додано {n} раз", "few": "спочатку {size}, додано {n} рази", "many": "спочатку {size}, додано {n} разів", "other": "спочатку {size}, додано {n} раза"},
  "started at {size}, at most {most}": "спочатку {size}, максимум {most}",

@@ -1033,7 +1033,7 @@ export class HeatPane {
   /** Bubbles drawn in the last frame, for hover. */
   #bubbles: { x: number; y: number; r: number; print: Print }[] = [];
   /** The trades' bubbles as last drawn, in the plot's px. */
-  get bubblesDrawn(): readonly { x: number; y: number; r: number }[] { return this.#bubbles; }
+  get bubblesDrawn(): readonly { x: number; y: number; r: number; print: Print }[] { return this.#bubbles; }
   /** The liquidations drawn this frame (half-diagonal `r`), for the pointer. */
   #diamonds: { x: number; y: number; r: number; liq: Liquidation }[] = [];
   /** The raster drawn: in coins where `coins` says so (app/units.ts), with a dollar in its units (`floor`, heatmap/coins.ts `rasterFloor`). */

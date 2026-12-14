@@ -41,6 +41,8 @@ const FIELDS = ['id', 'openTimeMin', 'entryPrice', 'long', 'group', 'band', 'coi
 /** What a row's group is called in the file, as the dots' codes (`DOT_GROUP`); an unknown name is none (its rows are left out). */
 const codesOf = (names: unknown): number[] => Array.isArray(names) ? names.map(n => typeof n === 'string' && Object.hasOwn(DOT_GROUP, n) ? DOT_GROUP[n as keyof typeof DOT_GROUP] : 0) : [];
 
+/** Whether a position of a day's file is still open there. */
+export function anyOpen({ rows }: LifeDay): boolean { for (let i = 0; i < rows.n; i++) if (!(rows.gone[i]! > 0)) return true; return false; }
 /** `rows` as columns, those of `dayStart`'s UTC day alone; a row that is not one is left out. */
 function rowsOf(rows: readonly unknown[], at: readonly number[], codes: readonly number[], dayStart: number): LifeRows {
   const n = rows.length, f64 = (): Float64Array => new Float64Array(n), f32 = (): Float32Array => new Float32Array(n);

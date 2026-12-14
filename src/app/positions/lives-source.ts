@@ -11,7 +11,7 @@ import { resolveLoopbackUrl } from '../env-url.ts';
 import { isRefusal, type LiqAnswer } from '../liq-history.ts';
 import { loopbackPage } from '../plus/config.ts';
 import { DAY_MS, dayText, parseIndex, type PositionsDots } from './format.ts';
-import { livedDay, parseLives, parseSince, type LifeDay, type LifeSince, type LivedDay } from './lives.ts';
+import { anyOpen, livedDay, parseLives, parseSince, type LifeDay, type LifeSince, type LivedDay } from './lives.ts';
 import { FAILED_WAIT_MS, MISSING_WAIT_MS, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkedPositionsFetch, positionsRead, type PositionsFetch } from './source.ts';
 
 /** The widest view whose positions are followed, in days: some 12,000 a day, 60 bytes each. A wider one draws the dots alone, all of one kind. */
@@ -66,7 +66,8 @@ export class LivesReads {
 }
 
 /** `sealed`: the file is the day's own, not the one of the day under way. */
-interface Held { file: LifeDay | null; sealed: boolean; busy: boolean; retryAt: number; readAt: number; used: number }
+/** `open`: a position of it was still open, so its file is written again. */
+interface Held { file: LifeDay | null; sealed: boolean; open: boolean; busy: boolean; retryAt: number; readAt: number; used: number }
 
 export class LivesSource {
   readonly #days = new Map<string, Held>();
@@ -121,7 +122,7 @@ export class LivesSource {
       if (busy >= AT_ONCE) break;
       const h = this.#days.get(day), today = day === listed.today && !lives.has(day);
       // Today's every five minutes, and sooner where its dots are of a later check; a past day's once, and again when what changed since is told from a later moment than its file's, while a position of it is open (the service writes no other again).
-      const due = !h || (!h.busy && now >= h.retryAt && (!h.file || (today ? now - h.readAt >= ((this.#asked.get(day)?.anchor.asOf ?? 0) > h.file.asOf ? TODAY_FLOOR_MS : TODAY_EVERY_MS) : !h.sealed || (h.file.asOf < (this.#since?.from ?? 0) && h.file.rows.gone.some(at => !(at > 0))))));
+      const due = !h || (!h.busy && now >= h.retryAt && (!h.file || (today ? now - h.readAt >= ((this.#asked.get(day)?.anchor.asOf ?? 0) > h.file.asOf ? TODAY_FLOOR_MS : TODAY_EVERY_MS) : !h.sealed || (h.open && h.file.asOf < (this.#since?.from ?? 0)))));
       if (due) { busy++; void this.#readDay(today ? urls.today : urls.day(day), pass, day, now, !today); }
     }
   }
@@ -162,7 +163,7 @@ export class LivesSource {
   }
 
   async #readDay(url: string, pass: string, day: string, now: number, sealed: boolean): Promise<void> {
-    const h: Held = this.#days.get(day) ?? { file: null, sealed: false, busy: true, retryAt: 0, readAt: now, used: now };
+    const h: Held = this.#days.get(day) ?? { file: null, sealed: false, open: false, busy: true, retryAt: 0, readAt: now, used: now };
     h.busy = true; this.#days.set(day, h);
     const answer = await this.reads.read(url, pass), file = answer?.status === 200 ? parseLives(answer.body) : null, at = this.reads.now();
     h.busy = false;
@@ -170,7 +171,7 @@ export class LivesSource {
     h.readAt = at;
     // The same file again (or an older one, from another edge). Today's: the next check has not come, asked for at its next turn. A day's whose new one the edge has not got yet: later; what is held stays.
     if (h.file && (file.asOf < h.file.asOf || (file.asOf === h.file.asOf && sealed === h.sealed))) { if (sealed) h.retryAt = at + MISSING_WAIT_MS; return; }
-    h.file = file; h.sealed = sealed;
+    h.file = file; h.sealed = sealed; h.open = anyOpen(file);
     const old = [...this.#days.entries()].filter(([, x]) => !x.busy).sort((a, b) => a[1].used - b[1].used);
     for (const [name] of old) { if (this.#days.size <= LIVES_DAYS + 1) break; if (name !== day && this.#days.delete(name)) this.#asked.delete(name); }
     this.#changed();

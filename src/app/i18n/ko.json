@@ -4349,6 +4349,7 @@
  "Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not.": "전체: HyperTracker가 Hyperliquid에서 기록하는 모든 트레이더(그룹에 속했든 아니든).",
  "A position of 1 BTC opened at 50,000. With 1 BTC added at 46,000 its line steps down to the average, 48,000, and where it closed, at 49,000, stands a cross.": "50,000에 연 1 BTC 포지션. 46,000에서 1 BTC를 추가하면 선은 평균인 48,000으로 내려가고, 49,000에 종료된 곳에는 ×표가 찍힙니다.",
  "{d} d {h} h": "{d}일 {h}시간",
+ "reduced, then added to again": "일부 축소 후 다시 추가",
  "started at {size}, added many times": "처음 {size}, 여러 번 추가",
  "started at {size}, added {n} times": {"other": "처음 {size}, {n}번 추가"},
  "started at {size}, at most {most}": "처음 {size}, 최대 {most}",

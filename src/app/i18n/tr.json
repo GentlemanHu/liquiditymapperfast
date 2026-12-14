@@ -4551,6 +4551,7 @@
  "Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not.": "Herkes: HyperTracker'ın Hyperliquid'de kaydettiği tüm trader'lar, grubu olsun ya da olmasın.",
  "A position of 1 BTC opened at 50,000. With 1 BTC added at 46,000 its line steps down to the average, 48,000, and where it closed, at 49,000, stands a cross.": "50.000'den açılan 1 BTC'lik bir pozisyon. 46.000'den 1 BTC eklenince çizgisi ortalamaya, 48.000'e iner; 49.000'de kapandığı yerde bir çarpı durur.",
  "{d} d {h} h": "{d} gün {h} sa",
+ "reduced, then added to again": "azaltıldı, sonra yeniden büyütüldü",
  "started at {size}, added many times": "{size} ile başladı, birçok kez büyütüldü",
  "started at {size}, added {n} times": {"one": "{size} ile başladı, {n} kez büyütüldü", "other": "{size} ile başladı, {n} kez büyütüldü"},
  "started at {size}, at most {most}": "{size} ile başladı, en çok {most}",

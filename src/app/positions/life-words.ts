@@ -39,6 +39,8 @@ export const isStale = (life: Life, now: number): boolean => !life.end && (life.
 /** How its size changed, or '' where it did not. Every size in a box is worth what it was at the average entry, so they compare as the coins do. */
 function sizeWords(life: Life): string {
   const size = coinsText(life.coins0, life.entry), most = coinsText(life.most, life.entry), adds = life.steps.length, reduced = !life.end && life.coins < life.most * 0.98;
+  // Added to, and never larger than it began: part of it had gone before.
+  if (adds && !reduced && life.steps.every(s => s.coins <= life.coins0 * 1.001)) return t('reduced, then added to again');
   if (adds && !reduced) return adds > 11 ? t('started at {size}, added many times', { size }) : tn(adds, 'started at {size}, added once', 'started at {size}, added {n} times', { size });
   if (life.most > life.coins0 * 1.02) return reduced || life.end ? t('started at {size}, at most {most}', { size, most }) : t('started at {size}, added to since', { size });
   return reduced ? t('started at {size}, since reduced', { size }) : '';
@@ -69,7 +71,7 @@ export function lifeLines(life: Life, o: { now: number; price: number | null; tr
     lines.push({ label: t('Open for'), text: n >= 6 ? t('{span} · longer than {n} in 10', { span, n }) : span, rule: true });
   }
   const entry = priceText(life.entry, 1), first = priceText(life.first, 1);
-  lines.push({ label: t('Average entry'), text: then !== null ? t('{price} · price then {then}', { price: entry, then: priceText(then, 1) }) : end || entry === first ? entry : t('{price} · first {first}', { price: entry, first }) });
+  lines.push({ label: t('Average entry'), text: then !== null ? t('{price} · price then {then}', { price: entry, then: priceText(then, 1) }) : entry === first || (end && shut !== null) ? entry : t('{price} · first {first}', { price: entry, first }) });
   const sized = sizeWords(life);
   if (sized) lines.push({ label: t('Size'), text: sized });
   if (o.trader) lines.push({ label: t('Trader'), text: o.trader });

@@ -4633,6 +4633,7 @@
  "Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not.": "Todos: todos los traders que HyperTracker registra en Hyperliquid, con grupo o sin él.",
  "A position of 1 BTC opened at 50,000. With 1 BTC added at 46,000 its line steps down to the average, 48,000, and where it closed, at 49,000, stands a cross.": "Una posición de 1 BTC abierta a 50.000. Con 1 BTC más a 46.000, su línea baja a la media, 48.000, y donde se cerró, a 49.000, hay una cruz.",
  "{d} d {h} h": "{d} d {h} h",
+ "reduced, then added to again": "se redujo y luego se amplió de nuevo",
  "started at {size}, added many times": "empezó con {size} y se amplió muchas veces",
  "started at {size}, added {n} times": {"one": "empezó con {size} y se amplió {n} vez", "many": "empezó con {size} y se amplió {n} veces", "other": "empezó con {size} y se amplió {n} veces"},
  "started at {size}, at most {most}": "empezó con {size}, máximo {most}",

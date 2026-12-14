@@ -4349,6 +4349,7 @@
  "Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not.": "全部：HyperTracker 在 Hyperliquid 上记录的所有交易者，无论是否属于某个分组。",
  "A position of 1 BTC opened at 50,000. With 1 BTC added at 46,000 its line steps down to the average, 48,000, and where it closed, at 49,000, stands a cross.": "一笔在 50,000 开仓的 1 BTC 仓位。在 46,000 加仓 1 BTC 后，它的线下移到平均价 48,000，在 49,000 平仓的地方画着一个叉号。",
  "{d} d {h} h": "{d} 天 {h} 小时",
+ "reduced, then added to again": "减仓后再次加仓",
  "started at {size}, added many times": "起始 {size}，多次加仓",
  "started at {size}, added {n} times": {"other": "起始 {size}，加仓 {n} 次"},
  "started at {size}, at most {most}": "起始 {size}，最高 {most}",
