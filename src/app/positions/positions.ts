@@ -302,7 +302,7 @@ export class Positions {
       // A day counted past its midnight is done: from there on the next one's checks would find it.
       return last >= next || !then ? then : last;
     };
-    const live = liveDots(all, { at: this.live?.at ?? 0, checkedTo, counted, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
+    const live = liveDots(all, { at: this.live?.at ?? 0, counting: this.#todayDrawn()?.dayStart ?? Infinity, checkedTo, counted, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
     return this.#drawnHeld = { of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, missing: [...missing] };
   }
@@ -333,6 +333,18 @@ export class Positions {
     return held;
   }
 
+  #newerHeld: { key: string; bar: BlockBar; of: BlockBar } | null = null;
+  /** A block of the day under way with what its count does not have in it yet: the circles it lights besides those counted. Any other block as it is. */
+  withNewer(b: BlockBar): BlockBar {
+    if (!b.provisional || b.unread || !this.live) return b;
+    const group = this.group, key = `${this.#drawnKey}|${group}|${b.start}`;
+    if (this.#newerHeld?.key === key && this.#newerHeld.of === b) return this.#newerHeld.bar;
+    let long = 0, short = 0;
+    for (const d of this.drawnSets()) if (d.newer) for (let i = lowerBound(d.t, d.n, b.start); i < d.n && d.t[i]! < b.end; i++) if (d.newer[i] && dotShown(d, i, group)) { if (d.side[i]! > 0) long++; else short++; }
+    const bar = long + short > 0 ? { ...b, newer: { long, short, floor: Math.max(this.live.floor, this.prefs.value.minUsd) } } : b;
+    this.#newerHeld = { key, bar, of: b };
+    return bar;
+  }
   /**
    * A block's positions still open by size (`edges`, positions/detail.ts), for the chosen traders, from its day's dots whatever the smallest size
    * the map shows; null while that day's dots are not held, or do not tell the group chosen apart. Kept while neither the files, the choice nor the block change.

@@ -1298,7 +1298,7 @@ export class PositionsPane extends TimePane {
   #detailSpec(detail: PositionsDetail, at: BlockBar | null, pinned: boolean): TableSpec {
     const p = this.palette, prefs = this.positions.prefs.value, restKey = `${this.store.state.marketId}|${this.positions.group}|${detail}`, footless = this.#switchH > 0;
     // A block whose file does not tell the group chosen apart: dashes, never noughts, and why.
-    const read = at?.unread ? null : at, foot = at ? `${blockWords(at, pinned, 'full')}${at.unread ? ` · ${t('no profit groups on record')}` : ''}` : t('no data');
+    const read = !at || at.unread ? null : this.positions.withNewer(at), foot = at ? `${blockWords(at, pinned, 'full')}${at.unread ? ` · ${t('no profit groups on record')}` : ''}` : t('no data');
     // How many rows the pane holds under the buttons' line with their titles over them (the titles say what the figures are).
     const fit = titledRowsFit(this.h - this.#switchH);
     if (detail === 'sizes') {
@@ -1379,11 +1379,11 @@ export class PositionsPane extends TimePane {
       : active ? { from: active.start, to: active.end, ...(side ? { side } : {}) } : side ? { from: -Infinity, to: Infinity, side } : null);
     if (!told) this.#table.release(); // a row a finger lit goes with the table
     const pinned = active !== null && this.#pinned === active.start, pointer = this.pointer, plot = this.heat.plotRect();
-    if (!active || told || pinned || !pointer) this.#card.hide(); else this.#card.show(blockCard(active), pointer.x, pointer.y);
+    if (!active || told || pinned || !pointer) this.#card.hide(); else this.#card.show(blockCard(this.positions.withNewer(active)), pointer.x, pointer.y);
     if (!active || told || !pinned || !plot) { this.#inspector.hide(); return; }
     const v = this.view, x = (time: number): number => plot.x + (time - v.t0) / (v.t1 - v.t0) * plot.w;
     const hist = entryHistogram(this.positions.sets(), this.positions.group, active.start, active.end);
-    this.#inspector.show({ bar: active, lead: leadOf(active.long.open, active.short.open), hist, price: this.store.state.mark.price, unlabelled: active.unlabelled },
+    this.#inspector.show({ bar: this.positions.withNewer(active), lead: leadOf(active.long.open, active.short.open), hist, price: this.store.state.mark.price, unlabelled: active.unlabelled },
       x(active.start), x(active.end), plot, { top: this.root.getBoundingClientRect().top, canvas: this.canvas.getBoundingClientRect().top }, this.positions.palette);
   }
 }

@@ -37,6 +37,8 @@ export interface BlockBar {
   /** One of the eight groups in a day whose file does not tell them apart: its counts are not known (the zeros here are never drawn or said). */
   unread?: true;
   anchor: Anchor;
+  /** Today's: the positions no count has in it yet, read from the trades of `floor` dollars and up (positions.ts `withNewer`). */
+  newer?: { long: number; short: number; floor: number };
 }
 
 /**
@@ -153,9 +155,9 @@ export function dotsFrom(d: PositionsDots, minUsd: number, without: { has(i: num
   const at = new Uint32Array(n);
   for (let i = 0, k = 0; i < d.n; i++) if (stays(i)) at[k++] = i;
   const pick = <A extends Float64Array | Float32Array | Int8Array | Uint8Array>(from: A): A => { const out = new (from.constructor as new (n: number) => A)(n); for (let k = 0; k < n; k++) out[k] = from[at[k]!]!; return out; };
-  const { place, gone, dayUsd, life, lifeId } = d;
+  const { place, gone, dayUsd, life, lifeId, newer } = d;
   return { ...d, n, t: pick(d.t), price: pick(d.price), usd: pick(d.usd), side: pick(d.side), group: pick(d.group), band: pick(d.band),
-    ...(place ? { place: pick(place) } : {}), ...(gone ? { gone: pick(gone) } : {}), ...(dayUsd ? { dayUsd: pick(dayUsd) } : {}), ...(lifeId ? { lifeId: pick(lifeId) } : {}), ...(life ? { life: (k: number) => life(at[k]!) } : {}) };
+    ...(place ? { place: pick(place) } : {}), ...(gone ? { gone: pick(gone) } : {}), ...(dayUsd ? { dayUsd: pick(dayUsd) } : {}), ...(lifeId ? { lifeId: pick(lifeId) } : {}), ...(newer ? { newer: pick(newer) } : {}), ...(life ? { life: (k: number) => life(at[k]!) } : {}) };
 }
 
 /** The first index of `arr` (its first `n` values, ascending) at or after `value`. */

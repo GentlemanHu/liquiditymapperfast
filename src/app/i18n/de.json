@@ -3900,6 +3900,7 @@
  "Show +PnL positions": "+PnL-Positionen zeigen",
  "+PnL: traders in profit. −PnL: traders at a loss.": "+PnL: Trader im Gewinn. −PnL: Trader im Verlust.",
  "Still open: at the latest snapshot, {time} UTC.": "Noch offen: beim letzten Snapshot, {time} UTC.",
+ "Not counted yet, from {size} up: ▲ {longs} · ▼ {shorts}.": "Noch nicht gezählt, ab {size}: ▲ {longs} · ▼ {shorts}.",
  "Price now, {price}: above these entries": "Preis jetzt, {price}: über diesen Einstiegen",
  "Price now, {price}: below these entries": "Preis jetzt, {price}: unter diesen Einstiegen",
  "By count:": "Nach Anzahl:",

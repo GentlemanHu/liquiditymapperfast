@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { InfoLine } from '../src/app/infobox.ts';
-import { DAY_MS, DOT_GROUP, closedAt, countedUsd, placeOf, type Life, type PositionsDots } from '../src/app/positions/format.ts';
+import { DAY_MS, DOT_GROUP, blockUsd, closedAt, countedUsd, placeOf, type Life, type PositionsDots } from '../src/app/positions/format.ts';
 import { addWords, clipPath, lifePath, lifeRun, seenOf, runAt, traceOf, RUN_MS, RUN_WAIT_MS } from '../src/app/positions/life-path.ts';
 import { besideRing, covered } from '../src/app/infobox.ts';
 import { isStale, lastedText, lifeLines, orderLines } from '../src/app/positions/life-words.ts';
@@ -121,6 +121,15 @@ test('a position read from the trades and the dot a check found for it are one c
   assert.equal(isStale(drawn.life!(1)!, T + 2 * HOUR + MIN), true, 'and nothing is known of it since');
   assert.equal(countedUsd(drawn, 0), 202, 'its part of the day\'s count goes with it');
   assert.ok(!(countedUsd(drawn, 2) > 0), 'no check has counted the other');
+});
+
+test('a block of the day under way lights what opened since its count, and no closed position, nor one of a day already counted', () => {
+  const p = parseLiveOrders(live({ positions: [position(1, T, 100), position(2, T, 100), position(3, T, 100, { until: T + MIN }), position(4, T, 100, { end: [T + MIN, T + MIN], endPrice: 101 }), position(5, T - DAY_MS, 100)] }))!.positions;
+  const drawn = liveDots(p, { at: T + HOUR, counting: DAY, checkedTo: () => T + HOUR, counted: new Map([[1, 202]]), lifeOf: q => liveLife(q, T + HOUR) })!, at = (id: number): number => p.findIndex(q => q.id === id);
+  assert.equal(blockUsd(drawn, at(1)), 202, 'counted: worth what the count says');
+  assert.equal(blockUsd(drawn, at(2)), drawn.usd[at(2)], 'opened since: worth what it is now, so a block pointed at lights it');
+  for (const id of [3, 4, 5]) assert.ok(Number.isNaN(blockUsd(drawn, at(id))), `${id}: not known to be open, closed, or of a day whose count is done`);
+  assert.deepEqual([...dotsFrom(drawn, drawn.usd[at(2)]!).newer!].filter(Boolean), [1], 'kept where the smallest size shown leaves others out');
 });
 
 test('a dot of a day that is not followed tells its size in dollars of the check, and an entry moved since the trades stopped is a step of the line', () => {

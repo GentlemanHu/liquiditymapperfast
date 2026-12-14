@@ -356,8 +356,9 @@ export class LiveOrders {
 /**
  * Live positions as dots: each at its own moment and price, as it went on since (`lifeOf`) and worth what that says (`lifeWorth`). One no longer followed here that no check has found (`counted`: the ones
  * found, and what they were worth then), though there was one since (`checkedTo`: the last of those that would have), is drawn as closed: how it went on is not known, and it is not known to be open.
+ * `counting`: the start of the day whose count is still moving; those opened from there on, open still and in no count yet, are told (`newer`).
  */
-export function liveDots(positions: readonly LivePosition[], o: { at: number; checkedTo: (p: LivePosition) => number; counted: ReadonlyMap<number, number>; lifeOf: (p: LivePosition) => Life }): PositionsDots | null {
+export function liveDots(positions: readonly LivePosition[], o: { at: number; counting?: number; checkedTo: (p: LivePosition) => number; counted: ReadonlyMap<number, number>; lifeOf: (p: LivePosition) => Life }): PositionsDots | null {
   const list = positions, n = list.length, at = o.at, lives = list.map(o.lifeOf);
   if (!n) return null;
   const of = (f: (p: LivePosition) => number): Float64Array => Float64Array.from(list, f);
@@ -365,6 +366,7 @@ export function liveDots(positions: readonly LivePosition[], o: { at: number; ch
     day: dayText(list[0]!.t), dayStart: Math.floor(list[0]!.t / DAY_MS) * DAY_MS, anchor: { asOf: at, createdAt: at, fetchedAt: at }, n, skipped: 0, banded: true, live: true,
     t: of(p => p.t), price: of(p => p.price), usd: Float64Array.from(lives, lifeWorth), side: Int8Array.from(list, p => p.long ? 1 : -1),
     group: Uint8Array.from(list, p => p.band < 0 ? DOT_GROUP.unlabelled : p.band < BANDS / 2 ? DOT_GROUP.profitable : DOT_GROUP.losing), band: Int8Array.from(list, p => p.band),
-    gone: Uint8Array.from(list, (p, i) => lives[i]!.end || (p.until && !(p.life !== null && p.life > 0) && !o.counted.has(p.id) && o.checkedTo(p) > p.until + 60_000) ? 1 : 0), dayUsd: of(p => o.counted.get(p.id) ?? NaN), life: i => { const p = list[i]; return p ? o.lifeOf(p) : null; },
+    gone: Uint8Array.from(list, (p, i) => lives[i]!.end || (p.until && !(p.life !== null && p.life > 0) && !o.counted.has(p.id) && o.checkedTo(p) > p.until + 60_000) ? 1 : 0), dayUsd: of(p => o.counted.get(p.id) ?? NaN),
+    newer: Uint8Array.from(list, (p, i) => p.t >= (o.counting ?? Infinity) && !p.until && !lives[i]!.end && !o.counted.has(p.id) ? 1 : 0), life: i => { const p = list[i]; return p ? o.lifeOf(p) : null; },
   };
 }

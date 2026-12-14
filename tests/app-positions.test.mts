@@ -1097,6 +1097,9 @@ test('the pane\'s table: a row a side, seen open, still open, held, and in dolla
     ], 'the no-group note goes before the snapshot note, and both before who leads by value');
     assert.ok(blockLines(bar).briefs.every(b => b.slice(0, 2).every(l => /^By (count|value): /.test(l.text))), 'never the two leads without their measures');
     assert.deepEqual(blockLines(null), { lines: [], briefs: [] });
+    const fresh = { ...bar, provisional: true, newer: { long: 12, short: 1_022, floor: 25_000 } };
+    assert.equal(said(blockLines(fresh).lines[3]!), 'Not counted yet, from $25K up: ▲ 12 · ▼ 1,022.');
+    assert.equal(blockLines(fresh).briefs.length, blockLines(bar).briefs.length + 1, 'it goes before the snapshot\'s line does');
     assert.deepEqual(blockCard(bar).slice(1, 3).map(said), ['By count: Longs 2.20× the shorts', 'By value: Longs 2.22× the shorts']);
     assert.deepEqual(blockCard(bar).slice(3, 5).map(l => [l.label, l.text, l.color]), [['▲ Longs', '242 of 1,173 still open', 'below'], ['▼ Shorts', '110 of 1,253 still open', 'above']]);
     setUnits('usd');

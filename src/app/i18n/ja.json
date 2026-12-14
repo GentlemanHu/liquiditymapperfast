@@ -3714,6 +3714,7 @@
  "Show +PnL positions": "+PnL ポジションを表示",
  "+PnL: traders in profit. −PnL: traders at a loss.": "+PnL：利益が出ているトレーダー。−PnL：損失が出ているトレーダー。",
  "Still open: at the latest snapshot, {time} UTC.": "未決済：最新のスナップショット時点（{time} UTC）。",
+ "Not counted yet, from {size} up: ▲ {longs} · ▼ {shorts}.": "まだ集計前（{size}以上）：▲ {longs} · ▼ {shorts}。",
  "Price now, {price}: above these entries": "現在の価格 {price}：これらのエントリーより上",
  "Price now, {price}: below these entries": "現在の価格 {price}：これらのエントリーより下",
  "By count:": "件数ベース:",

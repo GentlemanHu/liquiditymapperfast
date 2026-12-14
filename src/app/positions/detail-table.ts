@@ -16,7 +16,7 @@ import type { InfoLine } from '../infobox.ts';
 import type { Palette } from '../theme.ts';
 import { tableInk, type TableCell } from '../panes/pane-table.ts';
 import { SEEN_SETTLE_MS, USUAL_MIN_DAYS, seenFinal, type SizeRows, type Spread, type Usual } from './detail.ts';
-import { blockTime, countText, cutoffNote } from './inspector.ts';
+import { blockTime, countText, cutoffNote, newerNote } from './inspector.ts';
 import type { BlockBar } from './model.ts';
 
 type Ink = Pick<Palette, 'bid' | 'ask' | 'text' | 'muted' | 'panel'>;
@@ -76,7 +76,7 @@ export function sizesTable(s: SizeRows | null, p: Ink): { heads: string[]; rows:
 }
 /** What the Sizes view says under its rows where there is room: when still open was counted, and that closed positions have no size. */
 export function sizesLines(b: BlockBar | null): InfoLine[] {
-  return b ? [{ text: `${cutoffNote(b)} ${t('Positions closed by then have no size and are in no row.')}`, color: 'muted', wrap: true }] : [];
+  return b ? [{ text: [cutoffNote(b), newerNote(b), t('Positions closed by then have no size and are in no row.')].filter(Boolean).join(' '), color: 'muted', wrap: true }] : [];
 }
 
 /**

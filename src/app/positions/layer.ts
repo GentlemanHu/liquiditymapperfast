@@ -21,7 +21,7 @@
  */
 import type { Bounds } from '../view.ts';
 import type { Palette } from '../theme.ts';
-import { countedUsd, type PositionsDots } from './format.ts';
+import { blockUsd, type PositionsDots } from './format.ts';
 import { MERGE_ABOVE, placeDots, placePicked, type Placed, type PlotMap, type PositionsGroup } from './model.ts';
 import { Splat, depthOf, type DotLook, type Rect, type Rgb } from './splat.ts';
 import { GlDots } from './gl-dots.ts';
@@ -386,8 +386,8 @@ export class PositionsLayer {
     const lo = active.lo ?? 0, hi = active.hi ?? Infinity, counted = active.group === undefined || active.lo !== undefined || active.hi !== undefined;
     const { at, placed } = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: active.group ?? o.group, palette: o.palette, lit: true, from: active.from, to: active.to,
       ...(active.side !== undefined ? { side: active.side } : {}), ...(active.live ? { live: active.live } : {}),
-      // What the pane counted, by its value at its day's count: a position that had closed by then is none of a block's.
-      ...(counted ? { only: (d: PositionsDots, i: number) => { const usd = countedUsd(d, i); return usd >= lo && usd < hi; } } : {}) }, pic.plot, pic.ratio, pic.w, pic.h, null);
+      // What the pane counted, by its value at its day's count, and what opened since: a position that had closed by then is none of a block's.
+      ...(counted ? { only: (d: PositionsDots, i: number) => { const usd = blockUsd(d, i); return usd >= lo && usd < hi; } } : {}) }, pic.plot, pic.ratio, pic.w, pic.h, null);
     plate.lit = { canvas, key, at, placed };
     this.litRenders++;
     this.lastLitMs = now() - started;

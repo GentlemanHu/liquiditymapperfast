@@ -4023,6 +4023,7 @@
  "Show +PnL positions": "Показувати позиції +PnL",
  "+PnL: traders in profit. −PnL: traders at a loss.": "+PnL: трейдери в прибутку. −PnL: трейдери в збитку.",
  "Still open: at the latest snapshot, {time} UTC.": "Ще відкриті: на останньому знімку, {time} UTC.",
+ "Not counted yet, from {size} up: ▲ {longs} · ▼ {shorts}.": "Ще не враховані, від {size}: ▲ {longs} · ▼ {shorts}.",
  "Price now, {price}: above these entries": "Ціна зараз, {price}: вище цих входів",
  "Price now, {price}: below these entries": "Ціна зараз, {price}: нижче цих входів",
  "By count:": "За кількістю:",

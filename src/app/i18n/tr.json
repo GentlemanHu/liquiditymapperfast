@@ -3894,6 +3894,7 @@
  "Show +PnL positions": "+PnL pozisyonlarını göster",
  "+PnL: traders in profit. −PnL: traders at a loss.": "+PnL: kârda olan trader'lar. −PnL: zararda olan trader'lar.",
  "Still open: at the latest snapshot, {time} UTC.": "Hâlâ açık: son anlık görüntüde, {time} UTC.",
+ "Not counted yet, from {size} up: ▲ {longs} · ▼ {shorts}.": "Henüz sayılmadı, {size} ve üzeri: ▲ {longs} · ▼ {shorts}.",
  "Price now, {price}: above these entries": "Şu anki fiyat, {price}: bu girişlerin üstünde",
  "Price now, {price}: below these entries": "Şu anki fiyat, {price}: bu girişlerin altında",
  "By count:": "Adet olarak:",

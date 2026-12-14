@@ -3714,6 +3714,7 @@
  "Show +PnL positions": "+PnL 포지션 표시",
  "+PnL: traders in profit. −PnL: traders at a loss.": "+PnL: 수익 중인 트레이더. −PnL: 손실 중인 트레이더.",
  "Still open: at the latest snapshot, {time} UTC.": "열려 있음: 최신 스냅샷 기준, {time} UTC.",
+ "Not counted yet, from {size} up: ▲ {longs} · ▼ {shorts}.": "아직 집계되지 않음({size} 이상): ▲ {longs} · ▼ {shorts}.",
  "Price now, {price}: above these entries": "현재 가격 {price}: 이 진입가들보다 위",
  "Price now, {price}: below these entries": "현재 가격 {price}: 이 진입가들보다 아래",
  "By count:": "개수 기준:",

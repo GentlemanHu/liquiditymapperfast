@@ -4018,6 +4018,7 @@
  "Show +PnL positions": "Показывать позиции +PnL",
  "+PnL: traders in profit. −PnL: traders at a loss.": "+PnL: трейдеры в прибыли. −PnL: трейдеры в убытке.",
  "Still open: at the latest snapshot, {time} UTC.": "Ещё открыты: на последнем снимке, {time} UTC.",
+ "Not counted yet, from {size} up: ▲ {longs} · ▼ {shorts}.": "Ещё не учтены, от {size}: ▲ {longs} · ▼ {shorts}.",
  "Price now, {price}: above these entries": "Цена сейчас, {price}: выше этих входов",
  "Price now, {price}: below these entries": "Цена сейчас, {price}: ниже этих входов",
  "By count:": "По числу:",

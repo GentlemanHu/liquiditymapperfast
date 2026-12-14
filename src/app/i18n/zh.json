@@ -3714,6 +3714,7 @@
  "Show +PnL positions": "显示 +PnL 仓位",
  "+PnL: traders in profit. −PnL: traders at a loss.": "+PnL：盈利的交易者。−PnL：亏损的交易者。",
  "Still open: at the latest snapshot, {time} UTC.": "仍未平仓：截至最新快照，{time} UTC。",
+ "Not counted yet, from {size} up: ▲ {longs} · ▼ {shorts}.": "尚未计入（{size} 及以上）：▲ {longs} · ▼ {shorts}。",
  "Price now, {price}: above these entries": "当前价格 {price}：高于这些开仓价",
  "Price now, {price}: below these entries": "当前价格 {price}：低于这些开仓价",
  "By count:": "按笔数:",

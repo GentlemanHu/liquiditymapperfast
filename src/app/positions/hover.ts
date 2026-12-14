@@ -8,7 +8,7 @@ import type { InfoLine } from '../infobox.ts';
 import { t } from '../i18n.ts';
 import type { Palette } from '../theme.ts';
 import { amount, inCoins } from '../units.ts';
-import { DOT_GROUP, countedUsd, placeOf, type PositionsDots } from './format.ts';
+import { DOT_GROUP, blockUsd, placeOf, type PositionsDots } from './format.ts';
 import { groupLabel } from './group-words.ts';
 import { RUN_MS, RUN_WAIT_MS } from './life-path.ts';
 import { BAND_GROUPS, R_MAX, dotRadius, dotShown, lowerBound, type PlotMap, type PositionsGroup } from './model.ts';
@@ -37,7 +37,7 @@ export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: Positio
     if (!d.n || d.t[0]! > to || d.t[d.n - 1]! < from) continue;
     for (let i = lowerBound(d.t, d.n, from); i < d.n && d.t[i]! <= to; i++) {
       if (!dotShown(d, i, group) || (span?.side !== undefined && d.side[i]! > 0 !== span.side > 0)) continue;
-      if (span?.counted) { const usd = countedUsd(d, i); if (!(usd >= lo && usd < hi)) continue; }
+      if (span?.counted) { const usd = blockUsd(d, i); if (!(usd >= lo && usd < hi)) continue; }
       const dx = (d.t[i]! - m.t0) / spanT * m.pw - x, dy = (1 - (placeOf(d, i) - m.p0) / spanP) * m.ph - y;
       if (dy > reach || dy < -reach) continue;
       const r = dotRadius(d.usd[i]!), dist = dx * dx + dy * dy;

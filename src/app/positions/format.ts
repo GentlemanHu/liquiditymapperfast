@@ -59,13 +59,13 @@ export interface PositionsIndex { days: string[]; today: string | null; lives: s
  * average entry (the one it was first seen at); `gone`, 1 for a position that has closed since; `dayUsd`, what it was worth at its day's own count
  * (NaN: not open then), which the pane's counts speak of; `life`, how it went on; `live`, read from the trades themselves: its times are theirs, not a check's;
  * `lifeId`, its row's number in the file of the positions followed (0: none), by which one read from the trades is told to be the same (`seenTwice`); `checked`, the last
- * check that followed them.
+ * check that followed them; `newer`, 1 for one read from the trades that is open still and that no count of its day, the one under way, has in it yet.
  */
 export interface PositionsDots {
   day: string; dayStart: number; anchor: Anchor; n: number;
   t: Float64Array; price: Float64Array; usd: Float64Array; side: Int8Array; group: Uint8Array; band: Int8Array; banded: boolean;
   skipped: number;
-  place?: Float32Array; gone?: Uint8Array; dayUsd?: Float64Array; life?: (i: number) => Life | null; lifeId?: Float64Array; checked?: number; live?: true;
+  place?: Float32Array; gone?: Uint8Array; dayUsd?: Float64Array; life?: (i: number) => Life | null; lifeId?: Float64Array; checked?: number; live?: true; newer?: Uint8Array;
 }
 /** The first index of `arr` (its first `n` values, ascending) at or after `value`. */
 export function lowerTime(arr: Float64Array, n: number, value: number): number {
@@ -77,6 +77,11 @@ export function lowerTime(arr: Float64Array, n: number, value: number): number {
 export const placeOf = (d: Pick<PositionsDots, 'price' | 'place'>, i: number): number => d.place ? d.place[i]! : d.price[i]!;
 /** What the pane's counts say dot `i` was worth: at its day's count; NaN for one not open then. */
 export const countedUsd = (d: Pick<PositionsDots, 'usd' | 'dayUsd'>, i: number): number => d.dayUsd ? d.dayUsd[i]! : d.usd[i]!;
+/**
+ * What dot `i` is worth to a block pointed at, which lights what it is of (NaN: nothing of it): what its count says, or now for one opened since. Left dark, the newest
+ * trades would look missing (Karl, 2026-12-14).
+ */
+export const blockUsd = (d: Pick<PositionsDots, 'usd' | 'dayUsd' | 'newer'>, i: number): number => d.newer?.[i] ? d.usd[i]! : countedUsd(d, i);
 
 /** A step of a position's average entry: adding moved it to `entry` at `t`, and made the position `coins`. */
 export interface LifeStep { t: number; entry: number; coins: number }
