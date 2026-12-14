@@ -164,10 +164,12 @@ export function besideRing(at: { x: number; y: number; r: number; over: boolean 
   const places: [number, number][] = [[beside, own(14)], [beside, own(34)], [beside, other(14)], [beside, other(34)], [left, at.y - h / 2], [back, own(14)], [back, other(14)], [past, at.y - h / 2], [past, at.y - at.r]];
   // What is pointed at, as the eight sides about it.
   const ring = Array.from({ length: 9 }, (_, i) => [at.x + at.r * Math.cos(i * Math.PI / 4), at.y + at.r * Math.sin(i * Math.PI / 4)] as const);
+  // A line with steps has words by them, which stand a little further off it than its own marks.
+  const roomy = line.length > 3 ? 23 : 18;
   let best = { x: beside, y: own(14) }, least = Infinity;
   for (const [px, py] of places) {
     const x = Math.max(bounds.x0 + 2, Math.min(px, bounds.x1 - w - 2)), y = Math.max(bounds.y0 + 2, Math.min(py, bounds.y1 - h - 2));
-    const worse = covered(line, x, y, w, h, 18) + 100 * covered(ring, x, y, w, h, 0) + (x < legend.right && y < legend.bottom ? 300 : 0);
+    const worse = covered(line, x, y, w, h, roomy) + 100 * covered(ring, x, y, w, h, 0) + (x < legend.right && y < legend.bottom ? 300 : 0);
     if (worse < least - 0.5) { least = worse; best = { x, y }; }
   }
   return best;

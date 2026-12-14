@@ -168,8 +168,8 @@ export class LivesSource {
     h.busy = false;
     if (!file || file.day !== day) { h.retryAt = at + (answer?.status === 404 ? MISSING_WAIT_MS : FAILED_WAIT_MS); return; }
     h.readAt = at;
-    // The same file again. Today's: the next check has not come, asked for at its next turn. A day's whose new one the edge has not got yet: later; what is held stays.
-    if (h.file && file.asOf === h.file.asOf && sealed === h.sealed) { if (sealed) h.retryAt = at + MISSING_WAIT_MS; return; }
+    // The same file again (or an older one, from another edge). Today's: the next check has not come, asked for at its next turn. A day's whose new one the edge has not got yet: later; what is held stays.
+    if (h.file && (file.asOf < h.file.asOf || (file.asOf === h.file.asOf && sealed === h.sealed))) { if (sealed) h.retryAt = at + MISSING_WAIT_MS; return; }
     h.file = file; h.sealed = sealed;
     const old = [...this.#days.entries()].filter(([, x]) => !x.busy).sort((a, b) => a[1].used - b[1].used);
     for (const [name] of old) { if (this.#days.size <= LIVES_DAYS + 1) break; if (name !== day && this.#days.delete(name)) this.#asked.delete(name); }

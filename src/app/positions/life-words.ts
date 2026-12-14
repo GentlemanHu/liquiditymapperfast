@@ -95,7 +95,7 @@ const whenLabel = (o: LiveOrder): string => o.did === 'opened' ? t('Opened') : o
  */
 export function orderLines(o: LiveOrder, at: { now: number; unchecked: boolean; circle: boolean; venue: string }): InfoLine[] {
   const buy = o.side > 0, ms = at.now - o.t, when = ms < HOUR ? agoText(ms) : `${clock(o.t, true).slice(0, -5)}${clockSeconds(o.t)}`;
-  const lines: InfoLine[] = [{ text: `${buy ? '▲' : '▼'} ${didText(o)} · ${amount(inCoins() ? o.usd / o.price : o.usd)}`, bold: true, color: buy ? 'buy' : 'sell', mark: at.venue }];
+  const lines: InfoLine[] = [{ text: `${buy ? '▲' : '▼'} ${didText(o)} · ${amount(inCoins() ? o.usd / o.price : o.usd)}`, bold: true, color: buy ? 'below' : 'above', mark: at.venue }];
   const trader = BAND_GROUPS[o.band];
   if (trader) lines.push({ label: t('Trader'), text: groupLabel(trader), bold: true });
   lines.push({ label: whenLabel(o), text: t('{when} · at {price}', { when, price: priceText(o.price, 1) }) });

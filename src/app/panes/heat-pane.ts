@@ -561,7 +561,7 @@ export class HeatPane {
   /** The dot under the pointer: its box, ahead of the heatmap's, and what it draws on the pointer's layer (positions/hover.ts). */
   positionsHover: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { lines: InfoLine[]; edge: string; x: number; y: number; r: number; line: readonly (readonly [number, number])[]; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null) | null = null;
   /** The dot under the pointer, its radius and whether it is one lit, or null: a trade's bubble gives way to a dot no larger than it, and to one lit. */
-  positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { r: number; lit: boolean; gone: boolean; opened?: number } | null) | null = null;
+  positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { r: number; lit: boolean; gone: boolean } | null) | null = null;
   /** Whether the dots are drawn now (`Positions.drawn`, set with them): the candles are then hollow, as under the trade dust (Karl, 2026-12-10). */
   positionsDrawn: (() => boolean) | null = null;
   /** What is known of the trade whose bubble is under the pointer: its box and the line of the position it opened or closed; 'soon': its label is on its way; a number: so many traders in one transaction; null: nothing (`Positions.bubble`). */
@@ -1032,6 +1032,8 @@ export class HeatPane {
   #absorptionKey = ''; #absorptionThresholds: Map<string, number | null> = new Map();
   /** Bubbles drawn in the last frame, for hover. */
   #bubbles: { x: number; y: number; r: number; print: Print }[] = [];
+  /** The trades' bubbles as last drawn, in the plot's px. */
+  get bubblesDrawn(): readonly { x: number; y: number; r: number }[] { return this.#bubbles; }
   /** The liquidations drawn this frame (half-diagonal `r`), for the pointer. */
   #diamonds: { x: number; y: number; r: number; liq: Liquidation }[] = [];
   /** The raster drawn: in coins where `coins` says so (app/units.ts), with a dollar in its units (`floor`, heatmap/coins.ts `rasterFloor`). */
@@ -6125,7 +6127,7 @@ export class HeatPane {
       // Beside a mouse pointer the box stands clear of the bubble; above a finger, so the hand does not cover it; of one whose position's line runs on from it, clear of that too.
       const bounds = { x0: 0, y0: told !== null ? this.#toolsClear() : 0, x1: pw, y1: ph };
       const at = known?.line ? besideRing({ x: v.xOf(print.t, pw), y: v.yOf(print.price, ph), r: hit.r + 6, over: touch || known.over === true }, measureInfoBox(ctx, lines), bounds, known.line, this.#legendBox) : null;
-      paintInfoBox(ctx, lines, x, touch ? y - hit.r - 8 : y, bounds, p, { edge: buy ? p.candleUp : p.candleDown, gap: hit.r + 10, placement: touch ? 'up' : 'center', ...(at ? { at } : {}) });
+      paintInfoBox(ctx, lines, x, touch ? y - hit.r - 8 : y, bounds, p, { edge: known ? (buy ? p.bid : p.ask) : buy ? p.candleUp : p.candleDown, gap: hit.r + 10, placement: touch ? 'up' : 'center', ...(at ? { at } : {}) });
     } else if (dotted) { // a position's dot: its own box and line
       dotted.paint(ctx);
       // Over or under the dot (over first for a finger), clear of its line and of the map's buttons.
@@ -6429,13 +6431,12 @@ export class HeatPane {
 
   /**
    * Whether a position's dot answers the pointer ahead of a trade's bubble there: bubbles are drawn over the dots and let them show through, so a smaller one shows in it. One
-   * lit always does; one closed since never, nor any behind a trade with a label of its own. The circle of the position that this very trade opened stands on its spot: the bubble
-   * answers for both.
+   * lit while the bubbles are faded always does; one closed since never, nor any behind a trade with a label of its own (the one that opened a position stands on its circle's spot,
+   * and answers for both).
    */
   #dotOver(bubble: { r: number; print: Print }, x: number, y: number, pw: number, ph: number, touch: boolean): boolean {
     const dot = this.positionsDot?.(x, y, pw, ph, touch) ?? null;
-    if (dot === null || dot.opened === bubble.print.t) return false;
-    return (dot.lit && this.#back < 1) || (dot.r <= bubble.r && !dot.gone && !this.bubbleKnown?.(bubble.print));
+    return dot !== null && ((dot.lit && this.#back < 1) || (dot.r <= bubble.r && !dot.gone && !this.bubbleKnown?.(bubble.print)));
   }
 
   /** Whether a position's circle lit is under the pointer: it answers before whatever was drawn over it, faded. One dimmed with the rest does not. */

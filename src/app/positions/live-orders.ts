@@ -73,15 +73,17 @@ export function parseLiveOrders(body: unknown): LiveFile | null {
   return { at: body.at, since: body.since, floor: body.floor, day: dayStartOf(body.day) === null ? null : body.day as string, holes, orders, positions };
 }
 
+/** A trade as the map has it. */
+interface Traded { t: number; side: 'buy' | 'sell'; usd: number; price: number }
 /** How far apart what a trade is worth and its price may be told here and there: both add up the same fills. */
 const SAME_USD = 1e-3, SAME_PRICE = 2e-4;
 /** Two orders that would be told in the same words and lead to the same position. */
 const alike = (a: LiveOrder, b: LiveOrder): boolean => a.did === b.did && a.long === b.long && a.band === b.band && a.position === b.position && a.traders === b.traders;
 /**
  * Of `orders` at one moment and side, the one worth `usd` at `price`, or null: none is, or two are that did not do the same (a block gives all its
- * trades one time, so two traders' equal orders cannot be told apart: neither bubble then says the other's).
+ * trades one time, so two traders' equal orders cannot be told apart: neither bubble then says the other's): `'unsure'`.
  */
-export function nearestWorth(orders: readonly LiveOrder[] | undefined, usd: number, price: number): LiveOrder | null {
+export function nearestWorth(orders: readonly LiveOrder[] | undefined, usd: number, price: number): LiveOrder | 'unsure' | null {
   const off = (o: LiveOrder): number => Math.abs(o.usd - usd) / (SAME_USD * usd + 1) + Math.abs(o.price - price) / (SAME_PRICE * price);
   let best: LiveOrder | null = null, least = Infinity, unsure = false;
   for (const o of orders ?? []) {
@@ -90,7 +92,7 @@ export function nearestWorth(orders: readonly LiveOrder[] | undefined, usd: numb
     if (best && Math.abs(apart - least) < 0.02) { if (!alike(o, best)) unsure = true; if (apart < least) { best = o; least = apart; } }
     else if (apart < least) { best = o; least = apart; unsure = false; }
   }
-  return unsure ? null : best;
+  return unsure ? 'unsure' : best;
 }
 
 /** A live position as followed, known to the moment `at`; one no longer followed here, to the moment it was. */
@@ -98,7 +100,16 @@ export function liveLife(p: LivePosition, at: number): Life {
   return { t: p.t, first: p.price, entry: p.entry, side: p.long ? 1 : -1, coins0: p.coins0, coins: p.coins, most: p.most, steps: p.steps, end: p.end, exact: true, asOf: p.until || at, ...(p.until && !p.end ? { stopped: true as const } : {}) };
 }
 /** What its circle shows it to be worth: what it holds at its average entry, or once closed the most it held. */
-export const liveWorth = (p: LivePosition): number => p.end ? p.most * p.price : p.coins * p.entry;
+export const liveWorth = (p: LivePosition): number => (p.end ? p.most : p.coins) * p.entry;
+/**
+ * A position read from the trades up to a moment, and from the checks (`life`) since: where and when it opened, and its steps until then, as the trades told them,
+ * how it went on as the checks do.
+ */
+export function carriedOn(p: LivePosition, life: Life): Life {
+  const known = p.until || p.at, own = p.steps.filter(s => s.t <= known), entry = own.length ? own[own.length - 1]!.entry : p.price;
+  const found = life.t > known && Math.abs(life.first / entry - 1) > NEAR_ENTRY ? [{ t: life.t, entry: life.first, coins: life.coins0 }] : [];
+  return { ...life, t: p.t, first: p.price, coins0: p.coins0, most: Math.max(p.most, life.most), steps: [...own, ...found, ...life.steps.filter(s => s.t > known)] };
+}
 
 /** A check finds a position up to this long after it opened, and its moment may be told a little before ours (it names one moment for all it read in some minutes). */
 export const FOUND_WITHIN_MS = 75 * 60_000;
@@ -136,16 +147,16 @@ function lifeIndex(d: PositionsDots): Map<number, number> {
 }
 /**
  * The dots of `checks` (the sets the checks found) that are one of `positions`, by set. `gives`: the dots that give way to the position; `takes`: the
- * positions that give way to their dot, no longer followed here.
+ * positions that give way to their dot, since the checks know of a later moment: no longer followed here, or the trades' own files stopped. One that closed under the trades' eyes never does.
  *
  * The service says which is which (`LivePosition.life`, the dot's `lifeId`): the check that first saw a position names its wallet's. Where a service does not say it (null), a position is paired
  * with a dot of its side, average entry, group and size alone, the surest first, each at most once: a block's many small positions share an entry, so without the size a
  * pair is a guess, and a stranger's circle would go for it.
  */
-export function seenTwice(positions: readonly LivePosition[], checks: readonly PositionsDots[]): { gives: Map<PositionsDots, Map<number, number>>; takes: Map<number, { dots: PositionsDots; i: number }> } {
+export function seenTwice(positions: readonly LivePosition[], checks: readonly PositionsDots[], knownTo: (p: LivePosition) => number = p => p.at): { gives: Map<PositionsDots, Map<number, number>>; takes: Map<number, { dots: PositionsDots; i: number }> } {
   const gives = new Map<PositionsDots, Map<number, number>>(), takes = new Map<number, { dots: PositionsDots; i: number }>(), pairs: { p: LivePosition; d: PositionsDots; i: number; off: number }[] = [];
   const pair = (p: LivePosition, d: PositionsDots, i: number): void => {
-    if (p.until && !p.end) { takes.set(p.id, { dots: d, i }); return; }
+    if (!p.end && (p.until > 0 || (d.life?.(i)?.asOf ?? d.anchor.asOf) > knownTo(p))) { takes.set(p.id, { dots: d, i }); return; }
     const give = gives.get(d) ?? new Map<number, number>();
     gives.set(d, give.set(i, p.id));
   };
@@ -183,7 +194,9 @@ export function seenTwice(positions: readonly LivePosition[], checks: readonly P
 /** How often the last half hour is read again, and a day's file (written every few minutes); how long the last half hour reaches. */
 export const LIVE_EVERY_MS = 10_000;
 const DAY_EVERY_MS = 4 * 60_000, TAIL_MS = 30 * 60_000;
-/** The days' files held at most. */
+/** A file this much later than the one before finds what that one told of no longer taken as of now (life-words.ts `EXACT_STALE_MS`). */
+const WOKE_MS = 9 * 60_000;
+/** How far back the days' files are asked for: that many days back from now touch one more. */
 const DAYS_HELD = 10;
 /** An order this old without its label will not get one any more. */
 export const LABEL_WITHIN_MS = 45_000;
@@ -225,15 +238,16 @@ export class LiveOrders {
 
   #of(file: LiveFile): Told { let told = this.#told.get(file); if (!told) this.#told.set(file, told = toldBy(file)); return told; }
   /** The order a trade of Hyperliquid's is, or null. The newest file that reaches its moment holds all of that moment's. */
-  labelOf(print: { t: number; side: 'buy' | 'sell'; usd: number; price: number }): LiveOrder | null {
+  labelOf(print: Traded): LiveOrder | null { const order = this.#orderOf(print); return order === 'unsure' ? null : order; }
+  #orderOf(print: Traded): LiveOrder | 'unsure' | null {
     if (this.#wide) return null;
     const key = `${print.t}|${print.side === 'buy' ? 1 : -1}`;
     for (const file of this.#files) { const at = this.#of(file).orders.get(key); if (at) return nearestWorth(at, print.usd, print.price); }
     return null;
   }
-  /** Whether a trade's label is on its way: told apart now, large enough, only just made, and not in a hole in the trades. */
-  waits(print: { t: number; usd: number }, now = this.reads.now()): boolean {
-    return !this.#wide && this.live(now) && print.usd >= this.floor && now - print.t < LABEL_WITHIN_MS && !this.#tail!.holes.some(([from, to]) => print.t >= from && print.t <= to);
+  /** Whether a trade's label is on its way: told apart now, large enough, only just made, not in a hole in the trades, and not told already (as one of two that cannot be told apart, too). */
+  waits(print: Traded, now = this.reads.now()): boolean {
+    return !this.#wide && this.live(now) && print.usd >= this.floor && now - print.t < LABEL_WITHIN_MS && !this.#tail!.holes.some(([from, to]) => print.t >= from && print.t <= to) && this.#orderOf(print) === null;
   }
   get positions(): readonly LivePosition[] {
     if (this.#wide) return [];
@@ -252,10 +266,10 @@ export class LiveOrders {
   knownTo(p: LivePosition): number { const now = this.positionOf(p.id) ?? p, tail = this.#tail?.at ?? 0; return now.at >= tail - TAIL_MS ? Math.max(now.at, tail) : now.at; }
   lifeOf(p: LivePosition): Life { return liveLife(this.positionOf(p.id) ?? p, this.knownTo(p)); }
 
-  /** A file came in place of `was`: the positions are drawn again only where it says otherwise. */
+  /** A file came in place of `was`: the positions are drawn again only where it says otherwise, or where so much later that what was known of them had gone stale. */
   #changed(file: LiveFile, was: LiveFile | null): void {
     this.#files = [...[...this.#days.values()].map(d => d.file).filter(f => f !== null), ...(this.#tail ? [this.#tail] : [])].sort((a, b) => b.at - a.at);
-    const moved = !was || this.#of(file).said !== this.#of(was).said, orders = !was || file.orders.length !== was.orders.length || file.orders[0]?.t !== was.orders[0]?.t || file.orders[file.orders.length - 1]?.t !== was.orders[was.orders.length - 1]?.t;
+    const moved = !was || file.at - was.at > WOKE_MS || this.#of(file).said !== this.#of(was).said, orders = !was || file.orders.length !== was.orders.length || file.orders[0]?.t !== was.orders[0]?.t || file.orders[file.orders.length - 1]?.t !== was.orders[was.orders.length - 1]?.t;
     if (moved) { this.#positions = null; this.#version++; }
     if (moved || orders) for (const listener of this.#listeners) listener();
   }
@@ -288,7 +302,7 @@ export class LiveOrders {
     this.#tailBusy = false;
     if (!file) { this.#tailNext = now + (answer?.status === 404 ? MISSING_WAIT_MS : was ? LIVE_EVERY_MS : FAILED_WAIT_MS); return; }
     this.#tailNext = now + LIVE_EVERY_MS;
-    if (file.at === was?.at) return;
+    if (was && file.at <= was.at) return; // the same again, or an older one from another edge
     // The first one read can be an old one, of a service that stopped.
     if (was || now - file.at < 60_000) this.#movedAt = now;
     this.#tail = file;
@@ -302,10 +316,10 @@ export class LiveOrders {
     h.busy = false;
     // A past day's positions go on being followed: its file is written again as they change.
     h.nextAt = now + (file ? DAY_EVERY_MS : answer?.status === 404 ? (now < start + DAY_MS ? DAY_EVERY_MS : MISSING_WAIT_MS) : FAILED_WAIT_MS);
-    if (!file || file.at === was?.at) return;
+    if (!file || (was && file.at <= was.at)) return;
     h.file = file;
     const old = [...this.#days.entries()].filter(([, x]) => !x.busy).sort((a, b) => a[1].used - b[1].used);
-    for (const [name] of old) { if (this.#days.size <= DAYS_HELD) break; if (name !== day && this.#days.delete(name)) this.#positions = null; }
+    for (const [name] of old) { if (this.#days.size <= DAYS_HELD + 1) break; if (name !== day && this.#days.delete(name)) this.#positions = null; }
     this.#changed(file, was);
   }
 }

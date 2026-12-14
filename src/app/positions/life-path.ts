@@ -25,15 +25,20 @@ export function lifePath(life: Life, end: LifeEnd): LifePath {
 }
 
 type Point = readonly [number, number];
-/** A line in px cut at the plot's right edge: whether the rest lies beyond it, and how many of its points stand before. */
-export function clipPath(px: readonly Point[], right: number): { px: Point[]; cut: boolean } {
+/**
+ * A line in px, its points from left to right, cut at the plot's `left` and `right` edges: `cut`, whether the rest lies beyond the right one; `from`, how many of its points
+ * were left out before the first that stays, which stands at the left edge, on its own level, where it lies before that (the line runs level from point to point, or straight up and down).
+ */
+export function clipPath(px: readonly Point[], left: number, right: number): { px: Point[]; cut: boolean; from: number } {
   const out: Point[] = [];
-  for (const [x, y] of px) {
+  let from = 0;
+  while (from + 1 < px.length && px[from + 1]![0] < left) from++;
+  for (const [x, y] of px.slice(from)) {
     const last = out[out.length - 1];
-    if (x > right) { if (last && last[0] < right) out.push([right, last[1]]); return { px: out, cut: true }; }
-    out.push([x, y]);
+    if (x > right) { if (last && last[0] < right) out.push([right, last[1]]); return { px: out, cut: true, from }; }
+    out.push([Math.max(x, left), y]);
   }
-  return { px: out, cut: false };
+  return { px: out, cut: false, from };
 }
 /** The first `k` (0 to 1) of a line by its length; `reached`: how many of its points that holds. */
 export function traceOf(px: readonly Point[], k: number): { px: Point[]; reached: number } {
@@ -64,27 +69,31 @@ export function lifeRun(path: LifePath, at: Ringed, xOf: (t: number) => number, 
   const px = path.points.map(p => [xOf(p.t), yOf(p.p)] as const);
   // Opened at the plot's right edge, or past it with its circle still reaching in: nothing of the line is in view, and the arrow beside the circle says it goes on.
   if (px[0]![0] > pw - 9) return { px: [[Math.min(at.x, pw - 9), at.y]], adds: [], cut: path.points.length > 1, end: path.end, ms: runMsOf(0) };
-  const { px: shown, cut } = clipPath(px, pw - 9);
-  // From the rim: the first stretch runs level, so the rim is crossed at its right, unless it is shorter than that.
-  if (shown[1]) shown[0] = [Math.min(at.x + at.r + 2, Math.max(at.x, shown[1][0])), at.y];
+  const { px: shown, cut, from } = clipPath(px, 0, pw - 9), entered = px[from]![0] < 0;
+  // From the rim: the first stretch runs level, so the rim is crossed at its right, unless it is shorter than that. One opened before the view runs from the view's edge.
+  if (shown[1] && !entered) shown[0] = [Math.min(at.x + at.r + 2, Math.max(at.x, shown[1][0])), shown[0]![1]];
   const length = shown.reduce((sum, p, i) => i ? sum + Math.hypot(p[0] - shown[i - 1]![0], p[1] - shown[i - 1]![1]) : 0, 0);
-  return { px: shown, adds: path.adds.filter(i => i < shown.length), cut, end: path.end, ms: runMsOf(length) };
+  return { px: shown, adds: path.adds.map(i => i - from).filter(i => i >= (entered ? 1 : 0) && i < shown.length), cut, end: path.end, ms: runMsOf(length) };
 }
 
 const WORD_H = 12;
+/** Something round on the plot. */
+export interface Round { x: number; y: number; r: number }
 /**
  * Where the word by each add of a line stands (its middle), for those that have room for one `w` wide: over the dot or under it, in the middle or to either side,
- * the first of these that clears the line, the circle `at`, the plot's edges and the words before it. An add with no room keeps its dot alone.
+ * the first of these that clears the line, the circle `at`, the trades' bubbles drawn (`bubbles`; past the one the add itself is), the plot's edges and the words before it. An
+ * add with no room keeps its dot alone.
  */
-export function addWords(px: readonly Point[], adds: readonly number[], at: { x: number; y: number; r: number }, w: number, pw: number, ph: number): { x: number; y: number }[] {
+export function addWords(px: readonly Point[], adds: readonly number[], at: Round, w: number, pw: number, ph: number, bubbles: readonly Round[] = []): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = [];
   for (const i of adds) {
-    const [x, y] = px[i]!, up = y <= (px[i - 1]?.[1] ?? y) ? -1 : 1, side = w / 2 + 7;
-    for (const [dx, dy] of [[0, 13 * up], [-side + 4, 13 * up], [side, -11 * up], [side - 4, 13 * up], [-side, -11 * up]] as const) {
+    const [x, y] = px[i]!, up = y <= (px[i - 1]?.[1] ?? y) ? -1 : 1, own = bubbles.reduce((r, b) => Math.hypot(b.x - x, b.y - y) <= b.r ? Math.max(r, b.r) : r, 0);
+    const off = Math.max(13, own && own + WORD_H / 2 + 4), side = Math.max(w / 2 + 9, own && own + w / 2 + 6), level = own ? 0 : -11 * up;
+    for (const [dx, dy] of [[0, off * up], [-w / 2 - 3, off * up], [side, level], [w / 2 + 3, off * up], [-side, level], [0, -off * up]] as const) {
       const wx = x + dx, wy = y + dy, x0 = wx - w / 2 - 2, y0 = wy - WORD_H / 2;
       if (x0 < 2 || x0 + w + 4 > pw - 2 || y0 < 2 || y0 + WORD_H > ph - 2) continue;
-      const near = Math.hypot(Math.max(x0, Math.min(at.x, x0 + w + 4)) - at.x, Math.max(y0, Math.min(at.y, y0 + WORD_H)) - at.y);
-      if (near < at.r + 5 || covered(px, x0, y0, w + 4, WORD_H, 1) > 0 || out.some(o => Math.abs(o.x - wx) < w + 8 && Math.abs(o.y - wy) < WORD_H + 2)) continue;
+      const near = (b: Round): number => Math.hypot(Math.max(x0, Math.min(b.x, x0 + w + 4)) - b.x, Math.max(y0, Math.min(b.y, y0 + WORD_H)) - b.y);
+      if (near(at) < at.r + 5 || bubbles.some(b => near(b) < b.r) || covered(px, x0, y0, w + 4, WORD_H, 1) > 0 || out.some(o => Math.abs(o.x - wx) < w + 8 && Math.abs(o.y - wy) < WORD_H + 2)) continue;
       out.push({ x: wx, y: wy });
       break;
     }
@@ -92,8 +101,8 @@ export function addWords(px: readonly Point[], adds: readonly number[], at: { x:
   return out;
 }
 
-/** The circle ringed, and its line as far as `k` (0 to 1): the adds' dots and the mark at its end as the line reaches them. `added`: the word by an add. */
-export function paintLifeRun(ctx: CanvasRenderingContext2D, at: Ringed, run: LifeRun, k: number, pw: number, ph: number, p: Palette, added: string): void {
+/** The circle ringed, and its line as far as `k` (0 to 1): the adds' dots and the mark at its end as the line reaches them. `added`: the word by an add, clear of the trades' `bubbles`. */
+export function paintLifeRun(ctx: CanvasRenderingContext2D, at: Ringed, run: LifeRun, k: number, pw: number, ph: number, p: Palette, added: string, bubbles: readonly Round[] = []): void {
   const { px, reached } = traceOf(run.px, k), ink = at.ink, done = k >= 1, last = run.px[run.px.length - 1];
   const stroke = (trace: () => void, width: number): void => {
     ctx.strokeStyle = p.bg; ctx.lineWidth = width + 3; ctx.globalAlpha = 0.85; trace();
@@ -102,16 +111,17 @@ export function paintLifeRun(ctx: CanvasRenderingContext2D, at: Ringed, run: Lif
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([]);
-  stroke(() => {
-    ctx.beginPath(); ctx.arc(at.x, at.y, at.r + 2, 0, Math.PI * 2);
-    if (k > 0) px.forEach(([x, y], i) => { if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-    ctx.stroke();
-  }, 2);
+  // The line never runs over its own circle, whichever way it leaves it.
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.arc(at.x, at.y, at.r + 2, 0, Math.PI * 2); ctx.clip('evenodd');
+  if (k > 0 && px.length > 1) stroke(() => { ctx.beginPath(); px.forEach(([x, y], i) => { if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); ctx.stroke(); }, 2);
+  ctx.restore();
+  stroke(() => { ctx.beginPath(); ctx.arc(at.x, at.y, at.r + 2, 0, Math.PI * 2); ctx.stroke(); }, 2);
   // Each add: a dot on its step, and the word by it wherever there is room for it.
   const dots = run.adds.filter(i => i < reached && Math.hypot(run.px[i]![0] - at.x, run.px[i]![1] - at.y) >= at.r + 6); // one moments after it opened is inside the circle itself
-  for (const i of dots) { ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(run.px[i]![0], run.px[i]![1], 3.5, 0, Math.PI * 2); ctx.fill(); }
+  for (const i of dots) { ctx.beginPath(); ctx.arc(run.px[i]![0], run.px[i]![1], 3.5, 0, Math.PI * 2); ctx.strokeStyle = p.bg; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.85; ctx.stroke(); ctx.globalAlpha = 1; ctx.fillStyle = ink; ctx.fill(); }
   ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (const { x, y } of addWords(run.px, dots, at, ctx.measureText(added).width, pw, ph)) {
+  for (const { x, y } of addWords(run.px, dots, at, ctx.measureText(added).width, pw, ph, bubbles)) {
     ctx.strokeStyle = p.bg; ctx.lineWidth = 3.5; ctx.globalAlpha = 0.9; ctx.strokeText(added, x, y);
     ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(added, x, y);
   }
@@ -121,7 +131,7 @@ export function paintLifeRun(ctx: CanvasRenderingContext2D, at: Ringed, run: Lif
     if (run.cut) arrow(x, y, 1, 0); // it goes on past the view
     else if (y < 0 || y > ph) arrow(x, y < 0 ? 9 : ph - 9, 0, y < 0 ? -1 : 1); // its price there is out of view
     else if (run.end === 'closed') stroke(() => { ctx.beginPath(); ctx.moveTo(x - 4.5, y - 4.5); ctx.lineTo(x + 4.5, y + 4.5); ctx.moveTo(x + 4.5, y - 4.5); ctx.lineTo(x - 4.5, y + 4.5); ctx.stroke(); }, 2.6);
-    else { ctx.beginPath(); ctx.arc(x, y, run.end === 'open' ? 4.5 : 3.5, 0, Math.PI * 2); ctx.fillStyle = p.bg; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke(); }
+    else { ctx.beginPath(); ctx.arc(x, y, run.end === 'open' ? 4.5 : 3.5, 0, Math.PI * 2); ctx.fillStyle = p.bg; ctx.strokeStyle = p.bg; ctx.lineWidth = 5; ctx.globalAlpha = 0.85; ctx.stroke(); ctx.globalAlpha = 1; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke(); }
   }
   ctx.restore();
 }
