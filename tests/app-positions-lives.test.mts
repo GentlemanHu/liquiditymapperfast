@@ -227,7 +227,7 @@ test('the box of a position says what it made, how long it was held, its entry a
     const open = lifeLines(life({ t: T - 39 * HOUR, first: 47_477, entry: 47_598, coins0: 0.971, coins: 1.24, most: 1.24, steps: [{ t: T - 30 * HOUR, entry: 47_598, coins: 1.24 }] }), { now: T, price: 48_120, trader: 'Made $10K–$100K', held });
     assert.deepEqual(texts(open), ['▲ Long · 1.24 BTC · still open', 'Profit now: ≈ +$647 · +1.1%', 'Open for: 1 d 15 h · longer than 9 in 10', 'Average entry: 47,598 · first 47,477', 'Size: started at 0.971 BTC, added once', 'Trader: Made $10K–$100K']);
     const closed = lifeLines(life({ t: T - 5 * HOUR, side: -1, first: 47_935, entry: 47_935, coins0: 2.1, coins: 0, most: 2.1, end: { from: T, to: T + 27 * MIN, price: 47_569 } }), { now: T + DAY_MS, price: 47_569, trader: 'Lost $1M or more', held });
-    assert.deepEqual(texts(closed), ['▼ Short · 2.1 BTC · closed', 'Price move: ≈ +0.8% in its favour', 'Held: 5 h 14 min', 'Closed between: Jan 5 12:00 and 12:27', 'Average entry: 47,935 · price then 47,569', 'Trader: Lost $1M or more']);
+    assert.deepEqual(texts(closed), ['▼ Short · 2.1 BTC · closed', 'Price move: ≈ +0.8% in its favour', 'Held for: 5 h 14 min', 'Closed between: Jan 5 12:00 and 12:27', 'Average entry: 47,935 · price then 47,569', 'Trader: Lost $1M or more']);
     assert.ok(!texts(closed).some(l => /\$\d/.test(l.replace(/Trader.*/, ''))), 'never dollars made: how it was closed is not known');
     const stale = life({ asOf: T - 3 * HOUR, first: 100, entry: 100 });
     assert.ok(isStale(stale, T) && !isStale(life(), T));

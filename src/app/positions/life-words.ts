@@ -5,7 +5,7 @@
  */
 import { clock, clockSeconds, price as priceText, usd as usdText } from '../format.ts';
 import type { InfoLine } from '../infobox.ts';
-import { t, tn } from '../i18n.ts';
+import { t, tc, tn } from '../i18n.ts';
 import { agoText } from '../panes/ladder-info.ts';
 import { amount, inCoins } from '../units.ts';
 import type { Life } from './format.ts';
@@ -58,7 +58,7 @@ export function lifeLines(life: Life, o: { now: number; price: number | null; tr
     lines.push({ label: stale ? (made < 0 ? t('Loss then') : t('Profit then')) : made < 0 ? t('Loss now') : t('Profit now'), text: figure, bold: true });
   }
   if (end) {
-    lines.push({ label: t('Held'), text: lastedText((end.from + end.to) / 2 - life.t), rule: true });
+    lines.push({ label: t('Held for'), text: lastedText((end.from + end.to) / 2 - life.t), rule: true });
     const from = clock(end.from, true), to = clock(end.to, true), sameDay = from.slice(0, -5) === to.slice(0, -5);
     lines.push(from === to ? { label: t('Closed'), text: to } : { label: t('Closed between'), text: t('{from} and {to}', { from, to: clock(end.to, !sameDay) }) });
   } else if (stale) {
@@ -86,7 +86,8 @@ export function didText(o: Pick<LiveOrder, 'did' | 'long'>): string {
     case 'several': return '';
   }
 }
-const whenLabel = (o: LiveOrder): string => o.did === 'opened' ? t('Opened') : o.did === 'added' ? t('Added') : o.did === 'reduced' ? t('Reduced') : o.did === 'closed' ? t('Closed') : t('Turned');
+// "Added" and "Reduced" are amounts elsewhere on the page (the Range's), which other languages say in other words.
+const whenLabel = (o: LiveOrder): string => o.did === 'opened' ? t('Opened') : o.did === 'added' ? tc('Added', 'when') : o.did === 'reduced' ? tc('Reduced', 'when') : o.did === 'closed' ? t('Closed') : t('Turned');
 
 /**
  * The box of a trade's bubble whose order is told apart. `circle`: the circle of the position it closed is on the map, so the line drawn from there ends at
