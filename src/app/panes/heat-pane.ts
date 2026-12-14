@@ -564,8 +564,8 @@ export class HeatPane {
   positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { r: number; lit: boolean; opened?: number } | null) | null = null;
   /** Whether the dots are drawn now (`Positions.drawn`, set with them): the candles are then hollow, as under the trade dust (Karl, 2026-12-10). */
   positionsDrawn: (() => boolean) | null = null;
-  /** What is known of the trade whose bubble is under the pointer: its box and the line of the position it opened or closed; 'soon': its label is on its way; null: nothing (`Positions.bubble`). */
-  bubbleTold: ((print: Print, x: number, y: number, r: number, pw: number, ph: number) => { lines: InfoLine[]; moving: boolean; /** Its line, where it runs on from the bubble, and whether the box would better stand over it. */ line?: readonly (readonly [number, number])[]; over?: boolean; paint(ctx: CanvasRenderingContext2D): void } | 'soon' | null) | null = null;
+  /** What is known of the trade whose bubble is under the pointer: its box and the line of the position it opened or closed; 'soon': its label is on its way; a number: so many traders in one transaction; null: nothing (`Positions.bubble`). */
+  bubbleTold: ((print: Print, x: number, y: number, r: number, pw: number, ph: number) => { lines: InfoLine[]; moving: boolean; /** Its line, where it runs on from the bubble, and whether the box would better stand over it. */ line?: readonly (readonly [number, number])[]; over?: boolean; paint(ctx: CanvasRenderingContext2D): void } | 'soon' | number | null) | null = null;
   /** The colour of the ring round a bubble whose order opened a position still open; null: none (`Positions.ringOf`). */
   bubbleRing: ((print: Print) => string | null) | null = null;
   /** Whether the last drawing of the dots lit those of a lane of Market orders: what is drawn over them steps back. */
@@ -6111,14 +6111,14 @@ export class HeatPane {
       paintInfoBox(ctx, markLines(absorbed.marks, state.absorption), x, touch ? absorbed.y - absorbed.s - 8 : absorbed.y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { edge: passiveBuyers ? p.bid : p.ask, gap: absorbed.s / 2 + 10, placement: touch ? 'up' : 'center' });
     } else if (hit) { // a large trade under the pointer: say what it was
       const { print } = hit, venue = venueLabel(print.id), symbol = print.id.split(':').slice(1).join(':'), buy = print.side === 'buy';
-      const told = this.bubbleTold?.(print, v.xOf(print.t, pw), v.yOf(print.price, ph), hit.r, pw, ph) ?? null, known = told && told !== 'soon' ? told : null;
+      const told = this.bubbleTold?.(print, v.xOf(print.t, pw), v.yOf(print.price, ph), hit.r, pw, ph) ?? null, known = typeof told === 'object' ? told : null;
       if (known) { known.paint(ctx); if (known.moving) requestAnimationFrame(() => this.invalidateHover()); }
       const lines: InfoLine[] = known ? known.lines : [
         { text: `${buy ? t('BUY') : t('SELL')}  ${amount(inUnits(print.usd, print.price))}`, bold: true, color: buy ? 'buy' : 'sell', mark: print.id },
         { label: t('Venue'), text: `${venue} ${symbol}` },
         ...printPriceLines(print),
         { label: t('Time'), text: `${clock(print.t, true)}:${String(new Date(print.t).getSeconds()).padStart(2, '0')}` },
-        ...(told === 'soon' ? [{ label: t('Trader'), text: t('in a few seconds…'), color: 'muted' as const }] : []),
+        ...(told === 'soon' ? [{ label: t('Trader'), text: t('in a few seconds…'), color: 'muted' as const }] : typeof told === 'number' ? [{ label: t('Traders'), text: t('{n} in one transaction', { n: told }) }] : []),
       ];
       // Beside a mouse pointer the box stands clear of the bubble; above a finger, so the hand does not cover it; of one whose position's line runs on from it, clear of that too.
       const bounds = { x0: 0, y0: known ? this.#toolsClear() : 0, x1: pw, y1: ph };

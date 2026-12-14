@@ -88,6 +88,9 @@ test('a file of live orders is read by the names of its fields; a position said 
   assert.deepEqual(read.orders.map(o => [o.did, o.long, o.band, o.position]), [['opened', true, 0, 7]]);
   assert.deepEqual(read.positions.map(p => [p.id, p.end?.price ?? null]), [[7, null], [8, 99]]);
   for (const bad of [null, {}, { ...live({}) as object, v: 3 }, { ...live({}) as object, order: ORDER.slice(1) }]) assert.equal(parseLiveOrders(bad), null);
+  // One transaction of several traders says how many; without the count it is no order.
+  const several = { ...live({ orders: [[T, -1, 4_600_000, 100, 5, 0, -1, 0, 31], [T, 1, 50_000, 100, 5, 1, -1, 0, 1], [T, 1, 50_000, 100, 0, 1, 2, 0, 1]] }) as object, order: [...ORDER, 'traders'] };
+  assert.deepEqual(parseLiveOrders(several)!.orders.map(o => [o.did, o.usd, o.traders]), [['several', 4_600_000, 31], ['opened', 50_000, 1]]);
 });
 
 test('a position read from the trades and the dot a check found for it are one circle', () => {
@@ -223,7 +226,7 @@ test('the box of a position says what it made, how long it was held, its entry a
 
 test('the box of a trade says what its order did to which side, its trader, and what becomes of its circle', () => {
   setUnits('coin'); setTimeZone('utc');
-  const order: LiveOrder = { t: T, side: 1, usd: 650_000, price: 47_656, did: 'opened', long: true, band: 0, position: 7 }, p = parseLiveOrders(live({ positions: [position(7, T, 47_656)] }))!.positions[0]!;
+  const order: LiveOrder = { t: T, side: 1, usd: 650_000, price: 47_656, did: 'opened', long: true, band: 0, position: 7, traders: 1 }, p = parseLiveOrders(live({ positions: [position(7, T, 47_656)] }))!.positions[0]!;
   const at = { now: T + 14_000, position: p, confirmed: false, circle: true, venue: 'hyperliquid:BTC-PERP' };
   try {
     assert.deepEqual(texts(orderLines(order, at)), ['▲ Opened a long · 13.6 BTC', 'Trader: Made $1M+', 'Opened: 14 s ago · at 47,656', 'Next check: confirms it']);

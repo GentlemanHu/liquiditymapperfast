@@ -78,6 +78,7 @@ export function didText(o: Pick<LiveOrder, 'did' | 'long'>): string {
     case 'reduced': return o.long ? t('Reduced a long') : t('Reduced a short');
     case 'closed': return o.long ? t('Closed a long') : t('Closed a short');
     case 'turned': return o.long ? t('Turned from short to long') : t('Turned from long to short');
+    case 'several': return '';
   }
 }
 const whenLabel = (o: LiveOrder): string => o.did === 'opened' ? t('Opened') : o.did === 'added' ? t('Added') : o.did === 'reduced' ? t('Reduced') : o.did === 'closed' ? t('Closed') : t('Turned');

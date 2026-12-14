@@ -434,12 +434,13 @@ export class Positions {
   readonly #orderRun = new DotRun();
   /**
    * The map's hook for a trade's bubble under the pointer (HeatPane `bubbleTold`), `r` its radius at (`x`, `y`): what the order is known to have done and the line of
-   * the position it opened or closed; `'soon'` for one whose label is on its way; null for a trade nothing is known of (its box stays as it is).
+   * the position it opened or closed; `'soon'` for one whose label is on its way; a number for one of so many traders at once; null for a trade nothing is known of (its box stays as it is).
    */
-  bubble(print: Print, x: number, y: number, r: number, view: Bounds, pw: number, ph: number): Pointed | 'soon' | null {
+  bubble(print: Print, x: number, y: number, r: number, view: Bounds, pw: number, ph: number): Pointed | 'soon' | number | null {
     if (!this.drawn || !this.live || print.id !== HYPERLIQUID) return null;
     const order = this.live.labelOf(print);
     if (!order) return this.live.waits(print) ? 'soon' : null;
+    if (order.did === 'several') return order.traders;
     const held = this.#drawn(), position = held.ids.get(order.position) ?? null, p = this.#palette, lines = orderLines(order, { now: pageNow(), position, confirmed: position !== null && held.confirmed.has(position.id), circle: position !== null && !held.taken.has(position.id), venue: print.id });
     if (!position) return { lines, moving: false, paint: () => {} };
     // From the bubble where this order opened the position, else from the position's own circle, wherever that stands.

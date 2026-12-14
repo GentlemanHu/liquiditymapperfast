@@ -7,7 +7,7 @@
  * - `positions-live.json`: the last half hour, read every ten seconds while the view reaches the present. `positions-live/<D>.json`: a UTC day's, written
  *   every few minutes, for the view's older part. `{v, coin, at, since, floor, holes, order, orders, position, positions}`, the fields read by name.
  * - An order is a bubble of the map by the moment of its first fill and its side, as both put an order's fills together (`labelOf`); of several at one
- *   moment, the one worth the same. A bubble without one (smaller than `floor`, several traders in one transaction, a hole in the trades) keeps its box as it was.
+ *   moment, the one worth the same. One of several traders in one transaction says how many, and no more. A bubble without an order (smaller than `floor`, a hole in the trades) keeps its box as it was.
  * - A position stands on the chart at once as a circle of its own (`dots`), at its own moment and price. When HyperTracker's next check finds it too, its circle
  *   there gives way to this one (`seenTwice`), so a position is never drawn twice; once it is no longer followed here, the check's takes its place again.
  *
@@ -19,10 +19,13 @@ import { FAILED_WAIT_MS, MISSING_WAIT_MS } from './source.ts';
 
 const FORMAT = 1;
 /** What an order did to its trader's position, by the file's number. */
-export const DID = ['opened', 'added', 'reduced', 'closed', 'turned'] as const;
+export const DID = ['opened', 'added', 'reduced', 'closed', 'turned', 'several'] as const;
 export type Did = (typeof DID)[number];
-/** `long`: the side of the position it opened, changed or closed (the new one where it turned). `band`: the trader's group (0 to 7), -1 for none. `position`: the id of that position where it is followed, else 0. */
-export interface LiveOrder { t: number; side: 1 | -1; usd: number; price: number; did: Did; long: boolean; band: number; position: number }
+/**
+ * `long`: the side of the position it opened, changed or closed (the new one where it turned). `band`: the trader's group (0 to 7), -1 for none. `position`: the id of that position
+ * where it is followed, else 0. `several`: one transaction of more than one trader (`traders`), so it concerns no one position and nothing else is said of it.
+ */
+export interface LiveOrder { t: number; side: 1 | -1; usd: number; price: number; did: Did; long: boolean; band: number; position: number; traders: number }
 /** A position an order opened. `until`: when it was no longer followed (0: it still is); `end`: between which moments it closed. */
 export interface LivePosition { id: number; t: number; price: number; long: boolean; band: number; coins0: number; coins: number; most: number; entry: number; steps: readonly LifeStep[]; until: number; end: { from: number; to: number; price: number } | null }
 export interface LiveFile { at: number; since: number; floor: number; day: string | null; holes: readonly (readonly [number, number])[]; orders: LiveOrder[]; positions: LivePosition[] }
@@ -41,12 +44,15 @@ export function parseLiveOrders(body: unknown): LiveFile | null {
   const on = (names: readonly unknown[], fields: readonly string[]): number[] | null => { const at = fields.map(f => names.indexOf(f)); return at.some(i => i < 0) ? null : at; };
   const o = on(body.order, ['t', 'side', 'usd', 'price', 'did', 'long', 'band', 'position']), p = on(body.position, ['id', 't', 'price', 'long', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'until', 'end', 'endPrice']);
   if (!o || !p) return null;
+  const many = body.order.indexOf('traders');
   const orders: LiveOrder[] = [], positions: LivePosition[] = [];
   for (const row of body.orders as unknown[]) {
     if (!Array.isArray(row)) continue;
     const [t, side, usd, price, did, long, band, position] = o.map(i => (row as unknown[])[i]);
     if (!time(t) || (side !== 1 && side !== -1) || !above(usd) || !above(price) || !finite(did) || !DID[did] || (long !== 0 && long !== 1)) continue;
-    orders.push({ t, side, usd, price, did: DID[did]!, long: long === 1, band: bandFrom(band), position: finite(position) ? position : 0 });
+    const count: unknown = many < 0 ? 1 : row[many], traders = finite(count) ? count : 1;
+    if (DID[did] === 'several' && !(traders > 1)) continue;
+    orders.push({ t, side, usd, price, did: DID[did]!, long: long === 1, band: bandFrom(band), position: finite(position) ? position : 0, traders: traders > 1 ? Math.floor(traders) : 1 });
   }
   for (const row of body.positions as unknown[]) {
     if (!Array.isArray(row)) continue;
