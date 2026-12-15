@@ -7,23 +7,23 @@ import { language, t } from '../i18n.ts';
 import { paletteOf, type Palette } from '../theme.ts';
 import type { Bounds } from '../view.ts';
 import type { Box } from '../placement.ts';
-import { BAND_GROUPS, bandOf, bandedDay, blockBars, dotRadius, dotShown, dotsFrom, halfOf, lowerBound, unlabelledShare, type BlockBar, type PositionsGroup } from './model.ts';
+import { bandOf, bandedDay, blockBars, dotRadius, dotShown, dotsFrom, halfOf, lowerBound, unlabelledShare, type BlockBar, type PositionsGroup } from './model.ts';
 import { PositionsLayer, type LitPick, type LitSpan, type Sets } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
 import { positionsAbsent, positionsStand, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
-import { BANDS, DAY_MS, closedAt, countedUsd, dayText, placeOf, type Life, type PositionsDay, type PositionsDots } from './format.ts';
+import { DAY_MS, DOT_GROUP, closedAt, countedUsd, dayText, placeOf, type Life, type PositionsDay, type PositionsDots } from './format.ts';
 import { groupLabel, unreadWords } from './group-words.ts';
 import { pastDays, sizeRows, slotOf, usualOf, type SizeRows, type Usual } from './detail.ts';
 import { positionsLegend, type BarCircles, type LegendBlock } from './legend.ts';
 import { paintGroupStrip, type GroupStrip } from './group-strip.ts';
 import { GroupCircles, checksOf, type LitAt } from './group-circles.ts';
-import { DotRun, dotAt, dotKey, dotLines, othersLines, paintDotRun, traderOf, type DotHit } from './hover.ts';
+import { DotRun, dotAt, dotKey, dotLines, othersLines, paintDotRun, traderOf, traderWords, type DotHit } from './hover.ts';
 import { RUN_MS, RUN_WAIT_MS, lifePath, lifeRun, paintLifeRun, runAt, type LifeRun, type Ringed, type Round } from './life-path.ts';
 import { isStale, lifeLines, orderLines } from './life-words.ts';
 import { lifeWorth } from './lives.ts';
 import { LivesSource } from './lives-source.ts';
-import { FOUND_WITHIN_MS, LiveOrders, carriedOn, liveDots, seenLast, seenTwice, type CheckDot, type LivePosition } from './live-orders.ts';
+import { FOUND_WITHIN_MS, LiveOrders, carriedOn, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Found } from './live-orders.ts';
 import type { Print } from '../prints.ts';
 import { pageNow } from '../replay/clock.ts';
 import type { InfoLine } from '../infobox.ts';
@@ -52,6 +52,8 @@ export interface Pointed { lines: InfoLine[]; moving: boolean; /** The line, whe
 interface DrawnCircles { gives: ReadonlyMap<PositionsDots, ReadonlyMap<number, number>>; trades: ReadonlyMap<number, LivePosition>; of: string; key: string; sets: PositionsDots[]; days: PositionsDots[]; same: number; fresh: PositionsDots | null; later: ReadonlyMap<number, CheckDot>; confirmed: ReadonlySet<number>; countedTo: number; waiting: readonly LivePosition[]; missing: readonly number[] }
 /** Hyperliquid's BTC perpetual, the market these positions are of (the page's name for it). */
 const HYPERLIQUID = 'hyperliquid:BTC-PERP';
+/** The most positions whose check is remembered before those no longer held are let go (`#found`). */
+const FOUND_MOST = 100_000;
 /** How far outside a trade's bubble its ring stands (HeatPane `#paintBubbles`). */
 export const RING_PX = 4;
 const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -337,7 +339,7 @@ export class Positions {
   #stands(counted: PositionsDots, circle: Int32Array | null, own: ReadonlyMap<number, number>, trades: ReadonlyMap<number, LivePosition>): PositionsDots {
     const held = this.#stood.get(counted);
     if (held?.own === own) return held.dots;
-    const when = Float64Array.from(counted.t), place = Float32Array.from(counted.place ?? counted.price);
+    const when = Float64Array.from(counted.t), place = Float64Array.from(counted.place ?? counted.price);
     for (let i = 0; i < counted.n; i++) { const p = trades.get(own.get(circle ? circle[i]! : i) ?? -1); if (p) { when[i] = p.t; place[i] = p.price; } }
     const same = held && held.dots.when!.every((t, i) => t === when[i]) && held.dots.place!.every((price, i) => price === place[i]), dots = same ? held.dots : { ...counted, when, place };
     this.#stood.set(counted, { own, dots });
@@ -358,6 +360,13 @@ export class Positions {
   #letGo(): boolean { const held = this.#drawnHeld, live = this.live; return !!held && !!live && held.waiting.some(p => live.knownTo(p) >= held.countedTo); }
   /** The same, for a pane that says what they say: it changes only where they were worked out again. */
   get circlesKey(): string { return this.#drawnKey; }
+  /**
+   * What the checks told of the positions read from the trades, by their id. Kept once told: a check no longer lists one that closed, and its circle would go back to the
+   * group the trades had read at another moment.
+   */
+  readonly #found = new Map<number, Found>();
+  /** Whose a position read from the trades is, as its circle is drawn. */
+  #whose(p: LivePosition): { group: number; band: number } { return whoseOf(p, this.#found.get(p.id)); }
   #drawn(): DrawnCircles {
     const minUsd = this.prefs.value.minUsd, of = `${this.#read}|${minUsd}`;
     // A price it went without may have come since.
@@ -366,13 +375,14 @@ export class Positions {
     if (held?.of === of && !held.waiting.some(p => this.live!.knownTo(p) >= held.countedTo) && !held.missing.some(at => this.priceAt(at) !== null)) return held;
     const missing = new Set<number>(), priceAt = (at: number): number | null => { const price = this.priceAt(at); if (price === null) missing.add(at); return price; };
     const days = this.#days().map(d => this.lives?.of(d)?.drawn ?? d), all = this.live?.positions ?? [];
-    const { gives, later } = seenTwice(all, days, p => this.live!.knownTo(p), priceAt), counted = new Map<number, number>(), confirmed = new Set<number>(), labels = new Map<number, CheckDot>();
+    const { gives, later } = seenTwice(all, days, p => this.live!.knownTo(p), priceAt), counted = new Map<number, number>(), confirmed = new Set<number>();
+    if (this.#found.size > FOUND_MOST) { const here = new Set(all.map(p => p.id)); for (const id of this.#found.keys()) if (!here.has(id)) this.#found.delete(id); }
     const drawn = days.map(d => {
       const own = gives.get(d);
       if (!own?.size) return this.#sized(d);
       // Found by a check is not counted by one: today's followed positions can come before the day's count does, and an open one stays told as opened
       // since. One closed by then keeps its blank value: it is none of a block's.
-      for (const [i, id] of own) { const usd = countedUsd(d, i); if (usd >= 0 || d.gone?.[i]) counted.set(id, usd); confirmed.add(id); labels.set(id, { dots: d, i }); }
+      for (const [i, id] of own) { const usd = countedUsd(d, i); if (usd >= 0 || d.gone?.[i]) counted.set(id, usd); confirmed.add(id); this.#found.set(id, { t: d.t[i]!, group: d.group[i]!, band: d.band[i]! }); }
       const rest = `${minUsd}|${[...own.keys()].sort((a, b) => a - b).join()}`, held = this.#without.get(d);
       if (held?.key === rest) return held.dots;
       const dots = dotsFrom(d, minUsd, own);
@@ -390,7 +400,7 @@ export class Positions {
     const counting = this.#todayDrawn()?.dayStart ?? Infinity, today = days.find(d => d.dayStart === counting), countedTo = today ? Math.max(today.checked ?? 0, today.anchor.asOf) : 0;
     // Today's open ones not in its count that the trades are known to only before it: each its own moment (never the newest of every file held).
     const waiting = all.filter(p => p.t >= counting && p.t < counting + DAY_MS && !p.until && !p.end && !counted.has(p.id) && this.live!.knownTo(p) < countedTo);
-    const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, checkedTo, counted, confirmed, labels, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
+    const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, checkedTo, counted, confirmed, told: this.#found, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
     return this.#drawnHeld = { gives, trades: new Map(all.map(p => [p.id, p])), of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, countedTo, waiting, missing: [...missing] };
   }
@@ -586,10 +596,10 @@ export class Positions {
   readonly #orderRun = new DotRun();
   /** Whether something is known of a trade, or about to be: its bubble then answers the pointer before the circles behind it (HeatPane `bubbleKnown`). */
   knows(print: Print): boolean { return this.drawn && print.id === HYPERLIQUID && this.live !== null && (this.live.labelOf(print) !== null || this.live.waits(print)); }
-  /** Whether the map draws the circle of a position of the group `band` (-1: in none) worth `usd`: of the group shown or named in the pane, and not smaller than the smallest shown. */
-  #draws(band: number, usd: number): boolean {
+  /** Whether the map draws the circle of a position of `who` worth `usd`: of the group shown or named in the pane, and not smaller than the smallest shown. */
+  #draws(who: { group: number; band: number }, usd: number): boolean {
     const group = this.#lane ?? this.group, one = bandOf(group);
-    return usd >= this.prefs.value.minUsd && (group === 'all' || (one >= 0 ? band === one : band >= 0 && band < BANDS / 2 === (group === 'profitable')));
+    return usd >= this.prefs.value.minUsd && (group === 'all' || (one >= 0 ? who.band === one : who.group === (group === 'profitable' ? DOT_GROUP.profitable : DOT_GROUP.losing)));
   }
   /**
    * The map's hook for a trade's bubble under the pointer (HeatPane `bubbleTold`), `r` its radius at (`x`, `y`): what the order is known to have done and the line of
@@ -605,15 +615,15 @@ export class Positions {
     const held = this.#drawn(), position = order.position ? this.live.positionOf(order.position) : null, now = pageNow(), own = order.did === 'opened' || order.did === 'turned';
     const plain = (circle: boolean, unchecked = false): InfoLine[] => orderLines(order, { now, unchecked, circle, venue: print.id });
     if (!position) return { lines: plain(false), moving: false, paint: () => {} };
-    const life = this.#lifeOf(position, held.later), worth = lifeWorth(life), shown = this.#draws(position.band, worth), p = this.#palette;
+    const life = this.#lifeOf(position, held.later), worth = lifeWorth(life), who = this.#whose(position), shown = this.#draws(who, worth), p = this.#palette;
     // A line runs from a circle: from the bubble where this order opened the position, else from the position's own, where that is drawn (or round the bubble that opened it, where that stands over it).
     if (!(own || shown)) return { lines: plain(false), moving: false, paint: () => {} };
     const ink = position.long ? p.bid : p.ask, ring = own ? { x, y, r: r + RING_PX, ink } : { x: (position.t - view.t0) / (view.t1 - view.t0) * pw, y: (view.p1 - position.price) / (view.p1 - view.p0) * ph, r: dotRadius(worth), ink };
     if (!own) for (const b of this.env.bubbles?.() ?? []) if (b.print?.t === position.t && b.print.id === print.id && Math.abs(b.y - ring.y) < b.r) ring.r = Math.max(ring.r, b.r + RING_PX);
-    const { run, price } = this.#follow(life, ring, view, pw, ph), end = run.px[run.px.length - 1], trader = BAND_GROUPS[position.band], shut = life.end && life.end.from === life.end.to ? life.end.to : null;
+    const { run, price } = this.#follow(life, ring, view, pw, ph), end = run.px[run.px.length - 1], shut = life.end && life.end.from === life.end.to ? life.end.to : null;
     const whole = own && (held.confirmed.has(position.id) || life.end !== null || isStale(life, now) || now - position.t > FOUND_WITHIN_MS);
     return {
-      lines: whole ? lifeLines(life, { now, price, trader: trader ? groupLabel(trader) : '', held: this.lives?.held ?? null }) : plain(shown && shut !== null && Math.abs(shut - order.t) < 1_000, own),
+      lines: whole ? lifeLines(life, { now, price, trader: traderWords(who.group, who.band), held: this.lives?.held ?? null }) : plain(shown && shut !== null && Math.abs(shut - order.t) < 1_000, own),
       ...(run.px.length > 1 ? { line: run.px, over: !end || end[1] >= y } : {}), ...this.#veiled(this.#running(ring, run, this.#orderRun.on(`${order.t}|${order.side}|${order.usd}`, performance.now()), pw, ph), pw, ph),
     };
   }
@@ -634,7 +644,7 @@ export class Positions {
     return print => {
       const order = print.id === HYPERLIQUID ? live.labelOf(print) : null, p = order?.position && (order.did === 'opened' || order.did === 'turned') ? live.positionOf(order.position) : null;
       const life = p && this.#lifeOf(p, later);
-      return !life || life.end || isStale(life, now) || !this.#draws(p.band, lifeWorth(life)) ? null : p.long ? this.#palette.bid : this.#palette.ask;
+      return !life || life.end || isStale(life, now) || !this.#draws(this.#whose(p), lifeWorth(life)) ? null : p.long ? this.#palette.bid : this.#palette.ask;
     };
   }
   /**

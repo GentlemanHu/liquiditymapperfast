@@ -77,13 +77,16 @@ export function paintTraces(ctx: CanvasRenderingContext2D, area: AreaTraces, o: 
   return geoms;
 }
 
+/** Half the ring at the price now, its halo included. */
+const RING_HALF = 9;
 interface Area { x0: number; x1: number; y0: number; y1: number }
 /**
- * Where the words by the ring at (`x`, `y`) go, `w` by `h`: left of it and over it where there is room, else under it. One of the two that would lie on the box gives way to the
- * other, then to the room over the box and under it; where none is clear, as with no box.
+ * Where the words by the ring at (`x`, `y`) go, `w` by `h`: left of it, or right of it near the plot's left edge, and over it where there is room, else under it. One of the two that would
+ * lie on the box gives way to the other, then to the room over the box and under it; where none is clear, as with no box. Never on the ring where neither side of it has room.
  */
 export function besideNow(x: number, y: number, w: number, h: number, pw: number, ph: number, box: Area | null): Pt {
-  const bx = Math.max(2, x - 12 - w), fits = (by: number): boolean => by >= 2 && by <= ph - h - 2, over = y - 14 - h, usual = over >= 2 ? over : Math.min(ph - h - 2, y + 14);
+  const left = x - 12 - w, bx = left >= 2 ? left : x + 12 + w <= pw - 2 ? x + 12 : 2, on = bx < x + RING_HALF && bx + w > x - RING_HALF;
+  const fits = (by: number): boolean => by >= 2 && by <= ph - h - 2 && (!on || by >= y + RING_HALF || by + h <= y - RING_HALF), over = y - 14 - h, usual = over >= 2 ? over : Math.min(ph - h - 2, y + 14);
   if (!box || bx >= box.x1 || bx + w <= box.x0) return [bx, usual];
   return [bx, [usual, y + 14, box.y0 - 6 - h, box.y1 + 6].find(by => fits(by) && (by >= box.y1 || by + h <= box.y0)) ?? usual];
 }

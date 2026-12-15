@@ -19,7 +19,7 @@ function dots(rows: readonly Row[], dayStart = DAY): PositionsDots {
     day: new Date(dayStart).toISOString().slice(0, 10), dayStart, anchor, n: rows.length, skipped: 0,
     t: Float64Array.from(rows, r => r.t), price: Float64Array.from(rows, r => r.price), usd: Float64Array.from(rows, r => r.usd), side: Int8Array.from(rows, r => r.side),
     group: Uint8Array.from(rows, r => r.group ?? DOT_GROUP.profitable), band: new Int8Array(rows.length).fill(-1), banded: false,
-    ...(rows.some(r => r.place !== undefined) ? { place: Float32Array.from(rows, r => r.place ?? r.price) } : {}),
+    ...(rows.some(r => r.place !== undefined) ? { place: Float64Array.from(rows, r => r.place ?? r.price) } : {}),
     ...(rows.some(r => r.life !== null) ? { life: (i: number) => lives[i] ?? null } : {}),
   };
 }
@@ -274,4 +274,10 @@ test('the words by the price now keep off the box: over it, under it, or clear o
   assert.deepEqual(at(200, [300, 340, 10, 250]), [288, 256], 'no room over the box: under it');
   assert.deepEqual(at(200, [300, 340, 10, 390]), [288, 166], 'no room clear of it');
   assert.deepEqual(at(380, [300, 340, 340, 375]), [288, 314], 'under the price is off the plot');
+  // Near the plot's left edge there is no room left of the ring: right of it, and where neither side has room never on it.
+  const near = (x: number, y: number, pw: number, box: [number, number, number, number] | null): number[] => [...besideNow(x, y, 200, 18, pw, 400, box && { x0: box[0], x1: box[1], y0: box[2], y1: box[3] })];
+  assert.deepEqual([near(100, 20, 600, [10, 90, 36, 390]), near(100, 200, 600, null), near(214, 200, 600, null)], [[112, 34], [112, 168], [2, 168]]);
+  assert.deepEqual(near(100, 20, 250, [10, 90, 36, 390]), [2, 34], 'over the box it would lie on the ring');
+  assert.deepEqual(near(100, 375, 250, [10, 90, 10, 360]), [2, 343], 'under the box too');
+  assert.deepEqual(near(100, 200, 250, [10, 90, 150, 205]), [2, 214], 'clear of both');
 });

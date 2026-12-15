@@ -168,7 +168,7 @@ export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | 
     ...dots, n, t: new Float64Array(n), price: new Float64Array(n), usd: new Float64Array(n), side: new Int8Array(n), group: new Uint8Array(n), band: new Int8Array(n).fill(-1),
     gone: new Uint8Array(n), dayUsd: new Float64Array(n).fill(NaN), lifeId: new Float64Array(n), checked: asOf, life: k => { const own = from[k]; return own ? lifeOf(own.rows, own.i, asOf) : null; },
   };
-  const place = Float32Array.from(dots.price), circle = new Int32Array(dots.n).fill(-1), counted = dots.anchor.asOf, keyOf = (t: number, side: number, group: number): number => (t / MIN) * 16 + (side > 0 ? 8 : 0) + group;
+  const place = Float64Array.from(dots.price), circle = new Int32Array(dots.n).fill(-1), counted = dots.anchor.asOf, keyOf = (t: number, side: number, group: number): number => (t / MIN) * 16 + (side > 0 ? 8 : 0) + group;
   // The dots and the lives open at the day's count, by minute, side and group. One told gone at that very check was not among them (46 recorded days: as many of one as of the other).
   const open = new Map<number, { dots: number[]; lives: number[] }>();
   for (let i = 0; i < dots.n; i++) { const key = keyOf(dots.t[i]!, dots.side[i]!, dots.group[i]!), at = open.get(key); if (at) at.dots.push(i); else open.set(key, { dots: [i], lives: [] }); }

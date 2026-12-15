@@ -20,6 +20,7 @@ import { currentCoin } from '../coin.ts';
 import { usd as usdText } from '../format.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import { BLOCK_MS, DAY_MS, DOT_GROUP, momentOf, placeOf, type PositionsDots } from './format.ts';
+import { FOUND_BEFORE_MS } from './live-orders.ts';
 import { UNLABELLED_SAID, dotShown, lowerBound, type BlockBar, type PositionsGroup } from './model.ts';
 
 /** A selection's time and, for a box, its prices. */
@@ -69,10 +70,13 @@ export function inSpan(d: PositionsDots, i: number, s: RangeSpan): boolean {
   return at >= s.t0 && at < s.t1 && (!box || (placeOf(d, i) >= s.p0! && placeOf(d, i) < s.p1!));
 }
 const overlaps = (d: PositionsDots, s: RangeSpan): boolean => d.dayStart < s.t1 && d.dayStart + DAY_MS > s.t0;
-/** Whether a day's positions can be of `span`: its day touches it, or it ends at or before that day and holds the circle of one the trades saw open before midnight and a check found after it. */
+/**
+ * Whether a day's positions can be of `span`: its day touches it, or it lies beside that day and holds the circle of one of its positions: the trades saw it open before midnight and a check
+ * found it after it, or (the check's clock a little behind) the other way round.
+ */
 export function touches(d: PositionsDots, s: RangeSpan): boolean {
   if (overlaps(d, s)) return true;
-  if (!d.when || s.p0 === null || s.t1 > d.dayStart || s.t1 <= d.dayStart - DAY_MS) return false;
+  if (!d.when || s.p0 === null || s.t1 <= d.dayStart - DAY_MS || s.t0 >= d.dayStart + DAY_MS + FOUND_BEFORE_MS) return false;
   for (let i = 0; i < d.n; i++) if (inSpan(d, i, s)) return true;
   return false;
 }

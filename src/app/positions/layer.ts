@@ -322,8 +322,8 @@ export class PositionsLayer {
    * else in script, the dots placed again with its merging (so a card that cannot draw this picture never hands the script every dot).
    * `area`: the part of the picture drawn (null: the dots' own extent). Returns where it drew, and the part.
    */
-  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number; live?: { from: number; to: number }; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[] }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
-    const looks = looksOf(o.palette, o.lit), span = { ...(o.from !== undefined ? { from: o.from } : {}), ...(o.to !== undefined ? { to: o.to } : {}), ...(o.side !== undefined ? { side: o.side } : {}), ...(o.only ? { only: o.only } : {}), ...(o.live ? { live: o.live } : {}) };
+  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number; live?: { from: number; to: number }; counted?: boolean; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[] }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
+    const looks = looksOf(o.palette, o.lit), span = { ...(o.from !== undefined ? { from: o.from } : {}), ...(o.to !== undefined ? { to: o.to } : {}), ...(o.side !== undefined ? { side: o.side } : {}), ...(o.only ? { only: o.only } : {}), ...(o.live ? { live: o.live } : {}), ...(o.counted ? { counted: true } : {}) };
     const card = !this.scriptOnly && (this.#gl ??= new GlDots()).usable(), early = !this.scriptOnly && !card && this.#gl?.building === true;
     if (card) {
       const placed = o.items ? placePicked(o.items, plot, MARGIN) : placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...span, mergeAbove: Infinity }), at = area ?? extentOf(placed, ratio, MARGIN, w, h);
@@ -390,7 +390,7 @@ export class PositionsLayer {
       ...(active.side !== undefined ? { side: active.side } : {}), ...(active.live ? { live: active.live } : {}),
       // What the pane counted, by its value at its day's count, and what opened since: a position that had closed by then is none of a block's. A row of
       // sizes counts only what the count holds, so it lights only that.
-      ...(counted ? { only: (d: PositionsDots, i: number) => { const usd = sized ? countedUsd(d, i) : blockUsd(d, i); return usd >= lo && usd < hi; } } : {}) }, pic.plot, pic.ratio, pic.w, pic.h, null);
+      ...(counted ? { counted: !active.live, only: (d: PositionsDots, i: number) => { const usd = sized ? countedUsd(d, i) : blockUsd(d, i); return usd >= lo && usd < hi; } } : {}) }, pic.plot, pic.ratio, pic.w, pic.h, null);
     plate.lit = { canvas, key, at, placed };
     this.litRenders++;
     this.lastLitMs = now() - started;

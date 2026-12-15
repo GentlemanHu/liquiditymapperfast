@@ -155,9 +155,9 @@ export function dotsFrom(d: PositionsDots, minUsd: number, without: { has(i: num
   const at = new Uint32Array(n);
   for (let i = 0, k = 0; i < d.n; i++) if (stays(i)) at[k++] = i;
   const pick = <A extends Float64Array | Float32Array | Int8Array | Uint8Array>(from: A): A => { const out = new (from.constructor as new (n: number) => A)(n); for (let k = 0; k < n; k++) out[k] = from[at[k]!]!; return out; };
-  const { place, gone, dayUsd, life, lifeId, newer, when } = d;
+  const { place, gone, dayUsd, life, lifeId, newer, when, foundAt } = d;
   return { ...d, n, t: pick(d.t), price: pick(d.price), usd: pick(d.usd), side: pick(d.side), group: pick(d.group), band: pick(d.band),
-    ...(place ? { place: pick(place) } : {}), ...(gone ? { gone: pick(gone) } : {}), ...(dayUsd ? { dayUsd: pick(dayUsd) } : {}), ...(lifeId ? { lifeId: pick(lifeId) } : {}), ...(newer ? { newer: pick(newer) } : {}), ...(when ? { when: pick(when) } : {}), ...(life ? { life: (k: number) => life(at[k]!) } : {}) };
+    ...(place ? { place: pick(place) } : {}), ...(gone ? { gone: pick(gone) } : {}), ...(dayUsd ? { dayUsd: pick(dayUsd) } : {}), ...(lifeId ? { lifeId: pick(lifeId) } : {}), ...(newer ? { newer: pick(newer) } : {}), ...(when ? { when: pick(when) } : {}), ...(foundAt ? { foundAt: pick(foundAt) } : {}), ...(life ? { life: (k: number) => life(at[k]!) } : {}) };
 }
 
 /** The first index of `arr` (its first `n` values, ascending) at or after `value`. */
@@ -197,15 +197,16 @@ const stepOf = (r: number): number => Math.min(R_SPAN, Math.max(0, Math.floor(r 
  * step on one pixel are merged (at their mean place, the step's largest size, and their count), found with a table of the dots' keys.
  * `live`: the span of the sets read from the trades themselves, in place of `from` and `to`. The positions closed since come first, behind the others.
  * Counted dots whose circles stand at other moments (`when`) are placed there, and are of `from` to `to` by either moment: a box holds circles, a block counts checks.
+ * `counted`: what a block counted, so one read from the trades is of `from` to `to` by the check it is counted by (`foundAt`), and drawn at its own moment.
  */
-export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: PositionsGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number; live?: { from: number; to: number } }): Placed {
+export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: PositionsGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number; live?: { from: number; to: number }; counted?: boolean }): Placed {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return placed(0);
   const margin = Math.max(0, o.margin);
   const tFrom = m.t0 - margin / m.pw * spanT, tTo = m.t1 + margin / m.pw * spanT, from = o.from ?? -Infinity, to = o.to ?? Infinity;
   let room = 0;
   const spans = sets.map(d => {
-    if (d.when) { room += d.n; return [0, d.n] as const; }
+    if (d.when || (o.counted && d.foundAt)) { room += d.n; return [0, d.n] as const; }
     const own = d.live && o.live ? o.live : o, lo = lowerBound(d.t, d.n, Math.max(tFrom, own.from ?? -Infinity)), hi = Math.max(lo, lowerBound(d.t, d.n, Math.min(tTo, own.to ?? Infinity)));
     room += hi - lo;
     return [lo, hi] as const;
@@ -213,11 +214,13 @@ export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margi
   const out = placed(room), { x, y, r, side, count, gone } = out;
   let n = 0;
   sets.forEach((d, s) => {
+    const found = o.counted ? d.foundAt : undefined;
     for (let i = spans[s]![0], end = spans[s]![1]; i < end; i++) {
       if (!dotShown(d, i, o.group) || (o.side !== undefined && d.side[i]! > 0 !== o.side > 0) || (o.only && !o.only(d, i))) continue;
       const py = (1 - (placeOf(d, i) - m.p0) / spanP) * m.ph, at = momentOf(d, i);
       if (!(py >= -margin && py <= m.ph + margin)) continue;
       if (d.when && !(at >= tFrom && at < tTo && ((at >= from && at < to) || (d.t[i]! >= from && d.t[i]! < to)))) continue;
+      if (found && !(at >= tFrom && at < tTo && found[i]! >= from && found[i]! < to)) continue;
       x[n] = (at - m.t0) / spanT * m.pw; y[n] = py; r[n] = dotRadius(d.usd[i]!); side[n] = d.side[i]! > 0 ? 1 : -1; count[n] = 1; gone[n] = d.gone?.[i] ?? 0;
       n++;
     }

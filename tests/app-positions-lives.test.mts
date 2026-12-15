@@ -9,8 +9,8 @@ import { besideRing, covered } from '../src/app/infobox.ts';
 import { LIFE_STALE_MS, isStale, lastedText, lifeLines, orderLines } from '../src/app/positions/life-words.ts';
 import { lifeWorth, lifeOf, livedDay, longerThan, parseLives, parseSince } from '../src/app/positions/lives.ts';
 import { LIVES_DAYS, LivesReads, LivesSource, livesPreview, livesUrls } from '../src/app/positions/lives-source.ts';
-import { LiveOrders, carriedOn, liveDots, liveLife, nearestWorth, parseLiveOrders, seenLast, seenTwice, type LiveOrder, type LivePosition } from '../src/app/positions/live-orders.ts';
-import { BAND_GROUPS, dotsFrom, placeDots, placePicked, type BlockBar } from '../src/app/positions/model.ts';
+import { LiveOrders, carriedOn, liveDots, liveLife, nearestWorth, parseLiveOrders, seenLast, seenTwice, type Found, type LiveOrder, type LivePosition } from '../src/app/positions/live-orders.ts';
+import { BAND_GROUPS, dotShown, dotsFrom, placeDots, placePicked, type BlockBar, type PositionsGroup } from '../src/app/positions/model.ts';
 import { inSpan, positionsSum, touches } from '../src/app/positions/range.ts';
 import { membersIn } from '../src/app/positions/traces.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
@@ -513,6 +513,21 @@ test('a new day takes the place of the one out of view, never of one in it', asy
   assert.deepEqual(await look(30), [`positions-live/${names[13]}.json`], 'the new day alone is read');
 });
 
+test('a day that makes room while another is read again takes its circles with it, though that other says nothing new', async () => {
+  let now = DAY + 13 * DAY_MS - MIN;
+  const names = Array.from({ length: 14 }, (_, i) => new Date(DAY + i * DAY_MS).toISOString().slice(0, 10)), day = (d: string): unknown => live({ at: now - 1_000, day: d, positions: d === names[2] ? [position(1, DAY + 2 * DAY_MS + HOUR, 100)] : [] });
+  const answers: Record<string, unknown> = {}, put = (): void => { answers['positions-live.json'] = live({ at: now - 1_000 }); for (const d of names.slice(0, 13)) answers[`positions-live/${d}.json`] = day(d); };
+  const orders = new LiveOrders(reads(answers, { now: () => now })), look = async (): Promise<void> => { for (let i = 0; i < 30; i++) { orders.want(now - 20 * DAY_MS, now); await wait(); } };
+  put(); await look();
+  assert.equal(orders.positions.length, 1);
+  now += 2 * MIN; await look(); // the new day is not there yet: it holds a place
+  assert.equal(orders.positions.length, 1);
+  const was = orders.version, heard: boolean[] = [];
+  orders.listen(said => { heard.push(said); });
+  now += 4 * MIN; put(); await look();
+  assert.deepEqual([orders.positions.length, orders.version > was, heard.includes(true)], [0, true, true]);
+});
+
 test('where the checks know of a later moment, a position is theirs to tell from there on, opened as the trades told it', () => {
   const closedSince = (asOf: number): PositionsDots => livedDay(dots([]), parseLives(file([row(5, 12 * 60 + 8, 104, { coins: 2, most: 2, gone: 13 * 60, last: 12 * 60 + 30, end: 90 })], asOf))!, null).drawn;
   const told = (o: Parameters<typeof position>[3]): LivePosition => parseLiveOrders({ ...live({ positions: [[...position(1, T, 100, o), 5]] }) as object, position: [...POSITION, 'life'] })!.positions[0]!;
@@ -794,16 +809,74 @@ test('a counted position stands where its circle does, also where the trades saw
 
 test('once a check found a position its circle is of the check\'s group, as every count is; where that does not tell, the trades\' stands', () => {
   const p = parseLiveOrders(live({ positions: [position(1, T, 100, { band: 4 }), position(2, T, 100, { band: 4 }), position(3, T, 100, { band: 1 }), position(4, T, 100, { band: 4 }), position(5, T, 100), position(6, T, 100, { band: 6 })] }))!.positions;
-  const check = { ...dots([[720, 100, 100, 1], [720, 100, 100, 1], [720, 100, 100, 1], [720, 100, 100, 1], [720, 100, 100, 1]]), group: Uint8Array.of(DOT_GROUP.profitable, DOT_GROUP.profitable, DOT_GROUP.profitable, DOT_GROUP.unlabelled, DOT_GROUP.losing), band: Int8Array.of(3, -1, -1, -1, 7) };
-  const of = (labels?: ReadonlyMap<number, { dots: PositionsDots; i: number }>): number[][] => { const d = liveDots(p, { at: T, checkedTo: () => 0, counted: new Map(), ...(labels ? { labels } : {}), lifeOf: q => liveLife(q, T) })!; return [...d.group].map((g, i) => [g, d.band[i]!]); };
+  const check = ([[DOT_GROUP.profitable, 3], [DOT_GROUP.profitable, -1], [DOT_GROUP.profitable, -1], [DOT_GROUP.unlabelled, -1], [DOT_GROUP.losing, 7]] as const).map(([group, band], i): [number, Found] => [i + 1, { t: T + HOUR, group, band }]);
+  const of = (told?: ReadonlyMap<number, Found>): number[][] => { const d = liveDots(p, { at: T, checkedTo: () => 0, counted: new Map(), ...(told ? { told } : {}), lifeOf: q => liveLife(q, T) })!; return [...d.group].map((g, i) => [g, d.band[i]!]); };
   const { profitable, losing } = DOT_GROUP;
-  assert.deepEqual(of(new Map([1, 2, 3, 4, 5].map(id => [id, { dots: check, i: id - 1 }]))),
+  assert.deepEqual(of(new Map(check)),
     [[profitable, 3], [profitable, -1], [profitable, 1], [losing, 4], [losing, 7], [losing, 6]], 'its eighth too; the half alone, with the trades\' eighth where it is of that half; not told; told by the check first; not found yet');
   assert.deepEqual(of()[0], [losing, 4]);
 });
 
+test('a block lights, and finds under the pointer, the circles its count has: one the trades saw open before the block began, not one a later block counts', () => {
+  const p = parseLiveOrders(live({ positions: [position(3, T - 30 * MIN, 100), position(1, T - 10 * MIN, 100), position(2, T + 10 * MIN, 100)] }))!.positions, edge = { from: T, to: T + 6 * HOUR }, before = { from: T - 6 * HOUR, to: T };
+  // The first was found by a check after the block began, the second is in no count yet, the third was found and counted before it.
+  const set = liveDots(p, { at: T + HOUR, counting: DAY, checkedTo: () => 0, counted: new Map([[1, 900], [3, 700]]), told: new Map([[1, { t: T + 5 * MIN, group: DOT_GROUP.profitable, band: 2 }], [3, { t: T - 20 * MIN, group: DOT_GROUP.profitable, band: 2 }]]), lifeOf: q => liveLife(q, T + HOUR) })!;
+  const plot = { t0: T - HOUR, t1: T + HOUR, p0: 90, p1: 110, pw: 120, ph: 100 }, lit = (span: { from: number; to: number }, counted: boolean, d = set): number[] => [...placeDots([d], plot, { margin: 0, group: 'all', ...span, ...(counted ? { counted } : {}) }).x].sort((a, b) => a - b);
+  assert.deepEqual([lit(edge, true), lit(before, true)], [[50, 70], [30]], 'each where it stands');
+  assert.deepEqual([lit(edge, false), lit(before, false)], [[70], [30, 50]], 'a bar of Market orders goes by when they opened');
+  assert.deepEqual(lit(edge, true, dotsFrom(set, 0.5, { has: i => i === 2 })), [50], 'cut to some of them, each keeps its check');
+  assert.deepEqual(lit({ from: T, to: T + HOUR }, true, liveDots(p, { at: T, checkedTo: () => 0, counted: new Map([[1, 900]]), lifeOf: q => liveLife(q, T) })!), [70]);
+  assert.equal([...placeDots([set], { ...plot, t0: T - 5 * MIN }, { margin: 0, group: 'all', ...edge, counted: true }).x].length, 1, 'out of the view it is not placed');
+  const at = (x: number, span: { from: number; to: number }, o: object = { counted: true }): number | null => dotAt([set], plot, 'all', x, 50, 1, { ...span, ...o })?.i ?? null;
+  assert.deepEqual([at(50, edge), at(50, before), at(70, edge), at(30, before), at(30, edge)], [1, null, 2, 0, null]);
+  assert.deepEqual([at(50, edge, {}), at(50, before, {})], [null, 1]);
+});
+
+test('a position stays of the group a check told once that check no longer lists it, its circle as its bubble\'s ring and box', async () => {
+  let now = T + MIN;
+  const answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now })), days: { totals: object; dots: PositionsDots }[] = [], source = { version: 1, days: () => days, today: null, listen: () => () => {}, want: () => {} }, totals = { day: '2026-01-05', blocks: [{ long: { bands: [] }, short: { bands: [] } }] };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110 };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders);
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+  const view = { t0: T - HOUR, t1: T + HOUR, p0: 50, p1: 150 }, real = Date.now, open = { id: 'hyperliquid:BTC-PERP', t: T, side: 'buy', usd: 300_000, price: 100 } as never, add = { id: 'hyperliquid:BTC-PERP', t: T + 30_000, side: 'buy', usd: 330_000, price: 110 } as never;
+  const tell = async (): Promise<void> => { now += 11_000; answers['positions-live.json'] = live({ at: now, orders: [[T, 1, 300_000, 100, 0, 1, 4, 7], [T + 30_000, 1, 330_000, 110, 1, 1, 4, 7]], positions: [position(7, T, 100, { band: 4, coins: 3_000 })] }); orders.want(T - HOUR, now); await wait(); };
+  const shown = (group: PositionsGroup): unknown[] => {
+    positions.prefs.set({ group, minUsd: 0 });
+    const circle = positions.drawnSets().some(d => d.live && dotShown(d, 0, group)), b = positions.bubble(add, 600, 200, 8, view, 1_000, 400);
+    return [circle, positions.ringOf(open) !== null, !!b && typeof b === 'object' && !!b.line];
+  };
+  const trader = (): string | undefined => { const b = positions.bubble(open, 600, 200, 8, view, 1_000, 400); return b && typeof b === 'object' ? texts(b.lines).find(l => l.startsWith('Trader')) : undefined; };
+  Date.now = () => now;
+  try {
+    await tell();
+    assert.deepEqual([shown('profitable'), shown('losing')], [[false, false, false], [true, true, true]], 'before a check found it, by the trades');
+    const check = { ...dots([[12 * 60 + 8, 100, 300_000, 1]], T), band: Int8Array.of(3) };
+    days.push({ totals, dots: check }); source.version++;
+    for (const when of ['found', 'no longer listed']) {
+      assert.deepEqual([shown('profitable'), shown('losing'), shown('pnl:3'), shown('pnl:4'), shown('all')], [[true, true, true], [false, false, false], [true, true, true], [false, false, false], [true, true, true]], when);
+      days[0]!.dots = dots([], T); source.version++;
+    }
+    // The check tells the half alone: its box says so.
+    days[0]!.dots = { ...check, band: Int8Array.of(-1) }; source.version++;
+    const half = trader();
+    days[0]!.dots = { ...check, band: Int8Array.of(3) }; source.version++;
+    assert.deepEqual([half?.includes('+PnL'), trader() !== half, trader()?.startsWith('Trader: ')], [true, true, true]);
+  } finally { Date.now = real; }
+});
+
+test('a box just past midnight holds the circle of one its day\'s last check found, that check\'s clock a little behind; a price on the box\'s edge is on one side of it for the circle and the count alike', () => {
+  const day = dots([[24 * 60 - 2, 100, 900, 1]], DAY + DAY_MS), set: PositionsDots = { ...day, when: Float64Array.of(DAY + DAY_MS + MIN), place: Float64Array.of(99_999.999) };
+  const n = (t0: number, t1: number, p0 = 90_000, p1 = 110_000): number => positionsSum({ sets: [set], bars: [], group: 'all', coins: false, closeOf: () => 100 }, { t0, t1, p0, p1 }).n;
+  const next = DAY + DAY_MS;
+  assert.deepEqual([n(next, next + HOUR), n(next - HOUR, next), n(next + 6 * MIN, next + HOUR)], [1, 0, 0]);
+  assert.deepEqual([n(next, next + HOUR, 90_000, 100_000), n(next, next + HOUR, 100_000, 110_000)], [1, 0]);
+  // One the day's count has and its followed positions' file, of an earlier check, not yet.
+  const lived = livedDay(dots([[720, 99_999.999, 100, 1]], T + HOUR), parseLives(file([], T - HOUR))!, null);
+  assert.deepEqual([placeOf(lived.counted, 0), placeOf(lived.drawn, lived.circle[0]!)], [99_999.999, 99_999.999]);
+});
+
 test('near midnight a box holds the circle the trades saw open before it, though the next day\'s check counted it', () => {
-  const late = dots([[10, 101, 900, 1], [30, 100, 100, -1]], DAY + 5 * HOUR), next: PositionsDots = { ...late, when: Float64Array.of(DAY - 5 * MIN, DAY + 30 * MIN), place: Float32Array.of(100, 100) }, before: PositionsDots = { ...dots([]), day: '2026-01-04', dayStart: DAY - DAY_MS };
+  const late = dots([[10, 101, 900, 1], [30, 100, 100, -1]], DAY + 5 * HOUR), next: PositionsDots = { ...late, when: Float64Array.of(DAY - 5 * MIN, DAY + 30 * MIN), place: Float64Array.of(100, 100) }, before: PositionsDots = { ...dots([]), day: '2026-01-04', dayStart: DAY - DAY_MS };
   const sum = (t0: number, t1: number, p: [number, number] | null, sets = [before, next], closeOf: (at: number) => number | null = () => 100) => positionsSum({ sets, bars: [], group: 'all', coins: true, closeOf }, { t0, t1, p0: p?.[0] ?? null, p1: p?.[1] ?? null });
   const night = sum(DAY - HOUR, DAY, [90, 110]);
   assert.deepEqual([night.long.n, night.long.value, night.days], [1, 9, 1], 'its value is of the day that counted it; the days are those the box touches');
