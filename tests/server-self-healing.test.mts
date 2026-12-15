@@ -570,6 +570,42 @@ test('odd orders of events: a late 404, a word while a look is out, a switch pre
   });
 });
 
+test('an older recorder in the place of one that healed, failed or was owed a word: nothing of the one before is kept', async t => {
+  const on = () => ({ state: 'on' as const, pass: makePass(10, NOW + 10 * HOUR_MS) });
+  await t.test('connected', async t => {
+    const { member, page, pass, says, start } = openPage(t, on());
+    await start(); await says(true);
+    assert.ok(member.state.connected);
+    await pass(1_000); await says(false);
+    assert.deepEqual([member.older, member.state.connected, member.state.state], [true, false, 'idle']);
+    page.held = false;
+    await pass(1_000); await says(true);
+    assert.deepEqual([page.asked, member.state.connected], [['POST 0', 'POST 2'], true], 'handed over again at once, without a look first');
+  });
+  for (const [how, word] of [['its word on the socket', true], ['a 404', false]] as const) {
+    await t.test(`not answering, then ${how}`, async t => {
+      const { member, page, pass, says, start } = openPage(t, on());
+      page.recorder = 'busy';
+      await start(); await says(true);
+      assert.ok(member.failed);
+      page.recorder = 'old';
+      if (word) await says(false);
+      await pass(HOUR_MS);
+      assert.deepEqual([page.asked, member.older, member.failed], [word ? ['POST 0'] : ['POST 0', 'GET 20'], true, false]);
+    });
+  }
+  await t.test('switched off while it did not answer', async t => {
+    const { member, page, pass, says, start } = openPage(t, on());
+    await start(); await says(true);
+    page.recorder = 'down'; await member.set(false);
+    assert.deepEqual([page.asked, member.failed], [['POST 0', 'DELETE 0'], true]);
+    page.held = false; page.recorder = 'old'; await says(false);
+    page.recorder = 'new'; await says(true);
+    await pass(HOUR_MS);
+    assert.equal(page.asked.length, 2, 'the pass went with the recorder that held it');
+  });
+});
+
 test('what a person takes back is told to a recorder that has not spoken yet, at once', async t => {
   await t.test('logging out', async t => {
     const held = { state: 'on', pass: makePass(10, NOW + 10 * HOUR_MS) } as { state: 'on' | 'none'; pass: string | null };

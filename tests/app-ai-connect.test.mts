@@ -196,7 +196,7 @@ test('a recorder that takes a membership is looked at every 3 minutes, every 20 
   // Updated and started again, and not answering yet: tried again as soon as any that does not answer.
   recorder.old = false; recorder.down = true;
   member.newer(); await settled();
-  assert.deepEqual([asked.length, member.failed, window.waits()], [2, true, [20_000]]);
+  assert.deepEqual([asked.map(x => x.split(' ')[0]), member.failed, window.waits()], [['POST', 'POST'], true, [20_000]], 'handed over again, without a look first');
   recorder.down = false;
   window.fire(); await settled();
   assert.deepEqual([recorder.pass, window.waits()], ['p1', [180_000]]);
@@ -232,6 +232,11 @@ test('a recorder from before the membership (404) is asked once and said as too 
   other.recorder.old = true; other.recorder.meanwhile = () => { other.kept.delete(AI_MEMBER_KEY); };
   await other.member.sync(); await other.member.sync();
   assert.deepEqual([other.asked.length, other.member.allowed, other.member.failed], [1, false, false]);
+  // One that did not answer, and then has no such route: too old, no longer one that does not answer.
+  const down = aiMember({ pass: 'p1', on: true });
+  down.recorder.down = true; await down.member.sync();
+  down.recorder.down = false; down.recorder.old = true; await down.member.sync();
+  assert.deepEqual([down.member.older, down.member.failed], [true, false]);
   // The 404 of the recorder before, landing after a newer one answered the page: one that did not answer, asked again.
   const late = aiMember({ pass: 'p1', on: true });
   late.recorder.old = true; late.recorder.meanwhile = () => { late.member.newer(); };
