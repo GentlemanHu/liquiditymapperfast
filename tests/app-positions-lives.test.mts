@@ -765,8 +765,39 @@ test('today\'s check found a position before the day\'s count did: it is opened 
   assert.equal(positions.withNewer(block).newer, undefined);
 });
 
-test('what the trades or a check tell redraws the pane with the map: its "not counted yet" never trails the circles', () => {
-  assert.match(fs.readFileSync('src/app/main.ts', 'utf8'), /positions\.listen\(\(\) => \{ heat\.invalidate\(\); pane\.invalidate\(\); \}\)/);
+test('the trades stopped before today\'s count: what they told open is held back; known past it again, it is opened since again, though no position changed', async () => {
+  let now = T + 3 * HOUR - 6_000;
+  const answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now }));
+  // Today's count came at T + 3 h, after the trades' file of six seconds before; its circle is another trader's.
+  const day = { ...dots([[12 * 60 + 8, 100, 220, 1]], T + 3 * HOUR), dayUsd: Float64Array.of(220), gone: Uint8Array.of(0) };
+  const source = { version: 1, days: () => [], today: { totals: { day: day.day }, dots: day as PositionsDots }, listen: () => () => {}, want: () => {} };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110 };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders);
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+  positions.prefs.set({ group: 'all', minUsd: 0 });
+  positions.priceAt = () => 110;
+  answers['positions-live.json'] = live({ at: now, positions: [position(9, T + 30 * MIN, 104, { band: 2, coins: 2 })] }); orders.want(T - HOUR, now); await wait();
+  const fresh = (): PositionsDots => positions.drawnSets().find(d => d.live)!;
+  assert.equal(fresh().newer![0], 0, 'the count may have it, or it closed before it');
+  const key = positions.circlesKey, version = orders.version;
+  now += 11_000; answers['positions-live.json'] = live({ at: now, positions: [position(9, T + 30 * MIN, 104, { band: 2, coins: 2 })] }); orders.want(T - HOUR, now); await wait();
+  assert.equal(orders.version, version, 'the same positions: the trades\' file changes none of them');
+  assert.equal(fresh().newer![0], 1, 'told open after the count, which did not have it: opened since');
+  assert.notEqual(positions.circlesKey, key, 'and a pane that says so is told');
+});
+
+test('near midnight the day\'s count, not the next day\'s check, decides what the trades told before it', () => {
+  const p = [parseLiveOrders(live({ at: DAY + 23 * HOUR + 10 * MIN, positions: [position(4, DAY + 23 * HOUR, 100, { coins: 2 })] }))!.positions[0]!];
+  const o = { at: DAY + 23 * HOUR + 10 * MIN, counting: DAY, checkedTo: () => 0, counted: new Map<number, number>(), lifeOf: (q: LivePosition) => liveLife(q, DAY + 23 * HOUR + 10 * MIN) };
+  assert.equal(liveDots(p, { ...o, countedTo: DAY + 23 * HOUR + 30 * MIN })!.newer![0], 0, 'counted after the trades stopped: held back, though no next day is here to check it');
+  assert.equal(liveDots(p, { ...o, countedTo: DAY + 23 * HOUR + 5 * MIN })!.newer![0], 1, 'told open after the count: opened since');
+});
+
+test('the pane is told by the trades and the checks themselves, never from the map\'s hook its own drawing calls', () => {
+  assert.match(fs.readFileSync('src/app/main.ts', 'utf8'), /positions\.listen\(\(\) => \{ heat\.invalidate\(\); \}\)/);
+  const pane = fs.readFileSync('src/app/panes/positions-pane.ts', 'utf8');
+  assert.match(pane, /positions\.lives\?\.listen\(told\); positions\.live\?\.listen\(told\);/);
+  assert.match(pane, /if \(!positions\.shown \|\| this\.#inFlowView\) return; const key = positions\.circlesKey;/);
 });
 
 test('a circle and the dot of a day not followed are one by the dollars of then, also once that price has come; one no longer followed is closed only where a check that would have found it has been', async () => {

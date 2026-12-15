@@ -352,6 +352,11 @@ export class PositionsPane extends TimePane {
       const bars = this.#bars.filter(b => !b.unread), next = bars[bars.findIndex(b => b.start === this.#pinned) + (e.key === 'ArrowLeft' ? -1 : 1)];
       if (next && blockIn(next, this.view, pageNow())) { this.#pin(next.start); e.preventDefault(); }
     });
+    // What the trades or a check tell can change "not counted yet": drawn again with the map, only in New positions and only where the circles were worked
+    // out again (most of the trades' files change nothing of them). Never from the map's own hook, which the pane's drawing itself calls.
+    let circles = '';
+    const told = (): void => { if (!positions.shown || this.#inFlowView) return; const key = positions.circlesKey; if (key !== circles) { circles = key; this.invalidate(); } };
+    positions.lives?.listen(told); positions.live?.listen(told);
     // Today's files are read again every five minutes while the pane is drawn: drawn again each minute while shown, so a quiet page asks too.
     window.setInterval(() => { if (this.positions.shown && document.visibilityState === 'visible') this.invalidate(); }, 60_000);
     // Live flows tail: every 10 s while Market orders view is shown, visible, live and reaching the present; never while hidden or in another view.
