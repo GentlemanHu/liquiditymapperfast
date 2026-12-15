@@ -400,7 +400,7 @@ function openPage(t: TestContext, plus: { state: 'on' | 'none' | 'ended'; pass: 
   const saved = (globalThis as { window?: unknown }).window;
   (globalThis as { window?: unknown }).window = { setTimeout: (f: () => void, ms: number) => setTimeout(f, ms), clearTimeout: (id: number) => clearTimeout(id), addEventListener() {} };
   t.after(() => { (globalThis as { window?: unknown }).window = saved; });
-  const page = { recorder: 'new' as 'old' | 'new' | 'busy' | 'down', healing: 'done', held: false, at: 0, asked: [] as string[], listeners: [] as (() => void)[], meanwhile: null as ((kept: Map<string, string>) => void) | null };
+  const page = { recorder: 'new' as 'old' | 'new' | 'busy' | 'down', healing: 'done', held: false, at: 0, asked: [] as string[], listeners: [] as (() => void)[], meanwhile: null as ((kept: Map<string, string>) => void) | null, answer: '', slow: 0 };
   const kept = new Map<string, string>(on ? [] : [[HEAL_KEY, '0']]);
   const stub = { pass: () => plus.pass, get passEnds() { return plus.pass === null ? null : NOW + 10 * HOUR_MS; }, get state() { return plus.state; } };
   const member = new HealMember(stub as never, {
@@ -410,6 +410,8 @@ function openPage(t: TestContext, plus: { state: 'on' | 'none' | 'ended'; pass: 
       const method = String(init.method);
       page.asked.push(`${method} ${page.at / 1000}`);
       page.meanwhile?.(kept);
+      if (page.slow) await new Promise<void>(r => { setTimeout(r, page.slow); });
+      if (page.answer === 'old') { page.answer = ''; return new Response('{"error":"not found"}', { status: 404 }); }
       if (page.recorder === 'down') throw new TypeError('Failed to fetch');
       if (page.recorder === 'busy') return new Response('{}', { status: 503 });
       if (page.recorder === 'old') return new Response('{"error":"not found"}', { status: 404 });
@@ -534,6 +536,37 @@ test('a recorder updated under the open page is found as its socket connects, fo
   await says(true);
   await pass(60_000);
   assert.deepEqual([page.asked.length, again], [2, 1], 'the same recorder again: looked at when it was due, as before');
+});
+
+test('odd orders of events: a late 404, a word while a look is out, a switch pressed twice before the first word', async t => {
+  const member1 = { state: 'on', pass: makePass(10, NOW + 10 * HOUR_MS) } as const;
+  await t.test('the 404 of the recorder before, landing after the newer one spoke, is a failure to try again', async t => {
+    const { member, page, pass, says, start } = openPage(t, { ...member1 });
+    await start(); await says(true);
+    page.recorder = 'old'; page.meanwhile = () => { page.meanwhile = null; page.recorder = 'new'; member.server(true); };
+    page.answer = 'old';
+    await pass(180_000);
+    assert.deepEqual([page.asked, member.older, member.failed], [['POST 0', 'GET 180'], false, true]);
+    await pass(20_000);
+    assert.deepEqual([page.asked.slice(2), member.state.connected], [['GET 200'], true]);
+  });
+  await t.test('two looks at once end in one clock', async t => {
+    const { page, pass, says, start } = openPage(t, { ...member1 });
+    page.healing = 'running';
+    page.slow = 7_000;   // slower than the wait between two looks at work
+    await start(); await says(true); await says(false); await says(true);
+    await pass(60_000);
+    for (let i = 1; i < page.asked.length; i++) assert.ok(Number(page.asked[i]!.split(' ')[1]) - Number(page.asked[i - 1]!.split(' ')[1]) >= (i < 3 ? 7 : 12), page.asked.join(', '));
+  });
+  await t.test('off and on again before the first word hands nothing over', async t => {
+    const { member, page, says, start } = openPage(t, { ...member1 });
+    await start();
+    const off = member.set(false), on = member.set(true);
+    await off; await on;
+    assert.deepEqual(page.asked, []);
+    await says(true);
+    assert.deepEqual(page.asked, ['POST 0']);
+  });
 });
 
 test('what a person takes back is told to a recorder that has not spoken yet, at once', async t => {

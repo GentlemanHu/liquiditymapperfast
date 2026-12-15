@@ -186,8 +186,8 @@ test('a recorder from before the membership (404) is asked once and said as too 
   plus.held = 'p2'; plus.state = 'on'; await member.sync();
   assert.equal(asked.length, 1, 'switched off and on, logged out and in: it holds no pass');
   recorder.old = false;
-  member.newer(); await member.sync();
-  assert.deepEqual([recorder.pass, member.older, member.state.connected], ['p2', false, true]);
+  member.newer(); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual([recorder.pass, member.older, member.state.connected], ['p2', false, true], 'at once, not at the next look');
   const n = asked.length;
   member.newer();
   await member.sync();
@@ -202,6 +202,11 @@ test('a recorder from before the membership (404) is asked once and said as too 
   other.recorder.old = true; other.recorder.meanwhile = () => { other.kept.delete(AI_MEMBER_KEY); };
   await other.member.sync(); await other.member.sync();
   assert.deepEqual([other.asked.length, other.member.allowed, other.member.failed], [1, false, false]);
+  // The 404 of the recorder before, landing after a newer one answered the page: one that did not answer, asked again.
+  const late = aiMember({ pass: 'p1', on: true });
+  late.recorder.old = true; late.recorder.meanwhile = () => { late.member.newer(); };
+  await late.member.sync();
+  assert.deepEqual([late.member.older, late.member.failed], [false, true]);
 });
 
 test('a recorder that does not answer is said and asked again; a choice another tab made counts', async () => {

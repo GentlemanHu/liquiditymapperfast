@@ -34,6 +34,8 @@ export class AiMember {
   failed = false;
   /** The recorder is from before this (it answered 404). */
   older = false;
+  /** How many recorders came after the first (`newer`): a 404 to a request sent before the last one is another's. */
+  #newer = 0;
   /** The pass last handed over. */
   #sent = '';
   /** The recorder has yet to be told to forget it. */
@@ -70,7 +72,7 @@ export class AiMember {
   }
 
   /** Another recorder answers the page now, newer than the one that did: asked once more where that one had no such route. */
-  newer(): void { if (this.older) { this.older = false; void this.sync(); } }
+  newer(): void { this.#newer++; if (this.older) { this.older = false; void this.sync(); } }
 
   /** Bring the recorder to what this browser says; one at a time. `forget`: the person just took it back. */
   sync(forget = false): Promise<void> {
@@ -96,9 +98,10 @@ export class AiMember {
     if (!this.allowed && !this.older) { this.#sent = ''; this.#owed = true; await this.#ask('DELETE'); this.#owed = this.failed; }
   }
   async #ask(method: 'GET' | 'POST' | 'DELETE', body?: unknown): Promise<void> {
+    const then = this.#newer;
     const answer = await this.#fetch(AI_MEMBER_URL, { method, cache: 'no-store', signal: AbortSignal.timeout(45_000), ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) });
     // A recorder without the route holds no pass: nothing to hand over or to take back there.
-    if (answer.status === 404) { this.older = true; this.#sent = ''; this.#owed = false; this.failed = false; this.state = NONE; return; }
+    if (answer.status === 404 && then === this.#newer) { this.older = true; this.#sent = ''; this.#owed = false; this.failed = false; this.state = NONE; return; }
     const state = answer.ok ? readMemberState(await answer.json()) : null;
     this.failed = state === null;
     this.state = state ?? NONE;

@@ -84,7 +84,10 @@ export class HealMember {
   #owed = false;
   /** Whether the server behind the page has the route, as its hello says (`server`); null until it has spoken. It holds while the socket is down. */
   #has: boolean | null = null;
+  /** How often it has spoken: a 404 to a request sent before its last word is another server's. */
+  #words = 0;
   #started = false;
+  #looks = 0;
   #timer = 0;
   #work: Promise<void> = Promise.resolve();
   #inflight: AbortController | null = null;
@@ -114,6 +117,7 @@ export class HealMember {
 
   /** What the server said of itself as the live socket opened: another server than before, or the first word of this page load, is looked at now. */
   server(heals: boolean): void {
+    this.#words++;
     if (heals === this.#has) return;
     this.#has = heals;
     if (this.#started) this.#look();
@@ -153,9 +157,10 @@ export class HealMember {
 
   /** Looks now, and again in a while; at a server without the route a look asks nothing. */
   #look(): void {
+    const look = ++this.#looks;
     window.clearTimeout(this.#timer);
     void this.sync().then(() => {
-      window.clearTimeout(this.#timer);
+      if (look !== this.#looks) return;
       const active = this.allowed && !this.failed && (this.state.state === 'verifying' || this.state.state === 'running');
       const wait = active ? LOOK_ACTIVE_MS : this.failed && (this.allowed || this.#owed) ? AGAIN_MS : LOOK_IDLE_MS;
       this.#timer = window.setTimeout(() => this.#look(), wait);
@@ -183,11 +188,11 @@ export class HealMember {
     }
     // A server from before the route holds no pass: nothing to hand over, and nothing to take back.
     if (this.older) { this.#forgetServer(); return; }
-    // One that has not spoken yet is waited for (a moment, as the page opens); what a person takes back is never held up by it.
-    if (this.#has === null && !forget) return;
     const rawPass = this.allowed ? this.plus.pass() : null;
     const pass = rawPass !== null && entOf(rawPass) >= PLUS_ENT ? rawPass : null;
     const ends = this.plus.passEnds;
+    // One that has not spoken yet is waited for (a moment, as the page opens); what a person takes back is never held up by it.
+    if (this.#has === null && (!forget || pass !== null)) return;
     if (pass === null || ends === null) {
       const out = this.plus.state === 'none' || this.plus.state === 'ended' || (rawPass !== null && entOf(rawPass) < PLUS_ENT);
       if (forget || out || (this.#sent !== '' && !this.allowed)) { this.#sent = ''; this.#refusedAt = 0; this.#owed = true; }
@@ -218,6 +223,7 @@ export class HealMember {
   async #ask(method: 'GET' | 'POST' | 'DELETE', body?: unknown): Promise<void> {
     const ctrl = method === 'DELETE' ? null : new AbortController();
     if (ctrl) this.#inflight = ctrl;
+    const words = this.#words;
     const signals = [AbortSignal.timeout(method === 'DELETE' ? 10_000 : 45_000), ...(ctrl ? [ctrl.signal] : [])];
     try {
       const answer = await this.#fetch(HEAL_URL, {
@@ -228,7 +234,7 @@ export class HealMember {
         ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
       });
       // No such route, whatever was said before (a recorder started again from an older build, before its socket is back): not a failure to try again.
-      if (answer.status === 404) { this.#has = false; this.#forgetServer(); return; }
+      if (answer.status === 404 && words === this.#words) { this.#has = false; this.#forgetServer(); return; }
       const state = answer.ok ? readHealState(await answer.json()) : null;
       this.failed = state === null;
       this.state = state ?? NONE;
@@ -244,5 +250,5 @@ export class HealMember {
  */
 export function serverSays(heal: Pick<HealMember, 'server'> | null, ai: { newer(): void }): (server: { heals: boolean }) => void {
   let before: boolean | null = null;
-  return ({ heals }) => { if (heals && before === false) ai.newer(); before = heals; heal?.server(heals); };
+  return ({ heals }) => { if (heals && before !== true) ai.newer(); before = heals; heal?.server(heals); };
 }
