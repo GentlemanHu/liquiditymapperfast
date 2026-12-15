@@ -4677,12 +4677,19 @@
  "Added [when]": "Adicionado",
  "Reduced [when]": "Reduzido",
  "How they went": "Como correram",
- "Under water at {price}": "No prejuízo a {price}",
  "In their favour": "A seu favor",
- "Held, median": "Mantidas, mediana",
  "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "A seu favor: o preço no fecho além da entrada média, no seu sentido; um movimento do preço, não um lucro realizado.",
- "{n} have no line: first seen before positions were followed.": {"many": "{n} não têm linha: vistas pela primeira vez antes de as posições serem seguidas.", "one": "{n} não tem linha: vista pela primeira vez antes de as posições serem seguidas.", "other": "{n} não têm linha: vistas pela primeira vez antes de as posições serem seguidas."},
  "{n} closed between two checks hours apart: no price, no time held.": {"many": "{n} fechadas entre duas verificações com horas de intervalo: sem preço, sem tempo mantido.", "one": "{n} fechada entre duas verificações com horas de intervalo: sem preço, sem tempo mantido.", "other": "{n} fechadas entre duas verificações com horas de intervalo: sem preço, sem tempo mantido."},
  "{n} are no longer followed: their lines end where they were last seen.": {"many": "{n} já não são seguidas: as suas linhas terminam onde foram vistas pela última vez.", "one": "{n} já não é seguida: a sua linha termina onde foi vista pela última vez.", "other": "{n} já não são seguidas: as suas linhas terminam onde foram vistas pela última vez."},
- "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "Uma caixa sobre o gráfico desenha a linha de cada posição vista pela primeira vez nela: uma cruz onde fechou e um anel no preço atual para as que continuam abertas. Aponte para uma linha para ver só essa posição."
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "Uma caixa sobre o gráfico desenha a linha de cada posição vista pela primeira vez nela: uma cruz onde fechou e um anel no preço atual para as que continuam abertas. Aponte para uma linha para ver só essa posição.",
+ "Of the one circle drawn in the area, closed or not.": "Do único círculo desenhado na área, fechado ou não.",
+ "Of the {n} circles drawn in the area: closed ones and those read from the trades included.": {"many": "Dos {n} círculos desenhados na área: incluídos os fechados e os lidos das operações.", "one": "Dos {n} círculos desenhados na área: incluídos os fechados e os lidos das operações.", "other": "Dos {n} círculos desenhados na área: incluídos os fechados e os lidos das operações."},
+ "{n} were seen after the latest lines: their lines come with the next.": {"many": "{n} foram vistas depois das últimas linhas: as suas linhas vêm com as próximas.", "one": "{n} foi vista depois das últimas linhas: a sua linha vem com as próximas.", "other": "{n} foram vistas depois das últimas linhas: as suas linhas vêm com as próximas."},
+ "{n} have no line: their day's lines are not read yet, or were never kept.": {"many": "{n} não têm linha: as linhas do seu dia ainda não foram lidas, ou nunca foram guardadas.", "one": "{n} não tem linha: as linhas do seu dia ainda não foram lidas, ou nunca foram guardadas.", "other": "{n} não têm linha: as linhas do seu dia ainda não foram lidas, ou nunca foram guardadas."},
+ "Under water now": "No prejuízo agora",
+ "Held until closed, median": "Mantidas até fechar, mediana",
+ "{n} of those still open are known only from the check of {time}: some may have closed since.": {"many": "{n} das ainda abertas só são conhecidas pela verificação das {time}: algumas podem ter fechado desde então.", "one": "{n} das ainda abertas só é conhecida pela verificação das {time}: pode ter fechado desde então.", "other": "{n} das ainda abertas só são conhecidas pela verificação das {time}: algumas podem ter fechado desde então."},
+ "The prices at {n} closes are still being read.": {"many": "Os preços de {n} fechos ainda estão a ser lidos.", "one": "O preço de {n} fecho ainda está a ser lido.", "other": "Os preços de {n} fechos ainda estão a ser lidos."},
+ "The figures above count only the positions still open when their day was counted.": "Os números acima contam só as posições ainda abertas quando o seu dia foi contado.",
+ "No position of {size} or larger from here was still open at the day's end.": "Nenhuma posição de {size} ou mais daqui ainda estava aberta no fim do dia."
 }

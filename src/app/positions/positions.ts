@@ -28,8 +28,8 @@ import type { Print } from '../prints.ts';
 import { pageNow } from '../replay/clock.ts';
 import type { InfoLine } from '../infobox.ts';
 import { inCoins } from '../units.ts';
-import { fullOf, memberKey, membersIn, traceOf, tracesSum, type Member, type Trace, type TraceBox, type TracesSum } from './traces.ts';
-import { paintTraces, traceAt, type TraceGeom } from './traces-paint.ts';
+import { areaOf, inBox, memberKey, membersIn, traceOf, type AreaTraces, type Member, type Trace, type TraceBox } from './traces.ts';
+import { paintTraces, ringOf, traceAt, type FullGeom, type TraceGeom } from './traces-paint.ts';
 import { openWords } from './traces-words.ts';
 
 /** The dot pointed at; `gone`: closed since; `opened`: the trade that opened it, where it was read from the trades: its own moment. */
@@ -57,8 +57,6 @@ export const RING_PX = 4;
 const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** The veil under an area's lines, inside the box and outside it: lighter than the Range panel's, so the candles stay read beside them. */
 const TRACE_VEIL = [0.3, 0.45] as const;
-/** An area's lines, as `Positions.traces` gives them. */
-export interface AreaTraces { members: number; traces: Trace[]; full: Set<Trace>; sum: TracesSum }
 
 /** The longs' and the shorts' average entry over a stretch (null: that side has none). */
 export interface RangeAverages { t0: number; t1: number; long: number | null; short: number | null }
@@ -98,14 +96,15 @@ export class Positions {
   #pick: LitPick | null = null;
   /** The averages the Range panel draws across its selection. */
   #averages: RangeAverages | null = null;
+  /** The Range tool's box on the map whose circles draw their lines (traces.ts); null: none. */
+  #traces: TraceBox | null = null;
   /**
-   * The Range tool's box on the map whose circles draw their lines (traces.ts): the circles' keys, taken when it was given, with the traders and the
-   * smallest size shown then and what the circles were made of (`drawn`); null: none.
+   * Its circles as drawn now (found again whenever the circles are made again, `#drawnKey`), each one's line where it can no longer change (null: it has
+   * none), and the area last made of them, with the second and the price it was made at.
    */
-  #traces: { box: TraceBox; group: PositionsGroup; minUsd: number; keys: ReadonlySet<string>; drawn: string } | null = null;
-  #tracesHeld: { key: string; members: Member[] } | null = null;
-  /** Where the lines lay when last drawn, for the pointer. */
-  #traceGeoms: TraceGeom[] = [];
+  #tracesHeld: { key: string; members: Member[]; fixed: (Trace | null | undefined)[]; built?: { key: string; area: AreaTraces } } | null = null;
+  /** The area as last drawn, and where its lines in full lay, for the pointer; null: no line drawn. */
+  #traceDrawn: { area: AreaTraces; full: FullGeom[] } | null = null;
   #strip: GroupStrip | null = null;
   /** The strip of a group by account size read in Market orders: over the Groups pop-up's while it is. */
   #laneStrip: GroupStrip | null = null;
@@ -181,28 +180,44 @@ export class Positions {
     this.#told();
   }
   /**
-   * The Range tool's box on the map (range-card.ts) whose circles draw their lines; null: none. Its circles are taken when it is first given, and
-   * again only for another box, traders or smallest size, or while none was found and the circles have changed since (their files were on their way).
+   * The Range tool's box on the map (range-card.ts) whose circles draw their lines; null: none. Its circles are those drawn in it as they are drawn
+   * now, of the traders shown (`traces`): a position that closes stays drawn, so it stays one of them.
    */
   setTraces(box: TraceBox | null): void {
-    if (!box) { if (this.#traces) { this.#traces = null; this.#tracesHeld = null; this.#traceGeoms = []; this.#told(); } return; }
-    const was = this.#traces, group = this.group, minUsd = this.prefs.value.minUsd, drawn = this.#drawnKey;
-    if (was && was.box.t0 === box.t0 && was.box.p0 === box.p0 && was.box.p1 === box.p1 && was.group === group && was.minUsd === minUsd && (was.keys.size > 0 || was.drawn === drawn)) return;
-    this.#traces = { box: { t0: box.t0, t1: box.t1, p0: box.p0, p1: box.p1 }, group, minUsd, drawn, keys: new Set(membersIn(this.drawnSets(), box, group).map(m => memberKey(m.dots, m.i))) };
+    const was = this.#traces;
+    if (!box) { if (was) { this.#traces = null; this.#tracesHeld = null; this.#traceDrawn = null; this.#told(); } return; }
+    if (was && was.t0 === box.t0 && was.t1 === box.t1 && was.p0 === box.p0 && was.p1 === box.p1) return;
+    this.#traces = { t0: box.t0, t1: box.t1, p0: box.p0, p1: box.p1 };
     this.#tracesHeld = null;
     this.#told();
   }
   /** Whether a box's circles draw their lines. */
   get tracing(): boolean { return this.#traces !== null; }
-  /** The box's positions now: its circles found again, each one's line, those drawn in full and what they say; null without a box or while nothing is drawn. */
+  /**
+   * The box's positions now: its circles, each one's line, those drawn in full and what they say; null without a box or while nothing is drawn.
+   * Made once a second: the overlay asks at every frame. The lines that can no longer change (closed, or no longer followed, their price known) are
+   * built once for a set of circles; only the open ones are built again (a box of thousands took some 4 ms built whole).
+   */
   traces(): AreaTraces | null {
-    const tr = this.#traces;
-    if (!tr || !this.drawn) return null;
-    const key = `${this.#drawnKey}|${tr.box.t0}|${tr.box.t1}|${tr.box.p0}|${tr.box.p1}|${tr.group}|${tr.keys.size}|${tr.drawn}`;
-    if (this.#tracesHeld?.key !== key) this.#tracesHeld = { key, members: membersIn(this.drawnSets(), tr.box, tr.group, tr.keys) };
-    const members = this.#tracesHeld.members, price = this.env.price?.() ?? 0, mark = price > 0 ? price : null;
-    const traces = members.map(m => traceOf(m, { now: pageNow(), mark, priceThen: at => this.priceThen(at) })).filter((x): x is Trace => x !== null);
-    return { members: members.length, traces, full: fullOf(traces), sum: tracesSum(members.length, traces, mark) };
+    const box = this.#traces;
+    if (!box || !this.drawn) return null;
+    const group = this.group, key = `${this.#drawnKey}|${box.t0}|${box.t1}|${box.p0}|${box.p1}|${group}`;
+    if (this.#tracesHeld?.key !== key) { const members = membersIn(this.drawnSets(), box, group); this.#tracesHeld = { key, members, fixed: new Array<Trace | null | undefined>(members.length) }; }
+    const held = this.#tracesHeld, now = pageNow(), built = `${Math.floor(now / 1000)}`;
+    if (held.built?.key === built) return held.built.area;
+    const price = this.env.price?.() ?? 0, mark = price > 0 ? price : null, env = { now, mark, priceThen: (at: number) => this.priceThen(at) }, traces: Trace[] = [];
+    held.members.forEach((m, k) => {
+      let tr = held.fixed[k];
+      if (tr === undefined) {
+        const life = m.dots.life?.(m.i) ?? null;
+        tr = traceOf(m, env, life);
+        if (!life || tr?.fixed) held.fixed[k] = tr;
+      }
+      if (tr) traces.push(tr);
+    });
+    const area = areaOf(held.members, traces, mark);
+    held.built = { key: built, area };
+    return area;
   }
   /** The group the Groups pop-up has chosen, along the map's foot; null: none. */
   setStrip(next: GroupStrip | null): void {
@@ -220,12 +235,12 @@ export class Positions {
   light(at: LitAt | null, held: LitAt | null = null): void { if (this.circles.say(at, held, this.banded) || (this.#narrow !== null) !== this.#narrowed) this.#told(); }
   /** The group the pane lights, while nothing of the Range panel's is lit over it; null too where none of its circles is in view (`#blank`). */
   get #lane(): PositionsGroup | null { const group = this.#named; return group !== null && this.#anyInView(group) ? group : null; }
-  /** The group named in the pane, whether or not it has a circle to light. */
-  get #named(): PositionsGroup | null { return this.#pick ? null : this.circles.group; }
+  /** The group named in the pane, whether or not it has a circle to light: none while the Range panel lights its own, or a box draws its lines. */
+  get #named(): PositionsGroup | null { return this.#pick || this.#traces ? null : this.circles.group; }
   /** The group named where the view holds none of its circles: the map stays as at rest and the legend says it, never all else dimmed with nothing lit. */
   get #blank(): PositionsGroup | null { const group = this.#named; return group !== null && !this.#anyInView(group) ? group : null; }
-  /** The bar of the pane shaded across the map (HeatPane `paneBar`): none while the Range panel's are lit over it. */
-  get bar(): GroupCircles['bar'] { return this.#pick ? null : this.circles.bar; }
+  /** The bar of the pane shaded across the map (HeatPane `paneBar`): none while the Range panel's are lit over it, or a box draws its lines. */
+  get bar(): GroupCircles['bar'] { return this.#pick || this.#traces ? null : this.circles.bar; }
   /** Every time a circle stands at, whatever its group and size (the checks that first saw them): read once per version of the files. */
   #checks: { version: number; times: Float64Array } | null = null;
   get checks(): Float64Array {
@@ -467,7 +482,7 @@ export class Positions {
     // of the traders it is part of, dimmed the same, so moving along the eight keeps one ground under them (and one picture).
     const quiet = this.#narrowed = this.#narrow !== null;
     this.layer.paint(ctx, { view, pw, ph, palette: this.#palette, dpr, ...this.#layered, group: lane ? halfOf(lane) : this.group, quiet,
-      active: this.#pick || quiet ? null : lane ? { from: -Infinity, to: Infinity, group: lane, ...(bandOf(lane) >= 0 ? { over: true as const } : {}) } : this.#active });
+      active: this.#pick || this.#traces || quiet ? null : lane ? { from: -Infinity, to: Infinity, group: lane, ...(bandOf(lane) >= 0 ? { over: true as const } : {}) } : this.#active });
   }
   /** The circles as the layer draws them: the days', drawn again only when one of them changed, and the trades' own. */
   get #layered(): Sets & { fresh: Sets | null } { const d = this.#drawn(); return { sets: d.days, version: d.same, fresh: d.fresh && { sets: [d.fresh], version: d.key } }; }
@@ -503,13 +518,15 @@ export class Positions {
    * there is none. `moving`: the line is still running, so the layer is to be drawn again.
    */
   hover(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean): { lines: InfoLine[]; edge: string; x: number; y: number; r: number; line: LifeRun['px']; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null {
-    const hit = this.dotAt(x, y, view, pw, ph, touch);
     this.#orderRun.off(); // on no bubble: the next one's line runs from its start
-    if (!hit) {
-      const line = this.#traceGeoms.length ? traceAt(this.#traceGeoms, x, y, touch ? 10 : 4) : null;
+    if (!this.drawn) { this.#run.off(); return null; }
+    const hit = this.dotAt(x, y, view, pw, ph, touch), drawn = this.#traceDrawn, box = this.#traces;
+    // While an area's lines are drawn, a line under the pointer comes before a circle outside the box (quieted under the veil, behind the lines).
+    if (drawn && box && !(hit && inBox(hit.dots, hit.i, box))) {
+      const line = traceAt(drawn.area, drawn.full, x, y, view, pw, ph, this.#palette, touch ? 10 : 4);
       if (line) return this.#traceHover(line, x, y, view, pw, ph);
-      this.#run.off(); return null;
     }
+    if (!hit) { this.#run.off(); return null; }
     const p = this.#palette, side = hit.dots.side[hit.i]!, ink = side > 0 ? p.bid : p.ask, life = hit.dots.life?.(hit.i) ?? null;
     const ms = this.#run.on(dotKey(hit), performance.now());
     if (life) {
@@ -518,20 +535,20 @@ export class Positions {
     }
     const at = this.priceAt(hit.dots.anchor.asOf), rests = still(), end = { x: (hit.dots.anchor.asOf - view.t0) / (view.t1 - view.t0) * pw, y: at === null ? null : (view.p1 - at) / (view.p1 - view.p0) * ph };
     return {
-      lines: dotLines(hit, at), edge: ink, x: hit.x, y: hit.y, r: hit.r, line: [[hit.x, hit.y], [end.x, hit.y], [end.x, end.y ?? hit.y]], over: end.y === null || end.y >= hit.y, moving: !rests && ms < RUN_WAIT_MS + RUN_MS,
-      paint: ctx => { paintDotRun(ctx, hit, end, runAt(ms, rests), pw, ph, p); },
+      lines: dotLines(hit, at), edge: ink, x: hit.x, y: hit.y, r: hit.r, line: [[hit.x, hit.y], [end.x, hit.y], [end.x, end.y ?? hit.y]], over: end.y === null || end.y >= hit.y,
+      ...this.#veiled({ moving: !rests && ms < RUN_WAIT_MS + RUN_MS, paint: ctx => { paintDotRun(ctx, hit, end, runAt(ms, rests), pw, ph, p); } }, pw, ph),
     };
   }
   /** A line of the area under the pointer: that position alone, its box and its line as its circle's, the rest under a veil. */
   #traceHover(g: TraceGeom, x: number, y: number, view: Bounds, pw: number, ph: number): ReturnType<Positions['hover']> {
-    const { tr, ring } = g, ms = this.#run.on(memberKey(tr.m.dots, tr.m.i), performance.now()), { run, price } = this.#follow(tr.life, ring, view, pw, ph), end = run.px[run.px.length - 1];
+    const { tr } = g, ring = ringOf(tr, view, pw, ph, this.#palette), ms = this.#run.on(memberKey(tr.m.dots, tr.m.i), performance.now()), { run, price } = this.#follow(tr.life, ring, view, pw, ph), end = run.px[run.px.length - 1];
     // Its circle can lie outside the view (opened before it): the box then stands by the pointer.
     const seen = ring.x >= 0 && ring.x <= pw && ring.y >= 0 && ring.y <= ph, at = seen ? ring : { x, y, r: 4 };
     return { lines: lifeLines(tr.life, { now: pageNow(), price, trader: traderOf(tr.m.dots, tr.m.i), held: this.lives?.held ?? null }), edge: ring.ink, x: at.x, y: at.y, r: at.r, line: run.px, over: !end || end[1] >= at.y, ...this.#veiled(this.#running(ring, run, ms, pw, ph), pw, ph) };
   }
   /** While an area's lines are drawn, one pointed at stands over a veil that quiets the rest. */
   #veiled(r: Pick<Pointed, 'moving' | 'paint'>, pw: number, ph: number): Pick<Pointed, 'moving' | 'paint'> {
-    if (!this.#traceGeoms.length) return r;
+    if (!this.#traceDrawn) return r;
     return { moving: r.moving, paint: ctx => { ctx.save(); ctx.globalAlpha = 0.6; ctx.fillStyle = this.#palette.bg; ctx.fillRect(0, 0, pw, ph); ctx.restore(); r.paint(ctx); } };
   }
   /** A position's line from its circle `ring`: to where it closed, else to now (or, known only to an earlier moment, to that), and the price there. */
@@ -576,7 +593,7 @@ export class Positions {
     const whole = own && (held.confirmed.has(position.id) || life.end !== null || isStale(life, now) || now - position.t > FOUND_WITHIN_MS);
     return {
       lines: whole ? lifeLines(life, { now, price, trader: trader ? groupLabel(trader) : '', held: this.lives?.held ?? null }) : plain(shown && shut !== null && Math.abs(shut - order.t) < 1_000, own),
-      ...(run.px.length > 1 ? { line: run.px, over: !end || end[1] >= y } : {}), ...this.#running(ring, run, this.#orderRun.on(`${order.t}|${order.side}|${order.usd}`, performance.now()), pw, ph),
+      ...(run.px.length > 1 ? { line: run.px, over: !end || end[1] >= y } : {}), ...this.#veiled(this.#running(ring, run, this.#orderRun.on(`${order.t}|${order.side}|${order.usd}`, performance.now()), pw, ph), pw, ph),
     };
   }
   /** A position read from the trades as it went on: as they tell it, or where the checks know of a later moment (`later`), as those do since. */
@@ -606,14 +623,16 @@ export class Positions {
   paintOver(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number, foot = ph): void {
     const strip = this.#laneStrip ?? this.#strip;
     if (strip) paintGroupStrip(ctx, strip, view, pw, foot, this.#palette);
-    this.#traceGeoms = [];
+    this.#traceDrawn = null;
     if (!this.drawn) return;
-    const area = this.#traces ? this.traces() : null;
-    if (area?.members && this.#tracesHeld) {
-      // The box's circles lit over a light veil, then their lines.
-      const p = this.#palette;
-      this.layer.spot(ctx, { view, pw, ph, palette: p, dpr, sets: this.drawnSets(), pick: { key: `traces|${this.#tracesHeld.key}`, items: this.#tracesHeld.members, span: this.#traces!.box, back: 0, veil: TRACE_VEIL } });
-      this.#traceGeoms = paintTraces(ctx, area.traces, area.full, { view, pw, ph, palette: p, now: pageNow(), mark: area.sum.mark, added: area.traces.length <= 3 ? t('added') : '', open: openWords(area.sum, inCoins()) });
+    const area = this.#traces ? this.traces() : null, held = this.#tracesHeld;
+    if (area?.traces.length && held) {
+      // The box's circles lit over a light veil, then their lines. While the Range panel lights some of its own, its veil is the one laid (one lit
+      // picture a frame, and the lines quiet under it).
+      const p = this.#palette, price = this.env.price?.() ?? 0;
+      if (!this.#pick) this.layer.spot(ctx, { view, pw, ph, palette: p, dpr, sets: this.drawnSets(), pick: { key: `traces|${held.key}`, items: held.members, span: this.#traces!, back: 0, veil: TRACE_VEIL } });
+      const full = paintTraces(ctx, area, { view, pw, ph, palette: p, now: pageNow(), mark: price > 0 ? price : area.sum.mark, added: area.traces.length <= 3 ? t('added') : '', open: openWords(area.sum, inCoins()), bubbles: this.env.bubbles?.() });
+      this.#traceDrawn = { area, full };
     }
     if (!this.#pick && !this.#averages) return;
     const sets = this.#pick ? this.sets() : this.drawnSets();

@@ -4393,12 +4393,19 @@
  "Added [when]": "追加",
  "Reduced [when]": "一部決済",
  "How they went": "その後の推移",
- "Under water at {price}": "{price}で含み損",
  "In their favour": "有利に決済",
- "Held, median": "保有期間（中央値）",
  "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "有利に決済：決済時の価格が平均エントリー価格よりポジションの方向に動いていたもの。価格の動きであり、実現利益ではありません。",
- "{n} have no line: first seen before positions were followed.": {"other": "{n} 件は線なし：ポジションの追跡開始前に検出されたため。"},
  "{n} closed between two checks hours apart: no price, no time held.": {"other": "{n} 件は数時間離れた2回の確認の間に決済：価格も保有期間も不明。"},
  "{n} are no longer followed: their lines end where they were last seen.": {"other": "{n} 件は追跡終了：線は最後に確認された地点で終わります。"},
- "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "チャート上で範囲を囲むと、そこで最初に検出された各ポジションの線を描きます。決済した所に×印、未決済のものは現在価格に一つのリング。線を指すとそのポジションだけを表示します。"
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "チャート上で範囲を囲むと、そこで最初に検出された各ポジションの線を描きます。決済した所に×印、未決済のものは現在価格に一つのリング。線を指すとそのポジションだけを表示します。",
+ "Of the one circle drawn in the area, closed or not.": "エリア内に描かれた1個の円（決済済みかどうかを問わず）について：",
+ "Of the {n} circles drawn in the area: closed ones and those read from the trades included.": {"other": "エリア内に描かれた {n} 個の円（決済済みのものと約定から読み取ったものを含む）について："},
+ "{n} were seen after the latest lines: their lines come with the next.": {"other": "{n} 件は最新のラインより後に検出：ラインは次の更新で届きます。"},
+ "{n} have no line: their day's lines are not read yet, or were never kept.": {"other": "{n} 件はラインなし：その日のラインがまだ読み込まれていないか、記録されていません。"},
+ "Under water now": "現在含み損",
+ "Held until closed, median": "決済までの保有期間（中央値）",
+ "{n} of those still open are known only from the check of {time}: some may have closed since.": {"other": "未決済のうち {n} 件は {time} の確認でのみ判明：その後に決済された可能性があります。"},
+ "The prices at {n} closes are still being read.": {"other": "{n} 件の決済価格をまだ読み込み中です。"},
+ "The figures above count only the positions still open when their day was counted.": "上の数値は、その日の集計時点で未決済だったポジションだけを数えています。",
+ "No position of {size} or larger from here was still open at the day's end.": "ここで検出された {size} 以上のポジションに、その日の終わりまで未決済だったものはありません。"
 }

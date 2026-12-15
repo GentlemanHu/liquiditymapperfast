@@ -4393,12 +4393,19 @@
  "Added [when]": "加仓",
  "Reduced [when]": "减仓",
  "How they went": "后续走向",
- "Under water at {price}": "在 {price} 处于亏损",
  "In their favour": "对其有利",
- "Held, median": "持仓时长，中位数",
  "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "对其有利：平仓时价格相对平均开仓价向其方向移动；这是价格变动，不是已实现利润。",
- "{n} have no line: first seen before positions were followed.": {"other": "{n} 个没有线：在开始跟踪持仓之前就已发现。"},
  "{n} closed between two checks hours apart: no price, no time held.": {"other": "{n} 个在相隔数小时的两次检查之间平仓：没有价格，也没有持仓时长。"},
  "{n} are no longer followed: their lines end where they were last seen.": {"other": "{n} 个已不再跟踪：其线止于最后一次看到的位置。"},
- "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "在图表上框选一个区域，会画出其中首次发现的每个持仓的线：平仓处一个叉，仍未平仓的在当前价格处共用一个圆环。指向一条线可单独查看该持仓。"
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "在图表上框选一个区域，会画出其中首次发现的每个持仓的线：平仓处一个叉，仍未平仓的在当前价格处共用一个圆环。指向一条线可单独查看该持仓。",
+ "Of the one circle drawn in the area, closed or not.": "区域内所画的 1 个圆圈（无论是否已平仓）：",
+ "Of the {n} circles drawn in the area: closed ones and those read from the trades included.": {"other": "区域内所画的 {n} 个圆圈（含已平仓的和从成交中读出的）："},
+ "{n} were seen after the latest lines: their lines come with the next.": {"other": "{n} 个在最新的线之后才出现：它们的线随下一次更新到来。"},
+ "{n} have no line: their day's lines are not read yet, or were never kept.": {"other": "{n} 个没有线：其当日的线尚未读取，或从未保存。"},
+ "Under water now": "当前亏损",
+ "Held until closed, median": "持仓至平仓时长，中位数",
+ "{n} of those still open are known only from the check of {time}: some may have closed since.": {"other": "仍未平仓的仓位中有 {n} 个仅来自 {time} 的检查：其中一些可能此后已平仓。"},
+ "The prices at {n} closes are still being read.": {"other": "{n} 笔平仓的价格仍在读取中。"},
+ "The figures above count only the positions still open when their day was counted.": "上面的数字只统计当日计数时仍未平仓的仓位。",
+ "No position of {size} or larger from here was still open at the day's end.": "这里 {size} 及以上的仓位在当日结束时没有一笔仍未平仓。"
 }

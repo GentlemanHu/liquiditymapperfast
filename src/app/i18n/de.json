@@ -4601,12 +4601,19 @@
  "Added [when]": "Aufgestockt",
  "Reduced [when]": "Reduziert",
  "How they went": "Wie sie verliefen",
- "Under water at {price}": "Im Minus bei {price}",
  "In their favour": "Zu ihren Gunsten",
- "Held, median": "Gehalten, Median",
  "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "Zu ihren Gunsten: der Preis beim Schließen jenseits des durchschnittlichen Einstiegs, in ihre Richtung; eine Preisbewegung, kein realisierter Gewinn.",
- "{n} have no line: first seen before positions were followed.": {"one": "{n} hat keine Linie: erstmals gesehen, bevor Positionen verfolgt wurden.", "other": "{n} haben keine Linie: erstmals gesehen, bevor Positionen verfolgt wurden."},
  "{n} closed between two checks hours apart: no price, no time held.": {"one": "{n} wurde zwischen zwei Prüfungen im Abstand von Stunden geschlossen: kein Preis, keine Haltedauer.", "other": "{n} wurden zwischen zwei Prüfungen im Abstand von Stunden geschlossen: kein Preis, keine Haltedauer."},
  "{n} are no longer followed: their lines end where they were last seen.": {"one": "{n} wird nicht mehr verfolgt: die Linie endet, wo sie zuletzt gesehen wurde.", "other": "{n} werden nicht mehr verfolgt: ihre Linien enden, wo sie zuletzt gesehen wurden."},
- "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "Ein Rahmen über dem Chart zeichnet die Linie jeder Position, die darin zuerst gesehen wurde: ein Kreuz, wo sie geschlossen wurde, und ein Ring beim aktuellen Preis für die noch offenen. Zeige auf eine Linie, um nur diese Position zu sehen."
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "Ein Rahmen über dem Chart zeichnet die Linie jeder Position, die darin zuerst gesehen wurde: ein Kreuz, wo sie geschlossen wurde, und ein Ring beim aktuellen Preis für die noch offenen. Zeige auf eine Linie, um nur diese Position zu sehen.",
+ "Of the one circle drawn in the area, closed or not.": "Von dem einen Kreis im Bereich, geschlossen oder nicht.",
+ "Of the {n} circles drawn in the area: closed ones and those read from the trades included.": {"one": "Von {n} Kreis im Bereich: geschlossene und aus den Trades gelesene eingeschlossen.", "other": "Von den {n} Kreisen im Bereich: geschlossene und aus den Trades gelesene eingeschlossen."},
+ "{n} were seen after the latest lines: their lines come with the next.": {"one": "{n} wurde nach den neuesten Linien gesehen: seine Linie kommt mit den nächsten.", "other": "{n} wurden nach den neuesten Linien gesehen: ihre Linien kommen mit den nächsten."},
+ "{n} have no line: their day's lines are not read yet, or were never kept.": {"one": "{n} hat keine Linie: die Linien seines Tages sind noch nicht gelesen oder wurden nie aufbewahrt.", "other": "{n} haben keine Linie: die Linien ihres Tages sind noch nicht gelesen oder wurden nie aufbewahrt."},
+ "Under water now": "Jetzt im Minus",
+ "Held until closed, median": "Gehalten bis zum Schließen, Median",
+ "{n} of those still open are known only from the check of {time}: some may have closed since.": {"one": "{n} der noch offenen ist nur aus der Prüfung von {time} bekannt: sie kann seitdem geschlossen sein.", "other": "{n} der noch offenen sind nur aus der Prüfung von {time} bekannt: manche können seitdem geschlossen sein."},
+ "The prices at {n} closes are still being read.": {"one": "Der Preis bei {n} Schließung wird noch gelesen.", "other": "Die Preise bei {n} Schließungen werden noch gelesen."},
+ "The figures above count only the positions still open when their day was counted.": "Die Zahlen oben zählen nur die Positionen, die noch offen waren, als ihr Tag gezählt wurde.",
+ "No position of {size} or larger from here was still open at the day's end.": "Keine Position ab {size} von hier war am Tagesende noch offen."
 }

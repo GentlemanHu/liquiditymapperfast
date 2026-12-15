@@ -2,7 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOT_GROUP, type Life, type PositionsDots } from '../src/app/positions/format.ts';
-import { ALPHA_STEPS, FULL_UP_TO, LARGEST_MOST, alphaOf, fullOf, levelsOf, memberKey, membersIn, traceOf, tracesSum, type Trace, type TraceEnv } from '../src/app/positions/traces.ts';
+import { ALPHA_STEPS, FULL_UP_TO, LARGEST_MOST, THIN_CLEAR, alphaOf, areaOf, fullOf, levelsOf, membersIn, noLineOf, thinFade, traceOf, tracesSum, type Member, type Trace, type TraceEnv } from '../src/app/positions/traces.ts';
+import { traceAt, type FullGeom } from '../src/app/positions/traces-paint.ts';
+import type { Palette } from '../src/app/theme.ts';
+import { LIFE_STALE_MS } from '../src/app/positions/life-words.ts';
+import { howWords } from '../src/app/positions/traces-words.ts';
 
 const DAY = Date.parse('2026-12-05T00:00:00Z'), H = 3_600_000, MIN = 60_000;
 interface Row { t: number; price: number; usd: number; side: 1 | -1; group?: number; place?: number; life?: Partial<Life> | null }
@@ -35,17 +39,17 @@ test('a box holds the circles first seen in its minutes and standing in its pric
   assert.deepEqual(membersIn([set], box, 'all').map(m => m.i), [1, 2, 4]);
 });
 
-test('a box keeps its circles in a file read again: one that closed since stays, and one come since does not join', () => {
-  const before = dots([{ t: DAY + 6 * H, price: 90_500, usd: 1e6, side: 1 }, { t: DAY + 7 * H, price: 90_600, usd: 2e6, side: -1 }]);
-  const keys = new Set(membersIn([before], box, 'profitable').map(m => memberKey(m.dots, m.i)));
+test('a box holds what is drawn in it now: one that closed since stays, one found since joins, one whose circle now stands elsewhere leaves', () => {
   const after = dots([
-    { t: DAY + 6 * H, price: 90_500, usd: 1e6, side: 1, life: { end: { from: DAY + 10 * H, to: DAY + 10 * H, price: 92_000 } } },
-    { t: DAY + 6.5 * H, price: 90_550, usd: 5e6, side: 1 }, // a new circle in the box
+    { t: DAY + 6 * H, price: 90_500, usd: 1e6, side: 1, life: { end: { from: DAY + 10 * H, to: DAY + 10 * H, price: 92_000 } } }, // closed since
+    { t: DAY + 6.5 * H, price: 90_550, usd: 5e6, side: 1 }, // found since
     { t: DAY + 7 * H, price: 90_600, usd: 2e6, side: -1 },
+    { t: DAY + 7 * H, price: 90_600, place: 91_200, usd: 2e6, side: -1 }, // its day's lines put its circle at its own first price, above the box
   ]);
-  const kept = membersIn([after], box, 'profitable', keys);
-  assert.deepEqual(kept.map(m => m.i), [0, 2]);
-  assert.ok(kept[0]!.dots.life!(kept[0]!.i)!.end, 'the closed one is read from the new file');
+  const members = membersIn([after], box, 'profitable');
+  assert.deepEqual(members.map(m => m.i), [0, 1, 2]);
+  assert.ok(members[0]!.dots.life!(members[0]!.i)!.end, 'the closed one is read as it is now');
+  assert.deepEqual(membersIn([after], box, 'losing'), [], 'only the traders shown');
 });
 
 test('a line ends where it closed, else at the price now, else where it was last seen; a position not followed has none', () => {
@@ -58,13 +62,19 @@ test('a line ends where it closed, else at the price now, else where it was last
   const [closed, open, stale, none] = [0, 1, 2, 3].map(i => traceOf({ dots: set, i }, env));
   assert.equal(closed!.path.end, 'closed');
   assert.equal(closed!.price, 92_000);
+  assert.equal(closed!.fixed, true, 'closed at a known price: it can no longer change');
   assert.equal(open!.path.end, 'open');
   assert.equal(open!.price, 91_500);
+  assert.equal(open!.fixed, false, 'open: built again with the moment and the price');
   assert.deepEqual(open!.path.points.at(-1), { t: env.now, p: 91_500 });
   assert.equal(stale!.stale, true);
   assert.equal(stale!.path.end, 'known');
   assert.equal(stale!.price, env.priceThen(DAY + 20 * H));
+  assert.equal(stale!.fixed, true);
   assert.equal(none, null);
+  const waiting = traceOf({ dots: set, i: 0 }, { ...env, priceThen: () => null }, { ...set.life!(0)!, end: { from: DAY + 10 * H, to: DAY + 10 * H, price: null } })!;
+  assert.equal(waiting.price, null);
+  assert.equal(waiting.fixed, false, 'its price still being read: built again until it comes');
 });
 
 test('a thin line runs along its entry: the steps where adding moved it, never the moves up and down', () => {
@@ -93,6 +103,7 @@ test('a thin line is as strong as its value on a logarithm, in a few steps', () 
   assert.ok(steps.size <= ALPHA_STEPS);
   assert.ok(alphaOf(lo, lo, hi) < alphaOf(1e5, lo, hi) && alphaOf(1e5, lo, hi) < alphaOf(hi, lo, hi));
   assert.equal(alphaOf(5, 5, 5), alphaOf(hi, lo, hi), 'all alike: drawn at the strongest');
+  assert.equal(alphaOf(0, lo, hi), alphaOf(lo, lo, hi), 'worth nothing: the weakest, never the strongest');
 });
 
 test('the panel counts what is open and under water at the price now, what closed in its favour, and the median time held', () => {
@@ -108,10 +119,14 @@ test('the panel counts what is open and under water at the price now, what close
     { t: DAY + 6 * H, price: 90_000, usd: 1e6, side: -1, life: { asOf: DAY + 7 * H, stopped: true } }, // no longer followed
     { t: DAY + 6 * H, price: 90_000, usd: 1e6, side: -1, life: null }, // not followed
   ]);
-  const traces = Array.from({ length: set.n }, (_, i) => traceOf({ dots: set, i }, env)).filter((tr): tr is Trace => tr !== null);
-  const s = tracesSum(set.n, traces, 91_500);
+  const members: Member[] = Array.from({ length: set.n }, (_, i) => ({ dots: set, i }));
+  const traces = members.map(m => traceOf(m, env)).filter((tr): tr is Trace => tr !== null);
+  const s = tracesSum(members, traces, 91_500);
   assert.equal(s.members, 9);
   assert.equal(s.lines, 8);
+  assert.equal(s.unread, 1);
+  assert.equal(s.late, 0);
+  assert.equal(s.checked, 0, 'the open ones are known to their trades');
   assert.deepEqual(s.open, { long: 2, short: 1 });
   assert.deepEqual(s.openCoins, { long: 5, short: 1 });
   assert.deepEqual(s.under, { long: 1, short: 1 });
@@ -121,5 +136,101 @@ test('the panel counts what is open and under water at the price now, what close
   assert.deepEqual(s.heldMs, { long: (2 * H + 5 * MIN + 4 * H + 5 * MIN) / 2, short: 3 * H + 5 * MIN });
   assert.equal(s.between, 1);
   assert.equal(s.stale, 1);
-  assert.equal(tracesSum(set.n, traces, null).under, null, 'no price now: nothing said of water');
+  assert.equal(tracesSum(members, traces, null).under, null, 'no price now: nothing said of water');
+  const shut = traces.filter(tr => tr.life.end);
+  assert.equal(tracesSum(members, shut, 91_500).under, null, 'none open: nothing said of water');
+});
+
+test('a close whose price is still being read counts its time held and is said apart; one known to a check alone says which check', () => {
+  const set = dots([
+    { t: DAY + 6 * H, price: 90_000, usd: 1e6, side: 1, life: { end: { from: DAY + 8 * H, to: DAY + 8 * H, price: null } } },
+    { t: DAY + 6 * H, price: 90_000, usd: 1e6, side: 1, life: { exact: false, asOf: DAY + 29 * H } },
+    { t: DAY + 7 * H, price: 90_000, usd: 1e6, side: -1, life: { exact: false, asOf: DAY + 28.5 * H } },
+  ]);
+  const members: Member[] = Array.from({ length: set.n }, (_, i) => ({ dots: set, i }));
+  const traces = members.map(m => traceOf(m, { ...env, priceThen: () => null })).filter((tr): tr is Trace => tr !== null);
+  const s = tracesSum(members, traces, 91_500);
+  assert.equal(s.unpriced, 1);
+  assert.deepEqual(s.priced, { long: 0, short: 0 });
+  assert.deepEqual(s.heldMs, { long: 2 * H, short: null });
+  assert.equal(s.checked, 2);
+  assert.equal(s.checkedAt, DAY + 28.5 * H, 'the oldest check');
+  const how = howWords(s)!;
+  assert.ok(how.lines.some(l => l.label === 'Held until closed, median' && l.long !== null));
+  assert.ok(how.notes.some(n => /^2 of those still open are known only from the check of /.test(n)));
+  assert.ok(how.notes.some(n => n === 'The price at 1 close is still being read.'));
+});
+
+test('a circle without a line says why: seen after its day\'s latest lines, or its day\'s lines not read', () => {
+  const lived = { ...dots([{ t: DAY + 6 * H, price: 90_500, usd: 1e6, side: 1, life: null }, { t: DAY + 8 * H, price: 90_500, usd: 1e6, side: 1, life: null }]), life: () => null, checked: DAY + 7 * H };
+  const plain = dots([{ t: DAY + 6 * H, price: 90_500, usd: 1e6, side: 1, life: null }]);
+  assert.equal(noLineOf({ dots: lived, i: 1 }), 'late');
+  assert.equal(noLineOf({ dots: lived, i: 0 }), 'unread');
+  assert.equal(noLineOf({ dots: { ...plain, life: undefined }, i: 0 }), 'unread');
+  const s = tracesSum([{ dots: lived, i: 0 }, { dots: lived, i: 1 }], [], 91_500), how = howWords(s)!;
+  assert.deepEqual([s.late, s.unread], [1, 1]);
+  assert.deepEqual(how.notes, ['1 was seen after the latest lines: its line comes with the next.', '1 has no line: its day\'s lines are not read yet, or were never kept.']);
+});
+
+test('an area\'s counts never flip with no position changed while a check-known position is within the limit', () => {
+  const asOf = DAY + 20 * H, checked = { exact: false, asOf };
+  const set = dots([
+    { t: DAY + 6 * H, price: 90_500, usd: 1e6, side: 1, life: checked },
+    { t: DAY + 7 * H, price: 90_800, usd: 2e6, side: -1, life: checked },
+    { t: DAY + 8 * H, price: 90_300, usd: 1e6, side: 1, life: { ...checked, end: { from: asOf - H, to: asOf - H, price: 91_000 } } },
+  ]);
+  const members = membersIn([set], box, 'profitable'), sumAt = (now: number) => {
+    const traces = members.map(m => traceOf(m, { ...env, now })).filter((x): x is Trace => x !== null);
+    return tracesSum(members, traces, env.mark);
+  };
+  const a = sumAt(asOf + MIN), b = sumAt(asOf + LIFE_STALE_MS - MIN), c = sumAt(asOf + LIFE_STALE_MS + MIN);
+  assert.deepEqual(b, a);
+  assert.deepEqual(a.open, { long: 1, short: 1 });
+  assert.equal(a.stale, 0);
+  assert.equal(a.checked, 2);
+  assert.deepEqual([c.stale, c.open.long + c.open.short], [2, 0], 'past it, said of their last check');
+});
+
+test('thin lines keep their strength up to a few dozen and fade by the square root of how many past that', () => {
+  assert.equal(thinFade(1), 1);
+  assert.equal(thinFade(THIN_CLEAR), 1);
+  assert.ok(Math.abs(thinFade(THIN_CLEAR * 4) - 0.5) < 1e-12);
+  assert.ok(thinFade(2_000) > 0 && thinFade(2_000) < thinFade(200));
+});
+
+test('the panel says first what it counts: every circle drawn in the box, closed ones included; nothing where the box holds none', () => {
+  const set = dots([
+    { t: DAY + 6 * H, price: 90_500, usd: 1e6, side: 1, life: { end: { from: DAY + 10 * H, to: DAY + 10 * H, price: 92_000 } } },
+    { t: DAY + 7 * H, price: 90_600, usd: 2e6, side: -1 },
+  ]);
+  const members = membersIn([set], box, 'profitable'), traces = members.map(m => traceOf(m, env)).filter((x): x is Trace => x !== null);
+  const how = howWords(tracesSum(members, traces, env.mark))!;
+  assert.match(how.lead, /^Of the 2 circles drawn in the area: closed ones and those read from the trades included/);
+  assert.match(howWords(tracesSum(members.slice(0, 1), traces.slice(0, 1), env.mark))!.lead, /^Of the one circle drawn in the area/);
+  assert.equal(howWords(tracesSum([], [], env.mark)), null);
+});
+
+test('an area: the lines in full apart, the rest thin with their strengths and one fade for their number', () => {
+  const traces = many(60, k => k < 3 ? 1e8 : 1e4 + k), members = traces.map(tr => tr.m), area = areaOf(members, traces, 91_500);
+  assert.equal(area.full.size, 3);
+  assert.equal(area.thin.length, 57);
+  assert.ok(area.thin.every(x => !area.full.has(x.tr)));
+  assert.equal(area.fade, thinFade(57));
+  assert.equal(area.sum.lines, 60);
+});
+
+test('the pointer finds a line in full before a thin one beside it, and never an end mark outside the plot', () => {
+  const view = { t0: DAY + 6 * H, t1: DAY + 12 * H, p0: 90_000, p1: 91_000 }, pw = 600, ph = 100, palette = { bid: '#0a0', ask: '#a00' } as unknown as Palette;
+  const set = dots([
+    { t: DAY + 6 * H, price: 90_500, usd: 1e4, side: 1, life: { end: { from: DAY + 11 * H, to: DAY + 11 * H, price: 91_050 } } }, // thin, at y 50.5, its cross above the plot
+    { t: DAY + 6 * H, price: 90_498, usd: 1e7, side: 1, life: { end: { from: DAY + 11 * H, to: DAY + 11 * H, price: 92_000 } } },
+  ]);
+  const members: Member[] = [{ dots: set, i: 0 }, { dots: set, i: 1 }], traces = members.map(m => traceOf(m, env)!);
+  const area = { ...areaOf(members, traces, 91_500), full: new Set([traces[1]!]), thin: [{ tr: traces[0]!, alpha: 0.5 }] };
+  const full: FullGeom[] = [{ tr: traces[1]!, ring: { x: 0, y: 50.2, r: 6, ink: '#0a0' }, px: [[0, 50.2], [500, 50.2]], end: null }];
+  assert.equal(traceAt(area, full, 100, 50.45, view, pw, ph, palette)?.tr, traces[1], 'the line in full, though the thin one is nearer');
+  assert.equal(traceAt(area, [], 100, 50.45, view, pw, ph, palette)?.tr, traces[0], 'without it, the thin one');
+  // The thin one's close at 11 h is at x 500, its price 91,050 at y -5, above the plot: its cross is not drawn there, so not pointed at.
+  assert.equal(traceAt(area, [], 500, 3, view, pw, ph, palette, 10), null);
+  assert.equal(traceAt(area, [], 100, 50.45, view, pw, ph, palette)?.ring.x, 0, 'its circle where the view puts it now');
 });
