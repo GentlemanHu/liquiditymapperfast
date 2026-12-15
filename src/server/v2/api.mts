@@ -908,13 +908,19 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     // A limit is a whole number of prints: SQLite reads a negative one as "no limit", and a fraction is nobody's intent.
     const rawLimit = url.searchParams.get('limit'), limit = rawLimit === null ? PRINTS_PER_ANSWER : Number(rawLimit);
     if (!Number.isInteger(limit) || limit < 1 || limit > PRINTS_PER_ANSWER) return sendJson(res, { error: 'limit must be a whole number from 1 to 5000' }, 400);
+    // Some markets' alone (`inst`), and of those the ones under a size (`max`): what a row of the flow column lights on the map. Its largest are then
+    // its own, where of everyone's 5,000 largest over a day a row of middling sizes had none. The answer says so, as a page asks servers from before it too.
+    const inst = url.searchParams.get('inst'), rawMax = url.searchParams.get('max'), ids = (inst ?? '').split(',').filter(Boolean), max = rawMax === null ? Infinity : num(rawMax, NaN);
+    if (inst === null ? rawMax !== null : !ids.length || ids.length > MAX_SIZES_INSTRUMENTS) return sendJson(res, { error: `inst must name 1 to ${MAX_SIZES_INSTRUMENTS} instruments` }, 400);
+    if (!(max > min)) return sendJson(res, { error: 'max must be more than min' }, 400);
+    const only = inst === null ? undefined : { max, ids };
     // An hour of the store at a time, other work let run between (`PrintStream.queryPaced`); the slow log says who asked and how long it took.
     const asked = performance.now();
-    prints.queryPaced(from, to, min, limit).then(
+    prints.queryPaced(from, to, min, limit, undefined, only).then(
       answer => {
         const answered = performance.now();
-        sendJson(res, { floor: PRINT_FLOOR_USD, prints: answer.map(toWire) });
-        if (slow.on) slow.note('prints answer', { spanMs: to - from, min, limit, prints: answer.length, ms: Math.round(answered - asked), sendMs: Math.round(performance.now() - answered), ...askedBy(res) });
+        sendJson(res, { floor: PRINT_FLOOR_USD, ...(only ? { only: true } : {}), prints: answer.map(toWire) });
+        if (slow.on) slow.note('prints answer', { spanMs: to - from, min, limit, ...(only ? { max: rawMax, ids: ids.length } : {}), prints: answer.length, ms: Math.round(answered - asked), sendMs: Math.round(performance.now() - answered), ...askedBy(res) });
       },
       error => { console.error('v2 /api/v2/prints failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); });
   };

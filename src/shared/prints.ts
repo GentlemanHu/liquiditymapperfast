@@ -15,6 +15,10 @@ export type PrintRow = TradeLike & { lo?: unknown; hi?: unknown; fills?: unknown
 
 /** Whose orders and how large a question is after, beside its smallest size: those under `max` dollars, of the instruments `ids` alone. */
 export interface PrintsOnly { max: number; ids: readonly string[] }
+const takes = (minUsd: number, only?: PrintsOnly): ((p: Print) => boolean) => {
+  const ids = only && new Set(only.ids);
+  return p => p.usd >= minUsd && (!only || p.usd < only.max && ids!.has(p.id));
+};
 
 /** Smallest trade kept. The browser raises its own floor when it draws or sounds; the server only has to keep what could matter. */
 export const PRINT_FLOOR_USD = 25_000;
@@ -228,8 +232,8 @@ export class PrintStream {
     // Memory is in time order (`ingest` keeps it so, `flush` cuts from the front), so the window is found by a binary search: walked whole
     // at every question, a week asked a quarter of an hour at a time (the AI door's reads, 672 questions) walked 20,000 prints for each,
     // 0.24 s on a recorder a few hours old instead of 9 ms (2026-12-04).
-    const ids = only && new Set(only.ids);
-    for (let i = firstAt(this.#recent, from); i < this.#recent.length && this.#recent[i]!.t < to; i++) { const p = this.#recent[i]!; if (p.usd >= minUsd && !(only && (p.usd >= only.max || !ids!.has(p.id)))) out.push(p); }
+    const asked = takes(minUsd, only);
+    for (let i = firstAt(this.#recent, from); i < this.#recent.length && this.#recent[i]!.t < to; i++) if (asked(this.#recent[i]!)) out.push(this.#recent[i]!);
     return largestPrints(out, limit);
   }
 
@@ -240,23 +244,24 @@ export class PrintStream {
    * of the `limit` largest found so far once there are that many (no smaller one can be kept), so most hours hand over few rows. Between
    * prints of the same size and time, the one kept at the limit may be another.
    */
-  async queryPaced(from: number, to: number, minUsd = this.floorUsd, limit = PRINTS_PER_ANSWER, pause: () => Promise<void> = nextTurn): Promise<Print[]> {
+  async queryPaced(from: number, to: number, minUsd = this.floorUsd, limit = PRINTS_PER_ANSWER, pause: () => Promise<void> = nextTurn, only?: PrintsOnly): Promise<Print[]> {
     const entered = performance.now(), store = this.#store, memoryStart = this.#recent[0]?.t ?? Infinity, end = Math.min(to, memoryStart + 1);
-    if (!store?.query || from > memoryStart || !(end - from <= PACED_MAX_MS) || !(limit >= 1)) return this.query(from, to, minUsd, limit);
+    if (!store?.query || from > memoryStart || !(end - from <= PACED_MAX_MS) || !(limit >= 1)) return this.query(from, to, minUsd, limit, only);
     const kept = new Map<string, number>(), recent: Print[] = [];
     for (const p of this.#recent) {
       if (p.t > memoryStart) break;
       const k = printContentKey(p);
       kept.set(k, (kept.get(k) ?? 0) + 1);
     }
-    for (const p of this.#recent) if (p.t >= from && p.t < to && p.usd >= minUsd) recent.push(p);
+    const asked = takes(minUsd, only);
+    for (const p of this.#recent) if (p.t >= from && p.t < to && asked(p)) recent.push(p);
     // Each stored print's place in the store's answers (an hour's in time order, then the hour before): prints of one time keep it.
     const order = new Map<Print, number>();
     // No stored print smaller than the `limit` largest memory holds of the window can be kept: the floor starts there when memory has that many.
     let stored: Print[] = [], floor = recent.length >= limit ? Math.max(minUsd, recent.map(p => p.usd).sort((a, b) => b - a)[limit - 1]!) : minUsd, turn = entered;
     for (let hourEnd = end; hourEnd > from;) {
       const hourFrom = Math.max(from, (Math.ceil(hourEnd / HOUR) - 1) * HOUR);
-      for (const p of store.query(hourFrom, hourEnd, floor, limit)) {
+      for (const p of store.query(hourFrom, hourEnd, floor, limit, only)) {
         if (p.t === memoryStart) {
           const k = printContentKey(p), have = kept.get(k) ?? 0;
           if (have > 0) { kept.set(k, have - 1); continue; }

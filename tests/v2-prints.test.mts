@@ -100,9 +100,9 @@ function sqliteLike(rows: readonly Print[], memory: readonly Print[], onRead: (f
   return {
     load: () => memory.map(p => ({ ...p })),
     save: () => {},
-    query(from, to, minUsd, limit) {
+    query(from, to, minUsd, limit, only) {
       onRead(from, to, minUsd);
-      return held.filter(({ p }) => p.t >= from && p.t < to && p.usd >= minUsd).sort((a, b) => b.p.usd - a.p.usd || b.p.t - a.p.t || b.r - a.r).slice(0, limit)
+      return held.filter(({ p }) => p.t >= from && p.t < to && p.usd >= minUsd && (!only || p.usd < only.max && only.ids.includes(p.id))).sort((a, b) => b.p.usd - a.p.usd || b.p.t - a.p.t || b.r - a.r).slice(0, limit)
         .sort((a, b) => a.p.t - b.p.t || a.r - b.r).map(({ p }) => ({ ...p }));
     },
     close: () => {},
@@ -128,6 +128,9 @@ test('a paced question gives what one read gives, the store read an hour at a ti
     const pauses: number[] = [];
     const paced = await stream.queryPaced(from, to, min, limit, async () => { pauses.push(1); });
     assert.deepEqual(paced, stream.query(from, to, min, limit), `[${from - T0}, ${to - T0}) from ${min} at ${limit}`);
+    const only = { max: min + 30_000, ids: ['y:BTC'] }, some = await stream.queryPaced(from, to, min, limit, undefined, only);
+    assert.deepEqual(some, stream.query(from, to, min, limit, only));
+    assert.deepEqual(some, largestPrints(rows.filter(p => p.t >= from && p.t < to && p.usd >= min && p.usd < only.max && p.id === 'y:BTC'), limit), 'its own largest');
   }
 });
 
