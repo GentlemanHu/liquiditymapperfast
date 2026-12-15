@@ -151,12 +151,11 @@ export class HealMember {
     this.#look();
   }
 
-  /** Looks now, and again in a while for as long as the server has the route (`server` looks again once one does). */
+  /** Looks now, and again in a while; at a server without the route a look asks nothing. */
   #look(): void {
     window.clearTimeout(this.#timer);
     void this.sync().then(() => {
       window.clearTimeout(this.#timer);
-      if (this.#has !== true) return;
       const active = this.allowed && !this.failed && (this.state.state === 'verifying' || this.state.state === 'running');
       const wait = active ? LOOK_ACTIVE_MS : this.failed && (this.allowed || this.#owed) ? AGAIN_MS : LOOK_IDLE_MS;
       this.#timer = window.setTimeout(() => this.#look(), wait);

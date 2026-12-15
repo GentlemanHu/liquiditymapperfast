@@ -118,13 +118,14 @@ test('the guide has the section the panel links to, and says what the feature is
 // ---- The membership for the person's AI ------------------------------------------------------------------------------------------------
 
 function aiMember(start: { pass: string | null; state?: PlusState; on?: boolean }) {
-  const kept = new Map<string, string>(start.on ? [[AI_MEMBER_KEY, '1']] : []), asked: string[] = [], recorder: { pass: string | null; down: boolean; old?: boolean } = { pass: null, down: false };
+  const kept = new Map<string, string>(start.on ? [[AI_MEMBER_KEY, '1']] : []), asked: string[] = [], recorder: { pass: string | null; down: boolean; old?: boolean; meanwhile?: () => void } = { pass: null, down: false };
   const plus = { held: start.pass, pass: () => plus.held, get passEnds() { return plus.held === null ? null : 5_000; }, state: start.state ?? 'on' };
   const member = new AiMember(plus, {
     storage: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); }, removeItem: k => { kept.delete(k); } },
     fetch: async (url, init) => {
       asked.push(`${init.method} ${init.body ?? ''}`.trim());
       assert.equal(url, AI_MEMBER_URL);
+      recorder.meanwhile?.();
       if (recorder.down) throw new Error('down');
       if (recorder.old) return new Response('{"error":"not found"}', { status: 404 });
       if (init.method === 'POST') recorder.pass = (JSON.parse(String(init.body)) as { pass: string }).pass;
@@ -191,12 +192,16 @@ test('a recorder from before the membership (404) is asked once and said as too 
   member.newer();
   await member.sync();
   assert.equal(asked.length, n + 1, 'one that has the route is looked at as before');
-  // Switched off while the answer of a recorder without the route was on its way: nothing is owed there.
-  const other = aiMember({ pass: 'p1' });
-  other.recorder.old = true;
-  const on = other.member.set(true), off = other.member.set(false);
-  await on; await off;
-  assert.ok(other.asked.length <= 1 && !other.member.failed);
+  // Started again from an older copy: the look finds no route, and nothing is handed over after it.
+  recorder.old = true;
+  const before = asked.length;
+  await member.sync(); await member.sync();
+  assert.deepEqual([asked.slice(before), member.older, member.state.connected], [['GET'], true, false]);
+  // Switched off in another tab while the answer of a recorder without the route was on its way: nothing is owed there.
+  const other = aiMember({ pass: 'p1', on: true });
+  other.recorder.old = true; other.recorder.meanwhile = () => { other.kept.delete(AI_MEMBER_KEY); };
+  await other.member.sync(); await other.member.sync();
+  assert.deepEqual([other.asked.length, other.member.allowed, other.member.failed], [1, false, false]);
 });
 
 test('a recorder that does not answer is said and asked again; a choice another tab made counts', async () => {
