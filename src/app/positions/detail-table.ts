@@ -74,9 +74,14 @@ export function sizesTable(s: SizeRows | null, p: Ink): { heads: string[]; rows:
     }),
   };
 }
-/** What the Sizes view says under its rows where there is room: when still open was counted, and that closed positions have no size. */
+/**
+ * What the Sizes view says under its rows where there is room: when still open was counted, and that closed positions have no size; then, a line of its own, what
+ * opened since and is in no row yet (the first to go where the lines do not fit).
+ */
 export function sizesLines(b: BlockBar | null): InfoLine[] {
-  return b ? [{ text: [cutoffNote(b), newerNote(b), t('Positions closed by then have no size and are in no row.')].filter(Boolean).join(' '), color: 'muted', wrap: true }] : [];
+  if (!b) return [];
+  const newer = newerNote(b);
+  return [{ text: `${cutoffNote(b)} ${t('Positions closed by then have no size and are in no row.')}`, color: 'muted', wrap: true }, ...(newer ? [{ text: newer, color: 'muted' as const, wrap: true }] : [])];
 }
 
 /**

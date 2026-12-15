@@ -288,7 +288,9 @@ export class Positions {
     const drawn = days.map(d => {
       const own = gives.get(d);
       if (!own?.size) return this.#sized(d);
-      for (const [i, id] of own) { counted.set(id, countedUsd(d, i)); confirmed.add(id); }
+      // Found by a check is not counted by one: today's followed positions can come before the day's count does, and an open one stays told as opened
+      // since. One closed by then keeps its blank value: it is none of a block's.
+      for (const [i, id] of own) { const usd = countedUsd(d, i); if (usd >= 0 || d.gone?.[i]) counted.set(id, usd); confirmed.add(id); }
       const rest = `${minUsd}|${[...own.keys()].sort((a, b) => a - b).join()}`, held = this.#without.get(d);
       if (held?.key === rest) return held.dots;
       const dots = dotsFrom(d, minUsd, own);
@@ -302,7 +304,7 @@ export class Positions {
       // A day counted past its midnight is done: from there on the next one's checks would find it.
       return last >= next || !then ? then : last;
     };
-    const live = liveDots(all, { at: this.live?.at ?? 0, counting: this.#todayDrawn()?.dayStart ?? Infinity, checkedTo, counted, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
+    const live = liveDots(all, { at: this.live?.at ?? 0, counting: this.#todayDrawn()?.dayStart ?? Infinity, checkedTo, counted, confirmed, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
     return this.#drawnHeld = { of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, missing: [...missing] };
   }
@@ -337,7 +339,7 @@ export class Positions {
   /** A block of the day under way with what its count does not have in it yet: the circles it lights besides those counted. Any other block as it is. */
   withNewer(b: BlockBar): BlockBar {
     if (!b.provisional || b.unread || !this.live) return b;
-    const group = this.group, key = `${this.#drawnKey}|${group}|${b.start}`;
+    const group = this.group, key = `${this.#drawnKey}|${group}|${b.start}|${this.live.floor}`;
     if (this.#newerHeld?.key === key && this.#newerHeld.of === b) return this.#newerHeld.bar;
     let long = 0, short = 0;
     for (const d of this.drawnSets()) if (d.newer) for (let i = lowerBound(d.t, d.n, b.start); i < d.n && d.t[i]! < b.end; i++) if (d.newer[i] && dotShown(d, i, group)) { if (d.side[i]! > 0) long++; else short++; }

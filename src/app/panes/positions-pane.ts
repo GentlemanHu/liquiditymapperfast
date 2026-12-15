@@ -1305,7 +1305,8 @@ export class PositionsPane extends TimePane {
       const edges = fit >= SIZE_EDGES_FINE.length + 1 ? SIZE_EDGES_FINE : fit >= SIZE_EDGES.length + 1 ? SIZE_EDGES : SIZE_EDGES_SHORT;
       const rows = read ? this.positions.sizesFor(read, edges) : null, { heads, rows: cells } = sizesTable(rows, p);
       this.#rowLights = rows && read ? rows.rows.map(r => r.long + r.short > 0 && r.hi > prefs.minUsd ? { lo: r.lo, hi: r.hi } : null) : [];
-      return { heads, rows: cells, minCols: 5, plateMin: 5, cardCols: 5, focus: -1, foot, footless, restKey, lines: sizesLines(read) };
+      const lines = sizesLines(read);
+      return { heads, rows: cells, minCols: 5, plateMin: 5, cardCols: 5, focus: -1, foot, footless, restKey, lines, briefs: lines.length > 1 ? [lines.slice(0, 1)] : [] };
     }
     if (detail === 'usual') {
       const u = read ? this.positions.usualFor(read, () => { this.invalidate(); }) : null;

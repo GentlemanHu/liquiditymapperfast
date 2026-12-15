@@ -9,12 +9,13 @@ import { isStale, lastedText, lifeLines, orderLines } from '../src/app/positions
 import { lifeWorth, lifeOf, livedDay, longerThan, parseLives, parseSince } from '../src/app/positions/lives.ts';
 import { LIVES_DAYS, LivesReads, LivesSource, livesPreview, livesUrls } from '../src/app/positions/lives-source.ts';
 import { LiveOrders, carriedOn, liveDots, liveLife, nearestWorth, parseLiveOrders, seenLast, seenTwice, type LiveOrder, type LivePosition } from '../src/app/positions/live-orders.ts';
-import { BAND_GROUPS, dotsFrom } from '../src/app/positions/model.ts';
+import { BAND_GROUPS, dotsFrom, type BlockBar } from '../src/app/positions/model.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { PositionsPrefs } from '../src/app/positions/settings.ts';
 import { minutePrice } from '../src/app/positions/minute-price.ts';
 import type { PositionsSource } from '../src/app/positions/source.ts';
 import { setTimeZone } from '../src/app/format.ts';
+import { dotAt } from '../src/app/positions/hover.ts';
 import { setUnits } from '../src/app/units.ts';
 
 const DAY = Date.parse('2026-01-05T00:00:00Z'), MIN = 60_000, HOUR = 60 * MIN, M = DAY / MIN;
@@ -124,12 +125,28 @@ test('a position read from the trades and the dot a check found for it are one c
 });
 
 test('a block of the day under way lights what opened since its count, and no closed position, nor one of a day already counted', () => {
-  const p = parseLiveOrders(live({ positions: [position(1, T, 100), position(2, T, 100), position(3, T, 100, { until: T + MIN }), position(4, T, 100, { end: [T + MIN, T + MIN], endPrice: 101 }), position(5, T - DAY_MS, 100)] }))!.positions;
+  const p = parseLiveOrders(live({ positions: [position(1, T, 100), position(2, T, 100, { coins: 2 }), position(3, T, 100, { until: T + MIN }), position(4, T, 100, { end: [T + MIN, T + MIN], endPrice: 101 }), position(5, T - DAY_MS, 100)] }))!.positions;
   const drawn = liveDots(p, { at: T + HOUR, counting: DAY, checkedTo: () => T + HOUR, counted: new Map([[1, 202]]), lifeOf: q => liveLife(q, T + HOUR) })!, at = (id: number): number => p.findIndex(q => q.id === id);
   assert.equal(blockUsd(drawn, at(1)), 202, 'counted: worth what the count says');
   assert.equal(blockUsd(drawn, at(2)), drawn.usd[at(2)], 'opened since: worth what it is now, so a block pointed at lights it');
   for (const id of [3, 4, 5]) assert.ok(Number.isNaN(blockUsd(drawn, at(id))), `${id}: not known to be open, closed, or of a day whose count is done`);
-  assert.deepEqual([...dotsFrom(drawn, drawn.usd[at(2)]!).newer!].filter(Boolean), [1], 'kept where the smallest size shown leaves others out');
+  const kept = dotsFrom(drawn, drawn.usd[at(2)]!);
+  assert.equal(kept.n, 1, 'the smallest size shown leaves the others out');
+  assert.deepEqual([...kept.newer!], [1], 'and the one kept is still told as opened since');
+  const only = liveDots([p[at(2)]!], { at: T + HOUR, counting: DAY, checkedTo: () => T + HOUR, counted: new Map(), lifeOf: q => liveLife(q, T + HOUR) })!, plot = { t0: T - HOUR, t1: T + HOUR, p0: 50, p1: 150, pw: 800, ph: 400 };
+  assert.equal(dotAt([only], plot, 'all', 400, 200, 1, { from: DAY, to: DAY + DAY_MS, counted: true })?.i, 0, 'a block pointed at finds it');
+  assert.equal(dotAt([only], plot, 'all', 400, 200, 1, { from: DAY, to: DAY + DAY_MS, counted: true, lo: 0, hi: 1e9 }), null, 'a row of sizes, which counts what the count holds, does not');
+});
+
+test('a position a check found before the day was counted is opened since, not closed; one of the next day is of no block of this one', () => {
+  const p = parseLiveOrders(live({ positions: [position(1, T, 100, { until: T + MIN }), position(2, T, 100), position(3, T + DAY_MS, 100)] }))!.positions, at = (id: number): number => p.findIndex(q => q.id === id);
+  const o = { at: T + DAY_MS + HOUR, counting: DAY, checkedTo: () => T + DAY_MS + HOUR, counted: new Map<number, number>(), lifeOf: (q: LivePosition) => liveLife(q, T + HOUR) };
+  const found = liveDots(p, { ...o, confirmed: new Set([1, 2]) })!;
+  assert.deepEqual([found.gone![at(1)], found.gone![at(2)]], [0, 0], 'found by a check: not drawn closed for want of a count');
+  assert.equal(found.newer![at(2)], 1, 'found, open, and in no count yet: it lights with its block');
+  assert.equal(blockUsd(found, at(2)), found.usd[at(2)]);
+  assert.equal(found.newer![at(3)], 0, 'opened the next day: none of this day\'s blocks');
+  assert.equal(liveDots(p, o)!.gone![at(1)], 1, 'no check found it, and one came since: closed');
 });
 
 test('a dot of a day that is not followed tells its size in dollars of the check, and an entry moved since the trades stopped is a step of the line', () => {
@@ -723,6 +740,26 @@ test('whatever happens to a position, and whoever saw how much of it, its line r
     }
   }
   for (const [what, n] of Object.entries(seen)) assert.ok(n > 300, `${what}: ${n}`);
+});
+
+test('today\'s check found a position before the day\'s count did: it is opened since, and a block of today counts it; one that check found closed is not', async () => {
+  const now = T + 2 * HOUR, answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now }));
+  // The followed positions' file came first: its circle has no value of the count yet.
+  const day = { ...dots([[12 * 60 + 8, 100, 220, 1]], T + HOUR), dayUsd: Float64Array.of(NaN), gone: Uint8Array.of(0) };
+  const source = { version: 1, days: () => [], today: { totals: { day: day.day }, dots: day as PositionsDots }, listen: () => () => {}, want: () => {} };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110 };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders);
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+  positions.prefs.set({ group: 'all', minUsd: 0 });
+  positions.priceAt = () => 110;
+  answers['positions-live.json'] = live({ at: now, positions: [position(1, T, 100, { band: 2, coins: 2 })] }); orders.want(T - HOUR, now); await wait();
+  const block = { start: DAY + 12 * HOUR, end: DAY + 18 * HOUR, day: day.day, provisional: true, long: { seen: 1, open: 0, usd: 0 }, short: { seen: 0, open: 0, usd: 0 }, unlabelled: 0, anchor: day.anchor } as BlockBar;
+  const fresh = (): PositionsDots => positions.drawnSets().find(d => d.live)!;
+  assert.deepEqual([fresh().newer![0], fresh().gone![0]], [1, 0], 'found, open, not counted yet: opened since, and not closed');
+  assert.deepEqual(positions.withNewer(block).newer, { long: 1, short: 0, floor: 25_000 }, 'its block says so');
+  day.gone[0] = 1; source.version++;
+  assert.equal(fresh().newer![0], 0, 'closed by the check: none of a block\'s');
+  assert.equal(positions.withNewer(block).newer, undefined);
 });
 
 test('a circle and the dot of a day not followed are one by the dollars of then, also once that price has come; one no longer followed is closed only where a check that would have found it has been', async () => {

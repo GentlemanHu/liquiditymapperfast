@@ -165,7 +165,7 @@ export class PositionsInspector {
    */
   show(v: InspectorView, x0: number, x1: number, plot: { x: number; w: number }, pane: { top: number; canvas: number }, p: Palette): void {
     const coins = inCoins();
-    const key = [v.bar.start, v.bar.provisional, v.bar.anchor.asOf, v.bar.long.seen, v.bar.long.open, v.bar.long.usd, v.bar.short.seen, v.bar.short.open, v.bar.short.usd, v.bar.newer?.long ?? 0, v.bar.newer?.short ?? 0, v.lead.text, v.hist?.n ?? 0, v.hist?.lo ?? 0, Math.round(v.price), v.unlabelled, coins, p.bid, p.ask, p.text, language()].join('|');
+    const key = [v.bar.start, v.bar.provisional, v.bar.anchor.asOf, v.bar.long.seen, v.bar.long.open, v.bar.long.usd, v.bar.short.seen, v.bar.short.open, v.bar.short.usd, v.bar.newer?.long ?? 0, v.bar.newer?.short ?? 0, v.bar.newer?.floor ?? 0, v.lead.text, v.hist?.n ?? 0, v.hist?.lo ?? 0, Math.round(v.price), v.unlabelled, coins, p.bid, p.ask, p.text, language()].join('|');
     if (key !== this.#key) { this.#key = key; this.#build(v, p, coins); this.#size = null; }
     if (!this.#shown) { this.#shown = true; if (this.#popover && !this.root.matches(':popover-open')) this.root.showPopover(); this.root.classList.add('on'); }
     if (this.#drag.moved()) return;
