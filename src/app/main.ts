@@ -440,7 +440,8 @@ async function main(): Promise<void> {
     positions.source.listen(() => { heat.invalidate(); pane.invalidate(); positionsToggle?.offer(); });
     groupFlows?.subscribe(() => { pane.invalidate(); pane.syncGroups(); });
     liveFlows?.subscribe(() => { pane.invalidate(); });
-    positions.listen(() => { heat.invalidate(); });
+    // The trades told of a position, or a check of it came: the pane's "not counted yet" says so with the map, not a minute later.
+    positions.listen(() => { heat.invalidate(); pane.invalidate(); });
     positions.prefs.subscribe(() => { layout(); heat.invalidate(); pane.invalidate(); });
     plus().subscribe(() => { groupFlows?.accessChanged(); liveFlows?.accessChanged(); positionsToggle?.sync(); heat.invalidate(); pane.invalidate(); });
     onLayoutMode(() => { positionsToggle?.sync(); });

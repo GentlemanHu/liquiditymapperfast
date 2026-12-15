@@ -356,7 +356,8 @@ export class LiveOrders {
 /**
  * Live positions as dots: each at its own moment and price, as it went on since (`lifeOf`) and worth what that says (`lifeWorth`). One no longer followed here that no check has found (`counted`: the ones
  * found, and what they were worth then), though there was one since (`checkedTo`: the last of those that would have), is drawn as closed: how it went on is not known, and it is not known to be open (`confirmed`: those a check found, counted or not yet).
- * `counting`: the start of the day whose count is still moving; those opened that day, open still and in no count yet, are told (`newer`).
+ * `counting`: the start of the day whose count is still moving; those opened that day, open still and in no count yet, are told (`newer`):
+ * only while the trades are known past the last check that would have found it (the trades stopped, a check since may count it, or it closed).
  */
 export function liveDots(positions: readonly LivePosition[], o: { at: number; counting?: number; checkedTo: (p: LivePosition) => number; counted: ReadonlyMap<number, number>; confirmed?: ReadonlySet<number>; lifeOf: (p: LivePosition) => Life }): PositionsDots | null {
   const list = positions, n = list.length, at = o.at, lives = list.map(o.lifeOf);
@@ -367,6 +368,6 @@ export function liveDots(positions: readonly LivePosition[], o: { at: number; co
     t: of(p => p.t), price: of(p => p.price), usd: Float64Array.from(lives, lifeWorth), side: Int8Array.from(list, p => p.long ? 1 : -1),
     group: Uint8Array.from(list, p => p.band < 0 ? DOT_GROUP.unlabelled : p.band < BANDS / 2 ? DOT_GROUP.profitable : DOT_GROUP.losing), band: Int8Array.from(list, p => p.band),
     gone: Uint8Array.from(list, (p, i) => lives[i]!.end || (p.until && !(p.life !== null && p.life > 0) && !(o.confirmed ?? o.counted).has(p.id) && o.checkedTo(p) > p.until + 60_000) ? 1 : 0), dayUsd: of(p => o.counted.get(p.id) ?? NaN),
-    newer: Uint8Array.from(list, (p, i) => p.t >= (o.counting ?? Infinity) && p.t < (o.counting ?? Infinity) + DAY_MS && !p.until && !lives[i]!.end && !o.counted.has(p.id) ? 1 : 0), life: i => { const p = list[i]; return p ? o.lifeOf(p) : null; },
+    newer: Uint8Array.from(list, (p, i) => p.t >= (o.counting ?? Infinity) && p.t < (o.counting ?? Infinity) + DAY_MS && !p.until && !lives[i]!.end && !o.counted.has(p.id) && lives[i]!.asOf >= o.checkedTo(p) ? 1 : 0), life: i => { const p = list[i]; return p ? o.lifeOf(p) : null; },
   };
 }

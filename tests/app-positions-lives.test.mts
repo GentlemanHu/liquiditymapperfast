@@ -1,5 +1,6 @@
 /** Positions followed until they close (lives.ts), the orders told apart (live-orders.ts), their line (life-path.ts) and their words (life-words.ts). The figures are made up. */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 import type { InfoLine } from '../src/app/infobox.ts';
 import { DAY_MS, DOT_GROUP, blockUsd, closedAt, countedUsd, placeOf, type Life, type PositionsDots } from '../src/app/positions/format.ts';
@@ -140,13 +141,15 @@ test('a block of the day under way lights what opened since its count, and no cl
 
 test('a position a check found before the day was counted is opened since, not closed; one of the next day is of no block of this one', () => {
   const p = parseLiveOrders(live({ positions: [position(1, T, 100, { until: T + MIN }), position(2, T, 100), position(3, T + DAY_MS, 100)] }))!.positions, at = (id: number): number => p.findIndex(q => q.id === id);
-  const o = { at: T + DAY_MS + HOUR, counting: DAY, checkedTo: () => T + DAY_MS + HOUR, counted: new Map<number, number>(), lifeOf: (q: LivePosition) => liveLife(q, T + HOUR) };
+  const o = { at: T + DAY_MS + HOUR, counting: DAY, checkedTo: () => T + DAY_MS + HOUR, counted: new Map<number, number>(), lifeOf: (q: LivePosition) => liveLife(q, T + DAY_MS + HOUR) };
   const found = liveDots(p, { ...o, confirmed: new Set([1, 2]) })!;
   assert.deepEqual([found.gone![at(1)], found.gone![at(2)]], [0, 0], 'found by a check: not drawn closed for want of a count');
   assert.equal(found.newer![at(2)], 1, 'found, open, and in no count yet: it lights with its block');
   assert.equal(blockUsd(found, at(2)), found.usd[at(2)]);
   assert.equal(found.newer![at(3)], 0, 'opened the next day: none of this day\'s blocks');
   assert.equal(liveDots(p, o)!.gone![at(1)], 1, 'no check found it, and one came since: closed');
+  const stalled = liveDots(p, { ...o, confirmed: new Set([1, 2]), lifeOf: q => liveLife(q, T + HOUR) })!;
+  assert.equal(stalled.newer![at(2)], 0, 'the trades stopped before the last check: that check may count it, or it closed since; not told as opened since');
 });
 
 test('a dot of a day that is not followed tells its size in dollars of the check, and an entry moved since the trades stopped is a step of the line', () => {
@@ -760,6 +763,10 @@ test('today\'s check found a position before the day\'s count did: it is opened 
   day.gone[0] = 1; source.version++;
   assert.equal(fresh().newer![0], 0, 'closed by the check: none of a block\'s');
   assert.equal(positions.withNewer(block).newer, undefined);
+});
+
+test('what the trades or a check tell redraws the pane with the map: its "not counted yet" never trails the circles', () => {
+  assert.match(fs.readFileSync('src/app/main.ts', 'utf8'), /positions\.listen\(\(\) => \{ heat\.invalidate\(\); pane\.invalidate\(\); \}\)/);
 });
 
 test('a circle and the dot of a day not followed are one by the dollars of then, also once that price has come; one no longer followed is closed only where a check that would have found it has been', async () => {
