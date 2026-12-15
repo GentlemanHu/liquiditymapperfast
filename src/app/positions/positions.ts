@@ -112,7 +112,7 @@ export class Positions {
   /** `lives`: the positions followed until they close; `live`: the orders told apart, and the positions they opened (both null: every dot as its day's file tells it). */
   constructor(readonly env: PositionsEnv, readonly prefs: PositionsPrefs, readonly source: PositionsSource, readonly lives: LivesSource | null = null, readonly live: LiveOrders | null = null) {
     source.listen(() => { this.layer.clear(); });
-    lives?.listen(() => { this.#told(); }); live?.listen(() => { this.#told(); });
+    lives?.listen(() => { this.#told(); }); live?.listen(said => { if (said || this.#letGo()) this.#told(); });
   }
   /** Changes with whatever changes the circles: what is kept of their drawing is keyed by it. */
   get #read(): string { return `${this.source.version}.${this.lives?.version ?? 0}.${this.live?.version ?? 0}`; }
@@ -278,6 +278,8 @@ export class Positions {
   drawnSets(): PositionsDots[] { return this.#drawn().sets; }
   /** What the circles drawn were made of, the prices come since included. */
   get #drawnKey(): string { return this.#drawn().key; }
+  /** Whether one held back by today's count is known past it now: the circles change with no position changed. */
+  #letGo(): boolean { const held = this.#drawnHeld, live = this.live; return !!held && !!live && held.waiting.some(p => live.knownTo(p) >= held.countedTo); }
   /** The same, for a pane that says what they say: it changes only where they were worked out again. */
   get circlesKey(): string { return this.#drawnKey; }
   #drawn(): DrawnCircles {

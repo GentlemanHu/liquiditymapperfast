@@ -784,10 +784,13 @@ test('the trades stopped before today\'s count: what they told open is held back
   Object.defineProperty(orders, 'at', { configurable: true, get: () => Math.max(T + 3 * HOUR + 1_000, own.call(orders) as number) });
   assert.equal(fresh().newer![0], 0, 'its own trades still end before the count');
   const key = positions.circlesKey, version = orders.version;
+  let told = 0;
+  positions.listen(() => { told++; });
   now += 11_000; answers['positions-live.json'] = live({ at: now, positions: [position(9, T + 30 * MIN, 104, { band: 2, coins: 2 })] }); orders.want(T - HOUR, now); await wait();
   assert.equal(orders.version, version, 'the same positions: the trades\' file changes none of them');
   assert.equal(fresh().newer![0], 1, 'told open after the count, which did not have it: opened since');
-  assert.notEqual(positions.circlesKey, key, 'and a pane that says so is told');
+  assert.equal(told, 1, 'the map and the pane are told, though the file said nothing new');
+  assert.notEqual(positions.circlesKey, key, 'and the circles a pane reads have changed');
 });
 
 test('near midnight the day\'s count, not the next day\'s check, decides what the trades told before it', () => {

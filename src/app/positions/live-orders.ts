@@ -248,12 +248,13 @@ export class LiveOrders {
   #positions: LivePosition[] | null = null;
   #version = 0;
   #wide = false;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Set<(said: boolean) => void>();
   constructor(readonly reads: LivesReads) {}
 
   /** Changes when a position does, not with every reading, nor with an order that moved none. */
   get version(): number { return this.#version; }
-  listen(listener: () => void): () => void { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
+  /** `said`: the file says something new (positions or orders); else only that the trades are known to a later moment. */
+  listen(listener: (said: boolean) => void): () => void { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
   /** Since when orders are told apart, or null before the first answer (or where the service does not). */
   get since(): number | null { return this.#tail?.since ?? null; }
   /** The moment the newest of the files tells of. */
@@ -297,7 +298,9 @@ export class LiveOrders {
     this.#files = [...[...this.#days.values()].map(d => d.file).filter(f => f !== null), ...(this.#tail ? [this.#tail] : [])].sort((a, b) => b.at - a.at);
     const moved = !was || Math.max(file.at, this.reads.now()) - was.at > WOKE_MS || this.#of(file).said !== this.#of(was).said, orders = !was || file.orders.length !== was.orders.length || file.orders[0]?.t !== was.orders[0]?.t || file.orders[file.orders.length - 1]?.t !== was.orders[was.orders.length - 1]?.t;
     if (moved) { this.#positions = null; this.#version++; }
-    if (moved || orders) for (const listener of this.#listeners) listener();
+    // A file that says nothing new still moves the moment the trades are known to, which can let a position held back by today's count go (positions.ts `waiting`).
+    const said = moved || orders;
+    if (said || file.at > (was?.at ?? 0)) for (const listener of this.#listeners) listener(said);
   }
 
   /**
