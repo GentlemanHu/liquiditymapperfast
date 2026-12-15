@@ -191,8 +191,10 @@ export class Positions {
     this.#tracesHeld = null;
     this.#told();
   }
-  /** Whether a box's circles draw their lines. */
+  /** Whether a box on the map draws its circles' lines, with any to draw now or not: the panel is told of what comes and goes there (main.ts). */
   get tracing(): boolean { return this.#traces !== null; }
+  /** Whether any line is drawn now. A box with none (no circle in it, a view too wide for them) leaves the map to what the pane lights. */
+  get #lined(): boolean { return (this.traces()?.traces.length ?? 0) > 0; }
   /**
    * The box's positions now: its circles, each one's line, those drawn in full and what they say; null without a box or while nothing is drawn.
    * Made once a second: the overlay asks at every frame. The lines that can no longer change (closed, or no longer followed, their price known) are
@@ -236,12 +238,12 @@ export class Positions {
   light(at: LitAt | null, held: LitAt | null = null): void { if (this.circles.say(at, held, this.banded) || (this.#narrow !== null) !== this.#narrowed) this.#told(); }
   /** The group the pane lights, while nothing of the Range panel's is lit over it; null too where none of its circles is in view (`#blank`). */
   get #lane(): PositionsGroup | null { const group = this.#named; return group !== null && this.#anyInView(group) ? group : null; }
-  /** The group named in the pane, whether or not it has a circle to light: none while the Range panel lights its own, or a box draws its lines. */
-  get #named(): PositionsGroup | null { return this.#pick || this.#traces ? null : this.circles.group; }
+  /** The group named in the pane, whether or not it has a circle to light: none while the Range panel lights its own, or a box's lines are drawn. */
+  get #named(): PositionsGroup | null { return this.#pick || this.#lined ? null : this.circles.group; }
   /** The group named where the view holds none of its circles: the map stays as at rest and the legend says it, never all else dimmed with nothing lit. */
   get #blank(): PositionsGroup | null { const group = this.#named; return group !== null && !this.#anyInView(group) ? group : null; }
-  /** The bar of the pane shaded across the map (HeatPane `paneBar`): none while the Range panel's are lit over it, or a box draws its lines. */
-  get bar(): GroupCircles['bar'] { return this.#pick || this.#traces ? null : this.circles.bar; }
+  /** The bar of the pane shaded across the map (HeatPane `paneBar`): none while the Range panel's are lit over it, or a box's lines are drawn. */
+  get bar(): GroupCircles['bar'] { return this.#pick || this.#lined ? null : this.circles.bar; }
   /** Every time a circle stands at, whatever its group and size (the checks that first saw them): read once per version of the files. */
   #checks: { version: number; times: Float64Array } | null = null;
   get checks(): Float64Array {
@@ -483,7 +485,7 @@ export class Positions {
     // of the traders it is part of, dimmed the same, so moving along the eight keeps one ground under them (and one picture).
     const quiet = this.#narrowed = this.#narrow !== null;
     this.layer.paint(ctx, { view, pw, ph, palette: this.#palette, dpr, ...this.#layered, group: lane ? halfOf(lane) : this.group, quiet,
-      active: this.#pick || this.#traces || quiet ? null : lane ? { from: -Infinity, to: Infinity, group: lane, ...(bandOf(lane) >= 0 ? { over: true as const } : {}) } : this.#active });
+      active: this.#pick || this.#lined || quiet ? null : lane ? { from: -Infinity, to: Infinity, group: lane, ...(bandOf(lane) >= 0 ? { over: true as const } : {}) } : this.#active });
   }
   /** The circles as the layer draws them: the days', drawn again only when one of them changed, and the trades' own. */
   get #layered(): Sets & { fresh: Sets | null } { const d = this.#drawn(); return { sets: d.days, version: d.same, fresh: d.fresh && { sets: [d.fresh], version: d.key } }; }
@@ -503,7 +505,7 @@ export class Positions {
    */
   dotAt(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean): PointedDot | null {
     if (!this.drawn) return null;
-    const lane = this.#lane, own = this.#narrow, active = this.#pick || this.#traces ? null : this.#active, key = [this.#drawn().key, lane ?? '', this.group, own ? JSON.stringify(this.#spanOf(own)) : '', active ? `${active.from}|${active.to}|${active.side}|${active.lo}|${active.hi}` : '', view.t0, view.t1, view.p0, view.p1, x, y, pw, ph, touch].join();
+    const lane = this.#lane, own = this.#narrow, active = this.#pick || this.#lined ? null : this.#active, key = [this.#drawn().key, lane ?? '', this.group, own ? JSON.stringify(this.#spanOf(own)) : '', active ? `${active.from}|${active.to}|${active.side}|${active.lo}|${active.hi}` : '', view.t0, view.t1, view.p0, view.p1, x, y, pw, ph, touch].join();
     if (this.#dotHeld?.key !== key) this.#dotHeld = { key, dot: this.#readDot(x, y, view, pw, ph, touch, lane, own, active) };
     return this.#dotHeld.dot;
   }

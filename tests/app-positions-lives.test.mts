@@ -976,3 +976,26 @@ test('a box\'s lines are made again as soon as a close\'s price they lacked come
     assert.equal(positions.traces(), area, 'every line fixed: kept, whatever the second');
   } finally { Date.now = real; }
 });
+
+test('a box with no line to draw leaves the map to what the pane lights; one that draws its lines takes it', () => {
+  const day = dots([[60, 100, 100, 1]]), lived = livedDay(day, parseLives(file([row(1, 60, 100)]))!, null);
+  const source = { version: 1, days: () => [{ totals: { day: day.day }, dots: day }], today: null, listen: () => () => {}, want: () => {} }, lives = { version: 1, of: (d: PositionsDots): unknown => d === day ? lived : null, want: () => {}, listen: () => () => {}, held: null };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 101 };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, lives as unknown as LivesSource);
+  Object.defineProperty(positions, 'drawn', { get: () => true }); Object.defineProperty(positions, 'banded', { get: () => false });
+  positions.prefs.set({ group: 'profitable', minUsd: 0 });
+  let active: unknown = null;
+  positions.layer.prepare = () => true as never; positions.layer.paint = ((_: unknown, o: { active: unknown }) => { active = o.active; }) as never;
+  const view = { t0: DAY, t1: DAY + DAY_MS, p0: 0, p1: 1_000 }, block = { from: DAY, to: DAY + 4 * HOUR }, bar = { from: DAY, to: DAY + HOUR };
+  const lit = (): [boolean, boolean] => { positions.paintOnMap({} as CanvasRenderingContext2D, view, 600, 100, 1); return [active !== null, positions.bar !== null]; };
+  positions.setActive(block as never); positions.light({ pick: null, bar });
+  assert.deepEqual(lit(), [true, true], 'no box');
+  positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 0, p1: 1_000 });
+  assert.equal(positions.traces()!.traces.length, 1);
+  assert.deepEqual(lit(), [false, false], 'its line is drawn: the pane lights nothing under it');
+  positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 5_000, p1: 6_000 });
+  assert.deepEqual([positions.tracing, ...lit()], [true, true, true], 'a box with no circle in it');
+  positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 0, p1: 1_000 });
+  lives.of = () => null; lives.version++;
+  assert.deepEqual([positions.tracing, ...lit()], [true, true, true], 'a view too wide for the lines: the panel is still told when they come back');
+});

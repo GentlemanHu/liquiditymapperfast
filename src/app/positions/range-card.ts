@@ -144,7 +144,7 @@ export class PositionsRange implements RangeLead {
     this.positions.setAverages(s.entries && !said ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
     // Written again only when it says something else (the figures as drawn, not the moment they were read).
     this.#updateWhoClosed(sel);
-    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.map(x => [x.dots.dayStart, x.i, x.side, x.value, x.price, placeOf(x.dots, x.i)])]]);
+    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.map(x => [x.dots.dayStart, x.i, x.side, x.value, x.price, x.dots.t[x.i], placeOf(x.dots, x.i)])]]);
     this.#how(how, !said);
     if (drawn === this.#drawn) { this.#begin(); return; }
     this.#drawn = drawn;

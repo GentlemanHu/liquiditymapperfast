@@ -306,8 +306,8 @@ test('the largest are lit where their circles stand once the day\'s lives come i
       const positions = new Positions({ tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false },
         new PositionsPrefs({ getItem: () => JSON.stringify({ v: 1, on: true, group: 'profitable', table: true, groupsSplit: 'pnl' }), setItem: () => {} }), source as unknown as PositionsSource, lives as unknown as LivesSource);
       Object.defineProperty(positions, 'drawn', { get: () => true }); Object.defineProperty(positions, 'banded', { get: () => false }); positions.days = () => [];
-      let at: number | null = null;
-      positions.setPick = next => { at = next?.one?.price ?? null; };
+      let at: number | null = null, when: number | null = null;
+      positions.setPick = next => { at = next?.one?.price ?? null; when = next?.one?.t ?? null; };
       const card = new PositionsRange(positions, new DayPrices(() => '', async () => [], () => {})), sel = { t0: D0, t1: D0 + DAY, ...prices, live: false, draft: false };
       const rail = (): HTMLElement => card.root.querySelector('.pr-rail')!, lit = (): number | null => { rail().children[0]!.dispatchEvent(new FakeEvent('pointerover', { bubbles: true }) as unknown as Event); return at; };
       card.lines(sel);
@@ -315,6 +315,12 @@ test('the largest are lit where their circles stand once the day\'s lives come i
       lives.of = () => ({ drawn: counted, counted }); lives.version++;
       card.lines(sel);
       assert.equal(lit(), 90_000, prices.p0 === null ? 'at every price' : 'a box');
+      // One that never added stays at its price, and moves to the minute it opened in.
+      const opened = { ...counted, t: Float64Array.from(counted.t, (t, i) => i ? t : t - 13 * 60_000) };
+      lives.of = () => ({ drawn: opened, counted: opened }); lives.version++;
+      card.lines(sel);
+      lit();
+      assert.equal(when, opened.t[0], 'lit at the minute its circle stands at now');
       const held = rail();
       lives.version++;
       card.lines(sel);
