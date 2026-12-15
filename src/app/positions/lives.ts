@@ -158,7 +158,7 @@ export interface LivedDay { drawn: PositionsDots; counted: PositionsDots; circle
  * `counted`: the day's dots as they were, each with the place its circle stands at, for all that adds them up.
  *
  * Which life is which dot: a dot has no number, so those of one minute, side and group are told apart by what they were at the count: their average
- * entry, and their size (their coins at the price of the count): first those that agree in both, the nearest entries first, then the nearest entries of what is left, then the
+ * entry, and their size (their coins at the price of the count): first those that agree in both, to the dollar and then nearly, then by their entries alone, again to the dollar and then nearly, then the
  * rest in the order of their prices. One check finds dozens of one minute a few dollars apart: by the entries alone a large one was taken for a
  * tiny one beside it. A past day's file is written again once a day: what a step has changed since is known, what was only taken off is not, and goes by its entry.
  */
@@ -201,9 +201,9 @@ export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | 
     for (const { d, k } of alone.values()) if (d >= 0 && k >= 0 && dots.usd[d]! >= PRICED_USD && helds[k]! > 0) told.push(dots.usd[d]! / helds[k]!);
   }
   const price = told.length ? told.sort((a, b) => a - b)[told.length >> 1]! : 0;
-  /** Which of `free` is nearest to dot `d`, the closer in size of two as near; `sized`: of those alone that held what it was worth. -1: none near enough. */
-  const nearest = (d: number, free: readonly number[], sized: boolean): number => {
-    const at = dots.price[d]!, usd = dots.usd[d]!, most = ENTRY_APART * at, close = sized ? SIZE_APART * usd + SIZE_APART_USD : Infinity;
+  /** Which of `free` is nearest to dot `d`, no further than `reach` (a share of the price), the closer in size of two as near; `sized`: of those alone that held what it was worth. -1: none. */
+  const nearest = (d: number, free: readonly number[], sized: boolean, reach: number): number => {
+    const at = Math.fround(dots.price[d]!), usd = dots.usd[d]!, most = reach * at, close = sized ? SIZE_APART * usd + SIZE_APART_USD : Infinity;
     let best = -1, off = most, by = Infinity;
     for (let f = 0; f < free.length; f++) {
       const k = free[f]!, apart = Math.abs(entries[k]! - at);
@@ -216,7 +216,8 @@ export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | 
   for (const { dots: ds, lives: ls } of open.values()) {
     const free = [...ls];
     let left = ds;
-    for (const sized of price > 0 ? [true, false] : [false]) left = left.filter(d => { const f = nearest(d, free, sized); if (f >= 0) { pair(d, free[f]!); free.splice(f, 1); } return f < 0; });
+    // Those of the very same entry first: a dot whose own circle has changed since would take one beside it that is another's to the dollar.
+    for (const sized of price > 0 ? [true, false] : [false]) for (const reach of [0, ENTRY_APART]) left = left.filter(d => { const f = nearest(d, free, sized, reach); if (f >= 0) { pair(d, free[f]!); free.splice(f, 1); } return f < 0; });
     if (!left.length || !free.length) continue;
     const rest = free.sort((a, b) => entries[a]! - entries[b]!);
     left.sort((a, b) => dots.price[a]! - dots.price[b]!);

@@ -125,6 +125,9 @@ test('a day\'s file written again later still tells which circle is which: by th
   // Entries between two dollars say the price too, and where nothing says it no size is judged: a dollar's worth takes no large one's circle.
   assert.deepEqual(ids(dots([...counted, [40, 50_000.1, 50_000, 1]]), [...pair, row(9, 40, 50_000.1)]), [2, 1, 9]);
   assert.deepEqual(ids(dots([[10, 50_001, 100_500, 1], [10, 50_004, 2, 1]]), [row(1, 10, 48_000, { steps: [[M + 12, 50_000, 2]], entry: 50_000, coins: 2 }), row(2, 10, 50_010, { coins: 0.00002 })]), [1, 2]);
+  // One that has changed since, told before its neighbours: it takes none that is another's to the dollar, of its size or of none.
+  assert.deepEqual(ids(dots([[10, 50_000, 50_000, 1], [10, 50_010, 50_000, 1], priced]), [row(1, 10, 50_000, { coins: 2 }), row(2, 10, 50_010), one]), [1, 2, 9]);
+  assert.deepEqual(ids(dots([[10, 50_000, 50_000, 1], [10, 50_010, 50_000, 1], priced]), [row(2, 10, 50_010, { coins: 3 }), one]), [0, 2, 9], 'the first no longer told, the other of another size by now');
   // Of one entry and nearly of one size, each is its own.
   assert.deepEqual(ids(dots([[10, 50_000, 5_002_000, 1], [10, 50_000, 5_000_000, 1], [40, 50_000, 50_000, 1]]), [row(1, 10, 50_000, { coins: 100 }), row(2, 10, 50_000, { coins: 100.04 }), row(3, 40, 50_000)]), [2, 1, 3]);
 });
