@@ -10,6 +10,7 @@ import { language, t } from '../i18n.ts';
 import { setGuideWords, tg } from './words.ts';
 import { takeTour } from '../help.ts';
 import { plusTiers } from '../plus/config.ts';
+import { textSizeKeys } from '../text-size.ts';
 
 /** The guide's words in each language, each fetched only when the guide opens in that language (`i18n/<code>.json`, English being the text itself). */
 const packs = import.meta.glob<Record<string, string>>('./i18n/*.json', { import: 'default' });
@@ -121,6 +122,8 @@ export async function openGuide(section?: string): Promise<void> {
   dialog.append(head, el('div', { class: 'guide-body' }, side, scroller));
   document.body.append(dialog);
   select.onchange = () => scrollTo(select.value);
+  // On a touch screen the size of the text (mobile.css): beside the close key, and on a narrow window beside the section picker.
+  closeButton.before(textSizeKeys(scroller));
   head.append(select);
 
   function scrollTo(id: string): void {

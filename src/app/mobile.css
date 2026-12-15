@@ -390,6 +390,62 @@ html[data-bar="compact"] .menu-item { min-height: 50px; font-size: 16px; padding
 html[data-bar="compact"] .menu-title { display: block; padding: 10px 14px 8px; font-size: 11px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
 @keyframes sheet-up { from { transform: translateY(40%); opacity: 0; } to { transform: none; opacity: 1; } }
 
+/* A setting's name, its description and a panel's notes, 12 and 11 px on the desktop: small print under a thumb (Karl, 2026-12-15). */
+html[data-bar="compact"] .panel :is(.opt, .field > .label) > .name { font-size: 14px; }
+html[data-bar="compact"] .panel .panel-note, html[data-bar="compact"] .panel :is(.opt, .field > .label) > .desc { font-size: 13px; line-height: 1.45; }
+
+/* ---- reading text ------------------------------------------------------------------------------------------------------------------
+   The explanations a "?" opens and the guide, all drawn from the one size the person chose with A- and A+ (text-size.ts writes `--read` on
+   <html>; 16 px, a phone's own reading size, until then). Nothing here grows that the keys stand beside, so they stay under the finger. */
+html[data-bar="compact"] { --read: 16px; }
+/* Never on a desktop (the Classic frame lays out each `div` of the guide's head by a heavier rule). */
+html:not([data-bar="compact"]) .text-size { display: none !important; }
+html[data-bar="compact"] .panel :is(.help-body, .help-inline) :is(.lead, .panel-note, .help-rows, .help-h) { font-size: var(--read); line-height: 1.5; overflow-wrap: break-word; }
+html[data-bar="compact"] .panel :is(.help-body, .help-inline) .lead { margin-bottom: 0; font-weight: 600; }
+html[data-bar="compact"] .panel :is(.help-body, .help-inline) .panel-note { margin-top: .65em; color: var(--text); }
+html[data-bar="compact"] .panel :is(.help-body, .help-inline) .help-h { margin-top: 1.1em; }
+/* A list's names stand over what they mean: side by side, a long name left its meaning a word a line. */
+html[data-bar="compact"] .panel .help-rows { display: block; margin-top: .65em; }
+html[data-bar="compact"] .panel .help-rows dt:not(:first-child) { margin-top: .55em; }
+html[data-bar="compact"] .panel .help-rows dd { color: var(--text); }
+html[data-bar="compact"] .panel :is(.help-body, .help-inline) .more { margin-top: 1em; font-size: min(var(--read), 18px); white-space: normal; }
+/* The keys: the foot of the sheet, under the thumb, half of it each. The foot stands on the screen's lower edge whatever the text does. */
+.text-size { display: flex; }
+.text-size button { flex: 1 1 0; padding: 0; line-height: 1; font-weight: 600; white-space: nowrap; }
+html[data-bar="compact"] .text-size button.less { font-size: 15px; }
+html[data-bar="compact"] .text-size button.greater { font-size: 21px; }
+html[data-bar="compact"] .panel > .text-size { flex: none; padding: 8px 18px; border-top: 1px solid var(--line); }
+html[data-bar="compact"] .panel > .text-size button { min-height: 44px; }
+html[data-bar="compact"] .panel.reads .panel-body { flex: 1 1 auto; }
+/* Held sideways the height is what is short: the keys stand in the title's row beside the close key, and the sheet keeps its full height, so
+   the row does not move either. */
+html[data-layout="phone-landscape"] .panel.reads { height: 88dvh; }
+html[data-bar="compact"] .panel-head > .text-size { flex: none; width: 124px; }
+html[data-bar="compact"] .panel-head > .text-size button { min-height: 40px; }
+
+html[data-bar="compact"] .guide-section :is(p, li, .note), html[data-bar="compact"] :is(table.keys, .guide-none) { font-size: var(--read); line-height: 1.6; overflow-wrap: break-word; }
+html[data-bar="compact"] .guide-section h2 { font-size: calc(14px + var(--read) * .5); line-height: 1.25; overflow-wrap: anywhere; }
+html[data-bar="compact"] .guide-section code { font-size: .9em; overflow-wrap: anywhere; }
+html[data-bar="compact"] .guide-section kbd { font-size: .85em; }
+html[data-bar="compact"] .guide-section .note b { font-size: .8em; }
+html[data-bar="compact"] .fig :is(figcaption, .fig-hover) { font-size: calc(var(--read) * .9); }
+html[data-bar="compact"] .guide-hit-t > b { font-size: var(--read); }
+html[data-bar="compact"] .guide-hit-s { font-size: calc(var(--read) * .9); }
+html[data-bar="compact"] .guide-end :is(p, button) { font-size: calc(var(--read) * .9); }
+html[data-bar="compact"] .guide-link { font-size: calc(var(--read) * .9); }
+html[data-bar="compact"] .guide-head > .text-size { flex: none; width: 104px; }
+html[data-bar="compact"] .guide-head > .text-size button { min-height: 42px; }
+/* On a narrow window the section picker has a row of its own (styles.css): the keys stand at its end. */
+@media (max-width: 860px) {
+  html[data-bar="compact"] .guide-head > .text-size { order: 4; }
+  html[data-bar="compact"] .guide-head > .text-size button { min-height: 44px; }
+  html[data-bar="compact"] .guide-head > .guide-jump { order: 3; flex: 1 1 calc(100% - 114px); width: auto; }
+}
+/* The Classic frame's windows: the keys as high as its title bar's own, and in the guide's grid at the end of the picker's row. */
+html[data-frame="bevel"][data-bar="compact"] .panel-head > .text-size button { min-height: 30px; height: 30px; }
+html[data-frame="bevel"][data-bar="compact"] .guide-head > .text-size { display: flex; grid-column: 2; grid-row: 3; justify-self: end; margin: 4px 0 0 6px; }
+html[data-frame="bevel"][data-bar="compact"] .guide-head > .guide-jump { grid-column: 1; }
+
 /* Dialogs: the venue picker fits a touch screen's width; the guide takes the whole screen of a phone. */
 html[data-bar="compact"] dialog.venues { width: calc(100vw - 24px); max-width: 520px; max-height: 90dvh; overflow: auto; padding: 16px; }
 html[data-bar="compact"] .venue-list { grid-template-columns: 1fr 1fr; gap: 2px 10px; }
