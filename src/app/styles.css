@@ -1675,7 +1675,7 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .keys-list kbd.fixed { border: 1px solid transparent; border-image: none; background: none; color: var(--muted); }
 .keys-key.none kbd { border-style: dashed; border-image: none; background: none; color: var(--muted); }
 :root:not([data-frame="bevel"]) .keys-key.none kbd { border-bottom-width: 1px; margin-bottom: 1px; }
-:root[data-frame="bevel"] .keys-key.none kbd { border-color: var(--muted); }
+[data-frame="bevel"] .keys-key.none kbd { border-color: var(--muted); }
 .keys-key.own:not(.none) kbd { box-shadow: inset 0 -2px 0 var(--ui); }
 :root .keys-key:hover kbd { border-color: var(--text); }
 :root .keys-key.waits kbd { border-color: var(--ui); border-style: solid; border-image: none; background: var(--ui); color: var(--on-ui, #fff); }
