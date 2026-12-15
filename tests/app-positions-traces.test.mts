@@ -252,6 +252,9 @@ test('the pointer finds no line where it lies above or below the plot, nor the p
   const over = traceOf(membersIn([dots([{ t: DAY + 7 * H, price: 91_030, usd: 1e6, side: 1, life: { exact: true, asOf: DAY + 30 * H } }])], { ...box, p1: 92_000 }, 'profitable')[0]!, env)!;
   const area = { ...areaOf([over.m], [over], 91_500, env.now), full: new Set<Trace>(), thin: [{ tr: over, alpha: 0.5 }] };
   assert.equal(traceAt(area, [], 300, 1, v, 600, 100, p), null);
+  // Ten dollars over the top: drawn at y -0.5, a pixel row the clip leaves out entirely.
+  const edge = traceOf(membersIn([dots([{ t: DAY + 7 * H, price: 91_010, usd: 1e6, side: 1, life: { exact: true, asOf: DAY + 30 * H } }])], { ...box, p1: 92_000 }, 'profitable')[0]!, env)!;
+  assert.equal(traceAt({ ...areaOf([edge.m], [edge], 91_500, env.now), full: new Set<Trace>(), thin: [{ tr: edge, alpha: 0.5 }] }, [], 300, 3, v, 600, 100, p), null);
   const geom: FullGeom = { tr: over, ring: { x: 0, y: 0, r: 4, ink: '#00f' }, px: [[100, -3], [400, -3], [400, 50]], end: null };
   assert.equal(traceAt({ ...area, full: new Set([over]), thin: [] }, [geom], 300, 1, v, 600, 100, p), null, 'drawn in full: its part over the top is not found');
   assert.equal(traceAt({ ...area, full: new Set([over]), thin: [] }, [geom], 402, 20, v, 600, 100, p)?.tr, over, 'the part of it in the plot is');

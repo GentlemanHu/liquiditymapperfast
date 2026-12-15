@@ -97,10 +97,10 @@ function paintOpen(ctx: CanvasRenderingContext2D, words: readonly Seg[], x0: num
   ctx.restore();
 }
 
-/** How far (`x`, `y`) lies from the segment `a`-`b`, in px; Infinity where its nearest point lies above or below the plot (`ph` high), where nothing of it is drawn. */
+/** How far (`x`, `y`) lies from the segment `a`-`b`, in px; Infinity where its nearest point lies above or below the plot (`ph` high): drawn clipped there, nothing of it shows. */
 function apart(x: number, y: number, a: Pt, b: Pt, ph: number): number {
   const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, k = l ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0, ny = a[1] + k * dy;
-  return ny < -1 || ny > ph + 1 ? Infinity : Math.hypot(x - (a[0] + k * dx), y - ny);
+  return ny < 0 || ny > ph ? Infinity : Math.hypot(x - (a[0] + k * dx), y - ny);
 }
 /**
  * The line under (`x`, `y`) within `slack` px: a line drawn in full first (it lies over the thin ones), the nearest, the larger where two are as
@@ -121,7 +121,7 @@ export function traceAt(area: AreaTraces, full: readonly FullGeom[], x: number, 
     let d = Infinity;
     for (const l of tr.levels) {
       const x0 = Math.max(0, (l.t0 - v.t0) * kt), x1 = Math.min(pw, (l.t1 - v.t0) * kt), ly = Math.round((v.p1 - l.p) * kp) + 0.5;
-      if (x1 < x0 || ly < -1 || ly > ph + 1 || Math.abs(ly - y) > near) continue;
+      if (x1 < x0 || ly < 0 || ly > ph || Math.abs(ly - y) > near) continue;
       d = Math.min(d, apart(x, y, [x0, ly], [x1, ly], ph));
     }
     if (tr.path.end !== 'open') {

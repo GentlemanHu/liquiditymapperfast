@@ -54,6 +54,10 @@ export class PositionsRange implements RangeLead {
   onChosen: () => void = () => {};
   #sum: PositionsSum | null = null;
   #sumKey = '';
+  /** A number for each set of dots summed: one made again is another. */
+  #ids = new WeakMap<object, number>();
+  #idOf(d: object): number { let id = this.#ids.get(d); if (id === undefined) this.#ids.set(d, id = ++this.#lastId); return id; }
+  #lastId = 0;
   #drawn = '';
   #wcDrawn = '';
   #wcSelKey = '';
@@ -123,9 +127,11 @@ export class PositionsRange implements RangeLead {
     const touched = sets.filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0), closes = touched.map(d => this.prices.at(d.anchor.asOf));
     // What the figures are of: the days inside (one that comes elsewhere changes nothing), and their prices once all are known.
     const pane = sel.pane === 'positions', days = pane ? p.days().filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0) : [];
-    const key = `${touched.map(d => `${d.dayStart}:${d.n}:${d.anchor.asOf}:${d.anchor.createdAt}:${d.anchor.fetchedAt}`).join()}|${days.map(d => `${d.dayStart}:${d.provisional ? `${d.bars[0]?.anchor.asOf}:${d.bars[0]?.anchor.createdAt}` : ''}`).join()}|${p.lives?.version ?? 0}|${group}|${p.prefs.value.minUsd}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.every(c => c !== null) ? closes.join() : ''}`;
-    if (key !== this.#sumKey) {
-      this.#sumKey = key;
+    const key = `${touched.map(d => `${d.dayStart}:${d.n}:${d.anchor.asOf}:${d.anchor.createdAt}:${d.anchor.fetchedAt}`).join()}|${days.map(d => `${d.dayStart}:${d.provisional ? `${d.bars[0]?.anchor.asOf}:${d.bars[0]?.anchor.createdAt}` : ''}`).join()}|${group}|${p.prefs.value.minUsd}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.every(c => c !== null) ? closes.join() : ''}`;
+    // A box counts the circles by where they stand, which a day's lives move: a day's counted dots are made again when its lives change (lives.ts).
+    const sumKey = sel.p0 !== null && sel.p1 !== null ? `${key}|${touched.map(d => this.#idOf(d)).join()}` : key;
+    if (sumKey !== this.#sumKey) {
+      this.#sumKey = sumKey;
       this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, minUsd: p.prefs.value.minUsd, closeOf: at => this.prices.at(at) }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
     }
     // A box on the map: its circles draw their lines (traces.ts), and the panel says how they went.
@@ -138,7 +144,7 @@ export class PositionsRange implements RangeLead {
     this.positions.setAverages(s.entries && !said ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
     // Written again only when it says something else (the figures as drawn, not the moment they were read).
     this.#updateWhoClosed(sel);
-    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length]]);
+    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.map(x => [x.dots.dayStart, x.i, x.side, x.value, x.price])]]);
     this.#how(how, !said);
     if (drawn === this.#drawn) { this.#begin(); return; }
     this.#drawn = drawn;
