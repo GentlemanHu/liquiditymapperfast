@@ -808,6 +808,7 @@ test('near midnight the day\'s count, not the next day\'s check, decides what th
 
 test('the pane is told by the trades and the checks themselves, never from the map\'s hook its own drawing calls', () => {
   assert.match(fs.readFileSync('src/app/main.ts', 'utf8'), /positions\.listen\(\(\) => \{ heat\.invalidate\(\); \}\)/);
+  assert.match(fs.readFileSync('src/app/main.ts', 'utf8'), /positions\.lives\?\.listen\(again\);/, 'the Range panel follows a day\'s lives for every selection, not a box alone');
   const pane = fs.readFileSync('src/app/panes/positions-pane.ts', 'utf8');
   assert.match(pane, /positions\.lives\?\.listen\(told\); positions\.live\?\.listen\(told\);/);
   assert.match(pane, /if \(!positions\.shown \|\| this\.#inFlowView\) return; const key = positions\.circlesKey;/);
