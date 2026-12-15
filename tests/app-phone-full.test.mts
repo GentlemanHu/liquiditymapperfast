@@ -122,8 +122,8 @@ test('the ladder asks before anything else about a press, so it works with nothi
 
 test('a person can learn of it: the key says what it does, the help says it on a phone alone, the guide lists the double tap', () => {
   const help = fs.readFileSync('src/app/help.ts', 'utf8'), pane = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8'), guide = fs.readFileSync('src/app/guide/content.ts', 'utf8');
-  assert.match(help, /phone: t\('On the Liq tab, double-tap the chart, or tap the key with four corners/, 'the same help opens from Settings on the Map tab, where a double tap goes back to the live edge');
-  assert.match(help, /if \(topic\.phone && isPhone\(\)\) body\.append\(note\(topic\.phone\)\);/, 'a desktop has no such key');
+  assert.match(help, /phone: \[t\('On the Liq tab, double-tap the chart, or tap the key with four corners/, 'the same help opens from Settings on the Map tab, where a double tap goes back to the live edge');
+  assert.match(help, /if \(topic\.phone && isPhone\(\)\) body\.append\(\.\.\.topic\.phone\.map\(note\)\);/, 'a desktop has no such key');
   assert.match(pane, /const words = this\.#full \? t\('Bring the buttons back'\) : t\('Fill the whole screen'\);/);
   assert.ok(!/replaceState\(null/.test(fs.readFileSync('src/app/guide/guide.ts', 'utf8')), 'the guide writes the address and keeps the entry\'s mark');
   assert.match(fs.readFileSync('src/app/main.ts', 'utf8'), /liqFull\.on && !e\.defaultPrevented && !document\.querySelector\('dialog\[open\]'\)/, 'Esc is the open dialog\'s first');

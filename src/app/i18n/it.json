@@ -3373,6 +3373,7 @@
  "Restore the panels": "Ripristina i pannelli",
  "Maximize this panel": "Ingrandisci questo pannello",
  "On the Liq tab, double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.": "Nella scheda Liq, tocca due volte il grafico, o tocca il tasto con i quattro angoli accanto all'intervallo, e riempie tutto lo schermo. Un altro doppio tocco, il tasto o Indietro riportano i pulsanti.",
+ "With Waves on, the chart's border lights up when liquidations come in, in the colours of the levels: the falling one for longs, the rising one for shorts. Binance, Bybit, OKX and Deribit publish them. Hyperliquid, whose levels these are, publishes none, so the light never means that a level here was hit.": "Con le Onde attive, il bordo del grafico si illumina quando arrivano liquidazioni, nei colori dei livelli: quello delle candele ribassiste per i long, quello delle rialziste per gli short. Le pubblicano Binance, Bybit, OKX e Deribit. Hyperliquid, di cui sono questi livelli, non ne pubblica, quindi la luce non significa mai che un livello qui sia stato colpito.",
  "Fill the whole screen": "Riempi tutto lo schermo",
  "Bring the buttons back": "Riporta i pulsanti",
  "Restore the panels (or double-click the chart)": "Ripristina i pannelli (o fai doppio clic sul grafico)",

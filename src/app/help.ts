@@ -20,8 +20,8 @@ export interface HelpTopic {
   title: string;
   /** One sentence for the hover tooltip. */
   tip: string;
-  /** What a finger does on it, said on a phone alone, right after the tip: a person there looks for that first. */
-  phone?: string;
+  /** What a finger does on it and what only a phone draws, said on a phone alone, right after the tip: a person there looks for that first. */
+  phone?: readonly string[];
   /** Short paragraphs for the "?" panel. */
   body: string[];
   /** Where a list says it better than a paragraph: what a mark's parts mean, a name and its meaning each. */
@@ -210,7 +210,8 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
   liqLevels: {
     title: t('Liquidation levels'), guide: 'liq-levels',
     tip: t('Where Hyperliquid\'s open BTC positions would be liquidated, from HyperTracker\'s snapshots: longs below the price in the falling colour, shorts above it in the rising one. A level goes once price trades through it.'),
-    phone: t('On the Liq tab, double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.'),
+    phone: [t('On the Liq tab, double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.'),
+      t('With Waves on, the chart\'s border lights up when liquidations come in, in the colours of the levels: the falling one for longs, the rising one for shorts. Binance, Bybit, OKX and Deribit publish them. Hyperliquid, whose levels these are, publishes none, so the light never means that a level here was hit.')],
     body: [t('Each row adds up the positions whose liquidation price lies in it, in $10 steps, from HyperTracker\'s snapshots of every open Hyperliquid BTC position, about one every half hour (Powered by HyperTracker). A darker row holds more; a crisp edge marks the strongest, and a diamond a row where one position holds at least half.'),
       t('A snapshot describes the positions about 40 minutes before it can be read, and every level price has traded through since then is gone, even if that happened before the page was opened. Positions opened since come with the next snapshot.'),
       t('They are drawn as a stripe right of the newest candle, so the heatmap keeps its own colours, and their own column beside the profile column adds them up: in each row what still stands, and a curve of everything from the price out to each price, the dollars that go if price gets there. On a computer, point anywhere on the map and the column reads the curve at that price; hover the column itself to compare the longs below with the shorts as far above.'),
@@ -451,7 +452,7 @@ export const setTourStarter = (start: () => void): void => { tourStarter = start
 export const takeTour = (): void => { if (tourStarter) tourStarter(); else showTour(); };
 
 /** What a "?" opens: a title, its lead sentence, short paragraphs, a list and sections where it has them, and the section of the guide that goes further (without one, no link). */
-export interface Explanation { title: string; tip: string; phone?: string; body: readonly string[]; rows?: HelpTopic['rows']; sections?: readonly HelpSection[]; guide?: string }
+export interface Explanation { title: string; tip: string; phone?: readonly string[]; body: readonly string[]; rows?: HelpTopic['rows']; sections?: readonly HelpSection[]; guide?: string }
 
 /** The round "?" itself, named for what it explains. */
 export const questionButton = (title: string): HTMLButtonElement =>
@@ -461,7 +462,7 @@ export const questionButton = (title: string): HTMLButtonElement =>
 export function explain(body: HTMLElement, topic: Explanation): void {
   body.classList.add('help-body');
   body.append(el('p', { class: 'lead', textContent: topic.tip }));
-  if (topic.phone && isPhone()) body.append(note(topic.phone));
+  if (topic.phone && isPhone()) body.append(...topic.phone.map(note));
   for (const paragraph of topic.body) body.append(note(paragraph));
   if (topic.rows) body.append(el('dl', { class: 'help-rows' }, ...topic.rows.flatMap(([name, meaning]) => [el('dt', { textContent: name }), el('dd', { textContent: meaning })])));
   for (const section of topic.sections ?? []) {

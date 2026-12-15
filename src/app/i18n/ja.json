@@ -3143,6 +3143,7 @@
  "Restore the panels": "ペインを元に戻す",
  "Maximize this panel": "このペインを最大化",
  "On the Liq tab, double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.": "清算タブでチャートをダブルタップするか、範囲の横にある四隅の印のボタンをタップすると、画面全体に広がります。もう一度ダブルタップするか、ボタンをタップするか、「戻る」でボタンの列が戻ります。",
+ "With Waves on, the chart's border lights up when liquidations come in, in the colours of the levels: the falling one for longs, the rising one for shorts. Binance, Bybit, OKX and Deribit publish them. Hyperliquid, whose levels these are, publishes none, so the light never means that a level here was hit.": "ウェーブがオンのとき、清算が届くとチャートの縁が光ります。色はレベルと同じで、ロングの清算は下落の色、ショートの清算は上昇の色です。清算を公開しているのは Binance、Bybit、OKX、Deribit です。このレベルの元である Hyperliquid は公開していないため、光はここのレベルに到達したという意味ではありません。",
  "Fill the whole screen": "画面全体に広げる",
  "Bring the buttons back": "ボタンの列を戻す",
  "Restore the panels (or double-click the chart)": "ペインを元に戻す（チャートをダブルクリックでも可）",

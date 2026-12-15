@@ -17,6 +17,7 @@ import { applyTheme, paletteOf, resolveThemeId } from './theme.ts';
 import { CUSTOM_THEMES_KEY, loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
 import { RESTORED_KEY, restoreResult } from './backup.ts';
 import { UiGlass } from './glass/ui-glass.ts';
+import { LiqRim, RIM_MIN_USD, rimHeight } from './glass/liq-rim.ts';
 import { Sounds } from './sound/sounds.ts';
 import { Alerts } from './sound/alerts.ts';
 import { Toolbar } from './toolbar.ts';
@@ -753,13 +754,13 @@ async function main(): Promise<void> {
   const liqShown = (): boolean => dock.tab === 'liq' && isPhone();
   // The Liq tab shown keeps every group's levels loaded, so its buttons draw at once (liq-chips.ts `WARM_VIEWS`), and what it draws counts as drawn
   // (`phoneDrawnViews`: the candles start at its columns' snapshots too); the map beside it asks the same.
-  const showLiq = (): void => { const on = liqShown(); setWarmViews(on ? WARM_VIEWS : []); setPhoneDrawn(on ? s => phoneDrawnViews(s, plusOn()) : null); liq.setShown(on); };
+  const showLiq = (): void => { const on = liqShown(); setWarmViews(on ? WARM_VIEWS : []); setPhoneDrawn(on ? s => phoneDrawnViews(s, plusOn()) : null); liq.setShown(on); if (!on) rim.drop(); };
   // The Flow tab fills the area as the Tape does, and the Book held upright: the map is covered under them (what the Flow draws ends now, whatever the map's window is).
   const mapCovered = (): boolean => isPhone() && (liqFull.on || fillsArea(dock.tab, axisOf(layoutMode())));
   // The Liq tab's ladder over a phone's whole page (phone-full.ts): the stylesheet puts the page's bars away, and the map beside it held sideways is covered too.
   const liqFull = new PhoneFull({
     allowed: () => liqShown() && !liq.root.classList.contains('other-coin'), history,
-    apply: on => { if (on) document.documentElement.dataset.full = 'liq'; else delete document.documentElement.dataset.full; liq.setFull(on); coverPanes(); },
+    apply: on => { if (on) document.documentElement.dataset.full = 'liq'; else delete document.documentElement.dataset.full; liq.setFull(on); coverPanes(); glass.moved(); },
   });
   liq.onFull = () => liqFull.toggle();
   window.addEventListener('popstate', () => liqFull.popped());
@@ -768,10 +769,18 @@ async function main(): Promise<void> {
   const glass = new UiGlass((price, t) => heat.liveSpot(price, t), () => hub.tape);
   cvd.onLargeFlow = (x, y, usd) => glass.pulse(x, y, usd, scaledUsd(100_000), usd > 0 ? 0 : 1);
   glass.setStrength(store.state.waveStrength);
+  // A phone's Liq tab: the border of its ladder is lit by liquidations as they come in (glass/liq-rim.ts).
+  glass.rimBox = () => liq.rimBox(); liq.onMoved = () => glass.moved();
+  const rim = new LiqRim({
+    shown: () => liqShown() && glass.showing && liq.ladder() !== null && !document.hidden && !replaying(),
+    newest: () => hub.tape?.segments.at(-1)?.to ?? null, min: () => scaledUsd(RIM_MIN_USD),
+    height: price => { const f = liq.ladder(); return f ? rimHeight(price, f) : 0.5; }, light: lights => glass.rim(lights),
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) rim.drop(); else rim.woken(); });
   // The chrome turns see-through once the glass can draw behind it: its programs are built beside the page, and it says so itself then.
   const applyMaterial = (): void => {
     glass.setPalette(applyTheme(store.state.theme));
-    glass.setOn(store.state.material === 'glass');
+    glass.setOn(store.state.material === 'glass'); liq.setRim(store.state.material === 'glass'); if (store.state.material !== 'glass') rim.drop();
     document.documentElement.dataset.material = glass.showing ? 'glass' : 'solid';
   };
   // On a phone the Tape keeps the market's orders from the page's opening, whichever tab shows, so the ring runs there always.
@@ -791,7 +800,7 @@ async function main(): Promise<void> {
   const syncTapeTab = (): void => { main.dataset.tape = store.state.phoneTape; toolbar.setTapeView(isPhone() && dock.tab === 'candle' ? store.state.phoneTape : null); toolbar.setTab(dock.tab); };
   toolbar.ownSettings = tab => tab === 'book' ? () => ladder.openSettings() : tab === 'flow' || (tab === 'candle' && store.state.phoneTape === 'list') ? () => cvd.openSettings() : null;
   toolbar.showMap = () => dock.select('map');
-  dock.onChange = () => { liqFull.sync(); candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); };
+  dock.onChange = () => { liqFull.sync(); candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); glass.moved(); };
   syncTapeTab();
   hub.setTape(tapeWanted());
   hub.onTape = () => { heat.tapeArrived(); candle.tapeArrived(); glass.tapeArrived(); ladder.tapeArrived(); cvd.trades.tapeArrived(); };
@@ -803,7 +812,7 @@ async function main(): Promise<void> {
   applyMaterial();
   // Trades recovered from a venue's history (the browser engine): no flow burst is sounded over them.
   hub.onRecovered = (id, _from, to) => { alerts.recovered.set(id, Math.max(alerts.recovered.get(id) ?? 0, to)); };
-  hub.onLiveLiquidations = fresh => { if (replaying()) return; sounds.feedLiquidations(fresh); };
+  hub.onLiveLiquidations = fresh => { if (replaying()) return; sounds.feedLiquidations(fresh); rim.take(fresh); };
   hub.onLiquidationsChanged = () => { heat.invalidate(); range.refreshHeld(); cvd.trades.liquidationsChanged(); };
   // Candles that came after the first frame (an exchange blocked here, the reference market read once known) are framed, unless the map was moved.
   // A refill frames the map only while nobody has moved it since it was last framed: not under a hand, a drawing being placed or a zoom of one's own.
@@ -978,7 +987,7 @@ async function main(): Promise<void> {
   });
 
   // The profile column and axis are narrower on a phone; everything that aligns to them has to redraw when that changes.
-  onLayoutMode(() => { liqFull.sync(); layout(); heat.invalidate(); lower(); drawBar.sync(); toolbar.sync(store.state, heat.window, heat.drawnScale); candle.setShown(candleShown()); showLiq(); coverPanes(); hub.setTape(tapeWanted()); syncTapeTab(); });
+  onLayoutMode(() => { liqFull.sync(); layout(); heat.invalidate(); lower(); drawBar.sync(); toolbar.sync(store.state, heat.window, heat.drawnScale); candle.setShown(candleShown()); showLiq(); coverPanes(); hub.setTape(tapeWanted()); syncTapeTab(); glass.moved(); });
   // The columns beside the map: what the corner buttons and the replay bar keep clear of (the map's own pane sets them each frame too).
   const gutters = () => {
     const s = store.state;
@@ -1028,7 +1037,7 @@ async function main(): Promise<void> {
     // (the map asks for its raster in the new units; the Range reads what it holds again).
     if (changed.has('units')) { setUnits(state.units); hub.flow.setCoins(state.units === 'coin'); heat.invalidate(); ladder.invalidate(); lower(); cvd.invalidate(); cvd.trades.redraw(); candle.invalidate(); liq.invalidate(); positionsPane?.syncGroups(); range.refreshHeld(); toolbar.refreshOpenPanel(); }
     if (changed.has('theme')) { glass.setPalette(applyTheme(state.theme)); for (const p of themedAll()) p.setPalette(state.theme); }
-    if (changed.has('material')) { applyMaterial(); hub.setTape(tapeWanted()); }
+    if (changed.has('material')) { applyMaterial(); hub.setTape(tapeWanted()); if (state.material === 'glass' && liqShown()) glass.greetRim(); }
     // The page's glass draws its next frame with the new strength; the Tape's reads it with each frame it draws.
     if (changed.has('waveStrength')) { glass.setStrength(state.waveStrength); candle.invalidate(); }
     if (changed.has('cvd')) cvd.settingsChanged();
@@ -1113,7 +1122,7 @@ async function main(): Promise<void> {
     if (changed.has('ladderCues')) { ladder.cuesChanged(); hub.setTape(tapeWanted()); }
     if (changed.has('connected') || (changed.has('show') && !state.show.book)) ladder.interrupted();
     // Replay starting or ending changes what the book, the flow column and the panes show, whether or not new data arrives.
-    if (changed.has('replay')) { ladder.invalidate(); cvd.invalidate(); heat.invalidate(); lower(); positionsPane?.syncGroups(); }
+    if (changed.has('replay')) { rim.drop(); ladder.invalidate(); cvd.invalidate(); heat.invalidate(); lower(); positionsPane?.syncGroups(); }
     if (changed.has('heat')) heat.heatChanged();
     if (changed.has('cellDetails')) heat.cellDetailsChanged();
     if (changed.has('layers') || changed.has('layer') || changed.has('candles') || changed.has('mark') || changed.has('heat') || changed.has('show')) heat.invalidate();

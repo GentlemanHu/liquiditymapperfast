@@ -3426,6 +3426,7 @@
  "Restore the panels": "Відновити панелі",
  "Maximize this panel": "Розгорнути цю панель",
  "On the Liq tab, double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.": "На вкладці «Лікв.» двічі торкніться графіка або натисніть кнопку з чотирма кутиками поруч із діапазоном — він займе весь екран. Ще один подвійний дотик, та сама кнопка або «Назад» повернуть кнопки.",
+ "With Waves on, the chart's border lights up when liquidations come in, in the colours of the levels: the falling one for longs, the rising one for shorts. Binance, Bybit, OKX and Deribit publish them. Hyperliquid, whose levels these are, publishes none, so the light never means that a level here was hit.": "Коли ввімкнено «Хвилі», рамка графіка спалахує, щойно надходять ліквідації, у кольорах самих рівнів: лонги — кольором спадних свічок, шорти — кольором зростаючих. Їх публікують Binance, Bybit, OKX і Deribit. Hyperliquid, чиї це рівні, ліквідацій не публікує, тож світло ніколи не означає, що рівень тут зачеплено.",
  "Fill the whole screen": "На весь екран",
  "Bring the buttons back": "Повернути кнопки",
  "Restore the panels (or double-click the chart)": "Відновити панелі (або двічі клацнути по графіку)",

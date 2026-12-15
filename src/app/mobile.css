@@ -749,6 +749,10 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-foot { grid-column: 3; grid-row: 6; -webkit-line-clamp: 1; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-foot.wrap { -webkit-line-clamp: 2; }
 .liq-body { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; background: var(--bg); }
+/* While Waves is on the chart stands in a border of the page's glass, lit by liquidations as they come in (glass/liq-rim.ts, RIM_PX). The glass is
+   drawn over it by the page's one glass canvas, which lies over the ladder while that fills the screen. */
+.liq-body.rimmed { border: 3px solid var(--face); }
+html[data-full] .ui-glass { z-index: 53; }
 .liq-body canvas { position: absolute; left: 0; top: 0; touch-action: none; }
 /* The price's pulse: a ring that swells from the price tag and fades, so the ladder reads as live (none for reduced motion). */
 .liq-pulse { position: absolute; left: 0; top: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; pointer-events: none;

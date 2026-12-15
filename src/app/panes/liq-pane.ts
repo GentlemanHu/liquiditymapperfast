@@ -15,6 +15,7 @@ import { binsIn, dollarPriceOf, liqProfile, standingBelow, standingSaid, TAKE_DA
 import { compareLocked, curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, lockedNote, narrowView, pairOf, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
 import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName, takesRatioWords, tpRatioWords } from '../liq-words.ts';
 import { LADDER_GAP, bandQuantiles, columnRatioBadge, gatedBandStyle, ladderColumns, ladderColumnsFit, profileShades, shadedBandStyle } from '../liq-split.ts';
+import { RIM_PX, type Box, type LadderFrame } from '../glass/liq-rim.ts';
 import { positiveMedian } from '../liq-math.ts';
 import { phoneProbeFacts, probeBoxLines, probeColumnsLines, probeWrap, type ProbeFacts } from '../liq-box.ts';
 import { groupStep, keptSplitNote, lastOnTip, toggleLevels } from '../levels-control.ts';
@@ -264,7 +265,7 @@ export class LiqPane {
     this.#ctx = this.#canvas.getContext('2d')!;
     this.#syncChips();
     // Drawn at once: a canvas given a size is empty, and a frame of it would show (the whole screen of it, as the ladder takes it: `setFull`).
-    new ResizeObserver(() => { this.#resize(); if (this.#shown) this.#now(); }).observe(this.#body);
+    new ResizeObserver(() => { this.#resize(); if (this.#shown) this.#now(); this.onMoved(); }).observe(this.#body);
     new ResizeObserver(() => this.#fitWhat(true)).observe(this.#what);
     // The groups' row spans the whole width held sideways (and the tab's upright): a new size of it is a new size of the shared row.
     new ResizeObserver(() => this.#fitRow()).observe(who);
@@ -279,6 +280,22 @@ export class LiqPane {
 
   /** The price the ladder was last drawn around (its axis's centre), or null while it draws nothing. */
   get framePrice(): number | null { return this.#frame?.price ?? null; }
+
+  /**
+   * The chart stands in a border the page's glass draws and liquidations light (glass/liq-rim.ts): while Waves is on, whether or not the glass
+   * can draw yet, so the chart does not move when it can.
+   */
+  setRim(on: boolean): void { this.#body.classList.toggle('rimmed', on); }
+  /** The chart has another size, so its border stands elsewhere. */
+  onMoved: () => void = () => {};
+  /** Where that border is (window CSS px), or null while it does not show. */
+  rimBox(): Box | null {
+    if (!this.#shown || !this.#body.classList.contains('rimmed')) return null;
+    const r = this.#body.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+  }
+  /** What the ladder is drawn by, or null while it draws nothing. */
+  ladder(): LadderFrame | null { return this.#frame && { ...this.#frame, h: this.#h, pad: PAD }; }
 
   /** Shown while its tab is open: it keeps the levels fresh then (the map, covered, does not) and draws; hidden, it does nothing. */
   setShown(on: boolean): void {
@@ -483,12 +500,14 @@ export class LiqPane {
   /**
    * The columns this frame draws (`phoneColumns`), as many as the ladder holds (`ladderColumnsFit`): three that do not fit give way to the
    * two groups everyone is made of (+PnL | −PnL: everyone's figures are their sum), two that do not to what the split falls back to as one
-   * series (`narrowView`: liquidations and stops added up, or everyone's levels), said under the buttons.
+   * series (`narrowView`: liquidations and stops added up, or everyone's levels), said under the buttons. The glass border's few pixels never
+   * cost a column: the room is judged as if it were not there, and the columns are a hair narrower.
    */
   #fit(cols: LiqView[], split: LiqSplit, plotW: number): { cols: LiqView[]; note: string } {
-    if (ladderColumnsFit(plotW, cols.length)) return { cols, note: '' };
+    const room = plotW + (this.#body.classList.contains('rimmed') ? 2 * RIM_PX : 0);
+    if (ladderColumnsFit(room, cols.length)) return { cols, note: '' };
     const pair: Pick<LiqPair, 'split'> = { split: split === 'none' ? 'groups' : split };
-    if (cols.length === 3 && ladderColumnsFit(plotW, 2)) return { cols: cols.slice(1), note: narrowNote(splitName('pnl')) };
+    if (cols.length === 3 && ladderColumnsFit(room, 2)) return { cols: cols.slice(1), note: narrowNote(splitName('pnl')) };
     const first = cols[0]!, one: LiqView = split === 'kinds' ? narrowView(pairOf('kinds', [first, cols[1]!])) : { liq: first.liq, stops: first.stops, takes: first.takes, group: 'all' };
     return { cols: [one], note: narrowFor(pair) };
   }

@@ -3143,6 +3143,7 @@
  "Restore the panels": "창 복원",
  "Maximize this panel": "이 창 최대화",
  "On the Liq tab, double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.": "청산 탭에서 차트를 두 번 탭하거나 범위 옆의 네 모서리 버튼을 탭하면 화면 전체를 채웁니다. 다시 두 번 탭하거나 그 버튼을 탭하거나 뒤로 가면 버튼들이 돌아옵니다.",
+ "With Waves on, the chart's border lights up when liquidations come in, in the colours of the levels: the falling one for longs, the rising one for shorts. Binance, Bybit, OKX and Deribit publish them. Hyperliquid, whose levels these are, publishes none, so the light never means that a level here was hit.": "파동을 켜 두면 청산이 들어올 때 차트 테두리가 빛납니다. 색은 레벨과 같아서 롱은 하락 색, 숏은 상승 색입니다. 청산은 Binance, Bybit, OKX, Deribit가 공개합니다. 이 레벨의 출처인 Hyperliquid는 공개하지 않으므로, 빛이 여기 있는 레벨에 닿았다는 뜻은 아닙니다.",
  "Fill the whole screen": "화면 전체 채우기",
  "Bring the buttons back": "버튼들 다시 표시",
  "Restore the panels (or double-click the chart)": "창 복원(차트를 더블 클릭해도 됨)",

@@ -3309,6 +3309,7 @@
  "Restore the panels": "Bölmeleri geri getir",
  "Maximize this panel": "Bu bölmeyi büyüt",
  "On the Liq tab, double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.": "Tasfiye sekmesinde grafiğe çift dokunun ya da aralığın yanındaki dört köşeli tuşa dokunun: tüm ekranı kaplar. Yeniden çift dokunmak, tuş ya da Geri, düğmeleri geri getirir.",
+ "With Waves on, the chart's border lights up when liquidations come in, in the colours of the levels: the falling one for longs, the rising one for shorts. Binance, Bybit, OKX and Deribit publish them. Hyperliquid, whose levels these are, publishes none, so the light never means that a level here was hit.": "Dalgalar açıkken, tasfiyeler geldiğinde grafiğin kenarı seviyelerin renklerinde aydınlanır: long'lar için düşüş renginde, short'lar için yükseliş renginde. Tasfiyeleri Binance, Bybit, OKX ve Deribit yayımlar. Bu seviyelerin ait olduğu Hyperliquid hiç yayımlamaz; bu yüzden ışık, buradaki bir seviyeye ulaşıldığı anlamına asla gelmez.",
  "Fill the whole screen": "Tüm ekranı kapla",
  "Bring the buttons back": "Düğmeleri geri getir",
  "Restore the panels (or double-click the chart)": "Bölmeleri geri getir (veya grafiğe çift tıkla)",

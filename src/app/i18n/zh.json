@@ -3143,6 +3143,7 @@
  "Restore the panels": "恢复各窗格",
  "Maximize this panel": "最大化此窗格",
  "On the Liq tab, double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.": "在“强平”标签页中双击图表，或点按范围旁边带四个角的按钮，图表就会占满整个屏幕。再次双击、点按该按钮或返回，按钮就会回来。",
+ "With Waves on, the chart's border lights up when liquidations come in, in the colours of the levels: the falling one for longs, the rising one for shorts. Binance, Bybit, OKX and Deribit publish them. Hyperliquid, whose levels these are, publishes none, so the light never means that a level here was hit.": "开启波纹后，有强平传来时图表边框会以价位的颜色亮起：多头用下跌颜色，空头用上涨颜色。公布强平的是 Binance、Bybit、OKX 和 Deribit。这些价位来自 Hyperliquid，而它不公布强平，所以亮光绝不表示这里的某个价位被触及。",
  "Fill the whole screen": "占满整个屏幕",
  "Bring the buttons back": "恢复按钮",
  "Restore the panels (or double-click the chart)": "恢复各窗格（或双击图表）",
