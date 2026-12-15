@@ -192,3 +192,16 @@ test('what the keys without a key of their own do', () => {
   assert.deepEqual(timeframePatch({ timeframe: '1m' }, -1), {}); assert.deepEqual(timeframePatch({ timeframe: '1d' }, 1), {});
   assert.deepEqual((['all', 'spot', 'perp'] as const).map(scope => scopePatch({ scope }).scope), ['spot', 'perp', 'all']);
 });
+
+test('a button that names its shortcut names one of the table, and no text of the page names a key a person can change', () => {
+  const files = fs.readdirSync('src/app', { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts')).map(f => [f, fs.readFileSync(`src/app/${f}`, 'utf8')] as const);
+  const ids = new Set(SHORTCUTS.map(s => s.id)), named: string[] = [];
+  for (const [file, text] of files) {
+    for (const [, id] of text.matchAll(/dataset\.shortcut = '([^']+)'/g)) named.push(id!);
+    // The toolbar's buttons that have one, as pairs of a button and an id.
+    if (file === 'toolbar.ts') for (const [, id] of text.slice(text.indexOf('for (const [button, id] of [['), text.indexOf('button.dataset.shortcut = id')).matchAll(/\[this\.#\w+, '([^']+)'\]/g)) named.push(id!);
+    assert.doesNotMatch(text, /t\((['`])(?:(?!\1).)*(?:\(keyboard: |[Pp]ress [A-Z] )/, `${file}: the tooltip says the key (data-shortcut), the words do not`);
+  }
+  assert.ok(named.length > 20, `${named.length} buttons`);
+  for (const id of named) assert.ok(ids.has(id) || (id === 'liqLevels' && !liqLevelsUrl()), id);
+});
