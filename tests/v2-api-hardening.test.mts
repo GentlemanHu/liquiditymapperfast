@@ -87,6 +87,17 @@ test('large orders asked for by market and size: the largest of those, and the a
   });
 });
 
+test('large orders nobody waits for any more are read no further', async () => {
+  await withServer(async ({ v2, base }) => {
+    const held: { pause: (() => Promise<void>) | null; end: (() => void) | null } = { pause: null, end: null }, let_go = new AbortController();
+    (v2.prints as unknown as { queryPaced: unknown }).queryPaced = (_a: number, _b: number, _c: number, _d: number, pause: () => Promise<void>) => { held.pause = pause; return new Promise(resolve => { held.end = () => { resolve([]); }; }); };
+    const asked = fetch(`${base}/api/v2/prints?min=100000`, { signal: let_go.signal }).catch(() => null);
+    while (!held.pause) await new Promise(r => setTimeout(r, 5));
+    await held.pause(); let_go.abort(); await asked; await new Promise(r => setTimeout(r, 100));
+    await assert.rejects(held.pause(), /let go/); held.end!();
+  });
+});
+
 test('whale sums: instruments, a size band and a step of at least a minute are required; an answer is what the orders add up to', async () => {
   await withServer(async ({ v2, base }) => {
     const t = Date.now() - 5 * MIN;

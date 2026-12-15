@@ -92,6 +92,8 @@ const LT_TURN_MS = 60;
 const OI_PAGE = 1_440;
 /** The rest of the event loop's work (sockets, timers) goes before the next piece of a long read. */
 const nextTurn = (): Promise<void> => new Promise<void>(resolve => setImmediate(resolve));
+/** Why reading for an answer ended early: whoever asked has gone. */
+const GONE = new Error('let go');
 /** How many stored minutes a candle read takes at a time (`candlePages`). */
 const CANDLE_PAGE = 5_000;
 /** The stretch of prints one turn of the event loop fills the footprint's lists from (see `fillLists` below). */
@@ -916,13 +918,16 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     const only = inst === null ? undefined : { max, ids };
     // An hour of the store at a time, other work let run between (`PrintStream.queryPaced`); the slow log says who asked and how long it took.
     const asked = performance.now();
-    prints.queryPaced(from, to, min, limit, undefined, only).then(
+    // A page that has let the question go (the pointer is on another row by now) is read for no further.
+    const pause = (): Promise<void> => new Promise((resolve, reject) => { setImmediate(() => { if (res.destroyed) reject(GONE); else resolve(); }); });
+    prints.queryPaced(from, to, min, limit, pause, only).then(
       answer => {
+        if (res.destroyed) return;
         const answered = performance.now();
         sendJson(res, { floor: PRINT_FLOOR_USD, ...(only ? { only: true } : {}), prints: answer.map(toWire) });
         if (slow.on) slow.note('prints answer', { spanMs: to - from, min, limit, ...(only ? { max: rawMax, ids: ids.length } : {}), prints: answer.length, ms: Math.round(answered - asked), sendMs: Math.round(performance.now() - answered), ...askedBy(res) });
       },
-      error => { console.error('v2 /api/v2/prints failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); });
+      error => { if (error === GONE) return; console.error('v2 /api/v2/prints failed:', error); if (!res.headersSent) sendJson(res, { error: 'internal error' }, 500); });
   };
   /**
    * Whale VWAP sums: per step, the USD and coins bought and sold by the large market orders of some instruments from a size band up (kept in
