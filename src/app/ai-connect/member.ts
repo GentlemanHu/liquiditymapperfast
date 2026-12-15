@@ -9,7 +9,11 @@ import type { Plus } from '../plus/pass.ts';
 export const AI_MEMBER_KEY = 'lmf.ai.member';
 /** Where the recorder takes it (`MEMBER_PATH`), relative as the page's other questions are. */
 export const AI_MEMBER_URL = 'api/v2/ai-membership';
-/** How often the page looks: a recorder started again has forgotten the pass; and how soon where it did not answer (one that is starting reads its recordings first). */
+/**
+ * How often the page looks: a recorder started again has forgotten the pass; and how soon where it did not answer (one that is starting reads its
+ * recordings first). One that answers 404 has no such route (the door for AI apps is older than the membership): it is not asked again, since the
+ * browser writes a red line in its console for every 404 (archive/heal-member.ts), until a newer one answers the page (`newer`).
+ */
 const LOOK_MS = 180_000, AGAIN_MS = 20_000;
 
 export interface AiMemberState { connected: boolean; level: number; until: number | null }
@@ -28,6 +32,8 @@ export class AiMember {
   state: AiMemberState = NONE;
   /** The recorder did not answer the last time. */
   failed = false;
+  /** The recorder is from before this (it answered 404). */
+  older = false;
   /** The pass last handed over. */
   #sent = '';
   /** The recorder has yet to be told to forget it. */
@@ -63,12 +69,16 @@ export class AiMember {
     look();
   }
 
+  /** Another recorder answers the page now, newer than the one that did: asked once more where that one had no such route. */
+  newer(): void { if (this.older) { this.older = false; void this.sync(); } }
+
   /** Bring the recorder to what this browser says; one at a time. `forget`: the person just took it back. */
   sync(forget = false): Promise<void> {
     this.#work = this.#work.then(() => this.#sync(forget)).catch(() => { this.failed = true; }).then(() => { for (const listener of [...this.#listeners]) listener(); });
     return this.#work;
   }
   async #sync(forget: boolean): Promise<void> {
+    if (this.older) return;
     const pass = this.allowed ? this.plus.pass() : null, ends = this.plus.passEnds;
     if (pass === null || ends === null) {
       // Taken back here, or logged out; a pass being renewed is neither.
@@ -79,14 +89,16 @@ export class AiMember {
       return;
     }
     this.#owed = false;
-    if (pass === this.#sent) { await this.#ask('GET'); if (this.state.connected || this.failed) return; }
+    if (pass === this.#sent) { await this.#ask('GET'); if (this.state.connected || this.failed || this.older) return; }
     this.#sent = pass;
     await this.#ask('POST', { pass, until: ends });
     // Switched off while the answer was on its way.
-    if (!this.allowed) { this.#sent = ''; this.#owed = true; await this.#ask('DELETE'); this.#owed = this.failed; }
+    if (!this.allowed && !this.older) { this.#sent = ''; this.#owed = true; await this.#ask('DELETE'); this.#owed = this.failed; }
   }
   async #ask(method: 'GET' | 'POST' | 'DELETE', body?: unknown): Promise<void> {
     const answer = await this.#fetch(AI_MEMBER_URL, { method, cache: 'no-store', signal: AbortSignal.timeout(45_000), ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) });
+    // A recorder without the route holds no pass: nothing to hand over or to take back there.
+    if (answer.status === 404) { this.older = true; this.#sent = ''; this.#owed = false; this.failed = false; this.state = NONE; return; }
     const state = answer.ok ? readMemberState(await answer.json()) : null;
     this.failed = state === null;
     this.state = state ?? NONE;

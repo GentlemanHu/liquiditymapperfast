@@ -4506,6 +4506,7 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "Yerel veritabanında {n} eksik dakika ({hours} sa) dolduruldu.",
  "Local database has no fillable gaps in the last 48 h.": "Yerel veritabanında son 48 saatte doldurulabilir boşluk yok.",
  "Waiting for recorder…": "Kaydedici bekleniyor…",
+ "Your recorder is too old for this. Update it and start it again: Run locally has the steps.": "Kaydediciniz bunun için çok eski. Güncelleyip yeniden başlatın: adımlar Yerelde çalıştır bölümünde.",
  "Local database write failed; will try again.": "Yerel veritabanına yazma başarısız oldu; yeniden denenecek.",
   "Heatmap, CVD & orders": "Isı haritası, CVD ve emirler",
   "Local DB · 48 h": "Yerel VT · 48 sa",

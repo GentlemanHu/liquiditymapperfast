@@ -4304,6 +4304,7 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "ローカルデータベースの欠損{n}分（{hours}時間分）を補完しました。",
  "Local database has no fillable gaps in the last 48 h.": "直近48時間のローカルデータベースに補完可能な欠損はありません。",
  "Waiting for recorder…": "レコーダーを待機中…",
+ "Your recorder is too old for this. Update it and start it again: Run locally has the steps.": "お使いのレコーダーは古いため、この機能に対応していません。更新して再起動してください。手順は「ローカルで実行」にあります。",
  "Local database write failed; will try again.": "ローカルデータベースへの書き込みに失敗しました。再試行します。",
   "Heatmap, CVD & orders": "ヒートマップ・CVD・注文",
   "Local DB · 48 h": "ローカルDB · 48時間",

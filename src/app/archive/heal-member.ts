@@ -12,6 +12,10 @@ import { entOf, type Plus } from '../plus/pass.ts';
  *   excluded from backups in `backup.ts`), default ON for Plus members running on loopback.
  * - Switching off or logging out immediately aborts any in-flight GET/POST and sends `DELETE /api/v2/heal-membership` promptly.
  * - Never exposes or stores the renewal key on the server.
+ *
+ * Asked only of a server that has the route (`server`): the browser writes a red line in its console for every 404 whatever the code does,
+ * and a page newer than the recorder behind it asked every 20 s for ever (Karl, 2026-12-15). The live socket's hello says so before anything
+ * is asked, and again on every reconnect, so a recorder updated under an open page is found without a clock.
  */
 export const HEAL_KEY = 'lmf.heal';
 export const HEAL_URL = 'api/v2/heal-membership';
@@ -78,6 +82,10 @@ export class HealMember {
   #sent = '';
   #refusedAt = 0;
   #owed = false;
+  /** Whether the server behind the page has the route, as its hello says (`server`); null until it has spoken. It holds while the socket is down. */
+  #has: boolean | null = null;
+  #started = false;
+  #timer = 0;
   #work: Promise<void> = Promise.resolve();
   #inflight: AbortController | null = null;
   readonly #listeners = new Set<() => void>();
@@ -101,6 +109,16 @@ export class HealMember {
     try { return this.#storage ? this.#storage.getItem(HEAL_KEY) !== '0' : this.#kept; } catch { return this.#kept; }
   }
 
+  /** The server behind the page is from before self-healing: it is not asked until another one answers the live socket. */
+  get older(): boolean { return this.#has === false; }
+
+  /** What the server said of itself as the live socket opened: another server than before, or the first word of this page load, is looked at now. */
+  server(heals: boolean): void {
+    if (heals === this.#has) return;
+    this.#has = heals;
+    if (this.#started) this.#look();
+  }
+
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => { this.#listeners.delete(listener); };
@@ -115,9 +133,13 @@ export class HealMember {
 
   start(changed: Pick<Plus, 'subscribe'>): void {
     if (!this.#isLoopback()) return;
+    const gone = (): boolean => this.plus.state === 'none' || this.plus.state === 'ended';
+    let out = gone();
     changed.subscribe(() => {
-      if (this.plus.state === 'none' || this.plus.state === 'ended' || !this.allowed) this.#inflight?.abort();
-      void this.sync();
+      const left = !out && gone();
+      out = gone();
+      if (out || !this.allowed) this.#inflight?.abort();
+      void this.sync(left);
     });
     window.addEventListener('storage', event => {
       if (event.key === HEAL_KEY || event.key === null) {
@@ -125,14 +147,20 @@ export class HealMember {
         void this.sync(!this.allowed);
       }
     });
-    const look = (): void => {
-      void this.sync().then(() => {
-        const active = this.allowed && !this.failed && (this.state.state === 'verifying' || this.state.state === 'running');
-        const wait = active ? LOOK_ACTIVE_MS : this.failed && (this.allowed || this.#owed) ? AGAIN_MS : LOOK_IDLE_MS;
-        window.setTimeout(look, wait);
-      });
-    };
-    look();
+    this.#started = true;
+    this.#look();
+  }
+
+  /** Looks now, and again in a while for as long as the server has the route (`server` looks again once one does). */
+  #look(): void {
+    window.clearTimeout(this.#timer);
+    void this.sync().then(() => {
+      window.clearTimeout(this.#timer);
+      if (this.#has !== true) return;
+      const active = this.allowed && !this.failed && (this.state.state === 'verifying' || this.state.state === 'running');
+      const wait = active ? LOOK_ACTIVE_MS : this.failed && (this.allowed || this.#owed) ? AGAIN_MS : LOOK_IDLE_MS;
+      this.#timer = window.setTimeout(() => this.#look(), wait);
+    });
   }
 
   sync(forget = false): Promise<void> {
@@ -154,6 +182,10 @@ export class HealMember {
       this.state = NONE;
       return;
     }
+    // A server from before the route holds no pass: nothing to hand over, and nothing to take back.
+    if (this.older) { this.#forgetServer(); return; }
+    // One that has not spoken yet is waited for (a moment, as the page opens); what a person takes back is never held up by it.
+    if (this.#has === null && !forget) return;
     const rawPass = this.allowed ? this.plus.pass() : null;
     const pass = rawPass !== null && entOf(rawPass) >= PLUS_ENT ? rawPass : null;
     const ends = this.plus.passEnds;
@@ -167,7 +199,7 @@ export class HealMember {
     this.#owed = false;
     if (pass === this.#sent) {
       await this.#ask('GET');
-      if (this.state.connected || this.failed) return;
+      if (this.state.connected || this.failed || this.older) return;
       if (this.state.state === 'refused') {
         if (!this.#refusedAt) this.#refusedAt = this.#now();
         if (this.#now() - this.#refusedAt < REFUSED_RETRY_MS) return;
@@ -176,9 +208,13 @@ export class HealMember {
     this.#sent = pass;
     this.#refusedAt = 0;
     await this.#ask('POST', { pass, until: ends });
+    if (this.older) return;
     if (this.state.state === 'refused') this.#refusedAt = this.#now();
     if (!this.allowed) { this.#sent = ''; this.#refusedAt = 0; this.#owed = true; await this.#ask('DELETE'); this.#owed = this.failed; }
   }
+
+  /** The server has no such route: nothing is held there, owed to it or failed. */
+  #forgetServer(): void { this.#sent = ''; this.#refusedAt = 0; this.#owed = false; this.failed = false; this.state = NONE; }
 
   async #ask(method: 'GET' | 'POST' | 'DELETE', body?: unknown): Promise<void> {
     const ctrl = method === 'DELETE' ? null : new AbortController();
@@ -192,6 +228,8 @@ export class HealMember {
         signal: AbortSignal.any(signals),
         ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
       });
+      // No such route, whatever was said before (a recorder started again from an older build, before its socket is back): not a failure to try again.
+      if (answer.status === 404) { this.#has = false; this.#forgetServer(); return; }
       const state = answer.ok ? readHealState(await answer.json()) : null;
       this.failed = state === null;
       this.state = state ?? NONE;
@@ -199,4 +237,13 @@ export class HealMember {
       if (ctrl && this.#inflight === ctrl) this.#inflight = null;
     }
   }
+}
+
+/**
+ * What the page does with its server's word of itself, said as the live socket opens (`LiveHandlers.onServer`). One that heals, where the one
+ * before did not, is a recorder updated under the open page: the membership for AI apps, whose route is older, is tried there again too.
+ */
+export function serverSays(heal: Pick<HealMember, 'server'> | null, ai: { newer(): void }): (server: { heals: boolean }) => void {
+  let before: boolean | null = null;
+  return ({ heals }) => { if (heals && before === false) ai.newer(); before = heals; heal?.server(heals); };
 }

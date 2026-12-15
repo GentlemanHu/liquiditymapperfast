@@ -4654,6 +4654,7 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "В локальной базе заполнено {n} пропущенных минут ({hours} ч).",
  "Local database has no fillable gaps in the last 48 h.": "В локальной базе нет заполняемых пробелов за последние 48 ч.",
  "Waiting for recorder…": "Ожидание рекордера…",
+ "Your recorder is too old for this. Update it and start it again: Run locally has the steps.": "Ваш сервер записи слишком старый для этого. Обновите и перезапустите его: шаги есть в «Запустить локально».",
  "Local database write failed; will try again.": "Ошибка записи в локальную базу данных; повторная попытка позже.",
   "Heatmap, CVD & orders": "Тепловая карта, CVD и ордера",
   "Local DB · 48 h": "Локальная БД · 48 ч",

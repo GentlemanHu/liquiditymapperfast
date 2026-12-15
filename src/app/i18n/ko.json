@@ -4304,6 +4304,7 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "로컬 데이터베이스의 누락된 {n}분({hours}시간)을 복구했습니다.",
  "Local database has no fillable gaps in the last 48 h.": "최근 48시간 동안 복구할 로컬 데이터베이스 누락이 없습니다.",
  "Waiting for recorder…": "레코더 대기 중…",
+ "Your recorder is too old for this. Update it and start it again: Run locally has the steps.": "사용 중인 기록기가 오래되어 이 기능을 쓸 수 없습니다. 업데이트하고 다시 시작하세요. 방법은 로컬에서 실행에 있습니다.",
  "Local database write failed; will try again.": "로컬 데이터베이스 쓰기에 실패했습니다. 다시 시도합니다.",
   "Heatmap, CVD & orders": "히트맵·CVD·주문",
   "Local DB · 48 h": "로컬 DB · 48시간",

@@ -332,6 +332,8 @@ export class Hub {
   onRecovered: (id: string, from: number, to: number) => void = () => {};
   /** The local server committed healed SQLite history over `[from, to)` for `ids`: invalidate browser gap caches and refresh panes. */
   onHealed: (from: number, to: number, ids: string[]) => void = () => {};
+  /** What the local server says of itself each time the page connects to it (`LiveHandlers.onServer`). */
+  onServer: (server: { heals: boolean }) => void = () => {};
   /** The live connection's handle, so the dust can be asked for or stopped. */
   #live: { close(): void; tape(on: boolean): void } | null = null;
   /** The live stream has been asked for and has not opened yet (the page's first seconds). */
@@ -812,6 +814,7 @@ export class Hub {
       onRecovered: (id, from, to) => { this.#printsWindow = null; this.#dropValueAreas(id, from, to); this.onRecovered(id, from, to); },
       // Local server committed healed SQLite history: invalidate gap caches and refresh affected panes with authoritative local rows.
       onHealed: (from, to, ids) => this.healed(from, to, ids),
+      onServer: server => this.onServer(server),
       // The browser's recordings came after its feeds: the flow held is the live seconds alone, the open interest lacks the readings kept
       // (read whole once, then only its newest bars), and the recording begins earlier than it said. Columns answered from the newest
       // recordings alone (`columnsEarly`) are asked for whole again, as when the long history's tiles come (drawn meanwhile).

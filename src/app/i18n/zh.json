@@ -4304,6 +4304,7 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "已在本地数据库中补全 {n} 个缺失分钟（{hours} 小时）。",
  "Local database has no fillable gaps in the last 48 h.": "最近 48 小时内本地数据库没有可补全的缺失。",
  "Waiting for recorder…": "正在等待记录器…",
+ "Your recorder is too old for this. Update it and start it again: Run locally has the steps.": "你的记录器版本太旧，不支持此功能。请更新并重新启动它：步骤见“本地运行”。",
  "Local database write failed; will try again.": "写入本地数据库失败；将自动重试。",
   "Heatmap, CVD & orders": "热力图、CVD 与订单",
   "Local DB · 48 h": "本地数据库 · 48 小时",

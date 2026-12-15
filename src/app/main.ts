@@ -56,7 +56,7 @@ import { DEPTH_PANES_MAX, canAddDepth, closeDepth, columnPanes, copyNumber, dept
 import { copyDepthSetup, depthSetupOf } from './depth-setup.ts';
 import { coinHas, dataBase, mayDownload } from './data/access.ts';
 import { ChartHistory } from './archive/chart-history.ts';
-import { HEAL_URL, HealMember, isLoopbackOrigin } from './archive/heal-member.ts';
+import { HEAL_URL, HealMember, serverSays, isLoopbackOrigin } from './archive/heal-member.ts';
 import { TileGapHealer } from './archive/tile-healer.ts';
 import { historyUrl } from './history-url.ts';
 import type { SetId } from './data/csv.ts';
@@ -250,6 +250,7 @@ async function main(): Promise<void> {
   const onLoopback = isLoopbackOrigin();
   const healMember = plusTiers() && onLoopback && source.kind === 'server' && choice.coin.coin === 'BTC' ? new HealMember(plus()) : null;
   setPlusHeal(() => healMember);
+  hub.onServer = serverSays(healMember, aiMember);
   if (healMember) {
     void served.now().then(s => { if (s.local && onLoopback) healMember.start(plus()); });
   } else if (plusTiers() && onLoopback && source.kind === 'server') {

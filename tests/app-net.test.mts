@@ -129,6 +129,40 @@ test('long/short questions go on the live socket once its server says it answers
   } finally { Object.assign(globalThis, saved); }
 });
 
+test('the page is told on every connection whether its server can heal: by its hello, and a server without a hello cannot', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const saved = { WebSocket: globalThis.WebSocket, location: globalThis.location, window: (globalThis as { window?: unknown }).window };
+  Object.assign(globalThis, { WebSocket: FakeSocket, location: { protocol: 'http:', host: '127.0.0.1:8787' }, window: globalThis });
+  FakeSocket.instances = [];
+  const said: boolean[] = [], healed: number[] = [];
+  const handlers = { onOpen() {}, onClose() {}, onLevels() {}, onTick() {}, onLayers() {}, onPrints() {}, onHealed: () => { healed.push(said.length); }, onServer: (s: { heals: boolean }) => { said.push(s.heals); } };
+  const next = () => { t.mock.timers.tick(60_000); const s = FakeSocket.instances.at(-1)!; s.open(); return s; };
+  try {
+    const live = connectLive(handlers), first = FakeSocket.instances[0]!;
+    first.open();
+    assert.deepEqual(said, [], 'nothing is said for it before it speaks');
+    first.receive(JSON.stringify({ t: 'hello', ls: true, lt: true }));
+    assert.deepEqual(said, [false], 'the hello of a server from before self-healing');
+    t.mock.timers.tick(10_000);
+    assert.deepEqual(said, [false], 'said once a connection');
+    first.drop();
+    const second = next();
+    second.receive(JSON.stringify({ t: 'hello', ls: true, lt: true, healRev: 0 }));
+    assert.deepEqual(said, [false, true], 'one that has healed nothing yet can');
+    second.drop();
+    const third = next();
+    t.mock.timers.tick(2_900);
+    assert.equal(said.length, 2);
+    t.mock.timers.tick(200);
+    assert.deepEqual(said, [false, true, false], 'one that says no hello at all is older still');
+    third.drop();
+    const fourth = next();
+    fourth.receive(JSON.stringify({ t: 'hello', ls: true, lt: true, healRev: 3 }));
+    assert.deepEqual([said.at(-1), healed.length], [true, 1], 'and what it healed meanwhile is read again, as before');
+    live.close();
+  } finally { Object.assign(globalThis, saved); }
+});
+
 test('a long/short question waits a little for a connecting socket to say whether it answers them; an older server is asked over HTTP', async t => {
   // While a page loads its HTTP requests to the server wait longest: a question asked then waits for the socket instead (2026-10-23).
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });

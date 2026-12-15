@@ -4588,6 +4588,7 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "{n} minutos ausentes ({hours} h) preenchidos no banco de dados local.",
  "Local database has no fillable gaps in the last 48 h.": "O banco de dados local não tem lacunas preenchíveis nas últimas 48 h.",
  "Waiting for recorder…": "Aguardando o gravador…",
+ "Your recorder is too old for this. Update it and start it again: Run locally has the steps.": "O seu gravador é antigo demais para isto. Atualize-o e reinicie-o: os passos estão em Executar localmente.",
  "Local database write failed; will try again.": "Falha ao gravar no banco de dados local; tentaremos novamente.",
   "Heatmap, CVD & orders": "Heatmap, CVD e ordens",
   "Local DB · 48 h": "BD local · 48 h",

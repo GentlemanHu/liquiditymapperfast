@@ -4512,6 +4512,7 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "{n} fehlende Minuten ({hours} Std.) in der lokalen Datenbank gefüllt.",
  "Local database has no fillable gaps in the last 48 h.": "Die lokale Datenbank hat in den letzten 48 Std. keine füllbaren Lücken.",
  "Waiting for recorder…": "Warte auf Recorder…",
+ "Your recorder is too old for this. Update it and start it again: Run locally has the steps.": "Dein Recorder ist dafür zu alt. Aktualisiere ihn und starte ihn neu: Die Schritte stehen unter Lokal ausführen.",
  "Local database write failed; will try again.": "Schreiben in die lokale Datenbank fehlgeschlagen; neuer Versuch folgt.",
   "Heatmap, CVD & orders": "Heatmap, CVD & Orders",
   "Local DB · 48 h": "Lokale DB · 48 Std.",

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -31,7 +31,7 @@ import type { Print } from '../src/shared/prints.ts';
 import type { Liquidation } from '../src/shared/liquidations.ts';
 import type { CoverageRow } from '../src/shared/coverage.ts';
 import { backedKey } from '../src/app/backup.ts';
-import { HEAL_KEY, HealMember, isLoopbackOrigin } from '../src/app/archive/heal-member.ts';
+import { HEAL_KEY, HealMember, isLoopbackOrigin, serverSays } from '../src/app/archive/heal-member.ts';
 import { TradeGapCache } from '../src/app/archive/gap-plan.ts';
 import { TileGapHealer } from '../src/app/archive/tile-healer.ts';
 import { AI_MEMBER_KEY } from '../src/app/ai-connect/member.ts';
@@ -370,6 +370,7 @@ test('HealMember is separate from AiMember, excluded from backups, defaults ON, 
   let curState: 'on' | 'none' = 'on';
   const plusStub = { pass: () => curPass, get passEnds() { return curPass ? NOW + 10 * HOUR_MS : null; }, get state() { return curState; } };
   const hm = new HealMember(plusStub as never, { fetch: fakeFetch, storage, loopback: () => true });
+  hm.server(true);
 
   assert.equal(hm.allowed, true, 'defaults ON for Plus members on local copy');
   await hm.sync();
@@ -388,6 +389,143 @@ test('HealMember is separate from AiMember, excluded from backups, defaults ON, 
   curPass = null; curState = 'none';
   await hm.sync();
   assert.equal(reqs.at(-1)?.method, 'DELETE');
+});
+
+/**
+ * A page open on a local recorder, on a clock of its own: every request is written down with its second, and answered as `recorder` says
+ * (`old`: no such route; `new`: it has it; `busy`: 503; `down`: nothing answers). `pass(ms)` lets that much time go by.
+ */
+function openPage(t: TestContext, plus: { state: 'on' | 'none' | 'ended'; pass: string | null }, on = true) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const saved = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = { setTimeout: (f: () => void, ms: number) => setTimeout(f, ms), clearTimeout: (id: number) => clearTimeout(id), addEventListener() {} };
+  t.after(() => { (globalThis as { window?: unknown }).window = saved; });
+  const page = { recorder: 'new' as 'old' | 'new' | 'busy' | 'down', healing: 'done', held: false, at: 0, asked: [] as string[], listeners: [] as (() => void)[] };
+  const kept = new Map<string, string>(on ? [] : [[HEAL_KEY, '0']]);
+  const stub = { pass: () => plus.pass, get passEnds() { return plus.pass === null ? null : NOW + 10 * HOUR_MS; }, get state() { return plus.state; } };
+  const member = new HealMember(stub as never, {
+    loopback: () => true, now: () => NOW + page.at,
+    storage: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); }, removeItem: k => { kept.delete(k); } },
+    fetch: async (_url, init) => {
+      const method = String(init.method);
+      page.asked.push(`${method} ${page.at / 1000}`);
+      if (page.recorder === 'down') throw new TypeError('Failed to fetch');
+      if (page.recorder === 'busy') return new Response('{}', { status: 503 });
+      if (page.recorder === 'old') return new Response('{"error":"not found"}', { status: 404 });
+      if (method === 'POST') page.held = true;
+      if (method === 'DELETE') page.held = false;
+      return new Response(JSON.stringify({ connected: page.held, state: page.held ? page.healing : 'idle', hours: 0, minutes: 0, lastRun: null, lastFrom: null, lastTo: null, error: null }));
+    },
+  });
+  const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(r => setImmediate(r)); };
+  const pass = async (ms: number) => { for (const end = page.at + ms; page.at < end;) { page.at += 1000; t.mock.timers.tick(1000); await settle(); } };
+  return { member, page, settle, pass, says: async (heals: boolean) => { member.server(heals); await settle(); }, start: async () => { member.start({ subscribe: (f: () => void) => { page.listeners.push(f); return () => {}; } } as never); await settle(); }, plusChanged: async () => { for (const f of page.listeners) f(); await settle(); } };
+}
+
+test('a recorder from before self-healing is never asked: not by a member, nor one logged out, switched off, or logging out (Karl, 2026-12-15)', async t => {
+  // The browser writes a red line for every 404: a page newer than its recorder asked one every 20 seconds for as long as it was open.
+  for (const [who, plus, on] of [['a member', { state: 'on', pass: makePass(10, NOW + 10 * HOUR_MS) }, true], ['nobody logged in', { state: 'none', pass: null }, true], ['switched off', { state: 'on', pass: makePass(10, NOW + 10 * HOUR_MS) }, false]] as const) {
+    await t.test(who, async t => {
+      const held = { ...plus } as { state: 'on' | 'none'; pass: string | null }, { member, page, pass, says, start, plusChanged } = openPage(t, held, on);
+      page.recorder = 'old';
+      await start();
+      assert.equal(member.older, false, 'not called old before it has said anything');
+      await pass(2_000);
+      await says(false);
+      await pass(HOUR_MS / 6);
+      await says(false);   // its socket came back, the same recorder
+      await member.set(false); await member.set(true);
+      held.state = 'none'; held.pass = null; await plusChanged();
+      await pass(HOUR_MS / 6);
+      assert.deepEqual(page.asked, []);
+      assert.deepEqual([member.older, member.failed, member.state.connected], [true, false, false], 'said as too old, not as one that failed');
+    });
+  }
+});
+
+test('a recorder that answers 404 although it said it heals is asked once, and once more when another one answers the socket', async t => {
+  const { member, page, pass, says, start } = openPage(t, { state: 'on', pass: makePass(10, NOW + 10 * HOUR_MS) });
+  page.recorder = 'old';
+  await start(); await says(true);
+  await pass(6 * HOUR_MS);
+  assert.deepEqual(page.asked, ['POST 0'], 'one line in six hours');
+  assert.deepEqual([member.older, member.failed], [true, false]);
+  page.recorder = 'new'; await says(true);
+  assert.deepEqual(page.asked.slice(1), ['POST 21600']);
+  assert.ok(member.state.connected && !member.older);
+});
+
+test('logging out against a recorder that lost the route says so once; one that has it is told, and told again until it answers', async t => {
+  for (const [recorder, expected] of [['old', ['DELETE 10']], ['new', ['DELETE 10', 'DELETE 180']], ['down', ['DELETE 10', 'DELETE 180', 'DELETE 200', 'DELETE 220']]] as const) {
+    await t.test(recorder, async t => {
+      const held = { state: 'on', pass: makePass(10, NOW + 10 * HOUR_MS) } as { state: 'on' | 'none'; pass: string | null };
+      const { member, page, pass, says, start, plusChanged } = openPage(t, held);
+      await start(); await says(true);
+      await pass(10_000);
+      assert.deepEqual([page.asked, page.held], [['POST 0'], true]);
+      const asked: string[] = page.asked = [];
+      page.recorder = recorder;
+      held.state = 'none'; held.pass = null; await plusChanged();
+      await pass(220_000);   // the next look was due 3 minutes after the first one
+      assert.deepEqual(asked, expected);
+      assert.deepEqual([member.older, member.failed], [recorder === 'old', recorder === 'down']);
+      if (recorder === 'new') assert.equal(page.held, false, 'the pass is gone from the recorder');
+      if (recorder === 'down') { page.recorder = 'new'; await pass(20_000); assert.equal(page.held, false, 'told as soon as it answers again'); }
+    });
+  }
+});
+
+test('a recorder that has the route is asked as before: at once, every 3 minutes, every 5 seconds at work, every 20 after a 5xx or no answer', async t => {
+  const { member, page, pass, says, start } = openPage(t, { state: 'on', pass: makePass(10, NOW + 10 * HOUR_MS) });
+  page.healing = 'running';
+  await start();
+  assert.deepEqual(page.asked, [], 'waits for the recorder to say what it can do, a moment after the page opens');
+  await says(true);
+  await pass(12_000);
+  assert.deepEqual(page.asked, ['POST 0', 'GET 5', 'GET 10']);
+  page.healing = 'done';
+  await pass(363_000);
+  assert.deepEqual(page.asked.slice(3), ['GET 15', 'GET 195', 'GET 375']);
+  for (const trouble of ['busy', 'down'] as const) {
+    const at = page.at / 1000, asked: string[] = page.asked = [];
+    page.recorder = trouble;
+    await pass(220_000);
+    assert.ok(member.failed && !member.older, trouble);
+    assert.deepEqual(asked.map(x => Number(x.split(' ')[1]) - at), [180, 200, 220], trouble);
+    page.recorder = 'new';
+    await pass(20_000);
+    assert.ok(!member.failed && member.state.connected, 'found again');
+  }
+});
+
+test('a recorder updated under the open page is found as its socket connects, for self-healing and for AI apps; one that is not changes nothing', async t => {
+  const { member, page, settle, pass, start } = openPage(t, { state: 'on', pass: makePass(10, NOW + 10 * HOUR_MS) });
+  let again = 0;
+  const hear = serverSays(member, { newer: () => { again++; } }), says = async (heals: boolean) => { hear({ heals }); await settle(); };
+  page.recorder = 'old';
+  await says(false);
+  await start();
+  for (let i = 0; i < 50; i++) { await says(false); await pass(20_000); }
+  assert.deepEqual([page.asked, again], [[], 0], 'a socket that comes and goes costs nothing');
+  page.recorder = 'new';
+  await says(true);
+  await pass(181_000);
+  assert.deepEqual([page.asked, again, member.state.connected], [['POST 1000', 'GET 1180'], 1, true]);
+  await says(true);
+  await pass(60_000);
+  assert.deepEqual([page.asked.length, again], [2, 1], 'the same recorder again: looked at when it was due, as before');
+});
+
+test('what a person takes back is told to a recorder that has not spoken yet, at once', async t => {
+  const { member, page, says, start, pass } = openPage(t, { state: 'on', pass: makePass(10, NOW + 10 * HOUR_MS) });
+  page.held = true;
+  await start();
+  await member.set(false);
+  assert.deepEqual([page.asked, page.held], [['DELETE 0'], false]);
+  await member.set(true); await pass(5_000);
+  assert.equal(page.asked.length, 1, 'handing over waits for its word');
+  await says(true);
+  assert.deepEqual(page.asked.slice(1), ['POST 5']);
 });
 
 // =========================================================================================================================================
@@ -994,12 +1132,14 @@ test('HealMember strictly blocks non-loopback origins, enforces redirect:error, 
 
   // Non-loopback (e.g. LAN IP) MUST send ZERO requests even when sync() or set(true) is called!
   const lan = new HealMember(plusStub as never, { fetch: fakeFetch, storage: null, loopback: () => false });
+  lan.server(true);
   await lan.sync();
   await lan.set(true);
   assert.equal(reqs.length, 0, 'non-loopback origin must never send credentials');
 
   // Loopback: start slow POST, immediately toggle OFF -> aborts POST and sends DELETE promptly with redirect:'error'
   const local = new HealMember(plusStub as never, { fetch: fakeFetch, storage: null, loopback: () => true });
+  local.server(true);
   const slowPost = local.sync();
   await new Promise(r => setTimeout(r, 15));
   await local.set(false);

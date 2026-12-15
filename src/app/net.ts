@@ -225,7 +225,7 @@ export function connectLive(handlers: LiveHandlers, { silenceMs = 20_000, pollMs
     lsKnown = 'unknown';
     current.onopen = () => {
       // A server that has not said it answers long/short questions soon after the socket opens is one from before: HTTP for them.
-      window.setTimeout(() => { if (socket === current && lsKnown === 'unknown') lsSettle('no'); }, LS_HELLO_MS);
+      window.setTimeout(() => { if (socket === current && lsKnown === 'unknown') { lsSettle('no'); handlers.onServer?.({ heals: false }); } }, LS_HELLO_MS);
       attempt = 0; heard = now(); beats = false; if (tapeOn) sayTape(); handlers.onOpen();
     };
     current.onmessage = event => {
@@ -237,10 +237,13 @@ export function connectLive(handlers: LiveHandlers, { silenceMs = 20_000, pollMs
           else if (message.t === 'hello') {
             const h = message as { lt?: unknown; ls?: unknown; healRev?: unknown };
             ltOk = h.lt === true; lsSettle(h.ls === true ? 'yes' : 'no');
-            if (typeof h.healRev === 'number' && Number.isSafeInteger(h.healRev) && h.healRev >= 0) {
+            // The count came with the self-healing itself: a hello without one is a server from before it.
+            const heals = typeof h.healRev === 'number' && Number.isSafeInteger(h.healRev) && h.healRev >= 0;
+            if (heals) {
               if (lastHealRev >= 0 && h.healRev !== lastHealRev) handlers.onHealed?.(0, Infinity, []);
-              lastHealRev = h.healRev;
+              lastHealRev = h.healRev as number;
             }
+            handlers.onServer?.({ heals });
           }
           else if (message.t === 'healed') {
             const h = message as { rev?: unknown; from?: unknown; to?: unknown; ids?: unknown };

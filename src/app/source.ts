@@ -51,6 +51,11 @@ export interface LiveHandlers {
   /** The local server backfilled SQLite history over `[from, to)` for `ids` (empty `ids` means invalidate any open range after reconnect). */
   onHealed?(from: number, to: number, ids: string[]): void;
   /**
+   * What the local server the page is connected to says of itself each time it connects (its hello). `heals`: it can fill its gaps from a
+   * membership (`/api/v2/heal-membership`); a server from before that route says nothing of it, so it is never asked.
+   */
+  onServer?(server: { heals: boolean }): void;
+  /**
    * The source's recordings and recorded history are in (the browser reads them after its feeds start): where the recording begins has
    * moved back, and the flow, answered from the live seconds alone until now, is asked for again. `columnsEarly`: the map's columns were
    * answered meanwhile from the newest recordings alone, and are asked for whole again too.

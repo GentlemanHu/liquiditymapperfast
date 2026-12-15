@@ -4659,6 +4659,7 @@
  "Filled {n} missing minutes ({hours} h) in the local database.": "У локальній базі заповнено {n} пропущених хвилин ({hours} год).",
  "Local database has no fillable gaps in the last 48 h.": "У локальній базі немає прогалин для заповнення за останні 48 год.",
  "Waiting for recorder…": "Очікування рекордера…",
+ "Your recorder is too old for this. Update it and start it again: Run locally has the steps.": "Ваш сервер запису застарий для цього. Оновіть і перезапустіть його: кроки є в «Запустити локально».",
  "Local database write failed; will try again.": "Помилка запису в локальну базу даних; повторна спроба пізніше.",
   "Heatmap, CVD & orders": "Теплова карта, CVD та ордери",
   "Local DB · 48 h": "Локальна БД · 48 год",
