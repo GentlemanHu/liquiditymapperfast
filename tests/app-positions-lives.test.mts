@@ -80,6 +80,26 @@ test('a day drawn holds its closed positions too, and what is counted stays the 
   assert.deepEqual([...counted.price], [103, 100, 150], 'its average entry is the day\'s still');
 });
 
+test('of several one check found in a minute, each counted one is the circle that held what it was worth, not the one whose entry stands a little nearer', () => {
+  // One minute, side and group, their entries a few dollars apart: a large one beside a tiny one, the nearer entry the other's. Counted at 50,000 a coin.
+  const rows = [row(1, 10, 50_000, { coins0: 0.01, coins: 0.01, most: 0.01 }), row(2, 10, 50_004, { coins0: 40, coins: 40, most: 40 }), row(3, 10, 50_400, { coins0: 2, coins: 2, most: 2 }), row(4, 30, 50_000, { coins: 3, most: 3 })];
+  const d = dots([[10, 50_001, 2_000_000, 1], [10, 50_003, 500, 1], [10, 50_400, 100_000, 1], [30, 50_000, 150_000, 1]]);
+  const { drawn, counted, circle } = livedDay(d, parseLives(file(rows))!, null);
+  assert.deepEqual([...circle].map(k => drawn.lifeId![k]), [2, 1, 3, 4]);
+  assert.deepEqual([0, 1, 2, 3].map(k => countedUsd(drawn, k)), [500, 2_000_000, 100_000, 150_000]);
+  assert.deepEqual([0, 1].map(i => placeOf(counted, i)), [50_004, 50_000], 'and each is counted where its circle stands');
+  // Cut to nearly nothing since: it is told by what it held at the count, as the day's own file has it.
+  const cut = parseSince(since({ '2026-01-05': [row(2, 10, 50_004, { coins0: 40, coins: 0.01, most: 40 })] }))!, later = livedDay(d, parseLives(file(rows))!, cut);
+  assert.deepEqual([...later.circle].map(k => later.drawn.lifeId![k]), [2, 1, 3, 4]);
+  assert.equal(later.drawn.life!(1)!.coins, Math.fround(0.01));
+  // A file that tells other sizes (of another check) takes none away: the nearest entries, as ever.
+  const other = livedDay(d, parseLives(file(rows.map(r => (r as unknown[]).map((v, i) => (ROW[i] === 'coins' || ROW[i] === 'most' ? (v as number) * (1 + (r as number[])[0]!) : v)))))!, null);
+  assert.deepEqual([...other.circle].map(k => other.drawn.lifeId![k]), [1, 2, 3, 4]);
+  // Minutes whose count lacks a position the file has say nothing of the price all were valued at.
+  const more = livedDay(dots([[10, 50_001, 2_000_000, 1], [10, 50_003, 500, 1], [10, 50_400, 100_000, 1], [40, 50_000, 50_000, 1], [50, 50_000, 50_000, 1]]), parseLives(file([...rows.slice(0, 3), row(5, 40, 50_000), row(6, 40, 50_100, { coins: 9, most: 9 }), row(7, 50, 50_000), row(8, 50, 50_100, { coins: 9, most: 9 })]))!, null);
+  assert.deepEqual([...more.circle].map(k => more.drawn.lifeId![k]), [2, 1, 3, 5, 7]);
+});
+
 test('a dot removed takes no other with it, and its size is what its circle shows', () => {
   const { drawn } = livedDay(dots([[10, 100, 100, 1], [20, 200, 200, -1]]), parseLives(file([row(1, 10, 100), row(2, 20, 200, { long: 0, coins: 5, most: 5 }), row(3, 30, 300, { gone: 90, last: 60, end: 99, most: 7, coins: 0 })]))!, null);
   const left = dotsFrom(drawn, 0, new Set([0]));
