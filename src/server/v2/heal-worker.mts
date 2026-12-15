@@ -629,7 +629,8 @@ export class HealFetcher {
     if (got.status !== 200 || !got.body) return { ok: false, status: 'unreachable' };
     try {
       const raw = JSON.parse(new TextDecoder().decode(got.body)) as HistoryLatest | null;
-      if (!raw || typeof raw !== 'object' || raw.v !== 1 || raw.coin !== 'btc'
+      // The service writes the coin in capitals.
+      if (!raw || typeof raw !== 'object' || raw.v !== 1 || String(raw.coin).toUpperCase() !== 'BTC'
         || !isHourOrNull(raw.first) || !isHourOrNull(raw.last) || !isHourOrNull(raw.open)
         || !raw.steps || typeof raw.steps !== 'object') {
         return { ok: false, status: 'unreachable' };
