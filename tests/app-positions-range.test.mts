@@ -166,6 +166,13 @@ test('the largest lit are placed one by one, as the map places them', () => {
   assert.deepEqual([one.n, one.x[0], one.y[0], one.r[0], one.side[0]], [1, all.x[0], all.y[0], all.r[0], all.side[0]]);
 });
 
+test('circles named one by one lie over one another as on the map: those closed since behind, faint, the small over the large', () => {
+  const d: PositionsDots = { ...day(0, [[1, 100, 2_000_000, 1, 1], [2, 105, 20_000, -1, 2], [3, 101, 1_000_000, 1, 1], [4, 102, 5_000_000, 1, 1]]), gone: Uint8Array.of(0, 0, 1, 1) }, m = { t0: D0, t1: D0 + DAY, p0: 90, p1: 110, pw: 240, ph: 100 };
+  const named = placePicked([0, 1, 2, 3].map(i => ({ dots: d, i })), m, 0), map = placeDots([d], m, { margin: 0, group: 'all' });
+  assert.deepEqual([[...named.gone], [...named.x], [...named.r]], [[...map.gone], [...map.x], [...map.r]]);
+  assert.deepEqual([...named.gone], [1, 1, 0, 0]);
+});
+
 test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unknown, and gives the covered span', () => {
   const mk = (over: Partial<WhoClosedResult> = {}): WhoClosedResult => ({
     side: 'long', move: -0.015, total: 78_000_000, totalCoin: 780, from: D0, to: D0 + 4 * HOUR,

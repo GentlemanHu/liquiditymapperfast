@@ -360,6 +360,29 @@ export class LiveOrders {
 const groupOf = (band: number): number => band < 0 ? DOT_GROUP.unlabelled : band < BANDS / 2 ? DOT_GROUP.profitable : DOT_GROUP.losing;
 /** What a check told of a position read from the trades: its own moment, and the group (and which of the eight) its trader was in when it was first seen. */
 export interface Found { t: number; group: number; band: number }
+/** The same, remembered: the day that told it and the check it was told at, and whether the service said which is which (`sure`) or the two were paired by likeness. */
+export interface Remembered extends Found { sure: boolean; dayStart: number; asOf: number }
+/**
+ * Let go what was remembered of a position no check gives now and a pair by likeness alone had told: a price that came since, or the files that say which is which, can
+ * undo such a pair, and the circle would stay of a stranger's group. It stands only where a later check can have dropped the position (it closed) and no such file speaks against it.
+ */
+export function forgetGuesses(found: Map<number, Remembered>, positions: readonly LivePosition[], confirmed: ReadonlySet<number>, days: readonly PositionsDots[]): void {
+  if (!found.size) return;
+  const dayOf = new Map(days.map(d => [d.dayStart, d]));
+  for (const p of positions) {
+    if (confirmed.has(p.id)) continue;
+    const was = found.get(p.id), day = was && !was.sure ? dayOf.get(was.dayStart) : undefined;
+    if (!was || !day) continue;
+    const open = !p.end && !p.until, told = !!p.life && !!day.lifeId && (day.checked ?? 0) >= was.t;
+    if (open || told || day.anchor.asOf <= was.asOf) found.delete(p.id);
+  }
+}
+/** Past `most` remembered, those of positions no longer held are let go; while none is held (a view too wide for them) all stay, since they come back with the view. */
+export function forgetGone(found: Map<number, Remembered>, positions: readonly LivePosition[], most: number): void {
+  if (found.size <= most || !positions.length) return;
+  const here = new Set(positions.map(p => p.id));
+  for (const id of found.keys()) if (!here.has(id)) found.delete(id);
+}
 /** Whose a position is: the check's word where one found it and tells (`liveDots`), else the trades'. A check that tells the half alone leaves which of its four to the trades where they agree on the half. */
 export function whoseOf(p: LivePosition, told: Found | undefined): { group: number; band: number } {
   const own = { group: groupOf(p.band), band: p.band };

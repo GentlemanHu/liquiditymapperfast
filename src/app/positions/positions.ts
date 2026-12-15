@@ -23,7 +23,7 @@ import { RUN_MS, RUN_WAIT_MS, lifePath, lifeRun, paintLifeRun, runAt, type LifeR
 import { isStale, lifeLines, orderLines } from './life-words.ts';
 import { lifeWorth } from './lives.ts';
 import { LivesSource } from './lives-source.ts';
-import { FOUND_WITHIN_MS, LiveOrders, carriedOn, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Found } from './live-orders.ts';
+import { FOUND_WITHIN_MS, LiveOrders, carriedOn, forgetGone, forgetGuesses, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Remembered } from './live-orders.ts';
 import type { Print } from '../prints.ts';
 import { pageNow } from '../replay/clock.ts';
 import type { InfoLine } from '../infobox.ts';
@@ -364,7 +364,7 @@ export class Positions {
    * What the checks told of the positions read from the trades, by their id. Kept once told: a check no longer lists one that closed, and its circle would go back to the
    * group the trades had read at another moment.
    */
-  readonly #found = new Map<number, Found>();
+  readonly #found = new Map<number, Remembered>();
   /** Whose a position read from the trades is, as its circle is drawn. */
   #whose(p: LivePosition): { group: number; band: number } { return whoseOf(p, this.#found.get(p.id)); }
   #drawn(): DrawnCircles {
@@ -376,19 +376,21 @@ export class Positions {
     const missing = new Set<number>(), priceAt = (at: number): number | null => { const price = this.priceAt(at); if (price === null) missing.add(at); return price; };
     const days = this.#days().map(d => this.lives?.of(d)?.drawn ?? d), all = this.live?.positions ?? [];
     const { gives, later } = seenTwice(all, days, p => this.live!.knownTo(p), priceAt), counted = new Map<number, number>(), confirmed = new Set<number>();
-    if (this.#found.size > FOUND_MOST) { const here = new Set(all.map(p => p.id)); for (const id of this.#found.keys()) if (!here.has(id)) this.#found.delete(id); }
+    forgetGone(this.#found, all, FOUND_MOST);
+    const trades = new Map(all.map(p => [p.id, p]));
     const drawn = days.map(d => {
       const own = gives.get(d);
       if (!own?.size) return this.#sized(d);
       // Found by a check is not counted by one: today's followed positions can come before the day's count does, and an open one stays told as opened
       // since. One closed by then keeps its blank value: it is none of a block's.
-      for (const [i, id] of own) { const usd = countedUsd(d, i); if (usd >= 0 || d.gone?.[i]) counted.set(id, usd); confirmed.add(id); this.#found.set(id, { t: d.t[i]!, group: d.group[i]!, band: d.band[i]! }); }
+      for (const [i, id] of own) { const usd = countedUsd(d, i); if (usd >= 0 || d.gone?.[i]) counted.set(id, usd); confirmed.add(id); this.#found.set(id, { t: d.t[i]!, group: d.group[i]!, band: d.band[i]!, sure: !!d.lifeId?.[i] && d.lifeId[i] === trades.get(id)?.life, dayStart: d.dayStart, asOf: d.anchor.asOf }); }
       const rest = `${minUsd}|${[...own.keys()].sort((a, b) => a - b).join()}`, held = this.#without.get(d);
       if (held?.key === rest) return held.dots;
       const dots = dotsFrom(d, minUsd, own);
       this.#without.set(d, { key: rest, dots });
       return dots;
     });
+    forgetGuesses(this.#found, all, confirmed, days);
     // The last check that would have found a position: of the day it opened on, and near midnight of the next one's too; none (0) while a day of those is not here.
     const lastOf = new Map(days.map(d => [d.dayStart, d.checked ?? d.anchor.asOf])), checkedTo = (p: LivePosition): number => {
       const day = Math.floor(p.t / DAY_MS) * DAY_MS, next = day + DAY_MS;
@@ -402,7 +404,7 @@ export class Positions {
     const waiting = all.filter(p => p.t >= counting && p.t < counting + DAY_MS && !p.until && !p.end && !counted.has(p.id) && this.live!.knownTo(p) < countedTo);
     const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, checkedTo, counted, confirmed, told: this.#found, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
-    return this.#drawnHeld = { gives, trades: new Map(all.map(p => [p.id, p])), of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, countedTo, waiting, missing: [...missing] };
+    return this.#drawnHeld = { gives, trades, of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, countedTo, waiting, missing: [...missing] };
   }
   /** Whether a day in view, or a position read from the trades there, is followed until it closes. */
   get #followed(): boolean {
@@ -528,20 +530,21 @@ export class Positions {
     return bar ? { ...checks, live: { from: bar.from, to: bar.to } } : checks;
   }
   /**
-   * The dot drawn under (`x`, `y`) of the plot, or null. Those lit, drawn over the rest, answer first (`lit`: a group's, a clicked bar's, a block's); one
+   * The dot drawn under (`x`, `y`) of the plot, or null. Those lit, drawn over the rest, answer first (`lit`: a group's, a clicked bar's, a block's, those of the area whose lines are drawn); one
    * dimmed behind them answers as any dot at rest, after the trades' bubbles and marks smaller than it (HeatPane `#dotOver`). The map asks several times for one place: it is read once.
    */
   dotAt(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean): PointedDot | null {
     if (!this.drawn) return null;
-    const lane = this.#lane, own = this.#narrow, active = this.#pick || this.#lined ? null : this.#active, key = [this.#drawn().key, lane ?? '', this.group, own ? JSON.stringify(this.#spanOf(own)) : '', active ? `${active.from}|${active.to}|${active.side}|${active.lo}|${active.hi}` : '', view.t0, view.t1, view.p0, view.p1, x, y, pw, ph, touch].join();
-    if (this.#dotHeld?.key !== key) this.#dotHeld = { key, dot: this.#readDot(x, y, view, pw, ph, touch, lane, own, active) };
+    // While an area's lines are drawn its circles are the ones lit.
+    const lane = this.#lane, own = this.#narrow, box = !this.#pick && this.#lined ? this.#traces : null, active = this.#pick || this.#lined ? null : this.#active, key = [this.#drawn().key, lane ?? '', this.group, own ? JSON.stringify(this.#spanOf(own)) : '', active ? `${active.from}|${active.to}|${active.side}|${active.lo}|${active.hi}` : '', box ? `${box.t0}|${box.t1}|${box.p0}|${box.p1}` : '', view.t0, view.t1, view.p0, view.p1, x, y, pw, ph, touch].join();
+    if (this.#dotHeld?.key !== key) this.#dotHeld = { key, dot: this.#readDot(x, y, view, pw, ph, touch, lane, own, active, box) };
     return this.#dotHeld.dot;
   }
   #dotHeld: { key: string; dot: PointedDot | null } | null = null;
-  #readDot(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean, lane: PositionsGroup | null, own: BarCircles | null, active: LitSpan | null): PointedDot | null {
+  #readDot(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean, lane: PositionsGroup | null, own: BarCircles | null, active: LitSpan | null, box: TraceBox | null): PointedDot | null {
     const plot = { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1, pw, ph };
-    const find = (group: PositionsGroup, span: (LitSpan & { counted?: true }) | null, lit: boolean): PointedDot | null => { const hit = dotAt(this.drawnSets(), plot, group, x, y, touch ? 8 : 1, span); return hit && { ...hit, lit, gone: !!hit.dots.gone?.[hit.i]  }; };
-    const span = lane ? own ? this.#spanOf(own) : { from: -Infinity, to: Infinity } : active && { ...active, counted: true as const };
+    const find = (group: PositionsGroup, span: (LitSpan & { counted?: true; p0?: number; p1?: number }) | null, lit: boolean): PointedDot | null => { const hit = dotAt(this.drawnSets(), plot, group, x, y, touch ? 8 : 1, span); return hit && { ...hit, lit, gone: !!hit.dots.gone?.[hit.i]  }; };
+    const span = lane ? own ? this.#spanOf(own) : { from: -Infinity, to: Infinity } : box ? { from: box.t0, to: box.t1, p0: box.p0, p1: box.p1 } : active && { ...active, counted: true as const };
     return (span ? find(lane ?? this.group, span, true) : null) ?? find(lane ? halfOf(lane) : this.group, null, false);
   }
   /**

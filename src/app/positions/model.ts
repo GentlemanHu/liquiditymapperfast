@@ -242,8 +242,13 @@ export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margi
     for (let j = 0; j < kept; j++) if (count[j]! > 1) { x[j] /= count[j]!; y[j] /= count[j]!; }
     n = kept;
   }
-  // Those closed since first, then the rest, each the largest first: the steps counted, then each dot put in its step's place (a counting sort;
-  // within a step, time order is kept).
+  return layered(out, n);
+}
+/**
+ * The first `n` of `d` as they are drawn, one over another: those closed since first, then the rest, each the largest first. The steps counted, then each dot put in its
+ * step's place (a counting sort; within a step, the order given is kept).
+ */
+function layered({ x, y, r, side, count, gone }: Placed, n: number): Placed {
   const rankOf = (i: number): number => (gone[i] ? 0 : R_SPAN + 1) + R_SPAN - stepOf(r[i]!), at = new Uint32Array(2 * (R_SPAN + 1) + 1);
   for (let i = 0; i < n; i++) at[rankOf(i) + 1]!++;
   for (let k = 1; k < at.length; k++) at[k]! += at[k - 1]!;
@@ -254,17 +259,18 @@ export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margi
   }
   return sorted;
 }
-/** Dots named one by one, as `placeDots` places them, in the order given (the largest first): what the Range panel lights one after another. */
+/** Dots named one by one, as `placeDots` places them, and one over another as it has them: what the Range panel lights, and the circles of an area whose lines are drawn. */
 export function placePicked(items: readonly { dots: PositionsDots; i: number }[], m: PlotMap, margin: number): Placed {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return placed(0);
-  const out = { ...placed(items.length), n: 0 };
+  const out = placed(items.length);
+  let n = 0;
   for (const { dots: d, i } of items) {
-    const x = (momentOf(d, i) - m.t0) / spanT * m.pw, y = (1 - (placeOf(d, i) - m.p0) / spanP) * m.ph, n = out.n;
+    const x = (momentOf(d, i) - m.t0) / spanT * m.pw, y = (1 - (placeOf(d, i) - m.p0) / spanP) * m.ph;
     if (!(x >= -margin && x <= m.pw + margin && y >= -margin && y <= m.ph + margin)) continue;
-    out.x[n] = x; out.y[n] = y; out.r[n] = dotRadius(d.usd[i]!); out.side[n] = d.side[i]! > 0 ? 1 : -1; out.count[n] = 1; out.n++;
+    out.x[n] = x; out.y[n] = y; out.r[n] = dotRadius(d.usd[i]!); out.side[n] = d.side[i]! > 0 ? 1 : -1; out.count[n] = 1; out.gone[n] = d.gone?.[i] ?? 0; n++;
   }
-  return out;
+  return layered(out, n);
 }
 const placed = (n: number): Placed => ({ n, x: new Float32Array(n), y: new Float32Array(n), r: new Float32Array(n), side: new Int8Array(n), count: new Uint32Array(n), gone: new Uint8Array(n) });
 

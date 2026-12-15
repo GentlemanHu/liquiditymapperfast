@@ -25,9 +25,9 @@ export interface DotHit { dots: PositionsDots; i: number; x: number; y: number; 
  * The dot a pointer at (`x`, `y`) of the plot is on, or null: a large one whose ring or middle it is on, else the smallest of those that reach it (the small
  * are drawn over the large), then the nearest. Read from each day's times by halves, so a pointer costs only the dots within a dot's reach of it across.
  * One still open comes before one closed since, which is drawn faint behind it, but for a large one's middle: among thousands it would never answer. `span`: only those that stand within it, [from, to) (`live` in its place for those read from
- * the trades), of its side where it names one; `counted`: only those its block counted, and of its size: those read from the trades by the check they are counted by (`foundAt`).
+ * the trades), of its side where it names one; `counted`: only those its block counted, and of its size: those read from the trades by the check they are counted by (`foundAt`). `p0`, `p1`: those in a box, at a price from the one and below the other.
  */
-export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: PositionsGroup, x: number, y: number, slack = 1, span: { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; counted?: boolean; live?: { from: number; to: number } } | null = null): DotHit | null {
+export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: PositionsGroup, x: number, y: number, slack = 1, span: { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; counted?: boolean; live?: { from: number; to: number }; p0?: number; p1?: number } | null = null): DotHit | null {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return null;
   const reach = R_MAX + slack, lo = span?.lo ?? 0, hi = span?.hi ?? Infinity;
@@ -39,7 +39,9 @@ export function dotAt(sets: readonly PositionsDots[], m: PlotMap, group: Positio
       if (!dotShown(d, i, group) || (span?.side !== undefined && d.side[i]! > 0 !== span.side > 0)) continue;
       if (found && !(found[i]! >= span!.from && found[i]! < span!.to)) continue;
       if (span?.counted) { const usd = span.lo !== undefined || span.hi !== undefined ? countedUsd(d, i) : blockUsd(d, i); if (!(usd >= lo && usd < hi)) continue; }
-      const dx = (d.t[i]! - m.t0) / spanT * m.pw - x, dy = (1 - (placeOf(d, i) - m.p0) / spanP) * m.ph - y;
+      const at = placeOf(d, i);
+      if (span && !(at >= (span.p0 ?? -Infinity) && at < (span.p1 ?? Infinity))) continue;
+      const dx = (d.t[i]! - m.t0) / spanT * m.pw - x, dy = (1 - (at - m.p0) / spanP) * m.ph - y;
       if (dy > reach || dy < -reach) continue;
       const r = dotRadius(d.usd[i]!), dist = dx * dx + dy * dy;
       if (dist > (r + slack) * (r + slack)) continue;
