@@ -6,7 +6,7 @@ import type { InfoLine } from '../src/app/infobox.ts';
 import { DAY_MS, DOT_GROUP, blockUsd, closedAt, countedUsd, placeOf, type Life, type PositionsDots } from '../src/app/positions/format.ts';
 import { addWords, clipPath, lifePath, lifeRun, seenOf, runAt, traceOf, RUN_MS, RUN_WAIT_MS } from '../src/app/positions/life-path.ts';
 import { besideRing, covered } from '../src/app/infobox.ts';
-import { isStale, lastedText, lifeLines, orderLines } from '../src/app/positions/life-words.ts';
+import { LIFE_STALE_MS, isStale, lastedText, lifeLines, orderLines } from '../src/app/positions/life-words.ts';
 import { lifeWorth, lifeOf, livedDay, longerThan, parseLives, parseSince } from '../src/app/positions/lives.ts';
 import { LIVES_DAYS, LivesReads, LivesSource, livesPreview, livesUrls } from '../src/app/positions/lives-source.ts';
 import { LiveOrders, carriedOn, liveDots, liveLife, nearestWorth, parseLiveOrders, seenLast, seenTwice, type LiveOrder, type LivePosition } from '../src/app/positions/live-orders.ts';
@@ -936,4 +936,13 @@ test('a trade\'s bubble: what it did until a check finds its position, then that
     days.length = 0; source.version++;
     assert.match(say(open)[0]!, /· open then$/, 'no check has it: known to the moment it was followed to');
   } finally { Date.now = real; }
+});
+
+test('a position known from the checks alone stays open through a check cycle and one missed, and past that is said of its last check', () => {
+  // A check's positions are some 35 minutes old when made and reach the page 5 to 15 minutes later, half an hour apart: 40 to 75 minutes old in a cycle.
+  const asOf = DAY + 20 * HOUR, life: Life = { t: DAY + 6 * HOUR, first: 90_500, entry: 90_500, side: 1, coins0: 1, coins: 1, most: 1, steps: [], end: null, exact: false, asOf };
+  for (const late of [40, 59, 61, 75, 105]) assert.equal(isStale(life, asOf + late * MIN), false, `${late} min after its check`);
+  assert.equal(isStale(life, asOf + LIFE_STALE_MS + MIN), true, 'past the limit it is said of its last check');
+  assert.equal(isStale({ ...life, stopped: true }, asOf + MIN), true, 'one no longer followed is so at once');
+  assert.equal(isStale({ ...life, exact: true }, asOf + 11 * MIN), true, 'what the trades tell is read again within minutes');
 });
