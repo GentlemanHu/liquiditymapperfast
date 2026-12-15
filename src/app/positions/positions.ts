@@ -652,7 +652,7 @@ export class Positions {
       // picture a frame, and the lines quiet under it).
       const p = this.#palette;
       if (!this.#pick) this.layer.spot(ctx, { view, pw, ph, palette: p, dpr, sets: this.drawnSets(), pick: { key: `traces|${held.key}`, items: held.members, span: this.#traces!, back: 0, veil: TRACE_VEIL } });
-      const full = paintTraces(ctx, area, { view, pw, ph, palette: p, now: area.at, mark: area.sum.mark, added: area.traces.length <= 3 ? t('added') : '', open: openWords(area.sum, inCoins()), bubbles: this.env.bubbles?.() });
+      const full = paintTraces(ctx, area, { view, pw, ph, palette: p, now: area.at, mark: area.sum.mark, added: area.traces.length <= 3 ? t('added') : '', open: openWords(area.sum, inCoins()), bubbles: this.env.bubbles?.(), box: this.#traces });
       this.#traceDrawn = { area, full };
     }
     if (!this.#pick && !this.#averages) return;

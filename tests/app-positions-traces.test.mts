@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOT_GROUP, type Life, type PositionsDots } from '../src/app/positions/format.ts';
 import { ALPHA_STEPS, FULL_UP_TO, LARGEST_MOST, THIN_CLEAR, alphaOf, areaOf, fullOf, levelsOf, membersIn, noLineOf, thinFade, traceOf, tracesSum, type Member, type Trace, type TraceEnv } from '../src/app/positions/traces.ts';
-import { traceAt, type FullGeom } from '../src/app/positions/traces-paint.ts';
+import { besideNow, traceAt, type FullGeom } from '../src/app/positions/traces-paint.ts';
 import type { Palette } from '../src/app/theme.ts';
 import { LIFE_STALE_MS } from '../src/app/positions/life-words.ts';
 import { howWords } from '../src/app/positions/traces-words.ts';
@@ -263,4 +263,15 @@ test('the pointer finds no line where it lies off the plot, nor the part of one 
   assert.equal(at(right, 599, 85), undefined, 'the leg past the right edge');
   assert.equal(at(right, 599, 51), over, 'its part in the plot, up to the edge');
   assert.equal(at(left, 1, 50), undefined, 'past the left edge');
+});
+
+test('the words by the price now keep off the box: over it, under it, or clear of the box altogether', () => {
+  const at = (y: number, box: [number, number, number, number] | null): number[] => [...besideNow(500, y, 200, 20, 600, 400, box && { x0: box[0], x1: box[1], y0: box[2], y1: box[3] })];
+  assert.deepEqual([at(200, null), at(20, null)], [[288, 166], [288, 34]], 'left of the ring and over it, at the top under it');
+  assert.deepEqual([at(200, [100, 288, 150, 190]), at(200, [488, 600, 150, 190])], [[288, 166], [288, 166]], 'a box beside them');
+  assert.deepEqual(at(200, [300, 340, 150, 205]), [288, 214], 'a box over the price: under it');
+  assert.deepEqual(at(200, [300, 340, 150, 250]), [288, 124], 'a box on both sides of it: over the box');
+  assert.deepEqual(at(200, [300, 340, 10, 250]), [288, 256], 'no room over the box: under it');
+  assert.deepEqual(at(200, [300, 340, 10, 390]), [288, 166], 'no room clear of it');
+  assert.deepEqual(at(380, [300, 340, 340, 375]), [288, 314], 'under the price is off the plot');
 });

@@ -10,7 +10,7 @@ import type { Bounds } from '../view.ts';
 import { placeOf } from './format.ts';
 import { lifeRun, paintLifeRun, type Ringed, type Round } from './life-path.ts';
 import { dotRadius } from './model.ts';
-import type { AreaTraces, Trace } from './traces.ts';
+import type { AreaTraces, Trace, TraceBox } from './traces.ts';
 
 type Pt = readonly [number, number];
 /** A line under the pointer: its circle as it stands now, and the line. */
@@ -20,7 +20,7 @@ export interface FullGeom extends TraceGeom { px: Pt[]; end: Pt | null }
 /** A piece of the words by the ring, and its tone. */
 export interface Seg { text: string; tone: 'text' | 'buy' | 'sell' }
 
-export interface TracesDraw { view: Bounds; pw: number; ph: number; palette: Palette; now: number; mark: number | null; added: string; open: readonly Seg[] | null; bubbles?: readonly Round[] }
+export interface TracesDraw { view: Bounds; pw: number; ph: number; palette: Palette; now: number; mark: number | null; added: string; open: readonly Seg[] | null; bubbles?: readonly Round[]; /** The box dragged: the words by the ring keep off it. */ box?: TraceBox | null }
 
 const FONT = '600 11px ui-sans-serif, system-ui, sans-serif';
 
@@ -73,12 +73,23 @@ export function paintTraces(ctx: CanvasRenderingContext2D, area: AreaTraces, o: 
     paintLifeRun(ctx, ring, run, 1, pw, ph, p, o.added, o.bubbles);
     geoms.push({ tr, ring, px: run.px, end: end && tr.path.end !== 'open' && onPlot(end[0], end[1], pw, ph) ? end : null });
   }
-  if (o.open && o.mark !== null && area.traces.some(tr => !tr.life.end && !tr.stale && tr.m.dots.t[tr.m.i]! <= v.t1)) paintOpen(ctx, o.open, xOf(o.now), yOf(o.mark), pw, ph, p);
+  if (o.open && o.mark !== null && area.traces.some(tr => !tr.life.end && !tr.stale && tr.m.dots.t[tr.m.i]! <= v.t1)) paintOpen(ctx, o.open, xOf(o.now), yOf(o.mark), pw, ph, p, o.box ? { x0: xOf(o.box.t0), x1: xOf(o.box.t1), y0: yOf(o.box.p1), y1: yOf(o.box.p0) } : null);
   return geoms;
 }
 
-/** One ring at the price now for every line still open, and by it how many of each side and their size: left of it, over it where there is room. */
-function paintOpen(ctx: CanvasRenderingContext2D, words: readonly Seg[], x0: number, y0: number, pw: number, ph: number, p: Palette): void {
+interface Area { x0: number; x1: number; y0: number; y1: number }
+/**
+ * Where the words by the ring at (`x`, `y`) go, `w` by `h`: left of it and over it where there is room, else under it. One of the two that would lie on the box gives way to the
+ * other, then to the room over the box and under it; where none is clear, as with no box.
+ */
+export function besideNow(x: number, y: number, w: number, h: number, pw: number, ph: number, box: Area | null): Pt {
+  const bx = Math.max(2, x - 12 - w), fits = (by: number): boolean => by >= 2 && by <= ph - h - 2, over = y - 14 - h, usual = over >= 2 ? over : Math.min(ph - h - 2, y + 14);
+  if (!box || bx >= box.x1 || bx + w <= box.x0) return [bx, usual];
+  return [bx, [usual, y + 14, box.y0 - 6 - h, box.y1 + 6].find(by => fits(by) && (by >= box.y1 || by + h <= box.y0)) ?? usual];
+}
+
+/** One ring at the price now for every line still open, and by it how many of each side and their size (`besideNow`). */
+function paintOpen(ctx: CanvasRenderingContext2D, words: readonly Seg[], x0: number, y0: number, pw: number, ph: number, p: Palette, box: Area | null): void {
   if (x0 < 0) return;
   const x = Math.min(x0, pw - 8), y = Math.min(ph - 8, Math.max(8, y0));
   ctx.save();
@@ -88,7 +99,7 @@ function paintOpen(ctx: CanvasRenderingContext2D, words: readonly Seg[], x0: num
   ctx.globalAlpha = 1; ctx.strokeStyle = p.text; ctx.lineWidth = 2; ctx.stroke();
   ctx.font = FONT; ctx.textBaseline = 'middle';
   const widths = words.map(s => ctx.measureText(s.text).width), w = widths.reduce((a, b) => a + b, 0) + 12, h = 18;
-  const bx = Math.max(2, x - 12 - w), by = y - 14 - h >= 2 ? y - 14 - h : Math.min(ph - h - 2, y + 14);
+  const [bx, by] = besideNow(x, y, w, h, pw, ph, box);
   ctx.globalAlpha = 0.9; ctx.fillStyle = p.bg; ctx.fillRect(bx, by, w, h);
   ctx.globalAlpha = 0.55; ctx.strokeStyle = p.text; ctx.lineWidth = 1; ctx.strokeRect(Math.round(bx) + 0.5, Math.round(by) + 0.5, Math.round(w) - 1, h - 1);
   ctx.globalAlpha = 1; ctx.textAlign = 'left';
