@@ -128,8 +128,8 @@ export class PositionsRange implements RangeLead {
     // What the figures are of: the days inside (one that comes elsewhere changes nothing), and their prices once all are known.
     const pane = sel.pane === 'positions', days = pane ? p.days().filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0) : [];
     const key = `${touched.map(d => `${d.dayStart}:${d.n}:${d.anchor.asOf}:${d.anchor.createdAt}:${d.anchor.fetchedAt}`).join()}|${days.map(d => `${d.dayStart}:${d.provisional ? `${d.bars[0]?.anchor.asOf}:${d.bars[0]?.anchor.createdAt}` : ''}`).join()}|${group}|${p.prefs.value.minUsd}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.every(c => c !== null) ? closes.join() : ''}`;
-    // A box counts the circles by where they stand, which a day's lives move: a day's counted dots are made again when its lives change (lives.ts).
-    const sumKey = sel.p0 !== null && sel.p1 !== null ? `${key}|${touched.map(d => this.#idOf(d)).join()}` : key;
+    // A box counts the circles by where they stand, and the largest are lit there: a day's lives move them, and its counted dots are made again when they change (lives.ts).
+    const sumKey = `${key}|${touched.map(d => this.#idOf(d)).join()}`;
     if (sumKey !== this.#sumKey) {
       this.#sumKey = sumKey;
       this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, minUsd: p.prefs.value.minUsd, closeOf: at => this.prices.at(at) }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
@@ -144,7 +144,7 @@ export class PositionsRange implements RangeLead {
     this.positions.setAverages(s.entries && !said ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
     // Written again only when it says something else (the figures as drawn, not the moment they were read).
     this.#updateWhoClosed(sel);
-    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.map(x => [x.dots.dayStart, x.i, x.side, x.value, x.price])]]);
+    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.map(x => [x.dots.dayStart, x.i, x.side, x.value, x.price, placeOf(x.dots, x.i)])]]);
     this.#how(how, !said);
     if (drawn === this.#drawn) { this.#begin(); return; }
     this.#drawn = drawn;
