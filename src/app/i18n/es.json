@@ -4675,5 +4675,14 @@
  "ends here": "su línea termina aquí",
  "added": "ampliada",
  "Added [when]": "Ampliada",
- "Reduced [when]": "Reducida"
+ "Reduced [when]": "Reducida",
+ "How they went": "Cómo les fue",
+ "Under water at {price}": "En pérdidas a {price}",
+ "In their favour": "A su favor",
+ "Held, median": "Mantenidas, mediana",
+ "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "A su favor: el precio al cerrar más allá de la entrada media, en su dirección; un movimiento del precio, no una ganancia realizada.",
+ "{n} have no line: first seen before positions were followed.": {"many": "{n} no tienen línea: vistas por primera vez antes de que se siguieran las posiciones.", "one": "{n} no tiene línea: vista por primera vez antes de que se siguieran las posiciones.", "other": "{n} no tienen línea: vistas por primera vez antes de que se siguieran las posiciones."},
+ "{n} closed between two checks hours apart: no price, no time held.": {"many": "{n} se cerraron entre dos comprobaciones separadas por horas: sin precio ni tiempo mantenido.", "one": "{n} se cerró entre dos comprobaciones separadas por horas: sin precio ni tiempo mantenido.", "other": "{n} se cerraron entre dos comprobaciones separadas por horas: sin precio ni tiempo mantenido."},
+ "{n} are no longer followed: their lines end where they were last seen.": {"many": "{n} ya no se siguen: sus líneas terminan donde se vieron por última vez.", "one": "{n} ya no se sigue: su línea termina donde se vio por última vez.", "other": "{n} ya no se siguen: sus líneas terminan donde se vieron por última vez."},
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "Un recuadro sobre el gráfico dibuja la línea de cada posición vista por primera vez en él: una cruz donde se cerró y un anillo en el precio actual para las que siguen abiertas. Señala una línea para ver solo esa posición."
 }

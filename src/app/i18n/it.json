@@ -4675,5 +4675,14 @@
  "ends here": "finisce qui",
  "added": "aggiunta",
  "Added [when]": "Aggiunto",
- "Reduced [when]": "Ridotto"
+ "Reduced [when]": "Ridotto",
+ "How they went": "Come sono andate",
+ "Under water at {price}": "In perdita a {price}",
+ "In their favour": "A loro favore",
+ "Held, median": "Tenute, mediana",
+ "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "A loro favore: il prezzo alla chiusura oltre l'ingresso medio, nella loro direzione; un movimento del prezzo, non un profitto realizzato.",
+ "{n} have no line: first seen before positions were followed.": {"many": "{n} non hanno una linea: viste per la prima volta prima che le posizioni fossero seguite.", "one": "{n} non ha una linea: vista per la prima volta prima che le posizioni fossero seguite.", "other": "{n} non hanno una linea: viste per la prima volta prima che le posizioni fossero seguite."},
+ "{n} closed between two checks hours apart: no price, no time held.": {"many": "{n} chiuse tra due controlli a ore di distanza: nessun prezzo, nessuna durata.", "one": "{n} chiusa tra due controlli a ore di distanza: nessun prezzo, nessuna durata.", "other": "{n} chiuse tra due controlli a ore di distanza: nessun prezzo, nessuna durata."},
+ "{n} are no longer followed: their lines end where they were last seen.": {"many": "{n} non sono più seguite: le loro linee finiscono dove sono state viste l'ultima volta.", "one": "{n} non è più seguita: la sua linea finisce dove è stata vista l'ultima volta.", "other": "{n} non sono più seguite: le loro linee finiscono dove sono state viste l'ultima volta."},
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "Un riquadro sul grafico disegna la linea di ogni posizione vista per la prima volta al suo interno: una croce dove è stata chiusa e un anello al prezzo attuale per quelle ancora aperte. Punta una linea per vedere solo quella posizione."
 }

@@ -4391,5 +4391,14 @@
  "ends here": "여기서 끝남",
  "added": "추가",
  "Added [when]": "추가",
- "Reduced [when]": "축소"
+ "Reduced [when]": "축소",
+ "How they went": "이후 경과",
+ "Under water at {price}": "{price}에서 손실 중",
+ "In their favour": "유리하게 종료",
+ "Held, median": "보유 기간, 중앙값",
+ "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "유리하게 종료: 종료 시 가격이 평균 진입 가격보다 포지션 방향으로 움직인 경우. 가격 움직임이며 실현 이익이 아닙니다.",
+ "{n} have no line: first seen before positions were followed.": {"other": "{n}건은 선이 없음: 포지션 추적 시작 전에 포착됨."},
+ "{n} closed between two checks hours apart: no price, no time held.": {"other": "{n}건은 몇 시간 간격의 두 확인 사이에 종료: 가격도 보유 기간도 알 수 없음."},
+ "{n} are no longer followed: their lines end where they were last seen.": {"other": "{n}건은 더 이상 추적되지 않음: 선은 마지막으로 확인된 곳에서 끝납니다."},
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "차트 위에 상자를 그리면 그 안에서 처음 포착된 모든 포지션의 선을 그립니다. 종료된 곳에는 X 표시, 아직 열려 있는 포지션은 현재 가격에 고리 하나. 선을 가리키면 그 포지션만 보입니다."
 }

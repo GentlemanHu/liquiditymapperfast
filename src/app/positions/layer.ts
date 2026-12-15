@@ -68,9 +68,10 @@ export interface LitSpan { from: number; to: number; side?: 1 | -1; lo?: number;
 /**
  * What the Range panel lights on the map (range-card.ts): the dots of `items`, the largest first, or else those `only` names (of every group: the panel compares them all), over a veil that
  * quiets all else the map draws (`spot`). `key` names the set (the lit picture is drawn once for each), `back` how far the light has gone back
- * to rest (0: full, 1: the map as it is without). `one`: the only one, ringed, or pointed to from the plot's edge where its price is out of view.
+ * to rest (0: full, 1: the map as it is without). `one`: the only one, ringed, or pointed to from the plot's edge where its price is out of view. `veil`: how
+ * heavy the veil is inside the selection and outside it (an area's lines, traces-paint.ts, keep the candles under a lighter one).
  */
-export interface LitPick { key: string; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[]; span: { t0: number; t1: number; p0: number | null; p1: number | null }; back: number; one?: { t: number; price: number; r: number; side: 1 | -1 } }
+export interface LitPick { key: string; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[]; span: { t0: number; t1: number; p0: number | null; p1: number | null }; back: number; one?: { t: number; price: number; r: number; side: 1 | -1 }; veil?: readonly [number, number] }
 
 interface Picture {
   canvas: HTMLCanvasElement; key: string; serial: number;
@@ -260,8 +261,9 @@ export class PositionsLayer {
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     ctx.fillStyle = p.bg;
-    ctx.globalAlpha = SPOT_INSIDE * on; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    ctx.globalAlpha = SPOT_OUTSIDE * on; ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');
+    const [inside, outside] = pick.veil ?? [SPOT_INSIDE, SPOT_OUTSIDE];
+    ctx.globalAlpha = inside * on; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.globalAlpha = outside * on; ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');
     ctx.globalAlpha = on;
     const lit = this.#pickFor(o, pic, pick), k = pic.ratio;
     if (lit.at) ctx.drawImage(lit.canvas, Math.round((xOf(pic.t0) - MARGIN) * dpr) / dpr + lit.at.x / k, Math.round((yOf(pic.p1) - MARGIN) * dpr) / dpr + lit.at.y / k, lit.at.w / k, lit.at.h / k);

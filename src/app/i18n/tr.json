@@ -4593,5 +4593,14 @@
  "ends here": "burada biter",
  "added": "eklendi",
  "Added [when]": "Eklendi",
- "Reduced [when]": "Azaltıldı"
+ "Reduced [when]": "Azaltıldı",
+ "How they went": "Nasıl sonuçlandılar",
+ "Under water at {price}": "{price} fiyatında zararda",
+ "In their favour": "Lehlerine",
+ "Held, median": "Tutulma süresi, medyan",
+ "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "Lehlerine: kapanıştaki fiyat ortalama girişin ötesinde, pozisyon yönünde; bu fiyat hareketidir, gerçekleşmiş kâr değil.",
+ "{n} have no line: first seen before positions were followed.": {"one": "{n} pozisyonun çizgisi yok: pozisyonlar izlenmeye başlamadan önce görüldü.", "other": "{n} pozisyonun çizgisi yok: pozisyonlar izlenmeye başlamadan önce görüldü."},
+ "{n} closed between two checks hours apart: no price, no time held.": {"one": "{n} tanesi saatler arayla yapılan iki kontrol arasında kapandı: fiyat yok, süre yok.", "other": "{n} tanesi saatler arayla yapılan iki kontrol arasında kapandı: fiyat yok, süre yok."},
+ "{n} are no longer followed: their lines end where they were last seen.": {"one": "{n} tanesi artık izlenmiyor: çizgisi en son görüldüğü yerde biter.", "other": "{n} tanesi artık izlenmiyor: çizgileri en son görüldükleri yerde biter."},
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "Grafikte çizilen bir kutu, içinde ilk görülen her pozisyonun çizgisini çizer: kapandığı yerde bir çarpı, hâlâ açık olanlar için şimdiki fiyatta tek bir halka. Yalnızca o pozisyonu görmek için bir çizginin üzerine gelin."
 }

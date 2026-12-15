@@ -4391,5 +4391,14 @@
  "ends here": "到此为止",
  "added": "加仓",
  "Added [when]": "加仓",
- "Reduced [when]": "减仓"
+ "Reduced [when]": "减仓",
+ "How they went": "后续走向",
+ "Under water at {price}": "在 {price} 处于亏损",
+ "In their favour": "对其有利",
+ "Held, median": "持仓时长，中位数",
+ "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "对其有利：平仓时价格相对平均开仓价向其方向移动；这是价格变动，不是已实现利润。",
+ "{n} have no line: first seen before positions were followed.": {"other": "{n} 个没有线：在开始跟踪持仓之前就已发现。"},
+ "{n} closed between two checks hours apart: no price, no time held.": {"other": "{n} 个在相隔数小时的两次检查之间平仓：没有价格，也没有持仓时长。"},
+ "{n} are no longer followed: their lines end where they were last seen.": {"other": "{n} 个已不再跟踪：其线止于最后一次看到的位置。"},
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "在图表上框选一个区域，会画出其中首次发现的每个持仓的线：平仓处一个叉，仍未平仓的在当前价格处共用一个圆环。指向一条线可单独查看该持仓。"
 }

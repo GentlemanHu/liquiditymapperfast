@@ -4675,5 +4675,14 @@
  "ends here": "sa ligne s'arrête ici",
  "added": "renforcée",
  "Added [when]": "Renforcée",
- "Reduced [when]": "Réduite"
+ "Reduced [when]": "Réduite",
+ "How they went": "Comment elles ont tourné",
+ "Under water at {price}": "En perte à {price}",
+ "In their favour": "En leur faveur",
+ "Held, median": "Durée de détention, médiane",
+ "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "En leur faveur : le prix à la fermeture au-delà de l'entrée moyenne, dans leur sens ; un mouvement du prix, pas un gain réalisé.",
+ "{n} have no line: first seen before positions were followed.": {"many": "{n} n'ont pas de ligne : vues pour la première fois avant que les positions soient suivies.", "one": "{n} n'a pas de ligne : vue pour la première fois avant que les positions soient suivies.", "other": "{n} n'ont pas de ligne : vues pour la première fois avant que les positions soient suivies."},
+ "{n} closed between two checks hours apart: no price, no time held.": {"many": "{n} fermées entre deux relevés distants de plusieurs heures : ni prix, ni durée.", "one": "{n} fermée entre deux relevés distants de plusieurs heures : ni prix, ni durée.", "other": "{n} fermées entre deux relevés distants de plusieurs heures : ni prix, ni durée."},
+ "{n} are no longer followed: their lines end where they were last seen.": {"many": "{n} ne sont plus suivies : leurs lignes s'arrêtent là où elles ont été vues pour la dernière fois.", "one": "{n} n'est plus suivie : sa ligne s'arrête là où elle a été vue pour la dernière fois.", "other": "{n} ne sont plus suivies : leurs lignes s'arrêtent là où elles ont été vues pour la dernière fois."},
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "Un cadre sur le graphique trace la ligne de chaque position vue pour la première fois dedans : une croix là où elle a été fermée, et un anneau au prix actuel pour celles encore ouvertes. Pointez une ligne pour ne voir que cette position."
 }

@@ -4391,5 +4391,14 @@
  "ends here": "ここで終わる",
  "added": "追加",
  "Added [when]": "追加",
- "Reduced [when]": "一部決済"
+ "Reduced [when]": "一部決済",
+ "How they went": "その後の推移",
+ "Under water at {price}": "{price}で含み損",
+ "In their favour": "有利に決済",
+ "Held, median": "保有期間（中央値）",
+ "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "有利に決済：決済時の価格が平均エントリー価格よりポジションの方向に動いていたもの。価格の動きであり、実現利益ではありません。",
+ "{n} have no line: first seen before positions were followed.": {"other": "{n} 件は線なし：ポジションの追跡開始前に検出されたため。"},
+ "{n} closed between two checks hours apart: no price, no time held.": {"other": "{n} 件は数時間離れた2回の確認の間に決済：価格も保有期間も不明。"},
+ "{n} are no longer followed: their lines end where they were last seen.": {"other": "{n} 件は追跡終了：線は最後に確認された地点で終わります。"},
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "チャート上で範囲を囲むと、そこで最初に検出された各ポジションの線を描きます。決済した所に×印、未決済のものは現在価格に一つのリング。線を指すとそのポジションだけを表示します。"
 }

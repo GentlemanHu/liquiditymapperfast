@@ -28,6 +28,7 @@ import { onlyWords } from './legend.ts';
 import { GroupPick } from './group-pick.ts';
 import { unreadWords } from './group-words.ts';
 import { bandOf, dotRadius, dotShown, halfOf } from './model.ts';
+import { howWords, type HowWords } from './traces-words.ts';
 import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, valueOf, verdict, whoClosedWords, type HeldSum, type Picked, type PositionsSum } from './range.ts';
 
 /** How long the largest stay lit once all are, and how long the map takes to return (in `BACK_STEPS` drawings). */
@@ -97,14 +98,15 @@ export class PositionsRange implements RangeLead {
     this.gone();
     if (!this.positions.drawn || (sel.pane === 'positions' && this.positions.prefs.value.view === 'flow')) return;
     this.#update(sel);
-    if (reduced()) return;
+    // A box whose circles draw their lines says them at once: nothing moves over them (Karl's design of 2026-12-15).
+    if (reduced() || this.positions.traces()?.traces.length) return;
     this.#due = performance.now();
     this.#begin();
     if (this.#due) window.setTimeout(() => this.#begin(), WAIT_MS);
   }
   /** `away`: the panel closed too, so what it held of the days goes (they can be let go as the map moves). */
   gone(away = false): void {
-    this.#due = 0; this.#rest(); this.positions.setAverages(null);
+    this.#due = 0; this.#rest(); this.positions.setAverages(null); this.positions.setTraces(null);
     this.#pressed = -Infinity; this.root.style.minHeight = '';
     if (!away) return;
     this.#sum = null; this.#sumKey = this.#drawn = this.#wcDrawn = this.#wcSelKey = ''; this.#wcHadResult = false; this.#pieces = []; this.#railOf = []; this.#more = null;
@@ -124,16 +126,19 @@ export class PositionsRange implements RangeLead {
       this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, minUsd: p.prefs.value.minUsd, closeOf: at => this.prices.at(at) }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
     }
     const s = this.#sum!, missing = this.#missing(s), said = this.#empty(s, missing);
+    // A box on the map: its circles draw their lines (traces.ts), and the panel says how they went.
+    p.setTraces(!pane && !sel.draft && sel.p0 !== null && sel.p1 !== null ? { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 } : null);
+    const area = p.traces(), how = area ? howWords(area.sum) : null;
     // The averages across the selection, a box on the map or a stretch of the pane, with the figures that say them.
     this.positions.setAverages(s.entries && !said ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
     // Written again only when it says something else (the figures as drawn, not the moment they were read).
     this.#updateWhoClosed(sel);
-    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length]]);
+    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.length], how]);
     if (drawn === this.#drawn) { this.#begin(); return; }
     this.#drawn = drawn;
     // Figures that change as it plays end it: it never plays twice.
     this.#rest();
-    this.#build(s, pane, said, missing);
+    this.#build(s, pane, said, missing, how);
     this.#begin();
   }
 
@@ -228,14 +233,23 @@ export class PositionsRange implements RangeLead {
   /** The days of the selection whose files do not tell the group chosen, one of the eight, apart. */
   #unread(s: PositionsSum): number[] { return this.positions.unreadDays(s.group, s.span.t0, s.span.t1); }
 
-  #build(s: PositionsSum, pane: boolean, empty: string | null, missing: number): void {
+  #build(s: PositionsSum, pane: boolean, empty: string | null, missing: number, how: HowWords | null): void {
     this.#pieces = []; this.#railOf = []; this.#more = null;
     const unread = unreadWords(this.#unread(s)), untold = unread && unread !== empty ? [el('p', { class: 'pr-when', textContent: unread })] : [];
-    if (empty) { this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...untold, ...(pane && s.held ? this.#held(s.held, s) : [])); return; }
+    if (empty) { this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...untold, ...(pane && s.held ? this.#held(s.held, s) : []), ...this.#how(how)); return; }
     const v = verdict(s), held = pane && s.held ? this.#held(s.held, s) : [];
     this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: [spanWords(s), onlyWords(this.positions.prefs.value.minUsd)].filter(Boolean).join(' · ') }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), ...untold, el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),
       this.#split(t('Positions'), s.long.n, s.short.n, countOf, true, undefined), this.#split(t('Position value'), s.long.value, s.short.value, x => valueOf(x, s.unit), true, undefined),
-      ...held, ...this.#largest(s), ...this.#groups(s), ...this.#entries(s));
+      ...this.#how(how), ...held, ...this.#largest(s), ...this.#groups(s), ...this.#entries(s));
+  }
+
+  /** How the box's positions went (their lines on the map): a row a figure, the longs' and the shorts' side by side, then the notes. */
+  #how(how: HowWords | null): HTMLElement[] {
+    if (!how) return [];
+    const side = (text: string | null, long: boolean): HTMLElement => el('span', { class: text === null ? 'pr-how-side none' : `pr-how-side ${long ? 'buy' : 'sell'}`, textContent: text === null ? '–' : `${long ? '▲' : '▼'} ${text}` });
+    return [el('h4', { textContent: t('How they went') }),
+      ...how.lines.map(l => el('div', { class: 'pr-how' }, el('span', { class: 'pr-how-label', textContent: l.label }), side(l.long, true), side(l.short, false))),
+      ...how.notes.map(n => el('p', { class: 'pr-when', textContent: n }))];
   }
 
   /** A bar of the two sides, longs left, with a tick where half would be; each end its figure. `code`: a group's, whose dots a half lights. */

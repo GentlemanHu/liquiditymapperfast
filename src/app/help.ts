@@ -239,7 +239,8 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
       { id: 'flow', title: t('Market orders'), text: [
         t('Switch the pane to Market orders to see what each trader group bought less what it sold at market, minute by minute: +PnL, −PnL, Everyone and the takers in no group, each in a lane of its own on one scale. Its own “?” explains it.'),
       ] },
-      { id: 'range', title: t('To sum up a stretch'), text: [t('Press Select and drag over the chart or the pane. A panel compares the longs and shorts there and lights the largest positions.')] },
+      { id: 'range', title: t('To sum up a stretch'), text: [t('Press Select and drag over the chart or the pane. A panel compares the longs and shorts there and lights the largest positions.'),
+        t('A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.')] },
     ],
   },
   // Market orders, the Positions pane's second view (live-lanes.ts): its lanes, bars, live figures and card.

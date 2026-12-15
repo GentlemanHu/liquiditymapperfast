@@ -4599,5 +4599,14 @@
  "ends here": "Linie endet hier",
  "added": "aufgestockt",
  "Added [when]": "Aufgestockt",
- "Reduced [when]": "Reduziert"
+ "Reduced [when]": "Reduziert",
+ "How they went": "Wie sie verliefen",
+ "Under water at {price}": "Im Minus bei {price}",
+ "In their favour": "Zu ihren Gunsten",
+ "Held, median": "Gehalten, Median",
+ "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "Zu ihren Gunsten: der Preis beim Schließen jenseits des durchschnittlichen Einstiegs, in ihre Richtung; eine Preisbewegung, kein realisierter Gewinn.",
+ "{n} have no line: first seen before positions were followed.": {"one": "{n} hat keine Linie: erstmals gesehen, bevor Positionen verfolgt wurden.", "other": "{n} haben keine Linie: erstmals gesehen, bevor Positionen verfolgt wurden."},
+ "{n} closed between two checks hours apart: no price, no time held.": {"one": "{n} wurde zwischen zwei Prüfungen im Abstand von Stunden geschlossen: kein Preis, keine Haltedauer.", "other": "{n} wurden zwischen zwei Prüfungen im Abstand von Stunden geschlossen: kein Preis, keine Haltedauer."},
+ "{n} are no longer followed: their lines end where they were last seen.": {"one": "{n} wird nicht mehr verfolgt: die Linie endet, wo sie zuletzt gesehen wurde.", "other": "{n} werden nicht mehr verfolgt: ihre Linien enden, wo sie zuletzt gesehen wurden."},
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "Ein Rahmen über dem Chart zeichnet die Linie jeder Position, die darin zuerst gesehen wurde: ein Kreuz, wo sie geschlossen wurde, und ein Ring beim aktuellen Preis für die noch offenen. Zeige auf eine Linie, um nur diese Position zu sehen."
 }

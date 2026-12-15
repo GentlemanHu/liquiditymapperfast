@@ -4675,5 +4675,14 @@
  "ends here": "termina aqui",
  "added": "adicionou",
  "Added [when]": "Adicionado",
- "Reduced [when]": "Reduzido"
+ "Reduced [when]": "Reduzido",
+ "How they went": "Como correram",
+ "Under water at {price}": "No prejuízo a {price}",
+ "In their favour": "A seu favor",
+ "Held, median": "Mantidas, mediana",
+ "In their favour: the price at the close past the average entry, its way; a move of the price, not a realised profit.": "A seu favor: o preço no fecho além da entrada média, no seu sentido; um movimento do preço, não um lucro realizado.",
+ "{n} have no line: first seen before positions were followed.": {"many": "{n} não têm linha: vistas pela primeira vez antes de as posições serem seguidas.", "one": "{n} não tem linha: vista pela primeira vez antes de as posições serem seguidas.", "other": "{n} não têm linha: vistas pela primeira vez antes de as posições serem seguidas."},
+ "{n} closed between two checks hours apart: no price, no time held.": {"many": "{n} fechadas entre duas verificações com horas de intervalo: sem preço, sem tempo mantido.", "one": "{n} fechada entre duas verificações com horas de intervalo: sem preço, sem tempo mantido.", "other": "{n} fechadas entre duas verificações com horas de intervalo: sem preço, sem tempo mantido."},
+ "{n} are no longer followed: their lines end where they were last seen.": {"many": "{n} já não são seguidas: as suas linhas terminam onde foram vistas pela última vez.", "one": "{n} já não é seguida: a sua linha termina onde foi vista pela última vez.", "other": "{n} já não são seguidas: as suas linhas terminam onde foram vistas pela última vez."},
+ "A box over the chart draws the line of every position first seen in it: a cross where each closed, and one ring at the price now for those still open. Point at a line to see that position alone.": "Uma caixa sobre o gráfico desenha a linha de cada posição vista pela primeira vez nela: uma cruz onde fechou e um anel no preço atual para as que continuam abertas. Aponte para uma linha para ver só essa posição."
 }

@@ -576,6 +576,8 @@ async function main(): Promise<void> {
     });
     const again = (): void => range.refreshHeld();
     positions.source.listen(again); positions.prefs.subscribe(again); plus().subscribe(again); groupFlows?.subscribe(again); liveFlows?.subscribe(again);
+    // While a box's circles draw their lines, the panel's figures of how they went follow the positions as they close.
+    positions.lives?.listen(() => { if (positions.tracing) again(); }); positions.live?.listen(() => { if (positions.tracing) again(); });
   }
   // A drag in the Delta pane sums up its own candles (range/delta-lines.ts): what it drew, in its own terms.
   const deltaSummary = new DeltaRangeSummary();
