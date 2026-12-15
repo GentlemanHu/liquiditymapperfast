@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { SHORTCUTS, capOf, capsOf, chooseKey, giveKey, matchShortcut, pressNames, readChosen, scopePatch, showPatch, timeframePatch, togglePatch, workOut, type Chosen, type Feature, type KeyPress } from '../src/app/shortcuts.ts';
+import { SHORTCUTS, capOf, capsOf, chooseKey, giveKey, givePress, matchShortcut, pressNames, readChosen, scopePatch, showPatch, timeframePatch, togglePatch, workOut, type Chosen, type Feature, type KeyPress } from '../src/app/shortcuts.ts';
 import type { AppState } from '../src/app/store.ts';
 import { liqLevelsUrl } from '../src/app/liq-url.ts';
 
@@ -93,6 +93,15 @@ test('a letter of another script is the one a Latin keyboard has in its place; a
   assert.deepEqual(pressNames({ key: 'ж', code: 'Semicolon' }), [';']);
 });
 
+test('a bracket by its place only where the key types none and Shift is not held', () => {
+  assert.equal(kind(press('ü', { code: 'BracketLeft' })), 'column');
+  assert.equal(kind(press('{', { code: 'BracketLeft', shiftKey: true })), null);
+  // A Japanese keyboard has [ where others have ]: with the left column's key gone it must not switch the right one.
+  const japanese = press('[', { code: 'BracketRight' });
+  assert.equal(matchShortcut(japanese, false)?.id, 'left-column');
+  assert.equal(matchShortcut(japanese, false, workOut({ 'left-column': null })), null);
+});
+
 const listWith = (chosen: Chosen) => workOut(chosen);
 const keyOf = (chosen: Chosen, id: string): string | null | undefined => workOut(chosen).find(s => s.id === id)!.key;
 const unique = (chosen: Chosen): void => { const all = workOut(chosen).flatMap(s => [...(s.key != null ? [s.key] : []), ...(s.fixed ?? [])]); assert.equal(new Set(all).size, all.length, JSON.stringify(chosen)); };
@@ -129,13 +138,15 @@ test('the fixed keys are nobody\'s to take: the list, the timeframes, the way ba
   unique({ trades: '?', footprint: '1', vwap: 'home' });
 });
 
+const chosenName = (e: KeyPress): string | null => { const c = chooseKey(e); return c && 'name' in c && c.no === undefined ? c.name : null; };
+
 test('what a press can be as a key: a letter, a digit or a sign alone; the rest says why not', () => {
-  assert.deepEqual(chooseKey(press('b')), { name: 'b' });
-  assert.deepEqual(chooseKey(press('B', { shiftKey: true })), { name: 'b' }, 'Caps Lock or Shift: the same letter');
-  assert.deepEqual(chooseKey(press('8', { code: 'Digit8' })), { name: '8' });
-  assert.deepEqual(chooseKey(press('=', { code: 'Equal' })), { name: '+' });
-  assert.deepEqual(chooseKey(press('ü', { code: 'BracketLeft' })), { name: 'ü' });
-  assert.deepEqual(chooseKey(press('и', { code: 'KeyB' })), { name: 'b' }, 'a Russian keyboard\'s letter by its place, as it is matched');
+  assert.equal(chosenName(press('b')), 'b');
+  assert.equal(chosenName(press('B', { shiftKey: true })), 'b', 'Caps Lock or Shift: the same letter');
+  assert.equal(chosenName(press('8', { code: 'Digit8' })), '8');
+  assert.equal(chosenName(press('=', { code: 'Equal' })), '+');
+  assert.equal(chosenName(press('ü', { code: 'BracketLeft' })), 'ü');
+  assert.equal(chosenName(press('и', { code: 'KeyB' })), 'b', 'a Russian keyboard\'s letter by its place, as it is matched');
   for (const key of ['Enter', ' ', 'ArrowLeft', 'F5', 'PageUp', 'Insert', 'Dead']) assert.deepEqual(chooseKey(press(key, { code: key })), { no: 'unusable' }, key);
   assert.deepEqual(chooseKey(press('b', { ctrlKey: true })), { no: 'modifier' });
   assert.deepEqual(chooseKey(press('@', { code: 'KeyQ', ctrlKey: true, altKey: true })), { no: 'modifier' }, 'AltGr');
@@ -158,6 +169,19 @@ test('a key that was chosen is the one its own press finds, on every layout, who
       unique(chosen);
     }
   }
+});
+
+test('a shortcut that a press found by the key\'s place alone is told it has no key, once that key is something else', () => {
+  const give = (chosen: Chosen, id: string, e: KeyPress): Chosen => { const c = chooseKey(e); assert.ok(c && 'name' in c && c.no === undefined); return givePress(chosen, id, c); };
+  const ue = press('ü', { code: 'BracketLeft' });
+  const german = give({}, 'show-oi', ue);
+  assert.deepEqual(german, { 'show-oi': 'ü', 'left-column': null }, 'its [ needs AltGr there: it would have failed in silence');
+  assert.equal(matchShortcut(ue, false, workOut(german))?.id, 'show-oi');
+  assert.deepEqual(give({}, 'left-column', ue), { 'left-column': 'ü' }, 'given to the column itself');
+  assert.deepEqual(give({}, 'show-oi', press('+', { code: 'BracketRight' })), { 'show-oi': '+' }, 'the German + found Zoom, never the right column');
+  assert.deepEqual(give({}, 'show-oi', press('[', { code: 'BracketLeft' })), { 'show-oi': '[' }, 'a US keyboard: the key itself moves');
+  // A French ^ is a dead key: in the place of [, it is that key.
+  assert.equal(chosenName(press('Dead', { code: 'BracketLeft' })), '[');
 });
 
 test('what is read back from storage: junk gives the page\'s own keys, never an error, a fixed key or one key twice', () => {
@@ -200,7 +224,7 @@ test('a button that names its shortcut names one of the table, and no text of th
     for (const [, id] of text.matchAll(/dataset\.shortcut = '([^']+)'/g)) named.push(id!);
     // The toolbar's buttons that have one, as pairs of a button and an id.
     if (file === 'toolbar.ts') for (const [, id] of text.slice(text.indexOf('for (const [button, id] of [['), text.indexOf('button.dataset.shortcut = id')).matchAll(/\[this\.#\w+, '([^']+)'\]/g)) named.push(id!);
-    assert.doesNotMatch(text, /t\((['`])(?:(?!\1).)*(?:\(keyboard: |[Pp]ress [A-Z] )/, `${file}: the tooltip says the key (data-shortcut), the words do not`);
+    assert.doesNotMatch(text, /t\((['`])(?:(?!\1).)*(?:\(keyboard: |[Pp]ress [A-Z] |, [A-Z] returns )/, `${file}: the tooltip says the key (data-shortcut), the words do not`);
   }
   assert.ok(named.length > 20, `${named.length} buttons`);
   for (const id of named) assert.ok(ids.has(id) || (id === 'liqLevels' && !liqLevelsUrl()), id);

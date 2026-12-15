@@ -1112,7 +1112,7 @@ export class HeatPane {
     sharpens({ resize: () => this.#sizeCanvases(), paint: () => { if (!this.#suspended && !this.root.hidden) this.#render(); } });
     this.#drawEdit.className = 'draw-edit'; this.#drawEdit.setAttribute('data-no-capture', '');
     this.#hoverCanvas.className = 'hover';
-    this.#liveButton.hidden = true;
+    this.#liveButton.hidden = true; this.#liveButton.dataset.shortcut = 'now';
     this.#liveButton.addEventListener('click', () => this.jumpToNow());
     // The first Depth pane on Levels, brought back where it was closed beside a copy (depth-copies.ts), so the history is seen at once.
     this.#liqHistory.addEventListener('click', () => this.store.set({ show: { ...this.store.state.show, depth: true }, depthSource: 'liq', depthFirst: true }));

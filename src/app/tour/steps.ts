@@ -54,7 +54,7 @@ export function stepsFor(arrangement: Arrangement, coarse: boolean): Step[] {
   // screen keeps `look` (pinch) instead.
   const zoom: Step = {
     id: 'zoom', targets: ['map'], side: 'inside', demo: 'rightDrag', title: () => t('Right-drag to zoom'),
-    body: () => t('Hold the right mouse button on the chart and drag: right or left zooms time, up or down zooms price. The wheel zooms both, a left drag looks back, R returns to now.'),
+    body: () => t('Hold the right mouse button on the chart and drag: right or left zooms time, up or down zooms price. The wheel zooms both, a left drag looks back, {key} returns to now.', { key: keyCaps('recenter')[0]! }),
   };
   const coin: Step = {
     id: 'coin', targets: ['coin'], side: 'below', title: () => t('Coin'),

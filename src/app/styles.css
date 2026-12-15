@@ -1659,7 +1659,11 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .keys-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
 /* Room for a key and Home beside each other, whichever key that is and in whatever face a language's caps are. */
 .keys-columns > .keys-list:last-child { grid-template-columns: minmax(84px, min-content) minmax(0, 1fr); }
-@media (max-width: 720px) { .keys-columns { grid-template-columns: minmax(0, 1fr); } }
+/* Where the two do not fit they are one column under the other, with one edge for the names of both. */
+@media (max-width: 720px) {
+  .keys-columns { grid-template-columns: minmax(84px, min-content) minmax(0, 1fr); column-gap: 8px; }
+  .keys-columns > .keys-list { display: contents; }
+}
 /* Short names stand beside their keys in columns: the timeframes in one row, the panes and the rest under each other. */
 .keys-pairs { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 2px 0; }
 .keys-pair { display: flex; align-items: center; gap: 8px; }

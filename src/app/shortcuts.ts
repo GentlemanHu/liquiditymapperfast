@@ -85,7 +85,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   toggle('a', t('Absorption'), 'absorption'),
   toggle('p', t('Volume profile'), 'traded'),
   toggle('o', t('TPO'), 'tpo'),
-  { id: 'fold', group: 'show', label: t('TPO: fold into profiles or lay out in time'), name: t('Laid out in time'), key: 'u', action: { kind: 'fold' } },
+  { id: 'fold', group: 'show', label: t('TPO: fold into profiles or lay out in time'), name: t('TPO layout'), key: 'u', action: { kind: 'fold' } },
   toggle('k', t('Key levels'), 'keyLevels'),
   toggle('v', t('VWAP'), 'vwap'),
   toggle('h', t('Highlights'), 'highlights'),
@@ -132,7 +132,8 @@ const SIGN_PLACES: Readonly<Record<string, KeyName>> = { BracketLeft: '[', Brack
  * The names a press goes by, the one that counts most first. The places of 1 to 7 are those digits whatever they type (& on AZERTY), unless
  * Shift is held: there the place types a sign of its own (? on a Russian keyboard's 7). Then what the key types; a letter of another script is
  * the one a Latin keyboard has in its place, so AZERTY's A stays A and a Russian keyboard's а is F. Last the brackets by their place, for the
- * layouts where typing one needs AltGr, which a shortcut leaves to the browser.
+ * layouts where typing one needs AltGr, which a shortcut leaves to the browser (ü is the [ key of a German keyboard): not with Shift, nor where
+ * the key types a bracket itself (] is where a Japanese keyboard has [).
  */
 export function pressNames(e: Pick<KeyPress, 'key' | 'code' | 'shiftKey'>): KeyName[] {
   const names: KeyName[] = [], digit = /^Digit([1-7])$/.exec(e.code)?.[1], place = /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase() ?? SIGN_PLACES[e.code];
@@ -141,16 +142,17 @@ export function pressNames(e: Pick<KeyPress, 'key' | 'code' | 'shiftKey'>): KeyN
   // (A Turkish İ is an i with a mark of its own once in lower case.)
   const typed = e.key.toLowerCase().replace('\u0307', '');
   names.push(otherScript && place !== undefined ? place : typed === 'f10' && e.shiftKey ? 'shift+f10' : SAME_KEY[typed] ?? typed);
-  if (e.code === 'BracketLeft' || e.code === 'BracketRight') names.push(SIGN_PLACES[e.code]!);
+  if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && !e.shiftKey && typed !== '[' && typed !== ']') names.push(SIGN_PLACES[e.code]!);
   return names;
 }
 
 const has = (s: Shortcut, name: KeyName): boolean => s.key === name || (s.fixed?.includes(name) ?? false);
+const found = (names: readonly KeyName[], list: readonly Shortcut[]): Shortcut | null => { for (const name of names) { const hit = list.find(s => has(s, name)); if (hit) return hit; } return null; };
 /** The shortcut a press means among `list` (the keys in force: keys.ts `shortcuts`), or null. */
 export function matchShortcut(e: KeyPress, dialogOpen: boolean, list: readonly Shortcut[] = SHORTCUTS): Shortcut | null {
   if (ignored(e, dialogOpen)) return null;
-  for (const name of pressNames(e)) { const hit = list.find(s => has(s, name)); if (hit) return !e.repeat || hit.repeat ? hit : null; }
-  return null;
+  const hit = found(pressNames(e), list);
+  return hit && (!e.repeat || hit.repeat) ? hit : null;
 }
 
 // ---- the person's own keys -------------------------------------------------------------------------------------------
@@ -187,6 +189,15 @@ export function giveKey(chosen: Chosen, id: string, key: KeyName | null, table: 
   return next;
 }
 
+/**
+ * The choices with `id` given the key of a press (`chooseKey`). A shortcut the press found until now by the key's place alone, and no longer
+ * will (the [ of the left column on a German keyboard, once its ü is something else), has no key any more: it is said, not left to fail.
+ */
+export function givePress(chosen: Chosen, id: string, choice: { name: KeyName; press: readonly KeyName[] }, table: readonly Shortcut[] = SHORTCUTS): Chosen {
+  const before = found(choice.press, workOut(chosen, table)), next = giveKey(chosen, id, choice.name, table);
+  return before && before.id !== id && before.key != null && before.key !== choice.name ? giveKey(next, before.id, null, table) : next;
+}
+
 /** What was kept, read back: only shortcuts of the table whose key can be changed, only keys a shortcut may have, no key twice. */
 export function readChosen(raw: unknown, table: readonly Shortcut[] = SHORTCUTS): Chosen {
   const out: Record<string, KeyName | null> = {}, taken = fixedKeys(table);
@@ -203,16 +214,15 @@ export function readChosen(raw: unknown, table: readonly Shortcut[] = SHORTCUTS)
 /** The keys that do nothing alone: a press of one waits for the key it is held for. */
 const ALONE = /^(Shift|Control|Alt|AltGraph|Meta|OS|CapsLock|NumLock|ScrollLock|Fn|FnLock|Hyper|Super|Symbol|SymbolLock)$/;
 /**
- * The key a person presses to give it to a shortcut: its name, or why it cannot be one: it is held with a key the browser's own shortcuts
- * use, it is one of the page's fixed keys (`name` says which), or it types nothing (Enter, F5, an arrow). Null while there is nothing to say
- * yet: a modifier alone, a key still held.
+ * The key a person presses to give it to a shortcut: its name (and all the names of the press, for `givePress`), or why it cannot be one: it is
+ * held with a key the browser's own shortcuts use, it is one of the page's fixed keys (`name` says which), or it types nothing (Enter, F5, an
+ * arrow). Null while there is nothing to say yet: a modifier alone, a key still held.
  */
-export function chooseKey(e: KeyPress, table: readonly Shortcut[] = SHORTCUTS): { name: KeyName; no?: 'fixed' } | { no: 'modifier' | 'unusable' } | null {
+export function chooseKey(e: KeyPress, table: readonly Shortcut[] = SHORTCUTS): { name: KeyName; press: readonly KeyName[]; no?: 'fixed' } | { no: 'modifier' | 'unusable' } | null {
   if (e.repeat || ALONE.test(e.key)) return null;
   if (e.ctrlKey || e.metaKey || e.altKey) return { no: 'modifier' };
-  const name = pressNames(e)[0]!;
-  if (fixedKeys(table).has(name)) return { name, no: 'fixed' };
-  return usable(name) ? { name } : { no: 'unusable' };
+  const press = pressNames(e), fixed = fixedKeys(table), name = press.find(n => fixed.has(n) || usable(n));
+  return name === undefined ? { no: 'unusable' } : fixed.has(name) ? { name, press, no: 'fixed' } : { name, press };
 }
 
 /** What a key says on its cap. */

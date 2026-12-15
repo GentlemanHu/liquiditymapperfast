@@ -888,7 +888,8 @@ async function main(): Promise<void> {
     // Another tab restored a backup: this one holds the setup from before in memory, and anything it wrote (its settings, its scripts, the panes'
     // sizes) would undo part of the restore. Nothing but memory is lost by starting again, so it reloads, and opens with the restored setup.
     if (e.key === RESTORED_KEY) { store.stopSaving(); window.location.reload(); return; }
-    if (e.key === KEYS_KEY) keysFromStorage();
+    // (No name: everything was cleared.)
+    if (e.key === KEYS_KEY || e.key === null) keysFromStorage();
     // Another tab made, changed or deleted a theme of one's own: known here too, and drawn again where it is the one on the screen; a deleted one
     // leaves the page for the built-in Light or Dark of its kind, as Delete does in the tab it was deleted in (docs/guides/your-setup.md), and the
     // light-or-dark key forgets it.

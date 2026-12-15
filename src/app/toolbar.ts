@@ -621,7 +621,7 @@ export class Toolbar {
     for (const [button, id] of [[this.#trades, 'trades'], [this.#footprint, 'footprint'], [this.#vwap, 'vwap'], [this.#keyLevels, 'keyLevels'], [this.#liquidations, 'liquidations'],
       [this.#liqLevels, 'liqLevels'], [this.#traded, 'traded'], [this.#absorption, 'absorption'], [this.#tpo, 'tpo'], [this.#highlights, 'highlights'], [this.#scripts, 'show-script'],
       [this.#soundButton, 'sounds'], [this.#glass, 'waves'], [this.#coin, 'coin'], [this.#range, 'range'], [this.#rangeCorner, 'range'], [this.#goto, 'goto'], [this.#recenter, 'recenter'],
-      [this.#shot, 'screenshot'], [this.#keys, 'list']] as const) button.dataset.shortcut = id;
+      [this.#shot, 'screenshot'], [this.#keys, 'list'], [this.#flip, 'shade']] as const) button.dataset.shortcut = id;
     const k = this.#settingsKeys;
     this.#splits = {
       trades: splitButton(this.#trades, k.trades), footprint: splitButton(this.#footprint, k.footprint), vwap: splitButton(this.#vwap, k.vwap),
@@ -629,6 +629,7 @@ export class Toolbar {
       traded: splitButton(this.#traded, k.traded), absorption: splitButton(this.#absorption, k.absorption), tpo: splitButton(this.#tpo, k.tpo),
     };
     for (const [value, label] of SCOPE_OPTIONS) this.#scope.append(el('button', { textContent: label, onclick: () => this.store.set({ scope: value }) }));
+    for (const b of this.#scope.children) (b as HTMLElement).dataset.shortcut = 'scope';
     this.#alertKeys.sound.onclick = () => {
       const sounds = this.#sounds; if (!sounds) return;
       const build = (tools: HTMLElement, body: HTMLElement): void => { tools.append(helpButton('sounds')); buildSoundPanel(this.store, sounds, () => this.#soundPanel?.render(build), tools, body, this.#alerts); };
