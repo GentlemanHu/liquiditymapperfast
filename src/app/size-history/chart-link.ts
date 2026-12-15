@@ -33,6 +33,11 @@ export interface FlowPick {
   ids: readonly string[];
   /** Clicked: it stays, its candle's orders are read whole, and those not drawn at rest are drawn too. */
   held: boolean;
+  /**
+   * A row of the flow column and not a bar (cvd/row-pick.ts): all its orders over the column's window, read by `key`; where that window stands now,
+   * which moves on while the pick stays the same one, and whether what the map shows of it is all of it.
+   */
+  row?: { readonly key: string; start: number; end: number; whole: boolean };
 }
 
 /** The most marks added to those drawn at rest, for a bar pointed at and for one clicked. */
@@ -85,6 +90,8 @@ export interface FlowLit {
   /** The liquidations' layer is off, or its smallest size, its side or the venues leave them all out. Never of orders, which need no layer. */
   hidden: 'off' | 'settings' | null;
   state: 'reading' | 'failed' | 'part' | 'ready';
+  /** Of a row of the flow column: the size from which every one of its own is known (`more`: smaller ones are missing), and whether a shorter stretch would bring some of those. */
+  row?: { floor: number; shorter: boolean };
 }
 
 /** What the pane's header says of the bar read: how much of it the chart shows, or why none of it ('': nothing to say). `keeps`: a click holds it (not a finger's tap). */

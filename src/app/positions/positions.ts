@@ -240,8 +240,11 @@ export class Positions {
   light(at: LitAt | null, held: LitAt | null = null): void { if (this.circles.say(at, held, this.banded) || (this.#narrow !== null) !== this.#narrowed) this.#told(); }
   /** The group the pane lights, while nothing of the Range panel's is lit over it; null too where none of its circles is in view (`#blank`). */
   get #lane(): PositionsGroup | null { const group = this.#named; return group !== null && this.#anyInView(group) ? group : null; }
-  /** The group named in the pane, whether or not it has a circle to light: none while the Range panel lights its own, or a box's lines are drawn. */
-  get #named(): PositionsGroup | null { return this.#pick || this.#lined ? null : this.circles.group; }
+  /** The group named in the pane, whether or not it has a circle to light: none while the Range panel lights its own, a box's lines are drawn, or a flow row has its orders lit. */
+  get #named(): PositionsGroup | null { return this.#pick || this.#lined || this.#hushed ? null : this.circles.group; }
+  #hushed = false;
+  /** A group held in the pane gives way while a row of the flow column has its orders lit on the map: one thing is lit at a time, the newest pointed at. */
+  hush(on: boolean): void { if (on === this.#hushed) return; this.#hushed = on; if (this.circles.group) this.#told(); }
   /** The group named where the view holds none of its circles: the map stays as at rest and the legend says it, never all else dimmed with nothing lit. */
   get #blank(): PositionsGroup | null { const group = this.#named; return group !== null && !this.#anyInView(group) ? group : null; }
   /** The bar of the pane shaded across the map (HeatPane `paneBar`): none while the Range panel's are lit over it, or a box's lines are drawn. */

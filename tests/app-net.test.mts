@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectLive, connectionStatus, getColumns } from '../src/app/net.ts';
+import { connectLive, connectionStatus, getColumns, getPrintsOf } from '../src/app/net.ts';
 import { ServerSource } from '../src/app/server-source.ts';
 import { encodeColumns, encodeLt } from '../src/server/v2/wire.mts';
 import type { LtFrame } from '../src/app/wire.ts';
@@ -28,6 +28,23 @@ test('recorded columns for more instruments than one request serves are fetched 
     assert.equal(frame.stepMs, 60_000);
     assert.deepEqual((await getColumns([], 0, 60_000, 60_000)).instruments, [], 'nothing to fetch');
     assert.equal(requests.length, 3, 'an empty list makes no request');
+  } finally { globalThis.fetch = original; }
+});
+
+test('some of a stretch\'s orders: a server that takes the question says so, one from before answers everyone\'s and the page keeps its own of them', async () => {
+  const original = globalThis.fetch, asked: string[] = []; let says: unknown = { only: true };
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    asked.push(String(input));
+    return { ok: true, status: 200, json: async () => ({ floor: 25_000, ...(says as object), prints: [[5, 'a:BTC', 'buy', 100, 200_000], [6, 'b:BTC', 'sell', 100, 900_000], [7, 'c:BTC', 'sell', 100, 300_000]] }) } as unknown as Response;
+  }) as typeof fetch;
+  try {
+    const knows = await getPrintsOf(1.5, 9.2, 100_000.4, { max: 500_000.2, ids: ['a:BTC', 'b:BTC'] });
+    assert.match(asked[0]!, /\/api\/v2\/prints\?from=1&to=10&min=100000&max=500000&inst=a%3ABTC,b%3ABTC$/);
+    assert.deepEqual([knows.prints.length, knows.floor, knows.final, knows.everyone], [3, 100_000, true, undefined], 'taken at its word');
+    says = {};
+    const older = await getPrintsOf(1, 9, 100_000, { max: 500_000, ids: ['a:BTC', 'b:BTC'] });
+    assert.deepEqual([older.prints.map(p => p.usd), older.floor, older.everyone?.length], [[200_000], 100_000, 3]);
+    await getPrintsOf(1, 9, 100_000, { max: Infinity, ids: ['a:BTC'] }); assert.ok(!asked.at(-1)!.includes('max='));
   } finally { globalThis.fetch = original; }
 });
 

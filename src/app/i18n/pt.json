@@ -4716,5 +4716,30 @@
  "{n} of those still open are known only from the check of {time}: some may have closed since.": {"many": "{n} das ainda abertas só são conhecidas pela verificação das {time}: algumas podem ter fechado desde então.", "one": "{n} das ainda abertas só é conhecida pela verificação das {time}: pode ter fechado desde então.", "other": "{n} das ainda abertas só são conhecidas pela verificação das {time}: algumas podem ter fechado desde então."},
  "The prices at {n} closes are still being read.": {"many": "Os preços de {n} fechos ainda estão a ser lidos.", "one": "O preço de {n} fecho ainda está a ser lido.", "other": "Os preços de {n} fechos ainda estão a ser lidos."},
  "The figures above count only the positions still open when their day was counted.": "Os números acima contam só as posições ainda abertas quando o seu dia foi contado.",
- "No position of {size} or larger from here was still open at the day's end.": "Nenhuma posição de {size} ou mais daqui ainda estava aberta no fim do dia."
+ "No position of {size} or larger from here was still open at the day's end.": "Nenhuma posição de {size} ou mais daqui ainda estava aberta no fim do dia.",
+ "The chart shows none of this window.": "O gráfico não mostra nada desta janela.",
+ "Reading its orders…": "Lendo as ordens…",
+ "Its orders could not be read: asked again in a few seconds.": "Não foi possível ler as ordens: novo pedido em alguns segundos.",
+ "None lit: its orders are above or below the chart.": "Nenhuma acesa: as ordens estão acima ou abaixo do gráfico.",
+ "None lit: over a stretch this long only larger orders could be read. Zoom in to see these.": "Nenhuma acesa: num trecho tão longo só foi possível ler ordens maiores. Aproxime o zoom para ver estas.",
+ "None lit: over a stretch this long only larger orders could be read. Choose a shorter span to see these.": "Nenhuma acesa: num trecho tão longo só foi possível ler ordens maiores. Escolha um intervalo mais curto para ver estas.",
+ "There were no orders of this size.": "Não houve ordens deste tamanho.",
+ "There were no orders from {size} up.": "Não houve ordens a partir de {size}.",
+ "{n} of {m} orders lit on the chart": "{n} de {m} ordens acesas no gráfico",
+ "{n} of {m} orders from {size} up lit on the chart": "{n} de {m} ordens a partir de {size} acesas no gráfico",
+ "The others are above or below the chart.": "As outras estão acima ou abaixo do gráfico.",
+ "{n} orders from {size} up lit on the chart": {
+  "one": "{n} ordem a partir de {size} acesa no gráfico",
+  "many": "{n} ordens a partir de {size} acesas no gráfico",
+  "other": "{n} ordens a partir de {size} acesas no gráfico"
+ },
+ "Reading the smaller ones…": "Lendo as menores…",
+ "Smaller ones are not recorded one by one here.": "As menores não estão registradas uma a uma aqui.",
+ "Over a stretch this long only these could be read: zoom in to see the smaller ones.": "Num trecho tão longo só foi possível ler estas: aproxime o zoom para ver as menores.",
+ "Over a stretch this long only these could be read: choose a shorter span to see the smaller ones.": "Num trecho tão longo só foi possível ler estas: escolha um intervalo mais curto para ver as menores.",
+ "Smaller ones are not recorded one by one.": "As menores não são registradas uma a uma.",
+ "Stretch lit": "Trecho aceso",
+ "Point at a row below to light its orders on the chart.": "Aponte para uma linha abaixo para acender as ordens dela no gráfico.",
+ "Point at an exchange and its orders light up on the chart, where they happened, while the other trades step back: those large enough to be recorded one by one (from $25K for BTC), over the span drawn. The box says how many there are, and from which size up where a long span holds more than can be read. They light up with Trades off too, only while the row is pointed at.": "Aponte para uma exchange e as ordens dela se acendem no gráfico, onde aconteceram, enquanto as outras operações esmaecem: as grandes o bastante para serem registradas uma a uma (a partir de $25K em BTC), no intervalo desenhado. A caixa diz quantas são, e a partir de que tamanho quando um intervalo longo contém mais do que se pode ler. Elas também se acendem com Operações desligado, só enquanto você aponta para a linha.",
+ "Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. The largest are circles, the many smaller ones dots. The box says how many there are, and from which size up where a long span holds more than can be read: zoom in, or choose a shorter span, for the rest. They light up with Trades off too, only while the row is pointed at. The smallest size (under $25K for BTC) is not recorded one by one, so its row lights nothing.": "Aponte para uma linha e as ordens desse tamanho se acendem no gráfico, onde aconteceram, enquanto as outras operações esmaecem. As maiores são círculos; as muitas menores, pontos. A caixa diz quantas são, e a partir de que tamanho quando um intervalo longo contém mais do que se pode ler: aproxime o zoom, ou escolha um intervalo mais curto, para ver o resto. Elas também se acendem com Operações desligado, só enquanto você aponta para a linha. O menor tamanho (abaixo de $25K em BTC) não é registrado ordem por ordem, por isso a linha dele não acende nada."
 }

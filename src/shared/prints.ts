@@ -13,6 +13,9 @@ export type WirePrint = [number, string, 'buy' | 'sell', number, number] | [numb
 /** A print row as the stream takes it: a trade, or a rebuilt order with its span and fill count. */
 export type PrintRow = TradeLike & { lo?: unknown; hi?: unknown; fills?: unknown };
 
+/** Whose orders and how large a question is after, beside its smallest size: those under `max` dollars, of the instruments `ids` alone. */
+export interface PrintsOnly { max: number; ids: readonly string[] }
+
 /** Smallest trade kept. The browser raises its own floor when it draws or sounds; the server only has to keep what could matter. */
 export const PRINT_FLOOR_USD = 25_000;
 /** The most prints one answer carries (the largest of its window when more match). */
@@ -43,8 +46,8 @@ export interface PrintStore {
   /** The newest `limit` prints since `since`, oldest first. */
   load(since: number, limit: number): Print[];
   save(rows: Print[], expireBefore: number): void;
-  /** Prints older than what memory holds, when the store can answer: the `limit` largest in [from, to) from `minUsd`, oldest first. */
-  query?(from: number, to: number, minUsd: number, limit: number): Print[];
+  /** Prints older than what memory holds, when the store can answer: the `limit` largest in [from, to) from `minUsd`, oldest first. `only`: the largest of those alone. */
+  query?(from: number, to: number, minUsd: number, limit: number, only?: PrintsOnly): Print[];
   /**
    * Every print since `since` from `minUsd`, once, in the store's own order (the sums add up in it): what the whale sums are built from when
    * the stream starts, a row at a time (`PrintStream.loading`).
@@ -201,8 +204,8 @@ export class PrintStream {
     return committed.length;
   }
 
-  /** Prints in [from, to) of at least `minUsd`, oldest first; when more than `limit` match, the largest `limit` (see `largestPrints`). */
-  query(from: number, to: number, minUsd = this.floorUsd, limit = PRINTS_PER_ANSWER): Print[] {
+  /** Prints in [from, to) of at least `minUsd`, oldest first, or `only` some of them; when more than `limit` match, the largest `limit` (see `largestPrints`). */
+  query(from: number, to: number, minUsd = this.floorUsd, limit = PRINTS_PER_ANSWER, only?: PrintsOnly): Print[] {
     const out: Print[] = [];
     const memoryStart = this.#recent[0]?.t ?? Infinity;
     if (this.#store?.query && from <= memoryStart) {
@@ -214,7 +217,7 @@ export class PrintStream {
         const k = printContentKey(p);
         kept.set(k, (kept.get(k) ?? 0) + 1);
       }
-      for (const p of this.#store.query(from, Math.min(to, memoryStart + 1), minUsd, limit)) {
+      for (const p of this.#store.query(from, Math.min(to, memoryStart + 1), minUsd, limit, only)) {
         if (p.t === memoryStart) {
           const k = printContentKey(p), have = kept.get(k) ?? 0;
           if (have > 0) { kept.set(k, have - 1); continue; }
@@ -225,7 +228,8 @@ export class PrintStream {
     // Memory is in time order (`ingest` keeps it so, `flush` cuts from the front), so the window is found by a binary search: walked whole
     // at every question, a week asked a quarter of an hour at a time (the AI door's reads, 672 questions) walked 20,000 prints for each,
     // 0.24 s on a recorder a few hours old instead of 9 ms (2026-12-04).
-    for (let i = firstAt(this.#recent, from); i < this.#recent.length && this.#recent[i]!.t < to; i++) if (this.#recent[i]!.usd >= minUsd) out.push(this.#recent[i]!);
+    const ids = only && new Set(only.ids);
+    for (let i = firstAt(this.#recent, from); i < this.#recent.length && this.#recent[i]!.t < to; i++) { const p = this.#recent[i]!; if (p.usd >= minUsd && !(only && (p.usd >= only.max || !ids!.has(p.id)))) out.push(p); }
     return largestPrints(out, limit);
   }
 

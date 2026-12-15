@@ -6,7 +6,7 @@ import type { HeatScale } from '../heatmap/scales.ts';
 import { PREVIEW_CACHE_IDLE_MS, boundsCover, cachedForView, keepOnlyScale, nextScaleToWarm, pruneScaleCache, routeRasterAnswer, scaleViewKey, type CachedScaleMeta, type RasterPurpose } from '../heatmap/scale-preview.ts';
 import type { RasterGroup, RasterStats } from '../worker/raster.worker.ts';
 import { gridRowPrice, rasterFloor } from '../heatmap/coins.ts';
-import { amount, figure, inCoins, inUnits, unitFloor } from '../units.ts';
+import { amount, figure, inCoins, inUnits, unitFloor, units } from '../units.ts';
 import { isCoarse, isPhone } from '../device.ts';
 import { levelsHistoryShown } from '../depth-copies.ts';
 import { dimOutside, mirrorFrame, mirrorStats, paintBand, paintMirrorBox, percentText, type MirrorLine, type MirrorStats } from '../mirror.ts';
@@ -40,7 +40,9 @@ import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoi
 import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type LaneName, type NamesStep, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
 import { bubbleHidden, bubbleRadius, printPriceLines, readWhole, topPrints, type Print } from '../prints.ts';
-import { FlowLink, isPrint, paintLinked } from './flow-link.ts';
+import { FlowLink, isPrint, paintLinked, type LinkedMark } from './flow-link.ts';
+import { plotKey, RowPicture, RowPlaces, type RowMark } from './row-marks.ts';
+import { RowReads } from '../cvd/row-reads.ts';
 import type { FlowLit, FlowPick } from '../size-history/chart-link.ts';
 import type { Box } from '../placement.ts';
 import { periodRowLines, saidNet, tradedFigures, tradedLines, tradedNetLine, tradedRowAt, tradedRowsHeld, type TradedRows } from '../traded.ts';
@@ -172,6 +174,8 @@ const LOADED_COLUMN_MS = 250;
 const STEP_BACK = 0.12;
 /** The order drawn as the largest bubble where the map draws none to measure by (Trades off): BTC's, scaled with the coin. */
 const FULL_BUBBLE_USD = 25_000_000;
+/** Every order of a flow column's row from this size up is a circle, however many there are (panes/row-marks.ts). */
+const ROW_CIRCLE_USD = 5_000_000;
 /** How far behind a window that has ended the candles known may be for the column's estimate still to stand (the history asks for its newest bars every minute). */
 const LOADED_LAG_MS = 10 * 60_000;
 /** Replay: each VWAP line up to the last bar that ended by its moment (so its tag is the VWAP then); live, the lines as they are. */
@@ -578,7 +582,7 @@ export class HeatPane {
   positionsBar: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
   /** The bar read in Market orders while a lane is pointed at, or clicked (`held`): shaded across the map on the pointer's layer. */
   paneBar: (() => { from: number; to: number; held: boolean } | null) | null = null;
-  /** The bar of Flow history read there, whose own marks light up on the map (`#link`), and who is told what the map shows of it. */
+  /** The bar of Flow history, or the row of the flow column, read there, whose own marks light up on the map (`#link`), and who is told what the map shows of it. */
   flowPick: (() => FlowPick | null) | null = null;
   onFlowLit: ((pick: FlowPick | null, lit: FlowLit) => void) | null = null;
   /** Their rows in the map's legend, in the legend's room (positions/legend.ts, set with the dots): drawn under the candle's figures. */
@@ -3646,6 +3650,13 @@ export class HeatPane {
     still: () => this.#stillMotion?.matches === true, now: () => performance.now(), clock: () => Date.now(),
   });
   #linkTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The orders of the flow column's row pointed at, where they stand on the map, and the picture of them the pointer's layer copies. */
+  readonly #rows = new RowReads({
+    ask: (from, to, minUsd, only, signal) => this.hub.printsOf(from, to, minUsd, only, signal), live: () => this.hub.prints, from: (from, to) => this.hub.printsFrom(from, to), revision: () => `${this.hub.printsRevision}`,
+    now: () => performance.now(), clock: () => Date.now(), told: () => { this.invalidateHover(); },
+  });
+  readonly #rowPlaces = new RowPlaces();
+  readonly #rowPicture = new RowPicture();
   /** Whether what is lit, or was last, is liquidations. */
   #linkForced = false;
   #linkFades(state: AppState): boolean { return this.#linkForced || state.show.bubbles; }
@@ -3656,8 +3667,11 @@ export class HeatPane {
     const v = this.view, p = this.#palette, s = state.tradeBubbles, l = state.liquidations, shown = instrumentShown(state), until = replaying() ? pageNow() : Infinity, bar = this.flowPick?.() ?? null;
     const of = (pick: FlowPick): boolean => pick.kind === 'liquidations';
     if (bar?.kind === 'orders' || bar?.kind === 'liquidations') this.#linkForced = of(bar);
+    if (!bar?.row || bar.kind !== 'orders') this.#rows.leave();
+    // Against the largest bubble drawn; with none drawn on one scale for the coin, so a bar or a row of small orders is not drawn as one of large ones.
+    const radius = (usd: number, largest: number): number => bubbleRadius(usd, Math.max(this.#bubbleMax || scaledUsd(FULL_BUBBLE_USD), largest)) * s.scale;
     this.#link.find({
-      pick: bar && bar.to <= until ? bar : null, // a replay moved back past the bar: the pane lets go of it at its own drawing, after this one
+      pick: bar && (bar.row || bar.to <= until) ? bar : null, // a replay moved back past the bar: the pane lets go of it at its own drawing, after this one
       drawn: pick => of(pick) ? this.#diamonds : this.#bubbles,
       held: pick => of(pick) ? this.hub.liquidations.items : this.hub.prints.items,
       // A bar names its sizes and its side: the Trades button's are for the trades the map shows on its own.
@@ -3666,30 +3680,39 @@ export class HeatPane {
       place: (_, item, largest) => {
         const x = v.xOf(item.t, pw), y = v.yOf(item.price, ph);
         if (x < 0 || x > pw || y < 0 || y > ph || item.t >= until) return null;
-        // Against the largest bubble drawn; with none drawn on one scale for the coin, so a bar of small orders is not drawn as one of large ones.
-        return { x, y, r: isPrint(item) ? bubbleRadius(item.usd, Math.max(this.#bubbleMax || scaledUsd(FULL_BUBBLE_USD), largest)) * s.scale : diamondRadius(item.usd, Math.max(this.#diamondMax, largest)) * l.scale };
+        return { x, y, r: isPrint(item) ? radius(item.usd, largest) : diamondRadius(item.usd, Math.max(this.#diamondMax, largest)) * l.scale };
       },
       hidden: pick => {
         if (!of(pick)) return null;
         return !l.on ? 'off' : (pick.side !== null && l.side !== 'both' && (l.side === 'short' ? 'buy' : 'sell') !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;
       },
       floor: pick => this.hub.printsFrom(pick.from, pick.to),
+      row: pick => this.#rows.want({ key: pick.row!.key, from: pick.from, to: pick.to, min: pick.min, max: pick.max, ids: pick.ids }),
+      placed: (pick, orders) => this.#rowPlaces.place(orders, {
+        key: `${plotKey(v, pw, ph, this.#dpr, pick.row!.start)}|${this.#bubbleMax}|${s.scale}|${until === Infinity ? '' : Math.floor(until / 1000)}`, w: pw, h: ph,
+        x: t => v.xOf(t, pw), y: price => v.yOf(price, ph), from: pick.row!.start, until, r: radius, circleUsd: scaledUsd(ROW_CIRCLE_USD),
+      }),
     });
     if (Math.abs(this.#dimOf(state) - this.#dim) > 0.001) this.invalidate(); // the map's own were drawn for what was lit before: they step back, or no longer do
     const k = this.#link.back;
     if (k <= 0 || !this.#link.marks.length) return;
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
-    paintLinked(ctx, this.#link.marks, k, p, m => {
+    const mark = (on: CanvasRenderingContext2D, m: LinkedMark): void => {
       const size = m.liq ? Math.min(14, Math.round(m.r * 0.85)) : Math.min(18, Math.max(10, Math.round(m.r * 0.9)));
-      if (m.liq ? m.r >= 10 : s.marks && m.r >= 7) drawVenueMark(ctx, (m.print ?? m.liq!).id, m.x, !m.liq && s.labels && m.r >= 16 ? m.y - size * 0.45 : m.y, size);
+      if (m.liq ? m.r >= 10 : s.marks && m.r >= 7) drawVenueMark(on, (m.print ?? m.liq!).id, m.x, !m.liq && s.labels && m.r >= 16 ? m.y - size * 0.45 : m.y, size);
       if (!m.print || !s.labels || (s.marks && m.r < 16)) return;
       const label = amount(inUnits(m.print.usd, m.print.price)), font = Math.min(12, Math.max(9, m.r * 0.5));
-      ctx.font = `600 ${font}px ui-sans-serif, system-ui, sans-serif`;
-      if (ctx.measureText(label).width > 2 * m.r - 4) return;
+      on.font = `600 ${font}px ui-sans-serif, system-ui, sans-serif`;
+      if (on.measureText(label).width > 2 * m.r - 4) return;
       const y = s.marks ? m.y + size * 0.55 + font * 0.2 : m.y;
-      ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = p.dark ? 'rgba(0,0,0,0.65)' : 'rgba(255,255,255,0.85)'; ctx.fillStyle = p.text;
-      ctx.strokeText(label, m.x, y); ctx.fillText(label, m.x, y); ctx.restore();
-    });
+      on.save(); on.textAlign = 'center'; on.textBaseline = 'middle'; on.lineWidth = 3; on.strokeStyle = p.dark ? 'rgba(0,0,0,0.65)' : 'rgba(255,255,255,0.85)'; on.fillStyle = p.text;
+      on.strokeText(label, m.x, y); on.fillText(label, m.x, y); on.restore();
+    };
+    if (this.#link.of?.row) {
+      this.#rowPicture.draw(ctx, this.#link.marks, k, { w: pw, h: ph, dpr: this.#dpr, look: `${s.marks}|${s.labels}|${units()}` }, p, (on, marks) => { paintLinked(on, marks, 1, p, (m: RowMark) => { if (!m.bare) mark(on, m); }); });
+      return;
+    }
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
+    paintLinked(ctx, this.#link.marks, k, p, m => { mark(ctx, m); });
     ctx.restore();
   }
 

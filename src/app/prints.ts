@@ -2,7 +2,7 @@ import { price as fmtPrice } from './format.ts';
 import { t } from './i18n.ts';
 import { scaledUsd } from './coin.ts';
 import { SIZE_MAX_USD } from './sizes.ts';
-import { PRINTS_PER_ANSWER } from '../shared/prints.ts';
+import { PRINTS_PER_ANSWER, type PrintsOnly } from '../shared/prints.ts';
 
 /**
  * One large market order as the server sends it: [time ms, instrument id, side, price, USD notional], and for an order of several fills
@@ -29,12 +29,31 @@ export function fromWire(row: unknown): Print | null {
 /** What one order is known by, in the page's book and in a reading of the recording alike. */
 export const printKey = (p: Print): string => `${p.t}|${p.id}|${p.price}|${p.usd}`;
 
+/** Answers whose length does not tell what they lack (`wholeOnlyFrom`). */
+const holds = new WeakMap<readonly Print[], number>();
+/** Says that an answer holds every order of its stretch from `usd` up alone: the older history's files hold the largest of each hour. */
+export function wholeOnlyFrom(rows: Print[], usd: number): Print[] { holds.set(rows, usd); return rows; }
 /** The size from which an answer to a question from `minUsd` holds every order of its stretch: one as long as an answer can be is its largest alone. */
-export function wholeFrom(rows: readonly { usd: number }[], minUsd: number): number {
-  if (rows.length < PRINTS_PER_ANSWER) return minUsd;
+export function wholeFrom(rows: readonly Print[], minUsd: number): number {
   let least = Infinity;
-  for (const r of rows) if (r.usd < least) least = r.usd;
-  return least;
+  if (rows.length < PRINTS_PER_ANSWER) least = minUsd; else for (const r of rows) if (r.usd < least) least = r.usd;
+  return Math.max(least, holds.get(rows) ?? 0);
+}
+
+/**
+ * Some of a stretch's orders, those of `PrintsOnly`: every one there is of them from `floor` dollars up and none smaller. `final`: asking for a
+ * part of the stretch would bring no more of them.
+ */
+export interface PrintsOf { prints: Print[]; floor: number; final: boolean;
+  /** The answer it was picked out of, where that was everyone's orders: every one of the stretch from `floor` up, so what another row would get. */
+  everyone?: readonly Print[] }
+/**
+ * The same out of an answer about everyone's orders of every size: what a source from before `printsOf` gives. Cut at its largest, it holds all
+ * of them from its smallest order up, which can be none: larger ones, or other markets', took the places.
+ */
+export function printsOfAll(rows: Print[], minUsd: number, only: PrintsOnly): PrintsOf {
+  const floor = wholeFrom(rows, minUsd), ids = new Set(only.ids);
+  return { prints: rows.filter(p => p.usd >= floor && p.usd < only.max && ids.has(p.id)), floor, final: floor <= minUsd, everyone: rows };
 }
 
 /**

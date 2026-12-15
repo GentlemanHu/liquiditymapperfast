@@ -4634,5 +4634,29 @@
  "{n} of those still open are known only from the check of {time}: some may have closed since.": {"one": "Hâlâ açık olanlardan {n} tanesi yalnızca {time} kontrolünden biliniyor: o zamandan beri kapanmış olabilir.", "other": "Hâlâ açık olanlardan {n} tanesi yalnızca {time} kontrolünden biliniyor: bazıları o zamandan beri kapanmış olabilir."},
  "The prices at {n} closes are still being read.": {"one": "{n} kapanışın fiyatı hâlâ okunuyor.", "other": "{n} kapanışın fiyatları hâlâ okunuyor."},
  "The figures above count only the positions still open when their day was counted.": "Yukarıdaki rakamlar yalnızca günleri sayıldığında hâlâ açık olan pozisyonları sayar.",
- "No position of {size} or larger from here was still open at the day's end.": "Buradaki {size} ve üzeri hiçbir pozisyon günün sonunda hâlâ açık değildi."
+ "No position of {size} or larger from here was still open at the day's end.": "Buradaki {size} ve üzeri hiçbir pozisyon günün sonunda hâlâ açık değildi.",
+ "The chart shows none of this window.": "Grafik bu pencerenin hiçbir bölümünü göstermiyor.",
+ "Reading its orders…": "Emirleri okunuyor…",
+ "Its orders could not be read: asked again in a few seconds.": "Emirleri okunamadı: birkaç saniye sonra yeniden istenecek.",
+ "None lit: its orders are above or below the chart.": "Hiçbiri öne çıkmadı: emirleri grafiğin üstünde ya da altında.",
+ "None lit: over a stretch this long only larger orders could be read. Zoom in to see these.": "Hiçbiri öne çıkmadı: bu kadar uzun bir aralıkta yalnızca daha büyük emirler okunabildi. Bunları görmek için yakınlaştırın.",
+ "None lit: over a stretch this long only larger orders could be read. Choose a shorter span to see these.": "Hiçbiri öne çıkmadı: bu kadar uzun bir aralıkta yalnızca daha büyük emirler okunabildi. Bunları görmek için daha kısa bir aralık seçin.",
+ "There were no orders of this size.": "Bu boyutta emir yoktu.",
+ "There were no orders from {size} up.": "{size} ve üstünde emir yoktu.",
+ "{n} of {m} orders lit on the chart": "Grafikte {m} emirden {n} tanesi öne çıktı",
+ "{n} of {m} orders from {size} up lit on the chart": "Grafikte {size} ve üstündeki {m} emirden {n} tanesi öne çıktı",
+ "The others are above or below the chart.": "Diğerleri grafiğin üstünde ya da altında.",
+ "{n} orders from {size} up lit on the chart": {
+  "one": "Grafikte {size} ve üstü {n} emir öne çıktı",
+  "other": "Grafikte {size} ve üstü {n} emir öne çıktı"
+ },
+ "Reading the smaller ones…": "Daha küçükleri okunuyor…",
+ "Smaller ones are not recorded one by one here.": "Daha küçükleri burada tek tek kaydedilmemiş.",
+ "Over a stretch this long only these could be read: zoom in to see the smaller ones.": "Bu kadar uzun bir aralıkta yalnızca bunlar okunabildi: daha küçükleri görmek için yakınlaştırın.",
+ "Over a stretch this long only these could be read: choose a shorter span to see the smaller ones.": "Bu kadar uzun bir aralıkta yalnızca bunlar okunabildi: daha küçükleri görmek için daha kısa bir aralık seçin.",
+ "Smaller ones are not recorded one by one.": "Daha küçükleri tek tek kaydedilmez.",
+ "Stretch lit": "Öne çıkan aralık",
+ "Point at a row below to light its orders on the chart.": "Emirlerini grafikte öne çıkarmak için aşağıdaki bir satırın üzerine gelin.",
+ "Point at an exchange and its orders light up on the chart, where they happened, while the other trades step back: those large enough to be recorded one by one (from $25K for BTC), over the span drawn. The box says how many there are, and from which size up where a long span holds more than can be read. They light up with Trades off too, only while the row is pointed at.": "Bir borsanın üzerine gelin; emirleri grafikte gerçekleştikleri yerde öne çıkar, diğer işlemler geri çekilir: çizilen aralıkta, tek tek kaydedilecek kadar büyük olanlar (BTC için $25K ve üstü). Kutu kaç tane olduğunu, uzun bir aralıkta okunabilecekten fazlası varsa hangi boyuttan itibaren olduğunu söyler. İşlemler kapalıyken de öne çıkarlar, yalnızca satırın üzerindeyken.",
+ "Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. The largest are circles, the many smaller ones dots. The box says how many there are, and from which size up where a long span holds more than can be read: zoom in, or choose a shorter span, for the rest. They light up with Trades off too, only while the row is pointed at. The smallest size (under $25K for BTC) is not recorded one by one, so its row lights nothing.": "Bir satırın üzerine gelin; o boyuttaki emirler grafikte gerçekleştikleri yerde öne çıkar, diğer işlemler geri çekilir. En büyükleri daire, sayıca çok olan küçükleri noktadır. Kutu kaç tane olduğunu, uzun bir aralıkta okunabilecekten fazlası varsa hangi boyuttan itibaren olduğunu söyler: kalanlar için yakınlaştırın ya da daha kısa bir aralık seçin. İşlemler kapalıyken de öne çıkarlar, yalnızca satırın üzerindeyken. En küçük boyut (BTC için $25K altı) tek tek kaydedilmez, bu yüzden onun satırı hiçbir şeyi öne çıkarmaz."
 }

@@ -4782,5 +4782,31 @@
  "{n} of those still open are known only from the check of {time}: some may have closed since.": {"few": "{n} из ещё открытых известны только по проверке {time}: некоторые могли с тех пор закрыться.", "many": "{n} из ещё открытых известны только по проверке {time}: некоторые могли с тех пор закрыться.", "one": "{n} из ещё открытых известна только по проверке {time}: она могла с тех пор закрыться.", "other": "{n} из ещё открытых известны только по проверке {time}: некоторые могли с тех пор закрыться."},
  "The prices at {n} closes are still being read.": {"few": "Цены {n} закрытий ещё читаются.", "many": "Цены {n} закрытий ещё читаются.", "one": "Цена {n} закрытия ещё читается.", "other": "Цены {n} закрытия ещё читаются."},
  "The figures above count only the positions still open when their day was counted.": "Цифры выше считают только позиции, ещё открытые на момент подсчёта их дня.",
- "No position of {size} or larger from here was still open at the day's end.": "Ни одна позиция от {size} отсюда не осталась открытой на конец дня."
+ "No position of {size} or larger from here was still open at the day's end.": "Ни одна позиция от {size} отсюда не осталась открытой на конец дня.",
+ "The chart shows none of this window.": "График не показывает ничего из этого окна.",
+ "Reading its orders…": "Читаю ордера…",
+ "Its orders could not be read: asked again in a few seconds.": "Не удалось прочитать ордера: повторный запрос через несколько секунд.",
+ "None lit: its orders are above or below the chart.": "Ничего не подсвечено: ордера выше или ниже графика.",
+ "None lit: over a stretch this long only larger orders could be read. Zoom in to see these.": "Ничего не подсвечено: за такой длинный отрезок удалось прочитать только более крупные ордера. Приблизьте график, чтобы увидеть эти.",
+ "None lit: over a stretch this long only larger orders could be read. Choose a shorter span to see these.": "Ничего не подсвечено: за такой длинный отрезок удалось прочитать только более крупные ордера. Выберите отрезок покороче, чтобы увидеть эти.",
+ "There were no orders of this size.": "Ордеров этого размера не было.",
+ "There were no orders from {size} up.": "Ордеров от {size} не было.",
+ "{n} of {m} orders lit on the chart": "Подсвечено на графике ордеров: {n} из {m}",
+ "{n} of {m} orders from {size} up lit on the chart": "Подсвечено на графике ордеров от {size}: {n} из {m}",
+ "The others are above or below the chart.": "Остальные выше или ниже графика.",
+ "{n} orders from {size} up lit on the chart": {
+  "one": "{n} ордер от {size} подсвечен на графике",
+  "few": "{n} ордера от {size} подсвечены на графике",
+  "many": "{n} ордеров от {size} подсвечено на графике",
+  "other": "{n} ордера от {size} подсвечено на графике"
+ },
+ "Reading the smaller ones…": "Читаю более мелкие…",
+ "Smaller ones are not recorded one by one here.": "Более мелкие здесь не записаны по одному.",
+ "Over a stretch this long only these could be read: zoom in to see the smaller ones.": "За такой длинный отрезок удалось прочитать только эти: приблизьте график, чтобы увидеть более мелкие.",
+ "Over a stretch this long only these could be read: choose a shorter span to see the smaller ones.": "За такой длинный отрезок удалось прочитать только эти: выберите отрезок покороче, чтобы увидеть более мелкие.",
+ "Smaller ones are not recorded one by one.": "Более мелкие не записываются по одному.",
+ "Stretch lit": "Подсвеченный отрезок",
+ "Point at a row below to light its orders on the chart.": "Наведите на строку ниже, чтобы подсветить её ордера на графике.",
+ "Point at an exchange and its orders light up on the chart, where they happened, while the other trades step back: those large enough to be recorded one by one (from $25K for BTC), over the span drawn. The box says how many there are, and from which size up where a long span holds more than can be read. They light up with Trades off too, only while the row is pointed at.": "Наведите на биржу, и её ордера подсветятся на графике там, где они прошли, а остальные сделки отступят: те, что достаточно крупны для записи по одному (от $25K для BTC), за показанный отрезок. В окошке сказано, сколько их, и от какого размера, если в длинном отрезке их больше, чем можно прочитать. Они подсвечиваются и при выключенных «Сделках», только пока вы наводите на строку.",
+ "Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. The largest are circles, the many smaller ones dots. The box says how many there are, and from which size up where a long span holds more than can be read: zoom in, or choose a shorter span, for the rest. They light up with Trades off too, only while the row is pointed at. The smallest size (under $25K for BTC) is not recorded one by one, so its row lights nothing.": "Наведите на строку, и ордера этого размера подсветятся на графике там, где они прошли, а остальные сделки отступят. Самые крупные — круги, многочисленные мелкие — точки. В окошке сказано, сколько их, и от какого размера, если в длинном отрезке их больше, чем можно прочитать: чтобы увидеть остальные, приблизьте график или выберите отрезок покороче. Они подсвечиваются и при выключенных «Сделках», только пока вы наводите на строку. Самый мелкий размер (меньше $25K для BTC) не записывается по одному, поэтому его строка ничего не подсвечивает."
 }

@@ -168,6 +168,9 @@ export function printsIn(b: ChartBlock, nameOf: NameOf, from: number, to: number
   }
 }
 
+/** The size from which an hour's file holds every one of its large trades: it keeps the hour's largest. */
+export const printsFloor = (b: ChartBlock): number => f32(b, 0)[0] ?? 0;
+
 /** The liquidations of an hour in [from, to) from `min` dollars up. */
 export function liquidationsIn(b: ChartBlock, nameOf: NameOf, from: number, to: number, min: number, out: Liquidation[]): void {
   const t = u32(b, 0), who = new Uint8Array(b.columns[1]!), price = f64(b, 2), usd = f64(b, 3), reported = f64(b, 4);

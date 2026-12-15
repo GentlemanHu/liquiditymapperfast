@@ -67,7 +67,7 @@ function map() {
   const place = (p: { t: number; usd: number }) => ({ x: p.t / 60_000, y: 100, r: Math.sqrt(p.usd) / 50 });
   const rest = () => held.filter(o => o.usd >= 100_000).map(o => ({ ...place(o), print: o }));
   let off: FlowLit['hidden'] = null, drawn = rest(), least = 0, floor = 0;
-  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: q => q.kind === 'orders' ? drawn : [], held: q => q.kind === 'orders' ? held : [], allows: (_, o) => o.usd >= least, rule: () => String(least), place: (_, o, largest) => { at.gone++; at.largest = largest; return at.away && o.usd >= 1e6 ? null : place(o); }, hidden: () => off, floor: () => floor });
+  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: q => q.kind === 'orders' ? drawn : [], held: q => q.kind === 'orders' ? held : [], allows: (_, o) => o.usd >= least, rule: () => String(least), place: (_, o, largest) => { at.gone++; at.largest = largest; return at.away && o.usd >= 1e6 ? null : place(o); }, hidden: () => off, floor: () => floor, row: () => { throw new Error('a bar is no row'); }, placed: () => ({ marks: [], of: 0 }) });
   return { link, at, said, /** The book holds every order from this size up, its window's answer having been cut there; none is known to be there with Trades off, where the stream alone fills it. */ filled: (usd: number) => { floor = usd; }, bare: () => { floor = Infinity; drawn = []; }, find: (p: FlowPick | null) => { link.find(scene(p)); }, hide: (why: FlowLit['hidden']) => { off = why; }, from: (usd: number) => { least = usd; }, hold: (prints: Print[]) => { held = prints; drawn = rest(); },
     answers: async (prints: Print[], whole = true, ok = true) => { answer = { prints, whole }; for (const done of settle) done(ok); settle = []; await new Promise(r => setTimeout(r, 0)); } };
 }
@@ -198,7 +198,7 @@ test('clicking another bar lights none until it is read: the last one\'s would p
 
 test('two liquidations of one moment, price and amount are two', () => {
   const m = map(), l = (side: 'long' | 'short', reported: number): Liquidation => ({ t: 10 * H + 1, id: B, side, price: 50_000, usd: 9_000, reported, kind: 'bankruptcy' }) as Liquidation, all = [l('long', 1), l('long', 2), l('short', 1)];
-  m.link.find({ pick: pick(0, true), drawn: () => [], held: () => all, allows: () => true, rule: () => '', place: () => ({ x: 1, y: 1, r: 4 }), hidden: () => null, floor: () => 0 });
+  m.link.find({ pick: pick(0, true), drawn: () => [], held: () => all, allows: () => true, rule: () => '', place: () => ({ x: 1, y: 1, r: 4 }), hidden: () => null, floor: () => 0, row: () => { throw new Error('a bar is no row'); }, placed: () => ({ marks: [], of: 0 }) });
   assert.deepEqual([m.link.marks.length, m.said.at(-1)!.of], [3, 3]);
 });
 
@@ -270,7 +270,9 @@ test('the header says what is lit, or why nothing is', () => {
 
 test('the panes are wired to what they are made of: Flow history to the trades, Market orders to the groups\' positions', () => {
   const read = (p: string): string => readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8'), main = read('src/app/main.ts'), heat = read('src/app/panes/heat-pane.ts');
-  assert.match(main, /heat\.flowPick = \(\) => sizes\.pick;/); assert.match(main, /heat\.paneBar = \(\) => \{ const bar = sizes\.pick, other = positions\?\.bar \?\? null;/);
+  // A row of the flow column pointed at goes before a bar of Flow history, held or not: the one lighter is given one pick.
+  assert.match(main, /heat\.flowPick = \(\) => column\?\.pick \?\? sizes\.pick;/); assert.match(main, /heat\.paneBar = \(\) => \{ if \(column\?\.pick\) return column\.bar; const bar = sizes\.pick, other = positions\?\.bar \?\? null;/);
+  assert.match(main, /const row = pick\?\.row \? pick : null; sizes\.said\(row \? null : pick, lit\); if \(row\) column\?\.said\(row, lit\); positions\?\.hush\(row !== null && lit\.shown > 0\);/);
   assert.match(main, /sizes\.onHold = \(\) => \{ positionsPane\?\.letGo\(\); \};/); assert.match(main, /pane\.onHold = \(\) => \{ sizes\.letGo\(\); \};/);
   assert.match(heat, /#dimOf\(state: AppState\): number \{ return Math\.min\(this\.#back, 1 - \(1 - STEP_BACK\) \* \(this\.#linkFades\(state\) \? this\.#link\.back : 0\)\); \}/); assert.match(heat, /const back = this\.#dim = this\.#dimOf\(state\);/);
   // From liquidations to orders with Trades off, and back, the others stop stepping back, or start: the map is drawn again for it.

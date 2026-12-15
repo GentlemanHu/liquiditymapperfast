@@ -210,6 +210,7 @@ export const SECTIONS: readonly Section[] = [
         '**Map, 5m ... 24h** sets the span. Map follows the chart, and starts where recording did when that was later (it says so). The gear sets the rows, their heights, **Keep listed** (pin any exchanges you follow) and the sound.',
         '**Spot / Perp** filters the column too, and the top row says how many exchanges the filter leaves out.',
         '**Dot rows** above the exchanges show, on rows of small lamps, whether buyers or sellers were ahead over the last 1, 5, 15 and 60 minutes, and by the size of the orders. The side that is ahead is lit. They are on at first, and not on a phone.',
+        '**On the chart.** Point at an exchange and its orders light up on the chart, where they happened, while the other trades step back: those large enough to be recorded one by one (from $25K for BTC), over the span drawn. The box says how many there are, and from which size up where a long span holds more than can be read. They light up with **Trades** off too, only while the row is pointed at. This needs a mouse.',
         'A notice above the rows names every exchange that has flow and is not shown, and why: the Spot / Perp filter or a switched-off exchange (each with a button that puts it right), no trade in the span, or no book on the map yet.',
         '**Bursts**, switched on in the gear, mark with a small triangle ten seconds in which an exchange bought or sold far more at market than it usually does. Only bursts seen while the page is open are marked.',
       ] },
@@ -238,6 +239,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'list', items: [
         'Read the rows against each other: small orders buying while large ones sell, or the reverse, is what the top row alone hides. Every line has its own scale, so compare shapes, not heights.',
         'Beside each row: each kind\'s net over the span drawn (≈ where bars without order sizes fall in it) and the size\'s share of the volume of all six over the window set in the gear.',
+        '**On the chart.** Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. The largest are circles, the many smaller ones dots. The box says how many there are, and from which size up where a long span holds more than can be read: zoom in, or choose a shorter span, for the rest. They light up with **Trades** off too, only while the row is pointed at. The smallest size (under $25K for BTC) is not recorded one by one, so its row lights nothing. This needs a mouse.',
         'The sizes are kept only as each minute\'s order statistics, so the lines move a minute at a time (over a long span, five minutes or more). A stretch recorded before order sizes were kept breaks the lines.',
       ] },
     ],

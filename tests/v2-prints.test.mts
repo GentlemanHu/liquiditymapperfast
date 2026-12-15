@@ -36,6 +36,17 @@ test('queries select a window and a size, and keep the newest when there are too
   assert.deepEqual(stream.query(T0, T0 + 10 * MIN, PRINT_FLOOR_USD, 3).map(p => (p.t - T0) / MIN), [7, 8, 9], 'the newest survive a limit');
 });
 
+test('some of the orders are asked for by their sizes and their markets: the largest of those, from memory and from the store alike', () => {
+  const old: Print[] = [300_000, 700_000, 150_000, 400_000].map((usd, i) => ({ t: T0 - 30 * 3_600_000 + i, id: i === 3 ? 'y:BTC' : 'x:BTC', side: 'buy', price: 1, usd })), asked: unknown[] = [];
+  const store = { load: () => [], save: () => undefined, prune: () => undefined, close: () => undefined, query: (from: number, to: number, min: number, limit: number, only?: { max: number; ids: readonly string[] }) => { asked.push(only); return largestPrints(old.filter(p => p.t >= from && p.t < to && p.usd >= min && !(only && (p.usd >= only.max || !only.ids.includes(p.id)))), limit); } } as unknown as PrintStore;
+  const stream = new SharedPrintStream(store, () => T0);
+  stream.ingest([trade('a', 'buy', 200_000, T0 - 3), trade('b', 'sell', 500_000, T0 - 2), trade('c', 'sell', 450_000, T0 - 1, 'z:BTC'), trade('d', 'sell', 90_000, T0 - 1)]);
+  const only = { max: 500_000, ids: ['x:BTC', 'y:BTC'] };
+  assert.deepEqual(stream.query(T0 - 48 * 3_600_000, T0, 100_000, 100, only).map(p => p.usd), [300_000, 150_000, 400_000, 200_000]);
+  assert.deepEqual(stream.query(T0 - 48 * 3_600_000, T0, 100_000, 2, only).map(p => p.usd), [300_000, 400_000], 'the largest of its own, whatever larger ones there are');
+  assert.deepEqual(asked, [only, only]); assert.equal(stream.query(T0 - 10, T0, 100_000).length, 3, 'everyone\'s as before');
+});
+
 test('prints survive a restart, older ones come from the database, and expired ones are dropped', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hlm-prints-'));
   const file = path.join(dir, 'p.sqlite');

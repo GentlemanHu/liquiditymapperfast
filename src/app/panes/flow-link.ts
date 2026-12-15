@@ -1,6 +1,7 @@
 import type { Liquidation } from '../../shared/liquidations.ts';
 import { liquidationKey } from '../liquidations.ts';
 import { printKey, type Print } from '../prints.ts';
+import type { RowOrders } from '../cvd/row-reads.ts';
 import { FLOW_HOVER_MAX, FLOW_MORE_MAX, isLiquidationOf, isOrderOf, type FlowLit, type FlowPick } from '../size-history/chart-link.ts';
 
 /** A market order or a liquidation where the map drew it, or would: its centre and its radius (a diamond's half-diagonal), in plot pixels. */
@@ -21,6 +22,9 @@ export interface LinkScene {
   hidden(pick: FlowPick): FlowLit['hidden'];
   /** The size from which the page's own book holds every order of the bar's candle: Infinity where it was never filled for it, as while Trades is off. */
   floor(pick: FlowPick): number;
+  /** A row of the flow column: what is known of its orders, asked for while it is the one pointed at; and those of them on the map, the same list while neither changes. */
+  row(pick: FlowPick): RowOrders;
+  placed(pick: FlowPick, orders: readonly Print[]): { marks: readonly LinkedMark[]; of: number };
 }
 
 /** How long the other marks take to step back, and to come forward again. */
@@ -59,18 +63,19 @@ interface BarList {
   made: { drawn: unknown; found: Found } | null;
 }
 /** `known`: how many of the bar's own the page has, in view or not. */
-interface Found { marks: LinkedMark[]; of: number | null; away: boolean; known: number }
+interface Found { marks: readonly LinkedMark[]; of: number | null; away: boolean; known: number }
 
 /**
- * The marks of the Flow history bar pointed at or clicked, found among what the map has drawn and what the page holds, and drawn again in the pointer's
+ * The marks of the Flow history bar pointed at or clicked, or of the flow column's row pointed at, which is read and placed elsewhere
+ * (cvd/row-reads.ts, panes/row-marks.ts) and lit here, so that only one is lit at a time. A bar's are found among what the map has drawn and what the page holds, and drawn again in the pointer's
  * layer, so a pointer moving from bar to bar never draws the map: the map itself is drawn again only while the other marks step back or come
  * forward (`back`), which stays as it is from one bar to the next. A frame in which nothing of this changed works nothing out. No mark moves or changes
  * its size; with reduced motion the step is at once. Pure but for the clock and the timers it is given (tests/app-flow-link.test.mts).
  */
 export class FlowLink {
-  #marks: LinkedMark[] = [];
+  #marks: readonly LinkedMark[] = [];
   /** The bar the marks are of, the last that had any, with what was read of it: drawn on while the others come forward. */
-  #of: { pick: FlowPick; read: Read | null } | null = null;
+  #of: { pick: FlowPick; read: Read | null; row: RowOrders | null } | null = null;
   #ease = { from: 0, to: 0, at: -Infinity };
   #emptySince: number | null = null;
   #rest: { pick: FlowPick; at: number } | null = null;
@@ -100,6 +105,8 @@ export class FlowLink {
     return from + (to - from) * k * (2 - k);
   }
   get marks(): readonly LinkedMark[] { return this.#marks; }
+  /** What they are of. */
+  get of(): FlowPick | null { return this.#of?.pick ?? null; }
 
   #aim(to: number): void {
     if (this.#ease.to === to) return;
@@ -110,8 +117,8 @@ export class FlowLink {
 
   /** The marks of the pick as the map stands now. Called as the pointer's layer is drawn, after the map where both are. */
   find(scene: LinkScene): void {
-    const { pick } = scene, now = this.host.now(), hidden = pick ? scene.hidden(pick) : null, orders = pick?.kind === 'orders' && hidden === null;
-    let read = pick && orders ? pick.held ? this.#read(pick, true) : this.#known(pick) : null, found: Found = pick ? this.#marksOf(scene, pick, read) : { marks: [], of: null, away: false, known: 0 }, waiting = false, wake = Infinity;
+    const { pick } = scene, now = this.host.now(), hidden = pick ? scene.hidden(pick) : null, row = pick?.row && pick.kind === 'orders' ? scene.row(pick) : null, orders = pick?.kind === 'orders' && hidden === null && !row;
+    let read = pick && orders ? pick.held ? this.#read(pick, true) : this.#known(pick) : null, found: Found = pick ? this.#marksOf(scene, pick, read, row) : { marks: [], of: null, away: false, known: 0 }, waiting = false, wake = row?.wake ?? Infinity;
     // Pointed at, and the page may lack its orders, the smaller ones or all of them: a pointer that rests there asks the recording once.
     const more = pick !== null && orders && scene.floor(pick) > pick.min && read?.state !== 'ready', lacks = more && (!found.marks.length || (!read?.orders.length && found.known < FLOW_HOVER_MAX));
     if (pick && lacks && !pick.held && !(read && this.#current(read, pick)) && pick.to - pick.from <= REST_SPAN_MS) {
@@ -120,14 +127,14 @@ export class FlowLink {
       if (left <= 0) read = this.#read(pick, false); else { waiting = true; wake = left; }
     } else if (this.#rest?.pick !== pick) this.#rest = null;
     if (found.marks.length) {
-      this.#marks = found.marks; this.#of = { pick: pick!, read }; this.#emptySince = null;
+      this.#marks = found.marks; this.#of = { pick: pick!, read, row }; this.#emptySince = null;
       this.#aim(1);
     } else if (this.#of || this.back > 0 || this.#ease.to > 0) {
       // Nothing to light here: the last bar's stay as the others come forward, unless another bar's take their place meanwhile. A bar clicked waits for
       // its reading with none lit, and the last one's do not come back after it: they would read as its own.
       const reads = pick?.held === true && read?.state === 'reading';
       if (reads) this.#of = null;
-      this.#marks = this.#of ? this.#marksOf(scene, this.#of.pick, this.#of.read).marks : [];
+      this.#marks = this.#of ? this.#marksOf(scene, this.#of.pick, this.#of.read, this.#of.row).marks : [];
       if (reads) this.#emptySince = null;
       else if ((this.#emptySince ??= now) + GRACE_MS > now && !this.host.still()) wake = Math.min(wake, this.#emptySince + GRACE_MS - now);
       else this.#aim(0);
@@ -139,8 +146,9 @@ export class FlowLink {
     if (retry > 0) wake = Math.min(wake, retry);
     if (wake < Infinity) this.host.again(Math.max(1, Math.ceil(wake)));
     const unread = more && !pick!.held && !read && !waiting && !found.marks.length;
-    const lit: FlowLit = { shown: found.marks.length, of: found.of, more, away: found.away, hidden, state: waiting ? 'reading' : unread ? 'part' : read?.state ?? 'ready' };
-    const said = `${lit.shown}|${lit.of}|${lit.more}|${lit.away}|${lit.hidden}|${lit.state}`;
+    const lit: FlowLit = row ? { shown: found.marks.length, of: found.of, more: row.floor > pick!.min, away: found.away, hidden, state: row.state, row: { floor: row.floor, shorter: row.more } }
+      : { shown: found.marks.length, of: found.of, more, away: found.away, hidden, state: waiting ? 'reading' : unread ? 'part' : read?.state ?? 'ready' };
+    const said = `${lit.shown}|${lit.of}|${lit.more}|${lit.away}|${lit.hidden}|${lit.state}|${lit.row?.floor}|${lit.row?.shorter}`;
     if (pick !== this.#told || said !== this.#said) { this.#told = pick; this.#said = said; this.host.told(pick, lit); }
   }
 
@@ -162,7 +170,8 @@ export class FlowLink {
     return list;
   }
 
-  #marksOf(scene: LinkScene, pick: FlowPick, read: Read | null): Found {
+  #marksOf(scene: LinkScene, pick: FlowPick, read: Read | null, row: RowOrders | null): Found {
+    if (row) { const { marks, of } = scene.placed(pick, row.orders); return { marks, of, away: marks.length < of, known: row.orders.length }; }
     if ((pick.kind !== 'orders' && pick.kind !== 'liquidations') || scene.hidden(pick) !== null) return { marks: [], of: null, away: false, known: 0 };
     const drawn = scene.drawn(pick), list = this.#listOf(scene, pick, read);
     if (list.made?.drawn === drawn) return list.made.found;
@@ -215,7 +224,7 @@ export class FlowLink {
 
   /** The lit mark nearest a point, if the point is on it. */
   at(x: number, y: number): LinkedMark | null {
-    if (this.#ease.to === 0) return null;
+    if (this.#ease.to === 0 || this.#of?.pick.row) return null; // a row's are lit while the pointer is in its column
     let best: LinkedMark | null = null, near = Infinity;
     for (const m of this.#marks) {
       const d = m.liq ? Math.abs(m.x - x) + Math.abs(m.y - y) : Math.hypot(m.x - x, m.y - y);
