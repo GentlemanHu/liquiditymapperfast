@@ -561,10 +561,14 @@ export class PositionsPane extends TimePane {
     const key = `${trouble === false ? '\u0000' : trouble ?? ''}|${today ?? ''}|${every ?? ''}|${t('longs')}`;
     if (this.#legend.dataset.key === key) return;
     this.#legend.dataset.key = key;
-    // The mock's key: the sides by their marks and colours, then an outline's swatch and a fill's, each with what it counts.
+    // The key: the sides by their marks and colours, then an outline's swatch and a fill's, and today's where the plot had no room to say it. What each
+    // counts is its tip, and the whole key's (Karl, 2026-12-15: the header ran long); the title's tip, the "?" and the guide say it too.
+    const outline = t('outline: seen open in the block'), fill = t('fill: still open when the day ended'), dated = today && trouble !== false ? today : null;
+    const swatch = (kind: string, words: string): HTMLElement => el('i', { class: `pos-sw ${kind}`, tip: words, role: 'img', ariaLabel: words });
     const legend = trouble === false ? [] : trouble ? [trouble] : [el('span', { class: 'c-buy', textContent: `▲ ${t('longs')}` }), ' ', el('span', { class: 'c-sell', textContent: `▼ ${t('shorts')}` }),
-      el('i', { class: 'pos-sw outline' }), t('outline: seen open in the block'), el('i', { class: 'pos-sw fill' }), t('fill: still open when the day ended'), ...(every ? [` · ${every}`] : [])];
-    this.#legend.replaceChildren(...legend, ...(today && trouble !== false ? [el('i', { class: 'pos-sw today' }), today] : []));
+      swatch('outline', outline), swatch('fill', fill), ...(every ? [` · ${every}`] : [])];
+    this.#legend.replaceChildren(...legend, ...(dated ? [swatch('today', dated)] : []));
+    setTip(this.#legend, trouble === null ? [outline, fill, ...(dated ? [dated] : [])].join('\n') : null);
   }
 
   #message(text: string): void {
