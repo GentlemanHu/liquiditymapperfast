@@ -714,16 +714,20 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta { gap: 10px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta > :is(.liq-range, .liq-verdict) { flex: none; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta .liq-range button { flex: none; width: 46px; }
-/* The verdict holds room for its words before the numbers come, so the row's fit (`#fitRow`) is measured with it. */
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-verdict { min-width: 12ch; }
-/* Too little room for the kinds and the range on one row (the pane measures it: `#fitRow`): first the kinds close up (compact); then the
-   verdict's words go (crowded: the summary under the range gives both totals; the screen reader's line stays); still too little, the range
-   takes a row of its own under the kinds (stacked), the kinds and the verdict whole again. */
+/* The verdict's words come and go on the range's free side, so neither the chips nor the key moves for them; the row is fitted again then
+   (`#sayWhose`), so no room is held for words that are not there, the row's gap neither: the key stands in it. */
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-verdict { order: -1; margin-right: -10px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-whose:not(:empty) { margin-right: 10px; }
+/* Too little room for the kinds and the range on one row (the pane measures it: `#fitRow`): first the kinds and the key close up (compact); then the
+   verdict's words go and the range's chips are a size smaller (crowded: the summary under the range gives both totals; the screen reader's line
+   stays); still too little, the range takes a row of its own under the kinds (stacked), the kinds and the verdict whole again. */
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-what { gap: 4px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-what .liq-chip { padding: 0 3px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-mark { display: none; }
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-verdict { min-width: 0; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-meta { gap: 6px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-full { width: 30px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-verdict > :is(.liq-whose, .liq-ratio) { display: none; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-meta .liq-range button { width: 41px; padding: 0; font-size: 12px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]):has(> .pane.liq.stacked) { grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]):has(> .pane.liq.stacked) .pane.heat, html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]):has(> .pane.liq.stacked) > .dock-grip { grid-row: 5 / -1; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.stacked .liq-meta { grid-row: 3; justify-self: stretch; padding: 0 var(--ph-edge) 5px; }
@@ -757,6 +761,39 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 .liq-foot.smallest { font-size: 9px; }
 .liq-foot { padding: 5px 10px 0; margin-bottom: 6px; font-size: 10.5px; line-height: 1.35; color: var(--muted); border-top: 1px solid var(--line); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .liq-foot:empty { display: none; }
+/* The ladder over the whole screen (phone-full.ts, `data-full`; Karl, 2026-12-15): two taps on it or the four-corner key after the range, in the
+   same place in both states. The page stays laid out under it, out of sight, so nothing is measured twice on the way there and back; the rows
+   of buttons go (their words are in the foot then), while their warnings, the figures, the range and the credit line stay. The layer covers
+   the screen from edge to edge and keeps what it holds clear of the notch and the home bar itself: `#app` does that only for what is in it. */
+.pane.liq .liq-full { position: relative; flex: none; align-self: stretch; width: 34px; min-height: calc(var(--ph-ctl-h, 34px) - 4px); padding: 0; }
+.pane.liq .liq-full::before { width: 15px; height: 15px; }
+/* A thumb's room around the key: the figures above it and the space beside it do nothing of their own. */
+.pane.liq .liq-full::after { content: ""; position: absolute; inset: -8px -10px -6px -6px; }
+html[data-full] #app > :not(main), html[data-full] main > :not(.liq) { visibility: hidden; }
+html[data-full] main[data-tab="liq"] > .pane.liq { position: fixed; inset: 0; z-index: 53; box-sizing: border-box; margin: 0; border: 0; background: var(--panel);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+html[data-full] .pane.liq :is(.liq-groups, .liq-what, .liq-flash) { display: none; }
+html[data-full] .pane.liq .liq-ctl { gap: 0; padding: 0; }
+html[data-full] .pane.liq .liq-ctl .liq-note { padding: 6px var(--ph-edge, 10px) 0; }
+html[data-full] .pane.liq .liq-sums { padding-top: 6px; }
+/* Held sideways, over the rules that share the tab with the map; and where a row has the room, the figures and the range share it: the height
+   is the ladder's. */
+html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) > .pane.liq { display: flex; flex-direction: column; }
+html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-ctl { display: block; }
+html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sums { border-top: 0; }
+@media (min-width: 740px) {
+  html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) > .pane.liq { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-ctl { grid-column: 1 / -1; grid-row: 1; }
+  html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sums { align-self: center; grid-column: 1; grid-row: 2; padding: 4px 4px 4px var(--ph-edge); }
+  html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta { align-self: center; grid-column: 2; grid-row: 2; padding: 4px var(--ph-edge) 4px 8px; }
+  html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-body { grid-column: 1 / -1; grid-row: 3; }
+  html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-foot { grid-column: 1 / -1; grid-row: 4; }
+}
+/* The page's notices (a newer version, an exchange that cannot be reached) still come, over the foot of the ladder: under the bar, where they
+   lie otherwise, they would cover the key that gives the page back. The tour's invitation waits. */
+html[data-full][data-bar="compact"] #app > .toolbar { z-index: 54; }
+html[data-full][data-bar="compact"] #app > .toolbar .notice:not(.tour-invite) { visibility: visible; position: fixed; top: auto !important; bottom: calc(28px + env(safe-area-inset-bottom, 0px) + var(--stacked, 0px));
+  left: calc(8px + env(safe-area-inset-left, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); }
 html[data-layout^="phone"] main:is([data-tab="candle"], [data-tab="flow"]) { display: flex; flex-direction: column; }
 html[data-layout^="phone"] main:is([data-tab="candle"], [data-tab="flow"]) .pane.heat, html[data-layout^="phone"] main:is([data-tab="candle"], [data-tab="flow"]) > .dock-grip { display: none; }
 /* Neither has a timeframe: the map's timeframes and recentre leave the top bar while one shows. */

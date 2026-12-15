@@ -58,6 +58,8 @@
  "The timeframe: 1m, 5m, 15m, 30m, 1h, 4h, 1d": "時間足：1m、5m、15m、30m、1h、4h、1d",
  "Double-click the price scale, [[R]], [[Home]], **Recenter**": "価格スケールをダブルクリック、[[R]]、[[Home]]、**中央に戻す**",
  "Back to the live edge, price range fitted": "ライブエッジに戻り、価格範囲が合わせ直されます",
+ "**Double-tap the Liq tab's chart**": "**清算タブのチャートをダブルタップ**",
+ "Fills the whole screen with it. Again, or Back, brings the buttons back": "画面全体に広がります。もう一度、または「戻る」でボタンの列が戻ります",
  "Double-click the chart, [[Z]]": "チャートをダブルクリック、[[Z]]",
  "Maximize the chart to the whole screen: the panels under it and the side columns fold away. Again brings them back": "チャートを画面全体に最大化します。下のパネルと左右の列は折りたたまれ、もう一度で元に戻ります",
  "**Live**, [[End]]": "**ライブ**、[[End]]",

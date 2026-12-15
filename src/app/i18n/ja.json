@@ -3142,6 +3142,7 @@
  "Restore the panels (or double-click the pane)": "ペインを元に戻す（ペインをダブルクリックでも可）",
  "Restore the panels": "ペインを元に戻す",
  "Maximize this panel": "このペインを最大化",
+ "Double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.": "チャートをダブルタップするか、範囲の横にある四隅の印のボタンをタップすると、画面全体に広がります。もう一度ダブルタップするか、ボタンをタップするか、「戻る」でボタンの列が戻ります。",
  "Restore the panels (or double-click the chart)": "ペインを元に戻す（チャートをダブルクリックでも可）",
  "Maximize the chart to the whole screen (or double-click it)": "チャートを画面全体に最大化（ダブルクリックでも可）",
  "Maximize the panel under the pointer, or restore the panels": "ポインターの下のペインを最大化、またはペインを元に戻す",

@@ -58,6 +58,8 @@
  "The timeframe: 1m, 5m, 15m, 30m, 1h, 4h, 1d": "Il timeframe: 1m, 5m, 15m, 30m, 1h, 4h, 1d",
  "Double-click the price scale, [[R]], [[Home]], **Recenter**": "Doppio clic sulla scala dei prezzi, [[R]], [[Home]], **Ricentra**",
  "Back to the live edge, price range fitted": "Torna al bordo live, intervallo di prezzo adattato",
+ "**Double-tap the Liq tab's chart**": "**Doppio tocco sul grafico della scheda Liq**",
+ "Fills the whole screen with it. Again, or Back, brings the buttons back": "Riempie tutto lo schermo. Di nuovo, o Indietro, riporta i pulsanti",
  "Double-click the chart, [[Z]]": "Doppio clic sul grafico, [[Z]]",
  "Maximize the chart to the whole screen: the panels under it and the side columns fold away. Again brings them back": "Ingrandire il grafico a tutto lo schermo: i pannelli sotto e le colonne laterali si ripiegano. Di nuovo li riporta",
  "**Live**, [[End]]": "**Live**, [[End]]",

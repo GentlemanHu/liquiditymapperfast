@@ -3142,6 +3142,7 @@
  "Restore the panels (or double-click the pane)": "창 복원(창을 더블 클릭해도 됨)",
  "Restore the panels": "창 복원",
  "Maximize this panel": "이 창 최대화",
+ "Double-tap the chart, or tap the key with four corners beside the range, and it fills the whole screen. Double-tap again, tap the key or go back, and the buttons return.": "차트를 두 번 탭하거나 범위 옆의 네 모서리 버튼을 탭하면 화면 전체를 채웁니다. 다시 두 번 탭하거나 그 버튼을 탭하거나 뒤로 가면 버튼들이 돌아옵니다.",
  "Restore the panels (or double-click the chart)": "창 복원(차트를 더블 클릭해도 됨)",
  "Maximize the chart to the whole screen (or double-click it)": "차트를 화면 전체로 최대화(더블 클릭해도 됨)",
  "Maximize the panel under the pointer, or restore the panels": "포인터 아래의 창 최대화 또는 창 복원",

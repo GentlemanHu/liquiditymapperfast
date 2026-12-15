@@ -921,7 +921,7 @@ export class Toolbar {
       // One that lies elsewhere (the update notice in the status bar) is not stacked; nor is the tour's invitation on a phone, which waits above
       // the tab bar (mobile.css): a phone opens on Liq, whose buttons are right under the bar (2026-11-29).
       if (notice.hidden || notice.parentElement !== this.root || (notice === this.#invite.root && isPhone())) { notice.style.top = ''; continue; }
-      notice.style.top = `calc(100% + ${top}px)`;
+      notice.style.top = `calc(100% + ${top}px)`; notice.style.setProperty('--stacked', `${top}px`);
       top += notice.offsetHeight + 4;
     }
   }

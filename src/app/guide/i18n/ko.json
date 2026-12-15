@@ -58,6 +58,8 @@
  "The timeframe: 1m, 5m, 15m, 30m, 1h, 4h, 1d": "시간 단위: 1m, 5m, 15m, 30m, 1h, 4h, 1d",
  "Double-click the price scale, [[R]], [[Home]], **Recenter**": "가격 눈금 더블 클릭, [[R]], [[Home]], **다시 가운데로**",
  "Back to the live edge, price range fitted": "실시간 가장자리로 돌아가고 가격 범위가 맞춰집니다",
+ "**Double-tap the Liq tab's chart**": "**청산 탭의 차트를 더블 탭**",
+ "Fills the whole screen with it. Again, or Back, brings the buttons back": "화면 전체를 채웁니다. 한 번 더 하거나 뒤로 가면 버튼들이 돌아옵니다",
  "Double-click the chart, [[Z]]": "차트 더블 클릭, [[Z]]",
  "Maximize the chart to the whole screen: the panels under it and the side columns fold away. Again brings them back": "차트를 화면 전체로 최대화합니다. 아래 패널과 양옆 열은 접히고, 한 번 더 하면 돌아옵니다",
  "**Live**, [[End]]": "**실시간**, [[End]]",

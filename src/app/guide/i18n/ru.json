@@ -58,6 +58,8 @@
  "The timeframe: 1m, 5m, 15m, 30m, 1h, 4h, 1d": "Таймфрейм: 1m, 5m, 15m, 30m, 1h, 4h, 1d",
  "Double-click the price scale, [[R]], [[Home]], **Recenter**": "Двойной щелчок по шкале цены, [[R]], [[Home]], **Центрировать**",
  "Back to the live edge, price range fitted": "Возврат к живому краю, диапазон цен подогнан",
+ "**Double-tap the Liq tab's chart**": "**Двойное касание графика на вкладке «Ликв.»**",
+ "Fills the whole screen with it. Again, or Back, brings the buttons back": "График занимает весь экран. Повторно или «Назад» — кнопки возвращаются",
  "Double-click the chart, [[Z]]": "Двойной щелчок по графику, [[Z]]",
  "Maximize the chart to the whole screen: the panels under it and the side columns fold away. Again brings them back": "Развернуть график на весь экран: панели под ним и боковые колонки сворачиваются. Повторно — возвращаются",
  "**Live**, [[End]]": "**Вживую**, [[End]]",

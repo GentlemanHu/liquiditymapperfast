@@ -100,6 +100,7 @@ export const SECTIONS: readonly Section[] = [
         ['**Tap**', 'Pins the crosshair and its readout above your finger. Tap again, or drag, to let go'],
         ['**Hold, then drag**', 'Slides the crosshair along without moving the map'],
         ['**Double-tap**', 'Back to the live edge, price range fitted'],
+        ['**Double-tap the Liq tab\'s chart**', 'Fills the whole screen with it. Again, or Back, brings the buttons back'],
         ['**Live**', 'Back to the live candle at the zoom you have'],
         ['**Drag an axis**', 'Along the price or time scale to zoom it'],
       ] },
