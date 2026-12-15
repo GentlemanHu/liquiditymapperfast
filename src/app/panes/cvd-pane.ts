@@ -47,7 +47,7 @@ import { t } from '../i18n.ts';
 import { DRAG_MIN_PX, selects } from '../range/selection.ts';
 import { drawVenueMark } from '../venue-marks.ts';
 import type { RangeTool } from '../range/tool.ts';
-import { pageNow, replaying } from '../replay/clock.ts';
+import { pageNow, replaying, replayPace } from '../replay/clock.ts';
 import { flowEndChange, type FlowEnd } from '../cvd/flash.ts';
 import { FitGrid } from '../ui/fit-grid.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
@@ -971,7 +971,7 @@ export class CvdPane {
       if (left > 0) { window.clearTimeout(this.#restTimer); this.#restTimer = window.setTimeout(() => { this.invalidate(); }, Math.ceil(left)); this.#point(null); return; }
     }
     this.#warmUntil = now + ROW_WARM_MS; // longer than between two drawings, which come once a second under a still pointer
-    const stretch = stretchOf({ t0: model.t0, t1: model.t1, live: this.#atLive, replay: replaying(), since: this.#since }, this.view);
+    const stretch = stretchOf({ t0: model.t0, t1: model.t1, live: this.#atLive, replay: replayPace(), since: this.#since }, this.view);
     this.#beside = !stretch;
     this.#point(stretch && rowPick(this.#pointed, row, stretch));
   }

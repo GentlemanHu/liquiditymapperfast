@@ -3643,7 +3643,7 @@ export class HeatPane {
    * trade is on the map for them to stand out from.
    */
   readonly #link = new FlowLink({
-    read: async (from, to, minUsd, whole) => { if (whole) return readWhole((a, b) => this.hub.printsIn(a, b, minUsd), from, to, minUsd); const a = await this.hub.printsIn(from, to, minUsd); return { prints: a.prints, whole: a.floor <= minUsd }; },
+    read: async (from, to, minUsd, whole) => { if (whole) return readWhole((a, b) => this.hub.printsIn(a, b, minUsd), from, to, minUsd); const a = await this.hub.printsIn(from, to, minUsd); return { ...a, whole: a.floor <= minUsd }; },
     coin: () => currentCoin().coin,
     redraw: () => { this.invalidateHover(); }, again: ms => { if (ms === undefined) { this.invalidateHover(); return; } clearTimeout(this.#linkTimer); this.#linkTimer = setTimeout(() => { this.invalidateHover(); }, ms); },
     told: (pick, lit) => { this.onFlowLit?.(pick, lit); },

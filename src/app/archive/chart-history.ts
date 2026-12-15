@@ -547,7 +547,7 @@ export class ChartHistory {
     const prints = largest([...olderList, ...list], PRINTS_PER_ANSWER);
     // Asked for in parts, only the source's own answer can hold more: a file holds what it holds.
     const all = Math.max(floor, own.floor, wholeFrom(prints, min ?? 0));
-    return { prints: only ? prints.filter(p => p.usd >= all) : prints, floor: all, final: own.final || floor > own.floor, ...(wide && floor > (min ?? 0) ? { wide } : {}),
+    return { prints: only ? prints.filter(p => p.usd >= all) : prints, floor: all, final: own.final || floor > own.floor, ...(wide && floor > (min ?? 0) || (all > (min ?? 0) && own.prints.length >= PRINTS_PER_ANSWER) ? { wide: true } : {}),
       // With nothing of the files in it, nor any they would have for another market, what it was picked out of serves the next row too.
       ...(own.everyone && alone ? { everyone: own.everyone } : {}) };
   }

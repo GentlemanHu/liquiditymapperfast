@@ -50,6 +50,8 @@ function firstAt(items: readonly { t: number }[], t: number): number {
 
 interface Read {
   orders: readonly Print[]; keys: ReadonlySet<string>; state: 'reading' | 'failed' | 'part' | 'ready'; whole: boolean;
+  /** The size from which it holds every order of the candle: Infinity before anything was read. */
+  floor: number;
   /** The bar it was asked for, and when (the wall clock's): one asked before its candle had ended is of the candle until then. */
   pick: FlowPick; at: number;
   failedAt: number;
@@ -86,8 +88,8 @@ export class FlowLink {
   #told: FlowPick | null = null;
 
   constructor(private readonly host: {
-    /** The market orders of a stretch from a size up: all of them (`whole`), or its largest in one question. */
-    read(from: number, to: number, minUsd: number, whole: boolean): Promise<{ prints: Print[]; whole: boolean }>;
+    /** The market orders of a stretch from a size up: all of them (`whole`), or its largest in one question; and the size from which none is missing. */
+    read(from: number, to: number, minUsd: number, whole: boolean): Promise<{ prints: Print[]; whole: boolean; floor: number }>;
     coin(): string;
     /** The whole map has to be drawn again, or the pointer's layer alone, at the next frame or after `ms` (the last one asked for counts: one timer). */
     redraw(): void;
@@ -154,9 +156,9 @@ export class FlowLink {
 
   /** A bar's own that the page knows of, the largest first: in its books, and in the candle's own reading; and how many a clicked bar has in all. */
   #listOf(scene: LinkScene, pick: FlowPick, read: Read | null): BarList {
-    // With nothing read, only those of a size the book holds every order from: the others are the few the stream happened to bring. A candle read whole
-    // that had none yet is read: what the stream brings since is all of it.
-    const floor = pick.kind === 'orders' && read?.state !== 'ready' && !read?.orders.length ? scene.floor(pick) : 0;
+    // Of the book's, only those of a size that the book or what was read holds every order from: the others are the few the stream happened to bring.
+    // A candle read whole that had none yet is read: what the stream brings since is all of it.
+    const floor = pick.kind === 'orders' && read?.state !== 'ready' ? Math.min(scene.floor(pick), read?.floor ?? Infinity) : 0;
     const items = scene.held(pick), first = firstAt(items, pick.from), end = firstAt(items, pick.to), state = read?.state ?? '', rule = scene.rule(pick), was = this.#lists.find(l => l.pick === pick);
     if (was && was.rule === rule && was.floor === floor && was.items === items && was.first === first && was.end === end && was.read === read && was.state === state) return was;
     const mine = (item: Print | Liquidation): boolean => (isPrint(item) ? isOrderOf(pick, item) : isLiquidationOf(pick, item)) && scene.allows(pick, item), top: (Print | Liquidation)[] = [];
@@ -214,11 +216,11 @@ export class FlowLink {
       if (pick.held && held.state === 'reading') held.pick = pick; // clicked again before it came: it is this bar's, not read twice
       return held;
     }
-    const mine: Read = { orders: held?.orders ?? [], keys: held?.keys ?? new Set(), state: 'reading', whole, pick, at: this.host.clock(), failedAt: 0 };
+    const mine: Read = { orders: held?.orders ?? [], keys: held?.keys ?? new Set(), floor: held?.floor ?? Infinity, state: 'reading', whole, pick, at: this.host.clock(), failedAt: 0 };
     this.#reads.delete(key); this.#reads.set(key, mine);
     for (const old of this.#reads.keys()) { if (this.#reads.size <= READS_MAX) break; this.#reads.delete(old); }
     this.host.read(pick.from, pick.to, pick.min, whole).then(r => {
-      mine.orders = r.prints; mine.keys = new Set(r.prints.map(printKey)); mine.state = r.whole ? 'ready' : 'part'; this.host.again();
+      mine.orders = r.prints; mine.keys = new Set(r.prints.map(printKey)); mine.floor = r.floor; mine.state = r.whole ? 'ready' : 'part'; this.host.again();
     }, () => { mine.state = 'failed'; mine.failedAt = this.host.now(); this.host.again(); });
     return mine;
   }

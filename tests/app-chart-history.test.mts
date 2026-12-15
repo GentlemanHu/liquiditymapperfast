@@ -4,8 +4,9 @@ import { addRows, addTotals, fileStarts, readChartFile, type ChartBlock, type Ol
 import { ChartHistory } from '../src/app/archive/chart-history.ts';
 import { FootprintData } from '../src/app/panes/footprint.ts';
 import { liquidationCover } from '../src/app/liq-days.ts';
-import { wholeFrom } from '../src/app/prints.ts';
+import { printsOfOnly, wholeFrom } from '../src/app/prints.ts';
 import type { DataSource, FootprintResponse } from '../src/app/source.ts';
+import { PRINTS_PER_ANSWER } from '../src/shared/prints.ts';
 
 const MINUTE = 60_000, HOUR = 3_600_000, DAY = 24 * HOUR, NOW = 1_796_600_000_000, OPEN = Math.floor(NOW / HOUR) * HOUR;
 const PERP = 'binance:BTCUSDT', SPOT = 'binancespot:BTCUSDT';
@@ -51,7 +52,7 @@ async function world(hours: number, { kind = 'browser' as 'browser' | 'server', 
       return { step: 4, fine: 1, bars, from, ...(venues ? { venues: ['okx:BTC-USDT-SWAP'] } : {}), ...(sums ? { totals: true, coins: true } : {}) };
     },
     prints: async (from: number, to: number) => { own.push(`prints|${from}|${to}`); return [{ t: to - 1, id: PERP, side: 'buy', price: 1, usd: 30_000 }]; },
-    printsOf: async (from: number, to: number, min: number, only: { max: number; ids: readonly string[] }) => { own.push(`some|${from}|${to}`); return { prints: [{ t: to - 1, id: PERP, side: 'buy', price: 1, usd: 130_000 }].filter(p => p.usd >= min && p.usd < only.max && only.ids.includes(p.id)), floor: min, final: true, everyone: [] }; },
+    printsOf: async (from: number, to: number, min: number, only: { max: number; ids: readonly string[] }) => { own.push(`some|${from}|${to}`); if (only.max === 7e5) return printsOfOnly(Array.from({ length: PRINTS_PER_ANSWER }, (_, i) => ({ t: from + i, id: PERP, side: 'buy' as const, price: 1, usd: i ? 120_000 : min })), min); return { prints: [{ t: to - 1, id: PERP, side: 'buy', price: 1, usd: 130_000 }].filter(p => p.usd >= min && p.usd < only.max && only.ids.includes(p.id)), floor: min, final: true, everyone: [] }; },
     liquidations: async (from: number, to: number) => { own.push(`liq|${from}|${to}`); return []; },
   } as unknown as DataSource;
   let changes = 0;
@@ -300,6 +301,8 @@ test('some of the large trades: the files\' own and the source\'s, from the size
   assert.deepEqual([got.prints.map(p => [p.id, p.usd]), got.floor, got.final], [[[PERP, 300_000], [PERP, 120_000], [PERP, 130_000]], 120_000, true]);
   assert.deepEqual(w.own.filter(q => /^(some|prints)\|/.test(q)), [`some|${OPEN - 5 * HOUR}|${OPEN + HOUR}`], 'the source is asked for its own hours alone');
   assert.deepEqual([got.everyone, (await w.source.printsOf!(OPEN, OPEN + HOUR, 100_000, only)).everyone], [undefined, []], 'what an answer was picked out of serves the next row where the files have no part in it');
+  // A full answer of the source's own that ends among orders of the smallest size asked for may lack some of those: a shorter stretch has them.
+  const tied = await w.source.printsOf!(OPEN, OPEN + HOUR, 100_000, { ...only, max: 7e5 }); assert.deepEqual([tied.prints.length, tied.floor, tied.wide], [PRINTS_PER_ANSWER - 1, 100_000.01, true]);
   // Over more than four days the files read hold fewer of each hour: a shorter stretch would bring more.
   const far = OPEN - 120 * HOUR; put(w, 'cbigwide', [{ hour, names: [PERP], columns: [new Float32Array([600_000]), new Uint32Array([1_000]), new Uint8Array([1]), new Float64Array([1]), new Float64Array([700_000]), new Uint32Array(1), new Float32Array(1), new Float32Array(1)] }]);
   const wide = await w.source.printsOf!(far, OPEN + HOUR, 100_000, only); assert.deepEqual([wide.floor, wide.final, wide.wide, got.wide], [600_000, true, true, undefined]);

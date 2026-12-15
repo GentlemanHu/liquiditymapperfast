@@ -247,8 +247,8 @@ export class Positions {
   hush(on: boolean): void { if (on === this.#hushed) return; this.#hushed = on; if (this.circles.group) this.#told(); }
   /** The group named where the view holds none of its circles: the map stays as at rest and the legend says it, never all else dimmed with nothing lit. */
   get #blank(): PositionsGroup | null { const group = this.#named; return group !== null && !this.#anyInView(group) ? group : null; }
-  /** The bar of the pane shaded across the map (HeatPane `paneBar`): none while the Range panel's are lit over it, or a box's lines are drawn. */
-  get bar(): GroupCircles['bar'] { return this.#pick || this.#lined ? null : this.circles.bar; }
+  /** The bar of the pane shaded across the map (HeatPane `paneBar`): none while the Range panel's are lit over it, a box's lines are drawn, or its group gives way. */
+  get bar(): GroupCircles['bar'] { return this.#pick || this.#lined || this.#hushed ? null : this.circles.bar; }
   /** Every time a circle stands at, whatever its group and size (the checks that first saw them): read once per version of the files. */
   #checks: { version: number; times: Float64Array } | null = null;
   get checks(): Float64Array {

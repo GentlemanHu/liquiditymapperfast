@@ -332,7 +332,7 @@ async function main(): Promise<void> {
   // So does a row of the flow column while the pointer is on it (cvd/row-pick.ts): the newest pointed at, over a bar held by a click, which comes back after.
   let column: CvdPane | null = null;
   heat.flowPick = () => column?.pick ?? sizes.pick;
-  heat.paneBar = () => { if (column?.pick) return column.bar; const bar = sizes.pick, other = positions?.bar ?? null; return bar && (bar.kind !== 'empty' || !other) ? bar : other; };
+  heat.paneBar = () => { if (column?.pick) return column.bar ?? positions?.bar ?? null; const bar = sizes.pick, other = positions?.bar ?? null; return bar && (bar.kind !== 'empty' || !other) ? bar : other; };
   heat.onFlowLit = (pick, lit) => { const row = pick?.row ? pick : null; sizes.said(row ? null : pick, lit); if (row) column?.said(row, lit); positions?.hush(row !== null && lit.shown > 0); };
   sizes.onPick = () => { heat.invalidateHover(); positionsPane?.flowChanged(); };
   sizes.onHold = () => { positionsPane?.letGo(); };

@@ -31,7 +31,7 @@ function reads(all: Print[], old = false) {
     ask: (from, to, min, only, signal) => new Promise<PrintsOf>((resolve, reject) => {
       at.asked.push({ from, to, min, signal });
       const of = all.filter(p => p.t >= from && p.t < Math.min(to, at.clock) && p.usd >= min), mine = of.filter(p => p.usd < only.max && only.ids.includes(p.id));
-      out.push({ answer: ok => { if (!ok) reject(new Error('no answer')); else if (old) resolve(printsOfAll(largestPrints(of, PRINTS_PER_ANSWER), min, only)); else { const got = largestPrints(mine, PRINTS_PER_ANSWER); resolve({ prints: got, floor: got.length < PRINTS_PER_ANSWER ? min : Math.min(...got.map(p => p.usd)), final: true }); } } });
+      out.push({ answer: ok => { if (!ok) reject(new Error('no answer')); else if (old) resolve(printsOfAll(largestPrints(of, PRINTS_PER_ANSWER), min, only)); else resolve(printsOfOnly(largestPrints(mine, PRINTS_PER_ANSWER), min)); } });
       at.most = Math.max(at.most, out.length);
       signal.addEventListener('abort', () => { reject(new Error('let go')); });
     }),
@@ -69,7 +69,7 @@ test('a row of more than one answer can hold is its largest, and says from which
   assert.equal(got.orders.length, ROW_MAX); assert.deepEqual([got.state, got.more], ['ready', true]); assert.ok(got.floor > 25_000);
   assert.deepEqual(keys(got.orders), keys(own(all, row, got.floor)), 'every one of its own from there up');
   assert.equal(m.at.asked.length, 1, 'asked for in parts it would be no more than are drawn');
-  const alike = reads(Array.from({ length: ROW_MAX + 50 }, (_, i) => print(50 * H + i, 25_000))), cut = await alike.rest(row); assert.deepEqual([cut.orders.length, cut.more], [ROW_MAX, true], 'cut among orders of its very smallest size');
+  const alike = reads(Array.from({ length: ROW_MAX + 50 }, (_, i) => print(50 * H + i, i < ROW_MAX - 10 ? 30_000 : 25_000))), cut = await alike.rest(row); assert.deepEqual([cut.orders.length, cut.more, cut.orders.at(-1)!.usd], [ROW_MAX - 10, true, 30_000], 'cut among orders of its very smallest size: which of those are missing is not known, so none of them');
 });
 
 test('an older server\'s answer up to the newest holds nothing from after it was given: the stream\'s orders do', async () => {
@@ -213,15 +213,19 @@ test('a shorter stretch of a row cut at its largest is read again: it holds smal
 
 // ---- the pick ------------------------------------------------------------------------------------------------------------------------------------
 
-const column = (over: Partial<ColumnWindow> = {}): ColumnWindow => ({ t0: 10 * H, t1: 20 * H, live: true, replay: false, since: null, ...over });
+const column = (over: Partial<ColumnWindow> = {}): ColumnWindow => ({ t0: 10 * H, t1: 20 * H, live: true, replay: null, since: null, ...over });
 test('a row lights the part of its window the map shows and the recording holds', () => {
   assert.deepEqual(stretchOf(column(), { t0: 10 * H, t1: 20.5 * H }), { from: 10 * H, end: 20 * H, to: Infinity, whole: true }, 'up to the newest');
   assert.deepEqual(stretchOf(column(), { t0: 15 * H, t1: 20.5 * H }), { from: 15 * H, end: 20 * H, to: Infinity, whole: false }, 'a longer span than the map');
   assert.deepEqual(stretchOf(column(), { t0: 5 * H, t1: 18 * H }), { from: 10 * H, end: 18 * H, to: 18 * H, whole: false }, 'the map panned back');
   assert.deepEqual(stretchOf(column({ since: 16 * H }), { t0: 0, t1: 21 * H }), { from: 16 * H, end: 20 * H, to: Infinity, whole: false }, 'where recording began');
   assert.deepEqual(stretchOf(column({ live: false }), { t0: 5 * H, t1: 30 * H }), { from: 10 * H, end: 20 * H, to: 20 * H, whole: true });
-  const replay = (t1: number) => stretchOf(column({ live: false, replay: true, t1 }), { t0: 5 * H, t1: 30 * H })!, ends = Array.from({ length: 601 }, (_, i) => replay(20 * H + i * 1_000));
-  assert.ok(new Set(ends.map(e => e.to)).size <= 2, 'a replay\'s end moves at every drawing: what is asked for does not'); assert.ok(ends.every(e => e.to >= e.end && e.to - e.end < 25 * H / 8), 'nor does it reach far past its moment: what has not happened yet would take the places of what has');
+  const replay = (t1: number, pace = 1, t0 = 10 * H, view = { t0: 5 * H, t1: 30 * H }) => stretchOf(column({ t0, live: false, replay: pace, t1 }), view)!, ends = Array.from({ length: 601 }, (_, i) => replay(20 * H + i * 1_000));
+  assert.ok(new Set(ends.map(e => e.to)).size <= 2, 'a replay\'s end moves at every drawing: what is asked for does not'); assert.ok(ends.every(e => e.to >= e.end && e.to - e.end < 10 * H / 7), 'nor does it reach far past its moment: what has not happened yet would take the places of what has');
+  // Five minutes of a map of a week: a little past them, not hours; and played fast, a question every two seconds at most.
+  const five = (t1: number, pace: number) => replay(t1, pace, t1 - 5 * 60_000, { t0: 0, t1: 168 * H });
+  assert.ok(Array.from({ length: 300 }, (_, i) => five(20 * H + i * 1_000, 0)).every(e => e.to >= e.end && e.to - e.end < 45_000));
+  assert.ok(new Set(Array.from({ length: 600 }, (_, i) => five(20 * H + i * 300 * 1_000 / 60, 300).to)).size <= 6, 'ten seconds at 300 times');
   assert.equal(stretchOf(column(), { t0: 21 * H, t1: 30 * H }), null); assert.equal(stretchOf(column(), { t0: 1 * H, t1: 9 * H }), null);
 });
 
@@ -336,6 +340,7 @@ test('the box says how many are lit, from which size up where some are missing, 
   assert.match(words(lit({}, { floor: 8e6, shorter: true }))[0]!, /^None lit: over a stretch this long only larger orders could be read\. Zoom in/); assert.match(words(lit({}, { floor: 8e6, shorter: true }), pick, false)[0]!, /Choose a shorter span/);
   assert.deepEqual(words(lit({}, { floor: 2e6, shorter: true })), ['There were no orders from $2M up.', 'Over a stretch this long only these could be read: zoom in to see the smaller ones.'], 'those from there up were read, and there were none');
   assert.deepEqual(words(lit()), ['There were no orders of this size.']); assert.deepEqual(words(lit({ of: 3, away: true })), ['None lit: its orders are above or below the chart.']);
+  assert.deepEqual(words(lit({ of: 3, away: true, more: true, row: { floor: 2e6, shorter: true } })), ['None lit: its orders from $2M up are above or below the chart.', 'Over a stretch this long only these could be read: zoom in to see the smaller ones.']);
   assert.deepEqual(words(null, null), ['The chart shows none of this window.']);
   assert.deepEqual(words(null, rowPick(null, source({ min: 0, max: 25_000, orders: false }), { from: 1, end: 2, to: 2, whole: true })), ['Orders under $25K are not recorded one by one, so none light up on the chart.']);
   // A venue's row is of every size: what is lit of it begins where the recording does.

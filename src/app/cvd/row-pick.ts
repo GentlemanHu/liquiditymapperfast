@@ -6,8 +6,8 @@ import type { FlowPick } from '../size-history/chart-link.ts';
  * there is lights it, and only one of the two is lit at a time.
  */
 
-/** The column's window, whether it runs on with the clock, whether a replay ends it, and when the flow began where that is later than its start. */
-export interface ColumnWindow { t0: number; t1: number; live: boolean; replay: boolean; since: number | null }
+/** The column's window, whether it runs on with the clock, how many times as fast a replay that ends it plays (0: paused; null: none), and when the flow began where that is later than its start. */
+export interface ColumnWindow { t0: number; t1: number; live: boolean; replay: number | null; since: number | null }
 /** The stretch of it whose orders are lit: up to `end` now, and up to `to` as it is asked for (Infinity where the newest count). `whole`: it is the column's whole window. */
 export interface RowStretch { from: number; end: number; to: number; whole: boolean }
 
@@ -18,9 +18,10 @@ const SLACK = 0.005;
 export function stretchOf(w: ColumnWindow, view: { t0: number; t1: number }): RowStretch | null {
   const from = Math.max(w.t0, view.t0, w.since ?? -Infinity), end = Math.min(w.t1, view.t1), slack = SLACK * (w.t1 - w.t0);
   if (!(end > from)) return null;
-  // A replay's window ends a little later at every drawing: it is asked for a sixteenth of the map at a time or so, and the map draws nothing past its moment.
-  const step = 2 ** Math.ceil(Math.log2((view.t1 - view.t0) / 16));
-  return { from, end, to: view.t1 < w.t1 ? end : w.live ? Infinity : w.replay ? Math.ceil(end / step) * step : end, whole: from <= w.t0 + slack && end >= w.t1 - slack };
+  // A replay's window ends a little later at every drawing: it is asked for a sixteenth of itself at a time or so, or two seconds' playing. The map draws
+  // nothing past its moment, and no more than that is asked for: what has not happened yet would take the places of what has.
+  const step = 2 ** Math.ceil(Math.log2(Math.max((end - from) / 16, (w.replay ?? 0) * 2_000)));
+  return { from, end, to: view.t1 < w.t1 ? end : w.live ? Infinity : w.replay !== null ? Math.ceil(end / step) * step : end, whole: from <= w.t0 + slack && end >= w.t1 - slack };
 }
 
 /** What a row lights: the sizes and the markets it adds up. `orders` false: the recording does not keep those one by one. */
