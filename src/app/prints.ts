@@ -42,26 +42,34 @@ export function wholeFrom(rows: readonly Print[], minUsd: number): number {
 
 /**
  * Some of a stretch's orders, those of `PrintsOnly`: every one there is of them from `floor` dollars up and none smaller. `final`: asking for a
- * part of the stretch would bring no more of them.
+ * part of the stretch would bring no more of them, but for a shorter one where it is `wide`: some of it came from files that hold less of each
+ * hour the longer the stretch is.
  */
-export interface PrintsOf { prints: Print[]; floor: number; final: boolean;
+export interface PrintsOf { prints: Print[]; floor: number; final: boolean; wide?: boolean;
   /** The answer it was picked out of, where that was everyone's orders: every one of the stretch from `floor` up, so what another row would get. */
   everyone?: readonly Print[] }
+/** The same from a source that was asked for those alone: one as long as an answer can be may lack others as large as its smallest. */
+export function printsOfOnly(prints: Print[], minUsd: number): PrintsOf {
+  const floor = wholeFrom(prints, minUsd);
+  return { prints, floor: prints.length >= PRINTS_PER_ANSWER && floor === minUsd ? floor + 0.01 : floor, final: true };
+}
 /**
  * The same out of an answer about everyone's orders of every size: what a source from before `printsOf` gives. Cut at its largest, it holds all
  * of them from its smallest order up, which can be none: larger ones, or other markets', took the places.
  */
 export function printsOfAll(rows: Print[], minUsd: number, only: PrintsOnly): PrintsOf {
   const floor = wholeFrom(rows, minUsd), ids = new Set(only.ids);
-  return { prints: rows.filter(p => p.usd >= floor && p.usd < only.max && ids.has(p.id)), floor, final: floor <= minUsd, everyone: rows };
+  return { prints: rows.filter(p => p.usd >= floor && p.usd < only.max && ids.has(p.id)), floor, final: rows.length < PRINTS_PER_ANSWER ? floor <= minUsd : floor < minUsd, everyone: rows }; // one cut may lack others as large as its smallest
 }
 
 /**
  * Marks held for drawing (large trades, liquidations), oldest first, without duplicates (a window fetched from history and the live stream overlap).
  * Bounded: past `max` the oldest are dropped, except those in the window of history that was last asked for (`keep`): it is what is being
  * looked at, and a window that was fetched only to be trimmed away at once would be marked as covered and never fetched again. When that
- * window alone holds more, its smallest go (the map draws the largest in view).
+ * window alone holds more, its smallest go (the map draws the largest in view), those of the last minutes last (`NEWEST_MS`).
  */
+/** What was read of a row of the flow column, or of a bar, goes on from the newest orders for a few minutes, whatever their size. */
+const NEWEST_MS = 10 * 60_000;
 export class TimeBook<T extends { t: number; usd: number }> {
   items: T[] = [];
   #keys = new Set<string>();
@@ -101,7 +109,8 @@ export class TimeBook<T extends { t: number; usd: number }> {
   #trim(): void {
     const over = this.items.length - this.max, keep = this.#keep, gone = new Set<T>();
     for (const p of this.items) { if (gone.size >= over) break; if (!keep || p.t < keep.from || p.t >= keep.to) gone.add(p); }
-    if (gone.size < over) for (const p of [...this.items].filter(p => !gone.has(p)).sort((a, b) => a.usd - b.usd || a.t - b.t)) { if (gone.size >= over) break; gone.add(p); this.whole = Math.max(this.whole, p.usd + 0.01); }
+    const since = this.items[this.items.length - 1]!.t - NEWEST_MS, newest = (p: T): number => p.t >= since ? 1 : 0;
+    if (gone.size < over) for (const p of [...this.items].filter(p => !gone.has(p)).sort((a, b) => newest(a) - newest(b) || a.usd - b.usd || a.t - b.t)) { if (gone.size >= over) break; gone.add(p); this.whole = Math.max(this.whole, p.usd + 0.01); }
     this.items = this.items.filter(p => !gone.has(p));
     for (const p of gone) this.#keys.delete(this.#twins.get(p) ?? this.keyOf(p));
   }

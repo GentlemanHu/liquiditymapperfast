@@ -5,7 +5,7 @@ import { rowPick, stretchOf, type ColumnWindow, type RowSource } from '../src/ap
 import { PART_REACH, RowReads, ROW_MAX, type RowAsk } from '../src/app/cvd/row-reads.ts';
 import { FlowLink, type LinkScene } from '../src/app/panes/flow-link.ts';
 import { placeRow, plotKey, ROW_CIRCLES, RowPicture, RowPlaces, type RowMark, type RowPlot } from '../src/app/panes/row-marks.ts';
-import { printKey, printsOfAll, wholeOnlyFrom, type Print, type PrintsOf } from '../src/app/prints.ts';
+import { printKey, printsOfAll, printsOfOnly, wholeOnlyFrom, type Print, type PrintsOf } from '../src/app/prints.ts';
 import type { FlowLit, FlowPick } from '../src/app/size-history/chart-link.ts';
 import { largestPrints, PRINTS_PER_ANSWER, type PrintsOnly } from '../src/shared/prints.ts';
 
@@ -52,6 +52,9 @@ test('orders that are alike are each counted: in an answer, in an answer made of
   live.at.live = { items: [fresh, { ...fresh }], version: 2 }; live.at.now += 2_000; assert.equal(live.rows.want(now).orders.length, 2);
   live.at.live = { items: [fresh, { ...fresh }, print(NOW + 1, 3e5)], version: 3 }; live.at.now += 2_000; assert.equal(live.rows.want(now).orders.length, 3, 'each joins once');
   const both = reads([fresh]); await both.rest(now); both.at.live = { items: [fresh, print(NOW + 1, 3e5)], version: 2 }; both.at.now += 2_000; assert.equal(both.rows.want(now).orders.length, 2, 'what the answer held too is no other order');
+  // One alike that comes after the first joined is another.
+  both.at.live = { items: [fresh, { ...fresh }, print(NOW + 1, 3e5)], version: 3 }; both.at.now += 2_000; assert.equal(both.rows.want(now).orders.length, 3);
+  both.at.live = { ...both.at.live, version: 4 }; both.at.now += 2_000; assert.equal(both.rows.want(now).orders.length, 3);
 });
 
 test('a source that knows the row\'s question gives every order of it, in one question', async () => {
@@ -131,7 +134,9 @@ test('a pointer passing over rows asks for none, and what it leaves is let go an
   // Back on the first: it is asked for again, as if it had not been.
   await m.rest(first); assert.equal(m.at.asked.length, 2);
   m.rows.leave(); const again = m.rows.want(first); assert.deepEqual([again.state, m.at.asked.length], ['ready', 2], 'read once, it is kept');
-  m.at.revision = 's'; assert.equal(m.rows.want(first).state, 'ready', 'more history read stands behind the next pointing'); m.rows.leave(); const stale = m.rows.want(first); assert.deepEqual([stale.state, stale.orders.length], ['reading', 0], 'what may no longer be there is not shown meanwhile');
+  // The recording may hold others now: read again under the pointer, what is lit standing meanwhile; the next time it is pointed at, nothing does.
+  m.at.now += 150; const lit = m.rows.want(first).orders; m.at.revision = 's'; const anew = m.rows.want(first); assert.deepEqual([anew.state, anew.orders === lit, m.at.asked.length], ['reading', true, 3]); await m.settle(); assert.equal(m.rows.want(first).state, 'ready');
+  m.rows.leave(); m.at.revision = 't'; const stale = m.rows.want(first); assert.deepEqual([stale.state, stale.orders.length], ['reading', 0], 'what may no longer be there is not shown meanwhile');
   m.at.revision = 'r'; m.rows.leave(); await m.rest(first);
   m.at.clock += 6 * 60_000; m.rows.leave(); assert.equal(m.rows.want(first).state, 'ready', 'a stretch that has ended stands');
   m.rows.leave(); const live = ask(1e6, 5e6, { to: Infinity, key: 'live' }); await m.rest(live); m.rows.leave(); m.at.clock += 6 * 60_000; m.rows.want(live); m.at.now += 150; assert.equal(m.rows.want(live).state, 'reading', 'one up to the newest is read again after five minutes');
@@ -142,6 +147,37 @@ test('a reading that fails is said and tried again after a quarter of a minute',
   m.rows.want(row); m.at.now += 150; m.rows.want(row); await m.settle(false);
   const got = m.rows.want(row); assert.deepEqual([got.state, got.orders.length, m.at.asked.length], ['failed', 0, 1]); assert.ok(got.wake > 14_000 && got.wake <= 15_000);
   m.at.now += 15_001; assert.equal(m.rows.want(row).state, 'reading'); assert.equal(m.at.asked.length, 2); await m.settle(); assert.equal(m.rows.want(row).state, 'ready');
+  // The connection was gone for two minutes and is back: the question is a new one, up to now, not the one of then.
+  const back = reads(recording(5_000)), now = ask(1e6, 5e6, { to: Infinity }); back.rows.want(now); back.at.now += 150; back.rows.want(now); await back.settle(false); assert.equal(back.rows.want(now).state, 'failed');
+  back.at.now += 5_000; back.at.clock += 120_000; back.at.revision = 's'; assert.equal(back.rows.want(now).state, 'reading'); assert.deepEqual([back.at.asked.length, back.at.asked[1]!.to - back.at.asked[0]!.to], [2, 120_000]);
+});
+
+test('a stretch that ends a little after now, as a replay near the live edge has, takes the orders that come until it ends', async () => {
+  for (const old of [false, true]) {
+    const since = Array.from({ length: 300 }, (_, i) => print(NOW + i * 1_000, 2e6 + i)), all = [...recording(5_000), ...since], m = reads(all, old), row = ask(1e6, 5e6, { to: NOW + 200_000 });
+    const move = (ms: number): void => { m.at.now += ms; m.at.clock += ms; const items = all.filter(p => p.t < m.at.clock); m.at.live = { items, version: items.length }; };
+    assert.equal((await m.rest(row)).orders.filter(p => p.t >= NOW).length, 0); move(100_000); assert.equal(m.rows.want(row).orders.filter(p => p.t >= NOW).length, 100); move(200_000); assert.equal(m.rows.want(row).orders.filter(p => p.t >= NOW).length, 200, 'none past its end');
+    assert.equal((await m.rest({ ...row, to: Infinity })).orders.filter(p => p.t >= NOW).length, 300, 'the replay left: the orders since are asked for');
+    m.rows.leave(); move(400_000); await m.rest(row); m.rows.leave(); const other = ask(2e6, 5e6, { to: NOW + 250_000 }), got = await m.rest(other); assert.deepEqual(keys(got.orders), keys(own(all, other)), 'nor does another stretch take it for one that had ended');
+  }
+  // An older server's newest third is of the newest too, where the row's own stretch has ended.
+  const since = Array.from({ length: 100 }, (_, i) => print(NOW + i * 500, 2e5 + i)), all = [...recording(50_000), ...since], m = reads(all, true);
+  m.rows.want(ask(1e5, 2e5, { to: Infinity })); m.at.now += 150; m.rows.want(ask(1e5, 2e5, { to: Infinity })); await m.settle(); m.rows.leave(); // one answer, cut
+  await m.rest(ask(1e5, 5e5, { to: NOW })); m.rows.leave(); m.at.now += 120_000; m.at.clock += 120_000;
+  const past = ask(1.2e5, 5e5, { from: 85 * H, to: NOW + 50_000 }), got = await m.rest(past); assert.deepEqual(keys(got.orders), keys(own(all, past, got.floor))); assert.ok(got.orders.some(p => p.t > NOW));
+});
+
+test('an answer cut among orders of the row\'s own smallest size says that there are more', async () => {
+  const ties = Array.from({ length: PRINTS_PER_ANSWER + 40 }, (_, i) => print(50 * H + i, i < 4_000 ? 6e5 : 1e5)), row = ask(1e5, 5e5, { from: 49 * H, to: 52 * H });
+  assert.deepEqual([printsOfAll(ties.slice(0, PRINTS_PER_ANSWER), 1e5, row).final, printsOfAll(ties.slice(0, 4_500), 1e5, row).final], [false, true]);
+  const m = reads(ties, true), got = await m.rest(row); assert.ok(m.at.asked.length > 1 && (got.more || got.orders.length === 1_040), 'asked for in parts');
+  const large = { ...row, key: 'next', min: 1e5, max: 4e5 }; m.rows.leave(); const next = await m.rest(large); assert.ok(next.more || next.orders.length === 1_040, 'nor is the next row told it is whole');
+  const only = Array.from({ length: PRINTS_PER_ANSWER }, (_, i) => print(i, i ? 2e5 : 1e5)); assert.ok(printsOfOnly(only, 1e5).floor > 1e5); assert.deepEqual([printsOfOnly(only, 99_999.5).floor, printsOfOnly(only.slice(1), 1e5).floor], [1e5, 1e5]);
+});
+
+test('where a longer stretch is read from files that hold less of each hour, a shorter one is said to bring more', async () => {
+  const m = new RowReads({ ask: async () => ({ prints: [print(50 * H, 7e5)], floor: 6e5, final: true, wide: true }), live: () => ({ items: [], version: 0 }), from: () => Infinity, revision: () => 'r', now: () => now, clock: () => NOW, told: () => {} }), row = ask(1e5, Infinity);
+  let now = 0; m.want(row); now = 150; m.want(row); await new Promise(r => setTimeout(r, 0)); const got = m.want(row); assert.deepEqual([got.state, got.more, got.floor], ['ready', true, 6e5]);
 });
 
 test('the newest orders join a row up to now, once a second at most, and only its own', async () => {
@@ -298,6 +334,7 @@ test('the box says how many are lit, from which size up where some are missing, 
   for (const shorter of [true, false]) assert.deepEqual(words(lit({ shown: 900, of: 900, state: 'failed' }, { ...cut, shorter })), ['900 orders from $1.3M up lit on the chart', 'The others could not be read: asked again in a few seconds.']);
   assert.deepEqual(words(lit({}, { floor: 8e6, shorter: false })), ['Orders under $8M are not recorded one by one, so none light up on the chart.'], 'nothing is gained by zooming in'); assert.deepEqual(words(lit({}, { floor: 2e6, shorter: false })), ['There were no orders from $2M up.', 'Smaller ones are not recorded one by one here.']);
   assert.match(words(lit({}, { floor: 8e6, shorter: true }))[0]!, /^None lit: over a stretch this long only larger orders could be read\. Zoom in/); assert.match(words(lit({}, { floor: 8e6, shorter: true }), pick, false)[0]!, /Choose a shorter span/);
+  assert.deepEqual(words(lit({}, { floor: 2e6, shorter: true })), ['There were no orders from $2M up.', 'Over a stretch this long only these could be read: zoom in to see the smaller ones.'], 'those from there up were read, and there were none');
   assert.deepEqual(words(lit()), ['There were no orders of this size.']); assert.deepEqual(words(lit({ of: 3, away: true })), ['None lit: its orders are above or below the chart.']);
   assert.deepEqual(words(null, null), ['The chart shows none of this window.']);
   assert.deepEqual(words(null, rowPick(null, source({ min: 0, max: 25_000, orders: false }), { from: 1, end: 2, to: 2, whole: true })), ['Orders under $25K are not recorded one by one, so none light up on the chart.']);

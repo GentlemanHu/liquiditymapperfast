@@ -453,7 +453,8 @@ test('prints() and liquidations() heal corroborated gaps, ignore permanently dis
   // Of some markets: the hole of one of them is filled, from the size its hours' files hold them all; another's hole is nothing to a row without it.
   // (Hyperliquid's recording went on through it here.)
   const some = async (ids: string[]) => { const got = await source.printsOf!(OPEN - 3 * HOUR, to, 10_000, { max: Infinity, ids }); return [got.prints.map(p => p.usd), got.floor, got.everyone !== undefined]; };
-  assert.deepEqual(await some([PERP]), [[400_000, 500_000], 300_000, false]); assert.deepEqual(await some([HL]), [[], 10_000, true]);
+  assert.deepEqual(await some([PERP]), [[400_000, 500_000], 300_000, false]); assert.deepEqual(await some([HL]), [[], 10_000, false], 'what the hole lacks of the other is not handed on to its row');
+  assert.equal((await source.printsOf!(gapTo, to, 10_000, { max: Infinity, ids: [HL] })).everyone, ownPrints, 'after the hole it is');
 
   const liqs = await source.liquidations!(from, to, 10_000);
   assert.equal(liqs.length, 3, '2 local liqs + 1 genuinely missed gap liq (exact & fuzzy dups dropped, disabled OKX outside gap excluded)');

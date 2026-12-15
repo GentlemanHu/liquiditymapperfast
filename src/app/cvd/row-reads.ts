@@ -13,7 +13,8 @@ import { printKey, type Print, type PrintsOf } from '../prints.ts';
  *   (`host.from`), and answers about everyone's orders, which are what the next row would be given too.
  * - Nothing is asked for a row the pointer only passes (`ASK_MS`); a question still out when the pointer leaves is let go, and one that cannot be is
  *   kept for the next time and lights nothing.
- * - What was read stands while the pointer is on the row, with what the stream has brought since (`LIVE_MS`), and for five minutes after it was asked.
+ * - What was read stands while the pointer is on the row, with what the stream has brought since (`LIVE_MS`), and for five minutes after it was asked;
+ *   where the recording may hold others now (a connection lost and back), it is read again, and what is lit stays until it is.
  */
 
 /** What a row asks for: its own orders, of [`from`, `to`), from `min` dollars up to, not including, `max`. `to` is Infinity where the newest count. */
@@ -59,10 +60,14 @@ interface Part { from: number; to: number; live: boolean }
 /** An answer about everyone's orders: every one of its stretch from `floor` up. `cut`: at its largest, so a question from a smaller size up is answered alike. */
 interface Everyone extends Part { at: number; revision: string; floor: number; cut: boolean; prints: readonly Print[] }
 interface Held {
-  ask: RowAsk; live: boolean;
+  ask: RowAsk;
+  /** Asked for before its stretch had ended: the stream's orders join it. */
+  live: boolean;
   /** When what it holds was asked for, on the wall clock, and the recording's revision then. */
   at: number; revision: string;
-  orders: readonly Print[]; keys: Set<string>; floor: number; more: boolean; answered: boolean;
+  orders: readonly Print[];
+  /** How many it has of each (`printKey`): two alike are two. */
+  keys: Map<string, number>; floor: number; more: boolean; answered: boolean;
   todo: Part[]; parts: PrintsOf[];
   busy: AbortController | null; failedAt: number;
   grown: { at: number; version: number };
@@ -75,6 +80,8 @@ function ownOf(prints: readonly Print[], ask: RowAsk, floor: number): Print[] {
   const ids = new Set(ask.ids);
   return prints.filter(p => p.usd >= floor && p.usd >= ask.min && p.usd < ask.max && p.t >= ask.from && p.t < ask.to && ids.has(p.id)).sort((a, b) => b.usd - a.usd);
 }
+/** Whether a shorter stretch would bring more of them than this answer holds. */
+const shorterHelps = (a: PrintsOf, min: number): boolean => !a.final || a.wide === true || (a.floor > min && a.prints.length >= PRINTS_PER_ANSWER);
 /** No more of them than are drawn: the largest, and from which size they are all. */
 const capped = (own: Print[], floor: number, more: boolean): { orders: Print[]; floor: number; more: boolean } =>
   own.length >= ROW_MAX ? { orders: own.slice(0, ROW_MAX), floor: own[ROW_MAX - 1]!.usd, more: true } : { orders: own, floor, more };
@@ -115,7 +122,7 @@ export class RowReads {
     let held = this.#held.get(ask.key), wake = Infinity;
     if (!held || !this.#serves(held, ask, on.read === held)) {
       held?.busy?.abort();
-      held = this.#open(ask, held && held.revision === this.host.revision() && this.#covers(held, ask) ? (held.answered ? held : held.before) : null);
+      held = this.#open(ask, held && (on.read === held || held.revision === this.host.revision()) && this.#covers(held, ask) ? (held.answered ? held : held.before) : null);
     }
     on.read = held;
     // What the page was told already, then a question: none while the pointer may only be passing, nor soon after one that failed.
@@ -131,21 +138,22 @@ export class RowReads {
     return { orders: said?.orders ?? NONE, floor: said?.floor ?? Infinity, more: held.answered ? held.more : true, state: failed ? 'failed' : held.todo.length ? 'reading' : 'ready', wake };
   }
 
-  #covers(held: Held, ask: RowAsk): boolean { return held.ask.from <= ask.from && (held.live || ask.to <= held.ask.to); }
+  #covers(held: Held, ask: RowAsk): boolean { return held.ask.from <= ask.from && ask.to <= held.ask.to; }
   #serves(held: Held, ask: RowAsk, same: boolean): boolean {
     if (!this.#covers(held, ask)) return false;
     const clock = this.host.clock(), span = (a: RowAsk): number => Math.min(a.to, clock) - a.from;
     if (held.answered && (held.more || held.floor > ask.min) && span(ask) < SAME_SHARE * span(held.ask)) return false;
-    return same || (held.revision === this.host.revision() && (!held.live || clock - held.at < FRESH_MS));
+    return held.revision === this.host.revision() && (same || !held.live || clock - held.at < FRESH_MS);
   }
 
   #open(ask: RowAsk, before: Held['before']): Held {
-    const clock = this.host.clock(), live = ask.to === Infinity, part: Part = { from: ask.from, to: live ? clock + SEAM_MS : ask.to, live };
+    // A replay's stretch can end a little after now (`stretchOf`): it is one of the newest, up to there.
+    const clock = this.host.clock(), live = ask.to > clock, part: Part = { from: ask.from, to: Math.min(ask.to, clock + SEAM_MS), live };
     const held: Held = {
-      ask, live, at: clock, revision: this.host.revision(), orders: NONE, keys: new Set(), floor: Infinity, more: true, answered: false,
+      ask, live, at: clock, revision: this.host.revision(), orders: NONE, keys: new Map(), floor: Infinity, more: true, answered: false,
       todo: [part], parts: [], busy: null, failedAt: -Infinity, grown: { at: -Infinity, version: -1 }, before: before && { orders: before.orders, floor: before.floor },
     };
-    const book = this.host.from(ask.from, live ? clock : ask.to);
+    const book = this.host.from(ask.from, Math.min(ask.to, clock));
     if (book <= ask.min) this.#take(held, held.todo.shift()!, { answer: { prints: [...this.host.live().items], floor: ask.min, final: true }, at: clock, of: part });
     else if (!held.before && book < ask.max) { const own = ownOf(this.host.live().items, ask, book); if (own.length) held.before = capped(own, book, true); }
     this.#held.delete(ask.key); this.#held.set(ask.key, held);
@@ -155,10 +163,10 @@ export class RowReads {
 
   /** The answer to a question out of one about everyone's orders that it would be given again. */
   #answered(part: Part, ask: RowAsk): { answer: PrintsOf; at: number; of: Part } | null {
-    const clock = this.host.clock(), revision = this.host.revision();
+    const clock = this.host.clock(), revision = this.host.revision(), wholeOf = (e: Everyone): boolean => e.cut ? e.floor < ask.min : e.floor <= ask.min; // one cut may lack others as large as its smallest
     const all = this.#everyone.find(e => e.revision === revision && e.from <= part.from && (part.live ? e.live && clock - e.at < FRESH_MS : e.to >= part.to && (!e.live || part.to <= e.at))
-      && (e.floor <= ask.min || (e.cut && part.to - part.from >= SAME_SHARE * (e.to - e.from))));
-    return all ? { answer: { prints: [...all.prints], floor: Math.max(all.floor, ask.min), final: all.floor <= ask.min }, at: all.at, of: all } : null;
+      && (wholeOf(e) || (e.cut && part.to - part.from >= SAME_SHARE * (e.to - e.from))));
+    return all ? { answer: { prints: [...all.prints], floor: Math.max(all.floor, ask.min), final: wholeOf(all) }, at: all.at, of: all } : null;
   }
 
   #next(held: Held): void {
@@ -188,21 +196,22 @@ export class RowReads {
       if (held.todo.length) return;
       // Each part is complete from a size of its own: the row from the largest of those.
       const floor = Math.max(...held.parts.map(p => p.floor));
-      this.#keep(held, held.parts.flatMap(p => p.prints), floor, floor > min);
+      this.#keep(held, held.parts.flatMap(p => p.prints), floor, held.parts.some(p => shorterHelps(p, min)));
       held.parts = [];
       return;
     }
     held.answered = true; held.before = null; held.at = at;
-    this.#keep(held, answer.prints, answer.floor, answer.floor > min && (!answer.final || answer.prints.length >= PRINTS_PER_ANSWER));
-    if (answer.final || answer.floor <= min || answer.floor >= PART_REACH * max) return;
+    this.#keep(held, answer.prints, answer.floor, shorterHelps(answer, min));
+    if (answer.final || answer.floor >= PART_REACH * max) return;
     // In parts, the newest first: of the stretch the answer was about, so that the next row finds the same parts answered.
     const span = (of.to - of.from) / PARTS;
-    for (let i = PARTS - 1; i >= 0; i--) held.todo.push({ from: Math.round(of.from + i * span), to: Math.round(of.from + (i + 1) * span), live: i === PARTS - 1 && part.live });
+    for (let i = PARTS - 1; i >= 0; i--) held.todo.push({ from: Math.round(of.from + i * span), to: Math.round(of.from + (i + 1) * span), live: i === PARTS - 1 && of.live });
   }
 
   #keep(held: Held, prints: readonly Print[], floor: number, more: boolean): void {
     const own = ownOf(prints, held.ask, floor);
-    held.keys = new Set(own.map(printKey)); held.grown = { at: -Infinity, version: -1 };
+    held.keys = new Map(); held.grown = { at: -Infinity, version: -1 };
+    for (const p of own) { const key = printKey(p); held.keys.set(key, (held.keys.get(key) ?? 0) + 1); }
     Object.assign(held, capped(own, floor, more));
   }
 
@@ -215,8 +224,8 @@ export class RowReads {
     held.grown = { at: now, version: live.version };
     let i = live.items.length;
     while (i > 0 && live.items[i - 1]!.t >= held.at - SEAM_MS) i--;
-    const fresh = ownOf(live.items.slice(i), held.ask, held.floor).filter(p => !held.keys.has(printKey(p)));
-    if (fresh.length) { for (const p of fresh) held.keys.add(printKey(p)); Object.assign(held, capped([...held.orders, ...fresh].sort((a, b) => b.usd - a.usd), held.floor, held.more)); }
+    const alike = new Map<string, number>(), fresh = ownOf(live.items.slice(i), held.ask, held.floor).filter(p => { const key = printKey(p), n = (alike.get(key) ?? 0) + 1; alike.set(key, n); return n > (held.keys.get(key) ?? 0); });
+    if (fresh.length) { for (const p of fresh) { const key = printKey(p); held.keys.set(key, (held.keys.get(key) ?? 0) + 1); } Object.assign(held, capped([...held.orders, ...fresh].sort((a, b) => b.usd - a.usd), held.floor, held.more)); }
     return Infinity;
   }
 }

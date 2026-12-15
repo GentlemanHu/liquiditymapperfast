@@ -300,6 +300,9 @@ test('some of the large trades: the files\' own and the source\'s, from the size
   assert.deepEqual([got.prints.map(p => [p.id, p.usd]), got.floor, got.final], [[[PERP, 300_000], [PERP, 120_000], [PERP, 130_000]], 120_000, true]);
   assert.deepEqual(w.own.filter(q => /^(some|prints)\|/.test(q)), [`some|${OPEN - 5 * HOUR}|${OPEN + HOUR}`], 'the source is asked for its own hours alone');
   assert.deepEqual([got.everyone, (await w.source.printsOf!(OPEN, OPEN + HOUR, 100_000, only)).everyone], [undefined, []], 'what an answer was picked out of serves the next row where the files have no part in it');
+  // Over more than four days the files read hold fewer of each hour: a shorter stretch would bring more.
+  const far = OPEN - 120 * HOUR; put(w, 'cbigwide', [{ hour, names: [PERP], columns: [new Float32Array([600_000]), new Uint32Array([1_000]), new Uint8Array([1]), new Float64Array([1]), new Float64Array([700_000]), new Uint32Array(1), new Float32Array(1), new Float32Array(1)] }]);
+  const wide = await w.source.printsOf!(far, OPEN + HOUR, 100_000, only); assert.deepEqual([wide.floor, wide.final, wide.wide, got.wide], [600_000, true, true, undefined]);
   // Everyone's, put together with a file that holds its hour's largest alone, says so too: a map zoomed to it is not told there are none smaller.
   const all = await w.source.prints(hour, OPEN + HOUR, 25_000); assert.equal(wholeFrom(all, 25_000), 120_000);
   assert.equal(wholeFrom(await w.source.prints(OPEN, OPEN + HOUR, 25_000), 25_000), 25_000);

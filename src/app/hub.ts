@@ -1568,11 +1568,12 @@ export class Hub {
 
   /**
    * The size from which the print book holds every order of [from, to): Infinity where it was not filled for it (`ensurePrints` is not called while
-   * the bubbles are off, and the stream alone brings what came since the page opened).
+   * the bubbles are off, and the stream alone brings what came since the page opened). An answer cut at its largest may lack others as large as its
+   * smallest. The times are the recording's.
    */
   printsFrom(from: number, to: number): number {
     const have = this.#printsWindow;
-    return have !== null && have.t0 <= from && (have.live || have.t1 >= Math.min(to, Date.now())) ? Math.max(have.floor, this.prints.whole) : Infinity;
+    return have !== null && have.t0 <= from && (have.live || have.t1 >= Math.min(to, this.sourceNow())) ? Math.max(have.floor + (have.cut ? 0.01 : 0), this.prints.whole) : Infinity;
   }
 
   /**

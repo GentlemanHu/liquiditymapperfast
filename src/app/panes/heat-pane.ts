@@ -3692,7 +3692,8 @@ export class HeatPane {
         x: t => v.xOf(t, pw), y: price => v.yOf(price, ph), from: pick.row!.start, until: Math.min(until, pick.to), end: pick.row!.end, r: radius, circleUsd: scaledUsd(ROW_CIRCLE_USD),
       }),
     });
-    if (this.#link.of) this.#linkForced = of(this.#link.of); // what is lit, not what is pointed at: that may have none, or be read still
+    const lit = this.#link.of ?? bar;
+    if (lit) this.#linkForced = of(lit); // what is lit, not what is pointed at: that may have none; but a bar clicked is read with nothing lit
     if (Math.abs(this.#dimOf(state) - this.#dim) > 0.001) this.invalidate(); // the map's own were drawn for what was lit before: they step back, or no longer do
     const k = this.#link.back;
     if (k <= 0 || !this.#link.marks.length) return;

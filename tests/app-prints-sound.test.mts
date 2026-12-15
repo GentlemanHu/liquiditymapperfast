@@ -34,6 +34,13 @@ test('orders alike to the millisecond, the price and the cent are so many orders
   small.add([print(1, 10), print(1, 10)], { from: 0, to: 2 }); assert.deepEqual(small.items.map(p => p.t), [1, 1], 'dropped, both can come back');
 });
 
+test('a book whose window is full lets its smallest go, those of the last minutes last: what was read of a row goes on from them', () => {
+  const M = 60_000, book = new PrintBook(4); book.add([print(1, 50), print(2, 900), print(3, 800)], { from: 0, to: Infinity });
+  book.add([print(30 * M, 25), print(31 * M, 30)]); assert.deepEqual(book.items.map(p => p.usd), [900, 800, 25, 30]); assert.ok(book.whole > 50);
+  book.add([print(32 * M, 26), print(33 * M, 27)]); assert.deepEqual(book.items.map(p => p.usd), [25, 30, 26, 27]);
+  book.add([print(34 * M, 28)]); assert.deepEqual(book.items.map(p => p.usd), [30, 26, 27, 28], 'no more than it may hold'); assert.ok(book.whole > 900);
+});
+
 test('only the largest prints in the window and price range are drawn, and hidden venues never are', () => {
   const items = [print(1, 500_000), print(2, 30_000), print(3, 900_000, 'sell'), print(4, 60_000, 'buy', 'bybit:BTCUSDT'), print(5, 700_000, 'buy', 'x:BTC', 50_000), print(99, 5_000_000)];
   assert.deepEqual(topPrints(items, 0, 10, 80_000, 90_000, 10).map(p => p.t), [1, 2, 3, 4], 'outside the time or price window is excluded');

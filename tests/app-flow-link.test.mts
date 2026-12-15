@@ -285,7 +285,7 @@ test('the panes are wired to what they are made of: Flow history to the trades, 
   // From liquidations to orders with Trades off, and back, the others stop stepping back, or start: the map is drawn again for it.
   assert.match(heat, /if \(Math\.abs\(this\.#dimOf\(state\) - this\.#dim\) > 0\.001\) this\.invalidate\(\);/);
   // What steps back is for what is lit, not for a bar pointed at that has none, or is still being read.
-  const find = heat.indexOf('    this.#link.find({'); assert.ok(find > 0 && heat.indexOf('if (this.#link.of) this.#linkForced = of(this.#link.of);') > find); assert.equal(heat.split('this.#linkForced = ').length, 2);
+  const find = heat.indexOf('    this.#link.find({'); assert.ok(find > 0 && heat.indexOf('const lit = this.#link.of ?? bar;\n    if (lit) this.#linkForced = of(lit);') > find); assert.equal(heat.split('this.#linkForced = ').length, 2);
   // A row: its own stretch alone, whatever was read of it, by the recording's clock; and its box keeps what it says as the window moves on.
   assert.match(heat, /until: Math\.min\(until, pick\.to\), end: pick\.row!\.end,/); assert.match(heat, /\|\$\{pick\.to\}`, w: pw, h: ph,/); assert.match(heat, /revision: \(\) => `\$\{currentCoin\(\)\.coin\}\|\$\{this\.hub\.printsRevision\}`,\s+now: \(\) => performance\.now\(\), clock: \(\) => this\.hub\.sourceNow\(\),/);
   assert.match(read('src/app/panes/cvd-pane.ts'), /if \(!pick\?\.row \|\| pick\.row\.key !== this\.#pointed\?\.row\?\.key\) this\.#lit = null;/);

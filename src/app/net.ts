@@ -6,7 +6,7 @@ import { parseProfile, parseRange, parseSizes, parseValueAreas, type ProfileAnsw
 import { parseOiProfile, type OiProfileAnswer } from '../shared/oi-profile.ts';
 import { AbsorptionProfile, parseAbsorptionAnswer, parseAbsorptionLive, parseAbsorptionProfile, type AbsorptionAnswer, type AbsorptionProfileAnswer } from '../shared/absorption.ts';
 import { parseCoverage, type CoverageAnswer, type CoverageMetric } from '../shared/coverage.ts';
-import { fromWire, printsOfAll, wholeFrom, type Print, type PrintsOf } from './prints.ts';
+import { fromWire, printsOfAll, printsOfOnly, type Print, type PrintsOf } from './prints.ts';
 import type { PrintsOnly } from '../shared/prints.ts';
 import { fromWire as liquidationFromWire, type Liquidation } from '../shared/liquidations.ts';
 import { decodeColumns, decodeLevels, decodeLt, decodeTape, frameType, type ColumnsFrame, type LtFrame } from './wire.ts';
@@ -64,7 +64,7 @@ export async function getPrintsOf(from: number, to: number, minUsd: number, only
   const min = Math.floor(minUsd), max = Number.isFinite(only.max) ? `&max=${Math.ceil(only.max)}` : ''; // a small coin's sizes are fractions: a little more is asked for, never less
   const body = await (await request(`/api/v2/prints?from=${Math.floor(from)}&to=${Math.ceil(to)}&min=${min}${max}&inst=${only.ids.map(encodeURIComponent).join(',')}`, signal)).json() as { prints?: unknown[]; only?: unknown };
   const prints = (body.prints ?? []).flatMap(row => { const p = fromWire(row); return p ? [p] : []; });
-  return body.only === true ? { prints, floor: wholeFrom(prints, minUsd), final: true } : printsOfAll(prints, minUsd, only);
+  return body.only === true ? printsOfOnly(prints, minUsd) : printsOfAll(prints, minUsd, only);
 }
 export async function getOi(inst: string, tf: string, from: number, to: number, usd = false): Promise<OiBar[]> {
   const body = await (await request(`/api/v2/oi?inst=${encodeURIComponent(inst)}&tf=${tf}&from=${from}&to=${to}${usd ? '&usd=1' : ''}`)).json() as { bars: OiBar[]; usd?: unknown };
