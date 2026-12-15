@@ -14,6 +14,8 @@ import { BAND_GROUPS, dotShown, dotsFrom, placeDots, placePicked, type BlockBar,
 import { inSpan, positionsSum, touches } from '../src/app/positions/range.ts';
 import { membersIn } from '../src/app/positions/traces.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
+import { PositionsLayer, type LitSpan } from '../src/app/positions/layer.ts';
+import { paletteOf } from '../src/app/theme.ts';
 import { PositionsPrefs } from '../src/app/positions/settings.ts';
 import { minutePrice } from '../src/app/positions/minute-price.ts';
 import type { PositionsSource } from '../src/app/positions/source.ts';
@@ -783,7 +785,7 @@ test('a counted position stands where its circle does, also where the trades saw
   const box = (t0: number, t1: number, p0: number | null = 90, p1: number | null = 110): number[] => { const s = positionsSum({ sets: positions.sets(), bars: [], group: 'all', coins: false, closeOf: () => 100 }, { t0, t1, p0, p1 }); return [s.long.n, s.long.value, s.short.n]; };
   const at = T + 18 * MIN, inBox = (t0: number, t1: number): number => membersIn(positions.drawnSets(), { t0, t1, p0: 90, p1: 110 }, 'all').filter(m => countedUsd(m.dots, m.i) >= 0).length;
   assert.deepEqual([box(at, at + HOUR), inBox(at, at + HOUR)], [[2, 9_500, 1], 3], 'before the trades tell of it');
-  const told = (o: object = {}): unknown => { const body = live({ at: now, positions: [position(1, T, 100, { band: 4, coins: 90, ...o })] }) as { position: string[]; positions: unknown[][] }; body.position = [...body.position, 'life']; body.positions[0]!.push(22); return body; };
+  const told = (o: object = {}): unknown => { const body = live({ at: now, positions: [position(1, T, 100.1, { band: 4, coins: 90, ...o })] }) as { position: string[]; positions: unknown[][] }; body.position = [...body.position, 'life']; body.positions[0]!.push(22); return body; };
   answers['positions-live.json'] = told(); orders.want(T - HOUR, now); await wait();
   assert.deepEqual([box(at, at + HOUR), inBox(at, at + HOUR)], [[1, 500, 1], 2], 'a box beside its circle does not count it');
   assert.deepEqual([box(T - MIN, T + MIN), inBox(T - MIN, T + MIN)], [[1, 9_000, 0], 1], 'a box over it does');
@@ -792,6 +794,7 @@ test('a counted position stands where its circle does, also where the trades saw
   assert.deepEqual([box(at, at + HOUR, null, null), box(T - MIN, T + MIN, null, null)], [[2, 9_500, 1], [0, 0, 0]], 'a stretch of the pane counts as its blocks do, by the check');
   // Lit, it is on its circle, whichever of the two picked it.
   const set = positions.sets()[0]!, i = [...set.usd].indexOf(9_000), of = (t0: number, p: number | null): boolean => inSpan(set, i, { t0, t1: t0 + MIN, p0: p && 90, p1: p && 110 });
+  assert.equal(placeOf(set, i), 100.1, 'to the cent, as its circle');
   assert.deepEqual([of(T, 1), of(at, 1), of(T, null), of(at, null)], [true, false, false, true], 'lit by the count it is of');
   const plot = { t0: T - HOUR, t1: T + HOUR, p0: 90, p1: 110, pw: 120, ph: 100 };
   assert.deepEqual([...placePicked([{ dots: set, i }], plot, 0).x], [60]);
@@ -824,12 +827,27 @@ test('a block lights, and finds under the pointer, the circles its count has: on
   const plot = { t0: T - HOUR, t1: T + HOUR, p0: 90, p1: 110, pw: 120, ph: 100 }, lit = (span: { from: number; to: number }, counted: boolean, d = set): number[] => [...placeDots([d], plot, { margin: 0, group: 'all', ...span, ...(counted ? { counted } : {}) }).x].sort((a, b) => a - b);
   assert.deepEqual([lit(edge, true), lit(before, true)], [[50, 70], [30]], 'each where it stands');
   assert.deepEqual([lit(edge, false), lit(before, false)], [[70], [30, 50]], 'a bar of Market orders goes by when they opened');
-  assert.deepEqual(lit(edge, true, dotsFrom(set, 0.5, { has: i => i === 2 })), [50], 'cut to some of them, each keeps its check');
+  assert.deepEqual(lit(edge, true, dotsFrom(set, 0.5, { has: i => i === 0 })), [50, 70], 'cut to some of them, each keeps its check');
   assert.deepEqual(lit({ from: T, to: T + HOUR }, true, liveDots(p, { at: T, checkedTo: () => 0, counted: new Map([[1, 900]]), lifeOf: q => liveLife(q, T) })!), [70]);
   assert.equal([...placeDots([set], { ...plot, t0: T - 5 * MIN }, { margin: 0, group: 'all', ...edge, counted: true }).x].length, 1, 'out of the view it is not placed');
   const at = (x: number, span: { from: number; to: number }, o: object = { counted: true }): number | null => dotAt([set], plot, 'all', x, 50, 1, { ...span, ...o })?.i ?? null;
   assert.deepEqual([at(50, edge), at(50, before), at(70, edge), at(30, before), at(30, edge)], [1, null, 2, 0, null]);
   assert.deepEqual([at(50, edge, {}), at(50, before, {})], [null, 1]);
+});
+
+test('the map lights that circle for the block that counts it, and for that one alone', () => {
+  const g = globalThis as unknown as { document?: unknown; ImageData?: unknown }, held = [g.document, g.ImageData], blank = (): CanvasRenderingContext2D => new Proxy({}, { get: () => () => {}, set: () => true }) as CanvasRenderingContext2D;
+  g.document = { createElement: () => ({ width: 0, height: 0, getContext: blank }) }; g.ImageData = class { constructor(readonly data: Uint8ClampedArray, readonly width: number, readonly height: number) {} };
+  try {
+    const p = parseLiveOrders(live({ positions: [position(1, T - 10 * MIN, 100)] }))!.positions, found = { t: T + 5 * MIN, group: DOT_GROUP.profitable, band: 2 };
+    const set = liveDots(p, { at: T + HOUR, checkedTo: () => 0, counted: new Map([[1, 900]]), told: new Map([[1, found]]), lifeOf: q => liveLife(q, T + HOUR) })!, layer = new PositionsLayer();
+    layer.scriptOnly = true;
+    const lit = (active: LitSpan): boolean => { layer.paint(blank(), { view: { t0: T - HOUR, t1: T + HOUR, p0: 90, p1: 110 }, pw: 240, ph: 100, palette: paletteOf('light'), dpr: 1, sets: [], group: 'all', version: 1, fresh: { sets: [set], version: 1 }, active }); return layer.lit; };
+    const next = { from: T, to: T + 6 * HOUR }, before = { from: T - 6 * HOUR, to: T };
+    assert.deepEqual([lit(next), lit(before)], [true, false]);
+    assert.deepEqual([lit({ ...next, lo: 500, hi: 1_000 }), lit({ ...before, lo: 500, hi: 1_000 })], [true, false], 'its row of sizes too');
+    assert.deepEqual([lit({ ...next, group: 'all' }), lit({ ...before, group: 'all' })], [false, true], 'a lane of Market orders goes by when it opened');
+  } finally { [g.document, g.ImageData] = held; }
 });
 
 test('a position stays of the group a check told once that check no longer lists it, its circle as its bubble\'s ring and box', async () => {
