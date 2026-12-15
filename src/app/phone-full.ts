@@ -21,6 +21,8 @@ const marked = (state: unknown): boolean => !!state && typeof state === 'object'
 
 export class PhoneFull {
   #on = false;
+  /** Going back over the entry: the browser says it has a moment later, and a press may come before that. */
+  #leaving = false;
   constructor(private host: FullHost) { if (marked(host.history.state)) host.history.replaceState(null, ''); }
 
   get on(): boolean { return this.#on; }
@@ -28,7 +30,7 @@ export class PhoneFull {
   toggle(): void {
     if (this.#on) { this.leave(); return; }
     if (!this.host.allowed()) return;
-    if (!marked(this.host.history.state)) this.host.history.pushState({ [MARK]: true }, '');
+    if (!marked(this.host.history.state)) this.#push();
     this.#set(true);
   }
 
@@ -36,14 +38,20 @@ export class PhoneFull {
   leave(): void {
     if (!this.#on) return;
     this.#set(false);
-    if (marked(this.host.history.state)) this.host.history.back();
+    if (!this.#leaving && marked(this.host.history.state)) { this.#leaving = true; this.host.history.back(); }
   }
 
   /** Another tab, a window that is no longer a phone's: what cannot fill the screen does not. Turning the phone changes nothing. */
   sync(): void { if (!this.host.allowed()) this.leave(); }
 
   /** Back or Forward: as the entry the history is at now says. */
-  popped(): void { this.#set(marked(this.host.history.state) && this.host.allowed()); }
+  popped(): void {
+    const left = this.#leaving; this.#leaving = false;
+    if (left && this.#on && !marked(this.host.history.state)) { this.#push(); return; }
+    this.#set(marked(this.host.history.state) && this.host.allowed());
+  }
+
+  #push(): void { this.host.history.pushState({ [MARK]: true }, ''); }
 
   #set(on: boolean): void { if (on !== this.#on) { this.#on = on; this.host.apply(on); } }
 }

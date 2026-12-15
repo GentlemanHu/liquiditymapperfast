@@ -678,7 +678,7 @@ html[data-layout="phone"] .liq-flash { position: absolute; left: var(--ph-edge, 
 .liq-sum.compact .liq-balance { height: 5px; }
 .liq-sum.compact .liq-balance i { box-shadow: none; }
 /* The verdict keeps its words whole; the range's five chips give way to it (at 320 px Turkish's "Long'lar 1.11x" was cut while they kept 48 px). */
-.liq-verdict { display: flex; flex: none; flex-direction: column; align-items: flex-end; min-width: 0; line-height: 1.25; text-align: right; }
+.liq-verdict { display: flex; flex: none; flex-direction: column; align-items: flex-end; min-width: 0; margin-left: auto; line-height: 1.25; text-align: right; }
 .liq-within { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .liq-whose { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .liq-whose:empty { display: none; }
@@ -716,8 +716,8 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta .liq-range button { flex: none; width: 46px; }
 /* The verdict's words come and go on the range's free side, so neither the chips nor the key moves for them; the row is fitted again then
    (`#sayWhose`), so no room is held for words that are not there, the row's gap neither: the key stands in it. */
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-verdict { order: -1; margin-right: -10px; }
-html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-whose:not(:empty) { margin-right: 10px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq:not(.stacked) .liq-verdict { order: -1; margin-right: -10px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq:not(.stacked) .liq-whose:not(:empty) { margin-right: 10px; }
 /* Too little room for the kinds and the range on one row (the pane measures it: `#fitRow`): first the kinds and the key close up (compact); then the
    verdict's words go and the range's chips are a size smaller (crowded: the summary under the range gives both totals; the screen reader's line
    stays); still too little, the range takes a row of its own under the kinds (stacked), the kinds and the verdict whole again. */
@@ -725,6 +725,8 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-what .liq-chip { padding: 0 3px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-mark { display: none; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-meta { gap: 6px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-verdict { margin-right: -6px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-whose:not(:empty) { margin-right: 6px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.compact:not(.stacked) .liq-full { width: 30px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-verdict > :is(.liq-whose, .liq-ratio) { display: none; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq.crowded:not(.stacked) .liq-meta .liq-range button { width: 41px; padding: 0; font-size: 12px; }
@@ -767,8 +769,9 @@ html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .
    the screen from edge to edge and keeps what it holds clear of the notch and the home bar itself: `#app` does that only for what is in it. */
 .pane.liq .liq-full { position: relative; flex: none; align-self: stretch; width: 34px; min-height: calc(var(--ph-ctl-h, 34px) - 4px); padding: 0; }
 .pane.liq .liq-full::before { width: 15px; height: 15px; }
-/* A thumb's room around the key: the figures above it and the space beside it do nothing of their own. */
+/* A thumb's room around the key: the figures above it and the space beside it do nothing of their own. Held sideways the traders' buttons are above it. */
 .pane.liq .liq-full::after { content: ""; position: absolute; inset: -8px -10px -6px -6px; }
+html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-full::after { top: -4px; }
 html[data-full] #app > :not(main), html[data-full] main > :not(.liq) { visibility: hidden; }
 html[data-full] main[data-tab="liq"] > .pane.liq { position: fixed; inset: 0; z-index: 53; box-sizing: border-box; margin: 0; border: 0; background: var(--panel);
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
@@ -780,7 +783,12 @@ html[data-full] .pane.liq .liq-sums { padding-top: 6px; }
    is the ladder's. */
 html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) > .pane.liq { display: flex; flex-direction: column; }
 html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-ctl { display: block; }
-html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sums { border-top: 0; }
+html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-sums { border-top: 0; padding-top: 6px; }
+@media (max-width: 739px) {
+  html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-meta { padding: 1px var(--ph-edge) 6px; }
+  html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq:not(.stacked) .liq-verdict { order: 0; margin-right: 0; }
+  html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .pane.liq:not(.stacked) .liq-whose:not(:empty) { margin-right: 0; }
+}
 @media (min-width: 740px) {
   html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) > .pane.liq { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto; }
   html[data-full][data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-ctl { grid-column: 1 / -1; grid-row: 1; }

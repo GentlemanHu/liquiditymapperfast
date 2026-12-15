@@ -295,7 +295,7 @@ export class LiqPane {
     this.#fitWhat(true); this.#fitRow(); this.invalidate();
   }
   #nameFull(): void {
-    const words = this.#full ? t('Restore the panels') : t('Maximize this panel');
+    const words = this.#full ? t('Bring the buttons back') : t('Fill the whole screen');
     this.#fullKey.dataset.state = this.#full ? 'on' : 'off';
     this.#fullKey.setAttribute('aria-label', words); setTip(this.#fullKey, words);
   }

@@ -763,7 +763,7 @@ async function main(): Promise<void> {
   });
   liq.onFull = () => liqFull.toggle();
   window.addEventListener('popstate', () => liqFull.popped());
-  window.addEventListener('keydown', e => { if (e.key === 'Escape' && liqFull.on && !e.defaultPrevented) { e.preventDefault(); liqFull.leave(); } });
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && liqFull.on && !e.defaultPrevented && !document.querySelector('dialog[open]')) { e.preventDefault(); liqFull.leave(); } });
   // The glass around the chart (glass/ui-glass.ts): lit by the large orders where the map shows them.
   const glass = new UiGlass((price, t) => heat.liveSpot(price, t), () => hub.tape);
   cvd.onLargeFlow = (x, y, usd) => glass.pulse(x, y, usd, scaledUsd(100_000), usd > 0 ? 0 : 1);

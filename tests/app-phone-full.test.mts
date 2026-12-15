@@ -11,7 +11,8 @@ function rig(state: unknown = null) {
     get state() { return entries[at]; },
     pushState(s: unknown) { entries.splice(at + 1); entries.push(s); at++; },
     replaceState(s: unknown) { entries[at] = s; },
-    back() { waiting.push(() => { if (at > 0) { at--; full.popped(); } }); },
+    // Never stopped at the first entry: one step too many leaves the page, and has to show here.
+    back() { waiting.push(() => { at--; full.popped(); }); },
   };
   const full: PhoneFull = new PhoneFull({ allowed: () => allowed, apply: on => { log.push(on ? 'on' : 'off'); }, history });
   return {
@@ -36,6 +37,17 @@ test('given back by the key or a double tap, its entry goes too, so Back is neve
   for (let i = 0; i < 3; i++) { r.full.toggle(); r.full.toggle(); assert.equal(r.full.on, false, 'at once, before the history has moved'); r.settle(); assert.equal(r.at, 0); }
   assert.equal(r.entries.length, 2, 'three times there and back leave one entry ahead, not three behind');
   assert.deepEqual(r.log, ['on', 'off', 'on', 'off', 'on', 'off']);
+});
+
+test('pressed again before the browser has gone back: it stays as the last press left it, with one entry', () => {
+  const r = rig();
+  r.full.toggle(); r.full.toggle(); r.full.toggle();
+  assert.equal(r.full.on, true); r.settle();
+  assert.equal(r.full.on, true, 'not given back by the step of the press before'); assert.equal(r.at, 1);
+  r.full.toggle(); r.full.toggle(); r.full.toggle(); r.settle();
+  assert.equal(r.full.on, false); assert.equal(r.at, 0, 'one step back, not two');
+  r.full.toggle(); r.go(-1);
+  assert.equal(r.full.on, false, 'and Back works after it');
 });
 
 test('what cannot fill the screen does not: another tab or a desktop window gives the page back, turning the phone changes nothing', () => {
@@ -110,8 +122,10 @@ test('the ladder asks before anything else about a press, so it works with nothi
 
 test('a person can learn of it: the key says what it does, the help says it on a phone alone, the guide lists the double tap', () => {
   const help = fs.readFileSync('src/app/help.ts', 'utf8'), pane = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8'), guide = fs.readFileSync('src/app/guide/content.ts', 'utf8');
-  assert.match(help, /phone: t\('Double-tap the chart, or tap the key with four corners/);
+  assert.match(help, /phone: t\('On the Liq tab, double-tap the chart, or tap the key with four corners/, 'the same help opens from Settings on the Map tab, where a double tap goes back to the live edge');
   assert.match(help, /if \(topic\.phone && isPhone\(\)\) body\.append\(note\(topic\.phone\)\);/, 'a desktop has no such key');
-  assert.match(pane, /const words = this\.#full \? t\('Restore the panels'\) : t\('Maximize this panel'\);/);
+  assert.match(pane, /const words = this\.#full \? t\('Bring the buttons back'\) : t\('Fill the whole screen'\);/);
+  assert.ok(!/replaceState\(null/.test(fs.readFileSync('src/app/guide/guide.ts', 'utf8')), 'the guide writes the address and keeps the entry\'s mark');
+  assert.match(fs.readFileSync('src/app/main.ts', 'utf8'), /liqFull\.on && !e\.defaultPrevented && !document\.querySelector\('dialog\[open\]'\)/, 'Esc is the open dialog\'s first');
   assert.match(guide, /\*\*Double-tap the Liq tab\\'s chart\*\*/);
 });

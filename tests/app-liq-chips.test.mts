@@ -172,7 +172,7 @@ test('held sideways, the kinds and the range keep apart: measured, the kinds clo
   assert.ok(tab.includes("const FIT_STEPS = ['compact', 'crowded', 'stacked'] as const;"));
   assert.ok(tab.includes('for (const step of FIT_STEPS) { if (!(room() < ROW_ROOM)) return; root.classList.toggle(step, true); }'));
   const L = 'html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"])';
-  assert.ok(css.includes(`${L} .liq-verdict { order: -1; margin-right: -10px; }`), 'the verdict comes and goes on the range\'s free side');
+  assert.ok(css.includes(`${L} .pane.liq:not(.stacked) .liq-verdict { order: -1; margin-right: -10px; }`), 'the verdict comes and goes on the range\'s free side');
   assert.ok(tab.includes('if (this.#whose.textContent !== text) { this.#whose.textContent = text; this.#fitRow(); }'), 'and the row is measured again when it does');
   assert.equal(tab.match(/#whose\.textContent = /g)?.length, 1, 'it is written nowhere else');
   assert.ok(css.includes(`${L} .pane.liq.compact:not(.stacked) .liq-mark { display: none; }`));
