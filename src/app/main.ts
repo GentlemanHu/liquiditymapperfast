@@ -69,7 +69,8 @@ import { FundingPane } from './panes/funding-pane.ts';
 import { TabTitle } from './tab-title.ts';
 import { ScriptPane } from './panes/script-pane.ts';
 import { CandlePane } from './panes/candle-pane.ts';
-import { foldPatch, matchShortcut, togglePatch } from './shortcuts.ts';
+import { foldPatch, matchShortcut, scopePatch, showPatch, timeframePatch, togglePatch } from './shortcuts.ts';
+import { KEYS_KEY, keyCaps, keysFromStorage, shortcuts } from './keys.ts';
 import { ReplayBar } from './replay/bar.ts';
 import { pageNow, replaying } from './replay/clock.ts';
 import { DrawController } from './draw/controller.ts';
@@ -205,7 +206,7 @@ async function main(): Promise<void> {
     const s = store.state, id = autoTheme(isPhone() && isCoarse(), e.matches);
     if (!s.themePicked && id !== s.theme) store.set(themeChange(s, id, false));
   });
-  installTips();
+  installTips(document, keyCaps);
   installTouchSelects();
   installClassicSelects();
   const kernels = await loadKernels();
@@ -887,6 +888,7 @@ async function main(): Promise<void> {
     // Another tab restored a backup: this one holds the setup from before in memory, and anything it wrote (its settings, its scripts, the panes'
     // sizes) would undo part of the restore. Nothing but memory is lost by starting again, so it reloads, and opens with the restored setup.
     if (e.key === RESTORED_KEY) { store.stopSaving(); window.location.reload(); return; }
+    if (e.key === KEYS_KEY) keysFromStorage();
     // Another tab made, changed or deleted a theme of one's own: known here too, and drawn again where it is the one on the screen; a deleted one
     // leaves the page for the built-in Light or Dark of its kind, as Delete does in the tab it was deleted in (docs/guides/your-setup.md), and the
     // light-or-dark key forgets it.
@@ -937,7 +939,7 @@ async function main(): Promise<void> {
     // The drawing tools' keys first (Esc, Delete, Undo and Redo), when no field or window has them.
     const inPanel = document.activeElement instanceof HTMLElement && document.activeElement.closest('.panel') !== null;
     if (draw.key(e, document.querySelector('dialog[open]') !== null || openedSheet() !== null || inPanel)) { e.preventDefault(); return; }
-    const hit = matchShortcut(e, document.querySelector('dialog[open]') !== null);
+    const hit = matchShortcut(e, document.querySelector('dialog[open]') !== null, shortcuts());
     if (!hit) return;
     // The map's menu opens only while the map has the keyboard; elsewhere the key is the browser's or the control's.
     if (hit.action.kind === 'menu') { if (heat.keyMenu()) e.preventDefault(); return; }
@@ -955,6 +957,13 @@ async function main(): Promise<void> {
     else if (a.kind === 'goto') toolbar.openGoTo();
     else if (a.kind === 'maximize') { const id = arrange.maximized ?? arrange.pointed; if (id) arrange.toggleMax(id); }
     else if (a.kind === 'screenshot') void lazy(() => import('./screenshot/editor.ts')).then(m => m?.startScreenshot());
+    else if (a.kind === 'show') { store.set(showPatch(store.state, a.key)); toolbar.refreshOpenPanel(); }
+    else if (a.kind === 'step') store.set(timeframePatch(store.state, a.dir));
+    else if (a.kind === 'scope') store.set(scopePatch(store.state));
+    else if (a.kind === 'sounds') { toolbar.toggleSounds(); toolbar.refreshOpenPanel(); }
+    else if (a.kind === 'waves') { toolbar.toggleWaves(); toolbar.refreshOpenPanel(); }
+    else if (a.kind === 'shade') toolbar.flipTheme();
+    else if (a.kind === 'coin') toolbar.openCoins();
     else toolbar.openShortcuts();
   });
 
