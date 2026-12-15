@@ -195,7 +195,9 @@ export function giveKey(chosen: Chosen, id: string, key: KeyName | null, table: 
  */
 export function givePress(chosen: Chosen, id: string, choice: { name: KeyName; press: readonly KeyName[] }, table: readonly Shortcut[] = SHORTCUTS): Chosen {
   const before = found(choice.press, workOut(chosen, table)), next = giveKey(chosen, id, choice.name, table);
-  return before && before.id !== id && before.key != null && before.key !== choice.name ? giveKey(next, before.id, null, table) : next;
+  // (Judged by what it has after: a column that had ü itself has the page's [ again, which that same ü is in the place of.)
+  const after = before && before.id !== id ? workOut(next, table).find(s => s.id === before.id) : undefined;
+  return after?.key != null && choice.press.includes(after.key) ? giveKey(next, after.id, null, table) : next;
 }
 
 /** What was kept, read back: only shortcuts of the table whose key can be changed, only keys a shortcut may have, no key twice. */

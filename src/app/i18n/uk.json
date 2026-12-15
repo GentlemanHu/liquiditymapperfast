@@ -1118,7 +1118,7 @@
  "Remove the key": "Прибрати клавішу",
  "{key} stays as it is. Press another key.": "{key} лишається як є. Натисніть іншу клавішу.",
  "Only letters, digits and signs. Press another key.": "Лише літери, цифри та знаки. Натисніть іншу клавішу.",
- "Single keys only, without Ctrl, Alt or ⌘.": "Лише поодинокі клавіші, без Ctrl, Alt чи ⌘.",
+ "Single keys only, without Ctrl, Alt or ⌘.": "Лише окремі клавіші, без Ctrl, Alt чи ⌘.",
  "{name} has {key} now.": "«{name}»: тепер {key}.",
  "{name} has {key} again.": "«{name}»: знову {key}.",
  "{name} keeps {key}.": "«{name}»: лишається {key}.",

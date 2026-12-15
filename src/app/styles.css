@@ -1672,12 +1672,13 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
    key is an empty place, and the one waiting for a press is lit. */
 .keys-key { flex: none; display: block; padding: 0; border: 0; background: none; box-shadow: none; text-shadow: none; }
 .keys-key kbd { display: block; cursor: pointer; }
-.keys-key:hover kbd { border-color: var(--text); }
 .keys-list kbd.fixed { border: 1px solid transparent; border-image: none; background: none; color: var(--muted); }
 .keys-key.none kbd { border-style: dashed; border-image: none; background: none; color: var(--muted); }
 :root:not([data-frame="bevel"]) .keys-key.none kbd { border-bottom-width: 1px; margin-bottom: 1px; }
-.keys-key.own kbd { box-shadow: inset 0 -2px 0 var(--ui); }
-.keys-key.waits kbd { border-color: var(--ui); border-style: solid; border-image: none; background: var(--ui); color: var(--on-ui, #fff); }
+:root[data-frame="bevel"] .keys-key.none kbd { border-color: var(--muted); }
+.keys-key.own:not(.none) kbd { box-shadow: inset 0 -2px 0 var(--ui); }
+:root .keys-key:hover kbd { border-color: var(--text); }
+:root .keys-key.waits kbd { border-color: var(--ui); border-style: solid; border-image: none; background: var(--ui); color: var(--on-ui, #fff); }
 /* The strip under the title is there and as high whatever it says and offers, so the list never moves. */
 .panel-tools.keys-strip { flex-wrap: nowrap; justify-content: space-between; min-height: 44px; padding-block: 4px; }
 .keys-said { min-width: 0; }

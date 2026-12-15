@@ -59,8 +59,11 @@ export function buildKeysPanel(tools: HTMLElement, body: HTMLElement): () => voi
   };
   const drawKeys = (): void => {
     const now = shortcuts(), own = chosenKeys();
-    // (A new text each time, so that a screen reader says the same refusal again.)
-    const say = (text: string): void => said.replaceChildren(text);
+    // The same refusal again is written a frame later, so that it is seen, and said by a screen reader, again.
+    const say = (text: string): void => {
+      if (!why || said.textContent !== text) { said.textContent = text; return; }
+      said.textContent = ''; requestAnimationFrame(() => { if (why === text) said.textContent = text; });
+    };
     for (const s of now) {
       const cap = keys.get(s.id); if (!cap) continue;
       const waits = armed === s.id, text = waits ? '…' : s.key != null ? capOf(s.key) : '–';
@@ -89,7 +92,7 @@ export function buildKeysPanel(tools: HTMLElement, body: HTMLElement): () => voi
   // the keyboard. So it is taken on the window, before every listener of the page but the anchor placing's (main.ts).
   const press = (e: KeyboardEvent): void => {
     if (armed === null) {
-      if (e.type === 'keydown' && e.repeat && e.code === holding) { e.preventDefault(); e.stopImmediatePropagation(); } else holding = null;
+      if (e.type === 'keydown' && e.repeat && e.code === holding) { e.preventDefault(); e.stopImmediatePropagation(); } else if (e.type === 'keydown' || e.code === holding) holding = null;
       return;
     }
     e.stopImmediatePropagation();

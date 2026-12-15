@@ -178,6 +178,8 @@ test('a shortcut that a press found by the key\'s place alone is told it has no 
   assert.deepEqual(german, { 'show-oi': 'ü', 'left-column': null }, 'its [ needs AltGr there: it would have failed in silence');
   assert.equal(matchShortcut(ue, false, workOut(german))?.id, 'show-oi');
   assert.deepEqual(give({}, 'left-column', ue), { 'left-column': 'ü' }, 'given to the column itself');
+  assert.deepEqual(give({ 'left-column': 'ü' }, 'show-oi', ue), { 'show-oi': 'ü', 'left-column': null }, 'and taken from it: not its [ again, which is that same key');
+  assert.deepEqual(give({ 'left-column': 'c' }, 'show-oi', press('c')), { 'show-oi': 'c' }, 'another key taken from it: its own again');
   assert.deepEqual(give({}, 'show-oi', press('+', { code: 'BracketRight' })), { 'show-oi': '+' }, 'the German + found Zoom, never the right column');
   assert.deepEqual(give({}, 'show-oi', press('[', { code: 'BracketLeft' })), { 'show-oi': '[' }, 'a US keyboard: the key itself moves');
   // A French ^ is a dead key: in the place of [, it is that key.
