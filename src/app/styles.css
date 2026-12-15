@@ -1644,12 +1644,17 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .panel .tier-test button.tier-buy::before { border-bottom: 6px solid currentColor; }
 .panel .tier-test button.tier-sell::before { border-top: 6px solid currentColor; }
 
-/* The keyboard shortcuts list (toolbar.ts openShortcuts). */
+/* The keyboard shortcuts list (toolbar.ts openShortcuts): one grid, so every name starts at one edge whatever the caps before it. The caps' column is as
+   wide as the widest cap of the list in the language shown (Umschalt+F10): a cap keeps its words on one line and its own width, and two that do not fit
+   side by side (Shift+F10, Menu key) stand one under the other. */
+.keys-list { display: grid; grid-template-columns: minmax(76px, min-content) minmax(0, 1fr); column-gap: 10px; }
+.keys-list > * { grid-column: 1 / -1; }
 .keys-list h4 { margin: 10px 0 4px; }
 .keys-list h4:first-child { margin-top: 0; }
-.keys-row { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
-.keys-caps { display: inline-flex; gap: 4px; min-width: 76px; }
-.keys-pairs { flex-wrap: wrap; gap: 6px 12px; }
+.keys-row { display: grid; grid-template-columns: subgrid; align-items: center; padding: 2px 0; }
+.keys-caps { display: flex; flex-wrap: wrap; gap: 4px; }
+.keys-list kbd { flex: none; white-space: nowrap; }
+.keys-pairs { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 /* Saved layouts (layouts/panel.ts). */
 .layout-save { display: flex; gap: 6px; margin: 10px 0 2px; }
 .layout-name { flex: 1; min-width: 0; padding: 3px 6px; font: inherit; }
