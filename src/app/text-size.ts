@@ -52,6 +52,13 @@ export function textSize(): number {
 
 const show = (): void => { document.documentElement.style.setProperty('--read', `${textSize()}px`); };
 
+/** The key at its end cannot be pressed. Every pair on the page is told, not the one pressed alone: the guide opens over a help sheet that stays. */
+function ends(keys: Element): void {
+  const at = textSize(), [smaller, larger] = keys.querySelectorAll('button');
+  if (smaller) smaller.disabled = at === TEXT_SIZES[0];
+  if (larger) larger.disabled = at === TEXT_SIZES[TEXT_SIZES.length - 1];
+}
+
 /**
  * The two keys that make the text smaller and larger, for what scrolls in `scroller`. They stand where the text does not (a sheet's foot or its
  * head, the guide's head), so they never move under the finger as it grows, and the words being read stay where they are.
@@ -59,7 +66,8 @@ const show = (): void => { document.documentElement.style.setProperty('--read', 
 export function textSizeKeys(scroller: HTMLElement): HTMLElement {
   const smaller = el('button', { type: 'button', class: 'less', textContent: 'A−', ariaLabel: t('Smaller text'), tip: t('Smaller text') });
   const larger = el('button', { type: 'button', class: 'greater', textContent: 'A+', ariaLabel: t('Larger text'), tip: t('Larger text') });
-  const sync = (): void => { const at = textSize(); smaller.disabled = at === TEXT_SIZES[0]; larger.disabled = at === TEXT_SIZES[TEXT_SIZES.length - 1]; };
+  const root = el('div', { class: 'text-size' }, smaller, larger);
+  root.setAttribute('role', 'group'); root.setAttribute('aria-label', t('Text size'));
   const take = (by: -1 | 1): void => {
     const next = stepTextSize(textSize(), by);
     if (next === current) return;
@@ -67,15 +75,13 @@ export function textSizeKeys(scroller: HTMLElement): HTMLElement {
     const nodes = [...scroller.querySelectorAll(BLOCKS)], edge = scroller.getBoundingClientRect().top, boxes = nodes.map(box), at = blockAt(boxes, edge);
     // The browser's own keeping of the place (Chrome's; Safari has none) is put aside meanwhile, or the two would add up.
     scroller.style.overflowAnchor = 'none';
-    current = next; show(); sync();
+    current = next; show(); for (const keys of document.querySelectorAll('.text-size')) ends(keys);
     try { window.localStorage.setItem(TEXT_SIZE_KEY, String(next)); } catch { /* storage unavailable: kept for this visit */ }
     // Held at the top, the text stays at its top.
     if (at >= 0 && scroller.scrollTop > 0) scroller.scrollTop += scrollToKeep(boxes[at]!, box(nodes[at]!), edge);
     requestAnimationFrame(() => requestAnimationFrame(() => { scroller.style.overflowAnchor = ''; }));
   };
   smaller.onclick = () => take(-1); larger.onclick = () => take(1);
-  show(); sync();
-  const root = el('div', { class: 'text-size' }, smaller, larger);
-  root.setAttribute('role', 'group'); root.setAttribute('aria-label', t('Text size'));
+  show(); ends(root);
   return root;
 }

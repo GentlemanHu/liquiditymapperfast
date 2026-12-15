@@ -67,6 +67,8 @@ test('what takes the size stands under a compact bar alone, and every kind of ru
   const all = sized.map(r => r.selector).join('\n');
   for (const kind of ['.lead', '.panel-note', '.help-rows', '.help-h', '.more', '.guide-section :is(p, li, .note)', 'table.keys', 'h2', 'figcaption', '.fig-hover', '.guide-hit-t', '.guide-hit-s', '.guide-none', '.guide-link', '.guide-end']) assert.ok(all.includes(kind), kind);
   assert.equal(new RegExp(`--read: ${TEXT_SIZE}px`).test(css), true, 'the stylesheet begins at the same size');
+  // The guide opens over a help sheet that stays: a press in either tells both pairs which key is at its end.
+  assert.match(fs.readFileSync('src/app/text-size.ts', 'utf8'), /show\(\); for \(const keys of document\.querySelectorAll\('\.text-size'\)\) ends\(keys\);/);
   assert.ok(rules.some(r => r.selector === 'html:not([data-bar="compact"]) .text-size' && /display: none/.test(r.body)), 'no keys on a desktop');
 });
 
