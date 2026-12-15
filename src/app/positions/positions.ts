@@ -47,9 +47,9 @@ export interface PositionsEnv {
 /** What is under the pointer, as its box and what it draws on the pointer's layer; `moving`: its line is still running. */
 export interface Pointed { lines: InfoLine[]; moving: boolean; /** The line, where it runs on from what is pointed at, and whether its box would better stand over it. */ line?: LifeRun['px']; over?: boolean; paint(ctx: CanvasRenderingContext2D): void }
 /**
- * The circles drawn, by set: `days` the days' (`same` while they are the very same ones), `fresh` those of the positions read from the trades. Of the positions read from the trades, by their id: `later` those the checks know more of and by which dot, `confirmed` those a check has found.
+ * The circles drawn, by set: `days` the days' (`same` while they are the very same ones), `fresh` those of the positions read from the trades. Of the positions read from the trades, by their id: `trades` themselves, `gives` the days' dots they are drawn in place of, `later` those the checks know more of and by which dot, `confirmed` those a check has found.
  */
-interface DrawnCircles { of: string; key: string; sets: PositionsDots[]; days: PositionsDots[]; same: number; fresh: PositionsDots | null; later: ReadonlyMap<number, CheckDot>; confirmed: ReadonlySet<number>; countedTo: number; waiting: readonly LivePosition[]; missing: readonly number[] }
+interface DrawnCircles { gives: ReadonlyMap<PositionsDots, ReadonlyMap<number, number>>; trades: ReadonlyMap<number, LivePosition>; of: string; key: string; sets: PositionsDots[]; days: PositionsDots[]; same: number; fresh: PositionsDots | null; later: ReadonlyMap<number, CheckDot>; confirmed: ReadonlySet<number>; countedTo: number; waiting: readonly LivePosition[]; missing: readonly number[] }
 /** Hyperliquid's BTC perpetual, the market these positions are of (the page's name for it). */
 const HYPERLIQUID = 'hyperliquid:BTC-PERP';
 /** How far outside a trade's bubble its ring stands (HeatPane `#paintBubbles`). */
@@ -324,7 +324,25 @@ export class Positions {
    * The positions counted, still open at their day's end, of the smallest size shown and up (`prefs.minUsd`): the list the Range panel and a block's entry
    * prices read, so they always speak of the same positions, each where its circle stands. A day's are picked out once (its object is told apart by).
    */
-  sets(): PositionsDots[] { return this.#days().map(d => this.#sized(this.lives?.of(d)?.counted ?? d)); }
+  sets(): PositionsDots[] {
+    const days = this.#days(), { gives, trades } = this.#drawn();
+    return days.map(d => { const lived = this.lives?.of(d), counted = lived?.counted ?? d, own = gives.get(lived?.drawn ?? d); return this.#sized(own?.size ? this.#stands(counted, lived?.circle ?? null, own, trades) : counted); });
+  }
+  readonly #stood = new WeakMap<PositionsDots, { own: ReadonlyMap<number, number>; dots: PositionsDots }>();
+  /**
+   * A day's counted dots, those read from the trades (`own`: by their circle's place in the day's set, which one) each at the moment and price its circle stands at: a
+   * check finds a position up to an hour after the trades saw it open, so a box over the circle would miss it and one beside it would count it. The very same set while
+   * none moves: the files of the trades come every few seconds. `circle`: each counted dot's circle (`LivedDay`), or null where the two are one set.
+   */
+  #stands(counted: PositionsDots, circle: Int32Array | null, own: ReadonlyMap<number, number>, trades: ReadonlyMap<number, LivePosition>): PositionsDots {
+    const held = this.#stood.get(counted);
+    if (held?.own === own) return held.dots;
+    const when = Float64Array.from(counted.t), place = Float32Array.from(counted.place ?? counted.price);
+    for (let i = 0; i < counted.n; i++) { const p = trades.get(own.get(circle ? circle[i]! : i) ?? -1); if (p) { when[i] = p.t; place[i] = p.price; } }
+    const same = held && held.dots.when!.every((t, i) => t === when[i]) && held.dots.place!.every((price, i) => price === place[i]), dots = same ? held.dots : { ...counted, when, place };
+    this.#stood.set(counted, { own, dots });
+    return dots;
+  }
   #drawnHeld: DrawnCircles | null = null;
   #made = 0;
   /** A day's set without the dots that give way to positions read from the trades, while those stay the same. */
@@ -374,7 +392,7 @@ export class Positions {
     const waiting = all.filter(p => p.t >= counting && p.t < counting + DAY_MS && !p.until && !p.end && !counted.has(p.id) && this.live!.knownTo(p) < countedTo);
     const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, checkedTo, counted, confirmed, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
-    return this.#drawnHeld = { of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, countedTo, waiting, missing: [...missing] };
+    return this.#drawnHeld = { gives, trades: new Map(all.map(p => [p.id, p])), of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, countedTo, waiting, missing: [...missing] };
   }
   /** Whether a day in view, or a position read from the trades there, is followed until it closes. */
   get #followed(): boolean {

@@ -576,9 +576,9 @@ async function main(): Promise<void> {
     });
     const again = (): void => range.refreshHeld();
     positions.source.listen(again); positions.prefs.subscribe(again); plus().subscribe(again); groupFlows?.subscribe(again); liveFlows?.subscribe(again);
-    // A day's lives move its circles, so the panel counts and lights them anew, for a box as for a stretch of the pane; while a box's circles draw their
-    // lines, its figures of how they went follow the positions as the trades tell of them too.
-    positions.lives?.listen(again); positions.live?.listen(() => { if (positions.tracing) again(); });
+    // A day's lives move its circles, and so do the trades that saw them open first, so the panel counts and lights them anew, for a box as for a stretch of the
+    // pane; a box's figures of how they went follow the positions as both tell of them.
+    positions.lives?.listen(again); positions.live?.listen(again);
   }
   // A drag in the Delta pane sums up its own candles (range/delta-lines.ts): what it drew, in its own terms.
   const deltaSummary = new DeltaRangeSummary();

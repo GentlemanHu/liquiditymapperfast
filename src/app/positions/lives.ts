@@ -140,8 +140,8 @@ function entryAt(r: LifeRows, i: number, at: number): number {
   return e;
 }
 
-/** A day as its circles are drawn and as it is counted. */
-export interface LivedDay { drawn: PositionsDots; counted: PositionsDots }
+/** A day as its circles are drawn and as it is counted; `circle`: the circle (its place in `drawn`) of each counted dot, -1 where it has none. */
+export interface LivedDay { drawn: PositionsDots; counted: PositionsDots; circle: Int32Array }
 /**
  * A day's dots (`dots`, as its own file counted them) with its file of lives (`file`) and what changed since put over it (`since`, where it goes for
  * that file).
@@ -168,7 +168,7 @@ export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | 
     ...dots, n, t: new Float64Array(n), price: new Float64Array(n), usd: new Float64Array(n), side: new Int8Array(n), group: new Uint8Array(n), band: new Int8Array(n).fill(-1),
     gone: new Uint8Array(n), dayUsd: new Float64Array(n).fill(NaN), lifeId: new Float64Array(n), checked: asOf, life: k => { const own = from[k]; return own ? lifeOf(own.rows, own.i, asOf) : null; },
   };
-  const place = Float32Array.from(dots.price), counted = dots.anchor.asOf, keyOf = (t: number, side: number, group: number): number => (t / MIN) * 16 + (side > 0 ? 8 : 0) + group;
+  const place = Float32Array.from(dots.price), circle = new Int32Array(dots.n).fill(-1), counted = dots.anchor.asOf, keyOf = (t: number, side: number, group: number): number => (t / MIN) * 16 + (side > 0 ? 8 : 0) + group;
   // The dots and the lives open at the day's count, by minute, side and group. One told gone at that very check was not among them (46 recorded days: as many of one as of the other).
   const open = new Map<number, { dots: number[]; lives: number[] }>();
   for (let i = 0; i < dots.n; i++) { const key = keyOf(dots.t[i]!, dots.side[i]!, dots.group[i]!), at = open.get(key); if (at) at.dots.push(i); else open.set(key, { dots: [i], lives: [] }); }
@@ -178,7 +178,7 @@ export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | 
     entries[k] = entryAt(r, i, counted);
     if (!(r.gone[i]! > 0) || r.gone[i]! > counted) open.get(keyOf(r.t[i]!, r.side[i]!, r.group[i]!))?.lives.push(k);
   });
-  const pair = (d: number, k: number): void => { out.dayUsd[k] = dots.usd[d]!; place[d] = out.price[k]!; };
+  const pair = (d: number, k: number): void => { out.dayUsd[k] = dots.usd[d]!; place[d] = out.price[k]!; circle[d] = k; };
   for (const { dots: ds, lives: ls } of open.values()) {
     const free = new Set(ls), left: number[] = [];
     for (const d of ds) {
@@ -194,6 +194,6 @@ export function livedDay(dots: PositionsDots, file: LifeDay, since: LifeSince | 
     const l0 = skip(left, d => dots.price[d]!, entries[rest[0]!]!), r0 = skip(rest, k => entries[k]!, dots.price[left[0]!]!);
     for (let j = 0; j < some; j++) pair(left[l0 + j]!, rest[r0 + j]!);
   }
-  late.forEach((i, j) => { const k = m + j; out.t[k] = dots.t[i]!; out.price[k] = dots.price[i]!; out.usd[k] = out.dayUsd[k] = dots.usd[i]!; out.side[k] = dots.side[i]!; out.group[k] = dots.group[i]!; out.band[k] = dots.band[i]!; });
-  return { drawn: out, counted: { ...dots, place } };
+  late.forEach((i, j) => { const k = m + j; circle[i] = k; out.t[k] = dots.t[i]!; out.price[k] = dots.price[i]!; out.usd[k] = out.dayUsd[k] = dots.usd[i]!; out.side[k] = dots.side[i]!; out.group[k] = dots.group[i]!; out.band[k] = dots.band[i]!; });
+  return { drawn: out, counted: { ...dots, place }, circle };
 }

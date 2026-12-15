@@ -19,7 +19,7 @@ import { FLOW_MAX_DAYS, WHO_CLOSED_MOVE, whoClosed, type GroupFlows } from '../g
 import type { RangeLine } from '../range/stats.ts';
 import type { RangeLead } from '../range/tool.ts';
 import type { RangeSelection } from '../range/selection.ts';
-import { DAY_MS, DOT_GROUP, placeOf, type PositionsDots } from './format.ts';
+import { DAY_MS, DOT_GROUP, momentOf, placeOf, type PositionsDots } from './format.ts';
 import { positionsStatus } from './words.ts';
 import type { DayPrices } from './day-price.ts';
 import type { Positions } from './positions.ts';
@@ -29,7 +29,7 @@ import { GroupPick } from './group-pick.ts';
 import { unreadWords } from './group-words.ts';
 import { bandOf, dotRadius, dotShown, halfOf } from './model.ts';
 import { howWords, type HowWords } from './traces-words.ts';
-import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, valueOf, verdict, whoClosedWords, type HeldSum, type Picked, type PositionsSum } from './range.ts';
+import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, touches, valueOf, verdict, whoClosedWords, type HeldSum, type Picked, type PositionsSum } from './range.ts';
 
 /** How long the largest stay lit once all are, and how long the map takes to return (in `BACK_STEPS` drawings). */
 const HOLD_MS = 1_800, BACK_MS = 350, BACK_STEPS = 5;
@@ -124,7 +124,7 @@ export class PositionsRange implements RangeLead {
   #update(sel: RangeSelection): void {
     const p = this.positions, group = p.group, sets = p.sets(), coins = inCoins();
     this.#who.sync();
-    const touched = sets.filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0), closes = touched.map(d => this.prices.at(d.anchor.asOf));
+    const touched = sets.filter(d => touches(d, sel)), closes = touched.map(d => this.prices.at(d.anchor.asOf));
     // What the figures are of: the days inside (one that comes elsewhere changes nothing), and their prices once all are known.
     const pane = sel.pane === 'positions', days = pane ? p.days().filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0) : [];
     const key = `${touched.map(d => `${d.dayStart}:${d.n}:${d.anchor.asOf}:${d.anchor.createdAt}:${d.anchor.fetchedAt}`).join()}|${days.map(d => `${d.dayStart}:${d.provisional ? `${d.bars[0]?.anchor.asOf}:${d.bars[0]?.anchor.createdAt}` : ''}`).join()}|${group}|${p.prefs.value.minUsd}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.every(c => c !== null) ? closes.join() : ''}`;
@@ -144,7 +144,7 @@ export class PositionsRange implements RangeLead {
     this.positions.setAverages(s.entries && !said ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);
     // Written again only when it says something else (the figures as drawn, not the moment they were read).
     this.#updateWhoClosed(sel);
-    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.map(x => [x.dots.dayStart, x.i, x.side, x.value, x.price, x.dots.t[x.i], placeOf(x.dots, x.i)])]]);
+    const drawn = JSON.stringify([key, pane, said, missing, this.#unread(s), spanWords(s), s.group, s.unit, s.span, s.n, s.long, s.short, s.profitable, s.losing, s.today, s.days, s.held, s.entries, s.largest && [s.largest.share, s.largest.positions.map(x => [x.dots.dayStart, x.i, x.side, x.value, x.price, momentOf(x.dots, x.i), placeOf(x.dots, x.i)])]]);
     this.#how(how, !said);
     if (drawn === this.#drawn) { this.#begin(); return; }
     this.#drawn = drawn;
@@ -382,7 +382,7 @@ export class PositionsRange implements RangeLead {
     const s = this.#sum;
     if (!some || !s || !this.positions.drawn) { this.positions.setPick(null); return; }
     const p = some.length === 1 && !this.#playing ? some[0]! : null;
-    this.positions.setPick({ key: `${this.#sumKey}|top|${name}`, span: s.span, back, items: some, ...(p ? { one: { t: p.dots.t[p.i]!, price: placeOf(p.dots, p.i), r: dotRadius(p.dots.usd[p.i]!), side: p.side } } : {}) });
+    this.positions.setPick({ key: `${this.#sumKey}|top|${name}`, span: s.span, back, items: some, ...(p ? { one: { t: momentOf(p.dots, p.i), price: placeOf(p.dots, p.i), r: dotRadius(p.dots.usd[p.i]!), side: p.side } } : {}) });
   }
 
   #play(): void {
