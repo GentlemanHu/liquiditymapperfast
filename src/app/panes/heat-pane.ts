@@ -170,6 +170,8 @@ function glowOf(color: string, r: number, dpr: number): { image: HTMLCanvasEleme
 const LOADED_COLUMN_MS = 250;
 /** How strongly the trade bubbles, the absorption squares and the liquidations are drawn while position circles are lit, which they would cover. */
 const STEP_BACK = 0.12;
+/** The order drawn as the largest bubble where the map draws none to measure by (Trades off): BTC's, scaled with the coin. */
+const FULL_BUBBLE_USD = 25_000_000;
 /** How far behind a window that has ended the candles known may be for the column's estimate still to stand (the history asks for its newest bars every minute). */
 const LOADED_LAG_MS = 10 * 60_000;
 /** Replay: each VWAP line up to the last bar that ended by its moment (so its tag is the VWAP then); live, the lines as they are. */
@@ -3627,43 +3629,53 @@ export class HeatPane {
 
   /** `STEP_BACK` while position circles are lit under the bubbles, the absorption squares and the liquidations, else 1: those circles answer the pointer before them. */
   #back = 1;
-  /** How strongly those three were last drawn: `#back`, or less while a bar of Flow history has its own lit over them (`#link`). */
+  /** How strongly those three were last drawn: `#back`, or less while a bar of Flow history has its own lit over them (`#link`, `#linkFades`). */
   #dim = 1;
   #bubbleMax = 0;
   #diamondMax = 0;
   /**
    * The bar of Flow history pointed at or clicked there (panes/flow-link.ts): its orders, or its liquidations, are drawn again in the pointer's layer
-   * at full strength, and the map's own step back behind them.
+   * at full strength, and the map's own step back behind them. With Trades off its orders are drawn all the same, and nothing steps back for them: no
+   * trade is on the map for them to stand out from.
    */
   readonly #link = new FlowLink({
     read: async (from, to, minUsd, whole) => { if (whole) return readWhole((a, b) => this.hub.printsIn(a, b, minUsd), from, to, minUsd); const a = await this.hub.printsIn(from, to, minUsd); return { prints: a.prints, whole: a.floor <= minUsd }; },
-    floor: () => scaledUsd(this.store.state.tradeBubbles.minUsd), coin: () => currentCoin().coin,
-    redraw: () => { this.invalidate(); }, again: ms => { if (ms === undefined) { this.invalidateHover(); return; } clearTimeout(this.#linkTimer); this.#linkTimer = setTimeout(() => { this.invalidateHover(); }, ms); },
+    coin: () => currentCoin().coin,
+    redraw: () => { this.invalidateHover(); }, again: ms => { if (ms === undefined) { this.invalidateHover(); return; } clearTimeout(this.#linkTimer); this.#linkTimer = setTimeout(() => { this.invalidateHover(); }, ms); },
     told: (pick, lit) => { this.onFlowLit?.(pick, lit); },
     still: () => this.#stillMotion?.matches === true, now: () => performance.now(), clock: () => Date.now(),
   });
   #linkTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether what is lit, or was last, is liquidations. */
+  #linkForced = false;
+  #linkFades(state: AppState): boolean { return this.#linkForced || state.show.bubbles; }
+  #dimOf(state: AppState): number { return Math.min(this.#back, 1 - (1 - STEP_BACK) * (this.#linkFades(state) ? this.#link.back : 0)); }
   readonly #stillMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   #paintLink(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     const v = this.view, p = this.#palette, s = state.tradeBubbles, l = state.liquidations, shown = instrumentShown(state), until = replaying() ? pageNow() : Infinity, bar = this.flowPick?.() ?? null;
     const of = (pick: FlowPick): boolean => pick.kind === 'liquidations';
+    if (bar?.kind === 'orders' || bar?.kind === 'liquidations') this.#linkForced = of(bar);
     this.#link.find({
       pick: bar && bar.to <= until ? bar : null, // a replay moved back past the bar: the pane lets go of it at its own drawing, after this one
       drawn: pick => of(pick) ? this.#diamonds : this.#bubbles,
       held: pick => of(pick) ? this.hub.liquidations.items : this.hub.prints.items,
-      allows: (_, item) => shown(item.id) && !(isPrint(item) ? bubbleHidden(item, s) : liquidationHidden(item, l)),
-      rule: pick => `${of(pick) ? `${scaledUsd(l.minUsd)}|${l.side}` : `${scaledUsd(s.minUsd)}|${s.side}`}|${shownKey(state)}`,
+      // A bar names its sizes and its side: the Trades button's are for the trades the map shows on its own.
+      allows: (_, item) => shown(item.id) && (isPrint(item) || !liquidationHidden(item, l)),
+      rule: pick => `${of(pick) ? `${scaledUsd(l.minUsd)}|${l.side}` : ''}|${shownKey(state)}`,
       place: (_, item, largest) => {
         const x = v.xOf(item.t, pw), y = v.yOf(item.price, ph);
         if (x < 0 || x > pw || y < 0 || y > ph || item.t >= until) return null;
-        return { x, y, r: isPrint(item) ? bubbleRadius(item.usd, Math.max(this.#bubbleMax, largest)) * s.scale : diamondRadius(item.usd, Math.max(this.#diamondMax, largest)) * l.scale };
+        // Against the largest bubble drawn; with none drawn on one scale for the coin, so a bar of small orders is not drawn as one of large ones.
+        return { x, y, r: isPrint(item) ? bubbleRadius(item.usd, Math.max(this.#bubbleMax || scaledUsd(FULL_BUBBLE_USD), largest)) * s.scale : diamondRadius(item.usd, Math.max(this.#diamondMax, largest)) * l.scale };
       },
       hidden: pick => {
-        if (of(pick)) return !l.on ? 'off' : (pick.side !== null && l.side !== 'both' && (l.side === 'short' ? 'buy' : 'sell') !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;
-        return !state.show.bubbles ? 'off' : pick.max <= scaledUsd(s.minUsd) || (pick.side !== null && s.side !== 'both' && s.side !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;
+        if (!of(pick)) return null;
+        return !l.on ? 'off' : (pick.side !== null && l.side !== 'both' && (l.side === 'short' ? 'buy' : 'sell') !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;
       },
+      floor: pick => this.hub.printsFrom(pick.from, pick.to),
     });
+    if (Math.abs(this.#dimOf(state) - this.#dim) > 0.001) this.invalidate(); // the map's own were drawn for what was lit before: they step back, or no longer do
     const k = this.#link.back;
     if (k <= 0 || !this.#link.marks.length) return;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
@@ -3699,7 +3711,7 @@ export class HeatPane {
   #paintBubbles(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     this.#bubbles = [];
     this.#back = this.circlesLit?.() === true ? STEP_BACK : 1; // the dots are drawn first: they know by now
-    const back = this.#dim = Math.min(this.#back, 1 - (1 - STEP_BACK) * this.#link.back);
+    const back = this.#dim = this.#dimOf(state);
     this.#bubbleMax = 0;
     if (!state.show.bubbles) return;
     const v = this.view, p = this.#palette, fade = 1 - 0.85 * this.#lodFrame.barAlpha;

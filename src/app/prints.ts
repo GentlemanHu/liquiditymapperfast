@@ -2,6 +2,7 @@ import { price as fmtPrice } from './format.ts';
 import { t } from './i18n.ts';
 import { scaledUsd } from './coin.ts';
 import { SIZE_MAX_USD } from './sizes.ts';
+import { PRINTS_PER_ANSWER } from '../shared/prints.ts';
 
 /**
  * One large market order as the server sends it: [time ms, instrument id, side, price, USD notional], and for an order of several fills
@@ -28,6 +29,14 @@ export function fromWire(row: unknown): Print | null {
 /** What one order is known by, in the page's book and in a reading of the recording alike. */
 export const printKey = (p: Print): string => `${p.t}|${p.id}|${p.price}|${p.usd}`;
 
+/** The size from which an answer to a question from `minUsd` holds every order of its stretch: one as long as an answer can be is its largest alone. */
+export function wholeFrom(rows: readonly { usd: number }[], minUsd: number): number {
+  if (rows.length < PRINTS_PER_ANSWER) return minUsd;
+  let least = Infinity;
+  for (const r of rows) if (r.usd < least) least = r.usd;
+  return least;
+}
+
 /**
  * Marks held for drawing (large trades, liquidations), oldest first, without duplicates (a window fetched from history and the live stream overlap).
  * Bounded: past `max` the oldest are dropped, except those in the window of history that was last asked for (`keep`): it is what is being
@@ -40,11 +49,13 @@ export class TimeBook<T extends { t: number; usd: number }> {
   #keep: { from: number; to: number } | null = null;
   /** Bumped whenever the contents change, so a painter can tell its cache is stale. */
   version = 0;
+  /** The size from which the kept window still holds every one it was given: 0 until it had to let its smallest go. */
+  whole = 0;
   constructor(private keyOf: (item: T) => string, private max = 20_000) {}
 
   /** Add items; returns the ones that were new. `keep` is the window of history these were fetched for. */
   add(items: Iterable<T>, keep?: { from: number; to: number }): T[] {
-    if (keep) this.#keep = keep;
+    if (keep) { this.#keep = keep; this.whole = 0; }
     const fresh: T[] = [];
     for (const p of items) { const key = this.keyOf(p); if (this.#keys.has(key)) continue; this.#keys.add(key); fresh.push(p); }
     if (!fresh.length) return fresh;
@@ -57,13 +68,13 @@ export class TimeBook<T extends { t: number; usd: number }> {
   }
 
   /** Drop every held item (e.g. when a membership is revoked so archive-derived events do not linger). */
-  clear(): void { if (!this.items.length && !this.#keys.size) return; this.items = []; this.#keys.clear(); this.#keep = null; this.version++; }
+  clear(): void { if (!this.items.length && !this.#keys.size) return; this.items = []; this.#keys.clear(); this.#keep = null; this.whole = 0; this.version++; }
 
   /** Drop what is over `max`: the oldest outside the kept window first, then the smallest inside it (only when the window alone is more than the book holds). */
   #trim(): void {
     const over = this.items.length - this.max, keep = this.#keep, gone = new Set<T>();
     for (const p of this.items) { if (gone.size >= over) break; if (!keep || p.t < keep.from || p.t >= keep.to) gone.add(p); }
-    if (gone.size < over) for (const p of [...this.items].filter(p => !gone.has(p)).sort((a, b) => a.usd - b.usd || a.t - b.t)) { if (gone.size >= over) break; gone.add(p); }
+    if (gone.size < over) for (const p of [...this.items].filter(p => !gone.has(p)).sort((a, b) => a.usd - b.usd || a.t - b.t)) { if (gone.size >= over) break; gone.add(p); this.whole = Math.max(this.whole, p.usd + 0.01); }
     this.items = this.items.filter(p => !gone.has(p));
     for (const p of gone) this.#keys.delete(this.keyOf(p));
   }

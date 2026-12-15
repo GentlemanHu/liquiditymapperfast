@@ -1,7 +1,7 @@
 import { PROFILE_ANCHOR_REACH_MS, PROFILE_FINE_REACH_MS } from './traded/anchor.ts';
 import { connectionStatus } from './net.ts';
 import type { BootstrapState, DataSource, FootprintResponse, TickMessage } from './source.ts';
-import { PrintBook, fromWire, type Print } from './prints.ts';
+import { PrintBook, fromWire, wholeFrom, type Print } from './prints.ts';
 import { LiquidationBook, fromWire as liquidationFromWire, type Liquidation } from './liquidations.ts';
 import { LIQUIDATIONS_PER_ANSWER } from '../shared/liquidations.ts';
 import { FlowBook } from './flow-book.ts';
@@ -551,7 +551,7 @@ export class Hub {
   #flowMinutesLoading = false; #flowMinutesRetryAt = 0; #flowMinutesGen = 0;
   /** The window the print book was last filled for, and the smallest order it was asked from. */
   /** The window of history the print book was last answered for, from which smallest size, and whether the answer was cut to its largest. */
-  #printsWindow: { t0: number; t1: number; min: number; cut: boolean; live: boolean } | null = null;
+  #printsWindow: { t0: number; t1: number; min: number; cut: boolean; live: boolean; /** The size from which it holds every order. */ floor: number } | null = null;
   /** The live stream has closed at least once since it last opened, so the next open is a reconnection. */
   #dropped = false;
   /** Counts the times the live stream opened or closed: a history answer can tell whether it was asked for before the stream broke. */
@@ -1560,7 +1560,16 @@ export class Hub {
     const connection = this.#connection, healGen = this.#healGen;
     // An answer may add its prints whenever it comes, but it covers the window only for the connection & heal rev it was asked on.
     // The book keeps a live window open-ended, so the orders the stream adds after it are kept like the window's own.
-    this.source.prints(from, to, minUsd).then(rows => { this.prints.add(rows, { from, to: live ? Infinity : to }); if (connection === this.#connection && healGen === this.#healGen) this.#printsWindow = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live }; this.onPrintsChanged(); }, () => { /* the next frame retries */ }).finally(() => { this.#printsLoading = false; });
+    this.source.prints(from, to, minUsd).then(rows => { this.prints.add(rows, { from, to: live ? Infinity : to }); if (connection === this.#connection && healGen === this.#healGen) this.#printsWindow = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live, floor: wholeFrom(rows, minUsd) }; this.onPrintsChanged(); }, () => { /* the next frame retries */ }).finally(() => { this.#printsLoading = false; });
+  }
+
+  /**
+   * The size from which the print book holds every order of [from, to): Infinity where it was not filled for it (`ensurePrints` is not called while
+   * the bubbles are off, and the stream alone brings what came since the page opened).
+   */
+  printsFrom(from: number, to: number): number {
+    const have = this.#printsWindow;
+    return have !== null && have.t0 <= from && (have.live || have.t1 >= Math.min(to, Date.now())) ? Math.max(have.floor, this.prints.whole) : Infinity;
   }
 
   /**
@@ -1603,9 +1612,7 @@ export class Hub {
   async printsIn(from: number, to: number, minUsd: number): Promise<{ prints: Print[]; floor: number }> {
     if (this.mapFirst()) await this.#afterMap();
     const skew = this.#sourceSkew, rows = await this.source.prints(from - skew, to - skew, minUsd);
-    let floor = minUsd;
-    if (rows.length >= PRINTS_PER_ANSWER) { floor = Infinity; for (const r of rows) if (r.usd < floor) floor = r.usd; }
-    return { prints: rows, floor };
+    return { prints: rows, floor: wholeFrom(rows, minUsd) };
   }
 
   /**
