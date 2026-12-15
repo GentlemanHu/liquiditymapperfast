@@ -779,6 +779,10 @@ test('the trades stopped before today\'s count: what they told open is held back
   answers['positions-live.json'] = live({ at: now, positions: [position(9, T + 30 * MIN, 104, { band: 2, coins: 2 })] }); orders.want(T - HOUR, now); await wait();
   const fresh = (): PositionsDots => positions.drawnSets().find(d => d.live)!;
   assert.equal(fresh().newer![0], 0, 'the count may have it, or it closed before it');
+  // A past day's file read just after the count holds a newer moment than it: this position's own trades are still known to before it.
+  const own = Object.getOwnPropertyDescriptor(LiveOrders.prototype, 'at')!.get!;
+  Object.defineProperty(orders, 'at', { configurable: true, get: () => Math.max(T + 3 * HOUR + 1_000, own.call(orders) as number) });
+  assert.equal(fresh().newer![0], 0, 'its own trades still end before the count');
   const key = positions.circlesKey, version = orders.version;
   now += 11_000; answers['positions-live.json'] = live({ at: now, positions: [position(9, T + 30 * MIN, 104, { band: 2, coins: 2 })] }); orders.want(T - HOUR, now); await wait();
   assert.equal(orders.version, version, 'the same positions: the trades\' file changes none of them');

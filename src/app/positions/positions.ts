@@ -45,7 +45,7 @@ export interface Pointed { lines: InfoLine[]; moving: boolean; /** The line, whe
 /**
  * The circles drawn, by set: `days` the days' (`same` while they are the very same ones), `fresh` those of the positions read from the trades. Of the positions read from the trades, by their id: `later` those the checks know more of and by which dot, `confirmed` those a check has found.
  */
-interface DrawnCircles { of: string; key: string; sets: PositionsDots[]; days: PositionsDots[]; same: number; fresh: PositionsDots | null; later: ReadonlyMap<number, CheckDot>; confirmed: ReadonlySet<number>; countedTo: number; past: boolean; missing: readonly number[] }
+interface DrawnCircles { of: string; key: string; sets: PositionsDots[]; days: PositionsDots[]; same: number; fresh: PositionsDots | null; later: ReadonlyMap<number, CheckDot>; confirmed: ReadonlySet<number>; countedTo: number; waiting: readonly LivePosition[]; missing: readonly number[] }
 /** Hyperliquid's BTC perpetual, the market these positions are of (the page's name for it). */
 const HYPERLIQUID = 'hyperliquid:BTC-PERP';
 /** How far outside a trade's bubble its ring stands (HeatPane `#paintBubbles`). */
@@ -283,9 +283,9 @@ export class Positions {
   #drawn(): DrawnCircles {
     const minUsd = this.prefs.value.minUsd, of = `${this.#read}|${minUsd}`;
     // A price it went without may have come since.
-    // Or the trades are known past today's count since: what they told open and that count did not have is opened since again (`liveDots`), with no position changed.
-    const held = this.#drawnHeld, past = (this.live?.at ?? 0) >= (held?.countedTo ?? 0);
-    if (held?.of === of && held.past === past && !held.missing.some(at => this.priceAt(at) !== null)) return held;
+    // Or one held back by today's count is known past it since: told open and not in that count, it is opened since again (`liveDots`), with no position changed.
+    const held = this.#drawnHeld;
+    if (held?.of === of && !held.waiting.some(p => this.live!.knownTo(p) >= held.countedTo) && !held.missing.some(at => this.priceAt(at) !== null)) return held;
     const missing = new Set<number>(), priceAt = (at: number): number | null => { const price = this.priceAt(at); if (price === null) missing.add(at); return price; };
     const days = this.#days().map(d => this.lives?.of(d)?.drawn ?? d), all = this.live?.positions ?? [];
     const { gives, later } = seenTwice(all, days, p => this.live!.knownTo(p), priceAt), counted = new Map<number, number>(), confirmed = new Set<number>();
@@ -310,9 +310,11 @@ export class Positions {
     };
     // Today's count, its own moment or its followed positions' check, whichever is later: what it did not have and the trades told open after it is opened since.
     const counting = this.#todayDrawn()?.dayStart ?? Infinity, today = days.find(d => d.dayStart === counting), countedTo = today ? Math.max(today.checked ?? 0, today.anchor.asOf) : 0;
+    // Today's open ones not in its count that the trades are known to only before it: each its own moment (never the newest of every file held).
+    const waiting = all.filter(p => p.t >= counting && p.t < counting + DAY_MS && !p.until && !p.end && !counted.has(p.id) && this.live!.knownTo(p) < countedTo);
     const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, checkedTo, counted, confirmed, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
-    return this.#drawnHeld = { of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, countedTo, past: (this.live?.at ?? 0) >= countedTo, missing: [...missing] };
+    return this.#drawnHeld = { of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, countedTo, waiting, missing: [...missing] };
   }
   /** Whether a day in view, or a position read from the trades there, is followed until it closes. */
   get #followed(): boolean {
