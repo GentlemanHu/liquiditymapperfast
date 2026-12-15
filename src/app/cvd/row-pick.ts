@@ -18,8 +18,9 @@ const SLACK = 0.005;
 export function stretchOf(w: ColumnWindow, view: { t0: number; t1: number }): RowStretch | null {
   const from = Math.max(w.t0, view.t0, w.since ?? -Infinity), end = Math.min(w.t1, view.t1), slack = SLACK * (w.t1 - w.t0);
   if (!(end > from)) return null;
-  // A replay's window ends a little later at every drawing: what is asked for is the map's, and the map draws nothing past its moment.
-  return { from, end, to: view.t1 < w.t1 ? end : w.live ? Infinity : w.replay ? view.t1 : end, whole: from <= w.t0 + slack && end >= w.t1 - slack };
+  // A replay's window ends a little later at every drawing: it is asked for a sixteenth of the map at a time or so, and the map draws nothing past its moment.
+  const step = 2 ** Math.ceil(Math.log2((view.t1 - view.t0) / 16));
+  return { from, end, to: view.t1 < w.t1 ? end : w.live ? Infinity : w.replay ? Math.ceil(end / step) * step : end, whole: from <= w.t0 + slack && end >= w.t1 - slack };
 }
 
 /** What a row lights: the sizes and the markets it adds up. `orders` false: the recording does not keep those one by one. */

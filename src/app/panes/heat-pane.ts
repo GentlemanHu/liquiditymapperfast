@@ -3652,8 +3652,8 @@ export class HeatPane {
   #linkTimer: ReturnType<typeof setTimeout> | undefined;
   /** The orders of the flow column's row pointed at, where they stand on the map, and the picture of them the pointer's layer copies. */
   readonly #rows = new RowReads({
-    ask: (from, to, minUsd, only, signal) => this.hub.printsOf(from, to, minUsd, only, signal), live: () => this.hub.prints, from: (from, to) => this.hub.printsFrom(from, to), revision: () => `${this.hub.printsRevision}`,
-    now: () => performance.now(), clock: () => Date.now(), told: () => { this.invalidateHover(); },
+    ask: (from, to, minUsd, only, signal) => this.hub.printsOf(from, to, minUsd, only, signal), live: () => this.hub.prints, from: (from, to) => this.hub.printsFrom(from, to), revision: () => `${currentCoin().coin}|${this.hub.printsRevision}`,
+    now: () => performance.now(), clock: () => this.hub.sourceNow(), told: () => { this.invalidateHover(); },
   });
   readonly #rowPlaces = new RowPlaces();
   readonly #rowPicture = new RowPicture();
@@ -3666,7 +3666,6 @@ export class HeatPane {
   #paintLink(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     const v = this.view, p = this.#palette, s = state.tradeBubbles, l = state.liquidations, shown = instrumentShown(state), until = replaying() ? pageNow() : Infinity, bar = this.flowPick?.() ?? null;
     const of = (pick: FlowPick): boolean => pick.kind === 'liquidations';
-    if (bar?.kind === 'orders' || bar?.kind === 'liquidations') this.#linkForced = of(bar);
     if (!bar?.row || bar.kind !== 'orders') this.#rows.leave();
     // Against the largest bubble drawn; with none drawn on one scale for the coin, so a bar or a row of small orders is not drawn as one of large ones.
     const radius = (usd: number, largest: number): number => bubbleRadius(usd, Math.max(this.#bubbleMax || scaledUsd(FULL_BUBBLE_USD), largest)) * s.scale;
@@ -3689,10 +3688,11 @@ export class HeatPane {
       floor: pick => this.hub.printsFrom(pick.from, pick.to),
       row: pick => this.#rows.want({ key: pick.row!.key, from: pick.from, to: pick.to, min: pick.min, max: pick.max, ids: pick.ids }),
       placed: (pick, orders) => this.#rowPlaces.place(orders, {
-        key: `${plotKey(v, pw, ph, this.#dpr, pick.row!.start)}|${this.#bubbleMax}|${s.scale}|${until === Infinity ? '' : Math.floor(until / 1000)}`, w: pw, h: ph,
-        x: t => v.xOf(t, pw), y: price => v.yOf(price, ph), from: pick.row!.start, until, r: radius, circleUsd: scaledUsd(ROW_CIRCLE_USD),
+        key: `${plotKey(v, pw, ph, this.#dpr, pick.row!.start)}|${this.#bubbleMax}|${s.scale}|${until === Infinity ? '' : Math.floor(until / 1000)}|${pick.to}`, w: pw, h: ph,
+        x: t => v.xOf(t, pw), y: price => v.yOf(price, ph), from: pick.row!.start, until: Math.min(until, pick.to), end: pick.row!.end, r: radius, circleUsd: scaledUsd(ROW_CIRCLE_USD),
       }),
     });
+    if (this.#link.of) this.#linkForced = of(this.#link.of); // what is lit, not what is pointed at: that may have none, or be read still
     if (Math.abs(this.#dimOf(state) - this.#dim) > 0.001) this.invalidate(); // the map's own were drawn for what was lit before: they step back, or no longer do
     const k = this.#link.back;
     if (k <= 0 || !this.#link.marks.length) return;

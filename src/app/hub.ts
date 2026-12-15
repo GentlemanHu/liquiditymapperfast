@@ -1619,14 +1619,13 @@ export class Hub {
   }
 
   /**
-   * The orders of a row of the flow column in [from, to) (the page's clock): those from `minUsd` to under `only.max` of `only.ids`, the largest few
+   * The orders of a row of the flow column in [from, to), by the times they carry: those from `minUsd` to under `only.max` of `only.ids`, the largest few
    * thousand of them, and the size from which none is missing (`DataSource.printsOf`). It waits for the map's first columns, as `printsIn` does.
    */
   async printsOf(from: number, to: number, minUsd: number, only: PrintsOnly, signal?: AbortSignal): Promise<PrintsOf> {
     if (this.mapFirst()) await this.#afterMap();
     signal?.throwIfAborted();
-    const skew = this.#sourceSkew, a = from - skew, b = to - skew;
-    return this.source.printsOf ? this.source.printsOf(a, b, minUsd, only, signal) : printsOfAll(await this.source.prints(a, b, minUsd), minUsd, only);
+    return this.source.printsOf ? this.source.printsOf(from, to, minUsd, only, signal) : printsOfAll(await this.source.prints(from, to, minUsd), minUsd, only);
   }
 
   /**

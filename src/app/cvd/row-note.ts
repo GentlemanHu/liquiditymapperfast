@@ -31,13 +31,19 @@ export function rowNote({ pick, lit, follows }: RowSaid): InfoLine[] {
   const venue = pick.max === Infinity && pick.row?.key.startsWith('venue') === true, from = lit.more ? floor : venue ? pick.min : null;
   if (!lit.shown) {
     if (all > 0) out.push(line(t('None lit: its orders are above or below the chart.'), false));
-    else if (lit.more) out.push(line(follows ? t('None lit: over a stretch this long only larger orders could be read. Zoom in to see these.') : t('None lit: over a stretch this long only larger orders could be read. Choose a shorter span to see these.'), false));
-    else out.push(line(from === null ? t('There were no orders of this size.') : t('There were no orders from {size} up.', { size: size(from) }), false));
+    else if (lit.more && shorter) out.push(line(follows ? t('None lit: over a stretch this long only larger orders could be read. Zoom in to see these.') : t('None lit: over a stretch this long only larger orders could be read. Choose a shorter span to see these.'), false));
+    else if (lit.more && floor >= pick.max) out.push(line(t('Orders under {size} are not recorded one by one, so none light up on the chart.', { size: size(floor) }), false));
+    else {
+      out.push(line(from === null ? t('There were no orders of this size.') : t('There were no orders from {size} up.', { size: size(from) }), false));
+      if (lit.more) out.push(line(t('Smaller ones are not recorded one by one here.')));
+    }
   } else {
     const n = { n: many(lit.shown), m: many(all), ...(from === null ? {} : { size: size(from) }) };
     if (lit.away) out.push(line(from === null ? t('{n} of {m} orders lit on the chart', n) : t('{n} of {m} orders from {size} up lit on the chart', n), false), line(t('The others are above or below the chart.')));
     else out.push(line(from === null ? tn(lit.shown, '{n} order lit on the chart', '{n} orders lit on the chart', n) : tn(lit.shown, '{n} order from {size} up lit on the chart', '{n} orders from {size} up lit on the chart', n), false));
-    if (lit.more) out.push(line(lit.state === 'reading' ? t('Reading the smaller ones…') : !shorter ? t('Smaller ones are not recorded one by one here.') : follows ? t('Over a stretch this long only these could be read: zoom in to see the smaller ones.') : t('Over a stretch this long only these could be read: choose a shorter span to see the smaller ones.')));
+    if (lit.state === 'failed') out.push(line(t('The others could not be read: asked again in a few seconds.')));
+    else if (lit.state === 'reading') out.push(line(lit.more ? t('Reading the smaller ones…') : t('Reading its orders…')));
+    else if (lit.more) out.push(line(!shorter ? t('Smaller ones are not recorded one by one here.') : follows ? t('Over a stretch this long only these could be read: zoom in to see the smaller ones.') : t('Over a stretch this long only these could be read: choose a shorter span to see the smaller ones.')));
     else if (venue) out.push(line(t('Smaller ones are not recorded one by one.')));
   }
   if (pick.row && !pick.row.whole) out.push({ label: t('Stretch lit'), text: spanClock(pick.row.start, pick.row.end), color: 'muted', wrap: true });

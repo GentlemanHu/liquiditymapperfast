@@ -70,13 +70,21 @@ export class TimeBook<T extends { t: number; usd: number }> {
   version = 0;
   /** The size from which the kept window still holds every one it was given: 0 until it had to let its smallest go. */
   whole = 0;
-  constructor(private keyOf: (item: T) => string, private max = 20_000) {}
+  /** The keys of those that are the second or a later one of their kind (`twins`). */
+  #twins = new WeakMap<T, string>();
+  /** `twins`: items alike in one batch are so many, not one sent so often (`PrintBook`). */
+  constructor(private keyOf: (item: T) => string, private max = 20_000, private twins = false) {}
 
   /** Add items; returns the ones that were new. `keep` is the window of history these were fetched for. */
   add(items: Iterable<T>, keep?: { from: number; to: number }): T[] {
     if (keep) { this.#keep = keep; this.whole = 0; }
-    const fresh: T[] = [];
-    for (const p of items) { const key = this.keyOf(p); if (this.#keys.has(key)) continue; this.#keys.add(key); fresh.push(p); }
+    const fresh: T[] = [], alike = this.twins ? new Map<string, number>() : null;
+    for (const p of items) {
+      let key = this.keyOf(p);
+      if (alike) { const n = (alike.get(key) ?? 0) + 1; alike.set(key, n); if (n > 1) key = `${key}|${n}`; }
+      if (this.#keys.has(key)) continue;
+      this.#keys.add(key); fresh.push(p); if (alike && alike.get(this.keyOf(p))! > 1) this.#twins.set(p, key);
+    }
     if (!fresh.length) return fresh;
     const last = this.items[this.items.length - 1];
     fresh.sort((a, b) => a.t - b.t);
@@ -95,12 +103,15 @@ export class TimeBook<T extends { t: number; usd: number }> {
     for (const p of this.items) { if (gone.size >= over) break; if (!keep || p.t < keep.from || p.t >= keep.to) gone.add(p); }
     if (gone.size < over) for (const p of [...this.items].filter(p => !gone.has(p)).sort((a, b) => a.usd - b.usd || a.t - b.t)) { if (gone.size >= over) break; gone.add(p); this.whole = Math.max(this.whole, p.usd + 0.01); }
     this.items = this.items.filter(p => !gone.has(p));
-    for (const p of gone) this.#keys.delete(this.keyOf(p));
+    for (const p of gone) this.#keys.delete(this.#twins.get(p) ?? this.keyOf(p));
   }
 }
 
-/** Large trades held for drawing. */
-export class PrintBook extends TimeBook<Print> { constructor(max = 20_000) { super(printKey, max); } }
+/**
+ * Large trades held for drawing. Orders can be the same to the millisecond, the price and the cent: 1,594 of 661,535 in 60 hours of BTC, most of
+ * them Hyperliquid's (2026-12-15). The recording counts each, so the book does; those alike come in one batch, an answer's or the stream's.
+ */
+export class PrintBook extends TimeBook<Print> { constructor(max = 20_000) { super(printKey, max, true); } }
 
 /** How many questions one bar may ask for its orders (`readWhole`): a day of BTC is some twenty answers' worth, and only its largest are drawn. */
 const WHOLE_ASKS = 12;

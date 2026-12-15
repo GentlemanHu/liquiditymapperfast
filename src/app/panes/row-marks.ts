@@ -11,11 +11,12 @@ import type { LinkedMark } from './flow-link.ts';
  */
 export const ROW_CIRCLES = 400;
 /**
- * The most of the plot the circles cover, added up, and the most where there are dots between them to be seen: over it they all shrink by one
- * factor, so an order twice the size still has twice the area, but none under `CIRCLE_MIN_R`. The exchange's mark then stays off those under
- * `MARK_R`, where it would hide the side's colour.
+ * The most of their stretch of the plot the circles cover, added up, and the most where there are dots between them to be seen: over it they all
+ * shrink by one factor, so an order twice the size still has twice the area, but none under `CIRCLE_MIN_R`. The exchange's mark then stays off
+ * those under `MARK_R`, where it would hide the side's colour. The stretch counts as at least `CROWD_W` wide: a few orders of the last minutes on
+ * a map of days stay as large as they are. A page with no server holds hours on a map that opens on days (2026-12-15).
  */
-const CIRCLE_SHARE = 0.06, DOTTED_SHARE = 0.025, CIRCLE_MIN_R = 3, MARK_R = 9;
+const CIRCLE_SHARE = 0.06, DOTTED_SHARE = 0.025, CIRCLE_MIN_R = 3, MARK_R = 9, CROWD_W = 160;
 /** A dot's radius, and how far the outline the dots share goes round it. */
 const DOT_R = 1.7, DOT_RING = 0.9;
 /** How many dots are filled at once: each lot's buys together and its sells together, the one over the other by turns. */
@@ -32,8 +33,8 @@ export interface RowPlot {
   key: string;
   w: number; h: number;
   x(t: number): number; y(price: number): number;
-  /** The orders from `from` up to, not including, `until`. */
-  from: number; until: number;
+  /** The orders from `from` up to, not including, `until`; `end`: where the stretch ends now, which is not `until` where that is open. */
+  from: number; until: number; end: number;
   r(usd: number, largest: number): number;
   /** Every order of this many dollars or more is a circle. */
   circleUsd: number;
@@ -47,20 +48,21 @@ export function plotKey(v: { t0: number; t1: number; p0: number; p1: number }, w
 
 /** The row's orders (the largest first) on the map. */
 export function placeRow(orders: readonly Print[], plot: RowPlot): RowFound {
-  const marks: RowMark[] = [], largest = orders[0]?.usd ?? 0;
-  let of = 0, area = 0;
+  const marks: RowMark[] = [];
+  let of = 0, area = 0, largest = 0;
   for (const print of orders) {
     if (print.t < plot.from || print.t >= plot.until) continue;
     const x = plot.x(print.t);
     if (x < 0 || x > plot.w) continue;
-    of++;
+    if (!of++) largest = print.usd; // of the stretch: a reading of more than that can hold larger ones
     const y = plot.y(print.price);
     if (y < 0 || y > plot.h) continue;
     if (marks.length >= ROW_CIRCLES && print.usd < plot.circleUsd) { marks.push({ x, y, r: DOT_R, print, dot: true }); continue; }
     const r = plot.r(print.usd, largest);
     area += Math.PI * r * r; marks.push({ x, y, r, print });
   }
-  const scale = Math.sqrt((marks.at(-1)?.dot ? DOTTED_SHARE : CIRCLE_SHARE) * plot.w * plot.h / area);
+  const wide = Math.max(CROWD_W, Math.min(plot.w, plot.x(plot.end)) - Math.max(0, plot.x(plot.from)));
+  const scale = Math.sqrt((marks.at(-1)?.dot ? DOTTED_SHARE : CIRCLE_SHARE) * wide * plot.h / area);
   if (scale < 1) for (const m of marks) if (!m.dot) { m.r = Math.max(Math.min(m.r, CIRCLE_MIN_R), m.r * scale); if (m.r < MARK_R) m.bare = true; }
   return { marks, of };
 }

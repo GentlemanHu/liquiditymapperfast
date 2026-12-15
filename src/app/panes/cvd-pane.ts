@@ -946,7 +946,9 @@ export class CvdPane {
 
   #point(pick: FlowPick | null): void {
     if (pick === this.#pointed) return;
-    this.#pointed = pick; this.#lit = null; this.onPick?.();
+    // The same row a little later: what was said of it stands until the map says more.
+    if (!pick?.row || pick.row.key !== this.#pointed?.row?.key) this.#lit = null;
+    this.#pointed = pick; this.onPick?.();
   }
   /** What a row adds up: a size's orders on every market of the top row, or every order of an exchange the recording keeps one by one. */
   #rowSource(model: CvdModel, sizes: SizeModel | null, index: number): RowSource | null {

@@ -51,7 +51,7 @@ async function world(hours: number, { kind = 'browser' as 'browser' | 'server', 
       return { step: 4, fine: 1, bars, from, ...(venues ? { venues: ['okx:BTC-USDT-SWAP'] } : {}), ...(sums ? { totals: true, coins: true } : {}) };
     },
     prints: async (from: number, to: number) => { own.push(`prints|${from}|${to}`); return [{ t: to - 1, id: PERP, side: 'buy', price: 1, usd: 30_000 }]; },
-    printsOf: async (from: number, to: number, min: number, only: { max: number; ids: readonly string[] }) => { own.push(`some|${from}|${to}`); return { prints: [{ t: to - 1, id: PERP, side: 'buy', price: 1, usd: 130_000 }].filter(p => p.usd >= min && p.usd < only.max && only.ids.includes(p.id)), floor: min, final: true }; },
+    printsOf: async (from: number, to: number, min: number, only: { max: number; ids: readonly string[] }) => { own.push(`some|${from}|${to}`); return { prints: [{ t: to - 1, id: PERP, side: 'buy', price: 1, usd: 130_000 }].filter(p => p.usd >= min && p.usd < only.max && only.ids.includes(p.id)), floor: min, final: true, everyone: [] }; },
     liquidations: async (from: number, to: number) => { own.push(`liq|${from}|${to}`); return []; },
   } as unknown as DataSource;
   let changes = 0;
@@ -299,6 +299,7 @@ test('some of the large trades: the files\' own and the source\'s, from the size
   const got = await w.source.printsOf!(hour, OPEN + HOUR, 100_000, only);
   assert.deepEqual([got.prints.map(p => [p.id, p.usd]), got.floor, got.final], [[[PERP, 300_000], [PERP, 120_000], [PERP, 130_000]], 120_000, true]);
   assert.deepEqual(w.own.filter(q => /^(some|prints)\|/.test(q)), [`some|${OPEN - 5 * HOUR}|${OPEN + HOUR}`], 'the source is asked for its own hours alone');
+  assert.deepEqual([got.everyone, (await w.source.printsOf!(OPEN, OPEN + HOUR, 100_000, only)).everyone], [undefined, []], 'what an answer was picked out of serves the next row where the files have no part in it');
   // Everyone's, put together with a file that holds its hour's largest alone, says so too: a map zoomed to it is not told there are none smaller.
   const all = await w.source.prints(hour, OPEN + HOUR, 25_000); assert.equal(wholeFrom(all, 25_000), 120_000);
   assert.equal(wholeFrom(await w.source.prints(OPEN, OPEN + HOUR, 25_000), 25_000), 25_000);

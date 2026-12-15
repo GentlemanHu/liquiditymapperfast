@@ -146,7 +146,7 @@ export class FlowLink {
     if (retry > 0) wake = Math.min(wake, retry);
     if (wake < Infinity) this.host.again(Math.max(1, Math.ceil(wake)));
     const unread = more && !pick!.held && !read && !waiting && !found.marks.length;
-    const lit: FlowLit = row ? { shown: found.marks.length, of: found.of, more: row.floor > pick!.min, away: found.away, hidden, state: row.state, row: { floor: row.floor, shorter: row.more } }
+    const lit: FlowLit = row ? { shown: found.marks.length, of: found.of, more: row.floor > pick!.min || (row.state === 'ready' && row.more), away: found.away, hidden, state: row.state, row: { floor: row.floor, shorter: row.more } }
       : { shown: found.marks.length, of: found.of, more, away: found.away, hidden, state: waiting ? 'reading' : unread ? 'part' : read?.state ?? 'ready' };
     const said = `${lit.shown}|${lit.of}|${lit.more}|${lit.away}|${lit.hidden}|${lit.state}|${lit.row?.floor}|${lit.row?.shorter}`;
     if (pick !== this.#told || said !== this.#said) { this.#told = pick; this.#said = said; this.host.told(pick, lit); }
@@ -154,8 +154,9 @@ export class FlowLink {
 
   /** A bar's own that the page knows of, the largest first: in its books, and in the candle's own reading; and how many a clicked bar has in all. */
   #listOf(scene: LinkScene, pick: FlowPick, read: Read | null): BarList {
-    // With nothing read, only those of a size the book holds every order from: the others are the few the stream happened to bring.
-    const floor = pick.kind === 'orders' && !read?.orders.length ? scene.floor(pick) : 0;
+    // With nothing read, only those of a size the book holds every order from: the others are the few the stream happened to bring. A candle read whole
+    // that had none yet is read: what the stream brings since is all of it.
+    const floor = pick.kind === 'orders' && read?.state !== 'ready' && !read?.orders.length ? scene.floor(pick) : 0;
     const items = scene.held(pick), first = firstAt(items, pick.from), end = firstAt(items, pick.to), state = read?.state ?? '', rule = scene.rule(pick), was = this.#lists.find(l => l.pick === pick);
     if (was && was.rule === rule && was.floor === floor && was.items === items && was.first === first && was.end === end && was.read === read && was.state === state) return was;
     const mine = (item: Print | Liquidation): boolean => (isPrint(item) ? isOrderOf(pick, item) : isLiquidationOf(pick, item)) && scene.allows(pick, item), top: (Print | Liquidation)[] = [];

@@ -70,19 +70,14 @@ interface Held {
   before: { orders: readonly Print[]; floor: number } | null;
 }
 
-/** A row's own among `prints`, from `floor` up, the largest first, each once: an answer kept from before can reach into the next part's stretch. */
-function ownOf(prints: readonly Print[], ask: RowAsk, floor: number): { own: Print[]; keys: Set<string> } {
-  const keys = new Set<string>(), own: Print[] = [], ids = new Set(ask.ids);
-  for (const p of prints) {
-    if (p.usd < floor || p.usd < ask.min || p.usd >= ask.max || p.t < ask.from || p.t >= ask.to || !ids.has(p.id)) continue;
-    const key = printKey(p);
-    if (!keys.has(key)) { keys.add(key); own.push(p); }
-  }
-  return { own: own.sort((a, b) => b.usd - a.usd), keys };
+/** A row's own among `prints`, from `floor` up, the largest first. Two alike are two orders (`PrintBook`). */
+function ownOf(prints: readonly Print[], ask: RowAsk, floor: number): Print[] {
+  const ids = new Set(ask.ids);
+  return prints.filter(p => p.usd >= floor && p.usd >= ask.min && p.usd < ask.max && p.t >= ask.from && p.t < ask.to && ids.has(p.id)).sort((a, b) => b.usd - a.usd);
 }
 /** No more of them than are drawn: the largest, and from which size they are all. */
 const capped = (own: Print[], floor: number, more: boolean): { orders: Print[]; floor: number; more: boolean } =>
-  own.length > ROW_MAX ? { orders: own.slice(0, ROW_MAX), floor: own[ROW_MAX - 1]!.usd, more: true } : { orders: own, floor, more };
+  own.length >= ROW_MAX ? { orders: own.slice(0, ROW_MAX), floor: own[ROW_MAX - 1]!.usd, more: true } : { orders: own, floor, more };
 
 export class RowReads {
   #held = new Map<string, Held>();
@@ -99,7 +94,7 @@ export class RowReads {
     /** Changes whenever what was read may no longer be what the recording holds. */
     revision(): string;
     now(): number;
-    /** The wall clock's time, as the orders carry. */
+    /** The recording's time, as its orders carry: the wall clock of this computer can be minutes off it. */
     clock(): number;
     /** Something came: the row is to be drawn again. */
     told(): void;
@@ -120,7 +115,7 @@ export class RowReads {
     let held = this.#held.get(ask.key), wake = Infinity;
     if (!held || !this.#serves(held, ask, on.read === held)) {
       held?.busy?.abort();
-      held = this.#open(ask, held && this.#covers(held, ask) ? (held.answered ? held : held.before) : null);
+      held = this.#open(ask, held && held.revision === this.host.revision() && this.#covers(held, ask) ? (held.answered ? held : held.before) : null);
     }
     on.read = held;
     // What the page was told already, then a question: none while the pointer may only be passing, nor soon after one that failed.
@@ -140,7 +135,7 @@ export class RowReads {
   #serves(held: Held, ask: RowAsk, same: boolean): boolean {
     if (!this.#covers(held, ask)) return false;
     const clock = this.host.clock(), span = (a: RowAsk): number => Math.min(a.to, clock) - a.from;
-    if (held.answered && held.more && span(ask) < SAME_SHARE * span(held.ask)) return false;
+    if (held.answered && (held.more || held.floor > ask.min) && span(ask) < SAME_SHARE * span(held.ask)) return false;
     return same || (held.revision === this.host.revision() && (!held.live || clock - held.at < FRESH_MS));
   }
 
@@ -152,7 +147,7 @@ export class RowReads {
     };
     const book = this.host.from(ask.from, live ? clock : ask.to);
     if (book <= ask.min) this.#take(held, held.todo.shift()!, { answer: { prints: [...this.host.live().items], floor: ask.min, final: true }, at: clock, of: part });
-    else if (!held.before && book < ask.max) { const { own } = ownOf(this.host.live().items, ask, book); if (own.length) held.before = capped(own, book, true); }
+    else if (!held.before && book < ask.max) { const own = ownOf(this.host.live().items, ask, book); if (own.length) held.before = capped(own, book, true); }
     this.#held.delete(ask.key); this.#held.set(ask.key, held);
     for (const key of this.#held.keys()) { if (this.#held.size <= KEPT) break; if (key !== ask.key) this.#held.delete(key); }
     return held;
@@ -161,15 +156,17 @@ export class RowReads {
   /** The answer to a question out of one about everyone's orders that it would be given again. */
   #answered(part: Part, ask: RowAsk): { answer: PrintsOf; at: number; of: Part } | null {
     const clock = this.host.clock(), revision = this.host.revision();
-    const all = this.#everyone.find(e => e.revision === revision && e.from <= part.from && (part.live ? e.live && clock - e.at < FRESH_MS : e.to >= part.to)
+    const all = this.#everyone.find(e => e.revision === revision && e.from <= part.from && (part.live ? e.live && clock - e.at < FRESH_MS : e.to >= part.to && (!e.live || part.to <= e.at))
       && (e.floor <= ask.min || (e.cut && part.to - part.from >= SAME_SHARE * (e.to - e.from))));
     return all ? { answer: { prints: [...all.prints], floor: Math.max(all.floor, ask.min), final: all.floor <= ask.min }, at: all.at, of: all } : null;
   }
 
   #next(held: Held): void {
-    const part = held.todo[0]!, busy = held.busy = new AbortController(), { min, max, ids } = held.ask, at = this.host.clock(), revision = this.host.revision();
+    const part = held.todo[0]!, busy = held.busy = new AbortController(), { min, max, ids } = held.ask, revision = this.host.revision();
+    let at = this.host.clock();
     this.host.ask(part.from, part.to, min, { max, ids }, busy.signal).then(answer => {
       held.busy = null; held.todo.shift();
+      if (part.live) at = Math.min(at, part.to); // the newest third of an answer from before ends where that did
       if (answer.everyone) this.#everyone = [{ ...part, at, revision, floor: answer.floor, cut: !answer.final, prints: answer.everyone }, ...this.#everyone].slice(0, ANSWERS_KEPT);
       this.#take(held, part, { answer, at, of: part });
       this.host.told();
@@ -185,7 +182,9 @@ export class RowReads {
   #take(held: Held, part: Part, { answer, at, of }: { answer: PrintsOf; at: number; of: Part }): void {
     const { ask } = held, { min, max } = ask;
     if (held.answered) {
-      held.parts.push(answer);
+      if (part.live) held.at = Math.min(held.at, at); // from there on the stream's orders are looked through
+      // Its own stretch alone: an answer kept from before can reach into the next part's.
+      held.parts.push({ ...answer, prints: answer.prints.filter(p => p.t >= part.from && p.t < part.to) });
       if (held.todo.length) return;
       // Each part is complete from a size of its own: the row from the largest of those.
       const floor = Math.max(...held.parts.map(p => p.floor));
@@ -202,8 +201,8 @@ export class RowReads {
   }
 
   #keep(held: Held, prints: readonly Print[], floor: number, more: boolean): void {
-    const { own, keys } = ownOf(prints, held.ask, floor);
-    held.keys = keys; held.grown = { at: -Infinity, version: -1 };
+    const own = ownOf(prints, held.ask, floor);
+    held.keys = new Set(own.map(printKey)); held.grown = { at: -Infinity, version: -1 };
     Object.assign(held, capped(own, floor, more));
   }
 
@@ -216,7 +215,7 @@ export class RowReads {
     held.grown = { at: now, version: live.version };
     let i = live.items.length;
     while (i > 0 && live.items[i - 1]!.t >= held.at - SEAM_MS) i--;
-    const { own } = ownOf(live.items.slice(i), held.ask, held.floor), fresh = own.filter(p => !held.keys.has(printKey(p)));
+    const fresh = ownOf(live.items.slice(i), held.ask, held.floor).filter(p => !held.keys.has(printKey(p)));
     if (fresh.length) { for (const p of fresh) held.keys.add(printKey(p)); Object.assign(held, capped([...held.orders, ...fresh].sort((a, b) => b.usd - a.usd), held.floor, held.more)); }
     return Infinity;
   }

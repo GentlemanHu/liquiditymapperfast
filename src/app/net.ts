@@ -61,10 +61,10 @@ export async function getPrints(from: number, to: number, minUsd?: number): Prom
 }
 /** Some of them (`DataSource.printsOf`). A server that takes the question names what it kept to in its answer; one from before answers everyone's largest. */
 export async function getPrintsOf(from: number, to: number, minUsd: number, only: PrintsOnly, signal?: AbortSignal): Promise<PrintsOf> {
-  const min = Math.round(minUsd), max = Number.isFinite(only.max) ? `&max=${Math.round(only.max)}` : '';
+  const min = Math.floor(minUsd), max = Number.isFinite(only.max) ? `&max=${Math.ceil(only.max)}` : ''; // a small coin's sizes are fractions: a little more is asked for, never less
   const body = await (await request(`/api/v2/prints?from=${Math.floor(from)}&to=${Math.ceil(to)}&min=${min}${max}&inst=${only.ids.map(encodeURIComponent).join(',')}`, signal)).json() as { prints?: unknown[]; only?: unknown };
   const prints = (body.prints ?? []).flatMap(row => { const p = fromWire(row); return p ? [p] : []; });
-  return body.only === true ? { prints, floor: wholeFrom(prints, min), final: true } : printsOfAll(prints, min, only);
+  return body.only === true ? { prints, floor: wholeFrom(prints, minUsd), final: true } : printsOfAll(prints, minUsd, only);
 }
 export async function getOi(inst: string, tf: string, from: number, to: number, usd = false): Promise<OiBar[]> {
   const body = await (await request(`/api/v2/oi?inst=${encodeURIComponent(inst)}&tf=${tf}&from=${from}&to=${to}${usd ? '&usd=1' : ''}`)).json() as { bars: OiBar[]; usd?: unknown };

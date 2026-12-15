@@ -39,8 +39,9 @@ test('some of a stretch\'s orders: a server that takes the question says so, one
   }) as typeof fetch;
   try {
     const knows = await getPrintsOf(1.5, 9.2, 100_000.4, { max: 500_000.2, ids: ['a:BTC', 'b:BTC'] });
-    assert.match(asked[0]!, /\/api\/v2\/prints\?from=1&to=10&min=100000&max=500000&inst=a%3ABTC,b%3ABTC$/);
-    assert.deepEqual([knows.prints.length, knows.floor, knows.final, knows.everyone], [3, 100_000, true, undefined], 'taken at its word');
+    assert.match(asked[0]!, /\/api\/v2\/prints\?from=1&to=10&min=100000&max=500001&inst=a%3ABTC,b%3ABTC$/, 'no size of the row is left out');
+    assert.deepEqual([knows.prints.length, knows.floor, knows.final, knows.everyone], [3, 100_000.4, true, undefined], 'taken at its word: whole from the size asked for');
+    await getPrintsOf(1, 9, 307.5, { max: 1_230, ids: ['a:BTC'] }); assert.match(asked.at(-1)!, /&min=307&max=1230&/);
     says = {};
     const older = await getPrintsOf(1, 9, 100_000, { max: 500_000, ids: ['a:BTC', 'b:BTC'] });
     assert.deepEqual([older.prints.map(p => p.usd), older.floor, older.everyone?.length], [[200_000], 100_000, 3]);

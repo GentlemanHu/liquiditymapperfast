@@ -539,17 +539,19 @@ export class ChartHistory {
     }
     let list = own.prints;
     if (this.#gaps && to > Math.max(from, split)) {
-      const healed = await this.#healPrints(info, own.prints, Math.max(from, split), to, min ?? 0);
-      list = healed.prints.filter(mine); floor = Math.max(floor, healed.floor);
+      const healed = await this.#healPrints(info, own.prints, Math.max(from, split), to, min ?? 0, ids);
+      if (healed.prints !== own.prints) { list = healed.prints.filter(mine); floor = Math.max(floor, healed.floor); }
     }
     const prints = largest([...olderList, ...list], PRINTS_PER_ANSWER);
     // Asked for in parts, only the source's own answer can hold more: a file holds what it holds.
     const all = Math.max(floor, own.floor, wholeFrom(prints, min ?? 0));
-    return { prints: only ? prints.filter(p => p.usd >= all) : prints, floor: all, final: own.final || floor >= own.floor };
+    return { prints: only ? prints.filter(p => p.usd >= all) : prints, floor: all, final: own.final || floor >= own.floor,
+      // With nothing of the files in it, what it was picked out of serves the next row too.
+      ...(own.everyone && from >= split && list === own.prints ? { everyone: own.everyone } : {}) };
   }
 
-  /** With what the files hold of the minutes the source missed, and the size from which those files hold every trade. */
-  async #healPrints(info: Info, ownList: Print[], ownFrom: number, to: number, min: number): Promise<{ prints: Print[]; floor: number }> {
+  /** With what the files hold of the minutes the source missed, and the size from which those files hold every trade. `ids`: of these markets alone. */
+  async #healPrints(info: Info, ownList: Print[], ownFrom: number, to: number, min: number, ids?: ReadonlySet<string>): Promise<{ prints: Print[]; floor: number }> {
     const own = { prints: ownList, floor: min };
     const covFrom = Math.max(ownFrom, info.first), ownTo = Math.min(to, info.through);
     if (!(ownTo > covFrom)) return own;
@@ -559,7 +561,7 @@ export class ChartHistory {
     if (info.member !== this.#member) return own;
     if (!gap) { this.#pendingGap = true; return own; }
     if (covTo > info.through && gap.healableBounds(allIds, info.through, covTo)) this.#pendingGap = true;
-    const healBounds = gap.healableBounds(allIds, covFrom, ownTo);
+    const healBounds = gap.healableBounds(ids ? allIds.filter(id => ids.has(id)) : allIds, covFrom, ownTo);
     if (!healBounds) return own;
 
     const spotTargetId = gap.hasNonMissing(SPOT.archived) && !gap.hasNonMissing(SPOT.server)
@@ -567,7 +569,7 @@ export class ChartHistory {
       : gap.hasNonMissing(SPOT.server)
         ? SPOT.server
         : ownList.some(p => p.id === SPOT.archived) ? SPOT.archived : SPOT.server;
-    const checkMarkets = [...ARCHIVED_MARKETS.filter(id => id !== SPOT.archived), spotTargetId];
+    const checkMarkets = [...ARCHIVED_MARKETS.filter(id => id !== SPOT.archived), spotTargetId].filter(id => !ids || ids.has(id));
     const gapSpan = healBounds.to - healBounds.from;
     const set = gapSpan > FINE_PRINTS_MS ? 'cbigwide' : 'cbig', span = info.spans[set];
     if (!span) return own;

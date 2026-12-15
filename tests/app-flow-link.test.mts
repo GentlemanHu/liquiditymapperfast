@@ -252,6 +252,13 @@ test('with Trades off a bar lights its orders all the same, its largest once the
   const day = { ...pick(4), from: 0, to: 24 * H }; m.find(day); m.at.now += 900; m.find(day); assert.deepEqual([m.link.marks.length, m.at.asks.length, flowNote(day, m.said.at(-1)!)], [0, 1, 'None of these are drawn on the chart: click to show them.']);
 });
 
+test('with Trades off a candle read before it had any lights what the stream brings since; one that could not be read does not', async () => {
+  for (const ok of [true, false]) {
+    const m = map(), bar = pick(3, true); m.bare(); m.hold([]); m.at.clock = 10 * H + 30 * 60_000; m.find(bar); await m.answers([], true, ok); m.find(bar); assert.equal(m.link.marks.length, 0);
+    m.hold([print({ t: 10 * H + 31 * 60_000 })]); m.bare(); m.find(bar); assert.deepEqual([m.link.marks.length, m.said.at(-1)!.of], ok ? [1, 1] : [0, null]);
+  }
+});
+
 test('the header says what is lit, or why nothing is', () => {
   const lit = (over: Partial<FlowLit> = {}): FlowLit => ({ shown: 0, of: null, more: false, away: false, hidden: null, state: 'ready', ...over });
   assert.match(flowNote(pick(2), lit()), /under \$25K are not recorded one by one/);
@@ -277,6 +284,11 @@ test('the panes are wired to what they are made of: Flow history to the trades, 
   assert.match(heat, /#dimOf\(state: AppState\): number \{ return Math\.min\(this\.#back, 1 - \(1 - STEP_BACK\) \* \(this\.#linkFades\(state\) \? this\.#link\.back : 0\)\); \}/); assert.match(heat, /const back = this\.#dim = this\.#dimOf\(state\);/);
   // From liquidations to orders with Trades off, and back, the others stop stepping back, or start: the map is drawn again for it.
   assert.match(heat, /if \(Math\.abs\(this\.#dimOf\(state\) - this\.#dim\) > 0\.001\) this\.invalidate\(\);/);
+  // What steps back is for what is lit, not for a bar pointed at that has none, or is still being read.
+  const find = heat.indexOf('    this.#link.find({'); assert.ok(find > 0 && heat.indexOf('if (this.#link.of) this.#linkForced = of(this.#link.of);') > find); assert.equal(heat.split('this.#linkForced = ').length, 2);
+  // A row: its own stretch alone, whatever was read of it, by the recording's clock; and its box keeps what it says as the window moves on.
+  assert.match(heat, /until: Math\.min\(until, pick\.to\), end: pick\.row!\.end,/); assert.match(heat, /\|\$\{pick\.to\}`, w: pw, h: ph,/); assert.match(heat, /revision: \(\) => `\$\{currentCoin\(\)\.coin\}\|\$\{this\.hub\.printsRevision\}`,\s+now: \(\) => performance\.now\(\), clock: \(\) => this\.hub\.sourceNow\(\),/);
+  assert.match(read('src/app/panes/cvd-pane.ts'), /if \(!pick\?\.row \|\| pick\.row\.key !== this\.#pointed\?\.row\?\.key\) this\.#lit = null;/);
   // A bar's orders are drawn whatever the Trades button says: off, its smallest order, its side.
   const link = heat.slice(heat.indexOf('  #paintLink('), heat.indexOf('  #paintPaneBar('));
   assert.match(heat, /#linkFades\(state: AppState\): boolean \{ return this\.#linkForced \|\| state\.show\.bubbles; \}/); assert.match(link, /if \(!of\(pick\)\) return null;/);
