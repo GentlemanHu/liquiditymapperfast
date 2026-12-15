@@ -946,3 +946,27 @@ test('a position known from the checks alone stays open through a check cycle an
   assert.equal(isStale({ ...life, stopped: true }, asOf + MIN), true, 'one no longer followed is so at once');
   assert.equal(isStale({ ...life, exact: true }, asOf + 11 * MIN), true, 'what the trades tell is read again within minutes');
 });
+
+test('a box\'s lines are made again as soon as a close\'s price they lacked comes in, within the same second', () => {
+  const real = Date.now;
+  try {
+    Date.now = () => DAY + 2 * DAY_MS + 30_000;
+    const day = dots([[60, 100, 100, 1]]), lived = livedDay(day, parseLives(file([row(1, 60, 100, { gone: 90, last: 60, end: 99 })]))!, null);
+    // Closed as the trades told it, its price not yet known (a day file always carries its close's).
+    const kept = { ...lived, drawn: { ...lived.drawn, life: (k: number) => { const l = lived.drawn.life!(k); return l && { ...l, end: { ...l.end!, price: null } }; } } };
+    const source = { version: 1, days: () => [{ totals: { day: day.day }, dots: day }], today: null, listen: () => () => {}, want: () => {} };
+    const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 0 };
+    const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, { version: 1, of: (d: PositionsDots) => d === day ? kept : null, want: () => {}, listen: () => () => {}, held: null } as unknown as LivesSource);
+    Object.defineProperty(positions, 'drawn', { get: () => true });
+    positions.prefs.set({ group: 'profitable', minUsd: 0 });
+    let close: number | null = null;
+    positions.priceThen = () => close;
+    positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 0, p1: 1_000 });
+    assert.deepEqual([positions.traces()!.sum.unpriced, positions.traces()!.traces[0]!.fixed], [1, false], 'its close\'s price still being read');
+    close = 104;
+    const area = positions.traces()!;
+    assert.deepEqual([area.sum.unpriced, area.traces[0]!.price, area.traces[0]!.fixed], [0, 104, true]);
+    Date.now = () => DAY + 2 * DAY_MS + 99_000;
+    assert.equal(positions.traces(), area, 'every line fixed: kept, whatever the second');
+  } finally { Date.now = real; }
+});

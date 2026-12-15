@@ -102,7 +102,7 @@ export class Positions {
    * Its circles as drawn now (found again whenever the circles are made again, `#drawnKey`), each one's line where it can no longer change (null: it has
    * none), and the area last made of them, with the second and the price it was made at.
    */
-  #tracesHeld: { key: string; members: Member[]; fixed: (Trace | null | undefined)[]; built?: { key: string; area: AreaTraces } } | null = null;
+  #tracesHeld: { key: string; members: Member[]; fixed: (Trace | null | undefined)[]; built?: { key: string; area: AreaTraces; missing: number[]; still: boolean } } | null = null;
   /** The area as last drawn, and where its lines in full lay, for the pointer; null: no line drawn. */
   #traceDrawn: { area: AreaTraces; full: FullGeom[] } | null = null;
   #strip: GroupStrip | null = null;
@@ -203,9 +203,10 @@ export class Positions {
     if (!box || !this.drawn) return null;
     const group = this.group, key = `${this.#drawnKey}|${box.t0}|${box.t1}|${box.p0}|${box.p1}|${group}`;
     if (this.#tracesHeld?.key !== key) { const members = membersIn(this.drawnSets(), box, group); this.#tracesHeld = { key, members, fixed: new Array<Trace | null | undefined>(members.length) }; }
-    const held = this.#tracesHeld, now = pageNow(), built = `${Math.floor(now / 1000)}`;
-    if (held.built?.key === built) return held.built.area;
-    const price = this.env.price?.() ?? 0, mark = price > 0 ? price : null, env = { now, mark, priceThen: (at: number) => this.priceThen(at) }, traces: Trace[] = [];
+    const held = this.#tracesHeld, now = pageNow(), built = `${Math.floor(now / 1000)}`, price = this.env.price?.() ?? 0, mark = price > 0 ? price : null, was = held.built;
+    // Kept for the second it was made in, or for good once no line can change; never past a price it lacked that has come since (the price now, a close's).
+    if (was && (was.still || was.key === built) && (was.area.sum.mark === null) === (mark === null) && !was.missing.some(at => this.priceThen(at) !== null)) return was.area;
+    const missing: number[] = [], env = { now, mark, priceThen: (at: number) => { const then = this.priceThen(at); if (then === null) missing.push(at); return then; } }, traces: Trace[] = [];
     held.members.forEach((m, k) => {
       let tr = held.fixed[k];
       if (tr === undefined) {
@@ -215,8 +216,8 @@ export class Positions {
       }
       if (tr) traces.push(tr);
     });
-    const area = areaOf(held.members, traces, mark);
-    held.built = { key: built, area };
+    const area = areaOf(held.members, traces, mark, now);
+    held.built = { key: built, area, missing, still: held.members.every((_, k) => held.fixed[k] !== undefined) };
     return area;
   }
   /** The group the Groups pop-up has chosen, along the map's foot; null: none. */
@@ -502,15 +503,15 @@ export class Positions {
    */
   dotAt(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean): PointedDot | null {
     if (!this.drawn) return null;
-    const lane = this.#lane, own = this.#narrow, active = this.#active, key = [this.#drawn().key, lane ?? '', this.group, own ? JSON.stringify(this.#spanOf(own)) : '', active ? `${active.from}|${active.to}|${active.side}|${active.lo}|${active.hi}` : '', view.t0, view.t1, view.p0, view.p1, x, y, pw, ph, touch].join();
-    if (this.#dotHeld?.key !== key) this.#dotHeld = { key, dot: this.#readDot(x, y, view, pw, ph, touch, lane, own) };
+    const lane = this.#lane, own = this.#narrow, active = this.#pick || this.#traces ? null : this.#active, key = [this.#drawn().key, lane ?? '', this.group, own ? JSON.stringify(this.#spanOf(own)) : '', active ? `${active.from}|${active.to}|${active.side}|${active.lo}|${active.hi}` : '', view.t0, view.t1, view.p0, view.p1, x, y, pw, ph, touch].join();
+    if (this.#dotHeld?.key !== key) this.#dotHeld = { key, dot: this.#readDot(x, y, view, pw, ph, touch, lane, own, active) };
     return this.#dotHeld.dot;
   }
   #dotHeld: { key: string; dot: PointedDot | null } | null = null;
-  #readDot(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean, lane: PositionsGroup | null, own: BarCircles | null): PointedDot | null {
+  #readDot(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean, lane: PositionsGroup | null, own: BarCircles | null, active: LitSpan | null): PointedDot | null {
     const plot = { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1, pw, ph };
     const find = (group: PositionsGroup, span: (LitSpan & { counted?: true }) | null, lit: boolean): PointedDot | null => { const hit = dotAt(this.drawnSets(), plot, group, x, y, touch ? 8 : 1, span); return hit && { ...hit, lit, gone: !!hit.dots.gone?.[hit.i]  }; };
-    const span = lane ? own ? this.#spanOf(own) : { from: -Infinity, to: Infinity } : this.#active && { ...this.#active, counted: true as const };
+    const span = lane ? own ? this.#spanOf(own) : { from: -Infinity, to: Infinity } : active && { ...active, counted: true as const };
     return (span ? find(lane ?? this.group, span, true) : null) ?? find(lane ? halfOf(lane) : this.group, null, false);
   }
   /**
@@ -629,9 +630,9 @@ export class Positions {
     if (area?.traces.length && held) {
       // The box's circles lit over a light veil, then their lines. While the Range panel lights some of its own, its veil is the one laid (one lit
       // picture a frame, and the lines quiet under it).
-      const p = this.#palette, price = this.env.price?.() ?? 0;
+      const p = this.#palette;
       if (!this.#pick) this.layer.spot(ctx, { view, pw, ph, palette: p, dpr, sets: this.drawnSets(), pick: { key: `traces|${held.key}`, items: held.members, span: this.#traces!, back: 0, veil: TRACE_VEIL } });
-      const full = paintTraces(ctx, area, { view, pw, ph, palette: p, now: pageNow(), mark: price > 0 ? price : area.sum.mark, added: area.traces.length <= 3 ? t('added') : '', open: openWords(area.sum, inCoins()), bubbles: this.env.bubbles?.() });
+      const full = paintTraces(ctx, area, { view, pw, ph, palette: p, now: area.at, mark: area.sum.mark, added: area.traces.length <= 3 ? t('added') : '', open: openWords(area.sum, inCoins()), bubbles: this.env.bubbles?.() });
       this.#traceDrawn = { area, full };
     }
     if (!this.#pick && !this.#averages) return;

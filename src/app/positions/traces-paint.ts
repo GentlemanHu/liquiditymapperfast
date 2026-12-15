@@ -73,7 +73,7 @@ export function paintTraces(ctx: CanvasRenderingContext2D, area: AreaTraces, o: 
     paintLifeRun(ctx, ring, run, 1, pw, ph, p, o.added, o.bubbles);
     geoms.push({ tr, ring, px: run.px, end: end && tr.path.end !== 'open' && onPlot(end[0], end[1], pw, ph) ? end : null });
   }
-  if (o.open && o.mark !== null && area.sum.open.long + area.sum.open.short > 0 && area.traces.some(tr => tr.m.dots.t[tr.m.i]! <= v.t1)) paintOpen(ctx, o.open, xOf(o.now), yOf(o.mark), pw, ph, p);
+  if (o.open && o.mark !== null && area.traces.some(tr => !tr.life.end && !tr.stale && tr.m.dots.t[tr.m.i]! <= v.t1)) paintOpen(ctx, o.open, xOf(o.now), yOf(o.mark), pw, ph, p);
   return geoms;
 }
 
@@ -97,10 +97,10 @@ function paintOpen(ctx: CanvasRenderingContext2D, words: readonly Seg[], x0: num
   ctx.restore();
 }
 
-/** How far (`x`, `y`) lies from the segment `a`-`b`, in px. */
-function apart(x: number, y: number, a: Pt, b: Pt): number {
-  const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, k = l ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0;
-  return Math.hypot(x - (a[0] + k * dx), y - (a[1] + k * dy));
+/** How far (`x`, `y`) lies from the segment `a`-`b`, in px; Infinity where its nearest point lies above or below the plot (`ph` high), where nothing of it is drawn. */
+function apart(x: number, y: number, a: Pt, b: Pt, ph: number): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, k = l ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0, ny = a[1] + k * dy;
+  return ny < -1 || ny > ph + 1 ? Infinity : Math.hypot(x - (a[0] + k * dx), y - ny);
 }
 /**
  * The line under (`x`, `y`) within `slack` px: a line drawn in full first (it lies over the thin ones), the nearest, the larger where two are as
@@ -112,7 +112,7 @@ export function traceAt(area: AreaTraces, full: readonly FullGeom[], x: number, 
   const take = (g: TraceGeom, d: number): void => { if (d < near || (d === near && best !== null && g.tr.value > best.tr.value)) { best = g; near = d; } };
   for (const g of full) {
     let d = g.end ? Math.hypot(x - g.end[0], y - g.end[1]) - 2 : Infinity;
-    for (let k = 1; k < g.px.length; k++) d = Math.min(d, apart(x, y, g.px[k - 1]!, g.px[k]!));
+    for (let k = 1; k < g.px.length; k++) d = Math.min(d, apart(x, y, g.px[k - 1]!, g.px[k]!, ph));
     take(g, d);
   }
   if (best) return best;
@@ -121,8 +121,8 @@ export function traceAt(area: AreaTraces, full: readonly FullGeom[], x: number, 
     let d = Infinity;
     for (const l of tr.levels) {
       const x0 = Math.max(0, (l.t0 - v.t0) * kt), x1 = Math.min(pw, (l.t1 - v.t0) * kt), ly = Math.round((v.p1 - l.p) * kp) + 0.5;
-      if (x1 < x0 || Math.abs(ly - y) > near) continue;
-      d = Math.min(d, apart(x, y, [x0, ly], [x1, ly]));
+      if (x1 < x0 || ly < -1 || ly > ph + 1 || Math.abs(ly - y) > near) continue;
+      d = Math.min(d, apart(x, y, [x0, ly], [x1, ly], ph));
     }
     if (tr.path.end !== 'open') {
       const last = tr.path.points[tr.path.points.length - 1]!, ex = (last.t - v.t0) * kt, ey = (v.p1 - last.p) * kp;

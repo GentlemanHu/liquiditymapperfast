@@ -553,7 +553,7 @@ async function main(): Promise<void> {
     const pane = positionsPane, prices = new DayPrices(() => priceTarget(currentCoin(), store.state.marketId, 'perp')?.id ?? '',
       (id, from, to) => hub.source.priceHistory ? hub.source.priceHistory(id, '1h', from, to).then(a => a.candles) : Promise.resolve([]), () => { range.refreshHeld(); heat.invalidate(); });
     positions.priceAt = at => prices.at(at);
-    const landed = (): void => heat.invalidateHover();
+    const landed = (): void => { heat.invalidateHover(); if (positions.tracing) range.refreshHeld(); };
     positions.priceThen = at => {
       const target = priceTarget(currentCoin(), store.state.marketId, 'perp');
       return target && minutePrice(at, (from, to) => hub.spanRead({ ...target, own: target.id === store.state.marketId }, 60_000, from, to, landed), at => prices.at(at), Date.now());

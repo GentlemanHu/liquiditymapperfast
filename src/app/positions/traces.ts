@@ -35,7 +35,8 @@ export interface TraceEnv { now: number; mark: number | null; priceThen: (t: num
  * One member's line. `price`: where it ends, the price it closed at, or now, or when it was last seen (null: not known yet); `stale`: no longer
  * followed and not known to have closed, so it ends where it was last seen. `value`: what its circle is worth (its size on the map). `levels`: its
  * runs along its entry (`levelsOf`), what a thin line draws. `fixed`: it can no longer change (closed or no longer followed, its price known), so
- * it is built once for a set of circles; an open one is built again with the moment and the price.
+ * it is built once for a set of circles; an open one is built again with the moment and the price. A position the trades follow that timed out
+ * is never fixed unless it was let go: they may be known again with no file changed, and it is open again.
  */
 export interface Trace { m: Member; life: Life; side: 1 | -1; value: number; path: LifePath; levels: Level[]; price: number | null; stale: boolean; fixed: boolean }
 
@@ -44,7 +45,7 @@ export function traceOf(m: Member, env: TraceEnv, life: Life | null = m.dots.lif
   if (!life) return null;
   const stale = isStale(life, env.now), shut = closedAt(life);
   const price = life.end ? life.end.price ?? (shut === null ? null : env.priceThen(shut)) : stale ? env.priceThen(life.asOf) : env.mark !== null && env.mark > 0 ? env.mark : null;
-  const path = lifePath(life, { t: stale ? life.asOf : env.now, price, now: !stale }), fixed = life.end ? price !== null || shut === null : stale && price !== null;
+  const path = lifePath(life, { t: stale ? life.asOf : env.now, price, now: !stale }), fixed = life.end ? price !== null || shut === null : stale && price !== null && (life.stopped === true || !m.dots.live);
   return { m, life, side: life.side, value: m.dots.usd[m.i]!, path, levels: levelsOf(path), price, stale, fixed };
 }
 /** Why a circle of the box has no line: its day's lines are not read (or were never kept), or it was seen after the latest of them. */
@@ -136,10 +137,11 @@ export function tracesSum(members: readonly Member[], traces: readonly Trace[], 
  * An area as drawn: its lines, those in full, the rest thin each with its strength (`alphaOf` between the least and the most of the thin ones', all
  * `fade`d by their number), and its figures. Made once a second at most (`Positions.traces`): the overlay reads it at every frame.
  */
-export interface AreaTraces { members: number; traces: Trace[]; full: Set<Trace>; thin: { tr: Trace; alpha: number }[]; fade: number; sum: TracesSum }
-export function areaOf(members: readonly Member[], traces: Trace[], mark: number | null): AreaTraces {
+/** `at`: the moment the lines were made, where those still open end, at `sum.mark` (the ring at the price now goes there too). */
+export interface AreaTraces { members: number; traces: Trace[]; full: Set<Trace>; thin: { tr: Trace; alpha: number }[]; fade: number; sum: TracesSum; at: number }
+export function areaOf(members: readonly Member[], traces: Trace[], mark: number | null, at: number): AreaTraces {
   const full = fullOf(traces), rest = traces.filter(tr => !full.has(tr));
   let lo = Infinity, hi = 0;
   for (const tr of rest) if (tr.value > 0) { lo = Math.min(lo, tr.value); hi = Math.max(hi, tr.value); }
-  return { members: members.length, traces, full, thin: rest.map(tr => ({ tr, alpha: alphaOf(tr.value, lo, hi) })), fade: thinFade(rest.length), sum: tracesSum(members, traces, mark) };
+  return { members: members.length, traces, full, thin: rest.map(tr => ({ tr, alpha: alphaOf(tr.value, lo, hi) })), fade: thinFade(rest.length), sum: tracesSum(members, traces, mark), at };
 }

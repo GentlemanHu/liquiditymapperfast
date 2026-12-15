@@ -123,7 +123,7 @@ export class PositionsRange implements RangeLead {
     const touched = sets.filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0), closes = touched.map(d => this.prices.at(d.anchor.asOf));
     // What the figures are of: the days inside (one that comes elsewhere changes nothing), and their prices once all are known.
     const pane = sel.pane === 'positions', days = pane ? p.days().filter(d => d.dayStart < sel.t1 && d.dayStart + 86_400_000 > sel.t0) : [];
-    const key = `${touched.map(d => `${d.dayStart}:${d.n}:${d.anchor.asOf}:${d.anchor.createdAt}:${d.anchor.fetchedAt}`).join()}|${days.map(d => `${d.dayStart}:${d.provisional ? `${d.bars[0]?.anchor.asOf}:${d.bars[0]?.anchor.createdAt}` : ''}`).join()}|${group}|${p.prefs.value.minUsd}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.every(c => c !== null) ? closes.join() : ''}`;
+    const key = `${touched.map(d => `${d.dayStart}:${d.n}:${d.anchor.asOf}:${d.anchor.createdAt}:${d.anchor.fetchedAt}`).join()}|${days.map(d => `${d.dayStart}:${d.provisional ? `${d.bars[0]?.anchor.asOf}:${d.bars[0]?.anchor.createdAt}` : ''}`).join()}|${p.lives?.version ?? 0}|${group}|${p.prefs.value.minUsd}|${coins}|${sel.t0}|${sel.t1}|${sel.p0}|${sel.p1}|${closes.every(c => c !== null) ? closes.join() : ''}`;
     if (key !== this.#sumKey) {
       this.#sumKey = key;
       this.#sum = positionsSum({ sets, bars: p.days().flatMap(d => d.bars), group, coins, minUsd: p.prefs.value.minUsd, closeOf: at => this.prices.at(at) }, { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 });
@@ -131,6 +131,8 @@ export class PositionsRange implements RangeLead {
     // A box on the map: its circles draw their lines (traces.ts), and the panel says how they went.
     p.setTraces(!pane && !sel.draft && sel.p0 !== null && sel.p1 !== null ? { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 } : null);
     const area = p.traces(), how = area ? howWords(area.sum) : null;
+    // Lines that came in while it played (their files after the days'): nothing moves over them.
+    if (this.#playing && area?.traces.length) this.#rest();
     const s = this.#sum!, missing = this.#missing(s), said = this.#empty(s, missing, (area?.members ?? 0) > 0);
     // The averages across the selection, a box on the map or a stretch of the pane, with the figures that say them.
     this.positions.setAverages(s.entries && !said ? { t0: sel.t0, t1: sel.t1, long: s.entries.long?.average ?? null, short: s.entries.short?.average ?? null } : null);

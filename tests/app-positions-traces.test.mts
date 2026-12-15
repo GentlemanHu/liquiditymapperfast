@@ -211,7 +211,7 @@ test('the panel says first what it counts: every circle drawn in the box, closed
 });
 
 test('an area: the lines in full apart, the rest thin with their strengths and one fade for their number', () => {
-  const traces = many(60, k => k < 3 ? 1e8 : 1e4 + k), members = traces.map(tr => tr.m), area = areaOf(members, traces, 91_500);
+  const traces = many(60, k => k < 3 ? 1e8 : 1e4 + k), members = traces.map(tr => tr.m), area = areaOf(members, traces, 91_500, env.now);
   assert.equal(area.full.size, 3);
   assert.equal(area.thin.length, 57);
   assert.ok(area.thin.every(x => !area.full.has(x.tr)));
@@ -226,11 +226,33 @@ test('the pointer finds a line in full before a thin one beside it, and never an
     { t: DAY + 6 * H, price: 90_498, usd: 1e7, side: 1, life: { end: { from: DAY + 11 * H, to: DAY + 11 * H, price: 92_000 } } },
   ]);
   const members: Member[] = [{ dots: set, i: 0 }, { dots: set, i: 1 }], traces = members.map(m => traceOf(m, env)!);
-  const area = { ...areaOf(members, traces, 91_500), full: new Set([traces[1]!]), thin: [{ tr: traces[0]!, alpha: 0.5 }] };
+  const area = { ...areaOf(members, traces, 91_500, env.now), full: new Set([traces[1]!]), thin: [{ tr: traces[0]!, alpha: 0.5 }] };
   const full: FullGeom[] = [{ tr: traces[1]!, ring: { x: 0, y: 50.2, r: 6, ink: '#0a0' }, px: [[0, 50.2], [500, 50.2]], end: null }];
   assert.equal(traceAt(area, full, 100, 50.45, view, pw, ph, palette)?.tr, traces[1], 'the line in full, though the thin one is nearer');
   assert.equal(traceAt(area, [], 100, 50.45, view, pw, ph, palette)?.tr, traces[0], 'without it, the thin one');
   // The thin one's close at 11 h is at x 500, its price 91,050 at y -5, above the plot: its cross is not drawn there, so not pointed at.
   assert.equal(traceAt(area, [], 500, 3, view, pw, ph, palette, 10), null);
   assert.equal(traceAt(area, [], 100, 50.45, view, pw, ph, palette)?.ring.x, 0, 'its circle where the view puts it now');
+});
+
+test('a position the trades follow and that timed out is never kept as it was: it comes back when they are known again, with nothing else changed', () => {
+  const asOf = DAY + 20 * H, at = { ...env, now: asOf + 20 * MIN };
+  const live = { ...dots([{ t: DAY + 6 * H, price: 90_500, usd: 1e6, side: 1, life: { exact: true, asOf } }]), live: true as const };
+  const read = dots([{ t: DAY + 6 * H, price: 90_500, usd: 1e6, side: 1, life: { exact: true, asOf } }]);
+  const one = (d: PositionsDots): Trace => traceOf(membersIn([d], box, 'profitable')[0]!, at)!;
+  assert.deepEqual([one(live).stale, one(live).fixed], [true, false], 'its time may move on with no file changed');
+  assert.deepEqual([one(read).stale, one(read).fixed], [true, true], 'one a file told moves on only with the file');
+  const stopped = { ...live, life: () => lifeOf({ t: DAY + 6 * H, price: 90_500, usd: 1e6, side: 1, life: { exact: true, asOf, stopped: true } }) };
+  assert.equal(one(stopped).fixed, true, 'no longer followed: for good');
+});
+
+test('the pointer finds no line where it lies above or below the plot, nor the part of one drawn there', () => {
+  const p = { bid: '#00f', ask: '#f80', bg: '#fff', text: '#000' } as unknown as Palette, v = { t0: DAY + 6 * H, t1: DAY + 12 * H, p0: 90_000, p1: 91_000 };
+  // A thin line 30 dollars over the top of a 100 px plot (0.1 px a dollar): 3 px off it, within the pointer's slack of its top row.
+  const over = traceOf(membersIn([dots([{ t: DAY + 7 * H, price: 91_030, usd: 1e6, side: 1, life: { exact: true, asOf: DAY + 30 * H } }])], { ...box, p1: 92_000 }, 'profitable')[0]!, env)!;
+  const area = { ...areaOf([over.m], [over], 91_500, env.now), full: new Set<Trace>(), thin: [{ tr: over, alpha: 0.5 }] };
+  assert.equal(traceAt(area, [], 300, 1, v, 600, 100, p), null);
+  const geom: FullGeom = { tr: over, ring: { x: 0, y: 0, r: 4, ink: '#00f' }, px: [[100, -3], [400, -3], [400, 50]], end: null };
+  assert.equal(traceAt({ ...area, full: new Set([over]), thin: [] }, [geom], 300, 1, v, 600, 100, p), null, 'drawn in full: its part over the top is not found');
+  assert.equal(traceAt({ ...area, full: new Set([over]), thin: [] }, [geom], 402, 20, v, 600, 100, p)?.tr, over, 'the part of it in the plot is');
 });
