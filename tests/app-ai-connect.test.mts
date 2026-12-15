@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -176,7 +176,37 @@ test('the recorder gets the pass only once the person said so, again when it cha
   assert.equal(recorder.pass, null);
 });
 
-test('a recorder from before the membership (404) is asked once and said as too old, not as one that does not answer; a newer one is asked again', async () => {
+/** A window whose clock the test moves: the one timer the member has set, and how long it was to wait. */
+function fakeWindow(t: TestContext): { waits: () => number[]; fire(): void } {
+  const saved = (globalThis as { window?: unknown }).window, timers = new Map<number, { f: () => void; ms: number }>();
+  let ids = 0;
+  (globalThis as { window?: unknown }).window = { setTimeout: (f: () => void, ms: number) => { timers.set(++ids, { f, ms }); return ids; }, clearTimeout: (id: number) => { timers.delete(id); }, addEventListener() {} };
+  t.after(() => { (globalThis as { window?: unknown }).window = saved; });
+  return { waits: () => [...timers.values()].map(x => x.ms), fire() { for (const [id, x] of [...timers]) { timers.delete(id); x.f(); } } };
+}
+const settled = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
+
+test('a recorder that takes a membership is looked at every 3 minutes, every 20 seconds while it does not answer, one clock at a time', async t => {
+  const window = fakeWindow(t), { member, recorder, asked } = aiMember({ pass: 'p1', on: true });
+  recorder.old = true;
+  member.start({ subscribe: () => () => {} } as never); await settled();
+  assert.deepEqual([asked.length, window.waits()], [1, [180_000]]);
+  for (let i = 0; i < 20; i++) { window.fire(); await settled(); }
+  assert.deepEqual([asked.length, window.waits()], [1, [180_000]], 'an hour: not asked again');
+  // Updated and started again, and not answering yet: tried again as soon as any that does not answer.
+  recorder.old = false; recorder.down = true;
+  member.newer(); await settled();
+  assert.deepEqual([asked.length, member.failed, window.waits()], [2, true, [20_000]]);
+  recorder.down = false;
+  window.fire(); await settled();
+  assert.deepEqual([recorder.pass, window.waits()], ['p1', [180_000]]);
+  const before = asked.length;
+  member.newer(); await settled();
+  assert.deepEqual([asked.length, window.waits()], [before, [180_000]], 'its socket came back: nothing more is asked');
+});
+
+test('a recorder from before the membership (404) is asked once and said as too old, not as one that does not answer; a newer one is asked again', async t => {
+  fakeWindow(t);
   const { member, plus, recorder, asked } = aiMember({ pass: 'p1', on: true });
   recorder.old = true;
   for (let i = 0; i < 500; i++) await member.sync();
@@ -186,7 +216,7 @@ test('a recorder from before the membership (404) is asked once and said as too 
   plus.held = 'p2'; plus.state = 'on'; await member.sync();
   assert.equal(asked.length, 1, 'switched off and on, logged out and in: it holds no pass');
   recorder.old = false;
-  member.newer(); await new Promise(resolve => setImmediate(resolve));
+  member.newer(); await settled();
   assert.deepEqual([recorder.pass, member.older, member.state.connected], ['p2', false, true], 'at once, not at the next look');
   const n = asked.length;
   member.newer();

@@ -34,8 +34,9 @@ export class AiMember {
   failed = false;
   /** The recorder is from before this (it answered 404). */
   older = false;
-  /** How many recorders came after the first (`newer`): a 404 to a request sent before the last one is another's. */
+  /** How often a newer recorder has spoken (`newer`): a 404 to a request sent before that is another's. */
   #newer = 0;
+  #timer = 0;
   /** The pass last handed over. */
   #sent = '';
   /** The recorder has yet to be told to forget it. */
@@ -67,12 +68,16 @@ export class AiMember {
   start(changed: Pick<Plus, 'subscribe'>): void {
     changed.subscribe(() => { void this.sync(); });
     window.addEventListener('storage', event => { if (event.key === AI_MEMBER_KEY || event.key === null) void this.sync(); });
-    const look = (): void => { void this.sync().then(() => { window.setTimeout(look, this.failed && (this.allowed || this.#owed) ? AGAIN_MS : LOOK_MS); }); };
-    look();
+    this.#look();
+  }
+  /** Looks now, and again in a while. */
+  #look(): void {
+    window.clearTimeout(this.#timer);
+    void this.sync().then(() => { this.#timer = window.setTimeout(() => this.#look(), this.failed && (this.allowed || this.#owed) ? AGAIN_MS : LOOK_MS); });
   }
 
-  /** Another recorder answers the page now, newer than the one that did: asked once more where that one had no such route. */
-  newer(): void { this.#newer++; if (this.older) { this.older = false; void this.sync(); } }
+  /** A recorder that takes a membership answers the page now: asked at once where the one before it had no such route. */
+  newer(): void { this.#newer++; if (this.older) { this.older = false; this.#look(); } }
 
   /** Bring the recorder to what this browser says; one at a time. `forget`: the person just took it back. */
   sync(forget = false): Promise<void> {

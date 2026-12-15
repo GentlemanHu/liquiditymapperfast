@@ -245,10 +245,9 @@ export class HealMember {
 }
 
 /**
- * What the page does with its server's word of itself, said as the live socket opens (`LiveHandlers.onServer`). One that heals, where the one
- * before did not, is a recorder updated under the open page: the membership for AI apps, whose route is older, is tried there again too.
+ * What the page does with its server's word of itself, said as the live socket opens (`LiveHandlers.onServer`). One that heals takes the
+ * membership for AI apps too, whose route is older: where the recorder before it had none, that one is asked for again.
  */
 export function serverSays(heal: Pick<HealMember, 'server'> | null, ai: { newer(): void }): (server: { heals: boolean }) => void {
-  let before: boolean | null = null;
-  return ({ heals }) => { if (heals && before !== true) ai.newer(); before = heals; heal?.server(heals); };
+  return ({ heals }) => { if (heals) ai.newer(); heal?.server(heals); };
 }

@@ -433,6 +433,7 @@ test('a recorder from before self-healing is never asked: not by a member, nor o
       page.recorder = 'old';
       await start();
       assert.equal(member.older, false, 'not called old before it has said anything');
+      if (plus.state === 'none') await plusChanged();   // the membership looked at again: nobody logged out
       await pass(2_000);
       await says(false);
       await pass(HOUR_MS / 6);
@@ -535,7 +536,7 @@ test('a recorder updated under the open page is found as its socket connects, fo
   assert.deepEqual([page.asked, again, member.state.connected], [['POST 1000', 'GET 1180'], 1, true]);
   await says(true);
   await pass(60_000);
-  assert.deepEqual([page.asked.length, again], [2, 1], 'the same recorder again: looked at when it was due, as before');
+  assert.deepEqual([page.asked.length, again], [2, 2], 'the same recorder again: looked at when it was due, as before (the AI membership asks only where it met a 404)');
 });
 
 test('odd orders of events: a late 404, a word while a look is out, a switch pressed twice before the first word', async t => {
