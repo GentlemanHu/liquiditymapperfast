@@ -9,7 +9,7 @@ import { besideRing, covered } from '../src/app/infobox.ts';
 import { LIFE_STALE_MS, isStale, lastedText, lifeLines, orderLines } from '../src/app/positions/life-words.ts';
 import { lifeWorth, lifeOf, livedDay, longerThan, parseLives, parseSince } from '../src/app/positions/lives.ts';
 import { LIVES_DAYS, LivesReads, LivesSource, livesPreview, livesUrls } from '../src/app/positions/lives-source.ts';
-import { LiveOrders, carriedOn, forgetGone, forgetGuesses, liveDots, liveLife, nearestWorth, parseLiveOrders, seenLast, seenTwice, type Found, type LiveOrder, type LivePosition, type Remembered } from '../src/app/positions/live-orders.ts';
+import { LiveOrders, carriedOn, forgetGone, liveDots, liveLife, nearestWorth, parseLiveOrders, seenLast, seenTwice, type Found, type LiveOrder, type LivePosition } from '../src/app/positions/live-orders.ts';
 import { BAND_GROUPS, dotShown, dotsFrom, placeDots, placePicked, type BlockBar, type PositionsGroup } from '../src/app/positions/model.ts';
 import { inSpan, positionsSum, touches } from '../src/app/positions/range.ts';
 import { membersIn } from '../src/app/positions/traces.ts';
@@ -850,7 +850,7 @@ test('the map lights that circle for the block that counts it, and for that one 
   } finally { [g.document, g.ImageData] = held; }
 });
 
-test('a position stays of the group a check told once no check here tells it, its circle as its bubble\'s ring and box; a pair by likeness undone goes back to the trades\'', async () => {
+test('a position the service numbers stays of the group a check told once that check no longer lists it, its circle as its bubble\'s ring and box; a pair by likeness holds while it stands', async () => {
   let now = T + MIN, life = 0;
   const answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now })), days: { totals: object; dots: PositionsDots }[] = [], source = { version: 1, days: () => days, today: null, listen: () => () => {}, want: () => {} }, totals = { day: '2026-01-05', blocks: [{ long: { bands: [] }, short: { bands: [] } }] };
   const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110 };
@@ -870,41 +870,29 @@ test('a position stays of the group a check told once no check here tells it, it
     assert.deepEqual([shown('profitable'), shown('losing')], [[false, false, false], [true, true, true]], 'before a check found it, by the trades');
     const check = { ...dots([[12 * 60 + 8, 100, 300_000, 1]], T), band: Int8Array.of(3) };
     days.push({ totals, dots: check }); source.version++;
-    for (const when of ['found', 'its day no longer held']) {
-      assert.deepEqual([shown('profitable'), shown('losing'), shown('pnl:3'), shown('pnl:4'), shown('all')], [[true, true, true], [false, false, false], [true, true, true], [false, false, false], [true, true, true]], when);
-      days.length = 0; source.version++;
-    }
-    // The same check, read anew with its price known: the dot was a stranger's of another size.
-    days.push({ totals, dots: { ...check, usd: Float64Array.of(900) } }); source.version++;
-    assert.deepEqual([shown('profitable'), shown('losing')], [[false, false, false], [true, true, true]], 'undone');
-    // The service says which is which: that stands whatever the day lists later.
-    days[0]!.dots = { ...check, lifeId: Float64Array.of(7), checked: T }; source.version++; life = 7; await tell();
-    for (const when of ['by its number', 'no longer listed']) {
-      assert.deepEqual([shown('profitable'), shown('losing')], [[true, true, true], [false, false, false]], when);
-      days[0]!.dots = { ...dots([], T), checked: T }; source.version++;
-    }
+    const plus = [[true, true, true], [false, false, false], [true, true, true], [false, false, false], [true, true, true]], minus = [plus[1], plus[0], plus[1], plus[0], plus[0]], all = (): unknown[] => [shown('profitable'), shown('losing'), shown('pnl:3'), shown('pnl:4'), shown('all')];
+    assert.deepEqual(all(), plus, 'found, by its looks');
+    // The same check, read anew with its price known: the dot was a stranger's of another size. Nor does a day gone keep a guess.
+    days[0]!.dots = { ...check, usd: Float64Array.of(900) }; source.version++;
+    assert.deepEqual(all(), minus, 'undone');
+    days[0]!.dots = check; source.version++; assert.deepEqual(all(), plus);
+    days.length = 0; source.version++; assert.deepEqual(all(), minus);
+    // The service says which is which: that stands, whatever the day lists later, or a dot just like it of other traders.
+    days.push({ totals, dots: { ...check, lifeId: Float64Array.of(7), checked: T } }); source.version++; life = 7; await tell();
+    assert.deepEqual(all(), plus, 'by its number');
+    days[0]!.dots = { ...dots([], T), checked: T }; source.version++; assert.deepEqual(all(), plus, 'no longer listed');
+    days[0]!.dots = { ...check, group: Uint8Array.of(DOT_GROUP.losing), band: Int8Array.of(5) }; source.version++; assert.deepEqual(all(), plus, 'one just like it');
     // The check tells the half alone: its box says so.
-    days[0]!.dots = { ...check, band: Int8Array.of(-1) }; source.version++;
+    const numbered = { ...check, lifeId: Float64Array.of(7), checked: T };
+    days[0]!.dots = { ...numbered, band: Int8Array.of(-1) }; source.version++;
     const half = trader();
-    days[0]!.dots = { ...check, band: Int8Array.of(3) }; source.version++;
+    days[0]!.dots = numbered; source.version++;
     assert.deepEqual([half?.includes('+PnL'), trader() !== half, trader()?.startsWith('Trader: ')], [true, true, true]);
   } finally { Date.now = real; }
 });
 
-test('what a check told of a position is kept where that check can have dropped it since, and let go where the two were a guess that no longer stands', () => {
-  const check = T + HOUR, found = T + 8 * MIN, at = (o: { asOf?: number; checked?: number; ids?: true; end?: boolean; life?: number; sure?: boolean; confirmed?: boolean; other?: true } = {}): boolean => {
-    const [p] = parseLiveOrders(live({ positions: [position(7, T, 100, o.end === false ? {} : { end: [T + 20 * MIN, T + 20 * MIN], endPrice: 101 })] }))!.positions, held = new Map<number, Remembered>([[7, { t: found, group: DOT_GROUP.profitable, band: 3, sure: o.sure ?? false, dayStart: DAY, asOf: check }]]);
-    const now: PositionsDots = { ...dots([], o.asOf ?? check + HOUR), ...(o.other ? { dayStart: DAY - DAY_MS } : {}), ...(o.ids ? { lifeId: new Float64Array(0), checked: o.checked ?? check } : {}) };
-    forgetGuesses(held, [{ ...p!, life: o.life ?? null }], new Set(o.confirmed ? [7] : []), [now]);
-    return held.has(7);
-  };
-  assert.deepEqual([at(), at({ asOf: check }), at({ end: false })], [true, false, false], 'closed, a later check dropped it; the very check that told it no longer does; one open would still be listed');
-  assert.deepEqual([at({ sure: true, asOf: check }), at({ sure: true, end: false }), at({ confirmed: true, asOf: check }), at({ other: true, end: false })], [true, true, true, true], 'the service said so; a check gives it now; its day is not here');
-  assert.deepEqual([at({ ids: true, life: 99 }), at({ ids: true, life: 99, checked: found - MIN }), at({ ids: true })], [false, true, true], 'a file that numbers them, of that check or later, has none of its number');
-});
-
 test('what the checks told is let go of positions no longer held alone, and of none while a wide view holds none', () => {
-  const all = parseLiveOrders(live({ positions: [position(2, T, 100), position(3, T, 100)] }))!.positions, held = (): Map<number, Remembered> => new Map([1, 2, 3].map(id => [id, { t: T, group: DOT_GROUP.profitable, band: 3, sure: true, dayStart: DAY, asOf: T }]));
+  const all = parseLiveOrders(live({ positions: [position(2, T, 100), position(3, T, 100)] }))!.positions, held = (): Map<number, Found> => new Map([1, 2, 3].map(id => [id, { t: T, group: DOT_GROUP.profitable, band: 3 }]));
   const left = (positions: readonly LivePosition[], most: number): number[] => { const of = held(); forgetGone(of, positions, most); return [...of.keys()]; };
   assert.deepEqual([left(all, 2), left(all, 3), left([], 2)], [[2, 3], [1, 2, 3], [1, 2, 3]]);
 });

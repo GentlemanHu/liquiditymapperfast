@@ -23,7 +23,7 @@ import { RUN_MS, RUN_WAIT_MS, lifePath, lifeRun, paintLifeRun, runAt, type LifeR
 import { isStale, lifeLines, orderLines } from './life-words.ts';
 import { lifeWorth } from './lives.ts';
 import { LivesSource } from './lives-source.ts';
-import { FOUND_WITHIN_MS, LiveOrders, carriedOn, forgetGone, forgetGuesses, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Remembered } from './live-orders.ts';
+import { FOUND_WITHIN_MS, LiveOrders, carriedOn, forgetGone, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Found } from './live-orders.ts';
 import type { Print } from '../prints.ts';
 import { pageNow } from '../replay/clock.ts';
 import type { InfoLine } from '../infobox.ts';
@@ -361,12 +361,14 @@ export class Positions {
   /** The same, for a pane that says what they say: it changes only where they were worked out again. */
   get circlesKey(): string { return this.#drawnKey; }
   /**
-   * What the checks told of the positions read from the trades, by their id. Kept once told: a check no longer lists one that closed, and its circle would go back to the
-   * group the trades had read at another moment.
+   * What the checks told of the positions read from the trades, by their id. Kept once told of one the service itself says is the same (by its number): a check no longer lists one
+   * that closed, and its circle would go back to the group the trades had read at another moment. A pair by likeness alone is a guess the next file can undo: it holds while it stands.
    */
-  readonly #found = new Map<number, Remembered>();
+  readonly #found = new Map<number, Found>();
+  #guessed: ReadonlyMap<number, Found> = new Map();
+  readonly #checkTold = { get: (id: number): Found | undefined => this.#found.get(id) ?? this.#guessed.get(id) };
   /** Whose a position read from the trades is, as its circle is drawn. */
-  #whose(p: LivePosition): { group: number; band: number } { return whoseOf(p, this.#found.get(p.id)); }
+  #whose(p: LivePosition): { group: number; band: number } { return whoseOf(p, this.#checkTold.get(p.id)); }
   #drawn(): DrawnCircles {
     const minUsd = this.prefs.value.minUsd, of = `${this.#read}|${minUsd}`;
     // A price it went without may have come since.
@@ -377,20 +379,20 @@ export class Positions {
     const days = this.#days().map(d => this.lives?.of(d)?.drawn ?? d), all = this.live?.positions ?? [];
     const { gives, later } = seenTwice(all, days, p => this.live!.knownTo(p), priceAt), counted = new Map<number, number>(), confirmed = new Set<number>();
     forgetGone(this.#found, all, FOUND_MOST);
-    const trades = new Map(all.map(p => [p.id, p]));
+    const trades = new Map(all.map(p => [p.id, p])), guessed = new Map<number, Found>();
+    this.#guessed = guessed;
     const drawn = days.map(d => {
       const own = gives.get(d);
       if (!own?.size) return this.#sized(d);
       // Found by a check is not counted by one: today's followed positions can come before the day's count does, and an open one stays told as opened
       // since. One closed by then keeps its blank value: it is none of a block's.
-      for (const [i, id] of own) { const usd = countedUsd(d, i); if (usd >= 0 || d.gone?.[i]) counted.set(id, usd); confirmed.add(id); this.#found.set(id, { t: d.t[i]!, group: d.group[i]!, band: d.band[i]!, sure: !!d.lifeId?.[i] && d.lifeId[i] === trades.get(id)?.life, dayStart: d.dayStart, asOf: d.anchor.asOf }); }
+      for (const [i, id] of own) { const usd = countedUsd(d, i); if (usd >= 0 || d.gone?.[i]) counted.set(id, usd); confirmed.add(id); (d.lifeId?.[i] && d.lifeId[i] === trades.get(id)?.life ? this.#found : guessed).set(id, { t: d.t[i]!, group: d.group[i]!, band: d.band[i]! }); }
       const rest = `${minUsd}|${[...own.keys()].sort((a, b) => a - b).join()}`, held = this.#without.get(d);
       if (held?.key === rest) return held.dots;
       const dots = dotsFrom(d, minUsd, own);
       this.#without.set(d, { key: rest, dots });
       return dots;
     });
-    forgetGuesses(this.#found, all, confirmed, days);
     // The last check that would have found a position: of the day it opened on, and near midnight of the next one's too; none (0) while a day of those is not here.
     const lastOf = new Map(days.map(d => [d.dayStart, d.checked ?? d.anchor.asOf])), checkedTo = (p: LivePosition): number => {
       const day = Math.floor(p.t / DAY_MS) * DAY_MS, next = day + DAY_MS;
@@ -402,7 +404,7 @@ export class Positions {
     const counting = this.#todayDrawn()?.dayStart ?? Infinity, today = days.find(d => d.dayStart === counting), countedTo = today ? Math.max(today.checked ?? 0, today.anchor.asOf) : 0;
     // Today's open ones not in its count that the trades are known to only before it: each its own moment (never the newest of every file held).
     const waiting = all.filter(p => p.t >= counting && p.t < counting + DAY_MS && !p.until && !p.end && !counted.has(p.id) && this.live!.knownTo(p) < countedTo);
-    const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, checkedTo, counted, confirmed, told: this.#found, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
+    const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, checkedTo, counted, confirmed, told: this.#checkTold, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
     return this.#drawnHeld = { gives, trades, of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, countedTo, waiting, missing: [...missing] };
   }
