@@ -246,7 +246,7 @@ test('a position the trades follow and that timed out is never kept as it was: i
   assert.equal(one(stopped).fixed, true, 'no longer followed: for good');
 });
 
-test('the pointer finds no line where it lies above or below the plot, nor the part of one drawn there', () => {
+test('the pointer finds no line where it lies off the plot, nor the part of one drawn there', () => {
   const p = { bid: '#00f', ask: '#f80', bg: '#fff', text: '#000' } as unknown as Palette, v = { t0: DAY + 6 * H, t1: DAY + 12 * H, p0: 90_000, p1: 91_000 };
   // A thin line 30 dollars over the top of a 100 px plot (0.1 px a dollar): 3 px off it, within the pointer's slack of its top row.
   const over = traceOf(membersIn([dots([{ t: DAY + 7 * H, price: 91_030, usd: 1e6, side: 1, life: { exact: true, asOf: DAY + 30 * H } }])], { ...box, p1: 92_000 }, 'profitable')[0]!, env)!;
@@ -258,4 +258,9 @@ test('the pointer finds no line where it lies above or below the plot, nor the p
   const geom: FullGeom = { tr: over, ring: { x: 0, y: 0, r: 4, ink: '#00f' }, px: [[100, -3], [400, -3], [400, 50]], end: null };
   assert.equal(traceAt({ ...area, full: new Set([over]), thin: [] }, [geom], 300, 1, v, 600, 100, p), null, 'drawn in full: its part over the top is not found');
   assert.equal(traceAt({ ...area, full: new Set([over]), thin: [] }, [geom], 402, 20, v, 600, 100, p)?.tr, over, 'the part of it in the plot is');
+  // Closed just past the right edge: its last leg runs down out of sight there; and one that ended just before the left edge.
+  const right: FullGeom = { ...geom, px: [[500, 50], [601.5, 50], [601.5, 90]] }, left: FullGeom = { ...geom, px: [[-40, 50], [-1.5, 50]] }, at = (g: FullGeom, x: number, y: number): unknown => traceAt({ ...area, full: new Set([over]), thin: [] }, [g], x, y, v, 600, 100, p)?.tr;
+  assert.equal(at(right, 599, 85), undefined, 'the leg past the right edge');
+  assert.equal(at(right, 599, 51), over, 'its part in the plot, up to the edge');
+  assert.equal(at(left, 1, 50), undefined, 'past the left edge');
 });

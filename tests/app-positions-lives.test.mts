@@ -212,8 +212,14 @@ test('only the days in view that the service lists are asked for; a service with
   assert.equal(longerThan(source.held, 9 * MIN), 4);
   source.want(DAY - 3 * DAY_MS, now); await wait();
   assert.equal(asked.length, 2, 'held, and not asked for again');
+  let told = 0; const stop = source.listen(() => { told++; });
   source.want(DAY - (LIVES_DAYS + 3) * DAY_MS, now);
   assert.equal(source.of(d), null, 'a view too wide draws its dots as they were');
+  assert.equal(told, 0, 'nobody is told in the middle of a drawing');
+  await Promise.resolve();
+  assert.equal(told, 1, 'the panel beside the map is told after it');
+  source.want(DAY - (LIVES_DAYS + 3) * DAY_MS, now); await Promise.resolve();
+  assert.equal(told, 1, 'once: another drawing as wide says nothing'); stop();
   const none: string[] = [], old = reads(answers, { now: () => now, asked: none, listed: null }), plain = new LivesSource(old), orders = new LiveOrders(old);
   plain.want(DAY, now); orders.want(DAY, now); await wait();
   assert.deepEqual(none, []);
