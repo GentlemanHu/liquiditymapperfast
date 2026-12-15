@@ -652,6 +652,7 @@ export const SECTIONS: readonly Section[] = [
         ['[[[]], [[]]]', 'Hide or show the left and the right column'],
         ['[[Esc]]', 'Close a panel, the guide or the screenshot tool'],
       ] },
+      { t: 'p', text: 'These are the keys the page comes with. To change one, open **Keys** in the status bar (or press [[?]]), click the key and press another. The same list can give a key to what has none, such as a panel\'s switch.' },
     ],
   },
   {
