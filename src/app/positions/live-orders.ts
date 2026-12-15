@@ -356,21 +356,31 @@ export class LiveOrders {
   }
 }
 
+const groupOf = (band: number): number => band < 0 ? DOT_GROUP.unlabelled : band < BANDS / 2 ? DOT_GROUP.profitable : DOT_GROUP.losing;
+/** Whose a position is: the check's word where one found it and tells (`liveDots`), else the trades'. A check that tells the half alone leaves which of its four to the trades where they agree on the half. */
+function labelOf(p: LivePosition, found: CheckDot | undefined): { group: number; band: number } {
+  const own = { group: groupOf(p.band), band: p.band }, group = found ? found.dots.group[found.i]! : 0;
+  if (group !== DOT_GROUP.profitable && group !== DOT_GROUP.losing) return own;
+  const band = found!.dots.band[found!.i]!;
+  return { group, band: band >= 0 ? band : own.group === group ? own.band : -1 };
+}
 /**
  * Live positions as dots: each at its own moment and price, as it went on since (`lifeOf`) and worth what that says (`lifeWorth`). One no longer followed here that no check has found (`counted`: the ones
  * found, and what they were worth then), though there was one since (`checkedTo`: the last of those that would have), is drawn as closed: how it went on is not known, and it is not known to be open (`confirmed`: those a check found, counted or not yet).
  * `counting`: the start of the day whose count is still moving; those opened that day, open still and in no count yet, are told (`newer`):
  * only while the trades are known past the day's last count (`countedTo`, else the last check that would have found it): where they stopped before it, that count
  * may have it, or it closed since.
+ * `labels`: the dot of each a check has found. Its trader's group is that check's from then on: every count goes by it, and the trades' was read at another moment, so a
+ * trader near the line between two groups would be counted in one and drawn in the other. Where the check does not tell it, the trades' stands.
  */
-export function liveDots(positions: readonly LivePosition[], o: { at: number; counting?: number; countedTo?: number; checkedTo: (p: LivePosition) => number; counted: ReadonlyMap<number, number>; confirmed?: ReadonlySet<number>; lifeOf: (p: LivePosition) => Life }): PositionsDots | null {
-  const list = positions, n = list.length, at = o.at, lives = list.map(o.lifeOf);
+export function liveDots(positions: readonly LivePosition[], o: { at: number; counting?: number; countedTo?: number; checkedTo: (p: LivePosition) => number; counted: ReadonlyMap<number, number>; confirmed?: ReadonlySet<number>; labels?: ReadonlyMap<number, CheckDot>; lifeOf: (p: LivePosition) => Life }): PositionsDots | null {
+  const list = positions, n = list.length, at = o.at, lives = list.map(o.lifeOf), whose = list.map(p => labelOf(p, o.labels?.get(p.id)));
   if (!n) return null;
   const of = (f: (p: LivePosition) => number): Float64Array => Float64Array.from(list, f);
   return {
     day: dayText(list[0]!.t), dayStart: Math.floor(list[0]!.t / DAY_MS) * DAY_MS, anchor: { asOf: at, createdAt: at, fetchedAt: at }, n, skipped: 0, banded: true, live: true,
     t: of(p => p.t), price: of(p => p.price), usd: Float64Array.from(lives, lifeWorth), side: Int8Array.from(list, p => p.long ? 1 : -1),
-    group: Uint8Array.from(list, p => p.band < 0 ? DOT_GROUP.unlabelled : p.band < BANDS / 2 ? DOT_GROUP.profitable : DOT_GROUP.losing), band: Int8Array.from(list, p => p.band),
+    group: Uint8Array.from(whose, w => w.group), band: Int8Array.from(whose, w => w.band),
     gone: Uint8Array.from(list, (p, i) => lives[i]!.end || (p.until && !(p.life !== null && p.life > 0) && !(o.confirmed ?? o.counted).has(p.id) && o.checkedTo(p) > p.until + 60_000) ? 1 : 0), dayUsd: of(p => o.counted.get(p.id) ?? NaN),
     newer: Uint8Array.from(list, (p, i) => p.t >= (o.counting ?? Infinity) && p.t < (o.counting ?? Infinity) + DAY_MS && !p.until && !lives[i]!.end && !o.counted.has(p.id) && lives[i]!.asOf >= (o.countedTo ?? o.checkedTo(p)) ? 1 : 0), life: i => { const p = list[i]; return p ? o.lifeOf(p) : null; },
   };

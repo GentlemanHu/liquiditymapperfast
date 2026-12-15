@@ -768,10 +768,11 @@ test('a counted position stands where its circle does, also where the trades saw
   const box = (t0: number, t1: number, p0: number | null = 90, p1: number | null = 110): number[] => { const s = positionsSum({ sets: positions.sets(), bars: [], group: 'all', coins: false, closeOf: () => 100 }, { t0, t1, p0, p1 }); return [s.long.n, s.long.value, s.short.n]; };
   const at = T + 18 * MIN, inBox = (t0: number, t1: number): number => membersIn(positions.drawnSets(), { t0, t1, p0: 90, p1: 110 }, 'all').filter(m => countedUsd(m.dots, m.i) >= 0).length;
   assert.deepEqual([box(at, at + HOUR), inBox(at, at + HOUR)], [[2, 9_500, 1], 3], 'before the trades tell of it');
-  const told = (o: object = {}): unknown => { const body = live({ at: now, positions: [position(1, T, 100, { band: 2, coins: 90, ...o })] }) as { position: string[]; positions: unknown[][] }; body.position = [...body.position, 'life']; body.positions[0]!.push(22); return body; };
+  const told = (o: object = {}): unknown => { const body = live({ at: now, positions: [position(1, T, 100, { band: 4, coins: 90, ...o })] }) as { position: string[]; positions: unknown[][] }; body.position = [...body.position, 'life']; body.positions[0]!.push(22); return body; };
   answers['positions-live.json'] = told(); orders.want(T - HOUR, now); await wait();
   assert.deepEqual([box(at, at + HOUR), inBox(at, at + HOUR)], [[1, 500, 1], 2], 'a box beside its circle does not count it');
   assert.deepEqual([box(T - MIN, T + MIN), inBox(T - MIN, T + MIN)], [[1, 9_000, 0], 1], 'a box over it does');
+  assert.equal(membersIn(positions.drawnSets(), { t0: T - MIN, t1: T + MIN, p0: 90, p1: 110 }, 'profitable').length, 1, 'of the traders the count has it in');
   assert.deepEqual(box(T - MIN, T + MIN, 100.5, 110), [0, 0, 0], 'at the price its circle stands at, not the check\'s');
   assert.deepEqual([box(at, at + HOUR, null, null), box(T - MIN, T + MIN, null, null)], [[2, 9_500, 1], [0, 0, 0]], 'a stretch of the pane counts as its blocks do, by the check');
   // Lit, it is on its circle, whichever of the two picked it.
@@ -789,6 +790,16 @@ test('a counted position stands where its circle does, also where the trades saw
   const kept = positions.sets()[0], circles = positions.circlesKey;
   now += 30_000; answers['positions-live.json'] = told({ most: 95 }); orders.want(T - HOUR, now); await wait();
   assert.deepEqual([orders.positions[0]!.most, positions.circlesKey === circles, positions.sets()[0] === kept], [95, false, true]);
+});
+
+test('once a check found a position its circle is of the check\'s group, as every count is; where that does not tell, the trades\' stands', () => {
+  const p = parseLiveOrders(live({ positions: [position(1, T, 100, { band: 4 }), position(2, T, 100, { band: 4 }), position(3, T, 100, { band: 1 }), position(4, T, 100, { band: 4 }), position(5, T, 100), position(6, T, 100, { band: 6 })] }))!.positions;
+  const check = { ...dots([[720, 100, 100, 1], [720, 100, 100, 1], [720, 100, 100, 1], [720, 100, 100, 1], [720, 100, 100, 1]]), group: Uint8Array.of(DOT_GROUP.profitable, DOT_GROUP.profitable, DOT_GROUP.profitable, DOT_GROUP.unlabelled, DOT_GROUP.losing), band: Int8Array.of(3, -1, -1, -1, 7) };
+  const of = (labels?: ReadonlyMap<number, { dots: PositionsDots; i: number }>): number[][] => { const d = liveDots(p, { at: T, checkedTo: () => 0, counted: new Map(), ...(labels ? { labels } : {}), lifeOf: q => liveLife(q, T) })!; return [...d.group].map((g, i) => [g, d.band[i]!]); };
+  const { profitable, losing } = DOT_GROUP;
+  assert.deepEqual(of(new Map([1, 2, 3, 4, 5].map(id => [id, { dots: check, i: id - 1 }]))),
+    [[profitable, 3], [profitable, -1], [profitable, 1], [losing, 4], [losing, 7], [losing, 6]], 'its eighth too; the half alone, with the trades\' eighth where it is of that half; not told; told by the check first; not found yet');
+  assert.deepEqual(of()[0], [losing, 4]);
 });
 
 test('near midnight a box holds the circle the trades saw open before it, though the next day\'s check counted it', () => {

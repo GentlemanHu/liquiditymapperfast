@@ -366,13 +366,13 @@ export class Positions {
     if (held?.of === of && !held.waiting.some(p => this.live!.knownTo(p) >= held.countedTo) && !held.missing.some(at => this.priceAt(at) !== null)) return held;
     const missing = new Set<number>(), priceAt = (at: number): number | null => { const price = this.priceAt(at); if (price === null) missing.add(at); return price; };
     const days = this.#days().map(d => this.lives?.of(d)?.drawn ?? d), all = this.live?.positions ?? [];
-    const { gives, later } = seenTwice(all, days, p => this.live!.knownTo(p), priceAt), counted = new Map<number, number>(), confirmed = new Set<number>();
+    const { gives, later } = seenTwice(all, days, p => this.live!.knownTo(p), priceAt), counted = new Map<number, number>(), confirmed = new Set<number>(), labels = new Map<number, CheckDot>();
     const drawn = days.map(d => {
       const own = gives.get(d);
       if (!own?.size) return this.#sized(d);
       // Found by a check is not counted by one: today's followed positions can come before the day's count does, and an open one stays told as opened
       // since. One closed by then keeps its blank value: it is none of a block's.
-      for (const [i, id] of own) { const usd = countedUsd(d, i); if (usd >= 0 || d.gone?.[i]) counted.set(id, usd); confirmed.add(id); }
+      for (const [i, id] of own) { const usd = countedUsd(d, i); if (usd >= 0 || d.gone?.[i]) counted.set(id, usd); confirmed.add(id); labels.set(id, { dots: d, i }); }
       const rest = `${minUsd}|${[...own.keys()].sort((a, b) => a - b).join()}`, held = this.#without.get(d);
       if (held?.key === rest) return held.dots;
       const dots = dotsFrom(d, minUsd, own);
@@ -390,7 +390,7 @@ export class Positions {
     const counting = this.#todayDrawn()?.dayStart ?? Infinity, today = days.find(d => d.dayStart === counting), countedTo = today ? Math.max(today.checked ?? 0, today.anchor.asOf) : 0;
     // Today's open ones not in its count that the trades are known to only before it: each its own moment (never the newest of every file held).
     const waiting = all.filter(p => p.t >= counting && p.t < counting + DAY_MS && !p.until && !p.end && !counted.has(p.id) && this.live!.knownTo(p) < countedTo);
-    const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, checkedTo, counted, confirmed, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
+    const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, checkedTo, counted, confirmed, labels, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
     return this.#drawnHeld = { gives, trades: new Map(all.map(p => [p.id, p])), of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, countedTo, waiting, missing: [...missing] };
   }
