@@ -272,6 +272,9 @@ test('the words by the price now keep off the Live button: left of it, else over
   assert.deepEqual(clearOfLive([319, 370], 200, 18, live), [319, 370], 'left of it already');
   assert.deepEqual(clearOfLive([380, 360], 200, 18, null), [380, 360], 'the button away');
   assert.deepEqual(clearOfLive([60, 360], 200, 18, { ...live, x0: 150, x1: 222 }), [60, 342], 'no room left of it: over it');
+  assert.deepEqual(clearOfLive([380, 360], 200, 18, live, { x0: 300, x1: 340, y0: 350, y1: 390 }), [380, 342], 'the box is left of it: over it');
+  assert.deepEqual(clearOfLive([380, 360], 200, 18, live, { x0: 300, x1: 400, y0: 10, y1: 390 }), [314, 360], 'the box is everywhere: not under the button');
+  assert.deepEqual(clearOfLive([60, 10], 200, 18, { x0: 150, x1: 222, y0: 12, y1: 38 }), [60, 10], 'no room anywhere');
 });
 
 test('the words by the price now keep off the box: over it, under it, or clear of the box altogether', () => {

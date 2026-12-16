@@ -4401,7 +4401,7 @@
  "Point at a lane to read it below and light it in the pane; press to keep it below.": "Zeige auf eine Bahn, um sie unten zu lesen und im Bereich hervorzuheben; drücke, um sie unten festzuhalten.",
  "24 h vs 28 d": "24 Std. vs. 28 Tage",
  "Its usual is the median of the 28 days before.": "Als üblich gilt der Median der 28 Tage davor.",
- "Usual: the median pace of the 28 days before": "Üblich: der Median des Tempos der 28 Tage davor",
+ "Usual: the median pace of the 28 days before": "Üblich: das Mediantempo der 28 Tage davor",
  "Position change between snapshots, not the market orders drawn here. Press to open Groups.": "Positionsänderung zwischen Snapshots, nicht die hier gezeichneten Market-Orders. Drücke, um „Gruppen“ zu öffnen.",
  "In each block the side with more positions still open is drawn stronger and the other paler, the more so the more it leads.": "In jedem Block wird die Seite mit mehr noch offenen Positionen kräftiger gezeichnet und die andere blasser, umso mehr, je deutlicher sie führt.",
  "Under its table, the first line names the side with more positions still open and the second the side whose positions are worth more: a few large positions can outweigh many small ones.": "Unter der Tabelle nennt die erste Zeile die Seite mit mehr noch offenen Positionen, die zweite die Seite, deren Positionen mehr wert sind: Wenige große Positionen können viele kleine überwiegen.",

@@ -91,12 +91,15 @@ export function besideNow(x: number, y: number, w: number, h: number, pw: number
   return [bx, [usual, y + 14, box.y0 - 6 - h, box.y1 + 6].find(by => fits(by) && (by >= box.y1 || by + h <= box.y0)) ?? usual];
 }
 
-/** The words put at `at` (`besideNow`), moved left of the map's Live button (`live`) where it would cover them, or over it where there is no room. */
-export function clearOfLive(at: Pt, w: number, h: number, live: Area | null): Pt {
-  const [x, y] = at;
-  if (!live || x >= live.x1 || x + w <= live.x0 || y >= live.y1 || y + h <= live.y0) return at;
-  const left = live.x0 - 6 - w;
-  return left >= 2 ? [left, y] : [x, live.y0 - 6 - h];
+/**
+ * The words put at `at` (`besideNow`) where the map's Live button (`live`) would cover them: left of it, or over it where there is no room or they
+ * would lie on the box there; on the box rather than under the button where neither is clear.
+ */
+export function clearOfLive(at: Pt, w: number, h: number, live: Area | null, box: Area | null = null): Pt {
+  const [x, y] = at, on = (a: Area, bx: number, by: number): boolean => bx < a.x1 && bx + w > a.x0 && by < a.y1 && by + h > a.y0;
+  if (!live || !on(live, x, y)) return at;
+  const ways: Pt[] = ([[live.x0 - 6 - w, y], [x, live.y0 - 6 - h]] as Pt[]).filter(([bx, by]) => bx >= 2 && by >= 2);
+  return ways.find(([bx, by]) => !box || !on(box, bx, by)) ?? ways[0] ?? at;
 }
 
 /** One ring at the price now for every line still open, and by it how many of each side and their size (`besideNow`, `clearOfLive`). */
@@ -110,7 +113,7 @@ function paintOpen(ctx: CanvasRenderingContext2D, words: readonly Seg[], x0: num
   ctx.globalAlpha = 1; ctx.strokeStyle = p.text; ctx.lineWidth = 2; ctx.stroke();
   ctx.font = FONT; ctx.textBaseline = 'middle';
   const widths = words.map(s => ctx.measureText(s.text).width), w = widths.reduce((a, b) => a + b, 0) + 12, h = 18;
-  const [bx, by] = clearOfLive(besideNow(x, y, w, h, pw, ph, box), w, h, live);
+  const [bx, by] = clearOfLive(besideNow(x, y, w, h, pw, ph, box), w, h, live, box);
   ctx.globalAlpha = 0.9; ctx.fillStyle = p.bg; ctx.fillRect(bx, by, w, h);
   ctx.globalAlpha = 0.55; ctx.strokeStyle = p.text; ctx.lineWidth = 1; ctx.strokeRect(Math.round(bx) + 0.5, Math.round(by) + 0.5, Math.round(w) - 1, h - 1);
   ctx.globalAlpha = 1; ctx.textAlign = 'left';

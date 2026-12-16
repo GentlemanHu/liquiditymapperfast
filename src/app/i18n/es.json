@@ -4473,7 +4473,7 @@
  "Point at a lane to read it below and light it in the pane; press to keep it below.": "Señala un carril para leerlo abajo y resaltarlo en el panel; pulsa para fijarlo abajo.",
  "24 h vs 28 d": "24 h vs. 28 días",
  "Its usual is the median of the 28 days before.": "Lo habitual es la mediana de los 28 días anteriores.",
- "Usual: the median pace of the 28 days before": "Habitual: el ritmo mediano de los 28 días anteriores",
+ "Usual: the median pace of the 28 days before": "Habitual: la mediana del ritmo de los 28 días anteriores",
  "Position change between snapshots, not the market orders drawn here. Press to open Groups.": "Cambio de posición entre instantáneas, no las órdenes a mercado dibujadas aquí. Pulsa para abrir Grupos.",
  "In each block the side with more positions still open is drawn stronger and the other paler, the more so the more it leads.": "En cada bloque, el lado con más posiciones aún abiertas se dibuja más intenso y el otro más pálido, tanto más cuanto más ventaja lleva.",
  "Under its table, the first line names the side with more positions still open and the second the side whose positions are worth more: a few large positions can outweigh many small ones.": "Bajo su tabla, la primera línea indica el lado con más posiciones aún abiertas y la segunda el lado cuyas posiciones valen más: unas pocas posiciones grandes pueden pesar más que muchas pequeñas.",
