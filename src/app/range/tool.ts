@@ -151,7 +151,7 @@ export class RangeTool {
   #lastMs = 0;
   #timer = 0;
   #stopping = false;
-  /** What leads the map's summary (the +PnL positions while they are drawn): its lines, and what becomes of a selection. */
+  /** What leads the map's summary (the PnL positions while they are drawn): its lines, and what becomes of a selection. */
   lead: RangeLead | null = null;
   /** The panes that sum up a stretch in their own terms (provider.ts), and which summary the panel shows: the map's, or a pane's. */
   readonly #providers = new Map<RangePane, RangeProvider>();

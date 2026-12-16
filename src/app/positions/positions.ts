@@ -1,5 +1,5 @@
 /**
- * The +PnL positions as one thing the page holds under the tiers (`PLUS_TIERS`): the visitor's setting, the files read for it, the dots drawn
+ * The PnL positions as one thing the page holds under the tiers (`PLUS_TIERS`): the visitor's setting, the files read for it, the dots drawn
  * on the map and the block lit in the pane. Made only under the tiers (main.ts), so a page without them builds, asks and draws nothing of it.
  */
 import { fixedFormat, price as priceText } from '../format.ts';

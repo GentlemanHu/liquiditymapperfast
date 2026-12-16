@@ -1,5 +1,5 @@
 /**
- * Where the +PnL positions stand on the page, as one rule for the Chart deck's button, its panel, the pane and the map (owner's go-ahead,
+ * Where the PnL positions stand on the page, as one rule for the Chart deck's button, its panel, the pane and the map (owner's go-ahead,
  * 2026-12-02: Plus under the tiers opens with them).
  *
  * - `hidden`: without the tiers (`PLUS_TIERS` off: the page is as it was), without a levels service to read them from, and on a phone, which

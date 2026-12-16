@@ -1,4 +1,4 @@
-// The +PnL positions (the tiers' Plus, owner's go-ahead 2026-12-02): the levels service's files as served, read and checked; the switch
+// The PnL positions (the tiers' Plus, owner's go-ahead 2026-12-02): the levels service's files as served, read and checked; the switch
 // states (hidden without the tiers, the Plus mark below level 10, a member's switch); nothing opening Plus by itself; the pane's blocks and the
 // leading side in words; the dots culled to the view, sized on one scale and drawn so they build up; the reader's answers (refusal, not
 // ready, a gap, today's pair). The made-up files come from scripts/positions-fixture.mts, in the service's exact shapes.
@@ -221,7 +221,7 @@ test('the Chart deck\'s button: the Plus mark and no lamp below level 10; a memb
     assert.equal(positions.switchState, 'locked');
     assert.equal(lock.hidden, false, 'the Plus mark'); assert.equal(lock.textContent, 'Plus'); assert.equal(fresh.hidden, true);
     assert.equal(main.dataset.state, 'off');
-    assert.equal(root.querySelector('.split-cfg')?.getAttribute('aria-label'), 'Settings: +PnL positions');
+    assert.equal(root.querySelector('.split-cfg')?.getAttribute('aria-label'), 'Settings: PnL positions');
     ent = 10; toggle.sync();
     assert.equal(positions.switchState, 'off'); assert.equal(lock.hidden, true); assert.equal(fresh.hidden, false, 'the New mark');
     main.click();

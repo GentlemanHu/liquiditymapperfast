@@ -1,5 +1,5 @@
 /**
- * The +PnL positions' own setting: whether the layer is on, whose positions it shows, the smallest one its dots show (`minUsd`, 0 for any), and whether their pane says its figures in a table. Kept under a key of its own (`lmf.positions`, as
+ * The PnL positions' own setting: whether the layer is on, whose positions it shows, the smallest one its dots show (`minUsd`, 0 for any), and whether their pane says its figures in a table. Kept under a key of its own (`lmf.positions`, as
  * Notify keeps `lmf.notify`), written only when the visitor changes it, so a page without the tiers writes nothing new; a backup does not
  * carry it. Whatever it says, nothing is drawn or asked for without the tiers and Plus (`switch.ts`).
  */
