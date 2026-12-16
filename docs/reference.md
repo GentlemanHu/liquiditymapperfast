@@ -395,10 +395,11 @@ A step is data (`steps.ts`: what it points at by name, the side its card prefers
 
 - **An entry** is a file of its own in `src/app/news/entries/`, named by its id (`2026-12-16-stock-indexes.json`), so two changes published on one day never meet in one file: `id`, `date` (the UTC day it goes live, as the name begins), `kind`, `plus` for members' features alone, and `text` in all twelve languages. One or two short sentences: what one can now see or do, and where. It names the controls by the words each language's pack has for them, and is written by hand, never made from commits.
 - **The build** (`scripts/news-files.mts`, a plugin in `vite.config.mts`) checks every entry, stops on a bad one, and writes `news/<code>.json`, a file a language, under names that never change; the development server answers the same files. The ids of the newest 40 are built into the page: the dot goes by them and asks nobody anything. So an entry alone, for a change in the data the page reads, also makes a new build, which open tabs are told of.
+- **The check before a publication** (`scripts/news-check.mts`, a step of `.github/workflows/pages.yml` for a push to master; `npm run news:check` runs it against `origin/master`) reads the commits since the last published one. Where they change the page without an entry among them, each has to say `News: none, <why>` in its message (or a later commit does for it, `News: none for <commits>, <why>`); otherwise the run stops before the build, the site stays as it is and the log says what to push. It asks for a decision and cannot judge it. Where the commits cannot be read it warns and lets the publication go; the daily run and a run by hand are never held up.
 - **The page** fetches its language's file when the list is opened (`cache: 'no-cache'`; English where that file is missing), checks it field by field and sets every text as text. It is fetched, not built in, because the tab that needs it most is an old one: opened from the update notice it shows entries its own build does not have, marked *Comes with the reload*. Old tabs read files newer than themselves, so the file's shape stays as it is: add fields, never change one (`NEWS_VERSION`).
 - **What was seen** is kept under `hlm-news-seen`, outside the page's settings, the layouts and a backup. With storage blocked there is no dot, and the list opens as ever.
 
-Tests: `tests/app-news.test.mts`.
+Tests: `tests/app-news.test.mts`, `tests/news-check.test.mts`.
 
 ## Coins
 
