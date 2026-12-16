@@ -10,7 +10,8 @@ import type { Liquidation } from '../src/shared/liquidations.ts';
 import type { AbsorptionGroup, AbsorptionMinute } from '../src/shared/absorption.ts';
 import type { CoverageRow } from '../src/shared/coverage.ts';
 import { openRecordings, type Recordings } from '../src/app/browser/idb.ts';
-import { heldOf, importHistory, within, type HistoryColumn, type HistoryLatest, type HistoryRows, type ImportFound } from '../src/app/browser/history-import.ts';
+import { clipStretch } from '../src/shared/history-hour.ts';
+import { heldOf, hoursToRead, importHistory, within, type HistoryColumn, type HistoryLatest, type HistoryRows, type ImportFound } from '../src/app/browser/history-import.ts';
 import { printsFile } from './fixtures/hour-file.mts';
 
 /**
@@ -102,7 +103,8 @@ const recordedOn = (step: number) => {
     hours.push({ hour, columns: kept.columns.filter(c => inside(c.column.t)), rows: {
       // The second hour's footprint minutes came without their lists of large orders, as a service from before kept them: the trades beside them make them.
       hour, flow: rows.flow.filter(r => inside(r.t)), footprint: rows.footprint.filter(r => inside(r.t)).map(r => hour === START + HOUR && r.stats ? { ...r, stats: withoutLists(r.stats) } : r), prints: rows.prints.filter(r => inside(r.t)), liquidations: rows.liquidations.filter(r => inside(r.t)), oi: rows.oi.filter(r => inside(r.t)),
-      coverage: rows.coverage.flatMap(r => r.metric === 'trades' && r.from < hour + HOUR && r.to > hour ? [{ ...r, from: Math.max(r.from, hour), to: Math.min(r.to, hour + HOUR) }] : []),
+      // As the service writes them: every hour names the stretch by where the run began, hours before it too, and ends it at its own end.
+      coverage: rows.coverage.flatMap(r => r.metric === 'trades' && r.from < hour + HOUR && r.to > hour ? [{ ...r, to: Math.min(r.to, hour + HOUR) }] : []),
       absorption: rows.absorption.filter(g => inside(g.t0)), absorptionMinutes: rows.absorptionMinutes.filter(m => inside(m.t)),
     } });
   }
@@ -295,6 +297,50 @@ test('a page closed while its hours were still coming in reads the rest at the n
   for (const [name, before, after] of [['all of the rest late', [], files], ['the open hour in time', [files[3]!], files.slice(0, 3)]] as const) {
     agree(await visit(before, after, { db: await first(), at }), await visit(files, [], { db: await first(), at }), name);
   }
+});
+
+/** The hours of `files` a page reads at `at` over what `db` holds already, chosen as it chooses them (`hoursToRead`). */
+async function wanted(db: ReturnType<typeof database>, files: readonly HourFile[], at: number): Promise<HourFile[]> {
+  const globals = globalThis as { indexedDB?: unknown; IDBKeyRange?: unknown }, realDb = globals.indexedDB, realRange = globals.IDBKeyRange, info = console.info;
+  Object.assign(globalThis, { indexedDB: db.indexedDB, IDBKeyRange: keyRange }); console.info = () => {};
+  try {
+    const kept = await openRecordings('test', START - HOUR, () => false), hours = files.map(f => f.hour);
+    const latest: HistoryLatest = { v: 1, coin: 'BTC', first: hours[0]!, last: hours[hours.length - 2]!, open: hours[hours.length - 1]!, steps: Object.fromEntries(IDS.map(id => [id, STEP])), trades: IDS };
+    const hoursRead = new Set(hoursToRead(latest, heldOf(kept.columns.load(START - HOUR), kept.heldCoverage(), kept.importedHours(), kept.staleHours()), START - HOUR, at));
+    return files.filter(f => hoursRead.has(f.hour));
+  } finally { Object.assign(globalThis, { indexedDB: realDb, IDBKeyRange: realRange }); console.info = info; }
+}
+/** The seconds of each minute of the day whose trades count as recorded, market by market. */
+const secondsOf = (said: Record<string, unknown>): number[][] => (said.trades as { seconds: number[] }[]).map(i => i.seconds);
+
+test('a page opened again reads the hours before those it holds, and counts them recorded: no hole where the two meet', async () => {
+  // Closed when only its newest hours had been stored (a day takes the browser minutes to write), and opened again eight minutes later.
+  const at = VISIT + 8 * MIN, newest = async () => (await visit(service.slice(2), [])).db, whole = await visit(service, [], { at });
+  const missing = await wanted(await newest(), service, at);
+  assert.deepEqual(missing.map(f => f.hour), [START, START + HOUR, START + 3 * HOUR], 'the third hour is held, and not read again');
+  const full = secondsOf(whole.said).map(list => list.slice(1, 3 * 60));
+  assert.ok(full.every(list => list.every(s => s === 60)), 'a first visit counts every minute of the three hours');
+  for (const [name, before, after] of [['in time', missing, []], ['late', [], missing]] as const) {
+    const again = await visit(before, after, { db: await newest(), at });
+    assert.deepEqual(secondsOf(again.said).map(list => list.slice(1, 3 * 60)), full, name);
+    // Kept as well: the visit after it has nothing of those hours left to read.
+    assert.deepEqual((await wanted(again.db, service, at + 2 * MIN)).map(f => f.hour), [], `${name}: nothing is read a third time`);
+    assert.deepEqual(secondsOf((await visit([], [], { db: again.db, at: at + 2 * MIN })).said).map(list => list.slice(1, 3 * 60)), full, `${name}, the visit after`);
+  }
+});
+
+test('joining the hours before those held claims nothing nobody recorded: a gap in a held hour stays one, and so does what a phone\'s share left out', async () => {
+  // The service lost the first market's trades for two minutes of the third hour, which the page holds from its first visit.
+  const gap = START + 2 * HOUR + 30 * MIN, at = VISIT + 8 * MIN;
+  const files = structuredClone([...service]).map(f => ({ ...f, rows: { ...f.rows, coverage: f.rows.coverage.flatMap(r => r.inst !== IDS[0] ? [r] : [clipStretch(r, -Infinity, gap), clipStretch(r, gap + 2 * MIN, Infinity)].filter(x => x !== null)) } }));
+  const db = (await visit(files.slice(2), [])).db, missing = await wanted(db, files, at);
+  assert.deepEqual(missing.map(f => f.hour), [START, START + HOUR, START + 3 * HOUR]);
+  const [first, second] = secondsOf((await visit(missing, [], { db, at })).said).map(list => list.slice(1, 3 * 60).flatMap((s, i) => s === 60 ? [] : [i + 1]));
+  assert.deepEqual([first, second], [[150, 151], []]);
+  // A phone whose share ran out twenty minutes before the end of the second hour: the newer hours' stretches reach back over the rest of it.
+  const cut = START + HOUR + 40 * MIN, short = structuredClone([...service]).map(f => f.hour > START + HOUR ? f : { ...f, rows: { ...f.rows,
+    footprint: f.rows.footprint.filter(r => r.t >= cut), prints: f.rows.prints.filter(p => p.t >= cut), coverage: f.rows.coverage.flatMap(r => clipStretch(r, cut, Infinity) ?? []) } });
+  for (const list of secondsOf((await visit(short, [], { at })).said)) assert.deepEqual([list.slice(0, 100).some(s => s > 0), list.slice(100, 3 * 60).every(s => s === 60)], [false, true]);
 });
 
 test('the service\'s price steps come late with its hours: the page\'s minutes since it opened go onto its step, and no hour is turned away', async () => {

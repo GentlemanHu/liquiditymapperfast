@@ -7,7 +7,7 @@ import { hoursOf, peakOf, type AbsorptionGroup, type AbsorptionMinute, type Abso
 import type { CoverageRow, CoverageStore } from '../../shared/coverage.ts';
 import { largestLiquidations, liquidationKey, type Liquidation, type LiquidationStore } from '../../shared/liquidations.ts';
 import type { EngineHolds, LateRows, OiReading, OiStore } from '../../shared/engine.ts';
-import { clipCoverage, ownsTime, planAbsorption, planCoverage, planFootprint, tradeImport, type HistoryRows } from './history-import.ts';
+import { clipCoverage, holdsTrades, ownsTime, planAbsorption, planCoverage, planFootprint, recordedFrom, tradeImport, type HistoryRows } from './history-import.ts';
 
 /**
  * Recordings kept in this browser (IndexedDB): the same four stores the server keeps in SQLite. The recorders read everything they
@@ -525,10 +525,19 @@ export async function openRecordings(name: string, since: number, canWrite: () =
   // as they are handed over (`readFrom` cuts them: before it this page holds none of its own trades, so the service's are the ones to take).
   const trade = tradeImport(coverageFrom(coverRows, from), footprintRows);
   /**
-   * The hours read in this import, those of them whose file held footprint minutes, each market's first footprint minute in them (on its
-   * step), and the service's stretches waiting to join the page's coverage.
+   * The hours of each market's trades these recordings held as they opened, by the rule an hour is left unread for (`hoursToRead`), of all
+   * that is stored (`heldCoverage`): no file of theirs comes in this import.
    */
-  const hoursRead = new Set<number>(), footprintHours = new Set<number>(), firstFootprint = new Map<string, number>(), pendingCover: CoverageRow[] = [];
+  const heldHours = new Map([...tradeImport(coverageFrom(coverRows, -Infinity), []).own].map(([inst, stretches]) => {
+    const hours = new Set<number>(), now = Date.now();
+    for (let hour = Math.floor(since / HOUR) * HOUR; hour < now; hour += HOUR) if (holdsTrades(stretches, hour, hour + HOUR)) hours.add(hour);
+    return [inst, hours] as const;
+  }));
+  /**
+   * The hours read in this import, those of them whose file held footprint minutes, where each market's record begins in them
+   * (`recordedFrom`), and the service's stretches waiting to join the page's coverage.
+   */
+  const hoursRead = new Set<number>(), footprintHours = new Set<number>(), recordStart = new Map<string, number>(), pendingCover: CoverageRow[] = [];
   const footprintAt = new Map<string, number>();
   footprintRows.forEach((row, i) => footprintAt.set(`${row.inst}|${row.t}`, i));
   // The minutes it held as it opened, as `trade` is taken (`planFootprint` `heldAtOpen`).
@@ -660,19 +669,18 @@ export async function openRecordings(name: string, since: number, canWrite: () =
       });
     }
     // The service's stretches of trade coverage join the page's own where its footprint minutes were taken (`planCoverage`), only over the
-    // hours whose footprint this page holds (`clipCoverage`): read in this import, or marked read whole by an earlier one, and the hour
-    // after them too (a minute's rows can be written into the next hour), or that hour not over yet. A stretch is written again as it grows
-    // (its start is its key): the longest copy stays.
+    // hours read in this import (`clipCoverage`). A stretch is written again as it grows (its start is its key): the longest copy stays.
     if (incoming.hour !== null) { hoursRead.add(incoming.hour); if (incoming.footprint.length) footprintHours.add(incoming.hour); }
-    for (const row of incoming.footprint) if (row.step === trade.steps.get(row.inst) && !(row.t >= (firstFootprint.get(row.inst) ?? Infinity))) firstFootprint.set(row.inst, row.t);
+    for (const [inst, t] of recordedFrom(incoming, trade.steps)) recordStart.set(inst, Math.min(t, recordStart.get(inst) ?? Infinity));
     pendingCover.push(...planCoverage(trade, incoming));
-    // An hour counts when its own file held footprint minutes, and the next hour was read too (or marked read earlier, or is not over).
+    // An hour counts when its own file held footprint minutes and the page has the hour after it too (a minute's rows can be written into the
+    // next hour): read in this import, marked read by an earlier one, held by these recordings as they opened, or not over yet. An hour they
+    // held is never read again, so without it the hour before every block held would count as not recorded, at this visit and every next.
     const known = new Set([...hoursRead, ...importedHours()]), now = Date.now();
-    const holds = (hour: number): boolean => footprintHours.has(hour) && (known.has(hour + HOUR) || hour + 2 * HOUR > now);
-    // From the minute after a market's first footprint minute: the run that recorded it may have started inside that minute.
+    const holds = (hour: number, inst: string): boolean => footprintHours.has(hour) && (known.has(hour + HOUR) || hour + 2 * HOUR > now || heldHours.get(inst)?.has(hour + HOUR) === true);
     const coverAt = new Map(coverRows.map((row, i) => [`${row.inst}|${row.metric}|${row.from}`, i]));
     const newCover: CoverRow[] = [];
-    for (const row of clipCoverage(pendingCover, holds, inst => { const t = firstFootprint.get(inst); return t === undefined ? undefined : t + MINUTE; })) {
+    for (const row of clipCoverage(pendingCover, holds, inst => recordStart.get(inst))) {
       const key = `${row.inst}|${row.metric}|${row.from}`, i = coverAt.get(key);
       if (i !== undefined && coverRows[i]!.to >= row.to) continue;
       const stored: CoverRow = { ...row, t: row.to };

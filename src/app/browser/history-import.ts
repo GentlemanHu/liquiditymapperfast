@@ -1,14 +1,14 @@
 import { COLUMN_MS } from '../../shared/recorder.ts';
 import {
-  HOUR_MS, clipCoverage, decodeHour, footprintVolume, fullerFootprint, heldOf, hourWork, hoursToRead, joinParts, noRows,
-  openHourParts, ownsMinute, ownsTime, planAbsorption, planCoverage, planFootprint, planImport, tradeImport, tradesCut, within,
+  HOUR_MS, clipCoverage, decodeHour, footprintVolume, fullerFootprint, heldOf, holdsTrades, hourWork, hoursToRead, joinParts, noRows,
+  openHourParts, ownsMinute, ownsTime, planAbsorption, planCoverage, planFootprint, planImport, recordedFrom, tradeImport, tradesCut, within,
   type Held, type HistoryColumn, type HistoryLatest, type HistoryRows, type TradeImport,
 } from '../../shared/history-hour.ts';
 import { parseTilesInfo, type TilesInfo } from '../archive/tiles.ts';
 
 export {
-  HOUR_MS, clipCoverage, decodeHour, footprintVolume, fullerFootprint, heldOf, hourWork, hoursToRead, joinParts, noRows,
-  openHourParts, ownsMinute, ownsTime, planAbsorption, planCoverage, planFootprint, planImport, tradeImport, tradesCut, within,
+  HOUR_MS, clipCoverage, decodeHour, footprintVolume, fullerFootprint, heldOf, holdsTrades, hourWork, hoursToRead, joinParts, noRows,
+  openHourParts, ownsMinute, ownsTime, planAbsorption, planCoverage, planFootprint, planImport, recordedFrom, tradeImport, tradesCut, within,
   type Held, type HistoryColumn, type HistoryLatest, type HistoryRows, type TradeImport,
 };
 
