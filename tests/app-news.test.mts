@@ -82,6 +82,14 @@ test('a build gets a file a language, each in its own words, and the newest ids 
   assert.ok(ids.length <= BUILT_IN_MAX);
 });
 
+test('a list longer than the ids built in: an older entry neither lights the dot nor is marked as coming with the reload', () => {
+  const long = Array.from({ length: BUILT_IN_MAX + 5 }, (_, i) => ({ id: `${new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10)}-x`, date: new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10), kind: 'new' as const }));
+  const ids = builtInIds(long);
+  assert.equal(ids.length, BUILT_IN_MAX); assert.equal(ids[0], long.at(-1)!.id);
+  for (const { id } of long) assert.equal(knows(ids, id), true, id);
+  assert.equal(knows(ids, '2027-02-01-later'), false);
+});
+
 test('the page\'s build has the plugin, and nothing else puts the files where a worker or a preload could hold them back', () => {
   assert.match(readFileSync('vite.config.mts', 'utf8'), /plugins: \[[^\]]*newsFiles\(path\.resolve\('src\/app\/news\/entries'\)\)/);
   assert.doesNotMatch(readFileSync('src/app/index.html', 'utf8'), /news\//);

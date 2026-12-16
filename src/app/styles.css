@@ -281,16 +281,19 @@ button.on { background: var(--text); color: var(--bg); border-color: var(--text)
    about 800 px a long language's Reload still pushes the bar's end out while it shows (Russian at 768 px by about 20 px), its ✕ in reach.
    Its shrink is a million to the words' 1: flex shares a shortage by shrink times width, and any share at all puts an ellipsis on a word,
    so at 20, and still at 1,000, the venues, recording, saving and source words lost a pixel or more while the notice still showed most of
-   its own (measured in four languages and three frames, 2026-12-04); now they shrink only once it is down to its mark, What's new, Reload
-   and ✕. What's new stays with them because it says what the notice is about where its words are gone (at 1,366 px); it costs the bar's words
-   some 60 px while the notice shows, so under 1,200 px it goes, the bar's own button being beside it. */
+   its own (measured in four languages and three frames, 2026-12-04); now they shrink only once it is down to its mark, Reload and ✕.
+   What's new gives way after the notice's words and before any of the bar's, whole or not at all (the bar's own button is beside it): the
+   words grow from nothing to their width, so the link stands beside them as long as it fits itself, and where it does not it wraps onto a
+   second line, which is cut off. The keyboard on it brings it back whole. */
 .statusbar .status-notices { display: contents; }
-.statusbar .update-notice { flex: 0 1000000 auto; display: inline-grid; grid-auto-flow: column; grid-template-columns: auto minmax(0, max-content); grid-auto-columns: auto; align-items: center; column-gap: 6px; min-height: 20px; padding: 0 2px 0 6px; border: 1px solid color-mix(in srgb, var(--ui) 45%, var(--line)); border-radius: var(--radius); background: color-mix(in srgb, var(--ui) 12%, var(--panel)); color: var(--text); white-space: nowrap; }
+.statusbar .update-notice { flex: 0 1000000 auto; display: inline-grid; grid-template-columns: auto minmax(0, max-content) auto auto; align-items: center; column-gap: 6px; min-height: 20px; padding: 0 2px 0 6px; border: 1px solid color-mix(in srgb, var(--ui) 45%, var(--line)); border-radius: var(--radius); background: color-mix(in srgb, var(--ui) 12%, var(--panel)); color: var(--text); white-space: nowrap; }
 .statusbar .update-notice[hidden] { display: none; }
-.statusbar .update-notice .update-say { display: contents; }
-.statusbar .update-notice .update-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.statusbar .update-notice button.update-news { height: 16px; padding: 0; font-size: 11px; }
-@media (max-width: 1199px) { .statusbar .update-notice button.update-news { display: none; } }
+.statusbar .update-notice .update-say { display: flex; flex-wrap: wrap; column-gap: 6px; min-width: 0; height: 16px; line-height: 16px; overflow: hidden; overflow: clip; }
+.statusbar .update-notice .update-text { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
+.statusbar .update-notice button.update-news { flex: none; height: 16px; padding: 0; font-size: 11px; }
+.statusbar .update-notice:has(.update-news:focus-visible) { grid-template-columns: auto max-content auto auto; }
+.statusbar .update-notice .update-say:has(.update-news:focus-visible) { flex-wrap: nowrap; }
+.statusbar .update-notice .update-say:has(.update-news:focus-visible) .update-text { display: none; }
 .statusbar .update-notice .notice-mark { width: 12px; height: 12px; }
 .statusbar .update-notice button.update-reload { min-height: 16px; height: 16px; padding: 0 6px; font-size: 11px; }
 .statusbar .update-notice button.notice-close { width: 18px; height: 16px; --cross: 8px; }

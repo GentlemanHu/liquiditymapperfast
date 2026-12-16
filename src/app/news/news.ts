@@ -1,7 +1,7 @@
 /**
  * What's new: the list of what a visitor could notice change, newest day first (docs/reference.md "What's new"). This is its pure part, read
- * by the page, the build (scripts/news-files.mts) and the tests alike: what an entry is, the file a visitor's page fetches, and which entries
- * a browser or a build already knows.
+ * by the page, the build (scripts/news-files.mts, which checks the entries and writes the files) and the tests alike: what an entry is, how a
+ * fetched file is read, and which entries a browser or a build already knows.
  *
  * An entry is a JSON file of its own in `entries/`, named by its id, so that two changes published on one day never meet in one file. The
  * build puts them together into a file a language, `news/<code>.json`, which the page asks for only when the list is opened. It is fetched
