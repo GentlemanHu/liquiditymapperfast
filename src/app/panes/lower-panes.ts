@@ -63,7 +63,7 @@ import { BAR_CUT_H, BAR_CUT_PX, barScale, cutGap } from '../bar-scale.ts';
 import { OiLongHistory, oiLongChain, oiLongPeriod, oiLongSeamOf, type OiLongAnchor, type OiLongHeld } from './oi-long.ts';
 import { binanceOiArchive } from '../../shared/oi-archive.ts';
 import { drawnStart, groupChanges, groupCandles, groupParts, groupUsd, groupVenues, groupWho, takerSidedShare, type OiGrouped } from './oi-group.ts';
-import { stripTimeframe } from '../measures/volume-strip.ts';
+import { drawnTimeframe } from '../measures/volume-strip.ts';
 import { DRAG_MIN_PX, selects, type RangePane } from '../range/selection.ts';
 import type { RangeTool } from '../range/tool.ts';
 import type { FlowBook } from '../flow-book.ts';
@@ -1859,9 +1859,9 @@ export class OiPane extends TimePane {
     const chartOi = chartParts.length > 1 ? chainedOi(oiSumOf(chartParts, chartTf)) : this.#oiAt(state.oi, chartTf), highlight = state.highlight;
     // The view's start, for older bars than the recent ones (Hub.oiReach: read once, kept).
     if (chartOi.length && !replaying()) this.reach(v.t0);
-    // Zoomed out, the map's longer candles (`stripTimeframe`, as the Volume strip): the bars are those candles, their changes and NL/NS parts
+    // Zoomed out, the map's longer candles (`drawnTimeframe`, as the Volume strip): the bars are those candles, their changes and NL/NS parts
     // the chart candles' added up (oi-group.ts), and everything below (hover, table, Highlights, the Range summary) reads them.
-    const drawnTf = stripTimeframe(chartTf, v.t1 - v.t0, pw), grouped = drawnTf.ms > chartTf && chartOi.length && !replaying() ? this.#grouped(chartOi, chartParts, chartTf, drawnTf.ms, state.candles) : null;
+    const drawnTf = drawnTimeframe(chartTf, v.t1 - v.t0, pw), grouped = drawnTf.ms > chartTf && chartOi.length && !replaying() ? this.#grouped(chartOi, chartParts, chartTf, drawnTf.ms, state.candles) : null;
     const tf = grouped ? drawnTf.ms : chartTf, parts = grouped ? grouped.parts : chartParts, oi = grouped ? grouped.oi : chartOi;
     const readout = this.head.querySelector('.readout');
     const say = (html: string): void => setHtml(readout, html);
