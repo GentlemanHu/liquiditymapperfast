@@ -1398,7 +1398,7 @@ export class CvdPane {
     if (hit.kind === 'agg') {
       lines = aggregateHover(model, w, cursor);
       // It lights nothing itself, and says what does.
-      if (!hover.touch) { plain = lines; lines = [...lines, { text: t('Point at a row below to light its orders on the chart.'), color: 'muted', wrap: true, rule: true }]; }
+      if (!hover.touch && !isPhone()) { plain = lines; lines = [...lines, { text: t('Point at a row below to light its orders on the chart.'), color: 'muted', wrap: true, rule: true }]; }
     }
     else if (hit.kind === 'price') { const v = this.#priceAtTime(time); lines = [{ text: t('Price'), bold: true }, { text: clock(time, true), color: 'muted' }, { label: t('Price here'), text: Number.isFinite(v) ? fmtPrice(v) : '–', rule: true }]; }
     else if (this.#view() === 'sizes') {

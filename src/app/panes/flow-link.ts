@@ -66,8 +66,8 @@ interface BarList {
   /** The marks last made of it, and the drawing of the map they were made for. */
   made: { drawn: unknown; found: Found } | null;
 }
-/** `known`: how many of the bar's own the page has, in view or not. */
-interface Found { marks: readonly LinkedMark[]; of: number | null; away: boolean; known: number }
+/** `known`: how many of the bar's own the page has, in view or not; `least`: the smallest order among the marks. */
+interface Found { marks: readonly LinkedMark[]; of: number | null; away: boolean; known: number; least: number }
 
 /**
  * The marks of the Flow history bar pointed at or clicked, or of the flow column's row pointed at, which is read and placed elsewhere
@@ -128,7 +128,7 @@ export class FlowLink {
   /** The marks of the pick as the map stands now. Called as the pointer's layer is drawn, after the map where both are. */
   find(scene: LinkScene): void {
     const { pick } = scene, now = this.host.now(), hidden = pick ? scene.hidden(pick) : null, row = pick?.row && pick.kind === 'orders' ? scene.row(pick) : null, orders = pick?.kind === 'orders' && hidden === null && !row;
-    let read = pick && orders ? pick.held ? this.#read(pick, true) : this.#known(pick) : null, found: Found = pick ? this.#marksOf(scene, pick, read, row) : { marks: [], of: null, away: false, known: 0 }, waiting = false, wake = row?.wake ?? Infinity;
+    let read = pick && orders ? pick.held ? this.#read(pick, true) : this.#known(pick) : null, found: Found = pick ? this.#marksOf(scene, pick, read, row) : { marks: [], of: null, away: false, known: 0, least: Infinity }, waiting = false, wake = row?.wake ?? Infinity;
     // Pointed at, and the page may lack its orders, the smaller ones or all of them: a pointer that rests there asks the recording once.
     const more = pick !== null && orders && scene.floor(pick) > pick.min && read?.state !== 'ready', lacks = more && (!found.marks.length || (!read?.orders.length && found.known < FLOW_HOVER_MAX));
     if (pick && lacks && !pick.held && !(read && this.#current(read, pick)) && pick.to - pick.from <= REST_SPAN_MS) {
@@ -156,8 +156,8 @@ export class FlowLink {
     const retry = read?.state === 'failed' && (pick!.held || (lacks && pick!.to - pick!.from <= REST_SPAN_MS)) ? read.failedAt + RETRY_MS - now : 0;
     if (retry > 0) wake = Math.min(wake, retry);
     if (wake < Infinity) this.host.again(Math.max(1, Math.ceil(wake)));
-    // The candle reaches out of what the map was filled for: larger ones may lie out there, as they may out of view.
-    const beyond = pick !== null && orders && !read?.orders.length && scene.within(pick) < scene.floor(pick);
+    // The candle reaches out of what the map was filled for, and what was read of it ends above the smallest one lit: others as large may lie out there.
+    const beyond = pick !== null && orders && read?.state !== 'ready' && found.least < Math.min(scene.floor(pick), read?.floor ?? Infinity);
     const unread = more && !pick!.held && !read && !waiting && !found.marks.length;
     const lit: FlowLit = row ? { shown: found.marks.length, of: found.of, more: row.floor > pick!.min || (row.state === 'ready' && row.more), away: found.away, hidden, state: row.state, row: { floor: row.floor, shorter: row.more } }
       : { shown: found.marks.length, of: found.of, more, away: found.away || beyond, hidden, state: waiting ? 'reading' : unread ? 'part' : read?.state ?? 'ready' };
@@ -185,8 +185,8 @@ export class FlowLink {
   }
 
   #marksOf(scene: LinkScene, pick: FlowPick, read: Read | null, row: RowOrders | null): Found {
-    if (row) { const { marks, of } = scene.placed(pick, row.orders); return { marks, of, away: marks.length < of, known: row.orders.length }; }
-    if ((pick.kind !== 'orders' && pick.kind !== 'liquidations') || scene.hidden(pick) !== null) return { marks: [], of: null, away: false, known: 0 };
+    if (row) { const { marks, of } = scene.placed(pick, row.orders); return { marks, of, away: marks.length < of, known: row.orders.length, least: Infinity }; }
+    if ((pick.kind !== 'orders' && pick.kind !== 'liquidations') || scene.hidden(pick) !== null) return { marks: [], of: null, away: false, known: 0, least: Infinity };
     const drawn = scene.drawn(pick), list = this.#listOf(scene, pick, read);
     if (list.made?.drawn === drawn) return list.made.found;
     const key = (item: Print | Liquidation): string => isPrint(item) ? printKey(item) : liquidationKey(item);
@@ -200,7 +200,7 @@ export class FlowLink {
       const at = scene.place(pick, item, largest);
       if (!at) away = true; else marks.push(isPrint(item) ? { ...at, print: item } : { ...at, liq: item });
     }
-    const found = { marks, of: list.of, away, known: list.top.length };
+    const found = { marks, of: list.of, away, known: list.top.length, least: marks.reduce((least, m) => m.print ? Math.min(least, m.print.usd) : least, Infinity) };
     list.made = { drawn, found };
     return found;
   }

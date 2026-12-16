@@ -119,10 +119,15 @@ test('where the book\'s answer was cut above a bar\'s size, the few it has are s
   const many = map(); many.filled(160_000); many.hold(Array.from({ length: 90 }, (_, i) => print({ t: 10 * H + i, usd: 170_000 + i }))); many.find(bar); many.at.now += 400; many.find(bar); assert.deepEqual([many.link.marks.length, many.at.asks], [90, []]);
 });
 
-test('a candle that reaches out of what the map was filled for lights its bubbles there, never as the largest of it', () => {
+test('a candle that reaches out of what the map was filled for lights its bubbles there, never as the largest of it', async () => {
   const m = map(), day = { ...pick(4), from: 0, to: 24 * H }; m.edge(100_000); m.find(day);
   assert.deepEqual([m.link.marks.map(o => o.print!.usd), flowNote(day, m.said.at(-1)!)], [[200_000, 150_000, 300_000], '3 orders lit on the chart · click to keep']);
   m.edge(250_000); m.find(day); assert.deepEqual(m.link.marks.map(o => o.print!.usd), [300_000]);
+  // Clicked, and read from $260K up: those under it are still of the part on the map alone. Read further down than any of them, they are the largest.
+  for (const [least, said] of [[260_000, '4 orders lit on the chart'], [140_000, 'The largest 4 are lit on the chart.'], [160_000, '4 orders lit on the chart']] as const) {
+    const n = map(), held = { ...pick(4, true), from: 0, to: 24 * H }; n.edge(100_000); n.find(held); await n.answers([print({ t: 10 * H + 9, usd: least })], false); n.find(held);
+    assert.deepEqual([n.said.at(-1)!.state, flowNote(held, n.said.at(-1)!)], ['part', said], String(least));
+  }
 });
 
 test('a frame that moves only the pointer works nothing out, with a bar clicked too', async () => {
@@ -298,6 +303,7 @@ test('the panes are wired to what they are made of: Flow history to the trades, 
   // A row: its own stretch alone, whatever was read of it, by the recording's clock; and its box keeps what it says as the window moves on.
   assert.match(heat, /until: Math\.min\(until, pick\.to\), end: pick\.row!\.end,/); assert.match(heat, /\|\$\{pick\.to\}`, w: pw, h: ph,/); assert.match(heat, /revision: \(\) => `\$\{currentCoin\(\)\.coin\}\|\$\{this\.hub\.printsRevision\}`,\s+now: \(\) => performance\.now\(\), clock: \(\) => this\.hub\.sourceNow\(\),/);
   assert.match(read('src/app/panes/cvd-pane.ts'), /if \(!pick\?\.row \|\| pick\.row\.key !== this\.#pointed\?\.row\?\.key\) this\.#lit = null;/);
+  assert.match(read('src/app/panes/cvd-pane.ts'), /if \(!hover\.touch && !isPhone\(\)\) \{ plain = lines; lines = \[\.\.\.lines, \{ text: t\('Point at a row below/, 'a phone\'s column lights none, so its box does not say so');
   // Its stretch is shaded for as long as marks of the column are on the map, and where the map shows more than it: by more than the second between two drawings of the column.
   assert.match(read('src/app/panes/cvd-pane.ts'), /slack = Math\.max\(2_000, 0\.005 \* \(t1 - t0\)\);[^\n]*\n    return at && this\.rowLit && \(at\.start > t0 \+ slack \|\| at\.end < Math\.min\(t1, pageNow\(\)\) - slack\) \? /);
   // A bar's orders are drawn whatever the Trades button says: off, its smallest order, its side.
