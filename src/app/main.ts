@@ -446,7 +446,8 @@ async function main(): Promise<void> {
     env: () => ({ width: window.innerWidth, height: chart.clientHeight || Math.max(400, window.innerHeight - 200), held: scriptRows(store.state) ? ['script' as const] : [] }),
   });
   arrange.onClose = id => { if (id === 'script') script.switchOffPane(); else if (isDepthPane(id)) closeDepthPane(id); else layouts.hide(id, arrange.title(id)); }; arrange.onOpen = id => layouts.setPane(id, true);
-  // The positions' pane; its close switches the layer off, as the Chart deck's button does. It joins the layout after the first `layout()`
+  // The positions' pane; its close puts away the pane alone (Karl, 2026-12-16): the circles stay on the map, the Chart deck's button stays lit, and the
+  // button's settings bring the pane back (a page whose Plus has gone shows no circles: there the close switches the layer off). It joins the layout after the first `layout()`
   // (below), out of sight until then.
   if (positions) {
     const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions, groupFlows, liveFlows);
@@ -454,7 +455,12 @@ async function main(): Promise<void> {
     pane.onHold = () => { sizes.letGo(); };
     pane.flowHeld = () => sizes.held;
     const closeOthers = arrange.onClose;
-    arrange.onClose = id => { if (id === 'positions') positions.prefs.set({ on: false }); else closeOthers(id); };
+    arrange.onClose = id => { 
+      if (id !== 'positions') { closeOthers(id); return; }
+      if (positions.absent === 'locked') { positions.prefs.set({ on: false }); return; }
+      positions.prefs.set({ pane: false });
+      toast(t('The pane is closed, the positions stay on the chart. The settings beside the PnL positions button bring it back.'), { action: { label: t('Undo'), run: () => { positions.prefs.set({ pane: true }); } } });
+    };
     positions.source.listen(() => { heat.invalidate(); pane.invalidate(); positionsToggle?.offer(); });
     groupFlows?.subscribe(() => { pane.invalidate(); pane.syncGroups(); });
     liveFlows?.subscribe(() => { pane.invalidate(); });
@@ -584,7 +590,7 @@ async function main(): Promise<void> {
     range.useProvider({
       pane: 'positions',
       title: () => positions.prefs.value.view === 'flow' ? t('Market orders') : t('PnL positions'),
-      shown: () => positions.shown,
+      shown: () => positions.paneShown,
       barMs: () => positions.prefs.value.view === 'flow' ? pane.flowBarMs() : BLOCK_MS,
       lines: (sel, shown) => {
         if (positions.prefs.value.view !== 'flow') return card.paneLines(sel);
@@ -1022,8 +1028,8 @@ async function main(): Promise<void> {
     if (!isPhone() && !depthIds.includes('depth')) depth.root.hidden = true;
     for (const [n, pane] of depthCopies) pane.root.hidden = !s.show.depth || isPhone() || !depthIds.includes(depthCopyId(n));
     script.root.hidden = !scriptRows(s);
-    // The positions' pane stands while its layer is on, on a desktop (positions/switch.ts), once it has joined the layout.
-    if (positions && positionsPane && positionsJoined) positionsPane.root.hidden = !positions.shown;
+    // The positions' pane stands while its layer is on and it was not closed alone, on a desktop (positions/switch.ts), once it has joined the layout.
+    if (positions && positionsPane && positionsJoined) positionsPane.root.hidden = !positions.paneShown;
     // The two side panels vanish and return at once: nothing is rebuilt, a hidden column is simply not laid out (a closed one leaves an edge tab).
     // A phone's Tape tab shows the column's list with the column switched off too (its Flow tab goes with the switch): there it stays in the page.
     arrange.sides({ cvd: s.show.cvd || isPhone(), book: s.show.book });
@@ -1203,8 +1209,8 @@ async function main(): Promise<void> {
   // The positions' pane joins the layout now that every pane stands as its switch says, right under the map (or where a saved order put it).
   // Joining saves the layout: joined while every pane was still open, it fitted them all into the column and saved each at its least height.
   if (positions && positionsPane) {
-    positionsPane.root.hidden = !positions.shown;
-    arrange.addStrip({ id: 'positions', root: positionsPane.root, height: isCoarse() ? 100 : 90 /* a finger's taller header leaves the table room for its headings */, min: 76, head: positionsPane.header, closeLabel: t('Switch off PnL positions') }, arrange.asked('positions') ? null : 'heat');
+    positionsPane.root.hidden = !positions.paneShown;
+    arrange.addStrip({ id: 'positions', root: positionsPane.root, height: isCoarse() ? 100 : 90 /* a finger's taller header leaves the table room for its headings */, min: 76, head: positionsPane.header, closeLabel: t('Close this pane. The positions stay on the chart.') }, arrange.asked('positions') ? null : 'heat');
     positionsJoined = true;
     layout();
   }

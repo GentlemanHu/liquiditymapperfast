@@ -712,7 +712,7 @@ export const SECTIONS: readonly Section[] = [
     // The PnL positions (positions/), under the tiers only (`tiers`): a page without them shows, searches and counts none of this section.
     id: 'positions', title: 'PnL positions', tiers: true,
     blocks: [
-      { t: 'p', text: '**PnL positions** show the BTC positions of traders in profit or at a loss, where they were opened and what became of them. On a computer, the Chart deck\'s **PnL positions** button switches them on; a phone leaves the layer out.' },
+      { t: 'p', text: '**PnL positions** show the BTC positions of traders in profit or at a loss, where they were opened and what became of them. On a computer, the Chart deck\'s **PnL positions** button switches them on; a phone leaves the layer out. Their pane under the chart can be closed on its own: the positions stay.' },
       { t: 'p', text: 'Each dot is one position:' },
       { t: 'keys', rows: [
         ['Left to right', 'the recorded opening minute: when the position was first seen open'],

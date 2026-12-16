@@ -390,7 +390,9 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   with the switch, whose positions (+PnL, −PnL, Everyone; +PnL by default) and the smallest one drawn (`minUsd`, any size by default, also the
   pane header's Size: the dots, the entry prices and Range leave the smaller out, the 6-hour blocks cannot). Where the panes keep the desktop's arrangement under the
   compact bar (a touch-first wide screen), the same button stands in the Settings sheet's Chart tiles, after Liq levels. The setting is
-  `lmf.positions` (`{v, on, group}`), written only on a change and never in a backup. Where positions are followed until they close (below)
+  `lmf.positions` (`{v, on, group}`), written only on a change and never in a backup. The pane's ✕ closes the pane alone
+  (`pane`, kept; Karl, 2026-12-16): the circles and the button's lamp stay, a note offers Undo, and the button's panel has a switch, Pane under
+  the chart, that brings it back; a closed pane lets go of what it lit and asks for no market orders. Where Plus has gone, its ✕ switches the layer off. Where positions are followed until they close (below)
   the map draws a dot per position at the price it was first seen at, those closed since faint; on a day without such a file, one per position still open at its
   day's closing snapshot (today: at the latest snapshot) at its recorded opening minute and average entry price (adding to a position moves the average, so its dot can
   stand away from the candle it was opened in; the panel's question and the help explain it), longs in the buy colour and shorts
