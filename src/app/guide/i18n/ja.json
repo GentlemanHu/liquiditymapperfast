@@ -458,7 +458,7 @@
  "**Getting Plus.** Join on Patreon from the **Plus** button or the Plus page, then log in with Patreon there. Log in once in each browser you use. This site's Plus server receives your Patreon account id and checks it against its list of paying members.": "**Plus の入手方法。**ページの **Plus** ボタンか Plus ページから Patreon に参加し、そこで Patreon でログインします。使うブラウザーごとに一度ログインしてください。このサイトの Plus サーバーはあなたの Patreon アカウント ID を受け取り、有料メンバーの一覧と照らし合わせます。",
  "Payments are Patreon's. A refund is asked for in Patreon's **Billing History**, where the creator reviews it.": "支払いは Patreon が受け取ります。返金は Patreon の**請求履歴**から申請し、クリエイターが審査します。",
  "PnL positions": "PnL ポジション",
- "**PnL positions** show the BTC positions of traders in profit or at a loss, where they were opened and what became of them. On a computer, the Chart deck's **PnL positions** button switches them on; a phone leaves the layer out.": "**PnL ポジション**は、利益または損失が出ているトレーダーの BTC ポジションを、建てた位置と、その後どうなったかとともに示します。パソコンでは、チャートボックスの **PnL ポジション**ボタンでオンにします。スマートフォンにはこのレイヤーはありません。",
+ "**PnL positions** show the BTC positions of traders in profit or at a loss, where they were opened and what became of them. On a computer, the Chart deck's **PnL positions** button switches them on; a phone leaves the layer out. Their pane under the chart can be closed on its own: the positions stay.": "**PnL ポジション**は、利益または損失が出ているトレーダーの BTC ポジションを、建てた位置と、その後どうなったかとともに示します。パソコンでは、チャートボックスの **PnL ポジション**ボタンでオンにします。スマートフォンにはこのレイヤーはありません。チャート下のペインだけを閉じても、ポジションは残ります。",
  "Each dot is one position:": "各点は 1 つのポジション：",
  "Left to right": "左から右へ",
  "the recorded opening minute: when the position was first seen open": "記録された建てた時刻（分単位）：ポジションが初めて未決済として検出された時刻",

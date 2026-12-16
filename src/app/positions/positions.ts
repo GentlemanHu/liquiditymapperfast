@@ -163,8 +163,10 @@ export class Positions {
   }
 
   get switchState(): PositionsSwitch { return positionsSwitch({ tiers: this.env.tiers(), service: this.env.service(), phone: this.env.phone(), ent: this.env.ent(), on: this.prefs.value.on }); }
-  /** Whether the pane stands under the map (`positionsStand`): switched on, on BTC, wherever the button is offered (a locked one says why it draws nothing). */
+  /** Whether the layer stands (`positionsStand`): switched on, on BTC, wherever the button is offered (a locked one's pane says why it draws nothing). */
   get shown(): boolean { return positionsStand({ state: this.switchState, on: this.prefs.value.on, absent: this.absent }); }
+  /** Whether its pane stands under the map: the layer does, and the visitor has not closed the pane alone (the circles stay without it). */
+  get paneShown(): boolean { return this.shown && this.prefs.value.pane; }
   /** Whether a member could have them here or on BTC: what the coin picker says is BTC's alone. */
   get offered(): boolean { const state = this.switchState; return state === 'on' || state === 'off'; }
   /** Why nothing is drawn although shown, or null. */

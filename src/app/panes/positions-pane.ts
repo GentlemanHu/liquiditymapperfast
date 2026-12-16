@@ -350,18 +350,18 @@ export class PositionsPane extends TimePane {
     // What the trades or a check tell can change "not counted yet": drawn again with the map, only in New positions and only where the circles were worked
     // out again (most of the trades' files change nothing of them). Never from the map's own hook, which the pane's drawing itself calls.
     let circles = '';
-    const told = (): void => { if (!positions.shown || this.#inFlowView) return; const key = positions.circlesKey; if (key !== circles) { circles = key; this.invalidate(); } };
+    const told = (): void => { if (!positions.paneShown || this.#inFlowView) return; const key = positions.circlesKey; if (key !== circles) { circles = key; this.invalidate(); } };
     positions.lives?.listen(told); positions.live?.listen(told);
     // Today's files are read again every five minutes while the pane is drawn: drawn again each minute while shown, so a quiet page asks too.
-    window.setInterval(() => { if (this.positions.shown && document.visibilityState === 'visible') this.invalidate(); }, 60_000);
+    window.setInterval(() => { if (this.positions.paneShown && document.visibilityState === 'visible') this.invalidate(); }, 60_000);
     // Live flows tail: every 10 s while Market orders view is shown, visible, live and reaching the present; never while hidden or in another view.
     window.setInterval(() => {
-      if (!this.positions.shown || !this.#inFlowView || document.visibilityState !== 'visible' || replaying()) return;
+      if (!this.positions.paneShown || !this.#inFlowView || document.visibilityState !== 'visible' || replaying()) return;
       const v = this.view, now = Date.now();
       if (v.t0 <= now && v.t1 >= Math.floor(now / 60_000) * 60_000) this.invalidate();
     }, LIVE_FLOW_TAIL_MS);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && this.positions.shown && this.#inFlowView) this.invalidate();
+      if (document.visibilityState === 'visible' && this.positions.paneShown && this.#inFlowView) this.invalidate();
       else if (document.visibilityState !== 'visible') this.#pauseLiveFlows();
     });
   }
@@ -601,9 +601,9 @@ export class PositionsPane extends TimePane {
     this.#syncGroupsButton();
     const absent = pos.absent;
     // The view buttons stand only over a table New positions draws (`#paint` shows them, or hides them where it draws none).
-    if (isFlow || absent || !pos.shown) this.#detailShown(null);
+    if (isFlow || absent || !pos.paneShown) this.#detailShown(null);
     if (isFlow) {
-      if (absent === 'locked' || absent === 'other-coin' || !pos.shown) {
+      if (absent === 'locked' || absent === 'other-coin' || !pos.paneShown) {
         this.#moPin = null; this.#moShown = false; this.#moCell = null; this.#moLock = null; this.#solo = null;
         this.#pauseLiveFlows();
         this.#lanesShown(false);
@@ -617,7 +617,7 @@ export class PositionsPane extends TimePane {
     }
     this.#pauseLiveFlows();
     this.#lanesShown(false);
-    if (absent || !pos.shown) {
+    if (absent || !pos.paneShown) {
       this.#pinned = null; // nothing is drawn (a replay, another coin): no block stays held, or it took Esc and the arrow keys out of sight
       this.#legendOf(false);
       this.#message(absent === 'replay' ? t('PnL positions show the live market only.')

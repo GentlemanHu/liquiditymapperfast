@@ -458,7 +458,7 @@
  "**Getting Plus.** Join on Patreon from the **Plus** button or the Plus page, then log in with Patreon there. Log in once in each browser you use. This site's Plus server receives your Patreon account id and checks it against its list of paying members.": "**如何获得 Plus。**从 **Plus** 按钮或 Plus 页面加入 Patreon，然后在那里用 Patreon 登录。在你使用的每个浏览器中登录一次。本站的 Plus 服务器会收到你的 Patreon 账户 ID，并与付费会员名单核对。",
  "Payments are Patreon's. A refund is asked for in Patreon's **Billing History**, where the creator reviews it.": "付款由 Patreon 收取。退款请在 Patreon 的 **Billing History**（账单记录）中申请，由创作者审核。",
  "PnL positions": "PnL 仓位",
- "**PnL positions** show the BTC positions of traders in profit or at a loss, where they were opened and what became of them. On a computer, the Chart deck's **PnL positions** button switches them on; a phone leaves the layer out.": "**PnL 仓位**显示盈利或亏损的交易者的 BTC 仓位，标出它们在哪里开仓，以及之后怎么样了。在电脑上，用图表组里的 **PnL 仓位**按钮打开它们；手机上没有这个图层。",
+ "**PnL positions** show the BTC positions of traders in profit or at a loss, where they were opened and what became of them. On a computer, the Chart deck's **PnL positions** button switches them on; a phone leaves the layer out. Their pane under the chart can be closed on its own: the positions stay.": "**PnL 仓位**显示盈利或亏损的交易者的 BTC 仓位，标出它们在哪里开仓，以及之后怎么样了。在电脑上，用图表组里的 **PnL 仓位**按钮打开它们；手机上没有这个图层。图表下方的面板可以单独关闭：仓位仍会保留。",
  "Each dot is one position:": "每个点是一笔仓位：",
  "Left to right": "从左到右",
  "the recorded opening minute: when the position was first seen open": "记录的开仓分钟：这笔仓位首次被发现未平仓的时间",
