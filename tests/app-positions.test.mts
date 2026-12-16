@@ -24,6 +24,7 @@ import { DataLink, linkable, type LinkSource } from '../src/app/plus/link.ts';
 import { Positions, type PositionsEnv } from '../src/app/positions/positions.ts';
 import { createPositionsToggle } from '../src/app/positions/toggle.ts';
 import { blockCard, blockLines, blockTable, cutoffNote, nowWhere, utcDay, valueLead } from '../src/app/positions/inspector.ts';
+import { sizesLines } from '../src/app/positions/detail-table.ts';
 import { PALETTES } from '../src/app/theme.ts';
 import { inCoins, setUnits } from '../src/app/units.ts';
 import { tableInk } from '../src/app/panes/pane-table.ts';
@@ -73,7 +74,7 @@ test('the made-up files read as the service writes them: the index, every day, i
 });
 
 test('the index: today may be null, days that are not days are left out, anything else is no index', () => {
-  assert.deepEqual(parseIndex({ v: 1, coin: 'BTC', days: ['2026-11-30', 'nope', '2026-11-29', '2026-11-30', '2026-02-30'], today: null }), { days: ['2026-11-29', '2026-11-30'], today: null });
+  assert.deepEqual(parseIndex({ v: 1, coin: 'BTC', days: ['2026-11-30', 'nope', '2026-11-29', '2026-11-30', '2026-02-30'], today: null }), { days: ['2026-11-29', '2026-11-30'], lives: null, today: null });
   assert.equal(parseIndex({ v: 2, coin: 'BTC', days: [], today: null }), null, 'another format');
   assert.equal(parseIndex({ v: 1, coin: 'BTC', days: [], today: '12/02/2026' }), null, 'a today that is not a day');
   assert.equal(parseIndex({ v: 1, coin: 'BTC', today: null }), null);
@@ -148,7 +149,7 @@ test('the switch: hidden without the tiers (the page before the launch), the Plu
 
 test('without the tiers the page builds nothing of it: no button, no pane, no hook, no request, and the Chart deck as it was', () => {
   const main = fs.readFileSync('src/app/main.ts', 'utf8'), toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
-  assert.match(main, /const positions = plusTiers\(\) \? new Positions\(/);
+  assert.match(main, /const positionFiles = plusTiers\(\) \? new PositionsSource\([\s\S]*const positions = positionFiles && followed \? new Positions\(/);
   assert.match(main, /if \(positions && positionsToggle\) \{\n\s+toolbar\.placePositions\(positionsToggle\.root\);\n\s+toolbar\.positionsOffered = \(\) => positions\.offered;[^\n]*\n\s+heat\.positionsLayer = /, 'the button and the dots only under the tiers');
   assert.match(main, /if \(positions\) \{\n\s+const pane = positionsPane = new PositionsPane\(/, 'the pane only under the tiers');
   assert.match(toolbar, /\.\.\.\(liqLevelsUrl\(\) \? \[sp\.liqLevels\] : \[\]\), \.\.\.\(this\.#positions \? \[this\.#positions\] : \[\]\), sp\.absorption\]/);
@@ -1097,6 +1098,14 @@ test('the pane\'s table: a row a side, seen open, still open, held, and in dolla
     ], 'the no-group note goes before the snapshot note, and both before who leads by value');
     assert.ok(blockLines(bar).briefs.every(b => b.slice(0, 2).every(l => /^By (count|value): /.test(l.text))), 'never the two leads without their measures');
     assert.deepEqual(blockLines(null), { lines: [], briefs: [] });
+    const fresh = { ...bar, provisional: true, newer: { long: 12, short: 1_022, floor: 25_000 } };
+    assert.equal(said(blockLines(fresh).lines[3]!), 'Not counted yet, from $25K up: ▲ 12 · ▼ 1,022.');
+    assert.equal(blockLines(fresh).briefs.length, blockLines(bar).briefs.length + 1, 'it goes before the snapshot\'s line does');
+    const sized = sizesLines(fresh).map(said);
+    assert.equal(sized.length, 2, 'in Sizes a line of its own');
+    assert.ok(sized[0]!.endsWith('. Positions closed by then have no size and are in no row.'), 'after the snapshot it says "by then" of');
+    assert.equal(sized[1], 'Not counted yet, from $25K up: \u25b2 12 \u00b7 \u25bc 1,022.');
+    assert.equal(sizesLines(bar).length, 1);
     assert.deepEqual(blockCard(bar).slice(1, 3).map(said), ['By count: Longs 2.20× the shorts', 'By value: Longs 2.22× the shorts']);
     assert.deepEqual(blockCard(bar).slice(3, 5).map(l => [l.label, l.text, l.color]), [['▲ Longs', '242 of 1,173 still open', 'below'], ['▼ Shorts', '110 of 1,253 still open', 'above']]);
     setUnits('usd');
@@ -1270,7 +1279,7 @@ test('the help topic and the guide section: the pane and the panel have a "?", a
   // The panel's question opens the help at the section that answers it, which has the picture.
   const toggle = fs.readFileSync('src/app/positions/toggle.ts', 'utf8'), why = HELP.positions.sections?.find(s => s.id === 'why');
   assert.ok(why?.figure && toggle.includes(`t('${why.title}')`) && toggle.includes('openHelpAt(why, \'positions\', \'why\')'));
-  assert.equal(HELP.positions.rows?.length, 4, 'what a dot\'s place, size and colour mean');
+  assert.equal(HELP.positions.rows?.length, 5, 'what a dot\'s place, size, colour and faintness mean');
   for (const f of ['src/app/panes/positions-pane.ts', 'src/app/positions/toggle.ts']) assert.match(fs.readFileSync(f, 'utf8'), /helpButton\('positions'\)/, f);
   const on = sectionsShown(true), off = sectionsShown(false);
   assert.ok(on.some(s => s.id === 'positions') && !off.some(s => s.id === 'positions'));

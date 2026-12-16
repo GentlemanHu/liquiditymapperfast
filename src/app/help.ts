@@ -3,7 +3,7 @@ import { lazy } from './lazy.ts';
 import { note, openedPanel, togglePanel } from './ui.ts';
 import { t } from './i18n.ts';
 import { FREE_DAYS } from './plus/config.ts';
-import { averageFigure } from './positions/average-figure.ts';
+import { lifeFigure } from './positions/life-figure.ts';
 
 /**
  * What each part of the page is, in two sizes: a one-sentence tooltip (`tip`) and a short explanation (`body`) behind a "?" button,
@@ -223,13 +223,16 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
     title: t('+PnL positions'), guide: 'positions',
     tip: t('Each dot is a BTC position on Hyperliquid.'),
     body: [],
-    rows: [[t('Left to right'), t('when the position was first seen open')], [t('Up and down'), t('its average entry price')],
-      [t('Size'), t('its value')], [t('Colour'), t('longs in the buy colour, shorts in the sell colour')]],
+    rows: [[t('Left to right'), t('when the position was first seen open')], [t('Up and down'), t('the price it was opened at')],
+      [t('Size'), t('its value')], [t('Colour'), t('longs in the buy colour, shorts in the sell colour')], [t('Faint'), t('closed since')]],
     sections: [
-      { id: 'why', title: t('Why are some dots away from the price?'), figure: averageFigure,
-        text: [t('When a trader adds to a position, its average entry price moves. The dot moves up or down with it, but stays at the time the position was opened.'),
-          t('So in a fall, some dots hang below the candles: longs that bought more lower, and shorts that sold more lower. In a rise, they float above.')] },
-      { id: 'which', title: t('Which positions are shown?'), text: [t('Those still open at the end of each UTC day (today: at the latest snapshot). They show past entries, not where price will go.')] },
+      { id: 'why', title: t('What became of a position?'), figure: lifeFigure,
+        text: [t('Point at a circle, and a line follows its position along the entry price. Where the trader added, the line steps to the new average entry.'),
+          t('It ends in a cross where the position closed, or in an open ring at the price now while it is still open. How far up or down the last stretch goes is what the price has moved for it or against it.')] },
+      { id: 'live', title: t('Trades that just happened'), text: [t('The bubble of a large market order on Hyperliquid says who traded within seconds: opened, added to, reduced or closed a position, and which group the trader is in. A ring around the bubble marks a position opened there and still open. Until the next check finds that position, the box says what the trade did; from then on it is the position\'s own.'),
+        t('Where several traders share one transaction, the bubble says how many, and not what each of them did.')] },
+      { id: 'which', title: t('Which positions are shown?'), text: [t('All that were seen open at one of the checks, about twice an hour: bright while still open, faint once closed. One opened and closed between two checks is seen only if it came from a large market order. They show past entries, not where price will go.'),
+        t('Days whose history was not recorded show only the positions still open when the day ended, each at its average entry price.')] },
       { id: 'whose', title: t('Whose positions?'), text: [t('The list in the pane\'s header chooses them: +PnL, −PnL, Everyone, or one of the eight groups by all-time profit. The bars, the table and the dots on the chart all follow it.'), t('A position keeps the group its trader was in when it was first seen. Days from before the eight groups were recorded are hatched while one of them is chosen.')] },
       { id: 'size', title: t('Too many dots?'), text: [t('Set Size in the pane\'s header to show only the larger positions.')] },
       { id: 'pane', title: t('The pane under the chart'), text: [t('It counts positions per 6 hours, longs up and shorts down. Hover a block in the pane to light its dots on the chart.'), t('In the pane, an outline counts the positions first seen open in the block, and its fill those still open when the day ended (today: at the latest snapshot).'), t('In each block the side with more positions still open is drawn stronger and the other paler, the more so the more it leads.'), t('Under its table, the first line names the side with more positions still open and the second the side whose positions are worth more: a few large positions can outweigh many small ones.'), t('Its table gives each side\'s numbers. Point at Longs or Shorts in it to light that side alone.'), t('Over its table, Table, Sizes and Usual choose what it says of the block: its figures; its positions still open by size, each side\'s count and how their value splits; or its count against the same 6-hour block of the 28 days before, the middle half shaded, the median a tick and this block a dot.'), t('Groups compares each trader group\'s net buying or selling in the last 24 hours against its own usual day.')] },
@@ -255,7 +258,7 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
       { id: 'card', title: t('Point at a bar'), text: [t('The card gives each lane\'s net in the bar and, for the lane under the pointer, what was bought and sold and how much opened or closed positions (an estimate). The table lists every group of the split; point at a row to frame its lane. Select a stretch to add up the whole bars in it.'),
         t("Click a group's row to lock it: its own bars stand out on its lane and the lines under the table follow it. Click a bar to pin it; the arrow keys step it, and Esc lets go of the bar, then the group. On the chart the bar's time stays shaded and the positions first seen around it stay lit."),
         t('With Table on, the table says the bar and no card opens.')] },
-      { id: 'chart', title: t('On the chart'), text: [t('Point at a group (its lane, its name or its line in the table), and its position circles light up on the chart while everything else fades. They are its positions still open, at their entry price; the bars are what it bought and sold, closing included.'),
+      { id: 'chart', title: t('On the chart'), text: [t('Point at a group (its lane, its name or its line in the table), and its position circles light up on the chart while everything else fades. They are the positions it opened, at their entry price, faint where closed since; the bars are what it bought and sold, closing included.'),
         t('Click one bar, and only the positions first seen around that bar stay bright. New positions are looked for about twice an hour, so they can stand a little to the right of the bar.'),
         t('By account size no circles light up: a strip along the foot of the chart shows the group\'s net market orders instead. Unlabelled traders were in no group, so they have no circles.')] },
       { id: 'unusual', title: t('Unusual bars and groups'), text: [

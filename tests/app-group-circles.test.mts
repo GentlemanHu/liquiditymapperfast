@@ -120,7 +120,7 @@ test('only a bar clicked lights its own circles alone; pointing, at a bar too, l
 
 test('a bar\'s circles: drawn over the group\'s, dimmed, on the pointer\'s layer, under the legend, and first to answer the pointer', () => {
   const layer = source('src/app/positions/layer.ts'), positions = source('src/app/positions/positions.ts'), map = source('src/app/panes/heat-pane.ts');
-  assert.match(layer, /this\.lit = o\.quiet === true && pic\.n > 0;/, 'the bubbles step back for as long as a bar is clicked, whatever it lights');
+  assert.match(layer, /this\.lit = anyLit \|\| \(o\.quiet === true && drawn\.some\(d => d\.pic\.n > 0\)\);/, 'the bubbles step back for as long as a bar is clicked, whatever it lights');
   assert.match(positions, /group: lane \? halfOf\(lane\) : this\.group,/, 'the dimmed ones are the group\'s, or the half of the traders one of the eight is part of');
   const at = ['    this.#paintLink(ctx, state, pw, ph);\n', 'this.positionsBar?.(ctx, pw, ph);', '    this.#paintLegend(ctx, state);\n'].map(call => map.indexOf(call));
   assert.ok(at[0]! > 0 && at[0]! < at[1]! && at[1]! < at[2]!, `${at}`);
@@ -162,10 +162,10 @@ test('the legend over a lane\'s circles: whose they are, and that they are not t
 
 test('the circles at rest go while a lane lights another group\'s, and only circles drawn make the marks over them step back', () => {
   const layer = source('src/app/positions/layer.ts');
-  assert.match(layer, /ctx\.globalAlpha = o\.quiet \? DIMMED : !active \|\| !lit\?\.at \? 1 : active\.group === undefined \|\| active\.over \? DIMMED : 0;/);
-  assert.match(layer, /\|\$\{active\.group \?\? ''\}`;/, 'another lane\'s circles are another picture');
+  assert.match(layer, /ctx\.globalAlpha = o\.quiet \? DIMMED : !active \|\| !anyLit \? 1 : active\.group === undefined \|\| active\.over \? DIMMED : 0;/);
+  assert.match(layer, /\|\$\{active\.group \?\? ''\}\|\$\{active\.live \? `\$\{active\.live\.from\}-\$\{active\.live\.to\}` : ''\}`;/, 'another lane\'s circles are another picture');
   assert.match(layer, /group: active\.group \?\? o\.group, palette: o\.palette, lit: true/);
-  assert.match(layer, /if \(lit\?\.at\) \{ this\.lit = true;/);
+  assert.match(layer, /anyLit = drawn\.some\(d => d\.lit\);/);
   assert.match(source('src/app/positions/positions.ts'), /get circlesLit\(\): boolean \{ return this\.drawn && this\.layer\.lit; \}/);
 });
 
@@ -270,7 +270,7 @@ test('what is let go of with what: a clicked bar with its lane, a lane alone wit
 });
 
 test('a block or a size whose circles stand only past the plot\'s edges lights nothing, so nothing is dimmed for it', () => {
-  const at = (x: number, y: number, r = 10): Parameters<typeof anySeen>[0] => ({ n: 1, x: Float32Array.of(x), y: Float32Array.of(y), r: Float32Array.of(r), side: Int8Array.of(1), count: Uint32Array.of(1) });
+  const at = (x: number, y: number, r = 10): Parameters<typeof anySeen>[0] => ({ n: 1, x: Float32Array.of(x), y: Float32Array.of(y), r: Float32Array.of(r), side: Int8Array.of(1), count: Uint32Array.of(1), gone: new Uint8Array(1) });
   assert.equal(anySeen(at(50, 50), 0, 0, 100, 100), true);
   assert.equal(anySeen(at(50, -40), 0, 0, 100, 100), false, 'in the picture\'s margin above the plot');
   assert.equal(anySeen(at(50, -5), 0, 0, 100, 100), true, 'reaching into it');

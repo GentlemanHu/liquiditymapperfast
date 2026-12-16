@@ -5,7 +5,7 @@
  */
 import { t, tc } from '../i18n.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
-import { BANDS, BLOCK_MS, DOT_GROUP, type Anchor, type Cell, type PositionsDay, type PositionsDots, type SideCells } from './format.ts';
+import { BANDS, BLOCK_MS, DOT_GROUP, lowerTime, placeOf, type Anchor, type Cell, type PositionsDay, type PositionsDots, type SideCells } from './format.ts';
 
 /** One of the eight groups by all-time profit, named as Market orders' lanes are (`pnl:0` made the most, `pnl:7` lost the most). */
 export type BandGroup = `pnl:${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7}`;
@@ -37,6 +37,8 @@ export interface BlockBar {
   /** One of the eight groups in a day whose file does not tell them apart: its counts are not known (the zeros here are never drawn or said). */
   unread?: true;
   anchor: Anchor;
+  /** Today's: the positions no count has in it yet, read from the trades of `floor` dollars and up (positions.ts `withNewer`). */
+  newer?: { long: number; short: number; floor: number };
 }
 
 /**
@@ -143,26 +145,23 @@ export const dotShown = (d: Pick<PositionsDots, 'group' | 'band'>, i: number, gr
 
 /** The sizes offered for the smallest position shown. */
 export const MIN_SIZES: readonly number[] = [10_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 5_000_000];
-/** The dots of `d` worth at least `minUsd` each (at their day's snapshot), in the same order; `d` itself where that is all of them. */
-export function dotsFrom(d: PositionsDots, minUsd: number): PositionsDots {
-  if (!(minUsd > 0)) return d;
+/** The dots of `d` worth at least `minUsd` each (at their day's snapshot) and not in `without`, in the same order; `d` itself where that is all of them. */
+export function dotsFrom(d: PositionsDots, minUsd: number, without: { has(i: number): boolean } | null = null): PositionsDots {
+  if (!(minUsd > 0) && !without) return d;
+  const stays = (i: number): boolean => (!(minUsd > 0) || d.usd[i]! >= minUsd) && !without?.has(i);
   let n = 0;
-  for (let i = 0; i < d.n; i++) if (d.usd[i]! >= minUsd) n++;
+  for (let i = 0; i < d.n; i++) if (stays(i)) n++;
   if (n === d.n) return d;
-  const t = new Float64Array(n), price = new Float64Array(n), usd = new Float64Array(n), side = new Int8Array(n), group = new Uint8Array(n), band = new Int8Array(n);
-  for (let i = 0, k = 0; i < d.n; i++) {
-    if (d.usd[i]! < minUsd) continue;
-    t[k] = d.t[i]!; price[k] = d.price[i]!; usd[k] = d.usd[i]!; side[k] = d.side[i]!; band[k] = d.band[i]!; group[k++] = d.group[i]!;
-  }
-  return { ...d, n, t, price, usd, side, group, band };
+  const at = new Uint32Array(n);
+  for (let i = 0, k = 0; i < d.n; i++) if (stays(i)) at[k++] = i;
+  const pick = <A extends Float64Array | Float32Array | Int8Array | Uint8Array>(from: A): A => { const out = new (from.constructor as new (n: number) => A)(n); for (let k = 0; k < n; k++) out[k] = from[at[k]!]!; return out; };
+  const { place, gone, dayUsd, life, lifeId, newer } = d;
+  return { ...d, n, t: pick(d.t), price: pick(d.price), usd: pick(d.usd), side: pick(d.side), group: pick(d.group), band: pick(d.band),
+    ...(place ? { place: pick(place) } : {}), ...(gone ? { gone: pick(gone) } : {}), ...(dayUsd ? { dayUsd: pick(dayUsd) } : {}), ...(lifeId ? { lifeId: pick(lifeId) } : {}), ...(newer ? { newer: pick(newer) } : {}), ...(life ? { life: (k: number) => life(at[k]!) } : {}) };
 }
 
 /** The first index of `arr` (its first `n` values, ascending) at or after `value`. */
-export function lowerBound(arr: Float64Array, n: number, value: number): number {
-  let lo = 0, hi = n;
-  while (lo < hi) { const mid = (lo + hi) >>> 1; if (arr[mid]! < value) lo = mid + 1; else hi = mid; }
-  return lo;
-}
+export const lowerBound = lowerTime;
 
 /** The plot a set of dots is placed on: its time and price span and its size in CSS pixels. */
 export interface PlotMap { t0: number; t1: number; p0: number; p1: number; pw: number; ph: number }
@@ -182,10 +181,10 @@ export const SIZE_KEY: readonly number[] = [2_000, 200_000, 1_000_000];
 
 /**
  * Dots as drawn, the largest first (the graphics card lays each dot over those before it, as the mock's canvas does, so the small stay on top):
- * each one position or, merged for speed alone, the positions of one side and one size step that fall on one pixel (`count` of them, which
+ * each one position or, merged for speed alone, the positions of one side and one size step that fall on one pixel, open or closed (`count` of them, which
  * deepens the dot as that many would). A size is one position's value, so merging never adds values up into a larger dot.
  */
-export interface Placed { n: number; x: Float32Array; y: Float32Array; r: Float32Array; side: Int8Array; count: Uint32Array }
+export interface Placed { n: number; x: Float32Array; y: Float32Array; r: Float32Array; side: Int8Array; count: Uint32Array; /** 1: closed since, drawn fainter and behind the rest. */ gone: Uint8Array }
 /** Above this many dots in view (a week of +PnL ones and more), those that coincide are merged: one pixel, one side, one step of size. */
 export const MERGE_ABOVE = 10_000;
 /** The size steps: a pixel of radius each, from the floor (0) to the full size (`R_SPAN`). */
@@ -196,35 +195,40 @@ const stepOf = (r: number): number => Math.min(R_SPAN, Math.max(0, Math.floor(r 
  * search in each set's time order, so a long history costs only what is in view) and, within `from` to `to` when given (a block), whose price
  * lies inside the plot widened the same way, of one `side` alone when given and `only` those asked for (a day's dots and a dot's place in them); each at its place and size (`dotRadius`). Past `mergeAbove` of them, those of one side and size
  * step on one pixel are merged (at their mean place, the step's largest size, and their count), found with a table of the dots' keys.
+ * `live`: the span of the sets read from the trades themselves, in place of `from` and `to`. The positions closed since come first, behind the others.
  */
-export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: PositionsGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number }): Placed {
+export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: PositionsGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number; live?: { from: number; to: number } }): Placed {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return placed(0);
   const margin = Math.max(0, o.margin);
-  const tFrom = Math.max(m.t0 - margin / m.pw * spanT, o.from ?? -Infinity), tTo = Math.min(m.t1 + margin / m.pw * spanT, o.to ?? Infinity);
+  const tFrom = m.t0 - margin / m.pw * spanT, tTo = m.t1 + margin / m.pw * spanT;
   let room = 0;
-  const spans = sets.map(d => { const lo = lowerBound(d.t, d.n, tFrom), hi = Math.max(lo, lowerBound(d.t, d.n, tTo)); room += hi - lo; return [lo, hi] as const; });
-  const out = placed(room), { x, y, r, side, count } = out;
+  const spans = sets.map(d => {
+    const own = d.live && o.live ? o.live : o, lo = lowerBound(d.t, d.n, Math.max(tFrom, own.from ?? -Infinity)), hi = Math.max(lo, lowerBound(d.t, d.n, Math.min(tTo, own.to ?? Infinity)));
+    room += hi - lo;
+    return [lo, hi] as const;
+  });
+  const out = placed(room), { x, y, r, side, count, gone } = out;
   let n = 0;
   sets.forEach((d, s) => {
     for (let i = spans[s]![0], end = spans[s]![1]; i < end; i++) {
       if (!dotShown(d, i, o.group) || (o.side !== undefined && d.side[i]! > 0 !== o.side > 0) || (o.only && !o.only(d, i))) continue;
-      const py = (1 - (d.price[i]! - m.p0) / spanP) * m.ph;
+      const py = (1 - (placeOf(d, i) - m.p0) / spanP) * m.ph;
       if (!(py >= -margin && py <= m.ph + margin)) continue;
-      x[n] = (d.t[i]! - m.t0) / spanT * m.pw; y[n] = py; r[n] = dotRadius(d.usd[i]!); side[n] = d.side[i]! > 0 ? 1 : -1; count[n] = 1;
+      x[n] = (d.t[i]! - m.t0) / spanT * m.pw; y[n] = py; r[n] = dotRadius(d.usd[i]!); side[n] = d.side[i]! > 0 ? 1 : -1; count[n] = 1; gone[n] = d.gone?.[i] ?? 0;
       n++;
     }
   });
   if (n > (o.mergeAbove ?? MERGE_ABOVE)) {
-    // Each dot's key (its pixel, side and size step) in a table twice its size, open addressing; a dot whose key is held joins that dot, the
+    // Each dot's key (its pixel, side, size step and whether it closed) in a table twice its size, open addressing; a dot whose key is held joins that dot, the
     // others move down into place. Its sums of places are divided at the end.
     const cols = Math.ceil(m.pw + 2 * margin) + 2, bits = Math.ceil(Math.log2(2 * n + 2)), keys = new Int32Array(1 << bits).fill(-1), at = new Int32Array(1 << bits);
     let kept = 0;
     for (let i = 0; i < n; i++) {
-      const key = ((Math.floor(y[i]! + margin) * cols + Math.floor(x[i]! + margin)) * 2 + (side[i]! > 0 ? 0 : 1)) * (R_SPAN + 1) + stepOf(r[i]!);
+      const key = ((Math.floor(y[i]! + margin) * cols + Math.floor(x[i]! + margin)) * 4 + (side[i]! > 0 ? 0 : 1) + 2 * gone[i]!) * (R_SPAN + 1) + stepOf(r[i]!);
       let h = Math.imul(key, 0x9e3779b1) >>> (32 - bits);
       while (keys[h] !== -1 && keys[h] !== key) h = (h + 1) & ((1 << bits) - 1);
-      if (keys[h] === -1) { keys[h] = key; at[h] = kept; x[kept] = x[i]!; y[kept] = y[i]!; r[kept] = r[i]!; side[kept] = side[i]!; count[kept] = 1; kept++; continue; }
+      if (keys[h] === -1) { keys[h] = key; at[h] = kept; x[kept] = x[i]!; y[kept] = y[i]!; r[kept] = r[i]!; side[kept] = side[i]!; gone[kept] = gone[i]!; count[kept] = 1; kept++; continue; }
       const j = at[h]!;
       x[j] += x[i]!; y[j] += y[i]!; count[j]++;
       if (r[i]! > r[j]!) r[j] = r[i]!;
@@ -232,14 +236,15 @@ export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margi
     for (let j = 0; j < kept; j++) if (count[j]! > 1) { x[j] /= count[j]!; y[j] /= count[j]!; }
     n = kept;
   }
-  // The largest first: the size steps counted, then each dot put in its step's place (a counting sort; within a step, time order is kept).
-  const inStep = new Uint32Array(R_SPAN + 2);
-  for (let i = 0; i < n; i++) inStep[stepOf(r[i]!) + 1]!++;
-  for (let k = R_SPAN, next = 0; k >= 0; k--) { const c = inStep[k + 1]!; inStep[k + 1] = next; next += c; }
+  // Those closed since first, then the rest, each the largest first: the steps counted, then each dot put in its step's place (a counting sort;
+  // within a step, time order is kept).
+  const rankOf = (i: number): number => (gone[i] ? 0 : R_SPAN + 1) + R_SPAN - stepOf(r[i]!), at = new Uint32Array(2 * (R_SPAN + 1) + 1);
+  for (let i = 0; i < n; i++) at[rankOf(i) + 1]!++;
+  for (let k = 1; k < at.length; k++) at[k]! += at[k - 1]!;
   const sorted = placed(n);
   for (let i = 0; i < n; i++) {
-    const j = inStep[stepOf(r[i]!) + 1]!++;
-    sorted.x[j] = x[i]!; sorted.y[j] = y[i]!; sorted.r[j] = r[i]!; sorted.side[j] = side[i]!; sorted.count[j] = count[i]!;
+    const j = at[rankOf(i)]!++;
+    sorted.x[j] = x[i]!; sorted.y[j] = y[i]!; sorted.r[j] = r[i]!; sorted.side[j] = side[i]!; sorted.count[j] = count[i]!; sorted.gone[j] = gone[i]!;
   }
   return sorted;
 }
@@ -249,13 +254,13 @@ export function placePicked(items: readonly { dots: PositionsDots; i: number }[]
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return placed(0);
   const out = { ...placed(items.length), n: 0 };
   for (const { dots: d, i } of items) {
-    const x = (d.t[i]! - m.t0) / spanT * m.pw, y = (1 - (d.price[i]! - m.p0) / spanP) * m.ph, n = out.n;
+    const x = (d.t[i]! - m.t0) / spanT * m.pw, y = (1 - (placeOf(d, i) - m.p0) / spanP) * m.ph, n = out.n;
     if (!(x >= -margin && x <= m.pw + margin && y >= -margin && y <= m.ph + margin)) continue;
     out.x[n] = x; out.y[n] = y; out.r[n] = dotRadius(d.usd[i]!); out.side[n] = d.side[i]! > 0 ? 1 : -1; out.count[n] = 1; out.n++;
   }
   return out;
 }
-const placed = (n: number): Placed => ({ n, x: new Float32Array(n), y: new Float32Array(n), r: new Float32Array(n), side: new Int8Array(n), count: new Uint32Array(n) });
+const placed = (n: number): Placed => ({ n, x: new Float32Array(n), y: new Float32Array(n), r: new Float32Array(n), side: new Int8Array(n), count: new Uint32Array(n), gone: new Uint8Array(n) });
 
 /** The dots of one block as a histogram of entry prices: `bins` rows from `lo` to `hi`, the longs' and the shorts' counts in each. */
 export interface Histogram { lo: number; hi: number; longs: number[]; shorts: number[]; max: number; n: number }

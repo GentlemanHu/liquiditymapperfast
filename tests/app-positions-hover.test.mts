@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOT_GROUP, type PositionsDots } from '../src/app/positions/format.ts';
-import { DotRun, RUN_MS, RUN_WAIT_MS, dotAt, dotLines, profitAt, runAt } from '../src/app/positions/hover.ts';
+import { dotAt, dotKey, dotLines, DotRun, profitAt } from '../src/app/positions/hover.ts';
+import { RUN_MS, RUN_WAIT_MS, runAt } from '../src/app/positions/life-path.ts';
 import { dotRadius } from '../src/app/positions/model.ts';
 import { setUnits } from '../src/app/units.ts';
 
@@ -33,6 +34,15 @@ test('the small dot over a large one answers, the large one where the pointer is
   assert.equal(dotAt([ringed], plot, 'profitable', 260, 250)?.i, 0);
   assert.equal(dotAt([ringed], plot, 'profitable', 257, 250)?.i, 1);
   assert.equal(dotAt([set], plot, 'profitable', 240 + dotRadius(5_000_000) + 3, 250), null);
+});
+
+test('one still open answers before one closed since, but for a large one\'s middle', () => {
+  // A large one closed since, a small one still open over its edge, another small one closed since beside its middle.
+  const set: PositionsDots = { ...dots([{ t: DAY + 6 * H, price: 47_500, usd: 5_000_000, side: 1 }, { t: DAY + 6.2 * H, price: 47_500, usd: 50_000, side: -1 }, { t: DAY + 6.4 * H, price: 47_500, usd: 5_000_000, side: -1 }]), gone: Uint8Array.of(1, 1, 0) };
+  assert.equal(dotAt([set], plot, 'profitable', 240, 250)?.i, 0, 'its middle');
+  assert.equal(dotAt([set], plot, 'profitable', 256, 250)?.i, 2, 'the open one\'s middle first of all');
+  assert.equal(dotAt([set], plot, 'profitable', 248, 252)?.i, 2, 'the one still open, large as it is, before the small one closed since');
+  assert.equal(dotAt([{ ...set, gone: Uint8Array.of(1, 0, 1) }], plot, 'profitable', 248, 252)?.i, 1);
 });
 
 test('of two dots of one size the nearer answers, and only the traders drawn', () => {
@@ -82,8 +92,8 @@ test('the line waits, runs once and ends; with reduced motion it is there at onc
   assert.ok(runAt(RUN_WAIT_MS + RUN_MS / 2, false) > 0.5);
   assert.equal(runAt(0, true), 1);
   const set = dots([{ t: DAY + 6 * H, price: 47_500, usd: 2_000, side: 1 }]), hit = dotAt([set], plot, 'profitable', 240, 250)!, run = new DotRun();
-  assert.equal(run.on(hit, 1_000), 0);
-  assert.equal(run.on({ ...hit, longs: 3 }, 1_200), 200, 'the same dot goes on');
+  assert.equal(run.on(dotKey(hit), 1_000), 0);
+  assert.equal(run.on(dotKey({ ...hit, longs: 3 }), 1_200), 200, 'the same dot goes on');
   run.off();
-  assert.equal(run.on(hit, 1_300), 0, 'come back to, it starts again');
+  assert.equal(run.on(dotKey(hit), 1_300), 0, 'come back to, it starts again');
 });

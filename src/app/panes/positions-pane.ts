@@ -352,6 +352,11 @@ export class PositionsPane extends TimePane {
       const bars = this.#bars.filter(b => !b.unread), next = bars[bars.findIndex(b => b.start === this.#pinned) + (e.key === 'ArrowLeft' ? -1 : 1)];
       if (next && blockIn(next, this.view, pageNow())) { this.#pin(next.start); e.preventDefault(); }
     });
+    // What the trades or a check tell can change "not counted yet": drawn again with the map, only in New positions and only where the circles were worked
+    // out again (most of the trades' files change nothing of them). Never from the map's own hook, which the pane's drawing itself calls.
+    let circles = '';
+    const told = (): void => { if (!positions.shown || this.#inFlowView) return; const key = positions.circlesKey; if (key !== circles) { circles = key; this.invalidate(); } };
+    positions.lives?.listen(told); positions.live?.listen(told);
     // Today's files are read again every five minutes while the pane is drawn: drawn again each minute while shown, so a quiet page asks too.
     window.setInterval(() => { if (this.positions.shown && document.visibilityState === 'visible') this.invalidate(); }, 60_000);
     // Live flows tail: every 10 s while Market orders view is shown, visible, live and reaching the present; never while hidden or in another view.
@@ -556,10 +561,14 @@ export class PositionsPane extends TimePane {
     const key = `${trouble === false ? '\u0000' : trouble ?? ''}|${today ?? ''}|${every ?? ''}|${t('longs')}`;
     if (this.#legend.dataset.key === key) return;
     this.#legend.dataset.key = key;
-    // The mock's key: the sides by their marks and colours, then an outline's swatch and a fill's, each with what it counts.
+    // The key: the sides by their marks and colours, then an outline's swatch and a fill's, and today's where the plot had no room to say it. What each
+    // counts is its tip, and the whole key's (Karl, 2026-12-15: the header ran long); the title's tip, the "?" and the guide say it too.
+    const outline = t('outline: seen open in the block'), fill = t('fill: still open when the day ended'), dated = today && trouble !== false ? today : null;
+    const swatch = (kind: string, words: string): HTMLElement => el('i', { class: `pos-sw ${kind}`, tip: words, role: 'img', ariaLabel: words });
     const legend = trouble === false ? [] : trouble ? [trouble] : [el('span', { class: 'c-buy', textContent: `▲ ${t('longs')}` }), ' ', el('span', { class: 'c-sell', textContent: `▼ ${t('shorts')}` }),
-      el('i', { class: 'pos-sw outline' }), t('outline: seen open in the block'), el('i', { class: 'pos-sw fill' }), t('fill: still open when the day ended'), ...(every ? [` · ${every}`] : [])];
-    this.#legend.replaceChildren(...legend, ...(today && trouble !== false ? [el('i', { class: 'pos-sw today' }), today] : []));
+      swatch('outline', outline), swatch('fill', fill), ...(every ? [` · ${every}`] : [])];
+    this.#legend.replaceChildren(...legend, ...(dated ? [swatch('today', dated)] : []));
+    setTip(this.#legend, trouble === null ? [outline, fill, ...(dated ? [dated] : [])].join('\n') : null);
   }
 
   #message(text: string): void {
@@ -1298,14 +1307,15 @@ export class PositionsPane extends TimePane {
   #detailSpec(detail: PositionsDetail, at: BlockBar | null, pinned: boolean): TableSpec {
     const p = this.palette, prefs = this.positions.prefs.value, restKey = `${this.store.state.marketId}|${this.positions.group}|${detail}`, footless = this.#switchH > 0;
     // A block whose file does not tell the group chosen apart: dashes, never noughts, and why.
-    const read = at?.unread ? null : at, foot = at ? `${blockWords(at, pinned, 'full')}${at.unread ? ` · ${t('no profit groups on record')}` : ''}` : t('no data');
+    const read = !at || at.unread ? null : this.positions.withNewer(at), foot = at ? `${blockWords(at, pinned, 'full')}${at.unread ? ` · ${t('no profit groups on record')}` : ''}` : t('no data');
     // How many rows the pane holds under the buttons' line with their titles over them (the titles say what the figures are).
     const fit = titledRowsFit(this.h - this.#switchH);
     if (detail === 'sizes') {
       const edges = fit >= SIZE_EDGES_FINE.length + 1 ? SIZE_EDGES_FINE : fit >= SIZE_EDGES.length + 1 ? SIZE_EDGES : SIZE_EDGES_SHORT;
       const rows = read ? this.positions.sizesFor(read, edges) : null, { heads, rows: cells } = sizesTable(rows, p);
       this.#rowLights = rows && read ? rows.rows.map(r => r.long + r.short > 0 && r.hi > prefs.minUsd ? { lo: r.lo, hi: r.hi } : null) : [];
-      return { heads, rows: cells, minCols: 5, plateMin: 5, cardCols: 5, focus: -1, foot, footless, restKey, lines: sizesLines(read) };
+      const lines = sizesLines(read);
+      return { heads, rows: cells, minCols: 5, plateMin: 5, cardCols: 5, focus: -1, foot, footless, restKey, lines, briefs: lines.length > 1 ? [lines.slice(0, 1)] : [] };
     }
     if (detail === 'usual') {
       const u = read ? this.positions.usualFor(read, () => { this.invalidate(); }) : null;
@@ -1379,11 +1389,11 @@ export class PositionsPane extends TimePane {
       : active ? { from: active.start, to: active.end, ...(side ? { side } : {}) } : side ? { from: -Infinity, to: Infinity, side } : null);
     if (!told) this.#table.release(); // a row a finger lit goes with the table
     const pinned = active !== null && this.#pinned === active.start, pointer = this.pointer, plot = this.heat.plotRect();
-    if (!active || told || pinned || !pointer) this.#card.hide(); else this.#card.show(blockCard(active), pointer.x, pointer.y);
+    if (!active || told || pinned || !pointer) this.#card.hide(); else this.#card.show(blockCard(this.positions.withNewer(active)), pointer.x, pointer.y);
     if (!active || told || !pinned || !plot) { this.#inspector.hide(); return; }
     const v = this.view, x = (time: number): number => plot.x + (time - v.t0) / (v.t1 - v.t0) * plot.w;
     const hist = entryHistogram(this.positions.sets(), this.positions.group, active.start, active.end);
-    this.#inspector.show({ bar: active, lead: leadOf(active.long.open, active.short.open), hist, price: this.store.state.mark.price, unlabelled: active.unlabelled },
+    this.#inspector.show({ bar: this.positions.withNewer(active), lead: leadOf(active.long.open, active.short.open), hist, price: this.store.state.mark.price, unlabelled: active.unlabelled },
       x(active.start), x(active.end), plot, { top: this.root.getBoundingClientRect().top, canvas: this.canvas.getBoundingClientRect().top }, this.positions.palette);
   }
 }

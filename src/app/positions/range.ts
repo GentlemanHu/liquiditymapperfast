@@ -19,7 +19,7 @@ import type { CandleRow } from '../types.ts';
 import { currentCoin } from '../coin.ts';
 import { usd as usdText } from '../format.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
-import { BLOCK_MS, DAY_MS, DOT_GROUP, type PositionsDots } from './format.ts';
+import { BLOCK_MS, DAY_MS, DOT_GROUP, placeOf, type PositionsDots } from './format.ts';
 import { UNLABELLED_SAID, dotShown, lowerBound, type BlockBar, type PositionsGroup } from './model.ts';
 
 /** A selection's time and, for a box, its prices. */
@@ -60,8 +60,8 @@ export interface RangeSource {
   closeOf: (asOf: number) => number | null;
 }
 
-/** Whether a dot of `d` lies in `span`. */
-export const inSpan = (d: PositionsDots, i: number, s: RangeSpan): boolean => d.t[i]! >= s.t0 && d.t[i]! < s.t1 && (s.p0 === null || s.p1 === null || (d.price[i]! >= s.p0 && d.price[i]! < s.p1));
+/** Whether a dot of `d` lies in `span`: by where its circle stands, so a box holds the circles drawn in it. */
+export const inSpan = (d: PositionsDots, i: number, s: RangeSpan): boolean => d.t[i]! >= s.t0 && d.t[i]! < s.t1 && (s.p0 === null || s.p1 === null || (placeOf(d, i) >= s.p0 && placeOf(d, i) < s.p1));
 
 export function positionsSum(src: RangeSource, span: RangeSpan): PositionsSum {
   const { sets, group } = src, box = span.p0 !== null && span.p1 !== null;
@@ -76,7 +76,7 @@ export function positionsSum(src: RangeSource, span: RangeSpan): PositionsSum {
   touched.forEach(({ d, set }, at) => {
     const close = closes.get(set) ?? null, per = unit === 'coin' ? close! : 1;
     for (let i = reach[at]![0], end = reach[at]![1]; i < end; i++) {
-      if (box && !(d.price[i]! >= span.p0! && d.price[i]! < span.p1!)) continue;
+      if (box && !(placeOf(d, i) >= span.p0! && placeOf(d, i) < span.p1!)) continue;
       const side: 1 | -1 = d.side[i]! > 0 ? 1 : -1, value = d.usd[i]! / per, code = d.group[i]!;
       const g = code === DOT_GROUP.profitable ? profitable : code === DOT_GROUP.losing ? losing : null;
       if (g) g[side > 0 ? 'long' : 'short'] += value;

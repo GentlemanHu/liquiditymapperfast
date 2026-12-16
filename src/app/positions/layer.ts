@@ -1,6 +1,6 @@
 /**
- * The +PnL positions on the map: a dot per position still open at its day's end (today: at the latest snapshot), at its opening time and
- * average entry price, its size by its value on one fixed scale (`dotRadius`, the approved mock's: a radius of 3.3 px for $2K, 6.4 for $200K,
+ * The +PnL positions on the map: a dot per position, at its opening time and the entry price it was first seen at (one whose life is not on record, at
+ * its average entry, and only while open at its day's end: lives.ts), those closed since fainter and behind the rest, its size by its value on one fixed scale (`dotRadius`, the approved mock's: a radius of 3.3 px for $2K, 6.4 for $200K,
  * 10.6 for $1M, 20 from $5M), longs in the buy colour and shorts in the sell colour (new longs buy, new shorts sell), drawn first on the map's
  * overlay so the candles and everything else stay crisp in front.
  *
@@ -11,7 +11,9 @@
  *   largest first, as the mock's canvas does), or in script where it cannot (`Splat`: close, but there the two sides' colours mix where
  *   they overlap, and past `MERGE_ABOVE` dots in view those that coincide are merged);
  * - the picture holds the plot with a margin round it and is placed again, moved, while the scales stay the same and the view has not moved
- *   past half its margin: following the market costs one image a frame, a zoom draws it again.
+ *   past half its margin: following the market costs one image a frame, a zoom draws it again;
+ * - the positions read from the trades themselves, which change every few seconds, are a small picture of their own over it (`fresh`), so a label that
+ *   comes in draws a few hundred dots again and not every one in view (a hitch of 100 to 150 ms with 40 days of Everyone's, measured 2026-12-13).
  *
  * A block chosen in the pane (hovered or pinned) lights its own dots over the rest, dimmed, with its time faintly across the plot; a row of the
  * pane's table under the pointer lights that side's, and a lane of Market orders its group's (`LitSpan`). The lit dots are a picture of their own, drawn once per block, side and picture.
@@ -19,7 +21,7 @@
  */
 import type { Bounds } from '../view.ts';
 import type { Palette } from '../theme.ts';
-import type { PositionsDots } from './format.ts';
+import { blockUsd, countedUsd, type PositionsDots } from './format.ts';
 import { MERGE_ABOVE, placeDots, placePicked, type Placed, type PlotMap, type PositionsGroup } from './model.ts';
 import { Splat, depthOf, type DotLook, type Rect, type Rgb } from './splat.ts';
 import { GlDots } from './gl-dots.ts';
@@ -47,15 +49,22 @@ const VEIL = { dark: 0.7, light: 0.6 } as const;
 /** The mock's size classes: a small dot (a soft disc, a faint rim) under 4.2 px, a large one (the faintest fill, a firm rim) from 9. */
 const SMALL_BELOW = 4.2;
 const LARGE_FROM = 9;
-const classOf = (r: number): number => r < SMALL_BELOW ? 0 : r >= LARGE_FROM ? 2 : 1;
+/** A dot's place in a side's looks: its size class, the closed ones' after the open ones'. */
+const classOf = (r: number, gone = 0): number => (r < SMALL_BELOW ? 0 : r >= LARGE_FROM ? 2 : 1) + (gone ? 3 : 0);
+/**
+ * How much of an open one's look a position closed since keeps, at rest and lit (Karl, 2026-12-13: "fade out" once closed). Most positions older than a
+ * few days have closed, so theirs is the ground the open ones stand on: there to be pointed at and followed, never in their way.
+ */
+export const CLOSED_KEEPS = { rest: 0.3, lit: 0.34 } as const;
 
 /**
  * What the pane lights on the map: the dots opened within [from, to) (a block; from -Infinity to Infinity for every one), of one side where `side` says which.
  * `lo`/`hi`: the values (USD) of the dots lit, [lo, hi): a row of the pane's Sizes view lights its size. `group`: a lane of Market orders lights that
  * group's dots whichever the map draws at rest, whose own go meanwhile: dimmed under another group's they would read as part of it. `over`: that
- * group is one of the eight, and the picture's dots, the half of the traders it is part of, stay dimmed under it.
+ * group is one of the eight, and the picture's dots, the half of the traders it is part of, stay dimmed under it. `live`: the span of the positions read
+ * from the trades themselves, whose times are their own and not a check's (a bar's).
  */
-export interface LitSpan { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; group?: PositionsGroup; over?: true }
+export interface LitSpan { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; group?: PositionsGroup; over?: true; live?: { from: number; to: number } }
 /**
  * What the Range panel lights on the map (range-card.ts): the dots of `items`, the largest first, or else those `only` names (of every group: the panel compares them all), over a veil that
  * quiets all else the map draws (`spot`). `key` names the set (the lit picture is drawn once for each), `back` how far the light has gone back
@@ -75,7 +84,12 @@ interface Picture {
   early: boolean;
   /** How many dots it holds. */
   n: number;
+  /** The part of it its canvas holds, in device px: all of it, or for the positions the trades told the part they cover (null: none is near the plot). */
+  at: Rect | null;
 }
+/** The dots of some sets: their picture, and what of them is lit. `version` names what they are. */
+interface Plate { picture: Picture | null; lit: Lit | null; readonly whole: boolean }
+export interface Sets { sets: readonly PositionsDots[]; version: string | number }
 /** A lit block's dots: a canvas of the part of the picture they cover, `at` device px into the picture. */
 interface Lit { canvas: HTMLCanvasElement; key: string; at: Rect | null; placed: Placed }
 
@@ -91,7 +105,7 @@ const rgbOf = (hex: string): Rgb => {
 };
 
 /**
- * The looks of a palette, by side (buy, sell) and size class (small, middle, large), at rest or lit: the mock's own strengths. On a dark page
+ * The looks of a palette, by side (buy, sell) and size class (small, middle, large, then the same of the positions closed since: `classOf`), at rest or lit: the mock's own strengths. On a dark page
  * the sell colour a little stronger (the buy colours of the dark themes are far lighter), on a light one likewise (the orange is the lighter
  * there). Lit: strong, with a halo round the larger ones.
  */
@@ -100,10 +114,10 @@ function looksOf(p: Palette, lit: boolean): DotLook[][] {
   // Kept, one set a shade (dark or light) and state: the splat keeps each look's depths per stamp while the look lives.
   const key = `${p.dark}|${lit}`, known = looks.get(key);
   if (known) return known;
-  const made = [true, false].map(long => [0, 1, 2].map(size => {
-    const small = size === 0, large = size === 2;
-    if (lit) return { fill: depthOf(small ? 0.62 : large ? 0.2 : 0.34), rim: depthOf(small ? 0.9 : 1), halo: small ? 0 : depthOf(0.3) };
-    const k = long ? 1 : p.dark ? 1.3 : 1.2;
+  const made = [true, false].map(long => [0, 1, 2, 3, 4, 5].map(place => {
+    const gone = place > 2, size = place % 3, small = size === 0, large = size === 2, keeps = gone ? CLOSED_KEEPS.lit : 1;
+    if (lit) return { fill: depthOf((small ? 0.62 : large ? 0.2 : 0.34) * keeps), rim: depthOf((small ? 0.9 : 1) * keeps), halo: small || gone ? 0 : depthOf(0.3) };
+    const k = (long ? 1 : p.dark ? 1.3 : 1.2) * (gone ? CLOSED_KEEPS.rest : 1);
     if (p.dark) return { fill: depthOf((small ? 0.17 : large ? 0.055 : 0.1) * k), rim: depthOf(Math.min(1, (small ? 0.1 : large ? 0.42 : 0.38) * k)), halo: 0 };
     return { fill: depthOf((small ? 0.24 : large ? 0.07 : 0.13) * k), rim: depthOf(Math.min(1, (small ? 0.2 : 0.55) * k)), halo: 0 };
   }));
@@ -128,8 +142,10 @@ function extentOf(d: Placed, ratio: number, origin: number, w: number, h: number
 }
 
 export class PositionsLayer {
-  #picture: Picture | null = null;
-  #lit: Lit | null = null;
+  readonly #days: Plate = { picture: null, lit: null, whole: true };
+  readonly #fresh: Plate = { picture: null, lit: null, whole: false };
+  /** The Range panel's lit dots. */
+  #pick: Lit | null = null;
   /** Whether the last drawing lit any dot: what stands over them steps back only then (HeatPane `circlesLit`). */
   lit = false;
   #splat = new Splat();
@@ -155,35 +171,47 @@ export class PositionsLayer {
   /** How many times the picture was drawn anew (a probe: following the market should place it again, not draw it), and a lit block's. */
   renders = 0;
   litRenders = 0;
+  /** How many times the positions the trades told were (with a label that came in, or with the picture under them). */
+  freshRenders = 0;
 
   /** Forget the picture (a theme, a pixel ratio or the data changed: the next frame draws it again). */
-  clear(): void { this.#picture = null; this.#lit = null; }
+  clear(): void { for (const plate of [this.#days, this.#fresh]) { plate.picture = null; plate.lit = null; } this.#pick = null; }
+
+  /** The plates drawn, the days' under those the trades told. */
+  #plates(days: Sets, fresh: Sets | null | undefined): { plate: Plate; of: Sets }[] {
+    if (!fresh?.sets.length) { this.#fresh.picture = null; this.#fresh.lit = null; return [{ plate: this.#days, of: days }]; }
+    return [{ plate: this.#days, of: days }, { plate: this.#fresh, of: fresh }];
+  }
 
   /**
    * Draw the dots of `sets` (`group`'s) on the map's overlay `ctx`, whose transform puts the plot's (0, 0) at its origin at `dpr`: a veil over the
    * heatmap, the picture placed again where the scales are unchanged (else drawn anew), then, for a lit block (`active`: its time span), its dots
-   * over the rest, dimmed. `quiet`: all of them dimmed, for a bar's over them (`light`).
+   * over the rest, dimmed. `quiet`: all of them dimmed, for a bar's over them (`light`). `fresh`: the positions read from the trades, over them.
    */
-  paint(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; group: PositionsGroup; version: string | number; active: LitSpan | null; quiet?: boolean }): void {
+  paint(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; group: PositionsGroup; version: string | number; fresh?: Sets | null; active: LitSpan | null; quiet?: boolean }): void {
     const { view: v, pw, ph, palette: p, dpr } = o;
     if (!(v.t1 > v.t0) || !(v.p1 > v.p0) || pw < 2 || ph < 2) return;
     const msPerPx = (v.t1 - v.t0) / pw, pricePerPx = (v.p1 - v.p0) / ph;
-    const key = `${o.version}|${o.group}|${p.bid}|${p.ask}|${p.dark}|${dpr}|${pw}|${ph}`;
+    const key = `${o.group}|${p.bid}|${p.ask}|${p.dark}|${dpr}|${pw}|${ph}`;
     const xOf = (t: number): number => (t - v.t0) / msPerPx, yOf = (price: number): number => (v.p1 - price) / pricePerPx;
-    let pic = this.#picture;
-    const same = (a: number, b: number): boolean => Math.abs(a - b) <= Math.abs(b) * 1e-9;
-    let dx = 0, dy = 0;
-    if (pic && pic.key === key && same(pic.msPerPx, msPerPx) && same(pic.pricePerPx, pricePerPx)) { dx = xOf(pic.t0); dy = yOf(pic.p1); }
-    // A picture drawn in script while the card's program was being built is drawn again by the card once it can (once: `usable` asks without waiting).
-    const cardNow = pic?.early === true && !this.scriptOnly && this.#gl !== null && this.#gl.usable();
-    if (!pic || cardNow || pic.key !== key || !same(pic.msPerPx, msPerPx) || !same(pic.pricePerPx, pricePerPx) || Math.abs(dx) > MARGIN / 2 || Math.abs(dy) > MARGIN / 2) {
-      pic = this.#render(o, key, msPerPx, pricePerPx);
-      dx = 0; dy = 0;
-    }
+    const same = (a: number, b: number): boolean => Math.abs(a - b) <= Math.abs(b) * 1e-9, active = o.active;
+    const drawn = this.#plates(o, o.fresh).map(({ plate, of }) => {
+      let pic = plate.picture, dx = 0, dy = 0;
+      const own = `${of.version}|${key}`;
+      if (pic && pic.key === own && same(pic.msPerPx, msPerPx) && same(pic.pricePerPx, pricePerPx)) { dx = xOf(pic.t0); dy = yOf(pic.p1); }
+      // A picture drawn in script while the card's program was being built is drawn again by the card once it can (once: `usable` asks without waiting).
+      const cardNow = pic?.early === true && !this.scriptOnly && this.#gl !== null && this.#gl.usable();
+      if (!pic || cardNow || pic.key !== own || !same(pic.msPerPx, msPerPx) || !same(pic.pricePerPx, pricePerPx) || Math.abs(dx) > MARGIN / 2 || Math.abs(dy) > MARGIN / 2) {
+        pic = this.#render(plate, { ...o, sets: of.sets }, own, msPerPx, pricePerPx);
+        dx = 0; dy = 0;
+      }
+      const held = active ? this.#litFor(plate, { ...o, sets: of.sets }, pic, active) : null;
+      // Placed on whole device pixels, so a picture moved by a fraction of one is not resampled soft.
+      return { pic, lit: held?.at && anySeen(held.placed, dx, dy, pw, ph) ? held : null, ox: Math.round((dx - MARGIN) * dpr) / dpr, oy: Math.round((dy - MARGIN) * dpr) / dpr };
+    }), anyLit = drawn.some(d => d.lit);
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     ctx.fillStyle = p.bg; ctx.globalAlpha = p.dark ? this.veil.dark : this.veil.light; ctx.fillRect(0, 0, pw, ph); ctx.globalAlpha = 1;
-    const active = o.active, held = active ? this.#litFor(o, pic, active) : null, lit = held?.at && anySeen(held.placed, dx, dy, pw, ph) ? held : null;
     if (active && Number.isFinite(active.from) && Number.isFinite(active.to)) {
       // The lit block's time, faintly across the plot, under its dots.
       const x0 = xOf(active.from), x1 = xOf(active.to);
@@ -192,13 +220,12 @@ export class PositionsLayer {
     }
     // Dimmed only for dots lit over them in the plot: a block or a size with none here (or only past its edges, in the picture's margin) leaves
     // them as they are.
-    ctx.globalAlpha = o.quiet ? DIMMED : !active || !lit?.at ? 1 : active.group === undefined || active.over ? DIMMED : 0;
-    // Placed on whole device pixels, so a picture moved by a fraction of one is not resampled soft.
-    const ox = Math.round((dx - MARGIN) * dpr) / dpr, oy = Math.round((dy - MARGIN) * dpr) / dpr, k = pic.ratio;
-    if (ctx.globalAlpha > 0) ctx.drawImage(pic.canvas, ox, oy, pic.w / k, pic.h / k);
+    ctx.globalAlpha = o.quiet ? DIMMED : !active || !anyLit ? 1 : active.group === undefined || active.over ? DIMMED : 0;
+    const part = (canvas: HTMLCanvasElement, at: Rect, { pic, ox, oy }: (typeof drawn)[number]): void => { const k = pic.ratio; ctx.drawImage(canvas, ox + at.x / k, oy + at.y / k, at.w / k, at.h / k); };
+    if (ctx.globalAlpha > 0) for (const d of drawn) if (d.pic.at) part(d.pic.canvas, d.pic.at, d);
     ctx.globalAlpha = 1;
-    this.lit = o.quiet === true && pic.n > 0;
-    if (lit?.at) { this.lit = true; ctx.drawImage(lit.canvas, ox + lit.at.x / k, oy + lit.at.y / k, lit.at.w / k, lit.at.h / k); }
+    this.lit = anyLit || (o.quiet === true && drawn.some(d => d.pic.n > 0));
+    for (const d of drawn) if (d.lit?.at) part(d.lit.canvas, d.lit.at, d);
     ctx.restore();
   }
 
@@ -206,14 +233,18 @@ export class PositionsLayer {
    * The dots of `span` at full strength over the picture `paint` drew dimmed this frame (`quiet`), whose place and scales they take: those of one
    * bar of a Market orders lane, on the pointer's layer.
    */
-  light(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; group: PositionsGroup; span: LitSpan }): void {
-    const { view: v, pw, ph, dpr } = o, pic = this.#picture;
-    if (!pic || pw < 2 || ph < 2) return;
-    const lit = this.#litFor(o, pic, o.span), k = pic.ratio;
-    if (!lit.at) return;
+  light(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; version: string | number; fresh?: Sets | null; group: PositionsGroup; span: LitSpan }): void {
+    const { view: v, pw, ph, dpr } = o;
+    if (pw < 2 || ph < 2) return;
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip(); ctx.globalAlpha = 1;
-    ctx.drawImage(lit.canvas, Math.round(((pic.t0 - v.t0) / (v.t1 - v.t0) * pw - MARGIN) * dpr) / dpr + lit.at.x / k, Math.round(((v.p1 - pic.p1) / (v.p1 - v.p0) * ph - MARGIN) * dpr) / dpr + lit.at.y / k, lit.at.w / k, lit.at.h / k);
+    for (const { plate, of } of this.#plates(o, o.fresh)) {
+      const pic = plate.picture;
+      if (!pic) continue;
+      const lit = this.#litFor(plate, { ...o, sets: of.sets }, pic, o.span), k = pic.ratio;
+      if (!lit.at) continue;
+      ctx.drawImage(lit.canvas, Math.round(((pic.t0 - v.t0) / (v.t1 - v.t0) * pw - MARGIN) * dpr) / dpr + lit.at.x / k, Math.round(((v.p1 - pic.p1) / (v.p1 - v.p0) * ph - MARGIN) * dpr) / dpr + lit.at.y / k, lit.at.w / k, lit.at.h / k);
+    }
     ctx.restore();
   }
 
@@ -222,7 +253,7 @@ export class PositionsLayer {
    * ground, heavier outside the selection, then the dots lit. `paint` has drawn this frame's picture, whose place and scales it takes.
    */
   spot(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; pick: LitPick }): void {
-    const { view: v, pw, ph, palette: p, dpr, pick } = o, pic = this.#picture, on = 1 - pick.back;
+    const { view: v, pw, ph, palette: p, dpr, pick } = o, pic = this.#days.picture, on = 1 - pick.back;
     if (!pic || !(on > 0) || pw < 2 || ph < 2) return;
     const xOf = (t: number): number => (t - v.t0) / (v.t1 - v.t0) * pw, yOf = (price: number): number => (v.p1 - price) / (v.p1 - v.p0) * ph, s = pick.span;
     const x0 = xOf(s.t0), x1 = xOf(s.t1), y0 = s.p1 === null ? 0 : yOf(s.p1), y1 = s.p0 === null ? ph : yOf(s.p0);
@@ -275,7 +306,7 @@ export class PositionsLayer {
     this.#canvasFor(c, at);
     s.begin(w, h);
     for (let k = 0; k < d.n; k++) {
-      const r = d.r[k]!, long = d.side[k]! > 0, look = looks[long ? 0 : 1]![classOf(r)]!;
+      const r = d.r[k]!, long = d.side[k]! > 0, look = looks[long ? 0 : 1]![classOf(r, d.gone[k])]!;
       s.dot((d.x[k]! + origin) * ratio, (d.y[k]! + origin) * ratio, r * ratio, long, look, rim, (r + 2) * ratio, halo, d.count[k]!);
     }
     this.#dotsMs = now() - started;
@@ -289,8 +320,8 @@ export class PositionsLayer {
    * else in script, the dots placed again with its merging (so a card that cannot draw this picture never hands the script every dot).
    * `area`: the part of the picture drawn (null: the dots' own extent). Returns where it drew, and the part.
    */
-  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[] }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
-    const looks = looksOf(o.palette, o.lit), span = { ...(o.from !== undefined ? { from: o.from } : {}), ...(o.to !== undefined ? { to: o.to } : {}), ...(o.side !== undefined ? { side: o.side } : {}), ...(o.only ? { only: o.only } : {}) };
+  #drawPlaced(c: CanvasRenderingContext2D, o: { sets: readonly PositionsDots[]; group: PositionsGroup; palette: Palette; lit: boolean; from?: number; to?: number; live?: { from: number; to: number }; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; items?: readonly { dots: PositionsDots; i: number }[] }, plot: PlotMap, ratio: number, w: number, h: number, area: Rect | null): { path: 'gl' | 'script'; early: boolean; at: Rect | null; placed: Placed } {
+    const looks = looksOf(o.palette, o.lit), span = { ...(o.from !== undefined ? { from: o.from } : {}), ...(o.to !== undefined ? { to: o.to } : {}), ...(o.side !== undefined ? { side: o.side } : {}), ...(o.only ? { only: o.only } : {}), ...(o.live ? { live: o.live } : {}) };
     const card = !this.scriptOnly && (this.#gl ??= new GlDots()).usable(), early = !this.scriptOnly && !card && this.#gl?.building === true;
     if (card) {
       const placed = o.items ? placePicked(o.items, plot, MARGIN) : placeDots(o.sets, plot, { margin: MARGIN, group: o.group, ...span, mergeAbove: Infinity }), at = area ?? extentOf(placed, ratio, MARGIN, w, h);
@@ -313,22 +344,23 @@ export class PositionsLayer {
     return this.#image;
   }
 
-  #render(o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; group: PositionsGroup }, key: string, msPerPx: number, pricePerPx: number): Picture {
+  #render(plate: Plate, o: { view: Bounds; pw: number; ph: number; palette: Palette; dpr: number; sets: readonly PositionsDots[]; group: PositionsGroup }, key: string, msPerPx: number, pricePerPx: number): Picture {
     const started = now();
     const { view: v, pw, ph, palette: p, dpr } = o;
-    const canvas = this.#picture?.canvas ?? document.createElement('canvas');
+    const canvas = plate.picture?.canvas ?? document.createElement('canvas');
     const ratio = Math.min(dpr, Math.sqrt(PICTURE_CAP / ((pw + 2 * MARGIN) * (ph + 2 * MARGIN))));
     const w = Math.ceil((pw + 2 * MARGIN) * ratio), h = Math.ceil((ph + 2 * MARGIN) * ratio);
     const plot: PlotMap = { t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1, pw, ph };
-    const t0 = now(), drawn = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: o.group, palette: p, lit: false }, plot, ratio, w, h, { x: 0, y: 0, w, h }), placed = drawn.placed;
+    const t0 = now(), drawn = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: o.group, palette: p, lit: false }, plot, ratio, w, h, plate.whole ? { x: 0, y: 0, w, h } : null), placed = drawn.placed;
+    const pic: Picture = { canvas, key, serial: ++this.#serial, plot, w, h, ratio, t0: v.t0, p1: v.p1, msPerPx, pricePerPx, path: drawn.path, early: drawn.early, n: placed.n, at: drawn.at };
+    plate.picture = pic;
+    if (!plate.whole) { this.freshRenders++; return pic; }
     this.lastSteps = { place: now() - t0 - this.#dotsMs, dots: this.#dotsMs, finish: 0 };
     this.renders++;
     this.lastDrawn = placed.n;
     let positions = 0;
     for (let k = 0; k < placed.n; k++) positions += placed.count[k]!;
     this.lastPositions = positions;
-    const pic: Picture = { canvas, key, serial: ++this.#serial, plot, w, h, ratio, t0: v.t0, p1: v.p1, msPerPx, pricePerPx, path: drawn.path, early: drawn.early, n: placed.n };
-    this.#picture = pic;
     this.lastDrawMs = now() - started;
     return pic;
   }
@@ -336,27 +368,30 @@ export class PositionsLayer {
   /** The Range panel's lit dots (`LitPick`), as a lit block's are: once per set of them and picture. */
   #pickFor(o: { palette: Palette; sets: readonly PositionsDots[] }, pic: Picture, pick: LitPick): Lit {
     const key = `pick|${pic.serial}|${pick.key}`;
-    if (this.#lit?.key === key) return this.#lit;
-    const started = now(), canvas = this.#lit?.canvas ?? document.createElement('canvas');
+    if (this.#pick?.key === key) return this.#pick;
+    const started = now(), canvas = this.#pick?.canvas ?? document.createElement('canvas');
     const { at, placed } = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: 'all', palette: o.palette, lit: true, ...(pick.only ? { only: pick.only } : {}), ...(pick.items ? { items: pick.items } : {}), from: pick.span.t0, to: pick.span.t1 }, pic.plot, pic.ratio, pic.w, pic.h, null);
-    this.#lit = { canvas, key, at, placed };
+    this.#pick = { canvas, key, at, placed };
     this.litRenders++;
     this.lastLitMs = now() - started;
-    return this.#lit;
+    return this.#pick;
   }
 
   /** The lit block's dots, in the picture's frame (placed with it): drawn once per block and picture, kept while both hold. */
-  #litFor(o: { palette: Palette; sets: readonly PositionsDots[]; group: PositionsGroup }, pic: Picture, active: LitSpan): Lit {
-    const key = `${pic.serial}|${active.from}|${active.to}|${active.side ?? 0}|${active.lo ?? ''}|${active.hi ?? ''}|${active.group ?? ''}`;
-    if (this.#lit?.key === key) return this.#lit;
+  #litFor(plate: Plate, o: { palette: Palette; sets: readonly PositionsDots[]; group: PositionsGroup }, pic: Picture, active: LitSpan): Lit {
+    const key = `${pic.serial}|${active.from}|${active.to}|${active.side ?? 0}|${active.lo ?? ''}|${active.hi ?? ''}|${active.group ?? ''}|${active.live ? `${active.live.from}-${active.live.to}` : ''}`;
+    if (plate.lit?.key === key) return plate.lit;
     const started = now();
-    const canvas = this.#lit?.canvas ?? document.createElement('canvas');
-    const lo = active.lo ?? 0, hi = active.hi ?? Infinity, sized = active.lo !== undefined || active.hi !== undefined;
+    const canvas = plate.lit?.canvas ?? document.createElement('canvas');
+    const lo = active.lo ?? 0, hi = active.hi ?? Infinity, sized = active.lo !== undefined || active.hi !== undefined, counted = active.group === undefined || sized;
     const { at, placed } = this.#drawPlaced(canvas.getContext('2d')!, { sets: o.sets, group: active.group ?? o.group, palette: o.palette, lit: true, from: active.from, to: active.to,
-      ...(active.side !== undefined ? { side: active.side } : {}), ...(sized ? { only: (d: PositionsDots, i: number) => d.usd[i]! >= lo && d.usd[i]! < hi } : {}) }, pic.plot, pic.ratio, pic.w, pic.h, null);
-    this.#lit = { canvas, key, at, placed };
+      ...(active.side !== undefined ? { side: active.side } : {}), ...(active.live ? { live: active.live } : {}),
+      // What the pane counted, by its value at its day's count, and what opened since: a position that had closed by then is none of a block's. A row of
+      // sizes counts only what the count holds, so it lights only that.
+      ...(counted ? { only: (d: PositionsDots, i: number) => { const usd = sized ? countedUsd(d, i) : blockUsd(d, i); return usd >= lo && usd < hi; } } : {}) }, pic.plot, pic.ratio, pic.w, pic.h, null);
+    plate.lit = { canvas, key, at, placed };
     this.litRenders++;
     this.lastLitMs = now() - started;
-    return this.#lit;
+    return plate.lit;
   }
 }

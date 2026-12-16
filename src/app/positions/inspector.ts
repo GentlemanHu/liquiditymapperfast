@@ -10,7 +10,7 @@ import { isPhone } from '../device.ts';
 import { makeDraggable, type Draggable } from '../drag.ts';
 import { el } from '../dom.ts';
 import { language, t } from '../i18n.ts';
-import { fixedFormat } from '../format.ts';
+import { fixedFormat, usd as usdText } from '../format.ts';
 import { amount, inCoins } from '../units.ts';
 import type { Palette } from '../theme.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
@@ -38,6 +38,10 @@ export const countText = (n: number): string => fixedFormat(0).format(Math.round
  */
 export function cutoffNote(b: Pick<BlockBar, 'provisional' | 'anchor'>): string {
   return b.provisional ? t('Still open: at the latest snapshot, {time} UTC.', { time: hhmm(b.anchor.asOf) }) : t('Still open: at the snapshot of {day}, {time} UTC.', { day: utcDay(b.anchor.asOf), time: hhmm(b.anchor.asOf) });
+}
+/** What a block of the day under way lights that its counts do not have in them yet, or null: the large trades tell of a position within seconds, the checks within the hour. */
+export function newerNote(b: Pick<BlockBar, 'newer'>): string | null {
+  return b.newer ? t('Not counted yet, from {size} up: ▲ {longs} · ▼ {shorts}.', { size: `$${usdText(b.newer.floor)}`, longs: countText(b.newer.long), shorts: countText(b.newer.short) }) : null;
 }
 /** Where the price now stands against a histogram's entries, in words, or null when it is among them (the line says it then). */
 export function nowWhere(h: Pick<Histogram, 'lo' | 'hi'>, price: number): string | null {
@@ -73,10 +77,10 @@ function valueLine(b: BlockBar): InfoLine | null {
   const lead = valueLead(b);
   return lead ? measured(t('By value:'), lead) : null;
 }
-/** What else there is to know of a block's counts: when those still open were counted, and how many have no group. */
+/** What else there is to know of a block's counts: when those still open were counted, what opened since, and how many have no group. */
 function notesOf(b: BlockBar): InfoLine[] {
-  const note = (text: string): InfoLine => ({ text, color: 'muted', wrap: true });
-  return [note(cutoffNote(b)), ...(b.unlabelled > 0 ? [note(t('{n} still open have no group: first seen too late to tell which group they started in.', { n: countText(b.unlabelled) }))] : [])];
+  const note = (text: string): InfoLine => ({ text, color: 'muted', wrap: true }), newer = newerNote(b);
+  return [note(cutoffNote(b)), ...(newer ? [note(newer)] : []), ...(b.unlabelled > 0 ? [note(t('{n} still open have no group: first seen too late to tell which group they started in.', { n: countText(b.unlabelled) }))] : [])];
 }
 /**
  * The share of a side's positions seen open in a block that were still open; a dash where none was seen, or where too many of those open were first
@@ -118,7 +122,7 @@ export function blockTable(b: BlockBar | null, p: Pick<Palette, 'bid' | 'ask' | 
 export function blockLines(b: BlockBar | null): { lines: InfoLine[]; briefs: InfoLine[][] } {
   if (!b) return { lines: [], briefs: [] };
   const value = valueLine(b), leads = [leadLine(b), ...(value ? [value] : [])], notes = notesOf(b);
-  const fewer = notes.length > 1 ? [notes.slice(0, 1), []] : notes.length ? [[]] : [];
+  const fewer = notes.map((_, i) => notes.slice(0, notes.length - 1 - i));
   return { lines: [...leads, ...notes], briefs: [...fewer.map(n => [...leads, ...n]), ...(value ? [leads.slice(0, 1)] : [])] };
 }
 
@@ -161,7 +165,7 @@ export class PositionsInspector {
    */
   show(v: InspectorView, x0: number, x1: number, plot: { x: number; w: number }, pane: { top: number; canvas: number }, p: Palette): void {
     const coins = inCoins();
-    const key = [v.bar.start, v.bar.provisional, v.bar.anchor.asOf, v.bar.long.seen, v.bar.long.open, v.bar.long.usd, v.bar.short.seen, v.bar.short.open, v.bar.short.usd, v.lead.text, v.hist?.n ?? 0, v.hist?.lo ?? 0, Math.round(v.price), v.unlabelled, coins, p.bid, p.ask, p.text, language()].join('|');
+    const key = [v.bar.start, v.bar.provisional, v.bar.anchor.asOf, v.bar.long.seen, v.bar.long.open, v.bar.long.usd, v.bar.short.seen, v.bar.short.open, v.bar.short.usd, v.bar.newer?.long ?? 0, v.bar.newer?.short ?? 0, v.bar.newer?.floor ?? 0, v.lead.text, v.hist?.n ?? 0, v.hist?.lo ?? 0, Math.round(v.price), v.unlabelled, coins, p.bid, p.ask, p.text, language()].join('|');
     if (key !== this.#key) { this.#key = key; this.#build(v, p, coins); this.#size = null; }
     if (!this.#shown) { this.#shown = true; if (this.#popover && !this.root.matches(':popover-open')) this.root.showPopover(); this.root.classList.add('on'); }
     if (this.#drag.moved()) return;
@@ -190,6 +194,8 @@ export class PositionsInspector {
       el('div', { class: 'pi-time' }, blockTime(b), ...(b.provisional ? [el('span', { class: 'pi-muted', textContent: ` · ${t('today')}` })] : [])),
       lead, ...byValue, table, el('div', { class: 'pi-note', textContent: coins ? cutoffNote(b) : `${cutoffNote(b)} ${t('USD value: what those were worth then.')}` }),
     ];
+    const newer = newerNote(b);
+    if (newer) parts.push(el('div', { class: 'pi-note', textContent: newer }));
     if (v.unlabelled > 0) parts.push(el('div', { class: 'pi-note', textContent: t('{n} still open have no group: first seen too late to tell which group they started in.', { n: countText(v.unlabelled) }) }));
     if (v.hist) {
       parts.push(el('div', { class: 'pi-sub' }, el('span', { textContent: t('Average entry prices of those still open') }), el('span', {}, el('span', { class: 'c-sell', textContent: t('shorts') }), ' | ', el('span', { class: 'c-buy', textContent: t('longs') }))));

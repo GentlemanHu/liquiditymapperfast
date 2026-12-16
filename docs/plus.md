@@ -390,7 +390,8 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   with the switch, whose positions (+PnL, −PnL, Everyone; +PnL by default) and the smallest one drawn (`minUsd`, any size by default, also the
   pane header's Size: the dots, the entry prices and Range leave the smaller out, the 6-hour blocks cannot). Where the panes keep the desktop's arrangement under the
   compact bar (a touch-first wide screen), the same button stands in the Settings sheet's Chart tiles, after Liq levels. The setting is
-  `lmf.positions` (`{v, on, group}`), written only on a change and never in a backup. On, the map draws a dot per position still open at its
+  `lmf.positions` (`{v, on, group}`), written only on a change and never in a backup. Where positions are followed until they close (below)
+  the map draws a dot per position at the price it was first seen at, those closed since faint; on a day without such a file, one per position still open at its
   day's closing snapshot (today: at the latest snapshot) at its recorded opening minute and average entry price (adding to a position moves the average, so its dot can
   stand away from the candle it was opened in; the panel's question and the help explain it), longs in the buy colour and shorts
   in the sell colour, as the approved mock draws them: its size by its value on one fixed square-root scale (a radius of 3.3 px for $2K, 6.4
@@ -478,6 +479,15 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   Coins: the files carry no mark, so in coin units the table, the pop-up and the inspector leave the value out. `scripts/positions-mock.mts` serves made-up files
   (`scripts/positions-fixture.mts`) on the five routes, with the pass and through a link (`--link ok`, `refuse`, `404` as the service
   answers until its link build, `off`), for local work.
+- **Positions followed and trades told apart** (`positions/lives.ts`, `live-orders.ts` and their readers `lives-source.ts`; what a visitor sees
+  is in docs/reference.md). The files stand beside the positions pane's and are read the same way: through the tab's data link, with a pass of
+  level 10, in force when the answer comes. `positions-lives/<D>.json` (the positions opened on a UTC day, read once, again when the changes no
+  longer go over it), `positions-lives-today.json` and `positions-lives-since.json` (what changed in the older days, and how long positions stay
+  open, in tenths) every five minutes; which days exist is in the index's `lives`. `positions-live.json` (the last half hour's orders told apart
+  and the positions they opened) every ten seconds while the view reaches the present, `positions-live/<D>.json` every four minutes for what is
+  older. A service without them lists none and nothing is asked: the page then draws exactly as before. No row holds a wallet, or an account's
+  size, leverage or liquidation price. For trying the page against files of one's own, `?lives=http://127.0.0.1:<port>` on a page of this
+  computer reads these files alone from there, without a pass; any other page or address is left out (`livesPreview`).
 - **The launch words** (wave 2). Under the tiers the Plus page and the presentation say "$10 a month through Patreon", name the three
   things Plus adds (the whole BTC liquidation-level history, trader groups side by side, and the +PnL positions, named as the Chart deck's
   button; no section for stops and take profits, which are free), give the offer with the Inner Circle tier and a "Join on Patreon" link to

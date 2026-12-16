@@ -611,47 +611,54 @@ function dotted(g: Ctx, x0: number, x1: number, y: number, color: string, alpha 
   g.beginPath(); g.moveTo(x0, Math.round(y) + 0.5); g.lineTo(x1, Math.round(y) + 0.5); g.stroke(); g.restore();
 }
 
-/** One position whose trader buys more lower: its dot goes to the average, straight down. */
-const AVG_PATH = [50_350, 50_150, 50_000, 49_700, 49_800, 49_100, 48_700, 48_850, 48_100, 47_400, 46_500, 46_000, 46_250];
-const AVG_MS = 16_000;
-const positionsAverage: Scene = {
-  duration: AVG_MS, rest: 0.92, height: 230,
+/** One position from its opening to its close: its line goes on with time, steps to the average where its trader buys more lower, and ends in a cross. */
+const LIFE_PATH = [50_350, 50_150, 50_000, 49_300, 48_500, 47_700, 46_700, 46_000, 46_300, 47_100, 47_800, 48_500, 49_000];
+const LIFE_MS = 16_000;
+const positionsLife: Scene = {
+  duration: LIFE_MS, rest: 0.94, height: 230,
   draw(g, w, h, u, th) {
     g.fillStyle = th.bg; g.fillRect(0, 0, w, h);
-    const pw = Math.min(600, w - 24), px = (w - pw) / 2, top = STRIP + 12, foot = h - 14;
-    const texts = [t('1 BTC at 50,000'), t('Average 48,000'), t('+1 BTC at 46,000')] as const;
+    const pw = Math.min(600, w - 24), px = (w - pw) / 2, top = STRIP + 14, foot = h - 14;
+    const texts = [t('1 BTC at 50,000'), t('Average 48,000'), t('+1 BTC at 46,000'), t('Closed at 49,000')] as const;
     font(g, 11.5, 700);
     const labelW = Math.min(pw * 0.44, Math.max(...texts.map(x => g.measureText(x).width)) + 10), plotW = pw - labelW, slot = plotW / 12;
     const x = (i: number): number => px + (i + 0.5) * slot, y = (p: number): number => top + (50_750 - p) / (50_750 - 45_650) * (foot - top);
-    const shown = u < 0.18 ? 2 : u < 0.42 ? 2 + Math.min(9, 1 + Math.floor((u - 0.18) / 0.22 * 9)) : u < 0.6 ? 11 : 12;
-    const came = smooth((u - 0.03) * AVG_MS / 400), added = smooth((u - 0.43) * AVG_MS / 400), moved = smooth((u - 0.63) * AVG_MS / 900), landed = smooth((u - 0.63 - 900 / AVG_MS) * AVG_MS / 350);
-    const xo = x(1), xa = x(10), labels = px + plotW + 6, dotY = mix(y(50_000), y(48_000), moved);
-    dotted(g, xo + 9, labels - 4, y(50_000), th.muted, came); dotted(g, xa + 8, labels - 4, y(46_000), th.muted, added); dotted(g, xo + 11, labels - 4, y(48_000), th.bid, landed);
+    // The candles come one by one, in three stretches: to the purchase, then back up to the close.
+    const fell = clamp((u - 0.18) / 0.2), rose = clamp((u - 0.6) / 0.16), at = 1 + 5 * fell + 5 * rose, shown = Math.min(12, 2 + Math.floor(at - 1 + 1e-6));
+    const came = smooth((u - 0.03) * LIFE_MS / 400), added = smooth((u - 0.4) * LIFE_MS / 400), stepped = smooth((u - 0.5) * LIFE_MS / 700), closed = smooth((u - 0.78) * LIFE_MS / 700), faint = smooth((u - 0.86) * LIFE_MS / 500);
+    const xo = x(1), xa = x(6), xc = x(11), labels = px + plotW + 6;
+    dotted(g, xa + 4, labels - 4, y(50_000), th.muted, came); dotted(g, xa + 8, labels - 4, y(46_000), th.muted, added);
+    dotted(g, xc + 6, labels - 4, y(48_000), th.muted, stepped); dotted(g, xc + 8, labels - 4, y(49_000), th.bid, closed);
     for (let i = 0; i < shown; i++) {
-      const open = AVG_PATH[i]!, close = AVG_PATH[i + 1]!;
+      const open = LIFE_PATH[i]!, close = LIFE_PATH[i + 1]!;
       greyCandle(g, x(i), Math.max(4, slot * 0.6), { open, close, high: Math.max(open, close) + 130 + (i * 37) % 90, low: Math.min(open, close) - 110 - (i * 53) % 90 }, y, th);
     }
     // What was bought later, dashed, with one pulse as it comes.
     if (added > 0.01) {
-      const pulse = clamp((u - 0.44) * AVG_MS / 900);
+      const pulse = clamp((u - 0.41) * LIFE_MS / 900);
       g.save(); g.strokeStyle = th.bid; g.lineWidth = 1.8; g.globalAlpha = added; g.setLineDash([2.4, 2.4]); g.beginPath(); g.arc(xa, y(46_000), 6, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
       if (pulse > 0 && pulse < 1) { g.globalAlpha = 1 - pulse; g.beginPath(); g.arc(xa, y(46_000), 6 + 14 * pulse, 0, Math.PI * 2); g.stroke(); }
       g.restore();
     }
-    // Where the dot was, and the way it went.
-    if (moved > 0.02) {
-      g.save(); g.strokeStyle = th.bid; g.lineWidth = 1.4; g.globalAlpha = 0.4; g.beginPath(); g.arc(xo, y(50_000), 6.5, 0, Math.PI * 2); g.stroke();
-      const from = y(50_000) + 8, to = dotY - 12;
-      if (to - from > 6) { g.globalAlpha = 0.85; g.beginPath(); g.moveTo(xo, from); g.lineTo(xo, to); g.moveTo(xo - 4, to - 5); g.lineTo(xo, to); g.lineTo(xo + 4, to - 5); g.stroke(); }
+    // The line: level with time, a step where the average moved, up to the price at the close.
+    if (came > 0.5 && at > 1.02) {
+      const stepY = mix(y(50_000), y(48_000), stepped), endY = mix(y(48_000), y(49_000), closed);
+      g.save(); g.strokeStyle = th.bid; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); g.moveTo(xo + 8, y(50_000)); g.lineTo(Math.max(xo + 8, Math.min(xa, x(at))), y(50_000));
+      if (stepped > 0.01) g.lineTo(xa, stepY);
+      if (rose > 0) g.lineTo(x(at), y(48_000));
+      if (closed > 0.01) g.lineTo(xc, endY);
+      g.stroke();
+      if (stepped > 0.9) { g.fillStyle = th.bid; g.beginPath(); g.arc(xa, y(48_000), 3.6, 0, Math.PI * 2); g.fill(); }
+      if (closed > 0.9) { g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(xc - 5, endY - 5); g.lineTo(xc + 5, endY + 5); g.moveTo(xc + 5, endY - 5); g.lineTo(xc - 5, endY + 5); g.stroke(); }
       g.restore();
     }
-    positionDot(g, xo, dotY, mix(6.5, 9, moved) * came, th.bid, came);
+    positionDot(g, xo, y(50_000), 8 * came, th.bid, came * mix(1, 0.45, faint));
     const say = (text: string, at: number, a: number, weight: number, color: string): void => {
       if (a < 0.02) return;
       g.save(); g.globalAlpha = a; note(g, text, labels, at, th, 'left', color, fitSize(g, text, w - labels - 4, 11.5, weight), weight); g.restore();
     };
-    say(texts[0], y(50_000), came, 400, th.text); say(texts[2], y(46_000), added, 400, th.text); say(texts[1], y(48_000), landed, 700, th.bid);
-    strip(g, w, th, u, AVG_MS, [[0, tg('A trader buys 1 BTC at 50,000.')], [0.18, tg('The price falls. The dot does not move.')], [0.42, tg('The same trader buys 1 BTC more at 46,000.')], [0.6, tg('At the next snapshot, the dot moves to 48,000.')], [0.8, tg('It moved down, but not sideways.')]]);
+    say(texts[0], y(50_000), came, 400, th.text); say(texts[2], y(46_000), added, 400, th.text); say(texts[1], y(48_000), stepped, 400, th.text); say(texts[3], y(49_000), closed, 700, th.bid);
+    strip(g, w, th, u, LIFE_MS, [[0, tg('A trader buys 1 BTC at 50,000.')], [0.18, tg('The line follows the position as time goes on.')], [0.4, tg('The same trader buys 1 BTC more at 46,000.')], [0.5, tg('The line steps to the new average, 48,000.')], [0.77, tg('It closes at 49,000: a cross, and the circle turns faint.')]]);
   },
 };
 
@@ -691,7 +698,7 @@ const positionsPane: Scene = {
       const came = smooth((run - d.hour) / 0.8), left = d.gone ? smooth((u - goneAt(d.gone)) * PANE_MS / 350) : 0, side = d.side > 0 ? 0 : 1;
       seen[d.block]![side]! += came; open[d.block]![side]! += came * (1 - left);
       const dx = hourX(d.hour), dy = y(DAY_PATH[Math.floor(d.hour)]! + d.off), dim = d.block === 1 ? 1 : 1 - 0.8 * lit;
-      positionDot(g, dx, dy, d.r * came * (1 - 0.4 * left), d.side > 0 ? th.bid : th.ask, came * (1 - left) * dim);
+      positionDot(g, dx, dy, d.r * came, d.side > 0 ? th.bid : th.ask, came * (1 - 0.72 * left) * dim);
       // The first to close is pointed out before it goes.
       if (d.gone === 1) {
         const ring = smooth((u - 0.33) * PANE_MS / 250) * (1 - left);
@@ -712,7 +719,7 @@ const positionsPane: Scene = {
     for (let k = 0; k < 4; k++) note(g, `${String(k * 6).padStart(2, '0')}:00${k === 3 ? ' UTC' : ''}`, x0 + k * bw, h - 10, th, 'left', th.muted, bw < 70 && k === 3 ? 9.5 : 10.5);
     const move = smooth((u - 0.77) * PANE_MS / 900);
     if (u > 0.765) pointer(g, mix(w * 0.86, x0 + bw * 1.5, move), mix(h - 30, zero + 14, move), th);
-    strip(g, w, th, u, PANE_MS, [[0, tg('New positions add dots above. The bars grow.')], [0.3, tg('A closed position loses its dot. The fill drops.')], [0.62, tg('The day ends. Its dots and bars stop changing.')], [0.76, tg('Hover a block to light its dots.')]]);
+    strip(g, w, th, u, PANE_MS, [[0, tg('New positions add dots above. The bars grow.')], [0.3, tg('A closed position turns faint. The fill drops.')], [0.62, tg('The day ends. Its dots and bars stop changing.')], [0.76, tg('Hover a block to light its dots.')]]);
   },
 };
 
@@ -1520,7 +1527,7 @@ const scales: Scene = {
 };
 
 export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'positions-average': positionsAverage, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 

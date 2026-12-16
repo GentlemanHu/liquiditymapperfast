@@ -19,7 +19,7 @@ import { FLOW_MAX_DAYS, WHO_CLOSED_MOVE, whoClosed, type GroupFlows } from '../g
 import type { RangeLine } from '../range/stats.ts';
 import type { RangeLead } from '../range/tool.ts';
 import type { RangeSelection } from '../range/selection.ts';
-import { DAY_MS, DOT_GROUP, type PositionsDots } from './format.ts';
+import { DAY_MS, DOT_GROUP, placeOf, type PositionsDots } from './format.ts';
 import { positionsStatus } from './words.ts';
 import type { DayPrices } from './day-price.ts';
 import type { Positions } from './positions.ts';
@@ -331,7 +331,7 @@ export class PositionsRange implements RangeLead {
     const s = this.#sum;
     if (!some || !s || !this.positions.drawn) { this.positions.setPick(null); return; }
     const p = some.length === 1 && !this.#playing ? some[0]! : null;
-    this.positions.setPick({ key: `${this.#sumKey}|top|${name}`, span: s.span, back, items: some, ...(p ? { one: { t: p.dots.t[p.i]!, price: p.price, r: dotRadius(p.dots.usd[p.i]!), side: p.side } } : {}) });
+    this.positions.setPick({ key: `${this.#sumKey}|top|${name}`, span: s.span, back, items: some, ...(p ? { one: { t: p.dots.t[p.i]!, price: placeOf(p.dots, p.i), r: dotRadius(p.dots.usd[p.i]!), side: p.side } } : {}) });
   }
 
   #play(): void {

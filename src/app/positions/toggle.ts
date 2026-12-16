@@ -58,8 +58,8 @@ export function createPositionsToggle(positions: Positions, status: () => string
     // Another coin: that they are BTC's alone, and no switch for what this coin cannot show.
     if (positions.absent === 'other-coin') { if (said) body.append(note(said)); return; }
     const v = prefs.value;
-    // The question the dots raise, answered by the help this panel's "?" opens; put away while that shows (positions.css).
-    const why = el('button', { type: 'button', class: 'pos-why', textContent: t('Why are some dots away from the price?') });
+    // What the lines are for, answered by the help this panel's "?" opens; put away while that shows (positions.css).
+    const why = el('button', { type: 'button', class: 'pos-why', textContent: t('What became of a position?') });
     why.onclick = () => { openHelpAt(why, 'positions', 'why'); };
     body.append(
       switchRow(t('Show +PnL positions'), positionsTip(), v.on, on => { prefs.set({ on }); }),

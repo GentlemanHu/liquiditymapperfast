@@ -118,13 +118,13 @@ export class GlDots {
 
   /**
    * Draw `d` into the canvas as a picture of `w` by `h` device px at `ratio` device px per CSS px whose plot's (0, 0) is `origin` CSS px in:
-   * in the dots' order, each in `looks` (by side, then size class: `classOf`), its rim `rimWidth` px wide, a halo `haloWidth` px wide 2 CSS
+   * in the dots' order, each in `looks` (by side, then size class, the closed ones' after: `classOf`), its rim `rimWidth` px wide, a halo `haloWidth` px wide 2 CSS
    * px out where its look has one; the sides in `buy` and `sell`. The canvas keeps the picture's size, so a lit block's dots drawn after the
    * picture do not resize it (the caller copies the part it needs); it must be copied before the task ends (its drawing is not kept).
    * `finish`: wait for the card to have drawn (a probe of the cost, never the page's own drawing). False where it cannot draw (the layer
    * draws in script then).
    */
-  draw(d: Placed, looks: DotLook[][], classOf: (r: number) => number, buy: Rgb, sell: Rgb, ratio: number, origin: number, w: number, h: number, rimWidth: number, haloWidth: number, finish = false): boolean {
+  draw(d: Placed, looks: DotLook[][], classOf: (r: number, gone: number) => number, buy: Rgb, sell: Rgb, ratio: number, origin: number, w: number, h: number, rimWidth: number, haloWidth: number, finish = false): boolean {
     const p = this.#ready(), gl = this.#gl;
     if (!p || !gl || gl.isContextLost() || w < 1 || h < 1 || w > p.maxSize || h > p.maxSize) return false;
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
@@ -132,7 +132,7 @@ export class GlDots {
     if (this.#data.length < d.n * 8) this.#data = new Float32Array(Math.ceil(Math.max(d.n, 1_024) * 1.5) * 8);
     const data = this.#data;
     for (let k = 0, o = 0; k < d.n; k++, o += 8) {
-      const r = d.r[k]!, long = d.side[k]! > 0, look = looks[long ? 0 : 1]![classOf(r)]!, count = d.count[k]!;
+      const r = d.r[k]!, long = d.side[k]! > 0, look = looks[long ? 0 : 1]![classOf(r, d.gone[k]!)]!, count = d.count[k]!;
       data[o] = (d.x[k]! + origin) * ratio; data[o + 1] = (d.y[k]! + origin) * ratio; data[o + 2] = r * ratio; data[o + 3] = long ? count : -count;
       data[o + 4] = look.fill / DEPTH_ONE; data[o + 5] = look.rim / DEPTH_ONE; data[o + 6] = look.halo / DEPTH_ONE; data[o + 7] = (r + 2) * ratio;
     }
