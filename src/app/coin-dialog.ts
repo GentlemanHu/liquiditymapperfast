@@ -17,7 +17,7 @@ export function matchCoins(coins: readonly Coin[], query: string): Coin[] {
   const q = query.trim().toUpperCase();
   if (!q) return [...coins];
   const bare = q.replace(/&/g, 'N').replace(/[^A-Z0-9]/g, '');
-  const also = (c: Coin): boolean => bare.length > 1 && isSingleMarket(c.coin) && ALSO[c.coin]!.some(name => name.startsWith(bare));
+  const also = (c: Coin): boolean => bare.length > 1 && isSingleMarket(c.coin) && [c.coin, ...ALSO[c.coin] ?? []].some(name => name.startsWith(bare));
   const starts = coins.filter(c => c.coin.startsWith(q)), holds = coins.filter(c => !c.coin.startsWith(q) && c.coin.includes(q));
   return [...starts, ...holds, ...coins.filter(c => !c.coin.includes(q) && also(c))];
 }

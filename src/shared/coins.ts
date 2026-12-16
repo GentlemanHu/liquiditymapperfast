@@ -198,7 +198,9 @@ export const MARKET_LISTS: Readonly<Record<CoinVenue, { urls: { url: string; ini
         const universe = list(at(body, 0, 'universe')), contexts = list(at(body, 1));
         return universe.map((u, i) => { const symbol = text(at(u, 'name')); return at(u, 'isDelisted') === true ? null : rowOf('hyperliquid', coinOf(symbol), { symbol }, num(at(contexts, i, 'markPx')), num(at(contexts, i, 'dayNtlVlm'))); }).filter(r => r !== null);
       };
-      return [...rows(own, name => name), ...rows(xyz, name => Object.keys(SINGLE_MARKETS).find(coin => SINGLE_MARKETS[coin]!.symbol === name) ?? null)];
+      // An answer without Hyperliquid's own markets is a failed read, whatever the second list holds: else every coin would lose its listing there.
+      const main = rows(own, name => name);
+      return main.length ? [...main, ...rows(xyz, name => Object.keys(SINGLE_MARKETS).find(coin => SINGLE_MARKETS[coin]!.symbol === name) ?? null)] : [];
     },
   },
   deribit: {

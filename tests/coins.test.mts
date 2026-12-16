@@ -119,6 +119,9 @@ test('the stock-index markets are offered from Hyperliquid alone, and a failed r
   // That list failing is not Hyperliquid's failure.
   const got = await fetchLists(async (url, init) => { if (init?.body.includes('"dex"')) throw new Error('500'); if (url.includes('hyperliquid')) return own; throw new Error('off'); }, NOW);
   assert.deepEqual(got.hyperliquid!.map(r => r.coin), ['BTC']);
+  // And without Hyperliquid's own markets there is no list of Hyperliquid's, whatever the second holds.
+  assert.deepEqual(MARKET_LISTS.hyperliquid.read([[], xyz], NOW), []);
+  assert.equal((await fetchLists(async (url, init) => init?.body.includes('"dex"') ? xyz : url.includes('hyperliquid') ? {} : [], NOW)).hyperliquid, null);
   assert.deepEqual([hyperliquidDex('xyz:SP500'), hyperliquidDex('kPEPE')], ['xyz', null]);
   assert.deepEqual([hyperliquidContexts('xyz:SP500'), hyperliquidContexts('BTC')], [{ type: 'metaAndAssetCtxs', dex: 'xyz' }, { type: 'metaAndAssetCtxs' }]);
 });
