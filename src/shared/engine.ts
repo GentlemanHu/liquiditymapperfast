@@ -14,6 +14,7 @@ import { OI_PAGE_VENUES, OI_SAMPLE_VENUES, fetchCandles, fetchOiHistory, fetchOi
 import { inverseOiId, oiInstrument, oiProfileOf, type OiProfileAnswer, type OiSeries } from './oi-profile.ts';
 import { oneSidedReading } from './oi-sides.ts';
 import { closeRead, filedAt } from './oi-close.ts';
+import { rebin } from './history-hour.ts';
 import { browserVenues, type BrowserVenue } from './venues.ts';
 import { BTC, SCALES, type Coin, type MarketVenue } from './coins.ts';
 import type { BookConnector, OiEvent, TradeEvent } from './connector.ts';
@@ -499,7 +500,7 @@ export class Engine {
       if (!book) { book = { inst, step, columns: [] }; books.set(key, book); }
       book.columns.push(column);
     }
-    return [...books.values()].flatMap(({ inst, step, columns }) => this.recorder.adopt(inst, step, columns).map(column => ({ inst, step, column })));
+    return [...books.values()].flatMap(({ inst, step, columns }) => this.recorder.adopt(inst, step, columns, rebin).map(column => ({ inst, step: this.recorder.steps.get(inst)!, column })));
   }
 
   /**

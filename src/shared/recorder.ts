@@ -58,6 +58,8 @@ export interface ColumnStore {
   /** Insert missing columns atomically with `INSERT OR IGNORE`, returning the minute timestamps SQLite accepted. */
   saveMissing?(instrumentId: string, columns: readonly Column[], step: number): number[];
 }
+/** A minute's bins put on another step (shared/history-hour.ts `rebin`). */
+export type Rebin = (c: { bins: Int32Array; bid: Float32Array; ask: Float32Array; step: number }, step: number) => { bins: Int32Array; bid: Float32Array; ask: Float32Array };
 /** An open minute: the USD per bin summed over its `n` samples, and the tracker summed over its `ltN` samples (null until the first). */
 interface Pending { t: number; n: number; step: number; bid: Map<number, number>; ask: Map<number, number>; lt: Float64Array | null; ltN: number }
 
@@ -438,7 +440,7 @@ export class DepthRecorder {
     instrumentId: string,
     srcStep: number,
     columns: readonly Column[],
-    rebinFn?: (c: { bins: Int32Array; bid: Float32Array; ask: Float32Array; step: number }, step: number) => { bins: Int32Array; bid: Float32Array; ask: Float32Array },
+    rebinFn?: Rebin,
   ): number[] {
     const localStep = this.steps.get(instrumentId);
     if (localStep === undefined || !(localStep > 0) || !(srcStep > 0) || !columns.length) return [];
@@ -541,13 +543,18 @@ export class DepthRecorder {
   /**
    * Minutes recorded elsewhere that came in while this recorder runs, stored already by whoever read them (an hour of the recorded history
    * that landed after the page had opened, app/browser/idb.ts `lateColumns`): memory takes each ended minute it lacks or holds a thinner copy
-   * of, as the start takes them. For a recorder that holds its whole retention in memory (the page's); a server backfills with `heal`. A book
-   * recorded on another step keeps its own. The minutes it took, as it holds them.
+   * of, as the start takes them. For a recorder that holds its whole retention in memory (the page's); a server backfills with `heal`. The
+   * minutes it took, as it holds them, on the step it holds them on (`steps`).
+   *
+   * Where the service's steps were not known as the page opened (a slow `latest.json`), a book's minutes since then are on the step its price
+   * gave it, which need not be the service's (10 against 20 at $42,000, 2026-12-16): they move onto a coarser step that theirs goes into, and
+   * else what comes in is put on theirs (`rebin`), so a day of the map is not turned away for a few minutes' grid.
    */
-  adopt(instrumentId: string, step: number, columns: readonly Column[]): Column[] {
+  adopt(instrumentId: string, step: number, columns: readonly Column[], rebin: Rebin): Column[] {
     if (!(step > 0) || !columns.length) return [];
-    if (!this.steps.has(instrumentId)) this.steps.set(instrumentId, step);
-    if (this.steps.get(instrumentId) !== step) return [];
+    const own = this.steps.get(instrumentId);
+    if (own === undefined) this.steps.set(instrumentId, step);
+    else if (own !== step && !this.#restep(instrumentId, own, step, rebin)) columns = columns.map(c => ({ ...c, ...rebin({ bins: c.bins, bid: c.bid, ask: c.ask, step }, own) }));
     const now = this.#now(), cutoff = Math.max(this.#cutoff, now - this.#retentionMs);
     const before = Math.min(Math.floor(now / COLUMN_MS) * COLUMN_MS, this.#pending.get(instrumentId)?.t ?? Infinity);
     const list = this.#list(instrumentId), taken: Column[] = [];
@@ -560,6 +567,22 @@ export class DepthRecorder {
     }
     if (taken.length) this.#forgetMerged(instrumentId, taken);
     return taken;
+  }
+
+  /** Hold `id`'s minutes, the open one too, on `step` instead of `own` from here on, and write them again on it; false where `own` does not go into it. */
+  #restep(id: string, own: number, step: number, rebin: Rebin): boolean {
+    const ratio = step / own, factor = Math.round(ratio);
+    if (this.#readsBack || factor < 2 || Math.abs(ratio - factor) > 1e-9) return false;
+    this.steps.set(id, step);
+    const list = this.columns.get(id) ?? [];
+    list.forEach((c, i) => { list[i] = { ...c, ...rebin({ bins: c.bins, bid: c.bid, ask: c.ask, step: own }, step) }; this.#persist(id, list[i]!, step); });
+    const open = this.#pending.get(id);
+    if (open) {
+      const onto = (side: Map<number, number>): Map<number, number> => { const out = new Map<number, number>(); for (const [bin, usd] of side) { const to = Math.floor(bin / factor); out.set(to, (out.get(to) ?? 0) + usd); } return out; };
+      open.step = step; open.bid = onto(open.bid); open.ask = onto(open.ask);
+    }
+    const prefix = `${id}|`; this.#merged.deleteWhere(key => key.startsWith(prefix));
+    return true;
   }
 
   /** Commit everything still accumulating (shutdown). */
