@@ -266,7 +266,7 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
         t('With Table on, the table says the bar and no card opens.')] },
       { id: 'chart', title: t('On the chart'), text: [t('Point at a group (its lane, its name or its line in the table), and its position circles light up on the chart while everything else fades. They are the positions it opened, at their entry price, faint where closed since; the bars are what it bought and sold, closing included.'),
         t('Click one bar, and only the positions first seen around that bar stay bright. New positions are looked for about twice an hour, so they can stand a little to the right of the bar.'),
-        t('By account size no circles light up: a strip along the foot of the chart shows the group\'s net market orders instead. Unlabelled traders were in no group, so they have no circles.')] },
+        t('Which group a position is in, by all-time profit or by account size, is as it was when the position was first seen. Unlabelled traders were in no group, so they have no circles.')] },
       { id: 'unusual', title: t('Unusual bars and groups'), text: [
         t("A bar much larger than its lane's bars before it has an outline and a dot past its tip, and the table says how unusual it is (Highlights). A lane is judged once its whole baseline, Highlights' length of bars at that size, is recorded."),
         t("A tag after a lane's name, such as ▲ 2.4× · 24 h vs 28 d, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Its usual is the median of the 28 days before. Press it to open Groups on that group."),

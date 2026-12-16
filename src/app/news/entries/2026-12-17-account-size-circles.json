@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-17-account-size-circles",
+ "date": "2026-12-17",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "Market orders by account size: point at a group and its positions light up on the chart, as they do by all-time profit.",
+  "de": "Market-Orders nach Kontogröße: Zeige auf eine Gruppe, und ihre Positionen leuchten im Chart auf, wie schon nach Gesamtgewinn.",
+  "es": "Órdenes de mercado por tamaño de cuenta: señala un grupo y sus posiciones se iluminan en el gráfico, igual que por beneficio histórico.",
+  "fr": "Ordres au marché par taille de compte : pointez un groupe et ses positions s'allument sur le graphique, comme par profit total.",
+  "it": "Ordini a mercato per dimensione del conto: punta su un gruppo e le sue posizioni si accendono sul grafico, come già per profitto storico.",
+  "ja": "成行注文の口座サイズ別表示：グループを指すと、全期間の利益別と同じように、そのポジションがチャートで明るくなります。",
+  "ko": "계정 규모별 시장가 주문: 그룹을 가리키면 전체 기간 수익별과 마찬가지로 그 그룹의 포지션이 차트에서 밝아집니다.",
+  "pt": "Ordens a mercado por tamanho da conta: aponte para um grupo e as posições dele se acendem no gráfico, como já acontece por lucro histórico.",
+  "ru": "Рыночные ордера по размеру счёта: наведите указатель на группу, и её позиции подсветятся на графике, как и по прибыли за всё время.",
+  "tr": "Hesap boyutuna göre piyasa emirleri: bir grubun üzerine gelin, tüm zamanlar kârına göre olduğu gibi pozisyonları grafikte öne çıksın.",
+  "uk": "Ринкові ордери за розміром рахунку: наведіть вказівник на групу, і її позиції підсвітяться на графіку, як і за сукупним прибутком.",
+  "zh": "按账户规模查看市价单：指向一个分组，它的仓位就会在图表上高亮，与按历史总盈利时一样。"
+ }
+}

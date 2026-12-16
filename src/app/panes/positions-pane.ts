@@ -23,7 +23,6 @@ import { PositionsInspector, blockCard, blockLines, blockTable, blockTime, count
 import { GroupsPanel, groupsButtonText, type PanelBand } from '../positions/groups-panel.ts';
 import { GroupPick } from '../positions/group-pick.ts';
 import { pickOfBand, unreadWords } from '../positions/group-words.ts';
-import { QUARTER_MS, ordersStrip, type GroupStrip } from '../positions/group-strip.ts';
 import { minSizeTip } from '../positions/toggle.ts';
 import type { Positions } from '../positions/positions.ts';
 import { LIVE_WINDOWS, type LiveWindow, type PositionsDetail, type PositionsView } from '../positions/settings.ts';
@@ -134,10 +133,6 @@ export class PositionsPane extends TimePane {
   /** Market orders: the bar size drawn last (live-lanes.ts `flowStep` keeps it within its slack), the bars, the lane shown alone, and the group a row points at. */
   #moStep: number | null = null;
   readonly #slots = new FlowSlotCache();
-  /** The quarter hours of a group by account size, for its strip along the chart's foot while the bars here are finer. */
-  readonly #quarters = new FlowSlotCache();
-  /** That strip as this drawing found it (`Positions.setLaneStrip`). */
-  #strip: GroupStrip | null = null;
   #solo: string | null = null;
   /** The group of the Groups panel on the chart (the row a mouse is on there, else the one chosen), while it is open. */
   #framedBand: PanelBand | null = null;
@@ -472,7 +467,6 @@ export class PositionsPane extends TimePane {
   protected override undrawn(): void {
     this.#detailShown(null);
     this.positions.light(null);
-    this.positions.setLaneStrip(null);
     this.#line = null;
     this.#pauseLiveFlows();
     this.#table.clear(); this.#table.release();
@@ -578,7 +572,7 @@ export class PositionsPane extends TimePane {
   }
 
   protected draw(): void {
-    this.#lit = this.#strip = null;
+    this.#lit = null;
     if (!this.pointer) this.#came = null;
     this.#drawView();
     // Where no lane lights anything (New positions; Market orders before its recording), a group of the Groups panel still lights its circles: the one
@@ -587,7 +581,6 @@ export class PositionsPane extends TimePane {
     if (!this.#lit && this.positions.drawn && (at || chosen)) this.#lit = { at: at && { pick: at }, held: chosen && { pick: chosen } };
     const lit = this.#lit as { at: LitAt | null; held: LitAt | null } | null;
     this.positions.light(lit?.at ?? null, lit?.held ?? null);
-    this.positions.setLaneStrip(this.#strip);
   }
   /** The group of the Groups panel on the chart: the one pointed at there goes before what is held, the one it stands on only while nothing is, here or in Flow history. */
   #panelBand(pointed: boolean): PanelBand | null { return this.#framedBand?.pointed === pointed && (pointed || !this.flowHeld?.()) ? this.#framedBand : null; }
@@ -868,12 +861,6 @@ export class PositionsPane extends TimePane {
     const own = only ? bar : null;
     this.#lit = { at: groupPick || herePick ? { pick: pick!, bar, held: pinned !== null, own } : onCard ? { pick: onCard.pick, own: range } : panelPick && { pick: panelPick },
       held: pinned ? { pick: only ? held : heldOpen, bar, held: true, own } : heldOpen && { pick: heldOpen } };
-    // A group by account size has no circles: its quarter hours in view, along the chart's foot.
-    const sized = pick ?? held;
-    if (sized?.kind === 'band' && sized.split === 'size') {
-      const ms = Math.max(step, QUARTER_MS), quarters = ms === step ? inView : this.#quarters.get({ historyVersion: lf.historyVersion, tailVersion: lf.tailVersion, tailChangedFrom: lf.tailChangedFrom, step: ms, replayAt, from: Math.floor(v.t0 / ms) * ms, to: Math.ceil(v.t1 / ms) * ms }, () => lf.dataView());
-      this.#strip = ordersStrip(sized, quarters, edge, coins);
-    }
     // The lane it is in. Pointed at by its row, its line, its tag or its name, the others step back; over its bars they do not, where a bar is read across lanes.
     // In a lane switched off there is nothing to set apart: the lanes shown stay as they are, the group's row and its circles say it.
     const group = groupPick && groupPick.kind !== 'preset' ? groupPick : null, front = shownLane(group) ?? (onLine ?? onName)?.id ?? null;
@@ -1049,8 +1036,8 @@ export class PositionsPane extends TimePane {
     // Right after the window's menu: to when, then Delayed where the tail, read again, has said nothing newer for a minute.
     const still = lf.tailStillMs, delayed = caption !== '' && still !== null && still > LIVE_DELAYED_MS;
     if (this.#liveSel.disabled === (caption !== '')) this.#liveSel.disabled = caption === '';
-    // A group by account size, or Unlabelled: it lights no circle, and whoever points at it or holds it is owed the reason (none are drawn in a replay).
-    const dark = this.positions.drawn ? unlitWords(pick, held, this.positions.banded) : '';
+    // Unlabelled, or a group the files of these days do not tell: it lights no circle, and whoever points at it or holds it is owed the reason (none are drawn in a replay).
+    const dark = this.positions.drawn ? unlitWords(pick, held, this.positions) : '';
     // That reason alone: beside the time and the scale it would be cut short before it was said.
     setText(this.#flowNote, dark || [caption, delayed ? t('Delayed') : '', cramped ? t('All 8 needs more height: drag the pane\'s top edge up.') : '', reading ? t('Loading…') : '', short ? `${t('Scale')} ±${amount(scale)}` : '',
       trouble || (learning ? t('Highlights: the usual range is still being learned ({span} needed).', { span: durationText(hl.length * step) }) : '')].filter(Boolean).join(' · '));

@@ -2,17 +2,17 @@
  * The +PnL positions as one thing the page holds under the tiers (`PLUS_TIERS`): the visitor's setting, the files read for it, the dots drawn
  * on the map and the block lit in the pane. Made only under the tiers (main.ts), so a page without them builds, asks and draws nothing of it.
  */
-import { price as priceText } from '../format.ts';
-import { language, t } from '../i18n.ts';
+import { fixedFormat, price as priceText } from '../format.ts';
+import { language, t, tn } from '../i18n.ts';
 import { paletteOf, type Palette } from '../theme.ts';
 import type { Bounds } from '../view.ts';
 import type { Box } from '../placement.ts';
-import { bandOf, bandedDay, blockBars, dotRadius, dotShown, dotsFrom, halfOf, lowerBound, unlabelledShare, type BlockBar, type PositionsGroup } from './model.ts';
+import { bandOf, bandedDay, blockBars, dotRadius, dotShown, dotsFrom, halfOf, lowerBound, sizeOf, unlabelledShare, type BlockBar, type LitGroup, type PositionsGroup } from './model.ts';
 import { PositionsLayer, type LitPick, type LitSpan, type Sets } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
 import { positionsAbsent, positionsStand, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
-import { DAY_MS, DOT_GROUP, closedAt, countedUsd, dayText, placeOf, type Life, type PositionsDay, type PositionsDots } from './format.ts';
+import { DAY_MS, DOT_GROUP, NOT_TOLD, closedAt, countedUsd, dayText, placeOf, type Life, type PositionsDay, type PositionsDots } from './format.ts';
 import { groupLabel, unreadWords } from './group-words.ts';
 import { pastDays, sizeRows, slotOf, usualOf, type SizeRows, type Usual } from './detail.ts';
 import { positionsLegend, type BarCircles, type LegendBlock } from './legend.ts';
@@ -110,8 +110,6 @@ export class Positions {
   /** The area as last drawn, and where its lines in full lay, for the pointer; null: no line drawn. */
   #traceDrawn: { area: AreaTraces; full: FullGeom[] } | null = null;
   #strip: GroupStrip | null = null;
-  /** The strip of a group by account size read in Market orders: over the Groups pop-up's while it is. */
-  #laneStrip: GroupStrip | null = null;
   /** Where the map draws a stretch's strip, in window pixels, or null where it does not show (main.ts): the Groups pop-up opens beside it. */
   stripBox: ((from: number, to: number) => Box | null) | null = null;
   /** Whose circles the pane lights on the map, and the bar it shades there (group-circles.ts). */
@@ -148,10 +146,19 @@ export class Positions {
     }
     return this.#bands.seen || (!this.#bands.any && bandOf(this.prefs.value.group) >= 0);
   }
+  /**
+   * Whether the circles tell the sizes of their traders' accounts (the service writes them since 2026-12-17) on any day in view: the legend names the days that
+   * do not. True where that is not known yet: no day drawn there, or one whose file is on its way.
+   */
+  get sized(): boolean {
+    const v = this.#view, { days, fresh } = this.#drawn(), here = v ? days.filter(d => d.dayStart < v.t1 && d.dayStart + DAY_MS > v.t0) : days;
+    return !here.length || here.some(d => d.account !== undefined || this.lives?.waits(d.day)) || (fresh?.account !== undefined && (!v || (fresh.t[fresh.n - 1]! >= v.t0 && fresh.t[0]! < v.t1)));
+  }
   /** Whose positions are shown: the group chosen, or for one of the eight its half of the traders while no file read tells the eight apart. */
   get group(): PositionsGroup { const chosen = this.prefs.value.group; return bandOf(chosen) < 0 || this.banded ? chosen : halfOf(chosen); }
-  /** The days drawn that touch [t0, t1) and whose files do not tell `group`, one of the eight, apart, by their starts. */
-  unreadDays(group: PositionsGroup, t0: number, t1: number): number[] {
+  /** The days drawn that touch [t0, t1) and whose files do not tell `group`, one of the eight, apart, by their starts. By account size: of the circles as they are drawn, none whose file is on its way. */
+  unreadDays(group: LitGroup, t0: number, t1: number): number[] {
+    if (sizeOf(group) >= 0) return this.#drawn().days.filter(d => !d.account && d.n > 0 && d.dayStart < t1 && d.dayStart + DAY_MS > t0 && !this.lives?.waits(d.day)).map(d => d.dayStart);
     return bandOf(group) < 0 ? [] : this.sets().filter(d => !d.banded && d.dayStart < t1 && d.dayStart + DAY_MS > t0).map(d => d.dayStart);
   }
 
@@ -232,23 +239,17 @@ export class Positions {
     this.#strip = next;
     this.#told();
   }
-  /** The strip of a group by account size read in Market orders; null: none. */
-  setLaneStrip(next: GroupStrip | null): void {
-    if (next?.key === this.#laneStrip?.key) return;
-    this.#laneStrip = next;
-    this.#told();
-  }
   /** The group named in the pane whose circles stand out, and the bar they are of (`GroupCircles.say`): the map draws again only for another group. */
-  light(at: LitAt | null, held: LitAt | null = null): void { if (this.circles.say(at, held, this.banded) || (this.#narrow !== null) !== this.#narrowed) this.#told(); }
+  light(at: LitAt | null, held: LitAt | null = null): void { if (this.circles.say(at, held, this) || (this.#narrow !== null) !== this.#narrowed) this.#told(); }
   /** The group the pane lights, while nothing of the Range panel's is lit over it; null too where none of its circles is in view (`#blank`). */
-  get #lane(): PositionsGroup | null { const group = this.#named; return group !== null && this.#anyInView(group) ? group : null; }
+  get #lane(): LitGroup | null { const group = this.#named; return group !== null && this.#anyInView(group) ? group : null; }
   /** The group named in the pane, whether or not it has a circle to light: none while the Range panel lights its own, a box's lines are drawn, or a flow row has its orders lit. */
-  get #named(): PositionsGroup | null { return this.#pick || this.#lined || this.#hushed ? null : this.circles.group; }
+  get #named(): LitGroup | null { return this.#pick || this.#lined || this.#hushed ? null : this.circles.group; }
   #hushed = false;
   /** A group held in the pane gives way while a row of the flow column has its orders lit on the map, and a box's lines go quiet: one thing is lit at a time, the newest pointed at. */
   hush(on: boolean): void { if (on === this.#hushed) return; this.#hushed = on; if (this.circles.group || this.#lined) this.#told(); }
   /** The group named where the view holds none of its circles: the map stays as at rest and the legend says it, never all else dimmed with nothing lit. */
-  get #blank(): PositionsGroup | null { const group = this.#named; return group !== null && !this.#anyInView(group) ? group : null; }
+  get #blank(): LitGroup | null { const group = this.#named; return group !== null && !this.#anyInView(group) ? group : null; }
   /** The bar of the pane shaded across the map (HeatPane `paneBar`): none while the Range panel's are lit over it, a box's lines are drawn, or its group gives way. */
   get bar(): GroupCircles['bar'] { return this.#pick || this.#lined || this.#hushed ? null : this.circles.bar; }
   /** Every time a circle stands at, whatever its group and size (the checks that first saw them): read once per version of the files. */
@@ -264,18 +265,19 @@ export class Positions {
   /** The view the map last drew the circles in: what the legend counts as in view. */
   #view: Bounds | null = null;
   /** How many circles of `group` stand within the span `of` gives each set (null: none of its) and the view's times and prices, counted up to `most`. */
-  #inView(group: PositionsGroup, of: (d: PositionsDots) => { from: number; to: number } | null, most = Infinity): number {
+  #inView(group: LitGroup, of: (d: PositionsDots) => { from: number; to: number } | null, most = Infinity): number { return this.#count((d, i) => dotShown(d, i, group), of, most); }
+  #count(is: (d: PositionsDots, i: number) => boolean, of: (d: PositionsDots) => { from: number; to: number } | null, most = Infinity): number {
     const v = this.#view;
     let n = 0;
     if (v) for (const d of this.drawnSets()) {
       const s = of(d);
-      if (s) for (let i = lowerBound(d.t, d.n, Math.max(s.from, v.t0)); i < d.n && d.t[i]! < s.to && d.t[i]! <= v.t1; i++) if (placeOf(d, i) >= v.p0 && placeOf(d, i) <= v.p1 && dotShown(d, i, group) && ++n >= most) return n;
+      if (s) for (let i = lowerBound(d.t, d.n, Math.max(s.from, v.t0)); i < d.n && d.t[i]! < s.to && d.t[i]! <= v.t1; i++) if (placeOf(d, i) >= v.p0 && placeOf(d, i) <= v.p1 && is(d, i) && ++n >= most) return n;
     }
     return n;
   }
   #anyHeld: { key: string; any: boolean } | null = null;
   /** Whether the view holds a circle of `group`; before the map has drawn once, taken as so. */
-  #anyInView(group: PositionsGroup): boolean {
+  #anyInView(group: LitGroup): boolean {
     const v = this.#view;
     if (!v) return true;
     const key = `${this.#drawnKey}|${group}|${v.t0}|${v.t1}|${v.p0}|${v.p1}`;
@@ -297,7 +299,7 @@ export class Positions {
     for (const d of this.drawnSets()) { const s = of(d); if (s) for (let i = lowerBound(d.t, d.n, s.from); i < d.n && d.t[i]! < s.to; i++) if (dotShown(d, i, lane)) { n++; if (d.live) live++; if (d.life) followed = true; } }
     const shown = n && this.#inView(lane, of);
     if (!n && checks && typeof checks === 'object') unread = this.unreadDays(lane, checks.first, checks.last + 1)[0];
-    this.#ownHeld = { key, circles: { checks, n, shown, ...(live ? { live } : {}), ...(followed ? { followed: true } : {}), ...(unread === undefined ? {} : { unread }) } };
+    this.#ownHeld = { key, circles: { checks, n, shown, ...(live ? { live } : {}), ...(followed ? { followed: true } : {}), ...(unread === undefined ? {} : { unread, ...(sizeOf(lane) >= 0 ? { split: 'size' as const } : {}) }) } };
     return this.#ownHeld.circles;
   }
   /**
@@ -373,7 +375,7 @@ export class Positions {
   #guessed: ReadonlyMap<number, Found> = new Map();
   readonly #checkTold = { get: (id: number): Found | undefined => this.#found.get(id) ?? this.#guessed.get(id) };
   /** Whose a position read from the trades is, as its circle is drawn. */
-  #whose(p: LivePosition): { group: number; band: number } { return whoseOf(p, this.#checkTold.get(p.id)); }
+  #whose(p: LivePosition): { group: number; band: number; account: number } { return whoseOf(p, this.#checkTold.get(p.id)); }
   #drawn(): DrawnCircles {
     const minUsd = this.prefs.value.minUsd, of = `${this.#read}|${minUsd}`;
     // A price it went without may have come since.
@@ -391,7 +393,7 @@ export class Positions {
       if (!own?.size) return this.#sized(d);
       // Found by a check is not counted by one: today's followed positions can come before the day's count does, and an open one stays told as opened
       // since. One closed by then keeps its blank value: it is none of a block's.
-      for (const [i, id] of own) { const usd = countedUsd(d, i); if (usd >= 0 || d.gone?.[i]) counted.set(id, usd); confirmed.add(id); (d.lifeId?.[i] && d.lifeId[i] === trades.get(id)?.life ? this.#found : guessed).set(id, { t: d.t[i]!, group: d.group[i]!, band: d.band[i]! }); }
+      for (const [i, id] of own) { const usd = countedUsd(d, i); if (usd >= 0 || d.gone?.[i]) counted.set(id, usd); confirmed.add(id); (d.lifeId?.[i] && d.lifeId[i] === trades.get(id)?.life ? this.#found : guessed).set(id, { t: d.t[i]!, group: d.group[i]!, band: d.band[i]!, ...(d.account ? { account: d.account[i]! } : {}) }); }
       const rest = `${minUsd}|${[...own.keys()].sort((a, b) => a - b).join()}`, held = this.#without.get(d);
       if (held?.key === rest) return held.dots;
       const dots = dotsFrom(d, minUsd, own);
@@ -495,9 +497,9 @@ export class Positions {
   }
   #noteHeld: { key: string; note: string } | null = null;
   /** What the view does not show of one of the eight groups: the days whose files do not name it, or that none of its circles is in view. */
-  #noteOf(group: PositionsGroup): string {
+  #noteOf(group: LitGroup): string {
     const v = this.#view;
-    if (bandOf(group) < 0 || !v) return '';
+    if ((bandOf(group) < 0 && sizeOf(group) < 0) || !v) return '';
     const key = `${this.#drawnKey}|${group}|${v.t0}|${v.t1}|${v.p0}|${v.p1}|${language()}`;
     if (this.#noteHeld?.key !== key) {
       this.#noteHeld = { key, note: this.#unreadIn(group) || (this.#anyInView(group) ? '' : t('None of its positions is in this view.')) };
@@ -505,8 +507,18 @@ export class Positions {
     return this.#noteHeld.note;
   }
 
-  /** The days in view whose files do not name `group`, one of the eight, in words; '' for none. */
-  #unreadIn(group: PositionsGroup): string { const v = this.#view; return v ? unreadWords(this.unreadDays(group, v.t0, v.t1)) : ''; }
+  /**
+   * The days in view whose files do not name `group`, one of the eight, in words; '' for none. By account size, also how many circles of the other days have none on
+   * record: opened since the last check by a trader it had not seen, or closed before any check saw them.
+   */
+  #unreadIn(group: LitGroup): string {
+    const v = this.#view;
+    if (!v) return '';
+    const days = unreadWords(this.unreadDays(group, v.t0, v.t1), sizeOf(group) >= 0 ? 'size' : 'pnl');
+    if (sizeOf(group) < 0) return days;
+    const n = this.#count((d, i) => d.account ? d.account[i] === NOT_TOLD : d.live === true, () => ({ from: -Infinity, to: Infinity }));
+    return [days, n ? tn(n, '{n} circle in view has no account size on record.', '{n} circles in view have no account size on record.', { n: fixedFormat(0).format(n) }) : ''].filter(Boolean).join(' ');
+  }
 
   /** The map's hook (HeatPane `positionsLayer`): the dots of the chosen traders, before the candles, and what the view needs asked for. */
   paintOnMap(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number): void {
@@ -522,7 +534,7 @@ export class Positions {
     // of the traders it is part of, dimmed the same, so moving along the eight keeps one ground under them (and one picture).
     const quiet = this.#narrowed = this.#narrow !== null;
     this.layer.paint(ctx, { view, pw, ph, palette: this.#palette, dpr, ...this.#layered, group: lane ? halfOf(lane) : this.group, quiet,
-      active: this.#pick || this.#lined || quiet ? null : lane ? { from: -Infinity, to: Infinity, group: lane, ...(bandOf(lane) >= 0 ? { over: true as const } : {}) } : this.#active });
+      active: this.#pick || this.#lined || quiet ? null : lane ? { from: -Infinity, to: Infinity, group: lane, ...(halfOf(lane) !== lane ? { over: true as const } : {}) } : this.#active });
   }
   /** The circles as the layer draws them: the days', drawn again only when one of them changed, and the trades' own. */
   get #layered(): Sets & { fresh: Sets | null } { const d = this.#drawn(); return { sets: d.days, version: d.same, fresh: d.fresh && { sets: [d.fresh], version: d.key } }; }
@@ -548,9 +560,9 @@ export class Positions {
     return this.#dotHeld.dot;
   }
   #dotHeld: { key: string; dot: PointedDot | null } | null = null;
-  #readDot(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean, lane: PositionsGroup | null, own: BarCircles | null, active: LitSpan | null, box: TraceBox | null): PointedDot | null {
+  #readDot(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean, lane: LitGroup | null, own: BarCircles | null, active: LitSpan | null, box: TraceBox | null): PointedDot | null {
     const plot = { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1, pw, ph };
-    const find = (group: PositionsGroup, span: (LitSpan & { counted?: true; p0?: number; p1?: number }) | null, lit: boolean): PointedDot | null => { const hit = dotAt(this.drawnSets(), plot, group, x, y, touch ? 8 : 1, span); return hit && { ...hit, lit, gone: !!hit.dots.gone?.[hit.i]  }; };
+    const find = (group: LitGroup, span: (LitSpan & { counted?: true; p0?: number; p1?: number }) | null, lit: boolean): PointedDot | null => { const hit = dotAt(this.drawnSets(), plot, group, x, y, touch ? 8 : 1, span); return hit && { ...hit, lit, gone: !!hit.dots.gone?.[hit.i]  }; };
     const span = lane ? own ? this.#spanOf(own) : { from: -Infinity, to: Infinity } : box ? { from: box.t0, to: box.t1, p0: box.p0, p1: box.p1 } : active && { ...active, counted: true as const };
     return (span ? find(lane ?? this.group, span, true) : null) ?? find(lane ? halfOf(lane) : this.group, null, false);
   }
@@ -607,9 +619,9 @@ export class Positions {
   /** Whether something is known of a trade, or about to be: its bubble then answers the pointer before the circles behind it (HeatPane `bubbleKnown`). */
   knows(print: Print): boolean { return this.drawn && print.id === HYPERLIQUID && this.live !== null && (this.live.labelOf(print) !== null || this.live.waits(print)); }
   /** Whether the map draws the circle of a position of `who` worth `usd`: of the group shown or named in the pane, and not smaller than the smallest shown. */
-  #draws(who: { group: number; band: number }, usd: number): boolean {
-    const group = this.#lane ?? this.group, one = bandOf(group);
-    return usd >= this.prefs.value.minUsd && (group === 'all' || (one >= 0 ? who.band === one : who.group === (group === 'profitable' ? DOT_GROUP.profitable : DOT_GROUP.losing)));
+  #draws(who: { group: number; band: number; account: number }, usd: number): boolean {
+    const group = this.#lane ?? this.group, one = bandOf(group), size = sizeOf(group);
+    return usd >= this.prefs.value.minUsd && (group === 'all' || (size >= 0 ? who.account === size : one >= 0 ? who.band === one : who.group === (group === 'profitable' ? DOT_GROUP.profitable : DOT_GROUP.losing)));
   }
   /**
    * The map's hook for a trade's bubble under the pointer (HeatPane `bubbleTold`), `r` its radius at (`x`, `y`): what the order is known to have done and the line of
@@ -659,11 +671,10 @@ export class Positions {
   }
   /**
    * The map's other hook (HeatPane `positionsOver`): what the Range panel lights and the averages it draws, over everything else on the plot,
-   * and the strip of the group chosen in the Groups pop-up, or of one by account size read in Market orders.
+   * and the strip of the group chosen in the Groups pop-up.
    */
   paintOver(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number, foot = ph): void {
-    const strip = this.#laneStrip ?? this.#strip;
-    if (strip) paintGroupStrip(ctx, strip, view, pw, foot, this.#palette);
+    if (this.#strip) paintGroupStrip(ctx, this.#strip, view, pw, foot, this.#palette);
     this.#traceDrawn = null;
     if (!this.drawn) return;
     const area = this.#traces ? this.traces() : null, held = this.#tracesHeld;

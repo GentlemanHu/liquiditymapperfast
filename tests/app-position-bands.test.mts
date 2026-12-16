@@ -8,14 +8,11 @@ import { positionsSum } from '../src/app/positions/range.ts';
 import { readPositionsSettings } from '../src/app/positions/settings.ts';
 import { bandChoices, daysText, groupLabel, keyOfBand, pickOfBand, unreadWords } from '../src/app/positions/group-words.ts';
 import { GroupPick } from '../src/app/positions/group-pick.ts';
-import { QUARTER_MS, ordersStrip } from '../src/app/positions/group-strip.ts';
 import { circlesOf } from '../src/app/positions/group-circles.ts';
 import { dotLines } from '../src/app/positions/hover.ts';
-import { sumSlot } from '../src/app/live-lanes.ts';
 import { flowBandOrder } from '../src/app/group-flows.ts';
 import { traderName } from '../src/app/hl-sides.ts';
 import { itemsOf } from '../src/app/touch-select.ts';
-import type { LiveFlowRow } from '../src/app/live-flows.ts';
 import { FakeEvent, FakePage, type FakeElement } from './fake-dom.mts';
 
 // Every figure here is made up.
@@ -39,7 +36,7 @@ test('the eight groups are named once: the lanes\' ids, the panel\'s keys and th
   assert.deepEqual(BAND_GROUPS.map(keyOfBand), flowBandOrder('pnl').map(b => b.key));
   BAND_GROUPS.forEach((group, i) => {
     assert.equal(bandOf(group), i); assert.equal(halfOf(group), i < 4 ? 'profitable' : 'losing'); assert.ok(isGroup(group));
-    assert.equal(groupLabel(group), traderName(keyOfBand(group))); assert.equal(circlesOf(pickOfBand(keyOfBand(group)), true), group);
+    assert.equal(groupLabel(group), traderName(keyOfBand(group))); assert.equal(circlesOf(pickOfBand(keyOfBand(group)), { banded: true, sized: true }), group);
   });
   assert.deepEqual([bandOf('all'), halfOf('losing'), isGroup('pnl:8'), isGroup('size:0'), pickOfBand('pnl99')], [-1, 'losing', false, false, null]);
   assert.equal(pickOfBand(flowBandOrder('size')[2]!.key)?.kind, 'band');
@@ -129,15 +126,4 @@ test('a list the page draws itself names the groups of its choices by a heading'
   const under = { tagName: 'OPTGROUP', label: 'All-time profit' }, list = { tagName: 'SELECT' };
   const select = { options: [{ text: 'Everyone', disabled: false, parentElement: list }, { text: 'Made $1M+', disabled: false, parentElement: under }, { text: 'Lost $1M+', disabled: false, parentElement: under }] } as unknown as HTMLSelectElement;
   assert.deepEqual(itemsOf(select).map(i => [i.id, i.label, i.heading === true]), [['0', 'Everyone', false], ['heading:1', 'All-time profit', true], ['1', 'Made $1M+', false], ['2', 'Lost $1M+', false]]);
-});
-
-test('a group by account size: its whole ended quarters as a strip, never anything finer', () => {
-  const cells = (v: number): number[] => [v, 0, 0, 0, 0, 0], row = (t: number, size2: number): LiveFlowRow => ({ t, coverMs: MIN, price: 90_000, all: cells(0), pnl: Array.from({ length: 8 }, () => cells(0)), pnlOther: cells(0), size: Array.from({ length: 8 }, (_, i) => cells(i === flowBandOrder('size')[2]!.index ? size2 : 0)), sizeOther: cells(0), makers: null }) as unknown as LiveFlowRow;
-  const pick = pickOfBand(flowBandOrder('size')[2]!.key)!, slots = [0, 1, 2].map(q => sumSlot(D0 + q * QUARTER_MS, QUARTER_MS, [row(D0 + q * QUARTER_MS, (q + 1) * 1_000)]));
-  const strip = ordersStrip(pick, slots, D0 + 2 * QUARTER_MS + 60_000, false);
-  assert.ok(strip); assert.deepEqual([strip.bars.map(b => b.net), strip.from, strip.to, strip.tone], [[1_000, 2_000], D0, D0 + 2 * QUARTER_MS, 1], 'the quarter under way is left out');
-  assert.match(strip.caption, /net market orders per 15m/); assert.ok(strip.caption.startsWith(traderName(flowBandOrder('size')[2]!.key)));
-  assert.equal(ordersStrip(pick, [sumSlot(D0, MIN, [row(D0, 5)])], D0 + DAY_MS, false), null, 'one minute is nobody\'s to see'); assert.equal(ordersStrip(pick, [], D0, false), null);
-  assert.equal(ordersStrip({ kind: 'preset', group: 'profitable' }, slots, D0 + DAY_MS, false), null);
-  assert.match(source('src/app/panes/positions-pane.ts'), /const ms = Math\.max\(step, QUARTER_MS\)/);
 });

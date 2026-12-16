@@ -15,12 +15,19 @@ export type PresetGroup = 'profitable' | 'losing' | 'all';
 export type PositionsGroup = PresetGroup | BandGroup;
 export const POSITIONS_GROUPS: readonly PresetGroup[] = ['profitable', 'losing', 'all'];
 export const BAND_GROUPS: readonly BandGroup[] = ['pnl:0', 'pnl:1', 'pnl:2', 'pnl:3', 'pnl:4', 'pnl:5', 'pnl:6', 'pnl:7'];
+/** One of the eight groups by account size, as its circles are lit (`size:0` the smallest accounts, `size:7` the largest): New positions does not offer them, so none is a `PositionsGroup`. */
+export type SizeGroup = `size:${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7}`;
+export const SIZE_GROUPS: readonly SizeGroup[] = ['size:0', 'size:1', 'size:2', 'size:3', 'size:4', 'size:5', 'size:6', 'size:7'];
+/** Whose circles the map can light: those it can show, and the eight by account size. */
+export type LitGroup = PositionsGroup | SizeGroup;
 export const DEFAULT_GROUP: PresetGroup = 'profitable';
 export const isGroup = (x: unknown): x is PositionsGroup => POSITIONS_GROUPS.includes(x as PresetGroup) || BAND_GROUPS.includes(x as BandGroup);
-/** Which of the eight `group` is (0 to 7), -1 for one of the three. */
-export const bandOf = (group: PositionsGroup): number => group.startsWith('pnl:') ? group.charCodeAt(4) - 48 : -1;
-/** The one of the three that holds `group`: its half of the traders, or itself. */
-export const halfOf = (group: PositionsGroup): PresetGroup => { const band = bandOf(group); return band < 0 ? group as PresetGroup : band < BANDS / 2 ? 'profitable' : 'losing'; };
+/** Which of the eight by all-time profit `group` is (0 to 7), -1 for any other. */
+export const bandOf = (group: LitGroup): number => group.startsWith('pnl:') ? group.charCodeAt(4) - 48 : -1;
+/** Which of the eight by account size `group` is (0 to 7), -1 for any other. */
+export const sizeOf = (group: LitGroup): number => group.startsWith('size:') ? group.charCodeAt(5) - 48 : -1;
+/** The one of the three that holds `group`: its half of the traders, everyone for one by account size (which has traders of both), or itself. */
+export const halfOf = (group: LitGroup): PresetGroup => { const band = bandOf(group); return sizeOf(group) >= 0 ? 'all' : band < 0 ? group as PresetGroup : band < BANDS / 2 ? 'profitable' : 'losing'; };
 /** `group`'s cell of a side, or null where the file does not tell its band apart. */
 export const cellFor = (cells: SideCells, group: PositionsGroup): Cell | null => { const band = bandOf(group); return band < 0 ? cells[group as PresetGroup] : cells.bands?.[band] ?? null; };
 
@@ -139,9 +146,9 @@ export function dominance(longs: number, shorts: number): Strengths {
   return lead > 0 ? { long: strong, short: weak } : { long: weak, short: strong };
 }
 
-/** Whether dot `i` of `d` is one of `group`'s: Everyone takes every dot, the unlabelled and the other bands among them; one of the eight none of a file that does not name it. */
-export const dotShown = (d: Pick<PositionsDots, 'group' | 'band'>, i: number, group: PositionsGroup): boolean => group === 'all' ? d.group[i]! > 0
-  : group === 'profitable' ? d.group[i] === DOT_GROUP.profitable : group === 'losing' ? d.group[i] === DOT_GROUP.losing : d.band[i] === bandOf(group);
+/** Whether dot `i` of `d` is one of `group`'s: Everyone takes every dot, the unlabelled and the other bands among them; one of the eight, by profit or by account size, none of a file that does not name it. */
+export const dotShown = (d: Pick<PositionsDots, 'group' | 'band' | 'account'>, i: number, group: LitGroup): boolean => group === 'all' ? d.group[i]! > 0
+  : group === 'profitable' ? d.group[i] === DOT_GROUP.profitable : group === 'losing' ? d.group[i] === DOT_GROUP.losing : sizeOf(group) >= 0 ? d.account?.[i] === sizeOf(group) : d.band[i] === bandOf(group);
 
 /** The sizes offered for the smallest position shown. */
 export const MIN_SIZES: readonly number[] = [10_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 5_000_000];
@@ -155,9 +162,9 @@ export function dotsFrom(d: PositionsDots, minUsd: number, without: { has(i: num
   const at = new Uint32Array(n);
   for (let i = 0, k = 0; i < d.n; i++) if (stays(i)) at[k++] = i;
   const pick = <A extends Float64Array | Float32Array | Int8Array | Uint8Array>(from: A): A => { const out = new (from.constructor as new (n: number) => A)(n); for (let k = 0; k < n; k++) out[k] = from[at[k]!]!; return out; };
-  const { place, gone, dayUsd, life, lifeId, newer, when, foundAt } = d;
+  const { place, gone, account, dayUsd, life, lifeId, newer, when, foundAt } = d;
   return { ...d, n, t: pick(d.t), price: pick(d.price), usd: pick(d.usd), side: pick(d.side), group: pick(d.group), band: pick(d.band),
-    ...(place ? { place: pick(place) } : {}), ...(gone ? { gone: pick(gone) } : {}), ...(dayUsd ? { dayUsd: pick(dayUsd) } : {}), ...(lifeId ? { lifeId: pick(lifeId) } : {}), ...(newer ? { newer: pick(newer) } : {}), ...(when ? { when: pick(when) } : {}), ...(foundAt ? { foundAt: pick(foundAt) } : {}), ...(life ? { life: (k: number) => life(at[k]!) } : {}) };
+    ...(place ? { place: pick(place) } : {}), ...(gone ? { gone: pick(gone) } : {}), ...(account ? { account: pick(account) } : {}), ...(dayUsd ? { dayUsd: pick(dayUsd) } : {}), ...(lifeId ? { lifeId: pick(lifeId) } : {}), ...(newer ? { newer: pick(newer) } : {}), ...(when ? { when: pick(when) } : {}), ...(foundAt ? { foundAt: pick(foundAt) } : {}), ...(life ? { life: (k: number) => life(at[k]!) } : {}) };
 }
 
 /** The first index of `arr` (its first `n` values, ascending) at or after `value`. */
@@ -199,7 +206,7 @@ const stepOf = (r: number): number => Math.min(R_SPAN, Math.max(0, Math.floor(r 
  * Counted dots whose circles stand at other moments (`when`) are placed there, and are of `from` to `to` by either moment: a box holds circles, a block counts checks.
  * `counted`: what a block counted, so one read from the trades is of `from` to `to` by the check it is counted by (`foundAt`), and drawn at its own moment.
  */
-export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: PositionsGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number; live?: { from: number; to: number }; counted?: boolean }): Placed {
+export function placeDots(sets: readonly PositionsDots[], m: PlotMap, o: { margin: number; group: LitGroup; from?: number; to?: number; side?: 1 | -1; only?: (dots: PositionsDots, i: number) => boolean; mergeAbove?: number; live?: { from: number; to: number }; counted?: boolean }): Placed {
   const spanT = m.t1 - m.t0, spanP = m.p1 - m.p0;
   if (!(spanT > 0) || !(spanP > 0) || !(m.pw > 0) || !(m.ph > 0)) return placed(0);
   const margin = Math.max(0, o.margin);

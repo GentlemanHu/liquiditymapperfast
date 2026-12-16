@@ -1,20 +1,23 @@
 /**
  * The eight groups by all-time profit among the positions (Karl, 2026-12-13): their names wherever a group of positions is named, as Market orders
  * and the Groups panel name them (`traderName`), and what is said of the days whose files do not tell them apart (the service names a circle's
- * group since 2026-12-13: format.ts `SideCells.bands`, `PositionsDots.banded`). Such a day is never drawn or said as none.
+ * group since 2026-12-13: format.ts `SideCells.bands`, `PositionsDots.banded`). Such a day is never drawn or said as none. The eight by account size,
+ * which the map lights and the pane does not offer, are named and spoken of the same way (`PositionsDots.account`, since 2026-12-17).
  */
 import { language, t } from '../i18n.ts';
-import { PNL_BANDS, traderName } from '../hl-sides.ts';
+import type { FlowSplit } from '../group-flows.ts';
+import { PNL_BANDS, SIZE_BANDS, traderName } from '../hl-sides.ts';
 import { bandIndex } from '../live-lanes.ts';
 import type { LiveFlowPick } from '../live-flows.ts';
 import { DAY_MS } from './format.ts';
-import { BAND_GROUPS, POSITIONS_GROUPS, bandOf, type BandGroup, type PositionsGroup, type PresetGroup } from './model.ts';
+import { BAND_GROUPS, POSITIONS_GROUPS, bandOf, sizeOf, type BandGroup, type LitGroup, type PresetGroup } from './model.ts';
 
 /** The key the group's lane, row and tag go by (`pnl8` to `pnl15`). */
 export const keyOfBand = (group: BandGroup): string => `pnl${PNL_BANDS[bandOf(group)]!.id}`;
-/** A group's name: +PnL, −PnL, Everyone, or one of the eight by what it made or lost. */
-export function groupLabel(group: PositionsGroup): string {
-  return bandOf(group) >= 0 ? traderName(keyOfBand(group as BandGroup)) : group === 'profitable' ? t('+PnL') : group === 'losing' ? t('−PnL') : t('Everyone');
+/** A group's name: +PnL, −PnL, Everyone, or one of the eight by what it made or lost, or by the size of its accounts. */
+export function groupLabel(group: LitGroup): string {
+  const size = SIZE_BANDS[sizeOf(group)];
+  return size ? traderName(`size${size.id}`) : bandOf(group) >= 0 ? traderName(keyOfBand(group as BandGroup)) : group === 'profitable' ? t('+PnL') : group === 'losing' ? t('−PnL') : t('Everyone');
 }
 /** The three every file tells apart, in the order each control offers them. */
 export const groupChoices = (): [PresetGroup, string][] => POSITIONS_GROUPS.map(g => [g, groupLabel(g)]);
@@ -42,5 +45,6 @@ export function daysText(starts: readonly number[]): string {
   const said = runs.map(([a, b]) => a === b ? monthDay(a) : `${monthDay(a)}–${monthDay(b)}`);
   return said.length > 3 ? `${said.slice(0, 2).join(', ')}, …` : said.join(', ');
 }
-/** That the files of these days do not tell the eight groups apart, or '' for none. */
-export const unreadWords = (starts: readonly number[]): string => starts.length ? t('No profit groups on record for {days}.', { days: daysText(starts) }) : '';
+/** That the files of these days do not tell the eight groups apart (by all-time profit, or by account size), or '' for none. */
+export const unreadWords = (starts: readonly number[], split: FlowSplit = 'pnl'): string => !starts.length ? ''
+  : split === 'size' ? t('No account sizes on record for {days}.', { days: daysText(starts) }) : t('No profit groups on record for {days}.', { days: daysText(starts) });
