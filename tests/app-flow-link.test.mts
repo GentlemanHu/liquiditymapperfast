@@ -298,6 +298,8 @@ test('the panes are wired to what they are made of: Flow history to the trades, 
   // A row: its own stretch alone, whatever was read of it, by the recording's clock; and its box keeps what it says as the window moves on.
   assert.match(heat, /until: Math\.min\(until, pick\.to\), end: pick\.row!\.end,/); assert.match(heat, /\|\$\{pick\.to\}`, w: pw, h: ph,/); assert.match(heat, /revision: \(\) => `\$\{currentCoin\(\)\.coin\}\|\$\{this\.hub\.printsRevision\}`,\s+now: \(\) => performance\.now\(\), clock: \(\) => this\.hub\.sourceNow\(\),/);
   assert.match(read('src/app/panes/cvd-pane.ts'), /if \(!pick\?\.row \|\| pick\.row\.key !== this\.#pointed\?\.row\?\.key\) this\.#lit = null;/);
+  // Its stretch is shaded for as long as marks of the column are on the map, and where the map shows more than it: by more than the second between two drawings of the column.
+  assert.match(read('src/app/panes/cvd-pane.ts'), /slack = Math\.max\(2_000, 0\.005 \* \(t1 - t0\)\);[^\n]*\n    return at && this\.rowLit && \(at\.start > t0 \+ slack \|\| at\.end < Math\.min\(t1, pageNow\(\)\) - slack\) \? /);
   // A bar's orders are drawn whatever the Trades button says: off, its smallest order, its side.
   const link = heat.slice(heat.indexOf('  #paintLink('), heat.indexOf('  #paintPaneBar('));
   assert.match(heat, /#linkFades\(state: AppState\): boolean \{ return this\.#linkForced \|\| state\.show\.bubbles; \}/); assert.match(link, /if \(!of\(pick\)\) return null;/);
