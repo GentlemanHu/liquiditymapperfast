@@ -243,8 +243,8 @@ export class Positions {
   /** The group named in the pane, whether or not it has a circle to light: none while the Range panel lights its own, a box's lines are drawn, or a flow row has its orders lit. */
   get #named(): PositionsGroup | null { return this.#pick || this.#lined || this.#hushed ? null : this.circles.group; }
   #hushed = false;
-  /** A group held in the pane gives way while a row of the flow column has its orders lit on the map: one thing is lit at a time, the newest pointed at. */
-  hush(on: boolean): void { if (on === this.#hushed) return; this.#hushed = on; if (this.circles.group) this.#told(); }
+  /** A group held in the pane gives way while a row of the flow column has its orders lit on the map, and a box's lines go quiet: one thing is lit at a time, the newest pointed at. */
+  hush(on: boolean): void { if (on === this.#hushed) return; this.#hushed = on; if (this.circles.group || this.#lined) this.#told(); }
   /** The group named where the view holds none of its circles: the map stays as at rest and the legend says it, never all else dimmed with nothing lit. */
   get #blank(): PositionsGroup | null { const group = this.#named; return group !== null && !this.#anyInView(group) ? group : null; }
   /** The bar of the pane shaded across the map (HeatPane `paneBar`): none while the Range panel's are lit over it, a box's lines are drawn, or its group gives way. */
@@ -667,10 +667,12 @@ export class Positions {
     const area = this.#traces ? this.traces() : null, held = this.#tracesHeld;
     if (area?.traces.length && held) {
       // The box's circles lit over a light veil, then their lines. While the Range panel lights some of its own, its veil is the one laid (one lit
-      // picture a frame, and the lines quiet under it).
+      // picture a frame, and the lines quiet under it). While a flow row has its orders lit, the same light veil lies over the lines, none of the circles lit.
       const p = this.#palette;
-      if (!this.#pick) this.layer.spot(ctx, { view, pw, ph, palette: p, dpr, sets: this.drawnSets(), pick: { key: `traces|${held.key}`, items: held.members, span: this.#traces!, back: 0, veil: TRACE_VEIL } });
+      const quiet = this.#hushed && !this.#pick, veil = (key: string, items: readonly Member[]): void => { this.layer.spot(ctx, { view, pw, ph, palette: p, dpr, sets: this.drawnSets(), pick: { key, items, span: this.#traces!, back: 0, veil: TRACE_VEIL } }); };
+      if (!this.#pick && !quiet) veil(`traces|${held.key}`, held.members);
       const full = paintTraces(ctx, area, { view, pw, ph, palette: p, now: area.at, mark: area.sum.mark, added: area.traces.length <= 3 ? t('added') : '', open: openWords(area.sum, inCoins()), bubbles: this.env.bubbles?.(), box: this.#traces });
+      if (quiet) veil('traces|quiet', []);
       this.#traceDrawn = { area, full };
     }
     if (!this.#pick && !this.#averages) return;

@@ -1232,6 +1232,20 @@ test('a box with no line to draw leaves the map to what the pane lights; one tha
   positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 0, p1: 1_000 });
   assert.equal(positions.traces()!.traces.length, 1);
   assert.deepEqual(lit(), [false, false], 'its line is drawn: the pane lights nothing under it');
+  // A row of the flow column with its orders lit: the one veil of the box lies over its lines, with none of its circles lit, and back.
+  const told: string[] = [], g = globalThis as { Path2D?: unknown }, path = g.Path2D;
+  let redraws = 0; positions.listen(() => { redraws++; });
+  g.Path2D = class { moveTo(): void {} lineTo(): void {} arc(): void {} };
+  positions.layer.spot = (_, o) => { told.push(`veil ${o.pick.items!.length}`); };
+  const ctx = new Proxy({}, { get: (_, k) => k === 'measureText' ? () => ({ width: 20 }) : k === 'clip' ? () => { if (told.at(-1) !== 'lines') told.push('lines'); } : () => {}, set: () => true }) as unknown as CanvasRenderingContext2D;
+  const over = (): string[] => { told.length = 0; positions.paintOver(ctx, view, 600, 100, 1); return [...told]; };
+  try {
+    assert.deepEqual(over(), ['veil 1', 'lines']);
+    positions.hush(true); assert.equal(redraws, 1, 'the map is drawn again for it, with no group lit in the pane');
+    assert.deepEqual(over(), ['lines', 'veil 0']);
+    positions.hush(true); assert.equal(redraws, 1, 'said in every frame, drawn once');
+    positions.hush(false); assert.equal(redraws, 2); assert.deepEqual(over(), ['veil 1', 'lines']);
+  } finally { g.Path2D = path; }
   positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 5_000, p1: 6_000 });
   assert.deepEqual([positions.tracing, ...lit()], [true, true, true], 'a box with no circle in it');
   positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 0, p1: 1_000 });
