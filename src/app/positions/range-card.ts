@@ -215,6 +215,7 @@ export class PositionsRange implements RangeLead {
       el('h4', {}, words.heading, el('span', { class: 'pr-wc-span', textContent: words.span })),
       el('p', { class: `pr-wc-total ${sideCls}` }, el('span', { class: 'pr-wc-by', textContent: split === 'size' ? t('By size') : t('By profit') }), words.total),
       list,
+      words.rows.some(r => r.usual) ? el('p', { class: 'pr-wc-note', textContent: t('Usual: the median pace of the 28 days before') }) : '',
     ));
   }
   /** The motion a selection waits for, once its days are in and their prices too (or have been waited for long enough). */

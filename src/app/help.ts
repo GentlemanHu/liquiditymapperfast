@@ -269,7 +269,7 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
         t('By account size no circles light up: a strip along the foot of the chart shows the group\'s net market orders instead. Unlabelled traders were in no group, so they have no circles.')] },
       { id: 'unusual', title: t('Unusual bars and groups'), text: [
         t("A bar much larger than its lane's bars before it has an outline and a dot past its tip, and the table says how unusual it is (Highlights). A lane is judged once its whole baseline, Highlights' length of bars at that size, is recorded."),
-        t("A tag after a lane's name, such as ▲ 2.4× · 24 h, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Press it to open Groups on that group."),
+        t("A tag after a lane's name, such as ▲ 2.4× · 24 h vs 28 d, is from Groups: that group bought (▲) or sold (▼) 2.4 times its usual over the last 24 hours, by position change between snapshots, not by the market orders drawn here. Its usual is the median of the 28 days before. Press it to open Groups on that group."),
       ] },
     ],
   },

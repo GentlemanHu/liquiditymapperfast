@@ -716,11 +716,11 @@ export class PositionsPane extends TimePane {
     for (const [id, { band, named }] of unusualLaneBands(this.#unusualRes, lanes, this.positions.prefs.value.groupsSplit)) {
       // The side by the dollars, as the times are worked out in them; the amount in the page's units.
       const times = (band.times ?? 0).toFixed(1), up = band.net > 0, mark = up ? '▲' : '▼';
-      const text = `${named ? `${traderName(band.key)} ` : ''}${mark} ${times}× · ${t('24 h')}`;
+      const text = `${named ? `${traderName(band.key)} ` : ''}${mark} ${times}× · ${t('24 h vs 28 d')}`;
       // The panel's own sentence for the group (Groups' words), then what it counts and what a press does.
       const figure = { amount: amount(Math.abs(inCoins() ? band.netCoin : band.net)) };
       const did = up ? t('Net bought {amount}', figure) : t('Net sold {amount}', figure);
-      const tip = `${t('Groups')} · ${traderName(band.key)} · ${t('last 24 hours')}: ${did} · ${t('{n}× its usual day', { n: times })}. ${t('Position change between snapshots, not the market orders drawn here. Press to open Groups.')}`;
+      const tip = `${t('Groups')} · ${traderName(band.key)} · ${t('last 24 hours')}: ${did} · ${t('{n}× its usual day', { n: times })}. ${t('Its usual is the median of the 28 days before.')} ${t('Position change between snapshots, not the market orders drawn here. Press to open Groups.')}`;
       out.set(id, { band, text, tip });
     }
     return out;
