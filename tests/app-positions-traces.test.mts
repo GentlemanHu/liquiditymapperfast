@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOT_GROUP, type Life, type PositionsDots } from '../src/app/positions/format.ts';
 import { ALPHA_STEPS, FULL_UP_TO, LARGEST_MOST, THIN_CLEAR, alphaOf, areaOf, fullOf, levelsOf, membersIn, noLineOf, thinFade, traceOf, tracesSum, type Member, type Trace, type TraceEnv } from '../src/app/positions/traces.ts';
-import { besideNow, traceAt, type FullGeom } from '../src/app/positions/traces-paint.ts';
+import { besideNow, clearOfLive, traceAt, type FullGeom } from '../src/app/positions/traces-paint.ts';
 import type { Palette } from '../src/app/theme.ts';
 import { LIFE_STALE_MS } from '../src/app/positions/life-words.ts';
 import { howWords } from '../src/app/positions/traces-words.ts';
@@ -263,6 +263,15 @@ test('the pointer finds no line where it lies off the plot, nor the part of one 
   assert.equal(at(right, 599, 85), undefined, 'the leg past the right edge');
   assert.equal(at(right, 599, 51), over, 'its part in the plot, up to the edge');
   assert.equal(at(left, 1, 50), undefined, 'past the left edge');
+});
+
+test('the words by the price now keep off the Live button: left of it, else over it', () => {
+  const live = { x0: 520, x1: 592, y0: 366, y1: 392 };
+  assert.deepEqual(clearOfLive([380, 360], 200, 18, live), [314, 360], 'left of it, at the height they had');
+  assert.deepEqual(clearOfLive([380, 347], 200, 18, live), [380, 347], 'over it already');
+  assert.deepEqual(clearOfLive([319, 370], 200, 18, live), [319, 370], 'left of it already');
+  assert.deepEqual(clearOfLive([380, 360], 200, 18, null), [380, 360], 'the button away');
+  assert.deepEqual(clearOfLive([60, 360], 200, 18, { ...live, x0: 150, x1: 222 }), [60, 342], 'no room left of it: over it');
 });
 
 test('the words by the price now keep off the box: over it, under it, or clear of the box altogether', () => {

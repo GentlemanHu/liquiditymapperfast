@@ -1042,6 +1042,13 @@ export class HeatPane {
   #bubbles: { x: number; y: number; r: number; print: Print }[] = [];
   /** The trades' bubbles as last drawn, in the plot's px. */
   get bubblesDrawn(): readonly { x: number; y: number; r: number; print: Print }[] { return this.#bubbles; }
+  /** Where the Live button stands, in the plot's px; null while it is away. */
+  get liveArea(): { x0: number; x1: number; y0: number; y1: number } | null {
+    const b = this.#liveButton;
+    if (b.hidden || !b.offsetWidth) return null;
+    const x0 = b.offsetLeft - this.#left, y0 = b.offsetTop;
+    return { x0, x1: x0 + b.offsetWidth, y0, y1: y0 + b.offsetHeight };
+  }
   /** The liquidations drawn this frame (half-diagonal `r`), for the pointer. */
   #diamonds: { x: number; y: number; r: number; liq: Liquidation }[] = [];
   /** The raster drawn: in coins where `coins` says so (app/units.ts), with a dollar in its units (`floor`, heatmap/coins.ts `rasterFloor`). */

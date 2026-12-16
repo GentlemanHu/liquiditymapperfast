@@ -290,7 +290,7 @@ async function main(): Promise<void> {
     listed: () => { const index = positionFiles.index; return index?.lives ? { lives: index.lives, today: index.today } : null; },
   }) : null;
   const positions = positionFiles && followed ? new Positions(
-    { tiers: plusTiers, service: () => !!liqLevelsUrl(), phone: isPhone, ent: () => levelOf(plus().pass()), coin: () => currentCoin().coin, replay: replaying, price: () => store.state.mark.price, bubbles: () => heat.bubblesDrawn },
+    { tiers: plusTiers, service: () => !!liqLevelsUrl(), phone: isPhone, ent: () => levelOf(plus().pass()), coin: () => currentCoin().coin, replay: replaying, price: () => store.state.mark.price, bubbles: () => heat.bubblesDrawn, live: () => heat.liveArea },
     new PositionsPrefs(), positionFiles, new LivesSource(followed), new LiveOrders(followed),
   ) : null;
   // Shared group-flows reader for "Unusual for this group" and Range "Who closed?" (Plus, BTC only, asked only when open).
