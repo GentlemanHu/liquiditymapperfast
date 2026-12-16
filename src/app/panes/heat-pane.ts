@@ -3775,7 +3775,7 @@ export class HeatPane {
   #candlePlace(len: number, narrowing = 0, bars = false): { shape: CandleShape; x: (t: number) => number; middle: (t: number) => number } {
     const v = this.view, pw = this.plotW, slot = Math.max(1, pw * len / (v.t1 - v.t0)), layout = footprintLayout(slot), normal = candleBody(slot);
     const body = normal + (Math.max(1, layout.body) - normal) * narrowing, shape = candleShape(slot, this.#dpr, bars ? Math.min(BAR_MOST_PX, body) : body);
-    const x = (t: number): number => { const middle = v.xOf(t + len / 2, pw); return middle + (v.xOf(t, pw) + layout.candleCenter - middle) * narrowing; };
+    const x = (t: number): number => { const middle = v.xOf(t + len / 2, pw); return narrowing > 0 ? middle + (v.xOf(t, pw) + layout.candleCenter - middle) * narrowing : middle; };
     return { shape, x, middle: t => (candleLeft((this.#left + x(t)) * this.#dpr, shape) + shape.body / 2) / this.#dpr - this.#left };
   }
 
@@ -3799,14 +3799,13 @@ export class HeatPane {
     // the footprint on, it slides to the left of its slot and keeps a solid body, the row column takes the rest.
     const { shape, x } = this.#candlePlace(len, narrowing, kind === 'bars'), batch = new CandleBatch(kind, shape, this.#left, ph);
     // A candle's own colours or the theme's (candle-colours.ts); a script's colour for the candle comes first (not for the longer candles: it is
-    // a chart candle's). A candle too narrow for a body beside its wick is in the body's colour from end to end, so its direction shows. The theme's
-    // border is for wide candles of the chart's own: the narrow ones have none, and so neither have the longer ones that take their place, however
-    // wide, or the look would change with the length.
-    const inks = new Map<string, BatchInk>(), stick = shape.body < 3, rim = zoomed ? 0 : edgeStrength(bar);
+    // a chart candle's). The theme's border is for wide candles of the chart's own: the narrow ones have none, and so neither have the longer ones
+    // that take their place, however wide, or the look would change with the length.
+    const inks = new Map<string, BatchInk>(), rim = zoomed ? 0 : edgeStrength(bar);
     const inkOf = (up: boolean, script: string): BatchInk => {
       const key = up ? `up${script}` : `down${script}`, held = inks.get(key); if (held) return held;
       const dir = up ? 'up' : 'down', own = state.candleColors[dir], ink = candleInk(state.candleColors, dir, p, kind === 'filled', script), tint = own.wick ?? ink.body;
-      const made = { ...ink, wick: stick && kind === 'filled' ? tint : ink.wick, tint, rim: own.border ? 1 : rim };
+      const made = { ...ink, tint, rim: own.border ? 1 : rim, sheer: script !== '' };
       inks.set(key, made); return made;
     };
     // Highlights rings a candle of unusual volume, hollow, filled or a bar, while it is wide enough to be told from its neighbours: narrower, the

@@ -17,8 +17,11 @@ export type CandleKind =
   /** A stem from the low to the high, the open a tick to its left and the close one to its right. */
   | 'bars';
 
-/** What a candle is drawn in: its colours, the wick's beside the footprint's rows (`tint`) and how strong its border is (`rim`, 0 to 1). */
-export interface BatchInk extends CandleInk { tint: string; rim: number }
+/**
+ * What a candle is drawn in: its colours, the wick's beside the footprint's rows (`tint`), how strong its border is (`rim`, 0 to 1) and whether
+ * its body may be see-through (`sheer`: a script's colour), so its wick must not run on under it.
+ */
+export interface BatchInk extends CandleInk { tint: string; rim: number; sheer: boolean }
 
 /** A frame's look beside the shape. */
 export interface CandleLook {
@@ -56,7 +59,11 @@ export class CandleBatch {
     if (bottom - top < wick) { top = Math.max(high, Math.min(Math.max(high, low - wick), top - Math.floor((wick - bottom + top) / 2))); bottom = top + wick; }
     let g = this.#groups.get(ink);
     if (!g) this.#groups.set(ink, g = { ink, wicks: new Path2D(), bodies: new Path2D(), borders: new Path2D() });
-    if (this.#kind === 'bars') {
+    if (this.#kind === 'filled' && body <= wick) {
+      // A stick, no wider than its wick: one mark in the body's colour from end to end, so its direction shows.
+      top = Math.min(top, high); bottom = Math.max(bottom, low);
+      g.bodies.rect(left, top, body, bottom - top); shade.rect(left - halo, top - halo, body + 2 * halo, bottom - top + 2 * halo);
+    } else if (this.#kind === 'bars') {
       // The ticks are as thick as the stem and stay on it: at the very high or low they do not stick out past it.
       const foot = Math.max(low, high + wick), side = (body - wick) / 2, at = (y: number): number => Math.max(high, Math.min(foot - wick, y - Math.floor(wick / 2)));
       g.bodies.rect(stem, high, wick, foot - high); shade.rect(stem - halo, high, wick + 2 * halo, foot - high);
@@ -64,8 +71,13 @@ export class CandleBatch {
         g.bodies.rect(left, at(open), side, wick); g.bodies.rect(stem + wick, at(close), side, wick);
         shade.rect(left - halo, at(open) - halo, side + halo, wick + 2 * halo); shade.rect(stem + wick, at(close) - halo, side + halo, wick + 2 * halo);
       }
+    } else if (this.#kind === 'filled' && !ink.sheer) {
+      // The wick in one piece, the body over it: half the marks of the one below, which tells where a thousand candles are drawn.
+      if (low > high) { g.wicks.rect(stem, high, wick, low - high); shade.rect(stem - halo, high, wick + 2 * halo, low - high); }
+      g.bodies.rect(left, top, body, bottom - top); shade.rect(left - halo, top - halo, body + 2 * halo, bottom - top + 2 * halo);
+      if (border > 0 && ink.rim > 0) frame(g.borders, left, top, body, bottom - top, border);
     } else {
-      // The wick stops at the body, which can be see-through: an outline, or a script's colour.
+      // The wick stops at a body that can be seen through.
       const halos = this.#kind !== 'bare', filled = this.#kind === 'filled';
       if (top > high) { g.wicks.rect(stem, high, wick, top - high); if (halos) shade.rect(stem - halo, high, wick + 2 * halo, top - high); }
       if (low > bottom) { g.wicks.rect(stem, bottom, wick, low - bottom); if (halos) shade.rect(stem - halo, bottom, wick + 2 * halo, low - bottom); }

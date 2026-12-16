@@ -7,7 +7,7 @@ type Rect = [x: number, y: number, w: number, h: number];
 class FakePath { rects: Rect[] = []; rect(x: number, y: number, w: number, h: number): void { this.rects.push([x, y, w, h]); } }
 (globalThis as { Path2D?: unknown }).Path2D = FakePath;
 
-const ink = (name: string, rim = 1): BatchInk => ({ body: `${name}-body`, border: `${name}-border`, wick: `${name}-wick`, tint: `${name}-tint`, rim });
+const ink = (name: string, rim = 1, sheer = false): BatchInk => ({ body: `${name}-body`, border: `${name}-border`, wick: `${name}-wick`, tint: `${name}-tint`, rim, sheer });
 const LOOK: CandleLook = { halo: 'halo', edge: 1, tint: 0 };
 
 /** What a batch fills: each call's colour, strength and rectangles, and the transform it was under. */
@@ -79,7 +79,17 @@ test('an outline keeps its middle clear, its halo too; prices far off the plot a
   assert.equal(painted(bare).of('halo').length, 0, 'under the live trades there is no halo');
   const far = new CandleBatch('filled', shape, 0, 500); far.add(50, -1e7, 1e7, 120, 1e7, ink('up'));
   const off = painted(far);
-  assert.deepEqual([...off.of('up-wick'), ...off.of('up-body')].map(r => [r[1], r[3]]), [[-40, 160], [120, 420]]);
+  assert.deepEqual([...off.of('up-wick'), ...off.of('up-body')].map(r => [r[1], r[3]]), [[-40, 580], [120, 420]]);
+});
+
+test('a stick, no wider than its wick, is one mark in the body\'s colour from the high to the low', () => {
+  for (const ratio of [1, 2]) {
+    const shape = candleShape(2.2 / ratio, ratio), batch = new CandleBatch('filled', shape, 0, 500); assert.equal(shape.body, shape.wick);
+    batch.add(50, 100, 200, 120, 180, ink('up')); batch.add(60, 150, 150, 150, 150, ink('down'));
+    const { fills, of } = painted(batch);
+    assert.deepEqual(of('up-body').map(r => [r[2], r[1], r[1] + r[3]]), [[shape.wick, 100 * ratio, 200 * ratio]]); assert.equal(of('up-wick').length, 0);
+    assert.equal(of('down-body')[0]![3], shape.wick, 'an unchanged price still shows'); assert.equal(fills.find(f => f.color === 'halo')!.rects.length, 2);
+  }
 });
 
 test('an outline closes into a solid body where fewer than two pixels would stay open inside', () => {
@@ -89,9 +99,9 @@ test('an outline closes into a solid body where fewer than two pixels would stay
   }
 });
 
-test('a wick stops at the body, filled or not: a see-through colour of a script shows no stripe down its middle', () => {
+test('a wick stops at a body that can be seen through: a script\'s colour shows no stripe down its middle', () => {
   for (const kind of ['filled', 'outline', 'bare'] as CandleKind[]) {
-    const batch = new CandleBatch(kind, candleShape(30, 2), 0, 500); batch.add(50, 100, 300, 120, 280, ink('up'));
+    const batch = new CandleBatch(kind, candleShape(30, 2), 0, 500); batch.add(50, 100, 300, 120, 280, ink('up', 1, true));
     assert.deepEqual(painted(batch).of('up-wick').map(([, y, , h]) => [y, y + h]), [[200, 240], [560, 600]], kind);
   }
 });
