@@ -588,6 +588,7 @@ export const SECTIONS: readonly Section[] = [
         '**Sizes follow the coin.** Every size setting (trade bubbles, liquidations, absorption, sounds, the Liquidity Tracker\'s filter) is set for Bitcoin and scaled to the coin by its trading volume, so one setting serves every coin.',
         '**Not every coin has recorded history.** The recorder keeps Bitcoin\'s books and what was traded on twenty more coins. The others start empty and record in your browser while the page is open (see “Where the map\'s history comes from”).',
         '**Liquidation levels** are Bitcoin only.',
+        "**Stock indexes.** SP500 (the S&P 500) and XYZ100 (100 large US companies, close to the Nasdaq-100) are contracts trade[XYZ] runs on Hyperliquid. The page shows Hyperliquid's trades, open interest, funding and order book for them, and adds nothing from other exchanges. They trade around the clock: while US futures are closed, their price follows Hyperliquid's own order book.",
         'A market that does not list the coin shows as such in the **Venues** picker and cannot be ticked.',
       ] },
     ],
