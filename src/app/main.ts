@@ -393,6 +393,14 @@ async function main(): Promise<void> {
     heat.olderChanged(); cvd.olderChanged(); bars.invalidate(); sizes.invalidate(); lt.invalidate();
     for (const d of depthAll()) d.refresh();
   };
+  hub.onLate = (from, to) => {
+    older?.invalidateRange(from, to);
+    liqDays.again(from, to);
+    cvd.trades.invalidateRange(from, to);
+    heat.lateHours(from, to); cvd.lateHours(from, to); script.lateHours(from, to); bars.invalidate(); sizes.invalidate(); lt.invalidate();
+    for (const d of depthAll()) d.lateHours(from, to);
+    alerts.lateHours(); range.lateHours(from, to);
+  };
   // Plus coming or going changes what the levels show (the free view without it, `liq-view.ts`): the map, the Liq tab and the Depth pane draw again.
   plus().subscribe(() => { heat.invalidate(); liq.invalidate(); for (const d of depthAll()) d.refresh(); });
   // Every pane drawn in the page's palette: a theme picked, or previewed by hover, repaints them all (one list, so none is left in the old one).

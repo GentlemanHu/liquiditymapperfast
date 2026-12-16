@@ -1,12 +1,12 @@
 import type { Column, ColumnStore } from '../../shared/recorder.ts';
-import type { FootprintMinuteRow, FootprintStore } from '../../shared/footprint.ts';
+import { adaptFootprintStep, type FootprintMinuteRow, type FootprintStore } from '../../shared/footprint.ts';
 import { largestPrints, type Print, type PrintStore } from '../../shared/prints.ts';
 import type { FlowMinuteRow, FlowStore } from '../../shared/flow.ts';
 import { fullerColumn, fullerFlowMinute, fullerFootprintMinute } from '../../shared/recording-merge.ts';
 import { hoursOf, peakOf, type AbsorptionGroup, type AbsorptionMinute, type AbsorptionStore } from '../../shared/absorption.ts';
 import type { CoverageRow, CoverageStore } from '../../shared/coverage.ts';
 import { largestLiquidations, liquidationKey, type Liquidation, type LiquidationStore } from '../../shared/liquidations.ts';
-import type { OiReading, OiStore } from '../../shared/engine.ts';
+import type { EngineHolds, LateRows, OiReading, OiStore } from '../../shared/engine.ts';
 import { clipCoverage, ownsTime, planAbsorption, planCoverage, planFootprint, tradeImport, type HistoryRows } from './history-import.ts';
 
 /**
@@ -226,6 +226,11 @@ export interface Recordings {
    * `importRows`).
    */
   importRows(rows: HistoryRows): number;
+  /**
+   * Rows of an hour that came in once the engine was running (history-import.ts): judged as `importRows` judges them, with what the engine
+   * holds (`held`) where the rows read back have been handed over, and stored. What was taken is returned for the engine (`Engine.lateRows`).
+   */
+  lateRows(rows: HistoryRows, held: EngineHolds): LateRows;
   /** The hours of the recorded history read whole (kept as the coverage record is, so they go with it), and marking more. */
   importedHours(): number[];
   /** Hours a page from before kind 11 marked as read that may hold it, to be read again whatever this page holds (see `staleMark`). */
@@ -544,16 +549,38 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     }
     return taken;
   };
-  const importRows = (incoming: HistoryRows): number => {
-    let taken = 0;
+  /** The file's footprint step for each market whose minutes are held on another (`onEngineStep`). */
+  const fileStep = new Map<string, number>();
+  /**
+   * The footprint minutes of a market the recordings held nothing of, on the step the running engine holds it on: it chose one by the price
+   * as it started, while the service keeps the step it began with. At the opening such a market takes the service's.
+   */
+  const onEngineStep = (rows: readonly FootprintMinuteRow[], held: EngineHolds): FootprintMinuteRow[] => rows.flatMap(row => {
+    if (!trade.steps.has(row.inst)) {
+      const step = held.footprintStep(row.inst, row.step);
+      if (step !== undefined) { trade.steps.set(row.inst, step); if (step !== row.step) fileStep.set(row.inst, row.step); }
+    }
+    if (fileStep.get(row.inst) !== row.step) return [row];
+    const fitted = adaptFootprintStep(row, trade.steps.get(row.inst)!);
+    return fitted ? [fitted] : [];
+  });
+  /**
+   * The recorded history's rows into the recordings: what they took. Before the engine has them (`engine` null) they join the rows its
+   * recorders load; after, they are stored, and the engine takes them from here and keeps the fuller copy of what it holds already.
+   */
+  const joinRows = (rows: HistoryRows, engine: EngineHolds | null): LateRows => {
+    const incoming = engine ? { ...rows, footprint: onEngineStep(rows.footprint, engine) } : rows;
     // Flow: second by second, the fuller copy (as two tabs' copies of a minute are merged).
-    const flowAt = new Map<string, number>();
-    flowRows.forEach((row, i) => flowAt.set(`${row.inst}|${row.t}`, i));
-    for (const row of incoming.flow) {
-      const i = flowAt.get(`${row.inst}|${row.t}`), merged = fullerFlowMinute(i === undefined ? undefined : flowRows[i], row);
-      if (!merged) continue;
-      if (i === undefined) { flowAt.set(`${row.inst}|${row.t}`, flowRows.length); flowRows.push(merged); } else flowRows[i] = merged;
-      taken++;
+    const newFlow: FlowMinuteRow[] = engine ? incoming.flow : [];
+    if (!engine) {
+      const flowAt = new Map<string, number>();
+      flowRows.forEach((row, i) => flowAt.set(`${row.inst}|${row.t}`, i));
+      for (const row of incoming.flow) {
+        const i = flowAt.get(`${row.inst}|${row.t}`), merged = fullerFlowMinute(i === undefined ? undefined : flowRows[i], row);
+        if (!merged) continue;
+        if (i === undefined) { flowAt.set(`${row.inst}|${row.t}`, flowRows.length); flowRows.push(merged); } else flowRows[i] = merged;
+        newFlow.push(merged);
+      }
     }
     if (incoming.flow.length) flow.save(incoming.flow, since);
     // Liquidations and open-interest readings the page does not hold (a liquidation is known by the venue's own facts).
@@ -562,9 +589,10 @@ export async function openRecordings(name: string, since: number, canWrite: () =
       const k = liquidationKey(row);
       if (everyLiquidation.has(k)) continue;
       const kept = { ...row, k };
-      everyLiquidation.set(k, kept); liquidationRows.push(kept); newLiquidations.push(kept);
+      everyLiquidation.set(k, kept); newLiquidations.push(kept);
+      if (!engine) liquidationRows.push(kept);
     }
-    if (newLiquidations.length) { keepLiquidations(newLiquidations, since); taken += newLiquidations.length; }
+    if (newLiquidations.length) keepLiquidations(newLiquidations, since);
     // An open-interest minute keeps its newest reading (the minute's last, as the recorders keep it): the service's when it was read later.
     const oiAt = new Map(oiRows.map((row, i) => [`${row.venue}|${row.t}`, i]));
     const newOi: OiRow[] = [];
@@ -573,39 +601,46 @@ export async function openRecordings(name: string, since: number, canWrite: () =
       if (i === undefined) { oiAt.set(key, oiRows.length); oiRows.push(row); newOi.push(row); }
       else if ((row.at ?? 0) > (oiRows[i]!.at ?? 0)) { oiRows[i] = row; newOi.push(row); }
     }
-    if (newOi.length) { oi.save(newOi, since); taken += newOi.length; }
+    // Once the engine runs it writes this minute's readings too: the store keeps the newer.
+    if (newOi.length && !engine) oi.save(newOi, since);
+    else if (newOi.length) enqueue(tx => { for (const row of newOi) putFuller<OiRow>(tx, 'oi', [row.venue, row.t], row, (kept, next) => !kept || (next.at ?? 0) > (kept.at ?? 0) ? next : null); });
     // Large trades only where this page did not record the trades itself.
     const newPrints: PrintRow[] = [];
     for (const row of incoming.prints) {
-      if (ownsTime(trade, row.id, row.t)) continue;
+      if (ownsTime(trade, row.id, row.t) || engine?.recorded(row.id, row.t)) continue;
       const k = printKey(row);
       if (everyPrint.has(k)) continue;
       const kept = { ...row, k };
-      everyPrint.set(k, kept); printRows.push(kept); newPrints.push(kept);
+      everyPrint.set(k, kept); newPrints.push(kept);
+      if (!engine) printRows.push(kept);
     }
-    if (newPrints.length) { keepPrints(newPrints, since); taken += newPrints.length; }
+    if (newPrints.length) keepPrints(newPrints, since);
     // Footprint minutes on its step, the fuller copy, except a minute this page recorded whole and already held when it opened
     // (`planFootprint`).
-    const newFootprint = planFootprint(trade, incoming.footprint, key => { const i = footprintAt.get(key); return i === undefined ? undefined : footprintRows[i]; }, key => footprintAtOpen.has(key));
-    for (const row of newFootprint) {
+    const newFootprint = engine
+      ? planFootprint(trade, incoming.footprint, () => undefined, key => { const at = key.lastIndexOf('|'); return engine.holdsFootprint(key.slice(0, at), Number(key.slice(at + 1))); })
+      : planFootprint(trade, incoming.footprint, key => { const i = footprintAt.get(key); return i === undefined ? undefined : footprintRows[i]; }, key => footprintAtOpen.has(key));
+    if (!engine) for (const row of newFootprint) {
       const key = `${row.inst}|${row.t}`, i = footprintAt.get(key);
       if (i === undefined) { footprintAt.set(key, footprintRows.length); footprintRows.push(row); } else footprintRows[i] = row;
     }
-    if (newFootprint.length) { footprint.save(newFootprint, since); taken += newFootprint.length; }
+    if (newFootprint.length) footprint.save(newFootprint, since);
     // Absorption minutes where this page did not record the whole minute, with their groups (`planAbsorption`). The page's own groups of
     // such a minute, found in a part of it, go first: no group is counted twice.
     const absorbed = planAbsorption(trade, incoming.absorptionMinutes, incoming.absorption);
     if (absorbed.size) {
       // What the recorder opens with (the last two hours) is changed the same way; the older part is laid over the store (`overlay`).
-      const keptGroups = absorptionRows.filter(row => !absorbed.has(minuteKey(row.inst, row.t0)));
-      absorptionRows.length = 0; absorptionRows.push(...keptGroups);
+      if (!engine) {
+        const keptGroups = absorptionRows.filter(row => !absorbed.has(minuteKey(row.inst, row.t0)));
+        absorptionRows.length = 0; absorptionRows.push(...keptGroups);
+      }
       const minuteAt = new Map(absorptionMinuteRows.map((row, i) => [`${row.inst}|${row.t}`, i]));
       for (const [key, { minute, groups }] of absorbed) {
         // Every one is laid over the store too: the recorder's own cut (two hours before it starts, a moment after this) can leave a
         // minute of the opening arrays out, and a tab that may not write keeps no copy in the store.
         overlay.set(key, { minute, groups });
         // A minute that reaches past the opening cut goes into the arrays too: the recorder answers its later part from memory.
-        if (minute.t + MINUTE <= absorptionSince) continue;
+        if (engine || minute.t + MINUTE <= absorptionSince) continue;
         const i = minuteAt.get(key);
         if (i === undefined) absorptionMinuteRows.push(minuteRow(minute)); else absorptionMinuteRows[i] = minuteRow(minute);
         for (const g of groups) absorptionRows.push(groupRow(g));
@@ -623,7 +658,6 @@ export async function openRecordings(name: string, since: number, canWrite: () =
           };
         }
       });
-      taken += absorbed.size;
     }
     // The service's stretches of trade coverage join the page's own where its footprint minutes were taken (`planCoverage`), only over the
     // hours whose footprint this page holds (`clipCoverage`): read in this import, or marked read whole by an earlier one, and the hour
@@ -645,9 +679,10 @@ export async function openRecordings(name: string, since: number, canWrite: () =
       if (i === undefined) { coverAt.set(key, coverRows.length); coverRows.push(stored); } else coverRows[i] = stored;
       newCover.push(stored);
     }
-    if (newCover.length) { enqueue(tx => { const store = tx.objectStore('coverage'); for (const row of newCover) store.put(row); }); taken += newCover.length; }
-    return taken;
+    if (newCover.length) enqueue(tx => { const store = tx.objectStore('coverage'); for (const row of newCover) store.put(row); });
+    return { flow: newFlow, liquidations: newLiquidations, oi: newOi, prints: newPrints, footprint: newFootprint, absorption: [...absorbed.values()], coverage: coverageFrom(newCover, -Infinity) };
   };
+  const importRows = (incoming: HistoryRows): number => Object.values(joinRows(incoming, null)).reduce((sum, rows: readonly unknown[]) => sum + rows.length, 0);
   const importedHours = (): number[] => coverRows.filter(row => row.metric === IMPORTED && importedMark(row)).map(row => row.from);
   const staleHours = (): number[] => coverRows.filter(row => row.metric === IMPORTED && staleMark(row)).map(row => row.from);
   // Written once what the import queued has been written (or let go), and only when nothing was let go since `since` (`writeEpoch()`
@@ -663,7 +698,7 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     if (epoch === since) coverRows.push(...rows);
   };
   return {
-    columns, footprint, prints, flow, absorption, coverage, liquidations, oi, readFrom: from, work: newest?.work ?? 0, heldCoverage: () => coverageFrom(coverRows, -Infinity), importColumns, importRows, importedHours, staleHours, markImported, writeEpoch: () => epoch,
+    columns, footprint, prints, flow, absorption, coverage, liquidations, oi, readFrom: from, work: newest?.work ?? 0, heldCoverage: () => coverageFrom(coverRows, -Infinity), importColumns, importRows, lateRows: joinRows, importedHours, staleHours, markImported, writeEpoch: () => epoch,
     flush() { if (timer) clearTimeout(timer); return write(); },
     close() { if (timer) clearTimeout(timer); void write().finally(() => { closed = true; db.close(); }); },
   };

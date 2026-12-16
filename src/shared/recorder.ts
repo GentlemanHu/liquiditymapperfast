@@ -521,16 +521,45 @@ export class DepthRecorder {
       this.#coldHours.delete(`${instrumentId}|${h}`);
       this.#coldLt.delete(`${instrumentId}|${h}`);
     }
-    const prefix = `${instrumentId}|`;
+    this.#forgetMerged(instrumentId, committed);
+    return committed.map(c => c.t);
+  }
+
+  /** Let go of every merged window of `id` (the empty and the `|close` ones too) that holds one of `columns` (oldest first). */
+  #forgetMerged(id: string, columns: readonly Column[]): void {
+    const prefix = `${id}|`;
     this.#merged.deleteWhere(key => {
       if (!key.startsWith(prefix)) return false;
       const rest = key.slice(prefix.length).split('|');
       const stepMs = Number(rest[0]), w = Number(rest[1]);
       if (!(stepMs > 0) || !Number.isFinite(w)) return false;
-      const idx = firstFrom(committed, w);
-      return idx < committed.length && committed[idx]!.t < w + stepMs;
+      const idx = firstFrom(columns, w);
+      return idx < columns.length && columns[idx]!.t < w + stepMs;
     });
-    return committed.map(c => c.t);
+  }
+
+  /**
+   * Minutes recorded elsewhere that came in while this recorder runs, stored already by whoever read them (an hour of the recorded history
+   * that landed after the page had opened, app/browser/idb.ts `lateColumns`): memory takes each ended minute it lacks or holds a thinner copy
+   * of, as the start takes them. For a recorder that holds its whole retention in memory (the page's); a server backfills with `heal`. A book
+   * recorded on another step keeps its own. The minutes it took, as it holds them.
+   */
+  adopt(instrumentId: string, step: number, columns: readonly Column[]): Column[] {
+    if (!(step > 0) || !columns.length) return [];
+    if (!this.steps.has(instrumentId)) this.steps.set(instrumentId, step);
+    if (this.steps.get(instrumentId) !== step) return [];
+    const now = this.#now(), cutoff = Math.max(this.#cutoff, now - this.#retentionMs);
+    const before = Math.min(Math.floor(now / COLUMN_MS) * COLUMN_MS, this.#pending.get(instrumentId)?.t ?? Infinity);
+    const list = this.#list(instrumentId), taken: Column[] = [];
+    for (const c of [...columns].sort((a, b) => a.t - b.t)) {
+      if (c.t < cutoff || c.t >= before) continue;
+      const at = firstFrom(list, c.t), held = list[at]?.t === c.t ? list[at] : undefined;
+      if (held && !(c.n > held.n)) continue;
+      const kept = held && !c.lt && held.lt ? { ...c, lt: held.lt, ltN: held.ltN! } : c;
+      list.splice(at, held ? 1 : 0, kept); taken.push(kept);
+    }
+    if (taken.length) this.#forgetMerged(instrumentId, taken);
+    return taken;
   }
 
   /** Commit everything still accumulating (shutdown). */

@@ -803,6 +803,8 @@ export class DepthPane extends TimePane {
   }
   /** The venues or the source changed: the bands are asked again. */
   refresh(): void { this.#sync(); this.#key = ''; this.invalidate(); this.rangeStale(); }
+  /** Hours of the recorded history over [from, to) came in late: the bands, the highlight's candles and the ranks read them again. */
+  lateHours(from: number, to: number): void { this.#bars.again(from, to); this.#bandHistory.again(from); this.refresh(); }
   /** The settings changed (here, a layout, another tab): the header shows them; only other bands are asked for (they are part of the request's key). */
   settingsChanged(): void { this.#sync(); this.invalidate(); this.rangeStale(); }
   /** Show the depth sound's switch as the settings have it (it is also in the Sounds panel). */

@@ -1190,6 +1190,8 @@ export class HeatPane {
   get sizesData(): FootprintData { return this.#sizes; }
   /** The source has more than it answered (a membership's older history, archive/chart-history.ts): the bars are asked for again. */
   olderChanged(): void { for (const bars of [this.#footprint, this.#sizes, this.#statSums]) bars.forget(); this.invalidate(); }
+  /** Hours of the recorded history over [from, to) came in late: their bars are asked for again, and drawn as held until then. */
+  lateHours(from: number, to: number): void { for (const bars of [this.#footprint, this.#sizes, this.#statSums]) bars.again(from, to); this.invalidate(); }
   /** The Bar stats' bars without rows (`#statSums`). */
   get statSums(): FootprintData { return this.#statSums; }
   /**
