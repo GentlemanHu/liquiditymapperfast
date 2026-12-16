@@ -170,10 +170,12 @@ export class CvdPane {
   /** Another row is pointed at, or none (set by the page). */
   onPick: (() => void) | null = null;
   get pick(): FlowPick | null { return this.#pointed; }
+  /** A row's orders are on the map, this one's or the last one's while this one is read (set by the page). */
+  rowLit = false;
   /** The stretch lit, for the map to shade while it shows more than that. */
   get bar(): { from: number; to: number; held: boolean } | null {
     const at = this.#pointed?.row, { t0, t1 } = this.view, slack = Math.max(2_000, 0.005 * (t1 - t0)); // it is drawn once a second, the map more often
-    return at && this.#lit?.shown && (at.start > t0 + slack || at.end < Math.min(t1, pageNow()) - slack) ? { from: at.start, to: at.end, held: false } : null;
+    return at && this.rowLit && (at.start > t0 + slack || at.end < Math.min(t1, pageNow()) - slack) ? { from: at.start, to: at.end, held: false } : null;
   }
   /** What the map shows of the row: said in its box. */
   said(pick: FlowPick, lit: FlowLit): void { if (pick === this.#pointed) { this.#lit = lit; this.invalidate(); } }

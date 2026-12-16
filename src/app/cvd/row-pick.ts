@@ -21,7 +21,7 @@ export function stretchOf(w: ColumnWindow, view: { t0: number; t1: number }): Ro
   // A replay's window ends a little later at every drawing: it is asked for a sixteenth of itself at a time or so, or two seconds' playing. The map draws
   // nothing past its moment, and no more than that is asked for: what has not happened yet would take the places of what has.
   const step = 2 ** Math.ceil(Math.log2(Math.max((end - from) / 16, (w.replay ?? 0) * 2_000)));
-  return { from, end, to: view.t1 < w.t1 ? end : w.live ? Infinity : w.replay !== null ? Math.ceil(end / step) * step : end, whole: from <= w.t0 + slack && end >= w.t1 - slack };
+  return { from, end, to: view.t1 < w.t1 || (!w.live && view.t1 === w.t1) ? end : w.live ? Infinity : w.replay !== null ? Math.ceil(end / step) * step : end, whole: from <= w.t0 + slack && end >= w.t1 - slack };
 }
 
 /** What a row lights: the sizes and the markets it adds up. `orders` false: the recording does not keep those one by one. */

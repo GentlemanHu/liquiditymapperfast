@@ -88,6 +88,12 @@ export class FlowLink {
   #lists: BarList[] = [];
   #said = '';
   #told: FlowPick | null = null;
+  #row = false;
+  /**
+   * A row of the flow column has its orders on the map: lit, or stepping back, or the next row's are still read where one's were. What is held in
+   * another pane gives way for as long, or it would come back between two rows, over the marks of the first.
+   */
+  get row(): boolean { return this.#row; }
 
   constructor(private readonly host: {
     /** The market orders of a stretch from a size up: all of them (`whole`), or its largest in one question; and the size from which none is missing. */
@@ -144,14 +150,17 @@ export class FlowLink {
       else this.#aim(0);
       if (this.#ease.to === 0 && this.back <= 0) { this.#of = null; this.#marks = []; this.#emptySince = null; }
     }
+    this.#row = (this.#of?.row ?? null) !== null || (this.#row && row?.state === 'reading');
     if (this.back !== this.#ease.to) this.host.redraw();
     // One that failed is tried again for the bar clicked, or for a pointer that would ask for it; never waited for once its time has passed.
     const retry = read?.state === 'failed' && (pick!.held || (lacks && pick!.to - pick!.from <= REST_SPAN_MS)) ? read.failedAt + RETRY_MS - now : 0;
     if (retry > 0) wake = Math.min(wake, retry);
     if (wake < Infinity) this.host.again(Math.max(1, Math.ceil(wake)));
+    // The candle reaches out of what the map was filled for: larger ones may lie out there, as they may out of view.
+    const beyond = pick !== null && orders && !read?.orders.length && scene.within(pick) < scene.floor(pick);
     const unread = more && !pick!.held && !read && !waiting && !found.marks.length;
     const lit: FlowLit = row ? { shown: found.marks.length, of: found.of, more: row.floor > pick!.min || (row.state === 'ready' && row.more), away: found.away, hidden, state: row.state, row: { floor: row.floor, shorter: row.more } }
-      : { shown: found.marks.length, of: found.of, more, away: found.away, hidden, state: waiting ? 'reading' : unread ? 'part' : read?.state ?? 'ready' };
+      : { shown: found.marks.length, of: found.of, more, away: found.away || beyond, hidden, state: waiting ? 'reading' : unread ? 'part' : read?.state ?? 'ready' };
     const said = `${lit.shown}|${lit.of}|${lit.more}|${lit.away}|${lit.hidden}|${lit.state}|${lit.row?.floor}|${lit.row?.shorter}`;
     if (pick !== this.#told || said !== this.#said) { this.#told = pick; this.#said = said; this.host.told(pick, lit); }
   }

@@ -119,9 +119,9 @@ test('where the book\'s answer was cut above a bar\'s size, the few it has are s
   const many = map(); many.filled(160_000); many.hold(Array.from({ length: 90 }, (_, i) => print({ t: 10 * H + i, usd: 170_000 + i }))); many.find(bar); many.at.now += 400; many.find(bar); assert.deepEqual([many.link.marks.length, many.at.asks], [90, []]);
 });
 
-test('a candle that reaches out of what the map was filled for lights its bubbles there, as the largest of it', () => {
+test('a candle that reaches out of what the map was filled for lights its bubbles there, never as the largest of it', () => {
   const m = map(), day = { ...pick(4), from: 0, to: 24 * H }; m.edge(100_000); m.find(day);
-  assert.deepEqual([m.link.marks.map(o => o.print!.usd), flowNote(day, m.said.at(-1)!)], [[200_000, 150_000, 300_000], 'The largest 3 are lit on the chart · click to keep']);
+  assert.deepEqual([m.link.marks.map(o => o.print!.usd), flowNote(day, m.said.at(-1)!)], [[200_000, 150_000, 300_000], '3 orders lit on the chart · click to keep']);
   m.edge(250_000); m.find(day); assert.deepEqual(m.link.marks.map(o => o.print!.usd), [300_000]);
 });
 
@@ -288,7 +288,7 @@ test('the panes are wired to what they are made of: Flow history to the trades, 
   const read = (p: string): string => readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8'), main = read('src/app/main.ts'), heat = read('src/app/panes/heat-pane.ts');
   // A row of the flow column pointed at goes before a bar of Flow history, held or not: the one lighter is given one pick.
   assert.match(main, /heat\.flowPick = \(\) => column\?\.pick \?\? sizes\.pick;/); assert.match(main, /heat\.paneBar = \(\) => \{ if \(column\?\.pick\) return column\.bar \?\? positions\?\.bar \?\? null; const bar = sizes\.pick, other = positions\?\.bar \?\? null;/);
-  assert.match(main, /const row = pick\?\.row \? pick : null; sizes\.said\(row \? null : pick, lit\); if \(row\) column\?\.said\(row, lit\); positions\?\.hush\(row !== null && lit\.shown > 0\);/);
+  assert.match(main, /const row = pick\?\.row \? pick : null; sizes\.said\(row \? null : pick, lit\); if \(row\) column\?\.said\(row, lit\); \};\r?\n  heat\.onRowLit = on => \{ if \(column\) column\.rowLit = on; positions\?\.hush\(on\); \};/); assert.match(heat, /this\.#link\.find\(\{[^]{0,4000}\}\);\r?\n    this\.onRowLit\?\.\(this\.#link\.row\);/);
   assert.match(main, /sizes\.onHold = \(\) => \{ positionsPane\?\.letGo\(\); \};/); assert.match(main, /pane\.onHold = \(\) => \{ sizes\.letGo\(\); \};/);
   assert.match(heat, /#dimOf\(state: AppState\): number \{ return Math\.min\(this\.#back, 1 - \(1 - STEP_BACK\) \* \(this\.#linkFades\(state\) \? this\.#link\.back : 0\)\); \}/); assert.match(heat, /const back = this\.#dim = this\.#dimOf\(state\);/);
   // From liquidations to orders with Trades off, and back, the others stop stepping back, or start: the map is drawn again for it.

@@ -85,7 +85,7 @@ export interface FlowLit {
   of: number | null;
   /** The page may not have all of them: those lit are the largest of it. */
   more: boolean;
-  /** Some of the bar's that are as large as those lit are out of the map's view: the lit are not its largest. */
+  /** Some of the bar's that are as large as those lit are out of the map's view, or may be: the lit are not its largest. */
   away: boolean;
   /** The liquidations' layer is off, or its smallest size, its side or the venues leave them all out. Never of orders, which need no layer. */
   hidden: 'off' | 'settings' | null;

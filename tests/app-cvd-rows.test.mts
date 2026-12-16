@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { rowNote } from '../src/app/cvd/row-note.ts';
 import { rowPick, stretchOf, type ColumnWindow, type RowSource } from '../src/app/cvd/row-pick.ts';
-import { PART_REACH, RowReads, ROW_MAX, type RowAsk } from '../src/app/cvd/row-reads.ts';
+import { PART_REACH, RowReads, ROW_MAX, type RowAsk, type RowOrders } from '../src/app/cvd/row-reads.ts';
 import { FlowLink, type LinkScene } from '../src/app/panes/flow-link.ts';
 import { placeRow, plotKey, ROW_CIRCLES, RowPicture, RowPlaces, type RowMark, type RowPlot } from '../src/app/panes/row-marks.ts';
 import { printKey, printsOfAll, printsOfOnly, wholeOnlyFrom, type Print, type PrintsOf } from '../src/app/prints.ts';
@@ -165,6 +165,11 @@ test('a stretch that ends a little after now, as a replay near the live edge has
   m.rows.want(ask(1e5, 2e5, { to: Infinity })); m.at.now += 150; m.rows.want(ask(1e5, 2e5, { to: Infinity })); await m.settle(); m.rows.leave(); // one answer, cut
   await m.rest(ask(1e5, 5e5, { to: NOW })); m.rows.leave(); m.at.now += 120_000; m.at.clock += 120_000;
   const past = ask(1.2e5, 5e5, { from: 85 * H, to: NOW + 50_000 }), got = await m.rest(past); assert.deepEqual(keys(got.orders), keys(own(all, past, got.floor))); assert.ok(got.orders.some(p => p.t > NOW));
+  // Of a stretch of a minute only the newest third reaches past now: one before it is kept as ended, and the next row would be given it without what came since.
+  const busy = [...Array.from({ length: 9_000 }, (_, i) => print(NOW - 60_000 + i * 6, i % 9 ? 6e5 + i : 1e5 + i)), ...Array.from({ length: 40 }, (_, i) => print(NOW + i * 500, 1e5 + i))], o = reads(busy, true), minute = { from: NOW - 60_000 };
+  await o.rest(ask(1e5, 5e5, { ...minute, to: Infinity })); assert.deepEqual([o.at.asked.length, o.at.asked.filter(a => a.to > NOW).length], [4, 2]);
+  o.rows.leave(); o.at.now += 30_000; o.at.clock += 30_000; const ended = ask(1.0001e5, 5e5, { from: NOW - 20_000, to: NOW + 15_000 }), then = await o.rest(ended);
+  assert.deepEqual(keys(then.orders), keys(own(busy, ended, then.floor))); assert.ok(then.orders.some(p => p.t > NOW));
 });
 
 test('an answer cut among orders of the row\'s own smallest size says that there are more', async () => {
@@ -219,6 +224,7 @@ test('a row lights the part of its window the map shows and the recording holds'
   assert.deepEqual(stretchOf(column(), { t0: 15 * H, t1: 20.5 * H }), { from: 15 * H, end: 20 * H, to: Infinity, whole: false }, 'a longer span than the map');
   assert.deepEqual(stretchOf(column(), { t0: 5 * H, t1: 18 * H }), { from: 10 * H, end: 18 * H, to: 18 * H, whole: false }, 'the map panned back');
   assert.deepEqual(stretchOf(column({ since: 16 * H }), { t0: 0, t1: 21 * H }), { from: 16 * H, end: 20 * H, to: Infinity, whole: false }, 'where recording began');
+  assert.deepEqual(stretchOf(column({ live: false, replay: 1 }), { t0: 10 * H, t1: 20 * H }), { from: 10 * H, end: 20 * H, to: 20 * H, whole: true }, 'in a replay, the map panned back ends it: nothing past the map is asked for');
   assert.deepEqual(stretchOf(column({ live: false }), { t0: 5 * H, t1: 30 * H }), { from: 10 * H, end: 20 * H, to: 20 * H, whole: true });
   const replay = (t1: number, pace = 1, t0 = 10 * H, view = { t0: 5 * H, t1: 30 * H }) => stretchOf(column({ t0, live: false, replay: pace, t1 }), view)!, ends = Array.from({ length: 601 }, (_, i) => replay(20 * H + i * 1_000));
   assert.ok(new Set(ends.map(e => e.to)).size <= 2, 'a replay\'s end moves at every drawing: what is asked for does not'); assert.ok(ends.every(e => e.to >= e.end && e.to - e.end < 10 * H / 7), 'nor does it reach far past its moment: what has not happened yet would take the places of what has');
@@ -318,6 +324,20 @@ test('a row lights its own through the one lighter: the others step back once th
   // Another row with none of its own: what was lit stays a moment, then the others come forward.
   got = { ...got, orders: [], floor: 1e6, more: false }; link.find(scene(rowPick(null, source({ key: 'none' }), { from: 10 * H, end: 20 * H, to: Infinity, whole: true }))); assert.equal(said.at(-1)!.lit.shown, 0);
   at.now += 140; const none = rowPick(null, source({ key: 'none' }), { from: 10 * H, end: 20 * H, to: Infinity, whole: true }); link.find(scene(none)); at.now += 200; link.find(scene(none)); assert.deepEqual([link.back, link.marks.length], [0, 0]);
+});
+
+test('what is held in another pane gives way from the first light to the last, and not between two rows', () => {
+  const at = { now: 1_000 }, link = new FlowLink({ read: () => { throw new Error('a row is read elsewhere'); }, coin: () => 'BTC', redraw: () => undefined, again: () => undefined, told: () => undefined, still: () => false, now: () => at.now, clock: () => NOW });
+  const reading: RowOrders = { orders: [], floor: Infinity, state: 'reading', more: true, wake: 100 }, full: RowOrders = { orders: [print(12 * H, 3e6)], floor: 1e6, state: 'ready', more: false, wake: Infinity };
+  const row = (key: string): FlowPick => rowPick(null, source({ key }), { from: 10 * H, end: 20 * H, to: Infinity, whole: true }), one = row('one'), two = row('two'), bar: FlowPick = { ...one, row: undefined as never, ids: [A] };
+  const seen = (pick: FlowPick | null, got: RowOrders, later = 0): boolean => { at.now += later; link.find({ pick, drawn: () => [], held: () => [], allows: () => true, rule: () => '', place: () => null, hidden: () => null, floor: () => 0, within: () => 0, row: () => got, placed: (_, list) => ({ marks: list.map(o => ({ x: 5, y: 5, r: 4, print: o })), of: list.length }) }); return link.row; };
+  assert.deepEqual([seen(one, reading), seen(one, reading, 900), seen(one, full), seen(one, full, 500)], [false, false, true, true], 'not while the first is read');
+  assert.deepEqual([seen(two, reading), seen(two, reading, 140), seen(two, reading, 2_000), seen(two, full)], [true, true, true, true], 'the next one is read, however long');
+  assert.deepEqual([seen(null, full), seen(null, full, 100), seen(null, full, 50), link.marks.length, seen(null, full, 200), link.marks.length], [true, true, true, 1, false, 0], 'until the last mark has gone');
+  // A row with none, or whose reading failed: the same. A bar pointed at next has the map to itself at once where it has marks, else once the row's are gone.
+  seen(one, full); assert.deepEqual([seen(two, { ...full, orders: [] }), seen(two, { ...full, orders: [] }, 140), seen(two, { ...full, orders: [] }, 200)], [true, true, false]);
+  seen(one, full); seen(two, reading); seen(two, reading, 140); seen(two, reading, 200); assert.equal(seen(two, { ...reading, state: 'failed' }, 10), false);
+  seen(one, full); assert.deepEqual([seen(bar, full), seen(bar, full, 140), seen(bar, full, 200)], [true, true, false]);
 });
 
 // ---- the words ----------------------------------------------------------------------------------------------------------------------------------

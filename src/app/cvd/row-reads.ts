@@ -203,9 +203,10 @@ export class RowReads {
     held.answered = true; held.before = null; held.at = at;
     this.#keep(held, answer.prints, answer.floor, shorterHelps(answer, min));
     if (answer.final || answer.floor >= PART_REACH * max) return;
-    // In parts, the newest first: of the stretch the answer was about, so that the next row finds the same parts answered.
-    const span = (of.to - of.from) / PARTS;
-    for (let i = PARTS - 1; i >= 0; i--) held.todo.push({ from: Math.round(of.from + i * span), to: Math.round(of.from + (i + 1) * span), live: i === PARTS - 1 && of.live });
+    // In parts, the newest first: of the stretch the answer was about, so that the next row finds the same parts answered. Only the newest reaches
+    // past the moment it was asked at: the others are kept as ended.
+    const end = of.live && at > of.from ? Math.min(of.to, at) : of.to, span = (end - of.from) / PARTS;
+    for (let i = PARTS - 1; i >= 0; i--) held.todo.push({ from: Math.round(of.from + i * span), to: i === PARTS - 1 ? of.to : Math.round(of.from + (i + 1) * span), live: i === PARTS - 1 && of.live });
   }
 
   #keep(held: Held, prints: readonly Print[], floor: number, more: boolean): void {
