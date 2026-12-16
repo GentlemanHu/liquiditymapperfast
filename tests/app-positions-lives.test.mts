@@ -1210,6 +1210,8 @@ test('in an area whose lines are drawn the circle lit answers the pointer, not a
   assert.deepEqual(at(), [10_000, false], 'no area: the small one, drawn over the large');
   positions.setTraces({ t0: DAY + 58 * MIN, t1: DAY + 2 * HOUR, p0: 400, p1: 600 });
   assert.deepEqual(at(), [2_000_000, true]);
+  positions.hush(true); assert.deepEqual(at(), [10_000, false], 'a flow row has its orders lit: the area lights none of its circles');
+  positions.hush(false); assert.deepEqual(at(), [2_000_000, true]);
   positions.setTraces({ t0: DAY + 50 * MIN, t1: DAY + 58 * MIN, p0: 400, p1: 600 });
   assert.deepEqual(at(), [10_000, true], 'another area, the same place');
   positions.setTraces({ t0: DAY + 50 * MIN, t1: DAY + 2 * HOUR, p0: 400, p1: 500 });
@@ -1232,6 +1234,7 @@ test('a box with no line to draw leaves the map to what the pane lights; one tha
   positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 0, p1: 1_000 });
   assert.equal(positions.traces()!.traces.length, 1);
   assert.deepEqual(lit(), [false, false], 'its line is drawn: the pane lights nothing under it');
+  positions.light(null); // the pane holds nothing: the map is drawn again for the box's lines alone
   // A row of the flow column with its orders lit: the one veil of the box lies over its lines, with none of its circles lit, and back.
   const told: string[] = [], g = globalThis as { Path2D?: unknown }, path = g.Path2D;
   let redraws = 0; positions.listen(() => { redraws++; });
@@ -1246,6 +1249,7 @@ test('a box with no line to draw leaves the map to what the pane lights; one tha
     positions.hush(true); assert.equal(redraws, 1, 'said in every frame, drawn once');
     positions.hush(false); assert.equal(redraws, 2); assert.deepEqual(over(), ['veil 1', 'lines']);
   } finally { g.Path2D = path; }
+  positions.light({ pick: null, bar });
   positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 5_000, p1: 6_000 });
   assert.deepEqual([positions.tracing, ...lit()], [true, true, true], 'a box with no circle in it');
   positions.setTraces({ t0: DAY, t1: DAY + 2 * HOUR, p0: 0, p1: 1_000 });

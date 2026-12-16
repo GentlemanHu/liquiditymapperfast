@@ -540,8 +540,8 @@ export class Positions {
    */
   dotAt(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean): PointedDot | null {
     if (!this.drawn) return null;
-    // While an area's lines are drawn its circles are the ones lit.
-    const lane = this.#lane, own = this.#narrow, box = !this.#pick && this.#lined ? this.#traces : null, active = this.#pick || this.#lined ? null : this.#active, key = [this.#drawn().key, lane ?? '', this.group, own ? JSON.stringify(this.#spanOf(own)) : '', active ? `${active.from}|${active.to}|${active.side}|${active.lo}|${active.hi}` : '', box ? `${box.t0}|${box.t1}|${box.p0}|${box.p1}` : '', view.t0, view.t1, view.p0, view.p1, x, y, pw, ph, touch].join();
+    // While an area's lines are drawn its circles are the ones lit, but for while a flow row has its orders lit: none is then (`paintOver`).
+    const lane = this.#lane, own = this.#narrow, box = !this.#pick && !this.#hushed && this.#lined ? this.#traces : null, active = this.#pick || this.#lined ? null : this.#active, key = [this.#drawn().key, lane ?? '', this.group, own ? JSON.stringify(this.#spanOf(own)) : '', active ? `${active.from}|${active.to}|${active.side}|${active.lo}|${active.hi}` : '', box ? `${box.t0}|${box.t1}|${box.p0}|${box.p1}` : '', view.t0, view.t1, view.p0, view.p1, x, y, pw, ph, touch].join();
     if (this.#dotHeld?.key !== key) this.#dotHeld = { key, dot: this.#readDot(x, y, view, pw, ph, touch, lane, own, active, box) };
     return this.#dotHeld.dot;
   }
