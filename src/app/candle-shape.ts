@@ -6,8 +6,9 @@ import { CANDLE_LINE_PX } from './price-line.ts';
  * beside it rounded on its own: up to a pixel right of the body's middle, another distance for every candle, both edges blurred.
  *
  * One shape holds for every candle of a frame, worked out from the slot's width alone, so neither a drag nor the live edge changes a width:
- * - The wick is a whole number of pixels (`round(ratio)` at the most) and never over a third of the body.
- * - The body is one whose width has the wick's parity, so the wick stands exactly in its middle: 1 3 5 7 ... with a wick of 1; 6 8 10 ... with
+ * - The wick is a whole number of pixels, `round(ratio)` at the most, and a third of a narrow body, rounded up: rounded down it was a third of
+ *   a CSS pixel on a phone, lost over the heat.
+ * - The body is one whose width has the wick's parity, so the wick stands exactly in its middle: 1 3 5 7 ... with a wick of 1; 4 6 8 ... with
  *   a wick of 2. Zooming therefore changes a body by two pixels, or by one where the wick grows with it, never more.
  * - A pixel at least is left between neighbours wherever a slot has two.
  * Only a candle's left edge is rounded (`candleLeft`); its wick, border, halo and ring are placed from that edge, never rounded on their own.
@@ -20,8 +21,8 @@ export interface CandleShape {
   readonly ratio: number;
   /** The slot's width in device pixels, not rounded: candles stand a slot apart. */
   readonly slot: number;
-  /** Whole device pixels: the body, the wick (and an outline's line, an OHLC bar's stem and ticks), the border inside a filled body, the halo around it all. */
-  readonly body: number; readonly wick: number; readonly border: number; readonly halo: number;
+  /** Whole device pixels: the body, the wick (an OHLC bar's stem and ticks), the border inside a filled body, the line of an outlined one, the halo around it all. */
+  readonly body: number; readonly wick: number; readonly border: number; readonly line: number; readonly halo: number;
 }
 
 /** The width in px of a candle's body in a slot of `slotPx`: most of the slot, never more than 40 px. Every candle has it, the one still forming too. */
@@ -38,10 +39,16 @@ export const CANDLE_SLOT_DEVICE = 4;
  */
 export const candleMinPx = (ratio: number): number => Math.max(CANDLE_LINE_PX, CANDLE_SLOT_DEVICE / (ratio > 0 ? ratio : 1));
 
+/**
+ * The narrowest slot the longest candles there are, with none longer to take their place, are still drawn in, in CSS pixels: a stick and a gap
+ * on a screen of `ratio`, and never under CANDLE_LINE_PX. Narrower, the price is the line through the closes.
+ */
+export const stickMinPx = (ratio: number): number => Math.max(CANDLE_LINE_PX, 2 / (ratio > 0 ? ratio : 1));
+
 /** The widest wick on a screen of `ratio`. */
 export const wickMost = (ratio: number): number => Math.max(1, Math.round(ratio));
-/** The wick of a body `body` pixels wide: a third of it at most. */
-export const wickOf = (body: number, most: number): number => Math.min(most, Math.max(1, Math.floor(body / 3)));
+/** The wick of a body `body` pixels wide: a third of it, rounded up. */
+export const wickOf = (body: number, most: number): number => Math.min(most, Math.max(1, Math.ceil(body / 3)));
 /** Whether a body of this width has its wick exactly in its middle: the two have the same parity. */
 const centred = (body: number, most: number): boolean => (body - wickOf(body, most)) % 2 === 0;
 
@@ -62,7 +69,9 @@ export function candleShape(slotPx: number, ratio: number, bodyPx = candleBody(s
   let next = body + 1;
   while (!centred(next, most)) next++;
   if (next <= room && next - want < want - body - HAIR) body = next;
-  return { ratio, slot, body, wick: wickOf(body, most), border: Math.min(most, Math.floor(body / 5)), halo: Math.max(1, Math.floor(1.5 * ratio)) };
+  // An outline's line is a CSS pixel and a half where that leaves its middle open.
+  const broad = Math.max(1, Math.floor(1.5 * ratio));
+  return { ratio, slot, body, wick: wickOf(body, most), border: Math.min(most, Math.floor(body / 5)), line: Math.max(1, Math.min(broad, Math.floor((body - 1) / 2))), halo: broad };
 }
 
 /**

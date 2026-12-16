@@ -49,7 +49,7 @@ export class CandleBatch {
 
   /** One candle: the middle of its body and its prices in the plot's CSS pixels. `ring`: the colour of the ring around it, '' for none. */
   add(x: number, yHigh: number, yLow: number, yOpen: number, yClose: number, ink: BatchInk, ring = ''): void {
-    const { body, wick, border, halo, ratio } = this.#shape, left = candleLeft((this.#origin + x) * ratio, this.#shape), stem = left + (body - wick) / 2;
+    const { body, wick, border, line, halo, ratio } = this.#shape, left = candleLeft((this.#origin + x) * ratio, this.#shape), stem = left + (body - wick) / 2;
     const open = this.#y(yOpen), close = this.#y(yClose), high = Math.min(this.#y(yHigh), open, close), low = Math.max(this.#y(yLow), open, close);
     // A body is at least as tall as a wick is wide, so an unchanged price is a line: about the price, inside the wick where that is long enough.
     let top = Math.min(open, close), bottom = Math.max(open, close); const shade = this.#halos;
@@ -64,20 +64,20 @@ export class CandleBatch {
         g.bodies.rect(left, at(open), side, wick); g.bodies.rect(stem + wick, at(close), side, wick);
         shade.rect(left - halo, at(open) - halo, side + halo, wick + 2 * halo); shade.rect(stem + wick, at(close) - halo, side + halo, wick + 2 * halo);
       }
-    } else if (this.#kind === 'filled') {
-      if (low > high) { g.wicks.rect(stem, high, wick, low - high); shade.rect(stem - halo, high, wick + 2 * halo, low - high); }
-      g.bodies.rect(left, top, body, bottom - top); shade.rect(left - halo, top - halo, body + 2 * halo, bottom - top + 2 * halo);
-      if (border > 0) frame(g.borders, left, top, body, bottom - top, border);
     } else {
-      // An outline's wick stops at its body, whose line is as thick as it.
-      if (top > high) { g.wicks.rect(stem, high, wick, top - high); if (this.#kind === 'outline') shade.rect(stem - halo, high, wick + 2 * halo, top - high); }
-      if (low > bottom) { g.wicks.rect(stem, bottom, wick, low - bottom); if (this.#kind === 'outline') shade.rect(stem - halo, bottom, wick + 2 * halo, low - bottom); }
-      frame(g.borders, left, top, body, bottom - top, wick);
+      // The wick stops at the body, which can be see-through: an outline, or a script's colour.
+      const halos = this.#kind !== 'bare', filled = this.#kind === 'filled';
+      if (top > high) { g.wicks.rect(stem, high, wick, top - high); if (halos) shade.rect(stem - halo, high, wick + 2 * halo, top - high); }
+      if (low > bottom) { g.wicks.rect(stem, bottom, wick, low - bottom); if (halos) shade.rect(stem - halo, bottom, wick + 2 * halo, low - bottom); }
+      if (halos) shade.rect(left - halo, top - halo, body + 2 * halo, bottom - top + 2 * halo);
+      if (filled) {
+        g.bodies.rect(left, top, body, bottom - top);
+        if (border > 0 && ink.rim > 0) frame(g.borders, left, top, body, bottom - top, border);
+      } else frame(g.borders, left, top, body, bottom - top, line);
       if (this.#kind === 'outline') {
-        shade.rect(left - halo, top - halo, body + 2 * halo, bottom - top + 2 * halo);
         // The middle left clear: a rectangle wound the other way takes it out of the halo.
-        const in2 = 2 * (wick + halo), w = body - in2, h = bottom - top - in2;
-        if (w > 0 && h > 0) shade.rect(left + body - wick - halo, top + wick + halo, -w, h);
+        const in2 = 2 * (line + halo), w = body - in2, h = bottom - top - in2;
+        if (w > 0 && h > 0) shade.rect(left + body - line - halo, top + line + halo, -w, h);
       }
     }
     if (ring) this.#rings.push({ color: ring, x: left, y: top, w: body, h: bottom - top });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CANDLE_SLOT_DEVICE, candleBody, candleLeft, candleMinPx, candleShape, edgeStrength, wickMost, wickOf } from '../src/app/candle-shape.ts';
+import { CANDLE_SLOT_DEVICE, candleBody, candleLeft, candleMinPx, candleShape, edgeStrength, stickMinPx, wickMost, wickOf } from '../src/app/candle-shape.ts';
 import { footprintLayout } from '../src/app/panes/footprint.ts';
 
 /** Every ratio a screen or a browser's zoom gives, the ones between whole numbers too. */
@@ -9,13 +9,15 @@ const RATIOS = [0.67, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.625, 3, 3.5];
 /** Slots from 90 CSS px down to under one, each 1 % narrower than the one before. */
 function* zoomOut(from = 90, to = 0.5, by = 0.99): Generator<number> { for (let s = from; s > to; s *= by) yield s; }
 
-test('at every zoom and on every screen a candle is whole pixels, its wick exactly in the middle of its body and never over a third of it', () => {
+test('at every zoom and on every screen a candle is whole pixels, its wick exactly in the middle of its body, a third of it or a pixel more', () => {
   for (const ratio of RATIOS) for (const slot of zoomOut()) {
     const s = candleShape(slot, ratio), at = `${slot.toFixed(3)} px at ${ratio}`;
-    for (const px of [s.body, s.wick, s.border, s.halo]) assert.ok(Number.isInteger(px) && px >= 0, at);
+    for (const px of [s.body, s.wick, s.border, s.line, s.halo]) assert.ok(Number.isInteger(px) && px >= 0, at);
     assert.equal((s.body - s.wick) % 2, 0, `the same parity: ${at}`);
     assert.ok(s.wick >= 1 && s.wick <= wickMost(ratio) && s.wick <= s.body, at);
-    assert.ok(s.body === 1 || s.wick * 3 <= s.body, at);
+    assert.ok(s.body === 1 || s.wick * 3 <= s.body + 2 && s.body - s.wick >= 2, `a pixel of body at least on either side of the wick: ${at}`);
+    assert.ok(s.wick === wickMost(ratio) || s.wick * 3 >= s.body, `no thinner than it need be: ${at}`);
+    assert.ok(s.line >= 1 && s.line <= Math.max(1, 1.5 * ratio) && (s.body < 3 || s.body > 2 * s.line), `an outline is open inside: ${at}`);
     assert.ok(s.body - 2 * s.border >= Math.min(s.body, 3 * s.border), `the body shows inside its border: ${at}`);
   }
 });
@@ -27,7 +29,7 @@ test('zooming changes a body by two pixels at the most, by one where its wick gr
       const s = candleShape(slot, ratio), less = held.body - s.body, thinner = held.wick - s.wick;
       assert.ok(less >= 0 && less <= 2, `${held.body} to ${s.body} at ${slot} px, ${ratio}`);
       assert.ok(thinner === 0 || (thinner === 1 && less === 1), `the wick ${held.wick} to ${s.wick} with the body ${held.body} to ${s.body}`);
-      assert.ok(held.border - s.border >= 0 && held.border - s.border <= 1);
+      for (const part of ['border', 'line'] as const) assert.ok(held[part] - s[part] >= 0 && held[part] - s[part] <= 1, `${part} ${held[part]} to ${s[part]}`);
       held = s;
     }
   }
@@ -74,10 +76,11 @@ test('whole slots, where every candle of a frame falls on the same half pixel: a
   }
 });
 
-test('the widths on a plain screen, on one of 1.5 and on one of 2', () => {
+test('the widths on a plain screen, on one of 1.5, on one of 2 and on a phone of 3', () => {
   const widths = (ratio: number): [number, number][] => { const out: [number, number][] = []; for (const slot of zoomOut(24 / ratio, 0.9 / ratio, 0.998)) { const s = candleShape(slot, ratio); if (out[out.length - 1]?.[0] !== s.body) out.push([s.body, s.wick]); } return out; };
   assert.deepEqual(widths(1), [[17, 1], [15, 1], [13, 1], [11, 1], [9, 1], [7, 1], [5, 1], [3, 1], [1, 1]]);
-  for (const ratio of [1.5, 2]) assert.deepEqual(widths(ratio), [[18, 2], [16, 2], [14, 2], [12, 2], [10, 2], [8, 2], [6, 2], [5, 1], [3, 1], [1, 1]]);
+  for (const ratio of [1.5, 2]) assert.deepEqual(widths(ratio), [[18, 2], [16, 2], [14, 2], [12, 2], [10, 2], [8, 2], [6, 2], [4, 2], [3, 1], [1, 1]]);
+  assert.deepEqual(widths(3), [[17, 3], [15, 3], [13, 3], [11, 3], [9, 3], [7, 3], [6, 2], [4, 2], [3, 1], [1, 1]]);
 });
 
 test('beside the footprint\'s rows the body narrows to its share of the slot by the same widths', () => {
@@ -94,6 +97,7 @@ test('longer candles take over where a slot has no room for a body, a wick and a
   assert.equal(candleMinPx(1), 4); assert.equal(candleMinPx(2), 2); assert.equal(candleMinPx(3), 2); assert.ok(Math.abs(candleMinPx(1.5) - 8 / 3) < 1e-12);
   for (const ratio of RATIOS) {
     const s = candleShape(candleMinPx(ratio), ratio);
+    const stick = candleShape(stickMinPx(ratio), ratio); assert.ok(stick.slot >= 2 - 1e-9 && stick.body < stick.slot, `the longest candles leave a gap to the last, on a screen of ${ratio}`);
     assert.ok(s.slot >= CANDLE_SLOT_DEVICE - 1e-9); assert.ok(s.body >= 3 && s.wick < s.body, `a body wider than its wick on a screen of ${ratio}`);
   }
 });

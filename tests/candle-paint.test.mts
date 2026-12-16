@@ -74,12 +74,19 @@ test('an OHLC bar is a stem with a tick to either side, as long as each other an
 test('an outline keeps its middle clear, its halo too; prices far off the plot are cut off just outside it', () => {
   const shape = candleShape(30, 1), outline = new CandleBatch('outline', shape, 0, 500); outline.add(50, 100, 300, 120, 280, ink('up'));
   const { of } = painted(outline), hole = of('halo').find(r => r[2] < 0)!;
-  assert.equal(-hole[2], shape.body - 2 * (shape.wick + shape.halo), 'a rectangle wound the other way');
-  for (const [, y, , h] of of('up-wick')) assert.ok(y + h <= 120 || y >= 280, 'the wick stops at the body');
+  assert.equal(-hole[2], shape.body - 2 * (shape.line + shape.halo), 'a rectangle wound the other way');
   const bare = new CandleBatch('bare', shape, 0, 500); bare.add(50, 100, 300, 120, 280, ink('up'));
   assert.equal(painted(bare).of('halo').length, 0, 'under the live trades there is no halo');
   const far = new CandleBatch('filled', shape, 0, 500); far.add(50, -1e7, 1e7, 120, 1e7, ink('up'));
-  assert.deepEqual(painted(far).of('up-wick').map(r => [r[1], r[3]]), [[-40, 580]]);
+  const off = painted(far);
+  assert.deepEqual([...off.of('up-wick'), ...off.of('up-body')].map(r => [r[1], r[3]]), [[-40, 160], [120, 420]]);
+});
+
+test('a wick stops at the body, filled or not: a see-through colour of a script shows no stripe down its middle', () => {
+  for (const kind of ['filled', 'outline', 'bare'] as CandleKind[]) {
+    const batch = new CandleBatch(kind, candleShape(30, 2), 0, 500); batch.add(50, 100, 300, 120, 280, ink('up'));
+    assert.deepEqual(painted(batch).of('up-wick').map(([, y, , h]) => [y, y + h]), [[200, 240], [560, 600]], kind);
+  }
 });
 
 test('the ring of an unusual candle goes round its body, in its colour', () => {
