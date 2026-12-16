@@ -73,7 +73,7 @@ export class CandleBatch {
       if (filled) {
         g.bodies.rect(left, top, body, bottom - top);
         if (border > 0 && ink.rim > 0) frame(g.borders, left, top, body, bottom - top, border);
-      } else frame(g.borders, left, top, body, bottom - top, line);
+      } else frame(g.borders, left, top, body, bottom - top, line, 2); // a narrow one is solid: with a pixel open inside it was lost over the heat
       if (this.#kind === 'outline') {
         // The middle left clear: a rectangle wound the other way takes it out of the halo.
         const in2 = 2 * (line + halo), w = body - in2, h = bottom - top - in2;
@@ -106,8 +106,8 @@ export class CandleBatch {
   }
 }
 
-/** A frame `t` thick inside a rectangle, for an even-odd fill; the whole of it where there is no room inside. */
-function frame(path: Path2D, x: number, y: number, w: number, h: number, t: number): void {
+/** A frame `t` thick inside a rectangle, for an even-odd fill; the whole of it where fewer than `open` pixels would be left inside. */
+function frame(path: Path2D, x: number, y: number, w: number, h: number, t: number, open = 1): void {
   path.rect(x, y, w, h);
-  if (w > 2 * t && h > 2 * t) path.rect(x + t, y + t, w - 2 * t, h - 2 * t);
+  if (w >= 2 * t + open && h >= 2 * t + open) path.rect(x + t, y + t, w - 2 * t, h - 2 * t);
 }

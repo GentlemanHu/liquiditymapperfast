@@ -17,7 +17,7 @@ test('at every zoom and on every screen a candle is whole pixels, its wick exact
     assert.ok(s.wick >= 1 && s.wick <= wickMost(ratio) && s.wick <= s.body, at);
     assert.ok(s.body === 1 || s.wick * 3 <= s.body + 2 && s.body - s.wick >= 2, `a pixel of body at least on either side of the wick: ${at}`);
     assert.ok(s.wick === wickMost(ratio) || s.wick * 3 >= s.body, `no thinner than it need be: ${at}`);
-    assert.ok(s.line >= 1 && s.line <= Math.max(1, 1.5 * ratio) && (s.body < 3 || s.body > 2 * s.line), `an outline is open inside: ${at}`);
+    assert.ok(s.line >= 1 && s.line <= Math.max(1, 1.5 * ratio), at);
     assert.ok(s.body - 2 * s.border >= Math.min(s.body, 3 * s.border), `the body shows inside its border: ${at}`);
   }
 });
@@ -29,7 +29,7 @@ test('zooming changes a body by two pixels at the most, by one where its wick gr
       const s = candleShape(slot, ratio), less = held.body - s.body, thinner = held.wick - s.wick;
       assert.ok(less >= 0 && less <= 2, `${held.body} to ${s.body} at ${slot} px, ${ratio}`);
       assert.ok(thinner === 0 || (thinner === 1 && less === 1), `the wick ${held.wick} to ${s.wick} with the body ${held.body} to ${s.body}`);
-      for (const part of ['border', 'line'] as const) assert.ok(held[part] - s[part] >= 0 && held[part] - s[part] <= 1, `${part} ${held[part]} to ${s[part]}`);
+      assert.ok(held.border - s.border >= 0 && held.border - s.border <= 1); assert.equal(s.line, held.line);
       held = s;
     }
   }

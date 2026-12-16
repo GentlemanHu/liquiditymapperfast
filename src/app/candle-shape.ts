@@ -69,9 +69,8 @@ export function candleShape(slotPx: number, ratio: number, bodyPx = candleBody(s
   let next = body + 1;
   while (!centred(next, most)) next++;
   if (next <= room && next - want < want - body - HAIR) body = next;
-  // An outline's line is a CSS pixel and a half where that leaves its middle open.
   const broad = Math.max(1, Math.floor(1.5 * ratio));
-  return { ratio, slot, body, wick: wickOf(body, most), border: Math.min(most, Math.floor(body / 5)), line: Math.max(1, Math.min(broad, Math.floor((body - 1) / 2))), halo: broad };
+  return { ratio, slot, body, wick: wickOf(body, most), border: Math.min(most, Math.floor(body / 5)), line: broad, halo: broad };
 }
 
 /**

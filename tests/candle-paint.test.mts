@@ -82,6 +82,13 @@ test('an outline keeps its middle clear, its halo too; prices far off the plot a
   assert.deepEqual([...off.of('up-wick'), ...off.of('up-body')].map(r => [r[1], r[3]]), [[-40, 160], [120, 420]]);
 });
 
+test('an outline closes into a solid body where fewer than two pixels would stay open inside', () => {
+  for (const [ratio, slot, open] of [[1, 8, 3], [1, 5.46, 0], [2, 5.46, 2], [2, 3.5, 0], [3, 5.46, 3], [3, 3, 0]] as const) for (const kind of ['outline', 'bare'] as CandleKind[]) {
+    const shape = candleShape(slot, ratio), batch = new CandleBatch(kind, shape, 0, 500); batch.add(50, 100, 300, 120, 280, ink('up'));
+    const [outer, inner] = painted(batch).of('up-border'); assert.equal(outer![2], shape.body); assert.equal(inner?.[2] ?? 0, open, `${slot} px at ${ratio}`);
+  }
+});
+
 test('a wick stops at the body, filled or not: a see-through colour of a script shows no stripe down its middle', () => {
   for (const kind of ['filled', 'outline', 'bare'] as CandleKind[]) {
     const batch = new CandleBatch(kind, candleShape(30, 2), 0, 500); batch.add(50, 100, 300, 120, 280, ink('up'));
