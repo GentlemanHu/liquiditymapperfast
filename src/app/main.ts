@@ -72,6 +72,8 @@ import { ScriptPane } from './panes/script-pane.ts';
 import { CandlePane } from './panes/candle-pane.ts';
 import { foldPatch, matchShortcut, scopePatch, showPatch, timeframePatch, togglePatch } from './shortcuts.ts';
 import { KEYS_KEY, keyCaps, keysFromStorage, shortcuts } from './keys.ts';
+import { SEEN_KEY } from './news/news.ts';
+import { newsSeen } from './news/seen.ts';
 import { ReplayBar } from './replay/bar.ts';
 import { pageNow, replaying } from './replay/clock.ts';
 import { DrawController } from './draw/controller.ts';
@@ -913,6 +915,8 @@ async function main(): Promise<void> {
     if (e.key === RESTORED_KEY) { store.stopSaving(); window.location.reload(); return; }
     // (No name: everything was cleared.)
     if (e.key === KEYS_KEY || e.key === null) keysFromStorage();
+    // Another tab opened What's new: the dot goes here too.
+    if (e.key === SEEN_KEY) newsSeen.reread();
     // Another tab made, changed or deleted a theme of one's own: known here too, and drawn again where it is the one on the screen; a deleted one
     // leaves the page for the built-in Light or Dark of its kind, as Delete does in the tab it was deleted in (docs/guides/your-setup.md), and the
     // light-or-dark key forgets it.

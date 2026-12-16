@@ -4672,5 +4672,14 @@
  "Point at an exchange and its orders light up on the chart, where they happened, while the other trades step back: those large enough to be recorded one by one (from $25K for BTC), over the span drawn. The box says how many there are, and from which size up where a long span holds more than can be read. They light up with Trades off too, only while the row is pointed at.": "Zeige auf eine Börse, und ihre Orders leuchten im Chart dort auf, wo sie geschahen, während die anderen Trades zurücktreten: die, die groß genug sind, um einzeln aufgezeichnet zu werden (ab 25K $ bei BTC), über die gezeigte Spanne. Das Feld nennt, wie viele es sind, und ab welcher Größe, wo eine lange Spanne mehr enthält, als gelesen werden kann. Sie leuchten auch auf, wenn Trades ausgeschaltet ist, nur solange auf die Zeile gezeigt wird.",
  "Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. The largest are circles, the many smaller ones dots. The box says how many there are, and from which size up where a long span holds more than can be read: zoom in, or choose a shorter span, for the rest. They light up with Trades off too, only while the row is pointed at. The smallest size (under $25K for BTC) is not recorded one by one, so its row lights nothing.": "Zeige auf eine Zeile, und die Orders dieser Größe leuchten im Chart dort auf, wo sie geschahen, während die anderen Trades zurücktreten. Die größten sind Kreise, die vielen kleineren Punkte. Das Feld nennt, wie viele es sind, und ab welcher Größe, wo eine lange Spanne mehr enthält, als gelesen werden kann: Zoome hinein oder wähle eine kürzere Spanne, um den Rest zu sehen. Sie leuchten auch auf, wenn Trades ausgeschaltet ist, nur solange auf die Zeile gezeigt wird. Die kleinste Größe (unter 25K $ bei BTC) wird nicht einzeln aufgezeichnet, daher leuchtet bei ihrer Zeile nichts auf.",
  "The others could not be read: asked again in a few seconds.": "Die übrigen konnten nicht gelesen werden: In ein paar Sekunden wird erneut gefragt.",
- "None lit: its orders from {size} up are above or below the chart.": "Keine hervorgehoben: Ihre Orders ab {size} liegen über oder unter dem Chart."
+ "None lit: its orders from {size} up are above or below the chart.": "Keine hervorgehoben: Ihre Orders ab {size} liegen über oder unter dem Chart.",
+ "What's new": "Neuigkeiten",
+ "Better [news]": "Besser",
+ "Fixed [news]": "Behoben",
+ "Comes with the reload": "Kommt mit dem Neuladen",
+ "The list could not be loaded.": "Die Liste konnte nicht geladen werden.",
+ "Nothing here yet.": "Hier steht noch nichts.",
+ "What the newer version brings": "Was die neuere Version bringt",
+ "What changed on this page, day by day": "Was sich auf dieser Seite geändert hat, Tag für Tag",
+ "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "Was sich auf dieser Seite geändert hat, Tag für Tag. Der Punkt: Es gibt etwas, das du noch nicht angesehen hast."
 }

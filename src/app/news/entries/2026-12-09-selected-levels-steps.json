@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-09-selected-levels-steps",
+ "date": "2026-12-09",
+ "kind": "better",
+ "text": {
+  "en": "Drag over the liquidation levels to see what a move would set off. The card now cuts the way there into round steps, and ▶ walks through them one at a time.",
+  "de": "Ziehe über die Liquidationsniveaus, um zu sehen, was eine Bewegung auslösen würde. Die Karte teilt den Weg jetzt in runde Schritte, und ▶ geht sie einzeln durch.",
+  "es": "Arrastra sobre los niveles de liquidación para ver qué desencadenaría un movimiento. La tarjeta divide ahora el camino en pasos redondos, y ▶ los recorre uno a uno.",
+  "fr": "Faites glisser sur les niveaux de liquidation pour voir ce qu'un mouvement déclencherait. La fiche découpe maintenant le chemin en étapes rondes, et ▶ les parcourt une à une.",
+  "it": "Trascina sui livelli di liquidazione per vedere che cosa innescherebbe un movimento. La scheda ora divide il percorso in passi tondi, e ▶ li percorre uno alla volta.",
+  "ja": "清算レベルの上をドラッグすると、値動きが何を引き起こすかがわかります。カードは道のりをきりのよい幅に区切り、▶ で一つずつたどれるようになりました。",
+  "ko": "청산 레벨 위를 드래그하면 가격이 움직일 때 무엇이 촉발될지 볼 수 있습니다. 이제 카드가 그 길을 딱 떨어지는 단계로 나누고, ▶를 누르면 하나씩 짚어 갑니다.",
+  "pt": "Arraste sobre os níveis de liquidação para ver o que um movimento acionaria. O cartão agora divide o caminho em passos redondos, e ▶ os percorre um a um.",
+  "ru": "Проведите по уровням ликвидаций, чтобы увидеть, что запустит движение. Карточка теперь делит путь на ровные шаги, а ▶ проходит их по одному.",
+  "tr": "Bir hareketin neyi tetikleyeceğini görmek için tasfiye seviyelerinin üzerinde sürükleyin. Kart artık yolu yuvarlak adımlara bölüyor, ▶ da bunları tek tek geziyor.",
+  "uk": "Проведіть по рівнях ліквідацій, щоб побачити, що запустить рух. Картка тепер ділить шлях на рівні кроки, а ▶ проходить їх по одному.",
+  "zh": "在强平价位上拖动，可以看到一次价格变动会触发什么。卡片现在把这段路程分成整数步，按 ▶ 可逐步查看。"
+ }
+}

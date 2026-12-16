@@ -4461,5 +4461,14 @@
  "Point at an exchange and its orders light up on the chart, where they happened, while the other trades step back: those large enough to be recorded one by one (from $25K for BTC), over the span drawn. The box says how many there are, and from which size up where a long span holds more than can be read. They light up with Trades off too, only while the row is pointed at.": "거래소 행을 가리키면 그 주문들이 차트에서 실제 체결된 자리에 두드러지고 다른 체결은 흐려집니다. 표시된 구간에서 하나씩 기록될 만큼 큰 주문(BTC는 $25K 이상)이 대상입니다. 상자에는 몇 건인지 나오고, 긴 구간에 읽을 수 있는 것보다 많으면 어느 크기 이상인지도 나옵니다. 체결이 꺼져 있어도 행을 가리키는 동안에만 나타납니다.",
  "Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. The largest are circles, the many smaller ones dots. The box says how many there are, and from which size up where a long span holds more than can be read: zoom in, or choose a shorter span, for the rest. They light up with Trades off too, only while the row is pointed at. The smallest size (under $25K for BTC) is not recorded one by one, so its row lights nothing.": "행을 가리키면 그 크기의 주문들이 차트에서 실제 체결된 자리에 두드러지고 다른 체결은 흐려집니다. 가장 큰 것들은 원, 수가 많은 작은 것들은 점입니다. 상자에는 몇 건인지 나오고, 긴 구간에 읽을 수 있는 것보다 많으면 어느 크기 이상인지도 나옵니다. 나머지를 보려면 확대하거나 더 짧은 구간을 고르세요. 체결이 꺼져 있어도 행을 가리키는 동안에만 나타납니다. 가장 작은 크기(BTC는 $25K 미만)는 하나씩 기록되지 않으므로 그 행은 아무것도 강조하지 않습니다.",
  "The others could not be read: asked again in a few seconds.": "나머지 주문을 읽지 못했습니다. 몇 초 뒤에 다시 시도합니다.",
- "None lit: its orders from {size} up are above or below the chart.": "강조 없음: {size} 이상의 주문이 차트 위나 아래에 있습니다."
+ "None lit: its orders from {size} up are above or below the chart.": "강조 없음: {size} 이상의 주문이 차트 위나 아래에 있습니다.",
+ "What's new": "새로운 소식",
+ "Better [news]": "개선",
+ "Fixed [news]": "수정",
+ "Comes with the reload": "새로고침하면 적용",
+ "The list could not be loaded.": "목록을 불러오지 못했습니다.",
+ "Nothing here yet.": "아직 아무것도 없습니다.",
+ "What the newer version brings": "새 버전에서 바뀐 점",
+ "What changed on this page, day by day": "이 페이지에서 바뀐 점을 날짜별로",
+ "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "이 페이지에서 바뀐 점을 날짜별로 보여 줍니다. 점은 아직 보지 않은 내용이 있다는 표시입니다."
 }

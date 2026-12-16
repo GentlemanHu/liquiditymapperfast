@@ -4461,5 +4461,14 @@
  "Point at an exchange and its orders light up on the chart, where they happened, while the other trades step back: those large enough to be recorded one by one (from $25K for BTC), over the span drawn. The box says how many there are, and from which size up where a long span holds more than can be read. They light up with Trades off too, only while the row is pointed at.": "指向一家交易所，它的订单会在图表上成交的位置高亮，其他成交则变淡：即所绘区间内大到足以逐笔记录的订单（BTC 为 $25K 及以上）。提示框会说明有多少笔；区间较长、数量超出可读取范围时，还会说明从多大的订单算起。“成交”关闭时也会高亮，仅在指向该行期间显示。",
  "Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. The largest are circles, the many smaller ones dots. The box says how many there are, and from which size up where a long span holds more than can be read: zoom in, or choose a shorter span, for the rest. They light up with Trades off too, only while the row is pointed at. The smallest size (under $25K for BTC) is not recorded one by one, so its row lights nothing.": "指向一行，该大小的订单会在图表上成交的位置高亮，其他成交则变淡。最大的画成圆圈，数量众多的较小订单画成点。提示框会说明有多少笔；区间较长、数量超出可读取范围时，还会说明从多大的订单算起：要看其余的，请放大图表或选择较短的区间。“成交”关闭时也会高亮，仅在指向该行期间显示。最小的一档（BTC 为低于 $25K）不会逐笔记录，因此该行不会高亮任何订单。",
  "The others could not be read: asked again in a few seconds.": "其余订单未能读取：几秒后会再次请求。",
- "None lit: its orders from {size} up are above or below the chart.": "没有高亮：{size} 及以上的订单在图表上方或下方。"
+ "None lit: its orders from {size} up are above or below the chart.": "没有高亮：{size} 及以上的订单在图表上方或下方。",
+ "What's new": "更新内容",
+ "Better [news]": "改进",
+ "Fixed [news]": "修复",
+ "Comes with the reload": "重新加载后可用",
+ "The list could not be loaded.": "无法加载列表。",
+ "Nothing here yet.": "这里还没有内容。",
+ "What the newer version brings": "新版本带来了什么",
+ "What changed on this page, day by day": "本页逐日的变化",
+ "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "本页逐日的变化。圆点表示有你还没看过的内容。"
 }

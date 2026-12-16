@@ -4461,5 +4461,14 @@
  "Point at an exchange and its orders light up on the chart, where they happened, while the other trades step back: those large enough to be recorded one by one (from $25K for BTC), over the span drawn. The box says how many there are, and from which size up where a long span holds more than can be read. They light up with Trades off too, only while the row is pointed at.": "取引所の行を指すと、その注文がチャート上の約定した位置で目立ち、他の約定は薄くなります。対象は表示中の期間の、1件ずつ記録できる大きさの注文（BTC では $25K 以上）です。ボックスには件数が出ます。長い期間で読み切れないときは、どのサイズ以上かも示します。「約定」がオフでも、行を指している間だけ表示されます。",
  "Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. The largest are circles, the many smaller ones dots. The box says how many there are, and from which size up where a long span holds more than can be read: zoom in, or choose a shorter span, for the rest. They light up with Trades off too, only while the row is pointed at. The smallest size (under $25K for BTC) is not recorded one by one, so its row lights nothing.": "行を指すと、そのサイズの注文がチャート上の約定した位置で目立ち、他の約定は薄くなります。大きいものは円、数の多い小さいものは点です。ボックスには件数が出ます。長い期間で読み切れないときは、どのサイズ以上かも示します。残りを見るには、拡大するか短い期間を選んでください。「約定」がオフでも、行を指している間だけ表示されます。最小のサイズ（BTC では $25K 未満）は1件ずつ記録されないため、その行では何も目立ちません。",
  "The others could not be read: asked again in a few seconds.": "残りの注文を読み込めませんでした。数秒後にもう一度試します。",
- "None lit: its orders from {size} up are above or below the chart.": "強調なし：{size} 以上の注文はチャートの上か下にあります。"
+ "None lit: its orders from {size} up are above or below the chart.": "強調なし：{size} 以上の注文はチャートの上か下にあります。",
+ "What's new": "更新情報",
+ "Better [news]": "改善",
+ "Fixed [news]": "修正",
+ "Comes with the reload": "再読み込みで反映",
+ "The list could not be loaded.": "リストを読み込めませんでした。",
+ "Nothing here yet.": "まだ何もありません。",
+ "What the newer version brings": "新しいバージョンの内容",
+ "What changed on this page, day by day": "このページの変更点（日ごと）",
+ "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "このページの変更点（日ごと）。点は、まだ見ていない項目がある印です。"
 }

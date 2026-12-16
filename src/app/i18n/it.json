@@ -4749,5 +4749,14 @@
  "Point at an exchange and its orders light up on the chart, where they happened, while the other trades step back: those large enough to be recorded one by one (from $25K for BTC), over the span drawn. The box says how many there are, and from which size up where a long span holds more than can be read. They light up with Trades off too, only while the row is pointed at.": "Punta un exchange e i suoi ordini si accendono sul grafico, dove sono avvenuti, mentre le altre operazioni sbiadiscono: quelli abbastanza grandi da essere registrati uno per uno (da $25K per BTC), sull'intervallo disegnato. Il riquadro dice quanti sono, e da quale dimensione in su quando un intervallo lungo ne contiene più di quanti se ne possano leggere. Si accendono anche con Operazioni disattivato, solo finché punti la riga.",
  "Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. The largest are circles, the many smaller ones dots. The box says how many there are, and from which size up where a long span holds more than can be read: zoom in, or choose a shorter span, for the rest. They light up with Trades off too, only while the row is pointed at. The smallest size (under $25K for BTC) is not recorded one by one, so its row lights nothing.": "Punta una riga e gli ordini di quella dimensione si accendono sul grafico, dove sono avvenuti, mentre le altre operazioni sbiadiscono. I più grandi sono cerchi, i molti più piccoli punti. Il riquadro dice quanti sono, e da quale dimensione in su quando un intervallo lungo ne contiene più di quanti se ne possano leggere: ingrandisci, o scegli un intervallo più corto, per vedere gli altri. Si accendono anche con Operazioni disattivato, solo finché punti la riga. La dimensione più piccola (sotto $25K per BTC) non è registrata ordine per ordine, quindi la sua riga non accende nulla.",
  "The others could not be read: asked again in a few seconds.": "Non è stato possibile leggere gli altri: nuova richiesta tra qualche secondo.",
- "None lit: its orders from {size} up are above or below the chart.": "Nessuno acceso: i suoi ordini da {size} in su sono sopra o sotto il grafico."
+ "None lit: its orders from {size} up are above or below the chart.": "Nessuno acceso: i suoi ordini da {size} in su sono sopra o sotto il grafico.",
+ "What's new": "Novità",
+ "Better [news]": "Migliorato",
+ "Fixed [news]": "Corretto",
+ "Comes with the reload": "Arriva ricaricando",
+ "The list could not be loaded.": "Non è stato possibile caricare l'elenco.",
+ "Nothing here yet.": "Ancora niente qui.",
+ "What the newer version brings": "Che cosa porta la versione più recente",
+ "What changed on this page, day by day": "Che cosa è cambiato in questa pagina, giorno per giorno",
+ "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "Che cosa è cambiato in questa pagina, giorno per giorno. Il punto: c'è qualcosa che non hai ancora guardato."
 }
