@@ -66,9 +66,9 @@ function map() {
   let held: Print[] = [print({ t: 10 * H + 1, usd: 200_000 }), print({ t: 10 * H + 2, usd: 150_000, side: 'sell' }), print({ t: 10 * H + 3, usd: 60_000 }), print({ t: 12 * H, usd: 300_000 })];
   const place = (p: { t: number; usd: number }) => ({ x: p.t / 60_000, y: 100, r: Math.sqrt(p.usd) / 50 });
   const rest = () => held.filter(o => o.usd >= 100_000).map(o => ({ ...place(o), print: o }));
-  let off: FlowLit['hidden'] = null, drawn = rest(), least = 0, floor = 0;
-  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: q => q.kind === 'orders' ? drawn : [], held: q => q.kind === 'orders' ? held : [], allows: (_, o) => o.usd >= least, rule: () => String(least), place: (_, o, largest) => { at.gone++; at.largest = largest; return at.away && o.usd >= 1e6 ? null : place(o); }, hidden: () => off, floor: () => floor, row: () => { throw new Error('a bar is no row'); }, placed: () => ({ marks: [], of: 0 }) });
-  return { link, at, said, /** The book holds every order from this size up, its window's answer having been cut there; none is known to be there with Trades off, where the stream alone fills it. */ filled: (usd: number) => { floor = usd; }, bare: () => { floor = Infinity; drawn = []; }, find: (p: FlowPick | null) => { link.find(scene(p)); }, hide: (why: FlowLit['hidden']) => { off = why; }, from: (usd: number) => { least = usd; }, hold: (prints: Print[]) => { held = prints; drawn = rest(); },
+  let off: FlowLit['hidden'] = null, drawn = rest(), least = 0, floor = 0, edge: number | null = null;
+  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: q => q.kind === 'orders' ? drawn : [], held: q => q.kind === 'orders' ? held : [], allows: (_, o) => o.usd >= least, rule: () => String(least), place: (_, o, largest) => { at.gone++; at.largest = largest; return at.away && o.usd >= 1e6 ? null : place(o); }, hidden: () => off, floor: () => floor, within: () => edge ?? floor, row: () => { throw new Error('a bar is no row'); }, placed: () => ({ marks: [], of: 0 }) });
+  return { link, at, said, /** The book holds every order from this size up, its window's answer having been cut there; none is known to be there with Trades off, where the stream alone fills it. */ filled: (usd: number) => { floor = usd; }, bare: () => { floor = Infinity; drawn = []; }, /** The candle reaches out of the window, which holds every order from this size up. */ edge: (usd: number) => { floor = Infinity; edge = usd; }, find: (p: FlowPick | null) => { link.find(scene(p)); }, hide: (why: FlowLit['hidden']) => { off = why; }, from: (usd: number) => { least = usd; }, hold: (prints: Print[]) => { held = prints; drawn = rest(); },
     answers: async (prints: Print[], whole = true, ok = true) => { answer = { prints, whole, floor: whole ? 0 : Math.min(...prints.map(p => p.usd)) }; for (const done of settle) done(ok); settle = []; await new Promise(r => setTimeout(r, 0)); } };
 }
 
@@ -117,6 +117,12 @@ test('where the book\'s answer was cut above a bar\'s size, the few it has are s
   assert.deepEqual([m.link.marks.length, flowNote(bar, m.said.at(-1)!)], [6, '6 orders lit on the chart · click to keep'], 'read whole');
   // Enough of its largest are known: none is asked for.
   const many = map(); many.filled(160_000); many.hold(Array.from({ length: 90 }, (_, i) => print({ t: 10 * H + i, usd: 170_000 + i }))); many.find(bar); many.at.now += 400; many.find(bar); assert.deepEqual([many.link.marks.length, many.at.asks], [90, []]);
+});
+
+test('a candle that reaches out of what the map was filled for lights its bubbles there, as the largest of it', () => {
+  const m = map(), day = { ...pick(4), from: 0, to: 24 * H }; m.edge(100_000); m.find(day);
+  assert.deepEqual([m.link.marks.map(o => o.print!.usd), flowNote(day, m.said.at(-1)!)], [[200_000, 150_000, 300_000], 'The largest 3 are lit on the chart · click to keep']);
+  m.edge(250_000); m.find(day); assert.deepEqual(m.link.marks.map(o => o.print!.usd), [300_000]);
 });
 
 test('a frame that moves only the pointer works nothing out, with a bar clicked too', async () => {
@@ -198,7 +204,7 @@ test('clicking another bar lights none until it is read: the last one\'s would p
 
 test('two liquidations of one moment, price and amount are two', () => {
   const m = map(), l = (side: 'long' | 'short', reported: number): Liquidation => ({ t: 10 * H + 1, id: B, side, price: 50_000, usd: 9_000, reported, kind: 'bankruptcy' }) as Liquidation, all = [l('long', 1), l('long', 2), l('short', 1)];
-  m.link.find({ pick: pick(0, true), drawn: () => [], held: () => all, allows: () => true, rule: () => '', place: () => ({ x: 1, y: 1, r: 4 }), hidden: () => null, floor: () => 0, row: () => { throw new Error('a bar is no row'); }, placed: () => ({ marks: [], of: 0 }) });
+  m.link.find({ pick: pick(0, true), drawn: () => [], held: () => all, allows: () => true, rule: () => '', place: () => ({ x: 1, y: 1, r: 4 }), hidden: () => null, floor: () => 0, within: () => 0, row: () => { throw new Error('a bar is no row'); }, placed: () => ({ marks: [], of: 0 }) });
   assert.deepEqual([m.link.marks.length, m.said.at(-1)!.of], [3, 3]);
 });
 

@@ -1560,10 +1560,10 @@ export class Hub {
     if (have && have.min === minUsd && have.t0 <= view.t0 && (have.live || have.t1 >= Math.min(view.t1, Date.now())) && !narrower) return;
     const span = view.t1 - view.t0, from = Math.floor(view.t0 - span * 0.5), to = Math.ceil(Math.min(view.t1 + span * 0.1, Date.now() + MINUTE)), live = to >= Date.now();
     this.#printsLoading = true;
-    const connection = this.#connection, healGen = this.#healGen;
-    // An answer may add its prints whenever it comes, but it covers the window only for the connection & heal rev it was asked on.
+    const connection = this.#connection, revision = this.printsRevision;
+    // An answer may add its prints whenever it comes, but it covers the window only for the connection it was asked on, and where nothing was forgotten since.
     // The book keeps a live window open-ended, so the orders the stream adds after it are kept like the window's own.
-    this.source.prints(from, to, minUsd).then(rows => { this.prints.add(rows, { from, to: live ? Infinity : to }); if (connection === this.#connection && healGen === this.#healGen) this.#printsWindow = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live, floor: wholeFrom(rows, minUsd) }; this.onPrintsChanged(); }, () => { /* the next frame retries */ }).finally(() => { this.#printsLoading = false; });
+    this.source.prints(from, to, minUsd).then(rows => { this.prints.add(rows, { from, to: live ? Infinity : to }); if (connection === this.#connection && revision === this.printsRevision) this.#printsWindow = { t0: from, t1: to, min: minUsd, cut: rows.length >= PRINTS_PER_ANSWER, live, floor: wholeFrom(rows, minUsd) }; this.onPrintsChanged(); }, () => { /* the next frame retries */ }).finally(() => { this.#printsLoading = false; });
   }
 
   /**
@@ -1573,7 +1573,12 @@ export class Hub {
    */
   printsFrom(from: number, to: number): number {
     const have = this.#printsWindow;
-    return have !== null && have.t0 <= from && (have.live || have.t1 >= Math.min(to, this.sourceNow())) ? Math.max(have.floor + (have.cut ? 0.01 : 0), this.prints.whole) : Infinity;
+    return have !== null && have.t0 <= from && (have.live || have.t1 >= Math.min(to, this.sourceNow())) ? this.printsWithin(from, to) : Infinity;
+  }
+  /** The same for as much of [from, to) as the book was filled for: a candle at the map's edge reaches out of it. */
+  printsWithin(from: number, to: number): number {
+    const have = this.#printsWindow;
+    return have !== null && have.t0 < to && (have.live || have.t1 > from) ? Math.max(have.floor + (have.cut ? 0.01 : 0), this.prints.whole) : Infinity;
   }
 
   /**

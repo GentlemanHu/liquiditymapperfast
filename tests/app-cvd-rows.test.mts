@@ -305,7 +305,7 @@ test('a row lights its own through the one lighter: the others step back once th
   const link = new FlowLink({ read: () => { throw new Error('a row is read elsewhere'); }, coin: () => 'BTC', redraw: () => undefined, again: ms => { again.push(ms ?? 0); }, told: (pick, lit) => { said.push({ pick, lit }); }, still: () => false, now: () => at.now, clock: () => NOW });
   const pick = rowPick(null, source(), { from: 10 * H, end: 20 * H, to: Infinity, whole: true });
   let got: ReturnType<LinkScene['row']> = { orders: [], floor: Infinity, state: 'reading', more: true, wake: 100 };
-  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: () => [], held: () => [], allows: () => true, rule: () => '', place: () => null, hidden: () => null, floor: () => 0, row: () => got, placed: (_, list) => ({ marks: list.filter(o => o.usd < 4e6).map(o => ({ x: 5, y: 5, r: 4, print: o })), of: list.length }) });
+  const scene = (p: FlowPick | null): LinkScene => ({ pick: p, drawn: () => [], held: () => [], allows: () => true, rule: () => '', place: () => null, hidden: () => null, floor: () => 0, within: () => 0, row: () => got, placed: (_, list) => ({ marks: list.filter(o => o.usd < 4e6).map(o => ({ x: 5, y: 5, r: 4, print: o })), of: list.length }) });
   link.find(scene(pick)); at.now += 500; link.find(scene(pick));
   assert.deepEqual([link.back, link.marks.length, said.at(-1)!.lit.state, said.at(-1)!.lit.shown], [0, 0, 'reading', 0], 'nothing is dimmed while it is read'); assert.deepEqual([...new Set(again)], [100], 'drawn again when the row has something to do');
   got = { orders: [print(12 * H, 4.5e6), print(11 * H, 3e6), print(13 * H, 2e6)], floor: 2e6, state: 'ready', more: true, wake: Infinity };
@@ -347,6 +347,7 @@ test('the box says how many are lit, from which size up where some are missing, 
   const venue = rowPick(null, source({ key: 'venue|BTC', min: 25_000, max: Infinity }), { from: 10 * H, end: 20 * H, to: Infinity, whole: true });
   assert.deepEqual(words(lit({ shown: 7, of: 7, more: false }, { floor: 25_000, shorter: false }), venue), ['7 orders from $25K up lit on the chart', 'Smaller ones are not recorded one by one.']);
   assert.deepEqual(words(lit({ more: false }, { floor: 25_000, shorter: false }), venue), ['There were no orders from $25K up.']);
+  assert.deepEqual(words(lit({ of: 7, away: true, more: false }, { floor: 25_000, shorter: false }), venue), ['None lit: its orders from $25K up are above or below the chart.', 'Smaller ones are not recorded one by one.']);
   // A stretch shorter than the window the figures are of is named.
   const part = rowPick(null, source(), { from: 10 * H, end: 20 * H, to: 20 * H, whole: false }), last = rowNote({ pick: part, lit: lit({ shown: 2, of: 2 }), follows: true }).at(-1)!;
   assert.equal(last.label, 'Stretch lit'); assert.match(last.text, / – /);

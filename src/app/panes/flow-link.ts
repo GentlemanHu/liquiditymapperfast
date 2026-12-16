@@ -22,6 +22,8 @@ export interface LinkScene {
   hidden(pick: FlowPick): FlowLit['hidden'];
   /** The size from which the page's own book holds every order of the bar's candle: Infinity where it was never filled for it, as while Trades is off. */
   floor(pick: FlowPick): number;
+  /** The same for as much of the candle as the map was filled for: one at its edge has its bubbles on the map, and more of them out of it. */
+  within(pick: FlowPick): number;
   /** A row of the flow column: what is known of its orders, asked for while it is the one pointed at; and those of them on the map, the same list while neither changes. */
   row(pick: FlowPick): RowOrders;
   placed(pick: FlowPick, orders: readonly Print[]): { marks: readonly LinkedMark[]; of: number };
@@ -158,7 +160,7 @@ export class FlowLink {
   #listOf(scene: LinkScene, pick: FlowPick, read: Read | null): BarList {
     // Of the book's, only those of a size that the book or what was read holds every order from: the others are the few the stream happened to bring.
     // A candle read whole that had none yet is read: what the stream brings since is all of it.
-    const floor = pick.kind === 'orders' && read?.state !== 'ready' ? Math.min(scene.floor(pick), read?.floor ?? Infinity) : 0;
+    const floor = pick.kind === 'orders' && read?.state !== 'ready' ? Math.min(scene.within(pick), read?.floor ?? Infinity) : 0;
     const items = scene.held(pick), first = firstAt(items, pick.from), end = firstAt(items, pick.to), state = read?.state ?? '', rule = scene.rule(pick), was = this.#lists.find(l => l.pick === pick);
     if (was && was.rule === rule && was.floor === floor && was.items === items && was.first === first && was.end === end && was.read === read && was.state === state) return was;
     const mine = (item: Print | Liquidation): boolean => (isPrint(item) ? isOrderOf(pick, item) : isLiquidationOf(pick, item)) && scene.allows(pick, item), top: (Print | Liquidation)[] = [];

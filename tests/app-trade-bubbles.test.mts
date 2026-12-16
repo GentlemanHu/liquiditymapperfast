@@ -49,6 +49,10 @@ test('the hub asks for the bubbles again when the smallest order changes, and on
     asked[2]!.settle(); await turn(); hub.ensurePrints({ t0: T0 - 60 * MIN, t1: T0 - 10 * MIN, p0: 0, p1: 1 } as never, 30_000); asked[3]!.settle(); await turn();
     Date.now = () => T0 - 5 * MIN; assert.equal(hub.printsFrom(T0 - 60 * MIN, T0), 30_000); hub.sourceNow = () => T0;
     assert.deepEqual([hub.printsFrom(T0 - 60 * MIN, T0), hub.printsFrom(T0 - 60 * MIN, T0 - 6 * MIN)], [Infinity, 30_000]);
+    // A candle that reaches out of the window on either side: the part of it in there has them all; one beside it has none.
+    assert.deepEqual([hub.printsWithin(T0 - 60 * MIN, T0), hub.printsWithin(T0 - 900 * MIN, T0 - 50 * MIN), hub.printsWithin(T0 - MIN, T0), hub.printsWithin(T0 - 900 * MIN, T0 - 600 * MIN)], [30_000, 30_000, Infinity, Infinity]);
+    // The older history came while an answer was out: that answer is from before it.
+    hub.ensurePrints(view, 50_000); hub.olderChanged(); asked[4]!.settle(); await turn(); assert.equal(hub.printsFrom(T0 - 60 * MIN, T0 - 30 * MIN), Infinity); hub.ensurePrints(view, 50_000); assert.equal(asked.length, 6);
   } finally { Date.now = realNow; }
 });
 

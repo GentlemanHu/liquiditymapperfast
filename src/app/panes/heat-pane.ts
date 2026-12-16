@@ -3685,7 +3685,7 @@ export class HeatPane {
         if (!of(pick)) return null;
         return !l.on ? 'off' : (pick.side !== null && l.side !== 'both' && (l.side === 'short' ? 'buy' : 'sell') !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;
       },
-      floor: pick => this.hub.printsFrom(pick.from, pick.to),
+      floor: pick => this.hub.printsFrom(pick.from, pick.to), within: pick => this.hub.printsWithin(pick.from, pick.to),
       row: pick => this.#rows.want({ key: pick.row!.key, from: pick.from, to: pick.to, min: pick.min, max: pick.max, ids: pick.ids }),
       placed: (pick, orders) => this.#rowPlaces.place(orders, {
         key: `${plotKey(v, pw, ph, this.#dpr, pick.row!.start)}|${this.#bubbleMax}|${s.scale}|${until === Infinity ? '' : Math.floor(until / 1000)}|${pick.to}`, w: pw, h: ph,

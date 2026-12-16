@@ -172,7 +172,7 @@ export class CvdPane {
   get pick(): FlowPick | null { return this.#pointed; }
   /** The stretch lit, for the map to shade while it shows more than that. */
   get bar(): { from: number; to: number; held: boolean } | null {
-    const at = this.#pointed?.row, { t0, t1 } = this.view, slack = 0.005 * (t1 - t0);
+    const at = this.#pointed?.row, { t0, t1 } = this.view, slack = Math.max(2_000, 0.005 * (t1 - t0)); // it is drawn once a second, the map more often
     return at && this.#lit?.shown && (at.start > t0 + slack || at.end < Math.min(t1, pageNow()) - slack) ? { from: at.start, to: at.end, held: false } : null;
   }
   /** What the map shows of the row: said in its box. */
