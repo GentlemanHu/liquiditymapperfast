@@ -12,7 +12,7 @@ import { levelsHistoryShown } from '../depth-copies.ts';
 import { dimOutside, mirrorFrame, mirrorStats, paintBand, paintMirrorBox, percentText, type MirrorLine, type MirrorStats } from '../mirror.ts';
 import { PROFILE_CANDLES_BACK_MS, TIMEFRAMES, askedSpan, valueAreaKey, windowProfileKey, type Hub, type RasterResult, type RasterScale } from '../hub.ts';
 import { ensureDeltaFlow } from '../delta/flows.ts';
-import { StripHighlightMemo, coarseCandles, joinRows, paintVolumeStrip, stripBars, stripHistoryFrom, stripLines, stripNamesTop, stripTimeframe, withEarlier, type StripBar } from '../measures/volume-strip.ts';
+import { StripHighlightMemo, coarseCandles, drawnTimeframe, joinRows, paintVolumeStrip, stripBars, stripHistoryFrom, stripLines, stripNamesTop, withEarlier, type StripBar } from '../measures/volume-strip.ts';
 import { StripOrderCache, WHOLE_RANGE_STEP, stripOrdersOf } from '../measures/strip-orders.ts';
 import { gridStepFor } from '../../shared/grid.ts';
 import { MAX_PROFILE_INSTRUMENTS, type ProfileAnswer } from '../../shared/footprint.ts';
@@ -58,7 +58,7 @@ import { venueLabel } from '../venues.ts';
 import { CellSlot, cellKey, describeSources, type CellAnswer } from '../cell-sources.ts';
 import { anomalies, type Anomalies } from '../anomaly.ts';
 import { paintWatermark } from '../watermark.ts';
-import { FOOTPRINT_SETTLE_MS, FootprintData, FootprintLod, VENUE_LINES, candleBody, footprintLayout, footprintWant, paintFootprint, readBar, type FootprintLoad, rowCellAt, rowCellLines, statsMargin, visibilityFactor, type Bar as FootprintBar, type LodFrame, type RowCell } from './footprint.ts';
+import { FOOTPRINT_SETTLE_MS, FootprintData, FootprintLod, VENUE_LINES, footprintLayout, footprintWant, paintFootprint, readBar, type FootprintLoad, rowCellAt, rowCellLines, statsMargin, visibilityFactor, type Bar as FootprintBar, type LodFrame, type RowCell } from './footprint.ts';
 import { besideRing, layoutInfo, measureInfoBox, paintInfoBox, type InfoColor, type InfoLine, type InfoRect } from '../infobox.ts';
 import { TrapData, trapStatusText, trapText, type Trap } from '../traps.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type PinchInfo, type Pt } from '../touch.ts';
@@ -113,6 +113,8 @@ import type { RangePoint, RangeTool } from '../range/tool.ts';
 import { paintDivergence, type Divergence } from '../delta/divergence.ts';
 import { TopBands, topMarks, type TopProfile } from '../measures/strip.ts';
 import { BAND_GAP, flowRows, volumeBand, withFlowCoins, type TimeRows } from '../measures/model.ts';
+import { BAR_MOST_PX, candleBody, candleLeft, candleShape, edgeStrength, type CandleShape } from '../candle-shape.ts';
+import { CandleBatch, type BatchInk, type CandleKind } from '../candle-paint.ts';
 import { CANDLE_LINE_PX, LINE_POINT_PX, countdown, lineSide, thinLine, type LinePoint } from '../price-line.ts';
 import { candleInk, candleTone } from '../candle-colours.ts';
 import { candleHolding, newestCandle, sameButLast, zoomedCandles } from '../zoomed-candles.ts';
@@ -129,7 +131,7 @@ import { wallRows, type CandleUnder } from '../draw/magnet.ts';
 import { CHART_HIDDEN, type ChartChoice, type ChartType } from '../chart-type.ts';
 import { candleCoverage, candlePriceRange, isCovered, priceBounds, priceOverviewNeeded, pricePointAt, pricePoints, priceWindow, uncoveredRuns, type Covered, type PricePoint, type PriceWindow } from '../price-history.ts';
 import { liveCanvas } from '../live-canvas.ts';
-import { pixelRatio, sharpens } from '../pixel-ratio.ts';
+import { deviceLength, pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { TpoLayer, type TpoFrame } from '../tpo/layer.ts';
 import type { TpoInfo } from '../tpo/panel.ts';
 import { paneFrames, type PaneJob } from './pane-frames.ts';
@@ -1321,7 +1323,8 @@ export class HeatPane {
     this.#paneW = Math.max(1, Math.floor(rect.width)); this.#h = Math.max(1, Math.floor(rect.height)); this.#dpr = pixelRatio();
     // A narrow map (a phone, or half of a landscape one) gives the axis and the profile less room, so the plot keeps most of it.
     setCompactGutters(this.#paneW < COMPACT_PANE, this.#paneW);
-    this.overlay.width = Math.round(this.#paneW * this.#dpr); this.overlay.height = Math.round(this.#h * this.#dpr);
+    // As many pixels as the screen gives the box, or the whole picture is drawn scaled by one and every thin line in it is blurred.
+    this.overlay.width = deviceLength(rect.left, this.#paneW, this.#dpr); this.overlay.height = deviceLength(rect.top, this.#h, this.#dpr);
     this.overlay.style.width = `${this.#paneW}px`; this.overlay.style.height = `${this.#h}px`;
     this.#pulse.width = this.overlay.width; this.#pulse.height = this.overlay.height;
     this.#pulse.style.width = this.overlay.style.width; this.#pulse.style.height = this.overlay.style.height;
@@ -2492,7 +2495,9 @@ export class HeatPane {
     if ((!vwap && !state.profileAnchoring) || (chosen === null && !hover)) return;
     // The candle drawn (a longer one zoomed out, `drawnTf`): a click puts the anchor at its start (main.ts `anchorSpot`).
     const tf = this.drawnTf(state), now = Date.now(), p = this.#palette;
-    const at = chosen ?? (vwap ? candleStartAt(hover!.t, tf) : this.profileAnchorAt(hover!.t, state)), x = Math.round(this.view.xOf(at, pw)) + 0.5;
+    const at = chosen ?? (vwap ? candleStartAt(hover!.t, tf) : this.profileAnchorAt(hover!.t, state));
+    // The line where the candle's slot begins, whole device pixels wide and in place, as the candles beside it are (candle-shape.ts).
+    const line = Math.max(1, Math.round(1.5 * this.#dpr)), x = (Math.round((this.#left + this.view.xOf(at, pw)) * this.#dpr - line / 2) + line / 2) / this.#dpr - this.#left;
     const tooOld = at < now - (vwap ? ANCHOR_REACH_MS : PROFILE_ANCHOR_REACH_MS), future = at > now;
     const text = future ? t('No candle there yet') : tooOld ? (vwap ? t('Too far back: an anchor reaches ten years.') : t('Too far back: the columns reach two years.'))
       : chosen !== null ? clockYear(at, now) : `${clockYear(at, now)} · ${t('click to place')}`;   // its year when not this year's (an anchor reaches ten years)
@@ -2502,7 +2507,7 @@ export class HeatPane {
       // The candle itself, faintly, and the line where it opens.
       const x2 = this.view.xOf(at + (vwap ? tf : Math.max(tf, ANCHOR_BAR_MS)), pw);
       ctx.fillStyle = color; ctx.globalAlpha = 0.1; ctx.fillRect(x, 0, Math.max(2, x2 - x), ph);
-      ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.95; ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = color; ctx.lineWidth = line / this.#dpr; ctx.globalAlpha = 0.95; ctx.setLineDash([5, 4]);
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ph); ctx.stroke(); ctx.setLineDash([]);
     }
     ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
@@ -2843,7 +2848,7 @@ export class HeatPane {
     const warm = this.scriptsReading() ? SCRIPT_WARM_BARS : 0;
     // Candles longer than the chart's while zoomed out (`drawnTf`): their length, so the exchange's candles before the chart's own are as long. Not
     // for a line, which keeps its own resolution, nor for a type only previewed in the menu.
-    const wide = state.chartType === 'line' ? tf : stripTimeframe(tf, v.t1 - v.t0, this.plotW).ms;
+    const wide = state.chartType === 'line' ? tf : drawnTimeframe(tf, v.t1 - v.t0, this.plotW).ms;
     const key = `${state.marketId}|${state.seriesInstrument}|${tf}|${Math.floor(v.t0 / 60_000)}|${Math.ceil(v.t1 / 60_000)}|${Math.floor(now / 60_000)}|${this.plotW}|${history.answer?.tfMs ?? 0}|${warm}|${wide}`;
     let context = this.#overviewContext;
     if (!context || context.key !== key || context.candles !== state.candles) {
@@ -2920,14 +2925,14 @@ export class HeatPane {
   }
 
   /**
-   * How long the candles drawn are: the chart's own; zoomed out until those would be narrower than CANDLE_LINE_PX, the shortest longer
-   * timeframe whose candles are not (the Volume bars' rule, `stripTimeframe`), or the price history's bars before the chart's candles where
+   * How long the candles drawn are: the chart's own; zoomed out until a slot has no room for a candle (`candleMinPx`), the shortest
+   * longer timeframe whose slots have (the Volume bars' rule, `drawnTimeframe`), or the price history's bars before the chart's candles where
    * they are longer still. The chart's own for a line, which runs through the closes at any zoom.
    */
   drawnTf(state: AppState = this.store.state): number {
     const tf = TIMEFRAMES[state.timeframe] ?? 3_600_000;
     if (this.#drawnType(state) === 'line' || !(this.plotW > 0)) return tf;
-    const v = this.view, wide = stripTimeframe(tf, v.t1 - v.t0, this.plotW).ms;
+    const v = this.view, wide = drawnTimeframe(tf, v.t1 - v.t0, this.plotW).ms;
     return wide > tf ? Math.max(wide, this.#coarseAnswer(state)?.tfMs ?? 0) : tf;
   }
   /** Whether the candles drawn are longer ones (`drawnTf`), at least CANDLE_LINE_PX wide. */
@@ -2959,55 +2964,6 @@ export class HeatPane {
     const rows = zoomedCandles(drawn, chart, tf, answer ? { rows: answer.candles, ms: answer.tfMs } : null, now, replaying() ? now : Infinity);
     this.#zoomed = { drawn, chart, answer, tf, cut, forming, rows };
     return rows;
-  }
-
-  /**
-   * The longer candles drawn while zoomed out, all of them in a few drawing calls (a path a colour: the halos, the wicks, the bodies, the
-   * borders), in the candles' own colours or the theme's (`candleInk`). No Highlights rings (the Volume bars still mark the candles) and no
-   * script colours, which are a chart candle's each. A body under 3 px has its wick in its own colour, not the theme's edge, so the direction
-   * still shows; the halo is one shape under them all, so it does not darken where neighbours meet.
-   */
-  #paintZoomed(ctx: CanvasRenderingContext2D, state: AppState, rows: readonly CandleRow[], tf: number, pw: number, ph: number, kind: 'filled' | 'outline' | 'dust' | 'bars'): void {
-    const v = this.view, p = this.#palette, slot = Math.max(1, pw * tf / (v.t1 - v.t0)), body = candleBody(slot);
-    const halo = p.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.7)';
-    const filled = kind === 'filled', ink = { up: candleInk(state.candleColors, 'up', p, filled), down: candleInk(state.candleColors, 'down', p, filled) };
-    const small = body < 3, wickW = small ? 1 : 1.6;
-    const wickInk = (d: 'up' | 'down'): string => filled && small ? state.candleColors[d].wick ?? ink[d].body : ink[d].wick;
-    const shade = new Path2D(), wicks = { up: new Path2D(), down: new Path2D() }, bodies = { up: new Path2D(), down: new Path2D() }, borders = { up: new Path2D(), down: new Path2D() };
-    const tick = slot < 4 ? 0 : Math.min(8, slot / 2 - 1);
-    for (const c of rows) {
-      if (c[0] + tf < v.t0 || c[0] > v.t1) continue;
-      const x = v.xOf(c[0] + tf / 2, pw), cx = Math.round(x) + 0.5, d = c[4] >= c[1] ? 'up' : 'down';
-      const yh = v.yOf(c[2], ph), yl = v.yOf(c[3], ph), yo = v.yOf(c[1], ph), yc = v.yOf(c[4], ph), top = Math.min(yo, yc), height = Math.max(1.5, Math.abs(yc - yo));
-      if (kind === 'bars') {
-        const line = (path: Path2D): void => { path.moveTo(cx, yh); path.lineTo(cx, yl); if (tick > 0) { const o = Math.round(yo) + 0.5, k = Math.round(yc) + 0.5; path.moveTo(cx - tick, o); path.lineTo(cx, o); path.moveTo(cx, k); path.lineTo(cx + tick, k); } };
-        line(shade); line(bodies[d]);
-        continue;
-      }
-      shade.rect(cx - 1.75, yh, 3.5, Math.max(0, yl - yh)); shade.rect(x - body / 2 - 1.5, top - 1.5, body + 3, height + 3);
-      if (filled) {
-        wicks[d].rect(cx - wickW / 2, yh, wickW, Math.max(0, yl - yh));
-        bodies[d].rect(x - body / 2, top, body, height);
-        if (body >= 3) borders[d].rect(x - body / 2 + 0.5, top + 0.5, body - 1, Math.max(0.5, height - 1));
-      } else {
-        if (top > yh) wicks[d].rect(cx - 0.7, yh, 1.4, top - yh);
-        if (yl > top + height) wicks[d].rect(cx - 0.7, top + height, 1.4, yl - top - height);
-        borders[d].rect(Math.round(x - body / 2) + 0.75, Math.round(top) + 0.75, Math.max(1, Math.round(body) - 1.5), Math.max(1, Math.round(height) - 1.5));
-      }
-    }
-    ctx.save();
-    if (kind === 'bars') {
-      ctx.lineWidth = 3.6; ctx.strokeStyle = halo; ctx.stroke(shade);
-      ctx.lineWidth = 1.6; for (const d of ['up', 'down'] as const) { ctx.strokeStyle = ink[d].body; ctx.stroke(bodies[d]); }
-      ctx.restore(); return;
-    }
-    // Outline candles chosen as the type stand on the halo as filled ones do; under the trade dust the outline stays bare.
-    if (kind !== 'dust') { ctx.fillStyle = halo; ctx.fill(shade); }
-    for (const d of ['up', 'down'] as const) { ctx.fillStyle = wickInk(d); ctx.fill(wicks[d]); }
-    if (filled) for (const d of ['up', 'down'] as const) { ctx.fillStyle = ink[d].body; ctx.fill(bodies[d]); }
-    ctx.lineWidth = filled ? 1 : 1.5;
-    for (const d of ['up', 'down'] as const) { ctx.strokeStyle = ink[d].border; ctx.stroke(borders[d]); }
-    ctx.restore();
   }
 
   /**
@@ -3518,10 +3474,10 @@ export class HeatPane {
     // Zoomed out until the chart's bars would be narrower than STRIP_MIN_PX, the strip's are of a longer timeframe: what the venues traded
     // in it where the recording reaches, the exchange's own candles of it before (Karl, 2026-10-30: thousands of hourly bars froze the page).
     // Beside the footprint's rows the bars are the chart's candles, so they narrow with it only then.
-    const { ms: tf, name: tfName } = stripTimeframe(chartTf, v.t1 - v.t0, pw), coarse = tf !== chartTf;
+    const { ms: tf, name: tfName } = drawnTimeframe(chartTf, v.t1 - v.t0, pw), coarse = tf !== chartTf;
     if (coarse) narrowing = 0;
-    const slot = Math.max(1, pw * tf / (v.t1 - v.t0)), layout = footprintLayout(slot);
-    const normal = candleBody(slot), body = Math.max(1, (normal + (Math.max(1, layout.body) - normal) * narrowing));
+    // Each bar on its candle's own pixels.
+    const slot = Math.max(1, pw * tf / (v.t1 - v.t0)), { shape, middle } = this.#candlePlace(tf, narrowing), body = shape.body / this.#dpr;
     // A profile by time where the recording reaches, the market's own candles before it (measures/volume-strip.ts, Karl, 2026-10-20): the
     // venues' flow on the candles' boundaries, from a run of the Highlights' length before the screen so their baseline starts on it.
     const now = pageNow(), ids = flowIds(state, this.hub.flow.ids), tracks = ids.flatMap(id => { const k = this.hub.flow.track(id); return k ? [k] : []; }), coins = inCoins();
@@ -3569,7 +3525,7 @@ export class HeatPane {
         candles = this.#stripCandles.rows;
       }
     }
-    const place = (start: number): { x: number; w: number } => { const xc = v.xOf(start + tf / 2, pw); return { x: xc + (v.xOf(start, pw) + layout.candleCenter - xc) * narrowing, w: body }; };
+    const place = (start: number): { x: number; w: number } => ({ x: middle(start), w: body });
     const all = stripBars(candles, tf, rows, since, now, v.t0 - margin, v.t1, place, start => own?.get(start), replaying(), coins);
     const first = all.findIndex(b => b.t + tf >= v.t0), cut = first < 0 ? all.length : first, bars = all.slice(cut);
     const found = state.highlight.on ? this.#stripHighlights.of(all, state.highlight) : null, highlights = found ? { flag: found.flag.slice(cut), threshold: found.threshold.slice(cut) } : null;
@@ -3809,78 +3765,67 @@ export class HeatPane {
     ctx.restore();
   }
 
+  /**
+   * Where candles `len` long stand and how they are shaped (candle-shape.ts), for everything drawn as one or beside one: `x`, the middle of the
+   * body of the candle starting at `t` before it is put on whole device pixels, and `middle`, where that puts it, both in the plot's CSS pixels.
+   * `narrowing`: how far the candle has slid to the left of its slot, its body narrowed, for the footprint's rows. An OHLC bar is no wider than
+   * BAR_MOST_PX.
+   */
+  #candlePlace(len: number, narrowing = 0, bars = false): { shape: CandleShape; x: (t: number) => number; middle: (t: number) => number } {
+    const v = this.view, pw = this.plotW, slot = Math.max(1, pw * len / (v.t1 - v.t0)), layout = footprintLayout(slot), normal = bars ? Math.min(BAR_MOST_PX, candleBody(slot)) : candleBody(slot);
+    const shape = candleShape(slot, this.#dpr, normal + (Math.max(1, layout.body) - normal) * narrowing);
+    const x = (t: number): number => { const middle = v.xOf(t + len / 2, pw); return middle + (v.xOf(t, pw) + layout.candleCenter - middle) * narrowing; };
+    return { shape, x, middle: t => (candleLeft((this.#left + x(t)) * this.#dpr, shape) + shape.body / 2) / this.#dpr - this.#left };
+  }
+
   #paintCandles(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number, narrowing = 0): void {
     const tf = TIMEFRAMES[state.timeframe] ?? 3_600_000, v = this.view, p = this.#palette;
-    const bar = Math.max(1, pw * tf / (v.t1 - v.t0));
-    // With the footprint on, the candle slides to the left of its slot and keeps a solid body, the row column takes the rest.
-    const layout = footprintLayout(bar), normal = candleBody(bar);
-    const body = normal + (Math.max(1, layout.body) - normal) * narrowing;
-    const volume = this.#volumeAnalysis(state), hot = (i: number) => state.highlight.on && volume.found.flag[i] === 1;
-    // A contrasting halo/outline keeps candles legible over both pink and green heat; it fades out over the dimmed footprint view.
-    const halo = p.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.7)', outline = 1 - 0.85 * narrowing;
     // While the trade dust or the +PnL positions show, a candle is its outline and a thin wick: a filled body (and its halo) would hide the
     // orders or the positions' dots inside it (Karl, 2026-12-10, for the positions). Outline candles are outlines always; OHLC bars and the line
     // are drawn their own way (chart-type.ts).
-    const type = this.#drawnType(state), hollow = type === 'outline' || (this.#dustOn(state) && !this.#dustFailed) || this.positionsDrawn?.() === true;
-    // Narrower than CANDLE_LINE_PX a candle is a few overlapping marks per pixel (a 45-day view of hourly ones drew 1,100 of them, six to
-    // eight drawing calls and a blurred ring each, on every pointer move: 14 frames a second, 2026-10-30): the candles drawn are then longer
-    // ones made of them (`drawnTf`, `zoomedRows`; a user, 2026-11-11: "need to be able to see candles on higher zoom outs"), a few drawing
-    // calls for all of them. Only where even those would be too narrow (a view of years with no price history) is it the line through the closes.
-    if (type !== 'line' && this.#zoomedShown(state)) { const zoom = this.drawnTf(state); this.#paintZoomed(ctx, state, this.zoomedRows(state, zoom), zoom, pw, ph, type === 'bars' ? 'bars' : type === 'outline' ? 'outline' : hollow ? 'dust' : 'filled'); return; }
-    const thin = bar < CANDLE_LINE_PX;
-    if (type === 'line' || thin) { this.#paintCloseLine(ctx, state, pw, ph, tf, layout, narrowing, hot, thin); return; }
-    const history = this.historyCandles(state), count = history.length + state.candles.length;
-    for (let k = 0; k < count; k++) {
-      // The exchange's candles before the chart's own, which are drawn over them; Highlights rings only the chart's own (its baseline is theirs).
-      const ci = k - history.length, c = ci < 0 ? history[k]! : state.candles[ci]!;
-      if (c[0] + tf < v.t0 || c[0] > v.t1) continue;
-      // Every candle, the one still forming too, has the same body and stands in the middle of its slot, so the spacing is the same all along.
-      const xClassic = v.xOf(c[0] + tf / 2, pw), x = xClassic + (v.xOf(c[0], pw) + layout.candleCenter - xClassic) * narrowing, up = c[4] >= c[1];
-      // Its own colours or the theme's (candle-colours.ts); a script's colour for the candle comes first.
-      const dir = up ? 'up' : 'down', ink = candleInk(state.candleColors, dir, p, type !== 'bars' && !hollow, this.candleColor(c[0])), color = ink.body;
-      const yh = v.yOf(c[2], ph), yl = v.yOf(c[3], ph), yo = v.yOf(c[1], ph), yc = v.yOf(c[4], ph), cx = Math.round(x) + 0.5;
-      const top = Math.min(yo, yc), height = Math.max(1.5, Math.abs(yc - yo));
-      // A wick is a rectangle filled, not a line stroked: the same pixels (butt ends), and a canvas strokes even a straight line as a path,
-      // many times slower than a rectangle when hundreds of candles are drawn again on every pointer move (2026-10-30).
-      const wick = (width: number, from: number, to: number): void => { if (to > from) ctx.fillRect(cx - width / 2, from, width, to - from); };
-      if (type === 'bars') {
-        // A line from the low to the high, the open a tick to the left and the close a tick to the right, over the same halo as a candle.
-        const tick = bar < 4 ? 0 : Math.min(8, bar / 2 - 1), path = (): void => { ctx.beginPath(); ctx.moveTo(cx, yh); ctx.lineTo(cx, yl); if (tick > 0) { ctx.moveTo(cx - tick, Math.round(yo) + 0.5); ctx.lineTo(cx, Math.round(yo) + 0.5); ctx.moveTo(cx, Math.round(yc) + 0.5); ctx.lineTo(cx + tick, Math.round(yc) + 0.5); } };
-        ctx.globalAlpha = outline; ctx.lineWidth = 3.6; ctx.strokeStyle = halo; path(); ctx.stroke();
-        ctx.globalAlpha = 1; ctx.lineWidth = 1.6; ctx.strokeStyle = ink.body; path(); ctx.stroke();
-        ctx.lineWidth = 1;
-      } else if (hollow) {
-        const rect = [Math.round(x - body / 2) + 0.75, Math.round(top) + 0.75, Math.max(1, Math.round(body) - 1.5), Math.max(1, Math.round(height) - 1.5)] as const;
-        // Outline candles chosen as the chart's type read over bright heat as the filled ones do, on the same halo; under the trade dust the
-        // outline stays bare, so the orders inside the body show.
-        if (type === 'outline') {
-          ctx.globalAlpha = outline; ctx.strokeStyle = ctx.fillStyle = halo; ctx.lineWidth = 3.5;
-          wick(3.5, yh, top); wick(3.5, top + height, yl); ctx.strokeRect(...rect);
-        }
-        const thinWick = type === 'outline' ? 1.4 : 1;
-        ctx.globalAlpha = type === 'outline' ? 1 : 0.9; ctx.fillStyle = ink.wick;
-        wick(thinWick, yh, top); wick(thinWick, top + height, yl);
-        ctx.strokeStyle = ink.border; ctx.lineWidth = 1.5; ctx.strokeRect(...rect);
-      } else {
-        ctx.globalAlpha = outline;
-        ctx.fillStyle = halo; wick(3.5, yh, yl);
-        ctx.fillStyle = ink.wick; wick(1.6, yh, yl);
-        // Beside the footprint's rows the wick takes the body's colour (its own, where it has one), the edge fading under it.
-        if (narrowing > 0.01) { ctx.globalAlpha = Math.min(1, narrowing * 1.5); ctx.fillStyle = state.candleColors[dir].wick ?? color; wick(1.4, yh, yl); }
-        ctx.lineWidth = 1;
-        ctx.globalAlpha = outline; ctx.fillStyle = halo; ctx.fillRect(x - body / 2 - 1.5, top - 1.5, body + 3, height + 3);
-        ctx.globalAlpha = 1; ctx.fillStyle = color; ctx.fillRect(x - body / 2, top, body, height);
-        if (body >= 3) { ctx.globalAlpha = outline; ctx.strokeStyle = ink.border; ctx.strokeRect(x - body / 2 + 0.5, top + 0.5, body - 1, Math.max(0.5, height - 1)); }
+    const type = this.#drawnType(state), hollow = (this.#dustOn(state) && !this.#dustFailed) || this.positionsDrawn?.() === true;
+    const kind: CandleKind = type === 'bars' ? 'bars' : type === 'outline' ? 'outline' : hollow ? 'bare' : 'filled';
+    // Where a slot has no room for a candle (`candleMinPx`) the candles drawn are longer ones made of them (`drawnTf`, `zoomedRows`; a user,
+    // 2026-11-11: "need to be able to see candles on higher zoom outs"): hundreds of marks a pixel or two wide showed neither shape nor
+    // direction (and a 45-day view of hourly ones was drawn at 14 frames a second, 2026-10-30). Only where even those would be too narrow
+    // (a view of years with no price history) is it the line through the closes.
+    const zoomed = type !== 'line' && this.#zoomedShown(state), len = zoomed ? this.drawnTf(state) : tf, bar = Math.max(1, pw * len / (v.t1 - v.t0));
+    if (zoomed) narrowing = 0;
+    const volume = zoomed ? null : this.#volumeAnalysis(state), hot = (i: number): boolean => volume !== null && state.highlight.on && volume.found.flag[i] === 1;
+    const thin = !zoomed && bar < CANDLE_LINE_PX;
+    if (type === 'line' || thin) { this.#paintCloseLine(ctx, state, pw, ph, tf, footprintLayout(bar), narrowing, hot, thin); return; }
+    // Every candle, the one still forming too, has the same body and stands in the middle of its slot, so the spacing is the same all along. With
+    // the footprint on, it slides to the left of its slot and keeps a solid body, the row column takes the rest.
+    const { shape, x } = this.#candlePlace(len, narrowing, kind === 'bars'), batch = new CandleBatch(kind, shape, this.#left, ph);
+    // A candle's own colours or the theme's (candle-colours.ts); a script's colour for the candle comes first (not for the longer candles: it is
+    // a chart candle's). A candle too narrow for a body beside its wick is in the body's colour from end to end, so its direction shows. The theme's
+    // border is for wide candles of the chart's own: the narrow ones have none, and so neither have the longer ones that take their place, however
+    // wide, or the look would change with the length.
+    const inks = new Map<string, BatchInk>(), stick = shape.body < 3, rim = zoomed ? 0 : edgeStrength(bar);
+    const inkOf = (up: boolean, script: string): BatchInk => {
+      const key = up ? `up${script}` : `down${script}`, held = inks.get(key); if (held) return held;
+      const dir = up ? 'up' : 'down', own = state.candleColors[dir], ink = candleInk(state.candleColors, dir, p, kind === 'filled', script), tint = own.wick ?? ink.body;
+      const made = { ...ink, wick: stick && kind === 'filled' ? tint : ink.wick, tint, rim: own.border ? 1 : rim };
+      inks.set(key, made); return made;
+    };
+    // Highlights rings a candle of unusual volume, hollow, filled or a bar, while it is wide enough to be told from its neighbours: narrower, the
+    // ring (a blur each) covers the candles beside it, and the volume strip marks the candle as well. Its width apart from the footprint's:
+    // beside the footprint's rows a body is thin by design, its neighbours far apart.
+    const ringed = candleBody(bar) >= 3;
+    const draw = (rows: readonly CandleRow[], rings: boolean): void => {
+      // Those in view alone: the rows are in time order, and a chart can hold tens of thousands.
+      for (let i = lowerBound(rows, v.t0 - len); i < rows.length; i++) {
+        const c = rows[i]!; if (c[0] > v.t1) return;
+        const ink = inkOf(c[4] >= c[1], zoomed ? '' : this.candleColor(c[0]));
+        batch.add(x(c[0]), v.yOf(c[2], ph), v.yOf(c[3], ph), v.yOf(c[1], ph), v.yOf(c[4], ph), ink, rings && hot(i) ? ink.body : '');
       }
-      // Hollow, filled or a bar, a candle of unusual volume keeps its ring (Highlights), while it is wide enough to be told from its
-      // neighbours: narrower, the ring (a blur each) covers the candles beside it, and the volume strip marks the candle as well. Its width
-      // apart from the footprint's (`normal`): beside the footprint's rows a body is thin by design, its neighbours far apart.
-      if (ci >= 0 && hot(ci) && normal >= 3) { // unusually large volume: a glowing ring in the candle's own colour
-        ctx.save(); ctx.globalAlpha = 1; ctx.shadowColor = color; ctx.shadowBlur = 12; ctx.strokeStyle = color; ctx.lineWidth = 2.4;
-        ctx.strokeRect(x - body / 2 - 2.5, top - 2.5, body + 5, height + 5); ctx.restore();
-      }
-    }
-    ctx.globalAlpha = 1;
+    };
+    if (zoomed) draw(this.zoomedRows(state, len), false);
+    // The exchange's candles before the chart's own; Highlights rings only the chart's own (its baseline is theirs).
+    else { draw(this.historyCandles(state), false); draw(state.candles, ringed); }
+    // A contrasting halo/outline keeps candles legible over both pink and green heat; it fades out over the dimmed footprint view. Beside the
+    // footprint's rows the wick takes the body's colour (its own, where it has one), the edge fading under it.
+    batch.paint(ctx, { halo: p.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.7)', edge: 1 - 0.85 * narrowing, tint: Math.min(1, narrowing * 1.5) });
   }
 
   /**
@@ -3897,9 +3842,8 @@ export class HeatPane {
     const found = viewExtremes(rows, len, v.t0, v.t1, closes, replaying() ? pageNow() : Infinity);
     if (!found) return;
     // Where #paintCandles puts a candle: the middle of its slot, slid left beside the footprint's rows (`narrowing`); the zoomed ones in the middle.
-    const narrowing = zoomed ? 0 : this.#lodFrame.narrowing, layout = footprintLayout(bar);
-    const xOf = (t: number): number => { const middle = v.xOf(t + len / 2, pw); return middle + (v.xOf(t, pw) + layout.candleCenter - middle) * narrowing; };
-    const gap = closes ? 4 : Math.max(2, candleBody(Math.max(1, pw * len / (v.t1 - v.t0))) / 2) + 3;
+    const place = this.#candlePlace(len, zoomed ? 0 : this.#lodFrame.narrowing, type === 'bars'), xOf = closes ? place.x : place.middle;
+    const gap = closes ? 4 : Math.max(2, place.shape.body / this.#dpr / 2) + 3;
     const tags = found.high.price === found.low.price ? [found.high] : [found.high, found.low];
     ctx.save();
     ctx.font = '10px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineWidth = 1;
