@@ -59,8 +59,8 @@ export class CandleBatch {
     if (bottom - top < wick) { top = Math.max(high, Math.min(Math.max(high, low - wick), top - Math.floor((wick - bottom + top) / 2))); bottom = top + wick; }
     let g = this.#groups.get(ink);
     if (!g) this.#groups.set(ink, g = { ink, wicks: new Path2D(), bodies: new Path2D(), borders: new Path2D() });
-    if (this.#kind === 'filled' && body <= wick) {
-      // A stick, no wider than its wick: one mark in the body's colour from end to end, so its direction shows.
+    if (this.#kind === 'filled' && body <= wick && ink.wick === ink.body) {
+      // A stick, no wider than its wick and of its colour: one mark from end to end.
       top = Math.min(top, high); bottom = Math.max(bottom, low);
       g.bodies.rect(left, top, body, bottom - top); shade.rect(left - halo, top - halo, body + 2 * halo, bottom - top + 2 * halo);
     } else if (this.#kind === 'bars') {

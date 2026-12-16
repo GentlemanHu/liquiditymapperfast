@@ -3799,13 +3799,14 @@ export class HeatPane {
     // the footprint on, it slides to the left of its slot and keeps a solid body, the row column takes the rest.
     const { shape, x } = this.#candlePlace(len, narrowing, kind === 'bars'), batch = new CandleBatch(kind, shape, this.#left, ph);
     // A candle's own colours or the theme's (candle-colours.ts); a script's colour for the candle comes first (not for the longer candles: it is
-    // a chart candle's). The theme's border is for wide candles of the chart's own: the narrow ones have none, and so neither have the longer ones
+    // a chart candle's). A candle too narrow for a body beside its wick has the wick in the body's colour, so its direction shows, unless a wick
+    // colour was chosen. The theme's border is for wide candles of the chart's own: the narrow ones have none, and so neither have the longer ones
     // that take their place, however wide, or the look would change with the length.
-    const inks = new Map<string, BatchInk>(), rim = zoomed ? 0 : edgeStrength(bar);
+    const inks = new Map<string, BatchInk>(), stick = kind === 'filled' && shape.body < 3, rim = zoomed ? 0 : edgeStrength(bar);
     const inkOf = (up: boolean, script: string): BatchInk => {
       const key = up ? `up${script}` : `down${script}`, held = inks.get(key); if (held) return held;
       const dir = up ? 'up' : 'down', own = state.candleColors[dir], ink = candleInk(state.candleColors, dir, p, kind === 'filled', script), tint = own.wick ?? ink.body;
-      const made = { ...ink, tint, rim: own.border ? 1 : rim, sheer: script !== '' };
+      const made = { ...ink, wick: stick ? tint : ink.wick, tint, rim: own.border ? 1 : rim, sheer: script !== '' };
       inks.set(key, made); return made;
     };
     // Highlights rings a candle of unusual volume, hollow, filled or a bar, while it is wide enough to be told from its neighbours: narrower, the

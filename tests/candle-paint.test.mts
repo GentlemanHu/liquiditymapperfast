@@ -82,13 +82,17 @@ test('an outline keeps its middle clear, its halo too; prices far off the plot a
   assert.deepEqual([...off.of('up-wick'), ...off.of('up-body')].map(r => [r[1], r[3]]), [[-40, 580], [120, 420]]);
 });
 
-test('a stick, no wider than its wick, is one mark in the body\'s colour from the high to the low', () => {
+test('a stick, no wider than its wick, is one mark from the high to the low; with a wick colour of its own it keeps the two', () => {
   for (const ratio of [1, 2]) {
     const shape = candleShape(2.2 / ratio, ratio), batch = new CandleBatch('filled', shape, 0, 500); assert.equal(shape.body, shape.wick);
-    batch.add(50, 100, 200, 120, 180, ink('up')); batch.add(60, 150, 150, 150, 150, ink('down'));
-    const { fills, of } = painted(batch);
-    assert.deepEqual(of('up-body').map(r => [r[2], r[1], r[1] + r[3]]), [[shape.wick, 100 * ratio, 200 * ratio]]); assert.equal(of('up-wick').length, 0);
+    const one = (name: string): BatchInk => ({ ...ink(name), wick: `${name}-body` });
+    batch.add(50, 100, 200, 120, 180, one('up')); batch.add(60, 150, 150, 150, 150, one('down'));
+    const { fills } = painted(batch), of = (color: string): Rect[] => fills.filter(f => f.color === color).flatMap(f => f.rects); // the wicks' too: one colour
+    assert.deepEqual(of('up-body').map(r => [r[2], r[1], r[1] + r[3]]), [[shape.wick, 100 * ratio, 200 * ratio]]);
     assert.equal(of('down-body')[0]![3], shape.wick, 'an unchanged price still shows'); assert.equal(fills.find(f => f.color === 'halo')!.rects.length, 2);
+    assert.ok(!fills.some(f => f.color.endsWith('-border') && f.rects.length > 0), 'no room for a border');
+    const chosen = new CandleBatch('filled', shape, 0, 500); chosen.add(50, 100, 200, 120, 180, ink('up'));
+    assert.deepEqual([painted(chosen).of('up-wick'), painted(chosen).of('up-body')].map(r => r.map(([, y, , h]) => [y, y + h])), [[[100 * ratio, 200 * ratio]], [[120 * ratio, 180 * ratio]]]);
   }
 });
 
