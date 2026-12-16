@@ -149,7 +149,7 @@ export function importHistory({ url, held, add, addRows, since, now, budgetMs = 
   const handOver = (): void => {
     if (late) return;
     late = true; clearTimeout(budget);
-    const error = problem ?? (found ? undefined : 'latest.json: no answer yet');
+    const error = problem ?? (found ? undefined : `latest.json: none in ${budgetMs} ms`);
     resolve({ ...totals(), ...(found ?? {}), ...(error !== undefined ? { error } : {}), waiting: queue.length + again.length + reading, ...(finished ? {} : { rest }) });
   };
   const budget = setTimeout(handOver, budgetMs);

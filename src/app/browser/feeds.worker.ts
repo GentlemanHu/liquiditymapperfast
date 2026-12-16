@@ -210,7 +210,7 @@ async function readRecordings(database: string, lock: string, history: string, h
       if (what.over) console.info(`recorded history: ${what.over} hours read without their older footprint and large trades, past what this device holds`);
       if (what.columns || what.rows) console.info(`recorded history: ${what.columns} map minutes and ${what.rows} other records from ${what.hours} hours`);
     };
-    if (done.rest) console.info(`recorded history: the page opens on ${done.hours} hours, ${done.waiting} more are read behind it`); else say(done);
+    if (done.rest) console.info(done.steps ? `recorded history: the page opens on ${done.hours} hours, ${done.waiting} more are read behind it` : `recorded history: the page opens without it (${done.error}), it is asked for again behind it`); else say(done);
     if (done.read.length) void kept.markImported(done.read, epoch);
     // A book this page holds nothing of (and was given nothing of in time) records on the service's grid, so the next visit can show
     // the service's minutes with its own.
