@@ -58,7 +58,7 @@ const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', LIVE_GA
 const LIVE_DELAYED_MS = 60_000, MIN = 60_000;
 
 /**
- * The +PnL positions' pane (under the tiers; owner's go-ahead, 2026-12-02), under the map on its time axis: for each 6-hour UTC block, a pair
+ * The PnL positions' pane (under the tiers; owner's go-ahead, 2026-12-02), under the map on its time axis: for each 6-hour UTC block, a pair
  * of bars from a zero line, the longs' rising in the buy colour and the shorts' falling in the sell colour (new longs buy, new shorts sell).
  * A bar's outline counts the positions first seen open in the block, its fill those still open at the day's end, on one count scale for the
  * view; today's blocks are provisional (still open at the latest snapshot: dashed and lighter, said beside them with the snapshot's time).
@@ -69,7 +69,7 @@ const LIVE_DELAYED_MS = 60_000, MIN = 60_000;
  * under the pointer, here or on the map, else the newest in view. Pointing at its Longs or Shorts lights that side's bars here and its dots
  * on the map (the pinned block's, else every one), as the Depth pane's rows light their band (Karl, 2026-12-07). With Table off, or where no
  * table fits, the hovered block has the pop-up every pane has at the pointer, and a pinned one its inspector (inspector.ts). Shown while the
- * Chart deck's "+PnL positions" is on, on a desktop.
+ * Chart deck's "PnL positions" is on, on a desktop.
  */
 export class PositionsPane extends TimePane {
   protected override crossY = false;
@@ -279,7 +279,7 @@ export class PositionsPane extends TimePane {
     positions.prefs.subscribe(() => { size.set(positions.prefs.value.minUsd); });
     this.#moHelp.hidden = true;
     this.head.append(this.#viewSeg, this.#seg, this.#title, this.#posHelp, this.#moHelp, this.#legend, this.#liveSel, this.#flowNote, this.#plusLink, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel);
-    addTune(this.head, [this.#liveSel, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel], t('+PnL positions'), { fold: true });
+    addTune(this.head, [this.#liveSel, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel], t('PnL positions'), { fold: true });
     this.#inspector.onClose = () => { this.#pin(null); };
     // Other traders, split or view switched: the block pinned goes, and the lane shown alone; a split change clears a band picked from the other split.
     let shown = `${positions.prefs.value.on}|${positions.prefs.value.group}|${positions.prefs.value.view}|${positions.prefs.value.groupsSplit}`;
@@ -615,7 +615,7 @@ export class PositionsPane extends TimePane {
         this.#pauseLiveFlows();
         this.#lanesShown(false);
         setText(this.#flowNote, '');
-        this.#message(t('The +PnL positions are part of Plus.'));
+        this.#message(t('The PnL positions are part of Plus.'));
         this.#settle(null);
         return;
       }
@@ -627,8 +627,8 @@ export class PositionsPane extends TimePane {
     if (absent || !pos.shown) {
       this.#pinned = null; // nothing is drawn (a replay, another coin): no block stays held, or it took Esc and the arrow keys out of sight
       this.#legendOf(false);
-      this.#message(absent === 'replay' ? t('+PnL positions show the live market only.')
-        : t('The +PnL positions are part of Plus.'));
+      this.#message(absent === 'replay' ? t('PnL positions show the live market only.')
+        : t('The PnL positions are part of Plus.'));
       this.#settle(null);
       return;
     }

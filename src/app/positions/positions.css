@@ -1,4 +1,4 @@
-/* The +PnL positions (positions/, under the tiers only): the Chart deck's button, the pane's header and the block inspector. */
+/* The PnL positions (positions/, under the tiers only): the Chart deck's button, the pane's header and the block inspector. */
 
 /* The button's marks: New beside the name, or the Plus mark below Plus's level. */
 .pos-btn .plus-tag { margin-left: 5px; }

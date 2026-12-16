@@ -207,7 +207,7 @@ export class Toolbar {
    * breaking into two rows on a 1,366 px screen; the Tour is the Guide's first button and the first visit's invitation). Lit while this
    * browser has Plus (under the tiers, a pass of Plus's level: `plusLit`); it opens what Plus is, and the way to it, on a click only.
    */
-  #plus = el('button', { type: 'button', class: 'plus-btn', textContent: PLUS_NAME, tip: plusTiers() ? t('Plus, through Patreon: trader groups side by side in the liquidation column, BTC liquidation-level history from before today and the previous {n} UTC days, and the +PnL positions on the chart. Everything else stays free.', { n: FREE_DAYS }) : t('Plus: the liquidation levels\' whole history, the liquidations of HyperTracker\'s +PnL traders, and stop and take-profit levels, for a monthly price that pays for the servers behind this page. Everything else stays free.'), onclick: () => { pressPlus(this.#plus); } });
+  #plus = el('button', { type: 'button', class: 'plus-btn', textContent: PLUS_NAME, tip: plusTiers() ? t('Plus, through Patreon: trader groups side by side in the liquidation column, BTC liquidation-level history from before today and the previous {n} UTC days, and the PnL positions on the chart. Everything else stays free.', { n: FREE_DAYS }) : t('Plus: the liquidation levels\' whole history, the liquidations of HyperTracker\'s +PnL traders, and stop and take-profit levels, for a monthly price that pays for the servers behind this page. Everything else stays free.'), onclick: () => { pressPlus(this.#plus); } });
   /** Says when the site serves a newer build than this tab runs (update-notice.ts): in the status bar on a computer, under the bar otherwise. */
   readonly #update = new UpdateNotice(() => this.openNews());
   #shot = el('button', { type: 'button', class: 'icon-btn', ariaLabel: t('Screenshot'), tip: t('Take a picture of the chart: select an area or click a pane, draw on it, hide anything private with pixelate or blur, then copy or save it.'), onclick: () => { void lazy(() => import('./screenshot/editor.ts')).then(m => m?.startScreenshot()); } });
@@ -999,9 +999,9 @@ export class Toolbar {
 
   /** Put Recenter in a corner of the map `host` (on the full toolbar; the compact bar keeps it beside the timeframes). */
   placeRecenter(host: HTMLElement): void { this.#mapHost = host; this.#arrange(); }
-  /** The +PnL positions' split button (positions/toggle.ts), handed over by the page under the tiers only: the Chart deck holds it after Liq levels, on the full bar alone. */
+  /** The PnL positions' split button (positions/toggle.ts), handed over by the page under the tiers only: the Chart deck holds it after Liq levels, on the full bar alone. */
   #positions: HTMLElement | null = null;
-  /** Whether this visitor has the +PnL positions (a member, on a desktop): what the coin picker then says of them; set by the page. */
+  /** Whether this visitor has the PnL positions (a member, on a desktop): what the coin picker then says of them; set by the page. */
   positionsOffered: (() => boolean) | null = null;
   placePositions(button: HTMLElement | null): void { this.#positions = button; this.#arrange(); }
 
@@ -1285,7 +1285,7 @@ export class Toolbar {
       // A tab that covers the map: its sections are on the Map tab, one press away (the sheet stays open, filled for the map).
       ...(plan.toMap ? [section('map', t('Map'), [el('p', { class: 'sheet-note', textContent: t('The chart and heatmap settings are on the Map tab.') }),
         tiles(button(t('Open the map'), () => { this.showMap?.(); this.#sheet?.body.querySelector('[data-sec="chart"]')?.scrollIntoView({ block: 'start' }); }))])] : []),
-      // The +PnL positions (under the tiers alone) after Liq levels, as in the Chart deck, where the panes keep the desktop's arrangement: a
+      // The PnL positions (under the tiers alone) after Liq levels, as in the Chart deck, where the panes keep the desktop's arrangement: a
       // touch-first wide screen has this sheet and not the deck, and the layer is drawn there (a phone leaves it out).
       ...(plan.map ? [section('chart', t('Chart'), [tiles(...(['footprint', 'trades', 'liquidations', ...(liqLevelsUrl() ? ['liqLevels'] as const : [])] as const).map(f => this.#splits![f]), ...(this.#positions && !isPhone() ? [this.#positions] : []), ...(['absorption', 'traded', 'tpo', 'keyLevels', 'vwap'] as const).map(f => this.#splits![f]), this.#scriptsSplit)])] : []),
       ...(plan.map ? [section('heatmap', t('Heatmap'), [
