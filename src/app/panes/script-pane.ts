@@ -36,7 +36,7 @@ import { scriptHeldKey, scriptPaneHeld, type ScriptPaneHeld, type ScriptRowInput
 import type { ScriptBarsState } from '../script/bars.ts';
 import type { TableSpot } from '../script/types.ts';
 import { aboutScript, builtinOf } from '../script/about.ts';
-import { inPane, tableButtonWords, tableElement } from '../script/table.ts';
+import { inPane, tableButtonWords, tableElement, tablePanelWidth } from '../script/table.ts';
 
 /**
  * A script's last answer, the candles it was worked out over (their starts, timeframe and market), how many of them had closed when it ran
@@ -293,12 +293,12 @@ export class ScriptPane extends TimePane {
   #tablePanel: { id: string; table: ScriptTable | null; panel: Panel } | null = null;
   #openTable(id: string, anchor: HTMLElement): void {
     const r = this.#records.find(x => x.id === id); if (!r) return;
-    const panel = togglePanel(anchor, { title: r.name, width: 340, onClose: () => { this.#tablePanel = null; }, stays: true }, (_tools, body) => this.#buildTable(id, body));
+    const panel = togglePanel(anchor, { title: r.name, width: tablePanelWidth(this.#tableOf(id)), onClose: () => { this.#tablePanel = null; }, stays: true }, (_tools, body) => this.#buildTable(id, body));
     if (panel) this.#tablePanel = { id, table: this.#tableOf(id), panel };
   }
   #buildTable(id: string, body: HTMLElement): void {
     const table = this.#tableOf(id), res = this.resultOf(id);
-    body.append(table ? tableElement(table) : el('p', { class: 'panel-note', textContent: !res ? t('running…') : !res.ok ? errorText(res.error) : t('The table has no rows now.') }));
+    body.append(table ? el('div', { class: 'script-table-box' }, tableElement(table)) : el('p', { class: 'panel-note', textContent: !res ? t('running…') : !res.ok ? errorText(res.error) : t('The table has no rows now.') }));
   }
   #tableOf(id: string): ScriptTable | null { const res = this.resultOf(id); return res?.ok ? res.table ?? null : null; }
   /** Write the open table again when its script answered with another one. */

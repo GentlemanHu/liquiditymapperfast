@@ -1790,7 +1790,9 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .table-tools > .table-fold::before { height: 2px; }
 /* The whole table in a panel, where the map has no room for it. */
 .script-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-.script-table th, .script-table td { padding: 4px 0 4px 14px; text-align: right; font-weight: 400; overflow-wrap: anywhere; }
+.script-table th, .script-table td { padding: 4px 0 4px 14px; text-align: right; font-weight: 400; overflow-wrap: break-word; }
+.script-table-box { overflow-x: auto; }
+.script-table td { white-space: nowrap; }
 .script-table th:first-child, .script-table thead td:first-child { padding-left: 0; text-align: left; }
 .script-table tbody th, .script-table thead th { color: var(--muted); }
 .script-table tr.heading th { padding-top: 10px; color: var(--text); font-weight: 600; }

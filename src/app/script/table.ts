@@ -150,5 +150,8 @@ export function tableElement(table: ScriptTable): HTMLElement {
   return root;
 }
 
+/** The panel the whole table opens in: wider for more columns, so a figure is never broken over two lines. */
+export const tablePanelWidth = (table: ScriptTable | null): number => Math.max(340, Math.min(720, 120 + 76 * Math.max(0, table?.columns.length ?? 0, ...(table?.rows.map(r => r.length - 1) ?? []))));
+
 /** What the table's button says: it shows or folds the table, or opens it where the map has no room for one. */
 export const tableButtonWords = (folded: boolean, sheet: boolean): string => sheet ? t('Open this script\'s table') : folded ? t('Show this script\'s table') : t('Fold this script\'s table away');

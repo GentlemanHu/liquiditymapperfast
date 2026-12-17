@@ -726,6 +726,8 @@ export class HeatPane {
   #tables = new Map<string, TablePicture>(); #tablesDrawn: TableDrawn[] = [];
   /** The table under the pointer (or tapped); the one a hand moves or sizes, with where it was taken; what tables at rest make way for. */
   #tableHover: string | null = null;
+  /** Where a mouse let a table go: whether it is still on it is seen once the table is drawn where it stands then (`#paintTables`). */
+  #tableLeft: Pt | null = null;
   #tableHand: { id: string; kind: 'move' | 'size'; from: Pt; start: TableDrawn; moved: boolean; x: number; y: number; scale: number } | null = null;
   #tablesClear: TableBox[] = []; #legendParts: TableBox[] = []; #tablesLost = 0; #legendTableAt = { x: 6, y: 0 }; #touchTable = false;
   /** What a hand did with a table, for the Scripts pane to keep (null: back to where its script has it), and its small buttons. */
@@ -2836,12 +2838,13 @@ export class HeatPane {
     // above it moves when it comes or goes, with a sample of the dashed line that marks the moment on the map where the scripts have their
     // swatches. Left out of `#legendNeed`, so the corner tools never change their look as a drag brings the line in or out.
     const namesH = scriptRows ? scriptRows * lineH + 2 : 0;
-    // The scripts' tables, at the legend's foot: of the newest candle, whatever the pointer is on, so they are laid out once an answer. None
-    // where the names alone are listed: their buttons open them in a panel there.
-    const tables = this.#legendTables(namesOnly ? [] : listed, room, listed.length > 1), moreTables = tables.missing ? tn(tables.missing, '+{n} more table', '+{n} more tables') : '';
     const depthTop = 6 + textH + positionsH + namesH, since = this.hub.depthSince();
     const depth = depthStartShown(since, this.view.t0, this.view.t1) ? this.#depthRow(wide, since, room, dy) : null;
     const depthLines = depth?.lines ?? [], depthW = depth?.width ?? 0;
+    // The scripts' tables, at the legend's foot: of the newest candle, whatever the pointer is on, so they are laid out once an answer. None
+    // where the names alone are listed: their buttons open them in a panel there. They end above the plot's foot, with room
+    // for the line that counts those left out.
+    const tables = this.#legendTables(namesOnly ? [] : listed, room, listed.length > 1, this.plotH - dy - depthTop - 14 * depthLines.length - 21), moreTables = tables.missing ? tn(tables.missing, '+{n} more table', '+{n} more tables') : '';
     ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
     const shownTitle = fitText(wide, phone ? `${name}  ${state.timeframe}` : title, room - tailW), titleW = wide(shownTitle);
     // The room the legend wants beside the corner tools, in steps (a candle's figures a pixel wider must not judge the tools again).
@@ -2912,9 +2915,9 @@ export class HeatPane {
     return { id: line.id, box, at, scale: picture.scale, held, movable: line.tools > 0, cut: picture.cut, asked: line.table!, spot: spotNow(line.table!, line.spot), picture };
   }
   /** The tables at the legend's foot, one under another, sharing the height; those with no room for even a row are counted. */
-  #legendTables(listed: readonly ScriptLegendLine[], room: number, headed: boolean): { shown: { line: ScriptLegendLine; at: TableAt; picture: TablePicture }[]; held: Set<string>; width: number; height: number; missing: number } {
+  #legendTables(listed: readonly ScriptLegendLine[], room: number, headed: boolean, below: number): { shown: { line: ScriptLegendLine; at: TableAt; picture: TablePicture }[]; held: Set<string>; width: number; height: number; missing: number } {
     const plot = { w: this.plotW, h: this.plotH }, here = listed.flatMap(line => { if (!line.table) return []; const at = this.#tableAtNow(line); return at.place === 'top left' && at.dx === undefined ? [{ line, at }] : []; });
-    const most = Math.max(0, ...here.map(h => tableRoom(plot, h.at.scale).height));
+    const most = Math.max(0, Math.min(below, Math.max(0, ...here.map(h => tableRoom(plot, h.at.scale).height))));
     const out = { shown: [] as { line: ScriptLegendLine; at: TableAt; picture: TablePicture }[], held: new Set(here.map(h => h.line.id)), width: 0, height: 0, missing: 0 };
     // As many as fit, the first ones: shared among all of them, a short map's height would leave each with no room for a row.
     for (let n = here.length; n > 0; n--) {
@@ -2958,7 +2961,7 @@ export class HeatPane {
     for (const where of TABLE_PLACES) {
       const here = asks.filter(a => a.at.place === where && a.at.dx === undefined); if (!here.length) continue;
       const shares = here.length > 1 ? shareOut(here.map(a => wholeHeight(a.line.table!, true, false) * a.at.scale + pad), ph * TABLES_SHARE_H) : [ph];
-      here.forEach((a, k) => place(a, shares[k]!, (w, h) => { const at = settle(where, w, h, plot, taken, resting); if (at) resting.push(at.box); return at; }));
+      here.forEach((a, k) => place(a, shares[k]!, (w, h) => { const at = settle(where, w, h, plot, taken, [...this.#legendParts, ...resting]); if (at) resting.push(at.box); return at; }));
     }
     const hand = this.#tableHand;
     for (const a of asks) if (a.at.dx !== undefined) place(a, ph, (w, h) => ({ place: a.at.place, box: hand?.id === a.line.id ? { x: Math.max(2, Math.min(pw - w - 2, hand.x)), y: Math.max(2, Math.min(ph - h - 2, hand.y)), w, h } : movedBox({ place: a.at.place, dx: a.at.dx!, dy: a.at.dy! }, w, h, plot) }));
@@ -2981,6 +2984,9 @@ export class HeatPane {
       ctx.strokeStyle = p.text; ctx.beginPath(); for (const k of [3, 6]) { ctx.moveTo(gx + sx * k, gy); ctx.lineTo(gx, gy + sy * k); } ctx.stroke();
     }
     if (this.#tableHover !== null && !this.#tablesDrawn.some(d => d.id === this.#tableHover)) this.#tableHover = null;
+    // Sized past the pointer's reach or snapped away from it, a table let go is no longer under it: its buttons go now, not at the next move.
+    const left = this.#tableLeft; this.#tableLeft = null;
+    if (left && !hand) this.#hoverTable(this.#tableUnder(left.x, left.y)?.table.id ?? null);
     this.#placeTableTools();
   }
   /** The table at (`x`, `y`) that a hand may take, the top one; `touch`: its sizing corner reaches a finger's width. */
@@ -3025,7 +3031,8 @@ export class HeatPane {
     } else {
       const plot = { w: this.plotW, h: this.plotH }, others = this.#tablesDrawn.filter(d => d.id !== hand.id && !d.held && d.at.dx === undefined).map(d => d.box);
       const rests = TABLE_PLACES.map((place: TablePlace) => ({ place, ...(place === 'top left' ? this.#legendTableAt : restBox(place, now.box.w, now.box.h, plot, [...this.#tablesClear, ...others])) }));
-      const at = spotAt(now.box, plot, rests);
+      // Let go on the legend it goes into it, its place at the top left, rather than lie over the prices and the scripts' buttons.
+      const onLegend = this.#legendParts.some(b => now.box.x < b.x + b.w - 8 && now.box.y < b.y + b.h - 8), at = onLegend ? { place: 'top left' as const, dx: undefined } : spotAt(now.box, plot, rests);
       if (at.dx === undefined && at.place === (asked.place ?? 'top left')) delete next.at; else next.at = { ...at, was: asked.place ?? '' };
     }
     this.onTable?.spot(hand.id, next.at || next.scale ? next : null);
@@ -3034,7 +3041,7 @@ export class HeatPane {
   #bindTableTools(): void {
     const box = this.#tableTools, key = (cls: string, words: string, run: (id: string, b: HTMLElement) => void): HTMLButtonElement => { const b = el('button', { type: 'button', class: cls, ariaLabel: words, tip: words }); b.onclick = () => { const id = this.#tableHover; if (id !== null) run(id, b); }; return b; };
     box.hidden = true; box.setAttribute('data-no-capture', '');
-    box.append(key('table-whole', t('Show the whole table'), (id, b) => this.onTable?.open(id, b)), key('table-back', t('Back to the script\'s own place and size'), id => this.onTable?.spot(id, null)), key('table-fold', t('Fold this script\'s table away'), id => { this.#tableHover = null; this.onTable?.fold(id); }));
+    box.append(key('table-whole', t('Show the whole table'), (id, b) => this.onTable?.open(id, b)), key('table-back', t('Back to the script\'s own place and size'), id => { this.#hoverTable(null); this.onTable?.spot(id, null); }), key('table-fold', t('Fold this script\'s table away'), id => { this.#tableHover = null; this.onTable?.fold(id); }));
     box.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && e.relatedTarget !== this.overlay) this.#hoverTable(null); });
   }
   #tableToolsKey = '';
@@ -7298,7 +7305,7 @@ export class HeatPane {
     });
     el.addEventListener('pointerup', e => {
       if (e.pointerType === 'touch') return;
-      if (this.#tableHand) { this.#dropTable(); el.style.cursor = 'grab'; if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); return; }
+      if (this.#tableHand) { this.#dropTable(); this.#tableLeft = local(e); el.style.cursor = 'grab'; if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); return; }
       if (this.#bandSel.dragging) { this.#bandSel.up(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); return; }
       if (this.draw?.dragging) { this.draw.up(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); el.style.cursor = ''; return; }
       const column = this.#columnSelect;

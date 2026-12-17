@@ -168,6 +168,7 @@ test('a table with no room where it was asked to rest takes the nearest place th
   assert.deepEqual(settle('top right', 100, 50, plot, [tools], []), { place: 'top right', box: { x: 792, y: 46, w: 100, h: 50 } });
   const beside = settle('bottom right', 180, 100, plot, [tools], [tall, foot])!; assert.deepEqual([beside.place, beside.box.x, beside.box.y], ['bottom middle', 360, 492]);
   assert.equal(settle('top right', 100, 50, plot, [tools], [{ x: 0, y: 41, w: 900, h: 559 }]), null, 'no room but over another table: left out, and counted');
+  const mine = { x: 0, y: 0, w: 160, h: 480 }; assert.equal(settle('bottom left', 130, 560, plot, [mine], [mine, { x: 160, y: 0, w: 740, h: 600 }]), null, 'the legend and its tables are never covered: left out, and counted');
   const legend = { x: 0, y: 0, w: 900, h: 560 }; assert.equal(settle('bottom left', 100, 50, plot, [legend], [])!.box.y, 542, 'a legend that fills the plot does not send a lone table to the top');
 });
 
