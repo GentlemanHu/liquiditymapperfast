@@ -15,7 +15,7 @@ import { parseAbsorptionAnswer, parseAbsorptionLive, parseAbsorptionProfile, typ
 import { parseCoverage, type CoverageAnswer, type CoverageMetric } from '../shared/coverage.ts';
 import type { RecoveryReport, RecoveryRequest } from '../shared/engine.ts';
 import type { FeedsIn, FeedsOut, RpcCall, RpcResult } from './browser/protocol.ts';
-import { printsOfOnly, type Print, type PrintsOf } from './prints.ts';
+import { printsOfOnly, type Print, type PrintSlice, type PrintsOf } from './prints.ts';
 import type { BootstrapState, DataSource, FootprintResponse, LiveHandlers, SavingState, TickMessage, VenueCatalog, VenueControl, VenueEntry } from './source.ts';
 import type { ColumnsFrame, LevelsFrame } from './wire.ts';
 import type { CandleRow, OiBar } from './store.ts';
@@ -296,6 +296,10 @@ export class BrowserSource implements DataSource, VenueControl {
   async prints(from: number, to: number, minUsd?: number): Promise<Print[]> { return this.#call({ method: 'prints', from, to, ...(minUsd !== undefined ? { minUsd } : {}) }); }
   async printsOf(from: number, to: number, minUsd: number, only: PrintsOnly): Promise<PrintsOf> {
     return printsOfOnly(await this.#call({ method: 'prints', from, to, minUsd, only: { max: only.max, ids: [...only.ids] } }), minUsd);
+  }
+  async printsAt(starts: readonly number[], ms: number, minUsd: number): Promise<PrintSlice[]> {
+    const rows = await this.#call({ method: 'printsAt', starts: [...starts], ms, minUsd });
+    return starts.map(t => ({ prints: rows.filter(p => p.t >= t && p.t < t + ms), floor: minUsd }));
   }
   async printSums(ids: string[], from: number, to: number, minUsd: number, stepMs: number): Promise<PrintSumsAnswer> {
     const answer: PrintSumsAnswer | null = await this.#call({ method: 'printSums', ids, from, to, minUsd, stepMs });

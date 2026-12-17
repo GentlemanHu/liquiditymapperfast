@@ -32,7 +32,8 @@ import type { FlowLit, FlowPick } from '../size-history/chart-link.ts';
 import { BANDS } from '../size-history/model.ts';
 import { rowPick, stretchOf, type RowSource } from '../cvd/row-pick.ts';
 import { rowNote } from '../cvd/row-note.ts';
-import { bandNets, rowSums, sameSums, slotOf, trackNets, type RowSums } from '../cvd/row-sums.ts';
+import type { FlowTrack } from '../cvd/track.ts';
+import { bandSlots, grossOf, moneyDots, perDot, trackSlots, type DotMarket, type RowSums } from '../cvd/row-sums.ts';
 import { HEIGHT_MODES, locateRow, maxScroll, rowHeights, type RowLayout } from '../cvd/layout.ts';
 import { CVD_SPANS, CVD_SPAN_MS, RANK_MS, RANK_WINDOWS, type CvdSettings, type CvdSpan, type RankWindow } from '../cvd/settings.ts';
 import { aggregateHover, aggregateLabel, flowWindows, heroLabel, labelHeight, rowHover, rowLabel, sizeRowHover, sizeRowLabel, windowName, type FlowCursor, type FlowWindows, type LabelLine } from '../cvd/text.ts';
@@ -170,19 +171,24 @@ export class CvdPane {
   #sizeIds: readonly string[] = [];
   /** The bars the By size rows are drawn from, as their lines were last made. */
   #sizeShown: { kinds: SizeBars[]; tfMs: number; version: string } | null = null;
-  /** What the row pointed at is added up from: a size's bars, or the markets of each row of the view, this one's at `index`. */
-  #summed: { band: number } | { index: number; rows: readonly (readonly string[])[] } | null = null;
-  #sums: { key: string; sums: RowSums } | null = null;
-  /** The row pointed at by slots of time (cvd/row-sums.ts): the same object while nothing of it changed, worked out again once a second at most. */
-  rowSums(pick: FlowPick, msPerPx: number): RowSums | null {
-    const at = pick.row, of = this.#summed, shown = this.#sizeShown;
-    if (!at || pick !== this.#pointed || !of || ('band' in of && !shown?.kinds.length)) return null;
-    const slotMs = slotOf('band' in of ? shown!.tfMs : 60_000, msPerPx), key = `${at.key}|${slotMs}|${Math.floor(at.start / slotMs)}|${Math.floor(at.end / slotMs)}|${'band' in of ? shown!.version : ''}|${replaying() ? at.end : Math.floor(performance.now() / 1000)}`;
-    if (this.#sums?.key === key) return this.#sums.sums;
-    const nets = 'band' in of ? bandNets(shown!.kinds, shown!.tfMs, slotMs, at.start, at.end, replaying()) : trackNets(of.rows.map(ids => ids.map(id => this.hub.flow.track(id)).filter(track => track !== undefined)), slotMs, at.start, at.end);
+  /** The size the row pointed at is of; null: it is of every size, and added up from its markets' flow. */
+  #band: number | null = null;
+  #sums: { key: string; start: number; sums: RowSums } | null = null;
+  /** What the row pointed at bought and sold, as about so many dots (cvd/row-sums.ts): the same object for a few seconds, or for as long as nothing of it changed. */
+  rowSums(pick: FlowPick, count: (priceAt: (t: number) => number) => number): RowSums | null {
+    const at = pick.row, band = this.#band, shown = this.#sizeShown;
+    if (!at || pick !== this.#pointed || (band !== null && !shown?.kinds.length)) return null;
     const series = this.#priceId ? this.hub.flow.track(this.#priceId) : undefined, priceAt = (t: number): number => { const v = series ? series.priceAt(Math.floor(t / 1000)) : NaN; return v === v ? v : this.#price.at(t); };
-    const sums = rowSums(nets, 'band' in of ? of.band : of.index, at.start, at.end, priceAt, pick.ids[0] ?? ''), was = this.#sums;
-    this.#sums = { key, sums: was && was.key.startsWith(`${at.key}|`) && sameSums(was.sums, sums) ? was.sums : sums };
+    const dots = count(priceAt), key = `${at.key}|${band === null ? `${this.hub.flow.loads}|${Math.floor(at.end / 60_000)}` : `${shown!.version}|${shown!.tfMs}|${Math.floor(at.end / shown!.tfMs)}`}|${Math.floor(at.start / 60_000)}|${perDot(1e9, dots)}`;
+    if (this.#sums?.key === key) return this.#sums.sums;
+    const { start, end } = at, tracks = pick.ids.map(id => ({ id, track: this.hub.flow.track(id) })).filter((m): m is { id: string; track: FlowTrack } => m.track !== undefined);
+    const { slots, over } = band === null ? { slots: trackSlots(tracks.map(m => m.track), Math.max(60_000, Math.ceil((end - start) / 1_000 / 60_000) * 60_000), start, end), over: null } : bandSlots(shown!.kinds, shown!.tfMs, band, start, end, scaledUsd, replaying());
+    const gross = grossOf(slots), per = perDot(gross, dots), sec = (ms: number): number => Math.floor(ms / 1000) - 1, was = this.#sums;
+    // The recording's newest seconds change the bars many times a minute: the same row with the same money in it keeps its dots.
+    if (was && was.key.startsWith(`${at.key}|`) && was.sums.per === per && Math.abs(was.sums.gross - gross) < per && was.start === Math.floor(start / 60_000)) { this.#sums = { ...was, key }; return was.sums; }
+    let made: readonly Print[] | null = null;
+    const markets: DotMarket[] = tracks.map(({ id, track }) => ({ id, traded: (a, b) => track.cumGross(track.settled(sec(b))) - track.cumGross(track.settled(sec(a))), priceAt: t => track.priceAt(Math.floor(t / 1000)) }));
+    this.#sums = { key, start: Math.floor(start / 60_000), sums: { gross, over, per, priceAt, dots: () => made ??= moneyDots(slots, per, markets.length ? markets : [{ id: pick.ids[0] ?? '', traded: () => 1, priceAt }], start, end) } };
     return this.#sums.sums;
   }
   /** Another row is pointed at, or none (set by the page). */
@@ -975,15 +981,15 @@ export class CvdPane {
     this.#pointed = pick; this.onPick?.();
   }
   /**
-   * What a row adds up: a size's orders on every market of the top row, or every order of an exchange the recording keeps one by one; `null`: the top
-   * row, which is everything that traded and is drawn as its sums.
+   * What a row adds up: a size's orders on every market of the top row, or every order the recording keeps one by one, of an exchange or, `null`, of
+   * all of them: the top row.
    */
   #rowSource(model: CvdModel, sizes: SizeModel | null, index: number | null): RowSource | null {
     const coin = currentCoin().coin, of = (what: string, min: number, max: number, ids: readonly string[], orders = true): RowSource | null => ids.length ? { key: `${what}|${coin}|${min}|${max}|${ids.join(',')}`, min, max, ids, orders } : null;
-    if (index === null) { this.#summed = { index: 0, rows: [model.counted] }; return of('all', 0, Infinity, model.counted, false); }
-    if (!sizes) { const row = model.rows[index]; this.#summed = { index, rows: model.rows.map(r => r.lanes.map(l => l.id)) }; return row ? of('venue', scaledUsd(PRINT_FLOOR_USD), Infinity, row.lanes.map(l => l.id)) : null; }
+    if (index === null) { this.#band = null; return of('all', scaledUsd(PRINT_FLOOR_USD), Infinity, model.counted); }
+    if (!sizes) { const row = model.rows[index]; this.#band = null; return row ? of('venue', scaledUsd(PRINT_FLOOR_USD), Infinity, row.lanes.map(l => l.id)) : null; }
     const at = sizes.rows[index]?.band ?? -1, band = BANDS[at];
-    this.#summed = band ? { band: at } : null;
+    this.#band = at;
     return band ? of('size', scaledUsd(SIZE_EDGES[band[0]]!), band[1] + 1 < SIZE_EDGES.length ? scaledUsd(SIZE_EDGES[band[1] + 1]!) : Infinity, this.#sizeIds, band[0] > 0) : null;
   }
   /** The row under the pointer is the map's to light: after a short rest the first time, then each as the pointer comes to it. */

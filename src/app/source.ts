@@ -1,4 +1,4 @@
-import type { Print, PrintsOf } from './prints.ts';
+import type { Print, PrintSlice, PrintsOf } from './prints.ts';
 import type { PrintsOnly } from '../shared/prints.ts';
 import type { TapeBatch } from '../shared/tape.ts';
 import type { LsMetric, LsSeries } from '../shared/long-short.ts';
@@ -143,6 +143,8 @@ export interface DataSource {
    * everyone's: what is the row's among those (`printsOfAll`).
    */
   printsOf?(from: number, to: number, minUsd: number, only: PrintsOnly, signal?: AbortSignal): Promise<PrintsOf>;
+  /** Every order from `minUsd` in the `ms` from each of `starts`, in their order (`PrintSlice`): in one go, where `prints` would be asked for each. */
+  printsAt?(starts: readonly number[], ms: number, minUsd: number): Promise<PrintSlice[]>;
   /** Liquidations in a window, from the smallest kept or `minUsd` (a server from before them has none). */
   liquidations?(from: number, to: number, minUsd?: number): Promise<Liquidation[]>;
   /** Whale VWAP sums of `ids` in [from, to) from the size band at `minUsd` up, in steps of `stepMs` (a server from before them answers 404). */
