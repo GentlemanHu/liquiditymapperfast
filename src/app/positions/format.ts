@@ -9,7 +9,9 @@
  *   block and still open at the anchor), `usd` (their value at the anchor, whole dollars), `seen` (first sightings recorded with their open
  *   time in the block, open or not) and `unlabelled` (open at the anchor with no first sighting: in `all`, the same number in every cell).
  *   Beside them, in files written since 2026-12-13, `bands`: the same `[open, usd, seen]` for each of the eight groups by all-time profit, the most
- *   made first (hl-sides.ts `PNL_BANDS`); a file from before has none, which is not zeros (`SideCells.bands` null).
+ *   made first (hl-sides.ts `PNL_BANDS`); a file from before has none, which is not zeros (`SideCells.bands` null). And since 2026-12-17 `sizes`, the same for
+ *   the eight by the size of the trader's account (the smallest first), with `sizeUnknown`, the `[open, usd, seen]` of those whose trader's is not known: what is
+ *   left of `all` was in none of the eight.
  * - `positions-dots/<D>.json` and `positions-dots-today.json` (gzip-encoded, the browser decodes them): `{v, coin, day, anchor, row, rows}`,
  *   a row per position still open at the anchor, `[openTimeMin, entryPrice, usd, side, group, band, accountSize]`, `entryPrice` null where the file had
  *   none, `group` one of `profitable`, `losing`, `other`, `unlabelled`, `band` which of the eight by all-time profit (0 to 7; null in neither group),
@@ -52,8 +54,8 @@ export const DOT_GROUP: Readonly<Record<DotGroup, number>> = { profitable: 1, lo
 
 export interface Anchor { asOf: number; createdAt: number; fetchedAt: number }
 export interface Cell { open: number; usd: number; seen: number; unlabelled: number }
-/** `bands`: the eight groups by all-time profit, or null where the file does not tell them apart. */
-export interface SideCells { all: Cell; profitable: Cell; losing: Cell; bands: readonly Cell[] | null }
+/** `bands`: the eight groups by all-time profit, `sizes` those by account size, each null where the file does not tell them apart; `sizeUnknown`: the first sightings no account size is on record for. */
+export interface SideCells { all: Cell; profitable: Cell; losing: Cell; bands: readonly Cell[] | null; sizes: readonly Cell[] | null; sizeUnknown: number }
 export interface PositionsBlock { start: number; long: SideCells; short: SideCells }
 export interface PositionsDay { day: string; dayStart: number; anchor: Anchor; blocks: PositionsBlock[] }
 /** `lives`: the days whose positions were followed until they closed (lives.ts); null on a service that does not follow any. */
@@ -158,7 +160,8 @@ function bandsOf(v: unknown): readonly Cell[] | null {
 function sideOf(v: unknown): SideCells | null {
   if (!isObject(v)) return null;
   const all = cellOf(v.all), profitable = cellOf(v.profitable), losing = cellOf(v.losing);
-  return all && profitable && losing ? { all, profitable, losing, bands: bandsOf(v.bands) } : null;
+  const unknown = Array.isArray(v.sizeUnknown) ? (v.sizeUnknown as unknown[])[2] : 0;
+  return all && profitable && losing ? { all, profitable, losing, bands: bandsOf(v.bands), sizes: bandsOf(v.sizes), sizeUnknown: count(unknown) ? unknown : 0 } : null;
 }
 function head(v: unknown): { day: string; dayStart: number; anchor: Anchor } | null {
   if (!isObject(v) || v.v !== POSITIONS_FORMAT || typeof v.coin !== 'string') return null;

@@ -27,7 +27,7 @@ import { sizeText } from '../sizes.ts';
 import { onlyWords } from './legend.ts';
 import { GroupPick } from './group-pick.ts';
 import { unreadWords } from './group-words.ts';
-import { bandOf, dotRadius, dotShown, halfOf } from './model.ts';
+import { bandOf, dotRadius, dotShown, halfOf, splitOf } from './model.ts';
 import { howWords, type HowWords } from './traces-words.ts';
 import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, touches, valueOf, verdict, whoClosedWords, type HeldSum, type Picked, type PositionsSum } from './range.ts';
 
@@ -242,7 +242,7 @@ export class PositionsRange implements RangeLead {
     if (!s.days) return this.positions.source.load() === 'loading' ? t('Loading…') : t('No positions are held for these days.');
     // Days whose files do not tell the group chosen apart say nothing of it: never that none was open in them.
     const minUsd = this.positions.prefs.value.minUsd, unread = this.#unread(s);
-    if (unread.length >= s.days) return unreadWords(unread);
+    if (unread.length >= s.days) return unreadWords(unread, splitOf(s.group));
     return minUsd > 0 ? lined ? t('No position of {size} or larger from here was still open at the day\'s end.', { size: `$${sizeText(minUsd)}` }) : t('No position of {size} or larger here.', { size: `$${sizeText(minUsd)}` }) : t('No position from here was still open at the day\'s end.');
   }
 
@@ -251,7 +251,7 @@ export class PositionsRange implements RangeLead {
 
   #build(s: PositionsSum, pane: boolean, empty: string | null, missing: number): void {
     this.#pieces = []; this.#railOf = []; this.#more = null;
-    const unread = unreadWords(this.#unread(s)), untold = unread && unread !== empty ? [el('p', { class: 'pr-when', textContent: unread })] : [];
+    const unread = unreadWords(this.#unread(s), splitOf(s.group)), untold = unread && unread !== empty ? [el('p', { class: 'pr-when', textContent: unread })] : [];
     if (empty) { this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...untold, ...(pane && s.held ? this.#held(s.held, s) : []), this.#howBox); return; }
     const v = verdict(s), held = pane && s.held ? this.#held(s.held, s) : [];
     this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: [spanWords(s), onlyWords(this.positions.prefs.value.minUsd)].filter(Boolean).join(' · ') }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), ...untold, el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),

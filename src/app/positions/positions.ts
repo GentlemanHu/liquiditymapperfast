@@ -7,11 +7,12 @@ import { language, t, tn } from '../i18n.ts';
 import { paletteOf, type Palette } from '../theme.ts';
 import type { Bounds } from '../view.ts';
 import type { Box } from '../placement.ts';
-import { bandOf, bandedDay, blockBars, dotRadius, dotShown, dotsFrom, halfOf, lowerBound, sizeOf, unlabelledShare, type BlockBar, type LitGroup, type PositionsGroup } from './model.ts';
+import { bandOf, blockBars, dotRadius, dotShown, dotsFrom, halfOf, lowerBound, sizeOf, splitOf, toldDay, unlabelledShare, type BlockBar, type LitGroup, type PositionsGroup } from './model.ts';
 import { PositionsLayer, type LitPick, type LitSpan, type Sets } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
 import { positionsAbsent, positionsStand, positionsSwitch, type PositionsAbsent, type PositionsSwitch } from './switch.ts';
+import type { FlowSplit } from '../group-flows.ts';
 import { DAY_MS, DOT_GROUP, NOT_TOLD, closedAt, countedUsd, dayText, placeOf, type Life, type PositionsDay, type PositionsDots } from './format.ts';
 import { groupLabel, unreadWords } from './group-words.ts';
 import { pastDays, sizeRows, slotOf, usualOf, type SizeRows, type Usual } from './detail.ts';
@@ -134,18 +135,23 @@ export class Positions {
   /** Changes with whatever changes the circles: what is kept of their drawing is keyed by it. */
   get #read(): string { return `${this.source.version}.${this.lives?.version ?? 0}.${this.live?.version ?? 0}`; }
 
-  #bands: { version: number; seen: boolean; any: boolean } = { version: -1, seen: false, any: false };
+  #told8: { version: number; pnl: boolean; size: boolean; any: boolean } = { version: -1, pnl: false, size: false, any: false };
   /**
-   * Whether the files tell the eight groups by all-time profit apart (the service writes them since 2026-12-13): any day read that does, from then
-   * on. Before a day is read, one of the eight chosen earlier is taken at its word, so a page opened on it never shows its half first.
+   * Whether the days' counts tell the eight groups of `split` apart (the service counts them by all-time profit since 2026-12-13 and by account size since
+   * 2026-12-17): any day read that does, from then on. Before a day is read, one of the eight chosen earlier is taken at its word, so a page opened on it
+   * never shows the others first.
    */
-  get banded(): boolean {
-    if (this.#bands.version !== this.source.version) {
-      const today = this.source.today, days = this.source.days();
-      this.#bands = { version: this.source.version, any: this.#bands.any || today !== null || days.length > 0, seen: this.#bands.seen || (today !== null && bandedDay(today.totals)) || days.some(d => bandedDay(d.totals)) };
+  #tells(split: FlowSplit): boolean {
+    if (this.#told8.version !== this.source.version) {
+      const { today } = this.source, days = [...this.source.days(), ...(today ? [today] : [])], told = this.#told8, of = (s: FlowSplit): boolean => told[s] || days.some(d => toldDay(d.totals, s));
+      this.#told8 = { version: this.source.version, any: told.any || days.length > 0, pnl: of('pnl'), size: of('size') };
     }
-    return this.#bands.seen || (!this.#bands.any && bandOf(this.prefs.value.group) >= 0);
+    return this.#told8[split] || (!this.#told8.any && splitOf(this.prefs.value.group) === split);
   }
+  /** Whether New positions can show the eight by all-time profit. */
+  get banded(): boolean { return this.#tells('pnl'); }
+  /** Whether it can show the eight by account size. */
+  get accounted(): boolean { return this.#tells('size'); }
   /**
    * Whether the circles tell the sizes of their traders' accounts (the service writes them since 2026-12-17) on any day in view: the legend names the days that
    * do not. True where that is not known yet: no day drawn there, or one whose file is on its way.
@@ -154,8 +160,8 @@ export class Positions {
     const v = this.#view, { days, fresh } = this.#drawn(), here = v ? days.filter(d => d.dayStart < v.t1 && d.dayStart + DAY_MS > v.t0) : days;
     return !here.length || here.some(d => d.account !== undefined || this.lives?.waits(d.day)) || (fresh?.account !== undefined && (!v || (fresh.t[fresh.n - 1]! >= v.t0 && fresh.t[0]! < v.t1)));
   }
-  /** Whose positions are shown: the group chosen, or for one of the eight its half of the traders while no file read tells the eight apart. */
-  get group(): PositionsGroup { const chosen = this.prefs.value.group; return bandOf(chosen) < 0 || this.banded ? chosen : halfOf(chosen); }
+  /** Whose positions are shown: the group chosen, or for one of the eight the one of the three that holds it while no file read tells the eight apart. */
+  get group(): PositionsGroup { const chosen = this.prefs.value.group, split = splitOf(chosen); return !split || this.#tells(split) ? chosen : halfOf(chosen); }
   /** The days drawn that touch [t0, t1) and whose files do not tell `group`, one of the eight, apart, by their starts. By account size: of the circles as they are drawn, none whose file is on its way. */
   unreadDays(group: LitGroup, t0: number, t1: number): number[] {
     if (sizeOf(group) >= 0) return this.#drawn().days.filter(d => !d.account && d.n > 0 && d.dayStart < t1 && d.dayStart + DAY_MS > t0 && !this.lives?.waits(d.day)).map(d => d.dayStart);
@@ -464,7 +470,7 @@ export class Positions {
     const group = this.group, key = `${this.source.version}|${group}|${b.start}|${edges.join(',')}`;
     if (this.#sizesHeld.key === key) return this.#sizesHeld.rows;
     const today = this.source.today, dots = b.provisional ? (today?.totals.day === b.day ? today.dots : null) : this.source.days().find(d => d.totals.day === b.day)?.dots ?? null;
-    const rows = dots && (bandOf(group) < 0 || dots.banded) ? sizeRows(dots, group, b.start, b.end, edges) : null;
+    const rows = dots && (bandOf(group) < 0 || dots.banded) && (sizeOf(group) < 0 || dots.account) ? sizeRows(dots, group, b.start, b.end, edges) : null;
     this.#sizesHeld = { key, rows };
     return rows;
   }

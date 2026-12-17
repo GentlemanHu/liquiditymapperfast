@@ -18,11 +18,11 @@ import { amount, inCoins, signedAmount, unitFloor } from '../units.ts';
 import { nicknamesOn } from '../trader-names.ts';
 import { wrapText } from '../text-fit.ts';
 import { DAY_MS, dayText } from '../positions/format.ts';
-import { MIN_SIZES, STRENGTH_EVEN, UNLABELLED_SAID, bandOf, blockAt, blockIn, countScale, dominance, entryHistogram, leadOf, shownEnd, type BlockBar, type PositionsGroup } from '../positions/model.ts';
+import { MIN_SIZES, STRENGTH_EVEN, UNLABELLED_SAID, bandOf, blockAt, blockIn, countScale, dominance, entryHistogram, leadOf, shownEnd, splitOf, type BlockBar, type PositionsGroup } from '../positions/model.ts';
 import { PositionsInspector, blockCard, blockLines, blockTable, blockTime, countText } from '../positions/inspector.ts';
 import { GroupsPanel, groupsButtonText, type PanelBand } from '../positions/groups-panel.ts';
 import { GroupPick } from '../positions/group-pick.ts';
-import { pickOfBand, unreadWords } from '../positions/group-words.ts';
+import { pickOfBand, unreadShort, unreadWords } from '../positions/group-words.ts';
 import { minSizeTip } from '../positions/toggle.ts';
 import type { Positions } from '../positions/positions.ts';
 import { LIVE_WINDOWS, type LiveWindow, type PositionsDetail, type PositionsView } from '../positions/settings.ts';
@@ -640,7 +640,7 @@ export class PositionsPane extends TimePane {
     }
     // One line a frame: a reading's trouble in the legend's place, then today's note where the plot had no room for it.
     const { todayNote, unread } = this.#paint(inView, pw);
-    this.#legendOf(load === 'not-ready' ? t('Some days are not ready yet on the server.') : load === 'failed' ? t('Some days could not be read. They are asked for again in a minute.') : unread.length ? unreadWords(unread) : null, todayNote);
+    this.#legendOf(load === 'not-ready' ? t('Some days are not ready yet on the server.') : load === 'failed' ? t('Some days could not be read. They are asked for again in a minute.') : unread.length ? unreadWords(unread, splitOf(this.positions.group)) : null, todayNote);
   }
 
   /** Show or hide the lanes' names over the plot. */
@@ -1211,7 +1211,7 @@ export class PositionsPane extends TimePane {
     const pattern = this.#pattern(ctx, p.muted), unsaid: number[] = [];
     ctx.save(); ctx.font = '10px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const r of runs) {
-      const a = Math.max(0, v.xOf(r.from, pw)), b = Math.min(pw, v.xOf(r.to, pw)), text = [t('no profit groups on record'), t('no data')].find(s => ctx.measureText(s).width + 16 <= b - a);
+      const a = Math.max(0, v.xOf(r.from, pw)), b = Math.min(pw, v.xOf(r.to, pw)), text = [unreadShort(this.positions.group), t('no data')].find(s => ctx.measureText(s).width + 16 <= b - a);
       if (pattern) { ctx.fillStyle = pattern; ctx.globalAlpha = 0.3; ctx.fillRect(a, 0, b - a, this.h); ctx.globalAlpha = 1; }
       if (!text) { unsaid.push(...r.starts); continue; }
       if (text === t('no data')) unsaid.push(...r.starts);
@@ -1294,7 +1294,7 @@ export class PositionsPane extends TimePane {
   #detailSpec(detail: PositionsDetail, at: BlockBar | null, pinned: boolean): TableSpec {
     const p = this.palette, prefs = this.positions.prefs.value, restKey = `${this.store.state.marketId}|${this.positions.group}|${detail}`, footless = this.#switchH > 0;
     // A block whose file does not tell the group chosen apart: dashes, never noughts, and why.
-    const read = !at || at.unread ? null : this.positions.withNewer(at), foot = at ? `${blockWords(at, pinned, 'full')}${at.unread ? ` · ${t('no profit groups on record')}` : ''}` : t('no data');
+    const read = !at || at.unread ? null : this.positions.withNewer(at), foot = at ? `${blockWords(at, pinned, 'full')}${at.unread ? ` · ${unreadShort(this.positions.group)}` : ''}` : t('no data');
     // How many rows the pane holds under the buttons' line with their titles over them (the titles say what the figures are).
     const fit = titledRowsFit(this.h - this.#switchH);
     if (detail === 'sizes') {

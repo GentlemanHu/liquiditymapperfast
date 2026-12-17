@@ -1,8 +1,8 @@
 /**
  * The eight groups by all-time profit among the positions (Karl, 2026-12-13): their names wherever a group of positions is named, as Market orders
  * and the Groups panel name them (`traderName`), and what is said of the days whose files do not tell them apart (the service names a circle's
- * group since 2026-12-13: format.ts `SideCells.bands`, `PositionsDots.banded`). Such a day is never drawn or said as none. The eight by account size,
- * which the map lights and the pane does not offer, are named and spoken of the same way (`PositionsDots.account`, since 2026-12-17).
+ * group since 2026-12-13: format.ts `SideCells.bands`, `PositionsDots.banded`). Such a day is never drawn or said as none. The eight by account size
+ * (Karl, 2026-12-16) are named and spoken of the same way (`SideCells.sizes`, `PositionsDots.account`, since 2026-12-17).
  */
 import { language, t } from '../i18n.ts';
 import type { FlowSplit } from '../group-flows.ts';
@@ -10,7 +10,7 @@ import { PNL_BANDS, SIZE_BANDS, traderName } from '../hl-sides.ts';
 import { bandIndex } from '../live-lanes.ts';
 import type { LiveFlowPick } from '../live-flows.ts';
 import { DAY_MS } from './format.ts';
-import { BAND_GROUPS, POSITIONS_GROUPS, bandOf, sizeOf, type BandGroup, type LitGroup, type PresetGroup } from './model.ts';
+import { BAND_GROUPS, POSITIONS_GROUPS, SIZE_GROUPS, bandOf, sizeOf, splitOf, type BandGroup, type BlockBar, type LitGroup, type PresetGroup, type SizeGroup } from './model.ts';
 
 /** The key the group's lane, row and tag go by (`pnl8` to `pnl15`). */
 export const keyOfBand = (group: BandGroup): string => `pnl${PNL_BANDS[bandOf(group)]!.id}`;
@@ -23,6 +23,8 @@ export function groupLabel(group: LitGroup): string {
 export const groupChoices = (): [PresetGroup, string][] => POSITIONS_GROUPS.map(g => [g, groupLabel(g)]);
 /** The eight, the most made first. */
 export const bandChoices = (): [BandGroup, string][] => BAND_GROUPS.map(g => [g, groupLabel(g)]);
+/** The eight by account size, the smallest first, as Market orders has them. */
+export const sizeChoices = (): [SizeGroup, string][] => SIZE_GROUPS.map(g => [g, groupLabel(g)]);
 
 /** One of the sixteen groups as Market orders picks it, from its key (a row of the Groups panel, a lane's tag), or null for no such key. */
 export function pickOfBand(key: string): LiveFlowPick | null {
@@ -46,5 +48,13 @@ export function daysText(starts: readonly number[]): string {
   return said.length > 3 ? `${said.slice(0, 2).join(', ')}, …` : said.join(', ');
 }
 /** That the files of these days do not tell the eight groups apart (by all-time profit, or by account size), or '' for none. */
-export const unreadWords = (starts: readonly number[], split: FlowSplit = 'pnl'): string => !starts.length ? ''
+export const unreadWords = (starts: readonly number[], split: FlowSplit | null = 'pnl'): string => !starts.length ? ''
   : split === 'size' ? t('No account sizes on record for {days}.', { days: daysText(starts) }) : t('No profit groups on record for {days}.', { days: daysText(starts) });
+/** The same of a day or a block, where it stands. */
+export const unreadShort = (group: LitGroup): string => splitOf(group) === 'size' ? t('no account sizes on record') : t('no profit groups on record');
+/** That some of a block's positions are in none of the eight, as their trader's group is not on record; '' where they are too few to say. */
+export const untoldWords = (untold: BlockBar['untold']): string => {
+  if (!untold) return '';
+  const said = { share: `${Math.max(1, Math.round(untold.share * 100))}%` };
+  return untold.split === 'size' ? t('Not in any group: {share} of the block\'s positions, their account size is not on record.', said) : t('Not in any group: {share} of the block\'s positions, their trader\'s profit is not on record.', said);
+};

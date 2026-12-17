@@ -32,11 +32,11 @@ const live = (positions: unknown[], cut = 0): unknown => ({ v: 1, coin: 'BTC', a
 const position = (id: number, m: number, account: unknown, cut = 0, numbered = 0): unknown[] => [id, DAY + m * MIN, 100, 1, 2, 1, 10, 10, 100, [], 0, null, null, numbered, account].slice(0, POSITION.length - cut);
 const pickOf = (index: number): LiveFlowPick => ({ kind: 'band', split: 'size', key: flowBandOrder('size').find(b => b.index === index)!.key, index });
 
-test('the eight by account size are named as the lanes are, and are no choice of the pane\'s own', () => {
+test('the eight by account size are named as the lanes are, and can be chosen in the pane as well', () => {
   for (const { key, index } of flowBandOrder('size')) assert.equal(groupLabel(SIZE_GROUPS[index]!), traderName(key), 'the files\' order is the lanes\' order');
-  SIZE_GROUPS.forEach((group, i) => { assert.equal(sizeOf(group), i); assert.equal(bandOf(group), -1); assert.equal(halfOf(group), 'all', 'it has traders of both halves'); assert.ok(!isGroup(group)); });
+  SIZE_GROUPS.forEach((group, i) => { assert.equal(sizeOf(group), i); assert.equal(bandOf(group), -1); assert.equal(halfOf(group), 'all', 'it has traders of both halves'); assert.ok(isGroup(group)); });
   for (const group of ['all', 'profitable', 'pnl:3'] as LitGroup[]) assert.equal(sizeOf(group), -1);
-  assert.equal(readPositionsSettings(JSON.stringify({ v: 1, group: 'size:3' })).group, 'profitable');
+  assert.equal(readPositionsSettings(JSON.stringify({ v: 1, group: 'size:3' })).group, 'size:3');
 });
 
 test('a dot\'s account size: one of the eight, none of them, or not known; a file that tells it of no dot does not tell it', () => {
