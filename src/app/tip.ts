@@ -141,7 +141,9 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
     if (event.pointerType === 'touch') return;
     // Every element the pointer enters is told to the guard, those without a tip too (moving on to the map ends it).
     const node = target(event), allowed = guard.over(node);
-    if (node === current) return;
+    // Onto an element without a tip while one is still on its way (`current` is null until a tip shows): its timer goes too, or a button the
+    // pointer only crossed on its way to the map opened its tip there, with nothing left to close it.
+    if (node !== null && node === current) return;
     hide();
     if (!node || !allowed) return;
     // Once a tooltip has been seen, the next one follows at once, as when a toolbar is being scanned.
