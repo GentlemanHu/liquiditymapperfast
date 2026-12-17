@@ -1,3 +1,4 @@
+import { bandWidth, type RowSums } from '../cvd/row-sums.ts';
 import type { Print } from '../prints.ts';
 import type { LinkedMark } from './flow-link.ts';
 
@@ -23,7 +24,7 @@ const DOT_R = 1.7, DOT_RING = 0.9;
 const DOT_LOT = 96;
 
 /** A row's order on the map; `dot`: drawn as one of the many; `bare`: a circle without its exchange's mark. */
-export type RowMark = LinkedMark & { dot?: boolean; bare?: boolean };
+export type RowMark = LinkedMark & { dot?: boolean; bare?: boolean; /** One slot of a row's band, `2 * r` wide, through these points. */ band?: readonly [x0: number, y0: number, x1: number, y1: number] };
 /** `of`: how many of the row's fall in the stretch, in view or not. */
 export interface RowFound { marks: readonly RowMark[]; of: number }
 
@@ -44,6 +45,19 @@ export interface RowPlot {
 export function plotKey(v: { t0: number; t1: number; p0: number; p1: number }, w: number, h: number, dpr: number, from: number): string {
   const ms = (v.t1 - v.t0) / (w * dpr), usd = (v.p1 - v.p0) / (h * dpr);
   return `${Math.round(v.t0 / ms)}|${ms.toPrecision(7)}|${Math.round(v.p0 / usd)}|${usd.toPrecision(7)}|${w}|${h}|${dpr}|${Math.max(-1, Math.round((from - v.t0) / ms))}`;
+}
+
+/** The row's sums on the map: a band along the price (cvd/row-sums.ts). */
+export function placeSums({ steps, most }: Pick<RowSums, 'steps' | 'most'>, plot: Pick<RowPlot, 'w' | 'h' | 'x' | 'y' | 'until'>): RowFound {
+  const marks: RowMark[] = [];
+  let of = 0;
+  for (const step of steps) {
+    const x0 = plot.x(step.from), x1 = plot.x(step.to), y = plot.y(step.price), y0 = plot.y(step.p0), y1 = plot.y(step.p1);
+    if (step.t >= plot.until || x1 < 0 || x0 > plot.w) continue;
+    of++;
+    if (Math.max(y, y0, y1) >= 0 && Math.min(y, y0, y1) <= plot.h) marks.push({ x: plot.x(step.t), y, r: bandWidth(step.usd, most) / 2, print: step, band: [x0, y0, x1, y1] });
+  }
+  return { marks, of };
 }
 
 /** The row's orders (the largest first) on the map. */
@@ -70,10 +84,10 @@ export function placeRow(orders: readonly Print[], plot: RowPlot): RowFound {
 /** The last two rows placed (the one pointed at, and the one before it while the map's other marks come forward), worked out again only when their orders or the map changed. */
 export class RowPlaces {
   #kept: { orders: readonly Print[]; key: string; found: RowFound }[] = [];
-  place(orders: readonly Print[], plot: RowPlot): RowFound {
+  place(orders: readonly Print[], plot: RowPlot, make: () => RowFound = () => placeRow(orders, plot)): RowFound {
     const held = this.#kept.find(k => k.orders === orders && k.key === plot.key);
     if (held) return held.found;
-    const found = placeRow(orders, plot);
+    const found = make();
     this.#kept = [{ orders, key: plot.key, found }, ...this.#kept.filter(k => k.orders !== orders)].slice(0, 2);
     return found;
   }
@@ -95,11 +109,26 @@ export class RowPicture {
       if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
       const on = canvas.getContext('2d')!;
       on.setTransform(1, 0, 0, 1, 0, 0); on.clearRect(0, 0, cw, ch); on.setTransform(dpr, 0, 0, dpr, 0, 0);
+      paintBand(on, marks.filter(m => m.band), p);
       paintDots(on, marks.filter(m => m.dot), p);
-      circles(on, marks.filter(m => !m.dot));
+      circles(on, marks.filter(m => !m.dot && !m.band));
     }
     ctx.save(); ctx.globalAlpha = k; ctx.drawImage(canvas, 0, 0, w, h); ctx.restore();
   }
+}
+
+/** The band: one outline under all of it, then each slot in its side's colour, the narrow over the wide where they meet. */
+function paintBand(ctx: CanvasRenderingContext2D, steps: readonly RowMark[], p: { text: string; bid: string; ask: string }): void {
+  if (!steps.length) return;
+  const line = ({ x, y, r, band }: RowMark, ring: number, color: string): void => {
+    const [x0, y0, x1, y1] = band!;
+    ctx.strokeStyle = color; ctx.lineWidth = 2 * (r + ring); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.lineTo(x1, y1); ctx.stroke();
+  };
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const wide = [...steps].sort((a, b) => b.r - a.r);
+  for (const m of wide) line(m, DOT_RING, p.text);
+  for (const m of wide) line(m, 0, m.print!.side === 'buy' ? p.bid : p.ask);
+  ctx.restore();
 }
 
 /** The dots: one outline under them all, then each in its side's colour, the smallest over the larger. */

@@ -960,7 +960,7 @@ function paintNode(painter: Painter, node: Element, alpha: number, clip: Box | n
 }
 
 /** Elements of the page that are never in its picture: the screenshot tool itself, its notices and tooltips. */
-const LEFT_OUT = '.shot, .shot-stage, .shot-toast, .tip';
+const LEFT_OUT = '.shot, .shot-stage, .shot-toast, .tip, .map-said';
 
 function walk(painter: Painter, root: HTMLElement): void {
   const raised: Raised[] = [];

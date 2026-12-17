@@ -91,8 +91,13 @@ export interface FlowLit {
   hidden: 'off' | 'settings' | null;
   state: 'reading' | 'failed' | 'part' | 'ready';
   /** Of a row of the flow column: the size from which every one of its own is known (`more`: smaller ones are missing), and whether a shorter stretch would bring some of those. */
-  row?: { floor: number; shorter: boolean };
+  row?: { floor: number; shorter: boolean; sums?: RowSummed };
 }
+/**
+ * A row of the flow column drawn as its sums (cvd/row-sums.ts): how long each slot is, and why not as single orders (`small`: none of its size is recorded;
+ * `many`: too many here; `none`: none here was large enough to be recorded).
+ */
+export interface RowSummed { slotMs: number; why: 'small' | 'many' | 'none' }
 
 /** What the pane's header says of the bar read: how much of it the chart shows, or why none of it ('': nothing to say). `keeps`: a click holds it (not a finger's tap). */
 export function flowNote(pick: FlowPick, lit: FlowLit, keeps = true): string {

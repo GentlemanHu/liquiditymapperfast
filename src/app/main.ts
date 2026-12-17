@@ -333,7 +333,7 @@ async function main(): Promise<void> {
   // trades, as Market orders, the groups' on Hyperliquid, lights their positions' circles. A bar clicked in one lets go of the other's.
   // So does a row of the flow column while the pointer is on it (cvd/row-pick.ts): the newest pointed at, over a bar held by a click, which comes back after.
   let column: CvdPane | null = null;
-  heat.flowPick = () => column?.pick ?? sizes.pick;
+  heat.flowPick = () => column?.pick ?? sizes.pick; heat.rowSums = (pick, msPerPx) => column?.rowSums(pick, msPerPx) ?? null;
   heat.paneBar = () => { if (column?.pick) return column.bar ?? positions?.bar ?? null; const bar = sizes.pick, other = positions?.bar ?? null; return bar && (bar.kind !== 'empty' || !other) ? bar : other; };
   heat.onFlowLit = (pick, lit) => { const row = pick?.row ? pick : null; sizes.said(row ? null : pick, lit); if (row) column?.said(row, lit); };
   heat.onRowLit = on => { if (column) column.rowLit = on; positions?.hush(on); };
@@ -366,7 +366,8 @@ async function main(): Promise<void> {
   heat.scriptLayer = (ctx, pw, ph) => script.paintOnMap(ctx, pw, ph); heat.candleColor = t => script.candleColorAt(t); script.onMapChanged = () => heat.invalidate();
   heat.scriptHover = (t, y, touch) => script.mapHoverLines(t, y, touch); heat.scriptMarkAt = (x, y, touch) => script.mapMarkAt(x, y, touch);
   // The map's legend lists the scripts drawn on it, each with its buttons (open, switch off) in a layer over the map.
-  heat.scriptLegend = (t, valued) => script.mapLegend(t, valued); heat.onScriptLegend = places => script.placeLegendTools(places); heat.root.append(script.legendTools);
+  heat.scriptLegend = (t, valued) => script.mapLegend(t, valued); heat.onScriptLegend = (places, sheet) => script.placeLegendTools(places, sheet); heat.root.append(script.legendTools);
+  heat.onTable = { spot: (id, spot) => script.setTableSpot(id, spot), fold: id => script.foldTable(id), open: (id, anchor) => script.openTable(id, anchor) };
   // The Scripts lamp and key in the top bar: the key opens the panel (from the pane's own button too), the lamp says what the scripts do.
   toolbar.onOpenScripts = anchor => script.openPanel(anchor); script.onStatus = (note, name) => toolbar.setScriptsStatus(note, name);
   script.panelAnchor = () => toolbar.scriptsAnchor;
@@ -762,6 +763,7 @@ async function main(): Promise<void> {
   heat.onDrawFrame = f => drawBar.place(f);
   toolbar.setDrawButton(drawBar.button);
   toolbar.onPreviewChartType = id => { heat.previewChartType = id; heat.invalidate(); };
+  heat.onDrawn = drawn => toolbar.setDrawn(drawn);
   toolbar.onPreviewHeatScale = scale => heat.previewScale(scale);
   toolbar.onWarmHeatScales = hold => heat.warmScales(hold);
   toolbar.onHeatPanelClose = () => heat.heatPanelClosed();
