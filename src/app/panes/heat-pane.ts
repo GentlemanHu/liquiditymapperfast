@@ -84,7 +84,7 @@ import { MAX_COUNT, chartKinds, linesCount, linesSource, profileAnchorOf, resolv
 import { ANCHOR_BAR_MS, PROFILE_ANCHOR_REACH_MS, PROFILE_FINE_REACH_MS, anchorAt, anchorSnapshot, anchorTag, answerFits, snapshotDue, type AnchorSnapshot, type ProfileAnchorStart } from '../traded/anchor.ts';
 import { liveUpdate, scriptStart, type ScriptBarsState } from '../script/bars.ts';
 import { TablePicture, wholeHeight } from '../script/table.ts';
-import { TABLES_SHARE_H, gripOf, movedBox, pulledScale, restBox, settle, shareOut, spotAt, spotNow, tableAt, tableRoom, SIZE_SCALE, type Box as TableBox, type TableAt } from '../script/table-place.ts';
+import { TABLES_SHARE_H, gripOf, movedBox, pinnedAt, pulledScale, restBox, settle, shareOut, spotAt, spotNow, tableAt, tableRoom, SIZE_SCALE, type Box as TableBox, type TableAt } from '../script/table-place.ts';
 import { TABLE_PLACES, type ScriptTable, type TablePlace } from '../script/protocol.ts';
 import type { TableSpot } from '../script/types.ts';
 import { dayStartOf, enabledStats, readsRows, coinRunOf } from './bar-stats.ts';
@@ -2947,21 +2947,23 @@ export class HeatPane {
     const resting: TableBox[] = [];
     const asks = lines.map(line => ({ line, at: this.#tableAtNow(line) })), pad = 2 * TABLE_PAD_Y;
     let lost = 0;
-    const place = ({ line, at }: (typeof asks)[number], height: number, boxOf: (w: number, h: number) => { box: TableBox; place: TablePlace }): void => {
+    const place = ({ line, at }: (typeof asks)[number], height: number, boxOf: (w: number, h: number) => { box: TableBox; place: TablePlace } | null): void => {
       const picture = this.#tablePicture(line.id), room = tableRoom(plot, at.scale);
       picture.set({ id: line.id, name: line.name, color: line.color, table: line.table! }, { width: Math.max(0, room.width - 2 * TABLE_PAD_X), height: Math.max(0, Math.min(room.height, Math.ceil(height)) - pad) }, at.scale, true, false, p, this.#dpr);
       if (!picture.height) { lost++; return; }
       const stands = boxOf(picture.width + 2 * TABLE_PAD_X, picture.height + pad);
+      if (!stands) { lost++; return; }
       this.#tablesDrawn.push(this.#tableDrawn(line, { ...at, place: stands.place }, picture, stands.box, false));
     };
     for (const where of TABLE_PLACES) {
       const here = asks.filter(a => a.at.place === where && a.at.dx === undefined); if (!here.length) continue;
       const shares = here.length > 1 ? shareOut(here.map(a => wholeHeight(a.line.table!, true, false) * a.at.scale + pad), ph * TABLES_SHARE_H) : [ph];
-      here.forEach((a, k) => place(a, shares[k]!, (w, h) => { const at = settle(where, w, h, plot, taken, resting); resting.push(at.box); return at; }));
+      here.forEach((a, k) => place(a, shares[k]!, (w, h) => { const at = settle(where, w, h, plot, taken, resting); if (at) resting.push(at.box); return at; }));
     }
     const hand = this.#tableHand;
-    for (const a of asks) if (a.at.dx !== undefined) place(a, ph, (w, h) => ({ place: a.at.place, box: hand?.id === a.line.id && hand.kind === 'move' ? { x: Math.max(2, Math.min(pw - w - 2, hand.x)), y: Math.max(2, Math.min(ph - h - 2, hand.y)), w, h } : movedBox({ place: a.at.place, dx: a.at.dx!, dy: a.at.dy! }, w, h, plot) }));
-    // Those with no room for even a row are counted in the legend, as its own are, never just gone.
+    for (const a of asks) if (a.at.dx !== undefined) place(a, ph, (w, h) => ({ place: a.at.place, box: hand?.id === a.line.id ? { x: Math.max(2, Math.min(pw - w - 2, hand.x)), y: Math.max(2, Math.min(ph - h - 2, hand.y)), w, h } : movedBox({ place: a.at.place, dx: a.at.dx!, dy: a.at.dy! }, w, h, plot) }));
+    // Those with no room are counted in the legend, as its own are, never just gone. (Its line for them takes a little of the room: with it they
+    // fit no better, and without it no worse, so the count does not go back and forth.)
     if (lost !== this.#tablesLost) { this.#tablesLost = lost; this.invalidateHover(); }
     // The one under the pointer comes to the front, so one another table covers can be read and taken.
     const lit = hand?.id ?? this.#tableHover, round = Math.min(6, this.#radius * 2), front = this.#tablesDrawn.findIndex(d => d.id === lit);
@@ -2974,7 +2976,7 @@ export class HeatPane {
       }
       if (d.id !== lit || !d.movable) continue;
       // Under the pointer it shows it is a thing of its own: its edge, and the corner that sizes it.
-      const { x, y, w, h } = d.box, grip = gripOf(d.at.place), gx = grip.right ? x + w - 2.5 : x + 2.5, gy = grip.bottom ? y + h - 2.5 : y + 2.5, sx = grip.right ? -1 : 1, sy = grip.bottom ? -1 : 1;
+      const { x, y, w, h } = d.box, grip = gripOf(pinnedAt(d.at)), gx = grip.right ? x + w - 2.5 : x + 2.5, gy = grip.bottom ? y + h - 2.5 : y + 2.5, sx = grip.right ? -1 : 1, sy = grip.bottom ? -1 : 1;
       ctx.lineWidth = 1; ctx.setLineDash([]); ctx.strokeStyle = p.muted; ctx.beginPath(); ctx.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, round); ctx.stroke();
       ctx.strokeStyle = p.text; ctx.beginPath(); for (const k of [3, 6]) { ctx.moveTo(gx + sx * k, gy); ctx.lineTo(gx, gy + sy * k); } ctx.stroke();
     }
@@ -2986,7 +2988,7 @@ export class HeatPane {
     const reach = touch ? GRIP_TOUCH_PX : GRIP_PX;
     for (let k = this.#tablesDrawn.length - 1; k >= 0; k--) {
       const d = this.#tablesDrawn[k]!, b = d.box; if (!d.movable || x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) continue;
-      const g = gripOf(d.at.place);
+      const g = gripOf(pinnedAt(d.at));
       return { table: d, grip: (g.right ? b.x + b.w - x : x - b.x) <= reach && (g.bottom ? b.y + b.h - y : y - b.y) <= reach };
     }
     return null;
@@ -3004,7 +3006,7 @@ export class HeatPane {
     const dx = at.x - hand.from.x, dy = at.y - hand.from.y;
     if (!hand.moved && Math.hypot(dx, dy) < DRAG_MIN_PX) return;
     hand.moved = true;
-    if (hand.kind === 'size') hand.scale = pulledScale(hand.start.at.place, hand.start, dx, dy); else { hand.x = hand.start.box.x + dx; hand.y = hand.start.box.y + dy; }
+    if (hand.kind === 'size') hand.scale = pulledScale(pinnedAt(hand.start.at), { box: hand.start.box, scale: hand.start.scale }, dx, dy); else { hand.x = hand.start.box.x + dx; hand.y = hand.start.box.y + dy; }
     this.invalidateHover();
   }
   /** The hand lets the table go: where it is now, or how large, is kept with the script; `keep` false puts it back as it was taken. */
@@ -3018,6 +3020,8 @@ export class HeatPane {
       // Near the script's own size is the script's own size.
       const own = SIZE_SCALE[asked.size ?? 'normal'];
       if (Math.abs(hand.scale - own) < 0.03) delete next.scale; else next.scale = { by: Math.round(hand.scale * 1000) / 1000, was: asked.size ?? '' };
+      // A moved one grew from its top left: where that leaves it is where it stands now.
+      if (now.at.dx !== undefined) next.at = { ...spotAt(now.box, { w: this.plotW, h: this.plotH }, []), was: asked.place ?? '' };
     } else {
       const plot = { w: this.plotW, h: this.plotH }, others = this.#tablesDrawn.filter(d => d.id !== hand.id && !d.held && d.at.dx === undefined).map(d => d.box);
       const rests = TABLE_PLACES.map((place: TablePlace) => ({ place, ...(place === 'top left' ? this.#legendTableAt : restBox(place, now.box.w, now.box.h, plot, [...this.#tablesClear, ...others])) }));
@@ -7245,7 +7249,7 @@ export class HeatPane {
       const table = !this.#drag && !this.#zoomDrag && !this.#columnSelect && !this.#selecting && !this.#bandSel.dragging && !this.draw?.dragging && this.#tablesFree() ? this.#tableUnder(x, y) : null;
       this.#hoverTable(table?.table.id ?? null);
       if (table) {
-        const g = gripOf(table.table.at.place); el.style.cursor = table.grip ? (g.right === g.bottom ? 'nwse-resize' : 'nesw-resize') : 'grab';
+        const g = gripOf(pinnedAt(table.table.at)); el.style.cursor = table.grip ? (g.right === g.bottom ? 'nwse-resize' : 'nesw-resize') : 'grab';
         this.draw?.leave(); this.#profileHover = null; this.#tradedHover = null; if (this.store.state.hover) this.store.set({ hover: null });
         return;
       }

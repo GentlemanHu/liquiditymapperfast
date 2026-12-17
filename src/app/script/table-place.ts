@@ -88,16 +88,17 @@ export function restBox(place: TablePlace, w: number, h: number, plot: Plot, tak
 }
 /**
  * Where a table asked to rest at `place` rests on a map with others: there, else at the nearest of the six places with room for it (a small
- * window with several tables), else where it was asked to, clear of what the page has there (`fixed`: its buttons lie over the map) if not of the
- * other `tables`.
+ * window with several tables). With room at none it stands where it was asked to only if it covers no other of the `tables`, clear of what the
+ * page has there (`fixed`: its buttons lie over the map) if it can; else null: it is counted as left out rather than put over or under another.
  */
-export function settle(place: TablePlace, w: number, h: number, plot: Plot, fixed: readonly Box[], tables: readonly Box[]): { place: TablePlace; box: Box } {
+export function settle(place: TablePlace, w: number, h: number, plot: Plot, fixed: readonly Box[], tables: readonly Box[]): { place: TablePlace; box: Box } | null {
   const column = (p: TablePlace): number => ({ left: 0, middle: 1, right: 2 })[sides(p).across], far = (p: TablePlace): number => Math.abs(column(p) - column(place)) + (sides(p).top === sides(place).top ? 0 : 1.5);
   const taken = [...fixed, ...tables];
   for (const p of [...TABLE_PLACES].sort((a, b) => far(a) - far(b))) { const box = restBox(p, w, h, plot, taken); if (taken.every(t => apart(box, t, 0))) return { place: p, box }; }
   const alone = restBox(place, w, h, plot, fixed);
   // Pushed past a legend that fills that side it would end on it: then simply at the edge it names.
-  return { place, box: fixed.every(t => apart(alone, t, 0)) ? alone : restBox(place, w, h, plot, []) };
+  const box = fixed.every(t => apart(alone, t, 0)) ? alone : restBox(place, w, h, plot, []);
+  return tables.every(t => apart(box, t, 0)) ? { place, box } : null;
 }
 /** Where a moved table of `w` by `h` stands now. */
 export function movedBox(at: Pick<TableAt, 'place'> & { dx: number; dy: number }, w: number, h: number, plot: Plot): Box {
@@ -113,7 +114,9 @@ export function spotAt(box: Box, plot: Plot, rests: readonly { place: TablePlace
   return { place, dx: round(across === 'left' ? box.x : across === 'right' ? plot.w - box.x - box.w : box.x - (plot.w - box.w) / 2, 2), dy: round(top ? box.y : plot.h - box.y - box.h, 2) };
 }
 
-/** Which corner of a table is pulled to size it: the one facing away from its place, so the corner in its place stays still. */
+/** The place whose corner stays still while a table is sized: its own at rest; a moved one's top left, so it is pulled by its right foot, as a window is. */
+export const pinnedAt = (at: Pick<TableAt, 'place' | 'dx'>): TablePlace => at.dx === undefined ? at.place : 'top left';
+/** Which corner of a table is pulled to size it: the one facing away from its place (`pinnedAt`), so the corner in its place stays still. */
 export function gripOf(place: TablePlace): { right: boolean; bottom: boolean } { const { top, across } = sides(place); return { right: across !== 'right', bottom: top }; }
 /** The size a pull of the grip makes: `from` the table's box and scale when it was taken, (`dx`, `dy`) how far the pointer went since. */
 export function pulledScale(place: TablePlace, from: { box: Box; scale: number }, dx: number, dy: number): number {

@@ -8,7 +8,7 @@ import { SCRIPT_API, exportFile, importText, readScript } from '../src/app/scrip
 import { examples } from '../src/app/script/examples.ts';
 import { sourcesWith } from '../src/app/script/lang/analysis.ts';
 import { inPane, layoutTable, wholeHeight, type TableAsk, type TableLayout } from '../src/app/script/table.ts';
-import { SCALE_MAX, SCALE_MIN, movedBox, pulledScale, readSpot, restBox, settle, shareOut, spotAt, spotNow, tableAt, tableRoom } from '../src/app/script/table-place.ts';
+import { SCALE_MAX, SCALE_MIN, gripOf, movedBox, pinnedAt, pulledScale, readSpot, restBox, settle, shareOut, spotAt, spotNow, tableAt, tableRoom } from '../src/app/script/table-place.ts';
 
 const MIN = 60_000;
 function candles(closes: readonly number[], forming = false): BarInputs {
@@ -166,9 +166,9 @@ test('the six places: at the edge they name, past what is there, down from the t
 test('a table with no room where it was asked to rest takes the nearest place that has room, and never goes under the page\'s own buttons', () => {
   const tools = { x: 600, y: 0, w: 290, h: 40 }, tall = { x: 700, y: 46, w: 192, h: 400 }, foot = { x: 700, y: 480, w: 192, h: 112 };
   assert.deepEqual(settle('top right', 100, 50, plot, [tools], []), { place: 'top right', box: { x: 792, y: 46, w: 100, h: 50 } });
-  const beside = settle('bottom right', 180, 100, plot, [tools], [tall, foot]); assert.deepEqual([beside.place, beside.box.x, beside.box.y], ['bottom middle', 360, 492]);
-  const full = settle('top right', 100, 50, plot, [tools], [{ x: 0, y: 41, w: 900, h: 559 }]); assert.deepEqual([full.place, full.box.y], ['top right', 46], 'no room anywhere: where it was asked to, under the buttons');
-  const legend = { x: 0, y: 0, w: 300, h: 560 }; assert.equal(settle('bottom left', 100, 50, plot, [legend], [{ x: 301, y: 0, w: 599, h: 600 }]).box.y, 542, 'a legend that fills its side does not send it to the top');
+  const beside = settle('bottom right', 180, 100, plot, [tools], [tall, foot])!; assert.deepEqual([beside.place, beside.box.x, beside.box.y], ['bottom middle', 360, 492]);
+  assert.equal(settle('top right', 100, 50, plot, [tools], [{ x: 0, y: 41, w: 900, h: 559 }]), null, 'no room but over another table: left out, and counted');
+  const legend = { x: 0, y: 0, w: 900, h: 560 }; assert.equal(settle('bottom left', 100, 50, plot, [legend], [])!.box.y, 542, 'a legend that fills the plot does not send a lone table to the top');
 });
 
 test('a moved table keeps its distance from the nearest place as the plot changes, and stays whole inside it', () => {
@@ -201,6 +201,7 @@ test('pulling the corner away from a table\'s place makes it larger, whichever c
   const from = { box: { x: 0, y: 0, w: 200, h: 100 }, scale: 1 };
   const twice = { 'top left': [200, 100], 'top right': [-200, 100], 'bottom left': [200, -100], 'bottom right': [-200, -100], 'top middle': [100, 100], 'bottom middle': [100, -100] } as const;
   for (const place of TABLE_PLACES) { assert.ok(Math.abs(pulledScale(place, from, twice[place][0], twice[place][1]) - 2) < 1e-9, place); assert.ok(pulledScale(place, from, -twice[place][0] / 4, -twice[place][1] / 4) < 1); }
+  assert.deepEqual(gripOf(pinnedAt({ place: 'bottom right' })), { right: false, bottom: false }); assert.deepEqual(gripOf(pinnedAt({ place: 'bottom right', dx: 0 })), { right: true, bottom: true }, 'a moved one by its right foot, as a window');
   assert.equal(pulledScale('top left', from, 5000, 5000), SCALE_MAX); assert.equal(pulledScale('top left', from, -5000, -5000), SCALE_MIN);
 });
 
