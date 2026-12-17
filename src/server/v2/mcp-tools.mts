@@ -199,7 +199,9 @@ async function getSnapshot(data: McpData, hours: (id: string, now: number) => Ca
     const f = flowTotals(counted, now - ms, now + MINUTE), spot = f.spot.buy - f.spot.sell, perp = f.perp.buy - f.perp.sell;
     return { spotDelta: usd(spot), perpDelta: usd(perp), delta: usd(spot + perp), bought: usd(f.spot.buy + f.perp.buy), sold: usd(f.spot.sell + f.perp.sell) };
   };
-  answer.takerFlowUsd = { markets: counted.lanes.map(l => l.id), last5m: flowOf(5 * MINUTE), last1h: flowOf(HOUR), last24h: flowOf(24 * HOUR) };
+  // The server's recording runs up to two minutes behind: until when its minutes reach, so a short window is read for what it holds.
+  const through = data.hosted ? Math.max(0, ...counted.frame.instruments.flatMap(s => { const i = s.buy.findLastIndex((b, k) => b > 0 || s.sell[k]! > 0); return i < 0 ? [] : [s.t0 + (i + 1) * MINUTE]; })) : 0;
+  answer.takerFlowUsd = { markets: counted.lanes.map(l => l.id), ...(through ? { recordedUntil: minuteTime(through) } : {}), last5m: flowOf(5 * MINUTE), last1h: flowOf(HOUR), last24h: flowOf(24 * HOUR) };
   // Open interest per market, with its own change: the newest reading and the last ones by an hour and by a day ago, each read from the
   // minutes before its moment (a day of every market's minutes at every call is some 8,600 rows of six markets, about 0.3 s on a store a
   // month deep with the PC busy, 2026-12-04).

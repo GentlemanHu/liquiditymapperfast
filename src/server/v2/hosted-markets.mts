@@ -29,7 +29,9 @@ const MINUTE = 60_000, HOUR = 3_600_000;
 const FRESH_MS = 15_000, MISSING_MS = 10 * MINUTE;
 /** Minutes of candles are kept this long: the window, and the day a daily bar may begin before it. */
 const KEPT_MS = (HOSTED_HOURS + 25) * HOUR;
-const READ_MS = 20_000, BOOK_WAIT_MS = 12_000, AT_ONCE = 6;
+const READ_MS = 20_000, AT_ONCE = 6;
+/** The book comes within a second, or with the next frames some 18 s later (measured 2026-12-17) where the first two were of two moments. */
+const BOOK_WAIT_MS = 25_000;
 
 /** What is kept of an hour: each minute's buys, sells and last price, the open interest, the larger orders, and when trades were received. */
 interface Hour { flow: Map<number, [number, number, number]>; oi: OiRow[]; prints: Print[]; coverage: CoverageRow[] }
