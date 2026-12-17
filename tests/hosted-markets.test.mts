@@ -73,6 +73,7 @@ test('a missing hour is said to be missing, never shown as quiet trading', async
 test('the snapshot: the book as Hyperliquid has it, orders from $10K, and no word of liquidations', async () => {
   const { body } = await ask('get_market_snapshot');
   assert.equal(body.price.last, 27010);
+  assert.equal(body.takerFlowUsd.recordedUntil, '2026-12-17T15:00Z', 'until when the server had the flow');
   assert.equal(body.liquidations, undefined);
   assert.equal(body.largestOrdersLastHour.length, 5);
   assert.deepEqual(body.book, { books: 1, withinPct: [{ pct: 0.5, bidsUsd: 100, asksUsd: 300 }, { pct: 1, bidsUsd: 100, asksUsd: 305 }, { pct: 2, bidsUsd: 107, asksUsd: 305 }] });
