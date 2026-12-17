@@ -131,7 +131,7 @@ import { paintDrawings, paintEditing } from '../draw/paint.ts';
 import type { Projection } from '../draw/geometry.ts';
 import { wallRows, type CandleUnder } from '../draw/magnet.ts';
 import { CHART_HIDDEN, type ChartChoice, type ChartType } from '../chart-type.ts';
-import { candleCoverage, candlePriceRange, isCovered, priceBounds, priceOverviewNeeded, pricePointAt, pricePoints, priceWindow, uncoveredRuns, type Covered, type PricePoint, type PriceWindow } from '../price-history.ts';
+import { barsFitView, candleCoverage, candlePriceRange, isCovered, priceBounds, priceOverviewNeeded, pricePointAt, pricePoints, priceWindow, uncoveredRuns, type Covered, type PricePoint, type PriceWindow } from '../price-history.ts';
 import { liveCanvas } from '../live-canvas.ts';
 import { deviceLength, pixelRatio, screenRatio, sharpens } from '../pixel-ratio.ts';
 import { TpoLayer, type TpoFrame } from '../tpo/layer.ts';
@@ -2954,11 +2954,13 @@ export class HeatPane {
 
   /**
    * The price history's answer where its bars are the candles before the chart's own while zoomed out: coarser than the chart's candles, of the
-   * market they are of, and needed for the view (`#overviewShown`). Null otherwise (another market's history is the dashed line).
+   * market they are of, and needed for the view (`#overviewShown`). Null otherwise (another market's history is the dashed line), and for one
+   * held from a wider view (`barsFitView`).
    */
   #coarseAnswer(state: AppState): PriceHistoryAnswer | null {
-    const a = this.hub.priceHistory.answer, tf = TIMEFRAMES[state.timeframe] ?? 3_600_000;
-    return this.#overviewShown && a !== null && a.candles.length > 0 && a.tfMs > tf && a.instrumentId === priceInstrument(state.seriesInstrument || state.marketId) ? a : null;
+    const a = this.hub.priceHistory.answer, tf = TIMEFRAMES[state.timeframe] ?? 3_600_000, v = this.view;
+    return this.#overviewShown && a !== null && a.candles.length > 0 && a.tfMs > tf && a.instrumentId === priceInstrument(state.seriesInstrument || state.marketId)
+      && barsFitView(a.tfMs, drawnTimeframe(tf, v.t1 - v.t0, this.plotW).ms, this.#overviewContext?.window?.tfMs ?? 0) ? a : null;
   }
 
   /**
