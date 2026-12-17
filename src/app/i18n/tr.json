@@ -4695,5 +4695,18 @@
  "Nothing here yet.": "Burada henüz bir şey yok.",
  "What the newer version brings": "Yeni sürümün getirdikleri",
  "What changed on this page, day by day": "Bu sayfada nelerin değiştiği, gün gün",
- "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "Bu sayfada nelerin değiştiği, gün gün. Nokta: henüz bakmadığınız bir şey var."
+ "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "Bu sayfada nelerin değiştiği, gün gün. Nokta: henüz bakmadığınız bir şey var.",
+ "The table has no rows now.": "Tabloda şu anda satır yok.",
+ "A small table: how far the price moved over the last hour, four hours, day and week, and whether Binance saw more bought or sold at market.": "Grafikte küçük bir tablo: fiyatın son bir saatte, dört saatte, günde ve haftada ne kadar hareket ettiği ve Binance'te piyasadan alımın mı satımın mı fazla olduğu.",
+ "Each row is a stretch of time that ends now. Price is the change over it in percent; Binance delta is what was bought there by market orders (the ones that trade at once) less what was sold, in dollars. It reads Binance alone because Binance's own history says who bought, so a day is whole however long the page has been open.": "Her satır, şu anda biten bir zaman dilimidir. Price o dilimdeki yüzde değişimdir; Binance delta, orada piyasa emirleriyle (hemen gerçekleşenlerle) alınan eksi satılan miktardır, dolar olarak. Yalnızca Binance okunur, çünkü kimin aldığını kendi geçmişi söyler: sayfa yeni açılmış olsa da bir gün eksiksizdir.",
+ "It is the example for tables: a script gives the rows with table.row(...), and the chart finds the place. The grid button beside its name folds the table away; on a phone it opens it.": "Tabloların örneğidir: betik satırları table.row(...) ile verir, yerini grafik bulur. Adının yanındaki ızgara düğmesi tabloyu katlar; telefonda ise açar.",
+ "A stretch shorter than a candle, or longer than the chart reaches, has no row. A dash means the trades of some candle in it are not known. In a replay the table stands at the replay's moment.": "Bir mumdan kısa ya da grafiğin ulaştığından uzun bir dilimin satırı yoktur. Çizgi, dilimdeki bir mumun işlemlerinin bilinmediği anlamına gelir. Tekrar oynatmada tablo, oynatılan ana aittir.",
+ "Recent moves": "Son hareketler",
+ "{what}= does nothing in a table: the chart places and sizes it. A cell takes its colour as {value: x, color: c}.": "{what}= bir tabloda hiçbir şey yapmaz: yerini ve boyutunu grafik belirler. Bir hücrenin rengi {value: x, color: c} ile verilir.",
+ "The table is cut: it holds at most {rows} rows, each with at most {values} values.": "Tablo kısaltıldı: en çok {rows} satır, her birinde en çok {values} değer alır.",
+ "+{n} more rows": {"one": "+{n} satır daha", "other": "+{n} satır daha"},
+ "+{n} more columns": {"one": "+{n} sütun daha", "other": "+{n} sütun daha"},
+ "Open this script's table": "Bu betiğin tablosunu aç",
+ "Show this script's table": "Bu betiğin tablosunu göster",
+ "Fold this script's table away": "Bu betiğin tablosunu katla"
 }

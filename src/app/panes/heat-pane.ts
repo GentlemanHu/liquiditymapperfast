@@ -83,6 +83,8 @@ import { linesToAsk } from '../sizes.ts';
 import { MAX_COUNT, chartKinds, linesCount, linesSource, profileAnchorOf, resolveZone, type LineKind, type TradedSettings } from '../traded/settings.ts';
 import { ANCHOR_BAR_MS, PROFILE_ANCHOR_REACH_MS, PROFILE_FINE_REACH_MS, anchorAt, anchorSnapshot, anchorTag, answerFits, snapshotDue, type AnchorSnapshot, type ProfileAnchorStart } from '../traded/anchor.ts';
 import { liveUpdate, scriptStart, type ScriptBarsState } from '../script/bars.ts';
+import { TablesPicture, tableRoom } from '../script/table.ts';
+import type { ScriptTable } from '../script/protocol.ts';
 import { dayStartOf, enabledStats, readsRows, coinRunOf } from './bar-stats.ts';
 import { preRollMs } from '../size-history/model.ts';
 import { WARM_IDLE, WARM_LOOK_MS, warmAfter, warmLiquidationSpan, warmNext, type WarmState } from '../size-history/warm.ts';
@@ -346,7 +348,7 @@ const LEGEND_MIN_BESIDE_PX = 160;
 const SCRIPT_LINES = 6, SCRIPT_TOOL_W = 20, SCRIPT_TOOL_W_TOUCH = 28;
 
 /** A line of the map's legend for a script drawn on the map (given by the Scripts pane): its name, colour, values or state, and how many buttons it has. */
-export interface ScriptLegendLine { id: string; name: string; color: string; text: string; tone: 'text' | 'muted' | 'error'; tools: number }
+export interface ScriptLegendLine { id: string; name: string; color: string; text: string; tone: 'text' | 'muted' | 'error'; tools: number; table?: ScriptTable }
 /** A map pane narrower than this gets the narrow price axis and profile column. */
 const COMPACT_PANE = 520;
 
@@ -711,7 +713,9 @@ export class HeatPane {
    */
   scriptLegend: (t: number | null, valued: number) => ScriptLegendLine[] = () => [];
   /** Where each script line's buttons go, in this pane's own pixels, once the legend is drawn (the Scripts pane places them). */
-  onScriptLegend: (places: readonly { id: string; x: number; y: number }[]) => void = () => {};
+  onScriptLegend: (places: readonly { id: string; x: number; y: number }[], sheet: boolean) => void = () => {};
+  /** The scripts' tables as drawn in the legend (script/table.ts). */
+  #tables = new TablesPicture();
   #glCanvas = document.createElement('canvas');
   #ctx: CanvasRenderingContext2D;
   /**
@@ -2800,7 +2804,9 @@ export class HeatPane {
     // candle or what it is doing. At most a few, the others counted. In a phone's arrangement the buttons are a finger's size (as their
     // style makes them) and the lines as tall; there, and on a narrow map, the names alone.
     const touch = isPhone(), namesOnly = phone || touch, lineH = touch ? 24 : 16;
-    const scripts = this.scriptLegend(hovered ? hovered[0] : null, namesOnly ? 0 : SCRIPT_LINES), listed = scripts.slice(0, SCRIPT_LINES), unlisted = scripts.length - listed.length;
+    // Where the legend cannot list them all, those with a table (one, two buttons of it on their line) come before the others.
+    const told = this.scriptLegend(hovered ? hovered[0] : null, namesOnly ? 0 : SCRIPT_LINES), scripts = told.length > SCRIPT_LINES ? [...told.filter(s => s.table), ...told.filter(s => !s.table)] : told;
+    const listed = scripts.slice(0, SCRIPT_LINES), unlisted = scripts.length - listed.length;
     const toolsW = listed.map(s => s.tools * (touch ? SCRIPT_TOOL_W_TOUCH : SCRIPT_TOOL_W));
     const scriptNames = listed.map((s, k) => fitText(wide, s.name, room - toolsW[k]! - 30));
     const scriptValues = listed.map((s, k) => namesOnly || !s.text ? '' : fitText(wide, s.text, Math.max(0, room - 30 - wide(scriptNames[k]!) - toolsW[k]! - 12)));
@@ -2813,19 +2819,29 @@ export class HeatPane {
     // Where the map's recorded depth begins, while the view starts before it (`depthStartShown`, `#depthRow`): the plate's last row, so nothing
     // above it moves when it comes or goes, with a sample of the dashed line that marks the moment on the map where the scripts have their
     // swatches. Left out of `#legendNeed`, so the corner tools never change their look as a drag brings the line in or out.
-    const scriptsH = scriptRows ? scriptRows * lineH + 2 : 0, depthTop = 6 + textH + positionsH + scriptsH, since = this.hub.depthSince();
+    const namesH = scriptRows ? scriptRows * lineH + 2 : 0;
+    // The scripts' tables, at the legend's foot: of the newest candle, whatever the pointer is on, so they are laid out once an answer. None
+    // where the names alone are listed: their buttons open them in a panel there.
+    const tables = this.#tables, asks = namesOnly ? [] : listed.flatMap(s => s.table ? [{ id: s.id, name: s.name, color: s.color, table: s.table }] : []);
+    tables.set(asks, tableRoom(this.plotW, this.plotH, room), listed.length > 1, p, this.#dpr);
+    const depthTop = 6 + textH + positionsH + namesH, since = this.hub.depthSince();
     const depth = depthStartShown(since, this.view.t0, this.view.t1) ? this.#depthRow(wide, since, room, dy) : null;
     const depthLines = depth?.lines ?? [], depthW = depth?.width ?? 0;
     ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
     const shownTitle = fitText(wide, phone ? `${name}  ${state.timeframe}` : title, room - tailW), titleW = wide(shownTitle);
     // The room the legend wants beside the corner tools, in steps (a candle's figures a pixel wider must not judge the tools again).
     this.#legendNeed = Math.min(LEGEND_NEED_PX, Math.ceil(Math.max(detailNatural, wide(phone ? `${name}  ${state.timeframe}` : title) + tailW) / 16) * 16);
-    const plateW = Math.max(titleW + tailW, detailW, noteW, scriptsW, depthW, positions ? positions.width : 0) + 14, plateH = textH + positionsH + scriptsH + 14 * depthLines.length;
-    this.#legendBox = { right: 6 + plateW, bottom: 6 + dy + plateH };
+    const plateW = Math.max(titleW + tailW, detailW, noteW, scriptsW, depthW, positions ? positions.width : 0) + 14, plateH = textH + positionsH + namesH + 14 * depthLines.length;
+    // The tables stand on a plate of their own width joined under it, so they hide no more of the map than they need.
+    const tableW = tables.height ? tables.width + 14 : 0, tableH = tables.height ? tables.height + 3 : 0, tablesY = 6 + plateH;
+    this.#legendBox = { right: 6 + Math.max(plateW, tableW), bottom: tablesY + dy + tableH };
     // Shifted by a translation alone, undone after: a save and restore here would also take back the font, alignment and colours this leaves set,
     // which what is drawn after the legend inherits (Sol: the crosshair's labels took the title's 600 12px).
     if (dy) ctx.translate(0, dy);
-    ctx.globalAlpha = 0.82; ctx.fillStyle = p.panel; ctx.beginPath(); ctx.roundRect(6, 6, plateW, plateH, Math.min(6, this.#radius * 2)); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.globalAlpha = 0.82; ctx.fillStyle = p.panel; const round = Math.min(6, this.#radius * 2); ctx.beginPath(); ctx.roundRect(6, 6, plateW, plateH, tableH ? [round, round, tableW < plateW ? round : 0, 0] : round); ctx.fill();
+    // Denser than the plate above: a table is columns of small figures, read without its words being known by heart.
+    if (tableH) { ctx.globalAlpha = 0.92; ctx.beginPath(); ctx.roundRect(6, tablesY, tableW, tableH, [0, tableW > plateW ? round : 0, round, round]); ctx.fill(); }
+    ctx.globalAlpha = 1;
     ctx.textAlign = 'left'; ctx.fillStyle = p.text; ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
     ctx.fillText(shownTitle, 12, 16);
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
@@ -2846,6 +2862,7 @@ export class HeatPane {
       y += lineH;
     });
     if (moreScripts) { ctx.fillStyle = p.muted; ctx.fillText(moreScripts, 12, y); }
+    tables.paint(ctx, 12, tablesY);
     if (depthLines.length) {
       // The sample in the swatches' column, three dashes of the line's pattern; the pen given back as it was found.
       const mid = depthTop + 4, pen = ctx.strokeStyle;
@@ -2855,7 +2872,7 @@ export class HeatPane {
     if (dy) ctx.translate(0, -dy);
     // The buttons are page elements over this canvas, placed in the pane's own pixels (the plot starts after the columns left of it).
     const canvas = ctx.canvas as HTMLCanvasElement;
-    this.onScriptLegend(places.map(q => ({ id: q.id, x: canvas.offsetLeft + this.#left + q.x, y: canvas.offsetTop + dy + q.y })));
+    this.onScriptLegend(places.map(q => ({ id: q.id, x: canvas.offsetLeft + this.#left + q.x, y: canvas.offsetTop + dy + q.y })), namesOnly);
   }
 
   /**

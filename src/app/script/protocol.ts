@@ -83,13 +83,25 @@ export const MAX_ALERTS = 16, ALERT_TEXT = 160;
  */
 export interface AlertOut { site: number; t: number; text: string; sound: AlertSound; when: 'bar' | 'close'; forming: boolean }
 
+/** The most rows a script's table holds, the most values beside a row's name, and the longest text of one cell. */
+export const MAX_TABLE_ROWS = 32, MAX_TABLE_VALUES = 6, TABLE_TEXT = 48;
+
+/** A cell of a script's table: what it says, and the colour the script gave it (none: the page's). */
+export interface ScriptCell { text: string; color?: string }
+/**
+ * A script's table (`table.row(...)`), as the newest candle wrote it: its rows, each a name and its values (a name alone heads the rows under
+ * it), and the columns' titles where the script named them (over the values, none over the names). Where it stands and how much of it
+ * shows is the page's and the person's, never the script's (`script/table.ts`).
+ */
+export interface ScriptTable { columns: string[]; rows: ScriptCell[][] }
+
 /** An option a script declares (`option(...)`), for the panel to show. */
 export interface OptionDecl { name: string; type: 'number' | 'color' | 'text' | 'boolean' | 'list' | 'range'; value: OptionValue; label?: string; min?: number; max?: number; step?: number; choices?: OptionValue[] }
 
 export interface Warning { code: string; detail?: string }
 
 export type ScriptResult =
-  | { id: string; ok: true; plots: PlotOut[]; warnings: Warning[]; steps: number; ms: number; candleColors?: string[]; alerts?: AlertOut[] }
+  | { id: string; ok: true; plots: PlotOut[]; warnings: Warning[]; steps: number; ms: number; candleColors?: string[]; alerts?: AlertOut[]; table?: ScriptTable }
   | { id: string; ok: false; error: ScriptError };
 
 /** A plot's newest values: its fields at the last of its first `upTo` candles where any of them is a number ([NaN] for a plot that drew none). */

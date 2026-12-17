@@ -1,6 +1,6 @@
 {
  "name": "LiquidityMapperFast scripts",
- "version": 3,
+ "version": 4,
  "language": "JavaScript-shaped indicator scripts, run once per candle",
  "reference": "https://liquiditymapper.com/script-reference.md",
  "rules": [
@@ -10,6 +10,7 @@
   "Plot calls, option(...), source(...) and alert(...) take named arguments: line(x, title=\"CVD\", color=red, lineWidth=2); a bare word as a named value is a text (title=CVD). Every other function takes its arguments by position only, and ignores a named one: write sma(x, 20), not sma(x, length=20).",
   "A plot's named arguments are its style, read once, at its first call: what changes from candle to candle goes in its values, by position or in a point object (a mark's text, tip and colour: mark(v, text, tip, colour) or mark({value: v, text: t, color: c}); a line's colour: line({value: x, color: c})). A level is the one plot that can be drawn from an earlier candle: level(price, from, to, text) starts it at the candle from names.",
   "Plots are line, area, histogram, baseline, candlestick, plotbar, cloudarea, brokenarea, mark, level (each also as plotline, plothistogram, ...). Each takes title=, priceScaleId=, scaleMargins={top: 0.1, bottom: 0.1} and visible=, and the style its kind reads (see Plots: a candlestick has upColor and downColor, not color); a kind ignores the style it does not read. lineWidth is 1 to 6; lineStyle is 0 solid, 1 dotted, 2 dashed, 3 long dashes, 4 sparse dots. A point can be an object: line({time: time, value: x, color: c}) colours that candle's point.",
+  "A table of figures that stays on the chart: table.row(\"Won\", won), one call a row, and table.columns(\"Long\", \"Short\") for titles. The newest candle writes it whole. A cell's colour goes in the cell: {value: x, color: theme.up}. The script gives what the table says, the chart where it stands; a script that draws nothing else needs no plot.",
   "A script draws in a row of its own under the map, or on the map, where plots on the default price scale (priceScaleId right) stand at their prices and the others on scales of their own; the Draw setting in its panel chooses. $price.color colours the map's candles.",
   "A candle whose flow is known neither from the recording nor from Binance's own candles, or whose liquidations were not recorded (no candle reports them), reads NaN: the functions skip it (they do not take it as 0) and a plot draws nothing there. Use nz(x) where 0 is meant.",
   "Each call of a function with a history (sma, ema, cum, ...) keeps its own: call them at fixed places, not in a loop over windows (a loop would share one).",
@@ -101,6 +102,14 @@
   {
    "name": "alert(text, sound=, when=)",
    "is": "An alert: the page lists text and makes a sound, through its Sounds switch (off: nothing happens) and the cap on how many alerts come at once. Only the candle under way and the last closed one alert; each call alerts once a candle, never for what was already there when the script started, and one call at most every 20 s. sound is chime (the default), rise, fall, tick or none (listed, silent). when=bar (the default) alerts as soon as the call runs in the candle; when=close once the candle has closed with the call made. A replay never alerts."
+  },
+  {
+   "name": "table.row(name, value, ...)",
+   "is": "Writes one row of the script's table, which stands on the map, top left, under the script's name: a name and up to 6 values, each in its column. A value is a text, a number or {value: x, color: c}. A number is written grouped (1,250), with at most two decimals, short from a million (1.25M); give a text for a unit, a sign or fixed decimals: x.toFixed(1) + \"%\". NaN, null and undefined show a dash. A name alone is a heading for the rows under it. Only the newest candle writes: its calls make the whole table, one row a call in the order they run, so a row it does not reach is not there, and calls on older candles do nothing (keep counts in names without var, and work out what only the table needs inside if (renderer.last)). At most 32 rows, 48 characters a cell."
+  },
+  {
+   "name": "table.columns(title, ...)",
+   "is": "Titles for the values of the table's rows, not for the names: table.columns(\"Long\", \"Short\") over table.row(\"Won\", 4, 2). Leave it out where each row has one value. The chart places, sizes and folds the table: there is no argument for where it stands."
   },
   {
    "name": "nz(x, y)",
@@ -507,6 +516,7 @@
   "single markets by name (EXCHANGE:pair): read markets with source(x, exchange=..., type=..., quote=...)",
   "trade counts: cbuy and csell read NaN",
   "the series, utils and vars objects of chart libraries, and price-scale or series calls",
+  "a place, a size or a corner for a table (corner=, position=), and table.cell: write whole rows with table.row(name, value, ...)",
   "Pine Script: no //@version, no ta.*, no plot(), no close / high / low as bare names (use $price.close), no := (use =)"
  ],
  "limits": {
@@ -755,7 +765,16 @@
   {
    "code": "long-window",
    "message": "Line X: this needs X, but scripts read only X. Raise Candles per script (up to 100,000 candles) or use a longer timeframe."
+  },
+  {
+   "code": "table-argument",
+   "message": "X= does nothing in a table: the chart places and sizes it. A cell takes its colour as {value: x, color: c}."
+  },
+  {
+   "code": "table-cut",
+   "message": "The table is cut: it holds at most 32 rows, each with at most 6 values."
   }
  ],
- "example": "// The cumulative delta of the spot markets, with its 20-candle average.\nlen = option(type=number, default=20, min=2, label=\"Average (candles)\")\nvar delta = source(vbuy, type=spot) - source(vsell, type=spot)\ntotal = total + nz(delta)\nline(total, title=\"Spot CVD\", color=\"rgb(46,155,255)\")\nline(sma(total, len), title=\"Average\", color=\"rgba(128,128,128,0.8)\")"
+ "example": "// The cumulative delta of the spot markets, with its 20-candle average.\nlen = option(type=number, default=20, min=2, label=\"Average (candles)\")\nvar delta = source(vbuy, type=spot) - source(vsell, type=spot)\ntotal = total + nz(delta)\nline(total, title=\"Spot CVD\", color=\"rgb(46,155,255)\")\nline(sma(total, len), title=\"Average\", color=\"rgba(128,128,128,0.8)\")",
+ "tableExample": "// How often the next candle went the same way, after a rising and after a falling one.\nvar up = $price.close > $price.open, down = $price.close < $price.open\nif (wasUp) { ups = ups + 1; if (up) upsOn = upsOn + 1 }\nif (wasDown) { downs = downs + 1; if (down) downsOn = downsOn + 1 }\nwasUp = up; wasDown = down\nfunction share(part, all) { return all > 0 ? (100 * part / all).toFixed(0) + \"%\" : \"-\" }\nif (renderer.last) {\n  table.columns(\"After a rise\", \"After a fall\")\n  table.row(\"Candles\", ups, downs)\n  table.row(\"Went on\", {value: share(upsOn, ups), color: theme.up}, {value: share(downsOn, downs), color: theme.down})\n}"
 }

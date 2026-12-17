@@ -4845,5 +4845,18 @@
  "Nothing here yet.": "Здесь пока ничего нет.",
  "What the newer version brings": "Что даёт новая версия",
  "What changed on this page, day by day": "Что изменилось на этой странице, день за днём",
- "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "Что изменилось на этой странице, день за днём. Точка: есть то, что вы ещё не смотрели."
+ "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "Что изменилось на этой странице, день за днём. Точка: есть то, что вы ещё не смотрели.",
+ "The table has no rows now.": "Сейчас в таблице нет строк.",
+ "A small table: how far the price moved over the last hour, four hours, day and week, and whether Binance saw more bought or sold at market.": "Небольшая таблица на графике: на сколько сдвинулась цена за последний час, четыре часа, день и неделю и чего на Binance было больше по рынку, покупок или продаж.",
+ "Each row is a stretch of time that ends now. Price is the change over it in percent; Binance delta is what was bought there by market orders (the ones that trade at once) less what was sold, in dollars. It reads Binance alone because Binance's own history says who bought, so a day is whole however long the page has been open.": "Каждая строка — отрезок времени, который заканчивается сейчас. Price — изменение за него в процентах; Binance delta — сколько там куплено рыночными ордерами (теми, что исполняются сразу) минус сколько продано, в долларах. Читается только Binance: его собственная история говорит, кто покупал, поэтому сутки полны, даже если страница только что открыта.",
+ "It is the example for tables: a script gives the rows with table.row(...), and the chart finds the place. The grid button beside its name folds the table away; on a phone it opens it.": "Это пример таблицы: скрипт задаёт строки через table.row(...), а место находит график. Кнопка с сеткой рядом с именем сворачивает таблицу; на телефоне она её открывает.",
+ "A stretch shorter than a candle, or longer than the chart reaches, has no row. A dash means the trades of some candle in it are not known. In a replay the table stands at the replay's moment.": "Отрезок короче одной свечи или длиннее, чем охватывает график, строки не имеет. Прочерк означает, что сделки какой-то его свечи неизвестны. В повторе таблица относится к его моменту.",
+ "Recent moves": "Последние движения",
+ "{what}= does nothing in a table: the chart places and sizes it. A cell takes its colour as {value: x, color: c}.": "{what}= в таблице ничего не делает: место и размер выбирает график. Цвет ячейки задаётся так: {value: x, color: c}.",
+ "The table is cut: it holds at most {rows} rows, each with at most {values} values.": "Таблица обрезана: в ней не больше {rows} строк, в каждой не больше {values} значений.",
+ "+{n} more rows": {"one": "+ещё {n} строка", "few": "+ещё {n} строки", "many": "+ещё {n} строк", "other": "+ещё {n} строки"},
+ "+{n} more columns": {"one": "+ещё {n} столбец", "few": "+ещё {n} столбца", "many": "+ещё {n} столбцов", "other": "+ещё {n} столбца"},
+ "Open this script's table": "Открыть таблицу этого скрипта",
+ "Show this script's table": "Показать таблицу этого скрипта",
+ "Fold this script's table away": "Свернуть таблицу этого скрипта"
 }

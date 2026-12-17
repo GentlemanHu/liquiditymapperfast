@@ -4490,5 +4490,18 @@
  "Nothing here yet.": "这里还没有内容。",
  "What the newer version brings": "新版本带来了什么",
  "What changed on this page, day by day": "本页逐日的变化",
- "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "本页逐日的变化。圆点表示有你还没看过的内容。"
+ "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "本页逐日的变化。圆点表示有你还没看过的内容。",
+ "The table has no rows now.": "表格现在没有行。",
+ "A small table: how far the price moved over the last hour, four hours, day and week, and whether Binance saw more bought or sold at market.": "图表上的小表格：价格在最近一小时、四小时、一天和一周内变动了多少，以及 Binance 上市价买入和卖出哪个更多。",
+ "Each row is a stretch of time that ends now. Price is the change over it in percent; Binance delta is what was bought there by market orders (the ones that trade at once) less what was sold, in dollars. It reads Binance alone because Binance's own history says who bought, so a day is whole however long the page has been open.": "每一行是一段到现在为止的时间。Price 是这段时间的涨跌百分比；Binance delta 是在 Binance 上市价单（立即成交的订单）买入额减去卖出额，以美元计。只读取 Binance，是因为它自己的历史记录了谁在买入，所以即使刚打开页面，一天的数据也是完整的。",
+ "It is the example for tables: a script gives the rows with table.row(...), and the chart finds the place. The grid button beside its name folds the table away; on a phone it opens it.": "这是表格的示例：脚本用 table.row(...) 写出各行，位置由图表决定。名称旁的网格按钮可折叠表格；在手机上则用它打开表格。",
+ "A stretch shorter than a candle, or longer than the chart reaches, has no row. A dash means the trades of some candle in it are not known. In a replay the table stands at the replay's moment.": "比一根 K 线还短、或超出图表所及范围的时间段没有行。横线表示其中某根 K 线的成交未知。回放时，表格对应回放的时刻。",
+ "Recent moves": "近期走势",
+ "{what}= does nothing in a table: the chart places and sizes it. A cell takes its colour as {value: x, color: c}.": "{what}= 在表格中不起作用：位置和大小由图表决定。单元格的颜色写作 {value: x, color: c}。",
+ "The table is cut: it holds at most {rows} rows, each with at most {values} values.": "表格被截断：最多 {rows} 行，每行最多 {values} 个值。",
+ "+{n} more rows": "还有 {n} 行",
+ "+{n} more columns": "还有 {n} 列",
+ "Open this script's table": "打开此脚本的表格",
+ "Show this script's table": "显示此脚本的表格",
+ "Fold this script's table away": "折叠此脚本的表格"
 }

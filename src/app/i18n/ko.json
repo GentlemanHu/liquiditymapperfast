@@ -4490,5 +4490,18 @@
  "Nothing here yet.": "아직 아무것도 없습니다.",
  "What the newer version brings": "새 버전에서 바뀐 점",
  "What changed on this page, day by day": "이 페이지에서 바뀐 점을 날짜별로",
- "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "이 페이지에서 바뀐 점을 날짜별로 보여 줍니다. 점은 아직 보지 않은 내용이 있다는 표시입니다."
+ "What changed on this page, day by day. The dot: there is something you have not looked at yet.": "이 페이지에서 바뀐 점을 날짜별로 보여 줍니다. 점은 아직 보지 않은 내용이 있다는 표시입니다.",
+ "The table has no rows now.": "지금 표에 행이 없습니다.",
+ "A small table: how far the price moved over the last hour, four hours, day and week, and whether Binance saw more bought or sold at market.": "차트 위의 작은 표입니다. 최근 1시간, 4시간, 하루, 일주일 동안 가격이 얼마나 움직였는지, 바이낸스에서 시장가로 매수와 매도 중 어느 쪽이 많았는지 보여줍니다.",
+ "Each row is a stretch of time that ends now. Price is the change over it in percent; Binance delta is what was bought there by market orders (the ones that trade at once) less what was sold, in dollars. It reads Binance alone because Binance's own history says who bought, so a day is whole however long the page has been open.": "각 행은 지금 끝나는 기간입니다. Price는 그 기간의 변화율(%)이고, Binance delta는 바이낸스에서 시장가 주문(즉시 체결되는 주문)으로 매수된 금액에서 매도된 금액을 뺀 값(달러)입니다. 바이낸스의 기록에는 누가 매수했는지가 남아 있어 바이낸스만 읽습니다. 그래서 페이지를 막 열었어도 하루가 온전합니다.",
+ "It is the example for tables: a script gives the rows with table.row(...), and the chart finds the place. The grid button beside its name folds the table away; on a phone it opens it.": "표의 예시입니다. 스크립트가 table.row(...)로 행을 쓰고, 자리는 차트가 정합니다. 이름 옆의 격자 버튼은 표를 접고, 휴대폰에서는 표를 엽니다.",
+ "A stretch shorter than a candle, or longer than the chart reaches, has no row. A dash means the trades of some candle in it are not known. In a replay the table stands at the replay's moment.": "캔들 하나보다 짧거나 차트가 닿지 않을 만큼 긴 기간에는 행이 없습니다. 줄표는 그 기간 중 어떤 캔들의 체결을 알 수 없다는 뜻입니다. 리플레이에서는 표가 리플레이 시점의 것입니다.",
+ "Recent moves": "최근 움직임",
+ "{what}= does nothing in a table: the chart places and sizes it. A cell takes its colour as {value: x, color: c}.": "표에서 {what}=는 아무 일도 하지 않습니다. 위치와 크기는 차트가 정합니다. 셀의 색은 {value: x, color: c}로 지정합니다.",
+ "The table is cut: it holds at most {rows} rows, each with at most {values} values.": "표가 잘렸습니다. 최대 {rows}행, 행마다 최대 {values}개의 값까지 담습니다.",
+ "+{n} more rows": "+{n}행 더",
+ "+{n} more columns": "+{n}열 더",
+ "Open this script's table": "이 스크립트의 표 열기",
+ "Show this script's table": "이 스크립트의 표 보이기",
+ "Fold this script's table away": "이 스크립트의 표 접기"
 }

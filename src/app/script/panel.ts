@@ -278,7 +278,7 @@ function buildEditor(host: ScriptsHost, body: HTMLElement, redraw: () => void, u
     for (const o of optionRows(a, options)) if (!(o.name in options) && o.value !== '') options[o.name] = o.value;
     // What the script is now (it may have been switched off from its row or the map's legend while its editor was open), not when it opened.
     const now = existing ? host.records.find(r => r.id === existing.id) ?? existing : null;
-    const record: ScriptRecord = { id: now?.id ?? newId(n), name: n, source: text.replace(/\r\n?/g, '\n'), options, on: now?.on ?? true, api: now?.api ?? SCRIPT_API, height: now?.height ?? ROW_DEFAULT, place: draft.place };
+    const record: ScriptRecord = { id: now?.id ?? newId(n), name: n, source: text.replace(/\r\n?/g, '\n'), options, on: now?.on ?? true, api: now?.api ?? SCRIPT_API, height: now?.height ?? ROW_DEFAULT, place: draft.place, ...(now?.folded ? { folded: true } : {}) };
     const list = existing ? host.records.map(r => r.id === existing.id ? record : r) : [...host.records, record];
     if (!existing && host.records.length >= MAX_SCRIPTS) { say(t('At most {n} scripts: delete one first.', { n: MAX_SCRIPTS }), true); return; }
     ui.editing = record.id; ui.draft = { name: record.name, source: record.source, options: { ...record.options }, place: record.place };
@@ -314,7 +314,8 @@ function bundleOf(host: ScriptsHost, draft: NonNullable<ScriptsPanelState['draft
   const page = same ? host.warningsOf(same.id) : [];
   const warnings = isError(a) ? [] : ran?.ok ? [...page, ...ran.warnings] : [...a.warnings, ...page];
   const plots = ran?.ok && on ? ran.plots.map(p => ({ title: p.title, kind: p.kind, last: newestOf(p, on.candles) })) : [];
-  return { name: draft.name, source: draft.source, place: draft.place, options: draft.options, errors, warnings, plots, chart: on };
+  const table = ran?.ok && on ? ran.table : undefined;
+  return { name: draft.name, source: draft.source, place: draft.place, options: draft.options, errors, warnings, plots, ...(table ? { table } : {}), chart: on };
 }
 
 /** What the Scripts panel says of the candles the scripts read: being read, fewer than asked, not read just now, the chart's own, or ready. */
