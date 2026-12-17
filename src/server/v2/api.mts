@@ -47,6 +47,7 @@ import type { BookConnector, Market } from '../../shared/connector.ts';
 import { FLOW_STORE_MS } from '../../shared/flow.ts';
 import { MCP_PATH, mcpServer } from './mcp.mts';
 import { mcpInstructions, mcpTools, type McpData } from './mcp-tools.mts';
+import { HOSTED_COINS, HOSTED_HOURS } from './hosted-markets.mts';
 import { MEMBER_PATH, Membership } from './member.mts';
 import { HEAL_PATH, LocalHealer, type HealEvent, type HealThread } from './healer.mts';
 import { BAR_SLICE_MS, LIQUIDATION_SLICE_MS, ORDER_SLICE_MS, largestPaced, readPaced } from './paced-read.mts';
@@ -1212,7 +1213,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       return largestPaced(from, to, ORDER_SLICE_MS, cap, (a, b, floor) => prints.query(a, b, Math.max(min, floor), cap), largestPrints);
     },
     books: () => liveBooks(Date.now()),
-    ...(member ? { member } : {}),
+    ...(member ? { member, others: { coins: HOSTED_COINS, hours: HOSTED_HOURS, call: (name, args) => member.hosted(name, args) } } : {}),
   };
   const mcpRoute = mcp ? mcpServer({ info: { name: 'liquiditymapper', title: 'LiquidityMapperFast (local recorder)', version: '1.0.0' }, instructions: mcpInstructions(mcpData), tools: mcpTools(mcpData) }) : null;
 
