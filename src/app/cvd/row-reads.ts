@@ -1,5 +1,7 @@
 import { PRINTS_PER_ANSWER, type PrintsOnly } from '../../shared/prints.ts';
 import { printKey, type Print, type PrintsOf } from '../prints.ts';
+import type { RowSummed } from '../size-history/chart-link.ts';
+import type { RowSums } from './row-sums.ts';
 
 /**
  * The market orders of the flow column's row under the pointer (Karl, 2026-12-15: "if I hover over the 5 million orders, I would see exactly where
@@ -34,6 +36,8 @@ export interface RowOrders {
   more: boolean;
   /** When to look again, in ms (Infinity: when something is told). */
   wake: number;
+  /** The row is drawn as its sums (cvd/row-sums.ts), not as orders: `orders` are then the steps of its band. */
+  sums?: RowSums & RowSummed;
 }
 
 /** The most of a row that is kept and drawn: an answer's worth. */

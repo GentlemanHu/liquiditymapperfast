@@ -333,7 +333,7 @@ async function main(): Promise<void> {
   // trades, as Market orders, the groups' on Hyperliquid, lights their positions' circles. A bar clicked in one lets go of the other's.
   // So does a row of the flow column while the pointer is on it (cvd/row-pick.ts): the newest pointed at, over a bar held by a click, which comes back after.
   let column: CvdPane | null = null;
-  heat.flowPick = () => column?.pick ?? sizes.pick;
+  heat.flowPick = () => column?.pick ?? sizes.pick; heat.rowSums = (pick, msPerPx) => column?.rowSums(pick, msPerPx) ?? null;
   heat.paneBar = () => { if (column?.pick) return column.bar ?? positions?.bar ?? null; const bar = sizes.pick, other = positions?.bar ?? null; return bar && (bar.kind !== 'empty' || !other) ? bar : other; };
   heat.onFlowLit = (pick, lit) => { const row = pick?.row ? pick : null; sizes.said(row ? null : pick, lit); if (row) column?.said(row, lit); };
   heat.onRowLit = on => { if (column) column.rowLit = on; positions?.hush(on); };
@@ -762,6 +762,7 @@ async function main(): Promise<void> {
   heat.onDrawFrame = f => drawBar.place(f);
   toolbar.setDrawButton(drawBar.button);
   toolbar.onPreviewChartType = id => { heat.previewChartType = id; heat.invalidate(); };
+  heat.onDrawn = drawn => toolbar.setDrawn(drawn);
   toolbar.onPreviewHeatScale = scale => heat.previewScale(scale);
   toolbar.onWarmHeatScales = hold => heat.warmScales(hold);
   toolbar.onHeatPanelClose = () => heat.heatPanelClosed();

@@ -462,6 +462,14 @@ html[data-bar="compact"] .toast { bottom: 76px; }
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 6l6 6-6 6M13 6l6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 6l6 6-6 6M13 6l6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat; }
 .pane.heat .map-live[hidden] { display: none; }
+/* The candles drawn turned into longer or shorter ones as the map was zoomed (candle-switch.ts): a short note over the middle of the plot's foot, gone by itself. */
+.pane.heat .map-said { position: absolute; z-index: 4; left: calc((100% + var(--gutter-left, 0px) - var(--gutter, 192px)) / 2); bottom: 22%; transform: translateX(-50%); max-width: calc(100% - var(--gutter, 192px) - var(--gutter-left, 0px) - 16px); pointer-events: none; animation: map-said-in 120ms ease-out; }
+.map-said { padding: 5px 12px; border: 1px solid var(--text); border-radius: var(--radius); background: var(--text); color: var(--bg); font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center; }
+.pane.heat .map-said[hidden] { display: none; }
+@keyframes map-said-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pane.heat .map-said { animation: none; } }
+/* The timeframe chosen while longer candles are drawn and theirs is lit: a line under its name, inside the button, so no box changes its size. */
+:root .toolbar :is(.deck-time, .tb-time) .seg button.chosen { background-image: linear-gradient(var(--ui), var(--ui)); background-repeat: no-repeat; background-position: 50% calc(100% - 2px); background-size: calc(100% - 10px) 2px; }
 .pane.heat .map-live:hover,
 .pane.heat .map-recenter:hover, .pane.heat .map-select:hover, .pane.heat .map-goto:hover, .pane.heat .map-draw:hover, .pane.heat .map-layout:hover, .pane.heat .map-max:hover { background: var(--panel); }
 /* The map's maximize button (main.ts, the corner's last): a drawing only, there while a pane under the map is open or the map is maximized. */

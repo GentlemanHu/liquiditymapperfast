@@ -3,6 +3,7 @@ import { t, tn } from '../i18n.ts';
 import type { InfoLine } from '../infobox.ts';
 import type { FlowLit, FlowPick } from '../size-history/chart-link.ts';
 import { sizeText } from '../sizes.ts';
+import { slotName } from './row-sums.ts';
 
 /**
  * What a row's box says of its orders on the map (Karl, 2026-12-15: "I would see exactly where they happened", so a part is never shown as the whole;
@@ -23,6 +24,19 @@ const size = (usd: number): string => `$${sizeText(Number(usd.toPrecision(3)))}`
 export function rowNote({ pick, lit, follows }: RowSaid): InfoLine[] {
   const line = (text: string, muted = true): InfoLine => ({ text, wrap: true, ...(muted ? { color: 'muted' as const } : {}) });
   if (!pick) return [line(t('The chart shows none of this window.'))];
+  const sums = lit?.row?.sums;
+  if (sums && lit.shown) {
+    // Not one by one: what the band is, then why, and how to see the orders themselves.
+    const out = [line(pick.row?.key.startsWith('all') ? t('The band on the chart adds up everything traded, {span} at a time: its colour is the side that traded more, its width by how much.', { span: slotName(sums.slotMs) })
+      : t('The band on the chart adds up these orders, {span} at a time: its colour is the side that traded more, its width by how much.', { span: slotName(sums.slotMs) }), false)];
+    if (lit.state === 'failed') out.push(line(t('The orders themselves could not be read: asked again in a few seconds.')));
+    else if (lit.state === 'reading') out.push(line(t('Reading its orders…')));
+    else if (sums.why === 'many') out.push(line(follows ? t('Too many here to show one by one: zoom in to see the orders themselves.') : t('Too many here to show one by one: choose a shorter span to see the orders themselves.')));
+    else if (sums.why === 'none') out.push(line(t('None of its orders here reached {size}, the smallest recorded one by one.', { size: size(pick.min) })));
+    else if (pick.max < Infinity) out.push(line(t('Orders under {size} are not recorded one by one.', { size: size(pick.max) })));
+    return out;
+  }
+  if (pick.row?.key.startsWith('all')) return [];
   if (pick.kind === 'small') return [line(t('Orders under {size} are not recorded one by one, so none light up on the chart.', { size: size(pick.max) }))];
   if (!lit || (lit.state === 'reading' && !lit.shown)) return [line(t('Reading its orders…'))];
   if (lit.state === 'failed' && !lit.shown) return [line(t('Its orders could not be read: asked again in a few seconds.'))];

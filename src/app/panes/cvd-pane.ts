@@ -24,7 +24,7 @@ import type { Hub } from '../hub.ts';
 import type { View } from '../view.ts';
 import { Ranker } from '../cvd/rank.ts';
 import { aggregateFamilies, buildModel, type CvdModel, type LaneLine } from '../cvd/model.ts';
-import { SIZE_TFS, buildSizeModel, sizeTf, type SizeModel } from '../cvd/sizes.ts';
+import { SIZE_TFS, buildSizeModel, sizeTf, type SizeBars, type SizeModel } from '../cvd/sizes.ts';
 import { FootprintData, type FootprintLoad } from './footprint.ts';
 import { MAX_PROFILE_INSTRUMENTS, SIZE_EDGES } from '../../shared/footprint.ts';
 import { PRINT_FLOOR_USD } from '../../shared/prints.ts';
@@ -32,6 +32,7 @@ import type { FlowLit, FlowPick } from '../size-history/chart-link.ts';
 import { BANDS } from '../size-history/model.ts';
 import { rowPick, stretchOf, type RowSource } from '../cvd/row-pick.ts';
 import { rowNote } from '../cvd/row-note.ts';
+import { bandNets, rowSums, sameSums, slotOf, trackNets, type RowSums } from '../cvd/row-sums.ts';
 import { HEIGHT_MODES, locateRow, maxScroll, rowHeights, type RowLayout } from '../cvd/layout.ts';
 import { CVD_SPANS, CVD_SPAN_MS, RANK_MS, RANK_WINDOWS, type CvdSettings, type CvdSpan, type RankWindow } from '../cvd/settings.ts';
 import { aggregateHover, aggregateLabel, flowWindows, heroLabel, labelHeight, rowHover, rowLabel, sizeRowHover, sizeRowLabel, windowName, type FlowCursor, type FlowWindows, type LabelLine } from '../cvd/text.ts';
@@ -167,6 +168,23 @@ export class CvdPane {
   #pointed: FlowPick | null = null; #lit: FlowLit | null = null; #beside = false; #moving = false;
   #rest: { key: string; x: number; y: number; at: number } | null = null; #restTimer = 0; #warmUntil = -Infinity;
   #sizeIds: readonly string[] = [];
+  /** The bars the By size rows are drawn from, as their lines were last made. */
+  #sizeShown: { kinds: SizeBars[]; tfMs: number; version: string } | null = null;
+  /** What the row pointed at is added up from: a size's bars, or the markets of each row of the view, this one's at `index`. */
+  #summed: { band: number } | { index: number; rows: readonly (readonly string[])[] } | null = null;
+  #sums: { key: string; sums: RowSums } | null = null;
+  /** The row pointed at by slots of time (cvd/row-sums.ts): the same object while nothing of it changed, worked out again once a second at most. */
+  rowSums(pick: FlowPick, msPerPx: number): RowSums | null {
+    const at = pick.row, of = this.#summed, shown = this.#sizeShown;
+    if (!at || pick !== this.#pointed || !of || ('band' in of && !shown?.kinds.length)) return null;
+    const slotMs = slotOf('band' in of ? shown!.tfMs : 60_000, msPerPx), key = `${at.key}|${slotMs}|${Math.floor(at.start / slotMs)}|${Math.floor(at.end / slotMs)}|${'band' in of ? shown!.version : ''}|${replaying() ? at.end : Math.floor(performance.now() / 1000)}`;
+    if (this.#sums?.key === key) return this.#sums.sums;
+    const nets = 'band' in of ? bandNets(shown!.kinds, shown!.tfMs, slotMs, at.start, at.end, replaying()) : trackNets(of.rows.map(ids => ids.map(id => this.hub.flow.track(id)).filter(track => track !== undefined)), slotMs, at.start, at.end);
+    const series = this.#priceId ? this.hub.flow.track(this.#priceId) : undefined, priceAt = (t: number): number => { const v = series ? series.priceAt(Math.floor(t / 1000)) : NaN; return v === v ? v : this.#price.at(t); };
+    const sums = rowSums(nets, 'band' in of ? of.band : of.index, at.start, at.end, priceAt, pick.ids[0] ?? ''), was = this.#sums;
+    this.#sums = { key, sums: was && was.key.startsWith(`${at.key}|`) && sameSums(was.sums, sums) ? was.sums : sums };
+    return this.#sums.sums;
+  }
   /** Another row is pointed at, or none (set by the page). */
   onPick: (() => void) | null = null;
   get pick(): FlowPick | null { return this.#pointed; }
@@ -805,7 +823,9 @@ export class CvdPane {
         const data = bars[kind], span = data.answered;
         return ids[kind].length && data.holds(ids[kind], at) && span !== null && span.from <= from ? { bars: data.bars, answered: span } : null;
       };
-      this.#sizeModel = buildSizeModel({ spot: side(shown, shownTf, 'spot'), perp: side(shown, shownTf, 'perp'), tfMs, t0: model.t0, t1: model.t1, columns: model.columns, now, rankMs, replay: replaying(),
+      const spot = side(shown, shownTf, 'spot'), perp = side(shown, shownTf, 'perp');
+      this.#sizeShown = { kinds: [spot, perp].filter(held => held !== null), tfMs, version: `${shownTf}|${shown.spot.version}|${shown.perp.version}` };
+      this.#sizeModel = buildSizeModel({ spot, perp, tfMs, t0: model.t0, t1: model.t1, columns: model.columns, now, rankMs, replay: replaying(),
         figures: { spot: side(counted, '1m', 'spot', rankFrom), perp: side(counted, '1m', 'perp', rankFrom), tfMs: 60_000 }, ...(coins ? { coins: { priceAt } } : {}) });
       this.#sizeKey = key; this.#sizeShownTf = shownTf;
     }
@@ -954,17 +974,22 @@ export class CvdPane {
     if (!pick?.row || pick.row.key !== this.#pointed?.row?.key) this.#lit = null;
     this.#pointed = pick; this.onPick?.();
   }
-  /** What a row adds up: a size's orders on every market of the top row, or every order of an exchange the recording keeps one by one. */
-  #rowSource(model: CvdModel, sizes: SizeModel | null, index: number): RowSource | null {
+  /**
+   * What a row adds up: a size's orders on every market of the top row, or every order of an exchange the recording keeps one by one; `null`: the top
+   * row, which is everything that traded and is drawn as its sums.
+   */
+  #rowSource(model: CvdModel, sizes: SizeModel | null, index: number | null): RowSource | null {
     const coin = currentCoin().coin, of = (what: string, min: number, max: number, ids: readonly string[], orders = true): RowSource | null => ids.length ? { key: `${what}|${coin}|${min}|${max}|${ids.join(',')}`, min, max, ids, orders } : null;
-    if (!sizes) { const row = model.rows[index]; return row ? of('venue', scaledUsd(PRINT_FLOOR_USD), Infinity, row.lanes.map(l => l.id)) : null; }
-    const band = BANDS[sizes.rows[index]?.band ?? -1];
+    if (index === null) { this.#summed = { index: 0, rows: [model.counted] }; return of('all', 0, Infinity, model.counted, false); }
+    if (!sizes) { const row = model.rows[index]; this.#summed = { index, rows: model.rows.map(r => r.lanes.map(l => l.id)) }; return row ? of('venue', scaledUsd(PRINT_FLOOR_USD), Infinity, row.lanes.map(l => l.id)) : null; }
+    const at = sizes.rows[index]?.band ?? -1, band = BANDS[at];
+    this.#summed = band ? { band: at } : null;
     return band ? of('size', scaledUsd(SIZE_EDGES[band[0]]!), band[1] + 1 < SIZE_EDGES.length ? scaledUsd(SIZE_EDGES[band[1] + 1]!) : Infinity, this.#sizeIds, band[0] > 0) : null;
   }
   /** The row under the pointer is the map's to light: after a short rest the first time, then each as the pointer comes to it. */
   #pointRow(model: CvdModel, sizes: SizeModel | null, layout: RowLayout): void {
     const at = this.#moving || isPhone() ? null : this.#hover, hit = at && locateRow(layout, this.#scroll, this.#h, at.y), now = performance.now();
-    const row = hit?.kind === 'row' && !this.#empty ? this.#rowSource(model, sizes, hit.index) : null;
+    const row = (hit?.kind === 'row' || hit?.kind === 'agg') && !this.#empty ? this.#rowSource(model, sizes, hit.kind === 'row' ? hit.index : null) : null;
     this.#beside = false;
     if (!at) this.#warmUntil = -Infinity;
     if (!at || !row) { this.#rest = null; this.#point(null); return; }
@@ -1395,12 +1420,12 @@ export class CvdPane {
     // Over the plot the box reads the pointer's column (its last value: stamped with the column's end); over the labels, the windows alone.
     const cursor: FlowCursor | null = inPlot ? { column: col, time: model.t0 + (col + 1) / model.columns * (model.t1 - model.t0) } : null;
     // What the map shows of the row's orders; `plain`: the box without it, which it must not cover more of the rows below than.
-    const lit = !hover.touch && hit.kind === 'row' && (this.#pointed || this.#beside) ? rowNote({ pick: this.#pointed, lit: this.#lit, follows: this.#span() === 'map' }) : [];
+    const lit = !hover.touch && hit.kind !== 'price' && (this.#pointed || this.#beside) ? rowNote({ pick: this.#pointed, lit: this.#lit, follows: this.#span() === 'map' }) : [];
     let plain: InfoLine[] | null = null;
     if (hit.kind === 'agg') {
       lines = aggregateHover(model, w, cursor);
-      // It lights nothing itself, and says what does.
-      if (!hover.touch && !isPhone()) { plain = lines; lines = [...lines, { text: t('Point at a row below to light its orders on the chart.'), color: 'muted', wrap: true, rule: true }]; }
+      // What its dots on the map are, and what the rows under it light.
+      if (!hover.touch && !isPhone()) { plain = lines; lines = [...lines, ...lit.map((line, i) => i ? line : { ...line, rule: true }), { text: t('Point at a row below to light its orders on the chart.'), color: 'muted', wrap: true, ...(lit.length ? {} : { rule: true }) }]; }
     }
     else if (hit.kind === 'price') { const v = this.#priceAtTime(time); lines = [{ text: t('Price'), bold: true }, { text: clock(time, true), color: 'muted' }, { label: t('Price here'), text: Number.isFinite(v) ? fmtPrice(v) : '–', rule: true }]; }
     else if (this.#view() === 'sizes') {

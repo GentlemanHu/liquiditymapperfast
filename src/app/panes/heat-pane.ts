@@ -41,8 +41,9 @@ import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, l
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
 import { bubbleHidden, bubbleRadius, printPriceLines, readWhole, topPrints, type Print } from '../prints.ts';
 import { FlowLink, isPrint, paintLinked, type LinkedMark } from './flow-link.ts';
-import { plotKey, RowPicture, RowPlaces, type RowMark } from './row-marks.ts';
-import { RowReads } from '../cvd/row-reads.ts';
+import { placeSums, plotKey, RowPicture, RowPlaces, type RowMark, type RowPlot } from './row-marks.ts';
+import { ROW_MAX, RowReads, type RowOrders } from '../cvd/row-reads.ts';
+import { couldStand, ordersStand, type RowSums } from '../cvd/row-sums.ts';
 import type { FlowLit, FlowPick } from '../size-history/chart-link.ts';
 import type { Box } from '../placement.ts';
 import { periodRowLines, saidNet, tradedFigures, tradedLines, tradedNetLine, tradedRowAt, tradedRowsHeld, type TradedRows } from '../traded.ts';
@@ -123,6 +124,7 @@ import { candlesAt, formingCandle, pageNow, replaying, replayView } from '../rep
 import { TapeGL, type DustStyle } from '../tape/gl.ts';
 import { TraceIndex, gapMarks, secondsPath, traceGapColumns } from '../tape/trace.ts';
 import { curveColors } from './ladder-curves.ts';
+import { CandleSwitch, type Drawn, type SwitchNote } from '../candle-switch.ts';
 import { PRICE_TIMEFRAMES, priceInstrument, priceTarget, type PriceHistoryAnswer, type PriceTarget } from '../../shared/price-history.ts';
 import type { DrawController } from '../draw/controller.ts';
 import { paintDrawings, paintEditing } from '../draw/paint.ts';
@@ -178,6 +180,8 @@ const STEP_BACK = 0.12;
 const FULL_BUBBLE_USD = 25_000_000;
 /** Every order of a flow column's row from this size up is a circle, however many there are (panes/row-marks.ts). */
 const ROW_CIRCLE_USD = 5_000_000;
+/** How long a row's orders are waited for with its sums not drawn yet: most are there by then, and one picture comes instead of two. */
+const ROW_WAIT_MS = 400;
 /** How far behind a window that has ended the candles known may be for the column's estimate still to stand (the history asks for its newest bars every minute). */
 const LOADED_LAG_MS = 10 * 60_000;
 /** Replay: each VWAP line up to the last bar that ended by its moment (so its tag is the VWAP then); live, the lines as they are. */
@@ -309,6 +313,15 @@ function withHistory(history: readonly CandleRow[], candles: readonly CandleRow[
 
 /** A candle length's name ("4h", "1d", "1w"), as the price history names its intervals. */
 const priceTimeframeName = (ms: number): string => Object.entries(PRICE_TIMEFRAMES).find(([, v]) => v === ms)?.[0] ?? '';
+/** How long the note about the candles drawn stays. */
+const SAID_MS = 2_800;
+/** What it says (candle-switch.ts). */
+function switchWords(note: SwitchNote): string {
+  if (note.kind === 'line') return t('Zoomed out: a line through the closes now');
+  const timeframe = priceTimeframeName(note.ms);
+  if (note.kind === 'chosen') return t('Zoom in for {chosen} candles: this far out the map draws {timeframe}', { chosen: priceTimeframeName(note.chosen), timeframe });
+  return note.kind === 'longer' ? t('Zoomed out: {timeframe} candles now', { timeframe }) : t('Zoomed in: {timeframe} candles now', { timeframe });
+}
 
 /** The height of a phone's levels button on the map (styles.css `.liq-phone`), a finger's. */
 const LIQ_PHONE_H = 34;
@@ -586,6 +599,8 @@ export class HeatPane {
   paneBar: (() => { from: number; to: number; held: boolean } | null) | null = null;
   /** The bar of Flow history, or the row of the flow column, read there, whose own marks light up on the map (`#link`), and who is told what the map shows of it. */
   flowPick: (() => FlowPick | null) | null = null;
+  /** The flow column's row pointed at added up by slots of time (cvd/row-sums.ts), on a map of so many ms a pixel; null while the column holds nothing of it. */
+  rowSums: ((pick: FlowPick, msPerPx: number) => RowSums | null) | null = null;
   onFlowLit: ((pick: FlowPick | null, lit: FlowLit) => void) | null = null;
   /** Whether a row's orders are on the map (`FlowLink.row`), said at every drawing of the pointer's layer, before the bar is shaded. */
   onRowLit: ((on: boolean) => void) | null = null;
@@ -651,9 +666,27 @@ export class HeatPane {
   /**
    * A row of the Chart type menu pointed at, drawn without being kept: a type (the price drawn that way, even while it is hidden) or Hidden
    * (the map without the price); null: as kept, `state.chartType` and `state.show.candles`. What is drawn follows it, and so does the drawn
-   * candles' length (`drawnTf`); the price history and the countdown go by what is kept (while a preview lasts the pointer is on the menu).
+   * candles' length (`drawnTf`); the price history goes by what is kept (while a preview lasts the pointer is on the menu).
    */
   previewChartType: ChartChoice | null = null;
+  /** The candles drawn changed (a zoom, a timeframe, a market): the top bar lights the timeframe that is on the map (set by the page). */
+  onDrawn: ((drawn: Drawn) => void) | null = null;
+  /** The note on the map as the candles turn into longer or shorter ones, gone by itself (candle-switch.ts). */
+  readonly #said = el('div', { class: 'map-said', role: 'status', hidden: true });
+  #saidTimer = 0;
+  readonly #switch = new CandleSwitch(drawn => this.onDrawn?.(drawn), note => this.#say(switchWords(note)));
+  #say(text: string): void {
+    window.clearTimeout(this.#saidTimer);
+    this.#said.textContent = text; this.#said.hidden = false;
+    this.#saidTimer = window.setTimeout(() => { this.#said.hidden = true; }, SAID_MS);
+  }
+  /** Tell `#switch` what this frame draws the price as. Not while the Chart type menu shows another type: nothing is kept yet. */
+  #seeDrawn(state: AppState): void {
+    if (this.previewChartType !== null || !(this.plotW > 0)) return;
+    const tf = TIMEFRAMES[state.timeframe] ?? 3_600_000, shown = state.show.candles && state.chartType !== 'line', ms = shown ? this.drawnTf(state) : tf;
+    const candles = !shown || (ms > tf ? this.#zoomedShown(state) : this.plotW * tf / (this.view.t1 - this.view.t0) >= stickMinPx(screenRatio()));
+    this.#switch.drewAs(tf, `${state.marketId}|${state.chartType}|${state.show.candles}|${this.plotW}`, candles ? { ms, line: false } : { ms: tf, line: true });
+  }
   /** The type the candles are drawn in this frame (the one pointed at in the menu, else the one kept). */
   #drawnType(state: AppState): ChartType { const p = this.previewChartType; return p !== null && p !== CHART_HIDDEN ? p : state.chartType; }
   /** Whether the price is painted this frame: as kept (`show.candles`) unless a row of the Chart type menu is pointed at. */
@@ -1146,7 +1179,7 @@ export class HeatPane {
       });
     }
     // The pointer's layer right after the overlay: over it and under what is stacked over it, as when it was drawn into the overlay.
-    this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#liqKind, this.#liqPhone, this.#liqHistory);
+    this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#liqKind, this.#liqPhone, this.#liqHistory, this.#said);
     host.append(this.root);
     // WebGL2, or a 2D canvas where the browser gives none; the 2D picture may need a fresh element in the canvas's place, so the pane takes the renderer's.
     this.gl = heatRenderer(this.#glCanvas);
@@ -2300,6 +2333,7 @@ export class HeatPane {
     }
     this.#paintPastProfiles(ctx, state, pw, ph); // under the candles: the shape of each past window behind its own bars
     const pricePainted = this.#pricePainted(state);
+    this.#seeDrawn(state);
     if (pricePainted) this.#paintOverview(ctx, state, pw, ph);
     if (pricePainted) this.#paintCandles(ctx, state, pw, ph, this.#lodFrame.narrowing);
     if (pricePainted) this.#paintDivergences(ctx, state, pw, ph); // joined swings need the candles they join
@@ -2344,7 +2378,8 @@ export class HeatPane {
     ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(axisX + 0.5, 0); ctx.lineTo(axisX + 0.5, h); ctx.stroke();
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
     // The countdown to the candle's close sits under the price tag (above it at the foot of the axis), inside the band kept clear of other tags.
-    const markY = Math.min(ph - 8, Math.max(8, v.yOf(mark, ph))), tf = TIMEFRAMES[state.timeframe] ?? 3_600_000;
+    // To the close of the candle drawn: zoomed out, the longer one, whose length the top bar lights.
+    const markY = Math.min(ph - 8, Math.max(8, v.yOf(mark, ph))), tf = this.#zoomedShown(state) ? this.drawnTf(state) : TIMEFRAMES[state.timeframe] ?? 3_600_000;
     const clockText = mark > 0 && this.#pricePainted(state) && !isPhone() ? countdown(pageNow(), tf) : null, clockBelow = markY + 9 + COUNTDOWN_H <= ph;
     const band = { y0: markY - 9 - (clockText && !clockBelow ? COUNTDOWN_H : 0), y1: markY + 9 + (clockText && clockBelow ? COUNTDOWN_H : 0) };
     const keyTags = placeKeyTags([...this.#drawTags, ...this.#valueTags, ...this.#keyTags, ...this.#vwapTags], mark > 0 ? [band] : [], ph);
@@ -3623,6 +3658,31 @@ export class HeatPane {
     ask: (from, to, minUsd, only, signal) => this.hub.printsOf(from, to, minUsd, only, signal), live: () => this.hub.prints, from: (from, to) => this.hub.printsFrom(from, to), revision: () => `${currentCoin().coin}|${this.hub.printsRevision}`,
     now: () => performance.now(), clock: () => this.hub.sourceNow(), told: () => { this.invalidateHover(); },
   });
+  /** The row pointed at, since when, and whether it is drawn as its orders: these are waited for this long before its sums are drawn meanwhile. */
+  #rowSince = { key: '', at: 0, orders: false };
+  /** What the orders read of a row come to over its stretch, kept for the list last added up. */
+  #rowRead: { orders: readonly Print[]; from: number; usd: number } | null = null;
+  /**
+   * What is drawn of the flow column's row: its orders where those read make up a third of what it traded or more, else its sums, a band along the price. A row always changes the
+   * map: left as it was, the map's own bubbles read as the row's (Karl, 2026-12-17: $100K-500K looked larger than $5M and more).
+   */
+  #rowOf(pick: FlowPick, msPerPx: number): RowOrders {
+    const sums = this.rowSums?.(pick, msPerPx) ?? null, at = pick.row!, now = performance.now();
+    const added = (why: 'small' | 'many' | 'none', state: RowOrders['state'] = 'ready', wake = Infinity): RowOrders => ({ orders: sums?.steps ?? [], floor: pick.min, state, more: false, wake, ...(sums ? { sums: { ...sums, why } } : {}) });
+    if (this.#rowSince.key !== at.key) this.#rowSince = { key: at.key, at: now, orders: false };
+    if (pick.kind !== 'orders') return added('small');
+    const drawn = this.#rowSince.orders;
+    if (sums && !couldStand(sums.gross, ROW_MAX * pick.max, drawn)) { this.#rows.leave(); this.#rowSince.orders = false; return added('many'); }
+    const own = this.#rows.want({ key: at.key, from: pick.from, to: pick.to, min: pick.min, max: pick.max, ids: pick.ids });
+    if (!sums) return own;
+    const from = Math.floor(at.start / 60_000);
+    if (this.#rowRead?.orders !== own.orders || this.#rowRead.from !== from) this.#rowRead = { orders: own.orders, from, usd: own.orders.reduce((usd, o) => usd + (o.t >= at.start && o.t < at.end ? o.usd : 0), 0) };
+    // While a moved map's orders are read those held are drawn on.
+    this.#rowSince.orders = ordersStand(sums.gross, this.#rowRead.usd, own.orders.length, drawn);
+    if (this.#rowSince.orders) return own;
+    const left = own.state === 'reading' ? this.#rowSince.at + ROW_WAIT_MS - now : 0;
+    return left > 0 ? { ...own, orders: [], wake: Math.min(own.wake, left) } : added(own.state === 'ready' && !own.more && !own.orders.length ? 'none' : 'many', own.state, own.wake);
+  }
   readonly #rowPlaces = new RowPlaces();
   readonly #rowPicture = new RowPicture();
   /** Whether what is lit, or was last, is liquidations. */
@@ -3635,6 +3695,8 @@ export class HeatPane {
     const v = this.view, p = this.#palette, s = state.tradeBubbles, l = state.liquidations, shown = instrumentShown(state), until = replaying() ? pageNow() : Infinity, bar = this.flowPick?.() ?? null;
     const of = (pick: FlowPick): boolean => pick.kind === 'liquidations';
     if (!bar?.row || bar.kind !== 'orders') this.#rows.leave();
+    if (!bar?.row) this.#rowSince.key = '';
+    const msPerPx = (v.t1 - v.t0) / pw;
     // Against the largest bubble drawn; with none drawn on one scale for the coin, so a bar or a row of small orders is not drawn as one of large ones.
     const radius = (usd: number, largest: number): number => bubbleRadius(usd, Math.max(this.#bubbleMax || scaledUsd(FULL_BUBBLE_USD), largest)) * s.scale;
     this.#link.find({
@@ -3654,11 +3716,14 @@ export class HeatPane {
         return !l.on ? 'off' : (pick.side !== null && l.side !== 'both' && (l.side === 'short' ? 'buy' : 'sell') !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;
       },
       floor: pick => this.hub.printsFrom(pick.from, pick.to), within: pick => this.hub.printsWithin(pick.from, pick.to),
-      row: pick => this.#rows.want({ key: pick.row!.key, from: pick.from, to: pick.to, min: pick.min, max: pick.max, ids: pick.ids }),
-      placed: (pick, orders) => this.#rowPlaces.place(orders, {
-        key: `${plotKey(v, pw, ph, this.#dpr, pick.row!.start)}|${this.#bubbleMax}|${s.scale}|${until === Infinity ? '' : Math.floor(until / 1000)}|${pick.to}`, w: pw, h: ph,
-        x: t => v.xOf(t, pw), y: price => v.yOf(price, ph), from: pick.row!.start, until: Math.min(until, pick.to), end: pick.row!.end, r: radius, circleUsd: scaledUsd(ROW_CIRCLE_USD),
-      }),
+      row: pick => this.#rowOf(pick, msPerPx),
+      placed: (pick, { orders, sums }) => {
+        const plot: RowPlot = {
+          key: `${sums ? `${sums.most}|${sums.slotMs}` : 'orders'}|${plotKey(v, pw, ph, this.#dpr, pick.row!.start)}|${this.#bubbleMax}|${s.scale}|${until === Infinity ? '' : Math.floor(until / 1000)}|${pick.to}`, w: pw, h: ph,
+          x: t => v.xOf(t, pw), y: price => v.yOf(price, ph), from: pick.row!.start, until: Math.min(until, pick.to), end: pick.row!.end, r: radius, circleUsd: scaledUsd(ROW_CIRCLE_USD),
+        };
+        return this.#rowPlaces.place(orders, plot, sums && (() => placeSums(sums, plot)));
+      },
     });
     this.onRowLit?.(this.#link.row);
     const lit = this.#link.of ?? bar;
