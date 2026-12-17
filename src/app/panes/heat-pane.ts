@@ -729,7 +729,7 @@ export class HeatPane {
   /** Where a mouse let a table go: whether it is still on it is seen once the table is drawn where it stands then (`#paintTables`). */
   #tableLeft: Pt | null = null;
   #tableHand: { id: string; kind: 'move' | 'size'; from: Pt; start: TableDrawn; moved: boolean; x: number; y: number; scale: number } | null = null;
-  #tablesClear: TableBox[] = []; #legendParts: TableBox[] = []; #tablesLost = 0; #legendTableAt = { x: 6, y: 0 }; #touchTable = false;
+  #tablesClear: TableBox[] = []; #legendParts: TableBox[] = []; #tablesLost = 0; #countRoom = { up: 0, down: 0 }; #legendTableAt = { x: 6, y: 0 }; #touchTable = false;
   /** What a hand did with a table, for the Scripts pane to keep (null: back to where its script has it), and its small buttons. */
   onTable: { spot(id: string, spot: TableSpot | null): void; fold(id: string): void; open(id: string, anchor: HTMLElement): void } | null = null;
   readonly #tableTools = el('div', { class: 'table-tools' });
@@ -2854,7 +2854,11 @@ export class HeatPane {
     const tablesW = Math.max(tables.width, moreTables ? wide(moreTables) : 0), tablesH = tables.height + (moreTables ? 14 + (tables.height ? 0 : 4) : 0);
     const tableW = tablesH ? tablesW + 14 : 0, tableH = tablesH ? tablesH + 3 : 0, tablesY = 6 + plateH;
     this.#legendBox = { right: 6 + Math.max(plateW, tableW), bottom: tablesY + dy + tableH };
-    this.#legendParts = [{ x: 0, y: 0, w: 6 + plateW, h: tablesY + dy }, ...(tableH ? [{ x: 0, y: 0, w: 6 + tableW, h: tablesY + dy + tableH }] : [])];
+    // The line that counts the tables left out moves what is under it, which can make room for one or take it again: the other tables are placed
+    // as if it were always there, or the two answers would alternate (Neon, 2026-12-17).
+    const line = listed.some(s => s.table && !tables.held.has(s.id)) ? tables.height ? 14 : 21 : 0, drawn = moreTables ? line : 0;
+    this.#countRoom = { up: drawn, down: line - drawn };
+    this.#legendParts = [{ x: 0, y: 0, w: 6 + plateW, h: tablesY + dy }, ...(tableH || line ? [{ x: 0, y: 0, w: 6 + Math.max(tableW, line ? wide(tn(9, '+{n} more table', '+{n} more tables')) + 14 : 0), h: tablesY + dy + tableH + line - drawn }] : [])];
     // Shifted by a translation alone, undone after: a save and restore here would also take back the font, alignment and colours this leaves set,
     // which what is drawn after the legend inherits (Sol: the crosshair's labels took the title's 600 12px).
     if (dy) ctx.translate(0, dy);
@@ -2941,10 +2945,10 @@ export class HeatPane {
   #paintTables(ctx: CanvasRenderingContext2D, lines: readonly ScriptLegendLine[]): void {
     const pw = this.plotW, ph = this.plotH, plot = { w: pw, h: ph }, p = this.#palette, all = new Set([...lines.map(l => l.id), ...this.#tablesDrawn.map(d => d.id)]);
     for (const id of this.#tables.keys()) if (!all.has(id)) this.#tables.delete(id);
-    const taken: TableBox[] = [...this.#legendParts], corner = this.#cornerTools(pw), note = this.store.state.liqLevels.on ? this.#liqNoteBox : null;
+    const taken: TableBox[] = [...this.#legendParts], corner = this.#cornerTools(pw), note = this.store.state.liqLevels.on ? this.#liqNoteBox : null, { up, down } = this.#countRoom;
     if (corner) taken.push({ x: corner.x0, y: 0, w: corner.x1 - corner.x0, h: corner.y1 - this.overlay.offsetTop });
-    if (note) taken.push({ x: note.x0, y: note.top, w: note.x1 - note.x0, h: note.bottom - note.top });
-    for (const band of this.#arranged.top) taken.push({ x: 0, y: band.top, w: pw, h: band.height });
+    if (note) taken.push({ x: note.x0, y: note.top - up, w: note.x1 - note.x0, h: note.bottom - note.top + up + down });
+    for (const band of this.#arranged.top) taken.push({ x: 0, y: band.top - up, w: pw, h: band.height + up + down });
     if (!this.#liveButton.hidden) { const b = this.#liveButton; taken.push({ x: b.offsetLeft - this.overlay.offsetLeft - this.#left, y: b.offsetTop - this.overlay.offsetTop, w: b.offsetWidth, h: ph }); }
     this.#tablesClear = taken;
     const resting: TableBox[] = [];
