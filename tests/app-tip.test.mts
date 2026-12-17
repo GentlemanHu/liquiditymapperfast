@@ -74,14 +74,14 @@ test('while the pressed control\x27s own list is open, the guard holds wherever 
 test('a button the pointer only crosses shows no tip, then or later; one it rests on does, until the pointer leaves it for an element without one', async () => {
   const tipOf = new Map<unknown, unknown>(), listeners = new Map<string, (event: unknown) => void>(), known = ['window', 'Element', 'HTMLSelectElement', 'MutationObserver'] as const;
   const before = known.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
-  class FakeElement { closest(): unknown { return tipOf.get(this) ?? null; } matches(): boolean { return false; } querySelector(): null { return null; } readonly classList = { contains: () => false }; }
+  class FakeElement { closest(of: string): unknown { return of === '[data-tip]' ? tipOf.get(this) ?? null : null; } matches(): boolean { return false; } querySelector(): null { return null; } readonly classList = { contains: () => false }; }
   const set = (name: string, value: unknown): void => { Object.defineProperty(globalThis, name, { value, configurable: true, writable: true }); };
   set('Element', FakeElement); set('HTMLSelectElement', class {}); set('MutationObserver', class { observe(): void {} disconnect(): void {} });
   set('window', { setTimeout: (run: () => void, ms: number) => setTimeout(run, ms), clearTimeout: (id: NodeJS.Timeout) => clearTimeout(id), addEventListener() {}, removeEventListener() {} });
   let shown = false;
   const box = { className: '', style: {}, offsetWidth: 80, offsetHeight: 20, setAttribute() {}, replaceChildren() {}, remove() {}, classList: { add: () => { shown = true; }, remove: () => { shown = false; } } };
-  const doc = { createElement: () => box, body: { append() {} }, documentElement: { clientWidth: 1000, clientHeight: 800 }, activeElement: null, addEventListener: (type: string, listen: (event: unknown) => void) => { if (type === 'pointerover') listeners.set(type, listen); }, removeEventListener() {} };
-  const stop = installTips(doc as unknown as Document), over = (target: unknown): void => listeners.get('pointerover')!({ pointerType: 'mouse', target });
+  const doc = { createElement: () => box, body: { append() {} }, documentElement: { clientWidth: 1000, clientHeight: 800 }, activeElement: null, addEventListener: (type: string, listen: (event: unknown) => void) => { if (type === 'pointerover' || (type === 'pointerdown' && !listeners.has(type))) listeners.set(type, listen); }, removeEventListener() {} };
+  const stop = installTips(doc as unknown as Document), over = (target: unknown, x = 20): void => listeners.get('pointerover')!({ pointerType: 'mouse', target, clientX: x, clientY: 20 });
   const wait = (ms: number): Promise<void> => new Promise(done => { setTimeout(done, ms); });
   try {
     const button = Object.assign(new FakeElement(), { dataset: { tip: 'Show the last 5m' }, getBoundingClientRect: () => ({ left: 10, right: 40, top: 10, bottom: 30 }) }), map = new FakeElement();
@@ -92,6 +92,13 @@ test('a button the pointer only crosses shows no tip, then or later; one it rest
     assert.equal(shown, true, 'rested on');
     over(map);
     assert.equal(shown, false, 'left');
+    // Karl, 2026-12-17: Table | Sizes | Usual are drawn again by a press, and the new button's tip opened over the figures just asked for.
+    const again = Object.assign(new FakeElement(), { dataset: button.dataset, getBoundingClientRect: button.getBoundingClientRect, isConnected: true }); tipOf.set(again, again);
+    over(button); listeners.get('pointerdown')!({ pointerType: 'mouse', target: button, clientX: 20, clientY: 20 }); Object.assign(button, { isConnected: false }); over(again); await wait(500);
+    assert.equal(shown, false, 'pressed and drawn again under a resting pointer');
+    over(map); over(again); await wait(500);
+    assert.equal(shown, true, 'come back to');
+    over(map);
   } finally {
     stop(); known.forEach((name, k) => { if (before[k]) Object.defineProperty(globalThis, name, before[k]!); else delete (globalThis as Record<string, unknown>)[name]; });
   }

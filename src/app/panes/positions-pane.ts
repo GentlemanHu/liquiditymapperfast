@@ -9,7 +9,7 @@ import { paintColumn } from './column-read.ts';
 import { addTune } from '../pane-tune.ts';
 import { helpButton } from '../help.ts';
 import { t } from '../i18n.ts';
-import { setTip } from '../tip.ts';
+import { setTip, tipAbove } from '../tip.ts';
 import { segmented, sizeControl } from '../ui.ts';
 import { SIZE_MAX_USD } from '../sizes.ts';
 import { togglePlus } from '../plus/panel.ts';
@@ -1329,7 +1329,7 @@ export class PositionsPane extends TimePane {
       const tips = [t('The block\'s figures: the positions seen open, those still open, the share still open (Held) and their value.'),
         t('The block\'s positions still open by size: each side\'s count, how the value splits between them, and each size\'s share of the value. Point at a size to light its positions on the chart.'),
         t('The block\'s count against the same 6-hour block of the 28 days before: the middle half shaded, the median a tick, this block a dot.')];
-      [...seg.children].forEach((b, i) => { setTip(b as HTMLElement, tips[i]!); });
+      [...seg.children].forEach((b, i) => { setTip(b as HTMLElement, tips[i]!); tipAbove(b as HTMLElement); });
       this.#detailSeg.replaceChildren(seg);
     }
     const left = `${Math.round(leftGutter(this.store.state) + at.left + 3)}px`, top = `${Math.round(this.#canvasTop + at.y0 - this.#switchH)}px`;
