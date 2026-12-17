@@ -498,6 +498,8 @@ export class ScriptPane extends TimePane {
     const stale = list.filter(r => { const o = was.get(r.id); return !o || o.source !== r.source || o.api !== r.api || JSON.stringify(o.options) !== JSON.stringify(r.options) || !r.on; });
     if (stale.some(r => this.#held.has(r.id))) { this.#held = new Map(this.#held); for (const r of stale) this.#held.delete(r.id); this.#heldGen++; this.onMapChanged(); }
     this.#records = list;
+    // A table open in its panel goes with its script.
+    const shown = this.#tablePanel; if (shown && !list.some(r => r.id === shown.id && r.on)) shown.panel.close();
     this.#version++;
     // A run still waiting for its worker to load holds the old scripts: dropped now, not at the next frame (the worker may load before it).
     this.#host.dropUnsent();
