@@ -91,6 +91,11 @@ export class LivesSource {
   /** The moment what is held is known to, and how long positions stay open, in tenths. */
   get held(): LifeSince['held'] { return this.#since?.held ?? null; }
 
+  /** Whether a day's file is listed and has not been answered for yet: what it would tell is then not known, never said to be missing. */
+  waits(day: string): boolean {
+    const listed = this.reads.deps.preview ? this.#listed : this.reads.deps.listed(), held = this.#days.get(day);
+    return !this.#wide && listed !== null && (listed.lives.includes(day) || listed.today === day) && (!held || (held.busy && !held.file));
+  }
   /** `dots`' day as drawn and as counted, or null where its file is not held. */
   of(dots: PositionsDots): LivedDay | null {
     const held = this.#wide ? null : this.#days.get(dots.day), file = held?.file;

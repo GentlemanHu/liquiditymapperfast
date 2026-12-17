@@ -1,5 +1,5 @@
 /**
- * The +PnL positions in the Range panel: what `range.ts` works out, laid out. One element the tool puts first in the map's summary (and alone in
+ * The PnL positions in the Range panel: what `range.ts` works out, laid out. One element the tool puts first in the map's summary (and alone in
  * the positions pane's), written again only when what it says changes, so nothing moves under a pointer while a live selection goes on.
  *
  * Its heading holds the choice of traders, the page's one (the pane's header and the layer's panel offer the same), and stays put: a press redraws what
@@ -27,7 +27,7 @@ import { sizeText } from '../sizes.ts';
 import { onlyWords } from './legend.ts';
 import { GroupPick } from './group-pick.ts';
 import { unreadWords } from './group-words.ts';
-import { bandOf, dotRadius, dotShown, halfOf } from './model.ts';
+import { bandOf, dotRadius, dotShown, halfOf, splitOf } from './model.ts';
 import { howWords, type HowWords } from './traces-words.ts';
 import { countOf, entryWords, groupWords, heldWords, inSpan, largestWords, leans, pickedWords, positionsSum, railBeats, railOf, sidesWords, spanWords, touches, valueOf, verdict, whoClosedWords, type HeldSum, type Picked, type PositionsSum } from './range.ts';
 
@@ -99,7 +99,7 @@ export class PositionsRange implements RangeLead {
   /** The positions pane's own summary: as above, or why there is none. */
   paneLines(sel: RangeSelection): RangeLine[] {
     const lines = this.lines(sel);
-    return lines.length ? lines : [{ key: 'positions-none', kind: 'note', tone: 'muted', cells: [positionsStatus(this.positions) ?? t('The +PnL positions are part of Plus.')] }];
+    return lines.length ? lines : [{ key: 'positions-none', kind: 'note', tone: 'muted', cells: [positionsStatus(this.positions) ?? t('The PnL positions are part of Plus.')] }];
   }
   made(sel: RangeSelection): void {
     this.gone();
@@ -215,6 +215,7 @@ export class PositionsRange implements RangeLead {
       el('h4', {}, words.heading, el('span', { class: 'pr-wc-span', textContent: words.span })),
       el('p', { class: `pr-wc-total ${sideCls}` }, el('span', { class: 'pr-wc-by', textContent: split === 'size' ? t('By size') : t('By profit') }), words.total),
       list,
+      words.rows.some(r => r.usual) ? el('p', { class: 'pr-wc-note', textContent: t('Usual: the median pace of the 28 days before') }) : '',
     ));
   }
   /** The motion a selection waits for, once its days are in and their prices too (or have been waited for long enough). */
@@ -241,7 +242,7 @@ export class PositionsRange implements RangeLead {
     if (!s.days) return this.positions.source.load() === 'loading' ? t('Loading…') : t('No positions are held for these days.');
     // Days whose files do not tell the group chosen apart say nothing of it: never that none was open in them.
     const minUsd = this.positions.prefs.value.minUsd, unread = this.#unread(s);
-    if (unread.length >= s.days) return unreadWords(unread);
+    if (unread.length >= s.days) return unreadWords(unread, splitOf(s.group));
     return minUsd > 0 ? lined ? t('No position of {size} or larger from here was still open at the day\'s end.', { size: `$${sizeText(minUsd)}` }) : t('No position of {size} or larger here.', { size: `$${sizeText(minUsd)}` }) : t('No position from here was still open at the day\'s end.');
   }
 
@@ -250,7 +251,7 @@ export class PositionsRange implements RangeLead {
 
   #build(s: PositionsSum, pane: boolean, empty: string | null, missing: number): void {
     this.#pieces = []; this.#railOf = []; this.#more = null;
-    const unread = unreadWords(this.#unread(s)), untold = unread && unread !== empty ? [el('p', { class: 'pr-when', textContent: unread })] : [];
+    const unread = unreadWords(this.#unread(s), splitOf(s.group)), untold = unread && unread !== empty ? [el('p', { class: 'pr-when', textContent: unread })] : [];
     if (empty) { this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: empty }), ...untold, ...(pane && s.held ? this.#held(s.held, s) : []), this.#howBox); return; }
     const v = verdict(s), held = pane && s.held ? this.#held(s.held, s) : [];
     this.#body.replaceChildren(el('p', { class: 'pr-when', textContent: [spanWords(s), onlyWords(this.positions.prefs.value.minUsd)].filter(Boolean).join(' · ') }), ...(missing ? [el('p', { class: 'pr-when', textContent: t('{n} of {total} days are loaded.', { n: s.days, total: s.days + missing }) })] : []), ...untold, el('p', { class: `pr-verdict${sideClass(v.side)}`, textContent: v.text }),

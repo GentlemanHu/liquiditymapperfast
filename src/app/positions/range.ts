@@ -1,5 +1,5 @@
 /**
- * What the Range tool says of the +PnL positions in a selection (Karl, 2026-12-07: "the plus feature data should stand out ... charts, insights,
+ * What the Range tool says of the PnL positions in a selection (Karl, 2026-12-07: "the plus feature data should stand out ... charts, insights,
  * even animations based on real data"), worked out with no page: `range-card.ts` lays it out, `tests/app-positions-range.test.mts` holds it.
  * Designed with Astra, Neon and the advisor over three rounds.
  *
@@ -21,7 +21,7 @@ import { usd as usdText } from '../format.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import { BLOCK_MS, DAY_MS, DOT_GROUP, momentOf, placeOf, type PositionsDots } from './format.ts';
 import { FOUND_BEFORE_MS } from './live-orders.ts';
-import { UNLABELLED_SAID, dotShown, lowerBound, type BlockBar, type PositionsGroup } from './model.ts';
+import { UNLABELLED_SAID, UNTOLD_HELD, dotShown, lowerBound, type BlockBar, type PositionsGroup } from './model.ts';
 
 /** A selection's time and, for a box, its prices. */
 export interface RangeSpan { t0: number; t1: number; p0: number | null; p1: number | null }
@@ -185,7 +185,7 @@ function heldOf(bars: readonly BlockBar[], span: RangeSpan): PositionsSum['held'
   const side = (key: 'long' | 'short'): HeldSum => {
     let open = 0, seen = 0, late = 0;
     for (const b of inside) { open += b[key].open; seen += b[key].seen; late += b[key].late ?? 0; }
-    return { open, seen, known: seen > 0 && late < UNLABELLED_SAID * Math.max(1, open) };
+    return { open, seen, known: seen > 0 && late < UNLABELLED_SAID * Math.max(1, open) && !inside.some(b => (b.untold?.share ?? 0) >= UNTOLD_HELD) };
   };
   return { long: side('long'), short: side('short') };
 }
