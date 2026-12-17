@@ -342,7 +342,7 @@ export class ScriptPane extends TimePane {
     this.#sheet = sheet;
     // A preview's line has no buttons (`mapLegend`).
     const places = all.filter(p => p.id !== PREVIEW_LINE);
-    const key = `${sheet}|${places.map(p => `${p.id}:${Math.round(p.x)},${Math.round(p.y)}:${this.#hiddenOf(p.id)}:${this.#foldedOf(p.id)}:${this.#toolsOf(p.id, true)}`).join('|')}`;
+    const key = `${sheet}|${places.map(p => `${p.id}:${Math.round(p.x)},${Math.round(p.y)}:${this.#hiddenOf(p.id)}:${this.#foldedOf(p.id)}:${this.#failedOf(p.id)}:${this.#toolsOf(p.id, true)}`).join('|')}`;
     if (key === this.#legendToolsKey) return;
     this.#legendToolsKey = key;
     this.#syncTools(this.legendTools, this.#legendButtons, places, 0, 0, true);
@@ -351,6 +351,8 @@ export class ScriptPane extends TimePane {
 
   #hiddenOf(id: string): boolean { return this.#records.find(r => r.id === id)?.hidden === true; }
   #foldedOf(id: string): boolean { return this.#records.find(r => r.id === id)?.folded === true; }
+  /** Whether a script stopped on an error: it has no table to fold then (its line says why). */
+  #failedOf(id: string): boolean { return this.resultOf(id)?.ok === false; }
   /**
    * How many buttons a script has beside its name: a "?" first for one of the page's own (`builtinOf`), then the three every script has, and in
    * the map's legend (`legend`) a table's. Told from the script's text, never from an answer, so no button moves when one comes.
@@ -393,7 +395,7 @@ export class ScriptPane extends TimePane {
         if (grid.getAttribute('aria-label') !== words) { grid.setAttribute('aria-label', words); setTip(grid, words); }
         if (this.#sheet) grid.removeAttribute('aria-pressed'); else grid.setAttribute('aria-pressed', String(!folded));
         grid.dataset.folded = String(folded && !this.#sheet);
-        grid.disabled = record.hidden === true;
+        grid.disabled = record.hidden === true || this.#failedOf(place.id);
       } else grid?.remove();
       const hide = box.querySelector<HTMLButtonElement>('.script-row-hide')!, hidden = this.#hiddenOf(place.id);
       if (hide.dataset.hidden !== String(hidden)) {
