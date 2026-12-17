@@ -6,7 +6,7 @@ import { DEPTH_FUNCTIONS, FULL_RUN_MS, MAX_PLOTS, PLOTS, RUN_MS, STEPS_PER_CANDL
 import { DateValue, HostObject, NativeFunction, ScriptRuntimeError, isCallable, isPlain, num, own, plain, text, toData, truthy, type Value } from './values.ts';
 import { BUILTINS, MAX_WINDOW, makeInstance, type Candle, type Instance } from './builtins.ts';
 import { COLOR_NAMES, interpolateColors, rgb, safeColor } from './colors.ts';
-import { ALERT_SOUNDS, ALERT_TEXT, MARK_TEXT, MARK_TIP, MAX_ALERTS, MAX_TABLE_ROWS, MAX_TABLE_VALUES, PLOT_FIELDS, TABLE_TEXT, type AlertOut, type AlertSound, type PlotKind, type PlotOut, type ScriptCell, type ScriptResult } from '../protocol.ts';
+import { ALERT_SOUNDS, ALERT_TEXT, MARK_TEXT, MARK_TIP, MAX_ALERTS, MAX_TABLE_ROWS, MAX_TABLE_VALUES, PLOT_FIELDS, TABLE_TEXT, tablePlaceOf, tableSizeOf, type AlertOut, type AlertSound, type PlotKind, type PlotOut, type ScriptCell, type ScriptResult, type TablePlace, type TableSize } from '../protocol.ts';
 import { DEFAULT_SCRIPT_THEME, filterKey, type BarInputs, type SourceFilter, type SourceInputs } from '../inputs.ts';
 import type { OptionValue } from '../types.ts';
 
@@ -25,7 +25,7 @@ import type { OptionValue } from '../types.ts';
  * - a name assigned at the top without `var`/`let`/`const` keeps its value from candle to candle, and `name[1]` is its value one candle back;
  * - the functions of `builtins.ts` (`sma`, `ema`, `cum`, ...), each call keeping its own state, and the plots (`line`, `histogram`, `mark`, ...);
  * - `alert(text, sound=..., when=bar|close)`: an alert at the candle under way or the last one closed (older candles are history).
- * - `table.row(name, value, ...)` and `table.columns(title, ...)`: a table on the map, as the newest candle writes it (version 4).
+ * - `table.row(name, value, ...)`, `table.columns(title, ...)` and `table.place(where, size=...)`: a table on the map, as the newest candle writes it (version 4).
  * A candle that was not recorded reads NaN, and a function given NaN answers NaN and keeps its state, so a line starts where the data does.
  */
 
@@ -480,7 +480,7 @@ export function createRunner(id: string, source: string, optionValues: Record<st
    * The table (`table.row(name, value, ...)`, `table.columns(title, ...)`): what the newest candle of the run writes and nothing else, so a
    * row the newest candle does not reach is not there, and a live update writes the whole of it again. A call on an older candle does nothing.
    */
-  let rows: ScriptCell[][] = [], titles: string[] = [], tableCut = false;
+  let rows: ScriptCell[][] = [], titles: string[] = [], tableCut = false, where: TablePlace | null = null, sized: TableSize | null = null, misplaced = '';
   const cellText = (v: Value): string => {
     const s = (typeof v === 'number' ? tableNumber(v) : v === undefined || v === null ? '–' : isCallable(v) || isPlain(v) || v instanceof HostObject ? '–' : text(v)).replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim();
     charge(budget, 1 + (s.length >> 4));
@@ -492,7 +492,7 @@ export function createRunner(id: string, source: string, optionValues: Record<st
     const c = v.color, color = typeof c === 'string' && c && c.length <= 64 ? safeColor(c, '') : '';
     return { text: cellText(v.value), ...(color ? { color } : {}) };
   };
-  const tableObject = new HostObject('table', k => k === 'row' ? tableRow : k === 'columns' ? tableColumns : undefined);
+  const tableObject = new HostObject('table', k => k === 'row' ? tableRow : k === 'columns' ? tableColumns : k === 'place' ? tablePlace : undefined);
   const tableRow = new NativeFunction('row', args => {
     if (i !== n - 1 || !args.length) return undefined;
     if (rows.length >= MAX_TABLE_ROWS || args.length > MAX_TABLE_VALUES + 1) tableCut = true;
@@ -503,6 +503,13 @@ export function createRunner(id: string, source: string, optionValues: Record<st
     if (i !== n - 1) return undefined;
     if (args.length > MAX_TABLE_VALUES) tableCut = true;
     titles = args.slice(0, MAX_TABLE_VALUES).map(v => v === undefined || v === null ? '' : cellText(isPlain(v) ? v.value : v));
+    return undefined;
+  });
+  // Where the table stands and how large until the person moves or sizes it; a text that names none is said, and the last call counts.
+  const tablePlace = new NativeFunction('place', (args, named) => {
+    if (i !== n - 1) return undefined;
+    const read = <T>(v: Value, of: (said: string) => T | null): T | null => { if (v === undefined || v === null) return null; const said = cellText(v), got = of(said); if (got === null) misplaced = said || '""'; return got; };
+    where = read(args[0], tablePlaceOf); sized = read(args[1] ?? named?.size, tableSizeOf);
     return undefined;
   });
   /** A histogram bar of 0 is not drawn (an empty candle leaves no stub). */
@@ -642,7 +649,7 @@ export function createRunner(id: string, source: string, optionValues: Record<st
         const oldEnds = from?.ends.get(site) ?? null;
         if (oldEnds) { p.ends = new Float64Array(n).fill(NaN); p.ends.set(oldEnds.subarray(0, start)); } else p.ends = null;
       }
-      rows = []; titles = []; tableCut = false;
+      rows = []; titles = []; tableCut = false; where = null; sized = null; misplaced = '';
       alerts = []; alertsFrom = Math.max(0, inputs.forming ? n - 2 : n - 1);
       candleColors = from ? from.candleColors.slice(0, start) : [];
       colored = candleColors.some(c => c);
@@ -672,8 +679,9 @@ export function createRunner(id: string, source: string, optionValues: Record<st
       dropZeros();
       const out: PlotOut[] = plotOrder.map(site => { const p = plots.get(site)!; return { kind: p.kind, title: p.title, style: p.style, fields: p.fields, colors: p.colors, ...(p.kind === 'mark' ? { texts: p.texts, tips: p.tips } : {}), ...(p.kind === 'level' ? { texts: p.texts, ends: p.ends } : {}) }; });
       if (tableCut) warnings.push({ code: 'table-cut' });
+      if (misplaced) warnings.push({ code: 'table-place', detail: misplaced });
       if (!out.length && !colored && !alertSites && !a.table) warnings.push({ code: 'no-plots' });
-      return { id, ok: true, plots: out, warnings, steps: budget.steps, ms: now() - started, ...(colored ? { candleColors: Array.from({ length: n }, (_, k) => candleColors[k] ?? '') } : {}), ...(alerts.length ? { alerts } : {}), ...(rows.length ? { table: { columns: titles, rows } } : {}) };
+      return { id, ok: true, plots: out, warnings, steps: budget.steps, ms: now() - started, ...(colored ? { candleColors: Array.from({ length: n }, (_, k) => candleColors[k] ?? '') } : {}), ...(alerts.length ? { alerts } : {}), ...(rows.length ? { table: { columns: titles, rows, ...(where ? { place: where } : {}), ...(sized ? { size: sized } : {}) } } : {}) };
     },
   };
   return runner;

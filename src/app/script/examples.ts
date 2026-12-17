@@ -14,7 +14,7 @@ export function examples(): { key: ExampleKey; name: string; source: string; pla
     { key: SWING_ID, name: t('Strong and weak highs and lows'), source: SWING_SOURCE, place: 'map' },
     // A table alone: what the last hour, four hours, day and week did, in figures that stay on the chart.
     { key: 'recent-moves', name: t('Recent moves'), place: 'map', source: `// Recent moves: a table of how far the price went over the last hour, four hours, day and week, and of Binance's delta, what
-// was bought there at market less what was sold, over the same time. The newest candle writes the table; the chart places it.
+// was bought there at market less what was sold, over the same time. The newest candle writes the table; table.place("top right") would start it in another corner.
 
 // Kept from candle to candle, so price[n] is the close n candles back.
 price = $price.close

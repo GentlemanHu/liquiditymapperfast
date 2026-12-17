@@ -65,7 +65,7 @@ import { TrapData, trapStatusText, trapText, type Trap } from '../traps.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type PinchInfo, type Pt } from '../touch.ts';
 import { PRICE_SPAN_SHARE, TIME_SPAN_MS, fitPrices, focusWindow, followPrice, holdPixel, limitFactor, liveEdgeShown, priceAtEdge, priceHeldAfter, priceRef, regionAt, wheelZoom, zoomedView } from './heat-zoom.ts';
 import { language, t, tn } from '../i18n.ts';
-import { el } from '../dom.ts';
+import { el, setHidden } from '../dom.ts';
 import { FREE_DAYS, plusFree, plusTiers } from '../plus/config.ts';
 import { openMenu, type MenuItem } from '../menu.ts';
 import { toast } from '../toast.ts';
@@ -83,8 +83,10 @@ import { linesToAsk } from '../sizes.ts';
 import { MAX_COUNT, chartKinds, linesCount, linesSource, profileAnchorOf, resolveZone, type LineKind, type TradedSettings } from '../traded/settings.ts';
 import { ANCHOR_BAR_MS, PROFILE_ANCHOR_REACH_MS, PROFILE_FINE_REACH_MS, anchorAt, anchorSnapshot, anchorTag, answerFits, snapshotDue, type AnchorSnapshot, type ProfileAnchorStart } from '../traded/anchor.ts';
 import { liveUpdate, scriptStart, type ScriptBarsState } from '../script/bars.ts';
-import { TablesPicture, tableRoom } from '../script/table.ts';
-import type { ScriptTable } from '../script/protocol.ts';
+import { TablePicture, wholeHeight } from '../script/table.ts';
+import { TABLES_SHARE_H, gripOf, movedBox, pulledScale, restBox, settle, shareOut, spotAt, spotNow, tableAt, tableRoom, SIZE_SCALE, type Box as TableBox, type TableAt } from '../script/table-place.ts';
+import { TABLE_PLACES, type ScriptTable, type TablePlace } from '../script/protocol.ts';
+import type { TableSpot } from '../script/types.ts';
 import { dayStartOf, enabledStats, readsRows, coinRunOf } from './bar-stats.ts';
 import { preRollMs } from '../size-history/model.ts';
 import { WARM_IDLE, WARM_LOOK_MS, warmAfter, warmLiquidationSpan, warmNext, type WarmState } from '../size-history/warm.ts';
@@ -348,7 +350,13 @@ const LEGEND_MIN_BESIDE_PX = 160;
 const SCRIPT_LINES = 6, SCRIPT_TOOL_W = 20, SCRIPT_TOOL_W_TOUCH = 28;
 
 /** A line of the map's legend for a script drawn on the map (given by the Scripts pane): its name, colour, values or state, and how many buttons it has. */
-export interface ScriptLegendLine { id: string; name: string; color: string; text: string; tone: 'text' | 'muted' | 'error'; tools: number; table?: ScriptTable }
+export interface ScriptLegendLine { id: string; name: string; color: string; text: string; tone: 'text' | 'muted' | 'error'; tools: number; table?: ScriptTable; spot?: TableSpot }
+/** A script's table as it stands on the map: its box on the plot, the size it is drawn at, whether the legend holds it, and whether a hand may move it. */
+interface TableDrawn { id: string; box: TableBox; at: TableAt; scale: number; held: boolean; movable: boolean; cut: boolean; asked: Pick<ScriptTable, 'place' | 'size'>; spot: TableSpot | null; picture: TablePicture }
+/** The room between a table and the edge of its plate. */
+const TABLE_PAD_X = 6, TABLE_PAD_Y = 5;
+/** The corner of a table that sizes it (px), and for a finger. */
+const GRIP_PX = 13, GRIP_TOUCH_PX = 26;
 /** A map pane narrower than this gets the narrow price axis and profile column. */
 const COMPACT_PANE = 520;
 
@@ -714,8 +722,15 @@ export class HeatPane {
   scriptLegend: (t: number | null, valued: number) => ScriptLegendLine[] = () => [];
   /** Where each script line's buttons go, in this pane's own pixels, once the legend is drawn (the Scripts pane places them). */
   onScriptLegend: (places: readonly { id: string; x: number; y: number }[], sheet: boolean) => void = () => {};
-  /** The scripts' tables as drawn in the legend (script/table.ts). */
-  #tables = new TablesPicture();
+  /** The scripts' tables (script/table.ts): a picture each, and where each was drawn last, the one on top last. */
+  #tables = new Map<string, TablePicture>(); #tablesDrawn: TableDrawn[] = [];
+  /** The table under the pointer (or tapped); the one a hand moves or sizes, with where it was taken; what tables at rest make way for. */
+  #tableHover: string | null = null;
+  #tableHand: { id: string; kind: 'move' | 'size'; from: Pt; start: TableDrawn; moved: boolean; x: number; y: number; scale: number } | null = null;
+  #tablesClear: TableBox[] = []; #legendParts: TableBox[] = []; #tablesLost = 0; #legendTableAt = { x: 6, y: 0 }; #touchTable = false;
+  /** What a hand did with a table, for the Scripts pane to keep (null: back to where its script has it), and its small buttons. */
+  onTable: { spot(id: string, spot: TableSpot | null): void; fold(id: string): void; open(id: string, anchor: HTMLElement): void } | null = null;
+  readonly #tableTools = el('div', { class: 'table-tools' });
   #glCanvas = document.createElement('canvas');
   #ctx: CanvasRenderingContext2D;
   /**
@@ -1183,7 +1198,8 @@ export class HeatPane {
       });
     }
     // The pointer's layer right after the overlay: over it and under what is stacked over it, as when it was drawn into the overlay.
-    this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#liqKind, this.#liqPhone, this.#liqHistory, this.#said);
+    this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#liqKind, this.#liqPhone, this.#liqHistory, this.#said, this.#tableTools);
+    this.#bindTableTools();
     host.append(this.root);
     // WebGL2, or a 2D canvas where the browser gives none; the 2D picture may need a fresh element in the canvas's place, so the pane takes the renderer's.
     this.gl = heatRenderer(this.#glCanvas);
@@ -2822,8 +2838,7 @@ export class HeatPane {
     const namesH = scriptRows ? scriptRows * lineH + 2 : 0;
     // The scripts' tables, at the legend's foot: of the newest candle, whatever the pointer is on, so they are laid out once an answer. None
     // where the names alone are listed: their buttons open them in a panel there.
-    const tables = this.#tables, asks = namesOnly ? [] : listed.flatMap(s => s.table ? [{ id: s.id, name: s.name, color: s.color, table: s.table }] : []);
-    tables.set(asks, tableRoom(this.plotW, this.plotH, room), listed.length > 1, p, this.#dpr);
+    const tables = this.#legendTables(namesOnly ? [] : listed, room, listed.length > 1), moreTables = tables.missing ? tn(tables.missing, '+{n} more table', '+{n} more tables') : '';
     const depthTop = 6 + textH + positionsH + namesH, since = this.hub.depthSince();
     const depth = depthStartShown(since, this.view.t0, this.view.t1) ? this.#depthRow(wide, since, room, dy) : null;
     const depthLines = depth?.lines ?? [], depthW = depth?.width ?? 0;
@@ -2833,8 +2848,10 @@ export class HeatPane {
     this.#legendNeed = Math.min(LEGEND_NEED_PX, Math.ceil(Math.max(detailNatural, wide(phone ? `${name}  ${state.timeframe}` : title) + tailW) / 16) * 16);
     const plateW = Math.max(titleW + tailW, detailW, noteW, scriptsW, depthW, positions ? positions.width : 0) + 14, plateH = textH + positionsH + namesH + 14 * depthLines.length;
     // The tables stand on a plate of their own width joined under it, so they hide no more of the map than they need.
-    const tableW = tables.height ? tables.width + 14 : 0, tableH = tables.height ? tables.height + 3 : 0, tablesY = 6 + plateH;
+    const tablesW = Math.max(tables.width, moreTables ? wide(moreTables) : 0), tablesH = tables.height + (moreTables ? 14 + (tables.height ? 0 : 4) : 0);
+    const tableW = tablesH ? tablesW + 14 : 0, tableH = tablesH ? tablesH + 3 : 0, tablesY = 6 + plateH;
     this.#legendBox = { right: 6 + Math.max(plateW, tableW), bottom: tablesY + dy + tableH };
+    this.#legendParts = [{ x: 0, y: 0, w: 6 + plateW, h: tablesY + dy }, ...(tableH ? [{ x: 0, y: 0, w: 6 + tableW, h: tablesY + dy + tableH }] : [])];
     // Shifted by a translation alone, undone after: a save and restore here would also take back the font, alignment and colours this leaves set,
     // which what is drawn after the legend inherits (Sol: the crosshair's labels took the title's 600 12px).
     if (dy) ctx.translate(0, dy);
@@ -2862,7 +2879,15 @@ export class HeatPane {
       y += lineH;
     });
     if (moreScripts) { ctx.fillStyle = p.muted; ctx.fillText(moreScripts, 12, y); }
-    tables.paint(ctx, 12, tablesY);
+    let tableY = tablesY;
+    this.#tablesDrawn = []; this.#legendTableAt = { x: 6, y: tablesY + dy };
+    for (const { line, at, picture } of tables.shown) {
+      ctx.fillStyle = p.line; ctx.fillRect(12, tableY + 3, tablesW, 1);
+      picture.paint(ctx, 12, tableY);
+      this.#tablesDrawn.push(this.#tableDrawn(line, at, picture, { x: 6, y: tableY + dy, w: picture.width + 12, h: picture.height + 3 }, true));
+      tableY += picture.height;
+    }
+    if (moreTables) { ctx.textAlign = 'left'; ctx.fillStyle = p.muted; ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.fillText(moreTables, 12, tableY + (tables.height ? 7 : 10)); }
     if (depthLines.length) {
       // The sample in the swatches' column, three dashes of the line's pattern; the pen given back as it was found.
       const mid = depthTop + 4, pen = ctx.strokeStyle;
@@ -2873,7 +2898,156 @@ export class HeatPane {
     // The buttons are page elements over this canvas, placed in the pane's own pixels (the plot starts after the columns left of it).
     const canvas = ctx.canvas as HTMLCanvasElement;
     this.onScriptLegend(places.map(q => ({ id: q.id, x: canvas.offsetLeft + this.#left + q.x, y: canvas.offsetTop + dy + q.y })), namesOnly);
+    this.#paintTables(ctx, namesOnly ? [] : told.filter(s => s.table && !tables.held.has(s.id)));
   }
+
+  /** Where a table stands now: where a hand holds it, else by the person's word, the script's or the page's (`tableAt`). */
+  #tableAtNow(line: ScriptLegendLine): TableAt {
+    const at = tableAt(line.table!, line.spot), hand = this.#tableHand;
+    if (hand?.id !== line.id || !hand.moved) return at;
+    return hand.kind === 'size' ? { ...at, scale: hand.scale } : { ...at, dx: 0, dy: 0 };
+  }
+  #tablePicture(id: string): TablePicture { let picture = this.#tables.get(id); if (!picture) this.#tables.set(id, picture = new TablePicture()); return picture; }
+  #tableDrawn(line: ScriptLegendLine, at: TableAt, picture: TablePicture, box: TableBox, held: boolean): TableDrawn {
+    return { id: line.id, box, at, scale: picture.scale, held, movable: line.tools > 0, cut: picture.cut, asked: line.table!, spot: spotNow(line.table!, line.spot), picture };
+  }
+  /** The tables at the legend's foot, one under another, sharing the height; those with no room for even a row are counted. */
+  #legendTables(listed: readonly ScriptLegendLine[], room: number, headed: boolean): { shown: { line: ScriptLegendLine; at: TableAt; picture: TablePicture }[]; held: Set<string>; width: number; height: number; missing: number } {
+    const plot = { w: this.plotW, h: this.plotH }, here = listed.flatMap(line => { if (!line.table) return []; const at = this.#tableAtNow(line); return at.place === 'top left' && at.dx === undefined ? [{ line, at }] : []; });
+    const most = Math.max(0, ...here.map(h => tableRoom(plot, h.at.scale).height));
+    const out = { shown: [] as { line: ScriptLegendLine; at: TableAt; picture: TablePicture }[], held: new Set(here.map(h => h.line.id)), width: 0, height: 0, missing: 0 };
+    // As many as fit, the first ones: shared among all of them, a short map's height would leave each with no room for a row.
+    for (let n = here.length; n > 0; n--) {
+      const some = here.slice(0, n), shares = shareOut(some.map(h => wholeHeight(h.line.table!, headed, true) * h.at.scale), most);
+      const shown = some.map(({ line, at }, k) => {
+        const picture = this.#tablePicture(line.id);
+        picture.set({ id: line.id, name: line.name, color: line.color, table: line.table! }, { width: Math.min(room, tableRoom(plot, at.scale).width), height: Math.ceil(shares[k]!) }, at.scale, headed, true, this.#palette, this.#dpr);
+        return { line, at, picture };
+      });
+      if (n > 1 && shown.some(s => !s.picture.height)) continue;
+      for (const s of shown) if (s.picture.height) { out.shown.push(s); out.width = Math.max(out.width, s.picture.width); out.height += s.picture.height; }
+      break;
+    }
+    out.missing = here.length - out.shown.length + this.#tablesLost;
+    return out;
+  }
+  /**
+   * The tables that stand elsewhere on the map, each on a plate of its own under its script's name: those at rest at one of the six places, clear
+   * of the legend, the corner buttons, the bands along the top and each other, then those a hand moved, on top.
+   */
+  #paintTables(ctx: CanvasRenderingContext2D, lines: readonly ScriptLegendLine[]): void {
+    const pw = this.plotW, ph = this.plotH, plot = { w: pw, h: ph }, p = this.#palette, all = new Set([...lines.map(l => l.id), ...this.#tablesDrawn.map(d => d.id)]);
+    for (const id of this.#tables.keys()) if (!all.has(id)) this.#tables.delete(id);
+    const taken: TableBox[] = [...this.#legendParts], corner = this.#cornerTools(pw), note = this.store.state.liqLevels.on ? this.#liqNoteBox : null;
+    if (corner) taken.push({ x: corner.x0, y: 0, w: corner.x1 - corner.x0, h: corner.y1 - this.overlay.offsetTop });
+    if (note) taken.push({ x: note.x0, y: note.top, w: note.x1 - note.x0, h: note.bottom - note.top });
+    for (const band of this.#arranged.top) taken.push({ x: 0, y: band.top, w: pw, h: band.height });
+    if (!this.#liveButton.hidden) { const b = this.#liveButton; taken.push({ x: b.offsetLeft - this.overlay.offsetLeft - this.#left, y: b.offsetTop - this.overlay.offsetTop, w: b.offsetWidth, h: ph }); }
+    this.#tablesClear = taken;
+    const resting: TableBox[] = [];
+    const asks = lines.map(line => ({ line, at: this.#tableAtNow(line) })), pad = 2 * TABLE_PAD_Y;
+    let lost = 0;
+    const place = ({ line, at }: (typeof asks)[number], height: number, boxOf: (w: number, h: number) => { box: TableBox; place: TablePlace }): void => {
+      const picture = this.#tablePicture(line.id), room = tableRoom(plot, at.scale);
+      picture.set({ id: line.id, name: line.name, color: line.color, table: line.table! }, { width: Math.max(0, room.width - 2 * TABLE_PAD_X), height: Math.max(0, Math.min(room.height, Math.ceil(height)) - pad) }, at.scale, true, false, p, this.#dpr);
+      if (!picture.height) { lost++; return; }
+      const stands = boxOf(picture.width + 2 * TABLE_PAD_X, picture.height + pad);
+      this.#tablesDrawn.push(this.#tableDrawn(line, { ...at, place: stands.place }, picture, stands.box, false));
+    };
+    for (const where of TABLE_PLACES) {
+      const here = asks.filter(a => a.at.place === where && a.at.dx === undefined); if (!here.length) continue;
+      const shares = here.length > 1 ? shareOut(here.map(a => wholeHeight(a.line.table!, true, false) * a.at.scale + pad), ph * TABLES_SHARE_H) : [ph];
+      here.forEach((a, k) => place(a, shares[k]!, (w, h) => { const at = settle(where, w, h, plot, taken, resting); resting.push(at.box); return at; }));
+    }
+    const hand = this.#tableHand;
+    for (const a of asks) if (a.at.dx !== undefined) place(a, ph, (w, h) => ({ place: a.at.place, box: hand?.id === a.line.id && hand.kind === 'move' ? { x: Math.max(2, Math.min(pw - w - 2, hand.x)), y: Math.max(2, Math.min(ph - h - 2, hand.y)), w, h } : movedBox({ place: a.at.place, dx: a.at.dx!, dy: a.at.dy! }, w, h, plot) }));
+    // Those with no room for even a row are counted in the legend, as its own are, never just gone.
+    if (lost !== this.#tablesLost) { this.#tablesLost = lost; this.invalidateHover(); }
+    // The one under the pointer comes to the front, so one another table covers can be read and taken.
+    const lit = hand?.id ?? this.#tableHover, round = Math.min(6, this.#radius * 2), front = this.#tablesDrawn.findIndex(d => d.id === lit);
+    if (front >= 0) this.#tablesDrawn.push(...this.#tablesDrawn.splice(front, 1));
+    for (const d of this.#tablesDrawn) {
+      if (!d.held) {
+        // As dense as the legend's: columns of small figures over a bright map.
+        ctx.globalAlpha = 0.92; ctx.fillStyle = p.panel; ctx.beginPath(); ctx.roundRect(d.box.x, d.box.y, d.box.w, d.box.h, round); ctx.fill(); ctx.globalAlpha = 1;
+        d.picture.paint(ctx, d.box.x + TABLE_PAD_X, d.box.y + TABLE_PAD_Y);
+      }
+      if (d.id !== lit || !d.movable) continue;
+      // Under the pointer it shows it is a thing of its own: its edge, and the corner that sizes it.
+      const { x, y, w, h } = d.box, grip = gripOf(d.at.place), gx = grip.right ? x + w - 2.5 : x + 2.5, gy = grip.bottom ? y + h - 2.5 : y + 2.5, sx = grip.right ? -1 : 1, sy = grip.bottom ? -1 : 1;
+      ctx.lineWidth = 1; ctx.setLineDash([]); ctx.strokeStyle = p.muted; ctx.beginPath(); ctx.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, round); ctx.stroke();
+      ctx.strokeStyle = p.text; ctx.beginPath(); for (const k of [3, 6]) { ctx.moveTo(gx + sx * k, gy); ctx.lineTo(gx, gy + sy * k); } ctx.stroke();
+    }
+    if (this.#tableHover !== null && !this.#tablesDrawn.some(d => d.id === this.#tableHover)) this.#tableHover = null;
+    this.#placeTableTools();
+  }
+  /** The table at (`x`, `y`) that a hand may take, the top one; `touch`: its sizing corner reaches a finger's width. */
+  #tableUnder(x: number, y: number, touch = false): { table: TableDrawn; grip: boolean } | null {
+    const reach = touch ? GRIP_TOUCH_PX : GRIP_PX;
+    for (let k = this.#tablesDrawn.length - 1; k >= 0; k--) {
+      const d = this.#tablesDrawn[k]!, b = d.box; if (!d.movable || x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) continue;
+      const g = gripOf(d.at.place);
+      return { table: d, grip: (g.right ? b.x + b.w - x : x - b.x) <= reach && (g.bottom ? b.y + b.h - y : y - b.y) <= reach };
+    }
+    return null;
+  }
+  /** Whether presses are the tables' now: not while a tool is armed that takes the next press on the plot. */
+  #tablesFree(): boolean { const st = this.store.state; return !this.range?.armed && !this.draw?.placing && !st.vwapAnchoring && !st.profileAnchoring; }
+  #takeTable(at: Pt, touch = false): boolean {
+    const hit = this.#tablesFree() ? this.#tableUnder(at.x, at.y, touch) : null; if (!hit) return false;
+    this.#tableHand = { id: hit.table.id, kind: hit.grip ? 'size' : 'move', from: at, start: hit.table, moved: false, x: hit.table.box.x, y: hit.table.box.y, scale: hit.table.scale };
+    this.#tableHover = hit.table.id; this.invalidateHover();
+    return true;
+  }
+  #pullTable(at: Pt): void {
+    const hand = this.#tableHand; if (!hand) return;
+    const dx = at.x - hand.from.x, dy = at.y - hand.from.y;
+    if (!hand.moved && Math.hypot(dx, dy) < DRAG_MIN_PX) return;
+    hand.moved = true;
+    if (hand.kind === 'size') hand.scale = pulledScale(hand.start.at.place, hand.start, dx, dy); else { hand.x = hand.start.box.x + dx; hand.y = hand.start.box.y + dy; }
+    this.invalidateHover();
+  }
+  /** The hand lets the table go: where it is now, or how large, is kept with the script; `keep` false puts it back as it was taken. */
+  #dropTable(keep = true): void {
+    const hand = this.#tableHand; if (!hand) return;
+    const now = this.#tablesDrawn.find(d => d.id === hand.id);
+    this.#tableHand = null; this.invalidateHover();
+    if (!keep || !hand.moved || !now) return;
+    const { asked, spot } = hand.start, next: TableSpot = { ...spot };
+    if (hand.kind === 'size') {
+      // Near the script's own size is the script's own size.
+      const own = SIZE_SCALE[asked.size ?? 'normal'];
+      if (Math.abs(hand.scale - own) < 0.03) delete next.scale; else next.scale = { by: Math.round(hand.scale * 1000) / 1000, was: asked.size ?? '' };
+    } else {
+      const plot = { w: this.plotW, h: this.plotH }, others = this.#tablesDrawn.filter(d => d.id !== hand.id && !d.held && d.at.dx === undefined).map(d => d.box);
+      const rests = TABLE_PLACES.map((place: TablePlace) => ({ place, ...(place === 'top left' ? this.#legendTableAt : restBox(place, now.box.w, now.box.h, plot, [...this.#tablesClear, ...others])) }));
+      const at = spotAt(now.box, plot, rests);
+      if (at.dx === undefined && at.place === (asked.place ?? 'top left')) delete next.at; else next.at = { ...at, was: asked.place ?? '' };
+    }
+    this.onTable?.spot(hand.id, next.at || next.scale ? next : null);
+  }
+  /** The small buttons beside the table under the pointer: the whole of it where some is left out, back to where its script has it, fold it away. */
+  #bindTableTools(): void {
+    const box = this.#tableTools, key = (cls: string, words: string, run: (id: string, b: HTMLElement) => void): HTMLButtonElement => { const b = el('button', { type: 'button', class: cls, ariaLabel: words, tip: words }); b.onclick = () => { const id = this.#tableHover; if (id !== null) run(id, b); }; return b; };
+    box.hidden = true; box.setAttribute('data-no-capture', '');
+    box.append(key('table-whole', t('Show the whole table'), (id, b) => this.onTable?.open(id, b)), key('table-back', t('Back to the script\'s own place and size'), id => this.onTable?.spot(id, null)), key('table-fold', t('Fold this script\'s table away'), id => { this.#tableHover = null; this.onTable?.fold(id); }));
+    box.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && e.relatedTarget !== this.overlay) this.#hoverTable(null); });
+  }
+  #tableToolsKey = '';
+  #placeTableTools(): void {
+    const box = this.#tableTools, d = this.#tableHand?.moved ? undefined : this.#tablesDrawn.find(x => x.id === this.#tableHover && x.movable);
+    const key = d ? `${d.id}|${Math.round(d.box.x)},${Math.round(d.box.y)},${Math.round(d.box.w)}|${d.cut}|${d.spot !== null}|${this.#left}|${this.plotW}` : '';
+    if (key === this.#tableToolsKey) return;
+    this.#tableToolsKey = key;
+    setHidden(box, !d); if (!d) return;
+    setHidden(box.querySelector<HTMLElement>('.table-whole')!, !d.cut); setHidden(box.querySelector<HTMLElement>('.table-back')!, d.spot === null);
+    // Beside it, toward the side with room, touching it so the pointer never leaves the two on its way.
+    const w = box.offsetWidth, x = d.box.x + d.box.w + w <= this.plotW ? d.box.x + d.box.w : d.box.x - w;
+    box.style.left = `${Math.round(this.overlay.offsetLeft + this.#left + x)}px`; box.style.top = `${Math.round(this.overlay.offsetTop + d.box.y)}px`;
+  }
+  /** Where each table stands now, in page pixels, for a check from outside (`__hlm`). */
+  get tableBoxes(): { id: string; x: number; y: number; w: number; h: number; scale: number; cut: boolean }[] { const r = this.overlay.getBoundingClientRect(); return this.#tablesDrawn.map(d => ({ id: d.id, x: r.left + this.#left + d.box.x, y: r.top + d.box.y, w: d.box.w, h: d.box.h, scale: d.scale, cut: d.cut })); }
+  #hoverTable(id: string | null): void { if (id === this.#tableHover) return; this.#tableHover = id; this.invalidateHover(); }
 
   /**
    * The legend's depth row (`#paintLegend`) for a start `since`, in the legend's `room` (`dy` its drop under the corner buttons): its lines
@@ -6772,6 +6946,10 @@ export class HeatPane {
       // a pan's not yet settled is counted into the gesture the finger starts.
       down: () => { this.#stopFling(); if (this.#settlePending && !this.#followHeld()) this.#settleFollow(); },
       tap: p => {
+        // A tap on a table (a tablet) shows its buttons and its corner; one elsewhere puts them away.
+        const table = this.#tablesFree() ? this.#tableUnder(p.x, p.y, true) : null;
+        if (table) { this.#unpin(); this.#hoverTable(table.table.id); return; }
+        if (this.#tableHover !== null) { this.#hoverTable(null); return; }
         // Placing an anchor: a tap shows where it would go, and Place here puts it there (a finger covers the candle it lands on).
         if ((this.store.state.vwapAnchoring || this.store.state.profileAnchoring) && p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH) { this.onAnchorPreview?.(this.view.tOf(p.x, this.plotW)); return; }
         if (this.#bands.onHeader(p.x, p.y) || this.#onHiddenTag(p.x, p.y)) { this.onTopProfile(); return; }
@@ -6796,13 +6974,15 @@ export class HeatPane {
       holdMove: p => this.#pinAt(p),
       panStart: p => {
         this.#unpin();
+        if (p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH && this.#takeTable(p, true)) { this.#touchTable = true; return; }
         if (!this.range?.armed && p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH && this.draw?.down(p, true)) { this.#touchDraw = true; return; }
         if (this.range?.armed && p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH) { this.#touchSelect = { start: p, at: p }; this.range.begin(this.#rangePoint(p.x, p.y)); return; }
         this.#panKind = p.y > this.plotH ? 'time' : p.x > this.#w - AXIS_W ? 'price' : 'map';
         this.#axisDrag = this.#panKind === 'map' ? null : { view: this.view.clone(), x: 0, y: 0 };
       },
-      pan: (d, at) => { if (this.#touchDraw) { this.draw?.move(at, false, true); return; } if (this.#touchSelect) { this.#touchSelect.at = at; this.range?.move(this.#rangePoint(at.x, at.y)); return; } this.#touchPan(d); },
+      pan: (d, at) => { if (this.#touchTable) { this.#pullTable(at); return; } if (this.#touchDraw) { this.draw?.move(at, false, true); return; } if (this.#touchSelect) { this.#touchSelect.at = at; this.range?.move(this.#rangePoint(at.x, at.y)); return; } this.#touchPan(d); },
       panEnd: v => {
+        if (this.#touchTable) { this.#touchTable = false; this.#dropTable(v !== null); return; }
         // No velocity: the gesture was cancelled (a second finger, the browser took it), and the drawing goes back to where it was.
         if (this.#touchDraw) { this.#touchDraw = false; if (v === null) this.draw?.cancelPointer(); else this.draw?.up(); return; }
         const touch = this.#touchSelect;
@@ -6814,7 +6994,7 @@ export class HeatPane {
       pinchStart: info => this.#pinchBegin(info),
       pinch: info => this.#pinchTo(info),
       pinchEnd: () => { this.#pinch = null; this.invalidate(); },
-      cancel: () => { if (this.#touchDraw) { this.#touchDraw = false; this.draw?.cancelPointer(); } this.#panKind = null; this.#axisDrag = null; this.#pinch = null; if (this.#touchSelect) { this.#touchSelect = null; this.range?.cancel(); } this.invalidate(); },
+      cancel: () => { if (this.#touchTable) { this.#touchTable = false; this.#dropTable(false); } if (this.#touchDraw) { this.#touchDraw = false; this.draw?.cancelPointer(); } this.#panKind = null; this.#axisDrag = null; this.#pinch = null; if (this.#touchSelect) { this.#touchSelect = null; this.range?.cancel(); } this.invalidate(); },
     };
   }
 
@@ -7038,6 +7218,8 @@ export class HeatPane {
       }
       if (e.button === 2) { this.#zoomDrag = { x, y, view: this.view.clone(), moved: false, travelled: false }; el.setPointerCapture(e.pointerId); return; }
       if (e.button !== 0) return;
+      // A script's table is taken by a press anywhere on it, or sized by its corner (Shift still pans the map under it).
+      if (onPlot && !e.shiftKey && this.#takeTable({ x, y })) { this.#press = null; if (this.store.state.hover) this.store.set({ hover: null }); el.setPointerCapture(e.pointerId); return; }
       // The drawing tools come next: a press on the selected drawing's handle or stroke drags it instead of the map.
       if (onPlot && this.draw?.down({ x, y }, false)) { this.#press = null; this.#drawClickAt = performance.now(); el.setPointerCapture(e.pointerId); return; }
       this.#press = onPlot ? { x, y, moved: false } : null;
@@ -7057,7 +7239,16 @@ export class HeatPane {
       // A mouse moved while the keys had chosen where an anchor goes takes the choice back: the preview follows it again, and a click places
       // where it shows (Sol, review 2026-11-11: the line drawn was the keys' while a click placed at the mouse).
       if (this.store.state.anchorPreview !== null && (this.store.state.vwapAnchoring || this.store.state.profileAnchoring) && (e.movementX || e.movementY)) this.store.set({ anchorPreview: null });
+      if (this.#tableHand) { this.#pullTable({ x, y }); if (this.#tableHand.kind === 'move') el.style.cursor = 'grabbing'; return; }
       if (this.#scaleDrag) { this.#dragScale(y); return; }
+      // Over a script's table the pointer is the table's: no crosshair under the figures being read, the hand that moves it, its corner.
+      const table = !this.#drag && !this.#zoomDrag && !this.#columnSelect && !this.#selecting && !this.#bandSel.dragging && !this.draw?.dragging && this.#tablesFree() ? this.#tableUnder(x, y) : null;
+      this.#hoverTable(table?.table.id ?? null);
+      if (table) {
+        const g = gripOf(table.table.at.place); el.style.cursor = table.grip ? (g.right === g.bottom ? 'nwse-resize' : 'nesw-resize') : 'grab';
+        this.draw?.leave(); this.#profileHover = null; this.#tradedHover = null; if (this.store.state.hover) this.store.set({ hover: null });
+        return;
+      }
       if (this.#bandSel.dragging) { this.#bandSel.move(x, y); this.#profileHover = null; if (this.store.state.hover) this.store.set({ hover: null }); return; }
       if (this.draw?.dragging) { this.draw.move({ x, y }, e.altKey, false); const axis = this.draw.dragAxis; el.style.cursor = axis === 'p' ? 'ns-resize' : axis === 't' ? 'ew-resize' : 'grabbing'; return; }
       const press = this.#press;
@@ -7103,6 +7294,7 @@ export class HeatPane {
     });
     el.addEventListener('pointerup', e => {
       if (e.pointerType === 'touch') return;
+      if (this.#tableHand) { this.#dropTable(); el.style.cursor = 'grab'; if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); return; }
       if (this.#bandSel.dragging) { this.#bandSel.up(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); return; }
       if (this.draw?.dragging) { this.draw.up(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); el.style.cursor = ''; return; }
       const column = this.#columnSelect;
@@ -7151,11 +7343,11 @@ export class HeatPane {
     });
     el.addEventListener('pointercancel', e => {
       if (e.pointerType === 'touch') return;
-      this.#press = null; this.draw?.cancelPointer(); if (this.#bandSel.dragging) this.#bandSel.cancel();
+      this.#press = null; this.#dropTable(false); this.draw?.cancelPointer(); if (this.#bandSel.dragging) this.#bandSel.cancel();
       // A drag the browser took away ends here, so the map is not left waiting on a hand that has gone.
       if (this.#drag || this.#zoomDrag || this.#scaleDrag) { this.#drag = null; this.#zoomDrag = null; this.#scaleDrag = null; this.invalidate(); }
     });
-    el.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; if (!this.draw?.dragging) this.draw?.leave(); if (!this.#scaleDrag) el.style.cursor = ''; this.#profileHover = null; this.#tradedHover = null; if (!this.#drag && !this.#zoomDrag) { this.store.set({ hover: null }); this.invalidateHover(); } });
+    el.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; if (!this.#tableHand && !(e.relatedTarget instanceof Node && this.#tableTools.contains(e.relatedTarget))) this.#hoverTable(null); if (!this.draw?.dragging) this.draw?.leave(); if (!this.#scaleDrag) el.style.cursor = ''; this.#profileHover = null; this.#tradedHover = null; if (!this.#drag && !this.#zoomDrag) { this.store.set({ hover: null }); this.invalidateHover(); } });
     // A double click on the plot maximizes the map to the whole screen, or gives the panels back, where there is something to fold away (a pane
     // under it or a column beside it; TradingView's, Karl 2026-11-17); on its axes and columns, or with nothing to fold, it recentres the map. Neither while a tool is armed or when it
     // selected a drawing (its first click was the drawing tools').
@@ -7163,6 +7355,7 @@ export class HeatPane {
       // A finger's double tap is the map's own gesture (it recentres, `doubleTap`).
       if (this.#lastPointer === 'touch' || this.draw?.placing || this.store.state.vwapAnchoring || this.store.state.profileAnchoring || performance.now() - this.#drawClickAt < 600) return;
       const at = local(e), pinned = this.#pinRect;
+      if (this.#tableUnder(at.x, at.y)) return;   // a table's, like a press on it
       // On the pinned card it is the card's (its presses are); else its first click may have pinned a card, which the double click puts back.
       if (pinned && at.x >= pinned.card.x && at.x <= pinned.card.x + pinned.card.w && at.y >= pinned.card.y - CLOSE_TAB && at.y <= pinned.card.y + pinned.card.h) return;
       if (this.#pinBefore && performance.now() - this.#pinBefore.at < 600) { this.#cardPin = this.#pinBefore.pin; this.#pinBefore = null; this.#cardMemo.delete('pin'); this.invalidateHover(); }

@@ -24,7 +24,7 @@ const about = (): Readonly<Record<ExampleKey, { tip: string; body: readonly stri
   'recent-moves': {
     tip: t('A small table: how far the price moved over the last hour, four hours, day and week, and whether Binance saw more bought or sold at market.'),
     body: [t('Each row is a stretch of time that ends now. Price is the change over it in percent; Binance delta is what was bought there by market orders (the ones that trade at once) less what was sold, in dollars. It reads Binance alone because Binance\'s own history says who bought, so a day is whole however long the page has been open.'),
-      t('It is the example for tables: a script gives the rows with table.row(...), and the chart finds the place. The grid button beside its name folds the table away; on a phone it opens it.'),
+      t('It is the example for tables: a script gives the rows with table.row(...) and can say where they stand with table.place(...). Drag the table with the mouse where you want it, and pull its corner to make it larger or smaller. The grid button beside its name folds it away; on a phone it opens it.'),
       t('A stretch shorter than a candle, or longer than the chart reaches, has no row. A dash means the trades of some candle in it are not known. In a replay the table stands at the replay\'s moment.')],
   },
   'depth-bands': {

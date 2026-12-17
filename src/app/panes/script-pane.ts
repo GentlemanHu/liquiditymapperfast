@@ -34,6 +34,7 @@ import { NEW_SCRIPT, unsaved, type ScriptsPanelState } from '../script/panel-sta
 import { buildScriptsPanel, panelClosed, refreshStatuses } from '../script/panel.ts';
 import { scriptHeldKey, scriptPaneHeld, type ScriptPaneHeld, type ScriptRowInput } from '../range/script-lines.ts';
 import type { ScriptBarsState } from '../script/bars.ts';
+import type { TableSpot } from '../script/types.ts';
 import { aboutScript, builtinOf } from '../script/about.ts';
 import { inPane, tableButtonWords, tableElement } from '../script/table.ts';
 
@@ -276,6 +277,16 @@ export class ScriptPane extends TimePane {
     storeScripts(this.#records);
     this.onMapChanged();
   }
+  /** Keep where a person put a script's table and how large they made it (null: as the script has it); the script is not run again for it. */
+  setTableSpot(id: string, spot: TableSpot | null): void {
+    this.#records = this.#records.map(r => { if (r.id !== id) return r; const { spot: _was, ...rest } = r; return spot ? { ...rest, spot } : rest; });
+    storeScripts(this.#records);
+    this.onMapChanged();
+    if (this.#panel && this.#ui.editing === id) this.#panel.render(this.#build);
+  }
+  /** Fold a table away from its own button on the map, or open the whole of it in a panel. */
+  foldTable(id: string): void { this.#tableClicked(id, this.legendTools); }
+  openTable(id: string, anchor: HTMLElement): void { this.#openTable(id, anchor); }
   /** Whether the map has no room for tables (a phone, a narrow map): their buttons open them in a panel. */
   #sheet = false;
   /** The table open in that panel: its script, and how to write it again when the script has run. */
@@ -458,8 +469,11 @@ export class ScriptPane extends TimePane {
       const withValues = onMap && out.length < valued;
       const kept = this.#held.get(r.id), held = kept && this.#fresh(kept) ? kept : undefined;
       if (!held) { out.push({ id: r.id, name: r.name, color: '', text: t('running…'), tone: 'muted', tools }); continue; }
+      // One that draws in a row says its error there, and has no table to be listed for.
+      if (!held.result.ok && !onMap) continue;
       if (!held.result.ok) { out.push({ id: r.id, name: r.name, color: '', text: errorText(held.result.error), tone: 'error', tools }); continue; }
       const said = line(r.id, r.name, r.options, held.result, held.time, withValues, tools);
+      if (r.spot) said.spot = r.spot;
       if (r.folded) delete said.table;
       out.push(said);
     }

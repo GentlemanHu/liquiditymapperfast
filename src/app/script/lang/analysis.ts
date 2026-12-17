@@ -61,7 +61,7 @@ export const RENDERER_MEMBERS = new Set(['length', 'timestamp', 'localTimestamp'
 /** What `theme` answers (the engine's `themeObject`). */
 export const THEME_MEMBERS = new Set(['dark', 'background', 'text', 'up', 'down']);
 /** What `table` answers (the engine's `tableObject`); like `theme`, a script's own name of `table` stays its own. */
-export const TABLE_MEMBERS = new Set(['row', 'columns']);
+export const TABLE_MEMBERS = new Set(['row', 'columns', 'place']);
 export const KNOWN_INPUTS = new Set(['time', 'vbuy', 'vsell', 'cbuy', 'csell', 'lbuy', 'lsell', 'bar', '$price', 'options', 'renderer', 'fns', 'Math', 'Number', 'String', 'Boolean', 'Date', 'Array', 'Object', 'JSON', 'Infinity', 'NaN', 'undefined', 'isFinite', 'isNaN', 'parseFloat', 'parseInt', 'rgb', 'rgba', 'option', 'source', 'nz', 'na']);
 /**
  * Names version 2 added (`oichg`, `alert`, `theme`), and version 4's `table`, are not in `KNOWN_INPUTS`: a script written before them that uses one as its own name keeps it,
@@ -215,10 +215,10 @@ function analyzeOnce(text: string): Analysis {
       if (n.k === 'decl') for (const d of n.items) if (d.init?.k === 'call' && d.init.callee.k === 'id' && d.init.callee.name === 'option' && !optionNames.has(d.name)) { optionNames.add(d.name); options.push(optionDecl(d.name, d.init)); }
       if (n.k === 'member' && n.obj.k === 'id' && n.obj.name === 'renderer' && !RENDERER_MEMBERS.has(n.name)) warnings.push({ code: 'unsupported-member', detail: `renderer.${n.name}` });
       if (n.k === 'member' && n.obj.k === 'id' && n.obj.name === 'theme' && !persistent.has('theme') && !declared.has('theme') && !THEME_MEMBERS.has(n.name)) warnings.push({ code: 'unsupported-member', detail: `theme.${n.name}` });
-      // The table: any mention of it, however it is reached. A named argument in its calls does nothing, and is said (`corner=`, `color=`).
+      // The table: any mention of it, however it is reached. A named argument other than `place`'s size does nothing, and is said (`corner=`, `color=`).
       if (n.k === 'id' && n.name === 'table' && !ownTable) table = true;
       if (n.k === 'member' && n.obj.k === 'id' && n.obj.name === 'table' && !ownTable && !TABLE_MEMBERS.has(n.name)) warnings.push({ code: 'unsupported-member', detail: `table.${n.name}` });
-      if (n.k === 'call' && n.callee.k === 'member' && n.callee.obj.k === 'id' && n.callee.obj.name === 'table' && !ownTable) for (const nm of n.named) warnings.push({ code: 'table-argument', detail: nm.name });
+      if (n.k === 'call' && n.callee.k === 'member' && n.callee.obj.k === 'id' && n.callee.obj.name === 'table' && !ownTable) { const placing = n.callee.name === 'place'; for (const nm of n.named) if (!placing || nm.name !== 'size') warnings.push({ code: 'table-argument', detail: nm.name }); }
       if (n.k === 'call' && n.callee.k === 'id' && own(PLOTS, n.callee.name) !== undefined) draws = true;
       if (n.k === 'assign' && n.target.k === 'member' && n.target.obj.k === 'id' && n.target.obj.name === '$price') draws = true;
       if (n.k === 'id' && n.name.startsWith('$') && n.name !== '$price') warnings.push({ code: 'unknown-reference', detail: n.name });

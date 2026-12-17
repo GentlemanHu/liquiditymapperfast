@@ -6,9 +6,9 @@ import type { ScriptCell, ScriptTable } from './protocol.ts';
 
 /**
  * The tables scripts write (`table.row(...)`), as the map shows them (Karl, 2026-12-17, asked for by a user whose script counts its trades).
- * The script gives what a table says; the page and the person decide where it stands and how much of it shows, since a script cannot know
- * the columns beside the map, the panes under it, a phone, or the other scripts. A table stands in the map's legend, under the scripts' names,
- * top left: never over the newest candles. It says the newest candle (in a replay, the newest shown) whatever the pointer is on. One
+ * The script gives what a table says and where it would like it; the person moves and sizes it with the mouse (`table-place.ts`), and the page
+ * keeps it inside the map. Where nothing is said it stands in the map's legend, under the scripts' names, top left: never over the newest
+ * candles. It says the newest candle (in a replay, the newest shown) whatever the pointer is on. One
  * button on the script's legend line folds it away (`ScriptRecord.folded`); on a phone and on a narrow map, which have no room for it, the same
  * button opens it in a panel (`tableElement`). A script with a table has a line in the map's legend even where it draws in a row of its own,
  * and one that draws nothing else has no row (`inPane`).
@@ -20,18 +20,15 @@ export const inPane = (place: 'pane' | 'map', a: Pick<Analysis, 'table' | 'draws
 /** One script's table to lay out: the script's id, its name and colour as its legend line has them, and the table. */
 export interface TableAsk { id: string; name: string; color: string; table: ScriptTable }
 
-/** The widest the tables may be and the tallest they may be together, as shares of the plot, and the widest in px. */
-export const TABLE_SHARE_W = 0.42, TABLE_SHARE_H = 0.45, TABLE_MAX_W = 380;
-/** The room tables have on a plot of `w` by `h`, beside the corner tools (`room`). */
-export const tableRoom = (w: number, h: number, room: number): { width: number; height: number } => ({ width: Math.floor(Math.max(0, Math.min(room, TABLE_MAX_W, w * TABLE_SHARE_W))), height: Math.floor(h * TABLE_SHARE_H) });
-
-const ROW_H = 14, GAP = 14, TOP = 8;
+const ROW_H = 14, GAP = 14;
+/** The room over a table in the legend, for the line that parts it from what is above it. */
+export const RULE_H = 8;
 /** The most of a table's width the rows' names take where the values need the rest. */
 const NAME_SHARE = 0.5;
 
 interface Placed { text: string; x: number; y: number; right: boolean; ink: 'text' | 'muted' | string }
-/** The tables laid out: their size, and the texts, swatches and hairlines that draw them from (0, 0). */
-export interface TablesLayout { width: number; height: number; texts: Placed[]; swatches: { x: number; y: number; color: string }[]; lines: number[] }
+/** A table laid out: its size, the texts and the swatch that draw it from (0, 0), and whether some of it is left out. */
+export interface TableLayout { width: number; height: number; texts: Placed[]; swatch: number | null; cut: boolean }
 
 /**
  * The column widths each script's table last had, so a figure a digit shorter does not move its column: they only grow, until the table has
@@ -45,84 +42,86 @@ function hold(held: HeldWidths, id: string, widths: number[]): number[] {
   return now;
 }
 
+const titled = (table: ScriptTable): boolean => table.columns.some(c => c);
+/** How tall a whole table is: its rows, with its titles where it has some and its script's name where `headed`, under its line where `ruled`. */
+export const wholeHeight = (table: ScriptTable, headed: boolean, ruled: boolean): number => (ruled ? RULE_H : 0) + ROW_H * (table.rows.length + (titled(table) ? 1 : 0) + (headed ? 1 : 0));
+
 /**
- * Lay the tables out in `room`, one under another, each headed by its script's name where `headed` (the legend lists more than one script).
- * Too wide a table loses its last columns, then its texts are cut; too tall ones share the height, and a table cut says what is left out.
+ * Lay a table out in `room`, headed by its script's name where `headed`, with room over it for a line where `ruled` (in the legend, which draws it). Too wide it loses its last
+ * columns, then its texts are cut; too tall its last rows; and a line at its foot says what is left out. Null where not even a row fits.
  */
-export function layoutTables(measure: (text: string) => number, asks: readonly TableAsk[], room: { width: number; height: number }, headed: boolean, held: HeldWidths = new Map()): TablesLayout {
-  const out: TablesLayout = { width: 0, height: 0, texts: [], swatches: [], lines: [] };
-  let y = 0, left = Math.floor(room.height / ROW_H);
-  asks.forEach((ask, k) => {
-    const { columns, rows } = ask.table, titled = columns.some(c => c), heads = (headed ? 1 : 0) + (titled ? 1 : 0);
-    const share = Math.floor(left / (asks.length - k));
-    if (share < heads + 1 || room.width < 60) return;
-    // The widths each column asks: the names', then each value's with its title.
-    const n = Math.max(columns.length, ...rows.map(r => r.length - 1), 0);
-    const asked = Array.from({ length: n + 1 }, (_, c) => Math.ceil(Math.max(0, c > 0 && columns[c - 1] ? measure(columns[c - 1]!) : 0, ...rows.filter(r => c > 0 || r.length > 1).map(r => r[c] ? measure(r[c]!.text) : 0))));
-    const widths = hold(held, ask.id, asked);
-    let shown = n;
-    const total = (m: number): number => widths.slice(0, m + 1).reduce((a, b) => a + b, 0) + GAP * m;
-    while (shown > 1 && total(shown) > room.width) shown--;
-    // One value too wide still: the names give way to half the room, then the value.
-    let name = widths[0]!, value = shown ? widths[1]! : 0;
-    if (shown && total(shown) > room.width) { name = Math.min(name, Math.max(Math.floor(room.width * NAME_SHARE), room.width - GAP - value)); value = Math.min(value, room.width - GAP - name); }
-    const widthOf = (c: number): number => c === 0 ? Math.min(name, room.width) : shown === 1 ? value : widths[c]!;
-    const right: number[] = []; { let x = widthOf(0); for (let c = 1; c <= shown; c++) { x += GAP + widthOf(c); right[c] = x; } }
-    const width = shown ? right[shown]! : widthOf(0);
-    // The rows that fit, with a line for what is left out.
-    const cutColumns = n - shown, all = heads + rows.length + (cutColumns ? 1 : 0), fits = all <= share;
-    const take = fits ? rows.length : Math.max(1, share - heads - 1), cutRows = rows.length - take;
-    const foot = [cutRows > 0 ? tn(cutRows, '+{n} more row', '+{n} more rows') : '', cutColumns > 0 ? tn(cutColumns, '+{n} more column', '+{n} more columns') : ''].filter(Boolean).join(' · ');
-    out.lines.push(y + 3);
-    y += TOP;
-    const put = (text: string, x: number, ink: Placed['ink'], max: number, isRight = false): void => { const s = fitText(measure, text, max); if (s) out.texts.push({ text: s, x, y: y + ROW_H / 2, right: isRight, ink }); };
-    let wide = width;
-    if (headed) { out.swatches.push({ x: 0, y: y + ROW_H / 2, color: ask.color }); const s = fitText(measure, ask.name, room.width - 12); put(s, 12, 'text', room.width - 12); wide = Math.max(wide, 12 + measure(s)); y += ROW_H; }
-    if (titled) { for (let c = 1; c <= shown; c++) if (columns[c - 1]) put(columns[c - 1]!, right[c]!, 'muted', widthOf(c), true); y += ROW_H; }
-    for (const row of rows.slice(0, take)) {
-      const ink = (cell: ScriptCell, other: 'text' | 'muted'): string => cell.color || other;
-      // A name alone heads the rows under it, across the table.
-      if (row.length === 1) { const s = fitText(measure, row[0]!.text, room.width); put(s, 0, ink(row[0]!, 'text'), room.width); wide = Math.max(wide, measure(s)); }
-      else { put(row[0]!.text, 0, ink(row[0]!, 'muted'), widthOf(0)); for (let c = 1; c <= shown; c++) if (row[c]) put(row[c]!.text, right[c]!, ink(row[c]!, 'text'), widthOf(c), true); }
-      y += ROW_H;
-    }
-    if (foot) { const s = fitText(measure, foot, room.width); put(s, 0, 'muted', room.width); wide = Math.max(wide, measure(s)); y += ROW_H; }
-    left -= heads + take + (foot ? 1 : 0);
-    out.width = Math.max(out.width, Math.ceil(wide)); out.height = y;
-  });
+export function layoutTable(measure: (text: string) => number, ask: TableAsk, room: { width: number; height: number }, headed: boolean, ruled: boolean, held: HeldWidths = new Map()): TableLayout | null {
+  const { columns, rows } = ask.table, titles = titled(ask.table), heads = (headed ? 1 : 0) + (titles ? 1 : 0);
+  const lines = Math.floor((room.height - (ruled ? RULE_H : 0) + 1e-6) / ROW_H);
+  if (lines < heads + Math.min(rows.length, 2) || room.width < 60) return null;
+  // The widths each column asks: the names', then each value's with its title.
+  const n = Math.max(columns.length, ...rows.map(r => r.length - 1), 0);
+  const asked = Array.from({ length: n + 1 }, (_, c) => Math.ceil(Math.max(0, c > 0 && columns[c - 1] ? measure(columns[c - 1]!) : 0, ...rows.filter(r => c > 0 || r.length > 1).map(r => r[c] ? measure(r[c]!.text) : 0))));
+  const widths = hold(held, ask.id, asked);
+  let shown = n;
+  const total = (m: number): number => widths.slice(0, m + 1).reduce((a, b) => a + b, 0) + GAP * m;
+  while (shown > 1 && total(shown) > room.width) shown--;
+  // One value too wide still: the names give way to half the room, then the value.
+  let name = widths[0]!, value = shown ? widths[1]! : 0;
+  if (shown && total(shown) > room.width) { name = Math.min(name, Math.max(Math.floor(room.width * NAME_SHARE), room.width - GAP - value)); value = Math.min(value, room.width - GAP - name); }
+  const widthOf = (c: number): number => c === 0 ? Math.min(name, room.width) : shown === 1 ? value : widths[c]!;
+  const right: number[] = []; { let x = widthOf(0); for (let c = 1; c <= shown; c++) { x += GAP + widthOf(c); right[c] = x; } }
+  // The rows that fit, with a line for what is left out.
+  const cutColumns = n - shown, all = heads + rows.length + (cutColumns ? 1 : 0);
+  const take = all <= lines ? rows.length : Math.max(1, lines - heads - 1), cutRows = rows.length - take;
+  const foot = [cutRows > 0 ? tn(cutRows, '+{n} more row', '+{n} more rows') : '', cutColumns > 0 ? tn(cutColumns, '+{n} more column', '+{n} more columns') : ''].filter(Boolean).join(' · ');
+  const out: TableLayout = { width: 0, height: 0, texts: [], swatch: null, cut: foot !== '' };
+  let y = ruled ? RULE_H : 0, wide = shown ? right[shown]! : widthOf(0);
+  const put = (text: string, x: number, ink: Placed['ink'], max: number, isRight = false): number => { const s = fitText(measure, text, max); if (s !== text) out.cut = true; if (s) out.texts.push({ text: s, x, y: y + ROW_H / 2, right: isRight, ink }); return measure(s); };
+  if (headed) { out.swatch = y + ROW_H / 2; const cut = out.cut; wide = Math.max(wide, 12 + put(ask.name, 12, 'text', room.width - 12)); out.cut = cut; y += ROW_H; }
+  if (titles) { for (let c = 1; c <= shown; c++) if (columns[c - 1]) put(columns[c - 1]!, right[c]!, 'muted', widthOf(c), true); y += ROW_H; }
+  for (const row of rows.slice(0, take)) {
+    const ink = (cell: ScriptCell, other: 'text' | 'muted'): string => cell.color || other;
+    // A name alone heads the rows under it, across the table.
+    if (row.length === 1) wide = Math.max(wide, put(row[0]!.text, 0, ink(row[0]!, 'text'), room.width));
+    else { put(row[0]!.text, 0, ink(row[0]!, 'muted'), widthOf(0)); for (let c = 1; c <= shown; c++) if (row[c]) put(row[c]!.text, right[c]!, ink(row[c]!, 'text'), widthOf(c), true); }
+    y += ROW_H;
+  }
+  if (foot) { wide = Math.max(wide, put(foot, 0, 'muted', room.width)); y += ROW_H; }
+  out.width = Math.ceil(wide); out.height = y;
   return out;
 }
 
 const FONT = '11px ui-sans-serif, system-ui, sans-serif';
 
 /**
- * The tables' picture, laid out and drawn once for each set of answers and each room, then copied: the legend is drawn again at every move of the
- * pointer, and a table changes once a second at most.
+ * A table's picture, laid out and drawn once for each answer and each room, then copied: the legend is drawn again at every move of the
+ * pointer, and a table changes once a second at most. Laid out at the normal size and drawn at `scale`, so a table keeps its columns and its
+ * cuts whatever its size.
  */
-export class TablesPicture {
+export class TablePicture {
   #canvas: HTMLCanvasElement | null = null;
   #held: HeldWidths = new Map();
-  #was: { asks: readonly TableAsk[]; width: number; height: number; headed: boolean; palette: Palette; dpr: number } | null = null;
-  width = 0; height = 0;
+  #was: { ask: TableAsk; width: number; height: number; scale: number; headed: boolean; ruled: boolean; palette: Palette; dpr: number } | null = null;
+  /** Its size in px at the scale it was drawn (0: not even a row fits), that scale, and whether some of it is left out. */
+  width = 0; height = 0; scale = 1; cut = false;
 
-  /** Work out the picture for `asks`; its size is then `width` by `height` (0 where nothing shows). */
-  set(asks: readonly TableAsk[], room: { width: number; height: number }, headed: boolean, palette: Palette, dpr: number): void {
+  /** Work out the picture of `ask` in `room` px at `scale`, or smaller, down to the normal size, where the room does not hold it so large. */
+  set(ask: TableAsk, room: { width: number; height: number }, scale: number, headed: boolean, ruled: boolean, palette: Palette, dpr: number): void {
     const w = this.#was;
-    if (w && w.width === room.width && w.height === room.height && w.headed === headed && w.palette === palette && w.dpr === dpr && w.asks.length === asks.length
-      && w.asks.every((a, k) => a.table === asks[k]!.table && a.name === asks[k]!.name && a.color === asks[k]!.color && a.id === asks[k]!.id)) return;
-    this.#was = { asks, ...room, headed, palette, dpr };
-    for (const id of this.#held.keys()) if (!asks.some(a => a.id === id)) this.#held.delete(id);
-    if (!asks.length) { this.width = 0; this.height = 0; return; }
+    if (w && w.width === room.width && w.height === room.height && w.scale === scale && w.headed === headed && w.ruled === ruled && w.palette === palette && w.dpr === dpr
+      && w.ask.table === ask.table && w.ask.name === ask.name && w.ask.color === ask.color && w.ask.id === ask.id) return;
+    this.#was = { ask, ...room, scale, headed, ruled, palette, dpr };
     const canvas = this.#canvas ??= document.createElement('canvas'), ctx = canvas.getContext('2d')!;
-    ctx.font = FONT;
-    const at = layoutTables(text => ctx.measureText(text).width, asks, room, headed, this.#held);
-    this.width = at.width; this.height = at.height;
-    if (!at.height) return;
-    canvas.width = Math.max(1, Math.ceil(at.width * dpr)); canvas.height = Math.max(1, Math.ceil(at.height * dpr));
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, at.width, at.height);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.font = FONT;
+    const measure = (text: string): number => ctx.measureText(text).width, lay = (by: number): TableLayout | null => layoutTable(measure, ask, { width: room.width / by, height: room.height / by }, headed, ruled, this.#held);
+    let by = scale, at = lay(by);
+    if (by > 1 && (!at || at.cut)) {
+      const whole = layoutTable(measure, ask, { width: Infinity, height: Infinity }, headed, ruled, this.#held)!;
+      by = Math.max(1, Math.min(scale, room.width / whole.width, room.height / whole.height)); at = lay(by);
+    }
+    this.scale = by; this.cut = at?.cut ?? false;
+    if (!at) { this.width = 0; this.height = 0; return; }
+    this.width = Math.ceil(at.width * by); this.height = Math.ceil(at.height * by);
+    canvas.width = Math.max(1, Math.ceil(this.width * dpr)); canvas.height = Math.max(1, Math.ceil(this.height * dpr));
+    ctx.setTransform(dpr * by, 0, 0, dpr * by, 0, 0); ctx.clearRect(0, 0, at.width + 1, at.height + 1);
     ctx.font = FONT; ctx.textBaseline = 'middle';
-    ctx.fillStyle = palette.line; for (const y of at.lines) ctx.fillRect(0, y, at.width, 1);
-    for (const s of at.swatches) { ctx.fillStyle = s.color || palette.vwap; ctx.fillRect(0, s.y - 4, 8, 8); }
+    if (at.swatch !== null) { ctx.fillStyle = ask.color || palette.vwap; ctx.fillRect(0, at.swatch - 4, 8, 8); }
     for (const x of at.texts) { ctx.textAlign = x.right ? 'right' : 'left'; ctx.fillStyle = x.ink === 'text' ? palette.text : x.ink === 'muted' ? palette.muted : x.ink; ctx.fillText(x.text, x.x, x.y); }
   }
 

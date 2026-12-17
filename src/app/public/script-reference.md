@@ -48,8 +48,9 @@ To write or fix a script with an assistant: open the script in the Scripts panel
 | `depthatclose()` | Whether the books read at this candle are their books at its close (true), as the page and an up-to-date server record them, or averages over the candle (false: a server from before); NaN where no book of the set has depth for the candle. It says how the book was sampled, not how fresh it is: where a candle's last minute was not recorded, its latest recorded minute stands in. The Depth bands example reads askdepth and biddepth where it is true, depthabove and depthbelow where not. |
 | `depthbooks()` | How many order books of the set read (see askdepth) have their depth recorded for the candle: 0 where none was. |
 | `alert(text, sound=, when=)` | An alert: the page lists text and makes a sound, through its Sounds switch (off: nothing happens) and the cap on how many alerts come at once. Only the candle under way and the last closed one alert; each call alerts once a candle, never for what was already there when the script started, and one call at most every 20 s. sound is chime (the default), rise, fall, tick or none (listed, silent). when=bar (the default) alerts as soon as the call runs in the candle; when=close once the candle has closed with the call made. A replay never alerts. |
-| `table.row(name, value, ...)` | Writes one row of the script's table, which stands on the map, top left, under the script's name: a name and up to 6 values, each in its column. A value is a text, a number or {value: x, color: c}. A number is written grouped (1,250), with at most two decimals, short from a million (1.25M); give a text for a unit, a sign or fixed decimals: x.toFixed(1) + "%". NaN, null and undefined show a dash. A name alone is a heading for the rows under it. Only the newest candle writes: its calls make the whole table, one row a call in the order they run, so a row it does not reach is not there, and calls on older candles do nothing (keep counts in names without var, and work out what only the table needs inside if (renderer.last)). At most 32 rows, 48 characters a cell. |
-| `table.columns(title, ...)` | Titles for the values of the table's rows, not for the names: table.columns("Long", "Short") over table.row("Won", 4, 2). Leave it out where each row has one value. The chart places, sizes and folds the table: there is no argument for where it stands. |
+| `table.row(name, value, ...)` | Writes one row of the script's table, which stands on the map: a name and up to 6 values, each in its column. A value is a text, a number or {value: x, color: c}. A number is written grouped (1,250), with at most two decimals (three figures under 1: 0.000123), short from a million (1.25M); give a text for a unit, a sign or fixed decimals: x.toFixed(1) + "%". NaN, null and undefined show a dash. A name alone is a heading for the rows under it. Only the newest candle writes: its calls make the whole table, one row a call in the order they run, so a row it does not reach is not there, and calls on older candles do nothing (keep counts in names without var, and work out what only the table needs inside if (renderer.last)). At most 32 rows, 48 characters a cell. |
+| `table.columns(title, ...)` | Titles for the values of the table's rows, not for the names: table.columns("Long", "Short") over table.row("Won", 4, 2). Leave it out where each row has one value. |
+| `table.place(where, size=)` | Where the table starts on the map and how large: table.place("top right", size="large"). where is "top left" (the default), "top middle", "top right", "bottom left", "bottom middle" or "bottom right"; size is "small", "normal" (the default), "large" or "huge". Either can be left out or come from an option. The person can drag and resize the table; that counts until the script asks for another. |
 | `nz(x, y)` | x, or y (default 0) when x is NaN, undefined or null. |
 | `na(x)` | Whether x is NaN, undefined or null. |
 | `rgb(r, g, b) / rgba(r, g, b, a)` | A colour text. Colours are also CSS texts ("#ff9900", "rgba(0,170,140,0.5)") or names (red, teal, transparent, ...). |
@@ -135,7 +136,7 @@ source(x, exchange=...) takes these exchange names: BINANCE, BINANCE_FUTURES, BI
 - single markets by name (EXCHANGE:pair): read markets with source(x, exchange=..., type=..., quote=...)
 - trade counts: cbuy and csell read NaN
 - the series, utils and vars objects of chart libraries, and price-scale or series calls
-- a place, a size or a corner for a table (corner=, position=), and table.cell: write whole rows with table.row(name, value, ...)
+- table.cell, and a table's borders or place in pixels: use table.row and table.place
 - Pine Script: no //@version, no ta.*, no plot(), no close / high / low as bare names (use $price.close), no := (use =)
 
 ## Limits
@@ -615,7 +616,8 @@ A warning does not stop the script.
 - `unread-source`: A source(...) names its markets with something only the run can work out: it reads 0. Name them with a word, an option or options.name.
 - `liquidations-cut`: Some days held more liquidations than the source answers: the smallest are missing from lbuy and lsell.
 - `long-window`: Line X: this needs X, but scripts read only X. Raise Candles per script (up to 100,000 candles) or use a longer timeframe.
-- `table-argument`: X= does nothing in a table: the chart places and sizes it. A cell takes its colour as {value: x, color: c}.
+- `table-argument`: X= does nothing here. Where a table stands and how large it is: table.place("top right", size="large"). A cell takes its colour as {value: x, color: c}.
+- `table-place`: table.place does not know "X". Places: top left, top middle, top right, bottom left, bottom middle, bottom right. Sizes: small, normal, large, huge.
 - `table-cut`: The table is cut: it holds at most 32 rows, each with at most 6 values.
 
 ## A complete script

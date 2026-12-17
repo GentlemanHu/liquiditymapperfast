@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { createRunner, runScript, tableNumber } from '../src/app/script/lang/engine.ts';
 import { analyze } from '../src/app/script/lang/analysis.ts';
 import type { BarInputs } from '../src/app/script/inputs.ts';
-import { MAX_TABLE_ROWS, MAX_TABLE_VALUES, TABLE_TEXT, type ScriptResult, type ScriptTable } from '../src/app/script/protocol.ts';
+import { MAX_TABLE_ROWS, MAX_TABLE_VALUES, TABLE_PLACES, TABLE_TEXT, type ScriptResult, type ScriptTable, type TablePlace } from '../src/app/script/protocol.ts';
 import { SCRIPT_API, exportFile, importText, readScript } from '../src/app/script/records.ts';
 import { examples } from '../src/app/script/examples.ts';
 import { sourcesWith } from '../src/app/script/lang/analysis.ts';
-import { inPane, layoutTables, type TableAsk } from '../src/app/script/table.ts';
+import { inPane, layoutTable, wholeHeight, type TableAsk, type TableLayout } from '../src/app/script/table.ts';
+import { SCALE_MAX, SCALE_MIN, movedBox, pulledScale, readSpot, restBox, settle, shareOut, spotAt, spotNow, tableAt, tableRoom } from '../src/app/script/table-place.ts';
 
 const MIN = 60_000;
 function candles(closes: readonly number[], forming = false): BarInputs {
@@ -56,11 +57,25 @@ test('the table is cut at its limits and says so; a text is cut in its cell', ()
   assert.equal(tableOf('table.row("x", "two\\nlines")').rows[0]![1]!.text, 'two lines');
 });
 
-test('a place, a size or a colour asked of the table by name is said and does not stop the script', () => {
+test('a colour or a corner asked of the table by name is said and does not stop the script', () => {
   const r = ok(runScript('t', 'table.row("a", 1, corner="top-right", color=red)', {}, candles([1])));
   assert.deepEqual(r.warnings, [{ code: 'table-argument', detail: 'corner' }, { code: 'table-argument', detail: 'color' }]);
   assert.deepEqual(words(r.table!), ['a | 1']);
   assert.deepEqual(analyze('table.width = 3').warnings, [{ code: 'unsupported-member', detail: 'table.width' }]);
+});
+
+test('table.place: where the table starts and how large, however it is written, from an option too; what names no place is said', () => {
+  const asked = (line: string, options = {}): (string | undefined)[] => { const x = ok(runScript('t', `${line}\ntable.row("a", 1)`, options, candles([1, 2]))); return [x.table!.place, x.table!.size, ...x.warnings.map(w => `${w.code}:${w.detail ?? ''}`)]; };
+  assert.deepEqual(asked(''), [undefined, undefined]);
+  assert.deepEqual(asked('table.place("top right", size="large")'), ['top right', 'large']);
+  for (const said of ['top_right', 'Top-Right', 'right top', ' TOP  RIGHT ']) assert.deepEqual(asked(`table.place("${said}")`), ['top right', undefined], said);
+  for (const said of ['bottom_center', 'bottom centre', 'bottom middle']) assert.deepEqual(asked(`table.place("${said}")`), ['bottom middle', undefined], said);
+  assert.deepEqual(asked('table.place(size="huge")'), [undefined, 'huge']);
+  assert.deepEqual(asked('where = option(default="bottom left", type=text)\ntable.place(where)', { where: 'top middle' }), ['top middle', undefined]);
+  assert.deepEqual(asked('table.place("nowhere", size="large")'), [undefined, 'large', 'table-place:nowhere']);
+  assert.deepEqual(asked('table.place("top right", size="vast")'), ['top right', undefined, 'table-place:vast']);
+  assert.deepEqual(asked('table.place("top right", corner=1)'), ['top right', undefined, 'table-argument:corner']);
+  assert.deepEqual(asked('if (!renderer.last) table.place("top right")'), [undefined, undefined], 'the newest candle says it, as it writes the rows');
 });
 
 test('a script with a table alone draws something, and is known to need no row of its own', () => {
@@ -104,36 +119,89 @@ const px = (text: string): number => text.length * 6;
 const ask = (table: ScriptTable, id = 'a'): TableAsk => ({ id, name: `Script ${id}`, color: 'red', table });
 const cells = (...rows: (string | [string, string])[][]): ScriptTable['rows'] => rows.map(r => r.map(c => typeof c === 'string' ? { text: c } : { text: c[0], color: c[1] }));
 
+const lay = (a: TableAsk, width: number, height: number, headed = false, held?: Map<string, number[]>): TableLayout => { const at = layoutTable(px, a, { width, height }, headed, false, held); assert.ok(at); return at; };
+
 test('a table is laid out with the names left, the values right under their titles, and coloured as the script says', () => {
-  const at = layoutTables(px, [ask({ columns: ['Long', 'Short'], rows: cells(['Won', ['4', 'green'], '2'], ['All of them']) })], { width: 380, height: 400 }, false);
+  const a = ask({ columns: ['Long', 'Short'], rows: cells(['Won', ['4', 'green'], '2'], ['All of them']) }), at = lay(a, 380, 400);
   const find = (text: string): (typeof at.texts)[number] => at.texts.find(x => x.text === text)!;
   assert.equal(find('Long').x, find('4').x); assert.equal(find('Short').x, find('2').x); assert.equal(find('2').x, at.width);
   assert.deepEqual([find('Won').x, find('Won').ink, find('4').ink, find('2').ink, find('All of them').ink], [0, 'muted', 'green', 'text', 'text']);
-  assert.equal(find('Script a'), undefined, 'one script: its name is on the line above');
+  assert.equal(find('Script a'), undefined, 'one script in the legend: its name is on the line above');
+  const headed = lay(a, 380, 400, true); assert.equal(headed.texts[0]!.text, 'Script a'); assert.ok(headed.swatch !== null);
+  assert.deepEqual([at.cut, at.height, headed.height], [false, wholeHeight(a.table, false, false), wholeHeight(a.table, true, false)]);
 });
 
 test('what does not fit goes from the right and from the foot, and the table says how much', () => {
   const rows = cells(...Array.from({ length: 20 }, (_, k) => [`row ${k}`, 'aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc']));
-  const at = layoutTables(px, [ask({ columns: [], rows })], { width: 200, height: 14 * 8 }, false);
-  assert.ok(at.width <= 200 && at.height <= 14 * 8 + 8);
+  const at = lay(ask({ columns: [], rows }), 200, 14 * 8);
+  assert.ok(at.cut && at.width <= 200 && at.height <= 14 * 8);
   assert.ok(at.texts.some(x => x.text === 'bbbbbbbbbb') && !at.texts.some(x => x.text === 'cccccccccc'));
   assert.equal(at.texts.at(-1)!.text, '+13 more rows · +1 more column');
-  const long = layoutTables(px, [ask({ columns: [], rows: cells(['n'.repeat(48), 'v'.repeat(48)]) })], { width: 200, height: 200 }, false);
-  assert.ok(long.width <= 200 && long.texts.every(x => px(x.text) <= 200));
-});
-
-test('several tables share the height, each under its script\'s name; a room too small shows none', () => {
-  const t = (n: number): ScriptTable => ({ columns: [], rows: cells(...Array.from({ length: n }, (_, k) => [`r${k}`, '1'])) });
-  const at = layoutTables(px, [ask(t(30), 'a'), ask(t(2), 'b')], { width: 300, height: 14 * 12 }, true);
-  assert.deepEqual(at.texts.filter(x => x.text.startsWith('Script')).map(x => x.text), ['Script a', 'Script b']);
-  assert.ok(at.texts.some(x => x.text === 'r1' && x.y > at.texts.find(y => y.text === 'Script b')!.y), 'the second is whole');
-  assert.ok(at.height <= 14 * 12 + 2 * 8);
-  assert.deepEqual([layoutTables(px, [ask(t(3))], { width: 40, height: 400 }, false).height, layoutTables(px, [ask(t(3))], { width: 300, height: 10 }, false).height], [0, 0]);
+  const long = lay(ask({ columns: [], rows: cells(['n'.repeat(48), 'v'.repeat(48)]) }), 200, 200);
+  assert.ok(long.cut && long.width <= 200 && long.texts.every(x => px(x.text) <= 200));
+  const t3 = ask({ columns: [], rows: cells(['a', '1'], ['b', '2'], ['c', '3']) });
+  assert.equal(layoutTable(px, t3, { width: 40, height: 400 }, false, false), null); assert.equal(layoutTable(px, t3, { width: 300, height: 20 }, false, false), null);
 });
 
 test('a figure a digit shorter does not move the columns; another table does', () => {
-  const held = new Map<string, number[]>(), width = (v: string): number => layoutTables(px, [ask({ columns: [], rows: cells(['name', v]) })], { width: 380, height: 200 }, false, held).width;
+  const held = new Map<string, number[]>(), width = (v: string): number => lay(ask({ columns: [], rows: cells(['name', v]) }), 380, 200, false, held).width;
   const wide = width('1,000'); assert.equal(width('999'), wide); assert.ok(width('10,000,000') > wide); assert.ok(width('1') < wide, 'much shorter: laid out again');
+});
+
+const plot = { w: 900, h: 600 };
+test('tables share the height: a short one whole, the long ones the rest in equal parts, never more than there is', () => {
+  assert.deepEqual(shareOut([50, 400, 300], 350), [50, 150, 150]); assert.deepEqual(shareOut([50, 60], 350), [50, 60]); assert.deepEqual(shareOut([], 100), []);
+  assert.deepEqual(tableRoom(plot, 1), { width: 378, height: 270 }); assert.deepEqual(tableRoom(plot, 2), { width: 756, height: 540 }); assert.deepEqual(tableRoom({ w: 300, h: 200 }, 3), { width: 284, height: 184 });
+});
+
+test('the six places: at the edge they name, past what is there, down from the top and up from the foot, inside the plot', () => {
+  const at = (place: TablePlace, taken: { x: number; y: number; w: number; h: number }[] = []): number[] => { const b = restBox(place, 100, 50, plot, taken); return [b.x, b.y]; };
+  assert.deepEqual(TABLE_PLACES.map(p => at(p)), [[8, 8], [400, 8], [792, 8], [8, 542], [400, 542], [792, 542]]);
+  const tools = { x: 600, y: 0, w: 290, h: 40 };
+  assert.deepEqual(at('top right', [tools]), [792, 46]); assert.deepEqual(at('top middle', [tools]), [400, 8]);
+  assert.deepEqual(at('top right', [tools, { x: 792, y: 46, w: 100, h: 50 }]), [792, 102]); assert.deepEqual(at('bottom right', [{ x: 792, y: 542, w: 100, h: 50 }]), [792, 486]);
+  const full = restBox('top left', 100, 50, plot, [{ x: 0, y: 0, w: 900, h: 600 }]); assert.ok(full.y + full.h <= 600);
+});
+
+test('a table with no room where it was asked to rest takes the nearest place that has room, and never goes under the page\'s own buttons', () => {
+  const tools = { x: 600, y: 0, w: 290, h: 40 }, tall = { x: 700, y: 46, w: 192, h: 400 }, foot = { x: 700, y: 480, w: 192, h: 112 };
+  assert.deepEqual(settle('top right', 100, 50, plot, [tools], []), { place: 'top right', box: { x: 792, y: 46, w: 100, h: 50 } });
+  const beside = settle('bottom right', 180, 100, plot, [tools], [tall, foot]); assert.deepEqual([beside.place, beside.box.x, beside.box.y], ['bottom middle', 360, 492]);
+  const full = settle('top right', 100, 50, plot, [tools], [{ x: 0, y: 41, w: 900, h: 559 }]); assert.deepEqual([full.place, full.box.y], ['top right', 46], 'no room anywhere: where it was asked to, under the buttons');
+  const legend = { x: 0, y: 0, w: 300, h: 560 }; assert.equal(settle('bottom left', 100, 50, plot, [legend], [{ x: 301, y: 0, w: 599, h: 600 }]).box.y, 542, 'a legend that fills its side does not send it to the top');
+});
+
+test('a moved table keeps its distance from the nearest place as the plot changes, and stays whole inside it', () => {
+  for (const box of [{ x: 30, y: 200, w: 100, h: 50 }, { x: 700, y: 40, w: 100, h: 50 }, { x: 380, y: 500, w: 120, h: 60 }]) {
+    const spot = spotAt(box, plot, []); assert.ok(spot.dx !== undefined && spot.dy !== undefined);
+    assert.deepEqual(movedBox({ place: spot.place, dx: spot.dx, dy: spot.dy }, box.w, box.h, plot), box);
+  }
+  const right = spotAt({ x: 700, y: 40, w: 100, h: 50 }, plot, []); assert.deepEqual(right, { place: 'top right', dx: 100, dy: 40 });
+  assert.deepEqual(movedBox({ place: 'top right', dx: 100, dy: 40 }, 140, 80, { w: 600, h: 300 }), { x: 360, y: 40, w: 140, h: 80 }, 'it grows away from its corner');
+  assert.deepEqual(movedBox({ place: 'top right', dx: 800, dy: 500 }, 140, 80, { w: 300, h: 200 }), { x: 2, y: 118, w: 140, h: 80 });
+  assert.deepEqual(spotAt({ x: 785, y: 50, w: 100, h: 50 }, plot, [{ place: 'top right', x: 792, y: 46 }]), { place: 'top right' }, 'let go on a rest place it rests there');
+});
+
+test('the person\'s place and size count until the script asks for another than it did then', () => {
+  const spot = { at: { place: 'bottom left', dx: 10, dy: 20, was: 'top right' }, scale: { by: 1.5, was: '' } };
+  assert.deepEqual(tableAt({}, undefined), { place: 'top left', scale: 1 }); assert.deepEqual(tableAt({ place: 'top right', size: 'large' }, undefined), { place: 'top right', scale: 14 / 11 });
+  assert.deepEqual(tableAt({ place: 'top right' }, spot), { place: 'bottom left', dx: 10, dy: 20, scale: 1.5 });
+  assert.deepEqual(tableAt({ place: 'top middle' }, spot), { place: 'top middle', scale: 1.5 }); assert.deepEqual(tableAt({ place: 'top right', size: 'huge' }, spot), { place: 'bottom left', dx: 10, dy: 20, scale: 18 / 11 });
+  assert.equal(spotNow({ place: 'top middle', size: 'huge' }, spot), null);
+});
+
+test('a spot is read again field by field, and goes with its script into a file', () => {
+  assert.equal(readSpot(null), null); assert.equal(readSpot({ at: { place: 'moon' }, scale: { by: 'x' } }), null);
+  assert.deepEqual(readSpot({ at: { place: 'top right', dx: 5, dy: NaN, was: 3 }, scale: { by: 99, was: 'large' } }), { at: { place: 'top right', was: '' }, scale: { by: SCALE_MAX, was: 'large' } });
+  const spot = { at: { place: 'top right', dx: 5, dy: 6, was: '' } }, back = importText(exportFile([readScript({ id: 'a', name: 'A', source: 'table.row("a")', spot })!]), 'x');
+  assert.ok('scripts' in back); assert.deepEqual(back.scripts[0]!.spot, spot);
+});
+
+test('pulling the corner away from a table\'s place makes it larger, whichever corner that is; within its limits', () => {
+  const from = { box: { x: 0, y: 0, w: 200, h: 100 }, scale: 1 };
+  const twice = { 'top left': [200, 100], 'top right': [-200, 100], 'bottom left': [200, -100], 'bottom right': [-200, -100], 'top middle': [100, 100], 'bottom middle': [100, -100] } as const;
+  for (const place of TABLE_PLACES) { assert.ok(Math.abs(pulledScale(place, from, twice[place][0], twice[place][1]) - 2) < 1e-9, place); assert.ok(pulledScale(place, from, -twice[place][0] / 4, -twice[place][1] / 4) < 1); }
+  assert.equal(pulledScale('top left', from, 5000, 5000), SCALE_MAX); assert.equal(pulledScale('top left', from, -5000, -5000), SCALE_MIN);
 });
 
 test('a script that draws a table alone has no row under the map', () => {

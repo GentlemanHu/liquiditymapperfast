@@ -3,6 +3,7 @@ import type { Analysis } from './lang/analysis.ts';
 import type { ScriptError } from './lang/lexer.ts';
 import type { ScriptResult, Warning } from './protocol.ts';
 import { cleanName, type OptionValue, type ScriptRecord } from './records.ts';
+import type { TableSpot } from './types.ts';
 import type { ScriptBarsState } from './bars.ts';
 import { inPane } from './table.ts';
 
@@ -40,6 +41,8 @@ export interface ScriptsHost {
   /** How many of the chart's candles scripts read (`script/bars.ts`), the choice of it, and how reading them stands. */
   readonly bars: number;
   setBars(bars: number): void;
+  /** Keep where a script's table stands and how large it is (null: as the script has it); the script is not run again for it. */
+  setTableSpot(id: string, spot: TableSpot | null): void;
   barsState(): ScriptBarsState;
 }
 

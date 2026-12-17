@@ -9,6 +9,13 @@
  */
 export const SCRIPT_API = 4;
 
+/**
+ * A table moved or sized by hand: `at`, the place it is nearest to and how far from it (px; without `dx` and `dy` it rests there as a table of the
+ * script's own would), and `scale`, its size against normal. `was` is what the script asked when that was done: once the script asks for
+ * something else, the script's word counts again.
+ */
+export interface TableSpot { at?: { place: string; dx?: number; dy?: number; was: string }; scale?: { by: number; was: string } }
+
 /** A value of a script's option: what a person sets for it, or a plot's style read from a file. */
 export type OptionValue = number | string | boolean | null | OptionValue[] | { [key: string]: OptionValue };
 
@@ -24,6 +31,8 @@ export interface ScriptRecord {
   hidden?: boolean;
   /** Its table (`table.row(...)`) is folded away on the map: the script draws the rest, and its legend line's button shows the table again. */
   folded?: boolean;
+  /** Where the person put its table and how large they made it, over what the script asks (`script/table-place.ts`). */
+  spot?: TableSpot;
   /** The `SCRIPT_API` it was written for. */
   api: number;
   /** Its row's height in the pane (px). */
