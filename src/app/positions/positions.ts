@@ -23,6 +23,7 @@ import { DotRun, dotAt, dotKey, dotLines, othersLines, paintDotRun, traderOf, tr
 import { RUN_MS, RUN_WAIT_MS, lifePath, lifeRun, paintLifeRun, runAt, type LifeRun, type Ringed, type Round } from './life-path.ts';
 import { isStale, lifeLines, orderLines } from './life-words.ts';
 import { lifeWorth } from './lives.ts';
+import type { Clicked, TraderRings } from './trader/card.ts';
 import { LivesSource } from './lives-source.ts';
 import { FOUND_WITHIN_MS, LiveOrders, carriedOn, forgetGone, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Found } from './live-orders.ts';
 import type { Print } from '../prints.ts';
@@ -59,6 +60,8 @@ const HYPERLIQUID = 'hyperliquid:BTC-PERP';
 const FOUND_MOST = 100_000;
 /** How far outside a trade's bubble its ring stands (HeatPane `#paintBubbles`). */
 export const RING_PX = 4;
+/** The veil "Only this trader" lays over every other position, inside the view and out (the Range panel's is heavier). */
+const TRADER_VEIL = [0.6, 0.6] as const;
 const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** The veil under an area's lines, inside the box and outside it: lighter than the Range panel's, so the candles stay read beside them. */
 const TRACE_VEIL = [0.3, 0.45] as const;
@@ -190,6 +193,41 @@ export class Positions {
     if (next?.from === was?.from && next?.to === was?.to && next?.side === was?.side && next?.lo === was?.lo && next?.hi === was?.hi) return;
     this.#active = next;
     this.#told();
+  }
+  /** The trader card's rings (trader/card.ts): that trader's circles, the selected one, and whether every other is dimmed; null: the card is closed. */
+  setTraderRings(next: TraderRings | null): void { this.#trader = next; this.#told(); }
+  #trader: TraderRings | null = null;
+  /**
+   * A click on the map (HeatPane `positionsClick`): the followed position under (`x`, `y`) of the plot, the one its box names, to the trader card (`onTrader`);
+   * false where there is none or it is not followed (a day without its file, a circle read from the trades alone).
+   */
+  click(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean, at: { left: number; top: number }): boolean {
+    const hit = this.dotAt(x, y, view, pw, ph, touch), life = hit?.dots.life?.(hit.i) ?? null, id = hit?.dots.lifeId?.[hit.i];
+    if (!hit || !life || id === undefined || !this.onTrader) return false;
+    this.onTrader({ key: { day: dayText(life.t), id }, life, group: traderOf(hit.dots, hit.i), box: { x: at.left + hit.x - hit.r, y: at.top + hit.y - hit.r, w: 2 * hit.r, h: 2 * hit.r } });
+    return true;
+  }
+  /** Where a circle's click goes (main.ts: the trader card); null: a click on a circle does nothing of its own. */
+  onTrader: ((c: Clicked) => void) | null = null;
+  /** The trader card's rings over the map: neutral, the text colour; the selected one stronger. "Only this trader" lays a veil over the rest first. */
+  #paintTrader(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number): void {
+    const r = this.#trader;
+    if (!r || !r.keys.size || pw < 2 || ph < 2) return;
+    const sets = this.drawnSets(), mine = (d: PositionsDots, i: number): boolean => d.lifeId !== undefined && r.keys.has(`${dayText(d.t[i]!)}|${d.lifeId[i]}`);
+    if (r.only && !this.#pick) this.layer.spot(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, pick: { key: `trader|${[...r.keys].join()}`, only: mine, span: { t0: view.t0, t1: view.t1, p0: null, p1: null }, back: 0, veil: TRADER_VEIL } });
+    const p = this.#palette, span = view.t1 - view.t0, spanP = view.p1 - view.p0;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip(); ctx.strokeStyle = p.text;
+    for (const d of sets) {
+      if (!d.lifeId || !d.n || d.t[0]! > view.t1 || d.t[d.n - 1]! < view.t0) continue;
+      for (let i = lowerBound(d.t, d.n, view.t0); i < d.n && d.t[i]! <= view.t1; i++) {
+        if (!mine(d, i) || !dotShown(d, i, this.group)) continue;
+        const key = `${dayText(d.t[i]!)}|${d.lifeId[i]}`, on = key === r.selected, x = (d.t[i]! - view.t0) / span * pw, y = (view.p1 - placeOf(d, i)) / spanP * ph, rad = dotRadius(d.usd[i]!);
+        if (y < -20 || y > ph + 20) continue;
+        ctx.globalAlpha = on ? 1 : 0.75; ctx.lineWidth = on ? 2 : 1.25;
+        ctx.beginPath(); ctx.arc(x, y, rad + (on ? 5 : 3), 0, 2 * Math.PI); ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
   /** What the Range panel lights; null: nothing. */
   setPick(next: LitPick | null): void {
@@ -695,10 +733,11 @@ export class Positions {
       if (quiet) veil('traces|quiet', []);
       this.#traceDrawn = { area, full };
     }
-    if (!this.#pick && !this.#averages) return;
-    const sets = this.#pick ? this.sets() : this.drawnSets();
-    if (!sets.length) return;
-    if (this.#pick) this.layer.spot(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, pick: this.#pick });
-    if (this.#averages) paintAverages(ctx, this.#averages, view, pw, ph, this.#palette);
+    if (this.#pick || this.#averages) {
+      const sets = this.#pick ? this.sets() : this.drawnSets();
+      if (sets.length && this.#pick) this.layer.spot(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, pick: this.#pick });
+      if (sets.length && this.#averages) paintAverages(ctx, this.#averages, view, pw, ph, this.#palette);
+    }
+    this.#paintTrader(ctx, view, pw, ph, dpr);
   }
 }

@@ -101,6 +101,24 @@ export function parseLives(body: unknown): LifeDay | null {
   return { day: h.body.day as string, dayStart, asOf: h.asOf, rows: rowsOf(h.body.rows, h, dayStart) };
 }
 
+/**
+ * The rows of a trader card's answer (`positions-trader/…`, trader/answer.ts): `{v, row, group, days: {D: rows}}`, each day's rows read as a day's
+ * file's are; null for anything that is not one. The answer names no moment of its own: its rows are as the days' files hold them.
+ */
+export function parseDays(body: unknown): Map<string, LifeRows> | null {
+  if (!isObject(body) || body.v !== FORMAT || !Array.isArray(body.row) || !isObject(body.days)) return null;
+  const names = body.row as unknown[], at = FIELDS.map(f => names.indexOf(f));
+  if (at.some(i => i < 0)) return null;
+  const h = { at, sized: names.indexOf('accountSize'), codes: codesOf(body.group) }, days = new Map<string, LifeRows>();
+  let total = 0;
+  for (const [day, rows] of Object.entries(body.days)) {
+    const dayStart = dayStartOf(day);
+    if (dayStart === null || !Array.isArray(rows) || (total += rows.length) > MAX_LIVES) return null;
+    days.set(day, rowsOf(rows, h, dayStart));
+  }
+  return days;
+}
+
 /** The changes since the days' files were written, or null for anything that is not them. */
 export function parseSince(body: unknown): LifeSince | null {
   const h = head(body);
