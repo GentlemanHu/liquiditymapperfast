@@ -4885,5 +4885,12 @@
  "Combine with up to two more groups of this list.": "Объединить ещё с двумя группами из этого списка, не больше.",
  "Three groups are combined, the most. Untick one with + to swap it.": "Объединены три группы — это максимум. Чтобы заменить одну, снимите её отметку через +.",
  "Choose one group by all-time profit or by account size first; + then combines it with up to two more of the same list.": "Сначала выберите одну группу по прибыли за всё время или по размеру счёта; затем + объединит её ещё с двумя из того же списка.",
- "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "Нажмите + рядом со списком, чтобы показать вместе две или три группы из одного списка; выбор одной в списке снова показывает её одну."
+ "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "Нажмите + рядом со списком, чтобы показать вместе две или три группы из одного списка; выбор одной в списке снова показывает её одну.",
+ "Fold the script lines away": "Свернуть строки скриптов",
+ "Show {n} script lines": {
+  "one": "Показать {n} строку скрипта",
+  "few": "Показать {n} строки скриптов",
+  "many": "Показать {n} строк скриптов",
+  "other": "Показать {n} строки скриптов"
+ }
 }

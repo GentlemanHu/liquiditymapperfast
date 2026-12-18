@@ -4530,5 +4530,7 @@
  "Combine with up to two more groups of this list.": "このリストの他のグループと最大2つまで組み合わせます。",
  "Three groups are combined, the most. Untick one with + to swap it.": "3つのグループを組み合わせています(上限)。入れ替えるには + で1つ外してください。",
  "Choose one group by all-time profit or by account size first; + then combines it with up to two more of the same list.": "まず全期間の利益か口座サイズでグループを1つ選んでください。+ で同じリストの他のグループを最大2つまで組み合わせられます。",
- "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "リストの横の + を押すと、同じリストのグループを2つか3つまとめて表示できます。リストで1つを選ぶと、そのグループだけの表示に戻ります。"
+ "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "リストの横の + を押すと、同じリストのグループを2つか3つまとめて表示できます。リストで1つを選ぶと、そのグループだけの表示に戻ります。",
+ "Fold the script lines away": "スクリプトの行をたたむ",
+ "Show {n} script lines": "スクリプトの行 {n} 本を表示"
 }

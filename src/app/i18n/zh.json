@@ -4530,5 +4530,7 @@
  "Combine with up to two more groups of this list.": "与此列表中最多另外两个分组组合。",
  "Three groups are combined, the most. Untick one with + to swap it.": "已组合三个分组,达到上限。要替换,请用 + 取消勾选一个。",
  "Choose one group by all-time profit or by account size first; + then combines it with up to two more of the same list.": "请先按历史总盈利或账户规模选择一个分组;然后用 + 将它与同一列表中最多另外两个分组组合。",
- "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "按列表旁的 +,可以同时显示同一列表中的两个或三个分组;在列表中选择一个,即可重新只显示它。"
+ "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "按列表旁的 +,可以同时显示同一列表中的两个或三个分组;在列表中选择一个,即可重新只显示它。",
+ "Fold the script lines away": "收起脚本行",
+ "Show {n} script lines": "显示 {n} 行脚本"
 }

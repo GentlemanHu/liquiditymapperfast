@@ -367,6 +367,7 @@ async function main(): Promise<void> {
   heat.scriptHover = (t, y, touch) => script.mapHoverLines(t, y, touch); heat.scriptMarkAt = (x, y, touch) => script.mapMarkAt(x, y, touch);
   // The map's legend lists the scripts drawn on it, each with its buttons (open, switch off) in a layer over the map.
   heat.scriptLegend = (t, valued) => script.mapLegend(t, valued); heat.onScriptLegend = (places, sheet) => script.placeLegendTools(places, sheet); heat.root.append(script.legendTools);
+  heat.scriptsFolded = () => script.legendFolded; heat.onScriptFold = at => script.placeLegendFold(at); script.onLegendFold = () => heat.invalidate();
   heat.onTable = { spot: (id, spot) => script.setTableSpot(id, spot), fold: id => script.foldTable(id), open: (id, anchor) => script.openTable(id, anchor) };
   // The Scripts lamp and key in the top bar: the key opens the panel (from the pane's own button too), the lamp says what the scripts do.
   toolbar.onOpenScripts = anchor => script.openPanel(anchor); script.onStatus = (note, name) => toolbar.setScriptsStatus(note, name);

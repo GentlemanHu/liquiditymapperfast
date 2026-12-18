@@ -349,8 +349,12 @@ const OLDER_ROWS_PX = 10;
 const LEGEND_MIN_BESIDE_PX = 160;
 /** The legend's script lines: how many at most (the others are counted), and the room each of a line's buttons takes (px), on a phone too. */
 const SCRIPT_LINES = 6, SCRIPT_TOOL_W = 20, SCRIPT_TOOL_W_TOUCH = 28;
+/** The legend's fold key for the scripts' lines (script-pane.ts `placeLegendFold`): its room on the title line, a finger's on a phone. */
+const FOLD_KEY_W = 36, FOLD_KEY_W_TOUCH = 46;
 
 /** A line of the map's legend for a script drawn on the map (given by the Scripts pane): its name, colour, values or state, and how many buttons it has. */
+/** The id of the legend's line for a script previewed from the Scripts panel (script-pane.ts `mapLegend`): no script of the person's. */
+export const PREVIEW_LINE = '+preview';
 export interface ScriptLegendLine { id: string; name: string; color: string; text: string; tone: 'text' | 'muted' | 'error'; tools: number; table?: ScriptTable; spot?: TableSpot }
 /** A script's table as it stands on the map: its box on the plot, the size it is drawn at, whether the legend holds it, and whether a hand may move it. */
 interface TableDrawn { id: string; box: TableBox; at: TableAt; scale: number; held: boolean; movable: boolean; cut: boolean; asked: Pick<ScriptTable, 'place' | 'size'>; spot: TableSpot | null; picture: TablePicture }
@@ -723,6 +727,9 @@ export class HeatPane {
   scriptLegend: (t: number | null, valued: number) => ScriptLegendLine[] = () => [];
   /** Where each script line's buttons go, in this pane's own pixels, once the legend is drawn (the Scripts pane places them). */
   onScriptLegend: (places: readonly { id: string; x: number; y: number }[], sheet: boolean) => void = () => {};
+  /** Whether the legend's script lines are folded away (script-pane.ts), and where its fold key goes (null: no scripts, no key). */
+  scriptsFolded: () => boolean = () => false;
+  onScriptFold: (at: { x: number; y: number; count: number } | null) => void = () => {};
   /** The scripts' tables (script/table.ts): a picture each, and where each was drawn last, the one on top last. */
   #tables = new Map<string, TablePicture>(); #tablesDrawn: TableDrawn[] = [];
   /** The table under the pointer (or tapped); the one a hand moves or sizes, with where it was taken; what tables at rest make way for. */
@@ -2825,7 +2832,13 @@ export class HeatPane {
     const touch = isPhone(), namesOnly = phone || touch, lineH = touch ? 24 : 16;
     // Where the legend cannot list them all, those with a table (one, two buttons of it on their line) come before the others.
     const told = this.scriptLegend(hovered ? hovered[0] : null, namesOnly ? 0 : SCRIPT_LINES), scripts = told.length > SCRIPT_LINES ? [...told.filter(s => s.table), ...told.filter(s => !s.table)] : told;
-    const listed = scripts.slice(0, SCRIPT_LINES), unlisted = scripts.length - listed.length;
+    // Folded away (a member, 2026-12-18: with several scripts the lines and their tables took much of a small screen), only the title's key
+    // says how many there are; a preview's line is not a script of the person's (`mapLegend`), so it is never counted nor folded.
+    const owned = told.filter(s => s.id !== PREVIEW_LINE), folded = owned.length > 0 && this.scriptsFolded();
+    // Folded, the tables go with the lines, wherever they were dragged (Neon, 2026-12-18: handed on as free tables, the legend's own stood
+    // on the map); a preview keeps its line.
+    const listed = folded ? scripts.filter(s => s.id === PREVIEW_LINE) : scripts.slice(0, SCRIPT_LINES), unlisted = folded ? 0 : scripts.length - listed.length;
+    const foldW = owned.length ? (touch ? FOLD_KEY_W_TOUCH : FOLD_KEY_W) : 0;
     const toolsW = listed.map(s => s.tools * (touch ? SCRIPT_TOOL_W_TOUCH : SCRIPT_TOOL_W));
     const scriptNames = listed.map((s, k) => fitText(wide, s.name, room - toolsW[k]! - 30));
     const scriptValues = listed.map((s, k) => namesOnly || !s.text ? '' : fitText(wide, s.text, Math.max(0, room - 30 - wide(scriptNames[k]!) - toolsW[k]! - 12)));
@@ -2847,10 +2860,10 @@ export class HeatPane {
     // for the line that counts those left out.
     const tables = this.#legendTables(namesOnly ? [] : listed, room, listed.length > 1, this.plotH - dy - depthTop - 14 * depthLines.length - 21), moreTables = tables.missing ? tn(tables.missing, '+{n} more table', '+{n} more tables') : '';
     ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
-    const shownTitle = fitText(wide, phone ? `${name}  ${state.timeframe}` : title, room - tailW), titleW = wide(shownTitle);
+    const shownTitle = fitText(wide, phone ? `${name}  ${state.timeframe}` : title, Math.max(0, room - tailW - foldW)), titleW = wide(shownTitle);
     // The room the legend wants beside the corner tools, in steps (a candle's figures a pixel wider must not judge the tools again).
-    this.#legendNeed = Math.min(LEGEND_NEED_PX, Math.ceil(Math.max(detailNatural, wide(phone ? `${name}  ${state.timeframe}` : title) + tailW) / 16) * 16);
-    const plateW = Math.max(titleW + tailW, detailW, noteW, scriptsW, depthW, positions ? positions.width : 0) + 14, plateH = textH + positionsH + namesH + 14 * depthLines.length;
+    this.#legendNeed = Math.min(LEGEND_NEED_PX, Math.ceil(Math.max(detailNatural, wide(phone ? `${name}  ${state.timeframe}` : title) + tailW + foldW) / 16) * 16);
+    const plateW = Math.max(titleW + tailW + foldW, detailW, noteW, scriptsW, depthW, positions ? positions.width : 0) + 14, plateH = textH + positionsH + namesH + 14 * depthLines.length;
     // The tables stand on a plate of their own width joined under it, so they hide no more of the map than they need.
     const tablesW = Math.max(tables.width, moreTables ? wide(moreTables) : 0), tablesH = tables.height + (moreTables ? 14 + (tables.height ? 0 : 4) : 0);
     const tableW = tablesH ? tablesW + 14 : 0, tableH = tablesH ? tablesH + 3 : 0, tablesY = 6 + plateH;
@@ -2870,7 +2883,10 @@ export class HeatPane {
     ctx.textAlign = 'left'; ctx.fillStyle = p.text; ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
     ctx.fillText(shownTitle, 12, 16);
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
-    if (tail) { ctx.fillStyle = p.muted; ctx.fillText(tail, 12 + titleW + 10, 16); }
+    // The key right after the title, before the volume a phone writes there, so a figure that changes never moves it from under a finger; centred
+    // on the title's line as the lines' buttons are on theirs, in the map pane's own pixels.
+    if (tail) { ctx.fillStyle = p.muted; ctx.fillText(tail, 12 + titleW + (foldW ? foldW + 8 : 10), 16); }
+    this.onScriptFold(foldW ? { x: (ctx.canvas as HTMLCanvasElement).offsetLeft + this.#left + 12 + titleW + 6, y: (ctx.canvas as HTMLCanvasElement).offsetTop + dy + 16 - (touch ? 11 : 8), count: owned.length } : null);
     if (detail) { ctx.fillStyle = candleTone(state.candleColors, up ? 'up' : 'down', p); ctx.fillText(detail, 12, 32); if (detail2) ctx.fillText(detail2, 12, 46); }
     // The note stands under the prices, or under the title where there are none (it stood below the plate then, over what follows).
     if (note) { ctx.fillStyle = p.muted; ctx.fillText(note, 12, detail ? (detail2 ? 60 : 46) : 32); }
@@ -2906,7 +2922,7 @@ export class HeatPane {
     // The buttons are page elements over this canvas, placed in the pane's own pixels (the plot starts after the columns left of it).
     const canvas = ctx.canvas as HTMLCanvasElement;
     this.onScriptLegend(places.map(q => ({ id: q.id, x: canvas.offsetLeft + this.#left + q.x, y: canvas.offsetTop + dy + q.y })), namesOnly);
-    this.#paintTables(ctx, namesOnly ? [] : told.filter(s => s.table && !tables.held.has(s.id)));
+    this.#paintTables(ctx, namesOnly ? [] : (folded ? listed : told).filter(s => s.table && !tables.held.has(s.id)));
   }
 
   /** Where a table stands now: where a hand holds it, else by the person's word, the script's or the page's (`tableAt`). */
