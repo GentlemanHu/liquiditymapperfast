@@ -114,6 +114,8 @@ import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
 import { HOLD_CADENCES, contrastLut, heatGrid, heatReading, heatStrengths, ofLongs, type HeatGrid, type HeatInput } from '../liq-heat.ts';
+import type { LaneShading } from '../liq-math.ts';
+import { liqMapName, type LiqScaleDrawn } from '../liq-map.ts';
 import { liqHistoryChanged, onLiqHistory, sharedLiqHistory } from '../liq-history-shared.ts';
 import { LIQ_HOLD_MS } from '../liq-history.ts';
 import { cellMenuItems, cellMode, macMenuClick, macPointer, menuFooter, menuHint, menuTitle, travelled } from '../heatmap/cell-menu.ts';
@@ -3728,10 +3730,12 @@ export class HeatPane {
     if (!s.edges) { this.#heat = null; this.#sayHeat(ctx, pw, ph, t('The liquidation levels\' history is loading…')); return; }
     // A row stands to the next one, at most three times the series' cadence: 90 minutes for the ~29-minute rows, 12 hours for 4-hour rollups.
     const capMs = s.wide ? HOLD_CADENCES * Math.max(3_600_000, s.holdMs - LIQ_HOLD_MS) : LIQ_HOLD_MS;
-    const closed = s.wide ? null : history.closedBefore(now), shading = state.liqLevels.laneShading ?? 'balanced';
+    // The map's own shading (liq-map.ts). Local measures a bucket against its neighbours, which the 4-hour rollups' 13 wide buckets do not
+    // have: there Balanced is drawn and the key says why (the three advisers, 2026-12-18).
+    const closed = s.wide ? null : history.closedBefore(now), chosen = state.liqMap.shading, shading: LaneShading = s.wide && chosen === 'local' ? 'balanced' : chosen;
     const cols = Math.max(1, Math.min(1200, Math.round(pw / 2))), cells = Math.max(1, Math.min(1000, Math.round(ph / 2)));
-    const takesAlone = view.takes && !view.liq && !view.stops;
-    const contrast = state.heat.liqContrast ?? CONTRAST.neutral, key = [history.version, viewKey(view), v.t0, v.t1, v.p0, v.p1, cols, cells, shading, contrast, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, p.candleUp, p.candleDown].join('|');
+    const takesAlone = view.takes && !view.liq && !view.stops, coins = inCoins();
+    const contrast = state.liqMap.contrast, key = [history.version, viewKey(view), v.t0, v.t1, v.p0, v.p1, cols, cells, shading, contrast, coins, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, p.candleUp, p.candleDown].join('|');
     let heat = this.#heat;
     // A redraw costs some 50 ms: while the view moves the last picture is drawn where it now stands, worked out again at most every
     // `HEAT_EVERY_MS`, and once more when the view rests.
@@ -3740,8 +3744,8 @@ export class HeatPane {
       if (!this.#heatTimer) this.#heatTimer = window.setTimeout(() => { this.#heatTimer = 0; this.invalidate(); }, HEAT_EVERY_MS - since + 5);
     } else if (heat?.key !== key) {
       this.#heatAt = performance.now();
-      const input: HeatInput = { rows: s.rows, edges: s.edges, capMs, t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1, cols, cells, now, closedBefore: closed };
-      const grid = heatGrid(input), { alpha, side } = heatStrengths(grid, shading, input);
+      const input: HeatInput = { rows: s.rows, edges: s.edges, capMs, t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1, cols, cells, now, closedBefore: closed, coins };
+      const grid = heatGrid(input), { alpha, side, ...scale } = heatStrengths(grid, shading, input);
       const image = this.#heat?.image ?? document.createElement('canvas');
       image.width = cols; image.height = cells;
       const c2 = image.getContext('2d')!, data = c2.createImageData(cols, cells), px = data.data;
@@ -3756,6 +3760,7 @@ export class HeatPane {
       }
       c2.putImageData(data, 0, 0);
       heat = this.#heat = { key, grid, input, image, takesAlone };
+      this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, ...scale });
     }
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
@@ -3777,6 +3782,19 @@ export class HeatPane {
     ctx.restore();
   }
 
+  /** The scale the Liquidations layer was last drawn on, for the Heatmap deck's key (`onStats`). */
+  #liqDrawn: LiqScaleDrawn | null = null;
+  get liqMapScale(): LiqScaleDrawn | null { return this.#liqDrawn; }
+  #publishLiqScale(next: LiqScaleDrawn): void {
+    const was = this.#liqDrawn;
+    this.#liqDrawn = next;
+    // The key changes only when something it shows does: a pan that keeps the amounts within a few per cent does not touch the toolbar.
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= 0.02 * Math.max(Math.abs(a), Math.abs(b));
+    if (was && was.shading === next.shading && was.chosen === next.chosen && was.coins === next.coins && was.wide === next.wide && was.takesAlone === next.takesAlone
+      && was.contrast === next.contrast && viewKey(was.view) === viewKey(next.view) && near(was.med, next.med) && near(was.top, next.top) && near(was.floor, next.floor)) return;
+    this.onStats();
+  }
+
   /** A word in the middle of the Liquidations layer where it has nothing to draw. */
   #sayHeat(ctx: CanvasRenderingContext2D, pw: number, ph: number, text: string): void {
     ctx.save(); ctx.fillStyle = this.#palette.muted; ctx.textAlign = 'center'; ctx.fillText(text, pw / 2, ph / 2); ctx.restore();
@@ -3789,14 +3807,17 @@ export class HeatPane {
   #liqHeatLines(at: number, price: number): { mark: number; lines: InfoLine[] } | null {
     const heat = this.#heat;
     if (!heat) return null;
-    const r = heatReading(heat.grid, heat.input.edges, at, price);
+    const r = heatReading(heat.grid, heat.input.edges, at, price, !!heat.input.coins);
     if (!r) return null;
     // Whatever the kind the longs' side sells (`ofLongs`: take profits alone stand the other way round).
     const longSide = ofLongs(r.side, heat.takesAlone), sells = longSide;
     const longs = t('Longs'), shorts = t('Shorts'), mine = longSide ? longs : shorts, theirs = longSide ? shorts : longs;
-    const lines: InfoLine[] = [{ text: t('Snapshot {time}', { time: clockYear(r.row.asOf) }), color: 'muted' },
-      { label: mine, text: amount(inUnits(r.bucket, price)), color: sells ? 'sell' : 'buy', bold: true },
-      { label: t('From the mark'), text: amount(inUnits(r.toMark, price)) }];
+    // The reading is in the page's unit already (in coins each bucket at its own price); first what the map draws, so nothing is mistaken.
+    const drawn = this.#liqDrawn;
+    const lines: InfoLine[] = [...(drawn ? [{ text: liqMapName(drawn.view), color: 'muted' as const }] : []),
+      { text: t('Snapshot {time}', { time: clockYear(r.row.asOf) }), color: 'muted' },
+      { label: mine, text: amount(r.bucket), color: sells ? 'sell' : 'buy', bold: true },
+      { label: t('From the mark'), text: amount(r.toMark) }];
     const [lead, lag] = r.toMark >= r.other ? [{ name: mine, usd: r.toMark }, { name: theirs, usd: r.other }] : [{ name: theirs, usd: r.other }, { name: mine, usd: r.toMark }];
     if (lead.usd > 0 && lag.usd > 0) lines.push({ text: lead.usd / lag.usd < BALANCED_RATIO ? t('About even') : t('{leader}: {ratio} as much as {other}', { leader: lead.name, ratio: ratioWords(lead.usd, lag.usd), other: lag.name }), color: 'muted' });
     return { mark: r.row.mark, lines };

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { REF_PCT, heatGrid, heatReading, heatStrengths, liqLegendBackground, medianAndTop, ofLongs, contrastLut, type HeatInput } from '../src/app/liq-heat.ts';
+import { LIQ_CONTRAST, REF_PCT, contrastBend, contrastLut, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, type HeatInput } from '../src/app/liq-heat.ts';
+import { LIQ_MAP_DEFAULTS, readLiqMap } from '../src/app/liq-map.ts';
+import { LANE_FLOOR } from '../src/app/liq-math.ts';
 import { cumulate } from '../src/app/liq-rows.ts';
 import type { LiqRow } from '../src/app/liq-rows.ts';
 
@@ -115,10 +117,51 @@ test('the pointer reads the row standing there, its bucket, the dollars to the m
   assert.equal(heatReading(g, EDGES, H / 2, 50_000), null, 'past the last bucket');
 });
 
-test('the deck\'s key: longs at the left in the falling colour, shorts at the right in the rising one, whatever the kind', () => {
+test('the deck\'s key: the longs\' ramp in the falling colour, the shorts\' in the rising one, each faint to full through Contrast', () => {
   // What closes a long sells, its take profit too (above the price): take profits alone move the sides, not their colours.
-  const p = { candleUp: '#0a0', candleDown: '#a00' };
-  assert.equal(liqLegendBackground(p), 'linear-gradient(to right, #a00, transparent 50%, #0a0)');
+  assert.deepEqual(sideColours({ candleUp: '#0a0', candleDown: '#a00' }), { long: '#a00', short: '#0a0' });
+  const flat = contrastLut(0), ramp = rampBackground('#a00', 'balanced', flat);
+  assert.match(ramp, /^linear-gradient\(to right, color-mix\(in srgb, #a00 3\.9%, transparent\) 0\.0%/, 'faint at the floor');
+  assert.match(ramp, /#a00 87\.8%, transparent\) 100\.0%\)$/, 'full at the right');
+  // Steps: six blocks, edge to edge.
+  const steps = rampBackground('#a00', 'steps', flat);
+  assert.equal(steps.match(/color-mix/g)!.length, 6);
+  assert.ok(steps.includes('0.00% 16.67%') && steps.includes('83.33% 100.00%'));
+  // Contrast to the left fades the faint end of the key as it fades the map.
+  assert.match(rampBackground('#a00', 'balanced', contrastLut(-100)), /#a00 0\.0%, transparent\) 0\.0%/);
+});
+
+test('the key\'s amounts: the median and full strength (the 99.5th percentile, not one outlier), the coloured floor, Steps\' shades', () => {
+  // Hundreds of ordinary $100K-$200K buckets and one $50M wall: the largest would set full strength to $50M and grey everything else out.
+  const at: Record<number, [number, number]> = {};
+  for (let i = 0; i < 160; i++) at[i] = [1e5 * (1 + i / 160), 1e5 * (1 + i / 160)];
+  // Twenty hourly snapshots; the wall stands in one of them.
+  const rows = Array.from({ length: 20 }, (_, h) => row(h * H, h === 7 ? { ...at, 40: [5e7, 1e5] } : at));
+  const inp = input(rows, { t1: 20 * H, cols: 20, p0: 95_000, p1: 105_000, cells: 400, now: 20 * H });
+  const g = heatGrid(inp), s = heatStrengths(g, 'balanced', inp);
+  assert.ok(s.max >= 5e7 * 0.9, `the largest is kept for the pointer (${s.max})`);
+  assert.ok(s.top < s.max / 10 && s.top > s.med, `full strength from the 99.5th percentile (${s.top}), not the outlier`);
+  assert.equal(s.floor, LANE_FLOOR, 'the Lanes\' floor in dollars');
+  // In coins every amount is the bucket's dollars at its own price, the floor too.
+  const c = heatStrengths(heatGrid({ ...inp, coins: true }), 'balanced', { ...inp, coins: true });
+  assert.ok(Math.abs(c.med - s.med / 100_000) / c.med < 0.05, `the median in coins (${c.med} against ${s.med / 100_000})`);
+  assert.equal(c.floor, LANE_FLOOR / 100_000);
+  // Drawn from: as drawn, at the floor; with Contrast to the left, from a larger amount; Local lights by neighbours and says none.
+  const flat = drawnFrom('balanced', s, contrastLut(0))!, left = drawnFrom('balanced', s, contrastLut(-100))!;
+  assert.ok(flat > 0 && left > flat, `${flat} then ${left}`);
+  assert.equal(drawnFrom('local', s, contrastLut(0)), null);
+  // Steps: a ninth of the median, then three times each.
+  assert.deepEqual(stepAmounts(9), [1, 9, 27, 81, 243, 729]);
+});
+
+test('the pointer in coins: each bucket at its own price, the sum to the mark and the other side the same way', () => {
+  const rows = [row(0, { 0: [1e6, 5e5], 1: [2e6, 0] })];
+  const inp = input(rows, { t1: H, cols: 4, coins: true }), g = heatGrid(inp);
+  const r = heatReading(g, EDGES, H / 2, 100_000 * (1 - 0.045 / 100), true)!;
+  const mid0 = 100_000 * (1 - 1 / 64 / 100), mid1 = 100_000 * (1 - 3 / 64 / 100);
+  assert.ok(Math.abs(r.bucket - 2e6 / mid1) < 1e-9);
+  assert.ok(Math.abs(r.toMark - (1e6 / mid0 + 2e6 / mid1)) < 1e-9);
+  assert.ok(Math.abs(r.other - 5e5 / (100_000 * (1 + 1 / 64 / 100))) < 1e-9, 'shorts within as far above the mark, at their own price');
 });
 
 test('a reading names the longs below the mark, and with take profits alone above it', () => {
@@ -129,10 +172,21 @@ test('a reading names the longs below the mark, and with take profits alone abov
 });
 
 test('Contrast bends the layer: the middle draws as it is, right brings small levels up, left leaves the largest, the strongest kept', () => {
-  const mid = contrastLut(50), right = contrastLut(100), left = contrastLut(-100), top = Math.round(0.88 * 255);
+  const mid = contrastLut(LIQ_CONTRAST.neutral), right = contrastLut(100), left = contrastLut(-100), top = Math.round(0.88 * 255);
   for (let k = 0; k < 256; k++) assert.equal(mid[k], k, 'the middle changes nothing');
   assert.ok(right[40]! > 40 && left[40]! < 40, 'a faint cell');
   assert.equal(left[40], 0, 'gone at the far left');
   for (const lut of [mid, right, left]) { assert.equal(lut[0], 0); assert.ok(Math.abs(lut[top]! - top) <= 1, 'the strongest stays'); }
   for (let k = 1; k < 256; k++) assert.ok(right[k]! >= right[k - 1]! && left[k]! >= left[k - 1]!, 'never out of order');
+  // The two ends' powers (round 3, two of three advisers): 4 at the left, 1/2 at the right; a half-strength cell 6 % and 71 % of full.
+  assert.equal(contrastBend(-100), 4); assert.equal(contrastBend(100), 0.5); assert.equal(contrastBend(0), 1);
+  assert.ok(Math.abs(left[Math.round(top / 2)]! / top - 0.0625) < 0.01 && Math.abs(right[Math.round(top / 2)]! / top - Math.SQRT1_2) < 0.01);
+});
+
+test('the map\'s own settings: shading and Contrast, every saved value checked', () => {
+  assert.deepEqual(readLiqMap(undefined), LIQ_MAP_DEFAULTS);
+  assert.deepEqual(LIQ_MAP_DEFAULTS, { shading: 'balanced', contrast: 0 });
+  assert.deepEqual(readLiqMap({ shading: 'local', contrast: -60.4 }), { shading: 'local', contrast: -60 });
+  assert.deepEqual(readLiqMap({ shading: 'nope', contrast: 400 }), { shading: 'balanced', contrast: 100 });
+  assert.deepEqual(readLiqMap({ contrast: Number.NaN }), LIQ_MAP_DEFAULTS);
 });

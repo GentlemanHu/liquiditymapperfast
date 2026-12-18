@@ -9,26 +9,42 @@
  * - Time: a row stands from its `asOf` to the next row, at most `capMs` (three times the series' cadence); a longer gap stays blank. The
  *   newest row stands to now, hatched faintly. A column holds the time-weighted mean of the rows over it.
  * - Scales (the Levels control's): Balanced and Steps on one scale over the window, both sides pooled, every cell counted (so time-weighted);
- *   Local measures each bucket against its own snapshot's neighbours within ±0.5 % (`localStrengths`), as the lanes do.
- * - Sides are never blended: a cell shows the side with more dollars.
+ *   Balanced's full strength at the 99.5th percentile, not the largest cell, so one outsized level does not dim the rest (settings design,
+ *   2026-12-18: Astra 6.3, Neon and Fable over three rounds, HyperLiquidMap notes). Local measures each bucket against its own snapshot's
+ *   neighbours within ±0.5 %, widened to four neighbours either way where the buckets are coarse (`LOCAL_WIDEN`).
+ * - Units: in coins (the page's USD/Coin switch) a bucket's amount is its dollars over its own price (a level's dollars are its size times
+ *   its liquidation or trigger price), before any percentile, so the shades, the key and the pointer agree.
+ * - Sides are never blended: a cell shows the side with more of it.
  */
 import type { LiqRow } from './liq-rows.ts';
-import { CONTRAST } from './heatmap/window.ts';
-import { heatOver, localStrengths, stepStrength, type LaneShading, type ShadeRow } from './liq-math.ts';
+import { LANE_FLOOR, STEP_RATIO, STEP_SHADES, heatOver, localStrengths, stepStrength, type LaneShading, type LocalWiden, type ShadeRow } from './liq-math.ts';
 
 /** The reference width a cell's dollars are shaded at, in percent of the mark: the history's fine bucket (history.rs `FINE_PCT`). */
 export const REF_PCT = 1 / 32;
 /** The longest a row stands with no row after it, as a multiple of the series' cadence. */
 export const HOLD_CADENCES = 3;
+/** Local's neighbourhood here: at least four buckets either way, at most ±1.5 % (beyond 5 % the buckets are 5/16 % wide). */
+export const LOCAL_WIDEN: LocalWiden = { each: 4, most: 0.015 };
+/** The share of cells under Balanced's full strength: the rest reach it too (the key says "and more"). */
+export const TOP_SHARE = 0.995;
+
+/** The two sides' colours: what closes a long sells (the falling colour), what closes a short buys, whatever the kind and wherever it stands. */
+export const sideColours = (p: { candleUp: string; candleDown: string }): { long: string; short: string } => ({ long: p.candleDown, short: p.candleUp });
 
 /**
- * The Heatmap deck's colour key while this layer is on: the longs' colour at the left fading to nothing in the middle, the shorts' at the
- * right. Whatever the kind, what closes a long sells (its liquidation and stop below the price, its take profit above) and what closes a
- * short buys, so the longs are always the falling colour; take profits alone change where each side stands, not its colour. The order
- * book's colour bar would say nothing true here.
+ * The key's two ramps (Astra 6.3's, the three advisers agreeing, 2026-12-18): one per side, each from faint to full in its own colour, on one
+ * set of amounts, drawn through the shading's own strengths and the Contrast curve (not the opacity). A red-to-green bar would read as a
+ * scale with a zero in the middle, which this is not. Steps draws its six shades as blocks.
  */
-export function liqLegendBackground(p: { candleUp: string; candleDown: string }): string {
-  return `linear-gradient(to right, ${p.candleDown}, transparent 50%, ${p.candleUp})`;
+export function rampBackground(colour: string, shading: LaneShading, lut: Uint8Array): string {
+  const pc = (strength: number): string => `${(lut[Math.round(Math.min(1, strength) * 255)]! / 255 * 100).toFixed(1)}%`;
+  const mix = (strength: number): string => `color-mix(in srgb, ${colour} ${pc(strength)}, transparent)`;
+  if (shading === 'steps') {
+    const n = STEP_SHADES.length, stops = STEP_SHADES.map((s, i) => `${mix(s)} ${(i / n * 100).toFixed(2)}% ${((i + 1) / n * 100).toFixed(2)}%`);
+    return `linear-gradient(to right, ${stops.join(', ')})`;
+  }
+  const stops = Array.from({ length: 9 }, (_, i) => `${mix(0.04 + 0.84 * i / 8)} ${(i / 8 * 100).toFixed(1)}%`);
+  return `linear-gradient(to right, ${stops.join(', ')})`;
 }
 
 /**
@@ -40,12 +56,15 @@ export const ofLongs = (side: 'long' | 'short', takesAlone: boolean): boolean =>
 /** The strongest a cell is drawn (`heatStrengths`' top), as an opacity byte. */
 const TOP_BYTE = Math.round(0.88 * 255);
 /**
- * The Heatmap deck's Contrast slider on this layer (-100 to 100, `CONTRAST.neutral` in the middle; Karl, 2026-12-18: "I can't move the
- * liquidation heatmap scaler"): each cell's opacity byte bent by a power, the strongest cells as they are. Right brings the smaller levels
- * up, left leaves only the largest: the power is 1/2 at 100, 1 in the middle, 2 at 0 and 8 at -100.
+ * The layer's own Contrast (Karl, 2026-12-18: "I can't move the liquidation heatmap scaler"; its own value so the order book's cannot empty
+ * it): -100 to 100, as drawn in the middle, the thumb resting there (the order book's rests at 50). Each cell's opacity is bent by a power,
+ * the strongest cells as they are (0.88 x (a / 0.88)^g): 1/2 at the right end (the small levels come up), 4 at the left (only the largest
+ * stay; a half-strength cell at 6 %), two of the three advisers' choice over Fable's 8 (round 3).
  */
+export const LIQ_CONTRAST = { min: -100, max: 100, neutral: 0 } as const;
+export const contrastBend = (c: number): number => c >= 0 ? 2 ** (-c / 100) : 4 ** (-c / 100);
 export function contrastLut(contrast: number): Uint8Array {
-  const g = 2 ** ((CONTRAST.neutral - contrast) / 50), lut = new Uint8Array(256);
+  const g = contrastBend(contrast), lut = new Uint8Array(256);
   for (let k = 1; k < 256; k++) lut[k] = k >= TOP_BYTE ? k : Math.round(TOP_BYTE * Math.pow(k / TOP_BYTE, g));
   return lut;
 }
@@ -63,11 +82,13 @@ export interface HeatInput {
   now: number;
   /** Times before this are closed to the visitor: nothing is drawn there. */
   closedBefore?: number | null;
+  /** Amounts in coins (each bucket's dollars over its own price), else dollars. */
+  coins?: boolean;
 }
 
 export interface HeatGrid {
   cols: number; cells: number; t0: number; t1: number; p0: number; p1: number;
-  /** Dollars per `REF_PCT` of the mark, by column then cell (`c * cells + j`). */
+  /** Amount (dollars, or coins: `HeatInput.coins`) per `REF_PCT` of the mark, by column then cell (`c * cells + j`). */
   long: Float32Array; short: Float32Array;
   /** The rows by `asOf`, and for each column the one that stood longest there (-1: none). */
   rows: LiqRow[]; rowAt: Int32Array;
@@ -77,9 +98,9 @@ export interface HeatGrid {
   heldFrom: number | null;
 }
 
-/** A row's buckets: their price spans and dollars, each side apart. */
-interface Bucket { lo: number; hi: number; usd: number; mid: number }
-function bucketsOf(row: LiqRow, edges: readonly number[], side: 'long' | 'short'): Bucket[] {
+/** A row's buckets: their price spans, dollars and amount (dollars, or coins at the bucket's own price), each side apart. */
+interface Bucket { lo: number; hi: number; usd: number; amt: number; mid: number }
+function bucketsOf(row: LiqRow, edges: readonly number[], side: 'long' | 'short', coins = false): Bucket[] {
   const cum = row[side], out: Bucket[] = [], mark = row.mark;
   let before = 0;
   for (let i = 0; i < edges.length; i++) {
@@ -87,7 +108,8 @@ function bucketsOf(row: LiqRow, edges: readonly number[], side: 'long' | 'short'
     before = total;
     const a = i ? edges[i - 1]! / 100 : 0, b = edges[i]! / 100;
     const lo = side === 'long' ? mark * (1 - b) : mark * (1 + a), hi = side === 'long' ? mark * (1 - a) : mark * (1 + b);
-    out.push({ lo, hi, usd, mid: (lo + hi) / 2 });
+    const mid = (lo + hi) / 2;
+    out.push({ lo, hi, usd, amt: coins ? (mid > 0 ? usd / mid : 0) : usd, mid });
   }
   return out;
 }
@@ -105,14 +127,14 @@ function spread(into: Float32Array, at: number, buckets: readonly Bucket[], g: {
     const b = buckets[i]!, span = b.hi - b.lo;
     if (!(span > 0) || b.hi <= g.p0 || b.lo >= g.p1) continue;
     const s = strengths ? strengths[i]! : 0;
-    if (strengths ? !(s > 0) : !(b.usd > 0)) continue;
+    if (strengths ? !(s > 0) : !(b.amt > 0)) continue;
     const jTop = Math.max(0, Math.floor((g.p1 - b.hi) / dp)), jBottom = Math.min(g.cells - 1, Math.floor((g.p1 - b.lo) / dp));
     for (let j = jTop; j <= jBottom; j++) {
       const cHi = g.p1 - j * dp, cLo = cHi - dp, overlap = Math.min(cHi, b.hi) - Math.max(cLo, b.lo);
       if (overlap <= 0) continue;
       // Local: the strongest bucket over the cell holds it (strengths are not dollars and are not added up).
       if (strengths) { const k = at + j; into[k] = Math.max(into[k]!, s * weight); }
-      else into[at + j] += weight * b.usd * (overlap / span) * perRef;
+      else into[at + j] += weight * b.amt * (overlap / span) * perRef;
     }
   }
 }
@@ -141,8 +163,8 @@ export function heatGrid(input: HeatInput): HeatGrid {
     if (!(to > from)) return;
     if (s.held) grid.heldFrom = Math.max(s.from, closed);
     scratchL.fill(0); scratchS.fill(0);
-    spread(scratchL, 0, bucketsOf(row, input.edges, 'long'), input, row.mark, 1);
-    spread(scratchS, 0, bucketsOf(row, input.edges, 'short'), input, row.mark, 1);
+    spread(scratchL, 0, bucketsOf(row, input.edges, 'long', input.coins), input, row.mark, 1);
+    spread(scratchS, 0, bucketsOf(row, input.edges, 'short', input.coins), input, row.mark, 1);
     const c0 = Math.max(0, Math.floor((from - t0) / dt)), c1 = Math.min(cols - 1, Math.ceil((to - t0) / dt) - 1);
     for (let c = c0; c <= c1; c++) {
       const a = t0 + c * dt, w = (Math.min(to, a + dt) - Math.max(from, a)) / dt;
@@ -168,7 +190,7 @@ const BINS = 2048, LO = -2, HI = 14;
 const binOf = (v: number): number => { const b = Math.floor((Math.log10(v) - LO) / (HI - LO) * BINS); return b < 0 ? 0 : b >= BINS ? BINS - 1 : b; };
 const binMiddle = (b: number): number => 10 ** (LO + (b + 0.5) / BINS * (HI - LO));
 
-/** The median and the largest of the positive values (both sides pooled), from a histogram of their logs: no sort on a pan. */
+/** The median and the largest of the positive values (both sides pooled), from a histogram of their logs: no sort on a pan. `top` is the largest. */
 export function medianAndTop(...arrays: Float32Array[]): { med: number; top: number } {
   const counts = new Uint32Array(BINS);
   let n = 0, top = 0;
@@ -178,23 +200,32 @@ export function medianAndTop(...arrays: Float32Array[]): { med: number; top: num
 function fromCounts(counts: Uint32Array, n: number, top: number): { med: number; top: number } {
   if (!n) return { med: 0, top: 0 };
   // The upper median, as `laneHeat` takes it: the bin holding the (n >> 1)th value, read at its middle.
+  return { med: Math.min(top, binMiddle(rankBin(counts, n >> 1))), top };
+}
+/** The bin holding the value of rank `rank` (from 0, the smallest first). */
+function rankBin(counts: Uint32Array, rank: number): number {
   let seen = 0, b = 0;
-  for (; b < BINS; b++) { seen += counts[b]!; if (seen > n >> 1) break; }
-  return { med: Math.min(top, binMiddle(b)), top };
+  for (; b < BINS; b++) { seen += counts[b]!; if (seen > rank) break; }
+  return Math.min(b, BINS - 1);
+}
+/** The value at `TOP_SHARE` of the cells (the largest where there are too few for a share to mean anything). */
+function shareTop(counts: Uint32Array, n: number, max: number): number {
+  if (n < 200) return max;
+  return Math.min(max, binMiddle(rankBin(counts, Math.floor(n * TOP_SHARE))));
 }
 
 /**
  * Local's strengths of one row's buckets (each side against its own neighbours within ±0.5 %, at reference widths so the wide outer
  * buckets compare), kept by row while the median they were measured against stays within the same 12 % step: a pan reuses them.
  */
-const localKept = new WeakMap<LiqRow, { medStep: number; long: Float64Array; short: Float64Array }>();
-function localOf(row: LiqRow, edges: readonly number[], bl: readonly Bucket[], bs: readonly Bucket[], med: number): { long: Float64Array; short: Float64Array } {
+const localKept = new WeakMap<LiqRow, { medStep: number; coins: boolean; long: Float64Array; short: Float64Array }>();
+function localOf(row: LiqRow, edges: readonly number[], bl: readonly Bucket[], bs: readonly Bucket[], med: number, coins: boolean): { long: Float64Array; short: Float64Array } {
   const medStep = Math.round(Math.log10(med) * 20), kept = localKept.get(row);
-  if (kept && kept.medStep === medStep && kept.long.length === edges.length) return kept;
+  if (kept && kept.medStep === medStep && kept.coins === coins && kept.long.length === edges.length) return kept;
   const width = (b: Bucket): number => (b.hi - b.lo) / row.mark * 100 / REF_PCT;
-  const shade: ShadeRow[] = bl.map(b => ({ p: b.mid, long: b.usd / width(b), short: 0 })).concat(bs.map(b => ({ p: b.mid, long: 0, short: b.usd / width(b) })));
-  const st = localStrengths(shade, 10 ** (medStep / 20));
-  const made = { medStep, long: st.long.slice(0, bl.length), short: st.short.slice(bl.length) };
+  const shade: ShadeRow[] = bl.map(b => ({ p: b.mid, long: b.amt / width(b), short: 0 })).concat(bs.map(b => ({ p: b.mid, long: 0, short: b.amt / width(b) })));
+  const st = localStrengths(shade, 10 ** (medStep / 20), LOCAL_WIDEN);
+  const made = { medStep, coins, long: st.long.slice(0, bl.length), short: st.short.slice(bl.length) };
   localKept.set(row, made);
   return made;
 }
@@ -202,9 +233,11 @@ function localOf(row: LiqRow, edges: readonly number[], bl: readonly Bucket[], b
 /**
  * Each cell's strength (0 to 0.88) and side (1 longs, 2 shorts, 0 none) under `shading`. Local needs the rows themselves (`input`): each
  * bucket against its own snapshot's neighbours, then held over the time it stood. Balanced and Steps read their rule from a table by the
- * cell's log bin (the rule depends on the dollars alone), so a redraw takes one logarithm a cell.
+ * cell's log bin (the rule depends on the amount alone), so a redraw takes one logarithm a cell. With the scale they were drawn on: the
+ * median, Balanced's full strength (`top`, the 99.5th percentile), the largest cell (`max`) and the least amount coloured (`floor`).
  */
-export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatInput): { alpha: Float32Array; side: Uint8Array; med: number } {
+export interface HeatScaleUsed { med: number; top: number; max: number; floor: number }
+export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatInput): { alpha: Float32Array; side: Uint8Array } & HeatScaleUsed {
   const n = grid.cols * grid.cells, alpha = new Float32Array(n), side = new Uint8Array(n), bins = new Uint16Array(n), counts = new Uint32Array(BINS);
   let count = 0, top = 0;
   for (let i = 0; i < n; i++) {
@@ -215,13 +248,16 @@ export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatI
     side[i] = l >= s ? 1 : 2;
     bins[i] = binOf(l >= s ? l : s);
   }
-  const { med } = fromCounts(counts, count, top);
-  if (!(med > 0)) return { alpha, side, med };
+  const max = top, { med } = fromCounts(counts, count, max), full = shareTop(counts, count, max);
+  // The Lanes' floor in dollars; in coins its worth at the newest snapshot's mark.
+  const newest = grid.rows[grid.rows.length - 1]?.mark ?? 0, floor = input.coins ? (newest > 0 ? LANE_FLOOR / newest : 0) : LANE_FLOOR;
+  const used = { med, top: full, max, floor };
+  if (!(med > 0)) return { alpha, side, ...used };
   if (shading !== 'local') {
-    const rule = shading === 'steps' ? (u: number) => stepStrength(u, med) : heatOver(med, top), table = new Float32Array(BINS);
-    for (let b = 0; b < BINS; b++) table[b] = rule(Math.min(top, binMiddle(b)));
+    const rule = shading === 'steps' ? (u: number) => stepStrength(u, med) : heatOver(med, full, floor), table = new Float32Array(BINS);
+    for (let b = 0; b < BINS; b++) table[b] = rule(Math.min(max, binMiddle(b)));
     for (let i = 0; i < n; i++) if (side[i]) alpha[i] = table[bins[i]!]!;
-    return { alpha, side, med };
+    return { alpha, side, ...used };
   }
   // Local: the strongest bucket over a cell holds it, and a column holds the time-weighted mean of its rows'.
   const sL = new Float32Array(n), sS = new Float32Array(n), dt = (grid.t1 - grid.t0) / grid.cols, spans = stretches(grid.rows, input.capMs, input.now);
@@ -229,7 +265,7 @@ export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatI
   grid.rows.forEach((row, k) => {
     const s = spans[k]!, from = Math.max(s.from, closed, grid.t0), to = Math.min(s.to, input.now, grid.t1);
     if (!(to > from)) return;
-    const bl = bucketsOf(row, input.edges, 'long'), bs = bucketsOf(row, input.edges, 'short'), st = localOf(row, input.edges, bl, bs, med);
+    const bl = bucketsOf(row, input.edges, 'long', input.coins), bs = bucketsOf(row, input.edges, 'short', input.coins), st = localOf(row, input.edges, bl, bs, med, !!input.coins);
     scratchL.fill(0); scratchS.fill(0);
     spread(scratchL, 0, bl, grid, row.mark, 1, st.long);
     spread(scratchS, 0, bs, grid, row.mark, 1, st.short);
@@ -242,18 +278,34 @@ export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatI
     }
   });
   for (let i = 0; i < n; i++) alpha[i] = side[i] === 1 ? sL[i]! : side[i] === 2 ? sS[i]! : 0;
-  return { alpha, side, med };
+  return { alpha, side, ...used };
 }
+
+/**
+ * The least amount (per `REF_PCT` of the mark) still drawn after the Contrast curve (`lut`), for the key's "drawn from": under Balanced and
+ * Steps the strength depends on the amount alone. Null under Local (it lights by neighbours, not by amount) or with nothing drawn.
+ */
+export function drawnFrom(shading: LaneShading, scale: HeatScaleUsed, lut: Uint8Array): number | null {
+  if (shading === 'local' || !(scale.med > 0)) return null;
+  const rule = shading === 'steps' ? (u: number) => stepStrength(u, scale.med) : heatOver(scale.med, scale.top, scale.floor);
+  for (let b = 0; b < BINS; b++) {
+    const u = binMiddle(b), a = rule(Math.min(scale.max, u));
+    if (a > 0 && lut[Math.round(Math.min(1, a) * 255)]! > 0) return u;
+  }
+  return null;
+}
+/** Steps' amounts at each shade's start (the first, a ninth of the median, is where anything is drawn). */
+export const stepAmounts = (med: number): number[] => [med / 9, ...STEP_SHADES.slice(1).map((_, i) => med * STEP_RATIO ** i)];
 
 /** What the pointer reads at (`t`, `price`): the row standing there and its bucket at that price, or null. */
 export interface HeatReading {
   row: LiqRow; side: 'long' | 'short'; pct: number;
-  /** The bucket's dollars, and every dollar between it and the mark (itself included). */
+  /** The bucket's amount, and all between it and the mark (itself included), in dollars or coins (`heatReading`'s `coins`). */
   bucket: number; toMark: number;
-  /** The other side's dollars as far from the mark. */
+  /** All of the other side as far from the mark. */
   other: number;
 }
-export function heatReading(grid: HeatGrid, edges: readonly number[], t: number, price: number): HeatReading | null {
+export function heatReading(grid: HeatGrid, edges: readonly number[], t: number, price: number, coins = false): HeatReading | null {
   if (!(grid.t1 > grid.t0) || t < grid.t0 || t >= grid.t1) return null;
   const c = Math.floor((t - grid.t0) / (grid.t1 - grid.t0) * grid.cols), k = grid.rowAt[c] ?? -1, row = grid.rows[k];
   if (!row || !(row.mark > 0)) return null;
@@ -261,6 +313,14 @@ export function heatReading(grid: HeatGrid, edges: readonly number[], t: number,
   let i = 0;
   while (i < edges.length && edges[i]! < pct) i++;
   if (i >= edges.length) return null;
+  const pctNow = price / row.mark * 100 - 100;
+  if (coins) {
+    // In coins each bucket at its own price: the bucket, and everything from the mark to it, on each side.
+    const mine = bucketsOf(row, edges, side, true), theirs = bucketsOf(row, edges, side === 'long' ? 'short' : 'long', true);
+    let toMark = 0, other = 0;
+    for (let k = 0; k <= i; k++) { toMark += mine[k]!.amt; other += theirs[k]!.amt; }
+    return { row, side, pct: pctNow, bucket: mine[i]!.amt, toMark, other };
+  }
   const cum = row[side], before = i ? cum[i - 1]! : 0, other = row[side === 'long' ? 'short' : 'long'][i]!;
-  return { row, side, pct: price / row.mark * 100 - 100, bucket: Math.max(0, cum[i]! - before), toMark: cum[i]!, other };
+  return { row, side, pct: pctNow, bucket: Math.max(0, cum[i]! - before), toMark: cum[i]!, other };
 }
