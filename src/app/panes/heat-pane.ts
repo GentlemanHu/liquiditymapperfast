@@ -3783,7 +3783,7 @@ export class HeatPane {
     const longs = t('Longs'), shorts = t('Shorts'), mine = r.side === 'long' ? longs : shorts, theirs = r.side === 'long' ? shorts : longs;
     // The side below the mark sells (liquidations, stops), the side above buys; take profits alone the other way round.
     const sells = (r.side === 'long') !== heat.takesAlone;
-    const lines: InfoLine[] = [{ text: t('Snapshot {time}', { time: clock(r.row.asOf) }), color: 'muted' },
+    const lines: InfoLine[] = [{ text: t('Snapshot {time}', { time: clockYear(r.row.asOf) }), color: 'muted' },
       { label: mine, text: amount(inUnits(r.bucket, price)), color: sells ? 'sell' : 'buy', bold: true },
       { label: t('From the mark'), text: amount(inUnits(r.toMark, price)) }];
     const [lead, lag] = r.toMark >= r.other ? [{ name: mine, usd: r.toMark }, { name: theirs, usd: r.other }] : [{ name: theirs, usd: r.other }, { name: mine, usd: r.toMark }];
