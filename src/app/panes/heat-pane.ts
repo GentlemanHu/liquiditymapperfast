@@ -2475,7 +2475,8 @@ export class HeatPane {
     // Under the legend, whose last row can be the one saying where the recorded depth begins, and under the levels' note, which stands under
     // the legend too and says "Liquidation levels are loading." at the same first load: a young recording's first load has all three. Only a
     // hint: where a short map (a phone held sideways) has no room for it above the volume strip's names, it is left out, not drawn over them.
-    if (!this.#wasLoaded && state.levels) {
+    // The book's hint alone: under the Liquidations layer the map says in its own words that its history is loading.
+    if (!this.#wasLoaded && state.levels && state.layer === 'liquidity') {
       const y = Math.max(50, this.#legendBox.bottom + 8, state.liqLevels.on && this.#liqNoteBox ? this.#liqNoteBox.bottom + 8 : 0);
       const foot = state.show.volume && this.candlesDrawn(state).length ? stripNamesTop(ph, volumeBand(ph)) : ph;
       if (y + 6 <= foot) { ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.fillText(t('Collecting depth history…'), 12, y); }
@@ -7066,11 +7067,12 @@ export class HeatPane {
     const lines: InfoLine[] = [{ label: t('Price'), text: read.mark > 0 ? `${fmtPrice(pin.price)} · ${distancePct(pin.price, read.mark)}` : fmtPrice(pin.price) }, { label: t('Time'), text: clock(pin.t, true) }, ...read.lines];
     if (this.#liqDrawn && curveOf(this.#liqDrawn.view) === 'both') lines.push({ text: t('One position can add both a liquidation and a stop.'), color: 'muted' });
     ctx.save(); ctx.strokeStyle = p.text; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-    // Placed as the book's card is: beside the point, on its left where the right has no room, under the close key's row.
-    const size = measureInfoBox(ctx, lines), top = CLOSE_TAB + 2;
+    // Placed as the book's card is: beside the point, on its left where the right has no room, its first rows (price, time, what it
+    // reads) level with the point and the rest below, under the close key's row.
+    const size = measureInfoBox(ctx, lines), head = measureInfoBox(ctx, lines.slice(0, 3)), top = CLOSE_TAB + 2;
     let bx = x + 14; if (bx + size.w > pw) bx = x - 14 - size.w;
     bx = Math.max(2, Math.min(bx, pw - size.w - 2));
-    const by = Math.max(top, Math.min(y - size.h / 2, ph - 2 - size.h));
+    const by = Math.max(top, Math.min(y - head.h / 2, ph - 2 - size.h));
     const rect = paintInfoBox(ctx, lines, x, y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { at: { x: bx, y: by } });
     if (!rect) return;
     const close = { x: rect.x + rect.w - CLOSE_TAB, y: rect.y - CLOSE_TAB + 1, w: CLOSE_TAB, h: CLOSE_TAB };

@@ -301,6 +301,9 @@ test('the map\'s gaps: a hole between snapshots, one that runs past the view, an
   const asked: unknown[] = [], early = [0, 5, 10].map(snap);
   assert.deepEqual(said(liqMapGaps(liq, early, source([...early, snap(80)], undefined, asked), { t0: 0, t1: 30 * M, now: 100 * M, capMs: cap, closedTo: -Infinity })), [[15, 80, true, false]]);
   assert.deepEqual(asked[0], ['rows', 30 + 2 * 24 * 60, true]);
+  // Those later days not loaded yet: a hole inside the view is still found, and nothing is said past the last row held.
+  const holed = [0, 5, 10, 25].map(snap);
+  assert.deepEqual(said(liqMapGaps(liq, holed, source(holed), { t0: 0, t1: 40 * M, now: 100 * M, capMs: cap, closedTo: -Infinity })), [[15, 25, true, false]]);
   // Stops alone: the liquidations are asked for once there is a gap, and until they are in it is the recording's gap.
   const waits: unknown[] = [];
   assert.deepEqual(said(liqMapGaps(stops, shown, source(shown, view => !view.liq ? true : false, waits), { t0: 0, t1: 70 * M, now: 70 * M, capMs: cap, closedTo: -Infinity })), [[15, 60, false, false]]);
