@@ -670,8 +670,10 @@ export class Toolbar {
     this.#absorption.onclick = () => this.store.set(togglePatch(this.store.state, 'absorption'));
     for (const style of HEAT_STYLES) this.#heat.style.append(new Option(style.label, style.id));
     this.#heat.style.onchange = () => this.store.set({ heat: { ...this.store.state.heat, style: this.#heat.style.value as HeatStyleId } });
-    this.#heat.contrast.oninput = () => this.store.set({ heat: { ...this.store.state.heat, contrast: Number(this.#heat.contrast.value) } });
-    this.#heat.contrast.ondblclick = () => this.store.set({ heat: { ...this.store.state.heat, contrast: CONTRAST.neutral } });
+    // Under the Liquidations layer the slider is the layer's own (`liqContrast`).
+    const contrastKey = (): 'contrast' | 'liqContrast' => this.store.state.layer === 'liquidation' ? 'liqContrast' : 'contrast';
+    this.#heat.contrast.oninput = () => this.store.set({ heat: { ...this.store.state.heat, [contrastKey()]: Number(this.#heat.contrast.value) } });
+    this.#heat.contrast.ondblclick = () => this.store.set({ heat: { ...this.store.state.heat, [contrastKey()]: CONTRAST.neutral } });
     for (const [value, label] of [['auto', t('Smooth: auto')], ['off', t('Smooth: off')]] as const) this.#heat.smooth.append(new Option(label, value));
     this.#heat.smooth.onchange = () => this.store.set({ heat: { ...this.store.state.heat, smooth: this.#heat.smooth.value as 'auto' | 'off' } });
     for (const [value, label] of HEAT_SCALE_OPTIONS) this.#heat.scale.append(new Option(label, value));
@@ -1380,7 +1382,7 @@ export class Toolbar {
     const litText = fmtLit(state.heat.lit);
     if (this.#heat.litOut.textContent !== litText) this.#heat.litOut.textContent = litText;
     if (this.#heatLitRow) this.#heatLitRow.hidden = state.heat.scale !== 'walls';
-    setValue(this.#heat.style, state.heat.style); setValue(this.#heat.contrast, String(state.heat.contrast));
+    setValue(this.#heat.style, state.heat.style); setValue(this.#heat.contrast, String(state.layer === 'liquidation' ? state.heat.liqContrast ?? CONTRAST.neutral : state.heat.contrast));
     this.#drawnHeatScale = drawnScale;
     const shifted = state.heat.style === 'size' && drawnScale === 'walls';
     // Under the Liquidations layer the key names the two sides in the layer's colours, Contrast bends the layer's strengths
