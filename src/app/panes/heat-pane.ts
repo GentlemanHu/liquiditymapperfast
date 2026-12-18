@@ -113,7 +113,7 @@ import { DRAG_MIN_PX, selects } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
-import { HOLD_CADENCES, heatGrid, heatReading, heatStrengths, type HeatGrid, type HeatInput } from '../liq-heat.ts';
+import { HOLD_CADENCES, heatGrid, heatReading, heatStrengths, ofLongs, type HeatGrid, type HeatInput } from '../liq-heat.ts';
 import { liqHistoryChanged, onLiqHistory, sharedLiqHistory } from '../liq-history-shared.ts';
 import { LIQ_HOLD_MS } from '../liq-history.ts';
 import { cellMenuItems, cellMode, macMenuClick, macPointer, menuFooter, menuHint, menuTitle, travelled } from '../heatmap/cell-menu.ts';
@@ -3791,9 +3791,9 @@ export class HeatPane {
     if (!heat) return null;
     const r = heatReading(heat.grid, heat.input.edges, at, price);
     if (!r) return null;
-    const longs = t('Longs'), shorts = t('Shorts'), mine = r.side === 'long' ? longs : shorts, theirs = r.side === 'long' ? shorts : longs;
-    // The side below the mark sells (liquidations, stops), the side above buys; take profits alone the other way round.
-    const sells = (r.side === 'long') !== heat.takesAlone;
+    // Whatever the kind the longs' side sells (`ofLongs`: take profits alone stand the other way round).
+    const longSide = ofLongs(r.side, heat.takesAlone), sells = longSide;
+    const longs = t('Longs'), shorts = t('Shorts'), mine = longSide ? longs : shorts, theirs = longSide ? shorts : longs;
     const lines: InfoLine[] = [{ text: t('Snapshot {time}', { time: clockYear(r.row.asOf) }), color: 'muted' },
       { label: mine, text: amount(inUnits(r.bucket, price)), color: sells ? 'sell' : 'buy', bold: true },
       { label: t('From the mark'), text: amount(inUnits(r.toMark, price)) }];

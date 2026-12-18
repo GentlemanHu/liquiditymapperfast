@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { REF_PCT, heatGrid, heatReading, heatStrengths, liqLegendBackground, medianAndTop, type HeatInput } from '../src/app/liq-heat.ts';
+import { REF_PCT, heatGrid, heatReading, heatStrengths, liqLegendBackground, medianAndTop, ofLongs, type HeatInput } from '../src/app/liq-heat.ts';
 import { cumulate } from '../src/app/liq-rows.ts';
 import type { LiqRow } from '../src/app/liq-rows.ts';
 
@@ -115,8 +115,15 @@ test('the pointer reads the row standing there, its bucket, the dollars to the m
   assert.equal(heatReading(g, EDGES, H / 2, 50_000), null, 'past the last bucket');
 });
 
-test('the deck\'s key: longs at the left in the falling colour, shorts at the right in the rising one, take profits alone swapped', () => {
+test('the deck\'s key: longs at the left in the falling colour, shorts at the right in the rising one, whatever the kind', () => {
+  // What closes a long sells, its take profit too (above the price): take profits alone move the sides, not their colours.
   const p = { candleUp: '#0a0', candleDown: '#a00' };
-  assert.equal(liqLegendBackground(p, false), 'linear-gradient(to right, #a00, transparent 50%, #0a0)');
-  assert.equal(liqLegendBackground(p, true), 'linear-gradient(to right, #0a0, transparent 50%, #a00)');
+  assert.equal(liqLegendBackground(p), 'linear-gradient(to right, #a00, transparent 50%, #0a0)');
+});
+
+test('a reading names the longs below the mark, and with take profits alone above it', () => {
+  assert.equal(ofLongs('long', false), true, 'liquidations and stops: the longs\' below');
+  assert.equal(ofLongs('short', false), false);
+  assert.equal(ofLongs('long', true), false, 'take profits alone: below the mark stand the shorts\' (buys)');
+  assert.equal(ofLongs('short', true), true, 'and above it the longs\' (sells)');
 });

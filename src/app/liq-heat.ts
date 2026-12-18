@@ -22,12 +22,19 @@ export const HOLD_CADENCES = 3;
 
 /**
  * The Heatmap deck's colour key while this layer is on: the longs' colour at the left fading to nothing in the middle, the shorts' at the
- * right, as the layer paints them (take profits alone the other way round). The order book's colour bar would say nothing true here.
+ * right. Whatever the kind, what closes a long sells (its liquidation and stop below the price, its take profit above) and what closes a
+ * short buys, so the longs are always the falling colour; take profits alone change where each side stands, not its colour. The order
+ * book's colour bar would say nothing true here.
  */
-export function liqLegendBackground(p: { candleUp: string; candleDown: string }, takesAlone: boolean): string {
-  const longs = takesAlone ? p.candleUp : p.candleDown, shorts = takesAlone ? p.candleDown : p.candleUp;
-  return `linear-gradient(to right, ${longs}, transparent 50%, ${shorts})`;
+export function liqLegendBackground(p: { candleUp: string; candleDown: string }): string {
+  return `linear-gradient(to right, ${p.candleDown}, transparent 50%, ${p.candleUp})`;
 }
+
+/**
+ * Whether a reading's side (`HeatReading.side`: 'long' below the mark, 'short' above) is the longs' levels. Liquidations and stops: yes
+ * below. Take profits alone are held swapped (liq-levels.ts `takeProfits`): below the mark stand the shorts' (buys), above the longs' (sells).
+ */
+export const ofLongs = (side: 'long' | 'short', takesAlone: boolean): boolean => (side === 'long') !== takesAlone;
 
 export interface HeatInput {
   /** The rows in force over the window, any order. */
