@@ -4525,5 +4525,10 @@
  "Where this script's table stands on the map. With the mouse: drag the table.": "이 스크립트의 표가 맵에서 놓인 자리입니다. 마우스로는 표를 끌면 됩니다.",
  "Moved by hand": "손으로 옮김",
  "Table size": "표 크기",
- "How large this script's table is. With the mouse: pull its corner.": "이 스크립트의 표 크기입니다. 마우스로는 모서리를 당기면 됩니다."
+ "How large this script's table is. With the mouse: pull its corner.": "이 스크립트의 표 크기입니다. 마우스로는 모서리를 당기면 됩니다.",
+ "Combine groups": "그룹 합치기",
+ "Combine with up to two more groups of this list.": "이 목록의 다른 그룹을 최대 두 개까지 합칩니다.",
+ "Three groups are combined, the most. Untick one with + to swap it.": "세 그룹이 합쳐져 있습니다(최대). 바꾸려면 +에서 하나를 해제하세요.",
+ "Choose one group by all-time profit or by account size first; + then combines it with up to two more of the same list.": "먼저 전체 기간 수익이나 계정 규모로 그룹 하나를 고르세요. 그러면 +로 같은 목록의 그룹을 최대 두 개 더 합칠 수 있습니다.",
+ "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "목록 옆의 +를 누르면 같은 목록의 그룹 두세 개를 함께 볼 수 있습니다. 목록에서 하나를 고르면 다시 그 그룹만 표시됩니다."
 }

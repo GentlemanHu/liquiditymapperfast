@@ -113,12 +113,14 @@ test('one choice of whose positions: a list of the three, the eight by profit an
     buttons[1]!.click(); assert.deepEqual(chosen, ['losing']); assert.deepEqual(buttons.map(b => b.getAttribute('aria-pressed')), ['false', 'true', 'false']);
     buttons[1]!.click(); assert.equal(chosen.length, 1, 'the one chosen already asks for nothing');
     banded = true; pick.sync();
-    const select = root.querySelector('select')!; assert.ok(select); assert.equal(root.querySelector('button'), null);
+    const select = root.querySelector('select')!; assert.ok(select); assert.deepEqual(root.querySelectorAll('button').map(x => x.className), ['pos-plus'], 'beside the list only its +');
+    const plus = root.querySelector('button')!; assert.equal(plus.getAttribute('aria-disabled'), 'true', 'nothing to combine with −PnL');
     const options = select.querySelectorAll('option');
     assert.deepEqual(options.map(o => o.textContent), ['+PnL', '−PnL', 'Everyone', ...bandChoices().map(([, name]) => name)]);
     assert.equal(select.querySelector('optgroup')!.querySelectorAll('option').length, 8); assert.equal(select.value, 'losing');
     select.value = 'pnl:2'; select.dispatchEvent(new FakeEvent('change'));
     assert.deepEqual(chosen, ['losing', 'pnl:2']); pick.sync(); assert.equal(root.querySelector('select'), select, 'the same list: the keyboard stays on it');
+    assert.equal(plus.getAttribute('aria-disabled'), 'false', 'one of the eight: the + combines');
     accounted = true; pick.sync();
     const both = root.querySelector('select')!, heads = both.querySelectorAll('optgroup'), named = (o: FakeElement): (string | null)[] => o.querySelectorAll('option').map(x => x.textContent);
     assert.equal(heads.length, 2); assert.deepEqual([named(heads[0]!), named(heads[1]!)], [bandChoices().map(([, name]) => name), sizeChoices().map(([, name]) => name)]); assert.equal(both.value, 'pnl:2');
