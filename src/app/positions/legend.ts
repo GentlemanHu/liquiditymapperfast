@@ -12,7 +12,7 @@ import { wrapText } from '../text-fit.ts';
 import { sizeText } from '../sizes.ts';
 import { groupLabel, unreadWords } from './group-words.ts';
 import type { FlowSplit } from '../group-flows.ts';
-import { SIZE_KEY, bandOf, dotRadius, sizeOf, type LitGroup } from './model.ts';
+import { SIZE_KEY, dotRadius, splitOf, type LitGroup } from './model.ts';
 
 /** A block of the legend: its size (CSS px) and how it is drawn with its top left at (`x`, `y`). */
 export interface LegendBlock { width: number; height: number; paint(ctx: CanvasRenderingContext2D, x: number, y: number): void }
@@ -26,7 +26,7 @@ const TOP = 7;
 
 /** Whose positions, and where each dot stands: one whole phrase a group. `followed`: at the price they were first seen at, where they are followed until they close (lives.ts). */
 export function legendTitle(group: LitGroup, followed = false): string {
-  const eighth = bandOf(group) >= 0 || sizeOf(group) >= 0;
+  const eighth = splitOf(group) !== null;
   if (followed) return eighth ? t('{group}: BTC positions, where they were opened', { group: groupLabel(group) })
     : group === 'profitable' ? t('+PnL traders\' BTC positions, where they were opened') : group === 'losing' ? t('−PnL traders\' BTC positions, where they were opened') : t('Everyone\'s BTC positions, where they were opened');
   if (eighth) return t('{group}: BTC positions, at average entry price and opening time', { group: groupLabel(group) });
@@ -60,14 +60,14 @@ export function legendSentence(group: LitGroup, lanes = false, followed = false)
   if (followed) {
     if (lanes) return t('These are positions, not the market orders in the pane. Faint: closed since.');
     const how = t('Faint: closed since. Point at a circle to follow its position.');
-    if (sizeOf(group) >= 0) return `${t('{group}: by the size of the trader\'s account on Hyperliquid when the position was first seen.', { group: groupLabel(group) })} ${how}`;
-    return bandOf(group) >= 0 ? `${t('{group}: by the trader\'s all-time profit on Hyperliquid when the position was first seen.', { group: groupLabel(group) })} ${how}`
+    if (splitOf(group) === 'size') return `${t('{group}: by the size of the trader\'s account on Hyperliquid when the position was first seen.', { group: groupLabel(group) })} ${how}`;
+    return splitOf(group) === 'pnl' ? `${t('{group}: by the trader\'s all-time profit on Hyperliquid when the position was first seen.', { group: groupLabel(group) })} ${how}`
       : `${group === 'profitable' ? t('+PnL: traders in profit on Hyperliquid.') : group === 'losing' ? t('−PnL: traders at a loss on Hyperliquid.') : t('Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not.')} ${how}`;
   }
   // Lit by a group named in the pane: the one thing that could be taken wrong there.
   if (lanes) return t('These are positions still open, not the market orders in the pane.');
-  if (sizeOf(group) >= 0) return t('{group}: by the size of the trader\'s account on Hyperliquid when the position was first seen.', { group: groupLabel(group) });
-  if (bandOf(group) >= 0) return t('{group}: by the trader\'s all-time profit on Hyperliquid when the position was first seen. Adding to a position can move its dot away from the price.', { group: groupLabel(group) });
+  if (splitOf(group) === 'size') return t('{group}: by the size of the trader\'s account on Hyperliquid when the position was first seen.', { group: groupLabel(group) });
+  if (splitOf(group) === 'pnl') return t('{group}: by the trader\'s all-time profit on Hyperliquid when the position was first seen. Adding to a position can move its dot away from the price.', { group: groupLabel(group) });
   return group === 'profitable' ? t('+PnL: traders in profit on Hyperliquid. Adding to a position can move its dot away from the price.')
     : group === 'losing' ? t('−PnL: traders at a loss on Hyperliquid. Adding to a position can move its dot away from the price.')
       : t('Everyone: all the traders HyperTracker records on Hyperliquid, in a group or not. Adding to a position can move its dot away from the price.');

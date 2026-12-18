@@ -10,12 +10,14 @@ import { PNL_BANDS, SIZE_BANDS, traderName } from '../hl-sides.ts';
 import { bandIndex } from '../live-lanes.ts';
 import type { LiveFlowPick } from '../live-flows.ts';
 import { DAY_MS } from './format.ts';
-import { BAND_GROUPS, POSITIONS_GROUPS, SIZE_GROUPS, bandOf, sizeOf, splitOf, type BandGroup, type BlockBar, type LitGroup, type PresetGroup, type SizeGroup } from './model.ts';
+import { BAND_GROUPS, POSITIONS_GROUPS, SIZE_GROUPS, bandOf, membersOf, sizeOf, splitOf, type BandGroup, type BlockBar, type LitGroup, type PresetGroup, type SizeGroup } from './model.ts';
 
 /** The key the group's lane, row and tag go by (`pnl8` to `pnl15`). */
 export const keyOfBand = (group: BandGroup): string => `pnl${PNL_BANDS[bandOf(group)]!.id}`;
 /** A group's name: +PnL, −PnL, Everyone, or one of the eight by what it made or lost, or by the size of its accounts. */
 export function groupLabel(group: LitGroup): string {
+  const split = splitOf(group), members = membersOf(group);
+  if (split && members.length > 1) return members.map(i => groupLabel(`${split}:${i}` as LitGroup)).join(' · ');
   const size = SIZE_BANDS[sizeOf(group)];
   return size ? traderName(`size${size.id}`) : bandOf(group) >= 0 ? traderName(keyOfBand(group as BandGroup)) : group === 'profitable' ? t('+PnL') : group === 'losing' ? t('−PnL') : t('Everyone');
 }
