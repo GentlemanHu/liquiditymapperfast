@@ -50,7 +50,7 @@ import type { LiqLevelsSource } from './liq-levels.ts';
 import { LIQ_GROUPS, liqLevelsUrl, type LiqGroup } from './liq-url.ts';
 import { compareLocked, curveOf, groupName, kindName, plusOn, viewKey, type LiqCurve } from './liq-view.ts';
 import { LIQ_CONTRAST, contrastLut, drawnFrom, rampBackground, sideColours, stepAmounts } from './liq-heat.ts';
-import { LIQ_ACROSS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, pressMapShow, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
+import { LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, lookOf, lookScaleOf, withLook, type LiqLookId, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, pressMapShow, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
 import { lookWords } from './levels-look.ts';
 import type { AnchorSnapshot } from './traded/anchor.ts';
@@ -380,6 +380,7 @@ export class Toolbar {
   #liqSameBox = el('input', { type: 'checkbox' });
   #liqKindSel = el('select', { ariaLabel: t('Kinds') });
   #liqSidesSel = el('select', { ariaLabel: t('Sides') });
+  #liqLookSel = el('select', { ariaLabel: t('Looks') });
   #liqAcrossSel = el('select', { ariaLabel: t('Compare across') });
   #liqSideScaleSel = el('select', { ariaLabel: t('Side scale') });
   #liqOpacity = el('input', { type: 'range', min: String(LIQ_OPACITY.min), max: String(LIQ_OPACITY.max), step: '5', ariaLabel: t('Opacity') });
@@ -744,6 +745,10 @@ export class Toolbar {
     this.#liqKindSel.onchange = () => { this.#pressLiqShow({ kind: this.#liqKindSel.value as LiqCurve }); setValue(this.#liqKindSel, curveOf(this.#liqShown().view)); };
     for (const v of LIQ_SIDES) this.#liqSidesSel.append(new Option(sidesName(v), v));
     this.#liqSidesSel.onchange = () => this.store.set({ liqMap: { ...this.store.state.liqMap, sides: this.#liqSidesSel.value as LiqSides } });
+    this.#liqLookSel.onchange = () => {
+      const v = this.#liqLookSel.value, q = this.store.state.liqMap, look = v.startsWith('saved:') ? q.saved[Number(v.slice(6))] : LIQ_LOOKS.find(l => l.id === v)?.scale;
+      if (look) this.store.set({ liqMap: withLook(q, look) });
+    };
     for (const v of LIQ_ACROSS) this.#liqAcrossSel.append(new Option(v === 'moment' ? t('Each moment') : t('Whole view'), v));
     this.#liqAcrossSel.onchange = () => { const v = this.#liqAcrossSel.value as LiqAcross; this.store.set({ liqMap: { ...this.store.state.liqMap, across: v, ...(v === 'moment' ? { hold: false } : {}) } }); };
     for (const v of LIQ_SIDE_SCALES) this.#liqSideScaleSel.append(new Option(v === 'each' ? t('Each side') : tc('Shared', 'one scale for both sides'), v));
@@ -1372,7 +1377,7 @@ export class Toolbar {
         // Under the Liquidations layer its own shading takes the Colours' row and the book's Source row rests (liq-map.ts); `sync` keeps both
         // in step when Layer is flipped in the open sheet, which is not filled again for it.
         ...(LAYER_CHOICE ? [field(t('Layer'), this.#layer)] : []), this.#sheetSourceRow = field(t('Source'), this.#sourceSlot),
-        ...(this.#sheetShowRows = [field(t('Same as the levels column'), el('label', { class: 'switch', tip: t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i'))),
+        ...(this.#sheetShowRows = [field(t('Looks'), this.#liqLookSel), field(t('Same as the levels column'), el('label', { class: 'switch', tip: t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i'))),
           field(t('Kinds'), this.#liqKindSel), field(t('Sides'), this.#liqSidesSel), field(t('Compare across'), this.#liqAcrossSel), field(t('Side scale'), this.#liqSideScaleSel)]),
         this.#sheetColourRow = field(t('Colours'), this.#colourSlot),
         field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), ...(this.#sheetBookRows = [field(t('Smoothing'), this.#heat.smooth),
@@ -1381,7 +1386,7 @@ export class Toolbar {
         field(t('Cell details'), isPhone() || isCoarse() ? this.#heat.detailsTouch : this.#heat.details),
         // The map's Opacity and its Reset at the foot, as in the desktop panel.
         ...(this.#sheetFootRows = [field(t('Opacity'), el('span', { class: 'wave-strength', tip: t('How strongly the map shows under the candles; its key is not changed.') }, this.#liqOpacity, this.#liqOpacityOut)),
-          field(t('Reset map'), button(t('Reset map'), () => this.store.set({ liqMap: { ...LIQ_MAP_DEFAULTS } }), t('The map\'s settings as they first were: the same as the levels column, both sides, Balanced, Auto, Contrast in the middle, full opacity.')))])], helpButton('heatmap'))] : []),
+          field(t('Reset map'), button(t('Reset map'), () => this.store.set({ liqMap: { ...LIQ_MAP_DEFAULTS, saved: this.store.state.liqMap.saved } }), t('The map\'s settings as they first were: the same as the levels column, both sides, Balanced, Auto, Contrast in the middle, full opacity. Your saved looks stay.')))])], helpButton('heatmap'))] : []),
       section('venues', t('Venues'), [field(t('Market'), this.#market, true), field(t('Markets'), this.#scope, true), el('div', { class: 'sheet-chips' }, this.#chips, this.#blocked)], this.#venuesButton!),
       section('alerts', t('Alerts'), [tiles(this.#alertSplits!.highlights, this.#alertSplits!.sound, this.#alertSplits!.notify),
         field(t('Waves'), el('label', { class: 'switch', tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen') }, this.#glassSwitch, el('i'))),
@@ -1483,6 +1488,13 @@ export class Toolbar {
       const shown = this.#liqShown(state);
       setValue(this.#liqKindSel, curveOf(shown.view)); setValue(this.#liqSidesSel, state.liqMap.sides);
       setValue(this.#liqAcrossSel, state.liqMap.across); setValue(this.#liqSideScaleSel, state.liqMap.sideScale);
+      // The looks' list: the five, the visitor's own, and "Own settings" while the settings are none of them.
+      const lookAt = lookOf(state.liqMap) ?? '', lookKey = `${state.liqMap.saved.map(l => l.name).join('|')}|${lookAt === ''}|${language()}`;
+      if (this.#liqLookSel.dataset.key !== lookKey) {
+        this.#liqLookSel.dataset.key = lookKey;
+        this.#liqLookSel.replaceChildren(...(lookAt === '' ? [new Option(t('Own settings'), '')] : []), ...LIQ_LOOKS.map(l => new Option(lookName(l.id), l.id)), ...state.liqMap.saved.map((l, i) => new Option(l.name, `saved:${i}`)));
+      }
+      setValue(this.#liqLookSel, lookAt);
       if (document.activeElement !== this.#liqOpacity) { setValue(this.#liqOpacity, String(state.liqMap.opacity)); this.#liqOpacityOut.textContent = `${state.liqMap.opacity} %`; }
       const local = (this.liqScaleOf()?.shading ?? state.liqMap.shading) === 'local';
       if (this.#liqAcrossSel.disabled !== local) this.#liqAcrossSel.disabled = local;
@@ -1898,7 +1910,7 @@ export class Toolbar {
       ? selectRow(t('Cell details'), CELL_DETAILS_TOUCH_TIP, CELL_DETAILS_TOUCH, details === 'off' ? 'off' : 'menu', v => { this.store.set({ cellDetails: readCellDetails(v) }); rebuild(); })
       : selectRow(t('Cell details'), CELL_DETAILS_TIP, CELL_DETAILS_OPTIONS, details, v => { this.store.set({ cellDetails: readCellDetails(v) }); rebuild(); }));
     // The deck's Contrast slider moves the panel's too (the panel is not built again for it), and the sections' lines follow.
-    const opSlider = opacity.querySelector('input')!;
+    const opSlider = opacity.querySelector('input')!, looks = this.#liqLooks(m, set, rebuild, !!drawn?.wide);
     this.#liqPanelFollow = () => {
       if (!body.isConnected) { this.#liqPanelFollow = null; return; }
       const q = this.store.state.liqMap;
@@ -1908,11 +1920,49 @@ export class Toolbar {
         const out = input.nextElementSibling;
         if (out) out.textContent = text;
       }
-      show.say(); strong.say(); reading.say();
+      show.say(); strong.say(); reading.say(); looks.follow();
     };
-    const reset = button(t('Reset map'), () => { this.store.set({ liqMap: { ...LIQ_MAP_DEFAULTS } }); rebuild(); },
-      t('The map\'s settings as they first were: the same as the levels column, both sides, Balanced, Auto, Contrast in the middle, full opacity.'), 'liq-reset');
-    body.append(show.root, strong.root, reading.root, el('div', { class: 'liq-foot' }, reset));
+    const reset = button(t('Reset map'), () => { this.store.set({ liqMap: { ...LIQ_MAP_DEFAULTS, saved: this.store.state.liqMap.saved } }); rebuild(); },
+      t('The map\'s settings as they first were: the same as the levels column, both sides, Balanced, Auto, Contrast in the middle, full opacity. Your saved looks stay.'), 'liq-reset');
+    body.append(looks.root, show.root, strong.root, reading.root, el('div', { class: 'liq-foot' }, reset));
+  }
+  /**
+   * The Liquidations panel's Looks (liq-map.ts `LIQ_LOOKS`): the five, then the visitor's own, each a chip that sets the map's scaling; the
+   * one the settings stand on is lit and its line said under them. "Save look" keeps the settings' scaling under a name (Stand-outs and a
+   * saved Local are dimmed on the 4-hour rollups, which draw Balanced).
+   */
+  #liqLooks(m: LiqMapSettings, set: (change: Partial<LiqMapSettings>) => void, rebuild: () => void, wide: boolean): { root: HTMLElement; follow: () => void } {
+    const chips = el('div', { class: 'liq-looks' }), lit: [HTMLButtonElement, string][] = [];
+    const chip = (id: string, name: string, tip: string, press: () => void, dim: boolean): HTMLButtonElement => {
+      const b = el('button', { class: dim ? 'liq-look dim' : 'liq-look', type: 'button', textContent: name, tip });
+      b.onclick = press;
+      lit.push([b, id]);
+      return b;
+    };
+    for (const look of LIQ_LOOKS) chips.append(chip(look.id, lookName(look.id), lookHint(look.id), () => { set(withLook(this.store.state.liqMap, look.scale)); rebuild(); }, wide && look.scale.shading === 'local'));
+    m.saved.forEach((look, i) => {
+      const drop = el('button', { class: 'liq-look-x', type: 'button', textContent: '×', tip: t('Remove this look') });
+      drop.setAttribute('aria-label', t('Remove {name}', { name: look.name }));
+      drop.onclick = () => { const q = this.store.state.liqMap; set({ saved: q.saved.filter((_, k) => k !== i) }); rebuild(); };
+      chips.append(el('span', { class: 'liq-saved' }, chip(`saved:${i}`, look.name, t('Your look: {what}.', { what: savedWords(look) }), () => { set(withLook(this.store.state.liqMap, look)); rebuild(); }, wide && look.shading === 'local'), drop));
+    });
+    const name = el('input', { type: 'text', maxLength: LIQ_LOOK_NAME_MAX, placeholder: t('Name'), ariaLabel: t('Name of the look') });
+    const save = button(t('Save look'), () => {
+      const q = this.store.state.liqMap, n = name.value.trim() || t('Look {n}', { n: q.saved.length + 1 });
+      set({ saved: [...q.saved, { name: n.slice(0, LIQ_LOOK_NAME_MAX), ...lookScaleOf(q) }] }); rebuild();
+    }, '');
+    name.onkeydown = e => { if (e.key === 'Enter' && !save.disabled) save.click(); };
+    const line = el('p', { class: 'panel-note' });
+    // Which look the settings stand on follows the deck and the panel's sliders in place: a slide off a look must not build the panel again.
+    const follow = (): void => {
+      const q = this.store.state.liqMap, on = lookOf(q), full = q.saved.length >= LIQ_SAVED_MAX;
+      for (const [b, id] of lit) { b.classList.toggle('on', on === id); b.setAttribute('aria-pressed', String(on === id)); }
+      line.textContent = on === null ? t('Your own settings: save them as a look to come back to them.') : on.startsWith('saved:') ? t('Your look: {what}.', { what: savedWords(q.saved[Number(on.slice(6))]!) }) : lookHint(on as LiqLookId);
+      save.disabled = name.disabled = full || on !== null;
+      setTip(save, full ? t('Six looks at most: remove one to save another.') : on ? t('These settings are a look already.') : t('Keep these settings\' shading, Contrast, Compare across and Side scale under a name.'));
+    };
+    follow();
+    return { root: el('div', { class: 'liq-looks-block' }, el('div', { class: 'liq-sec-name', textContent: t('Looks') }), chips, line, el('div', { class: 'liq-save' }, name, save)), follow };
   }
   /** The Liquidations panel's sections folded in this window (`#buildLiqHeat`), kept while the panel is built again. */
   #liqFolded = new Set<string>();
@@ -1926,7 +1976,7 @@ export class Toolbar {
     const s = this.store.state;
     if (s.layer !== 'liquidation') return s.layer;
     const shown = this.#liqShown(s);
-    return `liquidation|${s.liqMap.shading}|${s.liqMap.hold}|${this.liqScaleOf()?.shading ?? ''}|${s.liqMap.same}|${s.liqMap.sides}|${s.liqMap.across}|${s.liqMap.sideScale}|${viewKey(shown.view)}|${liqMapCaption(shown)}|${shown.heldNote ?? ''}`;
+    return `liquidation|${s.liqMap.shading}|${s.liqMap.hold}|${this.liqScaleOf()?.shading ?? ''}|${s.liqMap.same}|${s.liqMap.sides}|${s.liqMap.across}|${s.liqMap.sideScale}|${s.liqMap.saved.map(l => l.name).join('/')}|${viewKey(shown.view)}|${liqMapCaption(shown)}|${shown.heldNote ?? ''}`;
   }
 
   /**
@@ -2058,6 +2108,22 @@ function liqKeyTip(shading: LaneShading, d: LiqScaleDrawn, cut: { long: number |
   const held = d.held ? ` ${t('Held: these amounts stay as you move the chart.')}` : '';
   const pooled = !d.pooled ? '' : d.moment ? ` ${t('+PnL and −PnL share each moment\'s largest: a shade is the same share in both.')}` : ` ${t('+PnL and −PnL share this scale: a shade is the same amount in both.')}`;
   return `${what}. ${strips} ${scale}${from}${local}${pooled}${held}`;
+}
+/** A look's name and the line said under it when chosen (`#liqLooks`). */
+function lookName(id: LiqLookId): string {
+  return id === 'steps' ? t('Size steps') : id === 'largest' ? t('Largest only') : id === 'standouts' ? t('Stand-outs') : id === 'longview' ? t('Long view') : t('Standard');
+}
+function lookHint(id: LiqLookId): string {
+  return id === 'steps' ? t('Steps: each shade three times the amount of the one before, so a size reads off the key.')
+    : id === 'largest' ? t('Only the largest levels stay: Balanced, with Contrast far to the left.')
+    : id === 'standouts' ? t('Local: a level lights where it stands above its neighbours, however large they all are. Views over 120 days draw Balanced.')
+    : id === 'longview' ? t('Each moment against its own largest level: quiet weeks show their shape beside busy ones.')
+    : t('Balanced over the whole view, Contrast in the middle: the map as it is.');
+}
+/** A saved look's scaling in words. */
+function savedWords(l: { shading: LaneShading; contrast: number; across: LiqAcross; sideScale: LiqSideScale }): string {
+  return [lookWords(l.shading).name, l.shading !== 'local' && l.across === 'moment' ? t('Each moment') : '', l.shading !== 'local' && l.sideScale === 'each' ? t('Each side') : '',
+    l.contrast ? `${t('Contrast')} ${l.contrast > 0 ? '+' : ''}${l.contrast}` : ''].filter(Boolean).join(' · ');
 }
 /** Sides' choices in words, and the line said under the chosen one. */
 function sidesName(sides: LiqSides): string {

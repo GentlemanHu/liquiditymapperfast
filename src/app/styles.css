@@ -1249,6 +1249,20 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .panel .liq-sec > summary:hover .liq-sec-name { color: var(--text); }
 .panel .field.dim { opacity: .5; }
 .panel .liq-foot { margin-top: 14px; display: flex; justify-content: flex-end; }
+/* The Liquidations panel's Looks (toolbar.ts `#liqLooks`): chips, the chosen one lit, a saved one with its remove button; Save look below. */
+.panel .liq-looks-block { margin-top: 4px; }
+.panel .liq-looks-block > .liq-sec-name { display: block; margin-bottom: 6px; }
+.panel .liq-looks { display: flex; flex-wrap: wrap; gap: 6px; }
+.panel .liq-look { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.panel .liq-look:hover { border-color: var(--muted); }
+.panel .liq-look.on { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
+.panel .liq-look.dim { opacity: .5; }
+.panel .liq-saved { display: inline-flex; align-items: center; }
+.panel .liq-saved > .liq-look { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.panel .liq-look-x { padding: 4px 7px; border: 1px solid var(--line); border-left: 0; border-radius: 0 999px 999px 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.panel .liq-look-x:hover { color: var(--text); }
+.panel .liq-save { display: flex; gap: 6px; margin-top: 8px; }
+.panel .liq-save > input { flex: 1 1 auto; min-width: 0; }
 /* The Liquidations key under Side scale: Each side: two amounts at each end, each underlined in its side's colour (toolbar.ts `#showLiqKey`). */
 :is(.toolbar, .sheet) .legend i .side-amt { font-weight: inherit; border-bottom: 2px solid transparent; }
 :is(.toolbar, .sheet) .legend i .side-amt + .side-amt { margin-left: 4px; }

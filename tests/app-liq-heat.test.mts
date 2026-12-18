@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LIQ_CONTRAST, REF_PCT, contrastBend, contrastLut, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, type HeatInput } from '../src/app/liq-heat.ts';
-import { LIQ_MAP_DEFAULTS, keepSides, keptArray, liqMapCaption, liqMapReading, liqMapShown, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqScaleDrawn } from '../src/app/liq-map.ts';
+import { LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_SAVED_MAX, keepSides, lookOf, lookScaleOf, withLook, keptArray, liqMapCaption, liqMapReading, liqMapShown, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqScaleDrawn } from '../src/app/liq-map.ts';
 import { FREE_VIEW, type LiqChoice } from '../src/app/liq-view.ts';
 import { LANE_FLOOR } from '../src/app/liq-math.ts';
 import { cumulate } from '../src/app/liq-rows.ts';
@@ -202,7 +202,7 @@ test('Contrast bends the layer: the middle draws as it is, right brings small le
 test('the map\'s own settings: shading, Contrast and what it shows, every saved value checked', () => {
   const d = LIQ_MAP_DEFAULTS;
   assert.deepEqual(readLiqMap(undefined), d);
-  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: 100, across: 'view', sideScale: 'shared' });
+  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: 100, across: 'view', sideScale: 'shared', saved: [] });
   // A setting saved before the map showed anything of its own reads as the column's, both sides.
   assert.deepEqual(readLiqMap({ shading: 'local', contrast: -60.4, hold: true }), { ...d, shading: 'local', contrast: -60, hold: true });
   assert.deepEqual(readLiqMap({ shading: 'nope', contrast: 400, hold: 'yes' }), { ...d, contrast: 100 });
@@ -213,6 +213,35 @@ test('the map\'s own settings: shading, Contrast and what it shows, every saved 
   assert.equal(readLiqMap({ across: 'moment', sideScale: 'each' }).across, 'moment'); assert.equal(readLiqMap({ across: 'moment', sideScale: 'each' }).sideScale, 'each');
   assert.equal(readLiqMap({ across: 'day', sideScale: 1 }).across, 'view'); assert.equal(readLiqMap({ across: 'day', sideScale: 1 }).sideScale, 'shared');
   assert.equal(readLiqMap({ opacity: 10 }).opacity, 25); assert.equal(readLiqMap({ opacity: 62.6 }).opacity, 63); assert.equal(readLiqMap({ opacity: '50' }).opacity, 100);
+});
+
+test('Looks set how strongly the map draws, never what it shows; the visitor\'s own are kept as saved, six at most', () => {
+  const d = LIQ_MAP_DEFAULTS, shown = { ...d, same: false, kind: 'stops' as const, group: 'losing' as const, sides: 'shorts' as const, opacity: 60, hold: true };
+  // Each look: its scaling, what is shown and the opacity kept, Hold let go (Colour range back to Auto).
+  for (const look of LIQ_LOOKS) {
+    const m = withLook(shown, look.scale);
+    assert.deepEqual(lookScaleOf(m), look.scale, look.id);
+    assert.equal(m.hold, false, look.id);
+    assert.deepEqual([m.same, m.kind, m.group, m.sides, m.opacity], [false, 'stops', 'losing', 'shorts', 60], look.id);
+    assert.equal(lookOf(m), look.id, look.id);
+  }
+  assert.equal(lookOf(d), 'standard', 'the defaults are Standard');
+  assert.equal(LIQ_LOOKS.find(l => l.id === 'largest')!.scale.contrast, -90, 'Largest only: Contrast chosen by eye between −80 and −100');
+  // Under Local, Compare across and Side scale do nothing: a Local with either set still is Stand-outs.
+  assert.equal(lookOf({ ...d, shading: 'local', across: 'moment', sideScale: 'each' }), 'standouts');
+  // Settings that are no look, then the same kept as a saved look.
+  const own = { ...d, shading: 'steps' as const, contrast: 35, sideScale: 'each' as const };
+  assert.equal(lookOf(own), null);
+  const kept = { ...own, saved: [{ name: 'Mine', ...lookScaleOf(own) }] };
+  assert.equal(lookOf(kept), 'saved:0');
+  assert.equal(lookOf(withLook({ ...kept, contrast: 0, sideScale: 'shared' }, kept.saved[0]!)), 'saved:0');
+  // What is read back: names trimmed and cut to 24, Contrast clamped, anything else not a look dropped, six at most.
+  const back = readLiqMap({ saved: [{ name: '  Wide one  ', shading: 'balanced', contrast: -140, across: 'moment', sideScale: 'shared' }, { name: '', shading: 'steps', contrast: 0, across: 'view', sideScale: 'shared' },
+    { name: 'x'.repeat(40), shading: 'steps', contrast: 0, across: 'view', sideScale: 'shared' }, { name: 'Bad', shading: 'nope', contrast: 0, across: 'view', sideScale: 'shared' }, 'text', null] });
+  assert.deepEqual(back.saved, [{ name: 'Wide one', shading: 'balanced', contrast: -100, across: 'moment', sideScale: 'shared' }, { name: 'x'.repeat(24), shading: 'steps', contrast: 0, across: 'view', sideScale: 'shared' }]);
+  const many = Array.from({ length: 9 }, (_, i) => ({ name: `L${i}`, shading: 'balanced', contrast: i, across: 'view', sideScale: 'shared' }));
+  assert.equal(readLiqMap({ saved: many }).saved.length, LIQ_SAVED_MAX);
+  assert.deepEqual(readLiqMap({ saved: 'all' }).saved, []);
 });
 
 const column = (o: Partial<LiqChoice> = {}): LiqChoice => ({ liq: true, stops: false, takes: false, group: 'all', ...o });
