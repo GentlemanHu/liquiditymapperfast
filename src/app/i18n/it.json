@@ -427,6 +427,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} è un exchange non classificato, quindi il filtro Spot lo nasconde. Clicca per mostrarlo: il filtro torna a Entrambi.",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} è un exchange non classificato, quindi il filtro Perp lo nasconde. Clicca per mostrarlo: il filtro torna a Entrambi.",
  "Liquidation levels": "Livelli di liquidazione",
+ "Liquidation levels are recorded from {time}.": "I livelli di liquidazione sono registrati da {time}.",
  "The liquidation levels at this price and moment, pinned: how far from that snapshot's mark, each side's amount there, and both PnL groups where comparing": "I livelli di liquidazione a questo prezzo e momento, fissati: quanto distano dal prezzo di quello snapshot, l'importo di ciascun lato lì e, nel confronto, entrambi i gruppi di PnL",
  "One position can add both a liquidation and a stop.": "Una posizione può aggiungere sia una liquidazione sia uno stop.",
  "A made-up sample drawn as the map draws it now: a narrow wall below the price, a block of large levels above, a quiet first half, one short spike.": "Un esempio inventato, disegnato come la mappa disegna ora: un muro stretto sotto il prezzo, un blocco di livelli grandi sopra, una prima metà tranquilla, un picco breve.",

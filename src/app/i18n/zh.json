@@ -415,6 +415,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} 是未分类的交易所，所以“现货”筛选会将其隐藏。点击以显示：筛选会回到“两者”。",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} 是未分类的交易所，所以“永续”筛选会将其隐藏。点击以显示：筛选会回到“两者”。",
  "Liquidation levels": "强平价位",
+ "Liquidation levels are recorded from {time}.": "强平价位自 {time} 起记录。",
  "The liquidation levels at this price and moment, pinned: how far from that snapshot's mark, each side's amount there, and both PnL groups where comparing": "固定显示此价格与时刻的强平价位：距该快照现价多远、各方向在此的金额，比较时显示两个 PnL 组",
  "One position can add both a liquidation and a stop.": "同一仓位可能同时贡献一个强平和一个止损。",
  "A made-up sample drawn as the map draws it now: a narrow wall below the price, a block of large levels above, a quiet first half, one short spike.": "按地图当前画法绘制的虚构示例：价格下方一道窄墙，上方一块大价位，平静的前半段，一次短暂尖峰。",

@@ -344,7 +344,7 @@ export class Toolbar {
   /** Go to a date and time (the map's corner, beside Select; G). */
   #goto = el('button', { type: 'button', class: 'map-goto', textContent: t('Go to'), tip: t('Go to a date and time'), onclick: () => this.openGoTo() });
   /** What Go to moves and reads (set by main). */
-  goTo: { centre(): number; earliest(): { depth: number | null; candles: number | null; plus: number | null }; go(t: number): void; live(): void; replay(t: number): void } | null = null;
+  goTo: { centre(): number; earliest(): { depth: number | null; candles: number | null; plus: number | null; levels?: number | null }; go(t: number): void; live(): void; replay(t: number): void } | null = null;
   /**
    * The Range button on the page as it is laid out, which a Range panel with no selection to stand beside opens by: the map corner's Select on
    * a desktop (the toolbar's Range is then left out of the bar), else the toolbar's (a phone's sheet).
@@ -910,8 +910,9 @@ export class Toolbar {
       };
       body.append(el('div', { class: 'goto-row' }, input, button(t('Go'), go, t('Centre the map on this moment')), button(t('Replay from here'), replay, t('Play what was recorded back from this moment, as if it were live'))));
       if (message) body.append(el('p', { class: 'panel-note goto-message', textContent: message }));
-      const { depth, candles } = host.earliest();
-      body.append(note([depth !== null ? t('Depth is recorded from {time}.', { time: clock(depth, true) }) : '', candles !== null ? t('Candles at this timeframe reach back to {time}.', { time: clock(candles, true) }) : ''].filter(Boolean).join(' ')));
+      // Under the Liquidations layer the map draws the levels' history: where it begins, not the book's.
+      const { depth, candles, levels = null } = host.earliest(), liqLayer = this.store.state.layer === 'liquidation';
+      body.append(note([liqLayer && levels !== null ? t('Liquidation levels are recorded from {time}.', { time: clock(levels, true) }) : depth !== null ? t('Depth is recorded from {time}.', { time: clock(depth, true) }) : '', candles !== null ? t('Candles at this timeframe reach back to {time}.', { time: clock(candles, true) }) : ''].filter(Boolean).join(' ')));
       requestAnimationFrame(() => input.focus());
     };
     const panel = togglePanel(this.#goto, { title: t('Go to'), width: 340, align: 'right', stays: true }, build);

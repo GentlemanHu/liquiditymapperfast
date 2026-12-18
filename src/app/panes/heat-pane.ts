@@ -116,7 +116,7 @@ import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
 import { HOLD_CADENCES, contrastLut, heatGrid, heatStrengths, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
 import type { LaneShading } from '../liq-math.ts';
 import { keepSides, liqMapCaption, liqMapReading, liqMapShown, sidesGrid, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
-import { gapText, liqGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
+import { gapText, liqMapGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
 import { liqHistoryChanged, onLiqHistory, sharedLiqHistory } from '../liq-history-shared.ts';
 import { LIQ_HOLD_MS } from '../liq-history.ts';
 import { cellMenuItems, cellMode, macMenuClick, macPointer, menuFooter, menuHint, menuTitle, travelled } from '../heatmap/cell-menu.ts';
@@ -3788,25 +3788,9 @@ export class HeatPane {
         perMoment: moment, eachSide: each, momentWith: moment && pooled ? ps!.rows : null };
       const grid = heatGrid(input);
       keepSides(grid, sides, takesAlone);
-      // Where nothing could be recorded, between two snapshots further apart than one stands (depth-gaps.ts, Karl, 2026-12-08), placed at
-      // the snapshots' own times as the map draws them. As the Depth pane reads them (lower-panes.ts): rows past the view where the view's
-      // own stop short of its end, to see what ends a gap; the liquidations' own rows say whether the provider sent nothing there, and a
-      // view without them (stops or take profits alone) asks for them once it has a gap, a recording's gap until they are in over it.
-      const at = (r: { asOf: number; createdAt: number }): { fetchedAt: number; asOf: number; createdAt: number } => ({ fetchedAt: r.asOf, asOf: r.asOf, createdAt: r.createdAt });
-      const byTime = (rows: readonly { asOf: number; createdAt: number }[]): { fetchedAt: number; asOf: number; createdAt: number }[] => rows.map(at).sort((a, b) => a.fetchedAt - b.fetchedAt);
-      const last = s.rows.reduce((m, r) => Math.max(m, r.asOf), -Infinity), beyond = last > -Infinity && Math.min(v.t1, now) - last > capMs;
-      const rowsOf = (of: LiqView): readonly { asOf: number; createdAt: number }[] => history.rows(v.t0, beyond ? v.t1 + 2 * 86_400_000 : v.t1, of);
-      const liqView: LiqView = { ...view, liq: true, stops: false, takes: false };
-      let own: { fetchedAt: number; asOf: number; createdAt: number }[] | undefined;
-      const ownRows = (from: number, to: number): { fetchedAt: number; asOf: number; createdAt: number }[] | null => {
-        if (!view.liq) {
-          if (own === undefined) history.ensure(v.t0, v.t1, now, liqHistoryChanged, liqView);
-          if (!history.holds(liqView, from, to)) { own ??= []; return null; }
-        }
-        return own?.length ? own : (own = byTime(view.liq && !view.stops && !view.takes ? (beyond ? rowsOf(view) : s.rows) : rowsOf(liqView)));
-      };
-      const gaps = liqGaps(byTime(beyond ? rowsOf(view) : s.rows), { t0: v.t0, t1: v.t1, until: now, holdMs: capMs, closedTo: closed ?? -Infinity,
-        held: (from, to) => history.holds(view, from, to), liq: ownRows });
+      // Where nothing could be recorded (depth-gaps.ts `liqMapGaps`), read as the Depth pane reads them.
+      const gaps = liqMapGaps(view, s.rows, { rows: (t0, t1, of) => history.rows(t0, t1, of), holds: (of, from, to) => history.holds(of, from, to),
+        ensure: (t0, t1, of) => history.ensure(t0, t1, now, liqHistoryChanged, of) }, { t0: v.t0, t1: v.t1, now, capMs, closedTo: closed ?? -Infinity });
       // Nothing in force anywhere in view: said in words (below), as the Depth pane says it.
       const empty = grid.rowAt.every(k => k < 0);
       // The other group's grid doubles a redraw (some 45 ms more over 20 days): made only to fit the scale, not while one is held (Hold, or

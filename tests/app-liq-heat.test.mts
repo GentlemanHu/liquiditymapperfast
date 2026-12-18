@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { LIQ_CONTRAST, REF_PCT, contrastBend, contrastLut, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, type HeatInput } from '../src/app/liq-heat.ts';
 import { SAMPLE, SAMPLE_PLACES, sampleCell, samplePicture } from '../src/app/liq-sample.ts';
 import { LAYOUT_KEYS } from '../src/app/store.ts';
+import { liqMapGaps, type LiqGapSource } from '../src/app/panes/depth-gaps.ts';
 import { LIQ_LOOKS, LIQ_MAP_DEFAULTS, readLiqLooks, LIQ_SAVED_MAX, keepSides, lookOf, lookScaleOf, withLook, keptArray, liqMapCaption, liqMapReading, liqMapShown, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqLookScale, type LiqScaleDrawn } from '../src/app/liq-map.ts';
 import { FREE_VIEW, type LiqChoice } from '../src/app/liq-view.ts';
 import { LANE_FLOOR } from '../src/app/liq-math.ts';
@@ -282,6 +283,35 @@ test('Cell details pins the Liquidations reading: the card, its menu row and a c
   assert.match(body('openCellCard'), /layer: this\.store\.state\.layer/);
   assert.match(heat, /else if \(heat && !touch && mode === 'hover' && !onLevels\) this\.#heatBoxAt = \{ x, y \};/);
   assert.match(body('#paintLiqPin'), /One position can add both a liquidation and a stop\./);
+});
+
+test('the map\'s gaps: a hole between snapshots, one that runs past the view, and stops alone before the liquidations are in', () => {
+  const M = 60_000, cap = 5 * M, snap = (m: number): { asOf: number; createdAt: number } => ({ asOf: m * M, createdAt: m * M + 35 * M });
+  const liq = { liq: true, stops: false, takes: false, group: 'all' } as const, stops = { ...liq, liq: false, stops: true };
+  const source = (rows: readonly { asOf: number; createdAt: number }[], holds: (view: typeof liq | typeof stops, from: number, to: number) => boolean = () => true, asked: unknown[] = []): LiqGapSource =>
+    ({ rows: (_t0, t1, of) => { asked.push(['rows', t1 / M, of.liq]); return rows; }, holds: (of, from, to) => holds(of as typeof liq, from, to), ensure: (_t0, _t1, of) => { asked.push(['ensure', of.liq]); } });
+  const said = (gaps: readonly { from: number; to: number; provider: boolean; drawn: boolean }[]): [number, number, boolean, boolean][] => gaps.map(g => [g.from / M, g.to / M, g.provider, g.drawn]);
+  const shown = [0, 5, 10, 60, 65].map(snap);
+  // Between 10 and 60 nothing stood after 15: the liquidations' own rows are there and say nothing came. Never drawn alone (no fill on the map).
+  assert.deepEqual(said(liqMapGaps(liq, shown, source(shown), { t0: 0, t1: 70 * M, now: 70 * M, capMs: cap, closedTo: -Infinity })), [[15, 60, true, false]]);
+  // Before the closed stretch's end nothing is a gap; a view that ends inside a snapshot's stand has none.
+  assert.deepEqual(said(liqMapGaps(liq, shown, source(shown), { t0: 0, t1: 70 * M, now: 70 * M, capMs: cap, closedTo: 40 * M })), [[40, 60, true, false]]);
+  assert.deepEqual(liqMapGaps(liq, shown.slice(0, 3), source(shown.slice(0, 3)), { t0: 0, t1: 12 * M, now: 12 * M, capMs: cap, closedTo: -Infinity }), []);
+  // The view's own rows stop short of its end: rows past it are read (two days on), to see what ends the gap.
+  const asked: unknown[] = [], early = [0, 5, 10].map(snap);
+  assert.deepEqual(said(liqMapGaps(liq, early, source([...early, snap(80)], undefined, asked), { t0: 0, t1: 30 * M, now: 100 * M, capMs: cap, closedTo: -Infinity })), [[15, 80, true, false]]);
+  assert.deepEqual(asked[0], ['rows', 30 + 2 * 24 * 60, true]);
+  // Stops alone: the liquidations are asked for once there is a gap, and until they are in it is the recording's gap.
+  const waits: unknown[] = [];
+  assert.deepEqual(said(liqMapGaps(stops, shown, source(shown, view => !view.liq ? true : false, waits), { t0: 0, t1: 70 * M, now: 70 * M, capMs: cap, closedTo: -Infinity })), [[15, 60, false, false]]);
+  assert.deepEqual(waits, [['ensure', true]]);
+  assert.deepEqual(said(liqMapGaps(stops, shown, source(shown), { t0: 0, t1: 70 * M, now: 70 * M, capMs: cap, closedTo: -Infinity })), [[15, 60, true, false]]);
+});
+
+test('the Go to note names where the levels begin under the Liquidations layer', () => {
+  const bar = fs.readFileSync('src/app/toolbar.ts', 'utf8'), main = fs.readFileSync('src/app/main.ts', 'utf8');
+  assert.match(bar, /liqLayer && levels !== null \? t\('Liquidation levels are recorded from \{time\}\.'/);
+  assert.match(main, /levels: currentCoin\(\)\.coin === 'BTC' && liqLevelsUrl\(\) \? sharedLiqHistory\(\)\.index\?\.first \?\? null : null/);
 });
 
 const column = (o: Partial<LiqChoice> = {}): LiqChoice => ({ liq: true, stops: false, takes: false, group: 'all', ...o });
