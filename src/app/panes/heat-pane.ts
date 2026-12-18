@@ -799,7 +799,7 @@ export class HeatPane {
    * where the column is drawn (`#paintLiqColumn`); the heading's band is as tall as what it holds (`#liqHeadH`), History included.
    */
   /** The Liquidations layer's last drawing (liq-heat.ts): what it was made for, its grid, its picture, kept while nothing it reads changed. */
-  #heat: { key: string; grid: HeatGrid; input: HeatInput; image: HTMLCanvasElement; takesAlone: boolean; sides: LiqSides; pool: { grid: HeatGrid; input: HeatInput; group: LiqGroup } | null } | null = null;
+  #heat: { key: string; grid: HeatGrid; input: HeatInput; image: HTMLCanvasElement; takesAlone: boolean; sides: LiqSides; pool: { grid: HeatGrid | null; input: HeatInput; group: LiqGroup } | null } | null = null;
   /** When the Liquidations layer was last worked out, and the redraw promised for when a moving view rests (`HEAT_EVERY_MS`). */
   #heatAt = -Infinity;
   #heatTimer = 0;
@@ -3773,11 +3773,12 @@ export class HeatPane {
       const input: HeatInput = { rows: s.rows, edges: s.edges, capMs, t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1, cols, cells, now, closedBefore: closed, coins };
       const grid = heatGrid(input);
       keepSides(grid, sides, takesAlone);
-      let pool: { grid: HeatGrid; input: HeatInput; group: LiqGroup } | null = null;
+      // The other group's grid doubles a redraw (some 45 ms more over 20 days): made only to fit the scale, not while one is held (Hold, or
+      // Auto during a drag); the pointer's reading of both groups makes it when it needs it.
+      let pool: { grid: HeatGrid | null; input: HeatInput; group: LiqGroup } | null = null;
       if (pooled) {
-        const pin: HeatInput = { ...input, rows: ps!.rows, edges: ps!.edges! }, pg = heatGrid(pin);
-        keepSides(pg, sides, takesAlone);
-        pool = { grid: pg, input: pin, group: partner!.group };
+        const pin: HeatInput = { ...input, rows: ps!.rows, edges: ps!.edges! };
+        pool = { grid: held ? null : sidesGrid(pin, sides, takesAlone), input: pin, group: partner!.group };
       }
       const { alpha, side, ...scale } = heatStrengths(grid, shading, input, held, pool?.grid);
       // The scale the view was fitted to, for Hold to take and for a drag to keep; a hold pressed before any picture takes the first.
@@ -3861,7 +3862,9 @@ export class HeatPane {
     const drawn = this.#liqDrawn;
     // +PnL and −PnL on their shared scale: the other group's bucket there too, and which holds more (comparing groups is part of Plus under
     // the tiers, as in the column: `compareLocked`).
-    const both = heat.pool && drawn && !compareLocked() ? heatReading(heat.pool.grid, heat.pool.input.edges, at, price, !!heat.input.coins) : null, theirsToo = both && both.side === r.side ? both : null;
+    const pool = heat.pool && drawn && !compareLocked() ? heat.pool : null;
+    if (pool && !pool.grid) pool.grid = sidesGrid(pool.input, heat.sides, heat.takesAlone);
+    const both = pool?.grid ? heatReading(pool.grid, pool.input.edges, at, price, !!heat.input.coins) : null, theirsToo = both && both.side === r.side ? both : null;
     const mineName = theirsToo ? `${mine} · ${groupName(drawn!.view.group)}` : mine;
     const lines: InfoLine[] = [...(drawn ? [{ text: drawn.caption, color: 'muted' as const }] : []),
       { text: t('Snapshot {time}', { time: clockYear(r.row.asOf) }), color: 'muted' },
@@ -7588,4 +7591,11 @@ function rgbOf(ctx: CanvasRenderingContext2D, css: string): [number, number, num
   if (v[0] === '#') { const n = parseInt(v.slice(1, 7), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
   const m = v.match(/[\d.]+/g);
   return m && m.length >= 3 ? [Number(m[0]), Number(m[1]), Number(m[2])] : [128, 128, 128];
+}
+
+/** A Liquidations grid with only the sides shown (liq-map.ts `keepSides`). */
+function sidesGrid(input: HeatInput, sides: LiqSides, takesAlone: boolean): HeatGrid {
+  const g = heatGrid(input);
+  keepSides(g, sides, takesAlone);
+  return g;
 }
