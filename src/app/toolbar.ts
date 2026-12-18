@@ -381,7 +381,7 @@ export class Toolbar {
    * The Liquidations key's lock (Colour range, liq-map.ts `hold`), beside the key under the layer: open, the amounts follow the view; closed,
    * they stay as they were when it was pressed. The three advisers' "lock on the key", 2026-12-18.
    */
-  #liqLock = el('button', { class: 'split-cfg liq-lock', type: 'button', hidden: true });
+  #liqLock = el('button', { class: 'liq-lock', type: 'button', hidden: true });
   #layerRows(liq: boolean): void {
     for (const row of this.#sheetBookRows) if (row.hidden !== liq) row.hidden = liq;
     if (this.#sheetSourceRow && this.#sheetSourceRow.hidden !== liq) this.#sheetSourceRow.hidden = liq;
