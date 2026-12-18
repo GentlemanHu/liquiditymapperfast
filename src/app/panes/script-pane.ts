@@ -380,20 +380,24 @@ export class ScriptPane extends TimePane {
   get legendFolded(): boolean { return this.#folded; }
   placeLegendFold(at: { x: number; y: number; count: number } | null): void {
     if (!at) { this.#foldBox.hidden = true; return; }
-    if (!this.#foldBox.isConnected) { this.legendTools.append(this.#foldBox); this.#foldKey.onclick = () => this.#toggleFold(); }
+    // First of the legend's buttons, as it stands above their lines, for the Tab key.
+    if (!this.#foldBox.isConnected) { this.legendTools.prepend(this.#foldBox); this.#foldKey.onclick = () => this.#toggleFold(); }
     this.#foldBox.hidden = false;
     this.#foldBox.style.left = `${Math.round(at.x)}px`; this.#foldBox.style.top = `${Math.round(at.y)}px`;
-    if (at.count !== this.#foldCount || this.#foldKey.dataset.folded !== String(this.#folded)) {
-      this.#foldCount = at.count;
-      this.#foldKey.dataset.folded = String(this.#folded);
-      this.#foldKey.textContent = String(at.count);
-      const words = foldWords(this.#folded, at.count);
-      this.#foldKey.setAttribute('aria-label', words); this.#foldKey.setAttribute('aria-expanded', String(!this.#folded)); setTip(this.#foldKey, words);
-    }
+    if (at.count !== this.#foldCount || this.#foldKey.dataset.folded !== String(this.#folded)) this.#syncFold(at.count);
+  }
+  #syncFold(count: number): void {
+    this.#foldCount = count;
+    this.#foldKey.dataset.folded = String(this.#folded);
+    this.#foldKey.textContent = String(count);
+    const words = foldWords(this.#folded, count);
+    this.#foldKey.setAttribute('aria-label', words); this.#foldKey.setAttribute('aria-expanded', String(!this.#folded)); setTip(this.#foldKey, words);
   }
   #toggleFold(): void {
     this.#folded = !this.#folded;
     try { localStorage.setItem(FOLD_KEY, this.#folded ? '1' : '0'); } catch { /* a browser that keeps nothing folds for this visit */ }
+    // Said at once, not at the map's next frame: a screen reader reads the key's state as it is pressed.
+    this.#syncFold(this.#foldCount);
     this.onLegendFold();
   }
 
