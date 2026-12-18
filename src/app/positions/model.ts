@@ -234,6 +234,7 @@ export const dotShown = (d: Pick<PositionsDots, 'group' | 'band' | 'account'>, i
   : group.startsWith('size:') ? d.account !== undefined && memberOf(group, d.account[i]!) : memberOf(group, d.band[i]!);
 /** Whether `index` (a dot's band or account-size group) is one of those `group`, one of the eight or a combination, is made of. */
 export const memberOf = (group: LitGroup, index: number): boolean => {
+  if (index < 0) return false;
   if (group.length <= 6) return (group.startsWith('size:') ? sizeOf(group) : bandOf(group)) === index;
   return index >= 0 && membersOf(group).includes(index);
 };

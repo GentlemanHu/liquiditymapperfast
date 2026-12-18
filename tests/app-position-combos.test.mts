@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOT_GROUP, type Cell, type SideCells } from '../src/app/positions/format.ts';
-import { bandOf, bandsOf, cellFor, dotShown, groupOfMembers, halfOf, isCombo, isGroup, membersOf, sizeOf, sizesOf, splitOf, toggledMember, whoShown } from '../src/app/positions/model.ts';
+import { bandOf, bandsOf, cellFor, dotShown, groupOfMembers, halfOf, isCombo, isGroup, memberOf, membersOf, sizeOf, sizesOf, splitOf, toggledMember, whoShown } from '../src/app/positions/model.ts';
 import { readPositionsSettings } from '../src/app/positions/settings.ts';
 
 test('a combination is two or three different indices of one split, ascending, and nothing else', () => {
@@ -71,4 +71,9 @@ test('a saved combination is read back, a bad one as the default', () => {
   const read = (group: unknown) => readPositionsSettings(JSON.stringify({ v: 1, group })).group;
   assert.equal(read('pnl:0+1'), 'pnl:0+1'); assert.equal(read('size:5+6+7'), 'size:5+6+7');
   assert.equal(read('pnl:0+1+2+3'), 'profitable'); assert.equal(read('pnl:1+0'), 'profitable');
+});
+
+test('a dot in none of the eight (-1) is a member of no group, whatever the group is written as', () => {
+  for (const g of ['all', 'losing', 'profitable', 'pnl:0', 'size:7', 'pnl:0+1', 'size:5+6+7'] as const) assert.equal(memberOf(g, -1), false, g);
+  assert.ok(memberOf('pnl:3', 3)); assert.ok(memberOf('size:1+4', 4)); assert.ok(!memberOf('size:1+4', 2));
 });

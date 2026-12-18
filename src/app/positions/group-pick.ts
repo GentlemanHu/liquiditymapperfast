@@ -14,7 +14,7 @@ import { nicknamesOn } from '../trader-names.ts';
 import { segmented } from '../ui.ts';
 import { bandChoices, groupChoices, sizeChoices } from './group-words.ts';
 import { openMenu, type MenuItem } from '../menu.ts';
-import { COMBO_MAX, isCombo, isGroup, membersOf, splitOf, toggledMember, type LitGroup, type PositionsGroup } from './model.ts';
+import { COMBO_MAX, groupOfMembers, isCombo, isGroup, membersOf, splitOf, type LitGroup, type PositionsGroup } from './model.ts';
 import { groupLabel } from './group-words.ts';
 
 export class GroupPick {
@@ -33,6 +33,8 @@ export class GroupPick {
   sync(): void {
     const { group, banded, accounted } = this.state(), key = banded || accounted ? `list|${banded}|${accounted}|${nicknamesOn()}` : 'seg';
     if (key !== this.#key) {
+      // The list is made again: a checklist open on its + would stand over a + no longer in the page.
+      this.#menu?.close();
       this.#key = key;
       const pick = (value: string): void => { if (isGroup(value) && value !== this.state().group) this.choose(value); };
       if (banded || accounted) {
@@ -69,7 +71,7 @@ export class GroupPick {
   /** The list's box says a combination by its own entry at the top, there only while one is chosen. */
   #sayCombo(group: PositionsGroup): void {
     const select = this.#select!;
-    if (!isCombo(group)) { if (this.#combo) { this.#combo.remove(); this.#combo = null; select.classList.remove('combined'); } return; }
+    if (!isCombo(group)) { if (this.#combo) { this.#combo.remove(); this.#combo = null; select.classList.remove('combined'); select.removeAttribute('title'); } return; }
     if (!this.#combo) { this.#combo = el('option', { value: group }); select.prepend(this.#combo); select.classList.add('combined'); }
     const label = groupLabel(group);
     if (this.#combo.value !== group) this.#combo.value = group;
@@ -77,6 +79,8 @@ export class GroupPick {
   }
   /** The eight of the chosen group's list, ticked where combined: each press adds one or takes it away, the menu staying open for the next. */
   #openPlus(): void {
+    // A second press on the + closes its checklist.
+    if (this.#menu) { this.#menu.close(); return; }
     const group = this.state().group, split = splitOf(group), plus = this.#plus;
     if (!split || !plus) return;
     const members = new Set(membersOf(group)), id = (i: number): string => `${split}:${i}`;
@@ -88,13 +92,20 @@ export class GroupPick {
     this.#menu = openMenu(plus, items, '', {
       onPreview: () => {},
       onSelect: chosen => {
-        const now = this.state().group, index = Number(chosen.slice(chosen.indexOf(':') + 1)), next = toggledMember(now, index);
-        // Taking the last away, or a fourth, changes nothing: the box keeps what is shown.
+        const now = membersIn(this.state().group, split), index = Number(chosen.slice(chosen.indexOf(':') + 1));
+        // Taking the last away, or a fourth, changes nothing: the box keeps what is shown. Four made or lost are +PnL or −PnL, and one of them can still be taken away here.
+        const next = now && groupOfMembers(split, now.includes(index) ? now.filter(i => i !== index) : [...now, index]);
         if (!next || !isGroup(next)) return;
         this.choose(next);
-        const kept = new Set(splitOf(next) === split ? membersOf(next) : []);
-        for (let i = 0; i < 8; i++) this.#menu?.check(id(i), kept.has(i) || (splitOf(next) === null && next !== 'all' && (split === 'pnl' && ((next === 'profitable' && i < 4) || (next === 'losing' && i >= 4)))));
+        const kept = new Set(membersIn(next, split) ?? []);
+        for (let i = 0; i < 8; i++) this.#menu?.check(id(i), kept.has(i));
       },
-    }, 'left', { stays: true, title: t('Combine groups'), onClose: () => { plus.classList.remove('open'); this.#menu = null; } });
+    }, 'left', { stays: true, keepPanel: true, title: t('Combine groups'), onClose: () => { plus.classList.remove('open'); this.#menu = null; } });
   }
+}
+
+/** The groups of `split` that `group` is made of: its members, the four of +PnL or −PnL, or null where it is none of that list's. */
+function membersIn(group: PositionsGroup, split: 'pnl' | 'size'): number[] | null {
+  if (splitOf(group) === split) return membersOf(group);
+  return split === 'pnl' && group === 'profitable' ? [0, 1, 2, 3] : split === 'pnl' && group === 'losing' ? [4, 5, 6, 7] : null;
 }
