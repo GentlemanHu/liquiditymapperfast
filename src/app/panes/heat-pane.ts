@@ -33,6 +33,7 @@ import { Held, ROW_HOLD_MS, booksReaching, depthBand, depthBandLines, depthHereL
 import { activeIds, emptyScopeMessage, heatmapSourceOf, kindOf, type Kind } from '../scope.ts';
 import { venueOfInstrument } from '../cvd/families.ts';
 import { fitText, wrapText } from '../text-fit.ts';
+import { downLength, paintDown, textRunsDown } from '../vertical-text.ts';
 import { fitScale, steadyScale } from '../liq-math.ts';
 import { paintCurveFills, paintInnerCurves, paintKindBar } from '../liq-paint.ts';
 import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
@@ -41,9 +42,11 @@ import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, l
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
 import { bubbleHidden, bubbleRadius, printPriceLines, readWhole, topPrints, type Print } from '../prints.ts';
 import { FlowLink, isPrint, paintLinked, type LinkedMark } from './flow-link.ts';
-import { placeSums, plotKey, RowPicture, RowPlaces, type RowMark, type RowPlot } from './row-marks.ts';
+import { plotKey, rowGrow, RowPicture, RowPlaces, rowRadius } from './row-marks.ts';
 import { ROW_MAX, RowReads, type RowOrders } from '../cvd/row-reads.ts';
-import { couldStand, ordersStand, type RowSums } from '../cvd/row-sums.ts';
+import { RowSlices } from '../cvd/row-slices.ts';
+import { dotsFor, type RowSums } from '../cvd/row-sums.ts';
+import { SIZE_EDGES } from '../../shared/footprint.ts';
 import type { FlowLit, FlowPick } from '../size-history/chart-link.ts';
 import type { Box } from '../placement.ts';
 import { periodRowLines, saidNet, tradedFigures, tradedLines, tradedNetLine, tradedRowAt, tradedRowsHeld, type TradedRows } from '../traded.ts';
@@ -70,7 +73,7 @@ import { FREE_DAYS, plusFree, plusTiers } from '../plus/config.ts';
 import { openMenu, type MenuItem } from '../menu.ts';
 import { toast } from '../toast.ts';
 import { blockMsOf, editScope, withEdits } from '../tpo/settings.ts';
-import { currentCoin, scaledUsd } from '../coin.ts';
+import { currentCoin, scaledUsd, unscaledUsd } from '../coin.ts';
 import { liqLevelsUrl, traderSplit } from '../liq-url.ts';
 import { compareLocked, curveOf, groupName, heldBack, kindName, laneGroupsOf, levelsDescription, liveAsk, liveLaneSplit, liveLaneView, liveSplit, liveView, takesBeside, lockedChoice, lockedNote, narrowView, ownTakes, pairApart, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
 import { apartTitles, columnNotes, columnTip, columnTitles, liqWhy, takesLeftOut, takesRatioWords, narrowFor, ordersAbsent, pairDescription, pairName, snapshotGap, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
@@ -182,10 +185,8 @@ const LOADED_COLUMN_MS = 250;
 const STEP_BACK = 0.12;
 /** The order drawn as the largest bubble where the map draws none to measure by (Trades off): BTC's, scaled with the coin. */
 const FULL_BUBBLE_USD = 25_000_000;
-/** Every order of a flow column's row from this size up is a circle, however many there are (panes/row-marks.ts). */
-const ROW_CIRCLE_USD = 5_000_000;
-/** How long a row's orders are waited for with its sums not drawn yet: most are there by then, and one picture comes instead of two. */
-const ROW_WAIT_MS = 400;
+/** Over more than this share of its stretch no order of the row's size is kept one by one: its sums are drawn. */
+const ROW_BARE = 0.5;
 /** How far behind a window that has ended the candles known may be for the column's estimate still to stand (the history asks for its newest bars every minute). */
 const LOADED_LAG_MS = 10 * 60_000;
 /** Replay: each VWAP line up to the last bar that ended by its moment (so its tag is the VWAP then); live, the lines as they are. */
@@ -609,8 +610,8 @@ export class HeatPane {
   paneBar: (() => { from: number; to: number; held: boolean } | null) | null = null;
   /** The bar of Flow history, or the row of the flow column, read there, whose own marks light up on the map (`#link`), and who is told what the map shows of it. */
   flowPick: (() => FlowPick | null) | null = null;
-  /** The flow column's row pointed at added up by slots of time (cvd/row-sums.ts), on a map of so many ms a pixel; null while the column holds nothing of it. */
-  rowSums: ((pick: FlowPick, msPerPx: number) => RowSums | null) | null = null;
+  /** What the flow column's row pointed at bought and sold, as about so many dots (cvd/row-sums.ts); null while the column holds nothing of it. */
+  rowSums: ((pick: FlowPick, count: (priceAt: (t: number) => number) => number) => RowSums | null) | null = null;
   onFlowLit: ((pick: FlowPick | null, lit: FlowLit) => void) | null = null;
   /** Whether a row's orders are on the map (`FlowLink.row`), said at every drawing of the pointer's layer, before the bar is shaded. */
   onRowLit: ((on: boolean) => void) | null = null;
@@ -3524,9 +3525,9 @@ export class HeatPane {
     // thinner than an upright plate.
     const own = narrow || isPhone() || items.filter(item => item.words && !item.dashed).length < 3, size = rowNameSize(narrow);
     const key = own ? '' : `${size}|${items.map(item => `${item.words}${item.old ? '!' : ''}`).join('|')}`, was = this.#laneNamed?.key === key ? this.#laneNamed : null;
-    const names = own ? [] : items.map(item => {
+    const down = textRunsDown(), names = own ? [] : items.map(item => {
       const whole = SAMPLE + wide(title, item.words) + 12;
-      return { ...item, need: whole, tall: Math.ceil(item.dashed ? whole : whole - SAMPLE), groupW: Math.ceil(wide(title, item.group)) + 12, kindW: Math.ceil((item.dashed ? SAMPLE : 0) + wide(title, item.kind)) + 12 };
+      return { ...item, need: whole, tall: Math.ceil((item.dashed ? SAMPLE : 0) + (down ? downLength(ctx, item.words) : wide(title, item.words)) + 12), groupW: Math.ceil(wide(title, item.group)) + 12, kindW: Math.ceil((item.dashed ? SAMPLE : 0) + wide(title, item.kind)) + 12 };
     });
     const step = own ? 'own' : laneNamesStep(names, was?.step ?? null);
     this.#laneNamed = own ? null : { key, step, y: was && (was.step === step || this.#followHeld()) ? was.y : null };
@@ -3606,11 +3607,11 @@ export class HeatPane {
    * back up at every pan to the left. The legend keeps its width meanwhile too, so the names keep their height and pass under it.
    */
   #paintLaneNames(ctx: CanvasRenderingContext2D, { step, items }: { step: 'rows' | 'upright'; items: readonly (LaneCaption & LaneName)[] }): void {
-    const p = this.#palette, pw = this.plotW, size = rowNameSize(pw < NARROW_PLOT), SAMPLE = 12, warn = t('Out of date'), corner = this.#cornerTools(pw), named = this.#laneNamed;
+    const p = this.#palette, pw = this.plotW, size = rowNameSize(pw < NARROW_PLOT), SAMPLE = 12, warn = t('Out of date'), corner = this.#cornerTools(pw), named = this.#laneNamed, down = step === 'upright' && textRunsDown();
     ctx.save();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = bodyFont(10);
     const held = this.#followHeld(), note = this.#liqNoteBox, { y, plates, brackets } = laneNames(step, items, { held, keepOut: captionKeepOut({ corner: null, legend: this.#legendBox, note, names: this.#stripNames }),
-      top: Math.max(plateTop(document.documentElement.dataset.frame), corner ? corner.y1 + 4 : 0), right: pw, bottom: this.plotH - 2, h: PLATE_H, oldW: Math.ceil(ctx.measureText(warn).width) + 12, wasY: named?.y ?? null });
+      top: Math.max(plateTop(document.documentElement.dataset.frame), corner ? corner.y1 + 4 : 0), right: pw, bottom: this.plotH - 2, h: PLATE_H, oldW: Math.ceil(down ? downLength(ctx, warn) : ctx.measureText(warn).width) + 12, wasY: named?.y ?? null });
     if (named) named.y = y;
     if (held) {
       ctx.beginPath(); ctx.rect(0, 0, pw, this.plotH); ctx.rect(0, 0, this.#legendBox.right, this.#legendBox.bottom); if (note) ctx.rect(note.x0, note.top, note.x1 - note.x0, note.bottom - note.top);
@@ -3627,12 +3628,15 @@ export class HeatPane {
       const { words, group, kind, dashed } = items[item]!, upright = step === 'upright', sample = dashed && says !== 'group' && says !== 'old', long = upright ? h : w;
       ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.panel; ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.min(6, this.#radius * 2)); ctx.fill(); ctx.globalAlpha = 1;
       ctx.save();
-      // An upright plate reads from its foot: a quarter turn, from a whole pixel so its words stay sharp.
-      if (upright) { ctx.translate(x + Math.round(w / 2), y + h); ctx.rotate(-Math.PI / 2); } else ctx.translate(x, y + Math.round(h / 2));
+      // An upright plate reads from its foot: a quarter turn, from a whole pixel so its words stay sharp. Where the characters stand (vertical-text.ts) it
+      // reads from its top: its sample there, turned with the line, and its words down from it.
+      if (down) { ctx.translate(x + Math.round(w / 2), y); ctx.rotate(Math.PI / 2); }
+      else if (upright) { ctx.translate(x + Math.round(w / 2), y + h); ctx.rotate(-Math.PI / 2); } else ctx.translate(x, y + Math.round(h / 2));
       if (sample) { ctx.strokeStyle = p.text; ctx.lineWidth = 3; ctx.setLineDash(TAKE_DASH as number[]); ctx.lineDashOffset = 0; ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(5 + SAMPLE - 2, 0); ctx.stroke(); ctx.setLineDash([]); }
       ctx.font = says === 'old' ? bodyFont(10) : nameFont(size); ctx.fillStyle = says === 'old' ? cautionInk(p) : p.text;
       const from = sample ? 7 + SAMPLE : 6;
-      ctx.fillText(fitText(text => ctx.measureText(text).width, says === 'old' ? warn : says === 'group' ? group : says === 'kind' ? kind : words, long - from - 5), from, 0.5);
+      const name = says === 'old' ? warn : says === 'group' ? group : says === 'kind' ? kind : words, shown = fitText(text => down ? downLength(ctx, text) : ctx.measureText(text).width, name, long - from - 5);
+      if (down) { ctx.rotate(-Math.PI / 2); paintDown(ctx, shown, 0, from); } else ctx.fillText(shown, from, 0.5);
       ctx.restore();
     }
     ctx.restore();
@@ -3866,30 +3870,36 @@ export class HeatPane {
     ask: (from, to, minUsd, only, signal) => this.hub.printsOf(from, to, minUsd, only, signal), live: () => this.hub.prints, from: (from, to) => this.hub.printsFrom(from, to), revision: () => `${currentCoin().coin}|${this.hub.printsRevision}`,
     now: () => performance.now(), clock: () => this.hub.sourceNow(), told: () => { this.invalidateHover(); },
   });
-  /** The row pointed at, since when, and whether it is drawn as its orders: these are waited for this long before its sums are drawn meanwhile. */
-  #rowSince = { key: '', at: 0, orders: false };
-  /** What the orders read of a row come to over its stretch, kept for the list last added up. */
-  #rowRead: { orders: readonly Print[]; from: number; usd: number } | null = null;
+  /** The row pointed at whose orders are read from everywhere in its stretch. */
+  #sampled = '';
+  readonly #slices = new RowSlices({
+    ask: (starts, ms, minUsd, signal) => this.hub.printsAt(starts, ms, minUsd, signal), coin: () => currentCoin().coin, revision: () => String(this.hub.printsRevision),
+    now: () => performance.now(), clock: () => this.hub.sourceNow(), told: () => { this.invalidateHover(); },
+  });
   /**
-   * What is drawn of the flow column's row: its orders where those read make up a third of what it traded or more, else its sums, a band along the price. A row always changes the
-   * map: left as it was, the map's own bubbles read as the row's (Karl, 2026-12-17: $100K-500K looked larger than $5M and more).
+   * What is drawn of the flow column's row: always dots (Karl, 2026-12-17: "the other ones just show a smear, a smudge, a dirty line"). Its orders, all of
+   * them where they can be read, else some from everywhere in the stretch; and where the recording keeps none of its size, what they add up to.
    */
-  #rowOf(pick: FlowPick, msPerPx: number): RowOrders {
-    const sums = this.rowSums?.(pick, msPerPx) ?? null, at = pick.row!, now = performance.now();
-    const added = (why: 'small' | 'many' | 'none', state: RowOrders['state'] = 'ready', wake = Infinity): RowOrders => ({ orders: sums?.steps ?? [], floor: pick.min, state, more: false, wake, ...(sums ? { sums: { ...sums, why } } : {}) });
-    if (this.#rowSince.key !== at.key) this.#rowSince = { key: at.key, at: now, orders: false };
+  #rowOf(pick: FlowPick, pw: number, ph: number): RowOrders {
+    const at = pick.row!, v = this.view, x0 = Math.max(0, v.xOf(at.start, pw)), x1 = Math.min(pw, v.xOf(Math.min(at.end, pick.to), pw));
+    const sums = this.rowSums?.(pick, priceAt => dotsFor(x0, x1, x => Math.max(0, Math.min(ph, v.yOf(priceAt(v.t0 + x / pw * (v.t1 - v.t0)), ph))))) ?? null;
+    const added = (why: 'small' | 'bare' | 'none', state: RowOrders['state'] = 'ready', wake = Infinity): RowOrders => ({ orders: sums?.dots() ?? [], floor: pick.min, state, more: false, wake, ...(sums ? { sums: { per: sums.per, why } } : {}) });
     if (pick.kind !== 'orders') return added('small');
-    const drawn = this.#rowSince.orders;
-    if (sums && !couldStand(sums.gross, ROW_MAX * pick.max, drawn)) { this.#rows.leave(); this.#rowSince.orders = false; return added('many'); }
+    // The way a row is read is kept while it is pointed at, unless its orders became far fewer (zoomed in): at the limit it would change with every bar.
+    const many = (sums?.over ?? 0) > ROW_MAX * (this.#sampled === at.key ? 0.5 : 1);
+    this.#sampled = many ? at.key : '';
+    if (sums && many) {
+      this.#rows.leave();
+      const some = this.#slices.want({ key: at.key, from: at.start, to: Math.min(at.end, pick.to), min: pick.min, max: pick.max, ids: pick.ids, least: scaledUsd(SIZE_EDGES[1]!) }, {
+        key: plotKey(v, pw, ph, 1, at.start), at: t => { const x = v.xOf(t, pw), y = v.yOf(sums.priceAt(t), ph); return x >= 0 && x <= pw && y >= 0 && y <= ph ? { x, y } : null; },
+      });
+      if (some.bare > ROW_BARE || (!some.orders.length && some.state === 'failed')) return added('bare', some.state, some.wake);
+      return some.mean > 0 ? { ...some, about: Math.max(some.orders.length, sums.gross / some.mean) } : some;
+    }
+    this.#slices.leave();
     const own = this.#rows.want({ key: at.key, from: pick.from, to: pick.to, min: pick.min, max: pick.max, ids: pick.ids });
-    if (!sums) return own;
-    const from = Math.floor(at.start / 60_000);
-    if (this.#rowRead?.orders !== own.orders || this.#rowRead.from !== from) this.#rowRead = { orders: own.orders, from, usd: own.orders.reduce((usd, o) => usd + (o.t >= at.start && o.t < at.end ? o.usd : 0), 0) };
-    // While a moved map's orders are read those held are drawn on.
-    this.#rowSince.orders = ordersStand(sums.gross, this.#rowRead.usd, own.orders.length, drawn);
-    if (this.#rowSince.orders) return own;
-    const left = own.state === 'reading' ? this.#rowSince.at + ROW_WAIT_MS - now : 0;
-    return left > 0 ? { ...own, orders: [], wake: Math.min(own.wake, left) } : added(own.state === 'ready' && !own.more && !own.orders.length ? 'none' : 'many', own.state, own.wake);
+    // Read, and none of them there though the row traded: they are not kept one by one here, or were all too small to be.
+    return sums && sums.gross > 0 && own.state !== 'reading' && !own.orders.length ? added(own.state === 'failed' || own.floor >= pick.max ? 'bare' : 'none', own.state, own.wake) : own;
   }
   readonly #rowPlaces = new RowPlaces();
   readonly #rowPicture = new RowPicture();
@@ -3903,8 +3913,8 @@ export class HeatPane {
     const v = this.view, p = this.#palette, s = state.tradeBubbles, l = state.liquidations, shown = instrumentShown(state), until = replaying() ? pageNow() : Infinity, bar = this.flowPick?.() ?? null;
     const of = (pick: FlowPick): boolean => pick.kind === 'liquidations';
     if (!bar?.row || bar.kind !== 'orders') this.#rows.leave();
-    if (!bar?.row) this.#rowSince.key = '';
-    const msPerPx = (v.t1 - v.t0) / pw;
+    if (!bar?.row) this.#slices.leave();
+    const grow = rowGrow((v.t1 - v.t0) / pw);
     // Against the largest bubble drawn; with none drawn on one scale for the coin, so a bar or a row of small orders is not drawn as one of large ones.
     const radius = (usd: number, largest: number): number => bubbleRadius(usd, Math.max(this.#bubbleMax || scaledUsd(FULL_BUBBLE_USD), largest)) * s.scale;
     this.#link.find({
@@ -3924,14 +3934,11 @@ export class HeatPane {
         return !l.on ? 'off' : (pick.side !== null && l.side !== 'both' && (l.side === 'short' ? 'buy' : 'sell') !== pick.side) || !pick.ids.some(shown) ? 'settings' : null;
       },
       floor: pick => this.hub.printsFrom(pick.from, pick.to), within: pick => this.hub.printsWithin(pick.from, pick.to),
-      row: pick => this.#rowOf(pick, msPerPx),
-      placed: (pick, { orders, sums }) => {
-        const plot: RowPlot = {
-          key: `${sums ? `${sums.most}|${sums.slotMs}` : 'orders'}|${plotKey(v, pw, ph, this.#dpr, pick.row!.start)}|${this.#bubbleMax}|${s.scale}|${until === Infinity ? '' : Math.floor(until / 1000)}|${pick.to}`, w: pw, h: ph,
-          x: t => v.xOf(t, pw), y: price => v.yOf(price, ph), from: pick.row!.start, until: Math.min(until, pick.to), end: pick.row!.end, r: radius, circleUsd: scaledUsd(ROW_CIRCLE_USD),
-        };
-        return this.#rowPlaces.place(orders, plot, sums && (() => placeSums(sums, plot)));
-      },
+      row: pick => this.#rowOf(pick, pw, ph),
+      placed: (pick, { orders, sums }) => this.#rowPlaces.place(orders, {
+        key: `${sums ? 'sums' : 'orders'}|${plotKey(v, pw, ph, this.#dpr, pick.row!.start)}|${s.scale}|${until === Infinity ? '' : Math.floor(until / 1000)}|${pick.to}`, w: pw, h: ph,
+        x: t => v.xOf(t, pw), y: price => v.yOf(price, ph), from: pick.row!.start, until: Math.min(until, pick.to), r: usd => rowRadius(unscaledUsd(usd)), grow: grow * s.scale,
+      }, sums !== undefined),
     });
     this.onRowLit?.(this.#link.row);
     const lit = this.#link.of ?? bar;
@@ -3951,7 +3958,7 @@ export class HeatPane {
       on.strokeText(label, m.x, y); on.fillText(label, m.x, y); on.restore();
     };
     if (this.#link.of?.row) {
-      this.#rowPicture.draw(ctx, this.#link.marks, k, { w: pw, h: ph, dpr: this.#dpr, look: `${s.marks}|${s.labels}|${units()}` }, p, (on, marks) => { paintLinked(on, marks, 1, p, (m: RowMark) => { if (!m.bare) mark(on, m); }); });
+      this.#rowPicture.draw(ctx, this.#link.marks, k, { w: pw, h: ph, dpr: this.#dpr, look: `${s.marks}|${s.labels}|${units()}` }, p, mark);
       return;
     }
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();

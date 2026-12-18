@@ -322,7 +322,12 @@ main { --left-w: var(--flow-w); --right-w: var(--side-w); --rail-w: 22px; }
 :is(.flow-col, .side-col)[data-state="rail"] > .edge-rail { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex: 1 1 auto; min-height: 0; padding: 8px 0; overflow: hidden; }
 .edge-tab { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: 0 1 auto; min-height: 0; padding: 9px 0; border-color: transparent; background: transparent; color: var(--muted); font-size: 11px; line-height: 1; overflow: hidden; }
 .edge-tab span { writing-mode: vertical-rl; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.flow-col .edge-tab span { transform: rotate(180deg); }
+/* Letters lying on their side read from the foot up beside the left edge. Characters that stand (Chinese, Japanese, Korean) run down on both edges and are
+   never turned: half round they stood on their heads (a visitor, 2026-12-17; vertical-text.ts). */
+html:not([data-vertical="down"]) .flow-col .edge-tab span { transform: rotate(180deg); }
+/* A pixel between them and after the last (11 px ideographs one on the other ran together), and one on either side within the clip, the strip as wide as
+   it was: they fill their whole size, and the edge cut the last one's foot and, at a touch screen's 12 px, their left strokes. */
+html[data-vertical="down"] .edge-tab span { letter-spacing: 1px; padding: 0 1px; margin: 0 -1px; }
 .edge-tab:hover, .edge-tab:focus-visible { color: var(--text); border-color: var(--edge); background: color-mix(in srgb, var(--ui) 14%, var(--panel)); }
 /* A pane folded to leave the map room (layout.ts `chooseFold`), not closed: its tab in the accent, dashed, so it reads as put aside for space. */
 .edge-tab.folded { color: var(--ui); border: 1px dashed color-mix(in srgb, var(--ui) 55%, transparent); }
