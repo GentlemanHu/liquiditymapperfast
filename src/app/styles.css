@@ -170,6 +170,10 @@ html[data-frame="textmode"] .toolbar.cockpit .led-btn::before { left: 5px; }
 .venues-btn[data-state="warn"] .count { color: var(--warn); }
 :is(.toolbar, .sheet) .heatctl { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
 :is(.toolbar, .sheet) .scale { display: inline-flex; flex-direction: column; gap: 1px; width: 120px; }
+/* The Heatmap deck's slots (toolbar.ts `#sourceSlot`, `#colourSlot`): the order book's menus or the Liquidations layer's own, laid out as
+   if they stood in the row themselves. */
+.heat-slot { display: contents; }
+.heat-slot[hidden] { display: none; }
 :is(.toolbar, .sheet) .legend { display: flex; justify-content: space-between; align-items: center; height: 14px; border: 1px solid var(--line); border-radius: var(--radius); padding: 0 4px; }
 :is(.toolbar, .sheet) .legend i { font-style: normal; font-size: 9px; line-height: 1; color: #fff; }
 /* The words sit on the colour ramp, which starts near white on a light theme: a dark chip under each keeps white readable (a blurred shadow
