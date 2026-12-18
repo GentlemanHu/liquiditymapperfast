@@ -13,7 +13,7 @@ import { togglePanel, type Panel } from '../ui.ts';
 import { toast } from '../toast.ts';
 import { isPhone } from '../device.ts';
 import { TimePane, setText } from './lower-panes.ts';
-import { leftGutter, type ScriptLegendLine } from './heat-pane.ts';
+import { PREVIEW_LINE, leftGutter, type ScriptLegendLine } from './heat-pane.ts';
 import { el } from '../dom.ts';
 import { ScriptHost, type WorkerLike } from '../script/host.ts';
 import { ScriptData } from '../script/data.ts';
@@ -123,7 +123,6 @@ const CONTEXT_FAST_MS = 10_000;
  */
 const PREVIEW_DIM = 0.5, PREVIEW_BAND_SHARE = 0.42, PREVIEW_BAND_MIN = 64;
 /** The map legend's line of a preview (no script's id can be it: ids are lowercase letters, digits and dashes). */
-const PREVIEW_LINE = '+preview';
 /** How long a preview stays while the pointer crosses the gap between two rows of the list, so a pointer sweeping down it does not make the map blink. */
 const PREVIEW_GAP_MS = 140;
 /**
@@ -138,6 +137,14 @@ const PREVIEW_DATA_MS = 1_000;
  * (script/data.ts), asks for a run at most once a second, and less often when a run takes longer (four times its length apart), so a heavy
  * script cannot keep a core busy. The Scripts… button opens the panel that lists, writes, imports and exports them (script/panel.ts).
  */
+/** This browser's choice to fold the map legend's script lines away (`ScriptPane.placeLegendFold`). */
+const FOLD_KEY = 'lmf.scriptLegendFolded';
+function readFolded(): boolean { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch { return false; } }
+/** What the fold key says: what a press does, and while folded how many lines it brings back. */
+function foldWords(folded: boolean, count: number): string {
+  return folded ? tn(count, 'Show {n} script line', 'Show {n} script lines') : t('Fold the script lines away');
+}
+
 export class ScriptPane extends TimePane {
   #records: ScriptRecord[] = updateStarters(loadScripts(undefined, starterScripts));
   #version = 0;
@@ -359,6 +366,36 @@ export class ScriptPane extends TimePane {
     this.#syncTools(this.legendTools, this.#legendButtons, places, 0, 0, true);
   }
   #legendButtons = new Map<string, HTMLElement>();
+
+  /**
+   * The key on the map legend's title line that folds the scripts' lines (and their tables) away and back (a member, 2026-12-18: with
+   * several scripts they took much of a small screen). Kept in this browser, never in a layout; the scripts run and alert either way.
+   */
+  readonly #foldKey = el('button', { type: 'button', class: 'script-legend-fold' });
+  readonly #foldBox = el('span', { class: 'script-row-tool script-legend-fold-box' }, this.#foldKey);
+  #folded = readFolded();
+  #foldCount = -1;
+  /** Called when the key is pressed, to draw the map again. */
+  onLegendFold: () => void = () => {};
+  get legendFolded(): boolean { return this.#folded; }
+  placeLegendFold(at: { x: number; y: number; count: number } | null): void {
+    if (!at) { this.#foldBox.hidden = true; return; }
+    if (!this.#foldBox.isConnected) { this.legendTools.append(this.#foldBox); this.#foldKey.onclick = () => this.#toggleFold(); }
+    this.#foldBox.hidden = false;
+    this.#foldBox.style.left = `${Math.round(at.x)}px`; this.#foldBox.style.top = `${Math.round(at.y)}px`;
+    if (at.count !== this.#foldCount || this.#foldKey.dataset.folded !== String(this.#folded)) {
+      this.#foldCount = at.count;
+      this.#foldKey.dataset.folded = String(this.#folded);
+      this.#foldKey.textContent = String(at.count);
+      const words = foldWords(this.#folded, at.count);
+      this.#foldKey.setAttribute('aria-label', words); this.#foldKey.setAttribute('aria-expanded', String(!this.#folded)); setTip(this.#foldKey, words);
+    }
+  }
+  #toggleFold(): void {
+    this.#folded = !this.#folded;
+    try { localStorage.setItem(FOLD_KEY, this.#folded ? '1' : '0'); } catch { /* a browser that keeps nothing folds for this visit */ }
+    this.onLegendFold();
+  }
 
   #hiddenOf(id: string): boolean { return this.#records.find(r => r.id === id)?.hidden === true; }
   #foldedOf(id: string): boolean { return this.#records.find(r => r.id === id)?.folded === true; }

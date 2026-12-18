@@ -4890,5 +4890,12 @@
  "Combine with up to two more groups of this list.": "Об'єднати ще з двома групами з цього списку, не більше.",
  "Three groups are combined, the most. Untick one with + to swap it.": "Об'єднано три групи — це максимум. Щоб замінити одну, зніміть її позначку через +.",
  "Choose one group by all-time profit or by account size first; + then combines it with up to two more of the same list.": "Спершу виберіть одну групу за сукупним прибутком або за розміром рахунку; тоді + об'єднає її ще з двома з того самого списку.",
- "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "Натисніть + біля списку, щоб показати разом дві або три групи з одного списку; вибір однієї у списку знову показує її саму."
+ "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "Натисніть + біля списку, щоб показати разом дві або три групи з одного списку; вибір однієї у списку знову показує її саму.",
+ "Fold the script lines away": "Згорнути рядки скриптів",
+ "Show {n} script lines": {
+  "one": "Показати {n} рядок скрипту",
+  "few": "Показати {n} рядки скриптів",
+  "many": "Показати {n} рядків скриптів",
+  "other": "Показати {n} рядка скриптів"
+ }
 }

@@ -1957,3 +1957,11 @@ html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-draw-phone
 .pane .mo-lanes.tight .mo-eye::before { width: 9px; height: 9px; }
 .pane .mo-lanes.tiny .mo-lane button { height: 11px; font-size: 9px; line-height: 11px; padding: 0 3px; }
 .pane .mo-lanes.tiny .mo-eye::before { width: 8px; height: 8px; }
+/* The map legend's fold key for the scripts' lines (script-pane.ts placeLegendFold): a chevron and how many scripts, pointing up while the lines
+   show (a press folds them up), down while they are folded away. */
+.script-row-tool > .script-legend-fold { width: auto; min-width: 30px; padding: 0 4px 0 15px; font-size: 11px; font-variant-numeric: tabular-nums; opacity: .7; }
+.script-legend-fold::before { content: ""; position: absolute; left: 3px; top: 50%; width: 10px; height: 10px; transform: translateY(-50%) rotate(180deg); background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat; }
+.script-legend-fold[data-folded="true"]::before { transform: translateY(-50%); }
+.script-row-tool > .script-legend-fold[data-folded="true"] { opacity: .9; }
+html[data-layout^="phone"] .script-row-tool > .script-legend-fold { width: auto; min-width: 40px; padding-left: 19px; font-size: 13px; }
+html[data-layout^="phone"] .script-legend-fold::before { left: 5px; width: 12px; height: 12px; }

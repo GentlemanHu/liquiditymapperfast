@@ -4735,5 +4735,7 @@
  "Combine with up to two more groups of this list.": "Bu listeden en fazla iki grupla daha birleştir.",
  "Three groups are combined, the most. Untick one with + to swap it.": "Üç grup birleştirildi, en fazlası bu. Değiştirmek için + ile birinin işaretini kaldırın.",
  "Choose one group by all-time profit or by account size first; + then combines it with up to two more of the same list.": "Önce tüm zamanlar kârına ya da hesap boyutuna göre bir grup seçin; + onu aynı listeden en fazla iki grupla daha birleştirir.",
- "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "Aynı listeden iki ya da üç grubu birlikte göstermek için listenin yanındaki + düğmesine basın; listeden birini seçmek onu yeniden tek başına gösterir."
+ "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "Aynı listeden iki ya da üç grubu birlikte göstermek için listenin yanındaki + düğmesine basın; listeden birini seçmek onu yeniden tek başına gösterir.",
+ "Fold the script lines away": "Betik satırlarını katla",
+ "Show {n} script lines": "{n} betik satırını göster"
 }

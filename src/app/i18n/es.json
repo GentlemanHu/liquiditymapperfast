@@ -4818,5 +4818,11 @@
  "Combine with up to two more groups of this list.": "Combinar con hasta dos grupos más de esta lista.",
  "Three groups are combined, the most. Untick one with + to swap it.": "Hay tres grupos combinados, el máximo. Desmarca uno con + para cambiarlo.",
  "Choose one group by all-time profit or by account size first; + then combines it with up to two more of the same list.": "Elige primero un grupo por beneficio histórico o por tamaño de cuenta; luego + lo combina con hasta dos más de la misma lista.",
- "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "Pulsa + junto a la lista para mostrar juntos dos o tres grupos de la misma lista; elegir uno en la lista vuelve a mostrarlo solo."
+ "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "Pulsa + junto a la lista para mostrar juntos dos o tres grupos de la misma lista; elegir uno en la lista vuelve a mostrarlo solo.",
+ "Fold the script lines away": "Plegar las líneas de los scripts",
+ "Show {n} script lines": {
+  "one": "Mostrar {n} línea de script",
+  "many": "Mostrar {n} líneas de scripts",
+  "other": "Mostrar {n} líneas de scripts"
+ }
 }
