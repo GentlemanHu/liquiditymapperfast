@@ -47,9 +47,10 @@ import { LIQUIDATION_LIMITS, LIQUIDATION_MINIMUMS, coverageLines, type Liquidati
 import { buildKeyLevelPanel } from './keylevels/panel.ts';
 import { buildLiqLevelPanel, releaseLiqLevelPanel } from './liq-panel.ts';
 import type { LiqLevelsSource } from './liq-levels.ts';
-import { liqLevelsUrl } from './liq-url.ts';
+import { LIQ_GROUPS, liqLevelsUrl, type LiqGroup } from './liq-url.ts';
+import { compareLocked, curveOf, groupName, kindName, plusOn, viewKey, type LiqCurve } from './liq-view.ts';
 import { LIQ_CONTRAST, contrastLut, drawnFrom, rampBackground, sideColours, stepAmounts } from './liq-heat.ts';
-import { liqMapName, type LiqMapSettings, type LiqScaleDrawn } from './liq-map.ts';
+import { LIQ_SIDES, MAP_KINDS, liqMapCaption, liqMapShown, pressMapShow, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
 import { lookWords } from './levels-look.ts';
 import type { AnchorSnapshot } from './traded/anchor.ts';
@@ -372,6 +373,8 @@ export class Toolbar {
    */
   #sourceSlot = el('span', { class: 'heat-slot' });
   #colourSlot = el('span', { class: 'heat-slot' });
+  /** The map's Traders under the layer, in the Source slot (liq-map.ts): Everyone, +PnL, −PnL; the lit one is what the map draws. */
+  #liqTraders = el('div', { class: 'seg liq-traders', role: 'group', ariaLabel: t('Traders') }, ...LIQ_GROUPS.map(g => { const b = el('button', { type: 'button', textContent: groupName(g) }); b.dataset.group = g; return b; }));
   #liqShading = el('select', { ariaLabel: t('Shading'), tip: t('How strongly each level is drawn: Balanced, where the money is; Steps, each shade three times the amount of the one before; Local, a level against the levels around it.') });
   /** The Settings sheet's Source and Colours rows, renamed and hidden under the Liquidations layer (`#layerRows`), and the order book's own. */
   #sheetSourceRow: HTMLElement | null = null;
@@ -384,9 +387,10 @@ export class Toolbar {
   #liqLock = el('button', { class: 'liq-lock', type: 'button', hidden: true });
   #layerRows(liq: boolean): void {
     for (const row of this.#sheetBookRows) if (row.hidden !== liq) row.hidden = liq;
-    if (this.#sheetSourceRow && this.#sheetSourceRow.hidden !== liq) this.#sheetSourceRow.hidden = liq;
     const label = this.#sheetColourRow?.querySelector('.sheet-label'), text = liq ? t('Shading') : t('Colours');
     if (label && label.textContent !== text) label.textContent = text;
+    const source = this.#sheetSourceRow?.querySelector('.sheet-label'), sourceText = liq ? t('Traders') : t('Source');
+    if (source && source.textContent !== sourceText) source.textContent = sourceText;
   }
   /** The scale the Liquidations layer was last drawn on (set by the page: the heat pane's `liqMapScale`), for the key's amounts. */
   liqScaleOf: () => LiqScaleDrawn | null = () => null;
@@ -722,6 +726,7 @@ export class Toolbar {
     this.#heat.legend.append(this.#heat.lo, this.#heat.hi);
     for (const shading of LANE_SHADINGS) this.#liqShading.append(new Option(lookWords(shading).name, shading));
     this.#liqShading.onchange = () => this.store.set({ liqMap: { ...this.store.state.liqMap, shading: this.#liqShading.value as LaneShading } });
+    for (const b of this.#liqTraders.children) (b as HTMLButtonElement).onclick = () => this.#pressLiqShow({ group: (b as HTMLElement).dataset.group as LiqGroup }, b as HTMLElement);
     this.#source.onchange = () => this.store.set({ heatmapSource: this.#source.value });
     this.#theme.onclick = () => this.#openThemes();
     this.#language.onclick = () => this.#openLanguages();
@@ -1428,9 +1433,9 @@ export class Toolbar {
     const shifted = state.heat.style === 'size' && drawnScale === 'walls';
     // Under the Liquidations layer the deck's slots take the layer's own controls (its shading; the book's Source rests out of sight), the
     // key shows its two ramps and amounts, and Contrast is the layer's. The order book's controls with no counterpart rest, dimmed.
-    const source = liq ? null : this.#source, colour = liq ? this.#liqShading : this.#heat.style;
-    if (this.#sourceSlot.firstChild !== source) this.#sourceSlot.replaceChildren(...(source ? [source] : []));
-    this.#sourceSlot.hidden = liq;
+    const source = liq ? this.#liqTraders : this.#source, colour = liq ? this.#liqShading : this.#heat.style;
+    if (this.#sourceSlot.firstChild !== source) this.#sourceSlot.replaceChildren(source);
+    if (liq) this.#showLiqTraders(state);
     if (this.#colourSlot.firstChild !== colour) this.#colourSlot.replaceChildren(colour);
     this.#layerRows(liq);
     if (this.#heatPanel && this.#heatPanelBuild && this.#heatPanelFor !== this.#heatPanelKey()) this.#heatPanel.render(this.#heatPanelBuild);
@@ -1597,6 +1602,23 @@ export class Toolbar {
     setTip(this.#heat.legend, '');
   }
   #toggleLiqHold(): void { const m = this.store.state.liqMap; this.store.set({ liqMap: { ...m, hold: !m.hold } }); }
+  /** What the map draws now for the settings (liq-map.ts `liqMapShown`), for its controls: the deck's Traders and the panel's Show rows. */
+  #liqShown(state: AppState = this.store.state): ReturnType<typeof liqMapShown> { return liqMapShown(state.liqMap, state.liqLevels, plusOn(), compareLocked()); }
+  /** A kind or traders chosen for the map (`pressMapShow`): its own choice, ending Same as the levels column; without Plus a paid one opens the Plus panel. */
+  #pressLiqShow(change: { kind?: LiqCurve; group?: LiqGroup }, anchor: HTMLElement): void {
+    const r = pressMapShow(this.#liqShown().view, change, plusOn());
+    if (r === 'plus') togglePlus(anchor);
+    else if (r) this.store.set({ liqMap: { ...this.store.state.liqMap, ...r } });
+  }
+  #showLiqTraders(state: AppState): void {
+    const shown = this.#liqShown(state), same = state.liqMap.same;
+    for (const b of this.#liqTraders.children) {
+      const on = (b as HTMLElement).dataset.group === shown.view.group;
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    }
+    setTip(this.#liqTraders, `${t('Whose levels the map draws: everyone\'s, the +PnL traders\' or the −PnL traders\'. +PnL and −PnL share one scale, so a shade is the same amount in both.')} ${same
+      ? t('Now the same as the levels column; a choice here gives the map its own.') : t('The map\'s own choice; Same as the levels column, in the Heatmap settings, follows the column again.')}`);
+  }
   /**
    * The key under the Liquidations layer (the three advisers, 2026-12-18): two thin ramps, the longs' above in the falling colour (they sell)
    * and the shorts' below in the rising one, each from faint to full through the map's own shading and Contrast; at their ends the amounts
@@ -1606,11 +1628,14 @@ export class Toolbar {
   #showLiqKey(theme: string): void {
     const st = this.store.state, drawn = this.liqScaleOf(), shading = drawn?.shading ?? st.liqMap.shading, lut = contrastLut(st.liqMap.contrast);
     const ends = drawn ? liqKeyEnds(shading, drawn) : { lo: '', hi: '' }, cut = drawn ? drawnFrom(shading, drawn, lut) : null;
-    const key = ['liq', themeKey(theme), shading, st.liqMap.contrast, ends.lo, ends.hi, cut === null ? '' : amount(cut), drawn ? liqMapName(drawn.view) : '', drawn?.takesAlone ? 1 : 0, drawn?.chosen ?? '', drawn?.held ? 1 : 0].join('|');
+    const key = ['liq', themeKey(theme), shading, st.liqMap.contrast, ends.lo, ends.hi, cut === null ? '' : amount(cut), drawn?.caption ?? '', drawn?.takesAlone ? 1 : 0, drawn?.chosen ?? '', drawn?.held ? 1 : 0, drawn?.sides ?? '', drawn?.pooled ?? ''].join('|');
     if (this.#heat.legend.dataset.key === key) return;
     this.#heat.legend.dataset.key = key;
     const c = sideColours(paletteOf(theme));
-    this.#heat.legend.style.background = `${rampBackground(c.long, shading, lut)} top / 100% 50% no-repeat, ${rampBackground(c.short, shading, lut)} bottom / 100% 50% no-repeat`;
+    // One ramp where one side is shown: the sellers' (the longs') or the buyers' (the shorts').
+    const sides = drawn?.sides ?? 'both';
+    this.#heat.legend.style.background = sides === 'both' ? `${rampBackground(c.long, shading, lut)} top / 100% 50% no-repeat, ${rampBackground(c.short, shading, lut)} bottom / 100% 50% no-repeat`
+      : rampBackground(sides === 'longs' ? c.long : c.short, shading, lut);
     this.#heat.lo.textContent = ends.lo; this.#heat.hi.textContent = ends.hi;
     this.#heat.lo.hidden = !ends.lo; this.#heat.hi.hidden = !ends.hi;
     setTip(this.#heat.legend, drawn ? liqKeyTip(shading, drawn, cut) : t('Liquidation levels through time: the upper strip the longs\' (they sell), the lower the shorts\' (they buy).'));
@@ -1752,7 +1777,18 @@ export class Toolbar {
     const shading = LANE_SHADINGS.map(s => [s, lookWords(s).name] as [string, string]), drawn = this.liqScaleOf(), local = (drawn?.shading ?? m.shading) === 'local';
     const range = selectRow(t('Colour range'), local ? LIQ_RANGE_LOCAL_TIP : LIQ_RANGE_TIP, [['auto', t('Auto')], ['hold', t('Hold')]], m.hold ? 'hold' : 'auto', v => set({ hold: v === 'hold' }));
     range.querySelector('select')!.disabled = local;
+    // What the map shows: the levels column's kinds and traders, or its own (a choice here ends the matching), and which sides.
+    const shown = this.#liqShown(), view = shown.view;
+    const kinds = selectRow(t('Kinds'), shown.heldNote ?? t('What the map adds up at each price, one at a time; take profits alone, as they act the other way.'),
+      MAP_KINDS.map(k => [k, kindName(k)] as [string, string]), curveOf(view), v => this.#pressLiqShow({ kind: v as LiqCurve }, kinds));
+    const traders = selectRow(t('Traders'), t('Whose levels: everyone\'s, the +PnL traders\' or the −PnL traders\'. +PnL and −PnL share one scale, so a shade is the same amount in both.'),
+      LIQ_GROUPS.map(g => [g, groupName(g)] as [string, string]), view.group, v => this.#pressLiqShow({ group: v as LiqGroup }, traders));
     body.append(
+      switchRow(t('Same as the levels column'), t('The map draws the kinds and traders the levels column shows. Choosing a kind or traders here gives the map its own until this is on again.'),
+        m.same, on => set(on ? { same: true } : { same: false, kind: curveOf(view), group: view.group })),
+      note(t('Drawn: {what}', { what: liqMapCaption(shown) })),
+      kinds, traders,
+      selectRow(t('Sides'), t('Both sides, or the longs\' or the shorts\' levels alone, scaled on that side alone.'), LIQ_SIDES.map(v => [v, sidesName(v)] as [string, string]), m.sides, v => set({ sides: v as LiqSides })),
       selectRow(t('Shading'), lookWords(m.shading).hint, shading, m.shading, v => { set({ shading: v as LaneShading }); rebuild(); }),
       range,
     );
@@ -1767,7 +1803,9 @@ export class Toolbar {
   #heatPanelBuild: ((tools: HTMLElement, body: HTMLElement) => void) | null = null;
   #heatPanelKey(): string {
     const s = this.store.state;
-    return s.layer === 'liquidation' ? `liquidation|${s.liqMap.shading}|${s.liqMap.hold}|${this.liqScaleOf()?.shading ?? ''}` : s.layer;
+    if (s.layer !== 'liquidation') return s.layer;
+    const shown = this.#liqShown(s);
+    return `liquidation|${s.liqMap.shading}|${s.liqMap.hold}|${this.liqScaleOf()?.shading ?? ''}|${s.liqMap.same}|${s.liqMap.sides}|${viewKey(shown.view)}|${liqMapCaption(shown)}|${shown.heldNote ?? ''}`;
   }
 
   /**
@@ -1867,8 +1905,10 @@ function liqKeyEnds(shading: LaneShading, d: LiqScaleDrawn): { lo: string; hi: s
 }
 /** The Liquidations key's words: what is drawn, which strip is whose, what the shades stand for, and from where the map draws anything. */
 function liqKeyTip(shading: LaneShading, d: LiqScaleDrawn, cut: number | null): string {
-  const what = liqMapName(d.view);
-  const strips = d.takesAlone ? t('Upper strip: the longs\' take profits, above the price (they sell). Lower: the shorts\', below it (they buy).')
+  const what = d.caption;
+  const strips = d.sides === 'longs' ? (d.takesAlone ? t('The longs\' take profits alone, above the price (they sell).') : t('The longs\' levels alone, below the price (they sell).'))
+    : d.sides === 'shorts' ? (d.takesAlone ? t('The shorts\' take profits alone, below the price (they buy).') : t('The shorts\' levels alone, above the price (they buy).'))
+    : d.takesAlone ? t('Upper strip: the longs\' take profits, above the price (they sell). Lower: the shorts\', below it (they buy).')
     : t('Upper strip: the longs\' levels, below the price (they sell). Lower: the shorts\', above it (they buy).');
   const scale = shading === 'local' ? t('Local: a level lights from twice to sixteen times the levels around it.')
     : shading === 'steps' ? t('Steps: each shade three times the amount of the one before, from {lo} to {hi} and more, per 0.03 % of price.', { lo: amount(stepAmounts(d.med)[0]!), hi: amount(stepAmounts(d.med).at(-1)!) })
@@ -1876,5 +1916,10 @@ function liqKeyTip(shading: LaneShading, d: LiqScaleDrawn, cut: number | null): 
   const from = cut !== null ? ` ${t('Drawn from {amount}.', { amount: amount(cut) })}` : '';
   const local = d.chosen === 'local' && shading !== 'local' ? ` ${t('Local needs the half-hourly history: on views over 120 days Balanced is drawn.')}` : '';
   const held = d.held ? ` ${t('Held: these amounts stay as you move the chart.')}` : '';
-  return `${what}. ${strips} ${scale}${from}${local}${held}`;
+  const pooled = d.pooled ? ` ${t('+PnL and −PnL share this scale: a shade is the same amount in both.')}` : '';
+  return `${what}. ${strips} ${scale}${from}${local}${pooled}${held}`;
+}
+/** Sides' choices in words. */
+function sidesName(sides: LiqSides): string {
+  return sides === 'longs' ? t('Longs') : sides === 'shorts' ? t('Shorts') : t('Both');
 }

@@ -1,12 +1,20 @@
 /**
  * The Liquidations layer's own settings (the map's, apart from the levels column's; settings design of 2026-12-18 with Astra 6.3, Neon and
- * Fable over three rounds, HyperLiquidMap notes levels-full-resolution-2026-12-17.md): how the history is shaded and its Contrast. More
- * follow it (what is shown, the scale's reach, the looks) as they are built.
+ * Fable over three rounds, HyperLiquidMap notes levels-full-resolution-2026-12-17.md): how the history is shaded, its Contrast and Colour
+ * range, and what it shows: the kinds and traders of the levels column (Same as the levels column) or its own, and which sides.
  */
 import { t } from './i18n.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
-import { LIQ_CONTRAST, type HeatScaleUsed } from './liq-heat.ts';
-import { curveOf, groupName, kindName, type LiqView } from './liq-view.ts';
+import { LIQ_CONTRAST, ofLongs, type HeatGrid, type HeatScaleUsed } from './liq-heat.ts';
+import { LIQ_GROUPS, traderSplit, type LiqGroup } from './liq-url.ts';
+import { curveOf, effectiveSplit, FREE_VIEW, groupName, isFreeChoice, kindName, lockedChoice, takesBeside, type LiqChoice, type LiqCurve, type LiqView } from './liq-view.ts';
+import { splitChoiceName } from './liq-words.ts';
+
+/** Whose levels the map draws by side: both, the longs' alone or the shorts' alone (the take profits' too: whose positions they close). */
+export type LiqSides = 'both' | 'longs' | 'shorts';
+export const LIQ_SIDES: readonly LiqSides[] = ['both', 'longs', 'shorts'];
+/** The kinds the map draws, one at a time as the levels control's curve adds them up: take profits only alone (they act the other way). */
+export const MAP_KINDS: readonly LiqCurve[] = ['liq', 'stops', 'both', 'takes'];
 
 export interface LiqMapSettings {
   /** Balanced, Steps or Local, the same rules as the column's lanes, chosen for the map alone. */
@@ -15,18 +23,91 @@ export interface LiqMapSettings {
   contrast: number;
   /**
    * Colour range: false, Auto (the amounts the shades stand for follow the view, held while the chart is dragged); true, Hold (they stay as
-   * they were when it was pressed). Let go when what is drawn changes: kinds, traders, unit or the 4-hour rollups (heat-pane.ts).
+   * they were when it was pressed). Let go when what is drawn changes: kind, traders (but not between +PnL and −PnL, which share a scale),
+   * unit or the 4-hour rollups (heat-pane.ts).
    */
   hold: boolean;
+  /** Same as the levels column: the map draws the column's kinds and traders (`liqMapShown`); off, its own `kind` and `group`. */
+  same: boolean;
+  /** The map's own kind and traders, drawn while `same` is off. */
+  kind: LiqCurve; group: LiqGroup;
+  /** Which sides are drawn, whatever `same` says (the column has no such choice). */
+  sides: LiqSides;
 }
-export const LIQ_MAP_DEFAULTS: LiqMapSettings = { shading: 'balanced', contrast: LIQ_CONTRAST.neutral, hold: false };
+export const LIQ_MAP_DEFAULTS: LiqMapSettings = { shading: 'balanced', contrast: LIQ_CONTRAST.neutral, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both' };
 
 /** A saved or linked value, every field checked; anything else gets its default. */
 export function readLiqMap(saved: unknown): LiqMapSettings {
-  const s = (saved && typeof saved === 'object' ? saved : {}) as Partial<Record<keyof LiqMapSettings, unknown>>;
-  const shading = LANE_SHADINGS.includes(s.shading as LaneShading) ? s.shading as LaneShading : LIQ_MAP_DEFAULTS.shading;
-  const c = typeof s.contrast === 'number' && Number.isFinite(s.contrast) ? Math.round(s.contrast) : LIQ_MAP_DEFAULTS.contrast;
-  return { shading, contrast: Math.max(LIQ_CONTRAST.min, Math.min(LIQ_CONTRAST.max, c)), hold: s.hold === true };
+  const s = (saved && typeof saved === 'object' ? saved : {}) as Partial<Record<keyof LiqMapSettings, unknown>>, d = LIQ_MAP_DEFAULTS;
+  const shading = LANE_SHADINGS.includes(s.shading as LaneShading) ? s.shading as LaneShading : d.shading;
+  const c = typeof s.contrast === 'number' && Number.isFinite(s.contrast) ? Math.round(s.contrast) : d.contrast;
+  return {
+    shading, contrast: Math.max(LIQ_CONTRAST.min, Math.min(LIQ_CONTRAST.max, c)), hold: s.hold === true, same: s.same !== false,
+    kind: MAP_KINDS.includes(s.kind as LiqCurve) ? s.kind as LiqCurve : d.kind, group: LIQ_GROUPS.includes(s.group as LiqGroup) ? s.group as LiqGroup : d.group,
+    sides: LIQ_SIDES.includes(s.sides as LiqSides) ? s.sides as LiqSides : d.sides,
+  };
+}
+
+/** One kind of one group's levels, as a view. */
+export const kindView = (kind: LiqCurve, group: LiqGroup): LiqView => ({ liq: kind === 'liq' || kind === 'both', stops: kind === 'stops' || kind === 'both', takes: kind === 'takes', group });
+
+/** What the map draws for its settings and the column's (`liqMapShown`). */
+export interface LiqMapShown {
+  view: LiqView;
+  /** The other PnL group, read for the scale +PnL and −PnL share; null under Everyone. */
+  partner: LiqView | null;
+  /** What the column shows that the map does not draw, said after the map's name ("column shows +PnL | −PnL"); none when they agree. */
+  asides: string[];
+  /** Without Plus, the chosen kinds or traders the history keeps for Plus (the map then draws everyone's liquidations); else null. */
+  heldNote: string | null;
+}
+/**
+ * What the map draws. Same as the levels column: the column's kinds and traders as the column draws them (its left group under the tiers'
+ * comparison lock). What the map cannot draw it says, never silently (the three advisers, round 3): a split of traders draws the traders
+ * saved in the column (everyone's until another was picked, so the last single picture is kept), Liquidations | Stops draws them added up,
+ * and take profits beside the curve are left out (they act the other way). Otherwise the map's own kind and traders. Without Plus everyone's
+ * liquidations, with what is kept said.
+ */
+export function liqMapShown(m: LiqMapSettings, s: LiqChoice, plus: boolean, locked: boolean): LiqMapShown {
+  const asides: string[] = [];
+  let wanted: LiqView;
+  if (m.same) {
+    const col = lockedChoice(s, locked), split = effectiveSplit(col, plus);
+    wanted = { liq: col.liq, stops: col.stops, takes: col.takes && !col.liq && !col.stops, group: col.group };
+    if (traderSplit(split) || split === 'kinds') asides.push(t('column shows {split}', { split: splitChoiceName(split) }));
+    if (takesBeside(col)) asides.push(t('column also shows take profits'));
+  } else wanted = kindView(m.kind, m.group);
+  if (!plus) {
+    const groups = wanted.group !== 'all', kinds = wanted.stops || wanted.takes;
+    const heldNote = isFreeChoice(wanted) ? null : kinds && groups ? t('Other kinds and trader groups in the history are part of Plus.') : groups ? t('Trader groups in the history are part of Plus.')
+      : wanted.stops && wanted.takes ? t('Stops and take profits in the history are part of Plus.') : wanted.stops ? t('Stops in the history are part of Plus.') : t('Take profits in the history are part of Plus.');
+    return { view: FREE_VIEW, partner: null, asides: [], heldNote };
+  }
+  const other: LiqGroup | null = wanted.group === 'profitable' ? 'losing' : wanted.group === 'losing' ? 'profitable' : null;
+  return { view: wanted, partner: other ? { ...wanted, group: other } : null, asides, heldNote: null };
+}
+
+/**
+ * What choosing a kind or traders in the map's own controls changes: the map's own choice, which ends Same as the levels column (a deliberate
+ * change), keeping what it draws of the other; null when it is what is drawn already; 'plus' without Plus for a paid one (nothing changes and
+ * matching stays: the press only opens the Plus panel).
+ */
+export function pressMapShow(drawn: LiqView, change: { kind?: LiqCurve; group?: LiqGroup }, plus: boolean): Partial<LiqMapSettings> | 'plus' | null {
+  const kind = change.kind ?? curveOf(drawn), group = change.group ?? drawn.group;
+  if (!plus && (kind !== 'liq' || group !== 'all')) return 'plus';
+  if (kind === curveOf(drawn) && group === drawn.group) return null;
+  return { same: false, kind, group };
+}
+
+/** Which of the grid's arrays the sides keep (`HeatGrid.long` holds the levels below the price): null for both. */
+export function keptArray(sides: LiqSides, takesAlone: boolean): 'long' | 'short' | null {
+  if (sides === 'both') return null;
+  return ofLongs('long', takesAlone) === (sides === 'longs') ? 'long' : 'short';
+}
+/** Clears the side Sides hides, so the scale and the pointer read the shown side alone (the spec: one side alone is scaled on that side). */
+export function keepSides(grid: HeatGrid, sides: LiqSides, takesAlone: boolean): void {
+  const kept = keptArray(sides, takesAlone);
+  if (kept) (kept === 'long' ? grid.short : grid.long).fill(0);
 }
 
 /** What the layer was last drawn with (heat-pane.ts), for the deck's key: the scale, the shading drawn (and the one chosen), the view, the unit. */
@@ -36,7 +117,14 @@ export interface LiqScaleDrawn extends HeatScaleUsed {
   view: LiqView; coins: boolean; wide: boolean; takesAlone: boolean; contrast: number;
   /** Drawn on the scale Hold keeps (not the view's own). */
   held: boolean;
+  sides: LiqSides;
+  /** The PnL group whose levels the scale was pooled with (the other of +PnL and −PnL), or null. */
+  pooled: LiqGroup | null;
+  /** The map's name with what the column shows that it does not (`liqMapCaption`). */
+  caption: string;
 }
 
-/** What the map draws, named the way the levels control names it ("Liquidations · Everyone"): the pointer's first line, the key's tip. */
+/** What the map draws, named the way the levels control names it ("Liquidations · Everyone"). */
 export const liqMapName = (view: LiqView): string => t('{kind} · {who}', { kind: kindName(curveOf(view)), who: groupName(view.group) });
+/** The map's name and, in brackets, what the column shows that it does not: the pointer's first line, the key's tip, the panel. */
+export const liqMapCaption = (shown: Pick<LiqMapShown, 'view' | 'asides'>): string => shown.asides.length ? `${liqMapName(shown.view)} (${shown.asides.join('; ')})` : liqMapName(shown.view);

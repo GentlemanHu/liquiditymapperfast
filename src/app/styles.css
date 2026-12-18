@@ -174,6 +174,8 @@ html[data-frame="textmode"] .toolbar.cockpit .led-btn::before { left: 5px; }
    if they stood in the row themselves. */
 .heat-slot { display: contents; }
 .heat-slot[hidden] { display: none; }
+/* The Liquidations layer's Traders in the Source slot (toolbar.ts `#liqTraders`): three buttons as wide as their names. */
+.liq-traders button { white-space: nowrap; }
 :is(.toolbar, .sheet) .legend { display: flex; justify-content: space-between; align-items: center; height: 14px; border: 1px solid var(--line); border-radius: var(--radius); padding: 0 4px; }
 :is(.toolbar, .sheet) .legend i { font-style: normal; font-size: 9px; line-height: 1; color: #fff; }
 /* The words sit on the colour ramp, which starts near white on a light theme: a dark chip under each keeps white readable (a blurred shadow
@@ -306,7 +308,7 @@ button.on { background: var(--text); color: var(--bg); border-color: var(--text)
 .statusbar .update-notice button.notice-close { width: 18px; height: 16px; --cross: 8px; }
 .venue-list .blocked { color: var(--ask); }
 .seg.scope.inert { opacity: .6; }
-:where(.sheet) .seg:is(.scope, .zone-seg) button.on { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
+:where(.sheet) .seg:is(.scope, .zone-seg, .liq-traders) button.on { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
 /* In the top bar, Both / Spot / Perp lights as every chosen button of the bar does, in the theme's own way (Karl, 2026-11-13: it stayed the same blue in every
    theme beside the timeframes and the panels' buttons, which follow it); the phone's Settings keeps its segments filled, as a panel's are. */
 

@@ -236,10 +236,11 @@ function localOf(row: LiqRow, edges: readonly number[], bl: readonly Bucket[], b
  * cell's log bin (the rule depends on the amount alone), so a redraw takes one logarithm a cell. With the scale they were drawn on: the
  * median, Balanced's full strength (`top`, the 99.5th percentile), the largest cell (`max`) and the least amount coloured (`floor`).
  * `held` (Colour range: Hold) draws Balanced and Steps on a scale taken earlier instead, so a shade keeps its amount as the chart moves;
- * Local, which has no range, ignores it.
+ * Local, which has no range, ignores it. `pool` (the other of +PnL and −PnL, the same view and grid) adds its cells to the scale alone: the
+ * two groups share one, so a shade is the same amount in both and a flip between them moves nothing in the key. Local ignores it too.
  */
 export interface HeatScaleUsed { med: number; top: number; max: number; floor: number }
-export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatInput, held?: HeatScaleUsed | null): { alpha: Float32Array; side: Uint8Array } & HeatScaleUsed {
+export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatInput, held?: HeatScaleUsed | null, pool?: HeatGrid | null): { alpha: Float32Array; side: Uint8Array } & HeatScaleUsed {
   const n = grid.cols * grid.cells, alpha = new Float32Array(n), side = new Uint8Array(n), bins = new Uint16Array(n), counts = new Uint32Array(BINS);
   let count = 0, top = 0;
   for (let i = 0; i < n; i++) {
@@ -249,6 +250,13 @@ export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatI
     if (l <= 0 && s <= 0) continue;
     side[i] = l >= s ? 1 : 2;
     bins[i] = binOf(l >= s ? l : s);
+  }
+  if (pool && shading !== 'local' && pool.long.length === n) {
+    for (let i = 0; i < n; i++) {
+      const l = pool.long[i]!, s = pool.short[i]!;
+      if (l > 0) { count++; counts[binOf(l)]++; if (l > top) top = l; }
+      if (s > 0) { count++; counts[binOf(s)]++; if (s > top) top = s; }
+    }
   }
   const max = top, { med } = fromCounts(counts, count, max), full = shareTop(counts, count, max);
   // The Lanes' floor in dollars; in coins its worth at the newest snapshot's mark.

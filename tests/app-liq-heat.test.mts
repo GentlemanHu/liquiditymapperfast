@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LIQ_CONTRAST, REF_PCT, contrastBend, contrastLut, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, type HeatInput } from '../src/app/liq-heat.ts';
-import { LIQ_MAP_DEFAULTS, readLiqMap } from '../src/app/liq-map.ts';
+import { LIQ_MAP_DEFAULTS, keepSides, keptArray, liqMapCaption, liqMapShown, pressMapShow, readLiqMap } from '../src/app/liq-map.ts';
+import { FREE_VIEW, type LiqChoice } from '../src/app/liq-view.ts';
 import { LANE_FLOOR } from '../src/app/liq-math.ts';
 import { cumulate } from '../src/app/liq-rows.ts';
 import type { LiqRow } from '../src/app/liq-rows.ts';
@@ -198,10 +199,87 @@ test('Contrast bends the layer: the middle draws as it is, right brings small le
   assert.ok(Math.abs(left[Math.round(top / 2)]! / top - 0.0625) < 0.01 && Math.abs(right[Math.round(top / 2)]! / top - Math.SQRT1_2) < 0.01);
 });
 
-test('the map\'s own settings: shading and Contrast, every saved value checked', () => {
-  assert.deepEqual(readLiqMap(undefined), LIQ_MAP_DEFAULTS);
-  assert.deepEqual(LIQ_MAP_DEFAULTS, { shading: 'balanced', contrast: 0, hold: false });
-  assert.deepEqual(readLiqMap({ shading: 'local', contrast: -60.4, hold: true }), { shading: 'local', contrast: -60, hold: true });
-  assert.deepEqual(readLiqMap({ shading: 'nope', contrast: 400, hold: 'yes' }), { shading: 'balanced', contrast: 100, hold: false });
-  assert.deepEqual(readLiqMap({ contrast: Number.NaN }), LIQ_MAP_DEFAULTS);
+test('the map\'s own settings: shading, Contrast and what it shows, every saved value checked', () => {
+  const d = LIQ_MAP_DEFAULTS;
+  assert.deepEqual(readLiqMap(undefined), d);
+  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both' });
+  // A setting saved before the map showed anything of its own reads as the column's, both sides.
+  assert.deepEqual(readLiqMap({ shading: 'local', contrast: -60.4, hold: true }), { ...d, shading: 'local', contrast: -60, hold: true });
+  assert.deepEqual(readLiqMap({ shading: 'nope', contrast: 400, hold: 'yes' }), { ...d, contrast: 100 });
+  assert.deepEqual(readLiqMap({ contrast: Number.NaN }), d);
+  assert.deepEqual(readLiqMap({ same: false, kind: 'takes', group: 'losing', sides: 'shorts' }), { ...d, same: false, kind: 'takes', group: 'losing', sides: 'shorts' });
+  assert.deepEqual(readLiqMap({ same: 0, kind: 'all', group: 'whales', sides: 'up' }), d);
+});
+
+const column = (o: Partial<LiqChoice> = {}): LiqChoice => ({ liq: true, stops: false, takes: false, group: 'all', ...o });
+test('Same as the levels column: the column\'s kinds and traders, and what the map cannot draw said in its caption', () => {
+  const d = LIQ_MAP_DEFAULTS;
+  // Agreeing: no aside, no partner under Everyone.
+  let s = liqMapShown(d, column(), true, false);
+  assert.deepEqual(s.view, FREE_VIEW); assert.equal(s.partner, null); assert.deepEqual(s.asides, []);
+  assert.equal(liqMapCaption(s), 'Liquidations · Everyone');
+  // Take profits beside the curve are left out, and said; alone they are drawn.
+  s = liqMapShown(d, column({ stops: true, takes: true }), true, false);
+  assert.deepEqual(s.view, { liq: true, stops: true, takes: false, group: 'all' });
+  assert.deepEqual(s.asides, ['column also shows take profits']);
+  s = liqMapShown(d, column({ liq: false, takes: true }), true, false);
+  assert.deepEqual(s.view, { liq: false, stops: false, takes: true, group: 'all' }); assert.deepEqual(s.asides, []);
+  // A split of traders: the traders saved in the column (the last single picture; everyone's at first), with the split named.
+  s = liqMapShown(d, column({ split: 'pnl', group: 'profitable' }), true, false);
+  assert.equal(s.view.group, 'profitable'); assert.equal(s.partner?.group, 'losing');
+  assert.equal(liqMapCaption(s), 'Liquidations · +PnL (column shows +PnL | −PnL)');
+  s = liqMapShown(d, column({ split: 'cohorts' }), true, false);
+  assert.equal(s.view.group, 'all'); assert.match(liqMapCaption(s), /\(column shows Everyone \| \+PnL \| −PnL\)$/);
+  // Liquidations | Stops: both added up, said.
+  s = liqMapShown(d, column({ stops: true, split: 'kinds' }), true, false);
+  assert.deepEqual(s.view, { liq: true, stops: true, takes: false, group: 'all' }); assert.equal(s.asides.length, 1);
+  // The map's own: the column does not count.
+  s = liqMapShown({ ...d, same: false, kind: 'stops', group: 'losing' }, column({ split: 'pnl' }), true, false);
+  assert.deepEqual(s.view, { liq: false, stops: true, takes: false, group: 'losing' }); assert.deepEqual(s.asides, []); assert.equal(s.partner?.group, 'profitable');
+  // Without Plus: everyone's liquidations, what is kept said, no aside.
+  s = liqMapShown(d, column({ stops: true }), false, false);
+  assert.deepEqual(s.view, FREE_VIEW); assert.equal(s.heldNote, 'Stops in the history are part of Plus.'); assert.equal(s.partner, null);
+  assert.equal(liqMapShown({ ...d, same: false, group: 'profitable' }, column(), false, false).heldNote, 'Trader groups in the history are part of Plus.');
+  assert.equal(liqMapShown(d, column(), false, false).heldNote, null);
+});
+
+test('a kind or traders chosen on the map ends the matching; the one drawn, or a paid one without Plus, changes nothing', () => {
+  const drawn = { liq: true, stops: false, takes: false, group: 'profitable' as const };
+  assert.deepEqual(pressMapShow(drawn, { group: 'losing' }, true), { same: false, kind: 'liq', group: 'losing' });
+  assert.deepEqual(pressMapShow(drawn, { kind: 'both' }, true), { same: false, kind: 'both', group: 'profitable' });
+  assert.equal(pressMapShow(drawn, { group: 'profitable' }, true), null);
+  assert.equal(pressMapShow(FREE_VIEW, { group: 'losing' }, false), 'plus');
+  assert.equal(pressMapShow(FREE_VIEW, { kind: 'takes' }, false), 'plus');
+  assert.equal(pressMapShow(FREE_VIEW, { kind: 'liq' }, false), null);
+});
+
+test('Sides keeps one side: the longs\' levels below the price, their take profits above it', () => {
+  assert.equal(keptArray('both', false), null);
+  assert.equal(keptArray('longs', false), 'long'); assert.equal(keptArray('shorts', false), 'short');
+  assert.equal(keptArray('longs', true), 'short'); assert.equal(keptArray('shorts', true), 'long');
+  const inp = input([row(0, { 3: [2e6, 5e6] })], { t1: H, cols: 1 }), g = heatGrid(inp);
+  keepSides(g, 'longs', false);
+  assert.ok(sum(g.long) > 0); assert.equal(sum(g.short), 0);
+  // One side alone is scaled on that side: the shorts' larger bucket no longer sets the top.
+  const both = heatStrengths(heatGrid(inp), 'balanced', inp), longs = heatStrengths(g, 'balanced', inp);
+  assert.ok(longs.max < both.max, `${longs.max} < ${both.max}`);
+});
+
+test('+PnL and −PnL share one scale: a wall in one group alone sets the same amounts for both', () => {
+  // Twenty half-hourly snapshots, the same small levels in both groups, and a wall in the +PnL traders' alone.
+  const rows = (wall: boolean): LiqRow[] => Array.from({ length: 20 }, (_, k) => row(k * 1_800_000, { 2: [3e5, 2e5], 5: [1e5, 4e5], 9: [wall && k % 4 === 0 ? 5e7 : 2e5, 1e5] }));
+  const inp = (r: LiqRow[]): HeatInput => input(r, { t1: 10 * H, cols: 60, cells: 300 });
+  const pi = inp(rows(true)), li = inp(rows(false)), pg = heatGrid(pi), lg = heatGrid(li);
+  const scaleOf = (x: { med: number; top: number; max: number; floor: number }) => ({ med: x.med, top: x.top, max: x.max, floor: x.floor });
+  const plus = heatStrengths(pg, 'balanced', pi, null, lg), minus = heatStrengths(lg, 'balanced', li, null, pg);
+  assert.deepEqual(scaleOf(plus), scaleOf(minus));
+  // Alone each would be on its own scale: the −PnL traders' top far below the wall.
+  assert.ok(heatStrengths(lg, 'balanced', li).max < plus.max);
+  // The drawn group's cells alone are lit: the −PnL map has no wall.
+  const wallCell = pg.long.indexOf(Math.max(...pg.long));
+  assert.ok(plus.alpha[wallCell]! > 0.5 && !(minus.alpha[wallCell]! > 0.5));
+  // Steps on the pooled median too; Local keeps each group's own.
+  assert.equal(heatStrengths(pg, 'steps', pi, null, lg).med, heatStrengths(lg, 'steps', li, null, pg).med);
+  const lp = heatStrengths(pg, 'local', pi, null, lg), lo = heatStrengths(pg, 'local', pi);
+  assert.deepEqual(scaleOf(lp), scaleOf(lo));
 });
