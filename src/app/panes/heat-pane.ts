@@ -596,6 +596,13 @@ export class HeatPane {
   positionsOver: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
   /** The dot under the pointer: its box, ahead of the heatmap's, and what it draws on the pointer's layer (positions/hover.ts). */
   positionsHover: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { lines: InfoLine[]; edge: string; x: number; y: number; r: number; line: readonly (readonly [number, number])[]; over: boolean; moving: boolean; paint(ctx: CanvasRenderingContext2D): void } | null) | null = null;
+  /**
+   * A click on a position's circle whose box the pointer shows (`#dotShown`): the trader card (positions/trader/card.ts). `at`: the plot's top left in
+   * window px, where the card is placed by. False: nothing took it (the click goes on to the cards' rule).
+   */
+  positionsClick: ((x: number, y: number, pw: number, ph: number, touch: boolean, at: { left: number; top: number }) => boolean) | null = null;
+  /** Where the last drawing showed a position's box: the pointer there, and the box (a finger taps it to open the card). */
+  #dotShown: { x: number; y: number; touch: boolean; rect: { x: number; y: number; w: number; h: number } | null } | null = null;
   /** The dot under the pointer, its radius and whether it is one lit, or null: a trade's bubble gives way to a dot no larger than it, and to one lit. */
   positionsDot: ((x: number, y: number, pw: number, ph: number, touch: boolean) => { r: number; lit: boolean; gone: boolean } | null) | null = null;
   /** Whether the dots are drawn now (`Positions.drawn`, set with them): the candles are then hollow, as under the trade dust (Karl, 2026-12-10). */
@@ -6359,7 +6366,7 @@ export class HeatPane {
   }
 
   #paintCrosshair(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
-    this.#touchBox = null; this.#heatBoxAt = null;
+    this.#touchBox = null; this.#heatBoxAt = null; this.#dotShown = null;
     const hv = state.hover; if (!hv) { this.#orders.rest(); this.#rest = null; return; }
     const p = this.#palette, v = this.view;
     const x = v.xOf(hv.t, pw), inX = x >= 0 && x <= pw, ownY = hv.source === 'heat' && hv.price !== null;
@@ -6421,7 +6428,8 @@ export class HeatPane {
       dotted.paint(ctx);
       // Over or under the dot (over first for a finger), clear of its line and of the map's buttons.
       const bounds = { x0: 0, y0: this.#toolsClear(), x1: pw, y1: ph };
-      paintInfoBox(ctx, dotted.lines, x, dotted.y, bounds, p, { edge: dotted.edge, at: besideRing({ x: dotted.x, y: dotted.y, r: dotted.r, over: touch || dotted.over }, measureInfoBox(ctx, dotted.lines), bounds, dotted.line, this.#legendBox) });
+      const rect = paintInfoBox(ctx, dotted.lines, x, dotted.y, bounds, p, { edge: dotted.edge, at: besideRing({ x: dotted.x, y: dotted.y, r: dotted.r, over: touch || dotted.over }, measureInfoBox(ctx, dotted.lines), bounds, dotted.line, this.#legendBox) });
+      this.#dotShown = { x, y, touch, rect };
       if (dotted.moving) requestAnimationFrame(() => this.invalidateHover());
     } else if (ownY && here && state.tpo.on && (tpoHit = this.#tpo.hit(x, y, v, ph))) { // a block of the TPO: its half hour, its row and what they say
       this.#tpo.paintHit(ctx, tpoHit, v, pw, ph, p);
@@ -6999,7 +7007,8 @@ export class HeatPane {
           if (p.x >= card.x && p.x <= card.x + card.w && p.y >= card.y && p.y <= card.y + card.h) return;
         }
         if (p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH && this.draw?.click(p, false, true)) { this.#drawClickAt = performance.now(); this.#unpin(); return; }
-        // A tap on the box that says the menu opens it (before the pin's own rule: a box kept inside the map can stand over the pin).
+        // A tap on a position's box opens its trader's card; on the box that says the menu, the menu (before the pin's own rule: a box kept inside the map can stand over the pin).
+        if (this.#clickDot(p, true)) { swallowClick(); return; }
         if (this.#openTouchBox(p)) return;
         // Elsewhere a tap lets a pinned card go, and does nothing more (one tap, one thing).
         if (pinned) { this.#unpinCard(); return; }
@@ -7096,6 +7105,17 @@ export class HeatPane {
     swallowClick();
     this.invalidate();
     return true;
+  }
+  /** A click on the position whose box shows (a mouse: on its circle, where the pointer is; a finger: on its box): its trader's card. */
+  #clickDot(p: Pt, touch: boolean, modified = false): boolean {
+    const d = this.#dotShown;
+    // Only a plain press, and a mouse's inside the plot (a modified click keeps the map's own meaning; the axes are not the circles'). A finger
+    // taps the box, which may stand over an axis.
+    if (!d || d.touch !== touch || !this.positionsClick || modified || (!touch && (p.x < 0 || p.y < 0 || p.x > this.plotW || p.y > this.plotH))) return false;
+    const r = d.rect, on = touch ? !!r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h : Math.hypot(d.x - p.x, d.y - p.y) <= 6;
+    if (!on) return false;
+    const box = this.overlay.getBoundingClientRect();
+    return this.positionsClick(d.x, d.y, this.plotW, this.plotH, touch, { left: box.left + this.#left, top: box.top });
   }
   #pinActive(): boolean { const hv = this.store.state.hover; return this.#pin !== null && (this.#profileHover !== null || this.#tradedHover !== null || (hv?.touch === true && hv.source === 'heat')); }
   /** Drop the pinned crosshair (and the profile comparison), if any. */
@@ -7363,7 +7383,7 @@ export class HeatPane {
       } else if (press && !press.moved && e.button === 0) {
         // Then the drawing tools, which place a point, or select (or let go of) a drawing; a click none of them took is the cards' (`#unclaimedClick`).
         const at = local(e);
-        if (this.draw?.click(at, e.altKey, false)) this.#drawClickAt = performance.now(); else this.#unclaimedClick(at, e);
+        if (this.draw?.click(at, e.altKey, false)) this.#drawClickAt = performance.now(); else if (!this.#clickDot(at, false, e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) this.#unclaimedClick(at, e);
       }
       // A right click that did not travel (`travelled`, for good once it went `DRAG_MIN_PX`): the map's menu about the cell under the press, the
       // view put back from any pixel the press zoomed (heatmap/cell-menu.ts). On the release, so a right drag (a zoom) never opens it on any system.

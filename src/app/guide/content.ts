@@ -748,6 +748,18 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    // The trader card (positions/trader/card.ts): a click on a followed position's circle, under the tiers only, as the positions' chapter.
+    id: 'trader-card', title: 'The trader behind a position', tiers: true,
+    blocks: [
+      { t: 'p', text: '**The trader card** says who holds a position and what else they hold. Click a circle of **PnL positions** on the chart and a window opens beside it: the trader\'s address (press **Copy** for the whole of it), the position clicked, and what Hyperliquid says of the account. Click the same circle again, press **×** or [[Esc]] to close it. The circles of this trader are ringed on the chart while it is open, the selected one more strongly.' },
+      { t: 'p', text: '**The account.** Its all-time profit on Hyperliquid\'s perpetuals, over every coin and not BTC alone, its equity now, and its profit curve over all time, the month or the week. Small marks under the curve show where its BTC positions on the chart were first seen. The line under it says which way the account leans now: its longs less its shorts, over every coin.' },
+      { t: 'p', text: '**BTC record** lists the trader\'s positions that our record followed, newest first, the one clicked selected. A closed position\'s profit carries **≈**: it closed between two checks, so its exact price is not known. **Why ≈?** draws the price between those two checks and says the range its profit lies in. **Show on map** moves the chart to the position. Positions held for less than about an hour can be missing.' },
+      { t: 'p', text: '**Open now** lists what Hyperliquid says the account holds right now on every coin: size, leverage, unrealised profit, entry and liquidation price. **Refresh** asks again.' },
+      { t: 'p', text: '**Only this trader** dims every other position on the chart, so the trader\'s own stand out.' },
+      { t: 'note', text: 'The card adds up no profit and gives no win rate: each closed position\'s profit is an estimate, and the record holds only the positions our checks saw. Positions first seen before the card began, and some others, have no address recorded.' },
+    ],
+  },
+  {
     // Market orders, the Positions pane's second view (live-lanes.ts), under the tiers only, as the positions' chapter.
     id: 'market-orders', title: 'Market orders by trader group', tiers: true,
     blocks: [

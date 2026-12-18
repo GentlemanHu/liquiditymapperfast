@@ -101,6 +101,36 @@ export function parseLives(body: unknown): LifeDay | null {
   return { day: h.body.day as string, dayStart, asOf: h.asOf, rows: rowsOf(h.body.rows, h, dayStart) };
 }
 
+/**
+ * The rows of a trader card's answer (`positions-trader/…`, trader/answer.ts): `{v, row, group, days: {D: rows}}`, each day's rows read as a day's
+ * file's are; null for anything that is not one. The answer names no moment of its own: its rows are as the days' files hold them.
+ */
+const MAX_DAYS = 550;
+export function parseDays(body: unknown): Map<string, LifeRows> | null {
+  if (!isObject(body) || body.v !== FORMAT || !Array.isArray(body.row) || !isObject(body.days)) return null;
+  const names = body.row as unknown[], at = FIELDS.map(f => names.indexOf(f));
+  if (at.some(i => i < 0)) return null;
+  const h = { at, sized: names.indexOf('accountSize'), codes: codesOf(body.group) }, days = new Map<string, LifeRows>();
+  let total = 0;
+  const entries = Object.entries(body.days);
+  // No more days than a year and a half: an answer that names more is not one (each would be a map entry, rows or none).
+  if (entries.length > MAX_DAYS) return null;
+  for (const [day, rows] of entries) {
+    const dayStart = dayStartOf(day);
+    if (dayStart === null || !Array.isArray(rows) || (total += rows.length) > MAX_LIVES) return null;
+    days.set(day, rowsOf(rows, h, dayStart));
+  }
+  return days;
+}
+
+/** Where the position `id` is in `rows` (-1: not there), by an index made once a file (a file is never changed in place): the trader card looks up thousands. */
+const rowIndex = new WeakMap<LifeRows, Map<number, number>>();
+export function rowOf(rows: LifeRows, id: number): number {
+  let ix = rowIndex.get(rows);
+  if (!ix) { ix = new Map(); for (let i = 0; i < rows.n; i++) if (!ix.has(rows.id[i]!)) ix.set(rows.id[i]!, i); rowIndex.set(rows, ix); }
+  return ix.get(id) ?? -1;
+}
+
 /** The changes since the days' files were written, or null for anything that is not them. */
 export function parseSince(body: unknown): LifeSince | null {
   const h = head(body);
