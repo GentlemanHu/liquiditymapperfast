@@ -100,8 +100,11 @@ test('the map prints the words as the legend\'s last row, never beside the line,
   assert.doesNotMatch(body('#paintHistoryStart'), /fillText|measureText/, 'the dashed line alone');
   const legend = body('#paintLegend'), row = body('#depthRow');
   // Worked out only while the row shows (the corner buttons are read then alone), once the view is framed, and kept by what changes it.
-  assert.match(legend, /const depth = depthStartShown\(since, this\.view\.t0, this\.view\.t1\) \? this\.#depthRow\(wide, since, room, dy\) : null;/);
-  assert.match(row, /key = `\$\{since\}\|\$\{dayNumber\(since\) === dayNumber\(now\)\}\|\$\{depthRoom\}\|\$\{language\(\)\}\|\$\{timeZone\(\)\}`/);
+  assert.match(legend, /const depth = depthStartShown\(since, this\.view\.t0, this\.view\.t1\) \? this\.#depthRow\(wide, since, room, dy, levels\) : null;/);
+  // Under the Liquidations layer the row and the line name where the levels' history begins, not the book's depth.
+  assert.match(legend, /since = this\.#mapRecordedFrom\(state\), levels = state\.layer === 'liquidation'/);
+  assert.match(body('#mapRecordedFrom'), /state\.layer !== 'liquidation'\) return this\.hub\.depthSince\(\)/);
+  assert.match(row, /key = `\$\{since\}\|\$\{dayNumber\(since\) === dayNumber\(now\)\}\|\$\{depthRoom\}\|\$\{language\(\)\}\|\$\{timeZone\(\)\}\|\$\{levels\}`/);
   // The plate is one rectangle from the title down: beside the corner buttons the row keeps to the legend's room, short of the buttons (a
   // phone's Draw key included), so a row wider than the others never carries the plate behind them; under the buttons, the legend's room.
   assert.match(row, /depthRoom = Math\.round\(Math\.max\(40, \(cornerBox && !dy \? Math\.min\(room, cornerBox\.x0 - 20\) : room\) - 12\)\)/);

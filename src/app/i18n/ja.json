@@ -415,6 +415,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} は未分類の取引所なので、「現物」フィルターで隠れています。クリックで表示：フィルターは「両方」に戻ります。",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} は未分類の取引所なので、「無期限」フィルターで隠れています。クリックで表示：フィルターは「両方」に戻ります。",
  "Liquidation levels": "清算レベル",
+ "Liquidation levels recorded from {time}": "清算レベルは {time} から記録",
  "Each moment draws every snapshot against its own largest level, so it has no range to hold.": "各時点は各スナップショットをそれ自身の最大レベルと比べて描くため、固定する範囲がありません。",
  "Compare across": "比較の範囲",
  "Side scale": "サイドのスケール",

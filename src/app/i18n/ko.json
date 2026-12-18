@@ -415,6 +415,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue}은(는) 분류되지 않은 거래소이므로 '현물' 필터가 숨깁니다. 클릭하여 표시: 필터가 '둘 다'로 돌아갑니다.",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue}은(는) 분류되지 않은 거래소이므로 '무기한' 필터가 숨깁니다. 클릭하여 표시: 필터가 '둘 다'로 돌아갑니다.",
  "Liquidation levels": "청산 레벨",
+ "Liquidation levels recorded from {time}": "청산 레벨 {time}부터 기록",
  "Each moment draws every snapshot against its own largest level, so it has no range to hold.": "각 시점은 스냅샷마다 그 자체의 가장 큰 레벨과 비교해 그리므로 고정할 범위가 없습니다.",
  "Compare across": "비교 범위",
  "Side scale": "사이드 스케일",

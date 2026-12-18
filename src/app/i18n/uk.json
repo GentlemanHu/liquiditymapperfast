@@ -740,6 +740,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} — біржа без класифікації, тому фільтр «Спот» її приховує. Клацніть, щоб показати її: фільтр повернеться до «Обидва».",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} — біржа без класифікації, тому фільтр «Перп» її приховує. Клацніть, щоб показати її: фільтр повернеться до «Обидва».",
  "Liquidation levels": "Рівні ліквідацій",
+ "Liquidation levels recorded from {time}": "Рівні ліквідацій записано від {time}",
  "Each moment draws every snapshot against its own largest level, so it has no range to hold.": "«Кожен момент» малює кожен знімок відносно його власного найбільшого рівня, тож утримувати нічого.",
  "Compare across": "Порівнювати за",
  "Side scale": "Шкала сторін",

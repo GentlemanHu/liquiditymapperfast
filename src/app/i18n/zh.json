@@ -415,6 +415,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} 是未分类的交易所，所以“现货”筛选会将其隐藏。点击以显示：筛选会回到“两者”。",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} 是未分类的交易所，所以“永续”筛选会将其隐藏。点击以显示：筛选会回到“两者”。",
  "Liquidation levels": "强平价位",
+ "Liquidation levels recorded from {time}": "强平价位自 {time} 起录制",
  "Each moment draws every snapshot against its own largest level, so it has no range to hold.": "每个时刻会将每个快照与其自身最大的价位比较绘制，因此没有可锁定的范围。",
  "Compare across": "比较范围",
  "Side scale": "多空刻度",

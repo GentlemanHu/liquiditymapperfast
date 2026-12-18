@@ -76,7 +76,7 @@ import { blockMsOf, editScope, withEdits } from '../tpo/settings.ts';
 import { currentCoin, scaledUsd, unscaledUsd } from '../coin.ts';
 import { liqLevelsUrl, traderSplit, type LiqGroup } from '../liq-url.ts';
 import { compareLocked, curveOf, groupName, heldBack, kindName, laneGroupsOf, levelsDescription, liveAsk, liveLaneSplit, liveLaneView, liveSplit, liveView, takesBeside, lockedChoice, lockedNote, narrowView, ownTakes, pairApart, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
-import { apartTitles, columnNotes, columnTip, columnTitles, liqWhy, takesLeftOut, takesRatioWords, narrowFor, ordersAbsent, pairDescription, pairName, snapshotGap, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
+import { apartTitles, columnNotes, columnTip, columnTitles, liqWhy, takesLeftOut, takesRatioWords, narrowFor, ordersAbsent, readFailed, pairDescription, pairName, snapshotGap, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
 import { levelsOrderSide } from '../order-side.ts';
 import { edgeLabel, momentPlace, ribbonRuns, ringPrices, type RibbonColumn, type ZoneSide } from '../depth-zone.ts';
 import { mirrorSplits, readingTexts, setBoxLines, stripeBoxLines } from '../liq-box.ts';
@@ -115,7 +115,8 @@ import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
 import { HOLD_CADENCES, contrastLut, heatGrid, heatStrengths, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
 import type { LaneShading } from '../liq-math.ts';
-import { keepSides, liqMapCaption, liqMapReading, liqMapShown, sidesGrid, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
+import { keepSides, liqMapCaption, liqMapReading, liqMapShown, sidesGrid, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
+import { gapText, liqGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
 import { liqHistoryChanged, onLiqHistory, sharedLiqHistory } from '../liq-history-shared.ts';
 import { LIQ_HOLD_MS } from '../liq-history.ts';
 import { cellMenuItems, cellMode, macMenuClick, macPointer, menuFooter, menuHint, menuTitle, travelled } from '../heatmap/cell-menu.ts';
@@ -799,7 +800,7 @@ export class HeatPane {
    * where the column is drawn (`#paintLiqColumn`); the heading's band is as tall as what it holds (`#liqHeadH`), History included.
    */
   /** The Liquidations layer's last drawing (liq-heat.ts): what it was made for, its grid, its picture, kept while nothing it reads changed. */
-  #heat: { key: string; grid: HeatGrid; input: HeatInput; image: HTMLCanvasElement; takesAlone: boolean; sides: LiqSides; pool: { grid: HeatGrid | null; input: HeatInput; group: LiqGroup } | null } | null = null;
+  #heat: (LiqHeatPicture & { key: string; image: HTMLCanvasElement; gaps: LiqGap[]; empty: boolean; closed: boolean }) | null = null;
   /** When the Liquidations layer was last worked out, and the redraw promised for when a moving view rests (`HEAT_EVERY_MS`). */
   #heatAt = -Infinity;
   #heatTimer = 0;
@@ -2333,7 +2334,7 @@ export class HeatPane {
     const market = state.markets.find(m => (m.instrumentId ?? m.id) === state.marketId);
     paintWatermark(ctx, p, pw, ph, [market?.base && market.quote ? `${market.base}/${market.quote}` : '', state.timeframe].filter(Boolean).join(' · '));
     this.mirror = null; this.#columnBoxes = [];
-    this.#paintHistoryStart(ctx, pw, ph, p);
+    this.#paintHistoryStart(ctx, pw, ph, p, state);
     this.#paintTapeStart(ctx, state, pw, ph, p);
     this.#paintProfileAnchor(ctx, pw, ph, this.#tradedPalette(state));
     this.#paintLayers(ctx, state, pw, ph);
@@ -2851,8 +2852,8 @@ export class HeatPane {
     // above it moves when it comes or goes, with a sample of the dashed line that marks the moment on the map where the scripts have their
     // swatches. Left out of `#legendNeed`, so the corner tools never change their look as a drag brings the line in or out.
     const namesH = scriptRows ? scriptRows * lineH + 2 : 0;
-    const depthTop = 6 + textH + positionsH + namesH, since = this.hub.depthSince();
-    const depth = depthStartShown(since, this.view.t0, this.view.t1) ? this.#depthRow(wide, since, room, dy) : null;
+    const depthTop = 6 + textH + positionsH + namesH, since = this.#mapRecordedFrom(state), levels = state.layer === 'liquidation';
+    const depth = depthStartShown(since, this.view.t0, this.view.t1) ? this.#depthRow(wide, since, room, dy, levels) : null;
     const depthLines = depth?.lines ?? [], depthW = depth?.width ?? 0;
     // The scripts' tables, at the legend's foot: of the newest candle, whatever the pointer is on, so they are laid out once an answer. None
     // where the names alone are listed: their buttons open them in a panel there. They end above the plot's foot, with room
@@ -3085,11 +3086,11 @@ export class HeatPane {
    * the row shows, and worked out again only when the start, whether it falls on today, the room, the language or the zone change: the
    * pointer's layer draws the legend on every move.
    */
-  #depthRow(wide: (words: string) => number, since: number, room: number, dy: number): { lines: readonly string[]; width: number } {
+  #depthRow(wide: (words: string) => number, since: number, room: number, dy: number, levels = false): { lines: readonly string[]; width: number } {
     const cornerBox = this.#cornerTools(this.plotW), depthRoom = Math.round(Math.max(40, (cornerBox && !dy ? Math.min(room, cornerBox.x0 - 20) : room) - 12));
-    const now = pageNow(), key = `${since}|${dayNumber(since) === dayNumber(now)}|${depthRoom}|${language()}|${timeZone()}`;
+    const now = pageNow(), key = `${since}|${dayNumber(since) === dayNumber(now)}|${depthRoom}|${language()}|${timeZone()}|${levels}`;
     if (this.#depthHeld?.key !== key) {
-      const lines = depthStartLines(wide, since, now, depthRoom);
+      const lines = depthStartLines(wide, since, now, depthRoom, levels);
       this.#depthHeld = { key, lines, width: lines.length ? 12 + Math.max(...lines.map(wide)) : 0 };
     }
     return this.#depthHeld;
@@ -3439,8 +3440,8 @@ export class HeatPane {
    * are the legend's last row (`#paintLegend`, `depthStartLines`), which keeps its place whatever the line does (Karl, 2026-11-26: printed
    * beside the line they moved with every drag and landed among the legend's lines).
    */
-  #paintHistoryStart(ctx: CanvasRenderingContext2D, pw: number, ph: number, p: Palette): void {
-    const since = this.hub.depthSince(), v = this.view;
+  #paintHistoryStart(ctx: CanvasRenderingContext2D, pw: number, ph: number, p: Palette, state: AppState): void {
+    const since = this.#mapRecordedFrom(state), v = this.view;
     if (!(since > v.t0 && since < v.t1)) return;
     const x = Math.round(v.xOf(since, pw)) + 0.5;
     ctx.save();
@@ -3727,8 +3728,15 @@ export class HeatPane {
     if (currentCoin().coin !== 'BTC' || !liqLevelsUrl()) { this.#heat = null; this.#sayHeat(ctx, pw, ph, t('Liquidation levels are for BTC only for now.')); return; }
     const history = sharedLiqHistory(), v = this.view, now = pageNow(), shown = liqMapShown(state.liqMap, state.liqLevels, plusOn(), compareLocked()), view = shown.view;
     history.ensure(v.t0, v.t1, now, liqHistoryChanged, view);
-    const s = history.series(v.t0, v.t1, view);
-    if (!s.edges) { this.#heat = null; this.#sayHeat(ctx, pw, ph, t('The liquidation levels\' history is loading…')); return; }
+    const s = history.series(v.t0, v.t1, view), shape = history.shape(view), index = history.index;
+    // The states the Depth pane says (lower-panes.ts `#liqSeries`): nothing recorded yet; a file the view needs that could not be read; the
+    // profitable traders' orders not on the server; else loading.
+    if (!shape.wide && index && index.first === null) { this.#heat = null; this.#sayHeat(ctx, pw, ph, t('No liquidation levels recorded yet.')); return; }
+    if (!s.edges) {
+      this.#heat = null;
+      this.#sayHeat(ctx, pw, ph, shape.failed ? readFailed(shape.failed, view) : history.ordersAbsent(view, v.t0, v.t1) ? ordersAbsent(view.group) : t('The liquidation levels\' history is loading…'));
+      return;
+    }
     // A row stands to the next one, at most three times the series' cadence: 90 minutes for the ~29-minute rows, 12 hours for 4-hour rollups.
     const capMs = s.wide ? HOLD_CADENCES * Math.max(3_600_000, s.holdMs - LIQ_HOLD_MS) : LIQ_HOLD_MS;
     // The map's own shading (liq-map.ts). Local measures a bucket against its neighbours, which the 4-hour rollups' 13 wide buckets do not
@@ -3779,6 +3787,14 @@ export class HeatPane {
         perMoment: moment, eachSide: each, momentWith: moment && pooled ? ps!.rows : null };
       const grid = heatGrid(input);
       keepSides(grid, sides, takesAlone);
+      // Where nothing could be recorded, between two snapshots further apart than one stands (depth-gaps.ts, Karl, 2026-12-08), placed at
+      // the snapshots' own times as the map draws them: the liquidations' own rows say whether the provider sent nothing there.
+      const at = (r: { asOf: number; createdAt: number }): { fetchedAt: number; asOf: number; createdAt: number } => ({ fetchedAt: r.asOf, asOf: r.asOf, createdAt: r.createdAt });
+      const ownLiq = view.liq ? (view.stops || view.takes ? history.series(v.t0 - capMs, v.t1, { ...view, stops: false, takes: false }).rows : s.rows).map(at).sort((a, b) => a.fetchedAt - b.fetchedAt) : null;
+      const gaps = liqGaps(s.rows.map(at).sort((a, b) => a.fetchedAt - b.fetchedAt), { t0: v.t0, t1: v.t1, until: now, holdMs: capMs, closedTo: closed ?? -Infinity,
+        held: (from, to) => history.holds(view, from, to), liq: (from, to) => ownLiq ? ownLiq.filter(r => r.fetchedAt < to && r.fetchedAt + capMs > from) : null });
+      // Nothing in force anywhere in view: said in words (below), as the Depth pane says it.
+      const empty = grid.rowAt.every(k => k < 0);
       // The other group's grid doubles a redraw (some 45 ms more over 20 days): made only to fit the scale, not while one is held (Hold, or
       // Auto during a drag); the pointer's reading of both groups makes it when it needs it.
       let pool: { grid: HeatGrid | null; input: HeatInput; group: LiqGroup } | null = null;
@@ -3805,7 +3821,7 @@ export class HeatPane {
         px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = lut[Math.round(Math.min(1, a) * 255)]!;
       }
       c2.putImageData(data, 0, 0);
-      heat = this.#heat = { key, grid, input, image, takesAlone, sides, pool };
+      heat = this.#heat = { key, grid, input, image, takesAlone, sides, pool, gaps, empty, closed: closed !== null && closed > v.t0 };
       this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: !!held && state.liqMap.hold, sides, pooled: pool?.group ?? null, caption: liqMapCaption(shown), moment, each, ...scale });
     }
     ctx.save();
@@ -3828,7 +3844,24 @@ export class HeatPane {
       const xt = v.xOf(from, pw);
       if (xt >= 0 && xt <= pw) { ctx.globalAlpha = 0.7; ctx.fillStyle = p.muted; ctx.fillRect(Math.round(xt), 0, 1, 6); }
     }
+    paintGaps(ctx, heat.gaps, { xOf: time => v.xOf(time, pw), pw, ph, mid: ph / 2, muted: p.muted, bg: p.bg });
     ctx.restore();
+    // Nothing in force anywhere in view, said as the Depth pane says it: what is closed to this visitor, else what was not recorded.
+    if (heat.empty && !heat.gaps.length) {
+      const kind = curveOf(view);
+      this.#sayHeat(ctx, pw, ph, heat.closed ? t('This stretch of the liquidation levels\' history is part of Plus.') : kind === 'takes' ? t('No take-profit levels recorded for this stretch of time.')
+        : kind === 'stops' ? t('No stop levels recorded for this stretch of time.') : kind === 'both' ? t('No snapshot with both liquidations and stops in this stretch of time.')
+        : t('No liquidation levels recorded for this stretch of time.'));
+    }
+  }
+
+  /**
+   * Where what the map draws was first recorded, for the legend's row and the dashed line (`depthStartShown`): the book's depth, or under the
+   * Liquidations layer the levels history's first snapshot (BTC only; 0 while its index is not read).
+   */
+  #mapRecordedFrom(state: AppState): number {
+    if (state.layer !== 'liquidation') return this.hub.depthSince();
+    return currentCoin().coin === 'BTC' && liqLevelsUrl() ? sharedLiqHistory().index?.first ?? 0 : 0;
   }
 
   /** The scale the layer was last fitted to the view (`at`: what was drawn), and the one Hold keeps (`#paintLiqHeat`). */
@@ -3859,7 +3892,13 @@ export class HeatPane {
    * groups is open (`compareLocked`).
    */
   #liqHeatLines(at: number, price: number): { mark: number; lines: InfoLine[] } | null {
-    return this.#heat ? liqMapReading(this.#heat, this.#liqDrawn, at, price, compareLocked()) : null;
+    const heat = this.#heat;
+    if (!heat) return null;
+    const read = liqMapReading(heat, this.#liqDrawn, at, price, compareLocked());
+    if (read) return read;
+    // In a gap: what it is (depth-gaps.ts), under what the map draws.
+    const gap = heat.gaps.find(g => at >= g.from && at < g.to);
+    return gap ? { mark: 0, lines: [...(this.#liqDrawn ? [{ text: this.#liqDrawn.caption, color: 'muted' as const }] : []), { text: gapText(gap) }] } : null;
   }
 
 

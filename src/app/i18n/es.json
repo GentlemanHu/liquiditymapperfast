@@ -427,6 +427,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} es una bolsa sin clasificar, así que el filtro Spot la oculta. Haz clic para mostrarla: el filtro vuelve a Ambos.",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} es una bolsa sin clasificar, así que el filtro Perp la oculta. Haz clic para mostrarla: el filtro vuelve a Ambos.",
  "Liquidation levels": "Niveles de liquidación",
+ "Liquidation levels recorded from {time}": "Niveles de liquidación grabados desde {time}",
  "Each moment draws every snapshot against its own largest level, so it has no range to hold.": "Cada momento dibuja cada instantánea frente a su propio nivel mayor, así que no tiene rango que fijar.",
  "Compare across": "Comparar en",
  "Side scale": "Escala de lados",

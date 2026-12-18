@@ -424,6 +424,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} sınıflandırılmamış bir borsa, bu yüzden Spot filtresi onu gizliyor. Göstermek için tıklayın: filtre İkisi'ne döner.",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} sınıflandırılmamış bir borsa, bu yüzden Perp filtresi onu gizliyor. Göstermek için tıklayın: filtre İkisi'ne döner.",
  "Liquidation levels": "Tasfiye seviyeleri",
+ "Liquidation levels recorded from {time}": "Tasfiye seviyeleri {time} itibarıyla kaydedildi",
  "Each moment draws every snapshot against its own largest level, so it has no range to hold.": "Her an, her anlık görüntüyü kendi en büyük seviyesine göre çizer; bu yüzden sabitlenecek aralığı yoktur.",
  "Compare across": "Karşılaştırma",
  "Side scale": "Taraf ölçeği",
