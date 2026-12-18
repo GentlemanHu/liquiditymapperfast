@@ -646,7 +646,7 @@ export class HeatPane {
     const live = this.view.clone(); this.view.set(seen);
     const hit = where === 'plot' && state.tpo.on ? this.#tpo.hit(px, py, view, ph) : null, tpo = hit ? this.#tpoRows(hit) : null;
     const bell = draw && price > 0 && Number.isFinite(price) ? Number(price.toFixed(priceDecimals(price))) : null;
-    const items = cellMenuItems({ where, mode: cellMode(state.cellDetails, touch), replay: replaying(), card: where === 'plot' && this.#cardAt(t, price), alert: bell !== null ? fmtPrice(bell) : null, tpo: tpo?.items ?? null });
+    const items = cellMenuItems({ where, mode: cellMode(state.cellDetails, touch), replay: replaying(), card: where === 'plot' && this.#cardAt(t, price), liq: state.layer === 'liquidation', alert: bell !== null ? fmtPrice(bell) : null, tpo: tpo?.items ?? null });
     this.view.set(live);
     return items.length ? { where, items, t, price, bell, tpo } : null;
   }
@@ -7082,7 +7082,12 @@ export class HeatPane {
     const lines: InfoLine[] = [{ label: t('Price'), text: read.mark > 0 ? `${fmtPrice(pin.price)} · ${distancePct(pin.price, read.mark)}` : fmtPrice(pin.price) }, { label: t('Time'), text: clock(pin.t, true) }, ...read.lines];
     if (this.#liqDrawn && curveOf(this.#liqDrawn.view) === 'both') lines.push({ text: t('One position can add both a liquidation and a stop.'), color: 'muted' });
     ctx.save(); ctx.strokeStyle = p.text; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-    const rect = paintInfoBox(ctx, lines, x, y, { x0: 0, y0: this.#toolsClear(), x1: pw, y1: ph }, p, { placement: 'center', gap: 12 });
+    // Placed as the book's card is: beside the point, on its left where the right has no room, under the close key's row.
+    const size = measureInfoBox(ctx, lines), top = CLOSE_TAB + 2;
+    let bx = x + 14; if (bx + size.w > pw) bx = x - 14 - size.w;
+    bx = Math.max(2, Math.min(bx, pw - size.w - 2));
+    const by = Math.max(top, Math.min(y - size.h / 2, ph - 2 - size.h));
+    const rect = paintInfoBox(ctx, lines, x, y, { x0: 0, y0: 0, x1: pw, y1: ph }, p, { at: { x: bx, y: by } });
     if (!rect) return;
     const close = { x: rect.x + rect.w - CLOSE_TAB, y: rect.y - CLOSE_TAB + 1, w: CLOSE_TAB, h: CLOSE_TAB };
     paintCloseTab(ctx, close.x, close.y, p);
