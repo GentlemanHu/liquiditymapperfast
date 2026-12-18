@@ -7109,8 +7109,9 @@ export class HeatPane {
   /** A click on the position whose box shows (a mouse: on its circle, where the pointer is; a finger: on its box): its trader's card. */
   #clickDot(p: Pt, touch: boolean, modified = false): boolean {
     const d = this.#dotShown;
-    // Only a plain press inside the plot (a modified click keeps the map's own meaning; the axes are not the circles').
-    if (!d || d.touch !== touch || !this.positionsClick || modified || p.x < 0 || p.y < 0 || p.x > this.plotW || p.y > this.plotH) return false;
+    // Only a plain press, and a mouse's inside the plot (a modified click keeps the map's own meaning; the axes are not the circles'). A finger
+    // taps the box, which may stand over an axis.
+    if (!d || d.touch !== touch || !this.positionsClick || modified || (!touch && (p.x < 0 || p.y < 0 || p.x > this.plotW || p.y > this.plotH))) return false;
     const r = d.rect, on = touch ? !!r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h : Math.hypot(d.x - p.x, d.y - p.y) <= 6;
     if (!on) return false;
     const box = this.overlay.getBoundingClientRect();

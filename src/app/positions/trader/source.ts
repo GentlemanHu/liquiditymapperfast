@@ -16,8 +16,9 @@ const ACCOUNT_MS = 60_000, PORTFOLIO_MS = 3 * 60_000;
 export const MORE_DAYS = 45;
 const POST = (body: unknown) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-/** The older day files a page keeps for cards (about a megabyte each); the newest asked are kept. */
-const FILES_KEPT = 30;
+/** The older day files a page keeps for cards (about a megabyte each), the newest asked kept: more than one card reads, or a card opened again
+ * would read every day again (each read pushing out the next one it needs; Neon, 2026-12-18). */
+const FILES_KEPT = 50;
 /** An older day's file: its rows, or why there are none (`refused` and `busy` stop a card's reading; `failed` is that day's alone). */
 export type DayRead = { rows: LifeRows; asOf: number } | 'refused' | 'busy' | 'failed';
 /** What the service answered: the answer, `refused` (no pass, or one not in force), `busy` (asked again shortly) or `failed`. */

@@ -32,6 +32,12 @@ const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(pr
 /** A profit, neutral and signed: "+$1.2K", "−$350", "$0". */
 const profitText = (v: number): string => { const f = usdText(Math.abs(v)); return f === '0' ? '$0' : `${v < 0 ? '−' : '+'}$${f}`; };
 const sizeText = (coins: number, at: number): string => amount(inCoins() ? coins : coins * at);
+/** Equity, which can be below zero: "−$1.2K"; never "−$0". */
+const equityText = (v: number): string => { const f = usdText(Math.abs(v)); return f === '0' ? '$0' : `${v < 0 ? '−' : ''}$${f}`; };
+/** A price a minute bar can be drawn with. */
+const price = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+/** How often "Why ≈?" asks again as its minutes come in. */
+const WHY_TRIES = 4;
 
 /** A circle's box as a panel is placed beside it. */
 const boxOf = (b: { x: number; y: number; w: number; h: number }) => ({ left: b.x, top: b.y, right: b.x + b.w, bottom: b.y + b.h, width: b.w, height: b.h });
@@ -77,7 +83,7 @@ export class TraderCard {
   /** The row last scrolled into sight: the list is scrolled to the selected row once, not at every refill. */
   #scrolledTo: string | null = null;
   #rowsMemo: RecordRow[] | null = null;
-  #why: { key: string; frame: number; box: HTMLElement; life: Life; retried: boolean } | null = null;
+  #why: { key: string; frame: number; box: HTMLElement; life: Life; tries: number } | null = null;
   #tools: HTMLElement | null = null;
   #body: HTMLElement | null = null;
   constructor(readonly deps: TraderCardDeps, readonly held: (k: LifeKey) => { life: Life; rows: LifeRows; i: number } | null) {}
@@ -103,7 +109,10 @@ export class TraderCard {
   #open(c: Clicked): void {
     if (this.#panel) { this.#render(); if (c.box) this.#panel.placeNear(boxOf(c.box)); return; }
     this.#panel = openPanel(this.deps.anchor(), { title: t('Trader'), width: 440, stays: true, onClose: () => {
-      this.#panel = null; this.#serial++; this.#stopWhy(); this.#stopTimers(); this.#selected = null; this.#failed = null; this.#rowsMemo = null; this.deps.rings(null);
+      this.#panel = null; this.#serial++; this.#stopWhy(); this.#stopTimers(); this.#selected = null; this.#failed = null; this.#rowsMemo = null;
+      // Nothing of a closed card is held: its days' files are tens of megabytes (the source keeps its own).
+      this.#answer = null; this.#clicked = null; this.#files.clear(); this.#reading.clear(); this.#failedDays.clear(); this.#tools = null; this.#body = null;
+      this.deps.rings(null);
     } }, (tools, body) => { this.#tools = tools; this.#body = body; this.#render(); });
     if (c.box) this.#panel.placeNear(boxOf(c.box));
   }
@@ -119,11 +128,7 @@ export class TraderCard {
     if (typeof asked === 'string') { this.#failed = asked; this.#render(); return; }
     this.#failed = null; this.#answer = asked; this.#rowsMemo = null;
     const address = asked.address;
-    if (address) {
-      this.#waitTimer = setTimeout(() => { if (serial !== this.#serial) return; this.#waited = true; this.#render(); }, WAIT_SAY_MS);
-      void this.deps.source.account(address).then(a => { if (serial !== this.#serial) return; this.#account = a; this.#settled(); });
-      void this.deps.source.portfolio(address).then(c => { if (serial !== this.#serial) return; this.#curves = c; this.#settled(); });
-    }
+    if (address) this.#askHyperliquid(address, true);
     // The older days, read by the page itself, newest first: none the page holds already, none the answer brought, at most MORE_DAYS.
     const days = asked.more.filter(d => !asked.days.has(d) && !this.deps.source.lives.holds(d)).slice(-MORE_DAYS).reverse();
     for (const d of days) this.#reading.add(d);
@@ -141,9 +146,23 @@ export class TraderCard {
       this.#soon();
     }
   }
-  /** Both of Hyperliquid's answers in: nothing is waited for any more. */
+  /** Ask Hyperliquid for the account (and the curves, at first or where they were not answered), saying it is waited for after a while. */
+  #askHyperliquid(address: string, curves: boolean): void {
+    const serial = this.#serial;
+    this.#account = 'waiting';
+    if (curves) this.#curves = 'waiting';
+    this.#waited = false;
+    if (this.#waitTimer !== null) clearTimeout(this.#waitTimer);
+    this.#waitTimer = setTimeout(() => { if (serial !== this.#serial) return; this.#waitTimer = null; this.#waited = true; this.#render(); }, WAIT_SAY_MS);
+    void this.deps.source.account(address).then(a => { if (serial !== this.#serial) return; this.#account = a; this.#settled(); });
+    if (curves) void this.deps.source.portfolio(address).then(c => { if (serial !== this.#serial) return; this.#curves = c; this.#settled(); });
+  }
+  /** One of Hyperliquid's answers in: once both are, nothing is waited for any more. */
   #settled(): void {
-    if (this.#account !== 'waiting' && this.#curves !== 'waiting' && this.#waitTimer !== null) { clearTimeout(this.#waitTimer); this.#waitTimer = null; }
+    if (this.#account !== 'waiting' && this.#curves !== 'waiting') {
+      if (this.#waitTimer !== null) clearTimeout(this.#waitTimer);
+      this.#waitTimer = null; this.#waited = false;
+    }
     this.#render();
   }
   /** Filled again at the next frame, once however many days came in meanwhile. */
@@ -163,7 +182,8 @@ export class TraderCard {
   #fill(): void {
     const tools = this.#tools, body = this.#body, c = this.#clicked;
     if (!tools || !body || !c) return;
-    cancelAnimationFrame(this.#curveFrame);
+    // This fill is the one a batched refill waited for; the record is worked out again once per fill (the page may have read a day since).
+    cancelAnimationFrame(this.#curveFrame); cancelAnimationFrame(this.#renderFrame); this.#renderFrame = 0; this.#rowsMemo = null;
     tools.replaceChildren(); body.replaceChildren();
     const a = this.#answer, address = a?.address ?? null;
     // The address: its start and end, the whole in its tip; copied whole.
@@ -191,7 +211,7 @@ export class TraderCard {
     const cell = (label: string, value: string): HTMLElement => el('div', { class: 'trader-figure' }, el('span', { class: 'trader-label', textContent: label }), el('b', { textContent: value }));
     body.append(el('div', { class: 'trader-headline' },
       cell(t('All-time perp PnL, all coins'), curves === 'waiting' ? waiting : pnl === null ? t('not answered') : profitText(pnl)),
-      cell(t('Perp equity'), acc === 'waiting' ? waiting : acc === null ? t('not answered') : `${acc.equity < 0 ? '−' : ''}$${usdText(Math.abs(acc.equity))}`)));
+      cell(t('Perp equity'), acc === 'waiting' ? waiting : acc === null ? t('not answered') : equityText(acc.equity))));
   }
 
   #curve(body: HTMLElement): void {
@@ -251,7 +271,8 @@ export class TraderCard {
     if (on || alone) {
       const facts: [string, string][] = [[t('Average entry'), priceText(life.entry, 1)], [t('Largest size'), sizeText(life.most, life.entry)]];
       // The profit is of the size held at the last check before it closed: said where that is not the largest.
-      if (end && life.coins !== life.most) facts.push([t('Size at close'), sizeText(life.coins, life.entry)]);
+      const atClose = sizeText(life.coins, life.entry);
+      if (end && atClose !== sizeText(life.most, life.entry)) facts.push([t('Size at close'), atClose]);
       if (life.steps.length) facts.push([t('Added'), tn(life.steps.length, 'once', '{n} times')]);
       if (end) facts.push([t('Closed between'), t('{from} and {to}', { from: clock(end.from, true), to: clock(end.to, true) })], [t('Price then'), end.price === null ? '–' : `≈ ${priceText(end.price, 1)}`]);
       if (shut !== null) facts.push([t('Held for'), lastedText(shut - life.t)]);
@@ -263,7 +284,7 @@ export class TraderCard {
       actions.append(go);
       if (end && end.price !== null) { const why = el('button', { type: 'button', textContent: t('Why ≈?') }); why.onclick = () => { this.#startWhy(key, life, row); }; actions.append(why); }
       row.append(actions);
-      // A "Why ≈?" under way stays with its row through a refill (an answer that came in, another tab back).
+      // A "Why ≈?" under way stays with its row through a refill (a day's file or Hyperliquid's answer that came in).
       if (this.#why?.key === key) row.append(this.#why.box);
     }
     // A press on the selected row (its facts, its drawing) changes nothing; on another row it selects that one.
@@ -272,7 +293,7 @@ export class TraderCard {
   }
   /** Why a listed position has no row. */
   #missing(day: string): string {
-    const why = this.#answer ? missingWhy(day, this.#answer, this.#files, this.#reading, this.#failedDays) : 'older';
+    const why = this.#answer ? missingWhy(day, this.#answer, this.#files, this.#reading, this.#failedDays, d => this.deps.source.lives.holds(d)) : 'older';
     return why === 'small' ? t('{day} · not kept (closed under $10K)', { day })
       : why === 'reading' ? t('{day} · reading…', { day })
       : why === 'unread' ? t('{day} · could not be read', { day })
@@ -283,7 +304,7 @@ export class TraderCard {
     const acc = this.#account;
     if (acc === 'waiting') { body.append(el('p', { class: 'panel-note', textContent: t('Waiting for Hyperliquid') })); return; }
     const refresh = el('button', { type: 'button', class: 'trader-more', textContent: t('Refresh') });
-    refresh.onclick = () => { const a = this.#answer?.address; if (!a) return; this.deps.source.refresh(a); this.#account = 'waiting'; this.#render(); const serial = this.#serial; void this.deps.source.account(a).then(x => { if (serial === this.#serial) { this.#account = x; this.#render(); } }); };
+    refresh.onclick = () => { const a = this.#answer?.address; if (!a) return; this.deps.source.refresh(a); this.#askHyperliquid(a, this.#curves === null); this.#render(); };
     if (!acc) { body.append(el('p', { class: 'panel-note' }, t('Hyperliquid did not answer.'), ' ', refresh)); return; }
     const ago = Date.now() - acc.at;
     body.append(el('p', { class: 'panel-note' }, ago < 5_000 ? t('Just checked') : t('Checked {ago} ago', { ago: lastedText(ago) }), ' ', refresh));
@@ -312,7 +333,7 @@ export class TraderCard {
     this.#stopWhy();
     const box = el('div', { class: 'trader-why' });
     row.append(box);
-    this.#why = { key, frame: 0, box, life, retried: false };
+    this.#why = { key, frame: 0, box, life, tries: 0 };
     this.#drawWhy();
     // The panel is as tall as its contents now make it, and the drawing in sight (the panel is the one thing that scrolls).
     this.#panel?.reposition(); box.scrollIntoView({ block: 'nearest' });
@@ -322,16 +343,16 @@ export class TraderCard {
     if (!why) return;
     const { box, life } = why, end = life.end!, canvas = el('canvas', { class: 'trader-why-plot' }), words = el('p', { class: 'panel-note' });
     box.replaceChildren(canvas, words);
-    // Asked again once the minutes are in (once: a read that comes back with nothing is said, not asked for again and again).
-    const bars = this.deps.minutes(end.from, end.to, () => { if (this.#why === why && !why.retried) { why.retried = true; this.#drawWhy(); } });
+    // Asked again as the minutes come in, a few times at most (a stretch over two reads comes in two parts; a read that never ends is said).
+    const bars = this.deps.minutes(end.from, end.to, () => { if (this.#why === why && why.tries < WHY_TRIES) { why.tries++; this.#drawWhy(); } });
     const span = { from: clock(end.from, true), to: clock(end.to, true) };
-    if (bars === null) { words.textContent = why.retried ? t('The prices of those minutes could not be read: the close lies between {from} and {to}.', span) : t('Reading the prices of those minutes…'); return; }
+    if (bars === null) { words.textContent = why.tries >= WHY_TRIES ? t('The prices of those minutes could not be read: the close lies between {from} and {to}.', span) : t('Reading the prices of those minutes…'); return; }
     if (bars === false) { words.textContent = t('The prices of those minutes could not be read: the close lies between {from} and {to}.', span); return; }
     const from = Math.floor(end.from / 60_000) * 60_000, path: (readonly number[])[] = [];
     for (const b of bars) {
       const [t0, o, h, l, c] = b;
-      if (t0 === undefined || t0 < from || t0 >= end.to || !(h! > 0) || !(l! > 0) || l! > h!) continue;
-      path.push([t0, o ?? c ?? h!, h!, l!, c ?? o ?? h!]);
+      if (t0 === undefined || t0 < from || t0 >= end.to || !price(h) || !price(l) || l > h) continue;
+      path.push([t0, price(o) ? o : price(c) ? c : h, h, l, price(c) ? c : price(o) ? o : h]);
     }
     let lo = Infinity, hi = -Infinity;
     for (const b of path) { lo = Math.min(lo, b[3]!); hi = Math.max(hi, b[2]!); }
@@ -341,9 +362,10 @@ export class TraderCard {
     const start = performance.now(), draw = (now: number): void => {
       if (this.#why !== why) return;
       const k = still() ? 1 : Math.min(1, (now - start) / ANIMATION_MS);
-      // A refill moves the box into the new row: a frame while it is out of the page waits for the next.
-      if (canvas.isConnected) paintWhy(canvas, life, path, k, this.deps.palette());
-      if (k < 1 || !canvas.isConnected) why.frame = requestAnimationFrame(draw); else say();
+      // A refill moves the box into the new row at once; a box no row took (its row went out of the list) is let go.
+      if (!canvas.isConnected) { this.#stopWhy(); return; }
+      paintWhy(canvas, life, path, k, this.deps.palette());
+      if (k < 1) why.frame = requestAnimationFrame(draw); else say();
     };
     why.frame = requestAnimationFrame(draw);
   }

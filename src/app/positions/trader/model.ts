@@ -58,8 +58,9 @@ export interface RecordRow { key: LifeKey; life: Life | null; rows: LifeRows | n
  * hold that file.
  */
 export type Missing = 'small' | 'reading' | 'unread' | 'older';
-export function missingWhy(day: string, answer: TraderAnswer, files: ReadonlyMap<string, unknown>, reading: ReadonlySet<string>, failed: ReadonlySet<string>): Missing {
-  if (answer.days.has(day) || files.has(day)) return 'small';
+export function missingWhy(day: string, answer: TraderAnswer, files: ReadonlyMap<string, unknown>, reading: ReadonlySet<string>, failed: ReadonlySet<string>, held: (day: string) => boolean): Missing {
+  // The day's file is read (the answer's, one the card read, or one the page holds for the map) and does not hold it.
+  if (answer.days.has(day) || files.has(day) || held(day)) return 'small';
   if (answer.unread.includes(day) || failed.has(day)) return 'unread';
   return reading.has(day) ? 'reading' : 'older';
 }
@@ -114,8 +115,8 @@ export function parseAccount(body: unknown, at: number): Account | null {
     if (!Number.isFinite(szi) || szi === 0 || !Number.isFinite(usd) || !Number.isFinite(entry) || !Number.isFinite(pnl)) continue;
     // Dust (worth under a dollar) is left out: it read as "$0" rows, counted as coins held, with liquidation prices that mean nothing.
     if (Math.abs(usd) < 1) continue;
-    // A liquidation price is shown only where it is a price near the market (Hyperliquid gives a cross position's far off it).
-    const near = Number.isFinite(liq) && liq > 0 && liq < entry * 20 && liq > entry / 20;
+    // A liquidation price is shown only where it is near the market, the position's value over its size (Hyperliquid gives a cross position's far off it).
+    const mark = Math.abs(usd / szi), near = Number.isFinite(liq) && liq > 0 && liq < mark * 20 && liq > mark / 20;
     positions.push({ coin: p.coin, side: szi > 0 ? 1 : -1, size: Math.abs(szi), usd: Math.abs(usd), entry, pnl, leverage: num(lev.value), cross: lev.type !== 'isolated', liq: near ? liq : null });
   }
   positions.sort((a, b) => b.usd - a.usd);
@@ -135,7 +136,8 @@ export type CurveSpan = 'all' | 'month' | 'week';
 const SPANS: Record<CurveSpan, string> = { all: 'perpAllTime', month: 'perpMonth', week: 'perpWeek' };
 /** `portfolio`'s perpetuals' profit curves, all-time, month and week; null for anything that is not one. A span with no points is left out. */
 export function parsePortfolio(body: unknown): Partial<Record<CurveSpan, Curve>> | null {
-  if (!Array.isArray(body)) return null;
+  // Hyperliquid names eight spans: an answer with many more is not one (Neon, 2026-12-18).
+  if (!Array.isArray(body) || body.length > 64) return null;
   const out: Partial<Record<CurveSpan, Curve>> = {};
   const named = new Map<string, unknown>();
   for (const e of body) if (Array.isArray(e) && typeof e[0] === 'string') named.set(e[0], e[1]);

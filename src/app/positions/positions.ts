@@ -232,8 +232,9 @@ export class Positions {
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip(); ctx.strokeStyle = p.text;
     for (const d of sets) {
       if (!d.lifeId || !d.n || d.t[0]! > view.t1 || d.t[d.n - 1]! < view.t0 || (!d.live && !ix.byDay.has(d.day))) continue;
+      const dayIds = d.live ? null : ix.byDay.get(d.day)!;
       for (let i = lowerBound(d.t, d.n, view.t0); i < d.n && d.t[i]! <= view.t1; i++) {
-        if (!mine(d, i) || !dotShown(d, i, this.group)) continue;
+        if (!(dayIds ? dayIds.has(d.lifeId[i]!) : mine(d, i)) || !dotShown(d, i, this.group)) continue;
         const on = d.lifeId[i] === ix.selId && dayOf(d, i) === ix.selDay, x = (d.t[i]! - view.t0) / span * pw, y = (view.p1 - placeOf(d, i)) / spanP * ph, rad = dotRadius(d.usd[i]!);
         if (y < -20 || y > ph + 20) continue;
         ctx.globalAlpha = on ? 1 : 0.75; ctx.lineWidth = on ? 2 : 1.25;
