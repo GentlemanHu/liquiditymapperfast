@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LIQ_CONTRAST, REF_PCT, contrastBend, contrastLut, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, type HeatInput } from '../src/app/liq-heat.ts';
-import { LIQ_MAP_DEFAULTS, keepSides, keptArray, liqMapCaption, liqMapShown, pressMapShow, readLiqMap } from '../src/app/liq-map.ts';
+import { LIQ_MAP_DEFAULTS, keepSides, keptArray, liqMapCaption, liqMapReading, liqMapShown, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqScaleDrawn } from '../src/app/liq-map.ts';
 import { FREE_VIEW, type LiqChoice } from '../src/app/liq-view.ts';
 import { LANE_FLOOR } from '../src/app/liq-math.ts';
 import { cumulate } from '../src/app/liq-rows.ts';
@@ -202,7 +202,7 @@ test('Contrast bends the layer: the middle draws as it is, right brings small le
 test('the map\'s own settings: shading, Contrast and what it shows, every saved value checked', () => {
   const d = LIQ_MAP_DEFAULTS;
   assert.deepEqual(readLiqMap(undefined), d);
-  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: 100 });
+  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: 100, across: 'view', sideScale: 'shared' });
   // A setting saved before the map showed anything of its own reads as the column's, both sides.
   assert.deepEqual(readLiqMap({ shading: 'local', contrast: -60.4, hold: true }), { ...d, shading: 'local', contrast: -60, hold: true });
   assert.deepEqual(readLiqMap({ shading: 'nope', contrast: 400, hold: 'yes' }), { ...d, contrast: 100 });
@@ -210,6 +210,8 @@ test('the map\'s own settings: shading, Contrast and what it shows, every saved 
   assert.deepEqual(readLiqMap({ same: false, kind: 'takes', group: 'losing', sides: 'shorts' }), { ...d, same: false, kind: 'takes', group: 'losing', sides: 'shorts' });
   assert.deepEqual(readLiqMap({ same: 0, kind: 'all', group: 'whales', sides: 'up' }), d);
   // Opacity: 25 to 100 %, whole numbers.
+  assert.equal(readLiqMap({ across: 'moment', sideScale: 'each' }).across, 'moment'); assert.equal(readLiqMap({ across: 'moment', sideScale: 'each' }).sideScale, 'each');
+  assert.equal(readLiqMap({ across: 'day', sideScale: 1 }).across, 'view'); assert.equal(readLiqMap({ across: 'day', sideScale: 1 }).sideScale, 'shared');
   assert.equal(readLiqMap({ opacity: 10 }).opacity, 25); assert.equal(readLiqMap({ opacity: 62.6 }).opacity, 63); assert.equal(readLiqMap({ opacity: '50' }).opacity, 100);
 });
 
@@ -284,4 +286,63 @@ test('+PnL and −PnL share one scale: a wall in one group alone sets the same a
   assert.equal(heatStrengths(pg, 'steps', pi, null, lg).med, heatStrengths(lg, 'steps', li, null, pg).med);
   const lp = heatStrengths(pg, 'local', pi, null, lg), lo = heatStrengths(pg, 'local', pi);
   assert.deepEqual(scaleOf(lp), scaleOf(lo));
+});
+
+test('the pointer reads both PnL groups at one snapshot on their shared scale, only where comparing groups is open', () => {
+  // +PnL drawn: $2M of longs in bucket 10 (0.3125 % to 0.34375 % under the mark); −PnL holds $1M there. 99,670 reads bucket 10.
+  const plus = input([row(0, { 10: [2e6, 0] })], { t1: H, cols: 4 }), minus = input([row(0, { 10: [1e6, 0] })], { t1: H, cols: 4 });
+  const drawn = { view: { liq: true, stops: false, takes: false, group: 'profitable' }, caption: 'Liquidations · +PnL' } as unknown as LiqScaleDrawn;
+  const picture = (other: HeatInput): LiqHeatPicture => ({ grid: sidesGrid(plus, 'both', false), input: plus, takesAlone: false, sides: 'both', pool: { grid: null, input: other, group: 'losing' } });
+  const open = picture(minus), read = liqMapReading(open, drawn, H / 2, 99_670, false)!;
+  assert.ok(open.pool!.grid, 'the other group\'s grid is made when first read');
+  const labels = read.lines.map(l => l.label ?? l.text);
+  assert.equal(labels[0], 'Liquidations · +PnL');
+  assert.ok(labels.includes('Longs · +PnL') && labels.includes('Longs · −PnL'), labels.join(' / '));
+  assert.ok(read.lines.some(l => /^\+PnL: .+ as much as −PnL$/.test(l.text)), 'the group with more leads the comparison');
+  // Locked: the drawn group alone, named plainly.
+  const shut = liqMapReading(picture(minus), drawn, H / 2, 99_670, true)!.lines.map(l => l.label ?? l.text);
+  assert.ok(shut.includes('Longs') && !shut.some(l => /PnL$/.test(l) && l.startsWith('Longs ·')), shut.join(' / '));
+  // The other group's snapshot there is another one (it missed this one): no comparison under one snapshot time.
+  const later = input([row(H / 4, { 10: [1e6, 0] })], { t1: H, cols: 4 });
+  const apart = liqMapReading(picture(later), drawn, H / 2, 99_670, false)!.lines.map(l => l.label ?? l.text);
+  assert.ok(apart.includes('Longs') && !apart.includes('Longs · −PnL'), apart.join(' / '));
+  // One side shown: the hidden side reads nothing.
+  const longsOnly: LiqHeatPicture = { ...picture(minus), sides: 'shorts', grid: sidesGrid(plus, 'shorts', false) };
+  assert.equal(liqMapReading(longsOnly, drawn, H / 2, 99_670, false), null);
+});
+
+test('Each moment draws every snapshot against its own largest level, the other PnL group\'s snapshot of that time counted in', () => {
+  // A busy hour ($10M wall) then a quiet one ($1M at the same bucket): over the whole view the quiet hour is a tenth; each moment, the same.
+  const rows = [row(0, { 40: [10e6, 0] }), row(H, { 40: [1e6, 0] })], o = { t1: 2 * H, cols: 2 };
+  const colMax = (g: ReturnType<typeof heatGrid>, c: number): number => Math.max(...g.long.slice(c * g.cells, (c + 1) * g.cells));
+  const whole = heatGrid(input(rows, o)), each = heatGrid(input(rows, { ...o, perMoment: true }));
+  assert.ok(Math.abs(colMax(whole, 1) / colMax(whole, 0) - 0.1) < 1e-6);
+  assert.ok(Math.abs(colMax(each, 1) / colMax(each, 0) - 1) < 1e-6 && colMax(each, 0) <= 1 && colMax(each, 0) > 0.5, `${colMax(each, 0)}`);
+  // A level under the Lanes' floor in dollars is left out of the moment (it would not be drawn): alone, the snapshot draws nothing.
+  const thin = heatGrid(input([row(0, { 40: [LANE_FLOOR * 0.2, 0] })], { t1: H, cols: 1, perMoment: true }));
+  assert.equal(sum(thin.long), 0);
+  // The other group holds $4M at that time where this one holds $2M: this one's largest draws at half of the shared moment's.
+  const mine = [row(0, { 40: [2e6, 0] })], theirs = [row(0, { 40: [4e6, 0] })];
+  const alone = heatGrid(input(mine, { t1: H, cols: 1, perMoment: true })), shared = heatGrid(input(mine, { t1: H, cols: 1, perMoment: true, momentWith: theirs }));
+  assert.ok(Math.abs(Math.max(...shared.long) / Math.max(...alone.long) - 0.5) < 1e-6);
+  // Under Each moment nothing is held and no floor applies (the shades are shares, not amounts).
+  const st = heatStrengths(each, 'balanced', input(rows, { ...o, perMoment: true }), { med: 5e5, top: 5e6, max: 1e7, floor: LANE_FLOOR });
+  assert.equal(st.floor, 0); assert.ok(st.med < 1);
+});
+
+test('Each side scales the longs and the shorts on their own, a cell lit by the side stronger on its own scale', () => {
+  // The longs hold $10M walls, the shorts $200k: on one scale the shorts barely show; each on its own, their largest is as strong.
+  const at: Record<number, [number, number]> = {};
+  for (let i = 0; i < 160; i += 4) at[i] = [i % 16 === 0 ? 10e6 : 1e6, i % 16 === 0 ? 2e5 : 2e4];
+  const rows = [row(0, at)], o = { t1: H, cols: 1, p0: 95_000, p1: 105_000, cells: 1000 };
+  const g = heatGrid(input(rows, o));
+  const strongest = (st: ReturnType<typeof heatStrengths>, s: 1 | 2): number => Math.max(0, ...[...st.alpha].filter((_, i) => st.side[i] === s));
+  const shared = heatStrengths(g, 'balanced', input(rows, o)), each = heatStrengths(g, 'balanced', input(rows, { ...o, eachSide: true }));
+  assert.equal(shared.short ?? null, null);
+  assert.ok(each.short && each.short.med > 0 && each.short.med < each.med, 'the shorts\' own scale is below the longs\'');
+  assert.ok(strongest(shared, 2) < strongest(shared, 1) / 2, `shared: shorts ${strongest(shared, 2)}, longs ${strongest(shared, 1)}`);
+  assert.ok(Math.abs(strongest(each, 2) - strongest(each, 1)) < 0.05, `each: shorts ${strongest(each, 2)}, longs ${strongest(each, 1)}`);
+  // A scale held on one scale is not used on two (Hold is let go when Side scale changes).
+  const held = heatStrengths(g, 'balanced', input(rows, { ...o, eachSide: true }), shared);
+  assert.ok(held.short && Math.abs(held.short.med - each.short.med) < 1e-9);
 });

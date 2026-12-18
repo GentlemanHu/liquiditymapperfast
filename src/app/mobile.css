@@ -1048,3 +1048,10 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
 /* Plus take-profit balance bar (stacked under the main summary): dashed to match the dashed TP profile on the ladder. */
 .liq-sum.liq-sum-tp.takes .liq-balance .long { background: repeating-linear-gradient(90deg, var(--candle-up) 0 4px, transparent 4px 7px); }
 .liq-sum.liq-sum-tp.takes .liq-balance .short { background: repeating-linear-gradient(90deg, var(--candle-down) 0 4px, transparent 4px 7px); }
+
+/* While a sheet slider is held the other rows fade, so the chart shows through (toolbar.ts `#fillSheet`). */
+.sheet-sec, .sheet-field { transition: opacity .15s; }
+.sliding .sheet-field:not(.held), .sliding .sheet-sec-head { opacity: .2; }
+.sheet:has(.sliding), .sheet-scrim:has(+ .sheet .sliding) { transition: background-color .15s, opacity .15s; }
+.sheet:has(.sliding) { background-color: transparent; box-shadow: none; }
+.sheet-scrim.in:has(+ .sheet .sliding) { background: transparent; }

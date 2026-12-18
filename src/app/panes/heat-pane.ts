@@ -9,7 +9,7 @@ import { gridRowPrice, rasterFloor } from '../heatmap/coins.ts';
 import { amount, figure, inCoins, inUnits, unitFloor, units } from '../units.ts';
 import { isCoarse, isPhone } from '../device.ts';
 import { levelsHistoryShown } from '../depth-copies.ts';
-import { BALANCED_RATIO, dimOutside, mirrorFrame, mirrorStats, paintBand, paintMirrorBox, percentText, ratioWords, type MirrorLine, type MirrorStats } from '../mirror.ts';
+import { dimOutside, mirrorFrame, mirrorStats, paintBand, paintMirrorBox, percentText, type MirrorLine, type MirrorStats } from '../mirror.ts';
 import { PROFILE_CANDLES_BACK_MS, TIMEFRAMES, askedSpan, valueAreaKey, windowProfileKey, type Hub, type RasterResult, type RasterScale } from '../hub.ts';
 import { ensureDeltaFlow } from '../delta/flows.ts';
 import { StripHighlightMemo, coarseCandles, drawnTimeframe, joinRows, paintVolumeStrip, stripBars, stripHistoryFrom, stripLines, stripNamesTop, withEarlier, type StripBar } from '../measures/volume-strip.ts';
@@ -113,9 +113,9 @@ import { DRAG_MIN_PX, selects } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
-import { HOLD_CADENCES, contrastLut, heatGrid, heatReading, heatStrengths, ofLongs, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
+import { HOLD_CADENCES, contrastLut, heatGrid, heatStrengths, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
 import type { LaneShading } from '../liq-math.ts';
-import { keepSides, keptArray, liqMapCaption, liqMapShown, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
+import { keepSides, liqMapCaption, liqMapReading, liqMapShown, sidesGrid, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
 import { liqHistoryChanged, onLiqHistory, sharedLiqHistory } from '../liq-history-shared.ts';
 import { LIQ_HOLD_MS } from '../liq-history.ts';
 import { cellMenuItems, cellMode, macMenuClick, macPointer, menuFooter, menuHint, menuTitle, travelled } from '../heatmap/cell-menu.ts';
@@ -3736,6 +3736,8 @@ export class HeatPane {
     const closed = s.wide ? null : history.closedBefore(now), chosen = state.liqMap.shading, shading: LaneShading = s.wide && chosen === 'local' ? 'balanced' : chosen;
     const cols = Math.max(1, Math.min(1200, Math.round(pw / 2))), cells = Math.max(1, Math.min(1000, Math.round(ph / 2)));
     const takesAlone = view.takes && !view.liq && !view.stops, coins = inCoins(), sides = state.liqMap.sides;
+    // Compare across and Side scale (liq-map.ts): Local compares each level with its neighbours and has neither; one side has its own scale.
+    const moment = shading !== 'local' && state.liqMap.across === 'moment', each = shading !== 'local' && sides === 'both' && state.liqMap.sideScale === 'each';
     // The other PnL group, for the scale both share (Local compares each level with its own neighbours and shares none).
     const partner = shading !== 'local' ? shown.partner : null;
     if (partner) history.ensure(v.t0, v.t1, now, liqHistoryChanged, partner);
@@ -3744,10 +3746,12 @@ export class HeatPane {
     // traders, unit, the rollups; not a flip between +PnL and −PnL, whose scale is shared, nor Sides); Auto follows the view but keeps its
     // scale while the chart is dragged, worked out again when it rests. Local has no range: it compares each level with its neighbours. A
     // PnL group's scale before the other group's history came is not taken (it would move when it comes).
-    const holdAt = `${curveOf(view)}|${view.group === 'all' ? 'all' : 'pnl'}|${coins}|${s.wide}`, fitAt = `${holdAt}|${sides}`, fits = !partner || pooled;
+    // Each moment holds nothing: its shades are shares of each snapshot's largest, not amounts.
+    const holdAt = `${curveOf(view)}|${view.group === 'all' ? 'all' : 'pnl'}|${coins}|${s.wide}|${each}`, fitAt = `${holdAt}|${sides}`, fits = !partner || pooled;
     const moving = !!(this.#drag?.panning || this.#zoomDrag || this.#scaleDrag);
     let held: HeatScaleUsed | null = null;
-    if (shading !== 'local') {
+    if (moment) this.#liqMapHeld = null;
+    else if (shading !== 'local') {
       if (state.liqMap.hold) {
         if (this.#liqMapHeld && this.#liqMapHeld.at !== holdAt) {
           this.#liqMapHeld = null;
@@ -3761,7 +3765,7 @@ export class HeatPane {
         if (moving && this.#liqFit?.at === fitAt) held = this.#liqFit.scale;
       }
     }
-    const contrast = state.liqMap.contrast, key = [history.version, viewKey(view), v.t0, v.t1, v.p0, v.p1, cols, cells, shading, contrast, coins, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, p.candleUp, p.candleDown, held ? `${held.med}|${held.top}` : '', sides, pooled ? ps!.rows.length : '-'].join('|');
+    const contrast = state.liqMap.contrast, key = [history.version, viewKey(view), v.t0, v.t1, v.p0, v.p1, cols, cells, shading, contrast, coins, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, p.candleUp, p.candleDown, held ? `${held.med}|${held.top}` : '', sides, pooled ? ps!.rows.length : '-', moment, each].join('|');
     let heat = this.#heat;
     // A redraw costs some 50 ms: while the view moves the last picture is drawn where it now stands, worked out again at most every
     // `HEAT_EVERY_MS`, and once more when the view rests.
@@ -3770,19 +3774,21 @@ export class HeatPane {
       if (!this.#heatTimer) this.#heatTimer = window.setTimeout(() => { this.#heatTimer = 0; this.invalidate(); }, HEAT_EVERY_MS - since + 5);
     } else if (heat?.key !== key) {
       this.#heatAt = performance.now();
-      const input: HeatInput = { rows: s.rows, edges: s.edges, capMs, t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1, cols, cells, now, closedBefore: closed, coins };
+      // Under Each moment the other PnL group's snapshot of the same time counts in each moment's largest, so both share it.
+      const input: HeatInput = { rows: s.rows, edges: s.edges, capMs, t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1, cols, cells, now, closedBefore: closed, coins,
+        perMoment: moment, eachSide: each, momentWith: moment && pooled ? ps!.rows : null };
       const grid = heatGrid(input);
       keepSides(grid, sides, takesAlone);
       // The other group's grid doubles a redraw (some 45 ms more over 20 days): made only to fit the scale, not while one is held (Hold, or
       // Auto during a drag); the pointer's reading of both groups makes it when it needs it.
       let pool: { grid: HeatGrid | null; input: HeatInput; group: LiqGroup } | null = null;
       if (pooled) {
-        const pin: HeatInput = { ...input, rows: ps!.rows, edges: ps!.edges! };
+        const pin: HeatInput = { ...input, rows: ps!.rows, edges: ps!.edges!, momentWith: moment ? s.rows : null };
         pool = { grid: held ? null : sidesGrid(pin, sides, takesAlone), input: pin, group: partner!.group };
       }
       const { alpha, side, ...scale } = heatStrengths(grid, shading, input, held, pool?.grid);
       // The scale the view was fitted to, for Hold to take and for a drag to keep; a hold pressed before any picture takes the first.
-      if (!held && shading !== 'local' && fits) {
+      if (!held && shading !== 'local' && !moment && fits) {
         this.#liqFit = { at: fitAt, hold: holdAt, scale };
         if (state.liqMap.hold) this.#liqMapHeld = { at: holdAt, scale };
       }
@@ -3800,7 +3806,7 @@ export class HeatPane {
       }
       c2.putImageData(data, 0, 0);
       heat = this.#heat = { key, grid, input, image, takesAlone, sides, pool };
-      this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: !!held && state.liqMap.hold, sides, pooled: pool?.group ?? null, caption: liqMapCaption(shown), ...scale });
+      this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: !!held && state.liqMap.hold, sides, pooled: pool?.group ?? null, caption: liqMapCaption(shown), moment, each, ...scale });
     }
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
@@ -3838,7 +3844,8 @@ export class HeatPane {
     const near = (a: number, b: number): boolean => Math.abs(a - b) <= 0.02 * Math.max(Math.abs(a), Math.abs(b));
     if (was && was.shading === next.shading && was.chosen === next.chosen && was.coins === next.coins && was.wide === next.wide && was.takesAlone === next.takesAlone && was.held === next.held
       && was.contrast === next.contrast && was.sides === next.sides && was.pooled === next.pooled && was.caption === next.caption && viewKey(was.view) === viewKey(next.view)
-      && near(was.med, next.med) && near(was.top, next.top) && near(was.floor, next.floor)) return;
+      && was.moment === next.moment && was.each === next.each && near(was.med, next.med) && near(was.top, next.top) && near(was.floor, next.floor)
+      && near(was.short?.med ?? 0, next.short?.med ?? 0) && near(was.short?.top ?? 0, next.short?.top ?? 0)) return;
     this.onStats();
   }
 
@@ -3848,43 +3855,13 @@ export class HeatPane {
   }
 
   /**
-   * What the Liquidations layer reads under the pointer (`heatReading`): the snapshot standing there, its bucket at that price, every dollar
-   * between there and that snapshot's mark, and the side that leads as far from it. With the snapshot's mark, which the price line reads from.
+   * What the Liquidations layer reads under the pointer (liq-map.ts `liqMapReading`), the other PnL group's bucket only where comparing
+   * groups is open (`compareLocked`).
    */
   #liqHeatLines(at: number, price: number): { mark: number; lines: InfoLine[] } | null {
-    const heat = this.#heat;
-    if (!heat) return null;
-    const r = heatReading(heat.grid, heat.input.edges, at, price, !!heat.input.coins), kept = keptArray(heat.sides, heat.takesAlone);
-    // One side shown: nothing is read on the other, nor weighed against it.
-    if (!r || (kept && r.side !== kept)) return null;
-    if (kept) r.other = 0;
-    // Whatever the kind the longs' side sells (`ofLongs`: take profits alone stand the other way round).
-    const longSide = ofLongs(r.side, heat.takesAlone), sells = longSide;
-    const longs = t('Longs'), shorts = t('Shorts'), mine = longSide ? longs : shorts, theirs = longSide ? shorts : longs;
-    // The reading is in the page's unit already (in coins each bucket at its own price); first what the map draws, so nothing is mistaken.
-    const drawn = this.#liqDrawn;
-    // +PnL and −PnL on their shared scale: the other group's bucket there too, and which holds more (comparing groups is part of Plus under
-    // the tiers, as in the column: `compareLocked`).
-    const pool = heat.pool && drawn && !compareLocked() ? heat.pool : null;
-    if (pool && !pool.grid) pool.grid = sidesGrid(pool.input, heat.sides, heat.takesAlone);
-    const both = pool?.grid ? heatReading(pool.grid, pool.input.edges, at, price, !!heat.input.coins) : null, theirsToo = both && both.side === r.side ? both : null;
-    const mineName = theirsToo ? `${mine} · ${groupName(drawn!.view.group)}` : mine;
-    const lines: InfoLine[] = [...(drawn ? [{ text: drawn.caption, color: 'muted' as const }] : []),
-      { text: t('Snapshot {time}', { time: clockYear(r.row.asOf) }), color: 'muted' },
-      { label: mineName, text: amount(r.bucket), color: sells ? 'sell' : 'buy', bold: true }];
-    if (theirsToo && heat.pool) {
-      const them = groupName(heat.pool.group), us = groupName(drawn!.view.group);
-      lines.push({ label: `${mine} · ${them}`, text: amount(theirsToo.bucket), color: sells ? 'sell' : 'buy' });
-      if (r.bucket > 0 && theirsToo.bucket > 0) {
-        const [a, b] = r.bucket >= theirsToo.bucket ? [{ n: us, v: r.bucket }, { n: them, v: theirsToo.bucket }] : [{ n: them, v: theirsToo.bucket }, { n: us, v: r.bucket }];
-        lines.push({ text: a.v / b.v < BALANCED_RATIO ? t('About even') : t('{leader}: {ratio} as much as {other}', { leader: a.n, ratio: ratioWords(a.v, b.v), other: b.n }), color: 'muted' });
-      }
-    }
-    lines.push({ label: t('From the mark'), text: amount(r.toMark) });
-    const [lead, lag] = r.toMark >= r.other ? [{ name: mine, usd: r.toMark }, { name: theirs, usd: r.other }] : [{ name: theirs, usd: r.other }, { name: mine, usd: r.toMark }];
-    if (lead.usd > 0 && lag.usd > 0) lines.push({ text: lead.usd / lag.usd < BALANCED_RATIO ? t('About even') : t('{leader}: {ratio} as much as {other}', { leader: lead.name, ratio: ratioWords(lead.usd, lag.usd), other: lag.name }), color: 'muted' });
-    return { mark: r.row.mark, lines };
+    return this.#heat ? liqMapReading(this.#heat, this.#liqDrawn, at, price, compareLocked()) : null;
   }
+
 
   /** Volume baseline and anomaly flags for the candles on screen, recomputed only when the candles or the sensitivity change. */
   #volumeAnalysis(state: AppState): VolumeAnalysis {
@@ -7596,9 +7573,3 @@ function rgbOf(ctx: CanvasRenderingContext2D, css: string): [number, number, num
   return m && m.length >= 3 ? [Number(m[0]), Number(m[1]), Number(m[2])] : [128, 128, 128];
 }
 
-/** A Liquidations grid with only the sides shown (liq-map.ts `keepSides`). */
-function sidesGrid(input: HeatInput, sides: LiqSides, takesAlone: boolean): HeatGrid {
-  const g = heatGrid(input);
-  keepSides(g, sides, takesAlone);
-  return g;
-}

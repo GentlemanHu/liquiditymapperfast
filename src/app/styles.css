@@ -1249,6 +1249,9 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .panel .liq-sec > summary:hover .liq-sec-name { color: var(--text); }
 .panel .field.dim { opacity: .5; }
 .panel .liq-foot { margin-top: 14px; display: flex; justify-content: flex-end; }
+/* The Liquidations key under Side scale: Each side: two amounts at each end, each underlined in its side's colour (toolbar.ts `#showLiqKey`). */
+:is(.toolbar, .sheet) .legend i .side-amt { font-weight: inherit; border-bottom: 2px solid transparent; }
+:is(.toolbar, .sheet) .legend i .side-amt + .side-amt { margin-left: 4px; }
 /* The Run locally panel (run-local/panel.ts): what a copy at home adds, the prompt for an AI assistant shown in a box that scrolls, its Copy,
    then By hand and the layouts folded under their titles, and the guide and the code at the foot. */
 .panel .rl-lead { margin: 10px 0 10px; font-size: 12.5px; line-height: 1.45; }
