@@ -16,13 +16,18 @@ const ACCOUNT_MS = 60_000, PORTFOLIO_MS = 3 * 60_000;
 export const MORE_DAYS = 45;
 const POST = (body: unknown) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
+/** The older day files a page keeps for cards (about a megabyte each); the newest asked are kept. */
+const FILES_KEPT = 30;
+/** An older day's file: its rows, or why there are none (`refused` and `busy` stop a card's reading; `failed` is that day's alone). */
+export type DayRead = { rows: LifeRows; asOf: number } | 'refused' | 'busy' | 'failed';
 /** What the service answered: the answer, `refused` (no pass, or one not in force), `busy` (asked again shortly) or `failed`. */
 export type Asked = TraderAnswer | 'refused' | 'busy' | 'failed';
 
 export class TraderSource {
   readonly #account = new Map<string, { at: number; got: Promise<Account | null> }>();
   readonly #portfolio = new Map<string, { at: number; got: Promise<Partial<Record<CurveSpan, Curve>> | null> }>();
-  readonly #files = new Map<string, Promise<{ rows: LifeRows; asOf: number } | null>>();
+  /** The older days read for cards, the most recently asked last, at most `FILES_KEPT` (a day is about a megabyte). */
+  readonly #files = new Map<string, Promise<DayRead>>();
   constructor(readonly reads: LivesReads, readonly lives: LivesSource, readonly get: Fetcher = webGet, readonly now: () => number = Date.now) {}
 
   /** Whose the position `key` is, or a wallet's record (`address`). */
@@ -37,20 +42,25 @@ export class TraderSource {
     return parseTrader(answer.body) ?? 'failed';
   }
 
-  /** An older day's file (`more`), read once a page: its rows, or null where it could not be read. */
-  day(day: string): Promise<{ rows: LifeRows; asOf: number } | null> {
+  /** An older day's file (`more`), read once while kept: its rows, or why not (a failure is not kept: the next card asks again). */
+  day(day: string): Promise<DayRead> {
     let got = this.#files.get(day);
-    if (!got) {
-      got = (async () => {
-        const pass = this.reads.pass(), urls = this.reads.urls();
-        if (pass === null || !urls) return null;
-        const answer = await this.reads.read(urls.day(day), pass), file = answer?.status === 200 ? parseLives(answer.body) : null;
-        return file && { rows: file.rows, asOf: file.asOf };
-      })();
-      this.#files.set(day, got);
-      void got.then(f => { if (!f) this.#files.delete(day); });
-    }
-    return got;
+    if (got) { this.#files.delete(day); this.#files.set(day, got); return got; }
+    got = (async (): Promise<DayRead> => {
+      const pass = this.reads.pass(), urls = this.reads.urls();
+      if (pass === null || !urls) return 'refused';
+      const answer = await this.reads.read(urls.day(day), pass);
+      if (!answer) return 'failed';
+      if (answer.status === 401 || answer.status === 403) return 'refused';
+      if (answer.status === 503) return 'busy';
+      const file = answer.status === 200 ? parseLives(answer.body) : null;
+      return file ? { rows: file.rows, asOf: file.asOf } : 'failed';
+    })().catch((): DayRead => 'failed');
+    const kept = got;
+    this.#files.set(day, kept);
+    void kept.then(f => { if (typeof f === 'string' && this.#files.get(day) === kept) this.#files.delete(day); });
+    while (this.#files.size > FILES_KEPT) this.#files.delete(this.#files.keys().next().value!);
+    return kept;
   }
 
   /** The account now: its equity and open positions, by Hyperliquid; null where it did not answer. */

@@ -321,12 +321,14 @@ async function main(): Promise<void> {
       const lives = positions.lives, onlyKey = 'lmf.traderOnly';
       const card = new TraderCard({
         source: new TraderSource(lives.reads, lives), anchor: () => heat.overlay, palette: () => positions.palette,
-        minutes: (from, to, loaded) => { const target = priceTarget(currentCoin(), store.state.marketId, 'perp'); return target ? hub.spanRead({ ...target, own: target.id === store.state.marketId }, 60_000, from, to, loaded) : false; },
+        // BTC's alone: the card is BTC's, and it closes when the chart leaves BTC (below).
+        minutes: (from, to, loaded) => { if (currentCoin().coin !== 'BTC') return false; const target = priceTarget(currentCoin(), store.state.marketId, 'perp'); return target ? hub.spanRead({ ...target, own: target.id === store.state.marketId }, 60_000, from, to, loaded) : false; },
         rings: r => { positions.setTraderRings(r); heat.invalidate(); },
         show: life => { heat.goTo(life.t); },
         only: { get: () => { try { return localStorage.getItem(onlyKey) === '1'; } catch { return false; } }, set: on => { try { localStorage.setItem(onlyKey, on ? '1' : '0'); } catch { /* not kept */ } } },
       }, key => lives.life(key.day, key.id));
-      positions.onTrader = c => { if (currentCoin().coin === 'BTC' && plusPass(Date.now()) !== null) card.show(c); };
+      positions.onTrader = c => { if (currentCoin().coin !== 'BTC' || plusPass(Date.now()) === null) return false; card.show(c); return true; };
+      store.subscribe((_, changed) => { if (changed.has('marketId') && card.open && currentCoin().coin !== 'BTC') card.close(); });
       heat.positionsClick = (x, y, pw, ph, touch, at) => positions.click(x, y, heat.view, pw, ph, touch, at);
     }
     heat.positionsHover = (x, y, pw, ph, touch) => positions.hover(x, y, heat.view, pw, ph, touch);

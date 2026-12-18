@@ -7,7 +7,7 @@
  * gives a win rate: our closes are estimates between two checks, so each row carries its own ≈ and no total claims more than one.
  */
 import { closedAt, dayStartOf, type Life } from '../format.ts';
-import { lifeOf, parseDays, type LifeRows } from '../lives.ts';
+import { lifeOf, parseDays, rowOf, type LifeRows } from '../lives.ts';
 
 const FORMAT = 1;
 /** The most positions an answer lists (the service keeps the newest 2,000 and the one asked about). */
@@ -17,6 +17,9 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 /** A figure Hyperliquid sends as text ("12.5"), or a number; NaN for anything else (never 0 for no answer). */
 const num = (v: unknown): number => typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
 const ADDRESS = /^0x[0-9a-f]{40}$/;
+/** The most days an answer names in `more` or `unread` (the service keeps a year and a half of days), Hyperliquid's positions an account holds
+ * (it lists a few hundred coins), and points of a profit curve (its all-time curve has a few hundred): an answer past these is not one (Neon, 2026-12-18). */
+const MOST_DAYS = 550, MOST_POSITIONS = 1_000, MOST_POINTS = 20_000;
 
 /** A followed position by its day (UTC, `YYYY-MM-DD`) and its number that day: what a circle is asked about. */
 export interface LifeKey { day: string; id: number }
@@ -28,30 +31,44 @@ export interface TraderAnswer {
   days: ReadonlyMap<string, LifeRows>; more: readonly string[]; unread: readonly string[];
 }
 export function parseTrader(body: unknown): TraderAnswer | null {
-  if (!isObject(body) || body.v !== FORMAT || !Array.isArray(body.lives) || body.lives.length > MOST_LIVES) return null;
+  if (!isObject(body) || body.v !== FORMAT || body.coin !== 'BTC' || !Array.isArray(body.lives) || body.lives.length > MOST_LIVES) return null;
   const address = body.address === null ? null : typeof body.address === 'string' && ADDRESS.test(body.address) ? body.address : undefined;
   if (address === undefined) return null;
-  const lives: LifeKey[] = [];
+  const lives: LifeKey[] = [], seen = new Set<string>();
   for (const l of body.lives) {
     if (!Array.isArray(l) || dayStartOf(l[0]) === null || !finite(l[1]) || !Number.isInteger(l[1]) || l[1] < 0) return null;
-    lives.push({ day: l[0] as string, id: l[1] });
+    const key = { day: l[0] as string, id: l[1] };
+    // A position named twice is listed once.
+    if (!seen.has(lifeKey(key))) { seen.add(lifeKey(key)); lives.push(key); }
   }
   const days = parseDays(body);
-  const list = (v: unknown): string[] | null => Array.isArray(v) && v.every(d => dayStartOf(d) !== null) ? v as string[] : null;
+  // Days in order, each once.
+  const list = (v: unknown): string[] | null => Array.isArray(v) && v.length <= MOST_DAYS && v.every(d => dayStartOf(d) !== null) ? [...new Set(v as string[])].sort() : null;
   const more = list(body.more ?? []), unread = list(body.unread ?? []);
   if (!days || !more || !unread) return null;
-  const total = finite(body.total) && body.total >= lives.length ? body.total : lives.length;
+  const total = finite(body.total) && Number.isInteger(body.total) && body.total >= lives.length ? body.total : lives.length;
   return { address, lives, total, days, more, unread };
 }
 
 /** A row of the BTC record: a followed position, and the place it is read from (`rows`, `i`: its group and account size), or none where no file holds it yet. */
 export interface RecordRow { key: LifeKey; life: Life | null; rows: LifeRows | null; i: number }
 /**
+ * Why a row has no position (card.ts says it): `small`, its day's file is read and does not hold it (closed under the files' floor); `reading`, its
+ * day is being read; `unread`, its day could not be read; `older`, its day is past what a card reads, or is the day under way and the page does not
+ * hold that file.
+ */
+export type Missing = 'small' | 'reading' | 'unread' | 'older';
+export function missingWhy(day: string, answer: TraderAnswer, files: ReadonlyMap<string, unknown>, reading: ReadonlySet<string>, failed: ReadonlySet<string>): Missing {
+  if (answer.days.has(day) || files.has(day)) return 'small';
+  if (answer.unread.includes(day) || failed.has(day)) return 'unread';
+  return reading.has(day) ? 'reading' : 'older';
+}
+/**
  * The record, newest first: each listed position as the page holds it (`held`: what changed since and today's file, fresher than the answer), else as
  * the answer's rows or an older day's file read since (`files`), else with no row (a position closed under the files' floor, or a day not read yet).
  */
 export function recordRows(answer: TraderAnswer, held: (k: LifeKey) => { life: Life; rows: LifeRows; i: number } | null, files: ReadonlyMap<string, { rows: LifeRows; asOf: number }>): RecordRow[] {
-  const byId = (rows: LifeRows | undefined, id: number): number => { if (rows) for (let i = 0; i < rows.n; i++) if (rows.id[i] === id) return i; return -1; };
+  const byId = (rows: LifeRows | undefined, id: number): number => rows ? rowOf(rows, id) : -1;
   const out = answer.lives.map((key): RecordRow => {
     const own = held(key);
     if (own) return { key, ...own };
@@ -89,12 +106,17 @@ export function parseAccount(body: unknown, at: number): Account | null {
   const equity = num(body.marginSummary.accountValue);
   if (!Number.isFinite(equity)) return null;
   const positions: OpenPosition[] = [];
+  if (body.assetPositions.length > MOST_POSITIONS) return null;
   for (const a of body.assetPositions) {
     const p = isObject(a) && isObject(a.position) ? a.position : null;
-    if (!p || typeof p.coin !== 'string' || !p.coin) continue;
+    if (!p || typeof p.coin !== 'string' || !p.coin || p.coin.length > 24) continue;
     const szi = num(p.szi), usd = num(p.positionValue), entry = num(p.entryPx), pnl = num(p.unrealizedPnl), lev = isObject(p.leverage) ? p.leverage : {}, liq = num(p.liquidationPx);
     if (!Number.isFinite(szi) || szi === 0 || !Number.isFinite(usd) || !Number.isFinite(entry) || !Number.isFinite(pnl)) continue;
-    positions.push({ coin: p.coin, side: szi > 0 ? 1 : -1, size: Math.abs(szi), usd: Math.abs(usd), entry, pnl, leverage: num(lev.value), cross: lev.type !== 'isolated', liq: liq > 0 ? liq : null });
+    // Dust (worth under a dollar) is left out: it read as "$0" rows, counted as coins held, with liquidation prices that mean nothing.
+    if (Math.abs(usd) < 1) continue;
+    // A liquidation price is shown only where it is a price near the market (Hyperliquid gives a cross position's far off it).
+    const near = Number.isFinite(liq) && liq > 0 && liq < entry * 20 && liq > entry / 20;
+    positions.push({ coin: p.coin, side: szi > 0 ? 1 : -1, size: Math.abs(szi), usd: Math.abs(usd), entry, pnl, leverage: num(lev.value), cross: lev.type !== 'isolated', liq: near ? liq : null });
   }
   positions.sort((a, b) => b.usd - a.usd);
   return { equity, positions, at };
@@ -120,7 +142,7 @@ export function parsePortfolio(body: unknown): Partial<Record<CurveSpan, Curve>>
   if (!named.size) return null;
   for (const span of ['all', 'month', 'week'] as const) {
     const at = named.get(SPANS[span]), history = isObject(at) && Array.isArray(at.pnlHistory) ? at.pnlHistory : null;
-    if (!history) continue;
+    if (!history || history.length > MOST_POINTS) continue;
     const t: number[] = [], v: number[] = [];
     for (const point of history) {
       const time = Array.isArray(point) ? num(point[0]) : NaN, value = Array.isArray(point) ? num(point[1]) : NaN;

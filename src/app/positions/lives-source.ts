@@ -11,7 +11,7 @@ import { resolveLoopbackUrl } from '../env-url.ts';
 import { isRefusal, type LiqAnswer } from '../liq-history.ts';
 import { loopbackPage } from '../plus/config.ts';
 import { DAY_MS, dayText, parseIndex, type Life, type PositionsDots } from './format.ts';
-import { anyOpen, lifeOf, livedDay, parseLives, parseSince, type LifeDay, type LifeRows, type LifeSince, type LivedDay } from './lives.ts';
+import { anyOpen, lifeOf, livedDay, parseLives, parseSince, rowOf, type LifeDay, type LifeRows, type LifeSince, type LivedDay } from './lives.ts';
 import { FAILED_WAIT_MS, MISSING_WAIT_MS, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkedPositionsFetch, positionsRead, type PositionsFetch } from './source.ts';
 
 /** The widest view whose positions are followed, in days: some 12,000 a day, 60 bytes each. A wider one draws the dots alone, all of one kind. */
@@ -106,10 +106,13 @@ export class LivesSource {
     const held = this.#days.get(day), changed = held?.sealed !== false ? this.#since?.days.get(day) : undefined;
     for (const [rows, asOf] of [[changed, this.#since?.asOf ?? 0], [held?.file?.rows, held?.file?.asOf ?? 0]] as const) {
       if (!rows) continue;
-      for (let i = 0; i < rows.n; i++) if (rows.id[i] === id) return { life: lifeOf(rows, i, asOf), rows, i };
+      const i = rowOf(rows, id);
+      if (i >= 0) return { life: lifeOf(rows, i, asOf), rows, i };
     }
     return null;
   }
+  /** Whether the day's file is held (the trader card then reads none of its own). */
+  holds(day: string): boolean { return !!this.#days.get(day)?.file; }
   /** `dots`' day as drawn and as counted, or null where its file is not held. */
   of(dots: PositionsDots): LivedDay | null {
     const held = this.#wide ? null : this.#days.get(dots.day), file = held?.file;

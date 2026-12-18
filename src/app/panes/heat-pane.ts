@@ -7107,9 +7107,10 @@ export class HeatPane {
     return true;
   }
   /** A click on the position whose box shows (a mouse: on its circle, where the pointer is; a finger: on its box): its trader's card. */
-  #clickDot(p: Pt, touch: boolean): boolean {
+  #clickDot(p: Pt, touch: boolean, modified = false): boolean {
     const d = this.#dotShown;
-    if (!d || d.touch !== touch || !this.positionsClick) return false;
+    // Only a plain press inside the plot (a modified click keeps the map's own meaning; the axes are not the circles').
+    if (!d || d.touch !== touch || !this.positionsClick || modified || p.x < 0 || p.y < 0 || p.x > this.plotW || p.y > this.plotH) return false;
     const r = d.rect, on = touch ? !!r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h : Math.hypot(d.x - p.x, d.y - p.y) <= 6;
     if (!on) return false;
     const box = this.overlay.getBoundingClientRect();
@@ -7381,7 +7382,7 @@ export class HeatPane {
       } else if (press && !press.moved && e.button === 0) {
         // Then the drawing tools, which place a point, or select (or let go of) a drawing; a click none of them took is the cards' (`#unclaimedClick`).
         const at = local(e);
-        if (this.draw?.click(at, e.altKey, false)) this.#drawClickAt = performance.now(); else if (!this.#clickDot(at, false)) this.#unclaimedClick(at, e);
+        if (this.draw?.click(at, e.altKey, false)) this.#drawClickAt = performance.now(); else if (!this.#clickDot(at, false, e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) this.#unclaimedClick(at, e);
       }
       // A right click that did not travel (`travelled`, for good once it went `DRAG_MIN_PX`): the map's menu about the cell under the press, the
       // view put back from any pixel the press zoomed (heatmap/cell-menu.ts). On the release, so a right drag (a zoom) never opens it on any system.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lifeOf, parseLives } from '../src/app/positions/lives.ts';
 import { DAY_MS, type Life } from '../src/app/positions/format.ts';
-import { allTimePnl, closeProfit, closeRange, parseAccount, parsePortfolio, parseTrader, recordRows, shortAddress, stance } from '../src/app/positions/trader/model.ts';
+import { allTimePnl, closeProfit, closeRange, missingWhy, parseAccount, parsePortfolio, parseTrader, recordRows, shortAddress, stance } from '../src/app/positions/trader/model.ts';
 
 const DAY = Date.parse('2026-01-05T00:00:00Z'), MIN = 60_000, M = DAY / MIN;
 const ROW = ['id', 'openTimeMin', 'entryPrice', 'long', 'group', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'lastMin', 'goneMin', 'endPrice'];
@@ -113,4 +113,36 @@ test('Hyperliquid\'s profit curves: the perpetuals\' all-time, month and week, i
 
 test('an address is shortened to its start and end', () => {
   assert.equal(shortAddress(ADDRESS), '0xabab…abab');
+});
+
+test('an answer names each position once, BTC\'s alone, with whole counts and days in order', () => {
+  const twice = parseTrader(answer({ lives: [['2026-01-05', 1], ['2026-01-05', 1], ['2026-01-05', 2]], more: ['2026-01-03', '2026-01-01', '2026-01-03'] }))!;
+  assert.deepEqual(twice.lives.map(l => l.id), [1, 2]);
+  assert.deepEqual(twice.more, ['2026-01-01', '2026-01-03']);
+  assert.equal(parseTrader(answer({ coin: 'ETH' })), null);
+  assert.equal(parseTrader(answer({ total: 3.7 }))!.total, 3);
+  assert.equal(parseTrader(answer({ more: Array.from({ length: 600 }, () => '2026-01-01') })), null);
+  const many: Record<string, unknown[]> = {};
+  for (let d = 0; d < 600; d++) many[new Date(DAY - d * DAY_MS).toISOString().slice(0, 10)] = [];
+  assert.equal(parseTrader(answer({ days: many })), null);
+});
+
+test('a position worth under a dollar is left out, and a liquidation price far off its entry is none', () => {
+  const pos = (coin: string, szi: string, usd: string, entry: string, liq: string) => ({ position: { coin, szi, positionValue: usd, entryPx: entry, unrealizedPnl: '0', leverage: { type: 'cross', value: 5 }, liquidationPx: liq } });
+  const acc = parseAccount({ marginSummary: { accountValue: '10' }, assetPositions: [pos('IMX', '-0.1', '0.4', '0.12', '70156'), pos('APT', '-100', '56', '0.56', '2204923'), pos('BTC', '1', '45000', '45000', 'Infinity')] }, 0)!;
+  assert.deepEqual(acc.positions.map(p => [p.coin, p.liq]), [['BTC', null], ['APT', null]]);
+  assert.equal(stance(acc.positions).coins, 2);
+  assert.equal(parseAccount({ marginSummary: { accountValue: '1' }, assetPositions: Array.from({ length: 1_001 }, () => ({})) }, 0), null);
+});
+
+test('a listed position with no row says why: too small for the files, being read, not readable, or not read here', () => {
+  const a = parseTrader(answer({ more: ['2026-01-02', '2026-01-03'], unread: ['2026-01-04'] }))!;
+  const none = new Set<string>();
+  assert.equal(missingWhy('2026-01-05', a, new Map(), none, none), 'small');
+  assert.equal(missingWhy('2026-01-03', a, new Map([['2026-01-03', {}]]), none, none), 'small');
+  assert.equal(missingWhy('2026-01-03', a, new Map(), new Set(['2026-01-03']), none), 'reading');
+  assert.equal(missingWhy('2026-01-04', a, new Map(), none, none), 'unread');
+  assert.equal(missingWhy('2026-01-02', a, new Map(), none, new Set(['2026-01-02'])), 'unread');
+  assert.equal(missingWhy('2026-01-02', a, new Map(), none, none), 'older');
+  assert.equal(missingWhy('2026-01-06', a, new Map(), none, none), 'older');
 });
