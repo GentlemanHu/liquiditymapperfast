@@ -202,13 +202,15 @@ test('Contrast bends the layer: the middle draws as it is, right brings small le
 test('the map\'s own settings: shading, Contrast and what it shows, every saved value checked', () => {
   const d = LIQ_MAP_DEFAULTS;
   assert.deepEqual(readLiqMap(undefined), d);
-  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both' });
+  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: 100 });
   // A setting saved before the map showed anything of its own reads as the column's, both sides.
   assert.deepEqual(readLiqMap({ shading: 'local', contrast: -60.4, hold: true }), { ...d, shading: 'local', contrast: -60, hold: true });
   assert.deepEqual(readLiqMap({ shading: 'nope', contrast: 400, hold: 'yes' }), { ...d, contrast: 100 });
   assert.deepEqual(readLiqMap({ contrast: Number.NaN }), d);
   assert.deepEqual(readLiqMap({ same: false, kind: 'takes', group: 'losing', sides: 'shorts' }), { ...d, same: false, kind: 'takes', group: 'losing', sides: 'shorts' });
   assert.deepEqual(readLiqMap({ same: 0, kind: 'all', group: 'whales', sides: 'up' }), d);
+  // Opacity: 25 to 100 %, whole numbers.
+  assert.equal(readLiqMap({ opacity: 10 }).opacity, 25); assert.equal(readLiqMap({ opacity: 62.6 }).opacity, 63); assert.equal(readLiqMap({ opacity: '50' }).opacity, 100);
 });
 
 const column = (o: Partial<LiqChoice> = {}): LiqChoice => ({ liq: true, stops: false, takes: false, group: 'all', ...o });

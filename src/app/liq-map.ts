@@ -33,18 +33,22 @@ export interface LiqMapSettings {
   kind: LiqCurve; group: LiqGroup;
   /** Which sides are drawn, whatever `same` says (the column has no such choice). */
   sides: LiqSides;
+  /** How strongly the map shows under the candles, 25 to 100 %; the key is not changed by it (the advisers: it is not part of the scale). */
+  opacity: number;
 }
-export const LIQ_MAP_DEFAULTS: LiqMapSettings = { shading: 'balanced', contrast: LIQ_CONTRAST.neutral, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both' };
+export const LIQ_OPACITY = { min: 25, max: 100 } as const;
+export const LIQ_MAP_DEFAULTS: LiqMapSettings = { shading: 'balanced', contrast: LIQ_CONTRAST.neutral, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: LIQ_OPACITY.max };
 
 /** A saved or linked value, every field checked; anything else gets its default. */
 export function readLiqMap(saved: unknown): LiqMapSettings {
   const s = (saved && typeof saved === 'object' ? saved : {}) as Partial<Record<keyof LiqMapSettings, unknown>>, d = LIQ_MAP_DEFAULTS;
   const shading = LANE_SHADINGS.includes(s.shading as LaneShading) ? s.shading as LaneShading : d.shading;
   const c = typeof s.contrast === 'number' && Number.isFinite(s.contrast) ? Math.round(s.contrast) : d.contrast;
+  const o = typeof s.opacity === 'number' && Number.isFinite(s.opacity) ? Math.round(s.opacity) : d.opacity;
   return {
     shading, contrast: Math.max(LIQ_CONTRAST.min, Math.min(LIQ_CONTRAST.max, c)), hold: s.hold === true, same: s.same !== false,
     kind: MAP_KINDS.includes(s.kind as LiqCurve) ? s.kind as LiqCurve : d.kind, group: LIQ_GROUPS.includes(s.group as LiqGroup) ? s.group as LiqGroup : d.group,
-    sides: LIQ_SIDES.includes(s.sides as LiqSides) ? s.sides as LiqSides : d.sides,
+    sides: LIQ_SIDES.includes(s.sides as LiqSides) ? s.sides as LiqSides : d.sides, opacity: Math.max(LIQ_OPACITY.min, Math.min(LIQ_OPACITY.max, o)),
   };
 }
 

@@ -50,7 +50,7 @@ import type { LiqLevelsSource } from './liq-levels.ts';
 import { LIQ_GROUPS, liqLevelsUrl, type LiqGroup } from './liq-url.ts';
 import { compareLocked, curveOf, groupName, kindName, plusOn, viewKey, type LiqCurve } from './liq-view.ts';
 import { LIQ_CONTRAST, contrastLut, drawnFrom, rampBackground, sideColours, stepAmounts } from './liq-heat.ts';
-import { LIQ_SIDES, MAP_KINDS, liqMapCaption, liqMapShown, pressMapShow, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
+import { LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SIDES, MAP_KINDS, liqMapCaption, liqMapShown, pressMapShow, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
 import { lookWords } from './levels-look.ts';
 import type { AnchorSnapshot } from './traded/anchor.ts';
@@ -375,6 +375,11 @@ export class Toolbar {
   #colourSlot = el('span', { class: 'heat-slot' });
   /** The map's Traders under the layer, in the Source slot (liq-map.ts): Everyone, +PnL, −PnL; the lit one is what the map draws. */
   #liqTraders = el('div', { class: 'seg liq-traders', role: 'group', ariaLabel: t('Traders') }, ...LIQ_GROUPS.map(g => { const b = el('button', { type: 'button', textContent: groupName(g) }); b.dataset.group = g; return b; }));
+  /** The map's Show rows in a phone's Settings sheet (`#fillSheet`), under the layer alone; the desktop's panel builds its own. */
+  #liqSameBox = el('input', { type: 'checkbox' });
+  #liqKindSel = el('select', { ariaLabel: t('Kinds') });
+  #liqSidesSel = el('select', { ariaLabel: t('Sides') });
+  #sheetShowRows: HTMLElement[] = [];
   #liqShading = el('select', { ariaLabel: t('Shading'), tip: t('How strongly each level is drawn: Balanced, where the money is; Steps, each shade three times the amount of the one before; Local, a level against the levels around it.') });
   /** The Settings sheet's Source and Colours rows, renamed and hidden under the Liquidations layer (`#layerRows`), and the order book's own. */
   #sheetSourceRow: HTMLElement | null = null;
@@ -387,6 +392,7 @@ export class Toolbar {
   #liqLock = el('button', { class: 'liq-lock', type: 'button', hidden: true });
   #layerRows(liq: boolean): void {
     for (const row of this.#sheetBookRows) if (row.hidden !== liq) row.hidden = liq;
+    for (const row of this.#sheetShowRows) if (row.hidden !== !liq) row.hidden = !liq;
     const label = this.#sheetColourRow?.querySelector('.sheet-label'), text = liq ? t('Shading') : t('Colours');
     if (label && label.textContent !== text) label.textContent = text;
     const source = this.#sheetSourceRow?.querySelector('.sheet-label'), sourceText = liq ? t('Traders') : t('Source');
@@ -726,7 +732,16 @@ export class Toolbar {
     this.#heat.legend.append(this.#heat.lo, this.#heat.hi);
     for (const shading of LANE_SHADINGS) this.#liqShading.append(new Option(lookWords(shading).name, shading));
     this.#liqShading.onchange = () => this.store.set({ liqMap: { ...this.store.state.liqMap, shading: this.#liqShading.value as LaneShading } });
-    for (const b of this.#liqTraders.children) (b as HTMLButtonElement).onclick = () => this.#pressLiqShow({ group: (b as HTMLElement).dataset.group as LiqGroup }, b as HTMLElement);
+    for (const b of this.#liqTraders.children) (b as HTMLButtonElement).onclick = () => { if (this.#pressLiqShow({ group: (b as HTMLElement).dataset.group as LiqGroup })) togglePlus(b as HTMLElement); };
+    for (const k of MAP_KINDS) this.#liqKindSel.append(new Option(kindName(k), k));
+    // A paid kind without Plus changes nothing: the select goes back to the kind drawn.
+    this.#liqKindSel.onchange = () => { this.#pressLiqShow({ kind: this.#liqKindSel.value as LiqCurve }); setValue(this.#liqKindSel, curveOf(this.#liqShown().view)); };
+    for (const v of LIQ_SIDES) this.#liqSidesSel.append(new Option(sidesName(v), v));
+    this.#liqSidesSel.onchange = () => this.store.set({ liqMap: { ...this.store.state.liqMap, sides: this.#liqSidesSel.value as LiqSides } });
+    this.#liqSameBox.onchange = () => {
+      const view = this.#liqShown().view;
+      this.store.set({ liqMap: { ...this.store.state.liqMap, ...(this.#liqSameBox.checked ? { same: true } : { same: false, kind: curveOf(view), group: view.group }) } });
+    };
     this.#source.onchange = () => this.store.set({ heatmapSource: this.#source.value });
     this.#theme.onclick = () => this.#openThemes();
     this.#language.onclick = () => this.#openLanguages();
@@ -1334,7 +1349,10 @@ export class Toolbar {
       ...(plan.map ? [section('heatmap', t('Heatmap'), [
         // Under the Liquidations layer its own shading takes the Colours' row and the book's Source row rests (liq-map.ts); `sync` keeps both
         // in step when Layer is flipped in the open sheet, which is not filled again for it.
-        ...(LAYER_CHOICE ? [field(t('Layer'), this.#layer)] : []), this.#sheetSourceRow = field(t('Source'), this.#sourceSlot), this.#sheetColourRow = field(t('Colours'), this.#colourSlot),
+        ...(LAYER_CHOICE ? [field(t('Layer'), this.#layer)] : []), this.#sheetSourceRow = field(t('Source'), this.#sourceSlot),
+        ...(this.#sheetShowRows = [field(t('Same as the levels column'), el('label', { class: 'switch', tip: t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i'))),
+          field(t('Kinds'), this.#liqKindSel), field(t('Sides'), this.#liqSidesSel)]),
+        this.#sheetColourRow = field(t('Colours'), this.#colourSlot),
         field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), ...(this.#sheetBookRows = [field(t('Smoothing'), this.#heat.smooth),
         field(t('Colour scale'), this.#heat.scale)]), litRow,
         // A phone or a touch screen chooses Off or On (the box's tap opens the menu); a mouse the three.
@@ -1435,7 +1453,12 @@ export class Toolbar {
     // key shows its two ramps and amounts, and Contrast is the layer's. The order book's controls with no counterpart rest, dimmed.
     const source = liq ? this.#liqTraders : this.#source, colour = liq ? this.#liqShading : this.#heat.style;
     if (this.#sourceSlot.firstChild !== source) this.#sourceSlot.replaceChildren(source);
-    if (liq) this.#showLiqTraders(state);
+    if (liq) {
+      this.#showLiqTraders(state);
+      const shown = this.#liqShown(state);
+      setValue(this.#liqKindSel, curveOf(shown.view)); setValue(this.#liqSidesSel, state.liqMap.sides);
+      if (this.#liqSameBox.checked !== state.liqMap.same) this.#liqSameBox.checked = state.liqMap.same;
+    }
     if (this.#colourSlot.firstChild !== colour) this.#colourSlot.replaceChildren(colour);
     this.#layerRows(liq);
     if (this.#heatPanel && this.#heatPanelBuild && this.#heatPanelFor !== this.#heatPanelKey()) this.#heatPanel.render(this.#heatPanelBuild);
@@ -1604,11 +1627,15 @@ export class Toolbar {
   #toggleLiqHold(): void { const m = this.store.state.liqMap; this.store.set({ liqMap: { ...m, hold: !m.hold } }); }
   /** What the map draws now for the settings (liq-map.ts `liqMapShown`), for its controls: the deck's Traders and the panel's Show rows. */
   #liqShown(state: AppState = this.store.state): ReturnType<typeof liqMapShown> { return liqMapShown(state.liqMap, state.liqLevels, plusOn(), compareLocked()); }
-  /** A kind or traders chosen for the map (`pressMapShow`): its own choice, ending Same as the levels column; without Plus a paid one opens the Plus panel. */
-  #pressLiqShow(change: { kind?: LiqCurve; group?: LiqGroup }, anchor: HTMLElement): void {
+  /**
+   * A kind or traders chosen for the map (`pressMapShow`): its own choice, ending Same as the levels column. Without Plus a paid one changes
+   * nothing and says so (true): the deck's buttons then open the Plus panel from their click; a select's change does not (Plus opens only
+   * on a click or a key, plus-tiers.test), where the Kinds row's line says what the history keeps.
+   */
+  #pressLiqShow(change: { kind?: LiqCurve; group?: LiqGroup }): boolean {
     const r = pressMapShow(this.#liqShown().view, change, plusOn());
-    if (r === 'plus') togglePlus(anchor);
-    else if (r) this.store.set({ liqMap: { ...this.store.state.liqMap, ...r } });
+    if (r && r !== 'plus') this.store.set({ liqMap: { ...this.store.state.liqMap, ...r } });
+    return r === 'plus';
   }
   #showLiqTraders(state: AppState): void {
     const shown = this.#liqShown(state), same = state.liqMap.same;
@@ -1768,35 +1795,61 @@ export class Toolbar {
   }
 
   /**
-   * The Heatmap panel under the Liquidations layer: the map's own settings as built so far (liq-map.ts), Cell details shared with the book.
-   * It becomes the layer's full panel (Show, Strength, Reading) in the next steps of the 2026-12-18 design.
+   * The Heatmap panel under the Liquidations layer (the 2026-12-18 design, round 3): three sections that fold, each with a line of what is
+   * chosen in it; what the map shows (the levels column's kinds and traders or its own, the sides), how strongly it is drawn (shading, colour
+   * range, Contrast, Opacity), how it is read (Cell details, shared with the book); each row says its chosen option in a line, the full words
+   * behind "?"; a control that does nothing under the other choices is dimmed; Reset map at the foot.
    */
   #buildLiqHeat(tools: HTMLElement, body: HTMLElement, rebuild: () => void): void {
     const m = this.store.state.liqMap, set = (change: Partial<LiqMapSettings>): void => { this.store.set({ liqMap: { ...this.store.state.liqMap, ...change } }); };
     tools.append(helpButton('heatmap'));
-    const shading = LANE_SHADINGS.map(s => [s, lookWords(s).name] as [string, string]), drawn = this.liqScaleOf(), local = (drawn?.shading ?? m.shading) === 'local';
-    const range = selectRow(t('Colour range'), local ? LIQ_RANGE_LOCAL_TIP : LIQ_RANGE_TIP, [['auto', t('Auto')], ['hold', t('Hold')]], m.hold ? 'hold' : 'auto', v => set({ hold: v === 'hold' }));
-    range.querySelector('select')!.disabled = local;
-    // What the map shows: the levels column's kinds and traders, or its own (a choice here ends the matching), and which sides.
-    const shown = this.#liqShown(), view = shown.view;
-    const kinds = selectRow(t('Kinds'), shown.heldNote ?? t('What the map adds up at each price, one at a time; take profits alone, as they act the other way.'),
-      MAP_KINDS.map(k => [k, kindName(k)] as [string, string]), curveOf(view), v => this.#pressLiqShow({ kind: v as LiqCurve }, kinds));
-    const traders = selectRow(t('Traders'), t('Whose levels: everyone\'s, the +PnL traders\' or the −PnL traders\'. +PnL and −PnL share one scale, so a shade is the same amount in both.'),
-      LIQ_GROUPS.map(g => [g, groupName(g)] as [string, string]), view.group, v => this.#pressLiqShow({ group: v as LiqGroup }, traders));
-    body.append(
-      switchRow(t('Same as the levels column'), t('The map draws the kinds and traders the levels column shows. Choosing a kind or traders here gives the map its own until this is on again.'),
+    const shown = this.#liqShown(), view = shown.view, drawn = this.liqScaleOf(), local = (drawn?.shading ?? m.shading) === 'local';
+    const section = (id: string, title: string, summary: () => string, ...rows: HTMLElement[]): { root: HTMLElement; say: () => void } => {
+      const sum = el('span', { class: 'liq-sec-sum' }), say = (): void => { const text = summary(); if (sum.textContent !== text) { sum.textContent = text; setTip(sum, text); } };
+      const root = el('details', { class: 'liq-sec', open: !this.#liqFolded.has(id) }, el('summary', {}, el('span', { class: 'liq-sec-name', textContent: title }), sum), ...rows);
+      root.addEventListener('toggle', () => { if ((root as HTMLDetailsElement).open) this.#liqFolded.delete(id); else this.#liqFolded.add(id); });
+      say();
+      return { root, say };
+    };
+    // Show.
+    const kinds = selectRow(t('Kinds'), shown.heldNote ?? kindHint(curveOf(view)), MAP_KINDS.map(k => [k, kindName(k)] as [string, string]), curveOf(view), v => { this.#pressLiqShow({ kind: v as LiqCurve }); rebuild(); });
+    const traders = selectRow(t('Traders'), tradersHint(view.group), LIQ_GROUPS.map(g => [g, groupName(g)] as [string, string]), view.group, v => { this.#pressLiqShow({ group: v as LiqGroup }); rebuild(); });
+    const show = section('show', t('Show'), () => `${liqMapCaption(this.#liqShown())} · ${sidesName(this.store.state.liqMap.sides)}`,
+      switchRow(t('Same as the levels column'), m.same ? t('Kinds and traders follow the levels column.') : t('The map\'s own kinds and traders; on, the levels column\'s again.'),
         m.same, on => set(on ? { same: true } : { same: false, kind: curveOf(view), group: view.group })),
-      note(t('Drawn: {what}', { what: liqMapCaption(shown) })),
       kinds, traders,
-      selectRow(t('Sides'), t('Both sides, or the longs\' or the shorts\' levels alone, scaled on that side alone.'), LIQ_SIDES.map(v => [v, sidesName(v)] as [string, string]), m.sides, v => set({ sides: v as LiqSides })),
-      selectRow(t('Shading'), lookWords(m.shading).hint, shading, m.shading, v => { set({ shading: v as LaneShading }); rebuild(); }),
-      range,
-    );
+      selectRow(t('Sides'), sidesHint(m.sides), LIQ_SIDES.map(v => [v, sidesName(v)] as [string, string]), m.sides, v => set({ sides: v as LiqSides })));
+    // Strength: Contrast and Opacity are read as they slide (the panel is not built again under the pointer), the section's line with them.
+    const strengthSum = (): string => {
+      const q = this.store.state.liqMap;
+      return [lookWords(q.shading).name, q.shading === 'local' ? '' : q.hold ? t('Hold') : t('Auto'), q.contrast ? `${t('Contrast')} ${q.contrast > 0 ? '+' : ''}${q.contrast}` : '', q.opacity < LIQ_OPACITY.max ? `${q.opacity} %` : ''].filter(Boolean).join(' · ');
+    };
+    const range = selectRow(t('Colour range'), local ? t('Local compares each level with its neighbours: it has no range to hold.') : m.hold ? t('Hold: the amounts stay as you move the chart.') : t('Auto: the amounts follow the view, kept while you drag.'),
+      [['auto', t('Auto')], ['hold', t('Hold')]], m.hold ? 'hold' : 'auto', v => set({ hold: v === 'hold' }));
+    if (local) { range.querySelector('select')!.disabled = true; range.classList.add('dim'); }
+    let strength: { root: HTMLElement; say: () => void } | null = null;
+    const contrast = rangeRow(t('Contrast'), t('Right brings the smaller levels up, left leaves only the largest; the middle draws the map as it is. Double-click to reset.'),
+      { min: LIQ_CONTRAST.min, max: LIQ_CONTRAST.max, step: 1, value: m.contrast, format: v => v > 0 ? `+${v}` : String(v) }, v => { set({ contrast: v }); strength?.say(); });
+    const slider = contrast.querySelector('input')!;
+    slider.ondblclick = () => { slider.value = String(LIQ_CONTRAST.neutral); slider.dispatchEvent(new Event('input')); };
+    const opacity = rangeRow(t('Opacity'), t('How strongly the map shows under the candles; its key is not changed.'),
+      { min: LIQ_OPACITY.min, max: LIQ_OPACITY.max, step: 5, value: m.opacity, format: v => `${v} %` }, v => { set({ opacity: v }); strength?.say(); });
+    const shadingRow = selectRow(t('Shading'), lookWords(m.shading).hint, LANE_SHADINGS.map(s => [s, lookWords(s).name] as [string, string]), m.shading, v => { set({ shading: v as LaneShading }); rebuild(); });
+    const strong = strength = section('strength', t('Strength'), strengthSum, shadingRow, range, contrast, opacity);
+    // Reading.
     const touchDetails = isPhone() || isCoarse(), details = this.store.state.cellDetails;
-    body.append(touchDetails
-      ? selectRow(t('Cell details'), CELL_DETAILS_TOUCH_TIP, CELL_DETAILS_TOUCH, details === 'off' ? 'off' : 'menu', v => this.store.set({ cellDetails: readCellDetails(v) }))
-      : selectRow(t('Cell details'), CELL_DETAILS_TIP, CELL_DETAILS_OPTIONS, details, v => this.store.set({ cellDetails: readCellDetails(v) })));
+    const reading = section('reading', t('Reading'), () => {
+      const d = this.store.state.cellDetails, opts = touchDetails ? CELL_DETAILS_TOUCH : CELL_DETAILS_OPTIONS;
+      return `${t('Cell details')}: ${(opts.find(([v]) => v === (touchDetails && d !== 'off' ? 'menu' : d)) ?? opts[0]!)[1]}`;
+    }, touchDetails
+      ? selectRow(t('Cell details'), CELL_DETAILS_TOUCH_TIP, CELL_DETAILS_TOUCH, details === 'off' ? 'off' : 'menu', v => { this.store.set({ cellDetails: readCellDetails(v) }); rebuild(); })
+      : selectRow(t('Cell details'), CELL_DETAILS_TIP, CELL_DETAILS_OPTIONS, details, v => { this.store.set({ cellDetails: readCellDetails(v) }); rebuild(); }));
+    const reset = button(t('Reset map'), () => { this.store.set({ liqMap: { ...LIQ_MAP_DEFAULTS } }); rebuild(); },
+      t('The map\'s settings as they first were: the same as the levels column, both sides, Balanced, Auto, Contrast in the middle, full opacity.'), 'liq-reset');
+    body.append(show.root, strong.root, reading.root, el('div', { class: 'liq-foot' }, reset));
   }
+  /** The Liquidations panel's sections folded in this window (`#buildLiqHeat`), kept while the panel is built again. */
+  #liqFolded = new Set<string>();
   /** What the open Heatmap panel was built for (`#heatPanelKey`): a flip of the Layer menu, or a change under the layer that one of its rows
    *  reads, builds it again; `#heatPanelBuild` is its builder. */
   #heatPanelFor = '';
@@ -1919,7 +1972,17 @@ function liqKeyTip(shading: LaneShading, d: LiqScaleDrawn, cut: number | null): 
   const pooled = d.pooled ? ` ${t('+PnL and −PnL share this scale: a shade is the same amount in both.')}` : '';
   return `${what}. ${strips} ${scale}${from}${local}${pooled}${held}`;
 }
-/** Sides' choices in words. */
+/** Sides' choices in words, and the line said under the chosen one. */
 function sidesName(sides: LiqSides): string {
   return sides === 'longs' ? t('Longs') : sides === 'shorts' ? t('Shorts') : t('Both');
+}
+function sidesHint(sides: LiqSides): string {
+  return sides === 'longs' ? t('The longs\' levels alone, scaled on their own.') : sides === 'shorts' ? t('The shorts\' levels alone, scaled on their own.') : t('Longs and shorts, on one scale.');
+}
+/** The line said under the chosen kind and traders (`#buildLiqHeat`). */
+function kindHint(kind: LiqCurve): string {
+  return kind === 'stops' ? t('Where stop orders would trigger.') : kind === 'both' ? t('Liquidations and stops added up.') : kind === 'takes' ? t('Take profits alone: they close positions the other way.') : t('Where positions would be liquidated.');
+}
+function tradersHint(group: LiqGroup): string {
+  return group === 'all' ? t('Every trader\'s levels.') : t('One group\'s levels, on the scale +PnL and −PnL share.');
 }

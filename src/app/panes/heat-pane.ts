@@ -3806,7 +3806,10 @@ export class HeatPane {
     ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     ctx.imageSmoothingEnabled = false;
     const g = heat.grid, gx0 = v.xOf(g.t0, pw), gy0 = v.yOf(g.p1, ph);
+    // Opacity (liq-map.ts): the whole picture, the scale and the key unchanged.
+    ctx.globalAlpha = state.liqMap.opacity / 100;
     ctx.drawImage(heat.image, gx0, gy0, v.xOf(g.t1, pw) - gx0, v.yOf(g.p0, ph) - gy0);
+    ctx.globalAlpha = 1;
     const from = heat.grid.heldFrom;
     if (from !== null) {
       const x0 = Math.max(0, v.xOf(from, pw)), x1 = Math.min(pw, v.xOf(Math.min(now, v.t1), pw));

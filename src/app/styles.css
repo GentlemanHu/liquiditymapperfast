@@ -1236,6 +1236,19 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .panel-body { overflow-y: auto; padding: 2px 14px 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; min-height: 0; }
 .panel h4 { margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 10px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
 .panel-note { margin: 8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+/* The Liquidations panel's sections (toolbar.ts `#buildLiqHeat`): a heading that folds, with a line of what is chosen in it. */
+.panel .liq-sec { margin-top: 14px; }
+.panel .liq-sec:first-child { margin-top: 4px; }
+.panel .liq-sec > summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; list-style: none; padding: 2px 0 4px; border-bottom: 1px solid var(--line); }
+.panel .liq-sec > summary::-webkit-details-marker { display: none; }
+.panel .liq-sec > summary::before { content: ""; flex: none; align-self: center; width: 0; height: 0; border: 4px solid transparent; border-left: 5px solid var(--muted); border-right-width: 0; transition: transform .15s; }
+.panel .liq-sec[open] > summary::before { transform: rotate(90deg); }
+.panel .liq-sec-name { flex: none; font-size: 10px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.panel .liq-sec-sum { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 11px; color: var(--text); }
+.panel .liq-sec[open] > summary > .liq-sec-sum { color: var(--muted); }
+.panel .liq-sec > summary:hover .liq-sec-name { color: var(--text); }
+.panel .field.dim { opacity: .5; }
+.panel .liq-foot { margin-top: 14px; display: flex; justify-content: flex-end; }
 /* The Run locally panel (run-local/panel.ts): what a copy at home adds, the prompt for an AI assistant shown in a box that scrolls, its Copy,
    then By hand and the layouts folded under their titles, and the guide and the code at the foot. */
 .panel .rl-lead { margin: 10px 0 10px; font-size: 12.5px; line-height: 1.45; }
