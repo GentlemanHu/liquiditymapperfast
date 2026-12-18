@@ -4880,5 +4880,10 @@
  "Where this script's table stands on the map. With the mouse: drag the table.": "Где на карте стоит таблица этого скрипта. Мышью: перетащите таблицу.",
  "Moved by hand": "Перемещена вручную",
  "Table size": "Размер таблицы",
- "How large this script's table is. With the mouse: pull its corner.": "Какого размера таблица этого скрипта. Мышью: потяните за её угол."
+ "How large this script's table is. With the mouse: pull its corner.": "Какого размера таблица этого скрипта. Мышью: потяните за её угол.",
+ "Combine groups": "Объединить группы",
+ "Combine with up to two more groups of this list.": "Объединить ещё с двумя группами из этого списка, не больше.",
+ "Three groups are combined, the most. Untick one with + to swap it.": "Объединены три группы — это максимум. Чтобы заменить одну, снимите её отметку через +.",
+ "Choose one group by all-time profit or by account size first; + then combines it with up to two more of the same list.": "Сначала выберите одну группу по прибыли за всё время или по размеру счёта; затем + объединит её ещё с двумя из того же списка.",
+ "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "Нажмите + рядом со списком, чтобы показать вместе две или три группы из одного списка; выбор одной в списке снова показывает её одну."
 }

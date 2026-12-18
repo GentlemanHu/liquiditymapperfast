@@ -4813,5 +4813,10 @@
  "Where this script's table stands on the map. With the mouse: drag the table.": "Dove sta sulla mappa la tabella di questo script. Con il mouse: trascina la tabella.",
  "Moved by hand": "Spostata a mano",
  "Table size": "Dimensione della tabella",
- "How large this script's table is. With the mouse: pull its corner.": "Quanto è grande la tabella di questo script. Con il mouse: tira il suo angolo."
+ "How large this script's table is. With the mouse: pull its corner.": "Quanto è grande la tabella di questo script. Con il mouse: tira il suo angolo.",
+ "Combine groups": "Combina gruppi",
+ "Combine with up to two more groups of this list.": "Combina con al massimo altri due gruppi di questo elenco.",
+ "Three groups are combined, the most. Untick one with + to swap it.": "Sono combinati tre gruppi, il massimo. Togline uno con + per sostituirlo.",
+ "Choose one group by all-time profit or by account size first; + then combines it with up to two more of the same list.": "Scegli prima un gruppo per profitto storico o per dimensione del conto; poi + lo combina con al massimo altri due dello stesso elenco.",
+ "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "Premi + accanto all'elenco per mostrare insieme due o tre gruppi dello stesso elenco; sceglierne uno nell'elenco lo mostra di nuovo da solo."
 }

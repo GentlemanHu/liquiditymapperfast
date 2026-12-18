@@ -4525,5 +4525,10 @@
  "Where this script's table stands on the map. With the mouse: drag the table.": "このスクリプトの表がマップのどこにあるか。マウスなら表をドラッグします。",
  "Moved by hand": "手で動かした位置",
  "Table size": "表の大きさ",
- "How large this script's table is. With the mouse: pull its corner.": "このスクリプトの表の大きさ。マウスなら角を引きます。"
+ "How large this script's table is. With the mouse: pull its corner.": "このスクリプトの表の大きさ。マウスなら角を引きます。",
+ "Combine groups": "グループを組み合わせる",
+ "Combine with up to two more groups of this list.": "このリストの他のグループと最大2つまで組み合わせます。",
+ "Three groups are combined, the most. Untick one with + to swap it.": "3つのグループを組み合わせています(上限)。入れ替えるには + で1つ外してください。",
+ "Choose one group by all-time profit or by account size first; + then combines it with up to two more of the same list.": "まず全期間の利益か口座サイズでグループを1つ選んでください。+ で同じリストの他のグループを最大2つまで組み合わせられます。",
+ "Press + beside the list to show two or three groups of the same list together; choosing one in the list shows it alone again.": "リストの横の + を押すと、同じリストのグループを2つか3つまとめて表示できます。リストで1つを選ぶと、そのグループだけの表示に戻ります。"
 }

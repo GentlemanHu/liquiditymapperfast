@@ -7,7 +7,7 @@ import { language, t, tn } from '../i18n.ts';
 import { paletteOf, type Palette } from '../theme.ts';
 import type { Bounds } from '../view.ts';
 import type { Box } from '../placement.ts';
-import { bandOf, blockBars, dotRadius, dotShown, dotsFrom, halfOf, lowerBound, sizeOf, splitOf, toldDay, unlabelledShare, type BlockBar, type LitGroup, type PositionsGroup } from './model.ts';
+import { blockBars, dotRadius, dotShown, dotsFrom, halfOf, lowerBound, splitOf, toldDay, unlabelledShare, whoShown, type BlockBar, type LitGroup, type PositionsGroup } from './model.ts';
 import { PositionsLayer, type LitPick, type LitSpan, type Sets } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
@@ -164,8 +164,8 @@ export class Positions {
   get group(): PositionsGroup { const chosen = this.prefs.value.group, split = splitOf(chosen); return !split || this.#tells(split) ? chosen : halfOf(chosen); }
   /** The days drawn that touch [t0, t1) and whose files do not tell `group`, one of the eight, apart, by their starts. By account size: of the circles as they are drawn, none whose file is on its way. */
   unreadDays(group: LitGroup, t0: number, t1: number): number[] {
-    if (sizeOf(group) >= 0) return this.#drawn().days.filter(d => !d.account && d.n > 0 && d.dayStart < t1 && d.dayStart + DAY_MS > t0 && !this.lives?.waits(d.day)).map(d => d.dayStart);
-    return bandOf(group) < 0 ? [] : this.sets().filter(d => !d.banded && d.dayStart < t1 && d.dayStart + DAY_MS > t0).map(d => d.dayStart);
+    if (splitOf(group) === 'size') return this.#drawn().days.filter(d => !d.account && d.n > 0 && d.dayStart < t1 && d.dayStart + DAY_MS > t0 && !this.lives?.waits(d.day)).map(d => d.dayStart);
+    return splitOf(group) !== 'pnl' ? [] : this.sets().filter(d => !d.banded && d.dayStart < t1 && d.dayStart + DAY_MS > t0).map(d => d.dayStart);
   }
 
   get switchState(): PositionsSwitch { return positionsSwitch({ tiers: this.env.tiers(), service: this.env.service(), phone: this.env.phone(), ent: this.env.ent(), on: this.prefs.value.on }); }
@@ -307,7 +307,7 @@ export class Positions {
     for (const d of this.drawnSets()) { const s = of(d); if (s) for (let i = lowerBound(d.t, d.n, s.from); i < d.n && d.t[i]! < s.to; i++) if (dotShown(d, i, lane)) { n++; if (d.live) live++; if (d.life) followed = true; } }
     const shown = n && this.#inView(lane, of);
     if (!n && checks && typeof checks === 'object') unread = this.unreadDays(lane, checks.first, checks.last + 1)[0];
-    this.#ownHeld = { key, circles: { checks, n, shown, ...(live ? { live } : {}), ...(followed ? { followed: true } : {}), ...(unread === undefined ? {} : { unread, ...(sizeOf(lane) >= 0 ? { split: 'size' as const } : {}) }) } };
+    this.#ownHeld = { key, circles: { checks, n, shown, ...(live ? { live } : {}), ...(followed ? { followed: true } : {}), ...(unread === undefined ? {} : { unread, ...(splitOf(lane) === 'size' ? { split: 'size' as const } : {}) }) } };
     return this.#ownHeld.circles;
   }
   /**
@@ -470,7 +470,7 @@ export class Positions {
     const group = this.group, key = `${this.source.version}|${group}|${b.start}|${edges.join(',')}`;
     if (this.#sizesHeld.key === key) return this.#sizesHeld.rows;
     const today = this.source.today, dots = b.provisional ? (today?.totals.day === b.day ? today.dots : null) : this.source.days().find(d => d.totals.day === b.day)?.dots ?? null;
-    const rows = dots && (bandOf(group) < 0 || dots.banded) && (sizeOf(group) < 0 || dots.account) ? sizeRows(dots, group, b.start, b.end, edges) : null;
+    const rows = dots && (splitOf(group) !== 'pnl' || dots.banded) && (splitOf(group) !== 'size' || dots.account) ? sizeRows(dots, group, b.start, b.end, edges) : null;
     this.#sizesHeld = { key, rows };
     return rows;
   }
@@ -507,7 +507,7 @@ export class Positions {
   /** What the view does not show of one of the eight groups: the days whose files do not name it, or that none of its circles is in view. */
   #noteOf(group: LitGroup): string {
     const v = this.#view;
-    if ((bandOf(group) < 0 && sizeOf(group) < 0) || !v) return '';
+    if (!splitOf(group) || !v) return '';
     const key = `${this.#drawnKey}|${group}|${v.t0}|${v.t1}|${v.p0}|${v.p1}|${language()}`;
     if (this.#noteHeld?.key !== key) {
       this.#noteHeld = { key, note: this.#unreadIn(group) || (this.#anyInView(group) ? '' : t('None of its positions is in this view.')) };
@@ -522,8 +522,8 @@ export class Positions {
   #unreadIn(group: LitGroup): string {
     const v = this.#view;
     if (!v) return '';
-    const days = unreadWords(this.unreadDays(group, v.t0, v.t1), sizeOf(group) >= 0 ? 'size' : 'pnl');
-    if (sizeOf(group) < 0) return days;
+    const days = unreadWords(this.unreadDays(group, v.t0, v.t1), splitOf(group) === 'size' ? 'size' : 'pnl');
+    if (splitOf(group) !== 'size') return days;
     const n = this.#count((d, i) => d.account ? d.account[i] === NOT_TOLD : d.live === true, () => ({ from: -Infinity, to: Infinity }));
     return [days, n ? tn(n, '{n} circle in view has no account size on record.', '{n} circles in view have no account size on record.', { n: fixedFormat(0).format(n) }) : ''].filter(Boolean).join(' ');
   }
@@ -628,8 +628,7 @@ export class Positions {
   knows(print: Print): boolean { return this.drawn && print.id === HYPERLIQUID && this.live !== null && (this.live.labelOf(print) !== null || this.live.waits(print)); }
   /** Whether the map draws the circle of a position of `who` worth `usd`: of the group shown or named in the pane, and not smaller than the smallest shown. */
   #draws(who: { group: number; band: number; account: number }, usd: number): boolean {
-    const group = this.#lane ?? this.group, one = bandOf(group), size = sizeOf(group);
-    return usd >= this.prefs.value.minUsd && (group === 'all' || (size >= 0 ? who.account === size : one >= 0 ? who.band === one : who.group === (group === 'profitable' ? DOT_GROUP.profitable : DOT_GROUP.losing)));
+    return usd >= this.prefs.value.minUsd && whoShown(this.#lane ?? this.group, who);
   }
   /**
    * The map's hook for a trade's bubble under the pointer (HeatPane `bubbleTold`), `r` its radius at (`x`, `y`): what the order is known to have done and the line of
