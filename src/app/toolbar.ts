@@ -49,7 +49,7 @@ import { buildLiqLevelPanel, releaseLiqLevelPanel } from './liq-panel.ts';
 import type { LiqLevelsSource } from './liq-levels.ts';
 import { liqLevelsUrl } from './liq-url.ts';
 import { LIQ_CONTRAST, contrastLut, drawnFrom, rampBackground, sideColours, stepAmounts } from './liq-heat.ts';
-import { liqMapName, type LiqScaleDrawn } from './liq-map.ts';
+import { liqMapName, type LiqMapSettings, type LiqScaleDrawn } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
 import { lookWords } from './levels-look.ts';
 import type { AnchorSnapshot } from './traded/anchor.ts';
@@ -115,6 +115,11 @@ const IDLE_GRACE_MS = 20_000;
  */
 const LAYER_CHOICE = AVAILABLE_LAYERS.length > 1;
 /** The heatmap's colour range and smoothing, said alike by Settings' rows and the Heatmap key's panel. */
+/** The Liquidations layer's Colour range (liq-map.ts `hold`), on its key's lock and in the Colour range row. */
+const LIQ_RANGE_TIP = t('Colour range: Auto, the amounts the shades stand for follow the view (kept while you drag the chart); Hold, they stay, so a shade keeps its amount as you move. Changing kinds, traders or the unit lets go.');
+const LIQ_RANGE_LOCAL_TIP = t('Local compares each level with the levels around it, so it has no range to hold.');
+const LOCK_OPEN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.8"/></svg>';
+const LOCK_SHUT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const COLOUR_RANGE_TIP = t('Auto: the colour window follows the data (recomputed on recenter, market change, zoom and every 10 s). Off: it stays where it is.');
 const SMOOTHING_TIP = t('Vertical smoothing when price rows get thin (zoomed out): Auto smooths with a ~5 px Gaussian below 15 px per row, so far walls stay visible; Off draws every row exactly.');
 /**
@@ -368,10 +373,17 @@ export class Toolbar {
   #sourceSlot = el('span', { class: 'heat-slot' });
   #colourSlot = el('span', { class: 'heat-slot' });
   #liqShading = el('select', { ariaLabel: t('Shading'), tip: t('How strongly each level is drawn: Balanced, where the money is; Steps, each shade three times the amount of the one before; Local, a level against the levels around it.') });
-  /** The Settings sheet's Source and Colours rows, renamed and hidden under the Liquidations layer (`#layerRows`). */
+  /** The Settings sheet's Source and Colours rows, renamed and hidden under the Liquidations layer (`#layerRows`), and the order book's own. */
   #sheetSourceRow: HTMLElement | null = null;
   #sheetColourRow: HTMLElement | null = null;
+  #sheetBookRows: HTMLElement[] = [];
+  /**
+   * The Liquidations key's lock (Colour range, liq-map.ts `hold`), beside the key under the layer: open, the amounts follow the view; closed,
+   * they stay as they were when it was pressed. The three advisers' "lock on the key", 2026-12-18.
+   */
+  #liqLock = el('button', { class: 'split-cfg liq-lock', type: 'button', hidden: true });
   #layerRows(liq: boolean): void {
+    for (const row of this.#sheetBookRows) if (row.hidden !== liq) row.hidden = liq;
     if (this.#sheetSourceRow && this.#sheetSourceRow.hidden !== liq) this.#sheetSourceRow.hidden = liq;
     const label = this.#sheetColourRow?.querySelector('.sheet-label'), text = liq ? t('Shading') : t('Colours');
     if (label && label.textContent !== text) label.textContent = text;
@@ -672,7 +684,8 @@ export class Toolbar {
     };
     this.#heatKey.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildHeat(tools, body, () => this.#heatPanel?.render(build));
-      this.#heatPanel = this.#track(togglePanel(this.#heatKey, { title: t('Heatmap'), width: 380, align: 'left', onClose: () => { this.#heatPanel = null; this.onHeatPanelClose(); } }, build), build);
+      this.#heatPanelBuild = build;
+      this.#heatPanel = this.#track(togglePanel(this.#heatKey, { title: t('Heatmap'), width: 380, align: 'left', onClose: () => { this.#heatPanel = null; this.#heatPanelBuild = null; this.onHeatPanelClose(); } }, build), build);
       if (this.#heatPanel) this.onWarmHeatScales(true);
     };
     this.#settingsKeys.traded.onclick = () => {
@@ -700,7 +713,8 @@ export class Toolbar {
     this.#heat.scale.onchange = () => this.store.set({ heat: { ...this.store.state.heat, scale: readHeatScale(this.#heat.scale.value) } });
     this.#wireHeatScaleSelect(this.#heat.scale);
     this.#heat.lit.oninput = () => { const lit = readHeatLit(Number(this.#heat.lit.value)); this.#heat.litOut.textContent = fmtLit(lit); this.store.set({ heat: { ...this.store.state.heat, lit } }); };
-    this.#heat.auto.onclick = () => this.store.set({ heat: { ...this.store.state.heat, auto: !this.store.state.heat.auto } });
+    this.#heat.auto.onclick = () => liqLayer() ? this.#toggleLiqHold() : this.store.set({ heat: { ...this.store.state.heat, auto: !this.store.state.heat.auto } });
+    this.#liqLock.onclick = () => this.#toggleLiqHold();
     for (const [value, label] of CELL_DETAILS_OPTIONS) this.#heat.details.append(new Option(label, value));
     this.#heat.details.onchange = () => this.store.set({ cellDetails: readCellDetails(this.#heat.details.value) });
     for (const [value, label] of CELL_DETAILS_TOUCH) this.#heat.detailsTouch.append(new Option(label, value));
@@ -1056,7 +1070,7 @@ export class Toolbar {
       this.#sheet?.close();
       this.#fillHeatControls();
       // The colour scale with the Heatmap key at its end (the scale may come back from a phone's Settings row).
-      this.#heatSplit.replaceChildren(this.#heatScale, this.#heatKey);
+      this.#heatSplit.replaceChildren(this.#heatScale, this.#liqLock, this.#heatKey);
       const inCorner = this.#mapHost !== null;
       if (inCorner) { this.#mapTools.replaceChildren(this.#layoutCorner, this.#goto, this.#rangeCorner, ...(this.#drawCorner ? [this.#drawCorner] : []), this.#recenter, this.#mapMax); this.#mapHost!.prepend(this.#mapTools); }
       const host = this.#statusHost;
@@ -1316,8 +1330,8 @@ export class Toolbar {
         // Under the Liquidations layer its own shading takes the Colours' row and the book's Source row rests (liq-map.ts); `sync` keeps both
         // in step when Layer is flipped in the open sheet, which is not filled again for it.
         ...(LAYER_CHOICE ? [field(t('Layer'), this.#layer)] : []), this.#sheetSourceRow = field(t('Source'), this.#sourceSlot), this.#sheetColourRow = field(t('Colours'), this.#colourSlot),
-        field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), field(t('Smoothing'), this.#heat.smooth),
-        field(t('Colour scale'), this.#heat.scale), litRow,
+        field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), ...(this.#sheetBookRows = [field(t('Smoothing'), this.#heat.smooth),
+        field(t('Colour scale'), this.#heat.scale)]), litRow,
         // A phone or a touch screen chooses Off or On (the box's tap opens the menu); a mouse the three.
         field(t('Cell details'), isPhone() || isCoarse() ? this.#heat.detailsTouch : this.#heat.details)], helpButton('heatmap'))] : []),
       section('venues', t('Venues'), [field(t('Market'), this.#market, true), field(t('Markets'), this.#scope, true), el('div', { class: 'sheet-chips' }, this.#chips, this.#blocked)], this.#venuesButton!),
@@ -1387,7 +1401,7 @@ export class Toolbar {
     }
     setValue(this.#layer, state.layer);
     this.#toggleButtons.forEach((b, i) => b.classList.toggle('on', state.show[PANE_TOGGLES[i]![0]]));
-    lamp(this.#heat.auto, state.heat.auto); lamp(this.#trades, state.show.bubbles); lamp(this.#liquidations, state.liquidations.on); lamp(this.#liqLevels, state.liqLevels.on); lamp(this.#absorption, state.absorption.on); lamp(this.#highlights, state.highlight.on); lamp(this.#traded, state.show.traded); lamp(this.#keyLevels, state.keyLevels.on); lamp(this.#vwap, state.vwap.on); lamp(this.#tpo, state.tpo.on); lamp(this.#scripts, state.show.script); lamp(this.#footprint, state.show.footprint); lamp(this.#range, state.rangeTool || state.range !== null); lamp(this.#rangeCorner, state.rangeTool || state.range !== null);
+    lamp(this.#trades, state.show.bubbles); lamp(this.#liquidations, state.liquidations.on); lamp(this.#liqLevels, state.liqLevels.on); lamp(this.#absorption, state.absorption.on); lamp(this.#highlights, state.highlight.on); lamp(this.#traded, state.show.traded); lamp(this.#keyLevels, state.keyLevels.on); lamp(this.#vwap, state.vwap.on); lamp(this.#tpo, state.tpo.on); lamp(this.#scripts, state.show.script); lamp(this.#footprint, state.show.footprint); lamp(this.#range, state.rangeTool || state.range !== null); lamp(this.#rangeCorner, state.rangeTool || state.range !== null);
     if (this.#awake.checked !== state.keepAwake) this.#awake.checked = state.keepAwake;
     if (this.#tabPrice.checked !== state.tabPrice) this.#tabPrice.checked = state.tabPrice;
     if (this.#tabIcon.checked !== state.tabIcon) this.#tabIcon.checked = state.tabIcon;
@@ -1419,9 +1433,20 @@ export class Toolbar {
     this.#sourceSlot.hidden = liq;
     if (this.#colourSlot.firstChild !== colour) this.#colourSlot.replaceChildren(colour);
     this.#layerRows(liq);
+    if (this.#heatPanel && this.#heatPanelBuild && this.#heatPanelFor !== this.#heatPanelKey()) this.#heatPanel.render(this.#heatPanelBuild);
     setTip(this.#heat.contrast, liq ? t('Contrast: right brings the smaller levels up, left leaves only the largest; the middle draws the map as it is. Double-click to reset.') : t('Contrast: right reveals thinner liquidity, left keeps only the biggest walls, and the far left tones even those down. Double-click to reset.'));
     this.#showHeatKey(state.theme, liq, shifted);
-    for (const c of [this.#heat.auto, this.#heat.smooth, this.#heat.scale, this.#heat.lit]) if (c.disabled !== liq) c.disabled = liq;
+    for (const c of [this.#heat.smooth, this.#heat.scale, this.#heat.lit]) if (c.disabled !== liq) c.disabled = liq;
+    // Colour range: the order book's Auto, or under the layer its own (lit while the amounts follow the view); Local has no range to hold.
+    const local = liq && (this.liqScaleOf()?.shading ?? state.liqMap.shading) === 'local', held = liq && state.liqMap.hold;
+    if (this.#heat.auto.disabled !== local) this.#heat.auto.disabled = local;
+    lamp(this.#heat.auto, liq ? !held : state.heat.auto);
+    setTip(this.#heat.auto, liq ? (local ? LIQ_RANGE_LOCAL_TIP : LIQ_RANGE_TIP) : COLOUR_RANGE_TIP);
+    this.#liqLock.hidden = !liq; this.#liqLock.disabled = local;
+    if (this.#liqLock.dataset.held !== String(held)) { this.#liqLock.dataset.held = String(held); this.#liqLock.innerHTML = held ? LOCK_SHUT : LOCK_OPEN; }
+    this.#liqLock.setAttribute('aria-pressed', String(held));
+    this.#liqLock.setAttribute('aria-label', t('Hold the colour range'));
+    setTip(this.#liqLock, local ? LIQ_RANGE_LOCAL_TIP : held ? t('Held: each shade keeps its amount as you move the chart. Click to let the colours follow the view again.') : LIQ_RANGE_TIP);
     if (!liq) {
       // The Liquidations key may have hidden an end it had no amount for.
       this.#heat.lo.hidden = false; this.#heat.hi.hidden = false;
@@ -1571,6 +1596,7 @@ export class Toolbar {
     this.#heat.legend.style.background = legendBackground(style, paletteOf(theme), shifted);
     setTip(this.#heat.legend, '');
   }
+  #toggleLiqHold(): void { const m = this.store.state.liqMap; this.store.set({ liqMap: { ...m, hold: !m.hold } }); }
   /**
    * The key under the Liquidations layer (the three advisers, 2026-12-18): two thin ramps, the longs' above in the falling colour (they sell)
    * and the shorts' below in the rising one, each from faint to full through the map's own shading and Contrast; at their ends the amounts
@@ -1693,6 +1719,8 @@ export class Toolbar {
    * A phone's Settings sheet shows the same controls as rows.
    */
   #buildHeat(tools: HTMLElement, body: HTMLElement, rebuild: () => void): void {
+    this.#heatPanelFor = this.#heatPanelKey();
+    if (this.store.state.layer === 'liquidation') { this.#buildLiqHeat(tools, body, rebuild); return; }
     const set = (change: Partial<AppState['heat']>): void => { this.store.set({ heat: { ...this.store.state.heat, ...change } }); };
     const h = this.store.state.heat, choices: [string, string][] = [['auto', t('Auto')], ['off', t('Off')]];
     tools.append(helpButton('heatmap'));
@@ -1712,6 +1740,34 @@ export class Toolbar {
     body.append(touchDetails
       ? selectRow(t('Cell details'), CELL_DETAILS_TOUCH_TIP, CELL_DETAILS_TOUCH, details === 'off' ? 'off' : 'menu', v => this.store.set({ cellDetails: readCellDetails(v) }))
       : selectRow(t('Cell details'), CELL_DETAILS_TIP, CELL_DETAILS_OPTIONS, details, v => this.store.set({ cellDetails: readCellDetails(v) })));
+  }
+
+  /**
+   * The Heatmap panel under the Liquidations layer: the map's own settings as built so far (liq-map.ts), Cell details shared with the book.
+   * It becomes the layer's full panel (Show, Strength, Reading) in the next steps of the 2026-12-18 design.
+   */
+  #buildLiqHeat(tools: HTMLElement, body: HTMLElement, rebuild: () => void): void {
+    const m = this.store.state.liqMap, set = (change: Partial<LiqMapSettings>): void => { this.store.set({ liqMap: { ...this.store.state.liqMap, ...change } }); };
+    tools.append(helpButton('heatmap'));
+    const shading = LANE_SHADINGS.map(s => [s, lookWords(s).name] as [string, string]), drawn = this.liqScaleOf(), local = (drawn?.shading ?? m.shading) === 'local';
+    const range = selectRow(t('Colour range'), local ? LIQ_RANGE_LOCAL_TIP : LIQ_RANGE_TIP, [['auto', t('Auto')], ['hold', t('Hold')]], m.hold ? 'hold' : 'auto', v => set({ hold: v === 'hold' }));
+    range.querySelector('select')!.disabled = local;
+    body.append(
+      selectRow(t('Shading'), lookWords(m.shading).hint, shading, m.shading, v => { set({ shading: v as LaneShading }); rebuild(); }),
+      range,
+    );
+    const touchDetails = isPhone() || isCoarse(), details = this.store.state.cellDetails;
+    body.append(touchDetails
+      ? selectRow(t('Cell details'), CELL_DETAILS_TOUCH_TIP, CELL_DETAILS_TOUCH, details === 'off' ? 'off' : 'menu', v => this.store.set({ cellDetails: readCellDetails(v) }))
+      : selectRow(t('Cell details'), CELL_DETAILS_TIP, CELL_DETAILS_OPTIONS, details, v => this.store.set({ cellDetails: readCellDetails(v) })));
+  }
+  /** What the open Heatmap panel was built for (`#heatPanelKey`): a flip of the Layer menu, or a change under the layer that one of its rows
+   *  reads, builds it again; `#heatPanelBuild` is its builder. */
+  #heatPanelFor = '';
+  #heatPanelBuild: ((tools: HTMLElement, body: HTMLElement) => void) | null = null;
+  #heatPanelKey(): string {
+    const s = this.store.state;
+    return s.layer === 'liquidation' ? `liquidation|${s.liqMap.shading}|${s.liqMap.hold}|${this.liqScaleOf()?.shading ?? ''}` : s.layer;
   }
 
   /**
@@ -1819,5 +1875,6 @@ function liqKeyTip(shading: LaneShading, d: LiqScaleDrawn, cut: number | null): 
     : t('Balanced: the median level {med}, full strength from {top}, per 0.03 % of price.', { med: amount(d.med), top: amount(d.top) });
   const from = cut !== null ? ` ${t('Drawn from {amount}.', { amount: amount(cut) })}` : '';
   const local = d.chosen === 'local' && shading !== 'local' ? ` ${t('Local needs the half-hourly history: on views over 120 days Balanced is drawn.')}` : '';
-  return `${what}. ${strips} ${scale}${from}${local}`;
+  const held = d.held ? ` ${t('Held: these amounts stay as you move the chart.')}` : '';
+  return `${what}. ${strips} ${scale}${from}${local}${held}`;
 }

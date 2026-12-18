@@ -235,9 +235,11 @@ function localOf(row: LiqRow, edges: readonly number[], bl: readonly Bucket[], b
  * bucket against its own snapshot's neighbours, then held over the time it stood. Balanced and Steps read their rule from a table by the
  * cell's log bin (the rule depends on the amount alone), so a redraw takes one logarithm a cell. With the scale they were drawn on: the
  * median, Balanced's full strength (`top`, the 99.5th percentile), the largest cell (`max`) and the least amount coloured (`floor`).
+ * `held` (Colour range: Hold) draws Balanced and Steps on a scale taken earlier instead, so a shade keeps its amount as the chart moves;
+ * Local, which has no range, ignores it.
  */
 export interface HeatScaleUsed { med: number; top: number; max: number; floor: number }
-export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatInput): { alpha: Float32Array; side: Uint8Array } & HeatScaleUsed {
+export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatInput, held?: HeatScaleUsed | null): { alpha: Float32Array; side: Uint8Array } & HeatScaleUsed {
   const n = grid.cols * grid.cells, alpha = new Float32Array(n), side = new Uint8Array(n), bins = new Uint16Array(n), counts = new Uint32Array(BINS);
   let count = 0, top = 0;
   for (let i = 0; i < n; i++) {
@@ -251,11 +253,11 @@ export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatI
   const max = top, { med } = fromCounts(counts, count, max), full = shareTop(counts, count, max);
   // The Lanes' floor in dollars; in coins its worth at the newest snapshot's mark.
   const newest = grid.rows[grid.rows.length - 1]?.mark ?? 0, floor = input.coins ? (newest > 0 ? LANE_FLOOR / newest : 0) : LANE_FLOOR;
-  const used = { med, top: full, max, floor };
-  if (!(med > 0)) return { alpha, side, ...used };
+  const fit = { med, top: full, max, floor }, used = held && held.med > 0 && shading !== 'local' ? held : fit;
+  if (!(used.med > 0)) return { alpha, side, ...used };
   if (shading !== 'local') {
-    const rule = shading === 'steps' ? (u: number) => stepStrength(u, med) : heatOver(med, full, floor), table = new Float32Array(BINS);
-    for (let b = 0; b < BINS; b++) table[b] = rule(Math.min(max, binMiddle(b)));
+    const rule = shading === 'steps' ? (u: number) => stepStrength(u, used.med) : heatOver(used.med, used.top, used.floor), table = new Float32Array(BINS);
+    for (let b = 0; b < BINS; b++) table[b] = rule(Math.min(Math.max(max, used.max), binMiddle(b)));
     for (let i = 0; i < n; i++) if (side[i]) alpha[i] = table[bins[i]!]!;
     return { alpha, side, ...used };
   }

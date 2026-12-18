@@ -113,7 +113,7 @@ import { DRAG_MIN_PX, selects } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
-import { HOLD_CADENCES, contrastLut, heatGrid, heatReading, heatStrengths, ofLongs, type HeatGrid, type HeatInput } from '../liq-heat.ts';
+import { HOLD_CADENCES, contrastLut, heatGrid, heatReading, heatStrengths, ofLongs, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
 import type { LaneShading } from '../liq-math.ts';
 import { liqMapName, type LiqScaleDrawn } from '../liq-map.ts';
 import { liqHistoryChanged, onLiqHistory, sharedLiqHistory } from '../liq-history-shared.ts';
@@ -3735,7 +3735,26 @@ export class HeatPane {
     const closed = s.wide ? null : history.closedBefore(now), chosen = state.liqMap.shading, shading: LaneShading = s.wide && chosen === 'local' ? 'balanced' : chosen;
     const cols = Math.max(1, Math.min(1200, Math.round(pw / 2))), cells = Math.max(1, Math.min(1000, Math.round(ph / 2)));
     const takesAlone = view.takes && !view.liq && !view.stops, coins = inCoins();
-    const contrast = state.liqMap.contrast, key = [history.version, viewKey(view), v.t0, v.t1, v.p0, v.p1, cols, cells, shading, contrast, coins, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, p.candleUp, p.candleDown].join('|');
+    // Colour range (liq-map.ts `hold`): Hold draws on the scale on screen when it was pressed, let go when what is drawn changes (kinds,
+    // traders, unit, the rollups); Auto follows the view but keeps its scale while the chart is dragged, worked out again when it rests.
+    // Local has no range: it compares each level with its neighbours.
+    const holdAt = `${viewKey(view)}|${coins}|${s.wide}`, moving = !!(this.#drag?.panning || this.#zoomDrag || this.#scaleDrag);
+    let held: HeatScaleUsed | null = null;
+    if (shading !== 'local') {
+      if (state.liqMap.hold) {
+        if (this.#liqMapHeld && this.#liqMapHeld.at !== holdAt) {
+          this.#liqMapHeld = null;
+          queueMicrotask(() => { const m = this.store.state.liqMap; if (m.hold) this.store.set({ liqMap: { ...m, hold: false } }); });
+        } else {
+          this.#liqMapHeld ??= this.#liqFit?.at === holdAt ? this.#liqFit : null;
+          held = this.#liqMapHeld?.scale ?? null;
+        }
+      } else {
+        this.#liqMapHeld = null;
+        if (moving && this.#liqFit?.at === holdAt) held = this.#liqFit.scale;
+      }
+    }
+    const contrast = state.liqMap.contrast, key = [history.version, viewKey(view), v.t0, v.t1, v.p0, v.p1, cols, cells, shading, contrast, coins, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, p.candleUp, p.candleDown, held ? `${held.med}|${held.top}` : ''].join('|');
     let heat = this.#heat;
     // A redraw costs some 50 ms: while the view moves the last picture is drawn where it now stands, worked out again at most every
     // `HEAT_EVERY_MS`, and once more when the view rests.
@@ -3745,7 +3764,12 @@ export class HeatPane {
     } else if (heat?.key !== key) {
       this.#heatAt = performance.now();
       const input: HeatInput = { rows: s.rows, edges: s.edges, capMs, t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1, cols, cells, now, closedBefore: closed, coins };
-      const grid = heatGrid(input), { alpha, side, ...scale } = heatStrengths(grid, shading, input);
+      const grid = heatGrid(input), { alpha, side, ...scale } = heatStrengths(grid, shading, input, held);
+      // The scale the view was fitted to, for Hold to take and for a drag to keep; a hold pressed before any picture takes the first.
+      if (!held && shading !== 'local') {
+        this.#liqFit = { at: holdAt, scale };
+        if (state.liqMap.hold) this.#liqMapHeld = this.#liqFit;
+      }
       const image = this.#heat?.image ?? document.createElement('canvas');
       image.width = cols; image.height = cells;
       const c2 = image.getContext('2d')!, data = c2.createImageData(cols, cells), px = data.data;
@@ -3760,7 +3784,7 @@ export class HeatPane {
       }
       c2.putImageData(data, 0, 0);
       heat = this.#heat = { key, grid, input, image, takesAlone };
-      this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, ...scale });
+      this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: !!held && state.liqMap.hold, ...scale });
     }
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
@@ -3782,6 +3806,9 @@ export class HeatPane {
     ctx.restore();
   }
 
+  /** The scale the layer was last fitted to the view (`at`: what was drawn), and the one Hold keeps (`#paintLiqHeat`). */
+  #liqFit: { at: string; scale: HeatScaleUsed } | null = null;
+  #liqMapHeld: { at: string; scale: HeatScaleUsed } | null = null;
   /** The scale the Liquidations layer was last drawn on, for the Heatmap deck's key (`onStats`). */
   #liqDrawn: LiqScaleDrawn | null = null;
   get liqMapScale(): LiqScaleDrawn | null { return this.#liqDrawn; }
@@ -3790,7 +3817,7 @@ export class HeatPane {
     this.#liqDrawn = next;
     // The key changes only when something it shows does: a pan that keeps the amounts within a few per cent does not touch the toolbar.
     const near = (a: number, b: number): boolean => Math.abs(a - b) <= 0.02 * Math.max(Math.abs(a), Math.abs(b));
-    if (was && was.shading === next.shading && was.chosen === next.chosen && was.coins === next.coins && was.wide === next.wide && was.takesAlone === next.takesAlone
+    if (was && was.shading === next.shading && was.chosen === next.chosen && was.coins === next.coins && was.wide === next.wide && was.takesAlone === next.takesAlone && was.held === next.held
       && was.contrast === next.contrast && viewKey(was.view) === viewKey(next.view) && near(was.med, next.med) && near(was.top, next.top) && near(was.floor, next.floor)) return;
     this.onStats();
   }

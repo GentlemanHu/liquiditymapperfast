@@ -154,6 +154,21 @@ test('the key\'s amounts: the median and full strength (the 99.5th percentile, n
   assert.deepEqual(stepAmounts(9), [1, 9, 27, 81, 243, 729]);
 });
 
+test('Hold: Balanced and Steps drawn on the scale kept, whatever the view holds now; Local has no range and ignores it', () => {
+  const at: Record<number, [number, number]> = {};
+  for (let i = 0; i < 160; i++) at[i] = [1e5, 1e5];
+  const inp = input([row(0, at)], { t1: H, cols: 4, p0: 95_000, p1: 105_000, cells: 400 }), g = heatGrid(inp);
+  const fit = heatStrengths(g, 'balanced', inp);
+  // A scale kept from a busier view: ten times the median and top. Every cell is fainter on it, and the scale returned is the one kept.
+  const kept = { med: fit.med * 10, top: fit.top * 10, max: fit.max * 10, floor: fit.floor };
+  const held = heatStrengths(g, 'balanced', inp, kept);
+  assert.deepEqual({ med: held.med, top: held.top, max: held.max, floor: held.floor }, kept);
+  const lit = [...fit.alpha].findIndex(a => a > 0);
+  assert.ok(held.alpha[lit]! < fit.alpha[lit]!, `fainter on the kept scale (${held.alpha[lit]} against ${fit.alpha[lit]})`);
+  assert.ok(heatStrengths(g, 'steps', inp, kept).alpha[lit]! < heatStrengths(g, 'steps', inp).alpha[lit]!);
+  assert.deepEqual([...heatStrengths(g, 'local', inp, kept).alpha], [...heatStrengths(g, 'local', inp).alpha], 'Local ignores it');
+});
+
 test('the pointer in coins: each bucket at its own price, the sum to the mark and the other side the same way', () => {
   const rows = [row(0, { 0: [1e6, 5e5], 1: [2e6, 0] })];
   const inp = input(rows, { t1: H, cols: 4, coins: true }), g = heatGrid(inp);
@@ -185,8 +200,8 @@ test('Contrast bends the layer: the middle draws as it is, right brings small le
 
 test('the map\'s own settings: shading and Contrast, every saved value checked', () => {
   assert.deepEqual(readLiqMap(undefined), LIQ_MAP_DEFAULTS);
-  assert.deepEqual(LIQ_MAP_DEFAULTS, { shading: 'balanced', contrast: 0 });
-  assert.deepEqual(readLiqMap({ shading: 'local', contrast: -60.4 }), { shading: 'local', contrast: -60 });
-  assert.deepEqual(readLiqMap({ shading: 'nope', contrast: 400 }), { shading: 'balanced', contrast: 100 });
+  assert.deepEqual(LIQ_MAP_DEFAULTS, { shading: 'balanced', contrast: 0, hold: false });
+  assert.deepEqual(readLiqMap({ shading: 'local', contrast: -60.4, hold: true }), { shading: 'local', contrast: -60, hold: true });
+  assert.deepEqual(readLiqMap({ shading: 'nope', contrast: 400, hold: 'yes' }), { shading: 'balanced', contrast: 100, hold: false });
   assert.deepEqual(readLiqMap({ contrast: Number.NaN }), LIQ_MAP_DEFAULTS);
 });
