@@ -99,13 +99,12 @@ function hiddenByFilter(venue: string, kind: 'spot' | 'perp' | null, scope: stri
   return back ? t('{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.', { venue }) : t('{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.', { venue });
 }
 // Liquidation levels are not a layer but the Chart deck's Liq levels, drawn over the heatmap.
-const LAYERS: [Layer, string][] = [['liquidity', t('Liquidity')], ['stopLoss', t('Stop loss')], ['takeProfit', t('Take profit')]];
+/** The layers the menu offers (the ones with no data source are left out: nothing in the menu says "upcoming"). */
+const LAYERS: [Layer, string][] = [['liquidity', t('Order book')], ['liquidation', t('Liquidations')]];
 /** What the Waves strength does, for its slider in the Waves panel and in a phone's Settings. */
 const WAVE_STRENGTH_TIP = t('How strongly the waves are drawn, from barely there at the left to strong at the right. A busy market is held back at any strength.');
 /** A chosen venue that has no book for this long gets a chip saying so (a start-up that is merely slow does not). */
 const IDLE_GRACE_MS = 20_000;
-/** What the dropdown says next to a layer that cannot be chosen yet. */
-const UPCOMING = 'upcoming';
 /**
  * Whether there is a layer to choose (Karl, 2026-11-12: each button in the bar a precious resource): the Layer menu stands in the Heatmap deck
  * and in Settings only once a second layer can be drawn; while Liquidity is the only one it is left out.
@@ -190,7 +189,7 @@ export class Toolbar {
   #coinNotice = el('div', { class: 'notice info', role: 'status', hidden: true });
   #market = el('select', { class: 'market', ariaLabel: t('Market'), tip: t("Market: whose candles, footprint and open interest the chart shows. The heatmap always combines every enabled venue's book, whatever is chosen here.") });
   #timeframes = el('div', { class: 'seg' });
-  #layer = el('select', { ariaLabel: t('Layer'), tip: t('Layer drawn on the map. Liquidity is the order-book heatmap; stop-loss and take-profit layers are upcoming (they need data a static page cannot hold a key for).') });
+  #layer = el('select', { ariaLabel: t('Layer'), tip: t('Layer drawn on the map: the order book, or the liquidation levels as they stood over time (HyperTracker\'s snapshots of Hyperliquid\'s BTC positions), with the kinds, traders and Scales chosen for the liquidation levels.') });
   #toggles = el('div', { class: 'seg toggles' });
   #chips = el('div', { class: 'chips' });
   /** Venues this location cannot reach, beside the live ones, so their absence is explained where it is noticed. */
@@ -562,9 +561,7 @@ export class Toolbar {
     for (const b of this.#timeframes.children) (b as HTMLElement).dataset.shortcut = `tf-${b.textContent}`;
     this.#timeframes.append(this.#chartType);
     for (const [id, label] of LAYERS) {
-      const available = AVAILABLE_LAYERS.includes(id), option = new Option(available ? label : `${label} · ${UPCOMING}`, id);
-      option.disabled = !available;
-      this.#layer.append(option);
+      if (AVAILABLE_LAYERS.includes(id)) this.#layer.append(new Option(label, id));
     }
     this.#layer.onchange = () => this.store.set({ layer: this.#layer.value as Layer });
     for (const [key, label] of PANE_TOGGLES) {

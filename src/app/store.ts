@@ -50,11 +50,12 @@ import { TRADES_DEFAULTS, readTrades, tradesRev5Default, type TradesSettings } f
 
 export type Layer = 'liquidity' | 'liquidation' | 'stopLoss' | 'takeProfit';
 /**
- * Layers that can be chosen today. The others need a data source that is not connected yet; while only one can be chosen, the Layer menu stays
- * out of the bar and Settings (toolbar.ts `LAYER_CHOICE`, 2026-11-12).
- * Liquidation levels are not a layer: they are drawn over the heatmap from the Chart deck (`liqLevels`).
+ * Layers that can be chosen today: the order book's heatmap, and the liquidation levels' history as a heat map under the same candles
+ * (liq-heat.ts, 2026-12-18), of the kinds and traders the Levels control shows and on its Scales. The others need a data source that is not
+ * connected; the Layer menu stands in the Heatmap deck and Settings once two can be chosen (toolbar.ts `LAYER_CHOICE`, 2026-11-12).
+ * Today's liquidation levels stay where they are: the column and the lanes at the live edge, from the Chart deck (`liqLevels`).
  */
-export const AVAILABLE_LAYERS: readonly Layer[] = ['liquidity'];
+export const AVAILABLE_LAYERS: readonly Layer[] = ['liquidity', 'liquidation'];
 export type LadderMode = 'aggregated' | 'single' | 'compact';
 export type LadderShow = 'levels' | 'cumulative' | 'both';
 /** Which kind of market the liquidity views draw: spot books, perpetual books, or every enabled venue. */

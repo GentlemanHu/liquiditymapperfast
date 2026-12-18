@@ -48,7 +48,11 @@ export const LANE_FLOOR = 1e4;
 export function laneHeat(values: readonly number[], top: number): (usd: number) => number {
   const sorted = values.filter(v => v > 0).sort((a, b) => a - b);
   if (!sorted.length) return () => 0;
-  const med = sorted[sorted.length >> 1]!, max = Math.max(top, sorted[sorted.length - 1]!), den = Math.log1p(max / med);
+  return heatOver(sorted[sorted.length >> 1]!, Math.max(top, sorted[sorted.length - 1]!));
+}
+/** `laneHeat`'s rule once its median `med` and its largest `max` are known (the liquidation heat map finds them without sorting: liq-heat.ts). */
+export function heatOver(med: number, max: number): (usd: number) => number {
+  const den = Math.log1p(max / med);
   // One row, or rows all alike: each is the largest.
   if (!(den > 0)) return usd => usd < LANE_FLOOR ? 0 : 0.88;
   return usd => usd < LANE_FLOOR ? 0 : 0.04 + 0.84 * Math.min(1, Math.log1p(usd / med) / den) ** 1.4;

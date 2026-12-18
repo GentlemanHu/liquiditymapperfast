@@ -9,7 +9,7 @@ import { gridRowPrice, rasterFloor } from '../heatmap/coins.ts';
 import { amount, figure, inCoins, inUnits, unitFloor, units } from '../units.ts';
 import { isCoarse, isPhone } from '../device.ts';
 import { levelsHistoryShown } from '../depth-copies.ts';
-import { dimOutside, mirrorFrame, mirrorStats, paintBand, paintMirrorBox, percentText, type MirrorLine, type MirrorStats } from '../mirror.ts';
+import { BALANCED_RATIO, dimOutside, mirrorFrame, mirrorStats, paintBand, paintMirrorBox, percentText, ratioWords, type MirrorLine, type MirrorStats } from '../mirror.ts';
 import { PROFILE_CANDLES_BACK_MS, TIMEFRAMES, askedSpan, valueAreaKey, windowProfileKey, type Hub, type RasterResult, type RasterScale } from '../hub.ts';
 import { ensureDeltaFlow } from '../delta/flows.ts';
 import { StripHighlightMemo, coarseCandles, drawnTimeframe, joinRows, paintVolumeStrip, stripBars, stripHistoryFrom, stripLines, stripNamesTop, withEarlier, type StripBar } from '../measures/volume-strip.ts';
@@ -75,7 +75,7 @@ import { toast } from '../toast.ts';
 import { blockMsOf, editScope, withEdits } from '../tpo/settings.ts';
 import { currentCoin, scaledUsd, unscaledUsd } from '../coin.ts';
 import { liqLevelsUrl, traderSplit } from '../liq-url.ts';
-import { compareLocked, curveOf, groupName, heldBack, kindName, laneGroupsOf, levelsDescription, liveAsk, liveLaneSplit, liveLaneView, liveSplit, liveView, takesBeside, lockedChoice, lockedNote, narrowView, ownTakes, pairApart, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
+import { compareLocked, curveOf, groupName, heldBack, kindName, laneGroupsOf, levelsDescription, liveAsk, liveDepthView, liveLaneSplit, liveLaneView, liveSplit, liveView, takesBeside, lockedChoice, lockedNote, narrowView, ownTakes, pairApart, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
 import { apartTitles, columnNotes, columnTip, columnTitles, liqWhy, takesLeftOut, takesRatioWords, narrowFor, ordersAbsent, pairDescription, pairName, snapshotGap, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
 import { levelsOrderSide } from '../order-side.ts';
 import { edgeLabel, momentPlace, ribbonRuns, ringPrices, type RibbonColumn, type ZoneSide } from '../depth-zone.ts';
@@ -113,6 +113,9 @@ import { DRAG_MIN_PX, selects } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
+import { HOLD_CADENCES, heatGrid, heatReading, heatStrengths, type HeatGrid, type HeatInput } from '../liq-heat.ts';
+import { liqHistoryChanged, onLiqHistory, sharedLiqHistory } from '../liq-history-shared.ts';
+import { LIQ_HOLD_MS } from '../liq-history.ts';
 import { cellMenuItems, cellMode, macMenuClick, macPointer, menuFooter, menuHint, menuTitle, travelled } from '../heatmap/cell-menu.ts';
 import { CLOSE_TAB, OUTLINE_MS, REST_MS, REST_PX, cardHeight, cardWidth, paintBandOutline, paintCloseTab, paintRestCard, peakOf, rowHistory, spansDays, venueShares, type RestCard } from '../heatmap/rest-card.ts';
 import { drawVenueMark } from '../venue-marks.ts';
@@ -793,6 +796,8 @@ export class HeatPane {
    * the levels show (liquidations, stops, take profits), and is out of sight while that is what the pane shows. A page element over the drawing, placed
    * where the column is drawn (`#paintLiqColumn`); the heading's band is as tall as what it holds (`#liqHeadH`), History included.
    */
+  /** The Liquidations layer's last drawing (liq-heat.ts): what it was made for, its grid, its picture, kept while nothing it reads changed. */
+  #heat: { key: string; grid: HeatGrid; input: HeatInput; image: HTMLCanvasElement; takesAlone: boolean } | null = null;
   readonly #liqHistory = el('button', { class: 'liq-history', type: 'button', hidden: true, tip: plusFree() && !plusTiers() ? t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane.') : t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane. The last {n} days are free; older history is part of Plus.', { n: FREE_DAYS }) }, t('History'));
   #liqHeadH = liqHeading(undefined, 0, false).band;
   /** What each column's longest bar holds, said under it on the time axis's strip once that is drawn (`#sayBarMax`); made afresh each frame. */
@@ -1188,6 +1193,8 @@ export class HeatPane {
     this.#liveButton.addEventListener('click', () => this.jumpToNow());
     // The first Depth pane on Levels, brought back where it was closed beside a copy (depth-copies.ts), so the history is seen at once.
     this.#liqHistory.addEventListener('click', () => this.store.set({ show: { ...this.store.state.show, depth: true }, depthSource: 'liq', depthFirst: true }));
+    // The Liquidations layer redraws as the history's answers land (the page lives as long as this pane).
+    onLiqHistory(() => { if (this.store.state.layer === 'liquidation') this.invalidate(); });
     for (const button of [this.#liqKind, this.#liqPhone]) {
       button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-expanded', 'false');
       // Where the column is too narrow to split, the control says it draws one series, and what (Sol, review 2026-11-27).
@@ -3685,6 +3692,8 @@ export class HeatPane {
   }
 
   #paintLayers(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
+    if (state.layer === 'liquidation') { this.#paintLiqHeat(ctx, state, pw, ph); return; }
+    this.#heat = null;
     if (state.layer === 'liquidity') return;
     const levels = state.layers[state.layer] ?? [];
     if (!levels.length) return;
@@ -3700,6 +3709,86 @@ export class HeatPane {
       ctx.fillRect(0, y - 1.5, pw, 3);
     }
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * The Liquidations layer (liq-heat.ts): the liquidation levels' history of the kinds and traders the Levels control shows, as the Depth pane
+   * reads them (`liveDepthView`: everyone's liquidations without Plus), on the Levels control's Scales, under the candles. BTC only, as the
+   * history is. The newest snapshot stands to now, faintly hatched from its time, with a tick there.
+   */
+  #paintLiqHeat(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
+    const p = this.#palette;
+    if (currentCoin().coin !== 'BTC' || !liqLevelsUrl()) { this.#heat = null; this.#sayHeat(ctx, pw, ph, t('Liquidation levels are for BTC only for now.')); return; }
+    const history = sharedLiqHistory(), v = this.view, now = pageNow(), view = liveDepthView(state.liqLevels);
+    history.ensure(v.t0, v.t1, now, liqHistoryChanged, view);
+    const s = history.series(v.t0, v.t1, view);
+    if (!s.edges) { this.#heat = null; this.#sayHeat(ctx, pw, ph, t('The liquidation levels\' history is loading…')); return; }
+    // A row stands to the next one, at most three times the series' cadence: 90 minutes for the ~29-minute rows, 12 hours for 4-hour rollups.
+    const capMs = s.wide ? HOLD_CADENCES * Math.max(3_600_000, s.holdMs - LIQ_HOLD_MS) : LIQ_HOLD_MS;
+    const closed = s.wide ? null : history.closedBefore(now), shading = state.liqLevels.laneShading ?? 'balanced';
+    const cols = Math.max(1, Math.min(1200, Math.round(pw / 2))), cells = Math.max(1, Math.min(1000, Math.round(ph / 2)));
+    const takesAlone = view.takes && !view.liq && !view.stops;
+    const key = [history.version, viewKey(view), v.t0, v.t1, v.p0, v.p1, cols, cells, shading, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, p.candleUp, p.candleDown].join('|');
+    let heat = this.#heat;
+    if (heat?.key !== key) {
+      const input: HeatInput = { rows: s.rows, edges: s.edges, capMs, t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1, cols, cells, now, closedBefore: closed };
+      const grid = heatGrid(input), { alpha, side } = heatStrengths(grid, shading, input);
+      const image = this.#heat?.image ?? document.createElement('canvas');
+      image.width = cols; image.height = cells;
+      const c2 = image.getContext('2d')!, data = c2.createImageData(cols, cells), px = data.data;
+      // Coloured by what the levels do (Karl's rule): the longs' liquidations and stops sell, below the price, in the falling colour; the
+      // shorts' buy, above it, in the rising one. Take profits alone the other way round, as the stripe draws them.
+      const lc = rgbOf(c2, takesAlone ? p.candleUp : p.candleDown), sc = rgbOf(c2, takesAlone ? p.candleDown : p.candleUp);
+      for (let c = 0; c < cols; c++) for (let j = 0; j < cells; j++) {
+        const i = c * cells + j, a = alpha[i]!;
+        if (!(a > 0)) continue;
+        const o = (j * cols + c) * 4, rgb = side[i] === 1 ? lc : sc;
+        px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = Math.round(Math.min(1, a) * 255);
+      }
+      c2.putImageData(data, 0, 0);
+      heat = this.#heat = { key, grid, input, image, takesAlone };
+    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(heat.image, 0, 0, pw, ph);
+    const from = heat.grid.heldFrom;
+    if (from !== null) {
+      const x0 = Math.max(0, v.xOf(from, pw)), x1 = Math.min(pw, v.xOf(Math.min(now, v.t1), pw));
+      if (x1 > x0) {
+        ctx.save(); ctx.beginPath(); ctx.rect(x0, 0, x1 - x0, ph); ctx.clip();
+        ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.16; ctx.lineWidth = 1; ctx.beginPath();
+        for (let x = x0 - ph - ((x0 - ph) % 8); x < x1; x += 8) { ctx.moveTo(x, ph); ctx.lineTo(x + ph, 0); }
+        ctx.stroke(); ctx.restore();
+      }
+      const xt = v.xOf(from, pw);
+      if (xt >= 0 && xt <= pw) { ctx.globalAlpha = 0.7; ctx.fillStyle = p.muted; ctx.fillRect(Math.round(xt), 0, 1, 6); }
+    }
+    ctx.restore();
+  }
+
+  /** A word in the middle of the Liquidations layer where it has nothing to draw. */
+  #sayHeat(ctx: CanvasRenderingContext2D, pw: number, ph: number, text: string): void {
+    ctx.save(); ctx.fillStyle = this.#palette.muted; ctx.textAlign = 'center'; ctx.fillText(text, pw / 2, ph / 2); ctx.restore();
+  }
+
+  /**
+   * What the Liquidations layer reads under the pointer (`heatReading`): the snapshot standing there, its bucket at that price, every dollar
+   * between there and that snapshot's mark, and the side that leads as far from it. With the snapshot's mark, which the price line reads from.
+   */
+  #liqHeatLines(at: number, price: number): { mark: number; lines: InfoLine[] } | null {
+    const heat = this.#heat;
+    if (!heat) return null;
+    const r = heatReading(heat.grid, heat.input.edges, at, price);
+    if (!r) return null;
+    const longs = t('Longs'), shorts = t('Shorts'), mine = r.side === 'long' ? longs : shorts, theirs = r.side === 'long' ? shorts : longs;
+    // The side below the mark sells (liquidations, stops), the side above buys; take profits alone the other way round.
+    const sells = (r.side === 'long') !== heat.takesAlone;
+    const lines: InfoLine[] = [{ text: t('Snapshot {time}', { time: clock(r.row.asOf) }), color: 'muted' },
+      { label: mine, text: amount(inUnits(r.bucket, price)), color: sells ? 'sell' : 'buy', bold: true },
+      { label: t('From the mark'), text: amount(inUnits(r.toMark, price)) }];
+    const [lead, lag] = r.toMark >= r.other ? [{ name: mine, usd: r.toMark }, { name: theirs, usd: r.other }] : [{ name: theirs, usd: r.other }, { name: mine, usd: r.toMark }];
+    if (lead.usd > 0 && lag.usd > 0) lines.push({ text: lead.usd / lag.usd < BALANCED_RATIO ? t('About even') : t('{leader}: {ratio} as much as {other}', { leader: lead.name, ratio: ratioWords(lead.usd, lag.usd), other: lag.name }), color: 'muted' });
+    return { mark: r.row.mark, lines };
   }
 
   /** Volume baseline and anomaly flags for the candles on screen, recomputed only when the candles or the sensitivity change. */
@@ -6427,14 +6516,17 @@ export class HeatPane {
       // The price and the book there, then what the scripts on the map draw at that candle.
       const scripted = this.scriptHover(hv.t, y, touch);
       const liquidation = state.liqLevels.on ? this.#liquidationLines(state, x, y, ph, touch) : [];
-      if (state.layer === 'liquidity' || liquidation.length || scripted.length) {
-        const from = liquidation.length ? this.#liqPrice(state) : 0, lines: InfoLine[] = [{ label: t('Price'), text: from > 0 ? `${fmtPrice(hv.price!)} · ${distancePct(hv.price!, from)}` : fmtPrice(hv.price!) }];
+      // The Liquidations layer: what stood there, its price read from that snapshot's mark.
+      const heat = state.layer === 'liquidation' ? this.#liqHeatLines(hv.t, hv.price!) : null;
+      if (state.layer === 'liquidity' || heat || liquidation.length || scripted.length) {
+        const from = heat ? heat.mark : liquidation.length ? this.#liqPrice(state) : 0, lines: InfoLine[] = [{ label: t('Price'), text: from > 0 ? `${fmtPrice(hv.price!)} · ${distancePct(hv.price!, from)}` : fmtPrice(hv.price!) }];
         const cell = state.layer === 'liquidity' ? this.valueAt(hv.t, hv.price!) : null;
         if (cell) {
           const side = bookSide(cell), source = side ? this.#sourceOf(hv.t, hv.price!, side) : '';
           if (side) lines.push({ label: side === 'ask' ? t('Ask') : t('Bid'), text: amount(inUnits(Math.max(cell.bid, cell.ask), cell.price)), color: side === 'ask' ? 'above' : 'below', bold: true });
           if (source) lines.push({ label: t('Source'), text: source });
         }
+        if (heat) lines.push(...heat.lines);
         lines.push(...liquidation);
         lines.push(...scripted);
         // On hover the card opens once a mouse rests here and a click pins it, never beside a pinned one; over the liquidation levels' stripe,
@@ -7395,4 +7487,13 @@ export class HeatPane {
       e.preventDefault(); this.#unpinCard();
     });
   }
+}
+
+/** A CSS colour's red, green and blue as the canvas reads it (the palette's colours come in any CSS form). */
+function rgbOf(ctx: CanvasRenderingContext2D, css: string): [number, number, number] {
+  ctx.fillStyle = '#000'; ctx.fillStyle = css;
+  const v = String(ctx.fillStyle);
+  if (v[0] === '#') { const n = parseInt(v.slice(1, 7), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  const m = v.match(/[\d.]+/g);
+  return m && m.length >= 3 ? [Number(m[0]), Number(m[1]), Number(m[2])] : [128, 128, 128];
 }
