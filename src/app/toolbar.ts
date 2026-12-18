@@ -1606,7 +1606,7 @@ export class Toolbar {
   #showLiqKey(theme: string): void {
     const st = this.store.state, drawn = this.liqScaleOf(), shading = drawn?.shading ?? st.liqMap.shading, lut = contrastLut(st.liqMap.contrast);
     const ends = drawn ? liqKeyEnds(shading, drawn) : { lo: '', hi: '' }, cut = drawn ? drawnFrom(shading, drawn, lut) : null;
-    const key = ['liq', themeKey(theme), shading, st.liqMap.contrast, ends.lo, ends.hi, cut === null ? '' : amount(cut), drawn ? liqMapName(drawn.view) : '', drawn?.takesAlone ? 1 : 0, drawn?.chosen ?? ''].join('|');
+    const key = ['liq', themeKey(theme), shading, st.liqMap.contrast, ends.lo, ends.hi, cut === null ? '' : amount(cut), drawn ? liqMapName(drawn.view) : '', drawn?.takesAlone ? 1 : 0, drawn?.chosen ?? '', drawn?.held ? 1 : 0].join('|');
     if (this.#heat.legend.dataset.key === key) return;
     this.#heat.legend.dataset.key = key;
     const c = sideColours(paletteOf(theme));
