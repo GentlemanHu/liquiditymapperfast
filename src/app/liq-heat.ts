@@ -20,6 +20,15 @@ export const REF_PCT = 1 / 32;
 /** The longest a row stands with no row after it, as a multiple of the series' cadence. */
 export const HOLD_CADENCES = 3;
 
+/**
+ * The Heatmap deck's colour key while this layer is on: the longs' colour at the left fading to nothing in the middle, the shorts' at the
+ * right, as the layer paints them (take profits alone the other way round). The order book's colour bar would say nothing true here.
+ */
+export function liqLegendBackground(p: { candleUp: string; candleDown: string }, takesAlone: boolean): string {
+  const longs = takesAlone ? p.candleUp : p.candleDown, shorts = takesAlone ? p.candleDown : p.candleUp;
+  return `linear-gradient(to right, ${longs}, transparent 50%, ${shorts})`;
+}
+
 export interface HeatInput {
   /** The rows in force over the window, any order. */
   rows: readonly LiqRow[];

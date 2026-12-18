@@ -48,6 +48,8 @@ import { buildKeyLevelPanel } from './keylevels/panel.ts';
 import { buildLiqLevelPanel, releaseLiqLevelPanel } from './liq-panel.ts';
 import type { LiqLevelsSource } from './liq-levels.ts';
 import { liqLevelsUrl } from './liq-url.ts';
+import { liqLegendBackground } from './liq-heat.ts';
+import { liveDepthView } from './liq-view.ts';
 import type { AnchorSnapshot } from './traded/anchor.ts';
 import type { Anchor } from './anchors/anchors.ts';
 import type { ProfileAnchorStart } from './traded/anchor.ts';
@@ -101,6 +103,8 @@ function hiddenByFilter(venue: string, kind: 'spot' | 'perp' | null, scope: stri
 // Liquidation levels are not a layer but the Chart deck's Liq levels, drawn over the heatmap.
 /** The layers the menu offers (the ones with no data source are left out: nothing in the menu says "upcoming"). */
 const LAYERS: [Layer, string][] = [['liquidity', t('Order book')], ['liquidation', t('Liquidations')]];
+/** Whether the Levels control shows take profits alone, which the Liquidations layer paints the other way round (heat-pane.ts). */
+const takesOnly = (state: AppState): boolean => { const v = liveDepthView(state.liqLevels); return v.takes && !v.liq && !v.stops; };
 /** What the Waves strength does, for its slider in the Waves panel and in a phone's Settings. */
 const WAVE_STRENGTH_TIP = t('How strongly the waves are drawn, from barely there at the left to strong at the right. A busy market is held back at any strength.');
 /** A chosen venue that has no book for this long gets a chip saying so (a start-up that is merely slow does not). */
@@ -1382,9 +1386,11 @@ export class Toolbar {
     setValue(this.#heat.style, state.heat.style); setValue(this.#heat.contrast, String(state.heat.contrast));
     this.#drawnHeatScale = drawnScale;
     const shifted = state.heat.style === 'size' && drawnScale === 'walls';
-    const legendKey = `${state.heat.style}|${shifted ? 1 : 0}|${themeKey(state.theme)}`;
-    if (this.#heat.legend.dataset.key !== legendKey) { this.#heat.legend.dataset.key = legendKey; this.#heat.legend.style.background = legendBackground(state.heat.style, paletteOf(state.theme), shifted); }
-    const lo = window.coins ? coinText(window.lo) : usd(window.lo), hi = window.coins ? coinText(window.hi) : usd(window.hi);
+    // Under the Liquidations layer the key names the two sides in the layer's colours, and the order book's own controls rest, dimmed.
+    const liq = state.layer === 'liquidation', takesAlone = liq && takesOnly(state);
+    this.#showHeatKey(state.theme, liq, takesAlone, shifted);
+    for (const c of [this.#source, this.#heat.style, this.#heat.contrast, this.#heat.auto, this.#heat.smooth, this.#heat.scale, this.#heat.lit]) if (c.disabled !== liq) c.disabled = liq;
+    const lo = liq ? t('Longs') : window.coins ? coinText(window.lo) : usd(window.lo), hi = liq ? t('Shorts') : window.coins ? coinText(window.hi) : usd(window.hi);
     if (this.#heat.lo.textContent !== lo) this.#heat.lo.textContent = lo;
     if (this.#heat.hi.textContent !== hi) this.#heat.hi.textContent = hi;
     this.#showTheme(state.theme);
@@ -1516,9 +1522,16 @@ export class Toolbar {
   /** Redraw the parts of the toolbar that depend on the palette (the legend ramp) for a previewed theme. */
   previewTheme(id: string): void {
     const scale = this.#drawnHeatScale ?? this.store.state.heat.scale;
-    const shifted = this.store.state.heat.style === 'size' && scale === 'walls';
-    this.#heat.legend.dataset.key = `${this.store.state.heat.style}|${shifted ? 1 : 0}|${id}`;
-    this.#heat.legend.style.background = legendBackground(this.store.state.heat.style, paletteOf(id), shifted);
+    const state = this.store.state, shifted = state.heat.style === 'size' && scale === 'walls', liq = state.layer === 'liquidation';
+    this.#showHeatKey(id, liq, liq && takesOnly(state), shifted);
+  }
+  /** The Heatmap deck's colour key: the order book's ramp, or under the Liquidations layer the longs' and shorts' colours. */
+  #showHeatKey(theme: string, liq: boolean, takesAlone: boolean, shifted: boolean): void {
+    const style = this.store.state.heat.style;
+    const key = liq ? `liq|${takesAlone ? 1 : 0}|${themeKey(theme)}` : `${style}|${shifted ? 1 : 0}|${themeKey(theme)}`;
+    if (this.#heat.legend.dataset.key === key) return;
+    this.#heat.legend.dataset.key = key;
+    this.#heat.legend.style.background = liq ? liqLegendBackground(paletteOf(theme), takesAlone) : legendBackground(style, paletteOf(theme), shifted);
   }
   #showTheme(id: string): void {
     const p = paletteOf(id), key = themeKey(id);

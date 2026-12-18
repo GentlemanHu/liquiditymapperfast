@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { REF_PCT, heatGrid, heatReading, heatStrengths, medianAndTop, type HeatInput } from '../src/app/liq-heat.ts';
+import { REF_PCT, heatGrid, heatReading, heatStrengths, liqLegendBackground, medianAndTop, type HeatInput } from '../src/app/liq-heat.ts';
 import { cumulate } from '../src/app/liq-rows.ts';
 import type { LiqRow } from '../src/app/liq-rows.ts';
 
@@ -113,4 +113,10 @@ test('the pointer reads the row standing there, its bucket, the dollars to the m
   assert.ok(Math.abs(r.pct + 0.045) < 1e-9);
   assert.equal(heatReading(g, EDGES, 2 * H, 99_990), null, 'outside the window');
   assert.equal(heatReading(g, EDGES, H / 2, 50_000), null, 'past the last bucket');
+});
+
+test('the deck\'s key: longs at the left in the falling colour, shorts at the right in the rising one, take profits alone swapped', () => {
+  const p = { candleUp: '#0a0', candleDown: '#a00' };
+  assert.equal(liqLegendBackground(p, false), 'linear-gradient(to right, #a00, transparent 50%, #0a0)');
+  assert.equal(liqLegendBackground(p, true), 'linear-gradient(to right, #0a0, transparent 50%, #a00)');
 });
