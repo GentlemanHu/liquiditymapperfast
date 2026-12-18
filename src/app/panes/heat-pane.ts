@@ -113,7 +113,7 @@ import { DRAG_MIN_PX, selects } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
-import { HOLD_CADENCES, heatGrid, heatReading, heatStrengths, ofLongs, type HeatGrid, type HeatInput } from '../liq-heat.ts';
+import { HOLD_CADENCES, contrastLut, heatGrid, heatReading, heatStrengths, ofLongs, type HeatGrid, type HeatInput } from '../liq-heat.ts';
 import { liqHistoryChanged, onLiqHistory, sharedLiqHistory } from '../liq-history-shared.ts';
 import { LIQ_HOLD_MS } from '../liq-history.ts';
 import { cellMenuItems, cellMode, macMenuClick, macPointer, menuFooter, menuHint, menuTitle, travelled } from '../heatmap/cell-menu.ts';
@@ -3731,7 +3731,7 @@ export class HeatPane {
     const closed = s.wide ? null : history.closedBefore(now), shading = state.liqLevels.laneShading ?? 'balanced';
     const cols = Math.max(1, Math.min(1200, Math.round(pw / 2))), cells = Math.max(1, Math.min(1000, Math.round(ph / 2)));
     const takesAlone = view.takes && !view.liq && !view.stops;
-    const key = [history.version, viewKey(view), v.t0, v.t1, v.p0, v.p1, cols, cells, shading, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, p.candleUp, p.candleDown].join('|');
+    const contrast = state.heat.contrast, key = [history.version, viewKey(view), v.t0, v.t1, v.p0, v.p1, cols, cells, shading, contrast, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, p.candleUp, p.candleDown].join('|');
     let heat = this.#heat;
     // A redraw costs some 50 ms: while the view moves the last picture is drawn where it now stands, worked out again at most every
     // `HEAT_EVERY_MS`, and once more when the view rests.
@@ -3747,12 +3747,12 @@ export class HeatPane {
       const c2 = image.getContext('2d')!, data = c2.createImageData(cols, cells), px = data.data;
       // Coloured by what the levels do (Karl's rule): the longs' liquidations and stops sell, below the price, in the falling colour; the
       // shorts' buy, above it, in the rising one. Take profits alone the other way round, as the stripe draws them.
-      const lc = rgbOf(c2, takesAlone ? p.candleUp : p.candleDown), sc = rgbOf(c2, takesAlone ? p.candleDown : p.candleUp);
+      const lc = rgbOf(c2, takesAlone ? p.candleUp : p.candleDown), sc = rgbOf(c2, takesAlone ? p.candleDown : p.candleUp), lut = contrastLut(contrast);
       for (let c = 0; c < cols; c++) for (let j = 0; j < cells; j++) {
         const i = c * cells + j, a = alpha[i]!;
         if (!(a > 0)) continue;
         const o = (j * cols + c) * 4, rgb = side[i] === 1 ? lc : sc;
-        px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = Math.round(Math.min(1, a) * 255);
+        px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = lut[Math.round(Math.min(1, a) * 255)]!;
       }
       c2.putImageData(data, 0, 0);
       heat = this.#heat = { key, grid, input, image, takesAlone };

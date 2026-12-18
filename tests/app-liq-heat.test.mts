@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { REF_PCT, heatGrid, heatReading, heatStrengths, liqLegendBackground, medianAndTop, ofLongs, type HeatInput } from '../src/app/liq-heat.ts';
+import { REF_PCT, heatGrid, heatReading, heatStrengths, liqLegendBackground, medianAndTop, ofLongs, contrastLut, type HeatInput } from '../src/app/liq-heat.ts';
 import { cumulate } from '../src/app/liq-rows.ts';
 import type { LiqRow } from '../src/app/liq-rows.ts';
 
@@ -126,4 +126,13 @@ test('a reading names the longs below the mark, and with take profits alone abov
   assert.equal(ofLongs('short', false), false);
   assert.equal(ofLongs('long', true), false, 'take profits alone: below the mark stand the shorts\' (buys)');
   assert.equal(ofLongs('short', true), true, 'and above it the longs\' (sells)');
+});
+
+test('Contrast bends the layer: the middle draws as it is, right brings small levels up, left leaves the largest, the strongest kept', () => {
+  const mid = contrastLut(50), right = contrastLut(100), left = contrastLut(-100), top = Math.round(0.88 * 255);
+  for (let k = 0; k < 256; k++) assert.equal(mid[k], k, 'the middle changes nothing');
+  assert.ok(right[40]! > 40 && left[40]! < 40, 'a faint cell');
+  assert.equal(left[40], 0, 'gone at the far left');
+  for (const lut of [mid, right, left]) { assert.equal(lut[0], 0); assert.ok(Math.abs(lut[top]! - top) <= 1, 'the strongest stays'); }
+  for (let k = 1; k < 256; k++) assert.ok(right[k]! >= right[k - 1]! && left[k]! >= left[k - 1]!, 'never out of order');
 });

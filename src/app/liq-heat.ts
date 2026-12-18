@@ -13,6 +13,7 @@
  * - Sides are never blended: a cell shows the side with more dollars.
  */
 import type { LiqRow } from './liq-rows.ts';
+import { CONTRAST } from './heatmap/window.ts';
 import { heatOver, localStrengths, stepStrength, type LaneShading, type ShadeRow } from './liq-math.ts';
 
 /** The reference width a cell's dollars are shaded at, in percent of the mark: the history's fine bucket (history.rs `FINE_PCT`). */
@@ -35,6 +36,19 @@ export function liqLegendBackground(p: { candleUp: string; candleDown: string })
  * below. Take profits alone are held swapped (liq-levels.ts `takeProfits`): below the mark stand the shorts' (buys), above the longs' (sells).
  */
 export const ofLongs = (side: 'long' | 'short', takesAlone: boolean): boolean => (side === 'long') !== takesAlone;
+
+/** The strongest a cell is drawn (`heatStrengths`' top), as an opacity byte. */
+const TOP_BYTE = Math.round(0.88 * 255);
+/**
+ * The Heatmap deck's Contrast slider on this layer (-100 to 100, `CONTRAST.neutral` in the middle; Karl, 2026-12-18: "I can't move the
+ * liquidation heatmap scaler"): each cell's opacity byte bent by a power, the strongest cells as they are. Right brings the smaller levels
+ * up, left leaves only the largest: the power is 1/2 at 100, 1 in the middle, 2 at 0 and 8 at -100.
+ */
+export function contrastLut(contrast: number): Uint8Array {
+  const g = 2 ** ((CONTRAST.neutral - contrast) / 50), lut = new Uint8Array(256);
+  for (let k = 1; k < 256; k++) lut[k] = k >= TOP_BYTE ? k : Math.round(TOP_BYTE * Math.pow(k / TOP_BYTE, g));
+  return lut;
+}
 
 export interface HeatInput {
   /** The rows in force over the window, any order. */

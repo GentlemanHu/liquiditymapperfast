@@ -1383,10 +1383,11 @@ export class Toolbar {
     setValue(this.#heat.style, state.heat.style); setValue(this.#heat.contrast, String(state.heat.contrast));
     this.#drawnHeatScale = drawnScale;
     const shifted = state.heat.style === 'size' && drawnScale === 'walls';
-    // Under the Liquidations layer the key names the two sides in the layer's colours, and the order book's own controls rest, dimmed.
+    // Under the Liquidations layer the key names the two sides in the layer's colours, Contrast bends the layer's strengths
+    // (liq-heat.ts `contrastLut`), and the order book's other controls rest, dimmed.
     const liq = state.layer === 'liquidation';
     this.#showHeatKey(state.theme, liq, shifted);
-    for (const c of [this.#source, this.#heat.style, this.#heat.contrast, this.#heat.auto, this.#heat.smooth, this.#heat.scale, this.#heat.lit]) if (c.disabled !== liq) c.disabled = liq;
+    for (const c of [this.#source, this.#heat.style, this.#heat.auto, this.#heat.smooth, this.#heat.scale, this.#heat.lit]) if (c.disabled !== liq) c.disabled = liq;
     const lo = liq ? t('Longs') : window.coins ? coinText(window.lo) : usd(window.lo), hi = liq ? t('Shorts') : window.coins ? coinText(window.hi) : usd(window.hi);
     if (this.#heat.lo.textContent !== lo) this.#heat.lo.textContent = lo;
     if (this.#heat.hi.textContent !== hi) this.#heat.hi.textContent = hi;
