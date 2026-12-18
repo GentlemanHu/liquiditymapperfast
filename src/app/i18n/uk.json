@@ -740,6 +740,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} — біржа без класифікації, тому фільтр «Спот» її приховує. Клацніть, щоб показати її: фільтр повернеться до «Обидва».",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} — біржа без класифікації, тому фільтр «Перп» її приховує. Клацніть, щоб показати її: фільтр повернеться до «Обидва».",
  "Liquidation levels": "Рівні ліквідацій",
+ "A made-up sample drawn as the map draws it now: a narrow wall below the price, a block of large levels above, a quiet first half, one short spike.": "Вигаданий приклад, намальований так, як карта малює зараз: вузька стіна під ціною, блок великих рівнів над нею, спокійна перша половина, один короткий сплеск.",
  "Looks": "Стилі",
  "Own settings": "Власні налаштування",
  "Remove this look": "Видалити цей стиль",

@@ -1249,6 +1249,9 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .panel .liq-sec > summary:hover .liq-sec-name { color: var(--text); }
 .panel .field.dim { opacity: .5; }
 .panel .liq-foot { margin-top: 14px; display: flex; justify-content: flex-end; }
+/* The Liquidations panel's teaching sample (toolbar.ts `#liqSample`): made-up levels drawn with the settings now, between Show and Strength. */
+.panel .liq-sample-block { margin: 10px 0 4px; }
+.panel .liq-sample { display: block; width: 100%; height: auto; aspect-ratio: 10 / 3; border: 1px solid var(--line); border-radius: 4px; }
 /* The Liquidations panel's Looks (toolbar.ts `#liqLooks`): chips, the chosen one lit, a saved one with its remove button; Save look below. */
 .panel .liq-looks-block { margin-top: 4px; }
 .panel .liq-looks-block > .liq-sec-name { display: block; margin-bottom: 6px; }

@@ -50,6 +50,7 @@ import type { LiqLevelsSource } from './liq-levels.ts';
 import { LIQ_GROUPS, liqLevelsUrl, type LiqGroup } from './liq-url.ts';
 import { compareLocked, curveOf, groupName, kindName, plusOn, viewKey, type LiqCurve } from './liq-view.ts';
 import { LIQ_CONTRAST, contrastLut, drawnFrom, rampBackground, sideColours, stepAmounts } from './liq-heat.ts';
+import { SAMPLE, sampleMark, samplePicture } from './liq-sample.ts';
 import { LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, lookOf, lookScaleOf, withLook, type LiqLookId, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, pressMapShow, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
 import { lookWords } from './levels-look.ts';
@@ -1910,7 +1911,7 @@ export class Toolbar {
       ? selectRow(t('Cell details'), CELL_DETAILS_TOUCH_TIP, CELL_DETAILS_TOUCH, details === 'off' ? 'off' : 'menu', v => { this.store.set({ cellDetails: readCellDetails(v) }); rebuild(); })
       : selectRow(t('Cell details'), CELL_DETAILS_TIP, CELL_DETAILS_OPTIONS, details, v => { this.store.set({ cellDetails: readCellDetails(v) }); rebuild(); }));
     // The deck's Contrast slider moves the panel's too (the panel is not built again for it), and the sections' lines follow.
-    const opSlider = opacity.querySelector('input')!, looks = this.#liqLooks(m, set, rebuild, !!drawn?.wide);
+    const opSlider = opacity.querySelector('input')!, looks = this.#liqLooks(m, set, rebuild, !!drawn?.wide), sample = this.#liqSample(body);
     this.#liqPanelFollow = () => {
       if (!body.isConnected) { this.#liqPanelFollow = null; return; }
       const q = this.store.state.liqMap;
@@ -1920,11 +1921,11 @@ export class Toolbar {
         const out = input.nextElementSibling;
         if (out) out.textContent = text;
       }
-      show.say(); strong.say(); reading.say(); looks.follow();
+      show.say(); strong.say(); reading.say(); looks.follow(); sample.follow();
     };
     const reset = button(t('Reset map'), () => { this.store.set({ liqMap: { ...LIQ_MAP_DEFAULTS, saved: this.store.state.liqMap.saved } }); rebuild(); },
       t('The map\'s settings as they first were: the same as the levels column, both sides, Balanced, Auto, Contrast in the middle, full opacity. Your saved looks stay.'), 'liq-reset');
-    body.append(looks.root, show.root, strong.root, reading.root, el('div', { class: 'liq-foot' }, reset));
+    body.append(looks.root, show.root, sample.root, strong.root, reading.root, el('div', { class: 'liq-foot' }, reset));
   }
   /**
    * The Liquidations panel's Looks (liq-map.ts `LIQ_LOOKS`): the five, then the visitor's own, each a chip that sets the map's scaling; the
@@ -1964,6 +1965,61 @@ export class Toolbar {
     follow();
     return { root: el('div', { class: 'liq-looks-block' }, el('div', { class: 'liq-sec-name', textContent: t('Looks') }), chips, line, el('div', { class: 'liq-save' }, name, save)), follow };
   }
+  /**
+   * The teaching sample (liq-sample.ts), between Show and Strength: made-up levels drawn as the map draws them with the settings now. A
+   * change of Shading, Compare across or Side scale fades from the picture before to the new one, also across the panel built again for it
+   * (the same open panel's `body`), not under reduced motion; Contrast, Opacity and Sides redraw at once, as the map does.
+   */
+  #liqSample(body: HTMLElement): { root: HTMLElement; follow: () => void } {
+    const W = 320, H = 96, canvas = el('canvas', { class: 'liq-sample' });
+    canvas.width = W; canvas.height = H;
+    const words = t('A made-up sample drawn as the map draws it now: a narrow wall below the price, a block of large levels above, a quiet first half, one short spike.');
+    canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', words);
+    const draw = (m: LiqMapSettings, theme: string): HTMLCanvasElement => {
+      const p = paletteOf(theme), c = sideColours(p), pic = document.createElement('canvas'), g = pic.getContext('2d')!;
+      pic.width = W; pic.height = H;
+      const { alpha, side } = samplePicture(lookScaleOf(m), m.sides), lut = contrastLut(m.contrast), x = (k: number): number => Math.round(k * W / SAMPLE.cols), y = (j: number): number => Math.round(j * H / SAMPLE.cells);
+      g.fillStyle = p.bg; g.fillRect(0, 0, W, H);
+      for (let col = 0; col < SAMPLE.cols; col++) for (let j = 0; j < SAMPLE.cells; j++) {
+        const i = col * SAMPLE.cells + j, a = alpha[i]!;
+        if (!(a > 0)) continue;
+        g.globalAlpha = lut[Math.round(Math.min(1, a) * 255)]! / 255 * m.opacity / 100;
+        g.fillStyle = side[i] === 1 ? c.long : c.short;
+        g.fillRect(x(col), y(j), x(col + 1) - x(col), y(j + 1) - y(j));
+      }
+      // The price, drifting down across the sample, in steps as each snapshot stands.
+      g.globalAlpha = 0.85; g.strokeStyle = p.text; g.lineWidth = 1.5; g.beginPath();
+      for (let k = 0; k < SAMPLE.cols; k++) {
+        const py = (SAMPLE.p1 - sampleMark(k)) / (SAMPLE.p1 - SAMPLE.p0) * H;
+        if (k) g.lineTo(x(k), py); else g.moveTo(0, py);
+        g.lineTo(x(k + 1), py);
+      }
+      g.stroke();
+      return pic;
+    };
+    let raf = 0;
+    const follow = (): void => {
+      const st = this.store.state, m = st.liqMap, rule = `${m.shading}|${m.across}|${m.sideScale}`, full = `${rule}|${m.contrast}|${m.opacity}|${m.sides}|${st.theme}`;
+      const was = this.#liqSampleWas;
+      if (was?.canvas === canvas && was.full === full) return;
+      const pic = draw(m, st.theme), ctx = canvas.getContext('2d')!, from = was && was.body === body && was.rule !== rule && !matchMedia('(prefers-reduced-motion: reduce)').matches ? was.pic : null;
+      this.#liqSampleWas = { body, canvas, rule, full, pic };
+      cancelAnimationFrame(raf);
+      if (!from) { ctx.drawImage(pic, 0, 0); return; }
+      const start = performance.now();
+      const step = (now: number): void => {
+        const k = Math.min(1, (now - start) / 450);
+        ctx.globalAlpha = 1; ctx.drawImage(from, 0, 0); ctx.globalAlpha = k; ctx.drawImage(pic, 0, 0); ctx.globalAlpha = 1;
+        if (k < 1 && canvas.isConnected) raf = requestAnimationFrame(step);
+      };
+      ctx.drawImage(from, 0, 0);
+      raf = requestAnimationFrame(step);
+    };
+    follow();
+    return { root: el('div', { class: 'liq-sample-block' }, canvas, el('p', { class: 'panel-note', textContent: words })), follow };
+  }
+  /** The sample last drawn (`#liqSample`): the picture a change in the same open panel fades from. */
+  #liqSampleWas: { body: HTMLElement; canvas: HTMLCanvasElement; rule: string; full: string; pic: HTMLCanvasElement } | null = null;
   /** The Liquidations panel's sections folded in this window (`#buildLiqHeat`), kept while the panel is built again. */
   #liqFolded = new Set<string>();
   /** Brings the open Liquidations panel's sliders and section lines to the settings (`#buildLiqHeat`); null with the panel closed. */

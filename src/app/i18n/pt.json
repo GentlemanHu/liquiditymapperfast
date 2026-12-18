@@ -427,6 +427,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} é uma exchange sem classificação, então o filtro Spot a oculta. Clique para mostrá-la: o filtro volta para Ambos.",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} é uma exchange sem classificação, então o filtro Perp a oculta. Clique para mostrá-la: o filtro volta para Ambos.",
  "Liquidation levels": "Níveis de liquidação",
+ "A made-up sample drawn as the map draws it now: a narrow wall below the price, a block of large levels above, a quiet first half, one short spike.": "Um exemplo inventado, desenhado como o mapa desenha agora: um muro estreito abaixo do preço, um bloco de níveis grandes acima, uma primeira metade calma, um pico breve.",
  "Looks": "Estilos",
  "Own settings": "Ajustes próprios",
  "Remove this look": "Remover este estilo",

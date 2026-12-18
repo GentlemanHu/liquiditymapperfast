@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LIQ_CONTRAST, REF_PCT, contrastBend, contrastLut, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, type HeatInput } from '../src/app/liq-heat.ts';
-import { LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_SAVED_MAX, keepSides, lookOf, lookScaleOf, withLook, keptArray, liqMapCaption, liqMapReading, liqMapShown, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqScaleDrawn } from '../src/app/liq-map.ts';
+import { SAMPLE, SAMPLE_PLACES, sampleCell, samplePicture } from '../src/app/liq-sample.ts';
+import { LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_SAVED_MAX, keepSides, lookOf, lookScaleOf, withLook, keptArray, liqMapCaption, liqMapReading, liqMapShown, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqLookScale, type LiqScaleDrawn } from '../src/app/liq-map.ts';
 import { FREE_VIEW, type LiqChoice } from '../src/app/liq-view.ts';
 import { LANE_FLOOR } from '../src/app/liq-math.ts';
 import { cumulate } from '../src/app/liq-rows.ts';
@@ -242,6 +243,29 @@ test('Looks set how strongly the map draws, never what it shows; the visitor\'s 
   const many = Array.from({ length: 9 }, (_, i) => ({ name: `L${i}`, shading: 'balanced', contrast: i, across: 'view', sideScale: 'shared' }));
   assert.equal(readLiqMap({ saved: many }).saved.length, LIQ_SAVED_MAX);
   assert.deepEqual(readLiqMap({ saved: 'all' }).saved, []);
+});
+
+test('the teaching sample teaches what each rule does: Local lights the narrow wall, not the block; Each moment the quiet half; Each side the shorts', () => {
+  const cells = SAMPLE.cells, at = (pic: { alpha: Float32Array }, col: number, price: number): number => pic.alpha[col * cells + sampleCell(price)]!;
+  const scale = (o: Partial<LiqLookScale> = {}): LiqLookScale => ({ shading: 'balanced', contrast: 0, across: 'view', sideScale: 'shared', ...o });
+  const { band, block, spike } = SAMPLE_PLACES, wall = (band.lo + band.hi) / 2, mid = (block.lo + block.hi) / 2, spot = (spike.lo + spike.hi) / 2, busy = 12, quiet = 3;
+  const standard = samplePicture(scale(), 'both'), local = samplePicture(scale({ shading: 'local' }), 'both');
+  // Balanced draws the wall full (0.88, the ramp's top) and the block; Local the wall and the spike, not the block (each of its levels as
+  // large as its neighbours).
+  assert.ok(at(standard, busy, wall) > 0.85 && at(standard, busy, mid) > 0.25);
+  assert.ok(at(local, busy, wall) > 0.85 && at(local, spike.at, spot) > 0.85, 'Local lights the narrow wall and the spike');
+  assert.ok(at(local, busy, mid) < 0.1, 'Local leaves the block');
+  // Each moment: the quiet half's wall as strong as the busy half's; on the whole view a third weaker.
+  const moment = samplePicture(scale({ across: 'moment' }), 'both');
+  assert.ok(Math.abs(at(moment, quiet, mid) - at(moment, busy, mid)) < 0.05 && at(standard, quiet, mid) < 0.7 * at(standard, busy, mid));
+  // Each side: the shorts' block stronger than on the scale both share.
+  assert.ok(at(samplePicture(scale({ sideScale: 'each' }), 'both'), busy, mid) > 1.3 * at(standard, busy, mid));
+  // Largest only: through Contrast −90 the wall and the spike stay, the dust goes.
+  const lut = contrastLut(-90), shown = (pic: { alpha: Float32Array }, col: number, price: number): number => lut[Math.round(Math.min(1, at(pic, col, price)) * 255)]!;
+  assert.ok(shown(standard, busy, wall) > 200 && shown(standard, spike.at, spot) > 0 && shown(standard, busy, 97_000) < 8);
+  // Sides alone: the other side is not drawn.
+  const longs = samplePicture(scale(), 'longs');
+  assert.ok(at(longs, busy, wall) > 0.85 && at(longs, busy, mid) === 0);
 });
 
 const column = (o: Partial<LiqChoice> = {}): LiqChoice => ({ liq: true, stops: false, takes: false, group: 'all', ...o });
