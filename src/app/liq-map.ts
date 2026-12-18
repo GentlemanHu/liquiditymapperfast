@@ -43,8 +43,6 @@ export interface LiqMapSettings {
   across: LiqAcross;
   /** Side scale: the longs and the shorts on one scale or each on its own (liq-heat.ts `eachSide`); with one side shown it has its own. */
   sideScale: LiqSideScale;
-  /** The visitor's own looks (`LIQ_SAVED_MAX` at most), kept by Reset map. */
-  saved: LiqSavedLook[];
 }
 /**
  * Looks (the 2026-12-18 design, round 3): how strongly the map is drawn, never what it shows; each lets go of Hold (Colour range back to Auto).
@@ -69,10 +67,10 @@ export const lookScaleOf = (m: LiqMapSettings): LiqLookScale => ({ shading: m.sh
 export const drawsAs = (m: LiqLookScale, look: LiqLookScale): boolean =>
   look.shading === m.shading && look.contrast === m.contrast && (m.shading === 'local' || (look.across === m.across && look.sideScale === m.sideScale));
 /** The look the settings stand on: a preset's id, a saved look's place (`saved:2`), or null (their own). */
-export function lookOf(m: LiqMapSettings): string | null {
+export function lookOf(m: LiqMapSettings, saved: readonly LiqSavedLook[] = []): string | null {
   const preset = LIQ_LOOKS.find(l => drawsAs(m, l.scale));
   if (preset) return preset.id;
-  const i = m.saved.findIndex(l => drawsAs(m, l));
+  const i = saved.findIndex(l => drawsAs(m, l));
   return i >= 0 ? `saved:${i}` : null;
 }
 export type LiqAcross = 'view' | 'moment';
@@ -80,7 +78,7 @@ export type LiqSideScale = 'shared' | 'each';
 export const LIQ_ACROSS: readonly LiqAcross[] = ['view', 'moment'];
 export const LIQ_SIDE_SCALES: readonly LiqSideScale[] = ['shared', 'each'];
 export const LIQ_OPACITY = { min: 25, max: 100 } as const;
-export const LIQ_MAP_DEFAULTS: LiqMapSettings = { shading: 'balanced', contrast: LIQ_CONTRAST.neutral, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: LIQ_OPACITY.max, across: 'view', sideScale: 'shared', saved: [] };
+export const LIQ_MAP_DEFAULTS: LiqMapSettings = { shading: 'balanced', contrast: LIQ_CONTRAST.neutral, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: LIQ_OPACITY.max, across: 'view', sideScale: 'shared' };
 
 /** A saved or linked value, every field checked; anything else gets its default. */
 export function readLiqMap(saved: unknown): LiqMapSettings {
@@ -94,9 +92,13 @@ export function readLiqMap(saved: unknown): LiqMapSettings {
     sides: LIQ_SIDES.includes(s.sides as LiqSides) ? s.sides as LiqSides : d.sides, opacity: Math.max(LIQ_OPACITY.min, Math.min(LIQ_OPACITY.max, o)),
     across: LIQ_ACROSS.includes(s.across as LiqAcross) ? s.across as LiqAcross : d.across,
     sideScale: LIQ_SIDE_SCALES.includes(s.sideScale as LiqSideScale) ? s.sideScale as LiqSideScale : d.sideScale,
-    saved: Array.isArray(s.saved) ? s.saved.flatMap(readSavedLook).slice(0, LIQ_SAVED_MAX) : [],
   };
 }
+/**
+ * The visitor's own looks (`LIQ_SAVED_MAX` at most), a setting of their own (store.ts `liqLooks`): not the map's settings, so a layout, Reset map
+ * or Undo never takes them away; read whole from a save, anything in it that is not a look left out.
+ */
+export const readLiqLooks = (saved: unknown): LiqSavedLook[] => Array.isArray(saved) ? saved.flatMap(readSavedLook).slice(0, LIQ_SAVED_MAX) : [];
 /** A saved look as kept, or none where anything in it is not one. */
 function readSavedLook(saved: unknown): LiqSavedLook[] {
   if (!saved || typeof saved !== 'object') return [];

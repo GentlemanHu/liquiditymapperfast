@@ -430,6 +430,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} — биржа без классификации, поэтому фильтр «Спот» её скрывает. Нажмите, чтобы показать: фильтр вернётся к «Обе».",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} — биржа без классификации, поэтому фильтр «Перп» её скрывает. Нажмите, чтобы показать: фильтр вернётся к «Обе».",
  "Liquidation levels": "Уровни ликвидаций",
+ "One position can add both a liquidation and a stop.": "Одна позиция может добавить и ликвидацию, и стоп.",
  "A made-up sample drawn as the map draws it now: a narrow wall below the price, a block of large levels above, a quiet first half, one short spike.": "Вымышленный пример, нарисованный так, как карта рисует сейчас: узкая стена под ценой, блок крупных уровней над ней, спокойная первая половина, один короткий всплеск.",
  "Looks": "Стили",
  "Own settings": "Свои настройки",

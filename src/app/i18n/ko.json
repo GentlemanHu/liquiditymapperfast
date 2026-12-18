@@ -415,6 +415,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue}은(는) 분류되지 않은 거래소이므로 '현물' 필터가 숨깁니다. 클릭하여 표시: 필터가 '둘 다'로 돌아갑니다.",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue}은(는) 분류되지 않은 거래소이므로 '무기한' 필터가 숨깁니다. 클릭하여 표시: 필터가 '둘 다'로 돌아갑니다.",
  "Liquidation levels": "청산 레벨",
+ "One position can add both a liquidation and a stop.": "한 포지션이 청산과 스톱을 모두 더할 수 있습니다.",
  "A made-up sample drawn as the map draws it now: a narrow wall below the price, a block of large levels above, a quiet first half, one short spike.": "지금 지도가 그리는 방식으로 그린 가상의 예시: 가격 아래의 좁은 벽, 위쪽의 큰 레벨 덩어리, 조용한 전반부, 짧은 스파이크 하나.",
  "Looks": "스타일",
  "Own settings": "내 설정",

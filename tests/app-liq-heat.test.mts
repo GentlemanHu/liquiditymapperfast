@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { LIQ_CONTRAST, REF_PCT, contrastBend, contrastLut, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, type HeatInput } from '../src/app/liq-heat.ts';
 import { SAMPLE, SAMPLE_PLACES, sampleCell, samplePicture } from '../src/app/liq-sample.ts';
-import { LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_SAVED_MAX, keepSides, lookOf, lookScaleOf, withLook, keptArray, liqMapCaption, liqMapReading, liqMapShown, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqLookScale, type LiqScaleDrawn } from '../src/app/liq-map.ts';
+import { LAYOUT_KEYS } from '../src/app/store.ts';
+import { LIQ_LOOKS, LIQ_MAP_DEFAULTS, readLiqLooks, LIQ_SAVED_MAX, keepSides, lookOf, lookScaleOf, withLook, keptArray, liqMapCaption, liqMapReading, liqMapShown, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqLookScale, type LiqScaleDrawn } from '../src/app/liq-map.ts';
 import { FREE_VIEW, type LiqChoice } from '../src/app/liq-view.ts';
 import { LANE_FLOOR } from '../src/app/liq-math.ts';
 import { cumulate } from '../src/app/liq-rows.ts';
@@ -203,7 +205,7 @@ test('Contrast bends the layer: the middle draws as it is, right brings small le
 test('the map\'s own settings: shading, Contrast and what it shows, every saved value checked', () => {
   const d = LIQ_MAP_DEFAULTS;
   assert.deepEqual(readLiqMap(undefined), d);
-  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: 100, across: 'view', sideScale: 'shared', saved: [] });
+  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: 100, across: 'view', sideScale: 'shared' });
   // A setting saved before the map showed anything of its own reads as the column's, both sides.
   assert.deepEqual(readLiqMap({ shading: 'local', contrast: -60.4, hold: true }), { ...d, shading: 'local', contrast: -60, hold: true });
   assert.deepEqual(readLiqMap({ shading: 'nope', contrast: 400, hold: 'yes' }), { ...d, contrast: 100 });
@@ -233,16 +235,19 @@ test('Looks set how strongly the map draws, never what it shows; the visitor\'s 
   // Settings that are no look, then the same kept as a saved look.
   const own = { ...d, shading: 'steps' as const, contrast: 35, sideScale: 'each' as const };
   assert.equal(lookOf(own), null);
-  const kept = { ...own, saved: [{ name: 'Mine', ...lookScaleOf(own) }] };
-  assert.equal(lookOf(kept), 'saved:0');
-  assert.equal(lookOf(withLook({ ...kept, contrast: 0, sideScale: 'shared' }, kept.saved[0]!)), 'saved:0');
+  const mine = [{ name: 'Mine', ...lookScaleOf(own) }];
+  assert.equal(lookOf(own, mine), 'saved:0');
+  assert.equal(lookOf(withLook({ ...own, contrast: 0, sideScale: 'shared' }, mine[0]!), mine), 'saved:0');
+  // The looks are the visitor's own setting, not the map's: a layout keeps the map's settings and never the looks (store.ts).
+  assert.ok(!(LAYOUT_KEYS as readonly string[]).includes('liqLooks') && (LAYOUT_KEYS as readonly string[]).includes('liqMap'));
+  assert.ok(!('saved' in readLiqMap({ saved: mine })), 'the map\'s settings hold no looks');
   // What is read back: names trimmed and cut to 24, Contrast clamped, anything else not a look dropped, six at most.
-  const back = readLiqMap({ saved: [{ name: '  Wide one  ', shading: 'balanced', contrast: -140, across: 'moment', sideScale: 'shared' }, { name: '', shading: 'steps', contrast: 0, across: 'view', sideScale: 'shared' },
-    { name: 'x'.repeat(40), shading: 'steps', contrast: 0, across: 'view', sideScale: 'shared' }, { name: 'Bad', shading: 'nope', contrast: 0, across: 'view', sideScale: 'shared' }, 'text', null] });
-  assert.deepEqual(back.saved, [{ name: 'Wide one', shading: 'balanced', contrast: -100, across: 'moment', sideScale: 'shared' }, { name: 'x'.repeat(24), shading: 'steps', contrast: 0, across: 'view', sideScale: 'shared' }]);
+  const back = readLiqLooks([{ name: '  Wide one  ', shading: 'balanced', contrast: -140, across: 'moment', sideScale: 'shared' }, { name: '', shading: 'steps', contrast: 0, across: 'view', sideScale: 'shared' },
+    { name: 'x'.repeat(40), shading: 'steps', contrast: 0, across: 'view', sideScale: 'shared' }, { name: 'Bad', shading: 'nope', contrast: 0, across: 'view', sideScale: 'shared' }, 'text', null]);
+  assert.deepEqual(back, [{ name: 'Wide one', shading: 'balanced', contrast: -100, across: 'moment', sideScale: 'shared' }, { name: 'x'.repeat(24), shading: 'steps', contrast: 0, across: 'view', sideScale: 'shared' }]);
   const many = Array.from({ length: 9 }, (_, i) => ({ name: `L${i}`, shading: 'balanced', contrast: i, across: 'view', sideScale: 'shared' }));
-  assert.equal(readLiqMap({ saved: many }).saved.length, LIQ_SAVED_MAX);
-  assert.deepEqual(readLiqMap({ saved: 'all' }).saved, []);
+  assert.equal(readLiqLooks(many).length, LIQ_SAVED_MAX);
+  assert.deepEqual(readLiqLooks('all'), []);
 });
 
 test('the teaching sample teaches what each rule does: Local lights the narrow wall, not the block; Each moment the quiet half; Each side the shorts', () => {
@@ -266,6 +271,17 @@ test('the teaching sample teaches what each rule does: Local lights the narrow w
   // Sides alone: the other side is not drawn.
   const longs = samplePicture(scale(), 'longs');
   assert.ok(at(longs, busy, wall) > 0.85 && at(longs, busy, mid) === 0);
+});
+
+test('Cell details pins the Liquidations reading: the card, its menu row and a click On hover take the layer, and a flip lets it go', () => {
+  const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
+  const body = (name: string): string => { const start = heat.indexOf(`  ${name}(`); assert.ok(start > 0, name); return heat.slice(start, heat.indexOf('\n  }\n', start)); };
+  assert.match(body('#cardAt'), /state\.layer === 'liquidation'\) return this\.#liqHeatLines\(t, price\) !== null/);
+  assert.match(body('#paintPinned'), /state\.layer !== pin\.layer/);
+  assert.match(body('#paintPinned'), /pin\.layer === 'liquidation'\) \{ this\.#paintLiqPin/);
+  assert.match(body('openCellCard'), /layer: this\.store\.state\.layer/);
+  assert.match(heat, /else if \(heat && !touch && mode === 'hover' && !onLevels\) this\.#heatBoxAt = \{ x, y \};/);
+  assert.match(body('#paintLiqPin'), /One position can add both a liquidation and a stop\./);
 });
 
 const column = (o: Partial<LiqChoice> = {}): LiqChoice => ({ liq: true, stops: false, takes: false, group: 'all', ...o });

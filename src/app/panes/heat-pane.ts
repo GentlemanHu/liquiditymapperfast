@@ -465,7 +465,8 @@ export function gutterAt(paneW: number, state: AppState): number {
 type CellQuestion = NonNullable<ReturnType<typeof cellKey>> & { ids: string[] };
 /** The cell a click pinned the card of, in the map's own coordinates, and when (for its outline). */
 /** A pinned card: the cell's moment and price, when it opened (its outline runs from then) and the coin it is of. */
-export interface CardPin { t: number; price: number; since: number; coin: string }
+/** A pinned card: its cell, when it was pinned, the coin and the layer it was read on (a flip of either lets it go). */
+export interface CardPin { t: number; price: number; since: number; coin: string; layer: AppState['layer'] }
 
 export function bookSide(cell: { bid: number; ask: number } | null): 'bid' | 'ask' | null {
   if (!cell || !(cell.bid > 0 || cell.ask > 0)) return null;
@@ -3788,11 +3789,24 @@ export class HeatPane {
       const grid = heatGrid(input);
       keepSides(grid, sides, takesAlone);
       // Where nothing could be recorded, between two snapshots further apart than one stands (depth-gaps.ts, Karl, 2026-12-08), placed at
-      // the snapshots' own times as the map draws them: the liquidations' own rows say whether the provider sent nothing there.
+      // the snapshots' own times as the map draws them. As the Depth pane reads them (lower-panes.ts): rows past the view where the view's
+      // own stop short of its end, to see what ends a gap; the liquidations' own rows say whether the provider sent nothing there, and a
+      // view without them (stops or take profits alone) asks for them once it has a gap, a recording's gap until they are in over it.
       const at = (r: { asOf: number; createdAt: number }): { fetchedAt: number; asOf: number; createdAt: number } => ({ fetchedAt: r.asOf, asOf: r.asOf, createdAt: r.createdAt });
-      const ownLiq = view.liq ? (view.stops || view.takes ? history.series(v.t0 - capMs, v.t1, { ...view, stops: false, takes: false }).rows : s.rows).map(at).sort((a, b) => a.fetchedAt - b.fetchedAt) : null;
-      const gaps = liqGaps(s.rows.map(at).sort((a, b) => a.fetchedAt - b.fetchedAt), { t0: v.t0, t1: v.t1, until: now, holdMs: capMs, closedTo: closed ?? -Infinity,
-        held: (from, to) => history.holds(view, from, to), liq: (from, to) => ownLiq ? ownLiq.filter(r => r.fetchedAt < to && r.fetchedAt + capMs > from) : null });
+      const byTime = (rows: readonly { asOf: number; createdAt: number }[]): { fetchedAt: number; asOf: number; createdAt: number }[] => rows.map(at).sort((a, b) => a.fetchedAt - b.fetchedAt);
+      const last = s.rows.reduce((m, r) => Math.max(m, r.asOf), -Infinity), beyond = last > -Infinity && Math.min(v.t1, now) - last > capMs;
+      const rowsOf = (of: LiqView): readonly { asOf: number; createdAt: number }[] => history.rows(v.t0, beyond ? v.t1 + 2 * 86_400_000 : v.t1, of);
+      const liqView: LiqView = { ...view, liq: true, stops: false, takes: false };
+      let own: { fetchedAt: number; asOf: number; createdAt: number }[] | undefined;
+      const ownRows = (from: number, to: number): { fetchedAt: number; asOf: number; createdAt: number }[] | null => {
+        if (!view.liq) {
+          if (own === undefined) history.ensure(v.t0, v.t1, now, liqHistoryChanged, liqView);
+          if (!history.holds(liqView, from, to)) { own ??= []; return null; }
+        }
+        return own?.length ? own : (own = byTime(view.liq && !view.stops && !view.takes ? (beyond ? rowsOf(view) : s.rows) : rowsOf(liqView)));
+      };
+      const gaps = liqGaps(byTime(beyond ? rowsOf(view) : s.rows), { t0: v.t0, t1: v.t1, until: now, holdMs: capMs, closedTo: closed ?? -Infinity,
+        held: (from, to) => history.holds(view, from, to), liq: ownRows });
       // Nothing in force anywhere in view: said in words (below), as the Depth pane says it.
       const empty = grid.rowAt.every(k => k < 0);
       // The other group's grid doubles a redraw (some 45 ms more over 20 days): made only to fit the scale, not while one is held (Hold, or
@@ -6645,6 +6659,8 @@ export class HeatPane {
         const lanes = this.#liqLanes, onLevels = [...(lanes?.lanes ?? []), ...(lanes?.takes ? [lanes.takes] : [])].some(l => x >= l.lane.x0 && x < l.lane.x1);
         const mode = cellMode(state.cellDetails, touch), hovers = !touch && mode === 'hover' && !onLevels && cell !== null;
         if (hovers) this.#heatBoxAt = { x, y };
+        // The Liquidations layer On hover: its box is the reading already, and a click pins it there (`#unclaimedClick`).
+        else if (heat && !touch && mode === 'hover' && !onLevels) this.#heatBoxAt = { x, y };
         if (hovers && !this.#pinShown(pw, ph)) { this.#paintHeatBox(ctx, state, lines, [...liquidation, ...scripted], hv.t, hv.price!, x, y, pw, ph, touch); rested = true; }
         else {
           // A finger's box ends by saying a tap opens the menu; a mouse's, until the menu has opened the details once, that a right click does.
@@ -7041,9 +7057,10 @@ export class HeatPane {
   #paintPinned(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     this.#pinRect = null;
     const pin = this.#cardPin; if (!pin) return;
-    if (state.cellDetails === 'off' || state.layer !== 'liquidity' || pin.coin !== currentCoin().coin) { this.#unpinCard(); return; }
+    if (state.cellDetails === 'off' || state.layer !== pin.layer || pin.coin !== currentCoin().coin) { this.#unpinCard(); return; }
     if (!this.#pinShown(pw, ph)) return;
     const x = this.view.xOf(pin.t, pw), y = this.view.yOf(pin.price, ph);
+    if (pin.layer === 'liquidation') { this.#paintLiqPin(ctx, pin, x, y, pw, ph); return; }
     const card = this.#cardFor('pin', state, pin.t, pin.price);
     if (!card) return;
     const liquidation = state.liqLevels.on ? this.#liquidationLines(state, x, y, ph, false) : [], scripted = this.scriptHover(pin.t, y, false);
@@ -7051,6 +7068,24 @@ export class HeatPane {
     if (!rect) return;
     const close = { x: rect.x + rect.w - CLOSE_TAB, y: rect.y - CLOSE_TAB + 1, w: CLOSE_TAB, h: CLOSE_TAB };
     paintCloseTab(ctx, close.x, close.y, this.#palette);
+    this.#pinRect = { card: rect, close };
+  }
+
+  /**
+   * The Liquidations layer's pinned reading: what the pointer's box says there (the price and its distance from that snapshot's mark, the
+   * levels, both PnL groups where comparing), read again from the picture on the screen, with a ring at the pinned point and the close key.
+   * Under liquidations with stops it says that one position can add both.
+   */
+  #paintLiqPin(ctx: CanvasRenderingContext2D, pin: CardPin, x: number, y: number, pw: number, ph: number): void {
+    const read = this.#liqHeatLines(pin.t, pin.price), p = this.#palette;
+    if (!read) return;
+    const lines: InfoLine[] = [{ label: t('Price'), text: read.mark > 0 ? `${fmtPrice(pin.price)} · ${distancePct(pin.price, read.mark)}` : fmtPrice(pin.price) }, { label: t('Time'), text: clock(pin.t, true) }, ...read.lines];
+    if (this.#liqDrawn && curveOf(this.#liqDrawn.view) === 'both') lines.push({ text: t('One position can add both a liquidation and a stop.'), color: 'muted' });
+    ctx.save(); ctx.strokeStyle = p.text; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    const rect = paintInfoBox(ctx, lines, x, y, { x0: 0, y0: this.#toolsClear(), x1: pw, y1: ph }, p, { placement: 'center', gap: 12 });
+    if (!rect) return;
+    const close = { x: rect.x + rect.w - CLOSE_TAB, y: rect.y - CLOSE_TAB + 1, w: CLOSE_TAB, h: CLOSE_TAB };
+    paintCloseTab(ctx, close.x, close.y, p);
     this.#pinRect = { card: rect, close };
   }
 
@@ -7090,7 +7125,9 @@ export class HeatPane {
    */
   #cardAt(t: number, price: number): boolean {
     const state = this.store.state;
-    if (state.layer !== 'liquidity' || state.cellDetails === 'off' || (replaying() && t > pageNow())) return false;
+    if (state.cellDetails === 'off' || (replaying() && t > pageNow())) return false;
+    // The Liquidations layer: its reading of that moment and price (liq-map.ts `liqMapReading`, or a gap's words), pinned where it is.
+    if (state.layer === 'liquidation') return this.#liqHeatLines(t, price) !== null;
     return this.valueAt(t, price) !== null && this.#cellOf(t, price) !== null;
   }
 
@@ -7100,7 +7137,7 @@ export class HeatPane {
    */
   openCellCard(cell: { t: number; price: number }): boolean {
     if (!this.#cardAt(cell.t, cell.price)) return false;
-    this.#cardPin = { t: cell.t, price: cell.price, since: performance.now(), coin: currentCoin().coin };
+    this.#cardPin = { t: cell.t, price: cell.price, since: performance.now(), coin: currentCoin().coin, layer: this.store.state.layer };
     this.#cardMemo.delete('pin'); this.#rest = null; this.invalidateHover();
     return true;
   }

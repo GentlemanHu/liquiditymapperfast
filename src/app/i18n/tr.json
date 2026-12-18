@@ -424,6 +424,7 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} sınıflandırılmamış bir borsa, bu yüzden Spot filtresi onu gizliyor. Göstermek için tıklayın: filtre İkisi'ne döner.",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} sınıflandırılmamış bir borsa, bu yüzden Perp filtresi onu gizliyor. Göstermek için tıklayın: filtre İkisi'ne döner.",
  "Liquidation levels": "Tasfiye seviyeleri",
+ "One position can add both a liquidation and a stop.": "Bir pozisyon hem bir tasfiye hem de bir stop ekleyebilir.",
  "A made-up sample drawn as the map draws it now: a narrow wall below the price, a block of large levels above, a quiet first half, one short spike.": "Haritanın şu anki çizimiyle çizilmiş uydurma bir örnek: fiyatın altında dar bir duvar, üstünde büyük seviyelerden bir blok, sakin bir ilk yarı, kısa bir sıçrama.",
  "Looks": "Stiller",
  "Own settings": "Kendi ayarlarınız",
