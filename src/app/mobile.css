@@ -291,8 +291,9 @@ html:not([data-frame="bevel"]) :is(.sheet-field, .sheet .tune-body > .ctl, .shee
 .sheet-sec-head + .sheet-field { border-top: 0; }
 .sheet-label { flex: 1 1 auto; font-size: 15px; }
 .sheet-field > :not(.sheet-label), .sheet-field > .heat-slot > select { flex: 0 1 62%; min-width: 0; }
-.sheet-field > .heat-slot > .liq-traders { flex: 0 1 62%; min-width: 0; display: flex; }
-.sheet-field > .heat-slot > .liq-traders button { flex: 1 1 0; min-width: 0; min-height: 44px; }
+.sheet-field > .heat-slot > .liq-traders { flex: 0 1 auto; min-width: 0; display: flex; }
+/* Each button as wide as its word ("Everyone" is the longest), the room left shared out. */
+.sheet-field > .heat-slot > .liq-traders button { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 10px; }
 .sheet-field > button { flex: 0 0 auto; min-width: 96px; }
 .sheet-field.stack { flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; padding: 10px 0 12px; }
 .sheet-field.stack > :not(.sheet-label) { flex: none; }

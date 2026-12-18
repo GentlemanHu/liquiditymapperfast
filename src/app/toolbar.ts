@@ -382,7 +382,10 @@ export class Toolbar {
   #liqSidesSel = el('select', { ariaLabel: t('Sides') });
   #liqAcrossSel = el('select', { ariaLabel: t('Compare across') });
   #liqSideScaleSel = el('select', { ariaLabel: t('Side scale') });
+  #liqOpacity = el('input', { type: 'range', min: String(LIQ_OPACITY.min), max: String(LIQ_OPACITY.max), step: '5', ariaLabel: t('Opacity') });
+  #liqOpacityOut = el('output');
   #sheetShowRows: HTMLElement[] = [];
+  #sheetFootRows: HTMLElement[] = [];
   #liqShading = el('select', { ariaLabel: t('Shading'), tip: t('How strongly each level is drawn: Balanced, where the money is; Steps, each shade three times the amount of the one before; Local, a level against the levels around it.') });
   /** The Settings sheet's Source and Colours rows, renamed and hidden under the Liquidations layer (`#layerRows`), and the order book's own. */
   #sheetSourceRow: HTMLElement | null = null;
@@ -395,7 +398,7 @@ export class Toolbar {
   #liqLock = el('button', { class: 'liq-lock', type: 'button', hidden: true });
   #layerRows(liq: boolean): void {
     for (const row of this.#sheetBookRows) if (row.hidden !== liq) row.hidden = liq;
-    for (const row of this.#sheetShowRows) if (row.hidden !== !liq) row.hidden = !liq;
+    for (const row of [...this.#sheetShowRows, ...this.#sheetFootRows]) if (row.hidden !== !liq) row.hidden = !liq;
     const label = this.#sheetColourRow?.querySelector('.sheet-label'), text = liq ? t('Shading') : t('Colours');
     if (label && label.textContent !== text) label.textContent = text;
     const source = this.#sheetSourceRow?.querySelector('.sheet-label'), sourceText = liq ? t('Traders') : t('Source');
@@ -745,6 +748,7 @@ export class Toolbar {
     this.#liqAcrossSel.onchange = () => { const v = this.#liqAcrossSel.value as LiqAcross; this.store.set({ liqMap: { ...this.store.state.liqMap, across: v, ...(v === 'moment' ? { hold: false } : {}) } }); };
     for (const v of LIQ_SIDE_SCALES) this.#liqSideScaleSel.append(new Option(v === 'each' ? t('Each side') : tc('Shared', 'one scale for both sides'), v));
     this.#liqSideScaleSel.onchange = () => this.store.set({ liqMap: { ...this.store.state.liqMap, sideScale: this.#liqSideScaleSel.value as LiqSideScale } });
+    this.#liqOpacity.oninput = () => { const v = Number(this.#liqOpacity.value); this.#liqOpacityOut.textContent = `${v} %`; this.store.set({ liqMap: { ...this.store.state.liqMap, opacity: v } }); };
     this.#liqSameBox.onchange = () => {
       const view = this.#liqShown().view;
       this.store.set({ liqMap: { ...this.store.state.liqMap, ...(this.#liqSameBox.checked ? { same: true } : { same: false, kind: curveOf(view), group: view.group }) } });
@@ -1374,7 +1378,10 @@ export class Toolbar {
         field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), ...(this.#sheetBookRows = [field(t('Smoothing'), this.#heat.smooth),
         field(t('Colour scale'), this.#heat.scale)]), litRow,
         // A phone or a touch screen chooses Off or On (the box's tap opens the menu); a mouse the three.
-        field(t('Cell details'), isPhone() || isCoarse() ? this.#heat.detailsTouch : this.#heat.details)], helpButton('heatmap'))] : []),
+        field(t('Cell details'), isPhone() || isCoarse() ? this.#heat.detailsTouch : this.#heat.details),
+        // The map's Opacity and its Reset at the foot, as in the desktop panel.
+        ...(this.#sheetFootRows = [field(t('Opacity'), el('span', { class: 'wave-strength', tip: t('How strongly the map shows under the candles; its key is not changed.') }, this.#liqOpacity, this.#liqOpacityOut)),
+          field(t('Reset map'), button(t('Reset map'), () => this.store.set({ liqMap: { ...LIQ_MAP_DEFAULTS } }), t('The map\'s settings as they first were: the same as the levels column, both sides, Balanced, Auto, Contrast in the middle, full opacity.')))])], helpButton('heatmap'))] : []),
       section('venues', t('Venues'), [field(t('Market'), this.#market, true), field(t('Markets'), this.#scope, true), el('div', { class: 'sheet-chips' }, this.#chips, this.#blocked)], this.#venuesButton!),
       section('alerts', t('Alerts'), [tiles(this.#alertSplits!.highlights, this.#alertSplits!.sound, this.#alertSplits!.notify),
         field(t('Waves'), el('label', { class: 'switch', tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen') }, this.#glassSwitch, el('i'))),
@@ -1476,6 +1483,7 @@ export class Toolbar {
       const shown = this.#liqShown(state);
       setValue(this.#liqKindSel, curveOf(shown.view)); setValue(this.#liqSidesSel, state.liqMap.sides);
       setValue(this.#liqAcrossSel, state.liqMap.across); setValue(this.#liqSideScaleSel, state.liqMap.sideScale);
+      if (document.activeElement !== this.#liqOpacity) { setValue(this.#liqOpacity, String(state.liqMap.opacity)); this.#liqOpacityOut.textContent = `${state.liqMap.opacity} %`; }
       const local = (this.liqScaleOf()?.shading ?? state.liqMap.shading) === 'local';
       if (this.#liqAcrossSel.disabled !== local) this.#liqAcrossSel.disabled = local;
       const oneScale = local || state.liqMap.sides !== 'both';
@@ -2043,7 +2051,8 @@ function liqKeyTip(shading: LaneShading, d: LiqScaleDrawn, cut: { long: number |
       : t('Steps: each shade three times the amount of the one before, from {lo} to {hi} and more, per 0.03 % of price.', { lo: amount(stepAmounts(d.med)[0]!), hi: amount(stepAmounts(d.med).at(-1)!) }))
     : each ? t('Balanced, each side on its own scale, per 0.03 % of price: the longs\' median level {lm}, full strength from {lt}; the shorts\' median {sm}, full strength from {st}.', { lm: amount(d.med), lt: amount(d.top), sm: amount(s!.med), st: amount(s!.top) })
     : t('Balanced: the median level {med}, full strength from {top}, per 0.03 % of price.', { med: amount(d.med), top: amount(d.top) });
-  const from = !cut ? '' : each && cut.long !== null && cut.short !== null ? ` ${t('Drawn from {long} (longs) and {short} (shorts).', { long: amount(cut.long), short: amount(cut.short) })}`
+  // The dollar floor often sets both sides' least amount: then it is said once.
+  const from = !cut ? '' : each && cut.long !== null && cut.short !== null && amount(cut.long) !== amount(cut.short) ? ` ${t('Drawn from {long} (longs) and {short} (shorts).', { long: amount(cut.long), short: amount(cut.short) })}`
     : cut.long !== null ? ` ${t('Drawn from {amount}.', { amount: amount(cut.long) })}` : '';
   const local = d.chosen === 'local' && shading !== 'local' ? ` ${t('Local needs the half-hourly history: on views over 120 days Balanced is drawn.')}` : '';
   const held = d.held ? ` ${t('Held: these amounts stay as you move the chart.')}` : '';
