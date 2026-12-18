@@ -133,52 +133,76 @@ export function heatGrid(input: HeatInput): HeatGrid {
   return grid;
 }
 
+/** The log histogram's bins: 2,048 over 1e-2 to 1e14, each 1.8 % of a value wide. */
+const BINS = 2048, LO = -2, HI = 14;
+const binOf = (v: number): number => { const b = Math.floor((Math.log10(v) - LO) / (HI - LO) * BINS); return b < 0 ? 0 : b >= BINS ? BINS - 1 : b; };
+const binMiddle = (b: number): number => 10 ** (LO + (b + 0.5) / BINS * (HI - LO));
+
 /** The median and the largest of the positive values (both sides pooled), from a histogram of their logs: no sort on a pan. */
 export function medianAndTop(...arrays: Float32Array[]): { med: number; top: number } {
-  const BINS = 2048, LO = -2, HI = 14, counts = new Uint32Array(BINS);
+  const counts = new Uint32Array(BINS);
   let n = 0, top = 0;
-  for (const a of arrays) for (let i = 0; i < a.length; i++) {
-    const v = a[i]!;
-    if (!(v > 0)) continue;
-    n++; if (v > top) top = v;
-    const b = Math.floor((Math.log10(v) - LO) / (HI - LO) * BINS);
-    counts[b < 0 ? 0 : b >= BINS ? BINS - 1 : b]++;
-  }
+  for (const a of arrays) for (let i = 0; i < a.length; i++) { const v = a[i]!; if (!(v > 0)) continue; n++; if (v > top) top = v; counts[binOf(v)]++; }
+  return fromCounts(counts, n, top);
+}
+function fromCounts(counts: Uint32Array, n: number, top: number): { med: number; top: number } {
   if (!n) return { med: 0, top: 0 };
   // The upper median, as `laneHeat` takes it: the bin holding the (n >> 1)th value, read at its middle.
   let seen = 0, b = 0;
   for (; b < BINS; b++) { seen += counts[b]!; if (seen > n >> 1) break; }
-  return { med: Math.min(top, 10 ** (LO + (b + 0.5) / BINS * (HI - LO))), top };
+  return { med: Math.min(top, binMiddle(b)), top };
+}
+
+/**
+ * Local's strengths of one row's buckets (each side against its own neighbours within ±0.5 %, at reference widths so the wide outer
+ * buckets compare), kept by row while the median they were measured against stays within the same 12 % step: a pan reuses them.
+ */
+const localKept = new WeakMap<LiqRow, { medStep: number; long: Float64Array; short: Float64Array }>();
+function localOf(row: LiqRow, edges: readonly number[], bl: readonly Bucket[], bs: readonly Bucket[], med: number): { long: Float64Array; short: Float64Array } {
+  const medStep = Math.round(Math.log10(med) * 20), kept = localKept.get(row);
+  if (kept && kept.medStep === medStep && kept.long.length === edges.length) return kept;
+  const width = (b: Bucket): number => (b.hi - b.lo) / row.mark * 100 / REF_PCT;
+  const shade: ShadeRow[] = bl.map(b => ({ p: b.mid, long: b.usd / width(b), short: 0 })).concat(bs.map(b => ({ p: b.mid, long: 0, short: b.usd / width(b) })));
+  const st = localStrengths(shade, 10 ** (medStep / 20));
+  const made = { medStep, long: st.long.slice(0, bl.length), short: st.short.slice(bl.length) };
+  localKept.set(row, made);
+  return made;
 }
 
 /**
  * Each cell's strength (0 to 0.88) and side (1 longs, 2 shorts, 0 none) under `shading`. Local needs the rows themselves (`input`): each
- * bucket against its own snapshot's neighbours, then held over the time it stood.
+ * bucket against its own snapshot's neighbours, then held over the time it stood. Balanced and Steps read their rule from a table by the
+ * cell's log bin (the rule depends on the dollars alone), so a redraw takes one logarithm a cell.
  */
 export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatInput): { alpha: Float32Array; side: Uint8Array; med: number } {
-  const n = grid.cols * grid.cells, alpha = new Float32Array(n), side = new Uint8Array(n);
-  const { med, top } = medianAndTop(grid.long, grid.short);
+  const n = grid.cols * grid.cells, alpha = new Float32Array(n), side = new Uint8Array(n), bins = new Uint16Array(n), counts = new Uint32Array(BINS);
+  let count = 0, top = 0;
+  for (let i = 0; i < n; i++) {
+    const l = grid.long[i]!, s = grid.short[i]!;
+    if (l > 0) { count++; counts[binOf(l)]++; if (l > top) top = l; }
+    if (s > 0) { count++; counts[binOf(s)]++; if (s > top) top = s; }
+    if (l <= 0 && s <= 0) continue;
+    side[i] = l >= s ? 1 : 2;
+    bins[i] = binOf(l >= s ? l : s);
+  }
+  const { med } = fromCounts(counts, count, top);
   if (!(med > 0)) return { alpha, side, med };
-  for (let i = 0; i < n; i++) { const l = grid.long[i]!, s = grid.short[i]!; side[i] = l <= 0 && s <= 0 ? 0 : l >= s ? 1 : 2; }
   if (shading !== 'local') {
-    const rule = shading === 'steps' ? (u: number) => stepStrength(u, med) : heatOver(med, top);
-    for (let i = 0; i < n; i++) { const u = Math.max(grid.long[i]!, grid.short[i]!); alpha[i] = u > 0 ? rule(u) : 0; }
+    const rule = shading === 'steps' ? (u: number) => stepStrength(u, med) : heatOver(med, top), table = new Float32Array(BINS);
+    for (let b = 0; b < BINS; b++) table[b] = rule(Math.min(top, binMiddle(b)));
+    for (let i = 0; i < n; i++) if (side[i]) alpha[i] = table[bins[i]!]!;
     return { alpha, side, med };
   }
-  // Local: each row's buckets against their neighbours within ±0.5 % on its own snapshot (`localStrengths`), at reference widths so the
-  // wide outer buckets compare; the strongest bucket over a cell holds it, and a column holds the time-weighted mean of its rows'.
+  // Local: the strongest bucket over a cell holds it, and a column holds the time-weighted mean of its rows'.
   const sL = new Float32Array(n), sS = new Float32Array(n), dt = (grid.t1 - grid.t0) / grid.cols, spans = stretches(grid.rows, input.capMs, input.now);
   const closed = input.closedBefore ?? -Infinity, scratchL = new Float32Array(grid.cells), scratchS = new Float32Array(grid.cells);
   grid.rows.forEach((row, k) => {
     const s = spans[k]!, from = Math.max(s.from, closed, grid.t0), to = Math.min(s.to, input.now, grid.t1);
     if (!(to > from)) return;
-    const bl = bucketsOf(row, input.edges, 'long'), bs = bucketsOf(row, input.edges, 'short');
-    const width = (b: Bucket): number => (b.hi - b.lo) / row.mark * 100 / REF_PCT;
-    const shade: ShadeRow[] = bl.map(b => ({ p: b.mid, long: b.usd / width(b), short: 0 })).concat(bs.map(b => ({ p: b.mid, long: 0, short: b.usd / width(b) })));
-    const st = localStrengths(shade, med);
+    const bl = bucketsOf(row, input.edges, 'long'), bs = bucketsOf(row, input.edges, 'short'), st = localOf(row, input.edges, bl, bs, med);
     scratchL.fill(0); scratchS.fill(0);
-    spread(scratchL, 0, bl, grid, row.mark, 1, st.long.subarray(0, bl.length));
-    spread(scratchS, 0, bs, grid, row.mark, 1, st.short.subarray(bl.length));
+    spread(scratchL, 0, bl, grid, row.mark, 1, st.long);
+    spread(scratchS, 0, bs, grid, row.mark, 1, st.short);
     const c0 = Math.max(0, Math.floor((from - grid.t0) / dt)), c1 = Math.min(grid.cols - 1, Math.ceil((to - grid.t0) / dt) - 1);
     for (let c = c0; c <= c1; c++) {
       const a = grid.t0 + c * dt, w = (Math.min(to, a + dt) - Math.max(from, a)) / dt, cw = grid.cover[c]!;

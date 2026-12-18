@@ -798,6 +798,9 @@ export class HeatPane {
    */
   /** The Liquidations layer's last drawing (liq-heat.ts): what it was made for, its grid, its picture, kept while nothing it reads changed. */
   #heat: { key: string; grid: HeatGrid; input: HeatInput; image: HTMLCanvasElement; takesAlone: boolean } | null = null;
+  /** When the Liquidations layer was last worked out, and the redraw promised for when a moving view rests (`HEAT_EVERY_MS`). */
+  #heatAt = -Infinity;
+  #heatTimer = 0;
   readonly #liqHistory = el('button', { class: 'liq-history', type: 'button', hidden: true, tip: plusFree() && !plusTiers() ? t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane.') : t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane. The last {n} days are free; older history is part of Plus.', { n: FREE_DAYS }) }, t('History'));
   #liqHeadH = liqHeading(undefined, 0, false).band;
   /** What each column's longest bar holds, said under it on the time axis's strip once that is drawn (`#sayBarMax`); made afresh each frame. */
@@ -3730,7 +3733,13 @@ export class HeatPane {
     const takesAlone = view.takes && !view.liq && !view.stops;
     const key = [history.version, viewKey(view), v.t0, v.t1, v.p0, v.p1, cols, cells, shading, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, p.candleUp, p.candleDown].join('|');
     let heat = this.#heat;
-    if (heat?.key !== key) {
+    // A redraw costs some 50 ms: while the view moves the last picture is drawn where it now stands, worked out again at most every
+    // `HEAT_EVERY_MS`, and once more when the view rests.
+    const since = performance.now() - this.#heatAt;
+    if (heat && heat.key !== key && since < HEAT_EVERY_MS) {
+      if (!this.#heatTimer) this.#heatTimer = window.setTimeout(() => { this.#heatTimer = 0; this.invalidate(); }, HEAT_EVERY_MS - since + 5);
+    } else if (heat?.key !== key) {
+      this.#heatAt = performance.now();
       const input: HeatInput = { rows: s.rows, edges: s.edges, capMs, t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1, cols, cells, now, closedBefore: closed };
       const grid = heatGrid(input), { alpha, side } = heatStrengths(grid, shading, input);
       const image = this.#heat?.image ?? document.createElement('canvas');
@@ -3749,8 +3758,10 @@ export class HeatPane {
       heat = this.#heat = { key, grid, input, image, takesAlone };
     }
     ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(heat.image, 0, 0, pw, ph);
+    const g = heat.grid, gx0 = v.xOf(g.t0, pw), gy0 = v.yOf(g.p1, ph);
+    ctx.drawImage(heat.image, gx0, gy0, v.xOf(g.t1, pw) - gx0, v.yOf(g.p0, ph) - gy0);
     const from = heat.grid.heldFrom;
     if (from !== null) {
       const x0 = Math.max(0, v.xOf(from, pw)), x1 = Math.min(pw, v.xOf(Math.min(now, v.t1), pw));
@@ -7488,6 +7499,9 @@ export class HeatPane {
     });
   }
 }
+
+/** The Liquidations layer is worked out at most this often while the view moves (liq-heat.ts: some 50 ms a time). */
+const HEAT_EVERY_MS = 150;
 
 /** A CSS colour's red, green and blue as the canvas reads it (the palette's colours come in any CSS form). */
 function rgbOf(ctx: CanvasRenderingContext2D, css: string): [number, number, number] {
