@@ -108,6 +108,8 @@ import { PLUS_ENT, PLUS_LEVELS_FROM, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
 import { TraderCard } from './positions/trader/card.ts';
 import { TraderSource } from './positions/trader/source.ts';
+import { FavouriteStore } from './positions/trader/favourites.ts';
+import { FavouriteSource, favouritesActive } from './positions/trader/favourite-source.ts';
 import { PositionsPrefs } from './positions/settings.ts';
 import { PositionsSource, positionsUrls } from './positions/source.ts';
 import { LivesReads, LivesSource, livesPreview, livesUrls } from './positions/lives-source.ts';
@@ -301,7 +303,30 @@ async function main(): Promise<void> {
   const groupFlows = positions ? new GroupFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl) : null;
   // Shared live-flows reader for Market orders by group in the positions pane (Plus, BTC only, asked only when that view is shown).
   const liveFlows = positions ? new LiveFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl, pass => { plus().refused(pass); }) : null;
-  const positionsToggle = positions ? createPositionsToggle(positions, () => positionsStatus(positions)) : null;
+  // Favourite traders (positions/trader/favourites.ts): shared source with the card, 60 s refresh timer only while active.
+  const traderSource = positions?.lives ? new TraderSource(positions.lives.reads, positions.lives) : null;
+  const favouriteStore = traderSource ? new FavouriteStore() : null;
+  const favouriteSource = traderSource && favouriteStore ? new FavouriteSource({
+    store: favouriteStore,
+    ask: address => traderSource.ask(address),
+    pass: () => plusPass(Date.now()),
+  }) : null;
+  let favTimer: ReturnType<typeof setInterval> | null = null;
+  let traderCard: TraderCard | null = null;
+  const syncFavourites = (): void => {
+    if (!positions || !favouriteSource) return;
+    const active = favouritesActive(positions.drawn, currentCoin().coin, plusPass(Date.now()));
+    favouriteSource.sync(active);
+    if (active && favTimer === null) favTimer = setInterval(syncFavourites, 60_000);
+    else if (!active && favTimer !== null) { clearInterval(favTimer); favTimer = null; }
+  };
+  if (positions && favouriteSource) {
+    favouriteSource.onChange(() => { positions.setFavouriteRings(favouriteSource.rings); heat.invalidate(); });
+  }
+  const positionsToggle = positions ? createPositionsToggle(positions, () => positionsStatus(positions), favouriteStore && favouriteSource ? {
+    store: favouriteStore, source: favouriteSource, sync: syncFavourites,
+    open: address => { if (currentCoin().coin === 'BTC' && plusPass(Date.now()) !== null) traderCard?.showWallet(address); },
+  } : undefined) : null;
   if (positions && positionsToggle) {
     toolbar.placePositions(positionsToggle.root);
     toolbar.positionsOffered = () => positions.offered;
@@ -317,18 +342,22 @@ async function main(): Promise<void> {
     heat.bubbleKnown = print => positions.knows(print);
     heat.positionsDot = (x, y, pw, ph, touch) => positions.dotAt(x, y, heat.view, pw, ph, touch);
     // A click on a followed position's circle: its trader's card (positions/trader/card.ts), with Plus.
-    if (positions.lives) {
+    if (positions.lives && traderSource && favouriteStore) {
       const lives = positions.lives, onlyKey = 'lmf.traderOnly';
       const card = new TraderCard({
-        source: new TraderSource(lives.reads, lives), anchor: () => heat.overlay, palette: () => positions.palette,
+        source: traderSource, favourites: favouriteStore, anchor: () => heat.overlay, palette: () => positions.palette,
         // BTC's alone: the card is BTC's, and it closes when the chart leaves BTC (below).
         minutes: (from, to, loaded) => { if (currentCoin().coin !== 'BTC') return false; const target = priceTarget(currentCoin(), store.state.marketId, 'perp'); return target ? hub.spanRead({ ...target, own: target.id === store.state.marketId }, 60_000, from, to, loaded) : false; },
         rings: r => { positions.setTraderRings(r); heat.invalidate(); },
         show: life => { heat.goTo(life.t); },
         only: { get: () => { try { return localStorage.getItem(onlyKey) === '1'; } catch { return false; } }, set: on => { try { localStorage.setItem(onlyKey, on ? '1' : '0'); } catch { /* not kept */ } } },
       }, key => lives.life(key.day, key.id));
+      traderCard = card;
       positions.onTrader = c => { if (currentCoin().coin !== 'BTC' || plusPass(Date.now()) === null) return false; card.show(c); return true; };
-      store.subscribe((_, changed) => { if (changed.has('marketId') && card.open && currentCoin().coin !== 'BTC') card.close(); });
+      store.subscribe((_, changed) => {
+        if (changed.has('marketId') && card.open && currentCoin().coin !== 'BTC') card.close();
+        if (changed.has('marketId') || changed.has('replay')) syncFavourites();
+      });
       heat.positionsClick = (x, y, pw, ph, touch, at) => positions.click(x, y, heat.view, pw, ph, touch, at);
     }
     heat.positionsHover = (x, y, pw, ph, touch) => positions.hover(x, y, heat.view, pw, ph, touch);
@@ -480,7 +509,7 @@ async function main(): Promise<void> {
       positions.prefs.set({ pane: false });
       toast(t('The pane is closed, the positions stay on the chart. The settings beside the PnL positions button bring it back.'), { action: { label: t('Undo'), run: () => { positions.prefs.set({ pane: true }); } } });
     };
-    positions.source.listen(() => { heat.invalidate(); pane.invalidate(); positionsToggle?.offer(); });
+    positions.source.listen(() => { heat.invalidate(); pane.invalidate(); positionsToggle?.offer(); syncFavourites(); });
     groupFlows?.subscribe(() => { pane.invalidate(); pane.syncGroups(); });
     liveFlows?.subscribe(() => { pane.invalidate(); });
     positions.listen(() => { heat.invalidate(); });

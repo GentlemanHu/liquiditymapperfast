@@ -239,3 +239,19 @@ canvas.trader-why-plot { display: block; width: 100%; height: 90px; }
 table.trader-open { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 table.trader-open th { text-align: left; font-weight: 500; color: var(--muted); padding: 2px 6px 4px 0; white-space: nowrap; }
 table.trader-open td { padding: 3px 6px 3px 0; border-top: 1px solid var(--line); white-space: nowrap; }
+.trader-fav { margin-left: 6px; display: inline-flex; align-items: center; gap: 4px; }
+.trader-fav::before { content: ''; display: inline-block; width: 13px; height: 13px; flex: none; background: currentColor; -webkit-mask: var(--mark-star) center / contain no-repeat; mask: var(--mark-star) center / contain no-repeat; }
+.trader-fav[aria-pressed="true"]::before { -webkit-mask: var(--mark-star-on) center / contain no-repeat; mask: var(--mark-star-on) center / contain no-repeat; }
+.trader-fav:disabled { opacity: 0.5; cursor: not-allowed; }
+.pos-fav-rows { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
+.pos-fav-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; font-size: 12px; }
+.pos-fav-addr { text-align: left; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.pos-fav-count { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 24px; text-align: right; }
+.pos-fav-del { padding: 0 6px; line-height: 1.4; }
+.pos-fav-actions { display: flex; gap: 6px; margin: 6px 0; }
+.pos-fav-paste-wrap { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.pos-fav-paste-wrap[hidden] { display: none; }
+.pos-fav-paste { width: 100%; box-sizing: border-box; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
+.pos-fav-paste-bar { display: flex; align-items: center; gap: 8px; }
+.pos-fav-status { margin: 4px 0 0; }
+.pos-fav-status[hidden] { display: none; }

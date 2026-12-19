@@ -17,9 +17,10 @@ import { pixelRatio } from '../../pixel-ratio.ts';
 import { openPanel, segmented, switchRow, type Panel } from '../../ui.ts';
 import type { Palette } from '../../theme.ts';
 import { amount, inCoins } from '../../units.ts';
-import { closedAt, type Life } from '../format.ts';
+import { DAY_MS, closedAt, dayStartOf, type Life } from '../format.ts';
 import { lastedText } from '../life-words.ts';
-import type { LifeRows } from '../lives.ts';
+import { lifeOf, rowOf, type LifeRows } from '../lives.ts';
+import { normalizeAddress, type FavouriteStore } from './favourites.ts';
 import { allTimePnl, closeProfit, closeRange, lifeKey, missingWhy, recordRows, shortAddress, stance, type Account, type Curve, type CurveSpan, type LifeKey, type RecordRow, type TraderAnswer } from './model.ts';
 import { MORE_DAYS, type TraderSource } from './source.ts';
 
@@ -45,6 +46,8 @@ const boxOf = (b: { x: number; y: number; w: number; h: number }) => ({ left: b.
 export interface TraderRings { keys: ReadonlySet<string>; selected: string | null; only: boolean }
 export interface TraderCardDeps {
   source: TraderSource;
+  /** Starred traders kept in this browser; optional so callers without favourites keep working. */
+  favourites?: FavouriteStore;
   /** The element the window opens by, and the box (window px) of the circle clicked, beside which it is placed. */
   anchor: () => HTMLElement;
   /** The chart market's minute bars [t, o, h, l, c] from `from` to `to`: null while they are read (`loaded` is called once they are), false where they cannot be. */
@@ -62,6 +65,8 @@ export interface Clicked { key: LifeKey; life: Life; group: string; box: { x: nu
 export class TraderCard {
   #panel: Panel | null = null;
   #clicked: Clicked | null = null;
+  #wallet: string | null = null;
+  #offFavs: (() => void) | null = null;
   #answer: TraderAnswer | null = null;
   #files = new Map<string, { rows: LifeRows; asOf: number }>();
   /** The older days being read for this card, and those that could not be. */
@@ -98,22 +103,37 @@ export class TraderCard {
     if (this.#panel && this.#selected === key) { this.close(); return; }
     const serial = ++this.#serial;
     this.#stopWhy(); this.#stopTimers();
-    this.#clicked = c; this.#selected = key; this.#answer = null; this.#files.clear(); this.#reading.clear(); this.#failedDays.clear(); this.#rowsMemo = null;
+    this.#clicked = c; this.#wallet = null; this.#selected = key; this.#answer = null; this.#files.clear(); this.#reading.clear(); this.#failedDays.clear(); this.#rowsMemo = null;
     this.#tab = 'record'; this.#shown = ROWS_AT_FIRST; this.#account = 'waiting'; this.#curves = 'waiting'; this.#failed = null; this.#waited = false; this.#scrolledTo = null;
     this.#open(c);
     this.#tell();
     void this.#load(c.key, serial);
   }
+  /** Open the card for a trader picked from the favourites list (no clicked circle). */
+  showWallet(address: string): void {
+    const norm = normalizeAddress(address);
+    if (!norm) return;
+    if (this.#panel && !this.#failed && (this.#answer?.address === norm || this.#wallet === norm)) { this.#panel.reposition(); return; }
+    const serial = ++this.#serial;
+    this.#stopWhy(); this.#stopTimers();
+    this.#clicked = null; this.#wallet = norm; this.#selected = null; this.#answer = null; this.#files.clear(); this.#reading.clear(); this.#failedDays.clear(); this.#rowsMemo = null;
+    this.#tab = 'record'; this.#shown = ROWS_AT_FIRST; this.#account = 'waiting'; this.#curves = 'waiting'; this.#failed = null; this.#waited = false; this.#scrolledTo = null;
+    this.#open({ box: null });
+    this.#tell();
+    void this.#load(norm, serial);
+  }
   close(): void { this.#panel?.close(); }
 
-  #open(c: Clicked): void {
+  #open(c: { box: Clicked['box'] }): void {
     if (this.#panel) { this.#render(); if (c.box) this.#panel.placeNear(boxOf(c.box)); return; }
     this.#panel = openPanel(this.deps.anchor(), { title: t('Trader'), width: 440, stays: true, onClose: () => {
       this.#panel = null; this.#serial++; this.#stopWhy(); this.#stopTimers(); this.#selected = null; this.#failed = null; this.#rowsMemo = null;
+      this.#offFavs?.(); this.#offFavs = null;
       // Nothing of a closed card is held: its days' files are tens of megabytes (the source keeps its own).
-      this.#answer = null; this.#clicked = null; this.#files.clear(); this.#reading.clear(); this.#failedDays.clear(); this.#tools = null; this.#body = null;
+      this.#answer = null; this.#clicked = null; this.#wallet = null; this.#files.clear(); this.#reading.clear(); this.#failedDays.clear(); this.#tools = null; this.#body = null;
       this.deps.rings(null);
     } }, (tools, body) => { this.#tools = tools; this.#body = body; this.#render(); });
+    this.#offFavs = this.deps.favourites?.onChange(() => { if (this.#panel) this.#syncStar(); }) ?? null;
     if (c.box) this.#panel.placeNear(boxOf(c.box));
   }
   #stopTimers(): void {
@@ -122,11 +142,22 @@ export class TraderCard {
     cancelAnimationFrame(this.#curveFrame); cancelAnimationFrame(this.#renderFrame); this.#renderFrame = 0;
   }
 
-  async #load(key: LifeKey, serial: number): Promise<void> {
-    const asked = await this.deps.source.ask(key);
+  async #load(who: LifeKey | string, serial: number): Promise<void> {
+    const asked = await this.deps.source.ask(who);
     if (serial !== this.#serial) return;
     if (typeof asked === 'string') { this.#failed = asked; this.#render(); return; }
     this.#failed = null; this.#answer = asked; this.#rowsMemo = null;
+    if (typeof who === 'string') {
+      // Opened by wallet: pick the newest followed position whose row we hold or the answer brought.
+      for (let k = asked.lives.length - 1; k >= 0; k--) {
+        const key = asked.lives[k]!, own = this.held(key);
+        const rows = own ? null : asked.days.get(key.day), i = rows ? rowOf(rows, key.id) : -1;
+        const life = own ? own.life : rows && i >= 0 ? lifeOf(rows, i, dayStartOf(key.day)! + DAY_MS) : null;
+        if (life) { this.#clicked = { key, life, group: '', box: null }; this.#selected = lifeKey(key); break; }
+      }
+      if (!this.#clicked && asked.lives.length) this.#selected = lifeKey(asked.lives[asked.lives.length - 1]!);
+      if (!asked.lives.length) { this.#render(); this.#tell(); return; }
+    }
     const address = asked.address;
     if (address) this.#askHyperliquid(address, true);
     // The older days, read by the page itself, newest first: none the page holds already, none the answer brought, at most MORE_DAYS.
@@ -176,29 +207,53 @@ export class TraderCard {
     this.deps.rings({ keys, selected: this.#selected, only: this.deps.only.get() && !!this.#answer?.address });
   }
 
+  /** The Favourite button the card shows now, and whose it is. */
+  #star: { button: HTMLButtonElement; address: string } | null = null;
+  /** Sets the Favourite button from the list as it is now: pressed or not, greyed while the list is full, its tip. */
+  #syncStar(): void {
+    const favs = this.deps.favourites, star = this.#star;
+    if (!favs || !star || !star.button.isConnected) return;
+    const starred = favs.has(star.address), full = !starred && favs.full;
+    star.button.disabled = full;
+    star.button.setAttribute('aria-pressed', String(starred));
+    star.button.dataset.tip = full ? t('At most 30 favourites') : starred ? t('Remove from favourites') : t('Mark this trader\'s positions on the chart with a star');
+  }
   /** Filled again, then placed again: what it holds changes its height (the record and the account arrive after it opens). */
   #render(): void { this.#fill(); if (this.#tools) this.#tools.hidden = this.#tools.childElementCount === 0; this.#panel?.reposition(); }
 
   #fill(): void {
     const tools = this.#tools, body = this.#body, c = this.#clicked;
-    if (!tools || !body || !c) return;
+    if (!tools || !body || (!c && !this.#wallet)) return;
     // This fill is the one a batched refill waited for; the record is worked out again once per fill (the page may have read a day since).
     cancelAnimationFrame(this.#curveFrame); cancelAnimationFrame(this.#renderFrame); this.#renderFrame = 0; this.#rowsMemo = null;
     tools.replaceChildren(); body.replaceChildren();
-    const a = this.#answer, address = a?.address ?? null;
+    const a = this.#answer, address = a?.address ?? this.#wallet;
     // The address: its start and end, the whole in its tip; copied whole.
     if (address) {
       const copy = el('button', { type: 'button', class: 'trader-copy', textContent: t('Copy'), tip: t('Copy the whole address') });
       copy.onclick = () => { void navigator.clipboard?.writeText(address).then(() => { copy.textContent = t('Copied'); setTimeout(() => { copy.textContent = t('Copy'); }, 1500); }, () => { /* not allowed here: the tip still shows it */ }); };
       tools.append(el('span', { class: 'trader-address', textContent: shortAddress(address), tip: address }), copy);
+      const favs = this.deps.favourites;
+      if (favs) {
+        const star = el('button', { type: 'button', class: 'trader-fav', textContent: t('Favourite') });
+        star.onclick = () => { if (favs.has(address)) favs.remove(address); else favs.add(address); };
+        // A change to the favourites sets this button in place (`#syncStar`), never the whole card: rebuilt, it lost the keyboard's place and
+        // closed the record row and its Why ≈? that were open.
+        this.#star = { button: star, address };
+        tools.append(star);
+        this.#syncStar();
+      }
     }
-    const long = c.life.side > 0;
-    body.append(el('div', { class: 'trader-clicked' },
-      el('span', { class: long ? 'trader-long' : 'trader-short', textContent: `${long ? '▲' : '▼'} BTC ${long ? t('Long') : t('Short')}` }),
-      ` · ${t('first seen {time}', { time: clock(c.life.t, true) })}${c.group ? ` · ${c.group}` : ''}`));
+    if (c) {
+      const long = c.life.side > 0;
+      body.append(el('div', { class: 'trader-clicked' },
+        el('span', { class: long ? 'trader-long' : 'trader-short', textContent: `${long ? '▲' : '▼'} BTC ${long ? t('Long') : t('Short')}` }),
+        ` · ${t('first seen {time}', { time: clock(c.life.t, true) })}${c.group ? ` · ${c.group}` : ''}`));
+    }
     if (this.#failed) { body.append(el('p', { class: 'panel-note', textContent: this.#failed === 'refused' ? t('Who holds a position is shown with PnL positions.') : this.#failed === 'busy' ? t('The server is busy; try again in a few seconds.') : t('Could not read who holds this position.') })); return; }
     if (!a) { body.append(el('p', { class: 'panel-note', textContent: t('Reading…') })); return; }
-    if (!address) { body.append(el('p', { class: 'panel-note', textContent: t('Address not recorded: positions first seen before the trader card began, and some others, have none.') })); this.#appendRow(body, { key: c.key, life: c.life, rows: null, i: -1 }, true); return; }
+    if (!address) { body.append(el('p', { class: 'panel-note', textContent: t('Address not recorded: positions first seen before the trader card began, and some others, have none.') })); if (c) this.#appendRow(body, { key: c.key, life: c.life, rows: null, i: -1 }, true); return; }
+    if (!a.lives.length && !c) { body.append(el('p', { class: 'panel-note', textContent: t('No followed positions of this trader yet.') })); return; }
     this.#headline(body);
     this.#curve(body);
     this.#stance(body);
