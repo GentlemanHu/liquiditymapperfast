@@ -85,7 +85,7 @@ test('a gap or a Plus stretch inside the box is said in words, never as 0', () =
   const heat = picture([], { t1: H }, [gap]);
   const s = liqBoxSum(heat, 0, H, 99_000, 101_000);
   assert.deepEqual([s.snapshots, s.gaps.length], [0, 1]);
-  const lines = rangeLines(input({ layer: 'liquidation', liqBox: s }));
+  const lines = rangeLines(input({ layer: 'liquidation', liqBox: { ...s, unread: s.gaps.map(g => gapText(g)) } }));
   assert.equal(line(lines, 'liq-box-split'), undefined);
   assert.equal(line(lines, 'liq-box-none'), undefined);
   assert.equal(line(lines, 'liq-box-gap-0')!.cells[0], gapText(gap));

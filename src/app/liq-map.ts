@@ -258,6 +258,8 @@ export interface LiqBoxSum {
   /** What the map shows (liquidations, stops, both, take profits) and its caption ("Liquidations · Everyone"). */
   kind: LiqCurve;
   caption: string;
+  /** What those gaps say, in the map's words (depth-gaps.ts `gapText`, set by the pane: the Range panel reads no pane). */
+  unread?: readonly string[];
 }
 
 /**

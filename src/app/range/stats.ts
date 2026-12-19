@@ -12,7 +12,6 @@ import type { CandleRow, OiBar } from '../types.ts';
 import { TIMEFRAMES } from '../../shared/series.ts';
 import { amount, coinsAt, inCoins, signedAmount } from '../units.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
-import { gapText } from '../panes/depth-gaps.ts';
 import type { LiqBoxSum } from '../liq-map.ts';
 
 /**
@@ -578,7 +577,7 @@ function liqBoxLines(box: LiqBoxSum | 'none' | null): RangeLine[] {
   if (box === 'none') return [head(), { key: 'liq-box-none', kind: 'note', tone: 'muted', cells: [t('No liquidation levels stood inside this box.')] }];
   const out: RangeLine[] = [head(box.kind)];
   if (box.caption) out.push({ key: 'liq-box-caption', kind: 'note', tone: 'muted', cells: [box.caption] });
-  const unread = [...new Set([...box.gaps.map(g => gapText(g, box.kind === 'takes')), ...(box.closed ? [t('This stretch of the liquidation levels\' history is part of Plus.')] : [])])];
+  const unread = [...new Set([...(box.unread ?? []), ...(box.closed ? [t('This stretch of the liquidation levels\' history is part of Plus.')] : [])])];
   const said = unread.map((text, i): RangeLine => ({ key: `liq-box-gap-${i}`, kind: 'note', tone: 'muted', cells: [text] }));
   const total = box.long + box.short;
   if (!(total > 0)) return [...out, ...(said.length ? said : [{ key: 'liq-box-none', kind: 'note', tone: 'muted', cells: [t('No liquidation levels stood inside this box.')] } as RangeLine])];

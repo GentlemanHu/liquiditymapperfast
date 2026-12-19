@@ -436,6 +436,7 @@
  "No liquidation levels stood inside this box.": "Nenhum nível de liquidação estava dentro desta caixa.",
  "On average over the box's {n} snapshots.": {
   "one": "Média de {n} captura da caixa.",
+  "many": "Média das {n} capturas da caixa.",
   "other": "Média das {n} capturas da caixa."
  },
  "Layer, in the Heatmap menu, switches the map to Liquidations (BTC): the liquidation levels as they stood over time, the shorts' above the price in the rising colour and the longs' below in the falling one. Its panel sets what it draws (Same as the levels column, or its own kinds, traders and sides) and how it is shaded: Shading, Compare across the whole view or each moment, Side scale, Colour range, Contrast and Opacity. A made-up sample in the panel shows what each choice does.": "Camada, no menu do mapa de calor, muda o mapa para Liquidações (BTC): os níveis de liquidação como estavam ao longo do tempo, os dos shorts acima do preço na cor de alta e os dos longs abaixo na de baixa. O painel define o que ela desenha (Igual à coluna de liquidações, ou tipos, traders e lados próprios) e como é sombreada: Sombreado, Comparar em a vista inteira ou cada momento, Escala dos lados, Faixa de cores, Contraste e Opacidade. Um exemplo inventado no painel mostra o que cada escolha faz.",

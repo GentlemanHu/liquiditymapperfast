@@ -3882,7 +3882,7 @@ export class HeatPane {
     // The box's minutes are whole ones: a minute past the picture's edge is the same box.
     if (sel.t0 < g.t0 - MINUTE || end > g.t1 + MINUTE || Math.min(sel.p0, sel.p1) < g.p0 || Math.max(sel.p0, sel.p1) > g.p1) return null;
     const sum = liqBoxSum(heat, sel.t0, sel.t1, sel.p0, sel.p1, drawn);
-    return !(sum.long + sum.short > 0) && !sum.gaps.length && !sum.closed ? 'none' : sum;
+    return !(sum.long + sum.short > 0) && !sum.gaps.length && !sum.closed ? 'none' : { ...sum, unread: sum.gaps.map(g => gapText(g, sum.kind === 'takes')) };
   }
   #publishLiqScale(next: LiqScaleDrawn): void {
     const was = this.#liqDrawn;
