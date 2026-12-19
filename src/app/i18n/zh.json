@@ -634,6 +634,7 @@
  "Click to take the flow column": "点击截取资金流栏",
  "Click to take the whole page": "点击截取整个页面",
  "Flow recorded since {time}": "资金流自 {time} 起记录",
+ "Loading older flow…": "正在加载更早的资金流…",
  "ALL SPOT VENUES": "全部现货交易所",
  "ALL PERP VENUES": "全部永续交易所",
  "Rejected aggressive buying": "被拒绝的主动买入",

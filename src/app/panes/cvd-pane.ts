@@ -38,7 +38,7 @@ import { HEIGHT_MODES, locateRow, maxScroll, rowHeights, type RowLayout } from '
 import { CVD_SPANS, CVD_SPAN_MS, RANK_MS, RANK_WINDOWS, type CvdSettings, type CvdSpan, type RankWindow } from '../cvd/settings.ts';
 import { aggregateHover, aggregateLabel, flowWindows, heroLabel, labelHeight, rowHover, rowLabel, sizeRowHover, sizeRowLabel, windowName, type FlowCursor, type FlowWindows, type LabelLine } from '../cvd/text.ts';
 import { inCoins, signedAmount, unitFloor, unitName, units, type Units } from '../units.ts';
-import { PRICE_AXIS_W, columnAt, heroHeight, heroPoint, laneRange, niceTicks, pinchSpan, priceRange, sharedRange, spanOnPhone, type Range } from '../cvd/hero.ts';
+import { PRICE_AXIS_W, columnAt, flowExtendHours, heroHeight, heroPoint, laneRange, niceTicks, pinchSpan, priceRange, sharedRange, spanOnPhone, type Range } from '../cvd/hero.ts';
 import { laneColors, type LaneColors } from '../cvd/colors.ts';
 import { PriceTrack, type PriceColumns } from '../cvd/price.ts';
 import type { BurstEvent } from '../cvd/burst.ts';
@@ -153,6 +153,8 @@ export class CvdPane {
   #since: number | null = null;
   /** The window starts before the flow because the source keeps no older flow (not because recording began then). */
   #sinceHeld = false;
+  /** Fixed spans for which this phone visit has already asked the source for older recorded flow (`extendFlow`): asked once per span. */
+  #flowAsked = new Set<CvdSpan>();
   #model: CvdModel | null = null; #modelKey = '';
   /**
    * The units the lines and labels were last drawn in (units.ts), and a dollar in them at the newest price (`unitFloor`: the floor that keeps
@@ -292,6 +294,8 @@ export class CvdPane {
     this.#off.push(this.store.subscribe((state, changed) => { if (changed.has('mark') && state.mark.price > 0 && !replaying()) this.#price.add(Date.now(), state.mark.price); }));
     // A tablet turned over changes arrangement, and the span the chips mark with it (a phone's map span reads as an hour).
     this.#off.push(onLayoutMode(() => { this.viewChanged(); this.#syncControls(); this.invalidate(); }));
+    // Redraw when on-demand older flow starts or finishes loading on a phone (clears "Loading older flow…" even when nothing new landed).
+    if (this.hub.source.onFlowReach) this.#off.push(this.hub.source.onFlowReach(() => this.invalidate()));
     // The window moves on by itself (and a venue can go quiet without sending anything), so the column redraws once a second while it is on screen.
     this.#timer = window.setInterval(() => { if (this.#flowOn() && !document.hidden) { this.invalidate(); this.#strip.refresh(); } }, 1000);
   }
@@ -876,6 +880,11 @@ export class CvdPane {
     if (older && latest > -Infinity) void this.hub.ensureFlowMinutes(flowIdsToLoad, Math.floor((wanted - 3_600_000) / MINUTES_FROM_MS) * MINUTES_FROM_MS, Math.ceil((latest + 120_000) / 3_600_000) * 3_600_000);
     let earliest = Infinity;
     for (const id of ids) { const first = this.hub.flow.track(id)?.first; if (first !== null && first !== undefined && first * 1000 < earliest) earliest = first * 1000; }
+    // On a phone whose chosen span reaches before the flow held, ask the browser source once per span to read the older hours' flow minutes.
+    if (phone && !replaying() && this.hub.source.extendFlow && !this.#flowAsked.has(cfg.span)) {
+      const hours = flowExtendHours(cfg.span, now, earliest);
+      if (hours !== null) { this.#flowAsked.add(cfg.span); this.hub.source.extendFlow(hours); }
+    }
     // A phone's default span (the saved `map`: no chip was ever chosen) is up to an hour and no more than the flow holds, as the map's span is on a
     // desktop: a page that has just opened draws its first minutes across the whole chart, not a few seconds at the edge of an empty hour.
     const fit = phone && cfg.span === 'map';
@@ -960,8 +969,11 @@ export class CvdPane {
       this.#paintRow(ctx, p, colors, plot, 0, layout.agg, [model.spot, model.perp].filter((l): l is LaneLine => l !== null), aggregateLabel(model, w, layout.agg, this.#filterNote(s)), false, lineCfg.rebase);
       this.#paintPrice(ctx, p, plot, layout.agg, layout.price, model);
     }
-    // On a phone the chart marks where the flow begins and the readout says since when; the note over the lines is for the desktop column.
-    if (this.#since !== null && !phone) this.#paintSince(ctx, p, plot, this.#since);
+    // On a phone the chart marks where the flow begins and the readout says since when; the note over the lines is for the desktop column,
+    // except while older flow is being loaded on demand.
+    const flowLoading = phone && this.#flowLoading() && (this.#since !== null || !Number.isFinite(earliest));
+    if (flowLoading) this.#paintSince(ctx, p, plot, this.#since ?? now, true);
+    else if (this.#since !== null && !phone) this.#paintSince(ctx, p, plot, this.#since);
     ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.moveTo(0, top + 0.5); ctx.lineTo(this.#w, top + 0.5); ctx.stroke(); ctx.globalAlpha = 1;
     if (maxScroll(layout, this.#h) > 0) this.#paintScrollbar(ctx, p, layout);
     if (this.#empty) { ctx.fillStyle = p.muted; ctx.font = `12px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(this.#empty, this.#w / 2, Math.min(this.#h - 20, top + 36)); }
@@ -1335,7 +1347,7 @@ export class CvdPane {
     // Seconds only where a column is a few of them wide (a window of a quarter of an hour or less): on four hours or a day the minute says all there is.
     const at0 = model.t0 + (col + 0.5) / model.columns * (model.t1 - model.t0), when = col < 0 ? '' : model.t1 - model.t0 <= 900_000 ? clockSeconds(at0) : clock(at0);
     const part = (kind: 'sp' | 'pp', letter: string, v: number | null): string => v === null ? '' : ` <span class="${kind}">${letter} <b>${signedAmount(v)}</b></span>`;
-    const since = col < 0 && this.#since !== null ? ` <span class="since">${t('since {time}', { time: clock(this.#since, this.#since < startOfDay(pageNow())) })}</span>` : '';
+    const since = col < 0 && this.#since !== null && !this.#flowLoading() ? ` <span class="since">${t('since {time}', { time: clock(this.#since, this.#since < startOfDay(pageNow())) })}</span>` : '';
     setHtml(this.#readout, `${when ? `<span class="when">${when}</span> ` : ''}${point.price !== null ? `<b>${fmtPrice(point.price)}</b>` : ''}${part('sp', t('S'), point.spot)}${part('pp', t('P'), point.perp)}${since}`);
   }
 
@@ -1390,12 +1402,16 @@ export class CvdPane {
     return v === v ? v : this.#price.at(time);
   }
 
+  /** Whether the source is currently loading older flow hours on demand (phone only). */
+  #flowLoading(): boolean { return isPhone() && this.hub.source.flowReach?.().loading === true; }
+
   /** "Flow recorded since 13:54", muted, at the left of the aggregate row: the window reaches back before the recording began. */
-  #paintSince(ctx: CanvasRenderingContext2D, p: Palette, plot: { x: number; w: number }, since: number): void {
+  #paintSince(ctx: CanvasRenderingContext2D, p: Palette, plot: { x: number; w: number }, since: number, loading = false): void {
     const startOfToday = startOfDay(pageNow());
     ctx.save(); ctx.font = `10px ${SANS}`; ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     const time = clock(since, since < startOfToday);
-    ctx.fillText(fit(ctx, this.#sinceHeld ? t('Flow since {time}: older flow is not available from this source', { time }) : t('Flow recorded since {time}', { time }), plot.w - 12), plot.x + 6, 5);
+    const text = loading ? t('Loading older flow…') : this.#sinceHeld ? t('Flow since {time}: older flow is not available from this source', { time }) : t('Flow recorded since {time}', { time });
+    ctx.fillText(fit(ctx, text, plot.w - 12), plot.x + 6, 5);
     ctx.restore();
   }
 

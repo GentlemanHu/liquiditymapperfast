@@ -634,6 +634,7 @@
  "Click to take the flow column": "클릭하여 플로우 열 캡처",
  "Click to take the whole page": "클릭하여 페이지 전체 캡처",
  "Flow recorded since {time}": "플로우 기록 시작: {time}",
+ "Loading older flow…": "이전 플로우 불러오는 중…",
  "ALL SPOT VENUES": "모든 현물 거래소",
  "ALL PERP VENUES": "모든 무기한 거래소",
  "Rejected aggressive buying": "되밀린 시장가 매수",

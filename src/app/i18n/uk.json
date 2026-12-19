@@ -352,6 +352,7 @@
  "No venues are enabled.": "Жодної біржі не ввімкнено.",
  "Flow since {time}: older flow is not available from this source": "Потік від {time}: старіший потік недоступний із цього джерела",
  "Flow recorded since {time}": "Потік записано від {time}",
+ "Loading older flow…": "Завантаження давнішого потоку…",
  "Price here": "Ціна тут",
  "Taker flow and market order sizes, as rows of dots": "Потік тейкерів і розміри ринкових ордерів у вигляді рядків точок",
  "TAKER FLOW": "ПОТІК ТЕЙКЕРІВ",

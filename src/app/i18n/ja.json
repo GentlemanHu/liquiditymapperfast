@@ -634,6 +634,7 @@
  "Click to take the flow column": "クリックでフロー列を撮影",
  "Click to take the whole page": "クリックでページ全体を撮影",
  "Flow recorded since {time}": "フローは {time} から記録",
+ "Loading older flow…": "過去のフローを読み込み中…",
  "ALL SPOT VENUES": "すべての現物取引所",
  "ALL PERP VENUES": "すべての無期限取引所",
  "Rejected aggressive buying": "押し戻された成行買い",
