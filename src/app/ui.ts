@@ -76,7 +76,12 @@ function writeSize(name: string, size: PanelSize | null): void {
 function placedBy(anchor: HTMLElement): HTMLElement {
   if (anchor.getClientRects().length) return anchor;
   const key = anchor.closest('.pane-head')?.querySelector<HTMLElement>(':scope > .tune-btn');
-  return key && key.getClientRects().length ? key : anchor;
+  if (key && key.getClientRects().length) return key;
+  for (const sel of ['.statusbar .offbar-btn:not([hidden])', '.statusbar .bar-customize-btn', '.toolbar .bar-expand', '.toolbar']) {
+    const fallback = document.querySelector<HTMLElement>(sel);
+    if (fallback && fallback.getClientRects().length) return fallback;
+  }
+  return anchor;
 }
 
 export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (tools: HTMLElement, body: HTMLElement) => void): Panel {
