@@ -133,7 +133,7 @@ export class TraderCard {
       this.#answer = null; this.#clicked = null; this.#wallet = null; this.#files.clear(); this.#reading.clear(); this.#failedDays.clear(); this.#tools = null; this.#body = null;
       this.deps.rings(null);
     } }, (tools, body) => { this.#tools = tools; this.#body = body; this.#render(); });
-    this.#offFavs = this.deps.favourites?.onChange(() => { if (this.#panel) this.#render(); }) ?? null;
+    this.#offFavs = this.deps.favourites?.onChange(() => { if (this.#panel) this.#syncStar(); }) ?? null;
     if (c.box) this.#panel.placeNear(boxOf(c.box));
   }
   #stopTimers(): void {
@@ -207,6 +207,17 @@ export class TraderCard {
     this.deps.rings({ keys, selected: this.#selected, only: this.deps.only.get() && !!this.#answer?.address });
   }
 
+  /** The Favourite button the card shows now, and whose it is. */
+  #star: { button: HTMLButtonElement; address: string } | null = null;
+  /** Sets the Favourite button from the list as it is now: pressed or not, greyed while the list is full, its tip. */
+  #syncStar(): void {
+    const favs = this.deps.favourites, star = this.#star;
+    if (!favs || !star || !star.button.isConnected) return;
+    const starred = favs.has(star.address), full = !starred && favs.full;
+    star.button.disabled = full;
+    star.button.setAttribute('aria-pressed', String(starred));
+    star.button.dataset.tip = full ? t('At most 30 favourites') : starred ? t('Remove from favourites') : t('Mark this trader\'s positions on the chart with a star');
+  }
   /** Filled again, then placed again: what it holds changes its height (the record and the account arrive after it opens). */
   #render(): void { this.#fill(); if (this.#tools) this.#tools.hidden = this.#tools.childElementCount === 0; this.#panel?.reposition(); }
 
@@ -224,15 +235,13 @@ export class TraderCard {
       tools.append(el('span', { class: 'trader-address', textContent: shortAddress(address), tip: address }), copy);
       const favs = this.deps.favourites;
       if (favs) {
-        const starred = favs.has(address), full = !starred && favs.full;
-        const star = el('button', {
-          type: 'button', class: 'trader-fav', disabled: full,
-          textContent: t('Favourite'),
-          tip: full ? t('At most 30 favourites') : starred ? t('Remove from favourites') : t('Mark this trader\'s positions on the chart with a star'),
-        });
-        star.setAttribute('aria-pressed', String(starred));
+        const star = el('button', { type: 'button', class: 'trader-fav', textContent: t('Favourite') });
         star.onclick = () => { if (favs.has(address)) favs.remove(address); else favs.add(address); };
+        // A change to the favourites sets this button in place (`#syncStar`), never the whole card: rebuilt, it lost the keyboard's place and
+        // closed the record row and its Why ≈? that were open.
+        this.#star = { button: star, address };
         tools.append(star);
+        this.#syncStar();
       }
     }
     if (c) {

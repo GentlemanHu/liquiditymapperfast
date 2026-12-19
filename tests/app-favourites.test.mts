@@ -579,3 +579,19 @@ test('FavouriteRings merges byDay across answers and advances key only when the 
   assert.deepEqual([...rings.byDay.get('2026-01-07')!], [5]);
 });
 // END OF FILE tests/app-favourites.test.mts
+
+test('a change to the favourites sets the card\'s Favourite button in place and never rebuilds the card', async () => {
+  // Rebuilt, the card lost the keyboard's place on the button and closed the record row and its Why ≈? that were open (click-through, 2026-12-19).
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../../../src/app/positions/trader/card.ts', import.meta.url), 'utf8');
+  const listen = source.split('\n').find(line => line.includes('favourites?.onChange('));
+  assert.ok(listen, 'the card listens to the favourites');
+  assert.match(listen, /#syncStar\(\)/);
+  assert.doesNotMatch(listen, /#render\(\)/);
+  const sync = source.slice(source.indexOf("#syncStar(): void {"), source.indexOf("#render(): void {"));
+  assert.match(sync, /aria-pressed/);
+  assert.match(sync, /disabled = full/);
+  // Set once the button is in the card: it skips a button that is not (a card rebuilt since), so set before, a new card's button had no state.
+  const fill = source.slice(source.indexOf("this.#star = { button: star, address };"));
+  assert.ok(fill.indexOf("tools.append(star);") < fill.indexOf("this.#syncStar();"), 'the button is placed before it is set');
+});
