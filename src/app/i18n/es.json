@@ -427,6 +427,17 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} es una bolsa sin clasificar, así que el filtro Spot la oculta. Haz clic para mostrarla: el filtro vuelve a Ambos.",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} es una bolsa sin clasificar, así que el filtro Perp la oculta. Haz clic para mostrarla: el filtro vuelve a Ambos.",
  "Liquidation levels": "Niveles de liquidación",
+ "Liquidation levels in the box": "Niveles de liquidación en el recuadro",
+ "Stop levels in the box": "Niveles de stop en el recuadro",
+ "Take profits in the box": "Take profits en el recuadro",
+ "Shorts {value}": "Shorts {value}",
+ "Longs {value}": "Longs {value}",
+ "Liquidation levels are read from the map: bring the box back on screen.": "Los niveles de liquidación se leen del mapa: vuelve a poner el recuadro en pantalla.",
+ "No liquidation levels stood inside this box.": "No hubo niveles de liquidación dentro de este recuadro.",
+ "On average over the box's {n} snapshots.": {
+  "one": "Promedio de {n} captura del recuadro.",
+  "other": "Promedio de las {n} capturas del recuadro."
+ },
  "Layer, in the Heatmap menu, switches the map to Liquidations (BTC): the liquidation levels as they stood over time, the shorts' above the price in the rising colour and the longs' below in the falling one. Its panel sets what it draws (Same as the levels column, or its own kinds, traders and sides) and how it is shaded: Shading, Compare across the whole view or each moment, Side scale, Colour range, Contrast and Opacity. A made-up sample in the panel shows what each choice does.": "Capa, en el menú del mapa de calor, cambia el mapa a Liquidaciones (BTC): los niveles de liquidación tal como estuvieron en el tiempo, los de los cortos sobre el precio en el color de subida y los de los largos debajo en el de bajada. Su panel fija qué dibuja (Igual que la columna de liquidaciones, o sus propios tipos, traders y lados) y cómo se sombrea: Sombreado, Comparar en la vista completa o en cada momento, Escala de lados, Rango de color, Contraste y Opacidad. Un ejemplo inventado en el panel muestra qué hace cada opción.",
  "Looks set the shading in one click: Standard, Size steps, Largest only, Stand-outs and Long view; Save look keeps your own, up to six, in this browser and never in a layout. Pointing at the map reads the levels at that price on the snapshot then in force; Cell details pins that reading. Where nothing was recorded the map says so, as the Depth pane does.": "Los Estilos fijan el sombreado con un clic: Estándar, Escalones de tamaño, Solo los mayores, Destacados y Vista larga; Guardar estilo conserva los tuyos, hasta seis, en este navegador y nunca en un diseño. Al señalar el mapa se leen los niveles a ese precio en la instantánea vigente entonces; Detalles de la celda fija esa lectura. Donde no se grabó nada, el mapa lo dice, como el Panel de profundidad.",
  "Liquidation levels are recorded from {time}.": "Los niveles de liquidación se registran desde {time}.",

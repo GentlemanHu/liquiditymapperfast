@@ -571,7 +571,7 @@ async function main(): Promise<void> {
   toolbar.profileAnchorBar = at => heat.profileAnchorBar(at);
   heat.onAnchoredWindow = () => toolbar.refreshTradedPanel();
   // The Range tool: a drag on the map, on a pane under it or across the flow column selects, and its panel adds up what happened there.
-  const range = new RangeTool(store, hub); range.anchorOf = () => toolbar.rangeButton; range.mapWindow = () => ({ t0: heat.view.t0, t1: heat.view.t1 });
+  const range = new RangeTool(store, hub); range.anchorOf = () => toolbar.rangeButton; range.mapWindow = () => ({ t0: heat.view.t0, t1: heat.view.t1 }); range.liqBox = sel => heat.liqBox(sel);
   heat.range = range; cvd.range = range; for (const pane of [depth, oi, delta, ls, funding, lt, bars, script]) pane.useRange(range);
   toolbar.onRange = () => range.toggle();
   // The PnL positions first in the panel while they are drawn, and the pane's own summary: whole 6-hour blocks (positions/range-card.ts).

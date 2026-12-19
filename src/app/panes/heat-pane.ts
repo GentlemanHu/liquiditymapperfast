@@ -109,13 +109,13 @@ import { resolveRule, ruleCode, ruleKey, ruleSpan, searchBarMs, type Anchor, typ
 import { FootprintMarks } from '../footprint/marks.ts';
 import { FootprintRuns, paintRuns } from '../footprint/runs.ts';
 import { cutForReplay, paintVwap, type VwapLine } from '../vwap/paint.ts';
-import { DRAG_MIN_PX, selects } from '../range/selection.ts';
+import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/selection.ts';
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
 import { HOLD_CADENCES, contrastLut, heatGrid, heatStrengths, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
 import type { LaneShading } from '../liq-math.ts';
-import { keepSides, liqMapCaption, liqMapReading, liqMapShown, sidesGrid, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
+import { keepSides, liqBoxSum, liqMapCaption, liqMapReading, liqMapShown, sidesGrid, type LiqBoxSum, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
 import { gapText, liqMapGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
 import { liqHistoryChanged, onLiqHistory, sharedLiqHistory } from '../liq-history-shared.ts';
 import { LIQ_HOLD_MS } from '../liq-history.ts';
@@ -3821,6 +3821,8 @@ export class HeatPane {
       }
       c2.putImageData(data, 0, 0);
       heat = this.#heat = { key, grid, input, image, takesAlone, sides, pool, gaps, empty, closed: closed !== null && closed > v.t0 };
+      // A Range box on the layer reads this picture: it says the new one.
+      this.range?.refreshHeld();
       this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: !!held && state.liqMap.hold, sides, pooled: pool?.group ?? null, caption: liqMapCaption(shown), moment, each, ...scale });
     }
     ctx.save();
@@ -3869,6 +3871,19 @@ export class HeatPane {
   /** The scale the Liquidations layer was last drawn on, for the Heatmap deck's key (`onStats`). */
   #liqDrawn: LiqScaleDrawn | null = null;
   get liqMapScale(): LiqScaleDrawn | null { return this.#liqDrawn; }
+  /**
+   * A Range box on the Liquidations layer, read from the picture the map drew so it says what is drawn: null where that picture does not
+   * cover the box (panned or zoomed away, another coin, not drawn yet), 'none' where nothing stood in it and nothing is missing.
+   */
+  liqBox(sel: RangeSelection): LiqBoxSum | 'none' | null {
+    const heat = this.#heat, drawn = this.#liqDrawn;
+    if (sel.p0 === null || sel.p1 === null || !heat || !drawn) return null;
+    const g = heat.grid, end = Math.min(sel.t1, heat.input.now);
+    // The box's minutes are whole ones: a minute past the picture's edge is the same box.
+    if (sel.t0 < g.t0 - MINUTE || end > g.t1 + MINUTE || Math.min(sel.p0, sel.p1) < g.p0 || Math.max(sel.p0, sel.p1) > g.p1) return null;
+    const sum = liqBoxSum(heat, sel.t0, sel.t1, sel.p0, sel.p1, drawn);
+    return !(sum.long + sum.short > 0) && !sum.gaps.length && !sum.closed ? 'none' : sum;
+  }
   #publishLiqScale(next: LiqScaleDrawn): void {
     const was = this.#liqDrawn;
     this.#liqDrawn = next;

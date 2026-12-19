@@ -415,6 +415,16 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} 是未分类的交易所，所以“现货”筛选会将其隐藏。点击以显示：筛选会回到“两者”。",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} 是未分类的交易所，所以“永续”筛选会将其隐藏。点击以显示：筛选会回到“两者”。",
  "Liquidation levels": "强平价位",
+ "Liquidation levels in the box": "方框内的清算位",
+ "Stop levels in the box": "方框内的止损位",
+ "Take profits in the box": "方框内的止盈位",
+ "Shorts {value}": "空头 {value}",
+ "Longs {value}": "多头 {value}",
+ "Liquidation levels are read from the map: bring the box back on screen.": "清算位从地图读取：请把方框移回屏幕内。",
+ "No liquidation levels stood inside this box.": "此方框内没有清算位。",
+ "On average over the box's {n} snapshots.": {
+  "other": "方框内 {n} 次快照的平均值。"
+ },
  "Layer, in the Heatmap menu, switches the map to Liquidations (BTC): the liquidation levels as they stood over time, the shorts' above the price in the rising colour and the longs' below in the falling one. Its panel sets what it draws (Same as the levels column, or its own kinds, traders and sides) and how it is shaded: Shading, Compare across the whole view or each moment, Side scale, Colour range, Contrast and Opacity. A made-up sample in the panel shows what each choice does.": "热力图菜单中的“图层”可将地图切换为“强平”（BTC）：绘制强平价位随时间的分布，空头的在价格上方、用上涨色，多头的在下方、用下跌色。它的面板设定绘制内容（“与强平栏相同”，或自选种类、交易者和买卖双方）以及深浅方式：深浅、按整个视图或每个时刻的比较范围、多空刻度、颜色范围、对比度和不透明度。面板中的虚构示例展示每个选择的效果。",
  "Looks set the shading in one click: Standard, Size steps, Largest only, Stand-outs and Long view; Save look keeps your own, up to six, in this browser and never in a layout. Pointing at the map reads the levels at that price on the snapshot then in force; Cell details pins that reading. Where nothing was recorded the map says so, as the Depth pane does.": "样式一键设定深浅：标准、规模阶梯、仅最大、突出和长周期视图；“保存样式”可在此浏览器中保存最多六个自己的样式，不会进入布局。指向地图可读取该价格在当时生效快照中的价位；“单元格详情”可固定这次读数。没有记录的区间，地图会像深度面板一样说明。",
  "Liquidation levels are recorded from {time}.": "强平价位自 {time} 起记录。",

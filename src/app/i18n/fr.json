@@ -427,6 +427,17 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} est une plateforme non classée, donc le filtre Spot la masque. Cliquez pour l'afficher : le filtre revient à Les deux.",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} est une plateforme non classée, donc le filtre Perp la masque. Cliquez pour l'afficher : le filtre revient à Les deux.",
  "Liquidation levels": "Niveaux de liquidation",
+ "Liquidation levels in the box": "Niveaux de liquidation dans le cadre",
+ "Stop levels in the box": "Niveaux de stop dans le cadre",
+ "Take profits in the box": "Take profits dans le cadre",
+ "Shorts {value}": "Shorts {value}",
+ "Longs {value}": "Longs {value}",
+ "Liquidation levels are read from the map: bring the box back on screen.": "Les niveaux de liquidation sont lus sur la carte : ramenez le cadre à l'écran.",
+ "No liquidation levels stood inside this box.": "Aucun niveau de liquidation ne se trouvait dans ce cadre.",
+ "On average over the box's {n} snapshots.": {
+  "one": "En moyenne sur {n} instantané du cadre.",
+  "other": "En moyenne sur les {n} instantanés du cadre."
+ },
  "Layer, in the Heatmap menu, switches the map to Liquidations (BTC): the liquidation levels as they stood over time, the shorts' above the price in the rising colour and the longs' below in the falling one. Its panel sets what it draws (Same as the levels column, or its own kinds, traders and sides) and how it is shaded: Shading, Compare across the whole view or each moment, Side scale, Colour range, Contrast and Opacity. A made-up sample in the panel shows what each choice does.": "Couche, dans le menu Heatmap, passe la carte sur Liquidations (BTC) : les niveaux de liquidation tels qu'ils étaient au fil du temps, ceux des shorts au-dessus du prix en couleur de hausse et ceux des longs en dessous en couleur de baisse. Son panneau règle ce qu'elle dessine (Comme la colonne des liquidations, ou ses propres types, traders et côtés) et sa teinte : Teinte, Comparer sur toute la vue ou chaque moment, Échelle des côtés, Plage de couleurs, Contraste et Opacité. Un exemple inventé dans le panneau montre l'effet de chaque choix.",
  "Looks set the shading in one click: Standard, Size steps, Largest only, Stand-outs and Long view; Save look keeps your own, up to six, in this browser and never in a layout. Pointing at the map reads the levels at that price on the snapshot then in force; Cell details pins that reading. Where nothing was recorded the map says so, as the Depth pane does.": "Les Styles règlent la teinte en un clic : Standard, Paliers de taille, Les plus grands seulement, Points saillants et Vue longue ; Enregistrer le style garde les vôtres, jusqu'à six, dans ce navigateur et jamais dans une disposition. Pointer la carte lit les niveaux à ce prix dans l'instantané alors en vigueur ; Détails de la cellule épingle cette lecture. Là où rien n'a été enregistré, la carte le dit, comme le Volet Profondeur.",
  "Liquidation levels are recorded from {time}.": "Les niveaux de liquidation sont enregistrés depuis {time}.",

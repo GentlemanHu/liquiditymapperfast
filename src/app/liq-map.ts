@@ -3,9 +3,10 @@
  * Fable over three rounds, HyperLiquidMap notes levels-full-resolution-2026-12-17.md): how the history is shaded, its Contrast and Colour
  * range, and what it shows: the kinds and traders of the levels column (Same as the levels column) or its own, and which sides.
  */
+import type { LiqGap } from './panes/depth-gaps.ts';
 import { t } from './i18n.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
-import { LIQ_CONTRAST, heatGrid, heatReading, ofLongs, type HeatGrid, type HeatInput, type HeatScaleUsed } from './liq-heat.ts';
+import { stretches, bucketsOf, LIQ_CONTRAST, heatGrid, heatReading, ofLongs, type HeatGrid, type HeatInput, type HeatScaleUsed } from './liq-heat.ts';
 import { BALANCED_RATIO, ratioWords } from './mirror.ts';
 import { amount } from './units.ts';
 import { clockYear } from './format.ts';
@@ -203,6 +204,8 @@ export interface LiqHeatPicture {
   grid: HeatGrid; input: HeatInput; takesAlone: boolean; sides: LiqSides;
   /** The other PnL group on the shared scale; its grid is made only when first read while the picture is held (`liqMapReading`). */
   pool: { grid: HeatGrid | null; input: HeatInput; group: LiqGroup } | null;
+  /** Where nothing could be recorded across the view (depth-gaps.ts `liqMapGaps`): a Range box says them. */
+  gaps?: readonly LiqGap[];
 }
 
 /**
@@ -238,4 +241,48 @@ export function liqMapReading(heat: LiqHeatPicture, drawn: LiqScaleDrawn | null,
   const [lead, lag] = r.toMark >= r.other ? [{ name: mine, usd: r.toMark }, { name: theirs, usd: r.other }] : [{ name: theirs, usd: r.other }, { name: mine, usd: r.toMark }];
   if (lead.usd > 0 && lag.usd > 0) lines.push({ text: lead.usd / lag.usd < BALANCED_RATIO ? t('About even') : t('{leader}: {ratio} as much as {other}', { leader: lead.name, ratio: ratioWords(lead.usd, lag.usd), other: lag.name }), color: 'muted' });
   return { mark: r.row.mark, lines };
+}
+
+/** What a Range box holds on the Liquidations layer: each side's levels inside it, on average over its snapshots, and what could not be read. */
+export interface LiqBoxSum {
+  /** The longs' levels whose bucket middles lie in the box, on average over the snapshots standing in its time (dollars, or coins). */
+  long: number;
+  short: number;
+  /** The snapshots standing inside its time, the Plus gate and the clock applied. */
+  snapshots: number;
+  /** The view's recording gaps that reach into its time. */
+  gaps: readonly LiqGap[];
+  /** Part of its time is history older than this visitor's (Plus). */
+  closed: boolean;
+  coins: boolean;
+  /** What the map shows (liquidations, stops, both, take profits) and its caption ("Liquidations · Everyone"). */
+  kind: LiqCurve;
+  caption: string;
+}
+
+/**
+ * A Range box on the Liquidations layer, read from the picture the map drew so the kind, the traders, the sides and the units follow it:
+ * each snapshot's buckets inside [p0, p1] (a bucket counts when its middle lies inside), summed per side, then averaged over the snapshots
+ * standing in [t0, t1). Never the "from the mark" totals, never snapshots added together: a level that stood all along counts once.
+ * Under take profits alone the longs' are above the mark (`ofLongs`).
+ */
+export function liqBoxSum(heat: LiqHeatPicture, t0: number, t1: number, p0: number, p1: number, drawn: LiqScaleDrawn | null = null): LiqBoxSum {
+  const coins = !!heat.input.coins, kind: LiqCurve = drawn ? curveOf(drawn.view) : heat.takesAlone ? 'takes' : 'liq', caption = drawn?.caption ?? '';
+  const a = Math.min(t0, t1), b = Math.max(t0, t1), lo = Math.min(p0, p1), hi = Math.max(p0, p1);
+  if (!(b > a) || !(hi > lo)) return { long: 0, short: 0, snapshots: 0, gaps: [], closed: false, coins, kind, caption };
+  const closedBefore = heat.input.closedBefore ?? -Infinity, closed = Number.isFinite(closedBefore) && closedBefore > a;
+  const gaps = (heat.gaps ?? []).filter(g => g.to > a && g.from < b);
+  const rows = heat.grid.rows, spans = stretches(rows, heat.input.capMs, heat.input.now);
+  const longArr: 'long' | 'short' = ofLongs('long', heat.takesAlone) ? 'long' : 'short', shortArr: 'long' | 'short' = longArr === 'long' ? 'short' : 'long';
+  const wantLong = heat.sides !== 'shorts', wantShort = heat.sides !== 'longs';
+  let long = 0, short = 0, snapshots = 0;
+  for (let k = 0; k < rows.length; k++) {
+    const s = spans[k]!, from = Math.max(s.from, closedBefore, a), to = Math.min(s.to, heat.input.now, b);
+    if (!(to > from)) continue;
+    const row = rows[k]!;
+    snapshots++;
+    if (wantLong) for (const x of bucketsOf(row, heat.input.edges, longArr, coins)) if (x.mid >= lo && x.mid <= hi) long += x.amt;
+    if (wantShort) for (const x of bucketsOf(row, heat.input.edges, shortArr, coins)) if (x.mid >= lo && x.mid <= hi) short += x.amt;
+  }
+  return { long: snapshots ? long / snapshots : 0, short: snapshots ? short / snapshots : 0, snapshots, gaps, closed, coins, kind, caption };
 }

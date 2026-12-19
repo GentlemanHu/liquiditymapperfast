@@ -424,6 +424,17 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} sınıflandırılmamış bir borsa, bu yüzden Spot filtresi onu gizliyor. Göstermek için tıklayın: filtre İkisi'ne döner.",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} sınıflandırılmamış bir borsa, bu yüzden Perp filtresi onu gizliyor. Göstermek için tıklayın: filtre İkisi'ne döner.",
  "Liquidation levels": "Tasfiye seviyeleri",
+ "Liquidation levels in the box": "Kutudaki likidasyon seviyeleri",
+ "Stop levels in the box": "Kutudaki stop seviyeleri",
+ "Take profits in the box": "Kutudaki kâr al seviyeleri",
+ "Shorts {value}": "Short {value}",
+ "Longs {value}": "Long {value}",
+ "Liquidation levels are read from the map: bring the box back on screen.": "Likidasyon seviyeleri haritadan okunur: kutuyu yeniden ekrana getirin.",
+ "No liquidation levels stood inside this box.": "Bu kutunun içinde likidasyon seviyesi yoktu.",
+ "On average over the box's {n} snapshots.": {
+  "one": "Kutunun {n} anlık görüntüsünün ortalaması.",
+  "other": "Kutunun {n} anlık görüntüsünün ortalaması."
+ },
  "Layer, in the Heatmap menu, switches the map to Liquidations (BTC): the liquidation levels as they stood over time, the shorts' above the price in the rising colour and the longs' below in the falling one. Its panel sets what it draws (Same as the levels column, or its own kinds, traders and sides) and how it is shaded: Shading, Compare across the whole view or each moment, Side scale, Colour range, Contrast and Opacity. A made-up sample in the panel shows what each choice does.": "Isı haritası menüsündeki Katman, haritayı Tasfiyeler'e (BTC) çevirir: tasfiye seviyelerinin zaman içinde nasıl durduğunu çizer; short'larınki fiyatın üstünde yükseliş rengiyle, long'larınki altında düşüş rengiyle. Paneli neyin çizileceğini (Tasfiye sütunuyla aynı ya da kendi türleri, trader'ları ve tarafları) ve tonlamayı belirler: Tonlama, tüm görünüm ya da her an için Karşılaştırma, Taraf ölçeği, Renk aralığı, Kontrast ve Opaklık. Paneldeki uydurma bir örnek her seçimin ne yaptığını gösterir.",
  "Looks set the shading in one click: Standard, Size steps, Largest only, Stand-outs and Long view; Save look keeps your own, up to six, in this browser and never in a layout. Pointing at the map reads the levels at that price on the snapshot then in force; Cell details pins that reading. Where nothing was recorded the map says so, as the Depth pane does.": "Stiller tonlamayı tek tıkla ayarlar: Standart, Boyut basamakları, Yalnızca en büyükler, Öne çıkanlar ve Uzun görünüm; Stili kaydet kendi stillerinizi, altıya kadar, bu tarayıcıda tutar ve hiçbir zaman bir yerleşimde değil. Haritanın üzerine gelmek o fiyattaki seviyeleri o an geçerli anlık görüntüde okur; Hücre ayrıntıları bu okumayı sabitler. Hiçbir şey kaydedilmeyen yerde harita, Derinlik paneli gibi, bunu söyler.",
  "Liquidation levels are recorded from {time}.": "Tasfiye seviyeleri {time} itibarıyla kaydediliyor.",

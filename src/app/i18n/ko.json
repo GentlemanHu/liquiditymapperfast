@@ -415,6 +415,16 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue}은(는) 분류되지 않은 거래소이므로 '현물' 필터가 숨깁니다. 클릭하여 표시: 필터가 '둘 다'로 돌아갑니다.",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue}은(는) 분류되지 않은 거래소이므로 '무기한' 필터가 숨깁니다. 클릭하여 표시: 필터가 '둘 다'로 돌아갑니다.",
  "Liquidation levels": "청산 레벨",
+ "Liquidation levels in the box": "사각형 안의 청산 레벨",
+ "Stop levels in the box": "사각형 안의 스톱 레벨",
+ "Take profits in the box": "사각형 안의 익절 레벨",
+ "Shorts {value}": "숏 {value}",
+ "Longs {value}": "롱 {value}",
+ "Liquidation levels are read from the map: bring the box back on screen.": "청산 레벨은 맵에서 읽습니다. 사각형을 다시 화면 안으로 가져오세요.",
+ "No liquidation levels stood inside this box.": "이 사각형 안에는 청산 레벨이 없었습니다.",
+ "On average over the box's {n} snapshots.": {
+  "other": "사각형의 스냅샷 {n}개 평균입니다."
+ },
  "Layer, in the Heatmap menu, switches the map to Liquidations (BTC): the liquidation levels as they stood over time, the shorts' above the price in the rising colour and the longs' below in the falling one. Its panel sets what it draws (Same as the levels column, or its own kinds, traders and sides) and how it is shaded: Shading, Compare across the whole view or each moment, Side scale, Colour range, Contrast and Opacity. A made-up sample in the panel shows what each choice does.": "히트맵 메뉴의 ‘레이어’에서 지도를 ‘청산’(BTC)으로 바꿀 수 있습니다. 시간에 따른 청산 레벨을 그리며, 숏 청산은 가격 위에 상승 색으로, 롱 청산은 아래에 하락 색으로 표시합니다. 패널에서 무엇을 그릴지(‘청산 열과 같게’ 또는 자체 종류·트레이더·양측)와 음영 방식(음영, 보기 전체 또는 각 시점의 비교 범위, 사이드 스케일, 색상 범위, 대비, 불투명도)을 정합니다. 패널의 가상 샘플이 각 선택의 효과를 보여 줍니다.",
  "Looks set the shading in one click: Standard, Size steps, Largest only, Stand-outs and Long view; Save look keeps your own, up to six, in this browser and never in a layout. Pointing at the map reads the levels at that price on the snapshot then in force; Cell details pins that reading. Where nothing was recorded the map says so, as the Depth pane does.": "스타일은 음영을 한 번에 정합니다: 표준, 크기 단계, 가장 큰 것만, 두드러진 곳, 긴 보기. ‘스타일 저장’으로 나만의 스타일을 최대 여섯 개까지 이 브라우저에 저장하며, 레이아웃에는 들어가지 않습니다. 지도를 가리키면 그 가격의 청산 레벨을 당시 유효한 스냅샷으로 읽고, ‘셀 세부 정보’로 그 값을 고정할 수 있습니다. 기록되지 않은 구간은 뎁스 패널처럼 지도가 그렇다고 알려 줍니다.",
  "Liquidation levels are recorded from {time}.": "청산 레벨은 {time}부터 기록되어 있습니다.",

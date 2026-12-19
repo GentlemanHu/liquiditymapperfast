@@ -108,8 +108,8 @@ export interface HeatGrid {
 }
 
 /** A row's buckets: their price spans, dollars and amount (dollars, or coins at the bucket's own price), each side apart. */
-interface Bucket { lo: number; hi: number; usd: number; amt: number; mid: number }
-function bucketsOf(row: LiqRow, edges: readonly number[], side: 'long' | 'short', coins = false): Bucket[] {
+export interface Bucket { lo: number; hi: number; usd: number; amt: number; mid: number }
+export function bucketsOf(row: LiqRow, edges: readonly number[], side: 'long' | 'short', coins = false): Bucket[] {
   const cum = row[side], out: Bucket[] = [], mark = row.mark;
   let before = 0;
   for (let i = 0; i < edges.length; i++) {
@@ -176,7 +176,7 @@ function momentWeights(row: LiqRow, bl: Bucket[], bs: Bucket[], partner: LiqRow 
 }
 
 /** Each row's stretch: from its `asOf` to the next row, at most `capMs`; the newest to now. */
-function stretches(rows: readonly LiqRow[], capMs: number, now: number): { from: number; to: number; held: boolean }[] {
+export function stretches(rows: readonly LiqRow[], capMs: number, now: number): { from: number; to: number; held: boolean }[] {
   return rows.map((r, k) => {
     const next = rows[k + 1];
     if (next) return { from: r.asOf, to: Math.min(next.asOf, r.asOf + capMs), held: false };

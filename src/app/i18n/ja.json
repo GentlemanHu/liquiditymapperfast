@@ -415,6 +415,16 @@
  "{venue} is an unclassified venue, so the Spot filter hides it. Click to show it: the filter goes back to Both.": "{venue} は未分類の取引所なので、「現物」フィルターで隠れています。クリックで表示：フィルターは「両方」に戻ります。",
  "{venue} is an unclassified venue, so the Perp filter hides it. Click to show it: the filter goes back to Both.": "{venue} は未分類の取引所なので、「無期限」フィルターで隠れています。クリックで表示：フィルターは「両方」に戻ります。",
  "Liquidation levels": "清算レベル",
+ "Liquidation levels in the box": "四角形の中の清算水準",
+ "Stop levels in the box": "四角形の中のストップ水準",
+ "Take profits in the box": "四角形の中の利確水準",
+ "Shorts {value}": "ショート {value}",
+ "Longs {value}": "ロング {value}",
+ "Liquidation levels are read from the map: bring the box back on screen.": "清算水準はマップから読み取ります。四角形を画面内に戻してください。",
+ "No liquidation levels stood inside this box.": "この四角形の中に清算水準はありませんでした。",
+ "On average over the box's {n} snapshots.": {
+  "other": "四角形の {n} 件のスナップショットの平均。"
+ },
  "Layer, in the Heatmap menu, switches the map to Liquidations (BTC): the liquidation levels as they stood over time, the shorts' above the price in the rising colour and the longs' below in the falling one. Its panel sets what it draws (Same as the levels column, or its own kinds, traders and sides) and how it is shaded: Shading, Compare across the whole view or each moment, Side scale, Colour range, Contrast and Opacity. A made-up sample in the panel shows what each choice does.": "ヒートマップのメニューの「レイヤー」で、マップを「清算」（BTC）に切り替えられます。清算レベルの時間ごとの推移を描き、ショートの清算は価格の上に上昇色で、ロングの清算は下に下落色で表示します。パネルでは描く内容（「清算レベル列と同じ」、または独自の種類・トレーダー・サイド）と濃淡の付け方（濃淡、表示全体か各時点かの比較の範囲、サイドのスケール、色の範囲、コントラスト、不透明度）を設定します。パネルの架空のサンプルで、各選択の効果を確認できます。",
  "Looks set the shading in one click: Standard, Size steps, Largest only, Stand-outs and Long view; Save look keeps your own, up to six, in this browser and never in a layout. Pointing at the map reads the levels at that price on the snapshot then in force; Cell details pins that reading. Where nothing was recorded the map says so, as the Depth pane does.": "スタイルは濃淡を1クリックで設定します：標準、サイズの段階、最大のみ、突出、長期表示。「スタイルを保存」で自分のスタイルを最大6つ、このブラウザに保存でき、レイアウトには含まれません。マップを指すと、その価格の清算レベルをその時点のスナップショットで読み取れ、「セルの詳細」でその読み取りを固定できます。記録がない区間は、デプスパネルと同じくマップがそう表示します。",
  "Liquidation levels are recorded from {time}.": "清算レベルは {time} から記録されています。",
