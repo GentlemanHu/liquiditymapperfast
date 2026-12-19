@@ -172,10 +172,12 @@ export class PositionsRange implements RangeLead {
       return;
     }
     const now = Date.now(), split = p.prefs.value.groupsSplit, coins = inCoins(), tz = timeZone();
-    const selKey = sel.live ? `live|${sel.t0}|${split}` : `${sel.t0}|${sel.t1}|${split}`;
+    // A box's prices too: one drawn again higher or lower is another question.
+    const box = sel.p0 !== null && sel.p1 !== null;
+    const selKey = sel.live ? `live|${sel.t0}|${sel.p0 ?? ''}|${sel.p1 ?? ''}|${split}` : `${sel.t0}|${sel.t1}|${sel.p0 ?? ''}|${sel.p1 ?? ''}|${split}`;
     if (selKey !== this.#wcSelKey) { this.#wcSelKey = selKey; this.#wcHadResult = false; }
     if (!sel.draft) flows.ensureRange(sel.t0, sel.t1, now);
-    const res = whoClosed(flows.rangeDays(sel.t0, sel.t1), flows.rollupRows(), { t0: sel.t0, t1: sel.t1 }, split, now);
+    const res = whoClosed(flows.rangeDays(sel.t0, sel.t1), flows.rollupRows(), { t0: sel.t0, t1: sel.t1, p0: sel.p0, p1: sel.p1 }, split, now);
     const sourceLoading = flows.rangeSourceLoading(sel.t0, sel.t1, now);
     // Keep a placeholder of the same height while files first load (and while a valid move awaits the 4-hour rollup's first baseline).
     const loading = !this.#wcHadResult && (sourceLoading || (res !== null && flows.rollupFirstLoading()));
@@ -192,7 +194,7 @@ export class PositionsRange implements RangeLead {
       return;
     }
     this.#wcHadResult = true;
-    const words = whoClosedWords(res, coins);
+    const words = whoClosedWords(res, coins, box);
     const sig = JSON.stringify([split, coins, tz, words]);
     if (sig === this.#wcDrawn) return;
     this.#wcDrawn = sig;
@@ -212,7 +214,7 @@ export class PositionsRange implements RangeLead {
       ));
     }
     this.#whoClosed.replaceChildren(el('div', { class: fresh ? 'pr-wc pr-wc-fresh' : 'pr-wc' },
-      el('h4', {}, words.heading, el('span', { class: 'pr-wc-span', textContent: words.span })),
+      el('h4', {}, words.heading, el('span', { class: 'pr-wc-span', textContent: words.span }), ...(words.tag ? [el('span', { class: 'pr-wc-tag', textContent: words.tag })] : [])),
       el('p', { class: `pr-wc-total ${sideCls}` }, el('span', { class: 'pr-wc-by', textContent: split === 'size' ? t('By size') : t('By profit') }), words.total),
       list,
       words.rows.some(r => r.usual) ? el('p', { class: 'pr-wc-note', textContent: t('Usual: the median pace of the 28 days before') }) : '',

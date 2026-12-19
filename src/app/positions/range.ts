@@ -289,6 +289,8 @@ export function railBeats(shares: readonly number[], more: boolean, longest = 1_
 export interface WhoClosedRowWords { name: string; share: number; size: string; usual: string; bold: boolean }
 export interface WhoClosedWords {
   heading: string;
+  /** Under a box, "All prices": the closes are every price's in those hours, not the box's. */
+  tag: string;
   total: string;
   tone: 'buy' | 'sell';
   rows: readonly WhoClosedRowWords[];
@@ -296,7 +298,7 @@ export interface WhoClosedWords {
 }
 
 /** What the Range panel's "Who closed?" section says for a qualifying move (pure, tested in tests/app-positions-range.test.mts). */
-export function whoClosedWords(res: WhoClosedResult, coins: boolean): WhoClosedWords {
+export function whoClosedWords(res: WhoClosedResult, coins: boolean, box = false): WhoClosedWords {
   const drop = res.side === 'long';
   const v = amount(coins ? res.totalCoin : res.total);
   const rows: WhoClosedRowWords[] = res.top.map(b => ({
@@ -308,7 +310,8 @@ export function whoClosedWords(res: WhoClosedResult, coins: boolean): WhoClosedW
     bold: b.times !== null && b.times >= 2,
   }));
   return {
-    heading: drop ? t('Who closed in this drop') : t('Who closed in this rise'),
+    heading: drop ? t('Who closed during this drop') : t('Who closed during this rise'),
+    tag: box ? t('All prices') : '',
     total: drop ? t('{v} of longs closed, by choice or by force', { v }) : t('{v} of shorts closed, by choice or by force', { v }),
     tone: drop ? 'sell' : 'buy',
     rows,
