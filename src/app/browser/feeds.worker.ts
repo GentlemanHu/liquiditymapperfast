@@ -223,9 +223,9 @@ async function readRecordings(database: string, lock: string, history: string, h
       url: history, held, since, now, work: left, ...(latest ? { latest } : {}),
       add: columns => late.on ? late.addColumns(kept, columns) : kept.importColumns(columns),
       addRows: rows => {
-        if (late.on) return late.addRows(kept, rows).then(count => { if (rows.hour !== null) flowHoursRead.add(rows.hour); return count; });
+        if (late.on) return late.addRows(kept, rows).then(count => { if (rows.hour !== null && rows.hour >= since) flowHoursRead.add(rows.hour); return count; });
         const count = kept.importRows(rows);
-        if (rows.hour !== null) flowHoursRead.add(rows.hour);
+        if (rows.hour !== null && rows.hour >= since) flowHoursRead.add(rows.hour);
         return count;
       },
       landed: (hour, sealed) => { late.landed(hour); if (sealed) void kept.markImported([hour], epoch); },
@@ -292,10 +292,19 @@ async function answer(call: RpcCall, run: Engine): Promise<{ result: unknown; tr
  * Read older flow minutes on demand (a phone that opened on fewer than a day, when 4h or 24h is chosen in Flow): one pass at a time,
  * coalescing concurrent requests to the largest window asked, capped at `BROWSER_RETENTION_MS` (a day).
  */
+/**
+ * The pauses before an hour of an on-demand flow read is asked for again: twice, quickly. Someone is watching "Loading older flow…" for it,
+ * and the opening load's five pauses (up to two minutes each) kept that line up for about four minutes when the files could not be read.
+ */
+const FLOW_RETRY_MS: readonly number[] = [2_000, 8_000];
+
 function requestExtendFlow(hours: number): void {
   if (!Number.isFinite(hours) || !(hours > 0)) return;
   const want = Math.min(DAY_HOURS, Math.ceil(hours));
-  if (!historyBase || flowCoveredHours <= 0 || want <= flowCoveredHours) return;
+  if (!historyBase || flowCoveredHours <= 0 || want <= flowCoveredHours) {
+    if (!flowExtending) post({ type: 'flowExtended', from: Number.isFinite(flowFrom) ? flowFrom : 0, ok: Boolean(historyBase && flowCoveredHours > 0), hours: Math.max(want, flowCoveredHours) });
+    return;
+  }
   if (want > flowQueuedHours) flowQueuedHours = want;
   if (flowExtending) return;
   flowExtending = true;
@@ -317,13 +326,13 @@ async function runExtendFlow(): Promise<void> {
       // extend). Hours sealed during an older visit before `flowLoadedFrom` were not loaded into memory on a phone and must still be read.
       const skip = new Set<number>(flowHoursRead);
       for (const h of kept.importedHours()) if (h >= flowLoadedFrom) skip.add(h);
-      const held = heldOf(kept.columns.load(Math.max(since, flowLoadedFrom)), [...kept.heldCoverage()].filter(r => r.to > flowLoadedFrom), skip);
+      const held = heldOf(kept.columns.load(Math.max(since, flowLoadedFrom)), [...kept.heldCoverage()].filter(r => r.to > flowLoadedFrom).map(r => r.from < flowLoadedFrom ? { ...r, from: flowLoadedFrom } : r), skip);
       let oldest = Infinity;
       const done = await importHistory({
-        url: historyBase, held, since, now, only: 'flow',
+        url: historyBase, held, since, now, only: 'flow', retryMs: FLOW_RETRY_MS,
         add: () => 0,
         addRows: rows => late.addRows(kept, rows),
-        landed: hour => { flowHoursRead.add(hour); oldest = Math.min(oldest, hour); late.landed(hour); },
+        landed: hour => { if (hour >= since) flowHoursRead.add(hour); oldest = Math.min(oldest, hour); late.landed(hour); },
       });
       const total = done.rest ? await done.rest : done;
       late.say();
@@ -331,8 +340,10 @@ async function runExtendFlow(): Promise<void> {
       ok = passOk;
       if (oldest < Infinity) flowFrom = Math.min(flowFrom, Math.max(since, oldest));
       else if (passOk) flowFrom = Math.min(flowFrom, since);
-      if (passOk) flowCoveredHours = Math.max(flowCoveredHours, target);
-      else if (flowQueuedHours <= target) break;
+      if (passOk) {
+        flowCoveredHours = Math.max(flowCoveredHours, target);
+        if (flowQueuedHours > flowCoveredHours) post({ type: 'flowExtended', from: Number.isFinite(flowFrom) ? flowFrom : 0, ok: true, hours: flowCoveredHours });
+      } else if (flowQueuedHours <= target) break;
     }
   } catch (error) {
     console.warn('recorded history (flow):', error);
