@@ -24,6 +24,7 @@ import { RUN_MS, RUN_WAIT_MS, lifePath, lifeRun, paintLifeRun, runAt, type LifeR
 import { isStale, lifeLines, orderLines } from './life-words.ts';
 import { lifeWorth } from './lives.ts';
 import type { Clicked, TraderRings } from './trader/card.ts';
+import { FAVOURITE_STAR_RADIUS, splitFavouriteStars, starPoints, type FavouriteDot, type FavouriteRings, type StarCenter } from './trader/favourites.ts';
 import { LivesSource } from './lives-source.ts';
 import { FOUND_WITHIN_MS, LiveOrders, carriedOn, forgetGone, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Found } from './live-orders.ts';
 import type { Print } from '../prints.ts';
@@ -219,6 +220,64 @@ export class Positions {
   }
   /** Where a circle's click goes (main.ts: the trader card), and whether it was taken; null: a click on a circle does nothing of its own. */
   onTrader: ((c: Clicked) => boolean) | null = null;
+  #favourites: FavouriteRings | null = null;
+  #favouritesKey = '';
+  /** The starred traders' marks (trader/favourites.ts): pre-indexed by day, shown whenever the layer draws, card open or closed. */
+  setFavouriteRings(next: FavouriteRings | null): void {
+    const key = next?.key ?? '';
+    if (next === this.#favourites && key === this.#favouritesKey) return;
+    this.#favourites = next;
+    this.#favouritesKey = key;
+    this.#told();
+  }
+  /** Starred traders' marks over the chart: 4.5 px five-pointed star on each circle's upper-right edge in `p.text` over a `p.bg` halo; open filled, closed (`d.gone`) outlined at 0.8 alpha. */
+  #paintFavourites(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number): void {
+    const fav = this.#favourites;
+    if (!fav || !fav.byDay.size || pw < 2 || ph < 2) return;
+    const byDay = fav.byDay, sets = this.drawnSets();
+    const p = this.#palette, span = view.t1 - view.t0, spanP = view.p1 - view.p0;
+    const dots: FavouriteDot[] = [];
+    for (const d of sets) {
+      if (!d.lifeId || !d.n || d.t[0]! > view.t1 || d.t[d.n - 1]! < view.t0 || (!d.live && !byDay.has(d.day))) continue;
+      const dayIds = d.live ? null : byDay.get(d.day)!, gone = d.gone;
+      for (let i = lowerBound(d.t, d.n, view.t0); i < d.n && d.t[i]! <= view.t1; i++) {
+        const ids = dayIds ?? byDay.get(dayText(d.t[i]!));
+        if (!ids || !ids.has(d.lifeId[i]!) || !dotShown(d, i, this.group)) continue;
+        const x = (d.t[i]! - view.t0) / span * pw, y = (view.p1 - placeOf(d, i)) / spanP * ph;
+        if (y < -20 || y > ph + 20) continue;
+        dots.push({ x, y, radius: dotRadius(d.usd[i]!), gone: Boolean(gone && gone[i]) });
+      }
+    }
+    if (!dots.length) return;
+    const { open, closed } = splitFavouriteStars(dots);
+    const paint = (stars: readonly StarCenter[], filled: boolean): void => {
+      if (!stars.length) return;
+      ctx.beginPath();
+      for (const s of stars) {
+        const pts = starPoints(s.x, s.y, FAVOURITE_STAR_RADIUS);
+        const p0 = pts[0]!;
+        ctx.moveTo(p0[0], p0[1]);
+        for (let i = 1; i < pts.length; i++) {
+          const pt = pts[i]!;
+          ctx.lineTo(pt[0], pt[1]);
+        }
+        ctx.closePath();
+      }
+      ctx.strokeStyle = p.bg; ctx.lineWidth = 2.5; ctx.globalAlpha = 1; ctx.stroke();
+      if (filled) {
+        ctx.fillStyle = p.text; ctx.globalAlpha = 1; ctx.fill();
+      } else {
+        ctx.strokeStyle = p.text; ctx.lineWidth = 1.25; ctx.globalAlpha = 0.8; ctx.stroke();
+      }
+    };
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
+    ctx.setLineDash([]);
+    ctx.lineJoin = 'round';
+    paint(closed, false);
+    paint(open, true);
+    ctx.restore();
+  }
   /** The trader card's rings over the map: neutral, the text colour; the selected one stronger. "Only this trader" lays a veil over the rest first. */
   #paintTrader(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number): void {
     const r = this.#trader;
@@ -235,7 +294,8 @@ export class Positions {
       const dayIds = d.live ? null : ix.byDay.get(d.day)!;
       for (let i = lowerBound(d.t, d.n, view.t0); i < d.n && d.t[i]! <= view.t1; i++) {
         if (!(dayIds ? dayIds.has(d.lifeId[i]!) : mine(d, i)) || !dotShown(d, i, this.group)) continue;
-        const on = d.lifeId[i] === ix.selId && dayOf(d, i) === ix.selDay, x = (d.t[i]! - view.t0) / span * pw, y = (view.p1 - placeOf(d, i)) / spanP * ph, rad = dotRadius(d.usd[i]!);
+        const on = d.lifeId[i]! === ix.selId && dayOf(d, i) === ix.selDay;
+        const x = (d.t[i]! - view.t0) / span * pw, y = (view.p1 - placeOf(d, i)) / spanP * ph, rad = dotRadius(d.usd[i]!);
         if (y < -20 || y > ph + 20) continue;
         ctx.globalAlpha = on ? 1 : 0.75; ctx.lineWidth = on ? 2 : 1.25;
         ctx.beginPath(); ctx.arc(x, y, rad + (on ? 5 : 3), 0, 2 * Math.PI); ctx.stroke();
@@ -752,6 +812,7 @@ export class Positions {
       if (sets.length && this.#pick) this.layer.spot(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, pick: this.#pick });
       if (sets.length && this.#averages) paintAverages(ctx, this.#averages, view, pw, ph, this.#palette);
     }
+    this.#paintFavourites(ctx, view, pw, ph);
     this.#paintTrader(ctx, view, pw, ph, dpr);
   }
 }
