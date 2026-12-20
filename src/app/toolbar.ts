@@ -1058,9 +1058,11 @@ export class Toolbar {
       // (`.deck-tools-plus`, styles.css).
       const unhosted = host ? [] : [this.#tab, this.#zone, this.#units, this.#language, this.#theme, this.#status];
       const tools = !plusPlaced()
-        ? deck('tools', 'LiquidityMapperFast', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
-        : deck('tools', 'LiquidityMapperFast', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
+        ? deck('tools', 'LMF', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
+        : deck('tools', 'LMF', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
       tools.classList.toggle('deck-tools-plus', plusPlaced());
+      const mark = tools.querySelector('legend');
+      if (mark) { mark.dataset.tip = 'LiquidityMapperFast'; mark.setAttribute('aria-label', 'LiquidityMapperFast'); }
       tools.append(this.#collapse);
       this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = '';
       this.#decks = [
