@@ -4921,5 +4921,9 @@
   "one": "Con {n} posizione aperta dalle {time} e vista aperta l'ultima volta alle {seen}, da {size} in su, letta dalle operazioni.",
   "other": "Con {n} posizioni aperte dalle {time} e viste aperte l'ultima volta alle {seen}, da {size} in su, lette dalle operazioni.",
   "many": "Con {n} posizioni aperte dalle {time} e viste aperte l'ultima volta alle {seen}, da {size} in su, lette dalle operazioni."
- }
+ },
+ "From live trades": "Da scambi in tempo reale",
+ "Open as of": "Aperta al",
+ "Last seen open": "Vista aperta l'ultima volta",
+ "No BTC positions recorded at our periodic checks.": "Nessuna posizione BTC registrata nei nostri controlli periodici."
 }

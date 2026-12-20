@@ -4623,5 +4623,9 @@
  "No position of {size} or larger from here was still open at {time}.": "ここで検出された {size} 以上のポジションに、{time} 時点で未決済だったものはありません。",
  "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
   "other": "{time} 以降に建てられ {seen} 時点で未決済だった {size} 以上のポジション {n} 件（約定から読み取り）を含みます。"
- }
+ },
+ "From live trades": "ライブ取引より",
+ "Open as of": "オープン時点",
+ "Last seen open": "最後にオープン確認",
+ "No BTC positions recorded at our periodic checks.": "定期チェックで記録されたBTCポジションはありません。"
 }

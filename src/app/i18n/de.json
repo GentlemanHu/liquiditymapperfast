@@ -4840,5 +4840,9 @@
  "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
   "one": "Dazu {n} Position, seit {time} eröffnet und zuletzt um {seen} offen gesehen, ab {size}, aus den Trades gelesen.",
   "other": "Dazu {n} Positionen, seit {time} eröffnet und zuletzt um {seen} offen gesehen, ab {size}, aus den Trades gelesen."
- }
+ },
+ "From live trades": "Aus Live-Trades",
+ "Open as of": "Offen (Stand)",
+ "Last seen open": "Zuletzt offen gesehen",
+ "No BTC positions recorded at our periodic checks.": "Bei unseren regelmäßigen Prüfungen wurden keine BTC-Positionen erfasst."
 }

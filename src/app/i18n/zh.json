@@ -4623,5 +4623,9 @@
  "No position of {size} or larger from here was still open at {time}.": "这里 {size} 及以上的仓位在 {time} 时没有一笔仍未平仓。",
  "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
   "other": "含 {time} 以来开仓且最后于 {seen} 见其仍未平仓、{size} 及以上的仓位 {n} 笔（从成交中读出）。"
- }
+ },
+ "From live trades": "来自实时成交",
+ "Open as of": "持仓截至",
+ "Last seen open": "最后一次见其持仓",
+ "No BTC positions recorded at our periodic checks.": "我们的定期检查中未记录到 BTC 仓位。"
 }

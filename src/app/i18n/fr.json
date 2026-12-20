@@ -4921,5 +4921,9 @@
   "one": "Avec {n} position ouverte depuis {time} et vue ouverte pour la dernière fois à {seen}, de {size} et plus, lue dans les transactions.",
   "other": "Avec {n} positions ouvertes depuis {time} et vues ouvertes pour la dernière fois à {seen}, de {size} et plus, lues dans les transactions.",
   "many": "Avec {n} positions ouvertes depuis {time} et vues ouvertes pour la dernière fois à {seen}, de {size} et plus, lues dans les transactions."
- }
+ },
+ "From live trades": "Issu des transactions en direct",
+ "Open as of": "Ouverte au",
+ "Last seen open": "Vue ouverte pour la dernière fois",
+ "No BTC positions recorded at our periodic checks.": "Aucune position BTC enregistrée lors de nos vérifications périodiques."
 }

@@ -24,6 +24,8 @@ const MOST_DAYS = 550, MOST_POSITIONS = 1_000, MOST_POINTS = 20_000;
 /** A followed position by its day (UTC, `YYYY-MM-DD`) and its number that day: what a circle is asked about. */
 export interface LifeKey { day: string; id: number }
 export const lifeKey = (k: LifeKey): string => `${k.day}|${k.id}`;
+/** A live-trades position by its id (`LivePosition.id`), kept apart from check-row keys (`YYYY-MM-DD|<id>`). */
+export const liveKey = (id: number): string => `live:${id}`;
 
 /** The service's answer. `address`: null where the position's wallet was not recorded. `more`: older days whose files the page reads itself. */
 export interface TraderAnswer {

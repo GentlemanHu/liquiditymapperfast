@@ -12,7 +12,7 @@
  *   there gives way to this one (`seenTwice`: the service says which is which), so a position is one circle that never moves. Where the checks know of a later
  *   moment (it is no longer followed here, or these files stopped), how it went on since is theirs to tell (`carriedOn`).
  *
- * Nothing here names a wallet or tells its leverage or liquidation price. Since 2026-12-17 a position says which of the eight groups by account size its trader was in
+ * Since 2026-12-20 a file carries its positions' public wallet addresses (`wallets` table and per-position `wallet` index, lowercase `0x` + 40 hex) so every live circle can open a trader card; nothing here tells leverage or liquidation price. Since 2026-12-17 a position says which of the eight groups by account size its trader was in
  * when it was first seen (`accountSize`, null until a check tells it), as a dot does (format.ts, with what that gives away); an order does not say it.
  */
 import { BANDS, DAY_MS, DOT_GROUP, NOT_TOLD, accountFrom, accountsTold, dayStartOf, dayText, lowerTime, type Life, type LifeStep, type PositionsDots } from './format.ts';
@@ -31,13 +31,14 @@ export type Did = (typeof DID)[number];
 export interface LiveOrder { t: number; side: 1 | -1; usd: number; price: number; did: Did; long: boolean; band: number; position: number; traders: number }
 /**
  * A position an order opened, as a file of the moment `at` told it. `until`: when it was no longer followed (0: it still is); `end`: between which moments it closed, and where (null: it was found closed, by a look at its trader and not by a trade). `life`: its row's `id` in the checks'
- * files (lives.ts) once one of HyperTracker's checks has seen it, 0 before that; null where the service does not say. `account`: which of the eight by account size its
+ * files (lives.ts) once one of HyperTracker's checks has seen it, 0 before that; null where the service does not say. `address`: its trader's lowercase `0x` wallet address, or null where the file did not record it. `account`: which of the eight by account size its
  * trader is in, as a dot's (`PositionsDots`); missing where that is not known.
  */
-export interface LivePosition { id: number; at: number; life: number | null; t: number; price: number; long: boolean; band: number; account?: number; coins0: number; coins: number; most: number; entry: number; steps: readonly LifeStep[]; until: number; end: { from: number; to: number; price: number | null } | null }
+export interface LivePosition { id: number; at: number; life: number | null; address: string | null; t: number; price: number; long: boolean; band: number; account?: number; coins0: number; coins: number; most: number; entry: number; steps: readonly LifeStep[]; until: number; end: { from: number; to: number; price: number | null } | null }
 export interface LiveFile { at: number; since: number; floor: number; day: string | null; holes: readonly (readonly [number, number])[]; orders: LiveOrder[]; positions: LivePosition[] }
 
 const MAX_ROWS = 100_000, MAX_STEPS = 64;
+const ADDRESS = /^0x[0-9a-f]{40}$/;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const above = (v: unknown): v is number => finite(v) && v > 0;
@@ -51,7 +52,10 @@ export function parseLiveOrders(body: unknown): LiveFile | null {
   const on = (names: readonly unknown[], fields: readonly string[]): number[] | null => { const at = fields.map(f => names.indexOf(f)); return at.some(i => i < 0) ? null : at; };
   const o = on(body.order, ['t', 'side', 'usd', 'price', 'did', 'long', 'band', 'position']), p = on(body.position, ['id', 't', 'price', 'long', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'until', 'end', 'endPrice']);
   if (!o || !p) return null;
-  const many = body.order.indexOf('traders'), seen = body.position.indexOf('life'), sized = body.position.indexOf('accountSize');
+  const many = body.order.indexOf('traders'), seen = body.position.indexOf('life'), sized = body.position.indexOf('accountSize'), who = body.position.indexOf('wallet');
+  const wallets: (string | null)[] = Array.isArray(body.wallets) && body.wallets.length <= MAX_ROWS
+    ? (body.wallets as unknown[]).map(w => typeof w === 'string' && ADDRESS.test(w) ? w : null)
+    : [];
   const orders: LiveOrder[] = [], positions: LivePosition[] = [];
   for (const row of body.orders as unknown[]) {
     if (!Array.isArray(row)) continue;
@@ -75,7 +79,9 @@ export function parseLiveOrders(body: unknown): LiveFile | null {
     if (shut) while (steps.length && steps[steps.length - 1]!.t > shut.to) steps.pop();
     const last = steps[steps.length - 1], closed = shut && { ...shut, from: Math.max(last?.t ?? t, shut.price === null && shut.from === shut.to ? 0 : shut.from) };
     const life: unknown = seen < 0 ? null : row[seen], account = sized < 0 ? NOT_TOLD : accountFrom(row[sized]);
-    positions.push({ id, at: body.at, life: seen < 0 ? null : finite(life) && life > 0 ? life : 0, t, price, long: long === 1, band: bandFrom(band), ...(account === NOT_TOLD ? {} : { account }), coins0, coins, most: Math.max(most, coins, coins0), entry: steps.length < told ? last?.entry ?? price : entry, steps, until: finite(until) ? until : 0, end: closed });
+    const wi: unknown = who < 0 ? null : row[who];
+    const address = finite(wi) && Number.isInteger(wi) && wi >= 0 && wi < wallets.length ? wallets[wi]! : null;
+    positions.push({ id, at: body.at, life: seen < 0 ? null : finite(life) && life > 0 ? life : 0, address, t, price, long: long === 1, band: bandFrom(band), ...(account === NOT_TOLD ? {} : { account }), coins0, coins, most: Math.max(most, coins, coins0), entry: steps.length < told ? last?.entry ?? price : entry, steps, until: finite(until) ? until : 0, end: closed });
   }
   const holes = Array.isArray(body.holes) ? (body.holes as unknown[]).filter((h): h is [number, number] => Array.isArray(h) && (h[0] === 0 || time(h[0])) && time(h[1])) : []; // from 0: all of before it started
   return { at: body.at, since: body.since, floor: body.floor, day: dayStartOf(body.day) === null ? null : body.day as string, holes, orders, positions };
@@ -251,7 +257,7 @@ interface Told { orders: Map<string, LiveOrder[]>; positions: Map<number, LivePo
 function toldBy(file: LiveFile): Told {
   const orders = new Map<string, LiveOrder[]>();
   for (const o of file.orders) { const key = `${o.t}|${o.side}`, at = orders.get(key); if (at) at.push(o); else orders.set(key, [o]); }
-  return { orders, positions: new Map(file.positions.map(p => [p.id, p])), said: file.positions.map(p => `${p.id},${p.coins},${p.entry},${p.most},${p.steps.length},${p.band},${p.until},${p.end?.to ?? 0},${p.life}`).join(';') };
+  return { orders, positions: new Map(file.positions.map(p => [p.id, p])), said: file.positions.map(p => `${p.id},${p.coins},${p.entry},${p.most},${p.steps.length},${p.band},${p.until},${p.end?.to ?? 0},${p.life},${p.address ?? ''}`).join(';') };
 }
 export class LiveOrders {
   #tail: LiveFile | null = null;

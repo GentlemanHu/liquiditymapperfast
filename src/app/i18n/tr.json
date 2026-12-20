@@ -4831,5 +4831,9 @@
  "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
   "one": "{time} sonrasında açılıp en son {seen} itibarıyla açık görülen, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu).",
   "other": "{time} sonrasında açılıp en son {seen} itibarıyla açık görülen, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu)."
- }
+ },
+ "From live trades": "Canlı işlemlerden",
+ "Open as of": "Açık (itibarıyla)",
+ "Last seen open": "Son açık görülme",
+ "No BTC positions recorded at our periodic checks.": "Periyodik kontrollerimizde kayıtlı BTC pozisyonu yok."
 }

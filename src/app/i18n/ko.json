@@ -4623,5 +4623,9 @@
  "No position of {size} or larger from here was still open at {time}.": "여기서 포착된 {size} 이상 포지션 중 {time} 기준 열려 있던 것은 없습니다.",
  "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
   "other": "{time} 이후 열려 {seen} 기준 마지막으로 열려 있던 {size} 이상 포지션 {n}개(체결에서 읽음)를 포함합니다."
- }
+ },
+ "From live trades": "실시간 거래 기준",
+ "Open as of": "보유 확인 시점",
+ "Last seen open": "마지막 보유 확인",
+ "No BTC positions recorded at our periodic checks.": "정기 점검에서 기록된 BTC 포지션이 없습니다."
 }

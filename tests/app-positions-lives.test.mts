@@ -21,6 +21,8 @@ import { minutePrice } from '../src/app/positions/minute-price.ts';
 import type { PositionsSource } from '../src/app/positions/source.ts';
 import { setTimeZone } from '../src/app/format.ts';
 import { dotAt } from '../src/app/positions/hover.ts';
+import type { Clicked } from '../src/app/positions/trader/card.ts';
+import { FavouriteRings } from '../src/app/positions/trader/favourites.ts';
 import { setUnits } from '../src/app/units.ts';
 
 const DAY = Date.parse('2026-01-05T00:00:00Z'), MIN = 60_000, HOUR = 60 * MIN, M = DAY / MIN;
@@ -1378,4 +1380,146 @@ test('after dotsFrom drops a smaller live row, the surviving cross-midnight circ
   assert.equal(stars.length, 1, 'favourite star drawn for 2026-01-06');
   assert.equal(rings.length, 1, 'trader ring drawn for 2026-01-06');
   assert.ok(Math.abs(rings[0]!.x - cx) < 1 && Math.abs(rings[0]!.y - cy) < 1 && rings[0]!.lw === 2, 'selected ring sits on the surviving circle');
+});
+
+test('parseLiveOrders reads per-file wallet addresses, validates lowercase hex, tolerates old files, and bumps version when an address appears', async () => {
+  const WA = `0x${'ab'.repeat(20)}`, WB = `0x${'cd'.repeat(20)}`;
+  const body = {
+    ...(live({ positions: [] }) as Record<string, unknown>),
+    wallets: [WA, `0x${'AB'.repeat(20)}`, '0x1234', 42, WB],
+    position: [...POSITION, 'life', 'accountSize', 'wallet'],
+    positions: [
+      [...position(1, T, 100), 0, null, 0],
+      [...position(2, T + MIN, 100), 0, null, 0],
+      [...position(3, T + 2 * MIN, 100), 0, null, 1],
+      [...position(4, T + 3 * MIN, 100), 0, null, 2],
+      [...position(5, T + 4 * MIN, 100), 0, null, 3],
+      [...position(6, T + 5 * MIN, 100), 0, null, 4],
+      [...position(7, T + 6 * MIN, 100), 0, null, null],
+      [...position(8, T + 7 * MIN, 100), 0, null, -1],
+      [...position(9, T + 8 * MIN, 100), 0, null, 99],
+      [...position(10, T + 9 * MIN, 100), 0, null, 1.5],
+      [...position(11, T + 10 * MIN, 100), 0, null, '0'],
+    ],
+  };
+  const parsed = parseLiveOrders(body)!;
+  assert.deepEqual(
+    parsed.positions.map(p => [p.id, p.address]),
+    [[1, WA], [2, WA], [3, null], [4, null], [5, null], [6, WB], [7, null], [8, null], [9, null], [10, null], [11, null]],
+    'only lowercase 0x + 40 hex at a valid integer index is accepted',
+  );
+  // Old file with neither wallets table nor wallet column parses cleanly with null addresses.
+  const old = parseLiveOrders(live({ positions: [position(1, T, 100)] }))!;
+  assert.equal(old.positions[0]!.address, null);
+  // Missing wallets array with a wallet column is tolerated without crashing.
+  const noTable = parseLiveOrders({ ...body, wallets: undefined })!;
+  assert.ok(noTable.positions.every(p => p.address === null));
+
+  // A position whose address arrives later (e.g. recovered after restart) bumps LiveOrders.version.
+  let now = T;
+  const answers: Record<string, unknown> = {}, orders = new LiveOrders(reads(answers, { now: () => now }));
+  const feed = async (wallets: string[], idx: number | null): Promise<number> => {
+    now += 11_000;
+    answers['positions-live.json'] = {
+      ...(live({ at: now, positions: [] }) as Record<string, unknown>),
+      wallets,
+      position: [...POSITION, 'life', 'accountSize', 'wallet'],
+      positions: [[...position(1, T - MIN, 100), 0, null, idx]],
+    };
+    orders.want(T - HOUR, now);
+    await wait();
+    return orders.version;
+  };
+  const v1 = await feed([], null);
+  assert.equal(orders.positions[0]!.address, null);
+  const v2 = await feed([WA], 0);
+  assert.equal(v2, v1 + 1);
+  assert.equal(orders.positions[0]!.address, WA);
+  assert.equal(await feed([WA], 0), v2, 'unchanged address does not bump version');
+});
+
+test('live circles with no check row open the card by address, and trader rings, Only this trader, and favourite stars match them by exact address after minUsd filtering', () => {
+  const WA = `0x${'ab'.repeat(20)}`, WB = `0x${'cd'.repeat(20)}`;
+  const check1: PositionsDots = { ...dots([[12 * 60 + 8, 700, 700_000, 1]]), lifeId: Float64Array.of(41) };
+  const told = parseLiveOrders({
+    ...(live({ at: T + 10 * HOUR, positions: [] }) as Record<string, unknown>),
+    wallets: [WA, WB],
+    position: [...POSITION, 'life', 'accountSize', 'wallet'],
+    positions: [
+      // id 1 ($100K) dropped by minUsd = 150_000 to verify freshIds alignment after dotsFrom.
+      [...position(1, T + HOUR, 100, { coins: 1_000 }), 0, null, 0],
+      // id 2 ($300K, WA, life 0, open) -> survives at index 0.
+      [...position(2, T + 2 * HOUR, 300, { coins: 1_000 }), 0, null, 0],
+      // id 3 ($400K, WA, life 0, closed) -> survives at index 1.
+      [...position(3, T + 3 * HOUR, 400, { coins: 1_000, end: [T + 3 * HOUR + 5 * MIN, T + 3 * HOUR + 5 * MIN], endPrice: 410 }), 0, null, 0],
+      // id 4 ($300K, WB, life 0, open; same entry & size as id 2 to verify no price/size guessing) -> survives at index 2.
+      [...position(4, T + 4 * HOUR, 300, { coins: 1_000 }), 0, null, 1],
+      // id 5 ($500K, no address, life 0) -> survives at index 3.
+      [...position(5, T + 5 * HOUR, 500, { coins: 1_000 }), 0, null, null],
+      // id 6 ($700K, WA, paired to check row 41) -> survives at index 4.
+      [...position(6, T, 700, { coins: 1_000 }), 41, null, 0],
+    ],
+  })!.positions;
+  const orders = { version: 1, at: T + 10 * HOUR, positions: told, listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: (id: number) => told.find(p => p.id === id) ?? null, knownTo: () => T + 10 * HOUR, lifeOf: (p: LivePosition) => liveLife(p, T + 10 * HOUR), floor: 25_000 };
+  const source = { version: 1, days: () => [{ totals: { day: '2026-01-05', blocks: [] }, dots: check1 }], today: null, listen: () => () => {}, want: () => {} };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders as unknown as LiveOrders);
+  positions.prefs.set({ group: 'all', minUsd: 150_000 });
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+
+  const view = { t0: DAY, t1: DAY + DAY_MS, p0: 0, p1: 1_000 }, pw = 800, ph = 400;
+  const xy = (t: number, price: number): [number, number] => [(t - view.t0) / (view.t1 - view.t0) * pw, (view.p1 - price) / (view.p1 - view.p0) * ph];
+  const clicks: Clicked[] = [];
+  positions.onTrader = c => { clicks.push(c); return true; };
+
+  // Live circle with life 0 and address opens by address with live id.
+  assert.equal(positions.click(...xy(T + 2 * HOUR, 300), view, pw, ph, false, { left: 0, top: 0 }), true);
+  assert.deepEqual(clicks[0]!.live, { id: 2, address: WA });
+  assert.equal(clicks[0]!.key.id, 0);
+  // Old live circle with no address opens nothing.
+  assert.equal(positions.click(...xy(T + 5 * HOUR, 500), view, pw, ph, false, { left: 0, top: 0 }), false);
+  // Live circle paired to a check row keeps its check-row key (no live fallback).
+  assert.equal(positions.click(...xy(T, 700), view, pw, ph, false, { left: 0, top: 0 }), true);
+  assert.deepEqual(clicks[1]!.key, { day: '2026-01-05', id: 41 });
+  assert.equal(clicks[1]!.live, undefined);
+
+  // Trader rings & Only this trader recognise WA's live circles by exact address, never WB's or unaddressed ones.
+  let spotOnly: ((d: PositionsDots, i: number) => boolean) | undefined;
+  positions.layer.spot = (_, o) => { spotOnly = o.pick.only; };
+  const rings: { x: number; y: number; lw: number }[] = [], starPaths: { filled: boolean; count: number }[] = [];
+  let lineWidth = 1, pathMoves = 0;
+  const ctx = new Proxy({}, {
+    get: (_, k) => k === 'beginPath' ? () => { pathMoves = 0; }
+      : k === 'moveTo' ? () => { pathMoves++; }
+      : k === 'fill' ? () => { if (pathMoves > 0) starPaths.push({ filled: true, count: pathMoves }); }
+      : k === 'stroke' ? () => { if (pathMoves > 0 && lineWidth === 1.25) starPaths.push({ filled: false, count: pathMoves }); }
+      : k === 'arc' ? (x: number, y: number) => { rings.push({ x, y, lw: lineWidth }); }
+      : () => {},
+    set: (_, k, v) => { if (k === 'lineWidth') lineWidth = v as number; return true; },
+  }) as unknown as CanvasRenderingContext2D;
+
+  positions.setTraderRings({ keys: new Set(['2026-01-05|41', 'live:2']), selected: 'live:2', only: true, address: WA });
+  positions.paintOver(ctx, view, pw, ph, 1);
+  const fresh = positions.drawnSets().find(d => d.live)!;
+  assert.ok(spotOnly, 'Only this trader invoked layer.spot');
+  const idxOf = (t: number): number => [...fresh.t].indexOf(t);
+  assert.deepEqual(
+    [T, T + 2 * HOUR, T + 3 * HOUR, T + 4 * HOUR, T + 5 * HOUR].map(t => spotOnly!(fresh, idxOf(t))),
+    [true, true, true, false, false],
+    'WA circles kept bright (incl. life 0), WB (same entry/size) and null-address dimmed',
+  );
+  assert.equal(rings.length, 3, 'all three WA circles ringed');
+  const [x2, y2] = xy(T + 2 * HOUR, 300);
+  const selRing = rings.find(r => r.lw === 2)!;
+  assert.ok(Math.abs(selRing.x - x2) < 1 && Math.abs(selRing.y - y2) < 1, 'live:2 carries the strong selected ring');
+
+  // Favourite stars: a starred wallet with zero checked rows still stars its live circles (open filled, closed outlined).
+  rings.length = 0; starPaths.length = 0;
+  positions.setTraderRings(null);
+  const fav = new FavouriteRings(new Map([[WA, { address: WA, lives: [], total: 0, days: new Map(), more: [], unread: [] }]]));
+  assert.equal(fav.byDay.size, 0);
+  assert.ok(fav.addresses.has(WA));
+  positions.setFavouriteRings(fav);
+  positions.paintOver(ctx, view, pw, ph, 1);
+  assert.deepEqual(starPaths, [{ filled: false, count: 1 }, { filled: true, count: 2 }], '1 closed outline star (id 3) and 2 open filled stars (ids 2 & 6), none on WB or null');
 });
