@@ -4735,5 +4735,10 @@
  "Another tab changed the top bar while you were editing. Press Keep again to overwrite, or Revert to use the newer layout.": "编辑期间另一个标签页修改了顶部栏。再次点击“保留”以覆盖，或点击“撤销”以使用更新的布局。",
  "That file or text is too large to be a bar layout.": "该文件或文本过大，不是有效的顶部栏布局。",
  "The bar is too wide to keep this layout at the current window width. Hide a control or shorten a custom deck first.": "当前窗口宽度下顶部栏过宽，无法保存此布局。请先隐藏部分按钮或精简自定义分组。",
- "Needs attention": "需要注意"
+ "Needs attention": "需要注意",
+ "Liquidation profile": "清算分布表",
+ "A live table of standing liquidation, stop and take-profit exposure across price distances above and below the current price, with hover highlighting on the chart.": "按当前价格上下距离区间实时显示待触发的清算、止损和止盈敞口，悬停行时在图表上高亮对应价格区间。",
+ "Each row shows what still stands within a distance band from the current price (0.5%, 1% and 2% by default): forced buys above price and forced sells below, with take profits in the opposite direction when available. In Free mode it shows per-band and cumulative liquidations side by side.": "每一行显示距当前价格一定区间内（默认 0.5%、1%、2%）仍待触发的规模：价格上方为强制买入，下方为强制卖出，可用时同时显示反方向止盈。免费模式下并排展示区间内与累计清算。",
+ "Hover a row in the table to light up that exact price zone across the chart and level profiles. Drag the table anywhere on the map or pull its corner to resize it; the grid button beside its name folds it away.": "将鼠标悬停在表格某一行上，即可在图表和水平分布柱上高亮该精确价格区间。可将表格拖到地图任意位置或拉动边角调整大小；名称旁的网格按钮可将其折叠。",
+ "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "读取 HyperTracker 实时清算快照（仅限 BTC 实时图表；回放或其他币种不可用）。距离预设、累计模式、币本位或 USD 单位、交易者分组以及悬停高亮均可在设置中调整。"
 }
