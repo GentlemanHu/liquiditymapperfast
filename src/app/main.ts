@@ -44,6 +44,7 @@ import { SizeHistoryPane } from './panes/size-history-pane.ts';
 import { LiqPane } from './panes/liq-pane.ts';
 import { setTourDemo } from './tour/demo.ts';
 import { liqLevelsUrl } from './liq-url.ts';
+import { sharedLiqHistory } from './liq-history-shared.ts';
 import { linkedWebFetch } from './liq-history.ts';
 import { GroupFlows } from './group-flows.ts';
 import { DeltaPane, deltaHeldKey } from './panes/delta-pane.ts';
@@ -623,7 +624,7 @@ async function main(): Promise<void> {
   toolbar.profileAnchorBar = at => heat.profileAnchorBar(at);
   heat.onAnchoredWindow = () => toolbar.refreshTradedPanel();
   // The Range tool: a drag on the map, on a pane under it or across the flow column selects, and its panel adds up what happened there.
-  const range = new RangeTool(store, hub); range.anchorOf = () => toolbar.rangeButton; range.mapWindow = () => ({ t0: heat.view.t0, t1: heat.view.t1 });
+  const range = new RangeTool(store, hub); range.anchorOf = () => toolbar.rangeButton; range.mapWindow = () => ({ t0: heat.view.t0, t1: heat.view.t1 }); range.liqBox = sel => heat.liqBox(sel);
   heat.range = range; cvd.range = range; for (const pane of [depth, oi, delta, ls, funding, lt, bars, script]) pane.useRange(range);
   toolbar.onRange = () => range.toggle();
   // The PnL positions first in the panel while they are drawn, and the pane's own summary: whole 6-hour blocks (positions/range-card.ts).
@@ -764,7 +765,8 @@ async function main(): Promise<void> {
   toolbar.goTo = {
     replay: t => replayBar.start(t),
     centre: () => (heat.view.t0 + heat.view.t1) / 2,
-    earliest: () => ({ depth: hub.depthSince() > 0 ? hub.depthSince() : null, candles: store.state.candles[0]?.[0] ?? null, plus: hub.older && plusEnt() >= PLUS_ENT ? PLUS_LEVELS_FROM : null }),
+    earliest: () => ({ depth: hub.depthSince() > 0 ? hub.depthSince() : null, candles: store.state.candles[0]?.[0] ?? null, plus: hub.older && plusEnt() >= PLUS_ENT ? PLUS_LEVELS_FROM : null,
+      levels: currentCoin().coin === 'BTC' && liqLevelsUrl() ? sharedLiqHistory().index?.first ?? null : null }),
     go: t => heat.goTo(t),
     live: () => { if (replaying()) replayBar.stop(); else toolbar.onRecenter(); },
   };
@@ -975,6 +977,7 @@ async function main(): Promise<void> {
   // Hovering a theme shows it everywhere without saving it; leaving the menu puts the saved one back.
   toolbar.onPreviewTheme = id => { const name = id ?? store.state.theme; glass.setPalette(applyTheme(name, id === null)); for (const p of themedAll()) p.setPalette(name); toolbar.previewTheme(name); };
   heat.onStats = () => toolbar.sync(store.state, heat.window, heat.drawnScale);
+  toolbar.liqScaleOf = () => heat.liqMapScale;
   // A backup restored as this page started (backup.ts): said once.
   const restored = restoreResult();
   if (restored) toast(restored === 'ok' ? t('The backup was restored.') : t('This browser did not let the page restore the backup: nothing was changed.'), { ms: 8_000 });
