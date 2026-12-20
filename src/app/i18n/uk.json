@@ -4986,5 +4986,9 @@
   "other": "Враховано {n} з {m} кружка тут."
  },
  "Positions opened after {time} are not in these figures yet.": "Позиції, відкриті після {time}, ще не ввійшли в ці цифри.",
- "No position from here was still open at {time}.": "Жодна позиція звідси не була відкрита на {time}."
+ "No position from here was still open at {time}.": "Жодна позиція звідси не була відкрита на {time}.",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "Капітал {value}",
+ "From high {value}": "Від максимуму {value}",
+ "At high": "На максимумі"
 }

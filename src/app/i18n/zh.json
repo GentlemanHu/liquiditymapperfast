@@ -4615,5 +4615,9 @@
   "other": "此处所画的 {m} 个圆圈中计入了 {n} 个。"
  },
  "Positions opened after {time} are not in these figures yet.": "{time} 之后开的仓位尚未计入这些数字。",
- "No position from here was still open at {time}.": "这里的仓位在 {time} 时没有一笔仍未平仓。"
+ "No position from here was still open at {time}.": "这里的仓位在 {time} 时没有一笔仍未平仓。",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "权益 {value}",
+ "From high {value}": "距高点 {value}",
+ "At high": "处于高点"
 }

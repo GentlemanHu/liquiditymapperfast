@@ -4911,5 +4911,9 @@
   "other": "{n} des {m} cercles dessinés ici sont comptés."
  },
  "Positions opened after {time} are not in these figures yet.": "Les positions ouvertes après {time} ne sont pas encore dans ces chiffres.",
- "No position from here was still open at {time}.": "Aucune position d'ici n'était encore ouverte à {time}."
+ "No position from here was still open at {time}.": "Aucune position d'ici n'était encore ouverte à {time}.",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "Capital {value}",
+ "From high {value}": "Depuis le sommet {value}",
+ "At high": "Au sommet"
 }

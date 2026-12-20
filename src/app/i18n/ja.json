@@ -4615,5 +4615,9 @@
   "other": "ここに描かれた {m} 個の円のうち {n} 個を数えています。"
  },
  "Positions opened after {time} are not in these figures yet.": "{time} 以降に建てられたポジションは、まだこの数値に含まれていません。",
- "No position from here was still open at {time}.": "ここで検出されたポジションに、{time} 時点で未決済だったものはありません。"
+ "No position from here was still open at {time}.": "ここで検出されたポジションに、{time} 時点で未決済だったものはありません。",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "資産 {value}",
+ "From high {value}": "高値から {value}",
+ "At high": "高値"
 }

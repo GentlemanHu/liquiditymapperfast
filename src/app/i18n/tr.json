@@ -4822,5 +4822,9 @@
   "other": "Burada çizilen {m} daireden {n} tanesi sayıldı."
  },
  "Positions opened after {time} are not in these figures yet.": "{time} sonrasında açılan pozisyonlar henüz bu rakamlarda yok.",
- "No position from here was still open at {time}.": "Buradaki hiçbir pozisyon {time} itibarıyla hâlâ açık değildi."
+ "No position from here was still open at {time}.": "Buradaki hiçbir pozisyon {time} itibarıyla hâlâ açık değildi.",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "Özsermaye {value}",
+ "From high {value}": "Zirveden {value}",
+ "At high": "Zirvede"
 }

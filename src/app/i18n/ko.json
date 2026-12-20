@@ -4615,5 +4615,9 @@
   "other": "여기 그려진 원 {m}개 중 {n}개를 셉니다."
  },
  "Positions opened after {time} are not in these figures yet.": "{time} 이후 열린 포지션은 아직 이 수치에 포함되지 않았습니다.",
- "No position from here was still open at {time}.": "여기서 포착된 포지션 중 {time} 기준 열려 있던 것은 없습니다."
+ "No position from here was still open at {time}.": "여기서 포착된 포지션 중 {time} 기준 열려 있던 것은 없습니다.",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "자산 {value}",
+ "From high {value}": "고점 대비 {value}",
+ "At high": "고점"
 }

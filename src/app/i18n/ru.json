@@ -4981,5 +4981,9 @@
   "other": "Учтено {n} из {m} кружка здесь."
  },
  "Positions opened after {time} are not in these figures yet.": "Позиции, открытые после {time}, ещё не вошли в эти цифры.",
- "No position from here was still open at {time}.": "Ни одна позиция отсюда не была открыта на {time}."
+ "No position from here was still open at {time}.": "Ни одна позиция отсюда не была открыта на {time}.",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "Капитал {value}",
+ "From high {value}": "От максимума {value}",
+ "At high": "На максимуме"
 }

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lifeOf, parseLives, rowOf } from '../src/app/positions/lives.ts';
 import { DAY_MS, type Life } from '../src/app/positions/format.ts';
-import { allTimePnl, closeProfit, closeRange, missingWhy, parseAccount, parsePortfolio, parseTrader, recordRows, shortAddress, stance } from '../src/app/positions/trader/model.ts';
+import { allTimePnl, closeProfit, closeRange, curvePoint, fromHigh, missingWhy, parseAccount, parsePortfolio, parseTrader, recordRows, shortAddress, stance } from '../src/app/positions/trader/model.ts';
+import { curveReading, curveTimeAt } from '../src/app/positions/trader/card.ts';
 
 const DAY = Date.parse('2026-01-05T00:00:00Z'), MIN = 60_000, M = DAY / MIN;
 const ROW = ['id', 'openTimeMin', 'entryPrice', 'long', 'group', 'band', 'coins0', 'coins', 'most', 'entry', 'steps', 'lastMin', 'goneMin', 'endPrice'];
@@ -109,6 +110,24 @@ test('Hyperliquid\'s profit curves: the perpetuals\' all-time, month and week, i
   assert.equal(allTimePnl(c), -3);
   assert.equal(allTimePnl({}), null);
   for (const bad of [null, {}, [], [[1, 2]]]) assert.equal(parsePortfolio(bad), null);
+});
+
+test('a point of the profit curve: its equity then, matched by time and never borrowed, and how far under the high so far (Karl, 2026-12-20)', () => {
+  const c = parsePortfolio([['perpMonth', { pnlHistory: [[10, '0'], [20, '50'], [30, '20'], [40, '60']], accountValueHistory: [[10, '100'], [20, '160'], [40, 'x'], [99, '7']] }]])!.month!;
+  assert.deepEqual(c.e, [100, 160, null, null], 'a moment the equity history has no value for has none');
+  assert.equal(parsePortfolio([['perpMonth', { pnlHistory: [[1, '2']] }]])!.month!.e, undefined, 'no equity history: none said');
+  assert.deepEqual([0, 14, 15, 16, 40, 99].map(t => curvePoint(c, t)), [0, 0, 0, 1, 3, 3], 'the nearest point, the first of two as near');
+  assert.equal(curvePoint({ t: [], v: [] }, 5), -1);
+  assert.deepEqual([0, 1, 2, 3].map(i => fromHigh(c, i)), [{ drop: 0, at: 0 }, { drop: 0, at: 1 }, { drop: -30, at: 1 }, { drop: 0, at: 3 }]);
+  assert.equal(curveTimeAt(c, 6, 312), 10, 'the padding is the first moment');
+  assert.equal(curveTimeAt(c, 0, 312), 10, 'clamped at either end');
+  assert.equal(curveTimeAt(c, 306, 312), 40);
+  assert.equal(curveTimeAt(c, 156, 312), 25);
+  const at = curveReading(c, 2);
+  assert.match(at, /PnL \+\$20 · Equity — · From high −\$30$/);
+  assert.match(curveReading(c, 1), /PnL \+\$50 · Equity \$160 · At high$/);
+  assert.match(curveReading(c, null), / – /, 'at rest: the span\'s first and last moments');
+  assert.equal(curveReading({ t: [], v: [] }, null), '');
 });
 
 test('an address is shortened to its start and end', () => {

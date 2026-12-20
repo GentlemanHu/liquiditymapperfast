@@ -10,7 +10,7 @@
  *   no row or box says (reduced motion: drawn at once).
  * - A click on the empty map does not close it (as the Range panel): ×, Esc, or a click on the selected circle again.
  */
-import { clock, price as priceText, usd as usdText } from '../../format.ts';
+import { clock, clockYear, price as priceText, usd as usdText } from '../../format.ts';
 import { t, tn } from '../../i18n.ts';
 import { el } from '../../dom.ts';
 import { pixelRatio } from '../../pixel-ratio.ts';
@@ -21,7 +21,7 @@ import { DAY_MS, closedAt, dayStartOf, type Life } from '../format.ts';
 import { lastedText } from '../life-words.ts';
 import { lifeOf, rowOf, type LifeRows } from '../lives.ts';
 import { normalizeAddress, type FavouriteStore } from './favourites.ts';
-import { allTimePnl, closeProfit, closeRange, lifeKey, missingWhy, recordRows, shortAddress, stance, type Account, type Curve, type CurveSpan, type LifeKey, type RecordRow, type TraderAnswer } from './model.ts';
+import { allTimePnl, curvePoint, fromHigh, closeProfit, closeRange, lifeKey, missingWhy, recordRows, shortAddress, stance, type Account, type Curve, type CurveSpan, type LifeKey, type RecordRow, type TraderAnswer } from './model.ts';
 import { MORE_DAYS, type TraderSource } from './source.ts';
 
 /** The rows drawn at first; the rest a press away (a trader can have hundreds). */
@@ -84,6 +84,8 @@ export class TraderCard {
   #waited = false;
   #waitTimer: ReturnType<typeof setTimeout> | null = null;
   #curveFrame = 0;
+  /** The curve's point read (by a pointer, a finger or the arrow keys), and whether a press keeps it; cleared with the span or the trader. */
+  #curveAt: { span: CurveSpan; i: number; pinned: boolean } | null = null;
   #renderFrame = 0;
   /** The row last scrolled into sight: the list is scrolled to the selected row once, not at every refill. */
   #scrolledTo: string | null = null;
@@ -104,7 +106,7 @@ export class TraderCard {
     const serial = ++this.#serial;
     this.#stopWhy(); this.#stopTimers();
     this.#clicked = c; this.#wallet = null; this.#selected = key; this.#answer = null; this.#files.clear(); this.#reading.clear(); this.#failedDays.clear(); this.#rowsMemo = null;
-    this.#tab = 'record'; this.#shown = ROWS_AT_FIRST; this.#account = 'waiting'; this.#curves = 'waiting'; this.#failed = null; this.#waited = false; this.#scrolledTo = null;
+    this.#tab = 'record'; this.#shown = ROWS_AT_FIRST; this.#account = 'waiting'; this.#curves = 'waiting'; this.#curveAt = null; this.#failed = null; this.#waited = false; this.#scrolledTo = null;
     this.#open(c);
     this.#tell();
     void this.#load(c.key, serial);
@@ -117,7 +119,7 @@ export class TraderCard {
     const serial = ++this.#serial;
     this.#stopWhy(); this.#stopTimers();
     this.#clicked = null; this.#wallet = norm; this.#selected = null; this.#answer = null; this.#files.clear(); this.#reading.clear(); this.#failedDays.clear(); this.#rowsMemo = null;
-    this.#tab = 'record'; this.#shown = ROWS_AT_FIRST; this.#account = 'waiting'; this.#curves = 'waiting'; this.#failed = null; this.#waited = false; this.#scrolledTo = null;
+    this.#tab = 'record'; this.#shown = ROWS_AT_FIRST; this.#account = 'waiting'; this.#curves = 'waiting'; this.#curveAt = null; this.#failed = null; this.#waited = false; this.#scrolledTo = null;
     this.#open({ box: null });
     this.#tell();
     void this.#load(norm, serial);
@@ -276,10 +278,30 @@ export class TraderCard {
     if (!spans.length) return;
     if (!curves[this.#span]) this.#span = spans[0]!;
     const names: Record<CurveSpan, string> = { all: t('All'), month: t('Month'), week: t('Week') };
-    const canvas = el('canvas', { class: 'trader-curve' }), curve = curves[this.#span]!, ticks = this.#ticks(), serial = this.#serial;
-    body.append(segmented(spans.map(s => [s, names[s]] as [string, string]), this.#span, v => { this.#span = v as CurveSpan; this.#render(); }), canvas);
-    // Drawn once it is laid out (it takes its width from the panel); what it draws is fixed now, and a newer fill cancels it.
-    this.#curveFrame = requestAnimationFrame(() => { if (serial === this.#serial && canvas.isConnected) paintCurve(canvas, curve, this.deps.palette(), ticks); });
+    const span = this.#span, canvas = el('canvas', { class: 'trader-curve', tabIndex: 0 }), curve = curves[span]!, ticks = this.#ticks(), serial = this.#serial;
+    const reading = el('p', { class: 'trader-curve-at' });
+    if (this.#curveAt && (this.#curveAt.span !== span || this.#curveAt.i >= curve.t.length)) this.#curveAt = null;
+    body.append(segmented(spans.map(s => [s, names[s]] as [string, string]), span, v => { this.#span = v as CurveSpan; this.#curveAt = null; this.#render(); }), reading, canvas);
+    // Drawn once it is laid out (it takes its width from the panel), and again on its own as the point read moves: the rest of the card stays.
+    const paint = (): void => {
+      cancelAnimationFrame(this.#curveFrame);
+      this.#curveFrame = requestAnimationFrame(() => { if (serial === this.#serial && canvas.isConnected) paintCurve(canvas, curve, this.deps.palette(), ticks, this.#curveAt?.i ?? null); });
+      reading.textContent = curveReading(curve, this.#curveAt?.i ?? null);
+    };
+    const read = (i: number, pinned: boolean): void => { this.#curveAt = i < 0 ? null : { span, i, pinned }; paint(); };
+    const pointAt = (e: MouseEvent): number => { const r = canvas.getBoundingClientRect(); return curvePoint(curve, curveTimeAt(curve, e.clientX - r.left, r.width)); };
+    // A mouse reads as it moves and a click keeps the point (or lets it go); a finger reads as it slides and keeps what it last read once it lifts.
+    canvas.onpointermove = e => { if (this.#curveAt?.pinned && e.pointerType === 'mouse') return; read(pointAt(e), e.pointerType !== 'mouse'); };
+    canvas.onpointerdown = e => { if (e.pointerType !== 'mouse') read(pointAt(e), true); };
+    canvas.onclick = e => { if (this.#curveAt?.pinned && (e as PointerEvent).pointerType === 'mouse') read(-1, false); else read(pointAt(e), true); };
+    canvas.onpointerleave = e => { if (e.pointerType === 'mouse' && !this.#curveAt?.pinned) read(-1, false); };
+    canvas.onkeydown = e => {
+      const at = this.#curveAt?.i ?? -1, last = curve.t.length - 1;
+      const next = e.key === 'ArrowLeft' ? Math.max(0, at < 0 ? last : at - 1) : e.key === 'ArrowRight' ? Math.min(last, at + 1) : e.key === 'Home' ? 0 : e.key === 'End' ? last : null;
+      if (next !== null) { e.preventDefault(); read(next, true); }
+      else if (e.key === 'Escape' && this.#curveAt) { e.preventDefault(); e.stopPropagation(); read(-1, false); }
+    };
+    paint();
   }
   /** Our BTC positions on the curve's time axis: small ticks. */
   #ticks(): number[] { return this.#rows().flatMap(r => r.life ? [r.life.t] : []); }
@@ -427,15 +449,31 @@ export class TraderCard {
   #stopWhy(): void { if (this.#why) { cancelAnimationFrame(this.#why.frame); this.#why.box.remove(); } this.#why = null; }
 }
 
-/** The profit curve: one neutral line, a solid zero, the stretch below it hatched; small ticks under it where our BTC positions were first seen. */
-function paintCurve(canvas: HTMLCanvasElement, c: Curve, p: Palette, ticks: readonly number[]): void {
+const CURVE_PAD = 6;
+/** The moment under `px` of a curve drawn `w` wide (its own padding, as `paintCurve` lays it out). */
+export const curveTimeAt = (c: Curve, px: number, w: number): number => {
+  const t0 = c.t[0] ?? 0, t1 = c.t[c.t.length - 1] ?? 0;
+  return w > 2 * CURVE_PAD ? t0 + Math.min(1, Math.max(0, (px - CURVE_PAD) / (w - 2 * CURVE_PAD))) * (t1 - t0) : t0;
+};
+/** The line over the curve: the span's first and last moments at rest; the point read's moment, profit, equity then, and how far under the high so far. */
+export function curveReading(c: Curve, i: number | null): string {
+  const n = c.t.length;
+  if (!n) return '';
+  if (i === null || i < 0 || i >= n) return n > 1 ? `${clockYear(c.t[0]!)} – ${clockYear(c.t[n - 1]!)}` : clockYear(c.t[0]!);
+  const equity = c.e?.[i] ?? null, high = fromHigh(c, i);
+  return [clockYear(c.t[i]!), t('PnL {value}', { value: profitText(c.v[i]!) }), t('Equity {value}', { value: equity === null ? '—' : `$${usdText(equity)}` }),
+    high.drop < 0 ? t('From high {value}', { value: profitText(high.drop) }) : t('At high')].join(' · ');
+}
+
+/** The profit curve: one neutral line, a solid zero, the stretch below it hatched; small ticks under it where our BTC positions were first seen; the point read a dot on a hairline, the high it is measured from a hollow ring. */
+function paintCurve(canvas: HTMLCanvasElement, c: Curve, p: Palette, ticks: readonly number[], at: number | null = null): void {
   const dpr = pixelRatio(), w = canvas.clientWidth || 360, h = canvas.clientHeight || 96;
   canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   const ctx = canvas.getContext('2d'); if (!ctx) return;
   ctx.scale(dpr, dpr);
   let lo = 0, hi = 0;
   for (const v of c.v) { if (v < lo) lo = v; if (v > hi) hi = v; }
-  const t0 = c.t[0]!, t1 = c.t[c.t.length - 1]!, pad = 6, foot = 8;
+  const t0 = c.t[0]!, t1 = c.t[c.t.length - 1]!, pad = CURVE_PAD, foot = 8;
   const x = (t: number): number => t1 > t0 ? pad + (t - t0) / (t1 - t0) * (w - 2 * pad) : w / 2, y = (v: number): number => hi > lo ? pad + (hi - v) / (hi - lo) * (h - 2 * pad - foot) : (h - foot) / 2;
   ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(pad, Math.round(y(0)) + 0.5); ctx.lineTo(w - pad, Math.round(y(0)) + 0.5); ctx.stroke();
   // Below zero: hatched, so it reads without a colour.
@@ -446,6 +484,11 @@ function paintCurve(canvas: HTMLCanvasElement, c: Curve, p: Palette, ticks: read
   ctx.strokeStyle = p.text; ctx.lineWidth = 1.5; ctx.beginPath(); c.t.forEach((t, i) => { if (i) ctx.lineTo(x(t), y(c.v[i]!)); else ctx.moveTo(x(t), y(c.v[i]!)); }); ctx.stroke();
   ctx.strokeStyle = p.muted; ctx.lineWidth = 1;
   for (const t of ticks) if (t >= t0 && t <= t1) { const tx = Math.round(x(t)) + 0.5; ctx.beginPath(); ctx.moveTo(tx, h - foot + 2); ctx.lineTo(tx, h - 1); ctx.stroke(); }
+  if (at === null || at < 0 || at >= c.t.length) return;
+  const ax = x(c.t[at]!), ay = y(c.v[at]!), high = fromHigh(c, at);
+  ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(Math.round(ax) + 0.5, pad - 2); ctx.lineTo(Math.round(ax) + 0.5, h - foot); ctx.stroke();
+  if (high.drop < 0) { ctx.strokeStyle = p.text; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x(c.t[high.at]!), y(c.v[high.at]!), 3, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.fillStyle = p.text; ctx.strokeStyle = p.panel; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ax, ay, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 }
 
 /** "Why ≈?": the minutes between the two checks drawn up to `k` of the way, the entry dashed, the profit at the moment reached written by it. */
