@@ -5129,5 +5129,31 @@
  "A live table of standing liquidation, stop and take-profit exposure across price distances above and below the current price, with hover highlighting on the chart.": "Una tabla en vivo de la exposición abierta de liquidaciones, stops y take profits por distancias de precio arriba y abajo del precio actual, con resaltado en el gráfico al pasar el cursor.",
  "Each row shows what still stands within a distance band from the current price (0.5%, 1% and 2% by default): forced buys above price and forced sells below, with take profits in the opposite direction when available. In Free mode it shows per-band and cumulative liquidations side by side.": "Cada fila muestra lo que sigue abierto dentro de una banda de distancia desde el precio actual (0,5 %, 1 % y 2 % por defecto): compras forzadas por encima y ventas forzadas por debajo, con take profits en dirección opuesta cuando están disponibles. En modo gratuito muestra liquidaciones por banda y acumuladas lado a lado.",
  "Hover a row in the table to light up that exact price zone across the chart and level profiles. Drag the table anywhere on the map or pull its corner to resize it; the grid button beside its name folds it away.": "Pasa el cursor sobre una fila de la tabla para iluminar exactamente esa zona de precio en el gráfico y los perfiles. Arrastra la tabla a cualquier lugar del mapa o tira de su esquina para cambiar su tamaño; el botón de cuadrícula junto a su nombre la pliega.",
- "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "Lee las instantáneas en vivo de liquidaciones de HyperTracker (solo gráficos BTC en vivo; no disponible en repeticiones ni en otras monedas). El conjunto de distancias, el modo acumulado, las unidades en monedas o USD, el grupo de operadores y el resaltado son ajustes."
+ "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "Lee las instantáneas en vivo de liquidaciones de HyperTracker (solo gráficos BTC en vivo; no disponible en repeticiones ni en otras monedas). El conjunto de distancias, el modo acumulado, las unidades en monedas o USD, el grupo de operadores y el resaltado son ajustes.",
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "one": "Con {n} posición abierta desde las {time} y abierta ahora, de {size} en adelante, leída de las operaciones.",
+  "many": "Con {n} posiciones abiertas desde las {time} y abiertas ahora, de {size} en adelante, leídas de las operaciones.",
+  "other": "Con {n} posiciones abiertas desde las {time} y abiertas ahora, de {size} en adelante, leídas de las operaciones."
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "one": "{n} de {m} círculo dibujado aquí está contado.",
+  "many": "{n} de los {m} círculos dibujados aquí están contados.",
+  "other": "{n} de los {m} círculos dibujados aquí están contados."
+ },
+ "Positions opened after {time} are not in these figures yet.": "Las posiciones abiertas después de las {time} aún no están en estas cifras.",
+ "No position from here was still open at {time}.": "Ninguna posición de aquí seguía abierta a las {time}.",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "Capital {value}",
+ "From high {value}": "Desde el máximo {value}",
+ "At high": "En el máximo",
+ "No position of {size} or larger from here was still open at {time}.": "Ninguna posición de {size} o más de aquí seguía abierta a las {time}.",
+ "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
+  "one": "Con {n} posición abierta desde las {time} y vista abierta por última vez a las {seen}, de {size} en adelante, leída de las operaciones.",
+  "other": "Con {n} posiciones abiertas desde las {time} y vistas abiertas por última vez a las {seen}, de {size} en adelante, leídas de las operaciones.",
+  "many": "Con {n} posiciones abiertas desde las {time} y vistas abiertas por última vez a las {seen}, de {size} en adelante, leídas de las operaciones."
+ },
+ "From live trades": "De operaciones en vivo",
+ "Open as of": "Abierta hasta",
+ "Last seen open": "Vista abierta por última vez",
+ "No BTC positions recorded at our periodic checks.": "No se registraron posiciones de BTC en nuestras comprobaciones periódicas."
 }

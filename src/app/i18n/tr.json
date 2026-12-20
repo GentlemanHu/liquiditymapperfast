@@ -5009,5 +5009,28 @@
  "A live table of standing liquidation, stop and take-profit exposure across price distances above and below the current price, with hover highlighting on the chart.": "Mevcut fiyatın üstündeki ve altındaki mesafe bantlarına göre açık likidasyon, stop ve kâr al (TP) hacimlerini gösteren ve üzerine gelindiğinde grafikte ilgili bölgeyi vurgulayan canlı tablo.",
  "Each row shows what still stands within a distance band from the current price (0.5%, 1% and 2% by default): forced buys above price and forced sells below, with take profits in the opposite direction when available. In Free mode it shows per-band and cumulative liquidations side by side.": "Her satır mevcut fiyattan belirli bir mesafe bandında (varsayılan %0,5, %1 ve %2) hâlâ açık olan miktarı gösterir: fiyatın üstünde zorunlu alımlar, altında zorunlu satımlar ve mevcutsa ters yönde kâr al emirleri. Ücretsiz modda bant içi ve kümülatif likidasyonlar yan yana gösterilir.",
  "Hover a row in the table to light up that exact price zone across the chart and level profiles. Drag the table anywhere on the map or pull its corner to resize it; the grid button beside its name folds it away.": "Grafikte ve seviye profillerinde tam o fiyat bölgesini aydınlatmak için tablodaki bir satırın üzerine gelin. Tabloyu haritada istediğiniz yere sürükleyin veya köşesinden çekerek boyutlandırın; adının yanındaki ızgara düğmesi tabloyu katlar.",
- "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "Canlı HyperTracker likidasyon anlık görüntülerini okur (yalnızca canlı BTC grafiklerinde; tekrar oynatmada veya diğer coinlerde kullanılamaz). Mesafe adımları, kümülatif mod, coin veya USD birimi, yatırımcı grubu ve üzerine gelince vurgulama ayarlardan değiştirilebilir."
+ "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "Canlı HyperTracker likidasyon anlık görüntülerini okur (yalnızca canlı BTC grafiklerinde; tekrar oynatmada veya diğer coinlerde kullanılamaz). Mesafe adımları, kümülatif mod, coin veya USD birimi, yatırımcı grubu ve üzerine gelince vurgulama ayarlardan değiştirilebilir.",
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "one": "{time} sonrasında açılıp hâlâ açık olan, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu).",
+  "other": "{time} sonrasında açılıp hâlâ açık olan, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu)."
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "one": "Burada çizilen {m} daireden {n} tanesi sayıldı.",
+  "other": "Burada çizilen {m} daireden {n} tanesi sayıldı."
+ },
+ "Positions opened after {time} are not in these figures yet.": "{time} sonrasında açılan pozisyonlar henüz bu rakamlarda yok.",
+ "No position from here was still open at {time}.": "Buradaki hiçbir pozisyon {time} itibarıyla hâlâ açık değildi.",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "Özsermaye {value}",
+ "From high {value}": "Zirveden {value}",
+ "At high": "Zirvede",
+ "No position of {size} or larger from here was still open at {time}.": "Buradaki {size} ve üzeri hiçbir pozisyon {time} itibarıyla hâlâ açık değildi.",
+ "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
+  "one": "{time} sonrasında açılıp en son {seen} itibarıyla açık görülen, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu).",
+  "other": "{time} sonrasında açılıp en son {seen} itibarıyla açık görülen, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu)."
+ },
+ "From live trades": "Canlı işlemlerden",
+ "Open as of": "Açık (itibarıyla)",
+ "Last seen open": "Son açık görülme",
+ "No BTC positions recorded at our periodic checks.": "Periyodik kontrollerimizde kayıtlı BTC pozisyonu yok."
 }

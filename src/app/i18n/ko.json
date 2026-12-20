@@ -4741,5 +4741,25 @@
  "A live table of standing liquidation, stop and take-profit exposure across price distances above and below the current price, with hover highlighting on the chart.": "현재가 위아래 거리 구간별 잔존 청산·스톱·익절 물량을 보여주는 실시간 표이며, 행에 마우스를 올리면 차트의 해당 가격대가 강조됩니다.",
  "Each row shows what still stands within a distance band from the current price (0.5%, 1% and 2% by default): forced buys above price and forced sells below, with take profits in the opposite direction when available. In Free mode it shows per-band and cumulative liquidations side by side.": "각 행은 현재가 기준 거리 구간(기본 0.5%, 1%, 2%)에 남아 있는 물량을 보여줍니다. 가격 위는 강제 매수, 아래는 강제 매도이며 가능할 때 반대 방향 익절도 함께 표시합니다. 무료 모드에서는 구간별 청산과 누적 청산을 나란히 표시합니다.",
  "Hover a row in the table to light up that exact price zone across the chart and level profiles. Drag the table anywhere on the map or pull its corner to resize it; the grid button beside its name folds it away.": "표의 행에 마우스를 올리면 차트와 레벨 프로필의 해당 가격 구간이 밝게 표시됩니다. 표를 맵 어디로든 드래그하거나 모서리를 당겨 크기를 조절할 수 있으며, 이름 옆 격자 버튼으로 접을 수 있습니다.",
- "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "HyperTracker 실시간 청산 스냅샷을 읽습니다(BTC 실시간 차트 전용, 리플레이나 다른 코인에서는 사용 불가). 거리 프리셋, 누적 모드, 코인/USD 단위, 트레이더 그룹, 호버 강조는 설정에서 바꿀 수 있습니다."
+ "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "HyperTracker 실시간 청산 스냅샷을 읽습니다(BTC 실시간 차트 전용, 리플레이나 다른 코인에서는 사용 불가). 거리 프리셋, 누적 모드, 코인/USD 단위, 트레이더 그룹, 호버 강조는 설정에서 바꿀 수 있습니다.",
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "other": "{time} 이후 열려 지금도 열려 있는 {size} 이상 포지션 {n}개(체결에서 읽음)를 포함합니다."
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "other": "여기 그려진 원 {m}개 중 {n}개를 셉니다."
+ },
+ "Positions opened after {time} are not in these figures yet.": "{time} 이후 열린 포지션은 아직 이 수치에 포함되지 않았습니다.",
+ "No position from here was still open at {time}.": "여기서 포착된 포지션 중 {time} 기준 열려 있던 것은 없습니다.",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "자산 {value}",
+ "From high {value}": "고점 대비 {value}",
+ "At high": "고점",
+ "No position of {size} or larger from here was still open at {time}.": "여기서 포착된 {size} 이상 포지션 중 {time} 기준 열려 있던 것은 없습니다.",
+ "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
+  "other": "{time} 이후 열려 {seen} 기준 마지막으로 열려 있던 {size} 이상 포지션 {n}개(체결에서 읽음)를 포함합니다."
+ },
+ "From live trades": "실시간 거래 기준",
+ "Open as of": "보유 확인 시점",
+ "Last seen open": "마지막 보유 확인",
+ "No BTC positions recorded at our periodic checks.": "정기 점검에서 기록된 BTC 포지션이 없습니다."
 }

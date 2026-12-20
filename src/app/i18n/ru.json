@@ -5230,5 +5230,34 @@
  "A live table of standing liquidation, stop and take-profit exposure across price distances above and below the current price, with hover highlighting on the chart.": "Живая таблица открытых ликвидаций, стопов и тейк-профитов по ценовым дистанциям выше и ниже текущей цены с подсветкой зоны на графике при наведении.",
  "Each row shows what still stands within a distance band from the current price (0.5%, 1% and 2% by default): forced buys above price and forced sells below, with take profits in the opposite direction when available. In Free mode it shows per-band and cumulative liquidations side by side.": "Каждая строка показывает оставшийся объём в полосе от текущей цены (по умолчанию 0,5%, 1% и 2%): принудительные покупки выше цены и принудительные продажи ниже, а при наличии — тейк-профиты в обратную сторону. В бесплатном режиме рядом выводятся значения в полосе и нарастающим итогом.",
  "Hover a row in the table to light up that exact price zone across the chart and level profiles. Drag the table anywhere on the map or pull its corner to resize it; the grid button beside its name folds it away.": "Наведите курсор на строку таблицы, чтобы подсветить точную ценовую зону на графике и профилях уровней. Таблицу можно перетащить в любое место карты и растянуть за угол; кнопка сетки рядом с названием сворачивает её.",
- "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "Читает живые снимки ликвидаций HyperTracker (только живые графики BTC; недоступно в повторах и на других монетах). Шаги дистанций, накопительный режим, единицы в монетах или USD, группа трейдеров и подсветка при наведении задаются в настройках."
+ "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "Читает живые снимки ликвидаций HyperTracker (только живые графики BTC; недоступно в повторах и на других монетах). Шаги дистанций, накопительный режим, единицы в монетах или USD, группа трейдеров и подсветка при наведении задаются в настройках.",
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "one": "Плюс {n} позиция, открытая после {time} и открытая сейчас, от {size}, прочитанная из сделок.",
+  "few": "Плюс {n} позиции, открытые после {time} и открытые сейчас, от {size}, прочитанные из сделок.",
+  "many": "Плюс {n} позиций, открытых после {time} и открытых сейчас, от {size}, прочитанных из сделок.",
+  "other": "Плюс {n} позиции, открытые после {time} и открытые сейчас, от {size}, прочитанные из сделок."
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "one": "Учтено {n} из {m} кружка здесь.",
+  "few": "Учтено {n} из {m} кружков здесь.",
+  "many": "Учтено {n} из {m} кружков здесь.",
+  "other": "Учтено {n} из {m} кружка здесь."
+ },
+ "Positions opened after {time} are not in these figures yet.": "Позиции, открытые после {time}, ещё не вошли в эти цифры.",
+ "No position from here was still open at {time}.": "Ни одна позиция отсюда не была открыта на {time}.",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "Капитал {value}",
+ "From high {value}": "От максимума {value}",
+ "At high": "На максимуме",
+ "No position of {size} or larger from here was still open at {time}.": "Ни одна позиция от {size} отсюда не была открыта на {time}.",
+ "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
+  "one": "Плюс {n} позиция, открытая после {time} и в последний раз замеченная открытой в {seen}, от {size}, прочитанная из сделок.",
+  "few": "Плюс {n} позиции, открытые после {time} и в последний раз замеченные открытыми в {seen}, от {size}, прочитанные из сделок.",
+  "many": "Плюс {n} позиций, открытых после {time} и в последний раз замеченных открытыми в {seen}, от {size}, прочитанных из сделок.",
+  "other": "Плюс {n} позиции, открытые после {time} и в последний раз замеченные открытыми в {seen}, от {size}, прочитанные из сделок."
+ },
+ "From live trades": "По сделкам в реальном времени",
+ "Open as of": "Открыта на",
+ "Last seen open": "В последний раз видна открытой",
+ "No BTC positions recorded at our periodic checks.": "При наших периодических проверках позиции по BTC не зафиксированы."
 }

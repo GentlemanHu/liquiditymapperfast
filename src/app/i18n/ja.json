@@ -4741,5 +4741,25 @@
  "A live table of standing liquidation, stop and take-profit exposure across price distances above and below the current price, with hover highlighting on the chart.": "現在価格の上下の距離帯ごとに残っている清算・ストップ・利確のエクスポージャーを表示するライブ表。行にカーソルを合わせるとチャート上の該当価格帯がハイライトされます。",
  "Each row shows what still stands within a distance band from the current price (0.5%, 1% and 2% by default): forced buys above price and forced sells below, with take profits in the opposite direction when available. In Free mode it shows per-band and cumulative liquidations side by side.": "各行は現在価格からの距離帯（初期値 0.5%・1%・2%）に残る水準を示します。価格より上は強制買い、下は強制売りで、利用可能な場合は逆方向の利確も表示します。無料モードでは帯ごとと累積の清算を並べて表示します。",
  "Hover a row in the table to light up that exact price zone across the chart and level profiles. Drag the table anywhere on the map or pull its corner to resize it; the grid button beside its name folds it away.": "表の行にカーソルを合わせると、チャートと水準プロファイル上の該当価格帯が光ります。表はマップ上の好きな位置へドラッグでき、角を引いてサイズ変更できます。名前の横のグリッドボタンで折りたためます。",
- "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "HyperTracker のライブ清算スナップショットを読み込みます（BTC のライブチャートのみ。リプレイや他のコインでは利用不可）。距離プリセット、累積モード、コイン/USD 単位、トレーダーグループ、ホバー強調は設定で変更できます。"
+ "Reads the live HyperTracker liquidation snapshots (BTC live charts only; unavailable in replays or on other coins). The distance preset, cumulative mode, coin or USD units, trader group and hover highlight are settings.": "HyperTracker のライブ清算スナップショットを読み込みます（BTC のライブチャートのみ。リプレイや他のコインでは利用不可）。距離プリセット、累積モード、コイン/USD 単位、トレーダーグループ、ホバー強調は設定で変更できます。",
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "other": "{time} 以降に建てられ現在も未決済の {size} 以上のポジション {n} 件（約定から読み取り）を含みます。"
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "other": "ここに描かれた {m} 個の円のうち {n} 個を数えています。"
+ },
+ "Positions opened after {time} are not in these figures yet.": "{time} 以降に建てられたポジションは、まだこの数値に含まれていません。",
+ "No position from here was still open at {time}.": "ここで検出されたポジションに、{time} 時点で未決済だったものはありません。",
+ "PnL {value}": "PnL {value}",
+ "Equity {value}": "資産 {value}",
+ "From high {value}": "高値から {value}",
+ "At high": "高値",
+ "No position of {size} or larger from here was still open at {time}.": "ここで検出された {size} 以上のポジションに、{time} 時点で未決済だったものはありません。",
+ "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
+  "other": "{time} 以降に建てられ {seen} 時点で未決済だった {size} 以上のポジション {n} 件（約定から読み取り）を含みます。"
+ },
+ "From live trades": "ライブ取引より",
+ "Open as of": "オープン時点",
+ "Last seen open": "最後にオープン確認",
+ "No BTC positions recorded at our periodic checks.": "定期チェックで記録されたBTCポジションはありません。"
 }
