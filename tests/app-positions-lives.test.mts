@@ -1446,18 +1446,19 @@ test('live circles with no check row open the card by address, and trader rings,
     wallets: [WA, WB],
     position: [...POSITION, 'life', 'accountSize', 'wallet'],
     positions: [
+      // In time order, as LiveOrders hands them over (the hit test reads them by time).
+      // id 6 ($700K, WA, paired to check row 41) -> survives at index 0.
+      [...position(6, T, 700, { coins: 1_000 }), 41, null, 0],
       // id 1 ($100K) dropped by minUsd = 150_000 to verify freshIds alignment after dotsFrom.
       [...position(1, T + HOUR, 100, { coins: 1_000 }), 0, null, 0],
-      // id 2 ($300K, WA, life 0, open) -> survives at index 0.
+      // id 2 ($300K, WA, life 0, open) -> survives at index 1.
       [...position(2, T + 2 * HOUR, 300, { coins: 1_000 }), 0, null, 0],
-      // id 3 ($400K, WA, life 0, closed) -> survives at index 1.
+      // id 3 ($400K, WA, life 0, closed) -> survives at index 2.
       [...position(3, T + 3 * HOUR, 400, { coins: 1_000, end: [T + 3 * HOUR + 5 * MIN, T + 3 * HOUR + 5 * MIN], endPrice: 410 }), 0, null, 0],
-      // id 4 ($300K, WB, life 0, open; same entry & size as id 2 to verify no price/size guessing) -> survives at index 2.
+      // id 4 ($300K, WB, life 0, open; same entry & size as id 2 to verify no price/size guessing) -> survives at index 3.
       [...position(4, T + 4 * HOUR, 300, { coins: 1_000 }), 0, null, 1],
-      // id 5 ($500K, no address, life 0) -> survives at index 3.
+      // id 5 ($500K, no address, life 0) -> survives at index 4.
       [...position(5, T + 5 * HOUR, 500, { coins: 1_000 }), 0, null, null],
-      // id 6 ($700K, WA, paired to check row 41) -> survives at index 4.
-      [...position(6, T, 700, { coins: 1_000 }), 41, null, 0],
     ],
   })!.positions;
   const orders = { version: 1, at: T + 10 * HOUR, positions: told, listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: (id: number) => told.find(p => p.id === id) ?? null, knownTo: () => T + 10 * HOUR, lifeOf: (p: LivePosition) => liveLife(p, T + 10 * HOUR), floor: 25_000 };
