@@ -110,7 +110,12 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .toolbar .deck-row { display: flex; align-items: center; gap: 4px; }
 .toolbar .deck-tools { margin-left: auto; }
 /* The last deck's title is the page's name, in its own case. */
-.toolbar .deck.deck-tools > legend { text-transform: none; letter-spacing: 0; font-weight: 700; color: var(--text); }
+/* The page's mark (Karl, 2026-12-20: the other decks' names are capitals, so LMF in capitals, a mark of its own and superb in every theme):
+   LMF reversed out of a small plate of the theme's text colour (navy and white in Classic 95, its title bar: chrome.css; the title-bar pair
+   elsewhere is a dim grey on the dark themes),
+   a ring of the bar's own colour cutting the deck's frame line. The full name is the mark's tip (toolbar.ts). */
+.toolbar .deck.deck-tools > legend { padding: 0 3px; margin-left: 0; font-size: 10px; line-height: 13px; font-weight: 800; letter-spacing: .16em; text-indent: .16em;
+  text-transform: none; color: var(--panel); background: var(--text); border-radius: 2px; box-shadow: 0 0 0 3px var(--panel); }
 /* The page's own deck: the Guide and the Author side by side on its first row, the screenshot and installing as marks on its second (Karl, 2026-11-30:
    with the Plus button hidden the Guide stood alone on its row, a gap beside it). Offered, Install and the screenshot halve the second row; not offered,
    the screenshot takes the whole row, so neither row has a hole and the deck is as wide either way. The names' sides are 3 px, not 5, as the Panels

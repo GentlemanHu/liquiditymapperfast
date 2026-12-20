@@ -138,7 +138,7 @@ export function builtinDeckTitle(id: BuiltinDeckId): string {
     case 'panels': return t('Panels');
     case 'chart': return t('Chart');
     case 'alerts': return t('Alerts');
-    case 'tools': return 'LiquidityMapperFast';
+    case 'tools': return 'LMF';
   }
 }
 

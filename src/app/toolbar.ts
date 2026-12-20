@@ -187,6 +187,9 @@ function deck(id: string, title: string, ...rows: HTMLElement[][]): HTMLElement 
   const box = el('fieldset', { class: `deck deck-${id}` }, el('legend', { textContent: title }),
     ...rows.filter(r => r.length).map(r => el('div', { class: 'deck-row' }, ...r)));
   box.dataset.deck = id;
+  // The page's mark (styles.css): LMF on its plate, the full name its tip.
+  const legend = box.querySelector('legend');
+  if (id === 'tools' && legend) { legend.dataset.tip = 'LiquidityMapperFast'; legend.setAttribute('aria-label', 'LiquidityMapperFast'); }
   return box;
 }
 
@@ -1104,8 +1107,8 @@ export class Toolbar {
       this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = '';
       if (!this.#barEditing && isDefaultBarSpec(activeSpec)) {
         const tools = !plusPlaced()
-          ? deck('tools', 'LiquidityMapperFast', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
-          : deck('tools', 'LiquidityMapperFast', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
+          ? deck('tools', 'LMF', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
+          : deck('tools', 'LMF', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
         tools.classList.toggle('deck-tools-plus', plusPlaced());
         tools.append(this.#collapse);
         this.#decks = [
@@ -2198,8 +2201,8 @@ export class Toolbar {
         let toolsDeck: HTMLElement;
         if (exactDefaultTools) {
           toolsDeck = !plusPlaced()
-            ? deck('tools', 'LiquidityMapperFast', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
-            : deck('tools', 'LiquidityMapperFast', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
+            ? deck('tools', 'LMF', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
+            : deck('tools', 'LMF', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
           toolsDeck.classList.toggle('deck-tools-plus', plusPlaced());
         } else {
           const renderedIds = editing ? toolsIds.filter(id => id !== 'install' || !this.#install.root.hidden) : toolsIds;
