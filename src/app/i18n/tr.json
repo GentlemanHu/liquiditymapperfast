@@ -4826,5 +4826,10 @@
  "PnL {value}": "PnL {value}",
  "Equity {value}": "Özsermaye {value}",
  "From high {value}": "Zirveden {value}",
- "At high": "Zirvede"
+ "At high": "Zirvede",
+ "No position of {size} or larger from here was still open at {time}.": "Buradaki {size} ve üzeri hiçbir pozisyon {time} itibarıyla hâlâ açık değildi.",
+ "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
+  "one": "{time} sonrasında açılıp en son {seen} itibarıyla açık görülen, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu).",
+  "other": "{time} sonrasında açılıp en son {seen} itibarıyla açık görülen, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu)."
+ }
 }

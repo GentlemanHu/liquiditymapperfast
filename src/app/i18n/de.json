@@ -4835,5 +4835,10 @@
  "PnL {value}": "PnL {value}",
  "Equity {value}": "Eigenkapital {value}",
  "From high {value}": "Vom Hoch {value}",
- "At high": "Am Hoch"
+ "At high": "Am Hoch",
+ "No position of {size} or larger from here was still open at {time}.": "Keine Position ab {size} von hier war um {time} noch offen.",
+ "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
+  "one": "Dazu {n} Position, seit {time} eröffnet und zuletzt um {seen} offen gesehen, ab {size}, aus den Trades gelesen.",
+  "other": "Dazu {n} Positionen, seit {time} eröffnet und zuletzt um {seen} offen gesehen, ab {size}, aus den Trades gelesen."
+ }
 }

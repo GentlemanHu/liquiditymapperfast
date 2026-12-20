@@ -4915,5 +4915,11 @@
  "PnL {value}": "PnL {value}",
  "Equity {value}": "Capital {value}",
  "From high {value}": "Depuis le sommet {value}",
- "At high": "Au sommet"
+ "At high": "Au sommet",
+ "No position of {size} or larger from here was still open at {time}.": "Aucune position de {size} ou plus d'ici n'était encore ouverte à {time}.",
+ "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
+  "one": "Avec {n} position ouverte depuis {time} et vue ouverte pour la dernière fois à {seen}, de {size} et plus, lue dans les transactions.",
+  "other": "Avec {n} positions ouvertes depuis {time} et vues ouvertes pour la dernière fois à {seen}, de {size} et plus, lues dans les transactions.",
+  "many": "Avec {n} positions ouvertes depuis {time} et vues ouvertes pour la dernière fois à {seen}, de {size} et plus, lues dans les transactions."
+ }
 }

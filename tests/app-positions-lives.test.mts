@@ -1282,3 +1282,100 @@ test('a circle read from the trades that a check found by its number is that che
   assert.equal(click(T + 6 * HOUR, 500), false, 'one with no row opens nothing');
   assert.deepEqual(got, [{ day: '2026-01-06', id: 52 }, { day: '2026-01-05', id: 41 }]);
 });
+
+test('a reused row id across midnight never opens another trader\'s card: time filters earlier rows and ambiguous pairs are declined', () => {
+  const NEXT = DAY + DAY_MS, big = { coins: 1_000 };
+  const make = (aliceMin: number): { fresh: PositionsDots; clicked: unknown[]; ok: boolean } => {
+    const check1: PositionsDots = { ...dots([[aliceMin, 100, 100_000, 1]]), lifeId: Float64Array.of(1) };
+    const later = dots([[24 * 60 + 5, 300, 300_000, 1]], DAY + 2 * DAY_MS), check2: PositionsDots = { ...later, day: '2026-01-06', dayStart: NEXT, lifeId: Float64Array.of(1) };
+    const told = parseLiveOrders(live({ numbered: true, positions: [[...position(2, NEXT + 2 * MIN, 300, big), 1]] }))!.positions;
+    const orders = { version: 1, at: NEXT + HOUR, positions: told, listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: () => null, knownTo: () => Infinity, lifeOf: (p: LivePosition) => liveLife(p, NEXT + HOUR), floor: 25_000 };
+    const source = { version: 1, days: () => [{ totals: { day: '2026-01-05', blocks: [] }, dots: check1 }, { totals: { day: '2026-01-06', blocks: [] }, dots: check2 }], today: null, listen: () => () => {}, want: () => {} };
+    const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false };
+    const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders as unknown as LiveOrders);
+    positions.prefs.set({ group: 'all' });
+    Object.defineProperty(positions, 'drawn', { get: () => true });
+    const view = { t0: DAY, t1: DAY + 2 * DAY_MS, p0: 0, p1: 1_000 }, pw = 800, ph = 400, clicked: unknown[] = [];
+    positions.onTrader = c => { clicked.push(c.key); return true; };
+    const ok = positions.click((NEXT + 2 * MIN - view.t0) / (view.t1 - view.t0) * pw, (view.p1 - 300) / (view.p1 - view.p0) * ph, view, pw, ph, false, { left: 0, top: 0 });
+    return { fresh: positions.drawnSets().find(d => d.live)!, clicked, ok };
+  };
+  // Alice opened at 08:00 yesterday (outside Bob's 5-min window): Bob at 00:02 uniquely resolves to today's ID 1.
+  const separate = make(8 * 60);
+  assert.deepEqual([separate.ok, separate.clicked, separate.fresh.lifeId![0], separate.fresh.lifeDay![0]], [true, [{ day: '2026-01-06', id: 1 }], 1, NEXT]);
+  // Alice opened at 23:58 yesterday (inside Bob's 5-min window on the same side): ambiguous -> declined instead of opening Alice.
+  const ambiguous = make(23 * 60 + 58);
+  assert.deepEqual([ambiguous.ok, ambiguous.clicked, ambiguous.fresh.lifeId![0], ambiguous.fresh.lifeDay![0]], [false, [], 0, 0]);
+});
+
+test('a legacy likeness match never overwrites an exact numeric match, and a view ending at midnight requests the next day for an unmatched cross-midnight row', () => {
+  const NEXT = DAY + DAY_MS, big = { coins: 1_000 };
+  // 1) Legacy (life: null) candidate close to row 52 cannot steal row 52 from the numbered live position.
+  const check: PositionsDots = { ...dots([[12 * 60 + 8, 100, 100_000, 1]]), lifeId: Float64Array.of(52) };
+  const numbered = parseLiveOrders(live({ numbered: true, positions: [[...position(1, T, 100, { band: 2, coins: 1_000 }), 52]] }))!.positions[0]!;
+  const legacy = parseLiveOrders(live({ positions: [position(2, T + 5_000, 100, { band: 2, coins: 1_000 })] }))!.positions[0]!;
+  const { gives } = seenTwice([numbered, legacy], [check], () => Infinity, () => 100);
+  assert.equal(gives.get(check)?.get(0), 1, 'exact numeric match stays assigned to the numbered position');
+  // 2) View ending at midnight with a 23:58 live position (life: 52) widens source/lives want into the next UTC day.
+  const check1: PositionsDots = { ...dots([[12 * 60 + 8, 100, 100_000, 1]]), lifeId: Float64Array.of(41) };
+  const later = dots([[24 * 60 + 5, 300, 300_000, 1]], DAY + 2 * DAY_MS), check2: PositionsDots = { ...later, day: '2026-01-06', dayStart: NEXT, lifeId: Float64Array.of(52) };
+  const told = parseLiveOrders(live({ numbered: true, positions: [[...position(2, NEXT - 2 * MIN, 300, big), 52]] }))!.positions;
+  const orders = { version: 1, at: NEXT + HOUR, positions: told, listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: () => null, knownTo: () => Infinity, lifeOf: (p: LivePosition) => liveLife(p, NEXT + HOUR), floor: 25_000 };
+  const loaded: { totals: { day: string; blocks: never[] }; dots: PositionsDots }[] = [{ totals: { day: '2026-01-05', blocks: [] }, dots: check1 }];
+  const askedSource: [number, number][] = [], askedLives: [number, number][] = [];
+  const source = { version: 1, days: () => loaded, today: null, listen: () => () => {}, want: (t0: number, t1: number) => { askedSource.push([t0, t1]); } };
+  const lives = { version: 1, held: null, of: () => null, want: (t0: number, t1: number) => { askedLives.push([t0, t1]); }, listen: () => () => {}, waits: () => false };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, lives as unknown as LivesSource, orders as unknown as LiveOrders);
+  positions.prefs.set({ group: 'all' });
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+  positions.layer.prepare = () => {}; positions.layer.paint = () => {};
+  const view = { t0: DAY, t1: NEXT, p0: 0, p1: 1_000 };
+  positions.paintOnMap({} as CanvasRenderingContext2D, view, 800, 400, 1);
+  assert.ok(askedSource[0]![1] > NEXT && askedLives[0]![1] > NEXT, 'both loaders request the next UTC day past midnight');
+  loaded.push({ totals: { day: '2026-01-06', blocks: [] }, dots: check2 }); source.version++;
+  const got: unknown[] = [];
+  positions.onTrader = c => { got.push(c.key); return true; };
+  assert.equal(positions.click((NEXT - 2 * MIN - view.t0) / (view.t1 - view.t0) * 800, (view.p1 - 300) / (view.p1 - view.p0) * 400, view, 800, 400, false, { left: 0, top: 0 }), true);
+  assert.deepEqual(got, [{ day: '2026-01-06', id: 52 }]);
+});
+
+test('after dotsFrom drops a smaller live row, the surviving cross-midnight circle\'s click, favourite star, and trader ring all use the check file\'s UTC day', () => {
+  const NEXT = DAY + DAY_MS, big = { coins: 1_000 };
+  const check1: PositionsDots = { ...dots([[12 * 60 + 8, 100, 100_000, 1]]), lifeId: Float64Array.of(41) };
+  const later = dots([[24 * 60 + 5, 300, 300_000, 1]], DAY + 2 * DAY_MS), check2: PositionsDots = { ...later, day: '2026-01-06', dayStart: NEXT, lifeId: Float64Array.of(52) };
+  // Row 0 ($100K) is dropped by minUsd = $150K; Row 1 ($300K, opened 23:50, found 00:05 next day) survives remapped to index 0; Row 2 ($500K, life: 0) survives at index 1.
+  const told = parseLiveOrders(live({ numbered: true, positions: [[...position(1, T, 100, big), 41], [...position(3, T + 6 * HOUR, 500, big), 0], [...position(2, NEXT - 10 * MIN, 300, big), 52]] }))!.positions;
+  const orders = { version: 1, at: NEXT + HOUR, positions: told, listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: () => null, knownTo: () => Infinity, lifeOf: (p: LivePosition) => liveLife(p, NEXT + HOUR), floor: 25_000 };
+  const source = { version: 1, days: () => [{ totals: { day: '2026-01-05', blocks: [] }, dots: check1 }, { totals: { day: '2026-01-06', blocks: [] }, dots: check2 }], today: null, listen: () => () => {}, want: () => {} };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders as unknown as LiveOrders);
+  positions.prefs.set({ group: 'all', minUsd: 150_000 });
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+  const fresh = positions.drawnSets().find(d => d.live)!;
+  assert.equal(fresh.n, 2, 'dotsFrom dropped the $100K row');
+  const idx = [...fresh.t].indexOf(NEXT - 10 * MIN);
+  assert.deepEqual([fresh.lifeId![idx], fresh.lifeDay![idx], fresh.life!(idx)!.first], [52, NEXT, 300]);
+  const view = { t0: DAY, t1: DAY + 2 * DAY_MS, p0: 0, p1: 1_000 }, pw = 800, ph = 400, got: unknown[] = [];
+  positions.onTrader = c => { got.push(c.key); return true; };
+  const cx = (NEXT - 10 * MIN - view.t0) / (view.t1 - view.t0) * pw, cy = (view.p1 - 300) / (view.p1 - view.p0) * ph;
+  assert.equal(positions.click(cx, cy, view, pw, ph, false, { left: 0, top: 0 }), true);
+  assert.deepEqual(got, [{ day: '2026-01-06', id: 52 }]);
+  const stars: [number, number][] = [], rings: { x: number; y: number; lw: number }[] = [];
+  let lineWidth = 1;
+  const ctx = new Proxy({}, {
+    get: (_, k) => k === 'moveTo' ? (x: number, y: number) => { stars.push([x, y]); } : k === 'arc' ? (x: number, y: number) => { rings.push({ x, y, lw: lineWidth }); } : () => {},
+    set: (_, k, v) => { if (k === 'lineWidth') lineWidth = v as number; return true; },
+  }) as unknown as CanvasRenderingContext2D;
+  // Wrong day ('2026-01-05') draws neither star nor ring; check file's day ('2026-01-06') draws both on the remapped circle.
+  positions.setFavouriteRings({ key: 'wrong', byDay: new Map([['2026-01-05', new Set([52])]]) } as unknown as Parameters<typeof positions.setFavouriteRings>[0]);
+  positions.setTraderRings({ keys: new Set(['2026-01-05|52']), selected: '2026-01-05|52', only: false });
+  positions.paintOver(ctx, view, pw, ph, 1);
+  assert.deepEqual([stars.length, rings.length], [0, 0]);
+  positions.setFavouriteRings({ key: 'right', byDay: new Map([['2026-01-06', new Set([52])]]) } as unknown as Parameters<typeof positions.setFavouriteRings>[0]);
+  positions.setTraderRings({ keys: new Set(['2026-01-06|52']), selected: '2026-01-06|52', only: false });
+  positions.paintOver(ctx, view, pw, ph, 1);
+  assert.equal(stars.length, 1, 'favourite star drawn for 2026-01-06');
+  assert.equal(rings.length, 1, 'trader ring drawn for 2026-01-06');
+  assert.ok(Math.abs(rings[0]!.x - cx) < 1 && Math.abs(rings[0]!.y - cy) < 1 && rings[0]!.lw === 2, 'selected ring sits on the surviving circle');
+});

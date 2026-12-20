@@ -4915,5 +4915,11 @@
  "PnL {value}": "PnL {value}",
  "Equity {value}": "Patrimônio {value}",
  "From high {value}": "Desde o pico {value}",
- "At high": "No pico"
+ "At high": "No pico",
+ "No position of {size} or larger from here was still open at {time}.": "Nenhuma posição de {size} ou mais daqui ainda estava aberta às {time}.",
+ "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
+  "one": "Com {n} posição aberta desde as {time} e vista aberta pela última vez às {seen}, de {size} para cima, lida das operações.",
+  "other": "Com {n} posições abertas desde as {time} e vistas abertas pela última vez às {seen}, de {size} para cima, lidas das operações.",
+  "many": "Com {n} posições abertas desde as {time} e vistas abertas pela última vez às {seen}, de {size} para cima, lidas das operações."
+ }
 }

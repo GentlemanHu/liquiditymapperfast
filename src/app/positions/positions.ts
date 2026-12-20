@@ -25,8 +25,8 @@ import { isStale, lifeLines, orderLines } from './life-words.ts';
 import { lifeWorth } from './lives.ts';
 import type { Clicked, TraderRings } from './trader/card.ts';
 import { FAVOURITE_STAR_RADIUS, splitFavouriteStars, starPoints, type FavouriteDot, type FavouriteRings, type StarCenter } from './trader/favourites.ts';
-import { LivesSource } from './lives-source.ts';
-import { FOUND_WITHIN_MS, LiveOrders, carriedOn, forgetGone, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Found } from './live-orders.ts';
+import { LIVES_DAYS, LivesSource } from './lives-source.ts';
+import { FOUND_BEFORE_MS, FOUND_WITHIN_MS, LiveOrders, carriedOn, forgetGone, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Found } from './live-orders.ts';
 import type { Print } from '../prints.ts';
 import { pageNow } from '../replay/clock.ts';
 import type { InfoLine } from '../infobox.ts';
@@ -56,7 +56,7 @@ export interface Pointed { lines: InfoLine[]; moving: boolean; /** The line, whe
 /**
  * The circles drawn, by set: `days` the days' (`same` while they are the very same ones), `fresh` those of the positions read from the trades. Of the positions read from the trades, by their id: `trades` themselves, `gives` the days' dots they are drawn in place of, `later` those the checks know more of and by which dot, `confirmed` those a check has found.
  */
-interface DrawnCircles { gives: ReadonlyMap<PositionsDots, ReadonlyMap<number, number>>; trades: ReadonlyMap<number, LivePosition>; of: string; key: string; sets: PositionsDots[]; days: PositionsDots[]; same: number; fresh: PositionsDots | null; later: ReadonlyMap<number, CheckDot>; confirmed: ReadonlySet<number>; countedTo: number; waiting: readonly LivePosition[]; missing: readonly number[] }
+interface DrawnCircles { gives: ReadonlyMap<PositionsDots, ReadonlyMap<number, number>>; trades: ReadonlyMap<number, LivePosition>; of: string; key: string; sets: PositionsDots[]; days: PositionsDots[]; same: number; fresh: PositionsDots | null; freshIds: readonly number[]; later: ReadonlyMap<number, CheckDot>; confirmed: ReadonlySet<number>; countedTo: number; waiting: readonly LivePosition[]; missing: readonly number[] }
 /** Hyperliquid's BTC perpetual, the market these positions are of (the page's name for it). */
 const HYPERLIQUID = 'hyperliquid:BTC-PERP';
 /** The most positions whose check is remembered before those no longer held are let go (`#found`). */
@@ -476,6 +476,48 @@ export class Positions {
     this.#stood.set(counted, { own, dots });
     return dots;
   }
+  /**
+   * Of the circles drawn in `box` for `group`, how many are drawn and how many of those same drawn circles are counted by the Range summary
+   * (either via their check dot in `sets()`, or as an included live entry in `liveIn`).
+   */
+  boxCounted(box: TraceBox, group: PositionsGroup, liveIn?: ReadonlySet<number>): { drawn: number; counted: number } {
+    const minUsd = this.prefs.value.minUsd, { gives, trades, days, fresh, freshIds } = this.#drawn();
+    const members = membersIn(this.drawnSets(), box, group);
+    if (!members.length) return { drawn: 0, counted: 0 };
+    const rawDays = this.#days(), drawnDays = rawDays.map(d => this.lives?.of(d)?.drawn ?? d);
+    const countedDrawn = new Map<PositionsDots, Set<number>>(), countedLive = new Set<number>();
+    for (const raw of rawDays) {
+      const lived = this.lives?.of(raw), counted = lived?.counted ?? raw, rawDrawn = lived?.drawn ?? raw, own = gives.get(rawDrawn);
+      const stood = own?.size ? this.#stands(counted, lived?.circle ?? null, own, trades) : counted, circle = lived?.circle ?? null;
+      for (let i = 0; i < stood.n; i++) {
+        if ((minUsd > 0 && stood.usd[i]! < minUsd) || !dotShown(stood, i, group) || !inBox(stood, i, box)) continue;
+        const k = circle ? circle[i]! : i;
+        if (k < 0) continue;
+        const liveId = own?.get(k);
+        if (liveId !== undefined) countedLive.add(liveId);
+        else { let s = countedDrawn.get(rawDrawn); if (!s) countedDrawn.set(rawDrawn, s = new Set()); s.add(k); }
+      }
+    }
+    const origIdx = new Map<PositionsDots, Uint32Array>();
+    days.forEach((shown, idx) => {
+      const rawDrawn = drawnDays[idx]!, own = gives.get(rawDrawn);
+      if (shown === rawDrawn) return;
+      const at = new Uint32Array(shown.n);
+      for (let i = 0, k = 0; i < rawDrawn.n; i++) if ((!(minUsd > 0) || rawDrawn.usd[i]! >= minUsd) && !own?.has(i)) at[k++] = i;
+      origIdx.set(shown, at);
+    });
+    let counted = 0;
+    for (const m of members) {
+      if (m.dots.live) {
+        if (m.dots === fresh && (liveIn?.has(m.i) || countedLive.has(freshIds[m.i]!))) counted++;
+      } else {
+        const dayIdx = days.indexOf(m.dots), rawDrawn = dayIdx >= 0 ? drawnDays[dayIdx]! : m.dots;
+        const orig = origIdx.get(m.dots)?.[m.i] ?? m.i;
+        if (countedDrawn.get(rawDrawn)?.has(orig)) counted++;
+      }
+    }
+    return { drawn: members.length, counted };
+  }
   #drawnHeld: DrawnCircles | null = null;
   #made = 0;
   /** A day's set without the dots that give way to positions read from the trades, while those stay the same. */
@@ -531,16 +573,20 @@ export class Positions {
       // A day counted past its midnight is done: from there on the next one's checks would find it.
       return last >= next || !then ? then : last;
     };
-    // Today's count, its own moment or its followed positions' check, whichever is later: what it did not have and the trades told open after it is opened since.
-    const counting = this.#todayDrawn()?.dayStart ?? Infinity, today = days.find(d => d.dayStart === counting), countedTo = today ? Math.max(today.checked ?? 0, today.anchor.asOf) : 0;
+    // Today's count, its own making/fetch or its followed positions' check, whichever is later: what it did not have and the trades told open after it is opened since.
+    const todayDrawn = this.#todayDrawn(), counting = todayDrawn?.dayStart ?? Infinity, today = days.find(d => d.dayStart === counting);
+    const countedTo = today ? Math.max(today.checked ?? 0, today.anchor.asOf, today.anchor.createdAt, today.anchor.fetchedAt) : 0;
+    const lastDot = todayDrawn && todayDrawn.n ? todayDrawn.t[todayDrawn.n - 1]! : 0;
+    const countedCover = todayDrawn ? Math.max(todayDrawn.anchor.asOf, lastDot ? Math.min(Math.max(todayDrawn.anchor.asOf, todayDrawn.anchor.createdAt, lastDot), lastDot + FOUND_BEFORE_MS) : 0) : undefined;
     // Today's open ones not in its count that the trades are known to only before it: each its own moment (never the newest of every file held).
     const waiting = all.filter(p => p.t >= counting && p.t < counting + DAY_MS && !p.until && !p.end && !counted.has(p.id) && this.live!.knownTo(p) < countedTo);
     // Each paired by the service's own number with a check's row: that row, and the day whose file holds it (never a pair by likeness, which the next file can undo).
     const rows = new Map<number, { id: number; dayStart: number }>();
     for (const [d, own] of gives) if (d.lifeId) for (const [i, id] of own) { const row = d.lifeId[i]!; if (row > 0 && row === trades.get(id)?.life) rows.set(id, { id: row, dayStart: d.dayStart }); }
-    const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, checkedTo, counted, confirmed, told: this.#checkTold, lifeOf: p => this.#lifeOf(p, later, priceAt), rowOf: p => rows.get(p.id) ?? null }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
+    const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, ...(countedCover === undefined ? {} : { countedCover }), checkedTo, counted, confirmed, told: this.#checkTold, lifeOf: p => this.#lifeOf(p, later, priceAt), rowOf: p => rows.get(p.id) ?? null }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
+    const freshIds = !live ? [] : !(minUsd > 0) ? all.map(p => p.id) : all.filter((_, i) => live.usd[i]! >= minUsd).map(p => p.id);
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
-    return this.#drawnHeld = { gives, trades, of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, countedTo, waiting, missing: [...missing] };
+    return this.#drawnHeld = { gives, trades, of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, freshIds, later, confirmed, countedTo, waiting, missing: [...missing] };
   }
   /** Whether a day in view, or a position read from the trades there, is followed until it closes. */
   get #followed(): boolean {
@@ -647,13 +693,29 @@ export class Positions {
     return [days, n ? tn(n, '{n} circle in view has no account size on record.', '{n} circles in view have no account size on record.', { n: fixedFormat(0).format(n) }) : ''].filter(Boolean).join(' ');
   }
 
+  /** Widens a view across midnight when a numbered live circle in view may be held in the adjacent UTC day's check file. */
+  #wantSpan(view: Bounds): { t0: number; t1: number } {
+    const live = this.live;
+    if (!live || !live.positions.length) return { t0: view.t0, t1: view.t1 };
+    const { gives, trades } = this.#drawn(), rowDay = new Map<number, number>();
+    for (const [d, own] of gives) if (d.lifeId) for (const [i, id] of own) { const row = d.lifeId[i]!; if (row > 0 && row === trades.get(id)?.life) rowDay.set(id, d.dayStart); }
+    let t0 = view.t0, t1 = view.t1;
+    for (const p of live.positions) {
+      if (p.t < view.t0 || p.t >= view.t1 || !(p.life !== null && p.life > 0)) continue;
+      const day = Math.floor(p.t / DAY_MS) * DAY_MS, next = day + DAY_MS, linked = rowDay.get(p.id);
+      if (p.t + FOUND_WITHIN_MS >= next && (linked === undefined || linked === next) && next >= t1 && next + 1 - t0 <= LIVES_DAYS * DAY_MS) t1 = next + 1;
+      if (p.t - FOUND_BEFORE_MS < day && (linked === undefined || linked === day - DAY_MS) && day <= t0 && t1 - (day - 1) <= LIVES_DAYS * DAY_MS) t0 = day - 1;
+    }
+    return { t0, t1 };
+  }
   /** The map's hook (HeatPane `positionsLayer`): the dots of the chosen traders, before the candles, and what the view needs asked for. */
   paintOnMap(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number, dpr: number): void {
     this.layer.lit = false; this.#narrowed = false;
     if (!this.drawn) return;
     // The graphics card's program is built beside the page while the files come (gl-build.ts): asked now, it is ready by the first picture.
     this.layer.prepare();
-    this.source.want(view.t0, view.t1); this.lives?.want(view.t0, view.t1); this.live?.want(view.t0, view.t1);
+    const want = this.#wantSpan(view);
+    this.source.want(want.t0, want.t1); this.lives?.want(want.t0, want.t1); this.live?.want(view.t0, view.t1);
     this.#view = { t0: view.t0, t1: view.t1, p0: view.p0, p1: view.p1 };
     const lane = this.#lane;
     if (!this.drawnSets().length) return;
@@ -815,7 +877,7 @@ export class Positions {
       this.#traceDrawn = { area, full };
     }
     if (this.#pick || this.#averages) {
-      const sets = this.#pick ? this.sets() : this.drawnSets();
+      const { fresh } = this.#drawn(), sets = this.#pick ? (fresh ? [...this.sets(), fresh] : this.sets()) : this.drawnSets();
       if (sets.length && this.#pick) this.layer.spot(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, pick: this.#pick });
       if (sets.length && this.#averages) paintAverages(ctx, this.#averages, view, pw, ph, this.#palette);
     }

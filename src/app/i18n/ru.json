@@ -4985,5 +4985,12 @@
  "PnL {value}": "PnL {value}",
  "Equity {value}": "Капитал {value}",
  "From high {value}": "От максимума {value}",
- "At high": "На максимуме"
+ "At high": "На максимуме",
+ "No position of {size} or larger from here was still open at {time}.": "Ни одна позиция от {size} отсюда не была открыта на {time}.",
+ "With {n} positions opened since {time} and last seen open at {seen}, of {size} and up, read from the trades.": {
+  "one": "Плюс {n} позиция, открытая после {time} и в последний раз замеченная открытой в {seen}, от {size}, прочитанная из сделок.",
+  "few": "Плюс {n} позиции, открытые после {time} и в последний раз замеченные открытыми в {seen}, от {size}, прочитанные из сделок.",
+  "many": "Плюс {n} позиций, открытых после {time} и в последний раз замеченных открытыми в {seen}, от {size}, прочитанных из сделок.",
+  "other": "Плюс {n} позиции, открытые после {time} и в последний раз замеченные открытыми в {seen}, от {size}, прочитанные из сделок."
+ }
 }
