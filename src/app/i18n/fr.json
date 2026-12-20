@@ -2588,6 +2588,7 @@
  "the largest only: the answer was cut": "seulement les plus grandes : la réponse a été coupée",
  "A newer version of this page is out.": "Une version plus récente de cette page est disponible.",
  "Reload": "Recharger",
+ "Reloading…": "Rechargement…",
  "Load the newer version now. Your settings are kept; the live trades start empty again.": "Charger maintenant la version plus récente. Vos réglages sont conservés ; les trades en direct repartent de zéro.",
  "The site was updated after this tab was opened. A tab keeps the version it started with until it is reloaded, and it never reloads by itself.": "Le site a été mis à jour après l’ouverture de cet onglet. Un onglet garde la version avec laquelle il a démarré jusqu’à ce qu’il soit rechargé, et il ne se recharge jamais tout seul.",
  "Drag across the pane with Select armed, or Ctrl+drag (Cmd on a Mac), to sum up a stretch of its candles in the Range panel: the recorded delta and its share of the volume, bought and sold, the price over the same candles, how the delta was spread over them, and with NL/NS the same estimated added and reduced as the OI pane.": "Faites glisser sur le volet avec Sélection activée, ou Ctrl+glisser (Cmd sur Mac), pour résumer une période de ses bougies dans le panneau Plage : le delta enregistré et sa part du volume, acheté et vendu, le prix sur les mêmes bougies, comment le delta s’est réparti sur elles, et avec NL/NS la même estimation de ce qui a été ajouté et réduit que dans le panneau OI.",

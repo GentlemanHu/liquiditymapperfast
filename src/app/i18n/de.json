@@ -2554,6 +2554,7 @@
  "the largest only: the answer was cut": "nur die größten: Die Antwort wurde abgeschnitten",
  "A newer version of this page is out.": "Eine neuere Version dieser Seite ist da.",
  "Reload": "Neu laden",
+ "Reloading…": "Lädt neu …",
  "Load the newer version now. Your settings are kept; the live trades start empty again.": "Die neuere Version jetzt laden. Deine Einstellungen bleiben erhalten; die Live-Trades beginnen wieder leer.",
  "The site was updated after this tab was opened. A tab keeps the version it started with until it is reloaded, and it never reloads by itself.": "Die Seite wurde aktualisiert, nachdem dieser Tab geöffnet wurde. Ein Tab behält die Version, mit der er gestartet ist, bis er neu geladen wird, und lädt nie von selbst neu.",
  "Drag across the pane with Select armed, or Ctrl+drag (Cmd on a Mac), to sum up a stretch of its candles in the Range panel: the recorded delta and its share of the volume, bought and sold, the price over the same candles, how the delta was spread over them, and with NL/NS the same estimated added and reduced as the OI pane.": "Ziehe über den Bereich bei aktivem „Auswählen“ oder mit Strg+Ziehen (Cmd auf dem Mac), um einen Abschnitt seiner Kerzen im Bereich-Panel zusammenzufassen: das aufgezeichnete Delta und sein Anteil am Volumen, gekauft und verkauft, der Preis in denselben Kerzen, wie sich das Delta auf sie verteilt hat, und mit NL/NS dieselbe Schätzung, was aufgebaut und was abgebaut wurde, wie im OI-Bereich.",

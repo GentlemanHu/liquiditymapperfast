@@ -2454,6 +2454,7 @@
  "the largest only: the answer was cut": "仅最大的：返回结果被截断",
  "A newer version of this page is out.": "此页面已有新版本。",
  "Reload": "重新加载",
+ "Reloading…": "正在重新加载…",
  "Load the newer version now. Your settings are kept; the live trades start empty again.": "立即加载新版本。设置会保留；实时成交会重新从空白开始。",
  "The site was updated after this tab was opened. A tab keeps the version it started with until it is reloaded, and it never reloads by itself.": "此标签页打开后网站已更新。标签页在重新加载之前会一直使用打开时的版本，并且从不自行重新加载。",
  "Drag across the pane with Select armed, or Ctrl+drag (Cmd on a Mac), to sum up a stretch of its candles in the Range panel: the recorded delta and its share of the volume, bought and sold, the price over the same candles, how the delta was spread over them, and with NL/NS the same estimated added and reduced as the OI pane.": "开启“选择”后在面板上拖动，或按 Ctrl+拖动（Mac 上为 Cmd），即可在范围面板中汇总其中一段 K 线：已记录的 delta 及其占成交量的比例、买入和卖出、同一批 K 线上的价格、delta 在这些 K 线上的分布，以及在 NL/NS 下与 OI 面板相同的估算增加与减少。",

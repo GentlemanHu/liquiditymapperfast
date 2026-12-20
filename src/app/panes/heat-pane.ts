@@ -1,5 +1,5 @@
 import type { HeatRenderer, HeatStyle } from '../heatmap/gl.ts';
-import { heatRenderer } from '../heatmap/canvas.ts';
+import { HeatCanvas, heatRenderer } from '../heatmap/canvas.ts';
 import { buildLut } from '../heatmap/lut.ts';
 import { CONTRAST, baselineFor, clampContrast, colourWindow, heldInUnits, nextBaseline, type Baseline } from '../heatmap/window.ts';
 import type { HeatScale } from '../heatmap/scales.ts';
@@ -524,7 +524,9 @@ interface ScalePreviewSnapshot {
 
 export class HeatPane {
   readonly root = document.createElement('section');
-  readonly gl: HeatRenderer;
+  gl: HeatRenderer;
+  /** Called if a parallel-compiled WebGL2 heatmap shader fails late and falls back to the 2D canvas. */
+  onGraphicsFailed: () => void = () => {};
   readonly overlay = document.createElement('canvas');
   readonly view = new View({ t0: 0, t1: 0, p0: 0, p1: 0 });
   stats = { p15: 0, p50: 0, p96: 0, max: 0 };
@@ -1221,6 +1223,7 @@ export class HeatPane {
     // WebGL2, or a 2D canvas where the browser gives none; the 2D picture may need a fresh element in the canvas's place, so the pane takes the renderer's.
     this.gl = heatRenderer(this.#glCanvas);
     this.#glCanvas = this.gl.canvas;
+    this.gl.onFailed = () => this.#fallbackTo2D();
     // A 2D picture the browser discarded comes back empty: draw it again at once rather than at the next change (review r14).
     this.#glCanvas.addEventListener('contextrestored', () => this.invalidate());
     this.#ctx = this.overlay.getContext('2d')!;
@@ -1232,6 +1235,23 @@ export class HeatPane {
     this.#bindInput();
     window.setInterval(() => { this.hub.invalidateColumns(); this.invalidate(); }, 30_000);
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.hub.priceHistory.stop(); else this.invalidate(); });
+  }
+
+  #glRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  #fallbackTo2D(): void {
+    if (this.#glRetryTimer !== null) { clearTimeout(this.#glRetryTimer); this.#glRetryTimer = null; }
+    if (this.gl instanceof HeatCanvas) return;
+    const target = this.#glCanvas.cloneNode(false) as HTMLCanvasElement;
+    this.#glCanvas.replaceWith(target);
+    this.#glCanvas = target;
+    this.gl = new HeatCanvas(target, 'failed');
+    this.#glCanvas.addEventListener('contextrestored', () => this.invalidate());
+    this.#lutKey = '';
+    this.gl.resize(this.plotW, this.plotH, isCoarse() ? Math.min(this.#dpr, 2) : this.#dpr);
+    this.#syncLut();
+    if (this.#grid) this.gl.upload(this.#grid.data, this.#grid.w, this.#grid.h, this.#grid.bounds, this.#score);
+    this.onGraphicsFailed();
+    this.invalidate();
   }
 
   /** Where the plot starts in the pane: after the columns left of the map. The overlay draws in the plot's coordinates, those columns at negative x. */
@@ -2109,7 +2129,14 @@ export class HeatPane {
     this.#stepFootprint(state);
     // Under a dominant footprint the heatmap is gone altogether, so there is nothing to draw.
     this.#syncLut();
-    if (state.layer === 'liquidity' && this.#lodFrame.heatmapOpacity > 0.003) this.gl.draw(this.view, this.#style()); else this.gl.clear();
+    if (state.layer === 'liquidity' && this.#lodFrame.heatmapOpacity > 0.003) {
+      this.gl.draw(this.view, this.#style());
+      if (this.gl.pending && this.#grid !== null) {
+        if (this.#glRetryTimer === null) this.#glRetryTimer = setTimeout(() => { this.#glRetryTimer = null; this.invalidate(); }, 16);
+      } else if (this.#glRetryTimer !== null) {
+        clearTimeout(this.#glRetryTimer); this.#glRetryTimer = null;
+      }
+    } else this.gl.clear();
     this.#drawDust();
     this.#paintOverlay(state);
     // After the overlay: the strip's bars and the bubbles it judges the pointer against are this frame's.

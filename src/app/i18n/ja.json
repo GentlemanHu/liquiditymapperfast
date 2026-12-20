@@ -2454,6 +2454,7 @@
  "the largest only: the answer was cut": "最大のものだけ：応答が途中で切られました",
  "A newer version of this page is out.": "このページの新しいバージョンが公開されています。",
  "Reload": "再読み込み",
+ "Reloading…": "再読み込み中…",
  "Load the newer version now. Your settings are kept; the live trades start empty again.": "新しいバージョンを今すぐ読み込みます。設定はそのまま残り、ライブ約定は空の状態から始まります。",
  "The site was updated after this tab was opened. A tab keeps the version it started with until it is reloaded, and it never reloads by itself.": "このタブを開いた後にサイトが更新されました。タブは再読み込みされるまで開いたときのバージョンのまま動き、自動で再読み込みされることはありません。",
  "Drag across the pane with Select armed, or Ctrl+drag (Cmd on a Mac), to sum up a stretch of its candles in the Range panel: the recorded delta and its share of the volume, bought and sold, the price over the same candles, how the delta was spread over them, and with NL/NS the same estimated added and reduced as the OI pane.": "「選択」をオンにしてペインをドラッグするか、Ctrl+ドラッグ（Mac では Cmd）すると、そのローソク足の区間を範囲パネルで集計します。記録されたデルタと出来高に占めるその割合、買いと売り、同じローソク足の価格、デルタがそれらにどう分布していたか、そして NL/NS では OI ペインと同じ推定の増加分と減少分です。",

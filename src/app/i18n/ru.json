@@ -2612,6 +2612,7 @@
  "the largest only: the answer was cut": "только крупнейшие: ответ был обрезан",
  "A newer version of this page is out.": "Вышла новая версия этой страницы.",
  "Reload": "Перезагрузить",
+ "Reloading…": "Перезагрузка…",
  "Load the newer version now. Your settings are kept; the live trades start empty again.": "Загрузить новую версию сейчас. Ваши настройки сохранятся, а сделки в реальном времени начнутся с нуля.",
  "The site was updated after this tab was opened. A tab keeps the version it started with until it is reloaded, and it never reloads by itself.": "Сайт обновили после того, как была открыта эта вкладка. Вкладка работает в той версии, с которой запустилась, пока её не перезагрузят, и сама никогда не перезагружается.",
  "Drag across the pane with Select armed, or Ctrl+drag (Cmd on a Mac), to sum up a stretch of its candles in the Range panel: the recorded delta and its share of the volume, bought and sold, the price over the same candles, how the delta was spread over them, and with NL/NS the same estimated added and reduced as the OI pane.": "Проведите по панели при включённом «Выделить» или Ctrl+перетаскиванием (Cmd на Mac), чтобы подвести итог по отрезку её свечей в панели «Диапазон»: записанная дельта и её доля объёма, куплено и продано, цена по тем же свечам, как дельта распределялась по ним и, при NL/NS, те же оценки добавленного и сокращённого, что и в панели OI.",

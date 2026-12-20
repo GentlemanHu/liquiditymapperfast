@@ -1,7 +1,7 @@
 import { Hub, TIMEFRAMES } from './hub.ts';
 import { ServerSource } from './server-source.ts';
 import { BrowserSource } from './browser-source.ts';
-import { chooseCoin, currentCoin, forCoin, keepCoinRecordings, scaledUsd, type CoinChoice } from './coin.ts';
+import { chooseCoin, currentCoin, forCoin, keepCoinRecordings, requestedCoin, scaledUsd, type CoinChoice } from './coin.ts';
 import { BTC, instrumentIdFor } from '../shared/coins.ts';
 import { MAX_ANCHORS, changeAnchor, putBackAnchor, withAnchor } from './vwap/settings.ts';
 import { ruleName } from './anchors/anchors.ts';
@@ -101,7 +101,7 @@ import './levels-control.css';
 import './plus/key.css';
 import './mobile.css';
 import './chrome.css';
-import { t } from './i18n.ts';
+import { language, t } from './i18n.ts';
 import { entOf, plus, plusEnt } from './plus/pass.ts';
 import { setPlusDoors, setPlusHeal } from './plus/panel.ts';
 import { PLUS_ENT, PLUS_LEVELS_FROM, plusTiers } from './plus/config.ts';
@@ -180,9 +180,9 @@ function priceLook(state: Pick<AppState, 'marketId' | 'seriesInstrument' | 'cand
  * `?source=server` chooses explicitly (`?persist=0` keeps a browser-source session from saving recordings). The server records BTC only,
  * so a page on another coin reads the exchanges itself wherever it is served from.
  */
-async function chooseSource(params: URLSearchParams, choice: CoinChoice, phoneHistory: PhoneHistory): Promise<DataSource> {
+async function chooseSource(params: URLSearchParams, choice: CoinChoice, phoneHistory: PhoneHistory, serverProbe: Promise<boolean> | null = null): Promise<DataSource> {
   const wanted = params.get('source');
-  if (choice.coin.coin === 'BTC' && (wanted === 'server' || (wanted !== 'browser' && !fileHost() && await serverAnswers()))) return new ServerSource();
+  if (choice.coin.coin === 'BTC' && (wanted === 'server' || (wanted !== 'browser' && !fileHost() && await (serverProbe ?? serverAnswers())))) return new ServerSource();
   // A phone in the hand reads a few hours of the recorded history, not the day, and a phone or a tablet no more of it, or of its own
   // recordings, than its memory holds (app/history-window.ts).
   const historyHoursToRead = historyHours(isHandheldPhone(), phoneHistory, savesData(), compactBar());
@@ -191,6 +191,8 @@ async function chooseSource(params: URLSearchParams, choice: CoinChoice, phoneHi
 }
 
 async function main(): Promise<void> {
+  // Overlap independent startup fetches immediately: WebAssembly kernels (and on BTC, the local server probe) need nothing from coin or store setup.
+  const kernelsPromise = loadKernels();
   // Under the tiers, the way back from Patreon's login first: its fragment taken out of the address before anything reads or rewrites it (the
   // coin's own address below), its claim traded for a key; what came of it is said in the Plus panel when the visitor opens it (patreon.ts).
   // A login of theirs that left Plus off says so in a line at the foot of the page too: nothing on the map would tell them.
@@ -200,6 +202,8 @@ async function main(): Promise<void> {
   // Binance's market-data hosts where its usual ones refuse this visitor's country (shared/binance-routes.ts; the server never moves).
   useBinanceRoutes();
   const params = new URLSearchParams(location.search);
+  const wantedSource = params.get('source');
+  const serverProbe = wantedSource !== 'browser' && wantedSource !== 'server' && !fileHost() && requestedCoin(params) === 'BTC' ? serverAnswers() : null;
   // The coin first: everything after it is built for that coin (BTC needs no list, so a BTC page does not wait for one).
   const choice = await chooseCoin(params);
   // The person's own themes before the saved settings are read: a saved theme of their own must be one the page knows.
@@ -217,9 +221,8 @@ async function main(): Promise<void> {
   installTips(document, keyCaps);
   installTouchSelects();
   installClassicSelects();
-  const kernels = await loadKernels();
   keepCoinRecordings();
-  const source = await chooseSource(params, choice, store.state.phoneHistory);
+  const [kernels, source] = await Promise.all([kernelsPromise, chooseSource(params, choice, store.state.phoneHistory, serverProbe)]);
   // Local server heatmap gap-healing: fills unrecorded BTC downtime windows from the archive's depth + LT tiles (fill-only, lazy).
   const tileHealer = source.kind === 'server' && choice.coin.coin === 'BTC' && historyUrl('BTC') ? new TileGapHealer(source, { base: historyUrl('BTC') }) : null;
   const hub = new Hub(store, source, { paced: true });
@@ -282,6 +285,7 @@ async function main(): Promise<void> {
   const meter = new FpsMeter(store);
   statusbar.placeMeter(meter.root);
   meter.setGraphics(heat.gl instanceof HeatCanvas ? heat.gl.cause : 'webgl2');
+  heat.onGraphicsFailed = () => meter.setGraphics('failed');
   toolbar.placeRecenter(heat.root);
   // The PnL positions (positions/), under the tiers only (`PLUS_TIERS`): without them nothing of it is built, asked for or drawn, and the
   // Chart deck is as it was. Read with a pass of Plus's level alone; the gate's refusal hands the pass back as the Depth history does.
@@ -967,7 +971,7 @@ async function main(): Promise<void> {
   hub.onAbsorptionChanged = () => { heat.invalidate(); range.refreshHeld(); };
   toolbar.absorptionInfo = () => heat.absorptionThresholdText();
   // Hovering a theme shows it everywhere without saving it; leaving the menu puts the saved one back.
-  toolbar.onPreviewTheme = id => { const name = id ?? store.state.theme; glass.setPalette(applyTheme(name)); for (const p of themedAll()) p.setPalette(name); toolbar.previewTheme(name); };
+  toolbar.onPreviewTheme = id => { const name = id ?? store.state.theme; glass.setPalette(applyTheme(name, id === null)); for (const p of themedAll()) p.setPalette(name); toolbar.previewTheme(name); };
   heat.onStats = () => toolbar.sync(store.state, heat.window, heat.drawnScale);
   // A backup restored as this page started (backup.ts): said once.
   const restored = restoreResult();
@@ -1000,9 +1004,16 @@ async function main(): Promise<void> {
   // The Plus window too while Plus is sold: pressed while the page's own server sent the chart's history, it opened 11 s later (2026-12-07).
   if (plusTiers()) window.setTimeout(() => preload(() => import('./plus/sheet-entry.ts')), 5_000);
   if (plusTiers()) window.setTimeout(() => toolbar.greetPlus(), 4_000);
-  // A tab goes on with the build it was opened with: when the site serves a newer one, the page says so, and only the person reloads
-  // (update-check.ts, update-notice.ts).
-  const update = watchBuild(meaning => toolbar.answerBuild(meaning));
+  // A tab goes on with the build it was opened with: when the site serves a newer one, the page says so, quietly prewarms its changed
+  // startup assets into the browser cache, and only the person reloads (update-check.ts, update-notice.ts).
+  const update = watchBuild((meaning, deployed) => toolbar.answerBuild(meaning, deployed), document, {
+    prewarm: {
+      language,
+      includeFeedsWorker: () => source.kind === 'browser',
+      mayOffer: () => toolbar.mayOfferBuild(),
+    },
+  });
+  toolbar.onDismissBuild(() => update.cancelPrewarm());
 
   // The keyboard shortcuts (shortcuts.ts: the table, and when a key is left alone).
   // Placing an anchor (the VWAP's or the profile's), from the keyboard: Esc stops, the arrows step the candle it would take (from the one under

@@ -901,7 +901,11 @@ export class Toolbar {
   hostStatusControls(host: HTMLElement, notices: HTMLElement | null = null, leads: readonly HTMLElement[] = []): void { this.#statusHost = host; this.#statusNotices = notices; this.#statusLeads = leads; this.#arrange(); }
 
   /** What the site's answer about the build it serves means (update-check.ts `watchBuild`): offer the newer one, take the offer back, or nothing. */
-  answerBuild(meaning: BuildAnswer): void { this.#update.answer(meaning); }
+  answerBuild(meaning: BuildAnswer, deployed: string | null = null): void { this.#update.answer(meaning, deployed); }
+  /** Whether the update notice is currently allowed to be shown (false during the 24-hour quiet window after dismissal). */
+  mayOfferBuild(): boolean { return this.#update.mayOfferNow(); }
+  /** Register a hook fired when the user dismisses the update notice (cancels background prewarming). */
+  onDismissBuild(fn: (() => void) | null): void { this.#update.onDismiss = fn; }
 
   /** The browser tab's two switches, from the status bar's Tab key. */
   #openTab(): void {
