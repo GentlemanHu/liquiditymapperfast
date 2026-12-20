@@ -67,6 +67,7 @@ import { besideRing, layoutInfo, measureInfoBox, paintInfoBox, type InfoColor, t
 import { TrapData, trapStatusText, trapText, type Trap } from '../traps.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type PinchInfo, type Pt } from '../touch.ts';
 import { PRICE_SPAN_SHARE, TIME_SPAN_MS, fitPrices, focusWindow, followPrice, holdPixel, limitFactor, liveEdgeShown, priceAtEdge, priceHeldAfter, priceRef, regionAt, wheelZoom, zoomedView } from './heat-zoom.ts';
+import { goToBounds, goToTimeWindow, overviewFitPrices, sameBounds, type PriceFit } from './go-to.ts';
 import { language, t, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { FREE_DAYS, plusFree, plusTiers } from '../plus/config.ts';
@@ -777,8 +778,8 @@ export class HeatPane {
   /** The exchange's candles drawn where the chart's own do not reach (`historyCandles`), and the two together in time order. */
   #history: { answer: PriceHistoryAnswer; key: string; rows: CandleRow[] } | null = null;
   #allCandles: { history: readonly CandleRow[]; candles: readonly CandleRow[]; rows: readonly CandleRow[] } | null = null;
-  /** A Go to needing price history may fit it on arrival, only while time and price stay where that action put them. */
-  #priceFit: Bounds | null = null;
+  /** A Go to needing price history may fit it on arrival, only while time and price stay where that action put them (keeping `price` centred when one was given). */
+  #priceFit: PriceFit | null = null;
   #dataVersion = 0; #rasteredVersion = -1; #rasteredKey = ''; #lastRasterAt = 0;
   #liveMargin = 0;
   /**
@@ -2012,17 +2013,26 @@ export class HeatPane {
     this.#liveMargin = margin; this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.#handled = false; this.store.set({ followLive: true }); this.#rasteredKey = ''; this.#atCandles = null; this.onView(); this.invalidate();
   }
 
-  goTo(t: number): void {
+  /**
+   * Centre the map on `t` at its current time span, leaving follow-live off. Without `price`, fits the price axis to the candles there (and
+   * to overview history on arrival when candles do not cover the view). With a positive finite `price` (e.g. a position's "Show on map"),
+   * centres the price axis on `price` with a sensible candle-fit height, and keeps `price` centred if overview history later refits the height.
+   */
+  goTo(t: number, price?: number): void {
+    if (!Number.isFinite(t)) return;
     this.#demo = null; this.#stopFling();
-    const v = this.view, span = v.t1 - v.t0, t0 = t - span / 2, t1 = t + span / 2;
-    const state = this.store.state, tf = TIMEFRAMES[state.timeframe] ?? 3_600_000;
+    const v = this.view, state = this.store.state, tf = TIMEFRAMES[state.timeframe] ?? 3_600_000;
+    const { t0, t1 } = goToTimeWindow(v, t, TIME_SPAN_MS.min, tf * 80);
     // Fitted to the candles that are drawn, whichever series they are of (the line is cut on them, so they are what is on screen; a view they
     // do not cover is fitted to the line when it comes, `#priceFit`).
-    const range = candlePriceRange(state.candles, tf, t0, t1), pad = range ? (range.hi - range.lo) * 0.18 : 0;
-    v.set({ t0, t1, p0: range ? range.lo - pad : v.p0, p1: range ? range.hi + pad : v.p1 });
+    const range = candlePriceRange(state.candles, tf, t0, t1);
+    const target = price !== undefined && Number.isFinite(price) && price > 0 ? price : undefined;
+    v.set(goToBounds(v, t, range, { minSpanMs: TIME_SPAN_MS.min, fallbackSpanMs: tf * 80, ...(target !== undefined ? { price: target } : {}) }));
     // Planned on the candles that are drawn (`state.candles`), as the line is cut on them: where they cover the view there is no line to fit to.
-    this.#priceFit = priceOverviewNeeded(state.candles, tf, v, this.plotW, Date.now()) ? v.clone() : null;
-    this.store.set({ followLive: false }); this.#priceHeld = false; this.#liveMargin = v.t1 - pageNow(); this.#rasteredKey = ''; this.onView(); this.invalidate();
+    this.#priceFit = priceOverviewNeeded(state.candles, tf, v, this.plotW, Date.now())
+      ? { bounds: v.clone(), ...(target !== undefined ? { price: target } : {}) }
+      : null;
+    this.store.set({ followLive: false }); this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.#handled = true; this.#liveMargin = v.t1 - pageNow(); this.#rasteredKey = ''; this.onView(); this.invalidate();
   }
 
   /** While replaying, the candles as they were at its moment (the one under way rebuilt from the recorded price a second), kept per second. */
@@ -3325,11 +3335,11 @@ export class HeatPane {
     if (this.#demo) return;
     const pending = this.#priceFit, v = this.view, answer = this.hub.priceHistory.answer;
     if (!pending || !answer || !this.#overviewTarget) return;
-    if (v.t0 !== pending.t0 || v.t1 !== pending.t1 || v.p0 !== pending.p0 || v.p1 !== pending.p1) { this.#priceFit = null; return; }
+    if (!sameBounds(v, pending.bounds)) { this.#priceFit = null; return; }
     const bounds = priceBounds(answer, this.#overviewTarget.id, v, pageNow(), replaying());
     if (!bounds) return;
-    const { lo, hi } = bounds;
-    const pad = (hi - lo) * 0.18; v.p0 = lo - pad; v.p1 = hi + pad; this.#priceFit = null; this.#rasteredKey = '';
+    const next = overviewFitPrices(pending, bounds);
+    v.p0 = next.p0; v.p1 = next.p1; this.#priceFit = null; this.#rasteredKey = '';
   }
 
   #overviewLegend(state: AppState): string {

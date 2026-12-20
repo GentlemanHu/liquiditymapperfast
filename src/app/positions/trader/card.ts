@@ -53,7 +53,7 @@ export interface TraderCardDeps {
   /** The chart market's minute bars [t, o, h, l, c] from `from` to `to`: null while they are read (`loaded` is called once they are), false where they cannot be. */
   minutes: (from: number, to: number, loaded: () => void) => readonly (readonly (number | undefined)[])[] | null | false;
   palette: () => Palette;
-  /** The map is told what to ring (positions.ts), and to go to a position ("Show on map": its moment, the zoom kept). */
+  /** The map is told what to ring (positions.ts), and to go to a position ("Show on map": centred on its circle, the zoom kept). */
   rings: (r: TraderRings | null) => void;
   show: (life: Life) => void;
   /** Whether "Only this trader" was left on (kept in this browser). */

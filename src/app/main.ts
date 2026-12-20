@@ -33,6 +33,7 @@ import { lazy, preload } from './lazy.ts';
 import { watchBuild } from './update-check.ts';
 import { ScreenWake } from './wake.ts';
 import { HeatPane, TIME_H, gutter, gutterAt, leftGutter } from './panes/heat-pane.ts';
+import { positionSpot } from './panes/go-to.ts';
 import { LadderPane } from './panes/ladder-pane.ts';
 import { CvdPane } from './panes/cvd-pane.ts';
 import { TNS_LOOKBACK_MS } from './tns/model.ts';
@@ -349,7 +350,7 @@ async function main(): Promise<void> {
         // BTC's alone: the card is BTC's, and it closes when the chart leaves BTC (below).
         minutes: (from, to, loaded) => { if (currentCoin().coin !== 'BTC') return false; const target = priceTarget(currentCoin(), store.state.marketId, 'perp'); return target ? hub.spanRead({ ...target, own: target.id === store.state.marketId }, 60_000, from, to, loaded) : false; },
         rings: r => { positions.setTraderRings(r); heat.invalidate(); },
-        show: life => { heat.goTo(life.t); },
+        show: life => { const spot = positionSpot(life); heat.goTo(spot.t, spot.price); },
         only: { get: () => { try { return localStorage.getItem(onlyKey) === '1'; } catch { return false; } }, set: on => { try { localStorage.setItem(onlyKey, on ? '1' : '0'); } catch { /* not kept */ } } },
       }, key => lives.life(key.day, key.id));
       traderCard = card;
