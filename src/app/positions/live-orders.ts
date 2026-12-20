@@ -383,7 +383,7 @@ export function whoseOf(p: LivePosition, told: Found | undefined): { group: numb
  * `told`: what the check said that found it, of each one found. Its trader's group is that check's from then on: every count goes by it, and the trades' was read at another moment, so a
  * trader near the line between two groups would be counted in one and drawn in the other. Where the check does not tell it, the trades' stands.
  */
-export function liveDots(positions: readonly LivePosition[], o: { at: number; counting?: number; countedTo?: number; checkedTo: (p: LivePosition) => number; counted: ReadonlyMap<number, number>; confirmed?: ReadonlySet<number>; told?: Pick<ReadonlyMap<number, Found>, 'get'>; lifeOf: (p: LivePosition) => Life }): PositionsDots | null {
+export function liveDots(positions: readonly LivePosition[], o: { at: number; counting?: number; countedTo?: number; checkedTo: (p: LivePosition) => number; counted: ReadonlyMap<number, number>; confirmed?: ReadonlySet<number>; told?: Pick<ReadonlyMap<number, Found>, 'get'>; lifeOf: (p: LivePosition) => Life; rowOf?: (p: LivePosition) => { id: number; dayStart: number } | null }): PositionsDots | null {
   const list = positions, n = list.length, at = o.at, lives = list.map(o.lifeOf), whose = list.map(p => whoseOf(p, o.told?.get(p.id)));
   if (!n) return null;
   const of = (f: (p: LivePosition) => number): Float64Array => Float64Array.from(list, f);
@@ -393,5 +393,8 @@ export function liveDots(positions: readonly LivePosition[], o: { at: number; co
     group: Uint8Array.from(whose, w => w.group), band: Int8Array.from(whose, w => w.band), ...accountsTold(Int8Array.from(whose, w => w.account)),
     gone: Uint8Array.from(list, (p, i) => lives[i]!.end || (p.until && !(p.life !== null && p.life > 0) && !(o.confirmed ?? o.counted).has(p.id) && o.checkedTo(p) > p.until + 60_000) ? 1 : 0), dayUsd: of(p => o.counted.get(p.id) ?? NaN), foundAt: of(p => o.counted.has(p.id) ? o.told?.get(p.id)?.t ?? p.t : p.t),
     newer: Uint8Array.from(list, (p, i) => p.t >= (o.counting ?? Infinity) && p.t < (o.counting ?? Infinity) + DAY_MS && !p.until && !lives[i]!.end && !o.counted.has(p.id) && lives[i]!.asOf >= (o.countedTo ?? o.checkedTo(p)) ? 1 : 0), life: i => { const p = list[i]; return p ? o.lifeOf(p) : null; },
+    // The row of the checks' file a position is, where a check found it by the number the service gives (`rowOf`): its circle is then that row's on the map, for the
+    // trader card, its rings and the favourites' stars, as the check's own circle it is drawn in place of was (Karl, 2026-12-20: those circles opened nothing).
+    ...(o.rowOf ? (() => { const rows = list.map(p => o.rowOf!(p)); return { lifeId: Float64Array.from(rows, r => r?.id ?? 0), lifeDay: Float64Array.from(rows, r => r?.dayStart ?? 0) }; })() : {}),
   };
 }

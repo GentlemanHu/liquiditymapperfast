@@ -35,6 +35,8 @@ import { areaOf, inBox, memberKey, membersIn, traceOf, type AreaTraces, type Mem
 import { paintTraces, ringOf, traceAt, type Area, type FullGeom, type TraceGeom } from './traces-paint.ts';
 import { openWords } from './traces-words.ts';
 
+/** The day of the checks' file a circle read from the trades is a row of (`lifeDay`), else of its own moment. */
+const liveDay = (d: PositionsDots, i: number): string => dayText(d.lifeDay && d.lifeDay[i]! > 0 ? d.lifeDay[i]! : d.t[i]!);
 /** The dot pointed at; `gone`: closed since; `opened`: the trade that opened it, where it was read from the trades: its own moment. */
 export type PointedDot = DotHit & { lit: boolean; gone: boolean };
 export interface PositionsEnv {
@@ -214,9 +216,11 @@ export class Positions {
    */
   click(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean, at: { left: number; top: number }): boolean {
     const hit = this.dotAt(x, y, view, pw, ph, touch), life = hit?.dots.life?.(hit.i) ?? null, id = hit?.dots.lifeId?.[hit.i];
-    if (!hit || !life || id === undefined || !this.onTrader) return false;
+    // One read from the trades is a row only where a check found it (`lifeDay`): the day is that row's file's, not the trades' moment.
+    if (!hit || !life || id === undefined || !this.onTrader || (hit.dots.live && !(id > 0))) return false;
+    const day = hit.dots.live && hit.dots.lifeDay ? dayText(hit.dots.lifeDay[hit.i]!) : dayText(life.t);
     // Taken only where the card opened (main.ts says no without Plus or off BTC): a click it does not take goes on to the map's own (Neon, 2026-12-18).
-    return this.onTrader({ key: { day: dayText(life.t), id }, life, group: traderOf(hit.dots, hit.i), box: { x: at.left + hit.x - hit.r, y: at.top + hit.y - hit.r, w: 2 * hit.r, h: 2 * hit.r } });
+    return this.onTrader({ key: { day, id }, life, group: traderOf(hit.dots, hit.i), box: { x: at.left + hit.x - hit.r, y: at.top + hit.y - hit.r, w: 2 * hit.r, h: 2 * hit.r } });
   }
   /** Where a circle's click goes (main.ts: the trader card), and whether it was taken; null: a click on a circle does nothing of its own. */
   onTrader: ((c: Clicked) => boolean) | null = null;
@@ -241,7 +245,7 @@ export class Positions {
       if (!d.lifeId || !d.n || d.t[0]! > view.t1 || d.t[d.n - 1]! < view.t0 || (!d.live && !byDay.has(d.day))) continue;
       const dayIds = d.live ? null : byDay.get(d.day)!, gone = d.gone;
       for (let i = lowerBound(d.t, d.n, view.t0); i < d.n && d.t[i]! <= view.t1; i++) {
-        const ids = dayIds ?? byDay.get(dayText(d.t[i]!));
+        const ids = dayIds ?? byDay.get(liveDay(d, i));
         if (!ids || !ids.has(d.lifeId[i]!) || !dotShown(d, i, this.group)) continue;
         const x = (d.t[i]! - view.t0) / span * pw, y = (view.p1 - placeOf(d, i)) / spanP * ph;
         if (y < -20 || y > ph + 20) continue;
@@ -284,7 +288,7 @@ export class Positions {
     if (!r || !r.keys.size || pw < 2 || ph < 2) return;
     // A day's set holds that day's circles (`d.day`): its ids are looked up once, and a circle is a number in a set, no text made. The live tail
     // can reach over midnight, so its circles are told their day one by one.
-    const ix = this.#traderIndex, sets = this.drawnSets(), dayOf = (d: PositionsDots, i: number): string => d.live ? dayText(d.t[i]!) : d.day;
+    const ix = this.#traderIndex, sets = this.drawnSets(), dayOf = (d: PositionsDots, i: number): string => d.live ? liveDay(d, i) : d.day;
     const mine = (d: PositionsDots, i: number): boolean => { if (!d.lifeId) return false; const ids = ix.byDay.get(dayOf(d, i)); return ids !== undefined && ids.has(d.lifeId[i]!); };
     if (r.only && !this.#pick) this.layer.spot(ctx, { view, pw, ph, palette: this.#palette, dpr, sets, pick: { key: ix.key, only: mine, span: { t0: view.t0, t1: view.t1, p0: null, p1: null }, back: 0, veil: TRADER_VEIL } });
     const p = this.#palette, span = view.t1 - view.t0, spanP = view.p1 - view.p0;
@@ -531,7 +535,10 @@ export class Positions {
     const counting = this.#todayDrawn()?.dayStart ?? Infinity, today = days.find(d => d.dayStart === counting), countedTo = today ? Math.max(today.checked ?? 0, today.anchor.asOf) : 0;
     // Today's open ones not in its count that the trades are known to only before it: each its own moment (never the newest of every file held).
     const waiting = all.filter(p => p.t >= counting && p.t < counting + DAY_MS && !p.until && !p.end && !counted.has(p.id) && this.live!.knownTo(p) < countedTo);
-    const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, checkedTo, counted, confirmed, told: this.#checkTold, lifeOf: p => this.#lifeOf(p, later, priceAt) }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
+    // Each paired by the service's own number with a check's row: that row, and the day whose file holds it (never a pair by likeness, which the next file can undo).
+    const rows = new Map<number, { id: number; dayStart: number }>();
+    for (const [d, own] of gives) if (d.lifeId) for (const [i, id] of own) { const row = d.lifeId[i]!; if (row > 0 && row === trades.get(id)?.life) rows.set(id, { id: row, dayStart: d.dayStart }); }
+    const live = liveDots(all, { at: this.live?.at ?? 0, counting, countedTo, checkedTo, counted, confirmed, told: this.#checkTold, lifeOf: p => this.#lifeOf(p, later, priceAt), rowOf: p => rows.get(p.id) ?? null }), fresh = live && dotsFrom(live, minUsd), was = this.#drawnHeld;
     const same = !was ? 0 : was.days.length === drawn.length && drawn.every((d, i) => d === was.days[i]) ? was.same : was.same + 1;
     return this.#drawnHeld = { gives, trades, of, key: `${of}|${++this.#made}`, sets: fresh ? [...drawn, fresh] : drawn, days: drawn, same, fresh, later, confirmed, countedTo, waiting, missing: [...missing] };
   }

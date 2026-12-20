@@ -4607,5 +4607,13 @@
  "Removed.": "削除しました。",
  "Press Favourite on a trader's card to mark their positions on the chart with a star: filled while open, an outline once closed. The list in the PnL positions settings opens their cards, holds up to 30 addresses in this browser only, and can be copied and pasted between browsers.": "トレーダーカードの「お気に入り」を押すと、そのトレーダーのポジションにチャート上で星印が付きます（保有中は塗りつぶし、決済後は枠線）。PnL ポジションの設定にあるリストから各カードを開け、このブラウザのみに最大 30 件のアドレスを保存でき、ブラウザ間でコピーして貼り付けられます。",
  "{n} addresses added": {"one": "{n} 件のアドレスを追加しました", "other": "{n} 件のアドレスを追加しました"},
- "{n} positions followed": {"one": "追跡中のポジション {n} 件", "other": "追跡中のポジション {n} 件"}
+ "{n} positions followed": {"one": "追跡中のポジション {n} 件", "other": "追跡中のポジション {n} 件"},
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "other": "{time} 以降に建てられ現在も未決済の {size} 以上のポジション {n} 件（約定から読み取り）を含みます。"
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "other": "ここに描かれた {m} 個の円のうち {n} 個を数えています。"
+ },
+ "Positions opened after {time} are not in these figures yet.": "{time} 以降に建てられたポジションは、まだこの数値に含まれていません。",
+ "No position from here was still open at {time}.": "ここで検出されたポジションに、{time} 時点で未決済だったものはありません。"
 }

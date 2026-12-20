@@ -4821,5 +4821,15 @@
  "Removed.": "Entfernt.",
  "Press Favourite on a trader's card to mark their positions on the chart with a star: filled while open, an outline once closed. The list in the PnL positions settings opens their cards, holds up to 30 addresses in this browser only, and can be copied and pasted between browsers.": "Drücke Favorit auf einer Trader-Karte, um die Positionen dieses Traders auf dem Chart mit einem Stern zu markieren: ausgefüllt solange offen, als Umriss sobald geschlossen. Die Liste in den Einstellungen der PnL-Positionen öffnet ihre Karten, speichert bis zu 30 Adressen nur in diesem Browser und lässt sich zwischen Browsern kopieren und einfügen.",
  "{n} addresses added": {"one": "{n} Adresse hinzugefügt", "other": "{n} Adressen hinzugefügt"},
- "{n} positions followed": {"one": "{n} verfolgte Position", "other": "{n} verfolgte Positionen"}
+ "{n} positions followed": {"one": "{n} verfolgte Position", "other": "{n} verfolgte Positionen"},
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "one": "Dazu {n} Position, seit {time} eröffnet und jetzt offen, ab {size}, aus den Trades gelesen.",
+  "other": "Dazu {n} Positionen, seit {time} eröffnet und jetzt offen, ab {size}, aus den Trades gelesen."
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "one": "{n} von {m} hier gezeichneten Kreis ist gezählt.",
+  "other": "{n} der {m} hier gezeichneten Kreise sind gezählt."
+ },
+ "Positions opened after {time} are not in these figures yet.": "Nach {time} eröffnete Positionen sind in diesen Zahlen noch nicht enthalten.",
+ "No position from here was still open at {time}.": "Keine Position von hier war um {time} noch offen."
 }

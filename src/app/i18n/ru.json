@@ -4967,5 +4967,19 @@
  "Removed.": "Удалено.",
  "Press Favourite on a trader's card to mark their positions on the chart with a star: filled while open, an outline once closed. The list in the PnL positions settings opens their cards, holds up to 30 addresses in this browser only, and can be copied and pasted between browsers.": "Нажмите «Избранное» в карточке трейдера, чтобы отметить его позиции на графике звёздочкой: закрашенной, пока открыты, и контурной после закрытия. Список в настройках Позиций PnL открывает их карточки, хранит до 30 адресов только в этом браузере и может быть скопирован и вставлен в другой браузер.",
  "{n} addresses added": {"one": "Добавлен {n} адрес", "few": "Добавлено {n} адреса", "many": "Добавлено {n} адресов", "other": "Добавлено {n} адреса"},
- "{n} positions followed": {"one": "{n} отслеживаемая позиция", "few": "{n} отслеживаемые позиции", "many": "{n} отслеживаемых позиций", "other": "{n} отслеживаемой позиции"}
+ "{n} positions followed": {"one": "{n} отслеживаемая позиция", "few": "{n} отслеживаемые позиции", "many": "{n} отслеживаемых позиций", "other": "{n} отслеживаемой позиции"},
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "one": "Плюс {n} позиция, открытая после {time} и открытая сейчас, от {size}, прочитанная из сделок.",
+  "few": "Плюс {n} позиции, открытые после {time} и открытые сейчас, от {size}, прочитанные из сделок.",
+  "many": "Плюс {n} позиций, открытых после {time} и открытых сейчас, от {size}, прочитанных из сделок.",
+  "other": "Плюс {n} позиции, открытые после {time} и открытые сейчас, от {size}, прочитанные из сделок."
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "one": "Учтено {n} из {m} кружка здесь.",
+  "few": "Учтено {n} из {m} кружков здесь.",
+  "many": "Учтено {n} из {m} кружков здесь.",
+  "other": "Учтено {n} из {m} кружка здесь."
+ },
+ "Positions opened after {time} are not in these figures yet.": "Позиции, открытые после {time}, ещё не вошли в эти цифры.",
+ "No position from here was still open at {time}.": "Ни одна позиция отсюда не была открыта на {time}."
 }

@@ -4972,5 +4972,19 @@
  "Removed.": "Прибрано.",
  "Press Favourite on a trader's card to mark their positions on the chart with a star: filled while open, an outline once closed. The list in the PnL positions settings opens their cards, holds up to 30 addresses in this browser only, and can be copied and pasted between browsers.": "Натисніть «Обране» в картці трейдера, щоб позначити його позиції на графіку зірочкою: заповненою, доки відкриті, й контурною після закриття. Список у налаштуваннях Позицій PnL відкриває їхні картки, зберігає до 30 адрес лише в цьому браузері та може бути скопійований і вставлений в інший браузер.",
  "{n} addresses added": {"one": "Додано {n} адресу", "few": "Додано {n} адреси", "many": "Додано {n} адрес", "other": "Додано {n} адреси"},
- "{n} positions followed": {"one": "{n} відстежувана позиція", "few": "{n} відстежувані позиції", "many": "{n} відстежуваних позицій", "other": "{n} відстежуваної позиції"}
+ "{n} positions followed": {"one": "{n} відстежувана позиція", "few": "{n} відстежувані позиції", "many": "{n} відстежуваних позицій", "other": "{n} відстежуваної позиції"},
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "one": "Плюс {n} позиція, відкрита після {time} і відкрита зараз, від {size}, прочитана з угод.",
+  "few": "Плюс {n} позиції, відкриті після {time} і відкриті зараз, від {size}, прочитані з угод.",
+  "many": "Плюс {n} позицій, відкритих після {time} і відкритих зараз, від {size}, прочитаних з угод.",
+  "other": "Плюс {n} позиції, відкриті після {time} і відкриті зараз, від {size}, прочитані з угод."
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "one": "Враховано {n} з {m} кружка тут.",
+  "few": "Враховано {n} з {m} кружків тут.",
+  "many": "Враховано {n} з {m} кружків тут.",
+  "other": "Враховано {n} з {m} кружка тут."
+ },
+ "Positions opened after {time} are not in these figures yet.": "Позиції, відкриті після {time}, ще не ввійшли в ці цифри.",
+ "No position from here was still open at {time}.": "Жодна позиція звідси не була відкрита на {time}."
 }

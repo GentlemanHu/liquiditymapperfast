@@ -1256,3 +1256,29 @@ test('a box with no line to draw leaves the map to what the pane lights; one tha
   lives.of = () => null; lives.version++;
   assert.deepEqual([positions.tracing, ...lit()], [true, true, true], 'a view too wide for the lines: the panel is still told when they come back');
 });
+
+test('a circle read from the trades that a check found by its number is that check\'s row: it opens the trader card, keyed by the day whose file holds the row', () => {
+  const NEXT = DAY + DAY_MS;
+  const check1: PositionsDots = { ...dots([[12 * 60 + 8, 100, 100, 1]]), lifeId: Float64Array.of(41) };
+  const later = dots([[24 * 60 + 5, 300, 300, 1]], DAY + 2 * DAY_MS), check2: PositionsDots = { ...later, day: '2026-01-06', dayStart: NEXT, lifeId: Float64Array.of(52) };
+  const big = { coins: 1_000 };
+  const told = parseLiveOrders(live({ numbered: true, positions: [[...position(1, T, 100, big), 41], [...position(3, T + 6 * HOUR, 500, big), 0], [...position(2, NEXT - 10 * MIN, 300, big), 52]] }))!.positions;
+  const orders = { version: 1, at: NEXT + HOUR, positions: told, listen: () => () => {}, want: () => {}, labelOf: () => null, positionOf: () => null, knownTo: () => Infinity, lifeOf: (p: LivePosition) => liveLife(p, NEXT + HOUR), floor: 25_000 };
+  const source = { version: 1, days: () => [{ totals: { day: '2026-01-05', blocks: [] }, dots: check1 }, { totals: { day: '2026-01-06', blocks: [] }, dots: check2 }], today: null, listen: () => () => {}, want: () => {} };
+  const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false };
+  const positions = new Positions(env as unknown as PositionsEnv, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), source as unknown as PositionsSource, null, orders as unknown as LiveOrders);
+  positions.prefs.set({ group: 'all' });
+  Object.defineProperty(positions, 'drawn', { get: () => true });
+  const fresh = positions.drawnSets().find(d => d.live)!;
+  const row = (t: number): [number, number] => { const i = [...fresh.t].indexOf(t); return [fresh.lifeId![i]!, fresh.lifeDay![i]!]; };
+  assert.deepEqual(row(T), [41, DAY]);
+  assert.deepEqual(row(NEXT - 10 * MIN), [52, NEXT], 'opened before midnight, found after it: the next day\'s file');
+  assert.deepEqual(row(T + 6 * HOUR), [0, 0], 'no check found it: no row');
+  const view = { t0: DAY, t1: DAY + 2 * DAY_MS, p0: 0, p1: 1_000 }, pw = 800, ph = 400, got: unknown[] = [];
+  positions.onTrader = c => { got.push(c.key); return true; };
+  const click = (t: number, price: number): boolean => positions.click((t - view.t0) / (view.t1 - view.t0) * pw, (view.p1 - price) / (view.p1 - view.p0) * ph, view, pw, ph, false, { left: 0, top: 0 });
+  assert.equal(click(NEXT - 10 * MIN, 300), true);
+  assert.equal(click(T, 100), true);
+  assert.equal(click(T + 6 * HOUR, 500), false, 'one with no row opens nothing');
+  assert.deepEqual(got, [{ day: '2026-01-06', id: 52 }, { day: '2026-01-05', id: 41 }]);
+});

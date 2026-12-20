@@ -4899,5 +4899,17 @@
  "Removed.": "Retiré.",
  "Press Favourite on a trader's card to mark their positions on the chart with a star: filled while open, an outline once closed. The list in the PnL positions settings opens their cards, holds up to 30 addresses in this browser only, and can be copied and pasted between browsers.": "Appuyez sur Favori sur la fiche d'un trader pour marquer ses positions sur le graphique d'une étoile : pleine tant qu'elles sont ouvertes, en contour une fois fermées. La liste dans les réglages des Positions PnL ouvre leurs fiches, conserve jusqu'à 30 adresses dans ce navigateur uniquement et peut être copiée et collée d'un navigateur à l'autre.",
  "{n} addresses added": {"one": "{n} adresse ajoutée", "many": "{n} adresses ajoutées", "other": "{n} adresses ajoutées"},
- "{n} positions followed": {"one": "{n} position suivie", "many": "{n} positions suivies", "other": "{n} positions suivies"}
+ "{n} positions followed": {"one": "{n} position suivie", "many": "{n} positions suivies", "other": "{n} positions suivies"},
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "one": "Avec {n} position ouverte depuis {time} et encore ouverte, de {size} et plus, lue dans les transactions.",
+  "many": "Avec {n} positions ouvertes depuis {time} et encore ouvertes, de {size} et plus, lues dans les transactions.",
+  "other": "Avec {n} positions ouvertes depuis {time} et encore ouvertes, de {size} et plus, lues dans les transactions."
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "one": "{n} sur {m} cercle dessiné ici est compté.",
+  "many": "{n} des {m} cercles dessinés ici sont comptés.",
+  "other": "{n} des {m} cercles dessinés ici sont comptés."
+ },
+ "Positions opened after {time} are not in these figures yet.": "Les positions ouvertes après {time} ne sont pas encore dans ces chiffres.",
+ "No position from here was still open at {time}.": "Aucune position d'ici n'était encore ouverte à {time}."
 }

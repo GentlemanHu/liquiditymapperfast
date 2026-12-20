@@ -4607,5 +4607,13 @@
  "Removed.": "제거됨.",
  "Press Favourite on a trader's card to mark their positions on the chart with a star: filled while open, an outline once closed. The list in the PnL positions settings opens their cards, holds up to 30 addresses in this browser only, and can be copied and pasted between browsers.": "트레이더 카드에서 즐겨찾기를 누르면 해당 트레이더의 포지션이 차트에 별표로 표시됩니다(보유 중엔 채워진 별, 종료 후엔 윤곽선). PnL 포지션 설정의 목록에서 각 카드를 열 수 있으며, 이 브라우저에만 최대 30개의 주소가 저장되고 브라우저 간에 복사해 붙여넣을 수 있습니다.",
  "{n} addresses added": {"one": "주소 {n}개 추가됨", "other": "주소 {n}개 추가됨"},
- "{n} positions followed": {"one": "추적된 포지션 {n}개", "other": "추적된 포지션 {n}개"}
+ "{n} positions followed": {"one": "추적된 포지션 {n}개", "other": "추적된 포지션 {n}개"},
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "other": "{time} 이후 열려 지금도 열려 있는 {size} 이상 포지션 {n}개(체결에서 읽음)를 포함합니다."
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "other": "여기 그려진 원 {m}개 중 {n}개를 셉니다."
+ },
+ "Positions opened after {time} are not in these figures yet.": "{time} 이후 열린 포지션은 아직 이 수치에 포함되지 않았습니다.",
+ "No position from here was still open at {time}.": "여기서 포착된 포지션 중 {time} 기준 열려 있던 것은 없습니다."
 }

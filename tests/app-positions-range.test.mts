@@ -337,3 +337,20 @@ test('the largest are lit where their circles stand once the day\'s lives come i
     }
   } finally { uninstall(); }
 });
+
+test('today\'s figures count the positions read from the trades since its count, at their average entry now, and say how many (Karl, 2026-12-20)', () => {
+  const counted = day(0, [[10, 100, 1_000, 1, 1], [11, 102, 1_000, -1, 1]]), at = D0 + 13 * HOUR;
+  const today = bar(D0 + 12 * HOUR, { provisional: true, anchor: { asOf: at, createdAt: at, fetchedAt: at } });
+  const entries = [125, 135, 140], coins = [4, 5, 6];
+  const fresh: PositionsDots = { ...day(0, [[14, 120, 500, 1, 1], [15, 130, 675, -1, 1], [16, 140, 840, 1, 1]]), live: true, newer: Uint8Array.of(1, 1, 0),
+    life: i => ({ t: 0, first: 0, entry: entries[i]!, side: 1, coins0: coins[i]!, coins: coins[i]!, most: coins[i]!, steps: [], end: null, exact: true, asOf: at }) };
+  const of = (span: Partial<RangeSpan>, bars: BlockBar[], unit = false): PositionsSum =>
+    positionsSum({ sets: [counted], bars, group: 'all', coins: unit, closeOf: () => 100, minUsd: 0, newer: { dots: fresh, floor: 25_000 } }, { t0: D0, t1: D0 + DAY, p0: null, p1: null, ...span });
+  const s = of({}, [today]);
+  assert.deepEqual([s.n, s.long, s.short, s.newer], [4, { n: 2, value: 1_500 }, { n: 2, value: 1_675 }, { n: 2, floor: 25_000 }], 'the third is not newer: a count has it or it closed');
+  assert.ok(Math.abs(s.entries!.long!.average - (100 * 1_000 + 125 * 500) / 1_500) < 0.01, 'at the entry now, not where its circle stands');
+  assert.deepEqual([of({}, [today], true).long.value, of({}, [today], true).unit], [10 + 4, 'coin'], 'in coins: what the trades say it holds');
+  assert.deepEqual([of({ p0: 115, p1: 125 }, [today]).n, of({ p0: 115, p1: 125 }, [today]).newer], [1, { n: 1, floor: 25_000 }], 'a box picks a circle by where it stands');
+  const past = of({}, []);
+  assert.deepEqual([past.n, past.newer], [2, null], 'a day whose count is its end: nothing since it');
+});

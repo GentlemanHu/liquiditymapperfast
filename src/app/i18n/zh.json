@@ -4607,5 +4607,13 @@
  "Removed.": "已移除。",
  "Press Favourite on a trader's card to mark their positions on the chart with a star: filled while open, an outline once closed. The list in the PnL positions settings opens their cards, holds up to 30 addresses in this browser only, and can be copied and pasted between browsers.": "在交易者卡片上点击“收藏”，即可在图表上用星标标记其仓位：持仓中为实心，平仓后为空心。PnL 仓位设置中的列表可打开对应卡片，仅在此浏览器中保存最多 30 个地址，并可在浏览器之间复制和粘贴。",
  "{n} addresses added": {"one": "已添加 {n} 个地址", "other": "已添加 {n} 个地址"},
- "{n} positions followed": {"one": "已追踪 {n} 个仓位", "other": "已追踪 {n} 个仓位"}
+ "{n} positions followed": {"one": "已追踪 {n} 个仓位", "other": "已追踪 {n} 个仓位"},
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "other": "含 {time} 以来开仓且目前仍未平仓、{size} 及以上的仓位 {n} 笔（从成交中读出）。"
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "other": "此处所画的 {m} 个圆圈中计入了 {n} 个。"
+ },
+ "Positions opened after {time} are not in these figures yet.": "{time} 之后开的仓位尚未计入这些数字。",
+ "No position from here was still open at {time}.": "这里的仓位在 {time} 时没有一笔仍未平仓。"
 }

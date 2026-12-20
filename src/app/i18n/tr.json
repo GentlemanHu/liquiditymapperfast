@@ -4812,5 +4812,15 @@
  "Removed.": "Kaldırıldı.",
  "Press Favourite on a trader's card to mark their positions on the chart with a star: filled while open, an outline once closed. The list in the PnL positions settings opens their cards, holds up to 30 addresses in this browser only, and can be copied and pasted between browsers.": "Bir trader'ın kartında Favori'ye basarak pozisyonlarını grafikte yıldızla işaretleyin: açıkken içi dolu, kapandığında dış çizgili. PnL pozisyonları ayarlarındaki liste kartlarını açar, yalnızca bu tarayıcıda en fazla 30 adres saklar ve tarayıcılar arasında kopyalanıp yapıştırılabilir.",
  "{n} addresses added": {"one": "{n} adres eklendi", "other": "{n} adres eklendi"},
- "{n} positions followed": {"one": "{n} takip edilen pozisyon", "other": "{n} takip edilen pozisyon"}
+ "{n} positions followed": {"one": "{n} takip edilen pozisyon", "other": "{n} takip edilen pozisyon"},
+ "With {n} positions opened since {time} and open now, of {size} and up, read from the trades.": {
+  "one": "{time} sonrasında açılıp hâlâ açık olan, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu).",
+  "other": "{time} sonrasında açılıp hâlâ açık olan, {size} ve üzeri {n} pozisyon da dahil (işlemlerden okundu)."
+ },
+ "{n} of the {m} circles drawn here are counted.": {
+  "one": "Burada çizilen {m} daireden {n} tanesi sayıldı.",
+  "other": "Burada çizilen {m} daireden {n} tanesi sayıldı."
+ },
+ "Positions opened after {time} are not in these figures yet.": "{time} sonrasında açılan pozisyonlar henüz bu rakamlarda yok.",
+ "No position from here was still open at {time}.": "Buradaki hiçbir pozisyon {time} itibarıyla hâlâ açık değildi."
 }
