@@ -426,6 +426,21 @@ export function sendRetiredServiceWorker(res: JsonResponseSink & NodeJS.Writable
 }
 export interface UiStaticRoots { builtRoot?: string; sourceRoot?: string; }
 type UiStaticResponse = JsonResponseSink & NodeJS.WritableStream;
+/** Strict Vite 8-char content-hashed build artifact under `assets/` (JS, CSS, WASM only; rejects plain hyphenated words like `runtime-config.js`). */
+const IMMUTABLE_BUILT_ASSET = /^assets\/[\w.-]+-([A-Za-z0-9_-]{8})\.(?:js|css|wasm)$/;
+/** Cache policy for static UI files: content-hashed built assets whose canonical path stays inside `builtRoot` are immutable; everything else stays `no-store`. */
+export function uiStaticCacheControl(file: string, builtRoot: string, fromBuilt: boolean): string {
+  if (!fromBuilt) return 'no-store';
+  let canonicalRoot: string, canonicalFile: string;
+  try {
+    canonicalRoot = fs.realpathSync(builtRoot);
+    canonicalFile = fs.realpathSync(file);
+  } catch { return 'no-store'; }
+  const rel = path.relative(canonicalRoot, canonicalFile).replace(/\\/g, '/');
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return 'no-store';
+  const m = IMMUTABLE_BUILT_ASSET.exec(rel);
+  return m && /[A-Z0-9_]/.test(m[1]!) ? 'public, max-age=31536000, immutable' : 'no-store';
+}
 /** Resolve local UI assets without treating authored TypeScript as a browser bundle. */
 export function sendUiStaticResponse(res: UiStaticResponse, pathname: string, {
   builtRoot = path.join(process.cwd(), 'dist'),
@@ -441,9 +456,16 @@ export function sendUiStaticResponse(res: UiStaticResponse, pathname: string, {
   }
   const root = builtUiAvailable ? builtRoot : sourceRoot;
   let file = safeStaticPath(root, pathname);
-  if ((!file || !fs.existsSync(file)) && root !== sourceRoot) file = safeStaticPath(sourceRoot, pathname);
+  let fromBuilt = builtUiAvailable;
+  if ((!file || !fs.existsSync(file)) && root !== sourceRoot) {
+    file = safeStaticPath(sourceRoot, pathname);
+    fromBuilt = false;
+  }
   if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return json(res, { error: 'not found' }, 404);
-  res.writeHead(200, { 'content-type': contentTypes[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
+  res.writeHead(200, {
+    'content-type': contentTypes[path.extname(file).toLowerCase()] || 'application/octet-stream',
+    'cache-control': uiStaticCacheControl(file, builtRoot, fromBuilt),
+  });
   fs.createReadStream(file).pipe(res);
 }
 // An address ending in '/' is that folder's index.html (`/plus/`, `/privacy/`: the site's other pages, as GitHub Pages serves them), under the
