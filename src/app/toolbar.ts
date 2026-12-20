@@ -22,7 +22,7 @@ import {
   type BarDeckSpec, type BarDiffSummary, type BarSpec,
 } from './bar/spec.ts';
 import { BarUsageTracker, computeBarSuggestions, usageSummaryForAi } from './bar/usage.ts';
-import { BarEditor, buildOffBarPanel, deckTitleOf } from './bar/editor.ts';
+import { BarEditor, buildOffBarPanel, deckTitleOf, markSegGrid } from './bar/editor.ts';
 import type { BarFitSnapshot } from './bar/prompt.ts';
 import { lazy } from './lazy.ts';
 import { alignRows } from './ui/fit-grid.ts';
@@ -293,8 +293,8 @@ export class Toolbar {
   #scripts = el('button', { class: 'led-btn', textContent: t('Scripts'), tip: HELP.script.tip });
   #scriptsKey = settingsKey(t('Scripts'));
   #scriptsSplit = splitButton(this.#scripts, this.#scriptsKey);
-  /** The key that opens the Scripts panel: where the panel opens from when nothing was pressed (an agent's draft). */
-  get scriptsAnchor(): HTMLElement { return this.#anchorFor(this.#scriptsKey); }
+  /** The key that opens the Scripts panel: stable panel identity (placed via `ui.ts` fallback if hidden off the bar). */
+  get scriptsAnchor(): HTMLElement { return this.#scriptsKey; }
   onOpenScripts: (anchor: HTMLElement) => void = () => {};
   #vwapPanel: Panel | null = null;
   /** The TPO (tpo/), set in its panel. */
@@ -364,7 +364,6 @@ export class Toolbar {
   #barEditor!: BarEditor;
   #shareUsageWithAgent = false;
   #barOverflow = false;
-  #barWasCollapsed = false;
   #barStatusSig = '';
   #tempTfShown: string | null = null;
   /** Status-bar entry to live top-bar customization (with quiet suggestion dot when local usage has advice). */
@@ -616,44 +615,44 @@ export class Toolbar {
     }
     this.#settingsKeys.trades.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildTrades(tools, body, () => this.#tradePanel?.render(build));
-      this.#tradePanel = this.#track(togglePanel(this.#anchorFor(this.#settingsKeys.trades), { title: t('Trades'), width: 380, align: 'left', onClose: () => { this.#tradePanel = null; } }, build), build);
+      this.#tradePanel = this.#track(togglePanel(this.#settingsKeys.trades, { title: t('Trades'), width: 380, align: 'left', onClose: () => { this.#tradePanel = null; } }, build), build);
     };
     this.#trades.onclick = () => this.store.set(togglePatch(this.store.state, 'trades'));
     this.#settingsKeys.footprint.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => buildFootprintPanel(this.store, this.flow, tools, body, () => this.#footprintPanel?.render(build));
-      this.#footprintPanel = this.#track(togglePanel(this.#anchorFor(this.#settingsKeys.footprint), { title: t('Footprint'), width: 440, align: 'left', onClose: () => { this.#footprintPanel = null; } }, build), build);
+      this.#footprintPanel = this.#track(togglePanel(this.#settingsKeys.footprint, { title: t('Footprint'), width: 440, align: 'left', onClose: () => { this.#footprintPanel = null; } }, build), build);
     };
     this.#footprint.onclick = () => this.store.set(togglePatch(this.store.state, 'footprint'));
     this.#settingsKeys.vwap.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => buildVwapPanel(this.store, tools, body, () => this.#vwapPanel?.render(build), this.whaleInfo, this.rollingReach, this.vwapMarkets, this.ruleStart, this.anchorDrawnFrom);
-      this.#vwapPanel = this.#track(togglePanel(this.#anchorFor(this.#settingsKeys.vwap), { title: t('VWAP'), width: 420, align: 'left', stays: true, onClose: () => { this.#vwapPanel = null; if (this.store.state.vwapAnchoring && !this.#placing) this.store.set({ vwapAnchoring: false }); } }, build), build);
+      this.#vwapPanel = this.#track(togglePanel(this.#settingsKeys.vwap, { title: t('VWAP'), width: 420, align: 'left', stays: true, onClose: () => { this.#vwapPanel = null; if (this.store.state.vwapAnchoring && !this.#placing) this.store.set({ vwapAnchoring: false }); } }, build), build);
     };
     this.#vwap.onclick = () => this.store.set(togglePatch(this.store.state, 'vwap'));
     this.#settingsKeys.tpo.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => buildTpoPanel(this.store, tools, body, () => this.#tpoPanel?.render(build), this.tpoInfo);
-      this.#tpoPanel = this.#track(togglePanel(this.#anchorFor(this.#settingsKeys.tpo), { title: t('TPO'), width: 440, align: 'left', onClose: () => { this.#tpoPanel = null; } }, build), build);
+      this.#tpoPanel = this.#track(togglePanel(this.#settingsKeys.tpo, { title: t('TPO'), width: 440, align: 'left', onClose: () => { this.#tpoPanel = null; } }, build), build);
     };
     this.#tpo.onclick = () => this.store.set(togglePatch(this.store.state, 'tpo'));
     this.#scripts.onclick = () => this.store.set({ show: { ...this.store.state.show, script: !this.store.state.show.script } });
-    this.#scriptsKey.onclick = () => this.onOpenScripts(this.#anchorFor(this.#scriptsKey));
+    this.#scriptsKey.onclick = () => this.onOpenScripts(this.#scriptsKey);
     this.#settingsKeys.keyLevels.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => buildKeyLevelPanel(this.store, tools, body, () => this.#keyLevelPanel?.render(build), this.keyHistory);
-      this.#keyLevelPanel = this.#track(togglePanel(this.#anchorFor(this.#settingsKeys.keyLevels), { title: t('Key levels'), width: 420, align: 'left', onClose: () => { this.#keyLevelPanel = null; } }, build), build);
+      this.#keyLevelPanel = this.#track(togglePanel(this.#settingsKeys.keyLevels, { title: t('Key levels'), width: 420, align: 'left', onClose: () => { this.#keyLevelPanel = null; } }, build), build);
     };
     this.#keyLevels.onclick = () => this.store.set(togglePatch(this.store.state, 'keyLevels'));
     this.#settingsKeys.liquidations.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildLiquidations(tools, body, () => this.#liquidationPanel?.render(build));
-      this.#liquidationPanel = this.#track(togglePanel(this.#anchorFor(this.#settingsKeys.liquidations), { title: t('Liquidations'), width: 400, align: 'left', onClose: () => { this.#liquidationPanel = null; } }, build), build);
+      this.#liquidationPanel = this.#track(togglePanel(this.#settingsKeys.liquidations, { title: t('Liquidations'), width: 400, align: 'left', onClose: () => { this.#liquidationPanel = null; } }, build), build);
     };
     this.#liquidations.onclick = () => this.store.set(togglePatch(this.store.state, 'liquidations'));
     this.#settingsKeys.liqLevels.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => buildLiqLevelPanel(this.store, tools, body, () => this.#liqLevelPanel?.render(build), this.liqSource);
-      this.#liqLevelPanel = this.#track(togglePanel(this.#anchorFor(this.#settingsKeys.liqLevels), { title: t('Liquidation levels'), width: 400, align: 'left', onClose: () => { this.#liqLevelPanel = null; releaseLiqLevelPanel(); } }, build), build);
+      this.#liqLevelPanel = this.#track(togglePanel(this.#settingsKeys.liqLevels, { title: t('Liquidation levels'), width: 400, align: 'left', onClose: () => { this.#liqLevelPanel = null; releaseLiqLevelPanel(); } }, build), build);
     };
     this.#liqLevels.onclick = () => this.store.set(togglePatch(this.store.state, 'liqLevels'));
     this.#alertSplits = { highlights: splitButton(this.#highlights, this.#alertKeys.highlights), notify: splitButton(this.#notifyButton, this.#alertKeys.notify), sound: splitButton(this.#soundButton, this.#alertKeys.sound), waves: splitButton(this.#glass, this.#alertKeys.waves) };
-    this.#alertKeys.notify.onclick = () => this.#openNotify(this.#anchorFor(this.#alertKeys.notify));
-    this.#notifyBell.onclick = () => this.#openNotify(this.#anchorFor(this.#notifyBell));
+    this.#alertKeys.notify.onclick = () => this.#openNotify(this.#alertKeys.notify);
+    this.#notifyBell.onclick = () => this.#openNotify(this.#notifyBell);
     // The lamp switches Notify; with nowhere to send yet it opens the panel instead, where a pop-up or a phone channel is set up.
     this.#notifyButton.onclick = () => {
       const notify = this.#notify; if (!notify) return;
@@ -676,21 +675,21 @@ export class Toolbar {
     this.#alertKeys.sound.onclick = () => {
       const sounds = this.#sounds; if (!sounds) return;
       const build = (tools: HTMLElement, body: HTMLElement): void => { tools.append(helpButton('sounds')); buildSoundPanel(this.store, sounds, () => this.#soundPanel?.render(build), tools, body, this.#alerts); };
-      this.#soundPanel = this.#track(togglePanel(this.#anchorFor(this.#alertKeys.sound), { title: t('Sounds'), width: 420, align: 'left', onClose: () => { this.#soundPanel = null; } }, build), build);
+      this.#soundPanel = this.#track(togglePanel(this.#alertKeys.sound, { title: t('Sounds'), width: 420, align: 'left', onClose: () => { this.#soundPanel = null; } }, build), build);
     };
     this.#soundButton.onclick = () => this.toggleSounds();
     this.#alertKeys.highlights.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => { tools.append(helpButton('highlights')); this.#buildHighlights(tools, body); };
-      this.#track(togglePanel(this.#anchorFor(this.#alertKeys.highlights), { title: t('Highlights'), width: 380, align: 'left' }, build), build);
+      this.#track(togglePanel(this.#alertKeys.highlights, { title: t('Highlights'), width: 380, align: 'left' }, build), build);
     };
     this.#highlights.onclick = () => this.store.set(togglePatch(this.store.state, 'highlights'));
     this.#alertKeys.waves.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildWaves(tools, body);
-      this.#track(togglePanel(this.#anchorFor(this.#alertKeys.waves), { title: t('Waves'), width: 400, align: 'left' }, build), build);
+      this.#track(togglePanel(this.#alertKeys.waves, { title: t('Waves'), width: 400, align: 'left' }, build), build);
     };
     this.#heatKey.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildHeat(tools, body, () => this.#heatPanel?.render(build));
-      this.#heatPanel = this.#track(togglePanel(this.#anchorFor(this.#heatKey), { title: t('Heatmap'), width: 380, align: 'left', onClose: () => { this.#heatPanel = null; this.onHeatPanelClose(); } }, build), build);
+      this.#heatPanel = this.#track(togglePanel(this.#heatKey, { title: t('Heatmap'), width: 380, align: 'left', onClose: () => { this.#heatPanel = null; this.onHeatPanelClose(); } }, build), build);
       if (this.#heatPanel) this.onWarmHeatScales(true);
     };
     this.#settingsKeys.traded.onclick = () => {
@@ -698,12 +697,12 @@ export class Toolbar {
       // While Place the anchor is armed the panel stays open over a click on the map (that click places it, Sol: closing it first disarmed
       // it); otherwise a press outside closes it as before.
       const store = this.store;
-      this.#tradedPanel = this.#track(togglePanel(this.#anchorFor(this.#settingsKeys.traded), { title: t('Volume profile'), width: 520, align: 'left', get stays(): boolean { return store.state.profileAnchoring; }, onClose: () => { this.#tradedPanel = null; if (this.store.state.profileAnchoring && !this.#placing) this.store.set({ profileAnchoring: false }); } }, build), build);
+      this.#tradedPanel = this.#track(togglePanel(this.#settingsKeys.traded, { title: t('Volume profile'), width: 520, align: 'left', get stays(): boolean { return store.state.profileAnchoring; }, onClose: () => { this.#tradedPanel = null; if (this.store.state.profileAnchoring && !this.#placing) this.store.set({ profileAnchoring: false }); } }, build), build);
     };
     this.#traded.onclick = () => this.store.set(togglePatch(this.store.state, 'traded'));
     this.#settingsKeys.absorption.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildAbsorption(tools, body, () => this.#absorptionPanel?.render(build));
-      this.#absorptionPanel = this.#track(togglePanel(this.#anchorFor(this.#settingsKeys.absorption), { title: t('Absorption'), width: 400, align: 'left', onClose: () => { this.#absorptionPanel = null; } }, build), build);
+      this.#absorptionPanel = this.#track(togglePanel(this.#settingsKeys.absorption, { title: t('Absorption'), width: 400, align: 'left', onClose: () => { this.#absorptionPanel = null; } }, build), build);
     };
     this.#absorption.onclick = () => this.store.set(togglePatch(this.store.state, 'absorption'));
     for (const style of HEAT_STYLES) this.#heat.style.append(new Option(style.label, style.id));
@@ -1000,13 +999,14 @@ export class Toolbar {
     setTip(b, toChart ? t('The tape as a chart: every trade since the page opened, by price, with the book on both sides.') : t('The tape as a list: every order as it arrives, newest on top.'));
   }
 
-  /** Fold the bar away or bring it back (`state.barCollapsed`): folded, only its strip (`#expand`) and its notices show. */
+  /** Fold the bar away or bring it back (`state.barCollapsed`): kept ephemerally unfolded while editing so `#fit()` always measures live. */
   setCollapsed(collapsed: boolean): void {
+    const effective = collapsed && !this.#barEditing;
     const held = this.root.contains(document.activeElement);
-    this.root.classList.toggle('collapsed', collapsed);
-    this.#collapse.setAttribute('aria-expanded', String(!collapsed));
+    this.root.classList.toggle('collapsed', effective);
+    this.#collapse.setAttribute('aria-expanded', String(!effective));
     // A control of the bar that held the focus goes with the fold (the Hide button, or the Tour button after a tour that had unfolded the bar): the arrow that unfolds it takes the focus.
-    if (collapsed && held) this.#expand.focus({ preventScroll: true });
+    if (effective && held) this.#expand.focus({ preventScroll: true });
   }
 
   /**
@@ -1083,6 +1083,9 @@ export class Toolbar {
       setTip(this.#venuesButton!, t('Venues: switch each exchange on or off for the map, the book and the flow column, or choose which ones feed the page'));
       this.root.classList.add('cockpit');
       this.root.classList.toggle('bar-editing', this.#barEditing);
+      this.#barButton.hidden = false;
+      this.#collapse.hidden = this.#barEditing;
+      this.#collapse.disabled = this.#barEditing;
       this.#restoreLiveControls();
       const sp = this.#splits!;
       // The name of the page is the last deck's title: what it holds is about the page itself (the guide, the author, installing it). The
@@ -1127,6 +1130,11 @@ export class Toolbar {
     }
     // A phone or compact touch bar ignores desktop customization and always keeps the full canonical controls.
     if (this.#barEditing) this.#barEditor.revert();
+    this.#offBarPanel?.close();
+    this.#barButton.hidden = true;
+    this.#offBarButton.hidden = true;
+    this.#collapse.hidden = false;
+    this.#collapse.disabled = false;
     this.root.classList.remove('bar-editing');
     this.#restoreLiveControls();
     // A phone has Range in Settings and Recenter beside the timeframes: the map's corner stays clear.
@@ -1191,7 +1199,7 @@ export class Toolbar {
     // The bevel frame is not scaled: held, a button's borders go from 1 + 1 px to 2 + 0, and under a fractional zoom those snap apart (1 + 1 px, then 1 + 0:
     // the box loses a pixel when it is pressed or switched on). It takes the two balanced rows at its own size instead.
     const activeSpec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
-    const rowsOrder = hasCustomDeckOrder(activeSpec) ? ids : ROWS_ORDER;
+    const rowsOrder = (this.#barEditing || hasCustomDeckOrder(activeSpec)) ? ids : ROWS_ORDER;
     const floor = document.documentElement.dataset.frame === 'bevel' ? 1 : BAR_ZOOM_FLOOR;
     const first = measure(1), available = first.available, measured = new Set([1]);
     let widths = first.widths, placed = arrangeBar(ids, widths, gap, pad, available, floor, rowsOrder), fit = placed.fit;
@@ -1383,11 +1391,11 @@ export class Toolbar {
    */
   #syncTimeframes(state: AppState): void {
     const own = TIMEFRAMES[state.timeframe] ?? 0, drawn = this.#onMap && !this.#onMap.line && this.#onMap.ms > own ? this.#onMap.ms : own, key = `${own}|${drawn}`;
-    // Option A: if the active timeframe is hidden on a customized desktop bar, rebuild Time so the temporary dotted segment tracks it.
+    // Option A: if the active timeframe is hidden on a customized desktop bar, update the Time segment in place without rebuilding the whole bar.
     if (!compactBar() && !this.#barEditing) {
       const activeTfId = tfControlId(state.timeframe);
       const wantTemp = activeTfId !== null && this.#barSpec.hidden.includes(activeTfId) ? state.timeframe : null;
-      if (wantTemp !== this.#tempTfShown) { this.#tempTfShown = wantTemp; this.#arrange(); }
+      if (wantTemp !== this.#tempTfShown) this.#syncTempTimeframe(wantTemp);
     }
     if (this.#timeframes.dataset.drawn === key) return;
     this.#timeframes.dataset.drawn = key;
@@ -1809,16 +1817,20 @@ export class Toolbar {
 
   #initBarCustomizer(): void {
     this.#barButton.onclick = () => this.#barEditor.toggle();
-    this.#barButton.setAttribute('aria-haspopup', 'region');
+    this.#barButton.setAttribute('aria-controls', 'bar-editor');
     this.#barButton.setAttribute('aria-expanded', 'false');
     this.#offBarButton.onclick = () => this.#openOffBar();
 
     this.#barEditor = new BarEditor({
       barRoot: this.root,
       getSavedSpec: () => this.#barSpec,
+      getLatestSavedSpec: () => loadBarSpec(),
+      reloadSavedSpec: () => { this.#barSpec = loadBarSpec(); },
       getAvailableIds: () => this.#availableBarIds(),
       getActiveIds: () => this.#activeBarIds(),
       getFit: () => this.#barFitSnapshot(),
+      validateCommit: spec => this.#measureSpecFit(spec),
+      getReturnFocusTarget: () => this.#barButton,
       applyDraft: (spec, editing) => {
         this.#barDraft = spec;
         this.#barEditing = editing;
@@ -1828,6 +1840,7 @@ export class Toolbar {
         this.#barSpec = saveBarSpec(spec);
         this.#barDraft = null;
         this.#barEditing = false;
+        if (this.store.state.barCollapsed) this.store.set({ barCollapsed: false });
         this.#arrange();
         return this.#barSpec;
       },
@@ -1835,14 +1848,11 @@ export class Toolbar {
       openSettings: (id, anchor) => { this.#openControlSettingsById(id, anchor, true); },
       usage: this.#barUsage,
       onEditingChange: editing => {
+        this.#barEditing = editing;
         this.#barButton.classList.toggle('open', editing);
         this.#barButton.setAttribute('aria-expanded', String(editing));
-        if (editing) {
-          if (this.store.state.barCollapsed) { this.#barWasCollapsed = true; this.store.set({ barCollapsed: false }); }
-        } else if (this.#barWasCollapsed) {
-          this.#barWasCollapsed = false;
-          this.store.set({ barCollapsed: true });
-        }
+        // Ephemeral DOM-only unfold while editing (never mutates persisted barCollapsed on preview/Revert, and measures synchronously).
+        this.setCollapsed(editing ? false : this.store.state.barCollapsed);
         this.#syncBarStatus();
       },
       getShareUsageWithAgent: () => this.#shareUsageWithAgent,
@@ -1907,13 +1917,58 @@ export class Toolbar {
     this.#barEditor.open();
   }
 
-  /** Safe visible anchor for any toolbar panel whose button may be hidden off the bar. */
-  #anchorFor(anchor: HTMLElement): HTMLElement {
-    if (anchor.isConnected && anchor.getClientRects().length > 0) return anchor;
-    if (!this.#offBarButton.hidden && this.#offBarButton.isConnected) return this.#offBarButton;
-    if (this.#barButton.isConnected) return this.#barButton;
-    if (this.#expand.isConnected && this.root.classList.contains('collapsed')) return this.#expand;
-    return this.root;
+  /** Measure the normal-mode layout of `spec` (including any Option A temporary timeframe) synchronously before committing. */
+  #measureSpecFit(spec: BarSpec): BarFitSnapshot {
+    if (compactBar()) return this.#barFitSnapshot();
+    const prevEditing = this.#barEditing;
+    const prevDraft = this.#barDraft;
+    const prevSpec = this.#barSpec;
+    this.#barEditing = false;
+    this.#barDraft = null;
+    this.#barSpec = spec;
+    this.setCollapsed(false);
+    this.#arrange();
+    const snapshot = this.#barFitSnapshot();
+    this.#barSpec = prevSpec;
+    this.#barDraft = prevDraft;
+    this.#barEditing = prevEditing;
+    this.setCollapsed(prevEditing ? false : this.store.state.barCollapsed);
+    this.#arrange();
+    return snapshot;
+  }
+
+  /** Option A: update only the Time deck's segment in place when a hidden timeframe activates/deactivates (preserves focus & panels). */
+  #syncTempTimeframe(wantTemp: string | null): void {
+    const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const timeDeck = this.#barSpec.decks.find(d => d.id === 'time');
+    if (!timeDeck) return;
+    const avail = this.#availableBarIds();
+    const visibleTfs = timeDeck.items.filter(id => id.startsWith('tf-') && avail.has(id));
+    for (const b of this.#tfButtons.values()) b.classList.remove('tf-temp', 'seg-marked', 'seg-row-start', 'seg-top-row');
+    this.#chartType.classList.remove('seg-marked', 'seg-row-start', 'seg-top-row');
+    const tfNodes: HTMLElement[] = [];
+    for (const id of visibleTfs) {
+      const b = this.#tfButtons.get(id.slice(3));
+      if (b) tfNodes.push(b);
+    }
+    this.#tempTfShown = null;
+    if (wantTemp) {
+      const tempBtn = this.#tfButtons.get(wantTemp);
+      if (tempBtn) {
+        tempBtn.classList.add('tf-temp');
+        this.#tempTfShown = wantTemp;
+        tfNodes.push(tempBtn);
+      }
+    }
+    tfNodes.push(this.#chartType);
+    const cols = Math.max(2, Math.min(4, Math.ceil(tfNodes.length / 2)));
+    this.#timeframes.style.setProperty('--tf-cols', String(cols));
+    this.#timeframes.replaceChildren(...tfNodes);
+    markSegGrid(this.#timeframes, cols);
+    this.#fitted = null;
+    this.#fit();
+    if (activeEl && activeEl.isConnected && activeEl !== document.activeElement) activeEl.focus({ preventScroll: true });
+    openedPanel()?.reposition();
   }
 
   /** Restore every persistent live control to a clean, non-inert state before rebuilding the bar or phone sheet. */
@@ -1928,7 +1983,7 @@ export class Toolbar {
       ...(this.#splits ? Object.values(this.#splits) : []),
       ...(this.#alertSplits ? [this.#alertSplits.highlights, this.#alertSplits.sound, this.#alertSplits.waves] : []),
     ];
-    for (const node of allLive) if (node) node.inert = false;
+    for (const node of allLive) if (node) { node.inert = false; node.classList.remove('seg-marked', 'seg-row-start', 'seg-top-row'); }
     for (const b of this.#tfButtons.values()) b.classList.remove('tf-temp');
     this.#timeframes.style.removeProperty('--tf-cols');
     this.#timeframes.replaceChildren(...this.#tfButtons.values(), this.#chartType);
@@ -1970,11 +2025,13 @@ export class Toolbar {
   /** Controls currently available on this page/build (conditional features like liqLevels, positions, plus, install). */
   #availableBarIds(): Set<BarControlId> {
     const out = new Set<BarControlId>();
+    const activeSpec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
     for (const def of BAR_CONTROLS) {
       if (def.id === 'liqLevels' && !liqLevelsUrl()) continue;
       if (def.id === 'positions' && !this.#positions) continue;
       if (def.id === 'plus' && !plusPlaced()) continue;
-      if (def.id === 'install' && this.#install.root.hidden) continue;
+      // Hide Install from the UI/catalog when the browser isn't offering it, unless the person explicitly hid it.
+      if (def.id === 'install' && this.#install.root.hidden && !activeSpec.hidden.includes('install')) continue;
       out.add(def.id);
     }
     return out;
@@ -2108,6 +2165,7 @@ export class Toolbar {
         const cols = Math.max(2, Math.min(4, Math.ceil(tfNodes.length / 2)));
         this.#timeframes.style.setProperty('--tf-cols', String(cols));
         this.#timeframes.replaceChildren(...tfNodes);
+        markSegGrid(this.#timeframes, cols);
         out.push(deck('time', title, [this.#timeframes], inCorner ? [] : [this.#recenter]));
         continue;
       }
@@ -2128,8 +2186,11 @@ export class Toolbar {
       }
 
       if (d.id === 'tools') {
-        const defaultTools = defaultBarSpec().decks.find(x => x.id === 'tools')!.items.filter(id => avail.has(id));
-        const exactDefaultTools = !editing && !d.title && visible.length === defaultTools.length && visible.every((id, i) => id === defaultTools[i]);
+        // Keep a persistent Install slot whenever the saved spec keeps 'install' in tools (so a late beforeinstallprompt reveals it
+        // in place), and never treat an explicitly hidden 'install' as stock tools (so beforeinstallprompt cannot resurrect it).
+        const toolsIds = d.items.filter(id => id === 'install' ? true : avail.has(id));
+        const defaultTools = defaultBarSpec().decks.find(x => x.id === 'tools')!.items.filter(id => id === 'install' ? true : avail.has(id));
+        const exactDefaultTools = !editing && !d.title && toolsIds.length === defaultTools.length && toolsIds.every((id, i) => id === defaultTools[i]);
         let toolsDeck: HTMLElement;
         if (exactDefaultTools) {
           toolsDeck = !plusPlaced()
@@ -2137,7 +2198,9 @@ export class Toolbar {
             : deck('tools', 'LiquidityMapperFast', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
           toolsDeck.classList.toggle('deck-tools-plus', plusPlaced());
         } else {
-          const rows = planDeckRows('tools', visible).map(r => r.items.map(id => {
+          const renderedIds = editing ? toolsIds.filter(id => id !== 'install' || !this.#install.root.hidden) : toolsIds;
+          const rows = planDeckRows('tools', renderedIds).map(r => r.items.map(id => {
+            if (id === 'install') return editing ? this.#slotWrap('install', this.#install.root) : this.#install.root;
             const n = this.#liveNodeFor(id);
             return n ? this.#slotWrap(id, n) : null;
           }).filter((x): x is HTMLElement => x !== null)).filter(r => r.length > 0);
@@ -2173,6 +2236,7 @@ export class Toolbar {
           const cols = isMixed ? btns.length : Math.max(1, Math.min(6, Math.ceil(btns.length / 2)));
           seg.style.setProperty('--panel-cols', String(cols));
           seg.replaceChildren(...btns);
+          markSegGrid(seg, cols);
           rows.push([seg]);
         } else {
           const nodes = plan.items.map(id => {
@@ -2199,6 +2263,11 @@ export class Toolbar {
 
   /** Sync the status bar's `Off bar` badge and quiet suggestion dot (writes DOM only on change). */
   #syncBarStatus(): void {
+    if (compactBar()) {
+      this.#barButton.hidden = true;
+      this.#offBarButton.hidden = true;
+      return;
+    }
     const avail = this.#availableBarIds();
     const active = this.#activeBarIds();
     const hiddenAvail = this.#barSpec.hidden.filter(id => avail.has(id));
@@ -2207,7 +2276,7 @@ export class Toolbar {
     const suggestions = computeBarSuggestions(this.#barUsage.data, this.#barSpec, avail, active);
     const hasSuggest = suggestions.length > 0;
     const showBadge = activeHiddenCount > 0 || notifyCaution;
-    const sig = `${activeHiddenCount}|${hiddenAvail.length}|${notifyCaution ? 1 : 0}|${hasSuggest ? 1 : 0}`;
+    const sig = `${hiddenAvail.join(',')}|${[...active].sort().join(',')}|${notifyCaution ? 1 : 0}|${hasSuggest ? 1 : 0}`;
     if (sig === this.#barStatusSig) return;
     this.#barStatusSig = sig;
 
@@ -2256,7 +2325,15 @@ export class Toolbar {
       onToggle: id => { this.#toggleControlById(id, true); this.#syncBarStatus(); this.#renderOffBarPanel(); },
       onOpenSettings: (id, anchor) => { this.#openControlSettingsById(id, anchor, true); },
       onShowOnBar: id => {
-        this.#barSpec = saveBarSpec(showControl(this.#barSpec, id));
+        const latest = loadBarSpec();
+        const next = showControl(latest, id);
+        if (this.#measureSpecFit(next).overflow) {
+          this.#offBarPanel?.close();
+          const diff = diffBarSpecs(latest, next, this.#activeBarIds());
+          this.#barEditor.open({ spec: next, diff, stale: false, warnings: [], ignoredCount: 0, source: 'paste' });
+          return;
+        }
+        this.#barSpec = saveBarSpec(next);
         this.#arrange();
         this.#renderOffBarPanel();
       },
@@ -2292,16 +2369,15 @@ export class Toolbar {
     }
   }
 
-  /** Open a control's settings panel by catalog id, safely anchored even when its toolbar key is hidden. */
-  #openControlSettingsById(id: BarControlId, anchor?: HTMLElement, fromHidden = false): void {
+  /** Open a control's settings panel by catalog id using its own stable button identity (`ui.ts` handles visible placement when detached). */
+  #openControlSettingsById(id: BarControlId, _anchor?: HTMLElement, fromHidden = false): void {
     this.#barUsage.noteUse(id, fromHidden);
-    const resolved = anchor ?? this.#anchorFor(this.#barButton);
     switch (id) {
-      case 'venues': this.#openVenueMenu(resolved, this.#venueList); return;
+      case 'venues': if (this.#venuesButton) this.#openVenueMenu(this.#venuesButton, this.#venueList); return;
       case 'heatmap': this.#heatKey.click(); return;
-      case 'scripts': this.onOpenScripts(resolved); return;
+      case 'scripts': this.onOpenScripts(this.#scriptsKey); return;
       case 'positions': this.#positions?.querySelector<HTMLButtonElement>('.split-cfg')?.click(); return;
-      case 'notify': this.#openNotify(resolved); return;
+      case 'notify': this.#openNotify(this.#notifyBell); return;
       case 'highlights': this.#alertKeys.highlights.click(); return;
       case 'sound': this.#alertKeys.sound.click(); return;
       case 'waves': this.#alertKeys.waves.click(); return;
@@ -2332,10 +2408,14 @@ export class Toolbar {
       usageIfAllowed: () => this.#shareUsageWithAgent ? usageSummaryForAi(this.#barUsage.data, this.#availableBarIds()) : null,
       propose: raw => {
         if (compactBar()) return { status: 'invalid', reason: 'compact-bar' };
-        const parsed = parseProposedBarSpec(raw, this.#barSpec);
+        // Refuse busy/modal states before doing any validation work.
+        if (this.#barEditing || document.querySelector('dialog[open]') !== null) return { status: 'busy' };
+        const latest = loadBarSpec();
+        this.#barSpec = latest;
+        const parsed = parseProposedBarSpec(raw, latest);
         if (!parsed.ok) return { status: 'invalid', reason: parsed.reason };
-        const diff = diffBarSpecs(this.#barSpec, parsed.spec, this.#activeBarIds());
-        const opened = this.#barEditor.open({ spec: parsed.spec, diff, stale: parsed.stale, warnings: parsed.warnings, source: 'agent' });
+        const diff = diffBarSpecs(latest, parsed.spec, this.#activeBarIds());
+        const opened = this.#barEditor.open({ spec: parsed.spec, diff, stale: parsed.stale, warnings: parsed.warnings, ignoredCount: parsed.ignoredCount, source: 'agent' });
         if (opened === 'busy') return { status: 'busy' };
         return { status: 'shown', fit: this.#barFitSnapshot(), diff, stale: parsed.stale, warnings: parsed.warnings };
       },

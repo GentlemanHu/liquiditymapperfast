@@ -223,8 +223,16 @@ test('get_toolbar and propose_toolbar stay within ANSWER_CHARS, gate usage behin
   assert.equal(getTb.annotations.readOnlyHint, true);
   assert.equal(getTb.annotations.untrustedContentHint, true);
 
-  const arr = await getTb.execute({ section: 'arrangement' });
-  assert.ok(size(arr) <= ANSWER_CHARS);
+  // Paginate arrangement across all decks (never drops decks silently under ANSWER_CHARS).
+  let arrOffset: number | undefined = 0, seenDecks = 0;
+  for (let i = 0; arrOffset !== undefined && i < 10; i++) {
+    const arr = await getTb.execute({ section: 'arrangement', offset: arrOffset }) as { decks: unknown[]; totalDecks: number; next?: number };
+    assert.ok(size(arr) <= ANSWER_CHARS);
+    seenDecks += arr.decks.length;
+    arrOffset = arr.next;
+  }
+  assert.equal(seenDecks, spec.decks.length);
+
   let offset: number | undefined = 0, seen = 0;
   for (let i = 0; offset !== undefined && i < 20; i++) {
     const c = await getTb.execute({ section: 'catalog', offset }) as { controls: unknown[]; next?: number };

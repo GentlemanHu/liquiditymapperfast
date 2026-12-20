@@ -79,18 +79,22 @@ export interface ControlUsage {
   readonly days: DayBits;
   /** Distinct foreground days the control was opened while hidden off the bar. */
   readonly hiddenDays: DayBits;
+  /** Distinct foreground days dwell minutes were accumulated while this feature was ON. */
+  readonly dwellDays: DayBits;
   /** Coarse count of deliberate activations (capped at 10,000). */
   readonly actions: number;
-  /** Coarse visible dwell minutes while this feature was ON (capped at 100,000). */
+  /** Coarse visible dwell minutes while this feature was ON (capped at 100,000; ages out once `dwellDays` empties). */
   readonly dwellMin: number;
-  /** Count of times opened from Off the bar while hidden (capped at 1,000). */
+  /** Count of times opened from Off the bar while hidden (capped at 1,000; ages out once `hiddenDays` empties). */
   readonly hiddenOpens: number;
 }
 
 export interface BarUsageData {
   readonly version: 1;
-  /** Passive local counting is ON by default; cleared and paused when false. */
+  /** Passive local counting is OFF by default (opt-in); cleared and paused when false. */
   readonly enabled: boolean;
+  /** Monotonic timestamp of the latest `enabled` toggle so stale tabs cannot reverse an ON/OFF switch. */
+  readonly prefAt: number;
   /** Epoch ms when counters were last cleared (prevents another open tab from restoring old data). */
   readonly clearedAt: number;
   /** UTC day index of bit 0 across all bitsets in this record. */
@@ -105,10 +109,10 @@ export interface BarUsageData {
   readonly dismissed: Readonly<Partial<Record<BarControlId, number>>>;
 }
 
-const EMPTY_ITEM: ControlUsage = { days: ZERO_BITS, hiddenDays: ZERO_BITS, actions: 0, dwellMin: 0, hiddenOpens: 0 };
+const EMPTY_ITEM: ControlUsage = { days: ZERO_BITS, hiddenDays: ZERO_BITS, dwellDays: ZERO_BITS, actions: 0, dwellMin: 0, hiddenOpens: 0 };
 
-export function emptyUsage(nowMs: number = Date.now(), enabled = true, clearedAt = 0): BarUsageData {
-  return { version: 1, enabled, clearedAt, epochDay: utcDay(nowMs), activeDays: ZERO_BITS, items: {}, keep: [], dismissed: {} };
+export function emptyUsage(nowMs: number = Date.now(), enabled = false, clearedAt = 0, prefAt = 0): BarUsageData {
+  return { version: 1, enabled, prefAt, clearedAt, epochDay: utcDay(nowMs), activeDays: ZERO_BITS, items: {}, keep: [], dismissed: {} };
 }
 
 function readBits(v: unknown): DayBits {
@@ -124,7 +128,8 @@ function capInt(v: unknown, max: number): number {
 export function readBarUsage(raw: unknown, nowMs: number = Date.now()): BarUsageData {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return emptyUsage(nowMs);
   const obj = raw as Record<string, unknown>;
-  const enabled = typeof obj.enabled === 'boolean' ? obj.enabled : true;
+  const enabled = typeof obj.enabled === 'boolean' ? obj.enabled : false;
+  const prefAt = typeof obj.prefAt === 'number' && Number.isFinite(obj.prefAt) && obj.prefAt >= 0 ? Math.floor(obj.prefAt) : 0;
   const clearedAt = typeof obj.clearedAt === 'number' && Number.isFinite(obj.clearedAt) && obj.clearedAt >= 0 ? Math.floor(obj.clearedAt) : 0;
   const today = utcDay(nowMs);
   const savedEpoch = typeof obj.epochDay === 'number' && Number.isInteger(obj.epochDay) && obj.epochDay > 0 ? obj.epochDay : today;
@@ -137,13 +142,16 @@ export function readBarUsage(raw: unknown, nowMs: number = Date.now()): BarUsage
     for (const [k, v] of Object.entries(obj.items as Record<string, unknown>)) {
       if (!isControlId(k) || !v || typeof v !== 'object' || Array.isArray(v)) continue;
       const rec = v as Record<string, unknown>;
-      items[k] = {
-        days: shiftBits(readBits(rec.days), shift),
-        hiddenDays: shiftBits(readBits(rec.hiddenDays), shift),
-        actions: capInt(rec.actions, 10_000),
-        dwellMin: capInt(rec.dwellMin, 100_000),
-        hiddenOpens: capInt(rec.hiddenOpens, 1_000),
-      };
+      const days = shiftBits(readBits(rec.days), shift);
+      const hiddenDays = shiftBits(readBits(rec.hiddenDays), shift);
+      const rawDwellMin = capInt(rec.dwellMin, 100_000);
+      // Backward compatibility: seed dwellDays from saved epoch if a legacy record has dwellMin without dwellDays.
+      const rawDwellDays = rec.dwellDays !== undefined ? readBits(rec.dwellDays) : rawDwellMin > 0 ? setBit(ZERO_BITS, 0) : ZERO_BITS;
+      const dwellDays = shiftBits(rawDwellDays, shift);
+      const dwellMin = countBits(dwellDays) > 0 ? rawDwellMin : 0;
+      const hiddenOpens = countBits(hiddenDays) > 0 ? capInt(rec.hiddenOpens, 1_000) : 0;
+      const actions = countBits(days) > 0 ? capInt(rec.actions, 10_000) : 0;
+      items[k] = { days, hiddenDays, dwellDays, actions, dwellMin, hiddenOpens };
     }
   }
   const keepSet = new Set<BarControlId>();
@@ -156,40 +164,67 @@ export function readBarUsage(raw: unknown, nowMs: number = Date.now()): BarUsage
       if (epochDay - v < DISMISS_DAYS) dismissed[k] = v;
     }
   }
-  return { version: 1, enabled, clearedAt, epochDay, activeDays, items, keep: [...keepSet], dismissed };
+  return { version: 1, enabled, prefAt, clearedAt, epochDay, activeDays, items, keep: [...keepSet], dismissed };
 }
 
-/** Align `u` to `targetEpoch` without losing history newer than 90 days. */
+/** Align `u` to `targetEpoch` without losing history newer than 90 days; expires stale counters once their 90-day bitsets empty. */
 function alignEpoch(u: BarUsageData, targetEpoch: number): BarUsageData {
   const shift = targetEpoch - u.epochDay;
   if (shift <= 0) return u;
   const items: Partial<Record<BarControlId, ControlUsage>> = {};
   for (const [k, v] of Object.entries(u.items) as [BarControlId, ControlUsage][]) {
-    items[k] = { ...v, days: shiftBits(v.days, shift), hiddenDays: shiftBits(v.hiddenDays, shift) };
+    const days = shiftBits(v.days, shift);
+    const hiddenDays = shiftBits(v.hiddenDays, shift);
+    const dwellDays = shiftBits(v.dwellDays, shift);
+    items[k] = {
+      days,
+      hiddenDays,
+      dwellDays,
+      actions: countBits(days) > 0 ? v.actions : 0,
+      dwellMin: countBits(dwellDays) > 0 ? v.dwellMin : 0,
+      hiddenOpens: countBits(hiddenDays) > 0 ? v.hiddenOpens : 0,
+    };
   }
   return { ...u, epochDay: targetEpoch, activeDays: shiftBits(u.activeDays, shift), items };
 }
 
 /**
  * Cross-tab idempotent merge:
- * - If one side has a newer `clearedAt`, that side wins cleanly (so a stale tab cannot resurrect cleared stats).
+ * - Resolves the `enabled` preference independently via monotonic `prefAt` so toggling off -> on in Tab A
+ *   cannot be reversed by a stale Tab B.
+ * - If one side has a newer `clearedAt`, that side's counters win cleanly (no stale resurrection).
  * - Otherwise align epochs, bitwise-OR day bitsets, and take max on coarse monotonic counters.
  */
 export function mergeBarUsage(stored: BarUsageData, local: BarUsageData): BarUsageData {
-  if (stored.clearedAt > local.clearedAt) return stored;
-  if (local.clearedAt > stored.clearedAt) return local;
+  const prefFromStored = stored.prefAt > local.prefAt;
+  const enabled = prefFromStored ? stored.enabled : local.enabled;
+  const prefAt = Math.max(stored.prefAt, local.prefAt);
+
+  if (stored.clearedAt > local.clearedAt) {
+    return enabled === stored.enabled && prefAt === stored.prefAt ? stored : { ...stored, enabled, prefAt };
+  }
+  if (local.clearedAt > stored.clearedAt) {
+    return enabled === local.enabled && prefAt === local.prefAt ? local : { ...local, enabled, prefAt };
+  }
+  if (!enabled) {
+    return emptyUsage(Math.max(stored.epochDay, local.epochDay) * 86_400_000, false, Math.max(stored.clearedAt, local.clearedAt), prefAt);
+  }
   const epoch = Math.max(stored.epochDay, local.epochDay);
   const a = alignEpoch(stored, epoch), b = alignEpoch(local, epoch);
   const items: Partial<Record<BarControlId, ControlUsage>> = {};
   const ids = new Set<BarControlId>([...Object.keys(a.items) as BarControlId[], ...Object.keys(b.items) as BarControlId[]]);
   for (const id of ids) {
     const ia = a.items[id] ?? EMPTY_ITEM, ib = b.items[id] ?? EMPTY_ITEM;
+    const days = orBits(ia.days, ib.days);
+    const hiddenDays = orBits(ia.hiddenDays, ib.hiddenDays);
+    const dwellDays = orBits(ia.dwellDays, ib.dwellDays);
     items[id] = {
-      days: orBits(ia.days, ib.days),
-      hiddenDays: orBits(ia.hiddenDays, ib.hiddenDays),
-      actions: Math.min(10_000, Math.max(ia.actions, ib.actions)),
-      dwellMin: Math.min(100_000, Math.max(ia.dwellMin, ib.dwellMin)),
-      hiddenOpens: Math.min(1_000, Math.max(ia.hiddenOpens, ib.hiddenOpens)),
+      days,
+      hiddenDays,
+      dwellDays,
+      actions: countBits(days) > 0 ? Math.min(10_000, Math.max(ia.actions, ib.actions)) : 0,
+      dwellMin: countBits(dwellDays) > 0 ? Math.min(100_000, Math.max(ia.dwellMin, ib.dwellMin)) : 0,
+      hiddenOpens: countBits(hiddenDays) > 0 ? Math.min(1_000, Math.max(ia.hiddenOpens, ib.hiddenOpens)) : 0,
     };
   }
   const keep = [...new Set([...a.keep, ...b.keep])];
@@ -199,7 +234,8 @@ export function mergeBarUsage(stored: BarUsageData, local: BarUsageData): BarUsa
   }
   return {
     version: 1,
-    enabled: b.enabled,
+    enabled,
+    prefAt,
     clearedAt: Math.max(a.clearedAt, b.clearedAt),
     epochDay: epoch,
     activeDays: orBits(a.activeDays, b.activeDays),
@@ -229,6 +265,7 @@ export function recordControlUse(usage: BarUsageData, controlId: BarControlId, n
   const next: ControlUsage = {
     days: setBit(prev.days, offset),
     hiddenDays: fromHidden ? setBit(prev.hiddenDays, offset) : prev.hiddenDays,
+    dwellDays: prev.dwellDays,
     actions: Math.min(10_000, prev.actions + 1),
     dwellMin: prev.dwellMin,
     hiddenOpens: fromHidden ? Math.min(1_000, prev.hiddenOpens + 1) : prev.hiddenOpens,
@@ -239,15 +276,18 @@ export function recordControlUse(usage: BarUsageData, controlId: BarControlId, n
 /** Record coarse foreground dwell minutes for controls whose features are currently ON while visible. */
 export function recordDwellMinutes(usage: BarUsageData, activeIds: readonly BarControlId[], minutes: number, nowMs: number = Date.now()): BarUsageData {
   if (!usage.enabled || minutes <= 0 || !activeIds.length) return usage;
+  const today = utcDay(nowMs);
   const aligned = touchActiveDay(usage, nowMs);
+  const offset = Math.max(0, aligned.epochDay - today);
   const items: Partial<Record<BarControlId, ControlUsage>> = { ...aligned.items };
   let changed = false;
   for (const id of activeIds) {
     if (!CONTROL_BY_ID.has(id)) continue;
     const prev = items[id] ?? EMPTY_ITEM;
     const nextMin = Math.min(100_000, prev.dwellMin + Math.floor(minutes));
-    if (nextMin !== prev.dwellMin) {
-      items[id] = { ...prev, dwellMin: nextMin };
+    const nextDwellDays = setBit(prev.dwellDays, offset);
+    if (nextMin !== prev.dwellMin || nextDwellDays[0] !== prev.dwellDays[0] || nextDwellDays[1] !== prev.dwellDays[1] || nextDwellDays[2] !== prev.dwellDays[2]) {
+      items[id] = { ...prev, dwellMin: nextMin, dwellDays: nextDwellDays };
       changed = true;
     }
   }
@@ -264,8 +304,14 @@ export function dismissSuggestion(usage: BarUsageData, controlId: BarControlId, 
   return { ...usage, dismissed: { ...usage.dismissed, [controlId]: today } };
 }
 
+export function setUsageEnabled(usage: BarUsageData, enabled: boolean, nowMs: number = Date.now()): BarUsageData {
+  const prefAt = Math.max(nowMs, usage.prefAt + 1);
+  if (!enabled) return emptyUsage(nowMs, false, Math.max(nowMs, usage.clearedAt + 1), prefAt);
+  return touchActiveDay({ ...usage, enabled: true, prefAt }, nowMs);
+}
+
 export function clearUsage(usage: BarUsageData, nowMs: number = Date.now(), enabled: boolean = usage.enabled): BarUsageData {
-  return emptyUsage(nowMs, enabled, Math.max(nowMs, usage.clearedAt + 1));
+  return emptyUsage(nowMs, enabled, Math.max(nowMs, usage.clearedAt + 1), usage.prefAt);
 }
 
 /** ---- Explainable Suggestions ------------------------------------------------------------------------------------------------ */
@@ -385,14 +431,22 @@ export class BarUsageTracker {
     this.#timer = setInterval(() => this.#tick(), 30_000);
     this.#onVis = () => {
       if (document.visibilityState === 'hidden') { this.#sampleDwell(); this.flush(); }
-      else { this.#lastDwellAt = Date.now(); this.#data = touchActiveDay(this.#data); this.#dirty = true; }
+      else {
+        this.#lastDwellAt = Date.now();
+        if (this.#data.enabled) {
+          const next = touchActiveDay(this.#data);
+          if (next !== this.#data) { this.#data = next; this.#dirty = true; }
+        }
+      }
     };
     document.addEventListener('visibilitychange', this.#onVis);
     window.addEventListener('pagehide', this.#onVis);
     this.#onStorage = (e: StorageEvent) => {
       if (e.key !== BAR_USAGE_KEY) return;
+      const wasEnabled = this.#data.enabled;
       const incoming = this.#readFromStorage();
       this.#data = mergeBarUsage(incoming, this.#data);
+      if (!wasEnabled && this.#data.enabled) this.#lastDwellAt = Date.now();
       this.#onChange();
     };
     window.addEventListener('storage', this.#onStorage);
@@ -416,14 +470,17 @@ export class BarUsageTracker {
 
   setEnabled(enabled: boolean): void {
     const now = Date.now();
-    this.#data = enabled ? touchActiveDay({ ...this.#data, enabled }, now) : clearUsage(this.#data, now, false);
+    this.#lastDwellAt = now;
+    this.#data = setUsageEnabled(this.#data, enabled, now);
     this.#dirty = true;
     this.flush();
     this.#onChange();
   }
 
   clear(): void {
-    this.#data = clearUsage(this.#data, Date.now(), this.#data.enabled);
+    const now = Date.now();
+    this.#lastDwellAt = now;
+    this.#data = clearUsage(this.#data, now, this.#data.enabled);
     this.#dirty = true;
     this.flush();
     this.#onChange();
@@ -461,8 +518,9 @@ export class BarUsageTracker {
   }
 
   #sampleDwell(): void {
-    if (!this.#data.enabled) return;
-    const now = Date.now(), elapsedMin = Math.floor((now - this.#lastDwellAt) / 60_000);
+    const now = Date.now();
+    if (!this.#data.enabled) { this.#lastDwellAt = now; return; }
+    const elapsedMin = Math.floor((now - this.#lastDwellAt) / 60_000);
     if (elapsedMin <= 0) return;
     this.#lastDwellAt += elapsedMin * 60_000;
     const active = this.#getActive();

@@ -5056,7 +5056,6 @@
  "Put back on the bar": "Colocar de volta na barra",
  "Off the bar": "Fora da barra",
  "Learning locally: on (stays in this browser, suggestions only)": "Aprendizado local: ativado (fica neste navegador, apenas sugestões)",
- "Learning locally: off": "Aprendizado local: desativado",
  "Clear": "Limpar",
  "Turn off": "Desativar",
  "Allow a browser AI connected via WebMCP to read coarse local usage counts. Off by default.": "Permite que uma IA do navegador conectada via WebMCP leia contagens locais aproximadas de uso. Desativado por padrão.",
@@ -5116,5 +5115,13 @@
   "one": "{n} recurso ativo está oculto fora da barra. Clique para alterná-lo, abrir configurações ou colocá-lo de volta.",
   "many": "{n} recursos ativos estão ocultos fora da barra. Clique para alterná-los, abrir configurações ou colocá-los de volta.",
   "other": "{n} recursos ativos estão ocultos fora da barra. Clique para alterná-los, abrir configurações ou colocá-los de volta."
- }
+ },
+ "Learning locally: off (opt-in, stays in this browser, never sent anywhere)": "Aprendizado local: desativado (opcional, fica neste navegador, nada é enviado)",
+ "Custom {n}": "Personalizado {n}",
+ "Reorders buttons in {decks}": "Reordena botões em {decks}",
+ "Resets title of {deck}": "Redefine o título de {deck}",
+ "Another tab changed the top bar while you were editing. Press Keep again to overwrite, or Revert to use the newer layout.": "Outra aba alterou a barra superior enquanto você editava. Clique em Manter novamente para sobrescrever ou em Reverter para usar o layout mais recente.",
+ "That file or text is too large to be a bar layout.": "Esse arquivo ou texto é grande demais para ser um layout da barra.",
+ "The bar is too wide to keep this layout at the current window width. Hide a control or shorten a custom deck first.": "A barra está larga demais para manter este layout na largura atual da janela. Oculte primeiro um botão ou reduza um grupo personalizado.",
+ "Needs attention": "Precisa de atenção"
 }

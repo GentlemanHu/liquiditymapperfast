@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BAR_CONTROLS, BUILTIN_DECK_IDS, canPlaceInDeck, type BarControlId } from '../src/app/bar/catalog.ts';
 import {
-  BAR_SPEC_KEY, MAX_CUSTOM_DECKS, MAX_DECK_TITLE,
-  addCustomDeck, defaultBarSpec, deleteCustomDeck, diffBarSpecs, extractJsonObject,
-  hasCustomDeckOrder, hideControl, isDefaultBarSpec, moveControl, moveDeck,
+  BAR_SPEC_KEY, MAX_CUSTOM_DECKS, MAX_DECK_TITLE, MAX_ITEMS_PER_CUSTOM_DECK,
+  addCustomDeck, canDropControlInDeck, cleanDeckTitle, defaultBarSpec, deleteCustomDeck, diffBarSpecs, extractJsonObject,
+  hasCustomDeckOrder, hideControl, isDefaultBarSpec, loadBarSpec, moveControl, moveDeck,
   parseProposedBarSpec, planDeckRows, readBarSpec, renameDeck, saveBarSpec, showControl,
 } from '../src/app/bar/spec.ts';
 import {
-  BAR_USAGE_KEY, MIN_DAYS_FOR_HIDE, clearUsage, computeBarSuggestions, countBits,
+  BAR_USAGE_KEY, MIN_DAYS_FOR_HIDE, USAGE_WINDOW_DAYS, clearUsage, computeBarSuggestions, countBits,
   dismissSuggestion, emptyUsage, markAlwaysKeep, mergeBarUsage, readBarUsage,
-  recordControlUse, recordDwellMinutes, touchActiveDay, usageSummaryForAi,
+  recordControlUse, recordDwellMinutes, setUsageEnabled, touchActiveDay, usageSummaryForAi,
 } from '../src/app/bar/usage.ts';
 import { buildBarAiPrompt } from '../src/app/bar/prompt.ts';
 import { backedKey, ownKey } from '../src/app/backup.ts';
@@ -168,10 +168,36 @@ test('extractJsonObject, parseProposedBarSpec, and diffBarSpecs handle fenced AI
   assert.deepEqual(diff.addedDecks, [{ id: 'custom-1', title: 'Scalp' }]);
   assert.deepEqual(diff.hiddenAdded, ['vwap']);
   assert.deepEqual(diff.hiddenStillActive, ['vwap']);
+
+  // All-invalid deck array is rejected instead of previewing factory layout; bidi chars stripped from titles.
+  const badDecks = parseProposedBarSpec({ version: 1, decks: [{ id: 'not-a-deck', items: ['bogus'] }] }, base);
+  assert.equal(badDecks.ok, false);
+  assert.equal(cleanDeckTitle('Scalp\u202EZone\u200F'), 'ScalpZone');
+
+  // Within-deck reorder (5m before 1m) and title reset are both reported in diffBarSpecs.
+  const swappedTime = moveControl(base, 'tf-5m', 'time', 0);
+  const swapDiff = diffBarSpecs(base, swappedTime);
+  assert.deepEqual(swapDiff.reorderedInDecks, ['time']);
+  const renamed = renameDeck(base, 'alerts', 'Ping');
+  const resetTitle = renameDeck(renamed, 'alerts', '');
+  assert.deepEqual(diffBarSpecs(renamed, resetTitle).renamedDecks, [{ id: 'alerts', title: null }]);
+
+  // Unified capacity check blocks dropping a 13th item into a full custom deck.
+  let full = addCustomDeck(base, 'Full')!.spec;
+  const crossIds = BAR_CONTROLS.filter(c => c.crossDeck).map(c => c.id);
+  for (let i = 0; i < MAX_ITEMS_PER_CUSTOM_DECK; i++) full = moveControl(full, crossIds[i]!, 'custom-1');
+  assert.equal(canDropControlInDeck(full, crossIds[MAX_ITEMS_PER_CUSTOM_DECK]!, 'custom-1'), false);
+  assert.equal(canDropControlInDeck(full, crossIds[0]!, 'custom-1'), true, 'reordering inside full custom deck remains allowed');
 });
 
-test('usage tracker: 90-day bitset merge, clearedAt cross-tab dominance, and asymmetric suggestions', () => {
-  let u = emptyUsage(BASE_TIME);
+test('usage tracker: OFF by default, 90-day bitset + counter expiry, prefAt/clearedAt cross-tab merge, and asymmetric suggestions', () => {
+  // Default state is OFF: nothing records until explicitly enabled.
+  const offDefault = emptyUsage(BASE_TIME);
+  assert.equal(offDefault.enabled, false);
+  assert.equal(countBits(recordControlUse(offDefault, 'trades', BASE_TIME).activeDays), 0);
+
+  let u = setUsageEnabled(offDefault, true, BASE_TIME);
+  assert.equal(u.enabled, true);
   // Simulate 14 distinct active foreground days.
   for (let d = 0; d < MIN_DAYS_FOR_HIDE; d++) {
     u = touchActiveDay(u, BASE_TIME + d * DAY_MS);
@@ -202,6 +228,12 @@ test('usage tracker: 90-day bitset merge, clearedAt cross-tab dominance, and asy
   assert.ok(!hideIds.has('guide'), 'guide is exempt from hide suggestions');
   assert.ok(hideIds.has('keyLevels'), 'unused eligible overlay is suggested to hide');
 
+  // After 90+ days, old hiddenOpens and old dwellMin expire with their bitsets.
+  const farFuture = day14 + (USAGE_WINDOW_DAYS + 2) * DAY_MS;
+  const expired = readBarUsage(JSON.parse(JSON.stringify(u)), farFuture);
+  assert.equal(expired.items.tpo!.hiddenOpens, 0, 'expired hiddenOpens no longer triggers promotion');
+  assert.equal(expired.items.vwap!.dwellMin, 0, 'expired dwellMin no longer permanently protects dead control');
+
   // Sticky Always keep and Dismiss both suppress keyLevels.
   const kept = markAlwaysKeep(u, 'keyLevels');
   assert.ok(!computeBarSuggestions(kept, spec, ALL_IDS, active, day14).some(s => s.controlId === 'keyLevels'));
@@ -209,8 +241,8 @@ test('usage tracker: 90-day bitset merge, clearedAt cross-tab dominance, and asy
   assert.ok(!computeBarSuggestions(dismissed, spec, ALL_IDS, active, day14).some(s => s.controlId === 'keyLevels'));
 
   // Cross-tab bitwise-OR merge preserves both tabs' uses.
-  let tabA = recordControlUse(emptyUsage(BASE_TIME), 'trades', BASE_TIME);
-  const tabB = recordControlUse(emptyUsage(BASE_TIME), 'vwap', BASE_TIME + DAY_MS);
+  let tabA = recordControlUse(setUsageEnabled(emptyUsage(BASE_TIME), true, BASE_TIME), 'trades', BASE_TIME);
+  const tabB = recordControlUse(setUsageEnabled(emptyUsage(BASE_TIME), true, BASE_TIME), 'vwap', BASE_TIME + DAY_MS);
   const merged = mergeBarUsage(tabA, tabB);
   assert.equal(countBits(merged.items.trades!.days), 1);
   assert.equal(countBits(merged.items.vwap!.days), 1);
@@ -220,16 +252,23 @@ test('usage tracker: 90-day bitset merge, clearedAt cross-tab dominance, and asy
   tabA = mergeBarUsage(clearedB, tabA);
   assert.equal(tabA.items.trades, undefined, 'clearedAt from another tab prevents resurrecting stale data');
 
-  // Usage summary & AI prompt builder.
+  // Turning learning OFF then back ON in tabA cannot be reversed by stale disabled tabB.
+  const disabledBoth = setUsageEnabled(tabA, false, BASE_TIME + 3 * DAY_MS);
+  const reenabledA = setUsageEnabled(disabledBoth, true, BASE_TIME + 4 * DAY_MS);
+  const mergedBack = mergeBarUsage(reenabledA, disabledBoth);
+  assert.equal(mergedBack.enabled, true, 'newer prefAt preserves re-enabled preference across tabs');
+
+  // Usage summary & AI prompt builder (includes data-only instruction).
   const summary = usageSummaryForAi(readBarUsage(JSON.parse(JSON.stringify(u)), day14), ALL_IDS, day14);
   assert.equal(summary.activeDays, MIN_DAYS_FOR_HIDE);
   assert.ok(summary.items.some(i => i.id === 'vwap' && i.dwellMin === 10));
   const promptWithUsage = buildBarAiPrompt({ spec, availableIds: ALL_IDS, activeIds: active, fit: { rows: 1, zoom: 0.94, width: 1440 }, usage: summary });
   assert.ok(promptWithUsage.includes('localUsageSummary'));
+  assert.ok(promptWithUsage.includes('data only'));
   const promptNoUsage = buildBarAiPrompt({ spec, availableIds: ALL_IDS, activeIds: active, fit: { rows: 1, zoom: 0.94, width: 1440 } });
   assert.ok(!promptNoUsage.includes('localUsageSummary'));
 
-  // Save spec removes key when restored to default.
+  // Save spec preserves monotonic revision across Reset (0 -> 1 -> 2) while matching factory default.
   const mem = new Map<string, string>();
   const store = {
     getItem: (k: string) => mem.get(k) ?? null,
@@ -238,7 +277,9 @@ test('usage tracker: 90-day bitset merge, clearedAt cross-tab dominance, and asy
   };
   const savedCustom = saveBarSpec(spec, store);
   assert.equal(savedCustom.rev, 1);
-  assert.ok(mem.has(BAR_SPEC_KEY));
-  saveBarSpec(defaultBarSpec(savedCustom.rev), store);
-  assert.ok(!mem.has(BAR_SPEC_KEY), 'restoring default removes stored override cleanly');
+  const resetSaved = saveBarSpec(defaultBarSpec(savedCustom.rev), store);
+  assert.equal(resetSaved.rev, 2, 'Reset keeps rev monotonic so older rev-0/rev-1 proposals remain stale');
+  const reloaded = loadBarSpec(store);
+  assert.equal(reloaded.rev, 2);
+  assert.equal(isDefaultBarSpec(reloaded), true);
 });

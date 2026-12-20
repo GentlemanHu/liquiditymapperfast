@@ -13,12 +13,12 @@ import { closeMenus, openMenu, type MenuItem } from '../menu.ts';
 import { closePanel, heading, note } from '../ui.ts';
 import {
   BAR_CONTROLS, BUILTIN_DECK_IDS, CONTROL_BY_ID,
-  builtinDeckTitle, canPlaceInDeck, isBuiltinDeckId, isCustomDeckId,
+  builtinDeckTitle, isBuiltinDeckId, isCustomDeckId,
   type BarControlId, type BarDeckId, type CustomDeckId,
 } from './catalog.ts';
 import {
-  MAX_CUSTOM_DECKS, MAX_DECK_TITLE,
-  addCustomDeck, cleanDeckTitle, defaultBarSpec, deleteCustomDeck, diffBarSpecs,
+  MAX_CUSTOM_DECKS, MAX_DECK_TITLE, MAX_PASTE_CHARS,
+  addCustomDeck, canDropControlInDeck, cleanDeckTitle, defaultBarSpec, deleteCustomDeck, diffBarSpecs,
   extractJsonObject, hideControl, isDefaultBarSpec, moveControl, moveDeck,
   parseProposedBarSpec, renameDeck, showControl,
   type BarDeckSpec, type BarDiffSummary, type BarSpec,
@@ -33,15 +33,24 @@ export interface BarProposalBanner {
   readonly diff: BarDiffSummary;
   readonly stale: boolean;
   readonly warnings: readonly string[];
+  readonly ignoredCount: number;
   readonly source: 'paste' | 'agent';
 }
 
 export interface BarEditorHost {
   readonly barRoot: HTMLElement;
   getSavedSpec(): BarSpec;
+  /** Re-read the freshest committed spec from storage (detects concurrent cross-tab saves). */
+  getLatestSavedSpec(): BarSpec;
+  /** Adopt the freshest committed spec from storage before closing on Revert. */
+  reloadSavedSpec(): void;
   getAvailableIds(): ReadonlySet<BarControlId>;
   getActiveIds(): ReadonlySet<BarControlId>;
   getFit(): BarFitSnapshot;
+  /** Measure normal-mode layout (including any temporary hidden timeframe) before committing. */
+  validateCommit(spec: BarSpec): BarFitSnapshot;
+  /** Fallback element to restore keyboard focus to when the opener is unavailable. */
+  getReturnFocusTarget(): HTMLElement;
   applyDraft(spec: BarSpec | null, editing: boolean): void;
   commitSpec(spec: BarSpec): BarSpec;
   toggleControl(id: BarControlId): void;
@@ -53,18 +62,50 @@ export interface BarEditorHost {
   setShareUsageWithAgent(on: boolean): void;
 }
 
-/** Display title of a deck (user title if set, else localized factory title). */
+/** Display title of a deck (user title if set, else localized factory or custom fallback title). */
 export function deckTitleOf(deck: BarDeckSpec): string {
   if (deck.title) return deck.title;
-  return isBuiltinDeckId(deck.id) ? builtinDeckTitle(deck.id) : deck.id;
+  if (isBuiltinDeckId(deck.id)) return builtinDeckTitle(deck.id);
+  const n = deck.id === 'custom-1' ? 1 : 2;
+  return t('Custom {n}', { n });
+}
+
+/** Mark grid row-start and top-row children dynamically so segment seams stay crisp at any column count (normal & edit mode). */
+export function markSegGrid(seg: HTMLElement, cols: number): void {
+  const c = Math.max(1, cols);
+  let i = 0;
+  for (const child of seg.children) {
+    if (!(child instanceof HTMLElement)) continue;
+    child.classList.add('seg-marked');
+    child.classList.toggle('seg-row-start', i % c === 0);
+    child.classList.toggle('seg-top-row', i < c);
+    i++;
+  }
 }
 
 /** Format a localized single-line summary of a proposed diff. */
 export function formatDiffSummary(diff: BarDiffSummary, spec: BarSpec): string {
   const parts: string[] = [];
   if (diff.reorderedDecks) parts.push(t('Reorders decks'));
-  for (const d of diff.addedDecks) parts.push(t('Adds deck “{name}”', { name: d.title }));
-  for (const d of diff.renamedDecks) parts.push(t('Renames deck to “{name}”', { name: d.title }));
+  if (diff.reorderedInDecks.length) {
+    const decks = diff.reorderedInDecks.map(id => {
+      const d = spec.decks.find(x => x.id === id);
+      return d ? deckTitleOf(d) : isBuiltinDeckId(id) ? builtinDeckTitle(id) : id;
+    }).join(', ');
+    parts.push(t('Reorders buttons in {decks}', { decks }));
+  }
+  for (const d of diff.addedDecks) {
+    const name = d.title ?? (d.id === 'custom-1' ? t('Custom {n}', { n: 1 }) : t('Custom {n}', { n: 2 }));
+    parts.push(t('Adds deck “{name}”', { name }));
+  }
+  for (const d of diff.renamedDecks) {
+    if (d.title) {
+      parts.push(t('Renames deck to “{name}”', { name: d.title }));
+    } else {
+      const deckName = isBuiltinDeckId(d.id) ? builtinDeckTitle(d.id) : t('Custom {n}', { n: d.id === 'custom-1' ? 1 : 2 });
+      parts.push(t('Resets title of {deck}', { deck: deckName }));
+    }
+  }
   if (diff.removedDecks.length) parts.push(tn(diff.removedDecks.length, 'Removes {n} custom deck', 'Removes {n} custom decks'));
   if (diff.movedControls.length) parts.push(tn(diff.movedControls.length, 'Moves {n} control', 'Moves {n} controls'));
   if (diff.hiddenAdded.length) {
@@ -90,16 +131,25 @@ type DragPayload = { kind: 'deck'; deckId: BarDeckId } | { kind: 'control'; cont
 export class BarEditor {
   #open = false;
   #draft: BarSpec | null = null;
+  #baseRev = 0;
+  #conflictBanner = false;
+  #overflowBanner = false;
   #proposal: BarProposalBanner | null = null;
   #justHidActive: BarControlId | null = null;
   #includeUsageInCopy = false;
   #pasteOpen = false;
   #pasteError = '';
+  #pasteToken = 0;
   #addDeckOpen = false;
   #renamingDeck: BarDeckId | null = null;
   #drag: DragPayload | null = null;
+  #returnFocus: HTMLElement | null = null;
 
   #drawer: HTMLElement | null = null;
+  #headSlot: HTMLElement | null = null;
+  #bannersSlot: HTMLElement | null = null;
+  #bodySlot: HTMLElement | null = null;
+  #footSlot: HTMLElement | null = null;
   #fitBadge: HTMLElement | null = null;
   #keepBtn: HTMLButtonElement | null = null;
   #onKey: ((e: KeyboardEvent) => void) | null = null;
@@ -111,46 +161,65 @@ export class BarEditor {
   get draft(): BarSpec | null { return this.#draft; }
 
   /** Open the live editor on the saved bar, or on a proposed draft (from Paste AI or WebMCP). */
-  open(proposal?: { spec: BarSpec; diff: BarDiffSummary; stale: boolean; warnings: readonly string[]; source: 'paste' | 'agent' }): 'opened' | 'busy' {
+  open(proposal?: { spec: BarSpec; diff: BarDiffSummary; stale: boolean; warnings: readonly string[]; ignoredCount: number; source: 'paste' | 'agent' }): 'opened' | 'busy' {
     if (this.#open) {
       // Never overwrite an open human edit with an external agent proposal.
       if (proposal?.source === 'agent') return 'busy';
       if (proposal) {
         this.#draft = proposal.spec;
-        this.#proposal = { diff: proposal.diff, stale: proposal.stale, warnings: proposal.warnings, source: proposal.source };
+        this.#proposal = { diff: proposal.diff, stale: proposal.stale, warnings: proposal.warnings, ignoredCount: proposal.ignoredCount, source: proposal.source };
         this.#pasteOpen = false;
         this.#pasteError = '';
+        this.#pasteToken++;
+        this.#conflictBanner = false;
+        this.#overflowBanner = false;
         this.#applyAndRender();
       }
       return 'opened';
     }
+    if (proposal?.source === 'agent' && document.querySelector('dialog[open]') !== null) return 'busy';
+    this.#returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closePanel();
     closeMenus();
+    const latest = this.host.getLatestSavedSpec();
     this.#open = true;
-    this.#draft = proposal ? proposal.spec : this.host.getSavedSpec();
-    this.#proposal = proposal ? { diff: proposal.diff, stale: proposal.stale, warnings: proposal.warnings, source: proposal.source } : null;
+    this.#baseRev = latest.rev;
+    this.#conflictBanner = false;
+    this.#overflowBanner = false;
+    this.#draft = proposal ? proposal.spec : latest;
+    this.#proposal = proposal ? { diff: proposal.diff, stale: proposal.stale, warnings: proposal.warnings, ignoredCount: proposal.ignoredCount, source: proposal.source } : null;
     this.#justHidActive = null;
     this.#pasteOpen = false;
     this.#pasteError = '';
+    this.#pasteToken++;
     this.#addDeckOpen = false;
     this.#renamingDeck = null;
 
-    this.#drawer = el('section', { class: 'bar-editor', role: 'region', ariaLabel: t('Customize top bar') });
+    this.#headSlot = el('div', { class: 'bar-ed-head' });
+    this.#bannersSlot = el('div', { class: 'bar-ed-banners' });
+    this.#bodySlot = el('div', { class: 'bar-ed-body' });
+    this.#footSlot = el('div', { class: 'bar-ed-foot' });
+    this.#drawer = el('section', { id: 'bar-editor', class: 'bar-editor', role: 'region', ariaLabel: t('Customize top bar') },
+      this.#headSlot, this.#bannersSlot, this.#bodySlot, this.#footSlot,
+    );
     document.body.append(this.#drawer);
 
+    // Bubble-phase Escape so topmost menus, panels, and modal dialogs always take Escape first.
     this.#onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (this.#addDeckOpen || this.#pasteOpen || this.#renamingDeck) {
-          e.preventDefault();
-          this.#addDeckOpen = false; this.#pasteOpen = false; this.#renamingDeck = null; this.#pasteError = '';
-          this.#renderDrawer();
-          return;
-        }
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('dialog[open]') !== null || document.querySelector('.menu') !== null || document.querySelector('.panel') !== null) return;
+      if (this.#addDeckOpen || this.#pasteOpen || this.#renamingDeck) {
         e.preventDefault();
-        this.revert();
+        this.#addDeckOpen = false; this.#pasteOpen = false; this.#renamingDeck = null; this.#pasteError = ''; this.#pasteToken++;
+        this.#renderHead();
+        this.#renderBanners();
+        this.reposition();
+        return;
       }
+      e.preventDefault();
+      this.revert();
     };
-    document.addEventListener('keydown', this.#onKey, true);
+    document.addEventListener('keydown', this.#onKey, false);
     this.#onResize = () => this.reposition();
     window.addEventListener('resize', this.#onResize);
 
@@ -159,17 +228,33 @@ export class BarEditor {
     return 'opened';
   }
 
-  /** Commit the draft and exit edit mode. */
+  /** Commit the draft and exit edit mode (validates normal-mode fit and cross-tab revision first). */
   keep(): void {
     if (!this.#open || !this.#draft) return;
-    if (this.host.getFit().overflow) return;
-    this.host.commitSpec(this.#draft);
+    const fit = this.host.validateCommit(this.#draft);
+    if (fit.overflow) {
+      this.#overflowBanner = true;
+      this.#renderBanners();
+      this.#syncFitReadout(fit);
+      return;
+    }
+    this.#overflowBanner = false;
+    const latest = this.host.getLatestSavedSpec();
+    if (latest.rev !== this.#baseRev) {
+      this.#baseRev = latest.rev;
+      this.#conflictBanner = true;
+      this.#renderBanners();
+      this.reposition();
+      return;
+    }
+    this.host.commitSpec({ ...this.#draft, rev: latest.rev });
     this.#teardown();
   }
 
-  /** Discard all uncommitted changes and restore the saved bar. */
+  /** Discard all uncommitted changes and restore the latest saved bar from storage. */
   revert(): void {
     if (!this.#open) return;
+    this.host.reloadSavedSpec();
     this.#teardown();
   }
 
@@ -189,10 +274,12 @@ export class BarEditor {
     this.#syncFitReadout();
   }
 
-  /** Refresh drawer badges when live state (active features or usage stats) changes underneath. */
+  /** Refresh live body/footer badges when active features or usage stats change underneath without clobbering active inputs. */
   refresh(): void {
     if (!this.#open) return;
-    this.#renderDrawer();
+    this.#renderBody();
+    this.#renderFoot();
+    this.#syncFitReadout();
   }
 
   /**
@@ -271,7 +358,7 @@ export class BarEditor {
           deckEl.classList.add(e.clientX < r.left + r.width / 2 ? 'drop-before' : 'drop-after');
           return;
         }
-        if (!canPlaceInDeck(this.#drag.controlId, deckId)) return;
+        if (!this.#draft || !canDropControlInDeck(this.#draft, this.#drag.controlId, deckId)) return;
         e.preventDefault();
         deckEl.classList.add('drop-deck');
       };
@@ -297,8 +384,8 @@ export class BarEditor {
           this.#mutate(moveDeck(this.#draft!, payload.deckId, dest));
           return;
         }
-        if (!canPlaceInDeck(payload.controlId, deckId)) return;
-        this.#mutate(moveControl(this.#draft!, payload.controlId, deckId));
+        if (!this.#draft || !canDropControlInDeck(this.#draft, payload.controlId, deckId)) return;
+        this.#mutate(moveControl(this.#draft, payload.controlId, deckId));
       };
 
       // Decorate every editable control slot inside this deck.
@@ -335,8 +422,9 @@ export class BarEditor {
           this.#clearDropMarks(barRoot);
         };
         grip.ondragover = e => {
-          if (this.#drag?.kind !== 'control' || this.#drag.controlId === controlId) return;
-          if (!canPlaceInDeck(this.#drag.controlId, deckId)) return;
+          if (this.#drag?.kind !== 'control') return;
+          if (this.#drag.controlId === controlId) { e.preventDefault(); e.stopPropagation(); return; }
+          if (!this.#draft || !canDropControlInDeck(this.#draft, this.#drag.controlId, deckId)) return;
           e.preventDefault();
           e.stopPropagation();
           this.#clearSlotMarks(barRoot);
@@ -344,20 +432,20 @@ export class BarEditor {
           slot.classList.add(e.clientX < r.left + r.width / 2 ? 'slot-before' : 'slot-after');
         };
         grip.ondrop = e => {
-          if (this.#drag?.kind !== 'control' || this.#drag.controlId === controlId) return;
-          if (!canPlaceInDeck(this.#drag.controlId, deckId)) return;
+          if (this.#drag?.kind !== 'control') return;
           e.preventDefault();
           e.stopPropagation();
           const dragged = this.#drag.controlId;
           this.#drag = null;
           this.#clearDropMarks(barRoot);
+          if (dragged === controlId || !this.#draft || !canDropControlInDeck(this.#draft, dragged, deckId)) return;
           const r = slot.getBoundingClientRect();
-          const deckNow = this.#draft!.decks.find(d => d.id === deckId);
+          const deckNow = this.#draft.decks.find(d => d.id === deckId);
           if (!deckNow) return;
           const without = deckNow.items.filter(id => id !== dragged);
           const targetIdx = without.indexOf(controlId);
           const dest = targetIdx < 0 ? without.length : (e.clientX < r.left + r.width / 2 ? targetIdx : targetIdx + 1);
-          this.#mutate(moveControl(this.#draft!, dragged, deckId, dest));
+          this.#mutate(moveControl(this.#draft, dragged, deckId, dest));
         };
         grip.onclick = e => {
           e.stopPropagation();
@@ -374,9 +462,10 @@ export class BarEditor {
               this.#mutate(moveControl(this.#draft!, controlId, deckId, next));
               requestAnimationFrame(() => barRoot.querySelector<HTMLElement>(`.bar-slot[data-bar-id="${controlId}"] > .bar-grip`)?.focus({ preventScroll: true }));
             }
-          } else if ((e.key === 'Delete' || e.key === 'Backspace') && !def.pinned) {
+          } else if (e.key === 'Delete' || e.key === 'Backspace') {
             e.preventDefault();
-            this.#hideDraftControl(controlId);
+            e.stopPropagation();
+            if (!def.pinned) this.#hideDraftControl(controlId);
           }
         };
         slot.append(grip);
@@ -394,7 +483,7 @@ export class BarEditor {
     if (at > 0) items.push({ id: 'left', label: t('Move left') });
     if (at >= 0 && at < deckSpec.items.length - 1) items.push({ id: 'right', label: t('Move right') });
     for (const d of this.#draft.decks) {
-      if (d.id !== deckId && canPlaceInDeck(controlId, d.id)) {
+      if (d.id !== deckId && canDropControlInDeck(this.#draft, controlId, d.id)) {
         items.push({ id: `to:${d.id}`, label: t('Move to {deck}', { deck: deckTitleOf(d) }) });
       }
     }
@@ -422,6 +511,7 @@ export class BarEditor {
   #mutate(next: BarSpec): void {
     this.#draft = next;
     this.#proposal = null;
+    this.#overflowBanner = false;
     this.#applyAndRender();
   }
 
@@ -432,9 +522,9 @@ export class BarEditor {
     this.reposition();
   }
 
-  #syncFitReadout(): void {
+  #syncFitReadout(override?: BarFitSnapshot): void {
     if (!this.#fitBadge || !this.#keepBtn) return;
-    const fit = this.host.getFit();
+    const fit = override ?? this.host.getFit();
     const pct = Math.round(fit.zoom * 100);
     const rowLabel = tn(fit.rows, '{n} row', '{n} rows');
     this.#fitBadge.textContent = fit.overflow
@@ -445,11 +535,13 @@ export class BarEditor {
   }
 
   #markLegalDecks(barRoot: HTMLElement, controlId: BarControlId): void {
+    const draft = this.#draft;
     for (const d of barRoot.querySelectorAll<HTMLElement>(':scope > fieldset.deck')) {
       const id = d.dataset.deck as BarDeckId | undefined;
       if (!id) continue;
-      d.classList.toggle('bar-legal', canPlaceInDeck(controlId, id));
-      d.classList.toggle('bar-illegal', !canPlaceInDeck(controlId, id));
+      const legal = draft !== null && canDropControlInDeck(draft, controlId, id);
+      d.classList.toggle('bar-legal', legal);
+      d.classList.toggle('bar-illegal', !legal);
     }
     this.#drawer?.classList.toggle('can-hide', !CONTROL_BY_ID.get(controlId)?.pinned);
   }
@@ -468,30 +560,53 @@ export class BarEditor {
   }
 
   #teardown(): void {
+    const returnTo = this.#returnFocus;
     this.#open = false;
     this.#draft = null;
     this.#proposal = null;
     this.#justHidActive = null;
+    this.#conflictBanner = false;
+    this.#overflowBanner = false;
+    this.#pasteOpen = false;
+    this.#pasteError = '';
+    this.#pasteToken++;
+    this.#addDeckOpen = false;
+    this.#renamingDeck = null;
     this.#drag = null;
+    this.#returnFocus = null;
     closeMenus();
-    if (this.#onKey) { document.removeEventListener('keydown', this.#onKey, true); this.#onKey = null; }
+    if (this.#onKey) { document.removeEventListener('keydown', this.#onKey, false); this.#onKey = null; }
     if (this.#onResize) { window.removeEventListener('resize', this.#onResize); this.#onResize = null; }
     this.#drawer?.remove();
     this.#drawer = null;
+    this.#headSlot = null;
+    this.#bannersSlot = null;
+    this.#bodySlot = null;
+    this.#footSlot = null;
     this.#fitBadge = null;
     this.#keepBtn = null;
     this.host.applyDraft(null, false);
     this.host.onEditingChange(false);
+    // Restore focus cleanly to the opener (or the status bar's Bar button if the opener was detached/hidden).
+    const target = returnTo && returnTo.isConnected && returnTo.getClientRects().length > 0 ? returnTo : this.host.getReturnFocusTarget();
+    if (target.isConnected && target.getClientRects().length > 0) target.focus({ preventScroll: true });
   }
 
   #renderDrawer(): void {
-    const root = this.#drawer, draft = this.#draft;
-    if (!root || !draft) return;
+    this.#renderHead();
+    this.#renderBanners();
+    this.#renderBody();
+    this.#renderFoot();
+    this.#syncFitReadout();
+  }
+
+  #renderHead(): void {
+    const head = this.#headSlot, draft = this.#draft;
+    if (!head || !draft) return;
     const avail = this.host.getAvailableIds();
     const active = this.host.getActiveIds();
     const customCount = draft.decks.filter(d => isCustomDeckId(d.id)).length;
 
-    // Header strip: title, live fit pill, actions.
     const fitBadge = el('span', { class: 'bar-ed-fit' });
     this.#fitBadge = fitBadge;
     const keepBtn = el('button', { type: 'button', class: 'bar-ed-keep', textContent: t('Keep'), onclick: () => this.keep() });
@@ -509,7 +624,7 @@ export class BarEditor {
       tip: customCount >= MAX_CUSTOM_DECKS
         ? t('You can have up to {n} custom decks.', { n: MAX_CUSTOM_DECKS })
         : t('Create a named deck and drag pane or chart buttons into it.'),
-      onclick: () => { this.#addDeckOpen = !this.#addDeckOpen; this.#pasteOpen = false; this.#renamingDeck = null; this.#renderDrawer(); },
+      onclick: () => { this.#addDeckOpen = !this.#addDeckOpen; this.#pasteOpen = false; this.#renamingDeck = null; this.#pasteToken++; this.#renderHead(); this.#renderBanners(); this.reposition(); },
     });
     const copyBtn = el('button', {
       type: 'button', textContent: t('Copy for AI'),
@@ -535,17 +650,37 @@ export class BarEditor {
       type: 'button', textContent: t('Paste AI JSON'),
       class: this.#pasteOpen ? 'on' : '',
       tip: t('Paste an AI reply or drop a JSON file to preview its bar proposal before keeping it.'),
-      onclick: () => { this.#pasteOpen = !this.#pasteOpen; this.#addDeckOpen = false; this.#renamingDeck = null; this.#pasteError = ''; this.#renderDrawer(); },
+      onclick: () => { this.#pasteOpen = !this.#pasteOpen; this.#addDeckOpen = false; this.#renamingDeck = null; this.#pasteError = ''; this.#pasteToken++; this.#renderHead(); this.#renderBanners(); this.reposition(); },
     });
 
-    const head = el('div', { class: 'bar-ed-head' },
+    head.replaceChildren(
       el('strong', { class: 'bar-ed-title', textContent: t('Customize top bar') }),
       fitBadge,
       el('span', { class: 'bar-ed-spacer' }),
       addDeckBtn, copyBtn, includeUsageLabel, pasteBtn, resetBtn, revertBtn, keepBtn,
     );
+    this.#syncFitReadout();
+  }
 
+  #renderBanners(): void {
+    const slot = this.#bannersSlot, draft = this.#draft;
+    if (!slot || !draft) return;
+    const active = this.host.getActiveIds();
     const banners: HTMLElement[] = [];
+
+    // Multi-tab save conflict notice.
+    if (this.#conflictBanner) {
+      banners.push(el('div', { class: 'bar-ed-banner' },
+        el('span', { class: 'bar-ed-warn', textContent: t('Another tab changed the top bar while you were editing. Press Keep again to overwrite, or Revert to use the newer layout.') }),
+      ));
+    }
+
+    // Normal-mode overflow notice (e.g., if a hidden active timeframe would widen the bar after Keep).
+    if (this.#overflowBanner) {
+      banners.push(el('div', { class: 'bar-ed-banner' },
+        el('span', { class: 'bar-ed-warn', textContent: t('The bar is too wide to keep this layout at the current window width. Hide a control or shorten a custom deck first.') }),
+      ));
+    }
 
     // Inline add-custom-deck row.
     if (this.#addDeckOpen) {
@@ -560,7 +695,7 @@ export class BarEditor {
       banners.push(el('div', { class: 'bar-ed-banner' },
         input,
         el('button', { type: 'button', textContent: t('Add deck'), onclick: commit }),
-        el('button', { type: 'button', textContent: t('Cancel'), onclick: () => { this.#addDeckOpen = false; this.#renderDrawer(); } }),
+        el('button', { type: 'button', textContent: t('Cancel'), onclick: () => { this.#addDeckOpen = false; this.#renderBanners(); this.reposition(); } }),
       ));
       requestAnimationFrame(() => input.focus());
     }
@@ -581,32 +716,46 @@ export class BarEditor {
           el('span', { textContent: t('Rename deck:') }),
           input,
           el('button', { type: 'button', textContent: t('Rename'), onclick: commit }),
-          el('button', { type: 'button', textContent: t('Cancel'), onclick: () => { this.#renamingDeck = null; this.#renderDrawer(); } }),
+          el('button', { type: 'button', textContent: t('Cancel'), onclick: () => { this.#renamingDeck = null; this.#renderBanners(); this.reposition(); } }),
         ));
         requestAnimationFrame(() => { input.focus(); input.select(); });
       }
     }
 
-    // Inline Paste AI JSON / file-drop box.
+    // Inline Paste AI JSON / file-drop box (bounded size & session-scoped async reads).
     if (this.#pasteOpen) {
+      const sessionToken = this.#pasteToken;
       const area = el('textarea', {
         class: 'bar-ed-paste', rows: 3,
         placeholder: t('Paste the AI reply (the first JSON block is read) or drop a .json file here…'),
         ariaLabel: t('Paste AI JSON'),
       });
       const applyRawText = (rawText: string): void => {
-        const parsedJson = extractJsonObject(rawText);
-        const res = parseProposedBarSpec(parsedJson, this.host.getSavedSpec());
-        if (!res.ok) {
-          this.#pasteError = res.reason === 'version' ? t('That proposal is for a newer version of the bar.') : t('No valid bar JSON found in what you pasted.');
-          this.#renderDrawer();
+        if (sessionToken !== this.#pasteToken || !this.#open || !this.#pasteOpen) return;
+        if (rawText.length > MAX_PASTE_CHARS) {
+          this.#pasteError = t('That file or text is too large to be a bar layout.');
+          this.#renderBanners();
+          this.reposition();
           return;
         }
-        const diff = diffBarSpecs(this.host.getSavedSpec(), res.spec, active);
+        const parsedJson = extractJsonObject(rawText);
+        const latestSaved = this.host.getLatestSavedSpec();
+        const res = parseProposedBarSpec(parsedJson, latestSaved);
+        if (!res.ok) {
+          this.#pasteError = res.reason === 'version' ? t('That proposal is for a newer version of the bar.')
+            : res.reason === 'too-large' ? t('That file or text is too large to be a bar layout.')
+            : t('No valid bar JSON found in what you pasted.');
+          this.#renderBanners();
+          this.reposition();
+          return;
+        }
+        const diff = diffBarSpecs(latestSaved, res.spec, active);
         this.#pasteOpen = false;
         this.#pasteError = '';
+        this.#pasteToken++;
         this.#draft = res.spec;
-        this.#proposal = { diff, stale: res.stale, warnings: res.warnings, source: 'paste' };
+        this.#overflowBanner = false;
+        this.#proposal = { diff, stale: res.stale, warnings: res.warnings, ignoredCount: res.ignoredCount, source: 'paste' };
         this.#applyAndRender();
       };
       area.ondragover = e => { e.preventDefault(); area.classList.add('drop-deck'); };
@@ -615,13 +764,20 @@ export class BarEditor {
         e.preventDefault();
         area.classList.remove('drop-deck');
         const file = e.dataTransfer?.files?.[0];
-        if (file) void file.text().then(text => applyRawText(text));
+        if (!file) return;
+        if (file.size > MAX_PASTE_CHARS) {
+          this.#pasteError = t('That file or text is too large to be a bar layout.');
+          this.#renderBanners();
+          this.reposition();
+          return;
+        }
+        void file.text().then(text => applyRawText(text));
       };
       banners.push(el('div', { class: 'bar-ed-banner bar-ed-paste-box' },
         area,
         el('div', { class: 'bar-ed-paste-actions' },
           el('button', { type: 'button', class: 'bar-ed-keep', textContent: t('Preview proposal'), onclick: () => applyRawText(area.value) }),
-          el('button', { type: 'button', textContent: t('Cancel'), onclick: () => { this.#pasteOpen = false; this.#pasteError = ''; this.#renderDrawer(); } }),
+          el('button', { type: 'button', textContent: t('Cancel'), onclick: () => { this.#pasteOpen = false; this.#pasteError = ''; this.#pasteToken++; this.#renderHead(); this.#renderBanners(); this.reposition(); } }),
           ...(this.#pasteError ? [el('span', { class: 'bar-ed-warn', textContent: this.#pasteError })] : []),
         ),
       ));
@@ -636,7 +792,7 @@ export class BarEditor {
         el('strong', { textContent: p.source === 'agent' ? t('AI proposal preview:') : t('Proposal preview:') }),
         el('span', { textContent: summary }),
         ...(p.stale ? [el('span', { class: 'bar-ed-warn', textContent: t('Built from an older bar revision — review before keeping.') })] : []),
-        ...(p.warnings.length ? [el('span', { class: 'bar-ed-muted', textContent: tn(p.warnings.length, '{n} invalid or pinned entry ignored.', '{n} invalid or pinned entries ignored.') })] : []),
+        ...(p.ignoredCount > 0 ? [el('span', { class: 'bar-ed-muted', textContent: tn(p.ignoredCount, '{n} invalid or pinned entry ignored.', '{n} invalid or pinned entries ignored.') })] : []),
       ));
     }
 
@@ -649,15 +805,21 @@ export class BarEditor {
           el('span', { textContent: t('{name} is now off the bar, and its feature stays on.', { name: def.label() }) }),
           ...(def.toggleable ? [el('button', {
             type: 'button', textContent: t('Switch off'),
-            onclick: () => { this.host.toggleControl(hidId); this.#justHidActive = null; this.#renderDrawer(); },
+            onclick: () => { this.host.toggleControl(hidId); this.#justHidActive = null; this.#renderBanners(); this.#renderBody(); },
           })] : []),
           el('button', { type: 'button', textContent: t('Put back'), onclick: () => { this.#justHidActive = null; this.#mutate(showControl(draft, hidId)); } }),
         ));
       }
     }
 
-    // Main body: Active off the bar + Local usage suggestions + Off-the-bar tray (drop target to hide).
-    const body = el('div', { class: 'bar-ed-body' });
+    slot.replaceChildren(...banners);
+  }
+
+  #renderBody(): void {
+    const root = this.#drawer, body = this.#bodySlot, draft = this.#draft;
+    if (!root || !body || !draft) return;
+    const avail = this.host.getAvailableIds();
+    const active = this.host.getActiveIds();
 
     // Make the drawer body a drop target to hide dragged controls from the bar.
     body.ondragover = e => {
@@ -679,6 +841,7 @@ export class BarEditor {
       this.#hideDraftControl(id);
     };
 
+    const sections: HTMLElement[] = [];
     const hiddenAvail = draft.hidden.filter(id => avail.has(id));
     const activeHidden = hiddenAvail.filter(id => active.has(id));
 
@@ -691,11 +854,11 @@ export class BarEditor {
           el('span', { class: 'bar-ed-lamp', ariaHidden: 'true' }),
           el('span', { textContent: def.label() }),
           ...(def.hasSettings ? [el('button', { type: 'button', textContent: t('Settings'), onclick: () => this.host.openSettings(id) })] : []),
-          ...(def.toggleable ? [el('button', { type: 'button', textContent: t('Off'), onclick: () => { this.host.toggleControl(id); this.#renderDrawer(); } })] : []),
+          ...(def.toggleable ? [el('button', { type: 'button', textContent: t('Off'), onclick: () => { this.host.toggleControl(id); this.#renderBody(); } })] : []),
           el('button', { type: 'button', textContent: t('Show'), onclick: () => this.#mutate(showControl(draft, id)) }),
         ));
       }
-      body.append(el('div', { class: 'bar-ed-sec' }, el('h4', { textContent: t('On, off the bar') }), row));
+      sections.push(el('div', { class: 'bar-ed-sec' }, el('h4', { textContent: t('On, off the bar') }), row));
     }
 
     // Local usage suggestions (passive, explainable, never auto-applied).
@@ -705,7 +868,7 @@ export class BarEditor {
       for (const sug of suggestions.slice(0, 6)) {
         list.append(this.#renderSuggestion(sug, draft));
       }
-      body.append(el('div', { class: 'bar-ed-sec' }, el('h4', { textContent: t('Suggestions from local use') }), list));
+      sections.push(el('div', { class: 'bar-ed-sec' }, el('h4', { textContent: t('Suggestions from local use') }), list));
     }
 
     // Off-the-bar tray grouped by factory home deck.
@@ -744,27 +907,29 @@ export class BarEditor {
         tray.append(el('div', { class: 'bar-ed-group' }, el('span', { class: 'bar-ed-group-name', textContent: builtinDeckTitle(homeId) }), chips));
       }
     }
-    body.append(el('div', { class: 'bar-ed-sec' }, el('h4', { textContent: t('Off the bar') }), tray));
+    sections.push(el('div', { class: 'bar-ed-sec' }, el('h4', { textContent: t('Off the bar') }), tray));
+    body.replaceChildren(...sections);
+  }
 
+  #renderFoot(): void {
+    const foot = this.#footSlot;
+    if (!foot) return;
     // Footer: local learning state + clear + off/on + separate WebMCP usage share opt-in.
     const learningOn = this.host.usage.data.enabled;
     const shareAgentBox = el('input', { type: 'checkbox', checked: this.host.getShareUsageWithAgent() });
     shareAgentBox.onchange = () => this.host.setShareUsageWithAgent(shareAgentBox.checked);
-    const foot = el('div', { class: 'bar-ed-foot' },
-      el('span', { textContent: learningOn ? t('Learning locally: on (stays in this browser, suggestions only)') : t('Learning locally: off') }),
-      ...(learningOn ? [el('button', { type: 'button', class: 'bar-ed-link', textContent: t('Clear'), onclick: () => { this.host.usage.clear(); this.#renderDrawer(); } })] : []),
+    foot.replaceChildren(
+      el('span', { textContent: learningOn ? t('Learning locally: on (stays in this browser, suggestions only)') : t('Learning locally: off (opt-in, stays in this browser, never sent anywhere)') }),
+      ...(learningOn ? [el('button', { type: 'button', class: 'bar-ed-link', textContent: t('Clear'), onclick: () => { this.host.usage.clear(); this.#renderBody(); this.#renderFoot(); } })] : []),
       el('button', {
         type: 'button', class: 'bar-ed-link',
         textContent: learningOn ? t('Turn off') : t('Turn on'),
-        onclick: () => { this.host.usage.setEnabled(!learningOn); this.#renderDrawer(); },
+        onclick: () => { this.host.usage.setEnabled(!learningOn); this.#renderBody(); this.#renderFoot(); },
       }),
       el('span', { class: 'bar-ed-spacer' }),
       el('label', { class: 'bar-ed-check', tip: t('Allow a browser AI connected via WebMCP to read coarse local usage counts. Off by default.') },
         shareAgentBox, el('span', { textContent: t('Share usage with browser AI') })),
     );
-
-    root.replaceChildren(head, ...banners, body, foot);
-    this.#syncFitReadout();
   }
 
   #renderSuggestion(sug: BarSuggestion, draft: BarSpec): HTMLElement {
@@ -825,6 +990,7 @@ export function buildOffBarPanel(
     const row = el('div', { class: 'offbar-row' },
       el('span', { class: isNotifyWarn ? 'offbar-lamp caution' : isOn ? 'offbar-lamp on' : 'offbar-lamp', ariaHidden: 'true' }),
       el('span', { class: 'offbar-name', textContent: def.label() }),
+      ...(isNotifyWarn ? [el('span', { class: 'offbar-warn', textContent: t('Needs attention') })] : []),
     );
     const actions = el('span', { class: 'offbar-actions' });
     if (def.toggleable) {

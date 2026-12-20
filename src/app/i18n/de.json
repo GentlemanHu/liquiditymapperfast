@@ -4953,7 +4953,6 @@
  "Put back on the bar": "Wieder in die Leiste legen",
  "Off the bar": "Nicht in der Leiste",
  "Learning locally: on (stays in this browser, suggestions only)": "Lokales Lernen: an (bleibt in diesem Browser, nur Vorschläge)",
- "Learning locally: off": "Lokales Lernen: aus",
  "Clear": "Löschen",
  "Turn off": "Ausschalten",
  "Allow a browser AI connected via WebMCP to read coarse local usage counts. Off by default.": "Erlaubt einer per WebMCP verbundenen Browser-KI, grobe lokale Nutzungszahlen zu lesen. Standardmäßig aus.",
@@ -5005,5 +5004,13 @@
  "{n} active features are hidden off the bar. Click to switch them, open settings, or put them back.": {
   "one": "{n} aktive Funktion ist aus der Leiste ausgeblendet. Klicken zum Schalten, für Einstellungen oder zum Zurücklegen.",
   "other": "{n} aktive Funktionen sind aus der Leiste ausgeblendet. Klicken zum Schalten, für Einstellungen oder zum Zurücklegen."
- }
+ },
+ "Learning locally: off (opt-in, stays in this browser, never sent anywhere)": "Lokales Lernen: aus (Opt-in, bleibt in diesem Browser, wird nirgendwohin gesendet)",
+ "Custom {n}": "Eigene {n}",
+ "Reorders buttons in {decks}": "Ordnet Schaltflächen in {decks} neu an",
+ "Resets title of {deck}": "Setzt den Titel von {deck} zurück",
+ "Another tab changed the top bar while you were editing. Press Keep again to overwrite, or Revert to use the newer layout.": "Ein anderer Tab hat die obere Leiste während der Bearbeitung geändert. Drücke erneut Behalten zum Überschreiben oder Verwerfen für das neuere Layout.",
+ "That file or text is too large to be a bar layout.": "Diese Datei oder dieser Text ist zu groß für ein Leisten-Layout.",
+ "The bar is too wide to keep this layout at the current window width. Hide a control or shorten a custom deck first.": "Die Leiste ist für die aktuelle Fensterbreite zu breit. Blende zuerst eine Schaltfläche aus oder kürze eine eigene Gruppe.",
+ "Needs attention": "Erfordert Aufmerksamkeit"
 }

@@ -4944,7 +4944,6 @@
  "Put back on the bar": "Çubuğa geri koy",
  "Off the bar": "Çubuk dışında",
  "Learning locally: on (stays in this browser, suggestions only)": "Yerel öğrenme: açık (yalnızca bu tarayıcıda kalır, sadece öneri)",
- "Learning locally: off": "Yerel öğrenme: kapalı",
  "Clear": "Temizle",
  "Turn off": "Kapat",
  "Allow a browser AI connected via WebMCP to read coarse local usage counts. Off by default.": "WebMCP ile bağlı tarayıcı yapay zekasının yerel kullanım özetini okumasına izin verir. Varsayılan olarak kapalıdır.",
@@ -4996,5 +4995,13 @@
  "{n} active features are hidden off the bar. Click to switch them, open settings, or put them back.": {
   "one": "{n} etkin özellik çubuktan gizli. Değiştirmek, ayarları açmak veya geri koymak için tıklayın.",
   "other": "{n} etkin özellik çubuktan gizli. Değiştirmek, ayarları açmak veya geri koymak için tıklayın."
- }
+ },
+ "Learning locally: off (opt-in, stays in this browser, never sent anywhere)": "Yerel öğrenme: kapalı (isteğe bağlı, yalnızca bu tarayıcıda kalır, hiçbir yere gönderilmez)",
+ "Custom {n}": "Özel {n}",
+ "Reorders buttons in {decks}": "{decks} içindeki düğmeleri yeniden sıralar",
+ "Resets title of {deck}": "{deck} başlığını sıfırlar",
+ "Another tab changed the top bar while you were editing. Press Keep again to overwrite, or Revert to use the newer layout.": "Siz düzenlerken başka bir sekme üst çubuğu değiştirdi. Üzerine yazmak için Koru düğmesine yeniden basın veya daha yeni düzen için Geri Al seçin.",
+ "That file or text is too large to be a bar layout.": "Bu dosya veya metin bir çubuk düzeni için fazla büyük.",
+ "The bar is too wide to keep this layout at the current window width. Hide a control or shorten a custom deck first.": "Çubuk mevcut pencere genişliğinde bu düzeni korumak için fazla geniş. Önce bir düğmeyi gizleyin veya özel grubu kısaltın.",
+ "Needs attention": "Dikkat gerekiyor"
 }

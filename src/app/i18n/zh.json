@@ -4700,7 +4700,6 @@
  "Put back on the bar": "放回顶部栏",
  "Off the bar": "未在顶部栏",
  "Learning locally: on (stays in this browser, suggestions only)": "本地学习：开启（仅保存在此浏览器，仅提供建议）",
- "Learning locally: off": "本地学习：关闭",
  "Clear": "清除",
  "Turn off": "关闭",
  "Allow a browser AI connected via WebMCP to read coarse local usage counts. Off by default.": "允许通过 WebMCP 连接的浏览器 AI 读取粗略的本地使用统计。默认关闭。",
@@ -4728,5 +4727,13 @@
  "{name} — opened {n} times off the bar": "{name} — 在顶部栏外打开过 {n} 次",
  "{name} — used on {n} days off the bar": "{name} — 在顶部栏外使用过 {n} 天",
  "{name} — unused over {n} active days": "{name} — 连续 {n} 个活跃日未使用",
- "{n} active features are hidden off the bar. Click to switch them, open settings, or put them back.": "有 {n} 个已开启的功能未在顶部栏显示。点击可切换开关、打开设置或放回顶部栏。"
+ "{n} active features are hidden off the bar. Click to switch them, open settings, or put them back.": "有 {n} 个已开启的功能未在顶部栏显示。点击可切换开关、打开设置或放回顶部栏。",
+ "Learning locally: off (opt-in, stays in this browser, never sent anywhere)": "本地学习：已关闭（需手动开启，仅保存在此浏览器，不向外发送任何数据）",
+ "Custom {n}": "自定义 {n}",
+ "Reorders buttons in {decks}": "调整 {decks} 内的按钮顺序",
+ "Resets title of {deck}": "重置 {deck} 的标题",
+ "Another tab changed the top bar while you were editing. Press Keep again to overwrite, or Revert to use the newer layout.": "编辑期间另一个标签页修改了顶部栏。再次点击“保留”以覆盖，或点击“撤销”以使用更新的布局。",
+ "That file or text is too large to be a bar layout.": "该文件或文本过大，不是有效的顶部栏布局。",
+ "The bar is too wide to keep this layout at the current window width. Hide a control or shorten a custom deck first.": "当前窗口宽度下顶部栏过宽，无法保存此布局。请先隐藏部分按钮或精简自定义分组。",
+ "Needs attention": "需要注意"
 }

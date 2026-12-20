@@ -5149,7 +5149,6 @@
  "Put back on the bar": "Вернуть на панель",
  "Off the bar": "Вне панели",
  "Learning locally: on (stays in this browser, suggestions only)": "Локальное обучение: вкл. (только в этом браузере, только подсказки)",
- "Learning locally: off": "Локальное обучение: выкл.",
  "Clear": "Очистить",
  "Turn off": "Выключить",
  "Allow a browser AI connected via WebMCP to read coarse local usage counts. Off by default.": "Разрешить браузерному ИИ через WebMCP читать локальную сводку использования. По умолчанию выключено.",
@@ -5217,5 +5216,13 @@
   "few": "{n} активные функции скрыты с панели. Нажмите, чтобы переключить, открыть настройки или вернуть их.",
   "many": "{n} активных функций скрыто с панели. Нажмите, чтобы переключить, открыть настройки или вернуть их.",
   "other": "{n} активные функции скрыты с панели. Нажмите, чтобы переключить, открыть настройки или вернуть их."
- }
+ },
+ "Learning locally: off (opt-in, stays in this browser, never sent anywhere)": "Локальное обучение: выкл. (по желанию, только в этом браузере, никуда не отправляется)",
+ "Custom {n}": "Своя {n}",
+ "Reorders buttons in {decks}": "Меняет порядок кнопок в {decks}",
+ "Resets title of {deck}": "Сбрасывает название {deck}",
+ "Another tab changed the top bar while you were editing. Press Keep again to overwrite, or Revert to use the newer layout.": "Другая вкладка изменила верхнюю панель во время редактирования. Нажмите «Сохранить» ещё раз, чтобы перезаписать, или «Отменить», чтобы принять новый вариант.",
+ "That file or text is too large to be a bar layout.": "Этот файл или текст слишком велик для конфигурации панели.",
+ "The bar is too wide to keep this layout at the current window width. Hide a control or shorten a custom deck first.": "Панель слишком широка для текущей ширины окна. Сначала скройте кнопку или сократите свою группу.",
+ "Needs attention": "Требует внимания"
 }

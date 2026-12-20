@@ -21,10 +21,15 @@ export const BAR_SPEC_VERSION = 1;
 export const MAX_CUSTOM_DECKS = CUSTOM_DECK_IDS.length; // 2
 export const MAX_DECK_TITLE = 24;
 export const MAX_ITEMS_PER_CUSTOM_DECK = 12;
+export const MAX_PASTE_CHARS = 65_536;
+export const MAX_PROPOSAL_DECKS = 32;
+export const MAX_PROPOSAL_ITEMS_PER_DECK = 64;
+export const MAX_PROPOSAL_HIDDEN = 128;
+export const MAX_PROPOSAL_WARNINGS = 8;
 
 export interface BarDeckSpec {
   readonly id: BarDeckId;
-  /** User-chosen title (required for custom decks; optional override for built-in decks). Plain text, <= 24 chars. */
+  /** User-chosen title (optional for custom decks — localized fallback rendered if absent; optional override for built-in decks). Plain text, <= 24 chars. */
   readonly title?: string;
   /** Ordered control ids inside this deck. */
   readonly items: readonly BarControlId[];
@@ -40,10 +45,16 @@ export interface BarSpec {
   readonly rev: number;
 }
 
-/** Normalize a user-supplied deck title: single spaces, trimmed, <= MAX_DECK_TITLE; null if empty. */
+/** Normalize a user-supplied deck title: strips control/bidi chars, collapses spaces, trims to <= MAX_DECK_TITLE; null if empty. */
 export function cleanDeckTitle(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  const s = raw.replace(/[\r\n\t\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_DECK_TITLE).trim();
+  const s = raw
+    .replace(/[\u0000-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/[\r\n\t\u2028\u2029]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_DECK_TITLE)
+    .trim();
   return s ? s : null;
 }
 
@@ -126,13 +137,7 @@ export function readBarSpec(raw: unknown): BarSpec {
 
     seenDecks.add(deckId);
     const title = cleanDeckTitle(e.title) ?? undefined;
-    if (isCustomDeckId(deckId) && !title) {
-      // Custom decks require a non-empty name; provide a safe fallback if missing in malformed data.
-      const n = deckId === 'custom-1' ? '1' : '2';
-      decks.push({ id: deckId, title: `Custom ${n}`, items: [] });
-    } else {
-      decks.push({ id: deckId, ...(title ? { title } : {}), items: [] });
-    }
+    decks.push({ id: deckId, ...(title ? { title } : {}), items: [] });
     const target = decks[decks.length - 1]!;
     const maxItems = isCustomDeckId(deckId) ? MAX_ITEMS_PER_CUSTOM_DECK : BAR_CONTROLS.length;
     if (Array.isArray(e.items)) {
@@ -202,13 +207,12 @@ export function loadBarSpec(storage: Pick<Storage, 'getItem'> | null = safeLocal
   }
 }
 
-/** Save a committed bar spec (bumping `rev`), returning the saved spec. Removes the key if factory default. */
+/** Save a committed bar spec (bumping `rev`), returning the saved spec. Preserves `rev` across Reset so older proposals remain stale. */
 export function saveBarSpec(spec: BarSpec, storage: Pick<Storage, 'setItem' | 'removeItem'> | null = safeLocalStorage()): BarSpec {
   const clean = readBarSpec({ ...spec, rev: spec.rev + 1 });
   if (!storage) return clean;
   try {
-    if (isDefaultBarSpec(clean)) storage.removeItem(BAR_SPEC_KEY);
-    else storage.setItem(BAR_SPEC_KEY, JSON.stringify(clean));
+    storage.setItem(BAR_SPEC_KEY, JSON.stringify(clean));
   } catch { /* storage full or unavailable */ }
   return clean;
 }
@@ -243,20 +247,26 @@ export function hideControl(spec: BarSpec, controlId: BarControlId): BarSpec {
   return { ...spec, decks, hidden };
 }
 
-/** Show a hidden control (placing it in `targetDeckId` if valid, otherwise its factory home deck). */
+/** Single source of truth for whether `controlId` can be dropped into or moved into `targetDeckId` (including custom-deck capacity). */
+export function canDropControlInDeck(spec: BarSpec, controlId: BarControlId, targetDeckId: BarDeckId): boolean {
+  if (!canPlaceInDeck(controlId, targetDeckId)) return false;
+  const destDeck = spec.decks.find(d => d.id === targetDeckId);
+  if (!destDeck) return false;
+  if (isCustomDeckId(targetDeckId) && !destDeck.items.includes(controlId) && destDeck.items.length >= MAX_ITEMS_PER_CUSTOM_DECK) return false;
+  return true;
+}
+
+/** Show a hidden control (placing it in `targetDeckId` if valid and has room, otherwise its factory home deck). */
 export function showControl(spec: BarSpec, controlId: BarControlId, targetDeckId?: BarDeckId, toIndex?: number): BarSpec {
   const def = CONTROL_BY_ID.get(controlId);
   if (!def) return spec;
-  const dest: BarDeckId = targetDeckId && canPlaceInDeck(controlId, targetDeckId) && spec.decks.some(d => d.id === targetDeckId) ? targetDeckId : def.homeDeck;
+  const dest: BarDeckId = targetDeckId && canDropControlInDeck(spec, controlId, targetDeckId) ? targetDeckId : def.homeDeck;
   return moveControl(spec, controlId, dest, toIndex);
 }
 
 /** Move a control (whether currently visible or hidden) into `targetDeckId` at `toIndex` (default end). */
 export function moveControl(spec: BarSpec, controlId: BarControlId, targetDeckId: BarDeckId, toIndex?: number): BarSpec {
-  if (!canPlaceInDeck(controlId, targetDeckId)) return spec;
-  const destDeck = spec.decks.find(d => d.id === targetDeckId);
-  if (!destDeck) return spec;
-  if (isCustomDeckId(targetDeckId) && !destDeck.items.includes(controlId) && destDeck.items.length >= MAX_ITEMS_PER_CUSTOM_DECK) return spec;
+  if (!canDropControlInDeck(spec, controlId, targetDeckId)) return spec;
 
   const hidden = spec.hidden.filter(id => id !== controlId);
   const decks = spec.decks.map(d => {
@@ -368,8 +378,9 @@ export function planDeckRows(deckId: BarDeckId, visibleItems: readonly BarContro
 
 /** ---- AI / Paste JSON extraction, validation & human diff -------------------------------------------------------------------- */
 
-/** Extract the first JSON object from raw text or a fenced ```json ... ``` AI reply. */
+/** Extract the first JSON object from raw text or a fenced ```json ... ``` AI reply (size-bounded). */
 export function extractJsonObject(text: string): unknown {
+  if (text.length > MAX_PASTE_CHARS) return null;
   const trimmed = text.trim();
   if (!trimmed) return null;
   // Prefer fenced code block if present (handles prose around JSON from Claude/Codex CLI!).
@@ -388,12 +399,12 @@ export function extractJsonObject(text: string): unknown {
 }
 
 export type ProposalParseResult =
-  | { readonly ok: true; readonly spec: BarSpec; readonly warnings: readonly string[]; readonly stale: boolean }
-  | { readonly ok: false; readonly reason: 'empty' | 'not-json' | 'bad-shape' | 'version' | 'no-decks' };
+  | { readonly ok: true; readonly spec: BarSpec; readonly warnings: readonly string[]; readonly ignoredCount: number; readonly stale: boolean }
+  | { readonly ok: false; readonly reason: 'empty' | 'not-json' | 'bad-shape' | 'version' | 'no-decks' | 'no-valid-decks' | 'too-large' };
 
 /**
  * Validate a proposed JSON bar spec (from Paste JSON, `.json` drop, or WebMCP `propose_toolbar`).
- * Strict shape checks + soft warnings for ignored/clamped items + stale `baseRevision` detection.
+ * Strict bounded shape checks + capped warning codes (no untrusted string echoing) + stale `baseRevision` detection.
  */
 export function parseProposedBarSpec(raw: unknown, current: BarSpec): ProposalParseResult {
   if (raw === null || raw === undefined) return { ok: false, reason: 'empty' };
@@ -401,38 +412,86 @@ export function parseProposedBarSpec(raw: unknown, current: BarSpec): ProposalPa
   const obj = raw as Record<string, unknown>;
   if (obj.version !== undefined && obj.version !== BAR_SPEC_VERSION) return { ok: false, reason: 'version' };
   if (!Array.isArray(obj.decks)) return { ok: false, reason: 'no-decks' };
+  if (obj.decks.length > MAX_PROPOSAL_DECKS) return { ok: false, reason: 'too-large' };
+  if (obj.hidden !== undefined && !Array.isArray(obj.hidden)) return { ok: false, reason: 'bad-shape' };
+  const hiddenRaw = Array.isArray(obj.hidden) ? obj.hidden : [];
+  if (hiddenRaw.length > MAX_PROPOSAL_HIDDEN) return { ok: false, reason: 'too-large' };
 
-  const warnings: string[] = [];
-  const baseRev = typeof obj.baseRevision === 'number' ? obj.baseRevision : typeof obj.rev === 'number' ? obj.rev : undefined;
+  const warningSet = new Set<string>();
+  const addWarning = (code: string): void => {
+    if (warningSet.size < MAX_PROPOSAL_WARNINGS) warningSet.add(code);
+  };
+  let ignoredCount = 0;
+
+  const baseRev = typeof obj.baseRevision === 'number' && Number.isInteger(obj.baseRevision) ? obj.baseRevision
+    : typeof obj.rev === 'number' && Number.isInteger(obj.rev) ? obj.rev : undefined;
   const stale = baseRev !== undefined && baseRev !== current.rev;
 
-  // Report unknown ids or pinned-hide attempts as non-fatal warnings so the person & AI see them clearly.
-  const hiddenRaw = Array.isArray(obj.hidden) ? obj.hidden : [];
+  // Report unknown ids or pinned-hide attempts using bounded codes (never echoing arbitrary raw strings).
   for (const h of hiddenRaw) {
-    if (!isControlId(h)) warnings.push(`unknown:${String(h)}`);
-    else if (CONTROL_BY_ID.get(h)?.pinned) warnings.push(`pinned:${h}`);
+    if (!isControlId(h)) { ignoredCount++; addWarning('unknown-control'); }
+    else if (CONTROL_BY_ID.get(h)?.pinned) { ignoredCount++; addWarning(`pinned:${h}`); }
   }
+
+  let validDeckCount = 0;
+  let customSeen = 0;
+  const seenDeckIds = new Set<BarDeckId>();
+  const seenItemIds = new Set<BarControlId>();
+  const boundedDecks: unknown[] = [];
+
   for (const d of obj.decks) {
-    if (!d || typeof d !== 'object' || Array.isArray(d)) continue;
+    if (!d || typeof d !== 'object' || Array.isArray(d)) { ignoredCount++; addWarning('bad-deck-entry'); continue; }
     const rec = d as Record<string, unknown>;
-    if (!isBuiltinDeckId(rec.id) && !isCustomDeckId(rec.id)) warnings.push(`deck:${String(rec.id)}`);
-    if (Array.isArray(rec.items)) {
-      for (const item of rec.items) {
-        if (!isControlId(item)) warnings.push(`unknown:${String(item)}`);
-      }
+    const id = rec.id;
+    let deckId: BarDeckId | null = null;
+    if (isBuiltinDeckId(id)) {
+      if (seenDeckIds.has(id)) { ignoredCount++; addWarning('duplicate-deck'); continue; }
+      deckId = id;
+    } else if (isCustomDeckId(id)) {
+      if (seenDeckIds.has(id)) { ignoredCount++; addWarning('duplicate-deck'); continue; }
+      if (customSeen >= MAX_CUSTOM_DECKS) { ignoredCount++; addWarning('custom-deck-limit'); continue; }
+      deckId = id;
+      customSeen++;
+    } else {
+      ignoredCount++; addWarning('unknown-deck'); continue;
     }
+    if (rec.items !== undefined && !Array.isArray(rec.items)) {
+      ignoredCount++; addWarning('bad-deck-items'); continue;
+    }
+    const rawItems = Array.isArray(rec.items) ? rec.items : [];
+    if (rawItems.length > MAX_PROPOSAL_ITEMS_PER_DECK) return { ok: false, reason: 'too-large' };
+
+    seenDeckIds.add(deckId);
+    validDeckCount++;
+    const cleanItems: BarControlId[] = [];
+    const cap = isCustomDeckId(deckId) ? MAX_ITEMS_PER_CUSTOM_DECK : BAR_CONTROLS.length;
+    for (const item of rawItems) {
+      if (!isControlId(item)) { ignoredCount++; addWarning('unknown-control'); continue; }
+      if (seenItemIds.has(item)) { ignoredCount++; addWarning('duplicate-control'); continue; }
+      if (!canPlaceInDeck(item, deckId)) { ignoredCount++; addWarning('disallowed-deck'); continue; }
+      if (cleanItems.length >= cap) { ignoredCount++; addWarning('custom-deck-full'); continue; }
+      seenItemIds.add(item);
+      cleanItems.push(item);
+    }
+    boundedDecks.push({ id: deckId, ...(rec.title !== undefined ? { title: rec.title } : {}), items: cleanItems });
+  }
+
+  // Reject arrays containing only invalid deck entries (or completely empty proposals with nothing to hide).
+  if (validDeckCount === 0 && (obj.decks.length > 0 || hiddenRaw.length === 0)) {
+    return { ok: false, reason: 'no-valid-decks' };
   }
 
   // Build normalized spec preserving current.rev (Keep bumps rev when committed).
-  const spec = readBarSpec({ version: 1, decks: obj.decks, hidden: hiddenRaw, rev: current.rev });
-  return { ok: true, spec, warnings, stale };
+  const spec = readBarSpec({ version: 1, decks: boundedDecks, hidden: hiddenRaw, rev: current.rev });
+  return { ok: true, spec, warnings: [...warningSet], ignoredCount, stale };
 }
 
 export interface BarDiffSummary {
   readonly reorderedDecks: boolean;
-  readonly addedDecks: readonly { id: BarDeckId; title: string }[];
+  readonly reorderedInDecks: readonly BarDeckId[];
+  readonly addedDecks: readonly { id: BarDeckId; title: string | null }[];
   readonly removedDecks: readonly BarDeckId[];
-  readonly renamedDecks: readonly { id: BarDeckId; title: string }[];
+  readonly renamedDecks: readonly { id: BarDeckId; title: string | null }[];
   readonly hiddenAdded: readonly BarControlId[];
   readonly hiddenRemoved: readonly BarControlId[];
   readonly movedControls: readonly { id: BarControlId; from: BarDeckId; to: BarDeckId }[];
@@ -449,9 +508,22 @@ export function diffBarSpecs(before: BarSpec, after: BarSpec, activeIds: Readonl
 
   const beforeDeckMap = new Map(before.decks.map(d => [d.id, d]));
   const afterDeckMap = new Map(after.decks.map(d => [d.id, d]));
-  const addedDecks = after.decks.filter(d => !beforeDeckMap.has(d.id)).map(d => ({ id: d.id, title: d.title ?? d.id }));
+  const addedDecks = after.decks.filter(d => !beforeDeckMap.has(d.id)).map(d => ({ id: d.id, title: d.title ?? null }));
   const removedDecks = before.decks.filter(d => !afterDeckMap.has(d.id)).map(d => d.id);
-  const renamedDecks = after.decks.filter(d => beforeDeckMap.has(d.id) && d.title !== beforeDeckMap.get(d.id)!.title && d.title).map(d => ({ id: d.id, title: d.title! }));
+  const renamedDecks = after.decks
+    .filter(d => beforeDeckMap.has(d.id) && (d.title ?? null) !== (beforeDeckMap.get(d.id)!.title ?? null))
+    .map(d => ({ id: d.id, title: d.title ?? null }));
+
+  const reorderedInDecks: BarDeckId[] = [];
+  for (const d of after.decks) {
+    const prev = beforeDeckMap.get(d.id);
+    if (!prev) continue;
+    const prevSet = new Set(prev.items);
+    const nextSet = new Set(d.items);
+    const sharedBefore = prev.items.filter(id => nextSet.has(id));
+    const sharedAfter = d.items.filter(id => prevSet.has(id));
+    if (sharedBefore.some((id, i) => sharedAfter[i] !== id)) reorderedInDecks.push(d.id);
+  }
 
   const beforeHidden = new Set(before.hidden);
   const afterHidden = new Set(after.hidden);
@@ -469,5 +541,5 @@ export function diffBarSpecs(before: BarSpec, after: BarSpec, activeIds: Readonl
   }
 
   const hiddenStillActive = hiddenAdded.filter(id => activeIds.has(id));
-  return { reorderedDecks, addedDecks, removedDecks, renamedDecks, hiddenAdded, hiddenRemoved, movedControls, hiddenStillActive };
+  return { reorderedDecks, reorderedInDecks, addedDecks, removedDecks, renamedDecks, hiddenAdded, hiddenRemoved, movedControls, hiddenStillActive };
 }

@@ -4700,7 +4700,6 @@
  "Put back on the bar": "バーに戻す",
  "Off the bar": "バー外",
  "Learning locally: on (stays in this browser, suggestions only)": "ローカル学習: オン（このブラウザ内のみ、提案のみ）",
- "Learning locally: off": "ローカル学習: オフ",
  "Clear": "消去",
  "Turn off": "オフにする",
  "Allow a browser AI connected via WebMCP to read coarse local usage counts. Off by default.": "WebMCP 経由で接続されたブラウザ AI にローカル利用の概算サマリーの読み取りを許可します。既定ではオフです。",
@@ -4728,5 +4727,13 @@
  "{name} — opened {n} times off the bar": "{name} — バー外から {n} 回開かれました",
  "{name} — used on {n} days off the bar": "{name} — バー外で {n} 日利用",
  "{name} — unused over {n} active days": "{name} — アクティブ {n} 日間未使用",
- "{n} active features are hidden off the bar. Click to switch them, open settings, or put them back.": "バー外にオン中の機能が {n} 件あります。クリックして切り替え、設定、またはバーへ戻せます。"
+ "{n} active features are hidden off the bar. Click to switch them, open settings, or put them back.": "バー外にオン中の機能が {n} 件あります。クリックして切り替え、設定、またはバーへ戻せます。",
+ "Learning locally: off (opt-in, stays in this browser, never sent anywhere)": "ローカル学習：オフ（手動オン、このブラウザ内のみ・外部送信なし）",
+ "Custom {n}": "カスタム {n}",
+ "Reorders buttons in {decks}": "{decks} 内のボタンを並べ替え",
+ "Resets title of {deck}": "{deck} のタイトルをリセット",
+ "Another tab changed the top bar while you were editing. Press Keep again to overwrite, or Revert to use the newer layout.": "編集中に別のタブで上部バーが変更されました。上書きするには「保存」をもう一度押すか、「戻す」で新しいレイアウトを使用してください。",
+ "That file or text is too large to be a bar layout.": "ファイルまたはテキストが大きすぎるため、バーレイアウトとして読み込めません。",
+ "The bar is too wide to keep this layout at the current window width. Hide a control or shorten a custom deck first.": "現在のウィンドウ幅ではバーが広すぎて保存できません。先にボタンを隠すかカスタムグループを短くしてください。",
+ "Needs attention": "要確認"
 }

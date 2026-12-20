@@ -5056,7 +5056,6 @@
  "Put back on the bar": "Remettre sur la barre",
  "Off the bar": "Hors de la barre",
  "Learning locally: on (stays in this browser, suggestions only)": "Apprentissage local : activé (reste dans ce navigateur, suggestions uniquement)",
- "Learning locally: off": "Apprentissage local : désactivé",
  "Clear": "Effacer",
  "Turn off": "Désactiver",
  "Allow a browser AI connected via WebMCP to read coarse local usage counts. Off by default.": "Autorise une IA du navigateur connectée via WebMCP à lire le résumé local d'usage. Désactivé par défaut.",
@@ -5116,5 +5115,13 @@
   "one": "{n} fonction active est masquée hors de la barre. Cliquez pour la basculer, ouvrir ses réglages ou la remettre.",
   "many": "{n} fonctions actives sont masquées hors de la barre. Cliquez pour les basculer, ouvrir les réglages ou les remettre.",
   "other": "{n} fonctions actives sont masquées hors de la barre. Cliquez pour les basculer, ouvrir les réglages ou les remettre."
- }
+ },
+ "Learning locally: off (opt-in, stays in this browser, never sent anywhere)": "Apprentissage local : désactivé (sur activation, reste dans ce navigateur, rien n’est envoyé)",
+ "Custom {n}": "Perso {n}",
+ "Reorders buttons in {decks}": "Réorganise les boutons dans {decks}",
+ "Resets title of {deck}": "Réinitialise le titre de {deck}",
+ "Another tab changed the top bar while you were editing. Press Keep again to overwrite, or Revert to use the newer layout.": "Un autre onglet a modifié la barre supérieure pendant votre édition. Cliquez à nouveau sur Conserver pour remplacer, ou sur Annuler pour garder la disposition plus récente.",
+ "That file or text is too large to be a bar layout.": "Ce fichier ou ce texte est trop volumineux pour une disposition de barre.",
+ "The bar is too wide to keep this layout at the current window width. Hide a control or shorten a custom deck first.": "La barre est trop large pour conserver cette disposition à la largeur de fenêtre actuelle. Masquez d’abord un bouton ou raccourcissez un groupe personnalisé.",
+ "Needs attention": "Action requise"
 }
