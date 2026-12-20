@@ -185,7 +185,9 @@ test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unk
     ...over,
   });
   const drop = whoClosedWords(mk(), false);
-  assert.equal(drop.heading, 'Who closed in this drop');
+  assert.equal(drop.heading, 'Who closed during this drop');
+  assert.equal(drop.tag, '');
+  assert.equal(whoClosedWords(mk(), false, true).tag, 'All prices', 'a box says its closes are every price\'s');
   assert.equal(drop.total, '$78M of longs closed, by choice or by force');
   assert.equal(drop.tone, 'sell');
   assert.ok(drop.span.length > 0, 'always states the covered span even when matching the selection');
@@ -196,7 +198,7 @@ test('whoClosedWords formats drops and rises, bold from 2x, omits usual when unk
   ]);
 
   const rise = whoClosedWords(mk({ side: 'short', move: 0.012, from: D0 - 15 * 60_000 }), false);
-  assert.equal(rise.heading, 'Who closed in this rise');
+  assert.equal(rise.heading, 'Who closed during this rise');
   assert.equal(rise.total, '$78M of shorts closed, by choice or by force');
   assert.equal(rise.tone, 'buy');
   assert.ok(rise.span.length > 0);

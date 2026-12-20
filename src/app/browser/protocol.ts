@@ -56,6 +56,8 @@ export type FeedsIn =
   | { type: 'flush' }
   /** Whether the page is shown (the worker has no document): a hidden page's far books are not read (shared/far-book.ts). */
   | { type: 'visible'; shown: boolean }
+  /** Read older flow minutes up to `hours` back on demand (a phone that opened on fewer hours, when a longer Flow span is chosen). */
+  | { type: 'extendFlow'; hours: number }
   | ({ type: 'rpc'; id: number } & RpcCall);
 
 export type FeedsOut =
@@ -76,6 +78,11 @@ export type FeedsOut =
    * `latest.json` came that late too (from and to are then equal while no hour is in).
    */
   | { type: 'late'; from: number; to: number; tiles?: TilesInfo | null; hourBooks?: boolean }
+  /**
+   * An on-demand flow extend (`extendFlow`) finished or failed: `from` is where the flow the page can now ask for begins (0 if none), `ok`
+   * whether every missing hour was read, and `hours` the window (capped at a day) this completion covers.
+   */
+  | { type: 'flowExtended'; from: number; ok: boolean; hours: number }
   /** Where the long history's depth begins (its tiles' first window), as soon as the service's `latest.json` says: well before its hours are read. */
   | { type: 'depthFrom'; first: number }
   /** The engine could not be started: nothing will be answered, so the page should say so instead of waiting. */
