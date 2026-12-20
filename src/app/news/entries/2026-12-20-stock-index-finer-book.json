@@ -1,6 +1,6 @@
 {
- "id": "2026-12-17-stock-index-finer-book",
- "date": "2026-12-17",
+ "id": "2026-12-20-stock-index-finer-book",
+ "date": "2026-12-20",
  "kind": "better",
  "text": {
   "en": "SP500 and XYZ100: the order book is ten times finer near the price, in rows of $1 and $10. You see it on the heatmap and in the Depth pane.",
