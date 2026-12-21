@@ -898,6 +898,7 @@ html[data-material="glass"] :is(.panel, .menu):not(.glass-over) { background: tr
 html[data-material="glass"] :is(.toolbar, .statusbar, .dock, .panel, .menu) :is(button:not(.on):not(.help):not(.menu-item):not(.data-item):not(.chip):not(.dock-tab):not(.waves-btn):not(.tour-btn):not(.tour-invite-go):not(.key-go):not(.data-go):not(.pos-why):not(.rl-copy-prompt):not(.bar-ed-keep):not(.bar-grip):not(.ls-apply-btn):not(.install:hover):not(:active), select) { background-color: color-mix(in srgb, var(--face) 82%, transparent); }
 html[data-material="glass"] .panel-tools { background: color-mix(in srgb, var(--face) 70%, transparent); }
 html[data-material="glass"] :is(.look-studio, .look-studio .menu, .look-studio .ls-inline-panel) { background: var(--panel); }
+html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .menu, .look-studio .ls-inline-panel) { background: var(--face); }
 
 /* ==== Orthogonal Design Systems (`html[data-design]`) & Component Anatomy (`data-led`, `data-focus`, `data-cap`, `data-finish`) === */
 :root {
@@ -1291,17 +1292,18 @@ html[data-material="glass"] :is(.look-studio, .look-studio .menu, .look-studio .
   display: flex; flex-direction: column; gap: 10px; padding: 10px 12px;
 }
 .look-studio .menu { z-index: 120; background: var(--panel); }
+:where([data-frame="bevel"]) :is(.look-studio, .look-studio .menu, .look-studio .ls-card, .look-studio .ls-inline-panel) { background: var(--face); }
 html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) { width: max-content; max-width: calc(100vw - 24px); }
 html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-item .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .ls-top-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .ls-field { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; }
 .ls-field-k { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
-.ls-drop-btn { display: inline-flex; align-items: center; justify-content: space-between; min-width: 158px; height: 26px; padding: 0 8px; font-weight: 600; }
+.ls-drop-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 158px; height: 26px; padding: 0 8px; font-weight: 600; }
 .ls-drop-btn.theme-btn > span:not(.swatch) { margin-right: auto; }
 .ls-drop-btn::after { color: currentColor; }
 .ls-drop-btn:not(.theme-btn)::after {
-  content: ""; flex: none; width: 0; height: 0; border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0; margin-left: 6px;
+  content: ""; flex: none; width: 0; height: 0; border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0; margin-left: 2px;
 }
 .ls-top-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .ls-tool-btn { height: 26px; padding: 0 9px; font-size: 11.5px; }
@@ -1320,7 +1322,7 @@ html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-ite
   padding: 4px 6px 5px; gap: 6px;
 }
 .ls-mock-bar .deck-tools { margin-left: auto; min-width: 96px; }
-.ls-micro-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, .85fr) minmax(0, .95fr); gap: 8px; align-items: start; }
+.ls-micro-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, .92fr) minmax(0, .93fr); gap: 8px; align-items: start; }
 .ls-micro-left { display: flex; flex-direction: column; gap: 8px; }
 .ls-card {
   display: flex; flex-direction: column; gap: 6px; padding: 7px 8px;
@@ -1328,7 +1330,7 @@ html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-ite
 }
 .ls-card-k { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
 .ls-states-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.ls-states-row button { height: 22px; padding: 0 6px; font-size: 11px; white-space: nowrap; }
+.ls-states-row button { height: 22px; padding: 0 5px; font-size: 11px; white-space: nowrap; }
 .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 7%, var(--face)) !important; }
 .ls-sim-active { background: color-mix(in srgb, var(--text) 13%, var(--face)) !important; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 75%, transparent) !important; }
 :root[data-frame="bevel"] .ls-sim-active { border-width: 2px 0 0 2px !important; border-color: var(--bv-c-pressed) !important; border-image: var(--bv-pressed) 2 / 2px !important; background: var(--face) !important; box-shadow: none !important; }
@@ -1339,9 +1341,12 @@ html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-ite
 .ls-mock-conn::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--bid); margin-right: 5px; }
 
 .ls-inline-menu { position: static; width: auto; min-width: 0; max-height: none; z-index: auto; }
+:where(:root:not([data-frame="bevel"])) .ls-inline-menu .menu-item { padding: 5px 8px; gap: 7px; font-size: 11.5px; }
+.ls-inline-menu .menu-item .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ls-inline-menu .swatch i { width: 7px; height: 11px; }
 .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 16%, var(--panel)) !important; box-shadow: inset 2px 0 0 var(--ui); }
 :where([data-frame="bevel"]) .ls-sim-menu-hi { background: var(--bar) !important; color: var(--bar-text) !important; box-shadow: none; }
+:where([data-frame="textmode"]) .ls-sim-menu-hi { background: var(--text) !important; color: var(--bg) !important; box-shadow: none; }
 .ls-inline-panel { position: static; width: auto; max-height: none; z-index: auto; }
 .ls-inline-panel .panel-head { cursor: default; }
 .ls-inline-panel-body { padding: 7px 9px; gap: 6px; max-height: none; }
@@ -1373,10 +1378,12 @@ html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-ite
 
 /* Compact / Phone bottom-sheet layout for Design Studio */
 html[data-bar="compact"] .look-studio {
+  z-index: 95;
   left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
   width: 100% !important; max-height: 88dvh !important; border-bottom: 0;
   border-radius: var(--radius) var(--radius) 0 0;
 }
+html[data-bar="compact"] .look-studio .menu:not(.ls-inline-menu) { z-index: 120; }
 html[data-bar="compact"] .ls-micro-grid { grid-template-columns: 1fr; }
 html[data-bar="compact"] .ls-anatomy-grid { grid-template-columns: 1fr; }
 html[data-bar="compact"] .ls-foot { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }

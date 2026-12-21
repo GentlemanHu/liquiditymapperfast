@@ -42,6 +42,17 @@ export interface MenuHandlers {
   onSelect(id: string): void;
 }
 
+/**
+ * Target border-box width for a desktop dropdown menu after `max-height` triggers vertical scrolling:
+ * when a classic (non-overlay) scrollbar steals `scrollbarWidth` pixels inside a `width: max-content` menu
+ * (e.g. 16 px in Bevel or thin Windows scrollbars in Editor), widen the box by the scrollbar width so
+ * single-line labels never clip with an ellipsis or wrap onto two lines, without double-counting if the
+ * browser already expanded the border-box.
+ */
+export function menuBoxWidth(naturalW: number, offsetW: number, scrollbarWidth: number, maxW: number): number {
+  return Math.max(0, Math.min(maxW, Math.max(offsetW, Math.ceil(naturalW + Math.max(0, scrollbarWidth)))));
+}
+
 /** The menus that are open, so that they can be closed from outside (the tour clears the page before it points at it; a key pressed for it would reach the chart too). */
 const opened = new Set<() => void>();
 export const closeMenus = (): void => { for (const close of [...opened]) close(); };
@@ -138,7 +149,22 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     options.onClose?.();
   }
   root.onpointerleave = () => handlers.onPreview(null);
+  const naturalW = compactBar() ? 0 : (Math.ceil(root.getBoundingClientRect().width) || root.offsetWidth);
   anchor.classList.add('open'); scrim.sync(); place(); opened.add(close);
+  if (!compactBar()) {
+    // If max-height just introduced a classic vertical scrollbar (e.g. 16 px in Bevel), widen the menu by the scrollbar's width
+    // before measuring and locking row heights so long single-line labels ("Automatic · Colour-blind safe, light") neither wrap nor clip.
+    const cs = getComputedStyle(root);
+    const borderX = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    const sb = root.clientWidth > 0 ? Math.max(0, root.offsetWidth - root.clientWidth - borderX) : 0;
+    const targetW = menuBoxWidth(naturalW, root.offsetWidth, sb, window.innerWidth - 16);
+    if (targetW > root.offsetWidth) {
+      const a = anchor.getBoundingClientRect();
+      root.style.boxSizing = 'border-box';
+      root.style.width = `${targetW}px`;
+      root.style.left = `${Math.min(Math.max(8, align === 'right' ? a.right - targetW : a.left), window.innerWidth - targetW - 8)}px`;
+    }
+  }
   // A preview restyles the whole page, and another frame's rows are taller or shorter: the list grew past the window's edge (the last themes
   // vanished while the pointer was on it, Karl 2026-10-17) and its rows slid under a still pointer, previewing a neighbour. The menu keeps
   // the sizes it opened with, so a preview changes colours and type, never where a row is.

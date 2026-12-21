@@ -14,7 +14,7 @@ import type { DataSource } from './source.ts';
 import { loadKernels } from './kernels.ts';
 import { Store, autoTheme, initialState, slotsFor, themeChange, type AppState } from './store.ts';
 import { paletteOf, resolveThemeId } from './theme.ts';
-import { applyLook } from './look.ts';
+import { applyLook, type LookSettings } from './look.ts';
 import { CUSTOM_THEMES_KEY, loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
 import { RESTORED_KEY, restoreResult } from './backup.ts';
 import { UiGlass } from './glass/ui-glass.ts';
@@ -976,21 +976,14 @@ async function main(): Promise<void> {
   hub.onAbsorptionChanged = () => { heat.invalidate(); range.refreshHeld(); };
   toolbar.absorptionInfo = () => heat.absorptionThresholdText();
   // Hovering a theme or design in the Appearance Studio shows it everywhere without saving it; Cancel puts the saved look back.
-  toolbar.onPreviewTheme = id => {
-    const name = id ?? store.state.theme;
-    const { palette, resolved } = applyLook(name, store.state.look, id === null);
-    glass.setPalette(palette); meter.setStyle(resolved.fps);
-    for (const p of themedAll()) p.setPalette(name);
-    toolbar.previewTheme(name);
-  };
-  toolbar.onPreviewLook = snap => {
-    const theme = snap ? snap.theme : store.state.theme;
-    const look = snap ? snap.look : store.state.look;
-    const { palette, resolved } = applyLook(theme, look, snap === null);
+  const previewLook = (theme: string, look: LookSettings, persist: boolean): void => {
+    const { palette, resolved } = applyLook(theme, look, persist);
     glass.setPalette(palette); meter.setStyle(resolved.fps);
     for (const p of themedAll()) p.setPalette(theme);
     toolbar.previewTheme(theme);
   };
+  toolbar.onPreviewTheme = id => previewLook(id ?? store.state.theme, store.state.look, id === null);
+  toolbar.onPreviewLook = snap => previewLook(snap ? snap.theme : store.state.theme, snap ? snap.look : store.state.look, snap === null);
   heat.onStats = () => toolbar.sync(store.state, heat.window, heat.drawnScale);
   toolbar.liqScaleOf = () => heat.liqMapScale;
   // A backup restored as this page started (backup.ts): said once.

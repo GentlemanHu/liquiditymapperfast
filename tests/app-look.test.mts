@@ -7,6 +7,7 @@ import {
   LookSession, readLook, resolveLook, sameLook,
 } from '../src/app/look.ts';
 import { STREAM_BARS, StreamRing } from '../src/app/fps/stream.ts';
+import { menuBoxWidth } from '../src/app/menu.ts';
 
 test('readLook validates every field and defaults to Machined Cockpit with live-stream FPS', () => {
   assert.deepEqual(DEFAULT_LOOK, { design: 'machined', led: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'stream' });
@@ -176,10 +177,27 @@ test('chrome.css and styles.css enforce non-overlapping fold key, all 8 designs,
   assert.ok(chrome.includes('.ls-drop-btn { display: inline-flex; align-items: center;'), 'Design dropdown button uses flex centering');
   assert.ok(chrome.includes('html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-item .label { white-space: nowrap;'), 'desktop Design Studio dropdown rows stay single-line');
   assert.ok(chrome.includes('.ls-inline-menu .swatch i { width: 7px; height: 11px; }'), 'inline Overlays specimen menu uses compact 7x11 swatches');
+  assert.ok(chrome.includes(':where([data-frame="bevel"]) :is(.look-studio, .look-studio .menu, .look-studio .ls-card, .look-studio .ls-inline-panel) { background: var(--face); }'), 'bevel Design Studio surfaces use authentic --face instead of white --panel');
+  assert.ok(chrome.includes('html[data-bar="compact"] .look-studio {\n  z-index: 95;'), 'compact/phone Design Studio sits above its z-94 backdrop');
+  assert.ok(chrome.includes('html[data-bar="compact"] .look-studio .menu:not(.ls-inline-menu) { z-index: 120; }'), 'compact/phone Design Studio dropdown menu sits above its z-115 scrim');
+  assert.ok(chrome.includes(':where([data-frame="textmode"]) .ls-sim-menu-hi { background: var(--text) !important; color: var(--bg) !important; box-shadow: none; }'), 'textmode simulated hovered menu row uses inverse video');
   assert.ok(lookStudio.includes('Math.min(860, window.innerWidth - 24)'), 'LookStudio desktop modal width matches 860px cap');
   const studio = fs.readFileSync('docs/proposals/design-overhaul/studio.html', 'utf8');
   assert.ok(!studio.includes(':root[data-theme="light"] .cockpit-root button.on'), 'studio light inverse button.on is scoped strictly to current baseline');
   assert.ok(studio.includes(':where([data-theme="light"][data-design="current"]) .cockpit-root button.on'), 'studio scopes light inverse slab to current baseline only');
   assert.ok(studio.includes('.cockpit-root .deck-tools > legend.tools-legend > .bar-collapse'), 'studio fold key beats .cockpit-root button height/padding');
   assert.ok(studio.includes('tipSuppressedFor'), 'studio dismisses and guards hover tooltips on button click');
+});
+
+test('menuBoxWidth expands desktop scrolling menus by classic scrollbar width without double-counting or viewport overflow', () => {
+  // Blink subtracts 16 px Bevel scrollbar from clientWidth while offsetWidth stays at naturalW (301 px): expands to 317 px so labels never clip.
+  assert.equal(menuBoxWidth(301, 301, 16, 1264), 317);
+  // Browser already expanded offsetWidth to 317 px for the 16 px scrollbar: never double-counts to 333 px.
+  assert.equal(menuBoxWidth(301, 317, 16, 1264), 317);
+  // Non-scrolling menu or overlay scrollbars (sb = 0): keeps exact natural width.
+  assert.equal(menuBoxWidth(240, 240, 0, 1264), 240);
+  // Subpixel natural width rounds up before adding scrollbar width.
+  assert.equal(menuBoxWidth(301.2, 301, 10, 1264), 312);
+  // Clamps safely to viewport cap on narrow windows.
+  assert.equal(menuBoxWidth(380, 380, 16, 360), 360);
 });
