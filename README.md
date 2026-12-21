@@ -57,14 +57,15 @@ Most crypto order-flow tools force a compromise between **speed**, **analytical 
 
 - **Zero-config start, zero browser runtime dependencies** — Open the page and it connects directly to public exchange feeds from a Web Worker. No UI framework, no login wall, and no required backend.
 - **Fast on real books** — Hot inner loops (heatmap rasterisation, level spreading, distance merging) run in pure Rust/WebAssembly (`crates/hlm-kernels/`) behind a WebGL2 shader renderer with an automatic 2D-canvas fallback and frame-paced multi-pane drawing.
-- **Honest recording — never fabricated history** — Stale or disconnected feeds leave explicit gaps instead of being carried forward. Every pane tracks exact recording coverage, marks partial candles hollow, draws a dashed line where recording began, and warns when a view extends beyond recorded data.
+- **Audited venues — quality over inflated exchange counts** — Most aggregators compete on headline venue counts without asking whether every exchange improves the map. LiquidityMapperFast audits every public order book against live traded flow, depth reach, update cadence, and feed integrity — capping, keeping off by default, or excluding venues with toxic or distorted order books, unverifiable volume, or noisy feeds, and automatically dropping crossed or stale books at runtime (see [Audited venues](#audited-venues-why-some-exchanges-are-capped-or-excluded)).
+- **Honest recording — never fabricated history** — Stale or disconnected feeds leave explicit gaps instead of being carried forward. Every pane tracks exact recording coverage, draws partial-minute Flow history bars hollow, marks a dashed line where recording began, and warns when a view extends beyond recorded data.
 - **App first, reusable base layer underneath** — Rather than building one monolithic app or premature abstract packages, the data engine, Rust/WASM kernels, heatmap renderer, and sandboxed script VM live behind strict import boundaries enforced on every test run so other tools can build on top.
 - **Local-first, zero-inbound security boundary** — Settings, layouts, drawings, scripts, and browser recordings stay on your device. Neither `liquiditymapper.com` nor the local `8787` recorder ever holds exchange API keys, wallet signing code, or remote executable plugins, and nothing external can call into the app. Optional private account connectivity flips the model inside out: separate local processes push scoped snapshots over loopback `127.0.0.1` via the `lmf` CLI (see [Security Model & Local CLI Connectors](#security-model--local-cli-connectors)).
 
 <p align="center">
-  <img src="docs/images/readme/honest-recording.svg" alt="Naive carry-forward vs LiquidityMapperFast honest recording: dashed recording-start line, hatched disconnect gap, hollow partial candle, and per-pane coverage ribbon" width="100%" />
+  <img src="docs/images/readme/honest-recording.svg" alt="Naive carry-forward vs LiquidityMapperFast honest recording: dashed recording-start line, hatched disconnect gap, hollow partial Flow history bar, and per-pane coverage ribbon" width="100%" />
   <br />
-  <sub><em>Why coverage honesty matters: naive carry-forward smears stale books into fake ghost walls across an outage, whereas LiquidityMapperFast marks recording start, hatches feed gaps, renders partial minutes hollow, and tracks coverage per pane.</em></sub>
+  <sub><em>Why coverage honesty matters: naive carry-forward smears stale books into fake ghost walls across an outage, whereas LiquidityMapperFast marks recording start, hatches feed gaps, renders partial Flow-history minutes hollow, and tracks coverage per pane.</em></sub>
 </p>
 
 ---
@@ -113,13 +114,13 @@ Most crypto order-flow tools force a compromise between **speed**, **analytical 
 ### Derivatives & Liquidation Levels
 
 <p align="center">
-  <img src="docs/images/readme/derivatives-levels.gif" alt="Animated Derivatives and Hyperliquid BTC levels showing solid Liquidation levels, dashed side-swapped Stop Loss and Take Profit lane, Open Interest and Funding gauges, and 3-column Everyone, +PnL, and -PnL trader cohort splits" width="100%" />
+  <img src="docs/images/readme/derivatives-levels.gif" alt="Animated unified Derivatives and Hyperliquid BTC levels view showing candles over the historical liquidations heatmap, three vertical cohort map stripes (Everyone, +PnL, −PnL), paired side-by-side Liq and Stops part-profiles per cohort with shaded cumulative curves and dashed side-swapped Take-Profit curves, plus Open Interest and Funding / HL Long-Short telemetry" width="100%" />
   <br />
-  <sub><em>BTC candles sweeping into <strong>Hyperliquid Liquidation levels</strong> with <strong>Stop loss</strong> and <strong>Take profit</strong> levels isolated on a side-swapped dashed lane, paired with Open Interest / Funding telemetry and synchronized <code>Everyone</code> · <code>+PnL</code> · <code>−PnL</code> trader cohorts.</em></sub>
+  <sub><em>Unified <strong>Hyperliquid BTC levels</strong> setup: candles over the historical liquidations heatmap, three cohort map <strong>stripes</strong> (<code>Everyone</code> · <code>+PnL</code> · <code>−PnL</code>), paired <code>Liq | Stops</code> <strong>part profiles</strong> with shaded cumulative curves and dashed side-swapped <strong>Take profit</strong> curves on each <code>Liq</code> column, plus live Open Interest and Funding / HL Long-Short telemetry.</em></sub>
 </p>
 
 - **Cross-exchange derivatives panes**: open interest (exchange public history plus live 1-minute samples and Binance daily archives), funding (completed settlements, accruing rate, premium, and who opened), long/short ratios, and exchange liquidations.
-- **Hyperliquid BTC levels**: live and historical **Liquidation levels**, **Stop loss**, and **Take profit** levels (shown with dashed strokes on their own side-swapped lane so they never distort the liquidation curve), plus trader cohort splits (**Everyone**, **+PnL**, **−PnL**, 2- and 3-column layouts) and Hyperliquid long/short wallet/dollar ratios.
+- **Hyperliquid BTC levels**: live and historical **Liquidation levels**, **Stop loss**, and **Take profit** levels — with Liquidations and Stops combined or split into paired side-by-side `Liq | Stops` part profiles alongside vertical map stripes (with bright price-facing cluster edges and whale diamonds), and **Take profit** isolated on its own dashed, side-swapped cumulative curve so closing sells above price and buys below price never distort liquidation totals — plus trader cohort splits (**Everyone**, **+PnL**, **−PnL**, 2- and 3-column layouts) and Hyperliquid long/short wallet/dollar ratios.
 
 ### Chart Analysis, Replay & Scripting
 
@@ -240,9 +241,19 @@ The default set enables **11 spot and perpetual markets** chosen for 24 h volume
 | **Coinbase** | — | ✓ | Yes |
 | **MEXC** | ✓ (20 levels) | — | Optional (off by default) |
 
-- **Why Gate.io and MEXC are not in the default set**: both carry significant volume but expose only shallow public book snapshots.
 - **Geo-restriction handling**: Binance spot automatically falls back to `data-api.binance.vision` / `data-stream.binance.vision` (port 443) when primary endpoints refuse; if a venue remains unreachable from your region, the page flags it and suggests a VPN while keeping other venues running.
 - **Local server additions (up to 29 markets across 20 exchanges)**: adds Gate.io, Kraken, KuCoin, HTX, Bitfinex, BitMEX, Crypto.com, Bitstamp, WhiteBIT, Phemex, dYdX, and Aster on BTC.
+
+### Audited Venues: Why Some Exchanges Are Capped or Excluded
+
+Rather than inflating headline venue counts with every public WebSocket on the internet, every candidate exchange is audited side by side against live traded flow, resting depth reach, open interest, update cadence, and book integrity. Because an aggregated heatmap adds resting books together, even one distorted or toxic order book can drown out real market depth across every other venue — so exchanges that degrade the data are capped, kept off by default, or excluded outright (see [docs/reference.md](docs/reference.md) and [docs/coins.md](docs/coins.md)):
+
+- **MEXC perpetual** *(optional, off by default, capped to 20 levels)*: rests `$309M`–`$485M` within 50 bp (`3×`–`5×` Binance's resting depth) on only ~25% of Binance's live traded flow, and exposes no CORS REST headers; including its full book would let one venue dominate every wall on the map without reflecting where trading actually occurs.
+- **BloFin** *(excluded)*: rests up to `2×` Binance's depth within 10 bp (`$70M`–`$108M`; `~$400M` within 50 bp) on ~3% of Binance's volume, distorting aggregated liquidity.
+- **Kraken Futures (`PF_XBTUSD`)** *(excluded)*: disproportionate resting depth (`$30M` / `$85M` within 10 / 50 bp on `$0.4B`/day) paired with ~760 book messages/s (`~100 KB/s`, more than all 11 default markets combined) and no CORS REST.
+- **Gate.io perpetual** *(optional on local server, excluded from defaults)*: reports roughly `2×` its observed live traded flow (`$4.53B` 24 h reported vs 21% of Binance's live 5-min flow) while capping public REST snapshots at 300 levels (~15 bp) with ~3.4 s response latency.
+- **Bitunix** *(excluded from browser, optional on local server)*: publishes no open interest to corroborate reported volume, floods full-book snapshots at `~1.5 MB/s` (~20× all 11 default markets combined), and omits trade IDs and sub-second timestamps.
+- **Live runtime & listing guards**: ungrouped browser books are withheld on any crossed touch (`>0 bp`), grouped/server books are pulled off the map whenever crossed by `>5 bp`, one-sided or stale feeds drop out automatically, and altcoin listings enforce `≥9` of 11 default markets with `≤2%` cross-venue price agreement (catching real ticker collisions such as Binance spot `LIT` trading at `0.21×` price).
 
 ### Coins (147 listed)
 
