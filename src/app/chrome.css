@@ -90,6 +90,49 @@ dialog.guide::backdrop { background: rgba(8, 10, 14, .55); }
 button, select { border-color: var(--edge); border-radius: var(--radius); background: var(--face); }
 button:hover, select:hover { border-color: var(--text); }
 button.open { border-color: var(--text); }
+/* Machined Cockpit Overhaul (Editor frame): subtle top specular bevel and bottom recess on tactile controls, recessed LED jewel sockets,
+   milled split-button end-caps, architectural deck bays, and crisp rim-lit menus/panels — zero layout shift, zero blur, zero specificity escalation. */
+:where([data-frame="editor"] :is(button:not(.menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary), select)) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 58%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 42%, transparent);
+}
+:where([data-frame="editor"] :is(button:not(.menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary), select):hover:not(:disabled, .on)) {
+  background: color-mix(in srgb, var(--hi) 14%, var(--face));
+}
+:where([data-frame="editor"] button:active:not(:disabled, .on, .menu-item, .dock-tab, .help, .grip, .shot-btn, .shot-primary)) {
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 85%, transparent);
+}
+:where([data-frame="editor"] .split > .split-cfg:not(:hover, .open)) {
+  background: color-mix(in srgb, var(--bg) 20%, var(--face));
+}
+:where([data-frame="editor"] .led-btn::before) {
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .45), 0 0 0 1px color-mix(in srgb, var(--edge) 65%, transparent);
+}
+:where([data-frame="editor"] .led-btn[data-state="on"]::before) {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 55%, transparent), 0 0 6px color-mix(in srgb, var(--bid) 55%, transparent);
+}
+:where([data-frame="editor"] .led-btn[data-state="on"][data-note="running"]::before) {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 55%, transparent), 0 0 6px color-mix(in srgb, var(--warn) 55%, transparent);
+}
+:where([data-frame="editor"] .led-btn[data-state="on"][data-note="error"]::before) {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 60%, transparent), 0 0 6px color-mix(in srgb, var(--ask) 60%, transparent);
+}
+:where([data-frame="editor"] :is(.sound-btn, .notify-btn)[data-state="locked"]::before) {
+  box-shadow: 0 0 0 1px rgba(230, 167, 0, .6), 0 0 6px rgba(230, 167, 0, .55);
+}
+:where([data-frame="editor"] :is(.panel, .menu, dialog.venues, .tour-card)) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), 0 10px 26px color-mix(in srgb, var(--shadow) 88%, transparent), 0 2px 6px var(--shadow);
+}
+:where([data-frame="editor"] .hovercard) {
+  border-color: var(--edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), 0 8px 20px var(--shadow);
+}
+:where([data-frame="editor"] .menu-item:is(:hover, :focus-visible)) {
+  box-shadow: inset 2px 0 0 var(--ui);
+}
+:where([data-frame="editor"] .statusbar .status-item ~ .status-item) {
+  padding-left: 10px;
+  border-left: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
+}
 /* The lamp button of a panel that is open sits a step in from its face (the bevel presses it in its own way). */
 /* A button lit and open at once (the Chart type button with its menu or its Candle colours panel open) stays lit: the open tint is for one that is not (review 2026-11-12: the tint under a lit button's light glyph read at 1.1-1.4 : 1 in ten themes). */
 /* The :not(.on) inside :where() adds nothing to the rule's weight, so the rules that light an open button themselves (button.help.open) still win (review round 2). */
@@ -138,11 +181,13 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 /* A lit button on a dark Editor theme is a tint of the theme's accent with an outline in it, not a slab of the text colour (cream or lavender, the brightest thing on a dark
    page) and not the title bar's tone (hardly lighter than the face in Slate and Charcoal). The label keeps its colour and its weight, so nothing moves when it lights, and
    the outlines keep tiles that touch apart. */
-:where([data-frame="editor"][data-theme="dark"]) button.on { background: color-mix(in srgb, var(--ui) 25%, var(--face)); color: var(--text); border-color: var(--ui); }
+:where([data-frame="editor"][data-theme="dark"]) button.on {
+  background: color-mix(in srgb, var(--ui) 24%, var(--face)); color: var(--text); border-color: var(--ui);
+  box-shadow: inset 0 -2px 0 var(--ui), inset 0 1px 0 color-mix(in srgb, var(--ui) 36%, transparent);
+}
 
-/* The top bar's decks: a pair of hairlines with the title in the frame line, in a tone that shows: the control edge and the quiet line, half and half, so it is never
-   fainter than the line was (1.9 to 2.9:1 against the bar in the Editor and Paper themes, where the line alone was 1.1 to 2.7). */
-.toolbar .deck { border: 3px double color-mix(in srgb, var(--edge) 55%, var(--line)); border-radius: var(--radius); }
+/* The top bar's decks: a crisp recessed instrument bay in the Editor frame (Paper, Bevel and Text mode draw their own below). */
+.toolbar .deck { border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line)); border-radius: var(--radius); background: color-mix(in srgb, var(--bg) 20%, var(--face)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent); }
 
 /* ==== Paper: the Editor, softer: rounder corners, windows lifted by their outline alone ============================================ */
 :where([data-frame="paper"]) .panel, :where([data-frame="paper"]) .lv-pop, :where([data-frame="paper"]) .menu, :where([data-frame="paper"]) dialog.venues, :where([data-frame="paper"]) .tour-card { box-shadow: 0 2px 0 var(--shadow); }
@@ -152,7 +197,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="paper"]) .menu-item:hover, :where([data-frame="paper"]) .menu-item:focus-visible { background: color-mix(in srgb, var(--text) 7%, var(--panel)); }
 :where([data-frame="paper"]) .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) { background: color-mix(in srgb, var(--text) 7%, transparent); }
 
-:where([data-frame="paper"]) .toolbar .deck { border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line)); }
+:where([data-frame="paper"]) .toolbar .deck { border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line)); background: transparent; box-shadow: none; }
 
 /* ==== Bevel: the 1990s desktop ==================================================================================================== */
 /* Every edge here is a pixel map, not a CSS border. A nine-slice `border-image` (5 x 5, slice 2: the two rings of a 2 px bevel, outer ring first) is
@@ -208,6 +253,10 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   --bv-sliders: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='11'%20height='9'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M3%200h3v1h-3zM0%201h11v1h-11zM3%202h3v1h-3zM7%203h3v1h-3zM0%204h11v1h-11zM7%205h3v1h-3zM1%206h3v1h-3zM0%207h11v1h-11zM1%208h3v1h-3z'/%3E%3C/svg%3E");
   --bv-bullet-white: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='6'%20height='6'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23ffffff'%20d='M1%200h4v1h-4zM0%201h6v1h-6zM0%202h6v1h-6zM0%203h6v1h-6zM0%204h6v1h-6zM1%205h4v1h-4z'/%3E%3C/svg%3E");
   --bv-tip: #ffffe1;
+  --bv-tip-text: #000;
+  --bv-tip-muted: #404040;
+  --bv-tip-border: #000;
+  --bv-list-border: #000;
   /* A window, a menu and a note cast no shadow in this look (the desktop of the time drew none: a window is told from what lies under it by its dark lower
      and right edges). For the hard offset shadow of the earlier look, set this to `2px 2px 0 var(--shadow)`. */
   --bv-shadow: none;
@@ -218,17 +267,56 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   --bv-c-sunken: var(--lo) var(--edge-lit) var(--edge-lit) var(--lo);
   --bv-c-window: var(--hi) var(--edge) var(--edge) var(--hi);
 }
+/* Classic 95 Dark (retro-futurist dark bevel): 5-tone gunmetal-obsidian pixel bevels (#687182 outer lit, #424856 inner lit, #262a33 face,
+   #14171d inner shadow, #060709 outer shadow), phosphor-mint checks on sunken obsidian wells, cobalt-navy title bars, and warm dark-amber CRT notes. */
+:root[data-frame="bevel"][data-theme="dark"] {
+  --bv-raised: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h4v1h-4zM0%201h1v1h-1zM0%202h1v1h-1zM0%203h1v1h-1z'/%3E%3Cpath%20fill='%23060709'%20d='M4%200h1v1h-1zM4%201h1v1h-1zM4%202h1v1h-1zM4%203h1v1h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%23424856'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M3%201h1v1h-1zM3%202h1v1h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-pressed: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23060709'%20d='M0%200h4v1h-4zM0%201h1v1h-1zM0%202h1v1h-1zM0%203h1v1h-1z'/%3E%3Cpath%20fill='%23687182'%20d='M4%200h1v1h-1zM4%201h1v1h-1zM4%202h1v1h-1zM4%203h1v1h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%2314171d'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%23424856'%20d='M3%201h1v1h-1zM3%202h1v1h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-sunken: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2314171d'%20d='M0%200h4v1h-4zM0%201h1v1h-1zM0%202h1v1h-1zM0%203h1v1h-1z'/%3E%3Cpath%20fill='%23687182'%20d='M4%200h1v1h-1zM4%201h1v1h-1zM4%202h1v1h-1zM4%203h1v1h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%23060709'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%23424856'%20d='M3%201h1v1h-1zM3%202h1v1h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-window: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23424856'%20d='M0%200h4v1h-4zM0%201h1v1h-1zM0%202h1v1h-1zM0%203h1v1h-1z'/%3E%3Cpath%20fill='%23060709'%20d='M4%200h1v1h-1zM4%201h1v1h-1zM4%202h1v1h-1zM4%203h1v1h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%23687182'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M3%201h1v1h-1zM3%202h1v1h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-default: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23060709'%20d='M0%200h7v1h-7zM0%201h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM5%202h2v1h-2zM0%203h1v1h-1zM5%203h2v1h-2zM0%204h1v1h-1zM5%204h2v1h-2zM0%205h7v1h-7zM0%206h7v1h-7z'/%3E%3Cpath%20fill='%23687182'%20d='M1%201h4v1h-4zM1%202h1v1h-1zM1%203h1v1h-1zM1%204h1v1h-1z'/%3E%3Cpath%20fill='%23424856'%20d='M2%202h2v1h-2zM2%203h1v1h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M4%202h1v1h-1zM4%203h1v1h-1zM2%204h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-etched: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23111419'%20d='M0%200h4v1h-4zM0%201h1v1h-1zM3%201h1v1h-1zM0%202h1v1h-1zM3%202h1v1h-1zM0%203h4v1h-4z'/%3E%3Cpath%20fill='%23485060'%20d='M4%200h1v1h-1zM1%201h2v1h-2zM4%201h1v1h-1zM1%202h1v1h-1zM4%202h1v1h-1zM4%203h1v1h-1zM0%204h5v1h-5z'/%3E%3C/svg%3E");
+  --bv-field: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='3'%20height='3'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23111419'%20d='M0%200h2v1h-2zM0%201h1v1h-1z'/%3E%3Cpath%20fill='%234f5768'%20d='M2%200h1v1h-1zM2%201h1v1h-1zM0%202h3v1h-3z'/%3E%3C/svg%3E");
+  --bv-select: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='21'%20height='9'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2314171d'%20d='M0%200h20v1h-20zM0%201h1v1h-1zM0%202h1v1h-1zM0%203h1v1h-1zM17%203h1v1h-1zM0%204h1v1h-1zM17%204h1v1h-1zM0%205h1v1h-1zM4%205h14v1h-14zM0%206h1v1h-1zM0%207h1v1h-1z'/%3E%3Cpath%20fill='%23687182'%20d='M20%200h1v1h-1zM20%201h1v1h-1zM3%202h15v1h-15zM20%202h1v1h-1zM3%203h1v1h-1zM20%203h1v1h-1zM3%204h1v1h-1zM20%204h1v1h-1zM3%205h1v1h-1zM20%205h1v1h-1zM20%206h1v1h-1zM20%207h1v1h-1zM0%208h21v1h-21z'/%3E%3Cpath%20fill='%23060709'%20d='M1%201h18v1h-18zM1%202h1v1h-1zM18%202h1v1h-1zM1%203h1v1h-1zM18%203h1v1h-1zM1%204h1v1h-1zM18%204h1v1h-1zM1%205h1v1h-1zM18%205h1v1h-1zM1%206h1v1h-1zM3%206h16v1h-16z'/%3E%3Cpath%20fill='%23424856'%20d='M19%201h1v1h-1zM19%202h1v1h-1zM4%203h13v1h-13zM19%203h1v1h-1zM4%204h1v1h-1zM19%204h1v1h-1zM19%205h1v1h-1zM19%206h1v1h-1zM1%207h19v1h-19z'/%3E%3C/svg%3E");
+  --bv-tab: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h1v1h-1zM0%201h1v1h-1zM0%202h1v1h-1zM0%203h1v1h-1z'/%3E%3Cpath%20fill='%23424856'%20d='M1%200h1v1h-1zM1%201h1v1h-1zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M3%200h1v1h-1zM3%201h1v1h-1zM3%202h1v1h-1zM1%203h3v1h-3z'/%3E%3Cpath%20fill='%23060709'%20d='M4%200h1v1h-1zM4%201h1v1h-1zM4%202h1v1h-1zM4%203h1v1h-1zM0%204h5v1h-5z'/%3E%3C/svg%3E");
+  --bv-tab-right: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h4v1h-4z'/%3E%3Cpath%20fill='%23060709'%20d='M4%200h1v1h-1zM4%201h1v1h-1zM4%202h1v1h-1zM4%203h1v1h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%23424856'%20d='M0%201h3v1h-3z'/%3E%3Cpath%20fill='%2314171d'%20d='M3%201h1v1h-1zM3%202h1v1h-1zM0%203h4v1h-4z'/%3E%3C/svg%3E");
+  --bv-dither: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23353b48'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-dither-dark: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-check: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2322e39e'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-check-grey: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%236b7385'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-check-white: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23f4f7ff'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-down: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='4'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23e6ebf5'%20d='M0%200h7v1h-7zM1%201h5v1h-5zM2%202h3v1h-3zM3%203h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-down-off: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='8'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%236b7385'%20d='M0%200h7v1h-7zM1%201h5v1h-5zM2%202h3v1h-3zM3%203h1v1h-1z'/%3E%3Cpath%20fill='%230a0c10'%20d='M6%201h2v1h-2zM5%202h2v1h-2zM4%203h2v1h-2zM4%204h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-grip: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='12'%20height='12'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23111419'%20d='M11%202h1v1h-1zM10%203h1v1h-1zM9%204h1v1h-1zM8%205h1v1h-1zM7%206h1v1h-1zM11%206h1v1h-1zM6%207h1v1h-1zM10%207h1v1h-1zM5%208h1v1h-1zM9%208h1v1h-1zM4%209h1v1h-1zM8%209h1v1h-1zM3%2010h1v1h-1zM7%2010h1v1h-1zM11%2010h1v1h-1zM2%2011h1v1h-1zM6%2011h1v1h-1zM10%2011h1v1h-1z'/%3E%3Cpath%20fill='%23687182'%20d='M11%203h1v1h-1zM10%204h1v1h-1zM9%205h1v1h-1zM8%206h1v1h-1zM7%207h1v1h-1zM11%207h1v1h-1zM6%208h1v1h-1zM10%208h1v1h-1zM5%209h1v1h-1zM9%209h1v1h-1zM4%2010h1v1h-1zM8%2010h1v1h-1zM3%2011h1v1h-1zM7%2011h1v1h-1zM11%2011h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-gripper: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='12'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h1v1h-1zM3%200h1v1h-1zM0%201h1v1h-1zM3%201h1v1h-1zM0%202h1v1h-1zM3%202h1v1h-1zM0%203h1v1h-1zM3%203h1v1h-1zM0%204h1v1h-1zM3%204h1v1h-1zM0%205h1v1h-1zM3%205h1v1h-1zM0%206h1v1h-1zM3%206h1v1h-1zM0%207h1v1h-1zM3%207h1v1h-1zM0%208h1v1h-1zM3%208h1v1h-1zM0%209h1v1h-1zM3%209h1v1h-1zM0%2010h1v1h-1zM3%2010h1v1h-1zM0%2011h1v1h-1zM3%2011h1v1h-1z'/%3E%3Cpath%20fill='%23111419'%20d='M1%200h1v1h-1zM4%200h1v1h-1zM1%201h1v1h-1zM4%201h1v1h-1zM1%202h1v1h-1zM4%202h1v1h-1zM1%203h1v1h-1zM4%203h1v1h-1zM1%204h1v1h-1zM4%204h1v1h-1zM1%205h1v1h-1zM4%205h1v1h-1zM1%206h1v1h-1zM4%206h1v1h-1zM1%207h1v1h-1zM4%207h1v1h-1zM1%208h1v1h-1zM4%208h1v1h-1zM1%209h1v1h-1zM4%209h1v1h-1zM1%2010h1v1h-1zM4%2010h1v1h-1zM1%2011h1v1h-1zM4%2011h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-bullet: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='6'%20height='6'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23e6ebf5'%20d='M1%200h4v1h-4zM0%201h6v1h-6zM0%202h6v1h-6zM0%203h6v1h-6zM0%204h6v1h-6zM1%205h4v1h-4z'/%3E%3C/svg%3E");
+  --bv-bullet-white: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='6'%20height='6'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23f4f7ff'%20d='M1%200h4v1h-4zM0%201h6v1h-6zM0%202h6v1h-6zM0%203h6v1h-6zM0%204h6v1h-6zM1%205h4v1h-4z'/%3E%3C/svg%3E");
+  --bv-tip: #221e13;
+  --bv-tip-text: #f6e7be;
+  --bv-tip-muted: #c2ae7a;
+  --bv-tip-border: #8a7338;
+  --bv-list-border: var(--edge);
+  --bv-c-raised: var(--edge-lit) var(--lo) var(--lo) var(--edge-lit);
+  --bv-c-pressed: var(--lo) var(--edge-lit) var(--edge-lit) var(--lo);
+  --bv-c-sunken: var(--lo) var(--edge-lit) var(--edge-lit) var(--lo);
+  --bv-c-window: var(--hi) var(--lo) var(--lo) var(--hi);
+}
 
 /* ---- push buttons: 2 px raised, held the other way round, a dotted rectangle for the keyboard, an embossed label when disabled ---------------- */
 :where([data-frame="bevel"]) button {
   background: var(--face); color: var(--text); border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px; box-shadow: none;
 }
 :where([data-frame="bevel"]) button:disabled { color: var(--lo); text-shadow: 1px 1px 0 var(--edge-lit); cursor: default; }
+:where([data-frame="bevel"][data-theme="dark"]) button:disabled,
+:where([data-frame="bevel"][data-theme="dark"]) select:disabled { color: #6b7385; text-shadow: 1px 1px 0 #0a0c10; }
 :where([data-frame="bevel"]) :is(button, summary):focus-visible { outline: 1px dotted var(--text); outline-offset: -4px; }
 :where([data-frame="bevel"]) :is(button:active:not(:disabled), button.open):not(.on) { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; box-shadow: none; }
 /* A latched button (a timeframe, a pane's switch, a segment that is chosen) is held down for good: the same picture, its face a checker of white and grey. */
 :root[data-frame="bevel"] :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar) button.on {
   background: var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); color: var(--text); border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; box-shadow: none;
+}
+:root[data-frame="bevel"][data-theme="dark"] :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar) button.on {
+  background: var(--bv-dither) 0 0 / 2px 2px fixed, #1c2028; color: var(--text); box-shadow: inset 0 -2px 0 var(--accent);
 }
 /* The default button of a window wears a black outline around its bevel. */
 :root[data-frame="bevel"] button.guide-btn { font-weight: 700; }
@@ -273,6 +361,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   --bv-well: var(--face); color: var(--lo); text-shadow: 1px 1px 0 var(--edge-lit);
   background: var(--bv-down-off) right 7px top calc(50% - 0.5px) / 8px 5px no-repeat border-box, conic-gradient(var(--face), var(--face)) right 4px top 4px / 12px calc(100% - 8px) no-repeat border-box, linear-gradient(var(--bv-well), var(--bv-well));
 }
+:where([data-frame="bevel"][data-theme="dark"]) select:disabled { color: #6b7385; text-shadow: 1px 1px 0 #0a0c10; }
 /* The keyboard's place in a list is its text, lit in the desktop's navy; the list that opens keeps its own white. */
 :where([data-frame="bevel"]) select:focus-visible { --bv-well: var(--bar); color: var(--bar-text); outline: 0; }
 :where([data-frame="bevel"]) select option { background-color: var(--well); color: var(--text); }
@@ -313,7 +402,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="bevel"]) .toolbar { background: var(--face); border-bottom: 1px solid var(--edge-lit); box-shadow: inset 0 1px 0 var(--edge-lit), inset 0 -1px 0 var(--lo); }
 /* A deck is a group box: an etched line (a grey one with a white one beside it), its title in the frame line in plain text. The picture is the box's
    border, so the title's own gap in it is made by the browser and nothing has to be painted over the lines. */
-:where([data-frame="bevel"]) .toolbar .deck { border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-etched) 2 / 2px; box-shadow: none; padding: 0 3px 4px; }
+:where([data-frame="bevel"]) .toolbar .deck { border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-etched) 2 / 2px; background: transparent; box-shadow: none; padding: 0 3px 4px; }
 :where([data-frame="bevel"]) .toolbar .deck > legend { position: relative; padding: 0 3px; margin-left: -1px; background: transparent; font-size: 11px; letter-spacing: 0; text-transform: none; color: var(--text); }
 /* The key that folds the bar away is the desktop's minimize key (Karl, 2026-11-03: "a more faithful Windows 95 type icon"), at the right end of the
    top edge of the deck that bears the page's name, where a window's title bar has it (on the deck's lower edge it stood over the picture key). Folded,
@@ -415,7 +504,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"]:not([data-bar="compact"]) .menu .menu-item:hover:not(:focus):not(:disabled) { background: transparent; color: var(--text); }
 /* A dropdown's list (touch-select.ts installClassicSelects) is the desktop's list, not a menu: white, a one-pixel black frame, as wide as its box,
    rows the height of a line of text, no mark, the focused row lit in navy (the chosen one as it opens, then wherever the pointer or the keys go). */
-:root[data-frame="bevel"]:not([data-bar="compact"]) .menu.list { min-width: 0; padding: 0; background: var(--well); border: 1px solid #000; border-image: none; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .menu.list { min-width: 0; padding: 0; background: var(--well); border: 1px solid var(--bv-list-border); border-image: none; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .menu.list .menu-item { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 1px 6px 1px 3px; line-height: 13px; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .menu.list .menu-item .tick { display: none; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .menu.list .menu-item:focus { background: var(--bar); color: var(--bar-text); }
@@ -424,13 +513,13 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="bevel"]) .swatch { border: 1px solid var(--edge); }
 
 /* ---- the little yellow notes: tooltips, the card over a pane, a notice, a toast ------------------------------------------------------------- */
-:where([data-frame="bevel"]) .tip { transition: none; background: var(--bv-tip); color: #000; border: 1px solid #000; padding: 2px 4px; font-size: 11px; line-height: 13px; box-shadow: none; }
-:where([data-frame="bevel"]) .hovercard { background: var(--bv-tip); color: #000; border: 1px solid #000; padding: 2px 5px; box-shadow: none; font-size: 11px; line-height: 14px; }
-:where([data-frame="bevel"]) .hovercard :is(.hc-label, .c-muted) { color: #404040; }
+:where([data-frame="bevel"]) .tip { transition: none; background: var(--bv-tip); color: var(--bv-tip-text); border: 1px solid var(--bv-tip-border); padding: 2px 4px; font-size: 11px; line-height: 13px; box-shadow: none; }
+:where([data-frame="bevel"]) .hovercard { background: var(--bv-tip); color: var(--bv-tip-text); border: 1px solid var(--bv-tip-border); padding: 2px 5px; box-shadow: none; font-size: 11px; line-height: 14px; }
+:where([data-frame="bevel"]) .hovercard :is(.hc-label, .c-muted) { color: var(--bv-tip-muted); }
 :where([data-frame="bevel"]) .hovercard .rule { border-top-color: var(--lo); }
-:where([data-frame="bevel"]) .toolbar .notice { background: var(--bv-tip); color: #000; border: 1px solid #000; border-radius: 0; box-shadow: none; font-size: 11px; padding: 3px 4px 3px 8px; }
+:where([data-frame="bevel"]) .toolbar .notice { background: var(--bv-tip); color: var(--bv-tip-text); border: 1px solid var(--bv-tip-border); border-radius: 0; box-shadow: none; font-size: 11px; padding: 3px 4px 3px 8px; }
 :root[data-frame="bevel"] .toolbar.cockpit .notice { box-shadow: none; }
-:where([data-frame="bevel"]) .statusbar .update-notice { background: var(--bv-tip); color: #000; border: 1px solid #000; border-radius: 0; }
+:where([data-frame="bevel"]) .statusbar .update-notice { background: var(--bv-tip); color: var(--bv-tip-text); border: 1px solid var(--bv-tip-border); border-radius: 0; }
 :where([data-frame="bevel"]) :is(.toast, .map-said) { background: var(--face); color: var(--text); border: 2px solid; border-color: var(--bv-c-window); border-image: var(--bv-window) 2 / 2px; box-shadow: var(--bv-shadow); font-size: 11px; padding: 8px 14px; }
 
 /* ---- scrollbars: sixteen pixels, a checkered track, raised keys with drawn arrows and a raised thumb ---------------------------------------- */
@@ -448,6 +537,15 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="bevel"]) ::-webkit-scrollbar-button:vertical:increment:active { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23808080'%20d='M0%200h16v1h-16zM0%201h1v1h-1zM15%201h1v1h-1zM0%202h1v1h-1zM15%202h1v1h-1zM0%203h1v1h-1zM15%203h1v1h-1zM0%204h1v1h-1zM15%204h1v1h-1zM0%205h1v1h-1zM15%205h1v1h-1zM0%206h1v1h-1zM15%206h1v1h-1zM0%207h1v1h-1zM15%207h1v1h-1zM0%208h1v1h-1zM15%208h1v1h-1zM0%209h1v1h-1zM15%209h1v1h-1zM0%2010h1v1h-1zM15%2010h1v1h-1zM0%2011h1v1h-1zM15%2011h1v1h-1zM0%2012h1v1h-1zM15%2012h1v1h-1zM0%2013h1v1h-1zM15%2013h1v1h-1zM0%2014h1v1h-1zM15%2014h1v1h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23c0c0c0'%20d='M1%201h14v1h-14zM1%202h14v1h-14zM1%203h14v1h-14zM1%204h14v1h-14zM1%205h14v1h-14zM1%206h14v1h-14zM1%207h4v1h-4zM12%207h3v1h-3zM1%208h5v1h-5zM11%208h4v1h-4zM1%209h6v1h-6zM10%209h5v1h-5zM1%2010h7v1h-7zM9%2010h6v1h-6zM1%2011h14v1h-14zM1%2012h14v1h-14zM1%2013h14v1h-14zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%230a0a0a'%20d='M5%207h7v1h-7zM6%208h5v1h-5zM7%209h3v1h-3zM8%2010h1v1h-1z'/%3E%3C/svg%3E"); }
 :where([data-frame="bevel"]) ::-webkit-scrollbar-button:horizontal:decrement:active { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23808080'%20d='M0%200h16v1h-16zM0%201h1v1h-1zM15%201h1v1h-1zM0%202h1v1h-1zM15%202h1v1h-1zM0%203h1v1h-1zM15%203h1v1h-1zM0%204h1v1h-1zM15%204h1v1h-1zM0%205h1v1h-1zM15%205h1v1h-1zM0%206h1v1h-1zM15%206h1v1h-1zM0%207h1v1h-1zM15%207h1v1h-1zM0%208h1v1h-1zM15%208h1v1h-1zM0%209h1v1h-1zM15%209h1v1h-1zM0%2010h1v1h-1zM15%2010h1v1h-1zM0%2011h1v1h-1zM15%2011h1v1h-1zM0%2012h1v1h-1zM15%2012h1v1h-1zM0%2013h1v1h-1zM15%2013h1v1h-1zM0%2014h1v1h-1zM15%2014h1v1h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23c0c0c0'%20d='M1%201h14v1h-14zM1%202h14v1h-14zM1%203h14v1h-14zM1%204h14v1h-14zM1%205h9v1h-9zM11%205h4v1h-4zM1%206h8v1h-8zM11%206h4v1h-4zM1%207h7v1h-7zM11%207h4v1h-4zM1%208h6v1h-6zM11%208h4v1h-4zM1%209h7v1h-7zM11%209h4v1h-4zM1%2010h8v1h-8zM11%2010h4v1h-4zM1%2011h9v1h-9zM11%2011h4v1h-4zM1%2012h14v1h-14zM1%2013h14v1h-14zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%230a0a0a'%20d='M10%205h1v1h-1zM9%206h2v1h-2zM8%207h3v1h-3zM7%208h4v1h-4zM8%209h3v1h-3zM9%2010h2v1h-2zM10%2011h1v1h-1z'/%3E%3C/svg%3E"); }
 :where([data-frame="bevel"]) ::-webkit-scrollbar-button:horizontal:increment:active { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23808080'%20d='M0%200h16v1h-16zM0%201h1v1h-1zM15%201h1v1h-1zM0%202h1v1h-1zM15%202h1v1h-1zM0%203h1v1h-1zM15%203h1v1h-1zM0%204h1v1h-1zM15%204h1v1h-1zM0%205h1v1h-1zM15%205h1v1h-1zM0%206h1v1h-1zM15%206h1v1h-1zM0%207h1v1h-1zM15%207h1v1h-1zM0%208h1v1h-1zM15%208h1v1h-1zM0%209h1v1h-1zM15%209h1v1h-1zM0%2010h1v1h-1zM15%2010h1v1h-1zM0%2011h1v1h-1zM15%2011h1v1h-1zM0%2012h1v1h-1zM15%2012h1v1h-1zM0%2013h1v1h-1zM15%2013h1v1h-1zM0%2014h1v1h-1zM15%2014h1v1h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23c0c0c0'%20d='M1%201h14v1h-14zM1%202h14v1h-14zM1%203h14v1h-14zM1%204h14v1h-14zM1%205h6v1h-6zM8%205h7v1h-7zM1%206h6v1h-6zM9%206h6v1h-6zM1%207h6v1h-6zM10%207h5v1h-5zM1%208h6v1h-6zM11%208h4v1h-4zM1%209h6v1h-6zM10%209h5v1h-5zM1%2010h6v1h-6zM9%2010h6v1h-6zM1%2011h6v1h-6zM8%2011h7v1h-7zM1%2012h14v1h-14zM1%2013h14v1h-14zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%230a0a0a'%20d='M7%205h1v1h-1zM7%206h2v1h-2zM7%207h3v1h-3zM7%208h4v1h-4zM7%209h3v1h-3zM7%2010h2v1h-2zM7%2011h1v1h-1z'/%3E%3C/svg%3E"); }
+/* Dark bevel scrollbar arrow keys: gunmetal 5-tone bevels with ivory arrows. */
+:where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:vertical:decrement { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h15v1h-15zM0%201h1v14h-1z'/%3E%3Cpath%20fill='%23060709'%20d='M15%200h1v15h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23424856'%20d='M1%201h13v1h-13zM1%202h1v12h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M14%201h1v13h-1zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%23262a33'%20d='M2%202h12v12h-12z'/%3E%3Cpath%20fill='%23e6ebf5'%20d='M7%206h1v1h-1zM6%207h3v1h-3zM5%208h5v1h-5zM4%209h7v1h-7z'/%3E%3C/svg%3E"); }
+:where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:vertical:increment { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h15v1h-15zM0%201h1v14h-1z'/%3E%3Cpath%20fill='%23060709'%20d='M15%200h1v15h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23424856'%20d='M1%201h13v1h-13zM1%202h1v12h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M14%201h1v13h-1zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%23262a33'%20d='M2%202h12v12h-12z'/%3E%3Cpath%20fill='%23e6ebf5'%20d='M4%206h7v1h-7zM5%207h5v1h-5zM6%208h3v1h-3zM7%209h1v1h-1z'/%3E%3C/svg%3E"); }
+:where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:horizontal:decrement { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h15v1h-15zM0%201h1v14h-1z'/%3E%3Cpath%20fill='%23060709'%20d='M15%200h1v15h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23424856'%20d='M1%201h13v1h-13zM1%202h1v12h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M14%201h1v13h-1zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%23262a33'%20d='M2%202h12v12h-12z'/%3E%3Cpath%20fill='%23e6ebf5'%20d='M9%204h1v7h-1zM8%205h1v5h-1zM7%206h1v3h-1zM6%207h1v1h-1z'/%3E%3C/svg%3E"); }
+:where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:horizontal:increment { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h15v1h-15zM0%201h1v14h-1z'/%3E%3Cpath%20fill='%23060709'%20d='M15%200h1v15h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23424856'%20d='M1%201h13v1h-13zM1%202h1v12h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M14%201h1v13h-1zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%23262a33'%20d='M2%202h12v12h-12z'/%3E%3Cpath%20fill='%23e6ebf5'%20d='M6%204h1v7h-1zM7%205h1v5h-1zM8%206h1v3h-1zM9%207h1v1h-1z'/%3E%3C/svg%3E"); }
+:where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:vertical:decrement:active { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2314171d'%20d='M0%200h16v16h-16z'/%3E%3Cpath%20fill='%231e222a'%20d='M1%201h14v14h-14z'/%3E%3Cpath%20fill='%23e6ebf5'%20d='M8%207h1v1h-1zM7%208h3v1h-3zM6%209h5v1h-5zM5%2010h7v1h-7z'/%3E%3C/svg%3E"); }
+:where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:vertical:increment:active { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2314171d'%20d='M0%200h16v16h-16z'/%3E%3Cpath%20fill='%231e222a'%20d='M1%201h14v14h-14z'/%3E%3Cpath%20fill='%23e6ebf5'%20d='M5%207h7v1h-7zM6%208h5v1h-5zM7%209h3v1h-3zM8%2010h1v1h-1z'/%3E%3C/svg%3E"); }
+:where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:horizontal:decrement:active { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2314171d'%20d='M0%200h16v16h-16z'/%3E%3Cpath%20fill='%231e222a'%20d='M1%201h14v14h-14z'/%3E%3Cpath%20fill='%23e6ebf5'%20d='M10%205h1v7h-1zM9%206h1v5h-1zM8%207h1v3h-1zM7%208h1v1h-1z'/%3E%3C/svg%3E"); }
+:where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:horizontal:increment:active { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2314171d'%20d='M0%200h16v16h-16z'/%3E%3Cpath%20fill='%231e222a'%20d='M1%201h14v14h-14z'/%3E%3Cpath%20fill='%23e6ebf5'%20d='M7%205h1v7h-1zM8%206h1v5h-1zM9%207h1v3h-1zM10%208h1v1h-1z'/%3E%3C/svg%3E"); }
 
 /* ---- switches are check boxes here -------------------------------------------------------------------------------------------------------- */
 :root[data-frame="bevel"]:not([data-bar="compact"]) .panel .switch { width: 13px; height: 13px; }
@@ -679,7 +777,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="textmode"]) .menu-item:focus-visible { outline: 1px solid var(--bg); outline-offset: -3px; }
 :where([data-frame="textmode"]) .splitter:hover, :where([data-frame="textmode"]) .splitter.active { background: var(--text); }
 :where([data-frame="textmode"]) .sheet-grab { background: color-mix(in srgb, var(--bg) 55%, transparent); }
-:where([data-frame="textmode"]) .toolbar .deck { border: 3px double var(--edge); }
+:where([data-frame="textmode"]) .toolbar .deck { border: 3px double var(--edge); background: transparent; box-shadow: none; }
 :where([data-frame="textmode"]) .toolbar .deck > legend { color: var(--text); }
 :where([data-frame="textmode"]) .toolbar .deck.deck-tools > legend { border-radius: 0; }
 /* A text box's keyboard ring is a plain box, like the buttons'; a held button is inverse video, its lamp turned to the background. */
@@ -704,6 +802,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
    the canvas, and a panel's text under a dropdown's list, so they would show through it. */
 .ui-glass { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; }
 html[data-material="glass"] :is(.toolbar, .statusbar, .dock) { position: relative; z-index: 52; background: transparent; box-shadow: none; }
+html[data-material="glass"] .toolbar .deck { background: transparent; box-shadow: none; }
 html[data-material="glass"] main .splitter { z-index: 52; }
 html[data-material="glass"] main .splitter:not(:hover):not(.active) { background: transparent; border-color: transparent; }
 html[data-material="glass"] :is(.panel, .menu):not(.glass-over) { background: transparent; }

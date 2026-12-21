@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { DEFAULTS_REV, DEFAULT_THEME, PHONE_DARK_THEME, autoTheme, flippedTheme, initialState, themeChange } from '../src/app/store.ts';
 import { CAUTION, FRAMES, FRAME_STRENGTH, PALETTES, THEME_ORDER, chromeFor, hueGap, hueOf, mixHex, plusTone, resolveThemeId, rgb, textOn, themeColorOf, themeVars, type Palette } from '../src/app/theme.ts';
 import { WEAK_ALPHA, emphasisRamps } from '../src/app/traded/emphasis.ts';
@@ -48,10 +49,10 @@ test('ids from earlier builds still resolve, and anything unknown falls back to 
   assert.equal(resolveThemeId(undefined), 'light');
 });
 
-test('every theme is drawn in one of the frames, only the classic desktop is bevelled, and its own tones arrive at full strength', () => {
+test('every theme is drawn in one of the frames, only the classic desktop themes are bevelled, and their own tones arrive at full strength', () => {
   for (const [id, p] of Object.entries(PALETTES)) {
     assert.ok(FRAMES.includes(p.frame), `${id}: frame ${p.frame}`);
-    if (p.frame === 'bevel') assert.equal(id, 'classic', `${id}: the raised look is the classic theme's alone`);
+    if (p.frame === 'bevel') assert.ok(id === 'classic' || id === 'classicdark', `${id}: the raised look is the classic desktop themes' alone`);
     for (const [key, pin] of Object.entries(p.chrome ?? {})) {
       const full = chromeFor(p, 1) as unknown as Record<string, string>;
       assert.equal(full[key], pin, `${id}: ${key} is the palette's own at full strength`);
@@ -61,6 +62,9 @@ test('every theme is drawn in one of the frames, only the classic desktop is bev
   for (const frame of ['editor', 'paper', 'textmode'] as const) assert.ok(FRAME_STRENGTH[frame] < 1, `${frame} is flatter than the bevel`);
   const classic = chromeFor(PALETTES.classic!);
   assert.equal(classic.face, '#c0c0c0'); assert.equal(classic.bar, '#000080');
+  const classicDark = chromeFor(PALETTES.classicdark!);
+  assert.equal(PALETTES.classicdark!.dark, true);
+  assert.equal(classicDark.face, '#262a33'); assert.equal(classicDark.bar, '#153a7a');
 });
 
 test('mixing moves a colour part of the way to another and stops at both ends', () => {
@@ -311,4 +315,24 @@ test('the stronger side of a split bar, fully one-sided, keeps its contrast in e
       assert.ok(contrast(weak, p.panel) >= 1.2, `${id}: the weaker ${side} at ${WEAK_ALPHA} is ${contrast(weak, p.panel).toFixed(2)} on the panel`);
     }
   }
+});
+
+test('Classic 95 Dark provides complete dark-bevel 9-slice SVG assets, tooltips and scrollbars in chrome.css', () => {
+  const p = PALETTES.classicdark!;
+  assert.ok(p && p.dark && p.frame === 'bevel');
+  const css = fs.readFileSync('src/app/chrome.css', 'utf8');
+  const start = css.indexOf(':root[data-frame="bevel"][data-theme="dark"] {');
+  assert.ok(start >= 0, 'dark bevel root block exists');
+  const block = css.slice(start, css.indexOf('}', start) + 1);
+  for (const token of [
+    '--bv-raised', '--bv-pressed', '--bv-sunken', '--bv-window', '--bv-default', '--bv-etched', '--bv-field',
+    '--bv-select', '--bv-tab', '--bv-tab-right', '--bv-dither', '--bv-dither-dark',
+    '--bv-check', '--bv-check-grey', '--bv-check-white', '--bv-down', '--bv-down-off',
+    '--bv-grip', '--bv-gripper', '--bv-bullet', '--bv-bullet-white',
+    '--bv-tip', '--bv-tip-text', '--bv-tip-muted', '--bv-tip-border', '--bv-list-border',
+  ]) {
+    assert.ok(block.includes(`${token}:`), `dark bevel defines ${token}`);
+  }
+  assert.ok(css.includes(':where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:vertical:decrement'), 'dark bevel scrollbar arrows defined');
+  assert.equal(themeColorOf(p), '#262a33', 'browser chrome matches dark bevel top bar face');
 });

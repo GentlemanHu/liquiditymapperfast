@@ -43,6 +43,9 @@ export const PALETTES: Record<string, Palette> = {
   classic: { label: 'Classic 95', dark: false, frame: 'bevel', bg: '#ffffff', panel: '#ffffff', text: '#000000', muted: '#444444', line: '#dfdfdf', accent: '#000080', ui: '#000080',
     bid: '#008000', bidSoft: '#c8e6c8', ask: '#800000', askSoft: '#ecc8c8', candleUp: '#008000', candleDown: '#800000', poc: '#800080', level: '#808080', vwap: '#008080',
     chrome: { edge: '#0a0a0a', edgeLit: '#ffffff', hi: '#dfdfdf', lo: '#808080', face: '#c0c0c0', title: '#c0c0c0', well: '#ffffff', bar: '#000080', barText: '#ffffff' } },
+  classicdark: { label: 'Classic 95 Dark', dark: true, frame: 'bevel', bg: '#101216', panel: '#161920', text: '#e6ebf5', muted: '#9ca6ba', line: '#323846', accent: '#58a6ff', ui: '#4f96ff',
+    bid: '#22e39e', bidSoft: '#104938', ask: '#ff5c6c', askSoft: '#591c25', candleUp: '#22e39e', candleDown: '#ff5c6c', poc: '#c48aff', level: '#b4bfd4', vwap: '#f2d95c',
+    chrome: { edge: '#656e7e', edgeLit: '#687182', hi: '#424856', lo: '#0b0d10', face: '#262a33', title: '#262a33', well: '#0d0f13', bar: '#153a7a', barText: '#f4f7ff' } },
   light: { label: t('Light'), dark: false, frame: 'editor', bg: '#ffffff', panel: '#ffffff', text: '#1b1d21', muted: '#667085', line: '#e7e9ec', accent: '#1b1d21', ui: '#2f6bff',
     bid: '#0fa44a', bidSoft: '#cdeed8', ask: '#e0066f', askSoft: '#ffd0e6', candleUp: '#12a150', candleDown: '#e0115f', poc: '#7c3aed', level: '#3f4654', vwap: '#0891b2' },
   latte: { label: 'Latte', dark: false, frame: 'paper', bg: '#eff1f5', panel: '#f6f7fa', text: '#434660', muted: '#5c5f77', line: '#ccd0da', accent: '#1e66f5', ui: '#1e66f5',
@@ -89,7 +92,7 @@ export const PALETTES: Record<string, Palette> = {
     bid: '#55ff55', bidSoft: '#1a4d90', ask: '#ff5555', askSoft: '#4d1a90', candleUp: '#55ff55', candleDown: '#ff5555', poc: '#ff55ff', level: '#aaaaaa', vwap: '#55ffff' },
 };
 /** Order of the theme menu: light themes first, then dark ones from neutral to themed. */
-export const THEME_ORDER = ['light', 'classic', 'latte', 'parchment', 'newsprint', 'blush', 'daylight', 'maxlight', 'dark', 'darker', 'midnight', 'mocha', 'slate', 'velvet',
+export const THEME_ORDER = ['light', 'classic', 'latte', 'parchment', 'newsprint', 'blush', 'daylight', 'maxlight', 'dark', 'classicdark', 'darker', 'midnight', 'mocha', 'slate', 'velvet',
   'ember', 'heather', 'deepteal', 'charcoal', 'colorblind', 'maxcontrast', 'terminal', 'amber', 'bluemode'] as const;
 
 /**
