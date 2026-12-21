@@ -14,8 +14,8 @@
   --bid: #22e39e; --bid-soft: #104938; --ask: #ff5c6c; --ask-soft: #591c25;
   --candle-up: #22e39e; --candle-down: #ff5c6c; --poc: #c48aff; --vwap: #f2d95c;
   --warn: #ff6b78; --caution: #f0b429; --plus: #c48aff;
-  --edge: #656e7e; --edge-lit: #687182; --hi: #424856; --lo: #0b0d10;
-  --face: #262a33; --title: #262a33; --well: #0d0f13;
+  --edge: #778295; --edge-lit: #687182; --hi: #424856; --lo: #0b0d10;
+  --face: #262a33; --title: #262a33; --well: #0b1017;
   --bar: #153a7a; --bar-text: #f4f7ff; --shadow: rgba(0,0,0,0.58);
   --radius: 3px;
   --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -57,6 +57,8 @@
   --bv-etched: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23111419'%20d='M0%200h4v1h-4zM0%201h1v2h-1zM3%201h1v2h-1zM0%203h4v1h-4z'/%3E%3Cpath%20fill='%23485060'%20d='M4%200h1v4h-1zM1%201h2v1h-2zM1%202h1v1h-1zM0%204h5v1h-5z'/%3E%3C/svg%3E");
   --bv-field: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='3'%20height='3'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23111419'%20d='M0%200h2v1h-2zM0%201h1v1h-1z'/%3E%3Cpath%20fill='%234f5768'%20d='M2%200h1v2h-1zM0%202h3v1h-3z'/%3E%3C/svg%3E");
   --bv-dither: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23353b48'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-dither-pressed: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%231c2330'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-latch: #52c8ff;
   --bv-check: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2322e39e'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
   --bv-tip: #221e13; --bv-tip-text: #f6e7be; --bv-tip-muted: #c2ae7a; --bv-tip-border: #8a7338;
   --bv-hc-bg: #101820; --bv-hc-text: #e6ebf5; --bv-hc-muted: #a5bac9; --bv-hc-border: #3b7ea1; --bv-hc-rule: #243444;
@@ -524,7 +526,7 @@ html[data-design="retro95"] .cockpit-root :is(button:active:not(:disabled, .menu
 }
 html[data-design="retro95"] .cockpit-root button.on {
   border-width: 2px 0 0 2px; border-image: var(--bv-pressed) 2 / 2px;
-  background: var(--bv-dither) 0 0 / 2px 2px fixed, #181d26;
+  background: linear-gradient(var(--bv-latch, #52c8ff), var(--bv-latch, #52c8ff)) calc(50% - 1px) 0 / min(calc(100% - 8px), 22px) 2px no-repeat, var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, #0f141d;
   color: var(--text);
   box-shadow: none;
 }
@@ -639,7 +641,7 @@ html[data-design="pure95"] .cockpit-root button.on {
   background: var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); color: var(--text);
 }
 :root[data-theme="dark"][data-design="pure95"] .cockpit-root button.on {
-  background: var(--bv-dither) 0 0 / 2px 2px fixed, #181d26;
+  background: var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, #0f141d;
 }
 html[data-design="pure95"] .seg button, html[data-design="pure95"] .tf-grid button, html[data-design="pure95"] .panels-grid button, html[data-design="pure95"] .split > .split-cfg {
   margin-left: 0; margin-top: 0;
@@ -1321,7 +1323,10 @@ html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--
   function applyPalette(id, commit = true) {
     const p = PALETTES[id] || PALETTES.classicdark;
     previewThemeId = id;
-    if (commit) activeThemeId = id;
+    if (commit) {
+      activeThemeId = id;
+      if (activeDesign !== 'current') lastCandidateTheme = id;
+    }
     const r = document.documentElement;
     r.dataset.themeId = id;
     r.dataset.theme = p.dark ? 'dark' : 'light';
@@ -1352,7 +1357,8 @@ html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--
     } else if (design === 'precision') {
       applyPalette('precisionws');
     } else if (design === 'machined' || design === 'current') {
-      if (activeThemeId === 'classic' || activeThemeId === 'classicdark' || activeThemeId === 'precisionws') applyPalette('dark');
+      if (activeThemeId === 'classic') applyPalette('daylight');
+      else if (activeThemeId === 'classicdark' || activeThemeId === 'precisionws') applyPalette('dark');
     }
     if (design !== 'current') lastCandidateTheme = activeThemeId;
     drawHeatmap();
@@ -1381,8 +1387,18 @@ html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--
   document.querySelectorAll('[data-set-design]').forEach(btn => btn.addEventListener('click', () => setDesign(btn.dataset.setDesign)));
   document.getElementById('studio-theme-select').addEventListener('change', e => applyPalette(e.target.value));
   document.getElementById('btn-ab-toggle').addEventListener('click', () => {
-    if (activeDesign === 'current') { setDesign(lastCandidateDesign); applyPalette(lastCandidateTheme); showToast(`Candidate: ${lastCandidateDesign}`); }
-    else { setDesign('current'); showToast('A/B Baseline: Current Editor (Dark)'); }
+    if (activeDesign === 'current') {
+      const targetTheme = lastCandidateTheme;
+      setDesign(lastCandidateDesign);
+      applyPalette(targetTheme);
+      const designLabel = document.querySelector(`[data-set-design="${lastCandidateDesign}"]`)?.textContent.slice(2).trim() || lastCandidateDesign;
+      const themeLabel = PALETTES[activeThemeId]?.label || activeThemeId;
+      showToast(`Candidate: ${designLabel} (${themeLabel})`);
+    } else {
+      setDesign('current');
+      const themeLabel = PALETTES[activeThemeId]?.label || activeThemeId;
+      showToast(`A/B Baseline: Current Editor (${themeLabel})`);
+    }
   });
   document.getElementById('btn-sim-1366').addEventListener('click', e => {
     const on = document.documentElement.dataset.sim !== '1366';

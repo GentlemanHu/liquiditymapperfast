@@ -92,19 +92,19 @@ button:hover, select:hover { border-color: var(--text); }
 button.open { border-color: var(--text); }
 /* Machined Cockpit Overhaul (Editor frame): subtle top specular bevel and bottom recess on tactile controls, recessed LED jewel sockets,
    milled split-button end-caps, architectural deck bays, and crisp rim-lit menus/panels — zero layout shift, zero blur, exact frame specificity. */
-:where([data-frame="editor"][data-theme="dark"]) :is(button:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep), select) {
+:where([data-frame="editor"][data-theme="dark"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep)), select) {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 45%, transparent);
 }
-:where([data-frame="editor"][data-theme="light"]) :is(button:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep), select) {
+:where([data-frame="editor"][data-theme="light"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep)), select) {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 80%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 40%, transparent);
 }
-:where([data-frame="editor"][data-theme="dark"]) :is(button:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep), select):hover:not(:disabled) {
+:where([data-frame="editor"][data-theme="dark"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep)), select):hover:where(:not(:disabled)) {
   background: color-mix(in srgb, var(--text) 6%, var(--face));
 }
-:where([data-frame="editor"][data-theme="light"]) :is(button:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep), select):hover:not(:disabled) {
+:where([data-frame="editor"][data-theme="light"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep)), select):hover:where(:not(:disabled)) {
   background: color-mix(in srgb, var(--text) 4%, var(--face));
 }
-:where([data-frame="editor"]) button:active:not(:disabled, .on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep) {
+:where([data-frame="editor"]) button:active:where(:not(:disabled, .on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep)) {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 75%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--hi) 30%, transparent);
 }
 :where([data-frame="editor"]) .split > .split-cfg:not(:hover, .open) {
@@ -213,7 +213,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="paper"]) .menu-item:hover, :where([data-frame="paper"]) .menu-item:focus-visible { background: color-mix(in srgb, var(--text) 7%, var(--panel)); }
 :where([data-frame="paper"]) .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) { background: color-mix(in srgb, var(--text) 7%, transparent); }
 
-:where([data-frame="paper"]) .toolbar .deck { border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line)); background: transparent; box-shadow: none; }
+:where([data-frame="paper"]) .toolbar .deck { border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line)); border-radius: var(--radius); background: transparent; box-shadow: none; }
 
 /* ==== Bevel: the 1990s desktop ==================================================================================================== */
 /* Every edge here is a pixel map, not a CSS border. A nine-slice `border-image` (5 x 5, slice 2: the two rings of a 2 px bevel, outer ring first) is
@@ -304,6 +304,8 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   --bv-tab: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h1v1h-1zM0%201h1v1h-1zM0%202h1v1h-1zM0%203h1v1h-1z'/%3E%3Cpath%20fill='%23424856'%20d='M1%200h1v1h-1zM1%201h1v1h-1zM1%202h1v1h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M3%200h1v1h-1zM3%201h1v1h-1zM3%202h1v1h-1zM1%203h3v1h-3z'/%3E%3Cpath%20fill='%23060709'%20d='M4%200h1v1h-1zM4%201h1v1h-1zM4%202h1v1h-1zM4%203h1v1h-1zM0%204h5v1h-5z'/%3E%3C/svg%3E");
   --bv-tab-right: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h4v1h-4z'/%3E%3Cpath%20fill='%23060709'%20d='M4%200h1v1h-1zM4%201h1v1h-1zM4%202h1v1h-1zM4%203h1v1h-1zM0%204h5v1h-5z'/%3E%3Cpath%20fill='%23424856'%20d='M0%201h3v1h-3z'/%3E%3Cpath%20fill='%2314171d'%20d='M3%201h1v1h-1zM3%202h1v1h-1zM0%203h4v1h-4z'/%3E%3C/svg%3E");
   --bv-dither: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23353b48'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-dither-pressed: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%231c2330'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-latch: #52c8ff;
   --bv-dither-dark: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
   --bv-check: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2322e39e'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
   --bv-check-grey: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%238d96aa'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
@@ -352,7 +354,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   background: var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); color: var(--text); border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; box-shadow: none;
 }
 :root[data-frame="bevel"][data-theme="dark"] :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar) button.on {
-  background: var(--bv-dither) 0 0 / 2px 2px fixed, #181d26; color: var(--text); box-shadow: none;
+  background: linear-gradient(var(--bv-latch), var(--bv-latch)) calc(50% - 1px) 0 / min(calc(100% - 8px), 22px) 2px no-repeat, var(--bv-dither-pressed) 0 0 / 2px 2px fixed, #0f141d; color: var(--text); box-shadow: none;
 }
 /* The default button of a window wears a black outline around its bevel. */
 :root[data-frame="bevel"] button.guide-btn { font-weight: 700; }
@@ -426,6 +428,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="bevel"]) input[type="checkbox"]:disabled:checked { background: var(--bv-check-grey) center / 7px 7px no-repeat, var(--face); }
 :root[data-frame="bevel"]:not([data-bar="compact"]) input[type="checkbox"] { width: 13px; height: 13px; }
 :where([data-frame="bevel"]) input[type="checkbox"]:focus-visible { outline: 1px dotted var(--text); outline-offset: 2px; }
+:where([data-frame="bevel"][data-theme="dark"]) input[type="checkbox"]:focus-visible { outline: 1px dotted #92dfff; outline-offset: 2px; }
 /* A slider: a groove four pixels deep and a raised key. */
 :where([data-frame="bevel"]) input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; }
 :where([data-frame="bevel"]) input[type="range"]::-webkit-slider-runnable-track { height: 4px; border: 1px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; background: transparent; border-radius: 0; }
@@ -433,6 +436,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   -webkit-appearance: none; appearance: none; width: 11px; height: 20px; margin-top: -8px; background: var(--face); border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px; border-radius: 0; box-shadow: none;
 }
 :where([data-frame="bevel"]) input[type="range"]:focus-visible { outline: 1px dotted var(--text); outline-offset: 2px; }
+:where([data-frame="bevel"][data-theme="dark"]) input[type="range"]:focus-visible { outline: 1px dotted #92dfff; outline-offset: 2px; }
 :root[data-frame="bevel"] .panel .slider input { height: 20px; }
 :root[data-frame="bevel"] :is(.toolbar, .sheet) .scale input[type="range"] { height: 12px; }
 :root[data-frame="bevel"] .toolbar .scale input[type="range"]::-webkit-slider-thumb { width: 9px; height: 12px; margin-top: -5px; }
@@ -603,6 +607,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"] :is(.panel, .sheet) .switch i::after { top: 0; left: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none; transform: none; transition: none; background: none; }
 :root[data-frame="bevel"] :is(.panel, .sheet) .switch input:checked + i::after { transform: none; background: var(--bv-check) center / 7px 7px no-repeat; }
 :root[data-frame="bevel"] :is(.panel, .sheet) .switch input:focus-visible + i { outline: 1px dotted var(--text); outline-offset: 2px; }
+:root[data-frame="bevel"][data-theme="dark"] :is(.panel, .sheet) .switch input:focus-visible + i { outline: 1px dotted #92dfff; outline-offset: 2px; }
 
 /* ---- dialogs ------------------------------------------------------------------------------------------------------------------------------- */
 :root[data-frame="bevel"] dialog.venues { padding: 2px 2px 8px; }
@@ -810,6 +815,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"][data-bar="compact"] .menu-item.current .tick { height: 14px; background-size: 14px 14px; }
 /* The guide on a phone: the same help window, its title bar as tall as a sheet's and clear of the notch. */
 :root[data-frame="bevel"][data-layout^="phone"] .guide-head { padding-top: calc(4px + env(safe-area-inset-top)); background: linear-gradient(var(--bar), var(--bar)) 4px calc(4px + env(safe-area-inset-top)) / calc(100% - 8px) 34px no-repeat, var(--face); }
+:root[data-frame="bevel"][data-theme="dark"][data-layout^="phone"] .guide-head { background: var(--bv-bar-bg) 4px calc(4px + env(safe-area-inset-top)) / calc(100% - 8px) 34px no-repeat, var(--face); }
 :root[data-frame="bevel"][data-layout^="phone"] .guide-head h1 { height: 34px; line-height: 34px; font-size: 15px; padding: 0 6px; }
 :root[data-frame="bevel"][data-layout^="phone"] .guide-head .sub { font-size: 12px; }
 :root[data-frame="bevel"][data-layout^="phone"] .guide-x { width: 32px; height: 30px; margin: 0 2px 0 0; }
