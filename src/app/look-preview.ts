@@ -435,8 +435,21 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
 
   // ---- 5. Mini Statusbar with Live Animated 106x20 FPS Canvas ----
   const fpsCanvas = el('canvas', { class: 'ls-fps-canvas', width: LED_W, height: LED_H });
-  const connItem = el('span', { class: 'status-item status-conn', textContent: t('live') });
-  connItem.dataset.state = 'live';
+  const connItem = el('span', { class: 'status-item status-conn' });
+  const syncConnItem = (): void => {
+    if (currentCompact) {
+      connItem.classList.remove('status-conn');
+      connItem.classList.add('ls-mini-sample');
+      delete connItem.dataset.state;
+      connItem.textContent = t('Sample data');
+    } else {
+      connItem.classList.remove('ls-mini-sample');
+      connItem.classList.add('status-conn');
+      connItem.dataset.state = 'live';
+      connItem.textContent = t('live');
+    }
+  };
+  syncConnItem();
   const venuesItem = el('span', { class: 'status-item status-venues ls-mini-venues', textContent: '26/28' });
   const markItem = el('span', { class: 'status-item status-mark ls-mini-mark' },
     el('span', { textContent: 'BTC' }),
@@ -622,6 +635,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     if (next === currentCompact) return;
     currentCompact = next;
     candidateScope.dataset.miniCompact = next ? '1' : '0';
+    syncConnItem();
     measureAndRender();
   };
 

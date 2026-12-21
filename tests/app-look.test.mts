@@ -302,7 +302,7 @@ test('Design Studio pins outer shell to committed appearance, previews exclusive
   // Core Astra #1 principle: outer Studio ShadowRoot pinned ONCE to committed appearance; ONLY nested miniature updates on hover/stage/compare!
   assert.ok(!studioTs.includes('cb.onPreview('), 'Design Studio never calls cb.onPreview to mutate the background UI before Apply');
   assert.ok(studioTs.includes("attachShadow({ mode: 'open' })"), 'outer Studio mounts inside an isolated Shadow DOM host');
-  assert.ok(studioTs.includes('applyLookToElement(scopeEl, session.committed.theme, session.committed.look);'), 'outer Studio shell pins once to committed appearance');
+  assert.ok(studioTs.includes('applyLookToElement(scopeEl, session.committed.theme, session.committed.look, undefined, initialMaterial);'), 'outer Studio shell pins once to committed appearance and material');
   assert.equal(studioTs.split('applyLookToElement(').length - 1, 1, 'applyLookToElement is called strictly once on open for outer scopeEl, never during hover');
   assert.ok(studioTs.includes('createLookPreview({'), 'Design Studio mounts nested miniature via createLookPreview');
   assert.ok(studioTs.includes('preview.update(displaySnap, displayMat)'), 'candidate preview updates route exclusively into nested miniature');

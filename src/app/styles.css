@@ -717,8 +717,8 @@ html[data-layout="desktop"]:not([data-frame="bevel"]) .pane.ladder > .pane-head 
    them to another line). A text longer than the room ends in "…"; the pane's hover card has every figure. */
 .pane-head .readout { color: var(--muted); flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pane-head .readout b { color: var(--text); }
-.pane-head .readout b.bid { color: var(--bid); }
-.pane-head .readout b.ask { color: var(--ask); }
+.pane-head .readout b.bid { color: var(--bid-ink, var(--bid)); }
+.pane-head .readout b.ask { color: var(--ask-ink, var(--ask)); }
 /* A figure that is not current (a venue whose last update failed, in the Long/Short pane) is muted, not the text colour. */
 .pane-head .readout b.muted { color: var(--muted); }
 /* A line's key before its name in a readout (the Funding pane): a short stroke in the colour set on it. */

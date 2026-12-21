@@ -123,19 +123,25 @@ export function evaluateChromeCompatibility(
   if (contrastRatio(chrome.barText, chrome.barEnd) < 4.5 - 1e-6) hardFailures.push('bar-end');
   if (contrastRatio(chrome.barText, mixHex(chrome.bar, chrome.barEnd, 0.5)) < 4.5 - 1e-6) hardFailures.push('bar-mid');
 
-  // 4. Semantic warning & caution readability + hue preservation (red never turns green!).
+  // 4. Semantic warning, caution & financial bid/ask ink readability + hue preservation (red never turns green!).
   const wordSurfaces: readonly (readonly [string, string])[] = [
     ['panel', palette.panel],
     ['face', chrome.face],
     ['title', chrome.title],
     ['deck', chrome.deck],
+    ...(chrome.profile === 'extruded' ? ([['neu-bg', chrome.neuBg]] as const) : []),
   ];
   for (const [name, surf] of wordSurfaces) {
     if (contrastRatio(chrome.warn, surf) < 4.5 - 1e-6) hardFailures.push(`warn-${name}`);
     if (contrastRatio(chrome.caution, surf) < 4.5 - 1e-6) hardFailures.push(`caution-${name}`);
+    if (contrastRatio(chrome.bidInk, surf) < 4.5 - 1e-6) hardFailures.push(`bid-ink-${name}`);
+    if (contrastRatio(chrome.askInk, surf) < 4.5 - 1e-6) hardFailures.push(`ask-ink-${name}`);
   }
-  const askH = hueOf(palette.ask), warnH = hueOf(chrome.warn);
+  const askH = hueOf(palette.ask), warnH = hueOf(chrome.warn), askInkH = hueOf(chrome.askInk);
   if (askH !== null && warnH !== null && hueGap(askH, warnH) > 25) hardFailures.push('warn-hue');
+  if (askH !== null && askInkH !== null && hueGap(askH, askInkH) > 25) hardFailures.push('ask-ink-hue');
+  const bidH = hueOf(palette.bid), bidInkH = hueOf(chrome.bidInk);
+  if (bidH !== null && bidInkH !== null && hueGap(bidH, bidInkH) > 25) hardFailures.push('bid-ink-hue');
   const cautSeedH = hueOf(CAUTION), cautH = hueOf(chrome.caution);
   if (cautSeedH !== null && cautH !== null && hueGap(cautSeedH, cautH) > 25) hardFailures.push('caution-hue');
 

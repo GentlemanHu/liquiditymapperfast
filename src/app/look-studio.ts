@@ -646,7 +646,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   }
 
   // Pin outer Studio shell ONCE to the committed appearance the user opened with.
-  applyLookToElement(scopeEl, session.committed.theme, session.committed.look);
+  applyLookToElement(scopeEl, session.committed.theme, session.committed.look, undefined, initialMaterial);
   if (initialMaterial === 'glass') scopeEl.dataset.lsGlass = '1';
 
   // ---- Nested Miniature Controller (ONLY this inner ShadowRoot changes on hover/stage/compare!) ----

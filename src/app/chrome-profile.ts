@@ -18,6 +18,8 @@ export type AdaptationTier = 'natural' | 'adapted' | 'limited';
 
 export interface ResolvedChrome extends Chrome {
   profile: ChromeProfile;
+  bidInk: string;
+  askInk: string;
   deck: string;
   tint: string;
   hover: string;
@@ -406,9 +408,14 @@ export function resolveChrome(palette: Palette, look: ResolvedLook, material: Su
     const glSurfaceHi = rgbaHex(base.face, glassHiOpacity);
     const glBorder = palette.dark ? mixHex(base.edge, '#ffffff', 0.22) : mixHex(base.edge, '#ffffff', 0.68);
     const glRim = palette.dark ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.62)';
+    const legacySurfaces = [palette.panel, base.face, base.title, deck];
+    const bidInk = huePreservingInk(palette.bid, legacySurfaces, 4.6, palette.text);
+    const askInk = huePreservingInk(palette.ask, legacySurfaces, 4.6, palette.text);
     const out: ResolvedChrome = {
       ...base,
       profile,
+      bidInk,
+      askInk,
       deck,
       tint: mat.tint,
       hover,
@@ -553,14 +560,17 @@ export function resolveChrome(palette: Palette, look: ResolvedLook, material: Su
     }
     const barEnd = solveBarEnd(bar, barText, palette.ui, palette.dark);
     const { hover, selected } = solveStates(face, palette, allow, panH, surfC);
-    const warn = huePreservingInk(palette.ask, [palette.panel, face, title, deck], 4.6, palette.text);
-    const caution = huePreservingInk(CAUTION, [palette.panel, face, title, deck], 4.6, palette.text);
+    const bevelSurfaces = [palette.panel, face, title, deck];
+    const warn = huePreservingInk(palette.ask, bevelSurfaces, 4.6, palette.text);
+    const caution = huePreservingInk(CAUTION, bevelSurfaces, 4.6, palette.text);
+    const bidInk = huePreservingInk(palette.bid, bevelSurfaces, 4.6, palette.text);
+    const askInk = warn;
     const glBase = palette.panel;
     const glassOpacity = solveGlassOpacity(glBase, palette, allow, material === 'glass' ? 0.78 : 0.74);
     const glassHiOpacity = solveGlassOpacity(face, palette, allow, material === 'glass' ? 0.78 : 0.74);
     const out: ResolvedChrome = {
       edge, edgeLit, hi, lo, face, title, well, bar, barText, shadow, warn, caution,
-      profile, deck, tint: mat.tint, hover, selected,
+      profile, bidInk, askInk, deck, tint: mat.tint, hover, selected,
       bevelOuterLight: bevel.outerLight, bevelInnerLight: bevel.innerLight,
       bevelInnerDark: bevel.innerDark, bevelOuterDark: bevel.outerDark,
       barEnd,
@@ -782,6 +792,8 @@ export function resolveChrome(palette: Palette, look: ResolvedLook, material: Su
   const checkSurfaces = profile === 'extruded' ? [palette.panel, face, title, deck, neu.neuBg] : [palette.panel, face, title, deck];
   const warn = huePreservingInk(palette.ask, checkSurfaces, 4.6, palette.text);
   const caution = huePreservingInk(CAUTION, checkSurfaces, 4.6, palette.text);
+  const bidInk = huePreservingInk(palette.bid, checkSurfaces, 4.6, palette.text);
+  const askInk = warn;
 
   const out: ResolvedChrome = {
     edge,
@@ -797,6 +809,8 @@ export function resolveChrome(palette: Palette, look: ResolvedLook, material: Su
     warn,
     caution,
     profile,
+    bidInk,
+    askInk,
     deck,
     tint: mat.tint,
     hover,

@@ -257,11 +257,11 @@
 .ls-mini-scope .range-signed.ls-mini-signed .total {
   font-size: 9.5px;
   font-weight: 600;
-  color: var(--bid);
+  color: var(--bid-ink, var(--bid));
   white-space: nowrap;
 }
 .ls-mini-scope .range-signed.ls-mini-signed.less .total {
-  color: var(--ask);
+  color: var(--ask-ink, var(--ask));
 }
 .ls-mini-scope .ls-mini-range-box {
   margin-top: auto;
@@ -332,10 +332,10 @@
   z-index: 1;
 }
 .ls-mini-scope .ls-mini-book-row.ask .ls-mini-book-px {
-  color: var(--ask);
+  color: var(--ask-ink, var(--ask));
 }
 .ls-mini-scope .ls-mini-book-row.bid .ls-mini-book-px {
-  color: var(--bid);
+  color: var(--bid-ink, var(--bid));
 }
 .ls-mini-scope .ls-mini-book-sz {
   color: var(--text);
@@ -353,7 +353,7 @@
 }
 .ls-mini-scope .ls-mini-spread-px {
   font-weight: 700;
-  color: var(--bid);
+  color: var(--bid-ink, var(--bid));
 }
 .ls-mini-scope .ls-mini-spread-bp {
   font-size: 9px;
@@ -640,6 +640,8 @@
 }
 
 /* ---- Waves (Glass) Simulation strictly inside `.ls-mini-scope[data-ls-glass="1"]` ---- */
+/* Mirrors production `ui-glass.ts` surface distribution: bars (`--gl-surface-hi`), floating panels/menus (`--gl-surface`),
+   and transparent toolbar decks (`chrome.css:893`). Flow, Order Book, compact strip, and hovercards remain opaque. */
 :root.ls-mini-scope[data-ls-glass="1"] .look-studio.ls-mini-shell {
   background:
     radial-gradient(120% 85% at 14% 8%, color-mix(in srgb, var(--bid) 18%, transparent), transparent 56%),
@@ -647,26 +649,21 @@
     radial-gradient(75% 65% at 50% 45%, color-mix(in srgb, var(--ui) 11%, transparent), transparent 64%),
     var(--bg);
 }
-:where(.ls-mini-scope[data-ls-glass="1"]) .ls-mini-shell :is(.ls-mini-bar, .ls-mini-flow, .ls-mini-book, .ls-mini-status, .ls-mini-compact-strip) {
-  background: color-mix(in srgb, var(--panel) 74%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 52%, transparent);
+:root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell :is(.ls-mini-bar, .ls-mini-status) {
+  background: var(--gl-surface-hi);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
   -webkit-backdrop-filter: blur(10px) saturate(1.2);
   backdrop-filter: blur(10px) saturate(1.2);
 }
-:where(.ls-mini-scope[data-ls-glass="1"]) .ls-mini-shell :is(.ls-mini-hovercard, .ls-mini-panel, .ls-mini-menu, .ls-mini-card) {
-  background: color-mix(in srgb, var(--panel) 80%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 56%, transparent), 0 6px 18px color-mix(in srgb, var(--ui) 14%, var(--shadow));
+:root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell .ls-mini-bar .deck {
+  background: transparent;
+  box-shadow: none;
+}
+:root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell :is(.ls-mini-panel, .ls-mini-menu, .ls-mini-card) {
+  background: var(--gl-surface);
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 6px 18px color-mix(in srgb, var(--ui) 14%, var(--shadow));
   -webkit-backdrop-filter: blur(12px) saturate(1.25);
   backdrop-filter: blur(12px) saturate(1.25);
-}
-:where(.ls-mini-scope[data-ls-glass="1"][data-frame="bevel"]) .ls-mini-shell :is(.ls-mini-bar, .ls-mini-flow, .ls-mini-book, .ls-mini-status, .ls-mini-panel, .ls-mini-menu, .ls-mini-card) {
-  background: color-mix(in srgb, var(--face) 82%, transparent);
-}
-:where(.ls-mini-scope[data-ls-glass="1"][data-philosophy="material"]:not([data-frame="bevel"])) .ls-mini-shell :is(.ls-mini-bar, .ls-mini-flow, .ls-mini-book, .ls-mini-status, .ls-mini-card) {
-  background: color-mix(in srgb, var(--md-tint) 80%, transparent);
-}
-:where(.ls-mini-scope[data-ls-glass="1"][data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-mini-shell :is(.ls-mini-bar, .ls-mini-flow, .ls-mini-book, .ls-mini-status, .ls-mini-card) {
-  background: color-mix(in srgb, var(--neu-bg) 82%, transparent);
 }
 
 /* ---- 4. Compact Horizontal Flow/Book Summary Strip (hidden on desktop) ---- */
@@ -706,8 +703,8 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.ls-mini-scope .ls-mini-compact-val.buy { color: var(--bid); }
-.ls-mini-scope .ls-mini-compact-val.sell { color: var(--ask); }
+.ls-mini-scope .ls-mini-compact-val.buy { color: var(--bid-ink, var(--bid)); }
+.ls-mini-scope .ls-mini-compact-val.sell { color: var(--ask-ink, var(--ask)); }
 .ls-mini-scope .ls-mini-compact-sep { color: var(--muted); }
 
 /* ---- 5. Mini Statusbar (28px desktop) ---- */
@@ -734,6 +731,12 @@
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-weight: 600;
   color: var(--text);
+}
+.ls-mini-scope .statusbar.ls-mini-status .ls-mini-sample {
+  flex: none;
+  color: var(--muted);
+  font-size: 9.5px;
+  white-space: nowrap;
 }
 
 /* ---- 6. Compact / Phone Recomposition (zero transform:scale! clean structural reflow) ---- */

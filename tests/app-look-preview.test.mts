@@ -452,11 +452,32 @@ test('createLookPreview allocates 7-segment LED sprites lazily ONLY in segment m
     const previewCss = fs.readFileSync('src/app/chrome/studio-preview.css', 'utf8');
     assert.doesNotMatch(previewCss, /transform\s*:\s*scale\(/, 'compact recomposition never shrinks miniature via transform: scale()');
 
+    // Desktop statusbar starts with live lamp; compact phone mode switches to Sample data with zero lamp.
+    const statusConn = scope.querySelector('.ls-mini-status .status-conn')!;
+    assert.ok(statusConn, 'desktop miniature shows live status-conn item');
+    assert.equal(statusConn.dataset.state, 'live');
+    assert.equal(statusConn.textContent, 'live');
+
     preview.setCompact(true);
     assert.equal(scope.dataset.miniCompact, '1');
+    assert.equal(scope.querySelector('.ls-mini-status .status-conn'), null, 'compact phone miniature removes live status-conn lamp');
+    const sampleBadge = scope.querySelector('.ls-mini-status .ls-mini-sample')!;
+    assert.ok(sampleBadge, 'compact phone miniature shows Sample data disclosure');
+    assert.equal(sampleBadge.textContent, 'Sample data');
+    assert.equal(sampleBadge.dataset.state, undefined);
     const mapCanvas = scope.querySelector('.ls-mini-map-canvas')!;
     const drawsAfterCompact = Number(mapCanvas.dataset.draws);
     assert.ok(drawsAfterCompact >= 2, 'switching desktop -> compact dimensions repaints canvas crisply');
+
+    // Also verify initialCompact: true starts directly with Sample data disclosure and no live lamp.
+    const initialPhone = createLookPreview({ sheets: null, css: '', tokenResetCss: '', initialCompact: true });
+    h.pg.body.append(initialPhone.host as unknown as FakeElement);
+    const phoneScope = (initialPhone.host as unknown as FakeElement & { shadowRoot?: FakeElement }).shadowRoot!.querySelector('.ls-mini-scope')!;
+    assert.equal(phoneScope.querySelector('.ls-mini-status .status-conn'), null);
+    assert.equal(phoneScope.querySelector('.ls-mini-status .ls-mini-sample')?.textContent, 'Sample data');
+    initialPhone.setCompact(false);
+    assert.equal(phoneScope.querySelector('.ls-mini-status .status-conn')?.dataset.state, 'live');
+    initialPhone.destroy();
 
     // syncDocumentMeta copies lang/dir only and keeps desktop cockpit rules active (never leaks data-bar="compact").
     const htmlEl = h.pg.html as unknown as HTMLElement;

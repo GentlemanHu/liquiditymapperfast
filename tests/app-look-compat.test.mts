@@ -62,7 +62,7 @@ test('exhaustive 2,912-configuration matrix (14 designs × 26 themes × 4 finish
           // Valid colour formats (and zero spaces inside compact rgba strings for i18n lint safety).
           for (const hexField of [
             chrome.edge, chrome.edgeLit, chrome.hi, chrome.lo, chrome.face, chrome.title, chrome.well,
-            chrome.bar, chrome.barText, chrome.barEnd, chrome.warn, chrome.caution,
+            chrome.bar, chrome.barText, chrome.barEnd, chrome.warn, chrome.caution, chrome.bidInk, chrome.askInk,
             chrome.deck, chrome.tint, chrome.hover, chrome.selected,
             chrome.bevelOuterLight, chrome.bevelInnerLight, chrome.bevelInnerDark, chrome.bevelOuterDark,
             chrome.neuBg, chrome.neuHi,
@@ -146,12 +146,20 @@ test('Terminal × Retro-Futurist 95 resolves dark graphite hardware, neutral bev
     assert.ok(contrastRatio(rc.barText, mixHex(rc.bar, rc.barEnd, 0.5)) >= 4.5, `${tid}: bar midpoint contrast`);
   }
 
-  // Hue-preserving warn: red stays red (never shifts into green #47b800!).
+  // Hue-preserving warn + financial askInk/bidInk: red stays red and meets >= 4.5:1 on every surface.
   const askHue = hueOf(terminal.ask)!;
   const warnHue = hueOf(c.warn)!;
   assert.ok(hueGap(askHue, warnHue) < 20, `Terminal warn ${c.warn} stays red (hueGap=${hueGap(askHue, warnHue).toFixed(1)}°)`);
   for (const surf of [terminal.panel, c.face, c.title, c.deck]) {
     assert.ok(contrastRatio(c.warn, surf) >= 4.5, `Terminal warn contrast on ${surf}`);
+    assert.ok(contrastRatio(c.askInk, surf) >= 4.5, `Terminal askInk contrast on ${surf}`);
+    assert.ok(contrastRatio(c.bidInk, surf) >= 4.5, `Terminal bidInk contrast on ${surf}`);
+  }
+  const latte = PALETTES.latte!;
+  const latteNeu = resolveChrome(latte, resolveLook(latte, { ...DEFAULT_LOOK, design: 'neumorph' }), 'solid');
+  for (const surf of [latte.panel, latteNeu.face, latteNeu.neuBg]) {
+    assert.ok(contrastRatio(latteNeu.bidInk, surf) >= 4.5, `Latte Soft Extruded bidInk contrast on ${surf}`);
+    assert.ok(contrastRatio(latteNeu.askInk, surf) >= 4.5, `Latte Soft Extruded askInk contrast on ${surf}`);
   }
 
   // Dynamic bevelMaps feeds directly from ResolvedChrome's ordered ramp & safe barEnd.
@@ -233,10 +241,14 @@ test('independent chrome cache invalidation rewrites CSS vars and bevel maps on 
   }
 
   // 5. Reverting from looked element to plain applyThemeToElement strips resolved-only CSS vars cleanly.
+  assert.match(cssVar(root, '--bid-ink') ?? '', HEX_RE, 'resolved look emits --bid-ink');
+  assert.match(cssVar(root, '--ask-ink') ?? '', HEX_RE, 'resolved look emits --ask-ink');
   const sPlain = applyThemeToElement(root, 'dark', undefined, s5.state.theme);
   assert.equal(sPlain.hadResolvedVars, false);
   assert.equal(cssVar(root, '--deck-bg'), undefined);
   assert.equal(cssVar(root, '--gl-surface'), undefined);
+  assert.equal(cssVar(root, '--bid-ink'), undefined);
+  assert.equal(cssVar(root, '--ask-ink'), undefined);
 });
 
 test('adversarial custom themes never throw or emit NaN/invalid tones across all 6 material profiles', () => {
@@ -298,11 +310,24 @@ test('every design has 3 unique valid recommended themes, clean deduplicated men
   for (const id of ACCESSIBILITY_THEMES) assert.ok(Object.hasOwn(PALETTES, id), `valid accessibility theme ${id}`);
 });
 
-test('chrome.css consumes resolved --deck-bg, --md-tint, --neu-bg, and --gl-surface tokens cleanly', () => {
+test('chrome.css, overlays.css, and studio-preview.css consume resolved --deck-bg, --md-tint, --neu-bg, --gl-surface, and --bid-ink/--ask-ink tokens cleanly', () => {
   const css = fs.readFileSync('src/app/chrome.css', 'utf8');
   assert.ok(css.includes('background: var(--deck-bg,'), 'chrome.css decks consume --deck-bg');
   assert.ok(css.includes('background: var(--hover,'), 'Retro 95 hover consumes --hover');
   assert.ok(css.includes('background: var(--md-tint);'), 'Material consumes --md-tint');
   assert.ok(css.includes('background: var(--neu-bg);'), 'Neumorphism consumes --neu-bg');
   assert.ok(css.includes('var(--gl-surface'), 'Glassmorphism consumes --gl-surface');
+
+  const overlays = fs.readFileSync('src/app/chrome/overlays.css', 'utf8');
+  const glassHoverBlock = overlays.slice(overlays.indexOf('html[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .hovercard'));
+  assert.ok(glassHoverBlock.includes('background: var(--gl-surface);'), 'Glassmorphism DOM hovercards use resolved --gl-surface');
+  assert.ok(!glassHoverBlock.slice(0, 900).includes('var(--panel) 84%'), 'Frosted hovercard no longer overrides --gl-surface with fixed 84% mix');
+  assert.ok(!glassHoverBlock.slice(0, 900).includes('var(--panel) 89%'), 'Acrylic hovercard no longer overrides --gl-surface with fixed 89% mix');
+
+  const styles = fs.readFileSync('src/app/styles.css', 'utf8');
+  assert.ok(styles.includes('var(--bid-ink, var(--bid))'), 'pane readout consumes --bid-ink');
+  assert.ok(styles.includes('var(--ask-ink, var(--ask))'), 'pane readout consumes --ask-ink');
+
+  const previewCss = fs.readFileSync('src/app/chrome/studio-preview.css', 'utf8');
+  assert.ok(previewCss.includes('.ls-mini-bar .deck {\n  background: transparent;'), 'Waves miniature clears toolbar deck background like chrome.css:893');
 });

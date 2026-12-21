@@ -1,4 +1,6 @@
-import { chromeFor, contrastRatio, mixHex, rgb, type Chrome, type Palette } from './theme.ts';
+import { chromeFor, contrastRatio, mixHex, rgb, type Chrome, type Frame, type Palette } from './theme.ts';
+import { resolveChrome, type ResolvedChrome, type SurfaceMaterial } from './chrome-profile.ts';
+import { DEFAULT_LOOK, DESIGN_IDS, resolveLook, type DesignId, type ResolvedLook } from './look.ts';
 import { drawVenueMark } from './venue-marks.ts';
 
 /**
@@ -182,18 +184,33 @@ export interface InfoLook {
   design: string;
   philosophy: string;
   frame: string;
+  finish: string;
+  finishCustom: boolean;
+  material: SurfaceMaterial;
 }
 
 export function activeInfoLook(): InfoLook {
   if (typeof document === 'undefined' || !document.documentElement) {
-    return { design: 'baseline', philosophy: 'flat', frame: 'editor' };
+    return { design: 'baseline', philosophy: 'flat', frame: 'editor', finish: '', finishCustom: false, material: 'solid' };
   }
   const d = document.documentElement.dataset;
   return {
     design: d.design ?? 'baseline',
     philosophy: d.philosophy ?? 'flat',
     frame: d.frame ?? 'editor',
+    finish: d.finish ?? '',
+    finishCustom: d.finishCustom === '1',
+    material: d.material === 'glass' ? 'glass' : 'solid',
   };
+}
+
+function resolvedChromeForInfo(p: Palette, info: InfoLook): ResolvedChrome {
+  const design: DesignId = (DESIGN_IDS as readonly string[]).includes(info.design) ? info.design as DesignId : 'baseline';
+  const base = resolveLook(p, { ...DEFAULT_LOOK, design });
+  const frame: Frame = info.frame === 'bevel' || info.frame === 'textmode' || info.frame === 'editor' ? info.frame : base.frame;
+  const finish = info.finish === 'bevel' || info.finish === 'machined' || info.finish === 'flat' ? info.finish : base.finish;
+  const resolved: ResolvedLook = { ...base, frame, finish, finishCustom: info.finishCustom };
+  return resolveChrome(p, resolved, info.material);
 }
 
 /** Surface styling tokens returned by `paintInfoSurface` so interior rules and muted labels harmonize with the active card shell. */
@@ -302,7 +319,8 @@ export function paintInfoSurface(
   drawer = false,
 ): InfoSurfaceStyle {
   const chrome = chromeOf(p);
-  const { design, philosophy, frame } = activeInfoLook();
+  const infoLook = activeInfoLook();
+  const { design, philosophy, frame } = infoLook;
 
   // Baseline (or headless test environment): exact pre-overhaul flat box.
   if (design === 'baseline') {
@@ -624,40 +642,26 @@ export function paintInfoSurface(
   }
 
   // ---- Glassmorphism: Frosted Glass & Smoked Acrylic ----
+  // Consume the OKLCH resolver's adaptive `glSurface`, `glBorder`, and `glRim` directly and keep
+  // specular catchlights strictly to the 1px edges so worst-case backdrop contrast stays WCAG-safe.
   const acrylic = design === 'acrylic';
   const r = acrylic ? 5 : 10;
-  const baseAlpha = acrylic ? (p.dark ? 0.90 : 0.92) : (p.dark ? 0.85 : 0.88);
-  const topSheen = p.dark ? rgba(mixHex(p.panel, '#ffffff', acrylic ? 0.10 : 0.15), acrylic ? 0.92 : 0.88) : rgba(mixHex(p.panel, '#ffffff', acrylic ? 0.30 : 0.45), acrylic ? 0.93 : 0.91);
-  const midGlass = rgba(p.panel, baseAlpha);
-  const botGlass = rgba(mixHex(p.panel, chrome.face, 0.35), Math.min(0.95, baseAlpha + 0.03));
-  const rim = p.dark ? (acrylic ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.24)') : (acrylic ? 'rgba(255,255,255,0.56)' : 'rgba(255,255,255,0.72)');
-  const border = edge ?? (p.dark ? rgba(mixHex(chrome.edge, '#ffffff', acrylic ? 0.18 : 0.28), 0.78) : rgba(mixHex(chrome.edge, '#ffffff', acrylic ? 0.45 : 0.65), 0.90));
+  const rc = resolvedChromeForInfo(p, infoLook);
+  const rim = rc.glRim;
+  const border = edge ?? rc.glBorder;
   ctx.save();
   ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.58)' : 'rgba(15,23,42,0.22)';
   ctx.shadowBlur = acrylic ? 18 : 22;
   ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = acrylic ? 6 : 8;
   traceRoundedRect(ctx, bx, by, w, h, r);
-  ctx.fillStyle = linearFill(ctx, bx, by, bx + w * 0.75, by + h, [[0, topSheen], [0.55, midGlass], [1, botGlass]], midGlass);
+  ctx.fillStyle = rc.glSurface;
   ctx.fill();
   clearShadow(ctx);
-  // Clipped diagonal glass sheen + specular catchlight rims (+ 2px left accent rail on Smoked Acrylic)
+  // Clipped 1px edge specular catchlight rims (+ 2px left accent rail on Smoked Acrylic)
   ctx.save();
   traceRoundedRect(ctx, bx + 0.5, by + 0.5, w - 1, h - 1, r);
   ctx.clip();
-  if (!acrylic) {
-    ctx.fillStyle = linearFill(
-      ctx,
-      bx,
-      by,
-      bx + w * 0.65,
-      by + h * 0.65,
-      [[0, p.dark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.28)'], [1, 'rgba(255,255,255,0)']],
-      'transparent',
-    );
-    ctx.fillRect(bx, by, w, h);
-  }
-  // 1px top + left (+ right on acrylic) specular catchlight rims
   ctx.fillStyle = rim;
   ctx.fillRect(bx + 1, by + 1, Math.max(0, w - 2), 1);
   ctx.fillRect(bx + 1, by + 2, 1, Math.max(0, h - 3));

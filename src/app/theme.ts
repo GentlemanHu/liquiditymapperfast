@@ -294,6 +294,7 @@ function themeVarEntries(palette: Palette): readonly (readonly [string, string])
 const resolvedEntriesCache = new WeakMap<ResolvedChrome, readonly (readonly [string, string])[]>();
 
 const RESOLVED_ONLY_PROPS = [
+  '--bid-ink', '--ask-ink',
   '--deck-bg', '--md-tint', '--hover', '--selected',
   '--neu-bg', '--neu-hi', '--neu-lo', '--neu-edge',
   '--gl-surface', '--gl-surface-hi', '--gl-border', '--gl-rim',
@@ -310,8 +311,10 @@ function resolvedVarEntries(palette: Palette, chrome: ResolvedChrome): readonly 
       ['--line', palette.line],
       ['--accent', palette.accent],
       ['--bid', palette.bid],
+      ['--bid-ink', chrome.bidInk],
       ['--bid-soft', palette.bidSoft],
       ['--ask', palette.ask],
+      ['--ask-ink', chrome.askInk],
       ['--ask-soft', palette.askSoft],
       ['--ui', palette.ui],
       ['--on-ui', textOn(palette.ui, 1, palette)],

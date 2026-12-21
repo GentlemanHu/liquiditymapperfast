@@ -1509,9 +1509,7 @@ html[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .hovercard {
   padding: 6px 10px;
   border: 1px solid var(--gl-border);
   border-radius: 10px;
-  background: linear-gradient(155deg,
-    color-mix(in srgb, var(--gl-rim) 22%, color-mix(in srgb, var(--panel) 84%, transparent)) 0%,
-    color-mix(in srgb, var(--panel) 84%, transparent) 60%);
+  background: var(--gl-surface);
   color: var(--text);
   box-shadow:
     inset 0 1px 0 var(--gl-rim),
@@ -1526,9 +1524,7 @@ html[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .hovercard {
 html[data-design="acrylic"]:not([data-frame="bevel"]) .hovercard {
   padding: 5px 9px 5px 10px;
   border-radius: 5px;
-  background: linear-gradient(155deg,
-    color-mix(in srgb, var(--gl-rim) 16%, color-mix(in srgb, var(--panel) 89%, transparent)) 0%,
-    color-mix(in srgb, var(--panel) 89%, transparent) 60%);
+  background: var(--gl-surface);
   box-shadow:
     inset 2px 0 0 var(--ui),
     inset 0 1px 0 var(--gl-rim),
