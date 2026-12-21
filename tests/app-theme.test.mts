@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { DEFAULTS_REV, DEFAULT_THEME, PHONE_DARK_THEME, autoTheme, flippedTheme, initialState, themeChange } from '../src/app/store.ts';
+import { customPalette, newTheme, themeWarnings } from '../src/app/custom-themes.ts';
 import { CAUTION, FRAMES, FRAME_STRENGTH, PALETTES, THEME_ORDER, chromeFor, hueGap, hueOf, mixHex, plusTone, resolveThemeId, rgb, textOn, themeColorOf, themeVars, type Palette } from '../src/app/theme.ts';
 import { WEAK_ALPHA, emphasisRamps } from '../src/app/traded/emphasis.ts';
 
@@ -317,7 +318,7 @@ test('the stronger side of a split bar, fully one-sided, keeps its contrast in e
   }
 });
 
-test('Classic 95 Dark provides complete dark-bevel 9-slice SVG assets, tooltips and scrollbars in chrome.css', () => {
+test('Classic 95 Dark and Machined Cockpit CSS invariants hold in chrome.css', () => {
   const p = PALETTES.classicdark!;
   assert.ok(p && p.dark && p.frame === 'bevel');
   const css = fs.readFileSync('src/app/chrome.css', 'utf8');
@@ -329,10 +330,34 @@ test('Classic 95 Dark provides complete dark-bevel 9-slice SVG assets, tooltips 
     '--bv-select', '--bv-tab', '--bv-tab-right', '--bv-dither', '--bv-dither-dark',
     '--bv-check', '--bv-check-grey', '--bv-check-white', '--bv-down', '--bv-down-off',
     '--bv-grip', '--bv-gripper', '--bv-bullet', '--bv-bullet-white',
-    '--bv-tip', '--bv-tip-text', '--bv-tip-muted', '--bv-tip-border', '--bv-list-border',
+    '--bv-bar-bg', '--bv-led-on', '--bv-led-run', '--bv-led-err', '--bv-led-lock', '--bv-thumb-grip',
+    '--bv-tip', '--bv-tip-text', '--bv-tip-muted', '--bv-tip-border', '--bv-tip-rule',
+    '--bv-hc-bg', '--bv-hc-text', '--bv-hc-muted', '--bv-hc-border', '--bv-hc-rule', '--bv-list-border',
   ]) {
     assert.ok(block.includes(`${token}:`), `dark bevel defines ${token}`);
   }
   assert.ok(css.includes(':where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:vertical:decrement'), 'dark bevel scrollbar arrows defined');
   assert.equal(themeColorOf(p), '#262a33', 'browser chrome matches dark bevel top bar face');
+  // No pseudo-element may appear inside :where(...) (CSS Selectors Level 4 drops the whole rule).
+  assert.doesNotMatch(css, /:where\([^)]*::(?:before|after)/, 'no ::before/::after inside :where(...)');
+  // Editor Machined Cockpit rules put only the frame qualifier inside :where(), preserving natural specificity.
+  assert.ok(css.includes(':where([data-frame="editor"]) .led-btn[data-state="on"]::before'), 'Editor LED socket rule has ::before outside :where()');
+  assert.ok(css.includes(':where([data-frame="editor"]) .menu-item:is(:hover, :focus-visible)'), 'Editor menu focus/hover rail wins over .menu-item reset');
+  // Bevel keeps Scripts running/error and locked Notify distinct from healthy checked lamps, and keeps compact split-cfg touch width intact.
+  assert.ok(css.includes(':root[data-frame="bevel"] .led-btn[data-state="on"][data-note="error"]::before'), 'bevel distinguishes error Scripts lamp');
+  assert.ok(css.includes(':root[data-frame="bevel"][data-theme="dark"] .led-btn[data-state="on"][data-note="error"]::before'), 'dark bevel distinguishes error Scripts lamp');
+  assert.ok(css.includes(':root[data-frame="bevel"]:not([data-bar="compact"]) .split > .split-cfg { width: 18px; }'), 'bevel 18px split-cfg width restricted to desktop');
+  // Editor statusbar dividers preserve 8+7+1=16px rhythm and mirror onto .status-forms so StatusBar.widest() stays pixel-exact.
+  assert.ok(css.includes(':where([data-frame="editor"]) .statusbar { column-gap: 8px; }'), 'editor statusbar column-gap wins over .statusbar');
+  assert.ok(css.includes(':where([data-frame="editor"]) .statusbar > .status-item:not([hidden]) ~ .status-item') && css.includes(':where([data-frame="editor"]) .statusbar > .status-forms ~ .status-forms'), 'editor statusbar dividers match StatusBar.widest() structure');
+  // Dark bevel edge & disabled text meet strong contrast against gunmetal face.
+  const ch = chromeFor(p);
+  assert.ok(contrast(ch.edge, ch.face) >= 3.5, `classicdark edge on face contrast ${contrast(ch.edge, ch.face).toFixed(2)}`);
+  assert.ok(contrast('#8993a6', ch.face) >= 4.5, `classicdark disabled text contrast ${contrast('#8993a6', ch.face).toFixed(2)}`);
+  // Copying Classic 95 Dark into a custom theme keeps every colour untouched with zero contrast warnings.
+  const copy = newTheme('classicdark', [], s => `${s} copy`, Date.now());
+  assert.ok(copy, 'custom theme copy created');
+  const { palette, adjusted } = customPalette(copy);
+  assert.deepEqual(adjusted, [], 'classicdark custom copy needs no readability adjustment');
+  assert.deepEqual(themeWarnings(palette), { faint: [], alike: false, clash: false }, 'classicdark custom copy has no warnings');
 });

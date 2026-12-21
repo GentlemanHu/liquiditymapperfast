@@ -91,46 +91,60 @@ button, select { border-color: var(--edge); border-radius: var(--radius); backgr
 button:hover, select:hover { border-color: var(--text); }
 button.open { border-color: var(--text); }
 /* Machined Cockpit Overhaul (Editor frame): subtle top specular bevel and bottom recess on tactile controls, recessed LED jewel sockets,
-   milled split-button end-caps, architectural deck bays, and crisp rim-lit menus/panels — zero layout shift, zero blur, zero specificity escalation. */
-:where([data-frame="editor"] :is(button:not(.menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary), select)) {
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 58%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 42%, transparent);
+   milled split-button end-caps, architectural deck bays, and crisp rim-lit menus/panels — zero layout shift, zero blur, exact frame specificity. */
+:where([data-frame="editor"][data-theme="dark"]) :is(button:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep), select) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 45%, transparent);
 }
-:where([data-frame="editor"] :is(button:not(.menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary), select):hover:not(:disabled, .on)) {
-  background: color-mix(in srgb, var(--hi) 14%, var(--face));
+:where([data-frame="editor"][data-theme="light"]) :is(button:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep), select) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 80%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 40%, transparent);
 }
-:where([data-frame="editor"] button:active:not(:disabled, .on, .menu-item, .dock-tab, .help, .grip, .shot-btn, .shot-primary)) {
-  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 85%, transparent);
+:where([data-frame="editor"][data-theme="dark"]) :is(button:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep), select):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 6%, var(--face));
 }
-:where([data-frame="editor"] .split > .split-cfg:not(:hover, .open)) {
-  background: color-mix(in srgb, var(--bg) 20%, var(--face));
+:where([data-frame="editor"][data-theme="light"]) :is(button:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep), select):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 4%, var(--face));
 }
-:where([data-frame="editor"] .led-btn::before) {
-  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .45), 0 0 0 1px color-mix(in srgb, var(--edge) 65%, transparent);
+:where([data-frame="editor"]) button:active:not(:disabled, .on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .bar-collapse, .bar-expand, .bar-grip, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 75%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--hi) 30%, transparent);
 }
-:where([data-frame="editor"] .led-btn[data-state="on"]::before) {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 55%, transparent), 0 0 6px color-mix(in srgb, var(--bid) 55%, transparent);
+:where([data-frame="editor"]) .split > .split-cfg:not(:hover, .open) {
+  background: color-mix(in srgb, var(--bg) 12%, var(--face));
 }
-:where([data-frame="editor"] .led-btn[data-state="on"][data-note="running"]::before) {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 55%, transparent), 0 0 6px color-mix(in srgb, var(--warn) 55%, transparent);
+:where([data-frame="editor"]) .led-btn::before {
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .42), 0 0 0 1px color-mix(in srgb, var(--edge) 60%, transparent);
 }
-:where([data-frame="editor"] .led-btn[data-state="on"][data-note="error"]::before) {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 60%, transparent), 0 0 6px color-mix(in srgb, var(--ask) 60%, transparent);
+:where([data-frame="editor"]) .led-btn[data-state="on"]::before {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 48%, transparent), 0 0 3px color-mix(in srgb, var(--bid) 25%, transparent);
 }
-:where([data-frame="editor"] :is(.sound-btn, .notify-btn)[data-state="locked"]::before) {
-  box-shadow: 0 0 0 1px rgba(230, 167, 0, .6), 0 0 6px rgba(230, 167, 0, .55);
+:where([data-frame="editor"]) .led-btn[data-state="on"][data-note="running"]::before {
+  background: var(--caution);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--caution) 55%, transparent), 0 0 3px color-mix(in srgb, var(--caution) 28%, transparent);
 }
-:where([data-frame="editor"] :is(.panel, .menu, dialog.venues, .tour-card)) {
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), 0 10px 26px color-mix(in srgb, var(--shadow) 88%, transparent), 0 2px 6px var(--shadow);
+:where([data-frame="editor"]) .led-btn[data-state="on"][data-note="error"]::before {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 60%, transparent), 0 0 3px color-mix(in srgb, var(--ask) 30%, transparent);
 }
-:where([data-frame="editor"] .hovercard) {
+:where([data-frame="editor"]) :is(.sound-btn, .notify-btn)[data-state="locked"]::before {
+  background: var(--caution);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--caution) 55%, transparent), 0 0 3px color-mix(in srgb, var(--caution) 28%, transparent);
+}
+:where([data-frame="editor"]) :is(.panel, .menu, dialog.venues, .tour-card) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), 0 6px 16px var(--shadow), 0 1px 3px var(--shadow);
+}
+:where([data-frame="editor"]) .panel-head {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent);
+}
+:where([data-frame="editor"]) .hovercard {
   border-color: var(--edge);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), 0 8px 20px var(--shadow);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent), 0 2px 6px var(--shadow);
 }
-:where([data-frame="editor"] .menu-item:is(:hover, :focus-visible)) {
+:where([data-frame="editor"]) .menu-item:is(:hover, :focus-visible) {
   box-shadow: inset 2px 0 0 var(--ui);
 }
-:where([data-frame="editor"] .statusbar .status-item ~ .status-item) {
-  padding-left: 10px;
+/* Telemetry bay dividers in Editor statusbar: 8px gap + 7px padding + 1px border = exact 16px original spacing, mirrored on .status-forms so StatusBar.widest() stays pixel-exact. */
+:where([data-frame="editor"]) .statusbar { column-gap: 8px; }
+:where([data-frame="editor"]) .statusbar > .status-item:not([hidden]) ~ .status-item,
+:where([data-frame="editor"]) .statusbar > .status-forms ~ .status-forms {
+  padding-left: 7px;
   border-left: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
 }
 /* The lamp button of a panel that is open sits a step in from its face (the bevel presses it in its own way). */
@@ -182,12 +196,14 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
    page) and not the title bar's tone (hardly lighter than the face in Slate and Charcoal). The label keeps its colour and its weight, so nothing moves when it lights, and
    the outlines keep tiles that touch apart. */
 :where([data-frame="editor"][data-theme="dark"]) button.on {
-  background: color-mix(in srgb, var(--ui) 24%, var(--face)); color: var(--text); border-color: var(--ui);
-  box-shadow: inset 0 -2px 0 var(--ui), inset 0 1px 0 color-mix(in srgb, var(--ui) 36%, transparent);
+  background: color-mix(in srgb, var(--ui) 16%, var(--face)); color: var(--text); border-color: var(--ui);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui) 32%, transparent);
 }
 
-/* The top bar's decks: a crisp recessed instrument bay in the Editor frame (Paper, Bevel and Text mode draw their own below). */
-.toolbar .deck { border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line)); border-radius: var(--radius); background: color-mix(in srgb, var(--bg) 20%, var(--face)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent); }
+/* The top bar's decks: a crisp recessed instrument bay in the Editor frame (padding 6px compensates 1px vs 3px double border so intrinsic deck width stays invariant; Paper, Bevel and Text mode draw their own below). */
+:where([data-frame="editor"]) .toolbar .deck { border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line)); border-radius: var(--radius); padding: 1px 6px 5px; background: color-mix(in srgb, var(--bg) 16%, var(--face)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent); }
+:where([data-frame="editor"]) .toolbar .deck.deck-tools > legend { box-shadow: 0 0 0 3px var(--face); }
+:where([data-frame="editor"]) .toolbar.cockpit .deck-tools > .bar-collapse { background: var(--face); }
 
 /* ==== Paper: the Editor, softer: rounder corners, windows lifted by their outline alone ============================================ */
 :where([data-frame="paper"]) .panel, :where([data-frame="paper"]) .lv-pop, :where([data-frame="paper"]) .menu, :where([data-frame="paper"]) dialog.venues, :where([data-frame="paper"]) .tour-card { box-shadow: 0 2px 0 var(--shadow); }
@@ -252,10 +268,17 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   --bv-bullet: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='6'%20height='6'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M1%200h4v1h-4zM0%201h6v1h-6zM0%202h6v1h-6zM0%203h6v1h-6zM0%204h6v1h-6zM1%205h4v1h-4z'/%3E%3C/svg%3E");
   --bv-sliders: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='11'%20height='9'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%230a0a0a'%20d='M3%200h3v1h-3zM0%201h11v1h-11zM3%202h3v1h-3zM7%203h3v1h-3zM0%204h11v1h-11zM7%205h3v1h-3zM1%206h3v1h-3zM0%207h11v1h-11zM1%208h3v1h-3z'/%3E%3C/svg%3E");
   --bv-bullet-white: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='6'%20height='6'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23ffffff'%20d='M1%200h4v1h-4zM0%201h6v1h-6zM0%202h6v1h-6zM0%203h6v1h-6zM0%204h6v1h-6zM1%205h4v1h-4z'/%3E%3C/svg%3E");
+  --bv-bar-bg: var(--bar);
   --bv-tip: #ffffe1;
   --bv-tip-text: #000;
   --bv-tip-muted: #404040;
   --bv-tip-border: #000;
+  --bv-tip-rule: var(--lo);
+  --bv-hc-bg: var(--bv-tip);
+  --bv-hc-text: var(--bv-tip-text);
+  --bv-hc-muted: var(--bv-tip-muted);
+  --bv-hc-border: var(--bv-tip-border);
+  --bv-hc-rule: var(--bv-tip-rule);
   --bv-list-border: #000;
   /* A window, a menu and a note cast no shadow in this look (the desktop of the time drew none: a window is told from what lies under it by its dark lower
      and right edges). For the hard offset shadow of the earlier look, set this to `2px 2px 0 var(--shadow)`. */
@@ -283,7 +306,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   --bv-dither: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23353b48'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
   --bv-dither-dark: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
   --bv-check: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2322e39e'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
-  --bv-check-grey: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%236b7385'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
+  --bv-check-grey: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%238d96aa'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
   --bv-check-white: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23f4f7ff'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
   --bv-down: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='4'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23e6ebf5'%20d='M0%200h7v1h-7zM1%201h5v1h-5zM2%202h3v1h-3zM3%203h1v1h-1z'/%3E%3C/svg%3E");
   --bv-down-off: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='8'%20height='5'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%236b7385'%20d='M0%200h7v1h-7zM1%201h5v1h-5zM2%202h3v1h-3zM3%203h1v1h-1z'/%3E%3Cpath%20fill='%230a0c10'%20d='M6%201h2v1h-2zM5%202h2v1h-2zM4%203h2v1h-2zM4%204h1v1h-1z'/%3E%3C/svg%3E");
@@ -291,10 +314,22 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   --bv-gripper: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='12'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h1v1h-1zM3%200h1v1h-1zM0%201h1v1h-1zM3%201h1v1h-1zM0%202h1v1h-1zM3%202h1v1h-1zM0%203h1v1h-1zM3%203h1v1h-1zM0%204h1v1h-1zM3%204h1v1h-1zM0%205h1v1h-1zM3%205h1v1h-1zM0%206h1v1h-1zM3%206h1v1h-1zM0%207h1v1h-1zM3%207h1v1h-1zM0%208h1v1h-1zM3%208h1v1h-1zM0%209h1v1h-1zM3%209h1v1h-1zM0%2010h1v1h-1zM3%2010h1v1h-1zM0%2011h1v1h-1zM3%2011h1v1h-1z'/%3E%3Cpath%20fill='%23111419'%20d='M1%200h1v1h-1zM4%200h1v1h-1zM1%201h1v1h-1zM4%201h1v1h-1zM1%202h1v1h-1zM4%202h1v1h-1zM1%203h1v1h-1zM4%203h1v1h-1zM1%204h1v1h-1zM4%204h1v1h-1zM1%205h1v1h-1zM4%205h1v1h-1zM1%206h1v1h-1zM4%206h1v1h-1zM1%207h1v1h-1zM4%207h1v1h-1zM1%208h1v1h-1zM4%208h1v1h-1zM1%209h1v1h-1zM4%209h1v1h-1zM1%2010h1v1h-1zM4%2010h1v1h-1zM1%2011h1v1h-1zM4%2011h1v1h-1z'/%3E%3C/svg%3E");
   --bv-bullet: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='6'%20height='6'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23e6ebf5'%20d='M1%200h4v1h-4zM0%201h6v1h-6zM0%202h6v1h-6zM0%203h6v1h-6zM0%204h6v1h-6zM1%205h4v1h-4z'/%3E%3C/svg%3E");
   --bv-bullet-white: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='6'%20height='6'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23f4f7ff'%20d='M1%200h4v1h-4zM0%201h6v1h-6zM0%202h6v1h-6zM0%203h6v1h-6zM0%204h6v1h-6zM1%205h4v1h-4z'/%3E%3C/svg%3E");
+  --bv-bar-bg: linear-gradient(90deg, #102d63, #204d98);
+  --bv-led-on: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Crect%20width='7'%20height='7'%20fill='%2322e39e'/%3E%3Crect%20x='1'%20y='1'%20width='2'%20height='1'%20fill='%23ccfff0'/%3E%3Crect%20x='1'%20y='2'%20width='1'%20height='1'%20fill='%23ccfff0'/%3E%3C/svg%3E");
+  --bv-led-run: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Crect%20width='7'%20height='7'%20fill='%23f0b429'/%3E%3Crect%20x='1'%20y='1'%20width='2'%20height='1'%20fill='%23fff2c2'/%3E%3Crect%20x='1'%20y='2'%20width='1'%20height='1'%20fill='%23fff2c2'/%3E%3C/svg%3E");
+  --bv-led-err: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Crect%20width='7'%20height='7'%20fill='%23ff5c6c'/%3E%3Crect%20x='1'%20y='1'%20width='2'%20height='1'%20fill='%23ffd4d9'/%3E%3Crect%20x='1'%20y='2'%20width='1'%20height='1'%20fill='%23ffd4d9'/%3E%3C/svg%3E");
+  --bv-led-lock: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Crect%20width='7'%20height='7'%20fill='%23d49b1a'/%3E%3Crect%20x='1'%20y='1'%20width='1'%20height='1'%20fill='%23ffe699'/%3E%3C/svg%3E");
+  --bv-thumb-grip: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='8'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2314171d'%20d='M0%200h8v1h-8zM0%203h8v1h-8zM0%206h8v1h-8z'/%3E%3Cpath%20fill='%23687182'%20d='M0%201h8v1h-8zM0%204h8v1h-8z'/%3E%3C/svg%3E");
   --bv-tip: #221e13;
   --bv-tip-text: #f6e7be;
   --bv-tip-muted: #c2ae7a;
   --bv-tip-border: #8a7338;
+  --bv-tip-rule: #574924;
+  --bv-hc-bg: #101820;
+  --bv-hc-text: #e6ebf5;
+  --bv-hc-muted: #a5bac9;
+  --bv-hc-border: #3b7ea1;
+  --bv-hc-rule: #243444;
   --bv-list-border: var(--edge);
   --bv-c-raised: var(--edge-lit) var(--lo) var(--lo) var(--edge-lit);
   --bv-c-pressed: var(--lo) var(--edge-lit) var(--edge-lit) var(--lo);
@@ -308,15 +343,16 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 }
 :where([data-frame="bevel"]) button:disabled { color: var(--lo); text-shadow: 1px 1px 0 var(--edge-lit); cursor: default; }
 :where([data-frame="bevel"][data-theme="dark"]) button:disabled,
-:where([data-frame="bevel"][data-theme="dark"]) select:disabled { color: #6b7385; text-shadow: 1px 1px 0 #0a0c10; }
+:where([data-frame="bevel"][data-theme="dark"]) select:disabled { color: #8993a6; text-shadow: 1px 1px 0 #0a0c10; }
 :where([data-frame="bevel"]) :is(button, summary):focus-visible { outline: 1px dotted var(--text); outline-offset: -4px; }
+:where([data-frame="bevel"][data-theme="dark"]) :is(button, summary):focus-visible { outline: 1px dotted #92dfff; outline-offset: -4px; }
 :where([data-frame="bevel"]) :is(button:active:not(:disabled), button.open):not(.on) { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; box-shadow: none; }
 /* A latched button (a timeframe, a pane's switch, a segment that is chosen) is held down for good: the same picture, its face a checker of white and grey. */
 :root[data-frame="bevel"] :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar) button.on {
   background: var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); color: var(--text); border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; box-shadow: none;
 }
 :root[data-frame="bevel"][data-theme="dark"] :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar) button.on {
-  background: var(--bv-dither) 0 0 / 2px 2px fixed, #1c2028; color: var(--text); box-shadow: inset 0 -2px 0 var(--accent);
+  background: var(--bv-dither) 0 0 / 2px 2px fixed, #181d26; color: var(--text); box-shadow: none;
 }
 /* The default button of a window wears a black outline around its bevel. */
 :root[data-frame="bevel"] button.guide-btn { font-weight: 700; }
@@ -325,8 +361,9 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"] .panel button.rl-copy-prompt, :root[data-frame="bevel"] .panel button.rl-copy-prompt:hover { background: var(--face); color: var(--text); font-weight: 700; }
 :root[data-frame="bevel"] .panel button.rl-copy-prompt:active:not(:disabled) { background: var(--face); color: var(--text); border-color: var(--bv-c-pressed); }
 :root[data-frame="bevel"] .panel :is(.rl-prompt, .rl-commands code) { background: var(--well); border: 1px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; border-radius: 0; }
-/* A split button's two parts are two buttons side by side, each with its whole bevel (an overlap would hide the switch's dark right edge). */
-:root[data-frame="bevel"] .split > .split-cfg { margin-left: 0; width: 18px; }
+/* A split button's two parts are two buttons side by side, each with its whole bevel (an overlap would hide the switch's dark right edge). Restrict 18px width to desktop so compact phone sheets keep their 44px touch target. */
+:root[data-frame="bevel"] .split > .split-cfg { margin-left: 0; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .split > .split-cfg { width: 18px; }
 /* A small "?" is a raised key with a bold question mark drawn on it. */
 :where([data-frame="bevel"]) button.help { border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px; background: var(--face); color: var(--text); }
 :where([data-frame="bevel"]) button.help:hover { background: var(--face); color: var(--text); border-color: transparent; }
@@ -343,9 +380,16 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   background: var(--well); opacity: 1; transition: none;
 }
 :root[data-frame="bevel"] .led-btn[data-state="on"]::before { background: var(--bv-check) center / 7px 7px no-repeat, var(--well); opacity: 1; }
-/* Sound is on but the browser keeps audio locked: a check box in its third state, grey on a checker. */
-:root[data-frame="bevel"] .sound-btn[data-state="locked"]::before { background: var(--bv-check-grey) center / 7px 7px no-repeat, var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); }
+:root[data-frame="bevel"] .led-btn[data-state="on"][data-note="running"]::before { background: linear-gradient(var(--caution), var(--caution)) center / 7px 7px no-repeat, var(--well); opacity: 1; }
+:root[data-frame="bevel"] .led-btn[data-state="on"][data-note="error"]::before { background: linear-gradient(var(--warn), var(--warn)) center / 7px 7px no-repeat, var(--well); opacity: 1; }
+/* Sound / Notify is on but the browser keeps audio or notifications locked: a check box in its third state, grey on a checker. */
+:root[data-frame="bevel"] :is(.sound-btn, .notify-btn)[data-state="locked"]::before { background: var(--bv-check-grey) center / 7px 7px no-repeat, var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); }
 :root[data-frame="bevel"] .sound-btn.flash::before { background: var(--bv-check-white) center / 7px 7px no-repeat, var(--bar); box-shadow: none; }
+/* Classic 95 Dark (retro-futurist): 7px square phosphor core inside the 13px sunken Win95 socket, keeping real checkboxes checked. */
+:root[data-frame="bevel"][data-theme="dark"] .led-btn[data-state="on"]::before { background: var(--bv-led-on) center / 7px 7px no-repeat, var(--well); box-shadow: inset 0 0 3px color-mix(in srgb, var(--bid) 30%, transparent); }
+:root[data-frame="bevel"][data-theme="dark"] .led-btn[data-state="on"][data-note="running"]::before { background: var(--bv-led-run) center / 7px 7px no-repeat, var(--well); box-shadow: inset 0 0 3px color-mix(in srgb, var(--caution) 35%, transparent); }
+:root[data-frame="bevel"][data-theme="dark"] .led-btn[data-state="on"][data-note="error"]::before { background: var(--bv-led-err) center / 7px 7px no-repeat, var(--well); box-shadow: inset 0 0 3px color-mix(in srgb, var(--ask) 35%, transparent); }
+:root[data-frame="bevel"][data-theme="dark"] :is(.sound-btn, .notify-btn)[data-state="locked"]::before { background: var(--bv-led-lock) center / 7px 7px no-repeat, var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); box-shadow: none; }
 
 /* ---- a drop-down list: a white sunken field with a small raised button at its right holding a black triangle ---------------------------------- */
 /* The field's white (and navy while the keyboard is on it, grey when it is off) is a layer of the background, not its colour: the glass material
@@ -361,9 +405,10 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   --bv-well: var(--face); color: var(--lo); text-shadow: 1px 1px 0 var(--edge-lit);
   background: var(--bv-down-off) right 7px top calc(50% - 0.5px) / 8px 5px no-repeat border-box, conic-gradient(var(--face), var(--face)) right 4px top 4px / 12px calc(100% - 8px) no-repeat border-box, linear-gradient(var(--bv-well), var(--bv-well));
 }
-:where([data-frame="bevel"][data-theme="dark"]) select:disabled { color: #6b7385; text-shadow: 1px 1px 0 #0a0c10; }
+:where([data-frame="bevel"][data-theme="dark"]) select:disabled { color: #8993a6; text-shadow: 1px 1px 0 #0a0c10; }
 /* The keyboard's place in a list is its text, lit in the desktop's navy; the list that opens keeps its own white. */
 :where([data-frame="bevel"]) select:focus-visible { --bv-well: var(--bar); color: var(--bar-text); outline: 0; }
+:where([data-frame="bevel"][data-theme="dark"]) select:focus-visible { outline: 1px dotted #92dfff; outline-offset: -3px; }
 :where([data-frame="bevel"]) select option { background-color: var(--well); color: var(--text); }
 
 /* ---- fields, check boxes, sliders ------------------------------------------------------------------------------------------------------------ */
@@ -371,6 +416,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   background: var(--well); color: var(--text); border: 1px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; border-radius: 0; box-shadow: none;
 }
 :where([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"]):focus-visible { outline: 0; }
+:where([data-frame="bevel"][data-theme="dark"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"]):focus-visible { outline: 2px solid var(--ui); outline-offset: -2px; }
 :where([data-frame="bevel"]) input[type="checkbox"] {
   -webkit-appearance: none; appearance: none; flex: none; box-sizing: border-box; width: 13px; height: 13px; margin: 0; padding: 0; background: var(--well); border: 1px solid; border-color: var(--bv-c-sunken);
   border-image: var(--bv-sunken) 2 / 2px; border-radius: 0;
@@ -408,7 +454,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
    top edge of the deck that bears the page's name, where a window's title bar has it (on the deck's lower edge it stood over the picture key). Folded,
    the bar is a strip of the face with the restore key at its right end; the whole strip still brings the bar back. */
 :root[data-frame="bevel"] .toolbar.cockpit .deck.deck-tools > legend { margin-right: 22px; }
-:where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend { border-radius: 0; color: var(--bar-text); background: var(--bar); box-shadow: 0 0 0 3px var(--face); }
+:where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend { border-radius: 0; color: var(--bar-text); background: var(--bv-bar-bg); box-shadow: 0 0 0 3px var(--face); }
 :root[data-frame="bevel"] .toolbar.cockpit .deck-tools > .bar-collapse { top: -13px; bottom: auto; right: 1px; width: 16px; height: 14px; padding: 0; border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px; background-color: var(--face); color: var(--text); }
 :root[data-frame="bevel"] .toolbar.cockpit .deck-tools > .bar-collapse:active { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; }
 :root[data-frame="bevel"] .toolbar.cockpit .deck-tools > .bar-collapse::before { place-self: start; width: 6px; height: 2px; margin: 8px 0 0 3px; -webkit-mask: var(--bv-minimize) 0 0 / 6px 2px no-repeat; mask: var(--bv-minimize) 0 0 / 6px 2px no-repeat; }
@@ -458,7 +504,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"] .tour-card { padding: 8px 12px 10px; }
 :root[data-frame="bevel"] .tour-title { font-size: 12px; }
 :root[data-frame="bevel"] .tour-body { font-size: 11px; line-height: 1.45; }
-:where([data-frame="bevel"]) .panel-head { background: var(--bar); color: var(--bar-text); border-bottom: 0; }
+:where([data-frame="bevel"]) .panel-head { background: var(--bv-bar-bg); color: var(--bar-text); border-bottom: 0; }
 :where([data-frame="bevel"]) .panel-head h3 { font-size: 11px; font-weight: 700; letter-spacing: 0; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .panel-head { gap: 2px; padding: 0 2px 0 3px; min-height: 18px; height: 18px; }
 :where([data-frame="bevel"]) .panel-tools { background: var(--face); padding-top: 6px; padding-bottom: 6px; }
@@ -491,6 +537,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"]:not([data-bar="compact"]) .menu-item.plain { grid-template-columns: 18px minmax(0, 1fr); }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .menu-item .swatch { margin-right: 6px; }
 :where([data-frame="bevel"]) .menu-item:hover, :where([data-frame="bevel"]) .menu-item:focus-visible { background: var(--bar); color: var(--bar-text); outline: 0; }
+:where([data-frame="bevel"][data-theme="dark"]) .menu-item:focus-visible { outline: 1px dotted #92dfff; outline-offset: -2px; }
 :where([data-frame="bevel"]) .menu-item:disabled { opacity: 1; }
 :root[data-frame="bevel"] .menu-item .tick { display: block; width: 18px; height: 7px; font-size: 0; }
 :root[data-frame="bevel"] .menu-item.current .tick { background: var(--bv-check) center / 7px 7px no-repeat; }
@@ -514,9 +561,9 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 
 /* ---- the little yellow notes: tooltips, the card over a pane, a notice, a toast ------------------------------------------------------------- */
 :where([data-frame="bevel"]) .tip { transition: none; background: var(--bv-tip); color: var(--bv-tip-text); border: 1px solid var(--bv-tip-border); padding: 2px 4px; font-size: 11px; line-height: 13px; box-shadow: none; }
-:where([data-frame="bevel"]) .hovercard { background: var(--bv-tip); color: var(--bv-tip-text); border: 1px solid var(--bv-tip-border); padding: 2px 5px; box-shadow: none; font-size: 11px; line-height: 14px; }
-:where([data-frame="bevel"]) .hovercard :is(.hc-label, .c-muted) { color: var(--bv-tip-muted); }
-:where([data-frame="bevel"]) .hovercard .rule { border-top-color: var(--lo); }
+:where([data-frame="bevel"]) .hovercard { background: var(--bv-hc-bg); color: var(--bv-hc-text); border: 1px solid var(--bv-hc-border); padding: 2px 5px; box-shadow: none; font-size: 11px; line-height: 14px; }
+:where([data-frame="bevel"]) .hovercard :is(.hc-label, .c-muted) { color: var(--bv-hc-muted); }
+:where([data-frame="bevel"]) .hovercard .rule { border-top-color: var(--bv-hc-rule); }
 :where([data-frame="bevel"]) .toolbar .notice { background: var(--bv-tip); color: var(--bv-tip-text); border: 1px solid var(--bv-tip-border); border-radius: 0; box-shadow: none; font-size: 11px; padding: 3px 4px 3px 8px; }
 :root[data-frame="bevel"] .toolbar.cockpit .notice { box-shadow: none; }
 :where([data-frame="bevel"]) .statusbar .update-notice { background: var(--bv-tip); color: var(--bv-tip-text); border: 1px solid var(--bv-tip-border); border-radius: 0; }
@@ -537,7 +584,9 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="bevel"]) ::-webkit-scrollbar-button:vertical:increment:active { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23808080'%20d='M0%200h16v1h-16zM0%201h1v1h-1zM15%201h1v1h-1zM0%202h1v1h-1zM15%202h1v1h-1zM0%203h1v1h-1zM15%203h1v1h-1zM0%204h1v1h-1zM15%204h1v1h-1zM0%205h1v1h-1zM15%205h1v1h-1zM0%206h1v1h-1zM15%206h1v1h-1zM0%207h1v1h-1zM15%207h1v1h-1zM0%208h1v1h-1zM15%208h1v1h-1zM0%209h1v1h-1zM15%209h1v1h-1zM0%2010h1v1h-1zM15%2010h1v1h-1zM0%2011h1v1h-1zM15%2011h1v1h-1zM0%2012h1v1h-1zM15%2012h1v1h-1zM0%2013h1v1h-1zM15%2013h1v1h-1zM0%2014h1v1h-1zM15%2014h1v1h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23c0c0c0'%20d='M1%201h14v1h-14zM1%202h14v1h-14zM1%203h14v1h-14zM1%204h14v1h-14zM1%205h14v1h-14zM1%206h14v1h-14zM1%207h4v1h-4zM12%207h3v1h-3zM1%208h5v1h-5zM11%208h4v1h-4zM1%209h6v1h-6zM10%209h5v1h-5zM1%2010h7v1h-7zM9%2010h6v1h-6zM1%2011h14v1h-14zM1%2012h14v1h-14zM1%2013h14v1h-14zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%230a0a0a'%20d='M5%207h7v1h-7zM6%208h5v1h-5zM7%209h3v1h-3zM8%2010h1v1h-1z'/%3E%3C/svg%3E"); }
 :where([data-frame="bevel"]) ::-webkit-scrollbar-button:horizontal:decrement:active { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23808080'%20d='M0%200h16v1h-16zM0%201h1v1h-1zM15%201h1v1h-1zM0%202h1v1h-1zM15%202h1v1h-1zM0%203h1v1h-1zM15%203h1v1h-1zM0%204h1v1h-1zM15%204h1v1h-1zM0%205h1v1h-1zM15%205h1v1h-1zM0%206h1v1h-1zM15%206h1v1h-1zM0%207h1v1h-1zM15%207h1v1h-1zM0%208h1v1h-1zM15%208h1v1h-1zM0%209h1v1h-1zM15%209h1v1h-1zM0%2010h1v1h-1zM15%2010h1v1h-1zM0%2011h1v1h-1zM15%2011h1v1h-1zM0%2012h1v1h-1zM15%2012h1v1h-1zM0%2013h1v1h-1zM15%2013h1v1h-1zM0%2014h1v1h-1zM15%2014h1v1h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23c0c0c0'%20d='M1%201h14v1h-14zM1%202h14v1h-14zM1%203h14v1h-14zM1%204h14v1h-14zM1%205h9v1h-9zM11%205h4v1h-4zM1%206h8v1h-8zM11%206h4v1h-4zM1%207h7v1h-7zM11%207h4v1h-4zM1%208h6v1h-6zM11%208h4v1h-4zM1%209h7v1h-7zM11%209h4v1h-4zM1%2010h8v1h-8zM11%2010h4v1h-4zM1%2011h9v1h-9zM11%2011h4v1h-4zM1%2012h14v1h-14zM1%2013h14v1h-14zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%230a0a0a'%20d='M10%205h1v1h-1zM9%206h2v1h-2zM8%207h3v1h-3zM7%208h4v1h-4zM8%209h3v1h-3zM9%2010h2v1h-2zM10%2011h1v1h-1z'/%3E%3C/svg%3E"); }
 :where([data-frame="bevel"]) ::-webkit-scrollbar-button:horizontal:increment:active { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23808080'%20d='M0%200h16v1h-16zM0%201h1v1h-1zM15%201h1v1h-1zM0%202h1v1h-1zM15%202h1v1h-1zM0%203h1v1h-1zM15%203h1v1h-1zM0%204h1v1h-1zM15%204h1v1h-1zM0%205h1v1h-1zM15%205h1v1h-1zM0%206h1v1h-1zM15%206h1v1h-1zM0%207h1v1h-1zM15%207h1v1h-1zM0%208h1v1h-1zM15%208h1v1h-1zM0%209h1v1h-1zM15%209h1v1h-1zM0%2010h1v1h-1zM15%2010h1v1h-1zM0%2011h1v1h-1zM15%2011h1v1h-1zM0%2012h1v1h-1zM15%2012h1v1h-1zM0%2013h1v1h-1zM15%2013h1v1h-1zM0%2014h1v1h-1zM15%2014h1v1h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23c0c0c0'%20d='M1%201h14v1h-14zM1%202h14v1h-14zM1%203h14v1h-14zM1%204h14v1h-14zM1%205h6v1h-6zM8%205h7v1h-7zM1%206h6v1h-6zM9%206h6v1h-6zM1%207h6v1h-6zM10%207h5v1h-5zM1%208h6v1h-6zM11%208h4v1h-4zM1%209h6v1h-6zM10%209h5v1h-5zM1%2010h6v1h-6zM9%2010h6v1h-6zM1%2011h6v1h-6zM8%2011h7v1h-7zM1%2012h14v1h-14zM1%2013h14v1h-14zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%230a0a0a'%20d='M7%205h1v1h-1zM7%206h2v1h-2zM7%207h3v1h-3zM7%208h4v1h-4zM7%209h3v1h-3zM7%2010h2v1h-2zM7%2011h1v1h-1z'/%3E%3C/svg%3E"); }
-/* Dark bevel scrollbar arrow keys: gunmetal 5-tone bevels with ivory arrows. */
+/* Dark bevel scrollbar track, thumb (with 3 etched grip lines) and arrow keys. */
+:where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-track { background: var(--bv-dither) 0 0 / 2px 2px fixed, #111419; }
+:where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-thumb { background: var(--bv-thumb-grip) center / 8px 7px no-repeat, #353b48; }
 :where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:vertical:decrement { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h15v1h-15zM0%201h1v14h-1z'/%3E%3Cpath%20fill='%23060709'%20d='M15%200h1v15h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23424856'%20d='M1%201h13v1h-13zM1%202h1v12h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M14%201h1v13h-1zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%23262a33'%20d='M2%202h12v12h-12z'/%3E%3Cpath%20fill='%23e6ebf5'%20d='M7%206h1v1h-1zM6%207h3v1h-3zM5%208h5v1h-5zM4%209h7v1h-7z'/%3E%3C/svg%3E"); }
 :where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:vertical:increment { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h15v1h-15zM0%201h1v14h-1z'/%3E%3Cpath%20fill='%23060709'%20d='M15%200h1v15h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23424856'%20d='M1%201h13v1h-13zM1%202h1v12h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M14%201h1v13h-1zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%23262a33'%20d='M2%202h12v12h-12z'/%3E%3Cpath%20fill='%23e6ebf5'%20d='M4%206h7v1h-7zM5%207h5v1h-5zM6%208h3v1h-3zM7%209h1v1h-1z'/%3E%3C/svg%3E"); }
 :where([data-frame="bevel"][data-theme="dark"]) ::-webkit-scrollbar-button:horizontal:decrement { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23687182'%20d='M0%200h15v1h-15zM0%201h1v14h-1z'/%3E%3Cpath%20fill='%23060709'%20d='M15%200h1v15h-1zM0%2015h16v1h-16z'/%3E%3Cpath%20fill='%23424856'%20d='M1%201h13v1h-13zM1%202h1v12h-1z'/%3E%3Cpath%20fill='%2314171d'%20d='M14%201h1v13h-1zM1%2014h14v1h-14z'/%3E%3Cpath%20fill='%23262a33'%20d='M2%202h12v12h-12z'/%3E%3Cpath%20fill='%23e6ebf5'%20d='M9%204h1v7h-1zM8%205h1v5h-1zM7%206h1v3h-1zM6%207h1v1h-1z'/%3E%3C/svg%3E"); }
@@ -557,7 +606,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 
 /* ---- dialogs ------------------------------------------------------------------------------------------------------------------------------- */
 :root[data-frame="bevel"] dialog.venues { padding: 2px 2px 8px; }
-:root[data-frame="bevel"] dialog.venues > h3 { margin: 0 0 8px; padding: 0 4px; height: 18px; line-height: 18px; background: var(--bar); color: var(--bar-text); font-size: 11px; font-weight: 700; }
+:root[data-frame="bevel"] dialog.venues > h3 { margin: 0 0 8px; padding: 0 4px; height: 18px; line-height: 18px; background: var(--bv-bar-bg); color: var(--bar-text); font-size: 11px; font-weight: 700; }
 :root[data-frame="bevel"] dialog.venues > :not(h3) { margin-left: 8px; margin-right: 8px; }
 :root[data-frame="bevel"] dialog.venues .row button { min-width: 75px; height: 23px; }
 :where([data-frame="bevel"]) :is(dialog.venues, dialog.guide)::backdrop { background: transparent; }
@@ -581,6 +630,9 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"] .guide-head {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0; padding: 4px 4px 0; border-bottom: 0; color: var(--text);
   background: linear-gradient(var(--bar), var(--bar)) 4px 4px / calc(100% - 8px) 18px no-repeat, var(--face);
+}
+:root[data-frame="bevel"][data-theme="dark"] .guide-head {
+  background: var(--bv-bar-bg) 4px 4px / calc(100% - 8px) 18px no-repeat, var(--face);
 }
 :root[data-frame="bevel"] .guide-head > div { display: contents; }
 :root[data-frame="bevel"] .guide-head h1 { grid-column: 1; grid-row: 1; margin: 0; padding: 0 4px; height: 18px; line-height: 18px; font-size: 11px; font-weight: 700; letter-spacing: 0; color: var(--bar-text); }
@@ -683,7 +735,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 }
 :root[data-frame="bevel"] .sheet-grab { display: none; }
 :root[data-frame="bevel"] .sheet-head, :root[data-frame="bevel"][data-bar="compact"] .panel-head {
-  gap: 4px; padding: 0 2px 0 5px; min-height: 34px; height: 34px; background: var(--bar); color: var(--bar-text); border-bottom: 0; flex: none;
+  gap: 4px; padding: 0 2px 0 5px; min-height: 34px; height: 34px; background: var(--bv-bar-bg); color: var(--bar-text); border-bottom: 0; flex: none;
 }
 :root[data-frame="bevel"] .sheet-head h3, :root[data-frame="bevel"][data-bar="compact"] .panel-head h3 { font-size: 15px; font-weight: 700; letter-spacing: 0; color: var(--bar-text); }
 :root[data-frame="bevel"][data-bar="compact"] :is(.sheet-x, .panel-x) { width: 32px; height: 30px; min-height: 0; flex: none; border-radius: 0; }
@@ -717,7 +769,9 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 /* A lamp is a check box of 20 px on a phone, its check drawn at twice the size; so are the plain check boxes. */
 :root[data-frame="bevel"] .sheet .led-btn { padding-left: 40px; }
 :root[data-frame="bevel"] .sheet .led-btn::before { left: 10px; top: calc(50% - 10px); width: 20px; height: 20px; }
-:root[data-frame="bevel"] .sheet .led-btn[data-state="on"]::before { background-size: 14px 14px, auto; }
+:root[data-frame="bevel"] .sheet .led-btn[data-state="on"]::before,
+:root[data-frame="bevel"][data-theme="dark"] .sheet .led-btn[data-state="on"][data-note]::before,
+:root[data-frame="bevel"][data-theme="dark"] .sheet :is(.sound-btn, .notify-btn)[data-state="locked"]::before { background-size: 14px 14px, auto; }
 :root[data-frame="bevel"][data-bar="compact"] input[type="checkbox"]:checked { background-size: 14px 14px, auto; }
 :root[data-frame="bevel"][data-bar="compact"] input[type="checkbox"]:disabled:checked { background-size: 14px 14px, auto; }
 :root[data-frame="bevel"] .sheet .switch { width: 24px; height: 24px; }
@@ -803,6 +857,8 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 .ui-glass { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; }
 html[data-material="glass"] :is(.toolbar, .statusbar, .dock) { position: relative; z-index: 52; background: transparent; box-shadow: none; }
 html[data-material="glass"] .toolbar .deck { background: transparent; box-shadow: none; }
+html[data-material="glass"] .toolbar .deck.deck-tools > legend { box-shadow: none; }
+html[data-material="glass"] .toolbar.cockpit .deck-tools > .bar-collapse { background: transparent; }
 html[data-material="glass"] main .splitter { z-index: 52; }
 html[data-material="glass"] main .splitter:not(:hover):not(.active) { background: transparent; border-color: transparent; }
 html[data-material="glass"] :is(.panel, .menu):not(.glass-over) { background: transparent; }

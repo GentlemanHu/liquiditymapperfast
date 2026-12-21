@@ -59,6 +59,8 @@
   --bv-dither: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%23353b48'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E");
   --bv-check: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E%3Cpath%20fill='%2322e39e'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E");
   --bv-tip: #221e13; --bv-tip-text: #f6e7be; --bv-tip-muted: #c2ae7a; --bv-tip-border: #8a7338;
+  --bv-hc-bg: #101820; --bv-hc-text: #e6ebf5; --bv-hc-muted: #a5bac9; --bv-hc-border: #3b7ea1; --bv-hc-rule: #243444;
+  --bv-bar-bg: linear-gradient(90deg, #102d63, #204d98);
 }
 
 * { box-sizing: border-box; }
@@ -193,9 +195,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   border-radius: 50%; background: var(--edge); transition: background .15s, box-shadow .15s;
 }
 .led-btn[data-state="on"]::before { background: var(--bid); }
-.led-btn[data-state="running"]::before { background: var(--caution); }
-.led-btn[data-state="error"]::before { background: var(--ask); }
-.led-btn[data-state="locked"]::before { background: #e6a700; }
+.led-btn[data-state="on"][data-note="running"]::before { background: var(--caution); }
+.led-btn[data-state="on"][data-note="error"]::before { background: var(--ask); }
+.led-btn[data-state="locked"]::before { background: var(--caution); }
 .led-btn.flash::before { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bid) 42%, transparent); }
 
 .notify-key { position: relative; width: 22px; padding: 0 !important; }
@@ -288,7 +290,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   background: var(--title); border-top: 1px solid var(--edge); font-size: 11px; color: var(--muted);
   z-index: 25;
 }
-.fps-meter { width: 92px; height: 18px; border-radius: 2px; overflow: hidden; border: 1px solid var(--edge); background: #07090d; flex: none; }
+.fps-meter { width: 106px; height: 18px; border-radius: 2px; overflow: hidden; border: 1px solid var(--edge); background: #07090d; flex: none; }
 .status-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .status-conn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--bid); box-shadow: 0 0 5px var(--bid); }
 .status-warn { color: var(--warn); font-weight: 600; }
@@ -426,62 +428,65 @@ html[data-design="machined"] .deck {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), 0 1px 0 color-mix(in srgb, var(--hi) 16%, transparent);
   position: relative;
 }
-html[data-design="machined"] .deck > legend { color: color-mix(in srgb, var(--text) 72%, var(--muted)); font-size: 9px; letter-spacing: .1em; }
+html[data-design="machined"] .deck > legend { color: color-mix(in srgb, var(--text) 72%, var(--muted)); font-size: 10px; letter-spacing: .07em; }
 html[data-design="machined"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select) {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 14%, var(--face)), var(--face));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 68%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 55%, transparent);
-  transition: border-color .1s, background .1s, box-shadow .1s;
+  background: var(--face);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 45%, transparent);
 }
 html[data-design="machined"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select):hover:not(:disabled, .on) {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 26%, var(--face)), color-mix(in srgb, var(--hi) 10%, var(--face)));
+  background: color-mix(in srgb, var(--text) 6%, var(--face));
   border-color: color-mix(in srgb, var(--text) 78%, var(--edge));
 }
 html[data-design="machined"] .cockpit-root button:active:not(:disabled, .menu-item) {
-  box-shadow: inset 0 2px 3px color-mix(in srgb, var(--lo) 90%, transparent);
-  transform: translateY(0.5px);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 75%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--hi) 30%, transparent);
 }
 html[data-design="machined"] .cockpit-root button.on {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ui) 26%, var(--face)), color-mix(in srgb, var(--ui) 16%, var(--bg)));
+  background: color-mix(in srgb, var(--ui) 16%, var(--face));
   border-color: var(--ui); color: var(--text);
-  box-shadow: inset 0 -2px 0 var(--ui), inset 0 1px 0 color-mix(in srgb, var(--ui) 45%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui) 32%, transparent);
 }
 :root[data-theme="light"][data-design="machined"] .cockpit-root button.on {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ui) 88%, #fff), var(--ui));
-  color: var(--on-ui);
+  background: color-mix(in srgb, var(--ui) 18%, var(--face));
+  border-color: var(--ui);
+  color: var(--text);
 }
 html[data-design="machined"] .split > .split-cfg:not(:hover, .open) {
-  background: color-mix(in srgb, var(--bg) 28%, var(--face));
+  background: color-mix(in srgb, var(--bg) 12%, var(--face));
 }
 html[data-design="machined"] .led-btn::before {
-  box-shadow: inset 0 1px 1.5px rgba(0,0,0,.65), 0 0 0 1px color-mix(in srgb, var(--edge) 75%, transparent);
+  box-shadow: inset 0 1px 1.5px rgba(0,0,0,.55), 0 0 0 1px color-mix(in srgb, var(--edge) 65%, transparent);
 }
 html[data-design="machined"] .led-btn[data-state="on"]::before {
-  background: radial-gradient(circle at 35% 35%, #b9ffea, var(--bid) 60%);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 65%, transparent), 0 0 7px color-mix(in srgb, var(--bid) 65%, transparent);
+  background: var(--bid);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 48%, transparent), 0 0 3px color-mix(in srgb, var(--bid) 25%, transparent);
 }
-html[data-design="machined"] .led-btn[data-state="running"]::before,
+html[data-design="machined"] .led-btn[data-state="on"][data-note="running"]::before,
 html[data-design="machined"] .led-btn[data-state="locked"]::before {
-  background: radial-gradient(circle at 35% 35%, #fff0b3, var(--caution) 60%);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--caution) 65%, transparent), 0 0 7px color-mix(in srgb, var(--caution) 65%, transparent);
+  background: var(--caution);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--caution) 55%, transparent), 0 0 3px color-mix(in srgb, var(--caution) 28%, transparent);
 }
-html[data-design="machined"] .led-btn[data-state="error"]::before {
-  background: radial-gradient(circle at 35% 35%, #ffc2c8, var(--ask) 60%);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 65%, transparent), 0 0 7px color-mix(in srgb, var(--ask) 65%, transparent);
+html[data-design="machined"] .led-btn[data-state="on"][data-note="error"]::before {
+  background: var(--ask);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 60%, transparent), 0 0 3px color-mix(in srgb, var(--ask) 30%, transparent);
 }
 html[data-design="machined"] :is(.panel, .menu, .modal-box) {
   border: 1px solid var(--edge);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 52%, transparent), 0 14px 36px rgba(0,0,0,.48), 0 3px 8px rgba(0,0,0,.32);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), 0 6px 16px var(--shadow), 0 1px 3px var(--shadow);
+}
+html[data-design="machined"] .hovercard {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent), 0 2px 6px var(--shadow);
 }
 html[data-design="machined"] .panel-head, html[data-design="machined"] .modal-head {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 16%, var(--title)), var(--title));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--edge) 60%, var(--line));
 }
 html[data-design="machined"] .menu-item:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--ui) 16%, var(--panel)) !important;
-  box-shadow: inset 2.5px 0 0 var(--ui) !important;
+  box-shadow: inset 2px 0 0 var(--ui) !important;
 }
+html[data-design="machined"] .statusbar { gap: 8px; }
 html[data-design="machined"] .statusbar .status-item ~ .status-item {
-  padding-left: 10px; border-left: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
+  padding-left: 7px; border-left: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
 }
 
 /* --- 3. RETRO-FUTURIST '95 (Classic 95 2px Bevels × Modern Phosphor Precision) --- */
@@ -501,7 +506,7 @@ html[data-design="retro95"] .deck > legend {
   padding: 0 4px; background: var(--face);
 }
 html[data-design="retro95"] .deck-tools > legend {
-  background: linear-gradient(90deg, var(--bar), color-mix(in srgb, var(--accent) 42%, var(--bar)));
+  background: var(--bv-bar-bg, var(--bar));
   color: var(--bar-text); border-radius: 0; padding: 0 5px;
 }
 html[data-design="retro95"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select) {
@@ -519,10 +524,38 @@ html[data-design="retro95"] .cockpit-root :is(button:active:not(:disabled, .menu
 }
 html[data-design="retro95"] .cockpit-root button.on {
   border-width: 2px 0 0 2px; border-image: var(--bv-pressed) 2 / 2px;
-  background: var(--bv-dither) 0 0 / 2px 2px fixed, color-mix(in srgb, var(--bg) 35%, var(--face));
+  background: var(--bv-dither) 0 0 / 2px 2px fixed, #181d26;
   color: var(--text);
-  box-shadow: inset 0 -2px 0 var(--accent);
+  box-shadow: none;
 }
+:root[data-theme="light"][data-design="retro95"] .cockpit-root button.on {
+  background: var(--bv-dither) 0 0 / 2px 2px fixed, var(--face);
+}
+html[data-design="retro95"] .cockpit-root button:focus-visible,
+html[data-design="pure95"] .cockpit-root button:focus-visible,
+html[data-design="retro95"] .lab-focus-sample,
+html[data-design="pure95"] .lab-focus-sample { outline: 1px dotted var(--text) !important; outline-offset: -4px !important; }
+:root[data-theme="dark"][data-design="retro95"] .cockpit-root button:focus-visible,
+:root[data-theme="dark"][data-design="pure95"] .cockpit-root button:focus-visible,
+:root[data-theme="dark"][data-design="retro95"] .lab-focus-sample,
+:root[data-theme="dark"][data-design="pure95"] .lab-focus-sample { outline: 1px dotted #92dfff !important; outline-offset: -4px !important; }
+html[data-design="retro95"] .cockpit-root button:disabled,
+html[data-design="pure95"] .cockpit-root button:disabled { opacity: 1; color: var(--lo); text-shadow: 1px 1px 0 var(--edge-lit); }
+:root[data-theme="dark"][data-design="retro95"] .cockpit-root button:disabled,
+:root[data-theme="dark"][data-design="pure95"] .cockpit-root button:disabled { color: #8993a6; text-shadow: 1px 1px 0 #0a0c10; }
+html[data-design="retro95"] .bar-collapse,
+html[data-design="pure95"] .bar-collapse {
+  top: -12px; bottom: auto; right: 2px; width: 16px; height: 14px; border-radius: 0;
+}
+html[data-design="retro95"] .bar-collapse::before,
+html[data-design="pure95"] .bar-collapse::before {
+  width: 7px; height: 2px; margin-top: 6px; -webkit-mask: none; mask: none; background: currentColor;
+}
+html[data-design="pure95"] .switch { width: 14px; height: 14px; }
+html[data-design="pure95"] .switch i { border: 1px solid; border-image: var(--bv-sunken) 2 / 2px; border-radius: 0; background: var(--well); }
+html[data-design="pure95"] .switch i::after { inset: 0; width: 100%; height: 100%; border: 0; background: transparent; transform: none !important; }
+html[data-design="pure95"] .switch input:checked + i { background: var(--well); }
+html[data-design="pure95"] .switch input:checked + i::after { background: var(--bv-check) center / 7px 7px no-repeat; }
 html[data-design="retro95"] .seg button, html[data-design="retro95"] .tf-grid button, html[data-design="retro95"] .panels-grid button, html[data-design="retro95"] .split > .split-cfg {
   margin-left: 0; margin-top: 0;
 }
@@ -534,24 +567,24 @@ html[data-design="retro95"] .led-btn::before {
   background: var(--well);
 }
 html[data-design="retro95"] .led-btn[data-state="on"]::before {
-  background: radial-gradient(circle at 40% 35%, #d6fff2, var(--bid) 68%);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--bid) 70%, transparent);
+  background: radial-gradient(circle at 35% 30%, #ccfff0, var(--bid) 62%);
+  box-shadow: inset 0 0 3px color-mix(in srgb, var(--bid) 35%, transparent);
 }
-html[data-design="retro95"] .led-btn[data-state="running"]::before,
+html[data-design="retro95"] .led-btn[data-state="on"][data-note="running"]::before,
 html[data-design="retro95"] .led-btn[data-state="locked"]::before {
-  background: radial-gradient(circle at 40% 35%, #fff2bd, var(--caution) 68%);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--caution) 70%, transparent);
+  background: radial-gradient(circle at 35% 30%, #fff2c2, var(--caution) 62%);
+  box-shadow: inset 0 0 3px color-mix(in srgb, var(--caution) 35%, transparent);
 }
-html[data-design="retro95"] .led-btn[data-state="error"]::before {
-  background: radial-gradient(circle at 40% 35%, #ffc7ce, var(--ask) 68%);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--ask) 70%, transparent);
+html[data-design="retro95"] .led-btn[data-state="on"][data-note="error"]::before {
+  background: radial-gradient(circle at 35% 30%, #ffd4d9, var(--ask) 62%);
+  box-shadow: inset 0 0 3px color-mix(in srgb, var(--ask) 35%, transparent);
 }
 html[data-design="retro95"] :is(.panel, .menu, .modal-box, .toast) {
   background: var(--face); border: 2px solid; border-image: var(--bv-window) 2 / 2px;
   border-radius: 0; padding: 2px; box-shadow: 4px 4px 0 rgba(0,0,0,.45);
 }
 html[data-design="retro95"] :is(.panel-head, .modal-head) {
-  background: linear-gradient(90deg, var(--bar) 0%, color-mix(in srgb, var(--ui) 42%, var(--bar)) 100%);
+  background: var(--bv-bar-bg, var(--bar));
   color: var(--bar-text); border-bottom: 0; min-height: 22px; padding: 2px 3px 2px 6px;
 }
 html[data-design="retro95"] .panel-x { width: 18px; height: 16px; background: var(--face); color: var(--text); }
@@ -570,11 +603,16 @@ html[data-design="retro95"] .statusbar .status-item {
 html[data-design="retro95"] .map-wrap, html[data-design="retro95"] .pane-body {
   box-shadow: inset 0 0 0 2px var(--lo);
 }
-html[data-design="retro95"] :is(.tip, .hovercard) {
+html[data-design="retro95"] .tip {
   background: var(--bv-tip); color: var(--bv-tip-text); border: 1px solid var(--bv-tip-border);
   border-radius: 0; box-shadow: 2px 2px 0 rgba(0,0,0,.45);
 }
-html[data-design="retro95"] .hovercard .hc-k { color: var(--bv-tip-muted); }
+html[data-design="retro95"] .hovercard {
+  background: var(--bv-hc-bg, var(--bv-tip)); color: var(--bv-hc-text, var(--bv-tip-text)); border: 1px solid var(--bv-hc-border, var(--bv-tip-border));
+  border-radius: 0; box-shadow: 2px 2px 0 rgba(0,0,0,.45);
+}
+html[data-design="retro95"] .hovercard .hc-k { color: var(--bv-hc-muted, var(--bv-tip-muted)); }
+html[data-design="retro95"] .hovercard .hc-rule { border-top-color: var(--bv-hc-rule, var(--lo)); }
 
 /* --- 4. CLASSIC '95 PURE (Faithful Win95 Light & Dark Pixel Bevels) --- */
 html[data-design="pure95"] {
@@ -600,6 +638,9 @@ html[data-design="pure95"] .cockpit-root button.on {
   border-width: 2px 0 0 2px; border-image: var(--bv-pressed) 2 / 2px;
   background: var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); color: var(--text);
 }
+:root[data-theme="dark"][data-design="pure95"] .cockpit-root button.on {
+  background: var(--bv-dither) 0 0 / 2px 2px fixed, #181d26;
+}
 html[data-design="pure95"] .seg button, html[data-design="pure95"] .tf-grid button, html[data-design="pure95"] .panels-grid button, html[data-design="pure95"] .split > .split-cfg {
   margin-left: 0; margin-top: 0;
 }
@@ -610,6 +651,15 @@ html[data-design="pure95"] .led-btn::before {
 }
 html[data-design="pure95"] .led-btn[data-state="on"]::before {
   background: var(--bv-check) center/7px 7px no-repeat, var(--well);
+}
+html[data-design="pure95"] .led-btn[data-state="on"][data-note="running"]::before {
+  background: linear-gradient(var(--caution), var(--caution)) center/7px 7px no-repeat, var(--well);
+}
+html[data-design="pure95"] .led-btn[data-state="on"][data-note="error"]::before {
+  background: linear-gradient(var(--ask), var(--ask)) center/7px 7px no-repeat, var(--well);
+}
+html[data-design="pure95"] .led-btn[data-state="locked"]::before {
+  background: var(--bv-dither) 0 0 / 2px 2px fixed, var(--face);
 }
 html[data-design="pure95"] :is(.panel, .menu, .modal-box, .toast) {
   background: var(--face); border: 2px solid; border-image: var(--bv-window) 2 / 2px;
@@ -663,11 +713,11 @@ html[data-design="neows"] .led-btn::before {
 html[data-design="neows"] .led-btn[data-state="on"]::before {
   background: var(--bid); border-color: var(--bid); box-shadow: 0 0 6px var(--bid);
 }
-html[data-design="neows"] .led-btn[data-state="running"]::before,
+html[data-design="neows"] .led-btn[data-state="on"][data-note="running"]::before,
 html[data-design="neows"] .led-btn[data-state="locked"]::before {
   background: var(--caution); border-color: var(--caution); box-shadow: 0 0 6px var(--caution);
 }
-html[data-design="neows"] .led-btn[data-state="error"]::before {
+html[data-design="neows"] .led-btn[data-state="on"][data-note="error"]::before {
   background: var(--ask); border-color: var(--ask); box-shadow: 0 0 6px var(--ask);
 }
 html[data-design="neows"] :is(.panel, .menu, .modal-box) {
@@ -683,6 +733,62 @@ html[data-design="neows"] .statusbar .status-item {
   font-family: var(--font-mono); font-size: 10.5px; padding: 1px 6px;
   background: var(--well); border: 1px solid var(--line); border-radius: 2px;
 }
+
+/* --- 6. PRECISION WORKSTATION (Astra 6.3 Counter-Design: 1px machining, 2px corners, square lamps, zero resting glow) --- */
+html[data-design="precision"] { --radius: 2px; }
+html[data-design="precision"] .toolbar {
+  background: var(--face); border-bottom: 1px solid var(--edge); gap: 5px; padding: 3px 7px 5px;
+}
+html[data-design="precision"] .deck {
+  border: 1px solid color-mix(in srgb, var(--edge) 68%, var(--line));
+  background: color-mix(in srgb, var(--well) 36%, var(--face));
+  border-radius: 2px; padding: 1px 6px 5px;
+}
+html[data-design="precision"] .deck > legend {
+  font-size: 10px; font-weight: 700; letter-spacing: .07em; color: var(--muted);
+}
+html[data-design="precision"] .deck-tools > legend { background: var(--text); color: var(--bg); border-radius: 1px; }
+html[data-design="precision"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select) {
+  background: var(--title); border: 1px solid var(--edge); border-radius: 2px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 55%, transparent);
+}
+html[data-design="precision"] .cockpit-root :is(button:not(.menu-item, .bar-expand), select):hover:not(:disabled, .on) {
+  background: color-mix(in srgb, var(--text) 6%, var(--title)); border-color: var(--text);
+}
+html[data-design="precision"] .cockpit-root button.on {
+  background: color-mix(in srgb, var(--ui) 16%, var(--well)); border-color: var(--ui); color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui) 30%, transparent);
+}
+html[data-design="precision"] .split > .split-cfg:not(:hover, .open) { background: color-mix(in srgb, var(--well) 40%, var(--title)); }
+html[data-design="precision"] .led-btn::before {
+  width: 7px; height: 7px; margin-top: -3.5px; border-radius: 1px;
+  background: var(--well); border: 1px solid var(--edge); box-shadow: none;
+}
+html[data-design="precision"] .led-btn[data-state="on"]::before { background: var(--ui); border-color: var(--ui); box-shadow: none; }
+html[data-design="precision"] .led-btn[data-state="on"][data-note="running"]::before,
+html[data-design="precision"] .led-btn[data-state="locked"]::before { background: var(--caution); border-color: var(--caution); box-shadow: none; }
+html[data-design="precision"] .led-btn[data-state="on"][data-note="error"]::before { background: var(--ask); border-color: var(--ask); box-shadow: none; }
+html[data-design="precision"] :is(.panel, .menu, .modal-box) {
+  border: 1px solid var(--edge); border-radius: 2px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent), 0 6px 16px rgba(0,0,0,.42);
+}
+html[data-design="precision"] .menu-item:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ui) 14%, var(--panel)) !important;
+  box-shadow: inset 2px 0 0 var(--ui) !important;
+}
+html[data-design="precision"] .statusbar { gap: 8px; }
+html[data-design="precision"] .statusbar .status-item ~ .status-item {
+  padding-left: 7px; border-left: 1px solid color-mix(in srgb, var(--edge) 50%, var(--line));
+}
+
+/* Studio Viewport & Glass Simulation Modes */
+html[data-sim="1366"] #cockpit-view { width: 1366px; max-width: 100%; margin: 0 auto; border-left: 1px solid #2b3242; border-right: 1px solid #2b3242; }
+html[data-sim="1366"] .toolbar.cockpit { zoom: 0.85; }
+html[data-glass="on"] .toolbar,
+html[data-glass="on"] .statusbar { background: color-mix(in srgb, var(--face) 72%, transparent); backdrop-filter: blur(8px); }
+html[data-glass="on"] .toolbar .deck { background: transparent !important; box-shadow: none !important; }
+html[data-glass="on"] .toolbar .deck-tools > legend { box-shadow: none !important; }
+html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--panel) 84%, transparent); backdrop-filter: blur(10px); }
 
 /* ============================================================================
    6. COMPONENT & MICRO-DETAIL LAB VIEW
@@ -735,6 +841,13 @@ html[data-design="neows"] .statusbar .status-item {
       <button class="st-btn on" data-set-design="retro95"><kbd>3</kbd> Retro-Futurist '95</button>
       <button class="st-btn" data-set-design="pure95"><kbd>4</kbd> Classic '95 Pure</button>
       <button class="st-btn" data-set-design="neows"><kbd>5</kbd> Neo-Workstation</button>
+      <button class="st-btn" data-set-design="precision"><kbd>6</kbd> Precision WS (Astra)</button>
+    </div>
+    <span class="st-sep"></span>
+    <div class="studio-group">
+      <button class="st-btn" id="btn-ab-toggle" title="Freeze state and flip between Current Baseline and active Candidate (Space)"><kbd>Space</kbd> A/B Baseline</button>
+      <button class="st-btn" id="btn-sim-1366" title="Simulate 1366px desktop cockpit at 0.85 zoom">1366×0.85</button>
+      <button class="st-btn" id="btn-sim-glass" title="Preview translucent Glass material interaction">Glass</button>
     </div>
     <span class="st-sep"></span>
     <div class="studio-group">
@@ -747,6 +860,7 @@ html[data-design="neows"] .statusbar .status-item {
         <option value="daylight">Colour-blind safe, light</option>
         <option value="slate">Slate</option>
         <option value="amber">Amber Phosphor</option>
+        <option value="precisionws">Precision Workstation (Astra)</option>
       </select>
     </div>
     <span class="st-sep"></span>
@@ -867,7 +981,7 @@ html[data-design="neows"] .statusbar .status-item {
           <span class="split"><button type="button" class="led-btn" data-state="off" data-overlay="tpo">TPO</button><button type="button" class="split-cfg" data-panel="tpo" data-tip="Settings: TPO"></button></span>
           <span class="split"><button type="button" class="led-btn" data-state="on" data-overlay="keyLevels">Key levels</button><button type="button" class="split-cfg" data-panel="keyLevels" data-tip="Settings: Key levels"></button></span>
           <span class="split"><button type="button" class="led-btn" data-state="on" data-overlay="vwap">VWAP</button><button type="button" class="split-cfg" data-panel="vwap" data-tip="Settings: VWAP"></button></span>
-          <span class="split"><button type="button" class="led-btn" data-state="running" data-overlay="scripts" data-tip="Click to cycle: off / running / on / error">Scripts</button><button type="button" class="split-cfg" data-panel="scripts" data-tip="Settings: Scripts"></button></span>
+          <span class="split"><button type="button" class="led-btn" data-state="on" data-note="running" data-overlay="scripts" data-tip="Click to cycle: off / running / on / error">Scripts</button><button type="button" class="split-cfg" data-panel="scripts" data-tip="Settings: Scripts"></button></span>
         </div>
       </fieldset>
 
@@ -965,7 +1079,7 @@ html[data-design="neows"] .statusbar .status-item {
 
     <!-- STATUS BAR -->
     <footer class="statusbar">
-      <canvas class="fps-meter" id="fps-canvas" width="92" height="18" title="Live frame-rate hardware meter"></canvas>
+      <canvas class="fps-meter" id="fps-canvas" width="106" height="18" title="Live frame-rate hardware meter"></canvas>
       <span class="status-item status-conn">live</span>
       <span class="status-item status-warn" id="status-venues">25 of 28 venues live</span>
       <span class="status-item" style="font-family:var(--font-mono);color:var(--text);font-weight:700" id="status-price">78,422.7</span>
@@ -1006,7 +1120,7 @@ html[data-design="neows"] .statusbar .status-item {
           <div class="state-col"><button type="button">Default</button><span class="cap">Idle</span></div>
           <div class="state-col"><button type="button" class="open">Open / Active</button><span class="cap">Open</span></div>
           <div class="state-col"><button type="button" class="on">Latched</button><span class="cap">Latched</span></div>
-          <div class="state-col"><button type="button" style="outline:2px solid var(--ui);outline-offset:1px">Focused</button><span class="cap">Focus</span></div>
+          <div class="state-col"><button type="button" class="lab-focus-sample" style="outline:2px solid var(--ui);outline-offset:1px">Focused</button><span class="cap">Focus</span></div>
           <div class="state-col"><button type="button" disabled>Disabled</button><span class="cap">Disabled</span></div>
           <div class="state-col"><select aria-label="Sample select"><option>Aggregated</option><option>Binance</option></select><span class="cap">Select</span></div>
         </div>
@@ -1017,9 +1131,9 @@ html[data-design="neows"] .statusbar .status-item {
         <div class="lab-stage">
           <span class="split"><button type="button" class="led-btn lab-cycle" data-state="off">Footprint</button><button type="button" class="split-cfg" data-panel="vprofile"></button></span>
           <span class="split"><button type="button" class="led-btn lab-cycle" data-state="on">Liq levels</button><button type="button" class="split-cfg" data-panel="liqLevels"></button></span>
-          <span class="split"><button type="button" class="led-btn lab-cycle" data-state="running">Scripts</button><button type="button" class="split-cfg" data-panel="scripts"></button></span>
+          <span class="split"><button type="button" class="led-btn lab-cycle" data-state="on" data-note="running">Scripts</button><button type="button" class="split-cfg" data-panel="scripts"></button></span>
           <span class="split"><button type="button" class="led-btn lab-cycle" data-state="locked">Sounds</button><button type="button" class="split-cfg" data-panel="alerts"></button></span>
-          <span class="split"><button type="button" class="led-btn lab-cycle" data-state="error">Error</button><button type="button" class="split-cfg" data-panel="scripts"></button></span>
+          <span class="split"><button type="button" class="led-btn lab-cycle" data-state="on" data-note="error">Error</button><button type="button" class="split-cfg" data-panel="scripts"></button></span>
           <button type="button" class="notify-key lab-cycle" data-state="on"></button>
         </div>
       </div>
@@ -1131,9 +1245,9 @@ html[data-design="neows"] .statusbar .status-item {
     classicdark: {
       label: 'Classic 95 Dark', dark: true, frame: 'bevel',
       bg: '#101216', panel: '#161920', text: '#e6ebf5', muted: '#9ca6ba', line: '#323846',
-      accent: '#58a6ff', ui: '#4f96ff', onUi: '#0b0f16', bid: '#22e39e', ask: '#ff5c6c', poc: '#c48aff', vwap: '#f2d95c',
-      edge: '#656e7e', edgeLit: '#687182', hi: '#424856', lo: '#0b0d10', face: '#262a33', title: '#262a33', well: '#0d0f13',
-      bar: '#153a7a', barText: '#f4f7ff', warn: '#ff6b78', caution: '#f0b429', plus: '#c48aff',
+      accent: '#58a6ff', ui: '#4f96ff', onUi: '#121418', bid: '#22e39e', ask: '#ff5c6c', poc: '#c48aff', vwap: '#f2d95c',
+      edge: '#778295', edgeLit: '#687182', hi: '#424856', lo: '#0b0d10', face: '#262a33', title: '#262a33', well: '#0b1017',
+      bar: '#153a7a', barText: '#f4f7ff', warn: '#ff5c6c', caution: '#e6a700', plus: '#c48aff',
     },
     classic: {
       label: 'Classic 95', dark: false, frame: 'bevel',
@@ -1165,22 +1279,32 @@ html[data-design="neows"] .statusbar .status-item {
     },
     slate: {
       label: 'Slate', dark: true, frame: 'editor',
-      bg: '#282c34', panel: '#21252b', text: '#d4dae4', muted: '#929aa8', line: '#3e4451',
+      bg: '#282c34', panel: '#21252b', text: '#b2b8c4', muted: '#8c93a1', line: '#3e4451',
       accent: '#61afef', ui: '#61afef', onUi: '#121418', bid: '#56b6c2', ask: '#e06c75', poc: '#c678dd', vwap: '#e5c07b',
-      edge: '#646d7e', edgeLit: '#646d7e', hi: '#3a404c', lo: '#111318', face: '#282d36', title: '#2d323c', well: '#1b1e24',
-      bar: '#3e4554', barText: '#d4dae4', warn: '#e06c75', caution: '#e6a700', plus: '#c678dd',
+      edge: '#646d7e', edgeLit: '#646d7e', hi: '#3a404c', lo: '#111318', face: '#262b32', title: '#2b3038', well: '#1c1f24',
+      bar: '#3e4554', barText: '#b2b8c4', warn: '#e06c75', caution: '#e6a700', plus: '#c678dd',
     },
     amber: {
-      label: 'Amber Phosphor', dark: true, frame: 'textmode',
-      bg: '#080602', panel: '#100b02', text: '#ffb000', muted: '#ba7e00', line: '#5a3b00',
-      accent: '#ffb000', ui: '#ffd066', onUi: '#100b02', bid: '#ffd066', ask: '#ff6a2b', poc: '#fff2cc', vwap: '#ffe699',
-      edge: '#946300', edgeLit: '#b87c00', hi: '#382500', lo: '#040300', face: '#1a1204', title: '#201604', well: '#060401',
-      bar: '#5a3800', barText: '#ffe9b0', warn: '#ff7d47', caution: '#ffd066', plus: '#fff2cc',
+      label: 'Amber', dark: true, frame: 'textmode',
+      bg: '#000000', panel: '#0a0700', text: '#ffa800', muted: '#b27600', line: '#5c3c00',
+      accent: '#ffa800', ui: '#ffd080', onUi: '#0a0700', bid: '#ffd080', ask: '#c25e00', poc: '#ffffff', vwap: '#ffe9b8',
+      edge: '#946300', edgeLit: '#b87c00', hi: '#382500', lo: '#040300', face: '#140e00', title: '#1a1200', well: '#000000',
+      bar: '#5a3800', barText: '#ffe9b0', warn: '#d6781f', caution: '#ffa800', plus: '#ffffff',
+    },
+    precisionws: {
+      label: 'Precision Workstation (Astra)', dark: true, frame: 'editor',
+      bg: '#101317', panel: '#181c22', text: '#e5ebf2', muted: '#a2afbe', line: '#303742',
+      accent: '#79baff', ui: '#79baff', onUi: '#101317', bid: '#22e39e', ask: '#ff5c6c', poc: '#c48aff', vwap: '#f2d95c',
+      edge: '#6c7788', edgeLit: '#6c7788', hi: '#3c4452', lo: '#090b0e', face: '#22272e', title: '#2b313a', well: '#11161c',
+      bar: '#2b3c54', barText: '#e5ebf2', warn: '#ff5c6c', caution: '#f2bd61', plus: '#c48aff',
     },
   };
 
   let activeDesign = 'retro95';
+  let lastCandidateDesign = 'retro95';
+  let lastCandidateTheme = 'classicdark';
   let activeThemeId = 'classicdark';
+  let previewThemeId = 'classicdark';
   let heatContrast = 58;
   let heatStyle = 'size';
   let activeMenu = null;
@@ -1196,6 +1320,7 @@ html[data-design="neows"] .statusbar .status-item {
 
   function applyPalette(id, commit = true) {
     const p = PALETTES[id] || PALETTES.classicdark;
+    previewThemeId = id;
     if (commit) activeThemeId = id;
     const r = document.documentElement;
     r.dataset.themeId = id;
@@ -1218,11 +1343,18 @@ html[data-design="neows"] .statusbar .status-item {
 
   function setDesign(design) {
     activeDesign = design;
+    if (design !== 'current') lastCandidateDesign = design;
     document.documentElement.dataset.design = design;
     document.querySelectorAll('[data-set-design]').forEach(b => b.classList.toggle('on', b.dataset.setDesign === design));
-    if (design === 'retro95' && activeThemeId !== 'classicdark' && activeThemeId !== 'classic') applyPalette('classicdark');
-    if (design === 'pure95' && activeThemeId !== 'classicdark' && activeThemeId !== 'classic') applyPalette('classicdark');
-    if ((design === 'machined' || design === 'current') && activeThemeId === 'classic') applyPalette('dark');
+    document.getElementById('btn-ab-toggle')?.classList.toggle('on', design === 'current');
+    if (design === 'retro95' || design === 'pure95') {
+      if (activeThemeId !== 'classicdark' && activeThemeId !== 'classic') applyPalette('classicdark');
+    } else if (design === 'precision') {
+      applyPalette('precisionws');
+    } else if (design === 'machined' || design === 'current') {
+      if (activeThemeId === 'classic' || activeThemeId === 'classicdark' || activeThemeId === 'precisionws') applyPalette('dark');
+    }
+    if (design !== 'current') lastCandidateTheme = activeThemeId;
     drawHeatmap();
   }
 
@@ -1248,6 +1380,21 @@ html[data-design="neows"] .statusbar .status-item {
   /* ---------------- STUDIO SWITCHERS ---------------- */
   document.querySelectorAll('[data-set-design]').forEach(btn => btn.addEventListener('click', () => setDesign(btn.dataset.setDesign)));
   document.getElementById('studio-theme-select').addEventListener('change', e => applyPalette(e.target.value));
+  document.getElementById('btn-ab-toggle').addEventListener('click', () => {
+    if (activeDesign === 'current') { setDesign(lastCandidateDesign); applyPalette(lastCandidateTheme); showToast(`Candidate: ${lastCandidateDesign}`); }
+    else { setDesign('current'); showToast('A/B Baseline: Current Editor (Dark)'); }
+  });
+  document.getElementById('btn-sim-1366').addEventListener('click', e => {
+    const on = document.documentElement.dataset.sim !== '1366';
+    document.documentElement.dataset.sim = on ? '1366' : '';
+    e.currentTarget.classList.toggle('on', on);
+    requestAnimationFrame(drawHeatmap);
+  });
+  document.getElementById('btn-sim-glass').addEventListener('click', e => {
+    const on = document.documentElement.dataset.glass !== 'on';
+    document.documentElement.dataset.glass = on ? 'on' : '';
+    e.currentTarget.classList.toggle('on', on);
+  });
   document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => {
     document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b === btn));
     document.querySelectorAll('.view-pane').forEach(v => v.classList.toggle('active', v.id === btn.dataset.view));
@@ -1255,8 +1402,9 @@ html[data-design="neows"] .statusbar .status-item {
   }));
   window.addEventListener('keydown', e => {
     if (e.target.matches('input, select, textarea')) return;
-    const map = { '1': 'current', '2': 'machined', '3': 'retro95', '4': 'pure95', '5': 'neows' };
+    const map = { '1': 'current', '2': 'machined', '3': 'retro95', '4': 'pure95', '5': 'neows', '6': 'precision' };
     if (map[e.key]) { setDesign(map[e.key]); showToast(`Switched design → ${document.querySelector(`[data-set-design="${map[e.key]}"]`).textContent.slice(2).trim()}`); }
+    if (e.code === 'Space') { e.preventDefault(); document.getElementById('btn-ab-toggle').click(); }
     if (e.key === 'Escape') { closeMenu(); closePanel(); closeModal(); document.getElementById('lightbox').classList.add('hidden'); }
   });
 
@@ -1312,11 +1460,14 @@ html[data-design="neows"] .statusbar .status-item {
     requestAnimationFrame(drawHeatmap);
   });
 
-  /* Split LED Buttons & Cycles */
+  /* Split LED Buttons & Cycles (matching production data-state + data-note semantics) */
   document.querySelectorAll('.led-btn[data-overlay]').forEach(b => b.onclick = () => {
     if (b.dataset.overlay === 'scripts') {
-      const seq = ['off', 'running', 'on', 'error'];
-      b.dataset.state = seq[(seq.indexOf(b.dataset.state) + 1) % seq.length];
+      const seq = [['off', ''], ['on', 'running'], ['on', ''], ['on', 'error']];
+      const cur = seq.findIndex(([s, n]) => b.dataset.state === s && (b.dataset.note || '') === n);
+      const [ns, nn] = seq[(cur + 1) % seq.length];
+      b.dataset.state = ns;
+      if (nn) b.dataset.note = nn; else delete b.dataset.note;
     } else {
       b.dataset.state = b.dataset.state === 'on' ? 'off' : 'on';
     }
@@ -1324,8 +1475,11 @@ html[data-design="neows"] .statusbar .status-item {
     drawHeatmap();
   });
   document.querySelectorAll('.lab-cycle').forEach(b => b.onclick = () => {
-    const seq = ['off', 'on', 'running', 'locked', 'error'];
-    b.dataset.state = seq[(seq.indexOf(b.dataset.state) + 1) % seq.length];
+    const seq = [['off', ''], ['on', ''], ['on', 'running'], ['locked', ''], ['on', 'error']];
+    const cur = seq.findIndex(([s, n]) => b.dataset.state === s && (b.dataset.note || '') === n);
+    const [ns, nn] = seq[(cur + 1) % seq.length];
+    b.dataset.state = ns;
+    if (nn) b.dataset.note = nn; else delete b.dataset.note;
   });
   document.getElementById('btn-sound').onclick = e => {
     const b = e.currentTarget, seq = ['off', 'on', 'locked'];
@@ -1348,8 +1502,8 @@ html[data-design="neows"] .statusbar .status-item {
   document.getElementById('btn-map-draw').onclick = e => e.currentTarget.classList.toggle('on');
   document.getElementById('btn-recenter').onclick = () => { drawHeatmap(); showToast('Map recentered on live mark $78,422.7'); };
   document.getElementById('btn-shot').onclick = () => showToast('Screenshot editor ready (mock)');
-  document.getElementById('btn-guide').onclick = () => openFloatingPanel('vprofile', document.getElementById('btn-guide'));
-  document.getElementById('btn-demo-popup').onclick = () => openFloatingPanel('vprofile', document.querySelector('[data-panel="vprofile"]'));
+  document.getElementById('btn-guide').onclick = e => { e.stopPropagation(); openFloatingPanel('guide', e.currentTarget); };
+  document.getElementById('btn-demo-popup').onclick = e => { e.stopPropagation(); openFloatingPanel('vprofile', document.querySelector('[data-panel="vprofile"]')); };
   document.getElementById('btn-demo-toast').onclick = () => showToast('Layout saved — Classic 95 Dark active');
 
   /* ---------------- DROPDOWN MENUS ---------------- */
@@ -1392,7 +1546,7 @@ html[data-design="neows"] .statusbar .status-item {
         return { id, label: p.label, tag: id === 'classicdark' ? 'NEW' : '', swatch: [p.bg, p.face, p.bar, p.bid], current: id === saved, onPreview: () => applyPalette(id, false), onSelect: () => applyPalette(id, true) };
       }),
       { heading: 'Modern & Terminal' },
-      ...['dark', 'midnight', 'daylight', 'slate', 'amber'].map(id => {
+      ...['dark', 'midnight', 'daylight', 'slate', 'amber', 'precisionws'].map(id => {
         const p = PALETTES[id];
         return { id, label: p.label, swatch: [p.bg, p.face, p.ui, p.bid], current: id === saved, onPreview: () => applyPalette(id, false), onSelect: () => applyPalette(id, true) };
       }),
@@ -1468,6 +1622,99 @@ html[data-design="neows"] .statusbar .status-item {
         <div class="field-row"><span>Whale trade threshold ($K)</span><input type="number" value="500"></div>
         <div class="field-row"><span>Master volume</span><input type="range" min="0" max="100" value="72"></div>
         <div class="field-row"><span>WebGL Glass wave strength</span><input type="range" min="0" max="100" value="60"></div>`,
+    },
+    footprint: {
+      title: 'Footprint · Cluster Settings',
+      tools: '<button type="button" class="on">Bid × Ask</button><button type="button">Delta</button><button type="button">Volume</button>',
+      body: `
+        <h4>Imbalance Detection</h4>
+        <div class="field-row"><span>Highlight diagonal imbalances<span class="desc">Marks 3:1 aggressive buyer/seller sweeps</span></span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Imbalance ratio (%)</span><input type="number" value="300" min="150" max="900"></div>
+        <div class="field-row"><span>Row tick grouping</span><select><option>Auto</option><option>$10</option><option>$25</option><option>$50</option></select></div>`,
+    },
+    trades: {
+      title: 'Large Trades · Bubble Filters',
+      tools: '<button type="button" class="on">All venues</button><button type="button">Perp only</button><button type="button">Spot only</button>',
+      body: `
+        <h4>Bubble Sizing</h4>
+        <div class="field-row"><span>Minimum print ($K)</span><input type="number" value="250" min="10" max="5000"></div>
+        <div class="field-row"><span>Bubble opacity</span><input type="range" min="20" max="100" value="68"></div>
+        <div class="field-row"><span>Group burst trades (300 ms)</span><label class="switch"><input type="checkbox" checked><i></i></label></div>`,
+    },
+    liqs: {
+      title: 'Liquidations · Tape Overlays',
+      tools: '<button type="button" class="on">Both sides</button><button type="button">Long liqs</button><button type="button">Short liqs</button>',
+      body: `
+        <h4>Markers</h4>
+        <div class="field-row"><span>Minimum cascade ($K)</span><input type="number" value="100"></div>
+        <div class="field-row"><span>Show cluster callout tags</span><label class="switch"><input type="checkbox" checked><i></i></label></div>`,
+    },
+    absorption: {
+      title: 'Absorption · Wall Defense',
+      tools: '<button type="button" class="on">Passive</button><button type="button">Swept</button>',
+      body: `
+        <h4>Sensitivity</h4>
+        <div class="field-row"><span>Minimum absorbed notional ($M)</span><input type="number" value="2.5" step="0.5"></div>
+        <div class="field-row"><span>Marker persistence (bars)</span><input type="range" min="1" max="40" value="12"></div>`,
+    },
+    tpo: {
+      title: 'TPO · Market Profile',
+      tools: '<button type="button" class="on">Daily</button><button type="button">4H Session</button><button type="button">Weekly</button>',
+      body: `
+        <h4>Profile Geometry</h4>
+        <div class="field-row"><span>Show Initial Balance (IB)</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Highlight single prints</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Block length</span><select><option>30m</option><option>15m</option><option>1h</option></select></div>`,
+    },
+    keyLevels: {
+      title: 'Key Levels · Session Reference',
+      tools: '<button type="button" class="on">UTC</button><button type="button">NY Open</button>',
+      body: `
+        <h4>Visible Lines</h4>
+        <div class="field-row"><span>Previous Day High / Low</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Weekly Open &amp; Monthly Open</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Show naked POC lines</span><label class="switch"><input type="checkbox"><i></i></label></div>`,
+    },
+    vwap: {
+      title: 'VWAP · Anchored &amp; Session',
+      tools: '<button type="button" class="on">Daily</button><button type="button">Weekly</button><button type="button">Anchored</button>',
+      body: `
+        <h4>Standard Deviation Bands</h4>
+        <div class="field-row"><span>±1σ / ±2σ bands</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Line thickness</span><input type="range" min="1" max="4" value="2"></div>`,
+    },
+    scripts: {
+      title: 'Scripts · Custom Indicators',
+      tools: '<button type="button" class="on">Active (2)</button><button type="button">Examples</button>',
+      body: `
+        <h4>Running Scripts</h4>
+        <div class="field-row"><span>CVD Divergence Detector<span class="desc">Running · 0.4 ms/frame</span></span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Spot-Perp Basis Spread<span class="desc">Idle · click to enable</span></span><label class="switch"><input type="checkbox"><i></i></label></div>`,
+    },
+    plus: {
+      title: 'LiquidityMapper Plus',
+      tools: '<button type="button" class="on">Overview</button><button type="button">Live Streams</button>',
+      body: `
+        <h4>Cockpit Pro Modules</h4>
+        <div class="field-row"><span>HyperTracker Live Positions<span class="desc">Real-time liquidation &amp; TP curves</span></span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field-row"><span>Multi-day Archive Tiles</span><label class="switch"><input type="checkbox" checked><i></i></label></div>`,
+    },
+    author: {
+      title: 'LiquidityMapperFast · Local &amp; Open Source',
+      tools: '<button type="button" class="on">Run locally</button><button type="button">Connect AI</button>',
+      body: `
+        <h4>Local Recorder</h4>
+        <div class="field-row"><span>Server endpoint</span><input type="text" value="127.0.0.1:8787" readonly></div>
+        <div class="field-row"><span>MIT License · Zero telemetry</span><span class="desc" style="color:var(--bid)">Verified local</span></div>`,
+    },
+    guide: {
+      title: 'Quick Guide &amp; Keyboard Shortcuts',
+      tools: '<button type="button" class="on">Shortcuts</button><button type="button">Cockpit Tour</button>',
+      body: `
+        <h4>Studio Hotkeys</h4>
+        <div class="field-row"><span>Switch Design Systems (1–5)</span><span class="hc-v">1 · 2 · 3 · 4 · 5</span></div>
+        <div class="field-row"><span>Right-click Heatmap</span><span class="hc-v">Cell Context Menu</span></div>
+        <div class="field-row"><span>Close Active Menu / Pop-up</span><span class="hc-v">Esc</span></div>`,
     },
   };
 
@@ -1548,7 +1795,7 @@ html[data-design="neows"] .statusbar .status-item {
   document.addEventListener('pointerout', e => { if (e.target.closest('[data-tip]')) tipEl.classList.add('hidden'); });
   document.addEventListener('pointerdown', e => {
     if (activeMenu && !activeMenu.el.contains(e.target) && !activeMenu.anchor?.contains(e.target)) closeMenu();
-    if (activePanel && !activePanel.el.contains(e.target) && !activePanel.anchor?.contains(e.target) && !e.target.closest('.menu')) closePanel();
+    if (activePanel && !activePanel.el.contains(e.target) && !activePanel.anchor?.contains(e.target) && !e.target.closest('.menu, #btn-demo-popup')) closePanel();
   });
 
   function showToast(msg) {
@@ -1608,7 +1855,7 @@ html[data-design="neows"] .statusbar .status-item {
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const p = PALETTES[activeThemeId] || PALETTES.classicdark;
+    const p = PALETTES[previewThemeId] || PALETTES.classicdark;
     ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
 
     const gutter = 166, plotW = Math.max(120, W - gutter), plotH = H - 24;
@@ -1698,7 +1945,7 @@ html[data-design="neows"] .statusbar .status-item {
     ctx.setLineDash([3, 3]); ctx.strokeStyle = p.bid;
     ctx.beginPath(); ctx.moveTo(0, my); ctx.lineTo(W - 56, my); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = p.bid; ctx.fillRect(W - 56, my - 8, 54, 16);
-    ctx.fillStyle = '#091116'; ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.fillStyle = p.dark ? '#091116' : '#ffffff'; ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.fillText('78,422', W - 52, my + 3);
 
     // Crosshair
@@ -1736,24 +1983,20 @@ html[data-design="neows"] .statusbar .status-item {
     ], { x: e.clientX, y: e.clientY });
   });
 
-  /* ---------------- LIVE FPS LED METER ---------------- */
+  /* ---------------- MOCK HARDWARE METER GRAPHIC (visual-only, not a benchmark) ---------------- */
   const fpsC = document.getElementById('fps-canvas'), fctx = fpsC.getContext('2d');
-  const fpsHist = new Array(28).fill(60);
-  let lastT = performance.now();
-  function tickFps(now) {
-    const dt = now - lastT; lastT = now;
-    if (dt > 4 && dt < 120) { fpsHist.shift(); fpsHist.push(Math.min(60, Math.round(1000 / dt))); }
-    fctx.fillStyle = '#070a0f'; fctx.fillRect(0, 0, 92, 18);
-    fpsHist.forEach((v, i) => {
+  const meterBars = Array.from({ length: 24 }, (_, i) => 52 + Math.round(Math.sin(i * 0.45) * 6));
+  function drawMockMeter() {
+    fctx.fillStyle = '#070a0f'; fctx.fillRect(0, 0, 106, 18);
+    meterBars.forEach((v, i) => {
       const h = Math.max(2, Math.round((v / 60) * 12));
-      fctx.fillStyle = v >= 50 ? '#22e39e' : v >= 30 ? '#f0b429' : '#ff5c6c';
-      fctx.fillRect(2 + i * 2, 15 - h, 1.5, h);
+      fctx.fillStyle = '#22e39e';
+      fctx.fillRect(2 + i * 2.2, 15 - h, 1.5, h);
     });
-    fctx.fillStyle = '#22e39e'; fctx.font = 'bold 10px ui-monospace, monospace';
-    fctx.fillText(`${fpsHist[fpsHist.length - 1]} FPS`, 60, 12);
-    requestAnimationFrame(tickFps);
+    fctx.fillStyle = '#22e39e'; fctx.font = 'bold 9.5px ui-monospace, monospace';
+    fctx.fillText('UI MOCK', 58, 12);
   }
-  requestAnimationFrame(tickFps);
+  drawMockMeter();
   window.addEventListener('resize', drawHeatmap);
 
   // Boot!

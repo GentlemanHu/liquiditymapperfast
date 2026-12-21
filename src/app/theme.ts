@@ -45,7 +45,7 @@ export const PALETTES: Record<string, Palette> = {
     chrome: { edge: '#0a0a0a', edgeLit: '#ffffff', hi: '#dfdfdf', lo: '#808080', face: '#c0c0c0', title: '#c0c0c0', well: '#ffffff', bar: '#000080', barText: '#ffffff' } },
   classicdark: { label: 'Classic 95 Dark', dark: true, frame: 'bevel', bg: '#101216', panel: '#161920', text: '#e6ebf5', muted: '#9ca6ba', line: '#323846', accent: '#58a6ff', ui: '#4f96ff',
     bid: '#22e39e', bidSoft: '#104938', ask: '#ff5c6c', askSoft: '#591c25', candleUp: '#22e39e', candleDown: '#ff5c6c', poc: '#c48aff', level: '#b4bfd4', vwap: '#f2d95c',
-    chrome: { edge: '#656e7e', edgeLit: '#687182', hi: '#424856', lo: '#0b0d10', face: '#262a33', title: '#262a33', well: '#0d0f13', bar: '#153a7a', barText: '#f4f7ff' } },
+    chrome: { edge: '#778295', edgeLit: '#687182', hi: '#424856', lo: '#0b0d10', face: '#262a33', title: '#262a33', well: '#0b1017', bar: '#153a7a', barText: '#f4f7ff' } },
   light: { label: t('Light'), dark: false, frame: 'editor', bg: '#ffffff', panel: '#ffffff', text: '#1b1d21', muted: '#667085', line: '#e7e9ec', accent: '#1b1d21', ui: '#2f6bff',
     bid: '#0fa44a', bidSoft: '#cdeed8', ask: '#e0066f', askSoft: '#ffd0e6', candleUp: '#12a150', candleDown: '#e0115f', poc: '#7c3aed', level: '#3f4654', vwap: '#0891b2' },
   latte: { label: 'Latte', dark: false, frame: 'paper', bg: '#eff1f5', panel: '#f6f7fa', text: '#434660', muted: '#5c5f77', line: '#ccd0da', accent: '#1e66f5', ui: '#1e66f5',
