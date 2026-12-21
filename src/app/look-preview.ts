@@ -440,7 +440,6 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   const venuesItem = el('span', { class: 'status-item status-venues ls-mini-venues', textContent: '26/28' });
   const markItem = el('span', { class: 'status-item status-mark ls-mini-mark' },
     el('span', { textContent: 'BTC' }),
-    ' ',
     el('span', { textContent: '78,422' }),
   );
   const statusbar = el('footer', { class: 'statusbar ls-mini-status' },

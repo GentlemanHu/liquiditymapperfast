@@ -165,7 +165,14 @@ function paintScene(ctx: CanvasRenderingContext2D, palette: Palette, w: number, 
     }
   }
 
-  // 2. Subtle horizontal gridlines + price axis labels.
+  // 2. Precompute mark-price pill geometry so price-axis ticks never collide behind the live mark tag.
+  const markY = Math.round(yOf(PREVIEW_MARK_PRICE)) + 0.5;
+  const tagH = compact ? 13 : 15;
+  const tagY = Math.max(1, Math.min(h - tagH - 1, Math.round(markY - tagH / 2)));
+  const tagCenterY = tagY + tagH / 2;
+  const minTickClearance = tagH * 0.92;
+
+  // Subtle horizontal gridlines + price axis labels.
   const stepPrice = h < 160 ? 1500 : h < 250 ? 1000 : 500;
   const firstPrice = Math.ceil((MIN_PRICE + 200) / stepPrice) * stepPrice;
   ctx.strokeStyle = rgbaOf(palette.line, palette.dark ? 0.52 : 0.72);
@@ -181,7 +188,9 @@ function paintScene(ctx: CanvasRenderingContext2D, palette: Palette, w: number, 
     ctx.moveTo(0, y);
     ctx.lineTo(axisX, y);
     ctx.stroke();
-    ctx.fillText(formatPrice(pr), axisX + 4, y);
+    if (Math.abs(y - tagCenterY) >= minTickClearance) {
+      ctx.fillText(formatPrice(pr), axisX + 4, y);
+    }
   }
 
   // 3. Key level dashed line (PDH) & VWAP curve.
@@ -287,7 +296,6 @@ function paintScene(ctx: CanvasRenderingContext2D, palette: Palette, w: number, 
   }
 
   // 8. Live mark-price dashed horizontal line + right-axis price tag.
-  const markY = Math.round(yOf(PREVIEW_MARK_PRICE)) + 0.5;
   ctx.save();
   ctx.setLineDash([3, 3]);
   ctx.strokeStyle = palette.bid;
@@ -297,14 +305,12 @@ function paintScene(ctx: CanvasRenderingContext2D, palette: Palette, w: number, 
   ctx.stroke();
   ctx.restore();
 
-  const tagH = compact ? 13 : 15;
-  const tagY = Math.max(1, Math.min(h - tagH - 1, Math.round(markY - tagH / 2)));
   ctx.fillStyle = palette.bid;
   ctx.fillRect(axisX + 1, tagY, Math.max(32, axisW - 2), tagH);
   ctx.fillStyle = textOn(palette.bid, 1, palette);
   ctx.font = compact ? '700 8.5px ui-monospace, monospace' : '700 9.5px ui-monospace, monospace';
   ctx.textBaseline = 'middle';
-  ctx.fillText(formatPrice(PREVIEW_MARK_PRICE), axisX + 4, tagY + tagH / 2 + 0.5);
+  ctx.fillText(formatPrice(PREVIEW_MARK_PRICE), axisX + 4, tagCenterY + 0.5);
 }
 
 interface CacheEntry {
