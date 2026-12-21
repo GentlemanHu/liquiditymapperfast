@@ -252,15 +252,16 @@ function paintSparkWell(
     traceRoundedRect(ctx, x, y, w, h, r);
     ctx.fillStyle = mixHex(chrome.well, p.panel, p.dark ? 0.30 : 0.42);
     ctx.fill();
-    ctx.strokeStyle = rgbaHex(chrome.edge, p.dark ? 0.48 : 0.42);
-    ctx.lineWidth = 1;
-    ctx.stroke();
     ctx.fillStyle = rgbaHex(chrome.lo, p.dark ? 0.55 : 0.32);
     ctx.fillRect(x + 1, y + 1, Math.max(0, w - 2), 1);
     if (design === 'machined') {
       ctx.fillStyle = rgbaHex(chrome.hi, p.dark ? 0.14 : 0.55);
       ctx.fillRect(x + 1, y + h - 1, Math.max(0, w - 2), 1);
     }
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = rgbaHex(chrome.edge, p.dark ? 0.48 : 0.42);
+    ctx.lineWidth = 1;
+    ctx.stroke();
   } else if (design === 'precision' || design === 'avionics' || design === 'vellum' || philosophy === 'flat') {
     const r = design === 'precision' ? 2 : design === 'avionics' ? 1 : 0;
     traceRoundedRect(ctx, x, y, w, h, r);
@@ -386,9 +387,6 @@ function paintShareBar(
     traceRoundedRect(ctx, x, y, w, h, r);
     ctx.fillStyle = chrome.well;
     ctx.fill();
-    ctx.strokeStyle = rgbaHex(chrome.edge, 0.55);
-    ctx.lineWidth = 1;
-    ctx.stroke();
     ctx.save();
     traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
     ctx.clip();
@@ -406,6 +404,10 @@ function paintShareBar(
     );
     ctx.fillRect(x + 1, y + 1, Math.max(1, fillW - 1), Math.max(1, h - 2));
     ctx.restore();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = rgbaHex(chrome.edge, 0.55);
+    ctx.lineWidth = 1;
+    ctx.stroke();
     ctx.restore();
     return;
   }
@@ -433,10 +435,6 @@ function paintShareBar(
     traceRoundedRect(ctx, x, y, w, h, r);
     ctx.fillStyle = design === 'vellum' ? p.panel : mixHex(chrome.well, p.panel, 0.4);
     ctx.fill();
-    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
-    ctx.strokeStyle = design === 'precision' ? p.line : rgbaHex(chrome.edge, 0.65);
-    ctx.lineWidth = 1;
-    ctx.stroke();
     ctx.save();
     traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
     ctx.clip();
@@ -459,6 +457,10 @@ function paintShareBar(
       for (const frac of [0.25, 0.5, 0.75]) ctx.fillRect(Math.round(x + w * frac), y, 1, 2);
     }
     ctx.restore();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = design === 'precision' ? p.line : rgbaHex(chrome.edge, 0.65);
+    ctx.lineWidth = 1;
+    ctx.stroke();
     ctx.restore();
     return;
   }
@@ -560,9 +562,9 @@ export function paintRestCard(ctx: CanvasRenderingContext2D, c: RestCard, box: {
     if (typeof ctx.setLineDash === 'function') ctx.setLineDash(surface.ruleDash ? [...surface.ruleDash] : []);
     ctx.beginPath(); ctx.moveTo(sx0, zero); ctx.lineTo(sx1, zero); ctx.stroke();
     if (surface.ruleDash && typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
-    const px = Math.round(at) + 0.5;
+    const px = Math.round(at) + 0.5, py0 = look.design === 'baseline' ? y : y + 1, py1 = look.design === 'baseline' ? y + SPARK_H : y + SPARK_H - 1;
     ctx.strokeStyle = look.design === 'neows' ? chrome.caution : p.text; ctx.globalAlpha = 0.9;
-    ctx.beginPath(); ctx.moveTo(px, y + 1); ctx.lineTo(px, y + SPARK_H - 1); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.moveTo(px, py0); ctx.lineTo(px, py1); ctx.stroke(); ctx.globalAlpha = 1;
     y += SPARK_H;
     if (w.ticks) {
       ctx.font = SMALL; const tw = { start: ctx.measureText(w.ticks.start).width, pointer: ctx.measureText(w.ticks.pointer).width, end: ctx.measureText(w.ticks.end).width };
@@ -632,22 +634,37 @@ export function paintCloseTab(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.strokeStyle = chrome.edge; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s);
   } else if (design === 'retro95' || design === 'classic95' || frame === 'bevel') {
     const outerTL = p.dark ? mixHex(chrome.face, p.text, 0.34) : '#ffffff';
+    const innerTL = p.dark ? mixHex(chrome.face, p.text, 0.18) : mixHex(chrome.face, '#ffffff', 0.45);
     const outerBR = p.dark ? '#060709' : chrome.edge;
     const innerBR = p.dark ? mixHex(chrome.face, '#000000', 0.52) : chrome.lo;
     if (design === 'retro95') { ctx.fillStyle = 'rgba(0, 0, 0, 0.42)'; ctx.fillRect(x + 2, y + 2, s, s - 2); }
     ctx.fillStyle = chrome.face; ctx.fillRect(x, y, s, s);
     ctx.fillStyle = outerTL; ctx.fillRect(x, y, s - 1, 1); ctx.fillRect(x, y + 1, 1, s - 2);
     ctx.fillStyle = outerBR; ctx.fillRect(x + s - 1, y, 1, s); ctx.fillRect(x, y + s - 1, s, 1);
+    ctx.fillStyle = innerTL; ctx.fillRect(x + 1, y + 1, s - 3, 1); ctx.fillRect(x + 1, y + 2, 1, s - 4);
     ctx.fillStyle = innerBR; ctx.fillRect(x + s - 2, y + 1, 1, s - 2); ctx.fillRect(x + 1, y + s - 2, s - 2, 1);
   } else if (design === 'machined' || design === 'neows' || philosophy === 'skeuomorphism') {
     const r = design === 'machined' ? 3 : 2;
+    ctx.shadowColor = p.dark ? 'rgba(0, 0, 0, 0.50)' : 'rgba(0, 0, 0, 0.18)';
+    ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
     traceRoundedRect(ctx, x, y, s, s, r);
-    ctx.fillStyle = design === 'neows' ? mixHex(chrome.well, p.panel, 0.78) : chrome.face;
+    ctx.fillStyle = design === 'neows'
+      ? mixHex(chrome.well, p.panel, 0.78)
+      : vLinear(ctx, x, y, x, y + s, [[0, mixHex(chrome.face, chrome.hi, p.dark ? 0.14 : 0.45)], [1, p.panel]], chrome.face);
     ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.save();
     traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
-    ctx.strokeStyle = chrome.edge; ctx.lineWidth = 1; ctx.stroke();
+    ctx.clip();
     ctx.fillStyle = design === 'neows' ? chrome.caution : rgbaHex(chrome.hi, p.dark ? 0.35 : 0.78);
     ctx.fillRect(x + 1, y + 1, s - 2, design === 'neows' ? 2 : 1);
+    if (design === 'machined') {
+      ctx.fillStyle = rgbaHex(chrome.lo, p.dark ? 0.55 : 0.42);
+      ctx.fillRect(x + 1, y + s - 2, s - 2, 1);
+    }
+    ctx.restore();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
+    ctx.strokeStyle = chrome.edge; ctx.lineWidth = 1; ctx.stroke();
   } else if (design === 'precision' || design === 'avionics' || design === 'vellum' || philosophy === 'flat') {
     const r = design === 'precision' ? 2 : design === 'avionics' ? 1 : 0;
     if (design === 'vellum') { ctx.fillStyle = rgbaHex(p.text, 0.14); ctx.fillRect(x + 2, y + 2, s, s - 2); }
@@ -657,32 +674,70 @@ export function paintCloseTab(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.strokeStyle = chrome.edge; ctx.lineWidth = 1; ctx.stroke();
     if (design === 'avionics') { ctx.fillStyle = p.ui; ctx.fillRect(x + 0.5, y + 0.5, s - 1, 2); }
   } else if (design === 'material' || design === 'matcard' || philosophy === 'material') {
-    const r = design === 'matcard' ? 4 : 6;
+    const isCard = design === 'matcard', r = isCard ? 4 : 6;
     ctx.shadowColor = p.dark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(0, 0, 0, 0.18)';
     ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
     traceRoundedRect(ctx, x, y, s, s, r);
     ctx.fillStyle = p.panel; ctx.fill();
     ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    if (isCard) {
+      ctx.save();
+      traceRoundedRect(ctx, x, y, s, s, r);
+      ctx.clip();
+      ctx.fillStyle = p.ui;
+      ctx.fillRect(x, y, s, 2);
+      ctx.restore();
+    }
     traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
     ctx.strokeStyle = mixHex(p.line, chrome.edge, 0.4); ctx.lineWidth = 1; ctx.stroke();
   } else if (design === 'neumorph' || design === 'neupress' || philosophy === 'neumorphism') {
-    const r = design === 'neupress' ? 3 : 6, bg = neuSurfaceColor(p, chrome);
-    ctx.shadowColor = p.dark ? 'rgba(0, 0, 0, 0.65)' : rgbaHex(p.text, 0.22);
-    ctx.shadowBlur = 5; ctx.shadowOffsetX = 2; ctx.shadowOffsetY = 2;
-    traceRoundedRect(ctx, x, y, s, s, r);
-    ctx.fillStyle = bg; ctx.fill();
+    const ceramic = design === 'neupress', r = ceramic ? 3 : 6, bg = neuSurfaceColor(p, chrome), halo = 10;
+    const hiShadow = p.dark ? rgbaHex(mixHex(chrome.hi, p.text, 0.16), 0.36) : 'rgba(255, 255, 255, 0.78)';
+    const loShadow = p.dark ? 'rgba(0, 0, 0, 0.65)' : rgbaHex(p.text, 0.22);
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(x - halo, y - halo); ctx.lineTo(x + s + halo, y - halo); ctx.lineTo(x - halo, y + s + halo); ctx.closePath(); ctx.clip();
+    ctx.shadowColor = hiShadow; ctx.shadowBlur = ceramic ? 3 : 4; ctx.shadowOffsetX = -1.5; ctx.shadowOffsetY = -1.5;
+    traceRoundedRect(ctx, x, y, s, s, r); ctx.fillStyle = bg; ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(x + s + halo, y - halo); ctx.lineTo(x + s + halo, y + s + halo); ctx.lineTo(x - halo, y + s + halo); ctx.closePath(); ctx.clip();
+    ctx.shadowColor = loShadow; ctx.shadowBlur = ceramic ? 4 : 5; ctx.shadowOffsetX = 2; ctx.shadowOffsetY = 2;
+    traceRoundedRect(ctx, x, y, s, s, r); ctx.fillStyle = bg; ctx.fill();
+    ctx.restore();
     ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+    traceRoundedRect(ctx, x, y, s, s, r); ctx.fillStyle = bg; ctx.fill();
+    if (ceramic) {
+      ctx.save();
+      traceRoundedRect(ctx, x + 1, y + 1, s - 2, s - 2, Math.max(1, r - 1));
+      ctx.clip();
+      ctx.fillStyle = p.dark ? rgbaHex(chrome.hi, 0.26) : 'rgba(255, 255, 255, 0.72)';
+      ctx.fillRect(x + 1, y + 1, s - 2, 1); ctx.fillRect(x + 1, y + 1, 1, s - 2);
+      ctx.restore();
+    }
     traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
-    ctx.strokeStyle = rgbaHex(chrome.edge, 0.4); ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = rgbaHex(chrome.edge, 0.42); ctx.lineWidth = 1; ctx.stroke();
   } else {
-    const r = design === 'acrylic' ? 3 : 6;
+    const acrylic = design === 'acrylic', r = acrylic ? 3 : 6;
+    const rim = p.dark ? (acrylic ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.24)') : (acrylic ? 'rgba(255, 255, 255, 0.56)' : 'rgba(255, 255, 255, 0.68)');
+    ctx.shadowColor = p.dark ? 'rgba(0, 0, 0, 0.52)' : 'rgba(15, 23, 42, 0.20)';
+    ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
     traceRoundedRect(ctx, x, y, s, s, r);
-    ctx.fillStyle = rgbaHex(p.panel, p.dark ? 0.88 : 0.90); ctx.fill();
+    ctx.fillStyle = rgbaHex(p.panel, p.dark ? (acrylic ? 0.90 : 0.86) : (acrylic ? 0.92 : 0.89)); ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.save();
     traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
-    ctx.strokeStyle = p.dark ? rgbaHex(mixHex(chrome.edge, '#ffffff', 0.24), 0.78) : rgbaHex(mixHex(chrome.edge, '#ffffff', 0.58), 0.90);
+    ctx.clip();
+    ctx.fillStyle = rim;
+    ctx.fillRect(x + 1, y + 1, s - 2, 1);
+    if (acrylic) {
+      ctx.fillRect(x + s - 2, y + 2, 1, s - 3);
+      ctx.fillStyle = p.ui;
+      ctx.fillRect(x + 1, y + 1, 2, s - 2);
+    }
+    ctx.restore();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, r);
+    ctx.strokeStyle = p.dark ? rgbaHex(mixHex(chrome.edge, '#ffffff', acrylic ? 0.18 : 0.24), 0.78) : rgbaHex(mixHex(chrome.edge, '#ffffff', acrylic ? 0.45 : 0.58), 0.90);
     ctx.lineWidth = 1; ctx.stroke();
-    ctx.fillStyle = p.dark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.68)';
-    ctx.fillRect(x + 2, y + 1, s - 4, 1);
   }
   ctx.strokeStyle = p.text; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x + 5, y + 5); ctx.lineTo(x + s - 5, y + s - 5); ctx.moveTo(x + s - 5, y + 5); ctx.lineTo(x + 5, y + s - 5); ctx.stroke();
   ctx.restore();
