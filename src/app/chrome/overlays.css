@@ -11,7 +11,7 @@
  */
 
 /* ===================================================================================================================================
- * 1. SKEUOMORPHISM — Machined Cockpit (`machined`), Retro-Futurist '95 (`retro95`), Classic '95 (`classic95`), Neo-Workstation (`neows`)
+ * 1. SKEUOMORPHISM — Machined Cockpit (`machined`), Retro-Futurist '95 (`retro95`), Analog Mixer (`mixer`), Neo-Workstation (`neows`)
  * =================================================================================================================================== */
 
 /* --- 1A. Machined Cockpit (`data-design="machined"`, Editor frame) --- */
@@ -188,7 +188,7 @@ html[data-design="machined"][data-frame="editor"] .draw-say.warn {
   box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 color-mix(in srgb, var(--hi) 30%, transparent);
 }
 
-/* --- 1B. Bevel Hardware: Retro-Futurist '95 (`retro95`) & Classic '95 Pure (`classic95`) --- */
+/* --- 1B. Bevel Hardware: Retro-Futurist '95 (`retro95`) --- */
 /* Shared Bevel interior polish */
 :where([data-frame="bevel"]) .tip kbd {
   border-radius: 0;
@@ -387,9 +387,27 @@ html[data-design="retro95"][data-frame="bevel"] .draw-say.warn {
   box-shadow: inset 3px 0 0 var(--bar);
 }
 
-/* Classic '95 Pure (`classic95`): faithful zero drop-shadow across all floating overlays */
-html[data-design="classic95"][data-frame="bevel"] :is(.hovercard, .tip, .toast, .shot-toast, .map-said, .pane .depth-lens) {
-  box-shadow: none;
+/* --- 1B2. Analog Mixer (`data-design="mixer"`): gasketed enamel meter-plate overlays & console controls --- */
+html[data-design="mixer"]:not([data-frame="bevel"]) .hovercard {
+  padding: 6px 10px;
+  border: 1.5px solid color-mix(in srgb, var(--edge) 78%, var(--line));
+  border-top: 2.5px solid var(--ui);
+  border-radius: 4px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 14%, var(--face)), var(--panel) 55%, color-mix(in srgb, var(--lo) 12%, var(--panel)));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), 0 8px 22px var(--shadow);
+}
+html[data-design="mixer"]:not([data-frame="bevel"]) :is(.tip, .toast, .shot-toast, .map-said, .pane .depth-lens) {
+  border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--edge) 74%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--panel));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 34%, transparent), 0 6px 16px var(--shadow);
+}
+html[data-design="mixer"]:not([data-frame="bevel"]) .pane.heat .replay-bar {
+  border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--edge) 74%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--face));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 34%, transparent), 0 6px 18px var(--shadow);
 }
 
 /* --- 1C. Neo-Workstation (`data-design="neows"`, Braun / NeXTSTEP / Tactical Tungsten) --- */

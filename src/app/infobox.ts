@@ -368,8 +368,8 @@ export function paintInfoSurface(
     return { bg, radius: 0, ruleColor: p.dark ? chrome.edge : chrome.lo, ruleAlpha: p.dark ? 0.55 : 0.72, ...(mutedColor ? { mutedColor } : {}) };
   }
 
-  // ---- Skeuomorphism: Classic '95 Pure (or explicit Bevel finish on any design) ----
-  if (design === 'classic95' || frame === 'bevel') {
+  // ---- Skeuomorphism: Bevel (explicit Bevel finish on any design) ----
+  if (frame === 'bevel') {
     const bg = !p.dark ? '#ffffe1' : mixHex(chrome.well, p.panel, 0.45);
     const border = edge ?? (!p.dark ? '#000000' : mixHex(p.ui, chrome.edge, 0.48));
     const mutedColor = !p.dark ? (contrastRatio(p.muted, bg) >= 4.6 ? p.muted : '#404040') : undefined;
@@ -383,6 +383,51 @@ export function paintInfoSurface(
     ctx.strokeRect(bx + 0.5, by + 0.5, w - 1, h - 1);
     ctx.restore();
     return { bg, radius: 0, ruleColor: !p.dark ? chrome.lo : chrome.edge, ruleAlpha: !p.dark ? 0.8 : 0.5, ...(mutedColor ? { mutedColor } : {}) };
+  }
+
+  // ---- Skeuomorphism: Analog Mixer (enamel meter plate, dark gasket border, corner fasteners) ----
+  if (design === 'mixer') {
+    const r = 4;
+    const enamelTop = mixHex(chrome.face, chrome.hi, p.dark ? 0.16 : 0.48);
+    const enamelBot = mixHex(chrome.face, p.panel, p.dark ? 0.62 : 0.55);
+    const gasket = edge ?? mixHex(chrome.lo, chrome.edge, p.dark ? 0.35 : 0.55);
+    const screw = mixHex(chrome.edge, chrome.hi, p.dark ? 0.32 : 0.25);
+    ctx.save();
+    ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.58)' : 'rgba(0,0,0,0.22)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 4;
+    traceRoundedRect(ctx, bx, by, w, h, r);
+    ctx.fillStyle = linearFill(ctx, bx, by, bx, by + h, [[0, enamelTop], [0.55, p.panel], [1, enamelBot]], p.panel);
+    ctx.globalAlpha = 0.98;
+    ctx.fill();
+    clearShadow(ctx);
+    ctx.globalAlpha = 1;
+    ctx.save();
+    traceRoundedRect(ctx, bx + 1, by + 1, w - 2, h - 2, r - 1);
+    ctx.clip();
+    // Subtle satin specular rim + warm nameplate identification bar across the top
+    ctx.fillStyle = rgba(chrome.hi, p.dark ? 0.26 : 0.72);
+    ctx.fillRect(bx + 1, by + 1, Math.max(0, w - 2), 1);
+    ctx.fillStyle = edge ?? p.ui;
+    ctx.fillRect(bx + 6, by + 2, Math.max(0, w - 12), 2);
+    ctx.fillStyle = rgba(chrome.lo, p.dark ? 0.62 : 0.44);
+    ctx.fillRect(bx + 1, by + h - 2, Math.max(0, w - 2), 1);
+    // Corner captive fastener dots (4 corners, clear of text padding)
+    if (w >= 48 && h >= 28) {
+      ctx.fillStyle = rgba(screw, p.dark ? 0.65 : 0.55);
+      for (const [sx, sy] of [[bx + 4, by + 4], [bx + w - 4, by + 4], [bx + 4, by + h - 4], [bx + w - 4, by + h - 4]] as const) {
+        ctx.beginPath(); ctx.arc(sx, sy, 1.3, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+    // Double-stepped gasket bezel
+    traceRoundedRect(ctx, bx + 0.5, by + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = gasket;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+    return { bg: p.panel, radius: r, ruleColor: chrome.edge, ruleAlpha: p.dark ? 0.52 : 0.58 };
   }
 
   // ---- Skeuomorphism: Machined Cockpit ----

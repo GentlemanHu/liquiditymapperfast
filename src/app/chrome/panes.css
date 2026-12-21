@@ -388,10 +388,6 @@ html[data-layout="phone"]:where([data-design="machined"]:not([data-frame="bevel"
   color: var(--bar-text);
   box-shadow: var(--bv-shadow);
 }
-:where([data-design="classic95"][data-frame="bevel"]) .pane-ghost {
-  background: var(--bar);
-  box-shadow: none;
-}
 :where([data-design="retro95"][data-frame="bevel"]) .pane-ghost {
   box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
 }
@@ -474,9 +470,31 @@ html[data-layout="phone"]:where([data-design="machined"]:not([data-frame="bevel"
 :where([data-design="retro95"][data-frame="bevel"][data-theme="dark"]) .statusbar .status-item {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui) 18%, transparent);
 }
-:where([data-design="classic95"][data-frame="bevel"]) .statusbar .status-item {
-  background: var(--face);
-  box-shadow: none;
+/* Analog Mixer (`data-design="mixer"`, non-bevel): satin enamel pane headers, channel-seam splitters, recessed telemetry bays */
+:where([data-design="mixer"]:not([data-frame="bevel"])) .pane-head {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 14%, var(--title)), var(--title));
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 30%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 26%, transparent);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"], [data-material="glass"])) .splitter.v {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--lo) 42%, var(--face)), var(--face) 50%, color-mix(in srgb, var(--hi) 26%, var(--face)));
+}
+:where([data-design="mixer"]:not([data-frame="bevel"], [data-material="glass"])) .splitter.h {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--lo) 42%, var(--face)), var(--face) 50%, color-mix(in srgb, var(--hi) 26%, var(--face)));
+}
+:where([data-design="mixer"]:not([data-frame="bevel"], [data-material="glass"])) .statusbar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--face));
+  border-top: 1px solid color-mix(in srgb, var(--edge) 66%, var(--line));
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) .statusbar .status-item {
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--edge) 54%, var(--line));
+  background: var(--well);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .24);
+}
+html[data-layout^="phone"]:where([data-design="mixer"]:not([data-frame="bevel"], [data-material="glass"])) .dock {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--face));
+  border-top: 1.5px solid color-mix(in srgb, var(--edge) 68%, var(--line));
 }
 
 /* Bevel Mobile Sheets (`.lv-sheet`), Dock & Liq Controls */
@@ -492,18 +510,12 @@ html[data-layout="phone"]:where([data-design="machined"]:not([data-frame="bevel"
 :root[data-frame="bevel"][data-design="retro95"] .lv-sheet {
   box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
 }
-:root[data-frame="bevel"][data-design="classic95"] .lv-sheet {
-  box-shadow: none;
-}
 :root[data-frame="bevel"] .lv-sheet .lv-head {
   margin: -14px calc(2px - max(16px, env(safe-area-inset-right, 0px))) 10px calc(2px - max(16px, env(safe-area-inset-left, 0px)));
   padding: 2px 2px 2px 6px;
   min-height: 34px;
   background: var(--bv-bar-bg);
   color: var(--bar-text);
-}
-:root[data-frame="bevel"][data-design="classic95"] .lv-sheet .lv-head {
-  background: var(--bar);
 }
 :root[data-frame="bevel"] .lv-sheet .lv-head h3 {
   font-size: 14px;
@@ -537,9 +549,6 @@ html[data-layout="phone"]:where([data-design="machined"]:not([data-frame="bevel"
     linear-gradient(var(--ui), var(--ui)) 0 2px / 2px calc(100% - 4px) no-repeat,
     var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed,
     var(--bv-pressed-well, var(--face));
-}
-:root[data-frame="bevel"][data-design="classic95"][data-layout^="phone"] .dock-tab.on {
-  background: var(--face);
 }
 :where([data-frame="bevel"]) .liq-who .liq-cell {
   margin: 0;

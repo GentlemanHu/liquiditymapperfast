@@ -12,7 +12,7 @@ export const RECOMMENDED_THEMES: Readonly<Record<DesignId, readonly [string, str
   // Skeuomorphism
   machined: ['nightfall', 'daylight', 'charcoal'],
   retro95: ['classicdark', 'classic', 'nightfall'],
-  classic95: ['classic', 'classicdark', 'vellum'],
+  mixer: ['ember', 'parchment', 'deepteal'],
   neows: ['slate', 'charcoal', 'nightfall'],
   // Flat Design
   precision: ['daylight', 'dark', 'maxcontrast'],

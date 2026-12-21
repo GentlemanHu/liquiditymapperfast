@@ -1037,18 +1037,61 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   padding-left: 0; border-left: 0;
 }
 
-/* --- 2. Classic '95 Pure (solid title bars, traditional check marks, zero window drop shadow) --- */
-:where([data-design="classic95"][data-frame="bevel"]) .panel-head,
-:where([data-design="classic95"][data-frame="bevel"]) .sheet-head,
-:where([data-design="classic95"][data-frame="bevel"]) .bar-ed-head,
-:where([data-design="classic95"][data-frame="bevel"]) dialog.venues > h3,
-:where([data-design="classic95"][data-frame="bevel"]) dialog.coins > h3,
-:where([data-design="classic95"][data-frame="bevel"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate,
-:root[data-frame="bevel"][data-design="classic95"][data-bar="compact"] :is(.panel-head, .sheet-head) {
-  background: var(--bar);
+/* --- 2. Analog Mixer (`data-design="mixer"`, non-bevel: satin enamel channel strips, latching rockers, ribbed faders, corner fasteners) --- */
+:where([data-design="mixer"]:not([data-frame="bevel"], [data-material="glass"])) .toolbar .deck {
+  border-radius: 4px;
+  border-color: color-mix(in srgb, var(--edge) 68%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--face)), var(--deck-bg, var(--face)) 38%, color-mix(in srgb, var(--lo) 18%, var(--face)));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--lo) 38%, transparent),
+    0 1px 2px rgba(0, 0, 0, .14);
 }
-:where([data-design="classic95"][data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, dialog.coins, dialog.guide, .tour-card, .menu, .pane .popover, .hovercard, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .bar-editor) {
-  box-shadow: none;
+:where([data-design="mixer"]:not([data-frame="bevel"])) .toolbar .deck > legend {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  padding: 0 5px;
+}
+/* Latching rocker keycaps: dual-plane fulcrum ridge across center; pressed/latched tilts downward into console */
+:where([data-design="mixer"]:not([data-frame="bevel"])) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button:where(:not(:disabled, .menu-item, .on, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .panel-x, .guide-x, .notice-close, .sheet-x, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)) {
+  border-radius: 3px;
+  border-color: color-mix(in srgb, var(--edge) 74%, var(--line));
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--hi) 24%, var(--face)) 0 47%,
+    color-mix(in srgb, var(--lo) 10%, var(--face)) 49%,
+    var(--face) 51% 100%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent),
+    inset 0 -2px 0 color-mix(in srgb, var(--lo) 42%, transparent),
+    0 1px 1px rgba(0, 0, 0, .18);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button.on:where(:not(.menu-item, .dock-tab, .coin-row, .data-item, .ls-apply-btn, .ls-pill, .ls-theme-chip, .ls-tab)) {
+  border-radius: 3px;
+  border-color: color-mix(in srgb, var(--ui) 52%, var(--edge));
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--lo) 34%, var(--well)) 0 48%,
+    color-mix(in srgb, var(--ui) 16%, var(--face)) 50% 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, .28),
+    inset 0 -1px 0 color-mix(in srgb, var(--hi) 28%, transparent);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) :is(.panel:where(:not(.look-studio, .ls-inline-panel)), .lv-pop, dialog.venues, dialog.coins, dialog.guide, .tour-card, .bar-editor) {
+  border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--edge) 78%, var(--line));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--hi) 36%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--lo) 42%, transparent),
+    0 10px 26px var(--shadow);
+}
+/* Enamel faceplate headers with subtle corner captive fastener dots */
+:where([data-design="mixer"]:not([data-frame="bevel"])) :is(.panel:where(:not(.look-studio, .ls-inline-panel)) > .panel-head, .lv-pop > .panel-head, .sheet-head, .bar-ed-head, dialog.venues > h3, dialog.coins > h3) {
+  background:
+    radial-gradient(circle 1.6px at 7px 50%, color-mix(in srgb, var(--edge) 72%, var(--hi)) 0 70%, transparent 100%),
+    radial-gradient(circle 1.6px at calc(100% - 7px) 50%, color-mix(in srgb, var(--edge) 72%, var(--hi)) 0 70%, transparent 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hi) 18%, var(--title)), var(--title));
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 64%, var(--line));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--lo) 28%, transparent);
 }
 /* Deep-layer Bevel coverage across 2+ layers: coin picker wells, levels popovers & switches/boxes, draw rails, replay bar, code/prompt wells, Data panel, Positions inspector, and bar-editor trays. */
 :where([data-frame="bevel"]) :is(dialog.coins, .lv-pop, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .pane.heat .replay-bar) {
@@ -1109,26 +1152,6 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, var(--face)); color: var(--text);
 }
 :where([data-frame="bevel"]) .bar-ed-sug { background: var(--well); border: 1px solid var(--bv-c-sunken); border-image: var(--bv-field) 1 / 1px; border-radius: 0; }
-:root[data-frame="bevel"]:where([data-design="classic95"]) .led-btn[data-state="on"]::before {
-  background: var(--bv-check) center / 7px 7px no-repeat, var(--well);
-  box-shadow: none;
-}
-:root[data-frame="bevel"]:where([data-design="classic95"]) .led-btn[data-state="on"][data-note="running"]::before {
-  background: linear-gradient(var(--caution), var(--caution)) center / 7px 7px no-repeat, var(--well);
-  box-shadow: none;
-}
-:root[data-frame="bevel"]:where([data-design="classic95"]) .led-btn[data-state="on"][data-note="error"]::before {
-  background: linear-gradient(var(--warn), var(--warn)) center / 7px 7px no-repeat, var(--well);
-  box-shadow: none;
-}
-:root[data-frame="bevel"]:where([data-design="classic95"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
-  background: var(--bv-check-grey) center / 7px 7px no-repeat, var(--bv-dither) 0 0 / 2px 2px fixed, var(--face);
-  box-shadow: none;
-}
-:root[data-frame="bevel"]:where([data-design="classic95"]) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button.on {
-  background: var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, var(--face));
-  color: var(--text);
-}
 
 /* --- 3. Retro-Futurist '95 (custom dark/light bevel polish on classic and non-classic palettes; always high-contrast var(--text)) --- */
 :where([data-design="retro95"][data-frame="bevel"]:not([data-material="glass"])) .toolbar .deck {

@@ -238,7 +238,7 @@ function paintSparkWell(
   const { design, philosophy, frame } = look;
   if (design === 'baseline') return;
   ctx.save();
-  if (design === 'retro95' || design === 'classic95' || frame === 'bevel') {
+  if (design === 'retro95' || frame === 'bevel') {
     const outerTL = p.dark ? mixHex(chrome.face, '#000000', 0.52) : chrome.lo;
     const outerBR = p.dark ? mixHex(chrome.face, p.text, 0.34) : '#ffffff';
     ctx.fillStyle = p.dark ? chrome.well : mixHex(chrome.well, surface.bg, 0.35);
@@ -247,6 +247,19 @@ function paintSparkWell(
     ctx.fillRect(x, y, w - 1, 1); ctx.fillRect(x, y + 1, 1, h - 2);
     ctx.fillStyle = outerBR;
     ctx.fillRect(x + w - 1, y, 1, h); ctx.fillRect(x, y + h - 1, w, 1);
+  } else if (design === 'mixer') {
+    // Analog Mixer: recessed matte-enamel VU meter well with graduated scale ticks along the floor
+    traceRoundedRect(ctx, x, y, w, h, 2);
+    ctx.fillStyle = mixHex(chrome.well, p.panel, p.dark ? 0.16 : 0.34);
+    ctx.fill();
+    ctx.fillStyle = rgbaHex(chrome.lo, p.dark ? 0.58 : 0.34);
+    ctx.fillRect(x + 1, y + 1, Math.max(0, w - 2), 1);
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 2);
+    ctx.strokeStyle = rgbaHex(chrome.edge, p.dark ? 0.55 : 0.48);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = rgbaHex(chrome.edge, p.dark ? 0.45 : 0.36);
+    for (let tx = x + 6; tx < x + w - 2; tx += 6) ctx.fillRect(tx, y + h - 3, 1, 2);
   } else if (design === 'machined' || design === 'neows' || philosophy === 'skeuomorphism') {
     const r = design === 'neows' ? 1 : 2;
     traceRoundedRect(ctx, x, y, w, h, r);
@@ -353,8 +366,8 @@ function paintShareBar(
   }
 
   ctx.save();
-  // ---- Bevel (Retro '95 segmented phosphor blocks & Classic '95 chunked Win95 blocks) ----
-  if (design === 'retro95' || design === 'classic95' || frame === 'bevel') {
+  // ---- Bevel (Retro '95 segmented phosphor blocks) ----
+  if (design === 'retro95' || frame === 'bevel') {
     const outerTL = p.dark ? mixHex(chrome.face, '#000000', 0.52) : chrome.lo;
     const outerBR = p.dark ? mixHex(chrome.face, p.text, 0.34) : '#ffffff';
     ctx.fillStyle = chrome.well;
@@ -365,7 +378,7 @@ function paintShareBar(
     ctx.fillRect(x + w - 1, y, 1, h); ctx.fillRect(x, y + h - 1, w, 1);
     const innerX = x + 1, innerY = y + 1, innerW = Math.max(0, w - 2), innerH = Math.max(1, h - 2);
     const activeW = Math.min(innerW, Math.max(2, Math.round(innerW * Math.min(1, share))));
-    const step = design === 'retro95' ? 5 : 6, segW = step - 1;
+    const step = 5, segW = step - 1;
     ctx.globalAlpha = fillAlpha;
     for (let sx = 0; sx < activeW; sx += step) {
       const bw = Math.min(segW, activeW - sx);
@@ -377,6 +390,30 @@ function paintShareBar(
         ctx.fillRect(innerX + sx, innerY, bw, 1);
       }
     }
+    ctx.restore();
+    return;
+  }
+
+  // ---- Analog Mixer: recessed VU meter track with graduated ticks + peak-cap edge ----
+  if (design === 'mixer') {
+    traceRoundedRect(ctx, x, y, w, h, 2);
+    ctx.fillStyle = mixHex(chrome.well, p.panel, p.dark ? 0.16 : 0.34);
+    ctx.fill();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 2);
+    ctx.strokeStyle = rgbaHex(chrome.edge, p.dark ? 0.55 : 0.48);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.globalAlpha = fillAlpha;
+    const innerH = Math.max(1, h - 2);
+    ctx.fillRect(x + 1, y + 1, Math.max(1, fillW - 2), innerH);
+    ctx.globalAlpha = 1;
+    if (fillW >= 3) {
+      ctx.fillStyle = mixHex(ink, p.text, p.dark ? 0.45 : 0.35);
+      ctx.fillRect(x + Math.min(w - 2, Math.max(1, Math.round(fillW) - 1)), y + 1, 1.5, innerH);
+    }
+    ctx.fillStyle = rgbaHex(chrome.edge, p.dark ? 0.42 : 0.35);
+    for (let tx = x + 6; tx < x + w - 2; tx += 6) ctx.fillRect(tx, y + 1, 1, Math.min(2, innerH));
     ctx.restore();
     return;
   }
@@ -632,7 +669,7 @@ export function paintCloseTab(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.fillStyle = chrome.shadow; ctx.fillRect(x + 2, y + 2, s, s - 2);
     ctx.fillStyle = p.panel; ctx.fillRect(x, y, s, s);
     ctx.strokeStyle = chrome.edge; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s);
-  } else if (design === 'retro95' || design === 'classic95' || frame === 'bevel') {
+  } else if (design === 'retro95' || frame === 'bevel') {
     const outerTL = p.dark ? mixHex(chrome.face, p.text, 0.34) : '#ffffff';
     const innerTL = p.dark ? mixHex(chrome.face, p.text, 0.18) : mixHex(chrome.face, '#ffffff', 0.45);
     const outerBR = p.dark ? '#060709' : chrome.edge;
@@ -643,6 +680,19 @@ export function paintCloseTab(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.fillStyle = outerBR; ctx.fillRect(x + s - 1, y, 1, s); ctx.fillRect(x, y + s - 1, s, 1);
     ctx.fillStyle = innerTL; ctx.fillRect(x + 1, y + 1, s - 3, 1); ctx.fillRect(x + 1, y + 2, 1, s - 4);
     ctx.fillStyle = innerBR; ctx.fillRect(x + s - 2, y + 1, 1, s - 2); ctx.fillRect(x + 1, y + s - 2, s - 2, 1);
+  } else if (design === 'mixer') {
+    // Analog Mixer: enamel rocker-cap tab with gasket outline and top shoulder highlight
+    traceRoundedRect(ctx, x, y, s, s, 2);
+    ctx.fillStyle = vLinear(ctx, x, y, x, y + s, [[0, mixHex(chrome.face, chrome.hi, p.dark ? 0.16 : 0.38)], [1, mixHex(chrome.face, chrome.lo, p.dark ? 0.24 : 0.16)]], chrome.face);
+    ctx.fill();
+    ctx.fillStyle = rgbaHex(chrome.hi, p.dark ? 0.28 : 0.65);
+    ctx.fillRect(x + 2, y + 1, s - 4, 1);
+    ctx.fillStyle = rgbaHex(chrome.lo, p.dark ? 0.58 : 0.42);
+    ctx.fillRect(x + 2, y + s - 2, s - 4, 1);
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, s - 1, s - 1, 2);
+    ctx.strokeStyle = chrome.edge;
+    ctx.lineWidth = 1;
+    ctx.stroke();
   } else if (design === 'machined' || design === 'neows' || philosophy === 'skeuomorphism') {
     const r = design === 'machined' ? 3 : 2;
     ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.50)' : 'rgba(0,0,0,0.18)';

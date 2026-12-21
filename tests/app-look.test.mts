@@ -26,6 +26,10 @@ test('readLook validates every field and defaults to Machined Cockpit with live-
   assert.deepEqual(custom, { design: 'avionics', led: 'badge', ledGlow: 'on', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'segment', backlight: 'amber' });
   assert.equal(sameLook(custom, { ...custom }), true);
   assert.equal(sameLook(custom, DEFAULT_LOOK), false);
+  // Retired `classic95` migrates cleanly to `retro95` with non-glowing lamps when Auto/absent, while preserving explicit overrides.
+  assert.deepEqual(readLook({ design: 'classic95' }), { ...DEFAULT_LOOK, design: 'retro95', ledGlow: 'off' });
+  assert.deepEqual(readLook({ design: 'classic95', ledGlow: 'auto' }), { ...DEFAULT_LOOK, design: 'retro95', ledGlow: 'off' });
+  assert.deepEqual(readLook({ design: 'classic95', ledGlow: 'on', fps: 'scope' }), { ...DEFAULT_LOOK, design: 'retro95', ledGlow: 'on', fps: 'scope' });
 });
 
 test('all 17 designs across the 6 design philosophies pair orthogonally with any palette while Baseline preserves legacy per-palette frames', () => {
@@ -60,7 +64,7 @@ test('all 17 designs across the 6 design philosophies pair orthogonally with any
       assert.ok((FINISH_STYLES as readonly string[]).includes(resolved.finish) && String(resolved.finish) !== 'auto');
       assert.ok((FPS_STYLES as readonly string[]).includes(resolved.fps));
       if (id === 'baseline') assert.equal(resolved.frame, p.frame, `baseline preserves ${themeId} frame`);
-      else if (id === 'retro95' || id === 'classic95') assert.equal(resolved.frame, 'bevel', `${id} engages bevel on ${themeId}`);
+      else if (id === 'retro95') assert.equal(resolved.frame, 'bevel', `${id} engages bevel on ${themeId}`);
       else assert.equal(resolved.frame, 'editor', `${id} uses orthogonal editor shell on ${themeId}`);
     }
   }
@@ -70,7 +74,7 @@ test('all 17 designs across the 6 design philosophies pair orthogonally with any
   assert.equal(resolveLook(PALETTES.dark!, { ...DEFAULT_LOOK, design: 'neumorph', finish: 'machined' }).finishCustom, true);
   assert.equal(resolveLook(PALETTES.dark!, { ...DEFAULT_LOOK, design: 'frosted', finish: 'bevel' }).frame, 'bevel');
   assert.equal(resolveLook(PALETTES.classicdark!, { ...DEFAULT_LOOK, design: 'retro95', finish: 'flat' }).frame, 'editor');
-  assert.equal(resolveLook(PALETTES.classic!, { ...DEFAULT_LOOK, design: 'classic95', finish: 'machined' }).frame, 'editor');
+  assert.equal(resolveLook(PALETTES.classic!, { ...DEFAULT_LOOK, design: 'mixer', finish: 'bevel' }).frame, 'bevel');
   assert.equal(resolveLook(PALETTES.classic!, { ...DEFAULT_LOOK, design: 'baseline', finish: 'flat' }).frame, 'editor');
   assert.equal(resolveLook(PALETTES.dark!, { ...DEFAULT_LOOK, design: 'baseline', finish: 'bevel' }).frame, 'bevel');
 });
@@ -186,7 +190,7 @@ test('chrome.css, chrome/studio.css, and styles.css enforce non-overlapping fold
   assert.ok(!chrome.includes('top: -13px'), 'bevel no longer uses overlapping negative-top fold key');
 
   // All designs, anatomy hooks, and bar-editor exclusions are present in chrome.css.
-  for (const token of ['data-design="baseline"', 'data-design="classic95"', 'data-design="retro95"', 'data-design="neows"', 'data-design="precision"', 'data-design="avionics"', 'data-design="vellum"', 'data-led="pill"', 'data-led="square"', 'data-led="badge"', 'data-focus="dashed"', 'data-focus="brackets"', 'data-cap="gear"', 'data-finish="flat"', 'data-finish="machined"', '.look-studio', '.bar-grip']) {
+  for (const token of ['data-design="baseline"', 'data-design="mixer"', 'data-design="retro95"', 'data-design="neows"', 'data-design="precision"', 'data-design="avionics"', 'data-design="vellum"', 'data-led="pill"', 'data-led="square"', 'data-led="badge"', 'data-focus="dashed"', 'data-focus="brackets"', 'data-cap="gear"', 'data-finish="flat"', 'data-finish="machined"', '.look-studio', '.bar-grip']) {
     assert.ok(chrome.includes(token), `chrome.css defines ${token}`);
   }
   assert.doesNotMatch(chrome, /:where\([^)]*::(?:before|after)/, 'no pseudo-elements inside :where() in chrome.css');
@@ -200,7 +204,7 @@ test('chrome.css, chrome/studio.css, and styles.css enforce non-overlapping fold
   assert.ok(chrome.includes(':root[data-led="pill"]:not([data-bar="compact"]) .toolbar.cockpit .led-btn'), 'pill LED beats bevel toolbar padding specificity');
   assert.ok(chrome.includes(':root[data-frame="bevel"][data-cap="gear"]:not([data-bar="compact"]) .split > .split-cfg::before'), 'gear cap beats bevel sliders specificity');
   assert.ok(chrome.includes(':root[data-focus="ring"] :is(button, select, summary):focus-visible'), 'ring focus overrides bevel dotted focus');
-  assert.ok(chrome.includes(':root[data-frame="bevel"]:where([data-design="classic95"]) .led-btn[data-state="on"]::before'), 'classic95 dark checkmarks beat dark bevel phosphor square');
+  assert.ok(chrome.includes(':where([data-design="mixer"]:not([data-frame="bevel"])) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button.on:where('), 'Analog Mixer latching rocker active rule present in chrome.css');
   assert.ok(chrome.includes(':root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before'), 'light WARN badge uses white text');
   assert.ok(!chrome.includes('background: var(--caution); color: #121418;'), 'no low-contrast dark text on light WARN badge');
 
@@ -262,8 +266,7 @@ test('Design Studio compact footer alignment, safe-area deduplication, touch tar
   assert.ok(studioCss.includes('padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));'), 'compact footer applies single safe-area bottom inset');
   assert.ok(studioCss.includes('min-height: 44px; height: auto;'), 'narrow/touch controls enforce 44px touch targets');
 
-  // Classic 95 Pure compact keeps solid --bar titlebar; ui-glass.ts excludes .look-studio subtree from WebGL glass rects.
-  assert.ok(chrome.includes(':root[data-frame="bevel"][data-design="classic95"][data-bar="compact"] :is(.panel-head, .sheet-head)'), 'Classic 95 Pure compact titlebar uses solid --bar');
+  // ui-glass.ts excludes .look-studio subtree from WebGL glass rects.
   assert.ok(chrome.includes('html[data-material="glass"] :is(.toolbar:not(.ls-mock-bar), .statusbar, .dock)'), 'Glass transparency skips .ls-mock-bar inside Design Studio');
   assert.ok(glass.includes("if (node.closest('.look-studio')) continue;"), 'ui-glass.ts #measure skips .look-studio subtree');
 });
@@ -1015,7 +1018,7 @@ test('Sounds & Waves LED flicker, compact select alignment, statusbar clearance,
   const bevelFlashEnd = chrome.indexOf('}', bevelFlashIdx);
   assert.ok(bevelFlashIdx > 0, 'Bevel flash rule present');
   const bevelFlashBlock = chrome.slice(bevelFlashIdx, bevelFlashEnd);
-  assert.ok(bevelFlashBlock.includes(':root[data-frame="bevel"] .led-btn.sound-btn.flash::before'), 'Bevel flash includes (0,5,1) selector to beat classic95 compact box-shadow: none');
+  assert.ok(bevelFlashBlock.includes(':root[data-frame="bevel"] .led-btn.sound-btn.flash::before'), 'Bevel flash includes (0,5,1) selector for compact specificity');
   assert.ok(bevelFlashBlock.includes(':root[data-frame="bevel"] .glass-btn.flash::before') && bevelFlashBlock.includes(':root[data-frame="bevel"] .led-btn.glass-btn.flash::before'), 'Bevel flash covers Waves LED (.glass-btn.flash)');
   assert.ok(!bevelFlashBlock.includes('bv-check-white') && !bevelFlashBlock.includes('var(--bar)'), 'Bevel flash never swaps LED into white checkmark on navy');
   assert.ok(bevelFlashBlock.includes('led-flicker 340ms ease-out forwards'), 'Bevel flash animates LED brightness flicker with forwards fill');

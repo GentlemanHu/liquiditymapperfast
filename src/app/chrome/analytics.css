@@ -337,7 +337,7 @@
 
 
 /* ===================================================================================================================================
- * PHILOSOPHY 1B: SKEUOMORPHISM — BEVEL (`data-frame="bevel"` — Classic '95 Pure `classic95` & Retro-Futurist '95 `retro95`)
+ * PHILOSOPHY 1B: SKEUOMORPHISM — BEVEL (`data-frame="bevel"` — Retro-Futurist '95 `retro95`)
  * 0px square geometry, 9-slice --bv-sunken/--bv-field/--bv-etched/--bv-raised wells, Win95/Retro95 chunked LED progress blocks.
  * =================================================================================================================================== */
 
@@ -357,7 +357,6 @@
   color: var(--bar-text);
   font-size: 11px;
 }
-:root[data-frame="bevel"][data-design="classic95"] .pos-range header { background: var(--bar); }
 :root[data-frame="bevel"] .pos-range header strong { color: var(--bar-text); font-weight: 700; }
 :root[data-frame="bevel"] .pos-range .plus-tag {
   border-radius: 0;
@@ -467,8 +466,38 @@
     repeating-linear-gradient(90deg, transparent 0 5px, color-mix(in srgb, var(--well) 65%, transparent) 5px 7px),
     var(--candle-up);
 }
-:root[data-design="classic95"][data-frame="bevel"] :is(.pos-range .pr-bar i, .pos-range .pr-held i, .pos-range .pr-wc-fill, .range-split-bar .buy, .range-split-bar .sell) {
-  background-image: repeating-linear-gradient(90deg, transparent 0 7px, var(--well) 7px 9px);
+/* Analog Mixer (`data-design="mixer"`): enamel channel-strip analytics, graduated VU-scale meters & recessed bays */
+:where([data-design="mixer"]:not([data-frame="bevel"])) .pos-range {
+  border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--edge) 72%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 10%, var(--face)), var(--panel));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 34%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 36%, transparent);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar, .pos-range .pr-held, .pos-range .pr-wc-bar, .pos-range .pr-rail, .range-split-bar, .range-prof-row .bars, .range-stack .bars, .range-signed .bars, .mo-bar, .mo-stack, .tls-bar-wrap, .liq-balance) {
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 7px, color-mix(in srgb, var(--edge) 38%, transparent) 7px 8px) 0 0 / 100% 3px no-repeat,
+    var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 66%, var(--line));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .28);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) :is(.pos-range .pr-bar i, .pos-range .pr-held i, .pos-range .pr-wc-fill, .range-split-bar .buy, .range-split-bar .sell, .tls-bar) {
+  border-radius: 1px;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .22) 0 38%, transparent 40%, rgba(0, 0, 0, .14) 100%);
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--text) 42%, transparent);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) :is(.pos-range .pr-how, .pos-range .pr-entries, .range-profile, .mo-detail, .gf-list, .trader-rows, .pos-fav-rows, .lb-pic, .lb-steps, .trades-inspector, .pos-inspector .pi-hist) {
+  border-radius: 3px;
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line));
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .24);
+}
+:where([data-design="mixer"]:not([data-frame="bevel"])) .pos-range .plus-tag {
+  border-radius: 2px;
+  border: 1px solid color-mix(in srgb, var(--edge) 68%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 18%, var(--face)), var(--face));
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .06em;
 }
 :root[data-frame="bevel"] .mo-part-name::before { border-radius: 0; border: 1px solid var(--edge); box-sizing: border-box; }
 
@@ -565,7 +594,6 @@
   font-size: 11px;
   font-weight: 700;
 }
-:root[data-frame="bevel"][data-design="classic95"] .pos-inspector .pi-time { background: var(--bar); }
 :root[data-frame="bevel"] .pos-inspector .pi-time .pi-muted { color: color-mix(in srgb, var(--bar-text) 82%, transparent); }
 :root[data-frame="bevel"] .pos-inspector .pi-table {
   background: var(--well);
