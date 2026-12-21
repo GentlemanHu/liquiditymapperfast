@@ -916,7 +916,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   border-color: #c4881a;
 }
 
-/* --- 0. Machined Cockpit (subtle machined toolbar sheen, milled split-button seam, recessed instrument bay, precision panel accent) --- */
+/* --- 0. Machined Cockpit (Skeuomorphism: anodized specular rims, milled split-button seam, recessed instrument bays, deep-layer machined controls) --- */
 :where([data-design="machined"][data-frame="editor"]:not([data-material="glass"])) .toolbar {
   background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 10%, var(--face)), var(--face));
 }
@@ -932,7 +932,63 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   box-shadow: inset 1px 0 0 color-mix(in srgb, var(--lo) 65%, transparent), inset 0 1px 0 color-mix(in srgb, var(--hi) 26%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 42%, transparent);
 }
 :where([data-design="machined"][data-frame="editor"]) .panel-head {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 14%, var(--title)), var(--title));
   box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.guide-head, .sheet-head, .bar-ed-head) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--title)), var(--title));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 34%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.lv-pop, dialog.coins, dialog.guide, .pane .popover, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor) {
+  border-color: var(--edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), 0 6px 16px var(--shadow), 0 1px 3px var(--shadow);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .rl-prompt, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste) {
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 58%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--hi) 22%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.panel-tools, .help-inline, .bar-ed-banner, .pp-heal, .pp-confirm, .lv-pic, .candle-preview) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 26%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 28%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.panel h4, .panel .liq-sec > summary) {
+  border-bottom-color: color-mix(in srgb, var(--edge) 45%, var(--line));
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--hi) 18%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.panel .srow, .bar-ed-chip, .bar-ed-pill, .lv-fold, .lv-view) {
+  border-color: color-mix(in srgb, var(--edge) 68%, var(--line));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 28%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 36%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.panel, .sheet) .switch i,
+:where([data-design="machined"][data-frame="editor"]) .lv-sw {
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 72%, transparent), inset 0 0 0 1px var(--edge);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.panel, .sheet) .switch i::after,
+:where([data-design="machined"][data-frame="editor"]) .lv-sw::after {
+  box-shadow: inset 0 1px 0 var(--hi), 0 1px 2px rgba(0, 0, 0, .42), 0 0 0 1px var(--edge);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.panel, .sheet, .pane .depth-lens) input[type="range"] {
+  -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer;
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px; background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 72%, var(--line));
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 75%, transparent), 0 1px 0 color-mix(in srgb, var(--hi) 24%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 10px; height: 14px; margin-top: -6px; border-radius: 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 22%, var(--face)), var(--face));
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--hi), inset 0 -1px 0 var(--lo), 0 1px 2px rgba(0, 0, 0, .4);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-track {
+  height: 4px; border-radius: 2px; background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 72%, var(--line));
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 75%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb {
+  width: 10px; height: 14px; border-radius: 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 22%, var(--face)), var(--face));
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 1px 0 var(--hi), inset 0 -1px 0 var(--lo), 0 1px 2px rgba(0, 0, 0, .4);
 }
 
 /* --- 1. Current Baseline (pre-overhaul LMF flat look) --- */
@@ -965,13 +1021,34 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 /* --- 2. Classic '95 Pure (solid title bars, traditional check marks, zero window drop shadow) --- */
 :where([data-design="classic95"][data-frame="bevel"]) .panel-head,
 :where([data-design="classic95"][data-frame="bevel"]) .sheet-head,
+:where([data-design="classic95"][data-frame="bevel"]) .bar-ed-head,
+:where([data-design="classic95"][data-frame="bevel"]) dialog.venues > h3,
+:where([data-design="classic95"][data-frame="bevel"]) dialog.coins > h3,
 :where([data-design="classic95"][data-frame="bevel"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate,
 :root[data-frame="bevel"][data-design="classic95"][data-bar="compact"] :is(.panel-head, .sheet-head) {
   background: var(--bar);
 }
-:where([data-design="classic95"][data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, .tour-card, .menu) {
+:where([data-design="classic95"][data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, dialog.coins, dialog.guide, .tour-card, .menu, .pane .popover, .hovercard, .replay-bar, .draw-rail, .draw-editor, .draw-say, .bar-editor) {
   box-shadow: none;
 }
+/* Deep-layer Bevel coverage across 2+ layers: coin picker wells, levels popovers, draw rails, replay bar, code/prompt wells, and bar-editor trays. */
+:where([data-frame="bevel"]) :is(dialog.coins, .lv-pop, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .replay-bar) {
+  background: var(--face); border: 2px solid; border-color: var(--bv-c-window); border-image: var(--bv-window) 2 / 2px; border-radius: 0;
+}
+:where([data-frame="bevel"]) :is(.coin-list, .rl-prompt, .script-source, .bar-ed-paste, .pp-heal, .pp-confirm, .lv-pic, .candle-preview) {
+  background: var(--well); border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; border-radius: 0;
+}
+:where([data-frame="bevel"]) .coin-row.on { background: var(--bar); color: var(--bar-text); }
+:where([data-frame="bevel"]) .coin-row.on > .muted { color: var(--bar-text); }
+:where([data-frame="bevel"]) :is(.lv-radio, .lv-fold, .lv-view, .lv-act, .panel .liq-look, .panel .srow) {
+  border-radius: 0; background: var(--face); color: var(--text);
+  border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px;
+}
+:where([data-frame="bevel"]) :is(.lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on) {
+  border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px;
+  background: var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, var(--face)); color: var(--text);
+}
+:where([data-frame="bevel"]) .bar-ed-sug { background: var(--well); border: 1px solid var(--bv-c-sunken); border-image: var(--bv-field) 1 / 1px; border-radius: 0; }
 :root[data-frame="bevel"]:where([data-design="classic95"]) .led-btn[data-state="on"]::before {
   background: var(--bv-check) center / 7px 7px no-repeat, var(--well);
   box-shadow: none;
@@ -1002,6 +1079,12 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 }
 :where([data-design="retro95"][data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, .tour-card, .menu) {
   box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
+}
+:where([data-design="retro95"][data-frame="bevel"]) :is(dialog.coins, dialog.guide, .pane .popover, .hovercard, .replay-bar, .draw-rail, .draw-editor, .draw-say) {
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
+}
+:where([data-design="retro95"][data-frame="bevel"]) :is(.bar-ed-head, dialog.venues > h3, dialog.coins > h3) {
+  background: var(--bv-bar-bg); color: var(--bar-text);
 }
 :where([data-design="retro95"][data-frame="bevel"]) .statusbar .status-item {
   background: color-mix(in srgb, var(--well) 45%, var(--face));
@@ -1067,15 +1150,55 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-design="neows"]:not([data-frame="bevel"])) :is(.panel, .menu, dialog.venues, .tour-card) {
   border-top: 2px solid var(--caution);
 }
-:where([data-design="neows"]:not([data-frame="bevel"])) .panel-head h3 {
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.lv-pop, dialog.coins, dialog.guide, .pane .popover, .hovercard, .replay-bar, .draw-rail, .draw-editor, .bar-editor) {
+  border-top: 2px solid var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .panel-head h3,
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(dialog.venues > h3, dialog.coins > h3, .guide-head h1, .bar-ed-title, .panel h4, .menu-heading, .pane-head strong) {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 11px;
   letter-spacing: .07em;
   text-transform: uppercase;
 }
+:where([data-design="neows"]:not([data-frame="bevel"])) .guide-head h1 { font-size: 15px; }
 :where([data-design="neows"]:not([data-frame="bevel"])) .menu-item:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--caution) 16%, var(--panel));
   box-shadow: inset 2px 0 0 var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on) {
+  background: color-mix(in srgb, var(--caution) 18%, var(--face));
+  border-color: var(--caution);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.coin-row.on, .guide-link.on) {
+  background: color-mix(in srgb, var(--caution) 16%, var(--panel));
+  box-shadow: inset 2px 0 0 var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .rl-prompt, .script-source, .bar-ed-input, .bar-ed-paste) {
+  background: var(--well);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 62%, transparent);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch input:checked + i,
+:where([data-design="neows"]:not([data-frame="bevel"])) .lv-row[aria-checked="true"] .lv-sw {
+  background: var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"] {
+  -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 1px; background: var(--well); border: 1px solid var(--edge);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 10px; height: 14px; margin-top: -6px; border-radius: 1px;
+  background: var(--face); border: 1px solid var(--caution); box-shadow: inset 0 -2px 0 var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-track {
+  height: 4px; border-radius: 1px; background: var(--well); border: 1px solid var(--edge);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb {
+  width: 10px; height: 14px; border-radius: 1px;
+  background: var(--face); border: 1px solid var(--caution); box-shadow: inset 0 -2px 0 var(--caution);
 }
 :where([data-design="neows"]) .statusbar { column-gap: 6px; }
 :where([data-design="neows"]) .statusbar > .status-item:not([hidden]),
@@ -1092,7 +1215,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   border-left: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
 }
 
-/* --- 5. Precision Workstation (Astra 6.3 Counter-Design: 2px corners, solid keycaps, square lamps, zero resting glow) --- */
+/* --- 5. Precision Workstation (Flat Design — Astra 6.3 Counter-Design: crisp 2px corners, solid keycaps, pure 2D flat layers, zero glow) --- */
 :root[data-design="precision"] { --radius: 2px; }
 :where([data-design="precision"]:not([data-material="glass"])) .toolbar .deck {
   border: 1px solid color-mix(in srgb, var(--edge) 68%, var(--line));
@@ -1101,7 +1224,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 }
 :where([data-design="precision"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
   background: var(--title);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 50%, transparent);
+  box-shadow: none;
 }
 :where([data-design="precision"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
   background: color-mix(in srgb, var(--text) 6%, var(--title));
@@ -1113,10 +1236,38 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: color-mix(in srgb, var(--ui) 16%, var(--well));
   border-color: var(--ui);
   color: var(--text);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui) 30%, transparent);
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel, .lv-pop, .menu, dialog.venues, dialog.coins, dialog.guide, .tour-card, .pane .popover, .hovercard, .tip, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor) {
+  border: 1px solid var(--edge);
+  box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .panel-head { box-shadow: none; background: var(--title); }
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel .srow, .bar-ed-chip, .bar-ed-pill, .bar-ed-sug, .lv-fold, .lv-view) {
+  background: var(--title); border-color: color-mix(in srgb, var(--edge) 68%, var(--line)); box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i,
+:where([data-design="precision"]:not([data-frame="bevel"])) .lv-sw { border-radius: 2px; box-shadow: inset 0 0 0 1px var(--edge); }
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i::after,
+:where([data-design="precision"]:not([data-frame="bevel"])) .lv-sw::after { border-radius: 1px; box-shadow: none; border: 1px solid var(--edge); }
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"] {
+  -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 1px; background: var(--well); border: 1px solid var(--edge);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 10px; height: 12px; margin-top: -5px; border-radius: 2px;
+  background: var(--ui); border: 1px solid var(--panel); box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-track {
+  height: 4px; border-radius: 1px; background: var(--well); border: 1px solid var(--edge);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb {
+  width: 10px; height: 12px; border-radius: 2px; background: var(--ui); border: 1px solid var(--panel); box-shadow: none;
 }
 
-/* --- 6. Avionics MFD "Annunciator" (Opus Design 7: matte 1px keys, MFD bezel corner fiducials, crisp 2px top annunciator bar when latched, zero resting glow) --- */
+/* --- 6. Avionics MFD "Annunciator" (Flat Design — matte 1px 2D soft-keys, MFD bezel corner fiducials, crisp 2px top annunciator bar, zero glow) --- */
 :root[data-design="avionics"] { --radius: 1px; }
 :where([data-design="avionics"]) .toolbar .deck {
   border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line));
@@ -1132,16 +1283,22 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   letter-spacing: .08em;
 }
-:where([data-design="avionics"]:not([data-frame="bevel"])) .panel-head h3 {
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.panel-head h3, dialog.venues > h3, dialog.coins > h3, .bar-ed-title, .panel h4, .menu-heading, .pane-head strong) {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 11px;
   letter-spacing: .08em;
   text-transform: uppercase;
 }
-:where([data-design="avionics"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--lo) 45%, transparent);
+:where([data-design="avionics"]:not([data-frame="bevel"])) .guide-head h1 {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .04em;
+  text-transform: uppercase;
 }
-:where([data-design="avionics"]) button.on {
+:where([data-design="avionics"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+  box-shadow: none;
+}
+:where([data-design="avionics"]) button.on,
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on) {
   background: var(--face);
   border-color: var(--ui);
   color: var(--text);
@@ -1149,13 +1306,46 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 }
 :where([data-design="avionics"]) :is(.panel, .menu, dialog.venues, .tour-card) {
   border-top: 2px solid color-mix(in srgb, var(--ui) 78%, var(--edge));
-  box-shadow: 0 6px 16px var(--shadow);
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.lv-pop, dialog.coins, dialog.guide, .pane .popover, .hovercard, .tip, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor) {
+  border: 1px solid var(--edge);
+  border-top: 2px solid color-mix(in srgb, var(--ui) 78%, var(--edge));
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .panel-head { box-shadow: none; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.help-inline, .pp-heal) {
+  background:
+    linear-gradient(var(--ui), var(--ui)) 0 0 / 5px 1px, linear-gradient(var(--ui), var(--ui)) 0 0 / 1px 5px,
+    linear-gradient(var(--ui), var(--ui)) 100% 100% / 5px 1px, linear-gradient(var(--ui), var(--ui)) 100% 100% / 1px 5px,
+    color-mix(in srgb, var(--ui) 6%, var(--panel));
+  background-repeat: no-repeat;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i,
+:where([data-design="avionics"]:not([data-frame="bevel"])) .lv-sw { border-radius: 1px; box-shadow: inset 0 0 0 1px var(--edge); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i::after,
+:where([data-design="avionics"]:not([data-frame="bevel"])) .lv-sw::after { border-radius: 1px; box-shadow: none; border: 1px solid var(--edge); }
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"] {
+  -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px; border-radius: 0; background: var(--edge);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 8px; height: 14px; margin-top: -6px; border-radius: 1px;
+  background: var(--face); border: 1px solid var(--ui); box-shadow: inset 0 2px 0 var(--ui);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-track {
+  height: 2px; border-radius: 0; background: var(--edge);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb {
+  width: 8px; height: 14px; border-radius: 1px; background: var(--face); border: 1px solid var(--ui); box-shadow: inset 0 2px 0 var(--ui);
 }
 :where([data-design="avionics"]) .statusbar {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
-/* --- 7. Vellum Drafting "Ledger" (Opus Design 8: 0px hairlines, 3px corner ticks on decks, 9% diagonal latch hatch, hard offset shadows) --- */
+/* --- 7. Vellum Drafting "Ledger" (Flat Design — 0px razor hairlines, corner dimension ticks, 45deg hatch latches, 2D hard graphic shadows) --- */
 :root[data-design="vellum"] { --radius: 0px; }
 :where([data-design="vellum"]) .toolbar .deck {
   border: 1px solid var(--line);
@@ -1173,18 +1363,625 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-design="vellum"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
   box-shadow: none;
 }
-:where([data-design="vellum"]) button.on {
+:where([data-design="vellum"]) button.on,
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on) {
   border-color: var(--ui);
   color: var(--text);
-  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 10%, transparent) 0 1px, transparent 1px 5px), var(--face);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 11%, transparent) 0 1px, transparent 1px 5px), var(--face);
   box-shadow: none;
 }
 :where([data-design="vellum"]) :is(.panel, .menu, dialog.venues, .tour-card) {
   box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
 }
-:where([data-design="vellum"]:not([data-frame="bevel"])) .menu-item:is(:hover, :focus-visible) {
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.lv-pop, dialog.coins, dialog.guide, .pane .popover, .hovercard, .tip, .shot-toast, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor) {
+  border-radius: 0;
+  border-color: var(--edge);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .panel-head { box-shadow: none; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.lv-row, .lv-radio, .lv-radio:first-child, .lv-radio:last-child, .lv-fold, .lv-fold-mark, .lv-view, .lv-act, .lv-box, .lv-pic, .coin-tag, .plus-tag, .menu-item .tag) {
+  border-radius: 0;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .menu-item:is(:hover, :focus-visible),
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.coin-row.on, .guide-link.on) {
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 11%, transparent) 0 1px, transparent 1px 5px), color-mix(in srgb, var(--ui) 10%, var(--panel));
   box-shadow: inset 2px 0 0 var(--ui);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i,
+:where([data-design="vellum"]:not([data-frame="bevel"])) .lv-sw { border-radius: 0; box-shadow: inset 0 0 0 1px var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i::after,
+:where([data-design="vellum"]:not([data-frame="bevel"])) .lv-sw::after { border-radius: 0; box-shadow: none; border: 1px solid var(--edge); }
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"] {
+  -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px; border-radius: 0; background: var(--edge);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 8px; height: 14px; margin-top: -6px; border-radius: 0;
+  background: var(--face); border: 1px solid var(--text); box-shadow: none;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-track {
+  height: 2px; border-radius: 0; background: var(--edge);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb {
+  width: 8px; height: 14px; border-radius: 0; background: var(--face); border: 1px solid var(--text); box-shadow: none;
+}
+
+/* ===================================================================================================================================
+ * CANONICAL PHILOSOPHY 3: MATERIAL DESIGN (`data-philosophy="material"` — Material Paper `material` & Material Surface `matcard`)
+ * Layered digital paper sheets · Elevation hierarchy via calibrated ambient + key drop shadows · Clean 1–2+ layer deep cohesion
+ * =================================================================================================================================== */
+:root[data-philosophy="material"] {
+  --radius: 6px;
+  --md-dp1: 0 1px 2px rgba(0, 0, 0, .12), 0 1px 3px 1px rgba(0, 0, 0, .07);
+  --md-dp2: 0 2px 4px -1px rgba(0, 0, 0, .14), 0 4px 8px rgba(0, 0, 0, .09);
+  --md-dp4: 0 4px 10px -2px rgba(0, 0, 0, .18), 0 8px 22px -4px rgba(0, 0, 0, .12);
+  --md-dp8: 0 8px 18px -4px rgba(0, 0, 0, .24), 0 18px 38px -8px rgba(0, 0, 0, .18);
+  --md-tint: color-mix(in srgb, var(--ui) 5%, var(--panel));
+}
+:root[data-philosophy="material"][data-theme="dark"] {
+  --md-dp1: 0 1px 2px rgba(0, 0, 0, .42), 0 1px 3px rgba(0, 0, 0, .28);
+  --md-dp2: 0 2px 5px rgba(0, 0, 0, .48), 0 4px 10px rgba(0, 0, 0, .32);
+  --md-dp4: 0 6px 14px -2px rgba(0, 0, 0, .56), 0 12px 26px -4px rgba(0, 0, 0, .38);
+  --md-dp8: 0 12px 24px -4px rgba(0, 0, 0, .64), 0 24px 48px -8px rgba(0, 0, 0, .46);
+  --md-tint: color-mix(in srgb, var(--text) 4%, var(--panel));
+}
+:root[data-design="matcard"] { --radius: 4px; }
+
+:where([data-philosophy="material"]:not([data-material="glass"], [data-frame="bevel"])) .toolbar {
+  background: var(--panel);
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 35%, var(--line));
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-material="glass"], [data-frame="bevel"])) .statusbar {
+  background: var(--panel);
+  border-top: 1px solid color-mix(in srgb, var(--edge) 35%, var(--line));
+  box-shadow: 0 -1px 3px rgba(0, 0, 0, .08);
+}
+:where([data-philosophy="material"]:not([data-material="glass"], [data-frame="bevel"])) .toolbar .deck {
+  border: 1px solid color-mix(in srgb, var(--edge) 30%, var(--line));
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--md-tint);
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
+  background: var(--face);
+  border-color: color-mix(in srgb, var(--edge) 45%, var(--line));
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
+  background: color-mix(in srgb, var(--ui) 8%, var(--face));
+  border-color: color-mix(in srgb, var(--ui) 55%, var(--edge));
+  box-shadow: var(--md-dp2);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) button:active:where(:not(:disabled, .on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .ls-apply-btn)) {
+  background: color-mix(in srgb, var(--ui) 14%, var(--face));
+  box-shadow: none;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) button.on,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on) {
+  background: color-mix(in srgb, var(--ui) 18%, var(--panel));
+  border-color: color-mix(in srgb, var(--ui) 72%, var(--edge));
+  color: var(--text);
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel, .lv-pop, .menu, .pane .popover, .hovercard, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor) {
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--edge) 38%, var(--line));
+  border-radius: calc(var(--radius) + 4px);
+  box-shadow: var(--md-dp4);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(dialog.venues, dialog.coins, dialog.guide, .tour-card, .look-studio) {
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--edge) 38%, var(--line));
+  border-radius: calc(var(--radius) + 4px);
+  box-shadow: var(--md-dp8);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .panel-head,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.guide-head, .sheet-head, .bar-ed-head) {
+  background: var(--md-tint);
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 28%, var(--line));
+  box-shadow: none;
+}
+:where([data-design="material"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .sheet-x, button.help) {
+  border-radius: 999px;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .menu { padding: 4px; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .menu-item { border-radius: var(--radius); }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .menu-item:is(:hover, :focus-visible),
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.coin-row.on, .guide-link.on) {
+  background: color-mix(in srgb, var(--ui) 14%, var(--panel));
+  box-shadow: none;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel-tools, .help-inline, .bar-ed-banner, .pp-heal, .pp-confirm, .lv-pic, .candle-preview) {
+  background: var(--md-tint);
+  border-color: color-mix(in srgb, var(--edge) 30%, var(--line));
+  border-radius: var(--radius);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel .srow, .bar-ed-chip, .bar-ed-pill, .bar-ed-sug, .lv-fold, .lv-view) {
+  background: var(--face);
+  border-color: color-mix(in srgb, var(--edge) 35%, var(--line));
+  border-radius: var(--radius);
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .rl-prompt, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste) {
+  background: var(--well);
+  border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line));
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lv-sw {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 16%, var(--well));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--edge) 55%, transparent);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch input:checked + i,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lv-row[aria-checked="true"] .lv-sw {
+  background: var(--ui);
+  box-shadow: none;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i::after,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lv-sw::after {
+  border-radius: 50%;
+  background: var(--panel);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .34);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"] {
+  -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--ui) 24%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%;
+  background: var(--ui); border: 2px solid var(--panel); box-shadow: var(--md-dp2);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-track {
+  height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--ui) 24%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%; background: var(--ui); border: 2px solid var(--panel); box-shadow: var(--md-dp2);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.tip, .shot-toast) {
+  border-radius: var(--radius);
+  box-shadow: var(--md-dp4);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history) {
+  border-radius: calc(var(--radius) + 2px);
+  border-color: color-mix(in srgb, var(--edge) 42%, var(--line));
+  box-shadow: var(--md-dp2);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane-head {
+  background: var(--panel);
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) 30%, var(--line));
+}
+/* Material Surface (`matcard`): crisper 4px enterprise desktop elevation, 2px top accent bar, 3px active rail */
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.panel, .lv-pop, .menu, dialog.venues, dialog.coins, dialog.guide, .tour-card, .bar-editor) {
+  border-radius: 6px;
+  border-top: 2px solid var(--ui);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .menu-item:is(:hover, :focus-visible),
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.coin-row.on, .guide-link.on) {
+  box-shadow: inset 3px 0 0 var(--ui);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb {
+  width: 12px; height: 12px; margin-top: -4px;
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb {
+  width: 12px; height: 12px;
+}
+
+/* ===================================================================================================================================
+ * CANONICAL PHILOSOPHY 4: NEUMORPHISM (`data-philosophy="neumorphism"` — Soft Extruded `neumorph` & Tactile Ceramic `neupress`)
+ * Extruded matte surfaces · Dual opposing light/dark outer & inner shadows · Theme-safe hairline guard across all 26 palettes
+ * =================================================================================================================================== */
+:root[data-philosophy="neumorphism"] {
+  --radius: 8px;
+  --neu-bg: color-mix(in srgb, var(--face) 64%, var(--line));
+  --neu-hi: color-mix(in srgb, #ffffff 88%, var(--panel));
+  --neu-lo: color-mix(in srgb, var(--text) 20%, var(--lo));
+  --neu-edge: color-mix(in srgb, var(--edge) 34%, transparent);
+  --neu-out: -2px -2px 5px var(--neu-hi), 2px 2px 5px var(--neu-lo);
+  --neu-in: inset 2px 2px 4px var(--neu-lo), inset -2px -2px 4px var(--neu-hi);
+  --neu-float: -4px -4px 10px color-mix(in srgb, var(--neu-hi) 65%, transparent), 6px 6px 14px color-mix(in srgb, var(--neu-lo) 85%, rgba(0, 0, 0, .28));
+}
+:root[data-philosophy="neumorphism"][data-theme="dark"] {
+  --neu-bg: color-mix(in srgb, var(--face) 78%, var(--panel));
+  --neu-hi: color-mix(in srgb, var(--text) 14%, var(--hi));
+  --neu-lo: rgba(0, 0, 0, .64);
+  --neu-edge: color-mix(in srgb, var(--edge) 42%, transparent);
+  --neu-out: -2px -2px 5px color-mix(in srgb, var(--neu-hi) 72%, transparent), 2px 2px 6px var(--neu-lo);
+  --neu-in: inset 2px 2px 5px var(--neu-lo), inset -2px -2px 4px color-mix(in srgb, var(--neu-hi) 68%, transparent);
+  --neu-float: -4px -4px 10px color-mix(in srgb, var(--neu-hi) 42%, transparent), 8px 8px 18px rgba(0, 0, 0, .72);
+}
+:root[data-design="neupress"] {
+  --radius: 4px;
+  --neu-out: -1.5px -1.5px 3px var(--neu-hi), 1.5px 1.5px 3px var(--neu-lo);
+  --neu-in: inset 1.5px 1.5px 3px var(--neu-lo), inset -1.5px -1.5px 3px var(--neu-hi);
+}
+:root[data-design="neupress"][data-theme="dark"] {
+  --neu-out: -1.5px -1.5px 3px color-mix(in srgb, var(--neu-hi) 68%, transparent), 2px 2px 4px var(--neu-lo);
+  --neu-in: inset 2px 2px 4px var(--neu-lo), inset -1.5px -1.5px 3px color-mix(in srgb, var(--neu-hi) 62%, transparent);
+}
+
+:where([data-philosophy="neumorphism"]:not([data-material="glass"], [data-frame="bevel"])) :is(.toolbar, .statusbar, .pane-head) {
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+}
+:where([data-philosophy="neumorphism"]:not([data-material="glass"], [data-frame="bevel"])) .toolbar .deck {
+  border: 1px solid var(--neu-edge);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--neu-bg);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select, .panel-x, .guide-x, .sheet-x, button.help) {
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
+  background: color-mix(in srgb, var(--hi) 10%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--ui) 45%, var(--neu-edge));
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) button:active:where(:not(:disabled, .menu-item, .dock-tab, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .ls-apply-btn)) {
+  background: var(--neu-bg);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) button.on,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on) {
+  background: color-mix(in srgb, var(--ui) 14%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--ui) 62%, var(--neu-edge));
+  color: var(--text);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel, .lv-pop, .menu, dialog.venues, dialog.coins, dialog.guide, .tour-card, .pane .popover, .hovercard, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor, .sheet, .lv-sheet, .look-studio) {
+  background: var(--neu-bg);
+  border: 1px solid var(--neu-edge);
+  border-radius: calc(var(--radius) + 3px);
+  box-shadow: var(--neu-float);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel-head, .guide-head, .sheet-head, .bar-ed-head) {
+  background: var(--neu-bg);
+  border-bottom: 1px solid var(--neu-edge);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--neu-hi) 55%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .menu { padding: 5px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .menu-item { border-radius: calc(var(--radius) - 1px); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .menu-item:is(:hover, :focus-visible),
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.coin-row.on, .guide-link.on) {
+  background: color-mix(in srgb, var(--ui) 12%, var(--neu-bg));
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .rl-prompt, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste, .panel-tools, .help-inline, .bar-ed-banner, .pp-heal, .pp-confirm, .lv-pic, .candle-preview) {
+  background: color-mix(in srgb, var(--well) 48%, var(--neu-bg));
+  border: 1px solid var(--neu-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel .srow, .bar-ed-chip, .bar-ed-pill, .bar-ed-sug, .lv-fold, .lv-view) {
+  background: var(--neu-bg);
+  border: 1px solid var(--neu-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv-sw {
+  border-radius: 999px;
+  background: var(--neu-bg);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch input:checked + i,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv-row[aria-checked="true"] .lv-sw {
+  background: color-mix(in srgb, var(--ui) 82%, var(--neu-bg));
+  box-shadow: inset 2px 2px 4px rgba(0, 0, 0, .35), inset -1px -1px 3px color-mix(in srgb, #ffffff 30%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i::after,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv-sw::after {
+  border-radius: 50%;
+  background: var(--neu-bg);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"] {
+  -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 999px; background: var(--neu-bg); border: 1px solid var(--neu-edge); box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 15px; height: 15px; margin-top: -5.5px; border-radius: 50%;
+  background: radial-gradient(circle, var(--ui) 0 28%, var(--neu-bg) 32%);
+  border: 1px solid var(--neu-edge); box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-track {
+  height: 6px; border-radius: 999px; background: var(--neu-bg); border: 1px solid var(--neu-edge); box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb {
+  width: 15px; height: 15px; border-radius: 50%;
+  background: radial-gradient(circle, var(--ui) 0 28%, var(--neu-bg) 32%);
+  border: 1px solid var(--neu-edge); box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history) {
+  background: var(--neu-bg); border-color: var(--neu-edge); box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.tip, .shot-toast) {
+  border-radius: var(--radius); box-shadow: var(--neu-float);
+}
+/* Tactile Ceramic (`neupress`): chamfered 4px precision ceramic detents, carved square-capsule switches & milled thumb */
+:where([data-design="neupress"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i,
+:where([data-design="neupress"]:not([data-frame="bevel"])) .lv-sw { border-radius: 3px; }
+:where([data-design="neupress"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i::after,
+:where([data-design="neupress"]:not([data-frame="bevel"])) .lv-sw::after { border-radius: 2px; }
+:where([data-design="neupress"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-runnable-track { border-radius: 2px; }
+:where([data-design="neupress"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb {
+  width: 10px; height: 15px; margin-top: -5.5px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--neu-bg) 0 38%, var(--ui) 38% 62%, var(--neu-bg) 62%);
+}
+:where([data-design="neupress"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-track { border-radius: 2px; }
+:where([data-design="neupress"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb {
+  width: 10px; height: 15px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--neu-bg) 0 38%, var(--ui) 38% 62%, var(--neu-bg) 62%);
+}
+:where([data-design="neupress"]:not([data-frame="bevel"])) .menu-item:is(:hover, :focus-visible) {
+  box-shadow: var(--neu-in), inset 2px 0 0 var(--ui);
+}
+
+/* ===================================================================================================================================
+ * CANONICAL PHILOSOPHY 5: GLASSMORPHISM (`data-philosophy="glassmorphism"` — Frosted Glass `frosted` & Smoked Acrylic `acrylic`)
+ * Frosted translucent panels · Background blur + thin luminous specular borders · Containing-block-safe modal frosted backdrop
+ * =================================================================================================================================== */
+:root[data-philosophy="glassmorphism"] {
+  --radius: 8px;
+  --gl-blur: blur(14px) saturate(165%);
+  --gl-surface: color-mix(in srgb, var(--panel) 74%, transparent);
+  --gl-surface-hi: color-mix(in srgb, var(--face) 76%, transparent);
+  --gl-border: color-mix(in srgb, #ffffff 68%, var(--edge));
+  --gl-rim: rgba(255, 255, 255, .62);
+  --gl-shadow: 0 10px 28px -6px rgba(15, 23, 42, .22), 0 2px 6px rgba(15, 23, 42, .10);
+}
+:root[data-philosophy="glassmorphism"][data-theme="dark"] {
+  --gl-surface: color-mix(in srgb, var(--panel) 72%, transparent);
+  --gl-surface-hi: color-mix(in srgb, var(--face) 70%, transparent);
+  --gl-border: color-mix(in srgb, #ffffff 22%, var(--edge));
+  --gl-rim: rgba(255, 255, 255, .20);
+  --gl-shadow: 0 12px 32px -6px rgba(0, 0, 0, .58), 0 2px 8px rgba(0, 0, 0, .36);
+}
+:root[data-design="acrylic"] {
+  --radius: 4px;
+  --gl-blur: blur(12px) saturate(135%);
+  --gl-surface: color-mix(in srgb, var(--panel) 84%, transparent);
+  --gl-surface-hi: color-mix(in srgb, var(--face) 82%, transparent);
+  --gl-border: color-mix(in srgb, var(--edge) 68%, transparent);
+  --gl-rim: rgba(255, 255, 255, .44);
+}
+:root[data-design="acrylic"][data-theme="dark"] {
+  --gl-surface: color-mix(in srgb, var(--panel) 84%, transparent);
+  --gl-surface-hi: color-mix(in srgb, var(--face) 80%, transparent);
+  --gl-border: color-mix(in srgb, #ffffff 16%, var(--edge));
+  --gl-rim: rgba(255, 255, 255, .15);
+}
+
+:where([data-philosophy="glassmorphism"]:not([data-material="glass"], [data-frame="bevel"])) :is(.toolbar, .statusbar, .pane-head) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gl-rim) 24%, var(--gl-surface)), var(--gl-surface));
+  border-color: var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+  -webkit-backdrop-filter: var(--gl-blur);
+  backdrop-filter: var(--gl-blur);
+}
+:where([data-philosophy="glassmorphism"]:not([data-material="glass"], [data-frame="bevel"])) .toolbar .deck {
+  border: 1px solid var(--gl-border);
+  border-radius: calc(var(--radius) + 1px);
+  background: color-mix(in srgb, var(--gl-surface-hi) 62%, transparent);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
+  background: var(--gl-surface-hi);
+  border-color: var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 1px 2px rgba(0, 0, 0, .10);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
+  background: color-mix(in srgb, var(--ui) 12%, var(--gl-surface-hi));
+  border-color: color-mix(in srgb, var(--ui) 58%, var(--gl-border));
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 2px 8px color-mix(in srgb, var(--ui) 16%, transparent);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) button.on,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on) {
+  background: color-mix(in srgb, var(--ui) 24%, var(--gl-surface-hi));
+  border-color: color-mix(in srgb, var(--ui) 76%, var(--gl-border));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 0 0 1px color-mix(in srgb, var(--ui) 20%, transparent);
+}
+/* Floating glass surfaces 1–2+ layers deep (excludes .look-studio itself so fixed dropdown menus keep viewport containing block) */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio), .lv-pop, .menu, dialog.venues, dialog.coins, dialog.guide, .tour-card, .pane .popover, .hovercard, .tip, .shot-toast, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor, .sheet, .lv-sheet) {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 20%, var(--gl-surface)) 0%, var(--gl-surface) 55%);
+  border: 1px solid var(--gl-border);
+  border-radius: calc(var(--radius) + 3px);
+  box-shadow: inset 0 1px 0 var(--gl-rim), inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 55%, transparent), var(--gl-shadow);
+  -webkit-backdrop-filter: var(--gl-blur);
+  backdrop-filter: var(--gl-blur);
+}
+/* Frosted backdrop on .look-studio via ::before so .look-studio never becomes a fixed-position containing block for openMenu dropdowns */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio {
+  background: transparent;
+  border: 1px solid var(--gl-border);
+  border-radius: calc(var(--radius) + 3px);
+  box-shadow: inset 0 1px 0 var(--gl-rim), inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 55%, transparent), var(--gl-shadow);
+}
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .look-studio::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 22%, var(--gl-surface)) 0%, var(--gl-surface) 58%);
+  -webkit-backdrop-filter: var(--gl-blur);
+  backdrop-filter: var(--gl-blur);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel-head, .guide-head, .sheet-head, .bar-ed-head) {
+  background: color-mix(in srgb, var(--gl-rim) 14%, transparent);
+  border-bottom: 1px solid var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .menu { padding: 4px; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .menu-item { border-radius: calc(var(--radius) - 1px); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .menu-item:is(:hover, :focus-visible),
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.coin-row.on, .guide-link.on) {
+  background: color-mix(in srgb, var(--ui) 20%, transparent);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .menu-item:is(:hover, :focus-visible),
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.coin-row.on, .guide-link.on) {
+  box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .rl-prompt, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste) {
+  background: color-mix(in srgb, var(--well) 76%, transparent);
+  border: 1px solid var(--gl-border);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .18);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel-tools, .help-inline, .bar-ed-banner, .pp-heal, .pp-confirm, .lv-pic, .candle-preview, .panel .srow, .bar-ed-chip, .bar-ed-pill, .bar-ed-sug, .lv-fold, .lv-view) {
+  background: color-mix(in srgb, var(--gl-surface-hi) 68%, transparent);
+  border-color: var(--gl-border);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lv-sw {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--well) 58%, transparent);
+  box-shadow: inset 0 0 0 1px var(--gl-border), inset 0 1px 2px rgba(0, 0, 0, .2);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch input:checked + i,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lv-row[aria-checked="true"] .lv-sw {
+  background: color-mix(in srgb, var(--ui) 82%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gl-rim) 70%, var(--ui));
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i::after,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lv-sw::after {
+  border-radius: 50%;
+  background: linear-gradient(180deg, color-mix(in srgb, #ffffff 36%, var(--face)), var(--face));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), 0 1px 3px rgba(0, 0, 0, .3);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"] {
+  -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--well) 60%, transparent);
+  border: 1px solid var(--gl-border);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin-top: -5.5px; border-radius: 50%;
+  background: linear-gradient(180deg, color-mix(in srgb, #ffffff 42%, var(--ui)), var(--ui));
+  border: 1px solid var(--gl-rim); box-shadow: 0 2px 6px rgba(0, 0, 0, .32);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-track {
+  height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--well) 60%, transparent);
+  border: 1px solid var(--gl-border);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: linear-gradient(180deg, color-mix(in srgb, #ffffff 42%, var(--ui)), var(--ui));
+  border: 1px solid var(--gl-rim); box-shadow: 0 2px 6px rgba(0, 0, 0, .32);
+}
+/* Map corner buttons over fast-repainting WebGL canvas: translucent glass tint + luminous rim without per-frame backdrop-filter cost */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history) {
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  border-color: var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 3px 10px rgba(0, 0, 0, .18);
+}
+
+/* ==== Cross-Philosophy Deep-Layer Cohesion (1–2+ layers deep: .lv-pop, dialogs, bar-editor, kbd, code wells, anchor inputs, guide) ==== */
+/* Unify hardcoded radii in levels-control.css so 0px/1px/2px/4px/6px/8px philosophies hold cleanly inside Liq levels popovers & panels. */
+:where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) :is(.lv-row, .lv-fold, .lv-view, .lv-act, .lv-cell, .lv-fold-mark, .lv-pic) {
+  border-radius: var(--radius);
+}
+:where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) .lv-radio:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+:where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) .lv-radio:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+:where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) .lv-box { border-radius: min(3px, var(--radius)); }
+/* Neo-Workstation accent-color for native checkboxes/radios + deep ticks */
+:root[data-design="neows"]:not([data-frame="bevel"]) { accent-color: var(--caution); }
+:where([data-design="neows"]:not([data-frame="bevel"])) .menu-item .tick { color: var(--caution); }
+/* Machined Cockpit deep footers, anchor fields, code wells, and dialog headings */
+:where([data-design="machined"][data-frame="editor"]) :is(.bar-ed-foot, .guide-side) { background: var(--title); }
+:where([data-design="machined"][data-frame="editor"]) :is(.anchor-date-fields .anchor-date, .anchor-date-fields .anchor-time, .panel .rl-commands code, .panel .notify-topic code) {
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 58%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--hi) 22%, transparent);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(dialog.venues > h3, dialog.coins > h3) {
+  margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
+}
+/* Flat Design deep-layer kbd, code wells, guide & bar-editor footers */
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.keys-list kbd, .guide-section kbd, .guide-section code, .guide-section .note, .fig, .fig-play, .guide-link, .guide-hit, .guide-link .num, .guide-hit .num, .guide-section h2 .num) {
+  border-radius: 0;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel .opt:hover, .panel .field:hover, .panel .tier-row:hover, .keylevel-grid label:hover) {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 8%, transparent) 0 1px, transparent 1px 5px);
+}
+:where([data-philosophy="flat"]:not([data-design="baseline"], [data-frame="bevel"])) :is(.bar-ed-foot, .panel-tools) {
+  background: var(--title); box-shadow: none;
+}
+/* Material Design deep-layer dialogs, bar-editor footer, anchor fields, guide, code & kbd */
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.bar-ed-foot, .guide-side, .fig-bar) {
+  background: var(--md-tint);
+  border-color: color-mix(in srgb, var(--edge) 28%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.anchor-date-fields .anchor-date, .anchor-date-fields .anchor-time) {
+  background: var(--well); border-color: color-mix(in srgb, var(--edge) 55%, var(--line)); border-radius: var(--radius);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel .rl-commands code, .panel .notify-topic code, .guide-section .note) {
+  background: var(--md-tint); border-color: color-mix(in srgb, var(--edge) 30%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.keys-list kbd, .guide-section kbd, .fig) {
+  border-radius: var(--radius); box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel .opt:hover, .panel .field:hover, .panel .tier-row:hover, .keylevel-grid label:hover) {
+  background: color-mix(in srgb, var(--ui) 8%, transparent);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(dialog.venues > h3, dialog.coins > h3) {
+  margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--edge) 28%, var(--line));
+}
+/* Neumorphism deep-layer dialogs, bar-editor footer, guide, kbd, code wells, anchor fields, menu dividers */
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.bar-ed-foot, .guide-side, .fig-bar) {
+  background: var(--neu-bg); border-color: var(--neu-edge);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.anchor-date-fields .anchor-date, .anchor-date-fields .anchor-time, .panel .rl-commands code, .panel .notify-topic code, .guide-section .note) {
+  background: color-mix(in srgb, var(--well) 48%, var(--neu-bg));
+  border-color: var(--neu-edge); border-radius: var(--radius); box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.keys-list kbd, .guide-section kbd) {
+  background: var(--neu-bg); border-color: var(--neu-edge); border-bottom-width: 1px; border-radius: var(--radius); box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel .opt:hover, .panel .field:hover, .panel .tier-row:hover, .keylevel-grid label:hover) {
+  background: color-mix(in srgb, var(--ui) 7%, var(--neu-bg));
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(dialog.venues > h3, dialog.coins > h3) {
+  margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--neu-edge);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--neu-hi) 48%, transparent);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .menu-item.action::after,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .menu-item:not(.switch) + .menu-item.switch::after {
+  border-top-color: var(--neu-edge);
+}
+/* Glassmorphism deep-layer dialogs, bar-editor footer, guide, kbd, code wells, anchor fields, menu dividers */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.bar-ed-foot, .guide-side, .fig-bar) {
+  background: color-mix(in srgb, var(--gl-rim) 10%, transparent); border-color: var(--gl-border);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.anchor-date-fields .anchor-date, .anchor-date-fields .anchor-time, .panel .rl-commands code, .panel .notify-topic code, .guide-section .note) {
+  background: color-mix(in srgb, var(--well) 70%, transparent); border-color: var(--gl-border); border-radius: var(--radius);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.keys-list kbd, .guide-section kbd) {
+  background: var(--gl-surface-hi); border-color: var(--gl-border); border-radius: var(--radius); box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel .opt:hover, .panel .field:hover, .panel .tier-row:hover, .keylevel-grid label:hover) {
+  background: color-mix(in srgb, var(--ui) 11%, transparent);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(dialog.venues > h3, dialog.coins > h3) {
+  margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--gl-border);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .menu-item.action::after,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .menu-item:not(.switch) + .menu-item.switch::after {
+  border-top-color: var(--gl-border);
 }
 
 /* ==== Component Anatomy Overrides (Concept #4: LED types, Focus rings, Split settings cap, Surface finish) ========================= */
@@ -1432,25 +2229,27 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   mask: var(--mark-gear) center / contain no-repeat;
 }
 
-/* --- Explicit Button Surface Finish Override (`data-finish`) --- */
-:where([data-finish="flat"]):not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+/* --- Explicit Button Surface Finish Override (`data-finish`) ---
+   Gated on `[data-finish-custom="1"]` so Material elevation shadows, Neumorphism extruded dual shadows, and Glassmorphism specular rims
+   stay intact under Auto while explicit Flat/Machined choices override any design cleanly. */
+:where([data-finish="flat"][data-finish-custom="1"]):not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
   box-shadow: none;
 }
-:where([data-finish="machined"]):not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+:where([data-finish="machined"][data-finish-custom="1"]):not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 48%, transparent);
 }
 
-/* Keep live top-bar editor grips and mini controls clean across all designs and bevel finishes (Astra checklist). */
+/* Keep live top-bar editor grips and mini controls clean across all designs, philosophies, and bevel finishes (Astra checklist). */
 :where([data-frame="bevel"]) .toolbar.cockpit.bar-editing .bar-grip {
   border: 0; border-image: none; background: transparent; box-shadow: none;
 }
 :where([data-frame="bevel"]) .toolbar.cockpit.bar-editing .bar-grip:hover {
   background: color-mix(in srgb, var(--ui) 16%, transparent);
 }
-:where([data-design="avionics"], [data-design="vellum"], [data-design="precision"], [data-design="neows"]) .toolbar.cockpit.bar-editing .bar-grip {
+:where([data-design="avionics"], [data-design="vellum"], [data-design="precision"], [data-design="neows"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"]) .toolbar.cockpit.bar-editing .bar-grip {
   border: 0; background: transparent; box-shadow: none;
 }
-:where([data-design="avionics"], [data-design="vellum"], [data-design="precision"], [data-design="neows"]) .toolbar.cockpit.bar-editing .bar-grip:hover {
+:where([data-design="avionics"], [data-design="vellum"], [data-design="precision"], [data-design="neows"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"]) .toolbar.cockpit.bar-editing .bar-grip:hover {
   background: color-mix(in srgb, var(--ui) 14%, transparent);
 }
 :root[data-led="badge"]:not([data-bar="compact"]) .led-btn:not([data-state])::before,
@@ -1477,8 +2276,8 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   --bl-bloom: color-mix(in srgb, var(--ui) 82%, #ffffff);
   --bl-scatter: var(--ui);
 }
-/* Subtle matte keycap face darkening (~6%) on resting dark non-Bevel keys (preserves :hover, :active, .open, .split-cfg, Precision --title, and .notice banners) */
-:where([data-theme="dark"][data-backlight]:not([data-backlight="off"]):not([data-frame="bevel"]):not([data-design="precision"])) :is(
+/* Subtle matte keycap face darkening (~6%) on resting dark non-Bevel keys (preserves :hover, :active, .open, .split-cfg, Precision --title, Neumorphism/Glassmorphism substrates, and .notice banners) */
+:where([data-theme="dark"][data-backlight]:not([data-backlight="off"]):not([data-frame="bevel"]):not([data-design="precision"]):not([data-philosophy="neumorphism"]):not([data-philosophy="glassmorphism"])) :is(
   .toolbar .deck button:where(:not(.on, .open, :hover, :active, :disabled, .help, .split-cfg, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)),
   .toolbar .tb-bar :is(.market, .tb-time .seg button):where(:not(.on, .open, :hover, :active, :disabled)),
   .statusbar .status-controls button:where(:not(.on, .open, :hover, :active, :disabled, .offbar-btn[data-state="caution"])),
@@ -1581,12 +2380,14 @@ html:not([data-bar="compact"]) .look-studio > .panel-head { height: 27px; min-he
 /* Frame-invariant outer-border, padding, and scrollbar compensation on desktop so interactive controls stay pinned to exact (x, y) coordinates across Editor, Bevel, Paper, and Textmode hover previews */
 html:not([data-bar="compact"]) .look-studio .ls-body { scrollbar-width: thin; overflow-anchor: none; }
 :root:is([data-design="neows"], [data-design="avionics"]):not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-body { padding-top: 9px; }
+:root[data-design="matcard"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-body { padding-top: 9px; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .ls-body { padding: 16px 9px 10px; scrollbar-width: thin; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .ls-body::-webkit-scrollbar { width: 8px; height: 8px; }
 :root[data-frame="textmode"]:not([data-bar="compact"]) .look-studio .ls-body { padding: 8px 10px 10px; }
 .look-studio .menu { background: var(--panel); }
 .look-studio .menu:not(.ls-inline-menu) { z-index: 120; }
 :where(:is([data-design="neows"], [data-design="avionics"]):not([data-frame="bevel"]):not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding-top: 1px; }
+:where([data-design="matcard"]:not([data-frame="bevel"]):not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding-top: 3px; }
 :where([data-frame="textmode"]:not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding: 0; }
 :where([data-frame="bevel"]) :is(.look-studio, .look-studio .menu, .look-studio .ls-card, .look-studio .ls-inline-panel) { background: var(--face); }
 :where([data-frame="textmode"]:not([data-bar="compact"])) .look-studio .ls-mock-bar .deck { padding: 0 4px 3px; }
@@ -1623,13 +2424,31 @@ html:not([data-bar="compact"]) .look-studio .ls-spec-bar { flex: none; height: 3
 .ls-tool-btn { height: 24px; padding: 0 9px; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .ls-tool-btn.led-btn { padding-left: 20px; }
 
-/* Symmetrical 4 x 2 Design Preset Bank — equal-width architectural keys with distinct 10x10 signature DNA emblems */
+/* Symmetrical 5-Philosophy Design Bank — 5 canonical UI philosophies with center-aligned equal-width keys & 10x10 signature DNA emblems */
 .ls-design-strip {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--title) 70%, var(--panel));
 }
+.ls-phil-row {
+  display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0;
+}
+.ls-phil-name {
+  font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); padding-left: 6px; border-left: 2px solid transparent;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help;
+}
+.ls-phil-row[data-active="1"] .ls-phil-name {
+  color: var(--text); border-left-color: var(--ui);
+}
+.ls-phil-keys {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; min-width: 0;
+}
+.ls-phil-keys[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ls-phil-keys[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ls-pill {
-  display: flex; align-items: center; justify-content: flex-start; gap: 7px;
-  width: 100%; min-width: 0; height: 28px; padding: 0 9px; font-size: 11px; font-weight: 600;
+  display: flex; align-items: center; justify-content: flex-start; gap: 6px;
+  width: 100%; min-width: 0; height: 24px; padding: 0 8px; font-size: 11px; font-weight: 600;
   text-align: left;
 }
 .ls-pill-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1680,6 +2499,42 @@ html:not([data-bar="compact"]) .look-studio .ls-spec-bar { flex: none; height: 3
 .ls-pill[data-preset="baseline"]::before {
   border-radius: 2px;
   background: var(--panel);
+}
+.ls-pill[data-preset="material"]::before {
+  border-radius: 4px;
+  border-color: color-mix(in srgb, var(--ui) 55%, var(--edge));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ui) 24%, var(--panel)), var(--panel));
+  box-shadow: 0 2px 3px rgba(0, 0, 0, .28);
+}
+.ls-pill[data-preset="matcard"]::before {
+  border-radius: 2px;
+  border-color: color-mix(in srgb, var(--edge) 70%, transparent);
+  background: linear-gradient(180deg, var(--ui) 0 2px, var(--face) 2px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .26);
+}
+.ls-pill[data-preset="neumorph"]::before {
+  border-radius: 50%;
+  border-color: color-mix(in srgb, var(--edge) 45%, transparent);
+  background: var(--face);
+  box-shadow: -1.5px -1.5px 2px color-mix(in srgb, #ffffff 65%, transparent), 1.5px 1.5px 2px rgba(0, 0, 0, .35);
+}
+.ls-pill[data-preset="neupress"]::before {
+  border-radius: 2px;
+  border-color: color-mix(in srgb, var(--edge) 50%, transparent);
+  background: radial-gradient(circle, var(--ui) 0 2px, var(--face) 2.4px);
+  box-shadow: inset 1px 1px 1.5px rgba(0, 0, 0, .38), inset -1px -1px 1.5px color-mix(in srgb, #ffffff 50%, transparent);
+}
+.ls-pill[data-preset="frosted"]::before {
+  border-radius: 4px;
+  border-color: color-mix(in srgb, #ffffff 62%, var(--ui));
+  background: linear-gradient(135deg, color-mix(in srgb, #ffffff 42%, var(--ui)) 0%, color-mix(in srgb, var(--ui) 22%, transparent) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65);
+}
+.ls-pill[data-preset="acrylic"]::before {
+  border-radius: 2px;
+  border-color: color-mix(in srgb, #ffffff 35%, var(--edge));
+  background: linear-gradient(135deg, color-mix(in srgb, #ffffff 22%, var(--panel)) 0%, color-mix(in srgb, var(--ui) 34%, var(--panel)) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4);
 }
 .ls-design-desc {
   font-size: 11px; color: var(--muted); min-width: 0;
@@ -1746,6 +2601,12 @@ html:not([data-bar="compact"]) .look-studio .ls-mock-bar .deck { min-width: 0; }
 }
 .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 7%, var(--face)) !important; }
 .ls-sim-active { background: color-mix(in srgb, var(--text) 13%, var(--face)) !important; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 75%, transparent) !important; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 55%, var(--edge)) !important; background: color-mix(in srgb, var(--ui) 8%, var(--face)) !important; box-shadow: var(--md-dp2) !important; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .ls-sim-active { background: color-mix(in srgb, var(--ui) 14%, var(--face)) !important; box-shadow: none !important; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 45%, var(--neu-edge)) !important; background: color-mix(in srgb, var(--hi) 10%, var(--neu-bg)) !important; box-shadow: var(--neu-out) !important; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-sim-active { background: var(--neu-bg) !important; box-shadow: var(--neu-in) !important; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 58%, var(--gl-border)) !important; background: color-mix(in srgb, var(--ui) 12%, var(--gl-surface-hi)) !important; box-shadow: inset 0 1px 0 var(--gl-rim), 0 2px 8px color-mix(in srgb, var(--ui) 16%, transparent) !important; }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-sim-active { background: color-mix(in srgb, var(--ui) 20%, var(--gl-surface-hi)) !important; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .24) !important; }
 :root[data-frame="bevel"] .ls-sim-active { border-width: 2px 0 0 2px !important; border-color: var(--bv-c-pressed) !important; border-image: var(--bv-pressed) 2 / 2px !important; background: var(--face) !important; box-shadow: none !important; }
 .ls-fps-preview-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ls-fps-slot { flex: none; width: 106px; height: 20px; border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, var(--edge) 60%, transparent); }
@@ -1761,6 +2622,12 @@ html:not([data-bar="compact"]) .look-studio .ls-mock-bar .deck { min-width: 0; }
 .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 16%, var(--panel)) !important; box-shadow: inset 2px 0 0 var(--ui); }
 :where([data-design="neows"]:not([data-frame="bevel"])) .ls-sim-menu-hi { background: color-mix(in srgb, var(--caution) 16%, var(--panel)) !important; box-shadow: inset 2px 0 0 var(--caution); }
 :where([data-design="vellum"]:not([data-frame="bevel"])) .ls-sim-menu-hi { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 11%, transparent) 0 1px, transparent 1px 5px), color-mix(in srgb, var(--ui) 10%, var(--panel)) !important; box-shadow: inset 2px 0 0 var(--ui); }
+:where([data-design="material"]:not([data-frame="bevel"])) .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 14%, var(--panel)) !important; box-shadow: none; }
+:where([data-design="matcard"]:not([data-frame="bevel"])) .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 14%, var(--panel)) !important; box-shadow: inset 3px 0 0 var(--ui); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 12%, var(--neu-bg)) !important; box-shadow: var(--neu-in); }
+:where([data-design="neupress"]:not([data-frame="bevel"])) .ls-sim-menu-hi { box-shadow: var(--neu-in), inset 2px 0 0 var(--ui); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 20%, transparent) !important; box-shadow: inset 0 1px 0 var(--gl-rim); }
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .ls-sim-menu-hi { box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim); }
 :where([data-frame="bevel"]) .ls-sim-menu-hi { background: var(--bar) !important; color: var(--bar-text) !important; box-shadow: none; }
 :where([data-frame="textmode"]) .ls-sim-menu-hi { background: var(--text) !important; color: var(--bg) !important; box-shadow: none; }
 .ls-inline-panel { position: static; display: flex; flex-direction: column; width: auto; max-height: none; z-index: auto; }
@@ -1804,6 +2671,9 @@ html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + but
 :root:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--ui), inset 0 1px 0 color-mix(in srgb, var(--ui) 30%, transparent); }
 :root[data-design="neows"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--caution), inset 0 -2px 0 var(--caution); }
 :root[data-design="avionics"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--ui), inset 0 2px 0 var(--ui); }
+:root[data-philosophy="material"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ui) 72%, var(--edge)), var(--md-dp1); }
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ui) 62%, var(--neu-edge)), var(--neu-in); }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ui) 76%, var(--gl-border)), inset 0 1px 0 var(--gl-rim); }
 :root[data-frame="textmode"]:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--text); }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button { border-left-width: 1px; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { border-left-width: 2px; }
@@ -1812,11 +2682,12 @@ html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + but
   flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px;
   border-top: 1px solid var(--line); background: var(--title);
 }
-/* Frame variants placed AFTER Studio base rules so Bevel etched/sunken borders, Textmode double borders, and compensated paddings win cleanly in the cascade */
-:where([data-frame="bevel"]) .look-studio :is(.ls-anatomy-grid, .ls-spec-bar) {
+/* Frame & Philosophy variants placed AFTER Studio base rules so Bevel etched/sunken borders, Textmode double borders, Material elevation, Neumorphism matte sculpting, and Glassmorphism frosted translucency win cleanly in the cascade */
+:where([data-frame="bevel"]) .look-studio :is(.ls-anatomy-grid, .ls-spec-bar, .ls-phil-bank) {
   border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-etched) 2 / 2px; background: var(--face);
 }
 :where([data-frame="bevel"]) .look-studio .ls-spec-bar { padding: 4px 7px; }
+:where([data-frame="bevel"]) .look-studio .ls-phil-bank { padding: 5px 7px; }
 :where([data-frame="bevel"]) .look-studio .ls-anatomy-grid { padding: 8px 10px; }
 :where([data-frame="bevel"]) .look-studio .ls-specimen {
   border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; padding: 8px;
@@ -1824,11 +2695,72 @@ html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + but
 :where([data-frame="bevel"]) .look-studio .ls-foot {
   border-top: 1px solid var(--lo); box-shadow: inset 0 1px 0 var(--edge-lit); background: var(--face);
 }
-:where([data-frame="textmode"]) .look-studio :is(.ls-anatomy-grid, .ls-spec-bar) {
+:where([data-frame="textmode"]) .look-studio :is(.ls-anatomy-grid, .ls-spec-bar, .ls-phil-bank) {
   border-color: var(--edge); background: var(--panel);
 }
 :where([data-frame="textmode"]) .look-studio .ls-specimen {
   border: 3px double var(--edge); padding: 7px;
+}
+/* Material Design inside Design Studio */
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .look-studio :is(.ls-phil-bank, .ls-spec-bar, .ls-anatomy-grid, .ls-card) {
+  background: var(--md-tint);
+  border-color: color-mix(in srgb, var(--edge) 32%, var(--line));
+  border-radius: calc(var(--radius) + 1px);
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .look-studio .ls-foot {
+  background: var(--md-tint);
+  border-top-color: color-mix(in srgb, var(--edge) 28%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .look-studio .ls-specimen {
+  border-color: color-mix(in srgb, var(--edge) 34%, var(--line));
+  border-radius: calc(var(--radius) + 2px);
+}
+/* Neumorphism inside Design Studio */
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.look-studio, .look-studio .menu, .look-studio .ls-card, .look-studio .ls-inline-panel, .look-studio .ls-foot) {
+  background: var(--neu-bg);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .look-studio :is(.ls-phil-bank, .ls-spec-bar, .ls-anatomy-grid, .ls-specimen) {
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+  border-radius: calc(var(--radius) + 1px);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .look-studio .ls-card {
+  border-color: var(--neu-edge);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .look-studio .ls-foot {
+  border-top-color: var(--neu-edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--neu-hi) 55%, transparent);
+}
+/* Glassmorphism inside Design Studio (keeps .look-studio transparent over ::before frosted backdrop; specimen displays rich ambient backdrop behind frosted mock bars/menus/inspector) */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio {
+  background: transparent;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio .menu {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 20%, var(--gl-surface)) 0%, var(--gl-surface) 55%);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio :is(.ls-phil-bank, .ls-spec-bar, .ls-anatomy-grid, .ls-foot) {
+  background: color-mix(in srgb, var(--gl-surface-hi) 62%, transparent);
+  border-color: var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio .ls-specimen {
+  border-color: var(--gl-border);
+  border-radius: calc(var(--radius) + 2px);
+  background:
+    radial-gradient(115% 88% at 14% 12%, color-mix(in srgb, var(--bid) 20%, transparent), transparent 56%),
+    radial-gradient(100% 84% at 88% 84%, color-mix(in srgb, var(--ask) 18%, transparent), transparent 58%),
+    radial-gradient(80% 70% at 52% 45%, color-mix(in srgb, var(--ui) 14%, transparent), transparent 64%),
+    var(--bg);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio :is(.ls-mock-bar, .ls-card, .ls-inline-menu, .ls-inline-panel) {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 22%, var(--gl-surface)) 0%, var(--gl-surface) 60%);
+  border-color: var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 6px 18px rgba(0, 0, 0, .24);
+  -webkit-backdrop-filter: var(--gl-blur);
+  backdrop-filter: var(--gl-blur);
 }
 html:not([data-bar="compact"]) .look-studio .ls-foot { height: 43px; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .ls-foot { height: 40px; padding: 8px 9px 5px; }
@@ -1853,7 +2785,10 @@ html[data-bar="compact"] .look-studio {
 :root[data-frame="bevel"][data-bar="compact"] .look-studio { padding: 2px; }
 html[data-bar="compact"] .look-studio .menu:not(.ls-inline-menu) { z-index: 120; }
 html[data-bar="compact"] .look-studio .ls-top-row { grid-template-columns: 1fr; gap: 6px; }
-html[data-bar="compact"] .look-studio .ls-design-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html[data-bar="compact"] .look-studio .ls-phil-row { grid-template-columns: 1fr; gap: 3px; }
+html[data-bar="compact"] .look-studio .ls-phil-keys,
+html[data-bar="compact"] .look-studio .ls-phil-keys[data-count="2"],
+html[data-bar="compact"] .look-studio .ls-phil-keys[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html[data-bar="compact"] .look-studio .ls-spec-bar { flex-wrap: wrap; gap: 6px; height: auto; }
 html[data-bar="compact"] .look-studio .ls-specimen-stage { height: auto !important; min-height: 0 !important; overflow: visible; }
 html[data-bar="compact"] .look-studio .ls-design-desc { white-space: normal; }
@@ -1874,10 +2809,22 @@ html[data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
   box-shadow: 2px 2px 0 var(--shadow);
 }
 :root[data-frame="editor"][data-design="avionics"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  box-shadow: 0 6px 16px var(--shadow);
+  box-shadow: none;
 }
 :root[data-frame="editor"][data-design="vellum"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
   box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:root[data-frame="editor"][data-design="precision"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
+  box-shadow: none;
+}
+:root[data-frame="editor"][data-philosophy="material"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
+  box-shadow: var(--md-dp4);
+}
+:root[data-frame="editor"][data-philosophy="neumorphism"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
+  box-shadow: var(--neu-float);
+}
+:root[data-frame="editor"][data-philosophy="glassmorphism"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
+  box-shadow: inset 0 1px 0 var(--gl-rim), var(--gl-shadow);
 }
 :root[data-frame="paper"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
   box-shadow: 0 2px 0 var(--shadow);

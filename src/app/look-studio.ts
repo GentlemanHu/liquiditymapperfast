@@ -9,8 +9,9 @@ import { loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
 import { autoTheme, prefersDark, themeChange, type Store } from './store.ts';
 import { PALETTES, THEME_ORDER, isThemeId, paletteOf, resolveThemeId, themeKey } from './theme.ts';
 import {
-  BACKLIGHT_STYLES, CAP_STYLES, DESIGNS, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_STYLES,
-  LookSession, applyLookToElement, designMeta, resolveLook, type BacklightStyle, type CapStyle, type DesignId, type FinishStyle,
+  BACKLIGHT_STYLES, CAP_STYLES, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_STYLES, PHILOSOPHIES,
+  LookSession, applyLookToElement, designMeta, designsInPhilosophy, philosophyMeta, resolveLook,
+  type BacklightStyle, type CapStyle, type DesignId, type DesignPhilosophy, type FinishStyle,
   type FocusStyle, type FpsStyle, type LedStyle, type LookElementState, type LookSettings, type LookSnapshot,
 } from './look.ts';
 import { LED_H, LED_W, drawLed, ledSprites, type LedSprites } from './fps/led.ts';
@@ -84,6 +85,24 @@ const PREVIEW_SCOPE_RESET_CSS = `
   --bv-hc-muted: initial;
   --bv-hc-border: initial;
   --bv-hc-rule: initial;
+  --md-dp1: initial;
+  --md-dp2: initial;
+  --md-dp4: initial;
+  --md-dp8: initial;
+  --md-tint: initial;
+  --neu-bg: initial;
+  --neu-hi: initial;
+  --neu-lo: initial;
+  --neu-edge: initial;
+  --neu-out: initial;
+  --neu-in: initial;
+  --neu-float: initial;
+  --gl-blur: initial;
+  --gl-surface: initial;
+  --gl-surface-hi: initial;
+  --gl-border: initial;
+  --gl-rim: initial;
+  --gl-shadow: initial;
 }
 ls-scope.ls-scope {
   position: fixed;
@@ -295,21 +314,34 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     el('label', { class: 'ls-field' }, el('span', { class: 'ls-field-k', textContent: t('Theme') }), themeBtn),
   );
 
-  // ---- Symmetrical 4 x 2 Design Preset Bank (hover to preview, click to stage) ----
+  // ---- Symmetrical 5-Philosophy Design Bank (Skeuomorphism, Flat Design, Material Design, Neumorphism, Glassmorphism) ----
   const designPills = new Map<DesignId, HTMLButtonElement>();
-  const designStrip = el('div', { class: 'ls-design-strip', role: 'group', ariaLabel: t('Design') });
+  const philRows = new Map<DesignPhilosophy, HTMLElement>();
+  const designStrip = el('div', { class: 'ls-design-strip ls-phil-bank', role: 'group', ariaLabel: t('Design') });
   designStrip.onpointerleave = () => applySnapshot(session.previewLook(null));
-  for (const d of DESIGNS) {
-    const b = el('button', { type: 'button', class: 'ls-pill', tip: d.note() },
-      el('span', { class: 'ls-pill-label', textContent: d.label() }),
+  for (const phil of PHILOSOPHIES) {
+    const items = designsInPhilosophy(phil.id);
+    const keys = el('div', { class: 'ls-phil-keys' });
+    keys.dataset.count = String(items.length);
+    for (const d of items) {
+      const b = el('button', { type: 'button', class: 'ls-pill', tip: `${phil.label()} · ${d.note()}` },
+        el('span', { class: 'ls-pill-label', textContent: d.label() }),
+      );
+      b.dataset.preset = d.id;
+      b.onpointerenter = e => { if (e.pointerType === 'touch') return; applySnapshot(session.previewLook({ design: d.id })); };
+      b.onfocus = () => applySnapshot(session.previewLook({ design: d.id }));
+      b.onblur = e => { if (!designStrip.contains(e.relatedTarget as Node | null)) applySnapshot(session.previewLook(null)); };
+      b.onclick = () => { applySnapshot(session.stageLook({ design: d.id }), true); };
+      designPills.set(d.id, b);
+      keys.append(b);
+    }
+    const row = el('div', { class: 'ls-phil-row' },
+      el('span', { class: 'ls-phil-name', textContent: phil.label(), tip: phil.cue() }),
+      keys,
     );
-    b.dataset.preset = d.id;
-    b.onpointerenter = e => { if (e.pointerType === 'touch') return; applySnapshot(session.previewLook({ design: d.id })); };
-    b.onfocus = () => applySnapshot(session.previewLook({ design: d.id }));
-    b.onblur = e => { if (!designStrip.contains(e.relatedTarget as Node | null)) applySnapshot(session.previewLook(null)); };
-    b.onclick = () => { applySnapshot(session.stageLook({ design: d.id }), true); };
-    designPills.set(d.id, b);
-    designStrip.append(b);
+    row.dataset.philosophy = phil.id;
+    philRows.set(phil.id, row);
+    designStrip.append(row);
   }
   const designDesc = el('div', { class: 'ls-design-desc' });
   const specBar = el('div', { class: 'ls-spec-bar' },
@@ -692,9 +724,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     if (lastCtrlDesign !== snap.look.design) {
       lastCtrlDesign = snap.look.design;
       const meta = designMeta(snap.look.design);
-      designBtn.textContent = meta.label();
-      designDesc.textContent = `${meta.label()} — ${meta.note()}`;
+      const phil = philosophyMeta(meta.philosophy);
+      designBtn.textContent = `${phil.label()} · ${meta.label()}`;
+      designDesc.textContent = `${phil.label()} · ${meta.label()} — ${meta.note()}`;
       for (const [id, b] of designPills) b.classList.toggle('on', snap.look.design === id);
+      for (const [pid, r] of philRows) r.dataset.active = meta.philosophy === pid ? '1' : '0';
     }
     for (const [id, b] of designPills) {
       const isStaged = staged.look.design === id;
@@ -779,7 +813,13 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     if (openDropKind === 'design') { openDrop?.close(); return; }
     openDrop?.close();
     const current = session.staged.look.design;
-    const items: MenuItem[] = DESIGNS.map(d => ({ id: d.id, label: d.label(), tip: d.note() }));
+    const items: MenuItem[] = [];
+    for (const phil of PHILOSOPHIES) {
+      items.push({ id: `phil-${phil.id}`, label: phil.label(), heading: true, tip: phil.cue() });
+      for (const d of designsInPhilosophy(phil.id)) {
+        items.push({ id: d.id, label: d.label(), tip: d.note() });
+      }
+    }
     openDropKind = 'design';
     openDrop = openMenu(designBtn, items, current, {
       onPreview: id => applySnapshot(session.previewLook(id ? { design: id as DesignId } : null)),

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { PALETTES, THEME_ORDER, bevelMaps, chromeFor, contrastRatio, mixHex, themeKey, themeVars } from '../src/app/theme.ts';
 import {
   BACKLIGHT_STYLES, CAP_STYLES, DEFAULT_LOOK, DESIGNS, DESIGN_IDS, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_STYLES,
-  LookSession, readLook, resolveLook, sameLook,
+  PHILOSOPHIES, PHILOSOPHY_IDS, LookSession, designsInPhilosophy, philosophyMeta, readLook, resolveLook, sameLook,
 } from '../src/app/look.ts';
 import { closeLookStudio, isLookStudioOpen, openLookStudio, rewritePreviewSelector } from '../src/app/look-studio.ts';
 import { CUSTOM_THEMES_KEY, newTheme, registerCustomThemes } from '../src/app/custom-themes.ts';
@@ -26,13 +26,22 @@ test('readLook validates every field and defaults to Machined Cockpit with live-
   assert.equal(sameLook(custom, DEFAULT_LOOK), false);
 });
 
-test('all 8 designs pair orthogonally with any palette while Baseline preserves legacy per-palette frames', () => {
-  assert.equal(DESIGN_IDS.length, 8);
+test('all 14 designs across the 5 canonical philosophies pair orthogonally with any palette while Baseline preserves legacy per-palette frames', () => {
+  assert.deepEqual(PHILOSOPHY_IDS, ['skeuomorphism', 'flat', 'material', 'neumorphism', 'glassmorphism']);
+  assert.deepEqual(PHILOSOPHIES.map(p => p.id), [...PHILOSOPHY_IDS]);
+  assert.equal(DESIGN_IDS.length, 14);
   assert.deepEqual(DESIGNS.map(d => d.id), [...DESIGN_IDS]);
+  for (const phil of PHILOSOPHY_IDS) {
+    const members = designsInPhilosophy(phil);
+    assert.ok(members.length >= 2 && members.length <= 4, `${phil} has 2–4 non-bloated representatives (${members.length})`);
+    assert.ok(philosophyMeta(phil).label().length > 0);
+  }
   for (const id of DESIGN_IDS) {
     for (const themeId of ['daylight', 'dark', 'classic', 'classicdark', 'amber', 'nightfall', 'vellum'] as const) {
       const p = PALETTES[themeId]!;
       const resolved = resolveLook(p, { ...DEFAULT_LOOK, design: id });
+      assert.ok((PHILOSOPHY_IDS as readonly string[]).includes(resolved.philosophy));
+      assert.equal(resolved.finishCustom, false);
       assert.ok((LED_STYLES as readonly string[]).includes(resolved.led) && String(resolved.led) !== 'auto');
       assert.ok((FOCUS_STYLES as readonly string[]).includes(resolved.focus) && String(resolved.focus) !== 'auto');
       assert.ok((CAP_STYLES as readonly string[]).includes(resolved.cap) && String(resolved.cap) !== 'auto');
@@ -43,8 +52,11 @@ test('all 8 designs pair orthogonally with any palette while Baseline preserves 
       else assert.equal(resolved.frame, 'editor', `${id} uses orthogonal editor shell on ${themeId}`);
     }
   }
-  // Explicit bevel finish engages bevel frame on modern designs too; explicit flat/machined overrides bevel on Retro/Classic '95 and Baseline.
+  // Explicit bevel finish engages bevel frame on modern designs too; explicit flat/machined sets finishCustom=true and overrides bevel on Retro/Classic '95 and Baseline.
   assert.equal(resolveLook(PALETTES.nightfall!, { ...DEFAULT_LOOK, design: 'avionics', finish: 'bevel' }).frame, 'bevel');
+  assert.equal(resolveLook(PALETTES.dark!, { ...DEFAULT_LOOK, design: 'material', finish: 'flat' }).finishCustom, true);
+  assert.equal(resolveLook(PALETTES.dark!, { ...DEFAULT_LOOK, design: 'neumorph', finish: 'machined' }).finishCustom, true);
+  assert.equal(resolveLook(PALETTES.dark!, { ...DEFAULT_LOOK, design: 'frosted', finish: 'bevel' }).frame, 'bevel');
   assert.equal(resolveLook(PALETTES.classicdark!, { ...DEFAULT_LOOK, design: 'retro95', finish: 'flat' }).frame, 'editor');
   assert.equal(resolveLook(PALETTES.classic!, { ...DEFAULT_LOOK, design: 'classic95', finish: 'machined' }).frame, 'editor');
   assert.equal(resolveLook(PALETTES.classic!, { ...DEFAULT_LOOK, design: 'baseline', finish: 'flat' }).frame, 'editor');
@@ -649,10 +661,31 @@ test('Design Studio runtime behavior: null canvas safe teardown, lazy LED sprite
     backdrop.click();
     assert.equal(isLookStudioOpen(), true, 'backdrop click after pointerdown with open dropdown keeps studio open');
 
+    // 5 canonical philosophy rows + 14 preset pills + grouped Design dropdown headings all render cleanly.
+    const philRows = pg.body.querySelectorAll('.ls-phil-row');
+    assert.equal(philRows.length, 5, 'Design Studio renders 5 canonical philosophy rows');
+    assert.deepEqual(philRows.map(r => r.dataset.philosophy), [...PHILOSOPHY_IDS]);
+    const presetPills = pg.body.querySelectorAll('.ls-pill');
+    assert.equal(presetPills.length, 14, 'Design Studio renders all 14 design representatives');
+    const frostedBtn = btns().find(b => b.dataset.preset === 'frosted')!;
+    frostedBtn.click();
+    assert.equal(frostedBtn.getAttribute('aria-pressed'), 'true', 'clicking Frosted Glass stages it');
+    assert.equal(philRows.find(r => r.dataset.philosophy === 'glassmorphism')?.dataset.active, '1', 'active philosophy row highlights Glassmorphism');
+    const designDropBtn = btns().find(b => b.classList.contains('ls-drop-btn') && !b.classList.contains('theme-btn'))!;
+    designDropBtn.click();
+    const dropMenu = pg.body.querySelectorAll('.menu').find(m => !m.classList.contains('ls-inline-menu')) ?? null;
+    assert.ok(dropMenu !== null, 'Design dropdown opens inside studio');
+    assert.equal(dropMenu!.querySelectorAll('.menu-heading').length, 5, 'Design dropdown has 5 canonical philosophy headings');
+    assert.equal(dropMenu!.querySelectorAll('.menu-item').length, 14, 'Design dropdown lists all 14 design representatives');
+    pg.key('Escape'); // closes Design dropdown first while keeping studio open
+    assert.equal(isLookStudioOpen(), true, 'first Escape closes Design dropdown without closing studio');
+    assert.equal(pg.body.querySelectorAll('.menu').find(m => !m.classList.contains('ls-inline-menu')), undefined, 'Design dropdown dismissed cleanly on Escape');
+
     // Stage a design change -> customBtn labels explicit Apply prefix before committing, and aria-pressed reflects staged choice.
     const avionicsBtn = btns().find(b => b.dataset.preset === 'avionics')!;
     const machinedBtn = btns().find(b => b.dataset.preset === 'machined')!;
-    assert.equal(machinedBtn.getAttribute('aria-pressed'), 'true', 'initial staged preset has aria-pressed=true');
+    machinedBtn.click();
+    assert.equal(machinedBtn.getAttribute('aria-pressed'), 'true', 'machined preset has aria-pressed=true');
     assert.equal(avionicsBtn.getAttribute('aria-pressed'), 'false', 'unstaged preset has aria-pressed=false');
     avionicsBtn.click();
     assert.equal(avionicsBtn.getAttribute('aria-pressed'), 'true', 'clicked preset updates aria-pressed=true');
@@ -695,4 +728,57 @@ test('Design Studio runtime behavior: null canvas safe teardown, lazy LED sprite
     globalThis.window = origWindow;
     teardown();
   }
+});
+
+test('5 canonical design philosophies (Material, Neumorphism, Glassmorphism, Skeuomorphism, Flat) pass 26-theme WCAG contrast and 1-2+ layer deep CSS coverage', () => {
+  const chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
+  const studioTs = fs.readFileSync('src/app/look-studio.ts', 'utf8');
+
+  // Exhaustive contrast audit across all 26 built-in themes for Material, Neumorphism, and Glassmorphism resting & latched surfaces.
+  for (const tid of THEME_ORDER) {
+    const p = PALETTES[tid]!;
+    const c = chromeFor(p);
+    // Material Paper & Surface tonal container latched face: mix(panel, ui, 0.18)
+    assert.ok(contrastRatio(p.text, mixHex(p.panel, p.ui, 0.18)) >= 4.5, `${tid}: Material text on tonal latched surface`);
+    // Neumorphism matte substrate & concave latched surface: light mix(line, face, 0.64), dark mix(panel, face, 0.78)
+    const neuBg = p.dark ? mixHex(p.panel, c.face, 0.78) : mixHex(p.line, c.face, 0.64);
+    assert.ok(contrastRatio(p.text, neuBg) >= 4.5, `${tid}: Neumorphism text on matte substrate (${contrastRatio(p.text, neuBg).toFixed(2)})`);
+    assert.ok(contrastRatio(p.text, mixHex(neuBg, p.ui, 0.14)) >= 4.5, `${tid}: Neumorphism text on concave latched key`);
+    // Glassmorphism worst-case composite over page bg (72% panel + 28% bg) & latched overlay (24% ui)
+    const glBase = mixHex(p.bg, p.panel, 0.72);
+    assert.ok(contrastRatio(p.text, glBase) >= 4.5, `${tid}: Glassmorphism text on frosted composite surface`);
+    assert.ok(contrastRatio(p.text, mixHex(glBase, p.ui, 0.24)) >= 4.5, `${tid}: Glassmorphism text on frosted latched key`);
+  }
+
+  // All 3 newly introduced philosophies & their 6 representatives are wired in chrome.css with deep 1-2+ layer coverage.
+  for (const token of [
+    'data-philosophy="material"', 'data-design="matcard"',
+    'data-philosophy="neumorphism"', 'data-design="neupress"',
+    'data-philosophy="glassmorphism"', 'data-design="acrylic"',
+    'data-finish="flat"][data-finish-custom="1"]',
+    'data-finish="machined"][data-finish-custom="1"]',
+    '.ls-phil-row', '.ls-phil-keys',
+    '.ls-pill[data-preset="material"]::before', '.ls-pill[data-preset="matcard"]::before',
+    '.ls-pill[data-preset="neumorph"]::before', '.ls-pill[data-preset="neupress"]::before',
+    '.ls-pill[data-preset="frosted"]::before', '.ls-pill[data-preset="acrylic"]::before',
+    ':root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .look-studio::before',
+  ]) {
+    assert.ok(chrome.includes(token), `chrome.css defines ${token}`);
+  }
+
+  // Deep-layer UI surfaces styled across all 5 philosophies (panels, popovers, dialogs, switches, range sliders, inputs, bar-editor, map tools).
+  for (const deepSelector of ['.lv-pop', 'dialog.coins', 'dialog.guide', '.bar-editor', '.replay-bar', '.draw-rail', 'input[type="range"]::-webkit-slider-thumb', 'input[type="range"]::-moz-range-thumb', '.lv-sw']) {
+    const count = chrome.split(deepSelector).length - 1;
+    assert.ok(count >= 4, `deep selector ${deepSelector} is styled across philosophies (${count} occurrences)`);
+  }
+
+  // Glassmorphism never puts backdrop-filter directly on .look-studio (uses ::before so openMenu fixed dropdowns stay anchored to viewport).
+  const glassStudioIdx = chrome.indexOf(':where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio {');
+  const glassStudioEnd = chrome.indexOf('}', glassStudioIdx);
+  assert.ok(glassStudioIdx > 0 && !chrome.slice(glassStudioIdx, glassStudioEnd).includes('backdrop-filter'), 'Glassmorphism keeps backdrop-filter off .look-studio itself');
+
+  // Design Studio renders the 5-row Philosophy Matrix and grouped Design dropdown headings.
+  assert.ok(studioTs.includes('for (const phil of PHILOSOPHIES)'), 'Design Studio renders all 5 canonical philosophy rows');
+  assert.ok(studioTs.includes('heading: true, tip: phil.cue()'), 'Design dropdown groups presets under the 5 canonical philosophy headings');
+  assert.ok(studioTs.includes('--md-dp1: initial;') && studioTs.includes('--neu-bg: initial;') && studioTs.includes('--gl-blur: initial;'), 'Shadow DOM :host severs inherited Material/Neumorphism/Glassmorphism tokens');
 });
