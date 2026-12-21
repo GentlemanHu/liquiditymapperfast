@@ -24,6 +24,7 @@ import type { FpsStyle } from '../look.ts';
 import { FrameWindow, JUDGE_AFTER_S, hitchOf, nextLevel, toneOf, verdictOf, type FrameStats, type Tone } from './model.ts';
 import { LED_H, LED_W, drawLed, ledSprites, type LedSprites, type LedTone } from './led.ts';
 import { StreamRing, drawStream } from './stream.ts';
+import { drawScope } from './scope.ts';
 import { openPanels, pageAddress, speedReport, type Graphics, type SpeedInfo } from './report.ts';
 
 /** How often the window is drawn again and the tip rewritten (ms). */
@@ -122,8 +123,8 @@ export class FpsMeter {
       this.#stats = stats;
       this.#level = nextLevel(this.#level, hitchOf(stats.worstQuarter, stats.hz));
       this.#draw();
-    } else if (this.#style === 'stream') {
-      // High-rate live oscilloscope updates every rAF; tooltip & panel diagnostics stay on the 250 ms cadence.
+    } else if (this.#style === 'stream' || this.#style === 'scope') {
+      // High-rate live stream & CRT oscilloscope update every rAF; tooltip & panel diagnostics stay on the 250 ms cadence.
       this.#drawCanvas();
     }
     if (!document.hidden && layoutMode() === 'desktop') this.#raf = requestAnimationFrame(next => this.#tick(next));
@@ -147,6 +148,10 @@ export class FpsMeter {
     const lamp: LedTone = this.#graphics === 'webgl2' ? 'green' : this.#graphics === 'failed' ? 'amber' : 'red';
     if (this.#style === 'stream') {
       drawStream(this.#ctx, this.#ratio || ratioNow(), { ring: this.#stream, hz: s?.hz ?? 60, fpsFallback: s?.fps ?? null, lamp });
+      return;
+    }
+    if (this.#style === 'scope') {
+      drawScope(this.#ctx, this.#ratio || ratioNow(), { ring: this.#stream, hz: s?.hz ?? 60, fpsFallback: s?.fps ?? null, lamp });
       return;
     }
     if (!this.#sprites) return;

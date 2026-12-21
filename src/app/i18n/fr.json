@@ -5320,5 +5320,8 @@
  "Square hairlines, corner dimension ticks, hatched latch, brackets": "Traits droits, repères d'angle, hachures actives et coins de focus",
  "Current Baseline": "Base actuelle",
  "Original pre-overhaul LiquidityMapperFast styling": "Style d'origine de LiquidityMapperFast avant refonte",
- "Appearance: design, colours, component details and FPS meter": "Apparence : design, couleurs, détails des contrôles et compteur FPS"
+ "Appearance: design, colours, component details and FPS meter": "Apparence : design, couleurs, détails des contrôles et compteur FPS",
+ "Signal": "Signal",
+ "Scope": "Oscilloscope",
+ "Solid": "Opaque"
 }

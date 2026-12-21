@@ -14,6 +14,7 @@ import {
 } from './look.ts';
 import { LED_H, LED_W, drawLed, ledSprites, type LedSprites } from './fps/led.ts';
 import { StreamRing, drawStream } from './fps/stream.ts';
+import { drawScope } from './fps/scope.ts';
 import { pixelRatio } from './pixel-ratio.ts';
 
 export interface LookStudioCallbacks {
@@ -161,6 +162,7 @@ const LED_LABEL: Readonly<Record<LedStyle, () => string>> = {
   jewel: () => t('Jewel'),
   pill: () => t('Pill'),
   square: () => t('Square'),
+  signal: () => t('Signal'),
   badge: () => t('Badge'),
 };
 const FOCUS_LABEL: Readonly<Record<FocusStyle, () => string>> = {
@@ -182,6 +184,7 @@ const FINISH_LABEL: Readonly<Record<FinishStyle, () => string>> = {
 };
 const FPS_LABEL: Readonly<Record<FpsStyle, () => string>> = {
   stream: () => t('Live stream'),
+  scope: () => t('Scope'),
   segment: () => t('7-segment'),
 };
 
@@ -217,7 +220,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   const head = el('div', { class: 'panel-head' }, el('h3', { textContent: t('Appearance') }), titleBadge, closeBtn);
   const body = el('div', { class: 'panel-body ls-body' });
 
-  // ---- Top orthogonal selector row (Design dropdown + Theme dropdown + Custom theme + Waves) ----
+  // ---- Top symmetrical 2-column primary selector deck (Design 50% | Theme 50%) ----
   const designBtn = el('button', { type: 'button', class: 'ls-drop-btn', ariaHasPopup: 'listbox' });
   const themeSwatchDots = [el('i'), el('i'), el('i'), el('i')] as const;
   const themeBtnLabel = el('span');
@@ -227,20 +230,21 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   );
   const customBtn = el('button', { type: 'button', class: 'ls-tool-btn', textContent: t('Make your own…'), tip: t('Create or edit a custom colour theme') });
   const barCustBtn = el('button', { type: 'button', class: 'ls-tool-btn ls-bar-btn', textContent: t('Customize top bar…'), tip: t('Drag buttons, rename decks, and create custom blocks directly on the top bar'), hidden: !cb.onCustomizeBar || compactBar() });
-  const wavesBtn = el('button', { type: 'button', class: 'led-btn ls-tool-btn', textContent: t('Waves'), tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen') });
 
   const topRow = el('div', { class: 'ls-top-row' },
     el('label', { class: 'ls-field' }, el('span', { class: 'ls-field-k', textContent: t('Design') }), designBtn),
     el('label', { class: 'ls-field' }, el('span', { class: 'ls-field-k', textContent: t('Theme') }), themeBtn),
-    el('div', { class: 'ls-top-actions' }, wavesBtn, customBtn, barCustBtn),
   );
 
-  // ---- Design quick-switch strip (hover to preview, click to stage) ----
+  // ---- Symmetrical 4 x 2 Design Preset Bank (hover to preview, click to stage) ----
   const designPills = new Map<DesignId, HTMLButtonElement>();
   const designStrip = el('div', { class: 'ls-design-strip', role: 'group', ariaLabel: t('Design') });
   designStrip.onpointerleave = () => applySnapshot(session.previewLook(null));
   for (const d of DESIGNS) {
-    const b = el('button', { type: 'button', class: 'ls-pill', textContent: d.label(), tip: d.note() });
+    const b = el('button', { type: 'button', class: 'ls-pill', tip: d.note() },
+      el('span', { class: 'ls-pill-label', textContent: d.label() }),
+    );
+    b.dataset.preset = d.id;
     b.onpointerenter = () => applySnapshot(session.previewLook({ design: d.id }));
     b.onfocus = () => applySnapshot(session.previewLook({ design: d.id }));
     b.onblur = e => { if (!designStrip.contains(e.relatedTarget as Node | null)) applySnapshot(session.previewLook(null)); };
@@ -249,6 +253,10 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     designStrip.append(b);
   }
   const designDesc = el('div', { class: 'ls-design-desc' });
+  const specBar = el('div', { class: 'ls-spec-bar' },
+    designDesc,
+    el('div', { class: 'ls-top-actions' }, customBtn, barCustBtn),
+  );
 
   // ---- Live Interactive Cockpit & Component Anatomy Specimen ----
   const specimenWrap = el('div', { class: 'ls-specimen' });
@@ -334,6 +342,9 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     el('button', { type: 'button', class: 'menu-item plain' },
       el('span', { class: 'label', textContent: t('Key levels') }), el('span', { class: 'tick' }),
     ),
+    el('button', { type: 'button', class: 'menu-item plain' },
+      el('span', { class: 'label', textContent: t('VWAP') }), el('span', { class: 'tick' }),
+    ),
   );
 
   const mockSwitchInput = el('input', { type: 'checkbox', checked: true });
@@ -349,14 +360,19 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     ),
   );
 
-  // Live animated FPS preview inside the specimen so users immediately see Stream vs 7-Segment!
+  // Live animated FPS preview inside the specimen so users immediately see Live stream vs Scope vs 7-Segment!
   const fpsCanvas = el('canvas', { class: 'ls-fps-canvas', width: LED_W, height: LED_H });
   const fpsCtx = fpsCanvas.getContext('2d');
   const fpsRing = new StreamRing();
   let fpsSprites: LedSprites | null = null;
   let fpsRaf = 0, fpsLast = 0, fpsLastSeg = 0, fpsRatio = 1;
+  const fpsHzBadge = el('span', { class: 'ls-fps-hz' });
+  fpsHzBadge.textContent = `${60} Hz`;
   const fpsBox = el('div', { class: 'ls-card ls-fps-card' },
-    el('div', { class: 'ls-card-k', textContent: t('Frame rate') }),
+    el('div', { class: 'ls-card-head' },
+      el('span', { class: 'ls-card-k', textContent: t('Frame rate') }),
+      fpsHzBadge,
+    ),
     el('div', { class: 'ls-fps-preview-row' },
       el('div', { class: 'fps-meter ls-fps-slot' }, fpsCanvas),
       el('span', { class: 'status-item status-conn ls-mock-conn', textContent: t('live') }),
@@ -397,14 +413,14 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   };
   syncScopeLayout();
 
-  // ---- Component Anatomy Controls (directly visible!) ----
+  // ---- Symmetrical 2 x 3 Component Anatomy Console (each module shows its live resolved spec) ----
   const anatomyGrid = el('div', { class: 'ls-anatomy-grid' });
   const buildSegGroup = <K extends keyof LookSettings, V extends LookSettings[K]>(
     key: K,
     label: string,
     values: readonly V[],
     nameOf: Readonly<Record<V & string, () => string>>,
-  ): Map<V, HTMLButtonElement> => {
+  ): { map: Map<V, HTMLButtonElement>; readout: HTMLElement } => {
     const seg = el('div', { class: 'seg ls-seg', role: 'group', ariaLabel: label });
     seg.onpointerleave = () => applySnapshot(session.previewLook(null));
     const map = new Map<V, HTMLButtonElement>();
@@ -417,17 +433,32 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       map.set(v, b);
       seg.append(b);
     }
-    anatomyGrid.append(el('div', { class: 'ls-anat-row' }, el('span', { class: 'ls-anat-k', textContent: label }), seg));
-    return map;
+    const readout = el('span', { class: 'ls-anat-val' });
+    anatomyGrid.append(el('div', { class: 'ls-anat-row' },
+      el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: label }), readout),
+      seg,
+    ));
+    return { map, readout };
   };
 
-  const ledBtns = buildSegGroup('led', t('LED style'), LED_STYLES, LED_LABEL);
-  const focusBtns = buildSegGroup('focus', t('Focus ring'), FOCUS_STYLES, FOCUS_LABEL);
-  const capBtns = buildSegGroup('cap', t('Settings key'), CAP_STYLES, CAP_LABEL);
-  const finishBtns = buildSegGroup('finish', t('Button finish'), FINISH_STYLES, FINISH_LABEL);
-  const fpsBtns = buildSegGroup('fps', t('FPS meter'), FPS_STYLES, FPS_LABEL);
+  const ledGroup = buildSegGroup('led', t('LED style'), LED_STYLES, LED_LABEL);
+  const focusGroup = buildSegGroup('focus', t('Focus ring'), FOCUS_STYLES, FOCUS_LABEL);
+  const finishGroup = buildSegGroup('finish', t('Button finish'), FINISH_STYLES, FINISH_LABEL);
+  const capGroup = buildSegGroup('cap', t('Settings key'), CAP_STYLES, CAP_LABEL);
+  const fpsGroup = buildSegGroup('fps', t('FPS meter'), FPS_STYLES, FPS_LABEL);
 
-  body.append(topRow, designStrip, designDesc, previewHost, anatomyGrid);
+  // 6th symmetrical module: Waves surface material (Solid | Glass)
+  const wavesTip = t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen');
+  const wavesSolidBtn = el('button', { type: 'button', textContent: t('Solid'), tip: wavesTip });
+  const wavesGlassBtn = el('button', { type: 'button', textContent: t('Glass'), tip: wavesTip });
+  const wavesReadout = el('span', { class: 'ls-anat-val' });
+  const wavesSeg = el('div', { class: 'seg ls-seg', role: 'group', ariaLabel: t('Waves') }, wavesSolidBtn, wavesGlassBtn);
+  anatomyGrid.append(el('div', { class: 'ls-anat-row' },
+    el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: t('Waves'), tip: wavesTip }), wavesReadout),
+    wavesSeg,
+  ));
+
+  body.append(topRow, designStrip, specBar, previewHost, anatomyGrid);
 
   // ---- Sticky Footer (Reset on left, Cancel + Apply on right) ----
   const resetBtn = el('button', { type: 'button', textContent: t('Reset'), tip: t('Restore default appearance') });
@@ -494,6 +525,14 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     }
   };
 
+  const syncWaves = (): void => {
+    const glass = store.state.material === 'glass';
+    wavesSolidBtn.classList.toggle('on', !glass);
+    wavesGlassBtn.classList.toggle('on', glass);
+    wavesReadout.textContent = glass ? t('Glass') : t('Solid');
+    wavesReadout.dataset.custom = glass ? '1' : '0';
+  };
+
   const syncControls = (snap: LookSnapshot): void => {
     const p = paletteOf(snap.theme);
     const resolved = resolveLook(p, snap.look);
@@ -525,14 +564,24 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       lastCtrlDirty = dirty;
       barCustBtn.textContent = dirty ? t('Apply & customize top bar…') : t('Customize top bar…');
     }
-    const wavesState = store.state.material === 'glass' ? 'on' : 'off';
-    if (wavesBtn.dataset.state !== wavesState) wavesBtn.dataset.state = wavesState;
+    syncWaves();
 
-    if (lastCtrlLed !== snap.look.led) { lastCtrlLed = snap.look.led; for (const [v, b] of ledBtns) b.classList.toggle('on', snap.look.led === v); }
-    if (lastCtrlFocus !== snap.look.focus) { lastCtrlFocus = snap.look.focus; for (const [v, b] of focusBtns) b.classList.toggle('on', snap.look.focus === v); }
-    if (lastCtrlCap !== snap.look.cap) { lastCtrlCap = snap.look.cap; for (const [v, b] of capBtns) b.classList.toggle('on', snap.look.cap === v); }
-    if (lastCtrlFinish !== snap.look.finish) { lastCtrlFinish = snap.look.finish; for (const [v, b] of finishBtns) b.classList.toggle('on', snap.look.finish === v); }
-    if (lastCtrlFps !== snap.look.fps) { lastCtrlFps = snap.look.fps; for (const [v, b] of fpsBtns) b.classList.toggle('on', snap.look.fps === v); }
+    if (lastCtrlLed !== snap.look.led) { lastCtrlLed = snap.look.led; for (const [v, b] of ledGroup.map) b.classList.toggle('on', snap.look.led === v); }
+    if (lastCtrlFocus !== snap.look.focus) { lastCtrlFocus = snap.look.focus; for (const [v, b] of focusGroup.map) b.classList.toggle('on', snap.look.focus === v); }
+    if (lastCtrlCap !== snap.look.cap) { lastCtrlCap = snap.look.cap; for (const [v, b] of capGroup.map) b.classList.toggle('on', snap.look.cap === v); }
+    if (lastCtrlFinish !== snap.look.finish) { lastCtrlFinish = snap.look.finish; for (const [v, b] of finishGroup.map) b.classList.toggle('on', snap.look.finish === v); }
+    if (lastCtrlFps !== snap.look.fps) { lastCtrlFps = snap.look.fps; for (const [v, b] of fpsGroup.map) b.classList.toggle('on', snap.look.fps === v); }
+
+    ledGroup.readout.textContent = LED_LABEL[resolved.led]();
+    ledGroup.readout.dataset.custom = snap.look.led !== 'auto' ? '1' : '0';
+    focusGroup.readout.textContent = FOCUS_LABEL[resolved.focus]();
+    focusGroup.readout.dataset.custom = snap.look.focus !== 'auto' ? '1' : '0';
+    finishGroup.readout.textContent = FINISH_LABEL[resolved.finish]();
+    finishGroup.readout.dataset.custom = snap.look.finish !== 'auto' ? '1' : '0';
+    capGroup.readout.textContent = CAP_LABEL[resolved.cap]();
+    capGroup.readout.dataset.custom = snap.look.cap !== 'auto' ? '1' : '0';
+    fpsGroup.readout.textContent = FPS_LABEL[resolved.fps]();
+    fpsGroup.readout.dataset.custom = resolved.fps !== 'stream' ? '1' : '0';
   };
 
   const flushPreview = (): void => {
@@ -615,9 +664,13 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     close(commit);
     cb.onCustomizeBar?.();
   };
-  wavesBtn.onclick = () => {
-    store.set({ material: store.state.material === 'glass' ? 'solid' : 'glass' });
-    wavesBtn.dataset.state = store.state.material === 'glass' ? 'on' : 'off';
+  wavesSolidBtn.onclick = () => {
+    if (store.state.material !== 'solid') store.set({ material: 'solid' });
+    syncWaves();
+  };
+  wavesGlassBtn.onclick = () => {
+    if (store.state.material !== 'glass') store.set({ material: 'glass' });
+    syncWaves();
   };
 
   resetBtn.onclick = () => {
@@ -655,12 +708,17 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       if (dt > 0.5 && dt < 250) {
         fpsRing.push(dt);
         const rate = 1000 / dt;
-        if (rate > fpsCeiling * 1.1) fpsCeiling = Math.min(480, Math.round(rate / 12) * 12 || 60);
+        if (rate > fpsCeiling * 1.1) {
+          fpsCeiling = Math.min(480, Math.round(rate / 12) * 12 || 60);
+          fpsHzBadge.textContent = `${fpsCeiling} Hz`;
+        }
       }
     }
     fpsLast = now;
     if (activeFpsMode === 'stream') {
       drawStream(fpsCtx, fpsRatio, { ring: fpsRing, hz: fpsCeiling, fpsFallback: 60, lamp: 'green' });
+    } else if (activeFpsMode === 'scope') {
+      drawScope(fpsCtx, fpsRatio, { ring: fpsRing, hz: fpsCeiling, fpsFallback: 60, lamp: 'green' });
     } else if (fpsSprites && (fpsLastSeg === 0 || now - fpsLastSeg >= 250)) {
       fpsLastSeg = now;
       drawLed(fpsCtx, fpsSprites, { text: String(fpsRing.liveFps ?? 60), tone: 'green', lamp: 'green', level: 0.1 });

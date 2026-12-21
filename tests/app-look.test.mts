@@ -7,7 +7,8 @@ import {
   LookSession, readLook, resolveLook, sameLook,
 } from '../src/app/look.ts';
 import { rewritePreviewSelector } from '../src/app/look-studio.ts';
-import { STREAM_BARS, StreamRing } from '../src/app/fps/stream.ts';
+import { STREAM_BARS, StreamRing, drawStream } from '../src/app/fps/stream.ts';
+import { drawScope } from '../src/app/fps/scope.ts';
 import { menuBoxWidth } from '../src/app/menu.ts';
 
 test('readLook validates every field and defaults to Machined Cockpit with live-stream FPS', () => {
@@ -370,4 +371,71 @@ test('Design Studio isolates hover previews from the background UI, coalesces to
   assert.ok(studioTs.includes('if (layoutChanged || maxSpecimenH === 0) lockSpecimenHeight();'), 'flushPreview avoids forced synchronous layout on pure colour-theme hovers');
   assert.ok(menuTs.includes('const rowHeights = rows.map(row => `${row.offsetHeight}px`);'), 'openMenu batches row height reads before style writes');
   assert.ok(tipTs.includes('if (s && Date.now() < s.until && raw instanceof Node && s.node.contains(raw))'), 'tip swallow uses composedPath origin for Shadow DOM elements');
+});
+
+test('analog Signal LED, CRT Scope FPS renderer, and symmetrical Design Studio layout invariants hold', () => {
+  // New orthogonal anatomy choices validate and resolve cleanly without altering DEFAULT_LOOK.
+  assert.ok(LED_STYLES.includes('signal'));
+  assert.ok(FPS_STYLES.includes('scope'));
+  const analog = readLook({ design: 'retro95', led: 'signal', focus: 'dashed', cap: 'sliders', finish: 'bevel', fps: 'scope' });
+  assert.deepEqual(analog, { design: 'retro95', led: 'signal', focus: 'dashed', cap: 'sliders', finish: 'bevel', fps: 'scope' });
+  const resolved = resolveLook(PALETTES.classicdark!, analog);
+  assert.equal(resolved.led, 'signal');
+  assert.equal(resolved.fps, 'scope');
+  assert.equal(resolved.frame, 'bevel');
+
+  // Exercise drawScope and drawStream on empty, steady, and hitched rings using a recording 2D context stub.
+  const makeCtx = () => {
+    const ops: string[] = [];
+    const grad = { addColorStop: () => {} };
+    const ctx = {
+      fillStyle: '', strokeStyle: '', font: '', textAlign: 'start', textBaseline: 'alphabetic',
+      globalAlpha: 1, lineWidth: 1, lineJoin: 'miter', lineCap: 'butt',
+      setTransform: () => { ops.push('setTransform'); },
+      createLinearGradient: () => grad,
+      fillRect: () => { ops.push('fillRect'); },
+      beginPath: () => { ops.push('beginPath'); },
+      moveTo: () => { ops.push('moveTo'); },
+      lineTo: () => { ops.push('lineTo'); },
+      closePath: () => { ops.push('closePath'); },
+      fill: () => { ops.push('fill'); },
+      stroke: () => { ops.push('stroke'); },
+      arc: () => { ops.push('arc'); },
+      fillText: (text: string) => { ops.push(`text:${text}`); },
+      save: () => { ops.push('save'); },
+      restore: () => { ops.push('restore'); },
+    } as unknown as CanvasRenderingContext2D;
+    return { ctx, ops };
+  };
+
+  const ring = new StreamRing();
+  const emptyScope = makeCtx();
+  drawScope(emptyScope.ctx, 2, { ring, hz: 60, fpsFallback: null, lamp: 'amber' });
+  assert.ok(emptyScope.ops.includes('text:--- FPS'), 'empty scope renders idle readout');
+  assert.ok(!emptyScope.ops.includes('stroke'), 'empty scope skips waveform stroke until samples arrive');
+
+  for (let i = 0; i < STREAM_BARS; i++) ring.push(1000 / 120);
+  ring.push(40); // hitch sample
+  const activeScope = makeCtx();
+  drawScope(activeScope.ctx, 2, { ring, hz: 120, fpsFallback: 120, lamp: 'green' });
+  assert.ok(activeScope.ops.filter(o => o === 'stroke').length === 2, 'active scope paints dual-pass bloom + core trace');
+  assert.ok(activeScope.ops.some(o => o.startsWith('text:') && o.endsWith(' FPS') && !o.includes('---')), 'active scope prints live FPS');
+
+  const activeStream = makeCtx();
+  drawStream(activeStream.ctx, 2, { ring, hz: 120, fpsFallback: 120, lamp: 'red' });
+  assert.ok(activeStream.ops.filter(o => o === 'fillRect').length > STREAM_BARS * 2, 'active stream paints bars + hot phosphor peak caps');
+
+  // Verify symmetrical Design Studio layout, next-level LEDs, and cockpit micro-details in chrome.css and look-studio.ts.
+  const chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
+  const studioTs = fs.readFileSync('src/app/look-studio.ts', 'utf8');
+  assert.ok(chrome.includes('data-led="signal"'), 'chrome.css defines analog 3-bar Signal LED');
+  assert.ok(chrome.includes(':root[data-led="signal"] .look-studio .ls-mock-bar .led-btn'), 'Signal LED works inside compact Design Studio');
+  assert.ok(chrome.includes('radial-gradient(circle at 32% 28%'), 'Jewel LED uses domed 3D optical specular gradient');
+  assert.ok(!chrome.includes('calc(50% - 1px) 0 / min(calc(100% - 8px), 22px) 2px'), 'Retro-Futurist 95 drops stubby floating 22px latched dash');
+  assert.ok(chrome.includes('grid-template-columns: repeat(4, minmax(0, 1fr))'), 'Design Preset Bank uses symmetrical 4x2 equal-width grid');
+  assert.ok(chrome.includes('grid-template-columns: repeat(3, minmax(0, 1fr))'), 'Button states specimen uses symmetrical 3x2 keycap matrix');
+  assert.ok(chrome.includes('align-items: stretch;'), 'Specimen micro-grid stretches all three columns to equal height');
+  assert.ok(chrome.includes('.ls-anat-val[data-custom="1"]'), 'Anatomy modules display live resolved spec readouts');
+  assert.ok(studioTs.includes('drawScope(fpsCtx,'), 'Design Studio live FPS specimen renders Scope mode');
+  assert.ok(studioTs.includes("b.dataset.preset = d.id;"), 'Design Preset Bank tags each key with its signature preset emblem');
 });

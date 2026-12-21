@@ -6,18 +6,18 @@ import { applyTheme, applyThemeToElement, paletteOf, resolveThemeId, type Frame,
  * (LED indicator style, focus outline, split settings end-cap icon, tactile surface finish, and the status bar's FPS display).
  */
 export type DesignId = 'machined' | 'retro95' | 'classic95' | 'neows' | 'precision' | 'avionics' | 'vellum' | 'baseline';
-export type LedStyle = 'auto' | 'jewel' | 'pill' | 'square' | 'badge';
+export type LedStyle = 'auto' | 'jewel' | 'pill' | 'square' | 'signal' | 'badge';
 export type FocusStyle = 'auto' | 'ring' | 'dashed' | 'brackets';
 export type CapStyle = 'auto' | 'sliders' | 'gear';
 export type FinishStyle = 'auto' | 'flat' | 'machined' | 'bevel';
-export type FpsStyle = 'stream' | 'segment';
+export type FpsStyle = 'stream' | 'scope' | 'segment';
 
 export const DESIGN_IDS: readonly DesignId[] = ['machined', 'retro95', 'classic95', 'neows', 'precision', 'avionics', 'vellum', 'baseline'];
-export const LED_STYLES: readonly LedStyle[] = ['auto', 'jewel', 'pill', 'square', 'badge'];
+export const LED_STYLES: readonly LedStyle[] = ['auto', 'jewel', 'pill', 'square', 'signal', 'badge'];
 export const FOCUS_STYLES: readonly FocusStyle[] = ['auto', 'ring', 'dashed', 'brackets'];
 export const CAP_STYLES: readonly CapStyle[] = ['auto', 'sliders', 'gear'];
 export const FINISH_STYLES: readonly FinishStyle[] = ['auto', 'flat', 'machined', 'bevel'];
-export const FPS_STYLES: readonly FpsStyle[] = ['stream', 'segment'];
+export const FPS_STYLES: readonly FpsStyle[] = ['stream', 'scope', 'segment'];
 
 export interface LookSettings {
   design: DesignId;
