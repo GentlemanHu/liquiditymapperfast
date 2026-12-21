@@ -89,6 +89,7 @@ export function drawStream(ctx: CanvasRenderingContext2D, ratio: number, face: S
     const v = face.ring.at(i);
     const x = BAR_X0 + i * BAR_STEP;
     if (v <= 0) {
+      ctx.globalAlpha = 1;
       ctx.fillStyle = 'rgba(130, 180, 160, 0.08)';
       ctx.fillRect(x, BAR_BOTTOM - 2, BAR_W, 2);
       continue;
@@ -96,12 +97,16 @@ export function drawStream(ctx: CanvasRenderingContext2D, ratio: number, face: S
     const norm = Math.max(0.12, Math.min(1, v / ceiling));
     const h = Math.max(2, norm * BAR_MAX_H);
     const tone: Tone = toneOf(v, ceiling);
+    // Subtle phosphor persistence ramp from oldest left bar (0.62) to freshest right edge (1.0).
+    const age = 0.62 + 0.38 * (i / Math.max(1, STREAM_BARS - 1));
+    ctx.globalAlpha = age;
     ctx.fillStyle = COLOR[tone];
     ctx.fillRect(x, BAR_BOTTOM - h, BAR_W, h);
     // Crisp hot phosphor peak pixel cap at top of each active bar.
     ctx.fillStyle = PEAK[tone];
     ctx.fillRect(x, BAR_BOTTOM - h, BAR_W, 1);
   }
+  ctx.globalAlpha = 1;
 
   // Recessed optical GPU lamp lens with top-left specular highlight.
   ctx.fillStyle = '#11161c';

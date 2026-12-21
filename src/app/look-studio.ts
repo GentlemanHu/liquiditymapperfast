@@ -208,7 +208,12 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     themePicked: store.state.themePicked,
     look: { ...store.state.look },
   };
+  const initialMaterial = store.state.material;
+  let stagedMaterial = initialMaterial;
+  let hoverMaterial: typeof initialMaterial | null = null;
+  const activeMaterial = (): typeof initialMaterial => hoverMaterial ?? stagedMaterial;
   const session = new LookSession(initial);
+  const isDirty = (): boolean => session.dirty() || stagedMaterial !== initialMaterial;
   let closed = false;
   let openDrop: { close(): void } | null = null;
   let openDropKind: 'design' | 'theme' | null = null;
@@ -216,8 +221,9 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   const backdrop = el('div', { class: 'look-studio-backdrop' });
   const closeBtn = el('button', { type: 'button', class: 'panel-x', ariaLabel: t('Close'), tip: t('Close (Esc)') });
+  const dirtyPip = el('span', { class: 'ls-dirty-pip', ariaHidden: 'true' });
   const titleBadge = el('span', { class: 'ls-sub', textContent: t('Design Studio') });
-  const head = el('div', { class: 'panel-head' }, el('h3', { textContent: t('Appearance') }), titleBadge, closeBtn);
+  const head = el('div', { class: 'panel-head' }, el('h3', { textContent: t('Appearance') }), dirtyPip, titleBadge, closeBtn);
   const body = el('div', { class: 'panel-body ls-body' });
 
   // ---- Top symmetrical 2-column primary selector deck (Design 50% | Theme 50%) ----
@@ -420,8 +426,10 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     label: string,
     values: readonly V[],
     nameOf: Readonly<Record<V & string, () => string>>,
+    dense = false,
   ): { map: Map<V, HTMLButtonElement>; readout: HTMLElement } => {
     const seg = el('div', { class: 'seg ls-seg', role: 'group', ariaLabel: label });
+    if (dense) seg.classList.add('ls-seg-dense');
     seg.onpointerleave = () => applySnapshot(session.previewLook(null));
     const map = new Map<V, HTMLButtonElement>();
     for (const v of values) {
@@ -441,13 +449,13 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     return { map, readout };
   };
 
-  const ledGroup = buildSegGroup('led', t('LED style'), LED_STYLES, LED_LABEL);
+  const ledGroup = buildSegGroup('led', t('LED style'), LED_STYLES, LED_LABEL, true);
   const focusGroup = buildSegGroup('focus', t('Focus ring'), FOCUS_STYLES, FOCUS_LABEL);
   const finishGroup = buildSegGroup('finish', t('Button finish'), FINISH_STYLES, FINISH_LABEL);
   const capGroup = buildSegGroup('cap', t('Settings key'), CAP_STYLES, CAP_LABEL);
   const fpsGroup = buildSegGroup('fps', t('FPS meter'), FPS_STYLES, FPS_LABEL);
 
-  // 6th symmetrical module: Waves surface material (Solid | Glass)
+  // 6th symmetrical module: Waves surface material (Solid | Glass) — hover-previews in Shadow DOM, stages cleanly until Apply.
   const wavesTip = t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen');
   const wavesSolidBtn = el('button', { type: 'button', textContent: t('Solid'), tip: wavesTip });
   const wavesGlassBtn = el('button', { type: 'button', textContent: t('Glass'), tip: wavesTip });
@@ -525,12 +533,25 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     }
   };
 
+  const syncDirtyUi = (): void => {
+    const dirty = isDirty();
+    const hideBarCust = !cb.onCustomizeBar || compactBar();
+    if (barCustBtn.hidden !== hideBarCust) barCustBtn.hidden = hideBarCust;
+    if (lastCtrlDirty !== dirty) {
+      lastCtrlDirty = dirty;
+      dirtyPip.dataset.dirty = dirty ? '1' : '0';
+      barCustBtn.textContent = dirty ? t('Apply & customize top bar…') : t('Customize top bar…');
+    }
+  };
+
   const syncWaves = (): void => {
-    const glass = store.state.material === 'glass';
+    const glass = activeMaterial() === 'glass';
     wavesSolidBtn.classList.toggle('on', !glass);
     wavesGlassBtn.classList.toggle('on', glass);
     wavesReadout.textContent = glass ? t('Glass') : t('Solid');
     wavesReadout.dataset.custom = glass ? '1' : '0';
+    if (glass) scopeEl.dataset.lsGlass = '1';
+    else delete scopeEl.dataset.lsGlass;
   };
 
   const syncControls = (snap: LookSnapshot): void => {
@@ -557,13 +578,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       themeBtnLabel.textContent = p.label;
       customBtn.textContent = snap.theme.startsWith('custom-') ? t('Edit this theme…') : t('Make your own…');
     }
-    const dirty = session.dirty();
-    const hideBarCust = !cb.onCustomizeBar || compactBar();
-    if (barCustBtn.hidden !== hideBarCust) barCustBtn.hidden = hideBarCust;
-    if (lastCtrlDirty !== dirty) {
-      lastCtrlDirty = dirty;
-      barCustBtn.textContent = dirty ? t('Apply & customize top bar…') : t('Customize top bar…');
-    }
+    syncDirtyUi();
     syncWaves();
 
     if (lastCtrlLed !== snap.look.led) { lastCtrlLed = snap.look.led; for (const [v, b] of ledGroup.map) b.classList.toggle('on', snap.look.led === v); }
@@ -660,21 +675,25 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   customBtn.onclick = () => { close(true); cb.onEditCustomTheme(); };
   barCustBtn.onclick = () => {
-    const commit = session.dirty();
+    const commit = isDirty();
     close(commit);
     cb.onCustomizeBar?.();
   };
-  wavesSolidBtn.onclick = () => {
-    if (store.state.material !== 'solid') store.set({ material: 'solid' });
-    syncWaves();
+  wavesSeg.onpointerleave = () => { hoverMaterial = null; syncWaves(); };
+  wavesSolidBtn.onpointerenter = wavesSolidBtn.onfocus = () => { hoverMaterial = 'solid'; syncWaves(); };
+  wavesGlassBtn.onpointerenter = wavesGlassBtn.onfocus = () => { hoverMaterial = 'glass'; syncWaves(); };
+  const clearWavesHover = (e: FocusEvent): void => {
+    if (!wavesSeg.contains(e.relatedTarget as Node | null)) { hoverMaterial = null; syncWaves(); }
   };
-  wavesGlassBtn.onclick = () => {
-    if (store.state.material !== 'glass') store.set({ material: 'glass' });
-    syncWaves();
-  };
+  wavesSolidBtn.onblur = clearWavesHover;
+  wavesGlassBtn.onblur = clearWavesHover;
+  wavesSolidBtn.onclick = () => { stagedMaterial = 'solid'; hoverMaterial = null; syncWaves(); syncDirtyUi(); };
+  wavesGlassBtn.onclick = () => { stagedMaterial = 'glass'; hoverMaterial = null; syncWaves(); syncDirtyUi(); };
 
   resetBtn.onclick = () => {
     const auto = autoTheme(isPhone() && isCoarse(), prefersDark());
+    stagedMaterial = 'solid';
+    hoverMaterial = null;
     applySnapshot(session.reset(auto), true);
   };
   cancelBtn.onclick = () => close(false);
@@ -745,11 +764,12 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     root.remove();
     backdrop.remove();
     if (commit) {
-      if (session.dirty()) {
+      if (isDirty()) {
         const finalSnap = session.staged;
         store.set({
           ...themeChange(store.state, finalSnap.theme, finalSnap.themePicked),
           look: finalSnap.look,
+          material: stagedMaterial,
         });
         cb.onApplied();
       }

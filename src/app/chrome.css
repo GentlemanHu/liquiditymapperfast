@@ -368,7 +368,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 }
 :root[data-frame="bevel"]:where([data-theme="dark"]) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar) button.on,
 :root[data-frame="bevel"]:where([data-theme="dark"]) .ls-specimen button.on {
-  background: linear-gradient(var(--bv-latch), var(--bv-latch)) 0 0 / 100% 2px no-repeat, var(--bv-dither-pressed) 0 0 / 2px 2px fixed, var(--bv-pressed-well, #0f141d); color: var(--text); box-shadow: none;
+  background: linear-gradient(var(--bv-latch), var(--bv-latch)) 0 0 / calc(100% - 2px) 2px no-repeat, var(--bv-dither-pressed) 0 0 / 2px 2px fixed, var(--bv-pressed-well, #0f141d); color: var(--text); box-shadow: none;
 }
 /* The default button of a window wears a black outline around its bevel. */
 :root[data-frame="bevel"] button.guide-btn { font-weight: 700; }
@@ -1023,12 +1023,12 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   box-shadow: none;
 }
 :root[data-frame="bevel"]:where([data-design="retro95"][data-theme="light"]) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button.on {
-  background: linear-gradient(var(--ui), var(--ui)) 0 0 / 100% 2px no-repeat,
+  background: linear-gradient(var(--ui), var(--ui)) 0 0 / calc(100% - 2px) 2px no-repeat,
     var(--bv-dither) 0 0 / 2px 2px fixed, var(--face);
   color: var(--text);
 }
 :root[data-frame="bevel"]:where([data-design="retro95"][data-theme="dark"]) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button.on {
-  background: linear-gradient(var(--bv-latch, #52c8ff), var(--bv-latch, #52c8ff)) 0 0 / 100% 2px no-repeat,
+  background: linear-gradient(var(--bv-latch, #52c8ff), var(--bv-latch, #52c8ff)) 0 0 / calc(100% - 2px) 2px no-repeat,
     var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, #0f141d);
   color: var(--text);
 }
@@ -1150,6 +1150,9 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-design="avionics"]) :is(.panel, .menu, dialog.venues, .tour-card) {
   border-top: 2px solid color-mix(in srgb, var(--ui) 78%, var(--edge));
   box-shadow: 0 6px 16px var(--shadow);
+}
+:where([data-design="avionics"]) .statusbar {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
 /* --- 7. Vellum Drafting "Ledger" (Opus Design 8: 0px hairlines, 3px corner ticks on decks, 9% diagonal latch hatch, hard offset shadows) --- */
@@ -1274,51 +1277,51 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: linear-gradient(135deg, color-mix(in srgb, var(--ask) 55%, #ffffff) 0 32%, var(--ask) 32%);
 }
 
-/* Analog 3-bar stepped signal/VU LED (cockpit human-factors shape + colour redundancy: 0 dim = OFF, 3 lit = LIVE, 2 lit = WARN, 1 lit = ERR) */
+/* Analog 3-bar stepped signal/VU LED (integer pixel coordinates for 1x/2x crispness; cockpit human-factors shape + colour redundancy: 0 dim = OFF, 3 lit = LIVE, 2 lit = WARN, 1 lit = ERR) */
 :root[data-led="signal"]:not([data-bar="compact"]) .led-btn,
 :root[data-led="signal"]:not([data-bar="compact"]) .toolbar.cockpit .led-btn,
 :root[data-led="signal"]:not([data-bar="compact"]) .statusbar .status-controls .led-btn,
 :root[data-led="signal"] .look-studio .ls-mock-bar .led-btn,
-:root[data-led="signal"] .look-studio .ls-top-actions .led-btn { padding-left: 20px; }
+:root[data-led="signal"] .look-studio .ls-top-actions .led-btn { padding-left: 21px; }
 :root[data-led="signal"]:not([data-bar="compact"]) .led-btn::before,
 :root[data-led="signal"] .look-studio .led-btn::before {
-  content: ""; left: 5px; top: 50%; width: 11px; height: 10px; margin-top: -5px;
+  content: ""; left: 5px; top: 50%; width: 12px; height: 10px; margin-top: -5px;
   border: 0; border-image: none; border-radius: 1px;
   background:
-    linear-gradient(color-mix(in srgb, var(--edge) 62%, transparent), color-mix(in srgb, var(--edge) 62%, transparent)) 1px 100% / 2px 3.5px no-repeat,
-    linear-gradient(color-mix(in srgb, var(--edge) 62%, transparent), color-mix(in srgb, var(--edge) 62%, transparent)) 4.5px 100% / 2px 6.5px no-repeat,
-    linear-gradient(color-mix(in srgb, var(--edge) 62%, transparent), color-mix(in srgb, var(--edge) 62%, transparent)) 8px 100% / 2px 9.5px no-repeat,
-    color-mix(in srgb, var(--well) 45%, transparent);
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--edge) 45%, transparent);
+    linear-gradient(color-mix(in srgb, var(--edge) 58%, transparent), color-mix(in srgb, var(--edge) 58%, transparent)) 1px 6px / 2px 3px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--edge) 58%, transparent), color-mix(in srgb, var(--edge) 58%, transparent)) 5px 4px / 2px 5px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--edge) 58%, transparent), color-mix(in srgb, var(--edge) 58%, transparent)) 9px 1px / 2px 8px no-repeat,
+    color-mix(in srgb, var(--well) 72%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--edge) 42%, transparent);
 }
 :root[data-led="signal"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before,
 :root[data-led="signal"] .look-studio .led-btn[data-state="on"]::before {
   background:
-    linear-gradient(180deg, color-mix(in srgb, var(--bid) 45%, #ffffff) 0 1px, var(--bid) 1px) 1px 100% / 2px 3.5px no-repeat,
-    linear-gradient(180deg, color-mix(in srgb, var(--bid) 45%, #ffffff) 0 1px, var(--bid) 1px) 4.5px 100% / 2px 6.5px no-repeat,
-    linear-gradient(180deg, color-mix(in srgb, var(--bid) 45%, #ffffff) 0 1px, var(--bid) 1px) 8px 100% / 2px 9.5px no-repeat,
-    color-mix(in srgb, var(--well) 55%, transparent);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--bid) 26%, transparent);
+    linear-gradient(180deg, color-mix(in srgb, var(--bid) 42%, #ffffff) 0 1px, var(--bid) 1px) 1px 6px / 2px 3px no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--bid) 42%, #ffffff) 0 1px, var(--bid) 1px) 5px 4px / 2px 5px no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--bid) 42%, #ffffff) 0 1px, var(--bid) 1px) 9px 1px / 2px 8px no-repeat,
+    color-mix(in srgb, var(--well) 80%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bid) 38%, transparent), 0 0 4px color-mix(in srgb, var(--bid) 26%, transparent);
 }
 :root[data-led="signal"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
 :root[data-led="signal"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
 :root[data-led="signal"] .look-studio .led-btn[data-state="on"][data-note="running"]::before,
 :root[data-led="signal"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
   background:
-    linear-gradient(180deg, color-mix(in srgb, var(--caution) 45%, #ffffff) 0 1px, var(--caution) 1px) 1px 100% / 2px 3.5px no-repeat,
-    linear-gradient(180deg, color-mix(in srgb, var(--caution) 45%, #ffffff) 0 1px, var(--caution) 1px) 4.5px 100% / 2px 6.5px no-repeat,
-    linear-gradient(color-mix(in srgb, var(--edge) 45%, transparent), color-mix(in srgb, var(--edge) 45%, transparent)) 8px 100% / 2px 9.5px no-repeat,
-    color-mix(in srgb, var(--well) 55%, transparent);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--caution) 28%, transparent);
+    linear-gradient(180deg, color-mix(in srgb, var(--caution) 42%, #ffffff) 0 1px, var(--caution) 1px) 1px 6px / 2px 3px no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--caution) 42%, #ffffff) 0 1px, var(--caution) 1px) 5px 4px / 2px 5px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--edge) 45%, transparent), color-mix(in srgb, var(--edge) 45%, transparent)) 9px 1px / 2px 8px no-repeat,
+    color-mix(in srgb, var(--well) 80%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--caution) 40%, transparent), 0 0 4px color-mix(in srgb, var(--caution) 28%, transparent);
 }
 :root[data-led="signal"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before,
 :root[data-led="signal"] .look-studio .led-btn[data-state="on"][data-note="error"]::before {
   background:
-    linear-gradient(180deg, color-mix(in srgb, var(--ask) 45%, #ffffff) 0 1px, var(--ask) 1px) 1px 100% / 2px 3.5px no-repeat,
-    linear-gradient(color-mix(in srgb, var(--edge) 42%, transparent), color-mix(in srgb, var(--edge) 42%, transparent)) 4.5px 100% / 2px 6.5px no-repeat,
-    linear-gradient(color-mix(in srgb, var(--edge) 42%, transparent), color-mix(in srgb, var(--edge) 42%, transparent)) 8px 100% / 2px 9.5px no-repeat,
-    color-mix(in srgb, var(--well) 55%, transparent);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--ask) 32%, transparent);
+    linear-gradient(180deg, color-mix(in srgb, var(--ask) 42%, #ffffff) 0 1px, var(--ask) 1px) 1px 6px / 2px 3px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--edge) 42%, transparent), color-mix(in srgb, var(--edge) 42%, transparent)) 5px 4px / 2px 5px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--edge) 42%, transparent), color-mix(in srgb, var(--edge) 42%, transparent)) 9px 1px / 2px 8px no-repeat,
+    color-mix(in srgb, var(--well) 80%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ask) 45%, transparent), 0 0 4px color-mix(in srgb, var(--ask) 32%, transparent);
 }
 
 /* Hardware micro-badge LED (`OFF` / `LIVE` / `WARN` / `ERR` — Concept #4 left; fixed width so toggling never shifts a deck) */
@@ -1468,13 +1471,24 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 }
 .look-studio > .panel-head { flex: none; cursor: grab; user-select: none; }
 .look-studio > .panel-head:active { cursor: grabbing; }
+.look-studio .ls-dirty-pip {
+  flex: none; width: 6px; height: 6px; border-radius: 50%; margin-left: 2px;
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, color-mix(in srgb, var(--bid) 42%, #ffffff) 26%, var(--bid) 68%, color-mix(in srgb, var(--bid) 65%, #000000) 100%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 50%, transparent);
+}
+.look-studio .ls-dirty-pip[data-dirty="1"] {
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, color-mix(in srgb, var(--caution) 42%, #ffffff) 26%, var(--caution) 68%, color-mix(in srgb, var(--caution) 65%, #000000) 100%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--caution) 60%, transparent), 0 0 4px color-mix(in srgb, var(--caution) 42%, transparent);
+}
+:where([data-frame="bevel"]) .look-studio .ls-dirty-pip { border-radius: 0; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); }
+:where([data-frame="textmode"]) .look-studio .ls-dirty-pip { border-radius: 0; background: var(--bg); box-shadow: none; opacity: .85; }
 .look-studio .ls-sub { font-size: 10.5px; color: var(--muted); font-weight: 500; margin-right: auto; }
 :where([data-frame="bevel"]) .look-studio .ls-sub { color: color-mix(in srgb, var(--bar-text) 85%, transparent); margin-left: 4px; }
 :where([data-frame="textmode"]) .look-studio .ls-sub { color: var(--bg); opacity: .85; }
 .look-studio > .panel-head h3 { flex: 0 0 auto; }
 .look-studio .ls-body {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
-  display: flex; flex-direction: column; gap: 10px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 9px; padding: 10px 12px;
 }
 .look-studio .menu { background: var(--panel); }
 .look-studio .menu:not(.ls-inline-menu) { z-index: 120; }
@@ -1485,18 +1499,28 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-frame="bevel"]) .ls-specimen {
   border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px;
 }
+:where([data-frame="bevel"]) .ls-foot {
+  border-top: 1px solid var(--lo); box-shadow: inset 0 1px 0 var(--edge-lit); background: var(--face);
+}
+:where([data-frame="textmode"]) :is(.ls-anatomy-grid, .ls-spec-bar) {
+  border-color: var(--edge); background: var(--panel);
+}
+:where([data-frame="textmode"]) .ls-specimen {
+  border: 3px double var(--edge);
+}
 html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) { width: max-content; max-width: calc(100vw - 24px); }
 html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-item .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* Symmetrical 50/50 Primary Selector Deck — stacked micro-labels lock Design & Theme to identical pixel widths in every language */
 .ls-top-row {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: center;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end;
 }
 .ls-field {
-  display: flex; align-items: center; gap: 8px; font-size: 11.5px; min-width: 0; width: 100%;
+  display: flex; flex-direction: column; align-items: stretch; gap: 3px; font-size: 11.5px; min-width: 0; width: 100%;
 }
 .ls-field-k {
-  color: var(--muted); font-weight: 700; font-size: 10px; text-transform: uppercase;
-  letter-spacing: .07em; flex: none; min-width: 48px;
+  color: var(--muted); font-weight: 700; font-size: 9.5px; line-height: 1.1; text-transform: uppercase;
+  letter-spacing: .08em; flex: none;
 }
 .ls-drop-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; flex: 1 1 auto; width: 100%; max-width: 100%; height: 28px; padding: 0 9px; font-weight: 600; }
 .ls-drop-btn.theme-btn > span:not(.swatch) { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1514,9 +1538,9 @@ html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-ite
 .ls-tool-btn { height: 24px; padding: 0 9px; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .ls-tool-btn.led-btn { padding-left: 20px; }
 
-/* Symmetrical 4 x 2 Design Preset Bank — equal-width architectural keys with signature DNA emblems */
+/* Symmetrical 4 x 2 Design Preset Bank — equal-width architectural keys with distinct 10x10 signature DNA emblems */
 .ls-design-strip {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
 }
 .ls-pill {
   display: flex; align-items: center; justify-content: flex-start; gap: 7px;
@@ -1525,39 +1549,48 @@ html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-ite
 }
 .ls-pill-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ls-pill::before {
-  content: ""; flex: none; width: 9px; height: 9px; border-radius: 2px;
+  content: ""; flex: none; width: 10px; height: 10px; border-radius: 2px;
   border: 1px solid color-mix(in srgb, var(--edge) 80%, transparent);
   background: var(--well);
 }
+:where([data-frame="textmode"]) .ls-pill.on::before { border-color: var(--bg); }
 .ls-pill[data-preset="machined"]::before {
-  background: linear-gradient(90deg, var(--ui) 0 3px, color-mix(in srgb, var(--hi) 35%, var(--face)) 3px);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 60%, transparent);
+  background: linear-gradient(90deg, var(--ui) 0 3px, color-mix(in srgb, var(--hi) 38%, var(--face)) 3px);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 65%, transparent);
 }
 .ls-pill[data-preset="retro95"]::before {
   border-radius: 0; border-color: var(--edge);
-  background: linear-gradient(180deg, var(--ui) 0 3px, var(--well) 3px);
+  background:
+    linear-gradient(var(--bid), var(--bid)) 5px 5px / 2px 2px no-repeat,
+    linear-gradient(180deg, var(--ui) 0 3px, var(--well) 3px);
   box-shadow: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo);
 }
 .ls-pill[data-preset="classic95"]::before {
-  border-radius: 0;
-  background: var(--face);
+  border-radius: 0; border-color: var(--edge);
+  background: linear-gradient(180deg, var(--bar) 0 3px, var(--face) 3px);
   box-shadow: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--edge);
 }
 .ls-pill[data-preset="neows"]::before {
   border-radius: 1px;
-  background: linear-gradient(180deg, var(--caution) 0 3px, var(--panel) 3px);
+  background: linear-gradient(180deg, var(--caution) 0 3px, var(--well) 3px);
 }
 .ls-pill[data-preset="precision"]::before {
   border-radius: 1px;
-  background: linear-gradient(135deg, var(--title) 0 50%, var(--ui) 50%);
+  background:
+    linear-gradient(var(--ui), var(--ui)) center / 4px 4px no-repeat,
+    var(--title);
 }
 .ls-pill[data-preset="avionics"]::before {
   border-radius: 1px;
-  background: linear-gradient(180deg, var(--ui) 0 2px, var(--well) 2px);
+  background:
+    linear-gradient(var(--ui), var(--ui)) 0 0 / 100% 2px no-repeat,
+    linear-gradient(var(--ui), var(--ui)) 1px 6px / 2px 1px no-repeat,
+    linear-gradient(var(--ui), var(--ui)) 5px 6px / 2px 1px no-repeat,
+    var(--well);
 }
 .ls-pill[data-preset="vellum"]::before {
   border-radius: 0;
-  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 45%, transparent) 0 1.5px, transparent 1.5px 3.5px), var(--face);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 52%, transparent) 0 1.5px, transparent 1.5px 3.5px), var(--face);
 }
 .ls-pill[data-preset="baseline"]::before {
   border-radius: 2px;
@@ -1565,19 +1598,33 @@ html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-ite
 }
 .ls-design-desc {
   font-size: 11px; color: var(--muted); min-width: 0;
+  padding-left: 7px; border-left: 2px solid color-mix(in srgb, var(--ui) 75%, var(--edge));
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+:where([data-frame="bevel"]) .ls-design-desc { padding-left: 2px; border-left: 0; }
 
 .ls-specimen {
-  display: flex; flex-direction: column; gap: 9px;
+  display: flex; flex-direction: column; gap: 8px;
   padding: 9px; border: 1px solid var(--edge); border-radius: var(--radius);
   background: var(--bg);
 }
+/* Isolated Shadow DOM preview of Waves (Glass) mode — never mutates live background before Apply */
+.ls-scope[data-ls-glass="1"] .ls-specimen {
+  background:
+    radial-gradient(120% 90% at 15% 10%, color-mix(in srgb, var(--bid) 14%, transparent), transparent 58%),
+    radial-gradient(100% 85% at 88% 82%, color-mix(in srgb, var(--ask) 12%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--ui) 7%, var(--bg)), var(--bg));
+}
+.ls-scope[data-ls-glass="1"] .ls-specimen :is(.ls-mock-bar, .ls-card, .ls-inline-menu, .ls-inline-panel) {
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 55%, transparent), 0 4px 12px color-mix(in srgb, var(--ui) 12%, var(--shadow));
+}
 .ls-mock-bar {
   border: 1px solid var(--edge); border-radius: var(--radius);
-  padding: 4px 6px 5px; gap: 6px;
+  padding: 4px 5px 5px; gap: 5px;
 }
-.ls-mock-bar .deck-tools { margin-left: auto; min-width: 96px; }
+.ls-mock-bar .deck-row { gap: 3px; }
+.ls-mock-bar .deck-tools { margin-left: auto; min-width: 92px; }
 .ls-micro-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, .95fr) minmax(0, 1fr); gap: 8px; align-items: stretch; }
 .ls-micro-left { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .ls-card {
@@ -1589,17 +1636,21 @@ html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-ite
 .ls-fps-hz { font: 600 9.5px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); letter-spacing: .04em; }
 .ls-fps-card { flex: 1 1 auto; justify-content: space-between; }
 .ls-states-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-items: center; }
-.ls-states-row button { width: 100%; height: 22px; padding: 0 5px; font-size: 11px; white-space: nowrap; justify-content: center; text-align: center; }
+.ls-states-row button {
+  width: 100%; min-width: 0; height: 22px; padding: 0 5px; font-size: 11px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; justify-content: center; text-align: center;
+}
 .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 7%, var(--face)) !important; }
 .ls-sim-active { background: color-mix(in srgb, var(--text) 13%, var(--face)) !important; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 75%, transparent) !important; }
 :root[data-frame="bevel"] .ls-sim-active { border-width: 2px 0 0 2px !important; border-color: var(--bv-c-pressed) !important; border-image: var(--bv-pressed) 2 / 2px !important; background: var(--face) !important; box-shadow: none !important; }
 .ls-fps-preview-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.ls-fps-slot { flex: none; width: 106px; height: 20px; border-radius: 2px; overflow: hidden; }
+.ls-fps-slot { flex: none; width: 106px; height: 20px; border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, var(--edge) 60%, transparent); }
 .ls-fps-canvas { display: block; width: 106px; height: 20px; }
 .ls-mock-conn { font-size: 11px; color: var(--muted); display: inline-flex; align-items: center; }
 .ls-mock-conn::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--bid); margin-right: 5px; }
 
 .ls-inline-menu { position: static; display: flex; flex-direction: column; width: auto; min-width: 0; max-height: none; z-index: auto; }
+.ls-inline-menu .menu-item { flex: 1 1 auto; align-content: center; }
 :where(:root:not([data-frame="bevel"])) .ls-inline-menu .menu-item { padding: 5px 8px; gap: 7px; font-size: 11.5px; }
 .ls-inline-menu .menu-item .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ls-inline-menu .swatch i { width: 7px; height: 11px; }
@@ -1617,17 +1668,23 @@ html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-ite
 
 /* Symmetrical 2 x 3 Component Anatomy Console — every module spans 100% of its column with live resolved readout */
 .ls-anatomy-grid {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px;
   padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--title);
 }
 .ls-anat-row { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; }
-.ls-anat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
-.ls-anat-k { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); white-space: nowrap; }
-.ls-anat-val { font: 600 10px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); white-space: nowrap; }
+.ls-anat-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ls-anat-k { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); white-space: nowrap; }
+.ls-anat-val { display: inline-flex; align-items: center; gap: 4px; font: 600 10px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); white-space: nowrap; }
 .ls-anat-val[data-custom="1"] { color: color-mix(in srgb, var(--ui) 82%, var(--text)); }
+.ls-anat-val[data-custom="1"]::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--ui); }
 .look-studio .ls-seg { display: flex; width: 100%; }
 .look-studio .ls-seg button { height: 22px; padding: 0 7px; font-size: 11px; }
-.look-studio .ls-seg > button { flex: 1 1 auto; min-width: 0; justify-content: center; text-align: center; white-space: nowrap; }
+.look-studio .ls-seg > button {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: 1 1 auto; min-width: 0; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.look-studio .ls-seg.ls-seg-dense > button { padding: 0 4px; font-size: 10.5px; }
 
 .ls-foot {
   flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px;
@@ -1659,8 +1716,8 @@ html[data-bar="compact"] .look-studio .ls-design-desc { white-space: normal; }
 html[data-bar="compact"] .look-studio :is(button.ls-drop-btn, button.ls-tool-btn) { height: auto; min-height: 34px; max-width: 100%; }
 html[data-bar="compact"] .look-studio button.ls-pill { height: auto; min-height: 28px; padding: 3px 8px; }
 html[data-bar="compact"] .look-studio .ls-anat-row { flex-wrap: wrap; gap: 4px 8px; }
-html[data-bar="compact"] .look-studio .ls-seg { flex-wrap: wrap; max-width: 100%; }
-html[data-bar="compact"] .look-studio .ls-seg button { height: auto; min-height: 28px; padding: 3px 7px; font-size: 11px; }
+html[data-bar="compact"] .look-studio .ls-seg { flex-wrap: wrap; gap: 3px; max-width: 100%; }
+html[data-bar="compact"] .look-studio .ls-seg button { height: auto; min-height: 28px; margin-left: 0; border-radius: var(--radius); padding: 3px 7px; font-size: 11px; }
 html[data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
   position: static; inset: auto; width: auto; max-width: none; margin: 0; max-height: none; z-index: auto;
   border-bottom: 1px solid var(--edge); border-radius: var(--radius);

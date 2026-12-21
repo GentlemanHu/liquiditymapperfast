@@ -387,12 +387,13 @@ test('analog Signal LED, CRT Scope FPS renderer, and symmetrical Design Studio l
   // Exercise drawScope and drawStream on empty, steady, and hitched rings using a recording 2D context stub.
   const makeCtx = () => {
     const ops: string[] = [];
+    const arcs: { x: number; y: number; r: number }[] = [];
     const grad = { addColorStop: () => {} };
     const ctx = {
       fillStyle: '', strokeStyle: '', font: '', textAlign: 'start', textBaseline: 'alphabetic',
       globalAlpha: 1, lineWidth: 1, lineJoin: 'miter', lineCap: 'butt',
       setTransform: () => { ops.push('setTransform'); },
-      createLinearGradient: () => grad,
+      createLinearGradient: () => { ops.push('grad'); return grad; },
       fillRect: () => { ops.push('fillRect'); },
       beginPath: () => { ops.push('beginPath'); },
       moveTo: () => { ops.push('moveTo'); },
@@ -400,12 +401,12 @@ test('analog Signal LED, CRT Scope FPS renderer, and symmetrical Design Studio l
       closePath: () => { ops.push('closePath'); },
       fill: () => { ops.push('fill'); },
       stroke: () => { ops.push('stroke'); },
-      arc: () => { ops.push('arc'); },
+      arc: (x: number, y: number, r: number) => { ops.push('arc'); arcs.push({ x, y, r }); },
       fillText: (text: string) => { ops.push(`text:${text}`); },
       save: () => { ops.push('save'); },
       restore: () => { ops.push('restore'); },
     } as unknown as CanvasRenderingContext2D;
-    return { ctx, ops };
+    return { ctx, ops, arcs };
   };
 
   const ring = new StreamRing();
@@ -419,23 +420,41 @@ test('analog Signal LED, CRT Scope FPS renderer, and symmetrical Design Studio l
   const activeScope = makeCtx();
   drawScope(activeScope.ctx, 2, { ring, hz: 120, fpsFallback: 120, lamp: 'green' });
   assert.ok(activeScope.ops.filter(o => o === 'stroke').length === 2, 'active scope paints dual-pass bloom + core trace');
+  assert.ok(activeScope.ops.filter(o => o === 'grad').length >= 3, 'active scope paints well, beam persistence decay, and under-trace fill gradients');
   assert.ok(activeScope.ops.some(o => o.startsWith('text:') && o.endsWith(' FPS') && !o.includes('---')), 'active scope prints live FPS');
+
+  // High-overshoot samples (150% of nominal Hz) must stay cleanly inside top bezel without clipping leading beam dot.
+  const hotRing = new StreamRing();
+  for (let i = 0; i < STREAM_BARS; i++) hotRing.push(1000 / 90);
+  const hotScope = makeCtx();
+  drawScope(hotScope.ctx, 2, { ring: hotRing, hz: 60, fpsFallback: 60, lamp: 'green' });
+  const leadDot = hotScope.arcs[0]!;
+  assert.ok(leadDot.y - leadDot.r >= 1.2, `scope leading beam dot stays clear of top bezel (y=${leadDot.y}, r=${leadDot.r})`);
 
   const activeStream = makeCtx();
   drawStream(activeStream.ctx, 2, { ring, hz: 120, fpsFallback: 120, lamp: 'red' });
   assert.ok(activeStream.ops.filter(o => o === 'fillRect').length > STREAM_BARS * 2, 'active stream paints bars + hot phosphor peak caps');
 
-  // Verify symmetrical Design Studio layout, next-level LEDs, and cockpit micro-details in chrome.css and look-studio.ts.
+  // Verify symmetrical Design Studio layout, next-level LEDs, Waves staging isolation, and cockpit micro-details in chrome.css and look-studio.ts.
   const chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
   const studioTs = fs.readFileSync('src/app/look-studio.ts', 'utf8');
   assert.ok(chrome.includes('data-led="signal"'), 'chrome.css defines analog 3-bar Signal LED');
   assert.ok(chrome.includes(':root[data-led="signal"] .look-studio .ls-mock-bar .led-btn'), 'Signal LED works inside compact Design Studio');
+  assert.ok(chrome.includes('1px 6px / 2px 3px no-repeat') && chrome.includes('5px 4px / 2px 5px no-repeat') && chrome.includes('9px 1px / 2px 8px no-repeat'), 'Signal LED uses crisp integer pixel geometry inside 12x10 recessed well');
   assert.ok(chrome.includes('radial-gradient(circle at 32% 28%'), 'Jewel LED uses domed 3D optical specular gradient');
   assert.ok(!chrome.includes('calc(50% - 1px) 0 / min(calc(100% - 8px), 22px) 2px'), 'Retro-Futurist 95 drops stubby floating 22px latched dash');
+  assert.ok(chrome.includes('0 0 / calc(100% - 2px) 2px no-repeat'), 'Bevel latched top rail stops cleanly inside right 2px bevel');
   assert.ok(chrome.includes('grid-template-columns: repeat(4, minmax(0, 1fr))'), 'Design Preset Bank uses symmetrical 4x2 equal-width grid');
   assert.ok(chrome.includes('grid-template-columns: repeat(3, minmax(0, 1fr))'), 'Button states specimen uses symmetrical 3x2 keycap matrix');
   assert.ok(chrome.includes('align-items: stretch;'), 'Specimen micro-grid stretches all three columns to equal height');
+  assert.ok(chrome.includes('.ls-inline-menu .menu-item { flex: 1 1 auto; align-content: center; }'), 'Inline Overlays menu distributes rows evenly across stretched column height');
+  assert.ok(chrome.includes('.look-studio .ls-seg.ls-seg-dense > button { padding: 0 4px; font-size: 10.5px; }'), 'Dense 6-button LED rail tightens padding for verbose locales');
   assert.ok(chrome.includes('.ls-anat-val[data-custom="1"]'), 'Anatomy modules display live resolved spec readouts');
+  assert.ok(chrome.includes('.ls-scope[data-ls-glass="1"] .ls-specimen'), 'Waves Glass previews inside isolated Shadow DOM specimen');
+  assert.ok(chrome.includes('html[data-bar="compact"] .look-studio .ls-seg button { height: auto; min-height: 28px; margin-left: 0; border-radius: var(--radius);'), 'Compact wrapped anatomy segments drop -1px overhang');
   assert.ok(studioTs.includes('drawScope(fpsCtx,'), 'Design Studio live FPS specimen renders Scope mode');
   assert.ok(studioTs.includes("b.dataset.preset = d.id;"), 'Design Preset Bank tags each key with its signature preset emblem');
+  assert.ok(!studioTs.includes("store.set({ material:"), 'Waves never mutates live store before Apply');
+  assert.ok(studioTs.includes('material: stagedMaterial,'), 'Waves commits atomically with theme and look on Apply');
+  assert.ok(studioTs.includes("stagedMaterial = 'solid';"), 'Reset restores Waves material to solid');
 });
