@@ -782,3 +782,47 @@ test('5 canonical design philosophies (Material, Neumorphism, Glassmorphism, Ske
   assert.ok(studioTs.includes('heading: true, tip: phil.cue()'), 'Design dropdown groups presets under the 5 canonical philosophy headings');
   assert.ok(studioTs.includes('--md-dp1: initial;') && studioTs.includes('--neu-bg: initial;') && studioTs.includes('--gl-blur: initial;'), 'Shadow DOM :host severs inherited Material/Neumorphism/Glassmorphism tokens');
 });
+
+test('deep-layer CSS cascade invariants: Glassmorphism tooltip contrast, Waves harmony, close/replay/compact specificity, late CSS overrides, Bevel .lv-sw/.lv-box, and zero-jitter dropdowns', () => {
+  const chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
+
+  // 1. Glassmorphism frosted .tip / .toast / .shot-toast / .map-said must explicitly set color: var(--text) (never inherit invisible 1:1 var(--bg) or #f2f4f7).
+  const glFloatIdx = chrome.indexOf(':where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio), .lv-pop, .menu,');
+  const glFloatEnd = chrome.indexOf('}', glFloatIdx);
+  assert.ok(glFloatIdx > 0, 'Glassmorphism floating surface rule present');
+  const glFloatBlock = chrome.slice(glFloatIdx, glFloatEnd);
+  assert.ok(glFloatBlock.includes('.tip') && glFloatBlock.includes('.toast') && glFloatBlock.includes('.shot-toast') && glFloatBlock.includes('.map-said'), 'Glassmorphism styles .tip, .toast, .shot-toast, and .map-said');
+  assert.ok(glFloatBlock.includes('color: var(--text);'), 'Glassmorphism floating rule sets explicit high-contrast color: var(--text)');
+
+  // 2. Waves (data-material="glass" & .ls-scope[data-ls-glass="1"]) harmonizes with Glassmorphism & Neumorphism without clobbering .look-studio or stacking double blur.
+  assert.ok(chrome.includes('html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.panel:not(.look-studio), .menu):not(.glass-over)'), 'Waves + Glassmorphism avoids stacking backdrop-filter over transparent WebGL glass panels');
+  assert.ok(chrome.includes('html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .look-studio'), 'Waves + Glassmorphism keeps .look-studio transparent over ::before frost');
+  assert.ok(chrome.includes('.ls-scope[data-ls-glass="1"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .look-studio'), 'Design Studio Waves Glass preview keeps Glassmorphism ::before frost visible');
+  assert.ok(chrome.includes('html[data-material="glass"][data-philosophy="neumorphism"]:not([data-frame="bevel"]) :is(.look-studio, .look-studio .menu, .look-studio .ls-inline-panel)'), 'Waves + Neumorphism preserves --neu-bg inside Design Studio');
+
+  // 3. Close buttons match base (0,3,0) specificity via .panel .srow .x across Material Paper, Neumorphism, Glassmorphism, and Precision.
+  assert.ok(chrome.includes(':where([data-design="material"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, button.help)'), 'Material Paper round close keys beat base (0,3,0)');
+  assert.ok(chrome.includes(':where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, .pane-more,'), 'Neumorphism close & pane keys beat base (0,3,0)');
+  assert.ok(chrome.includes(':where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, .pane-more,'), 'Glassmorphism close & pane keys beat base (0,3,0)');
+
+  // 4. Replay bar rules use full .pane.heat .replay-bar (0,3,0) specificity across all philosophies (matching styles.css:1907).
+  assert.ok((chrome.split('.pane.heat .replay-bar').length - 1) >= 8, 'all philosophies match .pane.heat .replay-bar (0,3,0) specificity');
+
+  // 5. Compact bottom-sheet rules attach html[data-bar="compact"] to the root (never nested inside :where([data-philosophy=...])!) and exclude .look-studio & .ls-inline-panel.
+  assert.ok(!chrome.includes(':is(.sheet, .lv-sheet, html[data-bar="compact"]'), 'no invalid descendant html[data-bar="compact"] inside root :where()');
+  for (const phil of ['material', 'neumorphism', 'glassmorphism']) {
+    assert.ok(chrome.includes(`html[data-bar="compact"]:where([data-philosophy="${phil}"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu))`), `${phil} compact bottom sheets beat mobile.css (0,2,1)`);
+  }
+
+  // 6. Bevel styles .lv-sw and .lv-box inside Liq levels popovers/panels as Win95 sunken checkboxes, and late CSS surfaces (.pos-inspector, .data-panel, .lb-steps th.lb-st) are covered.
+  assert.ok(chrome.includes(':root[data-frame="bevel"] .lv-sw {') && chrome.includes(':root[data-frame="bevel"] .lv-box {'), 'Bevel turns Liq levels .lv-sw and .lv-box into Win95 sunken checkboxes');
+  assert.ok((chrome.split('.pos-inspector').length - 1) >= 8, '.pos-inspector styled across all 5 philosophies above late-imported positions.css');
+  assert.ok(chrome.includes(':root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .lb-steps th.lb-st'), 'Neumorphism overrides opaque --panel sticky header in late-imported liq-band.css');
+  assert.ok(chrome.includes(':root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps th.lb-st'), 'Glassmorphism overrides opaque --panel sticky header in late-imported liq-band.css');
+  assert.ok(chrome.includes('.keylevel-grid:not(.anchor-grid) label') && !chrome.includes('.anchor-grid label) > input[type="checkbox"]'), 'custom philosophy checkboxes preserve per-line accentColor on .anchor-grid');
+
+  // 7. Amber Phosphor keycap refinement is scoped away from Material/Neumorphism/Glassmorphism/Flat; Design Studio dropdowns pin 2px padding & 132px philosophy column.
+  assert.ok(chrome.includes(':where([data-theme-id="amber"]:is([data-design="machined"], [data-design="neows"], [data-design="baseline"]):not([data-frame="bevel"]))'), 'Amber Phosphor machined bevel does not clobber Material/Neumorphism/Glassmorphism/Flat');
+  assert.ok(chrome.includes(':where(html:not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding: 2px; }'), 'desktop Design Studio open dropdowns pin 2px padding for zero-drift philosophy hover');
+  assert.ok(chrome.includes('grid-template-columns: 132px minmax(0, 1fr);'), 'Philosophy Matrix label column accommodates verbose locales without ellipsis');
+});

@@ -164,7 +164,7 @@ dialog:focus-visible { outline: none; }
 /* The browser's own controls (a check box, a slider) take the theme's accent. */
 :where(:root:not([data-frame="bevel"])) { accent-color: var(--ui); }
 /* A held button is a step darker than its face: a click answers. */
-:where([data-frame="editor"], [data-frame="paper"]) button:active:not(:disabled):not(.on) { background: color-mix(in srgb, var(--text) 12%, var(--face)); }
+:where([data-frame="editor"], [data-frame="paper"]) button:active:where(:not(:disabled, .on, .draw-swatch, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .lv-row, .lv-how, .lv-cell, .pos-why, .gf-row, .data-item, .data-login button)) { background: color-mix(in srgb, var(--text) 12%, var(--face)); }
 /* Except a button that is filled with the accent (the tour's four, the Run locally panel's Copy for AI): held, it is the same step darker as under the pointer. The Editor and Paper frames hold a
    button in a grey and Text mode inverts it, and the accent's label (white, or near-black) cannot be read on either: "Next" lost its label for as long as
    the mouse was down (1.3:1 at the worst). The bar's Tour is lit (`on`), not filled, since 2026-11-13: it is held as the lit buttons are. */
@@ -907,11 +907,11 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   --mark-gear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3.5'/%3E%3Cpath d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'/%3E%3C/svg%3E");
 }
 
-/* --- Amber Phosphor tactile keycap refinement (Opus + Astra: clear surface step on warm CRT chassis) --- */
-:where([data-theme-id="amber"]) .toolbar :is(button:where(:not(.on, .menu-item, .help, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+/* --- Amber Phosphor tactile keycap refinement (Opus + Astra: clear surface step on warm CRT chassis; scoped to Skeuomorphism/Baseline Editor so Material, Neumorphism, Glassmorphism, and Flat Design stay authentic) --- */
+:where([data-theme-id="amber"]:is([data-design="machined"], [data-design="neows"], [data-design="baseline"]):not([data-frame="bevel"])) .toolbar :is(button:where(:not(.on, .menu-item, .help, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
   box-shadow: inset 0 1px 0 #3d2c10, inset 0 -1px 0 #000000;
 }
-:where([data-theme-id="amber"]) .toolbar :is(button:where(:not(.on, .menu-item, .help, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select):hover:where(:not(:disabled)) {
+:where([data-theme-id="amber"]:is([data-design="machined"], [data-design="neows"], [data-design="baseline"]):not([data-frame="bevel"])) .toolbar :is(button:where(:not(.on, .menu-item, .help, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select):hover:where(:not(:disabled)) {
   background: #2c200d;
   border-color: #c4881a;
 }
@@ -939,11 +939,15 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--title)), var(--title));
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 34%, transparent);
 }
-:where([data-design="machined"][data-frame="editor"]) :is(.lv-pop, dialog.coins, dialog.guide, .pane .popover, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor) {
+:where([data-design="machined"][data-frame="editor"]) :is(.lv-pop, dialog.coins, dialog.guide, .pane .popover, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor) {
   border-color: var(--edge);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), 0 6px 16px var(--shadow), 0 1px 3px var(--shadow);
 }
-:where([data-design="machined"][data-frame="editor"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .rl-prompt, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste) {
+:root[data-design="machined"][data-frame="editor"] .pos-inspector {
+  border-color: var(--edge); border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), 0 6px 16px var(--shadow), 0 1px 3px var(--shadow);
+}
+:where([data-design="machined"][data-frame="editor"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .panel .rl-prompt, .key-form .key-in, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste) {
   box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 58%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--hi) 22%, transparent);
 }
 :where([data-design="machined"][data-frame="editor"]) :is(.panel-tools, .help-inline, .bar-ed-banner, .pp-heal, .pp-confirm, .lv-pic, .candle-preview) {
@@ -1028,14 +1032,52 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :root[data-frame="bevel"][data-design="classic95"][data-bar="compact"] :is(.panel-head, .sheet-head) {
   background: var(--bar);
 }
-:where([data-design="classic95"][data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, dialog.coins, dialog.guide, .tour-card, .menu, .pane .popover, .hovercard, .replay-bar, .draw-rail, .draw-editor, .draw-say, .bar-editor) {
+:where([data-design="classic95"][data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, dialog.coins, dialog.guide, .tour-card, .menu, .pane .popover, .hovercard, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .bar-editor) {
   box-shadow: none;
 }
-/* Deep-layer Bevel coverage across 2+ layers: coin picker wells, levels popovers, draw rails, replay bar, code/prompt wells, and bar-editor trays. */
-:where([data-frame="bevel"]) :is(dialog.coins, .lv-pop, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .replay-bar) {
+/* Deep-layer Bevel coverage across 2+ layers: coin picker wells, levels popovers & switches/boxes, draw rails, replay bar, code/prompt wells, Data panel, Positions inspector, and bar-editor trays. */
+:where([data-frame="bevel"]) :is(dialog.coins, .lv-pop, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .pane.heat .replay-bar) {
   background: var(--face); border: 2px solid; border-color: var(--bv-c-window); border-image: var(--bv-window) 2 / 2px; border-radius: 0;
 }
-:where([data-frame="bevel"]) :is(.coin-list, .rl-prompt, .script-source, .bar-ed-paste, .pp-heal, .pp-confirm, .lv-pic, .candle-preview) {
+:root[data-frame="bevel"] .pos-inspector {
+  background: var(--face); border: 2px solid; border-color: var(--bv-c-window); border-image: var(--bv-window) 2 / 2px; border-radius: 0; box-shadow: var(--bv-shadow);
+}
+:root[data-frame="bevel"] .data-list { background: var(--face); border-right-color: var(--lo); }
+:root[data-frame="bevel"] .data-panel .data-list > button.on { background: var(--bar); color: var(--bar-text); box-shadow: none; border-radius: 0; font-weight: 400; }
+:root[data-frame="bevel"] .data-panel .data-list > button.on small { color: var(--bar-text); }
+:root[data-frame="bevel"] .data-sample { background: var(--well); border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; border-radius: 0; }
+:root[data-frame="bevel"] .data-sample th { background: var(--face); border-bottom-color: var(--edge); }
+:root[data-frame="bevel"] :is(.data-form input, .key-form .key-in) {
+  background: var(--well); color: var(--text); border: 1px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; border-radius: 0; box-shadow: none;
+}
+:root[data-frame="bevel"] .data-foot .data-go {
+  background: var(--face); color: var(--text); border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-default) 3 / 3px; border-radius: 0;
+}
+:root[data-frame="bevel"] .lb-steps th.lb-st { background: var(--face); }
+:root[data-frame="bevel"] .lb-steps tbody tr[data-step]:hover th.lb-st { background: color-mix(in srgb, var(--text) 4%, var(--face)); }
+:root[data-frame="bevel"] .lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--text) 10%, var(--face)); }
+/* Authentic Win95 sunken checkboxes for Liq levels .lv-sw & .lv-box (matching .panel .switch right above them) */
+:root[data-frame="bevel"] .lv-sw {
+  width: 13px; height: 13px; border: 1px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; border-radius: 0;
+  background: var(--well); box-shadow: none; transition: none;
+}
+:root[data-frame="bevel"] .lv-row[aria-checked="true"] .lv-sw { background: var(--well); box-shadow: none; }
+:root[data-frame="bevel"] .lv-sw::after {
+  top: 0; left: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none; transform: none; transition: none; background: none;
+}
+:root[data-frame="bevel"] .lv-row[aria-checked="true"] .lv-sw::after { transform: none; background: var(--bv-check) center / 7px 7px no-repeat; }
+:root[data-frame="bevel"][data-bar="compact"] .lv-sw,
+:root[data-frame="bevel"] :is(.lv-sheet, .lv-in-sheet) .lv-sw { width: 20px; height: 20px; }
+:root[data-frame="bevel"][data-bar="compact"] .lv-row[aria-checked="true"] .lv-sw::after,
+:root[data-frame="bevel"] :is(.lv-sheet, .lv-in-sheet) .lv-row[aria-checked="true"] .lv-sw::after { background-size: 14px 14px; }
+:root[data-frame="bevel"] .lv-box {
+  width: 13px; height: 13px; border: 1px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; border-radius: 0; background: var(--well);
+}
+:root[data-frame="bevel"] .lv-cell.sel .lv-box { border-color: var(--bv-c-sunken); background: var(--bv-check) center / 7px 7px no-repeat, var(--well); }
+:root[data-frame="bevel"] .lv-cell.sel .lv-box::after { content: none; }
+:root[data-frame="bevel"] :is(.lv-sheet, .lv-in-sheet) .lv-box { width: 20px; height: 20px; }
+:root[data-frame="bevel"] :is(.lv-sheet, .lv-in-sheet) .lv-cell.sel .lv-box { background-size: 14px 14px, auto; }
+:where([data-frame="bevel"]) :is(.coin-list, .panel .rl-prompt, .script-source, .bar-ed-paste, .pp-heal, .pp-confirm, .lv-pic, .candle-preview) {
   background: var(--well); border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; border-radius: 0;
 }
 :where([data-frame="bevel"]) .coin-row.on { background: var(--bar); color: var(--bar-text); }
@@ -1080,7 +1122,10 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-design="retro95"][data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, .tour-card, .menu) {
   box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
 }
-:where([data-design="retro95"][data-frame="bevel"]) :is(dialog.coins, dialog.guide, .pane .popover, .hovercard, .replay-bar, .draw-rail, .draw-editor, .draw-say) {
+:where([data-design="retro95"][data-frame="bevel"]) :is(dialog.coins, dialog.guide, .pane .popover, .hovercard, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say) {
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
+}
+:root[data-design="retro95"][data-frame="bevel"] .pos-inspector {
   box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
 }
 :where([data-design="retro95"][data-frame="bevel"]) :is(.bar-ed-head, dialog.venues > h3, dialog.coins > h3) {
@@ -1150,8 +1195,15 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-design="neows"]:not([data-frame="bevel"])) :is(.panel, .menu, dialog.venues, .tour-card) {
   border-top: 2px solid var(--caution);
 }
-:where([data-design="neows"]:not([data-frame="bevel"])) :is(.lv-pop, dialog.coins, dialog.guide, .pane .popover, .hovercard, .replay-bar, .draw-rail, .draw-editor, .bar-editor) {
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.lv-pop, dialog.coins, dialog.guide, .pane .popover, .hovercard, .pane.heat .replay-bar, .draw-rail, .draw-editor, .bar-editor) {
   border-top: 2px solid var(--caution);
+}
+:root[data-design="neows"]:not([data-frame="bevel"]) .pos-inspector { border-top: 2px solid var(--caution); border-radius: var(--radius); }
+:root[data-design="neows"]:not([data-frame="bevel"]) .data-panel .data-list > button.on {
+  background: color-mix(in srgb, var(--caution) 16%, var(--panel)); box-shadow: inset 3px 0 0 var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.draw-rail .draw-icon.on, .draw-editor .draw-icon.on) {
+  background: color-mix(in srgb, var(--caution) 18%, var(--face)); border-color: var(--caution); color: var(--text); box-shadow: inset 0 -2px 0 var(--caution);
 }
 :where([data-design="neows"]:not([data-frame="bevel"])) .panel-head h3,
 :where([data-design="neows"]:not([data-frame="bevel"])) :is(dialog.venues > h3, dialog.coins > h3, .guide-head h1, .bar-ed-title, .panel h4, .menu-heading, .pane-head strong) {
@@ -1175,7 +1227,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: color-mix(in srgb, var(--caution) 16%, var(--panel));
   box-shadow: inset 2px 0 0 var(--caution);
 }
-:where([data-design="neows"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .rl-prompt, .script-source, .bar-ed-input, .bar-ed-paste) {
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .panel .rl-prompt, .key-form .key-in, .script-source, .bar-ed-input, .bar-ed-paste) {
   background: var(--well);
   box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 62%, transparent);
 }
@@ -1222,25 +1274,41 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: color-mix(in srgb, var(--well) 36%, var(--face));
   box-shadow: none;
 }
-:where([data-design="precision"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
   background: var(--title);
   box-shadow: none;
 }
-:where([data-design="precision"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
   background: color-mix(in srgb, var(--text) 6%, var(--title));
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data) {
+  background: var(--title); box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x):hover {
+  background: color-mix(in srgb, var(--text) 6%, var(--title)); border-color: var(--text);
 }
 :where([data-design="precision"]:not([data-frame="bevel"])) .split > .split-cfg:not(:hover, .open) {
   background: color-mix(in srgb, var(--well) 40%, var(--title));
+  box-shadow: none;
 }
-:where([data-design="precision"]:not([data-frame="bevel"])) button.on {
+:where([data-design="precision"]:not([data-frame="bevel"])) button.on,
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.draw-rail .draw-icon.on, .draw-editor .draw-icon.on) {
   background: color-mix(in srgb, var(--ui) 16%, var(--well));
   border-color: var(--ui);
   color: var(--text);
   box-shadow: none;
 }
-:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel, .lv-pop, .menu, dialog.venues, dialog.coins, dialog.guide, .tour-card, .pane .popover, .hovercard, .tip, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor) {
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel, .lv-pop, .menu, dialog.venues, dialog.coins, dialog.guide, .tour-card, .pane .popover, .hovercard, .tip, .toast, .shot-toast, .map-said, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor, .panel .srow.dragging) {
   border: 1px solid var(--edge);
   box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) :is(.sheet, .lv-sheet),
+html[data-bar="compact"]:where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)) {
+  border-color: var(--edge); box-shadow: none;
+}
+:root[data-design="precision"]:not([data-frame="bevel"]) .pos-inspector { border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: none; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history) {
+  background: var(--title); box-shadow: none;
 }
 :where([data-design="precision"]:not([data-frame="bevel"])) .panel-head { box-shadow: none; background: var(--title); }
 :where([data-design="precision"]:not([data-frame="bevel"])) :is(.panel .srow, .bar-ed-chip, .bar-ed-pill, .bar-ed-sug, .lv-fold, .lv-view) {
@@ -1294,11 +1362,14 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   letter-spacing: .04em;
   text-transform: uppercase;
 }
-:where([data-design="avionics"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+:where([data-design="avionics"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .draw-swatch, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
   box-shadow: none;
 }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .split > .split-cfg:not(:hover, .open) {
+  background: var(--title); box-shadow: none;
+}
 :where([data-design="avionics"]) button.on,
-:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on) {
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on, .draw-rail .draw-icon.on, .draw-editor .draw-icon.on) {
   background: var(--face);
   border-color: var(--ui);
   color: var(--text);
@@ -1308,9 +1379,19 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   border-top: 2px solid color-mix(in srgb, var(--ui) 78%, var(--edge));
   box-shadow: none;
 }
-:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.lv-pop, dialog.coins, dialog.guide, .pane .popover, .hovercard, .tip, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor) {
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.lv-pop, dialog.coins, dialog.guide, .pane .popover, .hovercard, .tip, .toast, .shot-toast, .map-said, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor, .panel .srow.dragging) {
   border: 1px solid var(--edge);
   border-top: 2px solid color-mix(in srgb, var(--ui) 78%, var(--edge));
+  box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.sheet, .lv-sheet),
+html[data-bar="compact"]:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)) {
+  border-top: 2px solid color-mix(in srgb, var(--ui) 78%, var(--edge)); box-shadow: none;
+}
+:root[data-design="avionics"]:not([data-frame="bevel"]) .pos-inspector {
+  border: 1px solid var(--edge); border-top: 2px solid color-mix(in srgb, var(--ui) 78%, var(--edge)); border-radius: var(--radius); box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history) {
   box-shadow: none;
 }
 :where([data-design="avionics"]:not([data-frame="bevel"])) .panel-head { box-shadow: none; }
@@ -1360,11 +1441,14 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-design="vellum"]) .toolbar .deck.deck-tools > legend.tools-legend .tools-legend-rule {
   background: var(--line);
 }
-:where([data-design="vellum"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+:where([data-design="vellum"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .draw-swatch, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
   box-shadow: none;
 }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .split > .split-cfg:not(:hover, .open) {
+  background: var(--title); box-shadow: none;
+}
 :where([data-design="vellum"]) button.on,
-:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on) {
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on, .draw-rail .draw-icon.on, .draw-editor .draw-icon.on) {
   border-color: var(--ui);
   color: var(--text);
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 11%, transparent) 0 1px, transparent 1px 5px), var(--face);
@@ -1373,10 +1457,23 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-design="vellum"]) :is(.panel, .menu, dialog.venues, .tour-card) {
   box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
 }
-:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.lv-pop, dialog.coins, dialog.guide, .pane .popover, .hovercard, .tip, .shot-toast, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor) {
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.lv-pop, dialog.coins, dialog.guide, .pane .popover, .hovercard, .tip, .toast, .shot-toast, .map-said, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor) {
   border-radius: 0;
   border-color: var(--edge);
   box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.sheet, .lv-sheet),
+html[data-bar="compact"]:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)) {
+  border-radius: 0; border-color: var(--edge);
+  box-shadow: 0 -3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:root[data-design="vellum"]:not([data-frame="bevel"]) .pos-inspector {
+  border-radius: 0; border-color: var(--edge); box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:root[data-design="vellum"]:not([data-frame="bevel"]) .data-panel .data-list > button.on {
+  border-radius: 0;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 11%, transparent) 0 1px, transparent 1px 5px), color-mix(in srgb, var(--ui) 10%, var(--panel));
+  box-shadow: inset 2px 0 0 var(--ui);
 }
 :where([data-design="vellum"]:not([data-frame="bevel"])) .panel-head { box-shadow: none; }
 :where([data-design="vellum"]:not([data-frame="bevel"])) :is(.lv-row, .lv-radio, .lv-radio:first-child, .lv-radio:last-child, .lv-fold, .lv-fold-mark, .lv-view, .lv-act, .lv-box, .lv-pic, .coin-tag, .plus-tag, .menu-item .tag) {
@@ -1445,32 +1542,68 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: var(--md-tint);
   box-shadow: var(--md-dp1);
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
   background: var(--face);
   border-color: color-mix(in srgb, var(--edge) 45%, var(--line));
   box-shadow: var(--md-dp1);
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
   background: color-mix(in srgb, var(--ui) 8%, var(--face));
   border-color: color-mix(in srgb, var(--ui) 55%, var(--edge));
   box-shadow: var(--md-dp2);
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) button:active:where(:not(:disabled, .on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .ls-apply-btn)) {
+:where([data-philosophy="material"]:not([data-frame="bevel"])) button:active:where(:not(:disabled, .on, .draw-swatch, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .lv-row, .lv-how, .lv-cell, .pos-why, .gf-row, .data-item, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .ls-apply-btn)) {
   background: color-mix(in srgb, var(--ui) 14%, var(--face));
   box-shadow: none;
 }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) button.open:where(:not(.on)) {
+  background: color-mix(in srgb, var(--ui) 12%, var(--face));
+  border-color: color-mix(in srgb, var(--ui) 60%, var(--edge));
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .split > .split-cfg:not(:hover, .open) {
+  background: var(--md-tint);
+  border-color: color-mix(in srgb, var(--edge) 45%, var(--line));
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data) {
+  background: var(--face);
+  border-color: color-mix(in srgb, var(--edge) 42%, var(--line));
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data):hover {
+  background: color-mix(in srgb, var(--ui) 8%, var(--face));
+  border-color: color-mix(in srgb, var(--ui) 55%, var(--edge));
+  box-shadow: var(--md-dp2);
+}
 :where([data-philosophy="material"]:not([data-frame="bevel"])) button.on,
-:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on) {
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on, .draw-rail .draw-icon.on, .draw-editor .draw-icon.on) {
   background: color-mix(in srgb, var(--ui) 18%, var(--panel));
   border-color: color-mix(in srgb, var(--ui) 72%, var(--edge));
   color: var(--text);
   box-shadow: var(--md-dp1);
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel, .lv-pop, .menu, .pane .popover, .hovercard, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor) {
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel, .lv-pop, .menu, .pane .popover, .hovercard, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor, .panel .srow.dragging) {
   background: var(--panel);
   border: 1px solid color-mix(in srgb, var(--edge) 38%, var(--line));
   border-radius: calc(var(--radius) + 4px);
   box-shadow: var(--md-dp4);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.sheet, .lv-sheet),
+html[data-bar="compact"]:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)) {
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--edge) 38%, var(--line));
+  border-bottom: 0;
+  border-radius: calc(var(--radius) + 6px) calc(var(--radius) + 6px) 0 0;
+  box-shadow: 0 -6px 22px rgba(0, 0, 0, .18), var(--md-dp8);
+}
+:root[data-philosophy="material"]:not([data-frame="bevel"]) .pos-inspector {
+  background: var(--panel); border: 1px solid color-mix(in srgb, var(--edge) 38%, var(--line)); border-radius: calc(var(--radius) + 4px); box-shadow: var(--md-dp4);
+}
+:root[data-philosophy="material"]:not([data-frame="bevel"]) :is(.data-list, .data-sample th) { background: var(--md-tint); border-color: color-mix(in srgb, var(--edge) 28%, var(--line)); }
+:root[data-philosophy="material"]:not([data-frame="bevel"]) .data-form input { background: var(--well); border-color: color-mix(in srgb, var(--edge) 55%, var(--line)); border-radius: var(--radius); }
+:root[data-philosophy="material"]:not([data-frame="bevel"]) .data-panel .data-list > button.on {
+  background: color-mix(in srgb, var(--ui) 14%, var(--panel)); box-shadow: none; border-radius: var(--radius);
 }
 :where([data-philosophy="material"]:not([data-frame="bevel"])) :is(dialog.venues, dialog.coins, dialog.guide, .tour-card, .look-studio) {
   background: var(--panel);
@@ -1484,7 +1617,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   border-bottom: 1px solid color-mix(in srgb, var(--edge) 28%, var(--line));
   box-shadow: none;
 }
-:where([data-design="material"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .sheet-x, button.help) {
+:where([data-design="material"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, button.help) {
   border-radius: 999px;
 }
 :where([data-philosophy="material"]:not([data-frame="bevel"])) .menu { padding: 4px; }
@@ -1499,13 +1632,16 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   border-color: color-mix(in srgb, var(--edge) 30%, var(--line));
   border-radius: var(--radius);
 }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .panel-body > .help-inline[data-topic] {
+  margin: 4px 0 8px; border: 1px solid color-mix(in srgb, var(--edge) 30%, var(--line));
+}
 :where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel .srow, .bar-ed-chip, .bar-ed-pill, .bar-ed-sug, .lv-fold, .lv-view) {
   background: var(--face);
   border-color: color-mix(in srgb, var(--edge) 35%, var(--line));
   border-radius: var(--radius);
   box-shadow: var(--md-dp1);
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .rl-prompt, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste) {
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .panel .rl-prompt, .key-form .key-in, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste) {
   background: var(--well);
   border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line));
   border-radius: var(--radius);
@@ -1544,7 +1680,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb {
   width: 14px; height: 14px; border-radius: 50%; background: var(--ui); border: 2px solid var(--panel); box-shadow: var(--md-dp2);
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.tip, .shot-toast) {
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.tip, .toast, .shot-toast, .map-said) {
   border-radius: var(--radius);
   box-shadow: var(--md-dp4);
 }
@@ -1552,6 +1688,11 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   border-radius: calc(var(--radius) + 2px);
   border-color: color-mix(in srgb, var(--edge) 42%, var(--line));
   box-shadow: var(--md-dp2);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history):hover {
+  background: color-mix(in srgb, var(--ui) 8%, var(--face));
+  border-color: color-mix(in srgb, var(--ui) 55%, var(--edge));
+  box-shadow: var(--md-dp4);
 }
 :where([data-philosophy="material"]:not([data-frame="bevel"])) .pane-head {
   background: var(--panel);
@@ -1616,31 +1757,79 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: var(--neu-bg);
   box-shadow: var(--neu-in);
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select, .panel-x, .guide-x, .sheet-x, button.help) {
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select, button.help) {
   background: var(--neu-bg);
   border-color: var(--neu-edge);
   box-shadow: var(--neu-out);
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
   background: color-mix(in srgb, var(--hi) 10%, var(--neu-bg));
   border-color: color-mix(in srgb, var(--ui) 45%, var(--neu-edge));
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) button:active:where(:not(:disabled, .menu-item, .dock-tab, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .ls-apply-btn)) {
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) button:active:where(:not(:disabled, .draw-swatch, .menu-item, .dock-tab, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .lv-row, .lv-how, .lv-cell, .pos-why, .gf-row, .data-item, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .ls-apply-btn)),
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) button.help:active:not(:disabled) {
+  background: var(--neu-bg);
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) button.open:where(:not(.on)) {
+  background: color-mix(in srgb, var(--ui) 10%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--ui) 52%, var(--neu-edge));
+  box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .split > .split-cfg:not(:hover, .open) {
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data) {
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data):hover {
+  background: color-mix(in srgb, var(--hi) 10%, var(--neu-bg));
+  border-color: color-mix(in srgb, var(--ui) 45%, var(--neu-edge));
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data):active {
   background: var(--neu-bg);
   box-shadow: var(--neu-in);
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) button.on,
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on) {
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on, .draw-rail .draw-icon.on, .draw-editor .draw-icon.on) {
   background: color-mix(in srgb, var(--ui) 14%, var(--neu-bg));
   border-color: color-mix(in srgb, var(--ui) 62%, var(--neu-edge));
   color: var(--text);
   box-shadow: var(--neu-in);
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel, .lv-pop, .menu, dialog.venues, dialog.coins, dialog.guide, .tour-card, .pane .popover, .hovercard, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor, .sheet, .lv-sheet, .look-studio) {
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel, .lv-pop, .menu, dialog.venues, dialog.coins, dialog.guide, .tour-card, .pane .popover, .hovercard, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor, .look-studio, .panel .srow.dragging) {
   background: var(--neu-bg);
   border: 1px solid var(--neu-edge);
   border-radius: calc(var(--radius) + 3px);
   box-shadow: var(--neu-float);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.sheet, .lv-sheet),
+html[data-bar="compact"]:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)) {
+  background: var(--neu-bg);
+  border: 1px solid var(--neu-edge);
+  border-bottom: 0;
+  border-radius: calc(var(--radius) + 5px) calc(var(--radius) + 5px) 0 0;
+  box-shadow: var(--neu-float);
+}
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .pos-inspector {
+  background: var(--neu-bg); border: 1px solid var(--neu-edge); border-radius: calc(var(--radius) + 3px); box-shadow: var(--neu-float);
+}
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) :is(.data-list, .data-sample th) { background: var(--neu-bg); border-color: var(--neu-edge); }
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .data-sample { background: color-mix(in srgb, var(--well) 48%, var(--neu-bg)); border-color: var(--neu-edge); box-shadow: var(--neu-in); }
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .data-form input { background: color-mix(in srgb, var(--well) 48%, var(--neu-bg)); border-color: var(--neu-edge); border-radius: var(--radius); box-shadow: var(--neu-in); }
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .data-panel .data-list > button.on {
+  background: color-mix(in srgb, var(--ui) 12%, var(--neu-bg)); box-shadow: var(--neu-in); border-radius: var(--radius);
+}
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .lb-steps th.lb-st { background: var(--neu-bg); }
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr[data-step]:hover th.lb-st { background: color-mix(in srgb, var(--text) 4%, var(--neu-bg)); }
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--text) 10%, var(--neu-bg)); }
+html[data-material="glass"][data-philosophy="neumorphism"]:not([data-frame="bevel"]) :is(.look-studio, .look-studio .menu, .look-studio .ls-inline-panel) {
+  background: var(--neu-bg);
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel-head, .guide-head, .sheet-head, .bar-ed-head) {
   background: var(--neu-bg);
@@ -1654,11 +1843,14 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: color-mix(in srgb, var(--ui) 12%, var(--neu-bg));
   box-shadow: var(--neu-in);
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .rl-prompt, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste, .panel-tools, .help-inline, .bar-ed-banner, .pp-heal, .pp-confirm, .lv-pic, .candle-preview) {
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .panel .rl-prompt, .key-form .key-in, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste, .panel-tools, .help-inline, .bar-ed-banner, .pp-heal, .pp-confirm, .lv-pic, .candle-preview) {
   background: color-mix(in srgb, var(--well) 48%, var(--neu-bg));
   border: 1px solid var(--neu-edge);
   border-radius: var(--radius);
   box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel-body > .help-inline[data-topic] {
+  margin: 4px 0 8px;
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel .srow, .bar-ed-chip, .bar-ed-pill, .bar-ed-sug, .lv-fold, .lv-view) {
   background: var(--neu-bg);
@@ -1705,7 +1897,10 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history) {
   background: var(--neu-bg); border-color: var(--neu-edge); box-shadow: var(--neu-out);
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.tip, .shot-toast) {
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history):hover {
+  background: color-mix(in srgb, var(--hi) 10%, var(--neu-bg)); border-color: color-mix(in srgb, var(--ui) 45%, var(--neu-edge)); box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.tip, .toast, .shot-toast, .map-said) {
   border-radius: var(--radius); box-shadow: var(--neu-float);
 }
 /* Tactile Ceramic (`neupress`): chamfered 4px precision ceramic detents, carved square-capsule switches & milled thumb */
@@ -1775,31 +1970,104 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: color-mix(in srgb, var(--gl-surface-hi) 62%, transparent);
   box-shadow: inset 0 1px 0 var(--gl-rim);
 }
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
   background: var(--gl-surface-hi);
   border-color: var(--gl-border);
   box-shadow: inset 0 1px 0 var(--gl-rim), 0 1px 2px rgba(0, 0, 0, .10);
 }
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
   background: color-mix(in srgb, var(--ui) 12%, var(--gl-surface-hi));
   border-color: color-mix(in srgb, var(--ui) 58%, var(--gl-border));
   box-shadow: inset 0 1px 0 var(--gl-rim), 0 2px 8px color-mix(in srgb, var(--ui) 16%, transparent);
 }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) button:active:where(:not(:disabled, .on, .draw-swatch, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .lv-row, .lv-how, .lv-cell, .pos-why, .gf-row, .data-item, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .ls-apply-btn)) {
+  background: color-mix(in srgb, var(--ui) 20%, var(--gl-surface-hi));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .24);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) button.open:where(:not(.on)) {
+  background: color-mix(in srgb, var(--ui) 16%, var(--gl-surface-hi));
+  border-color: color-mix(in srgb, var(--ui) 65%, var(--gl-border));
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .split > .split-cfg:not(:hover, .open) {
+  background: color-mix(in srgb, var(--gl-surface-hi) 86%, var(--well));
+  border-color: var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data) {
+  background: var(--gl-surface-hi);
+  border-color: var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data):hover {
+  background: color-mix(in srgb, var(--ui) 14%, var(--gl-surface-hi));
+  border-color: color-mix(in srgb, var(--ui) 58%, var(--gl-border));
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) button.on,
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on) {
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on, .draw-rail .draw-icon.on, .draw-editor .draw-icon.on) {
   background: color-mix(in srgb, var(--ui) 24%, var(--gl-surface-hi));
   border-color: color-mix(in srgb, var(--ui) 76%, var(--gl-border));
   color: var(--text);
   box-shadow: inset 0 1px 0 var(--gl-rim), 0 0 0 1px color-mix(in srgb, var(--ui) 20%, transparent);
 }
-/* Floating glass surfaces 1–2+ layers deep (excludes .look-studio itself so fixed dropdown menus keep viewport containing block) */
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio), .lv-pop, .menu, dialog.venues, dialog.coins, dialog.guide, .tour-card, .pane .popover, .hovercard, .tip, .shot-toast, .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor, .sheet, .lv-sheet) {
+/* Floating glass surfaces 1–2+ layers deep (excludes .look-studio itself so fixed dropdown menus keep viewport containing block; sets explicit var(--text) on .tip/.toast/.shot-toast/.map-said so inverted base colors never become 1:1 invisible on frosted light/dark glass) */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio), .lv-pop, .menu, dialog.venues, dialog.coins, dialog.guide, .tour-card, .pane .popover, .hovercard, .tip, .toast, .shot-toast, .map-said, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor, .panel .srow.dragging) {
   background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 20%, var(--gl-surface)) 0%, var(--gl-surface) 55%);
+  color: var(--text);
   border: 1px solid var(--gl-border);
   border-radius: calc(var(--radius) + 3px);
   box-shadow: inset 0 1px 0 var(--gl-rim), inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 55%, transparent), var(--gl-shadow);
   -webkit-backdrop-filter: var(--gl-blur);
   backdrop-filter: var(--gl-blur);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .toast-action:hover {
+  background: color-mix(in srgb, var(--ui) 22%, var(--gl-surface-hi));
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--ui) 76%, var(--gl-border));
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.sheet, .lv-sheet),
+html[data-bar="compact"]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)) {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 20%, var(--gl-surface)) 0%, var(--gl-surface) 55%);
+  color: var(--text);
+  border: 1px solid var(--gl-border);
+  border-bottom: 0;
+  border-radius: calc(var(--radius) + 5px) calc(var(--radius) + 5px) 0 0;
+  box-shadow: inset 0 1px 0 var(--gl-rim), var(--gl-shadow);
+  -webkit-backdrop-filter: var(--gl-blur);
+  backdrop-filter: var(--gl-blur);
+}
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .pos-inspector {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 20%, var(--gl-surface)) 0%, var(--gl-surface) 55%);
+  color: var(--text); border: 1px solid var(--gl-border); border-radius: calc(var(--radius) + 3px);
+  box-shadow: inset 0 1px 0 var(--gl-rim), var(--gl-shadow);
+  -webkit-backdrop-filter: var(--gl-blur); backdrop-filter: var(--gl-blur);
+}
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.data-list, .data-sample th) {
+  background: color-mix(in srgb, var(--gl-rim) 10%, transparent); border-color: var(--gl-border);
+}
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .data-sample {
+  background: color-mix(in srgb, var(--well) 74%, transparent); border-color: var(--gl-border);
+}
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .data-form input {
+  background: color-mix(in srgb, var(--well) 76%, transparent); border-color: var(--gl-border); border-radius: var(--radius);
+}
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .data-panel .data-list > button.on {
+  background: color-mix(in srgb, var(--ui) 20%, transparent); box-shadow: inset 0 1px 0 var(--gl-rim); border-radius: var(--radius);
+}
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps th.lb-st { background: var(--gl-surface); }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr[data-step]:hover th.lb-st { background: color-mix(in srgb, var(--text) 6%, var(--gl-surface)); }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--text) 12%, var(--gl-surface)); }
+/* Harmonize Waves (`data-material="glass"`) with Glassmorphism: let WebGL ui-glass refract transparent panels without stacking CSS backdrop-filter, while keeping .look-studio transparent over its ::before frost */
+html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.panel:not(.look-studio), .menu):not(.glass-over) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .look-studio {
+  background: transparent;
+}
+html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.look-studio .menu, .look-studio .ls-inline-panel) {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 20%, var(--gl-surface)) 0%, var(--gl-surface) 55%);
 }
 /* Frosted backdrop on .look-studio via ::before so .look-studio never becomes a fixed-position containing block for openMenu dropdowns */
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio {
@@ -1835,7 +2103,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.coin-row.on, .guide-link.on) {
   box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim);
 }
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .rl-prompt, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste) {
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .panel .rl-prompt, .key-form .key-in, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste) {
   background: color-mix(in srgb, var(--well) 76%, transparent);
   border: 1px solid var(--gl-border);
   border-radius: var(--radius);
@@ -1846,6 +2114,9 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   border-color: var(--gl-border);
   border-radius: var(--radius);
   box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel-body > .help-inline[data-topic] {
+  margin: 4px 0 8px; border: 1px solid var(--gl-border);
 }
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i,
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lv-sw {
@@ -1890,6 +2161,11 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: color-mix(in srgb, var(--panel) 80%, transparent);
   border-color: var(--gl-border);
   box-shadow: inset 0 1px 0 var(--gl-rim), 0 3px 10px rgba(0, 0, 0, .18);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history):hover {
+  background: color-mix(in srgb, var(--ui) 16%, var(--gl-surface-hi));
+  border-color: color-mix(in srgb, var(--ui) 62%, var(--gl-border));
+  box-shadow: inset 0 1px 0 var(--gl-rim), 0 4px 12px color-mix(in srgb, var(--ui) 20%, transparent);
 }
 
 /* ==== Cross-Philosophy Deep-Layer Cohesion (1–2+ layers deep: .lv-pop, dialogs, bar-editor, kbd, code wells, anchor inputs, guide) ==== */
@@ -1982,6 +2258,41 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .menu-item.action::after,
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .menu-item:not(.switch) + .menu-item.switch::after {
   border-top-color: var(--gl-border);
+}
+/* Philosophy-authentic checkboxes inside panels, venue dialogs, popovers, and bar-editor (explicitly excludes .switch hidden inputs and .anchor-grid per-line accentColor checkboxes) */
+:where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"] {
+  -webkit-appearance: none; appearance: none; position: relative; flex: none; box-sizing: border-box;
+  width: 15px; height: 15px; border: 1px solid var(--edge); border-radius: min(3px, var(--radius));
+  background: var(--well); cursor: pointer;
+}
+:where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"]:checked {
+  background: var(--ui); border-color: var(--ui);
+}
+:where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"]:checked::after {
+  content: ""; position: absolute; inset: 1px; background: var(--on-ui, #fff);
+  -webkit-mask: var(--mark-check) center / contain no-repeat; mask: var(--mark-check) center / contain no-repeat;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"] {
+  border-radius: 0;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"] {
+  border-radius: 3px; border-color: color-mix(in srgb, var(--edge) 68%, var(--line));
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"] {
+  border-radius: min(4px, var(--radius)); border-color: var(--neu-edge); background: var(--neu-bg); box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"]:checked {
+  background: var(--ui); border-color: color-mix(in srgb, var(--ui) 75%, var(--neu-edge)); box-shadow: inset 1px 1px 2px rgba(0, 0, 0, .3);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"] {
+  border-radius: min(4px, var(--radius)); border-color: var(--gl-border); background: color-mix(in srgb, var(--well) 62%, transparent);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"]:checked {
+  background: color-mix(in srgb, var(--ui) 86%, transparent); border-color: color-mix(in srgb, var(--gl-rim) 70%, var(--ui));
+}
+html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .keylevel-grid:not(.anchor-grid) label) > input[type="checkbox"] {
+  width: 20px; height: 20px;
 }
 
 /* ==== Component Anatomy Overrides (Concept #4: LED types, Focus rings, Split settings cap, Surface finish) ========================= */
@@ -2231,11 +2542,11 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 
 /* --- Explicit Button Surface Finish Override (`data-finish`) ---
    Gated on `[data-finish-custom="1"]` so Material elevation shadows, Neumorphism extruded dual shadows, and Glassmorphism specular rims
-   stay intact under Auto while explicit Flat/Machined choices override any design cleanly. */
-:where([data-finish="flat"][data-finish-custom="1"]):not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+   stay intact under Auto while explicit Flat/Machined choices override any design cleanly without leaking onto list rows, links, or swatches. */
+:where([data-finish="flat"][data-finish-custom="1"]):not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select, .panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x) {
   box-shadow: none;
 }
-:where([data-finish="machined"][data-finish-custom="1"]):not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+:where([data-finish="machined"][data-finish-custom="1"]):not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 48%, transparent);
 }
 
@@ -2386,8 +2697,10 @@ html:not([data-bar="compact"]) .look-studio .ls-body { scrollbar-width: thin; ov
 :root[data-frame="textmode"]:not([data-bar="compact"]) .look-studio .ls-body { padding: 8px 10px 10px; }
 .look-studio .menu { background: var(--panel); }
 .look-studio .menu:not(.ls-inline-menu) { z-index: 120; }
+/* Pin desktop open dropdown border+padding inset to an exact 3px across all 14 designs & 26 themes so hovering Design/Theme dropdown rows never drifts 2–3px under the pointer */
+:where(html:not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding: 2px; }
 :where(:is([data-design="neows"], [data-design="avionics"]):not([data-frame="bevel"]):not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding-top: 1px; }
-:where([data-design="matcard"]:not([data-frame="bevel"]):not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding-top: 3px; }
+:where([data-design="matcard"]:not([data-frame="bevel"]):not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding-top: 1px; }
 :where([data-frame="textmode"]:not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding: 0; }
 :where([data-frame="bevel"]) :is(.look-studio, .look-studio .menu, .look-studio .ls-card, .look-studio .ls-inline-panel) { background: var(--face); }
 :where([data-frame="textmode"]:not([data-bar="compact"])) .look-studio .ls-mock-bar .deck { padding: 0 4px 3px; }
@@ -2431,7 +2744,7 @@ html:not([data-bar="compact"]) .look-studio .ls-spec-bar { flex: none; height: 3
   background: color-mix(in srgb, var(--title) 70%, var(--panel));
 }
 .ls-phil-row {
-  display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0;
+  display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0;
 }
 .ls-phil-name {
   font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
@@ -2734,8 +3047,9 @@ html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + but
   border-top-color: var(--neu-edge);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--neu-hi) 55%, transparent);
 }
-/* Glassmorphism inside Design Studio (keeps .look-studio transparent over ::before frosted backdrop; specimen displays rich ambient backdrop behind frosted mock bars/menus/inspector) */
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio {
+/* Glassmorphism inside Design Studio (keeps .look-studio transparent over ::before frosted backdrop — even while Waves Glass is previewed; specimen displays rich ambient backdrop behind frosted mock bars/menus/inspector) */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio,
+.ls-scope[data-ls-glass="1"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .look-studio {
   background: transparent;
 }
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio .menu {
