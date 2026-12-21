@@ -19,7 +19,7 @@ import { el } from '../dom.ts';
 import { language, t } from '../i18n.ts';
 import { historyUrls, readIndex } from '../liq-history.ts';
 import { LIQ_LEVELS_URL } from '../liq-url.ts';
-import { DARK_DEFAULT_THEME, DEFAULT_THEME, applyTheme } from '../theme.ts';
+import { DEFAULT_THEME, PHONE_DARK_THEME, applyTheme } from '../theme.ts';
 import { LEGAL, PADDLE, PLUS_CONTACT, offersReceipt, plusApi, plusFree, plusOnSale, plusTiers, type PlusPrice } from './config.ts';
 import { PLUS_NAME } from './name.ts';
 import { plus, plusChannel, webPost } from './pass.ts';
@@ -57,21 +57,16 @@ const day = (time: number): string => new Intl.DateTimeFormat(language(), { date
 
 /**
  * The app's theme, as this browser wears it there (the app saves the one in use, picked or its own choice for the device). A visitor who
- * never opened the app gets the app's choice for a first visit: Nightfall on dark (or unknown) OS, Colour-blind safe, light on light OS.
+ * never opened the app gets the app's choice for a first visit: Terminal on a phone set to dark, else Colour-blind safe, light (theme.ts).
  */
 function wearTheme(): boolean {
   let name: string | null = null;
   // A theme counts only where it was picked; the app works out its own choice afresh on every visit (store.ts), and so does this page.
   try { const saved = JSON.parse(localStorage.getItem('hlm-app-v2') ?? 'null') as { theme?: unknown; themePicked?: unknown } | null; if (saved && saved.themePicked === true && typeof saved.theme === 'string') name = saved.theme; } catch { /* no saved theme */ }
   if (name === null) {
-    let dark = true;
-    try {
-      if (typeof matchMedia === 'function') {
-        if (matchMedia('(prefers-color-scheme: dark)').matches) dark = true;
-        else if (matchMedia('(prefers-color-scheme: light)').matches) dark = false;
-      }
-    } catch { /* unknown OS defaults to dark */ }
-    name = dark ? DARK_DEFAULT_THEME : DEFAULT_THEME;
+    let phoneDark = false;
+    try { phoneDark = matchMedia('(prefers-color-scheme: dark)').matches && matchMedia('(pointer: coarse)').matches; } catch { /* the light default */ }
+    name = phoneDark ? PHONE_DARK_THEME : DEFAULT_THEME;
   }
   return applyTheme(name, false).dark;
 }
