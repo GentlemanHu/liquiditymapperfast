@@ -142,10 +142,18 @@ function rewriteCssRules(rules: CSSRuleList): string {
   return out;
 }
 
-let cachedPreviewSheets: { sig: string; sheets: CSSStyleSheet[] } | null = null;
+let cachedPreviewCss: { sig: string; css: string; sheets: CSSStyleSheet[] | null } | null = null;
 
-function previewStyleSheets(doc: Document): CSSStyleSheet[] | null {
-  if (typeof CSSStyleSheet !== 'function' || typeof CSSStyleSheet.prototype.replaceSync !== 'function' || !('adoptedStyleSheets' in doc)) return null;
+function hashText(text: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `${text.length}:${(h >>> 0).toString(36)}`;
+}
+
+function collectPreviewCss(doc: Document): { sig: string; css: string } | null {
   const sources: CSSStyleSheet[] = [];
   const parts: string[] = [];
   for (let i = 0; i < doc.styleSheets.length; i++) {
@@ -153,23 +161,42 @@ function previewStyleSheets(doc: Document): CSSStyleSheet[] | null {
     try {
       const len = sheet.cssRules.length;
       sources.push(sheet);
-      parts.push(`${sheet.href ?? 'inline'}:${len}`);
+      if (sheet.href) {
+        parts.push(`${sheet.href}:${len}`);
+      } else {
+        const text = (sheet.ownerNode as { textContent?: string | null } | null)?.textContent ?? '';
+        parts.push(`inline:${len}:${hashText(text)}`);
+      }
     } catch { /* ignore cross-origin stylesheets */ }
   }
   if (sources.length === 0) return null;
   const sig = parts.join('|');
-  if (cachedPreviewSheets && cachedPreviewSheets.sig === sig) return cachedPreviewSheets.sheets;
+  if (cachedPreviewCss && cachedPreviewCss.sig === sig) return { sig, css: cachedPreviewCss.css };
   let css = '';
   for (const sheet of sources) {
     try { css += rewriteCssRules(sheet.cssRules); } catch { /* ignore inaccessible sheet */ }
   }
   if (!css.trim()) return null;
-  const appSheet = new CSSStyleSheet();
-  appSheet.replaceSync(css);
-  const resetSheet = new CSSStyleSheet();
-  resetSheet.replaceSync(PREVIEW_SCOPE_RESET_CSS);
-  cachedPreviewSheets = { sig, sheets: [appSheet, resetSheet] };
-  return cachedPreviewSheets.sheets;
+  cachedPreviewCss = { sig, css, sheets: null };
+  return { sig, css };
+}
+
+function previewStyleSheets(doc: Document): { sheets: CSSStyleSheet[] | null; css: string } | null {
+  const collected = collectPreviewCss(doc);
+  if (!collected) return null;
+  if (typeof CSSStyleSheet === 'function' && typeof CSSStyleSheet.prototype.replaceSync === 'function' && 'adoptedStyleSheets' in doc) {
+    if (cachedPreviewCss && cachedPreviewCss.sig === collected.sig && cachedPreviewCss.sheets) {
+      return { sheets: cachedPreviewCss.sheets, css: collected.css };
+    }
+    const appSheet = new CSSStyleSheet();
+    appSheet.replaceSync(collected.css);
+    const resetSheet = new CSSStyleSheet();
+    resetSheet.replaceSync(PREVIEW_SCOPE_RESET_CSS);
+    const sheets = [appSheet, resetSheet];
+    cachedPreviewCss = { sig: collected.sig, css: collected.css, sheets };
+    return { sheets, css: collected.css };
+  }
+  return { sheets: null, css: collected.css };
 }
 
 let activeStudio: { close(commit?: boolean): void } | null = null;
@@ -432,7 +459,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     dense = false,
     wide = false,
   ): { map: Map<V, HTMLButtonElement>; readout: HTMLElement; seg: HTMLElement } => {
-    const seg = el('div', { class: 'seg ls-seg', role: 'group', ariaLabel: label });
+    const seg = el('div', { class: 'seg plain ls-seg', role: 'group', ariaLabel: label });
     if (dense) seg.classList.add('ls-seg-dense');
     seg.onpointerleave = () => applySnapshot(session.previewLook(null));
     const map = new Map<V, HTMLButtonElement>();
@@ -465,7 +492,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   const wavesSolidBtn = el('button', { type: 'button', textContent: t('Solid'), tip: wavesTip });
   const wavesGlassBtn = el('button', { type: 'button', textContent: t('Glass'), tip: wavesTip });
   const wavesReadout = el('span', { class: 'ls-anat-val' });
-  const wavesSeg = el('div', { class: 'seg ls-seg', role: 'group', ariaLabel: t('Waves') }, wavesSolidBtn, wavesGlassBtn);
+  const wavesSeg = el('div', { class: 'seg plain ls-seg', role: 'group', ariaLabel: t('Waves') }, wavesSolidBtn, wavesGlassBtn);
   anatomySegs.push(wavesSeg);
   anatomyGrid.append(el('div', { class: 'ls-anat-row' },
     el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: t('Waves'), tip: wavesTip }), wavesReadout),
@@ -496,10 +523,16 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   let scopeEl: HTMLElement = studioHost;
   let shadowRoot: ShadowRoot | null = null;
   let stopShadowTips: (() => void) | null = null;
-  const shadowSheets = typeof studioHost.attachShadow === 'function' ? previewStyleSheets(document) : null;
-  if (shadowSheets) {
+  const previewBundle = typeof studioHost.attachShadow === 'function' ? previewStyleSheets(document) : null;
+  if (previewBundle) {
     shadowRoot = studioHost.attachShadow({ mode: 'open' });
-    shadowRoot.adoptedStyleSheets = shadowSheets;
+    if (previewBundle.sheets && 'adoptedStyleSheets' in shadowRoot) {
+      shadowRoot.adoptedStyleSheets = previewBundle.sheets;
+    } else {
+      const styleEl = document.createElement('style');
+      styleEl.textContent = `${previewBundle.css}\n${PREVIEW_SCOPE_RESET_CSS}`;
+      shadowRoot.append(styleEl);
+    }
     stopShadowTips = attachTipRoot(shadowRoot);
     const scope = document.createElement('ls-scope');
     scope.className = 'ls-scope';
@@ -593,8 +626,9 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     const segWidths = anatomySegs.map(seg =>
       [...seg.children].map(child => (child as HTMLElement).getBoundingClientRect().width),
     );
-    const stageH = h + 4;
-    const lockedModalH = Math.min(modalH + 4, Math.floor(maxH));
+    const pad = previewState?.resolved.frame === 'bevel' ? 14 : 6;
+    const stageH = h + pad;
+    const lockedModalH = Math.min(modalH + pad, Math.floor(maxH));
 
     maxSpecimenH = stageH;
     specimenStage.style.height = `${stageH}px`;
@@ -638,6 +672,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     wavesGlassBtn.classList.toggle('on', glass);
     wavesSolidBtn.dataset.staged = stagedMaterial === 'solid' ? '1' : '0';
     wavesGlassBtn.dataset.staged = stagedMaterial === 'glass' ? '1' : '0';
+    wavesSolidBtn.setAttribute('aria-pressed', stagedMaterial === 'solid' ? 'true' : 'false');
+    wavesGlassBtn.setAttribute('aria-pressed', stagedMaterial === 'glass' ? 'true' : 'false');
     wavesReadout.textContent = glass ? t('Glass') : t('Solid');
     wavesReadout.dataset.custom = glass ? '1' : '0';
     if (glass) scopeEl.dataset.lsGlass = '1';
@@ -660,7 +696,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       designDesc.textContent = `${meta.label()} — ${meta.note()}`;
       for (const [id, b] of designPills) b.classList.toggle('on', snap.look.design === id);
     }
-    for (const [id, b] of designPills) b.dataset.staged = staged.look.design === id ? '1' : '0';
+    for (const [id, b] of designPills) {
+      const isStaged = staged.look.design === id;
+      b.dataset.staged = isStaged ? '1' : '0';
+      b.setAttribute('aria-pressed', isStaged ? 'true' : 'false');
+    }
     if (lastCtrlTheme !== snap.theme) {
       lastCtrlTheme = snap.theme;
       themeSwatchDots[0].style.background = p.bg;
@@ -678,12 +718,12 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     if (lastCtrlFinish !== snap.look.finish) { lastCtrlFinish = snap.look.finish; for (const [v, b] of finishGroup.map) b.classList.toggle('on', snap.look.finish === v); }
     if (lastCtrlFps !== snap.look.fps) { lastCtrlFps = snap.look.fps; for (const [v, b] of fpsGroup.map) b.classList.toggle('on', snap.look.fps === v); }
     if (lastCtrlBacklight !== snap.look.backlight) { lastCtrlBacklight = snap.look.backlight; for (const [v, b] of backlightGroup.map) b.classList.toggle('on', snap.look.backlight === v); }
-    for (const [v, b] of ledGroup.map) b.dataset.staged = staged.look.led === v ? '1' : '0';
-    for (const [v, b] of focusGroup.map) b.dataset.staged = staged.look.focus === v ? '1' : '0';
-    for (const [v, b] of capGroup.map) b.dataset.staged = staged.look.cap === v ? '1' : '0';
-    for (const [v, b] of finishGroup.map) b.dataset.staged = staged.look.finish === v ? '1' : '0';
-    for (const [v, b] of fpsGroup.map) b.dataset.staged = staged.look.fps === v ? '1' : '0';
-    for (const [v, b] of backlightGroup.map) b.dataset.staged = staged.look.backlight === v ? '1' : '0';
+    for (const [v, b] of ledGroup.map) { const s = staged.look.led === v; b.dataset.staged = s ? '1' : '0'; b.setAttribute('aria-pressed', s ? 'true' : 'false'); }
+    for (const [v, b] of focusGroup.map) { const s = staged.look.focus === v; b.dataset.staged = s ? '1' : '0'; b.setAttribute('aria-pressed', s ? 'true' : 'false'); }
+    for (const [v, b] of capGroup.map) { const s = staged.look.cap === v; b.dataset.staged = s ? '1' : '0'; b.setAttribute('aria-pressed', s ? 'true' : 'false'); }
+    for (const [v, b] of finishGroup.map) { const s = staged.look.finish === v; b.dataset.staged = s ? '1' : '0'; b.setAttribute('aria-pressed', s ? 'true' : 'false'); }
+    for (const [v, b] of fpsGroup.map) { const s = staged.look.fps === v; b.dataset.staged = s ? '1' : '0'; b.setAttribute('aria-pressed', s ? 'true' : 'false'); }
+    for (const [v, b] of backlightGroup.map) { const s = staged.look.backlight === v; b.dataset.staged = s ? '1' : '0'; b.setAttribute('aria-pressed', s ? 'true' : 'false'); }
 
     ledGroup.readout.textContent = LED_LABEL[resolved.led]();
     ledGroup.readout.dataset.custom = snap.look.led !== 'auto' ? '1' : '0';
@@ -695,7 +735,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     capGroup.readout.dataset.custom = snap.look.cap !== 'auto' ? '1' : '0';
     fpsGroup.readout.textContent = FPS_LABEL[resolved.fps]();
     fpsGroup.readout.dataset.custom = resolved.fps !== 'stream' ? '1' : '0';
-    backlightGroup.readout.textContent = !p.dark && snap.look.backlight !== 'off'
+    backlightGroup.readout.textContent = !p.dark
       ? `${BACKLIGHT_LABEL.off()} · ${t('Dark themes only')}`
       : BACKLIGHT_LABEL[resolved.backlight]();
     backlightGroup.readout.dataset.custom = resolved.backlight !== 'off' ? '1' : '0';
@@ -828,15 +868,15 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       return;
     }
     if (e.key === 'Tab' && !openDrop) {
-      const focusables = [...root.querySelectorAll<HTMLElement>('button:not(:disabled):not([hidden]), input:not(:disabled):not([hidden]), [tabindex]:not([tabindex="-1"])')]
-        .filter(node => node.offsetParent !== null);
+      const focusables = [...root.querySelectorAll<HTMLElement>('button, input, [tabindex]')]
+        .filter(node => !node.hidden && !(node as HTMLButtonElement | HTMLInputElement).disabled && node.tabIndex >= 0 && node.offsetParent !== null);
       if (focusables.length === 0) return;
       const cur = activeEl();
       const first = focusables[0]!;
       const last = focusables[focusables.length - 1]!;
       if (e.shiftKey) {
-        if (!cur || cur === first || !root.contains(cur)) { e.preventDefault(); last.focus({ preventScroll: true }); }
-      } else if (!cur || cur === last || !root.contains(cur)) {
+        if (!cur || cur === root || cur === first || !root.contains(cur)) { e.preventDefault(); last.focus({ preventScroll: true }); }
+      } else if (!cur || cur === root || cur === last || !root.contains(cur)) {
         e.preventDefault(); first.focus({ preventScroll: true });
       }
     }

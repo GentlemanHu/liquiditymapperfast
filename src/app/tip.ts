@@ -200,7 +200,8 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
   // Escape puts the tip away; so does a key on a dropdown (Space, Alt+Down or F4 open its list, the arrows change it).
   const key = (event: KeyboardEvent): void => {
     guard.key();
-    if (event.key === 'Escape' || (event.target instanceof Element && event.target.tagName === 'SELECT')) hide();
+    const raw = originOf(event);
+    if (event.key === 'Escape' || (raw instanceof Element && raw.tagName === 'SELECT')) hide();
   };
   // A value changed (a choice in a dropdown, a box ticked): whatever tip is up goes.
   const changed = (): void => hide();
@@ -261,7 +262,11 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
   const shadowUnbinds = new Set<() => void>();
   const attach = (root: ShadowRoot): (() => void) => {
     const off = bind(root);
-    const detach = (): void => { shadowUnbinds.delete(detach); off(); };
+    const detach = (): void => {
+      if (current && typeof current.getRootNode === 'function' && current.getRootNode() === root) hide();
+      shadowUnbinds.delete(detach);
+      off();
+    };
     shadowUnbinds.add(detach);
     return detach;
   };

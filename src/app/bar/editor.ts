@@ -9,6 +9,7 @@
 import { el } from '../dom.ts';
 import { t, tn } from '../i18n.ts';
 import { copyText } from '../clipboard.ts';
+import { closeLookStudio } from '../look-studio.ts';
 import { closeMenus, openMenu, type MenuItem } from '../menu.ts';
 import { closePanel, heading, note } from '../ui.ts';
 import {
@@ -177,10 +178,11 @@ export class BarEditor {
       }
       return 'opened';
     }
-    if (proposal?.source === 'agent' && document.querySelector('dialog[open]') !== null) return 'busy';
+    if (proposal?.source === 'agent' && document.querySelector('dialog[open], .look-studio-host') !== null) return 'busy';
     this.#returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closePanel();
     closeMenus();
+    closeLookStudio();
     const latest = this.host.getLatestSavedSpec();
     this.#open = true;
     this.#baseRev = latest.rev;

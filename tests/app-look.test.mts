@@ -521,25 +521,44 @@ test('Korry N-type transilluminated Key Backlight resolves on dark themes only a
     const matteFace = mixHex(c.face, '#000000', 0.06);
     const latchedFace = mixHex(c.face, p.ui, 0.20);
     const cores: Record<string, string> = {
-      amber: '#f1e8d4',
-      green: '#cdf7df',
-      cyan: '#daf2f3',
+      amber: '#ffe4ae',
+      green: '#b6ffd4',
+      cyan: '#bff6ff',
       theme: mixHex(p.ui, '#ffffff', 0.68),
     };
     for (const [mode, core] of Object.entries(cores)) {
-      const idle = mixHex(core, c.face, 0.12);
+      const idle = mixHex(core, c.face, 0.10);
       assert.ok(contrastRatio(core, c.face) >= 4.5, `${tid}/${mode}: energized core on face (${contrastRatio(core, c.face).toFixed(2)})`);
       assert.ok(contrastRatio(core, matteFace) >= 4.5, `${tid}/${mode}: energized core on matte face`);
       assert.ok(contrastRatio(core, latchedFace) >= 4.5, `${tid}/${mode}: energized core on latched face`);
       assert.ok(contrastRatio(idle, matteFace) >= 4.5, `${tid}/${mode}: idle dimmed core on matte face (${contrastRatio(idle, matteFace).toFixed(2)})`);
     }
+    if (p.frame === 'textmode') {
+      assert.ok(contrastRatio(p.bg, p.text) >= 7.0, `${tid}: inverse-video textmode button.on keeps bg-on-text contrast`);
+    }
   }
   const chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
   const studioTs = fs.readFileSync('src/app/look-studio.ts', 'utf8');
+  const tipTs = fs.readFileSync('src/app/tip.ts', 'utf8');
+  const tourTs = fs.readFileSync('src/app/tour/tour.ts', 'utf8');
+  const menuTs = fs.readFileSync('src/app/menu.ts', 'utf8');
   assert.ok(chrome.includes(':root[data-theme="dark"][data-backlight="amber"]'), 'chrome.css defines dark-only amber key backlight');
+  assert.ok(chrome.includes('--bl-core: #ffe4ae;') && chrome.includes('--bl-core: #b6ffd4;') && chrome.includes('--bl-core: #bff6ff;'), 'backlight uses Astra-calibrated Korry chromatic cores');
+  assert.ok(chrome.includes('.toolbar .deck button:where(:not(:disabled, .help, .split-cfg,'), 'backlight scopes toolbar keys to .deck so .notice buttons are never hijacked');
+  assert.ok(chrome.includes('.toolbar .tb-bar :is(.market, .tb-time .seg button, .plus-btn[data-light="on"])'), 'backlight illuminates compact/mobile toolbar keys after Apply');
+  assert.ok(chrome.includes('.statusbar .status-controls button:where(:not(:disabled, .offbar-btn[data-state="caution"], .led-btn[data-state="locked"], .led-btn[data-note="error"]))'), 'backlight illuminates status bar instrument keys while excluding caution/locked/error');
+  assert.ok(chrome.includes('):is(.on, :active, .ls-sim-active):not(:disabled) {\n  color: var(--bg);\n  text-shadow: none;\n}'), 'textmode inverse-video protection covers both .on and :active/.ls-sim-active above backlight specificity');
+  assert.ok(!chrome.includes(':is(button:disabled, .led-btn[data-state="locked"], .led-btn[data-note="error"]) { text-shadow: none; }'), 'backlight preserves dark Bevel disabled button emboss and excludes locked/error directly');
   assert.ok(chrome.includes(':root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) .led-btn::before { text-shadow: none; }'), 'backlight resets text-shadow on 7px badge pills');
   assert.ok(chrome.includes('.ls-anat-wide { grid-column: 1 / -1; }'), 'Key backlight spans full symmetrical width of anatomy console');
+  assert.ok(chrome.includes('.ls-anat-val { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;'), 'anatomy value readout truncates safely on 390px mobile locales');
+  assert.ok(chrome.includes(':root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) { scrollbar-width: thin; }'), 'open Theme dropdown normalizes Bevel scrollbar width inside locked desktop box');
+  assert.ok(chrome.includes(':root:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on'), 'locked anatomy segments restore 4th-side border on latched buttons without shifting hitboxes');
   assert.ok(studioTs.includes('${snap.look.backlight}'), 'flushPreview cache key includes look.backlight');
+  assert.ok(studioTs.includes("class: 'seg plain ls-seg'"), 'anatomy and Waves rails carry .plain so .panel .seg button.on never paints solid --ui under backlit legends');
+  assert.ok(tipTs.includes('current.getRootNode() === root) hide()'), 'attachTipRoot detach hides any active tooltip targeting the removed ShadowRoot');
+  assert.ok(tourTs.includes('closeLookStudio()'), 'guided tour closes open Design Studio before starting');
+  assert.ok(menuTs.includes('else if (!desktopLocked) lockDesktopGeometry();'), 'openMenu restores desktop geometry lock when transitioning back from compact mode');
 });
 
 test('Design Studio runtime behavior: null canvas safe teardown, lazy LED sprites, zero customRevision bump, and deterministic backdrop dismissal', () => {
@@ -626,15 +645,38 @@ test('Design Studio runtime behavior: null canvas safe teardown, lazy LED sprite
     const backdrop = pg.body.querySelector('.look-studio-backdrop')!;
     const pd = new FakeEvent('pointerdown', { bubbles: true });
     (pd as unknown as { composedPath(): unknown[] }).composedPath = () => [backdrop];
-    document.dispatchEvent(pd as unknown as Event);
+    for (const fn of [...(pg.listeners.get('pointerdown') ?? [])]) fn(pd);
     backdrop.click();
     assert.equal(isLookStudioOpen(), true, 'backdrop click after pointerdown with open dropdown keeps studio open');
 
-    // Stage a design change -> customBtn labels explicit Apply prefix before committing.
+    // Stage a design change -> customBtn labels explicit Apply prefix before committing, and aria-pressed reflects staged choice.
     const avionicsBtn = btns().find(b => b.dataset.preset === 'avionics')!;
+    const machinedBtn = btns().find(b => b.dataset.preset === 'machined')!;
+    assert.equal(machinedBtn.getAttribute('aria-pressed'), 'true', 'initial staged preset has aria-pressed=true');
+    assert.equal(avionicsBtn.getAttribute('aria-pressed'), 'false', 'unstaged preset has aria-pressed=false');
     avionicsBtn.click();
+    assert.equal(avionicsBtn.getAttribute('aria-pressed'), 'true', 'clicked preset updates aria-pressed=true');
+    assert.equal(machinedBtn.getAttribute('aria-pressed'), 'false', 'previous preset updates aria-pressed=false');
     const customBtn = btns().find(b => b.classList.contains('ls-tool-btn') && !b.classList.contains('ls-bar-btn'))!;
     assert.ok(customBtn.textContent.includes('Apply'), `dirty customBtn warns about commit: ${customBtn.textContent}`);
+
+    // Every anatomy rail (including Waves and Key backlight) carries .plain so panel .seg button.on accent fill never clashes with backlight.
+    const segs = pg.body.querySelectorAll('.ls-seg');
+    assert.equal(segs.length, 7, '7 anatomy rails rendered (LED, Focus, Finish, Cap, FPS, Waves, Key backlight)');
+    for (const seg of segs) assert.ok(seg.classList.contains('plain'), 'every anatomy rail carries .plain');
+
+    // Shift+Tab from the dialog root itself (compact initial focus) wraps cleanly to the last focusable button (Apply).
+    const dialogRoot = pg.body.querySelector('.look-studio')!;
+    const origOffsetParent = proto.offsetParent;
+    proto.offsetParent = pg.body;
+    try {
+      dialogRoot.focus();
+      pg.key('Tab', true);
+      const applyBtn = btns().find(b => b.classList.contains('ls-apply-btn'))!;
+      assert.equal(document.activeElement, applyBtn, 'Shift+Tab from dialog root wraps to Apply instead of escaping');
+    } finally {
+      if (origOffsetParent === undefined) delete proto.offsetParent; else proto.offsetParent = origOffsetParent;
+    }
 
     // Cancel discards staged changes without mutating live store.
     closeLookStudio();

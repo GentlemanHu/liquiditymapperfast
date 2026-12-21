@@ -93,11 +93,44 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     rows.push(row);
   }
   (options.host ?? document.body).append(root);
+  let desktopLocked = false;
+  const unlockDesktopGeometry = (): void => {
+    desktopLocked = false;
+    Object.assign(root.style, { top: '', left: '', maxHeight: '', width: '', height: '', minWidth: '', boxSizing: '' });
+    for (const row of rows) Object.assign(row.style, { height: '', minHeight: '', maxHeight: '', paddingTop: '', paddingBottom: '' });
+  };
+  const lockDesktopGeometry = (): void => {
+    if (compactBar() || desktopLocked) return;
+    if (options.list) root.style.minWidth = `${Math.round(anchor.getBoundingClientRect().width)}px`;
+    const naturalW = Math.ceil(root.getBoundingClientRect().width) || root.offsetWidth;
+    place();
+    // If max-height just introduced a classic vertical scrollbar (e.g. 16 px in Bevel), widen the menu by the scrollbar's width
+    // before measuring and locking row heights so long single-line labels ("Automatic · Colour-blind safe, light") neither wrap nor clip.
+    const cs = getComputedStyle(root);
+    const borderX = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    const sb = root.clientWidth > 0 ? Math.max(0, root.offsetWidth - root.clientWidth - borderX) : 0;
+    const targetW = menuBoxWidth(naturalW, root.offsetWidth, sb, window.innerWidth - 16);
+    if (targetW > root.offsetWidth) {
+      const a = anchor.getBoundingClientRect();
+      root.style.boxSizing = 'border-box';
+      root.style.width = `${targetW}px`;
+      root.style.left = `${Math.min(Math.max(8, align === 'right' ? a.right - targetW : a.left), window.innerWidth - targetW - 8)}px`;
+    }
+    // A preview restyles the whole page, and another frame's rows are taller or shorter: the list grew past the window's edge (the last themes
+    // vanished while the pointer was on it, Karl 2026-10-17) and its rows slid under a still pointer, previewing a neighbour. The menu keeps
+    // the sizes it opened with on desktop, so a preview changes colours and type, never where a row is.
+    const rowHeights = rows.map(row => `${row.offsetHeight}px`);
+    for (let i = 0; i < rows.length; i++) {
+      const h = rowHeights[i]!;
+      Object.assign(rows[i]!.style, { height: h, minHeight: h, maxHeight: h, paddingTop: '0', paddingBottom: '0' });
+    }
+    Object.assign(root.style, { boxSizing: 'border-box', width: `${root.offsetWidth}px`, height: `${root.offsetHeight}px` });
+    desktopLocked = true;
+  };
   const place = (): void => {
     // On a phone the stylesheet makes the menu a bottom sheet; clear any locked desktop box and row geometry too.
     if (compactBar()) {
-      Object.assign(root.style, { top: '', left: '', maxHeight: '', width: '', height: '', minWidth: '', boxSizing: '' });
-      for (const row of rows) Object.assign(row.style, { height: '', minHeight: '', maxHeight: '', paddingTop: '', paddingBottom: '' });
+      unlockDesktopGeometry();
       return;
     }
     const a = anchor.getBoundingClientRect(), w = root.offsetWidth, height = root.offsetHeight;
@@ -150,7 +183,12 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
       if (hit === active && hit?.dataset.id) emitPreview(hit.dataset.id); else hit?.focus();
     }
   };
-  const stopMode = onLayoutMode(() => { scrim.sync(); place(); });
+  const stopMode = onLayoutMode(() => {
+    scrim.sync();
+    if (compactBar()) unlockDesktopGeometry();
+    else if (!desktopLocked) lockDesktopGeometry();
+    else place();
+  });
   function close(): void {
     if (closed) return;
     closed = true; stopMode(); opened.delete(close);
@@ -172,33 +210,9 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     options.onClose?.();
   }
   root.onpointerleave = () => emitPreview(null);
-  const naturalW = compactBar() ? 0 : (Math.ceil(root.getBoundingClientRect().width) || root.offsetWidth);
-  anchor.classList.add('open'); scrim.sync(); place(); opened.add(close);
-  if (!compactBar()) {
-    // If max-height just introduced a classic vertical scrollbar (e.g. 16 px in Bevel), widen the menu by the scrollbar's width
-    // before measuring and locking row heights so long single-line labels ("Automatic · Colour-blind safe, light") neither wrap nor clip.
-    const cs = getComputedStyle(root);
-    const borderX = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
-    const sb = root.clientWidth > 0 ? Math.max(0, root.offsetWidth - root.clientWidth - borderX) : 0;
-    const targetW = menuBoxWidth(naturalW, root.offsetWidth, sb, window.innerWidth - 16);
-    if (targetW > root.offsetWidth) {
-      const a = anchor.getBoundingClientRect();
-      root.style.boxSizing = 'border-box';
-      root.style.width = `${targetW}px`;
-      root.style.left = `${Math.min(Math.max(8, align === 'right' ? a.right - targetW : a.left), window.innerWidth - targetW - 8)}px`;
-    }
-  }
-  // A preview restyles the whole page, and another frame's rows are taller or shorter: the list grew past the window's edge (the last themes
-  // vanished while the pointer was on it, Karl 2026-10-17) and its rows slid under a still pointer, previewing a neighbour. The menu keeps
-  // the sizes it opened with on desktop, so a preview changes colours and type, never where a row is.
-  if (!compactBar()) {
-    const rowHeights = rows.map(row => `${row.offsetHeight}px`);
-    for (let i = 0; i < rows.length; i++) {
-      const h = rowHeights[i]!;
-      Object.assign(rows[i]!.style, { height: h, minHeight: h, maxHeight: h, paddingTop: '0', paddingBottom: '0' });
-    }
-    Object.assign(root.style, { boxSizing: 'border-box', width: `${root.offsetWidth}px`, height: `${root.offsetHeight}px` });
-  }
+  anchor.classList.add('open'); scrim.sync(); opened.add(close);
+  if (compactBar()) place();
+  else lockDesktopGeometry();
   document.addEventListener('pointerdown', onPointer, true); document.addEventListener('keydown', onKey, true); window.addEventListener('resize', place);
   const chosen = rows.find(row => row.dataset.id === current) ?? rows.find(row => !row.disabled) ?? rows[0];
   chosen?.focus({ preventScroll: true });
