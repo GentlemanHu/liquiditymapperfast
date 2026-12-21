@@ -161,11 +161,11 @@ html[data-layout]:where([data-design="machined"]:not([data-frame="bevel"])) .pan
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 34%, transparent);
 }
 :where([data-design="machined"]:not([data-frame="bevel"])) .statusbar {
-  column-gap: 6px;
+  column-gap: 5px;
 }
 :where([data-design="machined"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]),
 :where([data-design="machined"]:not([data-frame="bevel"])) .statusbar > .status-forms {
-  padding: 1px 6px;
+  padding: 1px 5px;
   border: 1px solid color-mix(in srgb, var(--edge) 48%, var(--line));
   border-radius: 2px;
   background: color-mix(in srgb, var(--well) 58%, var(--title));
@@ -175,14 +175,25 @@ html[data-layout]:where([data-design="machined"]:not([data-frame="bevel"])) .pan
 }
 :where([data-design="machined"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]) ~ .status-item,
 :where([data-design="machined"]:not([data-frame="bevel"])) .statusbar > .status-forms ~ .status-forms {
-  padding-left: 6px;
+  padding-left: 5px;
   border-left: 1px solid color-mix(in srgb, var(--edge) 48%, var(--line));
 }
 :where([data-design="machined"]:not([data-frame="bevel"])) .statusbar .fps-meter {
+  position: relative;
+  border-radius: 2px;
+  box-shadow: none;
+}
+:where([data-design="machined"]:not([data-frame="bevel"])) .statusbar .fps-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
   box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--edge) 72%, var(--line)),
     inset 0 1px 2px rgba(0, 0, 0, .55),
-    0 0 0 1px color-mix(in srgb, var(--edge) 68%, var(--line)),
-    0 1px 0 color-mix(in srgb, var(--hi) 26%, transparent);
+    inset 0 -1px 0 color-mix(in srgb, var(--hi) 24%, transparent);
 }
 :where([data-design="machined"]:not([data-frame="bevel"])) .statusbar .status-conn::before {
   box-shadow:
@@ -292,6 +303,13 @@ html[data-bar="compact"]:where([data-design="machined"]:not([data-frame="bevel"]
     inset 0 -1px 0 rgba(0, 0, 0, .28),
     0 2px 6px var(--shadow);
 }
+:where([data-design="machined"]:not([data-frame="bevel"])) .sheet .seg.toggles button.on {
+  background: color-mix(in srgb, var(--ui) 18%, var(--well));
+  border-color: var(--ui);
+  box-shadow:
+    inset 0 1px 2px color-mix(in srgb, var(--lo) 48%, transparent),
+    inset 0 -2px 0 var(--ui);
+}
 :where([data-design="machined"]:not([data-frame="bevel"])) .lv-sheet .lv-head {
   padding-bottom: 8px;
   border-bottom: 1px solid color-mix(in srgb, var(--edge) 48%, var(--line));
@@ -311,6 +329,10 @@ html[data-bar="compact"]:where([data-design="machined"]:not([data-frame="bevel"]
     inset 0 1px 0 color-mix(in srgb, var(--hi) 36%, transparent),
     inset 0 -1px 0 color-mix(in srgb, var(--lo) 40%, transparent);
 }
+:where([data-design="machined"]:not([data-frame="bevel"])) .liq-what .liq-chip[data-chip="kinds"]::before {
+  background: color-mix(in srgb, var(--edge) 70%, var(--line));
+  box-shadow: 1px 0 0 color-mix(in srgb, var(--hi) 24%, transparent);
+}
 :where([data-design="machined"]:not([data-frame="bevel"])) :is(.liq-who .liq-cell.on, .liq-what .liq-chip.on, .pane.liq .liq-range button.on):not(:focus-visible) {
   background: color-mix(in srgb, var(--ui) 20%, var(--well));
   border-color: var(--ui);
@@ -327,6 +349,7 @@ html[data-bar="compact"]:where([data-design="machined"]:not([data-frame="bevel"]
     inset 0 1px 2px color-mix(in srgb, var(--lo) 48%, transparent),
     inset 0 -2px 0 var(--ui);
 }
+html[data-layout^="phone"]:where([data-design="machined"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible),
 html[data-layout^="phone"]:where([data-design="machined"]:not([data-frame="bevel"])) .pane.lt .lt-halves .seg button.on:not(:focus-visible) {
   background: color-mix(in srgb, var(--ui) 20%, var(--well));
   border-color: var(--ui);
@@ -425,10 +448,25 @@ html[data-layout="phone"]:where([data-design="machined"]:not([data-frame="bevel"
 
 /* Bevel Statusbar FPS socket & Retro/Classic '95 bays */
 :where([data-frame="bevel"]) .statusbar .fps-meter {
+  position: relative;
+  border-radius: 0;
+  box-shadow: none;
+}
+:where([data-frame="bevel"]) .statusbar .fps-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
   border-radius: 0;
   box-shadow:
-    -1px -1px 0 var(--lo),
-    1px 1px 0 var(--edge-lit);
+    inset 1px 1px 0 var(--lo),
+    inset -1px -1px 0 var(--edge-lit);
+}
+:where([data-design="retro95"][data-frame="bevel"]) .statusbar .fps-meter::after {
+  box-shadow:
+    inset 1px 1px 0 var(--lo),
+    inset -1px -1px 0 color-mix(in srgb, var(--ui) 34%, var(--edge-lit));
 }
 :where([data-design="retro95"][data-frame="bevel"]) .statusbar .status-item {
   background: color-mix(in srgb, var(--well) 52%, var(--face));
@@ -458,8 +496,9 @@ html[data-layout="phone"]:where([data-design="machined"]:not([data-frame="bevel"
   box-shadow: none;
 }
 :root[data-frame="bevel"] .lv-sheet .lv-head {
-  padding: 4px 4px 4px 8px;
-  min-height: 32px;
+  margin: -14px calc(2px - max(16px, env(safe-area-inset-right, 0px))) 10px calc(2px - max(16px, env(safe-area-inset-left, 0px)));
+  padding: 2px 2px 2px 6px;
+  min-height: 34px;
   background: var(--bv-bar-bg);
   color: var(--bar-text);
 }
@@ -514,6 +553,11 @@ html[data-layout="phone"]:where([data-design="machined"]:not([data-frame="bevel"
   background: var(--face);
   color: var(--text);
   box-shadow: none;
+}
+:where([data-frame="bevel"]) .liq-what .liq-chip[data-chip="kinds"]::before {
+  width: 2px;
+  background: var(--lo);
+  box-shadow: inset -1px 0 0 var(--edge-lit);
 }
 :where([data-frame="bevel"]) :is(.liq-who .liq-cell.on, .liq-what .liq-chip.on, .liq-what .liq-chip[data-chip="kinds"].on, .pane.liq .liq-range button.on) {
   border-width: 2px 0 0 2px;
@@ -659,22 +703,39 @@ html[data-layout]:where([data-design="neows"]:not([data-frame="bevel"])) .pane-h
 :where([data-design="neows"]:not([data-frame="bevel"])) .splitter.v:is(:hover, .active)::before { width: 2px; height: 100%; }
 :where([data-design="neows"]:not([data-frame="bevel"])) .splitter.h:is(:hover, .active)::before { width: 100%; height: 2px; }
 
-/* Neo-Workstation Statusbar Telemetry Bays (exact .status-forms parity, fixing 7px Editor padding-left) */
+/* Neo-Workstation Statusbar Telemetry Bays (exact .status-forms parity, tightened bays) */
 :where([data-design="neows"]:not([data-frame="bevel"], [data-material="glass"])) .statusbar {
   background: color-mix(in srgb, var(--bg) 42%, var(--title));
   border-top: 1px solid color-mix(in srgb, var(--edge) 65%, var(--line));
 }
+:where([data-design="neows"]:not([data-frame="bevel"])) .statusbar {
+  column-gap: 5px;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]),
+:where([data-design="neows"]:not([data-frame="bevel"])) .statusbar > .status-forms {
+  padding: 1px 5px;
+}
 :where([data-design="neows"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]) ~ .status-item,
 :where([data-design="neows"]:not([data-frame="bevel"])) .statusbar > .status-forms ~ .status-forms {
-  padding-left: 6px;
+  padding-left: 5px;
 }
 :where([data-design="neows"]:not([data-frame="bevel"])) .statusbar .status-conn::before {
   border-radius: 1px;
 }
 :where([data-design="neows"]:not([data-frame="bevel"])) .statusbar .fps-meter {
+  position: relative;
   border-radius: 2px;
+  box-shadow: none;
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .statusbar .fps-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--edge) 68%, var(--line)),
+    inset 0 0 0 1px color-mix(in srgb, var(--edge) 72%, var(--line)),
     inset 0 1px 2px rgba(0, 0, 0, .5);
 }
 
@@ -762,6 +823,16 @@ html[data-bar="compact"]:where([data-design="neows"]:not([data-frame="bevel"], [
   letter-spacing: .09em;
   color: var(--caution);
 }
+:where([data-design="neows"]:not([data-frame="bevel"])) .sheet-field,
+:where([data-design="neows"]:not([data-frame="bevel"])) .sheet .tune-body > .ctl {
+  border-top-color: color-mix(in srgb, var(--edge) 45%, var(--line));
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .sheet-tiles > button:where(:not(.tour-btn, .on)),
+:where([data-design="neows"]:not([data-frame="bevel"])) .sheet-tiles > .split > button:where(:not(.on)) {
+  border-color: color-mix(in srgb, var(--edge) 74%, var(--line));
+  background: var(--face);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 24%, transparent);
+}
 :where([data-design="neows"]:not([data-frame="bevel"])) .sheet .seg.toggles button.on {
   border-color: var(--caution);
   background: color-mix(in srgb, var(--caution) 16%, var(--panel));
@@ -774,11 +845,34 @@ html[data-bar="compact"]:where([data-design="neows"]:not([data-frame="bevel"], [
   padding-bottom: 8px;
   border-bottom: 1px solid color-mix(in srgb, var(--edge) 50%, var(--line));
 }
+:where([data-design="neows"]:not([data-frame="bevel"])) .lv-close {
+  border-radius: 2px;
+  border-color: color-mix(in srgb, var(--edge) 74%, var(--line));
+  background: var(--face);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 24%, transparent);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) :is(.liq-who .liq-cell, .liq-what .liq-chip, .liq-door, .pane.liq .liq-range button):where(:not(.on)) {
+  border-color: color-mix(in srgb, var(--edge) 74%, var(--line));
+  background: var(--face);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 24%, transparent);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .liq-what .liq-chip[data-chip="kinds"]::before {
+  background: color-mix(in srgb, var(--caution) 48%, var(--edge));
+}
 :where([data-design="neows"]:not([data-frame="bevel"])) :is(.liq-who .liq-cell.on, .liq-what .liq-chip.on, .liq-what .liq-chip[data-chip="kinds"].on, .pane.liq .liq-range button.on):not(:focus-visible) {
   background: color-mix(in srgb, var(--caution) 18%, var(--well));
   border-color: var(--caution);
   color: var(--text);
   box-shadow: inset 0 -2px 0 var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .liq-door .plus-tag {
+  border-radius: 2px;
+  border-color: var(--caution);
+  background: var(--caution);
+  color: #111317;
+}
+:where([data-design="neows"][data-theme="light"]:not([data-frame="bevel"])) .liq-door .plus-tag {
+  color: #ffffff;
 }
 html[data-layout^="phone"]:where([data-design="neows"]:not([data-frame="bevel"])) .pane-head.tuned > .tune-btn.open:not(:focus-visible),
 html[data-layout^="phone"]:where([data-design="neows"]:not([data-frame="bevel"])) .pane.lt .lt-halves .seg button.on:not(:focus-visible) {
@@ -822,6 +916,9 @@ html[data-layout^="phone"]:where([data-philosophy="flat"]:not([data-design="base
 html[data-layout="phone-landscape"]:where([data-philosophy="flat"]:not([data-design="baseline"], [data-frame="bevel"])) .dock-ink {
   width: 2px;
   height: var(--ink-len, 0);
+}
+:where([data-philosophy="flat"]:not([data-design="baseline"], [data-frame="bevel"])) .liq-what .liq-chip[data-chip="kinds"]::before {
+  background: var(--edge);
 }
 
 /* --- 2B. Precision Workstation (`precision`) -------------------------------------------------------------------------------------- */
@@ -921,10 +1018,18 @@ html[data-layout]:where([data-design="precision"]:not([data-frame="bevel"])) .pa
   box-shadow: none;
 }
 :where([data-design="precision"]:not([data-frame="bevel"])) .statusbar .fps-meter {
+  position: relative;
   border-radius: 2px;
-  outline: 1px solid var(--edge);
-  outline-offset: -1px;
   box-shadow: none;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .statusbar .fps-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 
 /* Precision Mobile Dock, Grip, Sheets & Liq Controls */
@@ -1043,16 +1148,16 @@ html[data-layout="desktop"]:where([data-design="avionics"]:not([data-frame="beve
   z-index: 4;
   pointer-events: none;
   background:
-    linear-gradient(var(--ui), var(--ui)) 0 0 / 5px 1px,
-    linear-gradient(var(--ui), var(--ui)) 0 0 / 1px 5px,
-    linear-gradient(var(--ui), var(--ui)) 100% 0 / 5px 1px,
-    linear-gradient(var(--ui), var(--ui)) 100% 0 / 1px 5px,
-    linear-gradient(var(--ui), var(--ui)) 0 100% / 5px 1px,
-    linear-gradient(var(--ui), var(--ui)) 0 100% / 1px 5px,
-    linear-gradient(var(--ui), var(--ui)) 100% 100% / 5px 1px,
-    linear-gradient(var(--ui), var(--ui)) 100% 100% / 1px 5px;
+    linear-gradient(var(--ui), var(--ui)) 0 0 / 6px 1px,
+    linear-gradient(var(--ui), var(--ui)) 0 0 / 1px 6px,
+    linear-gradient(var(--ui), var(--ui)) 100% 0 / 6px 1px,
+    linear-gradient(var(--ui), var(--ui)) 100% 0 / 1px 6px,
+    linear-gradient(var(--ui), var(--ui)) 0 100% / 6px 1px,
+    linear-gradient(var(--ui), var(--ui)) 0 100% / 1px 6px,
+    linear-gradient(var(--ui), var(--ui)) 100% 100% / 6px 1px,
+    linear-gradient(var(--ui), var(--ui)) 100% 100% / 1px 6px;
   background-repeat: no-repeat;
-  opacity: .55;
+  opacity: .85;
 }
 :where([data-design="avionics"]:not([data-frame="bevel"])) .pane-head {
   background: var(--panel);
@@ -1174,10 +1279,20 @@ html[data-layout]:where([data-design="avionics"]:not([data-frame="bevel"])) .pan
   box-shadow: none;
 }
 :where([data-design="avionics"]:not([data-frame="bevel"])) .statusbar .fps-meter {
+  position: relative;
   border-radius: 1px;
-  outline: 1px solid var(--edge);
-  outline-offset: -1px;
   box-shadow: none;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .statusbar .fps-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px var(--edge),
+    inset 0 1px 0 color-mix(in srgb, var(--ui) 55%, var(--edge));
 }
 
 /* Avionics Mobile Dock, Grip, Sheets & Liq Controls */
@@ -1269,6 +1384,11 @@ html[data-bar="compact"]:where([data-design="avionics"]:not([data-frame="bevel"]
     var(--face);
   background-repeat: no-repeat;
 }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .sheet .seg.toggles button.on {
+  background: var(--face);
+  border-color: var(--ui);
+  box-shadow: inset 0 2px 0 var(--ui);
+}
 :where([data-design="avionics"]:not([data-frame="bevel"])) .lv-sheet .lv-head {
   padding-bottom: 8px;
   border-bottom: 1px solid var(--edge);
@@ -1311,16 +1431,16 @@ html[data-layout="desktop"]:where([data-design="vellum"]:not([data-frame="bevel"
   z-index: 4;
   pointer-events: none;
   background:
-    linear-gradient(var(--edge), var(--edge)) 0 0 / 4px 1px,
-    linear-gradient(var(--edge), var(--edge)) 0 0 / 1px 4px,
-    linear-gradient(var(--edge), var(--edge)) 100% 0 / 4px 1px,
-    linear-gradient(var(--edge), var(--edge)) 100% 0 / 1px 4px,
-    linear-gradient(var(--edge), var(--edge)) 0 100% / 4px 1px,
-    linear-gradient(var(--edge), var(--edge)) 0 100% / 1px 4px,
-    linear-gradient(var(--edge), var(--edge)) 100% 100% / 4px 1px,
-    linear-gradient(var(--edge), var(--edge)) 100% 100% / 1px 4px;
+    linear-gradient(var(--edge), var(--edge)) 0 0 / 5px 1px,
+    linear-gradient(var(--edge), var(--edge)) 0 0 / 1px 5px,
+    linear-gradient(var(--edge), var(--edge)) 100% 0 / 5px 1px,
+    linear-gradient(var(--edge), var(--edge)) 100% 0 / 1px 5px,
+    linear-gradient(var(--edge), var(--edge)) 0 100% / 5px 1px,
+    linear-gradient(var(--edge), var(--edge)) 0 100% / 1px 5px,
+    linear-gradient(var(--edge), var(--edge)) 100% 100% / 5px 1px,
+    linear-gradient(var(--edge), var(--edge)) 100% 100% / 1px 5px;
   background-repeat: no-repeat;
-  opacity: .72;
+  opacity: .9;
 }
 :where([data-design="vellum"]:not([data-frame="bevel"])) .pane-head {
   background: var(--panel);
@@ -1448,10 +1568,18 @@ html[data-layout]:where([data-design="vellum"]:not([data-frame="bevel"])) .pane-
   box-shadow: none;
 }
 :where([data-design="vellum"]:not([data-frame="bevel"])) .statusbar .fps-meter {
+  position: relative;
   border-radius: 0;
-  outline: 1px solid var(--edge);
-  outline-offset: -1px;
   box-shadow: none;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .statusbar .fps-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 
 /* Vellum Mobile Dock (0px hairline + 45deg diagonal hatch on .dock-tab.on), Grip, Sheets & Liq Controls */
@@ -1691,11 +1819,11 @@ html[data-layout]:where([data-philosophy="material"]:not([data-frame="bevel"])) 
   box-shadow: 0 -1px 3px rgba(0, 0, 0, .10);
 }
 :where([data-design="material"]:not([data-frame="bevel"])) .statusbar {
-  column-gap: 6px;
+  column-gap: 5px;
 }
 :where([data-design="material"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]),
 :where([data-design="material"]:not([data-frame="bevel"])) .statusbar > .status-forms {
-  padding: 1px 8px;
+  padding: 1px 6px;
   border: 1px solid color-mix(in srgb, var(--edge) 28%, var(--line));
   border-radius: 999px;
   background: var(--panel);
@@ -1703,7 +1831,7 @@ html[data-layout]:where([data-philosophy="material"]:not([data-frame="bevel"])) 
 }
 :where([data-design="material"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]) ~ .status-item,
 :where([data-design="material"]:not([data-frame="bevel"])) .statusbar > .status-forms ~ .status-forms {
-  padding-left: 8px;
+  padding-left: 6px;
   border-left: 1px solid color-mix(in srgb, var(--edge) 28%, var(--line));
 }
 :where([data-design="matcard"]:not([data-frame="bevel"], [data-material="glass"])) .statusbar {
@@ -1720,8 +1848,35 @@ html[data-layout]:where([data-philosophy="material"]:not([data-frame="bevel"])) 
   border-left: 1px solid color-mix(in srgb, var(--edge) 38%, var(--line));
 }
 :where([data-philosophy="material"]:not([data-frame="bevel"])) .statusbar .fps-meter {
-  border-radius: var(--radius);
-  box-shadow: var(--md-dp1);
+  position: relative;
+  border-radius: min(6px, var(--radius));
+  box-shadow: none;
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .statusbar .fps-meter {
+  border-radius: 4px;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .statusbar .fps-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--edge) 45%, var(--line));
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .statusbar .fps-meter::after {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--edge) 50%, var(--line)),
+    inset 0 1px 0 color-mix(in srgb, var(--ui) 65%, transparent);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .statusbar .status-conn::before {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ask) 22%, transparent);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .statusbar .status-conn[data-state="live"]::before {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bid) 22%, transparent);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .statusbar .status-conn::before {
+  border-radius: 2px;
 }
 
 /* Material Mobile Dock (Paper: tonal pill indicator behind active tab; Surface: sharp 2px top rail), Grip, Sheets & Liq Controls */
@@ -1755,9 +1910,9 @@ html[data-layout^="phone"]:where([data-design="material"]:not([data-frame="bevel
   content: "";
   position: absolute;
   left: 50%;
-  top: 5px;
+  top: 6px;
   transform: translateX(-50%);
-  width: min(46px, calc(100% - 8px));
+  width: min(50px, calc(100% - 8px));
   height: 26px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ui) 18%, var(--panel));
@@ -1766,16 +1921,11 @@ html[data-layout^="phone"]:where([data-design="material"]:not([data-frame="bevel
   pointer-events: none;
 }
 html[data-layout="phone-landscape"]:where([data-design="material"]:not([data-frame="bevel"])) .dock-tab.on::before {
-  top: 6px;
-  width: 42px;
+  top: 8px;
+  width: 44px;
 }
 html[data-layout^="phone"]:where([data-design="material"]:not([data-frame="bevel"])) .dock-ink {
-  height: 2px;
-  border-radius: 999px;
-}
-html[data-layout="phone-landscape"]:where([data-design="material"]:not([data-frame="bevel"])) .dock-ink {
-  width: 2px;
-  height: var(--ink-len, 0);
+  display: none;
 }
 html[data-layout^="phone"]:where([data-design="matcard"]:not([data-frame="bevel"])) .dock-tab.on {
   background: color-mix(in srgb, var(--ui) 10%, var(--panel));
@@ -1843,7 +1993,15 @@ html[data-bar="compact"]:where([data-design="matcard"]:not([data-frame="bevel"],
 :where([data-philosophy="material"]:not([data-frame="bevel"])) .sheet-tiles > button.tour-btn {
   box-shadow: var(--md-dp2);
 }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .sheet .seg.toggles button.on {
+  background: color-mix(in srgb, var(--ui) 18%, var(--panel));
+  border-color: color-mix(in srgb, var(--ui) 74%, var(--edge));
+  box-shadow: var(--md-dp1);
+}
 :where([data-design="material"]:not([data-frame="bevel"])) :is(.sheet .chip, .lv-close, .liq-door .plus-tag) {
+  border-radius: 999px;
+}
+:where([data-design="material"]:not([data-frame="bevel"])) .liq-what button.liq-scales {
   border-radius: 999px;
 }
 :where([data-philosophy="material"]:not([data-frame="bevel"])) .lv-sheet .lv-head {
@@ -1859,6 +2017,9 @@ html[data-bar="compact"]:where([data-design="matcard"]:not([data-frame="bevel"],
   border-color: color-mix(in srgb, var(--edge) 38%, var(--line));
   background: var(--face);
   box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .liq-what .liq-chip[data-chip="kinds"]::before {
+  background: color-mix(in srgb, var(--edge) 38%, var(--line));
 }
 :where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.liq-who .liq-cell.on, .liq-what .liq-chip.on, .liq-what .liq-chip[data-chip="kinds"].on, .pane.liq .liq-range button.on):not(:focus-visible) {
   background: color-mix(in srgb, var(--ui) 18%, var(--panel));
@@ -1973,17 +2134,18 @@ html[data-layout]:where([data-philosophy="neumorphism"]:not([data-frame="bevel"]
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
+  box-sizing: border-box;
   pointer-events: none;
+  border: 0;
   border-radius: 999px;
   background: var(--neu-bg);
-  border: 1px solid var(--neu-edge);
-  box-shadow: var(--neu-out);
+  box-shadow: -1px -1px 2px var(--neu-hi), 1px 1px 2px var(--neu-lo);
 }
 :where([data-design="neupress"]:not([data-frame="bevel"], [data-material="glass"])) .splitter::before {
   border-radius: 2px;
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"], [data-material="glass"])) .splitter.v::before { width: 3px; height: 26px; }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"], [data-material="glass"])) .splitter.h::before { width: 26px; height: 3px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"], [data-material="glass"])) .splitter.v::before { width: 4px; height: 28px; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"], [data-material="glass"])) .splitter.h::before { width: 28px; height: 4px; }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .splitter:is(:hover, .active) {
   background: color-mix(in srgb, var(--ui) 14%, var(--neu-bg));
   box-shadow: var(--neu-in);
@@ -2013,12 +2175,12 @@ html[data-layout]:where([data-philosophy="neumorphism"]:not([data-frame="bevel"]
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--neu-hi) 48%, transparent);
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .statusbar {
-  column-gap: 6px;
+  column-gap: 5px;
   color: color-mix(in srgb, var(--text) 78%, var(--muted));
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]),
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .statusbar > .status-forms {
-  padding: 1px 7px;
+  padding: 1px 5px;
   border: 1px solid var(--neu-edge);
   border-radius: var(--radius);
   background: var(--neu-bg);
@@ -2026,24 +2188,32 @@ html[data-layout]:where([data-philosophy="neumorphism"]:not([data-frame="bevel"]
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]) ~ .status-item,
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .statusbar > .status-forms ~ .status-forms {
-  padding-left: 7px;
+  padding-left: 5px;
   border-left: 1px solid var(--neu-edge);
 }
 :where([data-design="neupress"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]),
 :where([data-design="neupress"]:not([data-frame="bevel"])) .statusbar > .status-forms {
-  padding: 1px 6px;
   border-radius: 4px;
 }
-:where([data-design="neupress"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]) ~ .status-item,
-:where([data-design="neupress"]:not([data-frame="bevel"])) .statusbar > .status-forms ~ .status-forms {
-  padding-left: 6px;
-}
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .statusbar .fps-meter {
+  position: relative;
   border-radius: min(6px, var(--radius));
-  box-shadow: var(--neu-in), 0 0 0 1px var(--neu-edge);
+  box-shadow: none;
 }
 :where([data-design="neupress"]:not([data-frame="bevel"])) .statusbar .fps-meter {
   border-radius: 4px;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .statusbar .fps-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow:
+    inset 1.5px 1.5px 3px rgba(0, 0, 0, .52),
+    inset -1px -1px 2px color-mix(in srgb, var(--neu-hi) 46%, transparent),
+    inset 0 0 0 1px var(--neu-edge);
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .statusbar .status-conn::before {
   box-shadow: -1px -1px 2px var(--neu-hi), 1px 1px 2px var(--neu-lo);
@@ -2095,12 +2265,7 @@ html[data-layout^="phone"]:where([data-design="neupress"]:not([data-frame="bevel
   border-radius: 4px;
 }
 html[data-layout^="phone"]:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .dock-ink {
-  height: 2px;
-  border-radius: 999px;
-}
-html[data-layout="phone-landscape"]:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .dock-ink {
-  width: 2px;
-  height: var(--ink-len, 0);
+  display: none;
 }
 html[data-layout^="phone"]:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) main:not([data-tab="map"]) > .dock-grip {
   background: var(--neu-bg);
@@ -2188,10 +2353,28 @@ html[data-layout^="phone"]:where([data-philosophy="neumorphism"]:not([data-frame
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv-close:active {
   box-shadow: var(--neu-in);
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.liq-who .liq-cell, .liq-what .liq-chip, .liq-door, .pane.liq .liq-range button):where(:not(.on)) {
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.liq-who, .pane.liq .liq-range) {
+  border-radius: var(--radius);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.liq-who .liq-cell, .pane.liq .liq-range button):where(:not(.on)) {
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+  box-shadow: none;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .liq-what :is(.liq-chip, button.liq-scales):where(:not(.on)) {
+  background: var(--neu-bg);
+  border-color: var(--neu-edge);
+  box-shadow: -1.5px -1.5px 3px var(--neu-hi), 1.5px 1.5px 3px var(--neu-lo);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .liq-door {
   background: var(--neu-bg);
   border-color: var(--neu-edge);
   box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .liq-what .liq-chip[data-chip="kinds"]::before {
+  background: var(--neu-edge);
+  box-shadow: 1px 0 0 color-mix(in srgb, var(--neu-hi) 46%, transparent);
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.liq-who .liq-cell.on, .liq-what .liq-chip.on, .liq-what .liq-chip[data-chip="kinds"].on, .pane.liq .liq-range button.on):not(:focus-visible) {
   background: color-mix(in srgb, var(--ui) 14%, var(--neu-bg));
@@ -2350,12 +2533,12 @@ html[data-layout]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel
 
 /* Glassmorphism Statusbar (frosted HUD telemetry bar + luminous frosted pills; exact .status-forms parity; Waves-safe) */
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .statusbar {
-  column-gap: 6px;
+  column-gap: 5px;
   color: color-mix(in srgb, var(--text) 74%, var(--muted));
 }
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]),
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .statusbar > .status-forms {
-  padding: 1px 7px;
+  padding: 1px 6px;
   border: 1px solid var(--gl-border);
   border-radius: 999px;
   background: color-mix(in srgb, var(--gl-surface-hi) 68%, transparent);
@@ -2363,20 +2546,47 @@ html[data-layout]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel
 }
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]) ~ .status-item,
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .statusbar > .status-forms ~ .status-forms {
-  padding-left: 7px;
+  padding-left: 6px;
   border-left: 1px solid var(--gl-border);
 }
 :where([data-design="acrylic"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]),
 :where([data-design="acrylic"]:not([data-frame="bevel"])) .statusbar > .status-forms {
+  padding: 1px 5px;
   border-radius: 4px;
   box-shadow:
     inset 0 1px 0 var(--gl-rim),
     inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 50%, transparent),
     inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 50%, transparent);
 }
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .statusbar > .status-item:not([hidden]) ~ .status-item,
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .statusbar > .status-forms ~ .status-forms {
+  padding-left: 5px;
+}
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .statusbar .fps-meter {
+  position: relative;
   border-radius: min(6px, var(--radius));
-  box-shadow: 0 0 0 1px var(--gl-border), inset 0 1px 0 var(--gl-rim);
+  box-shadow: none;
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .statusbar .fps-meter {
+  border-radius: 4px;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .statusbar .fps-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px var(--gl-border),
+    inset 0 1px 0 var(--gl-rim);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .statusbar .fps-meter::after {
+  box-shadow:
+    inset 0 0 0 1px var(--gl-border),
+    inset 0 1px 0 var(--gl-rim),
+    inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 50%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 50%, transparent);
 }
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .statusbar .status-conn::before {
   box-shadow:
@@ -2438,13 +2648,7 @@ html[data-layout^="phone"]:where([data-design="acrylic"]:not([data-frame="bevel"
     inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 50%, transparent);
 }
 html[data-layout^="phone"]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .dock-ink {
-  height: 2px;
-  border-radius: 999px;
-  box-shadow: 0 0 8px color-mix(in srgb, var(--ui) 65%, transparent);
-}
-html[data-layout="phone-landscape"]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .dock-ink {
-  width: 2px;
-  height: var(--ink-len, 0);
+  display: none;
 }
 html[data-layout^="phone"]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) main:not([data-tab="map"]) > .dock-grip {
   background: var(--gl-surface);
@@ -2544,6 +2748,10 @@ html[data-bar="compact"]:where([data-design="acrylic"]:not([data-frame="bevel"],
   background: var(--gl-surface-hi);
   border-color: var(--gl-border);
   box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .liq-what .liq-chip[data-chip="kinds"]::before {
+  background: var(--gl-border);
+  box-shadow: 1px 0 0 color-mix(in srgb, var(--gl-rim) 45%, transparent);
 }
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.liq-who .liq-cell.on, .liq-what .liq-chip.on, .liq-what .liq-chip[data-chip="kinds"].on, .pane.liq .liq-range button.on):not(:focus-visible) {
   background: color-mix(in srgb, var(--ui) 24%, var(--gl-surface-hi));
