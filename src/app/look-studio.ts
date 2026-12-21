@@ -321,11 +321,14 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     const next = hoverDesc ?? lastDesignDesc;
     if (designDesc.textContent !== next) designDesc.textContent = next;
   };
+  const clearHoverDesc = (): void => {
+    if (hoverDesc !== null) { hoverDesc = null; syncDesignDesc(); }
+  };
   // ---- Symmetrical 5-Philosophy Design Bank (Skeuomorphism, Flat Design, Material Design, Neumorphism, Glassmorphism) ----
   const designPills = new Map<DesignId, HTMLButtonElement>();
   const philRows = new Map<DesignPhilosophy, HTMLElement>();
   const designStrip = el('div', { class: 'ls-design-strip ls-phil-bank', role: 'group', ariaLabel: t('Design') });
-  designStrip.onpointerleave = () => { hoverDesc = null; syncDesignDesc(); applySnapshot(session.previewLook(null)); };
+  designStrip.onpointerleave = () => { clearHoverDesc(); applySnapshot(session.previewLook(null)); };
   for (const phil of PHILOSOPHIES) {
     const items = designsInPhilosophy(phil.id);
     const keys = el('div', { class: 'ls-phil-keys' });
@@ -335,16 +338,16 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
         el('span', { class: 'ls-pill-label', textContent: d.label() }),
       );
       b.dataset.preset = d.id;
-      b.onpointerenter = e => { if (e.pointerType === 'touch') return; hoverDesc = null; applySnapshot(session.previewLook({ design: d.id })); };
-      b.onfocus = () => { hoverDesc = null; applySnapshot(session.previewLook({ design: d.id })); };
+      b.onpointerenter = e => { if (e.pointerType === 'touch') return; clearHoverDesc(); applySnapshot(session.previewLook({ design: d.id })); };
+      b.onfocus = () => { clearHoverDesc(); applySnapshot(session.previewLook({ design: d.id })); };
       b.onblur = e => { if (!designStrip.contains(e.relatedTarget as Node | null)) applySnapshot(session.previewLook(null)); };
-      b.onclick = () => { hoverDesc = null; applySnapshot(session.stageLook({ design: d.id }), true); };
+      b.onclick = () => { clearHoverDesc(); applySnapshot(session.stageLook({ design: d.id }), true); };
       designPills.set(d.id, b);
       keys.append(b);
     }
     const philLabel = el('span', { class: 'ls-phil-name', textContent: phil.label() });
     philLabel.onpointerenter = e => { if (e.pointerType === 'touch') return; hoverDesc = `${phil.label()} — ${phil.cue()}`; syncDesignDesc(); };
-    philLabel.onpointerleave = () => { hoverDesc = null; syncDesignDesc(); };
+    philLabel.onpointerleave = () => { clearHoverDesc(); };
     const row = el('div', { class: 'ls-phil-row' },
       philLabel,
       keys,
@@ -835,6 +838,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   // ---- Hover-previewing Dropdowns (reusing openMenu mounted inside modal!) ----
   designBtn.onclick = () => {
+    clearHoverDesc();
     if (openDropKind === 'design') { openDrop?.close(); return; }
     openDrop?.close();
     const current = session.staged.look.design;
@@ -847,8 +851,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     }
     openDropKind = 'design';
     openDrop = openMenu(designBtn, items, current, {
-      onPreview: id => applySnapshot(session.previewLook(id ? { design: id as DesignId } : null)),
-      onSelect: id => { openDrop = null; openDropKind = null; applySnapshot(session.stageLook({ design: id as DesignId }), true); },
+      onPreview: id => { clearHoverDesc(); applySnapshot(session.previewLook(id ? { design: id as DesignId } : null)); },
+      onSelect: id => { clearHoverDesc(); openDrop = null; openDropKind = null; applySnapshot(session.stageLook({ design: id as DesignId }), true); },
     }, 'left', { keepPanel: true, title: t('Design'), host: root, onClose: () => { openDrop = null; openDropKind = null; } });
   };
 
@@ -901,6 +905,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   wavesGlassBtn.onclick = () => { stagedMaterial = 'glass'; hoverMaterial = null; syncWaves(); syncDirtyUi(); };
 
   resetBtn.onclick = () => {
+    clearHoverDesc();
     const auto = autoTheme(isPhone() && isCoarse(), prefersDark());
     stagedMaterial = 'solid';
     hoverMaterial = null;

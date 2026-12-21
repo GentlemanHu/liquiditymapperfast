@@ -86,7 +86,7 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     row.setAttribute('aria-selected', String(isCurrent)); row.dataset.id = item.id;
     // With a mouse the row under the pointer takes the focus too: the pointer and the keyboard move one place, so the keys go on from where
     // the pointer is, and a row the keys have left is not lit for the pointer still resting on it (the frames light the focused row).
-    row.onpointerenter = event => { if (event.pointerType === 'touch') return; emitPreview(item.id); if (!compactBar() && !row.disabled) row.focus({ preventScroll: true }); };
+    row.onpointerenter = event => { if (event?.pointerType === 'touch') return; emitPreview(item.id); if (!compactBar() && !row.disabled) row.focus({ preventScroll: true }); };
     row.onfocus = () => emitPreview(item.id);
     row.onclick = () => { if (options.stays && item.checked !== undefined) { handlers.onSelect(item.id); return; } done = true; handlers.onSelect(item.id); close(); };
     root.append(row);
@@ -141,8 +141,9 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     root.style.left = `${Math.min(Math.max(8, align === 'right' ? a.right - w : a.left), window.innerWidth - w - 8)}px`;
     root.style.maxHeight = `${Math.max(160, up ? a.top - 12 : below)}px`;
   };
+  const rootOf = (node: Node): Node => (typeof node.getRootNode === 'function' ? node.getRootNode() : document);
   const activeIn = (node: Node): Element | null => {
-    const r = node.getRootNode();
+    const r = rootOf(node);
     return (typeof Document !== 'undefined' && r instanceof Document) || (typeof ShadowRoot !== 'undefined' && r instanceof ShadowRoot)
       ? r.activeElement
       : document.activeElement;
@@ -196,7 +197,7 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     // elsewhere, which puts it where that press was (on a select left focused, the arrow keys would change it unseen), nor on a phone, where
     // a select taking the focus zooms an iPhone's page in. Escape gives it back itself.
     const hadFocus = root.contains(activeIn(root));
-    const searchRoot = root.getRootNode();
+    const searchRoot = rootOf(root);
     root.remove(); scrim.remove(); anchor.classList.remove('open');
     // A choice that rebuilt the panel the anchor was in left a new control in its place: found by the key a panel's controls keep the focus by.
     const key = anchor.dataset.focus;

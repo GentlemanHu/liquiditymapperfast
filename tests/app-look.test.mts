@@ -709,7 +709,8 @@ test('Design Studio runtime behavior: null canvas safe teardown, lazy LED sprite
       for (const b of seg.querySelectorAll('button')) assert.equal(b.dataset.tip, undefined, 'anatomy option button carries no floating tip');
     }
 
-    // Hovering a philosophy label routes its description cleanly into inline .ls-design-desc and restores on leave.
+    // Hovering a philosophy label routes its description cleanly into inline .ls-design-desc and restores on leave,
+    // and moving directly to the already-active preset pill or opening the Design dropdown also clears hoverDesc immediately.
     const descEl = pg.body.querySelector('.ls-design-desc')!;
     const prevDesc = descEl.textContent;
     const firstPhil = pg.body.querySelector('.ls-phil-name') as unknown as { onpointerenter?: (e: { pointerType: string }) => void; onpointerleave?: () => void };
@@ -717,6 +718,17 @@ test('Design Studio runtime behavior: null canvas safe teardown, lazy LED sprite
     assert.ok(descEl.textContent.includes('Skeuomorphism —'), 'hovering philosophy label updates inline .ls-design-desc');
     firstPhil.onpointerleave?.();
     assert.equal(descEl.textContent, prevDesc, 'leaving philosophy label restores active design description');
+    firstPhil.onpointerenter?.({ pointerType: 'mouse' });
+    assert.ok(descEl.textContent.includes('Skeuomorphism —'));
+    const activePill = presetPills.find(p => p.classList.contains('on')) as unknown as { onpointerenter?: (e: { pointerType: string }) => void };
+    activePill.onpointerenter?.({ pointerType: 'mouse' });
+    assert.equal(descEl.textContent, prevDesc, 'moving onto already-active preset pill immediately restores active design description');
+    const wavesBtns = segs[5]!.querySelectorAll('button');
+    (wavesBtns[1] as unknown as { onpointerenter?: (e: { pointerType: string }) => void }).onpointerenter?.({ pointerType: 'mouse' });
+    assert.ok(descEl.textContent.includes('Waves:'), 'hovering Waves option routes explanation into inline .ls-design-desc');
+    designDropBtn.click();
+    assert.equal(descEl.textContent, prevDesc, 'opening Design dropdown clears stale Waves hoverDesc immediately');
+    pg.key('Escape');
 
     // LED STYLE rail renders miniature aria-hidden LED specimens inside the 5 concrete options while keeping Auto clean and preserving textContent.
     const ledSeg = pg.body.querySelector('.ls-led-seg')!;
@@ -926,25 +938,34 @@ test('inline LED STYLE specimens, distinct Flat vs Machined finishes, and Astra 
   const chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
   const studioTs = fs.readFileSync('src/app/look-studio.ts', 'utf8');
 
-  // 1. Inline LED STYLE specimens in chrome.css & look-studio.ts.
+  // 1. Inline LED STYLE specimens in chrome.css & look-studio.ts (and Precision/Avionics zero-glow rule matches (0,3,0) specificity).
   for (const kind of ['jewel', 'pill', 'square', 'signal', 'badge'] as const) {
     assert.ok(chrome.includes(`.look-studio .ls-led-ico[data-led-sample="${kind}"]`), `chrome.css defines inline ${kind} LED specimen`);
   }
+  const jewelIcoIdx = chrome.indexOf('.look-studio .ls-led-ico[data-led-sample="jewel"]');
+  const flatNoGlowIdx = chrome.indexOf(':where([data-design="precision"], [data-design="avionics"]) .look-studio .ls-led-ico[data-led-sample]');
+  assert.ok(flatNoGlowIdx > jewelIcoIdx && jewelIcoIdx > 0, 'Precision/Avionics zero-glow LED specimen rule matches (0,3,0) specificity after jewel/pill/square');
   assert.ok(chrome.includes(':root[data-theme="light"] .look-studio .ls-led-ico[data-led-sample="badge"]'), 'inline Badge specimen calibrates light-theme contrast');
   assert.ok(chrome.includes(':where([data-frame="textmode"]) .look-studio .ls-seg > button.on .ls-led-ico'), 'inline LED specimens stay legible on Textmode inverse latched keys');
   assert.ok(chrome.includes(':root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) .look-studio .ls-led-ico'), 'inline LED specimens suppress backlight text-shadow bleed');
   assert.ok(studioTs.includes("ledGroup.seg.classList.add('ls-led-seg');"), 'look-studio tags LED segmented rail');
 
-  // 2. Button finish: Flat vs Machined are unmistakably distinct with root-level specificity over all 5 philosophies and pass 26-theme contrast.
-  const flatFinishIdx = chrome.indexOf(':root[data-finish="flat"][data-finish-custom="1"]:not([data-frame="bevel"])');
-  const machDarkIdx = chrome.indexOf(':root:is([data-finish="machined"][data-finish-custom="1"], [data-finish="machined"][data-design="machined"], [data-finish="machined"][data-design="neows"])[data-theme="dark"]:not([data-frame="bevel"])');
-  const machLightIdx = chrome.indexOf(':root:is([data-finish="machined"][data-finish-custom="1"], [data-finish="machined"][data-design="machined"], [data-finish="machined"][data-design="neows"])[data-theme="light"]:not([data-frame="bevel"])');
-  assert.ok(flatFinishIdx > 0 && machDarkIdx > flatFinishIdx && machLightIdx > machDarkIdx, 'Flat & Machined dark/light finish overrides use :root[...] specificity');
+  // 2. Button finish: Flat vs Machined are unmistakably distinct with disciplined (0,4,0) specificity so :active (0,4,1),
+  //    Focus Brackets (0,4,1)/(0,5,0), Design Studio [data-staged="1"] (0,4,1), and .open perimeter halos all win cleanly.
+  const flatFinishIdx = chrome.indexOf(':root[data-finish="flat"][data-finish-custom="1"]:not([data-frame="bevel"]) :where(');
+  const machDarkIdx = chrome.indexOf(':root[data-finish="machined"]:where([data-finish="machined"][data-finish-custom="1"], [data-design="machined"], [data-design="neows"])[data-theme="dark"]:not([data-frame="bevel"]) :where(');
+  const machLightIdx = chrome.indexOf(':root[data-finish="machined"]:where([data-finish="machined"][data-finish-custom="1"], [data-design="machined"], [data-design="neows"])[data-theme="light"]:not([data-frame="bevel"]) :where(');
+  const machActiveIdx = chrome.indexOf(':root[data-finish="machined"]:where([data-finish="machined"][data-finish-custom="1"], [data-design="machined"], [data-design="neows"]):not([data-frame="bevel"]) button:active:where(');
+  const bracketsIdx = chrome.indexOf(':root[data-focus="brackets"][data-finish] :is(button, select, summary):focus-visible');
+  assert.ok(flatFinishIdx > 0 && machDarkIdx > flatFinishIdx && machLightIdx > machDarkIdx && machActiveIdx > machLightIdx, 'Flat, Machined dark/light (0,4,0), and Machined :active (0,4,1) are ordered with clean specificity');
+  assert.ok(bracketsIdx > machActiveIdx, 'Focus Brackets (0,4,1)/(0,5,0) sits after Flat/Machined finishes so corner brackets are never wiped out');
   const flatFinishBlock = chrome.slice(flatFinishIdx, chrome.indexOf('}', flatFinishIdx));
   assert.ok(flatFinishBlock.includes('background-image: none;') && flatFinishBlock.includes('box-shadow: none;'), 'Flat finish strips both gradients and shadows to pure 2D matte');
   assert.ok(flatFinishBlock.includes('.split > .split-cfg:not(:hover, .open)'), 'Flat finish also flattens split settings end-cap');
+  assert.ok(flatFinishBlock.includes(':not(.on, .open,'), 'Flat finish preserves .open perimeter collars');
   const machDarkBlock = chrome.slice(machDarkIdx, chrome.indexOf('}', machDarkIdx));
   const machLightBlock = chrome.slice(machLightIdx, chrome.indexOf('}', machLightIdx));
+  assert.ok(machDarkBlock.includes(':not(.on, .open,') && machLightBlock.includes(':not(.on, .open,'), 'Machined dark/light finish excludes .open so Neo-Workstation & Smoked Acrylic open collars survive');
   assert.ok(machDarkBlock.includes('background-image: linear-gradient(180deg,') && machDarkBlock.includes('inset 0 1px 0') && machDarkBlock.includes('inset 0 -1.5px 0'), 'Dark Machined finish applies CNC crown gradient + specular top + milled undercut');
   assert.ok(machLightBlock.includes('background-image: linear-gradient(180deg,') && machLightBlock.includes('inset 0 1px 0 #ffffff'), 'Light Machined finish uses crisp white specular catchlight (never inverted dark --text)');
 
@@ -953,7 +974,9 @@ test('inline LED STYLE specimens, distinct Flat vs Machined finishes, and Astra 
   assert.ok(chrome.includes(':where([data-design="machined"][data-frame="editor"][data-theme="dark"][data-finish="machined"]:not([data-material="glass"], [data-ls-glass="1"])) .toolbar .deck'), 'Machined Cockpit applies dark eyebrow floodlight deck wash');
   assert.ok(chrome.includes(':where([data-design="acrylic"]:not([data-material="glass"], [data-frame="bevel"])) .toolbar .deck'), 'Smoked Acrylic applies edge-lit light-plate inset side catchlights');
   assert.ok(chrome.includes(':where([data-design="neows"]:not([data-frame="bevel"])) button.open:where(:not(.on))'), 'Neo-Workstation outlines explicitly open controls with zero-blur perimeter');
-  assert.ok(chrome.includes(':where([data-design="acrylic"]:not([data-frame="bevel"])) button.open:where(:not(.on))'), 'Smoked Acrylic outlines explicitly open controls with crisp inset perimeter');
+  const glassOpenIdx = chrome.indexOf(':where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) button.open:where(:not(.on))');
+  const acrylicOpenIdx = chrome.indexOf(':where([data-design="acrylic"]:not([data-frame="bevel"])) button.open:where(:not(.on))');
+  assert.ok(glassOpenIdx > 0 && acrylicOpenIdx > glassOpenIdx, 'Smoked Acrylic button.open perimeter halo appears AFTER generic Glassmorphism button.open so equal (0,1,1) specificity wins');
   assert.ok(chrome.includes(':root[data-design="avionics"][data-led="badge"]:not([data-bar="compact"]) .led-btn[data-state="off"]::before'), 'Avionics MFD extinguishes idle OFF badge text (dead-front annunciator)');
   assert.ok(chrome.includes('content: "WAIT";'), 'Badge annunciator distinguishes running/waiting scripts (WAIT) from locked warnings (WARN)');
   assert.ok(!chrome.includes('rgba(255, 255, 255, .10) 0 46%, transparent 50%'), 'Badge annunciator drops muddy glossy wash behind 7px lettering');

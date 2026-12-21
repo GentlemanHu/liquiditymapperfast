@@ -134,6 +134,7 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
     const rawAvoid = menu && menu !== current ? menu.getBoundingClientRect() : undefined;
     const avoid = rawAvoid && rawAvoid.right > rawAvoid.left ? rawAvoid : undefined;
     let size = { w: box.offsetWidth, h: box.offsetHeight };
+    let narrowed = false;
     if (avoid) {
       const hostLeft = Math.min(avoid.left, rect.left);
       const hostRight = Math.max(avoid.right, rect.right);
@@ -143,10 +144,17 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
       if (size.w > rightRoom && size.w > leftRoom && bestRoom >= MIN_SIDE_W) {
         box.style.maxWidth = `${Math.floor(bestRoom)}px`;
         size = { w: box.offsetWidth, h: box.offsetHeight };
+        narrowed = true;
       }
     }
     const prefer = avoid ? 'side' : (touchTip || current.dataset.tipSide === 'above' ? 'above' : 'below');
-    const at = placeTip(rect, size, viewport, prefer, avoid);
+    let at = placeTip(rect, size, viewport, prefer, avoid);
+    if (narrowed && at.side === undefined) {
+      // Unbreakable content prevented fitting beside .menu even after narrowing: restore full default width for vertical fallback.
+      box.style.maxWidth = '';
+      size = { w: box.offsetWidth, h: box.offsetHeight };
+      at = placeTip(rect, size, viewport, 'below');
+    }
     box.style.left = `${Math.round(at.left)}px`; box.style.top = `${Math.round(at.top)}px`;
   };
   const hide = (): void => {

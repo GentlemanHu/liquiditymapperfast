@@ -206,7 +206,22 @@ test('installTips places tooltips for items inside a .menu beside the menu, flip
     assert.equal(boxStyle.maxWidth, '214px', 'narrows maxWidth to fit beside .menu instead of covering rows');
     assert.equal(boxStyle.left, '418px', 'placed cleanly to the right of .menu after narrowing');
 
-    // 4. Leaving clears maxWidth so ordinary controls are unaffected.
+    // 4. Unbreakable wide content that still exceeds bestRoom after narrowing restores default maxWidth for vertical fallback.
+    let unbreakable = true;
+    Object.defineProperty(box, 'offsetWidth', {
+      configurable: true,
+      get(): number {
+        if (unbreakable) return 260;
+        const mw = parseFloat(boxStyle.maxWidth ?? '');
+        return Number.isFinite(mw) && mw > 0 ? Math.min(280, mw) : 280;
+      },
+    });
+    over(blank); over(item);
+    assert.equal(boxStyle.maxWidth, '', 'restores default maxWidth when unbreakable content forces vertical fallback');
+    assert.equal(boxStyle.top, '172px', 'falls back cleanly below the hovered row when neither side fits');
+    unbreakable = false;
+
+    // 5. Leaving clears maxWidth so ordinary controls are unaffected.
     over(blank);
     assert.equal(boxStyle.maxWidth, '', 'maxWidth cleared on hide');
   } finally {
