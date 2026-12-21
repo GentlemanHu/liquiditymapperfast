@@ -137,6 +137,8 @@ import './chrome/overlays.css';
 import './chrome/panels.css';
 import './chrome/dialogs.css';
 import './chrome/panes.css';
+import './chrome/studio.css';
+import './chrome/studio-preview.css';
 import { onNicknames } from './trader-names.ts';
 import { loginTrouble, takePatreonReturn } from './plus/patreon.ts';
 import { useMarkets } from './venue-marks.ts';
