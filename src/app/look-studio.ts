@@ -774,6 +774,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       slot.themeId = tid;
       setData(slot.btn, 'themeId', tid);
       setText(slot.label, p.label);
+      if (slot.btn.title !== p.label) slot.btn.title = p.label;
       for (let d = 0; d < 4; d++) {
         if (slot.dots[d]!.style.background !== colors[d]!) slot.dots[d]!.style.background = colors[d]!;
       }
@@ -809,6 +810,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     const stagedThemeColors = swatchFor(stagedThemeId);
     const stagedThemeText = staged.themePicked ? stagedPalette.label : `${t('Automatic')} · ${stagedPalette.label}`;
     setText(currentThemeName, stagedThemeText);
+    if (currentThemeBadge.title !== stagedThemeText) currentThemeBadge.title = stagedThemeText;
     for (let d = 0; d < 4; d++) {
       if (currentThemeDots[d]!.style.background !== stagedThemeColors[d]!) currentThemeDots[d]!.style.background = stagedThemeColors[d]!;
     }

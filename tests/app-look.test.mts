@@ -208,7 +208,9 @@ test('chrome.css, chrome/studio.css, and styles.css enforce non-overlapping fold
 
   // Redesigned two-column Design Studio layout invariants in chrome/studio.css and look-studio.ts.
   assert.ok(studioCss.includes('grid-template-rows: 44px minmax(0, 1fr) 52px;'), 'desktop modal uses 44px header, flexible body, 52px footer');
-  assert.ok(studioCss.includes('grid-template-columns: 336px minmax(0, 1fr);'), 'desktop body uses 336px inspector + flexible miniature stage');
+  assert.ok(studioCss.includes('grid-template-columns: 348px minmax(0, 1fr);'), 'desktop body uses 348px inspector + flexible miniature stage');
+  assert.ok(studioCss.includes('height: 50px; min-height: 50px;'), 'caption strip reserves 50px height so Bevel descenders never clip');
+  assert.ok(studioCss.includes('max-height: min(380px, calc(100vh - 120px)) !important;'), 'desktop More themes menu caps height so upward flip stays inside modal');
   assert.ok(studioCss.includes('width: min(1152px, calc(100vw - 32px));'), 'desktop modal uses 1152px width cap');
   assert.ok(studioCss.includes('height: min(704px, calc(100vh - 32px));'), 'desktop modal uses 704px height cap');
   assert.ok(studioCss.includes('scrollbar-gutter: stable;'), 'inspector reserves stable scrollbar gutter');
@@ -591,6 +593,7 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
     const recChips = pg.body.querySelectorAll('.ls-theme-chip');
     assert.equal(recChips.length, 3, '3 curated recommended theme chips rendered');
     assert.deepEqual(recChips.map(c => c.dataset.themeId), [...RECOMMENDED_THEMES.machined], 'initial recommendations match staged Machined Cockpit');
+    assert.equal((recChips[1] as unknown as { title?: string }).title, PALETTES[RECOMMENDED_THEMES.machined[1]]!.label, 'recommended theme chip exposes full label title for long names');
     const themeBadge = pg.body.querySelector('.ls-theme-badge')!;
     assert.equal(themeBadge.dataset.outside, '1', 'custom theme outside Top 3 highlights current-theme badge');
 

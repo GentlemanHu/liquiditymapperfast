@@ -45,7 +45,9 @@
 /* ---- Open `More themes` Menu (mounted inside committed Studio root, outside candidate miniature) ---- */
 .look-studio .menu { background: var(--panel); z-index: 120; }
 html:not([data-bar="compact"]) .look-studio .menu {
-  width: max-content; max-width: calc(100vw - 24px); scrollbar-width: thin;
+  width: max-content; max-width: calc(100vw - 24px);
+  max-height: min(380px, calc(100vh - 120px)) !important;
+  scrollbar-width: thin;
 }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .menu { scrollbar-width: thin; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .menu::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -53,10 +55,10 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* ---- Two-Column Desktop Body (`336px minmax(0, 1fr)`, 12px padding & gap) ---- */
+/* ---- Two-Column Desktop Body (`348px minmax(0, 1fr)`, 12px padding & gap) ---- */
 .look-studio .ls-body {
   display: grid;
-  grid-template-columns: 336px minmax(0, 1fr);
+  grid-template-columns: 348px minmax(0, 1fr);
   gap: 12px;
   padding: 12px;
   min-height: 0;
@@ -64,11 +66,11 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
   overflow: hidden;
 }
 
-/* ---- Left Inspector Column (336px, fixed height, scrollable body with stable scrollbar gutter) ---- */
+/* ---- Left Inspector Column (348px, fixed height, scrollable body with stable scrollbar gutter) ---- */
 .ls-inspector {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   min-height: 0;
   min-width: 0;
   overflow: hidden;
@@ -78,7 +80,7 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
-  height: 32px;
+  height: 34px;
   padding: 3px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -141,11 +143,11 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
 .ls-tab-pane {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
   min-width: 0;
 }
 .ls-tab-pane[hidden] { display: none; }
-.ls-sec { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ls-sec { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .ls-sec-head {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   min-height: 18px; min-width: 0;
@@ -157,11 +159,11 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
 
 /* ---- 5 Canonical Philosophies × 14 Design Chips (2-Column Equal-Width Grid, 30px Height) ---- */
 .ls-design-strip {
-  display: flex; flex-direction: column; gap: 7px;
-  padding: 8px; border: 1px solid var(--line); border-radius: var(--radius);
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 7px; border: 1px solid var(--line); border-radius: var(--radius);
   background: color-mix(in srgb, var(--title) 70%, var(--panel));
 }
-.ls-phil-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ls-phil-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .ls-phil-name {
   font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em;
   color: var(--muted); padding-left: 6px; border-left: 2px solid transparent;
@@ -171,11 +173,11 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
   color: var(--text); border-left-color: var(--ui);
 }
 .ls-phil-keys {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; min-width: 0;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; min-width: 0;
 }
 .look-studio .ls-pill {
-  display: flex; align-items: center; justify-content: flex-start; gap: 6px;
-  width: 100%; min-width: 0; height: 30px; min-height: 30px; padding: 0 8px;
+  display: flex; align-items: center; justify-content: flex-start; gap: 5px;
+  width: 100%; min-width: 0; height: 30px; min-height: 30px; padding: 0 7px;
   font-size: 11px; font-weight: 600; text-align: left;
 }
 .ls-pill-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -266,7 +268,7 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
 
 /* ---- `Best for {design}` Theme Section (2x2 Grid: 3 Curated Recommended + More themes) ---- */
 .ls-theme-section {
-  padding: 8px; border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 7px; border: 1px solid var(--line); border-radius: var(--radius);
   background: color-mix(in srgb, var(--title) 70%, var(--panel));
 }
 .ls-theme-badge {
@@ -287,12 +289,12 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
 .ls-mini-swatch i { display: block; width: 4px; height: 9px; border-radius: 1px; }
 
 .ls-theme-grid {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; min-width: 0;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; min-width: 0;
 }
 .look-studio .ls-theme-chip,
 .look-studio .ls-theme-more {
-  display: flex; align-items: center; justify-content: flex-start; gap: 6px;
-  width: 100%; min-width: 0; height: 32px; min-height: 32px; padding: 0 8px;
+  display: flex; align-items: center; justify-content: flex-start; gap: 5px;
+  width: 100%; min-width: 0; height: 31px; min-height: 31px; padding: 0 7px;
   font-size: 11px; font-weight: 600; text-align: left;
 }
 .look-studio .ls-theme-chip .swatch { flex: none; display: inline-flex; gap: 1.5px; align-items: center; }
@@ -310,9 +312,9 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
 
 /* ---- Surface Section (Waves Solid|Glass + Make your own…) ---- */
 .ls-surface-section {
-  padding: 8px; border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 7px; border: 1px solid var(--line); border-radius: var(--radius);
   background: color-mix(in srgb, var(--title) 70%, var(--panel));
-  gap: 8px;
+  gap: 6px;
 }
 .ls-waves-desc { font-size: 10.5px; line-height: 1.38; color: var(--muted); }
 .look-studio .ls-custom-btn {
@@ -510,12 +512,12 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
 
 .ls-stage-caption {
   flex: none; display: flex; flex-direction: column; justify-content: center; gap: 2px;
-  height: 44px; min-height: 44px; padding: 5px 10px;
+  height: 50px; min-height: 50px; padding: 5px 10px;
   border: 1px solid var(--line); border-radius: var(--radius);
   background: color-mix(in srgb, var(--title) 75%, var(--panel));
   overflow: hidden;
 }
-.ls-caption-title { display: flex; align-items: center; gap: 6px; min-width: 0; height: 16px; line-height: 16px; }
+.ls-caption-title { display: flex; align-items: center; gap: 6px; min-width: 0; height: 18px; line-height: 18px; }
 .ls-caption-state {
   display: none; flex: none; height: 15px; line-height: 15px; padding: 0 5px;
   border-radius: 2px; background: var(--ui); color: var(--on-ui, #fff);
@@ -527,7 +529,7 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ls-design-desc {
-  font-size: 11px; line-height: 15px; height: 15px; color: var(--muted); min-width: 0;
+  font-size: 11px; line-height: 17px; height: 17px; color: var(--muted); min-width: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
@@ -557,6 +559,8 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
 :where([data-frame="bevel"]) .look-studio :is(.ls-tabs, .ls-phil-bank, .ls-theme-section, .ls-surface-section, .ls-anatomy-list, .ls-stage-caption) {
   border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-etched) 2 / 2px; background: var(--face);
 }
+:where([data-frame="bevel"]) .look-studio .ls-tabs { padding: 2px; }
+:where([data-frame="bevel"]) .look-studio .ls-stage-caption { padding: 4px 10px; }
 :where([data-frame="bevel"]) .look-studio .ls-stage-canvas {
   border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px;
 }
