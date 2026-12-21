@@ -7833,7 +7833,7 @@ export class HeatPane {
       if (e.key !== 'Escape' || !this.#pinRect || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as { tagName?: unknown; isContentEditable?: unknown } | null;
       if (target && (target.isContentEditable === true || (typeof target.tagName === 'string' && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))) return;
-      if (document.querySelector('dialog[open], .menu, .panel, .sheet')) return;
+      if (document.querySelector('dialog[open], .menu, .panel, .sheet, .look-studio-host')) return;
       e.preventDefault(); this.#unpinCard();
     });
   }
