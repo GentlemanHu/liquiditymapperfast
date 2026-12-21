@@ -331,7 +331,7 @@ test('createLookPreview isolates candidate ShadowRoot and performs ZERO chart re
     assert.equal(h.pg.html.dataset.design, undefined, 'documentElement is never mutated by miniature preview');
     assert.equal(h.pg.html.dataset.themeId, undefined, 'documentElement theme is never mutated by miniature preview');
     assert.equal(scope.dataset.themeId, 'nightfall');
-    assert.equal(scope.dataset.design, 'machined');
+    assert.equal(scope.dataset.design, 'linear');
     assert.equal(scope.dataset.lsGlass, undefined);
 
     const mapCanvas = scope.querySelector('.ls-mini-map-canvas')!;

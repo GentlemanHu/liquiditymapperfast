@@ -52,7 +52,7 @@ export interface LookSettings {
 }
 
 export const DEFAULT_LOOK: Readonly<LookSettings> = {
-  design: 'machined',
+  design: 'linear',
   led: 'auto',
   ledGlow: 'auto',
   focus: 'auto',

@@ -7,7 +7,7 @@ import { HEAT_LIT, readHeatLit, readHeatScale, type HeatScale } from './heatmap/
 import { clampContrast } from './heatmap/window.ts';
 import { readLiqLooks, readLiqMap, type LiqMapSettings, type LiqSavedLook } from './liq-map.ts';
 import { LT_DEFAULTS, LT_REV4_HALF_LIFE_BP, type LtParams } from './lt.ts';
-import { DEFAULT_THEME, PHONE_DARK_THEME, resolveThemeId, paletteOf } from './theme.ts';
+import { DARK_DEFAULT_THEME, DEFAULT_THEME, PHONE_DARK_THEME, resolveThemeId, paletteOf } from './theme.ts';
 import { DEFAULT_LOOK, readLook, type LookSettings } from './look.ts';
 import { readStatOptions, type StatOptions } from './stat-options.ts';
 import { readHighlight, type HighlightOptions } from './anomaly.ts';
@@ -477,7 +477,7 @@ export function readSettings(saved: Partial<Record<keyof AppState, unknown>>): S
 }
 
 /** The first-visit themes (theme.ts, where the Plus page reads them too). */
-export { DEFAULT_THEME, PHONE_DARK_THEME };
+export { DARK_DEFAULT_THEME, DEFAULT_THEME, PHONE_DARK_THEME };
 /**
  * The themes a page opened in by default before revision 7: Light, and Terminal (for a day on 2026-10-17, and on a phone set to dark since
  * 2026-11-01). A save from before revision 7 that holds one of them unpicked holds a default; any other theme in it was picked (`initialState`).
@@ -485,14 +485,17 @@ export { DEFAULT_THEME, PHONE_DARK_THEME };
  */
 const DEFAULTS_BEFORE_THE_FLAG: ReadonlySet<string> = new Set(['light', 'terminal']);
 /**
- * The theme a page shows until one is picked: Colour-blind safe, light on a desktop; on a phone, the phone's own light or dark setting (Karl,
- * 2026-11-01: "according to whether the user has his mobile device set on dark theme or light theme"), light being Colour-blind safe, light and
- * dark being Dark (Karl, 2026-11-30: "the dark mode by default instead of the terminal theme"; Terminal from 2026-11-01). Followed live while
- * nothing is picked (main.ts).
+ * The theme a page shows until one is picked: follows the OS appearance on every device — Nightfall on dark (or unknown) OS,
+ * Colour-blind safe, light on light OS. Followed live while nothing is picked (main.ts).
  */
-export function autoTheme(phone: boolean, dark: boolean): string { return phone && dark ? PHONE_DARK_THEME : DEFAULT_THEME; }
-/** Whether the device asks pages to be dark. */
-export const prefersDark = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+export function autoTheme(_phone: boolean, dark: boolean): string { return dark ? DARK_DEFAULT_THEME : DEFAULT_THEME; }
+/** Whether the device asks pages to be dark (unknown / unavailable OS preference defaults to dark -> Nightfall). */
+export const prefersDark = (): boolean => {
+  if (typeof matchMedia !== 'function') return true;
+  if (matchMedia('(prefers-color-scheme: dark)').matches) return true;
+  if (matchMedia('(prefers-color-scheme: light)').matches) return false;
+  return true;
+};
 /** The change that shows theme `id`, picked or not; it is remembered as the theme of its kind, for the light-or-dark key. */
 export function themeChange(state: Pick<AppState, 'themeSlots'>, id: string, picked: boolean): Pick<AppState, 'theme' | 'themePicked' | 'themeSlots'> {
   return { theme: id, themePicked: picked, themeSlots: { ...state.themeSlots, [paletteOf(id).dark ? 'dark' : 'light']: id } };
@@ -583,8 +586,12 @@ function slotTheme(v: unknown, dark: boolean): string | null {
  * No revision for 2026-12-13 (Karl: "if a person visits the site for the first time, [the absorption marks] shouldn't be activated"): a first
  * visit on any screen has Absorption off (`ABSORPTION_DEFAULTS`, absorption.ts). Every save holds its switch, chosen or not, so a returning
  * visitor keeps the marks they have.
+ * Revision 12 (2026-12-21, Karl: Linear Slate + System Nightfall/Daylight + Solid): first visits on every screen open in Linear Slate
+ * (`DEFAULT_LOOK`), follow OS appearance (Nightfall on dark or unknown OS, Colour-blind safe, light on light OS), and keep Waves Solid by
+ * default (returning saves with Waves on keep it). Unpicked saves of revision 11 or older that held the old dark default (`dark`) in their
+ * dark slot update that slot to Nightfall once.
  */
-export const DEFAULTS_REV = 11;
+export const DEFAULTS_REV = 12;
 
 export function initialState(phone: boolean = isPhone(), touch: boolean = isCoarse()): AppState {
   const saved = readSaved();
@@ -645,14 +652,16 @@ export function initialState(phone: boolean = isPhone(), touch: boolean = isCoar
   if ((typeof saved.themePicked !== 'boolean' || rev < 7) && typeof saved.theme === 'string' && !DEFAULTS_BEFORE_THE_FLAG.has(savedTheme)) state.themePicked = true;
   // Revision 7: the light-or-dark key's light slot of a save that never picked a theme is the light default of its time, Light until 2026-11-21.
   if (rev < 7 && !state.themePicked && state.themeSlots.light === 'light') state.themeSlots = { ...state.themeSlots, light: DEFAULT_THEME };
-  // Revision 9: on a phone, Terminal reads as Dark and Light as Colour-blind safe, light, once, in the key's slots and as the theme, picked or not.
-  const phoneOnce = (id: string): string => !(phone && touch && rev < 9) ? id : id === 'terminal' ? PHONE_DARK_THEME : id === 'light' ? DEFAULT_THEME : id;
+  // Revision 12: an unpicked save from before revision 12 that wrote down the old dark default (`dark`) in its dark slot moves to Nightfall once.
+  if (rev < 12 && !state.themePicked && state.themeSlots.dark === 'dark') state.themeSlots = { ...state.themeSlots, dark: DARK_DEFAULT_THEME };
+  // Revision 9: on a phone, Terminal reads as the dark default and Light as Colour-blind safe, light, once, in the key's slots and as the theme, picked or not.
+  const phoneOnce = (id: string): string => !(phone && touch && rev < 9) ? id : id === 'terminal' ? DARK_DEFAULT_THEME : id === 'light' ? DEFAULT_THEME : id;
   state.themeSlots = { light: phoneOnce(state.themeSlots.light), dark: phoneOnce(state.themeSlots.dark) };
   state.theme = state.themePicked ? phoneOnce(savedTheme) : autoTheme(phone && touch, prefersDark());
   state.themeSlots = { ...state.themeSlots, [paletteOf(state.theme).dark ? 'dark' : 'light']: state.theme };
-  // Revision 8: a phone opens with Waves on, and a phone's save from before it reads them on once (DEFAULTS_REV).
-  state.material = saved.material === 'glass' || (phone && touch && rev < 8) ? 'glass' : 'solid';
-  // New on 2026-12-21: orthogonal design, component anatomy, and FPS meter style; absent saves take DEFAULT_LOOK (Machined Cockpit + live stream FPS).
+  // Revision 12: Waves defaults to solid on first visit on every screen; returning saves that explicitly have glass keep it.
+  state.material = saved.material === 'glass' ? 'glass' : 'solid';
+  // New on 2026-12-21: orthogonal design, component anatomy, and FPS meter style; absent saves take DEFAULT_LOOK (Linear Slate + live stream FPS).
   state.look = readLook(saved.look);
   // New on 2026-11-06, so no save holds a strength that was not chosen: it needs no revision of the defaults.
   state.waveStrength = readWaveStrength(saved.waveStrength);

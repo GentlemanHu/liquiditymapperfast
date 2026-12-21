@@ -16,8 +16,8 @@ import { drawScope } from '../src/app/fps/scope.ts';
 import { menuBoxWidth } from '../src/app/menu.ts';
 import { dismissToast } from '../src/app/toast.ts';
 
-test('readLook validates every field and defaults to Machined Cockpit with live-stream FPS', () => {
-  assert.deepEqual(DEFAULT_LOOK, { design: 'machined', led: 'auto', ledGlow: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'stream', backlight: 'off' });
+test('readLook validates every field and defaults to Linear Slate with live-stream FPS', () => {
+  assert.deepEqual(DEFAULT_LOOK, { design: 'linear', led: 'auto', ledGlow: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'stream', backlight: 'off' });
   assert.deepEqual(readLook(undefined), DEFAULT_LOOK);
   assert.deepEqual(readLook(null), DEFAULT_LOOK);
   assert.deepEqual(readLook([]), DEFAULT_LOOK);
@@ -93,9 +93,9 @@ test('LookSession hover preview never mutates staged or committed state, and Can
   const hoveredDesign = s.previewLook({ design: 'vellum', led: 'badge' });
   assert.equal(hoveredDesign.look.design, 'vellum');
   assert.equal(hoveredDesign.look.led, 'badge');
-  assert.equal(s.staged.look.design, 'machined');
+  assert.equal(s.staged.look.design, 'linear');
   assert.equal(s.dirty(), false);
-  assert.equal(s.previewLook(null).look.design, 'machined');
+  assert.equal(s.previewLook(null).look.design, 'linear');
 
   // Staging changes marks dirty, and Cancel restores committed snapshot byte-for-byte.
   s.stageTheme('nightfall', true);
@@ -593,8 +593,8 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
     // 2. Best for {design} Top-3 curated themes + outside-Top-3 current-theme badge + hover NEVER reorders recommendations!
     const recChips = pg.body.querySelectorAll('.ls-theme-chip');
     assert.equal(recChips.length, 3, '3 curated recommended theme chips rendered');
-    assert.deepEqual(recChips.map(c => c.dataset.themeId), [...RECOMMENDED_THEMES.machined], 'initial recommendations match staged Machined Cockpit');
-    assert.equal((recChips[1] as unknown as { title?: string }).title, PALETTES[RECOMMENDED_THEMES.machined[1]]!.label, 'recommended theme chip exposes full label title for long names');
+    assert.deepEqual(recChips.map(c => c.dataset.themeId), [...RECOMMENDED_THEMES.linear], 'initial recommendations match staged Linear Slate');
+    assert.equal((recChips[2] as unknown as { title?: string }).title, PALETTES[RECOMMENDED_THEMES.linear[2]]!.label, 'recommended theme chip exposes full label title for long names');
     const themeBadge = pg.body.querySelector('.ls-theme-badge')!;
     assert.equal(themeBadge.dataset.outside, '1', 'custom theme outside Top 3 highlights current-theme badge');
 
@@ -602,7 +602,7 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
     const avionicsBtn = btns().find(b => b.dataset.preset === 'avionics')!;
     (avionicsBtn as unknown as { onpointerenter?: (e: { pointerType: string }) => void }).onpointerenter?.({ pointerType: 'mouse' });
     flushAllRaf();
-    assert.deepEqual(recChips.map(c => c.dataset.themeId), [...RECOMMENDED_THEMES.machined], 'hovering a design NEVER reorders Best-for theme tiles');
+    assert.deepEqual(recChips.map(c => c.dataset.themeId), [...RECOMMENDED_THEMES.linear], 'hovering a design NEVER reorders Best-for theme tiles');
 
     // Clicking Avionics MFD stages it, updates Best for Avionics MFD, and PRESERVES the current custom theme!
     avionicsBtn.click();
@@ -684,8 +684,8 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
     const writesBeforeCompare = storageWrites;
     compareBtn.onpointerdown?.({ pointerType: 'mouse', button: 0, pointerId: 1 });
     assert.equal(captionState.dataset.comparing, '1', 'holding Compare displays Original caption indicator');
-    assert.ok(captionName.textContent.includes('Machined Cockpit'), 'holding Compare displays committed appearance in caption');
-    assert.equal(store.state.look.design, 'machined', 'Compare never mutates store');
+    assert.ok(captionName.textContent.includes('Linear Slate'), 'holding Compare displays committed appearance in caption');
+    assert.equal(store.state.look.design, 'linear', 'Compare never mutates store');
     assert.equal(storageWrites, writesBeforeCompare, 'Compare never writes localStorage');
     compareBtn.onpointerup?.({ pointerType: 'mouse' });
     assert.equal(captionState.dataset.comparing, '0', 'releasing Compare restores draft caption indicator');
@@ -753,7 +753,7 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
 
     // 12. Cancel discards staged changes without mutating live store.
     closeLookStudio();
-    assert.equal(store.state.look.design, 'machined', 'Cancel leaves live store untouched');
+    assert.equal(store.state.look.design, 'linear', 'Cancel leaves live store untouched');
     assert.equal(store.state.material, 'solid', 'Cancel leaves live material untouched');
     assert.deepEqual(calls, []);
 

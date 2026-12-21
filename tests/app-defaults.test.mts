@@ -199,17 +199,19 @@ test('a phone\'s Tape tab shows the list of every order by default; the chart is
   assert.ok(!(LAYOUT_KEYS as readonly string[]).includes('phoneTape'));
 });
 
-test('revision 8: a phone opens with Waves on (Karl, 2026-11-29), and a phone\'s save from before it reads them on once; a desktop keeps solid', () => {
-  assert.ok(DEFAULTS_REV >= 8);
+test('revision 12: Waves defaults to solid on first visit on every screen; returning glass saves keep glass', () => {
+  assert.ok(DEFAULTS_REV >= 12);
   saved(null, () => {
-    assert.equal(initialState(true, true).material, 'glass', 'a first visit on a phone');
-    for (const [phone, touch, what] of [[false, false, 'a desktop'], [true, false, 'a narrow window'], [false, true, 'a tablet in the desktop arrangement']] as const) assert.equal(initialState(phone, touch).material, 'solid', what);
+    for (const [phone, touch, what] of [[true, true, 'a phone'], [false, false, 'a desktop'], [true, false, 'a narrow window'], [false, true, 'a tablet in the desktop arrangement']] as const) {
+      assert.equal(initialState(phone, touch).material, 'solid', `first visit on ${what}`);
+    }
   });
   saved({ defaultsRev: 7, material: 'solid' }, () => {
-    assert.equal(initialState(true, true).material, 'glass', 'a phone\'s save of revision 7, which wrote solid down unasked, once');
-    assert.equal(initialState(false, false).material, 'solid', 'a desktop\'s save of revision 7');
+    assert.equal(initialState(true, true).material, 'solid', 'a phone save with solid stays solid');
+    assert.equal(initialState(false, false).material, 'solid', 'a desktop save with solid stays solid');
   });
-  saved({ defaultsRev: DEFAULTS_REV, material: 'solid' }, () => assert.equal(initialState(true, true).material, 'solid', 'switched off under the new revision: kept'));
+  saved({ defaultsRev: 11, material: 'glass' }, () => assert.equal(initialState(true, true).material, 'glass', 'a returning phone save with glass keeps glass'));
+  saved({ defaultsRev: DEFAULTS_REV, material: 'solid' }, () => assert.equal(initialState(true, true).material, 'solid', 'solid saved under the new revision: kept'));
   saved({ defaultsRev: DEFAULTS_REV, material: 'glass' }, () => assert.equal(initialState(false, false).material, 'glass', 'chosen on a desktop: kept'));
 });
 test('revision 10: the page writes sizes in coins by default on every screen (Karl, 2026-12-05); dollars in an older save read as coins once', () => {

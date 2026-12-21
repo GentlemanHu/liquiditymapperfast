@@ -107,17 +107,16 @@ export const THEME_ORDER = ['light', 'classic', 'latte', 'parchment', 'newsprint
   'ember', 'heather', 'deepteal', 'charcoal', 'colorblind', 'maxcontrast', 'terminal', 'amber', 'bluemode'] as const;
 
 /**
- * The theme a page opens in, on a desktop, and on a phone set to light, until one is picked: Colour-blind safe, light (Karl, 2026-11-21:
- * "currently it's the light theme, and I want it to be the colorblind safe light version"). It was Light from 2026-10-17 to 2026-11-21. The app
- * (store.ts `autoTheme`) and the Plus page both read it here.
+ * The light theme a page opens in on a light OS (and the light slot of the light-or-dark key) until one is picked:
+ * Colour-blind safe, light (`daylight`). The app (store.ts `autoTheme`) and the Plus page both read it here.
  */
 export const DEFAULT_THEME = 'daylight';
 /**
- * The theme a phone set to dark opens in, and the dark one the light-or-dark key brings first: Dark (Karl, 2026-11-30: "the mobile view should
- * use the dark mode by default instead of the terminal theme"; Terminal from 2026-11-01). A phone's save from before reads Terminal as it once
- * (store.ts, revision 9).
+ * The dark theme a page opens in on a dark or unknown OS (and the dark slot of the light-or-dark key) until one is picked:
+ * Nightfall (`nightfall`). Also exported as `PHONE_DARK_THEME` for existing callers.
  */
-export const PHONE_DARK_THEME = 'dark';
+export const DARK_DEFAULT_THEME = 'nightfall';
+export const PHONE_DARK_THEME = DARK_DEFAULT_THEME;
 
 /** Ids written by earlier builds, mapped to the current ones so a saved choice survives the rename. */
 const THEME_ALIASES: Readonly<Record<string, string>> = { legacyLight: 'light', darkSurf: 'dark', darkTerminal: 'terminal', darkerDark: 'darker' };
