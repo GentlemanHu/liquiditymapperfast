@@ -105,6 +105,26 @@
   border-radius: 50%;
   background: var(--on-ui, #fff);
 }
+:where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
+  .opt, .tier-name, .keylevel-grid:not(.anchor-grid) label, .layout-keep, .script-on, .session-row, .session-weekdays, .script-option
+) > input[type="checkbox"]:focus-visible,
+:where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .period-grid:not(.anchor-grid) label > input[type="radio"]:focus-visible {
+  outline: 2px solid var(--ui);
+  outline-offset: 2px;
+}
+:where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
+  .opt, .tier-name, .keylevel-grid:not(.anchor-grid) label, .layout-keep, .script-on, .session-row, .session-weekdays, .script-option
+) > input[type="checkbox"]:disabled,
+:where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .period-grid:not(.anchor-grid) label > input[type="radio"]:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+}
+:where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) .lv .lv-seg.off button.lv-radio.sel {
+  background: color-mix(in srgb, var(--text) 7%, var(--panel));
+  border-color: var(--line);
+  color: var(--muted);
+  box-shadow: none;
+}
 
 /* Compact/touch target parity for extended panel checkboxes & radios (never nested inside :where()) */
 html[data-bar="compact"]:where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
@@ -125,7 +145,7 @@ html[data-bar="compact"]:where([data-design]:not([data-design="baseline"], [data
 :where([data-design="machined"][data-frame="editor"]) :is(.panel:where(:not(.look-studio, .ls-inline-panel)), .lv-pop) > .panel-head {
   background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 16%, var(--title)), var(--title));
   border-bottom: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line));
-  box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 46%, transparent);
 }
 :where([data-design="machined"][data-frame="editor"]) .panel:where(:not(.look-studio, .ls-inline-panel)) > .panel-tools {
   background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 14%, var(--face)), color-mix(in srgb, var(--bg) 6%, var(--face)));
@@ -257,8 +277,8 @@ html[data-bar="compact"]:where([data-design]:not([data-design="baseline"], [data
   border-color: color-mix(in srgb, var(--edge) 68%, var(--line));
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 36%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 42%, transparent);
 }
-:where([data-design="machined"][data-frame="editor"]) .lv :is(.lv-fold:hover, .lv-view:hover, .lv-radio:hover),
-:where([data-design="machined"][data-frame="editor"]) .layout-card > .layout-apply:hover,
+:where([data-design="machined"][data-frame="editor"]) .lv :is(.lv-fold:where(:not(.unfolded)):hover, .lv-view:hover, :where(.lv-seg:not(.off)) .lv-radio:where(:not(.sel)):hover),
+:where([data-design="machined"][data-frame="editor"]) .layout-card:where(:not(.on)) > .layout-apply:hover,
 :where([data-design="machined"][data-frame="editor"]) .panel:where(:not(.look-studio, .ls-inline-panel)) .author-link:hover {
   background: linear-gradient(180deg, color-mix(in srgb, var(--ui) 8%, color-mix(in srgb, var(--hi) 12%, var(--face))), color-mix(in srgb, var(--ui) 5%, var(--face)));
   border-color: color-mix(in srgb, var(--ui) 65%, var(--edge));
@@ -276,12 +296,6 @@ html[data-bar="compact"]:where([data-design]:not([data-design="baseline"], [data
   border-color: var(--ui);
   color: var(--text);
   box-shadow: inset 0 2px 0 var(--ui), inset 0 -1px 0 color-mix(in srgb, var(--lo) 35%, transparent);
-}
-:where([data-design="machined"][data-frame="editor"]) .lv-seg.off .lv-radio.sel {
-  background: color-mix(in srgb, var(--text) 7%, var(--face));
-  border-color: color-mix(in srgb, var(--edge) 50%, var(--line));
-  color: var(--muted);
-  box-shadow: none;
 }
 :where([data-design="machined"][data-frame="editor"]) .lv .lv-act {
   background: linear-gradient(180deg, color-mix(in srgb, var(--ui) 18%, var(--face)), color-mix(in srgb, var(--ui) 10%, var(--face)));
@@ -332,6 +346,9 @@ html[data-bar="compact"]:where([data-design]:not([data-design="baseline"], [data
 :where([data-design="machined"][data-frame="editor"]) .panel:where(:not(.look-studio, .ls-inline-panel)) .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) {
   background: color-mix(in srgb, var(--ui) 14%, transparent);
   box-shadow: inset 2px 0 0 var(--ui);
+}
+:where([data-design="machined"][data-frame="editor"]) .panel:where(:not(.look-studio, .ls-inline-panel)) .grip:hover {
+  background-color: color-mix(in srgb, var(--ui) 14%, transparent);
 }
 
 /* Machined form controls: inputs, faders, switches, checkboxes */
@@ -525,11 +542,12 @@ html[data-bar="compact"]:where([data-design]:not([data-design="baseline"], [data
   color: var(--text);
   box-shadow: none;
 }
-:where([data-frame="bevel"]) .lv-seg.off .lv-radio.sel {
+:where([data-frame="bevel"]) .lv .lv-seg.off button.lv-radio.sel {
   border-width: 1px;
   border-image: var(--bv-field) 1 / 1px;
   background: var(--face);
   color: var(--muted);
+  box-shadow: none;
 }
 :where([data-frame="bevel"]) .layout-card > .layout-apply:hover,
 :where([data-frame="bevel"]) .panel:where(:not(.look-studio, .ls-inline-panel)) .author-link:hover {
@@ -630,6 +648,30 @@ html[data-bar="compact"]:where([data-design]:not([data-design="baseline"], [data
   inset: 2px;
   border-radius: 50%;
   background: var(--text);
+}
+:where([data-frame="bevel"]) .panel:where(:not(.look-studio, .ls-inline-panel)) .period-grid:not(.anchor-grid) label > input[type="radio"]:disabled {
+  background: var(--face);
+  cursor: not-allowed;
+}
+:where([data-frame="bevel"]) .panel:where(:not(.look-studio, .ls-inline-panel)) .period-grid:not(.anchor-grid) label > input[type="radio"]:disabled:checked::after {
+  background: var(--muted);
+}
+:where([data-frame="bevel"]) .panel:where(:not(.look-studio, .ls-inline-panel)) .period-grid:not(.anchor-grid) label > input[type="radio"]:focus-visible {
+  outline: 1px dotted var(--text);
+  outline-offset: 2px;
+}
+:where([data-frame="bevel"][data-theme="dark"]) .panel:where(:not(.look-studio, .ls-inline-panel)) .period-grid:not(.anchor-grid) label > input[type="radio"]:focus-visible {
+  outline: 1px dotted #92dfff;
+  outline-offset: 2px;
+}
+:where([data-frame="bevel"]) .panel:where(:not(.look-studio, .ls-inline-panel)) .slider output {
+  padding: 1px 5px;
+  border: 1px solid;
+  border-color: var(--bv-c-sunken);
+  border-image: var(--bv-field) 1 / 1px;
+  background: var(--well);
+  color: var(--text);
+  font-size: 11px;
 }
 html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-studio, .ls-inline-panel)) .period-grid:not(.anchor-grid) label > input[type="radio"] {
   width: 20px;
@@ -753,6 +795,12 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   border-left: 2px solid var(--caution);
 }
+:where([data-design="neows"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .fps-rate[data-tone="amber"] {
+  border-left-color: var(--caution);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .fps-rate[data-tone="red"] {
+  border-left-color: var(--warn);
+}
 :where([data-design="neows"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .fps-helps {
   padding: 8px 10px 4px 24px;
 }
@@ -780,6 +828,12 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   background: var(--face);
   border-color: color-mix(in srgb, var(--edge) 62%, var(--line));
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 24%, transparent);
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .lv :is(.lv-fold:where(:not(.unfolded)):hover, .lv-view:hover, :where(.lv-seg:not(.off)) .lv-radio:where(:not(.sel)):hover),
+:where([data-design="neows"]:not([data-frame="bevel"])) .layout-card:where(:not(.on)) > .layout-apply:hover,
+:where([data-design="neows"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .author-link:hover {
+  background: color-mix(in srgb, var(--caution) 8%, var(--face));
+  border-color: color-mix(in srgb, var(--caution) 65%, var(--edge));
 }
 :where([data-design="neows"]:not([data-frame="bevel"])) .lv button:is(.lv-fold.unfolded, .lv-radio.sel),
 :where([data-design="neows"]:not([data-frame="bevel"])) .layout-card.on > .layout-apply,
@@ -882,6 +936,12 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
 :where([data-design="neows"]:not([data-frame="bevel"])) .lv-cell.sel .lv-box::after {
   background: var(--panel);
 }
+:where([data-design="neows"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
+  .opt, .tier-name, .keylevel-grid:not(.anchor-grid) label, .layout-keep, .script-on, .session-row, .session-weekdays, .script-option
+) > input[type="checkbox"]:focus-visible,
+:where([data-design="neows"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .period-grid:not(.anchor-grid) label > input[type="radio"]:focus-visible {
+  outline-color: var(--caution);
+}
 :where([data-design="neows"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .slider output {
   padding: 1px 5px;
   border: 1px solid color-mix(in srgb, var(--edge) 50%, var(--line));
@@ -957,6 +1017,12 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   padding: 5px 9px;
   border-left: 2px solid var(--ui);
 }
+:where([data-design="precision"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .fps-rate[data-tone="amber"] {
+  border-left-color: var(--caution);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .fps-rate[data-tone="red"] {
+  border-left-color: var(--warn);
+}
 :where([data-design="precision"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .fps-helps {
   padding: 8px 10px 4px 24px;
 }
@@ -970,6 +1036,23 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
 ) {
   background: var(--title);
   border-color: var(--edge);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .lv :is(.lv-fold:where(:not(.unfolded)):hover, .lv-view:hover, :where(.lv-seg:not(.off)) .lv-radio:where(:not(.sel)):hover),
+:where([data-design="precision"]:not([data-frame="bevel"])) .layout-card:where(:not(.on)) > .layout-apply:hover,
+:where([data-design="precision"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .author-link:hover {
+  background: color-mix(in srgb, var(--ui) 8%, var(--title));
+  border-color: var(--ui);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .grip:hover {
+  background-color: color-mix(in srgb, var(--ui) 12%, transparent);
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .slider output {
+  padding: 1px 5px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--well);
+  color: var(--text);
+  font-size: 11px;
 }
 :where([data-design="precision"]:not([data-frame="bevel"])) .lv button:is(.lv-fold.unfolded, .lv-radio.sel),
 :where([data-design="precision"]:not([data-frame="bevel"])) .layout-card.on > .layout-apply,
@@ -1111,6 +1194,21 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   background: var(--face);
   border-color: var(--edge);
 }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .lv :is(.lv-fold:where(:not(.unfolded)):hover, .lv-view:hover, :where(.lv-seg:not(.off)) .lv-radio:where(:not(.sel)):hover),
+:where([data-design="avionics"]:not([data-frame="bevel"])) .layout-card:where(:not(.on)) > .layout-apply:hover,
+:where([data-design="avionics"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .author-link:hover {
+  background: color-mix(in srgb, var(--ui) 8%, var(--face));
+  border-color: var(--ui);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .grip:hover {
+  background-color: color-mix(in srgb, var(--ui) 12%, transparent);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .keys-list kbd:not(.fixed) {
+  background: var(--well);
+  border-color: var(--edge);
+  border-radius: 1px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
 :where([data-design="avionics"]:not([data-frame="bevel"])) .lv .lv-act {
   background: var(--face);
   border-color: var(--ui);
@@ -1156,6 +1254,11 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
 :where([data-design="vellum"]:not([data-frame="bevel"])) :is(.panel:where(:not(.look-studio, .ls-inline-panel)), .lv-pop) > .panel-head {
   background: var(--panel);
   border-bottom: 1px solid var(--edge);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) > .panel-tools {
+  background: var(--panel);
+  border-bottom: 1px solid var(--edge);
+  box-shadow: none;
 }
 :where([data-design="vellum"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(h4, .liq-sec > summary) {
   border-bottom: 1px solid var(--edge);
@@ -1244,6 +1347,21 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   background: var(--panel);
   border: 1px solid var(--edge);
   box-shadow: 2px 2px 0 color-mix(in srgb, var(--text) 12%, transparent);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .lv :is(.lv-fold:where(:not(.unfolded)):hover, .lv-view:hover, :where(.lv-seg:not(.off)) .lv-radio:where(:not(.sel)):hover),
+:where([data-design="vellum"]:not([data-frame="bevel"])) .layout-card:where(:not(.on)) > .layout-apply:hover,
+:where([data-design="vellum"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .author-link:hover {
+  border-color: var(--text);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 8%, transparent) 0 1px, transparent 1px 5px), var(--panel);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .slider output {
+  padding: 1px 5px;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--text);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
 }
 :where([data-design="vellum"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .srow.dragging {
   border-color: var(--ui);
@@ -1353,8 +1471,8 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   border-color: color-mix(in srgb, var(--edge) 34%, var(--line));
   box-shadow: var(--md-dp1);
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) .lv :is(.lv-fold:hover, .lv-view:hover),
-:where([data-philosophy="material"]:not([data-frame="bevel"])) .layout-card > .layout-apply:hover,
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .lv :is(.lv-fold:where(:not(.unfolded)):hover, .lv-view:hover, :where(.lv-seg:not(.off)) .lv-radio:where(:not(.sel)):hover),
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .layout-card:where(:not(.on)) > .layout-apply:hover,
 :where([data-philosophy="material"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .author-link:hover {
   background: color-mix(in srgb, var(--ui) 8%, var(--face));
   border-color: color-mix(in srgb, var(--ui) 52%, var(--edge));
@@ -1395,9 +1513,29 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   border-color: color-mix(in srgb, var(--edge) 50%, var(--line));
   box-shadow: none;
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(.opt:hover, .field:hover, .tier-row:hover, .offbar-row:hover, .notify-bell:hover),
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(.opt:hover, .field:hover, .tier-row:hover, .offbar-row:hover, .notify-bell:hover, .grip:hover),
 :where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.lv-row:hover, .lv-cell:hover) {
   background: color-mix(in srgb, var(--ui) 8%, transparent);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
+  .opt, .tier-name, .keylevel-grid:not(.anchor-grid) label, .layout-keep, .script-on, .session-row, .session-weekdays, .script-option
+) > input[type="checkbox"]:not(:checked),
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .period-grid:not(.anchor-grid) label > input[type="radio"]:not(:checked) {
+  border-color: color-mix(in srgb, var(--edge) 68%, var(--line));
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .keys-list kbd:not(.fixed) {
+  background: var(--face);
+  border-color: color-mix(in srgb, var(--edge) 38%, var(--line));
+  border-radius: 4px;
+  box-shadow: var(--md-dp1);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .slider output {
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--edge) 28%, var(--line));
+  border-radius: 999px;
+  background: var(--md-tint);
+  color: var(--text);
+  font-size: 11px;
 }
 :where([data-philosophy="material"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .layout-row:is(:has(> button:not(:disabled):is(:hover, :focus-visible)), [data-preview]:hover, [data-preview]:has(:focus-visible)) {
   background: color-mix(in srgb, var(--ui) 12%, transparent);
@@ -1456,7 +1594,7 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
 :where([data-design="matcard"]:not([data-frame="bevel"])) .layout-card > .layout-apply,
 :where([data-design="matcard"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
   .author-link, .pp-heal, .pp-confirm, .pp-replace, .help-inline, .script-about,
-  .srow, .plus-tag, .pin-chip, .liq-look, button.help, .sound-state
+  .srow, .plus-tag, .pin-chip, .liq-look, button.help, .sound-state, .slider output
 ) {
   border-radius: 4px;
 }
@@ -1601,8 +1739,8 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   box-shadow: inset 1px 1px 2px rgba(0, 0, 0, .32);
 }
 
-/* Extruded CONVEX (--neu-out) tiles: srows, layout cards, lv-fold, lv-view, author links, badges, kbd, help */
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv :is(.lv-fold, .lv-fold-mark, .lv-view, .lv-radio, .lv-act, .plus-tag),
+/* Extruded CONVEX (--neu-out) tiles: srows, layout cards, lv-fold, lv-view, lv-seg container, author links, badges, kbd, help */
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv :is(.lv-fold, .lv-fold-mark, .lv-view, .lv-act, .plus-tag),
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .layout-card > .layout-apply,
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
   .author-link, .srow, .pp-door, .pp-see, .liq-look, .liq-look-x, .pin-chip,
@@ -1613,16 +1751,31 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   border-radius: var(--radius);
   box-shadow: var(--neu-out);
 }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv .lv-seg {
+  border-radius: var(--radius);
+  background: var(--neu-bg);
+  box-shadow: var(--neu-out);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv .lv-seg.off {
+  box-shadow: none;
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv .lv-radio {
+  background: transparent;
+  border: 1px solid var(--neu-edge);
+  border-radius: 0;
+  box-shadow: none;
+}
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv .lv-radio:first-child { border-radius: var(--radius) 0 0 var(--radius); }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv .lv-radio:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv .lv-radio:only-child { border-radius: var(--radius); }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .liq-saved > .liq-look { border-radius: var(--radius) 0 0 var(--radius); }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .liq-look-x { border-radius: 0 var(--radius) var(--radius) 0; }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .avatar {
   background: var(--text);
   color: var(--bg);
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv :is(.lv-fold:hover, .lv-view:hover, .lv-radio:hover, .lv-act:hover),
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .layout-card > .layout-apply:hover,
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .lv :is(.lv-fold:where(:not(.unfolded)):hover, .lv-view:hover, :where(.lv-seg:not(.off)) .lv-radio:where(:not(.sel)):hover, .lv-act:hover),
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .layout-card:where(:not(.on)) > .layout-apply:hover,
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .author-link:hover {
   background: color-mix(in srgb, var(--hi) 10%, var(--neu-bg));
   border-color: color-mix(in srgb, var(--ui) 48%, var(--neu-edge));
@@ -1673,7 +1826,7 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   background: var(--text);
   color: var(--bg);
   border-color: var(--text);
-  box-shadow: var(--neu-in);
+  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, .24);
 }
 
 /* --- 4A. Soft Extruded (`data-design="neumorph"`): pillow radii & full-pill micro-tracks --- */
@@ -1765,8 +1918,8 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   padding-bottom: 5px;
 }
 
-/* Frosted interactive sub-cards: layout cards, author links, sortable rows, lv-fold, lv-view, lv-radio */
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lv :is(.lv-fold, .lv-fold-mark, .lv-view, .lv-radio),
+/* Frosted interactive sub-cards: layout cards, author links, sortable rows, lv-fold, lv-view, lv-seg/lv-radio */
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lv :is(.lv-fold, .lv-fold-mark, .lv-view),
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .layout-card > .layout-apply,
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
   .author-link, .srow, .pp-door, .pp-see, .liq-look, .liq-look-x, .keys-list kbd:not(.fixed)
@@ -1775,8 +1928,20 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
   border: 1px solid var(--gl-border);
   box-shadow: inset 0 1px 0 var(--gl-rim), 0 2px 6px rgba(0, 0, 0, .09);
 }
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lv :is(.lv-fold:hover, .lv-view:hover, .lv-radio:hover),
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .layout-card > .layout-apply:hover,
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lv .lv-seg {
+  border-radius: var(--radius);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .09);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lv .lv-seg.off {
+  box-shadow: none;
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lv .lv-radio {
+  background: color-mix(in srgb, var(--gl-surface-hi) 76%, transparent);
+  border: 1px solid var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .lv :is(.lv-fold:where(:not(.unfolded)):hover, .lv-view:hover, :where(.lv-seg:not(.off)) .lv-radio:where(:not(.sel)):hover),
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .layout-card:where(:not(.on)) > .layout-apply:hover,
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .author-link:hover {
   background: color-mix(in srgb, var(--ui) 14%, var(--gl-surface-hi));
   border-color: color-mix(in srgb, var(--ui) 60%, var(--gl-border));
@@ -1956,4 +2121,9 @@ html[data-material="glass"]:where([data-philosophy="glassmorphism"]:not([data-fr
   background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 14%, color-mix(in srgb, var(--panel) 84%, transparent)) 0%, color-mix(in srgb, var(--panel) 84%, transparent) 100%);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+html[data-material="glass"]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel, .glass-over)) > .panel-head {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gl-rim) 20%, color-mix(in srgb, var(--panel) 80%, transparent)), color-mix(in srgb, var(--panel) 80%, transparent));
+  border-bottom: 1px solid var(--gl-border);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
 }

@@ -374,6 +374,12 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   border-color: color-mix(in srgb, var(--edge) 62%, var(--line));
   box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 55%, transparent);
 }
+:where([data-design="machined"][data-frame="editor"]) .bar-ed-fit[data-state="warn"] {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, var(--well));
+  color: var(--text);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--lo) 55%, transparent), inset 2px 0 0 var(--warn);
+}
 :where([data-design="machined"][data-frame="editor"]) .bar-ed-banner {
   border-left: 2px solid var(--ui);
   background: linear-gradient(180deg, color-mix(in srgb, var(--ui) 8%, var(--title)), color-mix(in srgb, var(--ui) 4%, var(--panel)));
@@ -504,6 +510,11 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
 }
 :root[data-frame="bevel"]:not([data-design="baseline"]) .guide-link:hover:not(.on) {
   background: color-mix(in srgb, var(--bar) 16%, var(--well));
+}
+:where([data-frame="bevel"]:not([data-design="baseline"])) .guide-hit mark {
+  border-radius: 0;
+  background: var(--bv-tip);
+  color: var(--bv-tip-text);
 }
 @media (max-width: 860px) {
   :root[data-frame="bevel"]:not([data-design="baseline"]) .guide-side[data-searching] > .guide-results {
@@ -832,7 +843,10 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
 }
 :root[data-frame="bevel"]:not([data-design="baseline"]) .bar-ed-fit[data-state="warn"] {
   background: var(--bv-tip);
-  color: var(--warn);
+  color: var(--bv-tip-text);
+  border: 1px solid var(--bv-tip-border);
+  border-left: 3px solid var(--caution);
+  border-image: none;
 }
 :root[data-frame="bevel"]:not([data-design="baseline"]) .bar-ed-head .bar-ed-check {
   color: var(--bar-text);
@@ -895,6 +909,22 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   border-image: var(--bv-pressed) 2 / 2px;
   background: var(--face);
   color: var(--text);
+}
+:root[data-frame="bevel"]:not([data-design="baseline"]) :is(.guide-head button.guide-tour, .tour-card button.tour-next, .data-foot .data-go, .panel button.rl-copy-prompt, .bar-ed-keep, .key-form .key-go, .pt-box .pt-login):disabled {
+  opacity: 1;
+  background: var(--face);
+  color: var(--lo);
+  text-shadow: 1px 1px 0 var(--edge-lit);
+  border: 1px solid;
+  border-color: var(--bv-c-raised);
+  border-image: var(--bv-raised) 2 / 2px;
+  border-radius: 0;
+  font-weight: 400;
+  cursor: default;
+}
+:root[data-frame="bevel"][data-theme="dark"]:not([data-design="baseline"]) :is(.guide-head button.guide-tour, .tour-card button.tour-next, .data-foot .data-go, .panel button.rl-copy-prompt, .bar-ed-keep, .key-form .key-go, .pt-box .pt-login):disabled {
+  color: #8993a6;
+  text-shadow: 1px 1px 0 #0a0c10;
 }
 
 /* ===================================================================================================================================
@@ -1001,6 +1031,10 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   background: color-mix(in srgb, var(--caution) 14%, transparent);
   box-shadow: inset 2px 0 0 var(--caution);
 }
+:where([data-design="neows"]:not([data-frame="bevel"])) .guide-hit mark {
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--caution) 26%, transparent);
+}
 @media (max-width: 860px) {
   :where([data-design="neows"]:not([data-frame="bevel"])) .guide-side[data-searching] > .guide-results {
     border-color: var(--edge);
@@ -1028,13 +1062,20 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
 }
 :where([data-design="neows"]:not([data-frame="bevel"])) .guide-section .note {
   border: 1px solid color-mix(in srgb, var(--edge) 50%, var(--line));
-  border-left: 2px solid var(--caution);
+  border-left: 2px solid var(--ui);
   border-radius: 2px;
-  background: color-mix(in srgb, var(--caution) 7%, var(--well));
+  background: color-mix(in srgb, var(--ui) 7%, var(--well));
 }
 :where([data-design="neows"]:not([data-frame="bevel"])) .guide-section .note b {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  color: var(--caution);
+  color: color-mix(in srgb, var(--ui) 70%, var(--text));
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .guide-section .note.warn {
+  border-left-color: var(--caution);
+  background: color-mix(in srgb, var(--caution) 10%, var(--well));
+}
+:where([data-design="neows"]:not([data-frame="bevel"])) .guide-section .note.warn b {
+  color: color-mix(in srgb, var(--caution) 70%, var(--text));
 }
 :where([data-design="neows"]:not([data-frame="bevel"])) .fig {
   border-radius: 2px;
@@ -1228,6 +1269,12 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   background: var(--well);
   border-color: var(--edge);
 }
+:where([data-design="neows"]:not([data-frame="bevel"])) .bar-ed-fit[data-state="warn"] {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, var(--well));
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--warn);
+}
 :where([data-design="neows"]:not([data-frame="bevel"])) .bar-ed-banner {
   border-left: 2px solid var(--caution);
   background: color-mix(in srgb, var(--caution) 8%, var(--well));
@@ -1319,6 +1366,9 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
 }
 :where([data-design="precision"]:not([data-frame="bevel"])) :is(.guide-link .num, .guide-hit .num, .guide-section h2 .num) {
   border-radius: 2px;
+}
+:where([data-design="precision"]:not([data-frame="bevel"])) .guide-hit mark {
+  border-radius: 1px;
 }
 @media (max-width: 860px) {
   :where([data-design="precision"]:not([data-frame="bevel"])) .guide-side[data-searching] > .guide-results {
@@ -1455,6 +1505,11 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   background: var(--well);
   border-color: var(--edge);
 }
+:where([data-design="precision"]:not([data-frame="bevel"])) .bar-ed-fit[data-state="warn"] {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, var(--well));
+  color: var(--text);
+}
 :where([data-design="precision"]:not([data-frame="bevel"])) .bar-ed-banner {
   background: var(--title);
   border-left: 2px solid var(--ui);
@@ -1553,6 +1608,10 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
 :where([data-design="avionics"]:not([data-frame="bevel"])) :is(.guide-link .num, .guide-hit .num, .guide-section h2 .num) {
   border-radius: 1px;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .guide-hit mark {
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--ui) 24%, transparent);
 }
 @media (max-width: 860px) {
   :where([data-design="avionics"]:not([data-frame="bevel"])) .guide-side[data-searching] > .guide-results {
@@ -1718,14 +1777,20 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
 }
 :where([data-design="avionics"]:not([data-frame="bevel"])) .theme-color > input.line-swatch::-webkit-color-swatch { border-radius: 0; }
 :where([data-design="avionics"]:not([data-frame="bevel"])) .theme-color > input.line-swatch::-moz-color-swatch { border-radius: 0; }
-:where([data-design="avionics"]:not([data-frame="bevel"])) .bar-ed-head {
+:where([data-design="avionics"]:not([data-frame="bevel"])) :is(.bar-ed-head, .bar-ed-foot) {
   background: var(--title);
-  border-bottom-color: var(--edge);
+  border-color: var(--edge);
 }
 :where([data-design="avionics"]:not([data-frame="bevel"])) .bar-ed-fit {
   border-radius: 1px;
   border-color: var(--edge);
   background: var(--well);
+}
+:where([data-design="avionics"]:not([data-frame="bevel"])) .bar-ed-fit[data-state="warn"] {
+  border-color: var(--warn);
+  border-top: 2px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, var(--well));
+  color: var(--text);
 }
 :where([data-design="avionics"]:not([data-frame="bevel"])) .bar-ed-banner {
   border-left: 2px solid var(--ui);
@@ -1806,10 +1871,17 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   border-color: var(--edge);
   box-shadow: none;
 }
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.guide-hit, .fig-play) {
+  border-radius: 0;
+}
 :where([data-design="vellum"]:not([data-frame="bevel"])) .guide-hit:is(:hover, :focus-visible) {
   border-radius: 0;
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 11%, transparent) 0 1px, transparent 1px 5px), color-mix(in srgb, var(--ui) 8%, var(--panel));
   box-shadow: inset 2px 0 0 var(--ui);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .guide-hit mark {
+  border-radius: 0;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--caution) 24%, transparent) 0 1px, transparent 1px 4px), color-mix(in srgb, var(--caution) 16%, transparent);
 }
 @media (max-width: 860px) {
   :where([data-design="vellum"]:not([data-frame="bevel"])) .guide-side[data-searching] > .guide-results {
@@ -1975,14 +2047,24 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
 }
 :where([data-design="vellum"]:not([data-frame="bevel"])) .theme-color > input.line-swatch::-webkit-color-swatch { border-radius: 0; }
 :where([data-design="vellum"]:not([data-frame="bevel"])) .theme-color > input.line-swatch::-moz-color-swatch { border-radius: 0; }
+:root[data-design="vellum"]:not([data-frame="bevel"]) .bar-editor {
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
 :where([data-design="vellum"]:not([data-frame="bevel"])) :is(.bar-ed-head, .bar-ed-foot) {
   background: var(--title);
   border-color: var(--edge);
 }
 :where([data-design="vellum"]:not([data-frame="bevel"])) :is(.bar-ed-fit, .bar-ed-input, .bar-ed-paste, .bar-ed-chip, .bar-ed-pill, .bar-ed-sug, .key-form .key-in, .pt-box .pt-login) {
   border-radius: 0;
-  border-color: var(--edge);
   box-shadow: none;
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) :is(.bar-ed-fit:not([data-state="warn"]), .bar-ed-input, .bar-ed-paste, .bar-ed-chip, .bar-ed-pill, .bar-ed-sug, .key-form .key-in:not([aria-invalid="true"])) {
+  border-color: var(--edge);
+}
+:where([data-design="vellum"]:not([data-frame="bevel"])) .bar-ed-fit[data-state="warn"] {
+  border-color: var(--warn);
+  color: var(--text);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--warn) 14%, transparent) 0 1px, transparent 1px 4px), var(--title);
 }
 :where([data-design="vellum"]:not([data-frame="bevel"])) .bar-ed-banner {
   border-left: 3px solid var(--ui);
@@ -2010,6 +2092,13 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
 :where([data-philosophy="material"]:not([data-frame="bevel"])) dialog.venues::backdrop,
 :where([data-philosophy="material"]:not([data-frame="bevel"])) dialog.guide::backdrop {
   background: rgba(10, 14, 22, .44);
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(dialog.venues > h3, dialog.coins > h3) {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--edge) 26%, var(--line));
+  border-radius: var(--radius);
+  background: var(--md-tint);
 }
 :where([data-philosophy="material"]:not([data-frame="bevel"])) .venue-list {
   padding: 8px 10px;
@@ -2266,17 +2355,39 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   background: color-mix(in srgb, var(--ui) 10%, var(--panel));
   border-color: color-mix(in srgb, var(--edge) 32%, var(--line));
 }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .bar-ed-fit[data-state="warn"] {
+  border-color: color-mix(in srgb, var(--warn) 65%, var(--line));
+  background: color-mix(in srgb, var(--warn) 14%, var(--md-tint));
+  color: var(--text);
+}
 :where([data-philosophy="material"]:not([data-frame="bevel"])) .bar-editor :is(.bar-ed-chip, .bar-ed-pill) {
   border-radius: 999px;
-  padding-left: 9px;
+  padding: 2px 3px 2px 9px;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .bar-editor .bar-ed-chip button {
+  border-radius: 999px;
+}
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .bar-ed-lamp {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bid) 22%, transparent);
 }
 :where([data-philosophy="material"]:not([data-frame="bevel"])) .bar-ed-banner.bar-ed-active-note {
   background: color-mix(in srgb, var(--bid) 10%, var(--md-tint));
 }
 
 /* Material Surface (`matcard`) crisp 4px enterprise density + 2px top / 3px left accent rails */
-:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.coin-tag, .bar-ed-fit, .bar-ed-chip, .bar-ed-pill, .guide-link, .guide-link.on) {
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(dialog.venues > h3, dialog.coins > h3) {
   border-radius: 4px;
+  border-left: 3px solid var(--ui);
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) :is(.coin-tag, .bar-ed-fit, .guide-link, .guide-link.on) {
+  border-radius: 4px;
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .bar-editor :is(.bar-ed-chip, .bar-ed-pill) {
+  border-radius: 4px;
+  padding: 2px 4px 2px 7px;
+}
+:where([data-design="matcard"]:not([data-frame="bevel"])) .bar-editor .bar-ed-chip button {
+  border-radius: 2px;
 }
 :where([data-design="matcard"]:not([data-frame="bevel"])) :is(.guide-link .num, .guide-hit .num, .guide-section h2 .num) {
   border-radius: 4px;
@@ -2344,7 +2455,7 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   box-shadow: var(--neu-in);
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .coin-list {
-  padding: 4px;
+  padding: 6px;
   border: 1px solid var(--neu-edge);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--well) 44%, var(--neu-bg));
@@ -2365,7 +2476,7 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   border-color: var(--neu-edge);
   background: var(--neu-bg);
   color: var(--text);
-  box-shadow: var(--neu-out);
+  box-shadow: 2px 2px 4px var(--neu-lo), -1px -1px 3px var(--neu-hi);
 }
 
 /* Interactive Guide — Neumorphism */
@@ -2390,7 +2501,7 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   border: 1px solid var(--neu-edge);
   background: var(--neu-bg);
   color: var(--text);
-  box-shadow: var(--neu-out);
+  box-shadow: 2px 2px 4px var(--neu-lo), -1px -1px 3px var(--neu-hi);
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .guide-link.on .num {
   border-color: color-mix(in srgb, var(--ui) 70%, var(--neu-edge));
@@ -2404,6 +2515,10 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .guide-hit:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--ui) 11%, var(--neu-bg));
   box-shadow: var(--neu-in);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .guide-hit mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--caution) 24%, var(--neu-bg));
 }
 @media (max-width: 860px) {
   :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .guide-side[data-searching] > .guide-results {
@@ -2483,7 +2598,12 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   box-shadow: var(--neu-in);
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .tour-dots li {
-  box-shadow: var(--neu-out);
+  box-shadow: 2px 2px 4px var(--neu-lo), -1px -1px 3px var(--neu-hi);
+}
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .tour-dots li.on {
+  background: var(--ui);
+  transform: scale(1.25);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui) 55%, var(--neu-edge)), 1px 1px 3px var(--neu-lo);
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .tour-actions {
   padding-top: 8px;
@@ -2609,16 +2729,30 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   background: var(--neu-bg);
   box-shadow: var(--neu-in);
 }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .bar-ed-fit[data-state="warn"] {
+  border-color: color-mix(in srgb, var(--warn) 68%, var(--neu-edge));
+  background: color-mix(in srgb, var(--warn) 13%, var(--neu-bg));
+  color: var(--text);
+  box-shadow: var(--neu-in);
+}
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .bar-ed-banner.bar-ed-active-note {
   background: color-mix(in srgb, var(--bid) 10%, var(--neu-bg));
 }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .bar-ed-lamp {
-  box-shadow: var(--neu-out);
+  box-shadow: 2px 2px 4px var(--neu-lo), -1px -1px 3px var(--neu-hi);
 }
 
 /* Tactile Ceramic (`neupress`) — 4px ceramic chamfers & crisp 2px detent rails */
 :where([data-design="neupress"]:not([data-frame="bevel"])) :is(.coin-tag, .bar-ed-fit, .tour-dots, .guide-link .num, .guide-hit .num, .theme-color > input.line-swatch) {
   border-radius: 4px;
+}
+:where([data-design="neupress"]:not([data-frame="bevel"])) .tour-dots li {
+  border-radius: 2px;
+}
+:where([data-design="neupress"]:not([data-frame="bevel"])) .tour-dots li.on {
+  width: 10px;
+  border-radius: 2px;
+  transform: none;
 }
 :where([data-design="neupress"]:not([data-frame="bevel"])) .theme-color > input.line-swatch::-webkit-color-swatch { border-radius: 2px; }
 :where([data-design="neupress"]:not([data-frame="bevel"])) .theme-color > input.line-swatch::-moz-color-swatch { border-radius: 2px; }
@@ -2734,6 +2868,10 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   background: color-mix(in srgb, var(--ui) 18%, transparent);
   box-shadow: inset 0 1px 0 var(--gl-rim);
 }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .guide-hit mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--caution) 28%, transparent);
+}
 @media (max-width: 860px) {
   :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .guide-side[data-searching] > .guide-results {
     background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 20%, var(--gl-surface)) 0%, var(--gl-surface) 58%);
@@ -2817,6 +2955,13 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   border-color: color-mix(in srgb, var(--gl-rim) 55%, var(--ui));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), 0 2px 8px color-mix(in srgb, var(--ui) 24%, transparent);
 }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(button.guide-tour, .tour-card button.tour-next, .panel button.rl-copy-prompt, .bar-ed-keep, .key-form .key-go, .pt-box .pt-login):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--gl-rim) 72%, var(--ui));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .54), 0 3px 10px color-mix(in srgb, var(--ui) 34%, transparent);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(button.guide-tour, .tour-card button.tour-next, .panel button.rl-copy-prompt, .bar-ed-keep, .key-form .key-go, .pt-box .pt-login):active:not(:disabled) {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .32);
+}
 
 /* Data Export Window — Glassmorphism (:root[...] beats lazy-loaded data.css; opaque sticky th keeps scrolling legible) */
 :root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .data-panel .data-list {
@@ -2876,6 +3021,13 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   border-color: color-mix(in srgb, var(--gl-rim) 55%, var(--ui));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), 0 2px 8px color-mix(in srgb, var(--ui) 24%, transparent);
 }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .data-foot .data-go:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--gl-rim) 72%, var(--ui));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .54), 0 3px 10px color-mix(in srgb, var(--ui) 34%, transparent);
+}
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .data-foot .data-go:active:not(:disabled) {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .32);
+}
 :root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .data-login button:is(:hover, :active) {
   background: none; border: 0; box-shadow: none;
 }
@@ -2933,16 +3085,34 @@ html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coin
   background: var(--gl-surface-hi);
   box-shadow: inset 0 1px 0 var(--gl-rim);
 }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .bar-ed-fit[data-state="warn"] {
+  border-color: color-mix(in srgb, var(--warn) 72%, var(--gl-border));
+  background: color-mix(in srgb, var(--warn) 18%, var(--gl-surface-hi));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .bar-ed-lamp {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 0 5px color-mix(in srgb, var(--bid) 58%, transparent);
+}
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .bar-ed-banner.bar-ed-active-note {
   background: color-mix(in srgb, var(--bid) 14%, color-mix(in srgb, var(--gl-surface-hi) 60%, transparent));
 }
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .bar-editor {
+  box-shadow: inset 0 1px 0 var(--gl-rim), var(--gl-shadow);
+}
 
 /* Smoked Acrylic (`acrylic`) — edge-lit light-plate rims, 4px glass badges, 2px left active rail */
-html[data-design="acrylic"]:not([data-frame="bevel"]) :is(dialog.venues, dialog.coins, dialog.guide, .tour-card, .bar-editor) {
+html[data-design="acrylic"]:not([data-frame="bevel"]) :is(dialog.venues, dialog.coins, dialog.guide, .tour-card) {
   box-shadow:
     inset 0 1px 0 var(--gl-rim),
     inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 55%, transparent),
     inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 55%, transparent),
+    var(--gl-shadow);
+}
+:root[data-design="acrylic"]:not([data-frame="bevel"]) .bar-editor {
+  box-shadow:
+    inset 0 1px 0 var(--gl-rim),
+    inset 0 -1px 0 color-mix(in srgb, var(--gl-rim) 45%, transparent),
     var(--gl-shadow);
 }
 :where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.coin-tag, .bar-ed-fit, .guide-link .num, .guide-hit .num) {
@@ -2956,6 +3126,18 @@ html[data-design="acrylic"]:not([data-frame="bevel"]) :is(dialog.venues, dialog.
 }
 :root[data-design="acrylic"]:not([data-frame="bevel"]) .data-progress { border-radius: 3px; }
 :root[data-design="acrylic"]:not([data-frame="bevel"]) .data-progress i { border-radius: 2px; }
+
+/* Docked full-bleed viewport drawer (.bar-editor) & fullscreen mobile Guide (beats chrome.css floating-card (0,3,0) radii/borders) */
+:root[data-design]:not([data-design="baseline"], [data-frame="bevel"]) .bar-editor {
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+}
+html[data-layout^="phone"][data-design]:not([data-design="baseline"], [data-frame="bevel"]) dialog.guide {
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+}
 
 /* ===================================================================================================================================
  * 8. WAVES (`html[data-material="glass"]`) LEGIBILITY HARMONY

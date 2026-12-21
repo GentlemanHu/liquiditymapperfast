@@ -104,7 +104,8 @@ export function layoutInfo(measure: (text: string, bold: boolean, kind: InfoKind
 }
 
 const SANS = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-const fontOf = (bold: boolean, kind: InfoKind): string => `${bold ? '600 ' : ''}11px ${kind === 'value' ? MONO : SANS}`;
+const fontOf = (bold: boolean, kind: InfoKind, monoHeader = false): string => `${bold ? '600 ' : ''}11px ${kind === 'value' || (monoHeader && bold && kind === 'plain') ? MONO : SANS}`;
+const usesMonoHeader = (look: InfoLook): boolean => (look.design === 'neows' || look.design === 'avionics') && look.frame !== 'bevel';
 
 /** The theme's edge and shadow tones for a palette, worked out once. */
 const chromes = new WeakMap<Palette, Chrome>();
@@ -132,8 +133,9 @@ export interface InfoRect { x: number; y: number; w: number; h: number }
 
 /** The size `lines` take as a box (wrapped at `wrapAt`), for a caller that places several boxes together. */
 export function measureInfoBox(ctx: CanvasRenderingContext2D, lines: readonly InfoLine[], wrapAt: number = INFO.wrapAt): { w: number; h: number } {
+  const monoHeader = usesMonoHeader(activeInfoLook());
   ctx.save();
-  const { width, height } = layoutInfo((text, bold, kind) => { ctx.font = fontOf(bold, kind); return ctx.measureText(text).width; }, lines, wrapAt);
+  const { width, height } = layoutInfo((text, bold, kind) => { ctx.font = fontOf(bold, kind, monoHeader); return ctx.measureText(text).width; }, lines, wrapAt);
   ctx.restore();
   return { w: width, h: height };
 }
@@ -312,7 +314,8 @@ export function paintInfoSurface(
 
   // ---- Skeuomorphism: Retro-Futurist '95 (Bevel) ----
   if (design === 'retro95') {
-    const bg = p.dark ? mixHex(chrome.well, p.panel, 0.62) : p.panel;
+    const bg = !p.dark ? '#ffffe1' : mixHex(chrome.well, p.panel, 0.62);
+    const mutedColor = !p.dark ? (contrastRatio(p.muted, bg) >= 4.6 ? p.muted : '#404040') : undefined;
     const outerTL = p.dark ? mixHex(chrome.face, p.text, 0.24) : mixHex(chrome.face, '#ffffff', 0.55);
     const innerTL = p.dark ? mixHex(chrome.face, p.text, 0.42) : '#ffffff';
     const innerBR = p.dark ? mixHex(chrome.face, '#000000', 0.52) : chrome.lo;
@@ -335,15 +338,16 @@ export function paintInfoSurface(
     ctx.fillRect(bx + w - 2, by + 1, 1, h - 2); ctx.fillRect(bx + 1, by + h - 2, w - 2, 1);
     // 2px cobalt/accent header bar inside the bevel on primary cards
     if (!drawer) {
-      const barEnd = isHex6(chrome.bar) ? mixHex(chrome.bar, p.ui, 0.35) : p.ui;
-      ctx.fillStyle = edge ?? linearFill(ctx, bx + 2, by + 2, bx + w - 2, by + 2, [[0, chrome.bar], [1, barEnd]], chrome.bar);
+      const barStart = p.dark ? (isHex6(chrome.bar) ? mixHex(chrome.bar, p.ui, 0.45) : p.ui) : chrome.bar;
+      const barEnd = isHex6(barStart) ? mixHex(barStart, p.ui, 0.55) : p.ui;
+      ctx.fillStyle = edge ?? linearFill(ctx, bx + 2, by + 2, bx + w - 2, by + 2, [[0, barStart], [1, barEnd]], barStart);
       ctx.fillRect(bx + 2, by + 2, Math.max(0, w - 4), 2);
     } else if (edge) {
       ctx.fillStyle = edge;
       ctx.fillRect(bx + 2, by + 2, 2, Math.max(0, h - 4));
     }
     ctx.restore();
-    return { bg, radius: 0, ruleColor: p.dark ? chrome.edge : chrome.lo, ruleAlpha: p.dark ? 0.55 : 0.72 };
+    return { bg, radius: 0, ruleColor: p.dark ? chrome.edge : chrome.lo, ruleAlpha: p.dark ? 0.55 : 0.72, ...(mutedColor ? { mutedColor } : {}) };
   }
 
   // ---- Skeuomorphism: Classic '95 Pure (or explicit Bevel finish on any design) ----
@@ -556,8 +560,16 @@ export function paintInfoSurface(
     const bg = neuSurfaceColor(p, chrome);
     const hiShadow = p.dark ? rgba(mixHex(chrome.hi, p.text, 0.16), ceramic ? 0.34 : 0.40) : (ceramic ? 'rgba(255, 255, 255, 0.78)' : 'rgba(255, 255, 255, 0.82)');
     const loShadow = p.dark ? 'rgba(0, 0, 0, 0.70)' : rgba(p.text, ceramic ? 0.22 : 0.20);
+    const halo = ceramic ? 16 : 24;
     ctx.save();
-    // 1) Top-left opposing light shadow
+    // 1) Top-left opposing light shadow clipped to top-left half-plane so Pass #2's dark blur never muddies it
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(bx - halo, by - halo);
+    ctx.lineTo(bx + w + halo, by - halo);
+    ctx.lineTo(bx - halo, by + h + halo);
+    ctx.closePath();
+    ctx.clip();
     ctx.shadowColor = hiShadow;
     ctx.shadowBlur = ceramic ? 5 : 8;
     ctx.shadowOffsetX = ceramic ? -2 : -3;
@@ -565,14 +577,28 @@ export function paintInfoSurface(
     traceRoundedRect(ctx, bx, by, w, h, r);
     ctx.fillStyle = bg;
     ctx.fill();
-    // 2) Bottom-right opposing depth shadow
+    ctx.restore();
+    // 2) Bottom-right opposing depth shadow clipped to bottom-right half-plane
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(bx + w + halo, by - halo);
+    ctx.lineTo(bx + w + halo, by + h + halo);
+    ctx.lineTo(bx - halo, by + h + halo);
+    ctx.closePath();
+    ctx.clip();
     ctx.shadowColor = loShadow;
     ctx.shadowBlur = ceramic ? 7 : 12;
     ctx.shadowOffsetX = ceramic ? 3 : 5;
     ctx.shadowOffsetY = ceramic ? 3 : 5;
     traceRoundedRect(ctx, bx, by, w, h, r);
+    ctx.fillStyle = bg;
     ctx.fill();
+    ctx.restore();
+    // 3) Seamless unshadowed monolithic pillow body on top
     clearShadow(ctx);
+    traceRoundedRect(ctx, bx, by, w, h, r);
+    ctx.fillStyle = bg;
+    ctx.fill();
     // Subtle inner bevel highlight on Tactile Ceramic (and soft top-left sheen on Soft Extruded)
     ctx.save();
     traceRoundedRect(ctx, bx + 1, by + 1, w - 2, h - 2, Math.max(1, r - 1));
@@ -652,8 +678,9 @@ export function paintInfoSurface(
 /** Draw `lines` in a box beside (x, y), kept inside `bounds`. */
 export function paintInfoBox(ctx: CanvasRenderingContext2D, lines: readonly InfoLine[], x: number, y: number, bounds: { x0: number; y0: number; x1: number; y1: number }, p: Palette, options: InfoOptions = {}): InfoRect | null {
   if (!lines.length) return null;
+  const monoHeader = usesMonoHeader(activeInfoLook());
   ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-  const { rows, width, height: h } = layoutInfo((text, bold, kind) => { ctx.font = fontOf(bold, kind); return ctx.measureText(text).width; }, lines, options.wrapAt);
+  const { rows, width, height: h } = layoutInfo((text, bold, kind) => { ctx.font = fontOf(bold, kind, monoHeader); return ctx.measureText(text).width; }, lines, options.wrapAt);
   const w = Math.max(width, options.minW ?? 0), { pad, lineH } = INFO;
   const gap = options.gap ?? 14;
   let bx = options.at ? options.at.x : x + gap; if (!options.at && bx + w > bounds.x1) bx = x - gap - w;
@@ -693,7 +720,7 @@ export function paintInfoBox(ctx: CanvasRenderingContext2D, lines: readonly Info
       ctx.font = fontOf(false, 'label'); ctx.fillStyle = mutedInk; ctx.textAlign = 'left'; ctx.fillText(row.label, bx + pad + indent, mid);
       ctx.font = fontOf(row.bold, 'value'); ctx.fillStyle = pick(row.color); ctx.textAlign = 'right'; ctx.fillText(row.text, bx + w - pad, mid);
     } else {
-      ctx.font = fontOf(row.bold, 'plain'); ctx.fillStyle = pick(row.color); ctx.textAlign = 'left'; ctx.fillText(row.text, bx + pad + indent, mid);
+      ctx.font = fontOf(row.bold, 'plain', monoHeader); ctx.fillStyle = pick(row.color); ctx.textAlign = 'left'; ctx.fillText(row.text, bx + pad + indent, mid);
     }
     top += lineH;
   }
