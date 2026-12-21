@@ -1,4 +1,8 @@
 import { t } from './i18n.ts';
+import { contrastRatio, hueGap, hueOf, huePreservingInk, lightness, mixHex, oklch, rgb, hexAtLuminance } from './colour.ts';
+import { chromeCacheKey, resolveChrome, type ResolvedChrome, type SurfaceMaterial } from './chrome-profile.ts';
+import type { ResolvedLook } from './look.ts';
+export { contrastRatio, hueGap, hueOf, lightness, mixHex, rgb };
 /**
  * A theme's shape language, apart from its colours (chrome.css, `html[data-frame]`): Bevel is the 1990s desktop (raised and sunken edges,
  * title bars, square corners), Text mode the terminal and DOS screen (double rules, inverse video, a monospaced face), Editor the flat
@@ -136,13 +140,6 @@ export function paletteOf(name: unknown): Palette {
   const id = resolveThemeId(name);
   return (Object.hasOwn(CUSTOM, id) ? CUSTOM[id] : PALETTES[id]) ?? PALETTES.light!;
 }
-/** `a` moved `amount` (0 to 1) of the way to `b`, both as #rrggbb. */
-export function mixHex(a: string, b: string, amount: number): string {
-  const [ar, ag, ab] = rgb(a), [br, bg, bb] = rgb(b), k = Math.max(0, Math.min(1, amount));
-  const channel = (x: number, y: number): string => Math.round((x * (1 - k) + y * k) * 255).toString(16).padStart(2, '0');
-  return `#${channel(ar, br)}${channel(ag, bg)}${channel(ab, bb)}`;
-}
-
 /**
  * How strong the raised and sunken edges of the page are: 1 is the full look, 0 is flat. Every edge, face and shadow below is
  * computed from it, so this is the one number that dials the whole style back.
@@ -174,11 +171,6 @@ export interface Chrome {
   caution: string;
 }
 
-const channelLight = (c: number): number => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-export const lightness = (hex: string): number => { const [r, g, b] = rgb(hex); return 0.2126 * channelLight(r) + 0.7152 * channelLight(g) + 0.0722 * channelLight(b); };
-/** WCAG contrast ratio between two #rrggbb colours. */
-export function contrastRatio(a: string, b: string): number { const [hi, lo] = [lightness(a), lightness(b)].sort((x, y) => y - x) as [number, number]; return (hi + 0.05) / (lo + 0.05); }
-
 /** `from` moved toward `to` by at least `start`, and further until it stands at least `ratio` apart from `from` (a palette whose text is soft needs more of it). */
 function outline(from: string, to: string, start: number, ratio: number): string {
   let amount = start, tone = mixHex(from, to, amount);
@@ -189,12 +181,9 @@ function outline(from: string, to: string, start: number, ratio: number): string
 /** The amber a caution starts from (the Sound button's lamp while the browser holds sound). */
 export const CAUTION = '#e6a700';
 
-/** `base` as words: left as it is when it already reads (4.6:1) on the panel, the face and the title strip, else moved toward the text colour until it does. */
+/** `base` as words: left as it is when it already reads (4.6:1) on the panel, the face and the title strip, else adjusted in OKLCH lightness (hue-preserving) until it does. */
 function wordsOf(base: string, p: Palette, face: string, title: string): string {
-  const worst = (tone: string): number => Math.min(contrastRatio(tone, p.panel), contrastRatio(tone, face), contrastRatio(tone, title));
-  let amount = 0, tone = base;
-  while (amount < 1 && worst(tone) < 4.6) { amount = Math.min(1, amount + 0.04); tone = mixHex(base, p.text, amount); }
-  return tone;
+  return huePreservingInk(base, [p.panel, face, title], 4.6, p.text);
 }
 
 /** A surface `amount` of the way from the panel to `to`, eased back as far as it takes for the palette's muted text to stay readable on it. */
@@ -203,16 +192,6 @@ function surface(p: Palette, to: string, amount: number): string {
   while (a > 0 && contrastRatio(p.muted, tone) < 4.55) { a = Math.max(0, a - 0.005); tone = mixHex(p.panel, to, a); }
   return tone;
 }
-
-/** Hue of a #rrggbb colour in degrees, or null for a grey (which has none to confuse). */
-export function hueOf(hex: string): number | null {
-  const [r, g, b] = rgb(hex), max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-  if (d < 0.08) return null;
-  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return (h * 60 + 360) % 360;
-}
-/** The smallest angle between two hues. */
-export const hueGap = (a: number, b: number): number => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
 
 /** Hues closer than this (degrees) are read as the same colour. */
 const NEAR_HUE = 30;
@@ -226,8 +205,8 @@ const PLUS_HUES = { light: ['#7c3aed', '#a21caf'], dark: ['#a67cff', '#ee8cf0'] 
  * them, the orchid, then the theme's own profile colour; the text colour, which has no hue to mistake, last. Classic 95 and text
  * mode start from their profile colour, one of the few such a screen has. Each stands 3:1 clear of the panel and of a button's face.
  */
-export function plusTone(p: Palette): string {
-  const face = chromeFor(p).face;
+export function plusTone(p: Palette, faceOverride?: string): string {
+  const face = faceOverride ?? chromeFor(p).face;
   const legible = (base: string): string => {
     let amount = 0, tone = base;
     while (amount < 1 && Math.min(contrastRatio(tone, p.panel), contrastRatio(tone, face)) < 3) { amount = Math.min(1, amount + 0.04); tone = mixHex(base, p.text, amount); }
@@ -312,6 +291,63 @@ function themeVarEntries(palette: Palette): readonly (readonly [string, string])
   return entries;
 }
 
+const resolvedEntriesCache = new WeakMap<ResolvedChrome, readonly (readonly [string, string])[]>();
+
+const RESOLVED_ONLY_PROPS = [
+  '--deck-bg', '--md-tint', '--hover', '--selected',
+  '--neu-bg', '--neu-hi', '--neu-lo', '--neu-edge',
+  '--gl-surface', '--gl-surface-hi', '--gl-border', '--gl-rim',
+] as const;
+
+function resolvedVarEntries(palette: Palette, chrome: ResolvedChrome): readonly (readonly [string, string])[] {
+  let entries = resolvedEntriesCache.get(chrome);
+  if (!entries) {
+    entries = [
+      ['--bg', palette.bg],
+      ['--panel', palette.panel],
+      ['--text', palette.text],
+      ['--muted', palette.muted],
+      ['--line', palette.line],
+      ['--accent', palette.accent],
+      ['--bid', palette.bid],
+      ['--bid-soft', palette.bidSoft],
+      ['--ask', palette.ask],
+      ['--ask-soft', palette.askSoft],
+      ['--ui', palette.ui],
+      ['--on-ui', textOn(palette.ui, 1, palette)],
+      ['--plus', plusTone(palette, chrome.face)],
+      ['--candle-up', palette.candleUp],
+      ['--candle-down', palette.candleDown],
+      ['--edge', chrome.edge],
+      ['--edge-lit', chrome.edgeLit],
+      ['--hi', chrome.hi],
+      ['--lo', chrome.lo],
+      ['--face', chrome.face],
+      ['--title', chrome.title],
+      ['--well', chrome.well],
+      ['--bar', chrome.bar],
+      ['--bar-text', chrome.barText],
+      ['--shadow', chrome.shadow],
+      ['--warn', chrome.warn],
+      ['--caution', chrome.caution],
+      ['--deck-bg', chrome.deck],
+      ['--md-tint', chrome.tint],
+      ['--hover', chrome.hover],
+      ['--selected', chrome.selected],
+      ['--neu-bg', chrome.neuBg],
+      ['--neu-hi', chrome.neuHi],
+      ['--neu-lo', chrome.neuLo],
+      ['--neu-edge', chrome.neuEdge],
+      ['--gl-surface', chrome.glSurface],
+      ['--gl-surface-hi', chrome.glSurfaceHi],
+      ['--gl-border', chrome.glBorder],
+      ['--gl-rim', chrome.glRim],
+    ];
+    resolvedEntriesCache.set(chrome, entries);
+  }
+  return entries;
+}
+
 /** Non-sensitive boot surface hint (background, dark flag, browser theme-color) read inline by `index.html` to avoid a white flash on reload. */
 export const BOOT_SURFACE_KEY = 'hlm-boot-surface';
 
@@ -352,18 +388,46 @@ const ledCore = (core: string, hot: string): string => svgUrl(
  * render crisply with every built-in or custom colour theme (not just Classic 95 Light / Dark).
  */
 const bevelMapsCache = new WeakMap<Palette, Record<string, string>>();
+const resolvedBevelMapsCache = new WeakMap<ResolvedChrome, Record<string, string>>();
 
-export function bevelMaps(p: Palette, c?: Chrome): Record<string, string> {
+function isResolvedChrome(c: Chrome | ResolvedChrome | undefined): c is ResolvedChrome {
+  return c !== undefined && 'bevelOuterLight' in c;
+}
+
+function safeFallbackBarEnd(bar: string, barText: string, ui: string, dark: boolean): string {
+  const barR = contrastRatio(barText, bar);
+  const req = Math.min(4.6, barR);
+  const raw = mixHex(bar, ui, dark ? 0.28 : 0.22);
+  if (contrastRatio(barText, raw) >= req && contrastRatio(barText, mixHex(bar, raw, 0.5)) >= req) return raw;
+  const [, rawC, rawH] = oklch(raw);
+  const txtY = lightness(barText);
+  const maxY = Math.max(0, (txtY + 0.05) / (req + 0.08) - 0.05);
+  if (txtY >= lightness(bar)) {
+    const cand = hexAtLuminance(Math.min(lightness(raw), maxY), Math.min(rawC, 0.14), rawH, 'atMost');
+    if (contrastRatio(barText, cand) >= req) return cand;
+  }
+  for (let k = dark ? 0.22 : 0.18; k >= 0.02; k -= 0.02) {
+    const cand = mixHex(bar, ui, k);
+    if (contrastRatio(barText, cand) >= req) return cand;
+  }
+  return bar;
+}
+
+export function bevelMaps(p: Palette, c?: Chrome | ResolvedChrome): Record<string, string> {
   if (c === undefined) {
     const cached = bevelMapsCache.get(p);
     if (cached) return cached;
+  } else if (isResolvedChrome(c)) {
+    const cached = resolvedBevelMapsCache.get(c);
+    if (cached) return cached;
   }
   const ch = c ?? chromeFor(p);
-  const outerLight = p.dark ? mixHex(ch.face, p.text, 0.34) : mixHex(ch.face, '#ffffff', 0.92);
-  const innerLight = p.dark ? mixHex(ch.face, p.text, 0.18) : mixHex(ch.face, '#ffffff', 0.45);
-  const innerDark = p.dark ? mixHex(ch.face, '#000000', 0.52) : mixHex(ch.face, '#000000', 0.32);
-  const outerDark = p.dark ? mixHex(p.bg, '#000000', 0.65) : mixHex(p.text, '#000000', 0.7);
-  const barEnd = p.dark ? mixHex(ch.bar, p.ui, 0.28) : mixHex(ch.bar, p.ui, 0.22);
+  const resolved = isResolvedChrome(c) ? c : null;
+  const outerLight = resolved ? resolved.bevelOuterLight : (p.dark ? mixHex(ch.face, '#ffffff', 0.34) : mixHex(ch.face, '#ffffff', 0.92));
+  const innerLight = resolved ? resolved.bevelInnerLight : (p.dark ? mixHex(ch.face, '#ffffff', 0.18) : mixHex(ch.face, '#ffffff', 0.45));
+  const innerDark = resolved ? resolved.bevelInnerDark : (p.dark ? mixHex(ch.face, '#000000', 0.52) : mixHex(ch.face, '#000000', 0.32));
+  const outerDark = resolved ? resolved.bevelOuterDark : (p.dark ? mixHex(p.bg, '#000000', 0.65) : mixHex(p.text, '#000000', 0.7));
+  const barEnd = resolved ? resolved.barEnd : safeFallbackBarEnd(ch.bar, ch.barText, p.ui, p.dark);
   const pressedWell = p.dark ? mixHex(ch.well, ch.face, 0.28) : mixHex(ch.face, '#ffffff', 0.4);
   const pressedDot = p.dark ? mixHex(ch.face, ch.well, 0.55) : '#ffffff';
   const result: Record<string, string> = {
@@ -386,11 +450,14 @@ export function bevelMaps(p: Palette, c?: Chrome): Record<string, string> {
     'bv-led-lock': ledCore(ch.caution, mixHex(ch.caution, '#ffffff', 0.62)),
   };
   if (c === undefined) bevelMapsCache.set(p, result);
+  else if (resolved) resolvedBevelMapsCache.set(resolved, result);
   return result;
 }
 
 /** The colour of the browser's own bars (a phone's status bar and address bar): the page's, and in the bevel frame the grey of the top bar, so the two meet. */
-export function themeColorOf(palette: Palette, frame: Frame = palette.frame): string { return frame === 'bevel' ? chromeFor(palette).face : palette.bg; }
+export function themeColorOf(palette: Palette, frame: Frame = palette.frame, chrome?: Chrome): string {
+  return frame === 'bevel' ? (chrome ?? chromeFor(palette)).face : palette.bg;
+}
 
 const DYNAMIC_BEVEL_KEYS = [
   'bv-raised', 'bv-pressed', 'bv-sunken', 'bv-window', 'bv-etched', 'bv-field', 'bv-dither', 'bv-dither-pressed',
@@ -400,51 +467,77 @@ const DYNAMIC_BEVEL_KEYS = [
 export interface ThemeElementState {
   id: string;
   key: string;
+  chromeKey: string;
   frame: Frame;
   hadBevelMaps: boolean;
+  hadResolvedVars: boolean;
   palette: Palette;
+  chrome?: ResolvedChrome;
 }
 
 /**
  * Apply a theme's CSS variables, dataset attributes, and dynamic 9-slice bevel maps to any host element
  * (`document.documentElement` for the live app, or an isolated preview scope inside Design Studio),
- * skipping unchanged CSS variable writes when `prev` is supplied.
+ * invalidating independently on `chromeCacheKey(key, look, material)` so design/finish/material switches
+ * on the same theme always rewrite resolved chrome tokens and bevel maps.
  */
-export function applyThemeToElement(target: HTMLElement, name: string, frameOverride?: Frame, prev?: ThemeElementState): ThemeElementState {
+export function applyThemeToElement(
+  target: HTMLElement,
+  name: string,
+  frameOverride?: Frame,
+  prev?: ThemeElementState,
+  look?: ResolvedLook,
+  material: SurfaceMaterial = 'solid',
+): ThemeElementState {
   const id = resolveThemeId(name);
   const palette = paletteOf(id);
-  const frame = frameOverride ?? palette.frame;
+  const frame = frameOverride ?? look?.frame ?? palette.frame;
   const key = themeKey(id);
-  if (prev?.key !== key) {
-    for (const [prop, value] of themeVarEntries(palette)) target.style.setProperty(prop, value);
+  const chromeKey = look ? chromeCacheKey(key, look, material) : key;
+  const resolvedChrome = look ? resolveChrome(palette, look, material) : undefined;
+  if (prev?.chromeKey !== chromeKey) {
+    if (resolvedChrome) {
+      for (const [prop, value] of resolvedVarEntries(palette, resolvedChrome)) target.style.setProperty(prop, value);
+    } else {
+      for (const [prop, value] of themeVarEntries(palette)) target.style.setProperty(prop, value);
+      if (prev?.hadResolvedVars) {
+        for (const prop of RESOLVED_ONLY_PROPS) target.style.removeProperty(prop);
+      }
+    }
   }
   const darkStr = palette.dark ? 'dark' : 'light';
   if (target.dataset.themeId !== id) target.dataset.themeId = id;
   if (target.dataset.theme !== darkStr) target.dataset.theme = darkStr;
   if (target.dataset.frame !== frame) target.dataset.frame = frame;
   // Classic 95 Light and Classic 95 Dark use their hand-crafted pixel maps in chrome.css; any other palette worn in a bevel frame
-  // gets dynamically generated 9-slice SVG maps matching its resolved chrome tones.
+  // gets dynamically generated 9-slice SVG maps matching its resolved chrome lighting tones.
   const needsBevelMaps = frame === 'bevel' && id !== 'classic' && id !== 'classicdark';
   if (needsBevelMaps) {
-    if (!prev?.hadBevelMaps || prev.key !== key) {
-      const maps = bevelMaps(palette);
+    if (!prev?.hadBevelMaps || prev.chromeKey !== chromeKey) {
+      const maps = bevelMaps(palette, resolvedChrome);
       for (const k of DYNAMIC_BEVEL_KEYS) target.style.setProperty(`--${k}`, maps[k]!);
     }
   } else if (prev === undefined || prev.hadBevelMaps) {
     for (const k of DYNAMIC_BEVEL_KEYS) target.style.removeProperty(`--${k}`);
   }
-  return { id, key, frame, hadBevelMaps: needsBevelMaps, palette };
+  return { id, key, chromeKey, frame, hadBevelMaps: needsBevelMaps, hadResolvedVars: resolvedChrome !== undefined, palette, chrome: resolvedChrome };
 }
 
 let docThemeRoot: HTMLElement | undefined;
 let docThemeState: ThemeElementState | undefined;
 
-export function applyTheme(name: string, persist = true, frameOverride?: Frame): Palette {
+export function applyTheme(
+  name: string,
+  persist = true,
+  frameOverride?: Frame,
+  look?: ResolvedLook,
+  material: SurfaceMaterial = 'solid',
+): Palette {
   const root = document.documentElement;
-  const next = applyThemeToElement(root, name, frameOverride, docThemeRoot === root ? docThemeState : undefined);
+  const next = applyThemeToElement(root, name, frameOverride, docThemeRoot === root ? docThemeState : undefined, look, material);
   docThemeRoot = root;
   docThemeState = next;
-  const barColor = themeColorOf(next.palette, next.frame);
+  const barColor = themeColorOf(next.palette, next.frame, next.chrome);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', barColor);
   if (persist) {
     try {
@@ -452,10 +545,6 @@ export function applyTheme(name: string, persist = true, frameOverride?: Frame):
     } catch { /* storage unavailable */ }
   }
   return next.palette;
-}
-export function rgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
 }
 
 /** Text that reads on something drawn in `color` at `alpha` over the background: near-black on a light result, white on a dark one. */

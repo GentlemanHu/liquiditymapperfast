@@ -223,7 +223,7 @@ async function main(): Promise<void> {
   useMarkets(() => store.state.markets);
   setTimeZone(store.state.timeZone);
   setUnits(store.state.units);
-  applyLook(store.state.theme, store.state.look);
+  applyLook(store.state.theme, store.state.look, true, store.state.material);
   // A theme never picked follows the device's light or dark setting as it changes (a phone at dusk; `autoTheme`).
   if (typeof matchMedia === 'function') matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
     const s = store.state, id = autoTheme(isPhone() && isCoarse(), e.matches);
@@ -866,7 +866,8 @@ async function main(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (document.hidden) rim.drop(); else rim.woken(); });
   // The chrome turns see-through once the glass can draw behind it: its programs are built beside the page, and it says so itself then.
   const applyMaterial = (): void => {
-    glass.setPalette(applyLook(store.state.theme, store.state.look).palette);
+    const applied = applyLook(store.state.theme, store.state.look, true, store.state.material);
+    glass.setPalette(applied.palette, applied.chrome.face);
     glass.setOn(store.state.material === 'glass'); liq.setRim(store.state.material === 'glass'); if (store.state.material !== 'glass') rim.drop();
     document.documentElement.dataset.material = glass.showing ? 'glass' : 'solid';
   };
@@ -985,8 +986,8 @@ async function main(): Promise<void> {
   toolbar.absorptionInfo = () => heat.absorptionThresholdText();
   // Hovering a theme or design in the Appearance Studio shows it everywhere without saving it; Cancel puts the saved look back.
   const previewLook = (theme: string, look: LookSettings, persist: boolean): void => {
-    const { palette, resolved } = applyLook(theme, look, persist);
-    glass.setPalette(palette); meter.setStyle(resolved.fps);
+    const { palette, resolved, chrome } = applyLook(theme, look, persist, store.state.material);
+    glass.setPalette(palette, chrome.face); meter.setStyle(resolved.fps);
     for (const p of themedAll()) p.setPalette(theme);
     toolbar.previewTheme(theme);
   };
@@ -1147,8 +1148,8 @@ async function main(): Promise<void> {
     // (the map asks for its raster in the new units; the Range reads what it holds again).
     if (changed.has('units')) { setUnits(state.units); hub.flow.setCoins(state.units === 'coin'); heat.invalidate(); ladder.invalidate(); lower(); cvd.invalidate(); cvd.trades.redraw(); candle.invalidate(); liq.invalidate(); positionsPane?.syncGroups(); range.refreshHeld(); toolbar.refreshOpenPanel(); }
     if (changed.has('theme') || changed.has('look')) {
-      const { palette, resolved } = applyLook(state.theme, state.look);
-      glass.setPalette(palette); meter.setStyle(resolved.fps);
+      const { palette, resolved, chrome } = applyLook(state.theme, state.look, true, state.material);
+      glass.setPalette(palette, chrome.face); meter.setStyle(resolved.fps);
       for (const p of themedAll()) p.setPalette(state.theme);
       toolbar.refitAppearance();
     }

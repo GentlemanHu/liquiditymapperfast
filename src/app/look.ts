@@ -1,4 +1,5 @@
 import { t } from './i18n.ts';
+import { resolveChrome, type ResolvedChrome, type SurfaceMaterial } from './chrome-profile.ts';
 import { applyTheme, applyThemeToElement, paletteOf, resolveThemeId, type Frame, type Palette, type ThemeElementState } from './theme.ts';
 
 /**
@@ -203,21 +204,28 @@ export function applyLookToElement(
   themeName: string,
   look: LookSettings,
   prev?: LookElementState,
-): { palette: Palette; resolved: ResolvedLook; state: LookElementState } {
+  material: SurfaceMaterial = 'solid',
+): { palette: Palette; resolved: ResolvedLook; chrome: ResolvedChrome; state: LookElementState } {
   const palette = paletteOf(resolveThemeId(themeName));
   const resolved = resolveLook(palette, look);
-  const themeState = applyThemeToElement(target, themeName, resolved.frame, prev?.theme);
+  const themeState = applyThemeToElement(target, themeName, resolved.frame, prev?.theme, resolved, material);
   writeLookDataset(target, resolved);
-  return { palette: themeState.palette, resolved, state: { theme: themeState, resolved } };
+  const chrome = themeState.chrome ?? resolveChrome(themeState.palette, resolved, material);
+  return { palette: themeState.palette, resolved, chrome, state: { theme: themeState, resolved } };
 }
 
 /** Apply both the colour theme and the orthogonal design + component anatomy attributes to `document.documentElement`. */
-export function applyLook(themeName: string, look: LookSettings, persist = true): { palette: Palette; resolved: ResolvedLook } {
+export function applyLook(
+  themeName: string,
+  look: LookSettings,
+  persist = true,
+  material: SurfaceMaterial = 'solid',
+): { palette: Palette; resolved: ResolvedLook; chrome: ResolvedChrome } {
   const palette = paletteOf(resolveThemeId(themeName));
   const resolved = resolveLook(palette, look);
-  applyTheme(themeName, persist, resolved.frame);
+  applyTheme(themeName, persist, resolved.frame, resolved, material);
   writeLookDataset(document.documentElement, resolved);
-  return { palette, resolved };
+  return { palette, resolved, chrome: resolveChrome(palette, resolved, material) };
 }
 
 export interface LookSnapshot {

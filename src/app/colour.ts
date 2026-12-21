@@ -33,6 +33,20 @@ export function mixHex(a: string, b: string, amount: number): string {
   return `#${channel(ar, br)}${channel(ag, bg)}${channel(ab, bb)}`;
 }
 
+/** Hue of a #rrggbb colour in degrees, or null for a grey (which has none to confuse). */
+export function hueOf(hex: string): number | null {
+  const [r, g, b] = rgb(hex), max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (d < 0.08) return null;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+/** The smallest angle between two hues (degrees). */
+export const hueGap = (a: number, b: number): number => {
+  const d = Math.abs(a - b) % 360;
+  return Math.min(d, 360 - d);
+};
+
 /** #rrggbb to OKLCH (L 0 to 1, C, h in radians). */
 export function oklch(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
@@ -76,6 +90,97 @@ export function hexOfOklch(L: number, C: number, h: number): string {
     c = lo;
   }
   return `#${linearOfOklch(clampedL, c, h).map(v => Math.round(Math.min(1, Math.max(0, toGamma(Math.min(1, Math.max(0, v))))) * 255).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Find the `#rrggbb` colour with OKLCH chroma `C` (gamut-clamped) and hue `h` whose 8-bit sRGB
+ * relative luminance hits `targetY` (or stays strictly `<= targetY` for `'atMost'`, `>= targetY` for `'atLeast'`).
+ */
+export function hexAtLuminance(
+  targetY: number,
+  C: number,
+  h: number,
+  bound: 'nearest' | 'atMost' | 'atLeast' = 'nearest',
+): string {
+  const yGoal = Math.min(1, Math.max(0, targetY));
+  if (yGoal <= 0) return '#000000';
+  if (yGoal >= 1) return '#ffffff';
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 26; i++) {
+    const mid = (lo + hi) / 2;
+    const y = lightness(hexOfOklch(mid, C, h));
+    if (y < yGoal) lo = mid; else hi = mid;
+  }
+  const hexLo = hexOfOklch(lo, C, h);
+  const hexHi = hexOfOklch(hi, C, h);
+  if (bound === 'atMost') return lightness(hexHi) <= yGoal ? hexHi : hexLo;
+  if (bound === 'atLeast') return lightness(hexLo) >= yGoal ? hexLo : hexHi;
+  return Math.abs(lightness(hexLo) - yGoal) <= Math.abs(lightness(hexHi) - yGoal) ? hexLo : hexHi;
+}
+
+/**
+ * Adjust `base` in OKLCH lightness (preserving hue `h` and keeping gamut-clamped chroma) until it meets
+ * `targetRatio` against every surface in `surfaces`. Leaves `base` untouched when it already passes.
+ * Falls back cleanly to maximum achievable contrast on impossible split-luminance custom surfaces.
+ */
+export function huePreservingInk(
+  base: string,
+  surfaces: readonly string[],
+  targetRatio = 4.6,
+  fallbackTarget?: string,
+): string {
+  const worst = (tone: string): number => {
+    let min = Infinity;
+    for (const s of surfaces) {
+      const r = contrastRatio(tone, s);
+      if (r < min) min = r;
+    }
+    return min;
+  };
+  if (surfaces.length === 0 || worst(base) >= targetRatio) return base;
+  const [L0, C0, h0] = oklch(base);
+
+  let bestTone = base;
+  let bestScore = worst(base);
+  const record = (tone: string): number => {
+    const sc = worst(tone);
+    if (sc > bestScore) { bestScore = sc; bestTone = tone; }
+    return sc;
+  };
+
+  const searchDir = (dir: 1 | -1): { tone: string; dist: number } | null => {
+    let prevL = L0;
+    for (let step = 1; step <= 100; step++) {
+      const L = Math.min(1, Math.max(0, L0 + dir * step * 0.01));
+      const tone = hexOfOklch(L, C0, h0);
+      if (record(tone) >= targetRatio) {
+        let a = prevL, b = L, passTone = tone;
+        for (let i = 0; i < 12; i++) {
+          const mid = (a + b) / 2;
+          const t = hexOfOklch(mid, C0, h0);
+          if (worst(t) >= targetRatio) { b = mid; passTone = t; } else { a = mid; }
+        }
+        return { tone: passTone, dist: Math.abs(b - L0) };
+      }
+      if (L === 0 || L === 1) break;
+      prevL = L;
+    }
+    return null;
+  };
+
+  const up = searchDir(1);
+  const down = searchDir(-1);
+  if (up && down) return up.dist <= down.dist ? up.tone : down.tone;
+  if (up) return up.tone;
+  if (down) return down.tone;
+
+  if (fallbackTarget) {
+    for (let step = 1; step <= 25; step++) {
+      const t = mixHex(base, fallbackTarget, step / 25);
+      if (record(t) >= targetRatio) return t;
+    }
+  }
+  return bestTone;
 }
 
 /** Convert `#rrggbb` + alpha (0..1) into compact `rgba(r,g,b,a)` string (no internal spaces). */

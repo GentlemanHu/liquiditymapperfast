@@ -201,6 +201,7 @@ export class UiGlass {
   #surfaces: Surface[] = [];
   #seen = 0;
   #palette: Palette | null = null;
+  #faceTint: string | null = null;
   #reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   #observer = new MutationObserver(records => {
     let opened = false;
@@ -370,7 +371,7 @@ export class UiGlass {
     this.onWave(Math.min(1, strength));
   }
 
-  setPalette(p: Palette): void { this.#palette = p; this.schedule(); }
+  setPalette(p: Palette, resolvedFace?: string): void { this.#palette = p; this.#faceTint = resolvedFace ?? null; this.schedule(); }
 
   /** Orders arrived: the large ones send light into the glass nearest the place they traded. */
   tapeArrived(): void {
@@ -610,7 +611,7 @@ export class UiGlass {
     const sp = new Float32Array(MAX_SPARKS * 4), sc = new Float32Array(MAX_SPARKS * 4);
     this.#sparks.forEach((s, i) => { sp.set([s.x, s.y, s.at - this.#base, s.s], i * 4); sc.set([s.c[0], s.c[1], s.c[2], s.ghost ? 1 : 0], i * 4); });
     gl.uniform1i(u('n'), this.#sparks.length); gl.uniform4fv(u('spark'), sp); gl.uniform4fv(u('sparkC'), sc);
-    const face = rgb(chromeFor(p).face), panel = rgb(p.panel);
+    const face = rgb(this.#faceTint ?? chromeFor(p).face), panel = rgb(p.panel);
     gl.enable(gl.SCISSOR_TEST);
     // Over a ladder that fills the screen a panel is solid: its glass would only show beside it while it slides in or grows shorter.
     for (const r of ladderFull() ? [] : this.#surfaces) {

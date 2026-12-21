@@ -12,6 +12,7 @@
 :root {
   --radius: 3px;
   --edge: #8b8e93; --edge-lit: #8b8e93; --hi: #ffffff; --lo: #e4e5e6; --face: #fbfbfb; --title: #f7f7f8; --well: #ffffff; --bar: #1b1d21; --bar-text: #ffffff; --shadow: rgba(0, 0, 0, 0.11);
+  --deck-bg: #f4f5f7; --hover: #f2f3f5; --selected: #e5edff;
   font-variant-numeric: tabular-nums;
 }
 :root[data-frame="bevel"] { --radius: 0px; font-family: Tahoma, "MS Sans Serif", "Microsoft Sans Serif", Arial, sans-serif; font-size: 11px; line-height: 13px; }
@@ -209,7 +210,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 }
 
 /* The top bar's decks: a crisp recessed instrument bay in the Editor frame (padding 6px compensates 1px vs 3px double border so intrinsic deck width stays invariant; Paper, Bevel and Text mode draw their own below). */
-:where([data-frame="editor"]) .toolbar .deck { border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line)); border-radius: var(--radius); padding: 1px 6px 5px; background: color-mix(in srgb, var(--bg) 16%, var(--face)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent); }
+:where([data-frame="editor"]) .toolbar .deck { border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line)); border-radius: var(--radius); padding: 1px 6px 5px; background: var(--deck-bg, color-mix(in srgb, var(--bg) 16%, var(--face))); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent); }
 :where([data-frame="editor"]) .toolbar .deck.deck-tools > legend { box-shadow: none; background: transparent; }
 :where([data-frame="editor"]) .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse { background: var(--face); }
 
@@ -931,12 +932,12 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 }
 :where([data-design="machined"][data-frame="editor"]:not([data-material="glass"])) .toolbar .deck {
   border-color: color-mix(in srgb, var(--edge) 72%, var(--line));
-  background: color-mix(in srgb, var(--bg) 24%, var(--face));
+  background: var(--deck-bg, color-mix(in srgb, var(--bg) 24%, var(--face)));
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), 0 1px 0 color-mix(in srgb, var(--hi) 14%, transparent);
 }
 /* Glareshield / eyebrow floodlight wash (Cockpit Theory / Astra P2): shallow 16px overhead gradient inside dark solid Machined Cockpit bays */
 :where([data-design="machined"][data-frame="editor"][data-theme="dark"][data-finish="machined"]:not([data-material="glass"], [data-ls-glass="1"])) .toolbar .deck {
-  --deck-base: color-mix(in srgb, var(--bg) 24%, var(--face));
+  --deck-base: var(--deck-bg, color-mix(in srgb, var(--bg) 24%, var(--face)));
   background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--deck-base)), var(--deck-base) 16px);
 }
 :where([data-design="machined"][data-frame="editor"]) .toolbar .deck > legend {
@@ -1131,10 +1132,10 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 
 /* --- 3. Retro-Futurist '95 (custom dark/light bevel polish on classic and non-classic palettes; always high-contrast var(--text)) --- */
 :where([data-design="retro95"][data-frame="bevel"]:not([data-material="glass"])) .toolbar .deck {
-  background: color-mix(in srgb, var(--bg) 14%, var(--face));
+  background: var(--deck-bg, color-mix(in srgb, var(--bg) 14%, var(--face)));
 }
 :where([data-design="retro95"][data-frame="bevel"]) button:where(:not(:disabled, .menu-item, .on, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .panel-x, .guide-x, .notice-close, .sheet-x, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)):hover {
-  background: color-mix(in srgb, var(--hi) 22%, var(--face));
+  background: var(--hover, color-mix(in srgb, var(--hi) 22%, var(--face)));
 }
 :where([data-design="retro95"][data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, .tour-card, .menu) {
   box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
@@ -1181,7 +1182,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 /* --- 4. Neo-Workstation (Braun / NeXTSTEP / Tactical Tungsten Hybrid: vertical bar lamps, caution accents, sunken LCD bays) --- */
 :root[data-design="neows"] { --radius: 2px; }
 :where([data-design="neows"]:not([data-material="glass"], [data-frame="bevel"])) .toolbar {
-  background: color-mix(in srgb, var(--bg) 48%, var(--face));
+  background: var(--deck-bg, color-mix(in srgb, var(--bg) 48%, var(--face)));
 }
 :where([data-design="neows"]:not([data-material="glass"])) .toolbar .deck {
   border: 1px solid color-mix(in srgb, var(--edge) 62%, transparent);
@@ -1293,7 +1294,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :root[data-design="precision"] { --radius: 2px; }
 :where([data-design="precision"]:not([data-material="glass"])) .toolbar .deck {
   border: 1px solid color-mix(in srgb, var(--edge) 68%, var(--line));
-  background: color-mix(in srgb, var(--well) 36%, var(--face));
+  background: var(--deck-bg, color-mix(in srgb, var(--well) 36%, var(--face)));
   box-shadow: none;
 }
 :where([data-design="precision"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
@@ -1544,7 +1545,7 @@ html[data-bar="compact"]:where([data-design="vellum"]:not([data-frame="bevel"]))
   --md-dp2: 0 2px 5px rgba(0, 0, 0, .48), 0 4px 10px rgba(0, 0, 0, .32);
   --md-dp4: 0 6px 14px -2px rgba(0, 0, 0, .56), 0 12px 26px -4px rgba(0, 0, 0, .38);
   --md-dp8: 0 12px 24px -4px rgba(0, 0, 0, .64), 0 24px 48px -8px rgba(0, 0, 0, .46);
-  --md-tint: color-mix(in srgb, var(--text) 4%, var(--panel));
+  --md-tint: color-mix(in srgb, var(--text) 7%, var(--panel));
 }
 :root[data-design="matcard"] { --radius: 4px; }
 
@@ -2211,7 +2212,7 @@ html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="be
 :where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb { width: 10px; height: 14px; border-radius: 3px; }
 /* Map corner buttons over fast-repainting WebGL canvas: translucent glass tint + luminous rim without per-frame backdrop-filter cost */
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history) {
-  background: color-mix(in srgb, var(--panel) 80%, transparent);
+  background: var(--gl-surface, color-mix(in srgb, var(--panel) 80%, transparent));
   border-color: var(--gl-border);
   box-shadow: inset 0 1px 0 var(--gl-rim), 0 3px 10px rgba(0, 0, 0, .18);
 }

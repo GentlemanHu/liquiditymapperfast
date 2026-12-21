@@ -1,4 +1,7 @@
 import { FRAMES, PALETTES, chromeFor, contrastRatio, lightness, mixHex, paletteOf, rgb, setCustomPalettes, type Chrome, type Frame, type Palette } from './theme.ts';
+import { resolveChrome, type AdaptationTier, type ResolvedChrome, type SurfaceMaterial } from './chrome-profile.ts';
+import type { ResolvedLook } from './look.ts';
+import { evaluateChromeCompatibility, type ChromeCompatibility } from './theme-pairings.ts';
 import { copyName } from './layouts/layouts.ts';
 
 /**
@@ -117,11 +120,16 @@ export const TEXT_RATIO = 7, MUTED_RATIO = 4.5;
 
 /**
  * What words are written on: the background, the panels, and the frame's own surfaces drawn from them (the buttons' face, the title strips, the
- * fields' well), which a palette's pinned tones (Classic 95's grey) can set far from the panels.
+ * fields' well), which a palette's pinned tones (Classic 95's grey) can set far from the panels. When `look` is supplied, validates against the
+ * active presentation's resolved chrome surfaces (`face`, `title`, `well`, `deck`, and `neuBg` in Neumorphism).
  */
-export function textSurfaces(p: Palette): string[] {
-  const chrome = chromeFor(p);
-  return [p.bg, p.panel, chrome.face, chrome.title, chrome.well];
+export function textSurfaces(p: Palette, look?: ResolvedLook, material: SurfaceMaterial = 'solid'): string[] {
+  if (!look) {
+    const chrome = chromeFor(p);
+    return [p.bg, p.panel, chrome.face, chrome.title, chrome.well];
+  }
+  const chrome = resolveChrome(p, look, material);
+  return [p.bg, p.panel, chrome.face, chrome.title, chrome.well, chrome.deck, ...(chrome.profile === 'extruded' ? [chrome.neuBg] : [])];
 }
 
 /** The built-in palettes whose buy and sell are the colour-blind safe pair: a theme with the same pair is drawn as they are (tpo/paint.ts). */
@@ -145,6 +153,35 @@ export function themeWarnings(p: Palette): { faint: ColorKey[]; alike: boolean; 
   const faint = (['accent', 'ui', 'bid', 'ask', 'candleUp', 'candleDown', 'poc', 'level', 'vwap'] as const).filter(key => contrastRatio(p[key], p.bg) < 3);
   const [ar, ag, ab] = rgb(p.bid), [br, bg, bb] = rgb(p.ask);
   return { faint, alike: Math.hypot(ar - br, ag - bg, ab - bb) < 0.2, clash: surfacesClash(textSurfaces(p)) };
+}
+
+/** Validate a custom palette against an effective `(look, material)` presentation and surface any unavoidable material limits. */
+export function customThemeCompatibility(
+  p: Palette,
+  look: ResolvedLook,
+  material: SurfaceMaterial = 'solid',
+): {
+  faint: ColorKey[];
+  alike: boolean;
+  clash: boolean;
+  adaptation: AdaptationTier;
+  limited: boolean;
+  chrome: ResolvedChrome;
+  compatibility: ChromeCompatibility;
+} {
+  const base = themeWarnings(p);
+  const chrome = resolveChrome(p, look, material);
+  const compatibility = evaluateChromeCompatibility(p, look, chrome, material);
+  const clash = base.clash || surfacesClash(textSurfaces(p, look, material));
+  return {
+    faint: base.faint,
+    alike: base.alike,
+    clash,
+    adaptation: chrome.adaptation,
+    limited: chrome.adaptation === 'limited',
+    chrome,
+    compatibility,
+  };
 }
 
 /** A new theme copied from the theme `fromId` (built-in or the person's own), under a name that is free. */
