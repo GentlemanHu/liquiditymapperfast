@@ -299,10 +299,10 @@ function paintSparkWell(
     ctx.save();
     traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
     ctx.clip();
-    ctx.strokeStyle = p.dark ? 'rgba(0, 0, 0, 0.55)' : rgbaHex(p.text, 0.16);
+    ctx.strokeStyle = p.dark ? 'rgba(0,0,0,0.55)' : rgbaHex(p.text, 0.16);
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.stroke();
-    ctx.strokeStyle = p.dark ? rgbaHex(chrome.hi, 0.22) : 'rgba(255, 255, 255, 0.75)';
+    ctx.strokeStyle = p.dark ? rgbaHex(chrome.hi, 0.22) : 'rgba(255,255,255,0.75)';
     ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.stroke();
     ctx.restore();
@@ -317,10 +317,10 @@ function paintSparkWell(
     ctx.fillStyle = rgbaHex(chrome.well, p.dark ? 0.48 : 0.42);
     ctx.fill();
     traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
-    ctx.strokeStyle = p.dark ? 'rgba(255, 255, 255, 0.16)' : rgbaHex(chrome.edge, 0.42);
+    ctx.strokeStyle = p.dark ? 'rgba(255,255,255,0.16)' : rgbaHex(chrome.edge, 0.42);
     ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.fillStyle = p.dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.55)';
+    ctx.fillStyle = p.dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.55)';
     ctx.fillRect(x + r, y + 1, Math.max(0, w - r * 2), 1);
   }
   ctx.restore();
@@ -493,9 +493,9 @@ function paintShareBar(
     traceRoundedRect(ctx, x, y, w, h, r);
     ctx.clip();
     // Concave shadow along top edge + catchlight along bottom edge
-    ctx.fillStyle = p.dark ? 'rgba(0, 0, 0, 0.55)' : rgbaHex(p.text, 0.18);
+    ctx.fillStyle = p.dark ? 'rgba(0,0,0,0.55)' : rgbaHex(p.text, 0.18);
     ctx.fillRect(x, y, w, 1.5);
-    ctx.fillStyle = p.dark ? rgbaHex(chrome.hi, 0.22) : 'rgba(255, 255, 255, 0.72)';
+    ctx.fillStyle = p.dark ? rgbaHex(chrome.hi, 0.22) : 'rgba(255,255,255,0.72)';
     ctx.fillRect(x, y + h - 1, w, 1);
     const barR = Math.max(1, r - 1);
     traceRoundedRect(ctx, x + 1, y + 1, Math.max(2, fillW - 2), Math.max(2, h - 2), barR);
@@ -528,7 +528,7 @@ function paintShareBar(
   ctx.fillRect(x + 1, y + 1, Math.max(0, fillW - 2), 1);
   ctx.restore();
   traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
-  ctx.strokeStyle = p.dark ? 'rgba(255, 255, 255, 0.20)' : rgbaHex(chrome.edge, 0.48);
+  ctx.strokeStyle = p.dark ? 'rgba(255,255,255,0.20)' : rgbaHex(chrome.edge, 0.48);
   ctx.lineWidth = 1;
   ctx.stroke();
   ctx.restore();
@@ -637,7 +637,7 @@ export function paintCloseTab(ctx: CanvasRenderingContext2D, x: number, y: numbe
     const innerTL = p.dark ? mixHex(chrome.face, p.text, 0.18) : mixHex(chrome.face, '#ffffff', 0.45);
     const outerBR = p.dark ? '#060709' : chrome.edge;
     const innerBR = p.dark ? mixHex(chrome.face, '#000000', 0.52) : chrome.lo;
-    if (design === 'retro95') { ctx.fillStyle = 'rgba(0, 0, 0, 0.42)'; ctx.fillRect(x + 2, y + 2, s, s - 2); }
+    if (design === 'retro95') { ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.fillRect(x + 2, y + 2, s, s - 2); }
     ctx.fillStyle = chrome.face; ctx.fillRect(x, y, s, s);
     ctx.fillStyle = outerTL; ctx.fillRect(x, y, s - 1, 1); ctx.fillRect(x, y + 1, 1, s - 2);
     ctx.fillStyle = outerBR; ctx.fillRect(x + s - 1, y, 1, s); ctx.fillRect(x, y + s - 1, s, 1);
@@ -645,7 +645,7 @@ export function paintCloseTab(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.fillStyle = innerBR; ctx.fillRect(x + s - 2, y + 1, 1, s - 2); ctx.fillRect(x + 1, y + s - 2, s - 2, 1);
   } else if (design === 'machined' || design === 'neows' || philosophy === 'skeuomorphism') {
     const r = design === 'machined' ? 3 : 2;
-    ctx.shadowColor = p.dark ? 'rgba(0, 0, 0, 0.50)' : 'rgba(0, 0, 0, 0.18)';
+    ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.50)' : 'rgba(0,0,0,0.18)';
     ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
     traceRoundedRect(ctx, x, y, s, s, r);
     ctx.fillStyle = design === 'neows'
@@ -675,7 +675,7 @@ export function paintCloseTab(ctx: CanvasRenderingContext2D, x: number, y: numbe
     if (design === 'avionics') { ctx.fillStyle = p.ui; ctx.fillRect(x + 0.5, y + 0.5, s - 1, 2); }
   } else if (design === 'material' || design === 'matcard' || philosophy === 'material') {
     const isCard = design === 'matcard', r = isCard ? 4 : 6;
-    ctx.shadowColor = p.dark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(0, 0, 0, 0.18)';
+    ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.18)';
     ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
     traceRoundedRect(ctx, x, y, s, s, r);
     ctx.fillStyle = p.panel; ctx.fill();
@@ -692,8 +692,8 @@ export function paintCloseTab(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.strokeStyle = mixHex(p.line, chrome.edge, 0.4); ctx.lineWidth = 1; ctx.stroke();
   } else if (design === 'neumorph' || design === 'neupress' || philosophy === 'neumorphism') {
     const ceramic = design === 'neupress', r = ceramic ? 3 : 6, bg = neuSurfaceColor(p, chrome), halo = 10;
-    const hiShadow = p.dark ? rgbaHex(mixHex(chrome.hi, p.text, 0.16), 0.36) : 'rgba(255, 255, 255, 0.78)';
-    const loShadow = p.dark ? 'rgba(0, 0, 0, 0.65)' : rgbaHex(p.text, 0.22);
+    const hiShadow = p.dark ? rgbaHex(mixHex(chrome.hi, p.text, 0.16), 0.36) : 'rgba(255,255,255,0.78)';
+    const loShadow = p.dark ? 'rgba(0,0,0,0.65)' : rgbaHex(p.text, 0.22);
     ctx.save();
     ctx.beginPath(); ctx.moveTo(x - halo, y - halo); ctx.lineTo(x + s + halo, y - halo); ctx.lineTo(x - halo, y + s + halo); ctx.closePath(); ctx.clip();
     ctx.shadowColor = hiShadow; ctx.shadowBlur = ceramic ? 3 : 4; ctx.shadowOffsetX = -1.5; ctx.shadowOffsetY = -1.5;
@@ -710,7 +710,7 @@ export function paintCloseTab(ctx: CanvasRenderingContext2D, x: number, y: numbe
       ctx.save();
       traceRoundedRect(ctx, x + 1, y + 1, s - 2, s - 2, Math.max(1, r - 1));
       ctx.clip();
-      ctx.fillStyle = p.dark ? rgbaHex(chrome.hi, 0.26) : 'rgba(255, 255, 255, 0.72)';
+      ctx.fillStyle = p.dark ? rgbaHex(chrome.hi, 0.26) : 'rgba(255,255,255,0.72)';
       ctx.fillRect(x + 1, y + 1, s - 2, 1); ctx.fillRect(x + 1, y + 1, 1, s - 2);
       ctx.restore();
     }
@@ -718,8 +718,8 @@ export function paintCloseTab(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.strokeStyle = rgbaHex(chrome.edge, 0.42); ctx.lineWidth = 1; ctx.stroke();
   } else {
     const acrylic = design === 'acrylic', r = acrylic ? 3 : 6;
-    const rim = p.dark ? (acrylic ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.24)') : (acrylic ? 'rgba(255, 255, 255, 0.56)' : 'rgba(255, 255, 255, 0.68)');
-    ctx.shadowColor = p.dark ? 'rgba(0, 0, 0, 0.52)' : 'rgba(15, 23, 42, 0.20)';
+    const rim = p.dark ? (acrylic ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.24)') : (acrylic ? 'rgba(255,255,255,0.56)' : 'rgba(255,255,255,0.68)');
+    ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.52)' : 'rgba(15,23,42,0.20)';
     ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
     traceRoundedRect(ctx, x, y, s, s, r);
     ctx.fillStyle = rgbaHex(p.panel, p.dark ? (acrylic ? 0.90 : 0.86) : (acrylic ? 0.92 : 0.89)); ctx.fill();

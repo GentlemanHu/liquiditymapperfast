@@ -321,7 +321,7 @@ export function paintInfoSurface(
     const innerBR = p.dark ? mixHex(chrome.face, '#000000', 0.52) : chrome.lo;
     const outerBR = p.dark ? '#060709' : chrome.edge;
     ctx.save();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.fillRect(bx + 3, by + 3, w, h);
     ctx.globalAlpha = 0.98;
     ctx.fillStyle = bg;
@@ -373,7 +373,7 @@ export function paintInfoSurface(
     const topTone = mixHex(chrome.face, chrome.hi, p.dark ? 0.14 : 0.45);
     const accent = edge ?? p.ui;
     ctx.save();
-    ctx.shadowColor = p.dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(0, 0, 0, 0.20)';
+    ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.20)';
     ctx.shadowBlur = 14;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 5;
@@ -409,7 +409,7 @@ export function paintInfoSurface(
     const bg = mixHex(chrome.well, p.panel, p.dark ? 0.78 : 0.85);
     const barColor = edge ?? chrome.caution;
     ctx.save();
-    ctx.shadowColor = p.dark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(0, 0, 0, 0.18)';
+    ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.56)' : 'rgba(0,0,0,0.18)';
     ctx.shadowBlur = 10;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 3;
@@ -425,7 +425,7 @@ export function paintInfoSurface(
     if (!drawer) {
       ctx.fillStyle = barColor;
       ctx.fillRect(bx, by, w, 2.5);
-      ctx.fillStyle = p.dark ? 'rgba(0, 0, 0, 0.36)' : 'rgba(0, 0, 0, 0.08)';
+      ctx.fillStyle = p.dark ? 'rgba(0,0,0,0.36)' : 'rgba(0,0,0,0.08)';
       ctx.fillRect(bx + 1, by + 2.5, w - 2, 1);
     } else if (edge) {
       ctx.fillStyle = edge;
@@ -513,7 +513,7 @@ export function paintInfoSurface(
     const border = edge ?? mixHex(p.line, chrome.edge, isCard ? 0.42 : 0.34);
     ctx.save();
     // Ambient dp4 shadow pass
-    ctx.shadowColor = p.dark ? 'rgba(0, 0, 0, 0.46)' : 'rgba(0, 0, 0, 0.12)';
+    ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.46)' : 'rgba(0,0,0,0.12)';
     ctx.shadowBlur = isCard ? 16 : 20;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = isCard ? 5 : 6;
@@ -522,7 +522,7 @@ export function paintInfoSurface(
     ctx.fillStyle = p.panel;
     ctx.fill();
     // Key dp4 shadow pass
-    ctx.shadowColor = p.dark ? 'rgba(0, 0, 0, 0.54)' : 'rgba(0, 0, 0, 0.16)';
+    ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.54)' : 'rgba(0,0,0,0.16)';
     ctx.shadowBlur = 7;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 2.5;
@@ -558,8 +558,8 @@ export function paintInfoSurface(
     const ceramic = design === 'neupress';
     const r = ceramic ? 5 : 10;
     const bg = neuSurfaceColor(p, chrome);
-    const hiShadow = p.dark ? rgba(mixHex(chrome.hi, p.text, 0.16), ceramic ? 0.34 : 0.40) : (ceramic ? 'rgba(255, 255, 255, 0.78)' : 'rgba(255, 255, 255, 0.82)');
-    const loShadow = p.dark ? 'rgba(0, 0, 0, 0.70)' : rgba(p.text, ceramic ? 0.22 : 0.20);
+    const hiShadow = p.dark ? rgba(mixHex(chrome.hi, p.text, 0.16), ceramic ? 0.34 : 0.40) : (ceramic ? 'rgba(255,255,255,0.78)' : 'rgba(255,255,255,0.82)');
+    const loShadow = p.dark ? 'rgba(0,0,0,0.70)' : rgba(p.text, ceramic ? 0.22 : 0.20);
     const halo = ceramic ? 16 : 24;
     ctx.save();
     // 1) Top-left opposing light shadow clipped to top-left half-plane so Pass #2's dark blur never muddies it
@@ -603,7 +603,7 @@ export function paintInfoSurface(
     ctx.save();
     traceRoundedRect(ctx, bx + 1, by + 1, w - 2, h - 2, Math.max(1, r - 1));
     ctx.clip();
-    ctx.strokeStyle = p.dark ? rgba(chrome.hi, ceramic ? 0.26 : 0.18) : (ceramic ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.55)');
+    ctx.strokeStyle = p.dark ? rgba(chrome.hi, ceramic ? 0.26 : 0.18) : (ceramic ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.55)');
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(bx + 1.5, by + h - r); ctx.lineTo(bx + 1.5, by + r);
@@ -620,7 +620,7 @@ export function paintInfoSurface(
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.restore();
-    return { bg, radius: r, ruleColor: chrome.edge, ruleAlpha: 0.36, etchedRule: p.dark ? rgba(chrome.hi, 0.16) : 'rgba(255, 255, 255, 0.45)' };
+    return { bg, radius: r, ruleColor: chrome.edge, ruleAlpha: 0.36, etchedRule: p.dark ? rgba(chrome.hi, 0.16) : 'rgba(255,255,255,0.45)' };
   }
 
   // ---- Glassmorphism: Frosted Glass & Smoked Acrylic ----
@@ -630,10 +630,10 @@ export function paintInfoSurface(
   const topSheen = p.dark ? rgba(mixHex(p.panel, '#ffffff', acrylic ? 0.10 : 0.15), acrylic ? 0.92 : 0.88) : rgba(mixHex(p.panel, '#ffffff', acrylic ? 0.30 : 0.45), acrylic ? 0.93 : 0.91);
   const midGlass = rgba(p.panel, baseAlpha);
   const botGlass = rgba(mixHex(p.panel, chrome.face, 0.35), Math.min(0.95, baseAlpha + 0.03));
-  const rim = p.dark ? (acrylic ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.24)') : (acrylic ? 'rgba(255, 255, 255, 0.56)' : 'rgba(255, 255, 255, 0.72)');
+  const rim = p.dark ? (acrylic ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.24)') : (acrylic ? 'rgba(255,255,255,0.56)' : 'rgba(255,255,255,0.72)');
   const border = edge ?? (p.dark ? rgba(mixHex(chrome.edge, '#ffffff', acrylic ? 0.18 : 0.28), 0.78) : rgba(mixHex(chrome.edge, '#ffffff', acrylic ? 0.45 : 0.65), 0.90));
   ctx.save();
-  ctx.shadowColor = p.dark ? 'rgba(0, 0, 0, 0.58)' : 'rgba(15, 23, 42, 0.22)';
+  ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.58)' : 'rgba(15,23,42,0.22)';
   ctx.shadowBlur = acrylic ? 18 : 22;
   ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = acrylic ? 6 : 8;
@@ -652,7 +652,7 @@ export function paintInfoSurface(
       by,
       bx + w * 0.65,
       by + h * 0.65,
-      [[0, p.dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.28)'], [1, 'rgba(255, 255, 255, 0)']],
+      [[0, p.dark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.28)'], [1, 'rgba(255,255,255,0)']],
       'transparent',
     );
     ctx.fillRect(bx, by, w, h);
