@@ -114,8 +114,10 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
     watcher = new MutationObserver(() => { if (current !== node) return; const next = node.dataset.tip; if (next) { write(node, next); place(); } else hide(); });
     watcher.observe(node, { attributes: true, attributeFilter: ['data-tip'] });
   };
+  const originOf = (event: Event): EventTarget | null => (typeof event.composedPath === 'function' ? event.composedPath()[0] : undefined) ?? event.target;
   const target = (event: Event): HTMLElement | null => {
-    const node = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tip]') : null;
+    const raw = originOf(event);
+    const node = raw instanceof Element ? raw.closest<HTMLElement>('[data-tip]') : null;
     // Suppress tooltips on live controls inside the top bar while dragging in customize mode.
     return node?.closest('.toolbar.bar-editing') ? null : node;
   };
@@ -142,12 +144,13 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
   };
   const swallow = (event: MouseEvent): void => {
     const s = swallowed; swallowed = null;
-    if (s && Date.now() < s.until && event.target instanceof Node && s.node.contains(event.target)) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    const raw = originOf(event);
+    if (s && Date.now() < s.until && raw instanceof Node && s.node.contains(raw)) { event.preventDefault(); event.stopImmediatePropagation(); return; }
     // Any click on a button or interactive control dismisses the hover tooltip immediately and arms the press guard (including keyboard activation).
     if (!touchTip) {
       hide();
       const hit = target(event);
-      if (hit && !(event.target instanceof Element && event.target.closest('.menu'))) guard.press(hit);
+      if (hit && !(raw instanceof Element && raw.closest('.menu'))) guard.press(hit);
     }
   };
   // The tip a finger opened stays when focus moves (the browser moves it when it sends that click); the next touch closes it.
@@ -170,7 +173,8 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
   };
   const focus = (event: FocusEvent): void => {
     const node = target(event);
-    if (node && guard.focus(node) && event.target instanceof Element && event.target.matches(':focus-visible')) { hide(); show(node); }
+    const raw = originOf(event);
+    if (node && guard.focus(node) && raw instanceof Element && raw.matches(':focus-visible')) { hide(); show(node); }
   };
   // A finger always "leaves" when it lifts, which would close a tip it had just opened.
   const leave = (event: PointerEvent): void => { if (event.pointerType !== 'touch' && !event.relatedTarget) hide(); };
@@ -179,7 +183,8 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
     hide();
     // A press on a row of a list the page draws (menu.ts) leaves the guard on the control the list belongs to: closing the list gives that
     // control the focus again.
-    if (event.target instanceof Element && event.target.closest('.menu')) return;
+    const raw = originOf(event);
+    if (raw instanceof Element && raw.closest('.menu')) return;
     guard.press(event.pointerType !== 'touch' ? target(event) : null); pressedAt = event.pointerType !== 'touch' ? { x: event.clientX, y: event.clientY } : null;
   };
   // Escape puts the tip away; so does a key on a dropdown (Space, Alt+Down or F4 open its list, the arrows change it).

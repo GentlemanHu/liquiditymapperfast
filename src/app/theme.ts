@@ -247,8 +247,14 @@ function darkBar(p: Palette): string {
   return tone;
 }
 
-export function chromeFor(p: Palette, strength: number = p.chrome?.face ? 1 : FRAME_STRENGTH[p.frame]): Chrome {
-  const s = Math.max(0, Math.min(1, strength));
+const chromeCache = new WeakMap<Palette, Chrome>();
+export function chromeFor(p: Palette, strength?: number): Chrome {
+  const defaultStrength = p.chrome?.face ? 1 : FRAME_STRENGTH[p.frame];
+  if (strength === undefined) {
+    const cached = chromeCache.get(p);
+    if (cached) return cached;
+  }
+  const s = Math.max(0, Math.min(1, strength ?? defaultStrength));
   const out = derivedChrome(p, s), pins = p.chrome;
   if (pins) {
     // A palette's own tones come in with the strength like the derived ones (flat at 0); the title bar and its text are its own as they are.
@@ -257,7 +263,9 @@ export function chromeFor(p: Palette, strength: number = p.chrome?.face ? 1 : FR
     if (pins.barText) out.barText = pins.barText;
     if (pins.shadow) out.shadow = pins.shadow;
   }
-  return { ...out, warn: wordsOf(p.ask, p, out.face, out.title), caution: wordsOf(CAUTION, p, out.face, out.title) };
+  const result = { ...out, warn: wordsOf(p.ask, p, out.face, out.title), caution: wordsOf(CAUTION, p, out.face, out.title) };
+  if (strength === undefined) chromeCache.set(p, result);
+  return result;
 }
 const cautions = new WeakMap<Palette, string>();
 /** A palette's caution words colour (`chromeFor(p).caution`), worked out once a palette: what a canvas draws a warning in (map-top.ts). */
@@ -281,10 +289,27 @@ function derivedChrome(p: Palette, s: number): Omit<Chrome, 'warn' | 'caution'> 
  * style sheets (barText is --bar-text); `onUi` is what is written on the accent (a lit segment, a pin, a chosen row's number): whichever of
  * near-black and white reads better on it.
  */
+const themeVarsCache = new WeakMap<Palette, Record<string, string>>();
+const themeVarEntriesCache = new WeakMap<Palette, readonly (readonly [string, string])[]>();
+
 export function themeVars(palette: Palette): Record<string, string> {
-  return { bg: palette.bg, panel: palette.panel, text: palette.text, muted: palette.muted, line: palette.line, accent: palette.accent,
-    bid: palette.bid, 'bid-soft': palette.bidSoft, ask: palette.ask, 'ask-soft': palette.askSoft, ui: palette.ui, onUi: textOn(palette.ui, 1, palette), plus: plusTone(palette),
-    'candle-up': palette.candleUp, 'candle-down': palette.candleDown, ...chromeFor(palette) };
+  let cached = themeVarsCache.get(palette);
+  if (!cached) {
+    cached = { bg: palette.bg, panel: palette.panel, text: palette.text, muted: palette.muted, line: palette.line, accent: palette.accent,
+      bid: palette.bid, 'bid-soft': palette.bidSoft, ask: palette.ask, 'ask-soft': palette.askSoft, ui: palette.ui, onUi: textOn(palette.ui, 1, palette), plus: plusTone(palette),
+      'candle-up': palette.candleUp, 'candle-down': palette.candleDown, ...chromeFor(palette) };
+    themeVarsCache.set(palette, cached);
+  }
+  return cached;
+}
+
+function themeVarEntries(palette: Palette): readonly (readonly [string, string])[] {
+  let entries = themeVarEntriesCache.get(palette);
+  if (!entries) {
+    entries = Object.entries(themeVars(palette)).map(([key, value]) => [`--${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`, value] as const);
+    themeVarEntriesCache.set(palette, entries);
+  }
+  return entries;
 }
 
 /** Non-sensitive boot surface hint (background, dark flag, browser theme-color) read inline by `index.html` to avoid a white flash on reload. */
@@ -326,15 +351,22 @@ const ledCore = (core: string, hot: string): string => svgUrl(
  * Dynamic 9-slice SVG bevel maps derived from any palette's resolved chrome tokens so Retro-Futurist '95 and Classic '95 Pure
  * render crisply with every built-in or custom colour theme (not just Classic 95 Light / Dark).
  */
-export function bevelMaps(p: Palette, c: Chrome = chromeFor(p)): Record<string, string> {
-  const outerLight = p.dark ? mixHex(c.face, p.text, 0.34) : mixHex(c.face, '#ffffff', 0.92);
-  const innerLight = p.dark ? mixHex(c.face, p.text, 0.18) : mixHex(c.face, '#ffffff', 0.45);
-  const innerDark = p.dark ? mixHex(c.face, '#000000', 0.52) : mixHex(c.face, '#000000', 0.32);
+const bevelMapsCache = new WeakMap<Palette, Record<string, string>>();
+
+export function bevelMaps(p: Palette, c?: Chrome): Record<string, string> {
+  if (c === undefined) {
+    const cached = bevelMapsCache.get(p);
+    if (cached) return cached;
+  }
+  const ch = c ?? chromeFor(p);
+  const outerLight = p.dark ? mixHex(ch.face, p.text, 0.34) : mixHex(ch.face, '#ffffff', 0.92);
+  const innerLight = p.dark ? mixHex(ch.face, p.text, 0.18) : mixHex(ch.face, '#ffffff', 0.45);
+  const innerDark = p.dark ? mixHex(ch.face, '#000000', 0.52) : mixHex(ch.face, '#000000', 0.32);
   const outerDark = p.dark ? mixHex(p.bg, '#000000', 0.65) : mixHex(p.text, '#000000', 0.7);
-  const barEnd = p.dark ? mixHex(c.bar, p.ui, 0.28) : mixHex(c.bar, p.ui, 0.22);
-  const pressedWell = p.dark ? mixHex(c.well, c.face, 0.28) : mixHex(c.face, '#ffffff', 0.4);
-  const pressedDot = p.dark ? mixHex(c.face, c.well, 0.55) : '#ffffff';
-  return {
+  const barEnd = p.dark ? mixHex(ch.bar, p.ui, 0.28) : mixHex(ch.bar, p.ui, 0.22);
+  const pressedWell = p.dark ? mixHex(ch.well, ch.face, 0.28) : mixHex(ch.face, '#ffffff', 0.4);
+  const pressedDot = p.dark ? mixHex(ch.face, ch.well, 0.55) : '#ffffff';
+  const result: Record<string, string> = {
     'bv-raised': bevelRing(outerLight, outerDark, innerLight, innerDark),
     'bv-pressed': bevelRing(outerDark, outerLight, innerDark, innerLight),
     'bv-sunken': bevelRing(innerDark, outerLight, outerDark, innerLight),
@@ -344,15 +376,17 @@ export function bevelMaps(p: Palette, c: Chrome = chromeFor(p)): Record<string, 
     'bv-dither': ditherTile(p.dark ? innerLight : '#ffffff'),
     'bv-dither-pressed': ditherTile(pressedDot),
     'bv-pressed-well': pressedWell,
-    'bv-latch': p.dark ? mixHex(p.ui, '#ffffff', 0.22) : c.bar,
+    'bv-latch': p.dark ? mixHex(p.ui, '#ffffff', 0.22) : ch.bar,
     'bv-check': checkGlyph(p.dark ? p.bid : p.text),
-    'bv-check-white': checkGlyph(c.barText),
-    'bv-bar-bg': `linear-gradient(90deg, ${c.bar}, ${barEnd})`,
+    'bv-check-white': checkGlyph(ch.barText),
+    'bv-bar-bg': `linear-gradient(90deg, ${ch.bar}, ${barEnd})`,
     'bv-led-on': ledCore(p.bid, mixHex(p.bid, '#ffffff', 0.68)),
-    'bv-led-run': ledCore(c.caution, mixHex(c.caution, '#ffffff', 0.68)),
+    'bv-led-run': ledCore(ch.caution, mixHex(ch.caution, '#ffffff', 0.68)),
     'bv-led-err': ledCore(p.ask, mixHex(p.ask, '#ffffff', 0.68)),
-    'bv-led-lock': ledCore(c.caution, mixHex(c.caution, '#ffffff', 0.62)),
+    'bv-led-lock': ledCore(ch.caution, mixHex(ch.caution, '#ffffff', 0.62)),
   };
+  if (c === undefined) bevelMapsCache.set(p, result);
+  return result;
 }
 
 /** The colour of the browser's own bars (a phone's status bar and address bar): the page's, and in the bevel frame the grey of the top bar, so the two meet. */
@@ -363,31 +397,61 @@ const DYNAMIC_BEVEL_KEYS = [
   'bv-pressed-well', 'bv-latch', 'bv-check', 'bv-check-white', 'bv-bar-bg', 'bv-led-on', 'bv-led-run', 'bv-led-err', 'bv-led-lock',
 ] as const;
 
-export function applyTheme(name: string, persist = true, frameOverride?: Frame): Palette {
+export interface ThemeElementState {
+  id: string;
+  key: string;
+  frame: Frame;
+  hadBevelMaps: boolean;
+  palette: Palette;
+}
+
+/**
+ * Apply a theme's CSS variables, dataset attributes, and dynamic 9-slice bevel maps to any host element
+ * (`document.documentElement` for the live app, or an isolated preview scope inside Design Studio),
+ * skipping unchanged CSS variable writes when `prev` is supplied.
+ */
+export function applyThemeToElement(target: HTMLElement, name: string, frameOverride?: Frame, prev?: ThemeElementState): ThemeElementState {
   const id = resolveThemeId(name);
   const palette = paletteOf(id);
   const frame = frameOverride ?? palette.frame;
-  const root = document.documentElement;
-  for (const [key, value] of Object.entries(themeVars(palette))) root.style.setProperty(`--${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`, value);
-  root.dataset.themeId = id;
-  root.dataset.theme = palette.dark ? 'dark' : 'light';
-  root.dataset.frame = frame;
+  const key = themeKey(id);
+  if (prev?.key !== key) {
+    for (const [prop, value] of themeVarEntries(palette)) target.style.setProperty(prop, value);
+  }
+  const darkStr = palette.dark ? 'dark' : 'light';
+  if (target.dataset.themeId !== id) target.dataset.themeId = id;
+  if (target.dataset.theme !== darkStr) target.dataset.theme = darkStr;
+  if (target.dataset.frame !== frame) target.dataset.frame = frame;
   // Classic 95 Light and Classic 95 Dark use their hand-crafted pixel maps in chrome.css; any other palette worn in a bevel frame
   // gets dynamically generated 9-slice SVG maps matching its resolved chrome tones.
-  if (frame === 'bevel' && id !== 'classic' && id !== 'classicdark') {
-    const maps = bevelMaps(palette);
-    for (const key of DYNAMIC_BEVEL_KEYS) root.style.setProperty(`--${key}`, maps[key]!);
-  } else {
-    for (const key of DYNAMIC_BEVEL_KEYS) root.style.removeProperty(`--${key}`);
+  const needsBevelMaps = frame === 'bevel' && id !== 'classic' && id !== 'classicdark';
+  if (needsBevelMaps) {
+    if (!prev?.hadBevelMaps || prev.key !== key) {
+      const maps = bevelMaps(palette);
+      for (const k of DYNAMIC_BEVEL_KEYS) target.style.setProperty(`--${k}`, maps[k]!);
+    }
+  } else if (prev === undefined || prev.hadBevelMaps) {
+    for (const k of DYNAMIC_BEVEL_KEYS) target.style.removeProperty(`--${k}`);
   }
-  const barColor = themeColorOf(palette, frame);
+  return { id, key, frame, hadBevelMaps: needsBevelMaps, palette };
+}
+
+let docThemeRoot: HTMLElement | undefined;
+let docThemeState: ThemeElementState | undefined;
+
+export function applyTheme(name: string, persist = true, frameOverride?: Frame): Palette {
+  const root = document.documentElement;
+  const next = applyThemeToElement(root, name, frameOverride, docThemeRoot === root ? docThemeState : undefined);
+  docThemeRoot = root;
+  docThemeState = next;
+  const barColor = themeColorOf(next.palette, next.frame);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', barColor);
   if (persist) {
     try {
-      localStorage.setItem(BOOT_SURFACE_KEY, JSON.stringify({ bg: palette.bg, dark: palette.dark, color: barColor }));
+      localStorage.setItem(BOOT_SURFACE_KEY, JSON.stringify({ bg: next.palette.bg, dark: next.palette.dark, color: barColor }));
     } catch { /* storage unavailable */ }
   }
-  return palette;
+  return next.palette;
 }
 export function rgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);

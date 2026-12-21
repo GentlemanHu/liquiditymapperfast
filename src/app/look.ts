@@ -1,5 +1,5 @@
 import { t } from './i18n.ts';
-import { applyTheme, paletteOf, resolveThemeId, type Frame, type Palette } from './theme.ts';
+import { applyTheme, applyThemeToElement, paletteOf, resolveThemeId, type Frame, type Palette, type ThemeElementState } from './theme.ts';
 
 /**
  * Appearance personalization: an orthogonal UI design layer paired with any colour theme, plus component-anatomy controls
@@ -54,7 +54,7 @@ export const DESIGNS: readonly DesignMeta[] = [
   { id: 'machined', label: () => t('Machined Cockpit'), note: () => t('Calibrated specular rims, pill lamps, milled split keys'), defaults: { led: 'pill', focus: 'ring', cap: 'gear', finish: 'machined' } },
   { id: 'retro95', label: () => t('Retro-Futurist ’95'), note: () => t('Pixel bevels, cobalt title gradients, glowing phosphor squares'), defaults: { led: 'square', focus: 'dashed', cap: 'sliders', finish: 'bevel' } },
   { id: 'classic95', label: () => t('Classic ’95 Pure'), note: () => t('Faithful 1995 desktop bevels, solid title bars, check marks'), defaults: { led: 'square', focus: 'dashed', cap: 'sliders', finish: 'bevel' } },
-  { id: 'neows', label: () => t('Neo-Workstation'), note: () => t('Architectural hairlines, recessed instrument bays, calm contrast'), defaults: { led: 'jewel', focus: 'ring', cap: 'sliders', finish: 'machined' } },
+  { id: 'neows', label: () => t('Neo-Workstation'), note: () => t('Architectural hairlines, recessed instrument bays, calm contrast'), defaults: { led: 'pill', focus: 'ring', cap: 'sliders', finish: 'machined' } },
   { id: 'precision', label: () => t('Precision Workstation'), note: () => t('Compact 2 px corners, solid keycaps, square lamps, zero glow'), defaults: { led: 'square', focus: 'ring', cap: 'gear', finish: 'machined' } },
   { id: 'avionics', label: () => t('Avionics MFD'), note: () => t('Matte soft-keys with a crisp top annunciator bar when latched'), defaults: { led: 'pill', focus: 'ring', cap: 'gear', finish: 'machined' } },
   { id: 'vellum', label: () => t('Vellum Drafting'), note: () => t('Square hairlines, corner dimension ticks, hatched latch, brackets'), defaults: { led: 'square', focus: 'brackets', cap: 'sliders', finish: 'flat' } },
@@ -109,18 +109,43 @@ export function resolveLook(palette: Palette, look: LookSettings): ResolvedLook 
   return { design: look.design, frame, led, focus, cap, finish, fps: look.fps };
 }
 
+export interface LookElementState {
+  theme: ThemeElementState;
+  resolved: ResolvedLook;
+}
+
+function writeLookDataset(target: HTMLElement, resolved: ResolvedLook): void {
+  if (target.dataset.design !== resolved.design) target.dataset.design = resolved.design;
+  if (target.dataset.led !== resolved.led) target.dataset.led = resolved.led;
+  if (target.dataset.focus !== resolved.focus) target.dataset.focus = resolved.focus;
+  if (target.dataset.cap !== resolved.cap) target.dataset.cap = resolved.cap;
+  if (target.dataset.finish !== resolved.finish) target.dataset.finish = resolved.finish;
+  if (target.dataset.fps !== resolved.fps) target.dataset.fps = resolved.fps;
+}
+
+/**
+ * Apply a theme + orthogonal design + component anatomy to a specific target element (e.g. an isolated Design Studio preview
+ * root) without mutating `document.documentElement`, `<meta name="theme-color">`, or `localStorage`.
+ */
+export function applyLookToElement(
+  target: HTMLElement,
+  themeName: string,
+  look: LookSettings,
+  prev?: LookElementState,
+): { palette: Palette; resolved: ResolvedLook; state: LookElementState } {
+  const palette = paletteOf(resolveThemeId(themeName));
+  const resolved = resolveLook(palette, look);
+  const themeState = applyThemeToElement(target, themeName, resolved.frame, prev?.theme);
+  writeLookDataset(target, resolved);
+  return { palette: themeState.palette, resolved, state: { theme: themeState, resolved } };
+}
+
 /** Apply both the colour theme and the orthogonal design + component anatomy attributes to `document.documentElement`. */
 export function applyLook(themeName: string, look: LookSettings, persist = true): { palette: Palette; resolved: ResolvedLook } {
   const palette = paletteOf(resolveThemeId(themeName));
   const resolved = resolveLook(palette, look);
   applyTheme(themeName, persist, resolved.frame);
-  const root = document.documentElement;
-  root.dataset.design = resolved.design;
-  root.dataset.led = resolved.led;
-  root.dataset.focus = resolved.focus;
-  root.dataset.cap = resolved.cap;
-  root.dataset.finish = resolved.finish;
-  root.dataset.fps = resolved.fps;
+  writeLookDataset(document.documentElement, resolved);
   return { palette, resolved };
 }
 

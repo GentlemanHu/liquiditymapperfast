@@ -63,7 +63,12 @@ export const closeMenus = (): void => { for (const close of [...opened]) close()
  */
 export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], current: string, handlers: MenuHandlers, align: 'left' | 'right' = 'right', options: MenuOptions = {}): { close(): void; check(id: string, on: boolean): void } {
   if (!options.keepPanel) closePanel();
-  let done = false, closed = false;
+  let done = false, closed = false, lastPreview: string | null | undefined;
+  const emitPreview = (id: string | null): void => {
+    if (id === lastPreview) return;
+    lastPreview = id;
+    handlers.onPreview(id);
+  };
   const root = el('div', { class: 'menu', role: 'listbox' });
   // Named for a screen reader by what it chooses (the select's or the button's caption), shown or not.
   if (options.title) root.setAttribute('aria-label', options.title);
@@ -81,8 +86,8 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     row.setAttribute('aria-selected', String(isCurrent)); row.dataset.id = item.id;
     // With a mouse the row under the pointer takes the focus too: the pointer and the keyboard move one place, so the keys go on from where
     // the pointer is, and a row the keys have left is not lit for the pointer still resting on it (the frames light the focused row).
-    row.onpointerenter = () => { handlers.onPreview(item.id); if (!compactBar() && !row.disabled) row.focus({ preventScroll: true }); };
-    row.onfocus = () => handlers.onPreview(item.id);
+    row.onpointerenter = () => { emitPreview(item.id); if (!compactBar() && !row.disabled) row.focus({ preventScroll: true }); };
+    row.onfocus = () => emitPreview(item.id);
     row.onclick = () => { if (options.stays && item.checked !== undefined) { handlers.onSelect(item.id); return; } done = true; handlers.onSelect(item.id); close(); };
     root.append(row);
     rows.push(row);
@@ -128,7 +133,7 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
       const letter = event.key.toLocaleLowerCase(), order = [...rows.slice(at + 1), ...rows.slice(0, at + 1)];
       const hit = order.find(row => !row.disabled && (row.querySelector('.label')?.textContent ?? '').trim().toLocaleLowerCase().startsWith(letter));
       // The row already focused takes no focus event, so its preview is asked for again (it may have ended when the pointer left, Sol).
-      if (hit === active && hit?.dataset.id) handlers.onPreview(hit.dataset.id); else hit?.focus();
+      if (hit === active && hit?.dataset.id) emitPreview(hit.dataset.id); else hit?.focus();
     }
   };
   const stopMode = onLayoutMode(() => { scrim.sync(); place(); });
@@ -145,10 +150,10 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     const back = anchor.isConnected ? anchor : key ? [...document.querySelectorAll<HTMLElement>('[data-focus]')].find(x => x.dataset.focus === key) : undefined;
     if (done && hadFocus && back && !compactBar()) back.focus({ preventScroll: true });
     document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', place);
-    if (!done) handlers.onPreview(null);
+    if (!done && lastPreview !== null) { lastPreview = null; handlers.onPreview(null); }
     options.onClose?.();
   }
-  root.onpointerleave = () => handlers.onPreview(null);
+  root.onpointerleave = () => emitPreview(null);
   const naturalW = compactBar() ? 0 : (Math.ceil(root.getBoundingClientRect().width) || root.offsetWidth);
   anchor.classList.add('open'); scrim.sync(); place(); opened.add(close);
   if (!compactBar()) {
@@ -168,7 +173,11 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
   // A preview restyles the whole page, and another frame's rows are taller or shorter: the list grew past the window's edge (the last themes
   // vanished while the pointer was on it, Karl 2026-10-17) and its rows slid under a still pointer, previewing a neighbour. The menu keeps
   // the sizes it opened with, so a preview changes colours and type, never where a row is.
-  for (const row of rows) { const h = `${row.offsetHeight}px`; Object.assign(row.style, { height: h, minHeight: h, maxHeight: h, paddingTop: '0', paddingBottom: '0' }); }
+  const rowHeights = rows.map(row => `${row.offsetHeight}px`);
+  for (let i = 0; i < rows.length; i++) {
+    const h = rowHeights[i]!;
+    Object.assign(rows[i]!.style, { height: h, minHeight: h, maxHeight: h, paddingTop: '0', paddingBottom: '0' });
+  }
   if (!compactBar()) Object.assign(root.style, { boxSizing: 'border-box', width: `${root.offsetWidth}px`, height: `${root.offsetHeight}px` });
   document.addEventListener('pointerdown', onPointer, true); document.addEventListener('keydown', onKey, true); window.addEventListener('resize', place);
   const chosen = rows.find(row => row.dataset.id === current) ?? rows.find(row => !row.disabled) ?? rows[0];

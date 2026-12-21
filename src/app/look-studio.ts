@@ -6,19 +6,19 @@ import { closeMenus, openMenu, type MenuItem } from './menu.ts';
 import { closePanel } from './ui.ts';
 import { loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
 import { autoTheme, prefersDark, themeChange, type Store } from './store.ts';
-import { PALETTES, THEME_ORDER, paletteOf } from './theme.ts';
+import { PALETTES, THEME_ORDER, paletteOf, resolveThemeId, themeKey } from './theme.ts';
 import {
-  CAP_STYLES, DEFAULT_LOOK, DESIGNS, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_STYLES,
-  LookSession, designMeta, resolveLook, type CapStyle, type DesignId, type FinishStyle,
-  type FocusStyle, type FpsStyle, type LedStyle, type LookSettings, type LookSnapshot,
+  CAP_STYLES, DESIGNS, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_STYLES,
+  LookSession, applyLookToElement, designMeta, resolveLook, type CapStyle, type DesignId, type FinishStyle,
+  type FocusStyle, type FpsStyle, type LedStyle, type LookElementState, type LookSettings, type LookSnapshot,
 } from './look.ts';
 import { LED_H, LED_W, drawLed, ledSprites, type LedSprites } from './fps/led.ts';
 import { StreamRing, drawStream } from './fps/stream.ts';
 import { pixelRatio } from './pixel-ratio.ts';
 
 export interface LookStudioCallbacks {
-  /** Apply a transient or staged look + theme preview to the live page (chrome, canvases, glass, FPS meter). */
-  onPreview(snapshot: LookSnapshot | null): void;
+  /** Optional callback for callers observing transient previews (Design Studio previews locally in its isolated specimen until Apply). */
+  onPreview?: (snapshot: LookSnapshot | null) => void;
   /** Open the existing custom theme colour editor panel. */
   onEditCustomTheme(): void;
   /** Open the live in-place desktop top-bar customizer (`BarEditor`) after closing the studio. */
@@ -28,6 +28,129 @@ export interface LookStudioCallbacks {
 }
 
 const EDIT_THEMES_ACTION = 'edit-themes';
+const PREVIEW_SCOPE_RESET_CSS = `
+:host {
+  display: block;
+  contain: layout style;
+  --bv-raised: initial;
+  --bv-pressed: initial;
+  --bv-sunken: initial;
+  --bv-window: initial;
+  --bv-default: initial;
+  --bv-etched: initial;
+  --bv-field: initial;
+  --bv-select: initial;
+  --bv-tab: initial;
+  --bv-tab-right: initial;
+  --bv-dither: initial;
+  --bv-dither-dark: initial;
+  --bv-dither-pressed: initial;
+  --bv-pressed-well: initial;
+  --bv-latch: initial;
+  --bv-check: initial;
+  --bv-check-grey: initial;
+  --bv-check-white: initial;
+  --bv-bar-bg: initial;
+  --bv-led-on: initial;
+  --bv-led-run: initial;
+  --bv-led-err: initial;
+  --bv-led-lock: initial;
+  --bv-thumb-grip: initial;
+  --bv-shadow: initial;
+}
+ls-scope.ls-scope {
+  display: block;
+  height: auto;
+  overflow: visible;
+  background: transparent;
+  color: var(--text);
+  margin: 0;
+}
+ls-scope.ls-scope > .look-studio.ls-specimen-root {
+  position: static !important;
+  inset: auto !important;
+  width: auto !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-image: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  z-index: auto !important;
+  overflow: visible !important;
+  animation: none !important;
+}
+`;
+
+/**
+ * Rewrite document-root CSS selectors (`:root`, `html`, `body`) to target the isolated Shadow DOM specimen scope
+ * (`<ls-scope class="ls-scope">`), preserving exact selector specificity (`:root` -> `.ls-scope` (0,1,0); `html`/`body` -> `ls-scope` (0,0,1))
+ * while leaving quoted/unquoted attribute values and hyphenated class names (`.panel-body`, `.ls-body`) untouched.
+ */
+export function rewritePreviewSelector(selector: string): string {
+  return selector.replace(
+    /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|:root(?![\w-])|(?<![.#:\w-=])(?:html|body)(?![\w-])/g,
+    match => (match[0] === '"' || match[0] === "'" ? match : match === ':root' ? '.ls-scope' : 'ls-scope'),
+  );
+}
+
+function rewriteCssRules(rules: CSSRuleList): string {
+  let out = '';
+  for (let i = 0; i < rules.length; i++) {
+    const rule = rules[i]!;
+    if (typeof CSSStyleRule !== 'undefined' && rule instanceof CSSStyleRule) {
+      const nested = 'cssRules' in rule && (rule as CSSGroupingRule).cssRules?.length
+        ? `\n${rewriteCssRules((rule as CSSGroupingRule).cssRules)}`
+        : '';
+      out += `${rewritePreviewSelector(rule.selectorText)}{${rule.style.cssText}${nested}}\n`;
+    } else if (typeof CSSMediaRule !== 'undefined' && rule instanceof CSSMediaRule) {
+      out += `@media ${rule.conditionText}{\n${rewriteCssRules(rule.cssRules)}}\n`;
+    } else if (typeof CSSSupportsRule !== 'undefined' && rule instanceof CSSSupportsRule) {
+      out += `@supports ${rule.conditionText}{\n${rewriteCssRules(rule.cssRules)}}\n`;
+    } else if ('cssRules' in rule && (rule as CSSGroupingRule).cssRules) {
+      const cssText = rule.cssText;
+      const brace = cssText.indexOf('{');
+      if (brace >= 0) out += `${cssText.slice(0, brace)}{\n${rewriteCssRules((rule as CSSGroupingRule).cssRules)}}\n`;
+      else out += `${cssText}\n`;
+    } else {
+      out += `${rule.cssText}\n`;
+    }
+  }
+  return out;
+}
+
+let cachedPreviewSheets: { sig: string; sheets: CSSStyleSheet[] } | null = null;
+
+function previewStyleSheets(doc: Document): CSSStyleSheet[] | null {
+  if (typeof CSSStyleSheet === 'undefined') return null;
+  const sources: CSSStyleSheet[] = [];
+  const parts: string[] = [];
+  for (let i = 0; i < doc.styleSheets.length; i++) {
+    const sheet = doc.styleSheets[i]!;
+    try {
+      const len = sheet.cssRules.length;
+      sources.push(sheet);
+      parts.push(`${sheet.href ?? 'inline'}:${len}`);
+    } catch { /* ignore cross-origin stylesheets */ }
+  }
+  if (sources.length === 0) return null;
+  const sig = parts.join('|');
+  if (cachedPreviewSheets && cachedPreviewSheets.sig === sig) return cachedPreviewSheets.sheets;
+  let css = '';
+  for (const sheet of sources) {
+    try { css += rewriteCssRules(sheet.cssRules); } catch { /* ignore inaccessible sheet */ }
+  }
+  if (!css.trim()) return null;
+  const appSheet = new CSSStyleSheet();
+  appSheet.replaceSync(css);
+  const resetSheet = new CSSStyleSheet();
+  resetSheet.replaceSync(PREVIEW_SCOPE_RESET_CSS);
+  cachedPreviewSheets = { sig, sheets: [appSheet, resetSheet] };
+  return cachedPreviewSheets.sheets;
+}
 
 let activeStudio: { close(commit?: boolean): void } | null = null;
 export const isLookStudioOpen = (): boolean => activeStudio !== null;
@@ -96,7 +219,12 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   // ---- Top orthogonal selector row (Design dropdown + Theme dropdown + Custom theme + Waves) ----
   const designBtn = el('button', { type: 'button', class: 'ls-drop-btn', ariaHasPopup: 'listbox' });
-  const themeBtn = el('button', { type: 'button', class: 'ls-drop-btn theme-btn', ariaHasPopup: 'listbox' });
+  const themeSwatchDots = [el('i'), el('i'), el('i'), el('i')] as const;
+  const themeBtnLabel = el('span');
+  const themeBtn = el('button', { type: 'button', class: 'ls-drop-btn theme-btn', ariaHasPopup: 'listbox' },
+    el('span', { class: 'swatch' }, ...themeSwatchDots),
+    themeBtnLabel,
+  );
   const customBtn = el('button', { type: 'button', class: 'ls-tool-btn', textContent: t('Make your own…'), tip: t('Create or edit a custom colour theme') });
   const barCustBtn = el('button', { type: 'button', class: 'ls-tool-btn ls-bar-btn', textContent: t('Customize top bar…'), tip: t('Drag buttons, rename decks, and create custom blocks directly on the top bar'), hidden: !cb.onCustomizeBar || compactBar() });
   const wavesBtn = el('button', { type: 'button', class: 'led-btn ls-tool-btn', textContent: t('Waves'), tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen') });
@@ -110,13 +238,13 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   // ---- Design quick-switch strip (hover to preview, click to stage) ----
   const designPills = new Map<DesignId, HTMLButtonElement>();
   const designStrip = el('div', { class: 'ls-design-strip', role: 'group', ariaLabel: t('Design') });
+  designStrip.onpointerleave = () => applySnapshot(session.previewLook(null));
   for (const d of DESIGNS) {
     const b = el('button', { type: 'button', class: 'ls-pill', textContent: d.label(), tip: d.note() });
     b.onpointerenter = () => applySnapshot(session.previewLook({ design: d.id }));
-    b.onpointerleave = () => applySnapshot(session.previewLook(null));
     b.onfocus = () => applySnapshot(session.previewLook({ design: d.id }));
-    b.onblur = () => applySnapshot(session.previewLook(null));
-    b.onclick = () => { applySnapshot(session.stageLook({ design: d.id })); };
+    b.onblur = e => { if (!designStrip.contains(e.relatedTarget as Node | null)) applySnapshot(session.previewLook(null)); };
+    b.onclick = () => { applySnapshot(session.stageLook({ design: d.id }), true); };
     designPills.set(d.id, b);
     designStrip.append(b);
   }
@@ -243,6 +371,32 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   );
   specimenWrap.append(mockToolbar, microGrid);
 
+  // Isolate the live preview specimen in a Shadow DOM subtree so hovering designs/themes/anatomy never mutates
+  // `document.documentElement`, never repaints or flickers the background UI/canvases, and runs at full display FPS.
+  const previewHost = el('div', { class: 'ls-preview-host' });
+  let scopeEl: HTMLElement = previewHost;
+  const shadowSheets = typeof previewHost.attachShadow === 'function' ? previewStyleSheets(document) : null;
+  if (shadowSheets) {
+    const shadow = previewHost.attachShadow({ mode: 'open' });
+    shadow.adoptedStyleSheets = shadowSheets;
+    const scope = document.createElement('ls-scope');
+    scope.className = 'ls-scope';
+    const specimenRoot = el('div', { class: 'look-studio ls-specimen-root' }, specimenWrap);
+    scope.append(specimenRoot);
+    shadow.append(scope);
+    scopeEl = scope;
+  } else {
+    previewHost.append(specimenWrap);
+  }
+  const syncScopeLayout = (): void => {
+    const docEl = document.documentElement;
+    if (docEl.dataset.bar) scopeEl.dataset.bar = docEl.dataset.bar;
+    else delete scopeEl.dataset.bar;
+    if (docEl.dataset.layout) scopeEl.dataset.layout = docEl.dataset.layout;
+    else delete scopeEl.dataset.layout;
+  };
+  syncScopeLayout();
+
   // ---- Component Anatomy Controls (directly visible!) ----
   const anatomyGrid = el('div', { class: 'ls-anatomy-grid' });
   const buildSegGroup = <K extends keyof LookSettings, V extends LookSettings[K]>(
@@ -252,14 +406,14 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     nameOf: Readonly<Record<V & string, () => string>>,
   ): Map<V, HTMLButtonElement> => {
     const seg = el('div', { class: 'seg ls-seg', role: 'group', ariaLabel: label });
+    seg.onpointerleave = () => applySnapshot(session.previewLook(null));
     const map = new Map<V, HTMLButtonElement>();
     for (const v of values) {
       const b = el('button', { type: 'button', textContent: nameOf[v as V & string]() });
       b.onpointerenter = () => applySnapshot(session.previewLook({ [key]: v } as Partial<LookSettings>));
-      b.onpointerleave = () => applySnapshot(session.previewLook(null));
       b.onfocus = () => applySnapshot(session.previewLook({ [key]: v } as Partial<LookSettings>));
-      b.onblur = () => applySnapshot(session.previewLook(null));
-      b.onclick = () => applySnapshot(session.stageLook({ [key]: v } as Partial<LookSettings>));
+      b.onblur = e => { if (!seg.contains(e.relatedTarget as Node | null)) applySnapshot(session.previewLook(null)); };
+      b.onclick = () => applySnapshot(session.stageLook({ [key]: v } as Partial<LookSettings>), true);
       map.set(v, b);
       seg.append(b);
     }
@@ -273,7 +427,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   const finishBtns = buildSegGroup('finish', t('Button finish'), FINISH_STYLES, FINISH_LABEL);
   const fpsBtns = buildSegGroup('fps', t('FPS meter'), FPS_STYLES, FPS_LABEL);
 
-  body.append(topRow, designStrip, designDesc, specimenWrap, anatomyGrid);
+  body.append(topRow, designStrip, designDesc, previewHost, anatomyGrid);
 
   // ---- Sticky Footer (Reset on left, Cancel + Apply on right) ----
   const resetBtn = el('button', { type: 'button', textContent: t('Reset'), tip: t('Restore default appearance') });
@@ -314,35 +468,104 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   let activeFpsMode: FpsStyle = session.active().look.fps;
   let fpsCeiling = 60;
+  let previewState: LookElementState | undefined;
+  let previewRaf = 0;
+  let pendingSnap: LookSnapshot | null = null;
+  let lastRenderedKey = '';
+  let lastCtrlTheme = '';
+  let lastCtrlDesign: DesignId | '' = '';
+  let lastCtrlLed: LedStyle | '' = '';
+  let lastCtrlFocus: FocusStyle | '' = '';
+  let lastCtrlCap: CapStyle | '' = '';
+  let lastCtrlFinish: FinishStyle | '' = '';
+  let lastCtrlFps: FpsStyle | '' = '';
+  let lastCtrlDirty: boolean | null = null;
+  let maxSpecimenH = 0;
+
+  const lockSpecimenHeight = (): void => {
+    if (compactBar()) {
+      if (maxSpecimenH > 0) { maxSpecimenH = 0; previewHost.style.minHeight = ''; }
+      return;
+    }
+    const h = specimenWrap.offsetHeight;
+    if (h > maxSpecimenH) {
+      maxSpecimenH = h;
+      previewHost.style.minHeight = `${h}px`;
+    }
+  };
 
   const syncControls = (snap: LookSnapshot): void => {
     const p = paletteOf(snap.theme);
-    const meta = designMeta(snap.look.design);
     const resolved = resolveLook(p, snap.look);
     if (activeFpsMode !== resolved.fps) {
       activeFpsMode = resolved.fps;
       fpsLastSeg = 0;
     }
 
-    designBtn.textContent = meta.label();
-    designDesc.textContent = `${meta.label()} — ${meta.note()}`;
-    themeBtn.replaceChildren(swatchNode([p.bg, p.panel, p.bid, p.ask]), el('span', { textContent: p.label }));
-    customBtn.textContent = snap.theme.startsWith('custom-') ? t('Edit this theme…') : t('Make your own…');
-    barCustBtn.hidden = !cb.onCustomizeBar || compactBar();
-    barCustBtn.textContent = session.dirty() ? t('Apply & customize top bar…') : t('Customize top bar…');
-    wavesBtn.dataset.state = store.state.material === 'glass' ? 'on' : 'off';
+    if (lastCtrlDesign !== snap.look.design) {
+      lastCtrlDesign = snap.look.design;
+      const meta = designMeta(snap.look.design);
+      designBtn.textContent = meta.label();
+      designDesc.textContent = `${meta.label()} — ${meta.note()}`;
+      for (const [id, b] of designPills) b.classList.toggle('on', snap.look.design === id);
+    }
+    if (lastCtrlTheme !== snap.theme) {
+      lastCtrlTheme = snap.theme;
+      themeSwatchDots[0].style.background = p.bg;
+      themeSwatchDots[1].style.background = p.panel;
+      themeSwatchDots[2].style.background = p.bid;
+      themeSwatchDots[3].style.background = p.ask;
+      themeBtnLabel.textContent = p.label;
+      customBtn.textContent = snap.theme.startsWith('custom-') ? t('Edit this theme…') : t('Make your own…');
+    }
+    const dirty = session.dirty();
+    const hideBarCust = !cb.onCustomizeBar || compactBar();
+    if (barCustBtn.hidden !== hideBarCust) barCustBtn.hidden = hideBarCust;
+    if (lastCtrlDirty !== dirty) {
+      lastCtrlDirty = dirty;
+      barCustBtn.textContent = dirty ? t('Apply & customize top bar…') : t('Customize top bar…');
+    }
+    const wavesState = store.state.material === 'glass' ? 'on' : 'off';
+    if (wavesBtn.dataset.state !== wavesState) wavesBtn.dataset.state = wavesState;
 
-    for (const [id, b] of designPills) b.classList.toggle('on', snap.look.design === id);
-    for (const [v, b] of ledBtns) b.classList.toggle('on', snap.look.led === v);
-    for (const [v, b] of focusBtns) b.classList.toggle('on', snap.look.focus === v);
-    for (const [v, b] of capBtns) b.classList.toggle('on', snap.look.cap === v);
-    for (const [v, b] of finishBtns) b.classList.toggle('on', snap.look.finish === v);
-    for (const [v, b] of fpsBtns) b.classList.toggle('on', snap.look.fps === v);
+    if (lastCtrlLed !== snap.look.led) { lastCtrlLed = snap.look.led; for (const [v, b] of ledBtns) b.classList.toggle('on', snap.look.led === v); }
+    if (lastCtrlFocus !== snap.look.focus) { lastCtrlFocus = snap.look.focus; for (const [v, b] of focusBtns) b.classList.toggle('on', snap.look.focus === v); }
+    if (lastCtrlCap !== snap.look.cap) { lastCtrlCap = snap.look.cap; for (const [v, b] of capBtns) b.classList.toggle('on', snap.look.cap === v); }
+    if (lastCtrlFinish !== snap.look.finish) { lastCtrlFinish = snap.look.finish; for (const [v, b] of finishBtns) b.classList.toggle('on', snap.look.finish === v); }
+    if (lastCtrlFps !== snap.look.fps) { lastCtrlFps = snap.look.fps; for (const [v, b] of fpsBtns) b.classList.toggle('on', snap.look.fps === v); }
   };
 
-  const applySnapshot = (snap: LookSnapshot): void => {
-    cb.onPreview(snap);
+  const flushPreview = (): void => {
+    previewRaf = 0;
+    if (closed || !pendingSnap) return;
+    const snap = pendingSnap;
+    const resolvedThemeKey = themeKey(resolveThemeId(snap.theme));
+    const key = `${resolvedThemeKey}|${snap.themePicked ? 1 : 0}|${snap.look.design}|${snap.look.led}|${snap.look.focus}|${snap.look.cap}|${snap.look.finish}|${snap.look.fps}`;
+    let layoutChanged = false;
+    if (key !== lastRenderedKey) {
+      lastRenderedKey = key;
+      const prevResolved = previewState?.resolved;
+      const applied = applyLookToElement(scopeEl, snap.theme, snap.look, previewState);
+      previewState = applied.state;
+      layoutChanged = !prevResolved
+        || prevResolved.frame !== applied.resolved.frame
+        || prevResolved.design !== applied.resolved.design
+        || prevResolved.led !== applied.resolved.led;
+    }
     syncControls(snap);
+    // Measure specimen height only when frame/design/LED geometry can change (never on pure colour-theme hovers)
+    // and strictly AFTER all DOM writes so we never cause write->read->write layout thrashing.
+    if (layoutChanged || maxSpecimenH === 0) lockSpecimenHeight();
+  };
+
+  const applySnapshot = (snap: LookSnapshot, immediate = false): void => {
+    pendingSnap = snap;
+    if (immediate) {
+      if (previewRaf) { cancelAnimationFrame(previewRaf); previewRaf = 0; }
+      flushPreview();
+      return;
+    }
+    if (!previewRaf) previewRaf = requestAnimationFrame(flushPreview);
   };
 
   // ---- Hover-previewing Dropdowns (reusing openMenu mounted inside modal!) ----
@@ -354,7 +577,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     openDropKind = 'design';
     openDrop = openMenu(designBtn, items, current, {
       onPreview: id => applySnapshot(session.previewLook(id ? { design: id as DesignId } : null)),
-      onSelect: id => { openDrop = null; openDropKind = null; applySnapshot(session.stageLook({ design: id as DesignId })); },
+      onSelect: id => { openDrop = null; openDropKind = null; applySnapshot(session.stageLook({ design: id as DesignId }), true); },
     }, 'left', { keepPanel: true, title: t('Design'), host: root, onClose: () => { openDrop = null; openDropKind = null; dropClosedAt = performance.now(); } });
   };
 
@@ -381,7 +604,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       onSelect: id => {
         openDrop = null; openDropKind = null;
         if (id === EDIT_THEMES_ACTION) { close(true); cb.onEditCustomTheme(); return; }
-        applySnapshot(session.stageTheme(id === 'auto' ? auto : id, id !== 'auto'));
+        applySnapshot(session.stageTheme(id === 'auto' ? auto : id, id !== 'auto'), true);
       },
     }, 'left', { keepPanel: true, title: t('Theme'), host: root, onClose: () => { openDrop = null; openDropKind = null; dropClosedAt = performance.now(); } });
   };
@@ -399,7 +622,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   resetBtn.onclick = () => {
     const auto = autoTheme(isPhone() && isCoarse(), prefersDark());
-    applySnapshot(session.reset(auto));
+    applySnapshot(session.reset(auto), true);
   };
   cancelBtn.onclick = () => close(false);
   closeBtn.onclick = () => close(false);
@@ -446,7 +669,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   };
   fpsRaf = requestAnimationFrame(tickFps);
 
-  const stopMode = onLayoutMode(() => place());
+  const stopMode = onLayoutMode(() => { syncScopeLayout(); maxSpecimenH = 0; previewHost.style.minHeight = ''; place(); lockSpecimenHeight(); });
   const onResize = (): void => place();
   document.addEventListener('keydown', onKey, true);
   window.addEventListener('resize', onResize);
@@ -456,6 +679,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     closed = true;
     activeStudio = null;
     if (fpsRaf) cancelAnimationFrame(fpsRaf);
+    if (previewRaf) { cancelAnimationFrame(previewRaf); previewRaf = 0; }
     openDrop?.close();
     stopMode();
     document.removeEventListener('keydown', onKey, true);
@@ -463,22 +687,23 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     root.remove();
     backdrop.remove();
     if (commit) {
-      const finalSnap = session.staged;
-      store.set({
-        ...themeChange(store.state, finalSnap.theme, finalSnap.themePicked),
-        look: finalSnap.look,
-      });
-      cb.onPreview(null);
-      cb.onApplied();
+      if (session.dirty()) {
+        const finalSnap = session.staged;
+        store.set({
+          ...themeChange(store.state, finalSnap.theme, finalSnap.themePicked),
+          look: finalSnap.look,
+        });
+        cb.onApplied();
+      }
     } else {
       session.cancel();
-      cb.onPreview(null);
     }
     if (anchor.isConnected && !compactBar()) anchor.focus({ preventScroll: true });
   };
 
   activeStudio = { close };
-  syncControls(session.active());
+  applySnapshot(session.active(), true);
   place();
+  lockSpecimenHeight();
   if (!compactBar()) applyBtn.focus({ preventScroll: true });
 }

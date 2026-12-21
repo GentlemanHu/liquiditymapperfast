@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { PALETTES, THEME_ORDER, bevelMaps, chromeFor, contrastRatio, mixHex } from '../src/app/theme.ts';
+import { PALETTES, THEME_ORDER, bevelMaps, chromeFor, contrastRatio, mixHex, themeVars } from '../src/app/theme.ts';
 import {
   CAP_STYLES, DEFAULT_LOOK, DESIGNS, DESIGN_IDS, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_STYLES,
   LookSession, readLook, resolveLook, sameLook,
 } from '../src/app/look.ts';
+import { rewritePreviewSelector } from '../src/app/look-studio.ts';
 import { STREAM_BARS, StreamRing } from '../src/app/fps/stream.ts';
 import { menuBoxWidth } from '../src/app/menu.ts';
 
@@ -289,4 +290,84 @@ test('Design Studio compact footer alignment, anatomy LED preview, Waves glass i
 
   // Decorative miniature number input inside compact Inspector specimen avoids iOS Safari focus auto-zoom.
   assert.ok(studioTs.includes('mockNum.readOnly = compactBar();'), 'compact Design Studio sets mockNum readOnly to avoid iOS zoom');
+});
+
+test('rewritePreviewSelector maps :root/html/body to isolated Shadow DOM scope while preserving specificity and strings', () => {
+  assert.equal(rewritePreviewSelector(':root[data-frame="bevel"]'), '.ls-scope[data-frame="bevel"]');
+  assert.equal(rewritePreviewSelector(':root:not([data-frame="bevel"]) .led-btn'), '.ls-scope:not([data-frame="bevel"]) .led-btn');
+  assert.equal(rewritePreviewSelector(':where(:root:not([data-frame="bevel"])) button.open'), ':where(.ls-scope:not([data-frame="bevel"])) button.open');
+  assert.equal(rewritePreviewSelector('html[data-bar="compact"] .look-studio'), 'ls-scope[data-bar="compact"] .look-studio');
+  assert.equal(rewritePreviewSelector('html, body'), 'ls-scope, ls-scope');
+  // Must not corrupt hyphenated class names, attribute names, or quoted/unquoted attribute values.
+  assert.equal(rewritePreviewSelector('.panel-body .ls-body .ls-inline-panel-body'), '.panel-body .ls-body .ls-inline-panel-body');
+  assert.equal(rewritePreviewSelector('[data-tip="html body :root"] .html-box'), '[data-tip="html body :root"] .html-box');
+  assert.equal(rewritePreviewSelector('[data-part=body] [data-kind=html]'), '[data-part=body] [data-kind=html]');
+  assert.equal(rewritePreviewSelector(':where([data-frame="bevel"]) button'), ':where([data-frame="bevel"]) button');
+});
+
+test('theme derivations (chromeFor, themeVars, bevelMaps) are memoized per Palette without cross-palette leakage', () => {
+  const dark = PALETTES.dark!, amber = PALETTES.amber!;
+  assert.equal(chromeFor(dark), chromeFor(dark), 'chromeFor memoizes default-strength result per palette');
+  assert.equal(themeVars(dark), themeVars(dark), 'themeVars memoizes per palette');
+  assert.equal(bevelMaps(amber), bevelMaps(amber), 'bevelMaps memoizes per palette');
+  assert.notEqual(themeVars(dark), themeVars(amber), 'distinct palettes cache independently');
+  const clone = { ...dark, bg: '#111114' };
+  assert.notEqual(themeVars(clone), themeVars(dark), 'fresh custom palette instance computes fresh vars');
+  assert.equal(themeVars(clone).bg, '#111114');
+});
+
+test('Design Studio isolates hover previews from the background UI, coalesces to rAF, and includes vertical pill LED & studio design polish', () => {
+  const studioTs = fs.readFileSync('src/app/look-studio.ts', 'utf8');
+  const menuTs = fs.readFileSync('src/app/menu.ts', 'utf8');
+  const chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
+
+  // Background isolation & performance invariants:
+  assert.ok(!studioTs.includes('cb.onPreview('), 'Design Studio never calls cb.onPreview to mutate the background UI before Apply');
+  assert.ok(studioTs.includes('attachShadow({ mode: \'open\' })'), 'specimen mounts inside an isolated Shadow DOM host');
+  assert.ok(studioTs.includes('applyLookToElement(scopeEl,'), 'preview applies strictly to isolated scopeEl');
+  assert.ok(studioTs.includes('requestAnimationFrame(flushPreview)'), 'hover previews coalesce to at most one update per animation frame');
+  assert.ok(studioTs.includes('designStrip.onpointerleave ='), 'Design pills clear preview at strip container level to avoid gap flicker');
+  assert.ok(studioTs.includes('seg.onpointerleave ='), 'Anatomy buttons clear preview at group container level to avoid gap flicker');
+  assert.ok(menuTs.includes('if (id === lastPreview) return;'), 'openMenu deduplicates pointerenter + focus double-preview calls');
+
+  // Vertical pill LED saves horizontal width (4x10px vertical bar, 14px left padding) and Neo-Workstation uses it by default.
+  assert.equal(resolveLook(PALETTES.dark!, { ...DEFAULT_LOOK, design: 'neows' }).led, 'pill');
+  assert.ok(chrome.includes('padding-left: 14px;'), 'vertical pill LED uses compact 14px left padding');
+  assert.ok(chrome.includes('width: 4px; height: 10px; margin-top: -5px;'), 'pill LED is rendered vertically (4x10px)');
+
+  // Restored studio.html visual design details for Machined, Retro '95, Neo-Workstation, and Precision Workstation.
+  assert.ok(chrome.includes(':where([data-design="neows"]:not([data-frame="bevel"])) :is(.panel, .menu, dialog.venues, .tour-card) {\n  border-top: 2px solid var(--caution);'), 'Neo-Workstation includes 2px caution top accent on panels/menus');
+  assert.ok(chrome.includes(':where([data-design="neows"]:not([data-frame="bevel"])) button.on'), 'Neo-Workstation includes bottom-accent tactical latched button');
+  assert.ok(chrome.includes(':where([data-design="precision"]:not([data-frame="bevel"])) :is(button:where(:not('), 'Precision Workstation restores distinct --title keycap surface');
+  assert.ok(chrome.includes(':where([data-design="retro95"][data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, .tour-card, .menu) {\n  box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);'), 'Retro-Futurist 95 includes hard offset window shadow');
+
+  // Exhaustive contrast audit for Neo-Workstation & Precision Workstation latched surfaces, toolbar legend, and dark LMF plate across all 26 themes.
+  for (const tid of THEME_ORDER) {
+    const p = PALETTES[tid]!;
+    const c = chromeFor(p);
+    assert.ok(contrastRatio(p.text, mixHex(c.face, c.caution, 0.16)) >= 4.5, `${tid}: Neo-Workstation text on caution-tinted latch`);
+    assert.ok(contrastRatio(p.text, mixHex(c.well, p.ui, 0.16)) >= 4.5, `${tid}: Precision text on well-tinted latch`);
+    assert.ok(Math.min(contrastRatio(c.caution, p.panel), contrastRatio(c.caution, c.face), contrastRatio(c.caution, mixHex(p.bg, c.face, 0.52))) >= 4.5, `${tid}: Neo-Workstation caution legend contrast`);
+    if (p.dark) assert.ok(contrastRatio('#111317', c.caution) >= 4.5, `${tid}: Neo-Workstation dark LMF plate contrast`);
+  }
+
+  // Review regression guards: Shadow DOM --bv-* inheritance reset, Bevel .ls-specimen button.on matching, hover exclusion specificity,
+  // zero-glow ordering after data-led, layout-thrash avoidance in flushPreview/openMenu, and Shadow DOM tip click-swallow.
+  const tipTs = fs.readFileSync('src/app/tip.ts', 'utf8');
+  for (const bvReset of ['--bv-dither-pressed: initial;', '--bv-pressed-well: initial;', '--bv-latch: initial;']) {
+    assert.ok(studioTs.includes(bvReset), `Shadow DOM :host severs inherited ${bvReset}`);
+  }
+  assert.ok(chrome.includes(':root[data-frame="bevel"] .ls-specimen button.on'), 'Bevel button.on matches .ls-specimen inside Shadow DOM');
+  assert.ok(chrome.includes(':root[data-frame="bevel"]:where([data-theme="dark"]) .ls-specimen button.on'), 'Dark bevel button.on matches .ls-specimen inside Shadow DOM');
+  assert.ok(chrome.includes(':root[data-frame="bevel"]:where([data-design="retro95"][data-theme="dark"]) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button.on'), 'Retro 95 dark button.on matches .ls-specimen inside Shadow DOM');
+  assert.ok(chrome.includes(':root[data-frame="bevel"]:where([data-design="classic95"]) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button.on'), 'Classic 95 button.on matches .ls-specimen inside Shadow DOM');
+  assert.ok(chrome.includes(':where([data-design="retro95"][data-frame="bevel"]) button:where(:not('), 'Retro 95 hover keeps exclusions inside :where() so .coin-row/.guide-hit hover wins');
+  assert.ok(chrome.includes(':where([data-design="precision"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row,'), 'Precision button/hover rules exclude non-key and accent buttons');
+  const pillIdx = chrome.indexOf(':root[data-led="pill"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before');
+  const zeroGlowIdx = chrome.indexOf(':root[data-design="avionics"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before');
+  const flashIdx = chrome.indexOf(':root[data-led]:not([data-bar="compact"]) .led-btn.sound-btn.flash::before');
+  assert.ok(pillIdx > 0 && zeroGlowIdx > pillIdx && flashIdx > zeroGlowIdx, 'Precision/Avionics zero-glow sits after data-led pill/jewel and before sound-flash');
+  assert.ok(studioTs.includes('if (layoutChanged || maxSpecimenH === 0) lockSpecimenHeight();'), 'flushPreview avoids forced synchronous layout on pure colour-theme hovers');
+  assert.ok(menuTs.includes('const rowHeights = rows.map(row => `${row.offsetHeight}px`);'), 'openMenu batches row height reads before style writes');
+  assert.ok(tipTs.includes('if (s && Date.now() < s.until && raw instanceof Node && s.node.contains(raw))'), 'tip swallow uses composedPath origin for Shadow DOM elements');
 });
