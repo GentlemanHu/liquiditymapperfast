@@ -89,7 +89,7 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     root.style.maxHeight = `${Math.max(160, up ? a.top - 12 : below)}px`;
   };
   const onPointer = (event: PointerEvent): void => { if (compactBar()) return; const t = event.target as Node; if (!root.contains(t) && !anchor.contains(t)) close(); };
-  const scrim = scrimFor(root, 69, () => close());
+  const scrim = scrimFor(root, options.host ? 115 : 69, () => close());
   const onKey = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') { event.preventDefault(); close(); anchor.focus(); return; }
     // Tab leaves the menu as it leaves the desktop's: closed, the keyboard going on from what opened it (not stranded on a row taken away).

@@ -103,8 +103,8 @@ export function resolveLook(palette: Palette, look: LookSettings): ResolvedLook 
   const cap = look.cap === 'auto' ? meta.defaults.cap : look.cap;
   const finish = look.finish === 'auto' ? meta.defaults.finish : look.finish;
   let frame: Frame;
-  if (look.design === 'baseline') frame = palette.frame;
-  else if (look.design === 'retro95' || look.design === 'classic95' || finish === 'bevel') frame = 'bevel';
+  if (look.design === 'baseline' && look.finish === 'auto') frame = palette.frame;
+  else if (finish === 'bevel') frame = 'bevel';
   else frame = 'editor';
   return { design: look.design, frame, led, focus, cap, finish, fps: look.fps };
 }

@@ -85,6 +85,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   const session = new LookSession(initial);
   let closed = false;
   let openDrop: { close(): void } | null = null;
+  let openDropKind: 'design' | 'theme' | null = null;
+  let dropClosedAt = 0;
 
   const backdrop = el('div', { class: 'look-studio-backdrop' });
   const closeBtn = el('button', { type: 'button', class: 'panel-x', ariaLabel: t('Close'), tip: t('Close (Esc)') });
@@ -276,7 +278,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   // ---- Sticky Footer (Reset on left, Cancel + Apply on right) ----
   const resetBtn = el('button', { type: 'button', textContent: t('Reset'), tip: t('Restore default appearance') });
   const cancelBtn = el('button', { type: 'button', textContent: t('Cancel') });
-  const applyBtn = el('button', { type: 'button', class: 'on ls-apply-btn', textContent: t('Apply') });
+  const applyBtn = el('button', { type: 'button', class: 'ls-apply-btn', textContent: t('Apply') });
   const footer = el('div', { class: 'ls-foot' },
     resetBtn,
     el('span', { class: 'ls-foot-hint', textContent: t('Hover menus to preview · Apply keeps changes') }),
@@ -310,12 +312,16 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   };
 
   let activeFpsMode: FpsStyle = session.active().look.fps;
+  let fpsCeiling = 60;
 
   const syncControls = (snap: LookSnapshot): void => {
     const p = paletteOf(snap.theme);
     const meta = designMeta(snap.look.design);
     const resolved = resolveLook(p, snap.look);
-    activeFpsMode = resolved.fps;
+    if (activeFpsMode !== resolved.fps) {
+      activeFpsMode = resolved.fps;
+      fpsLastSeg = 0;
+    }
 
     designBtn.textContent = meta.label();
     designDesc.textContent = `${meta.label()} — ${meta.note()}`;
@@ -340,16 +346,19 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   // ---- Hover-previewing Dropdowns (reusing openMenu mounted inside modal!) ----
   designBtn.onclick = () => {
+    if (openDropKind === 'design') { openDrop?.close(); return; }
     openDrop?.close();
     const current = session.staged.look.design;
     const items: MenuItem[] = DESIGNS.map(d => ({ id: d.id, label: d.label(), tip: d.note() }));
+    openDropKind = 'design';
     openDrop = openMenu(designBtn, items, current, {
       onPreview: id => applySnapshot(session.previewLook(id ? { design: id as DesignId } : null)),
-      onSelect: id => { openDrop = null; applySnapshot(session.stageLook({ design: id as DesignId })); },
-    }, 'left', { keepPanel: true, list: true, title: t('Design'), host: root, onClose: () => { openDrop = null; } });
+      onSelect: id => { openDrop = null; openDropKind = null; applySnapshot(session.stageLook({ design: id as DesignId })); },
+    }, 'left', { keepPanel: true, title: t('Design'), host: root, onClose: () => { openDrop = null; openDropKind = null; dropClosedAt = performance.now(); } });
   };
 
   themeBtn.onclick = () => {
+    if (openDropKind === 'theme') { openDrop?.close(); return; }
     openDrop?.close();
     const ownThemes = loadCustomThemes();
     registerCustomThemes(ownThemes);
@@ -362,17 +371,18 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     const staged = session.staged;
     const own = staged.theme.startsWith('custom-') && items.some(x => x.id === staged.theme);
     items.push({ id: EDIT_THEMES_ACTION, label: own ? t('Edit this theme…') : t('Make your own…'), action: true });
+    openDropKind = 'theme';
     openDrop = openMenu(themeBtn, items, staged.themePicked ? staged.theme : 'auto', {
       onPreview: id => {
         if (id === null || id === EDIT_THEMES_ACTION) applySnapshot(session.previewTheme(null));
         else applySnapshot(session.previewTheme(id === 'auto' ? auto : id));
       },
       onSelect: id => {
-        openDrop = null;
+        openDrop = null; openDropKind = null;
         if (id === EDIT_THEMES_ACTION) { close(true); cb.onEditCustomTheme(); return; }
         applySnapshot(session.stageTheme(id === 'auto' ? auto : id, id !== 'auto'));
       },
-    }, 'left', { keepPanel: true, list: true, title: t('Theme'), host: root, onClose: () => { openDrop = null; } });
+    }, 'left', { keepPanel: true, title: t('Theme'), host: root, onClose: () => { openDrop = null; openDropKind = null; dropClosedAt = performance.now(); } });
   };
 
   customBtn.onclick = () => { close(true); cb.onEditCustomTheme(); };
@@ -392,7 +402,10 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   };
   cancelBtn.onclick = () => close(false);
   closeBtn.onclick = () => close(false);
-  backdrop.onclick = () => close(false);
+  backdrop.onclick = () => {
+    if (openDrop || performance.now() - dropClosedAt < 120) return;
+    close(false);
+  };
   applyBtn.onclick = () => close(true);
 
   const onKey = (e: KeyboardEvent): void => {
@@ -415,13 +428,16 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     if (closed || !fpsCtx) return;
     if (fpsLast > 0) {
       const dt = now - fpsLast;
-      if (dt > 0.5 && dt < 250) fpsRing.push(dt);
+      if (dt > 0.5 && dt < 250) {
+        fpsRing.push(dt);
+        const rate = 1000 / dt;
+        if (rate > fpsCeiling * 1.1) fpsCeiling = Math.min(480, Math.round(rate / 12) * 12 || 60);
+      }
     }
     fpsLast = now;
-    const estHz = Math.max(60, fpsRing.liveFps ?? 60);
     if (activeFpsMode === 'stream') {
-      drawStream(fpsCtx, fpsRatio, { ring: fpsRing, hz: estHz, fpsFallback: 60, lamp: 'green' });
-    } else if (fpsSprites && now - fpsLastSeg >= 250) {
+      drawStream(fpsCtx, fpsRatio, { ring: fpsRing, hz: fpsCeiling, fpsFallback: 60, lamp: 'green' });
+    } else if (fpsSprites && (fpsLastSeg === 0 || now - fpsLastSeg >= 250)) {
       fpsLastSeg = now;
       drawLed(fpsCtx, fpsSprites, { text: String(fpsRing.liveFps ?? 60), tone: 'green', lamp: 'green', level: 0.1 });
     }

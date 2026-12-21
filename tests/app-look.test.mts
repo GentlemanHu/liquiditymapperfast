@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { PALETTES, bevelMaps, chromeFor, contrastRatio } from '../src/app/theme.ts';
+import { PALETTES, THEME_ORDER, bevelMaps, chromeFor, contrastRatio, mixHex } from '../src/app/theme.ts';
 import {
   CAP_STYLES, DEFAULT_LOOK, DESIGNS, DESIGN_IDS, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_STYLES,
   LookSession, readLook, resolveLook, sameLook,
@@ -37,8 +37,12 @@ test('all 8 designs pair orthogonally with any palette while Baseline preserves 
       else assert.equal(resolved.frame, 'editor', `${id} uses orthogonal editor shell on ${themeId}`);
     }
   }
-  // Explicit bevel finish engages bevel frame on modern designs too.
+  // Explicit bevel finish engages bevel frame on modern designs too; explicit flat/machined overrides bevel on Retro/Classic '95 and Baseline.
   assert.equal(resolveLook(PALETTES.nightfall!, { ...DEFAULT_LOOK, design: 'avionics', finish: 'bevel' }).frame, 'bevel');
+  assert.equal(resolveLook(PALETTES.classicdark!, { ...DEFAULT_LOOK, design: 'retro95', finish: 'flat' }).frame, 'editor');
+  assert.equal(resolveLook(PALETTES.classic!, { ...DEFAULT_LOOK, design: 'classic95', finish: 'machined' }).frame, 'editor');
+  assert.equal(resolveLook(PALETTES.classic!, { ...DEFAULT_LOOK, design: 'baseline', finish: 'flat' }).frame, 'editor');
+  assert.equal(resolveLook(PALETTES.dark!, { ...DEFAULT_LOOK, design: 'baseline', finish: 'bevel' }).frame, 'bevel');
 });
 
 test('LookSession hover preview never mutates staged or committed state, and Cancel restores byte-for-byte', () => {
@@ -101,6 +105,22 @@ test('Amber Phosphor, Nightfall, and Vellum satisfy contrast & surface-separatio
   assert.equal(vc.face, '#eeece4');
   assert.equal(vel.colourSafe, true);
   assert.ok(contrastRatio(vel.text, vc.face) >= 13);
+
+  // Exhaustive audit across all 26 built-in themes: text on face, editor/precision/bevel latched faces, and light-theme WARN/LIVE/ERR badges.
+  for (const tid of THEME_ORDER) {
+    const p = PALETTES[tid]!;
+    const c = chromeFor(p);
+    assert.ok(contrastRatio(p.text, c.face) >= 4.5, `${tid}: text on face`);
+    assert.ok(contrastRatio(p.text, mixHex(c.face, p.ui, 0.20)) >= 4.5, `${tid}: text on tinted latched button`);
+    if (!p.dark) {
+      assert.ok(contrastRatio(p.text, mixHex(c.face, '#ffffff', 0.5)) >= 4.5, `${tid}: text on light bevel dither button.on`);
+      assert.ok(contrastRatio('#ffffff', c.caution) >= 4.5, `${tid}: white WARN badge text on light caution`);
+      assert.ok(contrastRatio('#ffffff', p.ask) >= 4.0, `${tid}: white ERR badge text on light ask`);
+      assert.ok(contrastRatio('#ffffff', p.bid) >= 3.2, `${tid}: white LIVE badge text on light bid`);
+    } else {
+      assert.ok(contrastRatio(p.text, mixHex(c.well, c.face, 0.28)) >= 4.5, `${tid}: text on dark bevel pressed well`);
+    }
+  }
 });
 
 test('StreamRing tracks high-refresh frame intervals without a 60 FPS cap and wraps cleanly', () => {
@@ -138,8 +158,20 @@ test('chrome.css and styles.css enforce non-overlapping fold key, all 8 designs,
   assert.doesNotMatch(chrome, /:where\([^)]*::(?:before|after)/, 'no pseudo-elements inside :where()');
   // Light Retro-Futurist '95 & Classic '95 latched buttons must keep high-contrast var(--text) (never white-on-light dither).
   assert.ok(chrome.includes(':root[data-frame="bevel"]:where([data-design="retro95"][data-theme="light"])'), 'light retro95 latched rule present in chrome.css');
+  // Anatomy overrides must beat Bevel specificity (LED pill/badge/jewel, gear end-cap, focus ring/dashed/brackets, Classic 95 dark checkmarks).
+  assert.ok(chrome.includes(':root[data-led="badge"]:not([data-bar="compact"]) .statusbar .status-controls .led-btn'), 'badge LED beats bevel statusbar padding specificity');
+  assert.ok(chrome.includes(':root[data-led="pill"]:not([data-bar="compact"]) .toolbar.cockpit .led-btn'), 'pill LED beats bevel toolbar padding specificity');
+  assert.ok(chrome.includes(':root[data-frame="bevel"][data-cap="gear"]:not([data-bar="compact"]) .split > .split-cfg::before'), 'gear cap beats bevel sliders specificity');
+  assert.ok(chrome.includes(':root[data-focus="ring"] :is(button, select, summary):focus-visible'), 'ring focus overrides bevel dotted focus');
+  assert.ok(chrome.includes(':root[data-frame="bevel"]:where([data-design="classic95"]) .led-btn[data-state="on"]::before'), 'classic95 dark checkmarks beat dark bevel phosphor square');
+  assert.ok(chrome.includes(':root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before'), 'light WARN badge uses white text');
+  assert.ok(!chrome.includes('background: var(--caution); color: #121418;'), 'no low-contrast dark text on light WARN badge');
+  // LookStudio dropdowns must not use `.list` (which hides ticks and collapses swatch rows in Bevel).
+  const lookStudio = fs.readFileSync('src/app/look-studio.ts', 'utf8');
+  assert.ok(!lookStudio.includes('list: true'), 'LookStudio dropdowns avoid .menu.list 1-col bevel breakage');
   const studio = fs.readFileSync('docs/proposals/design-overhaul/studio.html', 'utf8');
   assert.ok(!studio.includes(':root[data-theme="light"] .cockpit-root button.on'), 'studio light inverse button.on is scoped strictly to current baseline');
   assert.ok(studio.includes(':where([data-theme="light"][data-design="current"]) .cockpit-root button.on'), 'studio scopes light inverse slab to current baseline only');
+  assert.ok(studio.includes('.cockpit-root .deck-tools > legend.tools-legend > .bar-collapse'), 'studio fold key beats .cockpit-root button height/padding');
   assert.ok(studio.includes('tipSuppressedFor'), 'studio dismisses and guards hover tooltips on button click');
 });

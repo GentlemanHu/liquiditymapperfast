@@ -116,8 +116,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .toolbar.collapsed > :not(.bar-expand) { display: none; }
 .toolbar:not(.collapsed) > .bar-expand { display: none; }
 .bar-expand {
-  width: 100%; height: 14px; border: 0; border-radius: 0; background: var(--face); color: var(--muted);
-  display: grid; place-items: center; cursor: pointer;
+  width: 100%; height: 14px; border: 0; border-radius: 0; padding: 0 10px; background: var(--face); color: var(--muted);
+  display: grid; justify-items: end; align-items: center; cursor: pointer;
 }
 .bar-expand::before {
   content: ""; width: 12px; height: 12px; background: currentColor; transform: rotate(180deg);
@@ -147,12 +147,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .deck-tools > legend.tools-legend .tools-legend-rule {
   flex: 1; min-width: 6px; height: 1px; background: color-mix(in srgb, var(--edge) 60%, var(--line));
 }
-.bar-collapse {
-  position: static; flex: none; width: 16px; height: 14px; padding: 0;
+.cockpit-root .deck-tools > legend.tools-legend > .bar-collapse {
+  position: static; flex: none; width: 16px; height: 14px; min-height: 0; padding: 0;
   border: 1px solid var(--edge); border-radius: var(--radius); background: var(--face); color: var(--muted);
   display: inline-grid; place-items: center; cursor: pointer;
 }
-.bar-collapse::before {
+.cockpit-root .deck-tools > legend.tools-legend > .bar-collapse::before {
   content: ""; width: 10px; height: 10px; background: currentColor;
   -webkit-mask: var(--mark-chev-up) center/contain no-repeat; mask: var(--mark-chev-up) center/contain no-repeat;
 }
@@ -423,6 +423,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 
 /* --- 1. CURRENT (Baseline LMF Editor) --- */
 html[data-design="current"] .deck { border: 3px double color-mix(in srgb, var(--edge) 55%, var(--line)); background: transparent; box-shadow: none; }
+html[data-design="current"] .deck-tools > legend.tools-legend .tools-legend-rule { height: 3px; background: transparent; border-top: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line)); border-bottom: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line)); }
 html[data-design="current"] .cockpit-root button, html[data-design="current"] .cockpit-root select { box-shadow: none; }
 
 /* --- 2. MACHINED COCKPIT (Next-Level Modern Precision) --- */
@@ -564,12 +565,12 @@ html[data-design="retro95"] .cockpit-root button:disabled,
 html[data-design="pure95"] .cockpit-root button:disabled { opacity: 1; color: var(--lo); text-shadow: 1px 1px 0 var(--edge-lit); }
 :root[data-theme="dark"][data-design="retro95"] .cockpit-root button:disabled,
 :root[data-theme="dark"][data-design="pure95"] .cockpit-root button:disabled { color: #8993a6; text-shadow: 1px 1px 0 #0a0c10; }
-html[data-design="retro95"] .bar-collapse,
-html[data-design="pure95"] .bar-collapse {
-  position: static; width: 16px; height: 14px; border-radius: 0; color: var(--text);
+html[data-design="retro95"] .cockpit-root .deck-tools > legend.tools-legend > .bar-collapse,
+html[data-design="pure95"] .cockpit-root .deck-tools > legend.tools-legend > .bar-collapse {
+  position: static; width: 16px; height: 14px; padding: 0; border-radius: 0; color: var(--text);
 }
-html[data-design="retro95"] .bar-collapse::before,
-html[data-design="pure95"] .bar-collapse::before {
+html[data-design="retro95"] .cockpit-root .deck-tools > legend.tools-legend > .bar-collapse::before,
+html[data-design="pure95"] .cockpit-root .deck-tools > legend.tools-legend > .bar-collapse::before {
   width: 7px; height: 2px; margin-top: 6px; -webkit-mask: none; mask: none; background: currentColor;
 }
 html[data-design="pure95"] .switch { width: 14px; height: 14px; }
@@ -829,6 +830,7 @@ html[data-design="vellum"] .deck {
     linear-gradient(var(--edge), var(--edge)) 100% 100% / 3px 1px, linear-gradient(var(--edge), var(--edge)) 100% 100% / 1px 3px;
   background-repeat: no-repeat;
 }
+html[data-design="vellum"] .deck-tools > legend.tools-legend .tools-legend-rule { background: var(--line); }
 html[data-design="vellum"] .cockpit-root button.on {
   border-color: var(--ui); color: var(--text);
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 10%, transparent) 0 1px, transparent 1px 5px), var(--face);
@@ -1434,6 +1436,10 @@ html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--
         if (activeThemeId !== 'classicdark' && activeThemeId !== 'classic') nextTheme = 'classicdark';
       } else if (design === 'precision') {
         nextTheme = 'precisionws';
+      } else if (design === 'avionics') {
+        if (activeThemeId !== 'nightfall' && activeThemeId !== 'dark' && activeThemeId !== 'amber') nextTheme = 'nightfall';
+      } else if (design === 'vellum') {
+        if (activeThemeId !== 'vellum' && activeThemeId !== 'daylight') nextTheme = 'vellum';
       } else if (design === 'machined' || design === 'current') {
         if (activeThemeId === 'classic') nextTheme = 'daylight';
         else if (activeThemeId === 'classicdark' || activeThemeId === 'precisionws') nextTheme = 'dark';
@@ -1809,7 +1815,7 @@ html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--
       tools: '<button type="button" class="on">Shortcuts</button><button type="button">Cockpit Tour</button>',
       body: `
         <h4>Studio Hotkeys</h4>
-        <div class="field-row"><span>Switch Design Systems (1–6)</span><span class="hc-v">1 · 2 · 3 · 4 · 5 · 6</span></div>
+        <div class="field-row"><span>Switch Design Systems (1–8)</span><span class="hc-v">1 · 2 · 3 · 4 · 5 · 6 · 7 · 8</span></div>
         <div class="field-row"><span>A/B Baseline Compare</span><span class="hc-v">Space</span></div>
         <div class="field-row"><span>Right-click Heatmap</span><span class="hc-v">Cell Context Menu</span></div>
         <div class="field-row"><span>Close Active Menu / Pop-up</span><span class="hc-v">Esc</span></div>`,
@@ -1884,7 +1890,7 @@ html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--
   let tipSuppressedFor = null;
   const hideTip = () => tipEl.classList.add('hidden');
   document.addEventListener('pointerover', e => {
-    const t = e.target.closest('[data-tip]');
+    const t = e.target instanceof Element ? e.target.closest('[data-tip]') : null;
     if (!t) { tipSuppressedFor = null; hideTip(); return; }
     if (t === tipSuppressedFor) return;
     tipSuppressedFor = null;
@@ -1895,7 +1901,7 @@ html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--
     tipEl.style.top = `${r.bottom + 6 + tipEl.offsetHeight > window.innerHeight ? r.top - tipEl.offsetHeight - 6 : r.bottom + 6}px`;
   });
   document.addEventListener('pointerout', e => {
-    const t = e.target.closest('[data-tip]');
+    const t = e.target instanceof Element ? e.target.closest('[data-tip]') : null;
     if (t) { hideTip(); if (t === tipSuppressedFor && (!e.relatedTarget || !t.contains(e.relatedTarget))) tipSuppressedFor = null; }
   });
   // Capture-phase dismissal on pointerdown and click ensures tooltips ALWAYS disappear when clicking any button (even if its click handler stops bubbling).

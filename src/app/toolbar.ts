@@ -1828,10 +1828,12 @@ export class Toolbar {
   }
   #showTheme(id: string): void {
     const p = paletteOf(id), key = themeKey(id);
-    if (this.#theme.dataset.theme === key) return;
-    this.#theme.dataset.theme = key;
+    const compact = compactBar();
+    const cacheKey = `${key}|${compact ? 'c' : 'd'}`;
+    if (this.#theme.dataset.theme === cacheKey) return;
+    this.#theme.dataset.theme = cacheKey;
     const swatch = el('span', { class: 'swatch' }, ...[p.bg, p.panel, p.bid, p.ask].map(color => { const dot = el('i'); dot.style.background = color; return dot; }));
-    this.#theme.replaceChildren(swatch, el('span', { textContent: t('Appearance') }));
+    this.#theme.replaceChildren(swatch, el('span', { textContent: compact ? p.label : t('Appearance') }));
     this.#theme.setAttribute('aria-label', `${t('Appearance')}: ${p.label}`);
   }
   /** The light-or-dark key shows what a tap brings: the sun on a dark theme, the moon on a light one. */

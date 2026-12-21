@@ -303,8 +303,8 @@ export class BarEditor {
       if (legend) {
         const idx = spec.decks.findIndex(d => d.id === deckId);
         const maxMove = Math.max(0, spec.decks.length - 2);
-        legend.classList.add('bar-ed-legend');
         if (!isTools) {
+          legend.classList.add('bar-ed-legend');
           legend.draggable = true;
           legend.dataset.dragDeck = deckId;
           const titleSpan = el('span', { class: 'bar-ed-deck-title', textContent: deckTitleOf(deckSpec) });
@@ -712,7 +712,7 @@ export class BarEditor {
       if (curDeck) {
         const input = el('input', { type: 'text', class: 'bar-ed-input', maxLength: MAX_DECK_TITLE, value: curDeck.title ?? deckTitleOf(curDeck), ariaLabel: t('Deck name') });
         const commit = (): void => {
-          if (!cleanDeckTitle(input.value)) return;
+          if (isCustomDeckId(targetId) && !cleanDeckTitle(input.value)) return;
           this.#renamingDeck = null;
           this.#mutate(renameDeck(draft, targetId, input.value));
         };
