@@ -612,7 +612,8 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
     const moreThemesBtn = pg.body.querySelector('.ls-theme-more')!;
     moreThemesBtn.click();
     assert.equal(themeKey(th.id), initialRevKey, 'opening More themes menu does not bump global customRevision');
-    const themeMenu = pg.body.querySelector('.menu')!;
+    const openDropMenu = () => pg.body.querySelectorAll('.menu').find(m => !m.classList.contains('ls-inline-menu')) ?? null;
+    const themeMenu = openDropMenu()!;
     assert.ok(themeMenu !== null, 'More themes menu opens inside studio');
     const headings = themeMenu.querySelectorAll('.menu-heading').map(h => h.textContent);
     assert.deepEqual(headings, ['Best for Avionics MFD', 'Accessibility', 'Your themes', 'All themes'], 'More themes menu uses canonical deduplicated groups');
@@ -632,10 +633,10 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
 
     // Reopen More themes and verify first Escape closes menu first without closing Studio.
     moreThemesBtn.click();
-    assert.ok(pg.body.querySelector('.menu') !== null);
+    assert.ok(openDropMenu() !== null);
     pg.key('Escape');
     assert.equal(isLookStudioOpen(), true, 'first Escape closes More themes menu without closing studio');
-    assert.equal(pg.body.querySelector('.menu'), null, 'More themes menu dismissed on first Escape');
+    assert.equal(openDropMenu(), null, 'More themes menu dismissed on first Escape');
 
     // 5. Clicking a recommended theme stages it and clears outside-Top-3 badge.
     recChips[0]!.click();
