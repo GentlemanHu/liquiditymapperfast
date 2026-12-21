@@ -247,6 +247,24 @@ test('look-preview-map generates deterministic BTC dataset, caches max 2 scenes 
       assert.ok(map.cacheSize <= 2, `${tid}: cache never exceeds 2 entries`);
     }
 
+    // 9. Price-axis ticks overlapping the live mark-price pill (78,500 desktop, 78,000 compact) are suppressed cleanly.
+    const directDesktop = makeRecordingCtx();
+    const deskCanvas = { width: 0, height: 0, getContext: () => directDesktop.ctx } as unknown as HTMLCanvasElement;
+    // Disable drawImage on this stub so paintScene writes directly into directDesktop.ops for exact text inspection.
+    (directDesktop.ctx as unknown as { drawImage?: unknown }).drawImage = undefined;
+    createPreviewMap(deskCanvas).render('nightfall', 480, 340, 1);
+    assert.ok(directDesktop.ops.includes('text:78,423'), 'desktop paints live mark price pill');
+    assert.ok(!directDesktop.ops.includes('text:78,500'), 'desktop suppresses 78,500 tick colliding with 78,423 pill');
+    assert.ok(directDesktop.ops.includes('text:80,000') && directDesktop.ops.includes('text:76,500'), 'desktop keeps clear price ticks');
+
+    const directCompact = makeRecordingCtx();
+    const mobCanvas = { width: 0, height: 0, getContext: () => directCompact.ctx } as unknown as HTMLCanvasElement;
+    (directCompact.ctx as unknown as { drawImage?: unknown }).drawImage = undefined;
+    createPreviewMap(mobCanvas).render('mocha', 340, 116, 1);
+    assert.ok(directCompact.ops.includes('text:78,423'), 'compact paints live mark price pill');
+    assert.ok(!directCompact.ops.includes('text:78,000'), 'compact suppresses 78,000 tick colliding with 78,423 pill');
+    assert.ok(directCompact.ops.includes('text:79,500'), 'compact keeps clear price ticks');
+
     map.clearCache();
     assert.equal(map.cacheSize, 0);
   } finally {
