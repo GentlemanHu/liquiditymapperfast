@@ -16,7 +16,7 @@
 :where([data-design="machined"][data-frame="editor"]) dialog.guide::backdrop {
   background: rgba(6, 9, 14, .54);
 }
-:where([data-design="machined"][data-frame="editor"]) :is(dialog.venues, dialog.coins) {
+html[data-design="machined"][data-frame="editor"] :is(dialog.venues, dialog.coins) {
   border-color: var(--edge);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), 0 10px 28px var(--shadow), 0 2px 6px var(--shadow);
 }
@@ -213,7 +213,7 @@
 }
 
 /* Guided Tour — Machined Cockpit */
-:where([data-design="machined"][data-frame="editor"]) .tour-card {
+:where([data-design="machined"][data-frame="editor"]) div.tour-card {
   border-color: var(--edge);
   box-shadow: inset 0 2px 0 var(--ui), inset 0 3px 0 color-mix(in srgb, var(--hi) 28%, transparent), 0 10px 26px var(--shadow), 0 2px 6px var(--shadow);
 }
@@ -1876,7 +1876,7 @@
   width: 8px; height: 14px; border-radius: 0; background: var(--face); border: 1px solid var(--text); box-shadow: none;
 }
 :where([data-design="vellum"]:not([data-frame="bevel"])) .tour-hole { border-radius: 0; }
-:where([data-design="vellum"]:not([data-frame="bevel"])) .tour-card {
+:where([data-design="vellum"]:not([data-frame="bevel"])) div.tour-card {
   border-radius: 0;
   border-color: var(--edge);
   background:
@@ -2097,18 +2097,18 @@
   background: var(--md-tint);
   border: 1px solid color-mix(in srgb, var(--edge) 24%, var(--line));
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) .guide-section .note {
+:where([data-philosophy="material"]:not([data-frame="bevel"])) section.guide-section .note {
   border: 1px solid color-mix(in srgb, var(--ui) 24%, var(--line));
   border-left: 3px solid var(--ui);
   border-radius: calc(var(--radius) + 2px);
   background: color-mix(in srgb, var(--ui) 7%, var(--md-tint));
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) .guide-section .note.warn {
+:where([data-philosophy="material"]:not([data-frame="bevel"])) section.guide-section .note.warn {
   border-color: color-mix(in srgb, var(--caution) 28%, var(--line));
   border-left-color: var(--caution);
   background: color-mix(in srgb, var(--caution) 10%, var(--md-tint));
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) .fig {
+:where([data-philosophy="material"]:not([data-frame="bevel"])) figure.fig {
   border-radius: calc(var(--radius) + 2px);
   border-color: color-mix(in srgb, var(--edge) 30%, var(--line));
   box-shadow: var(--md-dp2);
@@ -2159,7 +2159,7 @@
 }
 
 /* Data Export Window — Material (:root[...] beats lazy-loaded data.css) */
-:root[data-philosophy="material"]:not([data-frame="bevel"]) .data-list {
+:root[data-philosophy="material"]:not([data-frame="bevel"]) .data-panel .data-list {
   background: var(--md-tint);
   border-color: color-mix(in srgb, var(--edge) 28%, var(--line));
 }
@@ -2266,7 +2266,7 @@
   background: color-mix(in srgb, var(--ui) 10%, var(--panel));
   border-color: color-mix(in srgb, var(--edge) 32%, var(--line));
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) :is(.bar-ed-chip, .bar-ed-pill) {
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .bar-editor :is(.bar-ed-chip, .bar-ed-pill) {
   border-radius: 999px;
   padding-left: 9px;
 }
@@ -2423,14 +2423,14 @@
   background: color-mix(in srgb, var(--well) 45%, var(--neu-bg));
   box-shadow: var(--neu-in);
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .guide-section .note {
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) section.guide-section .note {
   border: 1px solid var(--neu-edge);
   border-left: 3px solid var(--ui);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--ui) 7%, var(--neu-bg));
   box-shadow: var(--neu-in);
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .guide-section .note.warn {
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) section.guide-section .note.warn {
   border-left-color: var(--caution);
   background: color-mix(in srgb, var(--caution) 10%, var(--neu-bg));
 }
@@ -2499,7 +2499,7 @@
 }
 
 /* Data Export Window — Neumorphism (:root[...] beats lazy-loaded data.css) */
-:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .data-list {
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) .data-panel .data-list {
   background: var(--neu-bg);
   border-color: var(--neu-edge);
 }
@@ -2750,14 +2750,14 @@
   background: color-mix(in srgb, var(--well) 64%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gl-rim) 45%, transparent);
 }
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .guide-section .note {
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) section.guide-section .note {
   border: 1px solid var(--gl-border);
   border-left: 2px solid var(--ui);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--ui) 12%, color-mix(in srgb, var(--gl-surface-hi) 60%, transparent));
   box-shadow: inset 0 1px 0 var(--gl-rim);
 }
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .guide-section .note.warn {
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) section.guide-section .note.warn {
   border-left-color: var(--caution);
   background: color-mix(in srgb, var(--caution) 14%, color-mix(in srgb, var(--gl-surface-hi) 60%, transparent));
 }
@@ -2819,7 +2819,7 @@
 }
 
 /* Data Export Window — Glassmorphism (:root[...] beats lazy-loaded data.css; opaque sticky th keeps scrolling legible) */
-:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .data-list {
+:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .data-panel .data-list {
   background: color-mix(in srgb, var(--gl-rim) 11%, transparent);
   border-color: var(--gl-border);
 }
@@ -2938,7 +2938,7 @@
 }
 
 /* Smoked Acrylic (`acrylic`) — edge-lit light-plate rims, 4px glass badges, 2px left active rail */
-:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(dialog.venues, dialog.coins, dialog.guide, .tour-card, .bar-editor) {
+html[data-design="acrylic"]:not([data-frame="bevel"]) :is(dialog.venues, dialog.coins, dialog.guide, .tour-card, .bar-editor) {
   box-shadow:
     inset 0 1px 0 var(--gl-rim),
     inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 55%, transparent),
