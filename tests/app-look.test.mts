@@ -169,6 +169,14 @@ test('chrome.css and styles.css enforce non-overlapping fold key, all 8 designs,
   // LookStudio dropdowns must not use `.list` (which hides ticks and collapses swatch rows in Bevel).
   const lookStudio = fs.readFileSync('src/app/look-studio.ts', 'utf8');
   assert.ok(!lookStudio.includes('list: true'), 'LookStudio dropdowns avoid .menu.list 1-col bevel breakage');
+  // LookStudio polish invariants: high-contrast subtitle in Bevel/Textmode, unified dropdown arrow, single-row desktop menu labels, single-row Button states, compact inline Overlays swatches.
+  assert.ok(chrome.includes(':where([data-frame="bevel"]) .look-studio .ls-sub'), 'bevel Design Studio subtitle uses title-bar contrast');
+  assert.ok(chrome.includes(':where([data-frame="textmode"]) .look-studio .ls-sub'), 'textmode Design Studio subtitle uses inverse title-bar contrast');
+  assert.ok(chrome.includes(':root[data-frame="bevel"] :is(.coin-btn, .theme-btn, .language-btn, .ls-drop-btn)::after'), 'Design and Theme dropdowns share Bevel pixel arrow');
+  assert.ok(chrome.includes('.ls-drop-btn { display: inline-flex; align-items: center;'), 'Design dropdown button uses flex centering');
+  assert.ok(chrome.includes('html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-item .label { white-space: nowrap;'), 'desktop Design Studio dropdown rows stay single-line');
+  assert.ok(chrome.includes('.ls-inline-menu .swatch i { width: 7px; height: 11px; }'), 'inline Overlays specimen menu uses compact 7x11 swatches');
+  assert.ok(lookStudio.includes('Math.min(860, window.innerWidth - 24)'), 'LookStudio desktop modal width matches 860px cap');
   const studio = fs.readFileSync('docs/proposals/design-overhaul/studio.html', 'utf8');
   assert.ok(!studio.includes(':root[data-theme="light"] .cockpit-root button.on'), 'studio light inverse button.on is scoped strictly to current baseline');
   assert.ok(studio.includes(':where([data-theme="light"][data-design="current"]) .cockpit-root button.on'), 'studio scopes light inverse slab to current baseline only');

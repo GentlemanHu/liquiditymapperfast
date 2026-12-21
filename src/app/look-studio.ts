@@ -302,7 +302,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       root.style.top = ''; root.style.left = ''; root.style.width = ''; root.style.maxHeight = '';
       return;
     }
-    const w = Math.min(820, window.innerWidth - 24);
+    const w = Math.min(860, window.innerWidth - 24);
     root.style.width = `${w}px`;
     root.style.maxHeight = `${Math.max(320, window.innerHeight - 28)}px`;
     if (drag.moved()) { drag.clamp(true); return; }
