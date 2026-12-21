@@ -1291,7 +1291,8 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
   display: flex; flex-direction: column; gap: 10px; padding: 10px 12px;
 }
-.look-studio .menu { z-index: 120; background: var(--panel); }
+.look-studio .menu { background: var(--panel); }
+.look-studio .menu:not(.ls-inline-menu) { z-index: 120; }
 :where([data-frame="bevel"]) :is(.look-studio, .look-studio .menu, .look-studio .ls-card, .look-studio .ls-inline-panel) { background: var(--face); }
 html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) { width: max-content; max-width: calc(100vw - 24px); }
 html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-item .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1384,6 +1385,66 @@ html[data-bar="compact"] .look-studio {
   border-radius: var(--radius) var(--radius) 0 0;
 }
 html[data-bar="compact"] .look-studio .menu:not(.ls-inline-menu) { z-index: 120; }
+html[data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
+  position: static; inset: auto; width: auto; max-width: none; margin: 0; max-height: none; z-index: auto;
+  border-bottom: 1px solid var(--edge); border-radius: var(--radius);
+  box-shadow: 2px 2px 0 var(--shadow); animation: none;
+}
+html[data-bar="compact"] .look-studio .ls-inline-menu { padding: 2px; }
+html[data-bar="compact"] .look-studio .ls-inline-panel { padding-bottom: 0; }
+html[data-bar="compact"] .look-studio .ls-inline-menu .menu-item {
+  min-height: 0; padding: 5px 8px; gap: 7px; font-size: 11.5px; border-radius: 0;
+}
+html[data-bar="compact"] .look-studio .ls-inline-panel > .panel-head {
+  gap: 6px; padding: 3px 4px 3px 10px; min-height: 24px; height: auto;
+}
+html[data-bar="compact"] .look-studio .ls-inline-panel > .panel-head h3 { font-size: 12px; }
+html[data-bar="compact"] .look-studio .ls-inline-panel > .panel-head > .panel-x {
+  width: 20px; height: 20px; min-height: 0; border: 1px solid var(--edge); background: var(--face); color: var(--text);
+  --cross: 8px; --weight: 1.6px;
+}
+html[data-bar="compact"] .look-studio .ls-inline-panel .ls-inline-panel-body { padding: 7px 9px; }
+html[data-bar="compact"] .look-studio .ls-inline-panel .ls-insp-row input[type="number"] { height: 22px; min-height: 0; font-size: 11px; }
+html[data-bar="compact"] .look-studio .ls-inline-panel .switch { width: 34px; height: 20px; }
+html[data-bar="compact"] .look-studio .ls-inline-panel .switch i::after { top: 2px; left: 2px; width: 16px; height: 16px; }
+html[data-bar="compact"] .look-studio .ls-inline-panel .switch input:checked + i::after { transform: translateX(14px); }
+html[data-bar="compact"] .look-studio .ls-mock-bar { z-index: auto; padding: 5px 6px; gap: 6px; }
+html[data-bar="compact"] .look-studio .ls-mock-bar .deck-row { flex-wrap: wrap; }
+html[data-bar="compact"] .look-studio .ls-mock-bar .deck-tools { margin-left: 0; }
+html[data-bar="compact"] .look-studio .ls-mock-bar :is(button, select) { height: 22px; min-height: 0; padding-top: 0; padding-bottom: 0; }
+html[data-bar="compact"] .look-studio .ls-mock-bar :is(button:not(.led-btn, .split-cfg, .bar-collapse), select) { padding-left: 5px; padding-right: 5px; }
+html[data-bar="compact"] .look-studio .ls-mock-bar .split > .split-cfg { padding: 0; }
+html[data-bar="compact"] .look-studio .ls-mock-bar .deck-tools .tools-legend > .bar-collapse { width: 16px; height: 14px; min-height: 0; padding: 0; }
+html[data-bar="compact"] .look-studio .ls-states-row button { height: 22px; min-height: 0; padding: 0 5px; font-size: 11px; }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
+  position: static; inset: auto; width: auto; max-width: none; margin: 0; max-height: none; z-index: auto;
+  padding: 2px; border: 2px solid; border-color: var(--bv-c-window); border-image: var(--bv-window) 2 / 2px;
+  box-shadow: var(--bv-shadow); animation: none;
+}
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu { padding: 1px; }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item {
+  min-height: 0; grid-template-columns: 18px auto minmax(0, 1fr); gap: 0; padding: 2px 10px 2px 0; font-size: 11px; line-height: 14px; border-radius: 0;
+}
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item.plain { grid-template-columns: 18px minmax(0, 1fr); }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item .swatch { margin-right: 6px; }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item .tick { order: -1; height: 14px; }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item.current .tick { height: 14px; background: var(--bv-bullet) center / 6px 6px no-repeat; }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel > .panel-head { gap: 2px; padding: 0 2px 0 4px; min-height: 20px; height: 20px; }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel > .panel-head h3 { font-size: 11px; }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel > .panel-head > .panel-x {
+  width: 16px; height: 14px; min-height: 0; border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px;
+}
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel > .panel-head > .panel-x::before {
+  left: calc(50% - 4px); top: calc(50% - 4px); width: 8px; height: 7px; -webkit-mask-size: 8px 7px; mask-size: 8px 7px;
+}
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel .switch { width: 13px; height: 13px; }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel .switch i::after { top: 0; left: 0; width: 100%; height: 100%; }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel .switch input:checked + i::after { transform: none; background-size: 7px 7px; }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel input[type="range"] { height: 20px; }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel input[type="range"]::-webkit-slider-thumb { width: 11px; height: 18px; margin-top: -7px; }
+:root[data-frame="textmode"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
+  border: 3px double var(--edge); box-shadow: 2px 2px 0 rgba(0, 0, 0, .6);
+}
 html[data-bar="compact"] .ls-micro-grid { grid-template-columns: 1fr; }
 html[data-bar="compact"] .ls-anatomy-grid { grid-template-columns: 1fr; }
 html[data-bar="compact"] .ls-foot { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }

@@ -201,3 +201,52 @@ test('menuBoxWidth expands desktop scrolling menus by classic scrollbar width wi
   // Clamps safely to viewport cap on narrow windows.
   assert.equal(menuBoxWidth(380, 380, 16, 360), 360);
 });
+
+test('compact/phone Design Studio pins inline specimen menu and panel to static flow above mobile.css and Bevel compact specificity', () => {
+  const chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
+  const mobile = fs.readFileSync('src/app/mobile.css', 'utf8');
+
+  // Confirm the mobile bottom-sheet rules we are guarding against still exist in mobile.css and Bevel compact.
+  assert.ok(mobile.includes('html[data-bar="compact"] .panel, html[data-bar="compact"] .menu'), 'mobile.css bottom-sheet rule present');
+  assert.ok(chrome.includes(':root[data-frame="bevel"][data-bar="compact"] :is(.panel, .menu)'), 'bevel compact bottom-sheet rule present');
+
+  const blockOf = (css: string, selector: string): string => {
+    const idx = css.indexOf(selector);
+    assert.ok(idx >= 0, `expected selector in chrome.css: ${selector}`);
+    const open = css.indexOf('{', idx);
+    const close = css.indexOf('}', open);
+    assert.ok(open > idx && close > open, `expected CSS block for ${selector}`);
+    return css.slice(open + 1, close);
+  };
+
+  // Inline specimen menu must not inherit dropdown z-index: 120 on desktop or phone.
+  assert.ok(!chrome.includes('.look-studio .menu { z-index: 120;'), 'desktop .look-studio .menu z-index is gated with :not(.ls-inline-menu)');
+  assert.ok(chrome.includes('.look-studio .menu:not(.ls-inline-menu) { z-index: 120; }'), 'desktop dropdown menu keeps z-index: 120');
+
+  // Generic compact override beats mobile.css html[data-bar="compact"] .menu / .panel ((0,3,1) > (0,2,1)).
+  const compactInline = blockOf(chrome, 'html[data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel)');
+  for (const decl of ['position: static', 'inset: auto', 'width: auto', 'max-height: none', 'z-index: auto', 'animation: none']) {
+    assert.ok(compactInline.includes(decl), `compact inline specimen sets ${decl}`);
+  }
+  assert.ok(!compactInline.includes('safe-area-inset-bottom'), 'compact inline specimen drops bottom-sheet safe-area padding');
+
+  // Compact inline menu rows and inline inspector header drop oversized phone sheet metrics.
+  const compactInlineItem = blockOf(chrome, 'html[data-bar="compact"] .look-studio .ls-inline-menu .menu-item');
+  assert.ok(compactInlineItem.includes('min-height: 0'), 'compact inline menu items drop 50px/40px phone min-height');
+  const compactInlineHead = blockOf(chrome, 'html[data-bar="compact"] .look-studio .ls-inline-panel > .panel-head');
+  assert.ok(compactInlineHead.includes('min-height: 24px'), 'compact inline panel header stays compact');
+
+  // Bevel compact override beats :root[data-frame="bevel"][data-bar="compact"] :is(.panel, .menu) ((0,5,0) > (0,4,0)).
+  const bevelCompactInline = blockOf(chrome, ':root[data-frame="bevel"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel)');
+  for (const decl of ['position: static', 'inset: auto', 'width: auto', 'max-height: none', 'z-index: auto', 'padding: 2px', 'animation: none']) {
+    assert.ok(bevelCompactInline.includes(decl), `bevel compact inline specimen sets ${decl}`);
+  }
+  assert.ok(!bevelCompactInline.includes('safe-area-inset-bottom'), 'bevel compact inline specimen drops bottom-sheet safe-area padding');
+
+  const bevelCompactItem = blockOf(chrome, ':root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item');
+  assert.ok(bevelCompactItem.includes('min-height: 0'), 'bevel compact inline menu items drop 46px min-height');
+  const bevelCompactHead = blockOf(chrome, ':root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel > .panel-head');
+  assert.ok(bevelCompactHead.includes('height: 20px'), 'bevel compact inline panel header drops 34px phone sheet height');
+  const bevelCompactCloseIcon = blockOf(chrome, ':root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel > .panel-head > .panel-x::before');
+  assert.ok(bevelCompactCloseIcon.includes('width: 8px; height: 7px'), 'bevel compact inline close glyph beats (0,6,1) sheet close rule');
+});
