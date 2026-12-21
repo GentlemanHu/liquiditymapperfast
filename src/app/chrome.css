@@ -877,9 +877,9 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
    A panel or menu lying over the bars or over another panel is solid (`glass-over`, set by the canvas, `solidOf`): the bars' controls sit above
    the canvas, and a panel's text under a dropdown's list, so they would show through it. */
 .ui-glass { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; }
-html[data-material="glass"] :is(.toolbar, .statusbar, .dock) { position: relative; z-index: 52; background: transparent; box-shadow: none; }
-html[data-material="glass"] .toolbar .deck { background: transparent; box-shadow: none; }
-html[data-material="glass"] .toolbar .deck.deck-tools > legend { box-shadow: none; }
+html[data-material="glass"] :is(.toolbar:not(.ls-mock-bar), .statusbar, .dock) { position: relative; z-index: 52; background: transparent; box-shadow: none; }
+html[data-material="glass"] .toolbar:not(.ls-mock-bar) .deck { background: transparent; box-shadow: none; }
+html[data-material="glass"] .toolbar:not(.ls-mock-bar) .deck.deck-tools > legend { box-shadow: none; }
 html[data-material="glass"] main .splitter { z-index: 52; }
 html[data-material="glass"] main .splitter:not(:hover):not(.active) { background: transparent; border-color: transparent; }
 html[data-material="glass"] :is(.panel, .menu):not(.glass-over) { background: transparent; }
@@ -944,7 +944,8 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 /* --- 2. Classic '95 Pure (solid title bars, traditional check marks, zero window drop shadow) --- */
 :where([data-design="classic95"][data-frame="bevel"]) .panel-head,
 :where([data-design="classic95"][data-frame="bevel"]) .sheet-head,
-:where([data-design="classic95"][data-frame="bevel"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate {
+:where([data-design="classic95"][data-frame="bevel"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate,
+:root[data-frame="bevel"][data-design="classic95"][data-bar="compact"] :is(.panel-head, .sheet-head) {
   background: var(--bar);
 }
 :where([data-design="classic95"][data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, .tour-card, .menu) {
@@ -1104,70 +1105,92 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 /* --- LED Indicator Styles (`data-led`) — explicit `:root[data-led=...]` specificity wins cleanly over every frame including Bevel --- */
 :root[data-led="jewel"]:not([data-bar="compact"]) .led-btn,
 :root[data-led="jewel"]:not([data-bar="compact"]) .toolbar.cockpit .led-btn,
-:root[data-led="jewel"]:not([data-bar="compact"]) .statusbar .status-controls .led-btn { padding-left: 18px; }
-:root[data-led="jewel"]:not([data-bar="compact"]) .led-btn::before {
+:root[data-led="jewel"]:not([data-bar="compact"]) .statusbar .status-controls .led-btn,
+:root[data-led="jewel"] .look-studio .ls-mock-bar .led-btn,
+:root[data-led="jewel"] .look-studio .ls-top-actions .led-btn { padding-left: 18px; }
+:root[data-led="jewel"]:not([data-bar="compact"]) .led-btn::before,
+:root[data-led="jewel"] .look-studio .led-btn::before {
   content: ""; left: 6px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px;
   border: 0; border-image: none; border-radius: 50%;
   background: var(--edge);
   box-shadow: inset 0 1px 1px rgba(0, 0, 0, .42), 0 0 0 1px color-mix(in srgb, var(--edge) 60%, transparent);
 }
-:root[data-led="jewel"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before {
+:root[data-led="jewel"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before,
+:root[data-led="jewel"] .look-studio .led-btn[data-state="on"]::before {
   background: var(--bid);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 48%, transparent), 0 0 3px color-mix(in srgb, var(--bid) 25%, transparent);
 }
 :root[data-led="jewel"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
-:root[data-led="jewel"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
+:root[data-led="jewel"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
+:root[data-led="jewel"] .look-studio .led-btn[data-state="on"][data-note="running"]::before,
+:root[data-led="jewel"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
   background: var(--caution);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--caution) 55%, transparent), 0 0 3px color-mix(in srgb, var(--caution) 28%, transparent);
 }
-:root[data-led="jewel"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before {
+:root[data-led="jewel"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before,
+:root[data-led="jewel"] .look-studio .led-btn[data-state="on"][data-note="error"]::before {
   background: var(--ask);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 60%, transparent), 0 0 3px color-mix(in srgb, var(--ask) 30%, transparent);
 }
 
 :root[data-led="pill"]:not([data-bar="compact"]) .led-btn,
 :root[data-led="pill"]:not([data-bar="compact"]) .toolbar.cockpit .led-btn,
-:root[data-led="pill"]:not([data-bar="compact"]) .statusbar .status-controls .led-btn { padding-left: 22px; }
-:root[data-led="pill"]:not([data-bar="compact"]) .led-btn::before {
+:root[data-led="pill"]:not([data-bar="compact"]) .statusbar .status-controls .led-btn,
+:root[data-led="pill"] .look-studio .ls-mock-bar .led-btn,
+:root[data-led="pill"] .look-studio .ls-top-actions .led-btn { padding-left: 22px; }
+:root[data-led="pill"]:not([data-bar="compact"]) .led-btn::before,
+:root[data-led="pill"] .look-studio .led-btn::before {
   content: ""; left: 5px; top: 50%; width: 12px; height: 5px; margin-top: -2.5px;
   border-radius: 3px; border: 0; border-image: none;
   background: color-mix(in srgb, var(--well) 70%, var(--edge));
   box-shadow: inset 0 1px 1px rgba(0, 0, 0, .55), 0 0 0 1px color-mix(in srgb, var(--edge) 65%, transparent);
 }
-:root[data-led="pill"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before {
+:root[data-led="pill"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before,
+:root[data-led="pill"] .look-studio .led-btn[data-state="on"]::before {
   background: var(--bid);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 55%, transparent), 0 0 4px color-mix(in srgb, var(--bid) 42%, transparent);
 }
 :root[data-led="pill"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
-:root[data-led="pill"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
+:root[data-led="pill"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
+:root[data-led="pill"] .look-studio .led-btn[data-state="on"][data-note="running"]::before,
+:root[data-led="pill"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
   background: var(--caution);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--caution) 60%, transparent), 0 0 4px color-mix(in srgb, var(--caution) 42%, transparent);
 }
-:root[data-led="pill"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before {
+:root[data-led="pill"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before,
+:root[data-led="pill"] .look-studio .led-btn[data-state="on"][data-note="error"]::before {
   background: var(--ask);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 65%, transparent), 0 0 4px color-mix(in srgb, var(--ask) 45%, transparent);
 }
 
-:root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn::before {
+:root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn::before,
+:root[data-led="square"]:not([data-frame="bevel"]) .look-studio .led-btn::before {
   width: 7px; height: 7px; border-radius: 0;
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 65%, transparent), 0 0 0 1px color-mix(in srgb, var(--edge) 75%, transparent);
 }
-:root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn[data-state="on"]::before {
+:root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn[data-state="on"]::before,
+:root[data-led="square"]:not([data-frame="bevel"]) .look-studio .led-btn[data-state="on"]::before {
   background: linear-gradient(135deg, color-mix(in srgb, var(--bid) 55%, #ffffff) 0 32%, var(--bid) 32%);
 }
 :root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
-:root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
+:root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
+:root[data-led="square"]:not([data-frame="bevel"]) .look-studio .led-btn[data-state="on"][data-note="running"]::before,
+:root[data-led="square"]:not([data-frame="bevel"]) .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
   background: linear-gradient(135deg, color-mix(in srgb, var(--caution) 55%, #ffffff) 0 32%, var(--caution) 32%);
 }
-:root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before {
+:root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before,
+:root[data-led="square"]:not([data-frame="bevel"]) .look-studio .led-btn[data-state="on"][data-note="error"]::before {
   background: linear-gradient(135deg, color-mix(in srgb, var(--ask) 55%, #ffffff) 0 32%, var(--ask) 32%);
 }
 
 /* Hardware micro-badge LED (`OFF` / `LIVE` / `WARN` / `ERR` — Concept #4 left; fixed width so toggling never shifts a deck) */
 :root[data-led="badge"]:not([data-bar="compact"]) .led-btn,
 :root[data-led="badge"]:not([data-bar="compact"]) .toolbar.cockpit .led-btn,
-:root[data-led="badge"]:not([data-bar="compact"]) .statusbar .status-controls .led-btn { padding-left: 34px; }
-:root[data-led="badge"]:not([data-bar="compact"]) .led-btn::before {
+:root[data-led="badge"]:not([data-bar="compact"]) .statusbar .status-controls .led-btn,
+:root[data-led="badge"] .look-studio .ls-mock-bar .led-btn,
+:root[data-led="badge"] .look-studio .ls-top-actions .led-btn { padding-left: 34px; }
+:root[data-led="badge"]:not([data-bar="compact"]) .led-btn::before,
+:root[data-led="badge"] .look-studio .led-btn::before {
   content: "OFF";
   left: 4px; top: 50%; width: 25px; height: 13px; margin-top: -6.5px;
   display: inline-grid; place-items: center;
@@ -1176,33 +1199,41 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   font: 800 7px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .04em;
   box-shadow: inset 0 1px 1px rgba(0, 0, 0, .45);
 }
-:root[data-led="badge"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before {
+:root[data-led="badge"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before,
+:root[data-led="badge"] .look-studio .led-btn[data-state="on"]::before {
   content: "LIVE";
   background: color-mix(in srgb, var(--bid) 20%, var(--well));
   border-color: var(--bid); color: var(--bid);
   box-shadow: 0 0 4px color-mix(in srgb, var(--bid) 32%, transparent);
 }
 :root[data-led="badge"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
-:root[data-led="badge"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
+:root[data-led="badge"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
+:root[data-led="badge"] .look-studio .led-btn[data-state="on"][data-note="running"]::before,
+:root[data-led="badge"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
   content: "WARN";
   background: color-mix(in srgb, var(--caution) 22%, var(--well));
   border-color: var(--caution); color: var(--caution);
   box-shadow: 0 0 4px color-mix(in srgb, var(--caution) 32%, transparent);
 }
-:root[data-led="badge"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before {
+:root[data-led="badge"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before,
+:root[data-led="badge"] .look-studio .led-btn[data-state="on"][data-note="error"]::before {
   content: "ERR";
   background: color-mix(in srgb, var(--ask) 22%, var(--well));
   border-color: var(--ask); color: var(--ask);
   box-shadow: 0 0 4px color-mix(in srgb, var(--ask) 35%, transparent);
 }
-:root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before {
+:root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before,
+:root[data-led="badge"][data-theme="light"] .look-studio .led-btn[data-state="on"]::before {
   background: var(--bid); color: #ffffff;
 }
 :root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
-:root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
+:root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
+:root[data-led="badge"][data-theme="light"] .look-studio .led-btn[data-state="on"][data-note="running"]::before,
+:root[data-led="badge"][data-theme="light"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
   background: var(--caution); color: #ffffff;
 }
-:root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before {
+:root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before,
+:root[data-led="badge"][data-theme="light"] .look-studio .led-btn[data-state="on"][data-note="error"]::before {
   background: var(--ask); color: #ffffff;
 }
 /* Preserve sound-flash pulse across all anatomy LED overrides */
@@ -1266,7 +1297,8 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 :where([data-design="avionics"], [data-design="vellum"], [data-design="precision"], [data-design="neows"]) .toolbar.cockpit.bar-editing .bar-grip:hover {
   background: color-mix(in srgb, var(--ui) 14%, transparent);
 }
-:root[data-led="badge"]:not([data-bar="compact"]) .led-btn:not([data-state])::before { content: ""; }
+:root[data-led="badge"]:not([data-bar="compact"]) .led-btn:not([data-state])::before,
+:root[data-led="badge"] .look-studio .led-btn:not([data-state])::before { content: ""; }
 
 /* ==== In-App Design Studio Modal (`.look-studio`) ================================================================================== */
 .look-studio-backdrop {
@@ -1298,16 +1330,17 @@ html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) { width: 
 html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-item .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .ls-top-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.ls-field { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; }
-.ls-field-k { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
-.ls-drop-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 158px; height: 26px; padding: 0 8px; font-weight: 600; }
-.ls-drop-btn.theme-btn > span:not(.swatch) { margin-right: auto; }
+.ls-field { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; min-width: 0; max-width: 100%; }
+.ls-field-k { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; flex: none; }
+.ls-drop-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 158px; max-width: 100%; height: 26px; padding: 0 8px; font-weight: 600; }
+.ls-drop-btn.theme-btn > span:not(.swatch) { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ls-drop-btn::after { color: currentColor; }
 .ls-drop-btn:not(.theme-btn)::after {
   content: ""; flex: none; width: 0; height: 0; border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0; margin-left: 2px;
 }
 .ls-top-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .ls-tool-btn { height: 26px; padding: 0 9px; font-size: 11.5px; }
+.ls-tool-btn.led-btn { padding-left: 20px; }
 
 .ls-design-strip { display: flex; flex-wrap: wrap; gap: 4px; }
 .ls-pill { height: 24px; padding: 0 9px; font-size: 11px; font-weight: 600; }
@@ -1361,14 +1394,14 @@ html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-ite
 }
 .ls-anat-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ls-anat-k { font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-.ls-seg button { height: 22px; padding: 0 7px; font-size: 11px; }
+.look-studio .ls-seg button { height: 22px; padding: 0 7px; font-size: 11px; }
 
 .ls-foot {
   flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px;
   border-top: 1px solid var(--line); background: var(--title);
 }
 .ls-foot-hint { font-size: 11px; color: var(--muted); margin-right: auto; }
-.ls-foot-actions { display: inline-flex; align-items: center; gap: 6px; }
+.ls-foot-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .ls-foot button { height: 26px; padding: 0 12px; font-size: 11.5px; font-weight: 600; }
 .ls-apply-btn { min-width: 76px; background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); font-weight: 700; }
 .ls-apply-btn:hover { background: color-mix(in srgb, var(--ui) 88%, var(--text)); border-color: var(--ui); color: var(--on-ui, #fff); }
@@ -1381,14 +1414,35 @@ html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-ite
 html[data-bar="compact"] .look-studio {
   z-index: 95;
   left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
-  width: 100% !important; max-height: 88dvh !important; border-bottom: 0;
+  width: 100% !important; max-height: 88dvh !important; border-bottom: 0; padding-bottom: 0;
   border-radius: var(--radius) var(--radius) 0 0;
 }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio { padding: 2px; }
 html[data-bar="compact"] .look-studio .menu:not(.ls-inline-menu) { z-index: 120; }
+html[data-bar="compact"] .look-studio :is(button.ls-drop-btn, button.ls-tool-btn) { height: auto; min-height: 34px; max-width: 100%; }
+html[data-bar="compact"] .look-studio button.ls-pill { height: auto; min-height: 28px; padding: 3px 8px; }
+html[data-bar="compact"] .look-studio .ls-anat-row { flex-wrap: wrap; gap: 4px 8px; }
+html[data-bar="compact"] .look-studio .ls-seg { flex-wrap: wrap; max-width: 100%; }
+html[data-bar="compact"] .look-studio .ls-seg button { height: auto; min-height: 28px; padding: 3px 7px; font-size: 11px; }
 html[data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
   position: static; inset: auto; width: auto; max-width: none; margin: 0; max-height: none; z-index: auto;
   border-bottom: 1px solid var(--edge); border-radius: var(--radius);
   box-shadow: 2px 2px 0 var(--shadow); animation: none;
+}
+:root[data-frame="editor"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), 0 6px 16px var(--shadow), 0 1px 3px var(--shadow);
+}
+:root[data-frame="editor"][data-design="baseline"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
+  box-shadow: 2px 2px 0 var(--shadow);
+}
+:root[data-frame="editor"][data-design="avionics"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
+  box-shadow: 0 6px 16px var(--shadow);
+}
+:root[data-frame="editor"][data-design="vellum"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:root[data-frame="paper"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
+  box-shadow: 0 2px 0 var(--shadow);
 }
 html[data-bar="compact"] .look-studio .ls-inline-menu { padding: 2px; }
 html[data-bar="compact"] .look-studio .ls-inline-panel { padding-bottom: 0; }
@@ -1427,6 +1481,7 @@ html[data-bar="compact"] .look-studio .ls-states-row button { height: 22px; min-
 }
 :root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item.plain { grid-template-columns: 18px minmax(0, 1fr); }
 :root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item .swatch { margin-right: 6px; }
+:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item.current .label { font-weight: 400; }
 :root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item .tick { order: -1; height: 14px; }
 :root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item.current .tick { height: 14px; background: var(--bv-bullet) center / 6px 6px no-repeat; }
 :root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel > .panel-head { gap: 2px; padding: 0 2px 0 4px; min-height: 20px; height: 20px; }
@@ -1449,4 +1504,4 @@ html[data-bar="compact"] .ls-micro-grid { grid-template-columns: 1fr; }
 html[data-bar="compact"] .ls-anatomy-grid { grid-template-columns: 1fr; }
 html[data-bar="compact"] .ls-foot { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
 html[data-bar="compact"] .ls-foot-hint { display: none; }
-html[data-bar="compact"] .ls-foot button { min-height: 36px; }
+html[data-bar="compact"] .look-studio .ls-foot button { height: auto; min-height: 36px; }

@@ -297,6 +297,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   });
 
   const place = (): void => {
+    mockNum.readOnly = compactBar();
     if (compactBar()) {
       drag.reset();
       root.style.top = ''; root.style.left = ''; root.style.width = ''; root.style.maxHeight = '';

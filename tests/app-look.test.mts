@@ -250,3 +250,43 @@ test('compact/phone Design Studio pins inline specimen menu and panel to static 
   const bevelCompactCloseIcon = blockOf(chrome, ':root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel > .panel-head > .panel-x::before');
   assert.ok(bevelCompactCloseIcon.includes('width: 8px; height: 7px'), 'bevel compact inline close glyph beats (0,6,1) sheet close rule');
 });
+
+test('Design Studio compact footer alignment, anatomy LED preview, Waves glass isolation, and safe-area deduplication', () => {
+  const chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
+  const glass = fs.readFileSync('src/app/glass/ui-glass.ts', 'utf8');
+  const studioTs = fs.readFileSync('src/app/look-studio.ts', 'utf8');
+
+  // Footer actions stay anchored right when .ls-foot-hint is hidden on compact, and compact footer buttons beat mobile.css (0,3,2).
+  assert.ok(chrome.includes('.ls-foot-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }'), 'footer actions anchor right without relying on .ls-foot-hint');
+  assert.ok(chrome.includes('html[data-bar="compact"] .look-studio .ls-foot button { height: auto; min-height: 36px; }'), 'compact footer button rule matches/beats mobile.css .panel :is(button, select, input[type=number]) (0,3,2)');
+
+  // Safe-area-inset-bottom is not doubled between .look-studio and .ls-foot in Editor or Bevel compact.
+  assert.ok(chrome.includes('border-bottom: 0; padding-bottom: 0;'), 'compact .look-studio drops panel safe-area-inset-bottom padding');
+  assert.ok(chrome.includes(':root[data-frame="bevel"][data-bar="compact"] .look-studio { padding: 2px; }'), 'bevel compact .look-studio drops duplicate bottom safe-area padding');
+
+  // Anatomy segmented buttons beat styles.css .panel .seg button ((0,2,1)) and wrap cleanly on compact phones without horizontal overflow.
+  assert.ok(chrome.includes('.look-studio .ls-seg button { height: 22px; padding: 0 7px; font-size: 11px; }'), 'desktop anatomy seg buttons beat .panel .seg button');
+  assert.ok(chrome.includes('html[data-bar="compact"] .look-studio .ls-anat-row { flex-wrap: wrap;'), 'compact anatomy rows wrap cleanly on narrow phones');
+  assert.ok(chrome.includes('html[data-bar="compact"] .look-studio .ls-seg button { height: auto; min-height: 28px;'), 'compact anatomy seg buttons beat mobile.css 40px min-height');
+  assert.ok(chrome.includes('html[data-bar="compact"] .look-studio button.ls-pill { height: auto; min-height: 28px;'), 'compact design pills beat mobile.css 40px min-height');
+
+  // Component Anatomy LED styles apply inside .look-studio even on compact/phone viewports (not gated out by :not([data-bar="compact"])).
+  for (const led of ['jewel', 'pill', 'badge'] as const) {
+    assert.ok(chrome.includes(`:root[data-led="${led}"] .look-studio .ls-mock-bar .led-btn`), `${led} LED padding applies inside compact Design Studio specimen`);
+    assert.ok(chrome.includes(`:root[data-led="${led}"] .look-studio .led-btn::before`), `${led} LED indicator renders inside compact Design Studio`);
+  }
+  assert.ok(chrome.includes(':root[data-led="square"]:not([data-frame="bevel"]) .look-studio .led-btn::before'), 'square LED indicator renders inside compact Design Studio');
+  assert.ok(chrome.includes('.ls-tool-btn.led-btn { padding-left: 20px; }'), 'Waves LED button keeps left clearance under square/auto LED styles');
+
+  // Classic 95 Pure compact keeps solid --bar titlebar; Bevel compact inline menu keeps weight 400.
+  assert.ok(chrome.includes(':root[data-frame="bevel"][data-design="classic95"][data-bar="compact"] :is(.panel-head, .sheet-head)'), 'Classic 95 Pure compact titlebar uses solid --bar');
+  assert.ok(chrome.includes(':root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item.current .label { font-weight: 400; }'), 'Bevel compact inline menu current label keeps non-bold weight');
+
+  // Waves (Glass) leaves .ls-mock-bar opaque and ui-glass.ts excludes .look-studio subtree from WebGL glass rects.
+  assert.ok(chrome.includes('html[data-material="glass"] :is(.toolbar:not(.ls-mock-bar), .statusbar, .dock)'), 'Glass transparency skips .ls-mock-bar inside Design Studio');
+  assert.ok(chrome.includes('html[data-material="glass"] .toolbar:not(.ls-mock-bar) .deck'), 'Glass deck transparency skips .ls-mock-bar decks');
+  assert.ok(glass.includes("if (node.closest('.look-studio')) continue;"), 'ui-glass.ts #measure skips .look-studio and its specimen subtree');
+
+  // Decorative miniature number input inside compact Inspector specimen avoids iOS Safari focus auto-zoom.
+  assert.ok(studioTs.includes('mockNum.readOnly = compactBar();'), 'compact Design Studio sets mockNum readOnly to avoid iOS zoom');
+});

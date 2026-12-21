@@ -197,7 +197,7 @@ export class UiGlass {
   #reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   #observer = new MutationObserver(records => {
     let opened = false;
-    for (const r of records) for (const node of r.addedNodes) if (node instanceof HTMLElement && node.matches('.panel, .menu')) { this.#moves.observe(node, { attributes: true, attributeFilter: ['style'] }); opened = true; }
+    for (const r of records) for (const node of r.addedNodes) if (node instanceof HTMLElement && node.matches('.panel, .menu') && !node.closest('.look-studio')) { this.#moves.observe(node, { attributes: true, attributeFilter: ['style'] }); opened = true; }
     // Before it is first painted: the glass's own next frame may be one too late.
     if (opened) this.#solid(this.#measure());
     this.schedule();
@@ -330,7 +330,7 @@ export class UiGlass {
       this.#size();
       this.#seen = this.ring()?.written ?? 0;
       this.#observer.observe(document.body, { childList: true });
-      for (const node of document.querySelectorAll('.panel, .menu')) this.#moves.observe(node, { attributes: true, attributeFilter: ['style'] });
+      for (const node of document.querySelectorAll('.panel, .menu')) if (!node.closest('.look-studio')) this.#moves.observe(node, { attributes: true, attributeFilter: ['style'] });
       window.addEventListener('resize', this.#resize);
       document.addEventListener('visibilitychange', this.#visible);
       document.addEventListener('pointermove', this.#onMove, { capture: true, passive: true });
@@ -496,6 +496,7 @@ export class UiGlass {
     // The bars are laid out under a ladder that fills the screen, out of sight.
     const full = ladderFull();
     for (const [selector, kind, medium] of SURFACES) if (!full || kind === 'panel') for (const node of document.querySelectorAll<HTMLElement>(selector)) {
+      if (node.closest('.look-studio')) continue;
       if (out.length >= MAX_RECTS) break;
       const r = node.getBoundingClientRect();
       if (r.width >= 1 && r.height >= 1) out.push({ x: r.left, y: r.top, w: r.width, h: r.height, kind, medium, node });
