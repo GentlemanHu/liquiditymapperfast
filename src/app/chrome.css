@@ -406,21 +406,25 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"]:where([data-theme="dark"]) .led-btn[data-state="on"][data-note="error"]::before { background: var(--bv-led-err) center / 7px 7px no-repeat, var(--well); box-shadow: inset 0 0 3px color-mix(in srgb, var(--ask) 35%, transparent); }
 :root[data-frame="bevel"]:where([data-theme="dark"]) :is(.sound-btn, .notify-btn)[data-state="locked"]::before { background: var(--bv-led-lock) center / 7px 7px no-repeat, var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); box-shadow: none; }
 :root[data-frame="bevel"] .sound-btn.flash::before,
-:root[data-frame="bevel"] .glass-btn.flash::before {
+:root[data-frame="bevel"] .led-btn.sound-btn.flash::before,
+:root[data-frame="bevel"] .glass-btn.flash::before,
+:root[data-frame="bevel"] .led-btn.glass-btn.flash::before {
   box-shadow: inset 0 0 5px color-mix(in srgb, var(--bid) 72%, #ffffff), 0 0 5px color-mix(in srgb, var(--bid) 60%, transparent);
-  filter: brightness(calc(1 + 0.42 * var(--flash-boost, 1))) saturate(calc(1 + 0.2 * var(--flash-boost, 1)));
-  animation: led-flicker 340ms ease-out;
+  filter: brightness(calc(1 + 0.68 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + 0.9 * var(--flash-sat, 0.22) * var(--flash-boost, 1)));
+  animation: led-flicker 340ms ease-out forwards;
 }
+:root[data-frame="bevel"] .led-btn:is(.sound-btn, .glass-btn).flash[data-flash="b"]::before { animation-name: led-flicker-alt; }
 
 /* ---- a drop-down list: a white sunken field with a small raised button at its right holding a black triangle ---------------------------------- */
 /* The field's white (and navy while the keyboard is on it, grey when it is off) is a layer of the background, not its colour: the glass material
    tints a control's background colour, and a field must stay white on glass. */
 :where([data-frame="bevel"]) select {
   --bv-well: var(--well);
-  -webkit-appearance: none; appearance: none; color: var(--text); border: 1px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-select) 4 18 4 2 / 4px 18px 4px 2px;
+  -webkit-appearance: none; -moz-appearance: none; appearance: none; color: var(--text); border: 1px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-select) 4 18 4 2 / 4px 18px 4px 2px;
   background: var(--bv-down) right 7px top calc(50% - 0.5px) / 7px 4px no-repeat border-box, conic-gradient(var(--face), var(--face)) right 4px top 4px / 12px calc(100% - 8px) no-repeat border-box, linear-gradient(var(--bv-well), var(--bv-well));
   box-shadow: none;
 }
+:where([data-frame="bevel"]) select::picker-icon { display: none; }
 :root[data-frame="bevel"] select { padding-right: 18px; }
 :where([data-frame="bevel"]) select:disabled {
   --bv-well: var(--face); color: var(--lo); text-shadow: 1px 1px 0 var(--edge-lit);
@@ -1857,7 +1861,7 @@ html[data-material="glass"][data-philosophy="neumorphism"]:not([data-frame="beve
   border-radius: var(--radius);
   box-shadow: var(--neu-in);
 }
-:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .panel .rl-prompt, .key-form .key-in, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste):is(:focus, :focus-visible) {
+:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"], .pp-key, .panel .rl-prompt, .key-form .key-in, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste):is(:focus, :focus-visible) {
   outline: none;
   border-color: color-mix(in srgb, var(--ui) 65%, var(--neu-edge));
   box-shadow: var(--neu-in), 0 0 0 2.5px color-mix(in srgb, var(--ui) 26%, transparent);
@@ -2034,8 +2038,8 @@ html[data-material="glass"][data-philosophy="neumorphism"]:not([data-frame="beve
   -webkit-backdrop-filter: var(--gl-blur);
   backdrop-filter: var(--gl-blur);
 }
-/* Raise light-theme Glassmorphism tooltip backdrop opacity (~89%) so dark controls underneath never distractingly bleed through tooltip text. */
-:where([data-philosophy="glassmorphism"][data-theme="light"]:not([data-frame="bevel"])) .tip {
+/* Raise light-theme Glassmorphism tooltip backdrop opacity (~89%) so dark controls underneath never distractingly bleed through tooltip text (`:root[...]` specificity (0,5,0) beats the `:is(..., .panel .srow.dragging)` (0,3,0) glass surface rule above). */
+:root[data-philosophy="glassmorphism"][data-theme="light"]:not([data-frame="bevel"]) .tip {
   background: linear-gradient(155deg, color-mix(in srgb, #ffffff 34%, color-mix(in srgb, var(--panel) 89%, transparent)) 0%, color-mix(in srgb, var(--panel) 89%, transparent) 60%);
 }
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .toast-action:hover {
@@ -2521,14 +2525,18 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
 :root[data-led]:not([data-bar="compact"]) .led-btn.sound-btn.flash::before,
 :root[data-led]:not([data-bar="compact"]) .led-btn.glass-btn.flash::before {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--bid) 46%, transparent), 0 0 6px color-mix(in srgb, var(--bid) 52%, transparent);
-  filter: brightness(calc(1 + 0.42 * var(--flash-boost, 1))) saturate(calc(1 + 0.2 * var(--flash-boost, 1)));
-  animation: led-flicker 340ms ease-out;
+  filter: brightness(calc(1 + 0.68 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + 0.9 * var(--flash-sat, 0.22) * var(--flash-boost, 1)));
+  animation: led-flicker 340ms ease-out forwards;
 }
 :root[data-frame="bevel"][data-led="square"]:not([data-bar="compact"]) .led-btn.sound-btn.flash::before,
 :root[data-frame="bevel"][data-led="square"]:not([data-bar="compact"]) .led-btn.glass-btn.flash::before {
   box-shadow: inset 0 0 5px color-mix(in srgb, var(--bid) 76%, #ffffff), 0 0 5px color-mix(in srgb, var(--bid) 62%, transparent);
-  filter: brightness(calc(1 + 0.48 * var(--flash-boost, 1))) saturate(calc(1 + 0.22 * var(--flash-boost, 1)));
-  animation: led-flicker 340ms ease-out;
+  filter: brightness(calc(1 + 0.78 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + var(--flash-sat, 0.22) * var(--flash-boost, 1)));
+  animation: led-flicker 340ms ease-out forwards;
+}
+:root[data-led]:not([data-bar="compact"]) .led-btn:is(.sound-btn, .glass-btn).flash[data-flash="b"]::before,
+:root[data-frame="bevel"][data-led="square"]:not([data-bar="compact"]) .led-btn:is(.sound-btn, .glass-btn).flash[data-flash="b"]::before {
+  animation-name: led-flicker-alt;
 }
 @media (prefers-reduced-motion: reduce) {
   :is(.sound-btn, .glass-btn).flash::before { animation: none !important; }

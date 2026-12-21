@@ -835,14 +835,16 @@ test('Sounds & Waves LED flicker, compact select alignment, statusbar clearance,
   const mainTs = fs.readFileSync('src/app/main.ts', 'utf8');
   const toolbarTs = fs.readFileSync('src/app/toolbar.ts', 'utf8');
 
-  // 1. Bevel .sound-btn.flash and .glass-btn.flash NEVER swap the green phosphor LED into a white checkmark on navy; both flicker brighter instead.
+  // 1. Bevel .sound-btn.flash and .glass-btn.flash NEVER swap the green phosphor LED into a white checkmark on navy; both flicker brighter instead,
+  //    beat classic95 compact `.led-btn[data-state="on"]::before` (0,4,1) with (0,5,1), hold end-frame via `forwards`, and re-trigger via companion keyframes.
   const bevelFlashIdx = chrome.indexOf(':root[data-frame="bevel"] .sound-btn.flash::before');
   const bevelFlashEnd = chrome.indexOf('}', bevelFlashIdx);
   assert.ok(bevelFlashIdx > 0, 'Bevel flash rule present');
   const bevelFlashBlock = chrome.slice(bevelFlashIdx, bevelFlashEnd);
-  assert.ok(bevelFlashBlock.includes(':root[data-frame="bevel"] .glass-btn.flash::before'), 'Bevel flash covers Waves LED (.glass-btn.flash)');
+  assert.ok(bevelFlashBlock.includes(':root[data-frame="bevel"] .led-btn.sound-btn.flash::before'), 'Bevel flash includes (0,5,1) selector to beat classic95 compact box-shadow: none');
+  assert.ok(bevelFlashBlock.includes(':root[data-frame="bevel"] .glass-btn.flash::before') && bevelFlashBlock.includes(':root[data-frame="bevel"] .led-btn.glass-btn.flash::before'), 'Bevel flash covers Waves LED (.glass-btn.flash)');
   assert.ok(!bevelFlashBlock.includes('bv-check-white') && !bevelFlashBlock.includes('var(--bar)'), 'Bevel flash never swaps LED into white checkmark on navy');
-  assert.ok(bevelFlashBlock.includes('led-flicker'), 'Bevel flash animates LED brightness flicker');
+  assert.ok(bevelFlashBlock.includes('led-flicker 340ms ease-out forwards'), 'Bevel flash animates LED brightness flicker with forwards fill');
 
   const squareFlashIdx = chrome.indexOf(':root[data-frame="bevel"][data-led="square"]:not([data-bar="compact"]) .led-btn.sound-btn.flash::before');
   const squareFlashEnd = chrome.indexOf('}', squareFlashIdx);
@@ -850,24 +852,35 @@ test('Sounds & Waves LED flicker, compact select alignment, statusbar clearance,
   const squareFlashBlock = chrome.slice(squareFlashIdx, squareFlashEnd);
   assert.ok(squareFlashBlock.includes('.led-btn.glass-btn.flash::before'), 'Bevel square LED anatomy flash covers Waves LED');
   assert.ok(!squareFlashBlock.includes('bv-check-white') && !squareFlashBlock.includes('var(--bar)'), 'Bevel square LED anatomy flash never swaps LED into white checkmark');
-  assert.ok(styles.includes('@keyframes led-flicker') && styles.includes('.glass-btn.flash::before'), 'styles.css defines led-flicker keyframes and .glass-btn.flash');
-  assert.ok(mobile.includes('.waves-btn[data-state="on"].flash .waves-ico'), 'mobile compact Waves button flickers on live waves');
+  assert.ok(squareFlashBlock.includes('led-flicker 340ms ease-out forwards'), 'Bevel square LED anatomy flash holds end-frame cleanly');
+  assert.ok(styles.includes('@keyframes led-flicker') && styles.includes('@keyframes led-flicker-alt') && styles.includes('.glass-btn.flash::before'), 'styles.css defines paired led-flicker/led-flicker-alt keyframes and .glass-btn.flash');
+  assert.ok(styles.includes(':root[data-theme="light"] { --flash-bright: 0.28; --flash-sat: 0.34; }'), 'light themes calibrate LED flash brightness to avoid pastel washout');
+  assert.ok(chrome.includes('animation-name: led-flicker-alt;'), 'chrome.css supports zero-reflow companion keyframe restart');
+  assert.ok(mobile.includes('.waves-btn[data-state="on"].flash .waves-ico') && mobile.includes('.waves-btn[data-state="on"].flash[data-flash="b"] .waves-ico'), 'mobile compact Waves button flickers and re-triggers cleanly on live waves');
   assert.ok(mainTs.includes('glass.onWave = strength => toolbar.flashWaves(strength);'), 'main.ts wires UiGlass.onWave to Toolbar.flashWaves');
-  assert.ok(toolbarTs.includes('flashWaves(strength = 1): void'), 'Toolbar exposes flashWaves');
+  assert.ok(toolbarTs.includes('flashWaves(strength = 1): void') && toolbarTs.includes('dataset.flash ='), 'Toolbar exposes flashWaves and toggles data-flash phase for back-to-back alerts/waves');
 
-  // 2. Compact/mobile <select> suppresses native dropdown arrows cleanly, anchors stacked .pin-field chevron to row 2, and preserves 40px touch height.
+  // 2. Compact/mobile <select>, .size-menu, and Bevel <select> suppress native dropdown arrows cleanly, anchor stacked .pin-field chevron to explicit row 2, and preserve 40px touch height.
   assert.ok(mobile.includes('html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field > select { -webkit-appearance: none; -moz-appearance: none; appearance: none; background-image: none; padding-right: 44px; }'), 'compact panel select strips native arrow cleanly');
   assert.ok(mobile.includes('html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field > select::picker-icon { display: none; }'), 'compact panel select suppresses Chromium ::picker-icon');
+  assert.ok(mobile.includes('html[data-bar="compact"]:not([data-frame="bevel"]) .panel .size-ctl .size-menu::picker-icon { display: none; }'), 'compact size-menu suppresses Chromium ::picker-icon');
+  assert.ok(styles.includes(':root:not([data-frame="bevel"]) .size-ctl .size-menu::picker-icon { display: none; }'), 'desktop size-menu suppresses Chromium ::picker-icon');
+  assert.ok(chrome.includes(':where([data-frame="bevel"]) select::picker-icon { display: none; }'), 'Bevel select suppresses Chromium ::picker-icon');
+  assert.ok(mobile.includes('html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field.pin-field:has(> select) { grid-template-rows: auto auto; }'), 'stacked .pin-field declares explicit grid rows for chevron containing block');
   assert.ok(mobile.includes('html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field.pin-field:has(> select)::after { grid-area: 2 / 1 / 3 / 2; right: 13px; }'), 'stacked .pin-field select chevron aligns inside row 2');
+  assert.ok(mobile.includes('html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:not(.pin-field):has(> select) { grid-template-rows: auto; }'), 'side-by-side .field declares explicit grid row for chevron containing block');
   assert.ok(mobile.includes('html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:not(.pin-field):has(> select)::after { grid-area: 1 / 2 / 2 / 3; right: 13px; }'), 'side-by-side .field select chevron aligns inside column 2');
   assert.ok(styles.includes(':root:not([data-frame="bevel"]):not([data-bar="compact"]) .panel :is(select, input[type="text"], input[type="number"], .size-value) { height: 26px; min-height: 26px; }'), 'desktop 26px panel select height does not crush compact mobile 40px touch selects');
 
   // 3. Floating .panel clamps above visible .statusbar via floatingView.
   assert.ok(uiTs.includes("document.querySelector<HTMLElement>('.statusbar:not(.status-measure)')") && uiTs.includes('floatingView(win,'), 'ui.ts clamps floating panels cleanly above visible desktop .statusbar');
 
-  // 4. Light Glassmorphism .tip opacity, Neumorphism soft rounded input focus, and Bevel .lv-pop breathing room.
-  assert.ok(chrome.includes(':where([data-philosophy="glassmorphism"][data-theme="light"]:not([data-frame="bevel"])) .tip') && chrome.includes('var(--panel) 89%, transparent'), 'light Glassmorphism .tip raises backdrop opacity to ~89%');
+  // 4. Light Glassmorphism .tip opacity (must use :root[...] (0,5,0) to beat :is(..., .panel .srow.dragging) (0,3,0)!), Neumorphism soft rounded input focus, and Bevel .lv-pop breathing room.
+  const glassTipIdx = chrome.indexOf(':root[data-philosophy="glassmorphism"][data-theme="light"]:not([data-frame="bevel"]) .tip');
+  const glassBaseIdx = chrome.indexOf(':where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio),');
+  assert.ok(glassTipIdx > glassBaseIdx && glassBaseIdx > 0, 'light Glassmorphism .tip uses :root[...] specificity (0,5,0) after base glass rule (0,3,0)');
+  assert.ok(chrome.slice(glassTipIdx, chrome.indexOf('}', glassTipIdx)).includes('var(--panel) 89%, transparent'), 'light Glassmorphism .tip raises backdrop opacity to ~89%');
   const neuFocusIdx = chrome.indexOf(':root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"]');
-  assert.ok(neuFocusIdx > 0 && chrome.slice(neuFocusIdx, chrome.indexOf('}', neuFocusIdx)).includes('outline: none;'), 'Neumorphism softens focused search/text/number inputs with rounded shadow ring');
+  assert.ok(neuFocusIdx > 0 && chrome.slice(neuFocusIdx, chrome.indexOf('}', neuFocusIdx)).includes('outline: none;'), 'Neumorphism softens focused search/text/number/time inputs with rounded shadow ring');
   assert.ok(chrome.includes(':where([data-frame="bevel"]) .lv-pop-body { padding: 10px 12px 16px; }') && chrome.includes(':where([data-frame="bevel"]) .lv-views { gap: 6px; }'), 'Bevel .lv-pop adds bottom padding and compare-group button spacing');
 });

@@ -1646,7 +1646,8 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .ctl .size-ctl :is(.size-value, .size-menu) { box-sizing: border-box; height: 20px; min-height: 0; }
 /* Its menu's arrow is drawn, in the middle of its box: the browser's own sat against one side and made the menu taller than the value (Karl, 2026-12-08). */
 :root:not([data-frame="bevel"]) .size-ctl { position: relative; }
-:root:not([data-frame="bevel"]) .size-ctl .size-menu { -webkit-appearance: none; appearance: none; padding: 0; }
+:root:not([data-frame="bevel"]) .size-ctl .size-menu { -webkit-appearance: none; -moz-appearance: none; appearance: none; background-image: none; padding: 0; }
+:root:not([data-frame="bevel"]) .size-ctl .size-menu::picker-icon { display: none; }
 :root:not([data-frame="bevel"]) .size-ctl::after {
   content: ""; position: absolute; right: 11px; top: 50%; width: 12px; height: 12px; margin-top: -6px; pointer-events: none;
   background: var(--text); -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat;
@@ -1738,18 +1739,29 @@ html[data-frame="textmode"] .toolbar.cockpit .split > .split-cfg { width: 14px; 
 .sound-btn[data-state="locked"]::before { background: #e6a700; opacity: 1; }
 /* Tactile brightness flicker on active Sounds & Waves LEDs when an alert or large wave fires (never mutates geometry or swaps indicator shape). */
 @keyframes led-flicker {
-  0%   { filter: brightness(1.06); }
-  20%  { filter: brightness(calc(1 + 0.62 * var(--flash-boost, 1))) saturate(calc(1 + 0.22 * var(--flash-boost, 1))); }
-  45%  { filter: brightness(calc(1 + 0.24 * var(--flash-boost, 1))) saturate(calc(1 + 0.08 * var(--flash-boost, 1))); }
-  70%  { filter: brightness(calc(1 + 0.52 * var(--flash-boost, 1))) saturate(calc(1 + 0.18 * var(--flash-boost, 1))); }
-  100% { filter: brightness(calc(1 + 0.12 * var(--flash-boost, 1))); }
+  0%   { filter: brightness(1.04); }
+  20%  { filter: brightness(calc(1 + var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + var(--flash-sat, 0.22) * var(--flash-boost, 1))); }
+  45%  { filter: brightness(calc(1 + 0.38 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + 0.36 * var(--flash-sat, 0.22) * var(--flash-boost, 1))); }
+  70%  { filter: brightness(calc(1 + 0.84 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + 0.82 * var(--flash-sat, 0.22) * var(--flash-boost, 1))); }
+  100% { filter: brightness(calc(1 + 0.16 * var(--flash-bright, 0.62) * var(--flash-boost, 1))); }
 }
+/* Companion keyframe so toggling [data-flash="b"] restarts the pulse on back-to-back alerts/waves with zero forced layout reflow. */
+@keyframes led-flicker-alt {
+  0%   { filter: brightness(1.04); }
+  20%  { filter: brightness(calc(1 + var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + var(--flash-sat, 0.22) * var(--flash-boost, 1))); }
+  45%  { filter: brightness(calc(1 + 0.38 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + 0.36 * var(--flash-sat, 0.22) * var(--flash-boost, 1))); }
+  70%  { filter: brightness(calc(1 + 0.84 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + 0.82 * var(--flash-sat, 0.22) * var(--flash-boost, 1))); }
+  100% { filter: brightness(calc(1 + 0.16 * var(--flash-bright, 0.62) * var(--flash-boost, 1))); }
+}
+:root[data-theme="light"] { --flash-bright: 0.28; --flash-sat: 0.34; }
 .sound-btn.flash::before,
 .glass-btn.flash::before {
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--bid) 38%, transparent);
-  filter: brightness(calc(1 + 0.36 * var(--flash-boost, 1))) saturate(calc(1 + 0.16 * var(--flash-boost, 1)));
-  animation: led-flicker 340ms ease-out;
+  filter: brightness(calc(1 + 0.58 * var(--flash-bright, 0.62) * var(--flash-boost, 1))) saturate(calc(1 + 0.72 * var(--flash-sat, 0.22) * var(--flash-boost, 1)));
+  animation: led-flicker 340ms ease-out forwards;
 }
+.sound-btn.flash[data-flash="b"]::before,
+.glass-btn.flash[data-flash="b"]::before { animation-name: led-flicker-alt; }
 /* Notify on with nowhere to send, or with another tab of the coin sending: a caution, as held sound is. */
 .notify-btn[data-state="locked"]::before { background: #e6a700; opacity: 1; }
 /* The top bar's Notify (toolbar.ts #notifyBell): one bell the size of a settings key, so the bar keeps its width in every language; lit as
