@@ -314,36 +314,45 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     el('label', { class: 'ls-field' }, el('span', { class: 'ls-field-k', textContent: t('Theme') }), themeBtn),
   );
 
+  const designDesc = el('div', { class: 'ls-design-desc' });
+  let hoverDesc: string | null = null;
+  let lastDesignDesc = '';
+  const syncDesignDesc = (): void => {
+    const next = hoverDesc ?? lastDesignDesc;
+    if (designDesc.textContent !== next) designDesc.textContent = next;
+  };
   // ---- Symmetrical 5-Philosophy Design Bank (Skeuomorphism, Flat Design, Material Design, Neumorphism, Glassmorphism) ----
   const designPills = new Map<DesignId, HTMLButtonElement>();
   const philRows = new Map<DesignPhilosophy, HTMLElement>();
   const designStrip = el('div', { class: 'ls-design-strip ls-phil-bank', role: 'group', ariaLabel: t('Design') });
-  designStrip.onpointerleave = () => applySnapshot(session.previewLook(null));
+  designStrip.onpointerleave = () => { hoverDesc = null; syncDesignDesc(); applySnapshot(session.previewLook(null)); };
   for (const phil of PHILOSOPHIES) {
     const items = designsInPhilosophy(phil.id);
     const keys = el('div', { class: 'ls-phil-keys' });
     keys.dataset.count = String(items.length);
     for (const d of items) {
-      const b = el('button', { type: 'button', class: 'ls-pill', tip: `${phil.label()} · ${d.note()}` },
+      const b = el('button', { type: 'button', class: 'ls-pill' },
         el('span', { class: 'ls-pill-label', textContent: d.label() }),
       );
       b.dataset.preset = d.id;
-      b.onpointerenter = e => { if (e.pointerType === 'touch') return; applySnapshot(session.previewLook({ design: d.id })); };
-      b.onfocus = () => applySnapshot(session.previewLook({ design: d.id }));
+      b.onpointerenter = e => { if (e.pointerType === 'touch') return; hoverDesc = null; applySnapshot(session.previewLook({ design: d.id })); };
+      b.onfocus = () => { hoverDesc = null; applySnapshot(session.previewLook({ design: d.id })); };
       b.onblur = e => { if (!designStrip.contains(e.relatedTarget as Node | null)) applySnapshot(session.previewLook(null)); };
-      b.onclick = () => { applySnapshot(session.stageLook({ design: d.id }), true); };
+      b.onclick = () => { hoverDesc = null; applySnapshot(session.stageLook({ design: d.id }), true); };
       designPills.set(d.id, b);
       keys.append(b);
     }
+    const philLabel = el('span', { class: 'ls-phil-name', textContent: phil.label() });
+    philLabel.onpointerenter = e => { if (e.pointerType === 'touch') return; hoverDesc = `${phil.label()} — ${phil.cue()}`; syncDesignDesc(); };
+    philLabel.onpointerleave = () => { hoverDesc = null; syncDesignDesc(); };
     const row = el('div', { class: 'ls-phil-row' },
-      el('span', { class: 'ls-phil-name', textContent: phil.label(), tip: phil.cue() }),
+      philLabel,
       keys,
     );
     row.dataset.philosophy = phil.id;
     philRows.set(phil.id, row);
     designStrip.append(row);
   }
-  const designDesc = el('div', { class: 'ls-design-desc' });
   const specBar = el('div', { class: 'ls-spec-bar' },
     designDesc,
     el('div', { class: 'ls-top-actions' }, customBtn, barCustBtn),
@@ -531,13 +540,16 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   // 6th symmetrical module: Waves surface material (Solid | Glass) — hover-previews across the isolated modal, stages cleanly until Apply.
   const wavesTip = t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen');
-  const wavesSolidBtn = el('button', { type: 'button', textContent: t('Solid'), tip: wavesTip });
-  const wavesGlassBtn = el('button', { type: 'button', textContent: t('Glass'), tip: wavesTip });
+  const wavesSolidBtn = el('button', { type: 'button', textContent: t('Solid') });
+  const wavesGlassBtn = el('button', { type: 'button', textContent: t('Glass') });
   const wavesReadout = el('span', { class: 'ls-anat-val' });
   const wavesSeg = el('div', { class: 'seg plain ls-seg', role: 'group', ariaLabel: t('Waves') }, wavesSolidBtn, wavesGlassBtn);
+  const wavesLabel = el('span', { class: 'ls-anat-k', textContent: t('Waves') });
+  wavesLabel.onpointerenter = e => { if (e.pointerType === 'touch') return; hoverDesc = wavesTip; syncDesignDesc(); };
+  wavesLabel.onpointerleave = () => { hoverDesc = null; syncDesignDesc(); };
   anatomySegs.push(wavesSeg);
   anatomyGrid.append(el('div', { class: 'ls-anat-row' },
-    el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: t('Waves'), tip: wavesTip }), wavesReadout),
+    el('div', { class: 'ls-anat-head' }, wavesLabel, wavesReadout),
     wavesSeg,
   ));
   // Full-width 7th symmetrical rail: Korry N-type / MIL-DTL-7788 transilluminated keycap legends (dark themes only)
@@ -736,7 +748,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       const meta = designMeta(snap.look.design);
       const phil = philosophyMeta(meta.philosophy);
       designBtn.textContent = `${phil.label()} · ${meta.label()}`;
-      designDesc.textContent = `${phil.label()} · ${meta.label()} — ${meta.note()}`;
+      lastDesignDesc = `${phil.label()} · ${meta.label()} — ${meta.note()}`;
+      syncDesignDesc();
       for (const [id, b] of designPills) b.classList.toggle('on', snap.look.design === id);
       for (const [pid, r] of philRows) r.dataset.active = meta.philosophy === pid ? '1' : '0';
     }
@@ -827,9 +840,9 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     const current = session.staged.look.design;
     const items: MenuItem[] = [];
     for (const phil of PHILOSOPHIES) {
-      items.push({ id: `phil-${phil.id}`, label: phil.label(), heading: true, tip: phil.cue() });
+      items.push({ id: `phil-${phil.id}`, label: phil.label(), heading: true });
       for (const d of designsInPhilosophy(phil.id)) {
-        items.push({ id: d.id, label: d.label(), tip: d.note() });
+        items.push({ id: d.id, label: d.label() });
       }
     }
     openDropKind = 'design';
@@ -874,13 +887,13 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     close(commit);
     cb.onCustomizeBar?.();
   };
-  wavesSeg.onpointerleave = () => { hoverMaterial = null; syncWaves(); };
-  wavesSolidBtn.onpointerenter = e => { if (e.pointerType === 'touch') return; hoverMaterial = 'solid'; syncWaves(); };
-  wavesGlassBtn.onpointerenter = e => { if (e.pointerType === 'touch') return; hoverMaterial = 'glass'; syncWaves(); };
-  wavesSolidBtn.onfocus = () => { hoverMaterial = 'solid'; syncWaves(); };
-  wavesGlassBtn.onfocus = () => { hoverMaterial = 'glass'; syncWaves(); };
+  wavesSeg.onpointerleave = () => { hoverMaterial = null; hoverDesc = null; syncDesignDesc(); syncWaves(); };
+  wavesSolidBtn.onpointerenter = e => { if (e.pointerType === 'touch') return; hoverMaterial = 'solid'; hoverDesc = wavesTip; syncDesignDesc(); syncWaves(); };
+  wavesGlassBtn.onpointerenter = e => { if (e.pointerType === 'touch') return; hoverMaterial = 'glass'; hoverDesc = wavesTip; syncDesignDesc(); syncWaves(); };
+  wavesSolidBtn.onfocus = () => { hoverMaterial = 'solid'; hoverDesc = wavesTip; syncDesignDesc(); syncWaves(); };
+  wavesGlassBtn.onfocus = () => { hoverMaterial = 'glass'; hoverDesc = wavesTip; syncDesignDesc(); syncWaves(); };
   const clearWavesHover = (e: FocusEvent): void => {
-    if (!wavesSeg.contains(e.relatedTarget as Node | null)) { hoverMaterial = null; syncWaves(); }
+    if (!wavesSeg.contains(e.relatedTarget as Node | null)) { hoverMaterial = null; hoverDesc = null; syncDesignDesc(); syncWaves(); }
   };
   wavesSolidBtn.onblur = clearWavesHover;
   wavesGlassBtn.onblur = clearWavesHover;

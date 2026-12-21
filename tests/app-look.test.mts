@@ -675,8 +675,15 @@ test('Design Studio runtime behavior: null canvas safe teardown, lazy LED sprite
     designDropBtn.click();
     const dropMenu = pg.body.querySelectorAll('.menu').find(m => !m.classList.contains('ls-inline-menu')) ?? null;
     assert.ok(dropMenu !== null, 'Design dropdown opens inside studio');
-    assert.equal(dropMenu!.querySelectorAll('.menu-heading').length, 5, 'Design dropdown has 5 canonical philosophy headings');
-    assert.equal(dropMenu!.querySelectorAll('.menu-item').length, 14, 'Design dropdown lists all 14 design representatives');
+    const dropHeadings = dropMenu!.querySelectorAll('.menu-heading');
+    const dropItems = dropMenu!.querySelectorAll('.menu-item');
+    assert.equal(dropHeadings.length, 5, 'Design dropdown has 5 canonical philosophy headings');
+    assert.equal(dropItems.length, 14, 'Design dropdown lists all 14 design representatives');
+    // Hover-preview controls in Design Studio carry no floating data-tip pop-ups (descriptions route cleanly through inline .ls-design-desc).
+    for (const pill of presetPills) assert.equal(pill.dataset.tip, undefined, `preset pill ${pill.dataset.preset} carries no floating tip`);
+    for (const pName of pg.body.querySelectorAll('.ls-phil-name')) assert.equal(pName.dataset.tip, undefined, 'philosophy label carries no floating tip');
+    for (const h of dropHeadings) assert.equal(h.dataset.tip, undefined, 'Design dropdown heading carries no floating tip');
+    for (const item of dropItems) assert.equal(item.dataset.tip, undefined, 'Design dropdown row carries no floating tip');
     pg.key('Escape'); // closes Design dropdown first while keeping studio open
     assert.equal(isLookStudioOpen(), true, 'first Escape closes Design dropdown without closing studio');
     assert.equal(pg.body.querySelectorAll('.menu').find(m => !m.classList.contains('ls-inline-menu')), undefined, 'Design dropdown dismissed cleanly on Escape');
@@ -693,10 +700,23 @@ test('Design Studio runtime behavior: null canvas safe teardown, lazy LED sprite
     const customBtn = btns().find(b => b.classList.contains('ls-tool-btn') && !b.classList.contains('ls-bar-btn'))!;
     assert.ok(customBtn.textContent.includes('Apply'), `dirty customBtn warns about commit: ${customBtn.textContent}`);
 
-    // Every anatomy rail (including Waves and Key backlight) carries .plain so panel .seg button.on accent fill never clashes with backlight.
+    // Every anatomy rail (including Waves and Key backlight) carries .plain so panel .seg button.on accent fill never clashes with backlight,
+    // and no anatomy option button carries a floating data-tip over neighboring rows.
     const segs = pg.body.querySelectorAll('.ls-seg');
     assert.equal(segs.length, 7, '7 anatomy rails rendered (LED, Focus, Finish, Cap, FPS, Waves, Key backlight)');
-    for (const seg of segs) assert.ok(seg.classList.contains('plain'), 'every anatomy rail carries .plain');
+    for (const seg of segs) {
+      assert.ok(seg.classList.contains('plain'), 'every anatomy rail carries .plain');
+      for (const b of seg.querySelectorAll('button')) assert.equal(b.dataset.tip, undefined, 'anatomy option button carries no floating tip');
+    }
+
+    // Hovering a philosophy label routes its description cleanly into inline .ls-design-desc and restores on leave.
+    const descEl = pg.body.querySelector('.ls-design-desc')!;
+    const prevDesc = descEl.textContent;
+    const firstPhil = pg.body.querySelector('.ls-phil-name') as unknown as { onpointerenter?: (e: { pointerType: string }) => void; onpointerleave?: () => void };
+    firstPhil.onpointerenter?.({ pointerType: 'mouse' });
+    assert.ok(descEl.textContent.includes('Skeuomorphism —'), 'hovering philosophy label updates inline .ls-design-desc');
+    firstPhil.onpointerleave?.();
+    assert.equal(descEl.textContent, prevDesc, 'leaving philosophy label restores active design description');
 
     // LED STYLE rail renders miniature aria-hidden LED specimens inside the 5 concrete options while keeping Auto clean and preserving textContent.
     const ledSeg = pg.body.querySelector('.ls-led-seg')!;
@@ -794,9 +814,9 @@ test('5 canonical design philosophies (Material, Neumorphism, Glassmorphism, Ske
   const glassStudioEnd = chrome.indexOf('}', glassStudioIdx);
   assert.ok(glassStudioIdx > 0 && !chrome.slice(glassStudioIdx, glassStudioEnd).includes('backdrop-filter'), 'Glassmorphism keeps backdrop-filter off .look-studio itself');
 
-  // Design Studio renders the 5-row Philosophy Matrix and grouped Design dropdown headings.
+  // Design Studio renders the 5-row Philosophy Matrix and grouped Design dropdown headings (without redundant floating tips).
   assert.ok(studioTs.includes('for (const phil of PHILOSOPHIES)'), 'Design Studio renders all 5 canonical philosophy rows');
-  assert.ok(studioTs.includes('heading: true, tip: phil.cue()'), 'Design dropdown groups presets under the 5 canonical philosophy headings');
+  assert.ok(studioTs.includes("items.push({ id: `phil-${phil.id}`, label: phil.label(), heading: true });"), 'Design dropdown groups presets under the 5 canonical philosophy headings without floating tips');
   assert.ok(studioTs.includes('--md-dp1: initial;') && studioTs.includes('--neu-bg: initial;') && studioTs.includes('--gl-blur: initial;'), 'Shadow DOM :host severs inherited Material/Neumorphism/Glassmorphism tokens');
 });
 
