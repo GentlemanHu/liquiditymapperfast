@@ -142,7 +142,13 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
   };
   const swallow = (event: MouseEvent): void => {
     const s = swallowed; swallowed = null;
-    if (s && Date.now() < s.until && event.target instanceof Node && s.node.contains(event.target)) { event.preventDefault(); event.stopImmediatePropagation(); }
+    if (s && Date.now() < s.until && event.target instanceof Node && s.node.contains(event.target)) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    // Any click on a button or interactive control dismisses the hover tooltip immediately and arms the press guard (including keyboard activation).
+    if (!touchTip) {
+      hide();
+      const hit = target(event);
+      if (hit && !(event.target instanceof Element && event.target.closest('.menu'))) guard.press(hit);
+    }
   };
   // The tip a finger opened stays when focus moves (the browser moves it when it sends that click); the next touch closes it.
   const blurred = (): void => { if (!touchTip) hide(); };

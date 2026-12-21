@@ -1,10 +1,11 @@
 import { TIMEFRAMES } from './hub.ts';
 import type { Drawn } from './candle-switch.ts';
-import { PALETTES, THEME_ORDER, paletteOf, themeKey } from './theme.ts';
-import { loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
+import { paletteOf, themeKey } from './theme.ts';
+import type { LookSnapshot } from './look.ts';
+import { openLookStudio } from './look-studio.ts';
 import { buildThemeEditor, newThemeEditorState } from './theme-editor.ts';
 import { buildBackup, newBackupState } from './backup-panel.ts';
-import { AVAILABLE_LAYERS, autoTheme, flippedTheme, prefersDark, readCellDetails, themeChange, type Store, type AppState, type Layer, type PhoneTape } from './store.ts';
+import { AVAILABLE_LAYERS, flippedTheme, readCellDetails, themeChange, type Store, type AppState, type Layer, type PhoneTape } from './store.ts';
 import { VPN_HINT, VenueNotice, blockedVenues, idleText, idleVenues } from './venue-notice.ts';
 import type { VenueEntry } from './source.ts';
 import { clock, usd, zoneName } from './format.ts';
@@ -195,18 +196,18 @@ function settingsKey(name: string): HTMLButtonElement {
 const ALIGNED_DECKS = new Set(['market', 'heat', 'chart', 'alerts']), ALIGN_SLACK_PX = 0.5;
 
 function deck(id: string, title: string, ...rows: HTMLElement[][]): HTMLElement {
-  const box = el('fieldset', { class: `deck deck-${id}` }, el('legend', { textContent: title }),
+  const legend = id === 'tools'
+    ? el('legend', { class: 'tools-legend' },
+      el('span', { class: 'lmf-plate', textContent: title, tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }),
+      el('span', { class: 'tools-legend-rule', ariaHidden: 'true' }))
+    : el('legend', { textContent: title });
+  const box = el('fieldset', { class: `deck deck-${id}` }, legend,
     ...rows.filter(r => r.length).map(r => el('div', { class: 'deck-row' }, ...r)));
   box.dataset.deck = id;
-  // The page's mark (styles.css): LMF on its plate, the full name its tip.
-  const legend = box.querySelector('legend');
-  if (id === 'tools' && legend) { legend.dataset.tip = 'LiquidityMapperFast'; legend.setAttribute('aria-label', 'LiquidityMapperFast'); }
   return box;
 }
 
-/** Top bar: market, timeframe, layer, pane toggles, heatmap colour, venues, theme. */
-/** The id of the theme menu's last row (it opens the Theme panel rather than choosing a theme). */
-const EDIT_THEMES = 'edit-themes';
+/** Top bar: market, timeframe, layer, pane toggles, heatmap colour, venues, appearance. */
 
 export class Toolbar {
   readonly root = el('header', { class: 'toolbar' });
@@ -444,7 +445,7 @@ export class Toolbar {
   /** The Walls lit row in the phone Settings sheet, hidden unless the scale is Walls. */
   #heatLitRow: HTMLElement | null = null;
   #source = el('select', { class: 'heat-source', ariaLabel: t('Source'), tip: t('Heatmap source') });
-  #theme = el('button', { class: 'theme-btn', tip: t('Theme: hover to preview, click to keep') });
+  #theme = el('button', { class: 'theme-btn', tip: t('Appearance: design, colours, component details and FPS meter') });
   /** Solid or glass, in any theme (store `material`): a lamp on the full bar, a switch in a phone's Settings. */
   #glass = el('button', { type: 'button', class: 'led-btn glass-btn', textContent: t('Waves'), tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen') });
   #glassSwitch = el('input', { type: 'checkbox' });
@@ -567,6 +568,10 @@ export class Toolbar {
   }
   /** Preview a theme without keeping it (`null` puts the saved one back). */
   onPreviewTheme: (id: string | null) => void = () => {};
+  /** Preview a full appearance snapshot (design + theme + component anatomy) from the Design Studio without saving it (`null` restores). */
+  onPreviewLook: (snapshot: LookSnapshot | null) => void = () => {};
+  /** Refit the desktop cockpit toolbar after an appearance change (e.g. switching frame or LED badge width). */
+  refitAppearance(): void { this.#fit(); }
   /** Hovering a row of the Chart type menu draws the map with it without keeping it (Hidden: without the price); leaving the menu puts the kept one back (null). */
   onPreviewChartType: (id: ChartChoice | null) => void = () => {};
   /** Hovering or focusing a row of a Colour scale list previews that scale on the map (`null` puts the kept one back). */
@@ -1189,7 +1194,7 @@ export class Toolbar {
           ? deck('tools', 'LMF', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
           : deck('tools', 'LMF', [this.#plus, this.#guide], [this.#author, this.#install.root, this.#shot, ...unhosted]);
         tools.classList.toggle('deck-tools-plus', plusPlaced());
-        tools.append(this.#collapse);
+        (tools.querySelector(':scope > legend') ?? tools).append(this.#collapse);
         this.#decks = [
           deck('market', t('Market'), [this.#coin, this.#market], [this.#scope, this.#venuesButton!]),
           deck('time', t('Time'), [this.#timeframes], inCorner ? [] : [this.#recenter]),
@@ -1826,7 +1831,8 @@ export class Toolbar {
     if (this.#theme.dataset.theme === key) return;
     this.#theme.dataset.theme = key;
     const swatch = el('span', { class: 'swatch' }, ...[p.bg, p.panel, p.bid, p.ask].map(color => { const dot = el('i'); dot.style.background = color; return dot; }));
-    this.#theme.replaceChildren(swatch, el('span', { textContent: p.label }));
+    this.#theme.replaceChildren(swatch, el('span', { textContent: t('Appearance') }));
+    this.#theme.setAttribute('aria-label', `${t('Appearance')}: ${p.label}`);
   }
   /** The light-or-dark key shows what a tap brings: the sun on a dark theme, the moon on a light one. */
   #showFlip(id: string): void {
@@ -1875,20 +1881,11 @@ export class Toolbar {
   }
 
   #openThemes(): void {
-    // As this browser holds them now: another tab may have made or changed one.
-    const ownThemes = loadCustomThemes();
-    registerCustomThemes(ownThemes);
-    // Automatic first, as in the language menu: the page's own choice for this screen (on a phone, its light or dark setting), followed while kept.
-    const auto = autoTheme(isPhone() && isCoarse(), prefersDark()), ap = PALETTES[auto]!;
-    const items: MenuItem[] = [{ id: 'auto', label: `${t('Automatic')} · ${ap.label}`, swatch: [ap.bg, ap.panel, ap.text, ap.bid, ap.ask] },
-      ...THEME_ORDER.map(id => { const p = PALETTES[id]!; return { id, label: p.label, swatch: [p.bg, p.panel, p.text, p.bid, p.ask] }; }),
-      // The person's own themes after the built-in ones, then the row that makes or edits one.
-      ...ownThemes.map(theme => { const p = paletteOf(theme.id); return { id: theme.id, label: p.label, swatch: [p.bg, p.panel, p.text, p.bid, p.ask] }; })];
-    const s = this.store.state, own = s.theme.startsWith('custom-') && items.some(item => item.id === s.theme);
-    items.push({ id: EDIT_THEMES, label: own ? t('Edit this theme…') : t('Make your own…'), action: true });
-    openMenu(this.#theme, items, s.themePicked ? s.theme : 'auto', {
-      onPreview: id => this.onPreviewTheme(id === EDIT_THEMES ? null : id === 'auto' ? auto : id),
-      onSelect: id => { if (id === EDIT_THEMES) this.#openThemeEditor(); else this.store.set(themeChange(this.store.state, id === 'auto' ? auto : id, id !== 'auto')); },
+    openLookStudio(this.#theme, this.store, {
+      onPreview: snap => this.onPreviewLook(snap),
+      onEditCustomTheme: () => this.#openThemeEditor(),
+      onCustomizeBar: () => this.openBarCustomizer(),
+      onApplied: () => this.refitAppearance(),
     });
   }
 
@@ -2629,7 +2626,7 @@ export class Toolbar {
           toolsDeck = deck('tools', title, ...rows);
           toolsDeck.classList.add('deck-tools-custom');
         }
-        toolsDeck.append(this.#collapse);
+        (toolsDeck.querySelector(':scope > legend') ?? toolsDeck).append(this.#collapse);
         out.push(toolsDeck);
         continue;
       }

@@ -203,11 +203,15 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
   background: color-mix(in srgb, var(--ui) 16%, var(--face)); color: var(--text); border-color: var(--ui);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui) 32%, transparent);
 }
+:where([data-frame="editor"][data-theme="light"]:not([data-design="baseline"])) button.on {
+  background: color-mix(in srgb, var(--ui) 16%, var(--face)); color: var(--text); border-color: var(--ui);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 65%, transparent);
+}
 
 /* The top bar's decks: a crisp recessed instrument bay in the Editor frame (padding 6px compensates 1px vs 3px double border so intrinsic deck width stays invariant; Paper, Bevel and Text mode draw their own below). */
 :where([data-frame="editor"]) .toolbar .deck { border: 1px solid color-mix(in srgb, var(--edge) 62%, var(--line)); border-radius: var(--radius); padding: 1px 6px 5px; background: color-mix(in srgb, var(--bg) 16%, var(--face)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 32%, transparent); }
-:where([data-frame="editor"]) .toolbar .deck.deck-tools > legend { box-shadow: 0 0 0 3px var(--face); }
-:where([data-frame="editor"]) .toolbar.cockpit .deck-tools > .bar-collapse { background: var(--face); }
+:where([data-frame="editor"]) .toolbar .deck.deck-tools > legend { box-shadow: none; background: transparent; }
+:where([data-frame="editor"]) .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse { background: var(--face); }
 
 /* ==== Paper: the Editor, softer: rounder corners, windows lifted by their outline alone ============================================ */
 :where([data-frame="paper"]) .panel, :where([data-frame="paper"]) .lv-pop, :where([data-frame="paper"]) .menu, :where([data-frame="paper"]) dialog.venues, :where([data-frame="paper"]) .tour-card { box-shadow: 0 2px 0 var(--shadow); }
@@ -461,11 +465,14 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 /* The key that folds the bar away is the desktop's minimize key (Karl, 2026-11-03: "a more faithful Windows 95 type icon"), at the right end of the
    top edge of the deck that bears the page's name, where a window's title bar has it (on the deck's lower edge it stood over the picture key). Folded,
    the bar is a strip of the face with the restore key at its right end; the whole strip still brings the bar back. */
-:root[data-frame="bevel"] .toolbar.cockpit .deck.deck-tools > legend { margin-right: 22px; }
-:where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend { border-radius: 0; color: var(--bar-text); background: var(--bv-bar-bg); box-shadow: 0 0 0 3px var(--face); }
-:root[data-frame="bevel"] .toolbar.cockpit .deck-tools > .bar-collapse { top: -13px; bottom: auto; right: 1px; width: 16px; height: 14px; padding: 0; border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px; background-color: var(--face); color: var(--text); }
-:root[data-frame="bevel"] .toolbar.cockpit .deck-tools > .bar-collapse:active { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; }
-:root[data-frame="bevel"] .toolbar.cockpit .deck-tools > .bar-collapse::before { place-self: start; width: 6px; height: 2px; margin: 8px 0 0 3px; -webkit-mask: var(--bv-minimize) 0 0 / 6px 2px no-repeat; mask: var(--bv-minimize) 0 0 / 6px 2px no-repeat; }
+/* The fold key sits in normal flex flow inside `.tools-legend` at the right end of the LMF deck's header line, guaranteeing zero overlap
+   with the LMF plate or the Guide/Plus row below across every zoom level and browser. */
+:where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend { background: transparent; box-shadow: none; border-radius: 0; }
+:where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate { border-radius: 0; color: var(--bar-text); background: var(--bv-bar-bg); padding: 0 4px; }
+:where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend.tools-legend .tools-legend-rule { height: 2px; background: linear-gradient(var(--lo) 0 1px, var(--hi) 1px 2px); }
+:root[data-frame="bevel"] .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse { position: static; width: 16px; height: 14px; padding: 0; border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px; border-radius: 0; background-color: var(--face); color: var(--text); }
+:root[data-frame="bevel"] .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse:active { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; }
+:root[data-frame="bevel"] .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse::before { place-self: start; width: 6px; height: 2px; margin: 8px 0 0 3px; -webkit-mask: var(--bv-minimize) 0 0 / 6px 2px no-repeat; mask: var(--bv-minimize) 0 0 / 6px 2px no-repeat; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.cockpit.collapsed { padding: 0 2px; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.collapsed > .bar-expand { position: relative; height: 18px; border: 0; background: var(--face); color: var(--text); }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.collapsed > .bar-expand::before {
@@ -868,7 +875,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 html[data-material="glass"] :is(.toolbar, .statusbar, .dock) { position: relative; z-index: 52; background: transparent; box-shadow: none; }
 html[data-material="glass"] .toolbar .deck { background: transparent; box-shadow: none; }
 html[data-material="glass"] .toolbar .deck.deck-tools > legend { box-shadow: none; }
-html[data-material="glass"] .toolbar.cockpit .deck-tools > .bar-collapse { background: transparent; }
+html[data-material="glass"] .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse { background: transparent; }
 html[data-material="glass"] main .splitter { z-index: 52; }
 html[data-material="glass"] main .splitter:not(:hover):not(.active) { background: transparent; border-color: transparent; }
 html[data-material="glass"] :is(.panel, .menu):not(.glass-over) { background: transparent; }
@@ -886,3 +893,401 @@ html[data-material="glass"] :is(.panel, .menu):not(.glass-over) { background: tr
 :where([data-frame="textmode"]) .bar-ed-keep { background: var(--text); color: var(--bg); border-color: var(--text); }
 html[data-material="glass"] :is(.toolbar, .statusbar, .dock, .panel, .menu) :is(button:not(.on):not(.help):not(.menu-item):not(.data-item):not(.chip):not(.dock-tab):not(.waves-btn):not(.tour-btn):not(.tour-invite-go):not(.key-go):not(.data-go):not(.pos-why):not(.rl-copy-prompt):not(.bar-ed-keep):not(.bar-grip):not(.install:hover):not(:active), select) { background-color: color-mix(in srgb, var(--face) 82%, transparent); }
 html[data-material="glass"] .panel-tools { background: color-mix(in srgb, var(--face) 70%, transparent); }
+html[data-material="glass"] :is(.look-studio, .look-studio .menu, .look-studio .ls-inline-panel) { background: var(--panel); }
+
+/* ==== Orthogonal Design Systems (`html[data-design]`) & Component Anatomy (`data-led`, `data-focus`, `data-cap`, `data-finish`) === */
+:root {
+  --mark-gear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3.5'/%3E%3Cpath d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'/%3E%3C/svg%3E");
+}
+
+/* --- Amber Phosphor tactile keycap refinement (Opus + Astra: clear surface step on warm CRT chassis) --- */
+:where([data-theme-id="amber"]) .toolbar :is(button:where(:not(.on, .menu-item, .help, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+  box-shadow: inset 0 1px 0 #3d2c10, inset 0 -1px 0 #000000;
+}
+:where([data-theme-id="amber"]) .toolbar :is(button:where(:not(.on, .menu-item, .help, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select):hover:where(:not(:disabled)) {
+  background: #2c200d;
+  border-color: #c4881a;
+}
+
+/* --- 1. Current Baseline (pre-overhaul LMF flat look) --- */
+:where([data-design="baseline"][data-frame="editor"]) .toolbar .deck {
+  border: 3px double color-mix(in srgb, var(--edge) 55%, var(--line));
+  background: transparent;
+  box-shadow: none;
+  padding: 1px 4px 5px;
+}
+:where([data-design="baseline"][data-frame="editor"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+  box-shadow: none;
+}
+:where([data-design="baseline"][data-frame="editor"]) :is(.panel, .menu, dialog.venues, .tour-card, .hovercard) {
+  box-shadow: 2px 2px 0 var(--shadow);
+}
+:where([data-design="baseline"][data-frame="editor"]) .panel-head { box-shadow: none; }
+:where([data-design="baseline"][data-frame="editor"]) .menu-item:is(:hover, :focus-visible) { box-shadow: none; }
+:where([data-design="baseline"][data-frame="editor"]) .statusbar { column-gap: 16px; }
+:where([data-design="baseline"][data-frame="editor"]) .statusbar > .status-item:not([hidden]) ~ .status-item,
+:where([data-design="baseline"][data-frame="editor"]) .statusbar > .status-forms ~ .status-forms {
+  padding-left: 0; border-left: 0;
+}
+
+/* --- 2. Classic '95 Pure (solid title bars, traditional check marks, zero window drop shadow) --- */
+:where([data-design="classic95"][data-frame="bevel"]) .panel-head,
+:where([data-design="classic95"][data-frame="bevel"]) .sheet-head,
+:where([data-design="classic95"][data-frame="bevel"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate {
+  background: var(--bar);
+}
+:where([data-design="classic95"][data-frame="bevel"]) :is(.panel, .lv-pop, dialog.venues, .tour-card, .menu) {
+  box-shadow: none;
+}
+:where([data-design="classic95"][data-frame="bevel"]) .led-btn[data-state="on"]::before {
+  background: var(--bv-check) center / 7px 7px no-repeat, var(--well);
+}
+:root[data-frame="bevel"]:where([data-design="classic95"]) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar) button.on {
+  background: var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, var(--face));
+  color: var(--text);
+}
+
+/* --- 3. Retro-Futurist '95 (custom dark/light bevel polish on classic and non-classic palettes; always high-contrast var(--text)) --- */
+:root[data-frame="bevel"]:where([data-design="retro95"][data-theme="light"]) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar) button.on {
+  background: linear-gradient(var(--bar), var(--bar)) calc(50% - 1px) 0 / min(calc(100% - 8px), 22px) 2px no-repeat,
+    var(--bv-dither) 0 0 / 2px 2px fixed, var(--face);
+  color: var(--text);
+}
+:root[data-frame="bevel"]:where([data-design="retro95"][data-theme="dark"]) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar) button.on {
+  background: linear-gradient(var(--bv-latch, #52c8ff), var(--bv-latch, #52c8ff)) calc(50% - 1px) 0 / min(calc(100% - 8px), 22px) 2px no-repeat,
+    var(--bv-dither-pressed, var(--bv-dither)) 0 0 / 2px 2px fixed, var(--bv-pressed-well, #0f141d);
+  color: var(--text);
+}
+
+/* --- 4. Neo-Workstation (architectural 1px bevels, sunken LCD status bays, restrained contrast) --- */
+:root[data-design="neows"] { --radius: 2px; }
+:where([data-design="neows"]) .toolbar .deck {
+  border: 1px solid color-mix(in srgb, var(--edge) 52%, var(--line));
+  background: color-mix(in srgb, var(--bg) 24%, var(--face));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 24%, transparent);
+}
+:where([data-design="neows"]) .statusbar { column-gap: 6px; }
+:where([data-design="neows"]) .statusbar > .status-item:not([hidden]),
+:where([data-design="neows"]) .statusbar > .status-forms {
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--well) 70%, var(--title));
+  box-shadow: inset 0 1px 1px color-mix(in srgb, var(--lo) 40%, transparent);
+}
+:where([data-design="neows"]) .statusbar > .status-item:not([hidden]) ~ .status-item,
+:where([data-design="neows"]) .statusbar > .status-forms ~ .status-forms {
+  border-left: 1px solid color-mix(in srgb, var(--edge) 45%, var(--line));
+}
+
+/* --- 5. Precision Workstation (Astra 6.3 Counter-Design: 2px corners, solid keycaps, square lamps, zero resting glow) --- */
+:root[data-design="precision"] { --radius: 2px; }
+:where([data-design="precision"]) .toolbar .deck {
+  border: 1px solid color-mix(in srgb, var(--edge) 68%, var(--line));
+  background: color-mix(in srgb, var(--bg) 18%, var(--panel));
+  box-shadow: none;
+}
+:where([data-design="precision"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent);
+}
+:where([data-design="precision"]) button.on {
+  background: color-mix(in srgb, var(--ui) 20%, var(--face));
+  border-color: var(--ui);
+  color: var(--text);
+  box-shadow: none;
+}
+:where([data-design="precision"]) .led-btn[data-state="on"]::before,
+:where([data-design="precision"]) .led-btn[data-state="on"][data-note]::before,
+:where([data-design="precision"]) :is(.sound-btn, .notify-btn)[data-state="locked"]::before {
+  box-shadow: none;
+}
+
+/* --- 6. Avionics MFD "Annunciator" (Opus Design 7: matte 1px keys, crisp 2px top annunciator bar on latched keys, zero resting glow) --- */
+:root[data-design="avionics"] { --radius: 1px; }
+:where([data-design="avionics"]) .toolbar .deck {
+  border: 1px solid color-mix(in srgb, var(--edge) 55%, var(--line));
+  background: transparent;
+  box-shadow: none;
+}
+:where([data-design="avionics"]) .toolbar .deck > legend {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: .08em;
+}
+:where([data-design="avionics"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--lo) 45%, transparent);
+}
+:where([data-design="avionics"]) button.on {
+  background: var(--face);
+  border-color: var(--ui);
+  color: var(--text);
+  box-shadow: inset 0 2px 0 var(--ui);
+}
+:where([data-design="avionics"]) :is(.panel, .menu, dialog.venues, .tour-card) {
+  box-shadow: 0 6px 16px var(--shadow);
+}
+:where([data-design="avionics"]) .led-btn[data-state="on"]::before,
+:where([data-design="avionics"]) .led-btn[data-state="on"][data-note]::before,
+:where([data-design="avionics"]) :is(.sound-btn, .notify-btn)[data-state="locked"]::before {
+  box-shadow: none;
+}
+
+/* --- 7. Vellum Drafting "Ledger" (Opus Design 8: 0px hairlines, 3px corner ticks on decks, 9% diagonal latch hatch, hard offset shadows) --- */
+:root[data-design="vellum"] { --radius: 0px; }
+:where([data-design="vellum"]) .toolbar .deck {
+  border: 1px solid var(--line);
+  background:
+    linear-gradient(var(--edge), var(--edge)) 0 0 / 3px 1px, linear-gradient(var(--edge), var(--edge)) 0 0 / 1px 3px,
+    linear-gradient(var(--edge), var(--edge)) 100% 0 / 3px 1px, linear-gradient(var(--edge), var(--edge)) 100% 0 / 1px 3px,
+    linear-gradient(var(--edge), var(--edge)) 0 100% / 3px 1px, linear-gradient(var(--edge), var(--edge)) 0 100% / 1px 3px,
+    linear-gradient(var(--edge), var(--edge)) 100% 100% / 3px 1px, linear-gradient(var(--edge), var(--edge)) 100% 100% / 1px 3px;
+  background-repeat: no-repeat;
+  box-shadow: none;
+}
+:where([data-design="vellum"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+  box-shadow: none;
+}
+:where([data-design="vellum"]) button.on {
+  border-color: var(--ui);
+  color: var(--text);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 10%, transparent) 0 1px, transparent 1px 5px), var(--face);
+  box-shadow: none;
+}
+:where([data-design="vellum"]) :is(.panel, .menu, dialog.venues, .tour-card) {
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+/* ==== Component Anatomy Overrides (Concept #4: LED types, Focus rings, Split settings cap, Surface finish) ========================= */
+
+/* --- LED Indicator Styles (`data-led`) --- */
+:where([data-led="jewel"]):not([data-frame="bevel"]) .led-btn::before {
+  width: 7px; height: 7px; border-radius: 50%;
+}
+:where([data-led="pill"]):not([data-bar="compact"]) .led-btn { padding-left: 22px; }
+:where([data-led="pill"]):not([data-bar="compact"]) .led-btn::before {
+  left: 5px; width: 12px; height: 5px; margin-top: -2.5px; border-radius: 3px; border: 0; border-image: none;
+  background: color-mix(in srgb, var(--well) 70%, var(--edge));
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .55), 0 0 0 1px color-mix(in srgb, var(--edge) 65%, transparent);
+}
+:where([data-led="pill"]):not([data-bar="compact"]) .led-btn[data-state="on"]::before {
+  background: var(--bid);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 55%, transparent), 0 0 4px color-mix(in srgb, var(--bid) 42%, transparent);
+}
+:where([data-led="pill"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
+:where([data-led="pill"]):not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
+  background: var(--caution);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--caution) 60%, transparent), 0 0 4px color-mix(in srgb, var(--caution) 42%, transparent);
+}
+:where([data-led="pill"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before {
+  background: var(--ask);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 65%, transparent), 0 0 4px color-mix(in srgb, var(--ask) 45%, transparent);
+}
+
+:where([data-led="square"]):not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn::before {
+  width: 7px; height: 7px; border-radius: 0;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 65%, transparent), 0 0 0 1px color-mix(in srgb, var(--edge) 75%, transparent);
+}
+:where([data-led="square"]):not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn[data-state="on"]::before {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--bid) 55%, #ffffff) 0 32%, var(--bid) 32%);
+}
+:where([data-led="square"]):not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
+:where([data-led="square"]):not([data-frame="bevel"]):not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--caution) 55%, #ffffff) 0 32%, var(--caution) 32%);
+}
+:where([data-led="square"]):not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ask) 55%, #ffffff) 0 32%, var(--ask) 32%);
+}
+
+/* Hardware micro-badge LED (`OFF` / `LIVE` / `WARN` / `ERR` — Concept #4 left; fixed width so toggling never shifts a deck) */
+:where([data-led="badge"]):not([data-bar="compact"]) .led-btn { padding-left: 34px; }
+:where([data-led="badge"]):not([data-bar="compact"]) .statusbar .status-controls .led-btn { padding-left: 34px; }
+:where([data-led="badge"]):not([data-bar="compact"]) .led-btn::before {
+  content: "OFF";
+  left: 4px; top: 50%; width: 25px; height: 13px; margin-top: -6.5px;
+  display: inline-grid; place-items: center;
+  border-radius: 2px; border: 1px solid color-mix(in srgb, var(--edge) 75%, transparent); border-image: none;
+  background: var(--well); color: var(--muted);
+  font: 800 7px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .04em;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .45);
+}
+:where([data-led="badge"]):not([data-bar="compact"]) .led-btn[data-state="on"]::before {
+  content: "LIVE";
+  background: color-mix(in srgb, var(--bid) 20%, var(--well));
+  border-color: var(--bid); color: var(--bid);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--bid) 32%, transparent);
+}
+:where([data-led="badge"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
+:where([data-led="badge"]):not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
+  content: "WARN";
+  background: color-mix(in srgb, var(--caution) 22%, var(--well));
+  border-color: var(--caution); color: var(--caution);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--caution) 32%, transparent);
+}
+:where([data-led="badge"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before {
+  content: "ERR";
+  background: color-mix(in srgb, var(--ask) 22%, var(--well));
+  border-color: var(--ask); color: var(--ask);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--ask) 35%, transparent);
+}
+:where([data-led="badge"][data-theme="light"]):not([data-bar="compact"]) .led-btn[data-state="on"]::before {
+  background: var(--bid); color: #ffffff;
+}
+:where([data-led="badge"][data-theme="light"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
+:where([data-led="badge"][data-theme="light"]):not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
+  background: var(--caution); color: #121418;
+}
+:where([data-led="badge"][data-theme="light"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before {
+  background: var(--ask); color: #ffffff;
+}
+
+/* --- Focus Outline Styles (`data-focus`) --- */
+:where([data-focus="dashed"]) :is(button, select, summary):focus-visible,
+:where([data-focus="dashed"]) .ls-sim-focus {
+  outline: 1px dashed var(--ui);
+  outline-offset: -3px;
+}
+:where([data-focus="brackets"]) :is(button, select, summary):focus-visible,
+:where([data-focus="brackets"]) .ls-sim-focus {
+  outline: 1px solid color-mix(in srgb, var(--ui) 55%, transparent);
+  outline-offset: 1px;
+  box-shadow: inset 2px 2px 0 -1px var(--ui), inset -2px -2px 0 -1px var(--ui), 0 0 0 1px color-mix(in srgb, var(--ui) 35%, transparent);
+}
+:where([data-focus="ring"]) .ls-sim-focus {
+  outline: 2px solid var(--ui);
+  outline-offset: 1px;
+}
+
+/* --- Split Settings End-Cap Icon (`data-cap`) --- */
+:where([data-cap="gear"]) .split > .split-cfg::before {
+  width: 11px; height: 11px;
+  -webkit-mask: var(--mark-gear) center / contain no-repeat;
+  mask: var(--mark-gear) center / contain no-repeat;
+}
+:where([data-frame="bevel"][data-cap="gear"]):not([data-bar="compact"]) .split > .split-cfg::before {
+  left: 3px; top: 4px; width: 10px; height: 10px;
+}
+
+/* --- Explicit Button Surface Finish Override (`data-finish`) --- */
+:where([data-finish="flat"]):not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+  box-shadow: none;
+}
+:where([data-finish="machined"]):not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)), select) {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 48%, transparent);
+}
+
+/* Keep live top-bar editor grips and mini controls clean across all designs and bevel finishes (Astra checklist). */
+:where([data-frame="bevel"]) .toolbar.cockpit.bar-editing .bar-grip {
+  border: 0; border-image: none; background: transparent; box-shadow: none;
+}
+:where([data-frame="bevel"]) .toolbar.cockpit.bar-editing .bar-grip:hover {
+  background: color-mix(in srgb, var(--ui) 16%, transparent);
+}
+:where([data-design="avionics"], [data-design="vellum"], [data-design="precision"], [data-design="neows"]) .toolbar.cockpit.bar-editing .bar-grip {
+  border: 0; background: transparent; box-shadow: none;
+}
+:where([data-design="avionics"], [data-design="vellum"], [data-design="precision"], [data-design="neows"]) .toolbar.cockpit.bar-editing .bar-grip:hover {
+  background: color-mix(in srgb, var(--ui) 14%, transparent);
+}
+:where([data-led="badge"]):not([data-bar="compact"]) .led-btn:not([data-state])::before { content: ""; }
+
+/* ==== In-App Design Studio Modal (`.look-studio`) ================================================================================== */
+.look-studio-backdrop {
+  position: fixed; inset: 0; z-index: 94;
+  background: rgba(6, 8, 12, .52);
+}
+.look-studio {
+  position: fixed; z-index: 95;
+  display: flex; flex-direction: column;
+  width: min(820px, calc(100vw - 24px));
+  max-height: calc(100vh - 28px);
+  background: var(--panel); color: var(--text);
+  overflow: visible;
+}
+.look-studio > .panel-head { flex: none; cursor: grab; user-select: none; }
+.look-studio > .panel-head:active { cursor: grabbing; }
+.look-studio .ls-sub { font-size: 10.5px; color: var(--muted); font-weight: 500; margin-right: auto; }
+.look-studio > .panel-head h3 { flex: 0 0 auto; }
+.look-studio .ls-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 10px 12px;
+}
+.look-studio .menu { z-index: 120; background: var(--panel); }
+
+.ls-top-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ls-field { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; }
+.ls-field-k { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.ls-drop-btn { min-width: 158px; justify-content: space-between; height: 26px; padding: 0 8px; font-weight: 600; }
+.ls-drop-btn:not(.theme-btn)::after {
+  content: ""; flex: none; width: 0; height: 0; border: 4px solid transparent; border-top-color: var(--muted); border-bottom-width: 0; margin-left: 6px;
+}
+.ls-top-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.ls-tool-btn { height: 26px; padding: 0 9px; font-size: 11.5px; }
+
+.ls-design-strip { display: flex; flex-wrap: wrap; gap: 4px; }
+.ls-pill { height: 24px; padding: 0 9px; font-size: 11px; font-weight: 600; }
+.ls-design-desc { font-size: 11px; color: var(--muted); margin-top: -4px; }
+
+.ls-specimen {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 8px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--bg);
+}
+.ls-mock-bar {
+  border: 1px solid var(--edge); border-radius: var(--radius);
+  padding: 4px 6px 5px; gap: 6px;
+}
+.ls-mock-bar .deck-tools { margin-left: auto; min-width: 96px; }
+.ls-micro-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, .9fr) minmax(0, 1fr); gap: 8px; align-items: start; }
+.ls-micro-left { display: flex; flex-direction: column; gap: 8px; }
+.ls-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 7px 8px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+}
+.ls-card-k { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.ls-states-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.ls-states-row button { height: 22px; padding: 0 7px; font-size: 11px; }
+.ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 7%, var(--face)) !important; }
+.ls-sim-active { background: color-mix(in srgb, var(--text) 13%, var(--face)) !important; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 75%, transparent) !important; }
+.ls-fps-preview-row { display: flex; align-items: center; gap: 10px; }
+.ls-fps-slot { flex: none; width: 106px; height: 20px; border-radius: 2px; overflow: hidden; }
+.ls-fps-canvas { display: block; width: 106px; height: 20px; }
+.ls-mock-conn { font-size: 11px; color: var(--muted); display: inline-flex; align-items: center; }
+.ls-mock-conn::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--bid); margin-right: 5px; }
+
+.ls-inline-menu { position: static; width: auto; min-width: 0; max-height: none; z-index: auto; }
+.ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 16%, var(--panel)) !important; box-shadow: inset 2px 0 0 var(--ui); }
+:where([data-frame="bevel"]) .ls-sim-menu-hi { background: var(--bar) !important; color: var(--bar-text) !important; box-shadow: none; }
+.ls-inline-panel { position: static; width: auto; max-height: none; z-index: auto; }
+.ls-inline-panel .panel-head { cursor: default; }
+.ls-inline-panel-body { padding: 7px 9px; gap: 6px; max-height: none; }
+.ls-insp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }
+.ls-insp-row input[type="number"] { width: 74px; height: 22px; padding: 0 5px; font-size: 11px; }
+.ls-insp-row input[type="range"] { width: 92px; margin: 0; }
+
+.ls-anatomy-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 14px;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--title);
+}
+.ls-anat-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ls-anat-k { font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.ls-seg button { height: 22px; padding: 0 7px; font-size: 11px; }
+
+.ls-foot {
+  flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  border-top: 1px solid var(--line); background: var(--title);
+}
+.ls-foot-hint { font-size: 11px; color: var(--muted); margin-right: auto; }
+.ls-foot-actions { display: inline-flex; align-items: center; gap: 6px; }
+.ls-foot button { height: 26px; padding: 0 12px; font-size: 11.5px; font-weight: 600; }
+.ls-apply-btn { min-width: 76px; }
+
+/* Compact / Phone bottom-sheet layout for Design Studio */
+html[data-bar="compact"] .look-studio {
+  left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
+  width: 100% !important; max-height: 88dvh !important; border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+html[data-bar="compact"] .ls-micro-grid { grid-template-columns: 1fr; }
+html[data-bar="compact"] .ls-anatomy-grid { grid-template-columns: 1fr; }
+html[data-bar="compact"] .ls-foot { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+html[data-bar="compact"] .ls-foot-hint { display: none; }
+html[data-bar="compact"] .ls-foot button { min-height: 36px; }

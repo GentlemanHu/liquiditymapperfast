@@ -68,10 +68,16 @@ export const PALETTES: Record<string, Palette> = {
     bid: '#24837b', bidSoft: '#d3e4d9', ask: '#af3029', askSoft: '#efd3c8', candleUp: '#66800b', candleDown: '#af3029', poc: '#5e409d', level: '#6f6e69', vwap: '#205ea6' },
   blush: { label: 'Blush', dark: false, frame: 'paper', bg: '#faf4ed', panel: '#fffaf3', text: '#464261', muted: '#716d8b', line: '#dfdad9', accent: '#907aa9', ui: '#286983',
     bid: '#286983', bidSoft: '#d0d8d8', ask: '#b4637a', askSoft: '#ecd7d6', candleUp: '#286983', candleDown: '#b4637a', poc: '#907aa9', level: '#797593', vwap: '#56949f' },
+  vellum: { label: 'Vellum', dark: false, frame: 'paper', colourSafe: true, bg: '#f7f6f1', panel: '#fbfaf6', text: '#1a1d22', muted: '#55595f', line: '#d9d6cc', accent: '#1f5fbf', ui: '#1f5fbf',
+    bid: '#0084bb', bidSoft: '#cde4ee', ask: '#b8460a', askSoft: '#f2d5c4', candleUp: '#0084bb', candleDown: '#b8460a', poc: '#7a3fb0', level: '#5a5e66', vwap: '#1b7c83',
+    chrome: { edge: '#7c8087', edgeLit: '#ffffff', hi: '#ffffff', lo: '#c7c3b7', face: '#eeece4', title: '#f3f1ea', well: '#ffffff' } },
   daylight: { label: t('Colour-blind safe, light'), dark: false, frame: 'editor', colourSafe: true, bg: '#ffffff', panel: '#f6f8fa', text: '#1f2328', muted: '#59636e', line: '#d1d9e0', accent: '#0969da', ui: '#9a6700',
     bid: '#0969da', bidSoft: '#cee1f8', ask: '#bc4c00', askSoft: '#f2dbcc', candleUp: '#0969da', candleDown: '#bc4c00', poc: '#8250df', level: '#59636e', vwap: '#1b7c83' },
   maxlight: { label: t('High contrast, light'), dark: false, frame: 'editor', bg: '#ffffff', panel: '#f2f2f2', text: '#000000', muted: '#595959', line: '#9f9f9f', accent: '#0031a9', ui: '#0031a9',
     bid: '#00663f', bidSoft: '#cce0d9', ask: '#d00000', askSoft: '#f6cccc', candleUp: '#006800', candleDown: '#a60000', poc: '#531ab6', level: '#595959', vwap: '#005e8b' },
+  nightfall: { label: 'Nightfall', dark: true, frame: 'editor', bg: '#0b0e12', panel: '#11151b', text: '#e8eef6', muted: '#9eabbb', line: '#262d38', accent: '#7aa7ff', ui: '#7aa7ff',
+    bid: '#3ddc97', bidSoft: '#124634', ask: '#ff6b6b', askSoft: '#541e22', candleUp: '#3ddc97', candleDown: '#ff6b6b', poc: '#c48aff', level: '#b4bfd4', vwap: '#f2d95c',
+    chrome: { edge: '#66758a', edgeLit: '#66758a', hi: '#303949', lo: '#06080b', face: '#1c222b', title: '#161b23', well: '#070a0d' } },
   slate: { label: 'Slate', dark: true, frame: 'editor', bg: '#282c34', panel: '#21252b', text: '#b2b8c4', muted: '#8c93a1', line: '#3e4451', accent: '#61afef', ui: '#61afef',
     bid: '#56b6c2', bidSoft: '#36555f', ask: '#e06c75', askSoft: '#5f3f48', candleUp: '#98c379', candleDown: '#e06c75', poc: '#c678dd', level: '#abb2bf', vwap: '#e5c07b' },
   velvet: { label: 'Velvet', dark: true, frame: 'editor', bg: '#282a36', panel: '#21222c', text: '#f8f8f2', muted: '#8491b6', line: '#44475a', accent: '#bd93f9', ui: '#bd93f9',
@@ -86,13 +92,14 @@ export const PALETTES: Record<string, Palette> = {
     bid: '#8abeb7', bidSoft: '#3e4f4e', ask: '#cc6666', askSoft: '#523436', candleUp: '#b5bd68', candleDown: '#cc6666', poc: '#b294bb', level: '#969896', vwap: '#f0c674' },
   maxcontrast: { label: t('High contrast'), dark: true, frame: 'editor', bg: '#000000', panel: '#1e1e1e', text: '#ffffff', muted: '#989898', line: '#646464', accent: '#2fafff', ui: '#2fafff',
     bid: '#00d3d0', bidSoft: '#003f3e', ask: '#ff5f59', askSoft: '#4d1d1b', candleUp: '#44bc44', candleDown: '#ff5f59', poc: '#b6a0ff', level: '#989898', vwap: '#d0bc00' },
-  amber: { label: 'Amber', dark: true, frame: 'textmode', bg: '#000000', panel: '#0a0700', text: '#ffa800', muted: '#b27600', line: '#5c3c00', accent: '#ffa800', ui: '#ffd080',
-    bid: '#ffd080', bidSoft: '#4d3e26', ask: '#c25e00', askSoft: '#3a1c00', candleUp: '#ffd080', candleDown: '#c25e00', poc: '#ffffff', level: '#8c5c00', vwap: '#ffe9b8' },
+  amber: { label: 'Amber', dark: true, frame: 'textmode', bg: '#050300', panel: '#0d0902', text: '#ffa800', muted: '#bd7e00', line: '#5c3c00', accent: '#ffa800', ui: '#ffd080',
+    bid: '#ffd080', bidSoft: '#4d3e26', ask: '#c25e00', askSoft: '#3a1c00', candleUp: '#ffd080', candleDown: '#c25e00', poc: '#ffffff', level: '#8c5c00', vwap: '#ffe9b8',
+    chrome: { edge: '#9a6a12', edgeLit: '#9a6a12', hi: '#3d2c10', lo: '#000000', face: '#22180a', title: '#181106', well: '#020100' } },
   bluemode: { label: 'Blue Mode', dark: true, frame: 'textmode', bg: '#0000aa', panel: '#0000aa', text: '#ffff55', muted: '#aaaaaa', line: '#aaaaaa', accent: '#ffffff', ui: '#55ffff',
     bid: '#55ff55', bidSoft: '#1a4d90', ask: '#ff5555', askSoft: '#4d1a90', candleUp: '#55ff55', candleDown: '#ff5555', poc: '#ff55ff', level: '#aaaaaa', vwap: '#55ffff' },
 };
 /** Order of the theme menu: light themes first, then dark ones from neutral to themed. */
-export const THEME_ORDER = ['light', 'classic', 'latte', 'parchment', 'newsprint', 'blush', 'daylight', 'maxlight', 'dark', 'classicdark', 'darker', 'midnight', 'mocha', 'slate', 'velvet',
+export const THEME_ORDER = ['light', 'classic', 'latte', 'parchment', 'newsprint', 'blush', 'vellum', 'daylight', 'maxlight', 'dark', 'classicdark', 'nightfall', 'darker', 'midnight', 'mocha', 'slate', 'velvet',
   'ember', 'heather', 'deepteal', 'charcoal', 'colorblind', 'maxcontrast', 'terminal', 'amber', 'bluemode'] as const;
 
 /**
@@ -240,7 +247,7 @@ function darkBar(p: Palette): string {
   return tone;
 }
 
-export function chromeFor(p: Palette, strength: number = FRAME_STRENGTH[p.frame]): Chrome {
+export function chromeFor(p: Palette, strength: number = p.chrome?.face ? 1 : FRAME_STRENGTH[p.frame]): Chrome {
   const s = Math.max(0, Math.min(1, strength));
   const out = derivedChrome(p, s), pins = p.chrome;
   if (pins) {
@@ -283,16 +290,97 @@ export function themeVars(palette: Palette): Record<string, string> {
 /** Non-sensitive boot surface hint (background, dark flag, browser theme-color) read inline by `index.html` to avoid a white flash on reload. */
 export const BOOT_SURFACE_KEY = 'hlm-boot-surface';
 
-/** The colour of the browser's own bars (a phone's status bar and address bar): the page's, and in the bevel frame the grey of the top bar, so the two meet. */
-export function themeColorOf(palette: Palette): string { return palette.frame === 'bevel' ? chromeFor(palette).face : palette.bg; }
+const enc = (hex: string): string => encodeURIComponent(hex);
+const svgUrl = (svg: string): string => `url("data:image/svg+xml,${svg}")`;
+const bevelRing = (outerTL: string, outerBR: string, innerTL: string, innerBR: string): string => svgUrl(
+  `%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E`
+  + `%3Cpath%20fill='${enc(outerTL)}'%20d='M0%200h4v1h-4zM0%201h1v3h-1z'/%3E`
+  + `%3Cpath%20fill='${enc(outerBR)}'%20d='M4%200h1v4h-1zM0%204h5v1h-5z'/%3E`
+  + `%3Cpath%20fill='${enc(innerTL)}'%20d='M1%201h2v1h-2zM1%202h1v1h-1z'/%3E`
+  + `%3Cpath%20fill='${enc(innerBR)}'%20d='M3%201h1v2h-1zM1%203h3v1h-3z'/%3E%3C/svg%3E`,
+);
+const etchedRing = (shadow: string, light: string): string => svgUrl(
+  `%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='5'%20height='5'%20shape-rendering='crispEdges'%3E`
+  + `%3Cpath%20fill='${enc(shadow)}'%20d='M0%200h4v1h-4zM0%201h1v2h-1zM3%201h1v2h-1zM0%203h4v1h-4z'/%3E`
+  + `%3Cpath%20fill='${enc(light)}'%20d='M4%200h1v4h-1zM1%201h2v1h-2zM1%202h1v1h-1zM0%204h5v1h-5z'/%3E%3C/svg%3E`,
+);
+const fieldRing = (tl: string, br: string): string => svgUrl(
+  `%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='3'%20height='3'%20shape-rendering='crispEdges'%3E`
+  + `%3Cpath%20fill='${enc(tl)}'%20d='M0%200h2v1h-2zM0%201h1v1h-1z'/%3E`
+  + `%3Cpath%20fill='${enc(br)}'%20d='M2%200h1v2h-1zM0%202h3v1h-3z'/%3E%3C/svg%3E`,
+);
+const ditherTile = (dot: string): string => svgUrl(
+  `%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='2'%20height='2'%20shape-rendering='crispEdges'%3E`
+  + `%3Cpath%20fill='${enc(dot)}'%20d='M0%200h1v1h-1zM1%201h1v1h-1z'/%3E%3C/svg%3E`,
+);
+const checkGlyph = (fill: string): string => svgUrl(
+  `%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E`
+  + `%3Cpath%20fill='${enc(fill)}'%20d='M6%200h1v1h-1zM5%201h2v1h-2zM0%202h1v1h-1zM4%202h3v1h-3zM0%203h2v1h-2zM3%203h3v1h-3zM0%204h5v1h-5zM1%205h3v1h-3zM2%206h1v1h-1z'/%3E%3C/svg%3E`,
+);
+const ledCore = (core: string, hot: string): string => svgUrl(
+  `%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7'%20height='7'%20shape-rendering='crispEdges'%3E`
+  + `%3Crect%20width='7'%20height='7'%20fill='${enc(core)}'/%3E%3Crect%20x='1'%20y='1'%20width='2'%20height='2'%20fill='${enc(hot)}'/%3E%3C/svg%3E`,
+);
 
-export function applyTheme(name: string, persist = true): Palette {
-  const palette = paletteOf(name);
+/**
+ * Dynamic 9-slice SVG bevel maps derived from any palette's resolved chrome tokens so Retro-Futurist '95 and Classic '95 Pure
+ * render crisply with every built-in or custom colour theme (not just Classic 95 Light / Dark).
+ */
+export function bevelMaps(p: Palette, c: Chrome = chromeFor(p)): Record<string, string> {
+  const outerLight = p.dark ? mixHex(c.face, p.text, 0.34) : mixHex(c.face, '#ffffff', 0.92);
+  const innerLight = p.dark ? mixHex(c.face, p.text, 0.18) : mixHex(c.face, '#ffffff', 0.45);
+  const innerDark = p.dark ? mixHex(c.face, '#000000', 0.52) : mixHex(c.face, '#000000', 0.32);
+  const outerDark = p.dark ? mixHex(p.bg, '#000000', 0.65) : mixHex(p.text, '#000000', 0.7);
+  const barEnd = p.dark ? mixHex(c.bar, p.ui, 0.28) : mixHex(c.bar, p.ui, 0.22);
+  const pressedWell = p.dark ? mixHex(c.well, c.face, 0.28) : mixHex(c.face, '#ffffff', 0.4);
+  const pressedDot = p.dark ? mixHex(c.face, c.well, 0.55) : '#ffffff';
+  return {
+    'bv-raised': bevelRing(outerLight, outerDark, innerLight, innerDark),
+    'bv-pressed': bevelRing(outerDark, outerLight, innerDark, innerLight),
+    'bv-sunken': bevelRing(innerDark, outerLight, outerDark, innerLight),
+    'bv-window': bevelRing(innerLight, outerDark, outerLight, innerDark),
+    'bv-etched': etchedRing(innerDark, innerLight),
+    'bv-field': fieldRing(innerDark, innerLight),
+    'bv-dither': ditherTile(p.dark ? innerLight : '#ffffff'),
+    'bv-dither-pressed': ditherTile(pressedDot),
+    'bv-pressed-well': pressedWell,
+    'bv-latch': p.dark ? mixHex(p.ui, '#ffffff', 0.22) : c.bar,
+    'bv-check': checkGlyph(p.dark ? p.bid : p.text),
+    'bv-check-white': checkGlyph(c.barText),
+    'bv-bar-bg': `linear-gradient(90deg, ${c.bar}, ${barEnd})`,
+    'bv-led-on': ledCore(p.bid, mixHex(p.bid, '#ffffff', 0.68)),
+    'bv-led-run': ledCore(c.caution, mixHex(c.caution, '#ffffff', 0.68)),
+    'bv-led-err': ledCore(p.ask, mixHex(p.ask, '#ffffff', 0.68)),
+    'bv-led-lock': ledCore(c.caution, mixHex(c.caution, '#ffffff', 0.62)),
+  };
+}
+
+/** The colour of the browser's own bars (a phone's status bar and address bar): the page's, and in the bevel frame the grey of the top bar, so the two meet. */
+export function themeColorOf(palette: Palette, frame: Frame = palette.frame): string { return frame === 'bevel' ? chromeFor(palette).face : palette.bg; }
+
+const DYNAMIC_BEVEL_KEYS = [
+  'bv-raised', 'bv-pressed', 'bv-sunken', 'bv-window', 'bv-etched', 'bv-field', 'bv-dither', 'bv-dither-pressed',
+  'bv-pressed-well', 'bv-latch', 'bv-check', 'bv-check-white', 'bv-bar-bg', 'bv-led-on', 'bv-led-run', 'bv-led-err', 'bv-led-lock',
+] as const;
+
+export function applyTheme(name: string, persist = true, frameOverride?: Frame): Palette {
+  const id = resolveThemeId(name);
+  const palette = paletteOf(id);
+  const frame = frameOverride ?? palette.frame;
   const root = document.documentElement;
   for (const [key, value] of Object.entries(themeVars(palette))) root.style.setProperty(`--${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`, value);
+  root.dataset.themeId = id;
   root.dataset.theme = palette.dark ? 'dark' : 'light';
-  root.dataset.frame = palette.frame;
-  const barColor = themeColorOf(palette);
+  root.dataset.frame = frame;
+  // Classic 95 Light and Classic 95 Dark use their hand-crafted pixel maps in chrome.css; any other palette worn in a bevel frame
+  // gets dynamically generated 9-slice SVG maps matching its resolved chrome tones.
+  if (frame === 'bevel' && id !== 'classic' && id !== 'classicdark') {
+    const maps = bevelMaps(palette);
+    for (const key of DYNAMIC_BEVEL_KEYS) root.style.setProperty(`--${key}`, maps[key]!);
+  } else {
+    for (const key of DYNAMIC_BEVEL_KEYS) root.style.removeProperty(`--${key}`);
+  }
+  const barColor = themeColorOf(palette, frame);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', barColor);
   if (persist) {
     try {

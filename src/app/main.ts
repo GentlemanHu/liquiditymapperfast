@@ -13,7 +13,8 @@ import { ANCHOR_BAR_MS, PROFILE_ANCHOR_REACH_MS, anchorAt } from './traded/ancho
 import type { DataSource } from './source.ts';
 import { loadKernels } from './kernels.ts';
 import { Store, autoTheme, initialState, slotsFor, themeChange, type AppState } from './store.ts';
-import { applyTheme, paletteOf, resolveThemeId } from './theme.ts';
+import { paletteOf, resolveThemeId } from './theme.ts';
+import { applyLook } from './look.ts';
 import { CUSTOM_THEMES_KEY, loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
 import { RESTORED_KEY, restoreResult } from './backup.ts';
 import { UiGlass } from './glass/ui-glass.ts';
@@ -215,7 +216,7 @@ async function main(): Promise<void> {
   useMarkets(() => store.state.markets);
   setTimeZone(store.state.timeZone);
   setUnits(store.state.units);
-  applyTheme(store.state.theme);
+  applyLook(store.state.theme, store.state.look);
   // A theme never picked follows the device's light or dark setting as it changes (a phone at dusk; `autoTheme`).
   if (typeof matchMedia === 'function') matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
     const s = store.state, id = autoTheme(isPhone() && isCoarse(), e.matches);
@@ -857,7 +858,7 @@ async function main(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (document.hidden) rim.drop(); else rim.woken(); });
   // The chrome turns see-through once the glass can draw behind it: its programs are built beside the page, and it says so itself then.
   const applyMaterial = (): void => {
-    glass.setPalette(applyTheme(store.state.theme));
+    glass.setPalette(applyLook(store.state.theme, store.state.look).palette);
     glass.setOn(store.state.material === 'glass'); liq.setRim(store.state.material === 'glass'); if (store.state.material !== 'glass') rim.drop();
     document.documentElement.dataset.material = glass.showing ? 'glass' : 'solid';
   };
@@ -974,8 +975,22 @@ async function main(): Promise<void> {
   hub.onTraded = () => heat.invalidate();
   hub.onAbsorptionChanged = () => { heat.invalidate(); range.refreshHeld(); };
   toolbar.absorptionInfo = () => heat.absorptionThresholdText();
-  // Hovering a theme shows it everywhere without saving it; leaving the menu puts the saved one back.
-  toolbar.onPreviewTheme = id => { const name = id ?? store.state.theme; glass.setPalette(applyTheme(name, id === null)); for (const p of themedAll()) p.setPalette(name); toolbar.previewTheme(name); };
+  // Hovering a theme or design in the Appearance Studio shows it everywhere without saving it; Cancel puts the saved look back.
+  toolbar.onPreviewTheme = id => {
+    const name = id ?? store.state.theme;
+    const { palette, resolved } = applyLook(name, store.state.look, id === null);
+    glass.setPalette(palette); meter.setStyle(resolved.fps);
+    for (const p of themedAll()) p.setPalette(name);
+    toolbar.previewTheme(name);
+  };
+  toolbar.onPreviewLook = snap => {
+    const theme = snap ? snap.theme : store.state.theme;
+    const look = snap ? snap.look : store.state.look;
+    const { palette, resolved } = applyLook(theme, look, snap === null);
+    glass.setPalette(palette); meter.setStyle(resolved.fps);
+    for (const p of themedAll()) p.setPalette(theme);
+    toolbar.previewTheme(theme);
+  };
   heat.onStats = () => toolbar.sync(store.state, heat.window, heat.drawnScale);
   toolbar.liqScaleOf = () => heat.liqMapScale;
   // A backup restored as this page started (backup.ts): said once.
@@ -1129,7 +1144,12 @@ async function main(): Promise<void> {
     // Every size on the page is written in the one setting's units (units.ts): say they changed, and have whatever writes sizes draw again
     // (the map asks for its raster in the new units; the Range reads what it holds again).
     if (changed.has('units')) { setUnits(state.units); hub.flow.setCoins(state.units === 'coin'); heat.invalidate(); ladder.invalidate(); lower(); cvd.invalidate(); cvd.trades.redraw(); candle.invalidate(); liq.invalidate(); positionsPane?.syncGroups(); range.refreshHeld(); toolbar.refreshOpenPanel(); }
-    if (changed.has('theme')) { glass.setPalette(applyTheme(state.theme)); for (const p of themedAll()) p.setPalette(state.theme); }
+    if (changed.has('theme') || changed.has('look')) {
+      const { palette, resolved } = applyLook(state.theme, state.look);
+      glass.setPalette(palette); meter.setStyle(resolved.fps);
+      for (const p of themedAll()) p.setPalette(state.theme);
+      toolbar.refitAppearance();
+    }
     if (changed.has('material')) { applyMaterial(); hub.setTape(tapeWanted()); if (state.material === 'glass' && liqShown()) glass.greetRim(); }
     // The page's glass draws its next frame with the new strength; the Tape's reads it with each frame it draws.
     if (changed.has('waveStrength')) { glass.setStrength(state.waveStrength); candle.invalidate(); }

@@ -33,6 +33,8 @@ export interface MenuOptions {
    * menu opens from a point of no size, heatmap/cell-menu.ts).
    */
   onClose?: () => void;
+  /** Optional container to mount the menu inside (e.g. a modal dialog so the menu stays inside its interactive subtree). */
+  host?: HTMLElement;
 }
 export interface MenuHandlers {
   /** The pointer or keyboard is on an item (`id`), or has left the menu without choosing (`null`). */
@@ -74,7 +76,7 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     root.append(row);
     rows.push(row);
   }
-  document.body.append(root);
+  (options.host ?? document.body).append(root);
   const place = (): void => {
     // On a phone the stylesheet makes the menu a bottom sheet.
     if (compactBar()) { root.style.top = ''; root.style.left = ''; root.style.maxHeight = ''; return; }

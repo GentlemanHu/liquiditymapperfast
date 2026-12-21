@@ -114,8 +114,17 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
    LMF reversed out of a small plate of the theme's text colour (navy and white in Classic 95, its title bar: chrome.css; the title-bar pair
    elsewhere is a dim grey on the dark themes),
    a ring of the bar's own colour cutting the deck's frame line. The full name is the mark's tip (toolbar.ts). */
-.toolbar .deck.deck-tools > legend { padding: 0 3px; margin-left: 0; font-size: 10px; line-height: 13px; font-weight: 800; letter-spacing: .16em; text-indent: .16em;
-  text-transform: none; color: var(--panel); background: var(--text); border-radius: 2px; box-shadow: 0 0 0 3px var(--panel); }
+/* The last deck's header sits in normal flow inside `<legend class="tools-legend">`: the LMF plate at inline-start, a matching deck hairline
+   rule across the gap, and the fold-bar button at inline-end. Keeping both in flex flow guarantees zero overlap between LMF, the fold key,
+   and the Guide/Plus row below across every browser, design preset, frame, and zoom level. */
+.toolbar .deck.deck-tools > legend { padding: 0; margin: 0; width: 100%; display: flex; align-items: center; gap: 4px; text-transform: none; }
+.toolbar .deck.deck-tools > legend.tools-legend .lmf-plate {
+  display: inline-block; flex: none; padding: 0 3px; font-size: 10px; line-height: 13px; font-weight: 800; letter-spacing: .16em; text-indent: .16em;
+  color: var(--panel); background: var(--text); border-radius: 2px;
+}
+.toolbar .deck.deck-tools > legend.tools-legend .tools-legend-rule {
+  flex: 1; min-width: 6px; height: 1px; background: color-mix(in srgb, var(--edge) 55%, var(--line));
+}
 /* The page's own deck: the Guide and the Author side by side on its first row, the screenshot and installing as marks on its second (Karl, 2026-11-30:
    with the Plus button hidden the Guide stood alone on its row, a gap beside it). Offered, Install and the screenshot halve the second row; not offered,
    the screenshot takes the whole row, so neither row has a hole and the deck is as wide either way. The names' sides are 3 px, not 5, as the Panels
@@ -164,13 +173,18 @@ html[data-frame="textmode"] .toolbar.cockpit .led-btn::before { left: 5px; }
 .toolbar .bar-collapse::before, .toolbar .bar-expand::before { content: ""; width: 14px; height: 14px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 15l6-6 6 6'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 15l6-6 6 6'/%3E%3C/svg%3E") center / contain no-repeat; }
 .toolbar .bar-expand::before { transform: rotate(180deg); }
 .toolbar .bar-collapse:hover, .toolbar .bar-expand:hover, .toolbar .bar-expand:focus-visible, .toolbar .bar-collapse:active, .toolbar .bar-expand:active { color: var(--text); }
-/* `flex: none`: the compact bar is a column, where a basis of 100% of its undetermined height fell back to the arrow's own 16 px. */
-.toolbar.collapsed > .bar-expand { display: grid; flex: none; box-sizing: border-box; width: 100%; height: 12px; min-height: 0; margin: 0; border: 0; border-radius: 0; background: var(--panel); }
+/* Folded: full-width clickable strip with its restore chevron aligned to the right-end gutter matching the fold key's resting spot. */
+.toolbar.collapsed > .bar-expand { display: grid; flex: none; box-sizing: border-box; width: 100%; height: 14px; min-height: 0; margin: 0; padding: 0 10px; justify-items: end; align-items: center; border: 0; border-radius: 0; background: var(--panel); }
 .toolbar.collapsed > .bar-expand::before { width: 12px; height: 12px; }
 .toolbar.cockpit .deck-tools { position: relative; }
-/* On the fieldset's bottom border (its padding box ends above the border line, so the arrow is lowered onto it). */
-.toolbar.cockpit .deck-tools > .bar-collapse { position: absolute; bottom: -8px; right: 3px; box-sizing: border-box; width: 20px; height: 14px; padding: 0; border: 0; border-radius: 0; background: var(--panel); }
-.toolbar.cockpit .deck-tools > .bar-collapse::before { width: 12px; height: 12px; }
+/* In normal flex flow at the inline-end of `.tools-legend`: never collides with the LMF plate or the Guide/Plus row below. */
+.toolbar.cockpit .deck-tools .tools-legend > .bar-collapse {
+  position: static; flex: none; box-sizing: border-box; width: 16px; height: 14px; min-height: 0; padding: 0;
+  border: 1px solid color-mix(in srgb, var(--edge) 65%, var(--line)); border-radius: var(--radius); background: var(--face);
+}
+.toolbar.cockpit .deck-tools .tools-legend > .bar-collapse:hover { border-color: var(--text); }
+.toolbar.cockpit .deck-tools .tools-legend > .bar-collapse:focus-visible { outline-offset: -2px; }
+.toolbar.cockpit .deck-tools .tools-legend > .bar-collapse::before { width: 10px; height: 10px; }
 /* A finger needs a taller strip. */
 @media (pointer: coarse) { .toolbar.collapsed > .bar-expand { height: 22px; } .toolbar.collapsed > .bar-expand::before { width: 16px; height: 16px; } }
 .toolbar .deck-panels .seg.toggles > button:nth-child(-n + 6):not(.seg-marked),
