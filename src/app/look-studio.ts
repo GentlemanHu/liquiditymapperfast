@@ -9,10 +9,10 @@ import { loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
 import { autoTheme, prefersDark, themeChange, type Store } from './store.ts';
 import { PALETTES, THEME_ORDER, isThemeId, paletteOf, resolveThemeId, themeKey } from './theme.ts';
 import {
-  BACKLIGHT_STYLES, CAP_STYLES, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_STYLES, PHILOSOPHIES,
+  BACKLIGHT_STYLES, CAP_STYLES, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_GLOW_STYLES, LED_STYLES, PHILOSOPHIES,
   LookSession, applyLookToElement, designMeta, designsInPhilosophy, philosophyMeta, resolveLook,
   type BacklightStyle, type CapStyle, type DesignId, type DesignPhilosophy, type FinishStyle,
-  type FocusStyle, type FpsStyle, type LedStyle, type LookElementState, type LookSettings, type LookSnapshot,
+  type FocusStyle, type FpsStyle, type LedGlowStyle, type LedStyle, type LookElementState, type LookSettings, type LookSnapshot,
 } from './look.ts';
 import { LED_H, LED_W, drawLed, ledSprites, type LedSprites } from './fps/led.ts';
 import { StreamRing, drawStream } from './fps/stream.ts';
@@ -229,6 +229,11 @@ const LED_LABEL: Readonly<Record<LedStyle, () => string>> = {
   square: () => t('Square'),
   signal: () => t('Signal'),
   badge: () => t('Badge'),
+};
+const LED_GLOW_LABEL: Readonly<Record<LedGlowStyle, () => string>> = {
+  auto: () => t('Auto'),
+  on: () => t('On'),
+  off: () => t('Off'),
 };
 const FOCUS_LABEL: Readonly<Record<FocusStyle, () => string>> = {
   auto: () => t('Auto'),
@@ -536,12 +541,13 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     b.dataset.ledSample = v;
     b.replaceChildren(sample, el('span', { class: 'ls-seg-label', textContent: labelText }));
   }
+  const ledGlowGroup = buildSegGroup('ledGlow', t('LED glow'), LED_GLOW_STYLES, LED_GLOW_LABEL);
   const focusGroup = buildSegGroup('focus', t('Focus ring'), FOCUS_STYLES, FOCUS_LABEL);
   const finishGroup = buildSegGroup('finish', t('Button finish'), FINISH_STYLES, FINISH_LABEL);
   const capGroup = buildSegGroup('cap', t('Settings key'), CAP_STYLES, CAP_LABEL);
   const fpsGroup = buildSegGroup('fps', t('FPS meter'), FPS_STYLES, FPS_LABEL);
 
-  // 6th symmetrical module: Waves surface material (Solid | Glass) — hover-previews across the isolated modal, stages cleanly until Apply.
+  // 7th module: Waves surface material (Solid | Glass) — paired symmetrically beside Key backlight on row 4.
   const wavesTip = t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen');
   const wavesSolidBtn = el('button', { type: 'button', textContent: t('Solid') });
   const wavesGlassBtn = el('button', { type: 'button', textContent: t('Glass') });
@@ -555,8 +561,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     el('div', { class: 'ls-anat-head' }, wavesLabel, wavesReadout),
     wavesSeg,
   ));
-  // Full-width 7th symmetrical rail: Korry N-type / MIL-DTL-7788 transilluminated keycap legends (dark themes only)
-  const backlightGroup = buildSegGroup('backlight', t('Key backlight'), BACKLIGHT_STYLES, BACKLIGHT_LABEL, false, true);
+  // 8th symmetrical module: Korry N-type / MIL-DTL-7788 transilluminated keycap legends (dark themes only)
+  const backlightGroup = buildSegGroup('backlight', t('Key backlight'), BACKLIGHT_STYLES, BACKLIGHT_LABEL);
 
   body.append(topRow, designStrip, specBar, specimenStage, anatomyGrid);
 
@@ -646,6 +652,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   let lastCtrlTheme = '';
   let lastCtrlDesign: DesignId | '' = '';
   let lastCtrlLed: LedStyle | '' = '';
+  let lastCtrlLedGlow: LedGlowStyle | '' = '';
   let lastCtrlFocus: FocusStyle | '' = '';
   let lastCtrlCap: CapStyle | '' = '';
   let lastCtrlFinish: FinishStyle | '' = '';
@@ -773,12 +780,14 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     syncWaves();
 
     if (lastCtrlLed !== snap.look.led) { lastCtrlLed = snap.look.led; for (const [v, b] of ledGroup.map) b.classList.toggle('on', snap.look.led === v); }
+    if (lastCtrlLedGlow !== snap.look.ledGlow) { lastCtrlLedGlow = snap.look.ledGlow; for (const [v, b] of ledGlowGroup.map) b.classList.toggle('on', snap.look.ledGlow === v); }
     if (lastCtrlFocus !== snap.look.focus) { lastCtrlFocus = snap.look.focus; for (const [v, b] of focusGroup.map) b.classList.toggle('on', snap.look.focus === v); }
     if (lastCtrlCap !== snap.look.cap) { lastCtrlCap = snap.look.cap; for (const [v, b] of capGroup.map) b.classList.toggle('on', snap.look.cap === v); }
     if (lastCtrlFinish !== snap.look.finish) { lastCtrlFinish = snap.look.finish; for (const [v, b] of finishGroup.map) b.classList.toggle('on', snap.look.finish === v); }
     if (lastCtrlFps !== snap.look.fps) { lastCtrlFps = snap.look.fps; for (const [v, b] of fpsGroup.map) b.classList.toggle('on', snap.look.fps === v); }
     if (lastCtrlBacklight !== snap.look.backlight) { lastCtrlBacklight = snap.look.backlight; for (const [v, b] of backlightGroup.map) b.classList.toggle('on', snap.look.backlight === v); }
     for (const [v, b] of ledGroup.map) { const s = staged.look.led === v; b.dataset.staged = s ? '1' : '0'; b.setAttribute('aria-pressed', s ? 'true' : 'false'); }
+    for (const [v, b] of ledGlowGroup.map) { const s = staged.look.ledGlow === v; b.dataset.staged = s ? '1' : '0'; b.setAttribute('aria-pressed', s ? 'true' : 'false'); }
     for (const [v, b] of focusGroup.map) { const s = staged.look.focus === v; b.dataset.staged = s ? '1' : '0'; b.setAttribute('aria-pressed', s ? 'true' : 'false'); }
     for (const [v, b] of capGroup.map) { const s = staged.look.cap === v; b.dataset.staged = s ? '1' : '0'; b.setAttribute('aria-pressed', s ? 'true' : 'false'); }
     for (const [v, b] of finishGroup.map) { const s = staged.look.finish === v; b.dataset.staged = s ? '1' : '0'; b.setAttribute('aria-pressed', s ? 'true' : 'false'); }
@@ -787,6 +796,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
     ledGroup.readout.textContent = LED_LABEL[resolved.led]();
     ledGroup.readout.dataset.custom = snap.look.led !== 'auto' ? '1' : '0';
+    ledGlowGroup.readout.textContent = LED_GLOW_LABEL[resolved.ledGlow]();
+    ledGlowGroup.readout.dataset.custom = snap.look.ledGlow !== 'auto' ? '1' : '0';
     focusGroup.readout.textContent = FOCUS_LABEL[resolved.focus]();
     focusGroup.readout.dataset.custom = snap.look.focus !== 'auto' ? '1' : '0';
     finishGroup.readout.textContent = FINISH_LABEL[resolved.finish]();
@@ -808,7 +819,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     if (closed || !pendingSnap) return;
     const snap = pendingSnap;
     const resolvedThemeKey = themeKey(resolveThemeId(snap.theme));
-    const key = `${resolvedThemeKey}|${snap.themePicked ? 1 : 0}|${snap.look.design}|${snap.look.led}|${snap.look.focus}|${snap.look.cap}|${snap.look.finish}|${snap.look.fps}|${snap.look.backlight}`;
+    const key = `${resolvedThemeKey}|${snap.themePicked ? 1 : 0}|${snap.look.design}|${snap.look.led}|${snap.look.ledGlow}|${snap.look.focus}|${snap.look.cap}|${snap.look.finish}|${snap.look.fps}|${snap.look.backlight}`;
     let layoutChanged = false;
     if (key !== lastRenderedKey) {
       lastRenderedKey = key;

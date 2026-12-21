@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PALETTES, THEME_ORDER, bevelMaps, chromeFor, contrastRatio, mixHex, themeKey, themeVars } from '../src/app/theme.ts';
 import {
-  BACKLIGHT_STYLES, CAP_STYLES, DEFAULT_LOOK, DESIGNS, DESIGN_IDS, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_STYLES,
+  BACKLIGHT_STYLES, CAP_STYLES, DEFAULT_LOOK, DESIGNS, DESIGN_IDS, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_GLOW_STYLES, LED_STYLES,
   PHILOSOPHIES, PHILOSOPHY_IDS, LookSession, designsInPhilosophy, philosophyMeta, readLook, resolveLook, sameLook,
 } from '../src/app/look.ts';
 import { closeLookStudio, isLookStudioOpen, openLookStudio, rewritePreviewSelector } from '../src/app/look-studio.ts';
@@ -15,13 +15,13 @@ import { drawScope } from '../src/app/fps/scope.ts';
 import { menuBoxWidth } from '../src/app/menu.ts';
 
 test('readLook validates every field and defaults to Machined Cockpit with live-stream FPS', () => {
-  assert.deepEqual(DEFAULT_LOOK, { design: 'machined', led: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'stream', backlight: 'off' });
+  assert.deepEqual(DEFAULT_LOOK, { design: 'machined', led: 'auto', ledGlow: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'stream', backlight: 'off' });
   assert.deepEqual(readLook(undefined), DEFAULT_LOOK);
   assert.deepEqual(readLook(null), DEFAULT_LOOK);
   assert.deepEqual(readLook([]), DEFAULT_LOOK);
-  assert.deepEqual(readLook({ design: 'bogus', led: 'neon', focus: 42, cap: null, finish: 'gloss', fps: 'fast', backlight: 'uv' }), DEFAULT_LOOK);
-  const custom = readLook({ design: 'avionics', led: 'badge', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'segment', backlight: 'amber' });
-  assert.deepEqual(custom, { design: 'avionics', led: 'badge', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'segment', backlight: 'amber' });
+  assert.deepEqual(readLook({ design: 'bogus', led: 'neon', ledGlow: 'bright', focus: 42, cap: null, finish: 'gloss', fps: 'fast', backlight: 'uv' }), DEFAULT_LOOK);
+  const custom = readLook({ design: 'avionics', led: 'badge', ledGlow: 'on', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'segment', backlight: 'amber' });
+  assert.deepEqual(custom, { design: 'avionics', led: 'badge', ledGlow: 'on', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'segment', backlight: 'amber' });
   assert.equal(sameLook(custom, { ...custom }), true);
   assert.equal(sameLook(custom, DEFAULT_LOOK), false);
 });
@@ -43,6 +43,7 @@ test('all 14 designs across the 5 canonical philosophies pair orthogonally with 
       assert.ok((PHILOSOPHY_IDS as readonly string[]).includes(resolved.philosophy));
       assert.equal(resolved.finishCustom, false);
       assert.ok((LED_STYLES as readonly string[]).includes(resolved.led) && String(resolved.led) !== 'auto');
+      assert.ok((LED_GLOW_STYLES as readonly string[]).includes(resolved.ledGlow) && String(resolved.ledGlow) !== 'auto');
       assert.ok((FOCUS_STYLES as readonly string[]).includes(resolved.focus) && String(resolved.focus) !== 'auto');
       assert.ok((CAP_STYLES as readonly string[]).includes(resolved.cap) && String(resolved.cap) !== 'auto');
       assert.ok((FINISH_STYLES as readonly string[]).includes(resolved.finish) && String(resolved.finish) !== 'auto');
@@ -92,7 +93,7 @@ test('LookSession hover preview never mutates staged or committed state, and Can
   assert.deepEqual(s.staged, {
     theme: 'nightfall',
     themePicked: true,
-    look: { design: 'avionics', led: 'auto', focus: 'brackets', cap: 'auto', finish: 'auto', fps: 'segment', backlight: 'off' },
+    look: { design: 'avionics', led: 'auto', ledGlow: 'auto', focus: 'brackets', cap: 'auto', finish: 'auto', fps: 'segment', backlight: 'off' },
   });
   assert.deepEqual(s.cancel(), initial);
 });
@@ -380,9 +381,9 @@ test('Design Studio isolates hover previews from the background UI, coalesces to
   assert.ok(chrome.includes(':where([data-design="retro95"][data-frame="bevel"]) button:where(:not('), 'Retro 95 hover keeps exclusions inside :where() so .coin-row/.guide-hit hover wins');
   assert.ok(chrome.includes(':where([data-design="precision"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row,'), 'Precision button/hover rules exclude non-key and accent buttons');
   const pillIdx = chrome.indexOf(':root[data-led="pill"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before');
-  const zeroGlowIdx = chrome.indexOf(':root[data-design="avionics"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before');
+  const zeroGlowIdx = chrome.indexOf(':root[data-led-glow="off"]:not([data-bar="compact"]) .led-btn[data-state="on"]:not(.flash)::before');
   const flashIdx = chrome.indexOf(':root[data-led]:not([data-bar="compact"]) .led-btn.sound-btn.flash::before');
-  assert.ok(pillIdx > 0 && zeroGlowIdx > pillIdx && flashIdx > zeroGlowIdx, 'Precision/Avionics zero-glow sits after data-led pill/jewel and before sound-flash');
+  assert.ok(pillIdx > 0 && zeroGlowIdx > pillIdx && flashIdx > zeroGlowIdx, 'LED glow-off gate sits after data-led pill/jewel/square and before sound-flash');
   assert.ok(studioTs.includes('if (layoutChanged || maxSpecimenH === 0) lockSpecimenHeight();'), 'flushPreview avoids forced synchronous layout on pure colour-theme hovers');
   assert.ok(menuTs.includes('const rowHeights = rows.map(row => `${row.offsetHeight}px`);'), 'openMenu batches row height reads before style writes');
   assert.ok(tipTs.includes('if (s && Date.now() < s.until && raw instanceof Node && s.node.contains(raw))'), 'tip swallow uses composedPath origin for Shadow DOM elements');
@@ -393,7 +394,7 @@ test('analog Signal LED, CRT Scope FPS renderer, and symmetrical Design Studio l
   assert.ok(LED_STYLES.includes('signal'));
   assert.ok(FPS_STYLES.includes('scope'));
   const analog = readLook({ design: 'retro95', led: 'signal', focus: 'dashed', cap: 'sliders', finish: 'bevel', fps: 'scope' });
-  assert.deepEqual(analog, { design: 'retro95', led: 'signal', focus: 'dashed', cap: 'sliders', finish: 'bevel', fps: 'scope', backlight: 'off' });
+  assert.deepEqual(analog, { design: 'retro95', led: 'signal', ledGlow: 'auto', focus: 'dashed', cap: 'sliders', finish: 'bevel', fps: 'scope', backlight: 'off' });
   const resolved = resolveLook(PALETTES.classicdark!, analog);
   assert.equal(resolved.led, 'signal');
   assert.equal(resolved.fps, 'scope');
@@ -465,7 +466,7 @@ test('analog Signal LED, CRT Scope FPS renderer, and symmetrical Design Studio l
   assert.ok(chrome.includes('.ls-inline-menu .menu-item { flex: 1 1 auto; align-content: center; }'), 'Inline Overlays menu distributes rows evenly across stretched column height');
   assert.ok(chrome.includes('.look-studio .ls-seg.ls-seg-dense > button { padding: 0 4px; font-size: 10.5px; }'), 'Dense 6-button LED rail tightens padding for verbose locales');
   assert.ok(chrome.includes('.ls-anat-val[data-custom="1"]'), 'Anatomy modules display live resolved spec readouts');
-  assert.ok(chrome.includes('.ls-scope[data-ls-glass="1"] .ls-specimen'), 'Waves Glass previews inside isolated Shadow DOM specimen');
+  assert.ok(chrome.includes(':where(.ls-scope[data-ls-glass="1"]) .ls-specimen'), 'Waves Glass previews inside isolated Shadow DOM specimen without clobbering philosophies');
   assert.ok(chrome.includes('html[data-bar="compact"] .look-studio .ls-seg button { height: auto; min-height: 28px; margin-left: 0; border-radius: var(--radius);'), 'Compact wrapped anatomy segments drop -1px overhang');
   assert.ok(studioTs.includes('drawScope(fpsCtx,'), 'Design Studio live FPS specimen renders Scope mode');
   assert.ok(studioTs.includes("b.dataset.preset = d.id;"), 'Design Preset Bank tags each key with its signature preset emblem');
@@ -498,7 +499,7 @@ test('full-modal Design Studio Shadow DOM isolation, locked desktop geometry, an
   assert.ok(chrome.includes(':where([data-frame="textmode"]:not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding: 0; }'), 'Textmode open dropdown padding compensates 3px double border to exact 3px inset');
   assert.ok(chrome.includes('html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked { display: grid; align-items: stretch; }'), 'locked anatomy rails use CSS Grid for zero-drift button geometry');
   assert.ok(chrome.includes('html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button { width: 100%; margin-left: 0; }'), 'locked anatomy buttons keep identical 100% hit rectangles across all frames');
-  assert.ok(chrome.includes('.ls-scope[data-ls-glass="1"] .look-studio'), 'Waves Glass previews across the full isolated modal');
+  assert.ok(chrome.includes(':where(.ls-scope[data-ls-glass="1"]) .look-studio'), 'Waves Glass previews across the full isolated modal without clobbering philosophies');
   assert.ok(!chrome.includes('backdrop-filter: blur(10px)'), 'Waves Glass modal never uses backdrop-filter (preserves fixed dropdown containing block and 60+ FPS WebGL)');
   // Bevel & Textmode Studio container overrides sit AFTER base .ls-specimen/.ls-anatomy-grid/.ls-foot so they win cleanly in the cascade.
   const baseFootIdx = chrome.indexOf('.ls-foot {');
@@ -700,10 +701,10 @@ test('Design Studio runtime behavior: null canvas safe teardown, lazy LED sprite
     const customBtn = btns().find(b => b.classList.contains('ls-tool-btn') && !b.classList.contains('ls-bar-btn'))!;
     assert.ok(customBtn.textContent.includes('Apply'), `dirty customBtn warns about commit: ${customBtn.textContent}`);
 
-    // Every anatomy rail (including Waves and Key backlight) carries .plain so panel .seg button.on accent fill never clashes with backlight,
+    // Every anatomy rail (including LED glow, Waves and Key backlight) carries .plain so panel .seg button.on accent fill never clashes with backlight,
     // and no anatomy option button carries a floating data-tip over neighboring rows.
     const segs = pg.body.querySelectorAll('.ls-seg');
-    assert.equal(segs.length, 7, '7 anatomy rails rendered (LED, Focus, Finish, Cap, FPS, Waves, Key backlight)');
+    assert.equal(segs.length, 8, '8 symmetrical anatomy rails rendered (LED, LED glow, Focus, Finish, Cap, FPS, Waves, Key backlight)');
     for (const seg of segs) {
       assert.ok(seg.classList.contains('plain'), 'every anatomy rail carries .plain');
       for (const b of seg.querySelectorAll('button')) assert.equal(b.dataset.tip, undefined, 'anatomy option button carries no floating tip');
@@ -723,7 +724,7 @@ test('Design Studio runtime behavior: null canvas safe teardown, lazy LED sprite
     const activePill = presetPills.find(p => p.classList.contains('on')) as unknown as { onpointerenter?: (e: { pointerType: string }) => void };
     activePill.onpointerenter?.({ pointerType: 'mouse' });
     assert.equal(descEl.textContent, prevDesc, 'moving onto already-active preset pill immediately restores active design description');
-    const wavesBtns = segs[5]!.querySelectorAll('button');
+    const wavesBtns = segs[6]!.querySelectorAll('button');
     (wavesBtns[1] as unknown as { onpointerenter?: (e: { pointerType: string }) => void }).onpointerenter?.({ pointerType: 'mouse' });
     assert.ok(descEl.textContent.includes('Waves:'), 'hovering Waves option routes explanation into inline .ls-design-desc');
     designDropBtn.click();
@@ -943,8 +944,21 @@ test('inline LED STYLE specimens, distinct Flat vs Machined finishes, and Astra 
     assert.ok(chrome.includes(`.look-studio .ls-led-ico[data-led-sample="${kind}"]`), `chrome.css defines inline ${kind} LED specimen`);
   }
   const jewelIcoIdx = chrome.indexOf('.look-studio .ls-led-ico[data-led-sample="jewel"]');
-  const flatNoGlowIdx = chrome.indexOf(':where([data-design="precision"], [data-design="avionics"]) .look-studio .ls-led-ico[data-led-sample]');
-  assert.ok(flatNoGlowIdx > jewelIcoIdx && jewelIcoIdx > 0, 'Precision/Avionics zero-glow LED specimen rule matches (0,3,0) specificity after jewel/pill/square');
+  const squareIcoIdx = chrome.indexOf('.look-studio .ls-led-ico[data-led-sample="square"]');
+  const flatNoGlowIdx = chrome.indexOf(':root[data-led-glow="off"] .look-studio .ls-led-ico[data-led-sample]');
+  assert.ok(flatNoGlowIdx > squareIcoIdx && squareIcoIdx > jewelIcoIdx && jewelIcoIdx > 0, 'LED glow-off specimen rule sits after jewel/pill/square/signal/badge');
+  assert.ok(chrome.slice(squareIcoIdx, chrome.indexOf('}', squareIcoIdx)).includes('0 0 3px'), 'inline square LED specimen includes matching phosphor glow when enabled');
+  assert.ok(chrome.includes(':root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn[data-state="on"]::before') && chrome.includes('0 0 4px color-mix(in srgb, var(--bid) 38%, transparent)'), 'non-bevel square LED has phosphor outer glow matching other LED styles');
+  assert.ok(chrome.includes(':root[data-frame="bevel"][data-led="square"][data-led-glow="on"]'), 'bevel square LED supports explicit LED glow On');
+  assert.equal(resolveLook(PALETTES.dark!, { ...DEFAULT_LOOK, design: 'vellum' }).ledGlow, 'off', 'Vellum Drafting defaults LED glow to off');
+  assert.equal(resolveLook(PALETTES.dark!, { ...DEFAULT_LOOK, design: 'vellum', ledGlow: 'on' }).ledGlow, 'on', 'explicit ledGlow=on enables LED glow on Flat designs');
+  assert.equal(resolveLook(PALETTES.dark!, { ...DEFAULT_LOOK, design: 'retro95', ledGlow: 'off' }).ledGlow, 'off', 'explicit ledGlow=off extinguishes LED glow on Retro 95');
+  assert.ok(chrome.includes(':root[data-frame="bevel"] :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before'), 'Bevel locked LED rule matches .led-btn specimen');
+  assert.ok(chrome.includes(':where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i'), 'Smoked Acrylic switch/slider geometry mirrored in chrome.css for Design Studio specimen');
+  assert.ok(chrome.includes(':root[data-design="neupress"]') && chrome.slice(chrome.indexOf(':root[data-design="neupress"]'), chrome.indexOf('}', chrome.indexOf(':root[data-design="neupress"]'))).includes('--neu-float:'), 'Tactile Ceramic defines tight chamfered --neu-float');
+  assert.ok(chrome.includes(':root[data-focus="ring"] :is(input, a):focus-visible'), 'data-focus styles extend to inputs and links');
+  assert.ok(chrome.includes('.toolbar .deck select:where(:not(:disabled))'), 'data-backlight illuminates inline toolbar select controls');
+  assert.ok(studioTs.includes('${snap.look.ledGlow}'), 'flushPreview cache key includes look.ledGlow');
   assert.ok(chrome.includes(':root[data-theme="light"] .look-studio .ls-led-ico[data-led-sample="badge"]'), 'inline Badge specimen calibrates light-theme contrast');
   assert.ok(chrome.includes(':where([data-frame="textmode"]) .look-studio .ls-seg > button.on .ls-led-ico'), 'inline LED specimens stay legible on Textmode inverse latched keys');
   assert.ok(chrome.includes(':root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) .look-studio .ls-led-ico'), 'inline LED specimens suppress backlight text-shadow bleed');

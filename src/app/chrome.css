@@ -399,12 +399,12 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"] .led-btn[data-state="on"][data-note="running"]::before { background: linear-gradient(var(--caution), var(--caution)) center / 7px 7px no-repeat, var(--well); opacity: 1; }
 :root[data-frame="bevel"] .led-btn[data-state="on"][data-note="error"]::before { background: linear-gradient(var(--warn), var(--warn)) center / 7px 7px no-repeat, var(--well); opacity: 1; }
 /* Sound / Notify is on but the browser keeps audio or notifications locked: a check box in its third state, grey on a checker. */
-:root[data-frame="bevel"] :is(.sound-btn, .notify-btn)[data-state="locked"]::before { background: var(--bv-check-grey) center / 7px 7px no-repeat, var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); }
+:root[data-frame="bevel"] :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before { background: var(--bv-check-grey) center / 7px 7px no-repeat, var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); }
 /* Classic 95 Dark (retro-futurist): 7px square phosphor core inside the 13px sunken Win95 socket, keeping real checkboxes checked; `:where([data-theme="dark"])` preserves base specificity so `.sound-btn.flash` and phone `.sheet` sizing win cleanly. */
-:root[data-frame="bevel"]:where([data-theme="dark"]) .led-btn[data-state="on"]::before { background: var(--bv-led-on) center / 7px 7px no-repeat, var(--well); box-shadow: inset 0 0 3px color-mix(in srgb, var(--bid) 30%, transparent); }
-:root[data-frame="bevel"]:where([data-theme="dark"]) .led-btn[data-state="on"][data-note="running"]::before { background: var(--bv-led-run) center / 7px 7px no-repeat, var(--well); box-shadow: inset 0 0 3px color-mix(in srgb, var(--caution) 35%, transparent); }
-:root[data-frame="bevel"]:where([data-theme="dark"]) .led-btn[data-state="on"][data-note="error"]::before { background: var(--bv-led-err) center / 7px 7px no-repeat, var(--well); box-shadow: inset 0 0 3px color-mix(in srgb, var(--ask) 35%, transparent); }
-:root[data-frame="bevel"]:where([data-theme="dark"]) :is(.sound-btn, .notify-btn)[data-state="locked"]::before { background: var(--bv-led-lock) center / 7px 7px no-repeat, var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); box-shadow: none; }
+:root[data-frame="bevel"]:where([data-theme="dark"]) .led-btn[data-state="on"]::before { background: var(--bv-led-on) center / 7px 7px no-repeat, var(--well); box-shadow: inset 0 0 3px color-mix(in srgb, var(--bid) 38%, transparent), 0 0 4px color-mix(in srgb, var(--bid) 36%, transparent); }
+:root[data-frame="bevel"]:where([data-theme="dark"]) .led-btn[data-state="on"][data-note="running"]::before { background: var(--bv-led-run) center / 7px 7px no-repeat, var(--well); box-shadow: inset 0 0 3px color-mix(in srgb, var(--caution) 40%, transparent), 0 0 4px color-mix(in srgb, var(--caution) 36%, transparent); }
+:root[data-frame="bevel"]:where([data-theme="dark"]) .led-btn[data-state="on"][data-note="error"]::before { background: var(--bv-led-err) center / 7px 7px no-repeat, var(--well); box-shadow: inset 0 0 3px color-mix(in srgb, var(--ask) 42%, transparent), 0 0 4px color-mix(in srgb, var(--ask) 40%, transparent); }
+:root[data-frame="bevel"]:where([data-theme="dark"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before { background: var(--bv-led-lock) center / 7px 7px no-repeat, var(--bv-dither) 0 0 / 2px 2px fixed, var(--face); box-shadow: inset 0 0 2px color-mix(in srgb, var(--caution) 32%, transparent), 0 0 3px color-mix(in srgb, var(--caution) 28%, transparent); }
 :root[data-frame="bevel"] .sound-btn.flash::before,
 :root[data-frame="bevel"] .led-btn.sound-btn.flash::before,
 :root[data-frame="bevel"] .glass-btn.flash::before,
@@ -1153,19 +1153,19 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
 }
 :root[data-frame="bevel"]:where([data-design="retro95"]) .led-btn[data-state="on"]::before {
   background: var(--bv-led-on) center / 7px 7px no-repeat, var(--well);
-  box-shadow: inset 0 0 3px color-mix(in srgb, var(--bid) 30%, transparent);
+  box-shadow: inset 0 0 3px color-mix(in srgb, var(--bid) 40%, transparent), 0 0 4px color-mix(in srgb, var(--bid) 38%, transparent);
 }
 :root[data-frame="bevel"]:where([data-design="retro95"]) .led-btn[data-state="on"][data-note="running"]::before {
   background: var(--bv-led-run) center / 7px 7px no-repeat, var(--well);
-  box-shadow: inset 0 0 3px color-mix(in srgb, var(--caution) 35%, transparent);
+  box-shadow: inset 0 0 3px color-mix(in srgb, var(--caution) 42%, transparent), 0 0 4px color-mix(in srgb, var(--caution) 38%, transparent);
 }
 :root[data-frame="bevel"]:where([data-design="retro95"]) .led-btn[data-state="on"][data-note="error"]::before {
   background: var(--bv-led-err) center / 7px 7px no-repeat, var(--well);
-  box-shadow: inset 0 0 3px color-mix(in srgb, var(--ask) 35%, transparent);
+  box-shadow: inset 0 0 3px color-mix(in srgb, var(--ask) 44%, transparent), 0 0 4px color-mix(in srgb, var(--ask) 42%, transparent);
 }
 :root[data-frame="bevel"]:where([data-design="retro95"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
   background: var(--bv-led-lock) center / 7px 7px no-repeat, var(--bv-dither) 0 0 / 2px 2px fixed, var(--face);
-  box-shadow: none;
+  box-shadow: inset 0 0 2px color-mix(in srgb, var(--caution) 34%, transparent), 0 0 3px color-mix(in srgb, var(--caution) 30%, transparent);
 }
 :root[data-frame="bevel"]:where([data-design="retro95"][data-theme="light"]) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button.on {
   background: linear-gradient(var(--ui), var(--ui)) 0 0 / calc(100% - 2px) 2px no-repeat,
@@ -1763,10 +1763,12 @@ html[data-bar="compact"]:where([data-philosophy="material"]:not([data-frame="bev
   --radius: 4px;
   --neu-out: -1.5px -1.5px 3px var(--neu-hi), 1.5px 1.5px 3px var(--neu-lo);
   --neu-in: inset 1.5px 1.5px 3px var(--neu-lo), inset -1.5px -1.5px 3px var(--neu-hi);
+  --neu-float: -2px -2px 6px color-mix(in srgb, var(--neu-hi) 68%, transparent), 4px 4px 10px color-mix(in srgb, var(--neu-lo) 88%, rgba(0, 0, 0, .28));
 }
 :root[data-design="neupress"][data-theme="dark"] {
   --neu-out: -1.5px -1.5px 3px color-mix(in srgb, var(--neu-hi) 68%, transparent), 2px 2px 4px var(--neu-lo);
   --neu-in: inset 2px 2px 4px var(--neu-lo), inset -1.5px -1.5px 3px color-mix(in srgb, var(--neu-hi) 62%, transparent);
+  --neu-float: -2px -2px 6px color-mix(in srgb, var(--neu-hi) 46%, transparent), 5px 5px 12px rgba(0, 0, 0, .74);
 }
 
 :where([data-philosophy="neumorphism"]:not([data-material="glass"], [data-frame="bevel"])) :is(.toolbar, .statusbar, .pane-head) {
@@ -2198,6 +2200,15 @@ html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="be
   background: linear-gradient(180deg, color-mix(in srgb, #ffffff 42%, var(--ui)), var(--ui));
   border: 1px solid var(--gl-rim); box-shadow: 0 2px 6px rgba(0, 0, 0, .32);
 }
+/* Smoked Acrylic (`acrylic`): architectural 4px square-capsule switches & 3px rectangular slider thumbs (matches panels.css in Design Studio specimen) */
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i,
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .lv-sw { border-radius: 4px; }
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i::after,
+:where([data-design="acrylic"]:not([data-frame="bevel"])) .lv-sw::after { border-radius: 3px; }
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-runnable-track { border-radius: 2px; }
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb { width: 10px; height: 14px; margin-top: -5px; border-radius: 3px; }
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-track { border-radius: 2px; }
+:where([data-design="acrylic"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb { width: 10px; height: 14px; border-radius: 3px; }
 /* Map corner buttons over fast-repainting WebGL canvas: translucent glass tint + luminous rim without per-frame backdrop-filter cost */
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history) {
   background: color-mix(in srgb, var(--panel) 80%, transparent);
@@ -2415,16 +2426,34 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
 :root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn[data-state="on"]::before,
 :root[data-led="square"]:not([data-frame="bevel"]) .look-studio .led-btn[data-state="on"]::before {
   background: linear-gradient(135deg, color-mix(in srgb, var(--bid) 55%, #ffffff) 0 32%, var(--bid) 32%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 56%, transparent), 0 0 4px color-mix(in srgb, var(--bid) 38%, transparent);
 }
 :root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
 :root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
 :root[data-led="square"]:not([data-frame="bevel"]) .look-studio .led-btn[data-state="on"][data-note="running"]::before,
 :root[data-led="square"]:not([data-frame="bevel"]) .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
   background: linear-gradient(135deg, color-mix(in srgb, var(--caution) 55%, #ffffff) 0 32%, var(--caution) 32%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--caution) 60%, transparent), 0 0 4px color-mix(in srgb, var(--caution) 38%, transparent);
 }
 :root[data-led="square"]:not([data-frame="bevel"]):not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before,
 :root[data-led="square"]:not([data-frame="bevel"]) .look-studio .led-btn[data-state="on"][data-note="error"]::before {
   background: linear-gradient(135deg, color-mix(in srgb, var(--ask) 55%, #ffffff) 0 32%, var(--ask) 32%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 64%, transparent), 0 0 4px color-mix(in srgb, var(--ask) 42%, transparent);
+}
+/* Explicit phosphor glow for Bevel square sockets whenever LED Glow is active (including light themes & Classic '95 when toggled On) */
+:root[data-frame="bevel"][data-led="square"][data-led-glow="on"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before,
+:root[data-frame="bevel"][data-led="square"][data-led-glow="on"] .look-studio .led-btn[data-state="on"]::before {
+  box-shadow: inset 0 0 3px color-mix(in srgb, var(--bid) 40%, transparent), 0 0 4px color-mix(in srgb, var(--bid) 38%, transparent);
+}
+:root[data-frame="bevel"][data-led="square"][data-led-glow="on"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
+:root[data-frame="bevel"][data-led="square"][data-led-glow="on"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
+:root[data-frame="bevel"][data-led="square"][data-led-glow="on"] .look-studio .led-btn[data-state="on"][data-note="running"]::before,
+:root[data-frame="bevel"][data-led="square"][data-led-glow="on"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
+  box-shadow: inset 0 0 3px color-mix(in srgb, var(--caution) 42%, transparent), 0 0 4px color-mix(in srgb, var(--caution) 36%, transparent);
+}
+:root[data-frame="bevel"][data-led="square"][data-led-glow="on"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before,
+:root[data-frame="bevel"][data-led="square"][data-led-glow="on"] .look-studio .led-btn[data-state="on"][data-note="error"]::before {
+  box-shadow: inset 0 0 3px color-mix(in srgb, var(--ask) 44%, transparent), 0 0 4px color-mix(in srgb, var(--ask) 42%, transparent);
 }
 
 /* Analog 3-bar stepped signal/VU LED (integer pixel coordinates for 1x/2x crispness; cockpit human-factors shape + colour redundancy: 0 dim = OFF, 3 lit = LIVE, 2 lit = WARN, 1 lit = ERR) */
@@ -2540,19 +2569,51 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
 :root[data-led="badge"][data-theme="light"] .look-studio .led-btn[data-state="on"][data-note="error"]::before {
   background: color-mix(in srgb, var(--ask) 82%, #000000); border-color: color-mix(in srgb, var(--ask) 82%, #000000); color: #ffffff;
 }
-/* Zero resting LED blur glow for Precision Workstation & Avionics MFD (placed after data-led so it beats pill/jewel/badge glow while keeping crisp 1px edge and sound-flash) */
-:root[data-design="precision"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before,
-:root[data-design="precision"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note]::before,
-:root[data-design="precision"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
-:root[data-design="precision"] .look-studio .led-btn[data-state="on"]::before,
-:root[data-design="precision"] .look-studio .led-btn[data-state="on"][data-note]::before,
-:root[data-design="precision"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
-:root[data-design="avionics"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before,
-:root[data-design="avionics"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note]::before,
-:root[data-design="avionics"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
-:root[data-design="avionics"] .look-studio .led-btn[data-state="on"]::before,
-:root[data-design="avionics"] .look-studio .led-btn[data-state="on"][data-note]::before,
-:root[data-design="avionics"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
+/* Resting LED glow gate (`data-led-glow="off"` — default on Precision, Avionics, Vellum & Classic '95, or user-toggled Off on any design; keeps crisp 1px socket/border and live sound/wave `.flash`) */
+:root[data-led-glow="off"]:not([data-bar="compact"]) .led-btn[data-state="on"]:not(.flash)::before,
+:root[data-led-glow="off"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note]:not(.flash)::before,
+:root[data-led-glow="off"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]:not(.flash)::before,
+:root[data-led-glow="off"] .look-studio .led-btn[data-state="on"]:not(.flash)::before,
+:root[data-led-glow="off"] .look-studio .led-btn[data-state="on"][data-note]:not(.flash)::before,
+:root[data-led-glow="off"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]:not(.flash)::before {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 54%, transparent);
+}
+:root[data-led-glow="off"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]:not(.flash)::before,
+:root[data-led-glow="off"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]:not(.flash)::before,
+:root[data-led-glow="off"] .look-studio .led-btn[data-state="on"][data-note="running"]:not(.flash)::before,
+:root[data-led-glow="off"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]:not(.flash)::before {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--caution) 58%, transparent);
+}
+:root[data-led-glow="off"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]:not(.flash)::before,
+:root[data-led-glow="off"] .look-studio .led-btn[data-state="on"][data-note="error"]:not(.flash)::before {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ask) 62%, transparent);
+}
+:root[data-led="signal"][data-led-glow="off"]:not([data-bar="compact"]) .led-btn[data-state="on"]:not(.flash)::before,
+:root[data-led="signal"][data-led-glow="off"] .look-studio .led-btn[data-state="on"]:not(.flash)::before {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bid) 42%, transparent);
+}
+:root[data-led="signal"][data-led-glow="off"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]:not(.flash)::before,
+:root[data-led="signal"][data-led-glow="off"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]:not(.flash)::before,
+:root[data-led="signal"][data-led-glow="off"] .look-studio .led-btn[data-state="on"][data-note="running"]:not(.flash)::before,
+:root[data-led="signal"][data-led-glow="off"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]:not(.flash)::before {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--caution) 45%, transparent);
+}
+:root[data-led="signal"][data-led-glow="off"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]:not(.flash)::before,
+:root[data-led="signal"][data-led-glow="off"] .look-studio .led-btn[data-state="on"][data-note="error"]:not(.flash)::before {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ask) 48%, transparent);
+}
+:root[data-led="badge"][data-led-glow="off"]:not([data-bar="compact"]) .led-btn[data-state="on"]:not(.flash)::before,
+:root[data-led="badge"][data-led-glow="off"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note]:not(.flash)::before,
+:root[data-led="badge"][data-led-glow="off"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]:not(.flash)::before,
+:root[data-led="badge"][data-led-glow="off"] .look-studio .led-btn[data-state="on"]:not(.flash)::before,
+:root[data-led="badge"][data-led-glow="off"] .look-studio .led-btn[data-state="on"][data-note]:not(.flash)::before,
+:root[data-led="badge"][data-led-glow="off"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]:not(.flash)::before,
+:root[data-frame="bevel"][data-led="square"][data-led-glow="off"]:not([data-bar="compact"]) .led-btn[data-state="on"]:not(.flash)::before,
+:root[data-frame="bevel"][data-led="square"][data-led-glow="off"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note]:not(.flash)::before,
+:root[data-frame="bevel"][data-led="square"][data-led-glow="off"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]:not(.flash)::before,
+:root[data-frame="bevel"][data-led="square"][data-led-glow="off"] .look-studio .led-btn[data-state="on"]:not(.flash)::before,
+:root[data-frame="bevel"][data-led="square"][data-led-glow="off"] .look-studio .led-btn[data-state="on"][data-note]:not(.flash)::before,
+:root[data-frame="bevel"][data-led="square"][data-led-glow="off"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]:not(.flash)::before {
   box-shadow: none;
 }
 /* Preserve sound-flash and wave-flash LED brightness flicker across all anatomy LED overrides without changing indicator shape */
@@ -2608,6 +2669,13 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
   background-image: linear-gradient(180deg, color-mix(in srgb, #ffffff 78%, transparent) 0%, transparent 50%, color-mix(in srgb, var(--lo) 42%, transparent) 100%);
   box-shadow: inset 0 1px 0 #ffffff, inset 0 -1.5px 0 color-mix(in srgb, var(--edge) 48%, transparent), 0 1px 1.5px rgba(0, 0, 0, .14);
 }
+/* Preserve signature CNC vertical split-key milled undercut on Machined finish `.split > .split-cfg` */
+:root[data-finish="machined"]:where([data-finish="machined"][data-finish-custom="1"], [data-design="machined"], [data-design="neows"])[data-theme="dark"]:not([data-frame="bevel"]) :where(.split > .split-cfg:not(:hover, .open)) {
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--lo) 65%, transparent), inset 0 1px 0 color-mix(in srgb, #ffffff 22%, transparent), inset 0 -1.5px 0 color-mix(in srgb, #000000 52%, transparent), 0 1px 2px rgba(0, 0, 0, .34);
+}
+:root[data-finish="machined"]:where([data-finish="machined"][data-finish-custom="1"], [data-design="machined"], [data-design="neows"])[data-theme="light"]:not([data-frame="bevel"]) :where(.split > .split-cfg:not(:hover, .open)) {
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--lo) 55%, transparent), inset 0 1px 0 #ffffff, inset 0 -1.5px 0 color-mix(in srgb, var(--edge) 48%, transparent), 0 1px 1.5px rgba(0, 0, 0, .14);
+}
 :root[data-finish="machined"]:where([data-finish="machined"][data-finish-custom="1"], [data-design="machined"], [data-design="neows"]):not([data-frame="bevel"]) button:active:where(:not(:disabled, .on, .open, .draw-swatch, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)) {
   background-image: linear-gradient(180deg, color-mix(in srgb, #000000 12%, transparent) 0%, transparent 55%, color-mix(in srgb, #ffffff 6%, transparent) 100%);
   box-shadow: inset 0 1.5px 2px color-mix(in srgb, #000000 45%, transparent), inset 0 -1px 0 color-mix(in srgb, #ffffff 12%, transparent);
@@ -2615,17 +2683,23 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
 
 /* --- Focus Outline Styles (`data-focus`) — placed after `data-finish` so Brackets corner `box-shadow` wins over Flat/Machined finishes --- */
 :root[data-focus="ring"] :is(button, select, summary):focus-visible,
+:root[data-focus="ring"] :is(input, a):focus-visible,
 :root[data-focus="ring"] .ls-sim-focus {
   outline: 2px solid var(--ui);
   outline-offset: 1px;
 }
 :root[data-focus="dashed"] :is(button, select, summary):focus-visible,
+:root[data-focus="dashed"] :is(input, a):focus-visible,
 :root[data-focus="dashed"] .ls-sim-focus {
   outline: 1px dashed var(--ui);
   outline-offset: -3px;
 }
+:root[data-focus="dashed"] :is(input[type="checkbox"], input[type="radio"], input[type="range"], a):focus-visible {
+  outline-offset: 2px;
+}
 :root[data-focus="brackets"] :is(button, select, summary):focus-visible,
 :root[data-focus="brackets"][data-finish] :is(button, select, summary):focus-visible,
+:root[data-focus="brackets"] :is(input, a):focus-visible,
 :root[data-focus="brackets"] :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button.on:focus-visible,
 :root[data-focus="brackets"] .ls-sim-focus,
 :root[data-focus="brackets"][data-finish] .look-studio .ls-sim-focus {
@@ -2702,6 +2776,8 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
 /* Idle backlit legend: crisp 90% transilluminated core, zero scatter (excludes disabled, locked, error, caution, and notice buttons) */
 :root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) :is(
   .toolbar .deck button:where(:not(:disabled, .help, .split-cfg, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .led-btn[data-state="locked"], .led-btn[data-note="error"])),
+  .toolbar .deck select:where(:not(:disabled)),
+  .toolbar .deck .split > .split-cfg:where(:not(:disabled)),
   .toolbar .tb-bar :is(.market, .tb-time .seg button, .plus-btn[data-light="on"]):where(:not(:disabled)),
   .statusbar .status-controls button:where(:not(:disabled, .offbar-btn[data-state="caution"], .led-btn[data-state="locked"], .led-btn[data-note="error"])),
   .look-studio :is(.ls-pill, .ls-drop-btn, .ls-tool-btn, .ls-seg > button, .ls-states-row button, .ls-foot button:not(.ls-apply-btn)):where(:not(:disabled))
@@ -2712,6 +2788,8 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
 /* Hover / focus / open backlit legend: full energized core + crisp 1px bloom */
 :root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) :is(
   .toolbar .deck button:where(:not(:disabled, .help, .split-cfg, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .led-btn[data-state="locked"], .led-btn[data-note="error"])):is(:hover, :focus-visible, .open),
+  .toolbar .deck select:where(:not(:disabled)):is(:hover, :focus-visible),
+  .toolbar .deck .split > .split-cfg:where(:not(:disabled)):is(:hover, :focus-visible, .open),
   .toolbar .tb-bar :is(.market, .tb-time .seg button, .plus-btn[data-light="on"]):where(:not(:disabled)):is(:hover, :focus-visible, .open),
   .statusbar .status-controls button:where(:not(:disabled, .offbar-btn[data-state="caution"], .led-btn[data-state="locked"], .led-btn[data-note="error"])):is(:hover, :focus-visible, .open),
   .look-studio :is(.ls-pill, .ls-drop-btn, .ls-tool-btn, .ls-seg > button, .ls-states-row button, .ls-foot button:not(.ls-apply-btn)):where(:not(:disabled)):is(:hover, :focus-visible, .open, .ls-sim-hover, .ls-sim-focus)
@@ -2952,29 +3030,29 @@ html:not([data-bar="compact"]) .look-studio .ls-spec-bar { flex: none; height: 3
   padding: 9px; border: 1px solid var(--edge); border-radius: var(--radius);
   background: var(--bg);
 }
-/* Isolated Shadow DOM preview of Waves (Glass) mode — updates the full modal cleanly without mutating live background or creating a fixed-position containing block before Apply */
-.ls-scope[data-ls-glass="1"] .look-studio {
+/* Isolated Shadow DOM preview of Waves (Glass) mode — `:where(...)` base lets philosophy studio surfaces blend instead of being clobbered */
+:where(.ls-scope[data-ls-glass="1"]) .look-studio {
   background:
     radial-gradient(110% 70% at 12% 0%, color-mix(in srgb, var(--bid) 10%, transparent), transparent 55%),
     radial-gradient(95% 65% at 88% 100%, color-mix(in srgb, var(--ask) 8%, transparent), transparent 55%),
     color-mix(in srgb, var(--panel) 92%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 58%, transparent), 0 10px 28px color-mix(in srgb, var(--ui) 14%, var(--shadow));
 }
-.ls-scope[data-ls-glass="1"][data-frame="bevel"] .look-studio {
+:where(.ls-scope[data-ls-glass="1"][data-frame="bevel"]) .look-studio {
   background:
     radial-gradient(110% 70% at 12% 0%, color-mix(in srgb, var(--bid) 8%, transparent), transparent 55%),
     color-mix(in srgb, var(--face) 94%, transparent);
 }
-.ls-scope[data-ls-glass="1"] .look-studio :is(.ls-spec-bar, .ls-anatomy-grid, .ls-foot) {
+:where(.ls-scope[data-ls-glass="1"]) .look-studio :is(.ls-spec-bar, .ls-anatomy-grid, .ls-foot) {
   background: color-mix(in srgb, var(--title) 76%, transparent);
 }
-.ls-scope[data-ls-glass="1"] .ls-specimen {
+:where(.ls-scope[data-ls-glass="1"]) .ls-specimen {
   background:
     radial-gradient(120% 90% at 15% 10%, color-mix(in srgb, var(--bid) 14%, transparent), transparent 58%),
     radial-gradient(100% 85% at 88% 82%, color-mix(in srgb, var(--ask) 12%, transparent), transparent 60%),
     linear-gradient(180deg, color-mix(in srgb, var(--ui) 7%, var(--bg)), var(--bg));
 }
-.ls-scope[data-ls-glass="1"] .ls-specimen :is(.ls-mock-bar, .ls-card, .ls-inline-menu, .ls-inline-panel) {
+:where(.ls-scope[data-ls-glass="1"]) .ls-specimen :is(.ls-mock-bar, .ls-card, .ls-inline-menu, .ls-inline-panel) {
   background: color-mix(in srgb, var(--panel) 78%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 55%, transparent), 0 4px 12px color-mix(in srgb, var(--ui) 12%, var(--shadow));
 }
@@ -3005,12 +3083,21 @@ html:not([data-bar="compact"]) .look-studio .ls-mock-bar .deck { min-width: 0; }
 }
 .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 7%, var(--face)) !important; }
 .ls-sim-active { background: color-mix(in srgb, var(--text) 13%, var(--face)) !important; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 75%, transparent) !important; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 8%, var(--title)) !important; box-shadow: none !important; }
+:where([data-design="precision"]:not([data-frame="bevel"])) .ls-sim-active { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 14%, var(--title)) !important; box-shadow: none !important; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 6%, var(--face)) !important; box-shadow: none !important; }
+:where([data-design="avionics"]:not([data-frame="bevel"])) .ls-sim-active { border-color: var(--ui) !important; background: color-mix(in srgb, var(--ui) 12%, var(--face)) !important; box-shadow: none !important; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--ui) 6%, var(--panel)) !important; box-shadow: none !important; }
+:where([data-design="vellum"]:not([data-frame="bevel"])) .ls-sim-active { border-color: var(--ui) !important; background: color-mix(in srgb, var(--ui) 12%, var(--panel)) !important; box-shadow: none !important; }
 :where([data-philosophy="material"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 55%, var(--edge)) !important; background: color-mix(in srgb, var(--ui) 8%, var(--face)) !important; box-shadow: var(--md-dp2) !important; }
 :where([data-philosophy="material"]:not([data-frame="bevel"])) .ls-sim-active { background: color-mix(in srgb, var(--ui) 14%, var(--face)) !important; box-shadow: none !important; }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 45%, var(--neu-edge)) !important; background: color-mix(in srgb, var(--hi) 10%, var(--neu-bg)) !important; box-shadow: var(--neu-out) !important; }
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-sim-active { background: var(--neu-bg) !important; box-shadow: var(--neu-in) !important; }
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 58%, var(--gl-border)) !important; background: color-mix(in srgb, var(--ui) 12%, var(--gl-surface-hi)) !important; box-shadow: inset 0 1px 0 var(--gl-rim), 0 2px 8px color-mix(in srgb, var(--ui) 16%, transparent) !important; }
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-sim-active { background: color-mix(in srgb, var(--ui) 20%, var(--gl-surface-hi)) !important; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .24) !important; }
+:root[data-finish="flat"][data-finish-custom="1"]:not([data-frame="bevel"]) .look-studio :is(.ls-sim-hover, .ls-sim-active) { background-image: none !important; box-shadow: none !important; }
+:root[data-frame="bevel"] .ls-sim-hover { border-color: var(--bv-c-raised) !important; background: var(--face) !important; box-shadow: none !important; }
+:root[data-design="retro95"][data-frame="bevel"] .ls-sim-hover { background: color-mix(in srgb, var(--hi) 22%, var(--face)) !important; }
 :root[data-frame="bevel"] .ls-sim-active { border-width: 2px 0 0 2px !important; border-color: var(--bv-c-pressed) !important; border-image: var(--bv-pressed) 2 / 2px !important; background: var(--face) !important; box-shadow: none !important; }
 :root[data-frame="textmode"] .ls-sim-active { background: var(--text) !important; color: var(--bg); text-shadow: none; box-shadow: none !important; }
 .ls-fps-preview-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -3079,7 +3166,7 @@ html:not([data-bar="compact"]) .look-studio .ls-mock-bar .deck { min-width: 0; }
 .look-studio .ls-led-ico[data-led-sample="square"] {
   width: 7px; height: 7px; border-radius: 0;
   background: linear-gradient(135deg, color-mix(in srgb, var(--bid) 55%, #ffffff) 0 32%, var(--bid) 32%);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 45%, transparent), 0 0 0 1px color-mix(in srgb, var(--bid) 55%, var(--edge));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 55%, var(--edge)), 0 0 3px color-mix(in srgb, var(--bid) 34%, transparent);
 }
 .look-studio .ls-led-ico[data-led-sample="signal"] {
   width: 12px; height: 10px; border-radius: 1px;
@@ -3101,15 +3188,16 @@ html:not([data-bar="compact"]) .look-studio .ls-mock-bar .deck { min-width: 0; }
 }
 .look-studio .ls-led-ico[data-led-sample="badge"]::before { content: "ON"; }
 :root[data-theme="light"] .look-studio .ls-led-ico[data-led-sample="badge"] {
-  background: color-mix(in srgb, var(--bid) 72%, #000000); border-color: color-mix(in srgb, var(--bid) 72%, #000000); color: #ffffff; box-shadow: none;
+  background: color-mix(in srgb, var(--bid) 72%, #000000); border-color: color-mix(in srgb, var(--bid) 72%, #000000); color: #ffffff;
+  box-shadow: 0 0 3px color-mix(in srgb, var(--bid) 26%, transparent);
 }
-:where([data-design="precision"], [data-design="avionics"]) .look-studio .ls-led-ico[data-led-sample] {
+:root[data-led-glow="off"] .look-studio .ls-led-ico[data-led-sample] {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 55%, var(--edge));
 }
-:where([data-design="precision"], [data-design="avionics"]) .look-studio .ls-led-ico[data-led-sample="signal"] {
+:root[data-led-glow="off"] .look-studio .ls-led-ico[data-led-sample="signal"] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bid) 42%, var(--edge));
 }
-:where([data-design="precision"], [data-design="avionics"]) .look-studio .ls-led-ico[data-led-sample="badge"] {
+:root[data-led-glow="off"] .look-studio .ls-led-ico[data-led-sample="badge"] {
   box-shadow: none;
 }
 :where([data-frame="textmode"]) .look-studio .ls-seg > button.on .ls-led-ico {
@@ -3133,6 +3221,7 @@ html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button { wid
 html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button { border-left-width: 0; }
 :root:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button:hover:not(.on):not(:disabled) { box-shadow: inset 1px 0 0 var(--text); }
 :root:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--ui), inset 0 1px 0 color-mix(in srgb, var(--ui) 30%, transparent); }
+:root:is([data-design="precision"], [data-design="vellum"]):not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--ui); }
 :root[data-design="neows"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--caution), inset 0 -2px 0 var(--caution); }
 :root[data-design="avionics"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--ui), inset 0 2px 0 var(--ui); }
 :root[data-philosophy="material"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ui) 72%, var(--edge)), var(--md-dp1); }
@@ -3226,6 +3315,19 @@ html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + but
   box-shadow: inset 0 1px 0 var(--gl-rim), 0 6px 18px rgba(0, 0, 0, .24);
   -webkit-backdrop-filter: var(--gl-blur);
   backdrop-filter: var(--gl-blur);
+}
+/* Philosophy-preserving Waves (Glass) preview blend inside Design Studio */
+:where(.ls-scope[data-ls-glass="1"][data-philosophy="material"]:not([data-frame="bevel"])) .look-studio :is(.ls-mock-bar, .ls-card, .ls-inline-menu, .ls-inline-panel) {
+  background: color-mix(in srgb, var(--md-tint) 82%, transparent);
+}
+:where(.ls-scope[data-ls-glass="1"][data-philosophy="neumorphism"]:not([data-frame="bevel"])) .look-studio :is(.ls-mock-bar, .ls-card, .ls-inline-menu, .ls-inline-panel) {
+  background: color-mix(in srgb, var(--neu-bg) 86%, transparent);
+}
+:where(.ls-scope[data-ls-glass="1"]:not([data-philosophy="glassmorphism"])) .look-studio .ls-specimen {
+  background:
+    radial-gradient(120% 90% at 15% 10%, color-mix(in srgb, var(--bid) 14%, transparent), transparent 58%),
+    radial-gradient(100% 85% at 88% 82%, color-mix(in srgb, var(--ask) 12%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--ui) 7%, var(--bg)), var(--bg));
 }
 html:not([data-bar="compact"]) .look-studio .ls-foot { height: 43px; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .ls-foot { height: 40px; padding: 8px 9px 5px; }

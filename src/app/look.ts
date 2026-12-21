@@ -14,6 +14,7 @@ export type DesignId =
   | 'neumorph' | 'neupress'
   | 'frosted' | 'acrylic';
 export type LedStyle = 'auto' | 'jewel' | 'pill' | 'square' | 'signal' | 'badge';
+export type LedGlowStyle = 'auto' | 'on' | 'off';
 export type FocusStyle = 'auto' | 'ring' | 'dashed' | 'brackets';
 export type CapStyle = 'auto' | 'sliders' | 'gear';
 export type FinishStyle = 'auto' | 'flat' | 'machined' | 'bevel';
@@ -29,6 +30,7 @@ export const DESIGN_IDS: readonly DesignId[] = [
   'frosted', 'acrylic',
 ];
 export const LED_STYLES: readonly LedStyle[] = ['auto', 'jewel', 'pill', 'square', 'signal', 'badge'];
+export const LED_GLOW_STYLES: readonly LedGlowStyle[] = ['auto', 'on', 'off'];
 export const FOCUS_STYLES: readonly FocusStyle[] = ['auto', 'ring', 'dashed', 'brackets'];
 export const CAP_STYLES: readonly CapStyle[] = ['auto', 'sliders', 'gear'];
 export const FINISH_STYLES: readonly FinishStyle[] = ['auto', 'flat', 'machined', 'bevel'];
@@ -38,6 +40,7 @@ export const BACKLIGHT_STYLES: readonly BacklightStyle[] = ['off', 'amber', 'gre
 export interface LookSettings {
   design: DesignId;
   led: LedStyle;
+  ledGlow: LedGlowStyle;
   focus: FocusStyle;
   cap: CapStyle;
   finish: FinishStyle;
@@ -48,6 +51,7 @@ export interface LookSettings {
 export const DEFAULT_LOOK: Readonly<LookSettings> = {
   design: 'machined',
   led: 'auto',
+  ledGlow: 'auto',
   focus: 'auto',
   cap: 'auto',
   finish: 'auto',
@@ -81,6 +85,7 @@ export interface DesignMeta {
   /** The design's natural component defaults when an anatomy control is set to Auto. */
   defaults: {
     led: Exclude<LedStyle, 'auto'>;
+    ledGlow: Exclude<LedGlowStyle, 'auto'>;
     focus: Exclude<FocusStyle, 'auto'>;
     cap: Exclude<CapStyle, 'auto'>;
     finish: Exclude<FinishStyle, 'auto'>;
@@ -89,24 +94,24 @@ export interface DesignMeta {
 
 export const DESIGNS: readonly DesignMeta[] = [
   // Skeuomorphism
-  { id: 'machined', philosophy: 'skeuomorphism', label: () => t('Machined Cockpit'), note: () => t('Calibrated specular rims, pill lamps, milled split keys'), defaults: { led: 'pill', focus: 'ring', cap: 'gear', finish: 'machined' } },
-  { id: 'retro95', philosophy: 'skeuomorphism', label: () => t('Retro-Futurist ’95'), note: () => t('Pixel bevels, cobalt title gradients, glowing phosphor squares'), defaults: { led: 'square', focus: 'dashed', cap: 'sliders', finish: 'bevel' } },
-  { id: 'classic95', philosophy: 'skeuomorphism', label: () => t('Classic ’95 Pure'), note: () => t('Faithful 1995 desktop bevels, solid title bars, check marks'), defaults: { led: 'square', focus: 'dashed', cap: 'sliders', finish: 'bevel' } },
-  { id: 'neows', philosophy: 'skeuomorphism', label: () => t('Neo-Workstation'), note: () => t('Architectural hairlines, recessed instrument bays, calm contrast'), defaults: { led: 'pill', focus: 'ring', cap: 'sliders', finish: 'machined' } },
+  { id: 'machined', philosophy: 'skeuomorphism', label: () => t('Machined Cockpit'), note: () => t('Calibrated specular rims, pill lamps, milled split keys'), defaults: { led: 'pill', ledGlow: 'on', focus: 'ring', cap: 'gear', finish: 'machined' } },
+  { id: 'retro95', philosophy: 'skeuomorphism', label: () => t('Retro-Futurist ’95'), note: () => t('Pixel bevels, cobalt title gradients, glowing phosphor squares'), defaults: { led: 'square', ledGlow: 'on', focus: 'dashed', cap: 'sliders', finish: 'bevel' } },
+  { id: 'classic95', philosophy: 'skeuomorphism', label: () => t('Classic ’95 Pure'), note: () => t('Faithful 1995 desktop bevels, solid title bars, check marks'), defaults: { led: 'square', ledGlow: 'off', focus: 'dashed', cap: 'sliders', finish: 'bevel' } },
+  { id: 'neows', philosophy: 'skeuomorphism', label: () => t('Neo-Workstation'), note: () => t('Architectural hairlines, recessed instrument bays, calm contrast'), defaults: { led: 'pill', ledGlow: 'on', focus: 'ring', cap: 'sliders', finish: 'machined' } },
   // Flat Design
-  { id: 'precision', philosophy: 'flat', label: () => t('Precision Workstation'), note: () => t('Compact 2 px corners, solid keycaps, square lamps, zero glow'), defaults: { led: 'square', focus: 'ring', cap: 'gear', finish: 'flat' } },
-  { id: 'avionics', philosophy: 'flat', label: () => t('Avionics MFD'), note: () => t('Matte soft-keys with a crisp top annunciator bar when latched'), defaults: { led: 'pill', focus: 'ring', cap: 'gear', finish: 'flat' } },
-  { id: 'vellum', philosophy: 'flat', label: () => t('Vellum Drafting'), note: () => t('Square hairlines, corner dimension ticks, hatched latch, brackets'), defaults: { led: 'square', focus: 'brackets', cap: 'sliders', finish: 'flat' } },
-  { id: 'baseline', philosophy: 'flat', label: () => t('Current Baseline'), note: () => t('Original pre-overhaul LiquidityMapperFast styling'), defaults: { led: 'jewel', focus: 'ring', cap: 'sliders', finish: 'flat' } },
+  { id: 'precision', philosophy: 'flat', label: () => t('Precision Workstation'), note: () => t('Compact 2 px corners, solid keycaps, square lamps, zero glow'), defaults: { led: 'square', ledGlow: 'off', focus: 'ring', cap: 'gear', finish: 'flat' } },
+  { id: 'avionics', philosophy: 'flat', label: () => t('Avionics MFD'), note: () => t('Matte soft-keys with a crisp top annunciator bar when latched'), defaults: { led: 'pill', ledGlow: 'off', focus: 'ring', cap: 'gear', finish: 'flat' } },
+  { id: 'vellum', philosophy: 'flat', label: () => t('Vellum Drafting'), note: () => t('Square hairlines, corner dimension ticks, hatched latch, brackets'), defaults: { led: 'square', ledGlow: 'off', focus: 'brackets', cap: 'sliders', finish: 'flat' } },
+  { id: 'baseline', philosophy: 'flat', label: () => t('Current Baseline'), note: () => t('Original pre-overhaul LiquidityMapperFast styling'), defaults: { led: 'jewel', ledGlow: 'on', focus: 'ring', cap: 'sliders', finish: 'flat' } },
   // Material Design
-  { id: 'material', philosophy: 'material', label: () => t('Material Paper'), note: () => t('Layered digital paper sheets, tonal elevation, soft ambient shadows'), defaults: { led: 'jewel', focus: 'ring', cap: 'sliders', finish: 'flat' } },
-  { id: 'matcard', philosophy: 'material', label: () => t('Material Surface'), note: () => t('High-density layered desktop cards, crisp elevation steps, accent rails'), defaults: { led: 'pill', focus: 'ring', cap: 'sliders', finish: 'flat' } },
+  { id: 'material', philosophy: 'material', label: () => t('Material Paper'), note: () => t('Layered digital paper sheets, tonal elevation, soft ambient shadows'), defaults: { led: 'jewel', ledGlow: 'on', focus: 'ring', cap: 'sliders', finish: 'flat' } },
+  { id: 'matcard', philosophy: 'material', label: () => t('Material Surface'), note: () => t('High-density layered desktop cards, crisp elevation steps, accent rails'), defaults: { led: 'pill', ledGlow: 'on', focus: 'ring', cap: 'sliders', finish: 'flat' } },
   // Neumorphism
-  { id: 'neumorph', philosophy: 'neumorphism', label: () => t('Soft Extruded'), note: () => t('Extruded matte pillows, dual light/dark shadows, carved concave wells'), defaults: { led: 'jewel', focus: 'ring', cap: 'sliders', finish: 'flat' } },
-  { id: 'neupress', philosophy: 'neumorphism', label: () => t('Tactile Ceramic'), note: () => t('Sculpted matte-ceramic keys, crisp chamfered dual shadows, recessed detents'), defaults: { led: 'pill', focus: 'ring', cap: 'gear', finish: 'flat' } },
+  { id: 'neumorph', philosophy: 'neumorphism', label: () => t('Soft Extruded'), note: () => t('Extruded matte pillows, dual light/dark shadows, carved concave wells'), defaults: { led: 'jewel', ledGlow: 'on', focus: 'ring', cap: 'sliders', finish: 'flat' } },
+  { id: 'neupress', philosophy: 'neumorphism', label: () => t('Tactile Ceramic'), note: () => t('Sculpted matte-ceramic keys, crisp chamfered dual shadows, recessed detents'), defaults: { led: 'pill', ledGlow: 'on', focus: 'ring', cap: 'gear', finish: 'flat' } },
   // Glassmorphism
-  { id: 'frosted', philosophy: 'glassmorphism', label: () => t('Frosted Glass'), note: () => t('Translucent frosted panels, backdrop blur, thin luminous light borders'), defaults: { led: 'jewel', focus: 'ring', cap: 'sliders', finish: 'flat' } },
-  { id: 'acrylic', philosophy: 'glassmorphism', label: () => t('Smoked Acrylic'), note: () => t('Satin smoked architectural glass, crisp catchlight rims, dense clarity'), defaults: { led: 'pill', focus: 'ring', cap: 'gear', finish: 'flat' } },
+  { id: 'frosted', philosophy: 'glassmorphism', label: () => t('Frosted Glass'), note: () => t('Translucent frosted panels, backdrop blur, thin luminous light borders'), defaults: { led: 'jewel', ledGlow: 'on', focus: 'ring', cap: 'sliders', finish: 'flat' } },
+  { id: 'acrylic', philosophy: 'glassmorphism', label: () => t('Smoked Acrylic'), note: () => t('Satin smoked architectural glass, crisp catchlight rims, dense clarity'), defaults: { led: 'pill', ledGlow: 'on', focus: 'ring', cap: 'gear', finish: 'flat' } },
 ];
 
 export function designMeta(id: DesignId): DesignMeta {
@@ -126,6 +131,7 @@ export function readLook(raw: unknown): LookSettings {
   return {
     design: isOneOf(obj.design, DESIGN_IDS) ? obj.design : DEFAULT_LOOK.design,
     led: isOneOf(obj.led, LED_STYLES) ? obj.led : DEFAULT_LOOK.led,
+    ledGlow: isOneOf(obj.ledGlow, LED_GLOW_STYLES) ? obj.ledGlow : DEFAULT_LOOK.ledGlow,
     focus: isOneOf(obj.focus, FOCUS_STYLES) ? obj.focus : DEFAULT_LOOK.focus,
     cap: isOneOf(obj.cap, CAP_STYLES) ? obj.cap : DEFAULT_LOOK.cap,
     finish: isOneOf(obj.finish, FINISH_STYLES) ? obj.finish : DEFAULT_LOOK.finish,
@@ -135,7 +141,7 @@ export function readLook(raw: unknown): LookSettings {
 }
 
 export function sameLook(a: LookSettings, b: LookSettings): boolean {
-  return a.design === b.design && a.led === b.led && a.focus === b.focus && a.cap === b.cap && a.finish === b.finish && a.fps === b.fps && a.backlight === b.backlight;
+  return a.design === b.design && a.led === b.led && a.ledGlow === b.ledGlow && a.focus === b.focus && a.cap === b.cap && a.finish === b.finish && a.fps === b.fps && a.backlight === b.backlight;
 }
 
 export interface ResolvedLook {
@@ -143,6 +149,7 @@ export interface ResolvedLook {
   philosophy: DesignPhilosophy;
   frame: Frame;
   led: Exclude<LedStyle, 'auto'>;
+  ledGlow: Exclude<LedGlowStyle, 'auto'>;
   focus: Exclude<FocusStyle, 'auto'>;
   cap: Exclude<CapStyle, 'auto'>;
   finish: Exclude<FinishStyle, 'auto'>;
@@ -155,6 +162,7 @@ export interface ResolvedLook {
 export function resolveLook(palette: Palette, look: LookSettings): ResolvedLook {
   const meta = designMeta(look.design);
   const led = look.led === 'auto' ? meta.defaults.led : look.led;
+  const ledGlow = look.ledGlow === 'auto' ? meta.defaults.ledGlow : look.ledGlow;
   const focus = look.focus === 'auto' ? meta.defaults.focus : look.focus;
   const cap = look.cap === 'auto' ? meta.defaults.cap : look.cap;
   const finish = look.finish === 'auto' ? meta.defaults.finish : look.finish;
@@ -164,7 +172,7 @@ export function resolveLook(palette: Palette, look: LookSettings): ResolvedLook 
   else if (finish === 'bevel') frame = 'bevel';
   else frame = 'editor';
   const backlight: BacklightStyle = palette.dark ? look.backlight : 'off';
-  return { design: look.design, philosophy: meta.philosophy, frame, led, focus, cap, finish, finishCustom, fps: look.fps, backlight };
+  return { design: look.design, philosophy: meta.philosophy, frame, led, ledGlow, focus, cap, finish, finishCustom, fps: look.fps, backlight };
 }
 
 export interface LookElementState {
@@ -176,6 +184,7 @@ function writeLookDataset(target: HTMLElement, resolved: ResolvedLook): void {
   if (target.dataset.design !== resolved.design) target.dataset.design = resolved.design;
   if (target.dataset.philosophy !== resolved.philosophy) target.dataset.philosophy = resolved.philosophy;
   if (target.dataset.led !== resolved.led) target.dataset.led = resolved.led;
+  if (target.dataset.ledGlow !== resolved.ledGlow) target.dataset.ledGlow = resolved.ledGlow;
   if (target.dataset.focus !== resolved.focus) target.dataset.focus = resolved.focus;
   if (target.dataset.cap !== resolved.cap) target.dataset.cap = resolved.cap;
   if (target.dataset.finish !== resolved.finish) target.dataset.finish = resolved.finish;
