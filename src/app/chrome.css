@@ -934,6 +934,11 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: color-mix(in srgb, var(--bg) 24%, var(--face));
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 38%, transparent), 0 1px 0 color-mix(in srgb, var(--hi) 14%, transparent);
 }
+/* Glareshield / eyebrow floodlight wash (Cockpit Theory / Astra P2): shallow 16px overhead gradient inside dark solid Machined Cockpit bays */
+:where([data-design="machined"][data-frame="editor"][data-theme="dark"][data-finish="machined"]:not([data-material="glass"], [data-ls-glass="1"])) .toolbar .deck {
+  --deck-base: color-mix(in srgb, var(--bg) 24%, var(--face));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hi) 12%, var(--deck-base)), var(--deck-base) 16px);
+}
 :where([data-design="machined"][data-frame="editor"]) .toolbar .deck > legend {
   color: color-mix(in srgb, var(--text) 72%, var(--muted));
 }
@@ -1203,6 +1208,11 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   border-color: var(--caution);
   color: var(--text);
   box-shadow: inset 0 -2px 0 var(--caution);
+}
+/* Perimeter collar on explicitly open Neo-Workstation controls (zero-blur inset bezel outline, distinct from keyboard focus) */
+:where([data-design="neows"]:not([data-frame="bevel"])) button.open:where(:not(.on)) {
+  border-color: color-mix(in srgb, var(--caution) 72%, var(--edge));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--caution) 52%, transparent);
 }
 :where([data-design="neows"]:not([data-frame="bevel"])) :is(.panel, .menu, dialog.venues, .tour-card) {
   border-top: 2px solid var(--caution);
@@ -1987,6 +1997,16 @@ html[data-material="glass"][data-philosophy="neumorphism"]:not([data-frame="beve
   background: color-mix(in srgb, var(--gl-surface-hi) 62%, transparent);
   box-shadow: inset 0 1px 0 var(--gl-rim);
 }
+/* Edge-lit light-plate acrylic deck thickness & crisp open-control perimeter halo for Smoked Acrylic (zero extra backdrop-filter cost) */
+:where([data-design="acrylic"]:not([data-material="glass"], [data-frame="bevel"])) .toolbar .deck {
+  box-shadow:
+    inset 0 1px 0 var(--gl-rim),
+    inset 1px 0 0 color-mix(in srgb, var(--gl-rim) 55%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--gl-rim) 55%, transparent);
+}
+:where([data-design="acrylic"]:not([data-frame="bevel"])) button.open:where(:not(.on)) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui) 55%, var(--gl-rim));
+}
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
   background: var(--gl-surface-hi);
   border-color: var(--gl-border);
@@ -2453,7 +2473,7 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ask) 45%, transparent), 0 0 4px color-mix(in srgb, var(--ask) 32%, transparent);
 }
 
-/* Hardware micro-badge LED (`OFF` / `LIVE` / `WARN` / `ERR` — Concept #4 left; fixed width so toggling never shifts a deck) */
+/* Hardware micro-badge LED (`OFF` / `LIVE` / `WAIT` / `WARN` / `ERR` — fixed 25x13px annunciator; non-glossy high-contrast >=5.0:1 light & >=6.4:1 dark across all 26 palettes; dead-front idle on Avionics MFD) */
 :root[data-led="badge"]:not([data-bar="compact"]) .led-btn,
 :root[data-led="badge"]:not([data-bar="compact"]) .toolbar.cockpit .led-btn,
 :root[data-led="badge"]:not([data-bar="compact"]) .statusbar .status-controls .led-btn,
@@ -2465,46 +2485,59 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
   left: 4px; top: 50%; width: 25px; height: 13px; margin-top: -6.5px;
   display: inline-grid; place-items: center;
   border-radius: 2px; border: 1px solid color-mix(in srgb, var(--edge) 75%, transparent); border-image: none;
-  background: linear-gradient(180deg, rgba(255, 255, 255, .06) 0 46%, transparent 50%), var(--well); color: var(--muted);
+  background: var(--well); color: var(--muted);
   font: 800 7px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .04em;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .35);
+}
+/* Dead-front annunciator restraint on Avionics MFD: extinguish unlit OFF inscription while retaining the dark recessed annunciator housing */
+:root[data-design="avionics"][data-led="badge"]:not([data-bar="compact"]) .led-btn[data-state="off"]::before,
+:root[data-design="avionics"][data-led="badge"] .look-studio .led-btn[data-state="off"]::before {
+  content: "";
+  background: color-mix(in srgb, var(--bg) 72%, var(--well));
+  border-color: color-mix(in srgb, var(--edge) 55%, transparent);
   box-shadow: inset 0 1px 1px rgba(0, 0, 0, .45);
 }
 :root[data-led="badge"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before,
 :root[data-led="badge"] .look-studio .led-btn[data-state="on"]::before {
   content: "LIVE";
-  background: linear-gradient(180deg, rgba(255, 255, 255, .10) 0 46%, transparent 50%), color-mix(in srgb, var(--bid) 20%, var(--well));
-  border-color: var(--bid); color: var(--bid);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--bid) 32%, transparent);
+  background: color-mix(in srgb, var(--bid) 14%, var(--well));
+  border-color: var(--bid); color: var(--text);
+  box-shadow: 0 0 3px color-mix(in srgb, var(--bid) 28%, transparent);
 }
 :root[data-led="badge"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
+:root[data-led="badge"] .look-studio .led-btn[data-state="on"][data-note="running"]::before {
+  content: "WAIT";
+  background: color-mix(in srgb, var(--caution) 14%, var(--well));
+  border-color: var(--caution); color: var(--text);
+  box-shadow: 0 0 3px color-mix(in srgb, var(--caution) 28%, transparent);
+}
 :root[data-led="badge"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
-:root[data-led="badge"] .look-studio .led-btn[data-state="on"][data-note="running"]::before,
 :root[data-led="badge"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
   content: "WARN";
-  background: linear-gradient(180deg, rgba(255, 255, 255, .10) 0 46%, transparent 50%), color-mix(in srgb, var(--caution) 22%, var(--well));
-  border-color: var(--caution); color: var(--caution);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--caution) 32%, transparent);
+  background: color-mix(in srgb, var(--caution) 14%, var(--well));
+  border-color: var(--caution); color: var(--text);
+  box-shadow: 0 0 3px color-mix(in srgb, var(--caution) 28%, transparent);
 }
 :root[data-led="badge"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before,
 :root[data-led="badge"] .look-studio .led-btn[data-state="on"][data-note="error"]::before {
   content: "ERR";
-  background: linear-gradient(180deg, rgba(255, 255, 255, .10) 0 46%, transparent 50%), color-mix(in srgb, var(--ask) 22%, var(--well));
-  border-color: var(--ask); color: var(--ask);
-  box-shadow: 0 0 4px color-mix(in srgb, var(--ask) 35%, transparent);
+  background: color-mix(in srgb, var(--ask) 14%, var(--well));
+  border-color: var(--ask); color: var(--text);
+  box-shadow: 0 0 3px color-mix(in srgb, var(--ask) 30%, transparent);
 }
 :root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before,
 :root[data-led="badge"][data-theme="light"] .look-studio .led-btn[data-state="on"]::before {
-  background: var(--bid); color: #ffffff;
+  background: color-mix(in srgb, var(--bid) 72%, #000000); border-color: color-mix(in srgb, var(--bid) 72%, #000000); color: #ffffff;
 }
 :root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="running"]::before,
 :root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before,
 :root[data-led="badge"][data-theme="light"] .look-studio .led-btn[data-state="on"][data-note="running"]::before,
 :root[data-led="badge"][data-theme="light"] .look-studio :is(.sound-btn, .notify-btn, .led-btn)[data-state="locked"]::before {
-  background: var(--caution); color: #ffffff;
+  background: var(--caution); border-color: var(--caution); color: #ffffff;
 }
 :root[data-led="badge"][data-theme="light"]:not([data-bar="compact"]) .led-btn[data-state="on"][data-note="error"]::before,
 :root[data-led="badge"][data-theme="light"] .look-studio .led-btn[data-state="on"][data-note="error"]::before {
-  background: var(--ask); color: #ffffff;
+  background: color-mix(in srgb, var(--ask) 82%, #000000); border-color: color-mix(in srgb, var(--ask) 82%, #000000); color: #ffffff;
 }
 /* Zero resting LED blur glow for Precision Workstation & Avionics MFD (placed after data-led so it beats pill/jewel/badge glow while keeping crisp 1px edge and sound-flash) */
 :root[data-design="precision"]:not([data-bar="compact"]) .led-btn[data-state="on"]::before,
@@ -2574,13 +2607,25 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
 }
 
 /* --- Explicit Button Surface Finish Override (`data-finish`) ---
-   Gated on `[data-finish-custom="1"]` so Material elevation shadows, Neumorphism extruded dual shadows, and Glassmorphism specular rims
-   stay intact under Auto while explicit Flat/Machined choices override any design cleanly without leaking onto list rows, links, or swatches. */
-:where([data-finish="flat"][data-finish-custom="1"]):not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select, .panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x) {
+   Flat (`data-finish="flat"][data-finish-custom="1"`) strips all elevation shadows and specular gradients to pure 2D matte keycaps.
+   Machined (`data-finish="machined"` on Machined Cockpit / Neo-Workstation, or explicitly chosen via `[data-finish-custom="1"]` on any design)
+   applies a crisp CNC-milled crown gradient, top specular catchlight, and bottom undercut across dark and light themes while keeping
+   Material elevation, Neumorphism extrusion, and Glassmorphism catchlights intact under Auto. */
+:root[data-finish="flat"][data-finish-custom="1"]:not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn, .ls-sim-active)), select, .split > .split-cfg:not(:hover, .open), .panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x) {
+  background-image: none;
   box-shadow: none;
 }
-:where([data-finish="machined"][data-finish-custom="1"]):not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--lo) 48%, transparent);
+:root:is([data-finish="machined"][data-finish-custom="1"], [data-finish="machined"][data-design="machined"], [data-finish="machined"][data-design="neows"])[data-theme="dark"]:not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn, .ls-sim-active)), select, .split > .split-cfg:not(:hover, .open), .panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x) {
+  background-image: linear-gradient(180deg, color-mix(in srgb, #ffffff 10%, transparent) 0%, transparent 46%, color-mix(in srgb, #000000 18%, transparent) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 22%, transparent), inset 0 -1.5px 0 color-mix(in srgb, #000000 52%, transparent), 0 1px 2px rgba(0, 0, 0, .34);
+}
+:root:is([data-finish="machined"][data-finish-custom="1"], [data-finish="machined"][data-design="machined"], [data-finish="machined"][data-design="neows"])[data-theme="light"]:not([data-frame="bevel"]) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn, .ls-sim-active)), select, .split > .split-cfg:not(:hover, .open), .panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x) {
+  background-image: linear-gradient(180deg, color-mix(in srgb, #ffffff 78%, transparent) 0%, transparent 50%, color-mix(in srgb, var(--lo) 42%, transparent) 100%);
+  box-shadow: inset 0 1px 0 #ffffff, inset 0 -1.5px 0 color-mix(in srgb, var(--edge) 48%, transparent), 0 1px 1.5px rgba(0, 0, 0, .14);
+}
+:root:is([data-finish="machined"][data-finish-custom="1"], [data-finish="machined"][data-design="machined"], [data-finish="machined"][data-design="neows"]):not([data-frame="bevel"]) button:active:where(:not(:disabled, .on, .draw-swatch, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)) {
+  background-image: linear-gradient(180deg, color-mix(in srgb, #000000 12%, transparent) 0%, transparent 55%, color-mix(in srgb, #ffffff 6%, transparent) 100%);
+  box-shadow: inset 0 1.5px 2px color-mix(in srgb, #000000 45%, transparent), inset 0 -1px 0 color-mix(in srgb, #ffffff 12%, transparent);
 }
 
 /* Keep live top-bar editor grips and mini controls clean across all designs, philosophies, and bevel finishes (Astra checklist). */
@@ -2620,6 +2665,17 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
   --bl-bloom: color-mix(in srgb, var(--ui) 82%, #ffffff);
   --bl-scatter: var(--ui);
 }
+:root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) {
+  --bl-shadow-idle: none;
+  --bl-shadow-hi: 0 0 1px color-mix(in srgb, var(--bl-bloom) 22%, transparent);
+  --bl-shadow-on: 0 0 1px color-mix(in srgb, var(--bl-bloom) 32%, transparent), 0 0 2px color-mix(in srgb, var(--bl-scatter) 8%, transparent);
+}
+/* Flat designs (Precision Workstation, Avionics MFD, Vellum Drafting): crisp illuminated ink only, zero diffuse text-shadow */
+:root[data-theme="dark"][data-backlight]:not([data-backlight="off"]):is([data-design="precision"], [data-design="avionics"], [data-design="vellum"]) {
+  --bl-shadow-idle: none;
+  --bl-shadow-hi: none;
+  --bl-shadow-on: none;
+}
 /* Subtle matte keycap face darkening (~6%) on resting dark non-Bevel keys (preserves :hover, :active, .open, .split-cfg, Precision --title, Neumorphism/Glassmorphism substrates, and .notice banners) */
 :where([data-theme="dark"][data-backlight]:not([data-backlight="off"]):not([data-frame="bevel"]):not([data-design="precision"]):not([data-philosophy="neumorphism"]):not([data-philosophy="glassmorphism"])) :is(
   .toolbar .deck button:where(:not(.on, .open, :hover, :active, :disabled, .help, .split-cfg, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep)),
@@ -2637,7 +2693,7 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
 ) {
   background-color: color-mix(in srgb, var(--title) 94%, #000000);
 }
-/* Idle backlit legend: restrained 90% transilluminated core + tight 1px edge bloom (excludes disabled, locked, error, caution, and notice buttons) */
+/* Idle backlit legend: crisp 90% transilluminated core, zero scatter (excludes disabled, locked, error, caution, and notice buttons) */
 :root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) :is(
   .toolbar .deck button:where(:not(:disabled, .help, .split-cfg, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .led-btn[data-state="locked"], .led-btn[data-note="error"])),
   .toolbar .tb-bar :is(.market, .tb-time .seg button, .plus-btn[data-light="on"]):where(:not(:disabled)),
@@ -2645,9 +2701,9 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
   .look-studio :is(.ls-pill, .ls-drop-btn, .ls-tool-btn, .ls-seg > button, .ls-states-row button, .ls-foot button:not(.ls-apply-btn)):where(:not(:disabled))
 ) {
   color: color-mix(in srgb, var(--bl-core) 90%, var(--face));
-  text-shadow: 0 0 1px color-mix(in srgb, var(--bl-bloom) 22%, transparent);
+  text-shadow: var(--bl-shadow-idle);
 }
-/* Hover / focus / open backlit legend: full energized core + crisp 1px bloom + tight 3px scatter */
+/* Hover / focus / open backlit legend: full energized core + crisp 1px bloom */
 :root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) :is(
   .toolbar .deck button:where(:not(:disabled, .help, .split-cfg, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .led-btn[data-state="locked"], .led-btn[data-note="error"])):is(:hover, :focus-visible, .open),
   .toolbar .tb-bar :is(.market, .tb-time .seg button, .plus-btn[data-light="on"]):where(:not(:disabled)):is(:hover, :focus-visible, .open),
@@ -2655,21 +2711,17 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
   .look-studio :is(.ls-pill, .ls-drop-btn, .ls-tool-btn, .ls-seg > button, .ls-states-row button, .ls-foot button:not(.ls-apply-btn)):where(:not(:disabled)):is(:hover, :focus-visible, .open, .ls-sim-hover, .ls-sim-focus)
 ) {
   color: var(--bl-core);
-  text-shadow:
-    0 0 1px color-mix(in srgb, var(--bl-bloom) 34%, transparent),
-    0 0 3px color-mix(in srgb, var(--bl-scatter) 9%, transparent);
+  text-shadow: var(--bl-shadow-hi);
 }
-/* Latched / pressed backlit legend: full energized Korry N-type glow (keeps LED lamps and WARN/ERR/locked semantics cleanly separate) */
+/* Latched / pressed backlit legend: full energized Korry N-type glow (keeps LED lamps and WARN/ERR/locked/running semantics cleanly separate) */
 :root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) :is(
-  .toolbar .deck button:where(:not(:disabled, .help, .split-cfg, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .led-btn[data-state="locked"], .led-btn[data-note="error"])):is(.on, :active, .led-btn[data-state="on"]:not([data-note="error"])),
+  .toolbar .deck button:where(:not(:disabled, .help, .split-cfg, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .led-btn[data-state="locked"], .led-btn[data-note="error"])):is(.on, :active, .led-btn[data-state="on"]:not([data-note="error"], [data-note="running"])),
   .toolbar .tb-bar :is(.market, .tb-time .seg button, .plus-btn[data-light="on"]):where(:not(:disabled)):is(.on, :active),
-  .statusbar .status-controls button:where(:not(:disabled, .offbar-btn[data-state="caution"], .led-btn[data-state="locked"], .led-btn[data-note="error"])):is(.on, :active, .led-btn[data-state="on"]:not([data-note="error"])),
+  .statusbar .status-controls button:where(:not(:disabled, .offbar-btn[data-state="caution"], .led-btn[data-state="locked"], .led-btn[data-note="error"])):is(.on, :active, .led-btn[data-state="on"]:not([data-note="error"], [data-note="running"])),
   .look-studio :is(.ls-pill, .ls-drop-btn, .ls-tool-btn, .ls-seg > button, .ls-states-row button, .ls-foot button:not(.ls-apply-btn)):where(:not(:disabled)):is(.on, :active, .ls-sim-active)
 ) {
   color: var(--bl-core);
-  text-shadow:
-    0 0 1px color-mix(in srgb, var(--bl-bloom) 44%, transparent),
-    0 0 3px color-mix(in srgb, var(--bl-scatter) 13%, transparent);
+  text-shadow: var(--bl-shadow-on);
 }
 /* Never leak text-shadow onto micro 7px status badges, inverse Textmode latched/active keys, or forced-colors mode (preserves dark Bevel disabled emboss) */
 :root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) .led-btn::before { text-shadow: none; }
@@ -2954,6 +3006,7 @@ html:not([data-bar="compact"]) .look-studio .ls-mock-bar .deck { min-width: 0; }
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 58%, var(--gl-border)) !important; background: color-mix(in srgb, var(--ui) 12%, var(--gl-surface-hi)) !important; box-shadow: inset 0 1px 0 var(--gl-rim), 0 2px 8px color-mix(in srgb, var(--ui) 16%, transparent) !important; }
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-sim-active { background: color-mix(in srgb, var(--ui) 20%, var(--gl-surface-hi)) !important; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .24) !important; }
 :root[data-frame="bevel"] .ls-sim-active { border-width: 2px 0 0 2px !important; border-color: var(--bv-c-pressed) !important; border-image: var(--bv-pressed) 2 / 2px !important; background: var(--face) !important; box-shadow: none !important; }
+:root[data-frame="textmode"] .ls-sim-active { background: var(--text) !important; color: var(--bg); text-shadow: none; box-shadow: none !important; }
 .ls-fps-preview-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ls-fps-slot { flex: none; width: 106px; height: 20px; border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, var(--edge) 60%, transparent); }
 .ls-fps-canvas { display: block; width: 106px; height: 20px; }
@@ -3003,6 +3056,65 @@ html:not([data-bar="compact"]) .look-studio .ls-mock-bar .deck { min-width: 0; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .look-studio .ls-seg.ls-seg-dense > button { padding: 0 4px; font-size: 10.5px; }
+/* Miniature inline LED style examples inside each LED STYLE button so users see the indicator geometry right beside each label */
+.look-studio .ls-seg > button.ls-led-opt { gap: 4px; }
+.look-studio .ls-seg .ls-seg-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look-studio .ls-led-ico { flex: none; display: inline-block; position: relative; box-sizing: border-box; text-shadow: none; }
+.look-studio .ls-led-ico[data-led-sample="jewel"] {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, color-mix(in srgb, var(--bid) 42%, #ffffff) 22%, var(--bid) 58%, color-mix(in srgb, var(--bid) 68%, #000000) 100%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 55%, var(--edge)), 0 0 3px color-mix(in srgb, var(--bid) 30%, transparent);
+}
+.look-studio .ls-led-ico[data-led-sample="pill"] {
+  width: 4px; height: 10px; border-radius: 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bid) 48%, #ffffff) 0%, var(--bid) 38%, color-mix(in srgb, var(--bid) 78%, #000000) 100%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 55%, var(--edge)), 0 0 3px color-mix(in srgb, var(--bid) 36%, transparent);
+}
+.look-studio .ls-led-ico[data-led-sample="square"] {
+  width: 7px; height: 7px; border-radius: 0;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--bid) 55%, #ffffff) 0 32%, var(--bid) 32%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 45%, transparent), 0 0 0 1px color-mix(in srgb, var(--bid) 55%, var(--edge));
+}
+.look-studio .ls-led-ico[data-led-sample="signal"] {
+  width: 12px; height: 10px; border-radius: 1px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--bid) 42%, #ffffff) 0 1px, var(--bid) 1px) 1px 6px / 2px 3px no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--bid) 42%, #ffffff) 0 1px, var(--bid) 1px) 5px 4px / 2px 5px no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--bid) 42%, #ffffff) 0 1px, var(--bid) 1px) 9px 1px / 2px 8px no-repeat,
+    color-mix(in srgb, var(--well) 85%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bid) 42%, var(--edge)), 0 0 3px color-mix(in srgb, var(--bid) 22%, transparent);
+}
+.look-studio .ls-led-ico[data-led-sample="badge"] {
+  width: 15px; height: 11px; border-radius: 2px;
+  display: inline-grid; place-items: center;
+  border: 1px solid var(--bid);
+  background: color-mix(in srgb, var(--bid) 14%, var(--well));
+  color: var(--text);
+  font: 800 6.5px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .02em;
+  box-shadow: 0 0 3px color-mix(in srgb, var(--bid) 26%, transparent);
+}
+.look-studio .ls-led-ico[data-led-sample="badge"]::before { content: "ON"; }
+:root[data-theme="light"] .look-studio .ls-led-ico[data-led-sample="badge"] {
+  background: color-mix(in srgb, var(--bid) 72%, #000000); border-color: color-mix(in srgb, var(--bid) 72%, #000000); color: #ffffff; box-shadow: none;
+}
+:where([data-design="precision"], [data-design="avionics"]) .look-studio .ls-led-ico {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 55%, var(--edge));
+}
+:where([data-design="precision"], [data-design="avionics"]) .look-studio .ls-led-ico[data-led-sample="signal"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bid) 42%, var(--edge));
+}
+:where([data-design="precision"], [data-design="avionics"]) .look-studio .ls-led-ico[data-led-sample="badge"] {
+  box-shadow: none;
+}
+:where([data-frame="textmode"]) .look-studio .ls-seg > button.on .ls-led-ico {
+  box-shadow: 0 0 0 1px var(--bg);
+}
+:where([data-frame="textmode"]) .look-studio .ls-seg > button.on .ls-led-ico[data-led-sample="badge"] {
+  background: var(--bg); border-color: var(--bg); color: var(--text); box-shadow: none;
+}
+:root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) .look-studio .ls-led-ico {
+  text-shadow: none;
+}
 /* Distinct visual marker on staged preset/anatomy key while hovering a different preview alternative */
 .look-studio :is(.ls-pill, .ls-seg > button)[data-staged="1"]:not(.on) {
   box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ui) 85%, transparent);

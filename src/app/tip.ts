@@ -9,8 +9,10 @@
  * never presses it. Moving the finger first (to scroll, say) cancels it; the next touch anywhere closes the tip.
  */
 
-const SHOW_DELAY_MS = 380, FOLLOW_MS = 600, GAP = 8, MARGIN = 8;
+const SHOW_DELAY_MS = 380, FOLLOW_MS = 600, GAP = 8, MARGIN = 8, MIN_SIDE_W = 140;
 const LONG_PRESS_MS = 450, PRESS_SLOP = 10, TOUCH_VISIBLE_MS = 6000;
+
+export interface TipRect { left: number; right: number; top: number; bottom: number }
 
 export function setTip(node: HTMLElement, text: string | null | undefined): void {
   if (text) node.dataset.tip = text; else delete node.dataset.tip;
@@ -18,8 +20,34 @@ export function setTip(node: HTMLElement, text: string | null | undefined): void
 /** A control's tip goes above it where there is room: below it stands what the control changes, which its tip would cover. */
 export function tipAbove(node: HTMLElement): void { node.dataset.tipSide = 'above'; }
 
-/** Where a tooltip of `size` goes for an anchor `rect`: centred below it, or above when there is no room, kept inside the viewport. */
-export function placeTip(rect: { left: number; right: number; top: number; bottom: number }, size: { w: number; h: number }, viewport: { w: number; h: number }, prefer: 'below' | 'above' = 'below'): { left: number; top: number; above: boolean } {
+/**
+ * Where a tooltip of `size` goes for an anchor `rect`:
+ * - `'below'` / `'above'` (default): centred below it, or above when there is no room, kept inside the viewport.
+ * - `'side'`: beside the anchor (or its enclosing `avoid` box, e.g. an open vertical `.menu`) — to the right when there is room,
+ *   otherwise to the left, vertically centred on `rect` and clamped to the viewport; falls back to vertical placement if neither side fits.
+ */
+export function placeTip(
+  rect: TipRect,
+  size: { w: number; h: number },
+  viewport: { w: number; h: number },
+  prefer: 'below' | 'above' | 'side' = 'below',
+  avoid?: TipRect,
+): { left: number; top: number; above: boolean; side?: 'left' | 'right' } {
+  if (prefer === 'side') {
+    const hostLeft = avoid ? Math.min(avoid.left, rect.left) : rect.left;
+    const hostRight = avoid ? Math.max(avoid.right, rect.right) : rect.right;
+    const rightLeft = hostRight + GAP;
+    const leftLeft = hostLeft - GAP - size.w;
+    const fitsRight = rightLeft + size.w <= viewport.w - MARGIN;
+    const fitsLeft = leftLeft >= MARGIN;
+    if (fitsRight || fitsLeft) {
+      const side = fitsRight ? 'right' : 'left';
+      const left = fitsRight ? rightLeft : leftLeft;
+      const mid = (rect.top + rect.bottom) / 2 - size.h / 2;
+      const top = Math.max(MARGIN, Math.min(mid, viewport.h - MARGIN - size.h));
+      return { left, top, above: false, side };
+    }
+  }
   const fitsAbove = rect.top - GAP - size.h >= MARGIN;
   const above = prefer === 'above' ? fitsAbove : rect.bottom + GAP + size.h > viewport.h - MARGIN && fitsAbove;
   const top = above ? rect.top - GAP - size.h : Math.min(rect.bottom + GAP, viewport.h - MARGIN - size.h);
@@ -98,15 +126,33 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
 
   const place = (): void => {
     if (!current) return;
-    box.style.left = '0px'; box.style.top = '0px';
-    const rect = current.getBoundingClientRect(), size = { w: box.offsetWidth, h: box.offsetHeight };
-    const at = placeTip(rect, size, { w: doc.documentElement.clientWidth, h: doc.documentElement.clientHeight }, touchTip || current.dataset.tipSide === 'above' ? 'above' : 'below');
+    box.style.left = '0px'; box.style.top = '0px'; box.style.maxWidth = '';
+    const rect = current.getBoundingClientRect();
+    const viewport = { w: doc.documentElement.clientWidth, h: doc.documentElement.clientHeight };
+    // Items inside an open vertical dropdown (.menu) show their tip beside the menu box so it never covers sibling rows.
+    const menu = !touchTip && current.dataset.tipSide !== 'above' ? current.closest<HTMLElement>('.menu') : null;
+    const rawAvoid = menu && menu !== current ? menu.getBoundingClientRect() : undefined;
+    const avoid = rawAvoid && rawAvoid.right > rawAvoid.left ? rawAvoid : undefined;
+    let size = { w: box.offsetWidth, h: box.offsetHeight };
+    if (avoid) {
+      const hostLeft = Math.min(avoid.left, rect.left);
+      const hostRight = Math.max(avoid.right, rect.right);
+      const rightRoom = viewport.w - MARGIN - (hostRight + GAP);
+      const leftRoom = (hostLeft - GAP) - MARGIN;
+      const bestRoom = Math.max(rightRoom, leftRoom);
+      if (size.w > rightRoom && size.w > leftRoom && bestRoom >= MIN_SIDE_W) {
+        box.style.maxWidth = `${Math.floor(bestRoom)}px`;
+        size = { w: box.offsetWidth, h: box.offsetHeight };
+      }
+    }
+    const prefer = avoid ? 'side' : (touchTip || current.dataset.tipSide === 'above' ? 'above' : 'below');
+    const at = placeTip(rect, size, viewport, prefer, avoid);
     box.style.left = `${Math.round(at.left)}px`; box.style.top = `${Math.round(at.top)}px`;
   };
   const hide = (): void => {
     window.clearTimeout(timer); timer = 0; window.clearTimeout(touchHide); touchHide = 0; touchTip = false; watcher?.disconnect(); watcher = null; current = null;
     if (!visible) return;
-    visible = false; lastShown = Date.now(); box.classList.remove('on');
+    visible = false; lastShown = Date.now(); box.classList.remove('on'); box.style.maxWidth = '';
     if (canPopover && box.matches(':popover-open')) box.hidePopover();
   };
   /** The tip's words, and its keys: not for a finger, which has no keyboard by it. */

@@ -698,6 +698,23 @@ test('Design Studio runtime behavior: null canvas safe teardown, lazy LED sprite
     assert.equal(segs.length, 7, '7 anatomy rails rendered (LED, Focus, Finish, Cap, FPS, Waves, Key backlight)');
     for (const seg of segs) assert.ok(seg.classList.contains('plain'), 'every anatomy rail carries .plain');
 
+    // LED STYLE rail renders miniature aria-hidden LED specimens inside the 5 concrete options while keeping Auto clean and preserving textContent.
+    const ledSeg = pg.body.querySelector('.ls-led-seg')!;
+    assert.ok(ledSeg !== null, 'LED style segmented rail carries .ls-led-seg');
+    const ledBtns = ledSeg.querySelectorAll('button');
+    assert.equal(ledBtns.length, 6, 'LED style rail has 6 options (Auto + 5 LED styles)');
+    assert.equal(ledBtns[0]!.querySelector('.ls-led-ico'), null, 'Auto button stays clean without a duplicate LED icon');
+    assert.equal(ledBtns[0]!.textContent, 'Auto');
+    for (const [idx, kind, label] of [[1, 'jewel', 'Jewel'], [2, 'pill', 'Pill'], [3, 'square', 'Square'], [4, 'signal', 'Signal'], [5, 'badge', 'Badge']] as const) {
+      const btn = ledBtns[idx]!;
+      assert.ok(btn.classList.contains('ls-led-opt'), `${kind} button carries .ls-led-opt`);
+      assert.equal(btn.dataset.ledSample, kind, `${kind} button tagged with data-led-sample`);
+      assert.equal(btn.textContent, label, `${kind} button preserves clean label textContent`);
+      const ico = btn.querySelector('.ls-led-ico');
+      assert.ok(ico !== null && ico.dataset.ledSample === kind, `${kind} button renders miniature .ls-led-ico specimen`);
+      assert.equal(ico!.getAttribute('aria-hidden'), 'true', `${kind} LED icon is decorative aria-hidden`);
+    }
+
     // Shift+Tab from the dialog root itself (compact initial focus) wraps cleanly to the last focusable button (Apply).
     const dialogRoot = pg.body.querySelector('.look-studio')!;
     const origOffsetParent = proto.offsetParent;
@@ -883,4 +900,67 @@ test('Sounds & Waves LED flicker, compact select alignment, statusbar clearance,
   const neuFocusIdx = chrome.indexOf(':root[data-philosophy="neumorphism"]:not([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"]');
   assert.ok(neuFocusIdx > 0 && chrome.slice(neuFocusIdx, chrome.indexOf('}', neuFocusIdx)).includes('outline: none;'), 'Neumorphism softens focused search/text/number/time inputs with rounded shadow ring');
   assert.ok(chrome.includes(':where([data-frame="bevel"]) .lv-pop-body { padding: 10px 12px 16px; }') && chrome.includes(':where([data-frame="bevel"]) .lv-views { gap: 6px; }'), 'Bevel .lv-pop adds bottom padding and compare-group button spacing');
+});
+
+test('inline LED STYLE specimens, distinct Flat vs Machined finishes, and Astra Cockpit Theory illumination upgrades satisfy WCAG >= 4.5:1 across all 26 palettes', () => {
+  const chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
+  const studioTs = fs.readFileSync('src/app/look-studio.ts', 'utf8');
+
+  // 1. Inline LED STYLE specimens in chrome.css & look-studio.ts.
+  for (const kind of ['jewel', 'pill', 'square', 'signal', 'badge'] as const) {
+    assert.ok(chrome.includes(`.look-studio .ls-led-ico[data-led-sample="${kind}"]`), `chrome.css defines inline ${kind} LED specimen`);
+  }
+  assert.ok(chrome.includes(':root[data-theme="light"] .look-studio .ls-led-ico[data-led-sample="badge"]'), 'inline Badge specimen calibrates light-theme contrast');
+  assert.ok(chrome.includes(':where([data-frame="textmode"]) .look-studio .ls-seg > button.on .ls-led-ico'), 'inline LED specimens stay legible on Textmode inverse latched keys');
+  assert.ok(chrome.includes(':root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) .look-studio .ls-led-ico'), 'inline LED specimens suppress backlight text-shadow bleed');
+  assert.ok(studioTs.includes("ledGroup.seg.classList.add('ls-led-seg');"), 'look-studio tags LED segmented rail');
+
+  // 2. Button finish: Flat vs Machined are unmistakably distinct with root-level specificity over all 5 philosophies and pass 26-theme contrast.
+  const flatFinishIdx = chrome.indexOf(':root[data-finish="flat"][data-finish-custom="1"]:not([data-frame="bevel"])');
+  const machDarkIdx = chrome.indexOf(':root:is([data-finish="machined"][data-finish-custom="1"], [data-finish="machined"][data-design="machined"], [data-finish="machined"][data-design="neows"])[data-theme="dark"]:not([data-frame="bevel"])');
+  const machLightIdx = chrome.indexOf(':root:is([data-finish="machined"][data-finish-custom="1"], [data-finish="machined"][data-design="machined"], [data-finish="machined"][data-design="neows"])[data-theme="light"]:not([data-frame="bevel"])');
+  assert.ok(flatFinishIdx > 0 && machDarkIdx > flatFinishIdx && machLightIdx > machDarkIdx, 'Flat & Machined dark/light finish overrides use :root[...] specificity');
+  const flatFinishBlock = chrome.slice(flatFinishIdx, chrome.indexOf('}', flatFinishIdx));
+  assert.ok(flatFinishBlock.includes('background-image: none;') && flatFinishBlock.includes('box-shadow: none;'), 'Flat finish strips both gradients and shadows to pure 2D matte');
+  assert.ok(flatFinishBlock.includes('.split > .split-cfg:not(:hover, .open)'), 'Flat finish also flattens split settings end-cap');
+  const machDarkBlock = chrome.slice(machDarkIdx, chrome.indexOf('}', machDarkIdx));
+  const machLightBlock = chrome.slice(machLightIdx, chrome.indexOf('}', machLightIdx));
+  assert.ok(machDarkBlock.includes('background-image: linear-gradient(180deg,') && machDarkBlock.includes('inset 0 1px 0') && machDarkBlock.includes('inset 0 -1.5px 0'), 'Dark Machined finish applies CNC crown gradient + specular top + milled undercut');
+  assert.ok(machLightBlock.includes('background-image: linear-gradient(180deg,') && machLightBlock.includes('inset 0 1px 0 #ffffff'), 'Light Machined finish uses crisp white specular catchlight (never inverted dark --text)');
+
+  // 3. Astra Cockpit Theory illumination refinements: Machined eyebrow floodlight, Smoked Acrylic edge-lit deck, Neo/Acrylic open perimeter,
+  //    Avionics dead-front Badge, crisp non-glossy >= 5.0:1 / >= 6.4:1 Badge annunciators, disciplined Korry backlight, and Textmode .ls-sim-active fix.
+  assert.ok(chrome.includes(':where([data-design="machined"][data-frame="editor"][data-theme="dark"][data-finish="machined"]:not([data-material="glass"], [data-ls-glass="1"])) .toolbar .deck'), 'Machined Cockpit applies dark eyebrow floodlight deck wash');
+  assert.ok(chrome.includes(':where([data-design="acrylic"]:not([data-material="glass"], [data-frame="bevel"])) .toolbar .deck'), 'Smoked Acrylic applies edge-lit light-plate inset side catchlights');
+  assert.ok(chrome.includes(':where([data-design="neows"]:not([data-frame="bevel"])) button.open:where(:not(.on))'), 'Neo-Workstation outlines explicitly open controls with zero-blur perimeter');
+  assert.ok(chrome.includes(':where([data-design="acrylic"]:not([data-frame="bevel"])) button.open:where(:not(.on))'), 'Smoked Acrylic outlines explicitly open controls with crisp inset perimeter');
+  assert.ok(chrome.includes(':root[data-design="avionics"][data-led="badge"]:not([data-bar="compact"]) .led-btn[data-state="off"]::before'), 'Avionics MFD extinguishes idle OFF badge text (dead-front annunciator)');
+  assert.ok(chrome.includes('content: "WAIT";'), 'Badge annunciator distinguishes running/waiting scripts (WAIT) from locked warnings (WARN)');
+  assert.ok(!chrome.includes('rgba(255, 255, 255, .10) 0 46%, transparent 50%'), 'Badge annunciator drops muddy glossy wash behind 7px lettering');
+  assert.ok(chrome.includes('--bl-shadow-idle: none;') && chrome.includes(':root[data-theme="dark"][data-backlight]:not([data-backlight="off"]):is([data-design="precision"], [data-design="avionics"], [data-design="vellum"])'), 'Korry backlight keeps idle scatter zero and flat designs strictly glow-free');
+  assert.ok(chrome.includes(':root[data-frame="textmode"] .ls-sim-active { background: var(--text) !important; color: var(--bg); text-shadow: none;'), 'Textmode simulated Pressed specimen maintains inverse contrast');
+
+  // 4. Exhaustive 26-theme WCAG >= 4.5:1 audit for Machined finish crown gradient, dark Machined eyebrow wash, and upgraded dark/light Badge annunciators.
+  for (const tid of THEME_ORDER) {
+    const p = PALETTES[tid]!;
+    const c = chromeFor(p);
+    if (p.dark) {
+      assert.ok(contrastRatio(p.text, mixHex(c.face, '#ffffff', 0.10)) >= 4.5, `${tid}: dark Machined top crown contrast`);
+      assert.ok(contrastRatio(p.text, mixHex(c.face, '#000000', 0.18)) >= 4.5, `${tid}: dark Machined bottom crown contrast`);
+      const deckBase = mixHex(c.face, p.bg, 0.24);
+      const eyebrowTop = mixHex(deckBase, c.hi, 0.12);
+      const deckLegend = mixHex(p.muted, p.text, 0.72);
+      assert.ok(contrastRatio(deckLegend, eyebrowTop) >= 6.0, `${tid}: dark Machined eyebrow legend contrast`);
+      assert.ok(contrastRatio(p.muted, eyebrowTop) >= 4.5, `${tid}: dark Machined eyebrow muted contrast`);
+      for (const [stateName, col] of [['LIVE', p.bid], ['WARN', c.caution], ['ERR', p.ask]] as const) {
+        assert.ok(contrastRatio(p.text, mixHex(c.well, col, 0.14)) >= 4.5, `${tid}: dark ${stateName} badge >= 4.5:1`);
+      }
+    } else {
+      assert.ok(contrastRatio(p.text, mixHex(c.face, '#ffffff', 0.78)) >= 4.5, `${tid}: light Machined top crown contrast`);
+      assert.ok(contrastRatio(p.text, mixHex(c.face, c.lo, 0.42)) >= 4.5, `${tid}: light Machined bottom crown contrast`);
+      assert.ok(contrastRatio('#ffffff', mixHex(p.bid, '#000000', 0.28)) >= 4.5, `${tid}: light LIVE badge >= 4.5:1`);
+      assert.ok(contrastRatio('#ffffff', c.caution) >= 4.5, `${tid}: light WARN badge >= 4.5:1`);
+      assert.ok(contrastRatio('#ffffff', mixHex(p.ask, '#000000', 0.18)) >= 4.5, `${tid}: light ERR badge >= 4.5:1`);
+    }
+  }
 });

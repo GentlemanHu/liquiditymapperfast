@@ -514,6 +514,16 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   };
 
   const ledGroup = buildSegGroup('led', t('LED style'), LED_STYLES, LED_LABEL, true);
+  ledGroup.seg.classList.add('ls-led-seg');
+  for (const [v, b] of ledGroup.map) {
+    if (v === 'auto') continue;
+    const labelText = b.textContent ?? '';
+    const sample = el('span', { class: 'ls-led-ico', ariaHidden: 'true' });
+    sample.dataset.ledSample = v;
+    b.classList.add('ls-led-opt');
+    b.dataset.ledSample = v;
+    b.replaceChildren(sample, el('span', { class: 'ls-seg-label', textContent: labelText }));
+  }
   const focusGroup = buildSegGroup('focus', t('Focus ring'), FOCUS_STYLES, FOCUS_LABEL);
   const finishGroup = buildSegGroup('finish', t('Button finish'), FINISH_STYLES, FINISH_LABEL);
   const capGroup = buildSegGroup('cap', t('Settings key'), CAP_STYLES, CAP_LABEL);
@@ -770,7 +780,9 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     fpsGroup.readout.textContent = FPS_LABEL[resolved.fps]();
     fpsGroup.readout.dataset.custom = resolved.fps !== 'stream' ? '1' : '0';
     backlightGroup.readout.textContent = !p.dark
-      ? `${BACKLIGHT_LABEL.off()} · ${t('Dark themes only')}`
+      ? (snap.look.backlight !== 'off'
+        ? `${BACKLIGHT_LABEL.off()} (${BACKLIGHT_LABEL[snap.look.backlight]()}) · ${t('Dark themes only')}`
+        : `${BACKLIGHT_LABEL.off()} · ${t('Dark themes only')}`)
       : BACKLIGHT_LABEL[resolved.backlight]();
     backlightGroup.readout.dataset.custom = resolved.backlight !== 'off' ? '1' : '0';
   };
